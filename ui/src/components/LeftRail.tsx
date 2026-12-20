@@ -1,16 +1,11 @@
 import { useMemo, useState } from "react";
 import { Activity, ShieldAlert, X } from "lucide-react";
-import type { Assumption, PresetsResponse, ProvenanceRow } from "../types";
+import type { Assumption, ProvenanceRow } from "../types";
 import type { Override } from "../config";
 import { coerce, formatValue } from "../config";
-import { Badge, Button, Card, CardBody, CardHeader, CardTitle, Input, SegmentedControl, Select, UiPopover, cn } from "./ui/primitives";
+import { Button, Card, Input, Select, UiPopover, cn } from "./ui/primitives";
 
 interface Props {
-  presets: PresetsResponse | null;
-  baseHardware: string;
-  baseModel: string;
-  onBaseHardware: (id: string) => void;
-  onBaseModel: (id: string) => void;
   overrides: Override[];
   onRemoveOverride: (path: string, origin: Override["origin"]) => void;
   onClearOverrides: () => void;
@@ -24,7 +19,18 @@ interface Props {
   sweepParam: string | null;
 }
 
-export function LeftRail(p: Props) {
+function cleanLabel(label: string) {
+  if (!label.includes(".")) return label;
+  const last = label.split(".").slice(-1)[0].replace(/_/g, " ");
+  return last.charAt(0).toUpperCase() + last.slice(1);
+}
+
+function cleanImpact(raw?: string | null) {
+  if (!raw) return null;
+  return raw.replace(/\s*\(fixed plan\)/i, "").replace(/^[^:]+:\s*/, "").trim();
+}
+
+export function ControlsCard(p: Props) {
   const [showAll, setShowAll] = useState(false);
 
   const assertable = useMemo(
@@ -40,70 +46,71 @@ export function LeftRail(p: Props) {
   const visible = showAll || p.highlight ? sorted : sorted.slice(0, 5);
 
   return (
-    <Card aria-label="Key assumptions">
-      <CardHeader>
-        <CardTitle>Knobs</CardTitle>
-        <div className="flex-1" />
+    <Card className="p-6" aria-label="Controls">
+      <div className="mb-4 flex items-center justify-between gap-2">
+        <h2 className="text-sm font-semibold tracking-tight text-ink">Parameters</h2>
         {p.overrides.length > 0 && (
-          <Button size="sm" variant="ghost" onClick={p.onClearOverrides}>
+          <button type="button" onClick={p.onClearOverrides} className="text-xs font-medium text-rust hover:underline">
             Reset ({p.overrides.length})
-          </Button>
+          </button>
         )}
-      </CardHeader>
+      </div>
 
-      <CardBody className="flex flex-col gap-3">
-        {p.overrides.length > 0 && (
-          <div className="flex flex-wrap gap-1.5">
-            {p.overrides.map((o) => (
-              <span
-                key={`${o.origin}:${o.path}`}
-                className="inline-flex items-center gap-1.5 rounded-full border border-rust-border bg-rust-soft py-1 pr-1.5 pl-2.5 font-mono text-[11px] text-rust"
+      {p.overrides.length > 0 && (
+        <div className="mb-4 flex flex-wrap gap-1.5">
+          {p.overrides.map((o) => (
+            <span
+              key={`${o.origin}:${o.path}`}
+              className="inline-flex items-center gap-1 rounded-full bg-rust-soft py-0.5 pr-1.5 pl-2.5 font-mono text-[11px] text-rust"
+            >
+              <span>{o.path.split(".").slice(-1)[0]}={formatValue(o.value)}</span>
+              <button
+                type="button"
+                aria-label={`Remove ${o.path}`}
+                onClick={() => p.onRemoveOverride(o.path, o.origin)}
+                className="grid h-4 w-4 place-items-center rounded-full hover:bg-rust/15"
               >
-                <span>{o.origin === "asserted" ? `asserted.${o.path}` : o.path}={formatValue(o.value)}</span>
-                <button
-                  type="button"
-                  aria-label={`Remove ${o.path}`}
-                  onClick={() => p.onRemoveOverride(o.path, o.origin)}
-                  className="grid h-4 w-4 place-items-center rounded-full hover:bg-rust/15"
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              </span>
-            ))}
-          </div>
-        )}
+                <X className="h-3 w-3" />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
 
-        {sorted.length === 0 ? (
-          <div className="py-8 text-center text-xs text-ink-subtle">Evaluating sensitivity across knobs…</div>
-        ) : (
-          <div className="flex flex-col gap-2.5">
-            {visible.map((a) => (
-              <AssumptionRow
-                key={a.path}
-                a={a}
-                origin={p.overrides.find((o) => o.path === a.path)?.origin ?? p.fieldOrigins[a.path] ?? a.origin ?? "preset"}
-                hl={p.highlight ? (p.highlight.has(a.path) ? "hl" : "dim") : ""}
-                onEdit={(v) => p.onEdit(a.path, v)}
-                onSweep={() => p.onSweep(a)}
-                canAssert={assertable.has(a.path) || /estimat|default|derived/i.test(a.provenance ?? "")}
-                onAssert={(v, src) => p.onAssert(a.path, v, src)}
-                sweeping={p.sweepParam === a.path}
-              />
-            ))}
-          </div>
-        )}
+      {sorted.length === 0 ? (
+        <div className="py-10 text-center text-xs text-ink-subtle">Loading…</div>
+      ) : (
+        <div className="divide-y divide-canvas-subtle">
+          {visible.map((a) => (
+            <ParamRow
+              key={a.path}
+              a={a}
+              origin={p.overrides.find((o) => o.path === a.path)?.origin ?? p.fieldOrigins[a.path] ?? a.origin ?? "preset"}
+              hl={p.highlight ? (p.highlight.has(a.path) ? "hl" : "dim") : ""}
+              onEdit={(v) => p.onEdit(a.path, v)}
+              onSweep={() => p.onSweep(a)}
+              canAssert={assertable.has(a.path) || /estimat|default|derived/i.test(a.provenance ?? "")}
+              onAssert={(v, src) => p.onAssert(a.path, v, src)}
+              sweeping={p.sweepParam === a.path}
+            />
+          ))}
+        </div>
+      )}
 
-        {sorted.length > 5 && !p.highlight && (
-          <Button size="sm" variant="secondary" className="w-full" onClick={() => setShowAll((s) => !s)}>
-            {showAll ? "Less" : `All ${sorted.length}`}
-          </Button>
-        )}
-      </CardBody>
+      {sorted.length > 5 && !p.highlight && (
+        <button
+          type="button"
+          onClick={() => setShowAll((s) => !s)}
+          className="mt-4 w-full rounded-xl py-2 text-xs font-medium text-ink-muted transition hover:bg-canvas-subtle hover:text-ink"
+        >
+          {showAll ? "Show fewer" : `Show all ${sorted.length}`}
+        </button>
+      )}
     </Card>
   );
 }
 
-function AssumptionRow({
+function ParamRow({
   a, origin, hl, onEdit, onSweep, canAssert, onAssert, sweeping,
 }: {
   a: Assumption;
@@ -121,29 +128,48 @@ function AssumptionRow({
   const [aVal, setAVal] = useState("");
   const [aSrc, setASrc] = useState("");
 
-  const originTone = origin === "inferred" ? "warn" : origin === "explicit" || origin === "clicked" || origin === "asserted" ? "rust" : "neutral";
+  const impact = cleanImpact(a.impact_label);
 
   let control: JSX.Element;
   if (a.kind === "bool" || typeof a.value === "boolean") {
     control = (
-      <SegmentedControl
-        value={String(a.value)}
-        onChange={(v) => onEdit(v === "true")}
-        options={[{ id: "true", label: "On" }, { id: "false", label: "Off" }]}
-      />
+      <div className="inline-flex rounded-xl bg-canvas-subtle p-0.5">
+        {[true, false].map((b) => (
+          <button
+            key={String(b)}
+            type="button"
+            onClick={() => onEdit(b)}
+            className={cn(
+              "h-7 rounded-lg px-3 text-xs font-medium transition",
+              a.value === b ? "bg-surface text-rust shadow-xs" : "text-ink-muted hover:text-ink",
+            )}
+          >
+            {b ? "On" : "Off"}
+          </button>
+        ))}
+      </div>
     );
-  } else if (a.options && a.options.length > 0 && a.options.length <= 4) {
+  } else if (a.options && a.options.length > 0 && a.options.length <= 3) {
     control = (
-      <SegmentedControl
-        value={String(a.value)}
-        onChange={(v) => onEdit(coerce(v, a.options![0]))}
-        options={a.options.map((v) => ({ id: String(v), label: String(v) }))}
-        className="flex-wrap"
-      />
+      <div className="inline-flex flex-wrap rounded-xl bg-canvas-subtle p-0.5">
+        {a.options.map((v) => (
+          <button
+            key={String(v)}
+            type="button"
+            onClick={() => onEdit(coerce(String(v), a.options![0]))}
+            className={cn(
+              "h-7 rounded-lg px-2.5 text-xs font-medium transition",
+              a.value === v ? "bg-surface text-rust shadow-xs" : "text-ink-muted hover:text-ink",
+            )}
+          >
+            {String(v).replace(/_/g, " ")}
+          </button>
+        ))}
+      </div>
     );
-  } else if (a.options && a.options.length > 4) {
+  } else if (a.options && a.options.length > 3) {
     control = (
-      <Select value={String(a.value)} onChange={(e) => onEdit(coerce(e.target.value, a.options![0]))} className="h-8 text-xs">
+      <Select value={String(a.value)} onChange={(e) => onEdit(coerce(e.target.value, a.options![0]))}>
         {a.options.map((v) => <option key={String(v)} value={String(v)}>{String(v)}</option>)}
       </Select>
     );
@@ -158,7 +184,7 @@ function AssumptionRow({
       >
         <Input
           autoFocus
-          className="h-8 font-mono text-xs"
+          className="font-mono text-xs"
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onBlur={() => setEditing(false)}
@@ -171,7 +197,7 @@ function AssumptionRow({
       <button
         type="button"
         onClick={() => { setDraft(formatValue(a.value)); setEditing(true); }}
-        className="h-8 w-full rounded-xl border border-border bg-surface px-3 text-left font-mono text-xs text-ink transition hover:border-rust"
+        className="h-9 w-full rounded-xl border border-border bg-surface-soft px-3 text-left font-mono text-xs text-ink transition hover:border-border-strong hover:bg-surface"
       >
         {formatValue(a.value)}{a.unit ? ` ${a.unit}` : ""}
       </button>
@@ -179,34 +205,21 @@ function AssumptionRow({
   }
 
   return (
-    <div
-      id={`asm-${a.path}`}
-      className={cn(
-        "flex flex-col gap-2 rounded-xl border p-3 transition",
-        hl === "hl"
-          ? "border-rust bg-surface-tint"
-          : hl === "dim"
-            ? "border-border bg-surface-soft opacity-45"
-            : "border-border bg-surface-soft hover:border-border-strong hover:bg-surface",
-      )}
-    >
-      <div className="flex flex-wrap items-center justify-between gap-1.5">
-        <span className="text-xs font-semibold text-ink" title={a.path}>{a.label.includes(".") ? a.label.split(".").slice(-1)[0].replace(/_/g, " ") : a.label}</span>
-        <div className="flex flex-wrap items-center gap-1">
-          {(origin === "inferred" || origin === "asserted") && <Badge tone={originTone}>{origin}</Badge>}
-          {a.impact_label && <Badge tone="rust" className="font-mono">{a.impact_label.replace(/\s*\(fixed plan\)/i, "").replace(/^[^:]+:\s*/, "")}</Badge>}
-        </div>
+    <div id={`asm-${a.path}`} className={cn("flex flex-col gap-2 py-3.5 first:pt-0 last:pb-0 transition-opacity", hl === "dim" && "opacity-35")}>
+      <div className="flex items-baseline justify-between gap-2">
+        <span className={cn("text-xs font-medium", hl === "hl" ? "text-rust font-semibold" : "text-ink")} title={a.path}>
+          {cleanLabel(a.label)}
+          {(origin === "inferred" || origin === "asserted") && (
+            <span className="ml-1.5 text-[10px] font-semibold text-rust uppercase">· {origin}</span>
+          )}
+        </span>
+        {impact && <span className="shrink-0 font-mono text-[11px] font-medium text-rust">{impact}</span>}
       </div>
 
-            <div className="flex items-center gap-1.5">
+      <div className="flex items-center gap-1.5">
         <div className="min-w-0 flex-1">{control}</div>
         {a.sweepable && (
-          <Button
-            size="icon"
-            variant={sweeping ? "active" : "default"}
-            title={`Sweep ${a.label}`}
-            onClick={onSweep}
-          >
+          <Button size="icon" variant={sweeping ? "active" : "ghost"} title={`Sweep ${cleanLabel(a.label)}`} onClick={onSweep}>
             <Activity className="h-3.5 w-3.5" />
           </Button>
         )}
@@ -217,24 +230,21 @@ function AssumptionRow({
               if (o) { setAVal(formatValue(a.value)); setASrc(""); }
               setAssertOpen(o);
             }}
-            title={`Assert ${a.label}`}
+            title={`Assert ${cleanLabel(a.label)}`}
             trigger={
-              <Button size="icon" title="Override as asserted value">
+              <Button size="icon" variant="ghost" title="Override value">
                 <ShieldAlert className="h-3.5 w-3.5" />
               </Button>
             }
           >
             <Input className="font-mono text-xs" placeholder="Value" value={aVal} onChange={(e) => setAVal(e.target.value)} />
-            <Input className="text-xs" placeholder="Source citation (e.g. datasheet p.4)" value={aSrc} onChange={(e) => setASrc(e.target.value)} />
+            <Input className="text-xs" placeholder="Source citation" value={aSrc} onChange={(e) => setASrc(e.target.value)} />
             <div className="flex justify-end gap-1.5">
               <Button size="sm" variant="ghost" onClick={() => setAssertOpen(false)}>Cancel</Button>
               <Button
                 size="sm"
                 variant="primary"
-                onClick={() => {
-                  onAssert(coerce(aVal, a.value), aSrc.trim() || "user asserted");
-                  setAssertOpen(false);
-                }}
+                onClick={() => { onAssert(coerce(aVal, a.value), aSrc.trim() || "user asserted"); setAssertOpen(false); }}
               >
                 Apply
               </Button>

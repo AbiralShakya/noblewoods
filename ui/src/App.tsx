@@ -8,13 +8,11 @@ import type {
 import type { Override } from "./config";
 import { applyOverrides, decodeShare, encodeShare, readPath, setPath } from "./config";
 import { copyText, useLocalStorage } from "./util";
-import { HeroCard, TopBar } from "./components/TopBar";
-import { LeftRail } from "./components/LeftRail";
-import { KpiStrip } from "./components/Kpis";
-import { BindingChain } from "./components/BindingChain";
+import { PromptBar, TopBar } from "./components/TopBar";
+import { ControlsCard } from "./components/LeftRail";
+import { MetricsStrip } from "./components/Kpis";
 import { BranchStrip, ErrorBanner, RefusalBanner, UnmodeledBanner } from "./components/Banners";
-import { ChartPanel, type ChartView } from "./components/Charts";
-import { Drawer, type DrawerTab } from "./components/Drawer";
+import { PrimaryStage, type StageTab } from "./components/PrimaryStage";
 import { AttachModal } from "./components/AttachModal";
 
 interface Baseline { yaml: string; result: EvaluateResponse }
@@ -70,29 +68,16 @@ export function App() {
   const [sweepRes, setSweepRes] = useState<SweepResponse | null>(null);
   const [sweepLoading, setSweepLoading] = useState(false);
   const [sweepError, setSweepError] = useState<string | null>(null);
-  const [chartView, setChartView] = useState<ChartView>("step");
+  const [stageTab, setStageTab] = useState<StageTab>("sweep");
 
   const [segment, setSegment] = useState<string | null>(null);
-  const [_drawerOpen, setDrawerOpen] = useState(true);
-  const [_drawerTab, setDrawerTab] = useState<DrawerTab>("floorplan");
-  const [heroWidget, setHeroWidget] = useState<string>("sweep");
-  const [activeWidgets, setActiveWidgets] = useState<string[]>(["sweep", "kpis", "assumptions"]);
-
-  const toggleWidget = (id: string) => {
-    setActiveWidgets((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
-    if (["floorplan", "memory", "provenance", "extraction", "yaml"].includes(id)) {
-      setDrawerTab(id as DrawerTab);
-    }
-    if (["sweep", "step", "energy", "roofline"].includes(id)) {
-      setChartView(id as ChartView);
-    }
-  };
-
-  const applyLayout = (hero: string, widgets: string[]) => {
-    setHeroWidget(hero);
-    setActiveWidgets(widgets);
-    if (["sweep", "step", "energy", "roofline"].includes(hero)) setChartView(hero as ChartView);
-    if (["floorplan", "memory", "provenance", "extraction", "yaml"].includes(hero)) setDrawerTab(hero as DrawerTab);
+  const applyLayout = (hero: string) => {
+    const map: Record<string, StageTab> = {
+      sweep: "sweep", step: "bottleneck", binding: "bottleneck", energy: "energy",
+      roofline: "sweep", floorplan: "floorplan", memory: "memory",
+      provenance: "provenance", extraction: "extraction", yaml: "yaml",
+    };
+    setStageTab(map[hero] ?? "sweep");
   };
 
   const [attachOpen, setAttachOpen] = useState(false);
@@ -136,20 +121,20 @@ export function App() {
     setSegment(null);
     const low = `${s.title} ${s.prompt}`.toLowerCase();
     if (low.includes("pipelin") || low.includes("gemmini") || low.includes("bottleneck")) {
-      applyLayout("binding", ["binding", "assumptions", "kpis", "sweep"]);
+      applyLayout("binding");
     } else if (low.includes("prefetch") || low.includes("speculat") || low.includes("energy")) {
-      applyLayout("sweep", ["sweep", "kpis", "assumptions"]);
+      applyLayout("sweep");
     } else if (low.includes("floorplan") || low.includes("sram")) {
-      applyLayout("sweep", ["sweep", "floorplan", "assumptions"]);
+      applyLayout("sweep");
     } else {
-      applyLayout("sweep", ["sweep", "kpis", "assumptions"]);
+      applyLayout("sweep");
     }
     if (s.sweep_param && s.sweep_values?.length) {
       setSweepSpec({ param: s.sweep_param, values: s.sweep_values });
-      setChartView("sweep");
+      setStageTab("sweep");
     } else {
       setSweepSpec(null);
-      setChartView("step");
+      setStageTab("bottleneck");
     }
   }, []);
 
@@ -167,7 +152,7 @@ export function App() {
           setOverrides(shared.overrides);
           setFieldOrigins(shared.origins);
           if (shared.prompt) setPrompt(shared.prompt);
-          if (shared.sweep) { setSweepSpec(shared.sweep); setChartView("sweep"); }
+          if (shared.sweep) { setSweepSpec(shared.sweep); setStageTab("sweep"); }
         } else if (p.starter_scenes[0]) {
           loadScene(p.starter_scenes[0]);
         } else {
@@ -258,10 +243,10 @@ export function App() {
       setSegment(null);
       if (r.sweep_spec?.param && r.sweep_spec.values?.length) {
         setSweepSpec(r.sweep_spec);
-        setChartView("sweep");
+        setStageTab("sweep");
       } else if (r.view_intent === "evaluate") {
         setSweepSpec(null);
-        setChartView((v) => (v === "sweep" ? "step" : v));
+        setStageTab((v) => (v === "sweep" ? "bottleneck" : v));
       }
     } catch (e) {
       toast(`Prompt failed: ${(e as Error).message}`);
@@ -343,9 +328,9 @@ export function App() {
       if (r.ok === false) { setExtractError(r.error ?? "Extraction failed"); return; }
       setExtraction(r);
       setAttachOpen(false);
-      setDrawerOpen(true);
-      setDrawerTab("extraction");
-      applyLayout("extraction", ["extraction", "kpis", "assumptions"]);
+      
+      setStageTab("extraction");
+      applyLayout("extraction");
     } catch (e) {
       setExtractError((e as Error).message);
     } finally {
@@ -398,167 +383,22 @@ export function App() {
     setOverride("workload.model", value, "clicked");
   };
 
-  const assumptionPaths = useMemo(() => new Set((result?.assumptions_card ?? []).map((a) => a.path)), [result]);
   const highlight = useMemo(() => {
     if (!segment) return null;
     const seg = result?.binding_chain?.find((c) => c.id === segment);
     return seg ? new Set(seg.related_knobs ?? []) : null;
   }, [segment, result]);
 
-  const focusAssumption = (path: string) => {
-    const el = document.getElementById(`asm-${path}`);
-    el?.scrollIntoView({ behavior: "smooth", block: "center" });
-  };
 
   const baseHw = String(readPath(effectiveYaml, "hardware.extends") ?? "");
   const baseModel = String(readPath(effectiveYaml, "workload.model") ?? "");
   const unmodeled: Array<UnmodeledConstraint | string> = compileInfo?.unmodeled_constraints ?? [];
   const busy = evaluating;
 
-  const topLeg = result?.binding_chain?.[0];
-  const hwName = presets?.hardware_presets.find((x) => x.id === baseHw)?.name ?? baseHw;
-  const modelName = presets?.models.find((m) => m.id === baseModel || m.path === baseModel)?.name ?? baseModel;
-
-  const DOCK_ITEMS: Array<{ id: string; label: string }> = [
-    { id: "sweep", label: "Sweep & Charts" },
-    { id: "binding", label: "Bottleneck" },
-    { id: "kpis", label: "Metrics" },
-    { id: "assumptions", label: "Key Knobs" },
-    { id: "floorplan", label: "Floorplan" },
-    { id: "memory", label: "Memory" },
-    { id: "provenance", label: "Provenance" },
-    { id: "extraction", label: "Spec Review" },
-    { id: "yaml", label: "YAML" },
-  ];
-
-  const renderWidget = (id: string, isHero = false) => {
-    const cls = "animate-widget";
-    if (id === "kpis") {
-      return (
-        <div key="kpis" className={cls}>
-          <KpiStrip
-            h={result?.headline}
-            base={baseline?.result.headline ?? null}
-            onVerify={runVerify}
-            verifying={!!verifying}
-            verifyNote={verifying?.message ?? verifyNote}
-            hotspotAvailable={health?.backends?.hotspot}
-          />
-        </div>
-      );
-    }
-    if (id === "binding") {
-      return (
-        <div key="binding" className={cls}>
-          <BindingChain
-            hero={isHero}
-            chain={result?.binding_chain ?? []}
-            selected={segment}
-            onSelect={setSegment}
-            assumptionPaths={assumptionPaths}
-            readValue={(path) => readPath(result?.resolved_yaml || effectiveYaml, path)}
-            onSetKnob={(path, v) => setOverride(path, v, "clicked")}
-            onFocusAssumption={focusAssumption}
-          />
-        </div>
-      );
-    }
-    if (id === "sweep" || id === "step" || id === "energy" || id === "roofline") {
-      return (
-        <div key="charts" className={cls}>
-          <ChartPanel
-            hero={isHero}
-            view={chartView}
-            setView={setChartView}
-            result={result}
-            baseline={baseline?.result ?? null}
-            sweep={sweepRes}
-            sweepLoading={sweepLoading}
-            sweepError={sweepError}
-            sweepParam={sweepSpec?.param ?? null}
-            onClearSweep={() => { setSweepSpec(null); setSweepRes(null); setChartView("step"); }}
-            onSelectSegment={(sid) => setSegment((cur) => (cur === sid ? null : sid))}
-          />
-        </div>
-      );
-    }
-    if (id === "assumptions") {
-      return (
-        <div key="assumptions" className={cls}>
-          <LeftRail
-            presets={presets}
-            baseHardware={baseHw}
-            baseModel={baseModel}
-            onBaseHardware={onBaseHardware}
-            onBaseModel={onBaseModel}
-            overrides={overrides}
-            onRemoveOverride={removeOverride}
-            onClearOverrides={() => setOverrides([])}
-            assumptions={result?.assumptions_card ?? []}
-            provenance={result?.provenance ?? []}
-            fieldOrigins={fieldOrigins}
-            highlight={highlight}
-            onEdit={(path, v) => setOverride(path, v, "clicked")}
-            onSweep={(a) => {
-              const values = sweepValuesFor(a);
-              if (!values.length) { toast(`No sweep range for ${a.label}`); return; }
-              setSweepSpec({ param: a.path, values });
-              setChartView("sweep");
-              if (!activeWidgets.includes("sweep")) setActiveWidgets((w) => ["sweep", ...w]);
-              setHeroWidget("sweep");
-            }}
-            onAssert={(path, v, src) => { setOverride(path, v, "asserted", src); toast(`Asserted ${path}`); }}
-            sweepParam={sweepSpec?.param ?? null}
-          />
-        </div>
-      );
-    }
-    if (["floorplan", "memory", "provenance", "extraction", "yaml"].includes(id)) {
-      return (
-        <div key={`inspector-${id}`} className={cls}>
-          <Drawer
-            hero={isHero}
-            open={true}
-            setOpen={setDrawerOpen}
-            tab={id as DrawerTab}
-            setTab={(t) => {
-              setDrawerTab(t);
-              if (!activeWidgets.includes(t)) {
-                setActiveWidgets((w) => [...w.filter((x) => !["floorplan", "memory", "provenance", "extraction", "yaml"].includes(x)), t]);
-              }
-            }}
-            result={result}
-            effectiveYaml={effectiveYaml}
-            overrides={overrides}
-            onAssert={(path, v, src) => setOverride(path, v, "asserted", src)}
-            onApplyYaml={(y) => { setBaseYaml(y); setOverrides([]); toast("Config applied"); }}
-            extraction={extraction}
-            onAttach={() => setAttachOpen(true)}
-            onSavePreset={savePreset}
-            onTryHardware={tryHardware}
-            hosted={!!health?.hosted}
-            toast={toast}
-          />
-        </div>
-      );
-    }
-    return null;
-  };
-
-  const heroKey = ["step", "energy", "roofline"].includes(heroWidget) ? "sweep" : heroWidget;
-  const secondaryWidgets = activeWidgets.filter((w) => (["step", "energy", "roofline"].includes(w) ? "sweep" : w) !== heroKey);
-  const showKpisTop = secondaryWidgets.includes("kpis") && heroKey !== "kpis";
-  const gridWidgets = secondaryWidgets.filter((w) => w !== "kpis");
-
   return (
     <div className="min-h-screen bg-canvas text-ink">
       <TopBar
         health={health}
-        prompt={prompt}
-        setPrompt={setPrompt}
-        onSubmit={() => void runPrompt()}
-        compiling={compiling}
-        busy={busy}
         onAttach={() => { setExtractError(null); setAttachOpen(true); }}
         pinned={!!baseline}
         onPin={togglePin}
@@ -566,11 +406,10 @@ export function App() {
         onCopyCli={copyCli}
         settings={settings}
         setSettings={setSettings}
-        promptRef={promptRef}
       />
 
-      <main className="mx-auto flex max-w-[1360px] flex-col gap-5 px-5 pt-6 pb-16 sm:px-7">
-        <HeroCard
+      <main className="mx-auto flex max-w-[1280px] flex-col gap-6 px-6 pt-3 pb-16">
+        <PromptBar
           prompt={prompt}
           setPrompt={setPrompt}
           onSubmit={() => void runPrompt()}
@@ -599,65 +438,55 @@ export function App() {
         <UnmodeledBanner items={unmodeled} onFix={applyFix} />
         {evalError && <ErrorBanner message={evalError} onRetry={() => setEvalNonce((n) => n + 1)} />}
 
-        {result?.headline && (
-          <div className="animate-widget flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rust-border bg-gradient-to-r from-surface to-surface-tint px-5 py-3.5 text-sm shadow-[0_1px_2px_rgba(31,26,23,0.04)]">
-            <div className="leading-relaxed text-ink">
-              <strong className="font-semibold text-rust">{modelName}</strong> on <strong className="font-semibold text-ink">{hwName}</strong> hits{" "}
-              <strong className="font-semibold text-rust">{result.headline.tokens_per_s?.toFixed(1)} tok/s</strong>
-              {result.headline.energy_mj_per_token != null && ` (${Math.round(result.headline.energy_mj_per_token).toLocaleString()} mJ/tok)`}
-              {topLeg && <> — bound by <strong className="font-semibold text-ink">{topLeg.label}</strong> ({topLeg.share_pct.toFixed(1)}%)</>}
-              {sweepRes?.crossover && <> · knee at <strong className="font-semibold text-rust">{String(sweepRes.crossover.at_value)}</strong></>}.
-            </div>
+        <div className="flex flex-col gap-6 transition-opacity duration-150" style={{ opacity: evaluating && result ? 0.65 : 1 }}>
+          <MetricsStrip
+            h={result?.headline}
+            base={baseline?.result.headline ?? null}
+            onVerify={runVerify}
+            verifying={!!verifying}
+            verifyNote={verifying?.message ?? verifyNote}
+          />
+
+          <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1.7fr)_minmax(310px,1fr)]">
+            <PrimaryStage
+              tab={stageTab}
+              setTab={setStageTab}
+              result={result}
+              sweep={sweepRes}
+              sweepLoading={sweepLoading}
+              sweepError={sweepError}
+              selectedSegment={segment}
+              onSelectSegment={setSegment}
+              effectiveYaml={effectiveYaml}
+              onApplyYaml={(y) => { setBaseYaml(y); setOverrides([]); toast("Applied"); }}
+              onAssert={(path, v, src) => setOverride(path, v, "asserted", src)}
+              extraction={extraction}
+              onAttach={() => setAttachOpen(true)}
+              onSavePreset={savePreset}
+              onTryHardware={tryHardware}
+              hosted={!!health?.hosted}
+              toast={toast}
+            />
+
+            <ControlsCard
+              overrides={overrides}
+              onRemoveOverride={removeOverride}
+              onClearOverrides={() => setOverrides([])}
+              assumptions={result?.assumptions_card ?? []}
+              provenance={result?.provenance ?? []}
+              fieldOrigins={fieldOrigins}
+              highlight={highlight}
+              onEdit={(path, v) => setOverride(path, v, "clicked")}
+              onSweep={(a) => {
+                const values = sweepValuesFor(a);
+                if (!values.length) { toast(`No sweep range for ${a.label}`); return; }
+                setSweepSpec({ param: a.path, values });
+                setStageTab("sweep");
+              }}
+              onAssert={(path, v, src) => { setOverride(path, v, "asserted", src); toast(`Asserted ${path}`); }}
+              sweepParam={sweepSpec?.param ?? null}
+            />
           </div>
-        )}
-
-        <div className="flex flex-col gap-5 transition-opacity duration-150" style={{ opacity: evaluating && result ? 0.72 : 1 }}>
-          {gridWidgets.includes("assumptions") && heroKey !== "assumptions" ? (
-            <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1.65fr)_minmax(320px,1fr)]">
-              <div className="flex flex-col gap-5">
-                {renderWidget(heroWidget, true)}
-                {showKpisTop && renderWidget("kpis")}
-                {gridWidgets.filter((w) => w !== "assumptions").map((w) => renderWidget(w))}
-              </div>
-              {renderWidget("assumptions")}
-            </div>
-          ) : (
-            <>
-              {renderWidget(heroWidget, true)}
-              {showKpisTop && renderWidget("kpis")}
-              {gridWidgets.length > 0 && (
-                <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
-                  {gridWidgets.map((w) => renderWidget(w))}
-                </div>
-              )}
-            </>
-          )}
-
-          {/* Interactive Widget Dock */}
-          <nav className="flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-surface px-4 py-3 shadow-[0_1px_2px_rgba(31,26,23,0.04)]" aria-label="Workspace widgets">
-                        {DOCK_ITEMS.map((d) => {
-              const isOn = activeWidgets.includes(d.id) || (d.id === "sweep" && ["sweep", "step", "energy", "roofline"].includes(heroWidget));
-              const isHero = heroKey === d.id;
-              return (
-                <button
-                  key={d.id}
-                  type="button"
-                  onClick={() => toggleWidget(d.id)}
-                  className={
-                    isOn
-                      ? `inline-flex h-8 items-center gap-1 rounded-full bg-rust px-3 text-xs font-semibold text-white shadow-xs transition hover:bg-rust-hover ${isHero ? "ring-2 ring-rust/30" : ""}`
-                      : "inline-flex h-8 items-center gap-1 rounded-full border border-border bg-surface-soft px-3 text-xs font-medium text-ink-muted transition hover:border-rust hover:text-rust"
-                  }
-                >
-                  {isOn ? "✓ " : "+ "}{d.label}
-                </button>
-              );
-            })}
-            <div className="flex-1" />
-            {result?.elapsed_ms != null && (
-              <span className="font-mono text-[11px] text-ink-subtle">{result.elapsed_ms} ms</span>
-            )}
-          </nav>
         </div>
       </main>
 

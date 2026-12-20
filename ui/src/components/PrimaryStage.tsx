@@ -1,0 +1,519 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Copy, Maximize2, Minus, Paperclip, Plus } from "lucide-react";
+import {
+  Area,
+  AreaChart,
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  ReferenceLine,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+import type { BindingSegment, EnergyRow, EvaluateResponse, ExtractResponse, MemoryRow, SweepResponse } from "../types";
+import { coerce, fmtNum, formatValue } from "../config";
+import { copyText, sanitizeSvg } from "../util";
+import { Button, Card, Input, cn } from "./ui/primitives";
+
+export type StageTab = "sweep" | "bottleneck" | "energy" | "floorplan" | "memory" | "provenance" | "extraction" | "yaml";
+type Metric = "tokens_per_s" | "energy_mj_per_token" | "power_w";
+
+const TONES = ["#C2532A", "#DC7D48", "#E9B38A", "#C9B9A6", "#E2D8CC"];
+
+const TABS: Array<{ id: StageTab; label: string }> = [
+  { id: "sweep", label: "Sweep" },
+  { id: "bottleneck", label: "Bottleneck" },
+  { id: "energy", label: "Energy" },
+  { id: "floorplan", label: "Floorplan" },
+  { id: "memory", label: "Memory" },
+  { id: "provenance", label: "Provenance" },
+  { id: "extraction", label: "Spec" },
+  { id: "yaml", label: "YAML" },
+];
+
+const METRICS: Array<{ id: Metric; label: string; unit: string }> = [
+  { id: "tokens_per_s", label: "tok/s", unit: "tok/s" },
+  { id: "energy_mj_per_token", label: "mJ/tok", unit: "mJ/tok" },
+  { id: "power_w", label: "W", unit: "W" },
+];
+
+interface Props {
+  tab: StageTab;
+  setTab: (t: StageTab) => void;
+  result: EvaluateResponse | null;
+  sweep: SweepResponse | null;
+  sweepLoading: boolean;
+  sweepError: string | null;
+  selectedSegment: string | null;
+  onSelectSegment: (id: string | null) => void;
+  effectiveYaml: string;
+  onApplyYaml: (y: string) => void;
+  onAssert: (path: string, v: unknown, src: string) => void;
+  extraction: ExtractResponse | null;
+  onAttach: () => void;
+  onSavePreset: (name: string, kind: string, yaml: string) => Promise<void>;
+  onTryHardware: (yaml: string, label: string) => void;
+  hosted: boolean;
+  toast: (msg: string) => void;
+}
+
+export function PrimaryStage(p: Props) {
+  const [metric, setMetric] = useState<Metric>("tokens_per_s");
+  const visibleTabs = TABS.filter((t) => t.id !== "extraction" || p.extraction !== null || p.tab === "extraction");
+
+  return (
+    <Card className="flex flex-col overflow-hidden p-6">
+      {/* Minimal single-line tab bar */}
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-canvas-subtle pb-3.5">
+        <nav className="flex flex-wrap items-center gap-1" aria-label="Views">
+          {visibleTabs.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => p.setTab(t.id)}
+              className={cn(
+                "rounded-full px-3 py-1.5 text-xs font-medium transition",
+                p.tab === t.id
+                  ? "bg-rust-soft font-semibold text-rust"
+                  : "text-ink-muted hover:bg-canvas-subtle hover:text-ink",
+              )}
+            >
+              {t.label}
+            </button>
+          ))}
+        </nav>
+
+        {p.tab === "sweep" && (
+          <div className="inline-flex rounded-full bg-canvas-subtle p-0.5">
+            {METRICS.map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => setMetric(m.id)}
+                className={cn(
+                  "rounded-full px-2.5 py-1 text-[11px] font-medium transition",
+                  metric === m.id ? "bg-surface text-rust font-semibold shadow-xs" : "text-ink-muted hover:text-ink",
+                )}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Active View */}
+      <div className="animate-widget min-h-[320px]">
+        {p.tab === "sweep" && (
+          p.sweepLoading ? (
+            <div className="grid h-[300px] place-items-center text-sm text-ink-subtle">Sweeping…</div>
+          ) : p.sweepError ? (
+            <div className="rounded-xl bg-bad-soft p-3 text-xs text-bad">{p.sweepError}</div>
+          ) : p.sweep?.points?.length ? (
+            <SweepView sweep={p.sweep} metric={metric} />
+          ) : (
+            <BottleneckView chain={p.result?.binding_chain ?? []} selected={p.selectedSegment} onSelect={p.onSelectSegment} />
+          )
+        )}
+
+        {p.tab === "bottleneck" && (
+          <BottleneckView chain={p.result?.binding_chain ?? []} selected={p.selectedSegment} onSelect={p.onSelectSegment} />
+        )}
+
+        {p.tab === "energy" && <EnergyView rows={p.result?.energy_breakdown ?? []} />}
+        {p.tab === "floorplan" && <FloorplanView svg={p.result?.floorplan_svg ?? null} />}
+        {p.tab === "memory" && <MemoryView rows={p.result?.memory_table ?? []} />}
+        {p.tab === "provenance" && <ProvenanceView rows={p.result?.provenance ?? []} onAssert={p.onAssert} />}
+        {p.tab === "extraction" && (
+          <ExtractionView
+            data={p.extraction}
+            onAttach={p.onAttach}
+            onSavePreset={p.onSavePreset}
+            onTryHardware={p.onTryHardware}
+            hosted={p.hosted}
+          />
+        )}
+        {p.tab === "yaml" && (
+          <YamlView
+            effectiveYaml={p.effectiveYaml}
+            resolvedYaml={p.result?.resolved_yaml ?? ""}
+            onApplyYaml={p.onApplyYaml}
+            toast={p.toast}
+          />
+        )}
+      </div>
+    </Card>
+  );
+}
+
+function SweepView({ sweep, metric }: { sweep: SweepResponse; metric: Metric }) {
+  const unit = METRICS.find((m) => m.id === metric)!.unit;
+  const data = useMemo(
+    () =>
+      sweep.points.map((pt, i) => ({
+        x: String(pt.value),
+        value: Number(pt[metric] ?? 0),
+        compare: sweep.compare_points?.[i] ? Number(sweep.compare_points[i][metric] ?? 0) : undefined,
+        binding: pt.binding_label ?? "",
+      })),
+    [sweep, metric],
+  );
+  const hasCompare = data.some((d) => d.compare !== undefined);
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <span className="text-xs font-medium text-ink-muted">
+          {sweep.param_label || sweep.param}
+        </span>
+        {sweep.crossover && (
+          <span className="font-mono text-xs text-rust">
+            Knee at {String(sweep.crossover.at_value)} ({sweep.crossover.from} → {sweep.crossover.to})
+          </span>
+        )}
+      </div>
+
+      <div className="h-[290px] w-full">
+        <ResponsiveContainer width="100%" height="100%">
+          <AreaChart data={data} margin={{ top: 18, right: 14, left: -6, bottom: 4 }}>
+            <defs>
+              <linearGradient id="vlsrArea" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#C2532A" stopOpacity={0.18} />
+                <stop offset="100%" stopColor="#C2532A" stopOpacity={0.01} />
+              </linearGradient>
+            </defs>
+            <CartesianGrid stroke="#F0E9DF" strokeDasharray="3 4" vertical={false} />
+            <XAxis dataKey="x" tick={{ fill: "#5C5248", fontSize: 11, fontFamily: "var(--font-mono)" }} axisLine={{ stroke: "#EAE1D5" }} tickLine={false} />
+            <YAxis tick={{ fill: "#8D8175", fontSize: 11, fontFamily: "var(--font-mono)" }} axisLine={false} tickLine={false} width={52} tickFormatter={(v) => fmtNum(Number(v), Number(v) >= 100 ? 0 : 1)} />
+            <Tooltip
+              content={({ active, payload, label }) => {
+                if (!active || !payload?.length) return null;
+                const row = payload[0].payload as { value: number; compare?: number; binding: string };
+                return (
+                  <div className="rounded-xl bg-ink px-3 py-2 text-xs text-canvas shadow-lg">
+                    <div className="font-mono text-[11px] text-canvas/70">{sweep.param_label || sweep.param} = {label}</div>
+                    <div className="mt-0.5 font-mono text-sm font-bold text-[#F6B497]">{fmtNum(row.value, 1)} {unit}</div>
+                    {row.compare !== undefined && <div className="font-mono text-[11px] text-canvas/70">Baseline: {fmtNum(row.compare, 1)} {unit}</div>}
+                    {row.binding && <div className="mt-0.5 text-[11px] text-canvas/80">{row.binding}</div>}
+                  </div>
+                );
+              }}
+            />
+            {sweep.crossover && (
+              <ReferenceLine
+                x={String(sweep.crossover.at_value)}
+                stroke="#C2532A"
+                strokeDasharray="4 4"
+                strokeOpacity={0.65}
+                label={{ value: "knee", position: "top", fill: "#C2532A", fontSize: 11, fontWeight: 600 }}
+              />
+            )}
+            {hasCompare && <Area type="monotone" dataKey="compare" stroke="#9B8E80" strokeWidth={1.8} strokeDasharray="5 4" fill="none" dot={false} />}
+            <Area
+              type="monotone"
+              dataKey="value"
+              stroke="#C2532A"
+              strokeWidth={2.4}
+              fill="url(#vlsrArea)"
+              dot={{ r: 3.5, fill: "#FFFFFF", stroke: "#C2532A", strokeWidth: 2 }}
+              activeDot={{ r: 5.5, fill: "#C2532A", stroke: "#FFFFFF", strokeWidth: 2 }}
+            />
+          </AreaChart>
+        </ResponsiveContainer>
+      </div>
+    </div>
+  );
+}
+
+function BottleneckView({
+  chain, selected, onSelect,
+}: {
+  chain: BindingSegment[];
+  selected: string | null;
+  onSelect: (id: string | null) => void;
+}) {
+  if (!chain.length) return <div className="grid h-[260px] place-items-center text-sm text-ink-subtle">No breakdown available.</div>;
+
+  const sorted = [...chain].sort((a, b) => b.share_pct - a.share_pct);
+  const major: BindingSegment[] = [];
+  let tailShare = 0;
+  let tailMs = 0;
+  for (const s of sorted) {
+    if (major.length < 4 && s.share_pct >= 1.5) major.push(s);
+    else { tailShare += s.share_pct; tailMs += s.time_ms ?? 0; }
+  }
+  if (tailShare > 0.1) major.push({ id: "__other", label: "Other", share_pct: Number(tailShare.toFixed(1)), time_ms: tailMs });
+
+  const top = major[0];
+  const totalMs = chain.reduce((acc, c) => acc + (c.time_ms ?? 0), 0);
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <div className="text-sm text-ink-muted">
+          Bound by <strong className="font-semibold text-rust">{top.label}</strong> ({fmtNum(top.share_pct, 1)}%)
+        </div>
+        {totalMs > 0 && <span className="font-mono text-xs text-ink-subtle">{fmtNum(totalMs, 1)} ms step</span>}
+      </div>
+
+      {/* Sleek 10px proportional bar */}
+      <div className="flex h-2.5 w-full gap-0.5 overflow-hidden rounded-full bg-canvas-subtle">
+        {major.map((seg, i) => (
+          <button
+            key={seg.id}
+            type="button"
+            onClick={() => onSelect(selected === seg.id ? null : seg.id)}
+            style={{ width: `${Math.max(seg.share_pct, 1.5)}%`, background: TONES[i % TONES.length] }}
+            className={cn("h-full transition-opacity first:rounded-l-full last:rounded-r-full", selected && selected !== seg.id && "opacity-30")}
+            title={`${seg.label}: ${fmtNum(seg.share_pct, 1)}%`}
+          />
+        ))}
+      </div>
+
+      {/* Clean aligned rows */}
+      <div className="divide-y divide-canvas-subtle">
+        {major.map((seg, i) => {
+          const isSel = selected === seg.id;
+          return (
+            <button
+              key={seg.id}
+              type="button"
+              onClick={() => onSelect(isSel ? null : seg.id)}
+              className={cn(
+                "flex w-full items-center justify-between gap-4 py-3 text-left text-sm transition",
+                isSel ? "font-semibold text-rust" : "text-ink hover:text-rust",
+              )}
+            >
+              <span className="flex items-center gap-2.5">
+                <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: TONES[i % TONES.length] }} />
+                <span>{seg.label}</span>
+              </span>
+              <span className="font-mono text-xs tabular-nums text-ink-muted">
+                {fmtNum(seg.share_pct, 1)}%{seg.time_ms ? ` · ${fmtNum(seg.time_ms, 1)} ms` : ""}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function EnergyView({ rows }: { rows: EnergyRow[] }) {
+  if (!rows.length) return <div className="grid h-[260px] place-items-center text-sm text-ink-subtle">No energy breakdown reported.</div>;
+  const data = rows.slice(0, 6).map((r, i) => ({ name: r.label, value: Number(r.mj_per_token.toFixed(1)), color: TONES[i % TONES.length] }));
+  return (
+    <div className="h-[290px] w-full">
+      <ResponsiveContainer width="100%" height="100%">
+        <BarChart data={data} layout="vertical" margin={{ top: 4, right: 20, left: 10, bottom: 4 }}>
+          <CartesianGrid stroke="#F0E9DF" strokeDasharray="3 4" horizontal={false} />
+          <XAxis type="number" tick={{ fill: "#8D8175", fontSize: 11, fontFamily: "var(--font-mono)" }} axisLine={{ stroke: "#EAE1D5" }} tickLine={false} />
+          <YAxis type="category" dataKey="name" width={140} tick={{ fill: "#1F1A17", fontSize: 12 }} axisLine={false} tickLine={false} />
+          <Tooltip cursor={{ fill: "#FDF4EE" }} formatter={(v) => [`${fmtNum(Number(v), 1)} mJ/tok`, "Energy"]} />
+          <Bar dataKey="value" radius={[0, 8, 8, 0]} barSize={18}>
+            {data.map((d) => <Cell key={d.name} fill={d.color} />)}
+          </Bar>
+        </BarChart>
+      </ResponsiveContainer>
+    </div>
+  );
+}
+
+function FloorplanView({ svg }: { svg: string | null }) {
+  const clean = useMemo(() => sanitizeSvg(svg ?? ""), [svg]);
+  const box = useRef<HTMLDivElement | null>(null);
+  const inner = useRef<HTMLDivElement | null>(null);
+  const [t, setT] = useState({ x: 24, y: 20, k: 0.75 });
+  const drag = useRef<{ x: number; y: number; tx: number; ty: number } | null>(null);
+
+  const fit = () => {
+    const b = box.current;
+    const s = inner.current?.querySelector("svg");
+    if (!b || !s) return;
+    const k = Math.min((b.clientWidth - 40) / (s.viewBox?.baseVal?.width || 600), (b.clientHeight - 40) / (s.viewBox?.baseVal?.height || 400), 1.4);
+    setT({ x: (b.clientWidth - (s.viewBox?.baseVal?.width || 600) * k) / 2, y: (b.clientHeight - (s.viewBox?.baseVal?.height || 400) * k) / 2, k });
+  };
+
+  useEffect(() => { if (clean) window.setTimeout(fit, 30); }, [clean]);
+  if (!clean) return <div className="grid h-[260px] place-items-center text-sm text-ink-subtle">No floorplan for this design.</div>;
+
+  const zoom = (f: number) => setT((cur) => ({ ...cur, k: Math.max(0.2, Math.min(4, cur.k * f)) }));
+
+  return (
+    <div
+      ref={box}
+      onDoubleClick={fit}
+      onWheel={(e) => { e.preventDefault(); zoom(e.deltaY < 0 ? 1.15 : 1 / 1.15); }}
+      onMouseDown={(e) => { drag.current = { x: e.clientX, y: e.clientY, tx: t.x, ty: t.y }; }}
+      onMouseMove={(e) => { if (drag.current) setT((cur) => ({ ...cur, x: drag.current!.tx + e.clientX - drag.current!.x, y: drag.current!.ty + e.clientY - drag.current!.y })); }}
+      onMouseUp={() => { drag.current = null; }}
+      onMouseLeave={() => { drag.current = null; }}
+      className="bg-dot-grid relative h-[320px] cursor-grab overflow-hidden rounded-2xl active:cursor-grabbing"
+    >
+      <div className="absolute top-3 right-3 z-10 flex gap-1" onMouseDown={(e) => e.stopPropagation()}>
+        <Button size="icon" onClick={() => zoom(1.25)}><Plus className="h-3.5 w-3.5" /></Button>
+        <Button size="icon" onClick={() => zoom(1 / 1.25)}><Minus className="h-3.5 w-3.5" /></Button>
+        <Button size="icon" onClick={fit}><Maximize2 className="h-3.5 w-3.5" /></Button>
+      </div>
+      <div ref={inner} className="inline-block origin-top-left" style={{ transform: `translate(${t.x}px, ${t.y}px) scale(${t.k})` }} dangerouslySetInnerHTML={{ __html: clean }} />
+    </div>
+  );
+}
+
+function MemoryView({ rows }: { rows: MemoryRow[] }) {
+  if (!rows.length) return <div className="grid h-[260px] place-items-center text-sm text-ink-subtle">No memory table reported.</div>;
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full border-collapse text-sm">
+        <thead>
+          <tr className="border-b border-border text-left text-xs font-medium text-ink-subtle">
+            <th className="py-2.5 pr-4">Tier</th>
+            <th className="px-3 py-2.5 text-right">Capacity (GB)</th>
+            <th className="px-3 py-2.5 text-right">Bandwidth (GB/s)</th>
+            <th className="py-2.5 pl-3 text-right">Energy (pJ/bit)</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-canvas-subtle">
+          {rows.map((r, i) => (
+            <tr key={i}>
+              <td className="py-3 pr-4 font-mono text-xs font-medium text-ink">{r.tier}</td>
+              <td className="px-3 py-3 text-right font-mono text-xs tabular-nums">{fmtNum(r.capacity_gb, 2)}</td>
+              <td className="px-3 py-3 text-right font-mono text-xs tabular-nums">{fmtNum(r.bandwidth_gb_s, 1)}</td>
+              <td className="py-3 pl-3 text-right font-mono text-xs tabular-nums">{fmtNum(r.energy_pj_per_bit, 2)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function ProvenanceView({ rows, onAssert }: { rows: EvaluateResponse["provenance"]; onAssert: (path: string, v: unknown, src: string) => void }) {
+  const [active, setActive] = useState<string | null>(null);
+  const [val, setVal] = useState("");
+  const [src, setSrc] = useState("");
+  if (!rows?.length) return <div className="grid h-[260px] place-items-center text-sm text-ink-subtle">No provenance records.</div>;
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full border-collapse text-sm">
+        <thead>
+          <tr className="border-b border-border text-left text-xs font-medium text-ink-subtle">
+            <th className="py-2.5 pr-4">Parameter</th>
+            <th className="px-3 py-2.5">Value</th>
+            <th className="px-3 py-2.5">Source</th>
+            <th className="py-2.5 pl-3" />
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-canvas-subtle">
+          {rows.map((r) => (
+            <tr key={r.path}>
+              <td className="py-3 pr-4 text-xs font-medium text-ink" title={r.path}>{r.label}</td>
+              <td className="px-3 py-3 font-mono text-xs">{formatValue(r.value)}</td>
+              <td className="max-w-xs px-3 py-3 text-xs text-ink-muted">{r.source ?? "—"}</td>
+              <td className="py-3 pl-3 text-right">
+                {r.overridable_as_asserted && (
+                  active === r.path ? (
+                    <div className="flex items-center justify-end gap-1.5">
+                      <Input className="h-7 w-20 font-mono text-xs" value={val} onChange={(e) => setVal(e.target.value)} />
+                      <Input className="h-7 w-28 text-xs" placeholder="Source" value={src} onChange={(e) => setSrc(e.target.value)} />
+                      <Button size="sm" variant="primary" className="h-7" onClick={() => { onAssert(r.path, coerce(val, r.value), src || "user asserted"); setActive(null); }}>Set</Button>
+                    </div>
+                  ) : (
+                    <button type="button" onClick={() => { setActive(r.path); setVal(formatValue(r.value)); setSrc(""); }} className="text-xs font-medium text-rust hover:underline">
+                      Override
+                    </button>
+                  )
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function ExtractionView({
+  data, onAttach, onSavePreset, onTryHardware, hosted,
+}: {
+  data: ExtractResponse | null;
+  onAttach: () => void;
+  onSavePreset: (name: string, kind: string, yaml: string) => Promise<void>;
+  onTryHardware: (yaml: string, label: string) => void;
+  hosted: boolean;
+}) {
+  const [name, setName] = useState(data?.suggested_name ?? "custom_chip");
+  useEffect(() => { if (data?.suggested_name) setName(data.suggested_name); }, [data?.suggested_name]);
+  if (!data) {
+    return (
+      <div className="grid h-[260px] place-items-center">
+        <Button variant="primary" onClick={onAttach}><Paperclip className="h-4 w-4" /> Attach Spec or Kernel</Button>
+      </div>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-sm font-semibold text-ink">{data.suggested_name}</span>
+        <div className="flex items-center gap-2">
+          <Button size="sm" variant="primary" onClick={() => onTryHardware(data.config_yaml ?? "", data.suggested_name ?? "custom_chip")}>Evaluate</Button>
+          {!hosted && (
+            <>
+              <Input className="h-8 w-36 font-mono text-xs" value={name} onChange={(e) => setName(e.target.value)} />
+              <Button size="sm" onClick={() => void onSavePreset(name, data.detected_kind ?? "hardware", data.config_yaml ?? "")}>Save</Button>
+            </>
+          )}
+        </div>
+      </div>
+      {(data.extractions?.length ?? 0) > 0 && (
+        <div className="divide-y divide-canvas-subtle">
+          {data.extractions!.map((e, i) => (
+            <div key={i} className="flex flex-wrap items-baseline justify-between gap-2 py-2.5 text-xs">
+              <span className="font-medium text-ink">{e.label || e.field}</span>
+              <span className="font-mono text-rust">{String(e.value)}</span>
+              <span className="w-full text-ink-subtle">{e.citation || e.formula}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function YamlView({
+  effectiveYaml, resolvedYaml, onApplyYaml, toast,
+}: {
+  effectiveYaml: string;
+  resolvedYaml: string;
+  onApplyYaml: (y: string) => void;
+  toast: (m: string) => void;
+}) {
+  const [mode, setMode] = useState<"edit" | "resolved">("edit");
+  const [draft, setDraft] = useState(effectiveYaml);
+  useEffect(() => setDraft(effectiveYaml), [effectiveYaml]);
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex items-center justify-between gap-2">
+        <div className="inline-flex rounded-full bg-canvas-subtle p-0.5">
+          {(["edit", "resolved"] as const).map((m) => (
+            <button key={m} type="button" onClick={() => setMode(m)} className={cn("rounded-full px-3 py-1 text-xs font-medium", mode === m ? "bg-surface text-rust shadow-xs" : "text-ink-muted")}>
+              {m === "edit" ? "Editable" : "Resolved"}
+            </button>
+          ))}
+        </div>
+        <div className="flex gap-2">
+          <Button size="sm" variant="ghost" onClick={() => void copyText(mode === "edit" ? draft : resolvedYaml).then(() => toast("Copied"))}><Copy className="h-3.5 w-3.5" /> Copy</Button>
+          {mode === "edit" && <Button size="sm" variant="primary" onClick={() => onApplyYaml(draft)}>Apply</Button>}
+        </div>
+      </div>
+      {mode === "edit" ? (
+        <textarea rows={11} value={draft} onChange={(e) => setDraft(e.target.value)} spellCheck={false} className="w-full rounded-2xl border border-border bg-surface-soft p-4 font-mono text-xs leading-relaxed text-ink outline-none focus:border-rust focus:bg-surface" />
+      ) : (
+        <pre className="max-h-[300px] overflow-auto rounded-2xl border border-border bg-surface-soft p-4 font-mono text-xs leading-relaxed text-ink">{resolvedYaml || effectiveYaml}</pre>
+      )}
+    </div>
+  );
+}
