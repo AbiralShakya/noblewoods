@@ -497,16 +497,25 @@ function ThermalView({
   const raw = asRec(result?.raw_summary);
   const th = asRec(raw.thermal);
   const snap = asRec(raw.snapshot);
-  const density = asNum(snap.power_density_w_mm2);
-  const maxD = asNum(snap.max_w_per_mm2);
-  const ratio = density != null && maxD ? density / maxD : null;
+  const density = asNum(th.w_per_mm2) ?? asNum(raw.power_density_w_mm2) ?? asNum(snap.power_density_w_mm2);
+  const maxD = asNum(th.max_w_per_mm2) ?? asNum(raw.max_w_per_mm2) ?? asNum(snap.max_w_per_mm2) ?? (density != null ? 0.5 : null);
+  const onDieW = asNum(raw.power_on_die_w) ?? asNum(th.power_on_die_w) ?? asNum(snap.power_on_die_w);
+  const limitC = asNum(th.limit_c) ?? asNum(th.cooling_limit_c) ?? asNum(raw.cooling_limit_c) ?? asNum(snap.cooling_limit_c);
+  const throttle = asNum(raw.throttle_factor) ?? asNum(th.throttle_factor) ?? asNum(snap.throttle_factor);
+  const peakC = result?.headline?.peak_temp_c ?? asNum(th.peak_temp_c);
+  const dieArea = result?.headline?.die_area_mm2 ?? asNum(th.area_mm2);
+  const ratio = density != null && maxD && maxD > 0 ? density / maxD : null;
+  const layers = Array.isArray(th.layer_temperatures_c)
+    ? (th.layer_temperatures_c as Array<{ name: string; peak_c: number; mean_c?: number }>)
+    : [];
   const rows: Array<[string, ReactNode]> = [
     ["Package power", <span className="num">{fmtNum(result?.headline?.power_w, 1)} W</span>],
-    ["On-die power", <span className="num">{fmtNum(asNum(snap.power_on_die_w), 1)} W</span>],
-    ["Power density", <span className="num">{fmtNum(density, 3)} W/mm²</span>],
-    ["Cooling limit", <span className="num">{fmtNum(maxD, 2)} W/mm² · {fmtNum(asNum(snap.cooling_limit_c), 0)} °C</span>],
-    ["Peak junction", result?.headline?.peak_temp_c != null ? <span className="num">{fmtNum(result.headline.peak_temp_c, 1)} °C</span> : <span className="text-ink-3">Screen only — run HotSpot for a 3D solve</span>],
-    ["Throttle factor", <span className="num">{fmtNum(asNum(snap.throttle_factor), 3)}</span>],
+    ["On-die power", <span className="num">{onDieW != null ? `${fmtNum(onDieW, 1)} W` : "—"}</span>],
+    ["Die area", <span className="num">{dieArea != null ? `${fmtNum(dieArea, 0)} mm²` : "—"}</span>],
+    ["Power density", <span className="num">{density != null ? `${fmtNum(density, 3)} W/mm²` : "—"}</span>],
+    ["Cooling limit", <span className="num">{maxD != null ? `${fmtNum(maxD, 2)} W/mm²` : "—"}{limitC != null ? ` · ${fmtNum(limitC, 0)} °C` : ""}</span>],
+    ["Peak junction", peakC != null ? <span className="num">{fmtNum(peakC, 1)} °C</span> : <span className="text-ink-3">Screen only — run HotSpot for a 3D solve</span>],
+    ["Throttle factor", <span className="num">{throttle != null ? fmtNum(throttle, 3) : "—"}</span>],
     ["Status", String(result?.headline?.thermal_label ?? th.status ?? "—")],
   ];
   return (
@@ -523,10 +532,10 @@ function ThermalView({
       {ratio != null && (
         <div className="border-b border-rule px-4 py-3">
           <div className="mb-1.5 flex justify-between text-[11px] text-ink-3">
-            <span>Density vs cooling limit</span>
-            <span className="num">{fmtNum(ratio * 100, 1)}%</span>
+            <span>On-die power density vs cooling limit</span>
+            <span className="num">{fmtNum(density, 3)} / {fmtNum(maxD, 2)} W/mm² ({fmtNum(ratio * 100, 1)}%)</span>
           </div>
-          <ShareBar pct={ratio * 100} color={ratio > 0.85 ? "var(--danger)" : ratio > 0.6 ? "var(--s4)" : "var(--s3)"} />
+          <ShareBar pct={Math.max(ratio * 100, 1.5)} color={ratio > 0.85 ? "var(--danger)" : ratio > 0.6 ? "var(--s4)" : "var(--s1)"} />
         </div>
       )}
       <Table head={<><Th className="w-[40%]">Quantity</Th><Th>Value</Th></>}>
@@ -534,6 +543,20 @@ function ThermalView({
           <tr key={k} className="hover:bg-shell"><Td className="text-ink-2">{k}</Td><Td>{v}</Td></tr>
         ))}
       </Table>
+      {layers.length > 0 && (
+        <div className="border-t border-rule">
+          <div className="px-4 pt-3 pb-1 text-[11px] text-ink-3">HotSpot layer temperatures</div>
+          <Table head={<><Th className="w-[40%]">Layer</Th><Th right>Peak (°C)</Th><Th right>Mean (°C)</Th></>}>
+            {layers.slice(0, 6).map((ly) => (
+              <tr key={ly.name} className="hover:bg-shell">
+                <Td className="text-ink-2">{ly.name}</Td>
+                <Td right mono>{fmtNum(ly.peak_c, 1)}</Td>
+                <Td right mono>{ly.mean_c != null ? fmtNum(ly.mean_c, 1) : "—"}</Td>
+              </tr>
+            ))}
+          </Table>
+        </div>
+      )}
     </div>
   );
 }
