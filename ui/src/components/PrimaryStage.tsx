@@ -108,12 +108,24 @@ export function PrimaryStage(p: Props) {
         )}
 
         {active === "bottleneck" && (
-          busyFirst ? <Busy title="Solving step trace" /> : (
-            <BottleneckView chain={p.result?.binding_chain ?? []} selected={p.selectedSegment} onSelect={p.onSelectSegment} />
-          )
+          <BottleneckView
+            result={p.result}
+            busy={busyFirst}
+            hardwareLabel={p.hardwareLabel}
+            chain={p.result?.binding_chain ?? []}
+            selected={p.selectedSegment}
+            onSelect={p.onSelectSegment}
+          />
         )}
 
-        {active === "energy" && (busyFirst ? <Busy title="Solving energy breakdown" /> : <EnergyView rows={p.result?.energy_breakdown ?? []} />)}
+        {active === "energy" && (
+          <EnergyView
+            result={p.result}
+            busy={busyFirst}
+            hardwareLabel={p.hardwareLabel}
+            rows={p.result?.energy_breakdown ?? []}
+          />
+        )}
 
         {active === "package" && (
           <PackageView
@@ -128,6 +140,8 @@ export function PrimaryStage(p: Props) {
         {active === "thermal" && (
           <ThermalView
             result={p.result}
+            busy={busyFirst}
+            hardwareLabel={p.hardwareLabel}
             hotspotAvailable={!!p.hotspotAvailable}
             verifying={!!p.verifying}
             verifyNote={p.verifyNote ?? null}
@@ -135,7 +149,12 @@ export function PrimaryStage(p: Props) {
           />
         )}
 
-        {active === "memory" && (busyFirst ? <Busy title="Resolving memory hierarchy" /> : <MemoryTable rows={p.result?.memory_table ?? []} bars />)}
+        {active === "memory" && (
+          <div className="flex flex-col">
+            <StageViewport lens="memory" result={p.result} busy={busyFirst} hardwareLabel={p.hardwareLabel} heightClass="h-[340px]" />
+            {busyFirst ? <Busy title="Resolving memory hierarchy" /> : <MemoryTable rows={p.result?.memory_table ?? []} bars />}
+          </div>
+        )}
 
         {active === "provenance" && <SourcesView rows={p.result?.provenance ?? []} onAssert={p.onAssert} toast={p.toast} />}
 
@@ -150,6 +169,30 @@ export function PrimaryStage(p: Props) {
 }
 
 const Busy = ({ title }: { title: string }) => <div className="grid h-[220px] place-items-center"><BusyPane title={title} /></div>;
+
+function StageViewport({
+  lens, result, busy, hardwareLabel, selectedSegment, heightClass = "h-[340px]",
+}: {
+  lens: StageLens;
+  result: EvaluateResponse | null;
+  busy: boolean;
+  hardwareLabel?: string;
+  selectedSegment?: string | null;
+  heightClass?: string;
+}) {
+  const [hoverRole, setHoverRole] = useState<string | null>(null);
+  return (
+    <div className={cn(heightClass, "shrink-0 border-b border-rule bg-shell")}>
+      {busy ? (
+        <div className="grid h-full place-items-center"><BusyPane title={`Evaluating ${hardwareLabel || "design"}`} subtitle="Solving roofline and package layout…" /></div>
+      ) : result?.feasible === false ? (
+        <div className="grid h-full place-items-center px-6 text-center text-[12px] text-ink-3">3D hardware view is unavailable while the configuration is infeasible.</div>
+      ) : (
+        <HardwareStage3D lens={lens} result={result} selectedRole={hoverRole ?? selectedSegment ?? null} onHoverRole={setHoverRole} />
+      )}
+    </div>
+  );
+}
 
 /* ---------------- shared table bits ---------------- */
 
@@ -206,95 +249,119 @@ function SweepTable({ sweep }: { sweep: SweepResponse }) {
 
 /* ---------------- Bottleneck ---------------- */
 
-function BottleneckView({ chain, selected, onSelect }: { chain: BindingSegment[]; selected: string | null; onSelect: (id: string | null) => void }) {
+function BottleneckView({
+  result, busy, hardwareLabel, chain, selected, onSelect,
+}: {
+  result: EvaluateResponse | null;
+  busy: boolean;
+  hardwareLabel?: string;
+  chain: BindingSegment[];
+  selected: string | null;
+  onSelect: (id: string | null) => void;
+}) {
   const sorted = useMemo(() => [...chain].sort((a, b) => b.share_pct - a.share_pct), [chain]);
   const total = useMemo(() => sorted.reduce((s, x) => s + (x.time_ms ?? 0), 0), [sorted]);
-  if (!sorted.length) return <EmptyNote>No step-time breakdown for this configuration.</EmptyNote>;
   const max = Math.max(...sorted.map((s) => s.share_pct), 1);
 
   return (
     <div className="flex flex-col">
-      <div className="border-b border-rule px-4 py-3">
-        <div className="mb-1.5 flex items-center justify-between text-[11px] text-ink-3">
-          <span>Step composition</span>
-          <span className="num">{total > 0 ? `${fmtNum(total, 3)} ms total` : ""}</span>
-        </div>
-        <div className="flex h-3 w-full overflow-hidden rounded-sm bg-hover">
-          {sorted.map((seg, i) => (
-            <button
-              key={seg.id}
-              type="button"
-              onClick={() => onSelect(selected === seg.id ? null : seg.id)}
-              title={`${seg.label}: ${fmtNum(seg.share_pct, 1)}%`}
-              className="h-full border-r border-bg last:border-r-0"
-              style={{ width: `${Math.max(seg.share_pct, 0.3)}%`, background: seriesColor(i), opacity: selected && selected !== seg.id ? 0.3 : 1 }}
-            />
-          ))}
-        </div>
-      </div>
-      <Table head={<><Th className="w-[34%]">Component</Th><Th className="w-[30%]">Share of step</Th><Th right>Time (ms)</Th><Th right>Share</Th><Th>Detail</Th></>}>
-        {sorted.map((seg, i) => {
-          const isSel = selected === seg.id;
-          return (
-            <tr
-              key={seg.id}
-              onClick={() => onSelect(isSel ? null : seg.id)}
-              className={cn("cursor-pointer", isSel ? "bg-accent-soft" : "hover:bg-shell")}
-              title={seg.related_knobs?.length ? `Highlights: ${seg.related_knobs.join(", ")}` : undefined}
-            >
-              <Td>
-                <span className="inline-flex items-center gap-2">
-                  <span className="h-2 w-2 shrink-0 rounded-sm" style={{ background: seriesColor(i) }} />
-                  <span className={cn(isSel && "font-medium")}>{seg.label}</span>
-                </span>
-              </Td>
-              <Td><ShareBar pct={(seg.share_pct / max) * 100} color={seriesColor(i)} faded={!!selected && !isSel} /></Td>
-              <Td right mono>{fmtNum(seg.time_ms, 3)}</Td>
-              <Td right mono>{fmtNum(seg.share_pct, 1)}%</Td>
-              <Td className="max-w-[320px] truncate text-ink-2">{seg.detail ?? seg.category ?? "—"}</Td>
-            </tr>
-          );
-        })}
-      </Table>
+      <StageViewport lens="bottleneck" result={result} busy={busy} hardwareLabel={hardwareLabel} selectedSegment={selected} />
+      {busy ? <Busy title="Solving step trace" /> : !sorted.length ? <EmptyNote>No step-time breakdown for this configuration.</EmptyNote> : (
+        <>
+          <div className="border-b border-rule px-4 py-3">
+            <div className="mb-1.5 flex items-center justify-between text-[11px] text-ink-3">
+              <span>Step composition</span>
+              <span className="num">{total > 0 ? `${fmtNum(total, 3)} ms total` : ""}</span>
+            </div>
+            <div className="flex h-3 w-full overflow-hidden rounded-sm bg-hover">
+              {sorted.map((seg, i) => (
+                <button
+                  key={seg.id}
+                  type="button"
+                  onClick={() => onSelect(selected === seg.id ? null : seg.id)}
+                  title={`${seg.label}: ${fmtNum(seg.share_pct, 1)}%`}
+                  className="h-full border-r border-bg last:border-r-0"
+                  style={{ width: `${Math.max(seg.share_pct, 0.3)}%`, background: seriesColor(i), opacity: selected && selected !== seg.id ? 0.3 : 1 }}
+                />
+              ))}
+            </div>
+          </div>
+          <Table head={<><Th className="w-[34%]">Component</Th><Th className="w-[30%]">Share of step</Th><Th right>Time (ms)</Th><Th right>Share</Th><Th>Detail</Th></>}>
+            {sorted.map((seg, i) => {
+              const isSel = selected === seg.id;
+              return (
+                <tr
+                  key={seg.id}
+                  onClick={() => onSelect(isSel ? null : seg.id)}
+                  className={cn("cursor-pointer", isSel ? "bg-accent-soft" : "hover:bg-shell")}
+                  title={seg.related_knobs?.length ? `Highlights: ${seg.related_knobs.join(", ")}` : undefined}
+                >
+                  <Td>
+                    <span className="inline-flex items-center gap-2">
+                      <span className="h-2 w-2 shrink-0 rounded-sm" style={{ background: seriesColor(i) }} />
+                      <span className={cn(isSel && "font-medium")}>{seg.label}</span>
+                    </span>
+                  </Td>
+                  <Td><ShareBar pct={(seg.share_pct / max) * 100} color={seriesColor(i)} faded={!!selected && !isSel} /></Td>
+                  <Td right mono>{fmtNum(seg.time_ms, 3)}</Td>
+                  <Td right mono>{fmtNum(seg.share_pct, 1)}%</Td>
+                  <Td className="max-w-[320px] truncate text-ink-2">{seg.detail ?? seg.category ?? "—"}</Td>
+                </tr>
+              );
+            })}
+          </Table>
+        </>
+      )}
     </div>
   );
 }
 
 /* ---------------- Energy ---------------- */
 
-function EnergyView({ rows }: { rows: EnergyRow[] }) {
+function EnergyView({
+  result, busy, hardwareLabel, rows,
+}: {
+  result: EvaluateResponse | null;
+  busy: boolean;
+  hardwareLabel?: string;
+  rows: EnergyRow[];
+}) {
   const total = rows.reduce((s, r) => s + (r.mj_per_token ?? 0), 0);
-  if (!rows.length) return <EmptyNote>No energy breakdown reported.</EmptyNote>;
   const shares = rows.map((r) => r.share_pct ?? (total > 0 ? (r.mj_per_token / total) * 100 : 0));
   const max = Math.max(...shares, 1);
   return (
     <div className="flex flex-col">
-      <div className="border-b border-rule px-4 py-3">
-        <div className="mb-1.5 flex items-center justify-between text-[11px] text-ink-3">
-          <span>Energy per token</span>
-          <span className="num">{fmtNum(total, 2)} mJ/tok</span>
-        </div>
-        <div className="flex h-3 w-full overflow-hidden rounded-sm bg-hover">
-          {rows.map((r, i) => (
-            <div key={r.label} className="h-full border-r border-bg last:border-r-0" title={`${r.label}: ${fmtNum(shares[i], 1)}%`} style={{ width: `${Math.max(shares[i], 0.3)}%`, background: seriesColor(i) }} />
-          ))}
-        </div>
-      </div>
-      <Table head={<><Th className="w-[34%]">Subsystem</Th><Th className="w-[30%]">Share</Th><Th right>mJ/tok</Th><Th right>Share</Th></>}>
-        {rows.map((r, i) => (
-          <tr key={r.label} className="hover:bg-shell">
-            <Td>
-              <span className="inline-flex items-center gap-2">
-                <span className="h-2 w-2 shrink-0 rounded-sm" style={{ background: seriesColor(i) }} />
-                {r.label}
-              </span>
-            </Td>
-            <Td><ShareBar pct={(shares[i] / max) * 100} color={seriesColor(i)} /></Td>
-            <Td right mono>{fmtNum(r.mj_per_token, 3)}</Td>
-            <Td right mono>{fmtNum(shares[i], 1)}%</Td>
-          </tr>
-        ))}
-      </Table>
+      <StageViewport lens="energy" result={result} busy={busy} hardwareLabel={hardwareLabel} />
+      {busy ? <Busy title="Solving energy breakdown" /> : !rows.length ? <EmptyNote>No energy breakdown reported.</EmptyNote> : (
+        <>
+          <div className="border-b border-rule px-4 py-3">
+            <div className="mb-1.5 flex items-center justify-between text-[11px] text-ink-3">
+              <span>Energy per token</span>
+              <span className="num">{fmtNum(total, 2)} mJ/tok</span>
+            </div>
+            <div className="flex h-3 w-full overflow-hidden rounded-sm bg-hover">
+              {rows.map((r, i) => (
+                <div key={r.label} className="h-full border-r border-bg last:border-r-0" title={`${r.label}: ${fmtNum(shares[i], 1)}%`} style={{ width: `${Math.max(shares[i], 0.3)}%`, background: seriesColor(i) }} />
+              ))}
+            </div>
+          </div>
+          <Table head={<><Th className="w-[34%]">Subsystem</Th><Th className="w-[30%]">Share</Th><Th right>mJ/tok</Th><Th right>Share</Th></>}>
+            {rows.map((r, i) => (
+              <tr key={r.label} className="hover:bg-shell">
+                <Td>
+                  <span className="inline-flex items-center gap-2">
+                    <span className="h-2 w-2 shrink-0 rounded-sm" style={{ background: seriesColor(i) }} />
+                    {r.label}
+                  </span>
+                </Td>
+                <Td><ShareBar pct={(shares[i] / max) * 100} color={seriesColor(i)} /></Td>
+                <Td right mono>{fmtNum(r.mj_per_token, 3)}</Td>
+                <Td right mono>{fmtNum(shares[i], 1)}%</Td>
+              </tr>
+            ))}
+          </Table>
+        </>
+      )}
     </div>
   );
 }
@@ -417,8 +484,16 @@ export function fmtCap(gb?: number | null): string {
 /* ---------------- Thermal ---------------- */
 
 function ThermalView({
-  result, hotspotAvailable, verifying, verifyNote, onVerify,
-}: { result: EvaluateResponse | null; hotspotAvailable: boolean; verifying: boolean; verifyNote: string | null; onVerify?: () => void }) {
+  result, busy, hardwareLabel, hotspotAvailable, verifying, verifyNote, onVerify,
+}: {
+  result: EvaluateResponse | null;
+  busy: boolean;
+  hardwareLabel?: string;
+  hotspotAvailable: boolean;
+  verifying: boolean;
+  verifyNote: string | null;
+  onVerify?: () => void;
+}) {
   const raw = asRec(result?.raw_summary);
   const th = asRec(raw.thermal);
   const snap = asRec(raw.snapshot);
@@ -444,6 +519,7 @@ function ThermalView({
           </Button>
         )}
       </div>
+      <StageViewport lens="thermal" result={result} busy={busy} hardwareLabel={hardwareLabel} />
       {ratio != null && (
         <div className="border-b border-rule px-4 py-3">
           <div className="mb-1.5 flex justify-between text-[11px] text-ink-3">
