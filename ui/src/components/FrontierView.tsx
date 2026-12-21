@@ -3,7 +3,7 @@ import { ArrowDown, ArrowUp, Eye, EyeOff, X } from "lucide-react";
 import type { FrontierPoint, FrontierResponse, FrontierSeries } from "../types";
 import { fmtNum } from "../config";
 import { metricById, type MetricDef } from "../canvasPrompt";
-import { BusyPane, LinearProgress, UnderlineTabs, cn } from "./ui/primitives";
+import { BusyPane, LinearProgress, ResizeHandle, UnderlineTabs, cn } from "./ui/primitives";
 import { EdaScalingPlot, TraceSwatch, seriesColor } from "./EdaWaveformPlot";
 import { MiniHardware3D, type StageLens } from "./HardwareStage3D";
 import { fmtBw, fmtCap, type StageTab } from "./PrimaryStage";
@@ -82,6 +82,7 @@ export function FrontierView(p: Props) {
   const [refId, setRefId] = useState<string | null>(null);
   const [sortKey, setSortKey] = useState<SortKey>("throughput");
   const [sortAsc, setSortAsc] = useState(false);
+  const [plotHeight, setPlotHeight] = useState<number | null>(null);
 
   const series = p.data?.series ?? [];
   const yMeta = metricById(p.yMetric, p.customMetrics);
@@ -140,8 +141,8 @@ export function FrontierView(p: Props) {
       )}
 
       <div className="min-h-0 flex-1 overflow-auto">
-        {/* Plot / lens chart */}
-        <div className="border-b border-rule px-4 py-3">
+        {/* Plot / lens chart (resizable) */}
+        <div style={plotHeight != null ? { height: plotHeight } : undefined} className={cn("overflow-auto px-4 py-3", plotHeight != null && "shrink-0")}>
           {p.loading && !p.data ? (
             <div className="grid h-[300px] place-items-center">
               <BusyPane title="Evaluating designs" subtitle="Batches 1 · 4 · 16 · 64 on each chip…" />
@@ -167,6 +168,12 @@ export function FrontierView(p: Props) {
             </div>
           )}
         </div>
+        <ResizeHandle
+          direction="vertical"
+          ariaLabel="Resize comparison chart"
+          onDelta={(dy) => setPlotHeight((h) => Math.max(200, Math.min(620, (h ?? 360) + dy)))}
+          onReset={() => setPlotHeight(null)}
+        />
 
         {/* Comparison cards */}
         {series.length > 0 && (

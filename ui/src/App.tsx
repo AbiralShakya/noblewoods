@@ -16,7 +16,18 @@ import { MetricsStrip } from "./components/Kpis";
 import { BranchStrip, ErrorBanner, RefusalBanner, UnmodeledBanner } from "./components/Banners";
 import { PrimaryStage, VALID_STAGE_TABS, type StageTab } from "./components/PrimaryStage";
 import { AttachModal } from "./components/AttachModal";
-import { Button, LinearProgress, UiDialog } from "./components/ui/primitives";
+import { PanelRightClose, PanelRightOpen } from "lucide-react";
+import { Button, LinearProgress, ResizeHandle, UiDialog } from "./components/ui/primitives";
+import {
+  DockWorkspace,
+  SecondaryDesignPane,
+  focusCompareInLayout,
+  initialDockLayout,
+  openDesignInLayout,
+  type DockGroup,
+  type DockLayout,
+  type DockTab,
+} from "./components/DockWorkspace";
 
 interface Baseline { yaml: string; result: EvaluateResponse }
 type SweepSpec = { param: string; values: Array<number | string> } | null;
@@ -72,7 +83,35 @@ export function App() {
   const [sweepLoading, setSweepLoading] = useState(false);
   const [sweepError, setSweepError] = useState<string | null>(null);
   const [stageTab, setStageTab] = useState<StageTab>("sweep");
-  const [view, setView] = useState<"compare" | "single">("compare");
+  const [dockLayout, setDockLayout] = useState<DockLayout>(initialDockLayout);
+  const [railWidth, setRailWidth] = useLocalStorage<number>("vlsr.railWidth", 300);
+  const [railOpen, setRailOpen] = useLocalStorage<boolean>("vlsr.railOpen", true);
+  const activeGroup = dockLayout.groups.find((g) => g.id === dockLayout.activeGroupId) ?? dockLayout.groups[0];
+  const activeTab = activeGroup?.tabs.find((t) => t.id === activeGroup.activeTabId) ?? activeGroup?.tabs[0];
+  const view: "compare" | "single" = activeTab?.kind === "design" ? "single" : "compare";
+  const presetsRef = useRef<PresetsResponse | null>(null);
+  presetsRef.current = presets;
+  const baseYamlRef = useRef(baseYaml);
+  baseYamlRef.current = baseYaml;
+  const setView = useCallback((v: "compare" | "single", hwOverride?: { id: string; title?: string; configYaml?: string }) => {
+    if (v === "compare") {
+      setDockLayout((prev) => focusCompareInLayout(prev));
+      return;
+    }
+    const hwId = hwOverride?.id || String(readPath(baseYamlRef.current, "hardware.extends") ?? "fabric_hbm") || "custom";
+    const title = hwOverride?.title
+      || presetsRef.current?.hardware_presets.find((h) => h.id === hwId)?.name
+      || hwId;
+    setDockLayout((prev) =>
+      openDesignInLayout(prev, {
+        id: `design:${hwId}`,
+        kind: "design",
+        hwId,
+        title,
+        configYaml: hwOverride?.configYaml,
+      }),
+    );
+  }, []);
   const DEFAULT_CHIPS = ["fabric_hbm", "fabric_direct_dram", "fabric_hbm_hybrid_cache", "fabric_edge", "amd_mi300x"];
   const [fModel, setFModel] = useState("qwen3_8b");
   const [fPhase, setFPhase] = useState("decode");
@@ -273,7 +312,8 @@ export function App() {
     setSweepRes(cachedSweep ?? null);
     setSweepSpec(nextSweep);
     setStageTab(targetTab ?? "bottleneck");
-    setView("single");
+    const chipTitle = presets?.hardware_presets.find((h) => h.id === pt.chip_id)?.name ?? pt.chip_id;
+    setView("single", { id: pt.chip_id, title: chipTitle, configYaml: pt.config_yaml });
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
@@ -565,7 +605,8 @@ export function App() {
       setBranches(r.branch_alternatives ?? []);
       setActiveScene(null);
       setSegment(null);
-      setView("single");
+      const compiledHw = String(readPath(r.config_yaml, "hardware.extends") ?? "custom");
+      setView("single", { id: compiledHw, configYaml: r.config_yaml });
       if (r.sweep_spec?.param && r.sweep_spec.values?.length) {
         setSweepSpec(r.sweep_spec);
         setStageTab("sweep");
@@ -764,8 +805,6 @@ export function App() {
     <div className="flex h-screen flex-col overflow-hidden bg-bg text-ink">
       <TopBar
         health={health}
-        view={view}
-        onChangeView={setView}
         onBrand={() => setView("compare")}
         prompt={prompt}
         setPrompt={setPrompt}
@@ -822,7 +861,11 @@ export function App() {
           presets={presets}
           baseHardware={baseHw}
           baseModel={baseModel}
-          onBaseHardware={(id) => { onBaseHardware(id); setView("single"); }}
+          onBaseHardware={(id) => {
+            onBaseHardware(id);
+            const title = presets?.hardware_presets.find((h) => h.id === id)?.name ?? id;
+            setView("single", { id, title });
+          }}
           onBaseModel={(id) => { onBaseModel(id); setFModel(id); }}
           phase={iPhase}
           batch={numAt("workload.batch")}
@@ -843,111 +886,206 @@ export function App() {
       <main className="flex min-h-0 w-full flex-1 flex-col overflow-hidden">
         {bootError && <ErrorBanner message={bootError} onRetry={() => window.location.reload()} />}
 
-        {view === "compare" && (
-          <FrontierView
-            data={frontierMatches ? frontierData : null}
-            loading={frontierLoading || !frontierMatches}
-            error={frontierError}
-            phase={fPhase}
-            context={fContext}
-            activeChips={fChips}
-            onRemoveChip={(id) => {
-              pushCanvasSnapshot();
-              setFChips((prev) => (prev.length > 1 ? prev.filter((c) => c !== id) : prev));
-            }}
-            lens={fLens}
-            onChangeLens={setFLens}
-            yMetric={yMetric}
-            pinnedMetrics={pinnedMetrics}
-            customMetrics={customMetrics}
-            onUnpinMetric={(mid) => {
-              pushCanvasSnapshot();
-              setPinnedMetrics((prev) => prev.filter((m) => m !== mid));
-            }}
-            onInspectChip={inspectFrontierChip}
-          />
-        )}
+        <DockWorkspace
+          layout={dockLayout}
+          setLayout={setDockLayout}
+          presets={presets}
+          onSelectTab={(groupId: string, tab: DockTab) => {
+            setDockLayout((prev) => ({
+              ...prev,
+              activeGroupId: groupId,
+              groups: prev.groups.map((g) => (g.id === groupId ? { ...g, activeTabId: tab.id } : g)),
+            }));
+            if (tab.kind === "design" && tab.hwId && tab.hwId !== baseHw) {
+              if (tab.configYaml) {
+                setBaseYaml(tab.configYaml);
+                setOverrides([]);
+              } else {
+                onBaseHardware(tab.hwId);
+              }
+            }
+          }}
+          onOpenPreset={(hw) => {
+            onBaseHardware(hw.id);
+            setView("single", { id: hw.id, title: hw.name });
+          }}
+          renderGroupBody={(group: DockGroup, isActiveGroup: boolean) => {
+            const gTab = group.tabs.find((t) => t.id === group.activeTabId) ?? group.tabs[0];
+            if (!gTab || gTab.kind === "compare") {
+              return (
+                <FrontierView
+                  data={frontierMatches ? frontierData : null}
+                  loading={frontierLoading || !frontierMatches}
+                  error={frontierError}
+                  phase={fPhase}
+                  context={fContext}
+                  activeChips={fChips}
+                  onRemoveChip={(id) => {
+                    pushCanvasSnapshot();
+                    setFChips((prev) => (prev.length > 1 ? prev.filter((c) => c !== id) : prev));
+                  }}
+                  lens={fLens}
+                  onChangeLens={setFLens}
+                  yMetric={yMetric}
+                  pinnedMetrics={pinnedMetrics}
+                  customMetrics={customMetrics}
+                  onUnpinMetric={(mid) => {
+                    pushCanvasSnapshot();
+                    setPinnedMetrics((prev) => prev.filter((m) => m !== mid));
+                  }}
+                  onInspectChip={inspectFrontierChip}
+                />
+              );
+            }
 
-        {view === "single" && (
-          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-            <BranchStrip alts={branches} onSwitch={switchBranch} />
-            {result && result.feasible === false && (
-              <RefusalBanner
-                reason={result.refusal_reason ?? "This configuration cannot be built as specified."}
-                fixes={result.feasibility_fixes ?? []}
-                onFix={applyFix}
-              />
-            )}
-            {unmodeled.length > 0 && <UnmodeledBanner items={unmodeled} onFix={applyFix} />}
-            {evalError && <ErrorBanner message={evalError} onRetry={() => setEvalNonce((n) => n + 1)} />}
-
-            <MetricsStrip
-              result={result}
-              base={baseline?.result.headline ?? null}
-              evaluating={evaluating}
-              onVerify={() => { setStageTab("thermal"); if (health?.backends?.hotspot) void runVerify(); }}
-              verifying={!!verifying}
-              verifyNote={verifying?.message ?? verifyNote}
-            />
-
-            <div className="flex min-h-0 flex-1 overflow-hidden">
-              <div
-                ref={stageRef}
-                className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden transition-opacity duration-150"
-                style={{ opacity: evaluating && result ? 0.6 : 1 }}
-                aria-busy={evaluating || undefined}
-              >
-                <PrimaryStage
-                  tab={stageTab}
-                  setTab={setStageTab}
-                  result={result}
-                  evaluating={evaluating}
-                  hardwareLabel={presets?.hardware_presets.find((h) => h.id === baseHw)?.name ?? baseHw}
-                  sweep={sweepRes}
-                  sweepLoading={sweepLoading}
-                  sweepError={sweepError}
-                  selectedSegment={segment}
-                  onSelectSegment={setSegment}
-                  effectiveYaml={effectiveYaml}
-                  onApplyYaml={(y) => { setBaseYaml(y); setOverrides([]); toast("Applied"); }}
-                  onAssert={(path, v, src) => setOverride(path, v, "asserted", src)}
-                  extraction={extraction}
-                  onAttach={() => setAttachOpen(true)}
-                  onSavePreset={savePreset}
-                  onTryHardware={tryHardware}
+            if (!isActiveGroup) {
+              return (
+                <SecondaryDesignPane
+                  tab={gTab}
+                  modelId={baseModel || fModel}
+                  phase={iPhase || fPhase}
+                  batch={numAt("workload.batch") ?? 1}
+                  context={numAt("workload.context") ?? fContext}
+                  tp={numAt("workload.parallelism.tp") ?? 1}
+                  pp={numAt("workload.parallelism.pp") ?? 1}
+                  hardwarePresets={presets?.hardware_presets ?? []}
                   hosted={!!health?.hosted}
                   hotspotAvailable={!!health?.backends?.hotspot}
-                  verifying={!!verifying}
-                  verifyNote={verifying?.message ?? verifyNote}
-                  onVerify={() => void runVerify()}
+                  onFocusPane={() => {
+                    setDockLayout((prev) => ({ ...prev, activeGroupId: group.id }));
+                    if (gTab.hwId && gTab.hwId !== baseHw) {
+                      if (gTab.configYaml) {
+                        setBaseYaml(gTab.configYaml);
+                        setOverrides([]);
+                      } else {
+                        onBaseHardware(gTab.hwId);
+                      }
+                    }
+                  }}
                   toast={toast}
                 />
-              </div>
+              );
+            }
 
-              <aside className="flex w-[300px] shrink-0 flex-col border-l border-rule" aria-label="Parameters inspector">
-                <ControlsCard
-                  overrides={overrides}
-                  onRemoveOverride={removeOverride}
-                  onClearOverrides={() => setOverrides([])}
-                  assumptions={result?.assumptions_card ?? []}
-                  provenance={result?.provenance ?? []}
-                  fieldOrigins={fieldOrigins}
-                  highlight={highlight}
-                  evaluating={evaluating}
-                  onEdit={(path, v) => setOverride(path, v, "clicked")}
-                  onSweep={(a) => {
-                    const values = sweepValuesFor(a);
-                    if (!values.length) { toast(`No sweep range for ${a.label}`); return; }
-                    setSweepSpec({ param: a.path, values });
-                    setStageTab("sweep");
-                  }}
-                  onAssert={(path, v, src) => { setOverride(path, v, "asserted", src); toast(`Asserted ${path}`); }}
-                  sweepParam={sweepSpec?.param ?? null}
-                />
-              </aside>
-            </div>
-          </div>
-        )}
+            return (
+              <div className="flex min-h-0 flex-1 overflow-hidden">
+                {/* Left workbench column: banners + KPI strip + PrimaryStage (aligns cleanly against full-height Parameters rail) */}
+                <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+                  <BranchStrip alts={branches} onSwitch={switchBranch} />
+                  {result && result.feasible === false && (
+                    <RefusalBanner
+                      reason={result.refusal_reason ?? "This configuration cannot be built as specified."}
+                      fixes={result.feasibility_fixes ?? []}
+                      onFix={applyFix}
+                    />
+                  )}
+                  {unmodeled.length > 0 && <UnmodeledBanner items={unmodeled} onFix={applyFix} />}
+                  {evalError && <ErrorBanner message={evalError} onRetry={() => setEvalNonce((n) => n + 1)} />}
+
+                  <MetricsStrip
+                    result={result}
+                    base={baseline?.result.headline ?? null}
+                    evaluating={evaluating}
+                    onVerify={() => { setStageTab("thermal"); if (health?.backends?.hotspot) void runVerify(); }}
+                    verifying={!!verifying}
+                    verifyNote={verifying?.message ?? verifyNote}
+                  />
+
+                  <div
+                    ref={stageRef}
+                    className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden transition-opacity duration-150"
+                    style={{ opacity: evaluating && result ? 0.6 : 1 }}
+                    aria-busy={evaluating || undefined}
+                  >
+                    <PrimaryStage
+                      tab={stageTab}
+                      setTab={setStageTab}
+                      result={result}
+                      evaluating={evaluating}
+                      hardwareLabel={presets?.hardware_presets.find((h) => h.id === baseHw)?.name ?? baseHw}
+                      sweep={sweepRes}
+                      sweepLoading={sweepLoading}
+                      sweepError={sweepError}
+                      selectedSegment={segment}
+                      onSelectSegment={setSegment}
+                      effectiveYaml={effectiveYaml}
+                      onApplyYaml={(y) => { setBaseYaml(y); setOverrides([]); toast("Applied"); }}
+                      onAssert={(path, v, src) => setOverride(path, v, "asserted", src)}
+                      extraction={extraction}
+                      onAttach={() => setAttachOpen(true)}
+                      onSavePreset={savePreset}
+                      onTryHardware={tryHardware}
+                      hosted={!!health?.hosted}
+                      hotspotAvailable={!!health?.backends?.hotspot}
+                      verifying={!!verifying}
+                      verifyNote={verifying?.message ?? verifyNote}
+                      onVerify={() => void runVerify()}
+                      toast={toast}
+                    />
+                  </div>
+                </div>
+
+                {/* Full-height resizable & collapsible Parameters inspector */}
+                {railOpen ? (
+                  <>
+                    <ResizeHandle
+                      direction="horizontal"
+                      ariaLabel="Resize parameters inspector"
+                      onDelta={(dx) => setRailWidth((w) => Math.max(220, Math.min(520, w - dx)))}
+                      onReset={() => setRailWidth(300)}
+                    />
+                    <aside
+                      style={{ width: railWidth }}
+                      className="relative flex shrink-0 flex-col bg-bg"
+                      aria-label="Parameters inspector"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setRailOpen(false)}
+                        title="Collapse Parameters inspector"
+                        aria-label="Collapse Parameters inspector"
+                        className="absolute top-1.5 right-2 z-10 inline-flex h-6 w-6 items-center justify-center rounded text-ink-3 hover:bg-hover hover:text-ink"
+                      >
+                        <PanelRightClose className="h-3.5 w-3.5" />
+                      </button>
+                      <ControlsCard
+                        overrides={overrides}
+                        onRemoveOverride={removeOverride}
+                        onClearOverrides={() => setOverrides([])}
+                        assumptions={result?.assumptions_card ?? []}
+                        provenance={result?.provenance ?? []}
+                        fieldOrigins={fieldOrigins}
+                        highlight={highlight}
+                        evaluating={evaluating}
+                        onEdit={(path, v) => setOverride(path, v, "clicked")}
+                        onSweep={(a) => {
+                          const values = sweepValuesFor(a);
+                          if (!values.length) { toast(`No sweep range for ${a.label}`); return; }
+                          setSweepSpec({ param: a.path, values });
+                          setStageTab("sweep");
+                        }}
+                        onAssert={(path, v, src) => { setOverride(path, v, "asserted", src); toast(`Asserted ${path}`); }}
+                        sweepParam={sweepSpec?.param ?? null}
+                      />
+                    </aside>
+                  </>
+                ) : (
+                  <div className="flex w-8 shrink-0 flex-col items-center border-l border-rule bg-shell pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setRailOpen(true)}
+                      title="Expand Parameters inspector"
+                      aria-label="Expand Parameters inspector"
+                      className="inline-flex h-6 w-6 items-center justify-center rounded text-ink-3 hover:bg-hover hover:text-ink"
+                    >
+                      <PanelRightOpen className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                )}
+              </div>
+            );
+          }}
+        />
       </main>
 
       {attachOpen && <AttachModal onClose={() => setAttachOpen(false)} onSubmit={doExtract} busy={extracting} error={extractError} />}

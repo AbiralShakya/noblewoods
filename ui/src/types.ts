@@ -117,6 +117,9 @@ export interface MemoryRow {
   capacity_gb?: number | null;
   bandwidth_gb_s?: number | null;
   energy_pj_per_bit?: number | null;
+  /** Placement from the evaluator: on_die, stacked_3d, package_25d, off_package, … */
+  location?: string | null;
+  class?: string | null;
   [k: string]: unknown;
 }
 

@@ -607,6 +607,13 @@ def summarize(result: Mapping[str, Any]) -> Dict[str, Any]:
                          "tokens_per_s_change": {k: _num(v) for k, v in tps.items()} if tps else None,
                          "tokens_per_j_change": {k: _num(v) for k, v in tpj.items()} if tpj else None})
     peak = _peak_temperature(constraint_thermal) if isinstance(constraint_thermal, dict) else None
+    constraints = result.get("constraints") if isinstance(result.get("constraints"), Mapping) else {}
+    unchecked_limit = constraints.get("thermal_constraint") if isinstance(constraints.get("thermal_constraint"), Mapping) else {}
+    unpublished = hw.get("unpublished_inputs") if isinstance(hw.get("unpublished_inputs"), Mapping) else {}
+    thermal_missing = [str(p) for p in (thermal.get("missing") or constraint_thermal.get("missing")
+                                        or unchecked_limit.get("missing") or []) if p]
+    thermal_reason = thermal.get("reason") or constraint_thermal.get("reason")
+    board_limit_w, board_limit_status = _board_limit(constraints)
     return {
         "ok": True,
         "feasible": bool(feasible) if feasible is not None else None,
@@ -629,13 +636,25 @@ def summarize(result: Mapping[str, Any]) -> Dict[str, Any]:
         "thermal": {"model": thermal.get("model") or constraint_thermal.get("model"),
                     "status": constraint_thermal.get("status"),
                     "reason": constraint_thermal.get("reason"),
+                    "screen_status": thermal.get("screen_status") or constraint_thermal.get("screen_status"),
                     "w_per_mm2": _num(thermal.get("w_per_mm2")),
-                    "max_w_per_mm2": _num(thermal.get("max_w_per_mm2")),
+                    # The stated density limit, also when the screen could not run (the evaluator still records it).
+                    "max_w_per_mm2": _num(thermal.get("max_w_per_mm2")) if _num(thermal.get("max_w_per_mm2")) is not None
+                    else _num(unchecked_limit.get("limit_w_per_mm2")),
                     "area_mm2": _num(thermal.get("area_mm2")),
                     "peak_temp_c": peak,
                     "stack": thermal.get("stack") or constraint_thermal.get("stack"),
                     "cooler": thermal.get("cooler") or constraint_thermal.get("cooler"),
-                    "limit_c": _num(thermal.get("limit_c") or constraint_thermal.get("limit_c") or 85.0),
+                    # Only a junction limit the hardware states (HotSpot tj_max_c); never a made-up default.
+                    "limit_c": _num(thermal.get("limit_c") or constraint_thermal.get("limit_c"))
+                    or _junction_limit(thermal) or _junction_limit(constraint_thermal),
+                    "missing": thermal_missing,
+                    "unchecked_reason": plain_thermal_reason(thermal_reason, thermal_missing, unpublished)
+                    if thermal_reason or thermal_missing else None,
+                    "unchecked_detail": _unpublished_scope(thermal_missing, unpublished),
+                    "board_limit_w": board_limit_w,
+                    "board_limit_scope": "per chip" if board_limit_w is not None else None,
+                    "board_limit_status": board_limit_status,
                     "ambient_c": _num(thermal.get("ambient_c") or constraint_thermal.get("ambient_c") or 25.0),
                     "block_temperature_c": _extract_block_temps(thermal, constraint_thermal),
                     "layer_temperatures_c": _extract_layer_temps(thermal, constraint_thermal)},
@@ -745,6 +764,121 @@ def _peak_temperature(thermal: Mapping[str, Any]) -> Optional[float]:
     return best
 
 
+def _junction_limit(thermal: Mapping[str, Any]) -> Optional[float]:
+    """The binding junction limit a HotSpot solve states (tj_max_c at its limiting die), else None."""
+    if not isinstance(thermal, Mapping):
+        return None
+    limits = thermal.get("tj_max_c")
+    if isinstance(limits, Mapping):
+        limiting = thermal.get("limiting")
+        if limiting in limits and _num(limits[limiting]) is not None:
+            return _num(limits[limiting])
+        values = [v for v in (_num(x) for x in limits.values()) if v is not None]
+        return min(values) if values else None
+    return _num(limits)
+
+
+def _board_limit(constraints: Mapping[str, Any]) -> Tuple[Optional[float], Optional[str]]:
+    """The per-chip board power limit the evaluator applied ('checked'), or declared but could not apply."""
+    evaluated = constraints.get("evaluated_limits") if isinstance(constraints.get("evaluated_limits"), Mapping) else {}
+    row = evaluated.get("package.power_limit_w")
+    if isinstance(row, Mapping) and _num(row.get("limit_w_per_rank")) is not None:
+        return _num(row["limit_w_per_rank"]), "checked"
+    board = constraints.get("board_power_constraint")
+    if isinstance(board, Mapping) and board.get("status") == "unchecked":
+        return _num(board.get("limit_w_per_rank")), "unchecked"
+    return None, None
+
+
+# Plain-English names for the inputs a thermal screen can need. Matched on the dotted path (exact, then by the
+# final field) so a raw "missing meta.x.y" never reaches the interface.
+_THERMAL_INPUT_PHRASES = {
+    "meta.thermal_attribution.link_die_fraction":
+        "how much chip-to-chip link and interconnect energy is dissipated on the compute dies",
+    "meta.thermal_attribution.package_static_residual": "where the rest of the package idle power is dissipated",
+    "package.static_on_die_fraction": "how much of the package idle power is dissipated on the compute dies",
+    "package.static_power_w": "the package idle power",
+    "package.area_mm2": "the compute-die area",
+    "package.die_temp_c": "the die temperature that sets temperature-dependent leakage",
+    "package.power_limit_w": "the board power limit",
+    "thermal.max_w_per_mm2": "the cooling limit (W/mm²)",
+    "thermal.model": "a thermal model",
+}
+_THERMAL_FIELD_PHRASES = {
+    "energy_pj_per_bit": "energy per bit", "energy_pj_per_mac": "energy per multiply-accumulate",
+    "energy_pj_per_vector_op": "energy per vector operation", "weight_load_pj_per_pe": "weight-load energy",
+    "leakage_w": "idle (leakage) power", "leakage_w_per_lane": "idle power per lane",
+    "idle_w_per_port": "idle power per port", "links_per_chip": "link count per chip",
+    "tj_max_c": "junction temperature limit", "access_granularity_bytes": "access granularity",
+}
+
+
+def _plain_input(path: str) -> str:
+    path = str(path).removeprefix("hardware.")
+    for prefix, phrase in _THERMAL_INPUT_PHRASES.items():
+        if path == prefix or path.startswith(prefix + "."):
+            return phrase
+    if path.startswith("hardware.power_delivery") or path.startswith("power_delivery"):
+        return "power-delivery losses"
+    parts = path.split(".")
+    if parts[0] == "thermal" and len(parts) > 1 and parts[1] == "tj_max_c":
+        return "the junction temperature limit"
+    for i, part in enumerate(parts):
+        if part in _THERMAL_FIELD_PHRASES:
+            owner = parts[i - 1] if i > 0 else ""
+            if parts[:2] == ["system", "interconnect"]:
+                owner = "chip-to-chip interconnect"
+            owner = owner.replace("_", " ")
+            return f"the {_THERMAL_FIELD_PHRASES[part]} of {owner}" if owner else f"the {_THERMAL_FIELD_PHRASES[part]}"
+    return "the " + parts[-1].replace("_", " ")
+
+
+_DOTTED_PATH = re.compile(r"\b(?:hardware\.)?[a-z][a-z0-9_]*(?:\.[a-z0-9_*]+)+\b")
+
+
+def plain_thermal_reason(reason: Any, missing: Sequence[str] = (),
+                         unpublished: Optional[Mapping[str, Any]] = None) -> str:
+    """Why the thermal screen did not run, in plain English (no raw input paths)."""
+    unpublished = unpublished or {}
+    if missing:
+        unpub = [p for p in missing if p in unpublished]
+        other = [p for p in missing if p not in unpublished]
+        clauses = []
+        if unpub:
+            clauses.append("the vendor does not publish " + _join(dict.fromkeys(_plain_input(p) for p in unpub)))
+        if other:
+            clauses.append(_join(dict.fromkeys(_plain_input(p) for p in other)) + " "
+                           + ("is" if len(set(map(_plain_input, other))) == 1 else "are") + " not stated")
+        return "; ".join(clauses)
+    text = re.sub(r"^\s*thermal unchecked:\s*", "", str(reason or "")).strip()
+    if "hotspot not installed" in text.lower():
+        return "the HotSpot thermal solver is not installed on this server"
+    if "exclude_terms" in text:
+        return "the thermal check is excluded by the configuration options"
+    if text.endswith("applies no limit"):
+        return "the hardware states no cooling limit"
+    if text.startswith("missing "):
+        return plain_thermal_reason(None, [p.strip() for p in text[len("missing "):].split(",") if p.strip()], unpublished)
+    text = _DOTTED_PATH.sub(lambda m: _plain_input(m.group(0)), text)
+    text = text.replace(" not stated", " is not stated")
+    return text or "the inputs for the thermal screen are incomplete"
+
+
+def _join(items) -> str:
+    items = list(items)
+    if len(items) <= 1:
+        return "".join(items)
+    return ", ".join(items[:-1]) + " and " + items[-1]
+
+
+def _unpublished_scope(missing: Sequence[str], unpublished: Mapping[str, Any]) -> Optional[str]:
+    """The vendor-scope statement for each unpublished input that blocks the screen (already plain prose)."""
+    rows = [unpublished[p] for p in missing if isinstance(unpublished.get(p), Mapping)]
+    scopes = [re.sub(r"\s+", " ", str(r.get("scope") or "")).strip() for r in rows]
+    text = " ".join(dict.fromkeys(s for s in scopes if s))
+    return text[:600] or None
+
+
 def _logic_summary(logic: Mapping[str, Any]) -> Dict[str, Any]:
     if not logic:
         return {}
@@ -783,6 +917,8 @@ def _memory_table(cfg: Mapping[str, Any], root: str) -> List[Dict[str, Any]]:
                 "tier": tier.get("tier") or tier.get("name"),
                 "class": tier.get("class"),
                 "technology": tier.get("technology"),
+                "location": (tier.get("placement") or {}).get("location") if isinstance(tier.get("placement"), Mapping)
+                else None,
                 "scope": tier.get("scope"),
                 "capacity_gb": capacity / 1e9 if capacity is not None else None,
                 "capacity_bytes": capacity,
@@ -1499,14 +1635,28 @@ def thermal_status(thermal: Mapping[str, Any], summary: Mapping[str, Any], mode:
     throttle = summary.get("throttle_factor")
     if thermal.get("peak_temp_c") is not None:
         return "hotspot_solved", f"HotSpot peak junction {thermal['peak_temp_c']:.1f} °C"
-    if thermal.get("status") == "unchecked":
-        return "unchecked", str(thermal.get("reason") or "thermal unchecked")
+    # A density screen that ran in place of an unavailable HotSpot solve is still a screen.
+    screen_ran = density is not None and thermal.get("screen_status") != "unchecked"
+    if thermal.get("status") == "unchecked" and not screen_ran:
+        why = thermal.get("unchecked_reason") or plain_thermal_reason(thermal.get("reason"), thermal.get("missing") or ())
+        power, board = _num(summary.get("power_w")), _num(thermal.get("board_limit_w"))
+        if power is not None and board and thermal.get("board_limit_status") == "checked":
+            # The evaluator applied the published board limit even though on-die density could not be screened.
+            over = power > board * (1 + 1e-6)
+            throttled = throttle is not None and throttle < 1.0
+            head = f"Board power {power:.0f} W of {board:g} W limit ({100 * power / board:.0f}%)"
+            if throttled:
+                head += f", clocks lowered to {throttle:.0%} to fit"
+            return ("board_power_over" if over else "board_power_ok"), \
+                f"{head} · on-die power density not screened: {why}"
+        return "unchecked", f"Thermal screen not run: {why}"
     if density is not None:
         over = (limit is not None and density > limit) or (throttle is not None and throttle < 1.0)
         prefix = "fast_screen" if mode == "fast" else "power_density"
         if over:
             note = f", clocks throttled to {throttle:.0%}" if throttle is not None and throttle < 1.0 else ""
-            return f"{prefix}_over", f"Power-density screen over budget ({density:.2f} W/mm² > {limit:g}{note})"
+            versus = f" > {limit:g}" if limit is not None else ""
+            return f"{prefix}_over", f"Power-density screen over budget ({density:.2f} W/mm²{versus}{note})"
         limit_note = f" of {limit:g}" if limit is not None else ""
         return f"{prefix}_ok", f"Power-density screen OK ({density:.2f} W/mm²{limit_note})"
     return "not_modelled", "No thermal screen for this hardware"

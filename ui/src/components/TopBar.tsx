@@ -14,8 +14,6 @@ export type View = "compare" | "single";
 
 interface TopBarProps {
   health: Health | null;
-  view: View;
-  onChangeView: (v: View) => void;
   onBrand: () => void;
   prompt: string;
   setPrompt: (s: string) => void;
@@ -61,15 +59,6 @@ export function TopBar(p: TopBarProps) {
       </form>
 
       <div className="flex shrink-0 items-center gap-1.5">
-        <Segmented<View>
-          ariaLabel="View"
-          value={p.view}
-          onChange={p.onChangeView}
-          options={[
-            { value: "compare", label: "Compare" },
-            { value: "single", label: "Inspect" },
-          ]}
-        />
         <Button variant="ghost" size="sm" onClick={p.onAttach} className="h-7">
           <Paperclip className="h-3.5 w-3.5" /> Attach
         </Button>

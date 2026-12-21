@@ -1,4 +1,4 @@
-import type { EvaluateResponse } from "./types";
+import type { EvaluateResponse, MemoryRow } from "./types";
 
 export type ArchClass =
   | "hbm25d"
@@ -209,4 +209,30 @@ export function archClassFromName(id: string, name: string): ArchClass {
   if (s.includes("hbm")) return "hbm25d";
   if (s.includes("gaudi")) return "hbm25d";
   return "hbm25d";
+}
+
+/** Tier names that are on the compute die even when the table carries no placement (SRAM, caches, LDS, registers). */
+const ON_DIE_TIER_NAME = /sram|local|regist|^reg|vgpr|sgpr|smem|^lds$|^l[0-3]($|_)|scratchpad|shared/;
+
+function tierLocation(row: MemoryRow): string | null {
+  return typeof row.location === "string" && row.location ? row.location.toLowerCase() : null;
+}
+
+/**
+ * The memory tiers the 3D callouts describe: the largest tier off the compute die (the HBM / DRAM stacks) and the
+ * largest on-die SRAM tier. Uses each tier's stated placement (`location`) and falls back to the tier name only
+ * when no placement is reported, so on-die tiers such as AMD's LDS are never labeled on the HBM stacks.
+ */
+export function pickCalloutTiers(rows: MemoryRow[] | null | undefined): { offDie?: MemoryRow; onDie?: MemoryRow } {
+  const usable = (rows ?? []).filter(
+    (r) => r && typeof r.tier === "string" && r.tier.toLowerCase() !== "unavailable" && r.class !== "registers",
+  );
+  const isOnDie = (r: MemoryRow) => {
+    const loc = tierLocation(r);
+    return loc != null ? loc === "on_die" : ON_DIE_TIER_NAME.test(r.tier.toLowerCase());
+  };
+  const byCapacity = (a: MemoryRow, b: MemoryRow) => (b.capacity_gb ?? 0) - (a.capacity_gb ?? 0);
+  const offDie = usable.filter((r) => !isOnDie(r)).sort(byCapacity)[0];
+  const onDie = usable.find((r) => r.tier.toLowerCase().includes("sram")) ?? usable.filter(isOnDie).sort(byCapacity)[0];
+  return { offDie, onDie };
 }

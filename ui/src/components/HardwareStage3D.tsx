@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { BindingSegment, EvaluateResponse, MemoryRow } from "../types";
-import { detectArch, archClassFromName, type ArchClass, type FabricTopo, type FloorplanGeometry } from "../archClassifier";
+import { detectArch, archClassFromName, pickCalloutTiers, type ArchClass, type FabricTopo, type FloorplanGeometry } from "../archClassifier";
 
 export type StageLens = "bottleneck" | "energy" | "thermal" | "floorplan" | "memory";
 type LayerFilter = "all" | "sub" | "logic" | "mem";
@@ -655,12 +655,8 @@ function buildCallouts(arch: ArchClass, topo: FabricTopo, result: EvaluateRespon
   const topLabel = topSeg ? shortCalloutLabel(topSeg.label) : "MATRIX ARRAYS";
   const topSub = topSeg ? `${topSeg.share_pct.toFixed(1)}% of step` : "Primary limit";
   const peakC = result?.headline?.peak_temp_c;
-  const memRows: MemoryRow[] = result?.memory_table ?? [];
-  const offDie = memRows.find((r) => {
-    const t = r.tier.toLowerCase();
-    return !t.includes("sram") && !t.includes("local") && !t.includes("register") && !t.includes("reg") && !t.includes("l1") && !t.includes("l2") && !t.includes("smem");
-  });
-  const sramRow = memRows.find((r) => r.tier.toLowerCase() === "sram" || r.tier.toLowerCase().includes("sram"));
+  // Placement-aware: an on-die tier (e.g. MI300X LDS) must never be labeled on the HBM stacks.
+  const { offDie, onDie: sramRow } = pickCalloutTiers(result?.memory_table);
 
   const capStr = fmtCap(offDie?.capacity_gb);
   const bwStr = fmtBw(offDie?.bandwidth_gb_s);
@@ -725,7 +721,7 @@ function buildCallouts(arch: ArchClass, topo: FabricTopo, result: EvaluateRespon
       { role: "wire", anchor: [0, 0, 0.12], tier: 1.6, dx: -88, dy: 48, label: "ON-DIE MESH", sub: "NoC links", hot: hotRole === "wire" },
     ];
   }
-  const memLabel = offDie?.tier?.toUpperCase() || "HBM STACKS";
+  const memLabel = offDieMemLabel(offDie) || "HBM STACKS";
   return [
     { role: "mxu", anchor: [0, -0.12, 0.26], tier: 2.2, dx: 18, dy: -62, label: topLabel, sub: peakC ? `${topSub} · ${peakC.toFixed(1)} °C` : topSub, hot: hotRole === "mxu" },
     { role: "memory", anchor: [-1.74, 0, 0.86], tier: 4.6, dx: -100, dy: -40, label: memLabel, sub: memSub, hot: hotRole === "memory" },

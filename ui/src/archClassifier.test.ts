@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { detectArch, archClassFromName } from "./archClassifier";
+import { detectArch, archClassFromName, pickCalloutTiers } from "./archClassifier";
 import type { EvaluateResponse } from "./types";
 
 function makeResult(overrides: {
@@ -221,5 +221,35 @@ describe("archClassFromName", () => {
 
   it("maps HBM fabric to hbm25d", () => {
     expect(archClassFromName("fabric_hbm", "HBM3 Fabric (45 nm)")).toBe("hbm25d");
+  });
+});
+
+describe("pickCalloutTiers", () => {
+  // MI300X table order: LDS (on-die, ~20 MB) came first and used to be labeled on the HBM stacks.
+  const mi300x = [
+    { tier: "registers", class: "registers", location: "on_die", capacity_gb: 0.05 },
+    { tier: "lds", location: "on_die", capacity_gb: 0.0199, bandwidth_gb_s: 81700 },
+    { tier: "l2", location: "on_die", capacity_gb: 0.0042 },
+    { tier: "infinity_cache", location: "stacked_3d", capacity_gb: 0.268 },
+    { tier: "hbm3", technology: "HBM3", location: "package_25d", capacity_gb: 206, bandwidth_gb_s: 5300 },
+  ];
+
+  it("labels the HBM stacks with the HBM tier, not an on-die tier", () => {
+    expect(pickCalloutTiers(mi300x).offDie?.tier).toBe("hbm3");
+  });
+
+  it("uses the largest on-die tier for the SRAM callout when none is named sram", () => {
+    expect(pickCalloutTiers(mi300x).onDie?.tier).toBe("lds");
+  });
+
+  it("falls back to tier names when no placement is reported", () => {
+    const rows = [{ tier: "lds", capacity_gb: 0.02 }, { tier: "l2", capacity_gb: 0.004 }, { tier: "hbm", capacity_gb: 80 }];
+    expect(pickCalloutTiers(rows).offDie?.tier).toBe("hbm");
+    expect(pickCalloutTiers([{ tier: "sram", capacity_gb: 0.1 }, { tier: "hbm", capacity_gb: 24 }]).onDie?.tier).toBe("sram");
+  });
+
+  it("ignores unavailable tables", () => {
+    expect(pickCalloutTiers([{ tier: "unavailable" }])).toEqual({ offDie: undefined, onDie: undefined });
+    expect(pickCalloutTiers(undefined)).toEqual({ offDie: undefined, onDie: undefined });
   });
 });

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Check, Pencil, X } from "lucide-react";
 import type { BindingSegment, EnergyRow, EvaluateResponse, ExtractResponse, MemoryRow, ProvenanceRow, SweepResponse } from "../types";
 import { coerce, fmtNum, formatValue } from "../config";
-import { BusyPane, Button, EmptyNote, Segmented, UnderlineTabs, cn } from "./ui/primitives";
+import { BusyPane, Button, EmptyNote, ResizeHandle, Segmented, UnderlineTabs, cn } from "./ui/primitives";
 import { EdaSweepPlot, seriesColor } from "./EdaWaveformPlot";
 import { HardwareStage3D, type StageLens } from "./HardwareStage3D";
 
@@ -151,7 +151,7 @@ export function PrimaryStage(p: Props) {
 
         {active === "memory" && (
           <div className="flex flex-col">
-            <StageViewport lens="memory" result={p.result} busy={busyFirst} hardwareLabel={p.hardwareLabel} heightClass="h-[340px]" />
+            <StageViewport lens="memory" result={p.result} busy={busyFirst} hardwareLabel={p.hardwareLabel} />
             {busyFirst ? <Busy title="Resolving memory hierarchy" /> : <MemoryTable rows={p.result?.memory_table ?? []} bars />}
           </div>
         )}
@@ -171,26 +171,35 @@ export function PrimaryStage(p: Props) {
 const Busy = ({ title }: { title: string }) => <div className="grid h-[220px] place-items-center"><BusyPane title={title} /></div>;
 
 function StageViewport({
-  lens, result, busy, hardwareLabel, selectedSegment, heightClass = "h-[340px]",
+  lens, result, busy, hardwareLabel, selectedSegment, defaultHeight = 320,
 }: {
   lens: StageLens;
   result: EvaluateResponse | null;
   busy: boolean;
   hardwareLabel?: string;
   selectedSegment?: string | null;
-  heightClass?: string;
+  defaultHeight?: number;
 }) {
   const [hoverRole, setHoverRole] = useState<string | null>(null);
+  const [height, setHeight] = useState<number>(defaultHeight);
   return (
-    <div className={cn(heightClass, "shrink-0 border-b border-rule bg-shell")}>
-      {busy ? (
-        <div className="grid h-full place-items-center"><BusyPane title={`Evaluating ${hardwareLabel || "design"}`} subtitle="Solving roofline and package layout…" /></div>
-      ) : result?.feasible === false ? (
-        <div className="grid h-full place-items-center px-6 text-center text-[12px] text-ink-3">3D hardware view is unavailable while the configuration is infeasible.</div>
-      ) : (
-        <HardwareStage3D lens={lens} result={result} selectedRole={hoverRole ?? selectedSegment ?? null} onHoverRole={setHoverRole} />
-      )}
-    </div>
+    <>
+      <div style={{ height }} className="shrink-0 bg-shell">
+        {busy ? (
+          <div className="grid h-full place-items-center"><BusyPane title={`Evaluating ${hardwareLabel || "design"}`} subtitle="Solving roofline and package layout…" /></div>
+        ) : result?.feasible === false ? (
+          <div className="grid h-full place-items-center px-6 text-center text-[12px] text-ink-3">3D hardware view is unavailable while the configuration is infeasible.</div>
+        ) : (
+          <HardwareStage3D lens={lens} result={result} selectedRole={hoverRole ?? selectedSegment ?? null} onHoverRole={setHoverRole} />
+        )}
+      </div>
+      <ResizeHandle
+        direction="vertical"
+        ariaLabel="Resize 3D hardware stage"
+        onDelta={(dy) => setHeight((h) => Math.max(180, Math.min(640, h + dy)))}
+        onReset={() => setHeight(defaultHeight)}
+      />
+    </>
   );
 }
 
@@ -380,7 +389,6 @@ function PackageView({
   result, busy, hardwareLabel, initialLens, selectedSegment,
 }: { result: EvaluateResponse | null; busy: boolean; hardwareLabel?: string; initialLens: StageLens; selectedSegment: string | null }) {
   const [lens, setLens] = useState<StageLens>(initialLens);
-  const [hoverRole, setHoverRole] = useState<string | null>(null);
   useEffect(() => { setLens(initialLens); }, [initialLens]);
 
   const snap = asRec(asRec(result?.raw_summary).snapshot);
@@ -400,15 +408,7 @@ function PackageView({
         <span className="truncate text-[12px] text-ink-2">{hardwareLabel || "Design"} · package view</span>
         <Segmented<StageLens> ariaLabel="Package lens" value={lens} onChange={setLens} options={LENSES} />
       </div>
-      <div className="h-[400px] shrink-0 border-b border-rule bg-shell">
-        {busy ? (
-          <div className="grid h-full place-items-center"><BusyPane title={`Evaluating ${hardwareLabel || "design"}`} subtitle="Solving roofline and package layout…" /></div>
-        ) : result?.feasible === false ? (
-          <div className="grid h-full place-items-center px-6 text-center text-[12px] text-ink-3">Package view is unavailable while the configuration is infeasible.</div>
-        ) : (
-          <HardwareStage3D lens={lens} result={result} selectedRole={hoverRole ?? selectedSegment} onHoverRole={setHoverRole} />
-        )}
-      </div>
+      <StageViewport lens={lens} result={result} busy={busy} hardwareLabel={hardwareLabel} selectedSegment={selectedSegment} defaultHeight={380} />
 
       <div className="grid grid-cols-1 gap-0 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] xl:divide-x xl:divide-rule">
         <div className="border-b border-rule xl:border-b-0">
@@ -498,25 +498,40 @@ function ThermalView({
   const th = asRec(raw.thermal);
   const snap = asRec(raw.snapshot);
   const density = asNum(th.w_per_mm2) ?? asNum(raw.power_density_w_mm2) ?? asNum(snap.power_density_w_mm2);
-  const maxD = asNum(th.max_w_per_mm2) ?? asNum(raw.max_w_per_mm2) ?? asNum(snap.max_w_per_mm2) ?? (density != null ? 0.5 : null);
+  // Only limits the hardware states — never a placeholder budget.
+  const maxD = asNum(th.max_w_per_mm2) ?? asNum(raw.max_w_per_mm2) ?? asNum(snap.max_w_per_mm2);
   const onDieW = asNum(raw.power_on_die_w) ?? asNum(th.power_on_die_w) ?? asNum(snap.power_on_die_w);
   const limitC = asNum(th.limit_c) ?? asNum(th.cooling_limit_c) ?? asNum(raw.cooling_limit_c) ?? asNum(snap.cooling_limit_c);
   const throttle = asNum(raw.throttle_factor) ?? asNum(th.throttle_factor) ?? asNum(snap.throttle_factor);
   const peakC = result?.headline?.peak_temp_c ?? asNum(th.peak_temp_c);
   const dieArea = result?.headline?.die_area_mm2 ?? asNum(th.area_mm2);
+  const packageW = result?.headline?.power_w ?? asNum(raw.power_w);
+  const boardW = th.board_limit_status === "checked" ? asNum(th.board_limit_w) : null;
+  const unscreened = th.status === "unchecked" && density == null;
+  const whyNot = typeof th.unchecked_reason === "string" && th.unchecked_reason ? th.unchecked_reason : null;
+  const vendorScope = typeof th.unchecked_detail === "string" && th.unchecked_detail ? th.unchecked_detail : null;
   const ratio = density != null && maxD && maxD > 0 ? density / maxD : null;
+  const boardRatio = ratio == null && packageW != null && boardW && boardW > 0 ? packageW / boardW : null;
   const layers = Array.isArray(th.layer_temperatures_c)
     ? (th.layer_temperatures_c as Array<{ name: string; peak_c: number; mean_c?: number }>)
     : [];
+  const notScreened = <span className="text-ink-3">Not screened</span>;
+  const coolingParts = [maxD != null ? `${fmtNum(maxD, 2)} W/mm²` : null, limitC != null ? `${fmtNum(limitC, 0)} °C junction` : null].filter(Boolean);
   const rows: Array<[string, ReactNode]> = [
-    ["Package power", <span className="num">{fmtNum(result?.headline?.power_w, 1)} W</span>],
-    ["On-die power", <span className="num">{onDieW != null ? `${fmtNum(onDieW, 1)} W` : "—"}</span>],
+    ["Package power", <span className="num">{packageW != null ? `${fmtNum(packageW, 1)} W` : "—"}</span>],
+    ...(boardW != null ? [["Board power limit", <span className="num">{fmtNum(boardW, 0)} W per chip</span>] as [string, ReactNode]] : []),
+    ["On-die power", onDieW != null ? <span className="num">{fmtNum(onDieW, 1)} W</span> : unscreened ? notScreened : <span className="num">—</span>],
     ["Die area", <span className="num">{dieArea != null ? `${fmtNum(dieArea, 0)} mm²` : "—"}</span>],
-    ["Power density", <span className="num">{density != null ? `${fmtNum(density, 3)} W/mm²` : "—"}</span>],
-    ["Cooling limit", <span className="num">{maxD != null ? `${fmtNum(maxD, 2)} W/mm²` : "—"}{limitC != null ? ` · ${fmtNum(limitC, 0)} °C` : ""}</span>],
+    ["Power density", density != null ? <span className="num">{fmtNum(density, 3)} W/mm²</span> : unscreened ? notScreened : <span className="num">—</span>],
+    ["Cooling limit", coolingParts.length ? <span className="num">{coolingParts.join(" · ")}</span> : <span className="text-ink-3">Not stated for this hardware</span>],
     ["Peak junction", peakC != null ? <span className="num">{fmtNum(peakC, 1)} °C</span> : <span className="text-ink-3">Screen only — run HotSpot for a 3D solve</span>],
     ["Throttle factor", <span className="num">{throttle != null ? fmtNum(throttle, 3) : "—"}</span>],
-    ["Status", String(result?.headline?.thermal_label ?? th.status ?? "—")],
+    ["Status", (
+      <span className="flex flex-col gap-0.5">
+        <span>{String(result?.headline?.thermal_label ?? (whyNot ? `Thermal screen not run: ${whyNot}` : "—"))}</span>
+        {vendorScope && <span className="text-[11px] text-ink-3">Vendor disclosure: {vendorScope}</span>}
+      </span>
+    )],
   ];
   return (
     <div className="flex flex-col">
@@ -536,6 +551,15 @@ function ThermalView({
             <span className="num">{fmtNum(density, 3)} / {fmtNum(maxD, 2)} W/mm² ({fmtNum(ratio * 100, 1)}%)</span>
           </div>
           <ShareBar pct={Math.max(ratio * 100, 1.5)} color={ratio > 0.85 ? "var(--danger)" : ratio > 0.6 ? "var(--s4)" : "var(--s1)"} />
+        </div>
+      )}
+      {boardRatio != null && (
+        <div className="border-b border-rule px-4 py-3">
+          <div className="mb-1.5 flex justify-between text-[11px] text-ink-3">
+            <span>Package power vs board power limit</span>
+            <span className="num">{fmtNum(packageW, 0)} / {fmtNum(boardW, 0)} W ({fmtNum(boardRatio * 100, 1)}%)</span>
+          </div>
+          <ShareBar pct={Math.min(100, Math.max(boardRatio * 100, 1.5))} color={boardRatio > 0.95 ? "var(--danger)" : boardRatio > 0.75 ? "var(--s4)" : "var(--s1)"} />
         </div>
       )}
       <Table head={<><Th className="w-[40%]">Quantity</Th><Th>Value</Th></>}>

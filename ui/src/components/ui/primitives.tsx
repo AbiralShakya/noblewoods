@@ -1,4 +1,4 @@
-import { useMemo, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 import * as RadixPopover from "@radix-ui/react-popover";
@@ -84,7 +84,7 @@ export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElem
   );
 }
 
-/** Compact segmented control (e.g. Compare | Inspect, Decode | Prefill). */
+/** Compact segmented control (e.g. Decode | Prefill, Auto · LOG | LOG | LIN). */
 export function Segmented<T extends string | number>({
   value,
   onChange,
@@ -101,7 +101,7 @@ export function Segmented<T extends string | number>({
   mono?: boolean;
 }) {
   return (
-    <div role="radiogroup" aria-label={ariaLabel} className={cn("inline-flex h-6 items-center rounded-[5px] border border-rule bg-shell p-px", className)}>
+    <div role="radiogroup" aria-label={ariaLabel} className={cn("inline-flex h-7 items-center gap-0.5 rounded-[6px] border border-rule bg-shell p-[3px]", className)}>
       {options.map((o) => {
         const active = o.value === value;
         return (
@@ -113,15 +113,91 @@ export function Segmented<T extends string | number>({
             title={o.title}
             onClick={() => onChange(o.value)}
             className={cn(
-              "h-full rounded-[4px] px-2 text-[11.5px] transition-colors",
+              "inline-flex h-full items-center justify-center rounded-[4px] px-2.5 text-[11.5px] leading-none whitespace-nowrap transition-colors",
               mono && "num text-[11px]",
-              active ? "bg-raised font-medium text-ink shadow-[0_0_0_1px_var(--rule-strong)]" : "text-ink-2 hover:text-ink",
+              active
+                ? "bg-bg font-medium text-ink shadow-[0_1px_2px_rgba(0,0,0,0.08)] dark:bg-hover dark:shadow-none"
+                : "text-ink-2 hover:text-ink",
             )}
           >
             {o.label}
           </button>
         );
       })}
+    </div>
+  );
+}
+
+/** Engineering-grade draggable split sash with generous hit area and double-click reset. */
+export function ResizeHandle({
+  direction,
+  onDelta,
+  onReset,
+  ariaLabel,
+  className,
+}: {
+  direction: "horizontal" | "vertical";
+  onDelta: (px: number) => void;
+  onReset?: () => void;
+  ariaLabel?: string;
+  className?: string;
+}) {
+  const [dragging, setDragging] = useState(false);
+  const lastRef = useRef(0);
+  const horiz = direction === "horizontal";
+
+  const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    lastRef.current = horiz ? e.clientX : e.clientY;
+    setDragging(true);
+  };
+  const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!dragging) return;
+    const cur = horiz ? e.clientX : e.clientY;
+    const delta = cur - lastRef.current;
+    if (delta !== 0) {
+      lastRef.current = cur;
+      onDelta(delta);
+    }
+  };
+  const onPointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!dragging) return;
+    setDragging(false);
+    try { e.currentTarget.releasePointerCapture(e.pointerId); } catch { /* ignore */ }
+  };
+
+  return (
+    <div
+      role="separator"
+      aria-orientation={horiz ? "vertical" : "horizontal"}
+      aria-label={ariaLabel || (horiz ? "Resize panels horizontally" : "Resize panels vertically")}
+      title="Drag to resize · Double-click to reset"
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={onPointerUp}
+      onDoubleClick={onReset}
+      className={cn(
+        "group relative z-10 shrink-0 select-none touch-none",
+        horiz ? "w-px cursor-col-resize bg-rule" : "h-px cursor-row-resize bg-rule",
+        className,
+      )}
+    >
+      <div
+        className={cn(
+          "absolute transition-colors",
+          horiz ? "inset-y-0 -left-[3px] w-[7px]" : "inset-x-0 -top-[3px] h-[7px]",
+          dragging ? "bg-accent/35" : "group-hover:bg-accent/20",
+        )}
+      />
+      <div
+        className={cn(
+          "pointer-events-none absolute transition-colors",
+          horiz ? "inset-y-0 left-0 w-[2px] -translate-x-[0.5px]" : "inset-x-0 top-0 h-[2px] -translate-y-[0.5px]",
+          dragging ? "bg-accent" : "group-hover:bg-accent/70",
+        )}
+      />
     </div>
   );
 }

@@ -1,6 +1,7 @@
 """Workbench server: every endpoint, the starter scenes, sweeps, prompt compilation, document extraction and the
 hosted guardrails, against the real evaluator and the bundled models (no network)."""
 import json
+import re
 import shutil
 
 import pytest
@@ -11,7 +12,7 @@ pytest.importorskip("httpx")
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from vlsr import ui_compiler, ui_engine  # noqa: E402
+from vlsr import ui_compiler, ui_engine, ui_server  # noqa: E402
 from vlsr.ui_server import STARTER_SCENES, create_app  # noqa: E402
 
 LLAMA_HBM = ("hardware:\n  extends: fabric_hbm\nworkload:\n  model: llama3_2_1b\n  phase: decode\n  batch: 1\n"
@@ -707,5 +708,77 @@ def test_ui_status_stays_responsive_while_an_evaluation_is_prepared(engine, tmp_
             release.set()
             worker.join(timeout=10)
     assert outcome["r"].status_code == 400 and "slow preparation" in outcome["r"].json()["error"]
+
+
+# ---- thermal status on the default Compare chips: plain English, never a raw input path ---------------------------
+
+RAW_INPUT_PATH = re.compile(r"\b[a-z_]+\.[a-z_]+\.[a-z_]+|\bmissing [a-z_]+\.|\bunpublished\.")
+
+
+def test_plain_thermal_reason_names_vendor_gaps_without_paths():
+    unpublished = {"meta.thermal_attribution.link_die_fraction": {"classification": "not published by the vendor",
+                                                                  "scope": "AMD describes the chiplets without it."}}
+    why = ui_engine.plain_thermal_reason("missing meta.thermal_attribution.link_die_fraction",
+                                         ["meta.thermal_attribution.link_die_fraction"], unpublished)
+    assert why.startswith("the vendor does not publish") and "compute dies" in why
+    assert not RAW_INPUT_PATH.search(why)
+    # Without the structured list the raw reason string is translated too.
+    assert not RAW_INPUT_PATH.search(ui_engine.plain_thermal_reason("missing memory.hbm3.leakage_w, package.area_mm2"))
+    assert "not installed" in ui_engine.plain_thermal_reason(
+        "thermal unchecked: HotSpot not installed (run third_party/hotspot/install.sh)")
+
+
+def test_thermal_status_falls_back_to_the_checked_board_limit():
+    thermal = {"status": "unchecked", "reason": "missing meta.thermal_attribution.link_die_fraction",
+               "missing": ["meta.thermal_attribution.link_die_fraction"], "max_w_per_mm2": 0.85,
+               "board_limit_w": 750.0, "board_limit_status": "checked"}
+    status, label = ui_engine.thermal_status(thermal, {"power_w": 420.0}, "fast")
+    assert status == "board_power_ok" and "420 W of 750 W" in label and not RAW_INPUT_PATH.search(label)
+    # No checked board limit: still a sentence, not a path.
+    status, label = ui_engine.thermal_status({**thermal, "board_limit_status": None}, {"power_w": 420.0}, "fast")
+    assert status == "unchecked" and label.startswith("Thermal screen not run") and not RAW_INPUT_PATH.search(label)
+    # A density screen that ran in place of a missing HotSpot solve is reported as the screen it is.
+    status, label = ui_engine.thermal_status(
+        {"status": "unchecked", "reason": "thermal unchecked: HotSpot not installed", "w_per_mm2": 0.2,
+         "max_w_per_mm2": 0.5}, {}, "full")
+    assert status == "power_density_ok"
+    # Throttled with no stated density limit must not crash.
+    status, _ = ui_engine.thermal_status({"w_per_mm2": 0.2}, {"throttle_factor": 0.8}, "fast")
+    assert status == "fast_screen_over"
+
+
+def test_default_compare_chips_report_thermal_in_plain_english(client):
+    r = client.post("/api/frontier", json={"batches": [1]})
+    assert r.status_code == 200, r.text
+    series = {s["id"]: s for s in r.json()["series"]}
+    assert set(series) == {c["id"] for c in ui_server.DEFAULT_FRONTIER_CHIPS}
+    for cid, s in series.items():
+        point = s["points"][0]
+        if not point["feasible"]:
+            assert point["refusal_reason"], cid
+            continue
+        assert point["thermal_label"] and not RAW_INPUT_PATH.search(point["thermal_label"]), (cid, point["thermal_label"])
+        # Only a junction limit the hardware states; never the old 85 °C placeholder on density screens.
+        if point["thermal_status"].startswith(("fast_screen", "board_power")):
+            assert point["cooling_limit_c"] is None, cid
+    mi300x = series["amd_mi300x"]["points"][0]
+    # AMD does not publish the on-die share of Infinity Fabric energy: the published 750 W board limit is screened.
+    assert mi300x["thermal_status"].startswith("board_power"), mi300x["thermal_label"]
+    assert "750 W" in mi300x["thermal_label"] and "vendor does not publish" in mi300x["thermal_label"]
+    assert mi300x["max_w_per_mm2"] == pytest.approx(750 / 880)
+
+
+def test_memory_table_reports_tier_placement(client):
+    cfg = ("hardware:\n  extends: amd_mi300x\nworkload:\n  model: qwen3_8b\n  phase: decode\n  batch: 1\n"
+           "  context: 4096\n  parallelism:\n    tp: 1\n")
+    r = client.post("/api/evaluate", json={"config_yaml": cfg, "include_sensitivity": False})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    tiers = {row["tier"]: row for row in body["memory_table"]}
+    # The 3D view labels the HBM stacks from placement, so the on-die LDS must say it is on the die.
+    assert tiers["lds"]["location"] == "on_die" and tiers["hbm3"]["location"] == "package_25d"
+    thermal = body["raw_summary"]["thermal"]
+    assert thermal["board_limit_w"] == pytest.approx(750) and thermal["board_limit_status"] == "checked"
+    assert thermal["unchecked_detail"] and not RAW_INPUT_PATH.search(thermal["unchecked_reason"])
 
 
