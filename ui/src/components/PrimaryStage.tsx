@@ -1,23 +1,29 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { Check, Pencil, X } from "lucide-react";
 import type { BindingSegment, EnergyRow, EvaluateResponse, ExtractResponse, MemoryRow, ProvenanceRow, SweepResponse } from "../types";
-import { fmtNum } from "../config";
-import { Button, EdaBusyPane, cn } from "./ui/primitives";
-import { CadViewport, type CadLens } from "./CadViewport";
-import { EdaSweepPlot } from "./EdaWaveformPlot";
+import { coerce, fmtNum, formatValue } from "../config";
+import { BusyPane, Button, EmptyNote, Segmented, UnderlineTabs, cn } from "./ui/primitives";
+import { EdaSweepPlot, seriesColor } from "./EdaWaveformPlot";
+import { HardwareStage3D, type StageLens } from "./HardwareStage3D";
 
-export type StageTab = "sweep" | "bottleneck" | "energy" | "thermal" | "floorplan" | "memory" | "provenance" | "extraction" | "yaml";
+export type StageTab =
+  | "sweep" | "bottleneck" | "energy" | "package" | "floorplan" | "thermal" | "memory" | "provenance" | "extraction" | "yaml";
+
+export const VALID_STAGE_TABS: StageTab[] = ["sweep", "bottleneck", "energy", "package", "floorplan", "thermal", "memory", "provenance", "extraction", "yaml"];
+
 type Metric = "tokens_per_s" | "energy_mj_per_token" | "power_w";
+type TabId = Exclude<StageTab, "floorplan">;
 
-const TABS: Array<{ id: StageTab; label: string }> = [
-  { id: "bottleneck", label: "Bottleneck Trace" },
-  { id: "sweep", label: "Parameter Sweep" },
-  { id: "energy", label: "Energy Trace" },
+const TABS: Array<{ id: TabId; label: string }> = [
+  { id: "sweep", label: "Sweep" },
+  { id: "bottleneck", label: "Bottleneck" },
+  { id: "energy", label: "Energy" },
+  { id: "package", label: "Package" },
   { id: "thermal", label: "Thermal" },
-  { id: "floorplan", label: "Floorplan" },
-  { id: "memory", label: "Memory Table" },
-  { id: "provenance", label: "Provenance" },
+  { id: "memory", label: "Memory" },
+  { id: "provenance", label: "Sources" },
   { id: "extraction", label: "Extraction" },
-  { id: "yaml", label: "YAML Source" },
+  { id: "yaml", label: "Chip" },
 ];
 
 const METRICS: Array<{ id: Metric; label: string; unit: string }> = [
@@ -25,8 +31,6 @@ const METRICS: Array<{ id: Metric; label: string; unit: string }> = [
   { id: "energy_mj_per_token", label: "mJ/tok", unit: "mJ/tok" },
   { id: "power_w", label: "W", unit: "W" },
 ];
-
-const SLICE_COLORS = ["#0B57D0", "#0F766E", "#D97706", "#7C3AED", "#BE123C", "#64748B"];
 
 interface Props {
   tab: StageTab;
@@ -54,450 +58,604 @@ interface Props {
   toast: (msg: string) => void;
 }
 
+type Rec = Record<string, unknown>;
+const asRec = (v: unknown): Rec => (v && typeof v === "object" && !Array.isArray(v) ? (v as Rec) : {});
+const asNum = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+
 export function PrimaryStage(p: Props) {
   const [metric, setMetric] = useState<Metric>("tokens_per_s");
-  const [hoverRole, setHoverRole] = useState<string | null>(null);
-  const [yamlDraft, setYamlDraft] = useState(p.effectiveYaml);
-  const [yamlMode, setYamlMode] = useState<"editable" | "resolved">("editable");
-
-  const visibleTabs = TABS.filter((t) => t.id !== "extraction" || p.extraction !== null || p.tab === "extraction");
-  const showCad = p.tab === "bottleneck" || p.tab === "energy" || p.tab === "thermal" || p.tab === "floorplan" || p.tab === "memory";
+  const active: TabId = p.tab === "floorplan" ? "package" : p.tab;
+  const visibleTabs = TABS.filter((t) => t.id !== "extraction" || p.extraction !== null || active === "extraction");
+  const busyFirst = Boolean(p.evaluating && !p.result);
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col bg-surface">
-      {/* Top Half: Virtuoso / Vivado Dark CAD Viewport (when on physical tabs) */}
-      {showCad && (
-        <>
-          <div className="h-[300px] shrink-0">
-            {p.evaluating && !p.result ? (
-              <div className="grid h-full place-items-center bg-[#0B1017]">
-                <EdaBusyPane title={`Evaluating ${p.hardwareLabel || "design"}`} subtitle="Solving roofline & physical layout…" />
-              </div>
-            ) : p.result?.feasible === false ? (
-              <div className="grid h-full place-items-center bg-[#0B1017] px-6 text-center font-mono text-xs text-slate-300">
-                CAD layout view unavailable while configuration violates hardware constraints.
+    <div className="flex min-h-0 flex-1 flex-col bg-bg">
+      <UnderlineTabs<TabId>
+        ariaLabel="Analysis"
+        value={active}
+        onChange={(t) => p.setTab(t)}
+        tabs={visibleTabs}
+        right={
+          active === "sweep" && p.sweep?.points?.length ? undefined : p.result?.elapsed_ms != null ? (
+            <span className="num text-[11px] text-ink-3">{fmtNum(p.result.elapsed_ms, 0)} ms solve</span>
+          ) : undefined
+        }
+      />
+
+      <div className="min-h-0 flex-1 overflow-auto">
+        {active === "sweep" && (
+          <div className="px-4 py-3">
+            {p.sweepLoading && !p.sweep ? (
+              <div className="grid h-[300px] place-items-center"><BusyPane title="Running sweep" subtitle="Evaluating operating points…" /></div>
+            ) : p.sweepError ? (
+              <div className="rounded-md bg-danger-soft px-3 py-2 text-[12px] text-danger" role="alert">{p.sweepError}</div>
+            ) : p.sweep?.points?.length ? (
+              <div className={cn("transition-opacity", p.sweepLoading && "opacity-40")} aria-busy={p.sweepLoading || undefined}>
+                <EdaSweepPlot
+                  sweep={p.sweep}
+                  metric={metric}
+                  unit={METRICS.find((m) => m.id === metric)!.unit}
+                  toolbar={
+                    <Segmented<Metric> ariaLabel="Sweep metric" mono value={metric} onChange={setMetric} options={METRICS.map((m) => ({ value: m.id, label: m.label }))} />
+                  }
+                />
+                <SweepTable sweep={p.sweep} />
               </div>
             ) : (
-              <CadViewport lens={p.tab as CadLens} result={p.result} selectedRole={hoverRole} onHoverRole={setHoverRole} />
+              <EmptyNote>Pick the sweep icon next to any parameter in the right rail, or ask “sweep batch 1 to 64”.</EmptyNote>
             )}
           </div>
-          {/* Classic 4px Desktop Horizontal Splitter */}
-          <div className="h-1 shrink-0 border-y border-border bg-[#DCE0E6]" />
-        </>
-      )}
+        )}
 
-      {/* Bottom Half: Classic Rectangular IDE Document Tab Notebook */}
-      <div className="flex min-h-0 flex-1 flex-col">
-        <div className="flex shrink-0 items-center justify-between border-b border-border bg-[#E4E7EC]">
-          <nav className="flex flex-wrap items-center" aria-label="Analysis tabs">
-            {visibleTabs.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => { p.setTab(t.id); if (t.id === "yaml") setYamlDraft(p.effectiveYaml); }}
-                className={cn(
-                  "-mb-px border-r border-border px-3 py-1.5 text-[11.5px] transition-colors",
-                  p.tab === t.id
-                    ? "border-t-2 border-t-rust bg-white font-semibold text-ink"
-                    : "border-t-2 border-t-transparent bg-[#E4E7EC] text-ink-muted hover:bg-[#EDF0F4] hover:text-ink",
-                )}
-              >
-                {t.label}
-              </button>
-            ))}
-          </nav>
+        {active === "bottleneck" && (
+          busyFirst ? <Busy title="Solving step trace" /> : (
+            <BottleneckView chain={p.result?.binding_chain ?? []} selected={p.selectedSegment} onSelect={p.onSelectSegment} />
+          )
+        )}
 
-          {p.tab === "sweep" && (
-            <div className="mr-2 flex items-center border border-border-strong bg-white">
-              {METRICS.map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => setMetric(m.id)}
-                  className={cn(
-                    "px-2 py-0.5 font-mono text-[10.5px]",
-                    metric === m.id ? "bg-rust text-white" : "text-ink-muted hover:text-ink",
-                  )}
-                >
-                  {m.label}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
+        {active === "energy" && (busyFirst ? <Busy title="Solving energy breakdown" /> : <EnergyView rows={p.result?.energy_breakdown ?? []} />)}
 
-        {/* Active Notebook Content */}
-        <div className="min-h-0 flex-1 overflow-auto bg-white">
-          {p.tab === "bottleneck" && (
-            <PerfettoTraceView
-              chain={p.result?.binding_chain ?? []}
-              evaluating={Boolean(p.evaluating && !p.result)}
-              selected={p.selectedSegment}
-              onSelect={p.onSelectSegment}
-            />
-          )}
+        {active === "package" && (
+          <PackageView
+            result={p.result}
+            busy={busyFirst}
+            hardwareLabel={p.hardwareLabel}
+            initialLens={p.tab === "floorplan" ? "floorplan" : "bottleneck"}
+            selectedSegment={p.selectedSegment}
+          />
+        )}
 
-          {p.tab === "sweep" && (
-            <div className="p-3">
-              {p.sweepLoading ? (
-                <div className="grid h-[260px] place-items-center">
-                  <EdaBusyPane title="Running Parameter Sweep" subtitle="Evaluating operating points…" />
-                </div>
-              ) : p.sweepError ? (
-                <div className="border border-bad/40 bg-bad-soft px-3 py-2 text-xs text-bad">{p.sweepError}</div>
-              ) : p.sweep?.points?.length ? (
-                <EdaSweepPlot sweep={p.sweep} metric={metric} unit={METRICS.find((m) => m.id === metric)!.unit} />
-              ) : (
-                <div className="p-6 text-center text-xs text-ink-subtle">Click the sweep icon next to any property in the left inspector to run a sweep.</div>
-              )}
-            </div>
-          )}
+        {active === "thermal" && (
+          <ThermalView
+            result={p.result}
+            hotspotAvailable={!!p.hotspotAvailable}
+            verifying={!!p.verifying}
+            verifyNote={p.verifyNote ?? null}
+            onVerify={p.onVerify}
+          />
+        )}
 
-          {p.tab === "energy" && (
-            <PerfettoEnergyView rows={p.result?.energy_breakdown ?? []} evaluating={Boolean(p.evaluating && !p.result)} />
-          )}
+        {active === "memory" && (busyFirst ? <Busy title="Resolving memory hierarchy" /> : <MemoryTable rows={p.result?.memory_table ?? []} bars />)}
 
-          {p.tab === "thermal" && (
-            <ThermalTableView
-              result={p.result}
-              hotspotAvailable={!!p.hotspotAvailable}
-              verifying={!!p.verifying}
-              verifyNote={p.verifyNote ?? null}
-              onVerify={p.onVerify}
-            />
-          )}
+        {active === "provenance" && <SourcesView rows={p.result?.provenance ?? []} onAssert={p.onAssert} toast={p.toast} />}
 
-          {p.tab === "floorplan" && <FloorplanTableView result={p.result} />}
+        {active === "extraction" && (
+          <ExtractionView extraction={p.extraction} onAttach={p.onAttach} onSavePreset={p.onSavePreset} onTryHardware={p.onTryHardware} hosted={p.hosted} />
+        )}
 
-          {p.tab === "memory" && <MemoryGridView rows={p.result?.memory_table ?? []} />}
-
-          {p.tab === "provenance" && <ProvenanceGridView rows={p.result?.provenance ?? []} />}
-
-          {p.tab === "extraction" && (
-            <div className="p-3 text-xs text-ink-muted">
-              {p.extraction ? (
-                <pre className="overflow-auto border border-border bg-[#F7F8FA] p-2.5 font-mono text-[11px]">{JSON.stringify(p.extraction, null, 2)}</pre>
-              ) : (
-                <Button size="sm" onClick={p.onAttach}>Import Specification</Button>
-              )}
-            </div>
-          )}
-
-          {p.tab === "yaml" && (
-            <div className="flex h-full flex-col">
-              <div className="flex items-center justify-between border-b border-border bg-[#F3F4F6] px-2.5 py-1 text-[11px]">
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => setYamlMode("editable")}
-                    className={cn("px-2 py-0.5", yamlMode === "editable" ? "bg-rust text-white" : "text-ink-muted")}
-                  >
-                    Editable
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setYamlMode("resolved")}
-                    className={cn("px-2 py-0.5", yamlMode === "resolved" ? "bg-rust text-white" : "text-ink-muted")}
-                  >
-                    Resolved
-                  </button>
-                </div>
-                {yamlMode === "editable" && (
-                  <Button size="sm" variant="primary" onClick={() => p.onApplyYaml(yamlDraft)}>Apply YAML</Button>
-                )}
-              </div>
-              <textarea
-                value={yamlMode === "editable" ? yamlDraft : (p.result?.resolved_yaml ?? "")}
-                readOnly={yamlMode === "resolved"}
-                onChange={(e) => setYamlDraft(e.target.value)}
-                spellCheck={false}
-                className="min-h-[240px] w-full flex-1 resize-none p-3 font-mono text-[11.5px] leading-relaxed text-ink outline-none"
-              />
-            </div>
-          )}
-        </div>
+        {active === "yaml" && <YamlView effectiveYaml={p.effectiveYaml} resolvedYaml={p.result?.resolved_yaml ?? ""} onApply={p.onApplyYaml} />}
       </div>
     </div>
   );
 }
 
-/* ---------------- Perfetto-Style Horizontal Execution Timeline + Slice Table ---------------- */
+const Busy = ({ title }: { title: string }) => <div className="grid h-[220px] place-items-center"><BusyPane title={title} /></div>;
 
-function PerfettoTraceView({
-  chain,
-  evaluating,
-  selected,
-  onSelect,
-}: {
-  chain: BindingSegment[];
-  evaluating: boolean;
-  selected: string | null;
-  onSelect: (id: string | null) => void;
-}) {
+/* ---------------- shared table bits ---------------- */
+
+function Th({ children, right, className }: { children: ReactNode; right?: boolean; className?: string }) {
+  return <th className={cn("h-8 px-3 text-[11px] font-medium text-ink-3", right ? "text-right" : "text-left", className)}>{children}</th>;
+}
+
+function Td({ children, right, mono, className }: { children: ReactNode; right?: boolean; mono?: boolean; className?: string }) {
+  return <td className={cn("h-8 px-3 text-[12px] text-ink", right && "text-right", mono && "num", className)}>{children}</td>;
+}
+
+function Table({ head, children }: { head: ReactNode; children: ReactNode }) {
+  return (
+    <table className="w-full border-collapse">
+      <thead className="sticky top-0 z-[1] bg-bg"><tr className="border-b border-rule">{head}</tr></thead>
+      <tbody className="[&>tr]:border-b [&>tr]:border-rule">{children}</tbody>
+    </table>
+  );
+}
+
+function ShareBar({ pct, color, faded }: { pct: number; color: string; faded?: boolean }) {
+  return (
+    <div className="h-2 w-full overflow-hidden rounded-sm bg-hover">
+      <div className="h-full rounded-sm transition-[width] duration-300" style={{ width: `${Math.max(0, Math.min(100, pct))}%`, background: color, opacity: faded ? 0.35 : 1 }} />
+    </div>
+  );
+}
+
+/* ---------------- Sweep table ---------------- */
+
+function SweepTable({ sweep }: { sweep: SweepResponse }) {
+  return (
+    <div className="mt-4">
+      <Table head={<><Th>{sweep.param_label || sweep.param}</Th><Th right>Throughput (tok/s)</Th><Th right>Energy (mJ/tok)</Th><Th right>Power (W)</Th><Th>Bound by</Th></>}>
+        {sweep.points.map((pt, i) => (
+          <tr key={i} className="hover:bg-shell">
+            <Td mono>{String(pt.value)}</Td>
+            {pt.feasible === false ? (
+              <td colSpan={4} className="h-8 px-3 text-[12px] text-danger">Infeasible at this point</td>
+            ) : (
+              <>
+                <Td right mono>{fmtNum(pt.tokens_per_s, 1)}</Td>
+                <Td right mono>{fmtNum(pt.energy_mj_per_token, 2)}</Td>
+                <Td right mono>{fmtNum(pt.power_w, 1)}</Td>
+                <Td className="text-ink-2">{pt.binding_label ?? "—"}</Td>
+              </>
+            )}
+          </tr>
+        ))}
+      </Table>
+    </div>
+  );
+}
+
+/* ---------------- Bottleneck ---------------- */
+
+function BottleneckView({ chain, selected, onSelect }: { chain: BindingSegment[]; selected: string | null; onSelect: (id: string | null) => void }) {
   const sorted = useMemo(() => [...chain].sort((a, b) => b.share_pct - a.share_pct), [chain]);
-  const totalMs = useMemo(() => sorted.reduce((acc, s) => acc + (s.time_ms ?? 0), 0), [sorted]);
-
-  if (evaluating) return <div className="grid h-[180px] place-items-center"><EdaBusyPane title="Solving Step Trace" /></div>;
-  if (!sorted.length) return <div className="p-6 text-xs text-ink-subtle">No bottleneck trace available.</div>;
-
-  const ticks = [0, 0.25, 0.5, 0.75, 1];
+  const total = useMemo(() => sorted.reduce((s, x) => s + (x.time_ms ?? 0), 0), [sorted]);
+  if (!sorted.length) return <EmptyNote>No step-time breakdown for this configuration.</EmptyNote>;
+  const max = Math.max(...sorted.map((s) => s.share_pct), 1);
 
   return (
     <div className="flex flex-col">
-      {/* Perfetto Time Ruler + Contiguous Stacked Flame Track */}
-      <div className="border-b border-border bg-[#F7F8FA] px-3 py-2.5">
-        <div className="mb-1 flex items-center justify-between font-mono text-[10px] text-ink-subtle">
-          {ticks.map((t) => (
-            <span key={t}>{(totalMs * t).toFixed(1)} ms</span>
+      <div className="border-b border-rule px-4 py-3">
+        <div className="mb-1.5 flex items-center justify-between text-[11px] text-ink-3">
+          <span>Step composition</span>
+          <span className="num">{total > 0 ? `${fmtNum(total, 3)} ms total` : ""}</span>
+        </div>
+        <div className="flex h-3 w-full overflow-hidden rounded-sm bg-hover">
+          {sorted.map((seg, i) => (
+            <button
+              key={seg.id}
+              type="button"
+              onClick={() => onSelect(selected === seg.id ? null : seg.id)}
+              title={`${seg.label}: ${fmtNum(seg.share_pct, 1)}%`}
+              className="h-full border-r border-bg last:border-r-0"
+              style={{ width: `${Math.max(seg.share_pct, 0.3)}%`, background: seriesColor(i), opacity: selected && selected !== seg.id ? 0.3 : 1 }}
+            />
           ))}
         </div>
-        <div className="flex h-7 w-full overflow-hidden border border-border-strong bg-white">
-          {sorted.map((seg, i) => {
-            const col = SLICE_COLORS[i % SLICE_COLORS.length];
-            const active = selected === seg.id;
-            return (
-              <button
-                key={seg.id}
-                type="button"
-                onClick={() => onSelect(active ? null : seg.id)}
-                style={{ width: `${Math.max(seg.share_pct, 0.4)}%`, backgroundColor: col }}
-                title={`${seg.label}: ${fmtNum(seg.share_pct, 1)}% (${fmtNum(seg.time_ms, 2)} ms)`}
-                className={cn(
-                  "flex h-full items-center overflow-hidden border-r border-white/40 px-1.5 text-left font-mono text-[10px] font-medium text-white transition-opacity",
-                  selected && !active && "opacity-45",
-                )}
-              >
-                {seg.share_pct >= 10 && <span className="truncate">{seg.label} ({fmtNum(seg.share_pct, 0)}%)</span>}
-              </button>
-            );
-          })}
-        </div>
       </div>
-
-      {/* Perfetto Slice Summary Table */}
-      <table className="w-full border-collapse text-left text-[11.5px]">
-        <thead className="bg-[#ECEFF3] text-[10.5px] font-semibold text-ink-muted">
-          <tr className="border-b border-border">
-            <th className="border-r border-border px-3 py-1">Component</th>
-            <th className="border-r border-border px-3 py-1 text-right">Time (ms)</th>
-            <th className="border-r border-border px-3 py-1 text-right">Share (%)</th>
-            <th className="px-3 py-1">Detail</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-[#E5E7EB]">
-          {sorted.map((seg, i) => {
-            const col = SLICE_COLORS[i % SLICE_COLORS.length];
-            const active = selected === seg.id;
-            return (
-              <tr
-                key={seg.id}
-                onClick={() => onSelect(active ? null : seg.id)}
-                className={cn("cursor-pointer hover:bg-[#E8F0FE]", active && "bg-[#E8F0FE] font-semibold")}
-              >
-                <td className="border-r border-[#E5E7EB] px-3 py-1.5">
-                  <span className="inline-flex items-center gap-2">
-                    <span className="inline-block h-2.5 w-2.5 shrink-0" style={{ backgroundColor: col }} />
-                    {seg.label}
-                  </span>
-                </td>
-                <td className="border-r border-[#E5E7EB] px-3 py-1.5 text-right font-mono tabular-nums">{fmtNum(seg.time_ms, 2)}</td>
-                <td className="border-r border-[#E5E7EB] px-3 py-1.5 text-right font-mono tabular-nums">{fmtNum(seg.share_pct, 1)}%</td>
-                <td className="px-3 py-1.5 text-[11px] text-ink-subtle">{seg.detail ?? seg.category ?? "—"}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+      <Table head={<><Th className="w-[34%]">Component</Th><Th className="w-[30%]">Share of step</Th><Th right>Time (ms)</Th><Th right>Share</Th><Th>Detail</Th></>}>
+        {sorted.map((seg, i) => {
+          const isSel = selected === seg.id;
+          return (
+            <tr
+              key={seg.id}
+              onClick={() => onSelect(isSel ? null : seg.id)}
+              className={cn("cursor-pointer", isSel ? "bg-accent-soft" : "hover:bg-shell")}
+              title={seg.related_knobs?.length ? `Highlights: ${seg.related_knobs.join(", ")}` : undefined}
+            >
+              <Td>
+                <span className="inline-flex items-center gap-2">
+                  <span className="h-2 w-2 shrink-0 rounded-sm" style={{ background: seriesColor(i) }} />
+                  <span className={cn(isSel && "font-medium")}>{seg.label}</span>
+                </span>
+              </Td>
+              <Td><ShareBar pct={(seg.share_pct / max) * 100} color={seriesColor(i)} faded={!!selected && !isSel} /></Td>
+              <Td right mono>{fmtNum(seg.time_ms, 3)}</Td>
+              <Td right mono>{fmtNum(seg.share_pct, 1)}%</Td>
+              <Td className="max-w-[320px] truncate text-ink-2">{seg.detail ?? seg.category ?? "—"}</Td>
+            </tr>
+          );
+        })}
+      </Table>
     </div>
   );
 }
 
-function PerfettoEnergyView({ rows, evaluating }: { rows: EnergyRow[]; evaluating: boolean }) {
-  const total = rows.reduce((acc, r) => acc + (r.mj_per_token ?? 0), 0);
-  if (evaluating) return <div className="grid h-[180px] place-items-center"><EdaBusyPane title="Solving Energy Breakdown" /></div>;
-  if (!rows.length) return <div className="p-6 text-xs text-ink-subtle">No energy breakdown reported.</div>;
+/* ---------------- Energy ---------------- */
 
+function EnergyView({ rows }: { rows: EnergyRow[] }) {
+  const total = rows.reduce((s, r) => s + (r.mj_per_token ?? 0), 0);
+  if (!rows.length) return <EmptyNote>No energy breakdown reported.</EmptyNote>;
+  const shares = rows.map((r) => r.share_pct ?? (total > 0 ? (r.mj_per_token / total) * 100 : 0));
+  const max = Math.max(...shares, 1);
   return (
     <div className="flex flex-col">
-      <div className="border-b border-border bg-[#F7F8FA] px-3 py-2.5">
-        <div className="flex h-6 w-full overflow-hidden border border-border-strong bg-white">
-          {rows.map((r, i) => {
-            const pct = r.share_pct ?? (total > 0 ? (r.mj_per_token / total) * 100 : 0);
-            const col = SLICE_COLORS[i % SLICE_COLORS.length];
-            return (
-              <div
-                key={r.label}
-                style={{ width: `${Math.max(pct, 0.4)}%`, backgroundColor: col }}
-                title={`${r.label}: ${fmtNum(r.mj_per_token, 1)} mJ/tok (${fmtNum(pct, 1)}%)`}
-                className="flex h-full items-center overflow-hidden border-r border-white/40 px-1.5 font-mono text-[10px] text-white"
-              >
-                {pct >= 11 && <span className="truncate">{r.label}</span>}
-              </div>
-            );
-          })}
+      <div className="border-b border-rule px-4 py-3">
+        <div className="mb-1.5 flex items-center justify-between text-[11px] text-ink-3">
+          <span>Energy per token</span>
+          <span className="num">{fmtNum(total, 2)} mJ/tok</span>
+        </div>
+        <div className="flex h-3 w-full overflow-hidden rounded-sm bg-hover">
+          {rows.map((r, i) => (
+            <div key={r.label} className="h-full border-r border-bg last:border-r-0" title={`${r.label}: ${fmtNum(shares[i], 1)}%`} style={{ width: `${Math.max(shares[i], 0.3)}%`, background: seriesColor(i) }} />
+          ))}
         </div>
       </div>
-
-      <table className="w-full border-collapse text-left text-[11.5px]">
-        <thead className="bg-[#ECEFF3] text-[10.5px] font-semibold text-ink-muted">
-          <tr className="border-b border-border">
-            <th className="border-r border-border px-3 py-1">Subsystem</th>
-            <th className="border-r border-border px-3 py-1 text-right">Energy (mJ/tok)</th>
-            <th className="px-3 py-1 text-right">Share (%)</th>
+      <Table head={<><Th className="w-[34%]">Subsystem</Th><Th className="w-[30%]">Share</Th><Th right>mJ/tok</Th><Th right>Share</Th></>}>
+        {rows.map((r, i) => (
+          <tr key={r.label} className="hover:bg-shell">
+            <Td>
+              <span className="inline-flex items-center gap-2">
+                <span className="h-2 w-2 shrink-0 rounded-sm" style={{ background: seriesColor(i) }} />
+                {r.label}
+              </span>
+            </Td>
+            <Td><ShareBar pct={(shares[i] / max) * 100} color={seriesColor(i)} /></Td>
+            <Td right mono>{fmtNum(r.mj_per_token, 3)}</Td>
+            <Td right mono>{fmtNum(shares[i], 1)}%</Td>
           </tr>
-        </thead>
-        <tbody className="divide-y divide-[#E5E7EB]">
-          {rows.map((r, i) => {
-            const pct = r.share_pct ?? (total > 0 ? (r.mj_per_token / total) * 100 : 0);
-            return (
-              <tr key={r.label} className={i % 2 === 1 ? "bg-[#FAFBFD]" : ""}>
-                <td className="border-r border-[#E5E7EB] px-3 py-1.5">
-                  <span className="inline-flex items-center gap-2">
-                    <span className="inline-block h-2.5 w-2.5 shrink-0" style={{ backgroundColor: SLICE_COLORS[i % SLICE_COLORS.length] }} />
-                    {r.label}
-                  </span>
-                </td>
-                <td className="border-r border-[#E5E7EB] px-3 py-1.5 text-right font-mono tabular-nums">{fmtNum(r.mj_per_token, 1)}</td>
-                <td className="px-3 py-1.5 text-right font-mono tabular-nums">{fmtNum(pct, 1)}%</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+        ))}
+      </Table>
     </div>
   );
 }
 
-function ThermalTableView({
-  result,
-  hotspotAvailable,
-  verifying,
-  verifyNote,
-  onVerify,
-}: {
-  result: EvaluateResponse | null;
-  hotspotAvailable: boolean;
-  verifying: boolean;
-  verifyNote: string | null;
-  onVerify?: () => void;
-}) {
-  const raw = (result?.raw_summary ?? {}) as Record<string, unknown>;
-  const th = (raw.thermal ?? {}) as Record<string, unknown>;
-  const snap = (raw.snapshot ?? {}) as Record<string, unknown>;
+/* ---------------- Package ---------------- */
+
+const LENSES: Array<{ value: StageLens; label: string }> = [
+  { value: "bottleneck", label: "Bottleneck" },
+  { value: "energy", label: "Energy" },
+  { value: "thermal", label: "Thermal" },
+  { value: "floorplan", label: "Floorplan" },
+  { value: "memory", label: "Memory" },
+];
+
+function PackageView({
+  result, busy, hardwareLabel, initialLens, selectedSegment,
+}: { result: EvaluateResponse | null; busy: boolean; hardwareLabel?: string; initialLens: StageLens; selectedSegment: string | null }) {
+  const [lens, setLens] = useState<StageLens>(initialLens);
+  const [hoverRole, setHoverRole] = useState<string | null>(null);
+  useEffect(() => { setLens(initialLens); }, [initialLens]);
+
+  const snap = asRec(asRec(result?.raw_summary).snapshot);
+  const ab = asRec(snap.area_breakdown);
+  const total = asNum(ab.total_die_mm2) ?? result?.headline?.die_area_mm2 ?? null;
+  const areaRows: Array<[string, number | null]> = [
+    ["Compute (matrix + vector)", asNum(ab.compute_mm2)],
+    ["On-die SRAM", asNum(ab.sram_mm2)],
+    ["Memory I/O", asNum(ab.memory_io_mm2)],
+    ["Other / uncore", asNum(ab.other_mm2)],
+  ];
+  const anyArea = areaRows.some(([, v]) => v != null);
+
   return (
     <div className="flex flex-col">
-      <div className="flex items-center justify-between border-b border-border bg-[#F7F8FA] px-3 py-1.5 text-[11px]">
-        <span>Thermal Solver: <strong className="font-mono">{String(th.model ?? "power_density_screen")}</strong></span>
+      <div className="flex items-center justify-between gap-3 border-b border-rule px-4 py-2">
+        <span className="truncate text-[12px] text-ink-2">{hardwareLabel || "Design"} · package view</span>
+        <Segmented<StageLens> ariaLabel="Package lens" value={lens} onChange={setLens} options={LENSES} />
+      </div>
+      <div className="h-[400px] shrink-0 border-b border-rule bg-shell">
+        {busy ? (
+          <div className="grid h-full place-items-center"><BusyPane title={`Evaluating ${hardwareLabel || "design"}`} subtitle="Solving roofline and package layout…" /></div>
+        ) : result?.feasible === false ? (
+          <div className="grid h-full place-items-center px-6 text-center text-[12px] text-ink-3">Package view is unavailable while the configuration is infeasible.</div>
+        ) : (
+          <HardwareStage3D lens={lens} result={result} selectedRole={hoverRole ?? selectedSegment} onHoverRole={setHoverRole} />
+        )}
+      </div>
+
+      <div className="grid grid-cols-1 gap-0 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] xl:divide-x xl:divide-rule">
+        <div className="border-b border-rule xl:border-b-0">
+          <div className="px-4 pt-3 pb-1 text-[11px] text-ink-3">Die area</div>
+          {anyArea ? (
+            <Table head={<><Th>Region</Th><Th right>mm²</Th><Th right>Share</Th></>}>
+              {areaRows.map(([lbl, mm2]) => (
+                <tr key={lbl} className="hover:bg-shell">
+                  <Td>{lbl}</Td>
+                  <Td right mono>{mm2 != null ? fmtNum(mm2, 1) : "—"}</Td>
+                  <Td right mono>{mm2 != null && total ? `${fmtNum((mm2 / total) * 100, 1)}%` : "—"}</Td>
+                </tr>
+              ))}
+              <tr>
+                <Td className="font-medium">Total die</Td>
+                <Td right mono className="font-medium">{total != null ? fmtNum(total, 0) : "—"}</Td>
+                <Td right>{""}</Td>
+              </tr>
+            </Table>
+          ) : (
+            <div className="px-4 pb-4 text-[12px] text-ink-3">
+              {total != null ? <>Total die <span className="num text-ink">{fmtNum(total, 0)} mm²</span> · region breakdown not reported.</> : "Die area not reported in preset."}
+            </div>
+          )}
+        </div>
+        <div>
+          <div className="px-4 pt-3 pb-1 text-[11px] text-ink-3">Memory levels</div>
+          <MemoryTable rows={result?.memory_table ?? []} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ---------------- Memory ---------------- */
+
+function MemoryTable({ rows, bars }: { rows: MemoryRow[]; bars?: boolean }) {
+  if (!rows.length) return <EmptyNote className="py-5">No memory hierarchy reported.</EmptyNote>;
+  const maxBw = Math.max(...rows.map((r) => r.bandwidth_gb_s ?? 0), 1);
+  return (
+    <Table
+      head={<><Th>Level</Th><Th>Technology</Th><Th right>Capacity</Th><Th right>Bandwidth</Th>{bars && <Th className="w-[22%]">{""}</Th>}<Th right>pJ/bit</Th></>}
+    >
+      {rows.map((r, i) => (
+        <tr key={`${r.tier}-${i}`} className="hover:bg-shell">
+          <Td className="font-medium">{r.tier}</Td>
+          <Td className="text-ink-2">{r.technology != null ? String(r.technology) : "—"}</Td>
+          <Td right mono>{fmtCap(r.capacity_gb)}</Td>
+          <Td right mono>{fmtBw(r.bandwidth_gb_s)}</Td>
+          {bars && <Td>{r.bandwidth_gb_s != null ? <ShareBar pct={(Math.log10(1 + r.bandwidth_gb_s) / Math.log10(1 + maxBw)) * 100} color={seriesColor(0)} /> : null}</Td>}
+          <Td right mono>{r.energy_pj_per_bit != null ? fmtNum(r.energy_pj_per_bit, 2) : "—"}</Td>
+        </tr>
+      ))}
+    </Table>
+  );
+}
+
+export function fmtBw(gbps?: number | null): string {
+  if (gbps == null || !Number.isFinite(gbps)) return "—";
+  if (gbps >= 1000) return `${fmtNum(gbps / 1000, 2)} TB/s`;
+  return `${fmtNum(gbps, gbps >= 10 ? 0 : 2)} GB/s`;
+}
+
+export function fmtCap(gb?: number | null): string {
+  if (gb == null || !Number.isFinite(gb)) return "—";
+  if (gb >= 1024) return `${fmtNum(gb / 1024, 2)} TB`;
+  if (gb >= 1) return `${fmtNum(gb, gb >= 100 ? 0 : 1)} GB`;
+  const mb = gb * 1024;
+  if (mb >= 1) return `${fmtNum(mb, mb >= 100 ? 0 : 1)} MB`;
+  return `${fmtNum(mb * 1024, 0)} KB`;
+}
+
+/* ---------------- Thermal ---------------- */
+
+function ThermalView({
+  result, hotspotAvailable, verifying, verifyNote, onVerify,
+}: { result: EvaluateResponse | null; hotspotAvailable: boolean; verifying: boolean; verifyNote: string | null; onVerify?: () => void }) {
+  const raw = asRec(result?.raw_summary);
+  const th = asRec(raw.thermal);
+  const snap = asRec(raw.snapshot);
+  const density = asNum(snap.power_density_w_mm2);
+  const maxD = asNum(snap.max_w_per_mm2);
+  const ratio = density != null && maxD ? density / maxD : null;
+  const rows: Array<[string, ReactNode]> = [
+    ["Package power", <span className="num">{fmtNum(result?.headline?.power_w, 1)} W</span>],
+    ["On-die power", <span className="num">{fmtNum(asNum(snap.power_on_die_w), 1)} W</span>],
+    ["Power density", <span className="num">{fmtNum(density, 3)} W/mm²</span>],
+    ["Cooling limit", <span className="num">{fmtNum(maxD, 2)} W/mm² · {fmtNum(asNum(snap.cooling_limit_c), 0)} °C</span>],
+    ["Peak junction", result?.headline?.peak_temp_c != null ? <span className="num">{fmtNum(result.headline.peak_temp_c, 1)} °C</span> : <span className="text-ink-3">Screen only — run HotSpot for a 3D solve</span>],
+    ["Throttle factor", <span className="num">{fmtNum(asNum(snap.throttle_factor), 3)}</span>],
+    ["Status", String(result?.headline?.thermal_label ?? th.status ?? "—")],
+  ];
+  return (
+    <div className="flex flex-col">
+      <div className="flex items-center justify-between gap-3 border-b border-rule px-4 py-2">
+        <span className="text-[12px] text-ink-2">Solver <span className="num text-ink">{String(th.model ?? "power_density_screen")}</span></span>
         {onVerify && (
-          <Button size="sm" variant="primary" disabled={verifying || !hotspotAvailable} onClick={onVerify}>
-            {verifying ? (verifyNote || "Running HotSpot…") : "Run HotSpot 7.0"}
+          <Button size="sm" variant="primary" disabled={verifying || !hotspotAvailable} onClick={onVerify} title={hotspotAvailable ? undefined : "HotSpot is not installed on this server"}>
+            {verifying ? (verifyNote || "Running HotSpot…") : "Verify with HotSpot"}
           </Button>
         )}
       </div>
-      <table className="w-full border-collapse text-left text-[11.5px]">
-        <tbody className="divide-y divide-[#E5E7EB]">
-          {[
-            ["Total Package Power", `${fmtNum(result?.headline?.power_w, 1)} W`],
-            ["On-Die Power", `${fmtNum(snap.power_on_die_w as number | null, 1)} W`],
-            ["Power Density", `${fmtNum(snap.power_density_w_mm2 as number | null, 3)} W/mm²`],
-            ["Cooling Limit", `${fmtNum(snap.max_w_per_mm2 as number | null, 2)} W/mm² · ${fmtNum(snap.cooling_limit_c as number | null, 0)} °C`],
-            ["Peak Junction Temp", result?.headline?.peak_temp_c != null ? `${fmtNum(result.headline.peak_temp_c, 1)} °C` : "Screen pass (run HotSpot for 3D Tj)"],
-            ["Thermal Status", String(result?.headline?.thermal_label ?? th.status ?? "Nominal")],
-          ].map(([k, v], i) => (
-            <tr key={k} className={i % 2 === 1 ? "bg-[#FAFBFD]" : ""}>
-              <td className="w-1/2 border-r border-[#E5E7EB] px-3 py-1.5 font-medium text-ink-muted">{k}</td>
-              <td className="px-3 py-1.5 font-mono text-ink">{v}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      {ratio != null && (
+        <div className="border-b border-rule px-4 py-3">
+          <div className="mb-1.5 flex justify-between text-[11px] text-ink-3">
+            <span>Density vs cooling limit</span>
+            <span className="num">{fmtNum(ratio * 100, 1)}%</span>
+          </div>
+          <ShareBar pct={ratio * 100} color={ratio > 0.85 ? "var(--danger)" : ratio > 0.6 ? "var(--s4)" : "var(--s3)"} />
+        </div>
+      )}
+      <Table head={<><Th className="w-[40%]">Quantity</Th><Th>Value</Th></>}>
+        {rows.map(([k, v]) => (
+          <tr key={k} className="hover:bg-shell"><Td className="text-ink-2">{k}</Td><Td>{v}</Td></tr>
+        ))}
+      </Table>
     </div>
   );
 }
 
-function FloorplanTableView({ result }: { result: EvaluateResponse | null }) {
-  const raw = (result?.raw_summary ?? {}) as Record<string, unknown>;
-  const snap = (raw.snapshot ?? {}) as Record<string, unknown>;
-  const ab = (snap.area_breakdown ?? {}) as Record<string, number>;
-  const area = result?.headline?.die_area_mm2 ?? 0;
-  const rows = [
-    ["Compute Logic (MXU + VPU)", ab.compute_pct ?? 55],
-    ["On-Die SRAM / Scratchpad", ab.sram_pct ?? 28],
-    ["Interconnect / Control / I/O", Math.max(0, 100 - (ab.compute_pct ?? 55) - (ab.sram_pct ?? 28))],
-  ] as const;
+/* ---------------- Sources (provenance with inline override) ---------------- */
+
+function SourcesView({ rows, onAssert, toast }: { rows: ProvenanceRow[]; onAssert: (path: string, v: unknown, src: string) => void; toast: (m: string) => void }) {
+  const [filter, setFilter] = useState("");
+  const [editing, setEditing] = useState<string | null>(null);
+  const [draft, setDraft] = useState("");
+  const shown = useMemo(() => {
+    const q = filter.trim().toLowerCase();
+    return q ? rows.filter((r) => `${r.path} ${r.label} ${r.source ?? ""} ${r.status ?? ""}`.toLowerCase().includes(q)) : rows;
+  }, [rows, filter]);
+  if (!rows.length) return <EmptyNote>No provenance records reported.</EmptyNote>;
+
+  const commit = (r: ProvenanceRow) => {
+    onAssert(r.path, coerce(draft, r.value), "Asserted in Sources");
+    toast(`Asserted ${r.path}`);
+    setEditing(null);
+  };
 
   return (
-    <table className="w-full border-collapse text-left text-[11.5px]">
-      <thead className="bg-[#ECEFF3] text-[10.5px] font-semibold text-ink-muted">
-        <tr className="border-b border-border">
-          <th className="border-r border-border px-3 py-1">Silicon Region</th>
-          <th className="border-r border-border px-3 py-1 text-right">Est. Area (mm²)</th>
-          <th className="px-3 py-1 text-right">Die Share (%)</th>
-        </tr>
-      </thead>
-      <tbody className="divide-y divide-[#E5E7EB]">
-        {rows.map(([lbl, pct], i) => (
-          <tr key={lbl} className={i % 2 === 1 ? "bg-[#FAFBFD]" : ""}>
-            <td className="border-r border-[#E5E7EB] px-3 py-1.5">{lbl}</td>
-            <td className="border-r border-[#E5E7EB] px-3 py-1.5 text-right font-mono tabular-nums">{fmtNum((area * pct) / 100, 1)}</td>
-            <td className="px-3 py-1.5 text-right font-mono tabular-nums">{fmtNum(pct, 1)}%</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <div className="flex flex-col">
+      <div className="flex items-center justify-between gap-3 border-b border-rule px-4 py-2">
+        <input
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+          placeholder="Filter parameters…"
+          className="h-6 w-64 rounded-[5px] border border-rule bg-raised px-2 text-[11.5px] outline-none focus:border-accent"
+        />
+        <span className="num text-[11px] text-ink-3">{shown.length} / {rows.length}</span>
+      </div>
+      <Table head={<><Th>Parameter</Th><Th>Value</Th><Th>Status</Th><Th>Source</Th></>}>
+        {shown.map((r, i) => {
+          const key = `${r.path}-${i}`;
+          const isEdit = editing === key;
+          return (
+            <tr key={key} className="group hover:bg-shell">
+              <Td mono className="max-w-[260px] truncate text-[11.5px]" >{r.path}</Td>
+              <Td mono className="text-[11.5px]">
+                {isEdit ? (
+                  <span className="inline-flex items-center gap-1">
+                    <input
+                      autoFocus
+                      value={draft}
+                      onChange={(e) => setDraft(e.target.value)}
+                      onKeyDown={(e) => { if (e.key === "Enter") commit(r); if (e.key === "Escape") setEditing(null); }}
+                      className="num h-6 w-28 rounded-[5px] border border-accent bg-raised px-1.5 text-[11.5px] outline-none"
+                    />
+                    <button type="button" onClick={() => commit(r)} className="text-ok" aria-label="Assert"><Check className="h-3.5 w-3.5" /></button>
+                    <button type="button" onClick={() => setEditing(null)} className="text-ink-3" aria-label="Cancel"><X className="h-3.5 w-3.5" /></button>
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5">
+                    {formatValue(r.value) || "—"}
+                    {r.overridable_as_asserted !== false && (
+                      <button
+                        type="button"
+                        onClick={() => { setEditing(key); setDraft(formatValue(r.value)); }}
+                        className="text-ink-3 opacity-0 group-hover:opacity-100 hover:text-accent focus:opacity-100"
+                        title="Override with an asserted value"
+                      >
+                        <Pencil className="h-3 w-3" />
+                      </button>
+                    )}
+                  </span>
+                )}
+              </Td>
+              <Td><StatusPill status={r.status} /></Td>
+              <Td className="max-w-[360px] truncate text-ink-2" >{r.source ?? "—"}</Td>
+            </tr>
+          );
+        })}
+      </Table>
+    </div>
   );
 }
 
-function MemoryGridView({ rows }: { rows: MemoryRow[] }) {
-  if (!rows.length) return <div className="p-6 text-xs text-ink-subtle">No memory hierarchy rows reported.</div>;
+function StatusPill({ status }: { status?: string }) {
+  if (!status) return <span className="text-ink-3">—</span>;
+  const s = status.toLowerCase();
+  const tone = /measured|datasheet|cited|verified|explicit/.test(s) ? "ok" : /assum|default|infer|estimate|proxy/.test(s) ? "warn" : /assert/.test(s) ? "accent" : "neutral";
   return (
-    <table className="w-full border-collapse text-left text-[11.5px]">
-      <thead className="bg-[#ECEFF3] text-[10.5px] font-semibold text-ink-muted">
-        <tr className="border-b border-border">
-          <th className="border-r border-border px-3 py-1">Tier</th>
-          <th className="border-r border-border px-3 py-1">Technology</th>
-          <th className="border-r border-border px-3 py-1 text-right">Capacity (GB)</th>
-          <th className="border-r border-border px-3 py-1 text-right">Bandwidth (GB/s)</th>
-          <th className="px-3 py-1 text-right">Energy (pJ/bit)</th>
-        </tr>
-      </thead>
-      <tbody className="divide-y divide-[#E5E7EB] font-mono text-[11px] tabular-nums">
-        {rows.map((r, i) => (
-          <tr key={`${r.tier}-${i}`} className={i % 2 === 1 ? "bg-[#FAFBFD]" : ""}>
-            <td className="border-r border-[#E5E7EB] px-3 py-1.5 font-sans font-medium text-ink">{r.tier}</td>
-            <td className="border-r border-[#E5E7EB] px-3 py-1.5 text-ink-muted">{String(r.technology ?? "—")}</td>
-            <td className="border-r border-[#E5E7EB] px-3 py-1.5 text-right">{r.capacity_gb != null ? fmtNum(r.capacity_gb, 2) : "—"}</td>
-            <td className="border-r border-[#E5E7EB] px-3 py-1.5 text-right">{r.bandwidth_gb_s != null ? fmtNum(r.bandwidth_gb_s, 0) : "—"}</td>
-            <td className="px-3 py-1.5 text-right">{r.energy_pj_per_bit != null ? fmtNum(r.energy_pj_per_bit, 2) : "—"}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <span
+      className={cn(
+        "rounded-full px-2 py-px text-[11px]",
+        tone === "ok" && "bg-ok-soft text-ok",
+        tone === "warn" && "bg-warn-soft text-warn",
+        tone === "accent" && "bg-accent-soft text-accent",
+        tone === "neutral" && "bg-hover text-ink-2",
+      )}
+    >
+      {status}
+    </span>
   );
 }
 
-function ProvenanceGridView({ rows }: { rows: ProvenanceRow[] }) {
-  if (!rows.length) return <div className="p-6 text-xs text-ink-subtle">No provenance records reported.</div>;
+/* ---------------- Extraction ---------------- */
+
+function ExtractionView({
+  extraction, onAttach, onSavePreset, onTryHardware, hosted,
+}: {
+  extraction: ExtractResponse | null;
+  onAttach: () => void;
+  onSavePreset: (name: string, kind: string, yaml: string) => Promise<void>;
+  onTryHardware: (yaml: string, label: string) => void;
+  hosted: boolean;
+}) {
+  const [name, setName] = useState(extraction?.suggested_name ?? "");
+  useEffect(() => { setName(extraction?.suggested_name ?? ""); }, [extraction]);
+  if (!extraction) {
+    return <EmptyNote><Button size="sm" onClick={onAttach}>Attach a source</Button></EmptyNote>;
+  }
+  const kind = extraction.detected_kind ?? "hardware";
+  const yaml = extraction.config_yaml ?? "";
   return (
-    <table className="w-full border-collapse text-left text-[11px]">
-      <thead className="bg-[#ECEFF3] text-[10.5px] font-semibold text-ink-muted">
-        <tr className="border-b border-border">
-          <th className="border-r border-border px-3 py-1">Parameter</th>
-          <th className="border-r border-border px-3 py-1">Value</th>
-          <th className="border-r border-border px-3 py-1">Status</th>
-          <th className="px-3 py-1">Source / Basis</th>
-        </tr>
-      </thead>
-      <tbody className="divide-y divide-[#E5E7EB]">
-        {rows.map((r, i) => (
-          <tr key={`${r.path}-${i}`} className={i % 2 === 1 ? "bg-[#FAFBFD]" : ""}>
-            <td className="border-r border-[#E5E7EB] px-3 py-1 font-mono text-[10.5px] text-ink">{r.path}</td>
-            <td className="border-r border-[#E5E7EB] px-3 py-1 font-mono text-[10.5px]">{String(r.value ?? "—")}</td>
-            <td className="border-r border-[#E5E7EB] px-3 py-1 text-ink-muted">{r.status ?? "—"}</td>
-            <td className="px-3 py-1 text-ink-subtle">{r.source ?? "—"}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <div className="flex flex-col">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rule px-4 py-2">
+        <span className="text-[12px] text-ink-2">Detected <span className="font-medium text-ink">{kind}</span></span>
+        <div className="flex items-center gap-1.5">
+          {yaml && kind === "hardware" && <Button size="sm" variant="primary" onClick={() => onTryHardware(yaml, name || "extracted")}>Use as hardware</Button>}
+          {yaml && !hosted && (
+            <>
+              <input value={name} onChange={(e) => setName(e.target.value)} placeholder="preset name" className="num h-6 w-36 rounded-[5px] border border-rule bg-raised px-2 text-[11.5px] outline-none focus:border-accent" />
+              <Button size="sm" disabled={!name.trim()} onClick={() => void onSavePreset(name.trim(), kind, yaml)}>Save preset</Button>
+            </>
+          )}
+          <Button size="sm" variant="ghost" onClick={onAttach}>Attach another</Button>
+        </div>
+      </div>
+      {(extraction.extractions?.length ?? 0) > 0 && (
+        <Table head={<><Th>Field</Th><Th>Value</Th><Th>Status</Th><Th>Citation</Th></>}>
+          {extraction.extractions!.map((e, i) => (
+            <tr key={`${e.field}-${i}`} className="hover:bg-shell">
+              <Td>{e.label ?? e.field}</Td>
+              <Td mono className="text-[11.5px]">{formatValue(e.value)}</Td>
+              <Td><StatusPill status={e.status} /></Td>
+              <Td className="max-w-[360px] truncate text-ink-2">{e.citation ?? e.formula ?? "—"}</Td>
+            </tr>
+          ))}
+        </Table>
+      )}
+      {(extraction.gaps?.length ?? 0) > 0 && (
+        <div className="px-4 py-3">
+          <div className="mb-1.5 text-[11px] text-ink-3">Gaps filled with defaults</div>
+          <ul className="flex flex-col gap-1 text-[12px]">
+            {extraction.gaps!.map((g, i) => (
+              <li key={`${g.field}-${i}`} className="flex justify-between gap-3">
+                <span className="text-ink-2">{g.label ?? g.field}{g.reason ? ` — ${g.reason}` : ""}</span>
+                <span className="num shrink-0 text-ink">{formatValue(g.default_value)}{g.impact_label ? ` · ${g.impact_label}` : ""}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {(extraction.unmodeled_notes?.length ?? 0) > 0 && (
+        <ul className="border-t border-rule px-4 py-3 text-[12px] text-warn">
+          {extraction.unmodeled_notes!.map((n, i) => <li key={i}>{n}</li>)}
+        </ul>
+      )}
+      {yaml && <pre className="num m-0 overflow-auto border-t border-rule bg-shell px-4 py-3 text-[11.5px] leading-relaxed text-ink">{yaml}</pre>}
+    </div>
+  );
+}
+
+/* ---------------- Chip (YAML) ---------------- */
+
+function YamlView({ effectiveYaml, resolvedYaml, onApply }: { effectiveYaml: string; resolvedYaml: string; onApply: (y: string) => void }) {
+  const [mode, setMode] = useState<"editable" | "resolved">("editable");
+  const [draft, setDraft] = useState(effectiveYaml);
+  const [dirty, setDirty] = useState(false);
+  useEffect(() => { if (!dirty) setDraft(effectiveYaml); }, [effectiveYaml, dirty]);
+
+  return (
+    <div className="flex h-full min-h-[360px] flex-col">
+      <div className="flex items-center justify-between gap-3 border-b border-rule px-4 py-2">
+        <Segmented
+          ariaLabel="YAML mode"
+          value={mode}
+          onChange={setMode}
+          options={[{ value: "editable", label: "Editable" }, { value: "resolved", label: "Resolved" }]}
+        />
+        {mode === "editable" && (
+          <div className="flex items-center gap-1.5">
+            {dirty && <Button size="sm" variant="ghost" onClick={() => { setDraft(effectiveYaml); setDirty(false); }}>Revert</Button>}
+            <Button size="sm" variant="primary" disabled={!dirty} onClick={() => { onApply(draft); setDirty(false); }}>Apply</Button>
+          </div>
+        )}
+      </div>
+      <textarea
+        aria-label={mode === "editable" ? "Editable configuration" : "Resolved configuration"}
+        value={mode === "editable" ? draft : resolvedYaml || "# Resolved configuration appears after evaluation"}
+        readOnly={mode === "resolved"}
+        onChange={(e) => { setDraft(e.target.value); setDirty(true); }}
+        spellCheck={false}
+        className={cn("num min-h-0 w-full flex-1 resize-none bg-bg px-4 py-3 text-[12px] leading-relaxed text-ink outline-none", mode === "resolved" && "text-ink-2")}
+      />
+    </div>
   );
 }

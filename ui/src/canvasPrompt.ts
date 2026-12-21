@@ -371,11 +371,34 @@ export interface CanvasIntent {
   setYAxis?: MetricId;
   setLens?: "performance" | "area" | "power_thermal" | "memory";
   summary?: string;
+  /** Chips the prompt asked to add that are not on the canvas yet (only set when the current canvas is known). */
+  netAddChips?: string[];
+  /** Chips the prompt referenced that are already on the canvas. */
+  alreadyOnCanvas?: string[];
+  /** Architecture concepts mentioned in the prompt that no known design matched. */
+  unmatched?: string[];
+  /** True when the current canvas is known and applying this intent would change nothing. */
+  noop?: boolean;
 }
+
+/** Current canvas state, used to describe what a prompt actually changes. */
+export interface CanvasState {
+  chips: string[];
+  model?: string;
+  phase?: string;
+  context?: number;
+  lens?: string;
+  yMetric?: MetricId;
+  pinnedMetrics?: MetricId[];
+}
+
+const SRAM_CHIPS = ["fabric_sram_mesh", "fabric_wafer_sram", "groq_tsp", "cerebras_wse3"];
 
 const CHIP_ALIASES: Array<[RegExp, string]> = [
   [/\bmi300x?\b|\bamd\b/i, "amd_mi300x"],
   [/\ba100\b/i, "nvidia_a100_sxm4_80gb"],
+  [/\bh100\b|\bhopper\b/i, "nvidia_h100_sxm"],
+  [/\btpu(?:[- ]?v5e?)?\b|\bv5e\b/i, "google_tpu_v5e"],
   [/\bb200\b|\bblackwell\b/i, "nvidia_b200"],
   [/\bcerebras\b|\bwse[- ]?3?\b/i, "cerebras_wse3"],
   [/\bgaudi[- ]?3?\b|\bintel\b/i, "intel_gaudi3"],
@@ -387,10 +410,38 @@ const CHIP_ALIASES: Array<[RegExp, string]> = [
   [/\bin[- ]?package\b/i, "fabric_hbm_in_package"],
   [/\bwafer[- ]?(?:scale)?\b/i, "fabric_wafer_sram"],
   [/\bedge\b|\blpddr\b/i, "fabric_edge"],
-  [/\bsram[- ]?mesh\b/i, "fabric_sram_mesh"],
+  [
+    /\bsram[- ]?(?:mesh|rich|heavy|only|centric|based|first|resident)\b|\ball[- ]?sram\b|\bon[- ]?(?:chip|die)[- ]?sram\b|\bmulti[- ]?chip[- ]?sram\b/i,
+    "fabric_sram_mesh",
+  ],
   [/\bspeculative\b/i, "fabric_speculative"],
-  [/\bhbm3?\b/i, "fabric_hbm"],
+  [/\bhbm(?:2e?|3e?)?\b/i, "fabric_hbm"],
 ];
+
+/**
+ * Architecture concepts a user may name in a prompt, with the designs that cover them.
+ * Used to report concepts that no design on offer matched, instead of silently dropping them.
+ */
+const CONCEPT_TERMS: Array<{ re: RegExp; label: string; covers: string[] }> = [
+  { re: /\bsram\b/i, label: "SRAM", covers: SRAM_CHIPS },
+  {
+    re: /\bhbm\w*\b/i,
+    label: "HBM",
+    covers: ["fabric_hbm", "fabric_hbm_hybrid_cache", "fabric_hbm_in_package", "amd_mi300x", "nvidia_a100_sxm4_80gb", "nvidia_h100_sxm", "nvidia_b200", "intel_gaudi3", "google_tpu_v5e"],
+  },
+  { re: /\bgddr\d*\b/i, label: "GDDR", covers: ["tenstorrent_blackhole_p150", "tenstorrent_wormhole_n150"] },
+  { re: /\bchiplets?\b/i, label: "chiplet", covers: ["amd_mi300x", "nvidia_b200"] },
+  { re: /\bphotonic\b|\boptical\b|\bco[- ]?packaged\b/i, label: "photonics", covers: [] },
+  { re: /\b3d[- ]?stack(?:ed)?\b|\bhybrid[- ]?bond(?:ed|ing)?\b/i, label: "3D-stacked DRAM", covers: ["fabric_direct_dram"] },
+];
+
+function chipName(id: string, presets: HardwarePreset[]): string {
+  return presets.find((p) => p.id === id)?.name || id;
+}
+
+function plural(n: number, word: string): string {
+  return `${n} ${word}${n === 1 ? "" : "s"}`;
+}
 
 const METRIC_ALIASES: Array<[RegExp, MetricId]> = [
   [/\bttft\s*(?:per|\/)\s*(?:j|joule)\b|\bms\s*\/\s*j\b/i, "ttft_per_j"],
@@ -417,20 +468,33 @@ export function parseCanvasIntent(
   prompt: string,
   presets: HardwarePreset[],
   models: ModelEntry[],
+  current?: CanvasState,
 ): CanvasIntent {
   const q = prompt.trim();
   if (!q) return { handled: false };
 
   const readySet = new Set(presets.filter((p) => p.llm_ready !== false).map((p) => p.id));
+  const isReady = (id: string) => readySet.size === 0 || readySet.has(id);
   const matchedChips: string[] = [];
   for (const [re, id] of CHIP_ALIASES) {
-    if (re.test(q) && (readySet.size === 0 || readySet.has(id)) && !matchedChips.includes(id)) {
+    if (re.test(q) && isReady(id) && !matchedChips.includes(id)) {
       matchedChips.push(id);
     }
   }
+  // A bare "SRAM" design request (e.g. "an SRAM design") falls back to the multi-chip SRAM mesh
+  // when no more specific SRAM architecture (wafer-scale, Groq, Cerebras) was named.
+  if (/\bsram\b/i.test(q) && !matchedChips.some((c) => SRAM_CHIPS.includes(c)) && isReady("fabric_sram_mesh")) {
+    matchedChips.push("fabric_sram_mesh");
+  }
+
+  const unmatched = CONCEPT_TERMS
+    .filter((t) => t.re.test(q) && !matchedChips.some((c) => t.covers.includes(c)))
+    .map((t) => t.label);
 
   const intent: CanvasIntent = { handled: false };
+  if (unmatched.length) intent.unmatched = unmatched;
   const notes: string[] = [];
+  const names = (ids: string[]) => ids.map((id) => chipName(id, presets)).join(", ");
 
   if (/^(?:reset|clear|fresh|start over)(?:\s+(?:canvas|all|comparison|designs))?$/i.test(q)) {
     return { handled: true, resetCanvas: true, summary: "Reset canvas to default architectures" };
@@ -456,31 +520,58 @@ export function parseCanvasIntent(
   const isOnly = /\b(only|just)\b/i.test(q) && matchedChips.length >= 1;
   const isAdd = /\b(add|throw in|include|also|compare|vs\.?|versus|against|plus|with)\b/i.test(q);
 
+  // Track whether anything would actually change on a known canvas.
+  let changes = 0;
+  const onCanvas = (id: string) => current?.chips.includes(id) ?? false;
+
   if (matchedChips.length > 0) {
     if (isRemove) {
       intent.removeChips = matchedChips;
       intent.handled = true;
-      notes.push(`Removed ${matchedChips.length} design${matchedChips.length > 1 ? "s" : ""}`);
+      const present = current ? matchedChips.filter(onCanvas) : matchedChips;
+      // App never empties the canvas: removing every chip on it is a no-op.
+      const wouldEmpty = current ? current.chips.every((c) => matchedChips.includes(c)) : false;
+      if (present.length && !wouldEmpty) {
+        changes++;
+        notes.push(`Removed ${plural(present.length, "design")}`);
+      } else if (current) {
+        notes.push(present.length ? "Kept canvas (can't remove every design)" : `Not on canvas: ${names(matchedChips)}`);
+      }
     } else if (isOnly) {
       intent.onlyChips = matchedChips;
       intent.handled = true;
-      notes.push(`Focused on ${matchedChips.length} design${matchedChips.length > 1 ? "s" : ""}`);
+      if (!current || current.chips.join(",") !== matchedChips.join(",")) changes++;
+      notes.push(`Focused on ${plural(matchedChips.length, "design")}`);
     } else if (isAdd) {
       intent.addChips = matchedChips;
       intent.handled = true;
-      notes.push(`Added ${matchedChips.length} design${matchedChips.length > 1 ? "s" : ""}`);
+      if (current) {
+        const netAdd = matchedChips.filter((c) => !onCanvas(c));
+        const already = matchedChips.filter(onCanvas);
+        intent.netAddChips = netAdd;
+        intent.alreadyOnCanvas = already;
+        if (netAdd.length) {
+          changes++;
+          notes.push(`Added ${plural(netAdd.length, "design")} (${names(netAdd)})`);
+        }
+        if (already.length) notes.push(`Already on canvas: ${names(already)}`);
+      } else {
+        changes++;
+        notes.push(`Added ${plural(matchedChips.length, "design")}`);
+      }
     }
   }
 
   // Workload mutations
-  if (/\bprefill\b|\bttft\b|\btime\s+to\s+first\s+token\b/i.test(q)) {
-    intent.setPhase = "prefill";
+  const phase: "prefill" | "decode" | null =
+    /\bprefill\b|\bttft\b|\btime\s+to\s+first\s+token\b/i.test(q) ? "prefill" : /\bdecode\b/i.test(q) ? "decode" : null;
+  if (phase) {
+    intent.setPhase = phase;
     intent.handled = true;
-    notes.push("Switched to prefill");
-  } else if (/\bdecode\b/i.test(q)) {
-    intent.setPhase = "decode";
-    intent.handled = true;
-    notes.push("Switched to decode");
+    if (!current || current.phase !== phase) {
+      changes++;
+      notes.push(`Switched to ${phase}`);
+    }
   }
 
   const ctxMatch = q.match(/\b(2|4|8|16|32)\s*k\b|\b(2048|4096|8192|16384|32768)\b/i);
@@ -489,19 +580,25 @@ export function parseCanvasIntent(
     if ([2048, 4096, 8192, 16384, 32768].includes(val)) {
       intent.setContext = val;
       intent.handled = true;
-      notes.push(`Context ${val / 1024}k`);
+      if (!current || current.context !== val) {
+        changes++;
+        notes.push(`Context ${val / 1024}k`);
+      }
     }
   }
 
   for (const m of models) {
     const mRe =
-      m.id === "qwen4_35b_a3b" ? /\bqwen\s*4\b|\b35b\b|\bmoe\b/i :
+      m.id === "qwen4_35b_a3b" ? /\bqwen\s*-?\s*4\b|\b35b\b|\bmoe\b/i :
       m.id === "llama3_2_1b" ? /\bllama\b|\b1b\b/i :
-      m.id === "qwen3_8b" ? /\bqwen\s*3\b|\b8b\b/i : null;
+      m.id === "qwen3_8b" ? /\bqwen\s*-?\s*3\b|\b8b\b/i : null;
     if (mRe && mRe.test(q)) {
       intent.setModel = m.id;
       intent.handled = true;
-      notes.push(`Model ${m.name}`);
+      if (!current || current.model !== m.id) {
+        changes++;
+        notes.push(`Model ${m.name}`);
+      }
       break;
     }
   }
@@ -515,25 +612,35 @@ export function parseCanvasIntent(
     intent.pinMetrics = matchedMetrics;
     intent.setYAxis = matchedMetrics[0];
     intent.handled = true;
+    const newPins = matchedMetrics.filter((m) => !(current?.pinnedMetrics ?? []).includes(m));
+    if (!current || newPins.length || current.yMetric !== matchedMetrics[0] || (current.lens && current.lens !== "performance")) {
+      changes++;
+    }
     notes.push(`Pinned ${matchedMetrics.map((id) => metricById(id).shortLabel).join(", ")}`);
   }
 
   // Lens hints
-  if (/\bfloorplan\b|\bdie area\b|\bsilicon area\b/i.test(q)) {
-    intent.setLens = "area";
+  const lens: CanvasIntent["setLens"] =
+    /\bfloorplan\b|\bdie area\b|\bsilicon area\b/i.test(q) ? "area" :
+    /\bthermal\b|\bcooling\b|\btemperature\b/i.test(q) ? "power_thermal" :
+    /\bmemory hierarchy\b|\bmemory lens\b/i.test(q) ? "memory" : undefined;
+  if (lens) {
+    intent.setLens = lens;
     intent.handled = true;
-  } else if (/\bthermal\b|\bcooling\b|\btemperature\b/i.test(q)) {
-    intent.setLens = "power_thermal";
-    intent.handled = true;
-  } else if (/\bmemory hierarchy\b|\bmemory lens\b/i.test(q)) {
-    intent.setLens = "memory";
-    intent.handled = true;
+    if (!current || current.lens !== lens) changes++;
   }
 
   // If the prompt specifies low-level fabric knobs or a sweep, let backend compiler handle it instead
   if (/\bsweep\b|\bpipelined\b|\bbroadcast\b|\bprefetch\b|\barray_count\b|\b\d+\s*arrays?\b/i.test(q)) {
     return { handled: false };
   }
+
+  if (current && intent.handled && changes === 0) {
+    intent.noop = true;
+    if (!notes.length) notes.push("Canvas already matches this request");
+    else notes.push("nothing changed");
+  }
+  if (unmatched.length) notes.push(`No design matched: ${unmatched.join(", ")}`);
 
   intent.summary = notes.join(" · ");
   return intent;

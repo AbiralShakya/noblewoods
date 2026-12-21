@@ -85,6 +85,18 @@ export function coerce(text: string, like: unknown): unknown {
   return t;
 }
 
+/** Drop trailing fractional zeros ("9.60" → "9.6", "45.0" → "45"); never touches integer strings. */
+function stripFracZeros(s: string): string {
+  return s.includes(".") ? s.replace(/0+$/, "").replace(/\.$/, "") : s;
+}
+
+/**
+ * Human-readable number formatting. Values in [0.01, 1e6) never use scientific notation.
+ * `digits` is a precision hint: 0 requests an integer for |v| >= 1; otherwise
+ *   - [10, 1000): one decimal
+ *   - [1, 10): min(digits, 2) decimals
+ *   - [0.01, 1): max(2, digits) significant digits (capped at 6)
+ */
 export function fmtNum(v: number | null | undefined, digits = 3): string {
   if (v === null || v === undefined || !Number.isFinite(v)) return "—";
   const a = Math.abs(v);
@@ -92,8 +104,13 @@ export function fmtNum(v: number | null | undefined, digits = 3): string {
   if (a >= 1e6) return v.toExponential(2);
   if (a >= 1000) return v.toLocaleString(undefined, { maximumFractionDigits: 0 });
   if (a >= 100 || Number.isInteger(v)) return v.toFixed(0);
-  if (a >= 10) return v.toFixed(1);
-  if (a >= 0.01) return v.toPrecision(Math.max(1, digits)).replace(/\.?0+$/, "");
+  const d = Math.max(0, Math.floor(digits));
+  if (a >= 10) return stripFracZeros(v.toFixed(d === 0 ? 0 : 1));
+  if (a >= 1) return stripFracZeros(v.toFixed(d === 0 ? 0 : Math.min(d, 2)));
+  if (a >= 0.01) {
+    // toPrecision only switches to exponent form when exponent < -6, so this range is always fixed-point.
+    return stripFracZeros(v.toPrecision(Math.min(6, Math.max(2, d))));
+  }
   return v.toExponential(2);
 }
 

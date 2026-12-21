@@ -1,113 +1,77 @@
-import { useMemo, useState } from "react";
-import { ArrowUpDown, Calculator, Plus, RotateCcw, Undo2, X } from "lucide-react";
-import type { FrontierPoint, FrontierResponse, FrontierSeries, HardwarePreset, ModelEntry } from "../types";
-import type { StageTab } from "./PrimaryStage";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { ArrowDown, ArrowUp, Eye, EyeOff, X } from "lucide-react";
+import type { FrontierPoint, FrontierResponse, FrontierSeries } from "../types";
 import { fmtNum } from "../config";
-import {
-  METRIC_CATALOG,
-  makeFormulaMetric,
-  metricById,
-  type MetricDef,
-} from "../canvasPrompt";
-import { EdaBusyPane, EdaProgressBar, MenuSelect, cn } from "./ui/primitives";
-import { EdaScalingPlot, TraceSwatch } from "./EdaWaveformPlot";
+import { metricById, type MetricDef } from "../canvasPrompt";
+import { BusyPane, LinearProgress, UnderlineTabs, cn } from "./ui/primitives";
+import { EdaScalingPlot, TraceSwatch, seriesColor } from "./EdaWaveformPlot";
+import { MiniHardware3D, type StageLens } from "./HardwareStage3D";
+import { fmtBw, fmtCap, type StageTab } from "./PrimaryStage";
 
 export type CompareLens = "performance" | "area" | "power_thermal" | "memory";
-
-const FORMULA_HINTS = ["throughput", "interactivity", "power", "area", "energy", "step_ms", "mem_bw", "mem_cap"];
 
 interface Props {
   data: FrontierResponse | null;
   loading: boolean;
   error: string | null;
-  model: string;
   phase: string;
   context: number;
-  models: ModelEntry[];
-  presets: HardwarePreset[];
   activeChips: string[];
+  onRemoveChip: (id: string) => void;
   lens: CompareLens;
   onChangeLens: (l: CompareLens) => void;
   yMetric: string;
-  onChangeYMetric: (id: string) => void;
   pinnedMetrics: string[];
   customMetrics: MetricDef[];
-  onPinMetric: (id: string) => void;
   onUnpinMetric: (id: string) => void;
-  onAddFormula: (m: MetricDef) => void;
-  onAddChip: (id: string) => void;
-  onRemoveChip: (id: string) => void;
-  canUndo: boolean;
-  onUndo: () => void;
-  canReset: boolean;
-  onReset: () => void;
-  onChangeModel: (m: string) => void;
-  onChangePhase: (p: string) => void;
-  onChangeContext: (c: number) => void;
   onInspectChip: (pt: FrontierPoint, targetTab?: StageTab) => void;
 }
 
-const COMPARE_LENSES: Array<{ id: CompareLens; label: string; inspectTab: StageTab }> = [
-  { id: "performance", label: "Performance", inspectTab: "bottleneck" },
-  { id: "area", label: "Area & Utilization", inspectTab: "floorplan" },
-  { id: "power_thermal", label: "Power & Thermal", inspectTab: "thermal" },
-  { id: "memory", label: "Memory Hierarchy", inspectTab: "memory" },
+const LENSES: Array<{ id: CompareLens; label: string; inspectTab: StageTab; mini: StageLens }> = [
+  { id: "performance", label: "Performance", inspectTab: "bottleneck", mini: "bottleneck" },
+  { id: "area", label: "Area", inspectTab: "package", mini: "floorplan" },
+  { id: "power_thermal", label: "Power & Thermal", inspectTab: "thermal", mini: "thermal" },
+  { id: "memory", label: "Memory", inspectTab: "memory", mini: "memory" },
 ];
 
-function summarizeSeries(s: FrontierSeries) {
-  const feasiblePts = s.points.filter((pt) => pt.feasible);
-  const b1 = feasiblePts.find((pt) => pt.batch === 1) ?? feasiblePts[0] ?? s.points[0];
-  const peak = feasiblePts.reduce<FrontierPoint | null>(
-    (best, pt) => ((pt.throughput_tps ?? 0) > (best?.throughput_tps ?? -1) ? pt : best),
-    null,
-  );
-  const firstRefusal = s.points.find((pt) => !pt.feasible && pt.refusal_reason)?.refusal_reason ?? null;
+function summarize(s: FrontierSeries) {
+  const ok = s.points.filter((pt) => pt.feasible);
+  const b1 = ok.find((pt) => pt.batch === 1) ?? ok[0] ?? null;
+  const peak = ok.reduce<FrontierPoint | null>((best, pt) => ((pt.throughput_tps ?? -1) > (best?.throughput_tps ?? -1) ? pt : best), null);
+  const pick = <K extends keyof FrontierPoint>(k: K): FrontierPoint[K] | null => (b1?.[k] ?? peak?.[k] ?? null) as FrontierPoint[K] | null;
   return {
     b1,
     peak,
-    feasible: feasiblePts.length > 0,
-    refusal: firstRefusal,
-    area: b1?.die_area_mm2 ?? peak?.die_area_mm2 ?? null,
-    power: b1?.power_w ?? peak?.power_w ?? null,
-    onDiePower: b1?.power_on_die_w ?? peak?.power_on_die_w ?? null,
-    powerDensity: b1?.power_density_w_mm2 ?? peak?.power_density_w_mm2 ?? null,
-    maxWmm2: b1?.max_w_per_mm2 ?? peak?.max_w_per_mm2 ?? null,
-    coolingC: b1?.cooling_limit_c ?? peak?.cooling_limit_c ?? null,
-    freqGhz: b1?.freq_ghz ?? peak?.freq_ghz ?? null,
-    memBw: b1?.memory_bw_gb_s ?? peak?.memory_bw_gb_s ?? null,
-    memCap: b1?.memory_cap_gb ?? peak?.memory_cap_gb ?? null,
-    memTech: b1?.memory_tech ?? peak?.memory_tech ?? null,
-    areaBreakdown: b1?.area_breakdown ?? peak?.area_breakdown ?? null,
-    binding: b1?.binding_label ?? peak?.binding_label ?? null,
-    thermalLabel: b1?.thermal_label ?? peak?.thermal_label ?? null,
+    feasible: ok.length > 0,
+    refusal: s.points.find((pt) => !pt.feasible && pt.refusal_reason)?.refusal_reason ?? null,
+    area: pick("die_area_mm2"),
+    power: pick("power_w"),
+    powerDensity: pick("power_density_w_mm2"),
+    maxWmm2: pick("max_w_per_mm2"),
+    coolingC: pick("cooling_limit_c"),
+    memBw: pick("memory_bw_gb_s"),
+    memCap: pick("memory_cap_gb"),
+    memTech: pick("memory_tech"),
+    areaBreakdown: pick("area_breakdown"),
+    binding: pick("binding_label"),
+    thermalLabel: pick("thermal_label"),
+    energyMj: b1?.energy_j_per_token != null ? b1.energy_j_per_token * 1000 : null,
   };
 }
-
-function fmtBw(gbps?: number | null): string {
-  if (gbps == null || !Number.isFinite(gbps)) return "—";
-  return gbps >= 1000 ? `${(gbps / 1000).toFixed(2)} TB/s` : `${Math.round(gbps)} GB/s`;
-}
-
-function fmtCap(gb?: number | null): string {
-  if (gb == null || !Number.isFinite(gb)) return "—";
-  return gb >= 1 ? `${gb >= 100 ? Math.round(gb) : gb.toFixed(1)} GB` : `${Math.round(gb * 1024)} MB`;
-}
-
-function fmtDeltaPct(cur?: number | null, ref?: number | null, higherIsBetter = true) {
-  if (cur == null || ref == null || !Number.isFinite(cur) || !Number.isFinite(ref) || Math.abs(ref) < 1e-12) return null;
-  const pct = ((cur - ref) / Math.abs(ref)) * 100;
-  if (Math.abs(pct) < 0.5) return { text: "0%", good: true, flat: true };
-  return {
-    text: `${pct > 0 ? "+" : ""}${Math.round(pct)}%`,
-    good: (pct > 0) === higherIsBetter,
-    flat: false,
-  };
-}
+type Summary = ReturnType<typeof summarize>;
 
 function cleanRefusal(raw?: string | null): string {
-  if (!raw) return "Configuration exceeds hardware constraints";
-  if (/fits in no memory level/i.test(raw)) return "Exceeds on-chip memory capacity";
-  return raw.replace(/\s*\(set [^)]+\)/gi, "").slice(0, 72);
+  if (!raw) return "Exceeds hardware constraints";
+  if (/fits in no memory level/i.test(raw)) return "Exceeds memory capacity";
+  const s = raw.replace(/\s*\(set [^)]+\)/gi, "").trim();
+  return s.length > 80 ? `${s.slice(0, 78)}…` : s;
+}
+
+function deltaPct(cur?: number | null, ref?: number | null, higherIsBetter = true) {
+  if (cur == null || ref == null || !Number.isFinite(cur) || !Number.isFinite(ref) || Math.abs(ref) < 1e-12) return null;
+  const pct = ((cur - ref) / Math.abs(ref)) * 100;
+  if (Math.abs(pct) < 0.5) return null;
+  return { text: `${pct > 0 ? "+" : ""}${fmtNum(pct, 0)}%`, good: (pct > 0) === higherIsBetter };
 }
 
 type SortKey = "name" | "throughput" | "interactivity" | "power" | "energy" | "area" | "memBw";
@@ -115,621 +79,414 @@ type SortKey = "name" | "throughput" | "interactivity" | "power" | "energy" | "a
 export function FrontierView(p: Props) {
   const [hidden, setHidden] = useState<Set<string>>(new Set());
   const [hoverChip, setHoverChip] = useState<string | null>(null);
-  const [refChipId, setRefChipId] = useState<string | null>(null);
-  const [formulaOpen, setFormulaOpen] = useState(false);
-  const [formulaDraft, setFormulaDraft] = useState("");
-  const [formulaErr, setFormulaErr] = useState<string | null>(null);
+  const [refId, setRefId] = useState<string | null>(null);
   const [sortKey, setSortKey] = useState<SortKey>("throughput");
   const [sortAsc, setSortAsc] = useState(false);
 
   const series = p.data?.series ?? [];
-  const allMetrics = useMemo(() => [...METRIC_CATALOG, ...p.customMetrics], [p.customMetrics]);
   const yMeta = metricById(p.yMetric, p.customMetrics);
-  const refSeries = refChipId ? series.find((s) => s.id === refChipId) ?? null : null;
-  const refSum = useMemo(() => (refSeries ? summarizeSeries(refSeries) : null), [refSeries]);
+  const lensMeta = LENSES.find((l) => l.id === p.lens) ?? LENSES[0];
 
-  const addableChips = useMemo(
-    () =>
-      p.presets
-        .filter((h) => h.llm_ready !== false && !p.activeChips.includes(h.id))
-        .map((h) => ({ value: h.id, label: h.name })),
-    [p.presets, p.activeChips],
-  );
-  const addableMetrics = useMemo(
-    () =>
-      allMetrics
-        .filter((m) => !p.pinnedMetrics.includes(m.id))
-        .map((m) => ({ value: m.id, label: m.label })),
-    [allMetrics, p.pinnedMetrics],
-  );
-
-  const submitFormula = () => {
-    const built = makeFormulaMetric(formulaDraft);
-    if (!built) {
-      setFormulaErr("Invalid expression. Use +, -, *, /, ^, () with primitive names.");
-      return;
-    }
-    setFormulaErr(null);
-    p.onAddFormula(built);
-    setFormulaDraft("");
-    setFormulaOpen(false);
-  };
-
-  const toggleSeries = (id: string) => {
-    setHidden((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  };
-
-  const toggleSort = (k: SortKey) => {
-    if (sortKey === k) setSortAsc((v) => !v);
-    else { setSortKey(k); setSortAsc(k === "name"); }
-  };
+  const colorMap = useMemo(() => new Map(series.map((s, i) => [s.id, i])), [series]);
+  const colorIndex = useCallback((id: string) => colorMap.get(id) ?? 0, [colorMap]);
 
   const rows = useMemo(() => {
-    const mapped = series.map((s, idx) => ({
-      s,
-      idx,
-      sum: summarizeSeries(s),
-    }));
+    const mapped = series.map((s) => ({ s, idx: colorMap.get(s.id) ?? 0, sum: summarize(s) }));
+    const val = (r: (typeof mapped)[number]): number => {
+      switch (sortKey) {
+        case "throughput": return r.sum.peak?.throughput_tps ?? -1;
+        case "interactivity": return r.sum.b1?.interactivity_tps ?? -1;
+        case "power": return r.sum.power ?? -1;
+        case "energy": return r.sum.energyMj ?? -1;
+        case "area": return r.sum.area ?? -1;
+        case "memBw": return r.sum.memBw ?? -1;
+        default: return 0;
+      }
+    };
     mapped.sort((a, b) => {
       const dir = sortAsc ? 1 : -1;
       if (sortKey === "name") return a.s.name.localeCompare(b.s.name) * dir;
-      const val = (r: typeof a) => {
-        if (sortKey === "throughput") return r.sum.peak?.throughput_tps ?? -1;
-        if (sortKey === "interactivity") return r.sum.b1?.interactivity_tps ?? -1;
-        if (sortKey === "power") return r.sum.power ?? -1;
-        if (sortKey === "energy") return r.sum.b1?.energy_j_per_token ?? -1;
-        if (sortKey === "area") return r.sum.area ?? -1;
-        return r.sum.memBw ?? -1;
-      };
       return (val(a) - val(b)) * dir;
     });
     return mapped;
-  }, [series, sortKey, sortAsc]);
+  }, [series, colorMap, sortKey, sortAsc]);
 
-  const activeLensMeta = COMPARE_LENSES.find((l) => l.id === p.lens) ?? COMPARE_LENSES[0];
-  const maxArea = Math.max(...rows.map((r) => r.sum.area ?? 0), 1);
-  const maxPower = Math.max(...rows.map((r) => r.sum.power ?? 0), 1);
-  const maxMemBw = Math.max(...rows.map((r) => r.sum.memBw ?? 0), 1);
+  const refRow = refId ? rows.find((r) => r.s.id === refId) ?? null : null;
+  const toggleHidden = (id: string) => setHidden((prev) => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const toggleSort = (k: SortKey) => { if (sortKey === k) setSortAsc((v) => !v); else { setSortKey(k); setSortAsc(k === "name"); } };
+  const inspect = (sum: Summary, tab: StageTab = lensMeta.inspectTab) => { if (sum.feasible && sum.b1) p.onInspectChip(sum.b1, tab); };
 
   return (
-    <div className="flex min-h-0 w-full flex-1 flex-col overflow-hidden lg:flex-row">
-      {/* LEFT DOCKED NAVIGATOR (Vivado Flow Navigator / Design Sources Tree) */}
-      <aside className="flex w-full shrink-0 flex-col overflow-y-auto border-b border-border bg-[#F3F4F6] lg:w-[272px] lg:border-r lg:border-b-0">
-        {/* Section 1: Workload */}
-        <div className="border-b border-border px-3 py-2.5">
-          <div className="mb-2 text-[10.5px] font-semibold uppercase tracking-wider text-ink-subtle">Workload</div>
-          <div className="flex flex-col gap-2">
-            <MenuSelect
-              ariaLabel="Workload model"
-              className="w-full"
-              value={p.model}
-              onChange={p.onChangeModel}
-              options={p.models.map((m) => ({ value: m.id, label: m.name }))}
-              loading={p.models.length === 0}
-              loadingText={p.model}
-            />
-            <div className="grid grid-cols-2 border border-border-strong bg-surface p-0.5">
-              {(["decode", "prefill"] as const).map((ph) => (
-                <button
-                  key={ph}
-                  type="button"
-                  onClick={() => p.onChangePhase(ph)}
-                  className={cn(
-                    "h-6 text-[11px] font-medium capitalize transition-colors",
-                    p.phase === ph ? "bg-rust text-white" : "text-ink-muted hover:text-ink",
-                  )}
-                >
-                  {ph}
-                </button>
-              ))}
+    <div className="flex min-h-0 w-full flex-1 flex-col overflow-hidden bg-bg">
+      <UnderlineTabs<CompareLens>
+        ariaLabel="Compare lens"
+        value={p.lens}
+        onChange={p.onChangeLens}
+        tabs={LENSES}
+        right={
+          <span className="text-[11px] text-ink-3">
+            {refRow ? (
+              <>Reference <span className="font-medium text-ink">{refRow.s.short}</span> · <button type="button" className="text-accent hover:underline" onClick={() => setRefId(null)}>clear</button></>
+            ) : (
+              <span className="num">{series.length || p.activeChips.length} designs · {p.phase} · {p.context / 1024}K</span>
+            )}
+          </span>
+        }
+      />
+      <LinearProgress active={p.loading && !!p.data} />
+
+      {p.error && (
+        <div className="border-b border-rule bg-danger-soft px-4 py-2 text-[12px] text-danger" role="alert">{p.error}</div>
+      )}
+
+      <div className="min-h-0 flex-1 overflow-auto">
+        {/* Plot / lens chart */}
+        <div className="border-b border-rule px-4 py-3">
+          {p.loading && !p.data ? (
+            <div className="grid h-[300px] place-items-center">
+              <BusyPane title="Evaluating designs" subtitle="Batches 1 · 4 · 16 · 64 on each chip…" />
             </div>
-            <div className="grid grid-cols-4 gap-1">
-              {[2048, 4096, 16384, 32768].map((ctx) => (
-                <button
-                  key={ctx}
-                  type="button"
-                  onClick={() => p.onChangeContext(ctx)}
-                  className={cn(
-                    "h-6 border font-mono text-[10.5px] transition-colors",
-                    p.context === ctx
-                      ? "border-rust bg-rust-soft font-semibold text-rust"
-                      : "border-border bg-surface text-ink-muted hover:text-ink",
-                  )}
-                >
-                  {ctx >= 1024 ? `${ctx / 1024}k` : ctx}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        {/* Section 2: Active Target Designs */}
-        <div className="flex-1 border-b border-border px-3 py-2.5">
-          <div className="mb-1.5 flex items-center justify-between">
-            <span className="text-[10.5px] font-semibold uppercase tracking-wider text-ink-subtle">
-              Target Suite ({series.length || p.activeChips.length})
-            </span>
-            {p.loading && <span className="font-mono text-[9.5px] text-rust">Running…</span>}
-          </div>
-          <EdaProgressBar active={p.loading} className="mb-1.5" />
-
-          <div className="flex flex-col gap-0.5">
-            {series.map((s, idx) => {
-              const isHidden = hidden.has(s.id);
-              const isRef = refChipId === s.id;
-              const sum = summarizeSeries(s);
-              return (
-                <div
-                  key={s.id}
-                  onMouseEnter={() => setHoverChip(s.id)}
-                  onMouseLeave={() => setHoverChip(null)}
-                  className={cn(
-                    "group flex items-center justify-between gap-1.5 px-1.5 py-1 text-[11.5px] transition-colors",
-                    hoverChip === s.id ? "bg-rust-soft" : "hover:bg-canvas-subtle",
-                    isHidden && "opacity-50",
-                  )}
-                >
-                  <div className="flex min-w-0 items-center gap-1.5">
-                    <input
-                      type="checkbox"
-                      checked={!isHidden}
-                      onChange={() => toggleSeries(s.id)}
-                      className="h-3 w-3 shrink-0 accent-rust"
-                      title="Toggle visibility on chart"
-                    />
-                    <TraceSwatch idx={idx} size={9} />
-                    <button
-                      type="button"
-                      disabled={!sum.feasible}
-                      onClick={() => { if (sum.feasible && sum.b1) p.onInspectChip(sum.b1, activeLensMeta.inspectTab); }}
-                      className={cn(
-                        "truncate text-left font-medium",
-                        sum.feasible ? "text-ink hover:text-rust hover:underline" : "cursor-not-allowed text-ink-subtle line-through",
-                      )}
-                      title={sum.feasible ? `Inspect ${s.name}` : cleanRefusal(sum.refusal)}
-                    >
-                      {s.short}
-                    </button>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-0.5">
-                    {sum.feasible && (
-                      <button
-                        type="button"
-                        onClick={() => setRefChipId((cur) => (cur === s.id ? null : s.id))}
-                        className={cn(
-                          " px-1 py-0.5 font-mono text-[9.5px] font-semibold",
-                          isRef ? "bg-rust text-white" : "text-ink-subtle hover:bg-border/60 hover:text-ink",
-                        )}
-                        title={isRef ? "Clear reference baseline" : "Set as reference for Δ columns"}
-                      >
-                        {isRef ? "REF" : "Δ"}
-                      </button>
-                    )}
-                    {p.activeChips.length > 1 && s.id !== "__custom" && (
-                      <button
-                        type="button"
-                        onClick={() => p.onRemoveChip(s.id)}
-                        className=" p-0.5 text-ink-subtle opacity-0 transition group-hover:opacity-100 hover:text-bad"
-                        title={`Remove ${s.short}`}
-                      >
-                        <X className="h-3 w-3" />
-                      </button>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          {addableChips.length > 0 && (
-            <div className="mt-2">
-              <MenuSelect
-                ariaLabel="Add hardware target"
-                className="w-full"
-                value=""
-                placeholder="+ Add Target Architecture"
-                onChange={(id) => { if (id) p.onAddChip(id); }}
-                options={addableChips}
-                searchable
+          ) : !series.length ? (
+            <div className="grid h-[200px] place-items-center text-[12px] text-ink-3">No designs on the canvas — add a chip from the bar above.</div>
+          ) : p.lens === "performance" ? (
+            <div className={cn("transition-opacity", p.loading && "opacity-40")}>
+              <EdaScalingPlot
+                series={series}
+                hidden={hidden}
+                hoverChip={hoverChip}
+                onHoverChip={setHoverChip}
+                onInspectChip={(pt) => p.onInspectChip(pt, "bottleneck")}
+                metric={yMeta}
+                phase={p.phase}
+                colorIndex={colorIndex}
               />
             </div>
+          ) : (
+            <div className={cn("transition-opacity", p.loading && "opacity-40")}>
+              <LensBars lens={p.lens} rows={rows} hoverChip={hoverChip} setHoverChip={setHoverChip} onInspect={inspect} />
+            </div>
           )}
         </div>
 
-        {/* Section 3: Plot Y-Axis & Derived Metrics (Performance lens) */}
-        {p.lens === "performance" && (
-          <div className="border-b border-border px-3 py-2.5">
-            <div className="mb-2 flex items-center justify-between">
-              <span className="text-[10.5px] font-semibold uppercase tracking-wider text-ink-subtle">Metrics & Formulas</span>
-              <button
-                type="button"
-                onClick={() => { setFormulaOpen((v) => !v); setFormulaErr(null); }}
-                className={cn(
-                  "inline-flex items-center gap-1 border px-1.5 py-0.5 font-mono text-[10px] font-medium",
-                  formulaOpen ? "border-rust bg-rust text-white" : "border-border-strong bg-surface text-ink-muted hover:text-ink",
-                )}
-              >
-                <Calculator className="h-2.5 w-2.5" /> f(x)
-              </button>
-            </div>
-            <div className="flex flex-col gap-2">
-              <label className="flex flex-col gap-1">
-                <span className="text-[10.5px] text-ink-subtle">Plot Y-Axis</span>
-                <MenuSelect
-                  ariaLabel="Plot Y-axis metric"
-                  className="w-full"
-                  value={p.yMetric}
-                  onChange={p.onChangeYMetric}
-                  options={allMetrics.map((m) => ({ value: m.id, label: m.label }))}
-                />
-              </label>
-
-              {addableMetrics.length > 0 && (
-                <MenuSelect
-                  ariaLabel="Add table column"
-                  className="w-full"
-                  value=""
-                  placeholder="+ Add Table Column"
-                  onChange={(id) => { if (id) p.onPinMetric(id); }}
-                  options={addableMetrics}
-                  searchable
-                />
-              )}
-
-              {p.pinnedMetrics.length > 0 && (
-                <div className="flex flex-wrap gap-1 pt-0.5">
-                  {p.pinnedMetrics.map((mid) => {
-                    const m = metricById(mid, p.customMetrics);
-                    return (
-                      <span key={mid} className="inline-flex items-center gap-1 border border-border-strong bg-surface px-1.5 py-0.5 font-mono text-[10px] text-ink">
-                        {m.shortLabel}
-                        <button type="button" onClick={() => p.onUnpinMetric(mid)} className="text-ink-subtle hover:text-bad">
-                          <X className="h-2.5 w-2.5" />
-                        </button>
-                      </span>
-                    );
-                  })}
-                </div>
-              )}
-
-              {formulaOpen && (
-                <div className="mt-1 flex flex-col gap-1.5 border border-border-strong bg-surface p-2">
-                  <input
-                    value={formulaDraft}
-                    onChange={(e) => { setFormulaDraft(e.target.value); setFormulaErr(null); }}
-                    onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); submitFormula(); } }}
-                    placeholder="e.g. throughput / (power * area)"
-                    className="h-7 border border-border-strong px-2 font-mono text-[11px] outline-none focus:border-rust"
-                  />
-                  <div className="flex flex-wrap gap-1">
-                    {FORMULA_HINTS.map((prim) => (
-                      <button
-                        key={prim}
-                        type="button"
-                        onClick={() => setFormulaDraft((d) => (d ? `${d} ${prim}` : prim))}
-                        className=" border border-border bg-canvas-subtle px-1 py-0.5 font-mono text-[9.5px] text-ink-muted hover:text-rust"
-                      >
-                        {prim}
-                      </button>
-                    ))}
-                  </div>
-                  {formulaErr && <div className="text-[10.5px] text-bad">{formulaErr}</div>}
-                  <button
-                    type="button"
-                    onClick={submitFormula}
-                    className="inline-flex h-6 items-center justify-center gap-1 bg-rust text-[11px] font-medium text-white hover:bg-rust-hover"
-                  >
-                    <Plus className="h-3 w-3" /> Add Formula Column
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* Section 4: History */}
-        {(p.canUndo || p.canReset) && (
-          <div className="flex items-center gap-1.5 px-3 py-2">
-            {p.canUndo && (
-              <button
-                type="button"
-                onClick={p.onUndo}
-                className="inline-flex h-7 flex-1 items-center justify-center gap-1 border border-border-strong bg-surface text-[11px] font-medium text-ink hover:bg-canvas-subtle"
-              >
-                <Undo2 className="h-3 w-3" /> Undo
-              </button>
-            )}
-            {p.canReset && (
-              <button
-                type="button"
-                onClick={p.onReset}
-                className="inline-flex h-7 flex-1 items-center justify-center gap-1 border border-border-strong bg-surface text-[11px] font-medium text-ink hover:bg-canvas-subtle"
-              >
-                <RotateCcw className="h-3 w-3" /> Reset
-              </button>
-            )}
-          </div>
-        )}
-      </aside>
-
-      {/* RIGHT ANALYTICAL WORKSPACE (Top Chart/Schematic + 4px Splitter + Bottom Engineering Grid) */}
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-white">
-        {/* Classic Rectangular IDE Document Tabs */}
-        <div className="flex shrink-0 items-center justify-between border-b border-border bg-[#E4E7EC]">
-          <div className="flex items-center">
-            {COMPARE_LENSES.map((l) => (
-              <button
-                key={l.id}
-                type="button"
-                onClick={() => p.onChangeLens(l.id)}
-                className={cn(
-                  "-mb-px border-r border-border px-3.5 py-1.5 text-[11.5px] transition-colors",
-                  p.lens === l.id
-                    ? "border-t-2 border-t-rust bg-white font-semibold text-ink"
-                    : "border-t-2 border-t-transparent bg-[#E4E7EC] text-ink-muted hover:bg-[#EDF0F4] hover:text-ink",
-                )}
-              >
-                {l.label}
-              </button>
+        {/* Comparison cards */}
+        {series.length > 0 && (
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-px border-b border-rule bg-rule">
+            {rows.map(({ s, idx, sum }) => (
+              <ChipCard
+                key={s.id}
+                s={s}
+                idx={idx}
+                sum={sum}
+                lens={lensMeta.mini}
+                hidden={hidden.has(s.id)}
+                hovered={hoverChip === s.id}
+                isRef={refId === s.id}
+                refSum={refRow && refRow.s.id !== s.id ? refRow.sum : null}
+                removable={p.activeChips.length > 1 && s.id !== "__custom"}
+                onHover={setHoverChip}
+                onToggleHidden={() => toggleHidden(s.id)}
+                onToggleRef={() => setRefId((cur) => (cur === s.id ? null : s.id))}
+                onRemove={() => p.onRemoveChip(s.id)}
+                onInspect={() => inspect(sum)}
+              />
             ))}
           </div>
-          {refSeries && (
-            <div className="mr-3 flex items-center gap-2 text-[11px] text-ink-muted">
-              <span>Reference: <strong className="text-rust">{refSeries.short}</strong></span>
-              <button type="button" onClick={() => setRefChipId(null)} className="text-ink-subtle hover:text-ink">Clear</button>
-            </div>
-          )}
-        </div>
-
-        {p.error && (
-          <div className="mx-3 mt-3 border border-bad/40 border-l-[3px] border-l-bad bg-bad-soft px-3 py-2 text-xs text-bad" role="alert">
-            {p.error}
-          </div>
         )}
 
-        {/* Top Analytical Viewport */}
-        <div className="border-b border-border bg-surface p-3.5">
-          {p.loading && !p.data ? (
-            <div className="grid h-[260px] place-items-center">
-              <EdaBusyPane title="Evaluating Target Suite" subtitle="Running roofline & memory hierarchy models (B=1, 4, 16, 64)…" />
-            </div>
-          ) : p.lens === "performance" ? (
-            <EdaScalingPlot
-              series={series}
-              hidden={hidden}
-              hoverChip={hoverChip}
-              onHoverChip={setHoverChip}
-              onInspectChip={(pt) => p.onInspectChip(pt, "bottleneck")}
-              metric={yMeta}
-              phase={p.phase}
-            />
-          ) : p.lens === "area" ? (
-            <div className="flex flex-col gap-2.5">
-              <div className="flex items-center justify-between text-[11.5px]">
-                <span className="font-semibold text-ink">Die Area & Silicon Element Utilization</span>
-                <div className="flex items-center gap-3 text-[10.5px] text-ink-muted">
-                  <span className="inline-flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 bg-[#2563EB]" /> Compute</span>
-                  <span className="inline-flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 bg-[#0D9488]" /> On-Die SRAM</span>
-                  <span className="inline-flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 bg-[#CBD5E1]" /> I/O & Other</span>
-                </div>
-              </div>
-              <div className="flex flex-col gap-2">
-                {rows.map(({ s, sum }) => {
-                  const ab = sum.areaBreakdown as Record<string, number> | null | undefined;
-                  const cPct = ab?.compute_pct ?? ab?.compute ?? 55;
-                  const sPct = ab?.sram_pct ?? ab?.sram ?? 25;
-                  const oPct = Math.max(0, 100 - cPct - sPct);
-                  const wPct = sum.area ? Math.max(6, (sum.area / maxArea) * 100) : 0;
+        {/* Summary table */}
+        {series.length > 0 && (
+          <table className="w-full border-collapse">
+            <thead className="sticky top-0 z-[1] bg-bg">
+              <tr className="border-b border-rule">
+                <SortTh k="name" cur={sortKey} asc={sortAsc} onSort={toggleSort}>Design</SortTh>
+                <SortTh k="throughput" cur={sortKey} asc={sortAsc} onSort={toggleSort} right>Peak tok/s</SortTh>
+                <SortTh k="interactivity" cur={sortKey} asc={sortAsc} onSort={toggleSort} right>B1 tok/s/user</SortTh>
+                <SortTh k="power" cur={sortKey} asc={sortAsc} onSort={toggleSort} right>Power (W)</SortTh>
+                <SortTh k="energy" cur={sortKey} asc={sortAsc} onSort={toggleSort} right>Energy (mJ/tok)</SortTh>
+                <SortTh k="area" cur={sortKey} asc={sortAsc} onSort={toggleSort} right>Die area (mm²)</SortTh>
+                <SortTh k="memBw" cur={sortKey} asc={sortAsc} onSort={toggleSort} right>Mem BW</SortTh>
+                {p.pinnedMetrics.map((mid) => {
+                  const m = metricById(mid, p.customMetrics);
                   return (
-                    <div
-                      key={s.id}
-                      onClick={() => sum.feasible && sum.b1 && p.onInspectChip(sum.b1, "floorplan")}
-                      className={cn("grid grid-cols-[170px_1fr_92px] items-center gap-3 text-xs", sum.feasible && "cursor-pointer hover:bg-canvas-subtle/60")}
-                    >
-                      <span className="truncate font-medium text-ink">{s.short}</span>
-                      <div className="h-5 w-full bg-canvas-subtle p-0.5">
-                        {sum.feasible && sum.area ? (
-                          <div className="flex h-full overflow-hidden" style={{ width: `${wPct}%` }}>
-                            <div className="bg-[#2563EB]" style={{ width: `${cPct}%` }} title={`Compute ${Math.round(cPct)}%`} />
-                            <div className="bg-[#0D9488]" style={{ width: `${sPct}%` }} title={`SRAM ${Math.round(sPct)}%`} />
-                            <div className="bg-[#CBD5E1]" style={{ width: `${oPct}%` }} title={`Other ${Math.round(oPct)}%`} />
-                          </div>
-                        ) : sum.feasible ? (
-                          <span className="px-1.5 text-[10.5px] text-ink-subtle">Die area not reported in preset</span>
-                        ) : (
-                          <span className="px-1.5 text-[10.5px] text-bad">{cleanRefusal(sum.refusal)}</span>
-                        )}
-                      </div>
-                      <span className="text-right font-mono text-[11px] tabular-nums text-ink">{sum.area ? `${fmtNum(sum.area, 0)} mm²` : "—"}</span>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          ) : p.lens === "power_thermal" ? (
-            <div className="flex flex-col gap-2.5">
-              <div className="flex items-center justify-between text-[11.5px]">
-                <span className="font-semibold text-ink">Power Envelope & Thermal Flux Density</span>
-                <span className="font-mono text-[10.5px] text-ink-subtle">Bar length scaled to peak package power</span>
-              </div>
-              <div className="flex flex-col gap-2">
-                {rows.map(({ s, sum }) => {
-                  const wPct = sum.power ? Math.max(4, (sum.power / maxPower) * 100) : 0;
-                  const ratio = sum.powerDensity && sum.maxWmm2 ? sum.powerDensity / sum.maxWmm2 : 0;
-                  const barCol = ratio > 0.85 ? "bg-bad" : ratio > 0.6 ? "bg-warn" : "bg-[#1A62B8]";
-                  return (
-                    <div
-                      key={s.id}
-                      onClick={() => sum.feasible && sum.b1 && p.onInspectChip(sum.b1, "thermal")}
-                      className={cn("grid grid-cols-[170px_1fr_140px] items-center gap-3 text-xs", sum.feasible && "cursor-pointer hover:bg-canvas-subtle/60")}
-                    >
-                      <span className="truncate font-medium text-ink">{s.short}</span>
-                      <div className="h-5 w-full bg-canvas-subtle p-0.5">
-                        {sum.feasible && sum.power ? (
-                          <div className={cn("h-full", barCol)} style={{ width: `${wPct}%` }} />
-                        ) : sum.feasible ? (
-                          <span className="px-1.5 text-[10.5px] text-ink-subtle">Power not reported in preset</span>
-                        ) : (
-                          <span className="px-1.5 text-[10.5px] text-bad">{cleanRefusal(sum.refusal)}</span>
-                        )}
-                      </div>
-                      <span className="text-right font-mono text-[11px] tabular-nums text-ink">
-                        {sum.power ? `${fmtNum(sum.power, 1)} W` : "—"}{sum.powerDensity != null ? ` · ${sum.powerDensity.toFixed(2)} W/mm²` : ""}
+                    <th key={mid} className="group h-8 px-3 text-right text-[11px] font-medium whitespace-nowrap text-ink-3">
+                      <span className="inline-flex items-center gap-1">
+                        {m.shortLabel}
+                        <button type="button" onClick={() => p.onUnpinMetric(mid)} className="opacity-0 group-hover:opacity-100 hover:text-danger" aria-label={`Unpin ${m.shortLabel}`}>
+                          <X className="h-3 w-3" />
+                        </button>
                       </span>
-                    </div>
+                    </th>
                   );
                 })}
-              </div>
-            </div>
-          ) : (
-            <div className="flex flex-col gap-2.5">
-              <div className="flex items-center justify-between text-[11.5px]">
-                <span className="font-semibold text-ink">Installed Memory Bandwidth & Capacity</span>
-                <span className="font-mono text-[10.5px] text-ink-subtle">Click any row to inspect memory hierarchy</span>
-              </div>
-              <div className="flex flex-col gap-2">
-                {rows.map(({ s, sum }) => {
-                  const wPct = sum.memBw ? Math.max(4, (sum.memBw / maxMemBw) * 100) : 0;
-                  return (
-                    <div
-                      key={s.id}
-                      onClick={() => sum.feasible && sum.b1 && p.onInspectChip(sum.b1, "memory")}
-                      className={cn("grid grid-cols-[170px_1fr_170px] items-center gap-3 text-xs", sum.feasible && "cursor-pointer hover:bg-canvas-subtle/60")}
-                    >
-                      <span className="truncate font-medium text-ink">{s.short}</span>
-                      <div className="h-5 w-full bg-canvas-subtle p-0.5">
-                        {sum.feasible && sum.memBw ? (
-                          <div className="h-full bg-[#0D9488]" style={{ width: `${wPct}%` }} />
-                        ) : (
-                          <span className="px-1.5 text-[10.5px] text-ink-subtle">{sum.feasible ? "On-die / unreported" : cleanRefusal(sum.refusal)}</span>
-                        )}
-                      </div>
-                      <span className="text-right font-mono text-[11px] tabular-nums text-ink">
-                        {fmtBw(sum.memBw)} · {fmtCap(sum.memCap)}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* 4px Horizontal Splitter */}
-        <div className="h-1 shrink-0 border-y border-border bg-[#DCE0E6]" />
-
-        {/* BOTTOM DOCKED ENGINEERING DATA GRID (Sortable Spreadsheet Report) */}
-        <div className="min-h-0 flex-1 overflow-auto bg-white">
-          <div className="flex items-center justify-between border-b border-border bg-[#E4E7EC] px-2.5 py-1">
-            <span className="text-[11px] font-semibold text-ink">
-              Design Summary Report ({rows.length} targets · {p.phase} · {p.context >= 1024 ? `${p.context / 1024}k` : p.context} ctx)
-            </span>
-            <span className="text-[10.5px] text-ink-muted">Click column header to sort · Click row to inspect</span>
-          </div>
-
-          <table className="w-full border-collapse text-left text-[12px]">
-            <thead className="sticky top-0 z-10 bg-[#F4F6F8] text-[11px] font-semibold text-ink-muted">
-              <tr className="border-b border-border">
-                <th className="cursor-pointer px-3.5 py-2 hover:text-ink" onClick={() => toggleSort("name")}>
-                  <span className="inline-flex items-center gap-1">Design <ArrowUpDown className="h-3 w-3 opacity-60" /></span>
-                </th>
-                <th className="cursor-pointer px-3 py-2 text-right hover:text-ink" onClick={() => toggleSort("throughput")}>
-                  <span className="inline-flex items-center gap-1">Peak tok/s <ArrowUpDown className="h-3 w-3 opacity-60" /></span>
-                </th>
-                <th className="cursor-pointer px-3 py-2 text-right hover:text-ink" onClick={() => toggleSort("interactivity")}>
-                  <span className="inline-flex items-center gap-1">B1 tok/s/u <ArrowUpDown className="h-3 w-3 opacity-60" /></span>
-                </th>
-                <th className="cursor-pointer px-3 py-2 text-right hover:text-ink" onClick={() => toggleSort("power")}>
-                  <span className="inline-flex items-center gap-1">Power (W) <ArrowUpDown className="h-3 w-3 opacity-60" /></span>
-                </th>
-                <th className="cursor-pointer px-3 py-2 text-right hover:text-ink" onClick={() => toggleSort("energy")}>
-                  <span className="inline-flex items-center gap-1">Energy (J/tok) <ArrowUpDown className="h-3 w-3 opacity-60" /></span>
-                </th>
-                <th className="cursor-pointer px-3 py-2 text-right hover:text-ink" onClick={() => toggleSort("area")}>
-                  <span className="inline-flex items-center gap-1">Area (mm²) <ArrowUpDown className="h-3 w-3 opacity-60" /></span>
-                </th>
-                <th className="cursor-pointer px-3 py-2 text-right hover:text-ink" onClick={() => toggleSort("memBw")}>
-                  <span className="inline-flex items-center gap-1">Mem BW <ArrowUpDown className="h-3 w-3 opacity-60" /></span>
-                </th>
-                {p.lens === "performance" && p.pinnedMetrics
-                  .map((mid) => {
-                    const m = metricById(mid, p.customMetrics);
-                    return <th key={mid} className="px-3 py-2 text-right">{m.shortLabel}</th>;
-                  })}
-                <th className="px-3 py-2">Limiting Factor / Status</th>
+                <th className="h-8 px-3 text-left text-[11px] font-medium text-ink-3">Bound by</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border font-mono text-[11.5px] tabular-nums">
-              {rows.map(({ s, idx, sum }, rIdx) => {
-                const isRef = refChipId === s.id;
-                const dTps = refSum && !isRef ? fmtDeltaPct(sum.peak?.throughput_tps, refSum.peak?.throughput_tps, true) : null;
-                const dPwr = refSum && !isRef ? fmtDeltaPct(sum.power, refSum.power, false) : null;
+            <tbody>
+              {rows.map(({ s, idx, sum }) => {
+                const isRef = refId === s.id;
+                const dT = refRow && !isRef ? deltaPct(sum.peak?.throughput_tps, refRow.sum.peak?.throughput_tps, true) : null;
+                const dP = refRow && !isRef ? deltaPct(sum.power, refRow.sum.power, false) : null;
                 return (
                   <tr
                     key={s.id}
                     onMouseEnter={() => setHoverChip(s.id)}
                     onMouseLeave={() => setHoverChip(null)}
-                    onClick={() => { if (sum.feasible && sum.b1) p.onInspectChip(sum.b1, activeLensMeta.inspectTab); }}
+                    onClick={() => inspect(sum)}
                     className={cn(
-                      "transition-colors",
-                      rIdx % 2 === 1 && "bg-[#FAFBFD]",
-                      hoverChip === s.id && "bg-rust-soft",
-                      sum.feasible ? "cursor-pointer" : "opacity-65",
+                      "border-b border-rule text-[12px]",
+                      hoverChip === s.id && "bg-shell",
+                      sum.feasible ? "cursor-pointer" : "text-ink-3",
                     )}
                   >
-                    <td className="px-3.5 py-2 font-sans">
-                      <div className="flex items-center gap-2">
-                        <TraceSwatch idx={idx} size={10} />
+                    <td className="h-8 px-3">
+                      <span className="inline-flex items-center gap-2">
+                        <TraceSwatch idx={idx} size={8} />
                         <span className="font-medium text-ink">{s.name}</span>
-                        {isRef && <span className=" bg-rust px-1 py-0.5 font-mono text-[9px] font-semibold text-white">REF</span>}
-                      </div>
+                        {isRef && <span className="rounded bg-accent-soft px-1 text-[10.5px] text-accent">ref</span>}
+                      </span>
                     </td>
-                    <td className="px-3 py-2 text-right font-semibold text-rust">
-                      {sum.feasible ? fmtNum(sum.peak?.throughput_tps, 1) : "—"}
-                      {dTps && <span className={cn("ml-1.5 text-[10px]", dTps.good ? "text-ok" : "text-bad")}>{dTps.text}</span>}
+                    <NumTd v={sum.feasible ? fmtNum(sum.peak?.throughput_tps, 1) : "—"} delta={dT} />
+                    <NumTd v={sum.feasible ? fmtNum(sum.b1?.interactivity_tps, 1) : "—"} />
+                    <NumTd v={sum.feasible ? fmtNum(sum.power, 1) : "—"} delta={dP} />
+                    <NumTd v={sum.feasible ? fmtNum(sum.energyMj, 2) : "—"} />
+                    <td className="h-8 px-3 text-right">
+                      {sum.area != null ? <span className="num text-ink">{fmtNum(sum.area, 0)}</span> : <span className="text-[11px] text-ink-3">Not reported</span>}
                     </td>
-                    <td className="px-3 py-2 text-right text-ink">
-                      {sum.feasible ? fmtNum(sum.b1?.interactivity_tps, 1) : "—"}
-                    </td>
-                    <td className="px-3 py-2 text-right text-ink">
-                      {sum.feasible ? fmtNum(sum.power, 1) : "—"}
-                      {dPwr && <span className={cn("ml-1.5 text-[10px]", dPwr.good ? "text-ok" : "text-bad")}>{dPwr.text}</span>}
-                    </td>
-                    <td className="px-3 py-2 text-right text-ink">
-                      {sum.feasible ? fmtNum(sum.b1?.energy_j_per_token, 2) : "—"}
-                    </td>
-                    <td className="px-3 py-2 text-right text-ink">
-                      {sum.feasible ? fmtNum(sum.area, 0) : "—"}
-                    </td>
-                    <td className="px-3 py-2 text-right text-ink">
-                      {sum.feasible ? fmtBw(sum.memBw) : "—"}
-                    </td>
-                    {p.lens === "performance" && p.pinnedMetrics
-                      .map((mid) => {
-                        const m = metricById(mid, p.customMetrics);
-                        const v = sum.b1 ? m.extract(sum.b1, p.phase) : null;
-                        return <td key={mid} className="px-3 py-2 text-right text-ink">{v != null ? m.format(v) : "—"}</td>;
-                      })}
-                    <td className="px-3 py-2 font-sans text-[11px]">
-                      {sum.feasible ? (
-                        <span className="text-ink-muted">{sum.binding ?? "Feasible"}</span>
-                      ) : (
-                        <span className=" border border-bad/30 bg-bad-soft px-1.5 py-0.5 text-[10.5px] font-medium text-bad">
-                          {cleanRefusal(sum.refusal)}
-                        </span>
-                      )}
+                    <NumTd v={sum.feasible ? fmtBw(sum.memBw) : "—"} />
+                    {p.pinnedMetrics.map((mid) => {
+                      const m = metricById(mid, p.customMetrics);
+                      const v = sum.b1 ? m.extract(sum.b1, p.phase) : null;
+                      return <NumTd key={mid} v={v != null ? m.format(v) : "—"} />;
+                    })}
+                    <td className="h-8 max-w-[280px] truncate px-3 text-ink-2">
+                      {sum.feasible ? (sum.binding ?? "—") : <span className="text-danger">{cleanRefusal(sum.refusal)}</span>}
                     </td>
                   </tr>
                 );
               })}
             </tbody>
           </table>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function SortTh({ k, cur, asc, onSort, right, children }: { k: SortKey; cur: SortKey; asc: boolean; onSort: (k: SortKey) => void; right?: boolean; children: ReactNode }) {
+  const active = cur === k;
+  return (
+    <th className={cn("h-8 px-3 text-[11px] font-medium whitespace-nowrap", right ? "text-right" : "text-left", active ? "text-ink" : "text-ink-3")}>
+      <button type="button" onClick={() => onSort(k)} className="inline-flex items-center gap-1 hover:text-ink" aria-sort={active ? (asc ? "ascending" : "descending") : undefined}>
+        {children}
+        {active && (asc ? <ArrowUp className="h-3 w-3" /> : <ArrowDown className="h-3 w-3" />)}
+      </button>
+    </th>
+  );
+}
+
+function NumTd({ v, delta }: { v: string; delta?: { text: string; good: boolean } | null }) {
+  return (
+    <td className="h-8 px-3 text-right whitespace-nowrap">
+      <span className="num text-ink">{v}</span>
+      {delta && <span className={cn("num ml-1.5 text-[11px]", delta.good ? "text-ok" : "text-danger")}>{delta.text}</span>}
+    </td>
+  );
+}
+
+/* ---------------- cards ---------------- */
+
+function ChipCard({
+  s, idx, sum, lens, hidden, hovered, isRef, refSum, removable, onHover, onToggleHidden, onToggleRef, onRemove, onInspect,
+}: {
+  s: FrontierSeries;
+  idx: number;
+  sum: Summary;
+  lens: StageLens;
+  hidden: boolean;
+  hovered: boolean;
+  isRef: boolean;
+  refSum: Summary | null;
+  removable: boolean;
+  onHover: (id: string | null) => void;
+  onToggleHidden: () => void;
+  onToggleRef: () => void;
+  onRemove: () => void;
+  onInspect: () => void;
+}) {
+  const dT = refSum ? deltaPct(sum.peak?.throughput_tps, refSum.peak?.throughput_tps, true) : null;
+  const dE = refSum ? deltaPct(sum.energyMj, refSum.energyMj, false) : null;
+  return (
+    <div
+      onMouseEnter={() => onHover(s.id)}
+      onMouseLeave={() => onHover(null)}
+      className={cn("group flex flex-col bg-bg transition-colors", hovered && "bg-shell", hidden && "opacity-55")}
+    >
+      <div className="flex items-center justify-between gap-2 px-3 pt-2.5">
+        <button type="button" onClick={onInspect} disabled={!sum.feasible} className="flex min-w-0 items-center gap-2 text-left disabled:cursor-not-allowed" title={sum.feasible ? `Inspect ${s.name}` : cleanRefusal(sum.refusal)}>
+          <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: seriesColor(idx) }} />
+          <span className="truncate text-[12.5px] font-medium text-ink group-hover:text-accent">{s.name}</span>
+        </button>
+        <div className="flex shrink-0 items-center gap-0.5">
+          {sum.feasible && (
+            <button type="button" onClick={onToggleRef} className={cn("rounded px-1 text-[10.5px]", isRef ? "bg-accent-soft text-accent" : "text-ink-3 opacity-0 group-hover:opacity-100 hover:bg-hover hover:text-ink")} title={isRef ? "Clear reference" : "Use as reference for deltas"}>
+              {isRef ? "ref" : "Δ"}
+            </button>
+          )}
+          <button type="button" onClick={onToggleHidden} className="rounded p-0.5 text-ink-3 opacity-0 group-hover:opacity-100 hover:bg-hover hover:text-ink" title={hidden ? "Show on plot" : "Hide from plot"}>
+            {hidden ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
+          </button>
+          {removable && (
+            <button type="button" onClick={onRemove} className="rounded p-0.5 text-ink-3 hover:bg-hover hover:text-danger" title={`Remove ${s.short}`} aria-label={`Remove ${s.short}`}>
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
         </div>
+      </div>
+
+      <button type="button" onClick={onInspect} disabled={!sum.feasible} className="mx-3 mt-2 overflow-hidden rounded border border-rule disabled:cursor-not-allowed" tabIndex={-1} aria-hidden>
+        <MiniHardware3D chipId={s.id} chipName={s.name} lens={lens} accent={hovered} />
+      </button>
+
+      {sum.feasible ? (
+        <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 px-3 pt-2.5 pb-3 text-[11px]">
+          <Stat label="Peak" value={fmtNum(sum.peak?.throughput_tps, 1)} unit="tok/s" delta={dT} />
+          <Stat label="B1 interactivity" value={fmtNum(sum.b1?.interactivity_tps, 1)} unit="tok/s/u" />
+          <Stat label="Power" value={fmtNum(sum.power, 1)} unit="W" />
+          <Stat label="Energy" value={fmtNum(sum.energyMj, 2)} unit="mJ/tok" delta={dE} />
+          {sum.area != null ? <Stat label="Die area" value={fmtNum(sum.area, 0)} unit="mm²" /> : <Stat label="Die area" note="Not reported in preset" />}
+          <Stat label="Memory" value={fmtBw(sum.memBw)} unit={sum.memCap != null ? `· ${fmtCap(sum.memCap)}` : undefined} />
+          <div className="col-span-2 truncate pt-0.5 text-ink-3" title={sum.binding ?? undefined}>
+            Bound by <span className="text-ink-2">{sum.binding ?? "—"}</span>
+          </div>
+        </dl>
+      ) : (
+        <div className="px-3 pt-2.5 pb-3 text-[11.5px] text-danger">{cleanRefusal(sum.refusal)}</div>
+      )}
+    </div>
+  );
+}
+
+function Stat({ label, value, unit, note, delta }: { label: string; value?: string; unit?: string; note?: string; delta?: { text: string; good: boolean } | null }) {
+  return (
+    <div className="min-w-0">
+      <dt className="truncate text-ink-3">{label}</dt>
+      <dd className="m-0 flex items-baseline gap-1 truncate">
+        {note ? (
+          <span className="text-[11px] text-ink-3">{note}</span>
+        ) : (
+          <>
+            <span className="num text-[12.5px] text-ink">{value}</span>
+            {unit && <span className="text-ink-3">{unit}</span>}
+            {delta && <span className={cn("num", delta.good ? "text-ok" : "text-danger")}>{delta.text}</span>}
+          </>
+        )}
+      </dd>
+    </div>
+  );
+}
+
+/* ---------------- non-performance lens bars ---------------- */
+
+const AREA_PARTS: Array<{ key: "compute_mm2" | "sram_mm2" | "memory_io_mm2" | "other_mm2"; label: string; color: string }> = [
+  { key: "compute_mm2", label: "Compute", color: "var(--s1)" },
+  { key: "sram_mm2", label: "On-die SRAM", color: "var(--s3)" },
+  { key: "memory_io_mm2", label: "Memory I/O", color: "var(--s4)" },
+  { key: "other_mm2", label: "Other", color: "var(--rule-strong)" },
+];
+
+function LensBars({
+  lens, rows, hoverChip, setHoverChip, onInspect,
+}: {
+  lens: Exclude<CompareLens, "performance">;
+  rows: Array<{ s: FrontierSeries; idx: number; sum: Summary }>;
+  hoverChip: string | null;
+  setHoverChip: (id: string | null) => void;
+  onInspect: (sum: Summary, tab?: StageTab) => void;
+}) {
+  const maxArea = Math.max(...rows.map((r) => r.sum.area ?? 0), 1);
+  const maxPower = Math.max(...rows.map((r) => r.sum.power ?? 0), 1);
+  const maxBw = Math.max(...rows.map((r) => r.sum.memBw ?? 0), 1);
+
+  const title = lens === "area" ? "Die area by region" : lens === "power_thermal" ? "Package power and power density vs cooling limit" : "Installed memory bandwidth and capacity";
+  const legend =
+    lens === "area" ? (
+      <div className="flex flex-wrap items-center gap-3 text-[11px] text-ink-2">
+        {AREA_PARTS.map((a) => <span key={a.key} className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-sm" style={{ background: a.color }} />{a.label}</span>)}
+      </div>
+    ) : lens === "power_thermal" ? (
+      <div className="flex items-center gap-3 text-[11px] text-ink-2">
+        <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-sm" style={{ background: "var(--s3)" }} />&lt;60% of limit</span>
+        <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-sm" style={{ background: "var(--s4)" }} />60–85%</span>
+        <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-sm" style={{ background: "var(--danger)" }} />&gt;85%</span>
+      </div>
+    ) : null;
+
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex min-h-8 flex-wrap items-center justify-between gap-2">
+        <span className="text-[12px] font-medium text-ink">{title}</span>
+        {legend}
+      </div>
+      <div className="flex flex-col">
+        {rows.map(({ s, idx, sum }) => {
+          let bar: ReactNode;
+          let readout: ReactNode;
+          if (!sum.feasible) {
+            bar = <span className="text-[11.5px] text-danger">{cleanRefusal(sum.refusal)}</span>;
+            readout = "—";
+          } else if (lens === "area") {
+            const ab = sum.areaBreakdown;
+            const parts = AREA_PARTS.map((a) => ({ ...a, v: ab?.[a.key] ?? null })).filter((a) => a.v != null && a.v > 0) as Array<(typeof AREA_PARTS)[number] & { v: number }>;
+            const partSum = parts.reduce((t, a) => t + a.v, 0);
+            const total = sum.area ?? (partSum > 0 ? partSum : null);
+            if (total == null) {
+              bar = <span className="text-[11.5px] text-ink-3">Die area not reported in preset</span>;
+              readout = <span className="text-ink-3">—</span>;
+            } else {
+              const w = Math.max(3, (total / maxArea) * 100);
+              bar = (
+                <div className="flex h-3 overflow-hidden rounded-sm bg-hover" style={{ width: `${w}%` }} title={parts.length ? undefined : "Region breakdown not reported"}>
+                  {parts.length ? parts.map((a) => (
+                    <div key={a.key} style={{ width: `${(a.v / Math.max(partSum, total)) * 100}%`, background: a.color }} title={`${a.label}: ${fmtNum(a.v, 1)} mm²`} />
+                  )) : <div className="h-full w-full" style={{ background: seriesColor(idx), opacity: 0.55 }} />}
+                </div>
+              );
+              readout = <>{fmtNum(total, 0)} mm²</>;
+            }
+          } else if (lens === "power_thermal") {
+            const ratio = sum.powerDensity != null && sum.maxWmm2 ? sum.powerDensity / sum.maxWmm2 : null;
+            const col = ratio == null ? seriesColor(idx) : ratio > 0.85 ? "var(--danger)" : ratio > 0.6 ? "var(--s4)" : "var(--s3)";
+            bar = sum.power != null ? (
+              <div className="h-3 rounded-sm" style={{ width: `${Math.max(3, (sum.power / maxPower) * 100)}%`, background: col }} />
+            ) : <span className="text-[11.5px] text-ink-3">Power not reported</span>;
+            readout = <>{fmtNum(sum.power, 1)} W{sum.powerDensity != null ? <span className="text-ink-3"> · {fmtNum(sum.powerDensity, 2)} W/mm²</span> : null}</>;
+          } else {
+            bar = sum.memBw != null ? (
+              <div className="h-3 rounded-sm" style={{ width: `${Math.max(3, (sum.memBw / maxBw) * 100)}%`, background: seriesColor(idx) }} />
+            ) : <span className="text-[11.5px] text-ink-3">On-die only / not reported</span>;
+            readout = <>{fmtBw(sum.memBw)}<span className="text-ink-3"> · {fmtCap(sum.memCap)}{sum.memTech ? ` ${sum.memTech}` : ""}</span></>;
+          }
+          return (
+            <div
+              key={s.id}
+              onMouseEnter={() => setHoverChip(s.id)}
+              onMouseLeave={() => setHoverChip(null)}
+              onClick={() => onInspect(sum, lens === "area" ? "package" : lens === "power_thermal" ? "thermal" : "memory")}
+              className={cn(
+                "grid grid-cols-[minmax(120px,200px)_1fr_minmax(120px,220px)] items-center gap-4 border-b border-rule py-2 text-[12px] last:border-b-0",
+                sum.feasible && "cursor-pointer",
+                hoverChip === s.id && "bg-shell",
+              )}
+            >
+              <span className="flex min-w-0 items-center gap-2">
+                <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: seriesColor(idx) }} />
+                <span className="truncate text-ink">{s.short}</span>
+              </span>
+              <div className="min-w-0">{bar}</div>
+              <span className="num truncate text-right text-ink">{readout}</span>
+            </div>
+          );
+        })}
       </div>
     </div>
   );

@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Button, UiDialog } from "./ui/primitives";
+import { FileUp } from "lucide-react";
+import { Button, Segmented, UiDialog } from "./ui/primitives";
 
 const SAMPLE_SPEC = `# Horizon-1 AI Accelerator
 - Dense BF16 Matrix Compute: 750 TFLOP/s (375 TMAC/s)
@@ -15,81 +16,76 @@ interface Props {
   error: string | null;
 }
 
-/** Vivado-style "Add Design Source" wizard dialog. */
+type Kind = "auto" | "hardware" | "kernel";
+
+/** Attach a datasheet, kernel source, or model config for extraction. */
 export function AttachModal({ onClose, onSubmit, busy, error }: Props) {
   const [file, setFile] = useState<File | null>(null);
   const [text, setText] = useState("");
-  const [kind, setKind] = useState<"auto" | "hardware" | "kernel">("auto");
+  const [kind, setKind] = useState<Kind>("auto");
 
   return (
     <UiDialog
       open
       onOpenChange={(open) => !open && onClose()}
-      title="Import Design Source"
-      description="Load a hardware datasheet (PDF/Markdown), kernel source (CUDA/Triton/PyTorch), or model config.json."
+      title="Attach source"
+      description="A hardware datasheet (PDF/Markdown), kernel source (CUDA/Triton/PyTorch), or model config.json."
     >
-      <div className="flex flex-col gap-3 text-[11.5px]">
-        <fieldset className="border border-border bg-white px-2.5 py-2">
-          <legend className="px-1 text-[10.5px] font-semibold text-ink-muted">Source Type</legend>
-          <div className="flex flex-wrap gap-4">
-            {(
-              [
-                ["auto", "Auto-detect"],
-                ["hardware", "Hardware Specification"],
-                ["kernel", "Kernel / Model"],
-              ] as const
-            ).map(([k, lbl]) => (
-              <label key={k} className="inline-flex cursor-pointer items-center gap-1.5">
-                <input type="radio" name="src-kind" checked={kind === k} onChange={() => setKind(k)} className="accent-rust" />
-                <span>{lbl}</span>
-              </label>
-            ))}
-          </div>
-        </fieldset>
+      <div className="flex flex-col gap-4 text-[12px]">
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-ink-2">Source type</span>
+          <Segmented<Kind>
+            ariaLabel="Source type"
+            value={kind}
+            onChange={setKind}
+            options={[
+              { value: "auto", label: "Auto-detect" },
+              { value: "hardware", label: "Hardware" },
+              { value: "kernel", label: "Kernel / model" },
+            ]}
+          />
+        </div>
 
-        <div className="flex flex-col gap-1">
-          <span className="text-[10.5px] font-semibold text-ink-muted">Source File</span>
+        <label className="flex cursor-pointer items-center gap-3 rounded-md border border-dashed border-rule-strong px-3 py-3 hover:bg-hover">
+          <FileUp className="h-4 w-4 shrink-0 text-ink-3" />
+          <span className="min-w-0 flex-1 truncate text-ink-2">
+            {file ? <span className="text-ink">{file.name}</span> : "Choose a file…"}
+          </span>
+          <span className="text-[11px] text-ink-3">.pdf .md .txt .json .yaml .py .cu</span>
           <input
             type="file"
             accept=".pdf,.md,.txt,.json,.yaml,.yml,.py,.cu,.cuh"
             onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-            className="block w-full border border-border-strong bg-white px-2 py-1 text-[11px] text-ink-muted file:mr-2.5 file:border file:border-border-strong file:bg-[#EDF0F4] file:px-2 file:py-0.5 file:text-[11px] file:text-ink"
+            className="sr-only"
           />
-        </div>
+        </label>
 
-        <div className="flex flex-col gap-1">
+        <div className="flex flex-col gap-1.5">
           <div className="flex items-center justify-between">
-            <span className="text-[10.5px] font-semibold text-ink-muted">Or Paste Source Text</span>
-            <button
-              type="button"
-              onClick={() => { setText(SAMPLE_SPEC); setKind("hardware"); }}
-              className="text-[10.5px] text-rust hover:underline"
-            >
-              Insert Sample Spec
+            <span className="text-ink-2">Or paste text</span>
+            <button type="button" onClick={() => { setText(SAMPLE_SPEC); setKind("hardware"); }} className="text-[11.5px] text-accent hover:underline">
+              Insert sample spec
             </button>
           </div>
           <textarea
-            rows={6}
+            rows={7}
             placeholder="Paste datasheet parameters, kernel source, or JSON config…"
             value={text}
             onChange={(e) => setText(e.target.value)}
-            className="w-full border border-border-strong bg-white p-2 font-mono text-[11px] text-ink outline-none focus:border-rust"
+            spellCheck={false}
+            className="num w-full resize-y rounded-md border border-rule-strong bg-bg p-2.5 text-[11.5px] leading-relaxed text-ink outline-none focus:border-accent focus:ring-2 focus:ring-accent/20"
           />
         </div>
 
         {error && (
-          <div className="border border-bad/40 bg-bad-soft px-2.5 py-1.5 text-[11px] text-bad" role="alert">
+          <div className="rounded-md bg-danger-soft px-3 py-2 text-[11.5px] text-danger" role="alert">
             {error}
           </div>
         )}
 
-        <div className="flex justify-end gap-2 border-t border-border pt-2.5">
-          <Button onClick={onClose}>Cancel</Button>
-          <Button
-            variant="primary"
-            disabled={busy || (!file && !text.trim())}
-            onClick={() => onSubmit({ file, text, kind })}
-          >
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost" onClick={onClose}>Cancel</Button>
+          <Button variant="primary" disabled={busy || (!file && !text.trim())} onClick={() => onSubmit({ file, text, kind })}>
             {busy ? "Extracting…" : "Extract"}
           </Button>
         </div>

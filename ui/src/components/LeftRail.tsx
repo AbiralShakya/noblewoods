@@ -1,9 +1,9 @@
-import { useMemo, useState } from "react";
-import { Activity, ChevronDown, ChevronRight, X } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Activity, ChevronDown, ChevronRight, RotateCcw } from "lucide-react";
 import type { Assumption, ProvenanceRow } from "../types";
 import type { Override } from "../config";
 import { coerce, formatValue } from "../config";
-import { EdaProgressBar, cn } from "./ui/primitives";
+import { LinearProgress, cn } from "./ui/primitives";
 
 interface Props {
   overrides: Override[];
@@ -37,30 +37,44 @@ const FRIENDLY_NAMES: Record<string, string> = {
   "options.weight_prefetch.hit_rate": "Prefetch hit rate",
 };
 
-function cleanLabel(path: string, label: string) {
+export function cleanLabel(path: string, label: string) {
   if (FRIENDLY_NAMES[path]) return FRIENDLY_NAMES[path];
   if (!label.includes(".") && !label.includes("_")) return label;
   const tail = label.split(".").slice(-1)[0].replace(/_/g, " ");
   return tail.charAt(0).toUpperCase() + tail.slice(1);
 }
 
-function shortDelta(raw?: string | null): { text: string; bad?: boolean; good?: boolean } | null {
-  if (!raw) return null;
-  if (/infeasible|oom/i.test(raw)) return { text: "OOM", bad: true };
-  const m = raw.match(/([+-]\d+%)/);
-  if (m) return { text: m[1], good: m[1].startsWith("+") && m[1] !== "+0%", bad: m[1].startsWith("-") };
+function impactBadge(a: Assumption): { text: string; tone: "good" | "bad" | "neutral" } | null {
+  const raw = a.impact_label;
+  if (raw && /infeasible|oom/i.test(raw)) return { text: "OOM", tone: "bad" };
+  if (raw) {
+    const m = raw.match(/([+\-−]?\d+(?:\.\d+)?%)/);
+    if (m) {
+      const t = m[1].replace("−", "-");
+      const neg = t.startsWith("-");
+      const zero = /^[+-]?0(?:\.0+)?%$/.test(t);
+      return { text: t, tone: zero ? "neutral" : neg ? "bad" : "good" };
+    }
+  }
+  if (a.impact_pct != null && Number.isFinite(a.impact_pct)) {
+    const v = Math.round(a.impact_pct);
+    return { text: `${v > 0 ? "+" : ""}${v}%`, tone: v === 0 ? "neutral" : v > 0 ? "good" : "bad" };
+  }
   return null;
 }
 
 function groupFor(path: string): string {
   if (path.startsWith("workload.")) return "Workload";
   if (path.includes("logic.") || path.includes("matrix") || path.includes("vector")) return "Microarchitecture";
-  if (path.startsWith("options.weight_prefetch") || path.includes("memory") || path.includes("hbm") || path.includes("sram")) return "Memory & Prefetch";
+  if (path.startsWith("options.weight_prefetch") || path.includes("memory") || path.includes("hbm") || path.includes("sram")) return "Memory & prefetch";
   return "Other";
 }
 
+const GROUP_ORDER = ["Workload", "Microarchitecture", "Memory & prefetch", "Other"];
+
+/** Right-hand Parameters inspector rail. */
 export function ControlsCard(p: Props) {
-  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({ "Memory & Prefetch": true, Other: true });
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({ Other: true });
 
   const groups = useMemo(() => {
     const seen = new Set<string>();
@@ -72,161 +86,231 @@ export function ControlsCard(p: Props) {
       if (!map.has(g)) map.set(g, []);
       map.get(g)!.push(a);
     }
-    return ["Workload", "Microarchitecture", "Memory & Prefetch", "Other"]
-      .filter((g) => map.has(g))
-      .map((name) => ({ name, items: map.get(name)! }));
+    return GROUP_ORDER.filter((g) => map.has(g)).map((name) => ({ name, items: map.get(name)! }));
   }, [p.assumptions]);
 
+  const nonAssertedOverrides = p.overrides.filter((o) => o.origin !== "asserted");
+
   return (
-    <div className="flex h-full flex-col bg-[#F3F4F6] text-[11.5px]" aria-label="Cell Properties">
-      {/* Vivado Property Window Title Bar */}
-      <div className="flex h-6 shrink-0 items-center justify-between border-b border-border bg-[#E4E7EC] px-2">
-        <span className="font-semibold text-ink">Properties</span>
+    <div className="flex h-full min-h-0 flex-col bg-bg text-[12px]" aria-label="Parameters">
+      <div className="flex h-9 shrink-0 items-center justify-between border-b border-rule px-3">
+        <span className="text-[12px] font-medium text-ink">Parameters</span>
         {p.overrides.length > 0 && (
-          <button type="button" onClick={p.onClearOverrides} className="text-[10.5px] font-medium text-rust hover:underline">
-            Reset ({p.overrides.length})
+          <button type="button" onClick={p.onClearOverrides} className="inline-flex items-center gap-1 text-[11.5px] text-accent hover:underline">
+            <RotateCcw className="h-3 w-3" /> Reset all ({p.overrides.length})
           </button>
         )}
       </div>
-      <EdaProgressBar active={Boolean(p.evaluating)} />
+      <LinearProgress active={Boolean(p.evaluating)} />
 
-      {/* Active Overrides Strip (if any) */}
-      {p.overrides.length > 0 && (
-        <div className="flex flex-wrap gap-1 border-b border-border bg-[#EEF4FB] px-2 py-1">
-          {p.overrides.map((o) => (
-            <span key={`${o.origin}:${o.path}`} className="inline-flex items-center gap-1 border border-rust-border bg-white px-1 py-0 font-mono text-[10px] text-rust">
-              <span>{cleanLabel(o.path, o.path)}={formatValue(o.value)}</span>
-              <button type="button" onClick={() => p.onRemoveOverride(o.path, o.origin)} className="hover:text-bad">
-                <X className="h-2.5 w-2.5" />
-              </button>
-            </span>
-          ))}
-        </div>
-      )}
-
-      {/* Qt / Vivado 2-Column Property Grid */}
-      <div className="flex-1 overflow-y-auto bg-white">
+      <div className="min-h-0 flex-1 overflow-y-auto">
         {!groups.length ? (
-          <div className="p-3 text-[11px] text-ink-subtle">
-            {p.evaluating ? "Loading properties…" : "No editable properties."}
+          <div className="px-3 py-6 text-center text-[11.5px] text-ink-3">
+            {p.evaluating ? "Loading parameters…" : "No editable parameters for this design."}
           </div>
         ) : (
-          <table className="w-full border-collapse text-left text-[11px]">
-            <thead className="sticky top-0 z-10 bg-[#ECEFF3] text-[10.5px] font-semibold text-ink-muted">
-              <tr className="border-b border-border">
-                <th className="w-[46%] border-r border-border px-2 py-1">Property</th>
-                <th className="w-[34%] border-r border-border px-2 py-1">Value</th>
-                <th className="w-[20%] px-1.5 py-1 text-right">Δ</th>
-              </tr>
-            </thead>
-            <tbody>
-              {groups.map((g) => {
-                const isClosed = !!collapsed[g.name];
-                return [
-                  <tr
-                    key={`grp-${g.name}`}
-                    onClick={() => setCollapsed((c) => ({ ...c, [g.name]: !c[g.name] }))}
-                    className="cursor-pointer border-b border-border bg-[#E8EBF0] font-semibold text-ink select-none hover:bg-[#DFE4EC]"
-                  >
-                    <td colSpan={3} className="px-1.5 py-1">
-                      <span className="inline-flex items-center gap-1">
-                        {isClosed ? <ChevronRight className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
-                        {g.name} ({g.items.length})
-                      </span>
-                    </td>
-                  </tr>,
-                  ...(!isClosed
-                    ? g.items.map((a, idx) => {
-                        const ov = p.overrides.find((o) => o.path === a.path);
-                        const val = ov ? ov.value : a.value;
-                        const delta = shortDelta(a.impact_label);
-                        const isHl = p.highlight?.has(a.path);
-                        const isSwp = p.sweepParam === a.path;
-                        const opts = a.options ?? [];
-                        return (
-                          <tr
-                            key={a.path}
-                            className={cn(
-                              "border-b border-[#E5E7EB]",
-                              idx % 2 === 1 && "bg-[#FAFBFD]",
-                              isHl && "bg-[#FEF7E0]",
-                            )}
-                          >
-                            <td className="border-r border-[#E5E7EB] px-2 py-1 text-ink" title={a.path}>
-                              <div className="truncate">{cleanLabel(a.path, a.label)}</div>
-                            </td>
-                            <td className="border-r border-[#E5E7EB] p-0 font-mono text-[11px]">
-                              {opts.length > 0 ? (
-                                <select
-                                  aria-label={cleanLabel(a.path, a.label)}
-                                  value={String(val)}
-                                  onChange={(e) => p.onEdit(a.path, coerce(e.target.value, a.value))}
-                                  className="h-6 w-full cursor-pointer bg-transparent px-1.5 font-mono text-[11px] text-ink outline-none focus:bg-[#E8F0FE]"
-                                >
-                                  {opts.map((opt) => (
-                                    <option key={String(opt)} value={String(opt)}>
-                                      {String(opt)}
-                                    </option>
-                                  ))}
-                                </select>
-                              ) : typeof val === "boolean" ? (
-                                <label className="flex h-6 cursor-pointer items-center gap-1.5 px-1.5">
-                                  <input
-                                    type="checkbox"
-                                    checked={val}
-                                    onChange={(e) => p.onEdit(a.path, e.target.checked)}
-                                    className="h-3 w-3 accent-rust"
-                                  />
-                                  <span>{val ? "true" : "false"}</span>
-                                </label>
-                              ) : (
-                                <input
-                                  aria-label={cleanLabel(a.path, a.label)}
-                                  defaultValue={formatValue(val)}
-                                  onBlur={(e) => {
-                                    const next = coerce(e.target.value, a.value);
-                                    if (JSON.stringify(next) !== JSON.stringify(val)) p.onEdit(a.path, next);
-                                  }}
-                                  onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
-                                  className="h-6 w-full bg-transparent px-1.5 font-mono text-[11px] text-ink outline-none focus:bg-[#E8F0FE]"
-                                />
-                              )}
-                            </td>
-                            <td className="px-1 py-0.5 text-right font-mono text-[10px]">
-                              <div className="inline-flex items-center justify-end gap-1">
-                                {delta && (
-                                  <span
-                                    title={a.impact_label ?? undefined}
-                                    className={cn(delta.good ? "text-ok" : delta.bad ? "text-bad" : "text-ink-subtle")}
-                                  >
-                                    {delta.text}
-                                  </span>
-                                )}
-                                {a.sweepable !== false && (opts.length > 1 || typeof a.value === "number") && (
-                                  <button
-                                    type="button"
-                                    onClick={() => p.onSweep(a)}
-                                    title={`Sweep ${cleanLabel(a.path, a.label)}`}
-                                    className={cn(
-                                      "grid h-4 w-4 place-items-center hover:text-rust",
-                                      isSwp ? "bg-rust text-white" : "text-ink-subtle",
-                                    )}
-                                  >
-                                    <Activity className="h-2.5 w-2.5" />
-                                  </button>
-                                )}
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })
-                    : []),
-                ];
-              })}
-            </tbody>
-          </table>
+          groups.map((g) => {
+            const closed = !!collapsed[g.name];
+            return (
+              <section key={g.name} className="border-b border-rule">
+                <button
+                  type="button"
+                  onClick={() => setCollapsed((c) => ({ ...c, [g.name]: !c[g.name] }))}
+                  className="flex h-8 w-full items-center gap-1 px-3 text-left text-[11.5px] font-medium text-ink-2 hover:text-ink"
+                  aria-expanded={!closed}
+                >
+                  {closed ? <ChevronRight className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+                  {g.name}
+                  <span className="ml-1 font-normal text-ink-3">{g.items.length}</span>
+                </button>
+                {!closed && (
+                  <div className="pb-1">
+                    {g.items.map((a) => (
+                      <ParamRow
+                        key={a.path}
+                        a={a}
+                        override={nonAssertedOverrides.find((o) => o.path === a.path)}
+                        highlighted={!!p.highlight?.has(a.path)}
+                        sweeping={p.sweepParam === a.path}
+                        onEdit={p.onEdit}
+                        onSweep={p.onSweep}
+                        onReset={(o) => p.onRemoveOverride(o.path, o.origin)}
+                      />
+                    ))}
+                  </div>
+                )}
+              </section>
+            );
+          })
+        )}
+
+        {p.overrides.some((o) => o.origin === "asserted") && (
+          <section className="px-3 py-2.5">
+            <div className="mb-1.5 text-[11.5px] font-medium text-ink-2">Asserted values</div>
+            <div className="flex flex-col gap-1">
+              {p.overrides.filter((o) => o.origin === "asserted").map((o) => (
+                <div key={`a:${o.path}`} className="flex items-center justify-between gap-2 text-[11.5px]">
+                  <span className="num truncate text-ink-2" title={o.source ?? o.path}>{o.path}</span>
+                  <span className="num shrink-0 text-ink">{formatValue(o.value)}</span>
+                  <button type="button" onClick={() => p.onRemoveOverride(o.path, o.origin)} className="shrink-0 text-ink-3 hover:text-danger" title="Remove assertion">
+                    <RotateCcw className="h-3 w-3" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </section>
         )}
       </div>
+    </div>
+  );
+}
+
+function ParamRow({
+  a, override, highlighted, sweeping, onEdit, onSweep, onReset,
+}: {
+  a: Assumption;
+  override?: Override;
+  highlighted: boolean;
+  sweeping: boolean;
+  onEdit: (path: string, value: unknown) => void;
+  onSweep: (a: Assumption) => void;
+  onReset: (o: Override) => void;
+}) {
+  const val = override ? override.value : a.value;
+  const label = cleanLabel(a.path, a.label);
+  const badge = impactBadge(a);
+  const opts = a.options ?? [];
+  const numeric = typeof a.value === "number";
+  const hasRange = numeric && a.min != null && a.max != null && a.max > a.min;
+  const canSweep = a.sweepable !== false && (opts.length > 1 || numeric);
+
+  return (
+    <div
+      className={cn(
+        "group flex flex-col gap-1 px-3 py-1.5 hover:bg-shell",
+        highlighted && "bg-warn-soft hover:bg-warn-soft",
+      )}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span className={cn("min-w-0 truncate text-[12px]", override ? "font-medium text-ink" : "text-ink-2")} title={`${a.path}${a.provenance ? ` — ${a.provenance}` : ""}`}>
+          {override && <span className="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-accent align-middle" aria-label="overridden" />}
+          {label}
+        </span>
+        <div className="flex shrink-0 items-center gap-1">
+          {badge && (
+            <span
+              title={a.impact_label ?? "Sensitivity of throughput to this parameter"}
+              className={cn(
+                "num rounded px-1 text-[10.5px]",
+                badge.tone === "good" ? "bg-ok-soft text-ok" : badge.tone === "bad" ? "bg-danger-soft text-danger" : "bg-hover text-ink-3",
+              )}
+            >
+              {badge.text}
+            </span>
+          )}
+          {override && (
+            <button type="button" onClick={() => onReset(override)} className="rounded p-0.5 text-ink-3 hover:bg-hover hover:text-ink" title="Reset to preset value">
+              <RotateCcw className="h-3 w-3" />
+            </button>
+          )}
+          {canSweep && (
+            <button
+              type="button"
+              onClick={() => onSweep(a)}
+              title={`Sweep ${label}`}
+              className={cn(
+                "rounded p-0.5 transition-colors",
+                sweeping ? "bg-accent-soft text-accent" : "text-ink-3 opacity-0 group-hover:opacity-100 hover:bg-hover hover:text-ink focus:opacity-100",
+              )}
+            >
+              <Activity className="h-3 w-3" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {opts.length > 0 ? (
+        <select
+          aria-label={label}
+          value={String(val)}
+          onChange={(e) => onEdit(a.path, coerce(e.target.value, a.value))}
+          className="num h-6 w-full cursor-pointer rounded-[5px] border border-rule bg-raised px-1.5 text-[11.5px] text-ink outline-none hover:border-rule-strong focus:border-accent"
+        >
+          {opts.map((opt) => <option key={String(opt)} value={String(opt)}>{String(opt)}</option>)}
+        </select>
+      ) : typeof val === "boolean" ? (
+        <label className="flex h-6 cursor-pointer items-center gap-2 text-[11.5px] text-ink-2">
+          <input type="checkbox" checked={val} onChange={(e) => onEdit(a.path, e.target.checked)} className="h-3.5 w-3.5 accent-[var(--accent)]" />
+          <span className="num">{val ? "on" : "off"}</span>
+        </label>
+      ) : hasRange ? (
+        <RangeField a={a} value={Number(val)} onCommit={(v) => onEdit(a.path, v)} />
+      ) : (
+        <TextField a={a} value={val} label={label} onCommit={(v) => onEdit(a.path, v)} />
+      )}
+    </div>
+  );
+}
+
+function TextField({ a, value, label, onCommit }: { a: Assumption; value: unknown; label: string; onCommit: (v: unknown) => void }) {
+  const [draft, setDraft] = useState(formatValue(value));
+  useEffect(() => { setDraft(formatValue(value)); }, [value]);
+  return (
+    <div className="flex items-center gap-1.5">
+      <input
+        aria-label={label}
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={() => {
+          const next = coerce(draft, a.value);
+          if (JSON.stringify(next) !== JSON.stringify(value)) onCommit(next);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+          if (e.key === "Escape") { setDraft(formatValue(value)); (e.target as HTMLInputElement).blur(); }
+        }}
+        className="num h-6 w-full rounded-[5px] border border-rule bg-raised px-1.5 text-[11.5px] text-ink outline-none hover:border-rule-strong focus:border-accent"
+      />
+      {a.unit && <span className="shrink-0 text-[11px] text-ink-3">{a.unit}</span>}
+    </div>
+  );
+}
+
+function RangeField({ a, value, onCommit }: { a: Assumption; value: number; onCommit: (v: number) => void }) {
+  const min = a.min!;
+  const max = a.max!;
+  const isInt = Number.isInteger(value) && Number.isInteger(min) && Number.isInteger(max);
+  const step = isInt ? 1 : Number(((max - min) / 100).toPrecision(2));
+  const [draft, setDraft] = useState(value);
+  useEffect(() => { setDraft(value); }, [value]);
+  const commit = (v: number) => {
+    const clamped = Math.min(max, Math.max(min, isInt ? Math.round(v) : v));
+    if (Number.isFinite(clamped) && clamped !== value) onCommit(clamped);
+  };
+  return (
+    <div className="flex items-center gap-2">
+      <input
+        type="range"
+        aria-label={a.label}
+        min={min}
+        max={max}
+        step={step}
+        value={Number.isFinite(draft) ? draft : min}
+        onChange={(e) => setDraft(Number(e.target.value))}
+        onPointerUp={() => commit(draft)}
+        onKeyUp={() => commit(draft)}
+        onBlur={() => commit(draft)}
+        className="h-1 min-w-0 flex-1 cursor-pointer accent-[var(--accent)]"
+      />
+      <input
+        aria-label={`${a.label} value`}
+        value={Number.isFinite(draft) ? String(draft) : ""}
+        onChange={(e) => setDraft(Number(e.target.value))}
+        onBlur={() => commit(draft)}
+        onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
+        className="num h-6 w-16 shrink-0 rounded-[5px] border border-rule bg-raised px-1.5 text-right text-[11.5px] text-ink outline-none hover:border-rule-strong focus:border-accent"
+      />
+      {a.unit && <span className="shrink-0 text-[11px] text-ink-3">{a.unit}</span>}
     </div>
   );
 }

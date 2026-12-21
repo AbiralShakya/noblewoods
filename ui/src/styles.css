@@ -1,27 +1,110 @@
 @import "tailwindcss";
 
-@theme {
-  /* Classic Desktop EDA Workstation (Vivado / Cadence / Perfetto) */
-  --color-canvas: #E4E7EC;
-  --color-canvas-subtle: #EDF0F4;
-  --color-surface: #FFFFFF;
-  --color-surface-soft: #F7F8FA;
-  --color-surface-tint: #E8F0FE;
-  --color-border: #C4CCD6;
-  --color-border-strong: #9AA5B4;
-  --color-ink: #111827;
-  --color-ink-muted: #374151;
-  --color-ink-subtle: #6B7280;
-  --color-rust: #0B57D0;
-  --color-rust-hover: #0842A0;
-  --color-rust-soft: #E8F0FE;
-  --color-rust-border: #A8C7FA;
-  --color-ok: #137333;
-  --color-ok-soft: #E6F4EA;
-  --color-warn: #B06000;
-  --color-warn-soft: #FEF7E0;
-  --color-bad: #C5221F;
-  --color-bad-soft: #FCE8E6;
+/* Dark mode follows the [data-theme="dark"] attribute App sets on <html>. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/* ---------------------------------------------------------------------------
+ * VLSR design tokens — calm, high-density trace-viewer workbench.
+ * Raw tokens live on :root / [data-theme="dark"]; Tailwind utilities read them
+ * through `@theme inline` so every class (bg-shell, text-ink-2, border-rule…)
+ * flips with the theme without a dark: variant.
+ * ------------------------------------------------------------------------- */
+:root {
+  color-scheme: light;
+  --bg: #ffffff;
+  --shell: #f6f7f9;
+  --raised: #ffffff;
+  --hover: #eef0f3;
+  --rule: #e3e6ea;
+  --rule-strong: #cfd4da;
+  --ink: #1d2025;
+  --ink-2: #565c66;
+  --ink-3: #8b919a;
+  --accent: #1a73e8;
+  --accent-strong: #1765cc;
+  --accent-soft: #e8f0fe;
+  --danger: #c5221f;
+  --danger-soft: #fce8e6;
+  --warn: #b06000;
+  --warn-soft: #fef7e0;
+  --ok: #137333;
+  --ok-soft: #e6f4ea;
+
+  /* Categorical data-viz palette */
+  --s1: #257de0;
+  --s2: #f47230;
+  --s3: #00b894;
+  --s4: #f2a600;
+  --s5: #ee7fac;
+  --s6: #008a17;
+  --s7: #6a4ce2;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #16181b;
+  --shell: #1d2024;
+  --raised: #202328;
+  --hover: #272b31;
+  --rule: #2c3037;
+  --rule-strong: #3a3f47;
+  --ink: #e6e8eb;
+  --ink-2: #a5abb4;
+  --ink-3: #737a84;
+  --accent: #8ab4f8;
+  --accent-strong: #aecbfa;
+  --accent-soft: #1d2a3d;
+  --danger: #f28b82;
+  --danger-soft: #3a2020;
+  --warn: #fdd663;
+  --warn-soft: #342c16;
+  --ok: #81c995;
+  --ok-soft: #1b3324;
+
+  --s1: #5b9cf0;
+  --s2: #f68a52;
+  --s3: #2fd1ab;
+  --s4: #f5bb2e;
+  --s5: #f29bbf;
+  --s6: #3fb551;
+  --s7: #9580ee;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-shell: var(--shell);
+  --color-raised: var(--raised);
+  --color-hover: var(--hover);
+  --color-rule: var(--rule);
+  --color-rule-strong: var(--rule-strong);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-accent: var(--accent);
+  --color-accent-strong: var(--accent-strong);
+  --color-accent-soft: var(--accent-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-soft);
+
+  /* Legacy aliases still used by HardwareStage3D (owned elsewhere). */
+  --color-canvas: var(--shell);
+  --color-canvas-subtle: var(--hover);
+  --color-surface: var(--raised);
+  --color-surface-soft: var(--shell);
+  --color-border: var(--rule);
+  --color-border-strong: var(--rule-strong);
+  --color-ink-muted: var(--ink-2);
+  --color-ink-subtle: var(--ink-3);
+  --color-rust: var(--accent);
+  --color-rust-hover: var(--accent-strong);
+  --color-rust-soft: var(--accent-soft);
+  --color-rust-border: var(--rule-strong);
+  --color-bad: var(--danger);
+  --color-bad-soft: var(--danger-soft);
 
   --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -31,44 +114,72 @@
   html, body, #root {
     height: 100%;
     margin: 0;
-    background-color: var(--color-canvas);
-    color: var(--color-ink);
+    background-color: var(--bg);
+    color: var(--ink);
     font-family: var(--font-sans);
     font-size: 12px;
+    line-height: 1.45;
     -webkit-font-smoothing: antialiased;
+    font-feature-settings: "cv11", "ss01";
+  }
+  *, ::before, ::after {
+    border-color: var(--rule);
+  }
+  ::selection {
+    background: var(--accent-soft);
+  }
+  input, textarea, select {
+    color: inherit;
   }
 }
 
-/* Classic Qt / Vivado / Perfetto indeterminate horizontal progress sweep */
-@keyframes edaProgressSweep {
+@layer utilities {
+  .num {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum";
+  }
+  .hairline {
+    border-color: var(--rule);
+  }
+}
+
+/* Subtle indeterminate linear progress */
+@keyframes vlsrProgress {
   0% { transform: translateX(-100%); }
-  100% { transform: translateX(350%); }
+  100% { transform: translateX(340%); }
 }
-
-.eda-progress-indeterminate {
+.vlsr-progress {
   width: 30%;
-  animation: edaProgressSweep 1.15s linear infinite;
+  animation: vlsrProgress 1.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
-
 @media (prefers-reduced-motion: reduce) {
-  .eda-progress-indeterminate {
+  .vlsr-progress {
     animation: none !important;
     width: 100%;
-    opacity: 0.5;
+    opacity: 0.45;
   }
 }
 
-/* Classic square EDA scrollbars */
+/* Quiet scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--rule-strong) transparent;
+}
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
 ::-webkit-scrollbar-track {
-  background: #F1F3F6;
+  background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #B8C0CC;
+  background: var(--rule-strong);
+  border-radius: 4px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #8D98A8;
+  background: var(--ink-3);
+  background-clip: padding-box;
 }

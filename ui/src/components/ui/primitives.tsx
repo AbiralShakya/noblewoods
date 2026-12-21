@@ -9,34 +9,36 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
-/** Classic Perfetto / Vivado 2px indeterminate horizontal progress bar. */
-export function EdaProgressBar({ active, className }: { active: boolean; className?: string }) {
+/** 2px indeterminate linear indicator. Renders an empty hairline-height slot when idle so layout never jumps. */
+export function LinearProgress({ active, className }: { active: boolean; className?: string }) {
   return (
-    <div className={cn("h-[2px] w-full overflow-hidden bg-transparent", active && "bg-[#D2E3FC]", className)} aria-hidden={!active}>
-      {active && <div className="eda-progress-indeterminate h-full bg-[#0B57D0]" />}
+    <div
+      className={cn("relative h-[2px] w-full shrink-0 overflow-hidden", active && "bg-accent-soft", className)}
+      role={active ? "progressbar" : undefined}
+      aria-hidden={!active}
+      aria-busy={active || undefined}
+    >
+      {active && <div className="vlsr-progress h-full bg-accent" />}
     </div>
   );
 }
 
-/** Classic Vivado / Qt inline progress dialog box for empty loading panes. */
-export function EdaBusyPane({
-  title,
-  subtitle,
-  className,
-}: {
-  title: string;
-  subtitle?: string;
-  className?: string;
-}) {
+/** Quiet centered loading state for empty panes. */
+export function BusyPane({ title, subtitle, className }: { title: string; subtitle?: string; className?: string }) {
   return (
-    <div className={cn("flex w-[320px] max-w-full flex-col gap-2 border border-border-strong bg-[#F7F8FA] p-3.5 text-left", className)} role="status" aria-live="polite">
-      <div className="text-[11.5px] font-semibold text-ink">{title}</div>
-      <div className="h-2.5 w-full overflow-hidden border border-border-strong bg-white">
-        <div className="eda-progress-indeterminate h-full bg-[#0B57D0]" />
+    <div className={cn("flex w-[280px] max-w-full flex-col gap-2 text-left", className)} role="status" aria-live="polite">
+      <div className="text-[12px] font-medium text-ink">{title}</div>
+      <div className="h-[2px] w-full overflow-hidden rounded-full bg-accent-soft">
+        <div className="vlsr-progress h-full bg-accent" />
       </div>
-      {subtitle && <div className="font-mono text-[10px] text-ink-subtle">{subtitle}</div>}
+      {subtitle && <div className="text-[11px] text-ink-3">{subtitle}</div>}
     </div>
   );
+}
+
+/** Neutral empty-state line used inside panes. */
+export function EmptyNote({ children, className }: { children: ReactNode; className?: string }) {
+  return <div className={cn("px-4 py-8 text-center text-[12px] text-ink-3", className)}>{children}</div>;
 }
 
 type BtnVariant = "default" | "primary" | "ghost" | "active";
@@ -53,14 +55,15 @@ export function Button({
     <button
       type={type}
       className={cn(
-        "inline-flex shrink-0 items-center justify-center gap-1.5 font-sans font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-rust disabled:pointer-events-none disabled:opacity-45",
-        size === "sm" && "h-6 px-2 text-[11px]",
-        size === "md" && "h-7 px-2.5 text-[11.5px]",
-        size === "icon" && "h-6 w-6 p-0",
-        variant === "default" && "border border-border-strong bg-[#F3F4F6] text-ink hover:bg-white",
-        variant === "primary" && "border border-rust-hover bg-rust text-white hover:bg-rust-hover",
-        variant === "active" && "border border-rust bg-rust-soft text-rust font-semibold",
-        variant === "ghost" && "border border-transparent text-ink-muted hover:border-border-strong hover:bg-white hover:text-ink",
+        "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-[5px] font-sans font-medium whitespace-nowrap transition-colors",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 disabled:pointer-events-none disabled:opacity-45",
+        size === "sm" && "h-6 px-2 text-[11.5px]",
+        size === "md" && "h-7 px-2.5 text-[12px]",
+        size === "icon" && "h-7 w-7 p-0",
+        variant === "default" && "border border-rule-strong bg-raised text-ink hover:bg-hover",
+        variant === "primary" && "border border-transparent bg-accent text-white hover:bg-accent-strong dark:text-[#0d1b2e]",
+        variant === "active" && "border border-transparent bg-accent-soft text-accent",
+        variant === "ghost" && "border border-transparent text-ink-2 hover:bg-hover hover:text-ink",
         className,
       )}
       {...props}
@@ -72,11 +75,97 @@ export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElem
   return (
     <input
       className={cn(
-        "h-7 w-full border border-border-strong bg-white px-2 text-[11.5px] text-ink placeholder:text-ink-subtle outline-none focus:border-rust",
+        "h-7 w-full rounded-[5px] border border-rule-strong bg-raised px-2 text-[12px] text-ink placeholder:text-ink-3 outline-none",
+        "focus:border-accent focus:ring-2 focus:ring-accent/20",
         className,
       )}
       {...props}
     />
+  );
+}
+
+/** Compact segmented control (e.g. Compare | Inspect, Decode | Prefill). */
+export function Segmented<T extends string | number>({
+  value,
+  onChange,
+  options,
+  ariaLabel,
+  className,
+  mono,
+}: {
+  value: T;
+  onChange: (v: T) => void;
+  options: Array<{ value: T; label: ReactNode; title?: string }>;
+  ariaLabel?: string;
+  className?: string;
+  mono?: boolean;
+}) {
+  return (
+    <div role="radiogroup" aria-label={ariaLabel} className={cn("inline-flex h-6 items-center rounded-[5px] border border-rule bg-shell p-px", className)}>
+      {options.map((o) => {
+        const active = o.value === value;
+        return (
+          <button
+            key={String(o.value)}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            title={o.title}
+            onClick={() => onChange(o.value)}
+            className={cn(
+              "h-full rounded-[4px] px-2 text-[11.5px] transition-colors",
+              mono && "num text-[11px]",
+              active ? "bg-raised font-medium text-ink shadow-[0_0_0_1px_var(--rule-strong)]" : "text-ink-2 hover:text-ink",
+            )}
+          >
+            {o.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Clean underline tab strip. */
+export function UnderlineTabs<T extends string>({
+  value,
+  onChange,
+  tabs,
+  ariaLabel,
+  className,
+  right,
+}: {
+  value: T;
+  onChange: (v: T) => void;
+  tabs: Array<{ id: T; label: ReactNode }>;
+  ariaLabel?: string;
+  className?: string;
+  right?: ReactNode;
+}) {
+  return (
+    <div className={cn("flex h-9 shrink-0 items-stretch justify-between gap-3 border-b border-rule bg-bg px-3", className)}>
+      <nav role="tablist" aria-label={ariaLabel} className="-mb-px flex min-w-0 items-stretch gap-4 overflow-x-auto">
+        {tabs.map((t) => {
+          const active = t.id === value;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => onChange(t.id)}
+              className={cn(
+                "shrink-0 border-b-2 px-0.5 text-[12px] whitespace-nowrap transition-colors",
+                active ? "border-accent font-medium text-ink" : "border-transparent text-ink-2 hover:text-ink",
+              )}
+            >
+              {t.label}
+            </button>
+          );
+        })}
+      </nav>
+      {right && <div className="flex shrink-0 items-center gap-2">{right}</div>}
+    </div>
   );
 }
 
@@ -92,7 +181,7 @@ export interface MenuGroup {
   options: MenuOption[];
 }
 
-/** Sharp rectangular desktop combobox (Qt / Vivado style). */
+/** Searchable popover select. */
 export function MenuSelect({
   value,
   onChange,
@@ -107,6 +196,7 @@ export function MenuSelect({
   className,
   searchable,
   align = "start",
+  triggerLabel,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -121,6 +211,8 @@ export function MenuSelect({
   className?: string;
   searchable?: boolean;
   align?: "start" | "end";
+  /** Overrides the trigger text (e.g. "+ Add chip" action menus). */
+  triggerLabel?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -157,74 +249,64 @@ export function MenuSelect({
           disabled={isDisabled}
           aria-label={ariaLabel}
           className={cn(
-            "inline-flex h-6 items-center justify-between gap-2 border border-border-strong bg-white px-2 text-[11px] text-ink hover:border-rust disabled:opacity-65",
+            "inline-flex h-6 min-w-0 items-center justify-between gap-1.5 rounded-[5px] border border-rule bg-raised px-2 text-[11.5px] text-ink",
+            "hover:border-rule-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30 disabled:opacity-60",
+            open && "border-accent",
             className,
           )}
         >
-          <span className="truncate">{selected?.label ?? (loading ? loadingText : (value || placeholder))}</span>
-          <ChevronDown className={cn("h-3 w-3 shrink-0 text-ink-subtle", open && "rotate-180 text-rust")} />
+          <span className="truncate">{triggerLabel ?? selected?.label ?? (loading ? loadingText : (value || placeholder))}</span>
+          <ChevronDown className={cn("h-3 w-3 shrink-0 text-ink-3 transition-transform", open && "rotate-180")} />
         </button>
       </RadixPopover.Trigger>
       <RadixPopover.Portal>
         <RadixPopover.Content
           align={align}
-          sideOffset={2}
-          className="z-50 w-[min(88vw,290px)] border border-border-strong bg-white text-ink shadow-md outline-none"
+          sideOffset={4}
+          className="z-50 w-[min(88vw,300px)] overflow-hidden rounded-md border border-rule bg-raised text-ink shadow-[0_8px_24px_rgba(0,0,0,0.12)] outline-none"
         >
           {showSearch && (
-            <div className="relative border-b border-border bg-[#F3F4F6] p-1">
-              <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3 w-3 -translate-y-1/2 text-ink-subtle" />
+            <div className="relative border-b border-rule p-1.5">
+              <Search className="pointer-events-none absolute top-1/2 left-3.5 h-3 w-3 -translate-y-1/2 text-ink-3" />
               <input
                 autoFocus
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Filter…"
-                className="h-6 w-full border border-border-strong bg-white pr-2 pl-6 text-[11px] text-ink outline-none focus:border-rust"
+                className="h-7 w-full rounded-[5px] border border-rule bg-bg pr-2 pl-7 text-[12px] text-ink outline-none focus:border-accent"
               />
             </div>
           )}
-          <div className="max-h-[280px] overflow-y-auto">
+          <div className="max-h-[300px] overflow-y-auto py-1">
             {loading && allOptions.length === 0 ? (
-              <div className="px-2.5 py-3 text-center text-[11px] text-ink-subtle">{loadingText}</div>
+              <div className="px-3 py-3 text-center text-[11.5px] text-ink-3">{loadingText}</div>
             ) : filteredGroups.length === 0 ? (
-              <div className="px-2.5 py-3 text-center text-[11px] text-ink-subtle">
-                {query.trim() ? "No matches" : emptyText}
-              </div>
+              <div className="px-3 py-3 text-center text-[11.5px] text-ink-3">{query.trim() ? "No matches" : emptyText}</div>
             ) : (
               filteredGroups.map((g, gi) => (
-                <div key={g.label || gi} className={cn(gi > 0 && "border-t border-border")}>
-                  {g.label && (
-                    <div className="bg-[#EDF0F4] px-2 py-0.5 text-[10px] font-semibold text-ink-muted">
-                      {g.label}
-                    </div>
-                  )}
-                  <div className="flex flex-col">
-                    {g.options.map((opt) => {
-                      const active = opt.value === value;
-                      return (
-                        <button
-                          key={opt.value}
-                          type="button"
-                          disabled={opt.disabled}
-                          onClick={() => { if (!opt.disabled) { onChange(opt.value); setOpen(false); } }}
-                          className={cn(
-                            "flex w-full items-center justify-between gap-2 px-2 py-1 text-left text-[11px]",
-                            opt.disabled
-                              ? "cursor-not-allowed text-ink-subtle opacity-55"
-                              : active
-                                ? "bg-rust font-medium text-white"
-                                : "text-ink hover:bg-[#E8F0FE]",
-                          )}
-                        >
-                          <div className="min-w-0">
-                            <div className="truncate">{opt.label}</div>
-                            {opt.sub && <div className={cn("truncate font-mono text-[9.5px]", active ? "text-blue-100" : "text-ink-subtle")}>{opt.sub}</div>}
-                          </div>
-                          {active && <Check className="h-3 w-3 shrink-0" />}
-                        </button>
-                      );
-                    })}
-                  </div>
+                <div key={g.label || gi} className={cn(gi > 0 && "mt-1 border-t border-rule pt-1")}>
+                  {g.label && <div className="px-3 pt-1 pb-0.5 text-[10.5px] font-medium text-ink-3">{g.label}</div>}
+                  {g.options.map((opt) => {
+                    const active = opt.value === value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        disabled={opt.disabled}
+                        onClick={() => { if (!opt.disabled) { onChange(opt.value); setOpen(false); } }}
+                        className={cn(
+                          "flex w-full items-center justify-between gap-2 px-3 py-1 text-left text-[12px]",
+                          opt.disabled ? "cursor-not-allowed text-ink-3 opacity-60" : active ? "bg-accent-soft text-accent" : "text-ink hover:bg-hover",
+                        )}
+                      >
+                        <div className="min-w-0">
+                          <div className="truncate">{opt.label}</div>
+                          {opt.sub && <div className="truncate text-[10.5px] text-ink-3">{opt.sub}</div>}
+                        </div>
+                        {active && <Check className="h-3 w-3 shrink-0" />}
+                      </button>
+                    );
+                  })}
                 </div>
               ))
             )}
@@ -241,12 +323,14 @@ export function UiPopover({
   open,
   onOpenChange,
   children,
+  width = "w-64",
 }: {
   trigger: ReactNode;
   title?: string;
   open?: boolean;
   onOpenChange?: (v: boolean) => void;
   children: ReactNode;
+  width?: string;
 }) {
   return (
     <RadixPopover.Root open={open} onOpenChange={onOpenChange}>
@@ -254,11 +338,11 @@ export function UiPopover({
       <RadixPopover.Portal>
         <RadixPopover.Content
           align="end"
-          sideOffset={2}
-          className="z-50 w-64 border border-border-strong bg-white text-ink shadow-md outline-none"
+          sideOffset={4}
+          className={cn("z-50 overflow-hidden rounded-md border border-rule bg-raised text-ink shadow-[0_8px_24px_rgba(0,0,0,0.12)] outline-none", width)}
         >
-          {title && <div className="border-b border-border bg-[#E4E7EC] px-2.5 py-1 text-[11px] font-semibold text-ink">{title}</div>}
-          <div className="flex flex-col gap-2 p-2.5">{children}</div>
+          {title && <div className="border-b border-rule px-3 py-2 text-[12px] font-medium text-ink">{title}</div>}
+          <div className="flex flex-col gap-2 p-3">{children}</div>
         </RadixPopover.Content>
       </RadixPopover.Portal>
     </RadixPopover.Root>
@@ -271,32 +355,51 @@ export function UiDialog({
   title,
   description,
   children,
+  width = "w-[min(92vw,560px)]",
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
   title: string;
   description?: string;
   children: ReactNode;
+  width?: string;
 }) {
   return (
     <RadixDialog.Root open={open} onOpenChange={onOpenChange}>
       <RadixDialog.Portal>
-        <RadixDialog.Overlay className="fixed inset-0 z-50 bg-black/30" />
-        <RadixDialog.Content className="fixed top-1/2 left-1/2 z-50 w-[min(92vw,560px)] -translate-x-1/2 -translate-y-1/2 border border-border-strong bg-[#F3F4F6] shadow-xl outline-none">
-          <div className="flex items-center justify-between border-b border-border bg-[#DCE1E8] px-3 py-1.5">
-            <RadixDialog.Title className="text-[12px] font-semibold text-ink">{title}</RadixDialog.Title>
-            <RadixDialog.Close className="p-0.5 text-ink-muted hover:bg-white hover:text-ink">
+        <RadixDialog.Overlay className="fixed inset-0 z-50 bg-black/25 dark:bg-black/50" />
+        <RadixDialog.Content
+          className={cn(
+            "fixed top-1/2 left-1/2 z-50 -translate-x-1/2 -translate-y-1/2 rounded-lg border border-rule bg-raised text-ink shadow-[0_16px_48px_rgba(0,0,0,0.18)] outline-none",
+            width,
+          )}
+        >
+          <div className="flex items-start justify-between gap-3 border-b border-rule px-4 py-3">
+            <div className="min-w-0">
+              <RadixDialog.Title className="text-[13px] font-semibold text-ink">{title}</RadixDialog.Title>
+              {description ? (
+                <RadixDialog.Description className="mt-0.5 text-[11.5px] text-ink-2">{description}</RadixDialog.Description>
+              ) : (
+                <RadixDialog.Description className="sr-only">{title}</RadixDialog.Description>
+              )}
+            </div>
+            <RadixDialog.Close className="rounded p-1 text-ink-3 hover:bg-hover hover:text-ink" aria-label="Close">
               <X className="h-3.5 w-3.5" />
             </RadixDialog.Close>
           </div>
-          {description && (
-            <RadixDialog.Description className="border-b border-border bg-white px-3 py-1.5 text-[11px] text-ink-muted">
-              {description}
-            </RadixDialog.Description>
-          )}
-          <div className="p-3">{children}</div>
+          <div className="p-4">{children}</div>
         </RadixDialog.Content>
       </RadixDialog.Portal>
     </RadixDialog.Root>
+  );
+}
+
+/** Small uppercase-free section label used in rails and panes. */
+export function SectionLabel({ children, right, className }: { children: ReactNode; right?: ReactNode; className?: string }) {
+  return (
+    <div className={cn("flex items-center justify-between gap-2 text-[11px] font-medium text-ink-3", className)}>
+      <span>{children}</span>
+      {right}
+    </div>
   );
 }

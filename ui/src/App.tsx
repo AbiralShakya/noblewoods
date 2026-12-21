@@ -8,15 +8,15 @@ import type {
 import type { Override } from "./config";
 import { applyOverrides, decodeShare, encodeShare, readPath, setPath } from "./config";
 import { copyText, useLocalStorage } from "./util";
-import { InspectorSubBar, TopBar } from "./components/TopBar";
+import { CompareStrip, InspectStrip, TopBar } from "./components/TopBar";
 import { FrontierView, type CompareLens } from "./components/FrontierView";
 import { parseCanvasIntent, type MetricDef, type MetricId } from "./canvasPrompt";
 import { ControlsCard } from "./components/LeftRail";
 import { MetricsStrip } from "./components/Kpis";
 import { BranchStrip, ErrorBanner, RefusalBanner, UnmodeledBanner } from "./components/Banners";
-import { PrimaryStage, type StageTab } from "./components/PrimaryStage";
+import { PrimaryStage, VALID_STAGE_TABS, type StageTab } from "./components/PrimaryStage";
 import { AttachModal } from "./components/AttachModal";
-import { Button, EdaProgressBar, UiDialog } from "./components/ui/primitives";
+import { Button, LinearProgress, UiDialog } from "./components/ui/primitives";
 
 interface Baseline { yaml: string; result: EvaluateResponse }
 type SweepSpec = { param: string; values: Array<number | string> } | null;
@@ -102,6 +102,53 @@ export function App() {
       { chips: fChips, model: fModel, phase: fPhase, context: fContext, lens: fLens, yMetric, pinnedMetrics },
     ]);
   }, [fChips, fModel, fPhase, fContext, fLens, yMetric, pinnedMetrics]);
+  // Latest snapshot callback for long-lived listeners (the SSE stream) without re-subscribing on every canvas change.
+  const pushCanvasSnapshotRef = useRef(pushCanvasSnapshot);
+  pushCanvasSnapshotRef.current = pushCanvasSnapshot;
+
+  // ---------- live MCP → UI bridge (one persistent SSE connection) ----------
+  useEffect(() => {
+    if (typeof EventSource === "undefined") return;
+    const es = new EventSource("/api/ui/events");
+    es.addEventListener("ui_command", (e) => {
+      let cmd: Record<string, unknown>;
+      try { cmd = JSON.parse((e as MessageEvent<string>).data); } catch { return; }
+      const action = cmd.action as string;
+      if (action === "inspect") {
+        if (typeof cmd.config_yaml === "string") {
+          setBaseYaml(cmd.config_yaml);
+          setOverrides([]);
+          setFieldOrigins({});
+          setView("single");
+          setEvalError(null);
+        }
+        if (typeof cmd.stage_tab === "string" && (VALID_STAGE_TABS as string[]).includes(cmd.stage_tab)) {
+          setStageTab(cmd.stage_tab as StageTab);
+        }
+        const sw = cmd.sweep as { param?: string; values?: unknown[] } | undefined;
+        if (sw?.param && Array.isArray(sw.values) && sw.values.length) {
+          setSweepSpec({ param: sw.param, values: sw.values as Array<number | string> });
+        }
+      } else if (action === "compare") {
+        pushCanvasSnapshotRef.current();
+        setView("compare");
+        const chips = cmd.chips as string[] | undefined;
+        if (Array.isArray(chips) && chips.length) setFChips(chips);
+        if (typeof cmd.model === "string") setFModel(cmd.model);
+        if (typeof cmd.phase === "string") setFPhase(cmd.phase);
+        if (typeof cmd.context === "number") setFContext(cmd.context);
+        const lens = cmd.lens as string | undefined;
+        if (lens === "performance" || lens === "area" || lens === "power_thermal" || lens === "memory") setFLens(lens);
+        else if (lens === "power" || lens === "thermal") setFLens("power_thermal");
+        if (typeof cmd.y_metric === "string") setYMetric(cmd.y_metric as MetricId);
+        const cc = cmd.custom_chip as { name?: string; yaml?: string } | null | undefined;
+        if (cc?.name && cc?.yaml) setCustomChip({ name: cc.name, yaml: cc.yaml });
+        else if (cmd.custom_chip === null) setCustomChip(null);
+      }
+    });
+    return () => { es.close(); };
+    // One persistent SSE connection for the app's lifetime: handlers read live state via refs / stable setters.
+  }, []);
 
   const undoCanvas = useCallback(() => {
     setCanvasHistory((h) => {
@@ -442,12 +489,32 @@ export function App() {
     if (!q) return;
 
     // First try incremental conversational canvas mutations (add/remove chips, pin derived metrics, evolve workload)
-    const intent = parseCanvasIntent(q, presets?.hardware_presets ?? [], presets?.models ?? []);
-    if (intent.handled) {
+    const intent = parseCanvasIntent(q, presets?.hardware_presets ?? [], presets?.models ?? [], {
+      chips: fChips,
+      model: fModel,
+      phase: fPhase,
+      context: fContext,
+      lens: fLens,
+      yMetric,
+      pinnedMetrics,
+    });
+    // Chips the prompt asked for that are genuinely new to the canvas.
+    const netAdded = (intent.addChips ?? []).filter((c) => !fChips.includes(c));
+    // A prompt that changes nothing on the canvas but names concepts no design matched is better
+    // served by the backend compiler than by a misleading "nothing to do" toast.
+    const deferToCompiler = intent.handled && !intent.resetCanvas && intent.noop === true && (intent.unmatched?.length ?? 0) > 0;
+    if (intent.handled && !deferToCompiler) {
       if (intent.resetCanvas) {
         resetCanvas();
         setView("compare");
         setPrompt("");
+        return;
+      }
+      if (intent.noop) {
+        // Honest no-op: say what's already on the canvas instead of claiming designs were added.
+        setView("compare");
+        setPrompt("");
+        toast(intent.summary || "Canvas already matches this request");
         return;
       }
       pushCanvasSnapshot();
@@ -459,7 +526,7 @@ export function App() {
         setView("compare");
       } else {
         if (intent.addChips?.length) {
-          setFChips((prev) => [...prev, ...intent.addChips!.filter((c) => !prev.includes(c))]);
+          if (netAdded.length) setFChips((prev) => [...prev, ...netAdded.filter((c) => !prev.includes(c))]);
           setView("compare");
         }
         if (intent.removeChips?.length) {
@@ -473,7 +540,7 @@ export function App() {
       if (intent.setModel) setFModel(intent.setModel);
       if (intent.setPhase) setFPhase(intent.setPhase);
       if (intent.setContext) setFContext(intent.setContext);
-      if (intent.setLens) { setFLens(intent.setLens === "power_thermal" ? "power_thermal" : intent.setLens); setView("compare"); }
+      if (intent.setLens) { setFLens(intent.setLens); setView("compare"); }
       if (intent.pinMetrics?.length) {
         setPinnedMetrics((prev) => [...prev, ...intent.pinMetrics!.filter((m) => !prev.includes(m))]);
         setView("compare");
@@ -686,45 +753,104 @@ export function App() {
   const baseHw = String(readPath(effectiveYaml, "hardware.extends") ?? "");
   const baseModel = String(readPath(effectiveYaml, "workload.model") ?? "");
   const unmodeled: Array<UnmodeledConstraint | string> = compileInfo?.unmodeled_constraints ?? [];
-  const busy = evaluating || frontierLoading;
+  const numAt = (path: string): number | null => {
+    const v = readPath(effectiveYaml, path);
+    const n = typeof v === "number" ? v : typeof v === "string" && v.trim() ? Number(v) : NaN;
+    return Number.isFinite(n) ? n : null;
+  };
+  const iPhase = String(readPath(effectiveYaml, "workload.phase") ?? "decode");
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-canvas text-ink">
+    <div className="flex h-screen flex-col overflow-hidden bg-bg text-ink">
       <TopBar
         health={health}
-        onAttach={() => setAttachOpen(true)}
-        showPin={view === "single"}
-        pinned={!!baseline}
-        onPin={togglePin}
-        onShare={share}
-        onCopyCli={copyCli}
-        onOpenConfig={() => { setConfigDraft(effectiveYaml); setConfigOpen(true); }}
-        settings={settings}
-        setSettings={setSettings}
         view={view}
         onChangeView={setView}
+        onBrand={() => setView("compare")}
+        prompt={prompt}
+        setPrompt={setPrompt}
+        onRunPrompt={() => void runPrompt()}
+        compiling={compiling}
+        promptRef={promptRef}
+        onAttach={() => setAttachOpen(true)}
+        settings={settings}
+        setSettings={setSettings}
       />
-      <EdaProgressBar active={busy || compiling} />
+
+      {view === "compare" ? (
+        <CompareStrip
+          models={presets?.models ?? []}
+          model={fModel}
+          onChangeModel={(m) => { pushCanvasSnapshot(); setFModel(m); }}
+          phase={fPhase}
+          onChangePhase={(ph) => { pushCanvasSnapshot(); setFPhase(ph); }}
+          context={fContext}
+          onChangeContext={(c) => { pushCanvasSnapshot(); setFContext(c); }}
+          presets={presets?.hardware_presets ?? []}
+          activeChips={fChips}
+          onAddChip={(id) => {
+            pushCanvasSnapshot();
+            setFChips((prev) => (prev.includes(id) ? prev : [...prev, id]));
+          }}
+          yMetric={yMetric}
+          onChangeYMetric={(id) => { pushCanvasSnapshot(); setYMetric(id); setFLens("performance"); }}
+          pinnedMetrics={pinnedMetrics}
+          customMetrics={customMetrics}
+          onPinMetric={(mid) => {
+            pushCanvasSnapshot();
+            setPinnedMetrics((prev) => (prev.includes(mid) ? prev : [...prev, mid]));
+          }}
+          onUnpinMetric={(mid) => {
+            pushCanvasSnapshot();
+            setPinnedMetrics((prev) => prev.filter((m) => m !== mid));
+          }}
+          onAddFormula={(m) => {
+            pushCanvasSnapshot();
+            setCustomMetrics((prev) => (prev.some((x) => x.id === m.id) ? prev : [...prev, m]));
+            setPinnedMetrics((prev) => (prev.includes(m.id) ? prev : [...prev, m.id]));
+            setYMetric(m.id);
+            setFLens("performance");
+          }}
+          canUndo={canvasHistory.length > 0}
+          onUndo={undoCanvas}
+          canReset={isCanvasModified}
+          onReset={resetCanvas}
+          loading={frontierLoading}
+        />
+      ) : (
+        <InspectStrip
+          presets={presets}
+          baseHardware={baseHw}
+          baseModel={baseModel}
+          onBaseHardware={(id) => { onBaseHardware(id); setView("single"); }}
+          onBaseModel={(id) => { onBaseModel(id); setFModel(id); }}
+          phase={iPhase}
+          batch={numAt("workload.batch")}
+          context={numAt("workload.context")}
+          tp={numAt("workload.parallelism.tp")}
+          pp={numAt("workload.parallelism.pp")}
+          onEdit={(path, v) => setOverride(path, v, "clicked")}
+          pinned={!!baseline}
+          canPin={!!result && result.feasible !== false && !evaluating}
+          onPin={togglePin}
+          onShare={() => void share()}
+          onCopyCli={() => void copyCli()}
+          onOpenConfig={() => { setConfigDraft(effectiveYaml); setConfigOpen(true); }}
+        />
+      )}
+      <LinearProgress active={compiling} />
 
       <main className="flex min-h-0 w-full flex-1 flex-col overflow-hidden">
-        {bootError && (
-          <div className="border-b border-border bg-white p-2">
-            <ErrorBanner message={bootError} onRetry={() => window.location.reload()} />
-          </div>
-        )}
+        {bootError && <ErrorBanner message={bootError} onRetry={() => window.location.reload()} />}
 
         {view === "compare" && (
           <FrontierView
             data={frontierMatches ? frontierData : null}
             loading={frontierLoading || !frontierMatches}
             error={frontierError}
-            models={presets?.models ?? []}
-            presets={presets?.hardware_presets ?? []}
+            phase={fPhase}
+            context={fContext}
             activeChips={fChips}
-            onAddChip={(id) => {
-              pushCanvasSnapshot();
-              setFChips((prev) => (prev.includes(id) ? prev : [...prev, id]));
-            }}
             onRemoveChip={(id) => {
               pushCanvasSnapshot();
               setFChips((prev) => (prev.length > 1 ? prev.filter((c) => c !== id) : prev));
@@ -732,52 +858,73 @@ export function App() {
             lens={fLens}
             onChangeLens={setFLens}
             yMetric={yMetric}
-            onChangeYMetric={setYMetric}
             pinnedMetrics={pinnedMetrics}
             customMetrics={customMetrics}
-            onAddFormula={(m) => {
-              pushCanvasSnapshot();
-              setCustomMetrics((prev) => (prev.some((x) => x.id === m.id) ? prev : [...prev, m]));
-              setPinnedMetrics((prev) => (prev.includes(m.id) ? prev : [...prev, m.id]));
-              setYMetric(m.id);
-              setFLens("performance");
-            }}
-            onPinMetric={(mid) => {
-              pushCanvasSnapshot();
-              setPinnedMetrics((prev) => (prev.includes(mid) ? prev : [...prev, mid]));
-            }}
             onUnpinMetric={(mid) => {
               pushCanvasSnapshot();
               setPinnedMetrics((prev) => prev.filter((m) => m !== mid));
             }}
-            canUndo={canvasHistory.length > 0}
-            onUndo={undoCanvas}
-            canReset={isCanvasModified}
-            onReset={resetCanvas}
-            model={fModel}
-            phase={fPhase}
-            context={fContext}
-            onChangeModel={setFModel}
-            onChangePhase={setFPhase}
-            onChangeContext={setFContext}
             onInspectChip={inspectFrontierChip}
           />
         )}
 
         {view === "single" && (
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-            <InspectorSubBar
-              presets={presets}
-              baseHardware={baseHw}
-              baseModel={baseModel}
-              onBaseHardware={(id) => { onBaseHardware(id); setView("single"); }}
-              onBaseModel={(id) => { onBaseModel(id); setFModel(id); }}
-              onBackToSuite={() => setView("compare")}
+            <BranchStrip alts={branches} onSwitch={switchBranch} />
+            {result && result.feasible === false && (
+              <RefusalBanner
+                reason={result.refusal_reason ?? "This configuration cannot be built as specified."}
+                fixes={result.feasibility_fixes ?? []}
+                onFix={applyFix}
+              />
+            )}
+            {unmodeled.length > 0 && <UnmodeledBanner items={unmodeled} onFix={applyFix} />}
+            {evalError && <ErrorBanner message={evalError} onRetry={() => setEvalNonce((n) => n + 1)} />}
+
+            <MetricsStrip
+              result={result}
+              base={baseline?.result.headline ?? null}
+              evaluating={evaluating}
+              onVerify={() => { setStageTab("thermal"); if (health?.backends?.hotspot) void runVerify(); }}
+              verifying={!!verifying}
+              verifyNote={verifying?.message ?? verifyNote}
             />
 
             <div className="flex min-h-0 flex-1 overflow-hidden">
-              {/* Edge-to-Edge Left Docked Vivado Property Sheet (zero card margin!) */}
-              <aside className="flex w-[290px] shrink-0 flex-col border-r border-border bg-[#F3F4F6]">
+              <div
+                ref={stageRef}
+                className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden transition-opacity duration-150"
+                style={{ opacity: evaluating && result ? 0.6 : 1 }}
+                aria-busy={evaluating || undefined}
+              >
+                <PrimaryStage
+                  tab={stageTab}
+                  setTab={setStageTab}
+                  result={result}
+                  evaluating={evaluating}
+                  hardwareLabel={presets?.hardware_presets.find((h) => h.id === baseHw)?.name ?? baseHw}
+                  sweep={sweepRes}
+                  sweepLoading={sweepLoading}
+                  sweepError={sweepError}
+                  selectedSegment={segment}
+                  onSelectSegment={setSegment}
+                  effectiveYaml={effectiveYaml}
+                  onApplyYaml={(y) => { setBaseYaml(y); setOverrides([]); toast("Applied"); }}
+                  onAssert={(path, v, src) => setOverride(path, v, "asserted", src)}
+                  extraction={extraction}
+                  onAttach={() => setAttachOpen(true)}
+                  onSavePreset={savePreset}
+                  onTryHardware={tryHardware}
+                  hosted={!!health?.hosted}
+                  hotspotAvailable={!!health?.backends?.hotspot}
+                  verifying={!!verifying}
+                  verifyNote={verifying?.message ?? verifyNote}
+                  onVerify={() => void runVerify()}
+                  toast={toast}
+                />
+              </div>
+
+              <aside className="flex w-[300px] shrink-0 flex-col border-l border-rule" aria-label="Parameters inspector">
                 <ControlsCard
                   overrides={overrides}
                   onRemoveOverride={removeOverride}
@@ -798,119 +945,21 @@ export function App() {
                   sweepParam={sweepSpec?.param ?? null}
                 />
               </aside>
-
-              {/* Edge-to-Edge Right Inspection Split */}
-              <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-white transition-opacity duration-150" style={{ opacity: evaluating && result ? 0.78 : 1 }}>
-                {branches.length > 0 && (
-                  <div className="border-b border-border bg-[#F7F8FA] px-3 py-1">
-                    <BranchStrip alts={branches} onSwitch={switchBranch} />
-                  </div>
-                )}
-                {result && result.feasible === false && (
-                  <div className="border-b border-border p-2">
-                    <RefusalBanner
-                      reason={result.refusal_reason ?? "This configuration cannot be built as specified."}
-                      fixes={result.feasibility_fixes ?? []}
-                      onFix={applyFix}
-                    />
-                  </div>
-                )}
-                {unmodeled.length > 0 && (
-                  <div className="border-b border-border p-2">
-                    <UnmodeledBanner items={unmodeled} onFix={applyFix} />
-                  </div>
-                )}
-                {evalError && (
-                  <div className="border-b border-border p-2">
-                    <ErrorBanner message={evalError} onRetry={() => setEvalNonce((n) => n + 1)} />
-                  </div>
-                )}
-
-                <MetricsStrip
-                  h={result?.headline}
-                  base={baseline?.result.headline ?? null}
-                  evaluating={evaluating}
-                  onVerify={() => { setStageTab("thermal"); if (health?.backends?.hotspot) void runVerify(); }}
-                  verifying={!!verifying}
-                  verifyNote={verifying?.message ?? verifyNote}
-                />
-
-                <div ref={stageRef} className="flex min-h-0 flex-1 flex-col overflow-hidden">
-                  <PrimaryStage
-                    tab={stageTab}
-                    setTab={setStageTab}
-                    result={result}
-                    evaluating={evaluating}
-                    hardwareLabel={presets?.hardware_presets.find((h) => h.id === baseHw)?.name ?? baseHw}
-                    sweep={sweepRes}
-                    sweepLoading={sweepLoading}
-                    sweepError={sweepError}
-                    selectedSegment={segment}
-                    onSelectSegment={setSegment}
-                    effectiveYaml={effectiveYaml}
-                    onApplyYaml={(y) => { setBaseYaml(y); setOverrides([]); toast("Applied"); }}
-                    onAssert={(path, v, src) => setOverride(path, v, "asserted", src)}
-                    extraction={extraction}
-                    onAttach={() => setAttachOpen(true)}
-                    onSavePreset={savePreset}
-                    onTryHardware={tryHardware}
-                    hosted={!!health?.hosted}
-                    hotspotAvailable={!!health?.backends?.hotspot}
-                    verifying={!!verifying}
-                    verifyNote={verifying?.message ?? verifyNote}
-                    onVerify={() => void runVerify()}
-                    toast={toast}
-                  />
-                </div>
-              </div>
             </div>
           </div>
         )}
       </main>
 
-      {/* Bottom Docked Vivado-style Tcl / Query Console */}
-      <form
-        onSubmit={(e) => { e.preventDefault(); void runPrompt(); }}
-        className="flex h-7 shrink-0 items-center gap-2 border-t border-border bg-white px-2.5"
-      >
-        <span className="select-none font-mono text-[11px] font-bold text-rust">vlsr&gt;</span>
-        <input
-          ref={promptRef}
-          aria-label="Design prompt"
-          value={prompt}
-          onChange={(e) => setPrompt(e.target.value)}
-          placeholder="Type command or query (e.g. add MI300X, prefill 16k, plot tok/s/W, show memory % of energy) — press / to focus"
-          className="h-full min-w-0 flex-1 bg-transparent font-mono text-[11.5px] text-ink placeholder:text-ink-subtle outline-none"
-        />
-        <button
-          type="submit"
-          disabled={compiling}
-          className="h-5 shrink-0 border border-border-strong bg-[#EDF0F4] px-2 text-[10.5px] font-medium text-ink hover:border-rust hover:text-rust disabled:opacity-50"
-        >
-          {compiling ? "Running…" : "Execute"}
-        </button>
-      </form>
-
-      {/* Classic 20px Workstation Status Bar */}
-      <footer className="flex h-5 shrink-0 items-center justify-between border-t border-border bg-[#DCE1E8] px-2.5 font-mono text-[10px] text-ink-muted">
-        <div className="flex items-center gap-2.5">
-          <span>{busy ? "SOLVING" : "READY"}</span>
-          <span>|</span>
-          <span>{view === "compare" ? `SUITE: ${fChips.length} TARGETS · ${fModel} · ${fPhase} · ${fContext >= 1024 ? `${fContext / 1024}k` : fContext}` : `TARGET: ${baseHw || "custom"} · ${result?.elapsed_ms != null ? `${result.elapsed_ms} ms` : "ready"}`}</span>
-        </div>
-        <span>VLSR EDA Workbench</span>
-      </footer>
-
       {attachOpen && <AttachModal onClose={() => setAttachOpen(false)} onSubmit={doExtract} busy={extracting} error={extractError} />}
       {configOpen && (
-        <UiDialog open onOpenChange={setConfigOpen} title="Configuration" description="Edit or copy the underlying system & workload specification">
+        <UiDialog open onOpenChange={setConfigOpen} title="Configuration" description="Edit or copy the underlying hardware & workload YAML." width="w-[min(92vw,680px)]">
           <div className="flex flex-col gap-3">
             <textarea
-              rows={12}
+              rows={16}
               value={configDraft}
               onChange={(e) => setConfigDraft(e.target.value)}
               spellCheck={false}
-              className="w-full border border-border-strong bg-white p-2.5 font-mono text-xs leading-relaxed text-ink outline-none focus:border-rust"
+              className="num w-full resize-y rounded-md border border-rule-strong bg-bg p-3 text-[12px] leading-relaxed text-ink outline-none focus:border-accent focus:ring-2 focus:ring-accent/20"
             />
             <div className="flex justify-end gap-2">
               <Button size="sm" variant="ghost" onClick={() => void copyText(configDraft).then(() => toast("Copied"))}>Copy</Button>
@@ -920,7 +969,7 @@ export function App() {
         </UiDialog>
       )}
       {toastMsg && (
-        <div className="fixed right-3 bottom-7 z-50 border border-border-strong bg-[#111827] px-3 py-1.5 font-mono text-[11px] text-white shadow-md" role="status">
+        <div className="fixed right-4 bottom-4 z-50 max-w-[420px] rounded-md bg-ink px-3 py-2 text-[12px] text-bg shadow-[0_8px_24px_rgba(0,0,0,0.18)]" role="status" aria-live="polite">
           {toastMsg}
         </div>
       )}
