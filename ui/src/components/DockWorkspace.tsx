@@ -261,7 +261,7 @@ export function SecondaryDesignPane({
       {error && (
         <div className="border-b border-rule bg-danger-soft px-3 py-1.5 text-[11.5px] text-danger">{error}</div>
       )}
-      <MetricsStrip result={result} base={null} evaluating={evaluating} onVerify={() => setStageTab("thermal")} verifying={false} verifyNote={null} />
+      <MetricsStrip result={result} base={null} evaluating={evaluating} hotspotAvailable={hotspotAvailable} onVerify={() => setStageTab("thermal")} verifying={false} verifyNote={null} />
       <PrimaryStage
         tab={stageTab}
         setTab={setStageTab}

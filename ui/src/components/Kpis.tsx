@@ -9,6 +9,7 @@ interface Props {
   result: EvaluateResponse | null;
   base?: Headline | null;
   evaluating?: boolean;
+  hotspotAvailable?: boolean;
   onVerify: () => void;
   verifying: boolean;
   verifyNote: string | null;
@@ -69,7 +70,7 @@ function Cell({
 }
 
 /** 6-cell hairline KPI strip for the Inspect view. */
-export function MetricsStrip({ result, base, evaluating, onVerify, verifying, verifyNote }: Props) {
+export function MetricsStrip({ result, base, evaluating, hotspotAvailable, onVerify, verifying, verifyNote }: Props) {
   const h = result?.headline;
   const raw = asRec(result?.raw_summary);
   const thermal = asRec(raw.thermal);
@@ -90,21 +91,24 @@ export function MetricsStrip({ result, base, evaluating, onVerify, verifying, ve
   const top = [...(result?.binding_chain ?? [])].sort((a, b) => b.share_pct - a.share_pct)[0];
   const area = h?.die_area_mm2;
 
+  const showHotspot = Boolean(hotspotAvailable || h?.peak_temp_c != null);
   const powerSub = (
     <span className="inline-flex items-center gap-2">
       <span className="truncate">
         {limitW != null ? `limit ${fmtNum(limitW, 0)} W${limitScope ? ` · ${limitScope}` : ""}` : scope ?? (chips && chips > 1 ? `per chip · ${chips} chips` : "per chip")}
       </span>
-      <button
-        type="button"
-        onClick={onVerify}
-        disabled={verifying || empty}
-        className="inline-flex shrink-0 items-center gap-0.5 text-accent hover:underline disabled:text-ink-3 disabled:no-underline"
-        title="Verify with HotSpot thermal solve"
-      >
-        <Flame className="h-2.5 w-2.5" />
-        {verifying ? (verifyNote || "Solving…") : h?.peak_temp_c != null ? <span className="num">{fmtNum(h.peak_temp_c, 0)} °C</span> : "HotSpot"}
-      </button>
+      {showHotspot && (
+        <button
+          type="button"
+          onClick={onVerify}
+          disabled={verifying || empty}
+          className="inline-flex shrink-0 items-center gap-0.5 text-accent hover:underline disabled:text-ink-3 disabled:no-underline"
+          title="Verify with HotSpot 3D thermal solve"
+        >
+          <Flame className="h-2.5 w-2.5" />
+          {verifying ? (verifyNote || "Solving…") : h?.peak_temp_c != null ? <span className="num">{fmtNum(h.peak_temp_c, 0)} °C</span> : "HotSpot"}
+        </button>
+      )}
     </span>
   );
 

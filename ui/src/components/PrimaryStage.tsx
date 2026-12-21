@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Check, Pencil, X } from "lucide-react";
+import { Check, Copy, Flame, Pencil, X } from "lucide-react";
 import type { BindingSegment, EnergyRow, EvaluateResponse, ExtractResponse, MemoryRow, ProvenanceRow, SweepResponse } from "../types";
 import { coerce, fmtNum, formatValue } from "../config";
-import { BusyPane, Button, EmptyNote, ResizeHandle, Segmented, UnderlineTabs, cn } from "./ui/primitives";
+import { copyText } from "../util";
+import { BusyPane, Button, EmptyNote, ResizeHandle, Segmented, UiPopover, UnderlineTabs, cn } from "./ui/primitives";
 import { EdaSweepPlot, seriesColor } from "./EdaWaveformPlot";
 import { HardwareStage3D, type StageLens } from "./HardwareStage3D";
 
@@ -101,10 +102,40 @@ export function PrimaryStage(p: Props) {
         {active === "thermal" && (
           <div className="flex items-center justify-between gap-3 border-b border-rule px-4 py-2">
             <span className="text-[12px] text-ink-2">Solver <span className="num text-ink">{String(thSummary.model ?? "power_density_screen")}</span></span>
-            {p.onVerify && (
-              <Button size="sm" variant="primary" disabled={!!p.verifying || !p.hotspotAvailable} onClick={p.onVerify} title={p.hotspotAvailable ? undefined : "HotSpot is not installed on this server"}>
-                {p.verifying ? (p.verifyNote || "Running HotSpot…") : "Verify with HotSpot"}
+            {p.hotspotAvailable && p.onVerify ? (
+              <Button size="sm" variant="primary" disabled={!!p.verifying} onClick={p.onVerify}>
+                <Flame className="h-3 w-3" /> {p.verifying ? (p.verifyNote || "Running HotSpot…") : "Verify with HotSpot"}
               </Button>
+            ) : (
+              <UiPopover
+                width="w-[340px]"
+                trigger={
+                  <button
+                    type="button"
+                    className="inline-flex items-center gap-1.5 rounded border border-rule bg-shell px-2 py-1 text-[11px] text-ink-2 transition-colors hover:border-rule-strong hover:text-ink"
+                  >
+                    <Flame className="h-3 w-3 text-ink-3" />
+                    <span>3D junction solver optional</span>
+                  </button>
+                }
+              >
+                <div className="flex flex-col gap-2 p-2 text-[11.5px]">
+                  <div className="font-medium text-ink">HotSpot 7.0 not installed on this server</div>
+                  <p className="leading-relaxed text-ink-2">
+                    Fast power-density and board-power screening is active. Install HotSpot to solve 3D steady-state die &amp; HBM junction temperatures (°C).
+                  </p>
+                  <div className="flex items-center justify-between gap-2 rounded border border-rule bg-shell px-2 py-1.5">
+                    <code className="num truncate text-[11px] text-ink">bash third_party/hotspot/install.sh</code>
+                    <button
+                      type="button"
+                      onClick={() => void copyText("bash third_party/hotspot/install.sh").then(() => p.toast("Copied install command"))}
+                      className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-accent hover:underline"
+                    >
+                      <Copy className="h-3 w-3" /> Copy
+                    </button>
+                  </div>
+                </div>
+              </UiPopover>
             )}
           </div>
         )}
@@ -165,7 +196,7 @@ export function PrimaryStage(p: Props) {
         )}
 
         {active === "thermal" && (
-          <ThermalView result={p.result} />
+          <ThermalView result={p.result} hotspotAvailable={!!p.hotspotAvailable} />
         )}
 
         {active === "memory" && (
@@ -484,7 +515,7 @@ export function fmtCap(gb?: number | null): string {
 
 /* ---------------- Thermal ---------------- */
 
-function ThermalView({ result }: { result: EvaluateResponse | null }) {
+function ThermalView({ result, hotspotAvailable }: { result: EvaluateResponse | null; hotspotAvailable: boolean }) {
   const raw = asRec(result?.raw_summary);
   const th = asRec(raw.thermal);
   const snap = asRec(raw.snapshot);
@@ -515,7 +546,7 @@ function ThermalView({ result }: { result: EvaluateResponse | null }) {
     ["Die area", <span className="num">{dieArea != null ? `${fmtNum(dieArea, 0)} mm²` : "—"}</span>],
     ["Power density", density != null ? <span className="num">{fmtNum(density, 3)} W/mm²</span> : unscreened ? notScreened : <span className="num">—</span>],
     ["Cooling limit", coolingParts.length ? <span className="num">{coolingParts.join(" · ")}</span> : <span className="text-ink-3">Not stated for this hardware</span>],
-    ["Peak junction", peakC != null ? <span className="num">{fmtNum(peakC, 1)} °C</span> : <span className="text-ink-3">Screen only — run HotSpot for a 3D solve</span>],
+    ["Peak junction", peakC != null ? <span className="num">{fmtNum(peakC, 1)} °C</span> : <span className="text-ink-3">{hotspotAvailable ? "Not solved — click Verify with HotSpot" : "Not solved — fast screen active"}</span>],
     ["Throttle factor", <span className="num">{throttle != null ? fmtNum(throttle, 3) : "—"}</span>],
     ["Status", (
       <span className="flex flex-col gap-0.5">

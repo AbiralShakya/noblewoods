@@ -977,6 +977,7 @@ export function App() {
                     result={result}
                     base={baseline?.result.headline ?? null}
                     evaluating={evaluating}
+                    hotspotAvailable={!!health?.backends?.hotspot}
                     onVerify={() => { setStageTab("thermal"); if (health?.backends?.hotspot) void runVerify(); }}
                     verifying={!!verifying}
                     verifyNote={verifying?.message ?? verifyNote}
