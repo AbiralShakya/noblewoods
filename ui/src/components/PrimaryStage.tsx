@@ -462,62 +462,185 @@ function ThermalView({
   );
 }
 
-/* ---------------- Sources (provenance with inline override) ---------------- */
+/* ---------------- Sources (grouped plain-English provenance with inline override) ---------------- */
+
+const PROV_FRIENDLY: Record<string, { name: string; unit?: string }> = {
+  "hardware.logic.fold_pipelining": { name: "Fold pipelining" },
+  "hardware.logic.weight_load_mode": { name: "Weight load mode" },
+  "hardware.logic.weight_load_rows_per_cycle": { name: "Weight rows / cycle" },
+  "hardware.logic.partial_sum_unit": { name: "Partial-sum unit" },
+  "hardware.logic.vector_banks_per_array": { name: "Vector banks / array" },
+  "hardware.logic.split_reduction": { name: "Split reduction" },
+  "hardware.logic.meshes.int8": { name: "INT8 64×64 mesh energy", unit: "pJ/MAC" },
+  "hardware.logic.meshes.bf16": { name: "BF16 64×32 mesh energy", unit: "pJ/MAC" },
+  "hardware.compute.mxu.area_mm2": { name: "Core area", unit: "mm²" },
+  "hardware.compute.mxu.count": { name: "Array count" },
+  "hardware.compute.mxu.freq_ghz": { name: "Clock frequency", unit: "GHz" },
+  "hardware.compute.mxu.rate_ceiling_ghz": { name: "Max clock", unit: "GHz" },
+  "hardware.compute.mxu.leakage_w": { name: "Leakage power", unit: "W" },
+  "hardware.compute.mxu.energy_pj_per_mac.bf16": { name: "BF16 energy / MAC", unit: "pJ" },
+  "hardware.compute.mxu.energy_pj_per_mac.int8": { name: "INT8 energy / MAC", unit: "pJ" },
+  "hardware.compute.mxu.emulates.fp32.passes": { name: "FP32 emulation passes" },
+  "hardware.compute.vpu.area_mm2": { name: "Vector area", unit: "mm²" },
+  "hardware.compute.vpu.count": { name: "Vector banks" },
+  "hardware.compute.vpu.energy_pj_per_flop": { name: "Energy / FLOP", unit: "pJ" },
+};
+
+const PLAIN_DEFAULTS: Record<string, string> = {
+  "hardware.logic.fold_pipelining": "Loads weights before each tile starts (no compute overlap)",
+  "hardware.logic.weight_load_mode": "Shifts weights row-by-row through the array",
+  "hardware.logic.weight_load_rows_per_cycle": "Loads one weight row per clock cycle",
+  "hardware.logic.partial_sum_unit": "Accumulates partial sums on the vector unit",
+  "hardware.logic.vector_banks_per_array": "One vector bank paired with each matrix array",
+  "hardware.logic.split_reduction": "Runs each matrix reduction on a single array",
+};
+
+function cleanProvLabel(path: string, label: string): { name: string; unit?: string } {
+  if (PROV_FRIENDLY[path]) return PROV_FRIENDLY[path];
+  if (path.includes("energy_pj_per_vector_op.")) {
+    const op = path.split("energy_pj_per_vector_op.")[1].replace(/_/g, " ");
+    return { name: `${op.charAt(0).toUpperCase() + op.slice(1)} energy`, unit: "pJ/op" };
+  }
+  if (path.includes("peak_macs_per_s.")) {
+    const fmt = path.split("peak_macs_per_s.")[1].toUpperCase();
+    return { name: `Peak ${fmt} throughput`, unit: "MAC/s" };
+  }
+  if (path.includes("operand_ingress_bytes_per_s")) return { name: "Operand ingress", unit: "B/s" };
+  if (!label.includes(".") && !label.includes("_")) return { name: label };
+  const parts = label.replace(/\./g, " ").replace(/_/g, " ").split(/\s+/).filter(Boolean);
+  const cleaned = parts.filter((w) => !["compute", "hardware", "mxu", "vpu", "memory", "system", "logic"].includes(w.toLowerCase()));
+  const text = (cleaned.length ? cleaned : parts).join(" ");
+  return { name: text.charAt(0).toUpperCase() + text.slice(1) };
+}
+
+function provGroup(path: string): string {
+  if (path.startsWith("hardware.logic.")) return "Defaults";
+  if (path.startsWith("hardware.compute.mxu.")) return "Matrix Array";
+  if (path.startsWith("hardware.compute.vpu.")) return "Vector Unit";
+  return "Memory & System";
+}
+
+function formatProvVal(val: unknown, unit?: string): string {
+  if (typeof val === "number") {
+    if (Math.abs(val) >= 1e9) return `${fmtNum(val / 1e9, 2)} G${unit || ""}`.trim();
+    const num = Math.abs(val) >= 100 ? fmtNum(val, 0) : fmtNum(val, 2);
+    return unit ? `${num} ${unit}` : num;
+  }
+  return formatValue(val);
+}
+
+function shortSource(path: string, src?: string | null): string {
+  if (PLAIN_DEFAULTS[path]) return PLAIN_DEFAULTS[path];
+  if (!src) return "45 nm physical baseline";
+  const clean = src
+    .replace(/https?:\/\/\S+/g, "")
+    .replace(/NanGate45 routed Gemmini baseline/gi, "45 nm systolic array baseline")
+    .replace(/\s+/g, " ")
+    .trim();
+  const first = clean.split(/(?<=[.!?])\s+/)[0] || clean;
+  return first.length > 72 ? `${first.slice(0, 69)}…` : first;
+}
 
 function SourcesView({ rows, onAssert, toast }: { rows: ProvenanceRow[]; onAssert: (path: string, v: unknown, src: string) => void; toast: (m: string) => void }) {
+  const [openGroup, setOpenGroup] = useState<string>("Defaults");
   const [filter, setFilter] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
-  const shown = useMemo(() => {
-    const q = filter.trim().toLowerCase();
-    return q ? rows.filter((r) => `${r.path} ${r.label} ${r.source ?? ""} ${r.status ?? ""}`.toLowerCase().includes(q)) : rows;
-  }, [rows, filter]);
-  if (!rows.length) return <EmptyNote>No provenance records reported.</EmptyNote>;
+  const [srcRef, setSrcRef] = useState("");
+
+  const groups = useMemo(() => {
+    const map = new Map<string, ProvenanceRow[]>();
+    for (const r of rows) {
+      if (r.path.includes("internal_energy_fraction") || r.path.includes(".shape.")) continue;
+      const g = provGroup(r.path);
+      if (!map.has(g)) map.set(g, []);
+      map.get(g)!.push(r);
+    }
+    return ["Defaults", "Matrix Array", "Vector Unit", "Memory & System"]
+      .filter((g) => map.has(g))
+      .map((g) => ({ name: g, items: map.get(g)! }));
+  }, [rows]);
+
+  if (!groups.length) return <EmptyNote>No source records reported.</EmptyNote>;
+
+  const activeGroup = groups.find((g) => g.name === openGroup) ?? groups[0];
+  const q = filter.trim().toLowerCase();
+  const shown = q
+    ? activeGroup.items.filter((r) => `${cleanProvLabel(r.path, r.label).name} ${r.path} ${r.source ?? ""} ${r.status ?? ""}`.toLowerCase().includes(q))
+    : activeGroup.items;
 
   const commit = (r: ProvenanceRow) => {
-    onAssert(r.path, coerce(draft, r.value), "Asserted in Sources");
-    toast(`Asserted ${r.path}`);
+    onAssert(r.path, coerce(draft, r.value), srcRef.trim() || "user override");
+    toast(`Asserted ${cleanProvLabel(r.path, r.label).name}`);
     setEditing(null);
   };
 
   return (
     <div className="flex flex-col">
-      <div className="flex items-center justify-between gap-3 border-b border-rule px-4 py-2">
-        <input
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-          placeholder="Filter parameters…"
-          className="h-6 w-64 rounded-[5px] border border-rule bg-raised px-2 text-[11.5px] outline-none focus:border-accent"
-        />
-        <span className="num text-[11px] text-ink-3">{shown.length} / {rows.length}</span>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rule px-4 py-2">
+        <div className="flex flex-wrap items-center gap-1">
+          {groups.map((g) => (
+            <button
+              key={g.name}
+              type="button"
+              onClick={() => { setOpenGroup(g.name); setEditing(null); }}
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-[5px] border px-2 py-0.5 text-[11.5px] transition-colors",
+                activeGroup.name === g.name
+                  ? "border-accent bg-accent-soft font-medium text-accent"
+                  : "border-rule bg-raised text-ink-2 hover:border-rule-strong hover:text-ink",
+              )}
+            >
+              <span>{g.name}</span>
+              <span className="num text-[10.5px] opacity-75">{g.items.length}</span>
+            </button>
+          ))}
+        </div>
+        <div className="flex items-center gap-2">
+          <input
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+            placeholder="Filter parameters…"
+            className="h-6 w-48 rounded-[5px] border border-rule bg-raised px-2 text-[11.5px] outline-none focus:border-accent"
+          />
+          <span className="num text-[11px] text-ink-3">{shown.length} / {activeGroup.items.length}</span>
+        </div>
       </div>
-      <Table head={<><Th>Parameter</Th><Th>Value</Th><Th>Status</Th><Th>Source</Th></>}>
+      <Table head={<><Th>Parameter</Th><Th>Value</Th><Th>Status</Th><Th>Source reference</Th></>}>
         {shown.map((r, i) => {
           const key = `${r.path}-${i}`;
           const isEdit = editing === key;
+          const meta = cleanProvLabel(r.path, r.label);
           return (
             <tr key={key} className="group hover:bg-shell">
-              <Td mono className="max-w-[260px] truncate text-[11.5px]" >{r.path}</Td>
+              <Td className="max-w-[240px] truncate text-[12px] font-medium text-ink"><span title={r.path}>{meta.name}</span></Td>
               <Td mono className="text-[11.5px]">
                 {isEdit ? (
-                  <span className="inline-flex items-center gap-1">
+                  <span className="inline-flex flex-wrap items-center gap-1">
                     <input
                       autoFocus
                       value={draft}
                       onChange={(e) => setDraft(e.target.value)}
                       onKeyDown={(e) => { if (e.key === "Enter") commit(r); if (e.key === "Escape") setEditing(null); }}
-                      className="num h-6 w-28 rounded-[5px] border border-accent bg-raised px-1.5 text-[11.5px] outline-none"
+                      className="num h-6 w-24 rounded-[5px] border border-accent bg-raised px-1.5 text-[11.5px] outline-none"
                     />
-                    <button type="button" onClick={() => commit(r)} className="text-ok" aria-label="Assert"><Check className="h-3.5 w-3.5" /></button>
+                    <input
+                      value={srcRef}
+                      onChange={(e) => setSrcRef(e.target.value)}
+                      onKeyDown={(e) => { if (e.key === "Enter") commit(r); if (e.key === "Escape") setEditing(null); }}
+                      placeholder="Source reference"
+                      className="h-6 w-36 rounded-[5px] border border-rule bg-raised px-1.5 text-[11px] outline-none focus:border-accent"
+                    />
+                    <button type="button" onClick={() => commit(r)} className="text-ok" aria-label="Save"><Check className="h-3.5 w-3.5" /></button>
                     <button type="button" onClick={() => setEditing(null)} className="text-ink-3" aria-label="Cancel"><X className="h-3.5 w-3.5" /></button>
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1.5">
-                    {formatValue(r.value) || "—"}
+                    {formatProvVal(r.value, meta.unit) || "—"}
                     {r.overridable_as_asserted !== false && (
                       <button
                         type="button"
-                        onClick={() => { setEditing(key); setDraft(formatValue(r.value)); }}
+                        onClick={() => { setEditing(key); setDraft(formatValue(r.value)); setSrcRef(""); }}
                         className="text-ink-3 opacity-0 group-hover:opacity-100 hover:text-accent focus:opacity-100"
                         title="Override with an asserted value"
                       >
@@ -528,7 +651,7 @@ function SourcesView({ rows, onAssert, toast }: { rows: ProvenanceRow[]; onAsser
                 )}
               </Td>
               <Td><StatusPill status={r.status} /></Td>
-              <Td className="max-w-[360px] truncate text-ink-2" >{r.source ?? "—"}</Td>
+              <Td className="max-w-[360px] truncate text-ink-2"><span title={r.source ?? undefined}>{shortSource(r.path, r.source)}</span></Td>
             </tr>
           );
         })}
