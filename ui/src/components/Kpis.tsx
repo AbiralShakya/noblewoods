@@ -56,7 +56,7 @@ function Cell({
   neutral?: boolean;
 }) {
   return (
-    <div className="flex min-w-0 flex-col gap-0.5 px-4 py-2.5" aria-busy={stale || undefined}>
+    <div className="flex min-w-0 flex-col gap-0.5 bg-bg px-3.5 py-2.5" aria-busy={stale || undefined}>
       <div className="truncate text-[11px] text-ink-3">{label}</div>
       <div className={cn("flex min-w-0 items-baseline gap-1.5 transition-opacity", stale && "opacity-35")}>
         <span className={cn("truncate", neutral ? "text-[13px] text-ink-3" : "num text-[18px] leading-6 font-medium text-ink")}>{value}</span>
@@ -109,8 +109,8 @@ export function MetricsStrip({ result, base, evaluating, onVerify, verifying, ve
   );
 
   return (
-    <section aria-label="Headline metrics" className="shrink-0 border-b border-rule bg-bg">
-      <div className="grid grid-cols-3 divide-x divide-rule xl:grid-cols-6 [&>*:nth-child(n+4)]:border-t [&>*:nth-child(n+4)]:border-rule xl:[&>*:nth-child(n+4)]:border-t-0">
+    <section aria-label="Headline metrics" className="@container shrink-0 border-b border-rule bg-bg">
+      <div className="grid grid-cols-2 gap-px bg-rule @[420px]:grid-cols-3 @[760px]:grid-cols-6">
         <Cell
           label="Throughput"
           value={infeasible ? "—" : h?.tokens_per_s != null ? fmtNum(h.tokens_per_s, 1) : dash}

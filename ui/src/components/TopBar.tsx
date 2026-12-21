@@ -181,6 +181,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 const Divider = () => <span className="h-4 w-px shrink-0 bg-rule" aria-hidden />;
 
 interface CompareStripProps {
+  mode?: "overview" | "design";
   models: ModelEntry[];
   model: string;
   onChangeModel: (m: string) => void;
@@ -203,20 +204,28 @@ interface CompareStripProps {
   canReset: boolean;
   onReset: () => void;
   loading: boolean;
+  /** Design-tab actions (shown on the right when a design tab is focused). */
+  pinned?: boolean;
+  canPin?: boolean;
+  onPin?: () => void;
+  onShare?: () => void;
+  onCopyCli?: () => void;
 }
 
 export function CompareStrip(p: CompareStripProps) {
+  const isDesign = p.mode === "design";
   const addable = useMemo(
     () => p.presets.filter((h) => h.llm_ready !== false && !p.activeChips.includes(h.id)).map((h) => ({ value: h.id, label: h.name, sub: h.category })),
     [p.presets, p.activeChips],
   );
+  const matchedModel = p.models.find((m) => m.id === p.model || m.path === p.model);
   return (
     <Strip>
       <Field label="Model">
         <MenuSelect
           ariaLabel="Model"
           className="max-w-[200px]"
-          value={p.model}
+          value={matchedModel?.id ?? p.model}
           onChange={p.onChangeModel}
           options={p.models.map((m) => ({ value: m.id, label: m.name }))}
           loading={p.models.length === 0}
@@ -225,7 +234,7 @@ export function CompareStrip(p: CompareStripProps) {
       </Field>
       <Segmented
         ariaLabel="Phase"
-        value={p.phase}
+        value={p.phase === "prefill" ? "prefill" : "decode"}
         onChange={p.onChangePhase}
         options={[{ value: "decode", label: "Decode" }, { value: "prefill", label: "Prefill" }]}
       />
@@ -233,29 +242,49 @@ export function CompareStrip(p: CompareStripProps) {
         <Segmented<number>
           ariaLabel="Context length"
           mono
-          value={p.context}
+          value={CONTEXTS.includes(p.context) ? p.context : 4096}
           onChange={p.onChangeContext}
           options={CONTEXTS.map((c) => ({ value: c, label: `${c / 1024}K` }))}
         />
       </Field>
       <Divider />
-      {addable.length > 0 && (
-        <MenuSelect
-          ariaLabel="Add chip"
-          value=""
-          onChange={(id) => { if (id) p.onAddChip(id); }}
-          options={addable}
-          searchable
-          triggerLabel={<span className="inline-flex items-center gap-1"><Plus className="h-3 w-3" /> Add chip</span>}
-        />
-      )}
-      <MetricMenu {...p} />
-      {(p.canUndo || p.canReset) && <Divider />}
-      {p.canUndo && (
-        <Button variant="ghost" size="sm" onClick={p.onUndo}><Undo2 className="h-3 w-3" /> Undo</Button>
-      )}
-      {p.canReset && (
-        <Button variant="ghost" size="sm" onClick={p.onReset}><RotateCcw className="h-3 w-3" /> Reset</Button>
+      {isDesign ? (
+        <>
+          {p.onPin && (
+            <Button
+              variant={p.pinned ? "active" : "ghost"}
+              size="sm"
+              onClick={p.onPin}
+              disabled={!p.pinned && !p.canPin}
+              title={p.pinned ? "Unpin baseline A" : "Pin the focused design as baseline A — KPIs then show deltas"}
+            >
+              <Pin className="h-3 w-3" /> {p.pinned ? "Pinned A" : "Pin A/B"}
+            </Button>
+          )}
+          {p.onShare && <Button variant="ghost" size="sm" onClick={p.onShare}><Link2 className="h-3 w-3" /> Share</Button>}
+          {p.onCopyCli && <Button variant="ghost" size="sm" onClick={p.onCopyCli}><Terminal className="h-3 w-3" /> Copy CLI</Button>}
+        </>
+      ) : (
+        <>
+          {addable.length > 0 && (
+            <MenuSelect
+              ariaLabel="Add chip"
+              value=""
+              onChange={(id) => { if (id) p.onAddChip(id); }}
+              options={addable}
+              searchable
+              triggerLabel={<span className="inline-flex items-center gap-1"><Plus className="h-3 w-3" /> Add chip</span>}
+            />
+          )}
+          <MetricMenu {...p} />
+          {(p.canUndo || p.canReset) && <Divider />}
+          {p.canUndo && (
+            <Button variant="ghost" size="sm" onClick={p.onUndo}><Undo2 className="h-3 w-3" /> Undo</Button>
+          )}
+          {p.canReset && (
+            <Button variant="ghost" size="sm" onClick={p.onReset}><RotateCcw className="h-3 w-3" /> Reset</Button>
+          )}
+        </>
       )}
       <span className="ml-auto shrink-0 text-ink-3">{p.loading ? "Evaluating…" : ""}</span>
     </Strip>

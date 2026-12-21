@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Activity, ChevronDown, ChevronRight, RotateCcw } from "lucide-react";
+import { Activity, ChevronDown, ChevronRight, PanelRightClose, RotateCcw } from "lucide-react";
 import type { Assumption, ProvenanceRow } from "../types";
 import type { Override } from "../config";
 import { coerce, formatValue } from "../config";
@@ -18,6 +18,8 @@ interface Props {
   onSweep: (a: Assumption) => void;
   onAssert: (path: string, value: unknown, source: string) => void;
   sweepParam: string | null;
+  designTitle?: string;
+  onCollapse?: () => void;
 }
 
 const FRIENDLY_NAMES: Record<string, string> = {
@@ -93,13 +95,31 @@ export function ControlsCard(p: Props) {
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-bg text-[12px]" aria-label="Parameters">
-      <div className="flex h-9 shrink-0 items-center justify-between border-b border-rule px-3">
-        <span className="text-[12px] font-medium text-ink">Parameters</span>
-        {p.overrides.length > 0 && (
-          <button type="button" onClick={p.onClearOverrides} className="inline-flex items-center gap-1 text-[11.5px] text-accent hover:underline">
-            <RotateCcw className="h-3 w-3" /> Reset all ({p.overrides.length})
-          </button>
-        )}
+      <div className="flex h-8 shrink-0 items-center justify-between gap-2 border-b border-rule bg-shell px-3">
+        <div className="flex min-w-0 items-baseline gap-1.5">
+          <span className="shrink-0 text-[11.5px] font-medium text-ink">Parameters</span>
+          {p.designTitle && (
+            <span className="truncate text-[11px] text-ink-3">· {p.designTitle}</span>
+          )}
+        </div>
+        <div className="flex shrink-0 items-center gap-1.5">
+          {p.overrides.length > 0 && (
+            <button type="button" onClick={p.onClearOverrides} className="inline-flex items-center gap-1 text-[11px] text-accent hover:underline">
+              <RotateCcw className="h-3 w-3" /> Reset ({p.overrides.length})
+            </button>
+          )}
+          {p.onCollapse && (
+            <button
+              type="button"
+              onClick={p.onCollapse}
+              title="Collapse Parameters inspector"
+              aria-label="Collapse Parameters inspector"
+              className="inline-flex h-5 w-5 items-center justify-center rounded text-ink-3 hover:bg-hover hover:text-ink"
+            >
+              <PanelRightClose className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
       </div>
       <LinearProgress active={Boolean(p.evaluating)} />
 

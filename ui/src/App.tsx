@@ -8,7 +8,7 @@ import type {
 import type { Override } from "./config";
 import { applyOverrides, decodeShare, encodeShare, readPath, setPath } from "./config";
 import { copyText, useLocalStorage } from "./util";
-import { CompareStrip, InspectStrip, TopBar } from "./components/TopBar";
+import { CompareStrip, TopBar } from "./components/TopBar";
 import { FrontierView, type CompareLens } from "./components/FrontierView";
 import { parseCanvasIntent, type MetricDef, type MetricId } from "./canvasPrompt";
 import { ControlsCard } from "./components/LeftRail";
@@ -16,7 +16,7 @@ import { MetricsStrip } from "./components/Kpis";
 import { BranchStrip, ErrorBanner, RefusalBanner, UnmodeledBanner } from "./components/Banners";
 import { PrimaryStage, VALID_STAGE_TABS, type StageTab } from "./components/PrimaryStage";
 import { AttachModal } from "./components/AttachModal";
-import { PanelRightClose, PanelRightOpen } from "lucide-react";
+import { PanelRightOpen } from "lucide-react";
 import { Button, LinearProgress, ResizeHandle, UiDialog } from "./components/ui/primitives";
 import {
   DockWorkspace,
@@ -816,160 +816,151 @@ export function App() {
         setSettings={setSettings}
       />
 
-      {view === "compare" ? (
-        <CompareStrip
-          models={presets?.models ?? []}
-          model={fModel}
-          onChangeModel={(m) => { pushCanvasSnapshot(); setFModel(m); }}
-          phase={fPhase}
-          onChangePhase={(ph) => { pushCanvasSnapshot(); setFPhase(ph); }}
-          context={fContext}
-          onChangeContext={(c) => { pushCanvasSnapshot(); setFContext(c); }}
-          presets={presets?.hardware_presets ?? []}
-          activeChips={fChips}
-          onAddChip={(id) => {
-            pushCanvasSnapshot();
-            setFChips((prev) => (prev.includes(id) ? prev : [...prev, id]));
-          }}
-          yMetric={yMetric}
-          onChangeYMetric={(id) => { pushCanvasSnapshot(); setYMetric(id); setFLens("performance"); }}
-          pinnedMetrics={pinnedMetrics}
-          customMetrics={customMetrics}
-          onPinMetric={(mid) => {
-            pushCanvasSnapshot();
-            setPinnedMetrics((prev) => (prev.includes(mid) ? prev : [...prev, mid]));
-          }}
-          onUnpinMetric={(mid) => {
-            pushCanvasSnapshot();
-            setPinnedMetrics((prev) => prev.filter((m) => m !== mid));
-          }}
-          onAddFormula={(m) => {
-            pushCanvasSnapshot();
-            setCustomMetrics((prev) => (prev.some((x) => x.id === m.id) ? prev : [...prev, m]));
-            setPinnedMetrics((prev) => (prev.includes(m.id) ? prev : [...prev, m.id]));
-            setYMetric(m.id);
-            setFLens("performance");
-          }}
-          canUndo={canvasHistory.length > 0}
-          onUndo={undoCanvas}
-          canReset={isCanvasModified}
-          onReset={resetCanvas}
-          loading={frontierLoading}
-        />
-      ) : (
-        <InspectStrip
-          presets={presets}
-          baseHardware={baseHw}
-          baseModel={baseModel}
-          onBaseHardware={(id) => {
-            onBaseHardware(id);
-            const title = presets?.hardware_presets.find((h) => h.id === id)?.name ?? id;
-            setView("single", { id, title });
-          }}
-          onBaseModel={(id) => { onBaseModel(id); setFModel(id); }}
-          phase={iPhase}
-          batch={numAt("workload.batch")}
-          context={numAt("workload.context")}
-          tp={numAt("workload.parallelism.tp")}
-          pp={numAt("workload.parallelism.pp")}
-          onEdit={(path, v) => setOverride(path, v, "clicked")}
-          pinned={!!baseline}
-          canPin={!!result && result.feasible !== false && !evaluating}
-          onPin={togglePin}
-          onShare={() => void share()}
-          onCopyCli={() => void copyCli()}
-          onOpenConfig={() => { setConfigDraft(effectiveYaml); setConfigOpen(true); }}
-        />
-      )}
+      <CompareStrip
+        mode={view === "compare" ? "overview" : "design"}
+        models={presets?.models ?? []}
+        model={view === "compare" ? fModel : (baseModel || fModel)}
+        onChangeModel={(m) => {
+          pushCanvasSnapshot();
+          setFModel(m);
+          onBaseModel(m);
+        }}
+        phase={view === "compare" ? fPhase : (iPhase || fPhase)}
+        onChangePhase={(ph) => {
+          pushCanvasSnapshot();
+          setFPhase(ph);
+          setOverride("workload.phase", ph, "clicked");
+        }}
+        context={view === "compare" ? fContext : (numAt("workload.context") ?? fContext)}
+        onChangeContext={(c) => {
+          pushCanvasSnapshot();
+          setFContext(c);
+          setOverride("workload.context", c, "clicked");
+        }}
+        presets={presets?.hardware_presets ?? []}
+        activeChips={fChips}
+        onAddChip={(id) => {
+          pushCanvasSnapshot();
+          setFChips((prev) => (prev.includes(id) ? prev : [...prev, id]));
+        }}
+        yMetric={yMetric}
+        onChangeYMetric={(id) => { pushCanvasSnapshot(); setYMetric(id); setFLens("performance"); }}
+        pinnedMetrics={pinnedMetrics}
+        customMetrics={customMetrics}
+        onPinMetric={(mid) => {
+          pushCanvasSnapshot();
+          setPinnedMetrics((prev) => (prev.includes(mid) ? prev : [...prev, mid]));
+        }}
+        onUnpinMetric={(mid) => {
+          pushCanvasSnapshot();
+          setPinnedMetrics((prev) => prev.filter((m) => m !== mid));
+        }}
+        onAddFormula={(m) => {
+          pushCanvasSnapshot();
+          setCustomMetrics((prev) => (prev.some((x) => x.id === m.id) ? prev : [...prev, m]));
+          setPinnedMetrics((prev) => (prev.includes(m.id) ? prev : [...prev, m.id]));
+          setYMetric(m.id);
+          setFLens("performance");
+        }}
+        canUndo={canvasHistory.length > 0}
+        onUndo={undoCanvas}
+        canReset={isCanvasModified}
+        onReset={resetCanvas}
+        loading={view === "compare" ? frontierLoading : evaluating}
+        pinned={!!baseline}
+        canPin={!!result && result.feasible !== false && !evaluating}
+        onPin={togglePin}
+        onShare={() => void share()}
+        onCopyCli={() => void copyCli()}
+      />
       <LinearProgress active={compiling} />
 
       <main className="flex min-h-0 w-full flex-1 flex-col overflow-hidden">
         {bootError && <ErrorBanner message={bootError} onRetry={() => window.location.reload()} />}
 
-        <DockWorkspace
-          layout={dockLayout}
-          setLayout={setDockLayout}
-          presets={presets}
-          onSelectTab={(groupId: string, tab: DockTab) => {
-            setDockLayout((prev) => ({
-              ...prev,
-              activeGroupId: groupId,
-              groups: prev.groups.map((g) => (g.id === groupId ? { ...g, activeTabId: tab.id } : g)),
-            }));
-            if (tab.kind === "design" && tab.hwId && tab.hwId !== baseHw) {
-              if (tab.configYaml) {
-                setBaseYaml(tab.configYaml);
-                setOverrides([]);
-              } else {
-                onBaseHardware(tab.hwId);
+        <div className="flex min-h-0 w-full flex-1 overflow-hidden">
+          <DockWorkspace
+            layout={dockLayout}
+            setLayout={setDockLayout}
+            presets={presets}
+            onSelectTab={(groupId: string, tab: DockTab) => {
+              setDockLayout((prev) => ({
+                ...prev,
+                activeGroupId: groupId,
+                groups: prev.groups.map((g) => (g.id === groupId ? { ...g, activeTabId: tab.id } : g)),
+              }));
+              if (tab.kind === "design" && tab.hwId && tab.hwId !== baseHw) {
+                if (tab.configYaml) {
+                  setBaseYaml(tab.configYaml);
+                  setOverrides([]);
+                } else {
+                  onBaseHardware(tab.hwId);
+                }
               }
-            }
-          }}
-          onOpenPreset={(hw) => {
-            onBaseHardware(hw.id);
-            setView("single", { id: hw.id, title: hw.name });
-          }}
-          renderGroupBody={(group: DockGroup, isActiveGroup: boolean) => {
-            const gTab = group.tabs.find((t) => t.id === group.activeTabId) ?? group.tabs[0];
-            if (!gTab || gTab.kind === "compare") {
-              return (
-                <FrontierView
-                  data={frontierMatches ? frontierData : null}
-                  loading={frontierLoading || !frontierMatches}
-                  error={frontierError}
-                  phase={fPhase}
-                  context={fContext}
-                  activeChips={fChips}
-                  onRemoveChip={(id) => {
-                    pushCanvasSnapshot();
-                    setFChips((prev) => (prev.length > 1 ? prev.filter((c) => c !== id) : prev));
-                  }}
-                  lens={fLens}
-                  onChangeLens={setFLens}
-                  yMetric={yMetric}
-                  pinnedMetrics={pinnedMetrics}
-                  customMetrics={customMetrics}
-                  onUnpinMetric={(mid) => {
-                    pushCanvasSnapshot();
-                    setPinnedMetrics((prev) => prev.filter((m) => m !== mid));
-                  }}
-                  onInspectChip={inspectFrontierChip}
-                />
-              );
-            }
+            }}
+            onOpenPreset={(hw) => {
+              onBaseHardware(hw.id);
+              setView("single", { id: hw.id, title: hw.name });
+            }}
+            renderGroupBody={(group: DockGroup, isActiveGroup: boolean) => {
+              const gTab = group.tabs.find((t) => t.id === group.activeTabId) ?? group.tabs[0];
+              if (!gTab || gTab.kind === "compare") {
+                return (
+                  <FrontierView
+                    data={frontierMatches ? frontierData : null}
+                    loading={frontierLoading || !frontierMatches}
+                    error={frontierError}
+                    phase={fPhase}
+                    context={fContext}
+                    activeChips={fChips}
+                    onRemoveChip={(id) => {
+                      pushCanvasSnapshot();
+                      setFChips((prev) => (prev.length > 1 ? prev.filter((c) => c !== id) : prev));
+                    }}
+                    lens={fLens}
+                    onChangeLens={setFLens}
+                    yMetric={yMetric}
+                    pinnedMetrics={pinnedMetrics}
+                    customMetrics={customMetrics}
+                    onUnpinMetric={(mid) => {
+                      pushCanvasSnapshot();
+                      setPinnedMetrics((prev) => prev.filter((m) => m !== mid));
+                    }}
+                    onInspectChip={inspectFrontierChip}
+                  />
+                );
+              }
 
-            if (!isActiveGroup) {
-              return (
-                <SecondaryDesignPane
-                  tab={gTab}
-                  modelId={baseModel || fModel}
-                  phase={iPhase || fPhase}
-                  batch={numAt("workload.batch") ?? 1}
-                  context={numAt("workload.context") ?? fContext}
-                  tp={numAt("workload.parallelism.tp") ?? 1}
-                  pp={numAt("workload.parallelism.pp") ?? 1}
-                  hardwarePresets={presets?.hardware_presets ?? []}
-                  hosted={!!health?.hosted}
-                  hotspotAvailable={!!health?.backends?.hotspot}
-                  onFocusPane={() => {
-                    setDockLayout((prev) => ({ ...prev, activeGroupId: group.id }));
-                    if (gTab.hwId && gTab.hwId !== baseHw) {
-                      if (gTab.configYaml) {
-                        setBaseYaml(gTab.configYaml);
-                        setOverrides([]);
-                      } else {
-                        onBaseHardware(gTab.hwId);
+              if (!isActiveGroup) {
+                return (
+                  <SecondaryDesignPane
+                    tab={gTab}
+                    modelId={baseModel || fModel}
+                    phase={iPhase || fPhase}
+                    batch={numAt("workload.batch") ?? 1}
+                    context={numAt("workload.context") ?? fContext}
+                    tp={numAt("workload.parallelism.tp") ?? 1}
+                    pp={numAt("workload.parallelism.pp") ?? 1}
+                    hardwarePresets={presets?.hardware_presets ?? []}
+                    hosted={!!health?.hosted}
+                    hotspotAvailable={!!health?.backends?.hotspot}
+                    onFocusPane={() => {
+                      setDockLayout((prev) => ({ ...prev, activeGroupId: group.id }));
+                      if (gTab.hwId && gTab.hwId !== baseHw) {
+                        if (gTab.configYaml) {
+                          setBaseYaml(gTab.configYaml);
+                          setOverrides([]);
+                        } else {
+                          onBaseHardware(gTab.hwId);
+                        }
                       }
-                    }
-                  }}
-                  toast={toast}
-                />
-              );
-            }
+                    }}
+                    toast={toast}
+                  />
+                );
+              }
 
-            return (
-              <div className="flex min-h-0 flex-1 overflow-hidden">
-                {/* Left workbench column: banners + KPI strip + PrimaryStage (aligns cleanly against full-height Parameters rail) */}
+              return (
                 <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
                   <BranchStrip alts={branches} onSwitch={switchBranch} />
                   {result && result.feasible === false && (
@@ -1024,68 +1015,63 @@ export function App() {
                     />
                   </div>
                 </div>
+              );
+            }}
+          />
 
-                {/* Full-height resizable & collapsible Parameters inspector */}
-                {railOpen ? (
-                  <>
-                    <ResizeHandle
-                      direction="horizontal"
-                      ariaLabel="Resize parameters inspector"
-                      onDelta={(dx) => setRailWidth((w) => Math.max(220, Math.min(520, w - dx)))}
-                      onReset={() => setRailWidth(300)}
-                    />
-                    <aside
-                      style={{ width: railWidth }}
-                      className="relative flex shrink-0 flex-col bg-bg"
-                      aria-label="Parameters inspector"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => setRailOpen(false)}
-                        title="Collapse Parameters inspector"
-                        aria-label="Collapse Parameters inspector"
-                        className="absolute top-1.5 right-2 z-10 inline-flex h-6 w-6 items-center justify-center rounded text-ink-3 hover:bg-hover hover:text-ink"
-                      >
-                        <PanelRightClose className="h-3.5 w-3.5" />
-                      </button>
-                      <ControlsCard
-                        overrides={overrides}
-                        onRemoveOverride={removeOverride}
-                        onClearOverrides={() => setOverrides([])}
-                        assumptions={result?.assumptions_card ?? []}
-                        provenance={result?.provenance ?? []}
-                        fieldOrigins={fieldOrigins}
-                        highlight={highlight}
-                        evaluating={evaluating}
-                        onEdit={(path, v) => setOverride(path, v, "clicked")}
-                        onSweep={(a) => {
-                          const values = sweepValuesFor(a);
-                          if (!values.length) { toast(`No sweep range for ${a.label}`); return; }
-                          setSweepSpec({ param: a.path, values });
-                          setStageTab("sweep");
-                        }}
-                        onAssert={(path, v, src) => { setOverride(path, v, "asserted", src); toast(`Asserted ${path}`); }}
-                        sweepParam={sweepSpec?.param ?? null}
-                      />
-                    </aside>
-                  </>
-                ) : (
-                  <div className="flex w-8 shrink-0 flex-col items-center border-l border-rule bg-shell pt-2">
-                    <button
-                      type="button"
-                      onClick={() => setRailOpen(true)}
-                      title="Expand Parameters inspector"
-                      aria-label="Expand Parameters inspector"
-                      className="inline-flex h-6 w-6 items-center justify-center rounded text-ink-3 hover:bg-hover hover:text-ink"
-                    >
-                      <PanelRightOpen className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                )}
+          {/* Workspace-level full-height resizable & collapsible Parameters inspector (tracks focused design tab) */}
+          {view === "single" && (
+            railOpen ? (
+              <>
+                <ResizeHandle
+                  direction="horizontal"
+                  ariaLabel="Resize parameters inspector"
+                  onDelta={(dx) => setRailWidth((w) => Math.max(220, Math.min(520, w - dx)))}
+                  onReset={() => setRailWidth(300)}
+                />
+                <aside
+                  style={{ width: railWidth }}
+                  className="flex shrink-0 flex-col bg-bg"
+                  aria-label="Parameters inspector"
+                >
+                  <ControlsCard
+                    designTitle={presets?.hardware_presets.find((h) => h.id === baseHw)?.name ?? activeTab?.title}
+                    onCollapse={() => setRailOpen(false)}
+                    overrides={overrides}
+                    onRemoveOverride={removeOverride}
+                    onClearOverrides={() => setOverrides([])}
+                    assumptions={result?.assumptions_card ?? []}
+                    provenance={result?.provenance ?? []}
+                    fieldOrigins={fieldOrigins}
+                    highlight={highlight}
+                    evaluating={evaluating}
+                    onEdit={(path, v) => setOverride(path, v, "clicked")}
+                    onSweep={(a) => {
+                      const values = sweepValuesFor(a);
+                      if (!values.length) { toast(`No sweep range for ${a.label}`); return; }
+                      setSweepSpec({ param: a.path, values });
+                      setStageTab("sweep");
+                    }}
+                    onAssert={(path, v, src) => { setOverride(path, v, "asserted", src); toast(`Asserted ${path}`); }}
+                    sweepParam={sweepSpec?.param ?? null}
+                  />
+                </aside>
+              </>
+            ) : (
+              <div className="flex w-8 shrink-0 flex-col items-center border-l border-rule bg-shell pt-1.5">
+                <button
+                  type="button"
+                  onClick={() => setRailOpen(true)}
+                  title="Expand Parameters inspector"
+                  aria-label="Expand Parameters inspector"
+                  className="inline-flex h-6 w-6 items-center justify-center rounded text-ink-3 hover:bg-hover hover:text-ink"
+                >
+                  <PanelRightOpen className="h-3.5 w-3.5" />
+                </button>
               </div>
-            );
-          }}
-        />
+            )
+          )}
+        </div>
       </main>
 
       {attachOpen && <AttachModal onClose={() => setAttachOpen(false)} onSubmit={doExtract} busy={extracting} error={extractError} />}
