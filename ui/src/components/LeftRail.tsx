@@ -116,7 +116,7 @@ export function ControlsCard(p: Props) {
   return (
     <Card className="p-6" aria-label="Parameters">
       <div className="mb-4 flex items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold tracking-tight text-ink">Parameters</h2>
+        <h2 className="font-mono text-xs font-bold uppercase tracking-wider text-ink">Parameters</h2>
         {p.overrides.length > 0 && (
           <button type="button" onClick={p.onClearOverrides} className="text-xs font-medium text-rust hover:underline">
             Reset ({p.overrides.length})
@@ -129,7 +129,7 @@ export function ControlsCard(p: Props) {
           {p.overrides.map((o) => (
             <span
               key={`${o.origin}:${o.path}`}
-              className="inline-flex items-center gap-1 rounded-full bg-rust-soft py-0.5 pr-1.5 pl-2.5 font-mono text-[11px] text-rust"
+              className="inline-flex items-center gap-1 rounded-md border border-rust bg-rust-soft py-0.5 pr-1.5 pl-2 font-mono text-[10.5px] font-semibold text-rust"
             >
               <span>{cleanLabel(o.path, o.path)}={formatValue(o.value)}</span>
               <button
@@ -158,7 +158,7 @@ export function ControlsCard(p: Props) {
               <button
                 type="button"
                 onClick={() => setExpanded((e) => !e)}
-                className="flex w-full items-center justify-between rounded-xl px-2 py-1.5 text-xs font-medium text-ink-muted transition hover:bg-canvas-subtle hover:text-ink"
+                className="flex w-full items-center justify-between rounded-lg border border-border-strong bg-canvas px-2.5 py-1.5 font-mono text-[11px] font-semibold uppercase tracking-wide text-ink-muted transition hover:border-ink hover:text-ink"
               >
                 <span>{expanded ? "Hide additional parameters" : `More parameters (${sorted.length - topFive.length})`}</span>
                 {expanded ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}

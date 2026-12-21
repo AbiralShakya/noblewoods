@@ -1221,3 +1221,168 @@ export function HardwareStage3D({ lens, result, selectedRole, onHoverRole }: Har
     </div>
   );
 }
+
+export function archClassFromName(id: string, name: string): ArchClass {
+  const s = `${id} ${name}`.toLowerCase();
+  if (s.includes("wafer") || s.includes("wse")) return "wafer";
+  if (s.includes("hbm")) return "hbm25d";
+  if (s.includes("direct") || s.includes("3d") || s.includes("bonded")) return "dram3d";
+  if (s.includes("ddr5") || s.includes("ddr4") || s.includes("pcie")) return "pcie_ddr5";
+  if (s.includes("lpddr") || s.includes("edge")) return "lpddr_board";
+  if (s.includes("chiplet") || s.includes("mi300") || s.includes("gaudi") || s.includes("b200")) return "chiplets";
+  if (s.includes("rack") || s.includes("pod") || s.includes("tray")) return "rack";
+  return "hbm25d";
+}
+
+export function MiniHardware3D({
+  chipId,
+  chipName,
+  accent = false,
+}: {
+  chipId: string;
+  chipName: string;
+  accent?: boolean;
+}) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const arch = useMemo(() => archClassFromName(chipId, chipName), [chipId, chipName]);
+  const compiled = useMemo(
+    () => compileHardware(arch, "torus2d", 2, null, {}, 25, 85),
+    [arch],
+  );
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d", { alpha: false });
+    if (!ctx) return;
+
+    const W = 180;
+    const H = 104;
+    canvas.width = W;
+    canvas.height = H;
+
+    ctx.fillStyle = accent ? "#FDF6F2" : "#FCFBF9";
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = "#EAE0D4";
+    for (let y = 6; y < H; y += 10) for (let x = 6; x < W; x += 10) ctx.fillRect(x, y, 1, 1);
+
+    const yaw = -0.66;
+    const pitch = 0.56;
+    const cy = Math.cos(yaw), sy = Math.sin(yaw);
+    const cp = Math.cos(pitch), sp = Math.sin(pitch);
+    const project = (x: number, y: number, z: number) => {
+      const rx = x * cy - y * sy;
+      const ry = x * sy + y * cy;
+      const ry2 = ry * sp - z * cp;
+      const rz2 = ry * cp + z * sp;
+      const s = Math.min(W, H) * 0.25;
+      return { sx: Math.round(W * 0.5 + rx * s), sy: Math.round(H * 0.56 + ry2 * s), depth: rz2 };
+    };
+
+    const drawLine = (x0: number, y0: number, x1: number, y1: number, col: string) => {
+      let dx = Math.abs(x1 - x0), dy = Math.abs(y1 - y0);
+      const sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+      let err = dx - dy;
+      ctx.fillStyle = col;
+      while (true) {
+        ctx.fillRect(x0, y0, 1, 1);
+        if (x0 === x1 && y0 === y1) break;
+        const e2 = 2 * err;
+        if (e2 > -dy) { err -= dy; x0 += sx; }
+        if (e2 < dx) { err += dx; y0 += sy; }
+      }
+    };
+
+    const fillPoly = (pts: Array<{ sx: number; sy: number }>, bg: string, dither: boolean) => {
+      ctx.fillStyle = bg;
+      ctx.beginPath();
+      ctx.moveTo(pts[0].sx, pts[0].sy);
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].sx, pts[i].sy);
+      ctx.closePath();
+      ctx.fill();
+      if (!dither) return;
+      const xs = pts.map((p) => p.sx), ys = pts.map((p) => p.sy);
+      const minX = Math.max(0, Math.min(...xs)), maxX = Math.min(W - 1, Math.max(...xs));
+      const minY = Math.max(0, Math.min(...ys)), maxY = Math.min(H - 1, Math.max(...ys));
+      ctx.fillStyle = "#C2532A";
+      const n = pts.length;
+      for (let y = minY; y <= maxY; y++) {
+        for (let x = minX; x <= maxX; x++) {
+          if (0.36 <= BAYER4[y & 3][x & 3]) continue;
+          let inside = false;
+          for (let i = 0, j = n - 1; i < n; j = i++) {
+            const xi = pts[i].sx, yi = pts[i].sy, xj = pts[j].sx, yj = pts[j].sy;
+            if (((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / ((yj - yi) || 1e-6) + xi)) inside = !inside;
+          }
+          if (inside) ctx.fillRect(x, y, 1, 1);
+        }
+      }
+    };
+
+    const visible = compiled.prims.filter((p) => !p.revealOnExplode);
+    const sorted = visible.map((p) => {
+      const center = project(p.x, p.y, p.z + p.h * 0.5);
+      return { p, depth: center.depth, zKey: Math.round((p.z + p.h * 0.3) * 80) };
+    }).sort((a, b) => (a.zKey - b.zKey) || (a.depth - b.depth));
+
+    for (const { p } of sorted) {
+      const hi = p.role === "mxu" || (arch === "wafer" && p.role === "sram") || (arch === "dram3d" && p.role === "memory");
+      const stroke = hi && accent ? "#C2532A" : "#1F1A17";
+      const topBg = hi ? "#FBECE5" : p.role === "substrate" ? "#F4EDE3" : "#FFFFFF";
+      const sideBg = p.role === "memory" ? "#F3E5DB" : "#EFE8DE";
+
+      if (p.kind === "disc" && p.r) {
+        const n = 20;
+        const bot = [], top = [];
+        for (let i = 0; i < n; i++) {
+          const ang = (i / n) * Math.PI * 2;
+          let rad = p.r;
+          if (p.notch && Math.sin(ang) > 0.92) rad = p.r * 0.93;
+          bot.push(project(p.x + Math.cos(ang) * rad, p.y + Math.sin(ang) * rad, p.z));
+          top.push(project(p.x + Math.cos(ang) * rad, p.y + Math.sin(ang) * rad, p.z + p.h));
+        }
+        for (let i = 0; i < n; i++) {
+          const j = (i + 1) % n;
+          const pts = [bot[i], bot[j], top[j], top[i]];
+          const area = (pts[1].sx - pts[0].sx) * (pts[2].sy - pts[0].sy) - (pts[1].sy - pts[0].sy) * (pts[2].sx - pts[0].sx);
+          if (area > 0) {
+            fillPoly(pts, sideBg, false);
+            drawLine(pts[0].sx, pts[0].sy, pts[1].sx, pts[1].sy, stroke);
+          }
+        }
+        fillPoly(top, topBg, hi);
+        for (let i = 0; i < n; i++) drawLine(top[i].sx, top[i].sy, top[(i + 1) % n].sx, top[(i + 1) % n].sy, stroke);
+      } else {
+        const hw = (p.w ?? 0.5) / 2, hd = (p.d ?? 0.5) / 2;
+        const c = [
+          project(p.x - hw, p.y - hd, p.z),
+          project(p.x + hw, p.y - hd, p.z),
+          project(p.x + hw, p.y + hd, p.z),
+          project(p.x - hw, p.y + hd, p.z),
+          project(p.x - hw, p.y - hd, p.z + p.h),
+          project(p.x + hw, p.y - hd, p.z + p.h),
+          project(p.x + hw, p.y + hd, p.z + p.h),
+          project(p.x - hw, p.y + hd, p.z + p.h),
+        ];
+        const faces = [[0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]]
+          .map((idx) => idx.map((i) => c[i]))
+          .filter((pts) => (pts[1].sx - pts[0].sx) * (pts[2].sy - pts[0].sy) - (pts[1].sy - pts[0].sy) * (pts[2].sx - pts[0].sx) > 0);
+        for (const pts of faces) {
+          fillPoly(pts, sideBg, false);
+          for (let i = 0; i < 4; i++) drawLine(pts[i].sx, pts[i].sy, pts[(i + 1) & 3].sx, pts[(i + 1) & 3].sy, stroke);
+        }
+        const topPts = [4, 5, 6, 7].map((i) => c[i]);
+        fillPoly(topPts, topBg, hi);
+        for (let i = 0; i < 4; i++) drawLine(topPts[i].sx, topPts[i].sy, topPts[(i + 1) & 3].sx, topPts[(i + 1) & 3].sy, stroke);
+      }
+    }
+  }, [compiled, arch, accent]);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      className="h-[104px] w-full rounded-lg border border-border-strong bg-[#FCFBF9]"
+      style={{ imageRendering: "pixelated" }}
+    />
+  );
+}

@@ -3,10 +3,7 @@ import { ChevronDown, ChevronRight, Copy, Flame, Maximize2, Minus, Paperclip, Pl
 import {
   Area,
   AreaChart,
-  Bar,
-  BarChart,
   CartesianGrid,
-  Cell,
   ReferenceLine,
   ResponsiveContainer,
   Tooltip,
@@ -209,18 +206,18 @@ function SweepView({ sweep, metric }: { sweep: SweepResponse; metric: Metric }) 
               </linearGradient>
             </defs>
             <CartesianGrid stroke="#F0E9DF" strokeDasharray="3 4" vertical={false} />
-            <XAxis dataKey="x" tick={{ fill: "#5C5248", fontSize: 11, fontFamily: "var(--font-mono)" }} axisLine={{ stroke: "#EAE1D5" }} tickLine={false} />
-            <YAxis tick={{ fill: "#8D8175", fontSize: 11, fontFamily: "var(--font-mono)" }} axisLine={false} tickLine={false} width={52} tickFormatter={(v) => fmtNum(Number(v), Number(v) >= 100 ? 0 : 1)} />
+            <XAxis dataKey="x" tick={{ fill: "#5C5248", fontSize: 11, fontFamily: "var(--font-mono)" }} axisLine={{ stroke: "#1F1A17" }} tickLine={false} />
+            <YAxis tick={{ fill: "#8D8175", fontSize: 11, fontFamily: "var(--font-mono)" }} axisLine={{ stroke: "#1F1A17" }} tickLine={false} width={52} tickFormatter={(v) => fmtNum(Number(v), Number(v) >= 100 ? 0 : 1)} />
             <Tooltip
               content={({ active, payload, label }) => {
                 if (!active || !payload?.length) return null;
                 const row = payload[0].payload as { value: number; compare?: number; binding: string };
                 return (
-                  <div className="rounded-xl bg-ink px-3 py-2 text-xs text-canvas shadow-lg">
-                    <div className="font-mono text-[11px] text-canvas/70">{sweep.param_label || sweep.param} = {label}</div>
-                    <div className="mt-0.5 font-mono text-sm font-bold text-[#F6B497]">{fmtNum(row.value, 1)} {unit}</div>
-                    {row.compare !== undefined && <div className="font-mono text-[11px] text-canvas/70">Baseline: {fmtNum(row.compare, 1)} {unit}</div>}
-                    {row.binding && <div className="mt-0.5 text-[11px] text-canvas/80">{row.binding}</div>}
+                  <div className="rounded-xl border-[1.5px] border-ink bg-surface px-3 py-2 font-mono text-xs text-ink shadow-[3px_3px_0_#1F1A17]">
+                    <div className="text-[10.5px] uppercase text-ink-subtle">{sweep.param_label || sweep.param} = {label}</div>
+                    <div className="mt-0.5 text-sm font-bold text-rust">{fmtNum(row.value, 1)} {unit}</div>
+                    {row.compare !== undefined && <div className="text-[10.5px] text-ink-muted">Baseline: {fmtNum(row.compare, 1)} {unit}</div>}
+                    {row.binding && <div className="mt-0.5 border-t border-border pt-1 text-[10.5px] text-ink-muted">{row.binding}</div>}
                   </div>
                 );
               }}
@@ -326,21 +323,43 @@ function BottleneckView({
 }
 
 function EnergyView({ rows }: { rows: EnergyRow[] }) {
-  if (!rows.length) return <div className="grid h-[260px] place-items-center text-sm text-ink-subtle">No energy breakdown reported.</div>;
-  const data = rows.slice(0, 6).map((r, i) => ({ name: r.label, value: Number(r.mj_per_token.toFixed(1)), color: TONES[i % TONES.length] }));
+  if (!rows.length) return <div className="grid h-[180px] place-items-center font-mono text-xs text-ink-subtle">No energy breakdown reported.</div>;
+  const maxVal = Math.max(...rows.map((r) => r.mj_per_token), 1e-6);
+  const total = rows.reduce((acc, r) => acc + r.mj_per_token, 0);
   return (
-    <div className="h-[290px] w-full">
-      <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={data} layout="vertical" margin={{ top: 4, right: 20, left: 10, bottom: 4 }}>
-          <CartesianGrid stroke="#F0E9DF" strokeDasharray="3 4" horizontal={false} />
-          <XAxis type="number" tick={{ fill: "#8D8175", fontSize: 11, fontFamily: "var(--font-mono)" }} axisLine={{ stroke: "#EAE1D5" }} tickLine={false} />
-          <YAxis type="category" dataKey="name" width={140} tick={{ fill: "#1F1A17", fontSize: 12 }} axisLine={false} tickLine={false} />
-          <Tooltip cursor={{ fill: "#FDF4EE" }} formatter={(v) => [`${fmtNum(Number(v), 1)} mJ/tok`, "Energy"]} />
-          <Bar dataKey="value" radius={[0, 8, 8, 0]} barSize={18}>
-            {data.map((d) => <Cell key={d.name} fill={d.color} />)}
-          </Bar>
-        </BarChart>
-      </ResponsiveContainer>
+    <div className="flex flex-col gap-3">
+      <div className="flex items-baseline justify-between font-mono text-xs">
+        <span className="font-bold uppercase tracking-wider text-ink-muted">Energy Breakdown</span>
+        <span className="font-semibold text-ink">{fmtNum(total, 1)} mJ/tok total</span>
+      </div>
+      <div className="flex flex-col gap-2">
+        {rows.slice(0, 8).map((r, i) => {
+          const pct = Math.max(2, (r.mj_per_token / maxVal) * 100);
+          const hot = i === 0;
+          return (
+            <div key={r.label} className="flex flex-col gap-1.5 rounded-lg border border-transparent px-2 py-1.5 transition hover:border-rust hover:bg-rust-soft/50">
+              <div className="flex items-baseline justify-between gap-2 text-xs">
+                <span className="font-medium text-ink">{r.label}</span>
+                <span className="font-mono font-semibold text-ink tabular-nums">
+                  {fmtNum(r.mj_per_token, 1)} mJ/tok
+                  {r.share_pct != null ? <span className="ml-1.5 text-ink-subtle">({fmtNum(r.share_pct, 0)}%)</span> : null}
+                </span>
+              </div>
+              <div className="h-2.5 w-full overflow-hidden rounded-sm border border-ink bg-canvas-subtle">
+                <div
+                  className="h-full transition-all"
+                  style={{
+                    width: `${pct}%`,
+                    background: hot
+                      ? "repeating-linear-gradient(45deg, #C2532A, #C2532A 3px, #D66B42 3px, #D66B42 5px)"
+                      : "repeating-linear-gradient(45deg, #C9B9A6, #C9B9A6 3px, #DDD2C4 3px, #DDD2C4 5px)",
+                  }}
+                />
+              </div>
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }

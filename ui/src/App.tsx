@@ -52,7 +52,7 @@ export function App() {
   const [baseYaml, setBaseYaml] = useState("");
   const [fieldOrigins, setFieldOrigins] = useState<Record<string, string>>({});
   const [overrides, setOverrides] = useState<Override[]>([]);
-  const [activeScene, setActiveScene] = useState<string | null>(null);
+  const [, setActiveScene] = useState<string | null>(null);
 
   const [result, setResult] = useState<EvaluateResponse | null>(null);
   const [evalError, setEvalError] = useState<string | null>(null);
@@ -463,10 +463,9 @@ export function App() {
           baseModel={baseModel}
           onBaseHardware={(id) => { onBaseHardware(id); setView("single"); }}
           onBaseModel={(id) => { onBaseModel(id); setFModel(id); }}
-          scenes={presets?.starter_scenes ?? []}
-          activeScene={view === "single" ? activeScene : null}
+          view={view}
+          onChangeView={setView}
           showSelectors={view === "single"}
-          onScene={loadScene}
         />
 
         {bootError && <ErrorBanner message={bootError} onRetry={() => window.location.reload()} />}
@@ -492,15 +491,31 @@ export function App() {
 
         {view === "single" && (
           <>
-            <div className="flex items-center justify-between">
-              <button
-                type="button"
-                onClick={() => setView("compare")}
-                className="inline-flex h-7 items-center rounded-full px-2 text-xs font-medium text-ink-muted transition hover:bg-canvas-subtle hover:text-rust"
-              >
-                ← Compare all chips
-              </button>
-            </div>
+            {(frontierData?.series?.length ?? 0) > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="mr-1 font-mono text-[10px] font-bold uppercase tracking-wider text-ink-subtle">
+                  Compared set:
+                </span>
+                {frontierData!.series.map((s) => {
+                  const pt = s.points.find((x) => x.feasible) ?? s.points[0];
+                  const active = baseHw === s.id || baseYaml.includes(s.id);
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => pt && inspectFrontierChip(pt)}
+                      className={`rounded-lg border-[1.5px] px-2.5 py-1 font-mono text-[10.5px] font-semibold uppercase tracking-wide transition ${
+                        active
+                          ? "border-ink bg-rust text-[#FAF7F2] shadow-[1.5px_1.5px_0_#1F1A17]"
+                          : "border-ink bg-surface text-ink shadow-[1.5px_1.5px_0_#E4DACB] hover:border-rust hover:text-rust"
+                      }`}
+                    >
+                      {s.short}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             <BranchStrip alts={branches} onSwitch={switchBranch} />
             {result && result.feasible === false && (
               <RefusalBanner

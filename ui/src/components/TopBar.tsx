@@ -1,6 +1,6 @@
 import type { RefObject } from "react";
 import { ArrowUp, ChevronDown, Code2, Download, KeyRound, Paperclip, Pin, Share2, Terminal } from "lucide-react";
-import type { Health, PresetsResponse, Settings, StarterScene } from "../types";
+import type { Health, PresetsResponse, Settings } from "../types";
 import { Button, Input, Select, UiPopover, cn } from "./ui/primitives";
 
 interface TopBarProps {
@@ -117,10 +117,9 @@ interface PromptBarProps {
   baseModel: string;
   onBaseHardware: (id: string) => void;
   onBaseModel: (id: string) => void;
-  scenes: StarterScene[];
-  activeScene: string | null;
+  view: "compare" | "single";
+  onChangeView: (v: "compare" | "single") => void;
   showSelectors?: boolean;
-  onScene: (s: StarterScene) => void;
 }
 
 export function PromptBar(p: PromptBarProps) {
@@ -155,62 +154,71 @@ export function PromptBar(p: PromptBarProps) {
         </button>
       </form>
 
-      {/* Quiet inline selectors + starter links */}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-1 text-xs">
-        {p.showSelectors !== false && (<>
-        <div className="relative inline-flex items-center">
-          <select
-            aria-label="Base hardware"
-            value={knownHw ? p.baseHardware : "__custom"}
-            onChange={(e) => p.onBaseHardware(e.target.value)}
-            className="cursor-pointer appearance-none rounded-lg border-[1.5px] border-ink bg-surface py-1.5 pr-7 pl-2.5 font-mono text-[11px] font-semibold text-ink shadow-[2px_2px_0_#E4DACB] outline-none hover:border-rust hover:text-rust"
+      {/* Mode switch + active hardware/model selectors */}
+      <div className="flex flex-wrap items-center justify-between gap-3 px-0.5 text-xs">
+        <div className="inline-flex gap-0.5 rounded-xl border-[1.5px] border-ink bg-canvas-subtle p-1 shadow-[2px_2px_0_#E4DACB]">
+          <button
+            type="button"
+            onClick={() => p.onChangeView("compare")}
+            className={cn(
+              "rounded-lg border px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-wide transition",
+              p.view === "compare"
+                ? "border-ink bg-surface text-rust shadow-[1.5px_1.5px_0_#1F1A17]"
+                : "border-transparent text-ink-muted hover:text-ink",
+            )}
           >
-            {!knownHw && <option value="__custom">Custom ({p.baseHardware || "inline"})</option>}
-            {hwList.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}
-            {localHw.map((h) => <option key={h.id} value={`local:${h.id}`}>{h.name} (local)</option>)}
-          </select>
-          <ChevronDown className="pointer-events-none absolute right-2 h-3.5 w-3.5 text-ink-muted" />
-        </div>
-
-        <span className="text-border-strong">/</span>
-
-        <div className="relative inline-flex items-center">
-          <select
-            aria-label="Workload model"
-            value={matchedModel ? matchedModel.id : "__custom"}
-            onChange={(e) => p.onBaseModel(e.target.value)}
-            className="cursor-pointer appearance-none rounded-lg border-[1.5px] border-ink bg-surface py-1.5 pr-7 pl-2.5 font-mono text-[11px] font-semibold text-ink shadow-[2px_2px_0_#E4DACB] outline-none hover:border-rust hover:text-rust"
+            Compare Frontier
+          </button>
+          <button
+            type="button"
+            onClick={() => p.onChangeView("single")}
+            className={cn(
+              "rounded-lg border px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-wide transition",
+              p.view === "single"
+                ? "border-ink bg-surface text-rust shadow-[1.5px_1.5px_0_#1F1A17]"
+                : "border-transparent text-ink-muted hover:text-ink",
+            )}
           >
-            {!matchedModel && <option value="__custom">{p.baseModel || "Custom"}</option>}
-            {models.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name}{m.params_b ? ` (${m.params_b}B)` : ""}
-              </option>
-            ))}
-          </select>
-          <ChevronDown className="pointer-events-none absolute right-2 h-3.5 w-3.5 text-ink-muted" />
+            Inspect 3D
+          </button>
         </div>
-        </>) }
 
-        <div className="hidden flex-1 sm:block" />
+        {p.showSelectors !== false && (
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative inline-flex items-center">
+              <select
+                aria-label="Base hardware"
+                value={knownHw ? p.baseHardware : "__custom"}
+                onChange={(e) => p.onBaseHardware(e.target.value)}
+                className="cursor-pointer appearance-none rounded-lg border-[1.5px] border-ink bg-surface py-1.5 pr-7 pl-2.5 font-mono text-[11px] font-semibold text-ink shadow-[2px_2px_0_#E4DACB] outline-none hover:border-rust hover:text-rust"
+              >
+                {!knownHw && <option value="__custom">Custom ({p.baseHardware || "inline"})</option>}
+                {hwList.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}
+                {localHw.map((h) => <option key={h.id} value={`local:${h.id}`}>{h.name} (local)</option>)}
+              </select>
+              <ChevronDown className="pointer-events-none absolute right-2 h-3.5 w-3.5 text-ink-muted" />
+            </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
-          {p.scenes.map((s) => (
-            <button
-              key={s.id}
-              type="button"
-              onClick={() => p.onScene(s)}
-              className={cn(
-                "rounded-lg border px-2.5 py-1 font-mono text-[10.5px] font-semibold uppercase tracking-wide transition",
-                p.activeScene === s.id
-                  ? "border-ink bg-surface text-rust shadow-[1.5px_1.5px_0_#1F1A17]"
-                  : "border-transparent text-ink-muted hover:border-border-strong hover:bg-surface/70 hover:text-ink",
-              )}
-            >
-              {s.title.split(":")[0]}
-            </button>
-          ))}
-        </div>
+            <span className="font-mono text-ink-subtle">/</span>
+
+            <div className="relative inline-flex items-center">
+              <select
+                aria-label="Workload model"
+                value={matchedModel ? matchedModel.id : "__custom"}
+                onChange={(e) => p.onBaseModel(e.target.value)}
+                className="cursor-pointer appearance-none rounded-lg border-[1.5px] border-ink bg-surface py-1.5 pr-7 pl-2.5 font-mono text-[11px] font-semibold text-ink shadow-[2px_2px_0_#E4DACB] outline-none hover:border-rust hover:text-rust"
+              >
+                {!matchedModel && <option value="__custom">{p.baseModel || "Custom"}</option>}
+                {models.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}{m.params_b ? ` (${m.params_b}B)` : ""}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown className="pointer-events-none absolute right-2 h-3.5 w-3.5 text-ink-muted" />
+            </div>
+          </div>
+        )}
       </div>
     </section>
   );
