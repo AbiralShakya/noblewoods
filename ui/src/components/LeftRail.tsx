@@ -149,7 +149,7 @@ export function ControlsCard(p: Props) {
         <div className="py-10 text-center text-xs text-ink-subtle">Loading…</div>
       ) : (
         <>
-          <div className="divide-y divide-canvas-subtle">
+          <div className="divide-y divide-dashed divide-border-strong">
             {(p.highlight ? sorted.filter((a) => p.highlight!.has(a.path)) : topFive).map(renderRow)}
           </div>
 
@@ -182,7 +182,7 @@ export function ControlsCard(p: Props) {
                           </span>
                         </button>
                         {isOpen && (
-                          <div className="divide-y divide-canvas-subtle pl-2">
+                          <div className="divide-y divide-dashed divide-border-strong pl-2">
                             {g.items.map(renderRow)}
                           </div>
                         )}
@@ -223,15 +223,15 @@ function ParamRow({
   let control: JSX.Element;
   if (a.kind === "bool" || typeof a.value === "boolean") {
     control = (
-      <div className="inline-flex rounded-xl bg-canvas-subtle p-0.5">
+      <div className="inline-flex gap-0.5 rounded-xl border-[1.5px] border-ink bg-canvas-subtle p-0.5 shadow-[2px_2px_0_#E4DACB]">
         {[true, false].map((b) => (
           <button
             key={String(b)}
             type="button"
             onClick={() => onEdit(b)}
             className={cn(
-              "h-7 rounded-lg px-3 text-xs font-medium transition",
-              a.value === b ? "bg-surface text-rust shadow-xs" : "text-ink-muted hover:text-ink",
+              "h-7 rounded-lg border px-2.5 font-mono text-[10.5px] font-semibold uppercase transition",
+              a.value === b ? "border-ink bg-surface text-rust shadow-[1.5px_1.5px_0_#1F1A17]" : "border-transparent text-ink-muted hover:text-ink",
             )}
           >
             {b ? "On" : "Off"}
@@ -241,15 +241,15 @@ function ParamRow({
     );
   } else if (a.options && a.options.length > 0 && a.options.length <= 3) {
     control = (
-      <div className="inline-flex flex-wrap rounded-xl bg-canvas-subtle p-0.5">
+      <div className="inline-flex flex-wrap gap-0.5 rounded-xl border-[1.5px] border-ink bg-canvas-subtle p-0.5 shadow-[2px_2px_0_#E4DACB]">
         {a.options.map((v) => (
           <button
             key={String(v)}
             type="button"
             onClick={() => onEdit(coerce(String(v), a.options![0]))}
             className={cn(
-              "h-7 rounded-lg px-2.5 text-xs font-medium transition",
-              a.value === v ? "bg-surface text-rust shadow-xs" : "text-ink-muted hover:text-ink",
+              "h-7 rounded-lg border px-2 font-mono text-[10.5px] font-semibold uppercase transition",
+              a.value === v ? "border-ink bg-surface text-rust shadow-[1.5px_1.5px_0_#1F1A17]" : "border-transparent text-ink-muted hover:text-ink",
             )}
           >
             {String(v).replace(/_/g, " ")}
@@ -287,7 +287,7 @@ function ParamRow({
       <button
         type="button"
         onClick={() => { setDraft(formatValue(a.value)); setEditing(true); }}
-        className="h-9 w-full rounded-xl border border-border bg-surface-soft px-3 text-left font-mono text-xs text-ink transition hover:border-border-strong hover:bg-surface"
+        className="h-9 w-full rounded-lg border-[1.5px] border-ink bg-surface px-3 text-left font-mono text-xs font-semibold text-ink shadow-[2px_2px_0_#E4DACB] transition hover:border-rust"
       >
         {formatValue(a.value)}{a.unit ? ` ${a.unit}` : ""}
       </button>
@@ -297,7 +297,7 @@ function ParamRow({
   return (
     <div id={`asm-${a.path}`} className={cn("flex flex-col gap-2 py-3.5 first:pt-0 last:pb-0 transition-opacity", hl === "dim" && "opacity-35")}>
       <div className="flex items-baseline justify-between gap-2">
-        <span className={cn("text-xs font-medium", hl === "hl" ? "text-rust font-semibold" : "text-ink")} title={a.path}>
+        <span className={cn("font-mono text-[11px] font-semibold uppercase tracking-wide", hl === "hl" ? "text-rust" : "text-ink")} title={a.path}>
           {label}
           {(origin === "inferred" || origin === "asserted") && (
             <span className="ml-1.5 text-[10px] font-semibold text-rust uppercase">· {origin === "asserted" ? "override" : origin}</span>

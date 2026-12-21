@@ -54,7 +54,7 @@ export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElem
   return (
     <input
       className={cn(
-        "h-9 w-full rounded-lg border-[1.5px] border-border-strong bg-canvas px-3 text-sm text-ink placeholder:text-ink-subtle outline-none transition focus:border-ink focus:bg-surface",
+        "h-9 w-full rounded-lg border-[1.5px] border-ink bg-surface px-3 font-mono text-xs font-semibold text-ink placeholder:text-ink-subtle shadow-[2px_2px_0_#E4DACB] outline-none transition focus:border-rust",
         className,
       )}
       {...props}
@@ -66,7 +66,7 @@ export function Select({ className, children, ...props }: SelectHTMLAttributes<H
   return (
     <div className={cn("relative inline-flex w-full items-center", className)}>
       <select
-        className="h-9 w-full cursor-pointer appearance-none rounded-lg border-[1.5px] border-border-strong bg-canvas py-0 pr-8 pl-3 text-sm text-ink outline-none transition hover:border-ink focus:border-ink focus:bg-surface"
+        className="h-9 w-full cursor-pointer appearance-none rounded-lg border-[1.5px] border-ink bg-surface py-0 pr-8 pl-3 font-mono text-xs font-semibold text-ink shadow-[2px_2px_0_#E4DACB] outline-none transition hover:border-rust focus:border-rust"
         {...props}
       >
         {children}

@@ -167,7 +167,7 @@ export function PromptBar(p: PromptBarProps) {
                 : "border-transparent text-ink-muted hover:text-ink",
             )}
           >
-            Compare Frontier
+            Compare
           </button>
           <button
             type="button"
@@ -179,7 +179,7 @@ export function PromptBar(p: PromptBarProps) {
                 : "border-transparent text-ink-muted hover:text-ink",
             )}
           >
-            Inspect 3D
+            Inspect
           </button>
         </div>
 

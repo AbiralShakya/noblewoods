@@ -1238,10 +1238,16 @@ export function MiniHardware3D({
   chipId,
   chipName,
   accent = false,
+  lens = "bottleneck",
+  exploded = false,
+  tall = false,
 }: {
   chipId: string;
   chipName: string;
   accent?: boolean;
+  lens?: StageLens;
+  exploded?: boolean;
+  tall?: boolean;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const arch = useMemo(() => archClassFromName(chipId, chipName), [chipId, chipName]);
@@ -1256,8 +1262,8 @@ export function MiniHardware3D({
     const ctx = canvas.getContext("2d", { alpha: false });
     if (!ctx) return;
 
-    const W = 180;
-    const H = 104;
+    const W = tall ? 260 : 180;
+    const H = tall ? 180 : 104;
     canvas.width = W;
     canvas.height = H;
 
@@ -1266,8 +1272,10 @@ export function MiniHardware3D({
     ctx.fillStyle = "#EAE0D4";
     for (let y = 6; y < H; y += 10) for (let x = 6; x < W; x += 10) ctx.fillRect(x, y, 1, 1);
 
-    const yaw = -0.66;
-    const pitch = 0.56;
+    const view = LENS_VIEWS[lens];
+    const yaw = view.yaw;
+    const pitch = view.pitch;
+    const exStep = (exploded ? 0.95 : view.explode * 0.65) * 0.22;
     const cy = Math.cos(yaw), sy = Math.sin(yaw);
     const cp = Math.cos(pitch), sp = Math.sin(pitch);
     const project = (x: number, y: number, z: number) => {
@@ -1319,14 +1327,15 @@ export function MiniHardware3D({
       }
     };
 
-    const visible = compiled.prims.filter((p) => !p.revealOnExplode);
+    const visible = compiled.prims.filter((p) => !(p.revealOnExplode && !exploded));
     const sorted = visible.map((p) => {
-      const center = project(p.x, p.y, p.z + p.h * 0.5);
-      return { p, depth: center.depth, zKey: Math.round((p.z + p.h * 0.3) * 80) };
+      const ez = p.z + p.tier * exStep;
+      const center = project(p.x, p.y, ez + p.h * 0.5);
+      return { p, ez, depth: center.depth, zKey: Math.round((ez + p.h * 0.3) * 80) };
     }).sort((a, b) => (a.zKey - b.zKey) || (a.depth - b.depth));
 
-    for (const { p } of sorted) {
-      const hi = p.role === "mxu" || (arch === "wafer" && p.role === "sram") || (arch === "dram3d" && p.role === "memory");
+    for (const { p, ez } of sorted) {
+      const hi = lens === "memory" ? (p.role === "memory" || p.role === "sram") : lens === "thermal" ? (p.heat > 0.65) : (p.role === "mxu" || (arch === "wafer" && p.role === "sram") || (arch === "dram3d" && p.role === "memory"));
       const stroke = hi && accent ? "#C2532A" : "#1F1A17";
       const topBg = hi ? "#FBECE5" : p.role === "substrate" ? "#F4EDE3" : "#FFFFFF";
       const sideBg = p.role === "memory" ? "#F3E5DB" : "#EFE8DE";
@@ -1338,8 +1347,8 @@ export function MiniHardware3D({
           const ang = (i / n) * Math.PI * 2;
           let rad = p.r;
           if (p.notch && Math.sin(ang) > 0.92) rad = p.r * 0.93;
-          bot.push(project(p.x + Math.cos(ang) * rad, p.y + Math.sin(ang) * rad, p.z));
-          top.push(project(p.x + Math.cos(ang) * rad, p.y + Math.sin(ang) * rad, p.z + p.h));
+          bot.push(project(p.x + Math.cos(ang) * rad, p.y + Math.sin(ang) * rad, ez));
+          top.push(project(p.x + Math.cos(ang) * rad, p.y + Math.sin(ang) * rad, ez + p.h));
         }
         for (let i = 0; i < n; i++) {
           const j = (i + 1) % n;
@@ -1355,14 +1364,14 @@ export function MiniHardware3D({
       } else {
         const hw = (p.w ?? 0.5) / 2, hd = (p.d ?? 0.5) / 2;
         const c = [
-          project(p.x - hw, p.y - hd, p.z),
-          project(p.x + hw, p.y - hd, p.z),
-          project(p.x + hw, p.y + hd, p.z),
-          project(p.x - hw, p.y + hd, p.z),
-          project(p.x - hw, p.y - hd, p.z + p.h),
-          project(p.x + hw, p.y - hd, p.z + p.h),
-          project(p.x + hw, p.y + hd, p.z + p.h),
-          project(p.x - hw, p.y + hd, p.z + p.h),
+          project(p.x - hw, p.y - hd, ez),
+          project(p.x + hw, p.y - hd, ez),
+          project(p.x + hw, p.y + hd, ez),
+          project(p.x - hw, p.y + hd, ez),
+          project(p.x - hw, p.y - hd, ez + p.h),
+          project(p.x + hw, p.y - hd, ez + p.h),
+          project(p.x + hw, p.y + hd, ez + p.h),
+          project(p.x - hw, p.y + hd, ez + p.h),
         ];
         const faces = [[0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]]
           .map((idx) => idx.map((i) => c[i]))
@@ -1376,12 +1385,12 @@ export function MiniHardware3D({
         for (let i = 0; i < 4; i++) drawLine(topPts[i].sx, topPts[i].sy, topPts[(i + 1) & 3].sx, topPts[(i + 1) & 3].sy, stroke);
       }
     }
-  }, [compiled, arch, accent]);
+  }, [compiled, arch, accent, lens, exploded, tall]);
 
   return (
     <canvas
       ref={canvasRef}
-      className="h-[104px] w-full rounded-lg border border-border-strong bg-[#FCFBF9]"
+      className={tall ? "h-[200px] w-full rounded-xl border-[1.5px] border-ink bg-[#FCFBF9]" : "h-[104px] w-full rounded-lg border border-border-strong bg-[#FCFBF9]"}
       style={{ imageRendering: "pixelated" }}
     />
   );
