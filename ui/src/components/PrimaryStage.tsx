@@ -67,23 +67,24 @@ interface Props {
 
 export function PrimaryStage(p: Props) {
   const [metric, setMetric] = useState<Metric>("tokens_per_s");
+  const [hoverRole, setHoverRole] = useState<string | null>(null);
   const visibleTabs = TABS.filter((t) => t.id !== "extraction" || p.extraction !== null || p.tab === "extraction");
 
   return (
     <Card className="flex flex-col overflow-hidden p-6">
-      {/* Minimal single-line tab bar */}
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-canvas-subtle pb-3.5">
-        <nav className="flex flex-wrap items-center gap-1" aria-label="Views">
+      {/* Hardware-instrument segmented tab bar */}
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b-[1.5px] border-dashed border-border-strong pb-4">
+        <nav className="inline-flex flex-wrap items-center gap-0.5 rounded-xl border-[1.5px] border-ink bg-canvas-subtle p-1 shadow-[2px_2px_0_#E4DACB]" aria-label="Views">
           {visibleTabs.map((t) => (
             <button
               key={t.id}
               type="button"
               onClick={() => p.setTab(t.id)}
               className={cn(
-                "rounded-full px-3 py-1.5 text-xs font-medium transition",
+                "rounded-lg border px-2.5 py-1.5 font-mono text-[11px] font-semibold uppercase tracking-wide transition",
                 p.tab === t.id
-                  ? "bg-rust-soft font-semibold text-rust"
-                  : "text-ink-muted hover:bg-canvas-subtle hover:text-ink",
+                  ? "border-ink bg-surface text-rust shadow-[1.5px_1.5px_0_#1F1A17]"
+                  : "border-transparent text-ink-muted hover:bg-surface/60 hover:text-ink",
               )}
             >
               {t.label}
@@ -92,15 +93,15 @@ export function PrimaryStage(p: Props) {
         </nav>
 
         {p.tab === "sweep" && (
-          <div className="inline-flex rounded-full bg-canvas-subtle p-0.5">
+          <div className="inline-flex gap-0.5 rounded-xl border-[1.5px] border-ink bg-canvas-subtle p-1 shadow-[2px_2px_0_#E4DACB]">
             {METRICS.map((m) => (
               <button
                 key={m.id}
                 type="button"
                 onClick={() => setMetric(m.id)}
                 className={cn(
-                  "rounded-full px-2.5 py-1 text-[11px] font-medium transition",
-                  metric === m.id ? "bg-surface text-rust font-semibold shadow-xs" : "text-ink-muted hover:text-ink",
+                  "rounded-lg border px-2.5 py-1 font-mono text-[10.5px] font-semibold uppercase transition",
+                  metric === m.id ? "border-ink bg-surface text-rust shadow-[1.5px_1.5px_0_#1F1A17]" : "border-transparent text-ink-muted hover:text-ink",
                 )}
               >
                 {m.label}
@@ -113,7 +114,7 @@ export function PrimaryStage(p: Props) {
       {/* Shared 3D Pixel-Wire Hardware Stage across hardware inspection lenses */}
       {(p.tab === "bottleneck" || p.tab === "energy" || p.tab === "thermal" || p.tab === "floorplan" || p.tab === "memory") && (
         <div className="mb-5">
-          <HardwareStage3D lens={p.tab as StageLens} result={p.result} />
+          <HardwareStage3D lens={p.tab as StageLens} result={p.result} selectedRole={hoverRole} onHoverRole={setHoverRole} />
         </div>
       )}
 
@@ -282,14 +283,14 @@ function BottleneckView({
       </div>
 
       {/* Sleek 10px proportional bar */}
-      <div className="flex h-2.5 w-full gap-0.5 overflow-hidden rounded-full bg-canvas-subtle">
+      <div className="flex h-3 w-full gap-0.5 overflow-hidden rounded-md border border-ink bg-canvas-subtle">
         {major.map((seg, i) => (
           <button
             key={seg.id}
             type="button"
             onClick={() => onSelect(selected === seg.id ? null : seg.id)}
             style={{ width: `${Math.max(seg.share_pct, 1.5)}%`, background: TONES[i % TONES.length] }}
-            className={cn("h-full transition-opacity first:rounded-l-full last:rounded-r-full", selected && selected !== seg.id && "opacity-30")}
+            className={cn("h-full transition-opacity first:rounded-l-sm last:rounded-r-sm", selected && selected !== seg.id && "opacity-30")}
             title={`${seg.label}: ${fmtNum(seg.share_pct, 1)}%`}
           />
         ))}

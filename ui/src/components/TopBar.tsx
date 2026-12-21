@@ -17,7 +17,7 @@ interface TopBarProps {
 
 export function TopBar(p: TopBarProps) {
   return (
-    <header className="mx-auto flex w-full max-w-[1280px] items-center justify-between gap-4 px-6 pt-5 pb-2">
+    <header className="mx-auto flex w-full max-w-[1280px] items-center justify-between gap-4 border-b-[1.5px] border-ink px-6 pt-5 pb-3">
       <div className="flex items-center gap-5">
         <div className="flex items-center gap-2.5">
           <div className="grid h-8 w-8 place-items-center rounded-lg border-[1.5px] border-ink bg-rust text-[#FAF7F2] shadow-[2px_2px_0_#1F1A17]" aria-label="VLSR logo">
@@ -31,7 +31,10 @@ export function TopBar(p: TopBarProps) {
               <circle cx="19.5" cy="17.8" r="1.6" fill="#FAF7F2" />
             </svg>
           </div>
-          <span className="text-[15px] font-bold tracking-tight text-ink">VLSR</span>
+          <div className="flex flex-col leading-none">
+            <span className="font-mono text-[15px] font-extrabold tracking-wider text-ink">VLSR</span>
+            <span className="mt-0.5 font-mono text-[9.5px] whitespace-nowrap tracking-wider text-ink-subtle">VERY-LARGE-SCALE ROOFLINE</span>
+          </div>
         </div>
 
       </div>
@@ -132,7 +135,7 @@ export function PromptBar(p: PromptBarProps) {
       {/* Single clean prompt pill directly on the warm canvas */}
       <form
         onSubmit={(e) => { e.preventDefault(); p.onSubmit(); }}
-        className="flex items-center gap-2 rounded-2xl border border-border bg-surface py-1.5 pr-2 pl-4 shadow-[0_2px_10px_-4px_rgba(31,26,23,0.08)] transition focus-within:border-rust focus-within:ring-2 focus-within:ring-rust/15"
+        className="flex items-center gap-2 rounded-xl border-[1.5px] border-ink bg-surface py-1.5 pr-2 pl-4 shadow-[3px_3px_0_#E4DACB] transition focus-within:border-rust"
       >
         <input
           ref={p.promptRef}
@@ -146,7 +149,7 @@ export function PromptBar(p: PromptBarProps) {
           type="submit"
           disabled={p.compiling}
           aria-label="Run prompt"
-          className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-rust text-white transition hover:bg-rust-hover disabled:opacity-50"
+          className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border-[1.5px] border-ink bg-rust text-[#FAF7F2] shadow-[2px_2px_0_#1F1A17] transition hover:bg-rust-hover disabled:opacity-50"
         >
           <ArrowUp className="h-4 w-4" />
         </button>
@@ -160,13 +163,13 @@ export function PromptBar(p: PromptBarProps) {
             aria-label="Base hardware"
             value={knownHw ? p.baseHardware : "__custom"}
             onChange={(e) => p.onBaseHardware(e.target.value)}
-            className="cursor-pointer appearance-none rounded-lg py-1 pr-5 pl-1 font-medium text-ink outline-none hover:text-rust"
+            className="cursor-pointer appearance-none rounded-lg border-[1.5px] border-ink bg-surface py-1.5 pr-7 pl-2.5 font-mono text-[11px] font-semibold text-ink shadow-[2px_2px_0_#E4DACB] outline-none hover:border-rust hover:text-rust"
           >
             {!knownHw && <option value="__custom">Custom ({p.baseHardware || "inline"})</option>}
             {hwList.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}
             {localHw.map((h) => <option key={h.id} value={`local:${h.id}`}>{h.name} (local)</option>)}
           </select>
-          <ChevronDown className="pointer-events-none absolute right-0.5 h-3.5 w-3.5 text-ink-subtle" />
+          <ChevronDown className="pointer-events-none absolute right-2 h-3.5 w-3.5 text-ink-muted" />
         </div>
 
         <span className="text-border-strong">/</span>
@@ -176,7 +179,7 @@ export function PromptBar(p: PromptBarProps) {
             aria-label="Workload model"
             value={matchedModel ? matchedModel.id : "__custom"}
             onChange={(e) => p.onBaseModel(e.target.value)}
-            className="cursor-pointer appearance-none rounded-lg py-1 pr-5 pl-1 font-medium text-ink outline-none hover:text-rust"
+            className="cursor-pointer appearance-none rounded-lg border-[1.5px] border-ink bg-surface py-1.5 pr-7 pl-2.5 font-mono text-[11px] font-semibold text-ink shadow-[2px_2px_0_#E4DACB] outline-none hover:border-rust hover:text-rust"
           >
             {!matchedModel && <option value="__custom">{p.baseModel || "Custom"}</option>}
             {models.map((m) => (
@@ -185,7 +188,7 @@ export function PromptBar(p: PromptBarProps) {
               </option>
             ))}
           </select>
-          <ChevronDown className="pointer-events-none absolute right-0.5 h-3.5 w-3.5 text-ink-subtle" />
+          <ChevronDown className="pointer-events-none absolute right-2 h-3.5 w-3.5 text-ink-muted" />
         </div>
         </>) }
 
@@ -198,10 +201,10 @@ export function PromptBar(p: PromptBarProps) {
               type="button"
               onClick={() => p.onScene(s)}
               className={cn(
-                "rounded-full px-2.5 py-1 text-xs transition",
+                "rounded-lg border px-2.5 py-1 font-mono text-[10.5px] font-semibold uppercase tracking-wide transition",
                 p.activeScene === s.id
-                  ? "bg-rust-soft font-medium text-rust"
-                  : "text-ink-subtle hover:bg-canvas-subtle hover:text-ink",
+                  ? "border-ink bg-surface text-rust shadow-[1.5px_1.5px_0_#1F1A17]"
+                  : "border-transparent text-ink-muted hover:border-border-strong hover:bg-surface/70 hover:text-ink",
               )}
             >
               {s.title.split(":")[0]}
