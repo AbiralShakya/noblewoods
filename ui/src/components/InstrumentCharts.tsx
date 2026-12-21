@@ -110,7 +110,27 @@ function fmtTick(v: number): string {
   if (Math.abs(v) >= 1000) return `${(v / 1000).toFixed(v % 1000 === 0 ? 0 : 1)}k`;
   if (Math.abs(v) >= 100) return Math.round(v).toString();
   if (Math.abs(v) >= 10) return Number(v.toFixed(1)).toString();
-  return Number(v.toFixed(2)).toString();
+  if (Math.abs(v) >= 1) return Number(v.toFixed(2)).toString();
+  return Number(v.toPrecision(2)).toString();
+}
+
+function logBounds(vals: number[]): { minExp: number; maxExp: number; ticks: number[] } {
+  const pos = vals.filter((v) => Number.isFinite(v) && v > 0);
+  if (!pos.length) return { minExp: 0, maxExp: 2, ticks: [1, 10, 100] };
+  const mn = Math.min(...pos);
+  const mx = Math.max(...pos);
+  const minExp = Math.floor(Math.log10(mn));
+  const maxExp = Math.ceil(Math.log10(mx * 1.15));
+  const safeMax = maxExp <= minExp ? minExp + 1 : maxExp;
+  const ticks: number[] = [];
+  for (let e = minExp; e <= safeMax; e++) {
+    const base = Math.pow(10, e);
+    ticks.push(Number(base.toPrecision(6)));
+    if (safeMax - minExp <= 2 && e < safeMax) {
+      ticks.push(Number((base * 3).toPrecision(6)));
+    }
+  }
+  return { minExp, maxExp: safeMax, ticks };
 }
 
 // ---------------------------------------------------------------------------
@@ -486,6 +506,7 @@ export function InstrumentScalingChart({
   onInspectChip: (pt: FrontierPoint) => void;
 }) {
   const [hoverPt, setHoverPt] = useState<FrontierPoint | null>(null);
+  const [scaleOverride, setScaleOverride] = useState<"auto" | "log" | "lin">("auto");
 
   const visibleSeries = useMemo(
     () =>
@@ -517,11 +538,35 @@ export function InstrumentScalingChart({
 
   const allX = visibleSeries.flatMap((s) => s.pts.map((p) => p.x));
   const allY = visibleSeries.flatMap((s) => s.pts.map((p) => p.y));
-  const { top: xTop, ticks: xTicks } = niceTicks(Math.max(...allX, 1), 5);
-  const { top: yTop, ticks: yTicks } = niceTicks(Math.max(...allY, 0.1), 4);
+  const posX = allX.filter((v) => v > 0);
+  const posY = allY.filter((v) => v > 0);
+  const xRatio = posX.length > 1 ? Math.max(...posX) / Math.max(Math.min(...posX), 1e-9) : 1;
+  const yRatio = posY.length > 1 ? Math.max(...posY) / Math.max(Math.min(...posY), 1e-9) : 1;
+  const useLogX = scaleOverride === "log" ? posX.length > 0 : scaleOverride === "lin" ? false : xRatio > 12;
+  const useLogY = scaleOverride === "log" ? posY.length > 0 : scaleOverride === "lin" ? false : yRatio > 15;
 
-  const xAt = (x: number) => padL + (x / xTop) * plotW;
-  const yAt = (y: number) => padT + plotH - (y / yTop) * plotH;
+  const { top: xTopLin, ticks: xTicksLin } = niceTicks(Math.max(...allX, 1), 5);
+  const { top: yTopLin, ticks: yTicksLin } = niceTicks(Math.max(...allY, 0.1), 4);
+  const xLog = useMemo(() => logBounds(posX), [posX.join(",")]);
+  const yLog = useMemo(() => logBounds(posY), [posY.join(",")]);
+
+  const xTicks = useLogX ? xLog.ticks : xTicksLin;
+  const yTicks = useLogY ? yLog.ticks : yTicksLin;
+
+  const xAt = (x: number) => {
+    if (useLogX) {
+      const lx = Math.log10(Math.max(x, Math.pow(10, xLog.minExp)));
+      return padL + ((lx - xLog.minExp) / Math.max(1e-6, xLog.maxExp - xLog.minExp)) * plotW;
+    }
+    return padL + (x / xTopLin) * plotW;
+  };
+  const yAt = (y: number) => {
+    if (useLogY) {
+      const ly = Math.log10(Math.max(y, Math.pow(10, yLog.minExp)));
+      return padT + plotH - ((ly - yLog.minExp) / Math.max(1e-6, yLog.maxExp - yLog.minExp)) * plotH;
+    }
+    return padT + plotH - (y / yTopLin) * plotH;
+  };
 
   // Collision-avoiding inline end labels (so arbitrary # of designs remain legible without color hunting)
   const endLabels = useMemo(() => {
@@ -553,10 +598,25 @@ export function InstrumentScalingChart({
       }
     }
     return raw;
-  }, [visibleSeries, xTop, yTop]);
+  }, [visibleSeries, xTopLin, yTopLin, useLogX, useLogY, xLog, yLog]);
 
   return (
-    <div className="relative overflow-hidden rounded-[3px] border border-border bg-white">
+    <div className="relative overflow-hidden rounded-[2px] border border-border bg-white">
+      <div className="absolute top-2 right-2.5 z-10 inline-flex items-center gap-0.5 rounded-[2px] border border-border bg-canvas-subtle p-0.5 text-[10px]">
+        {(["log", "lin"] as const).map((mode) => {
+          const active = mode === "log" ? (useLogX || useLogY) : (!useLogX && !useLogY);
+          return (
+            <button
+              key={mode}
+              type="button"
+              onClick={() => setScaleOverride(mode)}
+              className={`rounded-[1px] px-1.5 py-0.5 font-sans font-semibold uppercase transition ${active ? "bg-rust text-white" : "text-ink-subtle hover:text-ink"}`}
+            >
+              {mode}
+            </button>
+          );
+        })}
+      </div>
       <svg
         viewBox={`0 0 ${W} ${H}`}
         className="block h-[290px] w-full select-none"
@@ -593,11 +653,11 @@ export function InstrumentScalingChart({
         <line x1={padL} y1={padT + plotH} x2={padL + plotW} y2={padT + plotH} stroke="#1F2328" strokeWidth={1.5} />
 
         {/* Axis units */}
-        <text x={padL} y={padT - 9} fontFamily="JetBrains Mono, monospace" fontSize="9.5" fontWeight="700" fill="#1F2328" letterSpacing="0.06em">
-          {metric.unit.toUpperCase()}
+        <text x={padL} y={padT - 9} fontFamily="Inter, sans-serif" fontSize="10" fontWeight="600" fill="#1F2328">
+          {metric.unit}{useLogY ? " (log)" : ""}
         </text>
-        <text x={padL + plotW} y={H - 7} textAnchor="end" fontFamily="JetBrains Mono, monospace" fontSize="9.5" fontWeight="700" fill="#6E7781" letterSpacing="0.06em">
-          INTERACTIVITY (TOK/S/USER)
+        <text x={padL + plotW} y={H - 7} textAnchor="end" fontFamily="Inter, sans-serif" fontSize="10" fontWeight="500" fill="#4D5762">
+          Interactivity (tok/s/user){useLogX ? " · log" : ""}
         </text>
 
         {/* Series polylines + distinct geometric markers (hovered series paints on top) */}
@@ -616,38 +676,43 @@ export function InstrumentScalingChart({
                 strokeDasharray={s.style.dash || undefined}
                 strokeLinejoin="miter"
               />
-              {s.pts.map(({ pt, x, y }) => {
-                const cx = xAt(x);
-                const cy = yAt(y);
-                const ptActive = hoverPt?.chip_id === pt.chip_id && hoverPt?.batch === pt.batch;
-                return (
-                  <g
-                    key={`${s.id}-${pt.batch}`}
-                    style={{ cursor: "pointer" }}
-                    onMouseEnter={() => { setHoverPt(pt); onHoverChip(s.id); }}
-                    onClick={() => onInspectChip(pt)}
-                  >
-                    <MarkerSvg shape={s.style.shape} cx={cx} cy={cy} r={ptActive ? 5 : 3.8} color={strokeCol} filled={isFocus || ptActive} />
-                    {isFocus && (
-                      <text
-                        x={cx}
-                        y={Math.max(padT + 12, cy - 9)}
-                        textAnchor="middle"
-                        fontFamily="JetBrains Mono, monospace"
-                        fontSize="8.5"
-                        fontWeight="700"
-                        fill="#1A62B8"
-                        stroke="#FFFFFF"
-                        strokeWidth={3}
-                        paintOrder="stroke"
-                      >
-                        B{pt.batch}
-                      </text>
-                    )}
-                    <circle cx={cx} cy={cy} r={10} fill="transparent" />
-                  </g>
-                );
-              })}
+              {(() => {
+                let lastLblX = -1e9;
+                return s.pts.map(({ pt, x, y }) => {
+                  const cx = xAt(x);
+                  const cy = yAt(y);
+                  const ptActive = hoverPt?.chip_id === pt.chip_id && hoverPt?.batch === pt.batch;
+                  const showBatchTag = ptActive || (isFocus && Math.abs(cx - lastLblX) >= 24);
+                  if (showBatchTag) lastLblX = cx;
+                  return (
+                    <g
+                      key={`${s.id}-${pt.batch}`}
+                      style={{ cursor: "pointer" }}
+                      onMouseEnter={() => { setHoverPt(pt); onHoverChip(s.id); }}
+                      onClick={() => onInspectChip(pt)}
+                    >
+                      <MarkerSvg shape={s.style.shape} cx={cx} cy={cy} r={ptActive ? 5 : 3.8} color={strokeCol} filled={isFocus || ptActive} />
+                      {showBatchTag && (
+                        <text
+                          x={cx}
+                          y={Math.max(padT + 12, cy - 9)}
+                          textAnchor="middle"
+                          fontFamily="JetBrains Mono, monospace"
+                          fontSize="8.5"
+                          fontWeight="600"
+                          fill="#1A62B8"
+                          stroke="#FFFFFF"
+                          strokeWidth={3}
+                          paintOrder="stroke"
+                        >
+                          B{pt.batch}
+                        </text>
+                      )}
+                      <circle cx={cx} cy={cy} r={10} fill="transparent" />
+                    </g>
+                  );
+                });
+              })()}
             </g>
           );
         })}
@@ -666,7 +731,9 @@ export function InstrumentScalingChart({
               onMouseEnter={() => onHoverChip(lbl.id)}
               onClick={() => onInspectChip(lbl.pt)}
             >
-              <line x1={lbl.ax + 5} y1={lbl.ay} x2={tx - 3} y2={lbl.ly} stroke={col} strokeWidth={0.9} strokeDasharray="2 2" opacity={0.65} />
+              {(isFocus || tx - lbl.ax < 180) && (
+                <line x1={lbl.ax + 5} y1={lbl.ay} x2={tx - 3} y2={lbl.ly} stroke={col} strokeWidth={0.9} strokeDasharray="2 2" opacity={0.55} />
+              )}
               <text
                 x={tx}
                 y={lbl.ly + 3}

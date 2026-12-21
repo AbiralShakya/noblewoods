@@ -8,7 +8,7 @@ import type {
 import type { Override } from "./config";
 import { applyOverrides, decodeShare, encodeShare, readPath, setPath } from "./config";
 import { copyText, useLocalStorage } from "./util";
-import { PromptBar, TopBar } from "./components/TopBar";
+import { InspectorSubBar, TopBar } from "./components/TopBar";
 import { FrontierView, type CompareLens } from "./components/FrontierView";
 import { parseCanvasIntent, type MetricDef, type MetricId } from "./canvasPrompt";
 import { ControlsCard } from "./components/LeftRail";
@@ -473,7 +473,7 @@ export function App() {
       if (intent.setModel) setFModel(intent.setModel);
       if (intent.setPhase) setFPhase(intent.setPhase);
       if (intent.setContext) setFContext(intent.setContext);
-      if (intent.setLens) { setFLens(intent.setLens); setView("compare"); }
+      if (intent.setLens) { setFLens(intent.setLens === "power_thermal" ? "power_thermal" : intent.setLens); setView("compare"); }
       if (intent.pinMetrics?.length) {
         setPinnedMetrics((prev) => [...prev, ...intent.pinMetrics!.filter((m) => !prev.includes(m))]);
         setView("compare");
@@ -685,7 +685,7 @@ export function App() {
   const busy = evaluating || frontierLoading;
 
   return (
-    <div className="min-h-screen overflow-x-clip bg-canvas text-ink">
+    <div className="flex min-h-screen flex-col overflow-x-clip bg-canvas text-ink">
       <TopBar
         health={health}
         onAttach={() => setAttachOpen(true)}
@@ -697,33 +697,26 @@ export function App() {
         onOpenConfig={() => { setConfigDraft(effectiveYaml); setConfigOpen(true); }}
         settings={settings}
         setSettings={setSettings}
+        prompt={prompt}
+        setPrompt={setPrompt}
+        onSubmitPrompt={() => void runPrompt()}
+        compiling={compiling}
+        promptRef={promptRef}
+        view={view}
+        onChangeView={setView}
       />
 
-      <main className="mx-auto flex w-full max-w-[1440px] flex-col gap-3.5 px-4 pt-3 pb-12">
-        <PromptBar
-          prompt={prompt}
-          setPrompt={setPrompt}
-          onSubmit={() => void runPrompt()}
-          compiling={compiling}
-          busy={busy}
-          promptRef={promptRef}
-          presets={presets}
-          baseHardware={baseHw}
-          baseModel={baseModel}
-          onBaseHardware={(id) => { onBaseHardware(id); setView("single"); }}
-          onBaseModel={(id) => { onBaseModel(id); setFModel(id); }}
-          view={view}
-          onChangeView={setView}
-          showSelectors={view === "single"}
-        />
-
-        {bootError && <ErrorBanner message={bootError} onRetry={() => window.location.reload()} />}
+      <main className="flex w-full flex-1 flex-col">
+        {bootError && (
+          <div className="p-3">
+            <ErrorBanner message={bootError} onRetry={() => window.location.reload()} />
+          </div>
+        )}
 
         {view === "compare" && (
           <FrontierView
             data={frontierMatches ? frontierData : null}
             loading={frontierLoading || !frontierMatches}
-            modelsLoading={!presets}
             error={frontierError}
             models={presets?.models ?? []}
             presets={presets?.hardware_presets ?? []}
@@ -749,9 +742,13 @@ export function App() {
               setYMetric(m.id);
               setFLens("performance");
             }}
-            onToggleMetric={(mid) => {
+            onPinMetric={(mid) => {
               pushCanvasSnapshot();
-              setPinnedMetrics((prev) => (prev.includes(mid) ? prev.filter((m) => m !== mid) : [...prev, mid]));
+              setPinnedMetrics((prev) => (prev.includes(mid) ? prev : [...prev, mid]));
+            }}
+            onUnpinMetric={(mid) => {
+              pushCanvasSnapshot();
+              setPinnedMetrics((prev) => prev.filter((m) => m !== mid));
             }}
             canUndo={canvasHistory.length > 0}
             onUndo={undoCanvas}
@@ -764,36 +761,67 @@ export function App() {
             onChangePhase={setFPhase}
             onChangeContext={setFContext}
             onInspectChip={inspectFrontierChip}
-            customChipName={customChip?.name ?? null}
-            onClearCustom={() => setCustomChip(null)}
           />
         )}
 
-
         {view === "single" && (
-          <>
-            <BranchStrip alts={branches} onSwitch={switchBranch} />
-            {result && result.feasible === false && (
-              <RefusalBanner
-                reason={result.refusal_reason ?? "This configuration cannot be built as specified."}
-                fixes={result.feasibility_fixes ?? []}
-                onFix={applyFix}
-              />
-            )}
-            <UnmodeledBanner items={unmodeled} onFix={applyFix} />
-            {evalError && <ErrorBanner message={evalError} onRetry={() => setEvalNonce((n) => n + 1)} />}
+          <div className="flex flex-1 flex-col">
+            <InspectorSubBar
+              presets={presets}
+              baseHardware={baseHw}
+              baseModel={baseModel}
+              onBaseHardware={(id) => { onBaseHardware(id); setView("single"); }}
+              onBaseModel={(id) => { onBaseModel(id); setFModel(id); }}
+              onBackToSuite={() => setView("compare")}
+            />
 
-            <div className="flex flex-col gap-6 transition-opacity duration-150" style={{ opacity: evaluating && result ? 0.78 : 1 }}>
-              <MetricsStrip
-                h={result?.headline}
-                base={baseline?.result.headline ?? null}
-                evaluating={evaluating}
-                onVerify={() => { setStageTab("thermal"); if (health?.backends?.hotspot) void runVerify(); }}
-                verifying={!!verifying}
-                verifyNote={verifying?.message ?? verifyNote}
-              />
+            <div className="flex flex-1 flex-col lg:flex-row">
+              {/* Docked Left Property Inspector (Vivado Cell Properties style) */}
+              <aside className="w-full shrink-0 border-b border-border bg-[#F6F8FA] p-3 lg:w-[310px] lg:border-r lg:border-b-0">
+                <ControlsCard
+                  overrides={overrides}
+                  onRemoveOverride={removeOverride}
+                  onClearOverrides={() => setOverrides([])}
+                  assumptions={result?.assumptions_card ?? []}
+                  provenance={result?.provenance ?? []}
+                  fieldOrigins={fieldOrigins}
+                  highlight={highlight}
+                  evaluating={evaluating}
+                  onEdit={(path, v) => setOverride(path, v, "clicked")}
+                  onSweep={(a) => {
+                    const values = sweepValuesFor(a);
+                    if (!values.length) { toast(`No sweep range for ${a.label}`); return; }
+                    setSweepSpec({ param: a.path, values });
+                    setStageTab("sweep");
+                    stageRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+                  }}
+                  onAssert={(path, v, src) => { setOverride(path, v, "asserted", src); toast(`Asserted ${path}`); }}
+                  sweepParam={sweepSpec?.param ?? null}
+                />
+              </aside>
 
-              <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1.7fr)_minmax(310px,1fr)]">
+              {/* Main Right Inspection Pane */}
+              <div className="flex min-w-0 flex-1 flex-col gap-3 p-3.5 transition-opacity duration-150" style={{ opacity: evaluating && result ? 0.78 : 1 }}>
+                <BranchStrip alts={branches} onSwitch={switchBranch} />
+                {result && result.feasible === false && (
+                  <RefusalBanner
+                    reason={result.refusal_reason ?? "This configuration cannot be built as specified."}
+                    fixes={result.feasibility_fixes ?? []}
+                    onFix={applyFix}
+                  />
+                )}
+                <UnmodeledBanner items={unmodeled} onFix={applyFix} />
+                {evalError && <ErrorBanner message={evalError} onRetry={() => setEvalNonce((n) => n + 1)} />}
+
+                <MetricsStrip
+                  h={result?.headline}
+                  base={baseline?.result.headline ?? null}
+                  evaluating={evaluating}
+                  onVerify={() => { setStageTab("thermal"); if (health?.backends?.hotspot) void runVerify(); }}
+                  verifying={!!verifying}
+                  verifyNote={verifying?.message ?? verifyNote}
+                />
+
                 <div ref={stageRef} className="min-w-0">
                   <PrimaryStage
                     tab={stageTab}
@@ -821,32 +849,23 @@ export function App() {
                     toast={toast}
                   />
                 </div>
-
-                <ControlsCard
-                  overrides={overrides}
-                  onRemoveOverride={removeOverride}
-                  onClearOverrides={() => setOverrides([])}
-                  assumptions={result?.assumptions_card ?? []}
-                  provenance={result?.provenance ?? []}
-                  fieldOrigins={fieldOrigins}
-                  highlight={highlight}
-                  evaluating={evaluating}
-                  onEdit={(path, v) => setOverride(path, v, "clicked")}
-                  onSweep={(a) => {
-                    const values = sweepValuesFor(a);
-                    if (!values.length) { toast(`No sweep range for ${a.label}`); return; }
-                    setSweepSpec({ param: a.path, values });
-                    setStageTab("sweep");
-                    stageRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-                  }}
-                  onAssert={(path, v, src) => { setOverride(path, v, "asserted", src); toast(`Asserted ${path}`); }}
-                  sweepParam={sweepSpec?.param ?? null}
-                />
               </div>
             </div>
-          </>
+          </div>
         )}
       </main>
+
+      {/* Bottom Desktop EDA Status Bar */}
+      <footer className="flex h-6 shrink-0 items-center justify-between border-t border-border bg-canvas-subtle px-3 text-[11px] text-ink-muted">
+        <div className="flex items-center gap-3 font-mono text-[10.5px]">
+          <span>{busy ? "Solving…" : "Ready"}</span>
+          <span className="text-border-strong">|</span>
+          <span>{view === "compare" ? `Suite: ${fChips.length} targets · ${fModel} · ${fPhase} · ${fContext >= 1024 ? `${fContext / 1024}k` : fContext}` : `Target: ${baseHw || "custom"} · ${result?.elapsed_ms != null ? `${result.elapsed_ms} ms` : "Ready"}`}</span>
+        </div>
+        <div className="hidden items-center gap-3 text-[10.5px] text-ink-subtle sm:flex">
+          <span>Press <kbd className="rounded-[2px] border border-border-strong bg-surface px-1 font-mono text-[10px]">/</kbd> to focus command bar</span>
+        </div>
+      </footer>
 
       {attachOpen && <AttachModal onClose={() => setAttachOpen(false)} onSubmit={doExtract} busy={extracting} error={extractError} />}
       {configOpen && (

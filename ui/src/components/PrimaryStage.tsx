@@ -4,7 +4,7 @@ import type { BindingSegment, EnergyRow, EvaluateResponse, ExtractResponse, Memo
 import { coerce, fmtNum, formatValue } from "../config";
 import { copyText, sanitizeSvg } from "../util";
 import { Button, Card, Input, InstrumentLoader, LiveScanBar, cn } from "./ui/primitives";
-import { HardwareStage3D, type StageLens } from "./HardwareStage3D";
+import { CadViewport, type CadLens } from "./CadViewport";
 import { InstrumentSweepChart } from "./InstrumentCharts";
 
 export type StageTab = "sweep" | "bottleneck" | "energy" | "thermal" | "floorplan" | "memory" | "provenance" | "extraction" | "yaml";
@@ -104,11 +104,11 @@ export function PrimaryStage(p: Props) {
 
       <div className="p-4">
 
-      {/* Shared 3D Pixel-Wire Hardware Stage across hardware inspection lenses */}
+      {/* Vector CAD Layout / Package / Thermal Viewport (Cadence/Vivado style — zero pixel art) */}
       {(p.tab === "bottleneck" || p.tab === "energy" || p.tab === "thermal" || p.tab === "floorplan" || p.tab === "memory") && (
-        <div className="mb-5">
+        <div className="mb-4">
           {p.evaluating && !p.result ? (
-            <div className="grid h-[340px] place-items-center rounded-[3px] border border-border-strong bg-[#FFFFFF] bg-dot-grid">
+            <div className="grid h-[300px] place-items-center rounded-[2px] border border-border bg-surface">
               <InstrumentLoader
                 title={`Evaluating ${p.hardwareLabel || "design"}`}
                 subtitle="Running physical roofline & memory hierarchy model"
@@ -116,7 +116,7 @@ export function PrimaryStage(p: Props) {
             </div>
           ) : (
             <div className="animate-widget">
-              <HardwareStage3D lens={p.tab as StageLens} result={p.result} selectedRole={hoverRole} onHoverRole={setHoverRole} />
+              <CadViewport lens={p.tab as CadLens} result={p.result} selectedRole={hoverRole} onHoverRole={setHoverRole} />
             </div>
           )}
         </div>
