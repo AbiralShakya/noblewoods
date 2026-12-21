@@ -10,7 +10,7 @@ import {
   type MetricDef,
 } from "../canvasPrompt";
 import { InstrumentLoader, MenuSelect, ThreeBarSpinner, cn } from "./ui/primitives";
-import { InstrumentScalingChart, SeriesGlyph, seriesStyleFor } from "./InstrumentCharts";
+import { EdaScalingPlot, TraceSwatch } from "./EdaWaveformPlot";
 
 export type CompareLens = "performance" | "area" | "power_thermal" | "memory";
 
@@ -173,7 +173,6 @@ export function FrontierView(p: Props) {
     const mapped = series.map((s, idx) => ({
       s,
       idx,
-      style: seriesStyleFor(idx, s.id === "__custom"),
       sum: summarizeSeries(s),
     }));
     mapped.sort((a, b) => {
@@ -260,7 +259,6 @@ export function FrontierView(p: Props) {
 
           <div className="flex flex-col gap-0.5">
             {series.map((s, idx) => {
-              const st = seriesStyleFor(idx, s.id === "__custom");
               const isHidden = hidden.has(s.id);
               const isRef = refChipId === s.id;
               const sum = summarizeSeries(s);
@@ -283,7 +281,7 @@ export function FrontierView(p: Props) {
                       className="h-3 w-3 shrink-0 accent-rust"
                       title="Toggle visibility on chart"
                     />
-                    <SeriesGlyph style={st} size={9} />
+                    <TraceSwatch idx={idx} size={9} />
                     <button
                       type="button"
                       disabled={!sum.feasible}
@@ -500,23 +498,15 @@ export function FrontierView(p: Props) {
               <InstrumentLoader title="Evaluating target suite" subtitle="Running roofline & memory hierarchy models across batch sizes 1–64" />
             </div>
           ) : p.lens === "performance" ? (
-            <div className="flex flex-col gap-2">
-              <div className="flex items-center justify-between text-[11.5px]">
-                <span className="font-semibold text-ink">
-                  Interactivity vs. {yMeta.label} <span className="font-normal text-ink-subtle">(Batch 1 → 64)</span>
-                </span>
-                <span className="font-mono text-[10.5px] text-ink-subtle">Click any point or table row to inspect</span>
-              </div>
-              <InstrumentScalingChart
-                series={series}
-                hidden={hidden}
-                hoverChip={hoverChip}
-                onHoverChip={setHoverChip}
-                onInspectChip={(pt) => p.onInspectChip(pt, "bottleneck")}
-                metric={yMeta}
-                phase={p.phase}
-              />
-            </div>
+            <EdaScalingPlot
+              series={series}
+              hidden={hidden}
+              hoverChip={hoverChip}
+              onHoverChip={setHoverChip}
+              onInspectChip={(pt) => p.onInspectChip(pt, "bottleneck")}
+              metric={yMeta}
+              phase={p.phase}
+            />
           ) : p.lens === "area" ? (
             <div className="flex flex-col gap-2.5">
               <div className="flex items-center justify-between text-[11.5px]">
@@ -670,7 +660,7 @@ export function FrontierView(p: Props) {
               </tr>
             </thead>
             <tbody className="divide-y divide-border font-mono text-[11.5px] tabular-nums">
-              {rows.map(({ s, style, sum }, rIdx) => {
+              {rows.map(({ s, idx, sum }, rIdx) => {
                 const isRef = refChipId === s.id;
                 const dTps = refSum && !isRef ? fmtDeltaPct(sum.peak?.throughput_tps, refSum.peak?.throughput_tps, true) : null;
                 const dPwr = refSum && !isRef ? fmtDeltaPct(sum.power, refSum.power, false) : null;
@@ -689,7 +679,7 @@ export function FrontierView(p: Props) {
                   >
                     <td className="px-3.5 py-2 font-sans">
                       <div className="flex items-center gap-2">
-                        <SeriesGlyph style={style} size={10} />
+                        <TraceSwatch idx={idx} size={10} />
                         <span className="font-medium text-ink">{s.name}</span>
                         {isRef && <span className="rounded-[2px] bg-rust px-1 py-0.5 font-mono text-[9px] font-semibold text-white">REF</span>}
                       </div>

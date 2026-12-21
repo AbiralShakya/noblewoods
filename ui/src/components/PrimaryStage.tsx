@@ -3,7 +3,7 @@ import type { BindingSegment, EnergyRow, EvaluateResponse, ExtractResponse, Memo
 import { fmtNum } from "../config";
 import { Button, InstrumentLoader, cn } from "./ui/primitives";
 import { CadViewport, type CadLens } from "./CadViewport";
-import { InstrumentSweepChart } from "./InstrumentCharts";
+import { EdaSweepPlot } from "./EdaWaveformPlot";
 
 export type StageTab = "sweep" | "bottleneck" | "energy" | "thermal" | "floorplan" | "memory" | "provenance" | "extraction" | "yaml";
 type Metric = "tokens_per_s" | "energy_mj_per_token" | "power_w";
@@ -142,7 +142,7 @@ export function PrimaryStage(p: Props) {
               ) : p.sweepError ? (
                 <div className="border border-bad/40 bg-bad-soft px-3 py-2 text-xs text-bad">{p.sweepError}</div>
               ) : p.sweep?.points?.length ? (
-                <InstrumentSweepChart sweep={p.sweep} metric={metric} unit={METRICS.find((m) => m.id === metric)!.unit} />
+                <EdaSweepPlot sweep={p.sweep} metric={metric} unit={METRICS.find((m) => m.id === metric)!.unit} />
               ) : (
                 <div className="p-6 text-center text-xs text-ink-subtle">Click the sweep icon next to any property in the left inspector to run a sweep.</div>
               )}
