@@ -699,7 +699,7 @@ export function App() {
         setSettings={setSettings}
       />
 
-      <main className="mx-auto flex w-full max-w-[1280px] flex-col gap-6 px-4 pt-3 pb-16 sm:px-6">
+      <main className="mx-auto flex w-full max-w-[1440px] flex-col gap-3.5 px-4 pt-3 pb-12">
         <PromptBar
           prompt={prompt}
           setPrompt={setPrompt}
@@ -857,7 +857,7 @@ export function App() {
               value={configDraft}
               onChange={(e) => setConfigDraft(e.target.value)}
               spellCheck={false}
-              className="w-full rounded-xl border-[1.5px] border-ink bg-canvas p-3.5 font-mono text-xs leading-relaxed text-ink outline-none focus:border-rust focus:bg-surface"
+              className="w-full rounded-[3px] border border-border-strong bg-canvas p-3.5 font-mono text-xs leading-relaxed text-ink outline-none focus:border-rust focus:bg-surface"
             />
             <div className="flex justify-end gap-2">
               <Button size="sm" variant="ghost" onClick={() => void copyText(configDraft).then(() => toast("Copied"))}>Copy</Button>
@@ -867,7 +867,7 @@ export function App() {
         </UiDialog>
       )}
       {toastMsg && (
-        <div className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-xl border-[1.5px] border-ink bg-ink px-4 py-2 font-mono text-[11px] font-semibold text-canvas shadow-[3px_3px_0_#C2532A]" role="status">
+        <div className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-[3px] border border-border-strong bg-ink px-4 py-2 font-mono text-[11px] font-semibold text-canvas" role="status">
           {toastMsg}
         </div>
       )}

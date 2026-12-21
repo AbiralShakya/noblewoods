@@ -24,22 +24,22 @@ export function AttachModal({ onClose, onSubmit, busy, error }: Props) {
     <UiDialog
       open
       onOpenChange={(open) => !open && onClose()}
-      title="Attach specification or kernel"
+      title="Import Specification or Kernel"
       description="PDF datasheet, Markdown spec, Triton/CUDA/PyTorch code, or Hugging Face config.json"
     >
-      <div className="flex flex-col gap-3.5">
-        <div className="inline-flex w-fit gap-0.5 rounded-xl border-[1.5px] border-ink bg-canvas-subtle p-0.5 shadow-[2px_2px_0_#E4DACB]">
+      <div className="flex flex-col gap-3">
+        <div className="inline-flex w-fit rounded-[3px] border border-border-strong bg-canvas-subtle p-0.5">
           {(["auto", "hardware", "kernel"] as const).map((k) => (
             <button
               key={k}
               type="button"
               onClick={() => setKind(k)}
               className={cn(
-                "h-7 rounded-lg px-3 font-mono text-[10.5px] font-semibold uppercase transition",
-                kind === k ? "border border-ink bg-surface text-rust shadow-[1.5px_1.5px_0_#1F1A17]" : "border border-transparent text-ink-muted hover:text-ink",
+                "h-6 rounded-[2px] px-2.5 text-[11px] font-medium transition-colors",
+                kind === k ? "bg-surface text-rust font-semibold shadow-2xs" : "text-ink-muted hover:text-ink",
               )}
             >
-              {k === "auto" ? "Auto" : k === "hardware" ? "Chip spec" : "Kernel / Model"}
+              {k === "auto" ? "Auto" : k === "hardware" ? "Chip Spec" : "Kernel / Model"}
             </button>
           ))}
         </div>
@@ -48,7 +48,7 @@ export function AttachModal({ onClose, onSubmit, busy, error }: Props) {
           type="file"
           accept=".pdf,.md,.txt,.json,.yaml,.yml,.py,.cu,.cuh"
           onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-          className="block w-full rounded-lg border-[1.5px] border-ink bg-canvas px-3 py-2 font-mono text-xs text-ink-muted file:mr-3 file:rounded-md file:border file:border-ink file:bg-surface file:px-2.5 file:py-1 file:font-mono file:text-[10.5px] file:font-semibold file:uppercase file:text-rust"
+          className="block w-full rounded-[3px] border border-border-strong bg-surface-soft px-2.5 py-1.5 text-xs text-ink-muted file:mr-3 file:rounded-[2px] file:border file:border-border-strong file:bg-surface file:px-2 file:py-0.5 file:text-[11px] file:font-medium file:text-ink"
         />
 
         <textarea
@@ -56,26 +56,26 @@ export function AttachModal({ onClose, onSubmit, busy, error }: Props) {
           placeholder="Or paste datasheet excerpts, kernel code, or config JSON…"
           value={text}
           onChange={(e) => setText(e.target.value)}
-          className="w-full rounded-lg border-[1.5px] border-ink bg-canvas p-3 font-mono text-xs text-ink placeholder:text-ink-subtle outline-none focus:border-rust focus:bg-surface"
+          className="w-full rounded-[3px] border border-border-strong bg-surface-soft p-2.5 font-mono text-xs text-ink placeholder:text-ink-subtle outline-none focus:border-rust focus:bg-surface"
         />
 
         {error && (
-          <div className="rounded-xl border-[1.5px] border-ink bg-bad-soft px-3 py-2 font-mono text-xs text-bad shadow-[2px_2px_0_#E4DACB]" role="alert">
+          <div className="rounded-[3px] border border-bad/40 bg-bad-soft px-3 py-2 text-xs text-bad" role="alert">
             {error}
           </div>
         )}
 
         <div className="flex items-center justify-between gap-2 pt-1">
-          <Button size="sm" variant="ghost" onClick={() => { setText(SAMPLE_SPEC); setKind("hardware"); }}>Load sample spec</Button>
+          <Button size="sm" variant="ghost" onClick={() => { setText(SAMPLE_SPEC); setKind("hardware"); }}>Load Sample Spec</Button>
           <div className="flex gap-2">
-          <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button
-            variant="primary"
-            disabled={busy || (!file && !text.trim())}
-            onClick={() => onSubmit({ file, text, kind })}
-          >
-            {busy ? "Extracting…" : "Extract"}
-          </Button>
+            <Button variant="ghost" onClick={onClose}>Cancel</Button>
+            <Button
+              variant="primary"
+              disabled={busy || (!file && !text.trim())}
+              onClick={() => onSubmit({ file, text, kind })}
+            >
+              {busy ? "Extracting…" : "Extract"}
+            </Button>
           </div>
         </div>
       </div>

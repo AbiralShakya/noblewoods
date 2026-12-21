@@ -3,8 +3,8 @@ import type { FrontierPoint, FrontierSeries, SweepResponse } from "../types";
 import { fmtNum } from "../config";
 import type { MetricDef } from "../canvasPrompt";
 
-// Curated instrument palette × dash patterns × marker shapes = scalable to dozens of designs
-const PALETTE = ["#C2532A", "#1F1A17", "#3D5A6C", "#2D7A4F", "#B86B1A", "#6E3B52", "#7C5840"];
+// Standard engineering multi-series palette (Perfetto / Tableau / Matplotlib grade)
+const PALETTE = ["#1A62B8", "#0F766E", "#D97706", "#6D28D9", "#BE123C", "#475569", "#0284C7"];
 const DASHES = ["", "6 3", "2 3", "8 3 2 3"];
 export type MarkerShape = "circle" | "square" | "diamond" | "triangle" | "cross" | "ring";
 const SHAPES: MarkerShape[] = ["circle", "square", "diamond", "triangle", "cross", "ring"];
@@ -16,7 +16,7 @@ export interface SeriesStyle {
 }
 
 export function seriesStyleFor(idx: number, isCustom = false): SeriesStyle {
-  if (isCustom) return { color: "#C2532A", dash: "", shape: "diamond" };
+  if (isCustom) return { color: "#1A62B8", dash: "", shape: "diamond" };
   return {
     color: PALETTE[idx % PALETTE.length],
     dash: DASHES[Math.floor(idx / PALETTE.length) % DASHES.length],
@@ -225,7 +225,7 @@ export function InstrumentSweepChart({
   const hoverPt = hoverIdx != null ? pts[hoverIdx] : null;
 
   return (
-    <div className="relative overflow-hidden rounded-xl border-[1.5px] border-ink bg-[#FCFBF9] bg-dot-grid">
+    <div className="relative overflow-hidden rounded-[3px] border border-border bg-white">
       <svg
         viewBox={`0 0 ${W} ${H}`}
         className="block h-[264px] w-full select-none"
@@ -233,7 +233,7 @@ export function InstrumentSweepChart({
       >
         <defs>
           <pattern id="regimeHatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-            <line x1="0" y1="0" x2="0" y2="8" stroke="#E4DACB" strokeWidth="1.5" />
+            <line x1="0" y1="0" x2="0" y2="8" stroke="#E2E8F0" strokeWidth="1.2" />
           </pattern>
         </defs>
 
@@ -248,7 +248,7 @@ export function InstrumentSweepChart({
                 <rect x={x0} y={padT} width={Math.max(0, x1 - x0)} height={plotH} fill="url(#regimeHatch)" opacity={0.55} />
               )}
               {ri > 0 && (
-                <line x1={x0} y1={padT} x2={x0} y2={padT + plotH} stroke="#1F1A17" strokeWidth={1.1} strokeDasharray="3 3" />
+                <line x1={x0} y1={padT} x2={x0} y2={padT + plotH} stroke="#1F2328" strokeWidth={1.1} strokeDasharray="3 3" />
               )}
               <text
                 x={midX}
@@ -257,7 +257,7 @@ export function InstrumentSweepChart({
                 fontFamily="JetBrains Mono, monospace"
                 fontSize="9"
                 fontWeight="700"
-                fill={ri === 0 ? "#5C5248" : "#C2532A"}
+                fill={ri === 0 ? "#4D5762" : "#1A62B8"}
                 letterSpacing="0.06em"
               >
                 {reg.label.toUpperCase()}
@@ -273,7 +273,7 @@ export function InstrumentSweepChart({
             fontFamily="JetBrains Mono, monospace"
             fontSize="9"
             fontWeight="700"
-            fill="#8D8175"
+            fill="#6E7781"
             letterSpacing="0.06em"
           >
             BOUND: {regimes[0].label.toUpperCase()}
@@ -285,9 +285,9 @@ export function InstrumentSweepChart({
           const yy = yAt(tv);
           return (
             <g key={tv}>
-              <line x1={padL} y1={yy} x2={padL + plotW} y2={yy} stroke="#E8DFD3" strokeWidth={1} strokeDasharray={tv === 0 ? undefined : "2 4"} />
-              <line x1={padL - 4} y1={yy} x2={padL} y2={yy} stroke="#1F1A17" strokeWidth={1.3} />
-              <text x={padL - 8} y={yy + 3.5} textAnchor="end" fontFamily="JetBrains Mono, monospace" fontSize="10" fill="#5C5248">
+              <line x1={padL} y1={yy} x2={padL + plotW} y2={yy} stroke="#E2E8F0" strokeWidth={1} strokeDasharray={tv === 0 ? undefined : "2 4"} />
+              <line x1={padL - 4} y1={yy} x2={padL} y2={yy} stroke="#1F2328" strokeWidth={1.3} />
+              <text x={padL - 8} y={yy + 3.5} textAnchor="end" fontFamily="JetBrains Mono, monospace" fontSize="10" fill="#4D5762">
                 {fmtTick(tv)}
               </text>
             </g>
@@ -295,14 +295,14 @@ export function InstrumentSweepChart({
         })}
 
         {/* Crisp ink axes */}
-        <line x1={padL} y1={padT} x2={padL} y2={padT + plotH} stroke="#1F1A17" strokeWidth={1.5} />
-        <line x1={padL} y1={padT + plotH} x2={padL + plotW} y2={padT + plotH} stroke="#1F1A17" strokeWidth={1.5} />
+        <line x1={padL} y1={padT} x2={padL} y2={padT + plotH} stroke="#1F2328" strokeWidth={1.5} />
+        <line x1={padL} y1={padT + plotH} x2={padL + plotW} y2={padT + plotH} stroke="#1F2328" strokeWidth={1.5} />
 
         {/* Axis units — clean, compact, no clutter */}
-        <text x={padL} y={padT - 11} fontFamily="JetBrains Mono, monospace" fontSize="9.5" fontWeight="700" fill="#1F1A17" letterSpacing="0.06em">
+        <text x={padL} y={padT - 11} fontFamily="JetBrains Mono, monospace" fontSize="9.5" fontWeight="700" fill="#1F2328" letterSpacing="0.06em">
           {unit.toUpperCase()}
         </text>
-        <text x={padL + plotW} y={H - 7} textAnchor="end" fontFamily="JetBrains Mono, monospace" fontSize="9.5" fontWeight="700" fill="#8D8175" letterSpacing="0.06em">
+        <text x={padL + plotW} y={H - 7} textAnchor="end" fontFamily="JetBrains Mono, monospace" fontSize="9.5" fontWeight="700" fill="#6E7781" letterSpacing="0.06em">
           {paramLabel}
         </text>
 
@@ -311,8 +311,8 @@ export function InstrumentSweepChart({
           const xx = xAt(i);
           return (
             <g key={`${p.xLabel}-${i}`}>
-              <line x1={xx} y1={padT + plotH} x2={xx} y2={padT + plotH + 4} stroke="#1F1A17" strokeWidth={1.3} />
-              <text x={xx} y={padT + plotH + 17} textAnchor="middle" fontFamily="JetBrains Mono, monospace" fontSize="10" fontWeight={hoverIdx === i ? "700" : "500"} fill={hoverIdx === i ? "#C2532A" : "#5C5248"}>
+              <line x1={xx} y1={padT + plotH} x2={xx} y2={padT + plotH + 4} stroke="#1F2328" strokeWidth={1.3} />
+              <text x={xx} y={padT + plotH + 17} textAnchor="middle" fontFamily="JetBrains Mono, monospace" fontSize="10" fontWeight={hoverIdx === i ? "700" : "500"} fill={hoverIdx === i ? "#1A62B8" : "#4D5762"}>
                 {p.xLabel}
               </text>
             </g>
@@ -346,7 +346,7 @@ export function InstrumentSweepChart({
         {/* Baseline comparison polyline */}
         {hasCompare && (
           <>
-            <path d={comparePath} fill="none" stroke="#8D8175" strokeWidth={1.6} strokeDasharray="5 3" />
+            <path d={comparePath} fill="none" stroke="#6E7781" strokeWidth={1.6} strokeDasharray="5 3" />
             {pts.map((p, i) =>
               p.compare != null ? (
                 <rect
@@ -356,7 +356,7 @@ export function InstrumentSweepChart({
                   width={5}
                   height={5}
                   fill="#FFFFFF"
-                  stroke="#8D8175"
+                  stroke="#6E7781"
                   strokeWidth={1.3}
                 />
               ) : null,
@@ -365,11 +365,11 @@ export function InstrumentSweepChart({
         )}
 
         {/* Main crisp polyline — zero gradient fade, breaks cleanly at infeasible points */}
-        {mainPath && <path d={mainPath} fill="none" stroke="#C2532A" strokeWidth={2.2} strokeLinejoin="miter" />}
+        {mainPath && <path d={mainPath} fill="none" stroke="#1A62B8" strokeWidth={2.2} strokeLinejoin="miter" />}
 
         {/* Hover crosshair */}
         {hoverIdx != null && hoverPt && (
-          <line x1={xAt(hoverIdx)} y1={padT} x2={xAt(hoverIdx)} y2={padT + plotH} stroke={hoverPt.feasible ? "#C2532A" : "#B8382B"} strokeWidth={1} strokeDasharray="2 2" opacity={0.6} />
+          <line x1={xAt(hoverIdx)} y1={padT} x2={xAt(hoverIdx)} y2={padT + plotH} stroke={hoverPt.feasible ? "#1A62B8" : "#B8382B"} strokeWidth={1} strokeDasharray="2 2" opacity={0.6} />
         )}
 
         {/* Data markers + direct value labels */}
@@ -404,8 +404,8 @@ export function InstrumentSweepChart({
                 cx={cx}
                 cy={cy}
                 r={active ? 5 : 3.8}
-                fill={active ? "#C2532A" : "#FFFFFF"}
-                stroke="#C2532A"
+                fill={active ? "#1A62B8" : "#FFFFFF"}
+                stroke="#1A62B8"
                 strokeWidth={2}
               />
               {showVal && (
@@ -416,8 +416,8 @@ export function InstrumentSweepChart({
                   fontFamily="JetBrains Mono, monospace"
                   fontSize="9.5"
                   fontWeight="700"
-                  fill={active ? "#C2532A" : "#1F1A17"}
-                  stroke="#FCFBF9"
+                  fill={active ? "#1A62B8" : "#1F2328"}
+                  stroke="#FFFFFF"
                   strokeWidth={3}
                   paintOrder="stroke"
                 >
@@ -440,7 +440,7 @@ export function InstrumentSweepChart({
       </svg>
 
       {/* Dedicated instrument status strip (never overlaps regime labels or curve) */}
-      <div className="flex min-h-[28px] items-center justify-between gap-2 border-t border-dashed border-border-strong bg-surface/90 px-3 py-1 font-mono text-[10px]">
+      <div className="flex min-h-[28px] items-center justify-between gap-2 border-t border-border bg-surface/90 px-3 py-1 font-mono text-[10px]">
         {hoverPt ? (
           hoverPt.feasible && hoverPt.value != null ? (
             <>
@@ -556,7 +556,7 @@ export function InstrumentScalingChart({
   }, [visibleSeries, xTop, yTop]);
 
   return (
-    <div className="relative overflow-hidden rounded-xl border-[1.5px] border-ink bg-[#FCFBF9] bg-dot-grid">
+    <div className="relative overflow-hidden rounded-[3px] border border-border bg-white">
       <svg
         viewBox={`0 0 ${W} ${H}`}
         className="block h-[290px] w-full select-none"
@@ -567,9 +567,9 @@ export function InstrumentScalingChart({
           const yy = yAt(tv);
           return (
             <g key={`y-${tv}`}>
-              <line x1={padL} y1={yy} x2={padL + plotW} y2={yy} stroke="#E8DFD3" strokeWidth={1} strokeDasharray={tv === 0 ? undefined : "2 4"} />
-              <line x1={padL - 4} y1={yy} x2={padL} y2={yy} stroke="#1F1A17" strokeWidth={1.3} />
-              <text x={padL - 8} y={yy + 3.5} textAnchor="end" fontFamily="JetBrains Mono, monospace" fontSize="10" fill="#5C5248">
+              <line x1={padL} y1={yy} x2={padL + plotW} y2={yy} stroke="#E2E8F0" strokeWidth={1} strokeDasharray={tv === 0 ? undefined : "2 4"} />
+              <line x1={padL - 4} y1={yy} x2={padL} y2={yy} stroke="#1F2328" strokeWidth={1.3} />
+              <text x={padL - 8} y={yy + 3.5} textAnchor="end" fontFamily="JetBrains Mono, monospace" fontSize="10" fill="#4D5762">
                 {fmtTick(tv)}
               </text>
             </g>
@@ -579,9 +579,9 @@ export function InstrumentScalingChart({
           const xx = xAt(tv);
           return (
             <g key={`x-${tv}`}>
-              <line x1={xx} y1={padT} x2={xx} y2={padT + plotH} stroke="#E8DFD3" strokeWidth={1} strokeDasharray={tv === 0 ? undefined : "2 4"} />
-              <line x1={xx} y1={padT + plotH} x2={xx} y2={padT + plotH + 4} stroke="#1F1A17" strokeWidth={1.3} />
-              <text x={xx} y={padT + plotH + 17} textAnchor="middle" fontFamily="JetBrains Mono, monospace" fontSize="10" fill="#5C5248">
+              <line x1={xx} y1={padT} x2={xx} y2={padT + plotH} stroke="#E2E8F0" strokeWidth={1} strokeDasharray={tv === 0 ? undefined : "2 4"} />
+              <line x1={xx} y1={padT + plotH} x2={xx} y2={padT + plotH + 4} stroke="#1F2328" strokeWidth={1.3} />
+              <text x={xx} y={padT + plotH + 17} textAnchor="middle" fontFamily="JetBrains Mono, monospace" fontSize="10" fill="#4D5762">
                 {fmtTick(tv)}
               </text>
             </g>
@@ -589,14 +589,14 @@ export function InstrumentScalingChart({
         })}
 
         {/* Crisp ink axes */}
-        <line x1={padL} y1={padT} x2={padL} y2={padT + plotH} stroke="#1F1A17" strokeWidth={1.5} />
-        <line x1={padL} y1={padT + plotH} x2={padL + plotW} y2={padT + plotH} stroke="#1F1A17" strokeWidth={1.5} />
+        <line x1={padL} y1={padT} x2={padL} y2={padT + plotH} stroke="#1F2328" strokeWidth={1.5} />
+        <line x1={padL} y1={padT + plotH} x2={padL + plotW} y2={padT + plotH} stroke="#1F2328" strokeWidth={1.5} />
 
         {/* Axis units */}
-        <text x={padL} y={padT - 9} fontFamily="JetBrains Mono, monospace" fontSize="9.5" fontWeight="700" fill="#1F1A17" letterSpacing="0.06em">
+        <text x={padL} y={padT - 9} fontFamily="JetBrains Mono, monospace" fontSize="9.5" fontWeight="700" fill="#1F2328" letterSpacing="0.06em">
           {metric.unit.toUpperCase()}
         </text>
-        <text x={padL + plotW} y={H - 7} textAnchor="end" fontFamily="JetBrains Mono, monospace" fontSize="9.5" fontWeight="700" fill="#8D8175" letterSpacing="0.06em">
+        <text x={padL + plotW} y={H - 7} textAnchor="end" fontFamily="JetBrains Mono, monospace" fontSize="9.5" fontWeight="700" fill="#6E7781" letterSpacing="0.06em">
           INTERACTIVITY (TOK/S/USER)
         </text>
 
@@ -604,7 +604,7 @@ export function InstrumentScalingChart({
         {[...visibleSeries].sort((a, b) => (a.id === hoverChip ? 1 : b.id === hoverChip ? -1 : 0)).map((s) => {
           const isFocus = hoverChip === s.id;
           const isDim = Boolean(hoverChip && hoverChip !== s.id);
-          const strokeCol = isFocus ? "#C2532A" : s.style.color;
+          const strokeCol = isFocus ? "#1A62B8" : s.style.color;
           const d = s.pts.map((p, i) => `${i === 0 ? "M" : "L"}${xAt(p.x).toFixed(1)},${yAt(p.y).toFixed(1)}`).join(" ");
           return (
             <g key={s.id} opacity={isDim ? 0.2 : 1} style={{ transition: "opacity 120ms ease" }}>
@@ -636,8 +636,8 @@ export function InstrumentScalingChart({
                         fontFamily="JetBrains Mono, monospace"
                         fontSize="8.5"
                         fontWeight="700"
-                        fill="#C2532A"
-                        stroke="#FCFBF9"
+                        fill="#1A62B8"
+                        stroke="#FFFFFF"
                         strokeWidth={3}
                         paintOrder="stroke"
                       >
@@ -656,7 +656,7 @@ export function InstrumentScalingChart({
         {endLabels.map((lbl) => {
           const isFocus = hoverChip === lbl.id;
           const isDim = Boolean(hoverChip && hoverChip !== lbl.id);
-          const col = isFocus ? "#C2532A" : lbl.style.color;
+          const col = isFocus ? "#1A62B8" : lbl.style.color;
           const tx = padL + plotW + 10;
           return (
             <g
@@ -686,7 +686,7 @@ export function InstrumentScalingChart({
       {hoverPt && (() => {
         const yv = metric.extract(hoverPt, phase);
         return (
-          <div className="pointer-events-none absolute top-2.5 right-3 rounded-lg border-[1.5px] border-ink bg-surface px-2.5 py-1.5 font-mono text-[10.5px] text-ink shadow-[2px_2px_0_#1F1A17]">
+          <div className="pointer-events-none absolute top-2.5 right-3 rounded-[3px] border border-border-strong bg-surface px-2.5 py-1.5 font-mono text-[10.5px] text-ink">
             <span className="font-bold text-rust">{hoverPt.chip_short} · B={hoverPt.batch}</span>
             <span className="text-ink-subtle"> · </span>
             <span>{fmtNum(hoverPt.interactivity_tps, 1)} t/s/u</span>

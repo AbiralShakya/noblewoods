@@ -1,28 +1,30 @@
 @import "tailwindcss";
 
 @theme {
-  --color-canvas: #FAF7F2;
-  --color-canvas-subtle: #F3EDE4;
+  /* Conventional EDA / Cadence / Vivado / Perfetto cool neutral engineering palette */
+  --color-canvas: #F3F5F8;
+  --color-canvas-subtle: #EAEFF4;
   --color-surface: #FFFFFF;
-  --color-surface-soft: #FCFBF9;
-  --color-surface-tint: #FDF4EE;
-  --color-border: #E8DFD3;
-  --color-border-strong: #D6C8B6;
-  --color-ink: #1F1A17;
-  --color-ink-muted: #5C5248;
-  --color-ink-subtle: #8D8175;
-  --color-rust: #C2532A;
-  --color-rust-hover: #A9441E;
-  --color-rust-soft: #FBECE5;
-  --color-rust-border: #EBC8B8;
-  --color-ok: #2D7A4F;
-  --color-ok-soft: #EDF7F1;
-  --color-warn: #B86B1A;
-  --color-warn-soft: #FDF5E8;
-  --color-bad: #B8382B;
-  --color-bad-soft: #FCEEEB;
+  --color-surface-soft: #F8FAFC;
+  --color-surface-tint: #EEF4FB;
+  --color-border: #D0D7DE;
+  --color-border-strong: #B6C0CC;
+  --color-ink: #1F2328;
+  --color-ink-muted: #4D5762;
+  --color-ink-subtle: #6E7781;
+  /* Primary engineering accent (Vivado/Perfetto cobalt blue) */
+  --color-rust: #1A62B8;
+  --color-rust-hover: #144F96;
+  --color-rust-soft: #EAF2FC;
+  --color-rust-border: #B3D1F2;
+  --color-ok: #1A7F37;
+  --color-ok-soft: #DAFBE1;
+  --color-warn: #B45309;
+  --color-warn-soft: #FEF3C7;
+  --color-bad: #CF222E;
+  --color-bad-soft: #FFEBE9;
 
-  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
@@ -30,23 +32,22 @@
   html, body, #root {
     min-height: 100%;
     background-color: var(--color-canvas);
-    background-image: radial-gradient(#E3D8C8 1px, transparent 1px);
-    background-size: 20px 20px;
     color: var(--color-ink);
     font-family: var(--font-sans);
+    font-size: 13px;
     -webkit-font-smoothing: antialiased;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
 }
 
 @keyframes widgetIn {
-  from { opacity: 0; transform: translateY(3px); }
-  to { opacity: 1; transform: translateY(0); }
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 @keyframes cardIn {
-  from { opacity: 0; transform: translateY(4px); }
-  to { opacity: 1; transform: translateY(0); }
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 @keyframes barOscillate {
@@ -55,11 +56,11 @@
 }
 
 .animate-widget {
-  animation: widgetIn 0.18s ease-out both;
+  animation: widgetIn 0.12s ease-out both;
 }
 
 .animate-card-in {
-  animation: cardIn 0.2s ease-out both;
+  animation: cardIn 0.14s ease-out both;
 }
 
 .animate-bar-osc {
@@ -75,8 +76,11 @@
   }
 }
 
+/* Clean engineering orthographic grid for CAD / plot viewports */
 .bg-dot-grid {
-  background-color: #FCFBF9;
-  background-image: radial-gradient(#DDD1C0 1px, transparent 1px);
-  background-size: 18px 18px;
+  background-color: #FFFFFF;
+  background-image:
+    linear-gradient(to right, rgba(148, 163, 184, 0.12) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.12) 1px, transparent 1px);
+  background-size: 20px 20px;
 }

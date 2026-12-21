@@ -111,8 +111,8 @@ function ElementDistBar({ dist }: { dist?: FrontierPoint["area_breakdown"] }) {
   return (
     <div className="flex flex-col gap-1">
       <div className="flex h-2 w-full overflow-hidden rounded-sm border border-ink bg-canvas-subtle">
-        <div style={{ width: `${compPct}%`, background: "#C2532A" }} title={`Compute: ${fmtNum(dist.compute_mm2, 0)} mm²`} />
-        <div style={{ width: `${sramPct}%`, background: "#1F1A17" }} title={`SRAM: ${fmtNum(dist.sram_mm2, 0)} mm²`} />
+        <div style={{ width: `${compPct}%`, background: "#1A62B8" }} title={`Compute: ${fmtNum(dist.compute_mm2, 0)} mm²`} />
+        <div style={{ width: `${sramPct}%`, background: "#1F2328" }} title={`SRAM: ${fmtNum(dist.sram_mm2, 0)} mm²`} />
         <div style={{ width: `${otherPct}%`, background: "#DDD2C4" }} title={`Routing / I/O: ${fmtNum(dist.other_mm2, 0)} mm²`} />
       </div>
       <div className="flex flex-wrap items-center justify-between gap-1 font-mono text-[9px] text-ink-subtle">
@@ -181,20 +181,20 @@ export function FrontierView(p: Props) {
   const maxMemBw = useMemo(() => Math.max(...series.map((s) => summarizeSeries(s).memBw ?? 0), 1), [series]);
 
   return (
-    <div className="flex flex-col gap-5">
-      {/* Unified multi-design toolbar — every lens applies to the full suite */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex flex-wrap gap-0.5 rounded-xl border-[1.5px] border-ink bg-canvas-subtle p-1 shadow-[2px_2px_0_#E4DACB]">
+    <div className="flex flex-col gap-3.5">
+      {/* Vivado / Perfetto docked view tabs + toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-[3px] border border-border bg-canvas-subtle px-2.5">
+        <div className="flex flex-wrap items-center">
           {COMPARE_LENSES.map((l) => (
             <button
               key={l.id}
               type="button"
               onClick={() => setCompareLens(l.id)}
               className={cn(
-                "rounded-lg border px-2.5 py-1 font-mono text-[10.5px] font-semibold uppercase tracking-wide transition",
+                "-mb-px border-b-2 px-3 py-2 text-[12px] font-medium transition-colors",
                 compareLens === l.id
-                  ? "border-ink bg-surface text-rust shadow-[1.5px_1.5px_0_#1F1A17]"
-                  : "border-transparent text-ink-muted hover:text-ink",
+                  ? "border-rust bg-surface font-semibold text-rust"
+                  : "border-transparent text-ink-muted hover:bg-surface/50 hover:text-ink",
               )}
             >
               {l.label}
@@ -202,12 +202,12 @@ export function FrontierView(p: Props) {
           ))}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5 py-1">
           {p.canUndo && (
             <button
               type="button"
               onClick={p.onUndo}
-              className="inline-flex h-8 items-center gap-1 rounded-lg border-[1.5px] border-ink bg-surface px-2.5 font-mono text-[10.5px] font-semibold uppercase text-ink shadow-[2px_2px_0_#E4DACB] transition hover:border-rust hover:text-rust"
+              className="inline-flex h-8 items-center gap-1 rounded-[3px] border border-border-strong bg-surface px-2.5 font-mono text-[10.5px] font-semibold uppercase text-ink transition hover:border-rust hover:text-rust"
               title="Step back to previous canvas state"
             >
               <RotateCcw className="h-3 w-3" /> Undo
@@ -218,7 +218,7 @@ export function FrontierView(p: Props) {
             <button
               type="button"
               onClick={p.onReset}
-              className="inline-flex h-8 items-center gap-1 rounded-lg border-[1.5px] border-ink bg-surface px-2.5 font-mono text-[10.5px] font-semibold uppercase text-ink-muted shadow-[2px_2px_0_#E4DACB] transition hover:border-rust hover:text-rust"
+              className="inline-flex h-8 items-center gap-1 rounded-[3px] border border-border-strong bg-surface px-2.5 font-mono text-[10.5px] font-semibold uppercase text-ink-muted transition hover:border-rust hover:text-rust"
               title="Start a fresh default canvas"
             >
               Reset
@@ -244,16 +244,16 @@ export function FrontierView(p: Props) {
             options={p.models.map((m) => ({ value: m.id, label: `${m.name}${m.params_b ? ` (${m.params_b}B)` : ""}` }))}
           />
 
-          <div className="inline-flex gap-0.5 rounded-xl border-[1.5px] border-ink bg-canvas-subtle p-1 shadow-[2px_2px_0_#E4DACB]">
+          <div className="inline-flex gap-0.5 rounded-[3px] border border-border-strong bg-canvas-subtle p-1">
             {(["decode", "prefill"] as const).map((ph) => (
               <button
                 key={ph}
                 type="button"
                 onClick={() => p.onChangePhase(ph)}
                 className={cn(
-                  "rounded-lg border px-2.5 py-1 font-mono text-[10.5px] font-semibold uppercase transition",
+                  "rounded-[3px] border px-2.5 py-1 font-mono text-[10.5px] font-semibold uppercase transition",
                   p.phase === ph
-                    ? "border-ink bg-surface text-rust shadow-[1.5px_1.5px_0_#1F1A17]"
+                    ? "border-ink bg-surface text-rust"
                     : "border-transparent text-ink-muted hover:text-ink",
                 )}
               >
@@ -262,16 +262,16 @@ export function FrontierView(p: Props) {
             ))}
           </div>
 
-          <div className="inline-flex gap-0.5 rounded-xl border-[1.5px] border-ink bg-canvas-subtle p-1 shadow-[2px_2px_0_#E4DACB]">
+          <div className="inline-flex gap-0.5 rounded-[3px] border border-border-strong bg-canvas-subtle p-1">
             {[2048, 4096, 16384, 32768].map((ctx) => (
               <button
                 key={ctx}
                 type="button"
                 onClick={() => p.onChangeContext(ctx)}
                 className={cn(
-                  "rounded-lg border px-2 py-1 font-mono text-[10.5px] font-semibold uppercase transition",
+                  "rounded-[3px] border px-2 py-1 font-mono text-[10.5px] font-semibold uppercase transition",
                   p.context === ctx
-                    ? "border-ink bg-surface text-rust shadow-[1.5px_1.5px_0_#1F1A17]"
+                    ? "border-ink bg-surface text-rust"
                     : "border-transparent text-ink-muted hover:text-ink",
                 )}
               >
@@ -283,7 +283,7 @@ export function FrontierView(p: Props) {
       </div>
 
       {p.error && (
-        <div className="rounded-xl border-[1.5px] border-ink bg-bad-soft px-4 py-3 font-mono text-xs text-bad shadow-[3px_3px_0_#E4DACB]" role="alert">
+        <div className="rounded-[3px] border border-border-strong bg-bad-soft px-4 py-3 font-mono text-xs text-bad" role="alert">
           {p.error}
         </div>
       )}
@@ -351,7 +351,7 @@ export function FrontierView(p: Props) {
                   trigger={
                     <button
                       type="button"
-                      className="inline-flex h-8 items-center gap-1 rounded-lg border-[1.5px] border-ink bg-surface px-2.5 font-mono text-[10.5px] font-semibold uppercase text-ink shadow-[2px_2px_0_#E4DACB] transition hover:border-rust hover:text-rust"
+                      className="inline-flex h-8 items-center gap-1 rounded-[3px] border border-border-strong bg-surface px-2.5 font-mono text-[10.5px] font-semibold uppercase text-ink transition hover:border-rust hover:text-rust"
                       title="Define a custom metric from evaluator primitives"
                     >
                       <FunctionSquare className="h-3.5 w-3.5 text-rust" /> f(x)
@@ -397,12 +397,12 @@ export function FrontierView(p: Props) {
                         onMouseEnter={() => setHoverChip(s.id)}
                         onMouseLeave={() => setHoverChip(null)}
                         className={cn(
-                          "inline-flex items-center gap-1 rounded-lg border-[1.5px] py-0.5 pr-1 pl-2 font-mono text-[10px] font-semibold uppercase transition",
+                          "inline-flex items-center gap-1 rounded-[3px] border py-0.5 pr-1 pl-2 font-mono text-[10px] font-semibold uppercase transition",
                           isHidden
                             ? "border-border-strong bg-canvas text-ink-subtle opacity-55"
                             : isHover
-                              ? "border-rust bg-rust-soft text-rust shadow-[1.5px_1.5px_0_#1F1A17]"
-                              : "border-ink bg-surface text-ink shadow-[1.5px_1.5px_0_#E4DACB]",
+                              ? "border-rust bg-rust-soft text-rust"
+                              : "border-ink bg-surface text-ink",
                         )}
                       >
                         <button type="button" onClick={() => toggleSeries(s.id)} className="inline-flex items-center gap-1.5 py-0.5">
@@ -426,7 +426,7 @@ export function FrontierView(p: Props) {
                     <button
                       type="button"
                       onClick={p.onClearCustom}
-                      className="rounded-lg border border-rust px-2 py-1 font-mono text-[10px] font-semibold uppercase text-rust hover:bg-rust-soft"
+                      className="rounded-[3px] border border-rust px-2 py-1 font-mono text-[10px] font-semibold uppercase text-rust hover:bg-rust-soft"
                     >
                       Clear {p.customChipName}
                     </button>
@@ -446,14 +446,14 @@ export function FrontierView(p: Props) {
             />
 
             {p.pinnedMetrics.length > 0 && (
-              <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-dashed border-border-strong pt-3">
+              <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-border pt-3">
                 <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-ink-subtle">Pinned on cards:</span>
                 {p.pinnedMetrics.map((mid) => {
                   const m = metricById(mid, p.customMetrics);
                   return (
                     <span
                       key={mid}
-                      className="inline-flex items-center gap-1 rounded-lg border-[1.5px] border-ink bg-rust-soft py-0.5 pr-1.5 pl-2 font-mono text-[10.5px] font-bold uppercase text-rust"
+                      className="inline-flex items-center gap-1 rounded-[3px] border border-border-strong bg-rust-soft py-0.5 pr-1.5 pl-2 font-mono text-[10.5px] font-bold uppercase text-rust"
                     >
                       <button type="button" onClick={() => p.onChangeYMetric(mid)} className="hover:underline" title="Plot on Y-axis">
                         {m.shortLabel}
@@ -485,11 +485,11 @@ export function FrontierView(p: Props) {
                   onMouseLeave={() => setHoverChip(null)}
                   style={{ animationDelay: `${idx * 40}ms` }}
                   className={cn(
-                    "animate-card-in group flex flex-col gap-3 rounded-2xl border-[1.5px] bg-surface p-4 text-left transition-all",
+                    "animate-card-in group flex flex-col gap-3 rounded-[3px] border bg-surface p-4 text-left transition-all",
                     isHidden && "opacity-45",
                     isHover
-                      ? "border-rust shadow-[4px_4px_0_#C2532A]"
-                      : "border-ink shadow-[3px_3px_0_#E4DACB] hover:border-rust",
+                      ? "border-rust"
+                      : "border-ink hover:border-rust",
                   )}
                 >
                   <div className="flex items-start justify-between gap-2">
@@ -511,7 +511,7 @@ export function FrontierView(p: Props) {
                             className={cn(
                               "rounded border px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase transition",
                               isRef
-                                ? "border-ink bg-rust text-[#FAF7F2]"
+                                ? "border-ink bg-rust text-[#F8FAFC]"
                                 : "border-border-strong bg-canvas text-ink-subtle hover:border-ink hover:text-ink",
                             )}
                             title={isRef ? "Clear reference" : "Show deltas relative to this design"}
@@ -557,7 +557,7 @@ export function FrontierView(p: Props) {
                         <button
                           type="button"
                           onClick={() => sum.firstPt && p.onInspectChip(sum.firstPt, "sweep")}
-                          className="rounded-lg border border-border-strong bg-canvas px-2 py-1.5 text-left transition hover:border-rust hover:bg-rust-soft/40"
+                          className="rounded-[3px] border border-border-strong bg-canvas px-2 py-1.5 text-left transition hover:border-rust hover:bg-rust-soft/40"
                         >
                           <div className="flex items-center justify-between gap-1 font-mono text-[9px] uppercase text-ink-subtle">
                             <span>Interactivity</span>
@@ -568,7 +568,7 @@ export function FrontierView(p: Props) {
                         <button
                           type="button"
                           onClick={() => sum.firstPt && p.onInspectChip(sum.firstPt, "energy")}
-                          className="rounded-lg border border-border-strong bg-canvas px-2 py-1.5 text-left transition hover:border-rust hover:bg-rust-soft/40"
+                          className="rounded-[3px] border border-border-strong bg-canvas px-2 py-1.5 text-left transition hover:border-rust hover:bg-rust-soft/40"
                         >
                           <div className="flex items-center justify-between gap-1 font-mono text-[9px] uppercase text-ink-subtle">
                             <span>Efficiency</span>
@@ -579,7 +579,7 @@ export function FrontierView(p: Props) {
                         <button
                           type="button"
                           onClick={() => sum.firstPt && p.onInspectChip(sum.firstPt, "sweep")}
-                          className="rounded-lg border border-border-strong bg-canvas px-2 py-1.5 text-left transition hover:border-rust hover:bg-rust-soft/40"
+                          className="rounded-[3px] border border-border-strong bg-canvas px-2 py-1.5 text-left transition hover:border-rust hover:bg-rust-soft/40"
                         >
                           <div className="font-mono text-[9px] uppercase text-ink-subtle">Max Tput</div>
                           <div className="font-mono text-xs font-bold text-ink">{fmtNum(sum.bestTps?.throughput_tps, 0)} t/s</div>
@@ -597,7 +597,7 @@ export function FrontierView(p: Props) {
                                 key={mid}
                                 type="button"
                                 onClick={() => sum.firstPt && p.onInspectChip(sum.firstPt, m.drillTab)}
-                                className="rounded-lg border border-rust/50 bg-rust-soft/35 px-2 py-1.5 text-left transition hover:border-rust"
+                                className="rounded-[3px] border border-rust/50 bg-rust-soft/35 px-2 py-1.5 text-left transition hover:border-rust"
                               >
                                 <div className="flex items-center justify-between gap-1 font-mono text-[9px] uppercase text-ink-subtle">
                                   <span className="truncate">{m.shortLabel}</span>
@@ -609,7 +609,7 @@ export function FrontierView(p: Props) {
                           })}
                         </div>
                       )}
-                      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-dashed border-border-strong pt-2 font-mono text-[10px]">
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2 font-mono text-[10px]">
                         <button
                           type="button"
                           onClick={() => sum.firstPt && p.onInspectChip(sum.firstPt, "bottleneck")}
@@ -639,14 +639,14 @@ export function FrontierView(p: Props) {
                         <button
                           type="button"
                           onClick={() => sum.firstPt && p.onInspectChip(sum.firstPt, "floorplan")}
-                          className="w-full rounded-lg border border-transparent p-1 text-left transition hover:border-rust/50 hover:bg-canvas"
+                          className="w-full rounded-[3px] border border-transparent p-1 text-left transition hover:border-rust/50 hover:bg-canvas"
                         >
                           <ElementDistBar dist={sum.areaDist} />
                         </button>
                       )}
                     </>
                   ) : (
-                    <div className="rounded-lg border border-dashed border-border-strong bg-canvas px-2.5 py-2 font-mono text-[10.5px] text-ink-subtle">
+                    <div className="rounded-[3px] border border-border bg-canvas px-2.5 py-2 font-mono text-[10.5px] text-ink-subtle">
                       {humanizeRefusal(s.points[0]?.refusal_reason)}
                     </div>
                   )}
@@ -709,7 +709,7 @@ export function FrontierView(p: Props) {
                           className="h-full"
                           style={{
                             width: `${pct}%`,
-                            background: "repeating-linear-gradient(45deg, #C2532A, #C2532A 3px, #D66B42 3px, #D66B42 5px)",
+                            background: "repeating-linear-gradient(45deg, #1A62B8, #1A62B8 3px, #D66B42 3px, #D66B42 5px)",
                           }}
                         />
                       </div>
@@ -723,7 +723,7 @@ export function FrontierView(p: Props) {
                     )}
                   </>
                 ) : (
-                  <div className="rounded-lg border border-dashed border-border-strong bg-canvas px-2.5 py-2 font-mono text-[10.5px] text-ink-subtle">
+                  <div className="rounded-[3px] border border-border bg-canvas px-2.5 py-2 font-mono text-[10.5px] text-ink-subtle">
                     {humanizeRefusal(s.points[0]?.refusal_reason)}
                   </div>
                 )}
@@ -778,13 +778,13 @@ export function FrontierView(p: Props) {
                 {ok ? (
                   <>
                     <div className="grid grid-cols-2 gap-2">
-                      <div className="rounded-lg border border-border-strong bg-canvas px-2.5 py-1.5">
+                      <div className="rounded-[3px] border border-border-strong bg-canvas px-2.5 py-1.5">
                         <div className="font-mono text-[9px] uppercase text-ink-subtle">Power Density</div>
                         <div className={cn("font-mono text-xs font-bold", overAir ? "text-bad" : "text-ink")}>
                           {sum.wPerMm2 != null ? `${sum.wPerMm2.toFixed(3)} W/mm²` : "—"}
                         </div>
                       </div>
-                      <div className="rounded-lg border border-border-strong bg-canvas px-2.5 py-1.5">
+                      <div className="rounded-[3px] border border-border-strong bg-canvas px-2.5 py-1.5">
                         <div className="font-mono text-[9px] uppercase text-ink-subtle">Cooling Limit</div>
                         <div className="font-mono text-xs font-bold text-ink">
                           {fmtNum(limitDensity, 2)} W/mm²{sum.coolingLimitC ? ` · ${Math.round(sum.coolingLimitC)}°C` : ""}
@@ -802,13 +802,13 @@ export function FrontierView(p: Props) {
                           width: `${pPct}%`,
                           background: overAir
                             ? "repeating-linear-gradient(45deg, #B8382B, #B8382B 3px, #D25346 3px, #D25346 5px)"
-                            : "repeating-linear-gradient(45deg, #C2532A, #C2532A 3px, #D66B42 3px, #D66B42 5px)",
+                            : "repeating-linear-gradient(45deg, #1A62B8, #1A62B8 3px, #D66B42 3px, #D66B42 5px)",
                         }}
                       />
                     </div>
                   </>
                 ) : (
-                  <div className="rounded-lg border border-dashed border-border-strong bg-canvas px-2.5 py-2 font-mono text-[10.5px] text-ink-subtle">
+                  <div className="rounded-[3px] border border-border bg-canvas px-2.5 py-2 font-mono text-[10.5px] text-ink-subtle">
                     {humanizeRefusal(s.points[0]?.refusal_reason)}
                   </div>
                 )}
@@ -862,11 +862,11 @@ export function FrontierView(p: Props) {
                 {ok ? (
                   <>
                     <div className="grid grid-cols-2 gap-2">
-                      <div className="rounded-lg border border-border-strong bg-canvas px-2.5 py-1.5">
+                      <div className="rounded-[3px] border border-border-strong bg-canvas px-2.5 py-1.5">
                         <div className="font-mono text-[9px] uppercase text-ink-subtle">Capacity</div>
                         <div className="font-mono text-xs font-bold text-ink">{capStr}</div>
                       </div>
-                      <div className="rounded-lg border border-border-strong bg-canvas px-2.5 py-1.5">
+                      <div className="rounded-[3px] border border-border-strong bg-canvas px-2.5 py-1.5">
                         <div className="font-mono text-[9px] uppercase text-ink-subtle">Tier</div>
                         <div className="truncate font-mono text-xs font-bold uppercase text-ink">{(sum.memTech ?? "—").replace(/_/g, " ")}</div>
                       </div>
@@ -876,7 +876,7 @@ export function FrontierView(p: Props) {
                         className="h-full"
                         style={{
                           width: `${bwPct}%`,
-                          background: "repeating-linear-gradient(45deg, #C2532A, #C2532A 3px, #D66B42 3px, #D66B42 5px)",
+                          background: "repeating-linear-gradient(45deg, #1A62B8, #1A62B8 3px, #D66B42 3px, #D66B42 5px)",
                         }}
                       />
                     </div>
@@ -886,7 +886,7 @@ export function FrontierView(p: Props) {
                     </div>
                   </>
                 ) : (
-                  <div className="rounded-lg border border-dashed border-border-strong bg-canvas px-2.5 py-2 font-mono text-[10.5px] text-ink-subtle">
+                  <div className="rounded-[3px] border border-border bg-canvas px-2.5 py-2 font-mono text-[10.5px] text-ink-subtle">
                     {humanizeRefusal(s.points[0]?.refusal_reason)}
                   </div>
                 )}

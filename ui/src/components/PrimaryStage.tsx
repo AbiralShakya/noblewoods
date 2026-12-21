@@ -10,7 +10,7 @@ import { InstrumentSweepChart } from "./InstrumentCharts";
 export type StageTab = "sweep" | "bottleneck" | "energy" | "thermal" | "floorplan" | "memory" | "provenance" | "extraction" | "yaml";
 type Metric = "tokens_per_s" | "energy_mj_per_token" | "power_w";
 
-const TONES = ["#C2532A", "#DC7D48", "#E9B38A", "#C9B9A6", "#E2D8CC"];
+const TONES = ["#1A62B8", "#DC7D48", "#E9B38A", "#C9B9A6", "#E2D8CC"];
 
 const TABS: Array<{ id: StageTab; label: string }> = [
   { id: "sweep", label: "Sweep" },
@@ -61,21 +61,21 @@ export function PrimaryStage(p: Props) {
   const visibleTabs = TABS.filter((t) => t.id !== "extraction" || p.extraction !== null || p.tab === "extraction");
 
   return (
-    <Card className="relative flex flex-col overflow-hidden p-6">
+    <Card className="relative flex flex-col overflow-hidden">
       <LiveScanBar active={Boolean(p.evaluating || p.sweepLoading)} className="absolute top-0 right-0 left-0" />
-      {/* Hardware-instrument segmented tab bar */}
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b-[1.5px] border-dashed border-border-strong pb-4">
-        <nav className="inline-flex flex-wrap items-center gap-0.5 rounded-xl border-[1.5px] border-ink bg-canvas-subtle p-1 shadow-[2px_2px_0_#E4DACB]" aria-label="Views">
+      {/* Vivado / Perfetto flat docked tab bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-canvas-subtle px-3">
+        <nav className="flex flex-wrap items-center" aria-label="Views">
           {visibleTabs.map((t) => (
             <button
               key={t.id}
               type="button"
               onClick={() => p.setTab(t.id)}
               className={cn(
-                "rounded-lg border px-2.5 py-1.5 font-mono text-[11px] font-semibold uppercase tracking-wide transition",
+                "-mb-px border-b-2 px-3 py-2 text-[12px] font-medium transition-colors",
                 p.tab === t.id
-                  ? "border-ink bg-surface text-rust shadow-[1.5px_1.5px_0_#1F1A17]"
-                  : "border-transparent text-ink-muted hover:bg-surface/60 hover:text-ink",
+                  ? "border-rust bg-surface font-semibold text-rust"
+                  : "border-transparent text-ink-muted hover:bg-surface/50 hover:text-ink",
               )}
             >
               {t.label}
@@ -84,15 +84,15 @@ export function PrimaryStage(p: Props) {
         </nav>
 
         {p.tab === "sweep" && (
-          <div className="inline-flex gap-0.5 rounded-xl border-[1.5px] border-ink bg-canvas-subtle p-1 shadow-[2px_2px_0_#E4DACB]">
+          <div className="my-1 inline-flex rounded-[3px] border border-border-strong bg-surface p-0.5">
             {METRICS.map((m) => (
               <button
                 key={m.id}
                 type="button"
                 onClick={() => setMetric(m.id)}
                 className={cn(
-                  "rounded-lg border px-2.5 py-1 font-mono text-[10.5px] font-semibold uppercase transition",
-                  metric === m.id ? "border-ink bg-surface text-rust shadow-[1.5px_1.5px_0_#1F1A17]" : "border-transparent text-ink-muted hover:text-ink",
+                  "rounded-[2px] px-2 py-0.5 font-mono text-[10.5px] font-medium transition-colors",
+                  metric === m.id ? "bg-rust text-white" : "text-ink-muted hover:text-ink",
                 )}
               >
                 {m.label}
@@ -102,11 +102,13 @@ export function PrimaryStage(p: Props) {
         )}
       </div>
 
+      <div className="p-4">
+
       {/* Shared 3D Pixel-Wire Hardware Stage across hardware inspection lenses */}
       {(p.tab === "bottleneck" || p.tab === "energy" || p.tab === "thermal" || p.tab === "floorplan" || p.tab === "memory") && (
         <div className="mb-5">
           {p.evaluating && !p.result ? (
-            <div className="grid h-[340px] place-items-center rounded-2xl border-[1.5px] border-ink bg-[#FCFBF9] bg-dot-grid shadow-[3px_3px_0_#E4DACB]">
+            <div className="grid h-[340px] place-items-center rounded-[3px] border border-border-strong bg-[#FFFFFF] bg-dot-grid">
               <InstrumentLoader
                 title={`Evaluating ${p.hardwareLabel || "design"}`}
                 subtitle="Running physical roofline & memory hierarchy model"
@@ -124,11 +126,11 @@ export function PrimaryStage(p: Props) {
       <div key={`${p.tab}-${p.result?.cache_key ?? "pending"}`} className="animate-widget min-h-[320px]">
         {p.tab === "sweep" && (
           p.sweepLoading ? (
-            <div className="grid h-[300px] place-items-center rounded-xl border-[1.5px] border-ink bg-[#FCFBF9] bg-dot-grid">
+            <div className="grid h-[300px] place-items-center rounded-[3px] border border-border-strong bg-[#FFFFFF] bg-dot-grid">
               <InstrumentLoader title="Evaluating sweep points" subtitle="Solving physical operating curve" />
             </div>
           ) : p.sweepError ? (
-            <div className="rounded-xl border-[1.5px] border-ink bg-bad-soft px-4 py-3 font-mono text-xs text-bad shadow-[3px_3px_0_#E4DACB]" role="alert">
+            <div className="rounded-[3px] border border-border-strong bg-bad-soft px-4 py-3 font-mono text-xs text-bad" role="alert">
               {p.sweepError}
             </div>
           ) : p.sweep?.points?.length ? (
@@ -174,6 +176,7 @@ export function PrimaryStage(p: Props) {
             toast={p.toast}
           />
         )}
+      </div>
       </div>
     </Card>
   );
@@ -234,7 +237,7 @@ function BottleneckView({
               type="button"
               onClick={() => onSelect(active ? null : seg.id)}
               className={cn(
-                "flex flex-col gap-1.5 rounded-lg border px-2.5 py-2 text-left transition",
+                "flex flex-col gap-1.5 rounded-[3px] border px-2.5 py-2 text-left transition",
                 active
                   ? "border-rust bg-rust-soft"
                   : "border-transparent hover:border-rust hover:bg-rust-soft/50",
@@ -256,7 +259,7 @@ function BottleneckView({
                   style={{
                     width: `${Math.max(seg.share_pct, 1.5)}%`,
                     background: hot
-                      ? "repeating-linear-gradient(45deg, #C2532A, #C2532A 3px, #D66B42 3px, #D66B42 5px)"
+                      ? "repeating-linear-gradient(45deg, #1A62B8, #1A62B8 3px, #D66B42 3px, #D66B42 5px)"
                       : "repeating-linear-gradient(45deg, #C9B9A6, #C9B9A6 3px, #DDD2C4 3px, #DDD2C4 5px)",
                   }}
                 />
@@ -285,7 +288,7 @@ function EnergyView({ rows, evaluating }: { rows: EnergyRow[]; evaluating?: bool
           const pct = Math.max(2, (r.mj_per_token / maxVal) * 100);
           const hot = i === 0;
           return (
-            <div key={r.label} className="flex flex-col gap-1.5 rounded-lg border border-transparent px-2 py-1.5 transition hover:border-rust hover:bg-rust-soft/50">
+            <div key={r.label} className="flex flex-col gap-1.5 rounded-[3px] border border-transparent px-2 py-1.5 transition hover:border-rust hover:bg-rust-soft/50">
               <div className="flex items-baseline justify-between gap-2 font-mono text-xs">
                 <span className="font-semibold text-ink">{r.label}</span>
                 <span className="font-mono font-semibold text-ink tabular-nums">
@@ -299,7 +302,7 @@ function EnergyView({ rows, evaluating }: { rows: EnergyRow[]; evaluating?: bool
                   style={{
                     width: `${pct}%`,
                     background: hot
-                      ? "repeating-linear-gradient(45deg, #C2532A, #C2532A 3px, #D66B42 3px, #D66B42 5px)"
+                      ? "repeating-linear-gradient(45deg, #1A62B8, #1A62B8 3px, #D66B42 3px, #D66B42 5px)"
                       : "repeating-linear-gradient(45deg, #C9B9A6, #C9B9A6 3px, #DDD2C4 3px, #DDD2C4 5px)",
                   }}
                 />
@@ -357,7 +360,7 @@ function ThermalView({
               width: `${Math.max(pct, 2)}%`,
               background: over
                 ? "repeating-linear-gradient(45deg, #B8382B, #B8382B 3px, #D25346 3px, #D25346 5px)"
-                : "repeating-linear-gradient(45deg, #C2532A, #C2532A 3px, #D66B42 3px, #D66B42 5px)",
+                : "repeating-linear-gradient(45deg, #1A62B8, #1A62B8 3px, #D66B42 3px, #D66B42 5px)",
             }}
           />
         </div>
@@ -365,25 +368,25 @@ function ThermalView({
 
       {/* Key Thermal Metrics */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="flex flex-col gap-1 rounded-xl border-[1.5px] border-ink bg-canvas px-3 py-2.5">
+        <div className="flex flex-col gap-1 rounded-[3px] border border-border-strong bg-canvas px-3 py-2.5">
           <span className="text-[9.5px] font-semibold uppercase tracking-wider text-ink-subtle">Peak Junction</span>
           <span className="text-base font-bold text-ink tabular-nums">
             {peakC != null ? `${fmtNum(peakC, 1)} °C` : "Screen OK"}
           </span>
         </div>
-        <div className="flex flex-col gap-1 rounded-xl border-[1.5px] border-ink bg-canvas px-3 py-2.5">
+        <div className="flex flex-col gap-1 rounded-[3px] border border-border-strong bg-canvas px-3 py-2.5">
           <span className="text-[9.5px] font-semibold uppercase tracking-wider text-ink-subtle">On-Die Power</span>
           <span className="text-base font-bold text-ink tabular-nums">
             {onDieW != null ? `${fmtNum(onDieW, 1)} W` : "—"}
           </span>
         </div>
-        <div className="flex flex-col gap-1 rounded-xl border-[1.5px] border-ink bg-canvas px-3 py-2.5">
+        <div className="flex flex-col gap-1 rounded-[3px] border border-border-strong bg-canvas px-3 py-2.5">
           <span className="text-[9.5px] font-semibold uppercase tracking-wider text-ink-subtle">Package Power</span>
           <span className="text-base font-bold text-ink tabular-nums">
             {totalW != null ? `${fmtNum(totalW, 1)} W` : "—"}
           </span>
         </div>
-        <div className="flex flex-col gap-1 rounded-xl border-[1.5px] border-ink bg-canvas px-3 py-2.5">
+        <div className="flex flex-col gap-1 rounded-[3px] border border-border-strong bg-canvas px-3 py-2.5">
           <span className="text-[9.5px] font-semibold uppercase tracking-wider text-ink-subtle">Die Area</span>
           <span className="text-base font-bold text-ink tabular-nums">
             {area != null ? `${fmtNum(area, 0)} mm²` : "—"}
@@ -407,7 +410,7 @@ function ThermalView({
       )}
 
       {/* HotSpot 7.0 Junction Solver Action */}
-      <div className="flex flex-col gap-3 rounded-xl border-[1.5px] border-ink bg-canvas p-4">
+      <div className="flex flex-col gap-3 rounded-[3px] border border-border-strong bg-canvas p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="text-[11px] font-bold uppercase tracking-wider text-ink">
@@ -429,7 +432,7 @@ function ThermalView({
         </div>
 
         {!hotspotAvailable && (
-          <div className="flex items-center justify-between gap-2 rounded-lg border border-border-strong bg-surface px-3 py-2 text-[10.5px] text-ink-muted">
+          <div className="flex items-center justify-between gap-2 rounded-[3px] border border-border-strong bg-surface px-3 py-2 text-[10.5px] text-ink-muted">
             <span className="truncate">{dockerCmd}</span>
             <button type="button" onClick={() => void copyText(dockerCmd).then(() => toast("Copied"))} className="shrink-0 font-bold uppercase text-rust hover:underline">
               Copy
@@ -482,27 +485,27 @@ function FloorplanView({ result, evaluating }: { result: EvaluateResponse | null
   const zoom = (f: number) => setT((cur) => ({ ...cur, k: Math.max(0.2, Math.min(4, cur.k * f)) }));
 
   const elements = [
-    { label: "Compute (Matrix & Vector)", mm2: dist?.compute_mm2 ?? null, color: "#C2532A", sub: dist?.array_count ? `${dist.array_count}× MXU${dist.vpu_count ? ` · ${dist.vpu_count}× VPU` : ""}` : undefined },
-    { label: "On-Die SRAM & Local Buffers", mm2: dist?.sram_mm2 ?? null, color: "#1F1A17", sub: "Scratchpad & shared SRAM banks" },
+    { label: "Compute (Matrix & Vector)", mm2: dist?.compute_mm2 ?? null, color: "#1A62B8", sub: dist?.array_count ? `${dist.array_count}× MXU${dist.vpu_count ? ` · ${dist.vpu_count}× VPU` : ""}` : undefined },
+    { label: "On-Die SRAM & Local Buffers", mm2: dist?.sram_mm2 ?? null, color: "#1F2328", sub: "Scratchpad & shared SRAM banks" },
     { label: "Routing, Controllers & Margin", mm2: dist?.other_mm2 ?? null, color: "#C9B9A6", sub: "NoC, clock tree, and PHY overhead" },
   ].filter((e) => e.mm2 != null && e.mm2 > 0);
 
   return (
     <div className="flex flex-col gap-5 font-mono">
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="flex flex-col gap-1 rounded-xl border-[1.5px] border-ink bg-canvas px-3 py-2.5">
+        <div className="flex flex-col gap-1 rounded-[3px] border border-border-strong bg-canvas px-3 py-2.5">
           <span className="text-[9.5px] font-semibold uppercase tracking-wider text-ink-subtle">Logic Die Area</span>
           <span className="text-base font-bold text-ink tabular-nums">{totalDie ? `${fmtNum(totalDie, 0)} mm²` : "—"}</span>
         </div>
-        <div className="flex flex-col gap-1 rounded-xl border-[1.5px] border-ink bg-canvas px-3 py-2.5">
+        <div className="flex flex-col gap-1 rounded-[3px] border border-border-strong bg-canvas px-3 py-2.5">
           <span className="text-[9.5px] font-semibold uppercase tracking-wider text-ink-subtle">Die Footprint</span>
           <span className="text-base font-bold text-ink tabular-nums">{sideMm ? `${sideMm.toFixed(1)} × ${sideMm.toFixed(1)} mm` : "—"}</span>
         </div>
-        <div className="flex flex-col gap-1 rounded-xl border-[1.5px] border-ink bg-canvas px-3 py-2.5">
+        <div className="flex flex-col gap-1 rounded-[3px] border border-border-strong bg-canvas px-3 py-2.5">
           <span className="text-[9.5px] font-semibold uppercase tracking-wider text-ink-subtle">Compute Arrays</span>
           <span className="text-base font-bold text-rust tabular-nums">{dist?.array_count ? `${dist.array_count}× MXU` : "—"}</span>
         </div>
-        <div className="flex flex-col gap-1 rounded-xl border-[1.5px] border-ink bg-canvas px-3 py-2.5">
+        <div className="flex flex-col gap-1 rounded-[3px] border border-border-strong bg-canvas px-3 py-2.5">
           <span className="text-[9.5px] font-semibold uppercase tracking-wider text-ink-subtle">Clock Frequency</span>
           <span className="text-base font-bold text-ink tabular-nums">
             {snap.freq_ghz ? (snap.freq_ghz < 1 ? `${Math.round(snap.freq_ghz * 1000)} MHz` : `${snap.freq_ghz.toFixed(2)} GHz`) : "—"}
@@ -553,7 +556,7 @@ function FloorplanView({ result, evaluating }: { result: EvaluateResponse | null
           onMouseMove={(e) => { if (drag.current) setT((cur) => ({ ...cur, x: drag.current!.tx + e.clientX - drag.current!.x, y: drag.current!.ty + e.clientY - drag.current!.y })); }}
           onMouseUp={() => { drag.current = null; }}
           onMouseLeave={() => { drag.current = null; }}
-          className="bg-dot-grid relative h-[320px] touch-none cursor-grab overflow-hidden rounded-2xl border-[1.5px] border-ink active:cursor-grabbing"
+          className="bg-dot-grid relative h-[320px] touch-none cursor-grab overflow-hidden rounded-[3px] border border-border-strong active:cursor-grabbing"
         >
           <div className="absolute top-3 right-3 z-10 flex gap-1" onMouseDown={(e) => e.stopPropagation()}>
             <Button size="icon" onClick={() => zoom(1.25)}><Plus className="h-3.5 w-3.5" /></Button>
@@ -594,7 +597,7 @@ function MemoryView({ rows, evaluating }: { rows: MemoryRow[]; evaluating?: bool
         const pct = Math.max((bw / maxBw) * 100, 4);
         const capStr = fmtMemCap(r.capacity_gb);
         return (
-          <div key={i} className="flex flex-col gap-2 border-b border-dashed border-border-strong pb-4 last:border-0 last:pb-0">
+          <div key={i} className="flex flex-col gap-2 border-b border-border pb-4 last:border-0 last:pb-0">
             <div className="flex flex-wrap items-baseline justify-between gap-2 font-mono">
               <span className="text-xs font-bold uppercase tracking-wide text-ink">{prettyTier(r.tier)}</span>
               <div className="flex items-center gap-4 text-xs tabular-nums text-ink-muted">
@@ -734,9 +737,9 @@ function ProvenanceView({ rows, evaluating, onAssert }: { rows: EvaluateResponse
               type="button"
               onClick={() => { setOpenGroup(g.name); setExpandedRow(null); setShowAllProv(false); }}
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-lg border-[1.5px] px-2.5 py-1 font-mono text-[10.5px] font-semibold uppercase transition",
+                "inline-flex items-center gap-1.5 rounded-[3px] border px-2.5 py-1 font-mono text-[10.5px] font-semibold uppercase transition",
                 activeGroup.name === g.name
-                  ? "border-ink bg-rust-soft font-bold text-rust shadow-[1.5px_1.5px_0_#1F1A17]"
+                  ? "border-ink bg-rust-soft font-bold text-rust"
                   : "border-border-strong bg-canvas-subtle text-ink-muted hover:border-ink hover:text-ink",
               )}
             >
@@ -772,14 +775,14 @@ function ProvenanceView({ rows, evaluating, onAssert }: { rows: EvaluateResponse
                 </span>
                 <span className="flex shrink-0 items-center gap-3">
                   <span className="hidden max-w-[240px] truncate text-[10.5px] text-ink-subtle sm:inline">{shortSource(r.path, r.source)}</span>
-                  <span className={cn("font-mono text-[11px] font-semibold", r.status === "asserted" ? "rounded-md border border-rust bg-rust-soft px-1.5 py-0.5 text-rust" : "text-ink")}>
+                  <span className={cn("font-mono text-[11px] font-semibold", r.status === "asserted" ? "rounded-[2px] border border-rust bg-rust-soft px-1.5 py-0.5 text-rust" : "text-ink")}>
                     {formatProvVal(r.value, meta.unit)}
                   </span>
                 </span>
               </button>
 
               {isOpen && (
-                <div className="mt-2.5 ml-5 flex flex-col gap-2.5 rounded-lg border border-border-strong bg-canvas p-3 font-mono text-[11px]">
+                <div className="mt-2.5 ml-5 flex flex-col gap-2.5 rounded-[3px] border border-border-strong bg-canvas p-3 font-mono text-[11px]">
                   <div className="text-[10.5px] text-ink-subtle">
                     {r.status === "asserted" ? "User override" : "Default baseline"} · current: <strong className="text-ink">{formatProvVal(r.value, meta.unit)}</strong>
                   </div>
@@ -819,7 +822,7 @@ function ProvenanceView({ rows, evaluating, onAssert }: { rows: EvaluateResponse
         <button
           type="button"
           onClick={() => setShowAllProv((v) => !v)}
-          className="w-full rounded-lg border border-border-strong bg-canvas py-2 font-mono text-[11px] font-semibold uppercase tracking-wide text-ink-muted transition hover:border-ink hover:text-ink"
+          className="w-full rounded-[3px] border border-border-strong bg-canvas py-2 font-mono text-[11px] font-semibold uppercase tracking-wide text-ink-muted transition hover:border-ink hover:text-ink"
         >
           {showAllProv ? "Show fewer" : `Show all ${filtered.length} in ${activeGroup.name}`}
         </button>
@@ -889,9 +892,9 @@ function YamlView({
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-2">
-        <div className="inline-flex gap-0.5 rounded-xl border-[1.5px] border-ink bg-canvas-subtle p-1 shadow-[2px_2px_0_#E4DACB]">
+        <div className="inline-flex gap-0.5 rounded-[3px] border border-border-strong bg-canvas-subtle p-1">
           {(["edit", "resolved"] as const).map((m) => (
-            <button key={m} type="button" onClick={() => setMode(m)} className={cn("rounded-lg border px-2.5 py-1 font-mono text-[10.5px] font-semibold uppercase", mode === m ? "border-ink bg-surface text-rust shadow-[1.5px_1.5px_0_#1F1A17]" : "border-transparent text-ink-muted hover:text-ink")}>
+            <button key={m} type="button" onClick={() => setMode(m)} className={cn("rounded-[3px] border px-2.5 py-1 font-mono text-[10.5px] font-semibold uppercase", mode === m ? "border-ink bg-surface text-rust" : "border-transparent text-ink-muted hover:text-ink")}>
               {m === "edit" ? "Editable" : "Resolved"}
             </button>
           ))}
@@ -902,9 +905,9 @@ function YamlView({
         </div>
       </div>
       {mode === "edit" ? (
-        <textarea rows={11} value={draft} onChange={(e) => setDraft(e.target.value)} spellCheck={false} className="w-full rounded-xl border-[1.5px] border-ink bg-canvas p-4 font-mono text-xs leading-relaxed text-ink outline-none focus:border-rust focus:bg-surface" />
+        <textarea rows={11} value={draft} onChange={(e) => setDraft(e.target.value)} spellCheck={false} className="w-full rounded-[3px] border border-border-strong bg-canvas p-4 font-mono text-xs leading-relaxed text-ink outline-none focus:border-rust focus:bg-surface" />
       ) : (
-        <pre className="max-h-[300px] overflow-auto rounded-xl border-[1.5px] border-ink bg-canvas p-4 font-mono text-xs leading-relaxed text-ink">{resolvedYaml || effectiveYaml}</pre>
+        <pre className="max-h-[300px] overflow-auto rounded-[3px] border border-border-strong bg-canvas p-4 font-mono text-xs leading-relaxed text-ink">{resolvedYaml || effectiveYaml}</pre>
       )}
     </div>
   );

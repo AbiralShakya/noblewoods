@@ -799,61 +799,61 @@ export function HardwareStage3D({ lens, result, selectedRole, onHoverRole }: Har
       if (hoverRole) {
         const match = p.role === hoverRole;
         return {
-          topBg: match ? "#FBECE5" : "#FAF7F2",
-          topFg: "#C2532A",
+          topBg: match ? "#EAF2FC" : "#F8FAFC",
+          topFg: "#1A62B8",
           density: match ? 0.44 : 0.02,
-          sideBg: match ? "#F3D9CC" : "#F3EDE4",
-          stroke: match ? "#C2532A" : "#BDB2A6",
+          sideBg: match ? "#F3D9CC" : "#EAEFF4",
+          stroke: match ? "#1A62B8" : "#BDB2A6",
         };
       }
       if (lens === "thermal") {
         const h = p.heat;
         return {
           topBg: h > 0.72 ? "#FBE6DC" : "#FAF5EE",
-          topFg: h > 0.74 ? "#C2532A" : "#DC7D48",
+          topFg: h > 0.74 ? "#1A62B8" : "#DC7D48",
           density: h * 0.80,
           sideBg: "#EFE6DA",
-          stroke: h > 0.72 ? "#C2532A" : "#5C5248",
+          stroke: h > 0.72 ? "#1A62B8" : "#4D5762",
         };
       }
       if (lens === "energy") {
         const hot = p.role === hotRole || p.role === "mxu";
         return {
           topBg: hot ? "#FDF1EB" : "#FFFFFF",
-          topFg: "#C2532A",
+          topFg: "#1A62B8",
           density: hot ? 0.46 + pulse * 0.22 : (p.role === "memory" || p.role === "sram") ? 0.20 : 0.04,
-          sideBg: "#F3EDE4",
-          stroke: hot ? "#C2532A" : "#5C5248",
+          sideBg: "#EAEFF4",
+          stroke: hot ? "#1A62B8" : "#4D5762",
         };
       }
       if (lens === "memory") {
         const isOff = p.role === "memory";
         const isSram = p.role === "sram";
         return {
-          topBg: isOff ? "#FBECE5" : isSram ? "#FDF5EA" : "#FAF7F2",
-          topFg: isOff ? "#C2532A" : "#D48445",
+          topBg: isOff ? "#EAF2FC" : isSram ? "#FDF5EA" : "#F8FAFC",
+          topFg: isOff ? "#1A62B8" : "#D48445",
           density: isOff ? 0.44 : isSram ? 0.32 : 0.03,
           sideBg: isOff ? "#F4DDD0" : isSram ? "#F5E7D6" : "#F2ECE3",
-          stroke: (isOff || isSram) ? "#C2532A" : "#968A7E",
+          stroke: (isOff || isSram) ? "#1A62B8" : "#968A7E",
         };
       }
       if (lens === "floorplan") {
         const hi = p.role === "mxu" || p.role === "sram" || p.role === "memory";
         return {
-          topBg: p.role === "mxu" ? "#FDF3EE" : p.role === "sram" ? "#F4EDE3" : p.role === "memory" ? "#FBECE5" : "#FFFFFF",
-          topFg: "#C2532A",
+          topBg: p.role === "mxu" ? "#FDF3EE" : p.role === "sram" ? "#F4EDE3" : p.role === "memory" ? "#EAF2FC" : "#FFFFFF",
+          topFg: "#1A62B8",
           density: p.role === "mxu" ? 0.16 : p.role === "memory" ? 0.12 : 0.03,
           sideBg: "#EFE8DE",
-          stroke: hi ? "#1F1A17" : "#6D6257",
+          stroke: hi ? "#1F2328" : "#6D6257",
         };
       }
       const isBound = p.role === hotRole;
       return {
-        topBg: isBound ? "#FDF1EB" : p.role === "substrate" ? "#F5EFE6" : p.role === "sram" ? "#F8F3EC" : "#FFFFFF",
-        topFg: "#C2532A",
+        topBg: isBound ? "#FDF1EB" : p.role === "substrate" ? "#F1F5F9" : p.role === "sram" ? "#F8F3EC" : "#FFFFFF",
+        topFg: "#1A62B8",
         density: isBound ? 0.34 + pulse * 0.22 : p.role === "memory" ? 0.10 : 0.03,
         sideBg: p.role === "memory" ? "#F4E8DF" : "#EFE8DE",
-        stroke: isBound ? "#C2532A" : "#1F1A17",
+        stroke: isBound ? "#1A62B8" : "#1F2328",
       };
     };
 
@@ -866,7 +866,7 @@ export function HardwareStage3D({ lens, result, selectedRole, onHoverRole }: Har
       };
       const zTop = ez + p.h;
       const hw = (p.w ?? 0) / 2, hd = (p.d ?? 0) / 2;
-      const subtle = strokeCol === "#C2532A" ? "#D57A54" : "#A99C8E";
+      const subtle = strokeCol === "#1A62B8" ? "#D57A54" : "#A99C8E";
 
       if (pat === "mxu") {
         for (let i = 1; i <= 3; i++) {
@@ -895,15 +895,15 @@ export function HardwareStage3D({ lens, result, selectedRole, onHoverRole }: Har
           const fy = p.y - hd + ((p.d ?? 0) * i) / 6;
           line(p.x + hw, fy, ez + p.h * 0.22, p.x + hw, fy, ez + p.h * 0.88, subtle);
         }
-        line(p.x + hw, p.y - hd, ez + p.h * 0.20, p.x + hw, p.y + hd, ez + p.h * 0.20, "#C2532A");
+        line(p.x + hw, p.y - hd, ez + p.h * 0.20, p.x + hw, p.y + hd, ez + p.h * 0.20, "#1A62B8");
       } else if (pat === "pcie_slot") {
         for (let i = 1; i < 10; i++) {
           if ((p.d ?? 0) > (p.w ?? 0)) {
             const fy = p.y - hd + ((p.d ?? 0) * i) / 10;
-            line(p.x - hw, fy, zTop, p.x + hw, fy, zTop, "#C2532A");
+            line(p.x - hw, fy, zTop, p.x + hw, fy, zTop, "#1A62B8");
           } else {
             const fx = p.x - hw + ((p.w ?? 0) * i) / 10;
-            line(fx, p.y - hd, zTop, fx, p.y + hd, zTop, "#C2532A");
+            line(fx, p.y - hd, zTop, fx, p.y + hd, zTop, "#1A62B8");
           }
         }
       } else if (pat === "switch") {
@@ -929,9 +929,9 @@ export function HardwareStage3D({ lens, result, selectedRole, onHoverRole }: Har
       st.cam.explode += (st.target.explode - st.cam.explode) * k;
 
       const W = canvas.width, H = canvas.height;
-      ctx.fillStyle = "#FCFBF9";
+      ctx.fillStyle = "#FFFFFF";
       ctx.fillRect(0, 0, W, H);
-      ctx.fillStyle = "#E8DFD3";
+      ctx.fillStyle = "#E2E8F0";
       for (let y = 8; y < H; y += 12) for (let x = 8; x < W; x += 12) ctx.fillRect(x, y, 1, 1);
 
       const ex = st.cam.explode;
@@ -1029,7 +1029,7 @@ export function HardwareStage3D({ lens, result, selectedRole, onHoverRole }: Har
         });
         const wireFocus = hoverRole === w.role || (hoverRole === "wire" && (w.role === "wire" || w.role === "bridge"));
         const wireDim = Boolean(hoverRole && !wireFocus);
-        const wCol = wireDim ? "#D5C9B9" : (w.dashed ? "#B4836E" : "#C2532A");
+        const wCol = wireDim ? "#D5C9B9" : (w.dashed ? "#B4836E" : "#1A62B8");
         for (let i = 0; i < pts.length - 1; i++) {
           drawLinePx(pts[i].sx, pts[i].sy, pts[i + 1].sx, pts[i + 1].sy, wCol, Boolean(w.dashed || (!wireFocus && w.pts.length === 2)));
         }
@@ -1060,7 +1060,7 @@ export function HardwareStage3D({ lens, result, selectedRole, onHoverRole }: Har
         const p = project(c.anchor[0], c.anchor[1], c.anchor[2] + c.tier * exStep, W, H);
         const x1 = p.sx * sxScale, y1 = p.sy * syScale;
         const isHot = hoverRole ? c.role === hoverRole : c.hot;
-        const stroke = isHot ? "#C2532A" : "#1F1A17";
+        const stroke = isHot ? "#1A62B8" : "#1F2328";
         const boxW = Math.min(rect.width - 20, Math.max(c.label.length, c.sub.length) * 6.3 + 20);
         const boxH = 34;
         const rawX2 = x1 + c.dx;
@@ -1074,7 +1074,7 @@ export function HardwareStage3D({ lens, result, selectedRole, onHoverRole }: Har
           <circle cx="${x1.toFixed(1)}" cy="${y1.toFixed(1)}" r="3.1" fill="${stroke}" stroke="#FFFFFF" stroke-width="1.2" />
           <rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${boxW.toFixed(1)}" height="${boxH}" rx="6" fill="#FFFFFF" stroke="${stroke}" stroke-width="1.3" />
           <text x="${(bx + 8).toFixed(1)}" y="${(by + 14).toFixed(1)}" font-family="JetBrains Mono, monospace" font-size="9.5" font-weight="700" fill="${stroke}">${c.label}</text>
-          <text x="${(bx + 8).toFixed(1)}" y="${(by + 26).toFixed(1)}" font-family="JetBrains Mono, monospace" font-size="9" fill="#5C5248">${c.sub}</text>
+          <text x="${(bx + 8).toFixed(1)}" y="${(by + 26).toFixed(1)}" font-family="JetBrains Mono, monospace" font-size="9" fill="#4D5762">${c.sub}</text>
         </g>`;
       }
       svg.innerHTML = html;
@@ -1141,26 +1141,26 @@ export function HardwareStage3D({ lens, result, selectedRole, onHoverRole }: Har
   const topBound = result?.binding_chain?.[0];
 
   return (
-    <div className="overflow-hidden rounded-2xl border-[1.5px] border-ink bg-surface shadow-[3px_3px_0_#E4DACB]">
+    <div className="overflow-hidden rounded-[3px] border border-border-strong bg-surface">
       <div
         ref={paneRef}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerLeave={handlePointerLeave}
-        className="relative h-[340px] w-full cursor-grab select-none overflow-hidden bg-[#FCFBF9] active:cursor-grabbing"
+        className="relative h-[340px] w-full cursor-grab select-none overflow-hidden bg-[#FFFFFF] active:cursor-grabbing"
       >
         <canvas ref={canvasRef} className="block h-full w-full" style={{ imageRendering: "pixelated" }} />
         <svg ref={svgRef} className="pointer-events-none absolute inset-0 h-full w-full overflow-visible" />
 
         {/* Top HUD */}
         <div className="pointer-events-none absolute top-3 right-3 left-3 flex flex-wrap items-center justify-between gap-2">
-          <div className="rounded-lg border border-ink bg-white/95 px-2.5 py-1 font-mono text-[10.5px] font-semibold tracking-wide text-ink shadow-[2px_2px_0_#E4DACB]">
+          <div className="rounded-[3px] border border-ink bg-white/95 px-2.5 py-1 font-mono text-[10.5px] font-semibold tracking-wide text-ink">
             {activeArch === "rack" ? `${detected.chips}× NODE TRAY` : detected.archLabel}
             {activeArch === "rack" ? ` · ${activeTopo === "torus2d" ? "2D TORUS" : activeTopo === "ring" ? "RING" : "NVSWITCH"}` : ""}
           </div>
           {topBound && (
-            <div className="rounded-lg border border-ink bg-white/95 px-2.5 py-1 font-mono text-[10.5px] text-ink-muted shadow-[2px_2px_0_#E4DACB]">
+            <div className="rounded-[3px] border border-ink bg-white/95 px-2.5 py-1 font-mono text-[10.5px] text-ink-muted">
               BOUND // <strong className="text-ink">{topBound.label.toUpperCase()} {topBound.share_pct.toFixed(1)}%</strong>
             </div>
           )}
@@ -1168,14 +1168,14 @@ export function HardwareStage3D({ lens, result, selectedRole, onHoverRole }: Har
 
         {/* Bottom controls */}
         <div className="pointer-events-none absolute right-3 bottom-3 left-3 flex flex-wrap items-center justify-between gap-2">
-          <div className="pointer-events-auto inline-flex gap-0.5 rounded-lg border border-ink bg-white/95 p-0.5 shadow-[2px_2px_0_#E4DACB]">
+          <div className="pointer-events-auto inline-flex gap-0.5 rounded-[3px] border border-ink bg-white/95 p-0.5">
             {(["all", "sub", "logic", "mem"] as LayerFilter[]).map((id) => (
               <button
                 key={id}
                 type="button"
                 onClick={() => setLayer(id)}
-                className={`rounded-md px-2 py-1 font-mono text-[10px] font-semibold uppercase tracking-wide transition ${
-                  layer === id ? "bg-rust text-[#FAF7F2]" : "text-ink-muted hover:text-ink"
+                className={`rounded-[2px] px-2 py-1 font-mono text-[10px] font-semibold uppercase tracking-wide transition ${
+                  layer === id ? "bg-rust text-[#F8FAFC]" : "text-ink-muted hover:text-ink"
                 }`}
               >
                 {id}
@@ -1185,14 +1185,14 @@ export function HardwareStage3D({ lens, result, selectedRole, onHoverRole }: Har
 
           <div className="pointer-events-auto flex flex-wrap items-center gap-1.5">
             {detected.chips > 1 && (
-              <div className="inline-flex gap-0.5 rounded-lg border border-ink bg-white/95 p-0.5 shadow-[2px_2px_0_#E4DACB]">
+              <div className="inline-flex gap-0.5 rounded-[3px] border border-ink bg-white/95 p-0.5">
                 {(["package", "rack"] as const).map((sc) => (
                   <button
                     key={sc}
                     type="button"
                     onClick={() => setScope(sc)}
-                    className={`rounded-md px-2 py-1 font-mono text-[10px] font-semibold uppercase transition ${
-                      scope === sc ? "bg-rust text-[#FAF7F2]" : "text-ink-muted hover:text-ink"
+                    className={`rounded-[2px] px-2 py-1 font-mono text-[10px] font-semibold uppercase transition ${
+                      scope === sc ? "bg-rust text-[#F8FAFC]" : "text-ink-muted hover:text-ink"
                     }`}
                   >
                     {sc === "package" ? "Package" : `${detected.chips}× Tray`}
@@ -1201,14 +1201,14 @@ export function HardwareStage3D({ lens, result, selectedRole, onHoverRole }: Har
               </div>
             )}
             {activeArch === "rack" && (
-              <div className="inline-flex gap-0.5 rounded-lg border border-ink bg-white/95 p-0.5 shadow-[2px_2px_0_#E4DACB]">
+              <div className="inline-flex gap-0.5 rounded-[3px] border border-ink bg-white/95 p-0.5">
                 {(["torus2d", "ring", "nvswitch"] as FabricTopo[]).map((t) => (
                   <button
                     key={t}
                     type="button"
                     onClick={() => setTopoOverride(t)}
-                    className={`rounded-md px-2 py-1 font-mono text-[10px] font-semibold uppercase transition ${
-                      activeTopo === t ? "bg-rust text-[#FAF7F2]" : "text-ink-muted hover:text-ink"
+                    className={`rounded-[2px] px-2 py-1 font-mono text-[10px] font-semibold uppercase transition ${
+                      activeTopo === t ? "bg-rust text-[#F8FAFC]" : "text-ink-muted hover:text-ink"
                     }`}
                   >
                     {t === "torus2d" ? "2D Torus" : t === "ring" ? "Ring" : "NVSwitch"}
@@ -1219,8 +1219,8 @@ export function HardwareStage3D({ lens, result, selectedRole, onHoverRole }: Har
             <button
               type="button"
               onClick={() => setExploded((v) => !v)}
-              className={`rounded-lg border border-ink px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-wide shadow-[2px_2px_0_#E4DACB] transition ${
-                exploded ? "bg-rust text-[#FAF7F2]" : "bg-white/95 text-ink hover:text-rust"
+              className={`rounded-[3px] border border-ink px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-wide transition ${
+                exploded ? "bg-rust text-[#F8FAFC]" : "bg-white/95 text-ink hover:text-rust"
               }`}
             >
               Explode
@@ -1228,14 +1228,14 @@ export function HardwareStage3D({ lens, result, selectedRole, onHoverRole }: Har
             <button
               type="button"
               onClick={() => setShowAllLabels((v) => !v)}
-              className={`rounded-lg border border-ink px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-wide shadow-[2px_2px_0_#E4DACB] transition ${
-                showAllLabels ? "bg-rust text-[#FAF7F2]" : "bg-white/95 text-ink hover:text-rust"
+              className={`rounded-[3px] border border-ink px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-wide transition ${
+                showAllLabels ? "bg-rust text-[#F8FAFC]" : "bg-white/95 text-ink hover:text-rust"
               }`}
             >
               {showAllLabels ? "Labels: All" : "Labels: Focus"}
             </button>
             {specSummary && (
-              <div className="hidden rounded-lg border border-ink bg-white/95 px-2.5 py-1 font-mono text-[10px] text-ink-muted shadow-[2px_2px_0_#E4DACB] sm:block">
+              <div className="hidden rounded-[3px] border border-ink bg-white/95 px-2.5 py-1 font-mono text-[10px] text-ink-muted sm:block">
                 {specSummary}
               </div>
             )}
@@ -1291,7 +1291,7 @@ export function MiniHardware3D({
     canvas.width = W;
     canvas.height = H;
 
-    ctx.fillStyle = accent ? "#FDF6F2" : "#FCFBF9";
+    ctx.fillStyle = accent ? "#FDF6F2" : "#FFFFFF";
     ctx.fillRect(0, 0, W, H);
     ctx.fillStyle = "#EAE0D4";
     for (let y = 6; y < H; y += 10) for (let x = 6; x < W; x += 10) ctx.fillRect(x, y, 1, 1);
@@ -1336,7 +1336,7 @@ export function MiniHardware3D({
       const xs = pts.map((p) => p.sx), ys = pts.map((p) => p.sy);
       const minX = Math.max(0, Math.min(...xs)), maxX = Math.min(W - 1, Math.max(...xs));
       const minY = Math.max(0, Math.min(...ys)), maxY = Math.min(H - 1, Math.max(...ys));
-      ctx.fillStyle = "#C2532A";
+      ctx.fillStyle = "#1A62B8";
       const n = pts.length;
       for (let y = minY; y <= maxY; y++) {
         for (let x = minX; x <= maxX; x++) {
@@ -1360,8 +1360,8 @@ export function MiniHardware3D({
 
     for (const { p, ez } of sorted) {
       const hi = lens === "memory" ? (p.role === "memory" || p.role === "sram") : lens === "thermal" ? (p.heat > 0.65) : (p.role === "mxu" || (arch === "wafer" && p.role === "sram") || (arch === "dram3d" && p.role === "memory"));
-      const stroke = hi && accent ? "#C2532A" : "#1F1A17";
-      const topBg = hi ? "#FBECE5" : p.role === "substrate" ? "#F4EDE3" : "#FFFFFF";
+      const stroke = hi && accent ? "#1A62B8" : "#1F2328";
+      const topBg = hi ? "#EAF2FC" : p.role === "substrate" ? "#F4EDE3" : "#FFFFFF";
       const sideBg = p.role === "memory" ? "#F3E5DB" : "#EFE8DE";
 
       if (p.kind === "disc" && p.r) {
@@ -1414,7 +1414,7 @@ export function MiniHardware3D({
   return (
     <canvas
       ref={canvasRef}
-      className={tall ? "h-[200px] w-full rounded-xl border-[1.5px] border-ink bg-[#FCFBF9]" : "h-[104px] w-full rounded-lg border border-border-strong bg-[#FCFBF9]"}
+      className={tall ? "h-[200px] w-full rounded-[3px] border border-border-strong bg-[#FFFFFF]" : "h-[104px] w-full rounded-[3px] border border-border-strong bg-[#FFFFFF]"}
       style={{ imageRendering: "pixelated" }}
     />
   );

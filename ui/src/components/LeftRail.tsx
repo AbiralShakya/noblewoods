@@ -151,25 +151,26 @@ export function ControlsCard(p: Props) {
   };
 
   return (
-    <Card className="p-6" aria-label="Parameters">
-      <div className="mb-4 flex items-center justify-between gap-2">
+    <Card className="overflow-hidden" aria-label="Parameters">
+      <div className="flex items-center justify-between gap-2 border-b border-border bg-canvas-subtle px-3.5 py-2">
         <div className="flex items-center gap-2">
-          <h2 className="font-mono text-xs font-bold uppercase tracking-wider text-ink">Parameters</h2>
+          <h2 className="text-[12px] font-semibold text-ink">Design Parameters</h2>
           {p.evaluating && <ThreeBarSpinner />}
         </div>
         {p.overrides.length > 0 && (
-          <button type="button" onClick={p.onClearOverrides} className="font-mono text-[11px] font-semibold text-rust hover:underline">
+          <button type="button" onClick={p.onClearOverrides} className="text-[11px] font-medium text-rust hover:underline">
             Reset ({p.overrides.length})
           </button>
         )}
       </div>
+      <div className="p-3.5">
 
       {p.overrides.length > 0 && (
         <div className="mb-4 flex flex-wrap gap-1.5">
           {p.overrides.map((o) => (
             <span
               key={`${o.origin}:${o.path}`}
-              className="inline-flex items-center gap-1 rounded-md border border-rust bg-rust-soft py-0.5 pr-1.5 pl-2 font-mono text-[10.5px] font-semibold text-rust"
+              className="inline-flex items-center gap-1 rounded-[2px] border border-rust bg-rust-soft py-0.5 pr-1.5 pl-2 font-mono text-[10.5px] font-semibold text-rust"
             >
               <span>{cleanLabel(o.path, o.path)}={formatValue(o.value)}</span>
               <button
@@ -200,7 +201,7 @@ export function ControlsCard(p: Props) {
               <button
                 type="button"
                 onClick={() => setExpanded((e) => !e)}
-                className="flex w-full items-center justify-between rounded-lg border border-border-strong bg-canvas px-2.5 py-1.5 font-mono text-[11px] font-semibold uppercase tracking-wide text-ink-muted transition hover:border-ink hover:text-ink"
+                className="flex w-full items-center justify-between rounded-[3px] border border-border-strong bg-canvas px-2.5 py-1.5 font-mono text-[11px] font-semibold uppercase tracking-wide text-ink-muted transition hover:border-ink hover:text-ink"
               >
                 <span>{expanded ? "Hide additional parameters" : `More parameters (${sorted.length - topFive.length})`}</span>
                 {expanded ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
@@ -211,7 +212,7 @@ export function ControlsCard(p: Props) {
                   {extraGroups.map((g) => {
                     const isOpen = openGroup === g.name;
                     return (
-                      <div key={g.name} className="rounded-xl border border-border-strong bg-canvas/60 px-2.5 py-1">
+                      <div key={g.name} className="rounded-[3px] border border-border-strong bg-canvas/60 px-2.5 py-1">
                         <button
                           type="button"
                           onClick={() => setOpenGroup(isOpen ? null : g.name)}
@@ -224,7 +225,7 @@ export function ControlsCard(p: Props) {
                           </span>
                         </button>
                         {isOpen && (
-                          <div className="mt-1 divide-y divide-dashed divide-border-strong border-t border-dashed border-border-strong pt-2 pb-1">
+                          <div className="mt-1 divide-y divide-dashed divide-border-strong border-t border-border pt-2 pb-1">
                             {g.items.map(renderRow)}
                           </div>
                         )}
@@ -237,6 +238,7 @@ export function ControlsCard(p: Props) {
           )}
         </>
       )}
+      </div>
     </Card>
   );
 }
@@ -267,15 +269,15 @@ function ParamRow({
   let control: JSX.Element;
   if (a.kind === "bool" || typeof displayedValue === "boolean") {
     control = (
-      <div className="inline-flex gap-0.5 rounded-xl border-[1.5px] border-ink bg-canvas-subtle p-0.5 shadow-[2px_2px_0_#E4DACB]">
+      <div className="inline-flex gap-0.5 rounded-[3px] border border-border-strong bg-canvas-subtle p-0.5">
         {[true, false].map((b) => (
           <button
             key={String(b)}
             type="button"
             onClick={() => onEdit(b)}
             className={cn(
-              "h-7 rounded-lg border px-2.5 font-mono text-[10.5px] font-semibold uppercase transition",
-              displayedValue === b ? "border-ink bg-surface text-rust shadow-[1.5px_1.5px_0_#1F1A17]" : "border-transparent text-ink-muted hover:text-ink",
+              "h-7 rounded-[3px] border px-2.5 font-mono text-[10.5px] font-semibold uppercase transition",
+              displayedValue === b ? "border-ink bg-surface text-rust" : "border-transparent text-ink-muted hover:text-ink",
             )}
           >
             {b ? "On" : "Off"}
@@ -285,15 +287,15 @@ function ParamRow({
     );
   } else if (a.options && a.options.length > 0 && a.options.length <= 3) {
     control = (
-      <div className="inline-flex flex-wrap gap-0.5 rounded-xl border-[1.5px] border-ink bg-canvas-subtle p-0.5 shadow-[2px_2px_0_#E4DACB]">
+      <div className="inline-flex flex-wrap gap-0.5 rounded-[3px] border border-border-strong bg-canvas-subtle p-0.5">
         {a.options.map((v) => (
           <button
             key={String(v)}
             type="button"
             onClick={() => onEdit(coerce(String(v), a.options![0]))}
             className={cn(
-              "h-7 rounded-lg border px-2 font-mono text-[10.5px] font-semibold uppercase transition",
-              displayedValue === v ? "border-ink bg-surface text-rust shadow-[1.5px_1.5px_0_#1F1A17]" : "border-transparent text-ink-muted hover:text-ink",
+              "h-7 rounded-[3px] border px-2 font-mono text-[10.5px] font-semibold uppercase transition",
+              displayedValue === v ? "border-ink bg-surface text-rust" : "border-transparent text-ink-muted hover:text-ink",
             )}
           >
             {String(v).replace(/_/g, " ")}
@@ -335,7 +337,7 @@ function ParamRow({
       <button
         type="button"
         onClick={() => { setDraft(formatValue(displayedValue)); setEditing(true); }}
-        className="h-9 w-full rounded-lg border-[1.5px] border-ink bg-surface px-3 text-left font-mono text-xs font-semibold text-ink shadow-[2px_2px_0_#E4DACB] transition hover:border-rust"
+        className="h-9 w-full rounded-[3px] border border-border-strong bg-surface px-3 text-left font-mono text-xs font-semibold text-ink transition hover:border-rust"
       >
         {formatValue(displayedValue)}{a.unit ? ` ${a.unit}` : ""}
       </button>
