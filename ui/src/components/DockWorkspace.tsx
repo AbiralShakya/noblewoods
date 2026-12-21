@@ -36,7 +36,7 @@ export function initialDockLayout(): DockLayout {
     groups: [
       {
         id: "g1",
-        tabs: [{ id: "compare", kind: "compare", title: "Compare", pinned: true }],
+        tabs: [{ id: "compare", kind: "compare", title: "Overview", pinned: true }],
         activeTabId: "compare",
       },
     ],
