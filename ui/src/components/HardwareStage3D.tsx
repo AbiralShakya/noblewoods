@@ -176,20 +176,20 @@ function detectArch(result: EvaluateResponse | null): {
   if (floorplan && floorplan.dies && floorplan.dies.length > 0 && floorplan.dies[0].blocks.length > 0) {
     return { arch: "custom_floorplan", topo, stackCount, chips, floorplan, blockTemps, peakTemp, ambientTemp, limitTemp, archLabel: "CUSTOM FLOORPLAN" };
   }
-  if (yamlText.includes("wafer") || memText.includes("wafer") || Number(result?.headline?.die_area_mm2 ?? 0) > 5000) {
+  if (yamlText.includes("wafer") || memText.includes("wafer") || yamlText.includes("wse") || Number(result?.headline?.die_area_mm2 ?? 0) > 5000) {
     return { arch: "wafer", topo, stackCount, chips, floorplan: null, blockTemps, peakTemp, ambientTemp, limitTemp, archLabel: "300MM WAFER · STITCHED SRAM" };
   }
-  if (chips >= 4) {
-    return { arch: "rack", topo, stackCount, chips, floorplan: null, blockTemps, peakTemp, ambientTemp, limitTemp, archLabel: `${chips}× NODE TRAY` };
-  }
-  if (memText.includes("direct") || memText.includes("3d") || memText.includes("hybrid") || stackStr.includes("3d")) {
+  if (memText.includes("direct") || memText.includes("3d") || memText.includes("hybrid") || stackStr.includes("3d") || yamlText.includes("direct_dram")) {
     return { arch: "dram3d", topo, stackCount, chips, floorplan: null, blockTemps, peakTemp, ambientTemp, limitTemp, archLabel: "3D HYBRID BOND · STACKED DRAM" };
   }
   if (memText.includes("ddr5") || memText.includes("ddr4") || memText.includes("rdimm") || memText.includes("pcie")) {
     return { arch: "pcie_ddr5", topo, stackCount, chips, floorplan: null, blockTemps, peakTemp, ambientTemp, limitTemp, archLabel: "PCIE GEN5 ×16 · HOST DDR5 RDIMM" };
   }
-  if (memText.includes("lpddr")) {
+  if (memText.includes("lpddr") || yamlText.includes("fabric_edge")) {
     return { arch: "lpddr_board", topo, stackCount, chips, floorplan: null, blockTemps, peakTemp, ambientTemp, limitTemp, archLabel: "EDGE PCB · LPDDR5X BGA" };
+  }
+  if (netTopoRaw || chips >= 8) {
+    return { arch: "rack", topo, stackCount, chips, floorplan: null, blockTemps, peakTemp, ambientTemp, limitTemp, archLabel: `${chips}× NODE TRAY` };
   }
   const logicDieCount = dies.reduce((acc, d) => acc + (String(d.role ?? "logic") === "logic" ? Number(d.count ?? 1) : 0), 0);
   if (logicDieCount >= 2 || yamlText.includes("chiplet") || yamlText.includes("ucie") || yamlText.includes("emib")) {
@@ -659,7 +659,9 @@ export function HardwareStage3D({ lens, result, selectedRole, onHoverRole }: Har
 
   const detected = useMemo(() => detectArch(result), [result]);
   const [topoOverride, setTopoOverride] = useState<FabricTopo | null>(null);
+  const [scope, setScope] = useState<"package" | "rack">("package");
   const activeTopo = topoOverride ?? detected.topo;
+  const activeArch: ArchClass = (detected.chips > 1 && scope === "rack") ? "rack" : detected.arch;
 
   const [layer, setLayer] = useState<LayerFilter>("all");
   const [exploded, setExploded] = useState(false);
@@ -670,11 +672,11 @@ export function HardwareStage3D({ lens, result, selectedRole, onHoverRole }: Har
   const hotRole = useMemo(() => mapSegmentToRole(result?.binding_chain?.[0]), [result]);
 
   const compiled = useMemo(
-    () => compileHardware(detected.arch, activeTopo, detected.stackCount, detected.floorplan, detected.blockTemps, detected.ambientTemp, detected.limitTemp),
-    [detected.arch, activeTopo, detected.stackCount, detected.floorplan, detected.blockTemps, detected.ambientTemp, detected.limitTemp],
+    () => compileHardware(activeArch, activeTopo, detected.stackCount, detected.floorplan, detected.blockTemps, detected.ambientTemp, detected.limitTemp),
+    [activeArch, activeTopo, detected.stackCount, detected.floorplan, detected.blockTemps, detected.ambientTemp, detected.limitTemp],
   );
 
-  const callouts = useMemo(() => buildCallouts(detected.arch, activeTopo, result, hotRole), [detected.arch, activeTopo, result, hotRole]);
+  const callouts = useMemo(() => buildCallouts(activeArch, activeTopo, result, hotRole), [activeArch, activeTopo, result, hotRole]);
 
   // Persistent mutable camera & interaction state
   const stateRef = useRef({
@@ -1130,8 +1132,8 @@ export function HardwareStage3D({ lens, result, selectedRole, onHoverRole }: Har
         {/* Top HUD */}
         <div className="pointer-events-none absolute top-3 right-3 left-3 flex flex-wrap items-center justify-between gap-2">
           <div className="rounded-lg border border-ink bg-white/95 px-2.5 py-1 font-mono text-[10.5px] font-semibold tracking-wide text-ink shadow-[2px_2px_0_#E4DACB]">
-            {detected.archLabel}
-            {detected.arch === "rack" ? ` · ${activeTopo === "torus2d" ? "2D TORUS" : activeTopo === "ring" ? "RING" : "NVSWITCH"}` : ""}
+            {activeArch === "rack" ? `${detected.chips}× NODE TRAY` : detected.archLabel}
+            {activeArch === "rack" ? ` · ${activeTopo === "torus2d" ? "2D TORUS" : activeTopo === "ring" ? "RING" : "NVSWITCH"}` : ""}
           </div>
           {topBound && (
             <div className="rounded-lg border border-ink bg-white/95 px-2.5 py-1 font-mono text-[10.5px] text-ink-muted shadow-[2px_2px_0_#E4DACB]">
@@ -1158,7 +1160,23 @@ export function HardwareStage3D({ lens, result, selectedRole, onHoverRole }: Har
           </div>
 
           <div className="pointer-events-auto flex flex-wrap items-center gap-1.5">
-            {detected.arch === "rack" && (
+            {detected.chips > 1 && (
+              <div className="inline-flex gap-0.5 rounded-lg border border-ink bg-white/95 p-0.5 shadow-[2px_2px_0_#E4DACB]">
+                {(["package", "rack"] as const).map((sc) => (
+                  <button
+                    key={sc}
+                    type="button"
+                    onClick={() => setScope(sc)}
+                    className={`rounded-md px-2 py-1 font-mono text-[10px] font-semibold uppercase transition ${
+                      scope === sc ? "bg-rust text-[#FAF7F2]" : "text-ink-muted hover:text-ink"
+                    }`}
+                  >
+                    {sc === "package" ? "Package" : `${detected.chips}× Tray`}
+                  </button>
+                ))}
+              </div>
+            )}
+            {activeArch === "rack" && (
               <div className="inline-flex gap-0.5 rounded-lg border border-ink bg-white/95 p-0.5 shadow-[2px_2px_0_#E4DACB]">
                 {(["torus2d", "ring", "nvswitch"] as FabricTopo[]).map((t) => (
                   <button
