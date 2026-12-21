@@ -314,9 +314,8 @@ export function InstrumentSweepChart({
           );
         })}
 
-        {/* Crisp ink axes */}
-        <line x1={padL} y1={padT} x2={padL} y2={padT + plotH} stroke="#1F2328" strokeWidth={1.5} />
-        <line x1={padL} y1={padT + plotH} x2={padL + plotW} y2={padT + plotH} stroke="#1F2328" strokeWidth={1.5} />
+        {/* 4-sided Matplotlib / Cadence ViVA scientific bounding box */}
+        <rect x={padL} y={padT} width={plotW} height={plotH} fill="none" stroke="#111827" strokeWidth={1.1} />
 
         {/* Axis units — clean, compact, no clutter */}
         <text x={padL} y={padT - 11} fontFamily="JetBrains Mono, monospace" fontSize="9.5" fontWeight="700" fill="#1F2328" letterSpacing="0.06em">
@@ -648,9 +647,8 @@ export function InstrumentScalingChart({
           );
         })}
 
-        {/* Crisp ink axes */}
-        <line x1={padL} y1={padT} x2={padL} y2={padT + plotH} stroke="#1F2328" strokeWidth={1.5} />
-        <line x1={padL} y1={padT + plotH} x2={padL + plotW} y2={padT + plotH} stroke="#1F2328" strokeWidth={1.5} />
+        {/* 4-sided Matplotlib / Cadence ViVA scientific bounding box */}
+        <rect x={padL} y={padT} width={plotW} height={plotH} fill="none" stroke="#111827" strokeWidth={1.1} />
 
         {/* Axis units */}
         <text x={padL} y={padT - 9} fontFamily="Inter, sans-serif" fontSize="10" fontWeight="600" fill="#1F2328">

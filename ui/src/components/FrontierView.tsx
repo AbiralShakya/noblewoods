@@ -198,9 +198,9 @@ export function FrontierView(p: Props) {
   const maxMemBw = Math.max(...rows.map((r) => r.sum.memBw ?? 0), 1);
 
   return (
-    <div className="flex min-h-[calc(100vh-64px)] w-full flex-col lg:flex-row">
-      {/* LEFT DOCKED NAVIGATOR (Vivado Flow Navigator / Design Suite Tree) */}
-      <aside className="flex w-full shrink-0 flex-col border-b border-border bg-[#F6F8FA] lg:w-[272px] lg:border-r lg:border-b-0">
+    <div className="flex min-h-0 w-full flex-1 flex-col overflow-hidden lg:flex-row">
+      {/* LEFT DOCKED NAVIGATOR (Vivado Flow Navigator / Design Sources Tree) */}
+      <aside className="flex w-full shrink-0 flex-col overflow-y-auto border-b border-border bg-[#F3F4F6] lg:w-[272px] lg:border-r lg:border-b-0">
         {/* Section 1: Workload */}
         <div className="border-b border-border px-3 py-2.5">
           <div className="mb-2 text-[10.5px] font-semibold uppercase tracking-wider text-ink-subtle">Workload</div>
@@ -458,10 +458,10 @@ export function FrontierView(p: Props) {
         )}
       </aside>
 
-      {/* RIGHT ANALYTICAL WORKSPACE (Top Chart/Schematic + Bottom Docked Engineering Table) */}
-      <div className="flex min-w-0 flex-1 flex-col bg-canvas">
-        {/* Flat Vivado/Perfetto View Tabs */}
-        <div className="flex items-center justify-between border-b border-border bg-canvas-subtle px-3">
+      {/* RIGHT ANALYTICAL WORKSPACE (Top Chart/Schematic + 4px Splitter + Bottom Engineering Grid) */}
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-white">
+        {/* Classic Rectangular IDE Document Tabs */}
+        <div className="flex shrink-0 items-center justify-between border-b border-border bg-[#E4E7EC]">
           <div className="flex items-center">
             {COMPARE_LENSES.map((l) => (
               <button
@@ -469,10 +469,10 @@ export function FrontierView(p: Props) {
                 type="button"
                 onClick={() => p.onChangeLens(l.id)}
                 className={cn(
-                  "-mb-px border-b-2 px-3.5 py-2 text-[12px] font-medium transition-colors",
+                  "-mb-px border-r border-border px-3.5 py-1.5 text-[11.5px] transition-colors",
                   p.lens === l.id
-                    ? "border-rust bg-surface font-semibold text-rust"
-                    : "border-transparent text-ink-muted hover:bg-surface/60 hover:text-ink",
+                    ? "border-t-2 border-t-rust bg-white font-semibold text-ink"
+                    : "border-t-2 border-t-transparent bg-[#E4E7EC] text-ink-muted hover:bg-[#EDF0F4] hover:text-ink",
                 )}
               >
                 {l.label}
@@ -480,7 +480,7 @@ export function FrontierView(p: Props) {
             ))}
           </div>
           {refSeries && (
-            <div className="flex items-center gap-2 text-[11px] text-ink-muted">
+            <div className="mr-3 flex items-center gap-2 text-[11px] text-ink-muted">
               <span>Reference: <strong className="text-rust">{refSeries.short}</strong></span>
               <button type="button" onClick={() => setRefChipId(null)} className="text-ink-subtle hover:text-ink">Clear</button>
             </div>
@@ -625,13 +625,16 @@ export function FrontierView(p: Props) {
           )}
         </div>
 
-        {/* BOTTOM DOCKED ENGINEERING DATA GRID (Sortable Vivado/Perfetto Table) */}
-        <div className="flex-1 overflow-auto bg-surface">
-          <div className="flex items-center justify-between border-b border-border bg-canvas-subtle px-3.5 py-1.5">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
-              Design Summary Table ({rows.length} targets · {p.phase} · {p.context >= 1024 ? `${p.context / 1024}k` : p.context} ctx)
+        {/* 4px Horizontal Splitter */}
+        <div className="h-1 shrink-0 border-y border-border bg-[#DCE0E6]" />
+
+        {/* BOTTOM DOCKED ENGINEERING DATA GRID (Sortable Spreadsheet Report) */}
+        <div className="min-h-0 flex-1 overflow-auto bg-white">
+          <div className="flex items-center justify-between border-b border-border bg-[#E4E7EC] px-2.5 py-1">
+            <span className="text-[11px] font-semibold text-ink">
+              Design Summary Report ({rows.length} targets · {p.phase} · {p.context >= 1024 ? `${p.context / 1024}k` : p.context} ctx)
             </span>
-            <span className="text-[11px] text-ink-subtle">Click column header to sort · Click row to open Design Inspector</span>
+            <span className="text-[10.5px] text-ink-muted">Click column header to sort · Click row to inspect</span>
           </div>
 
           <table className="w-full border-collapse text-left text-[12px]">

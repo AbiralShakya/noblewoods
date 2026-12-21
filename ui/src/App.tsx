@@ -685,7 +685,7 @@ export function App() {
   const busy = evaluating || frontierLoading;
 
   return (
-    <div className="flex min-h-screen flex-col overflow-x-clip bg-canvas text-ink">
+    <div className="flex h-screen flex-col overflow-hidden bg-canvas text-ink">
       <TopBar
         health={health}
         onAttach={() => setAttachOpen(true)}
@@ -697,18 +697,13 @@ export function App() {
         onOpenConfig={() => { setConfigDraft(effectiveYaml); setConfigOpen(true); }}
         settings={settings}
         setSettings={setSettings}
-        prompt={prompt}
-        setPrompt={setPrompt}
-        onSubmitPrompt={() => void runPrompt()}
-        compiling={compiling}
-        promptRef={promptRef}
         view={view}
         onChangeView={setView}
       />
 
-      <main className="flex w-full flex-1 flex-col">
+      <main className="flex min-h-0 w-full flex-1 flex-col overflow-hidden">
         {bootError && (
-          <div className="p-3">
+          <div className="border-b border-border bg-white p-2">
             <ErrorBanner message={bootError} onRetry={() => window.location.reload()} />
           </div>
         )}
@@ -765,7 +760,7 @@ export function App() {
         )}
 
         {view === "single" && (
-          <div className="flex flex-1 flex-col">
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
             <InspectorSubBar
               presets={presets}
               baseHardware={baseHw}
@@ -775,9 +770,9 @@ export function App() {
               onBackToSuite={() => setView("compare")}
             />
 
-            <div className="flex flex-1 flex-col lg:flex-row">
-              {/* Docked Left Property Inspector (Vivado Cell Properties style) */}
-              <aside className="w-full shrink-0 border-b border-border bg-[#F6F8FA] p-3 lg:w-[310px] lg:border-r lg:border-b-0">
+            <div className="flex min-h-0 flex-1 overflow-hidden">
+              {/* Edge-to-Edge Left Docked Vivado Property Sheet (zero card margin!) */}
+              <aside className="flex w-[290px] shrink-0 flex-col border-r border-border bg-[#F3F4F6]">
                 <ControlsCard
                   overrides={overrides}
                   onRemoveOverride={removeOverride}
@@ -793,25 +788,38 @@ export function App() {
                     if (!values.length) { toast(`No sweep range for ${a.label}`); return; }
                     setSweepSpec({ param: a.path, values });
                     setStageTab("sweep");
-                    stageRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
                   }}
                   onAssert={(path, v, src) => { setOverride(path, v, "asserted", src); toast(`Asserted ${path}`); }}
                   sweepParam={sweepSpec?.param ?? null}
                 />
               </aside>
 
-              {/* Main Right Inspection Pane */}
-              <div className="flex min-w-0 flex-1 flex-col gap-3 p-3.5 transition-opacity duration-150" style={{ opacity: evaluating && result ? 0.78 : 1 }}>
-                <BranchStrip alts={branches} onSwitch={switchBranch} />
-                {result && result.feasible === false && (
-                  <RefusalBanner
-                    reason={result.refusal_reason ?? "This configuration cannot be built as specified."}
-                    fixes={result.feasibility_fixes ?? []}
-                    onFix={applyFix}
-                  />
+              {/* Edge-to-Edge Right Inspection Split */}
+              <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-white transition-opacity duration-150" style={{ opacity: evaluating && result ? 0.78 : 1 }}>
+                {branches.length > 0 && (
+                  <div className="border-b border-border bg-[#F7F8FA] px-3 py-1">
+                    <BranchStrip alts={branches} onSwitch={switchBranch} />
+                  </div>
                 )}
-                <UnmodeledBanner items={unmodeled} onFix={applyFix} />
-                {evalError && <ErrorBanner message={evalError} onRetry={() => setEvalNonce((n) => n + 1)} />}
+                {result && result.feasible === false && (
+                  <div className="border-b border-border p-2">
+                    <RefusalBanner
+                      reason={result.refusal_reason ?? "This configuration cannot be built as specified."}
+                      fixes={result.feasibility_fixes ?? []}
+                      onFix={applyFix}
+                    />
+                  </div>
+                )}
+                {unmodeled.length > 0 && (
+                  <div className="border-b border-border p-2">
+                    <UnmodeledBanner items={unmodeled} onFix={applyFix} />
+                  </div>
+                )}
+                {evalError && (
+                  <div className="border-b border-border p-2">
+                    <ErrorBanner message={evalError} onRetry={() => setEvalNonce((n) => n + 1)} />
+                  </div>
+                )}
 
                 <MetricsStrip
                   h={result?.headline}
@@ -822,7 +830,7 @@ export function App() {
                   verifyNote={verifying?.message ?? verifyNote}
                 />
 
-                <div ref={stageRef} className="min-w-0">
+                <div ref={stageRef} className="flex min-h-0 flex-1 flex-col overflow-hidden">
                   <PrimaryStage
                     tab={stageTab}
                     setTab={setStageTab}
@@ -855,16 +863,37 @@ export function App() {
         )}
       </main>
 
-      {/* Bottom Desktop EDA Status Bar */}
-      <footer className="flex h-6 shrink-0 items-center justify-between border-t border-border bg-canvas-subtle px-3 text-[11px] text-ink-muted">
-        <div className="flex items-center gap-3 font-mono text-[10.5px]">
-          <span>{busy ? "Solving…" : "Ready"}</span>
-          <span className="text-border-strong">|</span>
-          <span>{view === "compare" ? `Suite: ${fChips.length} targets · ${fModel} · ${fPhase} · ${fContext >= 1024 ? `${fContext / 1024}k` : fContext}` : `Target: ${baseHw || "custom"} · ${result?.elapsed_ms != null ? `${result.elapsed_ms} ms` : "Ready"}`}</span>
+      {/* Bottom Docked Vivado-style Tcl / Query Console */}
+      <form
+        onSubmit={(e) => { e.preventDefault(); void runPrompt(); }}
+        className="flex h-7 shrink-0 items-center gap-2 border-t border-border bg-white px-2.5"
+      >
+        <span className="select-none font-mono text-[11px] font-bold text-rust">vlsr&gt;</span>
+        <input
+          ref={promptRef}
+          aria-label="Design prompt"
+          value={prompt}
+          onChange={(e) => setPrompt(e.target.value)}
+          placeholder="Type command or query (e.g. add MI300X, prefill 16k, plot tok/s/W, show memory % of energy) — press / to focus"
+          className="h-full min-w-0 flex-1 bg-transparent font-mono text-[11.5px] text-ink placeholder:text-ink-subtle outline-none"
+        />
+        <button
+          type="submit"
+          disabled={compiling}
+          className="h-5 shrink-0 border border-border-strong bg-[#EDF0F4] px-2 text-[10.5px] font-medium text-ink hover:border-rust hover:text-rust disabled:opacity-50"
+        >
+          {compiling ? "Running…" : "Execute"}
+        </button>
+      </form>
+
+      {/* Classic 20px Workstation Status Bar */}
+      <footer className="flex h-5 shrink-0 items-center justify-between border-t border-border bg-[#DCE1E8] px-2.5 font-mono text-[10px] text-ink-muted">
+        <div className="flex items-center gap-2.5">
+          <span>{busy ? "SOLVING" : "READY"}</span>
+          <span>|</span>
+          <span>{view === "compare" ? `SUITE: ${fChips.length} TARGETS · ${fModel} · ${fPhase} · ${fContext >= 1024 ? `${fContext / 1024}k` : fContext}` : `TARGET: ${baseHw || "custom"} · ${result?.elapsed_ms != null ? `${result.elapsed_ms} ms` : "ready"}`}</span>
         </div>
-        <div className="hidden items-center gap-3 text-[10.5px] text-ink-subtle sm:flex">
-          <span>Press <kbd className="rounded-[2px] border border-border-strong bg-surface px-1 font-mono text-[10px]">/</kbd> to focus command bar</span>
-        </div>
+        <span>VLSR EDA Workbench</span>
       </footer>
 
       {attachOpen && <AttachModal onClose={() => setAttachOpen(false)} onSubmit={doExtract} busy={extracting} error={extractError} />}
