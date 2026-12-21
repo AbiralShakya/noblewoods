@@ -36,7 +36,7 @@ export function AttachModal({ onClose, onSubmit, busy, error }: Props) {
               onClick={() => setKind(k)}
               className={cn(
                 "h-7 rounded-lg px-3 text-xs font-medium transition",
-                kind === k ? "bg-surface text-rust shadow-xs" : "text-ink-muted hover:text-ink",
+                kind === k ? "border border-ink bg-surface text-rust shadow-[1.5px_1.5px_0_#1F1A17]" : "border border-transparent text-ink-muted hover:text-ink",
               )}
             >
               {k === "auto" ? "Auto" : k === "hardware" ? "Chip spec" : "Kernel / Model"}
@@ -48,7 +48,7 @@ export function AttachModal({ onClose, onSubmit, busy, error }: Props) {
           type="file"
           accept=".pdf,.md,.txt,.json,.yaml,.yml,.py,.cu,.cuh"
           onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-          className="block w-full rounded-xl border border-border bg-surface-soft px-3 py-2 text-xs text-ink-muted file:mr-3 file:rounded-full file:border-0 file:bg-rust-soft file:px-3 file:py-1 file:text-xs file:font-semibold file:text-rust"
+          className="block w-full rounded-lg border-[1.5px] border-ink bg-canvas px-3 py-2 font-mono text-xs text-ink-muted file:mr-3 file:rounded-md file:border file:border-ink file:bg-surface file:px-2.5 file:py-1 file:font-mono file:text-[10.5px] file:font-semibold file:uppercase file:text-rust"
         />
 
         <textarea
@@ -56,7 +56,7 @@ export function AttachModal({ onClose, onSubmit, busy, error }: Props) {
           placeholder="Or paste datasheet excerpts, kernel code, or config JSON…"
           value={text}
           onChange={(e) => setText(e.target.value)}
-          className="w-full rounded-xl border border-border bg-surface-soft p-3 font-mono text-xs text-ink placeholder:text-ink-subtle outline-none focus:border-rust focus:bg-surface focus:ring-2 focus:ring-rust/15"
+          className="w-full rounded-lg border-[1.5px] border-ink bg-canvas p-3 font-mono text-xs text-ink placeholder:text-ink-subtle outline-none focus:border-rust focus:bg-surface"
         />
 
         {error && <div className="rounded-xl bg-bad-soft px-3 py-2 text-xs text-bad">{error}</div>}

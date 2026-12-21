@@ -255,14 +255,14 @@ function BottleneckView({
   selected: string | null;
   onSelect: (id: string | null) => void;
 }) {
-  if (!chain.length) return <div className="grid h-[260px] place-items-center text-sm text-ink-subtle">No breakdown available.</div>;
+  if (!chain.length) return <div className="grid h-[180px] place-items-center font-mono text-xs text-ink-subtle">No breakdown available.</div>;
 
   const sorted = [...chain].sort((a, b) => b.share_pct - a.share_pct);
   const major: BindingSegment[] = [];
   let tailShare = 0;
   let tailMs = 0;
   for (const s of sorted) {
-    if (major.length < 4 && s.share_pct >= 1.5) major.push(s);
+    if (major.length < 5 && s.share_pct >= 1.0) major.push(s);
     else { tailShare += s.share_pct; tailMs += s.time_ms ?? 0; }
   }
   if (tailShare > 0.1) major.push({ id: "__other", label: "Other", share_pct: Number(tailShare.toFixed(1)), time_ms: tailMs });
@@ -271,49 +271,48 @@ function BottleneckView({
   const totalMs = chain.reduce((acc, c) => acc + (c.time_ms ?? 0), 0);
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <div className="text-sm text-ink-muted">
-          Bound by <strong className="font-semibold text-rust">{top.label}</strong> ({fmtNum(top.share_pct, 1)}%)
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 font-mono text-xs">
+        <div className="text-ink-muted">
+          BOUND BY <strong className="font-bold text-rust">{top.label}</strong> ({fmtNum(top.share_pct, 1)}%)
         </div>
-        {totalMs > 0 && <span className="font-mono text-xs text-ink-subtle">{fmtNum(totalMs, 1)} ms step</span>}
+        {totalMs > 0 && <span className="text-ink-subtle">{fmtNum(totalMs, 1)} ms step</span>}
       </div>
 
-      {/* Sleek 10px proportional bar */}
-      <div className="flex h-3 w-full gap-0.5 overflow-hidden rounded-md border border-ink bg-canvas-subtle">
-        {major.map((seg, i) => (
-          <button
-            key={seg.id}
-            type="button"
-            onClick={() => onSelect(selected === seg.id ? null : seg.id)}
-            style={{ width: `${Math.max(seg.share_pct, 1.5)}%`, background: TONES[i % TONES.length] }}
-            className={cn("h-full transition-opacity first:rounded-l-sm last:rounded-r-sm", selected && selected !== seg.id && "opacity-30")}
-            title={`${seg.label}: ${fmtNum(seg.share_pct, 1)}%`}
-          />
-        ))}
-      </div>
-
-      {/* Clean aligned rows */}
-      <div className="divide-y divide-canvas-subtle">
+      <div className="flex flex-col gap-2">
         {major.map((seg, i) => {
-          const isSel = selected === seg.id;
+          const active = selected === seg.id;
+          const hot = i === 0;
           return (
             <button
               key={seg.id}
               type="button"
-              onClick={() => onSelect(isSel ? null : seg.id)}
+              onClick={() => onSelect(active ? null : seg.id)}
               className={cn(
-                "flex w-full items-center justify-between gap-4 py-3 text-left text-sm transition",
-                isSel ? "font-semibold text-rust" : "text-ink hover:text-rust",
+                "flex flex-col gap-1.5 rounded-lg border px-2.5 py-2 text-left transition",
+                active
+                  ? "border-rust bg-rust-soft"
+                  : "border-transparent hover:border-rust hover:bg-rust-soft/50",
               )}
             >
-              <span className="flex items-center gap-2.5">
-                <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: TONES[i % TONES.length] }} />
-                <span>{seg.label}</span>
-              </span>
-              <span className="font-mono text-xs tabular-nums text-ink-muted">
-                {fmtNum(seg.share_pct, 1)}%{seg.time_ms ? ` · ${fmtNum(seg.time_ms, 1)} ms` : ""}
-              </span>
+              <div className="flex items-baseline justify-between gap-2 text-xs">
+                <span className="font-medium text-ink">{seg.label}</span>
+                <span className="font-mono font-semibold text-ink tabular-nums">
+                  {fmtNum(seg.share_pct, 1)}%
+                  {seg.time_ms ? <span className="ml-1.5 text-ink-subtle">· {fmtNum(seg.time_ms, 1)} ms</span> : null}
+                </span>
+              </div>
+              <div className="h-2.5 w-full overflow-hidden rounded-sm border border-ink bg-canvas-subtle">
+                <div
+                  className="h-full transition-all"
+                  style={{
+                    width: `${Math.max(seg.share_pct, 1.5)}%`,
+                    background: hot
+                      ? "repeating-linear-gradient(45deg, #C2532A, #C2532A 3px, #D66B42 3px, #D66B42 5px)"
+                      : "repeating-linear-gradient(45deg, #C9B9A6, #C9B9A6 3px, #DDD2C4 3px, #DDD2C4 5px)",
+                  }}
+                />
+              </div>
             </button>
           );
         })}
@@ -400,9 +399,9 @@ function ThermalView({
             {fmtNum(wPerMm2, 3)} W/mm² / {fmtNum(maxWPerMm2, 2)} W/mm² limit ({fmtNum(pct, 1)}%)
           </span>
         </div>
-        <div className="h-2.5 w-full overflow-hidden rounded-full bg-canvas-subtle">
+        <div className="h-3 w-full overflow-hidden rounded-sm border border-ink bg-canvas-subtle">
           <div
-            className="h-full rounded-full transition-all"
+            className="h-full transition-all"
             style={{ width: `${Math.max(pct, 2)}%`, background: over ? "#B8382B" : "#C2532A" }}
           />
         </div>
@@ -446,7 +445,7 @@ function ThermalView({
 
       {/* Solved Per-Layer & Hottest Blocks */}
       {Array.isArray(th.layer_temperatures_c) && (th.layer_temperatures_c as Array<{ name: string; peak_c: number; mean_c?: number }>).length > 0 && (
-        <div className="divide-y divide-canvas-subtle">
+        <div className="divide-y divide-dashed divide-border-strong">
           {(th.layer_temperatures_c as Array<{ name: string; peak_c: number; mean_c?: number }>).slice(0, 6).map((ly) => (
             <div key={ly.name} className="flex items-center justify-between py-2 text-xs">
               <span className="font-medium text-ink">{ly.name}</span>
@@ -460,7 +459,7 @@ function ThermalView({
       )}
 
       {/* HotSpot 7.0 Junction Solver Action */}
-      <div className="flex flex-col gap-3 rounded-2xl bg-surface-soft p-4">
+      <div className="flex flex-col gap-3 rounded-xl border-[1.5px] border-ink bg-canvas p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="text-xs font-semibold text-ink">
@@ -562,8 +561,8 @@ function MemoryView({ rows }: { rows: MemoryRow[] }) {
                 {r.energy_pj_per_bit != null && <span>{fmtNum(r.energy_pj_per_bit, 2)} pJ/b</span>}
               </div>
             </div>
-            <div className="h-2 w-full overflow-hidden rounded-full bg-canvas-subtle">
-              <div className="h-full rounded-full transition-all" style={{ width: `${pct}%`, background: TONES[i % TONES.length] }} />
+            <div className="h-2.5 w-full overflow-hidden rounded-sm border border-ink bg-canvas-subtle">
+              <div className="h-full transition-all" style={{ width: `${pct}%`, background: TONES[i % TONES.length] }} />
             </div>
           </div>
         );
@@ -692,7 +691,7 @@ function ProvenanceView({ rows, onAssert }: { rows: EvaluateResponse["provenance
               type="button"
               onClick={() => { setOpenGroup(g.name); setExpandedRow(null); setShowAllProv(false); }}
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition",
+                "inline-flex items-center gap-1.5 rounded-lg border-[1.5px] px-2.5 py-1 font-mono text-[10.5px] font-semibold uppercase transition",
                 activeGroup.name === g.name
                   ? "bg-rust-soft font-semibold text-rust"
                   : "bg-canvas-subtle text-ink-muted hover:text-ink",
@@ -712,7 +711,7 @@ function ProvenanceView({ rows, onAssert }: { rows: EvaluateResponse["provenance
         />
       </div>
 
-      <div className="divide-y divide-canvas-subtle">
+      <div className="divide-y divide-dashed divide-border-strong">
         {visibleRows.map((r) => {
           const isOpen = expandedRow === r.path;
           const isEdit = editingRow === r.path;
@@ -730,14 +729,14 @@ function ProvenanceView({ rows, onAssert }: { rows: EvaluateResponse["provenance
                 </span>
                 <span className="flex shrink-0 items-center gap-3">
                   <span className="hidden max-w-[240px] truncate text-xs text-ink-subtle sm:inline">{shortSource(r.path, r.source)}</span>
-                  <span className={cn("font-mono text-xs font-medium", r.status === "asserted" ? "rounded-full bg-rust-soft px-2 py-0.5 text-rust" : "text-ink")}>
+                  <span className={cn("font-mono text-xs font-medium", r.status === "asserted" ? "rounded-md border border-rust bg-rust-soft px-1.5 py-0.5 text-rust" : "text-ink")}>
                     {formatProvVal(r.value, meta.unit)}
                   </span>
                 </span>
               </button>
 
               {isOpen && (
-                <div className="mt-2.5 ml-5 flex flex-col gap-2.5 rounded-xl bg-surface-soft p-3 text-xs">
+                <div className="mt-2.5 ml-5 flex flex-col gap-2.5 rounded-lg border border-border-strong bg-canvas p-3 text-xs">
                   <div className="text-[11px] text-ink-subtle">
                     {r.status === "asserted" ? "User override" : "Default baseline"} · current: <strong className="font-mono text-ink">{formatProvVal(r.value, meta.unit)}</strong>
                   </div>
@@ -819,7 +818,7 @@ function ExtractionView({
         </div>
       </div>
       {(data.extractions?.length ?? 0) > 0 && (
-        <div className="divide-y divide-canvas-subtle">
+        <div className="divide-y divide-dashed divide-border-strong">
           {data.extractions!.map((e, i) => (
             <div key={i} className="flex flex-wrap items-baseline justify-between gap-2 py-2.5 text-xs">
               <span className="font-medium text-ink">{e.label || e.field}</span>
@@ -847,9 +846,9 @@ function YamlView({
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-2">
-        <div className="inline-flex rounded-full bg-canvas-subtle p-0.5">
+        <div className="inline-flex gap-0.5 rounded-xl border-[1.5px] border-ink bg-canvas-subtle p-1 shadow-[2px_2px_0_#E4DACB]">
           {(["edit", "resolved"] as const).map((m) => (
-            <button key={m} type="button" onClick={() => setMode(m)} className={cn("rounded-full px-3 py-1 text-xs font-medium", mode === m ? "bg-surface text-rust shadow-xs" : "text-ink-muted")}>
+            <button key={m} type="button" onClick={() => setMode(m)} className={cn("rounded-lg border px-2.5 py-1 font-mono text-[10.5px] font-semibold uppercase", mode === m ? "border-ink bg-surface text-rust shadow-[1.5px_1.5px_0_#1F1A17]" : "border-transparent text-ink-muted hover:text-ink")}>
               {m === "edit" ? "Editable" : "Resolved"}
             </button>
           ))}
@@ -860,9 +859,9 @@ function YamlView({
         </div>
       </div>
       {mode === "edit" ? (
-        <textarea rows={11} value={draft} onChange={(e) => setDraft(e.target.value)} spellCheck={false} className="w-full rounded-2xl border border-border bg-surface-soft p-4 font-mono text-xs leading-relaxed text-ink outline-none focus:border-rust focus:bg-surface" />
+        <textarea rows={11} value={draft} onChange={(e) => setDraft(e.target.value)} spellCheck={false} className="w-full rounded-xl border-[1.5px] border-ink bg-canvas p-4 font-mono text-xs leading-relaxed text-ink outline-none focus:border-rust focus:bg-surface" />
       ) : (
-        <pre className="max-h-[300px] overflow-auto rounded-2xl border border-border bg-surface-soft p-4 font-mono text-xs leading-relaxed text-ink">{resolvedYaml || effectiveYaml}</pre>
+        <pre className="max-h-[300px] overflow-auto rounded-xl border-[1.5px] border-ink bg-canvas p-4 font-mono text-xs leading-relaxed text-ink">{resolvedYaml || effectiveYaml}</pre>
       )}
     </div>
   );

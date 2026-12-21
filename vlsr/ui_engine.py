@@ -1153,6 +1153,45 @@ def _tier_label(name: str, summary: Mapping[str, Any]) -> Tuple[str, str]:
     return t, tech
 
 
+
+def _humanize_endpoint(raw: str) -> str:
+    tok = raw.strip()
+    exact = {
+        "compute:mxu": "Matrix array",
+        "compute:vpu": "Vector unit",
+        "compute:tensor": "Tensor core",
+        "compute:matrix": "Matrix array",
+        "router:wafer_stitch": "Wafer stitch",
+        "router:noc": "On-die NoC",
+        "router:mesh": "On-die mesh",
+        "memory:sram": "On-die SRAM",
+        "memory:local": "Local SRAM",
+        "memory:sram_local": "Local SRAM",
+        "memory:hbm": "HBM",
+        "memory:dram": "DRAM",
+        "memory:ddr5": "DDR5",
+        "memory:lpddr": "LPDDR5X",
+    }
+    if tok.lower() in exact:
+        return exact[tok.lower()]
+    if ":" in tok:
+        prefix, rest = tok.split(":", 1)
+        tok = rest or prefix
+    tok = tok.replace("_", " ").strip()
+    for abbr in ("hbm3e", "hbm3", "hbm", "sram", "dram", "ddr5", "lpddr5x", "lpddr", "mxu", "vpu", "noc", "tsv", "pcie", "fifo", "phy"):
+        tok = re.sub(rf"\b{abbr}\b", abbr.upper(), tok, flags=re.IGNORECASE)
+    return tok[:1].upper() + tok[1:] if tok else "Component"
+
+
+def _humanize_crossing(rest: str) -> str:
+    s = rest.strip()
+    for sep in ("↔", "<->", "->", "—", "-"):
+        if sep in s:
+            a, b = s.split(sep, 1)
+            return f"Clock crossing ({_humanize_endpoint(a)} ↔ {_humanize_endpoint(b)})"
+    return f"Clock crossing ({_humanize_endpoint(s)})" if s else "Clock-domain crossing"
+
+
 def binding_component(component: str, summary: Mapping[str, Any], config: Mapping[str, Any]) -> Dict[str, Any]:
     """Interface label, category and the YAML knobs that move one timed component."""
     parts = component.split(":")
@@ -1178,7 +1217,7 @@ def binding_component(component: str, summary: Mapping[str, Any], config: Mappin
         tier = parts[1] if len(parts) > 1 else "memory"
         pretty, tech = _tier_label(tier, summary)
         dram = any(t in tech.lower() for t in ("hbm", "dram", "ddr", "gddr"))
-        label = f"{pretty} pin rate" if dram else f"{pretty} bandwidth ({tier})"
+        label = f"{pretty} pin rate" if dram else f"{pretty} bandwidth"
         knobs = ["workload.batch", "workload.context", "workload.parallelism.tp", "workload.precision.weights"]
         if dram:
             knobs += prefetch
@@ -1190,7 +1229,7 @@ def binding_component(component: str, summary: Mapping[str, Any], config: Mappin
                 "related_knobs": ["workload.parallelism.tp", "workload.parallelism.pp", "workload.batch"]}
     if component.startswith("clock crossing"):
         return {"id": re.sub(r"[^A-Za-z0-9_]", "_", component)[:64],
-                "label": "Clock-domain crossing" + component[len("clock crossing"):], "category": "clock",
+                "label": _humanize_crossing(component[len("clock crossing"):]), "category": "clock",
                 "related_knobs": ["workload.batch", "workload.parallelism.tp"] + (
                     ["hardware.logic.array_count"] if fabric else [])}
     if component.startswith("memory_completion") or component.startswith("memory_controller"):
@@ -1199,7 +1238,7 @@ def binding_component(component: str, summary: Mapping[str, Any], config: Mappin
     if "launch" in component or "host" in component or "dispatch" in component or "min_kernel" in component:
         return {"id": component.replace(":", "_"), "label": "Kernel launch / host", "category": "host",
                 "related_knobs": ["workload.batch"]}
-    return {"id": re.sub(r"[^A-Za-z0-9_]", "_", component), "label": component, "category": "other",
+    return {"id": re.sub(r"[^A-Za-z0-9_]", "_", component), "label": _humanize_endpoint(component), "category": "other",
             "related_knobs": ["workload.batch"]}
 
 

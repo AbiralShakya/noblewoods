@@ -12,7 +12,7 @@ export function BranchStrip({ alts, onSwitch }: { alts: BranchAlt[]; onSwitch: (
           type="button"
           onClick={() => onSwitch(b)}
           className={cn(
-            "h-7 rounded-full border px-3 text-xs transition",
+            "h-7 rounded-lg border-[1.5px] px-2.5 font-mono text-[10.5px] font-semibold uppercase transition",
             b.active
               ? "border-rust bg-rust-soft font-semibold text-rust"
               : "border-border bg-surface text-ink-muted hover:border-rust hover:text-rust",
