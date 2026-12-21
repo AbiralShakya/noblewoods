@@ -1074,13 +1074,16 @@ def _evaluate_design(data, root, detail):
     from vlsr.clock_domains import (clock_mode, collect_mapped_reports, crossing_sizing, demands_keep_upper_bound,
                                           mapped_crossing_demands, mapped_crossing_traffic, mapped_sizing_active,
                                           merge_demands)
+    from vlsr.evaluate import crossing_sizing_probe
     from vlsr.fixed_plan import product_decision
 
     if mapped_sizing_active():
         return _evaluate_mapped(data, root, detail)
 
     def evaluated(demands):
-        with collect_mapped_reports() as (reports, _, lowered), mapped_crossing_traffic(demands):
+        # Sizing reads only the probe's crossing observations; its report is discarded.
+        with collect_mapped_reports() as (reports, _, lowered), mapped_crossing_traffic(demands), \
+                crossing_sizing_probe():
             _evaluate_mapped(data, root, detail)
         return reports, lowered
 

@@ -2,10 +2,12 @@ import { Flame } from "lucide-react";
 import type { Headline } from "../types";
 import { fmtNum } from "../config";
 import { pctDelta } from "../util";
+import { ThreeBarSpinner } from "./ui/primitives";
 
 interface Props {
   h?: Headline | null;
   base?: Headline | null;
+  evaluating?: boolean;
   onVerify: () => void;
   verifying: boolean;
   verifyNote: string | null;
@@ -22,7 +24,7 @@ function Delta({ cur, base, higherIsBetter }: { cur?: number | null; base?: numb
   );
 }
 
-export function MetricsStrip({ h, base, onVerify, verifying, verifyNote }: Props) {
+export function MetricsStrip({ h, base, evaluating, onVerify, verifying, verifyNote }: Props) {
   return (
     <section
       aria-label="Headline metrics"
@@ -32,7 +34,7 @@ export function MetricsStrip({ h, base, onVerify, verifying, verifyNote }: Props
         <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-ink-subtle">Throughput</span>
         <div className="flex items-baseline gap-1.5">
           <span className="font-mono text-2xl font-bold tracking-tight text-rust tabular-nums">
-            {fmtNum(h?.tokens_per_s, 1)}
+            {evaluating && !h ? <ThreeBarSpinner /> : fmtNum(h?.tokens_per_s, 1)}
           </span>
           <span className="font-mono text-[11px] text-ink-subtle">tok/s</span>
           <Delta cur={h?.tokens_per_s} base={base?.tokens_per_s} higherIsBetter />
@@ -43,7 +45,7 @@ export function MetricsStrip({ h, base, onVerify, verifying, verifyNote }: Props
         <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-ink-subtle">Energy</span>
         <div className="flex items-baseline gap-1.5">
           <span className="font-mono text-2xl font-bold tracking-tight text-ink tabular-nums">
-            {h?.energy_j_per_token != null ? fmtNum(h.energy_j_per_token, 2) : fmtNum(h?.energy_mj_per_token, 0)}
+            {evaluating && !h ? <ThreeBarSpinner /> : (h?.energy_j_per_token != null ? fmtNum(h.energy_j_per_token, 2) : fmtNum(h?.energy_mj_per_token, 0))}
           </span>
           <span className="font-mono text-[11px] text-ink-subtle">
             {h?.energy_j_per_token != null ? "J/tok" : "mJ/tok"}
@@ -66,7 +68,7 @@ export function MetricsStrip({ h, base, onVerify, verifying, verifyNote }: Props
         </div>
         <div className="flex items-baseline gap-1.5">
           <span className="font-mono text-2xl font-bold tracking-tight text-ink tabular-nums">
-            {fmtNum(h?.power_w, 1)}
+            {evaluating && !h ? <ThreeBarSpinner /> : fmtNum(h?.power_w, 1)}
           </span>
           <span className="font-mono text-[11px] text-ink-subtle">W</span>
           <Delta cur={h?.power_w} base={base?.power_w} higherIsBetter={false} />
@@ -77,7 +79,7 @@ export function MetricsStrip({ h, base, onVerify, verifying, verifyNote }: Props
         <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-ink-subtle">Die Area</span>
         <div className="flex items-baseline gap-1.5">
           <span className="font-mono text-2xl font-bold tracking-tight text-ink tabular-nums">
-            {fmtNum(h?.die_area_mm2, 0)}
+            {evaluating && !h ? <ThreeBarSpinner /> : fmtNum(h?.die_area_mm2, 0)}
           </span>
           <span className="font-mono text-[11px] text-ink-subtle">mm²</span>
         </div>

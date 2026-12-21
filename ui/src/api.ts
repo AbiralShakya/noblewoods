@@ -1,5 +1,5 @@
 import type {
-  CompileResponse, EvaluateResponse, ExtractResponse, FrontierResponse, Health, PresetsResponse, SweepResponse, VerifyEvent,
+  Assumption, CompileResponse, EvaluateResponse, ExtractResponse, FrontierResponse, Health, PresetsResponse, SweepResponse, VerifyEvent,
 } from "./types";
 
 async function detail(res: Response): Promise<string> {
@@ -47,13 +47,29 @@ export function evaluate(
   config_yaml: string,
   field_origins: Record<string, string>,
   signal?: AbortSignal,
+  include_sensitivity = false,
 ): Promise<EvaluateResponse> {
   return post("/api/evaluate", {
     config_yaml,
     field_origins,
-    include_sensitivity: true,
+    include_sensitivity,
     include_floorplan: true,
     include_memory_table: true,
+    thermal_mode: "fast",
+  }, signal);
+}
+
+export function sensitivity(
+  config_yaml: string,
+  field_origins: Record<string, string>,
+  signal?: AbortSignal,
+): Promise<{ ok: boolean; cache_key: string; assumptions_card: Assumption[] }> {
+  return post("/api/sensitivity", {
+    config_yaml,
+    field_origins,
+    include_sensitivity: true,
+    include_floorplan: false,
+    include_memory_table: false,
     thermal_mode: "fast",
   }, signal);
 }
@@ -140,15 +156,18 @@ export async function verify(
   }
 }
 
-export function frontier(body: {
-  model: string;
-  phase: string;
-  context: number;
-  tp?: number;
-  batches?: number[];
-  chips?: string[];
-  custom_chip_name?: string | null;
-  custom_chip_yaml?: string | null;
-}): Promise<FrontierResponse> {
-  return post<FrontierResponse>("/api/frontier", { method: "POST", body: JSON.stringify(body) });
+export function frontier(
+  body: {
+    model: string;
+    phase: string;
+    context: number;
+    tp?: number;
+    batches?: number[];
+    chips?: string[];
+    custom_chip_name?: string | null;
+    custom_chip_yaml?: string | null;
+  },
+  signal?: AbortSignal,
+): Promise<FrontierResponse> {
+  return post<FrontierResponse>("/api/frontier", body, signal);
 }

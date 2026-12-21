@@ -158,15 +158,88 @@ def _summary_of(path: Path) -> str:
     return first[:240]
 
 
+def _preset_meta(path: Path, category: str) -> Dict[str, Any]:
+    """Truthful compatibility and topology metadata read directly from a preset YAML."""
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8", errors="replace")) or {}
+    except yaml.YAMLError:
+        data = {}
+    if not isinstance(data, dict):
+        data = {}
+    system = data.get("system") or {}
+    installed = system.get("packages") or system.get("chips") or 1
+    try:
+        installed_chips = max(1, int(installed))
+    except (TypeError, ValueError):
+        installed_chips = 1
+    is_fabric = data.get("format") == "vlsr.fabric/1" or category == "fabric"
+    if is_fabric and installed_chips >= 64:
+        default_tp = min(64, installed_chips)
+    else:
+        default_tp = min(4, installed_chips) if is_fabric else 1
+
+    supported_formats: List[str] = []
+    for unit in data.get("compute") or []:
+        if not isinstance(unit, dict):
+            continue
+        if unit.get("kind") in ("tensor_core", "systolic", "matmul", "matrix", "mxu"):
+            rates = unit.get("macs_per_pe_per_cycle") or unit.get("macs_per_s") or {}
+            if isinstance(rates, dict):
+                for fmt in rates:
+                    if str(fmt) not in supported_formats:
+                        supported_formats.append(str(fmt))
+
+    llm_ready = True
+    compatibility_note: Optional[str] = None
+    if not is_fabric:
+        missing_rae: List[str] = []
+        for mem in data.get("memory") or []:
+            if not isinstance(mem, dict):
+                continue
+            mname = str(mem.get("name") or "")
+            loc = str(mem.get("location") or "").lower()
+            holds = {str(h).lower() for h in (mem.get("holds") or [])}
+            needs_gather = (
+                loc != "on_die"
+                or mname.lower() in ("hbm", "hbm3", "dram", "ddr", "ddr5", "lpddr", "gddr", "gddr6", "vmem", "memoryx")
+                or bool(holds & {"weights", "kv_cache", "embedding", "embeddings"})
+            )
+            if not needs_gather:
+                continue
+            has_dram_timing = bool(mem.get("dram_timing"))
+            has_issue_ns = mem.get("indexed_read_issue_ns") is not None
+            ev_rae = (mem.get("evidence") or {}).get("random_access_efficiency") if isinstance(mem.get("evidence"), dict) else None
+            scoped_row = ev_rae.get("row_bytes") if isinstance(ev_rae, dict) else None
+            has_general_rae = (
+                mem.get("random_access_efficiency") is not None
+                and (scoped_row is None or mem.get("random_row_max_bytes") is not None)
+            )
+            if not (has_dram_timing or has_issue_ns or has_general_rae):
+                missing_rae.append(mname or "memory")
+        if missing_rae:
+            llm_ready = False
+            tiers = ", ".join(dict.fromkeys(missing_rae))
+            compatibility_note = f"Calibration datasheet — {tiers.upper()} random-read gather not characterized"
+
+    return {
+        "installed_chips": installed_chips,
+        "default_tp": default_tp,
+        "supported_formats": supported_formats,
+        "llm_ready": llm_ready,
+        "compatibility_note": compatibility_note,
+    }
+
+
 def hardware_presets() -> List[Dict[str, Any]]:
     root = Path(__file__).resolve().parent / "presets" / "hw"
     rows = []
     for path in sorted(root.rglob("*.yaml")):
         name = path.stem
         category = "fabric" if name.startswith("fabric_") else "real"
+        meta = _preset_meta(path, category)
         rows.append({"id": name, "name": _PRESET_NAMES.get(name, name.replace("_", " ")), "category": category,
-                     "summary": _summary_of(path)})
-    rows.sort(key=lambda r: (r["category"] != "fabric", r["id"] != "fabric_hbm", r["name"]))
+                     "summary": _summary_of(path), **meta})
+    rows.sort(key=lambda r: (r["category"] != "fabric", r["id"] != "fabric_hbm", not r["llm_ready"], r["name"]))
     return rows
 
 
@@ -1076,7 +1149,7 @@ def thermal_svg(summary: Mapping[str, Any]) -> str:
 
 class Engine:
     def __init__(self, workers: Optional[int] = None, cache_size: int = 256):
-        self.workers = workers or int(os.environ.get("VLSR_WORKERS") or max(1, min(4, (os.cpu_count() or 2) - 1)))
+        self.workers = workers or int(os.environ.get("VLSR_WORKERS") or max(1, min(12, (os.cpu_count() or 2) - 1)))
         self.cache_size = cache_size
         self._cache: "OrderedDict[str, Dict[str, Any]]" = OrderedDict()
         self._inflight: Dict[str, cf.Future] = {}
@@ -1113,16 +1186,56 @@ class Engine:
                floorplan: bool = False) -> cf.Future:
         """A future for the summary of ``cfg``; a cached or in-flight evaluation with the same key is reused."""
         full_key = f"{key}:{int(memory_table)}{int(floorplan)}"
+        upgrade_base: Optional[Dict[str, Any]] = None
         with self._lock:
             hit = self._cache.get(full_key)
-            if hit is None and not memory_table and not floorplan:
-                hit = next((v for k, v in self._cache.items() if k.startswith(key + ":")), None)
             if hit is not None:
+                self._cache.move_to_end(full_key)
                 done: cf.Future = cf.Future()
                 done.set_result({**hit, "cached": True})
                 return done
-            if full_key in self._inflight:
+            # Reuse any cached evaluation of the exact same (resolved_yaml, thermal_mode)
+            # instead of re-running the full physics evaluator just for memory_table or floorplan_svg.
+            candidates = [v for k, v in self._cache.items() if k.startswith(key + ":")]
+            if candidates:
+                # Prefer a candidate that already has the requested optional fields.
+                candidates.sort(
+                    key=lambda v: (
+                        bool(v.get("floorplan_svg")) if floorplan else True,
+                        bool(v.get("memory_table")) if memory_table else True,
+                    ),
+                    reverse=True,
+                )
+                base = candidates[0]
+                if (
+                    base.get("feasible") is False
+                    or ((not memory_table or "memory_table" in base) and (not floorplan or "floorplan_svg" in base))
+                ):
+                    done = cf.Future()
+                    done.set_result({**base, "cached": True})
+                    return done
+                upgrade_base = dict(base)
+            elif full_key in self._inflight:
                 return self._inflight[full_key]
+            elif not memory_table and not floorplan:
+                inflight = next((f for k, f in self._inflight.items() if k.startswith(key + ":")), None)
+                if inflight is not None:
+                    return inflight
+
+        if upgrade_base is not None:
+            if memory_table and "memory_table" not in upgrade_base:
+                upgrade_base["memory_table"] = _memory_table(cfg, str(repo_root()))
+            if floorplan and "floorplan_svg" not in upgrade_base:
+                upgrade_base["floorplan_svg"] = schematic_svg(upgrade_base)
+            with self._lock:
+                self._cache[full_key] = upgrade_base
+                self._cache.move_to_end(full_key)
+                while len(self._cache) > self.cache_size:
+                    self._cache.popitem(last=False)
+            done = cf.Future()
+            done.set_result({**upgrade_base, "cached": True})
+            return done
+
         future = self.pool.submit(run_point, cfg, thermal_mode, str(repo_root()), memory_table=memory_table,
                                   floorplan=floorplan)
         with self._lock:
@@ -1192,6 +1305,21 @@ def _humanize_crossing(rest: str) -> str:
     return f"Clock crossing ({_humanize_endpoint(s)})" if s else "Clock-domain crossing"
 
 
+_VECTOR_OP_LABELS: Dict[str, Tuple[str, str]] = {
+    "div": ("Vector unit division", "Elementwise FP division (softmax & RMSNorm scaling)"),
+    "sqrt": ("Vector unit square root", "Square-root normalization operations"),
+    "rsqrt": ("Vector unit reciprocal sqrt", "RMSNorm / LayerNorm inverse-sqrt scaling"),
+    "mul": ("Vector unit multiply", "Elementwise vector multiplication & gating"),
+    "exp": ("Vector unit exponential", "Softmax exponentiation"),
+    "max": ("Vector unit reduction", "Max / sum reductions across attention scores"),
+    "add": ("Vector unit addition", "Residual & bias additions"),
+    "int_add": ("Vector unit integer add", "Index & address integer additions"),
+    "int8_to_float": ("Vector unit dequantize", "INT8-to-float format conversion"),
+    "compare": ("Vector unit masking", "Causal mask & threshold comparisons"),
+    "select": ("Vector unit select", "Conditional masking & routing selection"),
+}
+
+
 def binding_component(component: str, summary: Mapping[str, Any], config: Mapping[str, Any]) -> Dict[str, Any]:
     """Interface label, category and the YAML knobs that move one timed component."""
     parts = component.split(":")
@@ -1203,42 +1331,59 @@ def binding_component(component: str, summary: Mapping[str, Any], config: Mappin
         unit = parts[1] if len(parts) > 1 else "compute"
         op = parts[2] if len(parts) > 2 else None
         if unit in ("mxu",) or "tensor" in unit or "matrix" in unit:
-            label = "Matrix arrays" + (" (Gemmini MXU)" if fabric else f" ({unit})")
+            label = "Matrix arrays" if fabric else f"Matrix arrays ({unit.replace('_', ' ')})"
+            detail = "45 nm systolic array (MXU) matmul & weight folding" if fabric else f"Matrix compute unit ({unit.replace('_', ' ')})"
             knobs = (["hardware.logic.array_count", "hardware.logic.fold_pipelining", "hardware.logic.weight_load_mode",
                       "hardware.logic.weight_load_rows_per_cycle", "hardware.logic.split_reduction",
                       "hardware.logic.partial_sum_unit"] if fabric else []) + ["workload.batch",
                                                                               "workload.parallelism.tp"]
         else:
-            label = f"Vector unit{(' ' + op) if op else ''}" + (f" ({unit})" if unit != "vpu" else "")
+            if op and op in _VECTOR_OP_LABELS:
+                base_label, detail = _VECTOR_OP_LABELS[op]
+                label = base_label + (f" ({unit})" if unit != "vpu" else "")
+            elif op:
+                pretty_op = op.replace("_", " ")
+                label = f"Vector unit {pretty_op}" + (f" ({unit})" if unit != "vpu" else "")
+                detail = f"Elementwise vector operation ({pretty_op})"
+            else:
+                label = "Vector unit" + (f" ({unit})" if unit != "vpu" else "")
+                detail = "Non-matmul elementwise & normalization ops"
             knobs = (["hardware.logic.vector_banks_per_array", "hardware.logic.partial_sum_unit",
                       "hardware.logic.split_reduction"] if fabric else []) + ["workload.context", "workload.batch"]
-        return {"id": component.replace(":", "_"), "label": label, "category": "compute", "related_knobs": knobs}
+        return {"id": component.replace(":", "_"), "label": label, "detail": detail, "category": "compute", "related_knobs": knobs}
     if parts[0] == "memory":
         tier = parts[1] if len(parts) > 1 else "memory"
         pretty, tech = _tier_label(tier, summary)
         dram = any(t in tech.lower() for t in ("hbm", "dram", "ddr", "gddr"))
         label = f"{pretty} pin rate" if dram else f"{pretty} bandwidth"
+        detail = f"Off-die {pretty} bandwidth transfer time" if dram else f"On-die {pretty} read/write transfer time"
         knobs = ["workload.batch", "workload.context", "workload.parallelism.tp", "workload.precision.weights"]
         if dram:
             knobs += prefetch
-        return {"id": f"{tier}_bandwidth", "label": label, "category": "memory", "related_knobs": knobs}
+        return {"id": f"{tier}_bandwidth", "label": label, "detail": detail, "category": "memory", "related_knobs": knobs}
     if parts[0] in ("interconnect", "link", "network", "collective"):
         name = parts[1] if len(parts) > 1 else "interconnect"
-        return {"id": component.replace(":", "_"), "label": f"Interconnect ({name})" if len(parts) > 1
-                else "Chip-to-chip interconnect", "category": "network",
+        return {"id": component.replace(":", "_"), "label": f"Interconnect ({name.replace('_', ' ')})" if len(parts) > 1
+                else "Chip-to-chip interconnect", "detail": "All-reduce & inter-chip collective communication",
+                "category": "network",
                 "related_knobs": ["workload.parallelism.tp", "workload.parallelism.pp", "workload.batch"]}
     if component.startswith("clock crossing"):
         return {"id": re.sub(r"[^A-Za-z0-9_]", "_", component)[:64],
-                "label": _humanize_crossing(component[len("clock crossing"):]), "category": "clock",
+                "label": _humanize_crossing(component[len("clock crossing"):]),
+                "detail": "Asynchronous FIFO handoff between clock domains",
+                "category": "clock",
                 "related_knobs": ["workload.batch", "workload.parallelism.tp"] + (
                     ["hardware.logic.array_count"] if fabric else [])}
     if component.startswith("memory_completion") or component.startswith("memory_controller"):
-        return {"id": component.replace(":", "_"), "label": "Memory request completion", "category": "memory",
+        return {"id": component.replace(":", "_"), "label": "Memory request completion",
+                "detail": "Controller scheduling & bank turnaround overhead", "category": "memory",
                 "related_knobs": ["workload.batch", "workload.context"] + prefetch}
     if "launch" in component or "host" in component or "dispatch" in component or "min_kernel" in component:
-        return {"id": component.replace(":", "_"), "label": "Kernel launch / host", "category": "host",
+        return {"id": component.replace(":", "_"), "label": "Kernel launch / host",
+                "detail": "Host dispatch & kernel launch latency floor", "category": "host",
                 "related_knobs": ["workload.batch"]}
-    return {"id": re.sub(r"[^A-Za-z0-9_]", "_", component), "label": _humanize_endpoint(component), "category": "other",
+    return {"id": re.sub(r"[^A-Za-z0-9_]", "_", component), "label": _humanize_endpoint(component),
+            "detail": "Component execution time", "category": "other",
             "related_knobs": ["workload.batch"]}
 
 
@@ -1318,6 +1463,165 @@ def thermal_status(thermal: Mapping[str, Any], summary: Mapping[str, Any], mode:
         limit_note = f" of {limit:g}" if limit is not None else ""
         return f"{prefix}_ok", f"Power-density screen OK ({density:.2f} W/mm²{limit_note})"
     return "not_modelled", "No thermal screen for this hardware"
+
+
+def design_snapshot(summary: Mapping[str, Any]) -> Dict[str, Any]:
+    """Extract real clock, power-budget, cooling, area, and silicon-element metrics from an evaluator summary."""
+    evidence = summary.get("evidence") or {}
+    thermal = summary.get("thermal") or {}
+    logic = summary.get("logic") or {}
+    memory = summary.get("memory") or {}
+    total_die = die_area(summary)
+
+    def _ev(key: str) -> Optional[float]:
+        row = evidence.get(key)
+        val = row.get("value") if isinstance(row, dict) else None
+        return float(val) if isinstance(val, (int, float)) else None
+
+    freq_ghz = _ev("compute.mxu.freq_ghz")
+    if freq_ghz is None:
+        for k, row in evidence.items():
+            if k.startswith("compute.") and k.endswith(".freq_ghz") and isinstance(row, dict):
+                v = row.get("value")
+                if isinstance(v, (int, float)):
+                    freq_ghz = float(v)
+                    break
+
+    mxu_area = _ev("compute.mxu.area_mm2") or 0.0
+    vpu_area = _ev("compute.vpu.area_mm2") or 0.0
+    compute_mm2 = (mxu_area + vpu_area) if (mxu_area or vpu_area) else None
+
+    sram_mm2_val = 0.0
+    has_sram_area = False
+    for k, row in evidence.items():
+        if k.startswith("memory.") and k.endswith(".area_mm2") and isinstance(row, dict):
+            tier = k.split(".")[1]
+            if tier in ("sram", "local", "sram_local", "l1", "l2", "smem", "vmem"):
+                v = row.get("value")
+                if isinstance(v, (int, float)):
+                    sram_mm2_val += float(v)
+                    has_sram_area = True
+    sram_mm2 = sram_mm2_val if has_sram_area else None
+
+    io_mm2_val = 0.0
+    has_io_area = False
+    for k, row in evidence.items():
+        if k.startswith("memory.") and k.endswith(".area_mm2") and isinstance(row, dict):
+            tier = k.split(".")[1]
+            if tier in ("hbm", "dram", "ddr", "ddr5", "lpddr", "gddr"):
+                v = row.get("value")
+                if isinstance(v, (int, float)):
+                    io_mm2_val += float(v)
+                    has_io_area = True
+    memory_io_mm2 = io_mm2_val if has_io_area else None
+
+    other_mm2 = None
+    if total_die and (compute_mm2 is not None or sram_mm2 is not None):
+        used = (compute_mm2 or 0.0) + (sram_mm2 or 0.0)
+        other_mm2 = max(0.0, total_die - used)
+
+    array_count = logic.get("array_count")
+    if array_count is None:
+        c = _ev("compute.mxu.count")
+        array_count = int(c) if c is not None else None
+    vpu_count = _ev("compute.vpu.count")
+
+    mem_bw_gb_s = None
+    mem_cap_gb = None
+    mem_tech = None
+    for mname, mrow in memory.items():
+        if not isinstance(mrow, dict):
+            continue
+        if mname in ("hbm", "hbm3", "dram", "ddr", "ddr5", "lpddr", "gddr", "gddr6", "memoryx"):
+            bw = (
+                mrow.get("bandwidth_gb_s")
+                or mrow.get("bandwidth_bytes_per_s")
+                or mrow.get("bandwidth")
+                or _ev(f"memory.{mname}.bandwidth_bytes_per_s")
+                or _ev(f"memory.{mname}.bandwidth")
+            )
+            if isinstance(bw, (int, float)) and bw > 0:
+                mem_bw_gb_s = float(bw) / 1e9 if bw > 1e6 else float(bw)
+            cap = (
+                mrow.get("capacity_gb")
+                or mrow.get("capacity_bytes")
+                or mrow.get("capacity")
+                or _ev(f"memory.{mname}.capacity_bytes")
+                or _ev(f"memory.{mname}.capacity")
+            )
+            if isinstance(cap, (int, float)) and cap > 0:
+                mem_cap_gb = float(cap) / 1e9 if cap > 1e6 else float(cap)
+            mem_tech = str(mrow.get("technology") or mname)
+            break
+    if mem_bw_gb_s is None and "sram" in memory and isinstance(memory["sram"], dict):
+        mrow = memory["sram"]
+        bw = (
+            mrow.get("bandwidth_gb_s")
+            or mrow.get("bandwidth_bytes_per_s")
+            or mrow.get("bandwidth")
+            or _ev("memory.sram.bandwidth_bytes_per_s")
+            or _ev("memory.sram.bandwidth")
+        )
+        if isinstance(bw, (int, float)) and bw > 0:
+            mem_bw_gb_s = float(bw) / 1e9 if bw > 1e6 else float(bw)
+        cap = (
+            mrow.get("capacity_gb")
+            or mrow.get("capacity_bytes")
+            or mrow.get("capacity")
+            or _ev("memory.sram.capacity_bytes")
+            or _ev("memory.sram.capacity")
+        )
+        if isinstance(cap, (int, float)) and cap > 0:
+            mem_cap_gb = float(cap) / 1e9 if cap > 1e6 else float(cap)
+        mem_tech = "SRAM"
+    if mem_bw_gb_s is None:
+        for row in summary.get("memory_table") or []:
+            if not isinstance(row, dict):
+                continue
+            t = str(row.get("tier") or "").lower()
+            if any(k in t for k in ("hbm", "dram", "ddr", "lpddr", "gddr", "memoryx")):
+                if isinstance(row.get("bandwidth_gb_s"), (int, float)):
+                    mem_bw_gb_s = float(row["bandwidth_gb_s"])
+                if isinstance(row.get("capacity_gb"), (int, float)):
+                    mem_cap_gb = float(row["capacity_gb"])
+                mem_tech = str(row.get("technology") or row.get("tier"))
+                break
+        if mem_bw_gb_s is None:
+            # Fall back to the largest-capacity non-register memory tier (covers wafer SRAM, hybrid caches, etc.)
+            candidates = [
+                row for row in (summary.get("memory_table") or [])
+                if isinstance(row, dict)
+                and "register" not in str(row.get("tier") or "").lower()
+                and isinstance(row.get("bandwidth_gb_s"), (int, float))
+            ]
+            if candidates:
+                best = max(candidates, key=lambda r: float(r.get("capacity_gb") or 0))
+                mem_bw_gb_s = float(best["bandwidth_gb_s"])
+                if isinstance(best.get("capacity_gb"), (int, float)):
+                    mem_cap_gb = float(best["capacity_gb"])
+                mem_tech = str(best.get("technology") or best.get("tier"))
+
+    return {
+        "freq_ghz": round(freq_ghz, 3) if freq_ghz is not None else None,
+        "power_on_die_w": summary.get("power_on_die_w"),
+        "power_density_w_mm2": thermal.get("w_per_mm2") if thermal.get("w_per_mm2") is not None else summary.get("power_density_w_mm2"),
+        "max_w_per_mm2": thermal.get("max_w_per_mm2"),
+        "cooling_limit_c": thermal.get("limit_c"),
+        "throttle_factor": summary.get("throttle_factor"),
+        "chips": summary.get("chips"),
+        "memory_bw_gb_s": round(mem_bw_gb_s, 1) if mem_bw_gb_s is not None else None,
+        "memory_cap_gb": round(mem_cap_gb, 2) if mem_cap_gb is not None else None,
+        "memory_tech": mem_tech,
+        "area_breakdown": {
+            "compute_mm2": round(compute_mm2, 1) if compute_mm2 is not None else None,
+            "sram_mm2": round(sram_mm2, 1) if sram_mm2 is not None else None,
+            "memory_io_mm2": round(memory_io_mm2, 1) if memory_io_mm2 is not None else None,
+            "other_mm2": round(other_mm2, 1) if other_mm2 is not None else None,
+            "total_die_mm2": round(total_die, 1) if total_die is not None else None,
+            "array_count": int(array_count) if array_count is not None else None,
+            "vpu_count": int(vpu_count) if vpu_count is not None else None,
+        },
+    }
 
 
 def die_area(summary: Mapping[str, Any]) -> Optional[float]:

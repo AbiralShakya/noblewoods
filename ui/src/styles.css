@@ -40,12 +40,39 @@
 }
 
 @keyframes widgetIn {
-  from { opacity: 0; transform: translateY(8px); }
+  from { opacity: 0; transform: translateY(3px); }
   to { opacity: 1; transform: translateY(0); }
 }
 
+@keyframes cardIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes barOscillate {
+  0%, 100% { transform: scaleY(0.35); opacity: 0.45; }
+  50% { transform: scaleY(1); opacity: 1; }
+}
+
 .animate-widget {
-  animation: widgetIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: widgetIn 0.18s ease-out both;
+}
+
+.animate-card-in {
+  animation: cardIn 0.2s ease-out both;
+}
+
+.animate-bar-osc {
+  transform-origin: bottom;
+  animation: barOscillate 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-widget,
+  .animate-card-in,
+  .animate-bar-osc {
+    animation: none !important;
+  }
 }
 
 .bg-dot-grid {

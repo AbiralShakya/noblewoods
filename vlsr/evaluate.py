@@ -79,6 +79,7 @@ import subprocess
 import sys
 import time
 from collections import Counter, defaultdict
+from contextlib import contextmanager
 from contextvars import ContextVar, copy_context
 from copy import deepcopy
 from types import SimpleNamespace
@@ -2818,6 +2819,23 @@ def evaluate_wafer_layout(hw: HardwareSpec, wl: Workload, **options) -> list[Res
 
 
 _selected_report_scope: ContextVar[bool] = ContextVar("selected_report_scope", default=False)
+_crossing_probe: ContextVar[bool] = ContextVar("crossing_sizing_probe", default=False)
+
+
+@contextmanager
+def crossing_sizing_probe():
+    """Evaluations made only to size clock-domain crossings.
+
+    Sizing reads a probe's crossing words, nominal kernel terms and lowered crossings. Those are
+    recorded before the report's published diagnostics, and the probe's report is then discarded.
+    So a probe omits two output-only diagnostics: the clock-handoff sensitivity arms, which reprice
+    every kernel only to publish a default assumption, and the DRAM service summary. The published
+    evaluation computes both."""
+    token = _crossing_probe.set(True)
+    try:
+        yield
+    finally:
+        _crossing_probe.reset(token)
 
 
 class _AssertionReplay:
@@ -8323,7 +8341,8 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
     if scheduled_trace is not None:
         report._scheduled_heat = scheduled_trace
 
-    if not (pricing_only or product_repricing() or range_metrics) and any(m.dram_timing for m in hw.memory):
+    if not (pricing_only or product_repricing() or range_metrics or _crossing_probe.get()) and any(
+            m.dram_timing for m in hw.memory):
         from vlsr.dram_timing import summarize_dram_service
 
         report.dram_timing = summarize_dram_service(hw, kernels, all_terms)
@@ -8494,7 +8513,7 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                         changes[path] = {"trials": trials}
             report.default_assumptions = [
                 {"path": path, **entry, "sensitivity": changes[path]} for path, entry in defaults.items()]
-        if bridge_hosts:
+        if bridge_hosts and not _crossing_probe.get():
             from vlsr.clock_domains import ESTIMATE_SCOPE, cell_clock_limit_ghz
             from vlsr.derivations.pulp_fifo import SCOPE as FIFO_SCOPE
 

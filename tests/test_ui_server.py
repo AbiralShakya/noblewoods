@@ -535,4 +535,80 @@ def test_binding_component_mapping():
     row = ui_engine.binding_component("memory:hbm", summary, cfg)
     assert row["label"] == "HBM3 pin rate" and row["category"] == "memory"
     assert "options.weight_prefetch.speculate_gathers" in row["related_knobs"]
-    assert ui_engine.binding_component("compute:vpu:div", summary, cfg)["label"].startswith("Vector unit div")
+    vpu_div = ui_engine.binding_component("compute:vpu:div", summary, cfg)
+    assert vpu_div["label"] == "Vector unit division" and vpu_div.get("detail")
+
+
+def test_frontier_respects_workload_selection(client):
+    r1 = client.post("/api/frontier", json={
+        "model": "llama3_2_1b",
+        "phase": "decode",
+        "context": 2048,
+        "tp": 4,
+        "batches": [1],
+        "chips": ["fabric_hbm"],
+    })
+    assert r1.status_code == 200, r1.text
+    b1 = r1.json()
+    assert b1["model"] == "llama3_2_1b"
+    assert b1["phase"] == "decode"
+    assert b1["context"] == 2048
+    pt1 = b1["series"][0]["points"][0]
+    assert pt1["feasible"] is True
+    assert pt1["freq_ghz"] and pt1["freq_ghz"] > 0
+    assert pt1["area_breakdown"] and pt1["area_breakdown"]["total_die_mm2"]
+
+    r2 = client.post("/api/frontier", json={
+        "model": "llama3_2_1b",
+        "phase": "prefill",
+        "context": 1024,
+        "tp": 4,
+        "batches": [1],
+        "chips": ["fabric_hbm"],
+    })
+    assert r2.status_code == 200, r2.text
+    b2 = r2.json()
+    assert b2["model"] == "llama3_2_1b"
+    assert b2["phase"] == "prefill"
+    assert b2["context"] == 1024
+    pt2 = b2["series"][0]["points"][0]
+    assert pt2["feasible"] is True
+    assert pt2["throughput_tps"] != pt1["throughput_tps"]
+
+
+def test_frontier_to_evaluate_cache_hit_and_sensitivity(client):
+    """Drilling into a chip after /api/frontier must hit the server cache, and /api/sensitivity must work."""
+    r_front = client.post("/api/frontier", json={
+        "model": "qwen3_8b",
+        "phase": "decode",
+        "context": 4096,
+        "tp": 4,
+        "batches": [1],
+        "chips": ["fabric_hbm"],
+    })
+    assert r_front.status_code == 200, r_front.text
+    pt = r_front.json()["series"][0]["points"][0]
+    assert pt["feasible"] is True
+
+    r_eval = client.post("/api/evaluate", json={
+        "config_yaml": pt["config_yaml"],
+        "include_sensitivity": False,
+        "include_floorplan": True,
+        "include_memory_table": True,
+        "thermal_mode": "fast",
+    })
+    assert r_eval.status_code == 200, r_eval.text
+    ev = r_eval.json()
+    assert ev["cached"] is True, f"Expected cache hit after /api/frontier, got elapsed_ms={ev.get('elapsed_ms')}"
+    assert ev.get("floorplan_svg")
+
+    r_sens = client.post("/api/sensitivity", json={
+        "config_yaml": pt["config_yaml"],
+        "thermal_mode": "fast",
+    })
+    assert r_sens.status_code == 200, r_sens.text
+    sens = r_sens.json()
+    assert sens["ok"] is True
+    assert sens["cache_key"] == ev["cache_key"]
+    assert isinstance(sens.get("assumptions_card"), list) and len(sens["assumptions_card"]) > 0
+

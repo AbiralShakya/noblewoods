@@ -28,14 +28,14 @@ export function AttachModal({ onClose, onSubmit, busy, error }: Props) {
       description="PDF datasheet, Markdown spec, Triton/CUDA/PyTorch code, or Hugging Face config.json"
     >
       <div className="flex flex-col gap-3.5">
-        <div className="inline-flex w-fit rounded-xl bg-canvas-subtle p-0.5">
+        <div className="inline-flex w-fit gap-0.5 rounded-xl border-[1.5px] border-ink bg-canvas-subtle p-0.5 shadow-[2px_2px_0_#E4DACB]">
           {(["auto", "hardware", "kernel"] as const).map((k) => (
             <button
               key={k}
               type="button"
               onClick={() => setKind(k)}
               className={cn(
-                "h-7 rounded-lg px-3 text-xs font-medium transition",
+                "h-7 rounded-lg px-3 font-mono text-[10.5px] font-semibold uppercase transition",
                 kind === k ? "border border-ink bg-surface text-rust shadow-[1.5px_1.5px_0_#1F1A17]" : "border border-transparent text-ink-muted hover:text-ink",
               )}
             >
@@ -59,7 +59,11 @@ export function AttachModal({ onClose, onSubmit, busy, error }: Props) {
           className="w-full rounded-lg border-[1.5px] border-ink bg-canvas p-3 font-mono text-xs text-ink placeholder:text-ink-subtle outline-none focus:border-rust focus:bg-surface"
         />
 
-        {error && <div className="rounded-xl bg-bad-soft px-3 py-2 text-xs text-bad">{error}</div>}
+        {error && (
+          <div className="rounded-xl border-[1.5px] border-ink bg-bad-soft px-3 py-2 font-mono text-xs text-bad shadow-[2px_2px_0_#E4DACB]" role="alert">
+            {error}
+          </div>
+        )}
 
         <div className="flex items-center justify-between gap-2 pt-1">
           <Button size="sm" variant="ghost" onClick={() => { setText(SAMPLE_SPEC); setKind("hardware"); }}>Load sample spec</Button>

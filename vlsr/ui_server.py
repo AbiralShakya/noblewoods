@@ -129,8 +129,8 @@ DEFAULT_FRONTIER_CHIPS = [
     {"id": "fabric_hbm", "name": "HBM3 Fabric (45 nm)", "short": "HBM3"},
     {"id": "fabric_direct_dram", "name": "Direct-Bonded DRAM (45 nm)", "short": "Direct DRAM"},
     {"id": "fabric_hbm_hybrid_cache", "name": "HBM3 + Hybrid Cache (45 nm)", "short": "HBM3 + Cache"},
-    {"id": "fabric_wafer_sram", "name": "Wafer-Scale SRAM (45 nm)", "short": "Wafer SRAM"},
-    {"id": "fabric_sram_mesh", "name": "SRAM Mesh (45 nm)", "short": "SRAM Mesh"},
+    {"id": "fabric_edge", "name": "Edge LPDDR Fabric (45 nm)", "short": "Edge LPDDR"},
+    {"id": "amd_mi300x", "name": "AMD Instinct MI300X", "short": "MI300X"},
 ]
 
 
@@ -319,8 +319,11 @@ def build_response(summary, resolved, filled, field_origins, sensitivity, therma
             "tokens_per_s", "j_per_token", "power_w", "power_on_die_w", "power_density_w_mm2", "step_time_s",
             "throttle_factor", "chips", "batch", "seq_len", "phase", "time_by_component", "thermal",
             "cost_usd", "metrics_scope", "evidence_status", "warnings", "diagnostics", "memory_residency",
-            "logic", "dies", "memory", "has_floorplan", "floorplan_geometry", "network_topology")} | {"cost_basis": "Installed hardware cost amortized over 3 years at full utilization plus "
-                                      "electricity at USD 0.10/kWh; an estimate for comparing designs."},
+            "logic", "dies", "memory", "has_floorplan", "floorplan_geometry", "network_topology")} | {
+            "snapshot": E.design_snapshot(summary),
+            "cost_basis": "Installed hardware cost amortized over 3 years at full utilization plus "
+                          "electricity at USD 0.10/kWh; an estimate for comparing designs.",
+        },
     )
     return response
 
@@ -383,29 +386,76 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
     async def evaluate(req: EvaluateRequest):
         return await evaluate_config(state, req)
 
+    @app.post("/api/sensitivity")
+    async def sensitivity_endpoint(req: EvaluateRequest):
+        if req.thermal_mode not in E.THERMAL_MODES:
+            raise E.ConfigError(f"thermal_mode must be one of {E.THERMAL_MODES}")
+        _, resolved, filled, resolved_yaml, cfg = _prepare(state, req.config_yaml)
+        key = E.cache_key(resolved_yaml, req.thermal_mode)
+        main = _submit(state, resolved_yaml, cfg, req.thermal_mode)
+        perturbed = []
+        for path, value, note in E.perturbations(resolved):
+            variant = E.with_value(resolved, path, value)
+            variant_yaml = E.dump_yaml(variant)
+            try:
+                variant_cfg = E.evaluation_config(variant, hosted=state.hosted, local_dir=state.presets_dir)
+            except E.ConfigError:
+                continue
+            perturbed.append((path, note, _submit(state, variant_yaml, variant_cfg, req.thermal_mode)))
+        summary = await _await(main, state.eval_timeout)
+        sensitivity: Dict[str, Any] = {}
+        if summary.get("feasible") is not False:
+            for path, note, future in perturbed:
+                try:
+                    other = await _await(future, state.eval_timeout)
+                except HTTPException:
+                    continue
+                pct, label = E.impact(summary.get("tokens_per_s"), other.get("tokens_per_s"),
+                                      other.get("feasible") is not False)
+                sensitivity[path] = (pct, f"{note}: {label}")
+        else:
+            for _, _, future in perturbed:
+                future.cancel()
+        origins = {**{p: "inferred" for p in filled}, **(req.field_origins or {})}
+        return {
+            "ok": True,
+            "cache_key": key,
+            "assumptions_card": E.assumptions_card(resolved, origins, summary, sensitivity, filled),
+        }
+
 
     @app.post("/api/frontier")
     async def api_frontier(req: FrontierRequest) -> JSONResponse:
         chip_ids = req.chips or [c["id"] for c in DEFAULT_FRONTIER_CHIPS]
         batches = [int(b) for b in req.batches[:6]]
-        name_map = {c["id"]: c for c in DEFAULT_FRONTIER_CHIPS}
+        preset_map = {p["id"]: p for p in E.hardware_presets()}
+        default_map = {c["id"]: c for c in DEFAULT_FRONTIER_CHIPS}
 
-        # Build (chip_id, chip_name, batch, config_yaml) tasks
+        # Build (chip_id, chip_name, chip_short, batch, config_yaml) tasks
         tasks = []
         for cid in chip_ids:
-            meta = name_map.get(cid, {"id": cid, "name": cid, "short": cid})
+            pmeta = preset_map.get(cid) or {}
+            dmeta = default_map.get(cid)
+            cname = dmeta["name"] if dmeta else (pmeta.get("name") or cid.replace("_", " "))
+            cshort = dmeta["short"] if dmeta else cname.replace(" (45 nm)", "").replace("NVIDIA ", "").replace("AMD Instinct ", "").replace("Intel ", "").replace("Google ", "")
+            is_fabric = pmeta.get("category") == "fabric" or cid.startswith("fabric_")
+            chip_tp = int(pmeta.get("default_tp") or (req.tp if is_fabric else 1))
+            if is_fabric and pmeta.get("installed_chips"):
+                chip_tp = min(int(req.tp), int(pmeta["installed_chips"]))
+            supported_fmts = pmeta.get("supported_formats") or []
+            needs_bf16 = (not is_fabric) and bool(supported_fmts) and ("int8" not in supported_fmts) and ("bf16" in supported_fmts)
             for b in batches:
-                cfg = {
-                    "hardware": {"extends": cid},
-                    "workload": {
-                        "model": req.model,
-                        "phase": req.phase,
-                        "batch": b,
-                        "context": int(req.context),
-                        "parallelism": {"tp": int(req.tp)},
-                    },
+                wl: Dict[str, Any] = {
+                    "model": req.model,
+                    "phase": req.phase,
+                    "batch": b,
+                    "context": int(req.context),
+                    "parallelism": {"tp": chip_tp},
                 }
-                tasks.append((cid, meta["name"], meta["short"], b, yaml.safe_dump(cfg, sort_keys=False)))
+                if needs_bf16:
+                    wl["precision"] = {"weights": "bf16", "activations": "bf16", "kv_cache": "bf16", "compute": "bf16"}
+                cfg = {"hardware": {"extends": cid}, "workload": wl}
+                tasks.append((cid, cname, cshort, b, yaml.safe_dump(cfg, sort_keys=False)))
 
         if req.custom_chip_yaml:
             try:
@@ -434,12 +484,18 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
                     EvaluateRequest(
                         config_yaml=cyaml,
                         include_sensitivity=False,
-                        include_floorplan=False,
-                        include_memory_table=False,
+                        include_floorplan=True,
+                        include_memory_table=True,
                         thermal_mode="fast",
                     ),
                 )
                 h = res.get("headline") or {}
+                raw = res.get("raw_summary") or {}
+                snap = raw.get("snapshot") or {}
+                eb = res.get("energy_breakdown") or []
+                mem_pct = sum(float(r.get("share_pct") or 0) for r in eb if any(k in str(r.get("label") or "").lower() for k in ("hbm", "dram", "sram", "ddr", "lpddr", "memory", "gddr")))
+                comp_pct = sum(float(r.get("share_pct") or 0) for r in eb if any(k in str(r.get("label") or "").lower() for k in ("matrix", "vector", "compute", "tensor")))
+                static_pct = sum(float(r.get("share_pct") or 0) for r in eb if any(k in str(r.get("label") or "").lower() for k in ("static", "clock")))
                 tps = h.get("tokens_per_s")
                 power = h.get("power_w")
                 area = h.get("die_area_mm2")
@@ -454,10 +510,28 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
                     "refusal_reason": res.get("refusal_reason"),
                     "throughput_tps": tps,
                     "interactivity_tps": (tps / b) if (tps is not None and b > 0) else None,
+                    "step_time_ms": h.get("step_time_ms"),
                     "tok_s_per_w": (tps / power) if (tps is not None and power and power > 0) else None,
                     "tok_s_per_mm2": (tps / area) if (tps is not None and area and area > 0) else None,
                     "energy_j_per_token": h.get("energy_j_per_token"),
+                    "cost_per_m_tok": h.get("cost_per_million_tokens_usd"),
+                    "energy_mem_pct": round(mem_pct, 1) if eb else None,
+                    "energy_compute_pct": round(comp_pct, 1) if eb else None,
+                    "energy_static_pct": round(static_pct, 1) if eb else None,
                     "power_w": power,
+                    "power_on_die_w": snap.get("power_on_die_w"),
+                    "power_density_w_mm2": snap.get("power_density_w_mm2"),
+                    "max_w_per_mm2": snap.get("max_w_per_mm2"),
+                    "cooling_limit_c": snap.get("cooling_limit_c"),
+                    "thermal_status": h.get("thermal_status"),
+                    "thermal_label": h.get("thermal_label"),
+                    "throttle_factor": snap.get("throttle_factor"),
+                    "freq_ghz": snap.get("freq_ghz"),
+                    "chips": snap.get("chips"),
+                    "memory_bw_gb_s": snap.get("memory_bw_gb_s"),
+                    "memory_cap_gb": snap.get("memory_cap_gb"),
+                    "memory_tech": snap.get("memory_tech"),
+                    "area_breakdown": snap.get("area_breakdown"),
                     "die_area_mm2": area,
                     "binding_label": top_leg,
                     "config_yaml": cyaml,

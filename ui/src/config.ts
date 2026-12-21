@@ -51,7 +51,16 @@ export function readPath(yamlText: string, path: string): unknown {
 
 export function setPath(yamlText: string, path: string, value: unknown): string {
   const doc = parseDocument(yamlText || "{}");
-  doc.setIn(splitPath(path).map(keyFor), doc.createNode(value));
+  const keys = splitPath(path).map(keyFor);
+  if (value === undefined) {
+    try {
+      if (doc.hasIn(keys)) doc.deleteIn(keys);
+    } catch {
+      /* parent mapping does not exist; nothing to delete */
+    }
+  } else {
+    doc.setIn(keys, doc.createNode(value));
+  }
   return doc.toString({ lineWidth: 0 });
 }
 

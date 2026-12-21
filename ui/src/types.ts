@@ -16,6 +16,11 @@ export interface HardwarePreset {
   name: string;
   category?: string;
   summary?: string;
+  installed_chips?: number;
+  default_tp?: number;
+  supported_formats?: string[];
+  llm_ready?: boolean;
+  compatibility_note?: string | null;
 }
 
 export interface LocalPreset {
@@ -67,6 +72,7 @@ export type Category = "memory" | "compute" | "interconnect" | "dispatch" | "the
 export interface BindingSegment {
   id: string;
   label: string;
+  detail?: string;
   share_pct: number;
   time_ms?: number;
   category?: Category;
@@ -252,6 +258,16 @@ export interface Settings {
   theme: "dark" | "light";
 }
 
+export interface AreaBreakdown {
+  compute_mm2?: number | null;
+  sram_mm2?: number | null;
+  memory_io_mm2?: number | null;
+  other_mm2?: number | null;
+  total_die_mm2?: number | null;
+  array_count?: number | null;
+  vpu_count?: number | null;
+}
+
 export interface FrontierPoint {
   chip_id: string;
   chip_name: string;
@@ -261,10 +277,28 @@ export interface FrontierPoint {
   refusal_reason?: string | null;
   throughput_tps?: number | null;
   interactivity_tps?: number | null;
+  step_time_ms?: number | null;
   tok_s_per_w?: number | null;
   tok_s_per_mm2?: number | null;
   energy_j_per_token?: number | null;
+  cost_per_m_tok?: number | null;
+  energy_mem_pct?: number | null;
+  energy_compute_pct?: number | null;
+  energy_static_pct?: number | null;
   power_w?: number | null;
+  power_on_die_w?: number | null;
+  power_density_w_mm2?: number | null;
+  max_w_per_mm2?: number | null;
+  cooling_limit_c?: number | null;
+  thermal_status?: string | null;
+  thermal_label?: string | null;
+  throttle_factor?: number | null;
+  freq_ghz?: number | null;
+  chips?: number | null;
+  memory_bw_gb_s?: number | null;
+  memory_cap_gb?: number | null;
+  memory_tech?: string | null;
+  area_breakdown?: AreaBreakdown | null;
   die_area_mm2?: number | null;
   binding_label?: string | null;
   config_yaml: string;

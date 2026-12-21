@@ -595,21 +595,42 @@ function compileHardware(
   return { prims, wires, guides };
 }
 
+function fmtCap(gb?: number | null): string {
+  if (gb == null || !Number.isFinite(gb) || gb <= 0) return "";
+  if (gb >= 1) return `${gb >= 10 ? gb.toFixed(0) : gb.toFixed(1)} GB`;
+  const mb = gb * 1024;
+  if (mb >= 1) return `${mb >= 10 ? mb.toFixed(0) : mb.toFixed(1)} MB`;
+  return `${Math.round(mb * 1024)} KB`;
+}
+
+function fmtBw(gbps?: number | null): string {
+  if (gbps == null || !Number.isFinite(gbps) || gbps <= 0) return "";
+  return gbps >= 1000 ? `${(gbps / 1000).toFixed(1)} TB/s` : `${Math.round(gbps)} GB/s`;
+}
+
+function shortCalloutLabel(raw: string): string {
+  const clean = raw.replace(/\s*\([^)]*\)\s*/g, " ").replace(/\s+/g, " ").trim();
+  return (clean || raw).toUpperCase();
+}
+
 function buildCallouts(arch: ArchClass, topo: FabricTopo, result: EvaluateResponse | null, hotRole: string): Callout[] {
   const topSeg = result?.binding_chain?.[0];
-  const topLabel = topSeg ? `${topSeg.label.toUpperCase().slice(0, 18)}` : "MXU ARRAY";
-  const topSub = topSeg ? `${topSeg.share_pct.toFixed(1)}%` : "Primary limit";
+  const topLabel = topSeg ? shortCalloutLabel(topSeg.label) : "MATRIX ARRAYS";
+  const topSub = topSeg ? `${topSeg.share_pct.toFixed(1)}% of step` : "Primary limit";
   const peakC = result?.headline?.peak_temp_c;
   const memRows: MemoryRow[] = result?.memory_table ?? [];
-  const offDie = memRows.find((r) => !r.tier.toLowerCase().includes("sram") && !r.tier.toLowerCase().includes("local"));
-  const sramRow = memRows.find((r) => r.tier.toLowerCase().includes("sram"));
+  const offDie = memRows.find((r) => {
+    const t = r.tier.toLowerCase();
+    return !t.includes("sram") && !t.includes("local") && !t.includes("register") && !t.includes("reg") && !t.includes("l1") && !t.includes("l2") && !t.includes("smem");
+  });
+  const sramRow = memRows.find((r) => r.tier.toLowerCase() === "sram" || r.tier.toLowerCase().includes("sram"));
 
-  const memSub = offDie?.bandwidth_gb_s
-    ? `${offDie.capacity_gb ? `${offDie.capacity_gb} GB · ` : ""}${(offDie.bandwidth_gb_s / 1000).toFixed(1)} TB/s`
-    : "Off-die memory";
-  const sramSub = sramRow?.bandwidth_gb_s
-    ? `${(sramRow.bandwidth_gb_s / 1000).toFixed(1)} TB/s`
-    : "On-die SRAM";
+  const capStr = fmtCap(offDie?.capacity_gb);
+  const bwStr = fmtBw(offDie?.bandwidth_gb_s);
+  const memSub = [capStr, bwStr].filter(Boolean).join(" · ") || "Off-die memory";
+  const sramCap = fmtCap(sramRow?.capacity_gb);
+  const sramBw = fmtBw(sramRow?.bandwidth_gb_s);
+  const sramSub = [sramCap, sramBw].filter(Boolean).join(" · ") || "On-die SRAM";
 
   if (arch === "wafer") {
     return [
@@ -1038,19 +1059,22 @@ export function HardwareStage3D({ lens, result, selectedRole, onHoverRole }: Har
         if (!matchesLayer(c.role) && c.role !== "wire") continue;
         const p = project(c.anchor[0], c.anchor[1], c.anchor[2] + c.tier * exStep, W, H);
         const x1 = p.sx * sxScale, y1 = p.sy * syScale;
-        const x2 = Math.max(84, Math.min(rect.width - 84, x1 + c.dx));
-        const y2 = Math.max(52, Math.min(rect.height - 56, y1 + c.dy));
         const isHot = hoverRole ? c.role === hoverRole : c.hot;
         const stroke = isHot ? "#C2532A" : "#1F1A17";
-        const boxW = Math.max(c.label.length, c.sub.length) * 6.4 + 18;
-        const bx = x2 < x1 ? x2 - boxW : x2;
-        const by = y2 - 16;
+        const boxW = Math.min(rect.width - 20, Math.max(c.label.length, c.sub.length) * 6.3 + 20);
+        const boxH = 34;
+        const rawX2 = x1 + c.dx;
+        const rawBx = rawX2 < x1 ? rawX2 - boxW : rawX2;
+        const bx = Math.max(10, Math.min(rect.width - boxW - 10, rawBx));
+        const by = Math.max(44, Math.min(rect.height - 48 - boxH, y1 + c.dy - boxH / 2));
+        const x2 = bx + boxW / 2 < x1 ? bx + boxW : bx;
+        const y2 = by + boxH / 2;
         html += `<g>
           <polyline points="${x1.toFixed(1)},${y1.toFixed(1)} ${x2.toFixed(1)},${y2.toFixed(1)}" fill="none" stroke="${stroke}" stroke-width="1.2" stroke-dasharray="3 2" />
           <circle cx="${x1.toFixed(1)}" cy="${y1.toFixed(1)}" r="3.1" fill="${stroke}" stroke="#FFFFFF" stroke-width="1.2" />
-          <rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${boxW.toFixed(1)}" height="32" rx="6" fill="#FFFFFF" stroke="${stroke}" stroke-width="1.3" />
-          <text x="${(bx + 8).toFixed(1)}" y="${(by + 13).toFixed(1)}" font-family="JetBrains Mono, monospace" font-size="9.5" font-weight="700" fill="${stroke}">${c.label}</text>
-          <text x="${(bx + 8).toFixed(1)}" y="${(by + 25).toFixed(1)}" font-family="JetBrains Mono, monospace" font-size="9" fill="#5C5248">${c.sub}</text>
+          <rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${boxW.toFixed(1)}" height="${boxH}" rx="6" fill="#FFFFFF" stroke="${stroke}" stroke-width="1.3" />
+          <text x="${(bx + 8).toFixed(1)}" y="${(by + 14).toFixed(1)}" font-family="JetBrains Mono, monospace" font-size="9.5" font-weight="700" fill="${stroke}">${c.label}</text>
+          <text x="${(bx + 8).toFixed(1)}" y="${(by + 26).toFixed(1)}" font-family="JetBrains Mono, monospace" font-size="9" fill="#5C5248">${c.sub}</text>
         </g>`;
       }
       svg.innerHTML = html;
@@ -1283,8 +1307,8 @@ export function MiniHardware3D({
       const ry = x * sy + y * cy;
       const ry2 = ry * sp - z * cp;
       const rz2 = ry * cp + z * sp;
-      const s = Math.min(W, H) * 0.25;
-      return { sx: Math.round(W * 0.5 + rx * s), sy: Math.round(H * 0.56 + ry2 * s), depth: rz2 };
+      const s = Math.min(W, H) * (arch === "wafer" ? 0.195 : 0.24);
+      return { sx: Math.round(W * 0.5 + rx * s), sy: Math.round(H * 0.54 + ry2 * s), depth: rz2 };
     };
 
     const drawLine = (x0: number, y0: number, x1: number, y1: number, col: string) => {

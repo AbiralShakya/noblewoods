@@ -106,12 +106,13 @@ class Trace:
         return Number(value, slope)
 
 
-def active_trace():
-    return _active.get()
+# Hot paths ask these on every comparison and sum. Bind the context lookup
+# directly so an untraced evaluation pays one C call, not a Python frame chain.
+active_trace = _active.get
 
 
 def tracing():
-    return active_trace() is not None
+    return _active.get() is not None
 
 
 def unsupported(reason):
@@ -207,12 +208,19 @@ def exact_key(value):
     slopes, labels and installed rates. Floats keep their sign through repr.
     Unsupported values raise TypeError and callers then skip memoization.
     """
+    # Exact builtin types first: these branches return exactly what the
+    # isinstance chain below returns for them, without walking it.
+    kind = type(value)
+    if kind is float:
+        return (float, repr(value))
+    if kind is str or kind is int or kind is bool or value is None:
+        return (kind, value)
     if isinstance(value, Number):
         return (Number, repr(float(value)), exact_key(value.numerator), exact_key(value.denominator),
                 frozenset(value.labels), value.opaque, exact_key(value.rate), exact_key(value.reciprocal))
     if isinstance(value, tuple):
         if len(value) < _LONG_TUPLE or _active.get() is not None:
-            return (type(value), tuple(exact_key(item) for item in value))
+            return (kind, tuple(map(exact_key, value)))
         return _long_tuple_key(value)
     if value is None or isinstance(value, (bool, int, str)):
         return (type(value), value)
@@ -240,7 +248,7 @@ def _long_tuple_key(value):
         if known is not None and known[0] is value:
             _long_tuple_keys.move_to_end(id(value))
             return known[1]
-    key = (type(value), tuple(exact_key(item) for item in value))
+    key = (type(value), tuple(map(exact_key, value)))
     with _long_tuple_lock:
         _long_tuple_keys[id(value)] = (value, key)
         _long_tuple_keys.move_to_end(id(value))
@@ -554,10 +562,19 @@ _MISSING = object()
 
 
 def maximum(*args, key=None, default=_MISSING):
+    # Untraced fast path; identical to _extreme's first branch.
+    if key is not None or _active.get() is None:
+        if default is _MISSING:
+            return max(*args, key=key)
+        return max(*args, key=key, default=default)
     return _extreme(args, key, default, max, gt)
 
 
 def minimum(*args, key=None, default=_MISSING):
+    if key is not None or _active.get() is None:
+        if default is _MISSING:
+            return min(*args, key=key)
+        return min(*args, key=key, default=default)
     return _extreme(args, key, default, min, lt)
 
 

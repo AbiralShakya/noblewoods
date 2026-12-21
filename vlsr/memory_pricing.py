@@ -5,6 +5,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from copy import deepcopy
 from dataclasses import fields, is_dataclass
+from itertools import chain
 from math import copysign
 
 from vlsr.marginal_trace import exact_key
@@ -225,10 +226,8 @@ def configuration_token(cache, owner, *values, native_only=False):
     identity = id(owner)
     entry = cache.get(identity)
     if entry is not None:
-        _, token, mappings, lists, native = entry
-        if (all(tuple(map(id, mapping)) == keys and tuple(map(id, mapping.values())) == items
-                for mapping, _, keys, items in mappings)
-                and all(tuple(map(id, sequence)) == items for sequence, _, items in lists)):
+        _, token, _, _, native, watch = entry
+        if _unchanged(*watch):
             return token if native or not native_only else None
         del cache[identity]
 
@@ -263,8 +262,29 @@ def configuration_token(cache, owner, *values, native_only=False):
             return None
 
     token = object()
-    remember(cache, identity, (owner, token, mappings, lists, native), limit=128)
+    dicts = tuple(mapping for mapping, _, _, _ in mappings)
+    sequences = tuple(sequence for sequence, _, _ in lists)
+    watch = (dicts, tuple(len(keys) for _, _, keys, _ in mappings),
+             tuple(chain.from_iterable(ids for _, _, keys, items in mappings for ids in (keys, items))),
+             sequences, tuple(len(items) for _, _, items in lists),
+             tuple(chain.from_iterable(items for _, _, items in lists)))
+    remember(cache, identity, (owner, token, mappings, lists, native, watch), limit=128)
     return token if native or not native_only else None
+
+
+def _unchanged(dicts, dict_lengths, dict_ids, sequences, sequence_lengths, sequence_ids):
+    """Whether every observed dict and list still holds the same objects in order.
+
+    With each container's length unchanged, the concatenated identities split
+    at the same boundaries, so one flat comparison equals a per-container one.
+    The original key and item tuples stay referenced by the cache entry, so no
+    recorded identity can be recycled while the entry lives.
+    """
+    return (tuple(map(len, dicts)) == dict_lengths
+            and tuple(map(len, sequences)) == sequence_lengths
+            and tuple(map(id, chain.from_iterable(chain.from_iterable(zip(dicts, map(dict.values, dicts))))))
+            == dict_ids
+            and tuple(map(id, chain.from_iterable(sequences))) == sequence_ids)
 
 
 def scalar_key(value):

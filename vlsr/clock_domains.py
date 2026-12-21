@@ -2238,7 +2238,7 @@ def fifo_stream_times(hw, flows, carriers, logic=1.0, memory=1.0, *, scale=None,
     before overlap and excludes the initial fill. ``posted_descriptors`` records
     lane batches and their period at each controller's issue boundary.
     """
-    from vlsr.marginal_trace import maximum
+    from vlsr.marginal_trace import maximum, tracing
 
     bridges = hw.meta["_clock_bridges"]
     scale = scale or {}
@@ -2251,6 +2251,41 @@ def fifo_stream_times(hw, flows, carriers, logic=1.0, memory=1.0, *, scale=None,
     def record(resource, seconds):
         resource_service[resource] = max(resource_service.get(resource, 0.0), seconds)
 
+    # Per-pair terms are fixed for this call: hw, scale, logic and memory are
+    # not modified here. Untraced, the bridge's group interval and fill are
+    # pure arithmetic and are reused; traced, each call records its own
+    # comparisons, so those are priced afresh at every use as before.
+    untraced = not tracing()
+    pair_terms = {}
+    periods = {}
+    latencies = {}
+
+    def terms(pair):
+        entry = pair_terms.get(pair)
+        if entry is None:
+            bridge = bridges[pair]
+            component = bridge_component(pair)
+            entry = pair_terms[pair] = (bridge, component, scale.get(component, 1.0),
+                                        _bridge_factors(hw, bridge, logic, memory))
+        return entry
+
+    def group_seconds(pair, bridge, clocks):
+        if not untraced:
+            return bridge.seconds(*clocks)
+        period = periods.get(pair)
+        if period is None:
+            period = periods[pair] = bridge.seconds(*clocks)
+        return period
+
+    def fill_seconds(pair, bridge, clocks, reverse):
+        if not untraced:
+            return bridge.latency(*clocks, reverse=reverse)
+        key = pair, reverse
+        fill = latencies.get(key)
+        if fill is None:
+            fill = latencies[key] = bridge.latency(*clocks, reverse=reverse)
+        return fill
+
     for flow in flows:
         if flow.descriptor:
             descriptors.append(flow)
@@ -2258,13 +2293,10 @@ def fifo_stream_times(hw, flows, carriers, logic=1.0, memory=1.0, *, scale=None,
         arrival = {}
         intervals = {}
         for leg in flow.legs:
-            bridge = bridges[leg.pair]
-            component = bridge_component(leg.pair)
-            factor = scale.get(component, 1.0)
-            clocks = _bridge_factors(hw, bridge, logic, memory)
-            fill = bridge.latency(*clocks, reverse=leg.reverse)
+            bridge, component, factor, clocks = terms(leg.pair)
+            fill = fill_seconds(leg.pair, bridge, clocks, leg.reverse)
             arrival[component] = arrival.get(component, 0.0) + factor * fill * flow.repeats
-            period = bridge.seconds(*clocks)
+            period = group_seconds(leg.pair, bridge, clocks)
             interval = factor * leg.groups * period * flow.repeats
             intervals[component] = interval
             if flow.carrier is not None:
@@ -2281,9 +2313,8 @@ def fifo_stream_times(hw, flows, carriers, logic=1.0, memory=1.0, *, scale=None,
             for component, seconds in arrival.items():
                 direct[component] += seconds
             for leg in flow.legs:
-                component = bridge_component(leg.pair)
-                bridge = bridges[leg.pair]
-                first_group = scale.get(component, 1.0) * bridge.seconds(*_bridge_factors(hw, bridge, logic, memory))
+                bridge, component, factor, clocks = terms(leg.pair)
+                first_group = factor * group_seconds(leg.pair, bridge, clocks)
                 stream = maximum(0.0, intervals[component] - first_group * flow.repeats)
                 if streams is None:
                     direct[component] += stream
@@ -2330,12 +2361,9 @@ def fifo_stream_times(hw, flows, carriers, logic=1.0, memory=1.0, *, scale=None,
     for flow in descriptors:
         arrival, service = {}, {}
         for leg in flow.legs:
-            bridge = bridges[leg.pair]
-            component = bridge_component(leg.pair)
-            factor = scale.get(component, 1.0)
-            clocks = _bridge_factors(hw, bridge, logic, memory)
-            fill = factor * bridge.latency(*clocks, reverse=leg.reverse)
-            period = factor * bridge.seconds(*clocks)
+            bridge, component, factor, clocks = terms(leg.pair)
+            fill = factor * fill_seconds(leg.pair, bridge, clocks, leg.reverse)
+            period = factor * group_seconds(leg.pair, bridge, clocks)
             if leg.startup_only:
                 # The first header must clear the FIFO even when the total work is unknown.
                 direct[component] += fill + (leg.groups - 1) * period
@@ -2416,8 +2444,22 @@ def record_series_consumer(name):
 
 
 def bridge_component(key):
+    try:
+        return _BRIDGE_COMPONENTS[key]
+    except (KeyError, TypeError):
+        pass
     endpoints = " ↔ ".join(key[:2])
-    return COMPONENT_PREFIX + endpoints + (f" ({key[-1]})" if len(key) > 2 else "")
+    name = COMPONENT_PREFIX + endpoints + (f" ({key[-1]})" if len(key) > 2 else "")
+    # Only plain string tuples are memoized: equal keys of other types could
+    # format differently, e.g. a trailing 1 versus 1.0.
+    if type(key) is tuple and all(type(part) is str for part in key):
+        if len(_BRIDGE_COMPONENTS) >= 4096:
+            _BRIDGE_COMPONENTS.clear()
+        _BRIDGE_COMPONENTS[key] = name
+    return name
+
+
+_BRIDGE_COMPONENTS = {}
 
 
 def read_handoff_rates(hw, tier, owner):

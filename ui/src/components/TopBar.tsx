@@ -1,11 +1,12 @@
 import type { RefObject } from "react";
-import { ArrowUp, ChevronDown, Code2, Download, KeyRound, Paperclip, Pin, Share2, Terminal } from "lucide-react";
+import { ArrowUp, Code2, Download, KeyRound, Paperclip, Pin, Share2, Terminal } from "lucide-react";
 import type { Health, PresetsResponse, Settings } from "../types";
-import { Button, Input, Select, UiPopover } from "./ui/primitives";
+import { Button, Input, LiveScanBar, MenuSelect, UiPopover, type MenuGroup } from "./ui/primitives";
 
 interface TopBarProps {
   health: Health | null;
   onAttach: () => void;
+  showPin?: boolean;
   pinned: boolean;
   onPin: () => void;
   onShare: () => void;
@@ -17,7 +18,7 @@ interface TopBarProps {
 
 export function TopBar(p: TopBarProps) {
   return (
-    <header className="mx-auto flex w-full max-w-[1280px] items-center justify-between gap-4 border-b-[1.5px] border-ink px-6 pt-5 pb-3">
+    <header className="mx-auto flex w-full max-w-[1280px] flex-wrap items-center justify-between gap-3 border-b-[1.5px] border-ink px-4 pt-4 pb-3 sm:px-6 sm:pt-5">
       <div className="flex items-center gap-5">
         <div className="flex items-center gap-2.5">
           <div className="grid h-8 w-8 place-items-center rounded-lg border-[1.5px] border-ink bg-rust text-[#FAF7F2] shadow-[2px_2px_0_#1F1A17]" aria-label="VLSR logo">
@@ -43,9 +44,16 @@ export function TopBar(p: TopBarProps) {
         <Button size="sm" variant="ghost" onClick={p.onAttach}>
           <Paperclip className="h-3.5 w-3.5" /> Attach
         </Button>
-        <Button size="sm" variant={p.pinned ? "active" : "ghost"} onClick={p.onPin}>
-          <Pin className="h-3.5 w-3.5" /> {p.pinned ? "Pinned" : "Compare"}
-        </Button>
+        {p.showPin && (
+          <Button
+            size="sm"
+            variant={p.pinned ? "active" : "ghost"}
+            onClick={p.onPin}
+            title={p.pinned ? "Clear pinned reference baseline" : "Freeze current metrics as baseline A to see deltas as you change parameters"}
+          >
+            <Pin className="h-3.5 w-3.5" /> {p.pinned ? "Baseline A" : "Pin baseline"}
+          </Button>
+        )}
         <UiPopover
           trigger={
             <Button size="sm" variant="ghost">
@@ -53,13 +61,13 @@ export function TopBar(p: TopBarProps) {
             </Button>
           }
         >
-          <button type="button" onClick={p.onShare} className="flex h-9 items-center gap-2.5 rounded-xl px-2.5 text-left text-xs font-medium text-ink hover:bg-canvas-subtle">
+          <button type="button" onClick={p.onShare} className="flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-left font-mono text-[11px] font-semibold text-ink hover:bg-canvas-subtle hover:text-rust">
             <Share2 className="h-3.5 w-3.5 text-ink-subtle" /> Copy share link
           </button>
-          <button type="button" onClick={p.onCopyCli} className="flex h-9 items-center gap-2.5 rounded-xl px-2.5 text-left text-xs font-medium text-ink hover:bg-canvas-subtle">
+          <button type="button" onClick={p.onCopyCli} className="flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-left font-mono text-[11px] font-semibold text-ink hover:bg-canvas-subtle hover:text-rust">
             <Terminal className="h-3.5 w-3.5 text-ink-subtle" /> Copy CLI command
           </button>
-          <button type="button" onClick={p.onOpenConfig} className="flex h-9 items-center gap-2.5 rounded-xl px-2.5 text-left text-xs font-medium text-ink hover:bg-canvas-subtle">
+          <button type="button" onClick={p.onOpenConfig} className="flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-left font-mono text-[11px] font-semibold text-ink hover:bg-canvas-subtle hover:text-rust">
             <Code2 className="h-3.5 w-3.5 text-ink-subtle" /> Edit configuration
           </button>
         </UiPopover>
@@ -72,16 +80,22 @@ export function TopBar(p: TopBarProps) {
           }
         >
           <label className="flex flex-col gap-1">
-            <span className="text-xs font-medium text-ink-muted">Provider</span>
-            <Select value={p.settings.provider} onChange={(e) => p.setSettings({ ...p.settings, provider: e.target.value })}>
-              <option value="auto">Auto</option>
-              <option value="anthropic">Anthropic</option>
-              <option value="openai">OpenAI</option>
-              <option value="google">Google Gemini</option>
-            </Select>
+            <span className="font-mono text-[10.5px] font-semibold uppercase tracking-wide text-ink-muted">Provider</span>
+            <MenuSelect
+              ariaLabel="Provider"
+              className="w-full"
+              value={p.settings.provider}
+              onChange={(v) => p.setSettings({ ...p.settings, provider: v })}
+              options={[
+                { value: "auto", label: "Auto" },
+                { value: "anthropic", label: "Anthropic" },
+                { value: "openai", label: "OpenAI" },
+                { value: "google", label: "Google Gemini" },
+              ]}
+            />
           </label>
           <label className="flex flex-col gap-1">
-            <span className="text-xs font-medium text-ink-muted">API key</span>
+            <span className="font-mono text-[10.5px] font-semibold uppercase tracking-wide text-ink-muted">API key</span>
             <Input
               type="password"
               className="font-mono text-xs"
@@ -91,7 +105,7 @@ export function TopBar(p: TopBarProps) {
             />
           </label>
           <label className="flex flex-col gap-1">
-            <span className="text-xs font-medium text-ink-muted">Model</span>
+            <span className="font-mono text-[10.5px] font-semibold uppercase tracking-wide text-ink-muted">Model</span>
             <Input
               className="font-mono text-xs"
               placeholder="Default"
@@ -134,13 +148,14 @@ export function PromptBar(p: PromptBarProps) {
       {/* Single clean prompt pill directly on the warm canvas */}
       <form
         onSubmit={(e) => { e.preventDefault(); p.onSubmit(); }}
-        className="flex items-center gap-2 rounded-xl border-[1.5px] border-ink bg-surface py-1.5 pr-2 pl-4 shadow-[3px_3px_0_#E4DACB] transition focus-within:border-rust"
+        className="relative flex items-center gap-2 overflow-hidden rounded-xl border-[1.5px] border-ink bg-surface py-1.5 pr-2 pl-4 shadow-[3px_3px_0_#E4DACB] transition focus-within:border-rust"
       >
+        <LiveScanBar active={p.compiling || p.busy} className="absolute right-0 bottom-0 left-0" />
         <input
           ref={p.promptRef}
           aria-label="Design prompt"
-          className="h-10 min-w-0 flex-1 bg-transparent text-[15px] text-ink placeholder:text-ink-subtle outline-none"
-          placeholder="Ask VLSR — e.g. Compare HBM3 vs direct-bonded DRAM for Qwen3-8B decode across batch 1 to 64"
+          className="h-10 min-w-0 flex-1 bg-transparent font-mono text-[12.5px] font-medium text-ink placeholder:text-ink-subtle outline-none"
+          placeholder="Ask VLSR — e.g. add MI300X, show memory % of energy, or try prefill at 16k"
           value={p.prompt}
           onChange={(e) => p.setPrompt(e.target.value)}
         />
@@ -165,42 +180,76 @@ export function PromptBar(p: PromptBarProps) {
           ← All designs
         </button>
 
-        {p.showSelectors !== false && (
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative inline-flex items-center">
-              <select
-                aria-label="Base hardware"
+        {p.showSelectors !== false && (() => {
+          const fabrics = hwList.filter((h) => h.id.startsWith("fabric_"));
+          const commercialReady = hwList.filter((h) => !h.id.startsWith("fabric_") && h.llm_ready !== false);
+          const commercialRef = hwList.filter((h) => !h.id.startsWith("fabric_") && h.llm_ready === false);
+          const hwGroups: MenuGroup[] = [];
+          if (!knownHw && p.presets) {
+            hwGroups.push({ label: "Active", options: [{ value: "__custom", label: `Custom (${p.baseHardware || "inline"})` }] });
+          }
+          if (fabrics.length) {
+            hwGroups.push({
+              label: "Exploratory Fabrics (45 nm)",
+              options: fabrics.map((h) => ({
+                value: h.id,
+                label: h.name,
+                sub: h.installed_chips && h.installed_chips > 1 ? `Default TP=${h.default_tp ?? 4} · ${h.installed_chips} chips` : undefined,
+              })),
+            });
+          }
+          if (commercialReady.length) {
+            hwGroups.push({
+              label: "Commercial Accelerators",
+              options: commercialReady.map((h) => ({
+                value: h.id,
+                label: h.name,
+                sub: h.installed_chips && h.installed_chips > 1 ? `Up to ${h.installed_chips} chips` : "Single package",
+              })),
+            });
+          }
+          if (localHw.length) {
+            hwGroups.push({ label: "Saved Local", options: localHw.map((h) => ({ value: `local:${h.id}`, label: h.name })) });
+          }
+          if (commercialRef.length) {
+            hwGroups.push({
+              label: "Calibration Datasheets (Not LLM-Ready)",
+              options: commercialRef.map((h) => ({
+                value: h.id,
+                label: h.name,
+                sub: h.compatibility_note ?? "Missing gather characterization",
+                disabled: true,
+              })),
+            });
+          }
+          const modelOpts = [
+            ...(!matchedModel && p.presets ? [{ value: "__custom", label: p.baseModel || "Custom" }] : []),
+            ...models.map((m) => ({ value: m.id, label: `${m.name}${m.params_b ? ` (${m.params_b}B)` : ""}` })),
+          ];
+          return (
+            <div className="flex flex-wrap items-center gap-2">
+              <MenuSelect
+                ariaLabel="Base hardware"
+                align="end"
+                loading={!p.presets}
+                loadingText="Loading hardware…"
                 value={knownHw ? p.baseHardware : "__custom"}
-                onChange={(e) => p.onBaseHardware(e.target.value)}
-                className="cursor-pointer appearance-none rounded-lg border-[1.5px] border-ink bg-surface py-1.5 pr-7 pl-2.5 font-mono text-[11px] font-semibold text-ink shadow-[2px_2px_0_#E4DACB] outline-none hover:border-rust hover:text-rust"
-              >
-                {!knownHw && <option value="__custom">Custom ({p.baseHardware || "inline"})</option>}
-                {hwList.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}
-                {localHw.map((h) => <option key={h.id} value={`local:${h.id}`}>{h.name} (local)</option>)}
-              </select>
-              <ChevronDown className="pointer-events-none absolute right-2 h-3.5 w-3.5 text-ink-muted" />
-            </div>
-
-            <span className="font-mono text-ink-subtle">/</span>
-
-            <div className="relative inline-flex items-center">
-              <select
-                aria-label="Workload model"
+                onChange={p.onBaseHardware}
+                groups={hwGroups}
+              />
+              <span className="font-mono text-ink-subtle">/</span>
+              <MenuSelect
+                ariaLabel="Workload model"
+                align="end"
+                loading={!p.presets}
+                loadingText="Loading models…"
                 value={matchedModel ? matchedModel.id : "__custom"}
-                onChange={(e) => p.onBaseModel(e.target.value)}
-                className="cursor-pointer appearance-none rounded-lg border-[1.5px] border-ink bg-surface py-1.5 pr-7 pl-2.5 font-mono text-[11px] font-semibold text-ink shadow-[2px_2px_0_#E4DACB] outline-none hover:border-rust hover:text-rust"
-              >
-                {!matchedModel && <option value="__custom">{p.baseModel || "Custom"}</option>}
-                {models.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name}{m.params_b ? ` (${m.params_b}B)` : ""}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown className="pointer-events-none absolute right-2 h-3.5 w-3.5 text-ink-muted" />
+                onChange={p.onBaseModel}
+                options={modelOpts}
+              />
             </div>
-          </div>
-        )}
+          );
+        })()}
       </div>
       )}
     </section>
