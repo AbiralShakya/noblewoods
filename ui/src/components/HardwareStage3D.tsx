@@ -332,6 +332,8 @@ function compileHardware(
     }
     for (const wx of [-0.82, -0.66, 0.66, 0.82]) {
       addWire({ role: "bridge", tier: 1.1, pts: [[wx, -0.18, -0.10], [wx, 0.18, -0.10]] });
+      addWire({ role: "bridge", tier: 1.1, tierEnd: 2.2, revealOnExplode: true, pulse: false, dashed: true, pts: [[wx, -0.18, -0.10], [wx, -0.18, -0.06]] });
+      addWire({ role: "bridge", tier: 1.1, tierEnd: 2.2, revealOnExplode: true, pulse: false, dashed: true, pts: [[wx, 0.18, -0.10], [wx, 0.18, -0.06]] });
     }
     // 8× HBM3e stacks
     for (const side of [-1, 1]) {
@@ -343,8 +345,11 @@ function compileHardware(
             w: 0.74, d: 0.56, h: 0.16, heat: 0.48 + k * 0.04,
           });
         }
-        // Anchored on substrate routing plane (tier 0)
+        // Anchored on substrate routing plane (tier 0) + vertical drop pins on explode
         addWire({ role: "wire", tier: 0, pts: [[side * 1.34, hy, -0.24], [side * 1.54, hy, -0.24]] });
+        addWire({ role: "wire", tier: 0, tierEnd: 2.2, revealOnExplode: true, pulse: false, dashed: true, pts: [[side * 1.34, hy, -0.24], [side * 1.34, hy, -0.06]] });
+        addWire({ role: "wire", tier: 0, tierEnd: 2.6, revealOnExplode: true, pulse: false, dashed: true, pts: [[side * 1.54, hy, -0.24], [side * 1.54, hy, -0.04]] });
+        addWire({ role: "memory", tier: 2.6, tierEnd: 3.8, revealOnExplode: true, pulse: false, dashed: true, pts: [[side * 1.92, hy, 0.04], [side * 1.92, hy, 0.44]] });
       }
     }
     guides.push([-2.4, -1.6, -0.44, 0.8], [2.4, -1.6, -0.44, 0.8], [2.4, 1.6, -0.44, 0.8], [-2.4, 1.6, -0.44, 0.8]);
@@ -406,12 +411,18 @@ function compileHardware(
       const dx = -2.14 + i * 0.24;
       addBox({ role: "substrate", tier: 0, x: dx, y: 0, z: -0.18, w: 0.12, d: 2.18, h: 0.10, heat: 0.25 });
       addBox({ role: "memory", tier: 1.6, pattern: "dimm", x: dx, y: 0, z: -0.08, w: 0.09, d: 2.08, h: 0.88, heat: 0.52 });
-      // Motherboard DDR5 channel traces anchored firmly to motherboard PCB (tier 0)
-      addWire({ role: "memory", tier: 0, pts: [[dx, -0.35 + i * 0.24, -0.19], [-1.24, -0.35 + i * 0.24, -0.19]] });
+      // Motherboard DDR5 channel traces anchored firmly to motherboard PCB (tier 0) + vertical pins on explode
+      const dy = -0.35 + i * 0.24;
+      addWire({ role: "memory", tier: 0, pts: [[dx, dy, -0.19], [-1.24, dy, -0.19]] });
+      addWire({ role: "memory", tier: 0, tierEnd: 1.6, revealOnExplode: true, pulse: false, dashed: true, pts: [[dx, dy, -0.19], [dx, dy, -0.08]] });
+      addWire({ role: "memory", tier: 0, tierEnd: 1.4, revealOnExplode: true, pulse: false, dashed: true, pts: [[-1.24, dy, -0.19], [-1.24, dy, -0.16]] });
     }
-    // PCIe Gen5 x16 traces anchored firmly to PCB plane (tier 0)
+    // PCIe Gen5 x16 traces anchored firmly to PCB plane (tier 0) + vertical pins on explode
     for (const wy of [-0.42, -0.14, 0.14, 0.42]) {
       addWire({ role: "wire", tier: 0, pts: [[-0.30, wy, -0.18], [0.14, wy, -0.12], [0.68, wy, -0.12]] });
+      addWire({ role: "wire", tier: 0, tierEnd: 1.4, revealOnExplode: true, pulse: false, dashed: true, pts: [[-0.30, wy, -0.18], [-0.30, wy, -0.16]] });
+      addWire({ role: "wire", tier: 0, tierEnd: 0.8, revealOnExplode: true, pulse: false, dashed: true, pts: [[0.14, wy, -0.12], [0.14, wy, -0.14]] });
+      addWire({ role: "wire", tier: 0, tierEnd: 1.4, revealOnExplode: true, pulse: false, dashed: true, pts: [[0.68, wy, -0.12], [0.68, wy, -0.08]] });
     }
     // Accelerator die on PCIe card (tier 1.4)
     addBox({ role: "logic", tier: 1.4, x: 1.28, y: 0, z: -0.08, w: 1.48, d: 1.62, h: 0.16, heat: 0.66 });
@@ -439,8 +450,11 @@ function compileHardware(
       addBox({ role: "memory", tier: 1.2, pattern: "dram3d", x: lx, y: ly, z: -0.16, w: 0.68, d: 0.78, h: 0.16, heat: 0.56 });
       const side = lx < 0 ? -1 : 1;
       for (const oy of [-0.14, 0.14]) {
-        // Serpentine traces anchored firmly ON the PCB (tier 0)
-        addWire({ role: "wire", tier: 0, pts: makeSerpentine(side * 0.86, ly + oy, side * 1.22, ly + oy, -0.17, 3, 0.07) });
+        // Serpentine traces anchored firmly ON the PCB (tier 0) + vertical drop pins on explode
+        const wy = ly + oy;
+        addWire({ role: "wire", tier: 0, pts: makeSerpentine(side * 0.86, wy, side * 1.22, wy, -0.17, 3, 0.07) });
+        addWire({ role: "wire", tier: 0, tierEnd: 1.1, revealOnExplode: true, pulse: false, dashed: true, pts: [[side * 0.86, wy, -0.17], [side * 0.86, wy, -0.16]] });
+        addWire({ role: "wire", tier: 0, tierEnd: 1.2, revealOnExplode: true, pulse: false, dashed: true, pts: [[side * 1.22, wy, -0.17], [side * 1.22, wy, -0.16]] });
       }
     }
     guides.push([-2.1, -1.4, -0.34, 0.6], [2.1, -1.4, -0.34, 0.6], [2.1, 1.4, -0.34, 0.6], [-2.1, 1.4, -0.34, 0.6]);
@@ -592,7 +606,10 @@ function compileHardware(
         const sd = perSide === 1 ? 1.26 : (1.1 / perSide);
         addBox({ role: "memory", tier: 1.2, pattern: "dram3d", x: side * 1.72, y: sy, z: -0.14, w: 0.58, d: sd, h: 0.18, heat: 0.52 });
         for (const oy of [-0.14, 0.14]) {
-          addWire({ role: "wire", tier: 0, pts: makeSerpentine(side * 0.86, sy + oy, side * 1.40, sy + oy, -0.17, 3, 0.07) });
+          const wy = sy + oy;
+          addWire({ role: "wire", tier: 0, pts: makeSerpentine(side * 0.86, wy, side * 1.40, wy, -0.17, 3, 0.07) });
+          addWire({ role: "wire", tier: 0, tierEnd: 1.1, revealOnExplode: true, pulse: false, dashed: true, pts: [[side * 0.86, wy, -0.17], [side * 0.86, wy, -0.16]] });
+          addWire({ role: "wire", tier: 0, tierEnd: 1.2, revealOnExplode: true, pulse: false, dashed: true, pts: [[side * 1.40, wy, -0.17], [side * 1.40, wy, -0.14]] });
         }
       }
     }
@@ -1345,7 +1362,7 @@ export function HardwareStage3D({ lens, result, selectedRole, onHoverRole }: Har
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
       for (const w of compiled.wires) {
-        if (w.revealOnExplode && ex < 0.18) continue;
+        if (w.revealOnExplode && ex < 0.04) continue;
         if (layer !== "all") {
           if (layer === "mem" && w.role !== "memory" && w.role !== "wire") continue;
           if (layer === "sub" && w.role !== "bridge") continue;
