@@ -1181,10 +1181,13 @@ export function HardwareStage3D({ lens, result, selectedRole, onHoverRole }: Har
     [activeArch, activeTopo, result, hotRole, detected.chips],
   );
 
-  // Persistent mutable camera & interaction state
+  // Persistent mutable camera, lens-transition, & interaction state
   const stateRef = useRef({
     cam: { ...LENS_VIEWS[lens] },
     target: { ...LENS_VIEWS[lens] },
+    lens,
+    prevLens: lens,
+    lensBlend: 1,
     dragging: false,
     lastX: 0,
     lastY: 0,
@@ -1192,10 +1195,16 @@ export function HardwareStage3D({ lens, result, selectedRole, onHoverRole }: Har
     hitPolys: [] as Array<{ role: string; pts: Array<{ sx: number; sy: number }> }>,
   });
 
-  // Glide camera smoothly whenever lens or exploded toggles
+  // Glide camera & cross-fade colors smoothly whenever lens or exploded toggles
   useEffect(() => {
+    const st = stateRef.current;
     const v = LENS_VIEWS[lens];
-    stateRef.current.target = { yaw: v.yaw, pitch: v.pitch, zoom: v.zoom, explode: exploded ? 1.0 : v.explode };
+    st.target = { yaw: v.yaw, pitch: v.pitch, zoom: v.zoom, explode: exploded ? 1.0 : v.explode };
+    if (st.lens !== lens) {
+      st.prevLens = st.lens;
+      st.lens = lens;
+      st.lensBlend = 0;
+    }
   }, [lens, exploded]);
 
   // Render loop
@@ -1244,7 +1253,7 @@ export function HardwareStage3D({ lens, result, selectedRole, onHoverRole }: Har
       return true;
     };
 
-    const styleForPrim = (p: Prim): PrimStyle => {
+    const styleForLens = (p: Prim, targetLens: StageLens): PrimStyle => {
       const pulse = 0.5 + 0.5 * Math.sin(stateRef.current.t * 3.8);
       const hotShade: Shade = { ...pal.hot, top: mixHex(pal.hot.top, pal.accent, 0.06 + pulse * 0.12) };
       const normal: PrimStyle = { shade: pal.roles[p.role] ?? pal.roles.logic, edge: pal.edge, lw: 1, pat: pal.pattern, stripe: pal.stripe, alpha: 1 };
@@ -1254,29 +1263,50 @@ export function HardwareStage3D({ lens, result, selectedRole, onHoverRole }: Har
       if (hoverRole) {
         return p.role === hoverRole ? hot : { ...normal, edge: pal.edgeMuted, alpha: 0.38 };
       }
-      if (lens === "thermal") {
+      if (targetLens === "thermal") {
         const ink = mixHex(thermalColor(p.heat), "#000000", 0.3);
         const hotSpot = p.heat > 0.72;
         return { shade: thermalShade(p.heat, pal), edge: hotSpot ? pal.edgeStrong : pal.edge, lw: hotSpot ? 1.2 : 1, pat: ink, stripe: ink, alpha: 1 };
       }
-      if (lens === "energy") {
+      if (targetLens === "energy") {
         if (p.role === hotRole || p.role === "mxu") return hot;
         return p.role === "memory" || p.role === "sram" ? normal : muted;
       }
-      if (lens === "memory") {
+      if (targetLens === "memory") {
         return p.role === "memory" || p.role === "sram" ? { ...normal, edge: pal.edgeStrong } : muted;
       }
-      if (lens === "floorplan") {
+      if (targetLens === "floorplan") {
         const hi = p.role === "mxu" || p.role === "sram" || p.role === "memory";
         return { ...normal, edge: hi ? pal.edgeStrong : pal.edge };
       }
       return p.role === hotRole ? hot : normal;
     };
 
+    const styleForPrim = (p: Prim): PrimStyle => {
+      const st = stateRef.current;
+      const cur = styleForLens(p, st.lens);
+      if (st.lensBlend >= 0.999 || st.prevLens === st.lens) return cur;
+      const prev = styleForLens(p, st.prevLens);
+      const t = 1 - Math.pow(1 - st.lensBlend, 3); // cubic ease-out
+      return {
+        shade: {
+          top: mixHex(prev.shade.top, cur.shade.top, t),
+          left: mixHex(prev.shade.left, cur.shade.left, t),
+          right: mixHex(prev.shade.right, cur.shade.right, t),
+        },
+        edge: mixHex(prev.edge, cur.edge, t),
+        lw: prev.lw + (cur.lw - prev.lw) * t,
+        pat: mixHex(prev.pat, cur.pat, t),
+        stripe: mixHex(prev.stripe, cur.stripe, t),
+        alpha: prev.alpha + (cur.alpha - prev.alpha) * t,
+      };
+    };
+
     let rafId = 0;
     const render = () => {
       const st = stateRef.current;
       st.t += 0.016;
+      if (st.lensBlend < 1) st.lensBlend = Math.min(1, st.lensBlend + 0.055);
       const k = 0.14;
       st.cam.yaw += (st.target.yaw - st.cam.yaw) * k;
       st.cam.pitch += (st.target.pitch - st.cam.pitch) * k;
@@ -1398,7 +1428,7 @@ export function HardwareStage3D({ lens, result, selectedRole, onHoverRole }: Har
       window.removeEventListener("resize", resize);
       ro?.disconnect();
     };
-  }, [compiled, callouts, lens, layer, hoverRole, hotRole, showAllLabels, mode]);
+  }, [compiled, callouts, layer, hoverRole, hotRole, showAllLabels, mode]);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if ((e.target as HTMLElement).closest("button")) return;

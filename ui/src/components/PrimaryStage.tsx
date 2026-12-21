@@ -64,9 +64,17 @@ const asNum = (v: unknown): number | null => (typeof v === "number" && Number.is
 
 export function PrimaryStage(p: Props) {
   const [metric, setMetric] = useState<Metric>("tokens_per_s");
+  const [packageLens, setPackageLens] = useState<StageLens>(p.tab === "floorplan" ? "floorplan" : "bottleneck");
+  useEffect(() => {
+    if (p.tab === "floorplan") setPackageLens("floorplan");
+  }, [p.tab]);
   const active: TabId = p.tab === "floorplan" ? "package" : p.tab;
   const visibleTabs = TABS.filter((t) => t.id !== "extraction" || p.extraction !== null || active === "extraction");
   const busyFirst = Boolean(p.evaluating && !p.result);
+  const showStage = active === "bottleneck" || active === "energy" || active === "package" || active === "thermal" || active === "memory";
+  const activeStageLens: StageLens = active === "package" ? packageLens : (active as StageLens);
+  const rawSummary = asRec(p.result?.raw_summary);
+  const thSummary = asRec(rawSummary.thermal);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-bg">
@@ -83,6 +91,35 @@ export function PrimaryStage(p: Props) {
       />
 
       <div className="min-h-0 flex-1 overflow-auto">
+        {active === "package" && (
+          <div className="flex items-center justify-between gap-3 border-b border-rule px-4 py-2">
+            <span className="truncate text-[12px] text-ink-2">{p.hardwareLabel || "Design"} · package view</span>
+            <Segmented<StageLens> ariaLabel="Package lens" value={packageLens} onChange={setPackageLens} options={LENSES} />
+          </div>
+        )}
+
+        {active === "thermal" && (
+          <div className="flex items-center justify-between gap-3 border-b border-rule px-4 py-2">
+            <span className="text-[12px] text-ink-2">Solver <span className="num text-ink">{String(thSummary.model ?? "power_density_screen")}</span></span>
+            {p.onVerify && (
+              <Button size="sm" variant="primary" disabled={!!p.verifying || !p.hotspotAvailable} onClick={p.onVerify} title={p.hotspotAvailable ? undefined : "HotSpot is not installed on this server"}>
+                {p.verifying ? (p.verifyNote || "Running HotSpot…") : "Verify with HotSpot"}
+              </Button>
+            )}
+          </div>
+        )}
+
+        {/* Single persistent 3D CAD stage shared across hardware-lens tabs for smooth camera & color transitions */}
+        {showStage && (
+          <StageViewport
+            lens={activeStageLens}
+            result={p.result}
+            busy={busyFirst}
+            hardwareLabel={p.hardwareLabel}
+            selectedSegment={p.selectedSegment}
+          />
+        )}
+
         {active === "sweep" && (
           <div className="px-4 py-3">
             {p.sweepLoading && !p.sweep ? (
@@ -109,9 +146,7 @@ export function PrimaryStage(p: Props) {
 
         {active === "bottleneck" && (
           <BottleneckView
-            result={p.result}
             busy={busyFirst}
-            hardwareLabel={p.hardwareLabel}
             chain={p.result?.binding_chain ?? []}
             selected={p.selectedSegment}
             onSelect={p.onSelectSegment}
@@ -120,38 +155,21 @@ export function PrimaryStage(p: Props) {
 
         {active === "energy" && (
           <EnergyView
-            result={p.result}
             busy={busyFirst}
-            hardwareLabel={p.hardwareLabel}
             rows={p.result?.energy_breakdown ?? []}
           />
         )}
 
         {active === "package" && (
-          <PackageView
-            result={p.result}
-            busy={busyFirst}
-            hardwareLabel={p.hardwareLabel}
-            initialLens={p.tab === "floorplan" ? "floorplan" : "bottleneck"}
-            selectedSegment={p.selectedSegment}
-          />
+          <PackageView result={p.result} />
         )}
 
         {active === "thermal" && (
-          <ThermalView
-            result={p.result}
-            busy={busyFirst}
-            hardwareLabel={p.hardwareLabel}
-            hotspotAvailable={!!p.hotspotAvailable}
-            verifying={!!p.verifying}
-            verifyNote={p.verifyNote ?? null}
-            onVerify={p.onVerify}
-          />
+          <ThermalView result={p.result} />
         )}
 
         {active === "memory" && (
           <div className="flex flex-col">
-            <StageViewport lens="memory" result={p.result} busy={busyFirst} hardwareLabel={p.hardwareLabel} />
             {busyFirst ? <Busy title="Resolving memory hierarchy" /> : <MemoryTable rows={p.result?.memory_table ?? []} bars />}
           </div>
         )}
@@ -259,11 +277,9 @@ function SweepTable({ sweep }: { sweep: SweepResponse }) {
 /* ---------------- Bottleneck ---------------- */
 
 function BottleneckView({
-  result, busy, hardwareLabel, chain, selected, onSelect,
+  busy, chain, selected, onSelect,
 }: {
-  result: EvaluateResponse | null;
   busy: boolean;
-  hardwareLabel?: string;
   chain: BindingSegment[];
   selected: string | null;
   onSelect: (id: string | null) => void;
@@ -274,7 +290,6 @@ function BottleneckView({
 
   return (
     <div className="flex flex-col">
-      <StageViewport lens="bottleneck" result={result} busy={busy} hardwareLabel={hardwareLabel} selectedSegment={selected} />
       {busy ? <Busy title="Solving step trace" /> : !sorted.length ? <EmptyNote>No step-time breakdown for this configuration.</EmptyNote> : (
         <>
           <div className="border-b border-rule px-4 py-3">
@@ -328,11 +343,9 @@ function BottleneckView({
 /* ---------------- Energy ---------------- */
 
 function EnergyView({
-  result, busy, hardwareLabel, rows,
+  busy, rows,
 }: {
-  result: EvaluateResponse | null;
   busy: boolean;
-  hardwareLabel?: string;
   rows: EnergyRow[];
 }) {
   const total = rows.reduce((s, r) => s + (r.mj_per_token ?? 0), 0);
@@ -340,7 +353,6 @@ function EnergyView({
   const max = Math.max(...shares, 1);
   return (
     <div className="flex flex-col">
-      <StageViewport lens="energy" result={result} busy={busy} hardwareLabel={hardwareLabel} />
       {busy ? <Busy title="Solving energy breakdown" /> : !rows.length ? <EmptyNote>No energy breakdown reported.</EmptyNote> : (
         <>
           <div className="border-b border-rule px-4 py-3">
@@ -385,12 +397,7 @@ const LENSES: Array<{ value: StageLens; label: string }> = [
   { value: "memory", label: "Memory" },
 ];
 
-function PackageView({
-  result, busy, hardwareLabel, initialLens, selectedSegment,
-}: { result: EvaluateResponse | null; busy: boolean; hardwareLabel?: string; initialLens: StageLens; selectedSegment: string | null }) {
-  const [lens, setLens] = useState<StageLens>(initialLens);
-  useEffect(() => { setLens(initialLens); }, [initialLens]);
-
+function PackageView({ result }: { result: EvaluateResponse | null }) {
   const snap = asRec(asRec(result?.raw_summary).snapshot);
   const ab = asRec(snap.area_breakdown);
   const total = asNum(ab.total_die_mm2) ?? result?.headline?.die_area_mm2 ?? null;
@@ -404,12 +411,6 @@ function PackageView({
 
   return (
     <div className="flex flex-col">
-      <div className="flex items-center justify-between gap-3 border-b border-rule px-4 py-2">
-        <span className="truncate text-[12px] text-ink-2">{hardwareLabel || "Design"} · package view</span>
-        <Segmented<StageLens> ariaLabel="Package lens" value={lens} onChange={setLens} options={LENSES} />
-      </div>
-      <StageViewport lens={lens} result={result} busy={busy} hardwareLabel={hardwareLabel} selectedSegment={selectedSegment} defaultHeight={380} />
-
       <div className="grid grid-cols-1 gap-0 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] xl:divide-x xl:divide-rule">
         <div className="border-b border-rule xl:border-b-0">
           <div className="px-4 pt-3 pb-1 text-[11px] text-ink-3">Die area</div>
@@ -483,17 +484,7 @@ export function fmtCap(gb?: number | null): string {
 
 /* ---------------- Thermal ---------------- */
 
-function ThermalView({
-  result, busy, hardwareLabel, hotspotAvailable, verifying, verifyNote, onVerify,
-}: {
-  result: EvaluateResponse | null;
-  busy: boolean;
-  hardwareLabel?: string;
-  hotspotAvailable: boolean;
-  verifying: boolean;
-  verifyNote: string | null;
-  onVerify?: () => void;
-}) {
+function ThermalView({ result }: { result: EvaluateResponse | null }) {
   const raw = asRec(result?.raw_summary);
   const th = asRec(raw.thermal);
   const snap = asRec(raw.snapshot);
@@ -535,15 +526,6 @@ function ThermalView({
   ];
   return (
     <div className="flex flex-col">
-      <div className="flex items-center justify-between gap-3 border-b border-rule px-4 py-2">
-        <span className="text-[12px] text-ink-2">Solver <span className="num text-ink">{String(th.model ?? "power_density_screen")}</span></span>
-        {onVerify && (
-          <Button size="sm" variant="primary" disabled={verifying || !hotspotAvailable} onClick={onVerify} title={hotspotAvailable ? undefined : "HotSpot is not installed on this server"}>
-            {verifying ? (verifyNote || "Running HotSpot…") : "Verify with HotSpot"}
-          </Button>
-        )}
-      </div>
-      <StageViewport lens="thermal" result={result} busy={busy} hardwareLabel={hardwareLabel} />
       {ratio != null && (
         <div className="border-b border-rule px-4 py-3">
           <div className="mb-1.5 flex justify-between text-[11px] text-ink-3">
