@@ -184,7 +184,7 @@ function StageViewport({
   const [height, setHeight] = useState<number>(defaultHeight);
   return (
     <>
-      <div style={{ height }} className="shrink-0 bg-shell">
+      <div style={{ height }} className="shrink-0 overflow-hidden bg-shell">
         {busy ? (
           <div className="grid h-full place-items-center"><BusyPane title={`Evaluating ${hardwareLabel || "design"}`} subtitle="Solving roofline and package layout…" /></div>
         ) : result?.feasible === false ? (

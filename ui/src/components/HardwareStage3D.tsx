@@ -1454,14 +1454,14 @@ export function HardwareStage3D({ lens, result, selectedRole, onHoverRole }: Har
   const topBound = result?.binding_chain?.[0];
 
   return (
-    <div className="overflow-hidden rounded border border-[var(--rule,#d5dae0)] bg-[var(--bg,#ffffff)]">
+    <div className="h-full w-full overflow-hidden bg-[var(--bg,#ffffff)]">
       <div
         ref={paneRef}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerLeave={handlePointerLeave}
-        className="relative h-[340px] w-full cursor-grab select-none overflow-hidden bg-[var(--bg,#ffffff)] active:cursor-grabbing"
+        className="relative h-full w-full cursor-grab select-none overflow-hidden bg-[var(--bg,#ffffff)] active:cursor-grabbing"
       >
         <canvas ref={canvasRef} className="block h-full w-full" />
         <svg ref={svgRef} className="pointer-events-none absolute inset-0 h-full w-full overflow-visible" />
