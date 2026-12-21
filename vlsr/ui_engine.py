@@ -173,7 +173,13 @@ def _preset_meta(path: Path, category: str) -> Dict[str, Any]:
     except (TypeError, ValueError):
         installed_chips = 1
     is_fabric = data.get("format") == "vlsr.fabric/1" or category == "fabric"
-    if is_fabric and installed_chips >= 64:
+    topo = str(((system.get("between") or {}).get("topology") if isinstance(system.get("between"), dict) else "") or "").lower()
+    default_pp = 1
+    if is_fabric and installed_chips >= 16 and topo in ("torus2d", "mesh2d"):
+        mesh_side = max(1, math.isqrt(installed_chips))
+        default_tp = min(16, mesh_side)
+        default_pp = min(16, mesh_side)
+    elif is_fabric and installed_chips >= 64:
         default_tp = min(64, installed_chips)
     else:
         default_tp = min(4, installed_chips) if is_fabric else 1
@@ -224,6 +230,7 @@ def _preset_meta(path: Path, category: str) -> Dict[str, Any]:
     return {
         "installed_chips": installed_chips,
         "default_tp": default_tp,
+        "default_pp": default_pp,
         "supported_formats": supported_formats,
         "llm_ready": llm_ready,
         "compatibility_note": compatibility_note,

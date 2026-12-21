@@ -18,6 +18,7 @@ export interface HardwarePreset {
   summary?: string;
   installed_chips?: number;
   default_tp?: number;
+  default_pp?: number;
   supported_formats?: string[];
   llm_ready?: boolean;
   compatibility_note?: string | null;

@@ -633,6 +633,7 @@ export function App() {
     const preset = presets?.hardware_presets.find((h) => h.id === id);
     const isFabric = id.startsWith("fabric_") || preset?.category === "fabric";
     const targetTp = preset?.default_tp ?? (isFabric ? 4 : 1);
+    const targetPp = preset?.default_pp ?? 1;
     const supportedFmts = preset?.supported_formats ?? [];
     const needsBf16 = !isFabric && supportedFmts.length > 0 && !supportedFmts.includes("int8") && supportedFmts.includes("bf16");
 
@@ -643,12 +644,15 @@ export function App() {
     setBaseYaml((y) => {
       let next = setPath(y, "hardware.extends", id);
       next = setPath(next, "workload.parallelism.tp", targetTp);
+      next = setPath(next, "workload.parallelism.pp", targetPp > 1 ? targetPp : undefined);
       if (!isFabric) {
         next = setPath(next, "hardware.logic", undefined);
         next = setPath(next, "options.weight_prefetch", undefined);
       }
       if (needsBf16) {
         next = setPath(next, "workload.precision", { weights: "bf16", activations: "bf16", kv_cache: "bf16", compute: "bf16" });
+      } else {
+        next = setPath(next, "workload.precision", undefined);
       }
       return next;
     });

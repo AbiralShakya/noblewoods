@@ -73,6 +73,10 @@ export function PrimaryStage(p: Props) {
               <div className="grid h-full place-items-center bg-[#0B1017]">
                 <EdaBusyPane title={`Evaluating ${p.hardwareLabel || "design"}`} subtitle="Solving roofline & physical layout…" />
               </div>
+            ) : p.result?.feasible === false ? (
+              <div className="grid h-full place-items-center bg-[#0B1017] px-6 text-center font-mono text-xs text-slate-300">
+                CAD layout view unavailable while configuration violates hardware constraints.
+              </div>
             ) : (
               <CadViewport lens={p.tab as CadLens} result={p.result} selectedRole={hoverRole} onHoverRole={setHoverRole} />
             )}

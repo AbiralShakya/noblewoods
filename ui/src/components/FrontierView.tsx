@@ -539,6 +539,8 @@ export function FrontierView(p: Props) {
                             <div className="bg-[#0D9488]" style={{ width: `${sPct}%` }} title={`SRAM ${Math.round(sPct)}%`} />
                             <div className="bg-[#CBD5E1]" style={{ width: `${oPct}%` }} title={`Other ${Math.round(oPct)}%`} />
                           </div>
+                        ) : sum.feasible ? (
+                          <span className="px-1.5 text-[10.5px] text-ink-subtle">Die area not reported in preset</span>
                         ) : (
                           <span className="px-1.5 text-[10.5px] text-bad">{cleanRefusal(sum.refusal)}</span>
                         )}
@@ -570,6 +572,8 @@ export function FrontierView(p: Props) {
                       <div className="h-5 w-full bg-canvas-subtle p-0.5">
                         {sum.feasible && sum.power ? (
                           <div className={cn("h-full", barCol)} style={{ width: `${wPct}%` }} />
+                        ) : sum.feasible ? (
+                          <span className="px-1.5 text-[10.5px] text-ink-subtle">Power not reported in preset</span>
                         ) : (
                           <span className="px-1.5 text-[10.5px] text-bad">{cleanRefusal(sum.refusal)}</span>
                         )}
