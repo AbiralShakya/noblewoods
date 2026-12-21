@@ -23,7 +23,7 @@ const TABS: Array<{ id: TabId; label: string }> = [
   { id: "memory", label: "Memory" },
   { id: "provenance", label: "Sources" },
   { id: "extraction", label: "Extraction" },
-  { id: "yaml", label: "Chip" },
+  { id: "yaml", label: "Chip Config" },
 ];
 
 const METRICS: Array<{ id: Metric; label: string; unit: string }> = [
