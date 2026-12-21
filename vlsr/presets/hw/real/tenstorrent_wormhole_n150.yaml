@@ -437,11 +437,11 @@ fusion:
   # Q[S12]: "We do all of our development and benchmarking in this paper on Tenstorrent’s n150 system, a PCIe card with a single Wormhole chip operating at up to 160W."
   # Q[S12]: "Intermediate results (accumulated output and statistics) are stored in L1 until all KV chunks are processed, then the output is written to DRAM."
   # Q[S12]: "intermediates remain in L1 rather than spill to DRAM"
-  patterns: [attn]
+  patterns: [attn, attention]   # attention: kind of the model builder's L<i>.attention groups; attn: hand-written IR
   # Memory traffic overlaps compute inside the FlashAttention kernel:
   # Q[S12]: "These RISCs operate concurrently, enabling native pipelining and data movement/compute overlap within a Tensix."
   # Q[S12]: "Within a single Tensix, the pipeline diagram of asynchronous data movement and compute in the FlashAttention op. Q, K, and V chunks are double-buffered in L1."
-  overlap: {attn: true}
+  overlap: {attn: true, attention: true}
   source: "S12 (FlashAttention on Wormhole, TT-Metal tech report, benchmarked on n150; asynchronous, double-buffered data movement)"
 meta:
   installed_gddr6:

@@ -806,12 +806,12 @@ system:
 fusion:
   # Q[S5 Using Fused Scaled Dot Product Attention (FusedSDPA)]: "FusedSDPA is a fused implementation of torch.nn.functional.scaled_dot_product_attention() for Gaudi. It maintains the same functionality as the original function with reduced memory usage and implements selected Flash Attention optimization approaches."
   # Q[S1 p.19]: "The Intel Gaudi software PyTorch Python packages expose several Intel Gaudi optimized operations, such as Flash Attention"
-  patterns: [attn]
+  patterns: [attn, attention]   # attention: kind of the model builder's L<i>.attention groups; attn: hand-written IR
   # Memory traffic overlaps compute inside the MME and TPC, and the engines run in a pipeline:
   # Q[S2 p.6]: "Internal pipeline to maximize compute throughput: ... Input read, compute & output write all execute in parallel"
   # Q[S2 p.7]: "Latency hiding mechanism"
   # Q[S1 p.7]: "the dependent engines are scheduled to execute in a pipelined manner with a producer-consumer relation."
-  overlap: {attn: true}
+  overlap: {attn: true, attention: true}
   source: "S5 (FusedSDPA); S1 p.7, p.19; S2 p.6-7"
   assumptions:
     overlap: "true because Intel states that the MME reads inputs while it computes (S2 p.6), that the TPC has a latency hiding mechanism (S2 p.7), and that dependent MME and TPC work is pipelined producer to consumer (S1 p.7); Intel does not describe FusedSDPA's own schedule. Replace with false if a Gaudi 3 profile of FusedSDPA shows its HBM loads serialized with compute."

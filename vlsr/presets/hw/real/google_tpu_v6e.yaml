@@ -288,14 +288,14 @@ fusion:
   # Q[S8]: "This document guides you through training models on Cloud TPU v6e (also called Trillium)"
   # Q[S8]: "Note: To run this model, you must provision a TPU that is v6e-256 or larger. ... model_name=gemma2-27b ... attention=flash"
   # (S6 is Google's MaxText reference stack and S7 the kernel shipped in JAX; S8, Google's v6e training guide, runs MaxText with attention=flash on v6e.)
-  patterns: [attn]
+  patterns: [attn, attention]   # attention: kind of the model builder's L<i>.attention groups; attn: hand-written IR
   # Overlap: S7's kernel is a pallas_call with a grid and BlockSpecs, which Pallas runs as a double-buffered
   # pipeline that overlaps HBM<->VMEM copies with compute:
   # Q[S7]: "o, *aux = pl.pallas_call( ... grid_spec=pltpu.PrefetchScalarGridSpec( ... grid=grid, ... in_specs=in_specs,"
   # Q[S11]: "The pl.pallas_call function is the main entry point to Pallas and performs pipelined execution when a grid and BlockSpecs are supplied."
   # Q[S11]: "Pallas offers a pipelining API that abstracts away the boilerplate of maintaining multiple buffers and overlapping asynchronous communication with computation."
   # Q[S11]: "Pallas on TPU only supports double-buffering"
-  overlap: {attn: true}
+  overlap: {attn: true, attention: true}
   source: "S6 (MaxText Pallas kernels guide), S7 (JAX Pallas TPU flash attention kernel), S8 (v6e training guide), S11 (Pallas pipelining)"
   assumptions:
     patterns: "S8 (Google's v6e training guide) runs MaxText with attention=flash on v6e, and S6 says the MaxText Flash/Splash kernel never materialises the [L,L] score matrix; programs that do not call this Pallas kernel (plain XLA attention) are not covered. It decides whether attention scores round-trip through HBM. Replace with [none] when modelling a TPU v6e stack that does not use the Pallas flash/splash kernel."

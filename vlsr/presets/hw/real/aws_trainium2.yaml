@@ -402,11 +402,11 @@ fusion:
   # Q[S10 Background]: "It performs the standard attention operation Attention(Q, K, V) = softmax(scale * Q @ K^T) @ V with optimizations for long sequence lengths."
   # Q[S10 Background]: "It supports various optimizations including flash attention for long sequences, LNC sharding, and context parallelism."
   # Q[S10 Implementation Details]: "Flash Attention: For K/V length > 10K tokens, divides into 8K-token sections and processes one section at a time to fit in SBUF memory."
-  patterns: [attn]
+  patterns: [attn, attention]   # attention: kind of the model builder's L<i>.attention groups; attn: hand-written IR
   # Inside the kernel, loads for one Q group overlap compute on the others, and DMA runs beside compute:
   # Q[S10 Implementation Details]: "Software Pipelining: Overlaps operations across Q groups (i, i+1, i+2) for efficient hardware utilization: ... Group i: PV computation, writeback ... Group i+1: Exp computation ... Group i+2: Q load, QK computation"
   # Q[S4 Data Movement Updates]: "data movement between HBM and SBUF is performed using on-chip DMA (Direct Memory Access) engines, which can run in parallel to computation within the NeuronCore."
-  overlap: {attn: true}
+  overlap: {attn: true, attention: true}
   source: "S10 (NKI Library Attention CTE kernel, Trn2/Trn3; software pipelining); S4 (DMA parallel to compute)"
   assumptions:
     patterns: "attn because AWS's NKI Library ships a fused Attention CTE kernel for Trn2 (S10) that computes QK, exp and PV in one pipelined kernel sized to fit in SBUF; a model gets it only when its framework path calls the NKI attention kernels. Replace with none for a workload compiled without NKI attention kernels."

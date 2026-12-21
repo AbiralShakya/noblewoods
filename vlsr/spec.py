@@ -281,7 +281,8 @@ class ComputeUnit:
     concurrent_with: Tuple[str, ...] = ()
     # Opt-in split-K for tensor_core units (mappers.builtin._tensor_core): when an op has fewer output tiles than
     # units, its K steps are split over the idle units (cuBLAS/Triton split-K or GEMV kernels). False = one unit
-    # per output tile for the whole K (the original model).
+    # per output tile for the whole K (the original model). Set it for large MMA tiles (e.g. tcgen05 128x256 on
+    # nvidia_b200), where a small-M op has fewer output tiles than units; the split-K reduction is not charged.
     split_k: bool = False
     # Measured or fitted efficiency per op class (filled by `vlsr calibrate`).
     efficiency: Dict[str, float] = field(default_factory=dict)

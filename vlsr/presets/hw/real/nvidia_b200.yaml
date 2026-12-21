@@ -56,6 +56,10 @@ compute:
     #   tcgen05.mma, .kind::f16, CTA group 1 (one SM), dense: M = 128, N up to 256, K = 16
     #   (same table: K = 8 for .kind::tf32, K = 32 for .kind::f8f6f4; M = 128 for every kind).
     shape: [128, 256, 16]
+    # Small-M ops (decode GEMVs) have fewer 128x256 output tiles than SMs (e.g. B=1 QKV: 24 tiles on
+    # 148 SMs); split-K spreads their K steps over the idle SMs, as split-K / GEMV kernels do. Per-SM
+    # MMA rate and shape are unchanged; the partial-sum reduction is not charged (see assumptions).
+    split_k: true
     # Q[S11 p.15]: "Blackwell Format Speedup per Dense Sparse Dense Sparse clock per SM FP16 2048 4096 4096 8192 2x"
     # Q[S11 p.15]: "BF16 2048 4096 4096 8192 2x"
     # Q[S11 p.15]: "FP8 4096 8192 8192 16384 2x (+µ-scale)"
@@ -82,15 +86,17 @@ compute:
     #   int8 = FP8 rate, from equal INT8/FP8 peaks = 8192   -> 64   (peak-derived: circular)
     #   tf32 = 4096 x 18/36 = 2048                          -> 16   (peak-derived: circular)
     #   fp64 = 64 (FP64 Tensor Core peak = FP64 peak)       -> 0.5  (informational)
+    #   fp32 = 128 (S13 Table 5 CC 10.0 add.f32 on SM FP32) -> 1    (non-Tensor FP32 GEMM fallback, e.g. indexer scores)
     # 2:4 structured sparsity doubles the Tensor Core rates (S11 sparse columns); not modelled.
-    macs_per_pe_per_cycle: {fp16: 32, bf16: 32, fp8_e4m3: 64, fp8_e5m2: 64, mxfp8: 64, fp6: 64, nvfp4: 128, mxfp4: 128, int8: 64, tf32: 16, fp64: 0.5}
+    macs_per_pe_per_cycle: {fp16: 32, bf16: 32, fp8_e4m3: 64, fp8_e5m2: 64, mxfp8: 64, fp6: 64, nvfp4: 128, mxfp4: 128, int8: 64, tf32: 16, fp32: 1, fp64: 0.5}
     executes: [matmul]
     launch_overhead_us: null   # REQUIRED-UNKNOWN: NVIDIA publishes no B200 kernel-launch overhead
     source: "S11 p.15 (per-SM dense MACs/clock), S6 (148 SMs), S12 §9.7.18.2.1 (tcgen05.mma shape and kinds), S8 p.8 / S1 p.25-26 / S3 (per-GPU peaks used for the clock, INT8, TF32, FP64)"
     assumptions:
       freq_ghz: "NVIDIA publishes no B200 clock; 1.8557987 GHz is back-solved from the dense FP16/BF16 peak (2.25 PFLOPS) with 148 SMs x 4096 MAC/clk (S6, S11), so every sm_tensor peak equals NVIDIA's figure by construction for fp16/bf16 and by S11's ratios for fp8/fp4. It scales every sm_tensor rate and the smem bandwidth. Replace with NVIDIA's published B200 (HGX, 1,000 W) Tensor Core clock when one exists, or with a measured sustained clock under GEMM load."
-      macs_per_pe_per_cycle: "S11 gives one dense rate per element width (FP8, FP6, FP4 '+µ-scale'), so fp8_e5m2, mxfp8, mxfp4 and nvfp4 take the rate of their width; int8 (8192/SM) and tf32 (2048/SM) are inferred from datasheet peak ratios (INT8 = FP8, TF32 = FP16/2), and fp64 (64/SM) from the equal FP64 and FP64 Tensor Core peaks plus S13's FP64 FMA rate. Affects matmuls in those formats. Replace with per-format Tensor Core rates if NVIDIA publishes them (e.g. a CUDA guide Tensor Core throughput table)."
-    energy_pj_per_mac: {"bf16": 0.6945596479999999, "fp16": 0.6945596479999999, "fp6": 0.3472798240000000, "fp64": 42.23673535135135, "fp8_e4m3": 0.3472798240000000, "fp8_e5m2": 0.3472798240000000, "int8": 0.3472798240000000, "mxfp4": 0.17363991199999998, "mxfp8": 0.3472798240000000, "nvfp4": 0.17363991199999998, "tf32": 1.3891192959999998}
+      macs_per_pe_per_cycle: "S11 gives one dense rate per element width (FP8, FP6, FP4 '+µ-scale'), so fp8_e5m2, mxfp8, mxfp4 and nvfp4 take the rate of their width; int8 (8192/SM) and tf32 (2048/SM) are inferred from datasheet peak ratios (INT8 = FP8, TF32 = FP16/2), and fp64 (64/SM) from the equal FP64 and FP64 Tensor Core peaks plus S13's FP64 FMA rate. fp32 (128/SM = 1/PE) reflects SM FP32 FMA throughput (S13 Table 5, CC 10.0) for non-Tensor FP32 matmuls. Affects matmuls in those formats. Replace with per-format Tensor Core rates if NVIDIA publishes them (e.g. a CUDA guide Tensor Core throughput table)."
+      split_k: "Scheduling choice, not a vendor number: when an op has fewer 128x256 output tiles than the 148 SMs, its K steps are split over the idle SMs (cuBLAS/CUTLASS split-K and GEMV kernels do this for small M). Per-SM Tensor Core rate is unchanged. The m x n x splits fp32 partial-sum reduction is not charged, so small-M matmul time is slightly optimistic. Without it, a B=1 decode GEMV runs its whole K on one SM per output tile and leaves most SMs idle. Set false to get one SM per output tile."
+    energy_pj_per_mac: {"bf16": 0.6945596479999999, "fp16": 0.6945596479999999, "fp32": 20.836789439999997, "fp6": 0.3472798240000000, "fp64": 42.23673535135135, "fp8_e4m3": 0.3472798240000000, "fp8_e5m2": 0.3472798240000000, "int8": 0.3472798240000000, "mxfp4": 0.17363991199999998, "mxfp8": 0.3472798240000000, "nvfp4": 0.17363991199999998, "tf32": 1.3891192959999998}
     evidence:
       energy_pj_per_mac.tf32:
         kind: derived
@@ -198,7 +204,13 @@ compute:
     # Q[S13 §12.1.1 Table 5]: "warp shuffle 7: shfl.sync.idx.b32"   (10.0: 32, for the cross-lane tree)
     # DERIVED: reduce = 128 (one FP32 add per input element, add.f32 row); rotate = 128 / 2 = 64
     #   (x*cos - y*sin per output element = one FMUL + one FFMA on the add.f32 pipe)
-    vector_rates: {fma: 128, add: 128, mul: 128, compare: 128, convert: 16, reduce: 128, rotate: 64, "fma:fp16": 128, "fma:bf16": 128, "add:fp16": 128, "add:bf16": 128, "mul:fp16": 128, "mul:bf16": 128, "compare:fp16": 256, "compare:bf16": 256}
+    # Q[S13 §12.1.1 Table 5]: "32-bit integer add, subtract: add.s32"   (10.0: 128 -> int_add, int_sub)
+    # Q[S13 §12.1.1 Table 5]: "32-bit integer minimum, maximum: min.s32"   (10.0: 128 -> int_compare, int_min, int_max)
+    # Q[S13 §12.1.1 Table 5]: "32-bit bitwise AND, OR, XOR: xor.b32"   (10.0: 64 -> int_and)
+    # Q[S13 §12.1.1 Table 5]: "32-bit integer shift: shl.b32"   (10.0: 64 -> int_shift_left)
+    # Q[S13 §12.1.1 Table 5]: "32-bit integer multiply, multiply-add, extended-precision multiply-add: mad.lo.s32"   (10.0: 64 -> int_mul; note 6: 32 for extended-precision)
+    # Q[S13 §12.1.1 Table 5]: "Type conversion between 32-bit integer and 32-bit floating-point types: cvt.rn.f32.s32"   (10.0: 64 -> int_to_float; note 11: 16 for float->int32 on SM <= 10.0)
+    vector_rates: {fma: 128, add: 128, mul: 128, compare: 128, convert: 16, reduce: 128, rotate: 64, "fma:fp16": 128, "fma:bf16": 128, "add:fp16": 128, "add:bf16": 128, "mul:fp16": 128, "mul:bf16": 128, "compare:fp16": 256, "compare:bf16": 256, int_add: 128, int_sub: 128, int_compare: 128, int_min: 128, int_max: 128, int_and: 64, int_shift_left: 64, int_mul: 64, int_to_float: 64}
     executes: [vector, gather]
     energy_pj_per_flop: 10.418394719999998
     energy_pj_per_vector_op: {compare: 20.836789439999997, convert: 166.69431551999998, rotate: 41.67357887999999}
@@ -696,9 +708,9 @@ system:
 
 fusion:
   # Q[S15]: "FlashAttention-4 is written in CuTeDSL and optimized for Hopper and Blackwell GPUs (e.g. H100, B200)."
-  patterns: [attn]
+  patterns: [attn, attention]   # attention: kind of the model builder's L<i>.attention groups; attn: hand-written IR
   # Q[S16 p.2]: "Redesigned pipeline for maximum overlap: We develop new software pipelines for both forward and backward passes that exploit Blackwell’s fully asynchronous MMA operations and larger tile sizes to maximize overlap between tensor cores, softmax computation, and memory operations."
-  overlap: {attn: true}
+  overlap: {attn: true, attention: true}
   source: "S15 (FlashAttention README at commit d4b5841): FlashAttention-4 fused attention kernels target B200; S16 (FlashAttention-4 paper, MLSys 2026): its kernels overlap tensor cores, softmax and memory operations"
 
 meta:

@@ -1085,7 +1085,12 @@ def _attention(b: _Builder, ls: LayerSpec, a: AttentionSpec, x: Tensor, xk: Tens
         softmax_work = _v(compare=elements - rows + (elements if dense else 0), add=elements,
                           exp=elements, reduce=elements - rows, div=elements, mul=elements)
     else:
-        softmax_work = _vadd(_softmax(B * h, width_sum), _v(mul=B * h * key_sum), extra_vops)
+        # Max, shift, exp and sum on every score (sink logits enter the sum only); normalization is one reciprocal
+        # per query row and one multiply per probability, p_i = e_i * (1 / sum), as softmax kernels and
+        # FlashAttention's final rescale do, not a divide per score. mul also counts the score scale (one per score).
+        n_scores = B * h * width_sum
+        softmax_work = _vadd(_v(compare=n_scores, add=n_scores, exp=n_scores, reduce=n_scores, div=rows,
+                                mul=2 * B * h * key_sum), extra_vops)
     softmax = b.vector("softmax", shape=(rows, width_sum / max(T, 1)), vops=_vadd(softmax_work, cast),
                        ins=[(scores, scores.bytes)], outs=[(probs, probs.bytes)], fusion=ep("attention"),
                        softmax_reduction=reduction,

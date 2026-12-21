@@ -1006,12 +1006,12 @@ fusion:
   # Q[S6]: "FlashAttention-2 with CUDA currently supports:"
   # Q[S6]: "1. Ampere, Ada, or Hopper GPUs (e.g., A100, RTX 3090, RTX 4090, H100)."
   # Q[S6]: "Datatype fp16 and bf16 (bf16 requires Ampere, Ada, or Hopper GPUs)."
-  patterns: [attn]
+  patterns: [attn, attention]   # attention: kind of the model builder's L<i>.attention groups; attn: hand-written IR
   # Q[S1 p.17]: "As the name implies, asynchronous copy can be done in the background while the SM is performing other computations."
   # Q[S1 p.17]: "Asynchronous barriers split apart the barrier arrive and wait operations, and can be used to overlap asynchronous copies from global memory into shared memory with computations in the SM."
   # The FlashAttention-2 forward kernel issues the asynchronous copy of the next V tile, then computes Q K^T:
   # Q[S10]: "// Advance gV ... cute::cp_async_fence(); ... FLASH_NAMESPACE::gemm</*A_in_regs=*/Kernel_traits::Is_Q_in_regs>("
-  overlap: {attn: true}
+  overlap: {attn: true, attention: true}
   source: "S6 (FlashAttention README at commit d4b5841): fused attention kernels run on A100 (fp16/bf16); S10 (FlashAttention-2 forward kernel at the same commit) and S1 p.17 (asynchronous copy): K/V tile loads overlap compute"
 
 meta:

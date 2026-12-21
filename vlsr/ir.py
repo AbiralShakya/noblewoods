@@ -364,7 +364,8 @@ class Op:
     layer: Optional[int] = None
     # For kind == "vector": element-operations by class, as TOTALS for the whole op
     # (all rows x all instances), e.g. softmax over R rows of S scores =
-    # {"compare": R*S, "add": R*S, "exp": R*S, "reduce": R*S, "div": R*S}.
+    # {"compare": R*S, "add": R*S, "exp": R*S, "reduce": R*S, "div": R*S}, or with the normalization as one
+    # reciprocal per row and a multiply per score (the model builder's attention softmax): "div": R, "mul": R*S.
     # Use m = R (rows) and n = S (row length) so backends can model the reduction.
     vector_ops: Dict[str, float] = field(default_factory=dict)
     # For kind == "gather": rows fetched and bytes per row (data-dependent addressing:

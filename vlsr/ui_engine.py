@@ -237,10 +237,49 @@ def _preset_meta(path: Path, category: str) -> Dict[str, Any]:
     }
 
 
+_PRESETS_ROOT = Path(__file__).resolve().parent / "presets" / "hw"
+_PRESETS_LOCK = threading.Lock()
+_PRESETS_CACHE: Dict[str, Any] = {"signature": None, "rows": None}
+
+
+def _presets_signature(paths: Sequence[Path]) -> Tuple[Tuple[str, int, int], ...]:
+    signature = []
+    for path in paths:
+        try:
+            stat = path.stat()
+        except OSError:
+            continue
+        signature.append((str(path), stat.st_mtime_ns, stat.st_size))
+    return tuple(signature)
+
+
 def hardware_presets() -> List[Dict[str, Any]]:
-    root = Path(__file__).resolve().parent / "presets" / "hw"
+    """Every installed hardware preset with its display metadata.
+
+    Parsing the preset YAMLs is the slow part, so rows are cached and rebuilt only when a preset file is added,
+    removed or modified (path, mtime and size). Callers get their own copy.
+    """
+    paths = sorted(_PRESETS_ROOT.rglob("*.yaml"))
+    signature = _presets_signature(paths)
+    with _PRESETS_LOCK:
+        if _PRESETS_CACHE["signature"] == signature and _PRESETS_CACHE["rows"] is not None:
+            return copy.deepcopy(_PRESETS_CACHE["rows"])
+    rows = _load_hardware_presets(paths)
+    with _PRESETS_LOCK:
+        _PRESETS_CACHE["signature"] = signature
+        _PRESETS_CACHE["rows"] = rows
+    return copy.deepcopy(rows)
+
+
+def clear_hardware_presets_cache() -> None:
+    with _PRESETS_LOCK:
+        _PRESETS_CACHE["signature"] = None
+        _PRESETS_CACHE["rows"] = None
+
+
+def _load_hardware_presets(paths: Sequence[Path]) -> List[Dict[str, Any]]:
     rows = []
-    for path in sorted(root.rglob("*.yaml")):
+    for path in paths:
         name = path.stem
         category = "fabric" if name.startswith("fabric_") else "real"
         meta = _preset_meta(path, category)
@@ -601,6 +640,7 @@ def summarize(result: Mapping[str, Any]) -> Dict[str, Any]:
                     "block_temperature_c": _extract_block_temps(thermal, constraint_thermal),
                     "layer_temperatures_c": _extract_layer_temps(thermal, constraint_thermal)},
         "dies": dies,
+        "package_area_mm2": _package_area(hw, evidence),
         "memory": memory,
         "logic": _logic_summary(logic),
         "has_floorplan": bool(hw.get("floorplan")),
@@ -1631,12 +1671,36 @@ def design_snapshot(summary: Mapping[str, Any]) -> Dict[str, Any]:
     }
 
 
+def _package_area(hw: Mapping[str, Any], evidence: Optional[Mapping[str, Any]] = None) -> Optional[float]:
+    """The declared ``package.area_mm2`` (compute-die footprint), or None when the hardware does not state it."""
+    package = hw.get("package") if isinstance(hw, Mapping) else None
+    if isinstance(package, Mapping):
+        area = _num(package.get("area_mm2"))
+        if area:
+            return area
+    row = (evidence or {}).get("package.area_mm2")
+    if isinstance(row, Mapping):
+        area = _num(row.get("value"))
+        if area:
+            return area
+    return None
+
+
 def die_area(summary: Mapping[str, Any]) -> Optional[float]:
     dies = summary.get("dies") or []
-    logic = [d for d in dies if d.get("role") in ("logic", None) and _num(d.get("area_mm2"))]
+    logic = [d for d in dies if isinstance(d, Mapping) and d.get("role") in ("logic", None) and _num(d.get("area_mm2"))]
     if logic:
         return sum(float(d["area_mm2"]) * int(d.get("count") or 1) for d in logic)
-    return (summary.get("thermal") or {}).get("area_mm2")
+    area = _num((summary.get("thermal") or {}).get("area_mm2"))
+    if area:
+        return area
+    # Rate presets state the compute-die footprint only as package.area_mm2 (MI300X 880, B200 1600).
+    area = _num(summary.get("package_area_mm2"))
+    if area:
+        return area
+    hardware = summary.get("hardware") if isinstance(summary.get("hardware"), Mapping) else summary
+    evidence = summary.get("evidence") if isinstance(summary.get("evidence"), Mapping) else None
+    return _package_area(hardware, evidence)
 
 
 def cost_per_million(summary: Mapping[str, Any]) -> Optional[float]:

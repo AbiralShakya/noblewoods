@@ -388,14 +388,14 @@ fusion:
   # Q[S6]: "Training Attention (Flash/Splash-style): This kernel is the default for training Transformer models in MaxText, such as DeepSeek, Gemma and Llama. It avoids creating the large [L,L] attention matrix to save memory, processing data in smaller, tiled chunks with online softmax accumulation."
   # Q[S7]: "Flash Attention TPU kernel."
   # (S6 is Google's MaxText reference stack, S7 the kernel shipped in JAX; neither names a TPU generation.)
-  patterns: [attn]
+  patterns: [attn, attention]   # attention: kind of the model builder's L<i>.attention groups; attn: hand-written IR
   # Overlap: S7's kernel is a pallas_call with a grid and BlockSpecs, which Pallas runs as a double-buffered
   # pipeline that overlaps HBM<->VMEM copies with compute:
   # Q[S7]: "o, *aux = pl.pallas_call( ... grid_spec=pltpu.PrefetchScalarGridSpec( ... grid=grid, ... in_specs=in_specs,"
   # Q[S11]: "The pl.pallas_call function is the main entry point to Pallas and performs pipelined execution when a grid and BlockSpecs are supplied."
   # Q[S11]: "Pallas offers a pipelining API that abstracts away the boilerplate of maintaining multiple buffers and overlapping asynchronous communication with computation."
   # Q[S11]: "Pallas on TPU only supports double-buffering"
-  overlap: {attn: true}
+  overlap: {attn: true, attention: true}
   source: "S6 (MaxText Pallas kernels guide), S7 (JAX Pallas TPU flash attention kernel), S11 (Pallas pipelining)"
   assumptions:
     patterns: "S6 (MaxText) and S7 (JAX) document a fused flash/splash attention Pallas kernel for TPUs in Google's JAX stack, and S6 says it is the MaxText training default, but neither names TPU v4; attn is applied to this chip on that basis. It decides whether attention scores round-trip through HBM. Replace with [none] when modelling plain XLA without the Pallas kernel, or with a Google statement listing the TPU generations the kernel supports."

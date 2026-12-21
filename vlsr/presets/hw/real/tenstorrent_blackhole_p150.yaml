@@ -877,12 +877,12 @@ fusion:
   # Q[S20]: "Causal scaled dot product attention. is_causal defaults to true and is mutually exclusive with attn_mask, so pass is_causal=False when supplying a mask. The implementation is FlashAttention-2."
   # Q[S21]: "Single-chip SDPA utilization (local_seq == total_seq, arch=blackhole)."
   # Q[S21]: "tt_back = ttnn.transformer.scaled_dot_product_attention("
-  patterns: [attn]
+  patterns: [attn, attention]   # attention: kind of the model builder's L<i>.attention groups; attn: hand-written IR
   # Memory traffic overlaps compute inside TT-Metalium's FlashAttention kernel (documented on Wormhole, S23):
   # Q[S23]: "These RISCs operate concurrently, enabling native pipelining and data movement/compute overlap within a Tensix."
   # Q[S23]: "Within a single Tensix, the pipeline diagram of asynchronous data movement and compute in the FlashAttention op. Q, K, and V chunks are double-buffered in L1."
   # Q[S19 p.27]: "Optimize data movement and compute overlap directly"
-  overlap: {attn: true}
+  overlap: {attn: true, attention: true}
   source: "S20 (ttnn.transformer.scaled_dot_product_attention = FlashAttention-2), S21 (Tenstorrent's Blackhole nightly SDPA test), S23 (FlashAttention kernel overlaps data movement and compute, Wormhole), S19 p.27"
   assumptions:
     overlap: "S23 documents the overlapped, double-buffered FlashAttention kernel on Wormhole; for Blackhole it rests on the same TT-Metalium kernel structure (S19: per-core data movement kernels with asynchronous reads and writes, and overlap of data movement and compute as a design goal) and the same op (S20, S21). Replace with a Blackhole SDPA profile showing reader, compute and writer kernels running concurrently."

@@ -276,24 +276,53 @@ def _submit(state: State, resolved_yaml: str, cfg, thermal_mode: str, **flags) -
     return state.engine.submit(E.cache_key(resolved_yaml, thermal_mode), cfg, thermal_mode, **flags)
 
 
-async def evaluate_config(state: State, req: EvaluateRequest) -> Dict[str, Any]:
-    if req.thermal_mode not in E.THERMAL_MODES:
-        raise E.ConfigError(f"thermal_mode must be one of {E.THERMAL_MODES}")
-    started = time.perf_counter()
-    config, resolved, filled, resolved_yaml, cfg = _prepare(state, req.config_yaml)
+def _submit_perturbations(state: State, resolved, thermal_mode: str) -> List[Any]:
+    perturbed = []
+    for path, value, note in E.perturbations(resolved):
+        variant = E.with_value(resolved, path, value)
+        variant_yaml = E.dump_yaml(variant)
+        try:
+            variant_cfg = E.evaluation_config(variant, hosted=state.hosted, local_dir=state.presets_dir)
+        except E.ConfigError:
+            continue
+        perturbed.append((path, note, _submit(state, variant_yaml, variant_cfg, thermal_mode)))
+    return perturbed
+
+
+def _launch_evaluation(state: State, req: EvaluateRequest):
+    """Parse, resolve and submit one evaluation (and its sensitivity variants).
+
+    This is synchronous CPU work (YAML parsing, preset resolution, and on a cache upgrade the memory table and
+    floorplan rendering inside ``Engine.submit``), so callers run it off the event loop.
+    """
+    _, resolved, filled, resolved_yaml, cfg = _prepare(state, req.config_yaml)
     key = E.cache_key(resolved_yaml, req.thermal_mode)
     main = _submit(state, resolved_yaml, cfg, req.thermal_mode, memory_table=req.include_memory_table,
                    floorplan=req.include_floorplan)
-    perturbed = []
-    if req.include_sensitivity:
-        for path, value, note in E.perturbations(resolved):
-            variant = E.with_value(resolved, path, value)
-            variant_yaml = E.dump_yaml(variant)
-            try:
-                variant_cfg = E.evaluation_config(variant, hosted=state.hosted, local_dir=state.presets_dir)
-            except E.ConfigError:
-                continue
-            perturbed.append((path, note, _submit(state, variant_yaml, variant_cfg, req.thermal_mode)))
+    perturbed = _submit_perturbations(state, resolved, req.thermal_mode) if req.include_sensitivity else []
+    return resolved, filled, key, main, perturbed
+
+
+def _previous_resolved(previous_config_yaml: Optional[str]):
+    if not previous_config_yaml:
+        return None
+    try:
+        return E.resolve(E.parse_config(previous_config_yaml))[0]
+    except E.ConfigError:
+        return None
+
+
+async def evaluate_config(state: State, req: EvaluateRequest) -> Dict[str, Any]:
+    """Evaluate one request without blocking the event loop.
+
+    Preparation, submission and response building run in worker threads (``asyncio.to_thread``) and the
+    evaluation itself in the engine's pool, so ``/api/ui/status`` and ``/api/ui/command`` stay responsive while a
+    frontier of evaluations is in flight.
+    """
+    if req.thermal_mode not in E.THERMAL_MODES:
+        raise E.ConfigError(f"thermal_mode must be one of {E.THERMAL_MODES}")
+    started = time.perf_counter()
+    resolved, filled, key, main, perturbed = await asyncio.to_thread(_launch_evaluation, state, req)
     summary = await _await(main, state.eval_timeout)
     sensitivity: Dict[str, Any] = {}
     if summary.get("feasible") is not False:
@@ -308,14 +337,13 @@ async def evaluate_config(state: State, req: EvaluateRequest) -> Dict[str, Any]:
     else:
         for _, _, future in perturbed:
             future.cancel()
-    previous = None
-    if req.previous_config_yaml:
-        try:
-            previous = E.resolve(E.parse_config(req.previous_config_yaml))[0]
-        except E.ConfigError:
-            previous = None
-    response = build_response(summary, resolved, filled, req.field_origins, sensitivity, req.thermal_mode,
+
+    def respond():
+        previous = _previous_resolved(req.previous_config_yaml)
+        return build_response(summary, resolved, filled, req.field_origins, sensitivity, req.thermal_mode,
                               key, previous)
+
+    response = await asyncio.to_thread(respond)
     response["elapsed_ms"] = int((time.perf_counter() - started) * 1000)
     return response
 
@@ -360,7 +388,8 @@ def build_response(summary, resolved, filled, field_origins, sensitivity, therma
             "tokens_per_s", "j_per_token", "power_w", "power_on_die_w", "power_density_w_mm2", "step_time_s",
             "throttle_factor", "chips", "batch", "seq_len", "phase", "time_by_component", "thermal",
             "cost_usd", "metrics_scope", "evidence_status", "warnings", "diagnostics", "memory_residency",
-            "logic", "dies", "memory", "has_floorplan", "floorplan_geometry", "network_topology")} | {
+            "logic", "dies", "package_area_mm2", "memory", "has_floorplan", "floorplan_geometry",
+            "network_topology")} | {
             "snapshot": E.design_snapshot(summary),
             "cost_basis": "Installed hardware cost amortized over 3 years at full utilization plus "
                           "electricity at USD 0.10/kWh; an estimate for comparing designs.",
@@ -420,7 +449,8 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
 
     @app.get("/api/presets")
     async def presets():
-        return {"hardware_presets": E.hardware_presets(), "local_presets": _local_presets(state),
+        hardware = await asyncio.to_thread(E.hardware_presets)
+        return {"hardware_presets": hardware, "local_presets": _local_presets(state),
                 "models": E.model_list(), "starter_scenes": STARTER_SCENES}
 
     @app.get("/api/ui/events")
@@ -473,18 +503,13 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
     async def sensitivity_endpoint(req: EvaluateRequest):
         if req.thermal_mode not in E.THERMAL_MODES:
             raise E.ConfigError(f"thermal_mode must be one of {E.THERMAL_MODES}")
-        _, resolved, filled, resolved_yaml, cfg = _prepare(state, req.config_yaml)
-        key = E.cache_key(resolved_yaml, req.thermal_mode)
-        main = _submit(state, resolved_yaml, cfg, req.thermal_mode)
-        perturbed = []
-        for path, value, note in E.perturbations(resolved):
-            variant = E.with_value(resolved, path, value)
-            variant_yaml = E.dump_yaml(variant)
-            try:
-                variant_cfg = E.evaluation_config(variant, hosted=state.hosted, local_dir=state.presets_dir)
-            except E.ConfigError:
-                continue
-            perturbed.append((path, note, _submit(state, variant_yaml, variant_cfg, req.thermal_mode)))
+        def launch():
+            _, resolved, filled, resolved_yaml, cfg = _prepare(state, req.config_yaml)
+            main = _submit(state, resolved_yaml, cfg, req.thermal_mode)
+            perturbed = _submit_perturbations(state, resolved, req.thermal_mode)
+            return resolved, filled, E.cache_key(resolved_yaml, req.thermal_mode), main, perturbed
+
+        resolved, filled, key, main, perturbed = await asyncio.to_thread(launch)
         summary = await _await(main, state.eval_timeout)
         sensitivity: Dict[str, Any] = {}
         if summary.get("feasible") is not False:
@@ -511,7 +536,8 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
     async def api_frontier(req: FrontierRequest) -> JSONResponse:
         chip_ids = req.chips or [c["id"] for c in DEFAULT_FRONTIER_CHIPS]
         batches = [int(b) for b in req.batches[:6]]
-        preset_map = {p["id"]: p for p in E.hardware_presets()}
+        # Reading the presets is synchronous file and YAML work (cached after the first call); keep it off the loop.
+        preset_map = {p["id"]: p for p in await asyncio.to_thread(E.hardware_presets)}
         default_map = {c["id"]: c for c in DEFAULT_FRONTIER_CHIPS}
 
         # Build (chip_id, chip_name, chip_short, batch, config_yaml) tasks
@@ -768,7 +794,7 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
     async def verify(req: VerifyRequest):
         backend = req.backend.lower()
         try:
-            config, resolved, filled, resolved_yaml, cfg = _prepare(state, req.config_yaml)
+            config, resolved, filled, resolved_yaml, cfg = await asyncio.to_thread(_prepare, state, req.config_yaml)
         except E.ConfigError as error:
             return _error(400, str(error))
         available = state.backends()
@@ -795,8 +821,9 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
             thermal = "full" if backend == "hotspot" else "fast"
             if backend == "accelforge":
                 run_cfg = E.with_value(cfg, "options.mapper", "accelforge")
-            future = _submit(state, E.dump_yaml(run_cfg) if backend == "accelforge" else resolved_yaml, run_cfg,
-                             thermal, memory_table=True, floorplan=True)
+            future = await asyncio.to_thread(
+                _submit, state, E.dump_yaml(run_cfg) if backend == "accelforge" else resolved_yaml, run_cfg,
+                thermal, memory_table=True, floorplan=True)
             started = time.perf_counter()
             limit = state.request_timeout * 5 if hosted else state.eval_timeout
             while not future.done():
@@ -813,8 +840,8 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
             except Exception as error:
                 yield event({"stage": "error", "ok": False, "message": f"{type(error).__name__}: {error}"})
                 return
-            result = build_response(summary, resolved, filled, {}, {}, thermal,
-                                    E.cache_key(resolved_yaml, thermal))
+            result = await asyncio.to_thread(build_response, summary, resolved, filled, {}, {}, thermal,
+                                             E.cache_key(resolved_yaml, thermal))
             yield event({"stage": "done", "ok": True, "result": result})
 
         return StreamingResponse(stream(), media_type="text/event-stream",

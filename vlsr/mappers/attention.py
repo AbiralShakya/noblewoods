@@ -132,9 +132,15 @@ def bind_attention(ops):
     if score_read.read_bytes != score.write_bytes or prob_read.read_bytes != prob.write_bytes:
         return None
     classes = sm.vector_ops
+    # Normalization is a divide per score (div == pairs, mul == 0 or one score-scale multiply per score), or one
+    # reciprocal per query row plus the score scale and normalization multiplies (div == rows, mul == 2 * pairs).
+    # A per-row reciprocal with mul == pairs is rejected: one multiply per score cannot be both the scale and the
+    # normalization, so that form is ambiguous with "scale but no normalization".
+    divide_per_score = classes.get("div") == pairs and classes.get("mul", 0) in (0, pairs)
+    reciprocal_per_row = classes.get("div") == queries * heads and classes.get("mul") == 2 * pairs
     if (set(classes) - {"compare", "reduce", "add", "exp", "div", "mul", "convert"}
-            or any(classes.get(cls) != pairs for cls in ("compare", "reduce", "add", "exp", "div"))
-            or classes.get("mul", 0) not in (0, pairs)):
+            or any(classes.get(cls) != pairs for cls in ("compare", "reduce", "add", "exp"))
+            or not (divide_per_score or reciprocal_per_row)):
         return None
     working_fmt = mask.working_fmt or sm.compute_fmt
     conversions = sum(tensor.fmt != working_fmt for tensor in (score.tensor, prob.tensor))

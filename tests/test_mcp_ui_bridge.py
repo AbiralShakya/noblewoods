@@ -203,3 +203,135 @@ class TestAutoSync:
         server.server_close()
         assert result["ok"] is True
         assert result.get("ui_sync", {}).get("synced") is True
+
+
+# ---- MCP summaries: PP > 1 keys, power/energy scope, structured refusals, inspect nulls ----
+
+def _strict_json(value):
+    return json.loads(json.dumps(value, allow_nan=False))
+
+
+class TestSummaryKeys:
+    def test_pipelined_result_maps_onto_single_rank_keys(self):
+        # Shape of evaluate_routed_call / evaluate_pipeline output: no per-rank power, system ledger under
+        # energy_by_component_j, critical path seconds in constraints, workload shape under "workload".
+        result = {
+            "kind": "inference",
+            "hardware": {"name": "fabric_sram_mesh"},
+            "workload": {"phase": "decode", "batch": 1, "context": 1024, "active_ranks": 8, "installed_ranks": 256,
+                         "parallelism": {"tp": 4, "pp": 2, "dp": 1, "ep": 1, "microbatches": 1}},
+            "results": {"feasible": True, "step_time_s": 0.01, "tokens_per_step_system": 1,
+                        "system_energy_j": 4.0, "tokens_per_s": 100.0, "tokens_per_j": 0.25,
+                        "energy_by_component_j": {"compute:mxu": 3.0, "static:leakage": 1.0},
+                        "energy_scope": "assigned ranks over the request",
+                        "pipeline": {"pp": 2}},
+            "constraints": {"critical_path_seconds": {"compute:mxu": 0.008, "link:mesh": 0.002},
+                            "infeasibility_reasons": [], "warnings": ["w"], "clock_limited_by": []},
+        }
+        out = mcp_server._summary(result)
+        assert out["phase"] == "decode" and out["batch"] == 1 and out["seq_len"] == 1024 and out["chips"] == 8
+        assert out["parallelism"]["pp"] == 2
+        assert out["energy_by_component"] == {"compute:mxu": 3.0, "static:leakage": 1.0}
+        assert out["time_by_component"] == {"compute:mxu": 0.008, "link:mesh": 0.002}
+        assert out["j_per_token"] == pytest.approx(4.0)
+        assert out["system_power_w"] == pytest.approx(400.0)
+        assert out["power_w"] == pytest.approx(50.0)          # mean over the 8 active ranks
+        assert "mean per active rank" in out["power_scope"]
+        assert out["energy_scope"] == "assigned ranks over the request"
+        assert out["installed_chips"] == 256
+        assert out["warnings"] == ["w"]
+        _strict_json(out)
+
+    def test_single_rank_result_reports_system_power_and_scope(self):
+        result = {
+            "kind": "inference", "hardware": {"name": "fabric_hbm"},
+            "comparison_scope": {"energy_boundary": "Model-priced dynamic and idle energy of the active ranks."},
+            "results": {"feasible": True, "chips": 4, "power_w": 100.0, "j_per_token": 2.0,
+                        "tokens_per_step_system": 8, "step_time_s": 0.1,
+                        "time_by_component": {"compute": 0.1}, "energy_by_component": {"compute": 1.0},
+                        "thermal_detail": {"installed_idle": {"installed_rank_slots": 8, "power_w": 40.0}}},
+        }
+        out = mcp_server._summary(result)
+        assert out["power_w"] == 100.0
+        assert out["system_power_w"] == pytest.approx(160.0)       # J/token x tokens per step / step time
+        assert out["installed_idle_w"] == 40.0 and out["installed_chips"] == 8
+        assert out["power_scope"].startswith("per active rank")
+        assert out["energy_scope"].startswith("Model-priced")
+
+    def test_infeasible_single_rank_result_still_reports_system_power(self):
+        result = {"kind": "inference",
+                  "results": {"feasible": False, "chips": 2, "power_w": 50.0, "j_per_token": None,
+                              "thermal_detail": {"installed_idle": {"installed_rank_slots": 4, "power_w": 10.0}}}}
+        out = mcp_server._summary(result)
+        assert out["system_power_w"] == pytest.approx(110.0)
+        assert out["power_w"] == 50.0
+
+    def test_non_finite_power_is_not_propagated(self):
+        out = _strict_json(mcp_server._json_safe(mcp_server._summary(
+            {"kind": "design", "results": {"feasible": True, "power_w": float("nan")}})))
+        assert out["power_w"] is None and "system_power_w" not in out
+
+
+class TestStructuredRefusals:
+    TEXT = "hardware: {extends: fabric_hbm}\nworkload: {model: llama3_2_1b, batch: 1}\n"
+
+    def _design(self, monkeypatch, error):
+        import vlsr.design
+
+        def refuse(*args, **kwargs):
+            raise error
+        monkeypatch.setattr(vlsr.design, "evaluate_config", refuse)
+        monkeypatch.setattr(mcp_server, "_push_to_ui", lambda payload: {"synced": False})
+        return _strict_json(mcp_server.vlsr_design(self.TEXT))
+
+    def test_capacity_error_is_an_infeasible_answer(self, monkeypatch):
+        from vlsr.mappers.base import CapacityError
+
+        answer = self._design(monkeypatch, CapacityError("weights exceed 'hbm' capacity", tensor="w",
+                                                         required_resident_bytes=1e12, eligible_tiers=("hbm",)))
+        assert answer["ok"] is True and answer["feasible"] is False and answer["status"] == "infeasible"
+        assert answer["infeasibility_reasons"] == ["weights exceed 'hbm' capacity"]
+        assert answer["error_type"] == "CapacityError" and answer["eligible_tiers"] == ["hbm"]
+
+    def test_process_capability_error_is_unavailable(self, monkeypatch):
+        from vlsr.process_nodes import ProcessCapabilityError
+
+        answer = self._design(monkeypatch, ProcessCapabilityError("tech.node", "no SRAM macro at 3 nm"))
+        assert answer["ok"] is True and answer["feasible"] is None and answer["status"] == "unavailable"
+        assert answer["field"] == "tech.node" and answer["reason"] == "no SRAM macro at 3 nm"
+
+    def test_missing_characterization_is_unavailable(self, monkeypatch):
+        from vlsr.mappers.base import MemoryCharacterizationError
+
+        answer = self._design(monkeypatch, MemoryCharacterizationError("memory.hbm: give random_access_efficiency"))
+        assert answer["ok"] is True and answer["feasible"] is None and answer["status"] == "unavailable"
+        assert "random_access_efficiency" in answer["reason"]
+
+    def test_other_evaluator_errors_stay_errors(self, monkeypatch):
+        answer = self._design(monkeypatch, ValueError("workload.batch must be positive"))
+        assert answer["ok"] is False and "must be positive" in answer["error"]["message"]
+
+
+class TestInspectNulls:
+    def test_unstated_zero_area_and_leakage_become_null(self):
+        rows = [{"name": "mxu", "area_mm2": 0.0, "leakage_w": 0.0},
+                {"name": "vpu", "area_mm2": 12.5, "leakage_w": 0.0}]
+        declared = [{"name": "mxu"}, {"name": "vpu", "area_mm2": 12.5, "leakage_w": 0}]
+        cleaned = mcp_server._unstated_as_null(rows, declared)
+        assert cleaned[0]["area_mm2"] is None and cleaned[0]["leakage_w"] is None
+        assert cleaned[1]["area_mm2"] == 12.5 and cleaned[1]["leakage_w"] == 0.0      # a stated 0 is kept
+        assert rows[0]["area_mm2"] == 0.0                                             # input untouched
+        by_name = mcp_server._unstated_as_null({"hbm": {"area_mm2": 0.0}}, None)
+        assert by_name["hbm"]["area_mm2"] is None
+
+    @pytest.mark.parametrize("preset, area", [("amd_mi300x", 880), ("nvidia_b200", 1600)])
+    def test_rate_preset_reports_name_and_package_area(self, preset, area):
+        answer = _strict_json(mcp_server.vlsr_validate_and_inspect("hardware: {extends: %s}\n" % preset))
+        assert answer["ok"] is True, answer
+        assert answer["hardware"]
+        assert answer["package_area_mm2"] == area
+
+    def test_instructions_carry_the_configuration_schema(self):
+        for text in (mcp_server.INSTRUCTIONS, mcp_server.vlsr_design.__doc__, mcp_server.vlsr_sweep.__doc__):
+            assert "hardware: {extends:" in text
+            assert "parallelism: {tp:" in text and "precision: {weights:" in text

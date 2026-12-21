@@ -632,3 +632,80 @@ def test_preset_defaults_respect_2d_mesh_bounds(client):
     assert ev.json()["feasible"] is True
 
 
+# ---------------------------------------------------------------------------------------------------------------
+# Die area fallback, preset cache and event-loop responsiveness
+# ---------------------------------------------------------------------------------------------------------------
+
+def test_die_area_falls_back_to_declared_package_area():
+    # Dies and a thermal area win when present.
+    assert ui_engine.die_area({"dies": [{"role": "logic", "area_mm2": 400, "count": 2}],
+                               "package_area_mm2": 880}) == 800
+    assert ui_engine.die_area({"dies": [], "thermal": {"area_mm2": 500}, "package_area_mm2": 880}) == 500
+    # Rate presets state only package.area_mm2 (MI300X 880, B200 1600).
+    assert ui_engine.die_area({"dies": [], "thermal": {}, "package_area_mm2": 880}) == 880
+    assert ui_engine.die_area({"hardware": {"package": {"area_mm2": 1600}}}) == 1600
+    assert ui_engine.die_area({"dies": [], "evidence": {"package.area_mm2": {"value": 1600}}}) == 1600
+    # Nothing declared: no fabricated area.
+    assert ui_engine.die_area({"dies": [], "thermal": {}}) is None
+    assert ui_engine.die_area({"dies": [], "thermal": {"area_mm2": None}, "package_area_mm2": 0}) is None
+    assert ui_engine._package_area({"package": {"area_mm2": 880}}) == 880
+    assert ui_engine._package_area({"package": {}}) is None
+
+
+def test_hardware_presets_are_cached_until_a_preset_file_changes(tmp_path, monkeypatch):
+    preset = tmp_path / "fabric_probe.yaml"
+    preset.write_text("name: fabric_probe\nsource: First probe. More text.\n")
+    monkeypatch.setattr(ui_engine, "_PRESETS_ROOT", tmp_path)
+    ui_engine.clear_hardware_presets_cache()
+    first = ui_engine.hardware_presets()
+    assert [row["id"] for row in first] == ["fabric_probe"] and first[0]["summary"] == "First probe."
+
+    calls = []
+    real_meta = ui_engine._preset_meta
+    monkeypatch.setattr(ui_engine, "_preset_meta", lambda *a, **k: calls.append(a) or real_meta(*a, **k))
+    first[0]["summary"] = "mutated by a caller"
+    again = ui_engine.hardware_presets()
+    assert calls == [] and again[0]["summary"] == "First probe."          # served from the cache, unmutated
+
+    preset.write_text("name: fabric_probe\nsource: Second probe, now longer. More text.\n")
+    changed = ui_engine.hardware_presets()
+    assert len(calls) == 1 and changed[0]["summary"] == "Second probe, now longer."
+    ui_engine.clear_hardware_presets_cache()
+
+
+def test_ui_status_stays_responsive_while_an_evaluation_is_prepared(engine, tmp_path, monkeypatch):
+    """Synchronous preparation runs off the event loop, so the bridge endpoints answer meanwhile."""
+    import threading
+    import time
+
+    from vlsr import ui_server
+
+    entered, release = threading.Event(), threading.Event()
+
+    def slow_prepare(state, config_yaml):
+        entered.set()
+        release.wait(timeout=10)
+        raise ui_engine.ConfigError("slow preparation finished")
+    monkeypatch.setattr(ui_server, "_prepare", slow_prepare)
+
+    app = create_app(hosted=False, engine=engine, presets_dir=tmp_path, static_dir=tmp_path)
+    with TestClient(app) as c:
+        outcome = {}
+        worker = threading.Thread(target=lambda: outcome.update(
+            r=c.post("/api/evaluate", json={"config_yaml": LLAMA_HBM, "include_sensitivity": False})))
+        worker.start()
+        try:
+            assert entered.wait(timeout=10), "evaluation never started"
+            started = time.perf_counter()
+            status = c.get("/api/ui/status")
+            command = c.post("/api/ui/command", json={"action": "compare", "chips": ["fabric_hbm"]})
+            elapsed = time.perf_counter() - started
+            assert status.status_code == 200 and command.status_code == 200
+            assert not outcome, "the evaluation should still be blocked"
+            assert elapsed < 5
+        finally:
+            release.set()
+            worker.join(timeout=10)
+    assert outcome["r"].status_code == 400 and "slow preparation" in outcome["r"].json()["error"]
+
+

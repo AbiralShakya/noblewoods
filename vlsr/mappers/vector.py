@@ -300,8 +300,13 @@ def vector_candidates(op, routes, hw, homes, budgets, constraint=None, addressed
         outputs = [op.accesses[a.index] for a in op.vector_accesses if a.direction == "write"]
         if (len(inputs) == len(outputs) == 1 and outputs[0].tensor.fmt != op.compute_fmt):
             expected["convert"] = points
+        # Or normalize with one reciprocal per row plus a scale and a normalization multiply per point. One
+        # multiply per point with a per-row reciprocal is ambiguous (scale without normalization) and rejected,
+        # matching mappers.attention.bind_attention.
+        reciprocal = {**expected, "div": op.m * op.count, "mul": 2 * points}
         if (reduction is None or reduction.working_fmt not in (None, op.compute_fmt)
-            or op.vector_ops != expected or [(o[3], o[4]) for o in operands] != [("mn", "read"), ("mn", "write")]
+            or op.vector_ops not in (expected, reciprocal)
+            or [(o[3], o[4]) for o in operands] != [("mn", "read"), ("mn", "write")]
             or inputs[0].tensor.fmt != op.compute_fmt):
             return (), "standalone softmax needs complete declared rows with typed max, exp, sum, normalization and cast"
     elif not (row_copy or row_reduce or tree_reduce or rotary) and (
@@ -660,6 +665,11 @@ def _plan(op, routes, operands, shapes, tile_m, tile_n, order, banks, workspace,
         finish = (("State", width, "m", "read"),) + tuple(shape for shape in shapes if shape[2] == "m")
     tree_carry = tree and any(projection == "m" and verb == "read" for _, _, _, projection, verb, _ in operands)
     scaled = op.vector_schedule == "softmax" and "mul" in op.vector_ops
+    if op.vector_schedule == "softmax":
+        # vector_candidates admits a divide per point, or one reciprocal per row with mul = 2 per point.
+        softmax_points = (sum(mask_widths) if mask_widths else op.m * op.n) * op.count
+        row_reciprocal = op.vector_ops.get("div") != softmax_points
+        muls_per_point = op.vector_ops.get("mul", 0) / softmax_points
     reread_input = workspace is not None and not (scaled or row_result)
     scratch_names = {}
     if workspace is not None:
@@ -743,6 +753,10 @@ def _plan(op, routes, operands, shapes, tile_m, tile_n, order, banks, workspace,
                         if unit.name in bank_phases and cls in ("compare", "reduce"):
                             # Each row combines its pairs at successive levels and updates its seeded state once.
                             cycles += sum(class_cycles(cls, pairs) for pairs in levels) + class_cycles(cls, m)
+                        elif cls == "div" and row_reciprocal:
+                            cycles += class_cycles(cls, m)        # one reciprocal per complete row in the panel
+                        elif cls == "mul":
+                            cycles += class_cycles(cls, points * muls_per_point)
                         else:
                             cycles += class_cycles(cls, points)
                 elif op.vector_schedule == "row_reduce":

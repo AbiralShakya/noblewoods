@@ -240,14 +240,106 @@ def _set_path(data: Dict[str, Any], path: str, value: Any) -> None:
 
 # Outputs
 
+def _finite(value: Any) -> Optional[float]:
+    """The value as a float when it is a finite real number, else None."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    value = float(value)
+    return value if math.isfinite(value) else None
+
+
+def _dict(value: Any) -> Dict[str, Any]:
+    return value if isinstance(value, dict) else {}
+
+
 def _summary(result: Dict[str, Any]) -> Dict[str, Any]:
-    metrics = result.get("results")
-    metrics = metrics if isinstance(metrics, dict) else {}
+    """Headline metrics of one evaluation, with the same keys for single-rank and pipelined (PP > 1) runs.
+
+    A pipelined run publishes system totals (``system_energy_j``, ``energy_by_component_j``, the critical-path
+    seconds in its constraints and the workload shape under ``workload``); they are mapped onto the single-rank
+    keys here. ``power_w`` is always per active rank and ``system_power_w`` the installed system's draw, with
+    ``power_scope`` / ``energy_scope`` saying which boundary each covers, so ``power_w`` reconciles with
+    ``j_per_token``: ``system_power_w * step_time_s / tokens_per_step_system == j_per_token``.
+    """
+    metrics = _dict(result.get("results"))
+    workload = _dict(result.get("workload"))
+    constraints = _dict(result.get("constraints"))
+    thermal = _dict(metrics.get("thermal_detail"))
     out = {key: metrics[key] for key in _SUMMARY_KEYS if key in metrics}
     hardware = result.get("hardware")
     out["kind"] = result.get("kind")
     if isinstance(hardware, dict) and hardware.get("name"):
         out["hardware"] = hardware["name"]
+
+    # Workload shape: pipelined results carry it under "workload" rather than in the metrics.
+    for key, source in (("phase", "phase"), ("batch", "batch"), ("seq_len", "context")):
+        if out.get(key) is None and workload.get(source) is not None:
+            out[key] = workload[source]
+    if out.get("chips") is None and workload.get("active_ranks") is not None:
+        out["chips"] = workload["active_ranks"]
+    parallelism = _dict(workload.get("parallelism")) or _dict(metrics.get("parallelism"))
+    pp = parallelism.get("pp") if isinstance(parallelism.get("pp"), int) else None
+    if parallelism:
+        out["parallelism"] = {key: parallelism[key] for key in ("tp", "pp", "dp", "ep") if key in parallelism}
+    for key in ("infeasibility_reasons", "warnings", "clock_limited_by"):
+        if key not in out and key in constraints:
+            out[key] = constraints[key]
+
+    # Time and energy breakdowns: a pipelined run reports the system ledger under other names.
+    if out.get("energy_by_component") is None and isinstance(metrics.get("energy_by_component_j"), dict):
+        out["energy_by_component"] = metrics["energy_by_component_j"]
+    if out.get("time_by_component") is None:
+        timing = constraints.get("critical_path_seconds") or constraints.get("work_time_seconds")
+        if isinstance(timing, dict):
+            out["time_by_component"] = timing
+    if "metric_coverage" not in out and isinstance(constraints.get("metric_coverage"), dict):
+        out["metric_coverage"] = constraints["metric_coverage"]
+
+    step = _finite(metrics.get("step_time_s"))
+    tokens = _finite(metrics.get("tokens_per_step_system"))
+    if tokens is not None:
+        out["tokens_per_step_system"] = tokens
+    tokens_per_j = _finite(metrics.get("tokens_per_j"))
+    if out.get("j_per_token") is None and tokens_per_j:
+        out["j_per_token"] = 1.0 / tokens_per_j
+
+    # Installed-system power: stated, else the system energy over the step, else J/token times the token rate.
+    system_power = _finite(metrics.get("system_power_w"))
+    system_energy = _finite(metrics.get("system_energy_j"))
+    if system_power is None and system_energy is not None and step:
+        system_power = system_energy / step
+    j_per_token = _finite(out.get("j_per_token"))
+    if system_power is None and j_per_token is not None and tokens and step:
+        system_power = j_per_token * tokens / step
+    idle = _dict(thermal.get("installed_idle"))
+    installed_idle_w = _finite(idle.get("power_w"))
+    installed_chips = idle.get("installed_rank_slots", workload.get("installed_ranks"))
+    active = out.get("chips") if isinstance(out.get("chips"), int) else None
+    power = _finite(out.get("power_w"))
+    if system_power is None and power is not None and active:
+        system_power = power * active + (installed_idle_w or 0.0)
+    pipelined = pp is not None and pp > 1 or "pipeline" in metrics and "power_w" not in metrics
+    if "power_w" not in metrics and system_power is not None and active:
+        # Pipelined runs publish no per-rank power; report the mean over the active ranks.
+        out["power_w"] = (system_power - (installed_idle_w or 0.0)) / active
+    if system_power is not None:
+        out["system_power_w"] = system_power
+    if installed_idle_w is not None:
+        out["installed_idle_w"] = installed_idle_w
+    if isinstance(installed_chips, int) and not isinstance(installed_chips, bool):
+        out["installed_chips"] = installed_chips
+
+    if "power_w" in out:
+        out["power_scope"] = (
+            "mean per active rank over the pipelined step (stages differ); system_power_w covers the system"
+            if pipelined and "power_w" not in metrics else
+            "per active rank (one chip), averaged over the step; system_power_w covers all installed chips")
+    stated = metrics.get("energy_scope") or _dict(result.get("comparison_scope")).get("energy_boundary")
+    if stated or "j_per_token" in out or "energy_by_component" in out:
+        out["energy_scope"] = stated or "system: all active ranks over the step"
+    if thermal.get("power_scope"):
+        out["thermal_power_scope"] = thermal["power_scope"]
+
     if metrics.get("dynamic_energy") is not None:
         out["dynamic_energy"] = metrics["dynamic_energy"]
     if result.get("option_overrides"):
@@ -256,19 +348,46 @@ def _summary(result: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def _evaluate(data: Dict[str, Any], root: Path) -> Dict[str, Any]:
+    """Evaluate one configuration. A design that cannot hold the workload, or that the evaluator cannot price
+    with the stated inputs, is an answer rather than an error: capacity and collective-feasibility refusals
+    come back as ``kind: infeasible``, process-capability and missing-characterization refusals as
+    ``kind: unavailable``. Malformed configurations still raise."""
     from vlsr.design import evaluate_config
+    from vlsr.mappers.base import CapacityError, MemoryCharacterizationError
+    from vlsr.network_collectives import BufferCapacityError, CollectiveFeasibilityError
     from vlsr.process_nodes import ProcessCapabilityError
 
     try:
         return evaluate_config(data, config_dir=root)
     except ProcessCapabilityError as error:
         return {"kind": "unavailable", "results": {"feasible": None},
-                "unavailable": {"field": error.field, "reason": error.reason}}
+                "unavailable": {"field": error.field, "reason": error.reason, "error_type": type(error).__name__}}
+    except MemoryCharacterizationError as error:
+        completion = getattr(error, "memory_completion", None)
+        return {"kind": "unavailable", "results": {"feasible": None},
+                "unavailable": {"field": None, "reason": str(error) or type(error).__name__,
+                                "error_type": type(error).__name__,
+                                **({"memory_completion": completion} if completion else {})}}
+    except (CapacityError, BufferCapacityError, CollectiveFeasibilityError) as error:
+        reason = str(error) or type(error).__name__
+        detail: Dict[str, Any] = {"error_type": type(error).__name__}
+        for key in ("tensor", "required_resident_bytes"):
+            if getattr(error, key, None) is not None:
+                detail[key] = getattr(error, key)
+        tiers = getattr(error, "eligible_tiers", None)
+        if tiers:
+            detail["eligible_tiers"] = list(tiers)
+        return {"kind": "infeasible", "results": {"feasible": False, "infeasibility_reasons": [reason]},
+                "infeasible": detail}
 
 
 def _design_answer(result: Dict[str, Any]) -> Dict[str, Any]:
     if result.get("kind") == "unavailable":
         return {"ok": True, "feasible": None, "status": "unavailable", **result["unavailable"]}
+    if result.get("kind") == "infeasible":
+        reasons = _dict(result.get("results")).get("infeasibility_reasons") or []
+        return {"ok": True, "feasible": False, "status": "infeasible", "kind": "infeasible",
+                "infeasibility_reasons": reasons, **_dict(result.get("infeasible"))}
     summary = _summary(result)
     feasible = summary.get("feasible")
     status = "feasible" if feasible else "infeasible" if feasible is False else "unverified"
@@ -331,23 +450,101 @@ def vlsr_validate_and_inspect(config_yaml: str, config_dir: Optional[str] = None
     data = _parse_config(config_yaml)
     root = _config_dir(config_dir)
     result = inspect_defaults(lambda: inspect_config(data, config_dir=root))
+    declared = _declared_hardware(data, root)
     out: Dict[str, Any] = {"ok": True, "valid": True}
     fabric = result.get("fabric")
-    if isinstance(fabric, dict):
-        out["hardware"] = fabric.get("name")
+    name = fabric.get("name") if isinstance(fabric, dict) else None
+    name = name or declared.get("name") or _hardware_reference(data)
+    if name:
+        out["hardware"] = name
     out.update({key: result[key] for key in _INSPECT_KEYS if key in result})
+    for section in ("compute", "memory"):
+        if section in out:
+            out[section] = _unstated_as_null(out[section], declared.get(section))
+    package = _dict(declared.get("package"))
+    area = _finite(package.get("area_mm2"))
+    out["package_area_mm2"] = area if area else None
     defaults = result.get("default_assumptions")
     if isinstance(defaults, dict):
         out["default_assumptions"] = sorted(defaults)
     return out
 
 
+_UNSTATED_ZERO_FIELDS = ("area_mm2", "leakage_w")
+
+
+def _hardware_reference(data: Dict[str, Any]) -> Optional[str]:
+    hardware = data.get("hardware")
+    if isinstance(hardware, str):
+        return hardware
+    mapping = _hardware_mapping(data)
+    if mapping is not None and isinstance(mapping.get("extends"), str):
+        return mapping["extends"]
+    return None
+
+
+def _declared_hardware(data: Dict[str, Any], root: Path) -> Dict[str, Any]:
+    """The configuration's hardware mapping with every ``extends`` resolved, or {} for serving graphs."""
+    if "pools" in data:
+        return {}
+    try:
+        from vlsr.design import _hardware_config
+
+        return _dict(_hardware_config(data, root))
+    except Exception:       # noqa: BLE001 (inspection already validated; this only refines the report)
+        return {}
+
+
+def _declared_rows(declared: Any) -> Dict[str, Dict[str, Any]]:
+    if isinstance(declared, list):
+        return {str(row["name"]): row for row in declared if isinstance(row, dict) and "name" in row}
+    if isinstance(declared, dict):
+        return {str(name): row for name, row in declared.items() if isinstance(row, dict)}
+    return {}
+
+
+def _unstated_as_null(rows: Any, declared: Any) -> Any:
+    """Report ``area_mm2`` / ``leakage_w`` as null where the hardware leaves them unstated.
+
+    The hardware model fills unstated values with 0.0; reported as 0 they read as a measured zero. A 0 the
+    configuration states explicitly is kept.
+    """
+    stated = _declared_rows(declared)
+
+    def clean(row: Any, name: Optional[str]) -> Any:
+        if not isinstance(row, dict):
+            return row
+        source = stated.get(str(name or row.get("name")), {})
+        row = dict(row)
+        for field in _UNSTATED_ZERO_FIELDS:
+            if field in row and (row[field] is None or row[field] == 0) and field not in source:
+                row[field] = None
+        return row
+
+    if isinstance(rows, list):
+        return [clean(row, None) for row in rows]
+    if isinstance(rows, dict):
+        return {name: clean(row, name) for name, row in rows.items()}
+    return rows
+
+
 @_guarded
 def vlsr_design(config_yaml: str, thermal_mode: str = "fast", config_dir: Optional[str] = None) -> Dict[str, Any]:
     """Evaluate a system and workload configuration (YAML text): throughput, energy, power and feasibility.
 
+    Configuration schema::
+
+        hardware: {extends: <preset from vlsr_list_presets>}
+        workload: {model: <HF id or path>, phase: prefill|decode, batch: <int>, context: <tokens>,
+          parallelism: {tp: <int>, pp: <int>}, precision: {weights: bf16, activations: bf16, kv_cache: bf16, compute: bf16}}
+
     ``thermal_mode``: ``fast`` uses the power-density screen (thermal.model w_per_mm2), ``hotspot`` requires
     the HotSpot junction model, ``as_configured`` keeps the configuration's own choice.
+
+    ``status`` is ``feasible``, ``infeasible`` (e.g. the model does not fit; see ``infeasibility_reasons``),
+    ``unverified``, or ``unavailable`` (the stated inputs cannot price the design; see ``reason``).
+    ``power_w`` is per active chip (``power_scope``); ``system_power_w`` and ``j_per_token`` cover the system
+    named by ``energy_scope``.
     """
     data = _parse_config(config_yaml)
     root = _config_dir(config_dir)
@@ -364,6 +561,12 @@ def vlsr_design(config_yaml: str, thermal_mode: str = "fast", config_dir: Option
 def vlsr_sweep(config_yaml: str, param: str, values: List[Any], thermal_mode: str = "fast",
                config_dir: Optional[str] = None) -> Dict[str, Any]:
     """Evaluate one configuration at each value of one setting (a dotted path such as workload.batch).
+
+    Configuration schema (as for vlsr_design)::
+
+        hardware: {extends: <preset from vlsr_list_presets>}
+        workload: {model: <HF id or path>, phase: prefill|decode, batch: <int>, context: <tokens>,
+          parallelism: {tp: <int>, pp: <int>}, precision: {weights: bf16, activations: bf16, kv_cache: bf16, compute: bf16}}
 
     List items in the path are addressed by index or by name, e.g. hardware.tiers.hbm.instances. Each point
     reports its own status; one failing point does not stop the others.
@@ -474,9 +677,20 @@ def _version() -> str:
         return "source"
 
 
+CONFIG_SCHEMA = (
+    "hardware: {extends: <preset from vlsr_list_presets>}\n"
+    "workload: {model: <HF id or path>, phase: prefill|decode, batch: <int>, context: <tokens>,\n"
+    "  parallelism: {tp: <int>, pp: <int>}, precision: {weights: bf16, activations: bf16, kv_cache: bf16, "
+    "compute: bf16}}"
+)
+
 INSTRUCTIONS = ("VLSR: time and energy of AI workloads on hardware described in YAML. Start with "
                 "vlsr_list_presets and vlsr_show_preset; give vlsr_design a configuration with hardware and "
-                "workload sections. Relative paths in a configuration resolve against config_dir. "
+                "workload sections, for example:\n" + CONFIG_SCHEMA + "\n"
+                "power_w is per active chip; system_power_w and j_per_token cover the system named by "
+                "energy_scope. A design that cannot hold the workload answers status 'infeasible'; one the "
+                "inputs cannot price answers status 'unavailable'. "
+                "Relative paths in a configuration resolve against config_dir. "
                 "Tool calls automatically update an open VLSR browser UI; use vlsr_show_in_ui to switch "
                 "comparisons, lenses, and inspector tabs.")
 
