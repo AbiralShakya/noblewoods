@@ -1,7 +1,7 @@
 import type { RefObject } from "react";
 import { ArrowUp, ChevronDown, Code2, Download, KeyRound, Paperclip, Pin, Share2, Terminal } from "lucide-react";
 import type { Health, PresetsResponse, Settings } from "../types";
-import { Button, Input, Select, UiPopover, cn } from "./ui/primitives";
+import { Button, Input, Select, UiPopover } from "./ui/primitives";
 
 interface TopBarProps {
   health: Health | null;
@@ -154,34 +154,16 @@ export function PromptBar(p: PromptBarProps) {
         </button>
       </form>
 
-      {/* Mode switch + active hardware/model selectors */}
+      {/* Clean breadcrumb + selectors when drilled into a single design */}
+      {p.view === "single" && (
       <div className="flex flex-wrap items-center justify-between gap-3 px-0.5 text-xs">
-        <div className="inline-flex gap-0.5 rounded-xl border-[1.5px] border-ink bg-canvas-subtle p-1 shadow-[2px_2px_0_#E4DACB]">
-          <button
-            type="button"
-            onClick={() => p.onChangeView("compare")}
-            className={cn(
-              "rounded-lg border px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-wide transition",
-              p.view === "compare"
-                ? "border-ink bg-surface text-rust shadow-[1.5px_1.5px_0_#1F1A17]"
-                : "border-transparent text-ink-muted hover:text-ink",
-            )}
-          >
-            Compare
-          </button>
-          <button
-            type="button"
-            onClick={() => p.onChangeView("single")}
-            className={cn(
-              "rounded-lg border px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-wide transition",
-              p.view === "single"
-                ? "border-ink bg-surface text-rust shadow-[1.5px_1.5px_0_#1F1A17]"
-                : "border-transparent text-ink-muted hover:text-ink",
-            )}
-          >
-            Inspect
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => p.onChangeView("compare")}
+          className="inline-flex items-center gap-1.5 rounded-lg border-[1.5px] border-ink bg-surface px-3 py-1.5 font-mono text-[11px] font-semibold uppercase tracking-wide text-ink shadow-[2px_2px_0_#E4DACB] transition hover:border-rust hover:text-rust"
+        >
+          ← All designs
+        </button>
 
         {p.showSelectors !== false && (
           <div className="flex flex-wrap items-center gap-2">
@@ -220,6 +202,7 @@ export function PromptBar(p: PromptBarProps) {
           </div>
         )}
       </div>
+      )}
     </section>
   );
 }

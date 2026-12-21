@@ -100,11 +100,11 @@ export function App() {
     return () => { alive = false; };
   }, [fModel, fPhase, fContext, customChip]);
 
-  const inspectFrontierChip = (pt: FrontierPoint) => {
+  const inspectFrontierChip = (pt: FrontierPoint, targetTab?: StageTab) => {
     setBaseYaml(pt.config_yaml);
     setOverrides([]);
     setSweepSpec({ param: "workload.batch", values: [1, 2, 4, 8, 16, 32, 64] });
-    setStageTab(pt.feasible ? "bottleneck" : "yaml");
+    setStageTab(pt.feasible ? (targetTab ?? "bottleneck") : "yaml");
     setView("single");
   };
 
@@ -491,31 +491,6 @@ export function App() {
 
         {view === "single" && (
           <>
-            {(frontierData?.series?.length ?? 0) > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="mr-1 font-mono text-[10px] font-bold uppercase tracking-wider text-ink-subtle">
-                  Compared set:
-                </span>
-                {frontierData!.series.map((s) => {
-                  const pt = s.points.find((x) => x.feasible) ?? s.points[0];
-                  const active = baseHw === s.id || baseYaml.includes(s.id);
-                  return (
-                    <button
-                      key={s.id}
-                      type="button"
-                      onClick={() => pt && inspectFrontierChip(pt)}
-                      className={`rounded-lg border-[1.5px] px-2.5 py-1 font-mono text-[10.5px] font-semibold uppercase tracking-wide transition ${
-                        active
-                          ? "border-ink bg-rust text-[#FAF7F2] shadow-[1.5px_1.5px_0_#1F1A17]"
-                          : "border-ink bg-surface text-ink shadow-[1.5px_1.5px_0_#E4DACB] hover:border-rust hover:text-rust"
-                      }`}
-                    >
-                      {s.short}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
             <BranchStrip alts={branches} onSwitch={switchBranch} />
             {result && result.feasible === false && (
               <RefusalBanner

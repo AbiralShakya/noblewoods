@@ -14,6 +14,7 @@ import type { FrontierPoint, FrontierResponse, FrontierSeries, ModelEntry } from
 import { fmtNum } from "../config";
 import { Card, cn } from "./ui/primitives";
 import { MiniHardware3D, type StageLens } from "./HardwareStage3D";
+import type { StageTab } from "./PrimaryStage";
 
 type YAxisKey = "tok_s_per_w" | "throughput_tps" | "tok_s_per_mm2";
 type CompareLens = "performance" | "side_by_side" | "area" | "power_thermal";
@@ -44,7 +45,7 @@ interface Props {
   onChangeModel: (m: string) => void;
   onChangePhase: (p: string) => void;
   onChangeContext: (c: number) => void;
-  onInspectChip: (pt: FrontierPoint) => void;
+  onInspectChip: (pt: FrontierPoint, targetTab?: StageTab) => void;
   customChipName: string | null;
   onClearCustom: () => void;
 }
@@ -349,10 +350,8 @@ export function FrontierView(p: Props) {
               const isHidden = hidden.has(s.id);
 
               return (
-                <button
+                <div
                   key={s.id}
-                  type="button"
-                  onClick={() => sum.firstPt && p.onInspectChip(sum.firstPt)}
                   onMouseEnter={() => setHoverChip(s.id)}
                   onMouseLeave={() => setHoverChip(null)}
                   className={cn(
@@ -363,37 +362,64 @@ export function FrontierView(p: Props) {
                       : "border-ink shadow-[3px_3px_0_#E4DACB] hover:border-rust",
                   )}
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: color }} />
-                      <span className="font-mono text-xs font-bold uppercase tracking-wide text-ink">{s.name}</span>
+                  <button
+                    type="button"
+                    onClick={() => sum.firstPt && p.onInspectChip(sum.firstPt, "bottleneck")}
+                    className="flex flex-col gap-2.5 text-left"
+                  >
+                    <div className="flex w-full items-start justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: color }} />
+                        <span className="font-mono text-xs font-bold uppercase tracking-wide text-ink group-hover:text-rust">{s.name}</span>
+                      </div>
+                      <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-rust" />
                     </div>
-                    <span className="inline-flex shrink-0 items-center gap-0.5 font-mono text-[10.5px] font-bold uppercase text-rust">
-                      3D <ArrowUpRight className="h-3.5 w-3.5" />
-                    </span>
-                  </div>
-
-                  <MiniHardware3D chipId={s.id} chipName={s.name} accent={isHover} />
+                    <MiniHardware3D chipId={s.id} chipName={s.name} accent={isHover} />
+                  </button>
 
                   {sum.feas.length > 0 ? (
                     <>
                       <div className="grid grid-cols-3 gap-2">
-                        <div className="rounded-lg border border-border-strong bg-canvas px-2 py-1.5">
+                        <button
+                          type="button"
+                          onClick={() => sum.firstPt && p.onInspectChip(sum.firstPt, "sweep")}
+                          className="rounded-lg border border-border-strong bg-canvas px-2 py-1.5 text-left transition hover:border-rust hover:bg-rust-soft/40"
+                        >
                           <div className="font-mono text-[9px] uppercase text-ink-subtle">Interactivity</div>
                           <div className="font-mono text-xs font-bold text-rust">{fmtNum(sum.bestInter?.interactivity_tps, 1)} t/s</div>
-                        </div>
-                        <div className="rounded-lg border border-border-strong bg-canvas px-2 py-1.5">
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => sum.firstPt && p.onInspectChip(sum.firstPt, "energy")}
+                          className="rounded-lg border border-border-strong bg-canvas px-2 py-1.5 text-left transition hover:border-rust hover:bg-rust-soft/40"
+                        >
                           <div className="font-mono text-[9px] uppercase text-ink-subtle">Efficiency</div>
                           <div className="font-mono text-xs font-bold text-ink">{fmtNum(sum.bestEff?.tok_s_per_w, 2)} /W</div>
-                        </div>
-                        <div className="rounded-lg border border-border-strong bg-canvas px-2 py-1.5">
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => sum.firstPt && p.onInspectChip(sum.firstPt, "sweep")}
+                          className="rounded-lg border border-border-strong bg-canvas px-2 py-1.5 text-left transition hover:border-rust hover:bg-rust-soft/40"
+                        >
                           <div className="font-mono text-[9px] uppercase text-ink-subtle">Max Tput</div>
                           <div className="font-mono text-xs font-bold text-ink">{fmtNum(sum.bestTps?.throughput_tps, 0)} t/s</div>
-                        </div>
+                        </button>
                       </div>
                       <div className="flex items-center justify-between gap-2 border-t border-dashed border-border-strong pt-2 font-mono text-[10.5px]">
-                        <span className="truncate text-ink-muted">{sum.bestInter?.binding_label ?? "—"}</span>
-                        <span className="shrink-0 text-ink-subtle">{fmtNum(sum.area, 0)} mm²</span>
+                        <button
+                          type="button"
+                          onClick={() => sum.firstPt && p.onInspectChip(sum.firstPt, "bottleneck")}
+                          className="truncate text-ink-muted hover:text-rust"
+                        >
+                          {sum.bestInter?.binding_label ?? "—"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => sum.firstPt && p.onInspectChip(sum.firstPt, "floorplan")}
+                          className="shrink-0 text-ink-subtle hover:text-rust"
+                        >
+                          {fmtNum(sum.area, 0)} mm²
+                        </button>
                       </div>
                     </>
                   ) : (
@@ -401,7 +427,7 @@ export function FrontierView(p: Props) {
                       Infeasible: {(s.points[0]?.refusal_reason ?? "Exceeds physical capacity").slice(0, 88)}
                     </div>
                   )}
-                </button>
+                </div>
               );
             })}
           </div>
@@ -491,7 +517,7 @@ export function FrontierView(p: Props) {
                     <span className="text-ink-muted">Limit: <strong className="text-ink">{side.sum.bestInter?.binding_label ?? "—"}</strong></span>
                     <button
                       type="button"
-                      onClick={() => side.sum.firstPt && p.onInspectChip(side.sum.firstPt)}
+                      onClick={() => side.sum.firstPt && p.onInspectChip(side.sum.firstPt, sbsLens)}
                       className="inline-flex items-center gap-0.5 font-bold uppercase text-rust hover:underline"
                     >
                       Open 3D <ArrowUpRight className="h-3.5 w-3.5" />
@@ -551,7 +577,7 @@ export function FrontierView(p: Props) {
                 </div>
                 <button
                   type="button"
-                  onClick={() => sum.firstPt && p.onInspectChip(sum.firstPt)}
+                  onClick={() => sum.firstPt && p.onInspectChip(sum.firstPt, "floorplan")}
                   className="mt-auto inline-flex items-center justify-end gap-0.5 font-mono text-[10.5px] font-bold uppercase text-rust hover:underline"
                 >
                   Inspect Floorplan <ArrowUpRight className="h-3.5 w-3.5" />
@@ -603,7 +629,7 @@ export function FrontierView(p: Props) {
                 </div>
                 <button
                   type="button"
-                  onClick={() => sum.firstPt && p.onInspectChip(sum.firstPt)}
+                  onClick={() => sum.firstPt && p.onInspectChip(sum.firstPt, "thermal")}
                   className="mt-auto inline-flex items-center justify-end gap-0.5 font-mono text-[10.5px] font-bold uppercase text-rust hover:underline"
                 >
                   Open HotSpot Thermal <ArrowUpRight className="h-3.5 w-3.5" />
