@@ -26,12 +26,69 @@ import math
 import sys
 import tempfile
 import threading
+import json as _json
+import os as _os
+import time as _time
+import urllib.error as _urllib_error
+import urllib.request as _urllib_request
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Mapping, Optional
 
 THERMAL_MODES = ("fast", "hotspot", "as_configured")
 MAX_SWEEP_POINTS = 32
 INSTALL_HINT = 'the MCP server needs the mcp extra: pip install "vlsr[mcp]"'
+
+# MCP → browser-UI bridge (best-effort, never fails a tool call)
+
+_ui_url_cache: Dict[str, Any] = {"url": None, "ts": 0.0}
+
+
+def _discover_ui_url() -> Optional[str]:
+    env = _os.environ.get("VLSR_UI_URL")
+    if env:
+        return env.rstrip("/")
+    try:
+        disco = Path.home() / ".vlsr" / "ui_server.json"
+        if disco.is_file():
+            info = _json.loads(disco.read_text(encoding="utf-8"))
+            url = info.get("url", "").rstrip("/")
+            if url:
+                return url
+    except Exception:
+        pass
+    for port in (8042, 8000):
+        candidate = f"http://127.0.0.1:{port}"
+        try:
+            req = _urllib_request.Request(f"{candidate}/api/ui/status", method="GET")
+            with _urllib_request.urlopen(req, timeout=0.5) as resp:
+                if resp.status == 200:
+                    return candidate
+        except Exception:
+            continue
+    return None
+
+
+def _push_to_ui(payload: Dict[str, Any]) -> Dict[str, Any]:
+    now = _time.monotonic()
+    url = _ui_url_cache.get("url")
+    if not url or now - _ui_url_cache.get("ts", 0) > 30:
+        url = _discover_ui_url()
+        _ui_url_cache["url"] = url
+        _ui_url_cache["ts"] = now
+    if not url:
+        return {"synced": False}
+    try:
+        body = _json.dumps(payload).encode("utf-8")
+        req = _urllib_request.Request(f"{url}/api/ui/command", data=body, method="POST",
+                                      headers={"Content-Type": "application/json"})
+        with _urllib_request.urlopen(req, timeout=0.5) as resp:
+            result = _json.loads(resp.read())
+        return {"synced": True, "url": url, "subscribers": result.get("subscribers", 0)}
+    except Exception:
+        _ui_url_cache["url"] = None
+        _ui_url_cache["ts"] = 0
+        return {"synced": False}
+
 
 # The evaluator keeps module-level state (caches, the last prefetch plan), so tool calls run one at a time.
 _LOCK = threading.Lock()
@@ -297,6 +354,9 @@ def vlsr_design(config_yaml: str, thermal_mode: str = "fast", config_dir: Option
     thermal = _apply_thermal_mode(data, thermal_mode)
     answer = _design_answer(_evaluate(data, root))
     answer["thermal_mode"] = thermal
+    sync = _push_to_ui({"action": "inspect", "config_yaml": config_yaml})
+    if sync["synced"]:
+        answer["ui_sync"] = sync
     return answer
 
 
@@ -325,7 +385,12 @@ def vlsr_sweep(config_yaml: str, param: str, values: List[Any], thermal_mode: st
         except Exception as error:      # noqa: BLE001 (one bad point is reported, the sweep continues)
             point = _error(error)
         points.append({"value": value, **point})
-    return {"ok": True, "param": param, "thermal_mode": thermal, "points": points}
+    answer = {"ok": True, "param": param, "thermal_mode": thermal, "points": points}
+    sync = _push_to_ui({"action": "inspect", "config_yaml": config_yaml, "stage_tab": "sweep",
+                         "sweep": {"param": param, "values": values}})
+    if sync["synced"]:
+        answer["ui_sync"] = sync
+    return answer
 
 
 @_guarded
@@ -343,11 +408,52 @@ def vlsr_floorplan_svg(config_yaml: str, config_dir: Optional[str] = None) -> Di
         path = Path(scratch) / "floorplan.svg"
         _floorplan_svg_result(path, result)
         svg = path.read_text(encoding="utf-8")
-    return {"ok": True, "svg": svg, "bytes": len(svg.encode("utf-8"))}
+    answer = {"ok": True, "svg": svg, "bytes": len(svg.encode("utf-8"))}
+    sync = _push_to_ui({"action": "inspect", "config_yaml": config_yaml, "stage_tab": "floorplan"})
+    if sync["synced"]:
+        answer["ui_sync"] = sync
+    return answer
+
+
+@_guarded
+def vlsr_show_in_ui(mode: str = "compare", chips: Optional[List[str]] = None,
+                    model: Optional[str] = None, phase: Optional[str] = None,
+                    context: Optional[int] = None, lens: Optional[str] = None,
+                    y_metric: Optional[str] = None, config_yaml: Optional[str] = None,
+                    stage_tab: Optional[str] = None, sweep_param: Optional[str] = None,
+                    sweep_values: Optional[List[Any]] = None,
+                    custom_chip_name: Optional[str] = None,
+                    custom_chip_yaml: Optional[str] = None) -> Dict[str, Any]:
+    """Push a command to the open VLSR browser UI: switch comparison view, inspector tab, or lens."""
+    if mode not in ("compare", "inspect"):
+        return _error(f"mode must be 'compare' or 'inspect', got {mode!r}", "ValueError")
+    payload: Dict[str, Any] = {"action": mode}
+    if config_yaml is not None:
+        payload["config_yaml"] = config_yaml
+    if stage_tab is not None:
+        payload["stage_tab"] = stage_tab
+    if sweep_param is not None and sweep_values:
+        payload["sweep"] = {"param": sweep_param, "values": sweep_values}
+    if chips:
+        payload["chips"] = chips
+    if model is not None:
+        payload["model"] = model
+    if phase is not None:
+        payload["phase"] = phase
+    if context is not None:
+        payload["context"] = context
+    if lens is not None:
+        payload["lens"] = lens
+    if y_metric is not None:
+        payload["y_metric"] = y_metric
+    if custom_chip_name and custom_chip_yaml:
+        payload["custom_chip"] = {"name": custom_chip_name, "yaml": custom_chip_yaml}
+    sync = _push_to_ui(payload)
+    return {"ok": True, "mode": mode, "ui_sync": sync}
 
 
 TOOLS = (vlsr_list_presets, vlsr_show_preset, vlsr_validate_and_inspect, vlsr_design, vlsr_sweep,
-         vlsr_floorplan_svg)
+         vlsr_floorplan_svg, vlsr_show_in_ui)
 
 
 def _server_class():
@@ -370,7 +476,9 @@ def _version() -> str:
 
 INSTRUCTIONS = ("VLSR: time and energy of AI workloads on hardware described in YAML. Start with "
                 "vlsr_list_presets and vlsr_show_preset; give vlsr_design a configuration with hardware and "
-                "workload sections. Relative paths in a configuration resolve against config_dir.")
+                "workload sections. Relative paths in a configuration resolve against config_dir. "
+                "Tool calls automatically update an open VLSR browser UI; use vlsr_show_in_ui to switch "
+                "comparisons, lenses, and inspector tabs.")
 
 
 def build_server():

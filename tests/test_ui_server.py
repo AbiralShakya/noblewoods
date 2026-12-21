@@ -612,3 +612,23 @@ def test_frontier_to_evaluate_cache_hit_and_sensitivity(client):
     assert sens["cache_key"] == ev["cache_key"]
     assert isinstance(sens.get("assumptions_card"), list) and len(sens["assumptions_card"]) > 0
 
+
+def test_preset_defaults_respect_2d_mesh_bounds(client):
+    """2D mesh presets like fabric_sram_mesh (16x16) must not advertise default_tp exceeding mesh width."""
+    r = client.get("/api/presets")
+    assert r.status_code == 200
+    presets = {p["id"]: p for p in r.json()["hardware_presets"]}
+    sram_mesh = presets["fabric_sram_mesh"]
+    assert sram_mesh["installed_chips"] == 256
+    assert sram_mesh["default_tp"] <= 16
+    assert sram_mesh["default_pp"] == 16
+    # Verify that the advertised default_tp/default_pp is feasible on llama3_2_1b without mesh-width error
+    wl = (
+        "hardware:\n  extends: fabric_sram_mesh\nworkload:\n  model: llama3_2_1b\n  phase: decode\n"
+        f"  batch: 1\n  context: 1024\n  parallelism:\n    tp: {sram_mesh['default_tp']}\n    pp: {sram_mesh['default_pp']}\n"
+    )
+    ev = client.post("/api/evaluate", json={"config_yaml": wl, "include_sensitivity": False, "include_floorplan": False, "include_memory_table": False})
+    assert ev.status_code == 200
+    assert ev.json()["feasible"] is True
+
+

@@ -380,7 +380,7 @@ def test_server_registers_the_six_tools_with_typed_inputs():
     tools = {tool.name: tool for tool in asyncio.run(mcp_server.build_server().list_tools())}
     assert set(tools) == {fn.__name__ for fn in mcp_server.TOOLS} == {
         "vlsr_list_presets", "vlsr_show_preset", "vlsr_validate_and_inspect", "vlsr_design", "vlsr_sweep",
-        "vlsr_floorplan_svg"}
+        "vlsr_floorplan_svg", "vlsr_show_in_ui"}
     schema = lambda name: getattr(tools[name], "input_schema", None) or getattr(tools[name], "inputSchema")
     assert schema("vlsr_sweep")["required"] == ["config_yaml", "param", "values"]
     assert schema("vlsr_design")["properties"]["thermal_mode"]["default"] == "fast"
@@ -402,7 +402,7 @@ def test_stdio_server_answers_the_protocol():
         assert init["result"]["serverInfo"]["name"] == "vlsr"
         call({"jsonrpc": "2.0", "method": "notifications/initialized"})
         listed = call({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
-        assert len(listed["result"]["tools"]) == 6
+        assert len(listed["result"]["tools"]) == 7
         reply = call({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {
             "name": "vlsr_design", "arguments": {"config_yaml": "hardware: [1"}}})
         content = reply["result"].get("structuredContent") or json.loads(reply["result"]["content"][0]["text"])

@@ -27,6 +27,7 @@ import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Dict, List, Optional
+import threading as _threading
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -107,6 +108,46 @@ STARTER_SCENES: List[Dict[str, Any]] = [
         "sweep_values": [512, 1024, 2048, 4096],
     },
 ]
+
+
+# ----------------------------------------------------------------------------------------------------------------
+# SSE event bus for MCP-to-browser bridge
+# ----------------------------------------------------------------------------------------------------------------
+
+_sse_subscribers: List[asyncio.Queue] = []
+_sse_lock = _threading.Lock()
+_sse_seq = 0
+
+
+def _sse_publish(event: Dict[str, Any]) -> int:
+    global _sse_seq
+    with _sse_lock:
+        _sse_seq += 1
+        seq = _sse_seq
+    event["seq"] = seq
+    payload = json.dumps(event)
+    with _sse_lock:
+        for q in _sse_subscribers:
+            try:
+                q.put_nowait(payload)
+            except asyncio.QueueFull:
+                pass
+    return seq
+
+
+class UICommand(BaseModel):
+    action: str
+    config_yaml: Optional[str] = None
+    stage_tab: Optional[str] = None
+    sweep: Optional[Dict[str, Any]] = None
+    chips: Optional[List[str]] = None
+    model: Optional[str] = None
+    phase: Optional[str] = None
+    context: Optional[int] = None
+    lens: Optional[str] = None
+    y_metric: Optional[str] = None
+    custom_chip: Optional[Dict[str, str]] = None
+    title: Optional[str] = None
 
 
 # ----------------------------------------------------------------------------------------------------------------
@@ -381,6 +422,48 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
     async def presets():
         return {"hardware_presets": E.hardware_presets(), "local_presets": _local_presets(state),
                 "models": E.model_list(), "starter_scenes": STARTER_SCENES}
+
+    @app.get("/api/ui/events")
+    async def ui_events():
+        q: asyncio.Queue = asyncio.Queue(maxsize=256)
+        with _sse_lock:
+            _sse_subscribers.append(q)
+
+        async def stream():
+            try:
+                yield ": connected\n\n"
+                while True:
+                    try:
+                        payload = await asyncio.wait_for(q.get(), timeout=15)
+                        yield f"event: ui_command\ndata: {payload}\n\n"
+                    except asyncio.TimeoutError:
+                        yield ": ping\n\n"
+            except asyncio.CancelledError:
+                pass
+            finally:
+                with _sse_lock:
+                    try:
+                        _sse_subscribers.remove(q)
+                    except ValueError:
+                        pass
+
+        return StreamingResponse(stream(), media_type="text/event-stream",
+                                 headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+    @app.get("/api/ui/status")
+    async def ui_status():
+        with _sse_lock:
+            return {"ok": True, "subscribers": len(_sse_subscribers), "seq": _sse_seq}
+
+    @app.post("/api/ui/command")
+    async def ui_command(cmd: UICommand):
+        if cmd.action not in ("inspect", "compare"):
+            return _error(400, f"action must be 'inspect' or 'compare', got {cmd.action!r}")
+        payload = cmd.model_dump(exclude_none=True)
+        seq = _sse_publish(payload)
+        with _sse_lock:
+            n = len(_sse_subscribers)
+        return {"ok": True, "subscribers": n, "seq": seq}
 
     @app.post("/api/evaluate")
     async def evaluate(req: EvaluateRequest):
@@ -934,7 +1017,23 @@ def main(argv: Optional[List[str]] = None) -> int:
 
         threading.Timer(1.5, lambda: webbrowser.open(url)).start()
     print(f"VLSR workbench at {url}")
+    discovery = None
+    if not args.hosted:
+        try:
+            disco_dir = Path.home() / ".vlsr"
+            disco_dir.mkdir(parents=True, exist_ok=True)
+            discovery = disco_dir / "ui_server.json"
+            discovery.write_text(json.dumps({"url": f"http://127.0.0.1:{args.port}", "pid": os.getpid()}))
+        except Exception:
+            discovery = None
     uvicorn.run(application, host=args.host, port=args.port, log_level="info")
+    if discovery and discovery.is_file():
+        try:
+            info = json.loads(discovery.read_text())
+            if info.get("pid") == os.getpid():
+                discovery.unlink()
+        except Exception:
+            pass
     return 0
 
 

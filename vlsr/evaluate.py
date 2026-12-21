@@ -2905,6 +2905,9 @@ def _evaluate_at_operating_point(hw: HardwareSpec, wl: Workload, **options) -> R
 def _evaluate_selected_point(hw: HardwareSpec, wl: Workload, **options) -> Report:
     from vlsr.dram_temperature import evaluate_at_dram_temperature, operating_timing
 
+    if _crossing_probe.get() and "_compute_assertions" not in options:
+        options["_compute_assertions"] = False
+
     def evaluate_report(current, workload, **settings) -> Report:
         return cast(Report, _evaluate(current, workload, **settings))
 

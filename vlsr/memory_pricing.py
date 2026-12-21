@@ -29,6 +29,7 @@ class _PricingMemo:
         self.route_snapshots = OrderedDict()
         self.snapshot_levels = OrderedDict()
         self.compiled_levels = OrderedDict()
+        self.verified_tokens = {}
 
 
 active_pricing = ContextVar("active_memory_pricing", default=None)
@@ -227,9 +228,19 @@ def configuration_token(cache, owner, *values, native_only=False):
     entry = cache.get(identity)
     if entry is not None:
         _, token, _, _, native, watch = entry
+        # Fast path: skip _unchanged when already verified in this pricing scope.
+        memo = active_pricing.get()
+        if memo is not None:
+            verified = memo.verified_tokens.get(identity)
+            if verified is not None and verified[0] is cache and verified[1] is token:
+                return token if native or not native_only else None
         if _unchanged(*watch):
+            if memo is not None:
+                memo.verified_tokens[identity] = (cache, token)
             return token if native or not native_only else None
         del cache[identity]
+        if memo is not None:
+            memo.verified_tokens.pop(identity, None)
 
     mappings = []
     lists = []
