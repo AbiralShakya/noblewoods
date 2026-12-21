@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import type { BindingSegment, EnergyRow, EvaluateResponse, ExtractResponse, MemoryRow, ProvenanceRow, SweepResponse } from "../types";
 import { fmtNum } from "../config";
-import { Button, InstrumentLoader, cn } from "./ui/primitives";
+import { Button, EdaBusyPane, cn } from "./ui/primitives";
 import { CadViewport, type CadLens } from "./CadViewport";
 import { EdaSweepPlot } from "./EdaWaveformPlot";
 
@@ -70,8 +70,8 @@ export function PrimaryStage(p: Props) {
         <>
           <div className="h-[300px] shrink-0">
             {p.evaluating && !p.result ? (
-              <div className="grid h-full place-items-center bg-[#0B1017] text-slate-300">
-                <InstrumentLoader title={`Evaluating ${p.hardwareLabel || "design"}`} subtitle="Solving roofline & physical layout" />
+              <div className="grid h-full place-items-center bg-[#0B1017]">
+                <EdaBusyPane title={`Evaluating ${p.hardwareLabel || "design"}`} subtitle="Solving roofline & physical layout…" />
               </div>
             ) : (
               <CadViewport lens={p.tab as CadLens} result={p.result} selectedRole={hoverRole} onHoverRole={setHoverRole} />
@@ -137,7 +137,7 @@ export function PrimaryStage(p: Props) {
             <div className="p-3">
               {p.sweepLoading ? (
                 <div className="grid h-[260px] place-items-center">
-                  <InstrumentLoader title="Running parameter sweep" subtitle="Evaluating operating points" />
+                  <EdaBusyPane title="Running Parameter Sweep" subtitle="Evaluating operating points…" />
                 </div>
               ) : p.sweepError ? (
                 <div className="border border-bad/40 bg-bad-soft px-3 py-2 text-xs text-bad">{p.sweepError}</div>
@@ -233,7 +233,7 @@ function PerfettoTraceView({
   const sorted = useMemo(() => [...chain].sort((a, b) => b.share_pct - a.share_pct), [chain]);
   const totalMs = useMemo(() => sorted.reduce((acc, s) => acc + (s.time_ms ?? 0), 0), [sorted]);
 
-  if (evaluating) return <div className="p-6"><InstrumentLoader title="Solving step trace" /></div>;
+  if (evaluating) return <div className="grid h-[180px] place-items-center"><EdaBusyPane title="Solving Step Trace" /></div>;
   if (!sorted.length) return <div className="p-6 text-xs text-ink-subtle">No bottleneck trace available.</div>;
 
   const ticks = [0, 0.25, 0.5, 0.75, 1];
@@ -310,7 +310,7 @@ function PerfettoTraceView({
 
 function PerfettoEnergyView({ rows, evaluating }: { rows: EnergyRow[]; evaluating: boolean }) {
   const total = rows.reduce((acc, r) => acc + (r.mj_per_token ?? 0), 0);
-  if (evaluating) return <div className="p-6"><InstrumentLoader title="Solving energy breakdown" /></div>;
+  if (evaluating) return <div className="grid h-[180px] place-items-center"><EdaBusyPane title="Solving Energy Breakdown" /></div>;
   if (!rows.length) return <div className="p-6 text-xs text-ink-subtle">No energy breakdown reported.</div>;
 
   return (

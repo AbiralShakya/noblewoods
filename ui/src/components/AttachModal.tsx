@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Button, UiDialog, cn } from "./ui/primitives";
+import { Button, UiDialog } from "./ui/primitives";
 
 const SAMPLE_SPEC = `# Horizon-1 AI Accelerator
 - Dense BF16 Matrix Compute: 750 TFLOP/s (375 TMAC/s)
@@ -15,6 +15,7 @@ interface Props {
   error: string | null;
 }
 
+/** Vivado-style "Add Design Source" wizard dialog. */
 export function AttachModal({ onClose, onSubmit, busy, error }: Props) {
   const [file, setFile] = useState<File | null>(null);
   const [text, setText] = useState("");
@@ -24,59 +25,73 @@ export function AttachModal({ onClose, onSubmit, busy, error }: Props) {
     <UiDialog
       open
       onOpenChange={(open) => !open && onClose()}
-      title="Import Specification or Kernel"
-      description="PDF datasheet, Markdown spec, Triton/CUDA/PyTorch code, or Hugging Face config.json"
+      title="Import Design Source"
+      description="Load a hardware datasheet (PDF/Markdown), kernel source (CUDA/Triton/PyTorch), or model config.json."
     >
-      <div className="flex flex-col gap-3">
-        <div className="inline-flex w-fit rounded-[3px] border border-border-strong bg-canvas-subtle p-0.5">
-          {(["auto", "hardware", "kernel"] as const).map((k) => (
-            <button
-              key={k}
-              type="button"
-              onClick={() => setKind(k)}
-              className={cn(
-                "h-6 rounded-[2px] px-2.5 text-[11px] font-medium transition-colors",
-                kind === k ? "bg-surface text-rust font-semibold shadow-2xs" : "text-ink-muted hover:text-ink",
-              )}
-            >
-              {k === "auto" ? "Auto" : k === "hardware" ? "Chip Spec" : "Kernel / Model"}
-            </button>
-          ))}
+      <div className="flex flex-col gap-3 text-[11.5px]">
+        <fieldset className="border border-border bg-white px-2.5 py-2">
+          <legend className="px-1 text-[10.5px] font-semibold text-ink-muted">Source Type</legend>
+          <div className="flex flex-wrap gap-4">
+            {(
+              [
+                ["auto", "Auto-detect"],
+                ["hardware", "Hardware Specification"],
+                ["kernel", "Kernel / Model"],
+              ] as const
+            ).map(([k, lbl]) => (
+              <label key={k} className="inline-flex cursor-pointer items-center gap-1.5">
+                <input type="radio" name="src-kind" checked={kind === k} onChange={() => setKind(k)} className="accent-rust" />
+                <span>{lbl}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
+        <div className="flex flex-col gap-1">
+          <span className="text-[10.5px] font-semibold text-ink-muted">Source File</span>
+          <input
+            type="file"
+            accept=".pdf,.md,.txt,.json,.yaml,.yml,.py,.cu,.cuh"
+            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+            className="block w-full border border-border-strong bg-white px-2 py-1 text-[11px] text-ink-muted file:mr-2.5 file:border file:border-border-strong file:bg-[#EDF0F4] file:px-2 file:py-0.5 file:text-[11px] file:text-ink"
+          />
         </div>
 
-        <input
-          type="file"
-          accept=".pdf,.md,.txt,.json,.yaml,.yml,.py,.cu,.cuh"
-          onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-          className="block w-full rounded-[3px] border border-border-strong bg-surface-soft px-2.5 py-1.5 text-xs text-ink-muted file:mr-3 file:rounded-[2px] file:border file:border-border-strong file:bg-surface file:px-2 file:py-0.5 file:text-[11px] file:font-medium file:text-ink"
-        />
-
-        <textarea
-          rows={6}
-          placeholder="Or paste datasheet excerpts, kernel code, or config JSON…"
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          className="w-full rounded-[3px] border border-border-strong bg-surface-soft p-2.5 font-mono text-xs text-ink placeholder:text-ink-subtle outline-none focus:border-rust focus:bg-surface"
-        />
+        <div className="flex flex-col gap-1">
+          <div className="flex items-center justify-between">
+            <span className="text-[10.5px] font-semibold text-ink-muted">Or Paste Source Text</span>
+            <button
+              type="button"
+              onClick={() => { setText(SAMPLE_SPEC); setKind("hardware"); }}
+              className="text-[10.5px] text-rust hover:underline"
+            >
+              Insert Sample Spec
+            </button>
+          </div>
+          <textarea
+            rows={6}
+            placeholder="Paste datasheet parameters, kernel source, or JSON config…"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            className="w-full border border-border-strong bg-white p-2 font-mono text-[11px] text-ink outline-none focus:border-rust"
+          />
+        </div>
 
         {error && (
-          <div className="rounded-[3px] border border-bad/40 bg-bad-soft px-3 py-2 text-xs text-bad" role="alert">
+          <div className="border border-bad/40 bg-bad-soft px-2.5 py-1.5 text-[11px] text-bad" role="alert">
             {error}
           </div>
         )}
 
-        <div className="flex items-center justify-between gap-2 pt-1">
-          <Button size="sm" variant="ghost" onClick={() => { setText(SAMPLE_SPEC); setKind("hardware"); }}>Load Sample Spec</Button>
-          <div className="flex gap-2">
-            <Button variant="ghost" onClick={onClose}>Cancel</Button>
-            <Button
-              variant="primary"
-              disabled={busy || (!file && !text.trim())}
-              onClick={() => onSubmit({ file, text, kind })}
-            >
-              {busy ? "Extracting…" : "Extract"}
-            </Button>
-          </div>
+        <div className="flex justify-end gap-2 border-t border-border pt-2.5">
+          <Button onClick={onClose}>Cancel</Button>
+          <Button
+            variant="primary"
+            disabled={busy || (!file && !text.trim())}
+            onClick={() => onSubmit({ file, text, kind })}
+          >
+            {busy ? "Extracting…" : "Extract"}
+          </Button>
         </div>
       </div>
     </UiDialog>

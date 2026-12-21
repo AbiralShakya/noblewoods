@@ -3,7 +3,7 @@ import { Activity, ChevronDown, ChevronRight, X } from "lucide-react";
 import type { Assumption, ProvenanceRow } from "../types";
 import type { Override } from "../config";
 import { coerce, formatValue } from "../config";
-import { ThreeBarSpinner, cn } from "./ui/primitives";
+import { EdaProgressBar, cn } from "./ui/primitives";
 
 interface Props {
   overrides: Override[];
@@ -81,16 +81,14 @@ export function ControlsCard(p: Props) {
     <div className="flex h-full flex-col bg-[#F3F4F6] text-[11.5px]" aria-label="Cell Properties">
       {/* Vivado Property Window Title Bar */}
       <div className="flex h-6 shrink-0 items-center justify-between border-b border-border bg-[#E4E7EC] px-2">
-        <div className="flex items-center gap-1.5 font-semibold text-ink">
-          <span>Properties</span>
-          {p.evaluating && <ThreeBarSpinner className="h-3 text-rust" />}
-        </div>
+        <span className="font-semibold text-ink">Properties</span>
         {p.overrides.length > 0 && (
           <button type="button" onClick={p.onClearOverrides} className="text-[10.5px] font-medium text-rust hover:underline">
             Reset ({p.overrides.length})
           </button>
         )}
       </div>
+      <EdaProgressBar active={Boolean(p.evaluating)} />
 
       {/* Active Overrides Strip (if any) */}
       {p.overrides.length > 0 && (

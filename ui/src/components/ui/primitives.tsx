@@ -1,4 +1,4 @@
-import { useMemo, useState, type ButtonHTMLAttributes, type HTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react";
+import { useMemo, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react";
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 import * as RadixPopover from "@radix-ui/react-popover";
@@ -9,34 +9,17 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
-export function Card({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
+/** Classic Perfetto / Vivado 2px indeterminate horizontal progress bar. */
+export function EdaProgressBar({ active, className }: { active: boolean; className?: string }) {
   return (
-    <div
-      className={cn(
-        "rounded-[3px] border border-border bg-surface text-ink",
-        className,
-      )}
-      {...props}
-    />
+    <div className={cn("h-[2px] w-full overflow-hidden bg-transparent", active && "bg-[#D2E3FC]", className)} aria-hidden={!active}>
+      {active && <div className="eda-progress-indeterminate h-full bg-[#0B57D0]" />}
+    </div>
   );
 }
 
-export function LiveScanBar({ active }: { active: boolean; className?: string }) {
-  if (!active) return null;
-  return null;
-}
-
-export function ThreeBarSpinner({ className }: { className?: string }) {
-  return (
-    <span className={cn("inline-flex h-3.5 items-end gap-[2.5px]", className)} aria-hidden="true">
-      <span className="animate-bar-osc inline-block h-full w-[2.5px] rounded-[0.5px] bg-current" style={{ animationDelay: "0ms" }} />
-      <span className="animate-bar-osc inline-block h-full w-[2.5px] rounded-[0.5px] bg-current" style={{ animationDelay: "180ms" }} />
-      <span className="animate-bar-osc inline-block h-full w-[2.5px] rounded-[0.5px] bg-current" style={{ animationDelay: "360ms" }} />
-    </span>
-  );
-}
-
-export function InstrumentLoader({
+/** Classic Vivado / Qt inline progress dialog box for empty loading panes. */
+export function EdaBusyPane({
   title,
   subtitle,
   className,
@@ -46,12 +29,12 @@ export function InstrumentLoader({
   className?: string;
 }) {
   return (
-    <div className={cn("flex flex-col items-center justify-center gap-1.5 px-6 py-10 text-center", className)} role="status" aria-live="polite">
-      <div className="inline-flex items-center gap-2 text-xs font-semibold text-rust">
-        <span>{title}</span>
-        <ThreeBarSpinner />
+    <div className={cn("flex w-[320px] max-w-full flex-col gap-2 border border-border-strong bg-[#F7F8FA] p-3.5 text-left", className)} role="status" aria-live="polite">
+      <div className="text-[11.5px] font-semibold text-ink">{title}</div>
+      <div className="h-2.5 w-full overflow-hidden border border-border-strong bg-white">
+        <div className="eda-progress-indeterminate h-full bg-[#0B57D0]" />
       </div>
-      {subtitle && <div className="text-[11px] text-ink-subtle">{subtitle}</div>}
+      {subtitle && <div className="font-mono text-[10px] text-ink-subtle">{subtitle}</div>}
     </div>
   );
 }
@@ -70,14 +53,14 @@ export function Button({
     <button
       type={type}
       className={cn(
-        "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-[3px] font-sans font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rust/30 disabled:pointer-events-none disabled:opacity-45",
-        size === "sm" && "h-7 px-2.5 text-[11.5px]",
-        size === "md" && "h-8 px-3 text-xs",
-        size === "icon" && "h-7 w-7 p-0",
-        variant === "default" && "border border-border-strong bg-surface text-ink hover:bg-canvas-subtle",
+        "inline-flex shrink-0 items-center justify-center gap-1.5 font-sans font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-rust disabled:pointer-events-none disabled:opacity-45",
+        size === "sm" && "h-6 px-2 text-[11px]",
+        size === "md" && "h-7 px-2.5 text-[11.5px]",
+        size === "icon" && "h-6 w-6 p-0",
+        variant === "default" && "border border-border-strong bg-[#F3F4F6] text-ink hover:bg-white",
         variant === "primary" && "border border-rust-hover bg-rust text-white hover:bg-rust-hover",
         variant === "active" && "border border-rust bg-rust-soft text-rust font-semibold",
-        variant === "ghost" && "border border-transparent text-ink-muted hover:border-border hover:bg-surface hover:text-ink",
+        variant === "ghost" && "border border-transparent text-ink-muted hover:border-border-strong hover:bg-white hover:text-ink",
         className,
       )}
       {...props}
@@ -89,7 +72,7 @@ export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElem
   return (
     <input
       className={cn(
-        "h-8 w-full rounded-[3px] border border-border-strong bg-surface px-2.5 text-xs text-ink placeholder:text-ink-subtle outline-none transition focus:border-rust focus:ring-1 focus:ring-rust/25",
+        "h-7 w-full border border-border-strong bg-white px-2 text-[11.5px] text-ink placeholder:text-ink-subtle outline-none focus:border-rust",
         className,
       )}
       {...props}
@@ -109,6 +92,7 @@ export interface MenuGroup {
   options: MenuOption[];
 }
 
+/** Sharp rectangular desktop combobox (Qt / Vivado style). */
 export function MenuSelect({
   value,
   onChange,
@@ -116,7 +100,7 @@ export function MenuSelect({
   groups,
   placeholder = "Select…",
   loadingText = "Loading…",
-  emptyText = "No options available",
+  emptyText = "No options",
   loading = false,
   disabled = false,
   ariaLabel,
@@ -173,44 +157,44 @@ export function MenuSelect({
           disabled={isDisabled}
           aria-label={ariaLabel}
           className={cn(
-            "inline-flex h-7 items-center justify-between gap-2 rounded-[3px] border border-border-strong bg-surface px-2.5 text-[11.5px] font-medium text-ink transition hover:border-rust disabled:cursor-wait disabled:opacity-65",
+            "inline-flex h-6 items-center justify-between gap-2 border border-border-strong bg-white px-2 text-[11px] text-ink hover:border-rust disabled:opacity-65",
             className,
           )}
         >
-          <span className="truncate">{loading && !selected ? loadingText : (selected?.label ?? placeholder)}</span>
-          <ChevronDown className={cn("h-3.5 w-3.5 shrink-0 text-ink-subtle transition-transform", open && "rotate-180 text-rust")} />
+          <span className="truncate">{selected?.label ?? (loading ? loadingText : (value || placeholder))}</span>
+          <ChevronDown className={cn("h-3 w-3 shrink-0 text-ink-subtle", open && "rotate-180 text-rust")} />
         </button>
       </RadixPopover.Trigger>
       <RadixPopover.Portal>
         <RadixPopover.Content
           align={align}
-          sideOffset={4}
-          className="z-50 w-[min(88vw,310px)] overflow-hidden rounded-[3px] border border-border-strong bg-surface p-1 text-ink shadow-md outline-none"
+          sideOffset={2}
+          className="z-50 w-[min(88vw,290px)] border border-border-strong bg-white text-ink shadow-md outline-none"
         >
           {showSearch && (
-            <div className="relative mb-1">
-              <Search className="pointer-events-none absolute top-1/2 left-2 h-3.5 w-3.5 -translate-y-1/2 text-ink-subtle" />
+            <div className="relative border-b border-border bg-[#F3F4F6] p-1">
+              <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3 w-3 -translate-y-1/2 text-ink-subtle" />
               <input
                 autoFocus
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Filter…"
-                className="h-7 w-full rounded-[2px] border border-border bg-surface-soft pr-2 pl-7 text-[11.5px] text-ink placeholder:text-ink-subtle outline-none focus:border-rust focus:bg-surface"
+                className="h-6 w-full border border-border-strong bg-white pr-2 pl-6 text-[11px] text-ink outline-none focus:border-rust"
               />
             </div>
           )}
-          <div className="max-h-[300px] overflow-y-auto">
+          <div className="max-h-[280px] overflow-y-auto">
             {loading && allOptions.length === 0 ? (
-              <div className="px-2.5 py-4 text-center text-[11.5px] text-ink-subtle">{loadingText}</div>
+              <div className="px-2.5 py-3 text-center text-[11px] text-ink-subtle">{loadingText}</div>
             ) : filteredGroups.length === 0 ? (
-              <div className="px-2.5 py-4 text-center text-[11.5px] text-ink-subtle">
+              <div className="px-2.5 py-3 text-center text-[11px] text-ink-subtle">
                 {query.trim() ? "No matches" : emptyText}
               </div>
             ) : (
               filteredGroups.map((g, gi) => (
-                <div key={g.label || gi} className={cn(gi > 0 && "mt-1 border-t border-border pt-1")}>
+                <div key={g.label || gi} className={cn(gi > 0 && "border-t border-border")}>
                   {g.label && (
-                    <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-ink-subtle">
+                    <div className="bg-[#EDF0F4] px-2 py-0.5 text-[10px] font-semibold text-ink-muted">
                       {g.label}
                     </div>
                   )}
@@ -224,19 +208,19 @@ export function MenuSelect({
                           disabled={opt.disabled}
                           onClick={() => { if (!opt.disabled) { onChange(opt.value); setOpen(false); } }}
                           className={cn(
-                            "flex w-full items-center justify-between gap-2 rounded-[2px] px-2 py-1 text-left text-[11.5px] transition-colors",
+                            "flex w-full items-center justify-between gap-2 px-2 py-1 text-left text-[11px]",
                             opt.disabled
                               ? "cursor-not-allowed text-ink-subtle opacity-55"
                               : active
-                                ? "bg-rust-soft font-semibold text-rust"
-                                : "text-ink hover:bg-canvas-subtle",
+                                ? "bg-rust font-medium text-white"
+                                : "text-ink hover:bg-[#E8F0FE]",
                           )}
                         >
                           <div className="min-w-0">
                             <div className="truncate">{opt.label}</div>
-                            {opt.sub && <div className="truncate font-mono text-[10px] font-normal text-ink-subtle">{opt.sub}</div>}
+                            {opt.sub && <div className={cn("truncate font-mono text-[9.5px]", active ? "text-blue-100" : "text-ink-subtle")}>{opt.sub}</div>}
                           </div>
-                          {active && <Check className="h-3.5 w-3.5 shrink-0 text-rust" />}
+                          {active && <Check className="h-3 w-3 shrink-0" />}
                         </button>
                       );
                     })}
@@ -270,11 +254,11 @@ export function UiPopover({
       <RadixPopover.Portal>
         <RadixPopover.Content
           align="end"
-          sideOffset={4}
-          className="z-50 w-72 rounded-[3px] border border-border-strong bg-surface p-3 text-ink shadow-md outline-none"
+          sideOffset={2}
+          className="z-50 w-64 border border-border-strong bg-white text-ink shadow-md outline-none"
         >
-          {title && <div className="mb-2.5 border-b border-border pb-1.5 text-[11.5px] font-semibold text-ink">{title}</div>}
-          <div className="flex flex-col gap-2.5">{children}</div>
+          {title && <div className="border-b border-border bg-[#E4E7EC] px-2.5 py-1 text-[11px] font-semibold text-ink">{title}</div>}
+          <div className="flex flex-col gap-2 p-2.5">{children}</div>
         </RadixPopover.Content>
       </RadixPopover.Portal>
     </RadixPopover.Root>
@@ -297,18 +281,20 @@ export function UiDialog({
   return (
     <RadixDialog.Root open={open} onOpenChange={onOpenChange}>
       <RadixDialog.Portal>
-        <RadixDialog.Overlay className="fixed inset-0 z-50 bg-slate-900/35" />
-        <RadixDialog.Content className="fixed top-1/2 left-1/2 z-50 w-[min(92vw,580px)] -translate-x-1/2 -translate-y-1/2 rounded-[3px] border border-border-strong bg-surface shadow-xl outline-none">
-          <div className="flex items-start justify-between gap-4 border-b border-border bg-canvas-subtle px-4 py-2.5">
-            <div>
-              <RadixDialog.Title className="text-[13px] font-semibold text-ink">{title}</RadixDialog.Title>
-              {description && <RadixDialog.Description className="mt-0.5 text-[11.5px] text-ink-muted">{description}</RadixDialog.Description>}
-            </div>
-            <RadixDialog.Close className="rounded-[2px] p-1 text-ink-subtle hover:bg-border/50 hover:text-ink">
+        <RadixDialog.Overlay className="fixed inset-0 z-50 bg-black/30" />
+        <RadixDialog.Content className="fixed top-1/2 left-1/2 z-50 w-[min(92vw,560px)] -translate-x-1/2 -translate-y-1/2 border border-border-strong bg-[#F3F4F6] shadow-xl outline-none">
+          <div className="flex items-center justify-between border-b border-border bg-[#DCE1E8] px-3 py-1.5">
+            <RadixDialog.Title className="text-[12px] font-semibold text-ink">{title}</RadixDialog.Title>
+            <RadixDialog.Close className="p-0.5 text-ink-muted hover:bg-white hover:text-ink">
               <X className="h-3.5 w-3.5" />
             </RadixDialog.Close>
           </div>
-          <div className="p-4">{children}</div>
+          {description && (
+            <RadixDialog.Description className="border-b border-border bg-white px-3 py-1.5 text-[11px] text-ink-muted">
+              {description}
+            </RadixDialog.Description>
+          )}
+          <div className="p-3">{children}</div>
         </RadixDialog.Content>
       </RadixDialog.Portal>
     </RadixDialog.Root>

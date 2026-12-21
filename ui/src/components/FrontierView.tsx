@@ -9,7 +9,7 @@ import {
   metricById,
   type MetricDef,
 } from "../canvasPrompt";
-import { InstrumentLoader, MenuSelect, ThreeBarSpinner, cn } from "./ui/primitives";
+import { EdaBusyPane, EdaProgressBar, MenuSelect, cn } from "./ui/primitives";
 import { EdaScalingPlot, TraceSwatch } from "./EdaWaveformPlot";
 
 export type CompareLens = "performance" | "area" | "power_thermal" | "memory";
@@ -211,16 +211,16 @@ export function FrontierView(p: Props) {
               onChange={p.onChangeModel}
               options={p.models.map((m) => ({ value: m.id, label: m.name }))}
               loading={p.models.length === 0}
-              loadingText="Loading models…"
+              loadingText={p.model}
             />
-            <div className="grid grid-cols-2 rounded-[2px] border border-border-strong bg-surface p-0.5">
+            <div className="grid grid-cols-2 border border-border-strong bg-surface p-0.5">
               {(["decode", "prefill"] as const).map((ph) => (
                 <button
                   key={ph}
                   type="button"
                   onClick={() => p.onChangePhase(ph)}
                   className={cn(
-                    "h-6 rounded-[1px] text-[11px] font-medium capitalize transition-colors",
+                    "h-6 text-[11px] font-medium capitalize transition-colors",
                     p.phase === ph ? "bg-rust text-white" : "text-ink-muted hover:text-ink",
                   )}
                 >
@@ -235,7 +235,7 @@ export function FrontierView(p: Props) {
                   type="button"
                   onClick={() => p.onChangeContext(ctx)}
                   className={cn(
-                    "h-6 rounded-[2px] border font-mono text-[10.5px] transition-colors",
+                    "h-6 border font-mono text-[10.5px] transition-colors",
                     p.context === ctx
                       ? "border-rust bg-rust-soft font-semibold text-rust"
                       : "border-border bg-surface text-ink-muted hover:text-ink",
@@ -250,12 +250,13 @@ export function FrontierView(p: Props) {
 
         {/* Section 2: Active Target Designs */}
         <div className="flex-1 border-b border-border px-3 py-2.5">
-          <div className="mb-2 flex items-center justify-between">
+          <div className="mb-1.5 flex items-center justify-between">
             <span className="text-[10.5px] font-semibold uppercase tracking-wider text-ink-subtle">
               Target Suite ({series.length || p.activeChips.length})
             </span>
-            {p.loading && <ThreeBarSpinner className="text-rust" />}
+            {p.loading && <span className="font-mono text-[9.5px] text-rust">Running…</span>}
           </div>
+          <EdaProgressBar active={p.loading} className="mb-1.5" />
 
           <div className="flex flex-col gap-0.5">
             {series.map((s, idx) => {
@@ -268,7 +269,7 @@ export function FrontierView(p: Props) {
                   onMouseEnter={() => setHoverChip(s.id)}
                   onMouseLeave={() => setHoverChip(null)}
                   className={cn(
-                    "group flex items-center justify-between gap-1.5 rounded-[2px] px-1.5 py-1 text-[11.5px] transition-colors",
+                    "group flex items-center justify-between gap-1.5 px-1.5 py-1 text-[11.5px] transition-colors",
                     hoverChip === s.id ? "bg-rust-soft" : "hover:bg-canvas-subtle",
                     isHidden && "opacity-50",
                   )}
@@ -301,7 +302,7 @@ export function FrontierView(p: Props) {
                         type="button"
                         onClick={() => setRefChipId((cur) => (cur === s.id ? null : s.id))}
                         className={cn(
-                          "rounded-[2px] px-1 py-0.5 font-mono text-[9.5px] font-semibold",
+                          " px-1 py-0.5 font-mono text-[9.5px] font-semibold",
                           isRef ? "bg-rust text-white" : "text-ink-subtle hover:bg-border/60 hover:text-ink",
                         )}
                         title={isRef ? "Clear reference baseline" : "Set as reference for Δ columns"}
@@ -313,7 +314,7 @@ export function FrontierView(p: Props) {
                       <button
                         type="button"
                         onClick={() => p.onRemoveChip(s.id)}
-                        className="rounded-[2px] p-0.5 text-ink-subtle opacity-0 transition group-hover:opacity-100 hover:text-bad"
+                        className=" p-0.5 text-ink-subtle opacity-0 transition group-hover:opacity-100 hover:text-bad"
                         title={`Remove ${s.short}`}
                       >
                         <X className="h-3 w-3" />
@@ -349,7 +350,7 @@ export function FrontierView(p: Props) {
                 type="button"
                 onClick={() => { setFormulaOpen((v) => !v); setFormulaErr(null); }}
                 className={cn(
-                  "inline-flex items-center gap-1 rounded-[2px] border px-1.5 py-0.5 font-mono text-[10px] font-medium",
+                  "inline-flex items-center gap-1 border px-1.5 py-0.5 font-mono text-[10px] font-medium",
                   formulaOpen ? "border-rust bg-rust text-white" : "border-border-strong bg-surface text-ink-muted hover:text-ink",
                 )}
               >
@@ -385,7 +386,7 @@ export function FrontierView(p: Props) {
                   {p.pinnedMetrics.map((mid) => {
                     const m = metricById(mid, p.customMetrics);
                     return (
-                      <span key={mid} className="inline-flex items-center gap-1 rounded-[2px] border border-border-strong bg-surface px-1.5 py-0.5 font-mono text-[10px] text-ink">
+                      <span key={mid} className="inline-flex items-center gap-1 border border-border-strong bg-surface px-1.5 py-0.5 font-mono text-[10px] text-ink">
                         {m.shortLabel}
                         <button type="button" onClick={() => p.onUnpinMetric(mid)} className="text-ink-subtle hover:text-bad">
                           <X className="h-2.5 w-2.5" />
@@ -397,13 +398,13 @@ export function FrontierView(p: Props) {
               )}
 
               {formulaOpen && (
-                <div className="mt-1 flex flex-col gap-1.5 rounded-[2px] border border-border-strong bg-surface p-2">
+                <div className="mt-1 flex flex-col gap-1.5 border border-border-strong bg-surface p-2">
                   <input
                     value={formulaDraft}
                     onChange={(e) => { setFormulaDraft(e.target.value); setFormulaErr(null); }}
                     onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); submitFormula(); } }}
                     placeholder="e.g. throughput / (power * area)"
-                    className="h-7 rounded-[2px] border border-border-strong px-2 font-mono text-[11px] outline-none focus:border-rust"
+                    className="h-7 border border-border-strong px-2 font-mono text-[11px] outline-none focus:border-rust"
                   />
                   <div className="flex flex-wrap gap-1">
                     {FORMULA_HINTS.map((prim) => (
@@ -411,7 +412,7 @@ export function FrontierView(p: Props) {
                         key={prim}
                         type="button"
                         onClick={() => setFormulaDraft((d) => (d ? `${d} ${prim}` : prim))}
-                        className="rounded-[2px] border border-border bg-canvas-subtle px-1 py-0.5 font-mono text-[9.5px] text-ink-muted hover:text-rust"
+                        className=" border border-border bg-canvas-subtle px-1 py-0.5 font-mono text-[9.5px] text-ink-muted hover:text-rust"
                       >
                         {prim}
                       </button>
@@ -421,7 +422,7 @@ export function FrontierView(p: Props) {
                   <button
                     type="button"
                     onClick={submitFormula}
-                    className="inline-flex h-6 items-center justify-center gap-1 rounded-[2px] bg-rust text-[11px] font-medium text-white hover:bg-rust-hover"
+                    className="inline-flex h-6 items-center justify-center gap-1 bg-rust text-[11px] font-medium text-white hover:bg-rust-hover"
                   >
                     <Plus className="h-3 w-3" /> Add Formula Column
                   </button>
@@ -438,7 +439,7 @@ export function FrontierView(p: Props) {
               <button
                 type="button"
                 onClick={p.onUndo}
-                className="inline-flex h-7 flex-1 items-center justify-center gap-1 rounded-[2px] border border-border-strong bg-surface text-[11px] font-medium text-ink hover:bg-canvas-subtle"
+                className="inline-flex h-7 flex-1 items-center justify-center gap-1 border border-border-strong bg-surface text-[11px] font-medium text-ink hover:bg-canvas-subtle"
               >
                 <Undo2 className="h-3 w-3" /> Undo
               </button>
@@ -447,7 +448,7 @@ export function FrontierView(p: Props) {
               <button
                 type="button"
                 onClick={p.onReset}
-                className="inline-flex h-7 flex-1 items-center justify-center gap-1 rounded-[2px] border border-border-strong bg-surface text-[11px] font-medium text-ink hover:bg-canvas-subtle"
+                className="inline-flex h-7 flex-1 items-center justify-center gap-1 border border-border-strong bg-surface text-[11px] font-medium text-ink hover:bg-canvas-subtle"
               >
                 <RotateCcw className="h-3 w-3" /> Reset
               </button>
@@ -486,7 +487,7 @@ export function FrontierView(p: Props) {
         </div>
 
         {p.error && (
-          <div className="mx-3 mt-3 rounded-[2px] border border-bad/40 border-l-[3px] border-l-bad bg-bad-soft px-3 py-2 text-xs text-bad" role="alert">
+          <div className="mx-3 mt-3 border border-bad/40 border-l-[3px] border-l-bad bg-bad-soft px-3 py-2 text-xs text-bad" role="alert">
             {p.error}
           </div>
         )}
@@ -494,8 +495,8 @@ export function FrontierView(p: Props) {
         {/* Top Analytical Viewport */}
         <div className="border-b border-border bg-surface p-3.5">
           {p.loading && !p.data ? (
-            <div className="grid h-[280px] place-items-center">
-              <InstrumentLoader title="Evaluating target suite" subtitle="Running roofline & memory hierarchy models across batch sizes 1–64" />
+            <div className="grid h-[260px] place-items-center">
+              <EdaBusyPane title="Evaluating Target Suite" subtitle="Running roofline & memory hierarchy models (B=1, 4, 16, 64)…" />
             </div>
           ) : p.lens === "performance" ? (
             <EdaScalingPlot
@@ -531,9 +532,9 @@ export function FrontierView(p: Props) {
                       className={cn("grid grid-cols-[170px_1fr_92px] items-center gap-3 text-xs", sum.feasible && "cursor-pointer hover:bg-canvas-subtle/60")}
                     >
                       <span className="truncate font-medium text-ink">{s.short}</span>
-                      <div className="h-5 w-full rounded-[2px] bg-canvas-subtle p-0.5">
+                      <div className="h-5 w-full bg-canvas-subtle p-0.5">
                         {sum.feasible && sum.area ? (
-                          <div className="flex h-full overflow-hidden rounded-[1px]" style={{ width: `${wPct}%` }}>
+                          <div className="flex h-full overflow-hidden" style={{ width: `${wPct}%` }}>
                             <div className="bg-[#2563EB]" style={{ width: `${cPct}%` }} title={`Compute ${Math.round(cPct)}%`} />
                             <div className="bg-[#0D9488]" style={{ width: `${sPct}%` }} title={`SRAM ${Math.round(sPct)}%`} />
                             <div className="bg-[#CBD5E1]" style={{ width: `${oPct}%` }} title={`Other ${Math.round(oPct)}%`} />
@@ -566,9 +567,9 @@ export function FrontierView(p: Props) {
                       className={cn("grid grid-cols-[170px_1fr_140px] items-center gap-3 text-xs", sum.feasible && "cursor-pointer hover:bg-canvas-subtle/60")}
                     >
                       <span className="truncate font-medium text-ink">{s.short}</span>
-                      <div className="h-5 w-full rounded-[2px] bg-canvas-subtle p-0.5">
+                      <div className="h-5 w-full bg-canvas-subtle p-0.5">
                         {sum.feasible && sum.power ? (
-                          <div className={cn("h-full rounded-[1px]", barCol)} style={{ width: `${wPct}%` }} />
+                          <div className={cn("h-full", barCol)} style={{ width: `${wPct}%` }} />
                         ) : (
                           <span className="px-1.5 text-[10.5px] text-bad">{cleanRefusal(sum.refusal)}</span>
                         )}
@@ -597,9 +598,9 @@ export function FrontierView(p: Props) {
                       className={cn("grid grid-cols-[170px_1fr_170px] items-center gap-3 text-xs", sum.feasible && "cursor-pointer hover:bg-canvas-subtle/60")}
                     >
                       <span className="truncate font-medium text-ink">{s.short}</span>
-                      <div className="h-5 w-full rounded-[2px] bg-canvas-subtle p-0.5">
+                      <div className="h-5 w-full bg-canvas-subtle p-0.5">
                         {sum.feasible && sum.memBw ? (
-                          <div className="h-full rounded-[1px] bg-[#0D9488]" style={{ width: `${wPct}%` }} />
+                          <div className="h-full bg-[#0D9488]" style={{ width: `${wPct}%` }} />
                         ) : (
                           <span className="px-1.5 text-[10.5px] text-ink-subtle">{sum.feasible ? "On-die / unreported" : cleanRefusal(sum.refusal)}</span>
                         )}
@@ -681,7 +682,7 @@ export function FrontierView(p: Props) {
                       <div className="flex items-center gap-2">
                         <TraceSwatch idx={idx} size={10} />
                         <span className="font-medium text-ink">{s.name}</span>
-                        {isRef && <span className="rounded-[2px] bg-rust px-1 py-0.5 font-mono text-[9px] font-semibold text-white">REF</span>}
+                        {isRef && <span className=" bg-rust px-1 py-0.5 font-mono text-[9px] font-semibold text-white">REF</span>}
                       </div>
                     </td>
                     <td className="px-3 py-2 text-right font-semibold text-rust">
@@ -714,7 +715,7 @@ export function FrontierView(p: Props) {
                       {sum.feasible ? (
                         <span className="text-ink-muted">{sum.binding ?? "Feasible"}</span>
                       ) : (
-                        <span className="rounded-[2px] border border-bad/30 bg-bad-soft px-1.5 py-0.5 text-[10.5px] font-medium text-bad">
+                        <span className=" border border-bad/30 bg-bad-soft px-1.5 py-0.5 text-[10.5px] font-medium text-bad">
                           {cleanRefusal(sum.refusal)}
                         </span>
                       )}

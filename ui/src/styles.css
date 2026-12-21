@@ -39,17 +39,26 @@
   }
 }
 
-@keyframes barOscillate {
-  0%, 100% { transform: scaleY(0.35); opacity: 0.45; }
-  50% { transform: scaleY(1); opacity: 1; }
+/* Classic Qt / Vivado / Perfetto indeterminate horizontal progress sweep */
+@keyframes edaProgressSweep {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(350%); }
 }
 
-.animate-bar-osc {
-  transform-origin: bottom;
-  animation: barOscillate 1.4s ease-in-out infinite;
+.eda-progress-indeterminate {
+  width: 30%;
+  animation: edaProgressSweep 1.15s linear infinite;
 }
 
-/* Classic thin EDA scrollbars */
+@media (prefers-reduced-motion: reduce) {
+  .eda-progress-indeterminate {
+    animation: none !important;
+    width: 100%;
+    opacity: 0.5;
+  }
+}
+
+/* Classic square EDA scrollbars */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
@@ -59,7 +68,6 @@
 }
 ::-webkit-scrollbar-thumb {
   background: #B8C0CC;
-  border-radius: 0;
 }
 ::-webkit-scrollbar-thumb:hover {
   background: #8D98A8;
