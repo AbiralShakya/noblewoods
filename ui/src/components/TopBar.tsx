@@ -1,5 +1,5 @@
 import type { RefObject } from "react";
-import { ArrowUp, ChevronDown, Code2, Cpu, Download, KeyRound, Paperclip, Pin, Share2, Terminal } from "lucide-react";
+import { ArrowUp, ChevronDown, Code2, Download, KeyRound, Paperclip, Pin, Share2, Terminal } from "lucide-react";
 import type { Health, PresetsResponse, Settings, StarterScene } from "../types";
 import { Button, Input, Select, UiPopover, cn } from "./ui/primitives";
 
@@ -20,8 +20,16 @@ export function TopBar(p: TopBarProps) {
     <header className="mx-auto flex w-full max-w-[1280px] items-center justify-between gap-4 px-6 pt-5 pb-2">
       <div className="flex items-center gap-5">
         <div className="flex items-center gap-2.5">
-          <div className="grid h-7 w-7 place-items-center rounded-lg bg-rust text-white">
-            <Cpu className="h-4 w-4" />
+          <div className="grid h-8 w-8 place-items-center rounded-lg border-[1.5px] border-ink bg-rust text-[#FAF7F2] shadow-[2px_2px_0_#1F1A17]" aria-label="VLSR logo">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+              <polyline points="3.5,10.5 12,4 20.5,10.5" />
+              <polyline points="8.5,8.5 8.5,13.5 5.5,16.5" />
+              <circle cx="4.5" cy="17.8" r="1.6" fill="#FAF7F2" />
+              <line x1="12" y1="6.5" x2="12" y2="17.2" />
+              <circle cx="12" cy="19.0" r="1.6" fill="#FAF7F2" />
+              <polyline points="15.5,8.5 15.5,13.5 18.5,16.5" />
+              <circle cx="19.5" cy="17.8" r="1.6" fill="#FAF7F2" />
+            </svg>
           </div>
           <span className="text-[15px] font-bold tracking-tight text-ink">VLSR</span>
         </div>

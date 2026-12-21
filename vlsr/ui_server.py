@@ -319,7 +319,7 @@ def build_response(summary, resolved, filled, field_origins, sensitivity, therma
             "tokens_per_s", "j_per_token", "power_w", "power_on_die_w", "power_density_w_mm2", "step_time_s",
             "throttle_factor", "chips", "batch", "seq_len", "phase", "time_by_component", "thermal",
             "cost_usd", "metrics_scope", "evidence_status", "warnings", "diagnostics", "memory_residency",
-            "logic")} | {"cost_basis": "Installed hardware cost amortized over 3 years at full utilization plus "
+            "logic", "dies", "memory", "has_floorplan", "floorplan_geometry", "network_topology")} | {"cost_basis": "Installed hardware cost amortized over 3 years at full utilization plus "
                                       "electricity at USD 0.10/kWh; an estimate for comparing designs."},
     )
     return response

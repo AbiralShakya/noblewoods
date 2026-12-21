@@ -524,6 +524,8 @@ def summarize(result: Mapping[str, Any]) -> Dict[str, Any]:
         "memory": memory,
         "logic": _logic_summary(logic),
         "has_floorplan": bool(hw.get("floorplan")),
+        "floorplan_geometry": _extract_floorplan_geometry(hw),
+        "network_topology": ((hw.get("network") or {}).get("topology") if isinstance(hw.get("network"), Mapping) else None),
         "cost_usd": {k: _num(v) for k, v in (cost.get("total_usd") or {}).items()},
         "cost_basis": cost.get("basis"),
         "evidence": evidence_rows,
@@ -534,6 +536,65 @@ def summarize(result: Mapping[str, Any]) -> Dict[str, Any]:
         "diagnostics": [str(d) for d in (result.get("diagnostics") or [])][:20],
         "memory_residency": {k: _num(v) for k, v in (res.get("residency_by_level") or {}).items()},
     }
+
+
+
+def _extract_floorplan_geometry(hw: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
+    fp = hw.get("floorplan")
+    if not isinstance(fp, Mapping):
+        return None
+    dies_raw = fp.get("dies")
+    if not isinstance(dies_raw, Mapping) or not dies_raw:
+        return None
+    dies_out = []
+    for die_name, die_spec in dies_raw.items():
+        if not isinstance(die_spec, Mapping):
+            continue
+        w = _num(die_spec.get("width_mm"))
+        h = _num(die_spec.get("height_mm"))
+        if not w or not h:
+            continue
+        blocks_out = []
+        blocks_raw = die_spec.get("blocks")
+        if isinstance(blocks_raw, Mapping):
+            for bid, bspec in blocks_raw.items():
+                if not isinstance(bspec, Mapping):
+                    continue
+                bx = _num(bspec.get("x_mm"))
+                by = _num(bspec.get("y_mm"))
+                bw = _num(bspec.get("width_mm"))
+                bh = _num(bspec.get("height_mm"))
+                if bx is None or by is None or not bw or not bh:
+                    continue
+                bid_l = str(bid).lower()
+                role = "mxu" if ("array" in bid_l or "mxu" in bid_l or "pe" in bid_l) else (
+                    "sram" if ("sram" in bid_l or "cache" in bid_l or "buf" in bid_l) else (
+                    "vpu" if ("vec" in bid_l or "vpu" in bid_l) else (
+                    "wire" if ("phy" in bid_l or "io" in bid_l or "noc" in bid_l or "bus" in bid_l) else "logic")))
+                arr = bspec.get("array") if isinstance(bspec.get("array"), Mapping) else None
+                cols = int(arr.get("columns") or 1) if arr else 1
+                rows = int(arr.get("rows") or 1) if arr else 1
+                pitch = arr.get("pitch_mm") if (arr and isinstance(arr.get("pitch_mm"), (list, tuple)) and len(arr.get("pitch_mm")) == 2) else [0, 0]
+                px = _num(pitch[0]) or 0.0
+                py = _num(pitch[1]) or 0.0
+                for r in range(min(rows, 16)):
+                    for c in range(min(cols, 16)):
+                        blocks_out.append({
+                            "id": f"{bid}" if (rows == 1 and cols == 1) else f"{bid}[{r},{c}]",
+                            "base_id": str(bid),
+                            "role": role,
+                            "x_mm": round(bx + c * px, 3),
+                            "y_mm": round(by + r * py, 3),
+                            "width_mm": round(bw, 3),
+                            "height_mm": round(bh, 3),
+                        })
+        dies_out.append({
+            "name": str(die_name),
+            "width_mm": round(w, 3),
+            "height_mm": round(h, 3),
+            "blocks": blocks_out[:256],
+        })
+    return {"dies": dies_out} if dies_out else None
 
 
 def _jsonable(value):

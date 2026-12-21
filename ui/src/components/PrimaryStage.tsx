@@ -17,6 +17,7 @@ import type { BindingSegment, EnergyRow, EvaluateResponse, ExtractResponse, Memo
 import { coerce, fmtNum, formatValue } from "../config";
 import { copyText, sanitizeSvg } from "../util";
 import { Button, Card, Input, cn } from "./ui/primitives";
+import { HardwareStage3D, type StageLens } from "./HardwareStage3D";
 
 export type StageTab = "sweep" | "bottleneck" | "energy" | "thermal" | "floorplan" | "memory" | "provenance" | "extraction" | "yaml";
 type Metric = "tokens_per_s" | "energy_mj_per_token" | "power_w";
@@ -108,6 +109,13 @@ export function PrimaryStage(p: Props) {
           </div>
         )}
       </div>
+
+      {/* Shared 3D Pixel-Wire Hardware Stage across hardware inspection lenses */}
+      {(p.tab === "bottleneck" || p.tab === "energy" || p.tab === "thermal" || p.tab === "floorplan" || p.tab === "memory") && (
+        <div className="mb-5">
+          <HardwareStage3D lens={p.tab as StageLens} result={p.result} />
+        </div>
+      )}
 
       {/* Active View */}
       <div className="animate-widget min-h-[320px]">
