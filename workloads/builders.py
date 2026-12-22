@@ -2101,10 +2101,37 @@ def _attention_replays(b: _Builder, fwd: List[Op]) -> Tuple[Dict[str, Tuple[Op, 
     return replays, replayed
 
 
+def _sum_after_kernel(ops: List[Op]) -> List[Op]:
+    """Move each gradient sum that splits a fused kernel to after that kernel.
+
+    A tensor two operations read gets two gradients, and their sum is an operation of its own (``.accumulate.``). When one
+    of them comes from the middle of a fused kernel, the kernel returns it whole and the sum runs next, as autograd adds the
+    gradients of a finished node. Left in place, the rest of the kernel would wait for a sum that waits for the kernel."""
+    last = {op.fusion_group: i for i, op in enumerate(ops) if op.fusion_group}
+    out: List[Op] = []
+    held: Dict[str, List[Op]] = {}
+    current = None                                  # the fused kernel the previous operations opened
+    for i, op in enumerate(ops):
+        if op.fusion_group:
+            current = op.fusion_group
+        elif current and i < last[current] and ".accumulate." in op.name:
+            total = {a.tensor.name for a in op.accesses if a.write_bytes}
+            if any(a.read_bytes and a.tensor.name in total for rest in ops[i + 1:last[current] + 1] for a in rest.accesses):
+                op = replace(op, fusion_group=current)          # the kernel itself reads the sum: part of the kernel
+            else:
+                held.setdefault(current, []).append(op)
+                continue
+        out.append(op)
+        if op.fusion_group and i == last[op.fusion_group]:
+            out.extend(held.pop(op.fusion_group, ()))
+    return out
+
+
 def _fuse_backward_attention(fwd: List[Op], out: List[Op]) -> List[Op]:
     """The backward of a fused attention kernel is one kernel too: FlashAttention's backward recomputes the scores tile
     by tile from q, k and the saved log-sum-exp. Its own kind, because a kernel library can fuse one and not the other."""
     attention = {f"{op.fusion_group}.bwd" for op in fwd if op.fusion_kind == "attention"}
+    out = _sum_after_kernel(out)
     return [replace(op, fusion_kind="attention_bwd") if op.fusion_group in attention else op for op in out]
 
 

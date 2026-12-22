@@ -34,9 +34,10 @@ subtracted here. The A100 board adds nothing: its measured idle power has its li
 ``port_fraction`` sizes the scale-up port: the share of the topology's full allotment each chip installs. Bandwidth scales
 with it; ports round up to whole ones, and lanes and switches follow the ports.
 
-Pipeline parallelism sends one buffer per stage boundary. The stages are laid out in order, so with D scale-up domains
-D - 1 of the N hops leave their domain through the scale-out network and are charged there. The activation format of the
-one-chip run sets the width of every buffer (``--precision activations=...``), not the dtype of the checkpoint.
+Pipeline parallelism sends one buffer per stage boundary: every residual vector the model carries across it. The
+stages are laid out in order, so with D scale-up domains D - 1 of the N hops leave their domain through the scale-out
+network and are charged there. The activation format of the one-chip run sets the width of every buffer (``--precision
+activations=...``), not the dtype of the checkpoint.
 
 A level's ``seconds`` is its own busy time. Where two levels carry one collective at once (all-to-all over several
 domains) the faster one's time is hidden under the slower one's: ``overlapped_s``, left out of ``comm_s``.
@@ -63,6 +64,7 @@ import uuid
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field, replace
 from functools import lru_cache
+from operator import index
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -248,7 +250,19 @@ def scaleout_level(domains: int, domain_size: int) -> Level:
                               f"({optical:.2f} pJ/b: engine + laser + heater + two host links)"])
 
 
+def _chip_count(gpus: Any) -> int:
+    """A chip count: a whole number from 1 up (a bool, a fraction, zero or a negative count is no rack)."""
+    try:
+        count = 0 if isinstance(gpus, bool) else index(gpus)
+    except TypeError:
+        count = 0
+    if count < 1:
+        raise ValueError(f"gpus: a whole number of chips, 1 or more (got {gpus!r})")
+    return count
+
+
 def levels(topology: str, gpus: int, port_fraction: float = 1.0) -> List[Level]:
+    gpus = _chip_count(gpus)
     if topology not in TOPOLOGIES:
         raise ValueError(f"topology: one of {', '.join(TOPOLOGIES)}")
     if topology == "nv4_a100":
@@ -292,6 +306,10 @@ def flat(kind: str, size: float, g: int, level: Level, algorithm: str = "ring") 
     (NVLink4) with Hopper and later"). All-reduce: each GPU sends S and receives S, latency a0 + a1 (one step up,
     one down). Reduce-scatter (in-switch sum) and all-gather (in-switch multicast): S at the GPU's port, one step,
     latency a0 + a1/2."""
+    if kind != "p2p" and kind not in COLLECTIVES:
+        raise ValueError(f"collective: one of {', '.join(COLLECTIVES)}, p2p (got {kind!r})")
+    if algorithm not in ALGORITHMS[:-1]:
+        raise ValueError(f"algorithm: one of {', '.join(ALGORITHMS)} (got {algorithm!r})")
     if g < 2:
         return {"seconds": 0.0, "latency_s": 0.0, "bandwidth_s": 0.0, "bytes_per_gpu": 0.0, "algorithm": algorithm,
                 "label": level.label}
@@ -371,6 +389,8 @@ def collective(kind: str, size: float, gpus: int, lv: List[Level], algorithm: st
     auto: the fastest of ring, tree and (where every switched level it uses reduces) switch. NCCL chooses its
     algorithm automatically "based on the node topology and architecture" (NCCL user guide, NCCL_ALGO); this is
     the model's stand-in for that choice, not NCCL's tuning model."""
+    if algorithm not in ALGORITHMS:                # rejected here too: some levels fall back to a ring by design
+        raise ValueError(f"algorithm: one of {', '.join(ALGORITHMS)} (got {algorithm!r})")
     if algorithm != "auto":
         return _hierarchical(kind, size, gpus, lv, algorithm)
     best = None
@@ -398,20 +418,43 @@ def model_name(config_path: str) -> str:
 
 def model_shape(config_path: str, activations: Optional[str] = None) -> Dict[str, Any]:
     """The config fields the traffic needs. ``activations`` is the format the network carries (vlsr.ir.FORMAT_BITS, block
-    scales included); without it, the config's own dtype."""
+    scales included); without it, the config's own dtype.
+
+    The layers come from the parser the one-chip step uses, so a looped model counts every pass over a layer: ``schedule``
+    is the stored layer each run uses, ``moe_runs`` how many of those runs have experts, and ``hop_vectors`` the hidden
+    vectors per token a pipeline cut after each run sends (residual streams and saved block residuals)."""
     from vlsr.ir import FORMAT_BITS
+    from workloads.builders import _attn_res_plan
+    from workloads.hf import load_config
     cfg = json.loads(Path(config_path).read_text())
     text = cfg.get("text_config", cfg)
     dtype = text.get("dtype") or text.get("torch_dtype") or cfg.get("torch_dtype")
     fmt = activations or DTYPE_FORMATS.get(dtype)
     if fmt not in FORMAT_BITS:
         raise ValueError(f"activation format {fmt or dtype!r}: one of {', '.join(FORMAT_BITS)}")
-    experts = text.get("num_experts") or text.get("num_local_experts") or 0
+    model = load_config(config_path)
+    runs = [model.layers[layer] for layer, _ in model.schedule]
+    moe = [run.mlp for run in runs if run.mlp.kind == "moe"]
+    saved = [entry["mlp"] for entry in _attn_res_plan(model)[:-1]] if model.attn_residual else [0] * len(runs)
+    heads = int(text["num_attention_heads"])
     return {"hidden": int(text["hidden_size"]), "layers": int(text["num_hidden_layers"]),
-            "experts": int(experts), "top_k": int(text.get("num_experts_per_tok") or 0),
-            "heads": int(text["num_attention_heads"]), "kv_heads": int(text["num_key_value_heads"]),
+            "schedule": tuple(layer for layer, _ in model.schedule), "moe_runs": len(moe),
+            "hop_vectors": tuple(model.n_streams + int(count) for count in saved),
+            "experts": min((int(mlp.n_experts) for mlp in moe), default=0),
+            "top_k": max((int(mlp.top_k) for mlp in moe), default=0),
+            "heads": heads, "kv_heads": int(text.get("num_key_value_heads") or heads),
             "bytes": FORMAT_BITS[fmt] / BITS_PER_BYTE, "format": fmt, "name": model_name(config_path),
             "config": str(config_path)}
+
+
+def _schedule(shape: Dict[str, Any]) -> Tuple[int, ...]:
+    """The stored layer of each layer run; a shape written by hand runs each layer once."""
+    return tuple(shape.get("schedule") or range(shape["layers"]))
+
+
+def _stage_cuts(runs: int, n: int) -> List[int]:
+    """Where n pipeline stages start and end in the layer runs (workloads.builders cuts them the same way)."""
+    return [round(i * runs / n) for i in range(n + 1)]
 
 
 def _check_heads(shape: Dict[str, Any], n: int) -> None:
@@ -471,12 +514,14 @@ def traffic(shape: Dict[str, Any], strategy: str, n: int, tokens_per_chip: int, 
 
 def _pass_traffic(shape: Dict[str, Any], strategy: str, n: int, tokens_per_chip: int) -> Dict[str, Any]:
     """The collectives of one pass over the layers: a decode or prefill step, or either pass of a training step."""
-    h, layers, width = shape["hidden"], shape["layers"], shape["bytes"]
+    h, runs, width = shape["hidden"], len(_schedule(shape)), shape["bytes"]
     act = tokens_per_chip * h * width
     notes = [f"network buffers in {shape['format']} ({width:g} bytes per activation)"] if shape.get("format") else []
+    if runs != shape["layers"]:
+        notes.append(f"looped model: {shape['layers']} stored layers, {runs} layer runs per step, each with its collectives")
     if strategy == "tp":
         _check_heads(shape, n)
-        ops = [("all_reduce", act, 2 * layers)]
+        ops = [("all_reduce", act, 2 * runs)]
         notes.append("Megatron TP: one all-reduce after the token mixer and one after the MLP/MoE per layer")
         if shape["kv_heads"] < n:
             notes.append(f"KV heads ({shape['kv_heads']}) < TP ({n}): KV is replicated; the ideal compute split "
@@ -488,17 +533,24 @@ def _pass_traffic(shape: Dict[str, Any], strategy: str, n: int, tokens_per_chip:
         if n > shape["experts"]:
             raise ValueError(f"ep: {n} chips > {shape['experts']} experts")
         size = tokens_per_chip * shape["top_k"] * h * width
-        ops = [("all_to_all", size, 2 * layers)]
+        ops = [("all_to_all", size, 2 * shape.get("moe_runs", runs))]
         notes.append("EP with data-parallel attention: dispatch and combine all-to-all per MoE layer, uniform routing")
         notes.append("per-chip compute kept at the one-chip step (upper bound: each chip reads only its share of the "
                      "experts, which would make EP faster than this)")
         return {"ops": ops, "rack_tokens": tokens_per_chip * n, "share": 1.0, "microbatches": 1, "notes": notes}
     if strategy == "pp":
-        if n > layers:
-            raise ValueError(f"pp: {n} stages > {layers} layers")
+        if n > runs:
+            raise ValueError(f"pp: {n} stages > {runs} layers")
+        # The mean over the stage boundaries: a model with residual streams or saved block residuals sends them all.
+        vectors = shape.get("hop_vectors") or (1,) * runs
+        cuts = _stage_cuts(runs, n)[1:-1]
+        sent = sum(vectors[cut - 1] for cut in cuts) / len(cuts) if cuts else 1
+        if sent != 1:
+            notes.append(f"each stage boundary sends {sent:.3g} hidden vectors per token (residual streams, saved block "
+                         "residuals)")
         notes.append(f"{n} stages, {n} microbatches of {tokens_per_chip} tokens in flight; steady state, no bubble; "
                      "stages in order, so one hop per domain boundary crosses the scale-out network")
-        return {"ops": [("p2p", act, n)], "rack_tokens": tokens_per_chip * n, "share": 1.0, "microbatches": n,
+        return {"ops": [("p2p", act * sent, n)], "rack_tokens": tokens_per_chip * n, "share": 1.0, "microbatches": n,
                 "notes": notes}
     if strategy == "dp":
         notes.append("data parallel serving: no per-token collective; every chip holds the whole model")
@@ -577,7 +629,10 @@ def memory_per_chip(shape: Dict[str, Any], memory: Dict[str, Any], strategy: str
         share.update({cls: rank[cls] / whole[cls] for cls in held if whole.get(cls) and cls in rank
                       and (strategy == "tp" or cls in stored)})
     elif strategy == "pp":
-        stage = math.ceil(shape["layers"] / n) / shape["layers"]
+        # A looped layer is stored once on each stage that runs it.
+        schedule = _schedule(shape)
+        cuts = _stage_cuts(len(schedule), n)
+        stage = max(len(set(schedule[a:b])) for a, b in zip(cuts, cuts[1:])) / len(set(schedule))
         share.update({cls: stage for cls in PARAMETER_CLASSES if cls in held})
     need = memory["reserved_bytes"] + sum(size * share[cls] for cls, size in held.items())
     return {"level": memory["level"], "needed_bytes": need, "capacity_bytes": memory["capacity_bytes"],

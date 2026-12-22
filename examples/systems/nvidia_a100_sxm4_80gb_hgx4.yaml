@@ -18,7 +18,7 @@ system:
     links_per_pair: 4
     # One link traversal; unused by the collectives below, whose measured latency replaces it.
     latency_us: 0.68
-    # Not the preset's 26.75375 pJ/bit: that figure covers the GPU-NVSwitch-GPU path, and this board has no NVSwitch.
+    # Not the preset's 13.376875 pJ/bit per link: it is half a GPU-NVSwitch-GPU path, and this board has no NVSwitch.
     energy_pj_per_bit: null
     # NCCL 2.30.7 (nccl-tests 2.22.0, bf16, out-of-place), fitted on alternate message sizes of the 2- and 4-GPU
     # sweeps, error reported on the other half: docs/predictions/a100_nvlink_collectives.md.

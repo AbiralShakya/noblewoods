@@ -1009,17 +1009,21 @@ system:
     # DERIVED (check): 12 links x 25 GB/s = 300 GB/s per direction per GPU (the 600 GB/s is both
     #   directions), the per-chip figure this file gave before the per-link contract
     links_per_chip: 12
-    latency_us: 10.38
-    energy_pj_per_bit: 26.75375
+    # Both are per link crossed, and a switched transfer crosses two (GPU to NVSwitch, NVSwitch to GPU): the engine
+    # charges 2 x latency_us per ring step and 2 x energy_pj_per_bit per sent bit (backends/builtin.py alpha_beta).
+    # DERIVED: Yao's 10.38 us per ring step / 2 links; 214.03 pJ per sent byte over the whole path / 8 bits / 2 links.
+    latency_us: 5.19
+    energy_pj_per_bit: 13.376875
     source: >-
       NVIDIA Ampere whitepaper pp.16–17 and 52 gives 12 NVLinks per GPU
       and the eight-GPU DGX A100 NVSwitch topology
       (https://images.nvidia.com/aem-dam/en-zz/Solutions/data-center/nvidia-ampere-architecture-whitepaper.pdf#page=17).
       Yao p.30 Table 5.3 and sections 5.3.4–5.3.5 give a payload coefficient
       of 214.03 pJ per transmitted byte for NCCL Simple Ring all-reduce on
-      A100 SXM4 80GB systems, or 214.03 / 8 = 26.75375 pJ/bit. The same table
+      A100 SXM4 80GB systems, or 214.03 / 8 = 26.75375 pJ/bit over the GPU-NVSwitch-GPU
+      path, 13.376875 pJ/bit for each of its two links. The same table
       gives 10.38 us fixed overhead per serial Ring step on A100 SXM4 80GB,
-      including the software path and synchronization
+      including the software path and synchronization, or 5.19 us for each of the step's two links
       (https://escholarship.org/content/qt58j8j04k/qt58j8j04k.pdf#page=41).
     assumptions:
       energy_pj_per_bit: "Fitted-coefficient estimate of transfer energy: the collective energy calibration includes the routed GPU-to-GPU path through NVSwitch and accounts for idle and reduction-memory energy separately. Replace with a measured per-bit NVLink transfer energy when one is published."
@@ -1069,7 +1073,7 @@ meta:
         document: https://images.nvidia.com/aem-dam/en-zz/Solutions/data-center/nvidia-ampere-architecture-whitepaper.pdf#page=17
         location: "p.17, third-generation NVLink: 12 links of four 50 Gb/s lanes per direction"
       inputs:
-        - "26.75375 pJ/bit modeled NVLink transfer energy for the whole routed GPU-to-NVSwitch-to-GPU path (system.interconnect.energy_pj_per_bit)"
+        - "26.75375 pJ/bit modeled NVLink transfer energy for the whole routed GPU-to-NVSwitch-to-GPU path (2 links x system.interconnect.energy_pj_per_bit)"
         - "On A100 dies: only the sending GPU's transmitter and the receiving GPU's receiver of one lane; the NVSwitch SerDes on both sides, the switch core and the board channel are off the GPU dies"
         - "Estimate: 5 pJ/bit for that transmitter plus receiver pair of a 7 nm-class 50 Gb/s board-reach SerDes, range 3 to 8 pJ/bit"
         - "Share = 5 / 26.75375 = 0.186890 (range 0.112 to 0.299)"

@@ -54,8 +54,10 @@ def wide_io_rates(outline_mm: Sequence[float], pitch_um: float, spec: Mapping[st
     rate = float(spec["lane_rate_gbps"])
     core = float(parse_bandwidth(spec["core_bandwidth"]))
     n_pair = float(spec.get("signals_per_pg_pair", 43))
-    if not (0 < frac <= 1 and rate > 0 and core > 0 and n_pair >= 1 and pitch_um > 0):
-        raise ValueError(f"{field}: signal_fraction in (0, 1], positive lane rate, core bandwidth and pitch")
+    if not (0 < frac <= 1 and rate > 0 and core > 0 and n_pair >= 1 and pitch_um > 0
+            and all(map(math.isfinite, (rate, core, n_pair, pitch_um)))):
+        raise ValueError(f"{field}: signal_fraction in (0, 1], positive finite lane rate, core bandwidth and pitch, "
+                         "signals_per_pg_pair at least 1")
     area = float(outline_mm[0]) * float(outline_mm[1])
     sites = area * 1e6 / pitch_um ** 2
     k = max(1, round(STATIC_LATTICE_UM / pitch_um))
