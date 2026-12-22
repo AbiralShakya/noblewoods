@@ -987,8 +987,10 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
                 validation = {"checked": False, "reason": str(error.detail)}
         compare_yaml = None
         if result.get("compare_patch"):
-            compare_yaml = E.dump_yaml(E.with_value(config, "hardware.extends",
-                                                    result["compare_patch"]["hardware.extends"]))
+            compared = config
+            for path, value in result["compare_patch"].items():
+                compared = E.with_value(compared, path, value)
+            compare_yaml = E.dump_yaml(compared)
         return {"ok": True, "config_yaml": config_yaml, **{k: v for k, v in result.items() if k != "compare_patch"},
                 "unmodeled_constraints": unmodeled, "compare_config_yaml": compare_yaml, "validation": validation}
 

@@ -421,8 +421,8 @@ EXPECTED_STATUS = {
     # Thermal is excluded by the caller, so the throughput is a labeled counterfactual.
     'hbm_decode_marginal': ('feasible', 'nominal counterfactual', 'counterfactual: thermal excluded'),
 }
-# Thermal statuses that only a HotSpot solve, or excluding one, can give.
-HOTSPOT_STATUSES = {"within modeled junction limit", "assumed package boundary", "counterfactual: thermal excluded"}
+# Thermal statuses that only a HotSpot solve can give. A thermal exclusion reads the same with or without HotSpot.
+HOTSPOT_STATUSES = {"within modeled junction limit", "assumed package boundary"}
 # Infeasible examples and the condition each must name.
 INFEASIBLE_BECAUSE = {
     'hbm_transient': "copper links logic_controller_to_bank cannot hold the installed lane rate",
