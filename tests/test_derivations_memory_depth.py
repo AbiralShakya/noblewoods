@@ -2,6 +2,8 @@
 import copy
 import hashlib
 import json
+import re
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import pytest
@@ -246,6 +248,46 @@ def test_spice_runs_record_their_bench(data):
         assert run["edge_ps"] > 0 and run["period_ns"] > 0 and run["stimulus"]["meas"]
 
 
+# Matplotlib lays a figure out around its text, whose extents FreeType rounds to 1/64 pt (0.0156), and prints coordinates to
+# 1e-6: the same data on Linux and macOS can differ in the last digits. The tolerance is one such step; a bar or a point
+# that moves by more is another number.
+SVG_TOLERANCE_PT = 0.02
+SVG_GEOMETRY = {"d", "x", "y", "x1", "y1", "x2", "y2", "width", "height", "viewBox", "transform", "points"}
+NUMBER = re.compile(r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?")
+
+
+def _svg_difference(a, b):
+    """The first difference between two SVG texts, or None. Elements, their order, text, styles, ids and path commands are
+    compared exactly; only the coordinates in geometry attributes have a tolerance."""
+    left, right = list(ET.fromstring(a).iter()), list(ET.fromstring(b).iter())
+    if [e.tag for e in left] != [e.tag for e in right] or [len(e) for e in left] != [len(e) for e in right]:
+        return "different elements"
+    for x, y in zip(left, right):
+        if (x.text or "").strip() != (y.text or "").strip() or (x.tail or "").strip() != (y.tail or "").strip():
+            return f"text {x.text!r} != {y.text!r}"
+        if x.keys() != y.keys():
+            return f"{x.tag}: attributes {x.keys()} != {y.keys()}"
+        for name in x.keys():
+            p, q = x.get(name), y.get(name)
+            if p == q:
+                continue
+            where = f"{x.tag} {name}: {p[:80]!r} != {q[:80]!r}"
+            if name not in SVG_GEOMETRY or NUMBER.sub("#", p) != NUMBER.sub("#", q):
+                return where
+            if any(abs(float(m) - float(n)) > SVG_TOLERANCE_PT for m, n in zip(NUMBER.findall(p), NUMBER.findall(q))):
+                return where
+    return None
+
+
+def test_svg_comparison_forgives_glyph_rounding_only():
+    svg = ('<svg viewBox="0 0 100 50"><path d="M 10.5 20 L 1e1 -3.25" style="stroke-width: 0.8"/>'
+           '<text x="4" transform="rotate(-90 4 5)">0.44 pJ</text></svg>')
+    assert _svg_difference(svg, svg.replace("10.5 20", "10.51 19.99").replace('"4"', '"4.015625"')) is None
+    for old, new in (("10.5 20", "10.6 20"), ("L 1e1", "M 1e1"), ("0.8", "0.81"), ("0.44", "0.45"), ("L 1e1 -3.25", ""),
+                     ("<text", "<path/><text"), ("rotate(-90", "rotate(-89")):
+        assert _svg_difference(svg, svg.replace(old, new)), (old, new)
+
+
 def test_figures_match_json(data, tmp_path):
     import matplotlib
     import matplotlib.pyplot as plt
@@ -256,7 +298,8 @@ def test_figures_match_json(data, tmp_path):
         caller = plt.figure()
         try:
             for p in write_figures(data, tmp_path):
-                assert p.read_bytes() == (FIG_DIR / p.name).read_bytes(), p.name
+                assert _svg_difference(p.read_text(encoding="utf-8"),
+                                       (FIG_DIR / p.name).read_text(encoding="utf-8")) is None, p.name
             assert matplotlib.rcParams["axes.titleweight"] == "bold"
             assert matplotlib.rcParams["figure.dpi"] == 160
             assert plt.fignum_exists(caller.number)

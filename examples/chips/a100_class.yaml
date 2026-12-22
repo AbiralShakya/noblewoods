@@ -1,9 +1,10 @@
 # An A100-class GPU: NVIDIA's A100 SXM4 80GB preset (every number sourced), with the per-kernel launch cost, sustained
-# GEMM efficiency, kernel counts and NVSwitch step latency fitted on half of LLMCompass's A100 measurements
-# (validation/llmcompass_a100). Those inputs describe eager, host-timed single calls (a launch cost of 7.7 / 16.9 us per
-# kernel, every kernel serialized behind its launch), so a step of thousands of small kernels is launch-bound. For a
-# serving engine with CUDA graphs, add  overrides: {compute.sm_tensor.launch_overhead_us: 0, ...}  or a min_kernel_us
-# floor instead. Change the knobs below or add your own measured numbers under overrides.
+# GEMM efficiency and kernel counts fitted on half of LLMCompass's A100 measurements (validation/llmcompass_a100). The
+# NVSwitch latency is the preset's (Yao: 10.38 us per ring step, 5.19 us for each of its two links). The fitted inputs
+# describe eager, host-timed single calls (a launch cost of 7.7 / 16.9 us per kernel, every kernel serialized behind its
+# launch), so a step of thousands of small kernels is launch-bound. For a serving engine with CUDA graphs, add
+# overrides: {compute.sm_tensor.launch_overhead_us: 0, ...}  or a min_kernel_us floor instead. Change the knobs below or
+# add your own measured numbers under overrides.
 chip: a100_class
 base: preset:nvidia_a100_sxm4_80gb
 process: {node: derived}

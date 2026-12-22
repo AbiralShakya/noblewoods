@@ -1,19 +1,18 @@
 {
- "run": "a100_q4_tp2_af.json",
+ "command": "vlsr run --hw examples/systems/nvidia_a100_sxm4_80gb_hgx4.yaml --model examples/chips/qwen4_35b_a3b_config.json --phase decode --batch 16 --seq 4096 --tp 2 --mapper accelforge --exclude-terms launch --build sampling_implementation=gumbel_max",
  "tp": 2,
  "chips": 2,
- "step_s": 0.013394279858191804,
+ "step_s": 0.012392644819977835,
  "interconnect_s": 0.00136009651405872,
  "time_by_component": {
-  "memory_completion": 0.0006441460864955099,
+  "memory_completion": 0.0002025516131911282,
   "interconnect": 0.00136009651405872,
-  "memory:hbm": 0.010379866374130953,
-  "compute:sm_tensor": 0.0009693728431914889,
-  "memory:smem": 2.147319990937746e-05,
+  "memory:hbm": 0.009940943489253395,
+  "compute:sm_tensor": 0.0008574867346973744,
+  "memory:smem": 2.149135593774626e-05,
   "vector_dependency": 5.773077304964539e-07,
-  "memory:l2": 1.1690913934708306e-06,
-  "compute:sm_fp32:convert": 8.640924612555818e-06,
-  "compute:sm_fp32:add": 8.937516669293404e-06
+  "memory:l2": 9.214184397163121e-07,
+  "compute:sm_fp32:add": 8.576386669293405e-06
  },
  "collectives": {
   "attn.tp_allreduce": {
