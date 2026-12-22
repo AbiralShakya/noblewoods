@@ -3,6 +3,11 @@
 /* Dark mode follows the [data-theme="dark"] attribute App sets on <html>. */
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
+/* Phones and split-screen windows: panes scroll as one page. Same width as the `narrow` query in App. */
+@custom-variant narrow (@media (max-width: 900px));
+/* Nothing to hover with, so controls that appear on hover are always shown. */
+@custom-variant touch (@media (hover: none));
+
 /* ---------------------------------------------------------------------------
  * VLSR design tokens — calm, high-density trace-viewer workbench.
  * Raw tokens live on :root / [data-theme="dark"]; Tailwind utilities read them

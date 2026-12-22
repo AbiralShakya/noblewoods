@@ -93,3 +93,40 @@ export function connectSharedUiEvents(onCommand: (cmd: UiCommand) => void, opts:
     channel.close();
   };
 }
+
+interface HostedOptions<H> {
+  loadHealth: () => Promise<H>;
+  onHealth?: (health: H) => void;
+  connect: () => () => void;
+  minDelayMs?: number;
+  maxDelayMs?: number;
+}
+
+/**
+ * Open the live stream only on a server that has one. The hosted workbench answers it with 403, so nothing is opened
+ * until health says which server this is; an unanswered health check is asked again, with backoff.
+ */
+export function connectUnlessHosted<H extends { hosted?: boolean }>(opts: HostedOptions<H>): () => void {
+  const maxDelay = opts.maxDelayMs ?? 30_000;
+  let delay = opts.minDelayMs ?? 1000;
+  let stopped = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let disconnect: (() => void) | undefined;
+  const ask = () => {
+    opts.loadHealth().then((health) => {
+      if (stopped) return;
+      opts.onHealth?.(health);
+      if (!health.hosted) disconnect = opts.connect();
+    }, () => {
+      if (stopped) return;
+      timer = setTimeout(ask, delay);
+      delay = Math.min(maxDelay, delay * 2);
+    });
+  };
+  ask();
+  return () => {
+    stopped = true;
+    clearTimeout(timer);
+    disconnect?.();
+  };
+}

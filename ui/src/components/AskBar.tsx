@@ -198,7 +198,7 @@ export const AskBar = forwardRef<AskHandle, Props>(function AskBar({ index, star
           </div>
         )}
       </div>
-      <Button type="submit" variant="primary" disabled={busy || !text.trim()} className="h-7 px-3">{busy ? "Running…" : "Run"}</Button>
+      <Button type="submit" variant="primary" disabled={busy || !text.trim()} className="h-7 px-3 max-sm:px-2">{busy ? "Running…" : "Run"}</Button>
     </form>
   );
 });

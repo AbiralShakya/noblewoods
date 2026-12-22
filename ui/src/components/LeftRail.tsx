@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
-import { Activity, ChevronDown, ChevronRight, PanelRightClose, RotateCcw } from "lucide-react";
+import { Activity, ChevronDown, ChevronRight, Copy, Download, PanelRightClose, RotateCcw } from "lucide-react";
 import type { Assumption, PrecisionCard, PrecisionRole, PrecisionValues, ProvenanceRow } from "../types";
 import type { Override } from "../config";
 import { coerce, editText, formatValue, withCurrent } from "../config";
-import { LinearProgress, cn } from "./ui/primitives";
+import { MAX_LOOKAHEAD, SPEC_DECODE_DEFAULT, SPEC_STUDY_COMMAND, SPEC_STUDY_FILE, clampSpec, specStudyYaml, tokensPerRound, type SpecDecode } from "../specDecode";
+import { copyText, downloadText, useLocalStorage } from "../util";
+import { Button, LinearProgress, cn } from "./ui/primitives";
 
 interface Props {
   overrides: Override[];
@@ -25,6 +27,9 @@ interface Props {
   onPrecision: (values: Partial<PrecisionValues>) => void;
   designTitle?: string;
   onCollapse?: () => void;
+  /** The design is the speculative-decode fabric. */
+  speculative?: boolean;
+  toast: (msg: string) => void;
 }
 
 const FRIENDLY_NAMES: Record<string, string> = {
@@ -131,7 +136,8 @@ export function ControlsCard(p: Props) {
       </div>
       <LinearProgress active={Boolean(p.evaluating)} />
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        {p.speculative && <SpeculativeSection toast={p.toast} />}
         {!groups.length ? (
           <div className="px-3 py-6 text-center text-[11.5px] text-ink-3">
             {p.evaluating ? "Loading parameters…" : p.failed ? "Parameters appear once the design is evaluated." : "No editable parameters for this design."}
@@ -192,6 +198,45 @@ export function ControlsCard(p: Props) {
         )}
       </div>
     </div>
+  );
+}
+
+/**
+ * Settings of a draft-and-verify round. The workbench evaluates one model per design, so these shape a study for the
+ * command line and never the numbers on screen.
+ */
+function SpeculativeSection({ toast }: { toast: (msg: string) => void }) {
+  const [stored, setStored] = useLocalStorage<SpecDecode>("vlsr.specDecode", SPEC_DECODE_DEFAULT);
+  const spec = clampSpec(stored);
+  const set = (patch: Partial<SpecDecode>) => setStored((cur) => clampSpec({ ...cur, ...patch }));
+  return (
+    <section className="flex flex-col gap-2 border-b border-rule px-3 py-2.5" aria-label="Speculative decode">
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-[11.5px] font-medium text-ink-2">Speculative decode</span>
+        <span className="text-[11px] text-ink-3" title="Expected output tokens one request gains per round, the verifier's own token included">
+          <span className="num text-ink">{tokensPerRound(spec).toFixed(2)}</span> tokens / round
+        </span>
+      </div>
+      <SpecSlider label="Lookahead" value={spec.lookahead} min={1} max={MAX_LOOKAHEAD} step={1} show={String(spec.lookahead)} onChange={(lookahead) => set({ lookahead })} />
+      <SpecSlider label="Acceptance" value={spec.acceptance} min={0} max={1} step={0.05} show={`${Math.round(spec.acceptance * 100)}%`} onChange={(acceptance) => set({ acceptance: Number(acceptance.toFixed(2)) })} />
+      <p className="m-0 text-[11px] leading-snug text-ink-3">
+        Results here are plain decode. To price a draft-and-verify round (Llama 68M drafting for Llama 2 7B), download the study and run <code className="num text-ink-2">{SPEC_STUDY_COMMAND}</code>.
+      </p>
+      <div className="flex flex-wrap gap-1.5">
+        <Button size="sm" onClick={() => { downloadText(SPEC_STUDY_FILE, specStudyYaml(spec), "text/yaml"); toast(`Downloaded ${SPEC_STUDY_FILE}`); }}><Download className="h-3 w-3" /> Study</Button>
+        <Button size="sm" variant="ghost" onClick={() => void copyText(SPEC_STUDY_COMMAND).then((ok) => toast(ok ? "Copied the command" : "Copy failed"))}><Copy className="h-3 w-3" /> Command</Button>
+      </div>
+    </section>
+  );
+}
+
+function SpecSlider({ label, value, min, max, step, show, onChange }: { label: string; value: number; min: number; max: number; step: number; show: string; onChange: (v: number) => void }) {
+  return (
+    <label className="grid grid-cols-[76px_1fr_36px] items-center gap-2 text-[12px] text-ink-2">
+      {label}
+      <input type="range" min={min} max={max} step={step} value={value} aria-valuetext={show} onChange={(e) => onChange(Number(e.target.value))} className="h-1 min-w-0 cursor-pointer accent-[var(--accent)]" />
+      <span className="num text-right text-[11.5px] text-ink">{show}</span>
+    </label>
   );
 }
 
@@ -303,7 +348,7 @@ function ParamRow({
               title={`Sweep ${label}`}
               className={cn(
                 "rounded p-0.5 transition-colors",
-                sweeping ? "bg-accent-soft text-accent" : "text-ink-3 opacity-0 group-hover:opacity-100 hover:bg-hover hover:text-ink focus-visible:opacity-100",
+                sweeping ? "bg-accent-soft text-accent" : "text-ink-3 opacity-0 group-hover:opacity-100 hover:bg-hover hover:text-ink focus-visible:opacity-100 touch:opacity-100",
               )}
             >
               <Activity className="h-3 w-3" />

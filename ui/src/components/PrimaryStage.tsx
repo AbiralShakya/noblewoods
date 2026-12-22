@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState, type MutableRefObject, type React
 import { Check, Copy, Flame, Pencil, X } from "lucide-react";
 import type { BindingSegment, EnergyRow, EvaluateResponse, ExtractResponse, MemoryRow, ProvenanceRow, SweepResponse } from "../types";
 import { coerce, editText, fmtNum, fmtSmall, formatValue, yamlProblem } from "../config";
-import { thermalSolver } from "../thermal";
+import { operandIngressLabel } from "../labels";
+import { thermalSolver, thermalStatus } from "../thermal";
 import { copyText } from "../util";
 import { BusyPane, Button, EmptyNote, ResizeHandle, Segmented, UiPopover, UnderlineTabs, cn, pressable } from "./ui/primitives";
 import { cleanReason, isRejected } from "./Banners";
@@ -92,8 +93,9 @@ export function PrimaryStage(p: Props) {
   const stageMotionRef = useRef<StageMotion | null>(null);
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col bg-bg">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-bg narrow:flex-none">
       <UnderlineTabs<TabId>
+        className="narrow:sticky narrow:top-0 narrow:z-20"
         ariaLabel="Analysis"
         value={active}
         onChange={(t) => p.setTab(t)}
@@ -105,7 +107,7 @@ export function PrimaryStage(p: Props) {
         }
       />
 
-      <div className="min-h-0 flex-1 overflow-auto">
+      <div className="min-h-0 flex-1 overflow-auto narrow:flex-none narrow:overflow-visible">
         {/* Single persistent 3D CAD stage shared across hardware-lens tabs for smooth camera & color transitions */}
         {showStage && (
           <StageViewport
@@ -125,14 +127,14 @@ export function PrimaryStage(p: Props) {
 
         {/* Lens controls sit under the stage, so the stage keeps its place on every tab */}
         {active === "package" && (
-          <div className="flex items-center justify-between gap-3 border-b border-rule px-4 py-2">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-b border-rule px-4 py-2">
             <span className="truncate text-[12px] text-ink-2">{p.hardwareLabel || "Design"} · package view</span>
             <Segmented<StageLens> ariaLabel="Package lens" value={packageLens} onChange={setPackageLens} options={LENSES} />
           </div>
         )}
 
         {active === "thermal" && (
-          <div className="flex items-center justify-between gap-3 border-b border-rule px-4 py-2">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-b border-rule px-4 py-2">
             <span className="text-[12px] text-ink-2">Solver <span className="text-ink">{thermalSolver(p.result)}</span></span>
             {p.hotspotAvailable && p.onVerify ? (
               <Button size="sm" variant="primary" disabled={!!p.verifying} onClick={p.onVerify}>
@@ -246,7 +248,7 @@ function StageViewport({
   const [hoverRole, setHoverRole] = useState<string | null>(null);
   return (
     <>
-      <div style={{ height }} className="shrink-0 overflow-hidden bg-shell">
+      <div style={{ height }} className="shrink-0 overflow-hidden bg-shell narrow:min-h-[260px]">
         {busy ? (
           <div className="grid h-full place-items-center"><BusyPane title={`Evaluating ${hardwareLabel || "design"}`} subtitle="Solving roofline and package layout…" /></div>
         ) : failed || result?.feasible === false ? (
@@ -275,12 +277,15 @@ function Td({ children, right, mono, className }: { children: ReactNode; right?:
   return <td className={cn("h-8 px-3 text-[12px] text-ink", right && "text-right", mono && "num whitespace-nowrap tabular-nums", className)}>{children}</td>;
 }
 
-function Table({ head, children }: { head: ReactNode; children: ReactNode }) {
+/** On a narrow window the table scrolls sideways by itself; `wide` keeps its text columns readable there. */
+function Table({ head, children, wide }: { head: ReactNode; children: ReactNode; wide?: boolean }) {
   return (
-    <table className="w-full border-collapse">
-      <thead className="sticky top-0 z-[1] bg-bg"><tr className="border-b border-rule">{head}</tr></thead>
-      <tbody className="[&>tr]:border-b [&>tr]:border-rule">{children}</tbody>
-    </table>
+    <div className="narrow:overflow-x-auto">
+      <table className={cn("w-full border-collapse", wide && "narrow:min-w-[620px]")}>
+        <thead className="sticky top-0 z-[1] bg-bg narrow:static"><tr className="border-b border-rule">{head}</tr></thead>
+        <tbody className="[&>tr]:border-b [&>tr]:border-rule">{children}</tbody>
+      </table>
+    </div>
   );
 }
 
@@ -297,7 +302,7 @@ function ShareBar({ pct, color, faded }: { pct: number; color: string; faded?: b
 function SweepTable({ sweep }: { sweep: SweepResponse }) {
   return (
     <div className="mt-4">
-      <Table head={<><Th>{sweep.param_label || sweep.param}</Th><Th right>Throughput (tok/s)</Th><Th right>Energy (mJ/tok)</Th><Th right>System power (W)</Th><Th>Bound by</Th></>}>
+      <Table wide head={<><Th>{sweep.param_label || sweep.param}</Th><Th right>Throughput (tok/s)</Th><Th right>Energy (mJ/tok)</Th><Th right>System power (W)</Th><Th>Bound by</Th></>}>
         {sweep.points.map((pt, i) => (
           <tr key={i} className="hover:bg-shell">
             <Td mono>{String(pt.value)}</Td>
@@ -354,7 +359,7 @@ function BottleneckView({
               ))}
             </div>
           </div>
-          <Table head={<><Th className="w-[30%]">Component</Th><Th className="w-[24%]">Share of step</Th><Th right>Time (ms)</Th><Th right>Share</Th><Th>Detail</Th></>}>
+          <Table wide head={<><Th className="w-[30%]">Component</Th><Th className="w-[24%]">Share of step</Th><Th right>Time (ms)</Th><Th right>Share</Th><Th>Detail</Th></>}>
             {sorted.map((seg, i) => {
               const isSel = selected === seg.id;
               return (
@@ -570,11 +575,11 @@ function ThermalView({ result, hotspotAvailable }: { result: EvaluateResponse | 
     ["Die area", <span className="num">{dieArea != null ? `${fmtNum(dieArea, 0)} mm²` : "—"}</span>],
     ["Power density", density != null ? <span className="num">{fmtNum(density, 3)} W/mm²</span> : unscreened ? notScreened : <span className="num">—</span>],
     ["Cooling limit", coolingParts.length ? <span className="num">{coolingParts.join(" · ")}</span> : <span className="text-ink-3">Not stated for this hardware</span>],
-    ["Peak junction", peakC != null ? <span className="num">{fmtNum(peakC, 1)} °C</span> : <span className="text-ink-3">{hotspotAvailable ? "Not solved — click Verify with HotSpot" : "Not solved — fast screen active"}</span>],
+    ["Peak junction", peakC != null ? <span className="num">{fmtNum(peakC, 1)} °C</span> : <span className="text-ink-3">{hotspotAvailable ? "Not solved. Verify with HotSpot." : "Not solved"}</span>],
     ["Throttle factor", <span className="num">{throttle != null ? fmtNum(throttle, 3) : "—"}</span>],
     ["Status", (
       <span className="flex flex-col gap-0.5">
-        <span>{String(result?.headline?.thermal_label ?? (whyNot ? `Thermal screen not run: ${whyNot}` : "—"))}</span>
+        <span>{String(thermalStatus(result) ?? (whyNot ? `Thermal screen not run: ${whyNot}` : "—"))}</span>
         {vendorScope && <span className="text-[11px] text-ink-3">Vendor disclosure: {vendorScope}</span>}
       </span>
     )],
@@ -666,9 +671,7 @@ function cleanProvLabel(path: string, label: string): { name: string; unit?: str
     return { name: `Peak ${fmt} throughput`, unit: "MAC/s" };
   }
   if (path.includes("operand_ingress_bytes_per_s")) {
-    const [unit, fmt] = path.replace(/^hardware\.(compute\.)?/, "").split(/\.?operand_ingress_bytes_per_s\.?/);
-    const which = [unit, fmt].filter(Boolean).map((w) => w.replace(/[._]/g, " ").toUpperCase()).join(" ");
-    return { name: `Operand ingress${which ? ` (${which})` : ""}`, unit: "B/s" };
+    return { name: operandIngressLabel(path), unit: "B/s" };
   }
   if (!label.includes(".") && !label.includes("_")) return { name: label };
   const parts = label.replace(/\./g, " ").replace(/_/g, " ").split(/\s+/).filter(Boolean);
@@ -770,7 +773,7 @@ function SourcesView({ rows, onAssert, toast }: { rows: ProvenanceRow[]; onAsser
           <span className="num text-[11px] text-ink-3">{shown.length} / {activeGroup.items.length}</span>
         </div>
       </div>
-      <Table head={<><Th>Parameter</Th><Th>Value</Th><Th>Status</Th><Th>Source reference</Th></>}>
+      <Table wide head={<><Th>Parameter</Th><Th>Value</Th><Th>Status</Th><Th>Source reference</Th></>}>
         {shown.map((r, i) => {
           const key = `${r.path}-${i}`;
           const isEdit = editing === key;
@@ -805,7 +808,7 @@ function SourcesView({ rows, onAssert, toast }: { rows: ProvenanceRow[]; onAsser
                       <button
                         type="button"
                         onClick={() => { setEditing(key); setDraft(editText(r.value)); setSrcRef(""); }}
-                        className="text-ink-3 opacity-0 group-hover:opacity-100 hover:text-accent focus-visible:opacity-100"
+                        className="text-ink-3 opacity-0 group-hover:opacity-100 hover:text-accent focus-visible:opacity-100 touch:opacity-100"
                         title="Override with an asserted value"
                         aria-label={`Override ${meta.name} with an asserted value`}
                       >
@@ -878,7 +881,7 @@ function ExtractionView({
         </div>
       </div>
       {(extraction.extractions?.length ?? 0) > 0 && (
-        <Table head={<><Th>Field</Th><Th>Value</Th><Th>Status</Th><Th>Citation</Th></>}>
+        <Table wide head={<><Th>Field</Th><Th>Value</Th><Th>Status</Th><Th>Citation</Th></>}>
           {extraction.extractions!.map((e, i) => (
             <tr key={`${e.field}-${i}`} className="hover:bg-shell">
               <Td>{e.label ?? e.field}</Td>
@@ -927,8 +930,8 @@ function YamlView({ effectiveYaml, resolvedYaml, draft, onDraft, onApply }: {
   const editable = mode === "editable";
 
   return (
-    <div className="flex h-full min-h-[360px] flex-col">
-      <div className="flex items-center justify-between gap-3 border-b border-rule px-4 py-2">
+    <div className="flex h-full min-h-[360px] flex-col narrow:h-[70vh]">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-b border-rule px-4 py-2">
         <Segmented
           ariaLabel="YAML mode"
           value={mode}
@@ -937,7 +940,7 @@ function YamlView({ effectiveYaml, resolvedYaml, draft, onDraft, onApply }: {
         />
         {editable && (
           <div className="flex items-center gap-2">
-            {dirty && <span className="text-[11px] text-ink-3">Unapplied edits · results are for the applied configuration</span>}
+            {dirty && <span className="text-[11px] text-ink-3" title="Results are for the applied configuration">Unapplied edits</span>}
             {dirty && <Button size="sm" variant="ghost" onClick={() => onDraft(null)}>Revert</Button>}
             <Button size="sm" variant="primary" disabled={!dirty || problem !== null} onClick={() => onApply(draft!)}>Apply</Button>
           </div>

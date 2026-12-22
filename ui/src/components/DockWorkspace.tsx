@@ -4,7 +4,9 @@ import type { EvaluateResponse, HardwarePreset, PresetsResponse } from "../types
 import * as api from "../api";
 import { designHwId, effectiveYamlOf, type DesignDoc } from "../designDoc";
 import { presetGroups } from "../presetGroups";
-import { ErrorBanner, RefusalBanner } from "./Banners";
+import { processNote } from "../labels";
+import { useMediaQuery } from "../util";
+import { ErrorBanner, InfoBanner, RefusalBanner } from "./Banners";
 import { MetricsStrip } from "./Kpis";
 import { PrimaryStage, type StageTab } from "./PrimaryStage";
 import { ResizeHandle, UiPopover, cn, pressable, rovingKeys } from "./ui/primitives";
@@ -268,6 +270,7 @@ export function SecondaryDesignPane({
   const [error, setError] = useState<string | null>(null);
 
   const yaml = useMemo(() => (tab.doc ? effectiveYamlOf(tab.doc) : ""), [tab.doc?.baseYaml, tab.doc?.overrides]);
+  const note = useMemo(() => processNote(yaml), [yaml]);
   // The numbers of the last configuration say nothing about one that was rejected.
   const fail = (message: string) => { setResult(null); setError(message); };
 
@@ -287,7 +290,8 @@ export function SecondaryDesignPane({
   }, [yaml]);
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden" onMouseDown={onFocusPane}>
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden narrow:overflow-y-auto" onMouseDown={onFocusPane}>
+      {note && <InfoBanner>{note}</InfoBanner>}
       {error && <ErrorBanner message={error} />}
       {result?.feasible === false && <RefusalBanner reason={result.refusal_reason ?? "This configuration cannot be built as specified."} fixes={[]} onFix={() => undefined} />}
       <MetricsStrip failed={error !== null} result={result} base={null} evaluating={evaluating} hotspotAvailable={hotspotAvailable} onVerify={() => setStageTab("thermal")} verifying={false} verifyNote={null} />
@@ -338,6 +342,9 @@ export function DockWorkspace({
   renderGroupBody: (group: DockGroup, isActiveGroup: boolean) => ReactNode;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
+  // Side by side, two designs would be too thin to read on a phone.
+  const phone = useMediaQuery("(max-width: 640px)");
+  const splitDir = phone ? "vertical" : layout.splitDir;
   const [dragInfo, setDragInfo] = useState<{ fromGroupId: string; tabId: string } | null>(null);
   const [dropTarget, setDropTarget] = useState<{ groupId: string; zone: DockZone } | null>(null);
 
@@ -354,7 +361,7 @@ export function DockWorkspace({
   const handleResizeSplit = (deltaPx: number) => {
     const el = containerRef.current;
     if (!el) return;
-    const total = layout.splitDir === "horizontal" ? el.clientWidth : el.clientHeight;
+    const total = splitDir === "horizontal" ? el.clientWidth : el.clientHeight;
     if (total <= 0) return;
     setLayout((prev) => ({
       ...prev,
@@ -454,7 +461,7 @@ export function DockWorkspace({
                       }}
                       title="Split right (or drag tab to any edge)"
                       aria-label={`Split ${tab.title} right`}
-                      className="rounded p-0.5 text-ink-3 opacity-0 transition-opacity hover:bg-hover hover:text-ink group-hover/tab:opacity-100 focus-visible:opacity-100"
+                      className="rounded p-0.5 text-ink-3 opacity-0 transition-opacity hover:bg-hover hover:text-ink group-hover/tab:opacity-100 focus-visible:opacity-100 touch:opacity-100"
                     >
                       <Columns2 className="h-3 w-3" />
                     </button>
@@ -523,7 +530,7 @@ export function DockWorkspace({
       ref={containerRef}
       className={cn(
         "flex min-h-0 w-full flex-1 overflow-hidden",
-        layout.splitDir === "horizontal" ? "flex-row" : "flex-col",
+        splitDir === "horizontal" ? "flex-row" : "flex-col",
       )}
     >
       {layout.groups.length === 1 ? (
@@ -532,7 +539,7 @@ export function DockWorkspace({
         <>
           {renderGroup(layout.groups[0], 0)}
           <ResizeHandle
-            direction={layout.splitDir}
+            direction={splitDir}
             ariaLabel="Resize docked panes"
             onDelta={handleResizeSplit}
             onReset={() => setLayout((prev) => ({ ...prev, splitRatio: 0.5 }))}

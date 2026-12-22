@@ -120,7 +120,7 @@ export function FrontierView(p: Props) {
         onChange={p.onChangeLens}
         tabs={LENSES}
         right={
-          <span className="text-[11px] text-ink-3">
+          <span className="text-[11px] text-ink-3 @max-[620px]:hidden">
             {refRow ? (
               <>Reference <span className="font-medium text-ink">{refRow.s.short}</span> · <button type="button" className="text-accent hover:underline" onClick={() => p.onView({ refId: null })}>clear</button></>
             ) : (
@@ -140,7 +140,7 @@ export function FrontierView(p: Props) {
         className={cn("min-h-0 flex-1 overflow-auto transition-opacity", p.stale && "pointer-events-none opacity-50")}
       >
         {/* Plot / lens chart (resizable) */}
-        <div style={{ height: plotHeight }} className="overflow-auto px-4 py-3">
+        <div style={{ height: plotHeight }} className="overflow-auto px-4 py-3 narrow:h-auto!">
           {p.loading && !series.length ? (
             <div className="grid h-full place-items-center">
               <BusyPane title="Evaluating designs" subtitle="Batches 1 · 4 · 16 · 64 on each chip…" />

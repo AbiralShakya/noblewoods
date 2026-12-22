@@ -10,7 +10,8 @@ import {
   designHwId, effectiveYamlOf, isEdited, mergeAssumptions, newDesignDoc, presetYaml, withWorkload, type DesignDoc, type SweepSpec,
 } from "./designDoc";
 import { frontierBatches, frontierKey, reconcileFrontier, type FrontierRequest, type HeldFrontier } from "./frontierState";
-import { connectSharedUiEvents, type UiCommand } from "./uiEvents";
+import { connectSharedUiEvents, connectUnlessHosted, type UiCommand } from "./uiEvents";
+import { processNote } from "./labels";
 import { copyText, downloadText, useLocalStorage, useMediaQuery } from "./util";
 import { CompareStrip, TopBar } from "./components/TopBar";
 import { FrontierView, INITIAL_FRONTIER_VIEW, type CompareLens, type FrontierViewState } from "./components/FrontierView";
@@ -20,7 +21,7 @@ import { pointsCsv } from "./frontierSummary";
 import { AskBar, type AskHandle, type AskOutcome } from "./components/AskBar";
 import { ControlsCard } from "./components/LeftRail";
 import { MetricsStrip } from "./components/Kpis";
-import { BranchStrip, ErrorBanner, RefusalBanner, UnmodeledBanner } from "./components/Banners";
+import { BranchStrip, ErrorBanner, InfoBanner, RefusalBanner, UnmodeledBanner } from "./components/Banners";
 import { PrimaryStage, VALID_STAGE_TABS, type StageTab } from "./components/PrimaryStage";
 import { AttachModal } from "./components/AttachModal";
 import { PanelRightOpen } from "lucide-react";
@@ -344,15 +345,15 @@ export function App() {
   // The stream outlives every render, so it always calls the latest handler.
   const onUiCommandRef = useRef(onUiCommand);
   onUiCommandRef.current = onUiCommand;
-  useEffect(() => {
-    if (typeof EventSource === "undefined") return;
-    return connectSharedUiEvents((cmd) => onUiCommandRef.current(cmd));
-  }, []);
+  useEffect(() => connectUnlessHosted({
+    loadHealth: api.getHealth,
+    onHealth: setHealth,
+    connect: () => (typeof EventSource === "undefined" ? () => undefined : connectSharedUiEvents((cmd) => onUiCommandRef.current(cmd))),
+  }), []);
 
   // ---------- boot ----------
   useEffect(() => {
     let cancelled = false;
-    api.getHealth().then((h) => !cancelled && setHealth(h)).catch(() => undefined);
     api.getPresets()
       .then((p) => {
         if (cancelled) return;
@@ -797,6 +798,7 @@ export function App() {
     const n = typeof v === "number" ? v : typeof v === "string" && v.trim() ? Number(v) : NaN;
     return Number.isFinite(n) ? n : null;
   };
+  const hardwareNote = useMemo(() => processNote(effectiveYaml), [effectiveYaml]);
   const iPhase = String(readPath(effectiveYaml, "workload.phase") ?? "decode");
   const onOverview = view === "compare";
   const applyYaml = (yaml: string) => { editDoc((d) => ({ ...d, baseYaml: yaml, overrides: [], yamlDraft: null })); toast("Applied"); };
@@ -818,7 +820,7 @@ export function App() {
   };
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-bg text-ink">
+    <div className="flex h-dvh flex-col overflow-hidden bg-bg text-ink">
       <TopBar
         health={health}
         onBrand={showOverview}
@@ -892,7 +894,7 @@ export function App() {
       <main className="flex min-h-0 w-full flex-1 flex-col overflow-hidden">
         {bootError && <ErrorBanner message={bootError} onRetry={() => window.location.reload()} />}
 
-        <div className="flex min-h-0 w-full flex-1 overflow-hidden">
+        <div className="relative flex min-h-0 w-full flex-1 overflow-hidden">
           <DockWorkspace
             layout={dockLayout}
             setLayout={setDockLayout}
@@ -954,8 +956,9 @@ export function App() {
               }
 
               return (
-                <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+                <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden narrow:overflow-y-auto">
                   <BranchStrip alts={branches} onSwitch={switchBranch} />
+                  {hardwareNote && <InfoBanner>{hardwareNote}</InfoBanner>}
                   {result && result.feasible === false && (
                     <RefusalBanner
                       reason={result.refusal_reason ?? "This configuration cannot be built as specified."}
@@ -979,7 +982,7 @@ export function App() {
 
                   <div
                     ref={stageRef}
-                    className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden transition-opacity duration-150"
+                    className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden transition-opacity duration-150 narrow:flex-none narrow:overflow-visible"
                     style={{ opacity: evaluating && result ? 0.6 : 1 }}
                     aria-busy={evaluating || undefined}
                   >
@@ -1021,16 +1024,24 @@ export function App() {
           {view === "single" && (
             railOpen ? (
               <>
-                <ResizeHandle
-                  direction="horizontal"
-                  ariaLabel="Resize parameters inspector"
-                  onDelta={(dx) => setRailWidth((w) => Math.max(220, Math.min(520, w - dx)))}
-                  onReset={() => setRailWidth(300)}
-                />
+                {narrow ? (
+                  <button type="button" tabIndex={-1} aria-label="Close Parameters inspector" onClick={() => setRailOpen(false)} className="absolute inset-0 z-30 bg-black/25 dark:bg-black/50" />
+                ) : (
+                  <ResizeHandle
+                    direction="horizontal"
+                    ariaLabel="Resize parameters inspector"
+                    onDelta={(dx) => setRailWidth((w) => Math.max(220, Math.min(520, w - dx)))}
+                    onReset={() => setRailWidth(300)}
+                  />
+                )}
+                {/* On a narrow window the inspector slides over the results instead of squeezing them. */}
                 <aside
-                  style={{ width: railWidth }}
-                  className="flex shrink-0 flex-col bg-bg"
+                  style={narrow ? undefined : { width: railWidth }}
+                  className={narrow
+                    ? "absolute inset-y-0 right-0 z-40 flex w-[min(88%,340px)] flex-col border-l border-rule bg-bg shadow-[0_8px_24px_rgba(0,0,0,0.18)]"
+                    : "flex shrink-0 flex-col bg-bg"}
                   aria-label="Parameters inspector"
+                  onKeyDown={(e) => { if (narrow && e.key === "Escape") setRailOpen(false); }}
                 >
                   <ControlsCard
                     designTitle={activeTab?.title}
@@ -1050,7 +1061,10 @@ export function App() {
                       if (!values.length) { toast(`No sweep range for ${a.label}`); return; }
                       editDoc((d) => ({ ...d, sweepSpec: { param: a.path, values } }));
                       setStageTab("sweep");
+                      if (narrow) setRailOpen(false);
                     }}
+                    speculative={designHwId(effectiveYaml) === "fabric_speculative"}
+                    toast={toast}
                     onAssert={(path, v, src) => { setOverride(path, v, "asserted", src); toast(`Asserted ${path}`); }}
                     sweepParam={sweepSpec?.param ?? null}
                     precision={precision}

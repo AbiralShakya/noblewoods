@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { connectSharedUiEvents, connectUiEvents } from "./uiEvents";
+import { connectSharedUiEvents, connectUiEvents, connectUnlessHosted } from "./uiEvents";
 
 class FakeSource {
   readyState = 0;
@@ -97,5 +97,41 @@ describe("connectSharedUiEvents", () => {
     expect(made).toHaveLength(2);
     made[1].listener!({ data: '{"action":"inspect"}' } as MessageEvent<string>);
     expect(got.map((g) => g.length)).toEqual([1, 2, 2]);
+  });
+});
+
+describe("connectUnlessHosted", () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("never opens the stream on the hosted workbench", async () => {
+    const connect = vi.fn(() => () => undefined);
+    const loadHealth = vi.fn(async () => ({ hosted: true }));
+    const onHealth = vi.fn();
+    connectUnlessHosted({ loadHealth, onHealth, connect });
+    await vi.advanceTimersByTimeAsync(300_000);
+    expect(onHealth).toHaveBeenCalledOnce();
+    expect(loadHealth).toHaveBeenCalledOnce();
+    expect(connect).not.toHaveBeenCalled();
+  });
+
+  it("waits for a server that is still starting, then opens one stream and closes it", async () => {
+    const disconnect = vi.fn();
+    const connect = vi.fn(() => disconnect);
+    const loadHealth = vi.fn(async () => ({ hosted: false })).mockRejectedValueOnce(new Error("502"));
+    const stop = connectUnlessHosted({ loadHealth, connect, minDelayMs: 1000 });
+    await vi.advanceTimersByTimeAsync(999);
+    expect(connect).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(connect).toHaveBeenCalledOnce();
+    stop();
+    expect(disconnect).toHaveBeenCalledOnce();
+  });
+
+  it("opens nothing when disposed before health arrives", async () => {
+    const connect = vi.fn(() => () => undefined);
+    connectUnlessHosted({ loadHealth: async () => ({ hosted: false }), connect })();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(connect).not.toHaveBeenCalled();
   });
 });

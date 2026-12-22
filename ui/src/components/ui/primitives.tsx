@@ -459,7 +459,7 @@ export function UiPopover({
         <RadixPopover.Content
           align="end"
           sideOffset={4}
-          className={cn("z-50 overflow-hidden rounded-md border border-rule bg-raised text-ink shadow-[0_8px_24px_rgba(0,0,0,0.12)] outline-none", width)}
+          className={cn("z-50 overflow-hidden rounded-md border border-rule bg-raised text-ink shadow-[0_8px_24px_rgba(0,0,0,0.12)] outline-none max-w-[calc(100vw-16px)]", width)}
         >
           {title && <div className="border-b border-rule px-3 py-2 text-[12px] font-medium text-ink">{title}</div>}
           <div className="flex flex-col gap-2 p-3">{children}</div>

@@ -28,7 +28,7 @@ export function TopBar(p: TopBarProps) {
   const dark = p.settings.theme === "dark";
 
   return (
-    <header className="flex h-10 w-full shrink-0 items-center gap-3 border-b border-rule bg-shell px-3">
+    <header className="flex h-10 w-full shrink-0 items-center gap-3 border-b border-rule bg-shell px-3 max-sm:gap-1.5 max-sm:px-2">
       <button
         type="button"
         onClick={p.onBrand}
@@ -40,9 +40,9 @@ export function TopBar(p: TopBarProps) {
 
       {p.ask}
 
-      <div className="flex shrink-0 items-center gap-1.5">
-        <Button variant="ghost" size="sm" onClick={p.onAttach} className="h-7">
-          <Paperclip className="h-3.5 w-3.5" /> Attach
+      <div className="flex shrink-0 items-center gap-1.5 max-sm:gap-0">
+        <Button variant="ghost" size="sm" onClick={p.onAttach} className="h-7" title="Attach a source" aria-label="Attach">
+          <Paperclip className="h-3.5 w-3.5" /> <span className="max-sm:hidden">Attach</span>
         </Button>
         <Button
           variant="ghost"
@@ -50,9 +50,10 @@ export function TopBar(p: TopBarProps) {
           className="h-7"
           onClick={() => p.setSettings({ ...p.settings, theme: dark ? "light" : "dark" })}
           title={dark ? "Switch to light theme" : "Switch to dark theme"}
+          aria-label={dark ? "Switch to light theme" : "Switch to dark theme"}
         >
           {dark ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
-          {dark ? "Light" : "Dark"}
+          <span className="max-sm:hidden">{dark ? "Light" : "Dark"}</span>
         </Button>
         <Button
           variant="ghost"
@@ -160,7 +161,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-const Divider = () => <span className="h-4 w-px shrink-0 bg-rule" aria-hidden />;
+const Divider = () => <span className="h-4 w-px shrink-0 bg-rule max-sm:hidden" aria-hidden />;
 
 interface CompareStripProps {
   mode?: "overview" | "design";
@@ -251,13 +252,14 @@ export function CompareStrip(p: CompareStripProps) {
               size="sm"
               onClick={p.onPin}
               disabled={!p.pinned && !p.canPin}
+              aria-label={p.pinned ? "Unpin baseline A" : "Pin as baseline A"}
               title={p.pinned ? "Unpin baseline A" : "Pin the focused design as baseline A — KPIs then show deltas"}
             >
-              <Pin className="h-3 w-3" /> {p.pinned ? "Pinned A" : "Pin A/B"}
+              <Pin className="h-3 w-3" /> <span className="max-sm:hidden">{p.pinned ? "Pinned A" : "Pin A/B"}</span>
             </Button>
           )}
-          {p.onShare && <Button variant="ghost" size="sm" onClick={p.onShare}><Link2 className="h-3 w-3" /> Share</Button>}
-          {p.onCopyCli && <Button variant="ghost" size="sm" onClick={p.onCopyCli}><Terminal className="h-3 w-3" /> Copy CLI</Button>}
+          {p.onShare && <Button variant="ghost" size="sm" onClick={p.onShare} aria-label="Share" title="Copy a link to this design"><Link2 className="h-3 w-3" /> <span className="max-sm:hidden">Share</span></Button>}
+          {p.onCopyCli && <Button variant="ghost" size="sm" onClick={p.onCopyCli} aria-label="Copy CLI" title="Copy the command that reproduces this design"><Terminal className="h-3 w-3" /> <span className="max-sm:hidden">Copy CLI</span></Button>}
         </>
       ) : (
         <>

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import type { BindingSegment, EvaluateResponse, MemoryRow } from "../types";
+import { Button, Segmented, cn } from "./ui/primitives";
 import { detectArch, archClassFromName, pickCalloutTiers, type ArchClass, type FabricTopo, type FloorplanGeometry } from "../archClassifier";
 
 export type StageLens = "bottleneck" | "energy" | "thermal" | "floorplan" | "memory";
@@ -1166,29 +1167,17 @@ function drawDotGrid(ctx: CanvasRenderingContext2D, W: number, H: number, pitch:
   for (let y = off; y < H; y += pitch) for (let x = off; x < W; x += pitch) ctx.fillRect(x - 0.5, y - 0.5, 1, 1);
 }
 
-/* ------------------------------------------------------------------------------------------------
- * Chrome class helpers — 1px hairline trace-viewer controls.
- * ---------------------------------------------------------------------------------------------- */
+/** Readout chip over the drawing. */
+const HUD_CHIP = "rounded-[5px] border border-rule bg-raised px-2 py-1 text-[11px] leading-4 text-ink-2";
 
-const UI_CHIP =
-  "rounded border border-[var(--rule,#d5dae0)] bg-[var(--shell,#ffffff)] px-2 py-[3px] font-mono text-[11px] leading-4 text-[var(--ink,#111827)]";
-const UI_SEG = "inline-flex gap-px rounded border border-[var(--rule,#d5dae0)] bg-[var(--shell,#ffffff)] p-px";
+const TOPO_LABEL: Record<FabricTopo, string> = { torus2d: "2D torus", ring: "Ring", nvswitch: "NVSwitch" };
 
-function segBtnClass(active: boolean): string {
-  return `rounded-[3px] px-2 py-[2px] font-mono text-[11px] leading-4 uppercase tracking-wide transition-colors ${
-    active
-      ? "bg-[var(--ink,#111827)] text-[var(--bg,#ffffff)]"
-      : "text-[var(--ink-2,#565c66)] hover:bg-[var(--accent-soft,#e8f0fe)] hover:text-[var(--ink,#111827)]"
-  }`;
-}
-
-function toggleBtnClass(active: boolean): string {
-  return `rounded border px-2 py-[3px] font-mono text-[11px] leading-4 uppercase tracking-wide transition-colors ${
-    active
-      ? "border-[var(--accent,#1a73e8)] bg-[var(--accent-soft,#e8f0fe)] text-[var(--accent,#1a73e8)]"
-      : "border-[var(--rule,#d5dae0)] bg-[var(--shell,#ffffff)] text-[var(--ink-2,#565c66)] hover:border-[var(--rule-strong,#94a3b8)] hover:text-[var(--ink,#111827)]"
-  }`;
-}
+const LAYERS: Array<{ value: LayerFilter; label: string; title: string }> = [
+  { value: "all", label: "All", title: "Show every layer" },
+  { value: "sub", label: "Substrate", title: "Show the substrate and bridges" },
+  { value: "logic", label: "Logic", title: "Show the logic die" },
+  { value: "mem", label: "Memory", title: "Show memory and SRAM" },
+];
 
 /* ------------------------------------------------------------------------------------------------
  * HardwareStage3D
@@ -1203,6 +1192,21 @@ export function HardwareStage3D({ lens, result, view, onView, motionRef, selecte
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
   const paneRef = useRef<HTMLDivElement | null>(null);
+  const topHudRef = useRef<HTMLDivElement | null>(null);
+  const controlsRef = useRef<HTMLDivElement | null>(null);
+  // Height taken by the readouts and controls, which wrap on a narrow stage; callouts stay between them.
+  const insetRef = useRef({ top: 44, bottom: 48 });
+  useEffect(() => {
+    const top = topHudRef.current;
+    const bottom = controlsRef.current;
+    if (!top || !bottom || typeof ResizeObserver === "undefined") return;
+    const measure = () => { insetRef.current = { top: top.offsetHeight + 18, bottom: bottom.offsetHeight + 18 }; };
+    const ro = new ResizeObserver(measure);
+    ro.observe(top);
+    ro.observe(bottom);
+    measure();
+    return () => ro.disconnect();
+  }, []);
   const mode = useThemeMode();
 
   const detected = useMemo(() => detectArch(result), [result]);
@@ -1290,8 +1294,10 @@ export function HardwareStage3D({ lens, result, view, onView, motionRef, selecte
       const ry = x * sy + y * cy;
       const ry2 = ry * sp - z * cp;
       const rz2 = ry * cp + z * sp;
-      const s = Math.min(W, H) * 0.165 * zoom;
-      return { sx: W * 0.5 + rx * s, sy: H * 0.54 + ry2 * s, depth: rz2 };
+      // Controls that wrapped onto a second row take their extra height from the drawing.
+      const { top, bottom } = insetRef.current;
+      const s = Math.min(W, H - Math.max(0, top + bottom - 92)) * 0.165 * zoom;
+      return { sx: W * 0.5 + rx * s, sy: H * 0.54 + (Math.max(0, top - 44) - Math.max(0, bottom - 48)) / 2 + ry2 * s, depth: rz2 };
     };
 
     const matchesLayer = (role: string) => {
@@ -1455,7 +1461,7 @@ export function HardwareStage3D({ lens, result, view, onView, motionRef, selecte
         const rawX2 = x1 + c.dx;
         const rawBx = rawX2 < x1 ? rawX2 - boxW : rawX2;
         const bx = Math.max(10, Math.min(W - boxW - 10, rawBx));
-        const by = Math.max(44, Math.min(H - 48 - boxH, y1 + c.dy - boxH / 2));
+        const by = Math.max(insetRef.current.top, Math.min(H - insetRef.current.bottom - boxH, y1 + c.dy - boxH / 2));
         const x2 = bx + boxW / 2 < x1 ? bx + boxW : bx;
         const y2 = by + boxH / 2;
         html += `<g>
@@ -1481,7 +1487,7 @@ export function HardwareStage3D({ lens, result, view, onView, motionRef, selecte
   }, [compiled, callouts, layer, hoverRole, hotRole, showAllLabels, mode]);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if ((e.target as HTMLElement).closest("button")) return;
+    if (controlsRef.current?.contains(e.target as Node)) return;
     stateRef.current.dragging = true;
     stateRef.current.lastX = e.clientX;
     stateRef.current.lastY = e.clientY;
@@ -1497,7 +1503,7 @@ export function HardwareStage3D({ lens, result, view, onView, motionRef, selecte
       return;
     }
     const canvas = canvasRef.current;
-    if (!canvas || (e.target as HTMLElement).closest("button")) return;
+    if (!canvas || controlsRef.current?.contains(e.target as Node)) return;
     const rect = canvas.getBoundingClientRect();
     // Hit polygons are stored in CSS pixels (same space as drawing).
     const mx = e.clientX - rect.left;
@@ -1534,84 +1540,66 @@ export function HardwareStage3D({ lens, result, view, onView, motionRef, selecte
   const topBound = result?.binding_chain?.[0];
 
   return (
-    <div className="h-full w-full overflow-hidden bg-[var(--bg,#ffffff)]">
+    <div className="h-full w-full overflow-hidden bg-bg">
       <div
         ref={paneRef}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerLeave}
         onPointerLeave={handlePointerLeave}
-        className="relative h-full w-full cursor-grab select-none overflow-hidden bg-[var(--bg,#ffffff)] active:cursor-grabbing"
+        className="@container relative h-full w-full cursor-grab touch-pan-y select-none overflow-hidden bg-bg active:cursor-grabbing"
       >
         <canvas ref={canvasRef} className="block h-full w-full" />
         <svg ref={svgRef} className="pointer-events-none absolute inset-0 h-full w-full overflow-visible" />
 
-        {/* Top HUD — keyed to result identity to avoid stale display */}
-        <div key={`hud-${resultKey}`} className="pointer-events-none absolute top-2.5 right-2.5 left-2.5 flex flex-wrap items-start justify-between gap-2">
-          <div className="flex flex-col gap-1">
-            <div className={`${UI_CHIP} font-medium tracking-wide`}>
-              {activeArch === "rack" ? rackCaption(detected.chips) : detected.archLabel}
-              {activeArch === "rack" ? ` · ${activeTopo === "torus2d" ? "2D TORUS" : activeTopo === "ring" ? "RING" : "NVSWITCH"}` : ""}
+        <div ref={topHudRef} className="pointer-events-none absolute top-2.5 right-2.5 left-2.5">
+          {/* Keyed to the result so a stale readout never lingers. */}
+          <div key={`hud-${resultKey}`} className="flex flex-wrap items-start justify-between gap-1.5">
+            <div className="flex flex-col items-start gap-1">
+              <div className={cn(HUD_CHIP, "font-medium text-ink")}>
+                {activeArch === "rack" ? rackCaption(detected.chips) : detected.archLabel}
+                {activeArch === "rack" ? ` · ${TOPO_LABEL[activeTopo]}` : ""}
+              </div>
+              {lens === "thermal" && !hoverRole && !hasTemps && <div className={HUD_CHIP}>Temperatures not solved</div>}
+              {lens === "thermal" && !hoverRole && hasTemps && (
+                <div className={cn(HUD_CHIP, "num flex items-center gap-1.5")}>
+                  <span>{Math.round(detected.ambientTemp)} °C</span>
+                  <span className="inline-block h-1.5 w-20 rounded-sm" style={{ background: THERMAL_GRADIENT_CSS }} />
+                  <span>{Math.round(detected.limitTemp)} °C</span>
+                </div>
+              )}
             </div>
-            {lens === "thermal" && !hoverRole && !hasTemps && (
-              <div className={`${UI_CHIP} text-[10px] text-[var(--ink-2,#565c66)]`}>Temperatures not solved</div>
-            )}
-            {lens === "thermal" && !hoverRole && hasTemps && (
-              <div className={`${UI_CHIP} flex items-center gap-1.5 text-[10px] text-[var(--ink-2,#565c66)]`}>
-                <span>{Math.round(detected.ambientTemp)}°C</span>
-                <span className="inline-block h-1.5 w-20 rounded-sm" style={{ background: THERMAL_GRADIENT_CSS }} />
-                <span>{Math.round(detected.limitTemp)}°C</span>
+            {topBound && (
+              <div className={HUD_CHIP} title="The largest part of the step time">
+                Bound by <span className="font-medium text-accent">{topBound.label}</span> <span className="num text-ink">{topBound.share_pct.toFixed(1)}%</span>
               </div>
             )}
           </div>
-          {topBound && (
-            <div className={`${UI_CHIP} text-[var(--ink-2,#565c66)]`}>
-              BOUND <span className="text-[var(--ink-3,#666c76)]" aria-hidden>/</span>{" "}
-              <strong className="font-semibold text-[var(--accent,#1a73e8)]">{topBound.label.toUpperCase()} {topBound.share_pct.toFixed(1)}%</strong>
-            </div>
-          )}
         </div>
 
-        {/* Bottom controls */}
-        <div className="pointer-events-none absolute right-2.5 bottom-2.5 left-2.5 flex flex-wrap items-center justify-between gap-2">
-          <div className={`pointer-events-auto ${UI_SEG}`}>
-            {(["all", "sub", "logic", "mem"] as LayerFilter[]).map((id) => (
-              <button key={id} type="button" onClick={() => onView({ layer: id })} className={segBtnClass(layer === id)}>
-                {id}
-              </button>
-            ))}
-          </div>
-
+        <div ref={controlsRef} className="pointer-events-none absolute right-2.5 bottom-2.5 left-2.5 flex flex-wrap items-end justify-between gap-1.5">
+          <Segmented<LayerFilter> ariaLabel="Layers shown" className="pointer-events-auto" value={layer} onChange={(v) => onView({ layer: v })} options={LAYERS} />
           <div className="pointer-events-auto flex flex-wrap items-center gap-1.5">
             {detected.chips > 1 && (
-              <div className={UI_SEG}>
-                {(["package", "rack"] as const).map((sc) => (
-                  <button key={sc} type="button" onClick={() => onView({ scope: sc })} className={segBtnClass(scope === sc)}>
-                    {sc === "package" ? "Package" : `${detected.chips}× Tray`}
-                  </button>
-                ))}
-              </div>
+              <Segmented<StageView["scope"]>
+                ariaLabel="Drawing scope"
+                value={scope}
+                onChange={(v) => onView({ scope: v })}
+                options={[{ value: "package", label: "Package" }, { value: "rack", label: `${detected.chips}× tray` }]}
+              />
             )}
             {activeArch === "rack" && (
-              <div className={UI_SEG}>
-                {(["torus2d", "ring", "nvswitch"] as FabricTopo[]).map((t) => (
-                  <button key={t} type="button" onClick={() => onView({ topo: t })} className={segBtnClass(activeTopo === t)}>
-                    {t === "torus2d" ? "2D Torus" : t === "ring" ? "Ring" : "NVSwitch"}
-                  </button>
-                ))}
-              </div>
+              <Segmented<FabricTopo>
+                ariaLabel="Tray topology"
+                value={activeTopo}
+                onChange={(v) => onView({ topo: v })}
+                options={(["torus2d", "ring", "nvswitch"] as FabricTopo[]).map((t) => ({ value: t, label: TOPO_LABEL[t] }))}
+              />
             )}
-            <button type="button" onClick={() => onView({ exploded: !exploded })} className={toggleBtnClass(exploded)}>
-              Explode
-            </button>
-            <button type="button" onClick={() => onView({ showAllLabels: !showAllLabels })} className={toggleBtnClass(showAllLabels)}>
-              {showAllLabels ? "Labels: All" : "Labels: Focus"}
-            </button>
-            {specSummary && (
-              <div key={`spec-${resultKey}`} className={`hidden text-[var(--ink-2,#565c66)] sm:block ${UI_CHIP}`}>
-                {specSummary}
-              </div>
-            )}
+            <Button variant={exploded ? "active" : "default"} aria-pressed={exploded} onClick={() => onView({ exploded: !exploded })}>Explode</Button>
+            <Button variant={showAllLabels ? "active" : "default"} aria-pressed={showAllLabels} title={showAllLabels ? "Label the focused part only" : "Label every part"} onClick={() => onView({ showAllLabels: !showAllLabels })}>All labels</Button>
+            {specSummary && <div key={`spec-${resultKey}`} className={cn(HUD_CHIP, "num hidden @[860px]:block")}>{specSummary}</div>}
           </div>
         </div>
       </div>
