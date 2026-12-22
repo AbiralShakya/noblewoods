@@ -10,7 +10,7 @@ hardware:
   format: vlsr.fabric/1
   name: final_7nm
   classification: exploratory
-  source: 'The ECE 462 final design (report Sec. I): the interposer_25d reference die with two HBM4 stacks, a 7.25 mm controller
+  source: 'The nw45_final design: the interposer_25d reference die with two HBM4 stacks, a 7.25 mm controller
     route, routed pipelined dividers and port converters.'
   timing_pipeline: compact
   logic:

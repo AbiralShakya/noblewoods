@@ -1,5 +1,5 @@
 # nw45_final_general with the one-pass Gumbel-max token sampler (choices.sampling: gumbel_max).
-# Our 45 nm final design: the Chapter 4.7 redesign (8 Gemmini arrays with a 16-row broadcast weight load, pipelined
+# Our 45 nm final design (8 Gemmini arrays with a 16-row broadcast weight load, pipelined
 # folds, the hand accumulator, 128 FPnew lanes with their own divide/sqrt units and the measured exp unit) on a 2.5D
 # interposer with two HBM4 stacks, cross-kernel weight prefetch on. General hardware only: the Qwen4-sized pipelined
 # dividers and port converters were removed.

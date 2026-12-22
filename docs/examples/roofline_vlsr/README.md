@@ -1,6 +1,6 @@
 # Roofline reports: nw45_vlsr and nw7_vlsr, Qwen4-35B-A3B decode, 4k, batch 1 and 16
 
-Frozen engine (behaviour 3), vlsr-roofline bae54c2, AccelForge, fixed 25 C junction (fast mode), report code after the consistency audit (vector peak, fused-kernel FLOPs on the array, background by source, floor-limited / time-bound). Made by scratch/probe.py (chip.evaluate with keep_result, then vlsr.roofline.report_from_result).
+Recorded at engine behaviour version 3 with AccelForge and every die held at 25 C (fast mode). `vlsr roofline MODEL CHIP --batch N --ctx 4096` prints the same report; add `thermal: {mode: fixed, junction_c: 25}` to a copy of the chip spec to run it without HotSpot.
 
 ## nw45_vlsr, batch 1
 

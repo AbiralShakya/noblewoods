@@ -1,4 +1,4 @@
-# nw45_final with general hardware only: the Chapter 4.7 redesign (8 Gemmini arrays with a 16-row broadcast weight load, pipelined
+# nw45_final with general hardware only (8 Gemmini arrays with a 16-row broadcast weight load, pipelined
 # folds, the hand accumulator, 128 FPnew lanes with their own divide/sqrt units and the measured exp unit) on a 2.5D
 # interposer with two HBM4 stacks, cross-kernel weight prefetch on. It leaves out the 64 pipelined
 # dividers and 128 port converters of nw45_final, which were sized and characterized on Qwen4 operands.

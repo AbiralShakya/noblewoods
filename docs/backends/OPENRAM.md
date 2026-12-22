@@ -1,5 +1,8 @@
 # OpenRAM backend: characterized SRAM macros and on-chip SRAM levels
 
+> This page records how the tables were made. The scripts it names under `physical/openram/`, `validation/sram/`,
+> `third_party/openram/` and `third_party/cacti/` are not part of this repository. The results ship as package data, so a VLSR run does not need them.
+
 Stream `physical-openram`. Replaces the old SRAM constant (`e_sram_bit_pj_nom = 0.065 pJ/bit`,
 miscited as Horowitz) with SRAM macros that OpenRAM compiled, laid out and characterized
 in FreePDK45, and gives the evaluator a function that derives an on-chip SRAM level from

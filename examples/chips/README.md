@@ -3,6 +3,9 @@
 Every chip spec in this folder, one line each. Run any of them with `vlsr run`, `vlsr roofline` or
 `vlsr rack` (docs/QUICKSTART.md); `vlsr doctor` checks that all of them compile.
 
+Specs without a `thermal:` line run full physics and need HotSpot. Without it, use `nw45_final_fast.yaml`, `nw7.yaml`,
+`nw7_balanced.yaml`, `nw7_filled.yaml` or a GPU spec, or add `thermal: {mode: fixed, junction_c: 25}` to a copy.
+
 **Characterized** means the blocks come from our own routed and signed-off 45 nm runs (OpenROAD on
 NanGate45/FreePDK45, OpenRAM SRAM, SPICE links) and published HBM4 interface numbers. **Predictive, ASAP7-anchored** (7 nm) means the 45 nm design
 moved to 7 nm with our own routed ASAP7 blocks (Gemmini meshes, FPnew lane, SRAM macro area and bit-cell leakage) and

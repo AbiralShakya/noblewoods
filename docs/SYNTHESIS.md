@@ -5,20 +5,15 @@ vary package placement, SRAM capacity, and in the chiplet case tensor parallelis
 collective service. The reported rates describe these combinations under their stated
 assumptions.
 
-Regenerate the study with:
+The study uses the same evaluator as `vlsr design`. To evaluate the four configurations at one workload point, run:
 
 ```bash
-python scripts/synthesis.py
+python -m vlsr.packaging_compare examples/design/packaging_synthesis/{interposer_25d,hybrid_bond_3d,microbump_3d,chiplets_4x}.yaml --decode-batch 1
 ```
 
-The script uses the same evaluator as `vlsr design CONFIG`, writes compact records to
-`docs/figures/synthesis/synthesis.json`, and uses those records to draw figures and populate the marked
-tables. `python scripts/synthesis.py --render-only` rebuilds the tables and summary plots from the available
-records. The full run evaluates each point and then reruns the selected cases with
-detailed scheduling to draw the worked timelines. Its machine cost is separate from the
-simulated step times. A run with selected models, cases or configurations, or with
-`--clock independent`, takes an explicit `--output-dir` and writes its own report.
-Summary replay leaves the stored worked timelines in place.
+The records behind the figures and tables are in
+[`docs/figures/synthesis/synthesis.json`](figures/synthesis/synthesis.json). The script that swept every model and
+drew the figures is not part of this repository.
 
 The checked-in shared-clock results describe the revision in the scope below. A
 one-call prefill or decode run starts with its declared context and has no arrival

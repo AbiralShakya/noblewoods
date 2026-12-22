@@ -1,4 +1,4 @@
-# Our 45 nm final design: the Chapter 4.7 redesign (8 arrays of 128 x 128 int8 PEs with a 16-row broadcast weight
+# Our 45 nm final design (8 arrays of 128 x 128 int8 PEs with a 16-row broadcast weight
 # load, pipelined folds, the hand accumulator, 128 FPnew lanes with the measured exp unit) plus 64 pipelined dividers
 # and 128 port converters, on a 2.5D interposer with two HBM4 stacks, cross-kernel weight prefetch on.
 # NanGate45 / FreePDK45.

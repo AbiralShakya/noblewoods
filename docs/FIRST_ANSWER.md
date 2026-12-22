@@ -1,7 +1,10 @@
 # First answer: `vlsr run MODEL.json CHIP.yaml`
 
-    pip install .                       # from this checkout (Python >= 3.12)
-    vlsr run examples/chips/qwen4_35b_a3b_config.json examples/chips/nw45_final.yaml --batch 1,16 --context 8192
+    pip install .                       # from this checkout (Python 3.10 to 3.13)
+    vlsr run examples/chips/qwen4_35b_a3b_config.json examples/chips/nw45_final_fast.yaml --batch 1,16 --context 8192
+
+`nw45_final_fast.yaml` holds every die at 25 °C and needs no extra tools. Specs without a `thermal:` line, such as
+`nw45_final.yaml`, need HotSpot ([quickstart](QUICKSTART.md#2-fast-mode-or-full-physics)).
 
 ## Output
 
@@ -11,7 +14,8 @@ The command prints a design card, and writes `card.json`, `grid.json` and `regim
 * where a token's energy goes;
 * what limits it;
 * what to change, with the predicted gains;
-* flip points, for the 45 nm design family;
+* flip points, for the 45 nm design family (they need stored per-op ledgers that are not in this repository; without
+  them the card says `ppa_optimizer unavailable`);
 * how to confirm the result;
 * the model's stated error.
 
@@ -68,7 +72,7 @@ examples are in `examples/chips/`.
 * `b300_class`: the B200 preset with the B300 SXM6 corrections and the per-kernel lessons measured on one B300, in
   graph mode.
 
-GPU presets carry no energy model, so their cards give speed only.
+The B300 preset carries no energy model, so its card gives speed only.
 
 **Stated error on the GPU examples.** The B300-class grid is set by per-kernel floors, so time is nearly flat in
 context and batch. Leaving out its center anchor gives a +94 % error, and its card states that. The A100-class

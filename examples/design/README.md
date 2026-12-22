@@ -2,6 +2,10 @@
 
 Run a complete system and workload with `vlsr design examples/design/hbm_decode.yaml` from the source checkout. Copy the YAML beside the original or update its relative model path when moving it. The SRAM mesh uses a pinned Hub model or its cached configuration.
 
+Three examples state `thermal.model: hotspot` and stop without a HotSpot installation: `fullstack_reference.yaml`,
+`hbm_transient.yaml` and `power_delivery.yaml`. `hbm_mapping_decode.yaml` pins a loop plan that only the AccelForge
+mapper can execute, so it needs the `mapping` extra. `vlsr doctor` shows whether each is installed.
+
 | Example | Physical decision | Model input |
 | --- | --- | --- |
 | `power_delivery.yaml` | Place on-die grid losses in the thermal map and size decap from a package-loop inductance assertion. | Local operation table |
@@ -147,15 +151,17 @@ of one call is
     E_call = (P_active + idle_packages × P_idle) × t_call
 
 where t_call is the modeled call time. For `causal_attention.yaml` the
-active rank draws P_active = 11.213 W, of which 11.108 W is static. Each idle
-package draws P_idle = 11.108 W, and t_call = 3.532 µs. That gives
-E_call = 44.54 W × 3.532 µs = 157.3 µJ, or 9.83 µJ for each of the 16 tokens.
+active rank draws P_active = 47.10 W. Each idle package draws
+P_idle = 47.63 W, of which 27.92 W is the clock of its idle array banks, and
+t_call = 15.34 µs. That gives
+E_call = 190.0 W × 15.34 µs = 2.915 mJ, or 182.2 µJ for each of the 16 tokens.
 Both terms scale with t_call, so tokens/J does not depend on the call
 length. It is the rate divided by the installed power:
-4.531e6 tokens/s / 44.54 W = 1.017e5 tokens/J. Of that, the idle packages
-contribute 33.32 W, or 75% of the energy. The striping and host dispatch
+1.043e6 tokens/s / 190.0 W = 5,489 tokens/J. Of that, the idle packages
+contribute 142.9 W, or 75% of the energy. These values are from a run with
+HotSpot and AccelForge. The striping and host dispatch
 examples use the same boundary, and so does `marginal_switch.yaml`, where
-each idle package draws 9.488 W. Serving uses the same rule: unoccupied
+each idle package draws 47.16 W. Serving uses the same rule: unoccupied
 installed ranks draw static power over the measurement window
 ([serving economics](../../docs/SERVING_ECONOMICS.md)). The JSON field
 `thermal_detail.package_occupancy` lists the active and idle packages with
@@ -171,11 +177,11 @@ response over 25–85 °C: the OpenRAM FreePDK45 SRAM response, which is
 response, which is 2.176 times its value at 25 °C
 ([HotSpot leakage inputs](../../docs/backends/HOTSPOT.md)). The reticle
 heat balance and the energy ledger use the same bound. Per rank, SRAM
-leakage is 407.4 W, matrix and vector logic 89.4 W, and local SRAM 4.2 W.
-With 67.7 W of clock, crossing and stitch standby, which does not depend on
-temperature, static power is 568.8 W of the 572.9 W rank power. At the
-75.40 tokens/s decode rate, the four ranks give 0.03290 tokens/J. The
-solved reticle junction bound sits 3.3 °C below its limit, so the
+leakage is 407.4 W, matrix and vector logic 137.7 W, and local SRAM 4.2 W.
+With 441.4 W of clock, crossing and stitch standby, static power is 990.7 W
+of the 996.2 W rank power. At the
+58.98 tokens/s decode rate, the four ranks give 0.01480 tokens/J. The
+solved junction bound sits 11.4 °C below its limit, so the
 characterized range covers the operating point. A temperature at the solved
 junction instead of the range maximum would lower the leakage by at most the
 curve's change between that junction and 85 °C.
@@ -215,7 +221,7 @@ Run `vlsr design examples/design/clock_domains.yaml` for a local SRAM attention 
 
 Run `vlsr design examples/design/hbm_decode.yaml --marginal` to rank
 resources for the Llama 3.2 1B decode workload and find the first change in
-binding service. [HBM decode results](../../README.md#marginal-value-on-hbm-decode)
+binding service. [HBM decode results](../../docs/REFERENCE.md#marginal-value-on-hbm-decode)
 
 ## A hand-checkable memory service switch
 

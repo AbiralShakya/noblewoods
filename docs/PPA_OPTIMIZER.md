@@ -3,7 +3,8 @@
 **Experimental.** Its model is a fit to today's design points; check any optimum it proposes with a simulator run.
 
 `vlsr/ppa_optimizer.py` optimizes power, performance and area by search and root-finding over **stored**
-per-op ledgers. It never runs the evaluator and has no learned or LLM component.
+per-op ledgers. It never runs the evaluator and has no learned or LLM component. The ledgers are not in this repository,
+so the solvers below cannot run from a fresh checkout; this page documents the method.
 
 * **Model.** Each op of a stored run is re-timed by its own rule (max of its terms, or array phase then vector phase
   for fused kernels, plus a fixed residual so the base reproduces exactly), with each unit's term scaled by its count:
@@ -18,4 +19,3 @@ per-op ledgers. It never runs the evaluator and has no learned or LLM component.
   enumeration of the discrete options. `targets(design, batch, tok_s, j_tok)`: the scale each single number would need
   (bisection), or "cannot be reached by this number alone". `flip_points()`: where each recommendation changes, against
   the registry status's uncertainty band.
-* **Run.** `nw_local_changes/ppa_optimizer/run_ppa.py` writes `nw_build/PPA_OPTIMUM.md` and `nw_build/ppa_pareto_b16.png`.

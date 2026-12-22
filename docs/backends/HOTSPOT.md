@@ -322,7 +322,8 @@ from the nominal service estimates.
 
 ## Validation
 
-Scripts in `validation/thermal/`, outputs with provenance in `data/hotspot/`.
+The outputs, with provenance, are in `data/hotspot/`. The scripts in `validation/thermal/` that made them are not part
+of this repository.
 
 <!-- BEGIN:validation -->
 | check | against | range | result |

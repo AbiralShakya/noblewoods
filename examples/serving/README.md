@@ -2,6 +2,9 @@
 
 Run `vlsr design examples/serving/prefill_decode.yaml` from the source checkout. Evaluation reads pinned model metadata and, for speculation, tokenizer metadata from Hugging Face or the local cache. Use `--inspect` to check the physical layout without loading model assets and `--json-out` to write the report.
 
+The two `long_context_*.yaml` examples place KV in static pages, which only the AccelForge mapper supports. Install the
+`mapping` extra to evaluate them; `--inspect` works without it.
+
 | File | What it exercises |
 | --- | --- |
 | `decode.yaml` | One model stage with the concise single-pool syntax. |
@@ -42,16 +45,16 @@ shared inputs and their evidence bases are listed under [Shared inputs](#shared-
   holds two KV heads. Cache bytes are two tensors × two heads × head
   width × two bytes per BF16 element × positions × layers. The native
   mapper accounts for KV rereads in addition to the resident footprint.
-  The 128k pair produces 3.383 tokens/s and the 1M pair 0.1334 tokens/s.
+  The 128k pair produces 3.404 tokens/s and the 1M pair 0.1337 tokens/s.
   Both sum two exact context profiles starting with a cached prefix. The
   joint heat check bounds back-to-back requests with the characterized
   leakage envelope (51.9 W static per active rank). Request energy is an
   estimate based on leakage over the repeated request at the steady
   temperature of its time-averaged heat map. Over a repeated request the
   stored heat returns to its starting value, so the mean temperature is the
-  steady response to the mean power. The 128k request uses 115.6 J
-  (0.0173 tokens/J) and the 1M request 2,890 J (0.000692 tokens/J). The
-  scheduled power envelope bounds them at 136.3 J and 3,461 J, reported as
+  steady response to the mean power. The 128k request uses 114.9 J
+  (0.0174 tokens/J) and the 1M request 2,884 J (0.000694 tokens/J). The
+  scheduled power envelope bounds them at 135.5 J and 3,454 J, reported as
   `energy_j_per_request_upper_bound`. The isolated profiles are reported
   under `isolated_profile_energy_j_per_request`. These rates describe decode.
   Timing a terminal call with a cached prefix covers only the supplied

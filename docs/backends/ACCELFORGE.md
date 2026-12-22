@@ -339,11 +339,8 @@ same useful attention domain and explicit external operand placement.
 
 Imported operation tables can declare `ordered_spans` for explicit resident
 addresses. The detailed report exposes a complete tier's ordered physical
-request tape and its resolved device record. Run
-`python -m tools.replay_mapping_hbm RESULT.json TIER OP --drain-reads 4096`
-with the pinned Ramulator installation to validate issued column commands.
-The replay reports command timing and refresh for those input requests.
-The design evaluator retains its analytical service bound.
+request tape and its resolved device record, which can be replayed in a
+cycle-level DRAM simulator such as Ramulator to check command timing. The design evaluator retains its analytical service bound.
 
 The design command defaults to `options.mapper_options.coverage: contractions`.
 Set `coverage: all` to include standalone vector panels and expanded joins.

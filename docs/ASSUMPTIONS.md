@@ -9,4 +9,4 @@ Named devices and their sources live in the [physical catalog](../vlsr/presets/f
 - Derivations should carry units and cite input data. Store nonstructural numerical choices in sourced configuration. The guard permits justified physical and derived constants in the [allowlist](../tools/constants_allowlist.yaml).
 - When comparing performance or energy, keep workload, precision, rank layout and output-token denominator aligned, and identify each deliberate change to hardware or scheduling.
 
-Run the provenance tests with `python -m pytest tests/test_assumptions_guard.py`. See [physical derivations](DERIVATIONS.md) for data and model entry points.
+Run the provenance tests with `python -m pytest tests/test_numeric_provenance.py`. See [physical derivations](DERIVATIONS.md) for data and model entry points.
