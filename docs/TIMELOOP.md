@@ -20,7 +20,10 @@ are never reported. Accelergy is not used; see "Install".
 
 ## Install
 
-`scripts/install_timeloop.sh [PREFIX]` (default `/opt/timeloop`) builds a pinned Timeloop from source on
+> `scripts/install_timeloop.sh`, described here, is not part of this repository. To use this mapper, build the pinned
+> commit below or use the official image, then set `VLSR_TIMELOOP_BIN`. VLSR's default mapper needs neither.
+
+`scripts/install_timeloop.sh [PREFIX]` (default `/opt/timeloop`) built a pinned Timeloop from source on
 Ubuntu 22.04 or 24.04. It follows the builder stage of the official
 `Accelergy-Project/accelergy-timeloop-infrastructure` Dockerfile and uses the Timeloop commit that
 repository pins:

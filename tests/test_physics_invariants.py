@@ -167,5 +167,6 @@ def test_named_hardware_without_compute_says_so():
 
 
 def test_run_reports_empty_hardware():
-    card = vlsr.run(MODEL, {"hardware": {}}, batch=1, context=64)
-    assert not card.feasible and "KeyError" not in card.infeasible and "hardware" in card.infeasible
+    """No hardware is a malformed argument, which run() raises; a card is for a real design that cannot run the point."""
+    with pytest.raises(ValueError, match="^chip: hardware must be"):
+        vlsr.run(MODEL, {"hardware": {}}, batch=1, context=64)

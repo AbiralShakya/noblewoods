@@ -1,7 +1,7 @@
 # Collective backend: ASTRA-sim 2.0 and alpha-beta (`vlsr/backends/astrasim.py`)
 
 > This page records how the tables were made. The scripts it names under `validation/astrasim/` and
-> `third_party/astrasim/` are not part of this repository. The results ship as package data, so a VLSR run does not need them.
+> `third_party/astrasim/`, and `tests/test_backend_astrasim.py`, are not part of this repository. The results ship as package data, so a VLSR run does not need them.
 
 Slot: **collective**. Given a collective, its size, the NPU count, the topology and the
 link parameters, return the collective's time, labelled with the model that produced it,
@@ -370,6 +370,7 @@ table) records that file's sha256 too.
 ## Install
 
 ```bash
+# Record of the original run, not a command to copy: the installer is not in this repository.
 bash third_party/astrasim/install.sh               # -> ~/.local/share/vlsr/astrasim
 WITH_NS3=1 bash third_party/astrasim/install.sh    # also the ns-3 backend (cross-check only)
 ```

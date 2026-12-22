@@ -50,7 +50,7 @@ format is backed. Rules: `vlsr/numerics_rules.py`. Tests: `tests/test_numerics_c
 * **Stochastic or dithered state rounding.** It is unbiased, so its value is in NLL, which the SNR rule does not
   measure. It is reported **unverified until the reference hardware run** (`the reference numerics evaluation script`: 4 texts, 4k and 32k,
   7 state arms, the die's int8 datapath).
-* **Other layers.** Only layer 0's decays are embedded. The all-layer capture (`reference_eval/capture_gdn_all_layers.py`)
+* **Other layers.** Only layer 0's decays are embedded. The all-layer capture (`reference_eval/capture_gdn_all_layers.py`, not part of this repository)
   must be supplied as `alphas` for other layers.
 
 ## Spec gaps (reported as "unspecified, assumed X")
