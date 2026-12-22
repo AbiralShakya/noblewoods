@@ -611,8 +611,13 @@ def _hub_errors(data: Mapping[str, Any]) -> Iterator[None]:
                                          "the id (organization/name); a private or gated model needs its config.json as a "
                                          "local file. vlsr_list_presets names the bundled models") from None
     except (_urllib_error.URLError, ConnectionError, TimeoutError):
-        raise ToolError("HubUnavailable", f"workload.model {model}: the Hugging Face Hub could not be reached. Use a "
-                                          "bundled model (vlsr_list_presets) or a local config.json") from None
+        from vlsr import bundled
+
+        named = str(_dict(data.get("workload")).get("model"))
+        row = bundled.model_for_repo(named.partition("@")[0])
+        use = f"the bundled copy, workload.model: {row['id']}," if row else "a bundled model (vlsr_list_presets)"
+        raise ToolError("HubUnavailable", f"workload.model {model}: the Hugging Face Hub could not be reached. Use {use} "
+                                          "or a local config.json") from None
 
 
 # Refusals that are answers about the design. The others are mistakes in the configuration, or unexplained.

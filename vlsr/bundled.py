@@ -32,7 +32,8 @@ def models() -> Dict[str, Dict[str, Any]]:
 
 
 def model_for_repo(repo_id: str) -> Optional[Dict[str, Any]]:
-    return next((row for row in models().values() if row["hf_repo"] == repo_id), None)
+    """The bundled model of a Hub repository. The Hub ignores case in a repository id, and so does this."""
+    return next((row for row in models().values() if row["hf_repo"].lower() == repo_id.lower()), None)
 
 
 def _shipped_path(ref: str) -> Optional[Path]:

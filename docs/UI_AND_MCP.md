@@ -156,8 +156,8 @@ ways:
 
 - **Per session**: paste a provider key into the workbench settings. It is sent with your requests and is not
   saved by the server.
-- **For a local install**: set `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` in the environment before `vlsr ui` (or in
-  `docker compose`, which passes both through).
+- **For a local install**: set `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or `GOOGLE_API_KEY` in the environment before
+  `vlsr ui` (or in `docker compose`, which passes them through).
 
 The language model only proposes the YAML. Every number still comes from the evaluator, and the YAML it wrote is
 shown, diffed and editable before anything is trusted.
@@ -279,7 +279,7 @@ point the platform's health check at `/api/health`.
 | `HF_HUB_OFFLINE` | `1` / unset | forbid Hugging Face downloads |
 | `VLSR_HF_CACHE` | `/opt/vlsr/hf-cache` | model config cache, pre-filled with the bundled catalog |
 | `VLSR_HOTSPOT` | unset / `/opt/hotspot/bin/hotspot` | HotSpot binary (checked against its install manifest) |
-| `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` | unset | language model for prompts and document ingestion (local installs) |
+| `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GOOGLE_API_KEY` | unset | language model for prompts and document ingestion (local installs) |
 
 ### Health check
 
@@ -288,6 +288,6 @@ AccelForge, Ramulator, ngspice) and whether a language model is configured:
 
 ```json
 {"ok": true, "version": "0.3.0", "hosted": true,
- "backends": {"core": true, "hotspot": false, "accelforge": true, "ramulator": false, "ngspice": false},
+ "backends": {"core": true, "hotspot": false, "accelforge": false, "ramulator": true, "ngspice": false},
  "llm_configured": false}
 ```

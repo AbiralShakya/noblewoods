@@ -27,7 +27,8 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 
 # ---------------------------------------------------------------------------------------------------------------
-# Build the package (and the AccelForge mapper, which installs from source) into a self-contained venv.
+# Build the package into a self-contained venv. Runs use the analytic mapper; for the hosted target,
+# --build-arg EXTRAS=ui,mapping also installs AccelForge, which builds from source.
 FROM base AS build
 RUN apt-get update \
  && apt-get install -y --no-install-recommends build-essential git \
@@ -38,8 +39,9 @@ WORKDIR /src
 COPY . .
 ARG EXTRAS=ui
 RUN pip install --build-constraint constraints-accelforge-build.txt ".[${EXTRAS}]"
-# Pre-fetch the bundled model catalog's Hub configs at their pinned commits, so Hub ids such as
-# Qwen/Qwen3-8B resolve with no network access at run time.
+# Cache every bundled model's Hub config at its pinned commit, so that with HF_HUB_OFFLINE=1 Hub ids such as
+# Qwen/Qwen3-8B resolve with no network access. A repository the Hub does not serve is cached from the bundled copy, and
+# the build stops if any model still does not resolve offline.
 RUN python tools/seed_model_cache.py /opt/vlsr/hf-cache
 
 FROM build AS build-full

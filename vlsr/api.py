@@ -369,9 +369,9 @@ def _run_chip_spec(model, chip, data, batch, context, phase, process) -> Card:
     compiled = compile_chip(chip if not isinstance(chip, Mapping) else dict(data))
     config = model
     if not Path(model).exists():                    # chip specs read a local config: the Hub's, from the cache
-        from workloads.hf import fetch_hub_config
+        from workloads.hf import hub_config_or_hint
 
-        config = str(fetch_hub_config(model).config)
+        config = str(hub_config_or_hint(model).config)
     with techpack.use(process):
         row = compiled.evaluate(config, batch, context, phase=phase)
     feasible = bool(row.get("feasible"))

@@ -13,7 +13,7 @@ if [ "$1" = "ui" ]; then
   exec vlsr ui "$@"
 fi
 case "$1" in
-  -*|design|run|mcp|doctor|pareto|calibrate)
+  -*|run|roofline|rack|sweep|pareto|calibrate|design|batch|doctor|cache|mcp)
     exec vlsr "$@"
     ;;
 esac

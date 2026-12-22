@@ -156,7 +156,8 @@ Bundled names need no network: `vlsr.run("muse_glimmer_30b", "nw45_final_fast")`
 
 Hugging Face configs (architecture metadata, no weights) for these models ship with the package, each pinned to
 the Hub commit it came from ([data/models/](data/models/)). The command line takes their ids (`--model qwen3_8b`), the
-workbench lists them, and the Docker images resolve their Hub ids with no network access.
+workbench lists them, and the Docker images cache their Hub configs: with `HF_HUB_OFFLINE=1`, which the
+`hosted` image sets, their Hub ids resolve with no network access.
 
 | Model | Id | Hub id | Architecture | Parameters |
 |---|---|---|---|---|

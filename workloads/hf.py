@@ -54,7 +54,8 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, Iterator, List, Mapping, NamedTuple, Optional, Sequence, Set, Tuple, Union
 
 from workloads.hub import (HUB_HOST, HubAccessError, HubError, HubNotFoundError, HubReference, HubReferenceError,
-                           HubResponseError, hub_error, is_hub_repo_id, looks_like_url, parse_hub_reference)
+                           HubResponseError, HubUnavailableError, hub_error, is_hub_repo_id, looks_like_url,
+                           parse_hub_reference)
 
 __all__ = [
     "IndexerSpec",
@@ -1938,13 +1939,6 @@ class HubCacheMiss(FileNotFoundError):
     """A Hub file or revision needed offline is absent from every local cache."""
 
 
-class HubUnreachable(urllib.error.URLError):
-    """No network path to the Hub, and the model config is in no local cache."""
-
-    def __str__(self) -> str:
-        return str(self.reason)
-
-
 _OFFLINE: contextvars.ContextVar[bool] = contextvars.ContextVar("vlsr_hub_offline", default=False)
 
 
@@ -2151,6 +2145,19 @@ def fetch_hub_config(source: Union[str, HubReference], revision: Optional[str] =
     return HubConfig(ref.repo_id, rev, config, quant, why)
 
 
+def hub_config_or_hint(source: Union[str, HubReference], revision: Optional[str] = None) -> HubConfig:
+    """:func:`fetch_hub_config` for the command line and the Python API: when the Hub does not answer, the error also
+    names the copy of the model that ships with VLSR. The workbench shows the plain sentence, which has no local path."""
+    ref = parse_hub_reference(source) if isinstance(source, str) else source
+    try:
+        return fetch_hub_config(ref, revision)
+    except HubUnavailableError as e:
+        hint = _bundled_hint(ref.repo_id)
+        if not hint:
+            raise
+        raise HubUnavailableError(f"{e}{hint}") from None
+
+
 def _validate_training_attention(config):
     """Validate declared head and rotary geometry before adapting model fields."""
     text = config.get("text_config", config)
@@ -2229,13 +2236,7 @@ def load_config(source: str, revision: Optional[str] = None, *, strict: bool = F
             if p is None or "@" in src:
                 raise
             raise FileNotFoundError(f"{src!r} is neither a file, a directory, nor an HF repo id 'org/name'") from None
-        try:
-            hub = fetch_hub_config(ref, revision)
-        except HubUnreachable as e:
-            hint = _bundled_hint(ref.repo_id)
-            if hint and hint not in str(e):
-                raise HubUnreachable(f"{e}{hint}") from e
-            raise
+        hub = hub_config_or_hint(ref, revision)
         repo = hub.repo_id
         if hub.quant_config is not None:
             quant = _read_json(hub.quant_config)
