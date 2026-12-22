@@ -29,6 +29,14 @@ KERNEL_EXT = {".py", ".cu", ".cuh", ".cpp", ".cc", ".c", ".h", ".hpp", ".triton"
 VECTOR_OPS = ("fma", "mul", "add", "compare", "exp", "reduce", "div", "convert", "rsqrt", "rotate", "max", "select",
               "sqrt", "int_add", "int_to_float")
 
+# Limits on what one document may cost. A datasheet, model config or kernel source is far below every one of them.
+MAX_DOCUMENT_CHARS = 2_000_000      # text left after the markup is stripped
+MAX_LINE_CHARS = 4000               # the part of one line the patterns read
+MAX_DETECTED_OPS = 500              # operations recognized in one kernel source
+MAX_WORKLOAD_OPS = 5000             # operations in one custom workload
+MAX_JSON_DEPTH = 32
+MAX_OUTPUT_CHARS = 4_000_000        # the configuration handed back
+
 
 class ExtractError(ValueError):
     pass
@@ -49,7 +57,7 @@ def document_text(data: bytes, filename: str) -> Tuple[str, List[Tuple[int, str]
     if suffix in (".html", ".htm") or re.search(r"<(table|html|body)\b", text[:2000], re.I):
         text = re.sub(r"</(td|th)>", " | ", text, flags=re.I)
         text = re.sub(r"<br\s*/?>|</(tr|p|div|li|h\d)>", "\n", text, flags=re.I)
-        text = re.sub(r"<[^>]+>", " ", text)
+        text = re.sub(r"<[^<>]+>", " ", text)      # stops at the next "<", so a run of "<" stays linear
     return text, [(0, line) for line in text.splitlines()]
 
 
@@ -101,7 +109,8 @@ def detect_kind(text: str, filename: str) -> str:
 # Hardware datasheets
 # ----------------------------------------------------------------------------------------------------------------
 
-_NUM = r"(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)"
+# Starts only at the head of a digit run and bounds the thousands groups: a long run of digits is read once.
+_NUM = r"(?<!\d)(\d{1,3}(?:,\d{3}){1,6}|\d+(?:\.\d+)?)"
 _SCALE = {"": 1.0, "k": 1e3, "m": 1e6, "g": 1e9, "t": 1e12, "p": 1e15, "e": 1e18}
 
 
@@ -418,12 +427,23 @@ def extract_kernel(text: str, filename: str) -> Dict[str, Any]:
             data = json.loads(stripped)
         except ValueError:
             data = None
+    if data is not None and _json_depth(data) > MAX_JSON_DEPTH:
+        raise ExtractError(f"the JSON is nested more than {MAX_JSON_DEPTH} levels deep")
     if isinstance(data, dict) and ("hidden_size" in data or "num_hidden_layers" in data or
                                    "text_config" in data):
         return _hf_config(data, filename)
     if isinstance(data, dict) and isinstance(data.get("ops"), list):
         return _custom_workload(data, filename)
     return _code(text, filename)
+
+
+def _json_depth(data: Any) -> int:
+    depth, level = 0, [data]
+    while level and depth <= MAX_JSON_DEPTH:
+        depth += 1
+        level = [item for node in level if isinstance(node, (dict, list))
+                 for item in (node.values() if isinstance(node, dict) else node) if isinstance(item, (dict, list))]
+    return depth
 
 
 def _hf_config(cfg: Dict[str, Any], filename: str) -> Dict[str, Any]:
@@ -504,6 +524,8 @@ def _hf_config(cfg: Dict[str, Any], filename: str) -> Dict[str, Any]:
 
 def _custom_workload(data: Dict[str, Any], filename: str) -> Dict[str, Any]:
     ops = data.get("ops") or []
+    if len(ops) > MAX_WORKLOAD_OPS:
+        raise ExtractError(f"the workload lists {len(ops)} operations; at most {MAX_WORKLOAD_OPS} are read here")
     op_graph = [{"op": op.get("name"), "kind": op.get("kind"), "shape": _shape_text(op),
                  "status": "modeled" if op.get("flops") is not None else "needs_shape"}
                 for op in ops if isinstance(op, dict)]
@@ -537,7 +559,7 @@ _CODE_PATTERNS = (
 
 
 def _code(text: str, filename: str) -> Dict[str, Any]:
-    lines = text.splitlines()
+    lines = [line[:MAX_LINE_CHARS] for line in text.splitlines()]
     constants: Dict[str, int] = {}
     for line in lines:
         for m in re.finditer(r"\b([A-Z][A-Z0-9_]*)\s*(?::\s*tl\.constexpr\s*)?=\s*(\d+)\b", line):
@@ -545,9 +567,11 @@ def _code(text: str, filename: str) -> Dict[str, Any]:
         m = re.match(r"\s*#define\s+([A-Z][A-Z0-9_]*)\s+(\d+)", line)
         if m:
             constants[m.group(1)] = int(m.group(2))
-    kernels = re.findall(r"(?:@triton\.jit\s*\n\s*def|__global__\s+void|def)\s+(\w+)\s*\(", text)
+    kernels = re.findall(r"(?:@triton\.jit[^\S\n]*\n\s*def|__global__\s+void|def)\s+(\w+)\s*\(", text)
     op_graph, seen = [], set()
     for index, line in enumerate(lines):
+        if len(op_graph) >= MAX_DETECTED_OPS:
+            break
         if line.strip().startswith(("#", "//")):
             continue
         for kind, pattern in _CODE_PATTERNS:
@@ -600,6 +624,9 @@ def _code(text: str, filename: str) -> Dict[str, Any]:
                     "accesses": [{"tensor": ops[-1]["accesses"][-1]["tensor"], "read_bytes": elems * 2},
                                  {"tensor": out, "write_bytes": elems * 2}]})
     notes = []
+    if len(op_graph) >= MAX_DETECTED_OPS:
+        notes.append(f"Only the first {MAX_DETECTED_OPS} recognized operations are listed (up to line "
+                     f"{op_graph[-1]['line']} of {len(lines)}).")
     for row in op_graph:
         if row["kind"] == "collective":
             row["status"] = "unmodeled"
@@ -637,10 +664,16 @@ def extract(data: bytes, filename: str, kind: str = "auto") -> Dict[str, Any]:
     text, lines = document_text(data, filename)
     if not text.strip():
         raise ExtractError("no text could be read from the document (a scanned PDF needs OCR first)")
+    if len(text) > MAX_DOCUMENT_CHARS:
+        raise ExtractError(f"the document holds {len(text):,} characters of text; at most {MAX_DOCUMENT_CHARS:,} are "
+                           "read. Upload the specification pages only")
+    lines = [(page, line[:MAX_LINE_CHARS]) for page, line in lines]
     detected = detect_kind(text, filename) if kind in (None, "", "auto") else kind
     if detected not in ("hardware", "kernel"):
         raise ExtractError("kind must be auto, hardware or kernel")
     result = extract_hardware(text, lines, filename) if detected == "hardware" else extract_kernel(text, filename)
+    if len(result["config_yaml"]) > MAX_OUTPUT_CHARS:
+        raise ExtractError(f"the extracted configuration is larger than {MAX_OUTPUT_CHARS:,} characters")
     result["ok"] = True
     result["source_chars"] = len(text)
     return result

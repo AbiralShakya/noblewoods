@@ -2,8 +2,8 @@
 
 Six deterministic tools, each returning a JSON object:
 
-* ``vlsr_list_presets()``: installed hardware presets by name.
-* ``vlsr_show_preset(name)``: the YAML of one preset.
+* ``vlsr_list_presets()``: installed hardware presets, reference chips and bundled models by name.
+* ``vlsr_show_preset(name)``: the YAML of one preset or reference chip.
 * ``vlsr_validate_and_inspect(config_yaml)``: validate a configuration and report derived quantities.
 * ``vlsr_design(config_yaml, thermal_mode)``: evaluate a system and workload.
 * ``vlsr_sweep(config_yaml, param, values)``: evaluate one configuration over values of one setting.
@@ -188,6 +188,12 @@ def _apply_thermal_mode(data: Dict[str, Any], mode: str) -> Dict[str, Any]:
         raise ValueError(f"thermal_mode must be one of {', '.join(THERMAL_MODES)}; got {mode!r}")
     if mode == "as_configured":
         return {"mode": mode, "applied": False}
+    if _is_chip(data):      # its spec carries the thermal model (see _compiled_chip)
+        from vlsr.ui_engine import FAST_CHIP_THERMAL
+
+        return {"mode": mode, "applied": True, **(
+            {"model": "fixed_junction", "junction_c": FAST_CHIP_THERMAL["junction_c"]} if mode == "fast" else
+            {"model": "as the chip spec states (HotSpot)"})}
     hardware = _hardware_mapping(data)
     if hardware is None:
         return {"mode": mode, "applied": False,
@@ -236,6 +242,100 @@ def _set_path(data: Dict[str, Any], path: str, value: Any) -> None:
             current = current[part]
         else:
             raise ValueError(f"{where}: cannot descend into a {type(current).__name__}")
+
+
+# Workbench ids: the browser UI names bundled models (``qwen3_8b``) and reference chips (``chip:nw45_final``) by id.
+
+def _is_chip(data: Mapping[str, Any]) -> bool:
+    from vlsr.ui_engine import is_chip
+
+    return is_chip(data)
+
+
+def _with_model_path(data: Dict[str, Any], root: Path) -> Dict[str, Any]:
+    """The configuration with a bundled model id replaced by its path. A file of that name under ``root`` wins."""
+    from vlsr.ui_engine import MODEL_IDS, model_path
+
+    workload = data.get("workload")
+    model = workload.get("model") if isinstance(workload, dict) else None
+    if isinstance(model, str) and model in MODEL_IDS and not (root / model).exists():
+        return {**data, "workload": {**workload, "model": str(model_path(model))}}
+    return data
+
+
+def _with_chip_defaults(data: Dict[str, Any]) -> Dict[str, Any]:
+    """A reference-chip configuration with the UI's workload defaults filled in; other configurations unchanged."""
+    if not _is_chip(data):
+        return data
+    from vlsr.ui_engine import DEFAULT_WORKLOAD, resolve
+
+    workload = data.get("workload")
+    if not isinstance(workload, dict) or not isinstance(workload.get("model"), str):
+        raise ValueError(f"workload.model is required with a reference chip (a bundled model id or a config.json path); "
+                         f"{', '.join(DEFAULT_WORKLOAD)} default to {', '.join(map(str, DEFAULT_WORKLOAD.values()))}")
+    return resolve(data)[0]
+
+
+def _compiled_chip(data: Dict[str, Any], root: Path, thermal_mode: str):
+    """The compiled reference chip a configuration names, and its workload with the model as an existing path."""
+    from vlsr import ui_engine as E
+    from vlsr.chipspec import compile_chip, load_spec
+
+    try:
+        E._check_chip_config(data)
+    except E.ConfigError as error:
+        raise ValueError(f"{error} (reference chips: {', '.join(E.CHIP_PREFIX + c['spec'] for c in E.CHIP_SPECS)})"
+                         ) from None
+    workload = _with_model_path(data, root)["workload"]
+    model = root / Path(workload["model"]).expanduser()
+    if not model.exists():
+        raise ValueError(f"workload.model: {workload['model']!r} is neither a bundled model id "
+                         f"({', '.join(E.MODEL_IDS)}) nor a file under {root}")
+    path = E.chip_spec_path(E._chip_name(data))
+    spec = E._fast_chip_spec(path) if thermal_mode == "fast" else load_spec(str(path))
+    return compile_chip(spec), {**workload, "model": str(model)}
+
+
+def _evaluate_chip(data: Dict[str, Any], root: Path, thermal_mode: str) -> Dict[str, Any]:
+    """Evaluate a reference chip as the browser UI does; the answer has the shape of :func:`_evaluate`'s."""
+    from vlsr.chipspec import runner
+
+    chip, workload = _compiled_chip(_with_chip_defaults(data), root, thermal_mode)
+    for key in ("batch", "context"):
+        if type(workload[key]) is not int or workload[key] < 1:
+            raise ValueError(f"workload.{key} must be a positive integer; got {workload[key]!r}")
+    if workload["phase"] not in ("prefill", "decode"):
+        raise ValueError(f"workload.phase must be prefill or decode; got {workload['phase']!r}")
+    row = runner.evaluate(chip, workload["model"], workload["batch"], workload["context"], workload["phase"],
+                          keep_result=True)
+    if row.get("result"):
+        return row["result"]
+    reason = row.get("error") or "the evaluator refused this point"
+    return {"kind": "infeasible", "results": {"feasible": False, "infeasibility_reasons": [reason]}, "infeasible": {}}
+
+
+def _ui_yaml(config_yaml: str, root: Path) -> str:
+    """The configuration to show in the browser, whose server resolves relative files elsewhere: files found under
+    ``root`` are named by their full path. The text is passed on as written when it names none."""
+    import yaml
+
+    from vlsr import ui_engine as E
+
+    def absolute(value: Any, key: str = "") -> Any:
+        if isinstance(value, dict):
+            return {name: absolute(item, str(name)) for name, item in value.items()}
+        if isinstance(value, list):
+            return [absolute(item, key) for item in value]
+        if isinstance(value, str) and key in E._FILE_KEYS and not Path(value).is_absolute():
+            if (root / value).is_file() or (key == "model" and (root / value).is_dir()):
+                return str(root / value)
+        return value
+
+    if root == E.repo_root().resolve():
+        return config_yaml
+    data = _parse_config(config_yaml)
+    shown = absolute(data)
+    return config_yaml if shown == data else yaml.safe_dump(shown, sort_keys=False, allow_unicode=True)
 
 
 # Outputs
@@ -358,7 +458,7 @@ def _evaluate(data: Dict[str, Any], root: Path) -> Dict[str, Any]:
     from vlsr.process_nodes import ProcessCapabilityError
 
     try:
-        return evaluate_config(data, config_dir=root)
+        return evaluate_config(_with_model_path(data, root), config_dir=root)
     except ProcessCapabilityError as error:
         return {"kind": "unavailable", "results": {"feasible": None},
                 "unavailable": {"field": error.field, "reason": error.reason, "error_type": type(error).__name__}}
@@ -404,7 +504,9 @@ def _presets() -> Dict[str, Path]:
 
 @_guarded
 def vlsr_list_presets() -> Dict[str, Any]:
-    """List installed hardware presets: fabric reference classes, exploratory templates and rate presets."""
+    """List installed hardware presets (fabric reference classes, exploratory templates and rate presets), the
+    reference chips (hardware.extends: chip:<name>) and the bundled models (workload.model ids)."""
+    from vlsr import ui_engine
     from vlsr.design import _read_mapping, system_paths
 
     fabrics = system_paths()
@@ -422,13 +524,20 @@ def vlsr_list_presets() -> Dict[str, Any]:
         technologies = [tier.get("technology") for tier in config.get("tiers", []) if isinstance(tier, dict)]
         rows.append({"name": name, "kind": kind, "source": config.get("source"),
                      "memory_technologies": list(dict.fromkeys(t for t in technologies if t))})
-    return {"ok": True, "count": len(rows), "presets": rows}
+    chips = [{"name": chip["id"], "kind": "chip", "summary": chip["summary"],
+              **({} if chip["llm_ready"] else {"error": chip["compatibility_note"]})}
+             for chip in ui_engine.chip_presets()]
+    models = [{key: model[key] for key in ("id", "name", "params_b", "is_moe")} for model in ui_engine.model_list()]
+    return {"ok": True, "count": len(rows), "presets": rows, "reference_chips": chips, "models": models}
 
 
 @_guarded
 def vlsr_show_preset(name: str) -> Dict[str, Any]:
-    """Return the YAML of one preset by name (see vlsr_list_presets)."""
+    """Return the YAML of one preset or reference chip by name (see vlsr_list_presets)."""
+    from vlsr.ui_engine import CHIP_PREFIX, CHIP_SPECS, chip_spec_path
+
     presets = _presets()
+    presets.update({CHIP_PREFIX + chip["spec"]: chip_spec_path(chip["spec"]) for chip in CHIP_SPECS})
     path = presets.get(str(name))
     if path is None:
         close = [known for known in presets if str(name).lower() in known.lower()]
@@ -449,6 +558,13 @@ def vlsr_validate_and_inspect(config_yaml: str, config_dir: Optional[str] = None
 
     data = _parse_config(config_yaml)
     root = _config_dir(config_dir)
+    if _is_chip(data):
+        from vlsr.chipspec import runner
+
+        chip, workload = _compiled_chip(_with_chip_defaults(data), root, "fast")
+        return {"ok": True, "valid": True, "hardware": _hardware_reference(data), "base": str(chip.spec["base"]),
+                **runner.inspect(chip, workload["model"]), "package_area_mm2": None}
+    data = _with_model_path(data, root)
     result = inspect_defaults(lambda: inspect_config(data, config_dir=root))
     declared = _declared_hardware(data, root)
     out: Dict[str, Any] = {"ok": True, "valid": True}
@@ -534,8 +650,8 @@ def vlsr_design(config_yaml: str, thermal_mode: str = "fast", config_dir: Option
 
     Configuration schema::
 
-        hardware: {extends: <preset from vlsr_list_presets>}
-        workload: {model: <HF id or path>, phase: prefill|decode, batch: <int>, context: <tokens>,
+        hardware: {extends: <preset or chip:<name> from vlsr_list_presets>}
+        workload: {model: <bundled model id, HF id or path>, phase: prefill|decode, batch: <int>, context: <tokens>,
           parallelism: {tp: <int>, pp: <int>}, precision: {weights: bf16, activations: bf16, kv_cache: bf16, compute: bf16}}
 
     ``thermal_mode``: ``fast`` uses the power-density screen (thermal.model w_per_mm2), ``hotspot`` requires
@@ -549,9 +665,9 @@ def vlsr_design(config_yaml: str, thermal_mode: str = "fast", config_dir: Option
     data = _parse_config(config_yaml)
     root = _config_dir(config_dir)
     thermal = _apply_thermal_mode(data, thermal_mode)
-    answer = _design_answer(_evaluate(data, root))
+    answer = _design_answer(_evaluate_chip(data, root, thermal_mode) if _is_chip(data) else _evaluate(data, root))
     answer["thermal_mode"] = thermal
-    sync = _push_to_ui({"action": "inspect", "config_yaml": config_yaml})
+    sync = _push_to_ui({"action": "inspect", "config_yaml": _ui_yaml(config_yaml, root)})
     if sync["synced"]:
         answer["ui_sync"] = sync
     return answer
@@ -564,32 +680,38 @@ def vlsr_sweep(config_yaml: str, param: str, values: List[Any], thermal_mode: st
 
     Configuration schema (as for vlsr_design)::
 
-        hardware: {extends: <preset from vlsr_list_presets>}
-        workload: {model: <HF id or path>, phase: prefill|decode, batch: <int>, context: <tokens>,
+        hardware: {extends: <preset or chip:<name> from vlsr_list_presets>}
+        workload: {model: <bundled model id, HF id or path>, phase: prefill|decode, batch: <int>, context: <tokens>,
           parallelism: {tp: <int>, pp: <int>}, precision: {weights: bf16, activations: bf16, kv_cache: bf16, compute: bf16}}
 
     List items in the path are addressed by index or by name, e.g. hardware.tiers.hbm.instances. Each point
     reports its own status; one failing point does not stop the others.
     """
-    base = _parse_config(config_yaml)
+    base = _with_chip_defaults(_parse_config(config_yaml))
     root = _config_dir(config_dir)
     if not isinstance(values, list) or not values:
         return _error("values must be a non-empty list", "ValueError")
     if len(values) > MAX_SWEEP_POINTS:
         return _error(f"at most {MAX_SWEEP_POINTS} values per sweep; got {len(values)}", "ValueError")
     _set_path(copy.deepcopy(base), param, values[0])     # reject an unknown path before evaluating anything
+    stated = copy.deepcopy(base)
     thermal = _apply_thermal_mode(base, thermal_mode)
     points = []
     for value in values:
         data = copy.deepcopy(base)
         try:
             _set_path(data, param, value)
-            point = _design_answer(_evaluate(data, root))
+            if _is_chip(data):      # a chip takes the thermal mode from its spec, not from hardware.thermal
+                data = copy.deepcopy(stated)
+                _set_path(data, param, value)
+                point = _design_answer(_evaluate_chip(data, root, thermal_mode))
+            else:
+                point = _design_answer(_evaluate(data, root))
         except Exception as error:      # noqa: BLE001 (one bad point is reported, the sweep continues)
             point = _error(error)
         points.append({"value": value, **point})
     answer = {"ok": True, "param": param, "thermal_mode": thermal, "points": points}
-    sync = _push_to_ui({"action": "inspect", "config_yaml": config_yaml, "stage_tab": "sweep",
+    sync = _push_to_ui({"action": "inspect", "config_yaml": _ui_yaml(config_yaml, root), "stage_tab": "sweep",
                          "sweep": {"param": param, "values": values}})
     if sync["synced"]:
         answer["ui_sync"] = sync
@@ -598,21 +720,31 @@ def vlsr_sweep(config_yaml: str, param: str, values: List[Any], thermal_mode: st
 
 @_guarded
 def vlsr_floorplan_svg(config_yaml: str, config_dir: Optional[str] = None) -> Dict[str, Any]:
-    """Draw the configuration's supplied floorplan (hardware.floorplan) as SVG text, with path lengths."""
+    """Draw the configuration's supplied floorplan (hardware.floorplan) as SVG text, with path lengths. A reference
+    chip is evaluated first and drawn as the browser UI draws it."""
     from vlsr.cli import _floorplan_svg_result
     from vlsr.default_assumptions import inspect_defaults
     from vlsr.design import inspect_config
 
     data = _parse_config(config_yaml)
     root = _config_dir(config_dir)
-    result = inspect_defaults(lambda: inspect_config(data, config_dir=root))
-    result.setdefault("hardware", result.get("fabric"))
-    with tempfile.TemporaryDirectory() as scratch:
-        path = Path(scratch) / "floorplan.svg"
-        _floorplan_svg_result(path, result)
-        svg = path.read_text(encoding="utf-8")
+    if _is_chip(data):
+        from vlsr import ui_engine
+
+        result = _evaluate_chip(data, root, "fast")
+        if result["kind"] in ("infeasible", "unavailable"):
+            return _design_answer(result)
+        svg = ui_engine._floorplan_svg(result, ui_engine.summarize(result))
+    else:
+        data = _with_model_path(data, root)
+        result = inspect_defaults(lambda: inspect_config(data, config_dir=root))
+        result.setdefault("hardware", result.get("fabric"))
+        with tempfile.TemporaryDirectory() as scratch:
+            path = Path(scratch) / "floorplan.svg"
+            _floorplan_svg_result(path, result)
+            svg = path.read_text(encoding="utf-8")
     answer = {"ok": True, "svg": svg, "bytes": len(svg.encode("utf-8"))}
-    sync = _push_to_ui({"action": "inspect", "config_yaml": config_yaml, "stage_tab": "floorplan"})
+    sync = _push_to_ui({"action": "inspect", "config_yaml": _ui_yaml(config_yaml, root), "stage_tab": "floorplan"})
     if sync["synced"]:
         answer["ui_sync"] = sync
     return answer
@@ -678,8 +810,8 @@ def _version() -> str:
 
 
 CONFIG_SCHEMA = (
-    "hardware: {extends: <preset from vlsr_list_presets>}\n"
-    "workload: {model: <HF id or path>, phase: prefill|decode, batch: <int>, context: <tokens>,\n"
+    "hardware: {extends: <preset or chip:<name> from vlsr_list_presets>}\n"
+    "workload: {model: <bundled model id, HF id or path>, phase: prefill|decode, batch: <int>, context: <tokens>,\n"
     "  parallelism: {tp: <int>, pp: <int>}, precision: {weights: bf16, activations: bf16, kv_cache: bf16, "
     "compute: bf16}}"
 )

@@ -1,13 +1,14 @@
 """The workbench server: a FastAPI app behind the local ``ui`` command and the hosted demo.
 
 Run locally with ``python -m vlsr.ui_server`` (or the ``ui`` command), or serve ``vlsr.ui_server:app``
-with any ASGI server. ``VLSR_HOSTED=1`` turns on the hosted guardrails: a per-request time limit, no local preset
-storage, no file references outside the bundled data, and heavy verification only where its tools are installed.
+with any ASGI server. ``VLSR_HOSTED=1`` turns on the hosted guardrails: a per-request time limit, smaller
+request limits, no local preset storage, no MCP-to-browser bridge (its commands reach every open page), no file
+references outside the bundled data, and heavy verification only where its tools are installed.
 
 Environment:
   VLSR_HOSTED            1 for the hosted demo
   VLSR_REQUEST_TIMEOUT_S hosted per-request limit in seconds (default 120)
-  VLSR_WORKERS           evaluation worker processes (default min(4, cores - 1))
+  VLSR_WORKERS           evaluation worker processes (default min(12, cores - 1))
   VLSR_PRESETS_DIR       where local presets are saved (default ~/.vlsr/presets)
   VLSR_CORS_ORIGINS      comma-separated extra origins allowed to call the API (a dev server)
   OPENAI_API_KEY / ANTHROPIC_API_KEY / GOOGLE_API_KEY  optional language-model keys for the prompt and extractors
@@ -25,6 +26,7 @@ import re
 import shutil
 import time
 from contextlib import asynccontextmanager
+from contextvars import ContextVar
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 import threading as _threading
@@ -43,6 +45,9 @@ STATIC_DIR = Path(__file__).resolve().parent / "ui_static"
 DOCKER_COMMAND = "docker build --target full -t vlsr:full . && docker run --rm -p 8000:8000 vlsr:full ui"
 CLI_NAME = "vlsr"
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+MULTIPART_OVERHEAD_BYTES = 64 * 1024
+HOSTED_JSON_BYTES = 256 * 1024      # a JSON request body on the hosted workbench; a configuration is a few KB
+EXTRACT_TIMEOUT_S = 60
 
 
 def _version() -> str:
@@ -117,6 +122,10 @@ STARTER_SCENES: List[Dict[str, Any]] = [
 _sse_subscribers: List[asyncio.Queue] = []
 _sse_lock = _threading.Lock()
 _sse_seq = 0
+
+
+# A command reaches every open page, so a server with visitors who do not know each other has no bridge.
+BRIDGE_DISABLED = "the live UI bridge is disabled on the hosted workbench; run the workbench locally to use it"
 
 
 def _sse_publish(event: Dict[str, Any]) -> int:
@@ -250,6 +259,8 @@ class State:
         self.request_timeout = float(os.environ.get("VLSR_REQUEST_TIMEOUT_S") or 120)
         self.eval_timeout = self.request_timeout if hosted else float(os.environ.get("VLSR_EVAL_TIMEOUT_S") or 900)
         self.max_sweep = 12 if hosted else 32
+        self.max_chips = 12 if hosted else 64
+        self.max_json_bytes = HOSTED_JSON_BYTES if hosted else MAX_UPLOAD_BYTES
         self._backends: Optional[Dict[str, bool]] = None
 
     def backends(self) -> Dict[str, bool]:
@@ -275,13 +286,85 @@ def _error(status: int, message: str, **extra) -> JSONResponse:
     return JSONResponse(status_code=status, content={"ok": False, "error": E.plain_error(message), **extra})
 
 
-async def _await(future: cf.Future, timeout: float):
+class _RequestWork:
+    """The pool work one request started. Closing it, when the request is answered or timed out, stops what is left."""
+
+    def __init__(self) -> None:
+        self._futures: List[cf.Future] = []
+        self._lock = _threading.Lock()
+        self.closed = False
+
+    def add(self, future: cf.Future) -> cf.Future:
+        with self._lock:
+            self._futures.append(future)
+            closed = self.closed
+        if closed:          # submitted from a thread that outlived the request
+            future.cancel()
+        return future
+
+    def close(self) -> None:
+        with self._lock:
+            self.closed = True
+            futures, self._futures = self._futures, []
+        for future in futures:
+            future.cancel()
+
+
+_WORK: ContextVar[Optional[_RequestWork]] = ContextVar("vlsr_request_work", default=None)
+
+
+def _track(future: cf.Future) -> cf.Future:
+    work = _WORK.get()
+    return future if work is None else work.add(future)
+
+
+async def _await(future: cf.Future, timeout: float, what: str = "evaluation"):
+    """The result of this request's own future; giving up on it leaves other requests for the same point alone."""
     try:
         return await asyncio.wait_for(asyncio.wrap_future(future), timeout=timeout)
-    except asyncio.TimeoutError:
+    except asyncio.CancelledError:
+        work = _WORK.get()
+        if work is None or not work.closed:
+            raise           # this task itself was cancelled
+    except (asyncio.TimeoutError, E.EvaluationStopped):
         future.cancel()
-        raise HTTPException(status_code=504, detail=f"evaluation exceeded {timeout:.0f} s; run it locally with "
-                                                    f"'{CLI_NAME} design' or narrow the request")
+    except E.WorkerCrashed as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
+    raise HTTPException(status_code=504, detail=f"{what} exceeded {timeout:.0f} s; run it locally with "
+                                                f"'{CLI_NAME} design' or narrow the request")
+
+
+class _BodyLimit:
+    """Refuse an oversized request body with 413 before a handler sees any of it."""
+
+    def __init__(self, app, limit_for):
+        self.app, self.limit_for = app, limit_for
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or scope["method"] not in ("POST", "PUT", "PATCH"):
+            return await self.app(scope, receive, send)
+        limit = self.limit_for(scope["path"])
+        refused = _error(413, f"request body larger than {limit // 1024:,} KB")
+        declared = dict(scope["headers"]).get(b"content-length", b"")
+        if declared.isdigit() and int(declared) > limit:
+            return await refused(scope, receive, send)
+        body, more = bytearray(), True
+        while more:         # a chunked body declares no length
+            message = await receive()
+            if message["type"] == "http.disconnect":
+                return None
+            body += message.get("body", b"")
+            more = message.get("more_body", False)
+            if len(body) > limit:
+                return await refused(scope, receive, send)
+        whole: Optional[Dict[str, Any]] = {"type": "http.request", "body": bytes(body), "more_body": False}
+
+        async def replay():
+            nonlocal whole
+            message, whole = whole, None
+            return message if message is not None else await receive()
+
+        return await self.app(scope, replay, send)
 
 
 def _prepare(state: State, config_yaml: str):
@@ -293,7 +376,7 @@ def _prepare(state: State, config_yaml: str):
 
 
 def _submit(state: State, resolved_yaml: str, cfg, thermal_mode: str, **flags) -> cf.Future:
-    return state.engine.submit(E.cache_key(resolved_yaml, thermal_mode), cfg, thermal_mode, **flags)
+    return _track(state.engine.submit(E.cache_key(resolved_yaml, thermal_mode), cfg, thermal_mode, **flags))
 
 
 def _submit_perturbations(state: State, resolved, thermal_mode: str) -> List[Any]:
@@ -486,13 +569,22 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
 
     @app.middleware("http")
     async def guard(request: Request, call_next):
-        if hosted and request.url.path.startswith("/api/") and request.url.path != "/api/verify":
-            try:
-                return await asyncio.wait_for(call_next(request), timeout=state.request_timeout)
-            except asyncio.TimeoutError:
-                return _error(504, f"request exceeded the hosted limit of {state.request_timeout:.0f} s; run the "
-                                   f"workbench locally for long jobs: {DOCKER_COMMAND}")
-        return await call_next(request)
+        # The verification stream outlives this function and stops its own work.
+        if not request.url.path.startswith("/api/") or request.url.path == "/api/verify":
+            return await call_next(request)
+        work = _RequestWork()
+        token = _WORK.set(work)
+        try:
+            return await asyncio.wait_for(call_next(request), timeout=state.request_timeout if hosted else None)
+        except asyncio.TimeoutError:
+            return _error(504, f"request exceeded the hosted limit of {state.request_timeout:.0f} s; run the "
+                               f"workbench locally for long jobs: {DOCKER_COMMAND}")
+        finally:
+            _WORK.reset(token)
+            work.close()
+
+    app.add_middleware(_BodyLimit, limit_for=lambda path: (
+        MAX_UPLOAD_BYTES + MULTIPART_OVERHEAD_BYTES if path == "/api/extract-doc" else state.max_json_bytes))
 
     @app.exception_handler(E.ConfigError)
     async def config_error(request: Request, exc: E.ConfigError):
@@ -505,8 +597,12 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
     @app.get("/api/health")
     async def health():
         backends = await asyncio.get_running_loop().run_in_executor(None, state.backends)
-        return {"ok": True, "version": _version(), "hosted": hosted, "backends": backends,
-                "llm_configured": llm_configured(), "workers": state.engine.workers}
+        pool = await asyncio.to_thread(state.engine.health)
+        ok = pool["state"] != "failing"
+        return JSONResponse(status_code=200 if ok else 503, content={
+            "ok": ok, "version": _version(), "hosted": hosted, "backends": backends,
+            "llm_configured": llm_configured(), "workers": state.engine.workers, "worker_pool": pool,
+            **({} if ok else {"error": "the evaluation workers keep stopping; evaluations are failing"})})
 
     @app.get("/api/presets")
     async def presets():
@@ -518,6 +614,8 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
 
     @app.get("/api/ui/events")
     async def ui_events():
+        if hosted:
+            return _error(403, BRIDGE_DISABLED)
         q: asyncio.Queue = asyncio.Queue(maxsize=256)
         with _sse_lock:
             _sse_subscribers.append(q)
@@ -550,6 +648,8 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
 
     @app.post("/api/ui/command")
     async def ui_command(cmd: UICommand):
+        if hosted:
+            return _error(403, BRIDGE_DISABLED)
         if cmd.action not in ("inspect", "compare"):
             return _error(400, f"action must be 'inspect' or 'compare', got {cmd.action!r}")
         payload = cmd.model_dump(exclude_none=True)
@@ -599,6 +699,8 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
     async def api_frontier(req: FrontierRequest) -> JSONResponse:
         defaults = await asyncio.to_thread(default_frontier_chips)
         chip_ids = req.chips or [c["id"] for c in defaults]
+        if len(chip_ids) > state.max_chips:
+            raise E.ConfigError(f"at most {state.max_chips} chips per comparison; got {len(chip_ids)}")
         batches = [int(b) for b in req.batches[:6]]
         # Reading the presets is synchronous file and YAML work (cached after the first call); keep it off the loop.
         preset_map = {p["id"]: p for p in await asyncio.to_thread(E.all_presets)}
@@ -635,7 +737,7 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
         if req.custom_chip_yaml:
             cname = req.custom_chip_name or "Custom Chip"
             try:
-                hw_obj = _custom_hardware(req.custom_chip_yaml)
+                hw_obj = await asyncio.to_thread(_custom_hardware, req.custom_chip_yaml)
             except E.ConfigError as error:
                 custom_error = [{"chip_id": "__custom", "chip_name": cname, "chip_short": cname, "batch": b,
                                  "feasible": False, "refusal_reason": str(error), "config_yaml": ""} for b in batches]
@@ -768,10 +870,9 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
             raise E.ConfigError(f"at most {state.max_sweep} sweep values per request")
         if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)+", req.param):
             raise E.ConfigError("param must be a dotted YAML path such as workload.batch")
-        base = E.resolve(E.parse_config(req.config_yaml))[0]
-        compare = E.resolve(E.parse_config(req.compare_config_yaml))[0] if req.compare_config_yaml else None
 
-        def launch(config):
+        def launch(config_yaml):        # parses and prepares every point, so it runs off the event loop
+            config = E.resolve(E.parse_config(config_yaml))[0]
             futures = []
             for value in req.values:
                 variant = E.with_value(config, req.param, value)
@@ -780,8 +881,8 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
                 futures.append((value, variant, _submit(state, vyaml, cfg, req.thermal_mode)))
             return futures
 
-        main = launch(base)
-        other = launch(compare) if compare is not None else None
+        main = await asyncio.to_thread(launch, req.config_yaml)
+        other = await asyncio.to_thread(launch, req.compare_config_yaml) if req.compare_config_yaml else None
         points = [await _point(state, value, variant, fut) for value, variant, fut in main]
         compare_points = [await _point(state, v, var, f) for v, var, f in other] if other else None
         return {"ok": True, "param": req.param, "param_label": E.KNOB_LABELS.get(req.param, req.param),
@@ -790,7 +891,8 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
 
     @app.post("/api/compile-prompt")
     async def compile_route(req: CompileRequest):
-        current = E.parse_config(req.current_config_yaml) if req.current_config_yaml else None
+        current = (await asyncio.to_thread(E.parse_config, req.current_config_yaml) if req.current_config_yaml
+                   else None)
         loop = asyncio.get_running_loop()
         try:
             result = await loop.run_in_executor(None, lambda: compile_prompt(
@@ -843,8 +945,10 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
         if kind not in ("auto", "hardware", "kernel"):
             raise E.ConfigError("kind must be auto, hardware or kernel")
         loop = asyncio.get_running_loop()
+        # Documents are read in a worker process: no document can hold up the server, and reading one has a time limit.
         try:
-            result = await loop.run_in_executor(None, lambda: extract(data, filename, kind))
+            result = await _await(_track(state.engine.run(extract, data, filename, kind)), EXTRACT_TIMEOUT_S,
+                                  "document extraction")
         except ExtractError as error:
             return _error(422, str(error))
         result["used_llm"] = False
@@ -853,7 +957,8 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
             try:
                 from vlsr.ui_extract import document_text
 
-                doc_text = document_text(data, filename)[0][:60000]
+                doc_text = (await _await(_track(state.engine.run(document_text, data, filename)),
+                                         EXTRACT_TIMEOUT_S, "document extraction"))[0][:60000]
                 rows = await loop.run_in_executor(None, lambda: llm_json(
                     "Extract accelerator specifications. Reply with JSON {\"values\": [{\"field\", \"label\", "
                     "\"value\", \"quote\"}]} where quote is copied verbatim from the document. Fields: compute "
@@ -904,15 +1009,18 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
                 thermal, memory_table=True, floorplan=True)
             started = time.perf_counter()
             limit = state.request_timeout * 5 if hosted else state.eval_timeout
-            while not future.done():
-                elapsed = time.perf_counter() - started
-                if elapsed > limit:
-                    future.cancel()
-                    yield event({"stage": "error", "ok": False, "message": f"verification exceeded {limit:.0f} s"})
-                    return
-                yield event({"stage": "running", "message": f"{label} running ({elapsed:.0f} s)",
-                             "progress": min(0.9, 0.1 + elapsed / 120)})
-                await asyncio.sleep(1.5)
+            try:
+                while not future.done():
+                    elapsed = time.perf_counter() - started
+                    if elapsed > limit:
+                        yield event({"stage": "error", "ok": False,
+                                     "message": f"verification exceeded {limit:.0f} s"})
+                        return
+                    yield event({"stage": "running", "message": f"{label} running ({elapsed:.0f} s)",
+                                 "progress": min(0.9, 0.1 + elapsed / 120)})
+                    await asyncio.sleep(1.5)
+            finally:
+                future.cancel()     # past the limit, or the reader went away; no effect once it is done
             try:
                 summary = future.result()
             except Exception as error:
@@ -1086,11 +1194,11 @@ def _validate_hardware_worker(hw, root: str) -> Dict[str, Any]:
 
 
 async def _validate_hardware(state: State, hw) -> Dict[str, Any]:
-    future = state.engine.pool.submit(_validate_hardware_worker, hw, str(E.repo_root()))
+    future = _track(state.engine.run(_validate_hardware_worker, hw, str(E.repo_root())))
     try:
-        return await asyncio.wait_for(asyncio.wrap_future(future), timeout=60)
-    except asyncio.TimeoutError:
-        return {"ok": False, "error": "validation timed out"}
+        return await _await(future, 60, "validation")
+    except HTTPException as error:
+        return {"ok": False, "error": str(error.detail) if error.status_code != 504 else "validation timed out"}
 
 
 async def _validate_extraction(state: State, result: Dict[str, Any]) -> Dict[str, Any]:

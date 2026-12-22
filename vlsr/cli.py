@@ -42,6 +42,25 @@ def _csv_ints(s: str) -> List[int]:
     return [int(x) for x in str(s).split(",") if x.strip()]
 
 
+def _positive_int(text: str) -> int:
+    """argparse type: a whole number of at least 1 (counts, batches and lengths)."""
+    try:
+        value = int(text)
+    except ValueError:
+        value = 0
+    if value < 1:
+        raise argparse.ArgumentTypeError(f"must be a positive integer, got {text.strip() or repr(text)}")
+    return value
+
+
+def _positive_ints(text: str) -> str:
+    """argparse type: a comma list of positive integers, checked here and split by the command that reads it."""
+    items = [item for item in text.split(",") if item.strip()]
+    if not items:
+        raise argparse.ArgumentTypeError(f"must list at least one positive integer, got {text!r}")
+    return ",".join(str(_positive_int(item)) for item in items)
+
+
 def _kv(items: Optional[Sequence[str]], what: str) -> Dict[str, str]:
     out: Dict[str, str] = {}
     for it in items or []:
@@ -160,12 +179,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--revision", default=None, help="HF revision for --model")
     p.add_argument("--phase", default=None, choices=("prefill", "decode", "train", "train_fwd", "train_bwd", "optimizer"),
                    help="required for an HF/config model")
-    p.add_argument("--batch", default=None, help="comma list, e.g. 1,8,64 (required for an HF/config model)")
-    p.add_argument("--seq", default=None, help="comma list of context/prompt lengths (required for an HF/config model)")
+    p.add_argument("--batch", type=_positive_ints, default=None, help="comma list, e.g. 1,8,64 (required for an HF/config model)")
+    p.add_argument("--seq", type=_positive_ints, default=None, help="comma list of context/prompt lengths (required for an HF/config model)")
     p.add_argument("--verify-mapper", nargs=len(_VERIFY_ARGS), metavar=_VERIFY_ARGS, default=None,
                    help="spot-check the mapper used against MAPPER (e.g. timeloop) on the N largest matmul shapes")
     for k in ("tp", "pp", "ep", "dp"):
-        p.add_argument(f"--{k}", type=int, default=None)
+        p.add_argument(f"--{k}", type=_positive_int, default=None)
     p.add_argument("--precision", action="append", metavar="K=V[,K=V]",
                    help="weights=, activations=, kv_cache=, compute=, state=, optimizer= (e.g. weights=fp8_e4m3)")
     p.add_argument("--optimizer", default=None, help="optimizer of a training step (adamw, muon, ...)")
@@ -183,15 +202,16 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("model", help="HF repo id or config.json path")
     r.add_argument("chip", help="chip spec, design or hardware YAML, or preset name")
     r.add_argument("--phase", default="decode", choices=("decode", "prefill"))
-    r.add_argument("--batch", type=int, default=1)
-    r.add_argument("--ctx", "--context", dest="ctx", type=int, default=4096, help="context length")
+    r.add_argument("--batch", type=_positive_int, default=1)
+    r.add_argument("--ctx", "--context", dest="ctx", type=_positive_int, default=4096, help="context length")
     r.add_argument("--build", action="append", metavar="KEY=VALUE", default=[],
                    help="workload build option, e.g. sampling_implementation=gumbel_max (not for chip specs)")
     r.add_argument("--exclude-term", action="append", default=[], help="run option exclude_terms, e.g. launch")
     r.add_argument("--precision", action="append", default=[], metavar="K=V[,K=V]",
                    help="workload precision, e.g. weights=bf16 (not for chip specs)")
     r.add_argument("--json", action="store_true", help="print the report as JSON (docs/roofline_schema.md)")
-    r.add_argument("--chips", type=int, default=1, help="chips sharing the step (adds the network rows, vlsr.rack)")
+    r.add_argument("--chips", type=_positive_int, default=1,
+                   help="chips sharing the step (adds the network rows, vlsr.rack)")
     r.add_argument("--topology", default="nvl72", choices=("nv4_a100", "dgx_h100_nvswitch", "nvl72"))
     r.add_argument("--strategy", default="tp", choices=("tp", "ep", "pp", "dp"))
     r.add_argument("--algorithm", default="ring", choices=("ring", "tree", "in_switch"))
@@ -225,10 +245,11 @@ def build_parser() -> argparse.ArgumentParser:
     c.add_argument("--model", required=True, help="op-table JSON (or HF id with --phase/--batch/--seq)")
     c.add_argument("--trace", required=True, help="torch.profiler export_chrome_trace JSON")
     c.add_argument("--map", required=True, help="YAML/JSON {op-name regex: kernel-name regex}")
-    c.add_argument("--steps", type=int, default=None, help="model steps in the trace (default: ProfilerStep count or 1)")
+    c.add_argument("--steps", type=_positive_int, default=None,
+                   help="model steps in the trace (default: ProfilerStep count or 1)")
     c.add_argument("--phase", default=None, help="required for an HF/config model")
-    c.add_argument("--batch", type=int, default=None, help="required for an HF/config model")
-    c.add_argument("--seq", type=int, default=None, help="required for an HF/config model")
+    c.add_argument("--batch", type=_positive_int, default=None, help="required for an HF/config model")
+    c.add_argument("--seq", type=_positive_int, default=None, help="required for an HF/config model")
     c.add_argument("--out", default=None, help="write a calibrated hardware YAML here")
     c.add_argument("--json-out", default=None)
     _add_build_flags(c)
@@ -347,9 +368,20 @@ def _cmd_roofline(a: argparse.Namespace) -> int:
     return 0
 
 
+def _check_rack_counts(argv: Sequence[str]) -> None:
+    """Refuse a chip count, batch or context below 1 before vlsr.rack, which parses its own options, prices it."""
+    counts = argparse.ArgumentParser(prog=f"{_prog()} rack", add_help=False,
+                                     usage="%(prog)s MODEL CHIP [--gpus 1,8,72] [--batch N] [--context N] [options]")
+    counts.add_argument("--gpus", type=_positive_ints)
+    counts.add_argument("--batch", type=_positive_int)
+    counts.add_argument("--context", type=_positive_int)
+    counts.parse_known_args(list(argv))
+
+
 def _cmd_rack(argv: Sequence[str]) -> int:
     from vlsr.doctor import preflight
 
+    _check_rack_counts(argv)
     if len(argv) >= 2 and not argv[0].startswith("-") and not argv[1].startswith("-"):
         preflight(argv[1])
     if _missing_module("rack", "vlsr.rack"):
@@ -3532,8 +3564,10 @@ def _first_answer(argv: Sequence[str]) -> int:
         "context grid filled by per-op re-timing, a design card, JSON and a regime map."))
     ap.add_argument("model", help="model config.json (Hugging Face format)")
     ap.add_argument("chip", help="chip spec YAML (see examples/chips)")
-    ap.add_argument("--batch", default=None, help="comma list of batch sizes for the card (default 1,16)")
-    ap.add_argument("--context", default=None, help="comma list of context lengths for the card (default 8192)")
+    ap.add_argument("--batch", type=_positive_ints, default=None,
+                    help="comma list of batch sizes for the card (default 1,16)")
+    ap.add_argument("--context", type=_positive_ints, default=None,
+                    help="comma list of context lengths for the card (default 8192)")
     ap.add_argument("--out", default=None, help="output directory (default results/<chip>_<model>)")
     ap.add_argument("--exact", action="store_true", help="run the full simulator at every requested point instead")
     ap.add_argument("--no-run", action="store_true", help="use cached anchors only; fail if one is missing")

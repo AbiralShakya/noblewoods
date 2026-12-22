@@ -72,6 +72,7 @@ RESOURCE_PATTERNS = (
     "data/derivations/synchronizer.json",
     "data/derivations/clock_tree.json",
     "data/derivations/chip_grid.json",
+    "data/derivations/bus_clock_options.json",
     "data/chip/*.yaml",
     "data/chip/*.json.gz",
     "data/pdn/*.yaml",
