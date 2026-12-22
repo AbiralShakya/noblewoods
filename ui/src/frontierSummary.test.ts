@@ -21,7 +21,7 @@ describe("summarizeSeries", () => {
     expect(s.energyMj).toBeCloseTo(259.37, 2);
     expect(((s.energyMj ?? 0) / 1000) * (s.throughput ?? 0)).toBeCloseTo(s.systemPower ?? 0, 0);
     expect(s.op?.config_yaml).toBe("batch: 64");
-    expect(s.b1Interactivity).toBeCloseTo(421.13, 2);
+    expect(s.interactivity).toBeCloseTo(5164.1 / 64, 2);
   });
 
   it("never fills a missing value from another batch", () => {
@@ -32,15 +32,23 @@ describe("summarizeSeries", () => {
     expect(s.chipPower).toBeNull();
   });
 
-  it("does not present another batch as batch 1, and handles no feasible point", () => {
-    expect(summarizeSeries(series([MI300X[1]])).b1Interactivity).toBeNull();
-    const none = summarizeSeries(series([{ ...MI300X[0], feasible: false, refusal_reason: "does not fit" }]));
-    expect(none.feasible).toBe(false);
-    expect(none.refusal).toBe("does not fit");
+  it("reads one requested batch, never a neighbor's, and handles no feasible point", () => {
+    expect(summarizeSeries(series(MI300X), 1)).toMatchObject({ batch: 1, throughput: 421.13, interactivity: 421.13, systemPower: 1287.5 });
+    expect(summarizeSeries(series([MI300X[1]]), 1)).toMatchObject({ feasible: false, batch: null, throughput: null, interactivity: null });
+  });
+
+  it("keeps the refused point of a design that cannot run, so its row can open it", () => {
+    const refused = MI300X.map((pt) => ({ ...pt, feasible: false, refusal_reason: `does not fit at ${pt.batch}` }));
+    expect(summarizeSeries(series(refused))).toMatchObject({ feasible: false, op: null, refused: { batch: 1, config_yaml: "batch: 1", refusal_reason: "does not fit at 1" } });
+    expect(summarizeSeries(series(refused), 64).refused?.config_yaml).toBe("batch: 64");
+    expect(summarizeSeries(series([{ ...refused[0], refusal_reason: null }])).refused?.batch).toBe(1);
+    // One batch that runs is enough for the row to describe that one.
+    expect(summarizeSeries(series([MI300X[0], refused[1]]))).toMatchObject({ batch: 1, refused: null });
+    expect(summarizeSeries(series([MI300X[0], refused[1]]), 64)).toMatchObject({ op: null, refused: { batch: 64 } });
   });
 
   it("names the system the power covers", () => {
-    expect(systemLabel(MI300X[0])).toBe("8 chips, 1 active");
+    expect(systemLabel(MI300X[0])).toBe("1 of 8 chips");
     expect(systemLabel({ chips: 4, installed_chips: 4 })).toBe("4 chips");
     expect(systemLabel({ chips: 1, installed_chips: 1 })).toBe("1 chip");
   });

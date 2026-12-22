@@ -60,6 +60,12 @@ describe("resolveModel", () => {
     expect(r.unknown).toBeTruthy();
   });
 
+  it("reports an unknown id by its whole name, and reads nothing out of it", () => {
+    expect(resolveModel("llama3_3_70b batch 4", MODELS)).toEqual({ unknown: "llama3_3_70b", rest: `${"#".repeat(12)} batch 4` });
+    expect(resolveModel("is phi3mini faster?", MODELS)).toMatchObject({ unknown: "phi3mini" });
+    expect(resolveModel("try deepseek.", MODELS)).toMatchObject({ unknown: "deepseek" });
+  });
+
   it("does not take the digit of a model name for a setting", () => {
     expect(intent("qwen 3 context 8192")).toMatchObject({ setModel: "qwen3_8b", setContext: 8192 });
   });

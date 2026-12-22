@@ -1,15 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
+import { useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { Columns2, LayoutGrid, Plus, X } from "lucide-react";
-import type { EvaluateResponse, HardwarePreset, PresetsResponse } from "../types";
-import * as api from "../api";
+import type { HardwarePreset, PresetsResponse } from "../types";
 import { designHwId, effectiveYamlOf, type DesignDoc } from "../designDoc";
+import { defaultSweep } from "../parameters";
 import { presetGroups } from "../presetGroups";
-import { processNote } from "../labels";
+import { useEvaluation, useSweep, type PaneData } from "../results";
 import { useMediaQuery } from "../util";
-import { ErrorBanner, InfoBanner, RefusalBanner } from "./Banners";
-import { MetricsStrip } from "./Kpis";
-import { PrimaryStage, type StageTab } from "./PrimaryStage";
-import { ResizeHandle, UiPopover, cn, pressable, rovingKeys } from "./ui/primitives";
+import { IconButton, MenuSelect, ResizeHandle, cn, pressable, rovingKeys } from "./ui/primitives";
 
 export interface DockTab {
   id: string;
@@ -266,80 +263,34 @@ export function clampSplitRatio(ratio: number, totalPx: number, dir: DockLayout[
   return Math.max(min, Math.min(1 - min, ratio));
 }
 
-/* ---------------- Secondary docked design pane (live independent evaluation) ---------------- */
+/* ---------------- A docked design ---------------- */
 
-export function SecondaryDesignPane({
-  tab,
-  hosted,
-  hotspotAvailable,
-  onFocusPane,
-  onYamlDraft,
-  toast,
-}: {
-  tab: DockTab;
-  hosted: boolean;
-  hotspotAvailable: boolean;
-  onFocusPane: () => void;
-  onYamlDraft: (draft: string | null) => void;
-  toast: (msg: string) => void;
+/**
+ * The pane of one design. The app works out the design in focus (`data`); any other design on screen is worked out here,
+ * into the same caches, so moving the focus changes what neither pane shows. The pane is the same component either way,
+ * so the press that focuses it still lands on what it was aimed at.
+ */
+export function DesignPane({ doc, data, sweeping, baselineYaml, children }: {
+  doc: DesignDoc;
+  data: PaneData | null;
+  /** The Sweep tab is showing. */
+  sweeping: boolean;
+  baselineYaml: string | null;
+  children: (data: PaneData, yaml: string) => ReactNode;
 }) {
-  const [stageTab, setStageTab] = useState<StageTab>("bottleneck");
-  const [segment, setSegment] = useState<string | null>(null);
-  const [result, setResult] = useState<EvaluateResponse | null>(null);
-  const [evaluating, setEvaluating] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const yaml = useMemo(() => (tab.doc ? effectiveYamlOf(tab.doc) : ""), [tab.doc?.baseYaml, tab.doc?.overrides]);
-  const note = useMemo(() => processNote(yaml), [yaml]);
-  // The numbers of the last configuration say nothing about one that was rejected.
-  const fail = (message: string) => { setResult(null); setError(message); };
-
-  useEffect(() => {
-    const ctl = new AbortController();
-    setEvaluating(true);
-    setError(null);
-    api.evaluate(yaml, {}, ctl.signal, false)
-      .then((res) => {
-        if (ctl.signal.aborted) return;
-        if (res.ok === false && res.error) fail(res.error);
-        else setResult(res);
-      })
-      .catch((e: Error) => { if (!ctl.signal.aborted) fail(e.message); })
-      .finally(() => { if (!ctl.signal.aborted) setEvaluating(false); });
-    return () => { ctl.abort(); };
-  }, [yaml]);
-
+  const yaml = useMemo(() => effectiveYamlOf(doc), [doc.baseYaml, doc.overrides]);
+  const own = data ? null : yaml;
+  const spec = useMemo(() => doc.sweepSpec ?? (sweeping ? defaultSweep(yaml) : null), [doc.sweepSpec, sweeping, yaml]);
+  const evaluation = useEvaluation(own, doc);
+  const sweep = useSweep(own, spec, baselineYaml, doc.source);
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden narrow:overflow-y-auto" onMouseDown={onFocusPane}>
-      {note && <InfoBanner>{note}</InfoBanner>}
-      {error && <ErrorBanner message={error} />}
-      {result?.feasible === false && <RefusalBanner reason={result.refusal_reason ?? "This configuration cannot be built as specified."} fixes={[]} onFix={() => undefined} />}
-      <MetricsStrip failed={error !== null} result={result} base={null} evaluating={evaluating} hotspotAvailable={hotspotAvailable} onVerify={() => setStageTab("thermal")} verifying={false} verifyNote={null} />
-      <PrimaryStage
-        tab={stageTab}
-        setTab={setStageTab}
-        result={result}
-        evaluating={evaluating}
-        failed={error !== null}
-        hardwareLabel={tab.title}
-        sweep={null}
-        sweepLoading={false}
-        sweepError={null}
-        selectedSegment={segment}
-        onSelectSegment={setSegment}
-        effectiveYaml={yaml}
-        yamlDraft={tab.doc?.yamlDraft ?? null}
-        onYamlDraft={onYamlDraft}
-        onApplyYaml={() => onFocusPane()}
-        onAssert={() => onFocusPane()}
-        extraction={null}
-        onAttach={() => undefined}
-        onSavePreset={async () => undefined}
-        onTryHardware={() => undefined}
-        hosted={hosted}
-        hotspotAvailable={hotspotAvailable}
-        toast={toast}
-      />
+    <div
+      className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden narrow:overflow-y-auto"
+      // Controls act on the design in focus, and a press moves the focus here first. A click that comes without one (from
+      // a script or a screen reader) only moves the focus.
+      onClickCapture={data ? undefined : (e) => e.stopPropagation()}
+    >
+      {children(data ?? { ...evaluation, ...sweep }, yaml)}
     </div>
   );
 }
@@ -359,7 +310,7 @@ export function DockWorkspace({
   presets: PresetsResponse | null;
   onSelectTab: (groupId: string, tab: DockTab) => void;
   onOpenPreset: (hw: HardwarePreset) => void;
-  renderGroupBody: (group: DockGroup, isActiveGroup: boolean) => ReactNode;
+  renderGroupBody: (group: DockGroup) => ReactNode;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   // Side by side, two designs would be too thin to read on a phone.
@@ -394,6 +345,8 @@ export function DockWorkspace({
     const isSplit = layout.groups.length === 2;
     const canSplitTab = group.tabs.length > 1;
     const activeDrop = dropTarget && dropTarget.groupId === group.id ? dropTarget.zone : null;
+    // Touching anything in a pane, by pointer or keyboard, focuses the pane before the control reacts.
+    const focusPane = isActiveGroup ? undefined : () => setLayout((prev) => ({ ...prev, activeGroupId: group.id }));
 
     const style = isSplit
       ? {
@@ -410,6 +363,9 @@ export function DockWorkspace({
         key={group.id}
         style={style}
         className="relative flex min-h-0 min-w-0 flex-col overflow-hidden bg-bg"
+        onPointerDownCapture={focusPane}
+        onFocusCapture={focusPane}
+        onClickCapture={focusPane}
         onDragOver={(e) => {
           if (!dragInfo) return;
           e.preventDefault();
@@ -474,52 +430,46 @@ export function DockWorkspace({
                 >
                   {tab.kind === "compare" && <LayoutGrid className="h-3 w-3 shrink-0 text-ink-3" />}
                   <span className="truncate">{tab.title}</span>
-                  {canSplitTab && active && (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setLayout((prev) => dockTabInLayout(prev, group.id, tab.id, group.id, "right"));
-                      }}
-                      title="Split right (or drag tab to any edge)"
-                      aria-label={`Split ${tab.title} right`}
-                      className="rounded p-0.5 text-ink-3 opacity-0 transition-opacity hover:bg-hover hover:text-ink group-hover/tab:opacity-100 focus-visible:opacity-100 touch:opacity-100"
-                    >
-                      <Columns2 className="h-3 w-3" />
-                    </button>
-                  )}
-                  {!tab.pinned && (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setLayout((prev) => closeTabInLayout(prev, group.id, tab.id));
-                      }}
-                      aria-label={`Close ${tab.title}`}
-                      className="rounded p-0.5 text-ink-3 hover:bg-hover hover:text-ink"
-                    >
-                      <X className="h-3 w-3" />
-                    </button>
-                  )}
+                  <span className="-mr-1.5 flex shrink-0 items-center empty:hidden">
+                    {canSplitTab && active && (
+                      <IconButton
+                        label={`Split ${tab.title} right`}
+                        title="Split right (or drag tab to any edge)"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setLayout((prev) => dockTabInLayout(prev, group.id, tab.id, group.id, "right"));
+                        }}
+                        className="opacity-0 group-hover/tab:opacity-100 focus-visible:opacity-100 touch:opacity-100"
+                      >
+                        <Columns2 className="h-3 w-3" />
+                      </IconButton>
+                    )}
+                    {!tab.pinned && (
+                      <IconButton
+                        label={`Close ${tab.title}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setLayout((prev) => closeTabInLayout(prev, group.id, tab.id));
+                        }}
+                      >
+                        <X className="h-3 w-3" />
+                      </IconButton>
+                    )}
+                  </span>
                 </div>
               );
             })}
             </div>
 
             {/* + Open design tab */}
-            <OpenDesignPopover presets={presets} onOpen={onOpenPreset} />
+            <OpenDesignMenu presets={presets} onOpen={onOpenPreset} />
           </div>
 
-          {!isSplit && group.tabs.length > 1 && (
-            <span className="hidden shrink-0 items-center pr-2.5 text-[10.5px] text-ink-3 md:inline-flex">
-              Drag any tab to an edge to split
-            </span>
-          )}
         </div>
 
         {/* Pane content */}
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-          {renderGroupBody(group, isActiveGroup)}
+          {renderGroupBody(group)}
         </div>
 
         {/* Cadence / IDE-style translucent docking preview overlay */}
@@ -573,46 +523,19 @@ export function DockWorkspace({
   );
 }
 
-function OpenDesignPopover({ presets, onOpen }: { presets: PresetsResponse | null; onOpen: (hw: HardwarePreset) => void }) {
-  const [open, setOpen] = useState(false);
+function OpenDesignMenu({ presets, onOpen }: { presets: PresetsResponse | null; onOpen: (hw: HardwarePreset) => void }) {
   const items = presets?.hardware_presets ?? [];
   const groups = useMemo(() => presetGroups(items), [items]);
   return (
-    <UiPopover
-      open={open}
-      onOpenChange={setOpen}
-      width="w-[270px]"
-      trigger={
-        <button
-          type="button"
-          title="Open another design window tab"
-          aria-label="Open design tab"
-          className="inline-flex h-full shrink-0 items-center justify-center px-2 text-ink-3 hover:bg-hover hover:text-ink"
-        >
-          <Plus className="h-3.5 w-3.5" />
-        </button>
-      }
-    >
-      <div className="px-2 py-1 text-[10.5px] font-medium text-ink-3">Open design in new tab</div>
-      <div className="max-h-[300px] overflow-auto">
-        {groups.map((g) => (
-          <div key={g.label} role="group" aria-label={g.label} className="pb-1">
-            <div className="px-2 pt-1 pb-0.5 text-[10.5px] font-medium text-ink-3">{g.label}</div>
-            {g.options.map((o) => (
-              <button
-                key={o.value}
-                type="button"
-                disabled={o.disabled}
-                title={o.sub}
-                onClick={() => { onOpen(items.find((h) => h.id === o.value)!); setOpen(false); }}
-                className="block w-full truncate rounded px-2 py-1.5 text-left text-[12px] text-ink hover:bg-hover disabled:cursor-not-allowed disabled:text-ink-3 disabled:hover:bg-transparent"
-              >
-                {o.label}
-              </button>
-            ))}
-          </div>
-        ))}
-      </div>
-    </UiPopover>
+    <MenuSelect
+      ariaLabel="Open design tab"
+      value=""
+      onChange={(id) => { const hw = items.find((h) => h.id === id); if (hw) onOpen(hw); }}
+      groups={groups}
+      searchable
+      bare
+      triggerLabel={<Plus className="h-3.5 w-3.5" aria-hidden />}
+      className="h-full rounded-none border-transparent bg-transparent text-ink-3 hover:border-transparent hover:bg-hover hover:text-ink"
+    />
   );
 }

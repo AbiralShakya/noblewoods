@@ -1,31 +1,41 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from "react";
-import { ArrowDown, ArrowUp, Eye, EyeOff, X } from "lucide-react";
-import type { FrontierPoint, FrontierResponse, FrontierSeries } from "../types";
-import { fmtContext, fmtNum } from "../config";
-import { metricById, type MetricDef } from "../canvasPrompt";
-import { sortDesigns, summarizeSeries, systemLabel, type SeriesSummary, type SortKey } from "../frontierSummary";
-import { ErrorBanner, cleanReason } from "./Banners";
-import { BusyPane, LinearProgress, ResizeHandle, UnderlineTabs, cn, pressable } from "./ui/primitives";
-import { EdaScalingPlot, TraceSwatch, seriesColor } from "./EdaWaveformPlot";
-import { MiniHardware3D, type StageLens } from "./HardwareStage3D";
-import { fmtBw, fmtCap, type StageTab } from "./PrimaryStage";
+import { Plus } from "lucide-react";
+import type { FrontierPoint, FrontierResponse, HardwarePreset } from "../types";
+import { memoryName } from "../archClassifier";
+import { fmtBw, fmtCap, fmtNum } from "../config";
+import { METRIC_CATALOG, metricById, type MetricDef, type MetricId } from "../canvasPrompt";
+import { FOOT_H, HEAD_H, ACTIONS_W, SIDE_BY_SIDE_MIN, assignSlots, columnRoom, compareColumns, listWidth, listsMetric, rowHeight, sortDesigns, visibleColumns } from "../compareTable";
+import { summarizeSeries, type SeriesSummary } from "../frontierSummary";
+import { presetGroups } from "../presetGroups";
+import { useElementSize } from "../util";
+import { ErrorBanner } from "./Banners";
+import { CompareTable, type CompareRow } from "./CompareTable";
+import { EdaScalingPlot, seriesColor } from "./EdaWaveformPlot";
+import { MetricPicker } from "./MetricPicker";
+import type { StageTab } from "./PrimaryStage";
+import { BusyPane, LinearProgress, MenuSelect, ResizeHandle, UnderlineTabs, cn } from "./ui/primitives";
 
 export type CompareLens = "performance" | "area" | "power_thermal" | "memory";
-
-/** Tall enough for the performance plot, and the same on every lens so the cards below never move. */
-const DEFAULT_PLOT_HEIGHT = 372;
+type BarLens = Exclude<CompareLens, "performance">;
 
 /** Overview settings that outlive the view itself, which unmounts while a design tab is open. */
 export interface FrontierViewState {
+  /** Designs taken off the chart. They stay in the table, dimmed. */
   hidden: Set<string>;
+  /** The design the others are compared to. */
   refId: string | null;
-  sortKey: SortKey;
+  sortKey: string;
   sortAsc: boolean;
+  /** Width of the table beside the chart; null sizes it to its columns. */
+  listWidth: number | null;
+  /** Height of the chart where it sits above the table. */
   plotHeight: number;
 }
 
+const PLOT_H = 320;
+
 export const INITIAL_FRONTIER_VIEW: FrontierViewState = {
-  hidden: new Set(), refId: null, sortKey: "throughput", sortAsc: false, plotHeight: DEFAULT_PLOT_HEIGHT,
+  hidden: new Set(), refId: null, sortKey: "throughput", sortAsc: false, listWidth: null, plotHeight: PLOT_H,
 };
 
 interface Props {
@@ -38,492 +48,327 @@ interface Props {
   view: FrontierViewState;
   onView: (patch: Partial<FrontierViewState> | ((v: FrontierViewState) => Partial<FrontierViewState>)) => void;
   scrollRef: MutableRefObject<number>;
+  /** Color slots handed out so far, so a design keeps its color while others come and go. */
+  slotsRef: MutableRefObject<ReadonlyMap<string, number>>;
   phase: string;
-  context: number;
-  /** Show every design at this batch instead of its best one. */
+  /** List every design at this batch instead of the one where its throughput peaks. */
   batch: number | null;
+  presets: HardwarePreset[];
   activeChips: string[];
+  /** Name of a design that has no result yet. */
+  nameOf: (id: string) => string;
+  onAddChip: (id: string) => void;
   onRemoveChip: (id: string) => void;
   lens: CompareLens;
   onChangeLens: (l: CompareLens) => void;
-  yMetric: string;
-  pinnedMetrics: string[];
+  yMetric: MetricId;
+  onChangeYMetric: (id: MetricId) => void;
+  pinnedMetrics: MetricId[];
   customMetrics: MetricDef[];
-  onUnpinMetric: (id: string) => void;
+  onPinMetric: (id: MetricId) => void;
+  onUnpinMetric: (id: MetricId) => void;
+  /** Keep a formula the user wrote, then plot it or add it as a column. */
+  onAddFormula: (m: MetricDef, use: "plot" | "column") => void;
   onInspectChip: (pt: FrontierPoint, targetTab?: StageTab) => void;
 }
 
-const LENSES: Array<{ id: CompareLens; label: string; inspectTab: StageTab; mini: StageLens }> = [
-  { id: "performance", label: "Performance", inspectTab: "bottleneck", mini: "bottleneck" },
-  { id: "area", label: "Area", inspectTab: "package", mini: "floorplan" },
-  { id: "power_thermal", label: "Power & Thermal", inspectTab: "thermal", mini: "thermal" },
-  { id: "memory", label: "Memory", inspectTab: "memory", mini: "memory" },
+/** `draws` are the table columns a lens shows as bars, so their numbers move to the bars instead of appearing twice. */
+const LENSES: Array<{ id: CompareLens; label: string; inspectTab: StageTab; draws: string[] }> = [
+  { id: "performance", label: "Performance", inspectTab: "bottleneck", draws: [] },
+  { id: "area", label: "Area", inspectTab: "package", draws: ["area"] },
+  { id: "power_thermal", label: "Power & Thermal", inspectTab: "thermal", draws: ["power"] },
+  { id: "memory", label: "Memory", inspectTab: "memory", draws: ["memBw", "memCap"] },
 ];
 
-type Summary = SeriesSummary;
-
-function cleanRefusal(raw?: string | null): string {
-  if (!raw) return "Exceeds hardware constraints";
-  if (/fits in no memory level/i.test(raw)) return "Exceeds memory capacity";
-  const s = cleanReason(raw).replace(/\s*\(set [^)]+\)/gi, "").trim();
-  return s.length > 80 ? `${s.slice(0, 78)}…` : s;
-}
-
-function deltaPct(cur?: number | null, ref?: number | null, higherIsBetter = true) {
-  if (cur == null || ref == null || !Number.isFinite(cur) || !Number.isFinite(ref) || Math.abs(ref) < 1e-12) return null;
-  const pct = ((cur - ref) / Math.abs(ref)) * 100;
-  if (Math.abs(pct) < 0.5) return null;
-  return { text: `${pct > 0 ? "+" : ""}${fmtNum(pct, 0)}%`, good: (pct > 0) === higherIsBetter };
-}
-
+/**
+ * Overview. One row per design on the left says what it is and what it does; the figure on the right shows how the
+ * designs differ, and the lens picks the figure. The rows are the figure's legend: they carry its colors, hide and
+ * highlight its curves, and list the point drawn solid on each one. Adding designs makes rows shorter, never the figure.
+ */
 export function FrontierView(p: Props) {
-  const { hidden, refId, sortKey, sortAsc, plotHeight } = p.view;
+  const { hidden, refId, sortKey, sortAsc } = p.view;
   const [hoverChip, setHoverChip] = useState<string | null>(null);
+  const [paneRef, pane] = useElementSize<HTMLDivElement>({ width: 1200, height: 700 });
   const scrollerRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (scrollerRef.current) scrollerRef.current.scrollTop = p.scrollRef.current;
   }, []);
 
+  const lens = LENSES.find((l) => l.id === p.lens) ?? LENSES[0];
+  const barLens = lens.id === "performance" ? null : lens.id;
   // Numbers on screen are read under the workload they were computed for.
   const phase = p.data?.phase ?? p.phase;
   const series = p.data?.series ?? [];
-  const yMeta = metricById(p.yMetric, p.customMetrics);
-  const lensMeta = LENSES.find((l) => l.id === p.lens) ?? LENSES[0];
 
-  const colorMap = useMemo(() => new Map(series.map((s, i) => [s.id, i])), [series]);
-  const colorIndex = useCallback((id: string) => colorMap.get(id) ?? 0, [colorMap]);
+  const ids = [...new Set([...p.activeChips, ...series.map((s) => s.id)])].join("\n");
+  const slots = useMemo(() => (p.slotsRef.current = assignSlots(p.slotsRef.current, ids.split("\n"))), [ids]);
+  const colorIndex = useCallback((id: string) => slots.get(id) ?? 0, [slots]);
 
-  const batch = p.batch;
-  const rows = useMemo(
-    () => sortDesigns(series.map((s) => ({ s, idx: colorMap.get(s.id) ?? 0, sum: summarizeSeries(s, batch) })), sortKey, sortAsc),
-    [series, colorMap, sortKey, sortAsc, batch],
+  const listed = useMemo(
+    () => compareColumns({ phase, plotted: p.yMetric, pinned: p.pinnedMetrics, custom: p.customMetrics }),
+    [phase, p.yMetric, p.pinnedMetrics, p.customMetrics],
   );
-  // Prefill has no generated tokens to stream to a user: the per-request number is how fast its prompt is read.
-  const perRequest = phase === "prefill"
-    ? { column: "B1 prompt tok/s", stat: "B1 prompt rate", unit: "tok/s", title: "Prompt tokens read per second for one request at batch 1" }
-    : { column: "B1 tok/s/user", stat: "B1 interactivity", unit: "tok/s/u", title: "Tokens per second one user sees at batch 1" };
+  // The plotted metric is listed for as long as it is plotted, and what a lens draws leaves the table.
+  const columns = listed.filter((c) => (barLens ? !lens.draws.includes(c.id) && (c.id !== p.yMetric || c.pinned) : true));
+  const sideBySide = pane.width >= SIDE_BY_SIDE_MIN;
+  // Sized for every column whatever the lens, so the tabs above the figure stay put when one is clicked.
+  const tableW = sideBySide ? listWidth(pane.width, p.view.listWidth, listed)
+    : barLens ? pane.width - Math.round(Math.max(150, pane.width * 0.42)) : pane.width;
+  const shown = visibleColumns(columns, columnRoom(tableW));
+  const nameWidth = tableW - ACTIONS_W - shown.reduce((w, c) => w + c.width, 0);
 
-  const refRow = refId ? rows.find((r) => r.s.id === refId) ?? null : null;
-  const toggleHidden = (id: string) => {
-    const next = new Set(hidden);
-    if (!next.delete(id)) next.add(id);
-    p.onView({ hidden: next });
-  };
-  const toggleSort = (k: SortKey) => p.onView(sortKey === k ? { sortAsc: !sortAsc } : { sortKey: k, sortAsc: k === "name" });
-  const inspect = (sum: Summary, tab: StageTab = lensMeta.inspectTab) => { if (sum.op) p.onInspectChip(sum.op, tab); };
+  const evaluated = useMemo(
+    () => sortDesigns(series.map((s) => ({ s, sum: summarizeSeries(s, p.batch) })), sortKey, sortAsc, listed),
+    [series, p.batch, sortKey, sortAsc, listed],
+  );
+  const removable = (id: string) => p.activeChips.length > 1 && p.activeChips.includes(id);
+  const rows: CompareRow[] = [
+    ...evaluated.map(({ s, sum }) => ({ id: s.id, name: s.name, short: s.short, idx: colorIndex(s.id), sum, removable: removable(s.id) })),
+    // Added designs appear at once, so the click that added them is answered before the evaluation is.
+    ...p.activeChips.filter((id) => !series.some((s) => s.id === id))
+      .map((id) => ({ id, name: p.nameOf(id), short: p.nameOf(id), idx: colorIndex(id), sum: null, removable: removable(id) })),
+  ];
+  const batchOf = new Map(evaluated.map(({ s, sum }) => [s.id, sum.batch]));
 
-  return (
-    <div className="flex min-h-0 w-full flex-1 flex-col overflow-hidden bg-bg">
-      <UnderlineTabs<CompareLens>
-        ariaLabel="Compare lens"
-        value={p.lens}
-        onChange={p.onChangeLens}
-        tabs={LENSES}
-        right={
-          <span className="text-[11px] text-ink-3 @max-[620px]:hidden">
-            {refRow ? (
-              <>Reference <span className="font-medium text-ink">{refRow.s.short}</span> · <button type="button" className="text-accent hover:underline" onClick={() => p.onView({ refId: null })}>clear</button></>
-            ) : (
-              <span className="num">{p.activeChips.length} designs · {p.phase} · {fmtContext(p.context)}</span>
-            )}
-          </span>
-        }
-      />
-      <LinearProgress active={p.loading && !!p.data} />
+  const plotH = Math.max(200, Math.min(Math.max(240, pane.height - 220), p.view.plotHeight));
+  const above = sideBySide ? 0 : HEAD_H + (barLens ? 0 : plotH + 1);
+  const rowH = rowHeight(pane.height - above - HEAD_H - FOOT_H, rows.length);
 
-      {p.error && <ErrorBanner message={p.error} onRetry={p.onRetry} />}
+  const metrics = useMemo(() => [...METRIC_CATALOG, ...p.customMetrics], [p.customMetrics]);
+  const addable = useMemo(
+    () => presetGroups(p.presets.filter((h) => h.llm_ready !== false && !p.activeChips.includes(h.id))),
+    [p.presets, p.activeChips],
+  );
+  const inactive = p.stale && "pointer-events-none opacity-50";
 
-      <div
-        ref={scrollerRef}
-        onScroll={(e) => { p.scrollRef.current = e.currentTarget.scrollTop; }}
-        aria-busy={p.loading || undefined}
-        className={cn("min-h-0 flex-1 overflow-auto transition-opacity", p.stale && "pointer-events-none opacity-50")}
-      >
-        {/* Plot / lens chart (resizable) */}
-        <div style={{ height: plotHeight }} className="overflow-auto px-4 py-3 narrow:h-auto!">
-          {p.loading && !series.length ? (
-            <div className="grid h-full place-items-center">
-              <BusyPane title="Evaluating designs" subtitle="Batches 1 · 4 · 16 · 64 on each chip…" />
-            </div>
-          ) : !series.length ? (
-            <div className="grid h-full place-items-center text-[12px] text-ink-3">
-              {p.error ? "The comparison could not be evaluated." : "No designs on the canvas — add a chip from the bar above."}
-            </div>
-          ) : p.lens === "performance" ? (
-            <EdaScalingPlot
-              series={series}
-              hidden={hidden}
-              hoverChip={hoverChip}
-              onHoverChip={setHoverChip}
-              onInspectChip={(pt) => p.onInspectChip(pt, "bottleneck")}
-              metric={yMeta}
-              phase={phase}
-              colorIndex={colorIndex}
-            />
-          ) : (
-            <LensBars lens={p.lens} rows={rows} hoverChip={hoverChip} setHoverChip={setHoverChip} onInspect={inspect} />
-          )}
-        </div>
-        <ResizeHandle
-          direction="vertical"
-          ariaLabel="Resize comparison chart"
-          onDelta={(dy) => p.onView((v) => ({ plotHeight: Math.max(200, Math.min(620, v.plotHeight + dy)) }))}
-          onReset={() => p.onView({ plotHeight: DEFAULT_PLOT_HEIGHT })}
+  const tabs = (
+    <UnderlineTabs<CompareLens> ariaLabel="Compare lens" className={cn("h-9 px-4", !sideBySide && "border-b")} value={p.lens} onChange={p.onChangeLens} tabs={LENSES} />
+  );
+  const chart = barLens ? null : !series.length ? (
+    // Before there is a result, or without one, nothing can be said about any design. A failure has its banner.
+    <div className="grid h-full place-items-center">
+      {p.loading && <BusyPane title="Evaluating designs" subtitle="Batches 1 · 4 · 16 · 64 on each chip…" />}
+    </div>
+  ) : (
+    <EdaScalingPlot
+      series={series}
+      hidden={hidden}
+      hoverChip={hoverChip}
+      onHoverChip={setHoverChip}
+      onInspectChip={(pt) => p.onInspectChip(pt, "bottleneck")}
+      metric={metricById(p.yMetric, p.customMetrics)}
+      phase={phase}
+      colorIndex={colorIndex}
+      shownBatch={(id) => batchOf.get(id) ?? null}
+      axisMenu={
+        <MetricPicker
+          ariaLabel="Chart metric"
+          value={p.yMetric}
+          metrics={metrics}
+          onPick={p.onChangeYMetric}
+          onFormula={(m) => p.onAddFormula(m, "plot")}
+          trigger={metricById(p.yMetric, p.customMetrics).label}
+          className="h-7 shrink-0 border-transparent bg-transparent text-[12px] font-medium hover:border-transparent hover:bg-hover"
         />
+      }
+    />
+  );
 
-        {/* Comparison cards */}
-        {series.length > 0 && (
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] border-b border-rule">
-            {rows.map(({ s, idx, sum }) => (
-              <ChipCard
-                key={s.id}
-                s={s}
-                idx={idx}
-                sum={sum}
-                lens={lensMeta.mini}
-                hidden={hidden.has(s.id)}
-                hovered={hoverChip === s.id}
-                isRef={refId === s.id}
-                perRequest={perRequest}
-                refSum={refRow && refRow.s.id !== s.id ? refRow.sum : null}
-                removable={p.activeChips.length > 1 && s.id !== "__custom"}
-                onHover={setHoverChip}
-                onToggleHidden={() => toggleHidden(s.id)}
-                onToggleRef={() => p.onView({ refId: refId === s.id ? null : s.id })}
-                onRemove={() => p.onRemoveChip(s.id)}
-                onInspect={() => inspect(sum)}
+  return (
+    <div ref={paneRef} className="relative flex min-h-0 w-full flex-1 flex-col overflow-hidden bg-bg">
+      <LinearProgress active={p.loading && series.length > 0} className="absolute inset-x-0 top-0 z-20" />
+      {p.error && <ErrorBanner message={p.error} onRetry={p.onRetry} />}
+      {!sideBySide && tabs}
+
+      <div className="relative flex min-h-0 flex-1">
+        <div
+          ref={scrollerRef}
+          onScroll={(e) => { p.scrollRef.current = e.currentTarget.scrollTop; }}
+          aria-busy={p.loading || undefined}
+          className="min-w-0 overflow-x-hidden overflow-y-auto"
+          style={{ width: sideBySide && !barLens ? tableW : "100%" }}
+        >
+          {!sideBySide && chart && (
+            <>
+              <div style={{ height: plotH }} className={cn("transition-opacity", inactive)}>{chart}</div>
+              <ResizeHandle
+                direction="vertical"
+                ariaLabel="Resize the chart"
+                value={(plotH / Math.max(1, pane.height)) * 100}
+                onDelta={(dy) => p.onView((v) => ({ plotHeight: Math.max(200, Math.min(Math.max(240, pane.height - 220), v.plotHeight + dy)) }))}
+                onReset={() => p.onView({ plotHeight: PLOT_H })}
               />
-            ))}
-          </div>
-        )}
-
-        {/* Summary table */}
-        {series.length > 0 && (
-          <table className="w-full border-collapse">
-            <thead className="sticky top-0 z-[1] bg-bg">
-              <tr className="border-b border-rule">
-                <SortTh k="name" cur={sortKey} asc={sortAsc} onSort={toggleSort}>Design</SortTh>
-                <SortTh k="throughput" cur={sortKey} asc={sortAsc} onSort={toggleSort} right>Peak tok/s</SortTh>
-                <th className="h-8 px-3 text-right text-[11px] font-medium whitespace-nowrap text-ink-3" title="Every column except the B1 rate is evaluated at this batch">At batch</th>
-                <SortTh k="interactivity" cur={sortKey} asc={sortAsc} onSort={toggleSort} right title={perRequest.title}>{perRequest.column}</SortTh>
-                <SortTh k="power" cur={sortKey} asc={sortAsc} onSort={toggleSort} right>System power (W)</SortTh>
-                <SortTh k="energy" cur={sortKey} asc={sortAsc} onSort={toggleSort} right>Energy (mJ/tok)</SortTh>
-                <SortTh k="area" cur={sortKey} asc={sortAsc} onSort={toggleSort} right title="One chip">Die area (mm²)</SortTh>
-                <SortTh k="memBw" cur={sortKey} asc={sortAsc} onSort={toggleSort} right>Mem BW</SortTh>
-                {p.pinnedMetrics.map((mid) => {
-                  const m = metricById(mid, p.customMetrics);
-                  return (
-                    <th key={mid} className="group h-8 px-3 text-right text-[11px] font-medium whitespace-nowrap text-ink-3">
-                      <span className="inline-flex items-center gap-1">
-                        {m.shortLabel}
-                        <button type="button" onClick={() => p.onUnpinMetric(mid)} className="opacity-0 group-hover:opacity-100 hover:text-danger focus-visible:opacity-100" aria-label={`Unpin ${m.shortLabel}`}>
-                          <X className="h-3 w-3" />
-                        </button>
-                      </span>
-                    </th>
-                  );
-                })}
-                <th className="h-8 px-3 text-left text-[11px] font-medium text-ink-3">Bound by</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map(({ s, idx, sum }) => {
-                const isRef = refId === s.id;
-                const dT = refRow && !isRef ? deltaPct(sum.throughput, refRow.sum.throughput, true) : null;
-                const dP = refRow && !isRef ? deltaPct(sum.systemPower, refRow.sum.systemPower, false) : null;
-                return (
-                  <tr
-                    key={s.id}
-                    onMouseEnter={() => setHoverChip(s.id)}
-                    onMouseLeave={() => setHoverChip(null)}
-                    onClick={() => inspect(sum)}
-                    {...(sum.feasible ? pressable(() => inspect(sum)) : {})}
-                    onFocus={() => setHoverChip(s.id)}
-                    onBlur={() => setHoverChip(null)}
-                    aria-label={sum.feasible ? `Inspect ${s.name}` : undefined}
-                    className={cn(
-                      "border-b border-rule text-[12px]",
-                      hoverChip === s.id && "bg-shell",
-                      sum.feasible ? "cursor-pointer" : "text-ink-3",
-                    )}
-                  >
-                    <td className="h-8 px-3">
-                      <span className="inline-flex items-center gap-2">
-                        <TraceSwatch idx={idx} size={8} />
-                        <span className="font-medium text-ink">{s.name}</span>
-                        {isRef && <span className="rounded bg-accent-soft px-1 text-[10.5px] text-accent">ref</span>}
-                      </span>
-                    </td>
-                    <NumTd v={sum.feasible ? fmtNum(sum.throughput, 1) : "—"} delta={dT} />
-                    <NumTd v={sum.batch != null ? String(sum.batch) : "—"} />
-                    <NumTd v={sum.feasible ? fmtNum(sum.b1Interactivity, 1) : "—"} />
-                    <NumTd v={sum.feasible ? fmtNum(sum.systemPower, 1) : "—"} delta={dP} />
-                    <NumTd v={sum.feasible ? fmtNum(sum.energyMj, 2) : "—"} />
-                    <td className="h-8 px-3 text-right">
-                      {sum.area != null ? <span className="num text-ink">{fmtNum(sum.area, 0)}</span> : <span className="text-[11px] text-ink-3">Not reported</span>}
-                    </td>
-                    <NumTd v={sum.feasible ? fmtBw(sum.memBw) : "—"} />
-                    {p.pinnedMetrics.map((mid) => {
-                      const m = metricById(mid, p.customMetrics);
-                      const v = sum.op ? m.extract(sum.op, phase) : null;
-                      return <NumTd key={mid} v={v != null ? m.format(v) : "—"} />;
-                    })}
-                    <td className="h-8 max-w-[280px] truncate px-3 text-ink-2">
-                      {sum.feasible ? (sum.binding ?? "—") : <span className="text-danger">{cleanRefusal(sum.refusal)}</span>}
-                    </td>
-                  </tr>
-                );
+            </>
+          )}
+          <div className={cn("transition-opacity", inactive)}>
+            <CompareTable
+              rows={rows}
+              columns={shown}
+              rowHeight={rowH}
+              nameWidth={nameWidth}
+              lens={barLens ? (r) => <LensBar lens={barLens} row={r} scale={rows.filter((o) => !hidden.has(o.id))} /> : undefined}
+              baselineId={refId}
+              hidden={hidden}
+              hoverId={hoverChip}
+              sortKey={sortKey}
+              sortAsc={sortAsc}
+              busy={p.loading}
+              onSort={(k) => p.onView(sortKey === k ? { sortAsc: !sortAsc } : { sortKey: k, sortAsc: k === "name" || listed.find((c) => c.id === k)?.better === "low" })}
+              onHover={setHoverChip}
+              onToggle={(id) => p.onView((v) => {
+                const next = new Set(v.hidden);
+                if (!next.delete(id)) next.add(id);
+                return { hidden: next };
               })}
-            </tbody>
-          </table>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function SortTh({ k, cur, asc, onSort, right, title, children }: { k: SortKey; cur: SortKey; asc: boolean; onSort: (k: SortKey) => void; right?: boolean; title?: string; children: ReactNode }) {
-  const active = cur === k;
-  return (
-    <th title={title} aria-sort={active ? (asc ? "ascending" : "descending") : undefined} className={cn("h-8 px-3 text-[11px] font-medium whitespace-nowrap", right ? "text-right" : "text-left", active ? "text-ink" : "text-ink-3")}>
-      <button type="button" onClick={() => onSort(k)} className="inline-flex items-center gap-1 hover:text-ink">
-        {children}
-        {active && (asc ? <ArrowUp className="h-3 w-3" /> : <ArrowDown className="h-3 w-3" />)}
-      </button>
-    </th>
-  );
-}
-
-function NumTd({ v, delta }: { v: string; delta?: { text: string; good: boolean } | null }) {
-  return (
-    <td className="h-8 px-3 text-right whitespace-nowrap">
-      <span className="num text-ink">{v}</span>
-      {delta && <span className={cn("num ml-1.5 text-[11px]", delta.good ? "text-ok" : "text-danger")}>{delta.text}</span>}
-    </td>
-  );
-}
-
-/* ---------------- cards ---------------- */
-
-function ChipCard({
-  s, idx, sum, lens, hidden, hovered, isRef, perRequest, refSum, removable, onHover, onToggleHidden, onToggleRef, onRemove, onInspect,
-}: {
-  s: FrontierSeries;
-  idx: number;
-  sum: Summary;
-  lens: StageLens;
-  hidden: boolean;
-  hovered: boolean;
-  isRef: boolean;
-  perRequest: { stat: string; unit: string };
-  refSum: Summary | null;
-  removable: boolean;
-  onHover: (id: string | null) => void;
-  onToggleHidden: () => void;
-  onToggleRef: () => void;
-  onRemove: () => void;
-  onInspect: () => void;
-}) {
-  const dT = refSum ? deltaPct(sum.throughput, refSum.throughput, true) : null;
-  const dE = refSum ? deltaPct(sum.energyMj, refSum.energyMj, false) : null;
-  return (
-    <div
-      onMouseEnter={() => onHover(s.id)}
-      onMouseLeave={() => onHover(null)}
-      className={cn("group flex flex-col border-r border-b border-rule bg-bg transition-colors", hovered && "bg-shell", hidden && "opacity-55")}
-    >
-      <div className="flex items-center justify-between gap-2 px-3 pt-2.5">
-        <button type="button" onClick={onInspect} disabled={!sum.feasible} className="flex min-w-0 items-center gap-2 text-left disabled:cursor-not-allowed" title={sum.feasible ? `Inspect ${s.name}` : cleanRefusal(sum.refusal)}>
-          <TraceSwatch idx={idx} />
-          <span className="truncate text-[12.5px] font-medium text-ink group-hover:text-accent">{s.name}</span>
-        </button>
-        <div className="flex shrink-0 items-center gap-0.5">
-          {sum.feasible && (
-            <button type="button" onClick={onToggleRef} className={cn("rounded px-1 text-[10.5px]", isRef ? "bg-accent-soft text-accent" : "text-ink-3 opacity-0 group-hover:opacity-100 hover:bg-hover hover:text-ink focus-visible:opacity-100")} title={isRef ? "Clear reference" : "Use as reference for deltas"} aria-label={isRef ? "Clear reference" : `Compare the others against ${s.short}`}>
-              {isRef ? "ref" : "Δ"}
-            </button>
-          )}
-          <button type="button" onClick={onToggleHidden} className="rounded p-0.5 text-ink-3 opacity-0 group-hover:opacity-100 hover:bg-hover hover:text-ink focus-visible:opacity-100" title={hidden ? "Show on plot" : "Hide from plot"} aria-label={`${hidden ? "Show" : "Hide"} ${s.short} on the plot`}>
-            {hidden ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
-          </button>
-          {removable && (
-            <button type="button" onClick={onRemove} className="rounded p-0.5 text-ink-3 hover:bg-hover hover:text-danger" title={`Remove ${s.short}`} aria-label={`Remove ${s.short}`}>
-              <X className="h-3.5 w-3.5" />
-            </button>
-          )}
+              onBaseline={(id) => p.onView({ refId: id })}
+              onRemove={p.onRemoveChip}
+              onInspect={(r) => {
+                if (r.sum?.op) p.onInspectChip(r.sum.op, lens.inspectTab);
+                // Of the analyses, only a sweep has something to show for a design that cannot run: which settings would.
+                else if (r.sum?.refused) p.onInspectChip(r.sum.refused, "sweep");
+              }}
+              onRemoveColumn={p.onUnpinMetric}
+              addColumn={
+                <MetricPicker
+                  ariaLabel="Add a column"
+                  metrics={metrics.filter((m) => !listsMetric(shown, m.id))}
+                  onPick={p.onPinMetric}
+                  onFormula={(m) => p.onAddFormula(m, "column")}
+                  trigger={<Plus className="h-3.5 w-3.5" aria-hidden />}
+                  bare
+                  align="end"
+                  className="h-7 w-7 justify-center border-transparent bg-transparent p-0 text-ink-3 hover:border-transparent hover:bg-hover hover:text-ink"
+                />
+              }
+            />
+          </div>
+          <div className="sticky bottom-0 z-[2] flex items-center justify-between gap-4 bg-bg pr-4 pl-1.5" style={{ height: FOOT_H }}>
+            {addable.length > 0 ? (
+              <MenuSelect
+                ariaLabel="Add chip"
+                value=""
+                onChange={(id) => { if (id) p.onAddChip(id); }}
+                groups={addable}
+                searchable
+                bare
+                triggerLabel={<span className="inline-flex items-center gap-1.5"><Plus className="h-3.5 w-3.5" aria-hidden /> Add chip</span>}
+                className="h-7 border-transparent bg-transparent text-[12px] font-medium text-accent hover:border-transparent hover:bg-hover"
+              />
+            ) : <span />}
+            {/* Under the bars it explains, clear of the divider. */}
+            {barLens && <LensLegend lens={barLens} rows={rows} maxWidth={sideBySide ? pane.width - tableW - 32 : undefined} />}
+          </div>
         </div>
-      </div>
 
-      <button type="button" onClick={onInspect} disabled={!sum.feasible} className="mx-3 mt-2 overflow-hidden rounded border border-rule disabled:cursor-not-allowed" tabIndex={-1} aria-hidden>
-        <MiniHardware3D chipId={s.id} chipName={s.name} lens={lens} accent={hovered} />
-      </button>
-
-      {sum.feasible ? (
-        <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 px-3 pt-2.5 pb-3 text-[11px]">
-          <div className="col-span-2 truncate text-ink-3" title={`Throughput, energy and power are one evaluated point: batch ${sum.batch}. Power and energy cover the installed system (${systemLabel(sum.op)}); one active chip draws ${fmtNum(sum.chipPower, 1)} W.`}>
-            <span className="text-ink-2">At batch <span className="num">{sum.batch}</span></span> · {systemLabel(sum.op)}
-          </div>
-          <Stat label="Peak throughput" value={fmtNum(sum.throughput, 1)} unit="tok/s" delta={dT} />
-          <Stat label="Energy" value={fmtNum(sum.energyMj, 2)} unit="mJ/tok" delta={dE} />
-          <Stat label="System power" value={fmtNum(sum.systemPower, 1)} unit="W" />
-          <Stat label={perRequest.stat} value={fmtNum(sum.b1Interactivity, 1)} unit={perRequest.unit} />
-          {sum.area != null ? <Stat label="Die area" value={fmtNum(sum.area, 0)} unit="mm²" /> : <Stat label="Die area" note="Not reported" />}
-          <Stat label="Memory" value={fmtBw(sum.memBw)} unit={sum.memCap != null ? fmtCap(sum.memCap) : undefined} />
-          <div className="col-span-2 truncate pt-0.5 text-ink-3" title={sum.binding ?? undefined}>
-            Bound by <span className="text-ink-2">{sum.binding ?? "—"}</span>
-          </div>
-        </dl>
-      ) : (
-        <div className="px-3 pt-2.5 pb-3 text-[11.5px] text-danger">{cleanRefusal(sum.refusal)}</div>
-      )}
-    </div>
-  );
-}
-
-function Stat({ label, value, unit, note, delta }: { label: string; value?: string; unit?: string; note?: string; delta?: { text: string; good: boolean } | null }) {
-  return (
-    <div className="min-w-0">
-      <dt className="truncate text-ink-3">{label}</dt>
-      <dd className="m-0 flex flex-wrap items-baseline gap-x-1 whitespace-nowrap">
-        {note ? (
-          <span className="text-[11px] text-ink-3">{note}</span>
-        ) : (
+        {sideBySide && (
           <>
-            <span className="num text-[12.5px] text-ink">{value}</span>
-            {unit && <span className="text-ink-3">{unit}</span>}
-            {delta && <span className={cn("num", delta.good ? "text-ok" : "text-danger")}>{delta.text}</span>}
+            {/* The lens tabs head the figure, level with the table's own header. */}
+            <div className="absolute top-0 right-0 z-[3] bg-bg" style={{ left: tableW + 1 }}>{tabs}</div>
+            {chart && (
+              <div className={cn("absolute right-0 bottom-0 transition-opacity", inactive)} style={{ left: tableW + 1, top: HEAD_H }}>{chart}</div>
+            )}
+            <div className="absolute inset-y-0 z-10 flex" style={{ left: tableW }}>
+              <ResizeHandle
+                direction="horizontal"
+                ariaLabel="Resize the table and the chart"
+                value={(tableW / pane.width) * 100}
+                onDelta={(dx) => p.onView((v) => ({ listWidth: listWidth(pane.width, (v.listWidth ?? tableW) + dx, listed) }))}
+                onReset={() => p.onView({ listWidth: null })}
+              />
+            </div>
           </>
         )}
-      </dd>
+      </div>
     </div>
   );
 }
 
-/* ---------------- non-performance lens bars ---------------- */
+/* ---------------- the lenses that are read row by row ---------------- */
 
-const AREA_PARTS: Array<{ key: "compute_mm2" | "sram_mm2" | "other_mm2"; label: string; color: string }> = [
+const AREA_PARTS = [
   { key: "compute_mm2", label: "Compute", color: "var(--s1)" },
   { key: "sram_mm2", label: "On-die SRAM", color: "var(--s3)" },
   { key: "other_mm2", label: "Other", color: "var(--rule-strong)" },
-];
+] as const;
 
 /** A die whose regions are not reported: hatched, so it reads as none of the region colors. */
 const UNREPORTED_REGIONS = "repeating-linear-gradient(135deg, var(--rule-strong) 0 2px, transparent 2px 6px)";
 
-/** Power with no stated limit to judge it against: gray, so it reads as none of the limit bands. */
-const NO_LIMIT = "var(--ink-3)";
+const areaParts = (sum: SeriesSummary) => AREA_PARTS.flatMap((a) => {
+  const v = sum.areaBreakdown?.[a.key];
+  return v ? [{ ...a, v }] : [];
+});
 
-function limitRatio(sum: Summary): number | null {
-  return sum.powerDensity != null && sum.maxWmm2 ? sum.powerDensity / sum.maxWmm2 : null;
+const totalArea = (sum: SeriesSummary) => sum.area ?? (areaParts(sum).reduce((t, a) => t + a.v, 0) || null);
+
+/** Share of its cooling limit a chip uses, where a limit is stated. */
+const limitRatio = (sum: SeriesSummary) => (sum.powerDensity != null && sum.maxWmm2 ? sum.powerDensity / sum.maxWmm2 : null);
+
+/** Power with no stated limit to judge it against is gray, so it reads as none of the bands. */
+const NO_LIMIT = "color-mix(in oklab, var(--ink-3) 72%, var(--bg))";
+const limitColor = (ratio: number | null) => (ratio == null ? NO_LIMIT : ratio > 0.85 ? "var(--danger)" : ratio > 0.6 ? "var(--s4)" : "var(--s3)");
+
+const BAR_VALUE: Record<BarLens, (sum: SeriesSummary) => number | null> = { area: totalArea, power_thermal: (s) => s.chipPower, memory: (s) => s.memBw };
+
+const MISSING: Record<BarLens, string> = { area: "Die area not reported", power_thermal: "Power not reported", memory: "Memory bandwidth not reported" };
+
+/** What the end of a bar says: its value, and what goes with it. */
+function barLabel(lens: BarLens, sum: SeriesSummary, value: number): { main: string; aside?: string; more?: string } {
+  const line = (parts: Array<string | false>, by = " · ") => parts.filter(Boolean).join(by);
+  if (lens === "area") return { main: `${fmtNum(value, 0)} mm²` };
+  if (lens === "memory") return { main: fmtBw(value), more: line([sum.memCap != null && fmtCap(sum.memCap), sum.memTech != null && memoryName(sum.memTech)], " ") };
+  const ratio = limitRatio(sum), installed = sum.op?.installed_chips ?? 1;
+  return {
+    main: `${fmtNum(value, 1)} W`,
+    // The bar is one chip, which is what a cooling limit applies to.
+    aside: installed > 1 && sum.systemPower != null ? `${fmtNum(sum.systemPower, 0)} W for ${installed} chips` : undefined,
+    more: line([sum.powerDensity != null && `${fmtNum(sum.powerDensity, 2)} W/mm²`, ratio != null && `${Math.round(ratio * 100)}% of limit`]),
+  };
 }
 
-function LensBars({
-  lens, rows, hoverChip, setHoverChip, onInspect,
-}: {
-  lens: Exclude<CompareLens, "performance">;
-  rows: Array<{ s: FrontierSeries; idx: number; sum: Summary }>;
-  hoverChip: string | null;
-  setHoverChip: (id: string | null) => void;
-  onInspect: (sum: Summary, tab?: StageTab) => void;
-}) {
-  const maxArea = Math.max(...rows.map((r) => r.sum.area ?? 0), 1);
-  const maxPower = Math.max(...rows.map((r) => r.sum.chipPower ?? 0), 1);
-  const maxBw = Math.max(...rows.map((r) => r.sum.memBw ?? 0), 1);
-
-  const title = lens === "area" ? "Die area by region" : lens === "power_thermal" ? "Power of one active chip at peak batch" : "Installed memory bandwidth and capacity";
-  const legend =
-    lens === "area" ? (
-      <div className="flex flex-wrap items-center gap-3 text-[11px] text-ink-2">
-        {AREA_PARTS.map((a) => <span key={a.key} className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-sm" style={{ background: a.color }} />{a.label}</span>)}
-        {rows.some((r) => r.sum.area != null && r.sum.areaBreakdown?.compute_mm2 == null && r.sum.areaBreakdown?.sram_mm2 == null) && (
-          <span className="inline-flex items-center gap-1"><span className="h-2 w-4 rounded-sm bg-hover" style={{ backgroundImage: UNREPORTED_REGIONS }} />Regions not reported</span>
-        )}
-      </div>
-    ) : lens === "power_thermal" ? (
-      <div className="flex items-center gap-3 text-[11px] text-ink-2">
-        <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-sm" style={{ background: "var(--s3)" }} />&lt;60% of limit</span>
-        <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-sm" style={{ background: "var(--s4)" }} />60–85%</span>
-        <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-sm" style={{ background: "var(--danger)" }} />&gt;85%</span>
-        {rows.some((r) => r.sum.chipPower != null && limitRatio(r.sum) == null) && (
-          <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-sm" style={{ background: NO_LIMIT }} />No cooling limit stated</span>
-        )}
-      </div>
-    ) : null;
-
+/** One design's bar, on the scale of the longest one shown, with its value at the end. A hidden design keeps the value only. */
+function LensBar({ lens, row, scale }: { lens: BarLens; row: CompareRow; scale: CompareRow[] }) {
+  const sum = row.sum;
+  if (!sum?.feasible) return null;
+  const value = BAR_VALUE[lens](sum);
+  if (value == null) return <span className="text-[11.5px] text-ink-3">{MISSING[lens]}</span>;
+  const max = Math.max(...scale.map((r) => (r.sum?.feasible ? BAR_VALUE[lens](r.sum) ?? 0 : 0)));
+  const parts = lens === "area" ? areaParts(sum) : [];
+  const { main, aside, more } = barLabel(lens, sum, value);
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex min-h-8 flex-wrap items-center justify-between gap-2">
-        <span className="text-[12px] font-medium text-ink">{title}</span>
-        {legend}
-      </div>
-      <div className="flex flex-col">
-        {rows.map(({ s, idx, sum }) => {
-          let bar: ReactNode;
-          let readout: ReactNode;
-          if (!sum.feasible) {
-            bar = <span className="text-[11.5px] text-danger">{cleanRefusal(sum.refusal)}</span>;
-            readout = "—";
-          } else if (lens === "area") {
-            const ab = sum.areaBreakdown;
-            const parts = AREA_PARTS.map((a) => ({ ...a, v: ab?.[a.key] ?? null })).filter((a) => a.v != null && a.v > 0) as Array<(typeof AREA_PARTS)[number] & { v: number }>;
-            const partSum = parts.reduce((t, a) => t + a.v, 0);
-            const total = sum.area ?? (partSum > 0 ? partSum : null);
-            if (total == null) {
-              bar = <span className="text-[11.5px] text-ink-3">Die area not reported in preset</span>;
-              readout = <span className="text-ink-3">—</span>;
-            } else {
-              const w = Math.max(3, (total / maxArea) * 100);
-              bar = (
-                <div className="flex h-3 overflow-hidden rounded-sm bg-hover" style={{ width: `${w}%` }} title={parts.length ? undefined : "Region breakdown not reported"}>
-                  {parts.length ? parts.map((a) => (
-                    <div key={a.key} style={{ width: `${(a.v / total) * 100}%`, background: a.color }} title={`${a.label}: ${fmtNum(a.v, 1)} mm²`} />
-                  )) : <div className="h-full w-full" style={{ backgroundImage: UNREPORTED_REGIONS }} />}
-                </div>
-              );
-              readout = <>{fmtNum(total, 0)} mm²</>;
-            }
-          } else if (lens === "power_thermal") {
-            const ratio = limitRatio(sum);
-            const col = ratio == null ? NO_LIMIT : ratio > 0.85 ? "var(--danger)" : ratio > 0.6 ? "var(--s4)" : "var(--s3)";
-            bar = sum.chipPower != null ? (
-              <div className="h-3 rounded-sm" style={{ width: `${Math.max(3, (sum.chipPower / maxPower) * 100)}%`, background: col }} />
-            ) : <span className="text-[11.5px] text-ink-3">Power not reported</span>;
-            readout = (
-              <span className="grid grid-cols-2 gap-2">
-                <span>{fmtNum(sum.chipPower, 1)} W</span>
-                <span className="text-ink-3">{sum.powerDensity != null ? `${fmtNum(sum.powerDensity, 2)} W/mm²` : "—"}</span>
-              </span>
-            );
-          } else {
-            bar = sum.memBw != null ? (
-              <div className="h-3 rounded-sm" style={{ width: `${Math.max(3, (sum.memBw / maxBw) * 100)}%`, background: seriesColor(idx) }} />
-            ) : <span className="text-[11.5px] text-ink-3">On-die only / not reported</span>;
-            readout = <>{fmtBw(sum.memBw)}<span className="text-ink-3"> · {fmtCap(sum.memCap)}{sum.memTech ? ` ${sum.memTech.replace(/_/g, " ")}` : ""}</span></>;
-          }
-          const open = () => onInspect(sum, lens === "area" ? "package" : lens === "power_thermal" ? "thermal" : "memory");
-          return (
-            <div
-              key={s.id}
-              {...(sum.feasible ? { ...pressable(open), role: "button", "aria-label": `Inspect ${s.name}` } : {})}
-              onMouseEnter={() => setHoverChip(s.id)}
-              onMouseLeave={() => setHoverChip(null)}
-              onClick={open}
-              className={cn(
-                "grid grid-cols-[minmax(120px,200px)_1fr_minmax(120px,240px)] items-center gap-4 border-b border-rule py-2 text-[12px] last:border-b-0",
-                sum.feasible && "cursor-pointer",
-                hoverChip === s.id && "bg-shell",
-              )}
-            >
-              <span className="flex min-w-0 items-center gap-2">
-                <TraceSwatch idx={idx} size={8} />
-                <span className="truncate text-ink">{s.short}</span>
-              </span>
-              <div className="min-w-0">{bar}</div>
-              <span className="num truncate text-right text-ink">{readout}</span>
+    <div className="flex items-center gap-2.5">
+      {/* The label's room is set aside first, so the longest bar and its label both fit. */}
+      {scale.includes(row) && <div className="h-5 min-w-0 shrink overflow-hidden rounded-r-[4px]" style={{ width: `calc((100% - ${lens === "area" ? 76 : 168}px) * ${value / max})`, minWidth: 2 }}>
+        {lens === "area" ? (
+          parts.length ? (
+            <div className="flex h-full gap-[2px]">
+              {parts.map((a) => <div key={a.key} className="h-full" style={{ flex: `${a.v} 0 0`, background: a.color }} title={`${a.label}: ${fmtNum(a.v, 1)} mm²`} />)}
             </div>
-          );
-        })}
+          ) : <div className="h-full bg-hover" style={{ backgroundImage: UNREPORTED_REGIONS }} title="Regions not reported" />
+        ) : <div className="h-full" style={{ background: lens === "memory" ? seriesColor(row.idx) : limitColor(limitRatio(sum)) }} />}
+      </div>}
+      <div className="shrink-0 whitespace-nowrap">
+        <span className="num text-[12px] text-ink">{main}</span>
+        {aside && <span className="ml-2 text-[11px] text-ink-3">{aside}</span>}
+        {more && <span className="block text-[11px] leading-[14px] text-ink-3">{more}</span>}
       </div>
+    </div>
+  );
+}
+
+/** What the bars measure, and what their colors mean. */
+function LensLegend({ lens, rows, maxWidth }: { lens: BarLens; rows: CompareRow[]; maxWidth?: number }) {
+  const sums = rows.flatMap((r) => (r.sum?.feasible ? [r.sum] : []));
+  const key = (color: string, label: string, image?: string): ReactNode => (
+    <span key={label} className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-[2px]" style={{ background: color, backgroundImage: image }} />{label}</span>
+  );
+  return (
+    <div className="flex min-w-0 flex-wrap items-center justify-end gap-x-3 text-[11px] leading-4 text-ink-2" style={{ maxWidth }}>
+      <span className="text-ink-3">{lens === "area" ? "Die area of one chip" : lens === "power_thermal" ? "Power of one active chip" : "Installed memory bandwidth"}</span>
+      {lens === "area" && AREA_PARTS.map((a) => key(a.color, a.label))}
+      {lens === "area" && sums.some((s) => totalArea(s) != null && !areaParts(s).length) && key("var(--hover)", "Regions not reported", UNREPORTED_REGIONS)}
+      {lens === "power_thermal" && [key("var(--s3)", "Under 60% of cooling limit"), key("var(--s4)", "60–85%"), key("var(--danger)", "Over 85%")]}
+      {lens === "power_thermal" && sums.some((s) => s.chipPower != null && limitRatio(s) == null) && key(NO_LIMIT, "No limit stated")}
     </div>
   );
 }

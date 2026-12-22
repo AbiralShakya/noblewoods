@@ -85,12 +85,13 @@ def find_model(text: str) -> Tuple[Optional[str], Optional[str], List[Tuple[int,
 
     Another size or version of a bundled family is reported, never answered with the size that is bundled.
     """
-    hits = [(m.start(), m.end(), model["id"]) for model in MODELS for alias in model["aliases"]
-            for m in re.finditer(_alias_pattern(alias), text, re.I)]
+    hits = [(m.start(), m.end(), model["id"]) for model in MODELS for name in (model["id"], *model["aliases"])
+            for m in re.finditer(_alias_pattern(name), text, re.I)]
     mentions = [m.span() for m in re.finditer(_FAMILY, text, re.I)]
     for start, end in mentions:
         cover = [h for h in hits if h[0] <= start and h[1] >= end]
         if not cover:
+            end += re.match(r"(?:\.?\w)*", text[end:]).end()      # the rest of an id such as llama3_3_70b
             return None, text[start:end].strip(), [(start, end)]
         size = next((s for s in re.finditer(_SIZE, text, re.I)
                      if not any(h[0] <= s.start() < h[1] for h in hits)

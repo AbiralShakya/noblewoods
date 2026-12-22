@@ -2,9 +2,10 @@ import { useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMou
 import type { FrontierPoint, FrontierSeries, SweepResponse } from "../types";
 import { fmtNum } from "../config";
 import { nearestPoint, tipPosition } from "../chartTip";
+import { frontierEdge, logAxis, placeLabels } from "../plotLayout";
 import { cleanReason } from "./Banners";
 import type { MetricDef } from "../canvasPrompt";
-import { useElementWidth } from "../util";
+import { useElementSize, useElementWidth } from "../util";
 import { EmptyNote, Segmented, cn, pressable } from "./ui/primitives";
 
 /* ------------------------------------------------------------------------ */
@@ -52,21 +53,6 @@ export function linearAxis(minVal: number, maxVal: number, count = 5): { min: nu
   return { min: bottom, max: top, ticks };
 }
 
-function logAxis(vals: number[]): { minExp: number; maxExp: number; major: number[]; minor: number[] } {
-  const pos = vals.filter((v) => Number.isFinite(v) && v > 0);
-  if (!pos.length) return { minExp: 0, maxExp: 2, major: [1, 10, 100], minor: [] };
-  const minExp = Math.floor(Math.log10(Math.min(...pos)));
-  const maxExp = Math.max(minExp + 1, Math.ceil(Math.log10(Math.max(...pos) * 1.1)));
-  const major: number[] = [];
-  const minor: number[] = [];
-  for (let e = minExp; e <= maxExp; e++) {
-    const base = Math.pow(10, e);
-    major.push(Number(base.toPrecision(6)));
-    if (e < maxExp) for (const m of [2, 3, 4, 5, 6, 7, 8, 9]) minor.push(Number((base * m).toPrecision(6)));
-  }
-  return { minExp, maxExp, major, minor };
-}
-
 /** Axis tick label — never emits JS exponent strings like "1e+1". */
 function fmtAxis(v: number): string {
   if (v === 0) return "0";
@@ -76,7 +62,7 @@ function fmtAxis(v: number): string {
   if (a >= 1e3) return `${Number((v / 1e3).toFixed(1))}k`;
   if (a >= 10) return String(Number(v.toFixed(1)));
   if (a >= 1) return String(Number(v.toFixed(2)));
-  if (a >= 1e-3) return v.toFixed(Math.min(6, Math.max(2, 1 - Math.floor(Math.log10(a)))));
+  if (a >= 1e-3) return String(Number(v.toFixed(Math.min(6, Math.max(2, 1 - Math.floor(Math.log10(a)))))));
   const exp = Math.floor(Math.log10(a));
   return `${Number((v / Math.pow(10, exp)).toFixed(1))}×10${toSup(exp)}`;
 }
@@ -86,35 +72,26 @@ function toSup(n: number): string {
   return String(n).split("").map((c) => map[c] ?? c).join("");
 }
 
+/** Auto until the reader picks one: logarithmic when values span more than about a decade. */
 type ScaleMode = "auto" | "log" | "lin";
 
-function ScaleToggle({ mode, setMode, resolvedLog }: { mode: ScaleMode; setMode: (m: ScaleMode) => void; resolvedLog: boolean }) {
-  return (
-    <Segmented<ScaleMode>
-      ariaLabel="Axis scale"
-      value={mode}
-      onChange={setMode}
-      options={[
-        { value: "auto", label: `Auto${mode === "auto" ? ` · ${resolvedLog ? "LOG" : "LIN"}` : ""}`, title: "Log scale when values span more than ~12×" },
-        { value: "log", label: "LOG" },
-        { value: "lin", label: "LIN" },
-      ]}
-    />
-  );
+/** Marks the scale in use, whether it was picked or automatic. */
+function ScaleToggle({ log, onChange }: { log: boolean; onChange: (m: ScaleMode) => void }) {
+  return <Segmented ariaLabel="Axis scale" value={log ? "log" : "lin"} onChange={onChange} options={[{ value: "log", label: "Log" }, { value: "lin", label: "Linear" }]} />;
 }
 
-function PlotFrame({ title, sub, toolbar, children, footer }: { title: ReactNode; sub?: ReactNode; toolbar?: ReactNode; children: ReactNode; footer: ReactNode }) {
+function PlotFrame({ title, sub, toolbar, children, legend }: { title: ReactNode; sub?: ReactNode; toolbar?: ReactNode; children: ReactNode; legend?: ReactNode }) {
   return (
     <div className="flex flex-col">
-      <div className="flex min-h-8 flex-wrap items-center justify-between gap-2 pb-1.5">
-        <div className="flex min-w-0 items-baseline gap-2">
-          <span className="truncate text-[12px] font-medium text-ink">{title}</span>
+      <div className="flex min-h-9 flex-wrap items-center justify-between gap-2 pb-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+          <div className="flex min-w-0 items-center text-[12px] font-medium text-ink">{title}</div>
           {sub && <span className="truncate text-[11px] text-ink-3">{sub}</span>}
         </div>
         {toolbar && <div className="flex items-center gap-2">{toolbar}</div>}
       </div>
       {children}
-      <div className="num flex min-h-6 items-center gap-3 border-t border-rule pt-1.5 text-[11px] text-ink-2">{footer}</div>
+      {legend && <div className="flex min-h-6 items-center gap-4 pt-1 text-[11px] text-ink-2">{legend}</div>}
     </div>
   );
 }
@@ -175,18 +152,20 @@ const TICK_FONT = { fontFamily: "JetBrains Mono, ui-monospace, monospace", fontS
 const LABEL_FONT = { fontFamily: "Inter, sans-serif", fontSize: 11 } as const;
 
 /* ------------------------------------------------------------------------ */
-/* 1. Multi-series frontier plot (Compare view)                              */
+/* 1. The designs of a comparison against each other                         */
 /* ------------------------------------------------------------------------ */
 
+const NAME_W = 6.3, VALUE_W = 6.7, LABEL_H = 14;
+const FRONTIER_W = 13;
+
+const linePath = (pts: Array<{ x: number; y: number }>) => pts.map((q, i) => `${i ? "L" : "M"}${q.x.toFixed(1)},${q.y.toFixed(1)}`).join("");
+
+/**
+ * Each design's operating points: how fast it is for one user against the plotted metric. The solid dot is the point the
+ * design's table row describes. The table beside the chart is its legend, so hovering either one highlights both.
+ */
 export function EdaScalingPlot({
-  series,
-  hidden,
-  hoverChip,
-  onHoverChip,
-  onInspectChip,
-  metric,
-  phase,
-  colorIndex,
+  series, hidden, hoverChip, onHoverChip, onInspectChip, metric, phase, colorIndex, shownBatch, axisMenu,
 }: {
   series: FrontierSeries[];
   hidden: Set<string>;
@@ -195,20 +174,24 @@ export function EdaScalingPlot({
   onInspectChip: (pt: FrontierPoint) => void;
   metric: MetricDef;
   phase: string;
-  /** Stable color index per series id (so plot, cards and legend agree). */
-  colorIndex?: (id: string) => number;
+  /** Color slot of a design, shared with its table row. */
+  colorIndex: (id: string) => number;
+  /** The batch a design's table row describes. */
+  shownBatch: (id: string) => number | null;
+  /** Names the Y axis and changes it. */
+  axisMenu: ReactNode;
 }) {
   const [mode, setMode] = useState<ScaleMode>("auto");
   const [cursorAt, setCursorAt] = useState<{ sId: string; batch: number } | null>(null);
-  const [wrapRef, width] = useElementWidth<HTMLDivElement>();
+  const [boxRef, { width: W, height: H }] = useElementSize<HTMLDivElement>({ width: 640, height: 360 });
 
   const traces = useMemo(
     () =>
       series
-        .map((s, i) => ({
+        .map((s) => ({
           id: s.id,
           short: s.short,
-          idx: colorIndex ? colorIndex(s.id) : i,
+          idx: colorIndex(s.id),
           pts: s.points
             .filter((pt) => pt.feasible && pt.interactivity_tps != null && metric.extract(pt, phase) != null)
             .map((pt) => ({ pt, x: Number(pt.interactivity_tps), y: Number(metric.extract(pt, phase)) }))
@@ -218,16 +201,14 @@ export function EdaScalingPlot({
         .filter((s) => !hidden.has(s.id) && s.pts.length > 0),
     [series, hidden, metric, phase, colorIndex],
   );
-  // Designs that are missing from the plot, and why.
-  const absent = useMemo(() => {
-    const gone = series.filter((s) => !hidden.has(s.id) && !traces.some((t) => t.id === s.id));
-    const infeasible = gone.filter((s) => !s.points.some((pt) => pt.feasible)).map((s) => s.short);
-    const unreported = gone.map((s) => s.short).filter((n) => !infeasible.includes(n));
-    return { infeasible, unreported };
-  }, [series, hidden, traces]);
-  const wrongPhase = metric.phase && metric.phase !== phase ? `${metric.label.replace(/ \(.*/, "")} only applies to ${metric.phase}.` : null;
-  const xLabel = phase === "prefill" ? "Prompt rate per request (tok/s)" : "Interactivity (tok/s/user)";
-  const xName = phase === "prefill" ? "prompt rate" : "interactivity";
+  // The table says which designs cannot run. That a design runs and still has no curve is said here.
+  const unreported = useMemo(
+    () => series.filter((s) => !hidden.has(s.id) && s.points.some((pt) => pt.feasible) && !traces.some((t) => t.id === s.id)).map((s) => s.short),
+    [series, hidden, traces],
+  );
+  const name = metric.label.replace(/ \(.*/, "");
+  const wrongPhase = metric.phase && metric.phase !== phase ? `${name} only applies to ${metric.phase}.` : null;
+  const xLabel = phase === "prefill" ? "Prompt tokens per second for each request" : "Tokens per second for each user";
 
   const allX = traces.flatMap((t) => t.pts.map((p) => p.x));
   const allY = traces.flatMap((t) => t.pts.map((p) => p.y));
@@ -241,41 +222,47 @@ export function EdaScalingPlot({
 
   const xLog = logAxis(posX);
   const yLog = logAxis(posY);
-  const xLin = linearAxis(Math.min(0, ...allX), Math.max(0, ...allX), 6);
-  const yLin = linearAxis(Math.min(0, ...allY), Math.max(0, ...allY), 5);
+  const xLin = linearAxis(Math.min(0, ...allX), Math.max(0, ...allX), Math.max(3, Math.min(7, Math.round(W / 90))));
+  const yLin = linearAxis(Math.min(0, ...allY), Math.max(0, ...allY), Math.max(3, Math.min(8, Math.round(H / 64))));
+  const xAxis = logX ? xLog : xLin, yAxis = logY ? yLog : yLin;
 
-  const W = Math.max(260, width);
-  const H = 280;
-  const padL = 56;
-  const padR = 16;
-  const padT = 10;
-  const padB = 36;
-  const plotW = W - padL - padR;
-  const plotH = H - padT - padB;
-
-  const xAt = (x: number) =>
-    logX
-      ? padL + ((Math.log10(Math.max(x, Math.pow(10, xLog.minExp))) - xLog.minExp) / Math.max(1e-6, xLog.maxExp - xLog.minExp)) * plotW
-      : padL + ((x - xLin.min) / Math.max(xLin.max - xLin.min, 1e-12)) * plotW;
-  const yAt = (y: number) =>
-    logY
-      ? padT + plotH - ((Math.log10(Math.max(y, Math.pow(10, yLog.minExp))) - yLog.minExp) / Math.max(1e-6, yLog.maxExp - yLog.minExp)) * plotH
-      : padT + plotH - ((y - yLin.min) / Math.max(yLin.max - yLin.min, 1e-12)) * plotH;
+  const padL = 46, padR = 18, padT = 10, padB = 40;
+  const plotW = Math.max(40, W - padL - padR);
+  const plotH = Math.max(40, H - padT - padB);
+  const along = (v: number, a: { min: number; max: number }, log: boolean) =>
+    log ? Math.log10(Math.max(v, a.min) / a.min) / Math.log10(a.max / a.min) : (v - a.min) / Math.max(a.max - a.min, 1e-12);
+  const xAt = (x: number) => padL + along(x, xAxis, logX) * plotW;
+  const yAt = (y: number) => padT + plotH - along(y, yAxis, logY) * plotH;
 
   const drawn = (q: { x: number; y: number }) => (!logX || q.x > 0) && (!logY || q.y > 0);
+  const placedTraces = traces.map((t) => ({ ...t, at: t.pts.filter(drawn).map((q) => ({ ...q, px: xAt(q.x), py: yAt(q.y) })) }));
   const omitted = traces.reduce((n, t) => n + t.pts.filter((q) => !drawn(q)).length, 0);
 
+  // What the compared designs can reach together. One design has no frontier but itself, and a share of energy has no better end.
+  const curves = placedTraces.map((t) => t.at.map((q) => ({ x: q.px, y: q.py })));
+  const edge = curves.length > 1 && metric.unit !== "%" ? frontierEdge(curves, metric.higherIsBetter) : [];
+  const onEdge = (q: { px: number; py: number }) => edge.some((e) => Math.abs(e.x - q.px) < 0.01 && Math.abs(e.y - q.py) < 0.01);
+
+  // The fastest design gets its label first; hovering never moves the labels.
+  const labelled = placedTraces
+    .flatMap((t) => { const q = t.at.find((r) => r.pt.batch === shownBatch(t.id)) ?? t.at[0]; return q ? [{ t, q, value: metric.format(q.y).replace(/ ?(\/W|t\/s|J|ms)$/, "") }] : []; })
+    .sort((a, b) => (b.q.pt.throughput_tps ?? 0) - (a.q.pt.throughput_tps ?? 0));
+  const labels = placeLabels(
+    labelled.map(({ t, q, value }) => ({ id: t.id, x: q.px, y: q.py, w: t.short.length * NAME_W + value.length * VALUE_W + 6, h: LABEL_H })),
+    curves.flat(),
+    curves,
+    { x: padL + 2, y: padT, w: plotW + padR - 4, h: plotH },
+    edge,
+  );
+
   // Looked up again on every render, so a readout never outlives the values it was opened on.
-  const cursorTrace = traces.find((t) => t.id === cursorAt?.sId);
-  const cursorPoint = cursorTrace?.pts.find((q) => q.pt.batch === cursorAt?.batch);
-  const cursor = cursorTrace && cursorPoint && drawn(cursorPoint) ? { ...cursorPoint, sId: cursorTrace.id, short: cursorTrace.short, idx: cursorTrace.idx } : null;
+  const cursorTrace = placedTraces.find((t) => t.id === cursorAt?.sId);
+  const cursorPoint = cursorTrace?.at.find((q) => q.pt.batch === cursorAt?.batch);
+  const cursor = cursorTrace && cursorPoint ? { ...cursorPoint, sId: cursorTrace.id, short: cursorTrace.short, idx: cursorTrace.idx } : null;
   const clearCursor = () => { setCursorAt(null); onHoverChip(null); };
   const snap = (e: ReactMouseEvent<SVGSVGElement>) => {
     const box = e.currentTarget.getBoundingClientRect();
-    const near = nearestPoint(
-      traces.flatMap((t) => t.pts.filter(drawn).map((q) => ({ sId: t.id, pt: q.pt, px: xAt(q.x), py: yAt(q.y) }))),
-      e.clientX - box.left, e.clientY - box.top,
-    );
+    const near = nearestPoint(placedTraces.flatMap((t) => t.at.map((q) => ({ sId: t.id, pt: q.pt, px: q.px, py: q.py }))), e.clientX - box.left, e.clientY - box.top);
     if (near?.sId === cursorAt?.sId && near?.pt.batch === cursorAt?.batch) return near;
     if (!near) { if (cursorAt) clearCursor(); return near; }
     setCursorAt({ sId: near.sId, batch: near.pt.batch });
@@ -283,139 +270,145 @@ export function EdaScalingPlot({
     return near;
   };
 
-  const xTicks = logX ? xLog.major : xLin.ticks;
-  const yTicks = logY ? yLog.major : yLin.ticks;
+  const notes = [
+    unreported.length ? `No ${metric.shortLabel} reported for ${unreported.join(", ")}` : "",
+    omittedNote(omitted),
+  ].filter(Boolean).join(" · ");
 
   return (
-    <PlotFrame
-      title={`${metric.label} vs ${xName}`}
-      sub={["batch 1 · 4 · 16 · 64", omittedNote(omitted)].filter(Boolean).join(" · ")}
-      toolbar={<ScaleToggle mode={mode} setMode={setMode} resolvedLog={autoLogX || autoLogY} />}
-      footer={
-        <span className="font-sans text-ink-3">
-          {traces.length ? "Hover for values · click a point to inspect" : wrongPhase ?? "No values to plot"}
-        </span>
-      }
-    >
-      <div ref={wrapRef} className="w-full">
-        {traces.length > 0 && (
-          <div className="mb-1.5 flex flex-wrap items-center gap-x-3.5 gap-y-1 px-1 text-[11px]">
-            {traces.map((t) => {
-              const dim = Boolean(hoverChip && hoverChip !== t.id);
-              return (
-                <button
-                  key={t.id}
-                  type="button"
-                  onMouseEnter={() => onHoverChip(t.id)}
-                  onMouseLeave={() => onHoverChip(null)}
-                  onFocus={() => onHoverChip(t.id)}
-                  onBlur={() => onHoverChip(null)}
-                  onClick={() => t.pts[0] && onInspectChip(t.pts[0].pt)}
-                  className="inline-flex items-center gap-1.5 text-ink-2 transition-opacity hover:text-ink"
-                  style={{ opacity: dim ? 0.35 : 1 }}
-                >
-                  <TraceSwatch idx={t.idx} size={8} />
-                  <span className="font-medium">{t.short}</span>
-                </button>
-              );
-            })}
-            {absent.unreported.length > 0 && <span className="text-ink-3">No {metric.shortLabel} reported: {absent.unreported.join(", ")}</span>}
-            {absent.infeasible.length > 0 && <span className="text-ink-3">Infeasible: {absent.infeasible.join(", ")}</span>}
-          </div>
-        )}
+    <div className="@container flex h-full min-h-0 flex-col">
+      <div className="flex h-9 shrink-0 items-center gap-3 pr-3 pl-2">
+        {axisMenu}
+        <div className="ml-auto flex min-w-0 items-center gap-3 text-[11px] whitespace-nowrap text-ink-3">
+          <span className="inline-flex items-center gap-1.5 @max-[600px]:hidden"><Dot solid /> in the table</span>
+          <span className="inline-flex items-center gap-1.5 @max-[600px]:hidden"><Dot /> other batches</span>
+          {edge.length > 1 && (
+            <span className="inline-flex items-center gap-1.5 @max-[440px]:hidden" title={`The best ${name.toLowerCase()} any of these designs reaches at each speed or faster`}>
+              <svg width="18" height="8" aria-hidden><line x1="4" x2="14" y1="4" y2="4" className="stroke-ink" strokeWidth={8} strokeLinecap="round" opacity={0.16} /></svg> Pareto frontier
+            </span>
+          )}
+          {traces.length > 0 && <ScaleToggle log={logX || logY} onChange={setMode} />}
+        </div>
+      </div>
+      <div ref={boxRef} className="relative min-h-0 flex-1 overflow-hidden">
         {!traces.length ? (
-          <div className="grid place-items-center" style={{ height: H }}>
+          <div className="grid h-full place-items-center">
             <EmptyNote>
-              {wrongPhase ?? (absent.unreported.length ? `No ${metric.shortLabel} value reported for ${absent.unreported.join(", ")}.`
-                : absent.infeasible.length ? "Every design shown is infeasible at this workload." : "Every design is hidden from the plot.")}
+              {wrongPhase ?? (unreported.length ? `No ${metric.shortLabel} value reported for ${unreported.join(", ")}.`
+                : series.length && series.every((s) => hidden.has(s.id)) ? "Every design is hidden. Click a color key in the table to show it."
+                : "No design in the table has results for this workload.")}
             </EmptyNote>
           </div>
         ) : (
-        <div className="relative">
-        <svg width={W} height={H} className="block select-none" onMouseMove={snap} onMouseLeave={clearCursor} onClick={(e) => { const near = snap(e); if (near) onInspectChip(near.pt); }} style={{ cursor: cursor ? "pointer" : undefined }} role="group" aria-label={`${metric.label} versus ${xName}`}>
-          {/* grid */}
-          {logX && xLog.minor.map((v) => <line key={`xm${v}`} x1={xAt(v)} x2={xAt(v)} y1={padT} y2={padT + plotH} className="stroke-rule" strokeWidth={0.5} strokeDasharray="1 3" />)}
-          {logY && yLog.minor.map((v) => <line key={`ym${v}`} x1={padL} x2={padL + plotW} y1={yAt(v)} y2={yAt(v)} className="stroke-rule" strokeWidth={0.5} strokeDasharray="1 3" />)}
-          {xTicks.map((v) => (
-            <g key={`x${v}`}>
-              <line x1={xAt(v)} x2={xAt(v)} y1={padT} y2={padT + plotH} className="stroke-rule" strokeWidth={1} strokeDasharray="3 3" />
-              <text x={xAt(v)} y={padT + plotH + 14} textAnchor="middle" className="fill-ink-3" style={TICK_FONT}>{fmtAxis(v)}</text>
+          <svg width={W} height={H} className="absolute inset-0 block select-none" onMouseMove={snap} onMouseLeave={clearCursor} onClick={(e) => { const near = snap(e); if (near) onInspectChip(near.pt); }} style={{ cursor: cursor ? "pointer" : undefined }} role="group" aria-label={`${metric.label} against ${xLabel.toLowerCase()}`}>
+            <g className="stroke-rule" strokeWidth={1} shapeRendering="crispEdges">
+              {logX && xLog.minor.map((v) => <line key={`xm${v}`} x1={xAt(v)} x2={xAt(v)} y1={padT} y2={padT + plotH} opacity={0.5} />)}
+              {logY && yLog.minor.map((v) => <line key={`ym${v}`} x1={padL} x2={padL + plotW} y1={yAt(v)} y2={yAt(v)} opacity={0.5} />)}
+              {(logX ? xLog.major : xLin.ticks).map((v) => <line key={`x${v}`} x1={xAt(v)} x2={xAt(v)} y1={padT} y2={padT + plotH} />)}
+              {(logY ? yLog.major : yLin.ticks).map((v) => <line key={`y${v}`} x1={padL} x2={padL + plotW} y1={yAt(v)} y2={yAt(v)} />)}
             </g>
-          ))}
-          {yTicks.map((v) => (
-            <g key={`y${v}`}>
-              <line x1={padL} x2={padL + plotW} y1={yAt(v)} y2={yAt(v)} className="stroke-rule" strokeWidth={1} strokeDasharray="3 3" />
-              <text x={padL - 8} y={yAt(v) + 3} textAnchor="end" className="fill-ink-3" style={TICK_FONT}>{fmtAxis(v)}</text>
-            </g>
-          ))}
-          {/* axes */}
-          <line x1={padL} x2={padL} y1={padT} y2={padT + plotH} className="stroke-rule-strong" strokeWidth={1} />
-          <line x1={padL} x2={padL + plotW} y1={padT + plotH} y2={padT + plotH} className="stroke-rule-strong" strokeWidth={1} />
-          <text x={padL + plotW / 2} y={H - 4} textAnchor="middle" className="fill-ink-2" style={LABEL_FONT}>
-            {xLabel}{logX ? " · log" : ""}
-          </text>
-          <text x={12} y={padT + plotH / 2} textAnchor="middle" transform={`rotate(-90 12 ${padT + plotH / 2})`} className="fill-ink-2" style={LABEL_FONT}>
-            {metric.unit}{logY ? " · log" : ""}
-          </text>
+            {(logX ? xLog.major : xLin.ticks).map((v) => <text key={v} x={xAt(v)} y={padT + plotH + 15} textAnchor="middle" className="fill-ink-3" style={TICK_FONT}>{fmtAxis(v)}</text>)}
+            {(logY ? yLog.major : yLin.ticks).map((v) => <text key={v} x={padL - 7} y={yAt(v) + 3.5} textAnchor="end" className="fill-ink-3" style={TICK_FONT}>{fmtAxis(v)}</text>)}
+            <path d={`M${padL},${padT}V${padT + plotH}H${padL + plotW}`} fill="none" className="stroke-rule-strong" strokeWidth={1} shapeRendering="crispEdges" />
+            <text x={padL + plotW} y={H - 8} textAnchor="end" className="fill-ink-2" style={LABEL_FONT}>{xLabel}</text>
 
-          {/* crosshair */}
-          {cursor && (
-            <g pointerEvents="none">
-              <line x1={xAt(cursor.x)} x2={xAt(cursor.x)} y1={padT} y2={padT + plotH} className="stroke-ink-3" strokeWidth={1} strokeDasharray="2 2" />
-              <line x1={padL} x2={padL + plotW} y1={yAt(cursor.y)} y2={yAt(cursor.y)} className="stroke-ink-3" strokeWidth={1} strokeDasharray="2 2" />
-            </g>
-          )}
+            {/* Not one more line among the lines: a wide mark behind the stretches of curve that lead. */}
+            {edge.length > 1 && <path d={linePath(edge)} fill="none" className="stroke-ink" strokeWidth={FRONTIER_W} strokeLinecap="round" strokeLinejoin="round" opacity={0.09} />}
 
-          {/* series */}
-          {traces.map((t) => {
-            const dim = Boolean(hoverChip && hoverChip !== t.id);
-            const focus = hoverChip === t.id;
-            const col = seriesColor(t.idx);
-            const pts = t.pts.filter(drawn);
-            const d = pts.map((p, i) => `${i ? "L" : "M"}${xAt(p.x).toFixed(1)},${yAt(p.y).toFixed(1)}`).join(" ");
-            return (
-              <g key={t.id} opacity={dim ? 0.18 : 1} style={{ transition: "opacity 120ms" }}>
-                <path d={d} fill="none" style={{ stroke: col }} strokeWidth={focus ? 2.25 : 1.5} strokeDasharray={seriesDash(t.idx) || undefined} strokeLinejoin="round" />
-                {pts.map(({ pt, x, y }) => {
-                  const active = cursor?.sId === t.id && cursor.pt.batch === pt.batch;
-                  const focusPoint = () => { setCursorAt({ sId: t.id, batch: pt.batch }); onHoverChip(t.id); };
-                  return (
-                    <g
-                      key={`${t.id}-${pt.batch}`}
-                      role="button"
-                      {...pressable(() => onInspectChip(pt))}
-                      aria-label={`${t.short}, batch ${pt.batch}: ${metric.format(y)} at ${fmtNum(x, 2)} tok/s. Inspect.`}
-                      onFocus={focusPoint}
-                      onBlur={clearCursor}
-                    >
-                      <circle cx={xAt(x)} cy={yAt(y)} r={active ? 4.5 : 3} className={active ? undefined : "fill-bg"} style={{ stroke: col, ...(active ? { fill: col } : {}) }} strokeWidth={1.5} />
-                      <circle cx={xAt(x)} cy={yAt(y)} r={10} fill="transparent" />
-                    </g>
-                  );
-                })}
-              </g>
-            );
-          })}
-        </svg>
+            {cursor && (
+              <path d={`M${cursor.px},${cursor.py}V${padT + plotH}M${cursor.px},${cursor.py}H${padL}`} className="stroke-ink-3" strokeWidth={1} strokeDasharray="2 3" pointerEvents="none" />
+            )}
+
+            {placedTraces.map((t) => {
+              const focus = hoverChip === t.id;
+              const col = seriesColor(t.idx);
+              const shown = shownBatch(t.id);
+              return (
+                <g key={t.id} opacity={hoverChip && !focus ? 0.16 : 1} style={{ transition: "opacity 120ms" }}>
+                  <path d={linePath(t.at.map((q) => ({ x: q.px, y: q.py })))} fill="none" style={{ stroke: col }} strokeWidth={focus ? 2.5 : 2} strokeDasharray={seriesDash(t.idx) || undefined} strokeLinejoin="round" />
+                  {t.at.map(({ pt, x, y, px, py }, i) => {
+                    const solid = pt.batch === shown;
+                    const active = cursor?.sId === t.id && cursor.pt.batch === pt.batch;
+                    return (
+                      <g
+                        key={pt.batch}
+                        role="button"
+                        {...pressable(() => onInspectChip(pt))}
+                        // One tab stop for each curve; the arrow keys walk its batches.
+                        tabIndex={solid || (i === 0 && !t.at.some((q) => q.pt.batch === shown)) ? 0 : -1}
+                        onKeyUp={(e) => {
+                          const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+                          if (step) (e.currentTarget.parentElement?.querySelectorAll<SVGGElement>('[role="button"]')[i + step])?.focus();
+                        }}
+                        aria-label={`${t.short}, batch ${pt.batch}: ${fullUnit(metric.format(y))} at ${fmtNum(x, 2)} tok/s. Inspect.`}
+                        onFocus={() => { setCursorAt({ sId: t.id, batch: pt.batch }); onHoverChip(t.id); }}
+                        onBlur={clearCursor}
+                      >
+                        <circle cx={px} cy={py} r={(solid ? 5 : 3.5) + (active ? 1.5 : 0)} style={solid || active ? { fill: col, stroke: "var(--bg)" } : { fill: "var(--bg)", stroke: col }} strokeWidth={solid || active ? 2 : 1.75} />
+                      </g>
+                    );
+                  })}
+                </g>
+              );
+            })}
+
+            {/* Names over the curves they belong to; the halo keeps them readable where a line passes behind. */}
+            <g pointerEvents="none" style={{ ...LABEL_FONT, paintOrder: "stroke" }} className="stroke-bg" strokeWidth={3} strokeLinejoin="round">
+              {labelled.map(({ t, value }) => {
+                const spot = labels.get(t.id);
+                if (!spot) return null;
+                const x = spot.x + (spot.anchor === "end" ? spot.w : spot.anchor === "middle" ? spot.w / 2 : 0);
+                return (
+                  <text key={t.id} x={x} y={spot.y + 11} textAnchor={spot.anchor} opacity={hoverChip && hoverChip !== t.id ? 0.16 : 1} style={{ transition: "opacity 120ms" }}>
+                    <tspan className="fill-ink font-medium">{t.short}</tspan>
+                    <tspan dx={5} className="num fill-ink-2">{value}</tspan>
+                  </text>
+                );
+              })}
+              {/* The batch behind each dot, for the curve in focus */}
+              {placedTraces.filter((t) => t.id === hoverChip).flatMap((t) => t.at.map((q) => {
+                const solid = q.pt.batch === shownBatch(t.id), name = labels.get(t.id);
+                // Above its dot, or beside it where the design's name is above.
+                const beside = solid && name && name.y < q.py - name.h && q.px - padL > 60;
+                return (
+                  <text key={`${t.id}${q.pt.batch}`} x={q.px - (beside ? 9 : 0)} y={q.py + (beside ? 3.5 : -9)} textAnchor={beside ? "end" : "middle"} className="fill-ink-2" style={TICK_FONT}>
+                    {solid ? "batch " : ""}{q.pt.batch}
+                  </text>
+                );
+              }))}
+            </g>
+          </svg>
+        )}
+        {/* Beside the axis title, which is set right. */}
+        {notes && traces.length > 0 && <div className="absolute bottom-[3px] left-3 truncate text-[11px] text-ink-3" style={{ maxWidth: W - xLabel.length * 5.7 - 50 }} title={notes}>{notes}</div>}
         {cursor && (
           <ChartTip
-            x={xAt(cursor.x)}
-            y={yAt(cursor.y)}
+            x={cursor.px}
+            y={cursor.py}
             plotW={W}
             plotH={H}
             title={<><TraceSwatch idx={cursor.idx} size={8} /><span className="truncate">{cursor.short}</span><span className="num ml-auto pl-2 font-normal text-ink-3">batch {cursor.pt.batch}</span></>}
             value={fullUnit(metric.format(cursor.y))}
             rows={[
-              [phase === "prefill" ? "Prompt rate" : "Interactivity", `${fmtNum(cursor.x, 2)} ${phase === "prefill" ? "tok/s" : "tok/s/user"}`],
-              ["Throughput", `${fmtNum(cursor.pt.throughput_tps, 1)} tok/s`],
-              ["System power", `${fmtNum(cursor.pt.system_power_w, 1)} W`],
+              [phase === "prefill" ? "Per request" : "Per user", `${fmtNum(cursor.x, 1)} tok/s`],
+              ...(metric.id === "throughput_tps" ? [] : [["Throughput", `${fmtNum(cursor.pt.throughput_tps, 1)} tok/s`] as [string, ReactNode]]),
+              ...(cursor.pt.energy_j_per_token != null && metric.id !== "energy_j_per_token" ? [["Energy", `${fmtNum(cursor.pt.energy_j_per_token * 1000, 1)} mJ/tok`] as [string, ReactNode]] : []),
+              ...(cursor.pt.binding_label ? [["Bound by", <span className="font-sans">{cursor.pt.binding_label}</span>] as [string, ReactNode]] : []),
             ]}
+            note={onEdge(cursor) ? "On the Pareto frontier" : undefined}
           />
         )}
-        </div>
-        )}
       </div>
-    </PlotFrame>
+    </div>
+  );
+}
+
+/** Key for a point of the chart: solid is the one the table lists. */
+function Dot({ solid }: { solid?: boolean }) {
+  return (
+    <svg width="10" height="10" aria-hidden>
+      <circle cx="5" cy="5" r={solid ? 4 : 3.5} className={solid ? "fill-ink-3" : "fill-bg stroke-ink-3"} strokeWidth={solid ? 0 : 1.5} />
+    </svg>
   );
 }
 
@@ -427,15 +420,30 @@ export function EdaSweepPlot({
   sweep,
   metric,
   unit,
+  title,
   toolbar,
+  baseline,
+  current,
+  cursor,
+  onCursor,
+  height: H,
 }: {
   sweep: SweepResponse;
   metric: "tokens_per_s" | "energy_mj_per_token" | "system_power_w";
   unit: string;
+  /** Names the swept setting, and changes it. */
+  title: ReactNode;
   toolbar?: ReactNode;
+  /** Name of the design the dashed line shows. */
+  baseline?: string | null;
+  /** The point the design is at now, drawn solid. */
+  current: number;
+  /** The point under the pointer, here or in the table. */
+  cursor: number | null;
+  onCursor: (i: number | null) => void;
+  height: number;
 }) {
   const [mode, setMode] = useState<ScaleMode>("auto");
-  const [cursorIdx, setCursorIdx] = useState<number | null>(null);
   const [wrapRef, width] = useElementWidth<HTMLDivElement>();
 
   const pts = useMemo(() => {
@@ -468,7 +476,6 @@ export function EdaSweepPlot({
   const yLog = logAxis(pos);
 
   const W = Math.max(260, width);
-  const H = 280;
   const padL = 56;
   const padR = 16;
   const padT = 10;
@@ -479,7 +486,7 @@ export function EdaSweepPlot({
   const xAt = (i: number) => (pts.length <= 1 ? padL + plotW / 2 : padL + 12 + (i / (pts.length - 1)) * (plotW - 24));
   const yAt = (v: number) =>
     useLog
-      ? padT + plotH - ((Math.log10(Math.max(v, Math.pow(10, yLog.minExp))) - yLog.minExp) / Math.max(1e-6, yLog.maxExp - yLog.minExp)) * plotH
+      ? padT + plotH - (Math.log10(Math.max(v, yLog.min) / yLog.min) / Math.log10(yLog.max / yLog.min)) * plotH
       : padT + plotH - ((v - yLin.min) / Math.max(yLin.max - yLin.min, 1e-12)) * plotH;
 
   const drawn = (v: number | null): v is number => v != null && (!useLog || v > 0);
@@ -498,19 +505,14 @@ export function EdaSweepPlot({
   };
 
   const transition = pts.find((p, i) => i > 0 && p.binding && pts[i - 1].binding && p.binding !== pts[i - 1].binding);
-  const cur = cursorIdx != null ? pts[cursorIdx] : null;
+  const cur = cursor != null ? pts[cursor] : null;
   const yTicks = useLog ? yLog.major : yLin.ticks;
   const paramLabel = sweep.param_label || sweep.param;
-  // With nothing evaluated there is no axis to draw: say why instead.
+  // Without a value there is no axis to draw.
   if (!vals.length) {
-    const reason = pts.find((p) => p.reason)?.reason;
     return (
-      <PlotFrame title={`${unit} vs ${paramLabel}`} toolbar={toolbar} footer={<span className="font-sans text-ink-3">Nothing to plot</span>}>
-        <div ref={wrapRef} className="grid place-items-center" style={{ height: H }}>
-          <EmptyNote>
-            {pts.some((p) => p.feasible) ? `No ${unit} value reported for this design.` : <>Infeasible at every point of this sweep.{reason && <> {cleanReason(reason)}</>}</>}
-          </EmptyNote>
-        </div>
+      <PlotFrame title={title} toolbar={toolbar}>
+        <div ref={wrapRef}><EmptyNote>No {unit} value reported for this design.</EmptyNote></div>
       </PlotFrame>
     );
   }
@@ -518,19 +520,22 @@ export function EdaSweepPlot({
 
   return (
     <PlotFrame
-      title={`${unit} vs ${paramLabel}`}
-      sub={[transition ? `bottleneck shifts at ${transition.label}` : "", omittedNote(omitted)].filter(Boolean).join(" · ") || undefined}
-      toolbar={<>{toolbar}<ScaleToggle mode={mode} setMode={setMode} resolvedLog={autoLog} /></>}
-      footer={
-        <span className="font-sans text-ink-3">Hover for values{hasCompare ? " · dashed = pinned baseline A" : ""}</span>
-      }
+      title={title}
+      sub={[transition ? `Bottleneck changes at ${transition.label}, to ${transition.binding}` : "", omittedNote(omitted)].filter(Boolean).join(" · ") || undefined}
+      toolbar={<>{toolbar}<ScaleToggle log={useLog} onChange={setMode} /></>}
+      legend={hasCompare && (
+        <>
+          <span className="inline-flex items-center gap-1.5"><svg width="18" height="8" aria-hidden><line x1="0" x2="18" y1="4" y2="4" className="stroke-accent" strokeWidth={2} /></svg> This design</span>
+          <span className="inline-flex items-center gap-1.5"><svg width="18" height="8" aria-hidden><line x1="0" x2="18" y1="4" y2="4" style={{ stroke: seriesColor(1) }} strokeWidth={2} strokeDasharray="4 3" /></svg> {baseline ?? "Baseline"}</span>
+        </>
+      )}
     >
       <div ref={wrapRef} className="relative w-full">
-        <svg width={W} height={H} className="block select-none" onMouseLeave={() => setCursorIdx(null)} role="group" aria-label={`${unit} versus ${paramLabel}`}>
-          {useLog && yLog.minor.map((v) => <line key={`ym${v}`} x1={padL} x2={padL + plotW} y1={yAt(v)} y2={yAt(v)} className="stroke-rule" strokeWidth={0.5} strokeDasharray="1 3" />)}
+        <svg width={W} height={H} className="block select-none" onMouseLeave={() => onCursor(null)} role="group" aria-label={`${unit} versus ${paramLabel}`}>
+          {useLog && yLog.minor.map((v) => <line key={`ym${v}`} x1={padL} x2={padL + plotW} y1={yAt(v)} y2={yAt(v)} className="stroke-rule" strokeWidth={1} opacity={0.5} shapeRendering="crispEdges" />)}
           {yTicks.map((v) => (
             <g key={`y${v}`}>
-              <line x1={padL} x2={padL + plotW} y1={yAt(v)} y2={yAt(v)} className="stroke-rule" strokeWidth={1} strokeDasharray="3 3" />
+              <line x1={padL} x2={padL + plotW} y1={yAt(v)} y2={yAt(v)} className="stroke-rule" strokeWidth={1} shapeRendering="crispEdges" />
               <text x={padL - 8} y={yAt(v) + 3} textAnchor="end" className="fill-ink-3" style={TICK_FONT}>{fmtAxis(v)}</text>
             </g>
           ))}
@@ -549,24 +554,24 @@ export function EdaSweepPlot({
             {unit}{useLog ? " · log" : ""}
           </text>
 
-          {cursorIdx != null && (
-            <line x1={xAt(cursorIdx)} x2={xAt(cursorIdx)} y1={padT} y2={padT + plotH} className="stroke-ink-3" strokeWidth={1} strokeDasharray="2 2" pointerEvents="none" />
+          {cursor != null && (
+            <line x1={xAt(cursor)} x2={xAt(cursor)} y1={padT} y2={padT + plotH} className="stroke-ink-3" strokeWidth={1} strokeDasharray="2 2" pointerEvents="none" />
           )}
 
-          {hasCompare && <path d={pathFor("compare")} fill="none" style={{ stroke: seriesColor(1) }} strokeWidth={1.25} strokeDasharray="4 3" />}
-          <path d={pathFor("val")} fill="none" className="stroke-accent" strokeWidth={1.75} strokeLinejoin="round" />
+          {hasCompare && <path d={pathFor("compare")} fill="none" style={{ stroke: seriesColor(1) }} strokeWidth={2} strokeDasharray="4 3" />}
+          <path d={pathFor("val")} fill="none" className="stroke-accent" strokeWidth={2} strokeLinejoin="round" />
 
           {pts.map((p, i) => {
             const cx = xAt(i);
             const cy = drawn(p.val) ? yAt(p.val) : padT + plotH - 8;
-            const active = cursorIdx === i;
+            const active = cursor === i;
             return (
-              <g key={`p${i}`} style={{ cursor: "default" }} onMouseEnter={() => setCursorIdx(i)}
-                role="button" tabIndex={0} onFocus={() => setCursorIdx(i)} onBlur={() => setCursorIdx(null)}
+              <g key={`p${i}`} style={{ cursor: "default" }} onMouseEnter={() => onCursor(i)}
+                role="button" tabIndex={0} onFocus={() => onCursor(i)} onBlur={() => onCursor(null)}
                 aria-label={`${paramLabel} ${p.label}: ${p.val != null ? `${fmtNum(p.val, 3)} ${unit}` : p.feasible ? "no value reported" : "infeasible"}`}
               >
                 {drawn(p.val) ? (
-                  <circle cx={cx} cy={cy} r={active ? 4.5 : 3} className={cn("stroke-accent", active ? "fill-accent" : "fill-bg")} strokeWidth={1.5} />
+                  <circle cx={cx} cy={cy} r={active || i === current ? 5 : 4} className={active || i === current ? "fill-accent stroke-bg" : "fill-bg stroke-accent"} strokeWidth={active || i === current ? 2 : 1.75} />
                 ) : p.feasible ? null : (
                   <g className="stroke-danger" strokeWidth={1.5}>
                     <line x1={cx - 3.5} y1={cy - 3.5} x2={cx + 3.5} y2={cy + 3.5} />
@@ -578,16 +583,16 @@ export function EdaSweepPlot({
             );
           })}
         </svg>
-        {cur && cursorIdx != null && (
+        {cur && cursor != null && (
           <ChartTip
-            x={xAt(cursorIdx)}
+            x={xAt(cursor)}
             y={drawn(cur.val) ? yAt(cur.val) : padT + plotH - 8}
             plotW={W}
             plotH={H}
             title={<>{paramLabel} <span className="num">{cur.label}</span></>}
             value={cur.val != null ? `${fmtNum(cur.val, 3)} ${unit}` : <span className={cn("font-sans text-[11.5px]", cur.feasible ? "text-ink-3" : "text-danger")}>{cur.feasible ? "No value reported" : "Infeasible"}</span>}
             rows={[
-              ...(cur.compare != null ? [["Baseline A", `${fmtNum(cur.compare, 3)} ${unit}`] as [string, ReactNode]] : []),
+              ...(cur.compare != null ? [[baseline ?? "Baseline", `${fmtNum(cur.compare, 3)} ${unit}`] as [string, ReactNode]] : []),
               ...(cur.binding ? [["Bound by", <span className="font-sans">{cur.binding}</span>] as [string, ReactNode]] : []),
             ]}
             note={!cur.feasible && cur.reason ? cleanReason(cur.reason) : undefined}

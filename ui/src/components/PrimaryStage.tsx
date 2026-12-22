@@ -1,14 +1,17 @@
-import { useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Check, Copy, Flame, Pencil, X } from "lucide-react";
-import type { BindingSegment, EnergyRow, EvaluateResponse, ExtractResponse, MemoryRow, ProvenanceRow, SweepResponse } from "../types";
-import { coerce, editText, fmtNum, fmtSmall, formatValue, yamlProblem } from "../config";
+import type { Assumption, BindingSegment, EnergyRow, EvaluateResponse, ExtractResponse, MemoryRow, ProvenanceRow, SweepResponse } from "../types";
+import { memoryName } from "../archClassifier";
+import { coerce, editText, fmtBw, fmtCap, fmtNum, fmtSmall, formatValue, yamlProblem } from "../config";
 import { operandIngressLabel } from "../labels";
+import { cleanLabel, sweepMenu } from "../parameters";
+import { asNum, asRec, bindingRole, dieArea, fmtShare, lensTop, samePart, tierFocus, type Focus, type StageLens } from "../parts";
 import { thermalSolver, thermalStatus } from "../thermal";
-import { copyText } from "../util";
-import { BusyPane, Button, EmptyNote, ResizeHandle, Segmented, UiPopover, UnderlineTabs, cn, pressable } from "./ui/primitives";
-import { cleanReason, isRejected } from "./Banners";
-import { EdaSweepPlot, seriesColor } from "./EdaWaveformPlot";
-import { HardwareStage3D, INITIAL_STAGE_VIEW, type StageLens, type StageMotion, type StageView } from "./HardwareStage3D";
+import { copyText, useElementSize, useMediaQuery } from "../util";
+import { BusyPane, Button, Delta, EmptyNote, IconButton, MenuSelect, ResizeHandle, Segmented, UiPopover, UnderlineTabs, cn, pressable } from "./ui/primitives";
+import { cleanReason, isDataGap, isRejected } from "./Banners";
+import { EdaSweepPlot } from "./EdaWaveformPlot";
+import { HardwareStage3D, INITIAL_STAGE_VIEW, type StageMotion, type StageView } from "./HardwareStage3D";
 
 export type StageTab =
   | "sweep" | "bottleneck" | "energy" | "package" | "floorplan" | "thermal" | "memory" | "provenance" | "extraction" | "yaml";
@@ -18,22 +21,26 @@ export const VALID_STAGE_TABS: StageTab[] = ["sweep", "bottleneck", "energy", "p
 type Metric = "tokens_per_s" | "energy_mj_per_token" | "system_power_w";
 type TabId = Exclude<StageTab, "floorplan">;
 
-const TABS: Array<{ id: TabId; label: string }> = [
-  { id: "sweep", label: "Sweep" },
-  { id: "bottleneck", label: "Bottleneck" },
-  { id: "energy", label: "Energy" },
-  { id: "package", label: "Package" },
-  { id: "thermal", label: "Thermal" },
-  { id: "memory", label: "Memory" },
+/**
+ * The five views of the drawing first, then what changes the design, then where its numbers come from. A `beside` tab
+ * has a figure of its own, so it shows the drawing only where there is room next to it.
+ */
+const TABS: Array<{ id: TabId; label: string; lens?: StageLens; beside?: boolean }> = [
+  { id: "bottleneck", label: "Bottleneck", lens: "bottleneck" },
+  { id: "energy", label: "Energy", lens: "energy" },
+  { id: "package", label: "Area", lens: "floorplan" },
+  { id: "thermal", label: "Thermal", lens: "thermal" },
+  { id: "memory", label: "Memory", lens: "memory" },
+  { id: "sweep", label: "Sweep", lens: "bottleneck", beside: true },
   { id: "provenance", label: "Sources" },
   { id: "extraction", label: "Extraction" },
   { id: "yaml", label: "Chip Config" },
 ];
 
-const METRICS: Array<{ id: Metric; label: string; unit: string }> = [
-  { id: "tokens_per_s", label: "tok/s", unit: "tok/s" },
-  { id: "energy_mj_per_token", label: "mJ/tok", unit: "mJ/tok" },
-  { id: "system_power_w", label: "System W", unit: "W (system)" },
+const METRICS: Array<{ id: Metric; label: string; unit: string; better: "high" | "low"; digits: number }> = [
+  { id: "tokens_per_s", label: "tok/s", unit: "tok/s", better: "high", digits: 1 },
+  { id: "energy_mj_per_token", label: "mJ/tok", unit: "mJ/tok", better: "low", digits: 2 },
+  { id: "system_power_w", label: "System W", unit: "W (system)", better: "low", digits: 1 },
 ];
 
 interface Props {
@@ -47,6 +54,11 @@ interface Props {
   sweep: SweepResponse | null;
   sweepLoading: boolean;
   sweepError: string | null;
+  /** The setting being swept. */
+  sweepParam?: string | null;
+  onSweep: (a: Assumption) => void;
+  /** Name of the design a sweep is compared to. */
+  baselineName?: string | null;
   selectedSegment: string | null;
   onSelectSegment: (id: string | null) => void;
   effectiveYaml: string;
@@ -67,160 +79,139 @@ interface Props {
   toast: (msg: string) => void;
 }
 
-type Rec = Record<string, unknown>;
-const asRec = (v: unknown): Rec => (v && typeof v === "object" && !Array.isArray(v) ? (v as Rec) : {});
-const asNum = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+/** From this width the drawing stands beside the numbers it explains. In a narrower pane it goes above them. */
+const BESIDE_MIN = 860;
+const TABS_H = 36;
 
+/**
+ * One design. A tab picks the question; the drawing and the numbers below it are two answers about the same parts: the
+ * part a table puts first is lit in the drawing, and pointing at either one marks it in the other.
+ */
 export function PrimaryStage(p: Props) {
-  const [metric, setMetric] = useState<Metric>("tokens_per_s");
-  const [packageLens, setPackageLens] = useState<StageLens>(p.tab === "floorplan" ? "floorplan" : "bottleneck");
-  useEffect(() => {
-    if (p.tab === "floorplan") setPackageLens("floorplan");
-  }, [p.tab]);
   const active: TabId = p.tab === "floorplan" ? "package" : p.tab;
   const visibleTabs = TABS.filter((t) => t.id !== "extraction" || p.extraction !== null || active === "extraction");
+  const { lens: tabLens, beside: besideOnly } = TABS.find((t) => t.id === active)!;
+  // Tabs that are not about a part of the chip leave the drawing as it is.
+  const lensRef = useRef<StageLens>("bottleneck");
+  if (tabLens) lensRef.current = tabLens;
+  const lens = lensRef.current;
+
+  const [paneRef, pane] = useElementSize<HTMLDivElement>({ width: 1200, height: 700 });
   const busyFirst = Boolean(p.evaluating && !p.result);
   const notEvaluated = Boolean(p.failed || (p.result?.feasible === false && isRejected(p.result.refusal_reason)));
-  // Panes without a result say why, rather than report every value as missing from the design.
-  const pending = busyFirst ? <Busy title={`Evaluating ${p.hardwareLabel || "design"}`} />
-    : notEvaluated ? <EmptyNote>Not evaluated. The message above says why.</EmptyNote>
-    : p.result?.feasible === false ? <EmptyNote>No results: this configuration is infeasible.</EmptyNote> : null;
-  const showStage = active === "bottleneck" || active === "energy" || active === "package" || active === "thermal" || active === "memory";
-  const activeStageLens: StageLens = active === "package" ? packageLens : (active as StageLens);
-  // Kept here because tabs without a stage unmount it.
+  // A configuration that cannot be built has no drawing, and leaves no room for one.
+  const drawable = !notEvaluated && p.result?.feasible !== false;
+  const beside = drawable && pane.width >= BESIDE_MIN;
+  const [stageWidth, setStageWidth] = useState<number | null>(null);
+  const stageW = Math.round(Math.max(320, Math.min(pane.width - 460, stageWidth ?? pane.width * 0.44)));
+  const [stageHeight, setStageHeight] = useState<number | null>(null);
+  // Above the numbers, the drawing takes a third of the window so that the numbers keep the larger share.
+  const stageH = stageHeight ?? Math.round(Math.max(200, Math.min(320, window.innerHeight / 3)));
+  // Kept here because a narrow pane unmounts the drawing on tabs that do not need it.
   const [stageView, setStageView] = useState<StageView>(INITIAL_STAGE_VIEW);
-  const [stageHeight, setStageHeight] = useState(DEFAULT_STAGE_HEIGHT);
   const stageMotionRef = useRef<StageMotion | null>(null);
 
+  const showStage = beside || (drawable && tabLens != null && !besideOnly);
+  // In a narrow window the page scrolls and this pane is as tall as what is in it, so its height says nothing.
+  const room = useMediaQuery("(max-width: 900px)") ? null : pane.height - TABS_H;
+  // Panes without a result say why, rather than report every value as missing from the design.
+  const pending = busyFirst ? (showStage ? <></> : <Busy title={`Evaluating ${p.hardwareLabel || "design"}`} />)
+    : notEvaluated ? <EmptyNote>Not evaluated. The message above says why.</EmptyNote>
+    : p.result?.feasible === false ? <EmptyNote>No results: this configuration is infeasible.</EmptyNote> : null;
+
+  // The row or block under the pointer, else the row that was clicked.
+  const [pointed, setPointed] = useState<Focus | null>(null);
+  useEffect(() => setPointed(null), [active]);
+  const chain = p.result?.binding_chain ?? [];
+  const picked = useMemo(() => {
+    const seg = active === "bottleneck" ? chain.find((s) => s.id === p.selectedSegment) : undefined;
+    return seg ? timeFocus(seg) : null;
+  }, [active, chain, p.selectedSegment]);
+  const focus = pointed ?? picked;
+  const lit = focus ?? lensTop(lens, p.result);
+
+  const stage = busyFirst ? (
+    <div className="grid h-full place-items-center"><BusyPane title={`Evaluating ${p.hardwareLabel || "design"}`} subtitle="Solving roofline and package layout…" /></div>
+  ) : (
+    <HardwareStage3D
+      lens={lens}
+      result={p.result}
+      view={stageView}
+      onView={(patch) => setStageView((v) => ({ ...v, ...patch }))}
+      motionRef={stageMotionRef}
+      focus={focus}
+      onPoint={setPointed}
+    />
+  );
+
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-bg narrow:flex-none">
+    <div ref={paneRef} className="flex min-h-0 min-w-0 flex-1 flex-col bg-bg narrow:flex-none">
       <UnderlineTabs<TabId>
         className="narrow:sticky narrow:top-0 narrow:z-20"
         ariaLabel="Analysis"
         value={active}
         onChange={(t) => p.setTab(t)}
         tabs={visibleTabs}
-        right={
-          active === "sweep" && p.sweep?.points?.length ? undefined : p.result?.elapsed_ms != null ? (
-            <span className="num text-[11px] text-ink-3 @max-[700px]:hidden">{fmtNum(p.result.elapsed_ms, 0)} ms solve</span>
-          ) : undefined
-        }
       />
 
-      <div className="min-h-0 flex-1 overflow-auto narrow:flex-none narrow:overflow-visible">
-        {/* Single persistent 3D CAD stage shared across hardware-lens tabs for smooth camera & color transitions */}
-        {showStage && (
-          <StageViewport
-            lens={activeStageLens}
-            result={p.result}
-            busy={busyFirst}
-            failed={notEvaluated}
-            hardwareLabel={p.hardwareLabel}
-            selectedSegment={p.selectedSegment}
-            height={stageHeight}
-            onHeight={setStageHeight}
-            view={stageView}
-            onView={(patch) => setStageView((v) => ({ ...v, ...patch }))}
-            motionRef={stageMotionRef}
-          />
+      <div className="flex min-h-0 flex-1 narrow:flex-none">
+        {beside && (
+          <>
+            <div style={{ width: stageW }} className="shrink-0 overflow-hidden bg-shell narrow:min-h-[320px]">{stage}</div>
+            <ResizeHandle
+              direction="horizontal"
+              ariaLabel="Resize the drawing and the numbers"
+              value={(stageW / pane.width) * 100}
+              onDelta={(dx) => setStageWidth((w) => Math.max(320, Math.min(pane.width - 460, (w ?? stageW) + dx)))}
+              onReset={() => setStageWidth(null)}
+            />
+          </>
         )}
 
-        {/* Lens controls sit under the stage, so the stage keeps its place on every tab */}
-        {active === "package" && (
-          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-b border-rule px-4 py-2">
-            <span className="truncate text-[12px] text-ink-2">{p.hardwareLabel || "Design"} · package view</span>
-            <Segmented<StageLens> ariaLabel="Package lens" value={packageLens} onChange={setPackageLens} options={LENSES} />
-          </div>
-        )}
+        <div className="@container min-h-0 min-w-0 flex-1 overflow-auto narrow:overflow-visible">
+          {!beside && showStage && (
+            <>
+              <div style={{ height: stageH }} className="shrink-0 overflow-hidden bg-shell">{stage}</div>
+              <ResizeHandle
+                direction="vertical"
+                ariaLabel="Resize the drawing and the numbers"
+                onDelta={(dy) => setStageHeight((h) => Math.max(180, Math.min(640, (h ?? stageH) + dy)))}
+                onReset={() => setStageHeight(null)}
+              />
+            </>
+          )}
 
-        {active === "thermal" && (
-          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-b border-rule px-4 py-2">
-            <span className="text-[12px] text-ink-2">Solver <span className="text-ink">{thermalSolver(p.result)}</span></span>
-            {p.hotspotAvailable && p.onVerify ? (
-              <Button size="sm" variant="primary" disabled={!!p.verifying} onClick={p.onVerify}>
-                <Flame className="h-3 w-3" /> {p.verifying ? (p.verifyNote || "Running HotSpot…") : "Verify with HotSpot"}
-              </Button>
-            ) : (
-              <UiPopover
-                width="w-[340px]"
-                trigger={
-                  <button
-                    type="button"
-                    className="inline-flex items-center gap-1.5 rounded border border-rule bg-shell px-2 py-1 text-[11px] text-ink-2 transition-colors hover:border-rule-strong hover:text-ink"
-                  >
-                    <Flame className="h-3 w-3 text-ink-3" />
-                    <span>Install HotSpot</span>
-                  </button>
-                }
-              >
-                <div className="flex flex-col gap-2 p-2 text-[11.5px]">
-                  <div className="font-medium text-ink">HotSpot 7.0 not installed on this server</div>
-                  <p className="leading-relaxed text-ink-2">
-                    Fast power-density and board-power screening is active. Install HotSpot to solve 3D steady-state die &amp; HBM junction temperatures (°C).
-                  </p>
-                  <div className="flex items-center justify-between gap-2 rounded border border-rule bg-shell px-2 py-1.5">
-                    <code className="num truncate text-[11px] text-ink">bash third_party/hotspot/install.sh</code>
-                    <button
-                      type="button"
-                      onClick={() => void copyText("bash third_party/hotspot/install.sh").then(() => p.toast("Copied install command"))}
-                      className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-accent hover:underline"
-                    >
-                      <Copy className="h-3 w-3" /> Copy
-                    </button>
-                  </div>
-                </div>
-              </UiPopover>
-            )}
-          </div>
-        )}
+          {active === "thermal" && (
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-b border-rule px-4 py-2">
+              <span className="text-[12px] text-ink-2">Solver <span className="text-ink">{thermalSolver(p.result)}</span></span>
+              {p.hotspotAvailable && p.onVerify ? (
+                <Button size="sm" variant="primary" disabled={!!p.verifying} onClick={p.onVerify}>
+                  <Flame className="h-3 w-3" /> {p.verifying ? (p.verifyNote || "Running HotSpot…") : "Verify with HotSpot"}
+                </Button>
+              ) : <InstallHotSpot toast={p.toast} />}
+            </div>
+          )}
 
-        {active === "sweep" && (
-          <div className="px-4 py-3">
-            {p.sweepLoading && !p.sweep ? (
-              <div className="grid h-[300px] place-items-center"><BusyPane title="Running sweep" subtitle="Evaluating operating points…" /></div>
-            ) : p.sweepError ? (
-              <div className="rounded-md bg-danger-soft px-3 py-2 text-[12px] text-danger" role="alert">{cleanReason(p.sweepError)}</div>
-            ) : p.sweep?.points?.length ? (
-              <div className={cn("transition-opacity", p.sweepLoading && "opacity-40")} aria-busy={p.sweepLoading || undefined}>
-                <EdaSweepPlot
-                  sweep={p.sweep}
-                  metric={metric}
-                  unit={METRICS.find((m) => m.id === metric)!.unit}
-                  toolbar={
-                    <Segmented<Metric> ariaLabel="Sweep metric" mono value={metric} onChange={setMetric} options={METRICS.map((m) => ({ value: m.id, label: m.label }))} />
-                  }
-                />
-                <SweepTable sweep={p.sweep} />
-              </div>
-            ) : (
-              <EmptyNote>Pick the sweep icon next to any parameter in the right rail, or ask “sweep batch 1 to 64”.</EmptyNote>
-            )}
-          </div>
-        )}
+          {active === "sweep" && <SweepView p={p} room={room} onPoint={setPointed} />}
 
-        {active === "bottleneck" && (pending ?? (
-          <BottleneckView
-            chain={p.result?.binding_chain ?? []}
-            selected={p.selectedSegment}
-            onSelect={p.onSelectSegment}
-          />
-        ))}
+          {active === "bottleneck" && (pending ?? <BottleneckView chain={chain} lit={lit} selected={p.selectedSegment} onSelect={p.onSelectSegment} onPoint={setPointed} />)}
 
-        {active === "energy" && (pending ?? <EnergyView rows={p.result?.energy_breakdown ?? []} />)}
+          {active === "energy" && (pending ?? <EnergyView rows={p.result?.energy_breakdown ?? []} lit={lit} onPoint={setPointed} />)}
 
-        {active === "package" && (pending ?? <PackageView result={p.result} />)}
+          {active === "package" && (pending ?? <AreaView result={p.result} lit={lit} onPoint={setPointed} />)}
 
-        {active === "thermal" && (pending ?? <ThermalView result={p.result} hotspotAvailable={!!p.hotspotAvailable} />)}
+          {active === "thermal" && (pending ?? <ThermalView result={p.result} hotspotAvailable={!!p.hotspotAvailable} />)}
 
-        {active === "memory" && (p.result?.memory_table?.length ? <MemoryTable rows={p.result.memory_table} bars /> : pending ?? <MemoryTable rows={[]} bars />)}
+          {active === "memory" && (p.result?.memory_table?.length ? <MemoryTable rows={p.result.memory_table} lit={lit} onPoint={setPointed} /> : pending ?? <EmptyNote>No memory hierarchy reported.</EmptyNote>)}
 
-        {active === "provenance" && (pending ?? <SourcesView rows={p.result?.provenance ?? []} onAssert={p.onAssert} toast={p.toast} />)}
+          {active === "provenance" && (pending ?? <SourcesView rows={p.result?.provenance ?? []} onAssert={p.onAssert} toast={p.toast} />)}
 
-        {active === "extraction" && (
-          <ExtractionView extraction={p.extraction} onAttach={p.onAttach} onSavePreset={p.onSavePreset} onTryHardware={p.onTryHardware} hosted={p.hosted} />
-        )}
+          {active === "extraction" && (
+            <ExtractionView extraction={p.extraction} onAttach={p.onAttach} onSavePreset={p.onSavePreset} onTryHardware={p.onTryHardware} hosted={p.hosted} />
+          )}
 
-        {active === "yaml" && <YamlView effectiveYaml={p.effectiveYaml} resolvedYaml={p.result?.resolved_yaml ?? ""} draft={p.yamlDraft} onDraft={p.onYamlDraft} onApply={p.onApplyYaml} />}
+          {active === "yaml" && <YamlView effectiveYaml={p.effectiveYaml} resolvedYaml={p.result?.resolved_yaml ?? ""} draft={p.yamlDraft} onDraft={p.onYamlDraft} onApply={p.onApplyYaml} />}
+        </div>
       </div>
     </div>
   );
@@ -228,53 +219,50 @@ export function PrimaryStage(p: Props) {
 
 const Busy = ({ title }: { title: string }) => <div className="grid h-[220px] place-items-center"><BusyPane title={title} /></div>;
 
-const DEFAULT_STAGE_HEIGHT = 320;
-
-function StageViewport({
-  lens, result, busy, failed, hardwareLabel, selectedSegment, height, onHeight, view, onView, motionRef,
-}: {
-  lens: StageLens;
-  result: EvaluateResponse | null;
-  busy: boolean;
-  failed: boolean;
-  hardwareLabel?: string;
-  selectedSegment?: string | null;
-  height: number;
-  onHeight: (next: number | ((h: number) => number)) => void;
-  view: StageView;
-  onView: (patch: Partial<StageView>) => void;
-  motionRef: MutableRefObject<StageMotion | null>;
-}) {
-  const [hoverRole, setHoverRole] = useState<string | null>(null);
+function InstallHotSpot({ toast }: { toast: (msg: string) => void }) {
   return (
-    <>
-      <div style={{ height }} className="shrink-0 overflow-hidden bg-shell narrow:min-h-[260px]">
-        {busy ? (
-          <div className="grid h-full place-items-center"><BusyPane title={`Evaluating ${hardwareLabel || "design"}`} subtitle="Solving roofline and package layout…" /></div>
-        ) : failed || result?.feasible === false ? (
-          <div className="grid h-full place-items-center px-6 text-center text-[12px] text-ink-3">{failed ? "No 3D hardware view: this configuration was not evaluated." : "3D hardware view is unavailable while the configuration is infeasible."}</div>
-        ) : (
-          <HardwareStage3D lens={lens} result={result} view={view} onView={onView} motionRef={motionRef} selectedRole={hoverRole ?? selectedSegment ?? null} onHoverRole={setHoverRole} />
-        )}
+    <UiPopover
+      width="w-[340px]"
+      trigger={
+        <button
+          type="button"
+          className="inline-flex items-center gap-1.5 rounded border border-rule bg-shell px-2 py-1 text-[11px] text-ink-2 transition-colors hover:border-rule-strong hover:text-ink"
+        >
+          <Flame className="h-3 w-3 text-ink-3" />
+          <span>Install HotSpot</span>
+        </button>
+      }
+    >
+      <div className="flex flex-col gap-2 p-2 text-[11.5px]">
+        <div className="font-medium text-ink">HotSpot 7.0 not installed on this server</div>
+        <p className="leading-relaxed text-ink-2">
+          Fast power-density and board-power screening is active. Install HotSpot to solve 3D steady-state die &amp; HBM junction temperatures (°C).
+        </p>
+        <div className="flex items-center justify-between gap-2 rounded border border-rule bg-shell px-2 py-1.5">
+          <code className="num truncate text-[11px] text-ink">bash third_party/hotspot/install.sh</code>
+          <button
+            type="button"
+            onClick={() => void copyText("bash third_party/hotspot/install.sh").then(() => toast("Copied install command"))}
+            className="hit inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-accent hover:underline"
+          >
+            <Copy className="h-3 w-3" /> Copy
+          </button>
+        </div>
       </div>
-      <ResizeHandle
-        direction="vertical"
-        ariaLabel="Resize 3D hardware stage"
-        onDelta={(dy) => onHeight((h) => Math.max(180, Math.min(640, h + dy)))}
-        onReset={() => onHeight(DEFAULT_STAGE_HEIGHT)}
-      />
-    </>
+    </UiPopover>
   );
 }
 
 /* ---------------- shared table bits ---------------- */
 
+const ROW_H = 32;
+
 function Th({ children, right, className }: { children: ReactNode; right?: boolean; className?: string }) {
   return <th className={cn("h-8 px-3 text-[11px] font-medium whitespace-nowrap text-ink-3", right ? "text-right" : "text-left", className)}>{children}</th>;
 }
 
-function Td({ children, right, mono, className }: { children: ReactNode; right?: boolean; mono?: boolean; className?: string }) {
-  return <td className={cn("h-8 px-3 text-[12px] text-ink", right && "text-right", mono && "num whitespace-nowrap tabular-nums", className)}>{children}</td>;
+function Td({ children, right, mono, className, title }: { children: ReactNode; right?: boolean; mono?: boolean; className?: string; title?: string }) {
+  return <td title={title} className={cn("h-8 px-3 text-[12px] text-ink", right && "text-right", mono && "num whitespace-nowrap tabular-nums", className)}>{children}</td>;
 }
 
 /** On a narrow window the table scrolls sideways by itself; `wide` keeps its text columns readable there. */
@@ -297,249 +285,283 @@ function ShareBar({ pct, color, faded }: { pct: number; color: string; faded?: b
   );
 }
 
-/* ---------------- Sweep table ---------------- */
+/** Length against the longest row. Blue marks what is lit in the drawing. */
+function Bar({ of, on }: { of: number; on?: boolean }) {
+  return <div className="h-2.5 rounded-r-[4px] transition-[width] duration-300" style={{ width: `max(2px, ${of * 100}%)`, background: on ? "var(--accent)" : "color-mix(in oklab, var(--ink-3) 45%, var(--bg))" }} />;
+}
 
-function SweepTable({ sweep }: { sweep: SweepResponse }) {
+type Point = (f: Focus | null) => void;
+
+/** Pointing at a row lights its part of the drawing. */
+const pointAt = (focus: Focus, onPoint: Point) => ({ onMouseEnter: () => onPoint(focus), onMouseLeave: () => onPoint(null) });
+
+/** Whether a row is lit: it is the one pointed at, or its part is. */
+const isLit = (row: Focus, lit: Focus | null) => (lit?.row != null && lit.row.label === row.row?.label) || samePart(lit?.role, row.role);
+
+/* ---------------- Sweep ---------------- */
+
+/** One setting against one result. The setting is picked here, so sweeping needs nothing outside this tab. */
+function SweepView({ p, room, onPoint }: {
+  p: Props;
+  /** Height for the plot, its controls and the table under it. Null when the page scrolls. */
+  room: number | null;
+  onPoint: Point;
+}) {
+  const [metric, setMetric] = useState<Metric>("tokens_per_s");
+  const [cursor, setCursor] = useState<number | null>(null);
+  const settings = p.result?.assumptions_card ?? [];
+  const menu = useMemo(() => sweepMenu(settings), [settings]);
+  const { sweep, sweepParam: param } = p;
+  const title = (
+    <span className="inline-flex items-center gap-1.5 font-normal text-ink-2">
+      Sweep
+      <MenuSelect
+        ariaLabel="Setting to sweep"
+        value={param ?? ""}
+        groups={menu}
+        loading={!menu.length}
+        onChange={(path) => { const a = settings.find((x) => x.path === path); if (a) p.onSweep(a); }}
+        triggerLabel={param ? cleanLabel(param, sweep?.param_label ?? param) : undefined}
+        className="h-7 text-[12px] font-medium"
+      />
+    </span>
+  );
+  if (sweep?.points?.length && !p.sweepError) {
+    const now = settings.find((a) => a.path === sweep.param)?.value;
+    const current = sweep.points.findIndex((pt) => String(pt.value) === String(now));
+    // One operating point, wherever it is pointed at: the drawing lights what limits it.
+    const point = (i: number | null) => {
+      setCursor(i);
+      const pt = i != null ? sweep.points[i] : null;
+      onPoint(pt?.binding_label ? { role: bindingRole(pt.binding_label), row: { label: pt.binding_label, note: `${sweep.param_label || sweep.param} ${pt.value}` } } : null);
+    };
+    // Where no value can be built there is nothing to plot, and the table says why for each, unless the banner has said it.
+    const runs = sweep.points.some((pt) => pt.feasible !== false);
+    const why = (raw?: string | null) => (raw ? cleanReason(raw) : null);
+    const said = p.result?.feasible === false ? why(p.result.refusal_reason) : null;
+    const repeats = !runs && said != null && sweep.points.every((pt) => why(pt.refusal_reason ?? pt.error) === said);
+    return (
+      <div className={cn("transition-opacity", p.sweepLoading && "opacity-40")} aria-busy={p.sweepLoading || undefined}>
+        {runs ? (
+          <div className="border-b border-rule px-4 pt-3 pb-2">
+            <EdaSweepPlot
+              sweep={sweep}
+              metric={metric}
+              unit={METRICS.find((m) => m.id === metric)!.unit}
+              title={title}
+              baseline={p.baselineName}
+              current={current}
+              cursor={cursor}
+              onCursor={point}
+              height={room == null ? 240 : Math.max(180, Math.min(340, room - 104 - ROW_H * (sweep.points.length + 1)))}
+              toolbar={<Segmented<Metric> ariaLabel="Sweep metric" mono value={metric} onChange={setMetric} options={METRICS.map((m) => ({ value: m.id, label: m.label }))} />}
+            />
+          </div>
+        ) : <div className="flex h-12 items-center border-b border-rule px-4 text-[12px]">{title}</div>}
+        {repeats
+          ? <EmptyNote>The same holds at every value: {sweep.points.map((pt) => String(pt.value)).join(", ")}.</EmptyNote>
+          : <SweepTable sweep={sweep} metric={metric} current={current} cursor={cursor} onCursor={point} />}
+      </div>
+    );
+  }
   return (
-    <div className="mt-4">
-      <Table wide head={<><Th>{sweep.param_label || sweep.param}</Th><Th right>Throughput (tok/s)</Th><Th right>Energy (mJ/tok)</Th><Th right>System power (W)</Th><Th>Bound by</Th></>}>
-        {sweep.points.map((pt, i) => (
-          <tr key={i} className="hover:bg-shell">
-            <Td mono>{String(pt.value)}</Td>
+    <div className="px-4 py-3">
+      <div className="flex min-h-9 items-center pb-2 text-[12px]">{title}</div>
+      {p.sweepError ? <div className="rounded-md bg-danger-soft px-3 py-2 text-[12px] text-danger" role="alert">{cleanReason(p.sweepError)}</div>
+        : <div className="grid h-[300px] place-items-center">{p.failed ? <EmptyNote>Not evaluated. The message above says why.</EmptyNote> : <BusyPane title="Running sweep" subtitle="Evaluating operating points…" />}</div>}
+    </div>
+  );
+}
+
+function SweepTable({ sweep, metric, current, cursor, onCursor }: {
+  sweep: SweepResponse;
+  metric: Metric;
+  current: number;
+  cursor: number | null;
+  onCursor: (i: number | null) => void;
+}) {
+  const base = new Map((sweep.compare_points ?? []).filter((c) => c.feasible !== false).map((c) => [String(c.value), c]));
+  return (
+    <Table head={<><Th>{sweep.param_label || sweep.param}</Th>{METRICS.map((m) => <Th key={m.id} right className={cn(m.id === metric && "text-ink")}>{m.label}</Th>)}<Th className="w-[34%]">Bound by</Th></>}>
+      {sweep.points.map((pt, i) => {
+        const why = pt.refusal_reason ?? pt.error;
+        const reason = why ? cleanReason(why) : undefined;
+        return (
+          <tr key={i} onMouseEnter={() => onCursor(i)} onMouseLeave={() => onCursor(null)} className={cn(cursor === i && "bg-shell", i === current && "font-medium")}>
+            <Td mono>{String(pt.value)}{i === current && <span className="ml-2 font-sans text-[11px] font-normal text-ink-3">current</span>}</Td>
             {pt.feasible === false ? (
-              <td colSpan={4} className="h-8 px-3 text-[12px] text-danger">Infeasible{pt.refusal_reason ?? pt.error ? `: ${cleanReason((pt.refusal_reason ?? pt.error)!)}` : " at this point"}</td>
+              <td colSpan={4} title={reason} className="h-8 max-w-0 truncate px-3 text-[12px] font-normal text-ink-3 @max-[600px]:py-1.5 @max-[600px]:whitespace-normal">
+                <span className={cn("mr-2", !isDataGap(why) && "text-danger")}>{isRejected(why) ? "Not evaluated" : "Infeasible"}</span>{reason}
+              </td>
             ) : (
               <>
-                <Td right mono>{fmtNum(pt.tokens_per_s, 1)}</Td>
-                <Td right mono>{fmtNum(pt.energy_mj_per_token, 2)}</Td>
-                <Td right mono>{fmtNum(pt.system_power_w, 1)}</Td>
-                <Td className="text-ink-2">{pt.binding_label ?? "—"}</Td>
+                {METRICS.map((m) => (
+                  <Td key={m.id} right mono>
+                    {m.id === metric && base.has(String(pt.value)) && <span className="mr-2 text-[11px] font-normal"><Delta cur={pt[m.id]} base={base.get(String(pt.value))![m.id]} better={m.better} /></span>}
+                    {fmtNum(pt[m.id], m.digits)}
+                  </Td>
+                ))}
+                <Td className="max-w-0 truncate font-normal text-ink-2" title={pt.binding_label ?? undefined}>{pt.binding_label ?? "—"}</Td>
               </>
             )}
           </tr>
-        ))}
-      </Table>
-    </div>
+        );
+      })}
+    </Table>
   );
 }
 
-/* ---------------- Bottleneck ---------------- */
+/* ---------------- Where the time, the energy and the area go ---------------- */
 
-function BottleneckView({
-  chain, selected, onSelect,
-}: {
+interface Share { id: string; label: string; role: string | null; pct: number; amount?: number | null; cells: ReactNode; title?: string }
+
+/** A total by part, largest first. Blue is what the drawing shows blue: every row spent in the part that is lit. */
+function Breakdown({ head, of, rows, foot, lit, selected, onSelect, onPoint }: {
+  head: [string, ReactNode];
+  /** What the shares add up to: "step", "energy" or "die". */
+  of: string;
+  rows: Share[];
+  foot?: ReactNode;
+  lit: Focus | null;
+  selected?: string | null;
+  onSelect?: (id: string | null) => void;
+  onPoint: Point;
+}) {
+  const max = Math.max(...rows.map((r) => r.pct), 1e-6);
+  return (
+    <Table head={<><Th className="w-[34%] @[760px]:w-[27%]">{head[0]}</Th><Th className="w-[26%] @[760px]:w-[23%]">Share</Th><Th right>{""}</Th>{head[1]}</>}>
+      {rows.map((r) => {
+        const row: Focus = { role: r.role, row: { label: r.label, note: `${fmtShare(r.pct, r.amount)} of ${of}` } };
+        const on = isLit(row, lit);
+        const picked = selected != null && selected === r.id;
+        const pick = onSelect && (() => onSelect(picked ? null : r.id));
+        return (
+          <tr
+            key={r.id}
+            title={[r.label, r.title].filter(Boolean).join("\n")}
+            {...pointAt(row, onPoint)}
+            onClick={pick}
+            {...(pick ? pressable(pick) : {})}
+            aria-selected={onSelect ? picked : undefined}
+            className={cn(pick && "cursor-pointer", picked ? "bg-accent-soft" : "hover:bg-shell")}
+          >
+            <Td className={cn("max-w-0 truncate", on && "font-medium")}>{r.label}</Td>
+            <Td><Bar of={r.pct / max} on={on} /></Td>
+            <Td right mono>{fmtShare(r.pct, r.amount)}</Td>
+            {r.cells}
+          </tr>
+        );
+      })}
+      {foot}
+    </Table>
+  );
+}
+
+const timeFocus = (s: BindingSegment): Focus => ({ role: bindingRole(s.label), row: { label: s.label, note: `${fmtShare(s.share_pct, s.time_ms)} of step` } });
+
+function BottleneckView({ chain, lit, selected, onSelect, onPoint }: {
   chain: BindingSegment[];
+  lit: Focus | null;
   selected: string | null;
   onSelect: (id: string | null) => void;
+  onPoint: Point;
 }) {
-  const sorted = useMemo(() => [...chain].sort((a, b) => b.share_pct - a.share_pct), [chain]);
-  const total = useMemo(() => sorted.reduce((s, x) => s + (x.time_ms ?? 0), 0), [sorted]);
-  const max = Math.max(...sorted.map((s) => s.share_pct), 1);
-
+  if (!chain.length) return <EmptyNote>No step-time breakdown for this configuration.</EmptyNote>;
   return (
-    <div className="flex flex-col">
-      {!sorted.length ? <EmptyNote>No step-time breakdown for this configuration.</EmptyNote> : (
-        <>
-          <div className="border-b border-rule px-4 py-3">
-            <div className="mb-1.5 flex items-center justify-between text-[11px] text-ink-3">
-              <span>Step composition</span>
-              <span className="num">{total > 0 ? `${fmtNum(total, 3)} ms total` : ""}</span>
-            </div>
-            <div className="flex h-3 w-full overflow-hidden rounded-sm bg-hover">
-              {sorted.map((seg, i) => (
-                <button
-                  key={seg.id}
-                  type="button"
-                  onClick={() => onSelect(selected === seg.id ? null : seg.id)}
-                  title={`${seg.label}: ${fmtNum(seg.share_pct, 1)}%`}
-                  aria-label={`${seg.label}: ${fmtNum(seg.share_pct, 1)}% of step`}
-                  className="h-full border-r border-bg last:border-r-0"
-                  style={{ width: `${Math.max(seg.share_pct, 0.3)}%`, background: seriesColor(i), opacity: selected && selected !== seg.id ? 0.3 : 1 }}
-                />
-              ))}
-            </div>
-          </div>
-          <Table wide head={<><Th className="w-[30%]">Component</Th><Th className="w-[24%]">Share of step</Th><Th right>Time (ms)</Th><Th right>Share</Th><Th>Detail</Th></>}>
-            {sorted.map((seg, i) => {
-              const isSel = selected === seg.id;
-              return (
-                <tr
-                  key={seg.id}
-                  onClick={() => onSelect(isSel ? null : seg.id)}
-                  {...pressable(() => onSelect(isSel ? null : seg.id))}
-                  aria-selected={isSel}
-                  className={cn("cursor-pointer", isSel ? "bg-accent-soft" : "hover:bg-shell")}
-                  title={seg.related_knobs?.length ? `Highlights: ${seg.related_knobs.join(", ")}` : undefined}
-                >
-                  <Td>
-                    <span className="inline-flex items-center gap-2">
-                      <span className="h-2 w-2 shrink-0 rounded-sm" style={{ background: seriesColor(i) }} />
-                      <span className={cn(isSel && "font-medium")}>{seg.label}</span>
-                    </span>
-                  </Td>
-                  <Td><ShareBar pct={(seg.share_pct / max) * 100} color={seriesColor(i)} faded={!!selected && !isSel} /></Td>
-                  <Td right mono>{fmtSmall(seg.time_ms, 3)}</Td>
-                  <Td right mono>{fmtShare(seg.share_pct, seg.time_ms)}</Td>
-                  <Td className="w-[30%] max-w-0 truncate text-ink-2"><span title={seg.detail}>{seg.detail ?? seg.category ?? "—"}</span></Td>
-                </tr>
-              );
-            })}
-          </Table>
-        </>
-      )}
-    </div>
+    <Breakdown
+      head={["Step time in", <><Th right>ms</Th><Th className="hidden w-[34%] @[760px]:table-cell">Detail</Th></>]}
+      of="step"
+      rows={[...chain].sort((a, b) => b.share_pct - a.share_pct).map((s) => ({
+        id: s.id, label: s.label, role: bindingRole(s.label), pct: s.share_pct, amount: s.time_ms,
+        title: [s.detail, s.related_knobs?.length ? `Set by ${s.related_knobs.join(", ")}` : ""].filter(Boolean).join(". ") || undefined,
+        cells: (
+          <>
+            <Td right mono>{fmtSmall(s.time_ms, 3)}</Td>
+            <Td className="hidden max-w-0 truncate text-ink-2 @[760px]:table-cell">{s.detail ?? s.category ?? "—"}</Td>
+          </>
+        ),
+      }))}
+      lit={lit} selected={selected} onSelect={onSelect} onPoint={onPoint}
+    />
   );
 }
 
-/** The server rounds shares to 0.01%, so a real but tiny part arrives as 0. */
-function fmtShare(pct: number, amount?: number | null): string {
-  return `${pct === 0 && (amount ?? 0) > 0 ? "<0.01" : fmtSmall(pct, 1, 0.01)}%`;
-}
-
-/* ---------------- Energy ---------------- */
-
-function EnergyView({ rows }: { rows: EnergyRow[] }) {
+function EnergyView({ rows, lit, onPoint }: { rows: EnergyRow[]; lit: Focus | null; onPoint: Point }) {
+  if (!rows.length) return <EmptyNote>No energy breakdown reported.</EmptyNote>;
   const total = rows.reduce((s, r) => s + (r.mj_per_token ?? 0), 0);
-  const shares = rows.map((r) => r.share_pct ?? (total > 0 ? (r.mj_per_token / total) * 100 : 0));
-  const max = Math.max(...shares, 1);
   const showBytes = rows.some((r) => r.bytes_per_token);
   return (
-    <div className="flex flex-col">
-      {!rows.length ? <EmptyNote>No energy breakdown reported.</EmptyNote> : (
-        <>
-          <div className="border-b border-rule px-4 py-3">
-            <div className="mb-1.5 flex items-center justify-between text-[11px] text-ink-3">
-              <span>Energy per token</span>
-              <span className="num">{fmtNum(total, 2)} mJ/tok</span>
-            </div>
-            <div className="flex h-3 w-full overflow-hidden rounded-sm bg-hover">
-              {rows.map((r, i) => (
-                <div key={r.label} className="h-full border-r border-bg last:border-r-0" title={`${r.label}: ${fmtNum(shares[i], 1)}%`} style={{ width: `${Math.max(shares[i], 0.3)}%`, background: seriesColor(i) }} />
-              ))}
-            </div>
-          </div>
-          <Table head={<><Th className="w-[34%]">Subsystem</Th><Th className="w-[30%]">Share</Th>{showBytes && <Th right>MB/tok</Th>}<Th right>mJ/tok</Th><Th right>Share</Th></>}>
-            {rows.map((r, i) => (
-              <tr key={r.label} className="hover:bg-shell">
-                <Td>
-                  <span className="inline-flex items-center gap-2">
-                    <span className="h-2 w-2 shrink-0 rounded-sm" style={{ background: seriesColor(i) }} />
-                    {r.label}
-                  </span>
-                </Td>
-                <Td><ShareBar pct={(shares[i] / max) * 100} color={seriesColor(i)} /></Td>
-                {showBytes && <Td right mono>{r.bytes_per_token ? fmtSmall(r.bytes_per_token / 1e6, 3) : "—"}</Td>}
-                <Td right mono>{fmtSmall(r.mj_per_token, 3)}</Td>
-                <Td right mono>{fmtShare(shares[i], r.mj_per_token)}</Td>
-              </tr>
-            ))}
-          </Table>
-        </>
-      )}
-    </div>
+    <Breakdown
+      head={["Energy in", <><Th right>mJ/tok</Th>{showBytes && <Th right>MB/tok</Th>}</>]}
+      of="energy"
+      rows={rows.map((r) => ({
+        id: r.label, label: r.label, role: bindingRole(r.label), pct: r.share_pct ?? (total > 0 ? (r.mj_per_token / total) * 100 : 0), amount: r.mj_per_token,
+        cells: (
+          <>
+            <Td right mono>{fmtSmall(r.mj_per_token, 3)}</Td>
+            {showBytes && <Td right mono>{r.bytes_per_token ? fmtSmall(r.bytes_per_token / 1e6, 3) : "—"}</Td>}
+          </>
+        ),
+      }))}
+      lit={lit}
+      onPoint={onPoint}
+    />
   );
 }
 
-/* ---------------- Package ---------------- */
-
-const LENSES: Array<{ value: StageLens; label: string }> = [
-  { value: "bottleneck", label: "Bottleneck" },
-  { value: "energy", label: "Energy" },
-  { value: "thermal", label: "Thermal" },
-  { value: "floorplan", label: "Floorplan" },
-  { value: "memory", label: "Memory" },
-];
-
-function PackageView({ result }: { result: EvaluateResponse | null }) {
-  const snap = asRec(asRec(result?.raw_summary).snapshot);
-  const ab = asRec(snap.area_breakdown);
-  const total = asNum(ab.total_die_mm2) ?? result?.headline?.die_area_mm2 ?? null;
-  const areaRows: Array<[string, number | null]> = [
-    ["Compute (matrix + vector)", asNum(ab.compute_mm2)],
-    ["On-die SRAM", asNum(ab.sram_mm2)],
-    ["Other / uncore", asNum(ab.other_mm2)],
-  ];
-  const offDieMemory = asNum(ab.off_die_memory_mm2);
-  const anyArea = areaRows.some(([, v]) => v != null);
-
+function AreaView({ result, lit, onPoint }: { result: EvaluateResponse | null; lit: Focus | null; onPoint: Point }) {
+  const { regions, total, offDieMemory } = dieArea(result);
+  if (!regions.length || !total) {
+    return <EmptyNote>{total ? <>One die is <span className="num text-ink">{fmtNum(total, 0)} mm²</span>. How it is divided is not reported.</> : "Die area not reported for this design."}</EmptyNote>;
+  }
+  const beside: Focus = { role: "memory", row: { label: "Memory", note: `${fmtNum(offDieMemory, 0)} mm² off the compute die` } };
   return (
-    <div className="@container flex flex-col">
-      <div className="grid grid-cols-1 gap-0 @[860px]:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] @[860px]:divide-x @[860px]:divide-rule">
-        <div className="overflow-x-auto border-b border-rule @[860px]:border-b-0">
-          <div className="px-4 pt-3 pb-1 text-[11px] text-ink-3">Die area</div>
-          {anyArea ? (
-            <Table head={<><Th>Region</Th><Th right>mm²</Th><Th right>Share</Th></>}>
-              {areaRows.map(([lbl, mm2]) => (
-                <tr key={lbl} className="hover:bg-shell">
-                  <Td>{lbl}</Td>
-                  <Td right mono>{mm2 != null ? fmtNum(mm2, 1) : "—"}</Td>
-                  <Td right mono>{mm2 != null && total ? `${fmtNum((mm2 / total) * 100, 1)}%` : "—"}</Td>
-                </tr>
-              ))}
-              <tr>
-                <Td className="font-medium">Total die</Td>
-                <Td right mono className="font-medium">{total != null ? fmtNum(total, 0) : "—"}</Td>
-                <Td right>{""}</Td>
-              </tr>
-              {offDieMemory != null && offDieMemory > 0 && (
-                <tr>
-                  <Td className="text-ink-2">Memory off the compute die</Td>
-                  <Td right mono>{fmtNum(offDieMemory, 1)}</Td>
-                  <Td right>{""}</Td>
-                </tr>
-              )}
-            </Table>
-          ) : (
-            <div className="px-4 pb-4 text-[12px] text-ink-3">
-              {total != null ? <>Total die <span className="num text-ink">{fmtNum(total, 0)} mm²</span> · region breakdown not reported.</> : "Die area not reported in preset."}
-            </div>
+    <Breakdown
+      head={["Die area in", <Th right>mm²</Th>]}
+      of="die"
+      rows={regions.map((r) => ({ id: r.label, label: r.label, role: r.role, pct: (r.mm2 / total) * 100, amount: r.mm2, cells: <Td right mono>{fmtNum(r.mm2, 1)}</Td> }))}
+      foot={
+        <>
+          <tr>
+            <Td className="font-medium">One die</Td><Td>{""}</Td><Td>{""}</Td>
+            <Td right mono className="font-medium">{fmtNum(total, 0)}</Td>
+          </tr>
+          {(offDieMemory ?? 0) > 0 && (
+            <tr {...pointAt(beside, onPoint)} className="hover:bg-shell">
+              <Td className={isLit(beside, lit) ? "font-medium" : "text-ink-2"}>Memory off the compute die</Td><Td>{""}</Td><Td>{""}</Td>
+              <Td right mono>{fmtNum(offDieMemory, 1)}</Td>
+            </tr>
           )}
-        </div>
-        <div className="overflow-x-auto">
-          <div className="px-4 pt-3 pb-1 text-[11px] text-ink-3">Memory levels</div>
-          <MemoryTable rows={result?.memory_table ?? []} />
-        </div>
-      </div>
-    </div>
+        </>
+      }
+      lit={lit}
+      onPoint={onPoint}
+    />
   );
 }
 
 /* ---------------- Memory ---------------- */
 
-function MemoryTable({ rows, bars }: { rows: MemoryRow[]; bars?: boolean }) {
-  if (!rows.length) return <EmptyNote className="py-5">No memory hierarchy reported.</EmptyNote>;
+function MemoryTable({ rows, lit, onPoint }: { rows: MemoryRow[]; lit: Focus | null; onPoint: Point }) {
   const maxBw = Math.max(...rows.map((r) => r.bandwidth_gb_s ?? 0), 1);
   return (
-    <Table
-      head={<><Th>Level</Th><Th>Technology</Th><Th right>Capacity</Th><Th right>Bandwidth</Th>{bars && <Th className="w-[22%]">{""}</Th>}<Th right>pJ/bit</Th></>}
-    >
-      {rows.map((r, i) => (
-        <tr key={`${r.tier}-${i}`} className="hover:bg-shell">
-          <Td className="font-medium">{r.tier}</Td>
-          <Td className="text-ink-2">{r.technology != null ? String(r.technology).replace(/_/g, " ") : "—"}</Td>
-          <Td right mono>{fmtCap(r.capacity_gb)}</Td>
-          <Td right mono>{fmtBw(r.bandwidth_gb_s)}</Td>
-          {bars && <Td>{r.bandwidth_gb_s != null ? <ShareBar pct={(Math.log10(1 + r.bandwidth_gb_s) / Math.log10(1 + maxBw)) * 100} color={seriesColor(0)} /> : null}</Td>}
-          <Td right mono>{r.energy_pj_per_bit != null ? fmtNum(r.energy_pj_per_bit, 2) : "—"}</Td>
-        </tr>
-      ))}
+    <Table head={<><Th>Level</Th><Th>Technology</Th><Th right>Capacity</Th><Th right>Bandwidth</Th><Th className="hidden w-full min-w-[80px] @[600px]:table-cell">{""}</Th><Th right>pJ/bit</Th></>}>
+      {rows.map((r, i) => {
+        const row = tierFocus(r);
+        const on = isLit(row, lit);
+        return (
+          <tr key={`${r.tier}-${i}`} className="hover:bg-shell" {...pointAt(row, onPoint)}>
+            <Td className={cn("@[600px]:whitespace-nowrap", on && "font-medium")}>{r.tier}</Td>
+            <Td className="text-ink-2 @[600px]:whitespace-nowrap">{r.technology != null ? memoryName(String(r.technology)) : "—"}</Td>
+            <Td right mono>{fmtCap(r.capacity_gb)}</Td>
+            <Td right mono>{fmtBw(r.bandwidth_gb_s)}</Td>
+            <Td className="hidden @[600px]:table-cell">{r.bandwidth_gb_s != null && <Bar of={r.bandwidth_gb_s / maxBw} on={on} />}</Td>
+            <Td right mono>{r.energy_pj_per_bit != null ? fmtNum(r.energy_pj_per_bit, 2) : "—"}</Td>
+          </tr>
+        );
+      })}
     </Table>
   );
-}
-
-export function fmtBw(gbps?: number | null): string {
-  if (gbps == null || !Number.isFinite(gbps)) return "—";
-  if (gbps >= 1000) return `${fmtNum(gbps / 1000, 2)} TB/s`;
-  return `${fmtNum(gbps, gbps >= 10 ? 0 : 2)} GB/s`;
-}
-
-export function fmtCap(gb?: number | null): string {
-  if (gb == null || !Number.isFinite(gb)) return "—";
-  if (gb >= 1024) return `${fmtNum(gb / 1024, 2)} TB`;
-  if (gb >= 1) return `${fmtNum(gb, gb >= 100 ? 0 : 1)} GB`;
-  const mb = gb * 1024;
-  if (mb >= 1) return `${fmtNum(mb, mb >= 100 ? 0 : 1)} MB`;
-  return `${fmtNum(mb * 1024, 0)} KB`;
 }
 
 /* ---------------- Thermal ---------------- */
@@ -568,9 +590,10 @@ function ThermalView({ result, hotspotAvailable }: { result: EvaluateResponse | 
     : [];
   const notScreened = <span className="text-ink-3">Not screened</span>;
   const coolingParts = [maxD != null ? `${fmtNum(maxD, 2)} W/mm²` : null, limitC != null ? `${fmtNum(limitC, 0)} °C junction` : null].filter(Boolean);
+  // Without the numbers of the bar above.
   const rows: Array<[string, ReactNode]> = [
-    ["Package power", <span className="num">{packageW != null ? `${fmtNum(packageW, 1)} W` : "—"}</span>],
-    ...(boardW != null ? [["Board power limit", <span className="num">{fmtNum(boardW, 0)} W per chip</span>] as [string, ReactNode]] : []),
+    ...(boardRatio == null ? [["Package power", <span className="num">{packageW != null ? `${fmtNum(packageW, 1)} W` : "—"}</span>] as [string, ReactNode]] : []),
+    ...(boardW != null && boardRatio == null ? [["Board power limit", <span className="num">{fmtNum(boardW, 0)} W per chip</span>] as [string, ReactNode]] : []),
     ["On-die power", onDieW != null ? <span className="num">{fmtNum(onDieW, 1)} W</span> : unscreened ? notScreened : <span className="num">—</span>],
     ["Die area", <span className="num">{dieArea != null ? `${fmtNum(dieArea, 0)} mm²` : "—"}</span>],
     ["Power density", density != null ? <span className="num">{fmtNum(density, 3)} W/mm²</span> : unscreened ? notScreened : <span className="num">—</span>],
@@ -752,7 +775,7 @@ function SourcesView({ rows, onAssert, toast }: { rows: ProvenanceRow[]; onAsser
               type="button"
               onClick={() => { setOpenGroup(g.name); setEditing(null); }}
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-[5px] border px-2 py-0.5 text-[11.5px] transition-colors",
+                "inline-flex h-6 items-center gap-1.5 rounded-[5px] border px-2 text-[11.5px] transition-colors",
                 activeGroup.name === g.name
                   ? "border-accent bg-accent-soft font-medium text-accent"
                   : "border-rule bg-raised text-ink-2 hover:border-rule-strong hover:text-ink",
@@ -798,22 +821,23 @@ function SourcesView({ rows, onAssert, toast }: { rows: ProvenanceRow[]; onAsser
                       placeholder="Source reference"
                       className="h-6 w-36 rounded-[5px] border border-rule bg-raised px-1.5 text-[11px] outline-none focus:border-accent"
                     />
-                    <button type="button" onClick={() => commit(r)} className="text-ok" aria-label="Save"><Check className="h-3.5 w-3.5" /></button>
-                    <button type="button" onClick={() => setEditing(null)} className="text-ink-3" aria-label="Cancel"><X className="h-3.5 w-3.5" /></button>
+                    <span className="flex">
+                      <IconButton label="Save" onClick={() => commit(r)} className="text-ok hover:text-ok"><Check className="h-3.5 w-3.5" /></IconButton>
+                      <IconButton label="Cancel" onClick={() => setEditing(null)}><X className="h-3.5 w-3.5" /></IconButton>
+                    </span>
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1.5">
                     {formatProvVal(r.value, meta.unit) || "—"}
                     {r.overridable_as_asserted !== false && (
-                      <button
-                        type="button"
+                      <IconButton
+                        reveal
+                        label={`Override ${meta.name} with an asserted value`}
                         onClick={() => { setEditing(key); setDraft(editText(r.value)); setSrcRef(""); }}
-                        className="text-ink-3 opacity-0 group-hover:opacity-100 hover:text-accent focus-visible:opacity-100 touch:opacity-100"
-                        title="Override with an asserted value"
-                        aria-label={`Override ${meta.name} with an asserted value`}
+                        className="-my-1 -mx-1 hover:text-accent"
                       >
                         <Pencil className="h-3 w-3" />
-                      </button>
+                      </IconButton>
                     )}
                   </span>
                 )}

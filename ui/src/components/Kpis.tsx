@@ -3,13 +3,15 @@ import { Flame } from "lucide-react";
 import type { EvaluateResponse, Headline } from "../types";
 import { fmtNum, fmtSmall } from "../config";
 import { systemPower } from "../frontierSummary";
-import { pctDelta } from "../util";
+import { asNum, asRec, fmtShare } from "../parts";
 import { isRejected } from "./Banners";
-import { LinearProgress, cn } from "./ui/primitives";
+import { Delta, LinearProgress, cn } from "./ui/primitives";
 
 interface Props {
   result: EvaluateResponse | null;
   base?: Headline | null;
+  /** Name of the design the changes are measured from. */
+  baseName?: string | null;
   evaluating?: boolean;
   /** The evaluation failed: there is no result to show. */
   failed?: boolean;
@@ -20,8 +22,6 @@ interface Props {
 }
 
 type Rec = Record<string, unknown>;
-const asRec = (v: unknown): Rec => (v && typeof v === "object" && !Array.isArray(v) ? (v as Rec) : {});
-const asNum = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
 /** First finite number among `keys`, searched on `obj` and one level of nested objects. */
 function findNum(obj: Rec, keys: string[]): number | null {
@@ -42,13 +42,6 @@ function findStr(obj: Rec, keys: string[]): string | null {
   return null;
 }
 
-function Delta({ cur, base, higherIsBetter }: { cur?: number | null; base?: number | null; higherIsBetter: boolean }) {
-  const d = pctDelta(cur, base);
-  if (!d || d.dir === "flat") return null;
-  const good = (d.dir === "up") === higherIsBetter;
-  return <span className={cn("num text-[11px]", good ? "text-ok" : "text-danger")}>{d.text}</span>;
-}
-
 function Cell({
   label, value, unit, sub, delta, stale, neutral,
 }: {
@@ -66,7 +59,7 @@ function Cell({
       <div className={cn("flex min-w-0 flex-wrap items-baseline gap-x-1.5 transition-opacity", stale && "opacity-35")}>
         <span className={cn("min-w-0 [overflow-wrap:anywhere]", neutral ? "text-[13px] text-ink-3" : "num text-[18px] leading-6 font-medium text-ink")}>{value}</span>
         {unit && !neutral && <span className="shrink-0 text-[11px] text-ink-3">{unit}</span>}
-        {!stale && delta}
+        {!stale && delta && <span className="num text-[11px]">{delta}</span>}
       </div>
       <div className="min-h-[15px] text-[11px] [overflow-wrap:anywhere] text-ink-3">{stale ? "Updating…" : sub}</div>
     </div>
@@ -74,7 +67,7 @@ function Cell({
 }
 
 /** 6-cell hairline KPI strip for the Inspect view. Fewer columns in a narrow pane; numbers wrap and are never cut off. */
-export function MetricsStrip({ result, base, evaluating, failed, hotspotAvailable, onVerify, verifying, verifyNote }: Props) {
+export function MetricsStrip({ result, base, baseName, evaluating, failed, hotspotAvailable, onVerify, verifying, verifyNote }: Props) {
   const h = result?.headline;
   const raw = asRec(result?.raw_summary);
   const thermal = asRec(raw.thermal);
@@ -101,6 +94,8 @@ export function MetricsStrip({ result, base, evaluating, failed, hotspotAvailabl
 
   const top = [...(result?.binding_chain ?? [])].sort((a, b) => b.share_pct - a.share_pct)[0];
   const area = h?.die_area_mm2;
+  // A chip spec fixes its number format, so no setting says which one these results are for.
+  const formats = result?.precision?.fixed ? result.precision.labels[result.precision.values.weights] ?? result.precision.values.weights.toUpperCase() : null;
 
   const showHotspot = Boolean(hotspotAvailable || h?.peak_temp_c != null);
   const powerSub = (
@@ -116,7 +111,7 @@ export function MetricsStrip({ result, base, evaluating, failed, hotspotAvailabl
           type="button"
           onClick={onVerify}
           disabled={verifying || empty}
-          className="inline-flex shrink-0 items-center gap-0.5 text-accent hover:underline disabled:text-ink-3 disabled:no-underline"
+          className="hit inline-flex shrink-0 items-center gap-0.5 text-accent hover:underline disabled:text-ink-3 disabled:no-underline"
           title="Verify with HotSpot 3D thermal solve"
         >
           <Flame className="h-2.5 w-2.5" />
@@ -127,22 +122,22 @@ export function MetricsStrip({ result, base, evaluating, failed, hotspotAvailabl
   );
 
   return (
-    <section aria-label="Headline metrics" className="@container shrink-0 border-b border-rule bg-bg">
+    <section aria-label="Headline metrics" className="@container relative shrink-0 border-b border-rule bg-bg">
       <div className="grid grid-cols-1 gap-px bg-rule @[240px]:grid-cols-2 @[420px]:grid-cols-3 @[760px]:grid-cols-6">
         <Cell
           label="Throughput"
           value={none ? "—" : h?.tokens_per_s != null ? fmtNum(h.tokens_per_s, 1) : dash}
           unit="tok/s"
           stale={stale}
-          delta={<Delta cur={h?.tokens_per_s} base={base?.tokens_per_s} higherIsBetter />}
-          sub={status ?? (base ? "vs baseline A" : undefined)}
+          delta={<Delta cur={h?.tokens_per_s} base={base?.tokens_per_s} better="high" />}
+          sub={status ?? (base ? `vs ${baseName ?? "baseline"}` : undefined)}
         />
         <Cell
           label="Energy"
           value={none ? "—" : mj != null ? fmtNum(mj, 2) : dash}
           unit="mJ/tok"
           stale={stale}
-          delta={<Delta cur={mj} base={baseMj} higherIsBetter={false} />}
+          delta={<Delta cur={mj} base={baseMj} better="low" />}
           sub={h?.energy_j_per_token != null && h.energy_j_per_token >= 1 ? <span className="num">{fmtNum(h.energy_j_per_token, 2)} J/tok</span> : undefined}
         />
         <Cell
@@ -150,7 +145,7 @@ export function MetricsStrip({ result, base, evaluating, failed, hotspotAvailabl
           value={none ? "—" : power != null ? fmtNum(power, 1) : dash}
           unit="W"
           stale={stale}
-          delta={<Delta cur={power} base={systemPower(base)} higherIsBetter={false} />}
+          delta={<Delta cur={power} base={systemPower(base)} better="low" />}
           sub={powerSub}
         />
         <Cell
@@ -158,7 +153,7 @@ export function MetricsStrip({ result, base, evaluating, failed, hotspotAvailabl
           value={none ? "—" : stepMs != null ? fmtSmall(stepMs, 2) : dash}
           unit="ms"
           stale={stale}
-          sub={asNum(raw.batch) != null ? <span className="num">batch {String(raw.batch)}</span> : undefined}
+          sub={asNum(raw.batch) != null ? <span className="num">batch {String(raw.batch)}{formats && ` · ${formats}`}</span> : undefined}
         />
         <Cell
           label="Die area"
@@ -170,12 +165,12 @@ export function MetricsStrip({ result, base, evaluating, failed, hotspotAvailabl
         />
         <Cell
           label="Time-bound by"
-          value={top ? <span className="font-sans text-[14px]">{top.label}</span> : empty ? dash : "—"}
+          value={top ? <span className="inline-block font-sans text-[14px] leading-[18px]">{top.label}</span> : empty ? dash : "—"}
           stale={stale}
-          sub={top ? <span className="num">{fmtNum(top.share_pct, 1)}% of step</span> : undefined}
+          sub={top ? <span className="num">{fmtShare(top.share_pct, top.time_ms)} of step</span> : undefined}
         />
       </div>
-      <LinearProgress active={Boolean(evaluating || verifying)} />
+      <LinearProgress active={Boolean(evaluating || verifying)} className="absolute inset-x-0 bottom-0" />
     </section>
   );
 }

@@ -181,7 +181,7 @@ class EvaluateRequest(BaseModel):
 
 # The comparison's designs when the engine cannot evaluate the reference chips (see default_frontier_chips).
 FALLBACK_FRONTIER_CHIPS = [
-    {"id": "fabric_hbm", "name": "HBM3 Fabric (45 nm)", "short": "HBM3"},
+    {"id": "fabric_hbm", "name": "HBM3 Fabric (45 nm)", "short": "HBM3 Fabric"},
     {"id": "fabric_direct_dram", "name": "Direct-Bonded DRAM (45 nm)", "short": "Direct DRAM"},
     {"id": "fabric_hbm_hybrid_cache", "name": "HBM3 + Hybrid Cache (45 nm)", "short": "HBM3 + Cache"},
     {"id": "fabric_edge", "name": "Edge LPDDR Fabric (45 nm)", "short": "Edge LPDDR"},
@@ -716,7 +716,7 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
             pmeta = preset_map.get(cid) or {}
             dmeta = default_map.get(cid)
             cname = dmeta["name"] if dmeta else (pmeta.get("name") or cid.replace("_", " "))
-            cshort = dmeta["short"] if dmeta else pmeta.get("short") or cname.replace(" (45 nm)", "").replace("NVIDIA ", "").replace("AMD Instinct ", "").replace("Intel ", "").replace("Google ", "")
+            cshort = dmeta["short"] if dmeta else pmeta.get("short") or cname.replace(" (45 nm)", "").replace("NVIDIA ", "").replace("AMD Instinct ", "").replace("Intel ", "").replace("Google ", "").replace("Tenstorrent ", "")
             is_fabric = pmeta.get("category") == "fabric" or cid.startswith("fabric_")
             chip_tp = int(pmeta.get("default_tp") or (req.tp if is_fabric else 1))
             if is_fabric and pmeta.get("installed_chips"):

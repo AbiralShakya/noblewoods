@@ -1,9 +1,10 @@
 /// <reference types="vite/client" />
 import { parse } from "yaml";
 import { describe, expect, it } from "vitest";
-import { PRESET_GEOMETRY, detectArch, solveTemps, toFabricTopo, type FabricTopo, type FloorplanDie } from "./archClassifier";
+import { PRESET_GEOMETRY, archClassFromName, detectArch, solveTemps, toFabricTopo, type FabricTopo, type FloorplanDie } from "./archClassifier";
 import { clampSplitRatio, dockTabInLayout, type DockLayout, type DockZone } from "./components/DockWorkspace";
-import { buildCallouts, compileHardware, computeDiePlaces, layoutFloorplan, stackSlots, thermalNote, topoLabel } from "./components/HardwareStage3D";
+import { buildCallouts, compileHardware, computeDiePlaces, drawnRole, drawsBinding, layoutFloorplan, stackSlots, thermalNote, topoLabel } from "./components/HardwareStage3D";
+import { lensTop, type StageLens } from "./parts";
 import type { EvaluateResponse } from "./types";
 
 const presetFiles = import.meta.glob<string>("../../vlsr/presets/hw/**/*.yaml", { query: "?raw", import: "default", eager: true });
@@ -246,6 +247,64 @@ describe("solved temperatures", () => {
     expect(thermalNote(detectArch(peak), peak)).toBe("Peak 71.0 °C · not reported by part");
     expect(solveTemps(solved({ block0: 25 }, { fixed_junction_c: 25 }), null)).toEqual({ byBlock: {}, byRole: {} });
   });
+});
+
+describe("what the drawing lights", () => {
+  const time = (label: string, share_pct: number) => ({ id: label, label, share_pct, time_ms: share_pct });
+  const tiers = [
+    { tier: "smem", technology: "sram", location: "on_die", capacity_gb: 0.0168, bandwidth_gb_s: 2000 },
+    { tier: "hbm", technology: "hbm3e", location: "package_25d", capacity_gb: 193.27, bandwidth_gb_s: 7700 },
+  ];
+  const withChain = (...labels: string[]) => ({ ...b200(), memory_table: tiers, binding_chain: labels.map((l, i) => time(l, 63.6 / (i + 1))) });
+  /** The lit labels: for what a tab puts first, or for the row under the pointer. */
+  const lit = (r: EvaluateResponse, lens: StageLens = "bottleneck", focus = lensTop(lens, r)) => {
+    const d = detectArch(r);
+    return buildCallouts(d, r, drawnRole(compileHardware(d), focus?.role ?? null), "", focus, lens).filter((c) => c.hot).map((c) => `${c.label}: ${c.sub}`);
+  };
+
+  it("is the block that limits the step, under the table's own name for it", () => {
+    expect(lit(withChain("Matrix arrays", "SRAM bandwidth"))).toEqual(["MATRIX ARRAYS: 63.6% of step"]);
+    // This package draws no separate vector units: they are inside the compute dies.
+    expect(lit(withChain("Vector unit integer add"))).toEqual(["VECTOR UNIT INTEGER ADD: 63.6% of step"]);
+  });
+
+  it("says how fast the limiting memory is, which the table does not", () => {
+    expect(lit(withChain("HBM3e pin rate"))).toEqual(["HBM3E: 193 GB · 7.7 TB/s"]);
+    expect(lit(withChain("SRAM bandwidth"))).toEqual(["ON-DIE SRAM: 16.8 MB · 2 TB/s"]);
+  });
+
+  it("lights nothing for time that no block spends", () => {
+    expect(lit(withChain("Kernel launch / host", "Matrix arrays"))).toEqual([]);
+    expect([drawsBinding("nvidia_b200", "NVIDIA B200", "Kernel launch / host"), drawsBinding("nvidia_b200", "NVIDIA B200", "HBM3e pin rate")]).toEqual([false, true]);
+  });
+
+  it("follows the tab: energy in its own words, area over all of the compute", () => {
+    const r = {
+      ...plan(hbmDie, { snapshot: { area_breakdown: { compute_mm2: 453, sram_mm2: 221, other_mm2: 166, total_die_mm2: 840 } } }),
+      binding_chain: [time("Matrix arrays", 60)], energy_breakdown: [{ label: "HBM4 devices", mj_per_token: 41, share_pct: 41 }],
+    };
+    expect(lit(r, "energy")).toEqual(["HBM4 DEVICES: 41.0% of energy"]);
+    expect(lit(r, "floorplan")).toEqual(["COMPUTE: 53.9% of die"]);
+    expect(lit(withChain("Matrix arrays"), "memory")).toEqual(["HBM: 193 GB · 7.7 TB/s"]);
+  });
+
+  it("lights no other block for a memory that is not drawn", () => {
+    const wafer = response("cerebras_wse3", { memory: { sram: SRAM } });
+    const memoryx = { tier: "memoryx", technology: "hybrid_dram_flash", location: "off_package", capacity_gb: 1_200_000, bandwidth_gb_s: 150 };
+    expect(lit({ ...wafer, memory_table: [...tiers.slice(0, 1), memoryx] }, "memory")).toEqual([]);
+    expect(lit({ ...wafer, memory_table: tiers.slice(0, 1) }, "memory")).toHaveLength(1);
+  });
+
+  it("follows the pointer to any row", () => {
+    const r = withChain("HBM3e pin rate");
+    expect(lit(r, "bottleneck", { role: "mxu", row: { label: "Matrix arrays", note: "3.1% of step" } })).toEqual(["MATRIX ARRAYS: 3.1% of step"]);
+    expect(lit(r, "energy", { role: null, row: { label: "Static (leakage, standby)", note: "7.0% of energy" } })).toEqual([]);
+  });
+});
+
+it("draws Groq as one SRAM die, by name and from its result", () => {
+  expect(archClassFromName("groq_tsp", "Groq TSP")).toBe("sram_die");
+  expect(detectArch(response("groq_tsp", { memory: { sram: SRAM } })).arch).toBe("sram_die");
 });
 
 describe("dock", () => {
