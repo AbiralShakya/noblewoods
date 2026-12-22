@@ -322,9 +322,18 @@ def evaluate(chip, model, batch: int, context: int, phase: str = "decode", keep_
             r = evaluate_config(cfg, detail="operation_times", config_dir=chip.base_path.parent)
             captured["result"] = r
             res = r["results"]
+            # As the design rows (packaging_compare.evaluate_point): the mapped chip's own components, static included,
+            # per token. The simulator's j_per_token also holds the GPUs the preset's board installs beside this one.
+            jpt, per_step = res.get("energy_j_per_token") or res.get("j_per_token"), res.get("energy_by_component")
+            comp = None
+            if jpt and per_step:
+                from vlsr.api import step_tokens
+                scale = int(res.get("chips") or 1) / step_tokens(res, int(batch), int(context), phase)
+                comp = {name: joules * scale for name, joules in per_step.items()}
+                jpt = sum(comp.values())
             out = {"feasible": bool(res.get("feasible", True)), "tokens_per_s": res.get("tokens_per_s"),
-                   "energy_j_per_token": res.get("energy_j_per_token") or res.get("j_per_token"),
-                   "step_time_s": res.get("step_time_s"), "energy_j_per_token_by_component": None, "error": None}
+                   "energy_j_per_token": jpt, "step_time_s": res.get("step_time_s"),
+                   "energy_j_per_token_by_component": comp, "error": None}
         except (EvaluationError, ValueError) as e:
             out = {"feasible": False, "error": f"{type(e).__name__}: {e}"}
     res = captured.get("result")
@@ -346,6 +355,7 @@ def evaluate(chip, model, batch: int, context: int, phase: str = "decode", keep_
         if keep_result:
             out["result"] = res          # the full simulator result (vlsr.roofline reads it)
         out["contraction_mapper"] = res.get("contraction_mapper")
+        out["precision"] = dict((res.get("workload") or {}).get("precision") or {})
     from vlsr.engine_behaviour import provenance as _behaviour
     out.update(batch=int(batch), context=int(context), phase=phase, wall_s=time.time() - t0, chip=chip.name,
                spec_hash=chip.hash, exclude_terms=list(excluded),

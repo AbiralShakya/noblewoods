@@ -36,10 +36,13 @@ def _div(a, b):
 
 
 def _boundary(name, level, *, present=True, bytes_per_step=None, bandwidth=None, bandwidth_source=None,
-              pj_per_bit=None, energy_source=None, actual_time=None, actual_energy=None, provenance="engine", note=""):
+              pj_per_bit=None, energy_source=None, actual_time=None, actual_energy=None, provenance="engine", note="",
+              charged_bytes=None):
+    """``charged_bytes``: the bytes that cost energy, where they are fewer than the bytes that take time."""
     e_bit = None if pj_per_bit is None else pj_per_bit * _PJ
     t_floor = _div(bytes_per_step, bandwidth) if bytes_per_step is not None else None
-    e_floor = None if bytes_per_step is None or e_bit is None else bytes_per_step * 8 * e_bit
+    charged = bytes_per_step if charged_bytes is None else charged_bytes
+    e_floor = None if charged is None or e_bit is None else charged * 8 * e_bit
     return {"name": name, "level": level, "present": present, "bytes_per_step": bytes_per_step,
             "bandwidth_bytes_per_s": bandwidth or None, "bandwidth_source": bandwidth_source,
             "energy_per_bit_j": e_bit, "energy_per_bit_source": energy_source,
@@ -120,11 +123,32 @@ def _device_bandwidth(result, level):
     return float(bw) if bw else None
 
 
+def _charged_bytes(hw, level, ops):
+    """Bytes of a level that cost array energy. A ``staging_access: fill`` level (a GPU's L2) writes a byte passing
+    between a farther level and the requester once and serves the requester from the fill buffer: the ledger counts the
+    fill and the read, the engine charges the fill alone."""
+    return _bytes(ops, level) - _staged_bytes(hw, level, ops)
+
+
+def _bytes(ops, level):
+    return sum(float((o.get("bytes_by_level") or {}).get(level.name, 0.0)) for o in ops)
+
+
+def _staged_bytes(hw, level, ops, homes=None):
+    """Bytes other levels pass through a staging level, counted once (its ledger holds a write and a read of each)."""
+    homes = [m.name for m in hw.memory if level.name in (m.staged_through or ()) and (homes is None or m.name in homes)]
+    total = 0.0
+    for o in ops:
+        by_level = o.get("bytes_by_level") or {}
+        total += min(sum(float(by_level.get(name, 0.0)) for name in homes), float(by_level.get(level.name, 0.0)) / 2)
+    return total
+
+
 def _memory_rows(hw, result, ops):
     rows, on_die_seen = [], 0
     level_bytes = {}
     for level in hw.memory:
-        b = sum(float((o.get("bytes_by_level") or {}).get(level.name, 0.0)) for o in ops)
+        b = _bytes(ops, level)
         level_bytes[level.name] = b
         if level.location == "on_die":
             kind = "local_sram" if on_die_seen == 0 else "on_die_bus"
@@ -134,13 +158,18 @@ def _memory_rows(hw, result, ops):
         else:
             kind = "hbm"
             note = f"{level.technology or 'DRAM'} devices ({level.location}): array, TSV and base die"
+        charged = None
+        if level.staging_access == "fill":
+            charged = _charged_bytes(hw, level, ops)
+            note += (f"; staged bytes are written and read but charged one array access (the fill), so the energy floor "
+                     f"is over {charged / 1e9:.3f} GB")
         bw = _device_bandwidth(result, level)
         pj = level.energy_pj_per_bit
         e_src = (_asserted_source(result, f"memory.{level.name}.energy_pj_per_bit") or level.source or None
                  if pj is not None else None)
         rows.append(_boundary(
             level.name, kind, bytes_per_step=b, bandwidth=bw, bandwidth_source=level.source or None,
-            pj_per_bit=pj, energy_source=e_src,
+            pj_per_bit=pj, energy_source=e_src, charged_bytes=charged,
             actual_time=_sum_terms(ops, f"memory:{level.name}"), actual_energy=_sum_energy(ops, f"memory:{level.name}"),
             provenance=_provenance(level.source if bw else None, e_src),
             note=note + ("" if pj is not None else "; energy per bit not stated for this chip")))
@@ -159,8 +188,12 @@ def _link_rows(hw, ops, level_bytes, result=None):
     routed = {n for level in hw.memory
               for n in ((level.link,) if isinstance(level.link, str) else (level.link or ()))}
     for name, link in (hw.links or {}).items():
-        b = sum(level_bytes.get(level.name, 0.0) for level in hw.memory
-                if name in ((level.link,) if isinstance(level.link, str) else (level.link or ())))
+        carried = [level for level in hw.memory
+                   if name in ((level.link,) if isinstance(level.link, str) else (level.link or ()))]
+        b = sum(level_bytes.get(level.name, 0.0) for level in carried)
+        # A far byte staged through a "fill" level on the same link crosses it once, already counted on the far level.
+        b -= sum(2 * _staged_bytes(hw, level, ops, {m.name for m in carried}) for level in carried
+                 if level.staging_access == "fill")
         implied = ""
         if name not in routed:
             # A link no level names (e.g. a GPU's HBM PHY): it physically carries the bytes of the off-die levels
@@ -182,19 +215,41 @@ def _link_rows(hw, ops, level_bytes, result=None):
     return rows
 
 
-def _network_rows(hw, ops):
+def _sent_bytes(ops, crossings):
+    """Bytes one chip sends per step, by network path. Operation records carry a collective's traffic as
+    ``collective_by_link``: path -> wire bytes, one count per link a byte crosses (chip to switch to chip is two)."""
+    sent = defaultdict(float)
+    for o in ops:
+        for name, path in (o.get("collective_by_link") or {}).items():
+            sent[name] += float(path.get("wire_bytes") or 0.0) / crossings(name)
+    return dict(sent)
+
+
+def _network_rows(hw, ops, chips):
     ic = hw.system.interconnect
-    chips = int(getattr(hw.system, "chips", 1) or 1)
-    coll = [o for o in ops if o.get("kind") == "collective"]
-    b = sum(float(o.get("collective_bytes") or 0.0) for o in coll) if coll else 0.0
+    within = (hw.system.collective_hierarchy or {}).get("within") or {}
+
+    def crossings(name):
+        topology = within.get("topology") if name == "within" and within else ic.topology
+        return 2 if topology == "switch" else 1
+
+    sent = _sent_bytes(ops, crossings)
+    b = sum(sent.values())
     bw = (ic.link_bandwidth_bytes_per_s or 0) * (ic.links_per_chip or 0) or None
+    # One row holds every path; its floors are those of one bandwidth and one energy per bit, so with several networks
+    # (inside and between packages) the bytes are reported without them.
+    single = len(sent) <= 1 and not within
+    pj = ic.energy_pj_per_bit * crossings("") if single and ic.energy_pj_per_bit is not None else None
+    bw = bw if single else None
     scale_up = _boundary(
         "interconnect", "scale_up", present=chips > 1, bytes_per_step=b, bandwidth=bw,
-        bandwidth_source=ic.source or None, pj_per_bit=ic.energy_pj_per_bit,
-        energy_source=(ic.source or None) if ic.energy_pj_per_bit is not None else None,
+        bandwidth_source=ic.source or None, pj_per_bit=pj,
+        energy_source=(ic.source or None) if pj is not None else None,
         actual_time=_sum_terms(ops, "interconnect"), actual_energy=_sum_energy(ops, "interconnect"),
-        provenance=_provenance(ic.source if bw else None, ic.source if ic.energy_pj_per_bit is not None else None),
-        note=("collective payload per participant (nccl-tests convention) summed over the step's collectives"
+        provenance=_provenance(ic.source if bw else None, ic.source if pj is not None else None),
+        note=(("bytes each chip sends over the step's collectives; energy per bit covers every link a sent bit crosses"
+               + ("" if single else "; several networks ("
+                  + ", ".join(f"{name} {v / 1e9:.4g} GB" for name, v in sorted(sent.items())) + "), so no single floor"))
               if chips > 1 else "one chip: no scale-up traffic"))
     scale_out = _boundary("network_levels", "scale_out", present=False, bytes_per_step=0.0, provenance="not_modelled",
                           note="one chip: no scale-out traffic (N chips: roofline_report(chips=N), vlsr.rack)")
@@ -264,7 +319,12 @@ def _compute_rows(hw, ops):
             else:
                 t_ok = False
             if e is not None:
-                e_floor += f * e
+                floor = f * e
+                charged = (o.get("energy_by_component") or {}).get(f"compute:{unit.name}")
+                if len(units) > 1 and _matrix(unit) and charged is not None:
+                    # A fused kernel's FLOP count can include its softmax's few element FLOPs, done beside the array.
+                    floor = min(floor, float(charged))
+                e_floor += floor
             else:
                 e_ok = False
         if not flops:
@@ -373,15 +433,20 @@ def report_from_result(hw, result: Mapping[str, Any], *, model: str, chip: str, 
     res = result.get("results") or {}
     step = float(res["step_time_s"])
     tokens = int(res.get("tokens_per_step_system") or (batch if phase == "decode" else batch * context))
+    chips = int(res.get("chips") or getattr(hw.system, "chips", 1) or 1)       # the chips the step runs on
+    idle = ((res.get("thermal_detail") or {}).get("installed_idle") or {})
     components = _components_per_step(result, tokens)
     jpt = res.get("j_per_token") or res.get("energy_j_per_token")
-    step_energy = jpt * tokens if jpt else (sum(components.values()) if components else None)
+    # Every row is one chip's, so the step energy is one chip's too. The simulator's J/token covers the whole installed
+    # board: it also pays for the GPUs the step leaves idle, which are not this chip's to carry.
+    step_energy = ((jpt * tokens - float(idle.get("energy_j") or 0.0)) / chips if jpt else
+                   sum(components.values()) if components else None)
 
     register = _boundary("operands", "register", bytes_per_step=None, provenance="not_modelled",
                          note="operand registers inside the compute units: their energy is inside the per-MAC and "
                               "per-operation energies (compute rows); no separate byte count")
     mem_rows, level_bytes = _memory_rows(hw, result, ops)
-    rows = [register, *mem_rows, *_link_rows(hw, ops, level_bytes, result), *_network_rows(hw, ops)]
+    rows = [register, *mem_rows, *_link_rows(hw, ops, level_bytes, result), *_network_rows(hw, ops, chips)]
     order = {lvl: i for i, lvl in enumerate(LEVELS)}
     rows.sort(key=lambda r: order[r["level"]])
     compute = _compute_rows(hw, ops)
@@ -404,19 +469,23 @@ def report_from_result(hw, result: Mapping[str, Any], *, model: str, chip: str, 
         unattributed = step_energy - sum(attributed) - (background["energy_j"] or 0.0)
     missing = sorted({r["name"] for r in rows if r["present"] and r["bytes_per_step"] and r["energy_per_bit_j"] is None
                       and r["level"] != "register"})
+    precision = ((result.get("workload") or {}).get("precision") or {}) if isinstance(result, Mapping) else {}
     assumptions = [str(a) for a in (res.get("assumptions_used") or [])][:0]
     if missing:
         assumptions.append("No energy per bit stated for: " + ", ".join(missing) + " (no energy floor for them).")
+    if idle.get("idle_rank_slots"):
+        assumptions.append(f"The hardware installs {idle['installed_rank_slots']} chips and the step uses {chips}: the "
+                           f"{idle['idle_rank_slots']} idle ones ({idle['power_w']:.0f} W) are in no energy or power here.")
     assumptions.append("actual_time_s of a row is its busy time: the sum over operations of the time that boundary "
                        "or unit alone would take (the engine's per-operation term); operations overlap terms, so "
                        "busy times do not add to the step.")
     return {"schema_version": SCHEMA_VERSION, "model": model, "chip": chip, "phase": phase, "batch": batch,
-            "context": context, "chips": int(getattr(hw.system, "chips", 1) or 1), "tokens_per_step": tokens,
+            "context": context, "chips": chips, "tokens_per_step": tokens,
             "boundaries": rows, "compute": compute, "background": background,
             "summary": {"step_time_s": step, "step_energy_j": step_energy,
                         "tokens_per_s": tokens / step if step else None,
-                        "j_per_token": step_energy / tokens if step_energy is not None and tokens else None,
-                        "power_w": step_energy / step if step_energy is not None and step else None,
+                        "j_per_token": step_energy * chips / tokens if step_energy is not None and tokens else None,
+                        "power_w": step_energy * chips / step if step_energy is not None and step else None,
                         "time_floor_s": t_floor,
                         "binding_floor": binding, "floor_limited_by": binding,
                         "time_bound_by": tb_name, "time_bound_s": tb_time, "time_bound_margin": tb_margin,
@@ -425,7 +494,7 @@ def report_from_result(hw, result: Mapping[str, Any], *, model: str, chip: str, 
                         "binding_boundary": binding, "energy_floor_j": e_floor,
                         "time_gap_s": step - t_floor,
                         "energy_gap_j": _sub(step_energy, e_floor), "energy_unattributed_j": unattributed},
-            "hooks": {},
+            "hooks": {"precision": dict(precision)} if precision else {},
             "assumptions": assumptions}
 
 
@@ -447,6 +516,9 @@ def rack_report(one: Mapping[str, Any], model: str, *, chips: int, topology: str
     from vlsr import rack
     if chips == 1:
         return dict(one)
+    if one["chips"] > 1:
+        raise ValueError(f"roofline: the step already runs on {one['chips']} chips; give a one-chip design to put on "
+                         f"{chips}")
     algo = ALGORITHMS[algorithm]
     s1 = one["summary"]
     tokens = one["tokens_per_step"]
@@ -455,7 +527,7 @@ def rack_report(one: Mapping[str, Any], model: str, *, chips: int, topology: str
             "tokens_per_step": tokens, "energy_j_per_step": s1["step_energy_j"],
             "static_w": (bg["energy_j"] / s1["step_time_s"]) if bg.get("energy_j") is not None else None,
             "power_w": None}
-    shape = rack.model_shape(model)
+    shape = rack.model_shape(model, ((one.get("hooks") or {}).get("precision") or {}).get("activations"))
     r = rack.rack(shape, base, chips, topology, strategy, algo)
     share = r["compute_s"] / s1["step_time_s"]
     objs = {lv.name: lv for lv in rack.levels(topology, chips)}
@@ -482,7 +554,9 @@ def rack_report(one: Mapping[str, Any], model: str, *, chips: int, topology: str
                              + ", ".join(f"{h['hop']} {h['medium']} {h['pj_per_bit']:.2f} pJ/b" for h in media)
                              + f"; switch power pro rata to {obj.ports_used} of {obj.switches * obj.radix} ports"
                              + (f"; {obj.nics} NICs" if obj.nics else "")
-                             + (f"; always-on lanes {lv['lanes_idle_j'] / chips:.3g} J" if lv["lanes_idle_j"] else ""))
+                             + (f"; always-on lanes {lv['lanes_idle_j'] / chips:.3g} J" if lv["lanes_idle_j"] else "")
+                             + (f"; {lv['overlapped_s'] * 1e3:.3g} ms of it runs under the slower level's transfer"
+                                if lv["overlapped_s"] else ""))
         row["evidence"] = _rack_evidence(lv["label"])
         row["media"] = media
         rows.append(row)
@@ -493,7 +567,7 @@ def rack_report(one: Mapping[str, Any], model: str, *, chips: int, topology: str
     background = {**bg, "step_time_s": step, "energy_j": static_w * step if static_w is not None else None,
                   "note": bg["note"] + "; paid over the rack step (chips wait during the collectives)"}
     # Binding: the chip's share of the step against each network level's time.
-    net = {row["name"]: row["actual_time_s"] for row in rows if row["level"] in ("chip_to_chip", "scale_up", "scale_out")}
+    net = {name: lv["seconds"] - lv["overlapped_s"] for name, lv in r["levels"].items()}
     chip_time = r["compute_s"]
     binding = max(net, key=net.get) if net and max(net.values()) > chip_time else s1["binding_floor"]
     # Time-bound: the chip's per-row bound time times its share of the step, against each network level's time.
@@ -505,6 +579,11 @@ def rack_report(one: Mapping[str, Any], model: str, *, chips: int, topology: str
     t_floor, floor_name = max(floors) if floors else (0.0, "none")
     pr = r["switch_power_pro_rata"]
     per_chip_energy = pr["j_per_token"] * r["rack_tokens_per_step"] / chips if pr["j_per_token"] is not None else None
+    background_j = background["energy_j"] or 0.0
+    e_floors = [x["energy_floor_j"] for x in [*rows, *compute] if x["energy_floor_j"] is not None]
+    e_floor = sum(e_floors) + background_j if e_floors or background_j else None
+    attributed = sum(x["actual_energy_j"] for x in [*rows, *compute] if x["actual_energy_j"] is not None)
+    unattributed = _sub(per_chip_energy, attributed + background_j)
     return {**one, "chips": chips, "tokens_per_step": r["rack_tokens_per_step"], "boundaries": rows,
             "compute": compute, "background": background,
             "summary": {"step_time_s": step, "step_energy_j": per_chip_energy,
@@ -515,8 +594,9 @@ def rack_report(one: Mapping[str, Any], model: str, *, chips: int, topology: str
                         "time_bound_by_row_s": tb,
                         # binding_boundary: kept with its meaning before the split (a network level when its time
                         # exceeds the chip's share of the step, else the chip's floor-limiting row).
-                        "binding_boundary": binding, "energy_floor_j": None,
-                        "time_gap_s": step - t_floor, "energy_gap_j": None, "energy_unattributed_j": None},
+                        "binding_boundary": binding, "energy_floor_j": e_floor,
+                        "time_gap_s": step - t_floor, "energy_gap_j": _sub(per_chip_energy, e_floor),
+                        "energy_unattributed_j": unattributed},
             "rack": {"gpus": chips, "topology": r["topology"], "strategy": strategy, "algorithm": algo,
                      "compute_s": r["compute_s"], "comm_s": r["comm_s"], "step_s": step,
                      "tokens_per_s": r["tokens_per_s"], "scaling_efficiency": r["scaling_efficiency"],
@@ -628,7 +708,8 @@ def format_report(rep: Mapping[str, Any]) -> str:
                             f"{k['j_per_token_full_switch_power']:.4g} J/token, "
                             f"{k['rack_power_w_full_switch_power'] / 1e3:.2f} kW")
     elif s.get("tokens_per_s"):
-        lines.insert(1, f"1 chip: {s['tokens_per_s']:,.1f} tok/s"
+        n = rep.get("chips", 1)
+        lines.insert(1, f"{n} chip{'s' if n != 1 else ''}: {s['tokens_per_s']:,.1f} tok/s"
                         + (f", {s['j_per_token']:.4g} J/token, {s['power_w']:.1f} W" if s.get("j_per_token") else
                            " (no energy model for this chip)"))
     at = 3 if rep.get("rack") and rep["rack"].get("j_per_token") else 2
