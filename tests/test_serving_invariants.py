@@ -9,8 +9,10 @@ import pytest
 from model_fixtures import integration_mapper
 from thermal_boundary import assert_assumed_boundary
 
+from vlsr.backends import hotspot
 from vlsr.clock_domains import COMPONENT_PREFIX
 from vlsr.design import evaluate_config
+from vlsr.mappers.accelforge import accelforge_available
 from vlsr.serving_thermal import ISOLATED_ENERGY_BASIS
 from vlsr.ir import Access, Op, Tensor, Workload
 from vlsr.run import load_hw, save_workload
@@ -319,6 +321,7 @@ def _width_one_handoff(model, *, pool_hardware=hardware):
 
 # The HBM attachment's analog PHY completion is unpublished, which leaves service timing conditional
 # and withholds the simulation's best point; the fixture supplies synthetic completion timing.
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
 @pytest.mark.usefixtures("characterized_test_fabric")
 @pytest.mark.parametrize("include_decode", [False, True])
 def test_terminal_prefill_reserves_only_reachable_kv(model, include_decode):
@@ -363,6 +366,7 @@ def test_terminal_prefill_reserves_only_reachable_kv(model, include_decode):
         assert candidate["output_emissions_by_stage"] == {"prime": 5}
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
 def test_transfer_stage_identity_is_independent_of_user_stage_names(model):
     cfg = _width_one_handoff(model)
     for pool in cfg["pools"].values():
@@ -440,6 +444,7 @@ def test_chunked_cohort_hands_off_only_continuing_prefixes(model):
         evaluate_config(cfg)
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
 @pytest.mark.parametrize("overlap", [True, False])
 def test_public_saturation_matches_width_one_kv_admission(model, tmp_path, capsys, overlap, integration_mapper):
     from vlsr.cli import main
@@ -517,7 +522,8 @@ def test_public_saturation_matches_width_one_kv_admission(model, tmp_path, capsy
     assert rates[0] == pytest.approx(rates[1], abs=1 / 0.015 + 1 / 0.025)
 
 
-@pytest.mark.parametrize("evidence", ["sram", "estimated-dram", "missing-dram-evidence"])
+@pytest.mark.parametrize("evidence", [pytest.param("sram", marks=pytest.mark.skipif(
+    not hotspot.available(), reason="HotSpot not installed")), "estimated-dram", "missing-dram-evidence"])
 def test_kv_handoff_charges_endpoint_copies_and_matches_graph_denominators(model, evidence, capsys, monkeypatch):
     from vlsr import serving
     from vlsr.cli import _print_serving_result
@@ -696,6 +702,7 @@ def test_kv_handoff_charges_endpoint_copies_and_matches_graph_denominators(model
         evaluate_config(data)
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
 @pytest.mark.parametrize("overlap", [True, False])
 def test_optical_pipeline_prices_matched_wire_and_endpoint_occupancy(model, overlap, synthetic_optical_attachment):
     path = Path(model)
@@ -765,6 +772,7 @@ def test_layer_pipeline_checks_unique_directions_and_prices_each_boundary(model)
         evaluate_config({**data, "transfers": [outward, inward, outward]})
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
 def test_split_speculative_round_sends_logits_at_the_emitted_score_precision(model, capsys, monkeypatch):
     from dataclasses import replace
 
@@ -930,6 +938,7 @@ def test_speculative_mapping_selects_original_and_scheduled_call_names(model):
         evaluate_config(config)
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
 def test_kv_handoff_rejects_replication_changes(model):
     data = {
         "pools": {"west": {"hardware": _sram_hardware()}, "east": {"hardware": _sram_hardware(ranks=4)}},
@@ -944,6 +953,7 @@ def test_kv_handoff_rejects_replication_changes(model):
     assert_published_boundary(evaluate_config(data))
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
 def test_split_speculative_branches_keep_the_same_kv_home(model):
     draft, target = stage(model, "proposal", "draft", "decode"), stage(model, "verify", "target", "decode")
     for row in (draft, target):
@@ -1003,6 +1013,7 @@ def test_assumed_repeated_thermal_keeps_scheduler_metrics():
         assert "feasibility_status" not in public
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
 def test_fixed_decode_shape_and_single_output_slo(tmp_path, compact_package_mesh, capsys):
     from vlsr.cli import _print_serving_result
     from vlsr.serving_thermal import REQUEST_ENERGY_GAP
@@ -1189,6 +1200,7 @@ def check_queue_latency_and_installed_cost(tmp_path, mapper, *, characterized=Tr
             best["slo_output_tokens_per_s"] / cost["total_usd"][cost_scenario], rel=1e-12)
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
 def test_queue_latency_and_installed_cost_use_distinct_boundaries(tmp_path):
     check_queue_latency_and_installed_cost(tmp_path, "analytic")
 
@@ -1201,6 +1213,7 @@ def test_queue_cost_prices_estimated_lpddr_array_energy(tmp_path):
     check_queue_latency_and_installed_cost(tmp_path, "analytic", characterized=False, array_energy="estimated")
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
 def test_shared_prefill_decode_and_simulated_shapes_use_one_cache_and_checkpoint(model, monkeypatch):
     from vlsr import serving
 
@@ -1263,6 +1276,8 @@ def test_shared_prefill_decode_and_simulated_shapes_use_one_cache_and_checkpoint
         evaluate_config(config)
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
+@pytest.mark.skipif(not accelforge_available(), reason="pinned AccelForge is unavailable")
 def test_shared_pool_retains_the_decode_rotary_slice(model):
     path = Path(model)
     tiny = json.loads(path.read_text())
@@ -1291,6 +1306,7 @@ def test_shared_pool_retains_the_decode_rotary_slice(model):
     assert_published_boundary(result)
 
 
+@pytest.mark.skipif(not accelforge_available(), reason="pinned AccelForge is unavailable")
 def test_shared_address_map_deduplicates_a_checkpoint_and_checks_bank_capacity(tmp_path):
     from vlsr.ir import VectorAccess
 
@@ -1345,6 +1361,7 @@ def test_shared_address_map_deduplicates_a_checkpoint_and_checks_bank_capacity(t
     assert right["occupied_bytes_by_region"]["table_bank"] == [2 * extent, 0]
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
 def test_independent_mixed_stages_share_only_immutable_checkpoint_data(model, tmp_path):
     # The checkpoint directory and the config reached through its directory alias identify the same weights.
     checkpoint = tmp_path / "model"
@@ -1389,6 +1406,7 @@ def test_independent_mixed_stages_share_only_immutable_checkpoint_data(model, tm
         assert cap["persistent_bytes"] == sum(x[1] for x in (*immutable.values(), *states.values()) if x[0] == tier)
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
 def test_distinct_mixed_models_price_shared_pool_spill_and_refuse_conflicting_capacity(tmp_path):
     stages = []
     for name in ("lookup", "lookup.alt"):
@@ -1422,6 +1440,7 @@ def test_distinct_mixed_models_price_shared_pool_spill_and_refuse_conflicting_ca
     assert spilled["energy_j_per_rank"]["memory:hbm"] > 0
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
 def test_arrival_distribution_aggregates_nominal_work_and_withholds_slo(model, tmp_path, capsys, request):
     from random import Random
 
@@ -1550,6 +1569,7 @@ def test_arrival_distribution_aggregates_nominal_work_and_withholds_slo(model, t
     assert json.loads(output.read_text())["results"] == expected
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
 def test_exogenous_cohorts_reconcile_batch_and_request_units(model, tmp_path, capsys):
     from vlsr.cli import main
 
@@ -1654,6 +1674,7 @@ def test_routed_decode_accepts_equivalent_scalar_and_mix(model, context_policy):
         assert cohort["decode_trajectory"]["profile_count"] == 3
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
 @pytest.mark.parametrize("batching", ["static", "continuous"])
 def test_finished_rows_at_position_limit_use_legal_dummy_slots(model, batching):
     path = Path(model)
@@ -1711,6 +1732,7 @@ def test_finished_rows_at_position_limit_use_legal_dummy_slots(model, batching):
     assert cohort["padded_decode_positions"] == 3
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
 def test_serving_power_throttle_names_the_profile_and_effective_clock(model, tmp_path, capsys):
     from vlsr.cli import main
 
@@ -1778,6 +1800,8 @@ def test_refused_chunked_service_suppresses_latency_in_json_and_console(model, t
     assert "TTFT" not in console.out and "TPOT" not in console.out
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
+@pytest.mark.skipif(not accelforge_available(), reason="pinned AccelForge is unavailable")
 @pytest.mark.parametrize("context_policy", ["final", "growing"])
 def test_cohorts_share_checkpoint_tiers_and_price_calls_at_those_homes(model, context_policy):
     path = Path(model)
@@ -1819,6 +1843,7 @@ def test_cohorts_share_checkpoint_tiers_and_price_calls_at_those_homes(model, co
         assert point["results"][field] == pytest.approx(pinned["results"][field], rel=1e-12)
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
 def test_simulation_idle_reference_uses_admitted_width(model):
     cfg = _width_one_handoff(model)
     for row in cfg["stages"]:
@@ -1835,6 +1860,7 @@ def test_simulation_idle_reference_uses_admitted_width(model):
     assert all(set(widths) == {1} for widths in candidate["batch_width_counts_by_stage"].values())
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
 def test_repeated_linked_packages_keep_local_heat_and_installed_idle(model):
     cfg = _width_one_handoff(model)
     cfg["options"] = {"estimate_range": False}
@@ -1905,6 +1931,7 @@ def test_simulated_wire_uses_each_boards_own_power_budget(model):
     assert candidate["energy_j"] == pytest.approx(overlapped["energy_j"], rel=1e-12)
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
 @pytest.mark.parametrize("cached", [False, True])
 def test_unreachable_handoff_reserves_standby_only(model, cached, integration_mapper):
     path = Path(model)
@@ -1993,6 +2020,7 @@ def test_unreachable_handoff_reserves_standby_only(model, cached, integration_ma
         assert required > cap
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
 def test_simulation_charges_installed_idle_pool_without_admitting_its_route(model):
     cfg = _width_one_handoff(model, pool_hardware=_sram_hardware)
     cfg["pools"]["south"]["replicas"] = 3
@@ -2126,6 +2154,7 @@ def test_split_pool_power_checks_the_transport_boundary(model, tmp_path, capsys,
     assert diagnostic in capsys.readouterr().err
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
 def test_streamed_scalar_handoff_checks_coincident_board_power(model, tmp_path, capsys):
     from vlsr.cli import main
     from vlsr.fixed_plan import capture_product
@@ -2424,6 +2453,7 @@ def test_streamed_scalar_handoff_checks_coincident_board_power(model, tmp_path, 
         assert replay_active[field] == shared_nominal["transfers"][0][field]
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
 def test_scalar_and_one_class_width_two_use_the_same_batch_and_arrival_units(model, tmp_path, capsys):
     from vlsr.cli import main
 

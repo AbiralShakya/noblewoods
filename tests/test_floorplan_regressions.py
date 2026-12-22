@@ -10,8 +10,10 @@ from types import SimpleNamespace
 import pytest
 import yaml
 
+from vlsr.backends import hotspot
 from vlsr.cli import main
 from vlsr.ir import Access, Op, Tensor, Workload
+from vlsr.mappers.accelforge import accelforge_available
 from vlsr.run import save_workload
 from test_floorplan import EXAMPLES, box, hardware
 
@@ -95,6 +97,8 @@ def local_hardware():
     return raw
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
+@pytest.mark.skipif(not accelforge_available(), reason="pinned AccelForge is unavailable")
 @pytest.mark.usefixtures("hotspot_default")
 def test_workspace_same_die_sram_gap_in_decode_and_speculation(design, tiny):
     raw = local_hardware()
@@ -900,6 +904,7 @@ def test_kr4_installed_client_bridge_serving_readiness(design, tiny):
     assert slow_transfer["seconds_per_request"] > transfer["seconds_per_request"]
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
 @pytest.mark.usefixtures("hotspot_default")
 def test_serving_detour_matches_inspection_pricing_and_simulation(design, tiny):
     graph = serving_graph(tiny)
@@ -961,6 +966,7 @@ def test_placed_adapter_standby_covers_powered_replicas_and_stage_limits(design,
     assert rejected["results"]["tokens_per_s"] is None and "static power" in output
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
 @pytest.mark.usefixtures("hotspot_default")
 def test_simulated_adapter_watts_extend_into_idle_time(design, tiny):
     from vlsr.design import _hardware, _load_design_hardware
@@ -1082,6 +1088,7 @@ def test_serving_copy_clock_joules_use_the_population_denominator():
     assert row["energy_j_per_request"] == 10.0
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
 @pytest.mark.usefixtures("hotspot_default")
 def test_serving_copy_power_paces_adapter_visits_in_both_schedulers(design, tiny):
     def standby_watts(stage):
@@ -1142,6 +1149,7 @@ def test_serving_copy_power_paces_adapter_visits_in_both_schedulers(design, tiny
         check_published_simulation(nominal)["best"]["ttft"]["p50_s"])
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
 @pytest.mark.usefixtures("hotspot_default")
 def test_static_power_exclusion_reaches_placed_adapters_in_both_schedulers(design, tiny):
     graph = serving_graph(tiny)
@@ -1190,6 +1198,7 @@ def test_floorplan_export_diagnoses_graph_and_points_to_pool_inspection(design, 
     assert not path.exists()
 
 
+@pytest.mark.skipif(not accelforge_available(), reason="pinned AccelForge is unavailable")
 @pytest.mark.parametrize(("lanes", "waves"), [
     ((20, 16), ((56, 41),)),
     ((16, 20), ((8, 8), (8, 8), (8, 8), (1,))),
@@ -1300,6 +1309,7 @@ def test_fully_connected_collective_reconciles_heterogeneous_edges(design, tmp_p
     assert exchange["energy_j"] == pytest.approx(2 * chunk / 3 * 8e-12 * sum(edge["energy_pj_per_bit"] for edge in edges))
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
 @pytest.mark.usefixtures("hotspot_default")
 def test_simulation_bypasses_coincident_adapter(design, tiny):
     graph = serving_graph(tiny)

@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from assumed_boundary_check import check_assumed_boundary
+from vlsr.backends import hotspot
 from vlsr.design import evaluate_config
 from vlsr.expert_collectives import ExpertFabric
 from vlsr.expert_study import study_catalog
@@ -22,6 +23,8 @@ pytestmark = pytest.mark.usefixtures("board_test_transport", "hotspot_default")
 @pytest.mark.parametrize("path,enabled,serving", tuple(product(("wire", "memory"), (True, False), (False, True))))
 def test_certificate_requires_complete_active_paths(config, tmp_path, capsys, request, path, enabled, serving):
     if not enabled:
+        if not hotspot.available():
+            pytest.skip("HotSpot not installed")
         # The certified case needs complete inputs. With latency, the preset's open completion stays unknown.
         request.getfixturevalue("characterized_test_fabric")
     # Narrow activations and a fixed local route isolate controller completion.
@@ -204,6 +207,8 @@ def test_every_used_default_has_rate_and_efficiency_sensitivity(config, tmp_path
     from test_dram_energy_paths import _reference_dram_circuit
 
     if not enabled:
+        if not hotspot.available():
+            pytest.skip("HotSpot not installed")
         # Decided points need complete inputs. With latency the preset's open completion stages stay unknown.
         request.getfixturevalue("characterized_test_fabric")
 
@@ -357,6 +362,7 @@ def test_documented_weights_match_ordered_draws(config, expert_count, top_k, exp
             [1 - (1 - q)**workload["batch"] for q in inclusions])
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
 @pytest.mark.usefixtures("characterized_test_fabric")
 @pytest.mark.parametrize("context_range,width", [((7, 8, 9), 2), ((11, 12, 13, 14), 3)])
 def test_mix_profile_count_covers_every_context_and_admitted_width(config, context_range, width):

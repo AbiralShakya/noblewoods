@@ -61,6 +61,7 @@ def tagged_report(config):
 
 
 def test_clock_jumps_leave_a_budget_bound_cache_result_identical(tmp_path, monkeypatch, counter):
+    pytest.importorskip("numba", reason="numba is required for the native modulo replay")
     line = 64
     config = with_ordered_ops(tmp_path, [(offset * line // 2, 2 + offset % 3, line, "read") for offset in range(6)])
     config["hardware"]["tiers"][1]["cache"]["ways"] = 2

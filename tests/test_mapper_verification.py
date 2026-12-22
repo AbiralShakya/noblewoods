@@ -8,6 +8,7 @@ import pytest
 import yaml
 
 from model_fixtures import full_workload
+from vlsr.backends import hotspot
 from vlsr.design import evaluate_config
 from vlsr.evaluate import evaluate
 from vlsr.mappers.accelforge import accelforge_available
@@ -644,6 +645,7 @@ def test_sweep_console_identifies_verified_points_and_respects_quiet(thermal_map
     ]
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
 def test_mapper_rejection_preserves_fallback_details(capsys):
     from vlsr.cli import _print_mapper_check
 

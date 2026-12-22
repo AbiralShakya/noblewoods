@@ -11,6 +11,7 @@ from vlsr import cache_traffic
 from vlsr.cache_stream import Affine, Scan
 from vlsr.cache_tier import CacheGeometry
 from vlsr.design import _read_mapping, evaluate_config
+from vlsr.mappers.accelforge import accelforge_available
 
 from cache_reference import byte_reads, expand, replay
 
@@ -74,6 +75,7 @@ def test_warmup_only_allocation_address_changes_window_outcome(recorded):
         assert len(recorded) == 4
 
 
+@pytest.mark.skipif(not accelforge_available(), reason="pinned AccelForge is unavailable")
 @pytest.mark.parametrize("phase", ("decode", "prefill"))
 def test_joined_gated_projection_streams_each_weight_line_in_panel_order(tmp_path, recorded, monkeypatch, phase):
     apply = cache_traffic.CacheAccounting.apply

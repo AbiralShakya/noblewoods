@@ -10,6 +10,8 @@ import yaml
 
 from model_fixtures import full_workload
 from thermal_boundary import assert_assumed_boundary
+from vlsr.backends import hotspot
+from vlsr.mappers.accelforge import accelforge_available
 from vlsr.serving_thermal import REQUEST_ENERGY_GAP
 from vlsr.cli import main
 from vlsr.design import evaluate_config
@@ -105,6 +107,7 @@ def test_fixed_tensor_names_do_not_select_static_pages_or_expert_shards(tmp_path
     assert results[0] == results[1] == results[2]
 
 
+@pytest.mark.skipif(not accelforge_available(), reason="pinned AccelForge is unavailable")
 def test_routed_static_page_ledger_matches_console_per_pipeline_stage(model, tmp_path, capsys):
     model.write_text(json.dumps({**json.loads(model.read_text()), "hidden_size": 64,
                                 "num_attention_heads": 4, "num_key_value_heads": 2,
@@ -199,6 +202,7 @@ def test_routed_growth_reserves_a_common_kv_home_per_physical_stage(model, tmp_p
     assert "schedule.requests.context_policy" in error and "near" in error and "Traceback" not in error
 
 
+@pytest.mark.skipif(not accelforge_available(), reason="pinned AccelForge is unavailable")
 @pytest.mark.parametrize(("end", "paged"), [(262_144, True), (2_097_152, True), (2_097_152, False)])
 def test_online_decode_detail_covers_every_key_and_state_slot(model, end, paged):
     model.write_text(json.dumps({**json.loads(model.read_text()), "max_position_embeddings": end}))
@@ -269,6 +273,7 @@ def test_long_context_receipts_scope_the_cached_decode_examples(name, end):
     assert "chunk from the empty cache through terminal sampling" in content
 
 
+@pytest.mark.skipif(not accelforge_available(), reason="pinned AccelForge is unavailable")
 def test_static_pages_charge_only_touched_ranges_and_round_residency(model):
     placement = [{"class": "kv_cache", "levels": ["sram", "hbm"],
                   "kv_pages": {"page_tokens": 2, "near_bytes": 256}}]
@@ -292,6 +297,7 @@ def test_static_pages_charge_only_touched_ranges_and_round_residency(model):
         evaluate_config(config)
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
 def test_growing_context_sums_exact_decode_service_and_preserves_latency_milestone(model):
     options = {"estimate_range": False}
     config = {"pools": {"compute": {"hardware": SRAM_ONLY}},
@@ -350,6 +356,7 @@ def test_growing_context_sums_exact_decode_service_and_preserves_latency_milesto
     assert result["latency"]["slo_tokens_per_j"] == result["results"]["tokens_per_j"]
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
 @pytest.mark.parametrize("separate", [False, True])
 def test_chunked_serving_reports_terminal_prefill_then_remaining_intervals(model, separate):
     pools = {"front": {"hardware": SRAM_ONLY}}
@@ -423,6 +430,7 @@ def test_sampled_decode_reports_observed_sum_errors_and_unverified_coverage():
         assert check["signed_energy_error_j"] == pytest.approx(0)
 
 
+@pytest.mark.skipif(not accelforge_available(), reason="pinned AccelForge is unavailable")
 def test_dense_pages_require_explicit_exact_service_when_estimate_cannot_split(model):
     from vlsr.serving_context import decode_trajectory
 
@@ -551,6 +559,7 @@ def test_routed_transport_power_checks_receiving_rank(model):
                for stage in clocked["stage_constraints"] for warning in stage["constraints"]["warnings"])
 
 
+@pytest.mark.skipif(not accelforge_available(), reason="pinned AccelForge is unavailable")
 def test_growing_decode_brackets_every_known_page_transition(model, full_workload):
     prompt, count, page = 4, 65 if full_workload else 35, 8
     model.write_text(json.dumps({**json.loads(model.read_text()), "max_position_embeddings": prompt + count}))
@@ -759,7 +768,9 @@ def check_growing_pages(model, page_tokens, *, full_scale):
         assert trajectory["method"] == "exact"
 
 
-@pytest.mark.parametrize("page_tokens", [None, 2, 16])
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
+@pytest.mark.parametrize("page_tokens", [None, *(pytest.param(tokens, marks=pytest.mark.skipif(
+    not accelforge_available(), reason="pinned AccelForge is unavailable")) for tokens in (2, 16))])
 def test_growing_pages_reconcile_independent_exact_service_and_energy(model, page_tokens):
     check_growing_pages(model, page_tokens, full_scale=False)
 

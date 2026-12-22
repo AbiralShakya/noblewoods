@@ -10,6 +10,7 @@ from traceback import format_exc
 import pytest
 
 from thermal_boundary import assert_assumed_boundary
+from vlsr.backends import hotspot
 from vlsr.design import evaluate_config
 
 pytestmark = pytest.mark.usefixtures("board_test_transport", "hotspot_default")
@@ -426,6 +427,7 @@ def test_live_pipeline_profiles_hold_fixed_kv_across_widths(tmp_path, monkeypatc
     assert any(c["tpot"]["count"] > 0 for c in result["simulation"]["candidates"])
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
 @pytest.mark.usefixtures("placed_hotspot_grids")
 def test_unchecked_live_pipeline_keeps_nominal_slo_and_withholds_selection(tmp_path, monkeypatch):
     from vlsr import pipeline_design
