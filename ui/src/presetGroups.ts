@@ -7,7 +7,7 @@ export function modelGroups(models: ModelEntry[]): MenuGroup[] {
     value: m.id,
     label: m.name.replace(/\s*\(.*\)/, ""),
     sub: [m.kind, m.params_b != null ? `${m.params_b >= 10 ? Math.round(m.params_b) : m.params_b >= 1 ? Number(m.params_b.toFixed(1)) : m.params_b}B` : ""].filter(Boolean).join(" · "),
-    keywords: (m.aliases ?? []).join(" "),
+    keywords: [m.id, m.name, ...(m.aliases ?? [])].join(" "),
   });
   const featured = models.filter((m) => m.featured);
   if (!featured.length) return [{ label: "", options: models.map(option) }];

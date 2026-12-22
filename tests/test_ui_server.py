@@ -1085,3 +1085,106 @@ def test_shutdown_during_an_evaluation_does_not_deadlock(monkeypatch):
     stop.start()
     stop.join(timeout=10)
     assert not stop.is_alive() and engine.cached("k:00") == {"feasible": True}
+
+
+# ---- discovery file (~/.vlsr/ui_server.json) ---------------------------------------------------------------------
+SERVE = """
+import sys
+from fastapi import FastAPI
+from vlsr import ui_server
+ui_server.create_app = lambda **options: FastAPI()       # the real main() and uvicorn, without the engine
+sys.exit(ui_server.main(["--no-browser", "--port", sys.argv[1]]))
+"""
+
+
+@pytest.fixture
+def serve(tmp_path):
+    """Start a workbench process whose home directory is ``tmp_path``; returns it once its port answers."""
+    import os
+    import socket
+    import subprocess
+    import sys
+    import time
+
+    started = []
+
+    def start(**env):
+        with socket.socket() as free:
+            free.bind(("127.0.0.1", 0))
+            port = free.getsockname()[1]
+        process = subprocess.Popen([sys.executable, "-c", SERVE, str(port)], stdout=subprocess.PIPE,
+                                   stderr=subprocess.STDOUT, text=True,
+                                   env={**os.environ, "HOME": str(tmp_path), "PYTHONPATH": str(ui_engine.repo_root()),
+                                        "PYTHONUNBUFFERED": "1", "VLSR_NO_DISCOVERY": "", "VLSR_HOSTED": "", **env})
+        started.append(process)
+        deadline = time.monotonic() + 60
+        while True:
+            try:
+                socket.create_connection(("127.0.0.1", port), timeout=1).close()
+                return process, port
+            except OSError:
+                assert process.poll() is None and time.monotonic() < deadline, process.communicate()[0]
+                time.sleep(0.05)
+    yield start
+    for process in started:
+        if process.poll() is None:
+            process.kill()
+        process.communicate()
+
+
+@pytest.mark.skipif(__import__("os").name != "posix", reason="POSIX signals")
+@pytest.mark.parametrize("name, code", [("SIGTERM", -15), ("SIGINT", 0)])
+def test_discovery_file_is_removed_when_the_server_is_stopped(serve, tmp_path, name, code):
+    import signal
+
+    path = tmp_path / ".vlsr" / "ui_server.json"
+    process, port = serve()
+    assert json.loads(path.read_text()) == {"url": f"http://127.0.0.1:{port}", "pid": process.pid}
+    process.send_signal(getattr(signal, name))
+    assert process.wait(30) == code         # SIGTERM still ends the process as a signal, for whatever supervises it
+    assert not list(path.parent.iterdir())
+
+
+@pytest.mark.skipif(__import__("os").name != "posix", reason="POSIX signals")
+def test_a_second_server_leaves_a_live_one_discoverable(serve, tmp_path):
+    path = tmp_path / ".vlsr" / "ui_server.json"
+    first, port = serve()
+    announced = path.read_text()
+    second, other_port = serve()
+    assert path.read_text() == announced
+    second.terminate()
+    output = second.communicate(timeout=30)[0]
+    assert path.read_text() == announced        # not the second server's to remove
+    assert f"http://127.0.0.1:{port}" in output and f"VLSR_UI_URL=http://127.0.0.1:{other_port}" in output
+    first.kill()                                # no chance to clean up: the next server takes the file over
+    first.wait(30)
+    assert path.read_text() == announced
+    third, port = serve()
+    assert json.loads(path.read_text()) == {"url": f"http://127.0.0.1:{port}", "pid": third.pid}
+
+
+def test_no_discovery_writes_nothing(serve, tmp_path):
+    serve(VLSR_NO_DISCOVERY="1")
+    assert not (tmp_path / ".vlsr").exists()
+
+
+def test_a_recycled_pid_does_not_hold_the_discovery_file(tmp_path, monkeypatch):
+    import os
+    import socket
+
+    path = tmp_path / "ui_server.json"
+    with socket.socket() as server:
+        server.bind(("127.0.0.1", 0))
+        server.listen()
+        record = {"url": f"http://127.0.0.1:{server.getsockname()[1]}", "pid": os.getppid()}
+        path.write_text(json.dumps(record))
+        os.utime(path, (0, 0))
+        assert ui_server._live_server(path) == record
+    assert ui_server._live_server(path) is None             # the process lives, but nothing serves that port
+    for text in ("", "[]", '{"pid": "x"}', '{"pid": 1, "url": 5}', '{"pid": -1, "url": "http://127.0.0.1:1"}'):
+        path.write_text(text)
+        assert ui_server._live_server(path) is None
+    url = "http://127.0.0.1:1"
+    assert ui_server._claim_discovery(path, url) is None and json.loads(path.read_text())["pid"] == os.getpid()
+    ui_server._release_discovery(path)
+    assert not path.exists()

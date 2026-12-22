@@ -10,6 +10,7 @@ Environment:
   VLSR_REQUEST_TIMEOUT_S hosted per-request limit in seconds (default 120)
   VLSR_WORKERS           evaluation worker processes (default min(12, cores - 1))
   VLSR_PRESETS_DIR       where local presets are saved (default ~/.vlsr/presets)
+  VLSR_NO_DISCOVERY      1 leaves ~/.vlsr/ui_server.json alone, so CLI and MCP commands do not find this server
   VLSR_CORS_ORIGINS      comma-separated extra origins allowed to call the API (a dev server)
   OPENAI_API_KEY / ANTHROPIC_API_KEY / GOOGLE_API_KEY  optional language-model keys for the prompt and extractors
 """
@@ -24,8 +25,9 @@ import yaml
 import os
 import re
 import shutil
+import signal
 import time
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager, nullcontext
 from contextvars import ContextVar
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -1226,6 +1228,98 @@ async def _validate_extraction(state: State, result: Dict[str, Any]) -> Dict[str
 app = create_app(warm=True)
 
 
+# ----------------------------------------------------------------------------------------------------------------
+# Discovery file: where the CLI and the MCP server find the running workbench
+# ----------------------------------------------------------------------------------------------------------------
+
+DISCOVERY_STARTUP_S = 120       # a server announces itself before its port opens
+
+
+def _discovery_file() -> Path:
+    return Path.home() / ".vlsr" / "ui_server.json"
+
+
+def _live_server(path: Path) -> Optional[Dict[str, Any]]:
+    """The other server that ``path`` names, if it still runs. The process must exist and, once it has had time to
+    start, its port must answer: after a crash or a reboot the recorded pid can belong to an unrelated process."""
+    import socket
+    from urllib.parse import urlsplit
+
+    try:
+        info = json.loads(path.read_text(encoding="utf-8"))
+        pid, address = int(info["pid"]), urlsplit(info["url"])
+        host, port, age = address.hostname, address.port, time.time() - path.stat().st_mtime
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
+    if pid <= 0 or pid == os.getpid() or not host or not port:
+        return None
+    if os.name == "posix":      # elsewhere os.kill would end the process
+        try:
+            os.kill(pid, 0)
+        except (ProcessLookupError, OverflowError):
+            return None
+        except PermissionError:
+            pass
+        if 0 <= age < DISCOVERY_STARTUP_S:
+            return info
+    try:
+        with socket.create_connection((host, port), timeout=1):
+            return info
+    except OSError:
+        return None
+
+
+def _claim_discovery(path: Path, url: str) -> Optional[Dict[str, Any]]:
+    """Record this server in ``path``, unless another live one is recorded there: that one is returned instead."""
+    from vlsr.rack import _sole_writer, write_atomic
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with _sole_writer(path.parent):     # two servers starting together: one of them wins
+        other = _live_server(path)
+        if other is None:
+            write_atomic(path, json.dumps({"url": url, "pid": os.getpid()}))
+        return other
+
+
+def _release_discovery(path: Path) -> None:
+    """Remove ``path`` if it names this process. It takes no lock, so a signal handler can call it."""
+    try:
+        if json.loads(path.read_text(encoding="utf-8")).get("pid") == os.getpid():
+            path.unlink()
+    except (OSError, ValueError, AttributeError):
+        pass
+
+
+@contextmanager
+def _discoverable(url: str):
+    """Announce this server for as long as the block runs, through a normal exit, an error, Ctrl-C or SIGTERM."""
+    path = _discovery_file()
+    previous = None
+
+    def on_sigterm(signum, frame):
+        # uvicorn shuts down first, then raises the signal again under the handler it found: this one.
+        _release_discovery(path)
+        signal.signal(signum, previous if previous is not None else signal.SIG_DFL)
+        signal.raise_signal(signum)
+
+    handled = _threading.current_thread() is _threading.main_thread()
+    if handled:
+        previous = signal.signal(signal.SIGTERM, on_sigterm)
+    try:
+        try:
+            other = _claim_discovery(path, url)
+            if other:
+                print(f"Another workbench is running at {other['url']}; CLI and MCP commands keep going there. "
+                      f"Set VLSR_UI_URL={url} to send them here.")
+        except OSError:
+            pass        # an unwritable home directory: the server runs, undiscovered
+        yield
+    finally:
+        _release_discovery(path)
+        if handled:
+            signal.signal(signal.SIGTERM, previous if previous is not None else signal.SIG_DFL)
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(prog=f"{CLI_NAME} ui", description="Run the workbench in a browser")
     parser.add_argument("--host", default=os.environ.get("VLSR_HOST", "127.0.0.1"))
@@ -1248,23 +1342,9 @@ def main(argv: Optional[List[str]] = None) -> int:
 
         threading.Timer(1.5, lambda: webbrowser.open(url)).start()
     print(f"VLSR workbench at {url}")
-    discovery = None
-    if not args.hosted:
-        try:
-            disco_dir = Path.home() / ".vlsr"
-            disco_dir.mkdir(parents=True, exist_ok=True)
-            discovery = disco_dir / "ui_server.json"
-            discovery.write_text(json.dumps({"url": f"http://127.0.0.1:{args.port}", "pid": os.getpid()}))
-        except Exception:
-            discovery = None
-    uvicorn.run(application, host=args.host, port=args.port, log_level="info")
-    if discovery and discovery.is_file():
-        try:
-            info = json.loads(discovery.read_text())
-            if info.get("pid") == os.getpid():
-                discovery.unlink()
-        except Exception:
-            pass
+    private = args.hosted or os.environ.get("VLSR_NO_DISCOVERY", "").strip().lower() not in ("", "0", "false", "no")
+    with nullcontext() if private else _discoverable(f"http://127.0.0.1:{args.port}"):
+        uvicorn.run(application, host=args.host, port=args.port, log_level="info")
     return 0
 
 

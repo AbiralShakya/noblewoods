@@ -388,6 +388,8 @@ export interface CanvasIntent {
   error?: string;
   /** Only workload settings, so it can apply to one design. */
   workloadOnly?: boolean;
+  /** Designs the prompt runs on ("llama 70b on b200") without asking to compare, add, keep or remove them. */
+  runsOn?: string[];
   pinMetrics?: MetricId[];
   customFormula?: MetricDef;
   setYAxis?: MetricId;
@@ -406,6 +408,8 @@ export interface CanvasIntent {
 /** Current canvas state, used to describe what a prompt actually changes. */
 export interface CanvasState {
   chips: string[];
+  /** The design on screen, when the prompt is read for one design: naming it says nothing new. */
+  design?: string;
   model?: string;
   phase?: string;
   context?: number;
@@ -461,6 +465,9 @@ const CONCEPT_TERMS: Array<{ re: RegExp; label: string; covers: string[] }> = [
 function chipName(id: string, presets: HardwarePreset[]): string {
   return presets.find((p) => p.id === id)?.name || id;
 }
+
+const referenceOnly = (p: HardwarePreset) =>
+  `${p.aliases?.[0] ?? p.name} is reference-only: ${p.compatibility_note ?? "not characterized"}`;
 
 function plural(n: number, word: string): string {
   return `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -559,7 +566,18 @@ export function parseCanvasIntent(
 
   const isRemove = /\b(remove|drop|hide|without|exclude)\b/i.test(q);
   const isOnly = /\b(only|just)\b/i.test(q) && matchedChips.length >= 1;
-  const isAdd = /\b(add|throw in|include|also|compare|vs\.?|versus|against|plus|with)\b/i.test(q);
+  const asksToAdd = /\b(add|throw in|include|also|compare|vs\.?|versus|against|plus)\b/i.test(q);
+  const isAdd = asksToAdd || /\bwith\b/i.test(q);
+  const runsOn = matchedChips.length > 0 && !isRemove && !isOnly && !asksToAdd;
+  if (runsOn) {
+    // Number formats are the compiler's: the comparison has none to set.
+    if (/\b(?:int|fp|bf)\d+\b|\bquanti[sz]/i.test(q)) return { handled: false, runsOn: matchedChips };
+    if (matchedChips.every((c) => c === current?.design)) matchedChips.length = 0;
+    else intent.runsOn = [...matchedChips];
+  }
+  if (unavailable.length && !matchedChips.length && !runsOn && !isRemove && !asksToAdd) {
+    return { handled: true, error: `Nothing changed: ${unavailable.map(referenceOnly).join("; ")}.` };
+  }
 
   // Track whether anything would actually change on a known canvas.
   let changes = 0;
@@ -583,9 +601,11 @@ export function parseCanvasIntent(
       intent.handled = true;
       if (!current || current.chips.join(",") !== matchedChips.join(",")) changes++;
       notes.push(`Focused on ${plural(matchedChips.length, "design")}`);
-    } else if (isAdd) {
+    } else {
+      // A design named without a verb joins the comparison next to whatever else the prompt sets. Alone, it is left
+      // to the compiler (see the end).
       intent.addChips = matchedChips;
-      intent.handled = true;
+      if (isAdd) intent.handled = true;
       if (current) {
         const netAdd = matchedChips.filter((c) => !onCanvas(c));
         const already = matchedChips.filter(onCanvas);
@@ -666,10 +686,11 @@ export function parseCanvasIntent(
   }
 
   // Named chips that cannot be evaluated are said, not dropped.
-  if (unavailable.length && (isAdd || isOnly)) {
-    for (const p of unavailable) notes.push(`${p.aliases?.[0] ?? p.name} is reference-only: ${p.compatibility_note ?? "not characterized"}`);
+  if (unavailable.length && !isRemove) {
+    notes.push(...unavailable.map(referenceOnly));
     intent.handled = true;
   }
+  if (!intent.handled) return { handled: false, ...(unmatched.length ? { unmatched } : {}), ...(intent.runsOn ? { runsOn: intent.runsOn } : {}) };
   const wide = matchedChips.length || unavailable.length || matchedMetrics.length || lens;
   intent.workloadOnly = intent.handled && !wide;
 
