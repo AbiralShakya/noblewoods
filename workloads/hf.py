@@ -1446,6 +1446,13 @@ class HubCacheMiss(FileNotFoundError):
     """A Hub file or revision needed offline is absent from every local cache."""
 
 
+class HubUnreachable(urllib.error.URLError):
+    """No network path to the Hub, and the model config is in no local cache."""
+
+    def __str__(self) -> str:
+        return str(self.reason)
+
+
 def hub_offline() -> bool:
     """Hugging Face's own switch: HF_HUB_OFFLINE=1 forbids every Hub request."""
     return os.environ.get("HF_HUB_OFFLINE", "").strip().lower() in {"1", "true", "yes", "on"}
@@ -1467,7 +1474,21 @@ def _hf_cache(repo_id: str) -> Path:
 def _prefetch_hint(repo_id: str, revision: str) -> str:
     return (f"prefetch it by running the same command once with network access and the same VLSR_HF_CACHE "
             f"(default ~/.cache/vlsr/hf; use a shared filesystem path for compute nodes). That run records "
-            f"{repo_id}@{revision} and the files the revision lacks, so offline runs give identical results")
+            f"{repo_id}@{revision} and the files the revision lacks, so offline runs give identical results"
+            + _bundled_hint(repo_id))
+
+
+def _bundled_hint(repo_id: str) -> str:
+    """Name the copy of this model's config that ships with VLSR. It is offered, not substituted: the revision asked
+    for may differ from the bundled commit."""
+    from vlsr import bundled
+    from vlsr._resources import resource_path
+
+    row = bundled.model_for_repo(repo_id)
+    if row is None:
+        return ""
+    return (f". VLSR ships this model's config at commit {row['revision'][:12]}, which needs no network: give "
+            f"{row['id']} on the command line, or {resource_path(row['path'])} in a YAML")
 
 
 def _hub_fetch(repo_id: str, filename: str, revision: str) -> Optional[Path]:
@@ -1660,7 +1681,13 @@ def load_config(source: str, revision: Optional[str] = None, *, strict: bool = F
             raise FileNotFoundError(f"{src!r} is neither a file, a directory, nor an HF repo id 'org/name'")
         sha, why = _resolve_revision(src, revision)
         rev = sha or revision or "main"
-        fetched = _hub_fetch(src, "config.json", rev)
+        try:
+            fetched = _hub_fetch(src, "config.json", rev)
+        except (urllib.error.URLError, ConnectionError, TimeoutError) as e:
+            if isinstance(e, urllib.error.HTTPError):
+                raise
+            raise HubUnreachable(f"cannot reach huggingface.co for {src} ({getattr(e, 'reason', None) or e})"
+                                 + _bundled_hint(src)) from e
         if fetched is None:
             raise FileNotFoundError(f"{src}@{rev} has no config.json")
         qp = _hub_fetch(src, "hf_quant_config.json", rev)

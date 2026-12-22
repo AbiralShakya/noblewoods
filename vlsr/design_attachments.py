@@ -114,9 +114,9 @@ def pdn_option(kind, pitch_um, field):
         pd = pt.physics().get("technologies", {}).get(key, {}).get("power_delivery") or {}
         row = (pd.get("value") or {}).get("row")
         if row is None:
+            basis = pd.get("basis", "not derived: run physical/packaging/link_spice.py --pdn-only")
             raise ValueError(f"{field}: package technology {key} has no feasible static power-delivery share at its "
-                             f"{pitch_um:g} µm contact pitch ({pd.get('basis', 'not derived: run physical/packaging/'
-                             'link_spice.py --pdn-only')})")
+                             f"{pitch_um:g} µm contact pitch ({basis})")
         if row["kind"] == want:
             return row
     data = _pdn_options()

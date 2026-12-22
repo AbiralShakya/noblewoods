@@ -106,12 +106,13 @@ def _hide_modules(monkeypatch, *hidden):
 def test_ui_without_the_extra_prints_the_install_hint(monkeypatch):
     _hide_modules(monkeypatch, "fastapi")
     rc, out, err = run_cli("ui", "--no-browser")
-    assert rc == 1 and out == ""
+    assert rc == 2 and out == ""
     assert 'pip install "vlsr[ui]"' in err and "fastapi" in err
 
 
-def test_ui_launches_uvicorn_on_the_app(monkeypatch):
+def test_ui_launches_uvicorn_on_the_app(monkeypatch, tmp_path):
     pytest.importorskip("uvicorn")
+    monkeypatch.setenv("HOME", str(tmp_path))       # the server announces itself in ~/.vlsr
     import uvicorn
 
     real = importlib.util.find_spec
@@ -148,7 +149,7 @@ def test_ui_without_the_interface_module_says_so(monkeypatch):
 def test_mcp_without_the_extra_prints_the_install_hint(monkeypatch):
     _hide_modules(monkeypatch, "mcp")
     rc, out, err = run_cli("mcp")
-    assert rc == 1 and out == ""
+    assert rc == 2 and out == ""
     assert 'pip install "vlsr[mcp]"' in err
 
 

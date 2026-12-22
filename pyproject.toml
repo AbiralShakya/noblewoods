@@ -15,15 +15,16 @@ dependencies = [
     "numpy>=2.2",
     "pyyaml>=6.0",
     "joblib>=1.4",
-    "numba>=0.61",
+    "numba>=0.61.2",      # the first release that accepts numpy 2.2
     "matplotlib>=3.9",
 ]
 
 [project.optional-dependencies]
 # AccelForge (the contraction mapper) and its hwcomponents need Python 3.12+. Without them the analytic mapper is
 # used; designs that name the AccelForge mapper explicitly report it as unavailable.
-# PyPI rejects metadata with a direct Git reference, so a PyPI upload must leave this extra out and drop it from
-# "all" until AccelForge publishes a release the mapper accepts (docs/backends/ACCELFORGE.md).
+# PyPI rejects metadata with a direct Git reference. Until AccelForge publishes a release the mapper accepts
+# (docs/backends/ACCELFORGE.md), a build for PyPI must delete this extra and its name in "all"; every other
+# requirement here is one PyPI accepts (tests/test_install_and_packaging.py checks that).
 mapping = [
     "accelforge @ git+https://github.com/Accelergy-Project/accelforge@67189abac43f7545203b198950a4090445b2638b ; python_version >= '3.12'",
     "hwcomponents>=1.0.114 ; python_version >= '3.12'",
@@ -31,7 +32,7 @@ mapping = [
 # Local web interface and hosted workbench (vlsr ui).
 ui = ["fastapi>=0.115", "uvicorn>=0.30", "python-multipart>=0.0.9", "httpx>=0.27", "pypdf>=5"]
 # Model Context Protocol server over stdio (vlsr mcp).
-mcp = ["mcp>=1.2"]
+mcp = ["mcp>=1.23"]     # earlier releases do not import beside the current pydantic
 all = ["vlsr[mapping,ui,mcp]"]
 docs = ["jinja2>=3.1", "markdown-it-py>=3", "mdit-py-plugins>=0.4", "mdurl>=0.1"]
 notebook = ["jupyter>=1.0", "matplotlib>=3.9"]
@@ -45,7 +46,7 @@ testpaths = ["tests"]
 pythonpath = ["tests"]
 
 [tool.setuptools.packages.find]
-include = ["vlsr*", "silicon*", "arch*", "workloads*"]
+include = ["vlsr", "vlsr.*", "silicon", "silicon.*", "workloads", "workloads.*"]
 
 [tool.setuptools.package-data]
 vlsr = ["presets/**/*.yaml", "mappers/*.yaml", "circuit_library.json", "constants_registry.json", "chipspec/data/*.json", "chipspec/bases/*.yaml", "backends/ramulator_data/**/*.json", "backends/astrasim_data/*.json", "ui_static/**/*"]

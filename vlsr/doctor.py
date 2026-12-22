@@ -145,7 +145,8 @@ def check_hotspot() -> Check:
         return Check("HotSpot", OPTIONAL, f"VLSR_HOTSPOT={stated} is not usable ({_hotspot_problem()}); {fallback}",
                      "point VLSR_HOTSPOT at PREFIX/bin/hotspot of a third_party/hotspot/install.sh build, or unset it")
     return Check("HotSpot", OPTIONAL, f"not installed; {fallback}",
-                 "third_party/hotspot/install.sh, then set VLSR_HOTSPOT to the binary")
+                 "in a source checkout on Ubuntu 24.04, run third_party/hotspot/install.sh, then set VLSR_HOTSPOT to "
+                 "the binary; or use the full Docker image")
 
 
 def _hotspot_problem() -> Optional[str]:
@@ -201,6 +202,23 @@ def check_ngspice() -> Check:
     return Check("ngspice", OK, f"{version}; {openroad}")
 
 
+# What ``vlsr ui`` cannot start without: each distribution and the modules that provide it (python-multipart, which the
+# upload routes need, renamed its module in 0.0.13).
+UI_MODULES = {"fastapi": ("fastapi",), "uvicorn": ("uvicorn",), "python-multipart": ("python_multipart", "multipart")}
+
+
+def missing_ui_modules() -> List[str]:
+    return [name for name, modules in UI_MODULES.items()
+            if all(importlib.util.find_spec(module) is None for module in modules)]
+
+
+def check_web_interface() -> Check:
+    if missing := missing_ui_modules():
+        return Check("Web interface", OPTIONAL, f"vlsr ui unavailable (missing {', '.join(missing)})",
+                     'pip install "vlsr[ui]"')
+    return Check("Web interface", OK, "vlsr ui available")
+
+
 def _extra(name: str, modules: Sequence[str], extra: str, purpose: str) -> Callable[[], Check]:
     def check() -> Check:
         missing = [module for module in modules if importlib.util.find_spec(module) is None]
@@ -213,7 +231,7 @@ def _extra(name: str, modules: Sequence[str], extra: str, purpose: str) -> Calla
 
 CHECKS: List[Callable[[], Check]] = [
     check_python, check_core, check_packaged_data, check_hotspot, check_accelforge, check_ramulator, check_ngspice,
-    _extra("Web interface", ("fastapi", "uvicorn"), "ui", "vlsr ui"),
+    check_web_interface,
     _extra("MCP server", ("mcp",), "mcp", "vlsr mcp"),
 ]
 
@@ -238,6 +256,8 @@ def format_table(results: Sequence[Check]) -> str:
             lines.append(f"  {'':<{width}}  {'':<8}  to add: {result.hint}")
     failed = sum(result.status == FAIL for result in results)
     lines.append("")
+    if optional := sum(result.status == OPTIONAL for result in results):
+        lines.append(f"{optional} optional item(s) not installed; add one only if you want what it provides.")
     lines.append("Core evaluator ready." if not failed else f"{failed} check(s) failed: the core evaluator cannot run.")
     return "\n".join(lines)
 
