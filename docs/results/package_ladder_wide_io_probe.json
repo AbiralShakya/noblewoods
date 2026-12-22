@@ -1,0 +1,117 @@
+{
+ "largest_accepted": {
+  "nw45": 0.235,
+  "f45": 0.245
+ },
+ "grid": 0.005,
+ "trials": {
+  "nw45": [
+   [
+    0.005,
+    true,
+    null
+   ],
+   [
+    1.0,
+    false,
+    "ValueError: logic needs 1338.1 mm\u00b2 for compute, SRAM, controllers and routing, only 840.0 mm\u00b2 available (logic 462.9, on-die tiers 220.5, PHY landing 0.0, controllers 654.7, additional PHY 0.0, decap 0.0 mm\u00b2)"
+   ],
+   [
+    0.5,
+    false,
+    "ValueError: logic needs 1010.8 mm\u00b2 for compute, SRAM, controllers and routing, only 840.0 mm\u00b2 available (logic 462.9, on-die tiers 220.5, PHY landing 0.0, controllers 327.3, additional PHY 0.0, decap 0.0 mm\u00b2)"
+   ],
+   [
+    0.25,
+    false,
+    "ValueError: logic needs 847.1 mm\u00b2 for compute, SRAM, controllers and routing, only 840.0 mm\u00b2 available (logic 462.9, on-die tiers 220.5, PHY landing 0.0, controllers 163.7, additional PHY 0.0, decap 0.0 mm\u00b2)"
+   ],
+   [
+    0.13,
+    true,
+    null
+   ],
+   [
+    0.19,
+    true,
+    null
+   ],
+   [
+    0.22,
+    true,
+    null
+   ],
+   [
+    0.235,
+    true,
+    null
+   ],
+   [
+    0.24,
+    false,
+    "ValueError: logic needs 841.1 mm\u00b2 for compute, SRAM, controllers and routing, only 840.0 mm\u00b2 available (logic 462.9, on-die tiers 220.5, PHY landing 0.0, controllers 157.6, additional PHY 0.0, decap 0.0 mm\u00b2)"
+   ]
+  ],
+  "f45": [
+   [
+    0.005,
+    true,
+    null
+   ],
+   [
+    1.0,
+    false,
+    "ValueError: logic needs 1333.0 mm\u00b2 for compute, SRAM, controllers and routing, only 840.0 mm\u00b2 available (logic 458.6, on-die tiers 220.5, PHY landing 0.0, controllers 653.9, additional PHY 0.0, decap 0.0 mm\u00b2)"
+   ],
+   [
+    0.5,
+    false,
+    "ValueError: logic needs 1005.7 mm\u00b2 for compute, SRAM, controllers and routing, only 840.0 mm\u00b2 available (logic 458.6, on-die tiers 220.5, PHY landing 0.0, controllers 326.6, additional PHY 0.0, decap 0.0 mm\u00b2)"
+   ],
+   [
+    0.25,
+    false,
+    "ValueError: logic needs 842.0 mm\u00b2 for compute, SRAM, controllers and routing, only 840.0 mm\u00b2 available (logic 458.6, on-die tiers 220.5, PHY landing 0.0, controllers 162.9, additional PHY 0.0, decap 0.0 mm\u00b2)"
+   ],
+   [
+    0.13,
+    true,
+    null
+   ],
+   [
+    0.19,
+    true,
+    null
+   ],
+   [
+    0.22,
+    true,
+    null
+   ],
+   [
+    0.235,
+    true,
+    null
+   ],
+   [
+    0.24,
+    true,
+    null
+   ],
+   [
+    0.245,
+    true,
+    null
+   ]
+  ]
+ },
+ "wide_io_inputs": {
+  "lane_rate_gbps": 8,
+  "core_bandwidth": "8.192TB/s",
+  "source": "Package ladder rung 4: the signal fraction is the largest the logic die's area check accepts (tools/package_ladder.py probe-wide-io).",
+  "assumptions": {
+   "core_bandwidth": "SMLA ~4x multi-layer access on the 2.048 TB/s HBM4 core (Lee et al., ACM TACO 12(4) 2015): an extrapolation, not a built part.",
+   "signal_fraction": "The largest value on a 0.005 grid that the die-area check accepts."
+  }
+ }
+}

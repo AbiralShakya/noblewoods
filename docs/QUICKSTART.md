@@ -1,8 +1,11 @@
 # Quickstart: a model on a chip spec
 
-The README covers installation, presets, the workbench and the MCP server. This page takes one model and one chip spec
-through the commands that ask where a step's time and energy go. Run it from a source checkout, where `examples/chips`
-holds the [chip catalog](../examples/chips/README.md).
+One model and one chip spec, through the commands that show where a step's time and energy go. Installation, presets,
+the workbench and the MCP server are in the [README](../README.md). Run these commands from a source checkout, where
+`examples/chips` holds the [chip catalog](../examples/chips/README.md).
+
+Outputs were recorded with AccelForge installed, at engine behaviour version 6. A run with the analytic mapper or a
+later engine will differ.
 
 ## 1. Check the setup
 
@@ -13,38 +16,36 @@ vlsr doctor            # --json for scripts
 Each line is `ok`, `optional` (absent, and what happens without it), `warn` (one feature is unavailable) or `fail`
 (the evaluator cannot run), with the command that adds what is missing. Two optional tools change numbers:
 
-* **AccelForge** is the contraction mapper (`pip install "vlsr[mapping]"`, Python 3.12+). Without it a run uses the
-  analytic mapper and says so in its diagnostics.
-* **HotSpot** solves the temperatures (`third_party/hotspot/install.sh`, then set `VLSR_HOTSPOT` to the binary).
-  Without it, run chip specs in fast mode.
+- **AccelForge** is the contraction mapper (`pip install "vlsr[mapping]"`, Python 3.12+). Without it a run uses the
+  analytic mapper.
+- **HotSpot** solves the temperatures (`third_party/hotspot/install.sh` on Ubuntu 24.04, then set `VLSR_HOTSPOT` to the
+  binary, or use the `full` Docker image). Without it, run chip specs in fast mode.
 
 ngspice and OpenROAD are needed only to re-characterize circuits and routed blocks.
 
 ## 2. Fast mode or full physics
 
-| | fast mode | full physics |
+| | Fast mode | Full physics |
 |---|---|---|
-| how | `thermal: {mode: fixed, junction_c: 25}` in the chip spec, as in `examples/chips/nw45_final_fast.yaml` | the default, as in `examples/chips/nw45_final.yaml` |
-| thermal | every die held at 25 C; leakage, SRAM and logic energy and DRAM refresh priced there | HotSpot coupled solve: junction temperatures, temperature-dependent leakage and refresh, the junction limit |
-| recorded time per point | 26 to 37 s | about 9 min |
+| how | `thermal: {mode: fixed, junction_c: 25}` in the chip spec | the default |
+| example | `examples/chips/nw45_final_fast.yaml` | `examples/chips/nw45_final_general.yaml` (same chip) |
+| thermal | every die held at 25 °C; leakage, SRAM and logic energy and DRAM refresh priced there | HotSpot coupled solve: junction temperatures, temperature-dependent leakage and refresh, the junction limit |
+| time per point | under a minute on a laptop | about 10 minutes |
 | needs HotSpot | no | yes |
 | use it for | exploring designs and sweeps | numbers you quote, anything near a thermal limit, stacked packages |
 
-On `nw45_final` at batch 1 the two agreed to 0.3 % in J/token, because nothing throttles. On hot packages (HBM stacked
-on logic, wide I/O, four chips under one cooler) they differ, and only full physics can refuse a point.
-
-The times and outputs on this page were recorded on Dec 20, 2026 on a laptop, with AccelForge and HotSpot installed and
-the engine at behaviour version 3. Yours will differ with another mapper or a later engine.
+On this chip at batch 1 the two agree to 0.3 % in J/token, because nothing throttles. On hot packages (HBM stacked on
+logic, wide I/O, four chips under one cooler) they differ, and only full physics can refuse a point.
 
 ## 3. Run one point
 
 ```
 $ vlsr run examples/chips/qwen4_35b_a3b_config.json examples/chips/nw45_final_fast.yaml --batch 1 --context 4096 --exact
-b1 n4096: 142.88 tok/s, 0.5458 J/token
+b1 n4096: 142.88 tok/s, 0.5457 J/token
 ```
 
-`--exact` runs the simulator at exactly the points asked. Without it, `vlsr run` fills a batch by context grid from a
-few cached simulator runs and writes a design card ([FIRST_ANSWER.md](FIRST_ANSWER.md)).
+`--exact` runs the simulator at exactly the points asked. Without it, `vlsr run MODEL CHIP` fills a batch-by-context
+grid from a few cached simulator runs and writes a design card ([FIRST_ANSWER.md](FIRST_ANSWER.md)).
 
 ## 4. Roofline: where the step goes
 
@@ -52,31 +53,37 @@ few cached simulator runs and writes a design card ([FIRST_ANSWER.md](FIRST_ANSW
 vlsr roofline examples/chips/qwen4_35b_a3b_config.json examples/chips/nw45_final_fast.yaml --batch 1 --ctx 4096
 ```
 
-One row per boundary the data crosses, from the local SRAM out to the HBM, and one per compute unit: bytes, bandwidth,
-energy per bit, the time and energy floors, and what the engine charged. The summary names the boundary with the largest
-floor and the one that bound the most step time. `--json` prints the report as JSON
-([roofline_schema.md](roofline_schema.md)). Complete outputs for two chips are in
-[examples/roofline_vlsr](examples/roofline_vlsr/README.md).
+The report has one row per boundary the data crosses, from the local SRAM out to the HBM, and one per compute unit:
+bytes, bandwidth, energy per bit, the time and energy floors, and what the engine charged. The summary names the
+boundary with the largest floor and the one that bound the most step time. Here both are the vector unit:
 
-`--chips N` with `--topology`, `--strategy` and `--algorithm` splits the step over N chips and adds the network rows.
+```
+floor-limited by: compute:vpu (3.658 ms: the largest whole-step bytes/bandwidth or FLOPs/peak floor)
+time-bound by: compute:vpu (4.009 ms of the step's operations are bound there, 63 % ahead of the next)
+step 6.999 ms, 545.71 mJ; gap to the floor 3.341 ms; energy floor 517.02 mJ
+```
+
+`--json` prints the report as JSON ([roofline_schema.md](roofline_schema.md)). Complete outputs for two chips are in
+[docs/examples/roofline_vlsr](examples/roofline_vlsr/README.md). `--chips N` with `--topology`, `--strategy` and
+`--algorithm` splits the step over N chips and adds the network rows.
 
 ## 5. Rack: the same model on N chips
 
 ```
 $ vlsr rack examples/chips/qwen4_35b_a3b_config.json examples/chips/nw45_final_fast.yaml --gpus 1,8,72 --batch 16 --context 4096
 qwen4_35b_a3b_config on nw45_final_fast: decode, tp, ring, dgx_h100_nvswitch
-  N=  1  step   77.460 ms (compute 77.460, comm 0.000)  206.6 tok/s  eff 100.0%      0.07 kW  0.3449 J/tok  2,899,000 tok/s/MW
-  N=  8  step   14.057 ms (compute 9.683, comm 4.375)  1,138.2 tok/s  eff 68.9%      2.03 kW  1.788 J/tok  559,391 tok/s/MW
-  N= 72  step   13.600 ms (compute 1.076, comm 12.524)  1,176.5 tok/s  eff 7.9%     23.32 kW  19.82 J/tok  50,443 tok/s/MW
+  N=  1  step   77.460 ms (compute 77.460, comm 0.000)  206.6 tok/s  eff 100.0%      0.07 kW  0.3449 J/tok  2,899,581 tok/s/MW
+  N=  8  step   14.057 ms (compute 9.683, comm 4.375)  1,138.2 tok/s  eff 68.9%      2.08 kW  1.825 J/tok  548,026 tok/s/MW
+  N= 72  step   13.600 ms (compute 1.076, comm 12.524)  1,176.5 tok/s  eff 7.9%     24.47 kW  20.8 J/tok  48,081 tok/s/MW
 ```
 
-(Per-level lines left out.) One simulator run of the chip, then a model of the network on top. The network terms are
-fitted on up to four A100s, so larger counts are extrapolations, and the output labels them.
+(Per-level and assumption lines omitted.) This is one simulator run of the chip with a network model on top. The
+network terms are fitted on up to four A100s; larger counts are extrapolations, and the output labels them.
 
 ## 6. Bring your own block
 
-A chip spec can replace one of its blocks with your numbers, a card under `blocks:`. Field names are the engine's and
-`source` is required. This halves the arrays' MAC energy:
+A chip spec can replace one of its blocks with your numbers, as a card under `blocks:`. Field names are the engine's,
+and `source` is required. This card halves the arrays' MAC energy:
 
 ```yaml
 blocks:
@@ -89,14 +96,18 @@ blocks:
       energy_pj_per_mac: {int8: 0.575, bf16: 4.0}
 ```
 
-Added to `nw45_final_fast.yaml`, it moved the recorded batch-1 step from 545.78 to 543.14 mJ: at batch 1 the arrays are a
-small part of the energy, most of which is clock and static power. Values from a card are labelled "asserted (user)" in
-the result.
+Added to `nw45_final_fast.yaml`, it moves the batch-1 step from 545.71 to 543.07 mJ: at batch 1 most of the energy is
+clock and static power, not MACs. Values from a card are labelled "asserted (user)" in the result.
 
 ## 7. When something is wrong
 
-`run --exact`, `roofline` and `rack` check a chip spec before they simulate it. A full-physics spec without HotSpot stops
-with the two ways out, build HotSpot or switch to fast mode. A misspelled field names the closest supported one, and a
-misspelled file names the closest spec in the catalog.
+`run --exact`, `roofline` and `rack` check a chip spec before they simulate it:
 
-What each number stands on: [PHYSICS.md](PHYSICS.md). What the studies found: [VLSR_MAP.md](VLSR_MAP.md).
+- A full-physics spec without HotSpot stops with the two ways out: build HotSpot, or switch to fast mode.
+- A misspelled field names the closest supported one and lists the rest.
+- `run` with a misspelled chip file names the closest spec in the catalog.
+
+## Next
+
+- What each number stands on: [PHYSICS.md](PHYSICS.md)
+- The model layer by layer, with results: [VLSR_MAP.md](VLSR_MAP.md)
