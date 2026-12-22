@@ -155,9 +155,24 @@ pip install "vlsr[mcp]"
 vlsr mcp                         # speaks MCP over stdio
 ```
 
-The server exposes the evaluator to any MCP client: evaluate a design YAML, run a sweep, list presets and bundled
-models, and explain a result. Answers carry the same binding chain, energy breakdown and provenance as the
-workbench.
+The server gives any MCP client these tools. All take the design as YAML text, and evaluate it as the command line does:
+
+| Tool | What it answers |
+|---|---|
+| `vlsr_list_presets` | the presets, reference chips and bundled models a design can name, and which can be evaluated |
+| `vlsr_show_preset` | the YAML of one of them, without its sourcing notes unless `full` is set |
+| `vlsr_validate_and_inspect` | whether a hardware description is valid, and its compute, memory, links and cost |
+| `vlsr_design` | throughput, energy, power, bottlenecks and feasibility of one design |
+| `vlsr_compare` | two designs, the second relative to the first (A/B) |
+| `vlsr_sweep` | one design at up to 32 values of one setting, including the preset |
+| `vlsr_roofline` | one step by every boundary data crosses, time and energy floors beside what was charged; `chips` puts it on a rack |
+| `vlsr_floorplan_svg` | the floorplan as SVG |
+| `vlsr_show_in_ui` | shows a design or comparison in an open workbench |
+
+A model is a bundled id (`qwen3_8b`), a Hugging Face id, whose config is downloaded once, or a `config.json` path. A
+design that cannot run says why in `infeasible_reason`, and which kind of limit it hit in `infeasible_category`:
+`memory`, `thermal`, `power`, `geometry`, `topology` or `precision`. A mistake in the configuration comes back as
+`{"ok": false, "error": {"type", "message"}}`. The server writes nothing to the directory it runs in.
 
 ### Claude Code
 

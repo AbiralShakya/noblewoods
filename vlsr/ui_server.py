@@ -437,7 +437,7 @@ async def evaluate_config(state: State, req: EvaluateRequest) -> Dict[str, Any]:
             except HTTPException:
                 continue
             pct, label = E.impact(summary.get("tokens_per_s"), other.get("tokens_per_s"),
-                                  other.get("feasible") is not False)
+                                  other.get("feasible") is not False, other.get("infeasible_category"))
             sensitivity[path] = (pct, f"{note}: {label}")
     else:
         for _, _, future in perturbed:
@@ -506,6 +506,8 @@ def build_response(summary, resolved, filled, field_origins, sensitivity, therma
         "thermal_mode": thermal_mode,
         "feasible": feasible is not False,
         "refusal_reason": summary.get("refusal_reason") if feasible is False else None,
+        "infeasible_reason": summary.get("infeasible_reason") if feasible is False else None,
+        "infeasible_category": summary.get("infeasible_category") if feasible is False else None,
         "error_type": summary.get("error_type"),
         "feasibility_fixes": E.feasibility_fixes(resolved, summary),
         "resolved_yaml": E.dump_yaml(resolved),
@@ -519,7 +521,7 @@ def build_response(summary, resolved, filled, field_origins, sensitivity, therma
         response.update(headline=None, binding_chain=[], energy_breakdown=[],
                         assumptions_card=E.assumptions_card(resolved, origins, summary, {}, filled),
                         precision=E.precision_card(resolved, summary), provenance=[], floorplan_svg=None, memory_table=summary.get("memory_table") or [],
-                        raw_summary={"error_type": summary.get("error_type")})
+                        raw_summary={k: summary.get(k) for k in ("error_type", "infeasible_reason", "infeasible_category")})
         return response
     response.update(
         headline=E.headline(summary, thermal_mode),
@@ -686,7 +688,7 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
                 except HTTPException:
                     continue
                 pct, label = E.impact(summary.get("tokens_per_s"), other.get("tokens_per_s"),
-                                      other.get("feasible") is not False)
+                                      other.get("feasible") is not False, other.get("infeasible_category"))
                 sensitivity[path] = (pct, f"{note}: {label}")
         else:
             for _, _, future in perturbed:
@@ -744,7 +746,8 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
                 hw_obj = await asyncio.to_thread(_custom_hardware, req.custom_chip_yaml)
             except E.ConfigError as error:
                 custom_error = [{"chip_id": "__custom", "chip_name": cname, "chip_short": cname, "batch": b,
-                                 "feasible": False, "refusal_reason": str(error), "config_yaml": ""} for b in batches]
+                                 "feasible": False, "refusal_reason": str(error), **E.infeasibility(error, "ConfigError"),
+                                 "config_yaml": ""} for b in batches]
             else:
                 cname = req.custom_chip_name or str(hw_obj.get("name") or "Custom Chip")
                 # A reference chip states its own chip count and refuses another one.
@@ -798,6 +801,8 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
                     "batch": b,
                     "feasible": bool(res.get("feasible", False)),
                     "refusal_reason": res.get("refusal_reason"),
+                    "infeasible_reason": res.get("infeasible_reason"),
+                    "infeasible_category": res.get("infeasible_category"),
                     "throughput_tps": tps,
                     "interactivity_tps": (tps / b) if (tps is not None and b > 0) else None,
                     "step_time_ms": h.get("step_time_ms"),
@@ -838,6 +843,7 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
                     "batch": b,
                     "feasible": False,
                     "refusal_reason": E.plain_error(exc),
+                    **E.infeasibility(getattr(exc, "detail", exc), type(exc).__name__),
                     "config_yaml": cyaml,
                 }
 
@@ -917,13 +923,16 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
                 summary = await _await(_submit(state, config_yaml, cfg, "fast"), state.eval_timeout)
                 validation = {"checked": True, "feasible": summary.get("feasible") is not False,
                               "refusal_reason": summary.get("refusal_reason"),
+                              "infeasible_reason": summary.get("infeasible_reason"),
+                              "infeasible_category": summary.get("infeasible_category"),
                               "tokens_per_s": summary.get("tokens_per_s"),
                               "feasibility_fixes": E.feasibility_fixes(config, summary)}
                 if summary.get("feasible") is False:
                     unmodeled.append({"text": "configuration", "label": "Infeasible as compiled",
                                       "reason": summary.get("refusal_reason") or "the evaluator refused it"})
             except E.ConfigError as error:
-                validation = {"checked": True, "feasible": False, "refusal_reason": str(error)}
+                validation = {"checked": True, "feasible": False, "refusal_reason": str(error),
+                              **E.infeasibility(error, "ConfigError")}
                 unmodeled.append({"text": "configuration", "label": "Invalid", "reason": str(error)})
             except HTTPException as error:
                 validation = {"checked": False, "reason": str(error.detail)}
@@ -1157,7 +1166,8 @@ async def _point(state: State, value, variant, future) -> Dict[str, Any]:
     try:
         s = await _await(future, state.eval_timeout)
     except HTTPException as error:
-        return {"value": value, "feasible": False, "error": E.plain_error(error.detail)}
+        return {"value": value, "feasible": False, "error": E.plain_error(error.detail),
+                **E.infeasibility(error.detail)}
     feasible = s.get("feasible") is not False
     chain = E.binding_chain(s, variant) if feasible else []
     top = chain[0] if chain else {}
@@ -1166,7 +1176,9 @@ async def _point(state: State, value, variant, future) -> Dict[str, Any]:
             "energy_mj_per_token": jpt * 1e3 if jpt else None, "power_w": s.get("power_w"),
             "system_power_w": s.get("system_power_w"),
             "binding_label": top.get("label"), "binding_category": top.get("category"),
-            "refusal_reason": None if feasible else s.get("refusal_reason")}
+            "refusal_reason": None if feasible else s.get("refusal_reason"),
+            "infeasible_reason": None if feasible else s.get("infeasible_reason"),
+            "infeasible_category": None if feasible else s.get("infeasible_category")}
 
 
 def _crossover(points: Optional[List[Dict[str, Any]]]) -> Optional[Dict[str, Any]]:

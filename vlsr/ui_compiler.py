@@ -18,7 +18,8 @@ from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 from vlsr.ui_engine import (CONTEXTS, FORMAT_ALIASES, FORMAT_LABELS, KNOB_LABELS, LOGIC_OPTIONS, MODEL_IDS, MODELS,
                             POWERS_OF_TWO, PRECISION_ROLES, diff_lines, flatten, get_path, is_chip, matrix_formats,
-                            preset_ids, resolve, set_path, with_value)
+                            _drop_prefetch, _memory_levels, hardware_presets, preset_ids, resolve, retarget_prefetch,
+                            set_path, with_value)
 
 DEFAULT_CONFIG: Dict[str, Any] = {
     "hardware": {"extends": "fabric_hbm"},
@@ -34,39 +35,71 @@ MAX_CLAUSE_CHARS = 200           # how much of the prompt one report quotes
 _PROMPT_NUM = r"((?<!\d)\d[\d,\.]{0,15}(?!\d)[km]?)"
 _PROMPT_INT = r"((?<!\d)\d{1,9}(?!\d))"
 
+# "4 chips" after a product's name counts chips; it is not the product's version ("trainium 4 chips").
+_NOT_A_COUNT = r"(?!\s*(?:chips?|devices?|gpus?|accelerators?|ranks?)\b)"
+
 # (pattern, preset id, label). Matched in the order they appear in the prompt; the first is the active choice.
 HARDWARE_PATTERNS: Tuple[Tuple[str, str, str], ...] = (
     (r"direct[- ]?bond\w*|hybrid[- ]bond\w*|stacked dram|3d[- ]?dram|direct[- ]dram|dram on logic",
      "fabric_direct_dram", "Direct-bonded DRAM"),
     (r"wafer[- ]?scale|\bwafer\b", "fabric_wafer_sram", "Wafer-scale SRAM"),
     (r"hybrid cache", "fabric_hbm_hybrid_cache", "HBM3 + hybrid cache"),
-    (r"in[- ]package hbm", "fabric_hbm_in_package", "In-package HBM"),
+    (r"in[- ]package hbm\d?e?|\bhbm\d?e? in[- ]package\b", "fabric_hbm_in_package", "In-package HBM"),
     (r"speculative(?!\s*(?:expert|gather|prefetch))", "fabric_speculative", "Speculative-decode fabric"),
     (r"\bedge\b", "fabric_edge", "Edge fabric"),
-    (r"\bsram\b(?! staging)", "fabric_sram_mesh", "SRAM mesh"),
-    (r"\bhbm\d?e?\b", "fabric_hbm", "HBM3 fabric"),
     (r"\ba100\b", "nvidia_a100_sxm4_80gb", "NVIDIA A100"),
     (r"\bh100\b", "nvidia_h100_sxm", "NVIDIA H100"),
     (r"\bb200\b", "nvidia_b200", "NVIDIA B200"),
-    (r"mi300x?", "amd_mi300x", "AMD MI300X"),
+    (r"\bmi300x?\b", "amd_mi300x", "AMD MI300X"),
     (r"tpu ?v5e", "google_tpu_v5e", "TPU v5e"),
     (r"tpu ?v5p", "google_tpu_v5p", "TPU v5p"),
     (r"tpu ?v6e|trillium", "google_tpu_v6e", "TPU v6e"),
-    (r"tpu ?v4", "google_tpu_v4", "TPU v4"),
-    (r"trainium", "aws_trainium2", "AWS Trainium2"),
-    (r"gaudi", "intel_gaudi3", "Intel Gaudi 3"),
-    (r"cerebras|wse-?3", "cerebras_wse3", "Cerebras WSE-3"),
+    (r"tpu ?v4\b", "google_tpu_v4", "TPU v4"),
+    (rf"trainium ?2\b|trainium\b(?! ?[13]\b{_NOT_A_COUNT})", "aws_trainium2", "AWS Trainium2"),
+    (rf"gaudi ?3\b|gaudi\b(?! ?[12]\b{_NOT_A_COUNT})", "intel_gaudi3", "Intel Gaudi 3"),
+    (r"wse-?3|cerebras(?! ?(?:wse|cs)-?[12]\b)", "cerebras_wse3", "Cerebras WSE-3"),
     (r"\bgroq\b|\btsp\b", "groq_tsp", "Groq TSP"),
     (r"wormhole", "tenstorrent_wormhole_n150", "Tenstorrent Wormhole"),
     (r"blackhole", "tenstorrent_blackhole_p150", "Tenstorrent Blackhole"),
 )
+# A memory technology names a design of its own ("HBM vs SRAM") unless it describes a chip the question names ("B200
+# with HBM3e"). No preset is built around the last group.
+MEMORY_PATTERNS: Tuple[Tuple[str, Optional[str], str], ...] = (
+    (r"\bsram\b(?! staging)", "fabric_sram_mesh", "SRAM mesh"),
+    (r"\bhbm\d?e?\b", "fabric_hbm", "HBM3 fabric"),
+    (r"\blpddr\d?x?\b", "fabric_edge", "Edge fabric"),
+    (r"\bgddr\d?x?\b|\bddr\d\b|\bflash memory\b|\bnand\b|\bmram\b|\bre?ram\b", None, ""),
+)
+_MEMORY_GENERATION = re.compile(r"(?:hbm|lpddr|gddr|ddr)\d[ex]?")
+_SEPARATOR = re.compile(r"\b(?:vs?|versus|against|compared?|or|and|than|to|then)\b|[,;/?]")
+_ATTACHED_CHARS = 40        # how far from a chip's name its memory is still described
+# Chips and versions a question can name that no preset describes: reported, never answered with a sibling.
+UNBUNDLED_CHIPS = re.compile(
+    r"\b(?:g[bh][23]00|h[28]00|h20|b[13]00|a800|a[34]0|a10g?|l40s?|[vp]100|mi(?:2\d\d|3[2-9]\d|4\d\d)x?|mi300[ac]|"
+    r"tpu ?v(?:[1237]\w?|8\w?)|ironwood|inferentia ?\d?|"
+    rf"trainium ?[13]\b{_NOT_A_COUNT}|gaudi ?[12]\b{_NOT_A_COUNT}|(?:cerebras )?(?:wse|cs)-?[12])\b", re.I)
 DEFAULT_ALTERNATIVES = {
     "fabric_hbm": ["fabric_direct_dram", "fabric_sram_mesh"],
     "fabric_direct_dram": ["fabric_hbm", "fabric_sram_mesh"],
     "fabric_sram_mesh": ["fabric_hbm", "fabric_wafer_sram"],
     "fabric_wafer_sram": ["fabric_sram_mesh", "fabric_hbm"],
 }
-PRESET_LABELS = {pid: label for _, pid, label in HARDWARE_PATTERNS}
+PRESET_LABELS = {pid: label for _, pid, label in (*MEMORY_PATTERNS, *HARDWARE_PATTERNS) if pid}
+
+
+def default_alternatives(extends: str) -> List[str]:
+    """Designs of the same class to offer beside the active one: a product's are products, not a 45 nm fabric."""
+    if extends in DEFAULT_ALTERNATIVES:
+        return DEFAULT_ALTERNATIVES[extends]
+    if extends.startswith("chip:"):
+        return [pid for pid in DEFAULT_CHIPS if pid != extends and pid in preset_ids()]
+    if extends.startswith("fabric_"):
+        return ["fabric_hbm"]
+    ready = {p["id"] for p in hardware_presets() if p.get("llm_ready")}
+    return [pid for pid in ("nvidia_b200", "amd_mi300x", "nvidia_a100_sxm4_80gb") if pid != extends and pid in ready][:2]
+
+
+DEFAULT_CHIPS = ("chip:nw45_final", "chip:nw45_vlsr")
 
 # A model named in a question: its family with the version and size that follow it. ``ui/src/ask.ts`` reads the same way.
 _FAMILY = (r"(?<![\w.])(?:qwen|llama|mixtral|mistral|smollm|inkling|deepseek|gemma|gpt|kimi|glm|phi)"
@@ -224,6 +257,7 @@ class RuleCompiler:
                 self.config["hardware"] = {"extends": value, **keep}
             else:
                 hw["extends"] = value
+            self._fit_prefetch()
         else:
             set_path(self.config, path, value)
         self.origins[path] = origin
@@ -233,6 +267,18 @@ class RuleCompiler:
         if m:
             self.consumed.append(m.span())
         return m
+
+    def _fit_prefetch(self) -> None:
+        """Prefetch between memory levels this hardware has, or say that it has none to prefetch from."""
+        extends = str(get_path(self.config, "hardware.extends", ""))
+        if extends.startswith("chip:") or retarget_prefetch(self.config):
+            return
+        _drop_prefetch(self.config)
+        for path in [p for p in self.origins if p.startswith("options.weight_prefetch")]:
+            del self.origins[path]
+        self.unmodeled.append({"text": "weight prefetch", "label": "Not applied",
+                               "reason": f"{PRESET_LABELS.get(extends, extends)} keeps its weights in on-chip SRAM; it has "
+                                         "no slower memory to prefetch from"})
 
     # passes ----------------------------------------------------------------------------------------------------
     def run(self) -> "RuleCompiler":
@@ -250,22 +296,26 @@ class RuleCompiler:
         return self
 
     def _hardware(self):
-        hits = []
+        named: List[Tuple[int, int, str]] = []
         for pid in preset_ids():        # a reference chip by its spec name (nw45_vlsr)
             if pid.startswith("chip:"):
                 m = re.search(rf"\b{re.escape(pid[len('chip:'):])}\b", self.text, re.I)
                 if m:
-                    hits.append((m.start(), pid))
-                    self.consumed.append(m.span())
+                    named.append((*m.span(), pid))
         for pattern, pid, _ in HARDWARE_PATTERNS:
+            named += [(*m.span(), pid) for m in re.finditer(pattern, self.text, re.I)]
+        self.consumed += [(start, end) for start, end, _ in named]
+        self._unbundled_chips()
+        hits = [(start, pid) for start, _, pid in named]
+        for pattern, pid, _ in MEMORY_PATTERNS:
             for m in re.finditer(pattern, self.text, re.I):
-                if pid == "fabric_sram_mesh" and re.search(r"wafer", self.text[max(0, m.start() - 20):m.start()]):
-                    continue
-                if pid == "fabric_hbm" and re.search(r"(hybrid cache|in[- ]package)\s*$",
-                                                     self.text[max(0, m.start() - 15):m.start()]):
-                    continue
-                hits.append((m.start(), pid))
                 self.consumed.append(m.span())
+                if any(start <= m.start() < end for start, end, _ in named):       # "in-package HBM"
+                    continue
+                owner = self._described_chip(m, named)
+                if owner is None and pid:
+                    hits.append((m.start(), pid))
+                self._memory_mismatch(m, owner or pid)
         if re.search(r"speculative decod", self.text):
             hits = [h for h in hits if h[1] != "fabric_speculative"] + [(-1, "fabric_speculative")]
         ordered = []
@@ -275,6 +325,46 @@ class RuleCompiler:
         self.hardware_hits = ordered
         if ordered:
             self.set("hardware.extends", ordered[0])
+
+    def _described_chip(self, memory, named: List[Tuple[int, int, str]]) -> Optional[str]:
+        """The named chip whose memory a mention describes ("B200 with HBM3e", "HBM3 + hybrid cache"), or None when the
+        memory stands for a design of its own ("A100 vs HBM3 fabric", "compare A100 with HBM3")."""
+        if re.match(r"\s*(?:fabric|design|mesh)\b", self.text[memory.end():]):
+            return None
+        comparing = re.search(r"\bcompar|\bvs\b|\bversus\b", self.text) and len({pid for *_, pid in named}) == 1
+        for start, end, pid in sorted(named, key=lambda hit: (hit[0] > memory.start(), abs(hit[0] - memory.start()))):
+            gap = self.text[end:memory.start()] if start < memory.start() else self.text[memory.end():start]
+            if len(gap) <= _ATTACHED_CHARS and not _SEPARATOR.search(gap) and not (comparing and "with" in gap):
+                return pid
+        return None
+
+    def _memory_mismatch(self, memory, pid: Optional[str]) -> None:
+        """Report a memory the design does not use. A bare "HBM" or "SRAM" asks for no particular one."""
+        word = self.prompt[memory.start():memory.end()]
+        asked = _MEMORY_GENERATION.fullmatch(memory.group().lower())
+        if pid is None:
+            reason = f"none of our fabrics uses {word}, and it was not applied; the design keeps its own memory"
+        elif not asked:
+            return
+        elif pid.startswith("chip:"):
+            reason = f"{pid[len('chip:'):]} runs with the memory its spec states; {word} was not applied"
+        else:
+            used = [m.group() for _, technology in _memory_levels(pid) if (m := _MEMORY_GENERATION.match(technology))]
+            if not used or asked.group() in used:
+                return
+            reason = f"{PRESET_LABELS.get(pid, pid)} uses {used[-1].upper().replace('E', 'e').replace('X', 'x')}; " \
+                     f"{word} was not applied"
+        self.unmodeled.append({"text": word, "label": "Memory not applied", "reason": reason})
+
+    def _unbundled_chips(self) -> None:
+        for m in UNBUNDLED_CHIPS.finditer(self.text):
+            if any(start < m.end() and m.start() < end for start, end in self.consumed):
+                continue
+            self.consumed.append(m.span())
+            name = self.prompt[m.start():m.end()]
+            self.unmodeled.append({"text": name, "label": "Chip not bundled",
+                                   "reason": f"no bundled preset describes {name}; it was not replaced with another chip. "
+                                             "Choose a bundled design, or add its datasheet"})
 
     def _model(self):
         model, unknown, spans = find_model(self.text)
@@ -435,6 +525,7 @@ class RuleCompiler:
                 self.set("options.weight_prefetch.hit_rate", min(1.0, max(0.01, value)))
             if demand:
                 self.set("options.weight_prefetch.speculation", "demand")
+            self._fit_prefetch()
 
     def _unmodeled(self):
         for pattern, label, reason in UNMODELED:
@@ -632,7 +723,8 @@ _ALLOWED = set(KNOB_LABELS) | {"workload.parallelism.pp", "hardware.logic.array_
 def apply_llm(base: Mapping[str, Any], patch: Mapping[str, Any], has_current: bool) -> RuleCompiler:
     rc = RuleCompiler("", base, has_current)
     unmodeled = list(patch.get("unmodeled") or [])
-    for path, value in (patch.get("set") or {}).items():
+    # The preset first: switching it drops settings of the previous one, which must not include this patch's own.
+    for path, value in sorted((patch.get("set") or {}).items(), key=lambda item: item[0] != "hardware.extends"):
         if path not in _ALLOWED:
             unmodeled.append({"text": f"{path}: {value}", "reason": "not a workbench field; not applied"})
             continue
@@ -652,6 +744,7 @@ def apply_llm(base: Mapping[str, Any], patch: Mapping[str, Any], has_current: bo
             rc.set(path, None)
     rc.unmodeled = [{"text": str(u.get("text", "")), "label": str(u.get("label", "")),
                      "reason": str(u.get("reason", ""))} for u in unmodeled if isinstance(u, dict)]
+    rc._fit_prefetch()
     sweep = patch.get("sweep")
     if isinstance(sweep, dict) and sweep.get("param") in _ALLOWED and isinstance(sweep.get("values"), list):
         rc.sweep = {"param": sweep["param"], "values": sweep["values"][:16]}
@@ -720,7 +813,7 @@ def compile_prompt(prompt: str, current: Optional[Mapping[str, Any]], *, provide
     before = resolve(base)[0] if has_current else {}
     extends = get_path(config, "hardware.extends")
     hits = [h for h in rc.hardware_hits if h]
-    alternatives_ids = hits[1:] + [a for a in DEFAULT_ALTERNATIVES.get(str(extends), ["fabric_hbm"]) if a not in hits]
+    alternatives_ids = hits[1:] + [a for a in default_alternatives(str(extends)) if a not in hits and a != extends]
     branch = [{"label": f"{PRESET_LABELS.get(str(extends), extends)} (active)", "id": extends, "active": True,
                "patch": {"hardware.extends": extends}}]
     for alt in alternatives_ids[:3]:
