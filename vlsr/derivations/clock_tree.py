@@ -123,8 +123,11 @@ def htree(width_um: float, height_um: float, leaves: int, leaf_ff: float, tech: 
     """Size and time a buffered binary H-tree over one tile with ``leaves`` equal loads at 2^B positions.
 
     B = ceil(log2(leaves)). Every level is sized as if full, so every leaf sees the same path."""
-    if width_um <= 0 or height_um <= 0 or leaves < 1 or leaf_ff < 0:
+    if not all(math.isfinite(v) for v in (width_um, height_um, leaves, leaf_ff)) \
+            or width_um <= 0 or height_um <= 0 or leaves < 1 or leaf_ff < 0:
         raise ValueError("clock tree: tile sides, leaf count and leaf load must be positive")
+    if leaves != int(leaves):
+        raise ValueError(f"clock tree: give a whole number of leaves, got {leaves}")
     levels = math.ceil(math.log2(leaves)) if leaves > 1 else 0
     r0, c0, g, rho = tech.r_unit_ohm, tech.c_in_ff, tech.gamma, tech.stage_effort
     r, c = tech.r_ohm_per_um, tech.c_ff_per_um

@@ -257,7 +257,7 @@ def schema(spec) -> Dict[str, Any]:
     base = _base_path(spec)
     if kind == "design":
         fields = design_fields(base)
-        if (spec.get("process") or {}).get("node") != 7:
+        if str((spec.get("process") or {}).get("node")).replace("nm", "").strip() != "7":
             # asap7_signoff exists only at 7 nm (the routed ASAP7 sign-off); other nodes list iso_45 alone.
             fields = [{**f, "choices": ["iso_45"]} if f["path"] == "clock.basis" else f for f in fields]
         return {"kind": "design", "base": _rel(base), "fields": fields,

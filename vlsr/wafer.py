@@ -101,6 +101,8 @@ def compile_stitch(cfg, die, profile, topology, levels, grid):
     area = grid["area_mm2_per_region"]
     lengths = _positive(cfg["length_mm"], "system.wafer_stitch.length_mm")
     lanes = _count(cfg["lanes_per_direction"], "system.wafer_stitch.lanes_per_direction")
+    if not isinstance(cfg.get("assumptions") or {}, dict):
+        raise ValueError("system.wafer_stitch.assumptions: expected a mapping of assumption names to values")
     tagged_area = Counter()
     for tier in levels:
         detail = topology[tier["name"]]
@@ -145,7 +147,7 @@ def compile_stitch(cfg, die, profile, topology, levels, grid):
         raise ValueError("SRAM, matrix and stitch endpoint cells exceed an interior wafer region's area")
     source = f"{cfg['source']} {per_route['source']}"
     wire.update(lanes=lanes, shared_directions=False, source=source,
-                assumptions={**wire["assumptions"], **cfg.get("assumptions", {})})
+                assumptions={**wire["assumptions"], **(cfg.get("assumptions") or {})})
     detail = {**grid, "region_stripe_bytes": count * td.SRAM_WORD_BITS / BITS_PER_BYTE,
               "gateway": _node(nodes[0]), "shared_directions": wire["shared_directions"],
               "length_mm": lengths, "lanes_per_direction": lanes, "directed_links": len(edges),

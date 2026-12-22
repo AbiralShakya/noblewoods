@@ -34,20 +34,29 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Mapping, Sequence
 
+from vlsr.spec import check_option
+
 LAST: Dict[str, Any] = {}
 
 
 def parse(spec):
     if not spec:
         return None
-    if "states" not in spec or not spec["states"]:
+    path = "logic.memory_power_states"
+    check_option(spec, path, ("refresh_w_share",))
+    if not isinstance(spec.get("states"), (list, tuple)) or not spec["states"]:
         raise ValueError("logic.memory_power_states: list at least one state")
+    if not 0 <= float(spec.get("refresh_w_share", 0.0)) <= 1:
+        raise ValueError("logic.memory_power_states.refresh_w_share must be in [0, 1]")
     for s in spec["states"]:
+        check_option(s, f"{path}.states", ("power_ratio", "entry_s", "exit_s"))
         for k in ("name", "power_ratio", "entry_s", "exit_s", "refresh"):
             if k not in s:
                 raise ValueError(f"logic.memory_power_states.states: {k} missing")
         if not 0 <= float(s["power_ratio"]) <= 1 or s["refresh"] not in ("kept", "internal"):
             raise ValueError("logic.memory_power_states: power_ratio in [0, 1], refresh kept or internal")
+        if float(s["entry_s"]) < 0 or float(s["exit_s"]) < 0:
+            raise ValueError("logic.memory_power_states: entry_s and exit_s must be nonnegative")
     return dict(spec)
 
 

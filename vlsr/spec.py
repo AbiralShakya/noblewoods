@@ -58,8 +58,13 @@ LATENCY_SCOPE_PARTS = ("requester", "request_path", "controller", "data_path", "
 def parse_bytes(v: Union[str, float, int]) -> float:
     """Sizes in bytes. Case matters for the unit: 'B' = bytes, 'b' = bits.
     '128MiB' -> 134217728.0 ; '80GB' -> 8e10 ; '64Gb' -> 8e9 (bits) ; numbers pass through as bytes."""
-    if isinstance(v, (int, float)):
-        return float(v)
+    if isinstance(v, (int, float)) and not isinstance(v, bool):
+        try:
+            return float(v)
+        except OverflowError:
+            raise ValueError("size is too large to represent in bytes") from None
+    if not isinstance(v, str):
+        raise ValueError(f"cannot parse size {v!r}: use e.g. 128MiB, 80GB, 64Gb (bits)")
     m = re.fullmatch(r"\s*(?P<num>[0-9.eE+-]+)\s*(?P<pre>Ki|Mi|Gi|Ti|Pi|k|K|M|G|T|P)?(?P<unit>B|b|bit|bits)?\s*", v)
     if not m:
         raise ValueError(f"cannot parse size {v!r}: use e.g. 128MiB, 80GB, 64Gb (bits)")
@@ -71,8 +76,13 @@ def parse_bytes(v: Union[str, float, int]) -> float:
 
 def parse_bandwidth(v: Union[str, float, int]) -> float:
     """'3.35TB/s' -> 3.35e12 bytes/s ; numbers pass through as bytes/s."""
-    if isinstance(v, (int, float)):
-        return float(v)
+    if isinstance(v, (int, float)) and not isinstance(v, bool):
+        try:
+            return float(v)
+        except OverflowError:
+            raise ValueError("bandwidth is too large to represent in bytes per second") from None
+    if not isinstance(v, str):
+        raise ValueError(f"cannot parse bandwidth {v!r}: use e.g. 3.35TB/s, 1600Gb/s for bits")
     s = v.strip()
     if not s.endswith("/s"):
         raise ValueError(f"bandwidth {v!r} must end in /s (e.g. 3.35TB/s, 1600Gb/s for bits)")
@@ -1489,8 +1499,50 @@ def _compile_hardware(d, *, serving, pool, assertions, characterization):
     return hw
 
 
+def check_sections(d: Any) -> None:
+    """Refuse a hardware section of the wrong shape by name, before a reader iterates over it."""
+    if not isinstance(d, Mapping):
+        raise ValueError(f"hardware: expected a mapping, got {type(d).__name__}")
+    for key, shape, words in (("system", Mapping, "a mapping"), ("package", Mapping, "a mapping"),
+                              ("links", Mapping, "a mapping"), ("meta", Mapping, "a mapping"),
+                              ("thermal", Mapping, "a mapping"),
+                              ("compute", (list, tuple), "a list of named units"),
+                              ("memory", (list, tuple), "a list of named levels")):
+        if key not in d or (d[key] is None and key in ("links", "meta", "thermal")):
+            continue
+        if not isinstance(d[key], shape):
+            raise ValueError(f"hardware.{key}: expected {words}, got {type(d[key]).__name__}")
+    limit = (d.get("package") or {}).get("power_limit_w")
+    if limit is not None and (isinstance(limit, bool) or not isinstance(limit, (int, float)) or not 0 < limit < math.inf):
+        raise ValueError(f"hardware.package.power_limit_w: give a positive finite power in watts, got {limit!r}")
+    for row in d.get("memory") or ():
+        value = row.get("stream_efficiency") if isinstance(row, Mapping) else None
+        if value is not None and (isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 < value <= 1):
+            raise ValueError(f"hardware.memory.{row.get('name')}.stream_efficiency: give a fraction of the peak "
+                             f"bandwidth above 0 and at most 1, got {value!r}")
+
+
+def check_option(spec: Any, path: str, numbers=()) -> Mapping:
+    """An opt-in section as a mapping whose named numeric fields, where given, are finite (numeric text counts)."""
+    if not isinstance(spec, Mapping):
+        raise ValueError(f"{path}: expected a mapping, got {type(spec).__name__}")
+    for key in numbers:
+        if key not in spec:
+            continue
+        value = spec[key]
+        try:
+            finite = not isinstance(value, bool) and math.isfinite(float(value))
+        except (TypeError, ValueError, OverflowError):
+            finite = False
+        if not finite:
+            shown = value if isinstance(value, (str, float, bool, type(None))) else type(value).__name__
+            raise ValueError(f"{path}.{key}: give a finite number, got {shown!r}")
+    return spec
+
+
 def _hardware_from_rates(d: Dict[str, Any], *, validate=True, assertions=None) -> HardwareSpec:
     """Build the common evaluator representation from normalized rates."""
+    check_sections(d)
     if not d.get("name"):
         raise ValueError("hardware.name: required; name the hardware, or extend a preset (extends: <preset name>)")
     tech = d.get("tech", "")

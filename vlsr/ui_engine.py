@@ -1154,8 +1154,12 @@ def summarize(result: Mapping[str, Any]) -> Dict[str, Any]:
                     "board_limit_w": board_limit_w,
                     "board_limit_scope": "per chip" if board_limit_w is not None else None,
                     "board_limit_status": board_limit_status,
-                    "ambient_c": _num(thermal.get("ambient_c") or constraint_thermal.get("ambient_c") or 25.0),
-                    "block_temperature_c": _extract_block_temps(thermal, constraint_thermal),
+                    # 0 °C is a stated ambient, not a missing one.
+                    "ambient_c": next((t for t in (_num(row.get("ambient_c")) for row in (thermal, constraint_thermal)
+                                                   if isinstance(row, Mapping)) if t is not None), 25.0),
+                    "block_temperature_c": _extract_block_temps(
+                        thermal, constraint_thermal,
+                        die=next((d["name"] for d in dies if (d.get("role") or "logic") == "logic"), None)),
                     "layer_temperatures_c": _extract_layer_temps(thermal, constraint_thermal)},
         "dies": dies,
         "package_area_mm2": _package_area(hw, evidence),
@@ -1177,61 +1181,92 @@ def summarize(result: Mapping[str, Any]) -> Dict[str, Any]:
 
 
 
+MAX_DRAWN_BLOCKS = 256      # presentation: blocks per die sent to the drawing; the rest are counted, not dropped silently
+
+_BLOCK_KIND_ROLES = {"array": "mxu", "sram": "sram", "phy": "wire", "bond": "wire", "collective": "wire", "serving": "wire"}
+_BLOCK_WORD_ROLES = ((("array", "mxu", "pe"), "mxu"), (("sram", "cache", "buf", "buffer"), "sram"),
+                     (("vec", "vector", "vpu"), "vpu"), (("phy", "io", "noc", "bus", "router"), "wire"))
+
+
+def _block_role(name: str) -> str:
+    """What a floorplan block is drawn as. A compiled block ID states its kind first (``sram/<tier>/0/0``), and that
+    decides, whatever the tier is called; other names are read by whole words."""
+    low = name.lower()
+    if role := _BLOCK_KIND_ROLES.get(low.split("/", 1)[0]):
+        return role
+    words = {w for w in re.split(r"[^a-z]+", low) if w}
+    return next((role for keys, role in _BLOCK_WORD_ROLES if words & set(keys)), "logic")
+
+
+def _mm(value: float) -> float:
+    """Millimetres to the micron; a smaller nonzero length keeps its own digits instead of rounding to nothing."""
+    return round(value, 3) or float(f"{value:.3g}")
+
+
+def _repeat(array: Mapping[str, Any], key: str) -> int:
+    n = _num(array.get(key))
+    return int(n) if n is not None and n >= 1 else 1
+
+
+def _die_blocks(blocks: Mapping[str, Any]) -> Tuple[List[Tuple[Dict[str, Any], tuple]], int, List[str]]:
+    """The die's blocks (row, exact box), how many are left out past the drawing cap, and those that have no box."""
+    out, omitted, issues = [], 0, []
+    for bid, spec in blocks.items():
+        spec = spec if isinstance(spec, Mapping) else {}
+        x, y, w, h = (_num(spec.get(k)) for k in ("x_mm", "y_mm", "width_mm", "height_mm"))
+        if x is None or y is None or w is None or h is None or w <= 0 or h <= 0:
+            issues.append(f"block {bid} is not drawn: it has no finite position and positive size")
+            continue
+        array = spec["array"] if isinstance(spec.get("array"), Mapping) else {}
+        rows, cols = _repeat(array, "rows"), _repeat(array, "columns")
+        pitch = array.get("pitch_mm")
+        px, py = (_num(v) or 0.0 for v in (pitch if isinstance(pitch, (list, tuple)) and len(pitch) == 2 else (0, 0)))
+        room = MAX_DRAWN_BLOCKS - len(out)
+        for i in range(min(rows * cols, room)):
+            r, c = divmod(i, cols)
+            box = (x + c * px, y + r * py, w, h)
+            out.append(({"id": str(bid) if rows * cols == 1 else f"{bid}[{r},{c}]", "base_id": str(bid),
+                         "role": _block_role(str(bid)), "x_mm": round(box[0], 3), "y_mm": round(box[1], 3),
+                         "width_mm": _mm(w), "height_mm": _mm(h)}, box))
+        omitted += max(0, rows * cols - max(room, 0))
+    return out, omitted, issues
+
+
+def _placement_issues(blocks: Sequence[Tuple[Dict[str, Any], tuple]], width: float, height: float) -> List[str]:
+    """Blocks that leave the die or cover each other, in words. A compiled floorplan has none."""
+    eps = 1e-6      # mm, for abutting edges
+    issues = []
+    for i, (row, (x, y, w, h)) in enumerate(blocks):
+        if x < -eps or y < -eps or x + w > width + eps or y + h > height + eps:
+            issues.append(f"block {row['id']} extends past the die edge")
+        for other, (ox, oy, ow, oh) in blocks[i + 1:]:
+            dx, dy = min(x + w, ox + ow) - max(x, ox), min(y + h, oy + oh) - max(y, oy)
+            if dx > eps and dy > eps:
+                issues.append(f"blocks {row['id']} and {other['id']} overlap by {dx * dy:.3g} mm²")
+    return issues
+
+
 def _extract_floorplan_geometry(hw: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
+    """The placed dies and their blocks for the drawing. A die carries ``issues`` only when a block could not be
+    drawn, leaves the die or overlaps another, and ``blocks_omitted`` only past the drawing cap."""
     fp = hw.get("floorplan")
-    if not isinstance(fp, Mapping):
-        return None
-    dies_raw = fp.get("dies")
-    if not isinstance(dies_raw, Mapping) or not dies_raw:
+    dies_raw = fp.get("dies") if isinstance(fp, Mapping) else None
+    if not isinstance(dies_raw, Mapping):
         return None
     dies_out = []
     for die_name, die_spec in dies_raw.items():
         if not isinstance(die_spec, Mapping):
             continue
-        w = _num(die_spec.get("width_mm"))
-        h = _num(die_spec.get("height_mm"))
-        if not w or not h:
+        w, h = _num(die_spec.get("width_mm")), _num(die_spec.get("height_mm"))
+        if w is None or h is None or w <= 0 or h <= 0:
             continue
-        blocks_out = []
-        blocks_raw = die_spec.get("blocks")
-        if isinstance(blocks_raw, Mapping):
-            for bid, bspec in blocks_raw.items():
-                if not isinstance(bspec, Mapping):
-                    continue
-                bx = _num(bspec.get("x_mm"))
-                by = _num(bspec.get("y_mm"))
-                bw = _num(bspec.get("width_mm"))
-                bh = _num(bspec.get("height_mm"))
-                if bx is None or by is None or not bw or not bh:
-                    continue
-                bid_l = str(bid).lower()
-                role = "mxu" if ("array" in bid_l or "mxu" in bid_l or "pe" in bid_l) else (
-                    "sram" if ("sram" in bid_l or "cache" in bid_l or "buf" in bid_l) else (
-                    "vpu" if ("vec" in bid_l or "vpu" in bid_l) else (
-                    "wire" if ("phy" in bid_l or "io" in bid_l or "noc" in bid_l or "bus" in bid_l) else "logic")))
-                arr = bspec.get("array") if isinstance(bspec.get("array"), Mapping) else None
-                cols = int(arr.get("columns") or 1) if arr else 1
-                rows = int(arr.get("rows") or 1) if arr else 1
-                pitch = arr.get("pitch_mm") if (arr and isinstance(arr.get("pitch_mm"), (list, tuple)) and len(arr.get("pitch_mm")) == 2) else [0, 0]
-                px = _num(pitch[0]) or 0.0
-                py = _num(pitch[1]) or 0.0
-                for r in range(min(rows, 16)):
-                    for c in range(min(cols, 16)):
-                        blocks_out.append({
-                            "id": f"{bid}" if (rows == 1 and cols == 1) else f"{bid}[{r},{c}]",
-                            "base_id": str(bid),
-                            "role": role,
-                            "x_mm": round(bx + c * px, 3),
-                            "y_mm": round(by + r * py, 3),
-                            "width_mm": round(bw, 3),
-                            "height_mm": round(bh, 3),
-                        })
-        dies_out.append({
-            "name": str(die_name),
-            "width_mm": round(w, 3),
-            "height_mm": round(h, 3),
-            "blocks": blocks_out[:256],
-        })
+        raw = die_spec.get("blocks")
+        blocks, omitted, issues = _die_blocks(raw if isinstance(raw, Mapping) else {})
+        issues += _placement_issues(blocks, w, h)
+        dies_out.append({"name": str(die_name), "width_mm": _mm(w), "height_mm": _mm(h),
+                         "blocks": [row for row, _ in blocks],
+                         **({"blocks_omitted": omitted} if omitted else {}),
+                         **({"issues": issues[:20]} if issues else {})})
     return {"dies": dies_out} if dies_out else None
 
 
@@ -1257,7 +1292,7 @@ def _peak_temperature(thermal: Mapping[str, Any]) -> Optional[float]:
                     stack.append(value)
                 elif ("peak" in k or "max_temp" in k or k in ("tj_c", "junction_c")) and k.endswith("_c") \
                         and "margin" not in k and "limit" not in k and _num(value) is not None:
-                    best = max(best or -1e9, float(value))
+                    best = float(value) if best is None else max(best, float(value))
         elif isinstance(node, list):
             stack.extend(node)
     return best
@@ -1477,39 +1512,65 @@ def _floorplan_svg(result: Mapping[str, Any], summary: Mapping[str, Any]) -> str
     return schematic_svg(summary)
 
 
+_NOT_XML = re.compile("[^\t\n\r\x20-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]")
+MAX_SIDE_STACKS = 8         # presentation: stacks drawn on each side of the die; the rest are counted in words
+
+
+def _stack_tiers(memory: Any) -> Tuple[List[Tuple[str, str, int]], List[Tuple[str, str, int]]]:
+    """(name, technology, instances) of the on-die tiers and of the stacks beside the die."""
+    on_die, off_die = [], []
+    for name, row in (memory.items() if isinstance(memory, Mapping) else ()):
+        if not isinstance(row, Mapping):
+            continue
+        attach = str(row.get("attachment") or row.get("delivery") or "").lower()
+        tech = str(row.get("technology") or name)
+        entry = (str(name), tech, _repeat(row, "instances"))
+        on = "on_die" in attach or tech.lower() == "sram" or str(name).lower() in ("local", "sram")
+        (on_die if on else off_die).append(entry)
+    return on_die, off_die
+
+
+def _drawn_stacks(off_die: Sequence[Tuple[str, str, int]]) -> Tuple[List[Tuple[str, str]], int]:
+    """(label, technology) of each stack drawn, and how many more there are than the drawing has room for."""
+    total = sum(n for _, _, n in off_die)
+    room = 2 * MAX_SIDE_STACKS
+    rows = []
+    for name, tech, n in off_die:
+        rows += [(f"{name.upper()} {k + 1}" if n > 1 else name.upper(), tech) for k in range(min(n, room - len(rows)))]
+    return rows, total - len(rows)
+
+
+def _drawn_dies(summary: Mapping[str, Any]) -> List[Dict[str, Any]]:
+    dies = [d for d in summary.get("dies") or [] if (_num(d.get("area_mm2")) or 0) > 0]
+    if dies:
+        return dies
+    area = _num((summary.get("thermal") or {}).get("area_mm2")) or 0
+    return [{"name": "logic", "role": "logic", "area_mm2": area if area > 0 else 400.0, "count": 1}]
+
+
+def _more_stacks(more: int, x: float, y: float) -> str:
+    return (f'<text x="{x:.1f}" y="{y:.1f}" text-anchor="end" font-size="10" fill="#8D8175">+{more} more stacks</text>'
+            if more else "")
+
+
 def _esc(text: Any) -> str:
-    return (str(text).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;"))
+    text = _NOT_XML.sub("\ufffd", str(text))      # control characters are not allowed in SVG, escaped or not
+    return (text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;"))
 
 
 def schematic_svg(summary: Mapping[str, Any]) -> str:
     """Warm-white and rust-orange to-scale architectural package schematic."""
-    dies = [d for d in summary.get("dies") or [] if _num(d.get("area_mm2"))]
-    memory = summary.get("memory") or {}
-    if not dies:
-        area = _num((summary.get("thermal") or {}).get("area_mm2")) or 400.0
-        dies = [{"name": "logic", "role": "logic", "area_mm2": area, "count": 1}]
-
-    logic = dies[0]
+    logic = _drawn_dies(summary)[0]
     area = float(logic["area_mm2"])
-    side_mm = math.sqrt(max(area, 1.0))
+    side_mm = math.sqrt(area)
     node = str(logic.get("node") or "").replace("freepdk", "").replace("nm", "")
     node_label = f"{node} nm" if node.isdigit() else (str(logic.get("node") or ""))
 
     # Separate on-die tiers vs off-die package stacks
-    on_die_tiers = []
-    off_die_stacks = []
-    for name, row in memory.items():
-        attach = str(row.get("attachment") or row.get("delivery") or "").lower()
-        tech = str(row.get("technology") or name)
-        inst = int(row.get("instances") or 1)
-        if "on_die" in attach or tech.lower() == "sram" or name.lower() in ("local", "sram"):
-            on_die_tiers.append((name, tech, inst))
-        else:
-            off_die_stacks.append((name, tech, inst))
-
-    total_stacks = sum(inst for _, _, inst in off_die_stacks)
+    on_die_tiers, off_die_stacks = _stack_tiers(summary.get("memory"))
+    drawn, more = _drawn_stacks(off_die_stacks)
+    total_stacks = len(drawn)
     left_n = (total_stacks + 1) // 2
-    right_n = total_stacks // 2
 
     W, H = 680, 360
     die_size = 188.0
@@ -1537,7 +1598,11 @@ def schematic_svg(summary: Mapping[str, Any]) -> str:
         f'<line x1="{die_x:.1f}" y1="{die_y - 12:.1f}" x2="{die_x + die_size:.1f}" y2="{die_y - 12:.1f}" '
         f'stroke="#C2532A" stroke-width="1" stroke-dasharray="3 3" opacity="0.65"/>',
         f'<text x="{W / 2:.1f}" y="{die_y - 16:.1f}" text-anchor="middle" font-size="10.5" font-weight="600" '
+        f'fill="#C2532A" font-family="JetBrains Mono, monospace">{side_mm:.3g} × {side_mm:.3g} mm · {area:.3g} mm²</text>'
+        if area < 1 else
+        f'<text x="{W / 2:.1f}" y="{die_y - 16:.1f}" text-anchor="middle" font-size="10.5" font-weight="600" '
         f'fill="#C2532A" font-family="JetBrains Mono, monospace">{side_mm:.1f} × {side_mm:.1f} mm · {area:.0f} mm²</text>',
+        _more_stacks(more, sub_x + sub_w - 18, sub_y + sub_h - 12),
     ]
 
     # Logic die body
@@ -1566,7 +1631,7 @@ def schematic_svg(summary: Mapping[str, Any]) -> str:
             )
 
     # Logic die header label
-    title_str = f'{_esc(logic.get("name") or "Logic Die").upper()}' + (f' · {_esc(node_label)}' if node_label else '')
+    title_str = f'{_esc(str(logic.get("name") or "Logic Die").upper())}' + (f' · {_esc(node_label)}' if node_label else '')
     parts.append(
         f'<text x="{die_x + 14:.1f}" y="{die_y + 19:.1f}" font-size="10.5" font-weight="700" '
         f'fill="#1F1A17" letter-spacing="0.04em">{title_str}</text>'
@@ -1575,7 +1640,7 @@ def schematic_svg(summary: Mapping[str, Any]) -> str:
     # On-die SRAM strip at bottom of logic die
     if on_die_tiers:
         sy = die_y + die_size - tile_pad - sram_h
-        sram_label = " · ".join(f"{name.upper()}" for name, _, _ in on_die_tiers[:2])
+        sram_label = _esc(" · ".join(name.upper() for name, _, _ in on_die_tiers[:2]))
         parts.append(
             f'<rect x="{die_x + tile_pad:.1f}" y="{sy:.1f}" width="{avail_w:.1f}" height="{sram_h:.1f}" rx="6" '
             f'fill="#F3EDE4" stroke="#D6C8B6" stroke-width="1"/>'
@@ -1587,12 +1652,9 @@ def schematic_svg(summary: Mapping[str, Any]) -> str:
 
     # Flanking off-die memory stacks (left & right of logic die)
     flat_stacks = []
-    for name, tech, inst in off_die_stacks:
+    for label, tech in drawn:
         short = tech.replace("_", " ").upper()
-        if len(short) > 12:
-            short = name.upper()
-        for k in range(inst):
-            flat_stacks.append((f"{name.upper()} {k + 1}" if inst > 1 else name.upper(), short))
+        flat_stacks.append((label, short if len(short) <= 12 else label.rsplit(" ", 1)[0]))
 
     def draw_side(items, is_left: bool):
         if not items:
@@ -1636,19 +1698,33 @@ def schematic_svg(summary: Mapping[str, Any]) -> str:
 
 
 
-def _extract_block_temps(*objs: Mapping[str, Any]) -> Dict[str, float]:
+def _extract_block_temps(*objs: Mapping[str, Any], die: Optional[str] = None) -> Dict[str, float]:
     """Every solved block's temperature, hottest first. The drawing colors each block it finds here, so one left out
-    would look unsolved."""
+    would look unsolved.
+
+    The solver numbers its blocks (``block0``, ...). Where its record says which floorplan block of the drawn ``die``
+    a number is, that block's own name is listed too, at the hottest of its parts: a bonded stack splits blocks and
+    shifts the numbers, so the drawing cannot match them by order."""
     out: Dict[str, float] = {}
+
+    def add(name: str, value: Any) -> None:
+        n = _num(value)
+        if n is not None and n > -273.15:
+            out[name] = max(out.get(name, n), n)
+
     stack = [o for o in objs if isinstance(o, Mapping)]
     while stack:
         node = stack.pop()
         bt = node.get("block_temperature_c")
         if isinstance(bt, Mapping):
+            assigned = node.get("block_assignments")
+            assigned = assigned if isinstance(assigned, Mapping) else {}
             for k, v in bt.items():
-                n = _num(v)
-                if n is not None:
-                    out[str(k)] = max(out.get(str(k), -1e9), n)
+                add(str(k), v)
+                row = assigned.get(k)
+                for key in (row.get("inputs") or ()) if die is not None and isinstance(row, Mapping) else ():
+                    if str(key).startswith(f"endpoint:{die}:"):
+                        add(str(key)[len(f"endpoint:{die}:"):], v)
         for v in node.values():
             if isinstance(v, Mapping):
                 stack.append(v)
@@ -1707,18 +1783,10 @@ def thermal_svg(summary: Mapping[str, Any]) -> Optional[str]:
     peak_c = _num(th.get("peak_temp_c"))
     if peak_c is None:
         return None
-    dies = [d for d in summary.get("dies") or [] if _num(d.get("area_mm2"))]
-    memory = summary.get("memory") or {}
-    if not dies:
-        area = _num(th.get("area_mm2")) or 400.0
-        dies = [{"name": "logic", "role": "logic", "area_mm2": area, "count": 1}]
-
-    logic = dies[0]
-    area = float(logic["area_mm2"])
-    side_mm = math.sqrt(max(area, 1.0))
-    ambient_c = _num(th.get("ambient_c")) or 25.0
-    limit_c = _num(th.get("limit_c")) or 85.0
-    block_temps = {str(k).lower(): float(v) for k, v in (th.get("block_temperature_c") or {}).items()}
+    ambient_c = 25.0 if _num(th.get("ambient_c")) is None else _num(th["ambient_c"])
+    limit_c = 85.0 if _num(th.get("limit_c")) is None else _num(th["limit_c"])
+    block_temps = {str(k).lower(): _num(v) for k, v in (th.get("block_temperature_c") or {}).items()
+                   if _num(v) is not None}
 
     def hottest(*names: str) -> Optional[float]:
         return max((t for block, t in block_temps.items() if any(n in block for n in names)), default=None)
@@ -1728,15 +1796,8 @@ def thermal_svg(summary: Mapping[str, Any]) -> Optional[str]:
 
     sram_t, hbm_t = hottest("sram"), hottest("hbm", "dram")
 
-    off_die_stacks = []
-    for name, row in memory.items():
-        attach = str(row.get("attachment") or row.get("delivery") or "").lower()
-        tech = str(row.get("technology") or name)
-        inst = int(row.get("instances") or 1)
-        if not ("on_die" in attach or tech.lower() == "sram" or name.lower() in ("local", "sram")):
-            off_die_stacks.append((name, tech, inst))
-
-    total_stacks = sum(inst for _, _, inst in off_die_stacks)
+    drawn, more = _drawn_stacks(_stack_tiers(summary.get("memory"))[1])
+    total_stacks = len(drawn)
     left_n = (total_stacks + 1) // 2
 
     W, H = 680, 340
@@ -1772,7 +1833,7 @@ def thermal_svg(summary: Mapping[str, Any]) -> Optional[str]:
     for r_i in range(rows_g):
         for c_i in range(cols):
             idx_t = r_i * cols + c_i
-            cell_t = bt_vals[idx_t % len(bt_vals)] if bt_vals else None
+            cell_t = bt_vals[idx_t] if idx_t < len(bt_vals) else None      # one solved block per tile, never repeated
             tx = die_x + tile_pad + c_i * (tw + gap)
             ty = die_y + 26.0 + r_i * (th_h + gap)
             parts.append(
@@ -1794,10 +1855,8 @@ def thermal_svg(summary: Mapping[str, Any]) -> Optional[str]:
         f'fill="#1F1A17" font-family="JetBrains Mono, monospace">ON-DIE SRAM{" · " + f"{sram_t:.1f} °C" if sram_t is not None else ""}</text>'
     )
 
-    flat_stacks = []
-    for name, tech, inst in off_die_stacks:
-        for k in range(inst):
-            flat_stacks.append((f"{name.upper()} {k + 1}" if inst > 1 else name.upper(), hbm_t))
+    flat_stacks = [(label, hbm_t) for label, _ in drawn]
+    parts.append(_more_stacks(more, sub_x + sub_w - 18, sub_y + sub_h - 10))
 
     def draw_side(items, is_left: bool):
         if not items:

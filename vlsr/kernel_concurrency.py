@@ -34,6 +34,8 @@ from __future__ import annotations
 
 from typing import Any, Dict, Mapping, Optional, Sequence
 
+from vlsr.spec import check_option
+
 _STATE: Dict[str, Any] = {}
 _STATE_DISPATCH: float = 0.0          # options.kernel_dispatch_us, set per evaluation (evaluate.evaluate)
 LAST: Dict[str, Any] = {}
@@ -42,10 +44,14 @@ LAST: Dict[str, Any] = {}
 def parse(spec: Optional[Mapping[str, Any]]):
     if not spec:
         return None
+    check_option(spec, "logic.kernel_concurrency")
     unknown = set(spec) - {"units", "dependencies", "shared_bandwidth"}
     if unknown:
-        raise ValueError(f"logic.kernel_concurrency: unknown key(s) {sorted(unknown)}")
-    c = {"units": list(spec.get("units", [])), "dependencies": spec.get("dependencies", "dataflow"),
+        raise ValueError(f"logic.kernel_concurrency: unknown key(s) {sorted(unknown, key=str)}")
+    units = spec.get("units", [])
+    if not isinstance(units, (list, tuple)) or not all(isinstance(u, str) for u in units):
+        raise ValueError("logic.kernel_concurrency.units: give a list of unit names")
+    c = {"units": list(units), "dependencies": spec.get("dependencies", "dataflow"),
          "shared_bandwidth": spec.get("shared_bandwidth", "floor")}
     if c["dependencies"] not in ("dataflow", "program_order"):
         raise ValueError("logic.kernel_concurrency.dependencies must be dataflow or program_order")

@@ -339,9 +339,13 @@ def evaluate(chip, model, batch: int, context: int, phase: str = "decode", keep_
                 scale = int(res.get("chips") or 1) / step_tokens(res, int(batch), int(context), phase)
                 comp = {name: joules * scale for name, joules in per_step.items()}
                 jpt = sum(comp.values())
-            out = {"feasible": bool(res.get("feasible", True)), "tokens_per_s": res.get("tokens_per_s"),
+            feasible = bool(res.get("feasible", True))
+            # An infeasible point can still carry its nominal rates (a board over its power limit), so say why.
+            out = {"feasible": feasible, "tokens_per_s": res.get("tokens_per_s"),
                    "energy_j_per_token": jpt, "step_time_s": res.get("step_time_s"),
-                   "energy_j_per_token_by_component": comp, "error": None}
+                   "energy_j_per_token_by_component": comp,
+                   "error": None if feasible else "; ".join(map(str, res.get("infeasibility_reasons") or ()))
+                            or "the evaluator refused this point"}
         except (EvaluationError, ValueError) as e:
             out = {"feasible": False, "error": f"{type(e).__name__}: {e}"}
     res = captured.get("result")

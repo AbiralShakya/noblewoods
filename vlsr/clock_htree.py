@@ -59,6 +59,7 @@ from vlsr._resources import resource_path
 from vlsr.techpack import data_file
 
 LN2 = math.log(2.0)
+MAX_SPAN_UM = 150e3      # numerical: half a 300 mm wafer, along each axis
 # TritonCTS reserves leaf groups at an electrical effort of ten before building the trunk.
 # https://raw.githubusercontent.com/The-OpenROAD-Project/OpenROAD/93e80ffb10/openroad/cts/src/SinkClustering.h#L117
 CTS_CLUSTER_EFFORT = 10
@@ -686,6 +687,12 @@ def build(sinks: Iterable[Tuple[float, float, float]], root_um: Tuple[float, flo
     blocks = tuple(sorted(tuple(float(v) for v in b) for b in blockages))
     if not all(len(b) == 4 and all(math.isfinite(v) for v in b) and b[0] < b[2] and b[1] < b[3] for b in blocks):
         raise ValueError("clock tree: give each blockage as finite (x0, y0, x1, y1) with x0 < x1 and y0 < y1")
+    # The buffer search walks every repeater of a root-to-sink path in turn, so the span it can take is finite. A
+    # 300 mm wafer is within it; coordinates in the wrong unit are not.
+    span = max(abs(a - b) for i in (0, 1) for a in [root_um[i]] for b in (s[i] for s in sinks))
+    if span > MAX_SPAN_UM:
+        raise ValueError(f"clock tree: a sink is {span / 1e3:g} mm from the clock root; the tree spans at most "
+                         f"{MAX_SPAN_UM / 1e3:g} mm")
     root = _geometry(sinks, tuple(root_um), cell, blocks, repair, tritoncts)
     # Site choice uses the slowest buffer input slew of the previous choice until the choice repeats; a choice
     # that no longer fits the limits at its slower reference keeps the one before it.

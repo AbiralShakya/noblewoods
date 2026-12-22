@@ -38,6 +38,8 @@ from __future__ import annotations
 import math
 from typing import Any, Dict, Mapping, Sequence
 
+from vlsr.spec import check_option
+
 LAST: Dict[str, Any] = {}
 _REQ = ("mode", "t_breakeven_s", "wake_s", "off_ratio", "header_area_um2_per_array", "v_nom", "vt", "alpha",
         "v_min", "dibl_sigma", "n_vt", "source")
@@ -46,15 +48,21 @@ _REQ = ("mode", "t_breakeven_s", "wake_s", "off_ratio", "header_area_um2_per_arr
 def parse(spec):
     if not spec:
         return None
+    check_option(spec, "logic.array_power_modes", _REQ[1:-1])
     missing = [k for k in _REQ if k not in spec]
     if missing:
         raise ValueError(f"logic.array_power_modes needs {', '.join(missing)}")
     if set(spec) - set(_REQ):
-        raise ValueError(f"logic.array_power_modes: unknown key(s) {sorted(set(spec) - set(_REQ))}")
+        raise ValueError(f"logic.array_power_modes: unknown key(s) {sorted(set(spec) - set(_REQ), key=str)}")
     if spec["mode"] not in ("race_to_idle", "dvfs"):
         raise ValueError("logic.array_power_modes.mode must be race_to_idle or dvfs")
     if not 0 < float(spec["vt"]) < float(spec["v_min"]) <= float(spec["v_nom"]):
         raise ValueError("logic.array_power_modes: need 0 < vt < v_min <= v_nom")
+    if not float(spec["n_vt"]) > 0:
+        raise ValueError("logic.array_power_modes.n_vt must be positive")
+    for key in ("t_breakeven_s", "wake_s", "off_ratio", "header_area_um2_per_array"):
+        if float(spec[key]) < 0:
+            raise ValueError(f"logic.array_power_modes.{key} must be nonnegative")
     return dict(spec)
 
 

@@ -2,7 +2,10 @@
 
 THE MODEL (every approximation stated)
 --------------------------------------
-Base ledgers (stored evaluator runs, per op: time_s, terms_s, energy_by_component, bytes):
+Base ledgers (stored evaluator runs, per op: time_s, terms_s, energy_by_component, bytes). They are not part of the
+distribution: the folder that holds them is named by the VLSR_PPA_LEDGERS environment variable (default: the
+data/ppa_ledgers folder of the checkout), and without them every function here that needs one raises
+``LedgersUnavailable``:
   * ``redesign``   dossier/data/mbu_ops_pf_b{1,16}.json        (Gated DeltaNet state on the vector lanes)
   * vector class cycles per kernel: qwen4_circuits/data/vclass_prof_eng_b{1,16}.json (div and cast shares)
 A design re-times every op of the base:
@@ -40,13 +43,17 @@ from __future__ import annotations
 import itertools
 import json
 import math
+import os
+from contextlib import contextmanager
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
-R = Path.home() / "vlsr-report"
+from vlsr._resources import resource_path
+
+R = Path(os.environ.get("VLSR_PPA_LEDGERS") or resource_path("data", "ppa_ledgers")).expanduser()
 BASES = {"redesign": "dossier/data/mbu_ops_pf_b{b}.json"}
 CLASSES = "qwen4_circuits/data/vclass_prof_eng_b{b}.json"
 P = dict(clock_w_per_array=27.17 / 8, clock_vpu_w=0.832, hbm_static_w=21.592, ctrl_static_w=3.277, array_leak_w=5.114 / 8,
@@ -68,8 +75,29 @@ P["vpu_leak_w"] = _fpnew_bank_leakage_w()
 STATUS_UNC = {"recomputed-and-matches": 0.10, "measured-only": 0.15, "asserted": 0.50, "known-unrealistic": None}
 
 
+class LedgersUnavailable(FileNotFoundError):
+    """The stored per-op ledgers the optimizer re-times are not installed."""
+
+    def __str__(self):
+        return str(self.args[0]) if self.args else "the optimizer's stored per-op ledgers are not installed"
+
+
 def _load(path):
-    return json.loads((R / path).read_text())
+    try:
+        return json.loads((R / path).read_text())
+    except (FileNotFoundError, NotADirectoryError):
+        raise LedgersUnavailable(f"the optimizer's stored per-op ledgers are not installed (no {path}); set "
+                                 "VLSR_PPA_LEDGERS to the folder that holds them") from None
+
+
+@contextmanager
+def _constants_restored():
+    """Put the model constants back however a search over them ends."""
+    keep = dict(P)
+    try:
+        yield keep
+    finally:
+        P.update(keep)
 
 
 @lru_cache(maxsize=None)
@@ -78,6 +106,8 @@ def ledger(base: str, b: int):
     ops = _load(BASES[base].format(b=b))
     cc = _load(CLASSES.format(b=b))
     n = len(ops)
+    if not n or not sum(op["time_s"] for op in ops) > 0:
+        raise ValueError(f"PPA ledger {base} b{b}: no timed operations")
     keys = ["compute:mxu", "compute:vpu", "logic_ingress:vpu", "logic_ingress:mxu",
             "link:logic_controller_to_bank", "memory:hbm", "other"]
     T = {k: np.zeros(n) for k in keys}
@@ -126,10 +156,54 @@ def _rule(L, mxu, vpu, ing, ing_m, link, hbm):
 
 
 DEFAULT = dict(vl=1, arrays=8, div=0, cvt=0, link="full", gating="none", pg=False, sram="vtl")
+MAX_UNITS = 10**9
+CHOICES = dict(link=("full", "low"), gating=("none", "coarse", "pe"), pg=(False, True), sram=("vtl", "low"))
+
+
+def _checked(design: Dict[str, Any]) -> Dict[str, Any]:
+    """The full design, or a ValueError naming the field: a misspelt or impossible one must not price as the default."""
+    unknown = sorted(set(design) - set(DEFAULT), key=str)
+    if unknown:
+        raise ValueError(f"PPA design: unknown field {unknown[0]!r} (fields: {', '.join(DEFAULT)})")
+    d = {**DEFAULT, **design}
+    for key, low in (("vl", 1), ("arrays", 1), ("div", 0), ("cvt", 0)):
+        v = d[key]
+        if isinstance(v, bool) or not isinstance(v, (int, np.integer)) or v < low:
+            raise ValueError(f"PPA design: {key} must be a whole number of at least {low}, got {v!r}")
+        if v > MAX_UNITS:
+            raise ValueError(f"PPA design: {key} is above the {MAX_UNITS:,} units this model covers")
+    for key, allowed in CHOICES.items():
+        if d[key] not in allowed:
+            raise ValueError(f"PPA design: {key} must be one of {', '.join(map(str, allowed))}, got {d[key]!r}")
+    return d
+
+
+def _budget(area_mm2: float) -> float:
+    if isinstance(area_mm2, bool) or not isinstance(area_mm2, (int, float, np.number)) or not math.isfinite(area_mm2):
+        raise ValueError(f"PPA optimizer: the area budget must be a finite number of mm^2, got {area_mm2!r}")
+    return float(area_mm2)
+
+
+def _infeasible(budget_mm2: float, tried: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
+    """No design meets the constraints: which one binds, and how close the nearest design comes."""
+    fits = [ev for ev in tried if ev["area_mm2"] <= budget_mm2 + 1e-9]
+    limit = P["power_limit_w"]
+    if fits:
+        least = min(ev["power_w"] for ev in fits)
+        category, reason = "power", (f"no design within {budget_mm2:g} mm^2 meets the {limit:g} W package limit; the "
+                                     f"lowest draws {least:.1f} W")
+    elif tried:
+        least = min(ev["area_mm2"] for ev in tried)
+        category, reason = "area", (f"no design fits a budget of {budget_mm2:g} mm^2 over the base; the smallest "
+                                    f"considered needs {least:.1f} mm^2")
+    else:
+        category, reason = "search", "no array count satisfies the search limits (min_arrays, array_choices)"
+    return dict(feasible=False, infeasible_category=category, infeasible_reason=reason, budget_mm2=budget_mm2,
+                power_limit_w=limit)
 
 
 def evaluate(design: Dict[str, Any], b: int) -> Dict[str, Any]:
-    d = {**DEFAULT, **design}
+    d = _checked(design)
     L = ledger("redesign", b); T = L["T"]
     vl = d["vl"]
     div_rate_base = P["iter_div_rate"]
@@ -217,7 +291,7 @@ def _greedy_fill(d, budget_mm2, b, units=("vl", "div", "cvt", "arrays"), min_arr
             if nd[k] > hi:
                 continue
             ev = evaluate(nd, b); da = ev["area_mm2"] - cur["area_mm2"]
-            if da <= 0 or ev["area_mm2"] > budget_mm2 + 1e-9 or ev["tok_s"] <= cur["tok_s"] * (1 + 1e-6):
+            if da <= 0 or not ev["feasible"] or ev["area_mm2"] > budget_mm2 + 1e-9 or ev["tok_s"] <= cur["tok_s"] * (1 + 1e-6):
                 continue
             score = (ev["tok_s"] - cur["tok_s"]) / da
             if best is None or score > best[0]:
@@ -232,17 +306,24 @@ def _greedy_fill(d, budget_mm2, b, units=("vl", "div", "cvt", "arrays"), min_arr
 def balance(budget_mm2: float, b: int, fixed: Optional[Dict[str, Any]] = None, min_arrays: int = 8,
             array_choices: Optional[Sequence[int]] = None) -> Dict[str, Any]:
     """Branch on the lumpy unit (array count if allowed), then fill the divisible units (vector lanes in 128-lane
-    steps, dividers in 64s, converters in 128s) greedily by marginal tok/s per mm^2. Default constraint: arrays >= 8, because prefill is array-bound (A16); `min_arrays` lowers it."""
-    best = None
+    steps, dividers in 64s, converters in 128s) greedily by marginal tok/s per mm^2, inside the area budget and the
+    package power limit. When nothing meets both, the result has ``feasible: False`` with the reason and no design. Default constraint: arrays >= 8, because prefill is array-bound (A16); `min_arrays` lowers it."""
+    budget_mm2 = _budget(budget_mm2)
+    best, tried = None, []
     arrays = array_choices or [a for a in (6, 7, 8, 9, 10) if a >= min_arrays]
     for A in arrays:
         d = {**DEFAULT, **(fixed or {}), "arrays": A}
-        if evaluate(d, b)["area_mm2"] > budget_mm2 + 1e-9:
+        start = evaluate(d, b)
+        tried.append(start)
+        if not start["feasible"] or start["area_mm2"] > budget_mm2 + 1e-9:
             continue
         d2, path = _greedy_fill(d, budget_mm2, b, min_arrays=min_arrays)
         ev = evaluate(d2, b)
         if best is None or ev["tok_s"] > best["result"]["tok_s"]:
-            best = dict(design=d2, result=ev, path=path, branch=dict(arrays=A))
+            best = dict(feasible=True, design=d2, result=ev, path=path, branch=dict(arrays=A))
+    if best is None:
+        return dict(_infeasible(budget_mm2, tried), design=None, result=None, path=[], branch=None, marginal={},
+                    greedy_from_redesign=[])
     best["marginal"] = marginals(best["design"], b)
     # the pure greedy path from the redesign (no branching): what marginal analysis alone buys first
     best["greedy_from_redesign"] = _greedy_fill({**DEFAULT, **(fixed or {})}, budget_mm2, b)[1]
@@ -266,15 +347,17 @@ def marginals(d: Dict[str, Any], b: int) -> Dict[str, Any]:
 
 
 def exhaustive(budget_mm2: float, b: int, fixed: Optional[Dict[str, Any]] = None, min_arrays: int = 8) -> Dict[str, Any]:
-    """Coarse-grid exhaustive search (exactness check for the greedy)."""
-    best = None
+    """Coarse-grid exhaustive search (exactness check for the greedy), under the same area and power constraints."""
+    budget_mm2 = _budget(budget_mm2)
+    best, tried = None, []
     for vl, arrays, div, cvt in itertools.product((1, 2, 3, 4, 5, 6, 7), [a for a in (6, 7, 8, 9) if a >= min_arrays],
                                                   (0, 64, 128, 256), (0, 128, 512)):
         d = {**DEFAULT, **(fixed or {}), "vl": vl, "arrays": arrays, "div": div, "cvt": cvt}
         ev = evaluate(d, b)
-        if ev["area_mm2"] <= budget_mm2 + 1e-9 and (best is None or ev["tok_s"] > best["tok_s"]):
+        tried.append(ev)
+        if ev["feasible"] and ev["area_mm2"] <= budget_mm2 + 1e-9 and (best is None or ev["tok_s"] > best["tok_s"]):
             best = ev
-    return best
+    return best if best is not None else dict(_infeasible(budget_mm2, tried), design=None, tok_s=None, j_tok=None)
 
 
 # ------------------------------------------------------------------ (b) Pareto
@@ -368,6 +451,11 @@ def targets(design: Dict[str, Any], b: int, tok_s: float, j_tok: float) -> List[
 # ------------------------------------------------------------------ (d) flip points
 def flip_points(b: int = 16) -> List[Dict[str, Any]]:
     """For each recommendation, the value of each uncertain constant at which the decision changes."""
+    with _constants_restored():
+        return _flip_points(b)
+
+
+def _flip_points(b: int) -> List[Dict[str, Any]]:
     out = []
     # 1 per-PE clock gating vs none: flips when the gate overhead ratio makes it not pay; energy-only
     base = dict(vl=4, div=64, cvt=128)

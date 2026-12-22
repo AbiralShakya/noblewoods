@@ -8,6 +8,7 @@ from numbers import Real
 
 FIELD = "hardware.floorplan"
 EPS = 1e-9  # mm, for coordinate arithmetic and abutting edges
+MAX_PLACED_BLOCKS = 20_000  # numerical: a full 850 mm² die of 4 KB SRAM macros holds about 17,000
 SIDES = ("north", "east", "south", "west")
 
 
@@ -33,6 +34,10 @@ def number(value, field, *, positive=False):
     if not isfinite(value) or value < 0 or (positive and value == 0):
         raise ValueError(requirement)
     return value
+
+
+def _plain(count):
+    return f"{count:,}" if count < 10**15 else "over 10^15"
 
 
 def integer(value, field, *, positive=False):
@@ -207,7 +212,16 @@ def expand_blocks(blocks, field, max_blocks):
 
 
 def no_overlap(items, field, clearance=float()):
-    for (left, a), (right, b) in combinations(items.items(), 2):
+    # Sweep in x: only blocks whose x extents come within the clearance can overlap or crowd each other, so a die of
+    # thousands of blocks is not a check of every pair. Pairs are reported in declaration order.
+    order = {name: i for i, name in enumerate(items)}
+    near, active = [], []
+    for name in sorted(items, key=lambda n: items[n].x):
+        active = [other for other in active if items[other].right + clearance > items[name].x - EPS]
+        near.extend(sorted((name, other), key=order.__getitem__) for other in active)
+        active.append(name)
+    for left, right in sorted(near, key=lambda pair: (order[pair[0]], order[pair[1]])):
+        a, b = items[left], items[right]
         dx, dy = a.overlap(b)
         if dx > EPS and dy > EPS:
             raise ValueError(f"{field}: blocks {left} and {right} overlap by {dx * dy:g} mm²")
@@ -274,6 +288,7 @@ class Floorplan:
             for name, die in dies.items()
         }
         self.banks = profile["array_count"]
+        self.placeable(self.banks, "logic.array_count")
         self.tiers = _named(data["tiers"], "memory level")
         self.policy = catalog()["layout"]
         self.records = []
@@ -303,11 +318,13 @@ class Floorplan:
                 raise ValueError(f"tiers.{name}.host: unknown die {host!r}")
             instances = integer(tier.get("instances", self.policy["default_instances"]),
                                 f"tiers.{name}.instances", positive=True)
+            self.placeable(instances, f"tiers.{name}.instances")
             if sku["backend"] == "openram":
                 if tier["attachment"] != "on_die":
                     raise ValueError(f"tiers.{name}.attachment: a placed SRAM region needs on_die on its host; "
                                      "use a placed carrier for separate SRAM or omit the floorplan")
                 regions = integer(tier.get("regions", sku["regions"]), f"tiers.{name}.regions", positive=True)
+                self.placeable(instances * regions, f"tiers.{name}.regions")
                 for instance in range(instances):
                     for region in range(regions):
                         self.expect[host][f"sram/{name}/{instance}/{region}"] = ("interior", 0)
@@ -336,6 +353,7 @@ class Floorplan:
                 if host not in dies:
                     raise ValueError(f"system.{name}.host: unknown die {host!r}")
                 ports = integer(network["links_per_chip"], f"system.{name}.links_per_chip", positive=True)
+                self.placeable(ports, f"system.{name}.links_per_chip")
                 for i in range(ports):
                     self.expect[host][f"collective/{name}/{i}"] = ("edge", 0)
 
@@ -421,6 +439,12 @@ class Floorplan:
             self.parse_package(raw["package"])
         elif self.devices or carrier or data["system"]["chips_per_package"] > 1:
             raise ValueError(f"{FIELD}.package: place every chip, die and attached stack in a common package outline")
+
+    @staticmethod
+    def placeable(count, field):
+        if count > MAX_PLACED_BLOCKS:
+            raise ValueError(f"{field}: {_plain(count)} installed blocks; a floorplan places at most "
+                             f"{MAX_PLACED_BLOCKS} of a kind")
 
     @staticmethod
     def inventory(expected, actual, field):

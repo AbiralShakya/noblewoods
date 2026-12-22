@@ -19,7 +19,7 @@ Three parts:
     the loop-length check). Ranking: levers that raise tok/s first, by tok/s gain; then energy-only levers, by J/token.
 
 A ``numerics`` field lists each tensor class's stored format and whether it is verified (a measured run named in the
-library), passes static rules (``~/vlsr-report/numerics/rules.py`` if present, ``check(tensor_class, fmt,
+library), passes static rules (``vlsr.numerics_contract``, else a rules file the caller names, ``check(tensor_class, fmt,
 info)``), or is unverified.
 """
 from __future__ import annotations
@@ -309,8 +309,8 @@ def numerics(tensor_formats: Mapping[str, str], lib=None, rules_path: Optional[s
             break
         except Exception:
             rules = None
-    p = Path(rules_path or Path.home() / "vlsr-report/numerics/rules.py")
-    if rules is None and p.exists():
+    p = Path(rules_path) if rules_path else None
+    if rules is None and p is not None and p.exists():
         spec = importlib.util.spec_from_file_location("nw_numerics_rules", p)
         rules = importlib.util.module_from_spec(spec); spec.loader.exec_module(rules); source = str(p)
     out = {}

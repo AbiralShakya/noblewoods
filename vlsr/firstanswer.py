@@ -379,6 +379,8 @@ def _flips(chip, points):
         from vlsr import ppa_optimizer as po
         bs = sorted({b for b, _ in points if b in (1, 16)}) or [16]
         return {str(b): po.flip_points(int(b)) for b in bs}
+    except po.LedgersUnavailable as e:
+        return {"note": f"not computed: {e}"}
     except Exception as e:
         return {"note": f"ppa_optimizer unavailable: {type(e).__name__}: {e}"}
 
@@ -474,6 +476,15 @@ def model_name(model) -> str:
     return p.parent.name if p.name == "config.json" else p.stem.removesuffix("_config")
 
 
+def _energy_text(row) -> str:
+    """J/token, or N/A for a chip whose maker publishes no energy constants (a B300): the simulator then leaves its
+    energy unpriced, it does not price it at zero."""
+    j = row.get("energy_j_per_token")
+    if not isinstance(j, (int, float)) or not math.isfinite(j):
+        return "N/A J/token (energy not modelled for this chip)"
+    return f"{j:.4f} J/token"
+
+
 def run_cli(model: str, chip_path: str, batches=None, contexts=None, out: Optional[str] = None, exact: bool = False,
             anchors=None, no_run: bool = False) -> int:
     from vlsr.chipspec import ChipSpecError, compile_chip
@@ -489,7 +500,7 @@ def run_cli(model: str, chip_path: str, batches=None, contexts=None, out: Option
     if exact:
         rows = [chip.evaluate(model, b, n) for b in batches for n in contexts]
         for r in rows:
-            print(f"b{r['batch']} n{r['context']}: " + (f"{r['tokens_per_s']:.2f} tok/s, {r.get('energy_j_per_token') or float('nan'):.4f} J/token"
+            print(f"b{r['batch']} n{r['context']}: " + (f"{r['tokens_per_s']:.2f} tok/s, {_energy_text(r)}"
                                                          if r.get("feasible") else f"infeasible: {str(r.get('error'))[:160]}"))
         from vlsr.node_scaling import provenance_lines
         for line in provenance_lines(next((r["process"] for r in rows if r.get("process")), None)):
