@@ -90,6 +90,7 @@ def _commands(path):
         line = re.sub(r"^\s*(\$ )?", "", line)
         if not line.startswith("vlsr "):
             continue
+        line = re.split(r"\s*(?:&&|\|\||[;|])\s*", line, maxsplit=1)[0]
         words = shlex.split(line, comments=True)[1:]
         if len(words) > 1 and words[0] in COMMANDS and not any(PLACEHOLDER.search(word) for word in words):
             yield words
