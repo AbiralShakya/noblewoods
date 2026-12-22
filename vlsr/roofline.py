@@ -13,11 +13,17 @@ from __future__ import annotations
 
 import copy
 from collections import defaultdict
+from contextlib import contextmanager, nullcontext
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional
 
 from vlsr.roofline_schema import LEVELS, SCHEMA_VERSION
 
+# train is one optimizer step: forward, backward and the parameter update; train_fwd and train_bwd are its two passes.
+TRAINING_PHASES = ("train", "train_fwd", "train_bwd")
+PHASES = ("decode", "prefill", *TRAINING_PHASES)
+OPTIMIZER = "adamw"
 _PJ = 1e-12
 _LINK_LEVEL = {"wire_2d": "on_die_bus", "noc": "on_die_bus", "interposer_25d": "die_edge",
                "hybrid_bond_3d": "die_to_die", "microbump_3d": "die_to_die", "serdes": "package_board",
@@ -521,12 +527,8 @@ def rack_report(one: Mapping[str, Any], model: str, *, chips: int, topology: str
                          f"{chips}")
     algo = ALGORITHMS[algorithm]
     s1 = one["summary"]
-    tokens = one["tokens_per_step"]
     bg = one["background"]
-    base = {"chip": one["chip"], "feasible": True, "infeasible": None, "step_s": s1["step_time_s"],
-            "tokens_per_step": tokens, "energy_j_per_step": s1["step_energy_j"],
-            "static_w": (bg["energy_j"] / s1["step_time_s"]) if bg.get("energy_j") is not None else None,
-            "power_w": None}
+    base = rack.baseline_of(one)
     shape = rack.model_shape(model, ((one.get("hooks") or {}).get("precision") or {}).get("activations"))
     r = rack.rack(shape, base, chips, topology, strategy, algo)
     share = r["compute_s"] / s1["step_time_s"]
@@ -565,7 +567,8 @@ def rack_report(one: Mapping[str, Any], model: str, *, chips: int, topology: str
     step = r["step_s"]
     static_w = base["static_w"]
     background = {**bg, "step_time_s": step, "energy_j": static_w * step if static_w is not None else None,
-                  "note": bg["note"] + "; paid over the rack step (chips wait during the collectives)"}
+                  "note": bg["note"] + "; paid over the rack step (chips wait during the collectives"
+                                       + (" and the pipeline's fill and drain)" if r["bubble_s"] else ")")}
     # Binding: the chip's share of the step against each network level's time.
     net = {name: lv["seconds"] - lv["overlapped_s"] for name, lv in r["levels"].items()}
     chip_time = r["compute_s"]
@@ -573,6 +576,8 @@ def rack_report(one: Mapping[str, Any], model: str, *, chips: int, topology: str
     # Time-bound: the chip's per-row bound time times its share of the step, against each network level's time.
     tb = {k: v * share for k, v in (s1.get("time_bound_by_row_s") or {}).items()}
     tb.update(net)
+    if r["bubble_s"]:
+        tb["pipeline_bubble"] = r["bubble_s"]
     tb_name, tb_time, tb_margin = _top(tb)
     floors = [(x["time_floor_s"], x["name"]) for x in rows if x["time_floor_s"] is not None]
     floors += [(c["time_floor_s"], f"compute:{c['unit']}") for c in compute if c["time_floor_s"] is not None]
@@ -598,7 +603,8 @@ def rack_report(one: Mapping[str, Any], model: str, *, chips: int, topology: str
                         "time_gap_s": step - t_floor, "energy_gap_j": _sub(per_chip_energy, e_floor),
                         "energy_unattributed_j": unattributed},
             "rack": {"gpus": chips, "topology": r["topology"], "strategy": strategy, "algorithm": algo,
-                     "compute_s": r["compute_s"], "comm_s": r["comm_s"], "step_s": step,
+                     "compute_s": r["compute_s"], "comm_s": r["comm_s"], "bubble_s": r["bubble_s"], "step_s": step,
+                     "phases": r["phases"], "memory_per_chip": r["memory_per_chip"],
                      "tokens_per_s": r["tokens_per_s"], "scaling_efficiency": r["scaling_efficiency"],
                      "j_per_token": pr["j_per_token"], "j_per_token_full_switch_power": r["j_per_token"],
                      "rack_power_w": pr["rack_power_w"], "rack_power_w_full_switch_power": r["rack_power_w"],
@@ -622,20 +628,160 @@ def roofline_report(model: str, chip, *, phase: str = "decode", batch: int = 1, 
     into the workload's build options and the run options (e.g. ``{"sampling_implementation": "gumbel_max"}``,
     ``{"exclude_terms": ["launch"]}``); ``precision`` into workload.precision (``{"weights": "bf16"}``).
     ``chips`` > 1 adds the network from vlsr.rack (``topology`` nv4_a100 | dgx_h100_nvswitch | nvl72, ``strategy``
-    tp | ep | pp | dp, ``algorithm`` ring | tree | in_switch) to the one chip's step (rack_report)."""
-    one = _one_chip_report(model, chip, phase=phase, batch=batch, context=context, build=build, options=options,
-                           precision=precision)
+    tp | ep | pp | dp, ``algorithm`` ring | tree | in_switch) to the one chip's step (rack_report). ``phase`` is one of
+    PHASES. A model too large for one chip runs on ``chips`` whose shares of it fit (rack.memory_per_chip)."""
+    point = dict(phase=phase, batch=batch, context=context, build=build, options=options, precision=precision)
+    try:
+        one = _one_chip_report(model, chip, **point)
+    except ValueError as refused:
+        if int(chips) == 1 or not out_of_memory(refused):
+            raise
+        one = enlarged_report(model, chip, refused, **point)
     local = Path(str(model)).expanduser()
     return rack_report(one, str(local.resolve()) if local.exists() else str(model), chips=int(chips),
                        topology=topology, strategy=strategy, algorithm=algorithm)
 
 
-def _one_chip_report(model, chip, *, phase, batch, context, build, options, precision):
+def out_of_memory(reason) -> bool:
+    """Whether a refusal (an exception, or the text a chip spec's runner keeps of one) is about memory capacity."""
+    from vlsr.mappers.base import CapacityError
+    return isinstance(reason, CapacityError) or any(
+        text in str(reason) for text in ("CapacityError", "fits in no memory level", "fits in no placement level",
+                                         "B free"))
+
+
+def enlarged_report(model, chip, refused, **point):
+    """The one-chip report of a model that does not fit, on the same chip with enough memory. When more memory does not
+    help, ``refused`` (the original refusal) stands."""
+    try:
+        return _one_chip_report(model, chip, enlarge=True, **point)
+    except ValueError:
+        raise refused from None
+
+
+@contextmanager
+def _enlarged_memory():
+    """Evaluate on the declared chip with its largest memory level 4,096 times as large, at the same rates, energies and
+    static power. Yields a dict that receives that level's name and its real capacity per chip. Only for a one-chip step
+    that vlsr.rack then splits: the real capacity is checked against each chip's share there. It replaces the engine's
+    hardware loader while it runs, as vlsr.chipspec.runner does, so not beside another evaluation in the same process."""
+    import vlsr.design as design
+    from vlsr.mappers.base import level_capacity
+    load, real = design._load_design_hardware, {}
+
+    def enlarged(*args, **kwargs):
+        hw = load(*args, **kwargs)
+        level = max((m for m in hw.memory if m.kind != "cache"), key=lambda m: level_capacity(hw, m))
+        real.update(level=level.name, capacity_bytes=level_capacity(hw, level))
+        return replace(hw, memory=[replace(m, capacity_bytes=m.capacity_bytes * 4096) if m is level else m
+                                   for m in hw.memory])
+    design._load_design_hardware = enlarged
+    try:
+        yield real
+    finally:
+        design._load_design_hardware = load
+
+
+def _training_workload(build=None):
+    """The workload fields a training step needs beside the point. ``hybrid_training`` is the general backward pass (the
+    same step as the dense one where both exist) and 64 the Gated DeltaNet chunk length of the reference kernels."""
+    return {"optimizer": OPTIMIZER, "build": {"hybrid_training": True, "gdn_chunk_size": 64, **(build or {})}}
+
+
+def _train_chip_spec(compiled, model, phase, batch, context):
+    """One training pass on a chip spec, in bf16 (vlsr.chipspec's runner builds inference workloads only)."""
+    from vlsr.design import evaluate_config
+    workload = {"model": model, "phase": phase, "batch": batch, "context": context, **_training_workload(),
+                "precision": dict.fromkeys(("weights", "activations", "kv_cache", "compute"), "bf16")}
+    if compiled.kind != "design":
+        config = {"hardware": copy.deepcopy(compiled.hardware), "workload": workload, "options": {}}
+        if compiled.exclude_terms:
+            config["options"]["exclude_terms"] = list(compiled.exclude_terms)
+        if (compiled.spec.get("options") or {}).get("mapper"):
+            config["options"]["mapper"] = compiled.spec["options"]["mapper"]
+        return evaluate_config(config, detail="operation_times", config_dir=compiled.base_path.parent)
+    from vlsr import node_scaling, packaging_compare
+    from vlsr.chipspec import runner
+    edits = compiled.design_edits
+    path = compiled.base_path.with_name(f"{edits.get('package_kind', compiled.base_path.stem)}.yaml")
+    with runner._design_scope(edits), node_scaling.use(edits.get("node_nm"), clock_basis=edits.get("clock_basis")):
+        config = packaging_compare._design(str(path), "decode", "shared", None, batch)
+        runner._mutate(config, compiled, model)
+        config["workload"] = workload
+        if compiled.exclude_terms:
+            config.setdefault("options", {})["exclude_terms"] = list(compiled.exclude_terms)
+        return evaluate_config(config, detail="operation_times", config_dir=path.parent)
+
+
+def _require_feasible(name, result):
+    res = result.get("results") or {}
+    if not res.get("feasible", True):
+        why = res.get("infeasibility_reasons") or res.get("unverified_reasons") or [res.get("feasibility_status")]
+        raise ValueError(f"roofline: {name} is infeasible at this point: {'; '.join(map(str, why))}")
+
+
+def _training_passes(result):
+    """What the N-chip step needs of a training step: each pass's time and dynamic energy, and the bytes of the
+    parameter gradients, all of them and those of the parameters outside the experts."""
+    passes = {}
+    for op in _ops(result):
+        row = passes.setdefault(op["phase"], {"time_s": 0.0, "dynamic_energy_j": 0.0})
+        row["time_s"] += op["time_s"]
+        row["dynamic_energy_j"] += op.get("energy_j") or 0.0
+    # Passes that overlap (concurrent kernels) share the step in proportion to their kernel time.
+    scale = result["results"]["step_time_s"] / sum(row["time_s"] for row in passes.values())
+    for row in passes.values():
+        row["time_s"] *= scale
+    gradients = {t["tensor"]: float(t.get("logical_bytes") or t["bytes"]) for t in result["report"]["residency"]
+                 if t["cls"] == "gradient"}
+    return {"optimizer": OPTIMIZER, "passes": passes, "gradient_bytes": sum(gradients.values()),
+            "shared_gradient_bytes": sum(b for name, b in gradients.items() if ".experts." not in name)}
+
+
+def _resident(result, real, *, phase, batch, context):
+    """What the enlarged level holds, by tensor class, beside the capacity the chip really has there."""
+    by_class = defaultdict(float)
+    for t in result["report"]["residency"]:
+        if t["level"] == real["level"]:
+            held = t.get("allocated_bytes")
+            by_class[t["cls"]] += float(t["bytes"] if held is None else held)
+    level = next(row for row in result["report"]["levels"] if row["name"] == real["level"])
+    build = ((result["report"].get("provenance") or {}).get("build_options") or {}).get("stated") or {}
+    return {**real, "resident_bytes": dict(by_class),
+            "reserved_bytes": level["reserved_staging_bytes"] + level["reserved_scratch_bytes"],
+            "phase": phase, "batch": batch, "context": context, "build": dict(build)}
+
+
+def _one_chip_report(model, chip, *, phase, batch, context, build, options, precision, enlarge=False):
+    if phase not in PHASES:
+        raise ValueError(f"phase: one of {', '.join(PHASES)}")
+    local = Path(str(model)).expanduser()
+    model_ref = str(local.resolve()) if local.exists() else str(model)
+    with _enlarged_memory() if enlarge else nullcontext() as real:
+        hw, result, name, process = _evaluate_one(model_ref, chip, phase, batch, context, build, options, precision)
+    if enlarge or phase in TRAINING_PHASES:
+        _require_feasible(name, result)
+    rep = report_from_result(hw, result, model=model_ref, chip=name, phase=phase, batch=batch, context=context)
+    if process:
+        # Process provenance of a scaled node (consumers ignore unknown hooks keys): what each value rests on.
+        from vlsr.node_scaling import provenance_lines
+        rep["hooks"]["process"] = process
+        rep["assumptions"] = provenance_lines(process) + rep["assumptions"]
+    if phase in TRAINING_PHASES:
+        rep["hooks"]["training"] = _training_passes(result)
+        rep["assumptions"].append(f"training: {OPTIMIZER}, one microbatch, every activation kept for the backward pass "
+                                  "(no recomputation); tokens are the sequences' tokens")
+    if enlarge:
+        rep["hooks"]["memory"] = _resident(result, real, phase=phase, batch=batch, context=context)
+    return rep
+
+
+def _evaluate_one(model_ref, chip, phase, batch, context, build, options, precision):
+    """(hardware, evaluate_config result, chip name, node-scaling provenance or None) of one step on one chip."""
     from vlsr import api
     from vlsr.design import _hardware_config, _load_design_hardware, evaluate_config
 
-    local = Path(str(model)).expanduser()
-    model_ref = str(local.resolve()) if local.exists() else str(model)
+    training = phase in TRAINING_PHASES
     data, base_dir = api._read(chip)
     if data is not None and api._is_chip_spec(data):
         from vlsr.chipspec import compile_chip
@@ -643,18 +789,17 @@ def _one_chip_report(model, chip, *, phase, batch, context, build, options, prec
         if build or options or precision:
             raise ValueError("roofline: chip specs carry their own options; give build/options in the spec")
         compiled = compile_chip(chip)
+        if training:
+            from vlsr import node_scaling
+            result = _train_chip_spec(compiled, model_ref, phase, batch, context)
+            process = node_scaling.provenance(compiled.design_edits.get("node_nm"),
+                                              compiled.design_edits.get("clock_basis"))
+            return hardware_spec(compiled, model_ref, batch, context), result, compiled.name, process
         row = compiled.evaluate(model_ref, batch, context, phase=phase, keep_result=True)
         if not row.get("result") or not row.get("feasible"):
             raise ValueError(f"roofline: {compiled.name} is infeasible at this point: {row.get('error')}")
-        hw = hardware_spec(compiled, model_ref, batch, context, phase)
-        rep = report_from_result(hw, row["result"], model=model_ref, chip=compiled.name, phase=phase,
-                                 batch=batch, context=context)
-        if row.get("process"):
-            # Process provenance of a scaled node (consumers ignore unknown hooks keys): what each value rests on.
-            from vlsr.node_scaling import provenance_lines
-            rep["hooks"]["process"] = row["process"]
-            rep["assumptions"] = provenance_lines(row["process"]) + rep["assumptions"]
-        return rep
+        return (hardware_spec(compiled, model_ref, batch, context, phase), row["result"], compiled.name,
+                row.get("process"))
     if data is None:
         if isinstance(chip, str) and chip in api.preset_names():
             data = {"hardware": {"extends": chip}}
@@ -665,6 +810,10 @@ def _one_chip_report(model, chip, *, phase, batch, context, build, options, prec
     config = copy.deepcopy(data)
     workload = dict(config.get("workload") or {})
     workload.update(model=model_ref, phase=phase, batch=batch, context=context)
+    if training:
+        # A training step samples no token, so a serving design's sampler choice does not apply to it.
+        kept = {k: v for k, v in (workload.get("build") or {}).items() if not k.startswith("sampling_")}
+        workload.update(_training_workload(kept))
     if precision:
         workload["precision"] = {**(workload.get("precision") or {}), **dict(precision)}
     if build:
@@ -676,7 +825,7 @@ def _one_chip_report(model, chip, *, phase, batch, context, build, options, prec
     result = evaluate_config(config, detail="operation_times", config_dir=root)
     hw = _load_design_hardware(_hardware_config(config, root))
     name = str(config["hardware"].get("name") or (Path(str(chip)).stem if not isinstance(chip, Mapping) else "chip"))
-    return report_from_result(hw, result, model=model_ref, chip=name, phase=phase, batch=batch, context=context)
+    return hw, result, name, None
 
 
 def format_report(rep: Mapping[str, Any]) -> str:
@@ -700,7 +849,9 @@ def format_report(rep: Mapping[str, Any]) -> str:
     if rep.get("rack"):
         k = rep["rack"]
         lines.insert(1, f"{k['gpus']} chips, {k['topology']}, {k['strategy']}, {k['algorithm']}: step {ms(k['step_s'])} ms "
-                        f"(chip share {ms(k['compute_s'])}, network {ms(k['comm_s'])}), {k['tokens_per_s']:,.1f} tok/s, "
+                        f"(chip share {ms(k['compute_s'])}, network {ms(k['comm_s'])}"
+                        + (f", pipeline fill and drain {ms(k['bubble_s'])}" if k["bubble_s"] else "")
+                        + f"), {k['tokens_per_s']:,.1f} tok/s, "
                         f"scaling efficiency {k['scaling_efficiency']:.1%}; per-chip rows below")
         if k.get("j_per_token"):
             lines.insert(2, f"energy, switch power pro rata to the ports used: {k['j_per_token']:.4g} J/token, "
@@ -730,6 +881,13 @@ def format_report(rep: Mapping[str, Any]) -> str:
                      f"{mj(r['actual_energy_j']):>12}  {r.get('evidence', r['provenance'])}")
         for h in r.get("media") or ():
             lines.append(f"{'':<16}hop: {h['hop']}, {h['medium']}, {h['pj_per_bit']:.2f} pJ/bit ({h['basis']})")
+    training = (rep.get("hooks") or {}).get("training")
+    if training:
+        at_n = (rep.get("rack") or {}).get("phases")
+        lines += ["", "passes, ms: " + ", ".join(
+            f"{name} {ms(row['compute_s'])} + network {ms(row['comm_s'])}" for name, row in at_n.items()) if at_n else
+            "passes: " + ", ".join(f"{name} {ms(row['time_s'])} ms, {mj(row['dynamic_energy_j'])} mJ dynamic"
+                                   for name, row in training["passes"].items())]
     lines += ["", f"{'compute unit':<14}{'GFLOP':>10}{'TFLOP/s':>9}{'pJ/FLOP':>9}{'t floor ms':>11}{'t busy ms':>10}"
                   f"{'E floor mJ':>11}{'E actual mJ':>12}  evidence"]
     for c in rep["compute"]:

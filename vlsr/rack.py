@@ -45,9 +45,17 @@ Scaling efficiency is network-only: the one-chip step is split ideally over the 
 whole per chip (EP, PP, DP with the per-chip batch fixed), and the efficiency is achieved tokens/s over N times
 the one-chip tokens/s. What the ideal split leaves out (replicated KV heads under TP, the expert reads EP saves)
 is listed in each result's ``assumptions``.
+
+Training (``phase`` train, train_fwd, train_bwd): the backward pass repeats the forward pass's collectives, on the
+gradients of the same activations. Data parallelism then sums the gradients of every parameter over the chips, expert
+parallelism those outside the experts. A pipeline fills and drains once per optimizer step (``bubble_s``).
+
+A model too large for one chip: the one-chip step is that of the same chip with enough memory, and a chip count is
+refused unless every chip holds its share (``memory_per_chip``).
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 from dataclasses import asdict, dataclass, field, replace
@@ -56,6 +64,8 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 import yaml
+
+from vlsr.roofline import PHASES, TRAINING_PHASES
 
 ROOT = Path(__file__).resolve().parents[1]
 COMPONENTS = ROOT / "data" / "rack" / "components.yaml"
@@ -376,6 +386,12 @@ def collective(kind: str, size: float, gpus: int, lv: List[Level], algorithm: st
 DTYPE_FORMATS = {"bfloat16": "bf16", "float16": "fp16", "float32": "fp32"}
 
 
+def model_name(config_path: str) -> str:
+    """A config's model: its folder for a Hugging Face ``config.json``, else the file's own name."""
+    path = Path(config_path)
+    return path.resolve().parent.name if path.name == "config.json" else path.stem
+
+
 def model_shape(config_path: str, activations: Optional[str] = None) -> Dict[str, Any]:
     """The config fields the traffic needs. ``activations`` is the format the network carries (vlsr.ir.FORMAT_BITS, block
     scales included); without it, the config's own dtype."""
@@ -390,8 +406,8 @@ def model_shape(config_path: str, activations: Optional[str] = None) -> Dict[str
     return {"hidden": int(text["hidden_size"]), "layers": int(text["num_hidden_layers"]),
             "experts": int(experts), "top_k": int(text.get("num_experts_per_tok") or 0),
             "heads": int(text["num_attention_heads"]), "kv_heads": int(text["num_key_value_heads"]),
-            "bytes": FORMAT_BITS[fmt] / BITS_PER_BYTE, "format": fmt, "name": Path(config_path).parent.name
-            if Path(config_path).name == "config.json" else Path(config_path).stem}
+            "bytes": FORMAT_BITS[fmt] / BITS_PER_BYTE, "format": fmt, "name": model_name(config_path),
+            "config": str(config_path)}
 
 
 def _check_heads(shape: Dict[str, Any], n: int) -> None:
@@ -406,9 +422,51 @@ def _check_heads(shape: Dict[str, Any], n: int) -> None:
         raise ValueError(f"tp: {kv} key/value heads cannot be split over {n} chips")
 
 
-def traffic(shape: Dict[str, Any], strategy: str, n: int, tokens_per_chip: int) -> Dict[str, Any]:
+PASSES = {"train": ("train_fwd", "train_bwd"), "train_fwd": ("train_fwd",), "train_bwd": ("train_bwd",)}
+
+
+def traffic(shape: Dict[str, Any], strategy: str, n: int, tokens_per_chip: int, phase: str = "decode",
+            training: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Collectives per step for one strategy: list of (kind, buffer bytes per GPU, count), rack tokens per step,
-    the compute share of the one-chip step each chip runs, and the stated assumptions."""
+    the compute share of the one-chip step each chip runs, and the stated assumptions. A training phase also gives the
+    pass of each collective (``op_phases``) and the pipeline's idle time as a share of its passes (``bubble``);
+    ``training`` holds the gradient bytes (vlsr.roofline hooks.training)."""
+    plan = _pass_traffic(shape, strategy, n, tokens_per_chip)
+    if phase not in TRAINING_PHASES:
+        return plan
+    one_pass, notes = plan["ops"], plan["notes"]
+    if strategy == "tp":
+        # The vocabulary: the parallel embedding's sum going forward, the parallel head's input gradient coming back.
+        one_pass = [(kind, size, count + 1) for kind, size, count in one_pass]
+        notes.append("training: one more all-reduce per pass for the parallel vocabulary; the backward pass reduces the "
+                     "gradients of the same activations")
+    elif strategy == "ep":
+        notes.append("training: the backward pass exchanges the gradients of the same activations")
+    elif strategy == "pp":
+        plan["bubble"] = (n - 1) / plan["microbatches"]
+        notes[-1] = (f"{n} stages, {n} microbatches of {tokens_per_chip} tokens per optimizer step: the pipeline fills and "
+                     "drains once per step; stages in order, so one hop per domain boundary crosses the scale-out network")
+    elif strategy == "dp":
+        notes[-1] = "data parallel training: every chip holds the whole model and runs its own sequences"
+    ops = [(name, op) for name in PASSES[phase] for op in one_pass]
+    reduced = {"dp": "gradient_bytes", "ep": "shared_gradient_bytes"}.get(strategy)
+    if reduced and "train_bwd" in PASSES[phase] and n > 1:
+        size = (training or {}).get(reduced)
+        if not size:
+            raise ValueError(f"{strategy}: the backward pass needs the bytes of the gradients the chips sum")
+        ops.append(("train_bwd", ("all_reduce", size, 1)))
+        notes.append(f"one all-reduce of {size / 1e9:.3g} GB of gradients per step"
+                     + (" (the parameters outside the experts)" if strategy == "ep" else "")
+                     + ", after the backward pass (no overlap with it)")
+    if phase == "train" and strategy != "dp":
+        notes.append("the optimizer takes the same share of the one-chip step as the passes"
+                     + ("" if strategy == "tp" else " (upper bound: each chip updates only the parameters it holds)"))
+    plan.update(ops=[op for _, op in ops], op_phases=[name for name, _ in ops])
+    return plan
+
+
+def _pass_traffic(shape: Dict[str, Any], strategy: str, n: int, tokens_per_chip: int) -> Dict[str, Any]:
+    """The collectives of one pass over the layers: a decode or prefill step, or either pass of a training step."""
     h, layers, width = shape["hidden"], shape["layers"], shape["bytes"]
     act = tokens_per_chip * h * width
     notes = [f"network buffers in {shape['format']} ({width:g} bytes per activation)"] if shape.get("format") else []
@@ -447,9 +505,124 @@ def traffic(shape: Dict[str, Any], strategy: str, n: int, tokens_per_chip: int) 
 # ---------------------------------------------------------------- one chip from the simulator
 
 STATIC_GROUPS = ("static (leakage, standby)", "clock (always on)")
-# Part of every stored key; bump when the meaning of a stored field changes. 2: energy_j_per_step and static_w are one
+# Part of every stored key; bump when the meaning of a stored field changes. 3: the model and chip are named by their
+# contents, and the phase, training passes and enlarged memory are stored. 2: energy_j_per_step and static_w are one
 # active chip's (no idle neighbours on its board), static_w is per step in prefill too, and activation_format is stored.
-BASELINE_VERSION = 2
+BASELINE_VERSION = 3
+
+
+def _identity(ref: str) -> str:
+    """A model or chip in a stored key: a file by its name and a hash of its contents (every Hugging Face config is named
+    config.json), anything else (a preset, a Hub id) by the whole reference."""
+    path = Path(str(ref)).expanduser()
+    if not path.is_file():
+        return str(ref)
+    return f"{model_name(str(path))}@{hashlib.sha256(path.read_bytes()).hexdigest()[:16]}"
+
+
+def baseline_of(report: Dict[str, Any]) -> Dict[str, Any]:
+    """The one-chip step rack() splits, from a one-chip roofline report (vlsr.roofline)."""
+    if report["chips"] > 1:
+        raise ValueError(f"{report['chip']}: its workload already runs on {report['chips']} chips; give a one-chip design")
+    s, background, hooks = report["summary"], report["background"]["energy_j"], report.get("hooks") or {}
+    return {"chip": report["chip"], "feasible": True, "infeasible": None, "phase": report["phase"],
+            "step_s": s["step_time_s"], "tokens_per_step": report["tokens_per_step"],
+            "energy_j_per_step": s["step_energy_j"],
+            "static_w": background / s["step_time_s"] if background is not None else None, "power_w": s["power_w"],
+            "activation_format": (hooks.get("precision") or {}).get("activations"),
+            "training": hooks.get("training"), "memory": hooks.get("memory")}
+
+
+# ---------------------------------------------------------------- memory per chip
+
+PARAMETER_CLASSES = ("weight", "embedding_table", "gradient", "master_weight", "optimizer_state")
+
+
+def _tensor_bytes(shape: Dict[str, Any], memory: Dict[str, Any], batch: int, **parallelism: int) -> Dict[str, float]:
+    """Bytes one chip's tensors take by class, from the simulator's own model graph."""
+    from vlsr.run import ModelSource, make_scenario
+    from vlsr.roofline import OPTIMIZER
+    source = ModelSource(shape["config"], build=memory["build"])
+    graph = source.workload(make_scenario(memory["phase"], batch, memory["context"], None, parallelism,
+                                          OPTIMIZER if memory["phase"] in TRAINING_PHASES else None))
+    out: Dict[str, float] = {}
+    for tensor in graph.tensors().values():
+        out[tensor.cls] = out.get(tensor.cls, 0.0) + tensor.bytes
+    return out
+
+
+def memory_per_chip(shape: Dict[str, Any], memory: Dict[str, Any], strategy: str, n: int) -> Dict[str, float]:
+    """Bytes each of n chips holds of a model that does not fit on one, beside what the chip has. ``memory`` is the
+    one-chip step's residency by tensor class (vlsr.roofline hooks.memory).
+
+    tp: each class shrinks as it does in the simulator's graph of one rank (replicated activations and KV heads stay).
+    ep: the parameters shrink so; each chip keeps its own requests. pp: the parameters of the longest stage; the caches
+    and activations stay whole (n microbatches in flight, each 1/n of the layers). dp: everything on every chip."""
+    held = memory["resident_bytes"]
+    share = dict.fromkeys(held, 1.0)
+    if n > 1 and strategy in ("tp", "ep"):
+        batch = memory["batch"]
+        whole = _tensor_bytes(shape, memory, batch)
+        rank = (_tensor_bytes(shape, memory, batch, tp=n) if strategy == "tp" else
+                _tensor_bytes(shape, memory, batch * n, dp=n, ep=n))
+        stored = ("weight", "embedding_table")
+        if strategy == "ep":
+            # One copy per parameter: the graph's gradients also hold the buffers of its reduction ring.
+            weights = sum(rank.get(cls, 0.0) for cls in stored) / sum(whole.get(cls, 0.0) for cls in stored)
+            share.update({cls: weights for cls in PARAMETER_CLASSES if cls in held})
+        share.update({cls: rank[cls] / whole[cls] for cls in held if whole.get(cls) and cls in rank
+                      and (strategy == "tp" or cls in stored)})
+    elif strategy == "pp":
+        stage = math.ceil(shape["layers"] / n) / shape["layers"]
+        share.update({cls: stage for cls in PARAMETER_CLASSES if cls in held})
+    need = memory["reserved_bytes"] + sum(size * share[cls] for cls, size in held.items())
+    return {"level": memory["level"], "needed_bytes": need, "capacity_bytes": memory["capacity_bytes"],
+            "one_chip_bytes": memory["reserved_bytes"] + sum(held.values())}
+
+
+def _refused(chip: Any, reason: Any) -> Dict[str, Any]:
+    return {"chip": str(chip), "feasible": False, "infeasible": str(reason), "step_s": None}
+
+
+def _training_baseline(model: str, chip: Any, point: Dict[str, Any]) -> Dict[str, Any]:
+    from vlsr.roofline import _one_chip_report, enlarged_report, out_of_memory
+    try:
+        try:
+            report = _one_chip_report(model, chip, **point)
+        except ValueError as refused:
+            if not out_of_memory(refused):
+                raise
+            report = enlarged_report(model, chip, refused, **point)
+    except ValueError as refused:             # a refused design is an answer, as in api.run
+        return _refused(chip, refused)
+    return baseline_of(report)
+
+
+def _serving_baseline(model: str, chip: Any, point: Dict[str, Any]) -> Dict[str, Any]:
+    from vlsr import api
+    from vlsr.roofline import enlarged_report, out_of_memory
+    batch, context, phase = point["batch"], point["context"], point["phase"]
+    card = api.run(model, chip, batch=batch, context=context, phase=phase, precision=point["precision"])
+    if not card.feasible and out_of_memory(card.infeasible):
+        try:
+            report = enlarged_report(model, chip, ValueError(card.infeasible), **point)
+        except ValueError as refused:
+            return _refused(card.chip, refused)
+        return baseline_of(report)
+    result = card.result if isinstance(card.result, dict) else {}
+    mapped = int((result.get("results") or {}).get("chips") or 1)
+    if mapped > 1:
+        raise ValueError(f"{chip}: its workload already runs on {mapped} chips; give a one-chip design")
+    tokens = batch * (context if phase == "prefill" else 1)
+    formats = result.get("precision") or (result.get("workload") or {}).get("precision") or {}
+    return {"chip": card.chip, "feasible": card.feasible, "infeasible": card.infeasible, "phase": phase,
+            "step_s": card.step_time_s, "tokens_per_step": tokens,
+            "energy_j_per_step": ((sum(v for _, v in card.energy_split) or card.energy_j_per_token) * tokens
+                                  if card.energy_j_per_token else None),
+            "static_w": (sum(v for g, v in card.energy_split if g in STATIC_GROUPS) * tokens / card.step_time_s
+                         if card.energy_split and card.step_time_s else None),
+            "power_w": card.power_w, "activation_format": formats.get("activations"),
+            "recorded_mapper": result.get("contraction_mapper")}
 
 
 def chip_baseline(model: str, chip: str, *, batch: int, context: int, phase: str,
@@ -457,14 +630,17 @@ def chip_baseline(model: str, chip: str, *, batch: int, context: int, phase: str
                   precision: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
     """One chip's step from the full simulator: seconds, joules, static watts, feasibility and the activation format it
     ran in. The energy is the chip's own: a preset's board may install more GPUs, and rack() counts chips itself. Stored results are keyed
-    by the contraction mapper that produced them (the default, the pinned AccelForge, unless ``mapper`` names one)."""
+    by the contraction mapper that produced them (the default, the pinned AccelForge, unless ``mapper`` names one).
+
+    A model that does not fit is run on the same chip with enough memory; ``memory`` then says what it holds and what the
+    chip has, and rack() refuses the chip counts whose shares do not fit."""
     from vlsr.design import default_contraction_mapper
     stated = mapper
     if mapper is None:
         mapper = default_contraction_mapper()
     from vlsr.engine_behaviour import tag as _behaviour_tag
     # keyed by the engine behaviour too (vlsr.engine_behaviour): an entry made before a default changed misses
-    key = f"{Path(chip).stem}|{Path(model).stem}|{phase}|b{batch}|c{context}|{mapper}{_behaviour_tag()}-b{BASELINE_VERSION}"
+    key = f"{_identity(chip)}|{_identity(model)}|{phase}|b{batch}|c{context}|{mapper}{_behaviour_tag()}-b{BASELINE_VERSION}"
     if precision:
         key += "|" + ",".join(f"{k}={v}" for k, v in sorted(precision.items()))
     store = {}
@@ -472,7 +648,6 @@ def chip_baseline(model: str, chip: str, *, batch: int, context: int, phase: str
         store = json.loads(cache.read_text())
         if key in store:
             return store[key]
-    from vlsr import api
     target: Any = chip
     if stated is not None and stated != default_contraction_mapper():
         # A named non-default mapper: the chip spec's own options.mapper (chip specs only; relative file bases would
@@ -483,21 +658,12 @@ def chip_baseline(model: str, chip: str, *, batch: int, context: int, phase: str
             raise ValueError(f"{chip}: a non-default mapper needs a chip spec without a file: base")
         spec["options"] = {**(spec.get("options") or {}), "mapper": stated}
         target = spec
-    card = api.run(model, target, batch=batch, context=context, phase=phase, precision=precision)
-    result = card.result if isinstance(card.result, dict) else {}
-    mapped = int((result.get("results") or {}).get("chips") or 1)
-    if mapped > 1:
-        raise ValueError(f"{chip}: its workload already runs on {mapped} chips; give a one-chip design")
-    tokens = batch * (context if phase == "prefill" else 1)
-    formats = result.get("precision") or (result.get("workload") or {}).get("precision") or {}
-    row = {"chip": card.chip, "feasible": card.feasible, "infeasible": card.infeasible,
-           "step_s": card.step_time_s, "tokens_per_step": tokens,
-           "energy_j_per_step": ((sum(v for _, v in card.energy_split) or card.energy_j_per_token) * tokens
-                                 if card.energy_j_per_token else None),
-           "static_w": (sum(v for g, v in card.energy_split if g in STATIC_GROUPS) * tokens / card.step_time_s
-                        if card.energy_split and card.step_time_s else None),
-           "power_w": card.power_w, "mapper": mapper, "activation_format": formats.get("activations"),
-           "recorded_mapper": result.get("contraction_mapper")}
+    point = dict(phase=phase, batch=batch, context=context, build=None, options=None, precision=precision)
+    if phase in TRAINING_PHASES:
+        row = _training_baseline(model, target, point)
+    else:
+        row = _serving_baseline(model, target, point)
+    row["mapper"] = mapper
     if cache:
         # Re-read before writing: the run takes minutes and other writers may have added entries meanwhile.
         store = json.loads(cache.read_text()) if cache.is_file() else {}
@@ -514,26 +680,39 @@ def rack(shape: Dict[str, Any], one: Dict[str, Any], gpus: int, topology: str, s
     """Per-level time and energy of one step on N chips, scaling efficiency, rack power, J/token, tok/s per MW."""
     lv = levels(topology, gpus, port_fraction)
     per_chip_tokens = one["tokens_per_step"]
-    plan = traffic(shape, strategy, gpus, per_chip_tokens)
+    phase, training = one.get("phase") or "decode", one.get("training") or {}
+    plan = traffic(shape, strategy, gpus, per_chip_tokens, phase, training)
+    held = memory_per_chip(shape, one["memory"], strategy, gpus) if one.get("memory") else None
+    if held and held["needed_bytes"] > held["capacity_bytes"]:
+        raise ValueError(f"{strategy} on {gpus} chip{'s' if gpus > 1 else ''}: each chip needs "
+                         f"{held['needed_bytes'] / 1e9:,.1f} GB of {held['level']} and has "
+                         f"{held['capacity_bytes'] / 1e9:,.1f} GB")
+    passes = {name: {"compute_s": row["time_s"] * plan["share"], "comm_s": 0.0}
+              for name, row in (training.get("passes") or {}).items()}
     t_compute = one["step_s"] * plan["share"]
+    # The optimizer runs after the pipeline has drained, on every stage at once.
+    t_bubble = plan.get("bubble", 0.0) * (t_compute - passes.get("optimizer", {"compute_s": 0.0})["compute_s"])
     per_level = {level.name: {"seconds": 0.0, "latency_s": 0.0, "bandwidth_s": 0.0, "overlapped_s": 0.0,
                               "bytes_per_gpu": 0.0, "label": level.label, "algorithm": None} for level in lv}
-    for kind, size, count in plan["ops"]:
+    for i, (kind, size, count) in enumerate(plan["ops"]):
         if gpus < 2:
             break
-        for name, row in collective(kind, size, gpus, lv, algorithm).items():
+        rows = collective(kind, size, gpus, lv, algorithm)
+        if plan.get("op_phases"):
+            passes.setdefault(plan["op_phases"][i], {"compute_s": 0.0, "comm_s": 0.0})["comm_s"] += elapsed(rows) * count
+        for name, row in rows.items():
             for key in ("seconds", "latency_s", "bandwidth_s", "overlapped_s", "bytes_per_gpu"):
                 per_level[name][key] += row.get(key, 0.0) * count
             per_level[name]["label"], per_level[name]["algorithm"] = row["label"], row["algorithm"]
     t_comm = elapsed(per_level)
-    step = t_compute + t_comm
+    step = t_compute + t_comm + t_bubble
     rack_tokens = plan["rack_tokens"]
     tok_s = rack_tokens / step
     efficiency = tok_s / (gpus * per_chip_tokens / one["step_s"])
     energy, power_terms = {}, {}
     if one.get("energy_j_per_step") is not None:
         energy["chips_compute_j"] = gpus * one["energy_j_per_step"] * plan["share"]
-        energy["chips_waiting_j"] = gpus * (one["static_w"] or 0.0) * t_comm
+        energy["chips_waiting_j"] = gpus * (one["static_w"] or 0.0) * (t_comm + t_bubble)
     for level in lv:
         bits = per_level[level.name]["bytes_per_gpu"] * gpus * BITS_PER_BYTE
         per_level[level.name]["link_j"] = bits * level.link_pj_per_bit * PJ
@@ -554,16 +733,22 @@ def rack(shape: Dict[str, Any], one: Dict[str, Any], gpus: int, topology: str, s
     total = sum(energy.values())
     rack_w = total / step if complete else None
     pro_rata = total + sum(row["switch_j_pro_rata"] - row["switch_j"] for row in per_level.values())
-    return {"model": shape["name"], "chip": one["chip"], "gpus": gpus, "topology": topology, "strategy": strategy,
+    notes = plan["notes"] + ["compute split ideally (network-only efficiency)"]
+    if held:
+        notes.append(f"the model needs {held['one_chip_bytes'] / 1e9:,.1f} GB and one chip has "
+                     f"{held['capacity_bytes'] / 1e9:,.1f} GB of {held['level']}: the one-chip step behind the split and the "
+                     f"efficiency is that of the same chip with enough memory; each of the {gpus} chips holds "
+                     f"{held['needed_bytes'] / 1e9:,.1f} GB")
+    return {"model": shape["name"], "chip": one["chip"], "phase": phase, "gpus": gpus, "topology": topology, "strategy": strategy,
             "algorithm": algorithm, "port_fraction": port_fraction, "rack_tokens_per_step": rack_tokens, "compute_s": t_compute, "comm_s": t_comm,
-            "step_s": step, "tokens_per_s": tok_s, "scaling_efficiency": efficiency, "levels": per_level,
+            "bubble_s": t_bubble, "phases": passes or None, "memory_per_chip": held, "step_s": step, "tokens_per_s": tok_s, "scaling_efficiency": efficiency, "levels": per_level,
             "network": power_terms, "energy_j_per_step": energy if complete else None,
             "rack_power_w": rack_w, "j_per_token": total / rack_tokens if complete else None,
             "tokens_per_s_per_mw": tok_s / (rack_w / 1e6) if complete else None,
             "switch_power_pro_rata": {"rack_power_w": pro_rata / step if complete else None,
                                       "j_per_token": pro_rata / rack_tokens if complete else None,
                                       "tokens_per_s_per_mw": tok_s / (pro_rata / step / 1e6) if complete else None},
-            "assumptions": plan["notes"] + ["compute split ideally (network-only efficiency)"]}
+            "assumptions": notes}
 
 
 def topology_for(n: int, topology: str) -> Optional[str]:
@@ -611,9 +796,12 @@ def _fmt(row: Dict[str, Any]) -> str:
     levels_text = "  ".join(f"{name} {v['seconds'] * 1e3:.3f} ms [{v['label']}]" for name, v in row["levels"].items())
     energy = (f"  {row['rack_power_w'] / 1e3:8.2f} kW  {row['j_per_token']:.4g} J/tok  "
               f"{row['tokens_per_s_per_mw']:,.0f} tok/s/MW" if row["j_per_token"] is not None else "  (no chip energy)")
+    bubble = f", pipeline fill and drain {row['bubble_s'] * 1e3:.3f}" if row["bubble_s"] else ""
+    passes = ("\n         " + "  ".join(f"{name} {v['compute_s'] * 1e3:.3f} + {v['comm_s'] * 1e3:.3f} ms"
+                                        for name, v in row["phases"].items()) if row["phases"] else "")
     return (f"  N={row['gpus']:>3}  step {row['step_s'] * 1e3:8.3f} ms (compute {row['compute_s'] * 1e3:.3f}, comm "
-            f"{row['comm_s'] * 1e3:.3f})  {row['tokens_per_s']:,.1f} tok/s  eff {row['scaling_efficiency']:.1%}"
-            f"{energy}\n         {levels_text}")
+            f"{row['comm_s'] * 1e3:.3f}{bubble})  {row['tokens_per_s']:,.1f} tok/s  eff {row['scaling_efficiency']:.1%}"
+            f"{energy}\n         {levels_text}{passes}")
 
 
 def main(argv=None) -> int:
@@ -629,7 +817,8 @@ def main(argv=None) -> int:
     p.add_argument("--algorithm", default="ring", choices=ALGORITHMS)
     p.add_argument("--port-fraction", type=float, default=1.0,
                    help="scale-up port per chip as a share of the topology's full allotment (bandwidth, lanes, switches)")
-    p.add_argument("--phase", default="decode", choices=("decode", "prefill"))
+    p.add_argument("--phase", default="decode", choices=PHASES,
+                   help="train: forward, backward and the optimizer; train_fwd, train_bwd: one pass of it")
     p.add_argument("--batch", type=int, default=16, help="per-chip batch (TP: the whole rack's batch)")
     p.add_argument("--context", type=int, default=4096)
     p.add_argument("--precision", action="append", default=[], metavar="K=V[,K=V]",
@@ -645,7 +834,7 @@ def main(argv=None) -> int:
                  context=a.context, phase=a.phase, gpus=[int(x) for x in a.gpus.split(",")],
                  cache=Path(a.cache) if a.cache else None, port_fraction=a.port_fraction,
                  precision=precision or None)
-    print(f"{Path(a.model).stem} on {Path(a.chip).stem}: {a.phase}, {a.strategy}, {a.algorithm}, {a.topology}")
+    print(f"{model_name(a.model)} on {Path(a.chip).stem}: {a.phase}, {a.strategy}, {a.algorithm}, {a.topology}")
     for row in rows:
         print(_fmt(row))
     notes = next((r["assumptions"] for r in rows if "assumptions" in r), [])
