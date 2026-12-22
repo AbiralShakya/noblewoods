@@ -58,6 +58,9 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import os
+import uuid
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field, replace
 from functools import lru_cache
 from pathlib import Path
@@ -626,12 +629,56 @@ def _serving_baseline(model: str, chip: Any, point: Dict[str, Any]) -> Dict[str,
             "recorded_mapper": result.get("contraction_mapper")}
 
 
+def write_atomic(path: Path, text: str) -> None:
+    """Replace ``path`` with ``text`` in one step: a reader sees the old file or the new one, never a part of either.
+    A symbolic link keeps pointing at its target, and a device such as /dev/stdout is written directly."""
+    path = Path(path)
+    if path.parent in (Path("/dev"), Path("/dev/fd")) or (path.exists() and not path.is_file()):
+        path.write_text(text, encoding="utf-8")
+        return
+    path = Path(os.path.realpath(path))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # A plain open, not tempfile: the result keeps the permissions the umask gives.
+    part = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
+    try:
+        part.write_text(text, encoding="utf-8")
+        os.replace(part, path)
+    finally:
+        part.unlink(missing_ok=True)
+
+
+@contextmanager
+def _sole_writer(folder: Path):
+    """Hold the folder's advisory lock, so that two processes adding entries to one store keep both. Where the system
+    has no such lock the write is still atomic, and the entry of one of two simultaneous writers may be lost."""
+    try:
+        import fcntl
+        handle = os.open(folder, os.O_RDONLY)
+    except (ImportError, OSError):
+        yield
+        return
+    try:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX)
+        except OSError:         # a network file system without locks
+            pass
+        yield
+    finally:
+        os.close(handle)
+
+
+def cache_disabled() -> bool:
+    """Whether VLSR_NO_CACHE asks for a run that neither reads nor writes stored results."""
+    return os.environ.get("VLSR_NO_CACHE", "").strip().lower() not in ("", "0", "false", "no")
+
+
 def chip_baseline(model: str, chip: str, *, batch: int, context: int, phase: str,
                   cache: Optional[Path] = None, mapper: Optional[str] = None,
                   precision: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
     """One chip's step from the full simulator: seconds, joules, static watts, feasibility and the activation format it
     ran in. The energy is the chip's own: a preset's board may install more GPUs, and rack() counts chips itself. Stored results are keyed
     by the contraction mapper that produced them (the default, the pinned AccelForge, unless ``mapper`` names one).
+    VLSR_NO_CACHE=1 ignores ``cache``.
 
     A model that does not fit is run on the same chip with enough memory; ``memory`` then says what it holds and what the
     chip has, and rack() refuses the chip counts whose shares do not fit."""
@@ -644,6 +691,8 @@ def chip_baseline(model: str, chip: str, *, batch: int, context: int, phase: str
     key = f"{_identity(chip)}|{_identity(model)}|{phase}|b{batch}|c{context}|{mapper}{_behaviour_tag()}-b{BASELINE_VERSION}"
     if precision:
         key += "|" + ",".join(f"{k}={v}" for k, v in sorted(precision.items()))
+    if cache_disabled():
+        cache = None
     store = {}
     if cache and cache.is_file():
         store = json.loads(cache.read_text())
@@ -667,10 +716,11 @@ def chip_baseline(model: str, chip: str, *, batch: int, context: int, phase: str
     row["mapper"] = mapper
     if cache:
         # Re-read before writing: the run takes minutes and other writers may have added entries meanwhile.
-        store = json.loads(cache.read_text()) if cache.is_file() else {}
-        store[key] = row
         cache.parent.mkdir(parents=True, exist_ok=True)
-        cache.write_text(json.dumps(store, indent=1, sort_keys=True))
+        with _sole_writer(cache.parent):
+            store = json.loads(cache.read_text()) if cache.is_file() else {}
+            store[key] = row
+            write_atomic(cache, json.dumps(store, indent=1, sort_keys=True))
     return row
 
 
@@ -825,6 +875,8 @@ def main(argv=None) -> int:
     p.add_argument("--precision", action="append", default=[], metavar="K=V[,K=V]",
                    help="workload precision, e.g. activations=nvfp4 (sets the network's bytes too; not for chip specs)")
     p.add_argument("--cache", default=None, help="JSON cache of one-chip simulator results")
+    p.add_argument("--no-cache", action="store_true",
+                   help="neither read nor write --cache (same as VLSR_NO_CACHE=1)")
     p.add_argument("--json-out", default=None)
     a = p.parse_args(argv)
     pairs = [item for text in a.precision for item in text.split(",") if item]
@@ -833,7 +885,7 @@ def main(argv=None) -> int:
     precision = {key.strip(): value.strip() for key, value in (item.split("=", 1) for item in pairs)}
     rows = sweep(a.model, a.chip, topology=a.topology, strategy=a.strategy, algorithm=a.algorithm, batch=a.batch,
                  context=a.context, phase=a.phase, gpus=[int(x) for x in a.gpus.split(",")],
-                 cache=Path(a.cache) if a.cache else None, port_fraction=a.port_fraction,
+                 cache=Path(a.cache) if a.cache and not a.no_cache else None, port_fraction=a.port_fraction,
                  precision=precision or None)
     print(f"{model_name(a.model)} on {Path(a.chip).stem}: {a.phase}, {a.strategy}, {a.algorithm}, {a.topology}")
     for row in rows:
