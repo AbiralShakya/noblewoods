@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import concurrent.futures as cf
 import copy
+import datetime
 import functools
 import hashlib
 import json
@@ -34,6 +35,7 @@ import yaml
 
 from vlsr._resources import resource_path
 from vlsr.model_import import (bundled_model, cached_directory, hub_reference, imported_models, model_directory)
+from vlsr.safe_yaml import UniqueKeyLoader, YamlLimitError, check_nodes, load as load_checked
 from vlsr.study_records import _FILESYSTEM
 from workloads.hub import HubError, HubReferenceError, looks_like_url
 
@@ -502,20 +504,10 @@ def _check_chip_config(cfg: Mapping[str, Any]) -> None:
 # Configuration handling
 # ----------------------------------------------------------------------------------------------------------------
 
-class _StrictLoader(yaml.SafeLoader):
-    """Refuses a repeated key: YAML readers disagree on which value wins, so the editor and the result would differ."""
+class _StrictLoader(UniqueKeyLoader):
+    """How a configuration from a request is read: a repeated key would make the editor and the result differ."""
 
-    def construct_mapping(self, node, deep=False):
-        seen = set()
-        for key_node, _ in node.value:
-            if key_node.tag == "tag:yaml.org,2002:merge":
-                continue
-            key = self.construct_object(key_node, deep=True)
-            if isinstance(key, (str, int, float, bool)):
-                if key in seen:
-                    raise yaml.constructor.ConstructorError(None, None, f"{key!r} is set twice", key_node.start_mark)
-                seen.add(key)
-        return super().construct_mapping(node, deep=deep)
+    REPEATED = "{key!r} is set twice"
 
 
 def _yaml_error(error: yaml.YAMLError) -> str:
@@ -528,12 +520,16 @@ def _yaml_error(error: yaml.YAMLError) -> str:
     return f"{where}{problem}"
 
 
+MAX_ERROR_CHARS = 4000
+
+
 def plain_error(message: Any) -> str:
     """An evaluator or schema error for the reader of the workbench: no server paths and no dump of the whole input."""
-    text = re.sub(r"\s+", " ", str(message)).strip()
+    # Bounded first: a message can quote a whole request, and the patterns below take more than linear time.
+    text = re.sub(r"\s+", " ", str(message)[:MAX_ERROR_CHARS]).strip()
     if isinstance(message, KeyError):
         text = f"the configuration is missing {text}"
-    fields = re.match(r"(.*?)\bfabric fields missing \[(.*?)\], unknown \[(.*?)\] in [\[{'\"]", text)
+    fields = re.match(r"(.*?)\bfabric fields missing \[([^\]]*)\], unknown \[([^\]]*)\] in [\[{'\"]", text)
     if fields:
         prefix, missing, unknown = fields.groups()
         parts = ([f"unknown setting {unknown}"] if unknown else []) + ([f"missing setting {missing}"] if missing else [])
@@ -645,44 +641,57 @@ MAX_YAML_NODES = 20_000         # counted with every alias expanded, as the eval
 MAX_YAML_DEPTH = 64
 
 
+MAX_INTEGER = 10 ** 30          # above every quantity a design states; larger ones only cost time and break JSON
+
+
 def _check_yaml_nodes(root: yaml.Node) -> None:
     """Refuse a document whose aliases expand past the node limit, recurse, or nest too deeply, before building it."""
-    measured: Dict[int, Tuple[int, int]] = {}       # node -> (values, levels) once its aliases are expanded
+    try:
+        check_nodes(root, MAX_YAML_NODES, MAX_YAML_DEPTH)
+    except YamlLimitError as error:
+        raise ConfigError(str(error)) from None
 
-    def measure(node: yaml.Node, depth: int) -> Tuple[int, int]:
-        if id(node) in measured:
-            return measured[id(node)]
-        children = ([part for pair in node.value for part in pair] if isinstance(node, yaml.MappingNode)
-                    else node.value if isinstance(node, yaml.SequenceNode) else ())
-        values, levels = 1, 1
-        for child in children if depth < MAX_YAML_DEPTH else ():
-            child_values, child_levels = measure(child, depth + 1)
-            values, levels = values + child_values, max(levels, child_levels + 1)
-        if values > MAX_YAML_NODES:
-            raise ConfigError(f"the YAML expands to more than {MAX_YAML_NODES:,} values")
-        if levels > MAX_YAML_DEPTH or (children and depth >= MAX_YAML_DEPTH):   # a self-reference ends up here too
-            raise ConfigError(f"the YAML is nested more than {MAX_YAML_DEPTH} levels deep or refers to itself")
-        measured[id(node)] = values, levels
-        return values, levels
 
-    measure(root, 1)
+def check_values(value: Any, path: str = "") -> None:
+    """Refuse values from a request that no field takes and that JSON, YAML or a file name cannot carry."""
+    pending, count = [(value, path, 1)], 0
+    while pending:
+        item, where, depth = pending.pop()
+        count += 1
+        problem = None
+        if count > MAX_YAML_NODES:
+            raise ConfigError(f"the configuration holds more than {MAX_YAML_NODES:,} values")
+        if depth > MAX_YAML_DEPTH:
+            raise ConfigError(f"the configuration is nested more than {MAX_YAML_DEPTH} levels deep")
+        if isinstance(item, Mapping):
+            for key, child in item.items():
+                pending += [(key, f"{where} key" if where else "key", depth + 1),
+                            (child, f"{where}.{str(key)[:40]}" if where else str(key)[:40], depth + 1)]
+        elif isinstance(item, list):
+            pending += [(child, f"{where}[{index}]", depth + 1) for index, child in enumerate(item)]
+        elif isinstance(item, float):
+            problem = None if math.isfinite(item) else "must be a finite number"
+        elif isinstance(item, int):
+            problem = None if abs(item) <= MAX_INTEGER else "is too large a number"
+        elif isinstance(item, str):
+            if "\0" in item or any("\ud800" <= c <= "\udfff" for c in item):
+                problem = "contains a null byte or an unpaired surrogate"
+        elif item is not None and not isinstance(item, datetime.date):
+            problem = f"must be plain text, a number, a list or a mapping, not a YAML {type(item).__name__}"
+        if problem:
+            raise ConfigError(f"{where or 'the value'} {problem}".encode("utf-8", "replace").decode())
 
 
 def load_yaml(text: str) -> Any:
     """Strict, size-bounded ``yaml.safe_load`` for text from a request."""
-    loader = _StrictLoader(text)
     try:
-        node = loader.get_single_node()
-        if node is None:
-            return None
-        _check_yaml_nodes(node)
-        return loader.construct_document(node)
-    except RecursionError:
-        raise ConfigError("the YAML is nested too deeply") from None
+        data = load_checked(text, _StrictLoader, max_nodes=MAX_YAML_NODES, max_depth=MAX_YAML_DEPTH)
+    except YamlLimitError as error:
+        raise ConfigError(str(error)) from None
     except yaml.YAMLError as error:
         raise ConfigError(f"The configuration is not valid YAML: {_yaml_error(error)}") from error
-    finally:
-        loader.dispose()
+    check_values(data)
+    return data
 
 
 def parse_config(text: str) -> Dict[str, Any]:
@@ -697,6 +706,7 @@ def parse_config(text: str) -> Dict[str, Any]:
         raise ConfigError("config_yaml needs a workload: mapping (model, phase, batch, context)")
     if "model" not in data["workload"]:
         raise ConfigError("workload.model is required (a bundled model id such as qwen3_8b, or a config path)")
+    _check_model(data["workload"]["model"])
     return data
 
 
@@ -872,20 +882,45 @@ def cache_key(resolved: Any, thermal_mode: str) -> str:
 _FILE_KEYS = {"model", "floorplan", "extends", "characterization", "thermal_stack", "file", "process"}
 
 
+# Settings of the evaluator that also name a file or a directory, checked like the ones above on the hosted workbench.
+_HOSTED_FILE_KEYS = _FILE_KEYS | {"stack", "link_activity", "link_miller", "expert_probs", "expert_routing", "tech",
+                                  "macro_manifest", "tokenizer_file", "timeloop_search_budget_file", "document"}
+# Settings that choose where the server writes, or how much of the machine one search takes.
+_HOSTED_REFUSED_KEYS = {"timeloop_cache_dir", "timeloop_keep_workdir", "timeloop_threads"}
+
+
+def _leaves_bundled_data(value: str, names_file: bool) -> bool:
+    parts = re.split(r"[\\/]", value)
+    if value.startswith(("/", "~", "\\")) or re.match(r"[A-Za-z]:[\\/]|\s*file:", value, re.I) or ".." in parts:
+        return True
+    # A bundled file is never hidden (.env, .git/config) and never a URL.
+    return names_file and ("://" in value or any(part.startswith(".") and part != "." for part in parts))
+
+
 def _check_paths(value, path: str = "") -> None:
-    """Hosted mode: refuse file references that leave the bundled data (absolute paths, home, parent dirs)."""
+    """Hosted mode: refuse file references that leave the bundled data (absolute paths, home, parent dirs, URLs)."""
     if isinstance(value, Mapping):
         for key, item in value.items():
-            _check_paths(item, f"{path}.{key}" if path else str(key))
-    elif isinstance(value, list):
+            where = f"{path}.{key}" if path else str(key)
+            if key in _HOSTED_REFUSED_KEYS:
+                raise ConfigError(f"{where}: not available on the hosted workbench; run it locally to set it")
+            _check_paths(item, where)
+    elif isinstance(value, (list, tuple, set, frozenset)):
         for index, item in enumerate(value):
             _check_paths(item, f"{path}[{index}]")
     elif isinstance(value, str):
         last = path.rsplit(".", 1)[-1].split("[")[0]
-        if last in _FILE_KEYS or "/" in value or "\\" in value:
-            if value.startswith(("/", "~", "\\")) or re.match(r"^[A-Za-z]:[\\/]", value) or ".." in Path(value).parts:
-                raise ConfigError(f"{path}: file references outside the bundled data are not allowed on the hosted "
-                                  f"workbench; run it locally to use your own files")
+        # A citation (source.document) may be a web address.
+        names_file = last in _HOSTED_FILE_KEYS and not (last == "document" and re.match(r"https?://", value))
+        if (names_file or "/" in value or "\\" in value or value[:5].lower() == "file:") \
+                and _leaves_bundled_data(value, names_file):
+            raise ConfigError(f"{path[:200]}: file references outside the bundled data are not allowed on the hosted "
+                              f"workbench; run it locally to use your own files")
+
+
+def _check_model(model: Any) -> None:
+    if model is not None and not isinstance(model, str):
+        raise ConfigError("workload.model must be a bundled model id such as qwen3_8b, or a config path")
 
 
 def _hub_model(workload: Mapping[str, Any], *, hosted: bool) -> Optional[Path]:
@@ -916,6 +951,8 @@ def evaluation_config(resolved: Mapping[str, Any], *, hosted: bool, local_dir: O
     imported = _hub_model(cfg["workload"], hosted=hosted)
     _complete_workload(cfg)     # a sweep changes the phase or a format after the configuration was resolved
     model = cfg["workload"].get("model")
+    if imported is None:
+        _check_model(model)
     if imported is not None:
         cfg["workload"]["model"] = str(imported)
         cfg["workload"].pop("revision", None)       # the file is that revision
@@ -947,7 +984,7 @@ def evaluation_config(resolved: Mapping[str, Any], *, hosted: bool, local_dir: O
         path = local_dir / f"{name}.yaml"
         if not path.is_file():
             raise ConfigError(f"hardware.extends: no local preset named {name!r}")
-        stored = yaml.safe_load(path.read_text()) or {}
+        stored = load_yaml(path.read_text(encoding="utf-8")) or {}
         stored_hw = stored.get("hardware", stored) if isinstance(stored, dict) else stored
         if isinstance(stored_hw, dict) and stored_hw.get("format") == "vlsr.rates/1" and isinstance(hw, dict) \
                 and set(hw) == {"extends"}:
@@ -2835,8 +2872,9 @@ def knob_category(path: str) -> str:
 def perturbations(config: Mapping[str, Any], limit: int = 5) -> List[Tuple[str, Any, str]]:
     """Fast one-sided perturbations (path, new value, description) over the knobs that usually move the answer."""
     out: List[Tuple[str, Any, str]] = []
-    batch = int(get_path(config, "workload.batch", 1) or 1)
-    context = int(get_path(config, "workload.context", 4096) or 4096)
+    batch, context = get_path(config, "workload.batch", 1), get_path(config, "workload.context", 4096)
+    if type(batch) is not int or type(context) is not int or batch < 1 or context < 1:
+        return []       # the evaluator refuses the design and says why; there is nothing to vary around
     tp = get_path(config, "workload.parallelism.tp")
     out.append(("workload.batch", batch * 2, f"batch {batch}→{batch * 2}"))
     out.append(("workload.context", context * 2 if context < 65536 else context // 2,
@@ -2858,7 +2896,7 @@ def perturbations(config: Mapping[str, Any], limit: int = 5) -> List[Tuple[str, 
         if hit is None:
             out.append(("options.weight_prefetch", {"speculate_gathers": True, "hit_rate": 0.8},
                         "speculative expert prefetch on (hit rate 0.8)"))
-        else:
+        elif isinstance(hit, (int, float)):
             new = round(max(0.5, float(hit) - 0.2), 2) if float(hit) > 0.6 else 1.0
             out.append(("options.weight_prefetch.hit_rate", new, f"prefetch hit rate {hit}→{new}"))
     return out[:limit]
@@ -3029,7 +3067,7 @@ def fix_candidates(config: Mapping[str, Any], summary: Mapping[str, Any]) -> Lis
         if isinstance(tp, int):
             fixes.append(shard([n for n in (tp * 4, tp * 16) if tp < 64 and n <= 256]) + _larger_systems(config, tp))
         context = get_path(config, "workload.context") or 4096
-        shorter = dict.fromkeys(max(256, context // k) for k in (4, 16))
+        shorter = dict.fromkeys(max(256, context // k) for k in (4, 16)) if isinstance(context, int) else ()
         fixes.append([{"label": f"Shorter context ({context}→{n})", "patch": {"workload.context": n}}
                       for n in shorter if n < context])
         if isinstance(batch, int):

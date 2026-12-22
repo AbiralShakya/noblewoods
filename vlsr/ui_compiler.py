@@ -1036,9 +1036,16 @@ Anything the question asks for that these paths cannot express goes in "unmodele
 def llm_json(system: str, user: str, provider: str, api_key: str, model: Optional[str] = None,
              timeout: float = 30.0) -> Dict[str, Any]:
     """One JSON-object completion from a bring-your-own-key provider (the key is never logged or stored)."""
+    from urllib.parse import quote
+
     import httpx
 
+    if provider not in LLM_DEFAULT_MODELS:
+        raise ValueError("unknown provider")
     model = model or os.environ.get(f"VLSR_{provider.upper()}_MODEL") or LLM_DEFAULT_MODELS[provider]
+    # The name goes into a request that carries the key (for Google into its URL), so it must be only a name.
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:/@-]{0,127}", model) or ".." in model:
+        raise ValueError("not a model name")
     with httpx.Client(timeout=timeout) as client:
         if provider == "openai":
             response = client.post("https://api.openai.com/v1/chat/completions",
@@ -1056,7 +1063,8 @@ def llm_json(system: str, user: str, provider: str, api_key: str, model: Optiona
             response.raise_for_status()
             text = "".join(block.get("text", "") for block in response.json().get("content", []))
         elif provider == "google":
-            response = client.post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+            response = client.post("https://generativelanguage.googleapis.com/v1beta/models/"
+                                   f"{quote(model, safe='')}:generateContent",
                                    headers={"x-goog-api-key": api_key},
                                    json={"systemInstruction": {"parts": [{"text": system}]},
                                          "contents": [{"role": "user", "parts": [{"text": user}]}],
@@ -1174,7 +1182,8 @@ def compile_prompt(prompt: str, current: Optional[Mapping[str, Any]], *, provide
             patch = llm_patch(prompt, current_yaml, chosen, key, model)
             rc = apply_llm(base, patch, has_current)
             rc.view_intent = patch.get("view_intent")  # type: ignore[attr-defined]
-            rc.explanation = patch.get("explanation")  # type: ignore[attr-defined]
+            explanation = patch.get("explanation")
+            rc.explanation = explanation[:2000] if isinstance(explanation, str) else None  # type: ignore[attr-defined]
             if find_reference(prompt):      # a Hugging Face name or link is read, never guessed
                 named = find_model(prompt)[0]
                 if named:
