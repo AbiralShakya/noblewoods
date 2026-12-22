@@ -32,6 +32,14 @@ def single_hbm_package_attention():
     return config
 
 
+@pytest.fixture
+def hotspot_selected(monkeypatch):
+    """Select the HotSpot default as an installed host does, for tests that stub or never reach the solver."""
+    from vlsr import backends
+
+    monkeypatch.setattr(backends, "hotspot_installed", lambda: True)
+
+
 def _scoped(hardware, *, network=False):
     """``hardware`` with the scoped test inputs the fabric presets leave unresolved: synthetic HBM
     array rails and, for a design with a package network, 40GBASE-KR4 installed port standby."""
@@ -146,6 +154,8 @@ def test_compiled_placement_reaches_hotspot_junctions(preset, memory, placement)
     on, off = thermal.place({"compute:mxu": 1.0, memory_input: 1.0})
     assert math.fsum(off.values()) == (1.0 if placement == "board" else 0.0)
     assert math.fsum(on.values()) + math.fsum(off.values()) == pytest.approx(2.0)
+    if not hotspot.available():
+        pytest.skip("HotSpot executable is required for the junction solve; the placement checks above ran")
     result = thermal.solve(on)
     plate_stack, _ = explicit_package_plates(stack)
     assert result["grid"] == result["source"]["grid"] == [plate_stack.grid_rows, plate_stack.grid_cols]
@@ -226,7 +236,7 @@ def test_untyped_vector_energy_bounds_routed_plain_arithmetic():
             assert untyped >= energy * (1 - 1e-12)
 
 
-def test_placed_logic_energy_weights_the_characterized_ratios():
+def test_placed_logic_energy_weights_the_characterized_ratios(hotspot_selected):
     from types import SimpleNamespace
 
     from vlsr.thermal_characterization import internal_energy_sweep, logic_temperatures, price_at_temperature
@@ -514,7 +524,7 @@ def test_hotspot_rejects_inlet_above_junction_budget_at_zero_load():
     assert state["package_ranks"] == count
 
 
-def test_inline_null_legacy_density_and_physical_spec_share_the_default():
+def test_inline_null_legacy_density_and_physical_spec_share_the_default(hotspot_selected):
     from vlsr.backends import chosen_backend
     from vlsr.spec import ThermalSpec
 
@@ -667,7 +677,7 @@ def test_named_cooler_changes_boundary_and_keeps_all_junctions_at_zero_watts(com
     assert set(result["tj_c"]) == set(result["tj_max_c"])
 
 
-def test_assumed_boundary_graph_publishes_stage_rate():
+def test_assumed_boundary_graph_publishes_stage_rate(hotspot_selected):
     from types import SimpleNamespace
     from vlsr.serving import _finish
 
@@ -1230,6 +1240,7 @@ def test_coupled_sensitivity_reports_each_declared_perturbation_and_budget():
     assert package.assumptions(result, replay=replay, extended_budget=True) == assumptions
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot executable is required")
 def test_generated_air_fill_changes_solved_junction_margin(tmp_path, capsys):
     from vlsr.cli import _print_thermal_constraints, _write_design_json
 
@@ -1341,6 +1352,7 @@ def test_generic_sensitivity_reuses_the_thermal_budget_and_withholds_unqualified
 
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot executable is required")
 def test_assessment_diagnostics_never_spend_the_assessment_budget(monkeypatch):
     # A diagnostic replay that spends its whole budget leaves the assessment it describes untouched:
     # the assessment charges and reports the same with and without diagnostics.
