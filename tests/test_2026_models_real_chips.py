@@ -9,12 +9,15 @@ import math
 import multiprocessing
 import os
 from concurrent.futures import ProcessPoolExecutor
+from dataclasses import replace
 
 import pytest
 
 from vlsr import ui_engine
 from vlsr.ir import Access, AddressSpan, Op, Tensor, Workload
-from vlsr.mappers.base import GatherMemoryCharacterizationError, declared_traffic
+from vlsr.evaluate import select_unit
+from vlsr.mappers.base import EvaluationError, GatherMemoryCharacterizationError, declared_traffic
+from vlsr.mappers.builtin import AnalyticMapper
 from vlsr.pipeline import compose_pipeline
 from vlsr.run import load_hw
 
@@ -60,6 +63,7 @@ def cases():
 
 CASES = list(cases())
 QWEN4_BF16 = [("qwen4_35b_a3b", H100, chips, *POINTS[0], "bf16") for chips in (2, 8)]
+INKLING_PREFILL = [("inkling_2_mini", chip, 1, *POINTS[2]) for chip in (B200, H100)]
 
 
 @pytest.fixture(scope="module")
@@ -71,6 +75,7 @@ def results():
         order = sorted(CASES, key=lambda case: (case[1] != A100, case[2]))
         jobs = {case: pool.submit(evaluate, *case) for case in order}
         jobs |= {case: pool.submit(evaluate, *case[:-1], BF16) for case in QWEN4_BF16}
+        jobs |= {case: pool.submit(evaluate, *case) for case in INKLING_PREFILL}
         yield {case: job.result() for case, job in jobs.items()}
 
 
@@ -102,6 +107,33 @@ def test_the_matrix_covers_the_bundled_2026_models():
 def test_qwen4_runs_on_h100_when_its_rows_are_wider_than_the_undisclosed_size(results, case):
     out = results[case]
     assert out["feasible"] is True and out["tokens_per_s"] > 0 and out["j_per_token"] > 0
+
+
+# ---- a newer generation is not slower than the one before it ----
+
+def test_inkling_prefill_on_b200_is_not_slower_than_on_h100(results):
+    """B200 ran it 15x slower than H100 while its fp32 attention residuals were padded to Tensor Core tiles."""
+    b200, h100 = (results[case]["tokens_per_s"] for case in INKLING_PREFILL)
+    assert b200 > h100
+
+
+@pytest.mark.parametrize("chip, unit", [(B200, "sm_fp32"), (H100, "cuda_cores")])
+def test_fp32_matmuls_run_on_the_fp32_lanes_without_tile_padding(chip, unit):
+    hw = load_hw(chip)
+    # Inkling 2 Mini attention residuals: 2,048 tokens, each a 1 x 3 x 2304 product.
+    op = Op("scores", "matmul", "prefill", 2 * 2048 * 3 * 2304, "fp32", m=1, n=3, k=2304, count=2048)
+    chosen, run, _ = select_unit(hw, op, {}, {})
+    assert (chosen.name, run.compute_fmt) == (unit, "fp32")
+    cycles = AnalyticMapper().map(op, chosen, hw, {}).cycles
+    assert cycles == pytest.approx(2048 * 3 * 2304 / (chosen.count * 128))       # 128 FMA per SM per clock
+    bf16, *_ = select_unit(hw, replace(op, compute_fmt="bf16"), {}, {})
+    assert bf16.kind == "tensor_core"
+
+
+def test_b200_fp32_lanes_do_not_take_a_matmul_format_no_unit_supports():
+    op = Op("scores", "matmul", "prefill", 2.0, "int4", m=1, n=1, k=1)
+    with pytest.raises(EvaluationError, match="no matmul unit supports it"):
+        select_unit(load_hw(B200), op, {}, {})
 
 
 # ---- the H100 random-read inputs ----

@@ -191,6 +191,12 @@ def _unit_accepts(unit: ComputeUnit, op: Op) -> bool:
     return _indexed_read(op) or op.kind in roles or (op.kind == "gather" and "vector" in roles)
 
 
+def _multiplies_in(unit: ComputeUnit, fmt: str) -> bool:
+    """Whether a unit that takes matmuls runs them in ``fmt``. A vector unit that states no MAC rate takes any format."""
+    rates = {*unit.macs_per_pe_per_cycle, *unit.macs_per_s}
+    return fmt in rates or (unit.kind not in MATRIX_KINDS and not rates)
+
+
 def _concurrent(hw: HardwareSpec, a: str, b: str) -> bool:
     if a == b:
         return False
@@ -313,7 +319,7 @@ def select_unit(hw: HardwareSpec, op: Op, fmt_fallback: Mapping[str, str],
         return cands[0], op, notes
     fmt = op.compute_fmt
     for u in cands:
-        if u.kind not in MATRIX_KINDS or fmt in u.macs_per_pe_per_cycle or fmt in u.macs_per_s:
+        if _multiplies_in(u, fmt):
             return u, op, notes
     for u in cands:                       # a matrix unit that emulates the format (ComputeUnit.emulates)
         em = (u.emulates or {}).get(fmt) if u.kind in MATRIX_KINDS else None
@@ -325,7 +331,7 @@ def select_unit(hw: HardwareSpec, op: Op, fmt_fallback: Mapping[str, str],
     if fmt in fmt_fallback:
         new = fmt_fallback[fmt]
         for u in cands:
-            if u.kind not in MATRIX_KINDS or new in u.macs_per_pe_per_cycle or new in u.macs_per_s:
+            if _multiplies_in(u, new):
                 notes.append(f"compute format {fmt} run as {new} (fmt_fallback)")
                 return u, dataclasses.replace(op, compute_fmt=new), notes
     if hw.capabilities.installation:
