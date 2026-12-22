@@ -26,6 +26,8 @@ interface Props {
   rowHeight: number;
   /** Width of the design's own cell. */
   nameWidth: number;
+  /** Room left at the end of the numbers by the columns a lens took over. */
+  slack?: number;
   /** What the lens draws beside each row, in a last cell as wide as the space left over. */
   lens?: (row: CompareRow) => ReactNode;
   /** The number the lens draws. */
@@ -69,7 +71,7 @@ export function CompareTable(p: Props) {
       <colgroup>
         <col style={p.lens ? { width: p.nameWidth } : undefined} />
         {p.columns.map((c) => <col key={c.id} style={{ width: c.width }} />)}
-        <col style={{ width: ACTIONS_W }} />
+        <col style={{ width: ACTIONS_W + (p.slack ?? 0) }} />
         {p.lens && <col />}
       </colgroup>
       <thead className="sticky top-0 z-[2] bg-bg shadow-[inset_0_-1px_0_var(--rule)]">
@@ -113,7 +115,8 @@ export function CompareTable(p: Props) {
           ) : <td />)}
         </tr>
       </thead>
-      <tbody>
+      {/* Before any result there is no order to list the designs in, so a short wait shows none rather than reorder them. */}
+      <tbody className={p.busy && p.rows.every((r) => !r.sum) ? "vlsr-late" : undefined}>
         {p.rows.map((r) => <Row key={r.id} r={r} p={p} baseline={baseline} best={best} />)}
       </tbody>
     </table>
@@ -198,7 +201,7 @@ function Row({ r, p, baseline, best }: { r: CompareRow; p: Props; baseline: Comp
       )}
 
       <td className="p-0">
-        <div className="flex flex-col items-center">
+        <div className="flex flex-col items-center" style={{ width: ACTIONS_W }}>
           {ready && (
             <IconButton
               label={isBase ? "Stop comparing to this design" : `Compare the others to ${r.short}`}

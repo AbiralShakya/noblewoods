@@ -49,11 +49,14 @@ export function rovingKeys(role: "tab" | "radio") {
   };
 }
 
+/** Numbers from before the last change, dimmed. Only once the wait is long enough to notice, and undimmed at once. */
+export const STALE = "delay-200";
+
 /** 2px indeterminate linear indicator. Renders an empty hairline-height slot when idle so layout never jumps. */
 export function LinearProgress({ active, className }: { active: boolean; className?: string }) {
   return (
     <div
-      className={cn("relative h-[2px] w-full shrink-0 overflow-hidden", active && "bg-accent-soft", className)}
+      className={cn("relative h-[2px] w-full shrink-0 overflow-hidden", active && "vlsr-late bg-accent-soft", className)}
       role={active ? "progressbar" : undefined}
       aria-hidden={!active}
       aria-busy={active || undefined}
@@ -66,7 +69,7 @@ export function LinearProgress({ active, className }: { active: boolean; classNa
 /** Quiet centered loading state for empty panes. */
 export function BusyPane({ title, subtitle, className }: { title: string; subtitle?: string; className?: string }) {
   return (
-    <div className={cn("flex w-[280px] max-w-full flex-col gap-2 text-left", className)} role="status" aria-live="polite">
+    <div className={cn("vlsr-late flex w-[280px] max-w-full flex-col gap-2 text-left", className)} role="status" aria-live="polite">
       <div className="text-[12px] font-medium text-ink">{title}</div>
       <div className="h-[2px] w-full overflow-hidden rounded-full bg-accent-soft">
         <div className="vlsr-progress h-full bg-accent" />

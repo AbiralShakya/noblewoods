@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useState } from "react";
+import { flushSync } from "react-dom";
 import type { Category } from "./types";
 
 export const CATEGORY_COLOR: Record<string, string> = {
@@ -30,9 +31,20 @@ export function useElementSize<T extends HTMLElement>(initial: Size) {
       if (width > 0) setSize((cur) => (cur.width === width && cur.height === height ? cur : { width, height }));
     };
     measure();
-    const ro = new ResizeObserver(measure);
+    // Drawn again before this frame is painted. A plain update would land a frame late, with the drawing at its old size.
+    let again = 0;
+    const ro = new ResizeObserver(() => {
+      const height = el.offsetHeight;
+      flushSync(measure);
+      // Where the element is as tall as what is in it, drawing that again resized it. The next frame looks at it anew;
+      // within this one the browser would report an endless loop.
+      if (el.offsetHeight !== height) {
+        ro.unobserve(el);
+        again = requestAnimationFrame(() => ro.observe(el));
+      }
+    });
     ro.observe(el);
-    return () => ro.disconnect();
+    return () => { cancelAnimationFrame(again); ro.disconnect(); };
   }, [el]);
   return [setEl, size] as const;
 }
@@ -101,6 +113,49 @@ export function downloadText(name: string, text: string, type = "text/plain") {
   a.download = name;
   a.click();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/**
+ * Size a canvas in device pixels, touching it only when the size changes: assigning width or height, even to the value it
+ * has, wipes the canvas (to black where it is opaque). True means it was wiped and has to be drawn again before the paint.
+ */
+export function fitCanvas(canvas: { width: number; height: number }, width: number, height: number): boolean {
+  if (canvas.width === width && canvas.height === height) return false;
+  canvas.width = width;
+  canvas.height = height;
+  return true;
+}
+
+/**
+ * What the pointer is on, once it has stayed there. A pointer on its way across a drawing passes over gaps and slivers of
+ * other parts; answering each one for a frame makes the whole drawing flicker. The first part answers at once.
+ */
+export function settledPointer<T>(commit: (v: T | null) => void, ms = 70) {
+  let shown: T | null = null;
+  let wanted: T | null = null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  /** Forget a change that has not been made yet, so that the pointer can still ask for it. */
+  const stop = () => { clearTimeout(timer); timer = undefined; wanted = shown; };
+  const show = (v: T | null) => {
+    const changed = v !== shown;
+    shown = v;
+    stop();
+    if (changed) commit(v);
+  };
+  return {
+    over(v: T | null) {
+      if (v === wanted) return;
+      if (shown === null || v === shown) { show(v); return; }
+      stop();
+      wanted = v;
+      timer = setTimeout(() => show(v), ms);
+    },
+    /** The pointer is gone: nothing stays marked. */
+    leave: () => show(null),
+    /** What is marked now, when something else changed it. */
+    sync(v: T | null) { if (v !== shown) { shown = v; stop(); } },
+    stop,
+  };
 }
 
 export function debounce<T extends unknown[]>(fn: (...a: T) => void, ms: number) {

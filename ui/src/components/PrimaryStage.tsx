@@ -11,7 +11,7 @@ import { modelFacts, modelGroups } from "../presetGroups";
 import { asNum, asRec, bindingRole, dieArea, fmtShare, lensTop, samePart, segmentDetail, tierFocus, type Focus, type StageLens } from "../parts";
 import { thermalSolver, thermalStatus } from "../thermal";
 import { copyText, useElementSize, useMediaQuery } from "../util";
-import { Bar, BusyPane, Button, Delta, EmptyNote, IconButton, MenuSelect, ResizeHandle, Segmented, UiPopover, UnderlineTabs, cn, pressable } from "./ui/primitives";
+import { Bar, BusyPane, Button, Delta, EmptyNote, IconButton, MenuSelect, ResizeHandle, STALE, Segmented, UiPopover, UnderlineTabs, cn, pressable } from "./ui/primitives";
 import { LimitBadge } from "./Banners";
 import { CategorySweep } from "./CategorySweep";
 import { EdaSweepPlot } from "./EdaWaveformPlot";
@@ -139,7 +139,7 @@ export function PrimaryStage(p: Props) {
   const lit = focus ?? lensTop(lens, p.result);
 
   // While a change is evaluated, what is on screen is from before it. A sweep keeps its own numbers, and says so itself.
-  const dimmed = p.evaluating && p.result ? "opacity-60" : undefined;
+  const dimmed = p.evaluating && p.result ? `opacity-60 ${STALE}` : undefined;
   const stage = busyFirst ? (
     <div className="grid h-full place-items-center"><BusyPane title={`Evaluating ${p.hardwareLabel || "design"}`} subtitle="Solving roofline and package layout…" /></div>
   ) : (
@@ -167,7 +167,7 @@ export function PrimaryStage(p: Props) {
       <div className="flex min-h-0 flex-1 narrow:flex-none">
         {beside && (
           <>
-            <div style={{ width: stageW }} className={cn("shrink-0 overflow-hidden bg-shell transition-opacity duration-150 narrow:min-h-[320px]", dimmed)}>{stage}</div>
+            <div style={{ width: stageW }} className={cn("shrink-0 overflow-hidden bg-bg transition-opacity duration-150 narrow:min-h-[320px]", dimmed)}>{stage}</div>
             <ResizeHandle
               direction="horizontal"
               ariaLabel="Resize the drawing and the numbers"
@@ -178,10 +178,10 @@ export function PrimaryStage(p: Props) {
           </>
         )}
 
-        <div className={cn("@container min-h-0 min-w-0 flex-1 overflow-auto transition-opacity duration-150 narrow:overflow-visible", active !== "sweep" && dimmed)}>
+        <div className={cn("@container min-h-0 min-w-0 flex-1 overflow-auto [scrollbar-gutter:stable] transition-opacity duration-150 narrow:overflow-visible", active !== "sweep" && dimmed)}>
           {!beside && showStage && (
             <>
-              <div style={{ height: stageH }} className="shrink-0 overflow-hidden bg-shell">{stage}</div>
+              <div style={{ height: stageH }} className="shrink-0 overflow-hidden bg-bg">{stage}</div>
               <ResizeHandle
                 direction="vertical"
                 ariaLabel="Resize the drawing and the numbers"
@@ -357,7 +357,7 @@ function SweepView({ p, room, onPoint }: {
   const said = p.result?.feasible === false ? limitOf(p.result).reason : null;
   const repeats = !runs && said != null && sweep.points.every((pt) => limitOf(pt).reason === said);
   const same = <EmptyNote>The same holds at every value: {values.map(nameOf).join(", ")}.</EmptyNote>;
-  const frame = (figure: ReactNode) => <div className={cn("transition-opacity", p.sweepStale && "opacity-40")} aria-busy={p.sweepLoading || undefined}>{figure}</div>;
+  const frame = (figure: ReactNode) => <div className={cn("transition-opacity", p.sweepStale && ["opacity-40", STALE])} aria-busy={p.sweepLoading || undefined}>{figure}</div>;
   const toolbar = <div className="flex h-12 items-center border-b border-rule px-4 text-[12px]">{title}</div>;
   if (repeats) return frame(<>{toolbar}{same}</>);
 

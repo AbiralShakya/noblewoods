@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import type { EvaluateResponse, MemoryRow } from "../types";
 import { fmtBw, fmtCap } from "../config";
 import { Button, Segmented, cn } from "./ui/primitives";
@@ -7,6 +7,7 @@ import {
   type ArchClass, type FabricTopo, type FloorplanBlock, type FloorplanDie, type FloorplanGeometry, type SolvedTemps,
 } from "../archClassifier";
 import { bindingRole, isPart, lensTop, type Focus, type StageLens } from "../parts";
+import { fitCanvas, settledPointer } from "../util";
 
 type LayerFilter = "all" | "sub" | "logic" | "mem";
 
@@ -1403,7 +1404,7 @@ export function HardwareStage3D({ lens, result, view, onView, motionRef, focus, 
   const controlsRef = useRef<HTMLDivElement | null>(null);
   // Height taken by the readouts and controls, which wrap on a narrow stage; callouts stay between them.
   const insetRef = useRef({ top: 44, bottom: 48 });
-  useEffect(() => {
+  useLayoutEffect(() => {
     const top = topHudRef.current;
     const bottom = controlsRef.current;
     if (!top || !bottom || typeof ResizeObserver === "undefined") return;
@@ -1456,7 +1457,7 @@ export function HardwareStage3D({ lens, result, view, onView, motionRef, focus, 
   motionRef.current = stateRef.current;
 
   // Glide the camera and cross-fade colors when the lens or explode toggles; otherwise leave the user's angle alone.
-  useEffect(() => {
+  useLayoutEffect(() => {
     const st = stateRef.current;
     if (st.lens === lens && st.exploded === exploded) return;
     st.target = lensCamera(lens, exploded);
@@ -1468,8 +1469,8 @@ export function HardwareStage3D({ lens, result, view, onView, motionRef, focus, 
     }
   }, [lens, exploded]);
 
-  // Render loop
-  useEffect(() => {
+  // Render loop. A layout effect: a new canvas has to be drawn on before the first paint that shows it.
+  useLayoutEffect(() => {
     const canvas = canvasRef.current;
     const svg = svgRef.current;
     if (!canvas || !svg) return;
@@ -1481,20 +1482,13 @@ export function HardwareStage3D({ lens, result, view, onView, motionRef, focus, 
     let W = 1;
     let H = 1;
     let dpr = 1;
-    let drawNow: (() => void) | null = null;
+    let paint: (() => void) | null = null;
     const resize = () => {
       const r = canvas.getBoundingClientRect();
       dpr = Math.max(1, window.devicePixelRatio || 1);
       W = Math.max(1, r.width);
       H = Math.max(1, r.height);
-      const pw = Math.round(W * dpr);
-      const ph = Math.round(H * dpr);
-      // Only touch canvas.width/height when dimensions actually change; reassigning clears an alpha:false canvas to solid black.
-      if (canvas.width !== pw || canvas.height !== ph) {
-        canvas.width = pw;
-        canvas.height = ph;
-        drawNow?.();
-      }
+      if (fitCanvas(canvas, Math.round(W * dpr), Math.round(H * dpr))) paint?.();
     };
     resize();
     window.addEventListener("resize", resize);
@@ -1571,7 +1565,9 @@ export function HardwareStage3D({ lens, result, view, onView, motionRef, focus, 
     };
 
     let rafId = 0;
-    const drawFrame = () => {
+    let shownHtml: string | null = null;
+    /** One tick of the motion. Kept out of the drawing, or every hover and resize would jerk the animation forward. */
+    const advance = () => {
       const st = stateRef.current;
       st.t += 0.016;
       if (st.lensBlend < 1) st.lensBlend = Math.min(1, st.lensBlend + 0.055);
@@ -1580,7 +1576,9 @@ export function HardwareStage3D({ lens, result, view, onView, motionRef, focus, 
       st.cam.pitch += (st.target.pitch - st.cam.pitch) * k;
       st.cam.zoom += (st.target.zoom - st.cam.zoom) * k;
       st.cam.explode += (st.target.explode - st.cam.explode) * k;
-
+    };
+    const drawFrame = () => {
+      const st = stateRef.current;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.imageSmoothingEnabled = true;
       ctx.fillStyle = pal.bg;
@@ -1680,12 +1678,13 @@ export function HardwareStage3D({ lens, result, view, onView, motionRef, focus, 
           <text x="${(bx + 9).toFixed(1)}" y="${(by + 28).toFixed(1)}" font-family="Inter, -apple-system, sans-serif" font-size="10" fill="${pal.cardSub}">${escapeXml(c.sub)}</text>
         </g>`;
       }
-      svg.innerHTML = html;
+      if (html !== shownHtml) { svg.innerHTML = html; shownHtml = html; }
     };
-    drawNow = drawFrame;
+    paint = drawFrame;
     // Paint immediately so effect restarts (hover, layer, theme) and resizes never show a black backing-store frame.
     drawFrame();
     const loop = () => {
+      advance();
       drawFrame();
       rafId = requestAnimationFrame(loop);
     };
@@ -1698,8 +1697,17 @@ export function HardwareStage3D({ lens, result, view, onView, motionRef, focus, 
     };
   }, [compiled, radius, callouts, layer, hoverRole, hotRole, showAllLabels, mode]);
 
+  const onPointRef = useRef(onPoint);
+  onPointRef.current = onPoint;
+  const [pointer] = useState(() => settledPointer<string>((role) => onPointRef.current(role ? { role } : null)));
+  // A row of the table can mark a part too, and a change of tab clears it.
+  const pointedRole = focus?.row ? null : focus?.role ?? null;
+  useEffect(() => pointer.sync(pointedRole), [pointer, pointedRole]);
+  useEffect(() => pointer.stop, [pointer]);
+
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (controlsRef.current?.contains(e.target as Node)) return;
+    pointer.stop();
     stateRef.current.dragging = true;
     stateRef.current.lastX = e.clientX;
     stateRef.current.lastY = e.clientY;
@@ -1715,7 +1723,9 @@ export function HardwareStage3D({ lens, result, view, onView, motionRef, focus, 
       return;
     }
     const canvas = canvasRef.current;
-    if (!canvas || controlsRef.current?.contains(e.target as Node)) return;
+    if (!canvas) return;
+    // The controls lie over the drawing. On them, the pointer is on no part.
+    if (controlsRef.current?.contains(e.target as Node)) { pointer.leave(); return; }
     const rect = canvas.getBoundingClientRect();
     // Hit polygons are stored in CSS pixels (same space as drawing).
     const mx = e.clientX - rect.left;
@@ -1731,12 +1741,13 @@ export function HardwareStage3D({ lens, result, view, onView, motionRef, focus, 
       // Only parts with a name answer to the pointer: a lit base plate says nothing.
       if (inside) { picked = callouts.find((c) => isPart(role, c.role))?.role ?? null; break; }
     }
-    if (picked !== (focus?.row ? null : focus?.role ?? null)) onPoint(picked ? { role: picked } : null);
+    pointer.over(picked);
   };
 
   const handlePointerUp = () => { stateRef.current.dragging = false; };
   const handlePointerLeave = () => {
     stateRef.current.dragging = false;
+    pointer.leave();
     onPoint(null);
   };
 
@@ -1761,14 +1772,15 @@ export function HardwareStage3D({ lens, result, view, onView, motionRef, focus, 
             <div className={cn(HUD_CHIP, "font-medium text-ink")}>
               {inTray ? `${rackCaption(detected.chips)} · ${topoLabel(activeTopo, detected.hwId)}` : detected.archLabel}
             </div>
-            {lens === "thermal" && !hoverRole && hasTemps && (
-              <div className={cn(HUD_CHIP, "num flex items-center gap-1.5")}>
+            {/* Hidden but not removed while a part is pointed at: the drawing is laid out around these, and would jump. */}
+            {lens === "thermal" && hasTemps && (
+              <div className={cn(HUD_CHIP, "num flex items-center gap-1.5", hoverRole && "invisible")}>
                 <span>{Math.round(detected.ambientTemp)} °C</span>
                 <span className="inline-block h-1.5 w-20 rounded-sm" style={{ background: THERMAL_GRADIENT_CSS }} />
                 <span>{Math.round(detected.limitTemp)} °C</span>
               </div>
             )}
-            {lens === "thermal" && !hoverRole && heatNote && <div className={HUD_CHIP}>{heatNote}</div>}
+            {lens === "thermal" && heatNote && <div className={cn(HUD_CHIP, hoverRole && "invisible")}>{heatNote}</div>}
           </div>
         </div>
 
@@ -1861,7 +1873,7 @@ export function MiniHardware3D({ chipId, chipName, binding, tint, focus = false 
   const scene = miniScene(chipId, chipName);
   const hot = drawnRole(scene, bindingRole(binding));
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext("2d");
     if (!canvas || !ctx) return;
@@ -1872,9 +1884,9 @@ export function MiniHardware3D({ chipId, chipName, binding, tint, focus = false 
       const W = canvas.clientWidth, H = canvas.clientHeight;
       if (!W || !H) return;
       const dpr = Math.max(1, window.devicePixelRatio || 1);
-      canvas.width = Math.round(W * dpr);
-      canvas.height = Math.round(H * dpr);
+      fitCanvas(canvas, Math.round(W * dpr), Math.round(H * dpr));
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, W, H);
 
       const cy = Math.cos(MINI_VIEW.yaw), sy = Math.sin(MINI_VIEW.yaw);
       const cp = Math.cos(MINI_VIEW.pitch), sp = Math.sin(MINI_VIEW.pitch);

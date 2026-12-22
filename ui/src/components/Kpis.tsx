@@ -5,7 +5,7 @@ import { fmtNum, fmtSmall } from "../config";
 import { limitOf } from "../feasibility";
 import { systemPower } from "../frontierSummary";
 import { asNum, asRec, fmtShare } from "../parts";
-import { Delta, LinearProgress, cn } from "./ui/primitives";
+import { Delta, LinearProgress, STALE, cn } from "./ui/primitives";
 
 interface Props {
   result: EvaluateResponse | null;
@@ -58,12 +58,13 @@ function Cell({
   return (
     <div className="flex min-w-0 flex-col gap-0.5 bg-bg px-3.5 py-2.5" aria-busy={stale || undefined}>
       <div className="text-[11px] [overflow-wrap:anywhere] text-ink-3">{label}</div>
-      <div className={cn("flex min-w-0 flex-wrap items-baseline gap-x-1.5 transition-opacity", stale && "opacity-35")}>
+      <div className={cn("flex min-w-0 flex-wrap items-baseline gap-x-1.5 transition-opacity", stale && ["opacity-35", STALE])}>
         <span className={cn("min-w-0 [overflow-wrap:anywhere]", neutral ? "text-[13px] text-ink-3" : "num text-[18px] leading-6 font-medium text-ink")}>{value}</span>
         {unit && !neutral && <span className="shrink-0 text-[11px] text-ink-3">{unit}</span>}
-        {!stale && delta && <span className="num text-[11px]">{delta}</span>}
+        {delta && <span className="num text-[11px]">{delta}</span>}
       </div>
-      <div className="min-h-[15px] text-[11px] [overflow-wrap:anywhere] text-ink-3">{stale ? "Updating…" : sub}</div>
+      {/* Dimmed with its number, not replaced: other text here would come and go, and wrap differently. */}
+      <div className={cn("min-h-[15px] text-[11px] [overflow-wrap:anywhere] text-ink-3 transition-opacity", stale && ["opacity-35", STALE])}>{sub}</div>
     </div>
   );
 }

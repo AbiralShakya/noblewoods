@@ -400,7 +400,8 @@ export function DockWorkspace({
         <div
           className={cn(
             "@container flex h-8 shrink-0 items-stretch justify-between border-b border-rule bg-shell",
-            isSplit && isActiveGroup && "border-t-2 border-t-accent",
+            // Both panes have the edge, so that moving the focus moves nothing in either.
+            isSplit && ["border-t-2", isActiveGroup ? "border-t-accent" : "border-t-transparent"],
           )}
         >
           <div className="flex min-w-0 flex-1 items-stretch overflow-x-auto">

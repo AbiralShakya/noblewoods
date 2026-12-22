@@ -94,7 +94,7 @@ export function ControlsCard(p: Props) {
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         {p.speculative && <SpeculativeSection toast={p.toast} />}
         {!groups.length ? (
-          <div className="px-3 py-6 text-center text-[11.5px] text-ink-3">
+          <div className={cn("px-3 py-6 text-center text-[11.5px] text-ink-3", p.evaluating && "vlsr-late")}>
             {p.evaluating ? "Loading parameters…" : p.failed ? "Parameters appear once the design is evaluated." : p.fixedHardware ? "This chip's hardware is fixed. Its workload is set in the bar above." : "No editable parameters for this design."}
           </div>
         ) : (
