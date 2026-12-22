@@ -12,6 +12,7 @@ from model_fixtures import integration_mapper
 from vlsr.backends import hotspot
 from vlsr.cli import main
 from vlsr.design import evaluate_config
+from vlsr.mappers.accelforge import accelforge_available
 from vlsr.pipeline_schedule import Visit, saved_slots, schedule_pipeline, stage_order
 
 pytestmark = pytest.mark.usefixtures("board_test_transport", "hotspot_default")
@@ -80,6 +81,7 @@ def _design(tmp_path, *, training=False, mapper="accelforge"):
 
 
 @pytest.mark.usefixtures("characterized_test_fabric")
+@pytest.mark.skipif(not accelforge_available(), reason="AccelForge not installed")
 def test_distinct_microbatch_shape_and_transfer_conservation(tmp_path):
     design = _design(tmp_path)
     result = evaluate_config(design, detail=True)
@@ -122,6 +124,7 @@ def test_training_sends_gradient_in_reverse_and_updates_once(tmp_path, integrati
                                                             if row["phase"] == "backward")
 
 
+@pytest.mark.skipif(not accelforge_available(), reason="AccelForge not installed")
 def test_cli_reports_schedule_and_refuses_malformed_stage_count(tmp_path, capsys):
     cfg = _design(tmp_path)
     path = tmp_path / "design.yaml"
@@ -139,6 +142,7 @@ def test_cli_reports_schedule_and_refuses_malformed_stage_count(tmp_path, capsys
     assert "workload.pipeline.stages[0].layers" in diagnostic
 
 
+@pytest.mark.skipif(not accelforge_available(), reason="AccelForge not installed")
 def test_expert_groups_span_data_replicas_without_duplicating_outputs(tmp_path):
     cfg = _design(tmp_path)
     source = tmp_path / "tiny.json"
@@ -224,6 +228,7 @@ def test_accumulating_gradient_uses_its_precision_and_scatter_reads_once(tmp_pat
     assert _op(first, scatter)["bytes_by_level"] == _op(later, scatter)["bytes_by_level"]
 
 
+@pytest.mark.skipif(not accelforge_available(), reason="AccelForge not installed")
 def test_combined_parallel_training_synchronizes_real_gradient_buffers(tmp_path):
     cfg = _design(tmp_path, training=True)
     model = tmp_path / "tiny.json"
@@ -246,6 +251,7 @@ def test_combined_parallel_training_synchronizes_real_gradient_buffers(tmp_path)
 
 
 @pytest.mark.usefixtures("characterized_test_fabric")
+@pytest.mark.skipif(not accelforge_available(), reason="AccelForge not installed")
 def test_wafer_cache_owns_both_microbatches_and_reports_stitch_energy(tmp_path):
     cfg = _relay_design(tmp_path, "fabric_wafer_sram", target=1, packages=2)
     result = evaluate_config(cfg, detail=True)
@@ -343,6 +349,7 @@ def test_incomplete_phy_withholds_slo_but_can_prove_a_miss(tmp_path, integration
         assert point["latency"]["slo_eligible"] is False
 
 
+@pytest.mark.skipif(not accelforge_available(), reason="AccelForge not installed")
 def test_implicit_mesh_pipeline_matches_explicit_schedule_and_slo(tmp_path):
     cfg = _design(tmp_path)
     cfg["hardware"] = "fabric_sram_mesh"
@@ -380,6 +387,7 @@ def test_implicit_mesh_pipeline_matches_explicit_schedule_and_slo(tmp_path):
     assert observations[0] == pytest.approx(observations[1])
 
 
+@pytest.mark.skipif(not accelforge_available(), reason="AccelForge not installed")
 def test_ring_can_power_a_forwarding_only_rank(tmp_path):
     cfg = _relay_design(tmp_path)
     cfg["workload"]["pipeline"]["relay_ranks"] = [1]
@@ -399,6 +407,7 @@ def test_ring_can_power_a_forwarding_only_rank(tmp_path):
 
 
 @pytest.mark.usefixtures("characterized_test_fabric")
+@pytest.mark.skipif(not accelforge_available(), reason="AccelForge not installed")
 def test_switch_capacity_floor_energy_and_public_ledger(tmp_path, capsys):
     cfg = _design(tmp_path)
     switch = {"bandwidth_bytes_per_s": 1e9, "latency_ns": 10, "energy_pj_per_bit": 10, "buffer_bytes": 256}
@@ -508,6 +517,7 @@ def test_training_schedule_changes_sram_admission_at_macro_boundary(tmp_path, ca
     check_training_sram_admission(tmp_path, capsys, "analytic")
 
 
+@pytest.mark.skipif(not accelforge_available(), reason="AccelForge not installed")
 def test_link_length_perturbation_charges_each_wave_once(tmp_path):
     cfg = _design(tmp_path)
     cfg["hardware"] = {"extends": cfg["hardware"], "system": {"between": {"length_mm": 100}}}
@@ -519,6 +529,7 @@ def test_link_length_perturbation_charges_each_wave_once(tmp_path):
     assert second["results"]["step_time_s"] - first["results"]["step_time_s"] == pytest.approx(2 * 100 / (299.792458 / 2) * 1e-9, abs=1e-18)
 
 
+@pytest.mark.skipif(not accelforge_available(), reason="AccelForge not installed")
 def test_pipeline_transport_accepts_the_same_installed_rates_in_both_hardware_forms(tmp_path):
     from dataclasses import asdict
     from vlsr.design import _hardware_config

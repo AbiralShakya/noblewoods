@@ -9,6 +9,7 @@ import pytest
 
 from vlsr.backends import hotspot
 from vlsr.derivations import clock_tree as ct
+from vlsr.mappers.accelforge import accelforge_available
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLE = ROOT / "examples/design/clock_domains.yaml"
@@ -120,6 +121,7 @@ def test_shared_tree_sums_branch_loads_and_keeps_library_limits():
     assert far["buffers"] > 4 and far["max_transition_ps"] <= cell.max_transition_ps
 
 
+@pytest.mark.skipif(not accelforge_available(), reason="AccelForge not installed")
 def test_example_reports_trees_and_crossing_split_in_console_and_json(capsys):
     from vlsr import clock_domains as cd
     from vlsr.backends import openram

@@ -8,7 +8,7 @@ from math import ceil, floor, isfinite, nextafter, sqrt, ulp
 from operator import attrgetter, itemgetter
 
 from vlsr.clock_domains import routing_clock
-from vlsr.marginal_trace import Number, ceil_beat, minimum, tracing, unsupported
+from vlsr.marginal_trace import Number, ceil_beat, maximum, minimum, tracing, unsupported
 from vlsr.fabric_routes import controller_route
 from vlsr.mappers.base import LevelTraffic
 from vlsr.presets import tile_derivations as td
@@ -186,6 +186,13 @@ class StitchTransfer:
             return first.reprice(wafer).repeated(second)
         return first.reprice(wafer).then(second.reprice(wafer))
 
+    def no_earlier_than(self, other):
+        """The later of two schedules of the same packets; both occupy the same edges for the same time."""
+        later = max(self, other, key=attrgetter("seconds"))
+        if later.first_receive_s is None:
+            return later
+        return replace(later, first_receive_s=maximum(self.first_receive_s, other.first_receive_s))
+
     def record_payloads(self, payloads, visited):
         if id(self) in visited:
             return
@@ -343,10 +350,14 @@ class WaferTraffic:
         self.link = hw.link(self.name)
         router = self.link.router_pipeline
         self.period_s = NS / router["clock_ghz"] if router else 0.0
+        self.undelayed_latency_s = None  # the hop before an estimate range's added router cycles
         if router:
             wire_cycles = self.link.latency_ns * NS / self.period_s
             capture_cycles = max(1, ceil(wire_cycles - ulp(wire_cycles)))
             self.latency_s = (router["cycles"] + capture_cycles) * self.period_s
+            _, added_cycles = hw.meta.get("range_wafer_router", (None, 0))
+            if added_cycles:
+                self.undelayed_latency_s = (router["cycles"] - added_cycles + capture_cycles) * self.period_s
         else:
             self.latency_s = self.link.latency_ns * NS
         self.energy_j_per_byte = self.link.energy_pj_per_bit * BITS_PER_BYTE * PJ
@@ -413,13 +424,26 @@ class WaferTraffic:
 
     def _schedule(self, messages, *, ordered_ejection=False):
         recipe = ("packets", messages, ordered_ejection) if self.retain_packets else None
-        route = tuple(self.nodes), self.period_s, self.latency_s, self.bandwidth
-        if (not tracing() and all(type(value) in (int, float) for value in route[1:])
+        route = self.period_s, self.latency_s, self.bandwidth
+        if (not tracing() and all(type(value) in (int, float) for value in route)
                 and all(type(payload) in (int, float) for _, _, payload in messages)):
-            transfer = self._physical_schedule(*route, messages, ordered_ejection)
+            transfer = self._with_added_delay(lambda latency: self._physical_schedule(
+                tuple(self.nodes), self.period_s, latency, self.bandwidth, messages, ordered_ejection))
             return replace(transfer, edge_usage=transfer.edge_usage.copy(), recipe=recipe)
         transfer = self._schedule_links(messages, ordered_ejection=ordered_ejection)
         return replace(transfer, recipe=recipe) if self.retain_packets else transfer
+
+    def _with_added_delay(self, schedule):
+        """Price added router cycles without crediting them for a shorter schedule.
+
+        First-fit reservation is not monotonic in the hop: a longer one shifts
+        which packets conflict and can let the same packets finish sooner. The
+        added cycles are a cost, so they never beat the schedule without them.
+        """
+        transfer = schedule(self.latency_s)
+        if self.undelayed_latency_s is None:
+            return transfer
+        return transfer.no_earlier_than(schedule(self.undelayed_latency_s))
 
     def packet_duration(self, payload):
         return self._packet_duration(payload, self.bandwidth, self.period_s)
@@ -453,10 +477,10 @@ class WaferTraffic:
                 .then(write_request.repeated(fills)).then(read_response.repeated(drains)))
 
     def _schedule_links(self, messages, on_wait=None, *, ordered_ejection=False, crossing_timing=None):
-        return WaferTraffic._reserve_links(
-            tuple(self.nodes), self.period_s, self.latency_s, messages, self.packet_duration,
+        return self._with_added_delay(lambda latency: WaferTraffic._reserve_links(
+            tuple(self.nodes), self.period_s, latency, messages, self.packet_duration,
             on_wait, ordered_ejection=ordered_ejection, crossing_timing=crossing_timing,
-        )
+        ))
 
     @staticmethod
     def _reserve_links(reticles, period, latency, messages, packet_duration, on_wait=None, *,

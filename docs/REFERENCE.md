@@ -173,42 +173,43 @@ Language-model examples report tokens/s. Prefill throughput counts prompt tokens
 
 | Example | Optimistic tokens/s | Realistic tokens/s | First access (µs) | Fill/drain (µs) | Hand-off (µs) | Dispatch (µs) | Largest known subtotal |
 | --- | ---: | --- | ---: | ---: | ---: | ---: | --- |
-| [Lateral HBM3](../examples/design/hbm_decode.yaml) | 57.9816 | 57.9816 low / 57.3209 high | 229.4 | 4756 | 191.8 partial | 0 | Pipeline |
-| [Direct-bonded DRAM](../examples/design/direct_dram_decode.yaml) | 56.8827 | 56.8827 | 129.5 | 4756 | 95.34 partial | 0 | Pipeline |
-| [Carrier HBM](../examples/design/carrier_hbm_decode.yaml) | 56.7513 | 56.7513 low / 56.688 high | 49.59 | 4756 | 39.74 partial | 0 | Pipeline |
-| [Board LPDDR5 prefill](../examples/design/lpddr_prefill.yaml) | 1114.58 | 1114.58 low / 1114.57 high | 22.32 | 5521 | 12.77 partial | 0 | Pipeline |
-| [SRAM mesh](../examples/design/sram_mesh_decode.yaml) | 1321.36 | 1321.36 | 2.92 | 177.3 | 3.628 partial | 0 | Pipeline |
-| [Stitched SRAM wafer](../examples/design/wafer_decode.yaml) | 37.16 | 37.16 | 9.754 | 6639 | 10.94 partial | 0 | Pipeline |
-| [Hierarchical package and board links](../examples/design/package_scaleup_decode.yaml) | 58.1483 | 58.1483 low / 57.4838 high | 229.4 | 4756 | 191.8 partial | 0 | Pipeline |
-| [HBM with bank-local staging](../examples/design/staged_hbm_decode.yaml) | 65.7948 | 65.7948 low / 65.6996 high | 30.45 | 4756 | 13.42 partial | 0 | Pipeline |
-| [Single-pool decode](../examples/serving/decode.yaml) | 23.6201 | 23.6201 low / 23.491 high | 259 | 1.301e+04 | 215 partial | 0 | Pipeline |
-| [Prompt and generation pools](../examples/serving/prefill_decode.yaml) | 30.5214 | 30.5214 low / 30.5203 high | 1392 | 3.751e+05 | 1.256e+04 partial | 0 | Pipeline |
-| [HBM attention and SRAM feed-forward pools](../examples/serving/attention_ffn.yaml) | 172.518 | 172.518 low / 172.478 high | 48.6 | 2401 | 58.31 partial | 0 | Pipeline |
-| [Speculative serving](../examples/serving/speculative.yaml) | 12.8863 | 12.8863 low / 12.8833 high | 62.3 | 4.481e+04 | 41.65 partial | 0 | Pipeline |
-| [Opposite-edge HBM floorplan](../examples/design/hbm_floorplan_decode.yaml) | 52.0621 | 52.0621 low / 51.553 high | 368.7 | 6915 | 387 partial | 0 | Pipeline |
-| [Opposite-edge HBM with faster on-die bus](../examples/design/hbm_floorplan_fast_bus_decode.yaml) | 52.0246 | 52.0246 low / 51.5163 high | 377.3 | 6915 | 397.3 partial | 0 | Pipeline |
-| [Same-edge HBM floorplan](../examples/design/hbm_poor_floorplan_decode.yaml) | 49.4743 | 49.4743 low / 49.0143 high | 370.6 | 6915 | 391.3 partial | 0 | Pipeline |
-| [Same-edge HBM with faster on-die bus](../examples/design/hbm_poor_floorplan_fast_bus_decode.yaml) | 49.5089 | 49.5089 low / 49.0483 high | 377.3 | 6915 | 397.3 partial | 0 | Pipeline |
-| [Rank-resolved Mixtral experts](../examples/serving/mixtral_experts.yaml) | 2.06978 | 2.06978 | n/a | 6.608e+04 partial | n/a | 0 partial | Pipeline |
-| [128K context serving](../examples/serving/long_context_128k.yaml) | 3.38259 | 3.38259 low / 3.38234 high | 53.07 | 2.115e+05 | 30.19 partial | 0 | Pipeline |
-| [1M context serving](../examples/serving/long_context_1m.yaml) | 0.133389 | 0.133389 low / 0.133388 high | 86.71 | 6.058e+06 | 37.85 partial | 0 | Pipeline |
-| [Mixed prefill and decode](../examples/serving/mixed_traffic.yaml) | 54.8768 | 54.8768 low / 54.7953 high | 84.59 | 1.424e+04 | 48.04 partial | 0 | Pipeline |
-| [Request distribution serving](../examples/serving/request_distribution.yaml) | 26.2504 | 26.2504 low / 26.2423 high | 98.21 | 1.69e+04 | 56.44 partial | 0 | Pipeline |
-| [Two-stage layer pipeline](../examples/design/layer_pipeline_decode.yaml) | 108.147 | 108.147 low / 108.068 high | 67.09 | 1.551e+04 | 51.8 partial | 0 | Pipeline |
-| [LPDDR5 controller prefill](../examples/design/lpddr_controller.yaml) | 1114.58 | 1114.58 low / 1114.57 high | 22.32 | 5521 | 12.77 partial | 0 | Pipeline |
-| [Serial dense training](../examples/design/transformer_training.yaml) | 410.967 | 410.967 | 2.132 | 1184 | 2.94 partial | 0 | Pipeline |
-| [Inkling-2-Mini decode](../examples/design/inkling_2_mini_decode.yaml) | 11.8979 | 11.8979 low / 11.8631 high | 253.7 | 3.469e+04 | 185.1 partial | 0 | Pipeline |
-| [Inkling-2-Mini prefill](../examples/design/inkling_2_mini_prefill.yaml) | 59.5977 | 59.5977 low / 59.597 high | 474.6 | 1.421e+07 | 494.3 partial | 0 | Pipeline |
-| [Qwen3-8B decode](../examples/design/qwen3_8b_decode.yaml) | 11.3159 | 11.3159 low / 11.2787 high | 318.1 | 2.7e+04 | 266.7 partial | 0 | Pipeline |
+| [Lateral HBM3](../examples/design/hbm_decode.yaml) | 61.4578 | 61.4578 low / 60.7365 high | 229.4 | 4756 | 191.8 partial | 0 | Pipeline |
+| [Direct-bonded DRAM](../examples/design/direct_dram_decode.yaml) | 60.7932 | 60.7932 | 129.5 | 4756 | 95.34 partial | 0 | Pipeline |
+| [Carrier HBM](../examples/design/carrier_hbm_decode.yaml) | 60.1153 | 60.1153 low / 60.0642 high | 49.59 | 4756 | 39.74 partial | 0 | Pipeline |
+| [Board LPDDR5 prefill](../examples/design/lpddr_prefill.yaml) | 1122.63 | 1122.63 low / 1122.61 high | 22.32 | 7230 | 12.77 partial | 0 | Pipeline |
+| [SRAM mesh](../examples/design/sram_mesh_decode.yaml) | 1307.81 | 1307.81 | 2.92 | 177.3 | 3.628 partial | 0 | Pipeline |
+| [Stitched SRAM wafer](../examples/design/wafer_decode.yaml) | 58.979 | 58.979 | 9.751 | 6639 | 10.94 partial | 0 | Pipeline |
+| [Hierarchical package and board links](../examples/design/package_scaleup_decode.yaml) | 61.6452 | 61.6452 low / 60.9194 high | 229.4 | 4756 | 191.8 partial | 0 | Pipeline |
+| [HBM with bank-local staging](../examples/design/staged_hbm_decode.yaml) | 71.6452 | 71.6452 low / 71.5607 high | 30.45 | 4756 | 13.42 partial | 0 | Pipeline |
+| [Single-pool decode](../examples/serving/decode.yaml) | 25.0478 | 25.0478 low / 24.9087 high | 259 | 1.301e+04 | 215 partial | 0 | Pipeline |
+| [Prompt and generation pools](../examples/serving/prefill_decode.yaml) | 31.337 | 31.337 low / 31.3357 high | 1392 | 3.81e+05 | 1.256e+04 partial | 0 | Pipeline |
+| [HBM attention and SRAM feed-forward pools](../examples/serving/attention_ffn.yaml) | 185.335 | 185.335 low / 185.291 high | 48.6 | 2401 | 58.31 partial | 0 | Pipeline |
+| [Speculative serving](../examples/serving/speculative.yaml) | 15.7243 | 15.7243 low / 15.721 high | 62.3 | 4.481e+04 | 41.65 partial | 0 | Pipeline |
+| [Opposite-edge HBM floorplan](../examples/design/hbm_floorplan_decode.yaml) | 54.7925 | 54.7925 low / 54.229 high | 368.7 | 6915 | 387 partial | 0 | Pipeline |
+| [Opposite-edge HBM with faster on-die bus](../examples/design/hbm_floorplan_fast_bus_decode.yaml) | 54.76 | 54.76 low / 54.1971 high | 377.3 | 6915 | 397.3 partial | 0 | Pipeline |
+| [Same-edge HBM floorplan](../examples/design/hbm_poor_floorplan_decode.yaml) | 52.3443 | 52.3443 low / 51.8297 high | 370.6 | 6915 | 391.3 partial | 0 | Pipeline |
+| [Same-edge HBM with faster on-die bus](../examples/design/hbm_poor_floorplan_fast_bus_decode.yaml) | 52.3569 | 52.3569 low / 51.8421 high | 377.3 | 6915 | 397.3 partial | 0 | Pipeline |
+| [Rank-resolved Mixtral experts](../examples/serving/mixtral_experts.yaml) | 2.07039 | 2.07039 | n/a | 6.608e+04 partial | n/a | 0 partial | Pipeline |
+| [128K context serving](../examples/serving/long_context_128k.yaml) | 3.40376 | 3.40376 low / 3.40356 high | 53.07 | 2.115e+05 | 30.19 partial | 0 | Pipeline |
+| [1M context serving](../examples/serving/long_context_1m.yaml) | 0.133671 | 0.133671 low / 0.13367 high | 86.71 | 6.058e+06 | 37.85 partial | 0 | Pipeline |
+| [Mixed prefill and decode](../examples/serving/mixed_traffic.yaml) | 64.4022 | 64.4022 low / 64.3257 high | 84.59 | 1.424e+04 | 48.04 partial | 0 | Pipeline |
+| [Request distribution serving](../examples/serving/request_distribution.yaml) | 27.2495 | 27.2495 low / 27.2431 high | 98.21 | 1.681e+04 | 56.44 partial | 0 | Pipeline |
+| [Two-stage layer pipeline](../examples/design/layer_pipeline_decode.yaml) | 127.241 | 127.241 low / 127.164 high | 67.09 | 1.569e+04 | 51.8 partial | 0 | Pipeline |
+| [LPDDR5 controller prefill](../examples/design/lpddr_controller.yaml) | 1122.63 | 1122.63 low / 1122.61 high | 22.32 | 7230 | 12.77 partial | 0 | Pipeline |
+| [Serial dense training](../examples/design/transformer_training.yaml) | 410.968 | 410.968 | 2.063 | 1184 | 2.871 partial | 0 | Pipeline |
+| [Inkling-2-Mini decode](../examples/design/inkling_2_mini_decode.yaml) | 12.0892 | 12.0892 low / 12.0533 high | 253.7 | 3.469e+04 | 185.1 partial | 0 | Pipeline |
+| [Inkling-2-Mini prefill](../examples/design/inkling_2_mini_prefill.yaml) | 62.2188 | 62.2188 low / 62.218 high | 474.6 | 1.421e+07 | 494.3 partial | 0 | Pipeline |
+| [Qwen3-8B decode](../examples/design/qwen3_8b_decode.yaml) | 12.4386 | 12.4386 low / 12.3956 high | 318.1 | 2.7e+04 | 266.7 partial | 0 | Pipeline |
 | [Qwen3-8B prefill](../examples/design/qwen3_8b_prefill.yaml) | 134.58 | 134.58 low / 134.579 high | 310 | 5.815e+05 | 276.4 partial | 0 | Pipeline |
-| [Qwen4-35B-A3B decode](../examples/design/qwen4_35b_a3b_decode.yaml) | 17.6705 | 17.6705 low / 17.6388 high | 129.1 | 2.236e+04 | 63.79 partial | 0 | Pipeline |
-| [Qwen4-35B-A3B prefill](../examples/design/qwen4_35b_a3b_prefill.yaml) | 111.616 | 111.616 low / 111.615 high | 233.2 | 2.248e+05 | 215.4 partial | 0 | Pipeline |
-| [HBM projection pin](../examples/design/hbm_mapping_decode.yaml) | 26.2623 | 26.2623 low / 26.1118 high | 229.6 | 4743 partial | 191.8 partial | 0 | Pipeline |
-| [Fixed-clock lateral HBM](../examples/design/hbm_decode_marginal.yaml) | 57.9816 | 57.9816 low / 57.3209 high | 229.4 | 4756 | 191.8 partial | 0 | Pipeline |
-| [Llama 3.2 3B on lateral HBM](../examples/design/hbm_decode_llama3b.yaml) | 23.6201 | 23.6201 low / 23.491 high | 259 | 1.301e+04 | 215 partial | 0 | Pipeline |
-| [Speculative fabric decode](../examples/design/fabric_speculative_decode.yaml) | 35.719 | 35.719 low / 35.698 high | 37.2 | 9107 | 26.61 partial | 0 | Pipeline |
-| [Intel Gaudi 3](../examples/design/intel_gaudi3_decode.yaml) | 4594.32 | 4594.32 | 0.1686 partial | 37.59 partial | 0.03857 partial | 0 | Pipeline |
-| [Tenstorrent Wormhole n150](../examples/design/tenstorrent_wormhole_n150_decode.yaml) | 205.185 | 205.185 | 71.73 partial | n/a | 84.95 partial | 0 | Hand-off |
+| [Qwen4-35B-A3B decode](../examples/design/qwen4_35b_a3b_decode.yaml) | 18.4393 | 18.4393 low / 18.4162 high | 112.7 | 2.23e+04 | 50.35 partial | 0 | Pipeline |
+| [Qwen4-35B-A3B prefill](../examples/design/qwen4_35b_a3b_prefill.yaml) | 113.575 | 113.575 low / 113.574 high | 230.6 | 2.247e+05 | 210.6 partial | 0 | Pipeline |
+| [HBM projection pin](../examples/design/hbm_mapping_decode.yaml) | 26.9528 | 26.9528 low / 26.7984 high | 229.6 | 4743 partial | 191.8 partial | 0 | Pipeline |
+| [Fixed-clock lateral HBM](../examples/design/hbm_decode_marginal.yaml) | 61.4578 | 61.4578 low / 60.7365 high | 229.4 | 4756 | 191.8 partial | 0 | Pipeline |
+| [Llama 3.2 3B on lateral HBM](../examples/design/hbm_decode_llama3b.yaml) | 25.0478 | 25.0478 low / 24.9087 high | 259 | 1.301e+04 | 215 partial | 0 | Pipeline |
+| [Speculative fabric decode](../examples/design/fabric_speculative_decode.yaml) | 39.6898 | 39.6898 low / 39.6726 high | 37.2 | 9107 | 26.61 partial | 0 | Pipeline |
+| [Intel Gaudi 3](../examples/design/intel_gaudi3_decode.yaml) | 4521.56 | 4521.56 | 0.1679 partial | 37.59 partial | 0.03729 partial | 0 | Pipeline |
+| [Tenstorrent Wormhole n150](../examples/design/tenstorrent_wormhole_n150_decode.yaml) | 204.992 | 204.992 | 71.17 partial | n/a | 84.21 partial | 0 | Hand-off |
+| [Llama 3.2 1B prefill on 64×64 BF16 meshes](../examples/design/bf16_mesh64.yaml) | 506.07 | 506.07 low / 506.061 high | 24.27 | 2.943e+04 | 13.73 partial | 0 | Pipeline |
 
 The serial dense training row reports an evaluator prediction for the supplied
 configuration. GPU timing and registered scoring belong to a separate research
@@ -229,7 +230,7 @@ disables the estimate-range calculation.
 | [Rate-level A100 attention](../examples/design/rate_a100_attention.yaml) | 257089 | 257089 low / 251104 high | 0.07799 | 0.01356 partial | n/a | 3.76 | Memory | causal attention (3 ops, 16 tokens per call) |
 | [Rate-level H200 SXM attention](../examples/design/rate_h200_attention.yaml) | 7.03824e+06 | 7.03824e+06 low / 4.34936e+06 high | 0.0775 | 0.01045 partial | n/a | 0 | Memory | causal attention (3 ops, 16 tokens per call) |
 | [Rate-level SRAM attention](../examples/design/rate_attention.yaml) | 5.61608e+06 | 5.61608e+06 | 0.01284 | n/a | 0.00856 partial | 0 | Memory | causal attention (3 ops, 16 tokens per call) |
-| [Mixed rate-level compute and characterized SRAM](../examples/design/rate_mixed_attention.yaml) | 28865 | 28865 | 0.002989 | 0.12 partial | n/a | 0 | Pipeline | causal attention (3 ops, 16 tokens per call) |
+| [Mixed rate-level compute and characterized SRAM](../examples/design/rate_mixed_attention.yaml) | 29481.1 | 29481.1 | 0.002989 | 0.12 partial | n/a | 0 | Pipeline | causal attention (3 ops, 16 tokens per call) |
 | [Leaf/spine collective](../examples/design/leaf_spine_network.yaml) | 45932.9 | 45932.9 | 0.005149 | n/a | n/a | 0 | Memory | package collective transport (1 op, 1 token per call) |
 | [Two-rank legacy collective](../examples/design/network_pair_legacy.yaml) | 939850 | 939850 | 0.00638 | n/a | n/a | 0 | Memory | two-rank collective transport (1 op, 1 token per call) |
 | [Two-rank named collective](../examples/design/network_pair_named.yaml) | 420101 | 420101 | 0.00638 | n/a | n/a | 0 | Memory | two-rank collective transport (1 op, 1 token per call) |

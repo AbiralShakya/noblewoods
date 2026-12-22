@@ -6,8 +6,10 @@ from pathlib import Path
 import pytest
 
 from vlsr import cli
+from vlsr.backends import hotspot
 from vlsr.design import evaluate_config
 from vlsr.fixed_plan import capture_plan
+from vlsr.mappers.accelforge import accelforge_available
 from vlsr.mappers.base import EvaluationError, LevelTraffic, link_path, reservation_bytes
 from vlsr.memory_completion import BeatStage, MemoryPath, completion, memory_paths, path_timing
 from vlsr.range_credits import CreditPath, resolve_windows
@@ -562,6 +564,32 @@ def test_wafer_reprices_directed_router_hops(model):
     assert local["event_count"] > 1
     assert local["local_added_s"] > 0.0
     assert estimate["realistic"]["metrics"]["elapsed_s"] >= estimate["optimistic"]["metrics"]["elapsed_s"]
+
+
+def test_added_wafer_router_cycles_never_shorten_a_packet_schedule():
+    from vlsr.wafer import WaferTraffic
+
+    def delayed(cycles):
+        link = hw.links["wafer_stitch"]
+        router = {**link.router_pipeline, "cycles": link.router_pipeline["cycles"] + cycles}
+        return WaferTraffic(replace(hw, links={**hw.links, link.name: replace(link, router_pipeline=router)},
+                                    meta={**hw.meta, "range_wafer_router": ("router", cycles)}))
+
+    hw = load_hw("fabric_wafer_sram")
+    base, slower = WaferTraffic(hw), delayed(2)
+    nodes = tuple(base.nodes)
+    flit = base.bandwidth * base.period_s
+    shortened = 0
+    for flits in range(1, 9):
+        packets = tuple((origin, (node,), flits * flit) for origin in nodes for node in nodes[::3] if node != origin)
+        raw = WaferTraffic._physical_schedule(nodes, slower.period_s, slower.latency_s, slower.bandwidth, packets, False)
+        before, after = base._schedule(packets), slower._schedule(packets)
+        shortened += raw.seconds < before.seconds
+        assert after.seconds == max(raw.seconds, before.seconds)
+        assert before.first_receive_s < after.first_receive_s <= after.seconds
+        assert after.edge_usage == raw.edge_usage
+        assert slower._schedule_links(packets).seconds == after.seconds
+    assert shortened  # first-fit reservation alone does finish some of these sooner with the longer hop
 
 
 def test_speculative_wire_counts_each_direction_once_per_expected_round(model):
@@ -1585,9 +1613,13 @@ def test_reference_readme_lists_numeric_named_ranges_for_every_example():
         if path == "examples/design/wafer_decode.yaml":
             wafer = evaluate_config(root / path)
             assert wafer["results"]["thermal_checked"] is True
-            assert wafer["constraints"]["thermal"]["status"] == "within modeled junction limit"
-            assert wafer["constraints"]["thermal"]["margin_c"] > 0
-            assert (optimistic, realistic) == tool._range(wafer["estimate_range"], 1)
+            if hotspot.available():
+                assert wafer["constraints"]["thermal"]["status"] == "within modeled junction limit"
+                assert wafer["constraints"]["thermal"]["margin_c"] > 0
+            else:
+                assert wafer["constraints"]["thermal"]["status"] == "unchecked"
+            if accelforge_available():  # the documented rates come from the default mapper, AccelForge
+                assert (optimistic, realistic) == tool._range(wafer["estimate_range"], 1)
             # The KR4 board lanes carry labeled engineering estimates of traffic energy and standby.
             assert not {"links.fabric_between.energy_pj_per_bit", "links.fabric_between.leakage_w_per_lane"} & set(
                 wafer["constraints"]["thermal"].get("missing") or ())
@@ -1612,6 +1644,8 @@ def test_reference_readme_lists_numeric_named_ranges_for_every_example():
         else:
             assert re.fullmatch(number, realistic)
             assert 0 < float(realistic) <= float(optimistic)
+    if not accelforge_available():
+        return
     example = "examples/design/causal_attention.yaml"
     per_call = tool.op_graph(example)["tokens_per_step"]
     estimate = evaluate_config(root / example)["estimate_range"]

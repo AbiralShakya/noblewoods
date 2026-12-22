@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from vlsr import packaging_compare
+from vlsr.backends import hotspot
 from vlsr.design import _read_mapping, evaluate_config, inspect_config
 from vlsr.design_attachments import active, edge_signals_per_mm, pdn_signal_fraction
 from vlsr.fabric import _port_geometry, _sku, catalog
@@ -314,6 +315,7 @@ def metrics_missing(result):
             if not entry.startswith("hardware.power_delivery")}
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
 def test_comparison_point_agrees_with_the_design_command(monkeypatch):
     path = EXAMPLES / "microbump_3d.yaml"
     design = packaging_compare._design

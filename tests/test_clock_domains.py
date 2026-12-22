@@ -11,6 +11,7 @@ from vlsr.backends import hotspot
 from vlsr.clock_domains import ASYNC_FIFO, COMPONENT_PREFIX, CONTROL, HANDSHAKE, bridge_component, handoffs
 from vlsr.evaluate import evaluate
 from vlsr.ir import Access, Op, Tensor, Workload
+from vlsr.mappers.accelforge import accelforge_available
 from vlsr.mappers.base import LevelTraffic
 from vlsr.spec import hardware_from_dict
 from vlsr.thermal_leakage import POWER_ACCOUNTING_TOL
@@ -576,6 +577,7 @@ def test_memory_port_follows_the_logic_group_during_a_compute_only_cap():
     assert limited == 2 * nominal
 
 
+@pytest.mark.skipif(not accelforge_available(), reason="AccelForge not installed")
 def test_native_attention_scratch_visits_have_one_physical_route():
     from math import ceil
     from pathlib import Path

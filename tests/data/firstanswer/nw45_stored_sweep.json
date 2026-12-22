@@ -1,145 +1,153 @@
 {
- "source": "vlsr.chipspec runner, exact simulator at each cell on examples/chips/nw45_final.yaml without the GDN engine (spec ec452633fbe3973b), Qwen4-35B-A3B decode, HotSpot thermal, run Dec 19 2026 (replaces the Dec 17 study-runner sweep of the engine design)",
+ "source": "vlsr.chipspec runner, exact simulator at each cell on examples/chips/nw45_final.yaml (spec 1ab1d4ce2e293a9a), Qwen4-35B-A3B decode, engine d5beec4, run Dec 22 2026",
+ "thermal": "HotSpot 7.0 (the spec as written)",
+ "contraction_mapper": "accelforge",
+ "engine_behaviour": 6,
+ "lowering": {
+  "fp32_matmul_lowering": "dtype",
+  "gdn_qk_l2norm": "in_kernel"
+ },
+ "cache_tag": "-v6-l8535ede3",
  "cells": [
   {
    "batch": 1,
    "context": 1024,
    "feasible": true,
-   "tokens_per_s": 152.12238091298232,
-   "energy_j_per_token": 0.5325512996007483
+   "tokens_per_s": 156.10780962713093,
+   "energy_j_per_token": 0.512481776336771
   },
   {
    "batch": 1,
    "context": 8192,
    "feasible": true,
-   "tokens_per_s": 144.05923758306392,
-   "energy_j_per_token": 0.5578197105277004
+   "tokens_per_s": 151.46378893953747,
+   "energy_j_per_token": 0.526686396396101
   },
   {
    "batch": 1,
    "context": 32768,
    "feasible": true,
-   "tokens_per_s": 132.71021335668144,
-   "energy_j_per_token": 0.5973900556452335
+   "tokens_per_s": 151.5804302103601,
+   "energy_j_per_token": 0.5282274456598104
   },
   {
    "batch": 1,
    "context": 131072,
    "feasible": true,
-   "tokens_per_s": 99.63628788460258,
-   "energy_j_per_token": 0.7628506248979454
+   "tokens_per_s": 148.17465144928806,
+   "energy_j_per_token": 0.5435113156489007
   },
   {
    "batch": 4,
    "context": 1024,
    "feasible": true,
-   "tokens_per_s": 231.62625602359316,
-   "energy_j_per_token": 0.3442887478612729
+   "tokens_per_s": 239.31716135441368,
+   "energy_j_per_token": 0.32590442096057576
   },
   {
    "batch": 4,
    "context": 8192,
    "feasible": true,
-   "tokens_per_s": 213.34795441680973,
-   "energy_j_per_token": 0.36963534080973953
+   "tokens_per_s": 227.8610824387123,
+   "energy_j_per_token": 0.34087090072742937
   },
   {
    "batch": 4,
    "context": 32768,
    "feasible": true,
-   "tokens_per_s": 188.65760228393887,
-   "energy_j_per_token": 0.410279692426145
+   "tokens_per_s": 226.38136974063775,
+   "energy_j_per_token": 0.34421355229838857
   },
   {
    "batch": 4,
    "context": 131072,
    "feasible": true,
-   "tokens_per_s": 128.1948006686556,
-   "energy_j_per_token": 0.5757621090421795
+   "tokens_per_s": 219.86563505483417,
+   "energy_j_per_token": 0.3584302470649621
   },
   {
    "batch": 16,
    "context": 1024,
    "feasible": true,
-   "tokens_per_s": 256.79146544490834,
-   "energy_j_per_token": 0.2989182138144871
+   "tokens_per_s": 267.1896013906081,
+   "energy_j_per_token": 0.27994513059191783
   },
   {
    "batch": 16,
    "context": 8192,
    "feasible": true,
-   "tokens_per_s": 233.9048409793241,
-   "energy_j_per_token": 0.32480513330520433
+   "tokens_per_s": 253.0978867866211,
+   "energy_j_per_token": 0.2948003650691316
   },
   {
    "batch": 16,
    "context": 32768,
    "feasible": true,
-   "tokens_per_s": 204.11881072168103,
-   "energy_j_per_token": 0.36613284192659007
+   "tokens_per_s": 250.93670126242046,
+   "energy_j_per_token": 0.2984725207512426
   },
   {
    "batch": 16,
    "context": 131072,
    "feasible": true,
-   "tokens_per_s": 135.23443799674808,
-   "energy_j_per_token": 0.5314444491097338
+   "tokens_per_s": 242.64885348504512,
+   "energy_j_per_token": 0.3131607555442174
   },
   {
    "batch": 64,
    "context": 1024,
    "feasible": true,
-   "tokens_per_s": 288.95716748547756,
-   "energy_j_per_token": 0.25249958562799635
+   "tokens_per_s": 302.1707906377349,
+   "energy_j_per_token": 0.23359485980602182
   },
   {
    "batch": 64,
    "context": 8192,
    "feasible": true,
-   "tokens_per_s": 260.2334521731536,
-   "energy_j_per_token": 0.2784442342436479
+   "tokens_per_s": 284.2649750536725,
+   "energy_j_per_token": 0.24845492633655408
   },
   {
    "batch": 64,
    "context": 32768,
    "feasible": false,
-   "tokens_per_s": null,
-   "energy_j_per_token": null
+   "tokens_per_s": 0,
+   "energy_j_per_token": 0
   },
   {
    "batch": 64,
    "context": 131072,
    "feasible": false,
-   "tokens_per_s": null,
-   "energy_j_per_token": null
+   "tokens_per_s": 0,
+   "energy_j_per_token": 0
   },
   {
    "batch": 256,
    "context": 1024,
    "feasible": true,
-   "tokens_per_s": 312.30085705687463,
-   "energy_j_per_token": 0.2220400814557808
+   "tokens_per_s": 330.70931754474714,
+   "energy_j_per_token": 0.20203546357059282
   },
   {
    "batch": 256,
    "context": 8192,
    "feasible": false,
-   "tokens_per_s": null,
-   "energy_j_per_token": null
+   "tokens_per_s": 0,
+   "energy_j_per_token": 0
   },
   {
    "batch": 256,
    "context": 32768,
    "feasible": false,
-   "tokens_per_s": null,
-   "energy_j_per_token": null
+   "tokens_per_s": 0,
+   "energy_j_per_token": 0
   },
   {
    "batch": 256,
    "context": 131072,
    "feasible": false,
-   "tokens_per_s": null,
-   "energy_j_per_token": null
+   "tokens_per_s": 0,
+   "energy_j_per_token": 0
   }
  ]
 }

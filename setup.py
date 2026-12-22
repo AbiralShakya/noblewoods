@@ -25,7 +25,7 @@ SOURCE_CHECK_FILES = (
     "tools/numeric_provenance_evidence.json",
 )
 # Match the evidence index approved for this source revision.
-APPROVED_NUMERIC_EVIDENCE_SHA256 = b"304be69b13ab65a854e31d304fbe2e31161728834e47eb358670166088816250"
+APPROVED_NUMERIC_EVIDENCE_SHA256 = b"97101d046b6c1b95c1045a627d12aed174cb485e2e3189ab720d00ae0219e611"
 W64_TEMPERATURE_TABLE = Path("data/openram/freepdk45_w64_d512_b1_1rw_temperature.json")
 W64_LIBERTIES = tuple(
     W64_TEMPERATURE_TABLE.with_name(f"freepdk45_w64_d512_b1_1rw_TT_1p0V_{corner}C.lib")
