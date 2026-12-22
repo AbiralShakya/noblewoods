@@ -1,4 +1,5 @@
 import type { ModelEntry } from "./types";
+import type { MenuLookup } from "./components/ui/primitives";
 
 /*
  * Hugging Face names and links, recognized before the server is asked. vlsr/model_import.py (find_reference) reads a
@@ -35,6 +36,14 @@ export function importable(query: string): string | null {
   if (!q || /\s/.test(q)) return null;
   return /^[a-z][a-z0-9+.-]*:\/\//i.test(q) || isLink(q) || /^[\w.-]+\/[\w.-]+(?:@\S+)?\/*$/.test(q) || /\.json$/i.test(q) ? q : null;
 }
+
+/** A link as the name it stands for: "org/repo", with the revision unless that is the main one. */
+export const hubName = (ref: string) =>
+  ref.replace(/^https?:\/\//i, "").replace(/^huggingface\.co\//i, "").replace(/[?#].*$/, "").replace(/\/(?:tree|blob|resolve)\/main(?:\/.*)?$/, "").replace(/\/+$/, "");
+
+/** Lets a model menu bring in what a typed link or org/repo names. */
+export const hubLookup = (run: MenuLookup["run"]): MenuLookup =>
+  ({ placeholder: "Filter, or paste a Hugging Face link", hint: "Paste org/repo to import it.", accepts: importable, nameOf: hubName, run });
 
 /** "org/repo" and the revision a reference names, for matching against models already here. */
 function parts(ref: string): { repo: string; revision?: string } {

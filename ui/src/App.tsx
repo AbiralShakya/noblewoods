@@ -2,7 +2,7 @@ import { parse as parseYaml } from "yaml";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as api from "./api";
 import type {
-  Assumption, BranchAlt, EvaluateResponse, ExtractResponse, FeasibilityFix, FrontierPoint, HardwarePreset, Health, ModelEntry, PresetsResponse, Settings,
+  Assumption, BranchAlt, CompileResponse, EvaluateResponse, ExtractResponse, FeasibilityFix, FrontierPoint, HardwarePreset, Health, ModelEntry, PresetsResponse, Settings, SweepValue,
 } from "./types";
 import type { Override } from "./config";
 import { decodeShare, encodeShare, readPath, setPath } from "./config";
@@ -10,7 +10,9 @@ import {
   designHwId, effectiveYamlOf, isEdited, mergeAssumptions, newDesignDoc, originsOf, presetYaml, sameWorkload, withWorkload, workloadBadges, workloadOf, workloadText,
   type DesignDoc, type ShownWorkload, type SweepSpec,
 } from "./designDoc";
-import { defaultSweep, isChipSpec, sweepValuesFor } from "./parameters";
+import {
+  activeSweep, atValue, cleanLabel, currentValue, isChipSpec, isStripSetting, modelsToSweep, sweepValuesFor, sweptSetting, valueName, type Names,
+} from "./parameters";
 import { evalCache, putCache, useSweep, type PaneData } from "./results";
 import { frontierBatches, frontierKey, reconcileFrontier, type FrontierRequest, type HeldFrontier } from "./frontierState";
 import { connectSharedUiEvents, connectUnlessHosted, type UiCommand } from "./uiEvents";
@@ -299,9 +301,24 @@ export function App() {
     toastTimer.current = window.setTimeout(() => setToastMsg(null), Math.max(2200, s.length * 45));
   }, []);
 
+  const names = useMemo<Names>(() => {
+    const models = presets?.models ?? [];
+    return {
+      modelId: (m) => models.find((x) => x.id === m || x.path === m)?.id ?? m,
+      model: (id) => { const m = models.find((x) => x.id === id); return m ? modelLabel(m) : shortHubId(id); },
+      design: titleFor,
+    };
+  }, [presets, titleFor]);
+
   const effectiveYaml = useMemo(() => effectiveYamlOf(doc), [doc.baseYaml, doc.overrides]);
-  // The Sweep tab always has something to show; which setting is picked there.
-  const sweepSpec = doc.sweepSpec ?? (designTab && stageTab === "sweep" ? defaultSweep(effectiveYaml) : null);
+  // What a design sweeps is kept with it, and runs only while the Sweep tab is there to show it.
+  const sweepSpec = useMemo(
+    () => (designTab && stageTab === "sweep" ? activeSweep(doc.sweepSpec, effectiveYaml, names) : null),
+    [designTab !== null, stageTab, doc.sweepSpec, effectiveYaml, names],
+  );
+  // Where the design view was before the Sweep tab, to go back to.
+  const lastTabRef = useRef<StageTab>("bottleneck");
+  if (stageTab !== "sweep") lastTabRef.current = stageTab;
 
   const origins = useMemo(() => originsOf({ fieldOrigins, overrides }), [fieldOrigins, overrides]);
 
@@ -310,7 +327,7 @@ export function App() {
     if (cmd.action === "inspect") {
       const sw = cmd.sweep as { param?: string; values?: unknown[] } | undefined;
       const sweep: SweepSpec = sw?.param && Array.isArray(sw.values) && sw.values.length
-        ? { param: sw.param, values: sw.values as Array<number | string> } : null;
+        ? { param: sw.param, values: sw.values as SweepValue[] } : null;
       if (typeof cmd.config_yaml === "string") {
         openDesign(newDesignDoc(cmd.config_yaml, { sweepSpec: sweep }), { title: typeof cmd.title === "string" ? cmd.title : undefined, replace: true });
       } else if (sweep) {
@@ -432,8 +449,8 @@ export function App() {
     return () => { ctl.abort(); window.clearTimeout(t); };
   }, [wantsEval, scope, effectiveYaml, origins, evalNonce]);
 
-  const { sweep: sweepRes, sweepParam, sweepLoading, sweepError } = useSweep(wantsEval ? effectiveYaml : null, sweepSpec, baseline?.yaml ?? null, scope);
-  const inFocus: PaneData = { result, evaluating, error: evalError, sweep: sweepRes, sweepParam, sweepLoading, sweepError };
+  const swept = useSweep(wantsEval ? effectiveYaml : null, sweepSpec, baseline?.yaml ?? null, scope);
+  const inFocus: PaneData = { result, evaluating, error: evalError, ...swept };
 
   // ---------- keyboard ----------
   useEffect(() => {
@@ -555,8 +572,17 @@ export function App() {
       const current = onOverview
         ? withWorkload(effectiveYaml, { model: fModel, phase: fPhase, context: fContext, batch: fBatch ?? undefined })
         : effectiveYaml;
-      const r = await api.compilePrompt(q, current, settings.provider, settings.apiKey || null, settings.model || null);
+      let r = await api.compilePrompt(q, current, settings.provider, settings.apiKey || null, settings.model || null);
       if (r.ok === false) return { done: false, note: r.error ?? "Couldn't compile that prompt", retry: true };
+      // On Overview a sweep that names no design is about the one that stands for the comparison, as with /sweep. The
+      // rules read the prompt again on that design, and it runs there unless more of the prompt applies to this one.
+      let lead = onOverview && isStripSetting(r.sweep_spec?.param ?? "") && r.field_origins?.["hardware.extends"] !== "explicit" ? leadPreset() : null;
+      if (lead) {
+        const there = await api.compilePrompt(q, rowDesign(lead.hw).yaml, "none", null, null);
+        const left = (x: CompileResponse) => x.unmodeled_constraints?.length ?? 0;
+        if (there.ok !== false && there.sweep_spec?.param === r.sweep_spec!.param && left(there) <= left(r)) r = there;
+        else lead = null;
+      }
       const sweep = r.sweep_spec?.param && r.sweep_spec.values?.length ? r.sweep_spec : null;
       if (!sweep && !Object.values(r.field_origins ?? {}).includes("explicit")) {
         // Nothing in the prompt set anything. Opening a design anyway would look like an answer.
@@ -566,7 +592,8 @@ export function App() {
       }
       const next = newDesignDoc(r.config_yaml, {
         fieldOrigins: r.field_origins ?? {},
-        branches: r.branch_alternatives ?? [],
+        // Other designs the prompt could have meant. One that names no design did not mean any.
+        branches: lead ? [] : r.branch_alternatives ?? [],
         unmodeled: r.unmodeled_constraints ?? [],
         sweepSpec: sweep ?? (r.view_intent === "evaluate" ? null : doc.sweepSpec),
       });
@@ -576,6 +603,7 @@ export function App() {
       setSegment(null);
       if (sweep) setStageTab("sweep");
       else if (r.view_intent === "evaluate") setStageTab((v) => (v === "sweep" ? "bottleneck" : v));
+      if (lead) toast([`Sweeping ${lead.hw.name}`, lead.is && `the ${lead.is}`].filter(Boolean).join(", "));
       if (r.used_llm) toast(`Read by ${r.provider ?? "the language model"}. Check the configuration under Chip Config.`);
       return { done: true };
     } catch (e) {
@@ -583,6 +611,13 @@ export function App() {
     } finally {
       setCompiling(false);
     }
+  };
+
+  /** On Overview, the design that a prompt naming none is about: the baseline, or else the top row. */
+  const leadPreset = () => {
+    const lead = leadRef.current && fChips.includes(leadRef.current.id) ? leadRef.current : null;
+    const hw = presets?.hardware_presets.find((h) => h.id === (lead?.id ?? fChips[0]));
+    return hw ? { hw, is: lead?.is } : null;
   };
 
   const runCommand = async (c: AskCommand): Promise<AskOutcome> => {
@@ -599,15 +634,15 @@ export function App() {
       if (onOverview) resetCanvas();
       else resetDesign();
     } else if (c.type === "sweep") {
-      const lead = leadRef.current && fChips.includes(leadRef.current.id) ? leadRef.current : null;
-      const target = onOverview ? preset(lead?.id ?? fChips[0]) : null;
-      const hwId = target?.id ?? designHwId(effectiveYaml);
+      const lead = onOverview ? leadPreset() : null;
+      const hwId = lead?.hw.id ?? designHwId(effectiveYaml);
       if (c.param === "workload.parallelism.tp" && hwId.startsWith("chip:")) return { done: false, note: `${titleFor(hwId)} runs as a single chip, so TP cannot be swept.` };
-      const sweep = { param: c.param, values: c.values };
+      // "/sweep model" alone leaves the choice to the page.
+      const sweep = { param: c.param, values: c.values.length ? c.values : modelsToSweep(presets?.models ?? [], onOverview ? fModel : names.modelId(baseModel)) };
       if (onOverview) {
-        if (!target) return { done: false, note: "Open a design to sweep it." };
-        const note = openPreset(target, sweep);
-        toast([`Sweeping ${target.name}`, lead && `the ${lead.is}`, note].filter(Boolean).join(", "));
+        if (!lead) return { done: false, note: "Open a design to sweep it." };
+        const note = openPreset(lead.hw, sweep);
+        toast([`Sweeping ${lead.hw.name}`, lead.is && `the ${lead.is}`, note].filter(Boolean).join(", "));
       } else {
         editDoc((d) => ({ ...d, sweepSpec: sweep }));
         setStageTab("sweep");
@@ -823,17 +858,45 @@ export function App() {
     return shown && (!isChipSpec(shown.baseYaml) || shown.overrides.some((o) => o.origin === "asserted"));
   });
   const sweepOver = (a: Assumption) => {
-    const values = sweepValuesFor(a);
+    const values = a.path === "workload.model" ? modelsToSweep(presets?.models ?? [], names.modelId(baseModel)) : sweepValuesFor(a);
     if (!values.length) { toast(`No sweep range for ${a.label}`); return; }
     editDoc((d) => ({ ...d, sweepSpec: { param: a.path, values } }));
     setStageTab("sweep");
     if (narrow) setRailOpen(false);
   };
+  /** Make a swept value the design's own. The one it replaces stays among the swept values, to go back to. */
+  const adoptSwept = (param: string, value: SweepValue) => {
+    if (sweepSpec?.param === param) editDoc((d) => ({ ...d, sweepSpec }));
+    if (param === "workload.model") onBaseModel(String(value));
+    else setOverride(param, value);
+  };
+  /** Back to one value for a setting of the strip, the one the design has all along. */
+  const stopSweep = () => {
+    if (!sweepSpec) return;
+    const now = currentValue(sweepSpec.param, effectiveYaml, names, result?.assumptions_card);
+    setStageTab(lastTabRef.current);
+    // "at batch 1" is where the design is, and "batch 1" what the strip goes back to.
+    const own = now === undefined ? "one value" : atValue(sweepSpec.param, valueName(sweepSpec.param, now, names), cleanLabel(sweepSpec.param, sweepSpec.param)).replace(/^(at|with|in) /, "");
+    toast(`Back to ${own}. The sweep is still in the Sweep tab.`);
+  };
+  /** While a setting is swept: which of its values a design's own numbers are for. */
+  const numbersFor = (d: PaneData, yaml: string): string | null => {
+    const now = d.sweepParam ? currentValue(d.sweepParam, yaml, names, d.result?.assumptions_card) : undefined;
+    return now === undefined ? null : atValue(d.sweepParam!, valueName(d.sweepParam!, now, names), cleanLabel(d.sweepParam!, d.sweep?.param_label ?? d.sweepParam!));
+  };
   const applyYaml = (yaml: string) => { editDoc((d) => ({ ...d, baseYaml: yaml, overrides: [], yamlDraft: null })); toast("Applied"); };
 
-  const modelIdOf = (m: string) => presets?.models.find((x) => x.id === m || x.path === m)?.id ?? m;
-  const modelNameOf = (id: string) => { const m = presets?.models.find((x) => x.id === id); return m ? modelLabel(m) : shortHubId(id); };
   const overviewWorkload: ShownWorkload = { model: fModel, phase: fPhase, context: fContext, batch: fBatch };
+
+  /** What a click on a row of Overview opens. At peak batch, the row says which batch that is. */
+  const rowDesign = (hw: HardwarePreset): { yaml: string; batch: number | null } => {
+    const row = frontier.status === "current" ? frontier.data?.series.find((s) => s.id === hw.id) : undefined;
+    const point = row ? summarizeSeries(row, fBatch).op : null;
+    return {
+      yaml: point?.config_yaml ?? presetYaml(hw, { model: fModel, phase: fPhase, context: fContext, batch: fBatch ?? 1 }),
+      batch: fBatch ?? point?.batch ?? null,
+    };
+  };
 
   /**
    * Open a preset, or go to its tab. From Overview it runs what Overview shows, like a click on its row: a tab left on
@@ -842,11 +905,9 @@ export function App() {
   const openPreset = (hw: HardwarePreset, sweep: SweepSpec = null): string | null => {
     if (sweep) setStageTab("sweep");
     const open = findDesignTab(layoutRef.current, hw.id);
-    // On Overview at peak batch, the row says which batch that is.
-    const row = onOverview && frontier.status === "current" ? frontier.data?.series.find((s) => s.id === hw.id) : undefined;
-    const point = row ? summarizeSeries(row, fBatch).op : null;
-    const wanted: ShownWorkload = { ...overviewWorkload, batch: fBatch ?? point?.batch ?? null };
-    const shown = open?.doc ? workloadOf(effectiveYamlOf(open.doc), modelIdOf) : null;
+    const row = onOverview ? rowDesign(hw) : null;
+    const wanted: ShownWorkload = { ...overviewWorkload, batch: row?.batch ?? null };
+    const shown = open?.doc ? workloadOf(effectiveYamlOf(open.doc), names.modelId) : null;
     if (open && (!onOverview || (shown && sameWorkload(shown, wanted)))) {
       setDockLayout((prev) => {
         const next = openDesignInLayout(prev, findDesignTab(prev, hw.id) ?? open);
@@ -854,12 +915,11 @@ export function App() {
       });
       return null;
     }
-    const yaml = point?.config_yaml ?? presetYaml(hw, onOverview
-      ? { model: fModel, phase: fPhase, context: fContext, batch: fBatch ?? 1 }
-      : { model: baseModel || fModel, phase: iPhase, context: numAt("workload.context") ?? fContext, batch: numAt("workload.batch") ?? 1 });
+    const yaml = row?.yaml
+      ?? presetYaml(hw, { model: baseModel || fModel, phase: iPhase, context: numAt("workload.context") ?? fContext, batch: numAt("workload.batch") ?? 1 });
     openDesign(newDesignDoc(yaml, { sweepSpec: sweep }), { replace: true, quiet: true });
     if (!open) return null;
-    return `now on Overview's workload: ${workloadText(workloadOf(yaml, modelIdOf), modelNameOf, true)}${open.doc && isEdited(open.doc) ? ". Its earlier edits were cleared" : ""}`;
+    return `now on Overview's workload: ${workloadText(workloadOf(yaml, names.modelId), names.model, true)}${open.doc && isEdited(open.doc) ? ". Its earlier edits were cleared" : ""}`;
   };
 
   const openAndTell = (hw: HardwarePreset) => {
@@ -871,8 +931,8 @@ export function App() {
   const paneWorkloads = useMemo(() => {
     const badges = workloadBadges(dockLayout.groups.map((g) => {
       const shown = (g.tabs.find((t) => t.id === g.activeTabId) ?? g.tabs[0])?.doc;
-      return shown ? workloadOf(effectiveYamlOf(shown), modelIdOf) : overviewWorkload;
-    }), modelNameOf);
+      return shown ? workloadOf(effectiveYamlOf(shown), names.modelId) : overviewWorkload;
+    }), names.model);
     return badges && new Map(dockLayout.groups.map((g, i) => [g.id, badges[i]]));
   }, [dockLayout.groups, presets, fModel, fPhase, fContext, fBatch]);
 
@@ -915,6 +975,8 @@ export function App() {
           pushCanvasSnapshot();
           setFBatch(b);
         }}
+        swept={onOverview ? null : sweptSetting(sweepSpec, effectiveYaml, names)}
+        onStopSweep={stopSweep}
         loading={onOverview ? frontierLoading : evaluating}
       >
         {onOverview ? (canvasHistory.length > 0 || isCanvasModified) && (
@@ -1017,6 +1079,7 @@ export function App() {
                   doc={doc}
                   data={live ? inFocus : null}
                   sweeping={stageTab === "sweep"}
+                  names={names}
                   baselineYaml={baseline?.yaml ?? null}
                 >
                   {(d, yaml) => {
@@ -1026,11 +1089,7 @@ export function App() {
                         <BranchStrip alts={doc.branches} onSwitch={switchBranch} nameOf={titleFor} />
                         {note && <InfoBanner>{note}</InfoBanner>}
                         {d.result?.feasible === false && (
-                          <RefusalBanner
-                            reason={d.result.refusal_reason ?? "This configuration cannot be built as specified."}
-                            fixes={d.result.feasibility_fixes ?? []}
-                            onFix={applyFix}
-                          />
+                          <RefusalBanner refusal={d.result} fixes={d.result.feasibility_fixes ?? []} onFix={applyFix} />
                         )}
                         {doc.unmodeled.length > 0 && <UnmodeledBanner items={doc.unmodeled} onFix={applyFix} />}
                         {d.error && <ErrorBanner message={d.error} onRetry={() => setEvalNonce((n) => n + 1)} />}
@@ -1039,6 +1098,7 @@ export function App() {
                           result={d.result}
                           base={baseline?.result.headline ?? null}
                           baseName={baseline?.name}
+                          at={numbersFor(d, yaml)}
                           evaluating={d.evaluating}
                           failed={d.error !== null}
                           hotspotAvailable={!!health?.backends?.hotspot}
@@ -1048,8 +1108,7 @@ export function App() {
                         />
 
                         <div
-                          className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden transition-opacity duration-150 narrow:flex-none narrow:overflow-visible"
-                          style={{ opacity: d.evaluating && d.result ? 0.6 : 1 }}
+                          className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden narrow:flex-none narrow:overflow-visible"
                           aria-busy={d.evaluating || undefined}
                         >
                           <PrimaryStage
@@ -1060,10 +1119,16 @@ export function App() {
                             failed={d.error !== null}
                             hardwareLabel={gTab.title}
                             sweep={d.sweep}
+                            sweepStale={d.sweepStale}
                             sweepLoading={d.sweepLoading}
                             sweepError={d.sweepError}
                             sweepParam={d.sweepParam}
                             onSweep={sweepOver}
+                            onSweepValues={(param, values) => editDoc((x) => ({ ...x, sweepSpec: { param, values } }))}
+                            onUseValue={adoptSwept}
+                            names={names}
+                            models={presets?.models ?? []}
+                            onImportModel={async (source) => (await importModel(source)).id}
                             baselineName={baseline?.name}
                             selectedSegment={live ? segment : null}
                             onSelectSegment={setSegment}

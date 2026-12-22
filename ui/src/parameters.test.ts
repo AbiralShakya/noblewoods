@@ -33,16 +33,20 @@ describe("the Parameters panel", () => {
 });
 
 describe("the Sweep menu", () => {
-  it("offers a bundled chip its batch and context, with what one step does", () => {
-    const [group] = sweepMenu(WORKLOAD);
+  it("offers a bundled chip everything in its strip, in that order, with what one step does", () => {
+    const [group] = sweepMenu([...WORKLOAD].reverse());
     expect(group.options).toEqual([
-      { value: "workload.context", label: "Context length", sub: "4096→8192: -24% tok/s" },
+      { value: "workload.model", label: "Model", sub: "Featured and imported models on this design" },
+      { value: "workload.phase", label: "Phase", sub: "Decode and prefill side by side" },
+      { value: "workload.context", label: "Context length", sub: "4K→8K: -24% tok/s" },
       { value: "workload.batch", label: "Batch size", sub: undefined },
     ]);
   });
 
   it("offers a fabric its hardware too, but nothing with only one value to try", () => {
-    expect(paths(sweepMenu(FABRIC))).toEqual(["workload.context", "workload.batch", "workload.parallelism.tp", "hardware.logic.fold_pipelining"]);
+    expect(paths(sweepMenu(FABRIC))).toEqual([
+      "workload.model", "workload.phase", "workload.context", "workload.batch", "workload.parallelism.tp", "hardware.logic.fold_pipelining", "hardware.logic.split_reduction",
+    ]);
     expect(sweepMenu([setting("hardware.logic.array_count", 8, { sweepable: false }), setting("hardware.name", "x")])).toEqual([]);
   });
 

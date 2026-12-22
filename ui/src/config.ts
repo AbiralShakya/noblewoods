@@ -1,4 +1,5 @@
 import { LineCounter, isCollection, isScalar, parseDocument, stringify, type Document } from "yaml";
+import type { SweepValue } from "./types";
 
 /** One user-made change to the base configuration. */
 export interface Override {
@@ -192,7 +193,7 @@ export interface ShareState {
   overrides: Override[];
   origins: Record<string, string>;
   prompt?: string;
-  sweep?: { param: string; values: Array<number | string> } | null;
+  sweep?: { param: string; values: SweepValue[] } | null;
 }
 
 function b64encode(s: string): string {

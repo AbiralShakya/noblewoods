@@ -17,10 +17,10 @@ import re
 from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 from vlsr.model_import import bundled_model, find_reference, imported_models
-from vlsr.ui_engine import (CONTEXTS, FORMAT_ALIASES, FORMAT_LABELS, KNOB_LABELS, LOGIC_OPTIONS, MODELS,
-                            POWERS_OF_TWO, PRECISION_ROLES, diff_lines, flatten, get_path, is_chip, matrix_formats,
-                            _drop_prefetch, _memory_levels, hardware_presets, model_list, preset_ids, resolve,
-                            retarget_prefetch, set_path, with_value)
+from vlsr.ui_engine import (CHIP_WORKLOAD_KEYS, CONTEXTS, FORMAT_ALIASES, FORMAT_LABELS, KNOB_LABELS, LOGIC_OPTIONS,
+                            MODELS, POWERS_OF_TWO, PRECISION_ROLES, diff_lines, flatten, get_path, is_chip,
+                            matrix_formats, _drop_prefetch, _memory_levels, hardware_presets, model_list, preset_ids,
+                            resolve, retarget_prefetch, set_path, with_value)
 from workloads.hub import HubReferenceError, parse_hub_reference
 
 DEFAULT_CONFIG: Dict[str, Any] = {
@@ -102,6 +102,16 @@ def default_alternatives(extends: str) -> List[str]:
 
 
 DEFAULT_CHIPS = ("chip:nw45_final", "chip:nw45_vlsr")
+
+# Both phases, or several models, side by side. ``ui/src/canvasPrompt.ts`` sends the same wordings here.
+_BESIDE = r"\s*(?:vs?\.?|versus|and|or|against|&|/)\s*"
+_OR_WITH = rf"(?:{_BESIDE}|\s+with\s+)"
+_BOTH_PHASES = (rf"\bdecode{_OR_WITH}prefill\b|\bprefill{_OR_WITH}decode\b|\bboth phases\b"
+                r"|\b(?:sweep|vary|across|compare)\s+(?:the\s+)?(?:two\s+)?phases?\b")
+_WHICH = r"(?:(?:the|all|across|over|different|featured|bundled)\s+)*"
+_SEVERAL_MODELS = rf"\b(?:sweep|vary|scan|across)\s+{_WHICH}models?\b|\bcompare\s+{_WHICH}models\b"
+_BETWEEN_MODELS = re.compile(rf"\s*(?:,|;|{_BESIDE}|,\s*(?:and|or)\b)\s*")
+MAX_NAMED_MODELS = 12
 
 # A model named in a question: its family with the version and size that follow it. ``ui/src/ask.ts`` reads the same way.
 _FAMILY = (r"(?<![\w.])(?:qwen|llama|mixtral|mistral|smollm|inkling|deepseek|gemma|gpt|kimi|glm|phi"
@@ -381,24 +391,54 @@ class RuleCompiler:
                                              "Choose a bundled design, or add its datasheet"})
 
     def _model(self):
-        model, unknown, spans = find_model(self.text)
-        self.consumed.extend(spans)
-        if model:
-            self.set("workload.model", model)
-        elif unknown:
-            self.unmodeled.append({"text": unknown, "label": "Model not bundled", "reason": unbundled_reason(unknown)})
-        # Digits in a model name are not settings: "qwen 3 context 4096" has a context of 4096.
+        """The model a question names, or the several it sets side by side ("Qwen4 vs Muse-Glimmer on MI300X")."""
         self.settings_text = self.text
-        for a, b in spans:
-            self.settings_text = self.settings_text[:a] + "#" * (b - a) + self.settings_text[b:]
+        named: List[Tuple[int, int, str]] = []
+        for _ in range(MAX_NAMED_MODELS):
+            model, unknown, spans = find_model(self.settings_text)
+            if not spans:
+                break
+            self.consumed.extend(spans)
+            # Digits in a model name are not settings: "qwen 3 context 4096" has a context of 4096.
+            for a, b in spans:
+                self.settings_text = self.settings_text[:a] + "#" * (b - a) + self.settings_text[b:]
+            if not model:       # what follows may be the rest of its name ("deepseek moe"), so no model is read from it
+                self.unmodeled.append({"text": unknown, "label": "Model not bundled",
+                                       "reason": unbundled_reason(unknown)})
+                break
+            named.append((*spans[0], model))
+        if not named:
+            return
+        named.sort()
+        models = list(dict.fromkeys(model for _, _, model in named))
+        self.set("workload.model", models[0])
+        # A second model can also be named for another job: "Qwen3-8B with Qwen3-0.6B as its draft model".
+        beside = [_BETWEEN_MODELS.fullmatch(self.text[a[1]:b[0]]) for a, b in zip(named, named[1:])]
+        if len(models) > 1 and (any(beside) or re.search(r"\bcompar", self.text)):
+            self._sweep_over("workload.model", models)
 
     def _phase(self):
-        if self.search(r"\bprefill\b|time[- ]to[- ]first[- ]token|\bttft\b|prompt processing"):
+        if self.search(_BOTH_PHASES):
+            self._sweep_over("workload.phase", ["decode", "prefill"])
+        elif self.search(r"\bprefill\b|time[- ]to[- ]first[- ]token|\bttft\b|prompt processing"):
             self.set("workload.phase", "prefill")
         elif self.search(r"\bdecode\b|\bdecoding\b|generation|tokens?/s|tok/s"):
             self.set("workload.phase", "decode")
 
+    def _sweep_over(self, path: str, values: List[Any]) -> None:
+        if self.sweep and self.sweep["param"] != path:
+            kept, dropped = KNOB_LABELS[path], KNOB_LABELS[self.sweep["param"]]
+            self.unmodeled.append({"text": dropped, "label": "One setting is swept at a time",
+                                   "reason": f"this sweep is over {kept.lower()}; {dropped.lower()} keeps one value"})
+        self.sweep = {"param": path, "values": values}
+
     def _sweep(self):
+        several = self.search(_SEVERAL_MODELS)
+        if several:
+            # "all models" is every bundled one, and "all featured models" still the featured ones.
+            every = re.search(r"\ball\b", several.group()) and "featured" not in several.group()
+            self._sweep_over("workload.model", [m["id"] for m in MODELS if every or m.get("featured")])
+            return
         num = _PROMPT_NUM
         params = (("workload.batch", r"batch(?:\s*sizes?)?|\bbs\b", POWERS_OF_TWO + [128, 256]),
                   ("workload.context", r"context(?:\s*(?:length|window|lengths))?|sequence length|seq(?:uence)? len",
@@ -413,14 +453,14 @@ class RuleCompiler:
             if m:
                 lo, hi = _value(m.group(1)), _value(m.group(2))
                 values = _range(lo, hi, base)
-                self.sweep = {"param": path, "values": values}
+                self._sweep_over(path, values)
                 self.set(path, values[0], "explicit")
                 return
             if re.search(rf"(?:sweep|vary|across|over|scan)\s+(?:the\s+)?(?:{name})", self.text):
                 self.search(rf"(?:sweep|vary|across|over|scan)\s+(?:the\s+)?(?:{name})")
                 values = {"workload.batch": POWERS_OF_TWO, "workload.context": CONTEXTS,
                           "workload.parallelism.tp": [1, 2, 4, 8]}[path]
-                self.sweep = {"param": path, "values": values}
+                self._sweep_over(path, values)
                 return
         m = self.search(r"(?:sweep|vary|across)\s+(?:the\s+)?(fold pipelining|weight load mode|hit rate)")
         if m:
@@ -428,7 +468,7 @@ class RuleCompiler:
                    "weight load mode": "hardware.logic.weight_load_mode",
                    "hit rate": "options.weight_prefetch.hit_rate"}[m.group(1)]
             values = LOGIC_OPTIONS.get(key.rsplit(".", 1)[-1]) or [0.6, 0.8, 1.0]
-            self.sweep = {"param": key, "values": values}
+            self._sweep_over(key, values)
 
     def _numbers(self):
         num = _PROMPT_NUM
@@ -607,7 +647,7 @@ class RuleCompiler:
                 self.unmodeled.append({"text": path, "label": KNOB_LABELS.get(path, path),
                                        "reason": f"{extends[len('chip:'):]} runs as the single chip its spec states"})
             del self.origins[path]
-        if self.sweep and self.sweep["param"] not in ("workload.batch", "workload.context"):
+        if self.sweep and self.sweep["param"] not in {f"workload.{key}" for key in CHIP_WORKLOAD_KEYS}:
             self.sweep = None
         self.origins.setdefault("hardware.extends", "preset" if self.has_current else "inferred")
 
@@ -843,7 +883,7 @@ def compile_prompt(prompt: str, current: Optional[Mapping[str, Any]], *, provide
                        "patch": {"hardware.extends": alt}})
     view = getattr(rc, "view_intent", None)
     if view not in ("evaluate", "sweep", "compare", "explain"):
-        if len(hits) > 1 or re.search(r"\bvs\.?\b|versus|compare", prompt, re.I):
+        if len(hits) > 1 or (not rc.sweep and re.search(r"\bvs\.?\b|versus|compare", prompt, re.I)):
             view = "compare"
         elif rc.sweep:
             view = "sweep"

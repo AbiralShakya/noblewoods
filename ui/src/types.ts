@@ -65,7 +65,7 @@ export interface StarterScene {
   description?: string;
   config_yaml: string;
   sweep_param?: string | null;
-  sweep_values?: Array<number | string> | null;
+  sweep_values?: SweepValue[] | null;
 }
 
 export interface PresetsResponse {
@@ -91,6 +91,18 @@ export interface Headline {
   thermal_label?: string | null;
   cost_per_million_tokens_usd?: number | null;
   die_area_mm2?: number | null;
+}
+
+export type InfeasibleCategory =
+  | "memory" | "thermal" | "power" | "geometry" | "topology" | "timing" | "precision" | "configuration" | "unavailable" | "other" | string;
+
+/** Why a design has no numbers. The server says it; nothing here is worked out from the wording. */
+export interface Refusal {
+  /** The evaluator's full text. */
+  refusal_reason?: string | null;
+  /** The same in one sentence. */
+  infeasible_reason?: string | null;
+  infeasible_category?: InfeasibleCategory | null;
 }
 
 export type Category = "memory" | "compute" | "interconnect" | "dispatch" | "thermal" | "other" | string;
@@ -136,6 +148,8 @@ export interface Assumption {
   provenance?: string;
   impact_pct?: number | null;
   impact_label?: string | null;
+  /** Where the design stops running one step further: what stops it. */
+  impact_category?: InfeasibleCategory | null;
   kind?: "enum" | "number" | "bool" | "text" | string;
   options?: Array<number | string | boolean> | null;
   sweepable?: boolean;
@@ -171,13 +185,12 @@ export interface FeasibilityFix {
   description?: string;
 }
 
-export interface EvaluateResponse {
+export interface EvaluateResponse extends Refusal {
   ok: boolean;
   error?: string;
   cache_key?: string;
   elapsed_ms?: number;
   feasible?: boolean;
-  refusal_reason?: string | null;
   feasibility_fixes?: Array<FeasibilityFix | string>;
   headline?: Headline;
   binding_chain?: BindingSegment[];
@@ -201,16 +214,21 @@ export interface RooflineData {
   points?: Array<{ label: string; intensity: number; flops: number }>;
 }
 
-export interface SweepPoint {
-  value: number | string;
+export type SweepValue = number | string | boolean;
+
+export interface SweepPoint extends Refusal {
+  value: SweepValue;
   feasible?: boolean;
+  /** Asked for and not answered yet. Set here, never by the server. */
+  pending?: boolean;
   tokens_per_s?: number | null;
+  /** One decode step, or the whole prompt in prefill. */
+  step_time_ms?: number | null;
   energy_mj_per_token?: number | null;
   /** One active chip. */
   power_w?: number | null;
   /** Every installed chip, the scope of energy per token. */
   system_power_w?: number | null;
-  refusal_reason?: string | null;
   error?: string | null;
   binding_label?: string | null;
   binding_category?: Category | null;
@@ -223,7 +241,7 @@ export interface SweepResponse {
   param_label?: string;
   points: SweepPoint[];
   compare_points?: SweepPoint[] | null;
-  crossover?: { at_value: number | string; from: string; to: string } | null;
+  crossover?: { at_value: SweepValue; from: string; to: string } | null;
 }
 
 export interface BranchAlt {
@@ -253,8 +271,9 @@ export interface CompileResponse {
   view_intent?: "evaluate" | "sweep" | "compare" | string;
   hero_widget?: string;
   active_widgets?: string[];
-  sweep_spec?: { param: string; values: Array<number | string> } | null;
+  sweep_spec?: { param: string; values: SweepValue[] } | null;
   explanation?: string;
+  validation?: Refusal & { checked?: boolean; feasible?: boolean };
   used_llm?: boolean;
   provider?: string | null;
 }
@@ -324,13 +343,12 @@ export interface AreaBreakdown {
   vpu_count?: number | null;
 }
 
-export interface FrontierPoint {
+export interface FrontierPoint extends Refusal {
   chip_id: string;
   chip_name: string;
   chip_short: string;
   batch: number;
   feasible: boolean;
-  refusal_reason?: string | null;
   throughput_tps?: number | null;
   interactivity_tps?: number | null;
   step_time_ms?: number | null;

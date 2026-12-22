@@ -20,6 +20,7 @@ import { segmentDetail } from "./parts";
 import type { EvaluateResponse, FrontierPoint, FrontierSeries, HardwarePreset } from "./types";
 
 const none = () => undefined;
+const NAMES = { modelId: (m: string) => m, model: (id: string) => id, design: (id: string) => id };
 const point = (over: Partial<FrontierPoint>): FrontierPoint => ({
   chip_id: "x", chip_name: "x", chip_short: "x", batch: 1, feasible: true, chips: 1, installed_chips: 1, config_yaml: "", ...over,
 });
@@ -38,7 +39,7 @@ describe("curves on Overview", () => {
   const plot = (hoverChip: string | null, hidden: string[] = []) => renderToStaticMarkup(
     <EdaScalingPlot
       series={[curve("a", 1), curve("b", 2), curve("wse", null)]} hidden={new Set(hidden)} hoverChip={hoverChip} onHoverChip={none} onInspectChip={none}
-      metric={metricById("tok_s_per_w")} phase="decode" colorIndex={() => 0} shownBatch={() => 4} axisMenu={null}
+      metric={metricById("tok_s_per_w")} phase="decode" colorIndex={() => 0} shownBatch={() => 4} axisMenu={null} onPlotThroughput={() => undefined}
     />,
   );
   // The legend's key for the Pareto band is drawn at the same strength.
@@ -51,6 +52,18 @@ describe("curves on Overview", () => {
     expect(faded(plot("wse")), "no value for this metric").toBe(0);
     expect(faded(plot("groq")), "cannot run").toBe(0);
   });
+});
+
+it("offers something to plot where no design reports the metric", () => {
+  const show = (id: string, tok_s_per_w: number | null) => renderToStaticMarkup(
+    <EdaScalingPlot
+      series={[{ id: "a", name: "a", short: "MI300X", points: [point({ throughput_tps: 100, interactivity_tps: 100, tok_s_per_w })] }]} hidden={new Set()} hoverChip={null} onHoverChip={none} onInspectChip={none}
+      metric={metricById(id)} phase="decode" colorIndex={() => 0} shownBatch={() => 1} axisMenu={null} onPlotThroughput={none}
+    />,
+  );
+  expect(text(show("tok_s_per_w", null))).toBe("No tok/s/W value reported for MI300X. Plot throughput instead");
+  expect(show("tok_s_per_w", 2)).not.toContain("Plot throughput instead");
+  expect(show("throughput_tps", null)).not.toContain("Plot throughput instead");
 });
 
 describe("the workload of a tab", () => {
@@ -85,7 +98,8 @@ const inspect = (tab: StageTab, result: Partial<EvaluateResponse>, yaml = "") =>
   <PrimaryStage
     tab={tab} setTab={none} result={{ ok: true, ...result }} sweep={null} sweepLoading={false} sweepError={null} onSweep={none} selectedSegment={null}
     onSelectSegment={none} effectiveYaml={yaml} onApplyYaml={none} yamlDraft={null} onYamlDraft={none} onAssert={none} extraction={null} onAttach={none}
-    onSavePreset={async () => undefined} onTryHardware={none} hosted={false} toast={none}
+    onSavePreset={async () => undefined} onTryHardware={none} hosted={false} toast={none} onSweepValues={none} onUseValue={none} names={NAMES} models={[]}
+    onImportModel={async () => ""}
   />,
 );
 const on = (hw: string, mm2: number, raw: Record<string, unknown> = {}): Partial<EvaluateResponse> =>
@@ -217,12 +231,14 @@ describe("sorting by what the bars draw", () => {
   });
 });
 
-it("says OOM only for memory", () => {
-  const badge = (impact_label: string) => impactBadge({ path: "p", label: "p", value: 4, impact_label })?.text;
-  expect(badge("TP 4→8: becomes infeasible")).toBe("8: infeasible");
-  expect(badge("becomes infeasible")).toBe("infeasible");
-  expect(badge("batch 1→2: OOM")).toBe("OOM");
-  expect(badge("batch 1→2: fits in no memory level")).toBe("OOM");
+it("names what stops a setting one step further, OOM only for memory", () => {
+  const badge = (impact_label: string, impact_category?: string) => impactBadge({ path: "p", label: "p", value: 4, impact_label, impact_category })?.text;
+  expect(badge("batch 1→2: becomes infeasible: out of memory", "memory")).toBe("2: OOM");
+  expect(badge("TP 4→8: becomes infeasible", "topology")).toBe("8: Topology");
+  expect(badge("clock 1→2: becomes infeasible", "thermal")).toBe("2: Thermal");
+  expect(badge("arrays 4→8: becomes infeasible", "geometry")).toBe("8: Infeasible");
+  expect(badge("becomes infeasible", "power")).toBe("Infeasible");
+  expect(badge("TP 4→8: not evaluated", "unavailable")).toBeUndefined();
   expect(badge("batch 1→2: +66% tok/s")).toBe("+66%");
 });
 

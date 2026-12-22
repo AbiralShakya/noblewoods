@@ -1,5 +1,5 @@
 import type {
-  Assumption, CompileResponse, EvaluateResponse, ExtractResponse, FrontierResponse, Health, ModelEntry, PresetsResponse, SweepResponse, VerifyEvent,
+  Assumption, CompileResponse, EvaluateResponse, ExtractResponse, FrontierResponse, Health, ModelEntry, PresetsResponse, SweepResponse, SweepValue, VerifyEvent,
 } from "./types";
 
 async function detail(res: Response): Promise<string> {
@@ -99,11 +99,10 @@ export function sensitivity(
 export function sweep(
   config_yaml: string,
   param: string,
-  values: Array<number | string>,
-  compare_config_yaml: string | null,
+  values: SweepValue[],
   signal?: AbortSignal,
 ): Promise<SweepResponse> {
-  return post("/api/sweep", { config_yaml, param, values, compare_config_yaml }, signal);
+  return post("/api/sweep", { config_yaml, param, values }, signal);
 }
 
 export function compilePrompt(

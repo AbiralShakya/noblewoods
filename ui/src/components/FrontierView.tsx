@@ -175,6 +175,7 @@ export function FrontierView(p: Props) {
       phase={phase}
       colorIndex={colorIndex}
       shownBatch={(id) => batchOf.get(id) ?? null}
+      onPlotThroughput={() => p.onChangeYMetric("throughput_tps")}
       axisMenu={
         <MetricPicker
           ariaLabel="Chart metric"

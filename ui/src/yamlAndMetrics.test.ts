@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { applyOverrides, editText, fmtBw, fmtCap, fmtContext, fmtNum, fmtSmall, readPath, setPath, withCurrent, yamlProblem, type Override } from "./config";
-import { cleanReason, isDataGap, isRejected } from "./components/Banners";
+import { cleanReason, limitOf } from "./feasibility";
 import { initialDockLayout, openDocInLayout, updateDocInLayout, dockTabInLayout, findDesignTab } from "./components/DockWorkspace";
 import { linearAxis } from "./components/EdaWaveformPlot";
 import { effectiveYamlOf, newDesignDoc } from "./designDoc";
@@ -138,18 +138,33 @@ it("writes capacities and bandwidths in decimal units, as the server counts them
   expect([fmtCap(null), fmtBw(undefined)]).toEqual(["—", "—"]);
 });
 
-it("tells a missing figure from a design that cannot run", () => {
-  const gap = (missing: string) => `gather 'sample.max.0.load' reads 'buf.logits' from memory level 'vmem' with a 4096-byte row; missing random-read parameters: ${missing}`;
-  for (const missing of ["random_access_efficiency", "access_granularity_bytes, random_access_efficiency"]) {
-    expect([isDataGap(gap(missing)), isRejected(gap(missing))]).toEqual([true, true]);
-    expect(cleanReason(gap(missing))).toBe(`This chip's description does not say how fast its 'vmem' memory serves random reads, which the workload needs. Missing: ${missing}`);
-  }
-  const full = "tensor 'L20.kv' (kv_cache, 1.678e+07 B) fits in no memory level of 'groq_tsp'; the workload names 8.796e+09 B of tensor extents per rank.";
-  expect([isDataGap(full), isRejected(full)]).toEqual([false, false]);
-  expect([isDataGap("unknown hardware reference 'x'"), isRejected("unknown hardware reference 'x'")]).toEqual([false, true]);
+describe("why a design does not run", () => {
+  it("is named by the server's category, and never guessed from the wording", () => {
+    const badge = (infeasible_category?: string | null, refusal_reason = "KV cache fits in no memory level") => limitOf({ infeasible_category, refusal_reason }).badge;
+    expect(["memory", "thermal", "topology"].map((c) => badge(c))).toEqual(["OOM", "Thermal", "Topology"]);
+    for (const other of ["power", "geometry", "timing", "precision", "configuration", "other", "a_later_one", null, undefined]) {
+      expect(badge(other), String(other)).toBe("Infeasible");
+    }
+    expect(badge("geometry", "logic needs 900 mm² for compute, SRAM and out of memory")).toBe("Infeasible");
+  });
+
+  it("is never held against a design that was not evaluated", () => {
+    const gap = limitOf({ infeasible_category: "unavailable", infeasible_reason: "The hardware does not state how memory level hbm serves random reads" });
+    expect([gap.badge, gap.ruledOut]).toEqual(["Not evaluated", false]);
+    expect(limitOf({ infeasible_category: "memory" }).ruledOut).toBe(true);
+  });
+
+  it("is the server's sentence, with the evaluator's own text where there is more of it", () => {
+    const [short, full] = ["Tensor parallel 3 does not divide the model's 32 attention heads", "num_attention_heads=32 cannot be split over tp=3"];
+    expect(limitOf({ infeasible_reason: short, refusal_reason: full, infeasible_category: "topology" })).toMatchObject({ reason: short, detail: full });
+    expect(limitOf({ infeasible_reason: short, refusal_reason: short })).toMatchObject({ reason: short, detail: undefined });
+    expect(limitOf({ refusal_reason: full }).reason).toBe(full);
+    expect(limitOf({ error: "timed out" }).reason).toBe("Timed out");
+    expect(limitOf({}).reason).not.toBe("");
+  });
 });
 
 it("keeps local paths out of messages", () => {
-  expect(cleanReason("'/Users/someone/work/hf_configs/qwen3_8b' supports 40960")).toBe("'qwen3_8b' supports 40960");
+  expect(cleanReason("'/home/someone/work/hf_configs/qwen3_8b' supports 40960")).toBe("'qwen3_8b' supports 40960");
   expect(cleanReason("0.07 W/mm² at 5 tok/s, see https://example.com/a/b")).toBe("0.07 W/mm² at 5 tok/s, see https://example.com/a/b");
 });

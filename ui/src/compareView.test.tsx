@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { baseColumns } from "./compareTable";
-import { CompareTable, refusalText, type CompareRow } from "./components/CompareTable";
+import { CompareTable, type CompareRow } from "./components/CompareTable";
 import { DesignPane } from "./components/DockWorkspace";
 import { PrimaryStage } from "./components/PrimaryStage";
 import { effectiveYamlOf, newDesignDoc, originsOf } from "./designDoc";
@@ -25,10 +25,14 @@ const ROWS = [
     binding_label: "SRAM bandwidth",
   }),
 ];
-const REFUSED = row("groq_tsp", "Groq TSP", "Groq", 2, { feasible: false, refusal_reason: "weights fits in no memory level" });
+const REFUSED = row("groq_tsp", "Groq TSP", "Groq", 2, {
+  feasible: false, refusal_reason: "tensor 'w' (weight, 1.6e+10 B) fits in no memory level", infeasible_category: "memory",
+  infeasible_reason: "Out of memory: weights w (16 GB) fits in no memory level; the most room is 230 MB in sram",
+});
 const ADDED = row("nvidia_b200", "NVIDIA B200", "B200", 3, null);
 
 const none = () => undefined;
+const NAMES = { modelId: (m: string) => m, model: (id: string) => id, design: (id: string) => id };
 const table = (over: Partial<Parameters<typeof CompareTable>[0]> = {}) => {
   const html = renderToStaticMarkup(
     <CompareTable
@@ -72,7 +76,8 @@ describe("a row of the comparison", () => {
 
   it("says why it has no numbers, and opens once it has been evaluated", () => {
     const [, , refused, added] = table({ rows: [...ROWS, REFUSED, ADDED], busy: true });
-    expect(refused.text).toContain("Does not fit in its memory");
+    expect(refused.text).toContain("OOM Out of memory: weights w (16 GB) fits in no memory level; the most room is 230 MB in sram");
+    expect(refused.html).toContain('title="Out of memory: weights w (16 GB)');
     expect(added.text).toContain("Evaluating…");
     expect(table({ rows: [ADDED] })[0].text).toContain("Not evaluated");
     expect(refused.html).toContain('title="Inspect Groq TSP"');
@@ -83,17 +88,35 @@ describe("a row of the comparison", () => {
 });
 
 it("does not call a design infeasible because its datasheet lacks a figure", () => {
-  const why = "gather 'embed' reads 'embed_tokens' from memory level 'hbm' with a 4096-byte row; missing random-read parameters: random_access_efficiency";
-  const gap: CompareRow = { ...REFUSED, sum: { ...REFUSED.sum!, refused: { ...REFUSED.sum!.refused!, refusal_reason: why } } };
+  const infeasible_reason = "The hardware does not state how memory level hbm serves random reads (missing random_access_efficiency)";
+  const gap: CompareRow = { ...REFUSED, sum: { ...REFUSED.sum!, refused: { ...REFUSED.sum!.refused!, infeasible_reason, infeasible_category: "unavailable" } } };
   const [none, unknown] = table({ rows: [REFUSED, gap] });
-  expect(unknown.text).toContain("Not evaluated: no data on random memory reads");
+  expect(unknown.text).toContain(`Not evaluated ${infeasible_reason}`);
   expect([none, unknown].map((r) => r.html.includes("text-danger"))).toEqual([true, false]);
 });
 
-it("shortens a refusal to what fits in a row", () => {
-  expect(refusalText(null)).toBe("Exceeds hardware constraints");
-  expect(refusalText("weights fits in no memory level").length).toBeLessThan(40);
-  expect(refusalText("x ".repeat(200)).length).toBeLessThanOrEqual(90);
+it("cuts a long reason to the lines its row has room for, and keeps all of it in the tooltip", () => {
+  const lines = (rowHeight: number) => table({ rows: [REFUSED], rowHeight })[0].html.match(/-webkit-line-clamp:(\d+)/)?.[1];
+  expect([90, 56, 10].map(lines), "56 is the lowest a row gets").toEqual(["5", "3", "1"]);
+});
+
+it("gives the reason the room of the drawing under a lens, where the numbers may be down to two columns", () => {
+  const [drawn, refused] = table({ rows: [ROWS[0], REFUSED], lens: () => <i>drawing</i> });
+  expect([drawn.text.includes("drawing"), refused.text.includes("drawing")]).toEqual([true, false]);
+  expect(refused.text).toMatch(/OOM Out of memory: weights w \(16 GB\)[^<]*in sram$/);
+  expect(refused.text.match(/Out of memory/g)).toHaveLength(1);
+  expect(refused.html.split("<td")[1], "the badge stays under the numbers").not.toContain("-webkit-line-clamp");
+});
+
+it("says from which batch a design stops, and leaves the chip count to the tooltip where there is one line", () => {
+  const at = (batch: number, over: Partial<FrontierPoint>) => point({ batch, chips: 4, installed_chips: 8, throughput_tps: 100 * batch, ...over });
+  const refused = { feasible: false, infeasible_category: "memory", infeasible_reason: "Out of memory: the KV cache" };
+  const short: CompareRow = { ...ROWS[0], sum: summarizeSeries({ id: "x", name: "x", short: "x", points: [at(1, {}), at(4, {}), at(16, refused), at(64, refused)] }) };
+  const [tall, compact] = [90, 44].map((rowHeight) => table({ rows: [short], rowHeight })[0]);
+  expect(tall.text).toContain("batch 4 · 4 of 8 chips OOM from batch 16");
+  expect(compact.text).toContain("batch 4 · OOM from 16");
+  expect(compact.text).not.toContain("of 8 chips");
+  expect(compact.html).toContain("4 of its 8 installed chips run the model; power and energy cover all 8. Batch 16: Out of memory: the KV cache");
 });
 
 describe("a docked design that is not in focus", () => {
@@ -101,7 +124,7 @@ describe("a docked design that is not in focus", () => {
     overrides: [{ path: "workload.batch", value: 4, origin: "clicked" }], fieldOrigins: { "hardware.extends": "preset" },
   });
   const pane = () => renderToStaticMarkup(
-    <DesignPane doc={doc} data={null} sweeping={false} baselineYaml={null}>
+    <DesignPane doc={doc} data={null} sweeping={false} names={NAMES} baselineYaml={null}>
       {(d, yaml) => <i>{d.result ? "shown" : d.evaluating ? "evaluating" : "nothing"} {yaml.includes("batch: 4") && "edited"}</i>}
     </DesignPane>,
   );
@@ -127,7 +150,7 @@ it("gives each swept value its reason, unless the banner has said it for all of 
         sweep={{ ok: true, param: "workload.batch", points: reasons.map((why, i) => ({ value: 2 ** i, feasible: false, refusal_reason: why })) }}
         sweepLoading={false} sweepError={null} onSweep={none} selectedSegment={null} onSelectSegment={none} effectiveYaml="" onApplyYaml={none}
         yamlDraft={null} onYamlDraft={none} onAssert={none} extraction={null} onAttach={none} onSavePreset={async () => undefined} onTryHardware={none}
-        hosted={false} toast={none}
+        hosted={false} toast={none} onSweepValues={none} onUseValue={none} names={NAMES} models={[]} onImportModel={async () => ""} sweepParam="workload.batch"
       />,
     );
     vi.unstubAllGlobals();

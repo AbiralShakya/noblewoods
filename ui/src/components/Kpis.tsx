@@ -2,9 +2,9 @@ import type { ReactNode } from "react";
 import { Flame } from "lucide-react";
 import type { EvaluateResponse, Headline } from "../types";
 import { fmtNum, fmtSmall } from "../config";
+import { limitOf } from "../feasibility";
 import { systemPower } from "../frontierSummary";
 import { asNum, asRec, fmtShare } from "../parts";
-import { isRejected } from "./Banners";
 import { Delta, LinearProgress, cn } from "./ui/primitives";
 
 interface Props {
@@ -12,6 +12,8 @@ interface Props {
   base?: Headline | null;
   /** Name of the design the changes are measured from. */
   baseName?: string | null;
+  /** Which value of the setting being swept these numbers are for: "at batch 1". */
+  at?: string | null;
   evaluating?: boolean;
   /** The evaluation failed: there is no result to show. */
   failed?: boolean;
@@ -67,7 +69,7 @@ function Cell({
 }
 
 /** 6-cell hairline KPI strip for the Inspect view. Fewer columns in a narrow pane; numbers wrap and are never cut off. */
-export function MetricsStrip({ result, base, baseName, evaluating, failed, hotspotAvailable, onVerify, verifying, verifyNote }: Props) {
+export function MetricsStrip({ result, base, baseName, at, evaluating, failed, hotspotAvailable, onVerify, verifying, verifyNote }: Props) {
   const h = result?.headline;
   const raw = asRec(result?.raw_summary);
   const thermal = asRec(raw.thermal);
@@ -90,7 +92,8 @@ export function MetricsStrip({ result, base, baseName, evaluating, failed, hotsp
   const power = systemPower(h);
   const multi = installed != null && installed > 1;
   const none = infeasible || failed;
-  const status = failed || (infeasible && isRejected(result?.refusal_reason)) ? "Not evaluated" : infeasible ? "Infeasible configuration" : null;
+  const limit = infeasible ? limitOf(result!) : null;
+  const status = failed ? "Not evaluated" : limit && <span title={limit.reason}>{limit.badge}</span>;
 
   const top = [...(result?.binding_chain ?? [])].sort((a, b) => b.share_pct - a.share_pct)[0];
   const area = h?.die_area_mm2;
@@ -102,8 +105,8 @@ export function MetricsStrip({ result, base, baseName, evaluating, failed, hotsp
     <span className="inline-flex max-w-full flex-wrap items-center gap-x-2" title={multi ? "Power of one active chip, and the board limit it is held to" : undefined}>
       <span>
         {none ? "" : [
-          multi && h?.power_w != null ? `${fmtNum(h.power_w, 1)} W per chip` : null,
-          limitW != null ? `limit ${fmtNum(limitW, 0)} W${limitScope && !multi ? ` ${limitScope}` : ""}` : null,
+          multi && h?.power_w != null ? `${fmtNum(h.power_w, 1)}\u00a0W per chip` : null,
+          limitW != null ? `limit\u00a0${fmtNum(limitW, 0)}\u00a0W${limitScope && !multi ? ` ${limitScope}` : ""}` : null,
         ].filter(Boolean).join(" · ") || scope || "1 chip"}
       </span>
       {showHotspot && (
@@ -130,7 +133,7 @@ export function MetricsStrip({ result, base, baseName, evaluating, failed, hotsp
           unit="tok/s"
           stale={stale}
           delta={<Delta cur={h?.tokens_per_s} base={base?.tokens_per_s} better="high" />}
-          sub={status ?? (base ? `vs ${baseName ?? "baseline"}` : undefined)}
+          sub={status ?? at ?? (base ? `vs ${baseName ?? "baseline"}` : undefined)}
         />
         <Cell
           label="Energy"

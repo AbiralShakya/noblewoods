@@ -16,7 +16,9 @@ export function summarizeSeries(s: FrontierSeries, batch: number | null = null) 
     op,
     feasible: op != null,
     /** Stands for a design that cannot run: its first point, the smallest batch and so the one closest to running. */
-    refused: op ? null : asked.find((pt) => pt.refusal_reason) ?? asked[0] ?? null,
+    refused: op ? null : asked.find((pt) => pt.infeasible_reason ?? pt.refusal_reason) ?? asked[0] ?? null,
+    /** The smallest batch above the listed one that has no result. It may be all that keeps the throughput from peaking later. */
+    beyond: op && asked.filter((pt) => !pt.feasible && pt.batch > op.batch).reduce<FrontierPoint | null>((first, pt) => (first && first.batch < pt.batch ? first : pt), null),
     batch: op?.batch ?? null,
     throughput: op?.throughput_tps ?? null,
     interactivity: op?.interactivity_tps ?? null,
@@ -41,7 +43,7 @@ export function pointsCsv(series: FrontierSeries[]): string {
     ["tokens_per_s", (p) => p.throughput_tps], ["tokens_per_s_per_user", (p) => p.interactivity_tps], ["step_time_ms", (p) => p.step_time_ms],
     ["energy_j_per_token", (p) => p.energy_j_per_token], ["system_power_w", (p) => p.system_power_w], ["tokens_per_s_per_w", (p) => p.tok_s_per_w],
     ["die_area_mm2", (p) => p.die_area_mm2], ["usd_per_m_tokens", (p) => p.cost_per_m_tok], ["memory_bw_gb_s", (p) => p.memory_bw_gb_s],
-    ["bottleneck", (p) => p.binding_label], ["refusal", (p) => p.refusal_reason],
+    ["bottleneck", (p) => p.binding_label], ["infeasible_category", (p) => p.infeasible_category], ["refusal", (p) => p.refusal_reason],
   ];
   const cell = (v: unknown) => {
     const s = v == null ? "" : String(v);

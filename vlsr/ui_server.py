@@ -433,9 +433,10 @@ async def evaluate_config(state: State, req: EvaluateRequest) -> Dict[str, Any]:
                 other = await _await(future, state.eval_timeout)
             except HTTPException:
                 continue
+            category = other.get("infeasible_category")
             pct, label = E.impact(summary.get("tokens_per_s"), other.get("tokens_per_s"),
-                                  other.get("feasible") is not False, other.get("infeasible_category"))
-            sensitivity[path] = (pct, f"{note}: {label}")
+                                  other.get("feasible") is not False, category)
+            sensitivity[path] = (pct, f"{note}: {label}", category)
     else:
         for _, _, future in perturbed:
             future.cancel()
@@ -709,9 +710,10 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
                     other = await _await(future, state.eval_timeout)
                 except HTTPException:
                     continue
+                category = other.get("infeasible_category")
                 pct, label = E.impact(summary.get("tokens_per_s"), other.get("tokens_per_s"),
-                                      other.get("feasible") is not False, other.get("infeasible_category"))
-                sensitivity[path] = (pct, f"{note}: {label}")
+                                      other.get("feasible") is not False, category)
+                sensitivity[path] = (pct, f"{note}: {label}", category)
         else:
             for _, _, future in perturbed:
                 future.cancel()
@@ -933,15 +935,20 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
 
         def launch(config_yaml):        # parses and prepares every point, so it runs off the event loop
             config = E.resolve(E.parse_config(config_yaml))[0]
-            futures = []
+            rows = []
             for value in req.values:
-                variant = E.with_value(config, req.param, value)
-                vyaml = E.dump_yaml(variant)
-                cfg = E.evaluation_config(variant, hosted=hosted, local_dir=state.presets_dir)
-                futures.append((value, variant, _submit(state, vyaml, cfg, req.thermal_mode)))
-            return futures
+                try:
+                    variant = E.with_value(config, req.param, value)
+                    cfg = E.evaluation_config(variant, hosted=hosted, local_dir=state.presets_dir)
+                except E.ConfigError as error:      # one value that cannot be read leaves the others standing
+                    rows.append((value, None, error))
+                else:
+                    rows.append((value, variant, _submit(state, E.dump_yaml(variant), cfg, req.thermal_mode)))
+            return rows
 
         main = await asyncio.to_thread(launch, req.config_yaml)
+        if all(isinstance(outcome, E.ConfigError) for _, _, outcome in main):
+            raise main[0][2]        # it is the setting or the design that is wrong
         other = await asyncio.to_thread(launch, req.compare_config_yaml) if req.compare_config_yaml else None
         points = [await _point(state, value, variant, fut) for value, variant, fut in main]
         compare_points = [await _point(state, v, var, f) for v, var, f in other] if other else None
@@ -1211,17 +1218,22 @@ def _custom_hardware(text: str) -> Dict[str, Any]:
     return hardware
 
 
-async def _point(state: State, value, variant, future) -> Dict[str, Any]:
+async def _point(state: State, value, variant, outcome) -> Dict[str, Any]:
+    """One swept value; ``outcome`` is its evaluation, or the ``ConfigError`` that kept it from being evaluated."""
+    if isinstance(outcome, E.ConfigError):
+        return {"value": value, "feasible": False, "refusal_reason": E.plain_error(outcome),
+                **E.infeasibility(outcome, "ConfigError")}
     try:
-        s = await _await(future, state.eval_timeout)
+        s = await _await(outcome, state.eval_timeout)
     except HTTPException as error:
         return {"value": value, "feasible": False, "error": E.plain_error(error.detail),
                 **E.infeasibility(error.detail)}
     feasible = s.get("feasible") is not False
     chain = E.binding_chain(s, variant) if feasible else []
     top = chain[0] if chain else {}
-    jpt = s.get("j_per_token")
+    jpt, step = s.get("j_per_token"), s.get("step_time_s")
     return {"value": value, "feasible": feasible, "tokens_per_s": s.get("tokens_per_s"),
+            "step_time_ms": step * 1e3 if step else None,
             "energy_mj_per_token": jpt * 1e3 if jpt else None, "power_w": s.get("power_w"),
             "system_power_w": s.get("system_power_w"),
             "binding_label": top.get("label"), "binding_category": top.get("category"),
@@ -1231,7 +1243,8 @@ async def _point(state: State, value, variant, future) -> Dict[str, Any]:
 
 
 def _crossover(points: Optional[List[Dict[str, Any]]]) -> Optional[Dict[str, Any]]:
-    if not points:
+    """Where along the swept values the bottleneck changes. Names, such as models, have no order to change along."""
+    if not points or any(isinstance(point["value"], (str, bool)) for point in points):
         return None
     previous = None
     for point in points:

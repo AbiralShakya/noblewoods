@@ -1,15 +1,19 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Check, Copy, Flame, Pencil, X } from "lucide-react";
-import type { Assumption, BindingSegment, EnergyRow, EvaluateResponse, ExtractResponse, MemoryRow, ProvenanceRow, SweepResponse } from "../types";
+import { Check, Copy, Flame, Pencil, Plus, X } from "lucide-react";
+import type { Assumption, BindingSegment, EnergyRow, EvaluateResponse, ExtractResponse, MemoryRow, ModelEntry, ProvenanceRow, SweepPoint, SweepResponse, SweepValue } from "../types";
 import { computeDieCount, memoryName } from "../archClassifier";
 import { coerce, editText, fmtBw, fmtCap, fmtNum, fmtSmall, formatValue, yamlProblem } from "../config";
+import { cleanReason, limitOf } from "../feasibility";
+import { hubLookup } from "../hub";
 import { operandIngressLabel } from "../labels";
-import { cleanLabel, isChipSpec, sweepMenu } from "../parameters";
+import { SWEEP_METRICS, cleanLabel, currentValue, isCategorical, isChipSpec, sweepMenu, valueName, type Names, type SweepMetric } from "../parameters";
+import { modelFacts, modelGroups } from "../presetGroups";
 import { asNum, asRec, bindingRole, dieArea, fmtShare, lensTop, samePart, segmentDetail, tierFocus, type Focus, type StageLens } from "../parts";
 import { thermalSolver, thermalStatus } from "../thermal";
 import { copyText, useElementSize, useMediaQuery } from "../util";
-import { BusyPane, Button, Delta, EmptyNote, IconButton, MenuSelect, ResizeHandle, Segmented, UiPopover, UnderlineTabs, cn, pressable } from "./ui/primitives";
-import { cleanReason, isDataGap, isRejected } from "./Banners";
+import { Bar, BusyPane, Button, Delta, EmptyNote, IconButton, MenuSelect, ResizeHandle, Segmented, UiPopover, UnderlineTabs, cn, pressable } from "./ui/primitives";
+import { LimitBadge } from "./Banners";
+import { CategorySweep } from "./CategorySweep";
 import { EdaSweepPlot } from "./EdaWaveformPlot";
 import { HardwareStage3D, INITIAL_STAGE_VIEW, type StageMotion, type StageView } from "./HardwareStage3D";
 
@@ -18,7 +22,6 @@ export type StageTab =
 
 export const VALID_STAGE_TABS: StageTab[] = ["sweep", "bottleneck", "energy", "package", "floorplan", "thermal", "memory", "provenance", "extraction", "yaml"];
 
-type Metric = "tokens_per_s" | "energy_mj_per_token" | "system_power_w";
 type TabId = Exclude<StageTab, "floorplan">;
 
 /**
@@ -37,12 +40,6 @@ const TABS: Array<{ id: TabId; label: string; lens?: StageLens; beside?: boolean
   { id: "yaml", label: "Chip Config" },
 ];
 
-const METRICS: Array<{ id: Metric; label: string; unit: string; better: "high" | "low"; digits: number }> = [
-  { id: "tokens_per_s", label: "tok/s", unit: "tok/s", better: "high", digits: 1 },
-  { id: "energy_mj_per_token", label: "mJ/tok", unit: "mJ/tok", better: "low", digits: 2 },
-  { id: "system_power_w", label: "System W", unit: "W (system)", better: "low", digits: 1 },
-];
-
 interface Props {
   tab: StageTab;
   setTab: (t: StageTab) => void;
@@ -52,11 +49,21 @@ interface Props {
   failed?: boolean;
   hardwareLabel?: string;
   sweep: SweepResponse | null;
+  /** The points on screen are from before the last edit. */
+  sweepStale?: boolean;
   sweepLoading: boolean;
   sweepError: string | null;
   /** The setting being swept. */
   sweepParam?: string | null;
   onSweep: (a: Assumption) => void;
+  /** Sweep the same setting over other values. */
+  onSweepValues: (param: string, values: SweepValue[]) => void;
+  /** Make a swept value the design's own. */
+  onUseValue: (param: string, value: SweepValue) => void;
+  names: Names;
+  models: ModelEntry[];
+  /** Bring a model in from Hugging Face; resolves to its id. */
+  onImportModel: (source: string) => Promise<string>;
   /** Name of the design a sweep is compared to. */
   baselineName?: string | null;
   selectedSegment: string | null;
@@ -98,9 +105,10 @@ export function PrimaryStage(p: Props) {
 
   const [paneRef, pane] = useElementSize<HTMLDivElement>({ width: 1200, height: 700 });
   const busyFirst = Boolean(p.evaluating && !p.result);
-  const notEvaluated = Boolean(p.failed || (p.result?.feasible === false && isRejected(p.result.refusal_reason)));
+  const limit = p.result?.feasible === false ? limitOf(p.result) : null;
+  const notEvaluated = Boolean(p.failed || (limit && !limit.ruledOut));
   // A configuration that cannot be built has no drawing, and leaves no room for one.
-  const drawable = !notEvaluated && p.result?.feasible !== false;
+  const drawable = !p.failed && !limit;
   const beside = drawable && pane.width >= BESIDE_MIN;
   const [stageWidth, setStageWidth] = useState<number | null>(null);
   const stageW = Math.round(Math.max(320, Math.min(pane.width - 460, stageWidth ?? pane.width * 0.44)));
@@ -117,7 +125,7 @@ export function PrimaryStage(p: Props) {
   // Panes without a result say why, rather than report every value as missing from the design.
   const pending = busyFirst ? (showStage ? <></> : <Busy title={`Evaluating ${p.hardwareLabel || "design"}`} />)
     : notEvaluated ? <EmptyNote>Not evaluated. The message above says why.</EmptyNote>
-    : p.result?.feasible === false ? <EmptyNote>No results: this configuration is infeasible.</EmptyNote> : null;
+    : limit ? <EmptyNote>No results: this design does not run. The message above says why.</EmptyNote> : null;
 
   // The row or block under the pointer, else the row that was clicked.
   const [pointed, setPointed] = useState<Focus | null>(null);
@@ -130,6 +138,8 @@ export function PrimaryStage(p: Props) {
   const focus = pointed ?? picked;
   const lit = focus ?? lensTop(lens, p.result);
 
+  // While a change is evaluated, what is on screen is from before it. A sweep keeps its own numbers, and says so itself.
+  const dimmed = p.evaluating && p.result ? "opacity-60" : undefined;
   const stage = busyFirst ? (
     <div className="grid h-full place-items-center"><BusyPane title={`Evaluating ${p.hardwareLabel || "design"}`} subtitle="Solving roofline and package layout…" /></div>
   ) : (
@@ -157,7 +167,7 @@ export function PrimaryStage(p: Props) {
       <div className="flex min-h-0 flex-1 narrow:flex-none">
         {beside && (
           <>
-            <div style={{ width: stageW }} className="shrink-0 overflow-hidden bg-shell narrow:min-h-[320px]">{stage}</div>
+            <div style={{ width: stageW }} className={cn("shrink-0 overflow-hidden bg-shell transition-opacity duration-150 narrow:min-h-[320px]", dimmed)}>{stage}</div>
             <ResizeHandle
               direction="horizontal"
               ariaLabel="Resize the drawing and the numbers"
@@ -168,7 +178,7 @@ export function PrimaryStage(p: Props) {
           </>
         )}
 
-        <div className="@container min-h-0 min-w-0 flex-1 overflow-auto narrow:overflow-visible">
+        <div className={cn("@container min-h-0 min-w-0 flex-1 overflow-auto transition-opacity duration-150 narrow:overflow-visible", active !== "sweep" && dimmed)}>
           {!beside && showStage && (
             <>
               <div style={{ height: stageH }} className="shrink-0 overflow-hidden bg-shell">{stage}</div>
@@ -285,11 +295,6 @@ function ShareBar({ pct, color, faded }: { pct: number; color: string; faded?: b
   );
 }
 
-/** Length against the longest row. Blue marks what is lit in the drawing. */
-function Bar({ of, on }: { of: number; on?: boolean }) {
-  return <div className="h-2.5 rounded-r-[4px] transition-[width] duration-300" style={{ width: `max(2px, ${of * 100}%)`, background: on ? "var(--accent)" : "color-mix(in oklab, var(--ink-3) 45%, var(--bg))" }} />;
-}
-
 type Point = (f: Focus | null) => void;
 
 /** Pointing at a row lights its part of the drawing. */
@@ -300,108 +305,164 @@ const isLit = (row: Focus, lit: Focus | null) => (lit?.row != null && lit.row.la
 
 /* ---------------- Sweep ---------------- */
 
-/** One setting against one result. The setting is picked here, so sweeping needs nothing outside this tab. */
+/** One setting against the results. The setting is picked here, so sweeping needs nothing outside this tab. */
 function SweepView({ p, room, onPoint }: {
   p: Props;
   /** Height for the plot, its controls and the table under it. Null when the page scrolls. */
   room: number | null;
   onPoint: Point;
 }) {
-  const [metric, setMetric] = useState<Metric>("tokens_per_s");
+  const [metric, setMetric] = useState<SweepMetric>("tokens_per_s");
   const [cursor, setCursor] = useState<number | null>(null);
   const settings = p.result?.assumptions_card ?? [];
   const menu = useMemo(() => sweepMenu(settings), [settings]);
   const { sweep, sweepParam: param } = p;
+  const label = param ? cleanLabel(param, sweep?.param_label ?? param) : "";
   const title = (
-    <span className="inline-flex items-center gap-1.5 font-normal text-ink-2">
-      Sweep
+    <span className="inline-flex max-w-full items-center gap-1.5 font-normal text-ink-2">
+      {/* The tab says it too, so a narrow pane keeps the room for the setting's name. */}
+      <span className="@max-[620px]:sr-only">Sweep</span>
       <MenuSelect
         ariaLabel="Setting to sweep"
         value={param ?? ""}
         groups={menu}
         loading={!menu.length}
         onChange={(path) => { const a = settings.find((x) => x.path === path); if (a) p.onSweep(a); }}
-        triggerLabel={param ? cleanLabel(param, sweep?.param_label ?? param) : undefined}
+        triggerLabel={label || undefined}
         className="h-7 text-[12px] font-medium"
       />
     </span>
   );
-  if (sweep?.points?.length && !p.sweepError) {
-    const now = settings.find((a) => a.path === sweep.param)?.value;
-    const current = sweep.points.findIndex((pt) => String(pt.value) === String(now));
-    // One operating point, wherever it is pointed at: the drawing lights what limits it.
-    const point = (i: number | null) => {
-      setCursor(i);
-      const pt = i != null ? sweep.points[i] : null;
-      onPoint(pt?.binding_label ? { role: bindingRole(pt.binding_label), row: { label: pt.binding_label, note: `${sweep.param_label || sweep.param} ${pt.value}` } } : null);
-    };
-    // Where no value can be built there is nothing to plot, and the table says why for each, unless the banner has said it.
-    const runs = sweep.points.some((pt) => pt.feasible !== false);
-    const why = (raw?: string | null) => (raw ? cleanReason(raw) : null);
-    const said = p.result?.feasible === false ? why(p.result.refusal_reason) : null;
-    const repeats = !runs && said != null && sweep.points.every((pt) => why(pt.refusal_reason ?? pt.error) === said);
+  const values = sweep?.points.map((pt) => pt.value) ?? [];
+  const byName = isCategorical(values);
+  if (!sweep || !param || (!byName && sweep.points.every((pt) => pt.pending))) {
     return (
-      <div className={cn("transition-opacity", p.sweepLoading && "opacity-40")} aria-busy={p.sweepLoading || undefined}>
-        {runs ? (
-          <div className="border-b border-rule px-4 pt-3 pb-2">
-            <EdaSweepPlot
-              sweep={sweep}
-              metric={metric}
-              unit={METRICS.find((m) => m.id === metric)!.unit}
-              title={title}
-              baseline={p.baselineName}
-              current={current}
-              cursor={cursor}
-              onCursor={point}
-              height={room == null ? 240 : Math.max(180, Math.min(340, room - 104 - ROW_H * (sweep.points.length + 1)))}
-              toolbar={<Segmented<Metric> ariaLabel="Sweep metric" mono value={metric} onChange={setMetric} options={METRICS.map((m) => ({ value: m.id, label: m.label }))} />}
-            />
-          </div>
-        ) : <div className="flex h-12 items-center border-b border-rule px-4 text-[12px]">{title}</div>}
-        {repeats
-          ? <EmptyNote>The same holds at every value: {sweep.points.map((pt) => String(pt.value)).join(", ")}.</EmptyNote>
-          : <SweepTable sweep={sweep} metric={metric} current={current} cursor={cursor} onCursor={point} />}
+      <div className="px-4 py-3">
+        <div className="flex min-h-9 items-center pb-2 text-[12px]">{title}</div>
+        {p.sweepError ? <div className="rounded-md bg-danger-soft px-3 py-2 text-[12px] text-danger" role="alert">{cleanReason(p.sweepError)}</div>
+          : <div className="grid h-[300px] place-items-center">{p.failed ? <EmptyNote>Not evaluated. The message above says why.</EmptyNote> : <BusyPane title="Running sweep" subtitle="Evaluating operating points…" />}</div>}
       </div>
     );
   }
-  return (
-    <div className="px-4 py-3">
-      <div className="flex min-h-9 items-center pb-2 text-[12px]">{title}</div>
-      {p.sweepError ? <div className="rounded-md bg-danger-soft px-3 py-2 text-[12px] text-danger" role="alert">{cleanReason(p.sweepError)}</div>
-        : <div className="grid h-[300px] place-items-center">{p.failed ? <EmptyNote>Not evaluated. The message above says why.</EmptyNote> : <BusyPane title="Running sweep" subtitle="Evaluating operating points…" />}</div>}
-    </div>
+
+  const nameOf = (v: SweepValue) => valueName(param, v, p.names);
+  const now = currentValue(param, p.effectiveYaml, p.names, settings);
+  // Choosing another preset means opening it, which is done from its own tab.
+  const use = param === "hardware.extends" ? undefined : (v: SweepValue) => p.onUseValue(param, v);
+  // One operating point, wherever it is pointed at: the drawing lights what limits it.
+  const light = (pt: SweepPoint | null) =>
+    onPoint(pt?.binding_label ? { role: bindingRole(pt.binding_label), row: { label: pt.binding_label, note: `${label} ${nameOf(pt.value)}` } } : null);
+  // Where no value runs there is nothing to compare, and the rows say why for each, unless the banner has said it.
+  const runs = sweep.points.some((pt) => pt.feasible !== false);
+  const said = p.result?.feasible === false ? limitOf(p.result).reason : null;
+  const repeats = !runs && said != null && sweep.points.every((pt) => limitOf(pt).reason === said);
+  const same = <EmptyNote>The same holds at every value: {values.map(nameOf).join(", ")}.</EmptyNote>;
+  const frame = (figure: ReactNode) => <div className={cn("transition-opacity", p.sweepStale && "opacity-40")} aria-busy={p.sweepLoading || undefined}>{figure}</div>;
+  const toolbar = <div className="flex h-12 items-center border-b border-rule px-4 text-[12px]">{title}</div>;
+  if (repeats) return frame(<>{toolbar}{same}</>);
+
+  if (byName) {
+    const ofModels = param === "workload.model";
+    const facts = (v: SweepValue) => { const m = p.models.find((x) => x.id === v); return m && modelFacts(m); };
+    return frame(
+      <CategorySweep
+        sweep={sweep}
+        title={title}
+        current={now}
+        nameOf={nameOf}
+        factsOf={ofModels ? facts : undefined}
+        ranked={ofModels || param === "hardware.extends"}
+        baseline={p.baselineName}
+        onCursor={light}
+        onUse={use}
+        onRemove={ofModels ? (v) => p.onSweepValues(param, values.filter((x) => x !== v)) : undefined}
+        add={ofModels && (
+          <MenuSelect
+            ariaLabel="Add model"
+            value=""
+            onChange={(id) => p.onSweepValues(param, [...values.filter((v) => v !== id), id])}
+            groups={modelGroups(p.models.filter((m) => !values.includes(m.id)))}
+            searchable
+            bare
+            lookup={hubLookup(p.onImportModel)}
+            triggerLabel={<span className="inline-flex items-center gap-1.5"><Plus className="h-3.5 w-3.5" aria-hidden /> Add model</span>}
+            className="h-7 border-transparent bg-transparent text-[12px] font-medium text-accent hover:border-transparent hover:bg-hover"
+          />
+        )}
+      />,
+    );
+  }
+
+  const current = values.findIndex((v) => String(v) === String(now));
+  const point = (i: number | null) => { setCursor(i); light(i != null ? sweep.points[i] : null); };
+  const useAt = use && ((i: number) => use(values[i]));
+  return frame(
+    <>
+      {runs ? (
+        <div className="border-b border-rule px-4 pt-3 pb-2">
+          <EdaSweepPlot
+            sweep={sweep}
+            metric={metric}
+            unit={SWEEP_METRICS.find((m) => m.id === metric)!.unit}
+            title={title}
+            baseline={p.baselineName}
+            current={current}
+            cursor={cursor}
+            onCursor={point}
+            onUse={useAt}
+            nameOf={nameOf}
+            height={room == null ? 240 : Math.max(180, Math.min(340, room - 104 - ROW_H * (sweep.points.length + 1)))}
+            toolbar={<Segmented<SweepMetric> ariaLabel="Sweep metric" mono value={metric} onChange={setMetric} options={SWEEP_METRICS.map((m) => ({ value: m.id, label: m.label }))} />}
+          />
+        </div>
+      ) : toolbar}
+      <SweepTable sweep={sweep} metric={metric} current={current} cursor={cursor} onCursor={point} onUse={useAt} nameOf={nameOf} />
+    </>,
   );
 }
 
-function SweepTable({ sweep, metric, current, cursor, onCursor }: {
+function SweepTable({ sweep, metric, current, cursor, onCursor, onUse, nameOf }: {
   sweep: SweepResponse;
-  metric: Metric;
+  metric: SweepMetric;
   current: number;
   cursor: number | null;
   onCursor: (i: number | null) => void;
+  onUse?: (i: number) => void;
+  nameOf: (v: SweepValue) => string;
 }) {
-  const base = new Map((sweep.compare_points ?? []).filter((c) => c.feasible !== false).map((c) => [String(c.value), c]));
+  const base = new Map((sweep.compare_points ?? []).filter((c) => c.feasible !== false && !c.pending).map((c) => [String(c.value), c]));
   return (
-    <Table head={<><Th>{sweep.param_label || sweep.param}</Th>{METRICS.map((m) => <Th key={m.id} right className={cn(m.id === metric && "text-ink")}>{m.label}</Th>)}<Th className="w-[34%]">Bound by</Th></>}>
+    <Table head={<><Th>{cleanLabel(sweep.param, sweep.param_label ?? sweep.param)}</Th>{SWEEP_METRICS.map((m) => <Th key={m.id} right className={cn(m.id === metric && "text-ink")}>{m.label}</Th>)}<Th className="w-[34%]">Bound by</Th></>}>
       {sweep.points.map((pt, i) => {
-        const why = pt.refusal_reason ?? pt.error;
-        const reason = why ? cleanReason(why) : undefined;
+        const limit = pt.feasible === false ? limitOf(pt) : null;
+        const use = onUse && i !== current ? () => onUse(i) : undefined;
         return (
-          <tr key={i} onMouseEnter={() => onCursor(i)} onMouseLeave={() => onCursor(null)} className={cn(cursor === i && "bg-shell", i === current && "font-medium")}>
-            <Td mono>{String(pt.value)}{i === current && <span className="ml-2 font-sans text-[11px] font-normal text-ink-3">current</span>}</Td>
-            {pt.feasible === false ? (
-              <td colSpan={4} title={reason} className="h-8 max-w-0 truncate px-3 text-[12px] font-normal text-ink-3 @max-[600px]:py-1.5 @max-[600px]:whitespace-normal">
-                <span className={cn("mr-2", !isDataGap(why) && "text-danger")}>{isRejected(why) ? "Not evaluated" : "Infeasible"}</span>{reason}
+          <tr
+            key={i}
+            aria-current={i === current || undefined}
+            title={use && !limit ? `Click to use ${nameOf(pt.value)}` : undefined}
+            onMouseEnter={() => onCursor(i)}
+            onMouseLeave={() => onCursor(null)}
+            onClick={use}
+            {...(use ? pressable(use) : {})}
+            className={cn(cursor === i && "bg-shell", i === current && "font-medium", use && "cursor-pointer")}
+          >
+            <Td mono>{nameOf(pt.value)}{i === current && <span className="ml-2 font-sans text-[11px] font-normal text-accent">current</span>}</Td>
+            {limit ? (
+              <td colSpan={4} className="px-3 py-1.5 text-[12px] leading-[17px] font-normal text-ink-2">
+                <LimitBadge limit={limit} className="mr-1.5 align-[1px]" />{limit.reason}
               </td>
+            ) : pt.pending ? (
+              <td colSpan={4} className="h-8 px-3 text-[12px] font-normal text-ink-3">Evaluating…</td>
             ) : (
               <>
-                {METRICS.map((m) => (
+                {SWEEP_METRICS.map((m) => (
                   <Td key={m.id} right mono>
                     {m.id === metric && base.has(String(pt.value)) && <span className="mr-2 text-[11px] font-normal"><Delta cur={pt[m.id]} base={base.get(String(pt.value))![m.id]} better={m.better} /></span>}
                     {fmtNum(pt[m.id], m.digits)}
                   </Td>
                 ))}
-                <Td className="max-w-0 truncate font-normal text-ink-2" title={pt.binding_label ?? undefined}>{pt.binding_label ?? "—"}</Td>
+                <Td className="font-normal text-ink-2">{pt.binding_label ?? "—"}</Td>
               </>
             )}
           </tr>
