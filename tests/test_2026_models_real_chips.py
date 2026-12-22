@@ -117,6 +117,16 @@ def test_inkling_prefill_on_b200_is_not_slower_than_on_h100(results):
     assert b200 > h100
 
 
+@pytest.mark.parametrize("newer, older", [(B200, H100), (H100, A100)])
+def test_no_model_runs_slower_on_the_newer_generation(results, newer, older):
+    pairs = {(model, *point): [results[(model, chip, 8, *point)]["tokens_per_s"] for chip in (newer, older)]
+             for model in FEWEST for point in POINTS}
+    pairs = {key: rates for key, rates in pairs.items() if all(rates)}
+    assert len(pairs) >= 12          # four models or more run on both chips, at three points each
+    slower = {key: rates for key, rates in pairs.items() if rates[0] < 0.85 * rates[1]}
+    assert not slower
+
+
 @pytest.mark.parametrize("chip, unit", [(B200, "sm_fp32"), (H100, "cuda_cores")])
 def test_fp32_matmuls_run_on_the_fp32_lanes_without_tile_padding(chip, unit):
     hw = load_hw(chip)

@@ -713,10 +713,20 @@ system:
     #   the per-chip figure this file gave before the per-link contract
     links_per_chip: 18
     energy_pj_per_bit: 12.5
-    latency_us: 1.85
+    latency_us: 0.536
     source: "S1 p.10 (NVLink 5: 18 links, 900 GB/s per direction); S3, S4, S8 p.6 (HGX/DGX B200 NVLink Switch fabric)"
     assumptions:
-      latency_us: "NVLE evaluation, §5.3, NVLE bandwidth and latency on four B200s (https://arxiv.org/html/2608.26575). 3.7 μs measured native (unencrypted) GPU-to-GPU median short-write latency / 2 serial GPU–switch link traversals. Effective per-link startup budget from an end-to-end transfer; includes its share of endpoint and switch overheads."
+      latency_us: >-
+        Engineering estimate, not an NVIDIA figure. 0.411 us per link in the H100 SXM record (half of the 822 ns
+        NVLink latency of MSCCL++, Hwang et al., ASPLOS '26, Table 1, https://arxiv.org/html/2504.09014) x 3 / 2.3
+        = 0.536 us. The ratio is one user's tuned nccl-tests 8-byte all_reduce, about 3 us on 8x B200 against about
+        2.3 us on 8x H800 or H200 (NVLink 4 like H100) with the same tuning
+        (https://forums.developer.nvidia.com/t/inter-gpu-latency-on-b200-higher-than-on-hopper/352473): Blackwell is
+        slower here than Hopper. It is an unreviewed post without NCCL version or algorithm. Not used: the 3.7 us
+        native median "P2P short-write latency" of the NVLE evaluation, Table 8 (https://arxiv.org/html/2608.26575),
+        whose tool, message size and software overhead are not stated; charged on each of the 14 steps of an 8-GPU
+        ring it gives 51.8 us for an all-reduce measured at about 3 us. Replace with nvbandwidth
+        device_to_device_latency_sm on HGX B200.
       energy_pj_per_bit: "D. Velenis, imec, Breaking the Interconnect Wall, slide 5, GB200 NVL72 NVLink case study (https://www.semi.org/sites/semi.org/files/2025-11/03%20Dimitrios%20Velenis%20imec.pdf#page=5). Midpoint of the reported 5 to 20 pJ/bit range, (5 + 20) / 2. Blackwell intra-rack short-reach NVLink estimate, including link endpoints. The cited 0.7 m cable differs from HGX board routing."
 
 fusion:
