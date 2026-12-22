@@ -143,6 +143,43 @@ def test_rack_matches_the_simulators_tp2_layer_allreduces():
     assert model == pytest.approx(layer, rel=0.01)
 
 
+@pytest.mark.parametrize("name", ["a100_hgx4_tp2_decode", "nw45_final_decode", "nw45_final_prefill",
+                                  "nw45_final_fast_decode", "nw45_final_fast_prefill"])
+def test_published_sweeps_are_what_the_rack_model_returns(name, monkeypatch):
+    """data/rack/sweep_*.json is the rack model on the one-chip steps of data/rack/one_chip.json. Stale after a change of
+    the model: run repro/rack_sweep.py or repro/rack_a100_tp2.py again."""
+    monkeypatch.syspath_prepend(str(ROOT / "repro"))
+    import rack_sweep
+
+    from vlsr import strict_json
+
+    chip, phase = name.rsplit("_", 1)
+    published = json.loads((ROOT / f"data/rack/sweep_{name}.json").read_text())
+    store = json.loads((ROOT / "data/rack/one_chip.json").read_text())
+    rows = []
+    for label in dict.fromkeys(row["model_label"] for row in published):
+        config = rack_sweep.MODELS[label]
+        (one,) = [step for key, step in store.items()
+                  if key.startswith(f"{chip}@") and f"|{Path(config).stem}@" in key and f"|{phase}|" in key]
+        shape = rack.model_shape(str(ROOT / "examples/chips" / config), one.get("activation_format"))
+        rows += rack_sweep.plan_rows(label, shape, one)
+    assert len(rows) == len(published)
+    for row, stored in zip(json.loads(strict_json.dumps(rows)), published):
+        where = [stored[key] for key in ("model_label", "topology", "strategy", "algorithm", "gpus")]
+        now, then = _flat(row), _flat(stored)
+        numbers = {path for path, value in now.items() if isinstance(value, float)}
+        assert {p: v for p, v in now.items() if p not in numbers} == {p: v for p, v in then.items() if p not in numbers}, where
+        assert {p: now[p] for p in numbers} == pytest.approx({p: then[p] for p in numbers}, rel=1e-9), where
+
+
+def _flat(node, path=""):
+    """{path: leaf} of nested JSON; the notes, whose wording may change, are left out."""
+    if isinstance(node, dict):
+        return {k: v for key, item in node.items() if key not in ("assumptions", "notes")
+                for k, v in _flat(item, f"{path}/{key}").items()}
+    return {path: node}
+
+
 ONE = {"chip": "x", "step_s": 0.0256, "tokens_per_step": 16, "energy_j_per_step": 2.0, "static_w": 60.0}
 SHAPE = {"hidden": 2048, "layers": 40, "experts": 0, "top_k": 0, "kv_heads": 8, "bytes": 2, "name": "m"}
 

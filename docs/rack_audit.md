@@ -53,7 +53,7 @@ design budget or allocation.
 |---|---|---|
 | examples/systems/nvidia_a100_sxm4_80gb_hgx4.yaml | link 25 GB/s; 12 links/GPU; 4 links/pair | sourced (Ampere whitepaper pp.16-17; nvidia-smi topo -m and nvlink -s in a100_nccl_2_4gpu/env.txt) |
 | same | all_reduce, all_gather, reduce_scatter, all_to_all: latency_us, latency_per_peer_us, bandwidth_efficiency (12 numbers counted as 4 rows) | sourced (fit on a100_nccl_2_4gpu nccl-tests; held-out error in docs/predictions/a100_nvlink_collectives.md) |
-| same | latency_us 0.68 | sourced (LLMCompass fit, preset); unused by the collectives |
+| same | latency_us 0.68 | sourced (LLMCompass fit, validation/llmcompass_a100/fit.json; the preset's own is 5.19 per link, Yao); unused by the collectives |
 | examples/systems/package_network_hardware.yaml | copper attachment: reach 100 mm, 1 Gb/s/lane, 4 Gb/s/mm, 150 mm/ns, 8/10 framing, 20 ns endpoint, 5 pJ/line bit, 1 mW/lane idle | **unsourced** (design budget; the 5 pJ is a C V² ceiling from an assumed 10 pF and 1 V; 150 mm/ns from an assumed permittivity of 4) |
 | same | endpoint: 4 KiB buffer, 16 Gb/s, 1 pJ/b, 1 Gop/s add, 1 pJ/add | **unsourced** (design allocation) |
 | same | levels: lanes 8/4/4, lengths 25/50/75/100 mm, group sizes | design choices (knobs, not claims) |

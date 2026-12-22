@@ -15,3 +15,18 @@ reads them from `inputs/`: the hand-derived accumulator and broadcast numbers, t
 the model config.
 
 Run on Dec 18, 2026 from a fresh virtualenv: every number matched to the printed precision (`out/SUMMARY.md`).
+
+## Rack sweeps
+
+The files under `data/rack` that hold results of the engine, not constants or measurements, come from three scripts:
+
+    python repro/rack_sweep.py examples/chips/nw45_final_fast.yaml decode
+    python repro/rack_sweep.py examples/chips/nw45_final_fast.yaml prefill --batch 1
+    python repro/rack_sweep.py examples/chips/nw45_final.yaml decode
+    python repro/rack_sweep.py examples/chips/nw45_final.yaml prefill --batch 1
+    python repro/rack_a100_tp2.py
+    python repro/rack_port_sizing.py
+
+They need AccelForge, and `nw45_final` and the port sizing (`nw45_vlsr`) need HotSpot. The one-chip steps they split are
+kept in `data/rack/one_chip.json`; delete an entry to simulate it again. `tests/test_rack.py` recomputes every published
+row from those steps, so a change of the rack model that is not regenerated fails there.

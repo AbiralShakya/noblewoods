@@ -2,28 +2,35 @@
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 1,
   "topology": "nv4_a100",
   "strategy": "tp",
   "algorithm": "ring",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 16,
-  "compute_s": 0.024068366688266167,
+  "compute_s": 0.022065096611838232,
   "comm_s": 0.0,
-  "step_s": 0.024068366688266167,
-  "tokens_per_s": 664.7729863530928,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.022065096611838232,
+  "tokens_per_s": 725.1271218733652,
   "scaling_efficiency": 1.0,
   "levels": {
    "nv4_a100": {
     "seconds": 0.0,
     "latency_s": 0.0,
     "bandwidth_s": 0.0,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 0.0,
     "label": "calibrated",
     "algorithm": null,
     "link_j": 0.0,
     "switch_j": 0.0,
     "switch_j_pro_rata": 0.0,
-    "nic_j": 0.0
+    "nic_j": 0.0,
+    "lanes_idle_j": 0.0
    }
   },
   "network": {
@@ -34,7 +41,8 @@
     "nic_w": 0.0,
     "notes": [
      "collective terms fitted on nccl-tests (examples/systems/nvidia_a100_sxm4_80gb_hgx4.yaml)",
-     "link energy: copper fit at 15 dB (assumed loss), one traversal per byte"
+     "link energy: copper fit at 15 dB (assumed loss), one traversal per byte",
+     "always-on lanes: in the chip's measured idle power"
     ]
    }
   },
@@ -48,6 +56,7 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
+   "network buffers in bf16 (2 bytes per activation)",
    "Megatron TP: one all-reduce after the token mixer and one after the MLP/MoE per layer",
    "compute split ideally (network-only efficiency)"
   ],
@@ -56,28 +65,35 @@
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 2,
   "topology": "nv4_a100",
   "strategy": "tp",
   "algorithm": "ring",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 16,
-  "compute_s": 0.012034183344133084,
+  "compute_s": 0.011032548305919116,
   "comm_s": 0.0011832359400998336,
-  "step_s": 0.013217419284232918,
-  "tokens_per_s": 1210.5237532327076,
-  "scaling_efficiency": 0.9104790493019074,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.01221578424601895,
+  "tokens_per_s": 1309.7808276381684,
+  "scaling_efficiency": 0.9031387656928007,
   "levels": {
    "nv4_a100": {
     "seconds": 0.0011832359400998336,
     "latency_s": 0.0010960000000000002,
     "bandwidth_s": 8.723594009983362e-05,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 5242880.0,
     "label": "calibrated",
     "algorithm": "ring",
     "link_j": 0.00012330898601496532,
     "switch_j": 0.0,
     "switch_j_pro_rata": 0.0,
-    "nic_j": 0.0
+    "nic_j": 0.0,
+    "lanes_idle_j": 0.0
    }
   },
   "network": {
@@ -88,7 +104,8 @@
     "nic_w": 0.0,
     "notes": [
      "collective terms fitted on nccl-tests (examples/systems/nvidia_a100_sxm4_80gb_hgx4.yaml)",
-     "link energy: copper fit at 15 dB (assumed loss), one traversal per byte"
+     "link energy: copper fit at 15 dB (assumed loss), one traversal per byte",
+     "always-on lanes: in the chip's measured idle power"
     ]
    }
   },
@@ -102,6 +119,7 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
+   "network buffers in bf16 (2 bytes per activation)",
    "Megatron TP: one all-reduce after the token mixer and one after the MLP/MoE per layer",
    "compute split ideally (network-only efficiency)"
   ],
@@ -110,28 +128,35 @@
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 4,
   "topology": "nv4_a100",
   "strategy": "tp",
   "algorithm": "ring",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 16,
-  "compute_s": 0.006017091672066542,
+  "compute_s": 0.005516274152959558,
   "comm_s": 0.002221217970049917,
-  "step_s": 0.008238309642116458,
-  "tokens_per_s": 1942.14598565265,
-  "scaling_efficiency": 0.7303794022630017,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.0077374921230094745,
+  "tokens_per_s": 2067.853478314993,
+  "scaling_efficiency": 0.7129279184085321,
   "levels": {
    "nv4_a100": {
     "seconds": 0.002221217970049917,
     "latency_s": 0.0021776,
     "bandwidth_s": 4.361797004991681e-05,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 7864320.0,
     "label": "calibrated",
     "algorithm": "ring",
     "link_j": 0.00036992695804489593,
     "switch_j": 0.0,
     "switch_j_pro_rata": 0.0,
-    "nic_j": 0.0
+    "nic_j": 0.0,
+    "lanes_idle_j": 0.0
    }
   },
   "network": {
@@ -142,7 +167,8 @@
     "nic_w": 0.0,
     "notes": [
      "collective terms fitted on nccl-tests (examples/systems/nvidia_a100_sxm4_80gb_hgx4.yaml)",
-     "link energy: copper fit at 15 dB (assumed loss), one traversal per byte"
+     "link energy: copper fit at 15 dB (assumed loss), one traversal per byte",
+     "always-on lanes: in the chip's measured idle power"
     ]
    }
   },
@@ -156,6 +182,7 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
+   "network buffers in bf16 (2 bytes per activation)",
    "Megatron TP: one all-reduce after the token mixer and one after the MLP/MoE per layer",
    "KV heads (2) < TP (4): KV is replicated; the ideal compute split overstates the saving",
    "compute split ideally (network-only efficiency)"
@@ -166,6 +193,7 @@
   "gpus": 8,
   "topology": "nv4_a100",
   "strategy": "tp",
+  "algorithm": "ring",
   "skipped": "topology does not hold N",
   "model_label": "Qwen4-35B-A3B"
  },
@@ -173,6 +201,7 @@
   "gpus": 16,
   "topology": "nv4_a100",
   "strategy": "tp",
+  "algorithm": "ring",
   "skipped": "topology does not hold N",
   "model_label": "Qwen4-35B-A3B"
  },
@@ -180,6 +209,7 @@
   "gpus": 32,
   "topology": "nv4_a100",
   "strategy": "tp",
+  "algorithm": "ring",
   "skipped": "topology does not hold N",
   "model_label": "Qwen4-35B-A3B"
  },
@@ -187,34 +217,42 @@
   "gpus": 72,
   "topology": "nv4_a100",
   "strategy": "tp",
+  "algorithm": "ring",
   "skipped": "topology does not hold N",
   "model_label": "Qwen4-35B-A3B"
  },
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 1,
   "topology": "dgx_h100_nvswitch",
   "strategy": "tp",
   "algorithm": "ring",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 16,
-  "compute_s": 0.024068366688266167,
+  "compute_s": 0.022065096611838232,
   "comm_s": 0.0,
-  "step_s": 0.024068366688266167,
-  "tokens_per_s": 664.7729863530928,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.022065096611838232,
+  "tokens_per_s": 725.1271218733652,
   "scaling_efficiency": 1.0,
   "levels": {
    "dgx_h100_nvswitch": {
     "seconds": 0.0,
     "latency_s": 0.0,
     "bandwidth_s": 0.0,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 0.0,
     "label": "model-only",
     "algorithm": null,
     "link_j": 0.0,
     "switch_j": 0.0,
     "switch_j_pro_rata": 0.0,
-    "nic_j": 0.0
+    "nic_j": 0.0,
+    "lanes_idle_j": 0.0
    }
   },
   "network": {
@@ -226,6 +264,7 @@
     "notes": [
      "4 switches per 8 GPUs (sourced)",
      "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
+     "always-on lanes: 36 per GPU per direction at 100 Gb/s, the chips' side",
      "latency terms transferred from the NV4 fit",
      "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)",
      "one chip: no switches installed"
@@ -242,6 +281,7 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
+   "network buffers in bf16 (2 bytes per activation)",
    "Megatron TP: one all-reduce after the token mixer and one after the MLP/MoE per layer",
    "compute split ideally (network-only efficiency)"
   ],
@@ -250,28 +290,35 @@
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 2,
   "topology": "dgx_h100_nvswitch",
   "strategy": "tp",
   "algorithm": "ring",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 16,
-  "compute_s": 0.012034183344133084,
+  "compute_s": 0.011032548305919116,
   "comm_s": 0.0011153857644666297,
-  "step_s": 0.013149569108599712,
-  "tokens_per_s": 1216.769908417465,
-  "scaling_efficiency": 0.9151770103449873,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.012147934070385745,
+  "tokens_per_s": 1317.0963809397706,
+  "scaling_efficiency": 0.9081830903918291,
   "levels": {
    "dgx_h100_nvswitch": {
     "seconds": 0.0011153857644666297,
     "latency_s": 0.0010960000000000002,
     "bandwidth_s": 1.9385764466629693e-05,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 5242880.0,
     "label": "model-only",
     "algorithm": "ring",
     "link_j": 0.00024661797202993064,
-    "switch_j": 4.911364062061993,
-    "switch_j_pro_rata": 2.762642284909871,
-    "nic_j": 0.0
+    "switch_j": 4.537253375289076,
+    "switch_j_pro_rata": 2.5522050236001053,
+    "nic_j": 0.0,
+    "lanes_idle_j": 0.12844672209960256
    }
   },
   "network": {
@@ -283,6 +330,7 @@
     "notes": [
      "4 switches per 8 GPUs (sourced)",
      "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
+     "always-on lanes: 36 per GPU per direction at 100 Gb/s, the chips' side",
      "latency terms transferred from the NV4 fit",
      "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)"
     ]
@@ -298,6 +346,7 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
+   "network buffers in bf16 (2 bytes per activation)",
    "Megatron TP: one all-reduce after the token mixer and one after the MLP/MoE per layer",
    "compute split ideally (network-only efficiency)"
   ],
@@ -306,28 +355,35 @@
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 4,
   "topology": "dgx_h100_nvswitch",
   "strategy": "tp",
   "algorithm": "ring",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 16,
-  "compute_s": 0.006017091672066542,
+  "compute_s": 0.005516274152959558,
   "comm_s": 0.0022066786466999446,
-  "step_s": 0.008223770318766487,
-  "tokens_per_s": 1945.5796282987505,
-  "scaling_efficiency": 0.7316706861736707,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.007722952799659503,
+  "tokens_per_s": 2071.7464440162607,
+  "scaling_efficiency": 0.7142700850382985,
   "levels": {
    "dgx_h100_nvswitch": {
     "seconds": 0.0022066786466999446,
     "latency_s": 0.0021776,
     "bandwidth_s": 2.9078646699944536e-05,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 7864320.0,
     "label": "model-only",
     "algorithm": "ring",
     "link_j": 0.0007398539160897919,
-    "switch_j": 6.143156428118566,
-    "switch_j_pro_rata": 3.4555254908166932,
-    "nic_j": 0.0
+    "switch_j": 5.769045741345648,
+    "switch_j_pro_rata": 3.245088229506927,
+    "nic_j": 0.0,
+    "lanes_idle_j": 0.16310482945268842
    }
   },
   "network": {
@@ -339,6 +395,7 @@
     "notes": [
      "4 switches per 8 GPUs (sourced)",
      "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
+     "always-on lanes: 36 per GPU per direction at 100 Gb/s, the chips' side",
      "latency terms transferred from the NV4 fit",
      "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)"
     ]
@@ -354,6 +411,7 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
+   "network buffers in bf16 (2 bytes per activation)",
    "Megatron TP: one all-reduce after the token mixer and one after the MLP/MoE per layer",
    "KV heads (2) < TP (4): KV is replicated; the ideal compute split overstates the saving",
    "compute split ideally (network-only efficiency)"
@@ -363,28 +421,35 @@
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 8,
   "topology": "dgx_h100_nvswitch",
   "strategy": "tp",
   "algorithm": "ring",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 16,
-  "compute_s": 0.003008545836033271,
+  "compute_s": 0.002758137076479779,
   "comm_s": 0.004374725087816602,
-  "step_s": 0.007383270923849873,
-  "tokens_per_s": 2167.061207020843,
-  "scaling_efficiency": 0.40748143567573697,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.007132862164296381,
+  "tokens_per_s": 2243.1388174144417,
+  "scaling_efficiency": 0.38668027125011106,
   "levels": {
    "dgx_h100_nvswitch": {
     "seconds": 0.004374725087816602,
     "latency_s": 0.0043408,
     "bandwidth_s": 3.3925087816601956e-05,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 9175040.0,
     "label": "model-only, extrapolated (measured up to 3 peers)",
     "algorithm": "ring",
     "link_j": 0.0017263258042095144,
-    "switch_j": 11.030606760231711,
-    "switch_j_pro_rata": 6.204716302630337,
-    "nic_j": 0.0
+    "switch_j": 10.656496073458793,
+    "switch_j_pro_rata": 5.9942790413205715,
+    "nic_j": 0.0,
+    "lanes_idle_j": 0.30110499230171756
    }
   },
   "network": {
@@ -396,6 +461,7 @@
     "notes": [
      "4 switches per 8 GPUs (sourced)",
      "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
+     "always-on lanes: 36 per GPU per direction at 100 Gb/s, the chips' side",
      "latency terms transferred from the NV4 fit",
      "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)"
     ]
@@ -411,6 +477,7 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
+   "network buffers in bf16 (2 bytes per activation)",
    "Megatron TP: one all-reduce after the token mixer and one after the MLP/MoE per layer",
    "KV heads (2) < TP (8): KV is replicated; the ideal compute split overstates the saving",
    "compute split ideally (network-only efficiency)"
@@ -420,40 +487,49 @@
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 16,
   "topology": "dgx_h100_nvswitch",
   "strategy": "tp",
   "algorithm": "ring",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 16,
-  "compute_s": 0.0015042729180166354,
+  "compute_s": 0.0013790685382398895,
   "comm_s": 0.008721655909921458,
-  "step_s": 0.010225928827938094,
-  "tokens_per_s": 1564.6500449217542,
-  "scaling_efficiency": 0.1471037930468317,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.010100724448161347,
+  "tokens_per_s": 1584.0447962039505,
+  "scaling_efficiency": 0.13653164635046786,
   "levels": {
    "dgx_h100_nvswitch": {
     "seconds": 0.007603846924896499,
     "latency_s": 0.007564799999999999,
     "bandwidth_s": 3.904692489649893e-05,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 9175040.0,
     "label": "model-only, extrapolated (measured up to 3 peers)",
     "algorithm": "ring",
     "link_j": 0.003452651608419029,
-    "switch_j": 30.555075337879025,
-    "switch_j_pro_rata": 17.187229877556952,
-    "nic_j": 0.0
+    "switch_j": 30.180964651106105,
+    "switch_j_pro_rata": 16.976792616247184,
+    "nic_j": 0.0,
+    "lanes_idle_j": 0.8534975822367231
    },
    "scale_out": {
     "seconds": 0.0011178089850249586,
     "latency_s": 0.0010960000000000002,
     "bandwidth_s": 2.1808985024958405e-05,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 655360.0,
     "label": "model-only",
     "algorithm": "ring",
     "link_j": 0.0009565646454797395,
-    "switch_j": 7.638768834469756,
-    "switch_j_pro_rata": 1.909692208617439,
-    "nic_j": 4.074010045050536
+    "switch_j": 7.545241162776526,
+    "switch_j_pro_rata": 1.8863102906941316,
+    "nic_j": 4.02412862014748,
+    "lanes_idle_j": 0.7361952222231112
    }
   },
   "network": {
@@ -465,6 +541,7 @@
     "notes": [
      "4 switches per 8 GPUs (sourced)",
      "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
+     "always-on lanes: 36 per GPU per direction at 100 Gb/s, the chips' side",
      "latency terms transferred from the NV4 fit",
      "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)",
      "2 domains"
@@ -493,6 +570,7 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
+   "network buffers in bf16 (2 bytes per activation)",
    "Megatron TP: one all-reduce after the token mixer and one after the MLP/MoE per layer",
    "KV heads (2) < TP (16): KV is replicated; the ideal compute split overstates the saving",
    "compute split ideally (network-only efficiency)"
@@ -500,194 +578,53 @@
   "model_label": "Qwen4-35B-A3B"
  },
  {
-  "model": "qwen4_35b_a3b_config",
-  "chip": "a100_hgx4_tp2",
   "gpus": 32,
   "topology": "dgx_h100_nvswitch",
   "strategy": "tp",
   "algorithm": "ring",
-  "rack_tokens_per_step": 16,
-  "compute_s": 0.0007521364590083177,
-  "comm_s": 0.009814160402433936,
-  "step_s": 0.010566296861442254,
-  "tokens_per_s": 1514.2485782683252,
-  "scaling_efficiency": 0.07118259773231986,
-  "levels": {
-   "dgx_h100_nvswitch": {
-    "seconds": 0.007603846924896499,
-    "latency_s": 0.007564799999999999,
-    "bandwidth_s": 3.904692489649893e-05,
-    "bytes_per_gpu": 9175040.0,
-    "label": "model-only, extrapolated (measured up to 3 peers)",
-    "algorithm": "ring",
-    "link_j": 0.006905303216838058,
-    "switch_j": 63.14419004397891,
-    "switch_j_pro_rata": 35.51860689973814,
-    "nic_j": 0.0
-   },
-   "scale_out": {
-    "seconds": 0.0022103134775374378,
-    "latency_s": 0.0021776,
-    "bandwidth_s": 3.27134775374376e-05,
-    "bytes_per_gpu": 983040.0,
-    "label": "model-only",
-    "algorithm": "ring",
-    "link_j": 0.0028696939364392183,
-    "switch_j": 7.893023755497364,
-    "switch_j_pro_rata": 3.946511877748682,
-    "nic_j": 8.419225339197187
-   }
-  },
-  "network": {
-   "dgx_h100_nvswitch": {
-    "switches": 16,
-    "switch_w": 373.5,
-    "nics": 0,
-    "nic_w": 0.0,
-    "notes": [
-     "4 switches per 8 GPUs (sourced)",
-     "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
-     "latency terms transferred from the NV4 fit",
-     "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)",
-     "4 domains"
-    ]
-   },
-   "scale_out": {
-    "switches": 1,
-    "switch_w": 747.0,
-    "nics": 32,
-    "nic_w": 24.9,
-    "notes": [
-     "one switch",
-     "32 x connectx7_400g at 24.9 W",
-     "latency terms transferred from the NV4 fit",
-     "links: copper fit within 1.48 m (COM reach, data/serdes/reach_crossover.json), optics beyond (5.70 pJ/b: engine + laser + heater + two host links)"
-    ]
-   }
-  },
-  "energy_j_per_step": null,
-  "rack_power_w": null,
-  "j_per_token": null,
-  "tokens_per_s_per_mw": null,
-  "switch_power_pro_rata": {
-   "rack_power_w": null,
-   "j_per_token": null,
-   "tokens_per_s_per_mw": null
-  },
-  "assumptions": [
-   "Megatron TP: one all-reduce after the token mixer and one after the MLP/MoE per layer",
-   "KV heads (2) < TP (32): KV is replicated; the ideal compute split overstates the saving",
-   "compute split ideally (network-only efficiency)"
-  ],
+  "skipped": "tp: 32 chips > 16 attention heads",
   "model_label": "Qwen4-35B-A3B"
  },
  {
-  "model": "qwen4_35b_a3b_config",
-  "chip": "a100_hgx4_tp2",
   "gpus": 72,
   "topology": "dgx_h100_nvswitch",
   "strategy": "tp",
   "algorithm": "ring",
-  "rack_tokens_per_step": 16,
-  "compute_s": 0.0003342828706703634,
-  "comm_s": 0.012524218453829759,
-  "step_s": 0.012858501324500123,
-  "tokens_per_s": 1244.3129721124017,
-  "scaling_efficiency": 0.025997032020631593,
-  "levels": {
-   "dgx_h100_nvswitch": {
-    "seconds": 0.007603846924896499,
-    "latency_s": 0.007564799999999999,
-    "bandwidth_s": 3.904692489649893e-05,
-    "bytes_per_gpu": 9175040.0,
-    "label": "model-only, extrapolated (measured up to 3 peers)",
-    "algorithm": "ring",
-    "link_j": 0.015536932237885628,
-    "switch_j": 172.89540880922866,
-    "switch_j_pro_rata": 97.25366745519112,
-    "nic_j": 0.0
-   },
-   "scale_out": {
-    "seconds": 0.004920371528933259,
-    "latency_s": 0.0048816,
-    "bandwidth_s": 3.8771528933259386e-05,
-    "bytes_per_gpu": 1165084.4444444445,
-    "label": "model-only, extrapolated (measured up to 3 peers)",
-    "algorithm": "ring",
-    "link_j": 0.015305034327675831,
-    "switch_j": 48.02650244700796,
-    "switch_j_pro_rata": 39.621864518781564,
-    "nic_j": 23.052721174563818
-   }
-  },
-  "network": {
-   "dgx_h100_nvswitch": {
-    "switches": 36,
-    "switch_w": 373.5,
-    "nics": 0,
-    "nic_w": 0.0,
-    "notes": [
-     "4 switches per 8 GPUs (sourced)",
-     "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
-     "latency terms transferred from the NV4 fit",
-     "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)",
-     "9 domains"
-    ]
-   },
-   "scale_out": {
-    "switches": 5,
-    "switch_w": 747.0,
-    "nics": 72,
-    "nic_w": 24.9,
-    "notes": [
-     "3 leaves + 2 spines (oversubscription 1:1)",
-     "72 x connectx7_400g at 24.9 W",
-     "latency terms transferred from the NV4 fit",
-     "links: copper fit within 1.48 m (COM reach, data/serdes/reach_crossover.json), optics beyond (5.70 pJ/b: engine + laser + heater + two host links)"
-    ]
-   }
-  },
-  "energy_j_per_step": null,
-  "rack_power_w": null,
-  "j_per_token": null,
-  "tokens_per_s_per_mw": null,
-  "switch_power_pro_rata": {
-   "rack_power_w": null,
-   "j_per_token": null,
-   "tokens_per_s_per_mw": null
-  },
-  "assumptions": [
-   "Megatron TP: one all-reduce after the token mixer and one after the MLP/MoE per layer",
-   "KV heads (2) < TP (72): KV is replicated; the ideal compute split overstates the saving",
-   "compute split ideally (network-only efficiency)"
-  ],
+  "skipped": "tp: 72 chips > 16 attention heads",
   "model_label": "Qwen4-35B-A3B"
  },
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 1,
   "topology": "dgx_h100_nvswitch",
   "strategy": "tp",
   "algorithm": "tree",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 16,
-  "compute_s": 0.024068366688266167,
+  "compute_s": 0.022065096611838232,
   "comm_s": 0.0,
-  "step_s": 0.024068366688266167,
-  "tokens_per_s": 664.7729863530928,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.022065096611838232,
+  "tokens_per_s": 725.1271218733652,
   "scaling_efficiency": 1.0,
   "levels": {
    "dgx_h100_nvswitch": {
     "seconds": 0.0,
     "latency_s": 0.0,
     "bandwidth_s": 0.0,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 0.0,
     "label": "model-only",
     "algorithm": null,
     "link_j": 0.0,
     "switch_j": 0.0,
     "switch_j_pro_rata": 0.0,
-    "nic_j": 0.0
+    "nic_j": 0.0,
+    "lanes_idle_j": 0.0
    }
   },
   "network": {
@@ -699,6 +636,7 @@
     "notes": [
      "4 switches per 8 GPUs (sourced)",
      "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
+     "always-on lanes: 36 per GPU per direction at 100 Gb/s, the chips' side",
      "latency terms transferred from the NV4 fit",
      "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)",
      "one chip: no switches installed"
@@ -715,6 +653,7 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
+   "network buffers in bf16 (2 bytes per activation)",
    "Megatron TP: one all-reduce after the token mixer and one after the MLP/MoE per layer",
    "compute split ideally (network-only efficiency)"
   ],
@@ -723,28 +662,35 @@
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 2,
   "topology": "dgx_h100_nvswitch",
   "strategy": "tp",
   "algorithm": "tree",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 16,
-  "compute_s": 0.012034183344133084,
+  "compute_s": 0.011032548305919116,
   "comm_s": 0.0011153857644666297,
-  "step_s": 0.013149569108599712,
-  "tokens_per_s": 1216.769908417465,
-  "scaling_efficiency": 0.9151770103449873,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.012147934070385745,
+  "tokens_per_s": 1317.0963809397706,
+  "scaling_efficiency": 0.9081830903918291,
   "levels": {
    "dgx_h100_nvswitch": {
     "seconds": 0.0011153857644666297,
     "latency_s": 0.0010960000000000002,
     "bandwidth_s": 1.9385764466629693e-05,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 5242880.0,
     "label": "model-only",
     "algorithm": "tree",
     "link_j": 0.00024661797202993064,
-    "switch_j": 4.911364062061993,
-    "switch_j_pro_rata": 2.762642284909871,
-    "nic_j": 0.0
+    "switch_j": 4.537253375289076,
+    "switch_j_pro_rata": 2.5522050236001053,
+    "nic_j": 0.0,
+    "lanes_idle_j": 0.12844672209960256
    }
   },
   "network": {
@@ -756,6 +702,7 @@
     "notes": [
      "4 switches per 8 GPUs (sourced)",
      "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
+     "always-on lanes: 36 per GPU per direction at 100 Gb/s, the chips' side",
      "latency terms transferred from the NV4 fit",
      "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)"
     ]
@@ -771,6 +718,7 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
+   "network buffers in bf16 (2 bytes per activation)",
    "Megatron TP: one all-reduce after the token mixer and one after the MLP/MoE per layer",
    "compute split ideally (network-only efficiency)"
   ],
@@ -779,28 +727,35 @@
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 4,
   "topology": "dgx_h100_nvswitch",
   "strategy": "tp",
   "algorithm": "tree",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 16,
-  "compute_s": 0.006017091672066542,
+  "compute_s": 0.005516274152959558,
   "comm_s": 0.0016658786466999444,
-  "step_s": 0.007682970318766486,
-  "tokens_per_s": 2082.527894311692,
-  "scaling_efficiency": 0.7831725781068221,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.0071821527996595025,
+  "tokens_per_s": 2227.7443054063874,
+  "scaling_efficiency": 0.7680530207072561,
   "levels": {
    "dgx_h100_nvswitch": {
     "seconds": 0.0016658786466999444,
     "latency_s": 0.0016368,
     "bandwidth_s": 2.9078646699944536e-05,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 7864320.0,
     "label": "model-only",
     "algorithm": "tree",
     "link_j": 0.0007398539160897919,
-    "switch_j": 5.739178828118566,
-    "switch_j_pro_rata": 3.228288090816693,
-    "nic_j": 0.0
+    "switch_j": 5.365068141345648,
+    "switch_j_pro_rata": 3.0178508295069273,
+    "nic_j": 0.0,
+    "lanes_idle_j": 0.15165750476221226
    }
   },
   "network": {
@@ -812,6 +767,7 @@
     "notes": [
      "4 switches per 8 GPUs (sourced)",
      "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
+     "always-on lanes: 36 per GPU per direction at 100 Gb/s, the chips' side",
      "latency terms transferred from the NV4 fit",
      "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)"
     ]
@@ -827,6 +783,7 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
+   "network buffers in bf16 (2 bytes per activation)",
    "Megatron TP: one all-reduce after the token mixer and one after the MLP/MoE per layer",
    "KV heads (2) < TP (4): KV is replicated; the ideal compute split overstates the saving",
    "compute split ideally (network-only efficiency)"
@@ -836,28 +793,35 @@
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 8,
   "topology": "dgx_h100_nvswitch",
   "strategy": "tp",
   "algorithm": "tree",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 16,
-  "compute_s": 0.003008545836033271,
+  "compute_s": 0.002758137076479779,
   "comm_s": 0.002211525087816602,
-  "step_s": 0.005220070923849873,
-  "tokens_per_s": 3065.0924543760384,
-  "scaling_efficiency": 0.5763419462918768,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.004969662164296381,
+  "tokens_per_s": 3219.5347432163585,
+  "scaling_efficiency": 0.5549948840174902,
   "levels": {
    "dgx_h100_nvswitch": {
     "seconds": 0.002211525087816602,
     "latency_s": 0.0021776,
     "bandwidth_s": 3.3925087816601956e-05,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 9175040.0,
     "label": "model-only, extrapolated (measured up to 3 peers)",
     "algorithm": "tree",
     "link_j": 0.0017263258042095144,
-    "switch_j": 7.79878596023171,
-    "switch_j_pro_rata": 4.386817102630337,
-    "nic_j": 0.0
+    "switch_j": 7.424675273458793,
+    "switch_j_pro_rata": 4.176379841320571,
+    "nic_j": 0.0,
+    "lanes_idle_j": 0.20952639477790785
    }
   },
   "network": {
@@ -869,6 +833,7 @@
     "notes": [
      "4 switches per 8 GPUs (sourced)",
      "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
+     "always-on lanes: 36 per GPU per direction at 100 Gb/s, the chips' side",
      "latency terms transferred from the NV4 fit",
      "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)"
     ]
@@ -884,6 +849,7 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
+   "network buffers in bf16 (2 bytes per activation)",
    "Megatron TP: one all-reduce after the token mixer and one after the MLP/MoE per layer",
    "KV heads (2) < TP (8): KV is replicated; the ideal compute split overstates the saving",
    "compute split ideally (network-only efficiency)"
@@ -893,40 +859,49 @@
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 16,
   "topology": "dgx_h100_nvswitch",
   "strategy": "tp",
   "algorithm": "tree",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 16,
-  "compute_s": 0.0015042729180166354,
+  "compute_s": 0.0013790685382398895,
   "comm_s": 0.008721655909921458,
-  "step_s": 0.010225928827938094,
-  "tokens_per_s": 1564.6500449217542,
-  "scaling_efficiency": 0.1471037930468317,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.010100724448161347,
+  "tokens_per_s": 1584.0447962039505,
+  "scaling_efficiency": 0.13653164635046786,
   "levels": {
    "dgx_h100_nvswitch": {
     "seconds": 0.007603846924896499,
     "latency_s": 0.007564799999999999,
     "bandwidth_s": 3.904692489649893e-05,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 9175040.0,
     "label": "model-only, extrapolated (measured up to 3 peers)",
     "algorithm": "ring",
     "link_j": 0.003452651608419029,
-    "switch_j": 30.555075337879025,
-    "switch_j_pro_rata": 17.187229877556952,
-    "nic_j": 0.0
+    "switch_j": 30.180964651106105,
+    "switch_j_pro_rata": 16.976792616247184,
+    "nic_j": 0.0,
+    "lanes_idle_j": 0.8534975822367231
    },
    "scale_out": {
     "seconds": 0.0011178089850249586,
     "latency_s": 0.0010960000000000002,
     "bandwidth_s": 2.1808985024958405e-05,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 655360.0,
     "label": "model-only",
     "algorithm": "tree",
     "link_j": 0.0009565646454797395,
-    "switch_j": 7.638768834469756,
-    "switch_j_pro_rata": 1.909692208617439,
-    "nic_j": 4.074010045050536
+    "switch_j": 7.545241162776526,
+    "switch_j_pro_rata": 1.8863102906941316,
+    "nic_j": 4.02412862014748,
+    "lanes_idle_j": 0.7361952222231112
    }
   },
   "network": {
@@ -938,6 +913,7 @@
     "notes": [
      "4 switches per 8 GPUs (sourced)",
      "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
+     "always-on lanes: 36 per GPU per direction at 100 Gb/s, the chips' side",
      "latency terms transferred from the NV4 fit",
      "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)",
      "2 domains"
@@ -966,6 +942,7 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
+   "network buffers in bf16 (2 bytes per activation)",
    "Megatron TP: one all-reduce after the token mixer and one after the MLP/MoE per layer",
    "KV heads (2) < TP (16): KV is replicated; the ideal compute split overstates the saving",
    "compute split ideally (network-only efficiency)"
@@ -973,194 +950,53 @@
   "model_label": "Qwen4-35B-A3B"
  },
  {
-  "model": "qwen4_35b_a3b_config",
-  "chip": "a100_hgx4_tp2",
   "gpus": 32,
   "topology": "dgx_h100_nvswitch",
   "strategy": "tp",
   "algorithm": "tree",
-  "rack_tokens_per_step": 16,
-  "compute_s": 0.0007521364590083177,
-  "comm_s": 0.009273360402433936,
-  "step_s": 0.010025496861442254,
-  "tokens_per_s": 1595.9308771553754,
-  "scaling_efficiency": 0.07502236242285516,
-  "levels": {
-   "dgx_h100_nvswitch": {
-    "seconds": 0.007603846924896499,
-    "latency_s": 0.007564799999999999,
-    "bandwidth_s": 3.904692489649893e-05,
-    "bytes_per_gpu": 9175040.0,
-    "label": "model-only, extrapolated (measured up to 3 peers)",
-    "algorithm": "ring",
-    "link_j": 0.006905303216838058,
-    "switch_j": 59.912369243978915,
-    "switch_j_pro_rata": 33.70070769973814,
-    "nic_j": 0.0
-   },
-   "scale_out": {
-    "seconds": 0.0016695134775374378,
-    "latency_s": 0.0016368,
-    "bandwidth_s": 3.27134775374376e-05,
-    "bytes_per_gpu": 983040.0,
-    "label": "model-only",
-    "algorithm": "tree",
-    "link_j": 0.0028696939364392183,
-    "switch_j": 7.489046155497364,
-    "switch_j_pro_rata": 3.744523077748682,
-    "nic_j": 7.988315899197188
-   }
-  },
-  "network": {
-   "dgx_h100_nvswitch": {
-    "switches": 16,
-    "switch_w": 373.5,
-    "nics": 0,
-    "nic_w": 0.0,
-    "notes": [
-     "4 switches per 8 GPUs (sourced)",
-     "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
-     "latency terms transferred from the NV4 fit",
-     "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)",
-     "4 domains"
-    ]
-   },
-   "scale_out": {
-    "switches": 1,
-    "switch_w": 747.0,
-    "nics": 32,
-    "nic_w": 24.9,
-    "notes": [
-     "one switch",
-     "32 x connectx7_400g at 24.9 W",
-     "latency terms transferred from the NV4 fit",
-     "links: copper fit within 1.48 m (COM reach, data/serdes/reach_crossover.json), optics beyond (5.70 pJ/b: engine + laser + heater + two host links)"
-    ]
-   }
-  },
-  "energy_j_per_step": null,
-  "rack_power_w": null,
-  "j_per_token": null,
-  "tokens_per_s_per_mw": null,
-  "switch_power_pro_rata": {
-   "rack_power_w": null,
-   "j_per_token": null,
-   "tokens_per_s_per_mw": null
-  },
-  "assumptions": [
-   "Megatron TP: one all-reduce after the token mixer and one after the MLP/MoE per layer",
-   "KV heads (2) < TP (32): KV is replicated; the ideal compute split overstates the saving",
-   "compute split ideally (network-only efficiency)"
-  ],
+  "skipped": "tp: 32 chips > 16 attention heads",
   "model_label": "Qwen4-35B-A3B"
  },
  {
-  "model": "qwen4_35b_a3b_config",
-  "chip": "a100_hgx4_tp2",
   "gpus": 72,
   "topology": "dgx_h100_nvswitch",
   "strategy": "tp",
   "algorithm": "tree",
-  "rack_tokens_per_step": 16,
-  "compute_s": 0.0003342828706703634,
-  "comm_s": 0.010361018453829758,
-  "step_s": 0.010695301324500122,
-  "tokens_per_s": 1495.9840321046597,
-  "scaling_efficiency": 0.03125511479556067,
-  "levels": {
-   "dgx_h100_nvswitch": {
-    "seconds": 0.007603846924896499,
-    "latency_s": 0.007564799999999999,
-    "bandwidth_s": 3.904692489649893e-05,
-    "bytes_per_gpu": 9175040.0,
-    "label": "model-only, extrapolated (measured up to 3 peers)",
-    "algorithm": "ring",
-    "link_j": 0.015536932237885628,
-    "switch_j": 143.80902160922864,
-    "switch_j_pro_rata": 80.89257465519111,
-    "nic_j": 0.0
-   },
-   "scale_out": {
-    "seconds": 0.0027571715289332593,
-    "latency_s": 0.0027183999999999997,
-    "bandwidth_s": 3.8771528933259386e-05,
-    "bytes_per_gpu": 1165084.4444444445,
-    "label": "model-only, extrapolated (measured up to 3 peers)",
-    "algorithm": "tree",
-    "link_j": 0.015305034327675831,
-    "switch_j": 39.94695044700796,
-    "switch_j_pro_rata": 32.956234118781566,
-    "nic_j": 19.17453621456382
-   }
-  },
-  "network": {
-   "dgx_h100_nvswitch": {
-    "switches": 36,
-    "switch_w": 373.5,
-    "nics": 0,
-    "nic_w": 0.0,
-    "notes": [
-     "4 switches per 8 GPUs (sourced)",
-     "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
-     "latency terms transferred from the NV4 fit",
-     "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)",
-     "9 domains"
-    ]
-   },
-   "scale_out": {
-    "switches": 5,
-    "switch_w": 747.0,
-    "nics": 72,
-    "nic_w": 24.9,
-    "notes": [
-     "3 leaves + 2 spines (oversubscription 1:1)",
-     "72 x connectx7_400g at 24.9 W",
-     "latency terms transferred from the NV4 fit",
-     "links: copper fit within 1.48 m (COM reach, data/serdes/reach_crossover.json), optics beyond (5.70 pJ/b: engine + laser + heater + two host links)"
-    ]
-   }
-  },
-  "energy_j_per_step": null,
-  "rack_power_w": null,
-  "j_per_token": null,
-  "tokens_per_s_per_mw": null,
-  "switch_power_pro_rata": {
-   "rack_power_w": null,
-   "j_per_token": null,
-   "tokens_per_s_per_mw": null
-  },
-  "assumptions": [
-   "Megatron TP: one all-reduce after the token mixer and one after the MLP/MoE per layer",
-   "KV heads (2) < TP (72): KV is replicated; the ideal compute split overstates the saving",
-   "compute split ideally (network-only efficiency)"
-  ],
+  "skipped": "tp: 72 chips > 16 attention heads",
   "model_label": "Qwen4-35B-A3B"
  },
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 1,
   "topology": "dgx_h100_nvswitch",
   "strategy": "tp",
   "algorithm": "switch",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 16,
-  "compute_s": 0.024068366688266167,
+  "compute_s": 0.022065096611838232,
   "comm_s": 0.0,
-  "step_s": 0.024068366688266167,
-  "tokens_per_s": 664.7729863530928,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.022065096611838232,
+  "tokens_per_s": 725.1271218733652,
   "scaling_efficiency": 1.0,
   "levels": {
    "dgx_h100_nvswitch": {
     "seconds": 0.0,
     "latency_s": 0.0,
     "bandwidth_s": 0.0,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 0.0,
     "label": "model-only",
     "algorithm": null,
     "link_j": 0.0,
     "switch_j": 0.0,
     "switch_j_pro_rata": 0.0,
-    "nic_j": 0.0
+    "nic_j": 0.0,
+    "lanes_idle_j": 0.0
    }
   },
   "network": {
@@ -1172,6 +1008,7 @@
     "notes": [
      "4 switches per 8 GPUs (sourced)",
      "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
+     "always-on lanes: 36 per GPU per direction at 100 Gb/s, the chips' side",
      "latency terms transferred from the NV4 fit",
      "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)",
      "one chip: no switches installed"
@@ -1188,6 +1025,7 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
+   "network buffers in bf16 (2 bytes per activation)",
    "Megatron TP: one all-reduce after the token mixer and one after the MLP/MoE per layer",
    "compute split ideally (network-only efficiency)"
   ],
@@ -1196,28 +1034,35 @@
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 2,
   "topology": "dgx_h100_nvswitch",
   "strategy": "tp",
   "algorithm": "switch",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 16,
-  "compute_s": 0.012034183344133084,
+  "compute_s": 0.011032548305919116,
   "comm_s": 0.0011153857644666297,
-  "step_s": 0.013149569108599712,
-  "tokens_per_s": 1216.769908417465,
-  "scaling_efficiency": 0.9151770103449873,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.012147934070385745,
+  "tokens_per_s": 1317.0963809397706,
+  "scaling_efficiency": 0.9081830903918291,
   "levels": {
    "dgx_h100_nvswitch": {
     "seconds": 0.0011153857644666297,
     "latency_s": 0.0010960000000000002,
     "bandwidth_s": 1.9385764466629693e-05,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 5242880.0,
     "label": "model-only",
     "algorithm": "switch",
     "link_j": 0.00024661797202993064,
-    "switch_j": 4.911364062061993,
-    "switch_j_pro_rata": 2.762642284909871,
-    "nic_j": 0.0
+    "switch_j": 4.537253375289076,
+    "switch_j_pro_rata": 2.5522050236001053,
+    "nic_j": 0.0,
+    "lanes_idle_j": 0.12844672209960256
    }
   },
   "network": {
@@ -1229,6 +1074,7 @@
     "notes": [
      "4 switches per 8 GPUs (sourced)",
      "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
+     "always-on lanes: 36 per GPU per direction at 100 Gb/s, the chips' side",
      "latency terms transferred from the NV4 fit",
      "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)"
     ]
@@ -1244,6 +1090,7 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
+   "network buffers in bf16 (2 bytes per activation)",
    "Megatron TP: one all-reduce after the token mixer and one after the MLP/MoE per layer",
    "compute split ideally (network-only efficiency)"
   ],
@@ -1252,28 +1099,35 @@
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 4,
   "topology": "dgx_h100_nvswitch",
   "strategy": "tp",
   "algorithm": "switch",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 16,
-  "compute_s": 0.006017091672066542,
+  "compute_s": 0.005516274152959558,
   "comm_s": 0.0011153857644666297,
-  "step_s": 0.0071324774365331715,
-  "tokens_per_s": 2243.25981292932,
-  "scaling_efficiency": 0.8436187461661601,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.006631659917426188,
+  "tokens_per_s": 2412.668954563906,
+  "scaling_efficiency": 0.8318089621068021,
   "levels": {
    "dgx_h100_nvswitch": {
     "seconds": 0.0011153857644666297,
     "latency_s": 0.0010960000000000002,
     "bandwidth_s": 1.9385764466629693e-05,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 5242880.0,
     "label": "model-only",
     "algorithm": "switch",
     "link_j": 0.0004932359440598613,
-    "switch_j": 5.327960645090279,
-    "switch_j_pro_rata": 2.996977862863282,
-    "nic_j": 0.0
+    "switch_j": 4.953849958317362,
+    "switch_j_pro_rata": 2.7865406015535163,
+    "nic_j": 0.0,
+    "lanes_idle_j": 0.1401283160360955
    }
   },
   "network": {
@@ -1285,6 +1139,7 @@
     "notes": [
      "4 switches per 8 GPUs (sourced)",
      "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
+     "always-on lanes: 36 per GPU per direction at 100 Gb/s, the chips' side",
      "latency terms transferred from the NV4 fit",
      "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)"
     ]
@@ -1300,6 +1155,7 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
+   "network buffers in bf16 (2 bytes per activation)",
    "Megatron TP: one all-reduce after the token mixer and one after the MLP/MoE per layer",
    "KV heads (2) < TP (4): KV is replicated; the ideal compute split overstates the saving",
    "compute split ideally (network-only efficiency)"
@@ -1309,28 +1165,35 @@
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 8,
   "topology": "dgx_h100_nvswitch",
   "strategy": "tp",
   "algorithm": "switch",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 16,
-  "compute_s": 0.003008545836033271,
+  "compute_s": 0.002758137076479779,
   "comm_s": 0.0011153857644666297,
-  "step_s": 0.004123931600499901,
-  "tokens_per_s": 3879.792768158543,
-  "scaling_efficiency": 0.7295333985822114,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.0038735228409464088,
+  "tokens_per_s": 4130.606855048454,
+  "scaling_efficiency": 0.7120487447044174,
   "levels": {
    "dgx_h100_nvswitch": {
     "seconds": 0.0011153857644666297,
     "latency_s": 0.0010960000000000002,
     "bandwidth_s": 1.9385764466629693e-05,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 5242880.0,
     "label": "model-only",
     "algorithm": "switch",
     "link_j": 0.0009864718881197226,
-    "switch_j": 6.161153811146852,
-    "switch_j_pro_rata": 3.465649018770104,
-    "nic_j": 0.0
+    "switch_j": 5.787043124373935,
+    "switch_j_pro_rata": 3.255211757460338,
+    "nic_j": 0.0,
+    "lanes_idle_j": 0.16349150390908135
    }
   },
   "network": {
@@ -1342,6 +1205,7 @@
     "notes": [
      "4 switches per 8 GPUs (sourced)",
      "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
+     "always-on lanes: 36 per GPU per direction at 100 Gb/s, the chips' side",
      "latency terms transferred from the NV4 fit",
      "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)"
     ]
@@ -1357,6 +1221,7 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
+   "network buffers in bf16 (2 bytes per activation)",
    "Megatron TP: one all-reduce after the token mixer and one after the MLP/MoE per layer",
    "KV heads (2) < TP (8): KV is replicated; the ideal compute split overstates the saving",
    "compute split ideally (network-only efficiency)"
@@ -1366,40 +1231,49 @@
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 16,
   "topology": "dgx_h100_nvswitch",
   "strategy": "tp",
   "algorithm": "switch",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 16,
-  "compute_s": 0.0015042729180166354,
+  "compute_s": 0.0013790685382398895,
   "comm_s": 0.002835634042049529,
-  "step_s": 0.004339906960066165,
-  "tokens_per_s": 3686.714979658474,
-  "scaling_efficiency": 0.34661409377165586,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.004214702580289418,
+  "tokens_per_s": 3796.23465599352,
+  "scaling_efficiency": 0.3272042361160371,
   "levels": {
    "dgx_h100_nvswitch": {
     "seconds": 0.00171782505702457,
     "latency_s": 0.0016732,
     "bandwidth_s": 4.4625057024570206e-05,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 10485760.0,
     "label": "model-only",
     "algorithm": "switch",
     "link_j": 0.00394588755247889,
-    "switch_j": 12.9676419966777,
-    "switch_j_pro_rata": 7.294298623131207,
-    "nic_j": 0.0
+    "switch_j": 12.593531309904781,
+    "switch_j_pro_rata": 7.083861361821439,
+    "nic_j": 0.0,
+    "lanes_idle_j": 0.3548840747915183
    },
    "scale_out": {
     "seconds": 0.0011178089850249586,
     "latency_s": 0.0010960000000000002,
     "bandwidth_s": 2.1808985024958405e-05,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 655360.0,
     "label": "model-only",
     "algorithm": "switch",
     "link_j": 0.0009565646454797395,
-    "switch_j": 3.241910499169425,
-    "switch_j_pro_rata": 0.8104776247923563,
-    "nic_j": 1.72901893289036
+    "switch_j": 3.1483828274761954,
+    "switch_j_pro_rata": 0.7870957068690488,
+    "nic_j": 1.679137507987304,
+    "lanes_idle_j": 0.30663281214873184
    }
   },
   "network": {
@@ -1411,6 +1285,7 @@
     "notes": [
      "4 switches per 8 GPUs (sourced)",
      "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
+     "always-on lanes: 36 per GPU per direction at 100 Gb/s, the chips' side",
      "latency terms transferred from the NV4 fit",
      "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)",
      "2 domains"
@@ -1439,6 +1314,7 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
+   "network buffers in bf16 (2 bytes per activation)",
    "Megatron TP: one all-reduce after the token mixer and one after the MLP/MoE per layer",
    "KV heads (2) < TP (16): KV is replicated; the ideal compute split overstates the saving",
    "compute split ideally (network-only efficiency)"
@@ -1446,194 +1322,53 @@
   "model_label": "Qwen4-35B-A3B"
  },
  {
-  "model": "qwen4_35b_a3b_config",
-  "chip": "a100_hgx4_tp2",
   "gpus": 32,
   "topology": "dgx_h100_nvswitch",
   "strategy": "tp",
   "algorithm": "switch",
-  "rack_tokens_per_step": 16,
-  "compute_s": 0.0007521364590083177,
-  "comm_s": 0.002835634042049529,
-  "step_s": 0.003587770501057847,
-  "tokens_per_s": 4459.594055774312,
-  "scaling_efficiency": 0.2096389551077896,
-  "levels": {
-   "dgx_h100_nvswitch": {
-    "seconds": 0.00171782505702457,
-    "latency_s": 0.0016732,
-    "bandwidth_s": 4.4625057024570206e-05,
-    "bytes_per_gpu": 10485760.0,
-    "label": "model-only",
-    "algorithm": "switch",
-    "link_j": 0.00789177510495778,
-    "switch_j": 21.440516514321693,
-    "switch_j_pro_rata": 12.060290539305951,
-    "nic_j": 0.0
-   },
-   "scale_out": {
-    "seconds": 0.0011178089850249586,
-    "latency_s": 0.0010960000000000002,
-    "bandwidth_s": 2.1808985024958405e-05,
-    "bytes_per_gpu": 655360.0,
-    "label": "model-only",
-    "algorithm": "switch",
-    "link_j": 0.001913129290959479,
-    "switch_j": 2.6800645642902117,
-    "switch_j_pro_rata": 1.3400322821451058,
-    "nic_j": 2.858735535242892
-   }
-  },
-  "network": {
-   "dgx_h100_nvswitch": {
-    "switches": 16,
-    "switch_w": 373.5,
-    "nics": 0,
-    "nic_w": 0.0,
-    "notes": [
-     "4 switches per 8 GPUs (sourced)",
-     "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
-     "latency terms transferred from the NV4 fit",
-     "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)",
-     "4 domains"
-    ]
-   },
-   "scale_out": {
-    "switches": 1,
-    "switch_w": 747.0,
-    "nics": 32,
-    "nic_w": 24.9,
-    "notes": [
-     "one switch",
-     "32 x connectx7_400g at 24.9 W",
-     "latency terms transferred from the NV4 fit",
-     "links: copper fit within 1.48 m (COM reach, data/serdes/reach_crossover.json), optics beyond (5.70 pJ/b: engine + laser + heater + two host links)"
-    ]
-   }
-  },
-  "energy_j_per_step": null,
-  "rack_power_w": null,
-  "j_per_token": null,
-  "tokens_per_s_per_mw": null,
-  "switch_power_pro_rata": {
-   "rack_power_w": null,
-   "j_per_token": null,
-   "tokens_per_s_per_mw": null
-  },
-  "assumptions": [
-   "Megatron TP: one all-reduce after the token mixer and one after the MLP/MoE per layer",
-   "KV heads (2) < TP (32): KV is replicated; the ideal compute split overstates the saving",
-   "compute split ideally (network-only efficiency)"
-  ],
+  "skipped": "tp: 32 chips > 16 attention heads",
   "model_label": "Qwen4-35B-A3B"
  },
  {
-  "model": "qwen4_35b_a3b_config",
-  "chip": "a100_hgx4_tp2",
   "gpus": 72,
   "topology": "dgx_h100_nvswitch",
   "strategy": "tp",
   "algorithm": "switch",
-  "rack_tokens_per_step": 16,
-  "compute_s": 0.0003342828706703634,
-  "comm_s": 0.002835634042049529,
-  "step_s": 0.0031699169127198923,
-  "tokens_per_s": 5047.450908191621,
-  "scaling_efficiency": 0.10545477369737676,
-  "levels": {
-   "dgx_h100_nvswitch": {
-    "seconds": 0.00171782505702457,
-    "latency_s": 0.0016732,
-    "bandwidth_s": 4.4625057024570206e-05,
-    "bytes_per_gpu": 10485760.0,
-    "label": "model-only",
-    "algorithm": "switch",
-    "link_j": 0.017756493986155003,
-    "switch_j": 42.622702808431676,
-    "switch_j_pro_rata": 23.975270329742816,
-    "nic_j": 0.0
-   },
-   "scale_out": {
-    "seconds": 0.0011178089850249586,
-    "latency_s": 0.0010960000000000002,
-    "bandwidth_s": 2.1808985024958405e-05,
-    "bytes_per_gpu": 655360.0,
-    "label": "model-only",
-    "algorithm": "switch",
-    "link_j": 0.008609081809317656,
-    "switch_j": 11.839639669008799,
-    "switch_j_pro_rata": 9.767702726932258,
-    "nic_j": 5.683027041124223
-   }
-  },
-  "network": {
-   "dgx_h100_nvswitch": {
-    "switches": 36,
-    "switch_w": 373.5,
-    "nics": 0,
-    "nic_w": 0.0,
-    "notes": [
-     "4 switches per 8 GPUs (sourced)",
-     "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
-     "latency terms transferred from the NV4 fit",
-     "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)",
-     "9 domains"
-    ]
-   },
-   "scale_out": {
-    "switches": 5,
-    "switch_w": 747.0,
-    "nics": 72,
-    "nic_w": 24.9,
-    "notes": [
-     "3 leaves + 2 spines (oversubscription 1:1)",
-     "72 x connectx7_400g at 24.9 W",
-     "latency terms transferred from the NV4 fit",
-     "links: copper fit within 1.48 m (COM reach, data/serdes/reach_crossover.json), optics beyond (5.70 pJ/b: engine + laser + heater + two host links)"
-    ]
-   }
-  },
-  "energy_j_per_step": null,
-  "rack_power_w": null,
-  "j_per_token": null,
-  "tokens_per_s_per_mw": null,
-  "switch_power_pro_rata": {
-   "rack_power_w": null,
-   "j_per_token": null,
-   "tokens_per_s_per_mw": null
-  },
-  "assumptions": [
-   "Megatron TP: one all-reduce after the token mixer and one after the MLP/MoE per layer",
-   "KV heads (2) < TP (72): KV is replicated; the ideal compute split overstates the saving",
-   "compute split ideally (network-only efficiency)"
-  ],
+  "skipped": "tp: 72 chips > 16 attention heads",
   "model_label": "Qwen4-35B-A3B"
  },
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 1,
   "topology": "dgx_h100_nvswitch",
   "strategy": "tp",
   "algorithm": "auto",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 16,
-  "compute_s": 0.024068366688266167,
+  "compute_s": 0.022065096611838232,
   "comm_s": 0.0,
-  "step_s": 0.024068366688266167,
-  "tokens_per_s": 664.7729863530928,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.022065096611838232,
+  "tokens_per_s": 725.1271218733652,
   "scaling_efficiency": 1.0,
   "levels": {
    "dgx_h100_nvswitch": {
     "seconds": 0.0,
     "latency_s": 0.0,
     "bandwidth_s": 0.0,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 0.0,
     "label": "model-only",
     "algorithm": null,
     "link_j": 0.0,
     "switch_j": 0.0,
     "switch_j_pro_rata": 0.0,
-    "nic_j": 0.0
+    "nic_j": 0.0,
+    "lanes_idle_j": 0.0
    }
   },
   "network": {
@@ -1645,6 +1380,7 @@
     "notes": [
      "4 switches per 8 GPUs (sourced)",
      "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
+     "always-on lanes: 36 per GPU per direction at 100 Gb/s, the chips' side",
      "latency terms transferred from the NV4 fit",
      "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)",
      "one chip: no switches installed"
@@ -1661,6 +1397,7 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
+   "network buffers in bf16 (2 bytes per activation)",
    "Megatron TP: one all-reduce after the token mixer and one after the MLP/MoE per layer",
    "compute split ideally (network-only efficiency)"
   ],
@@ -1669,28 +1406,35 @@
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 2,
   "topology": "dgx_h100_nvswitch",
   "strategy": "tp",
   "algorithm": "auto",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 16,
-  "compute_s": 0.012034183344133084,
+  "compute_s": 0.011032548305919116,
   "comm_s": 0.0011153857644666297,
-  "step_s": 0.013149569108599712,
-  "tokens_per_s": 1216.769908417465,
-  "scaling_efficiency": 0.9151770103449873,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.012147934070385745,
+  "tokens_per_s": 1317.0963809397706,
+  "scaling_efficiency": 0.9081830903918291,
   "levels": {
    "dgx_h100_nvswitch": {
     "seconds": 0.0011153857644666297,
     "latency_s": 0.0010960000000000002,
     "bandwidth_s": 1.9385764466629693e-05,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 5242880.0,
     "label": "model-only",
     "algorithm": "ring",
     "link_j": 0.00024661797202993064,
-    "switch_j": 4.911364062061993,
-    "switch_j_pro_rata": 2.762642284909871,
-    "nic_j": 0.0
+    "switch_j": 4.537253375289076,
+    "switch_j_pro_rata": 2.5522050236001053,
+    "nic_j": 0.0,
+    "lanes_idle_j": 0.12844672209960256
    }
   },
   "network": {
@@ -1702,6 +1446,7 @@
     "notes": [
      "4 switches per 8 GPUs (sourced)",
      "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
+     "always-on lanes: 36 per GPU per direction at 100 Gb/s, the chips' side",
      "latency terms transferred from the NV4 fit",
      "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)"
     ]
@@ -1717,6 +1462,7 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
+   "network buffers in bf16 (2 bytes per activation)",
    "Megatron TP: one all-reduce after the token mixer and one after the MLP/MoE per layer",
    "compute split ideally (network-only efficiency)"
   ],
@@ -1725,28 +1471,35 @@
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 4,
   "topology": "dgx_h100_nvswitch",
   "strategy": "tp",
   "algorithm": "auto",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 16,
-  "compute_s": 0.006017091672066542,
+  "compute_s": 0.005516274152959558,
   "comm_s": 0.0011153857644666297,
-  "step_s": 0.0071324774365331715,
-  "tokens_per_s": 2243.25981292932,
-  "scaling_efficiency": 0.8436187461661601,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.006631659917426188,
+  "tokens_per_s": 2412.668954563906,
+  "scaling_efficiency": 0.8318089621068021,
   "levels": {
    "dgx_h100_nvswitch": {
     "seconds": 0.0011153857644666297,
     "latency_s": 0.0010960000000000002,
     "bandwidth_s": 1.9385764466629693e-05,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 5242880.0,
     "label": "model-only",
     "algorithm": "switch",
     "link_j": 0.0004932359440598613,
-    "switch_j": 5.327960645090279,
-    "switch_j_pro_rata": 2.996977862863282,
-    "nic_j": 0.0
+    "switch_j": 4.953849958317362,
+    "switch_j_pro_rata": 2.7865406015535163,
+    "nic_j": 0.0,
+    "lanes_idle_j": 0.1401283160360955
    }
   },
   "network": {
@@ -1758,6 +1511,7 @@
     "notes": [
      "4 switches per 8 GPUs (sourced)",
      "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
+     "always-on lanes: 36 per GPU per direction at 100 Gb/s, the chips' side",
      "latency terms transferred from the NV4 fit",
      "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)"
     ]
@@ -1773,6 +1527,7 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
+   "network buffers in bf16 (2 bytes per activation)",
    "Megatron TP: one all-reduce after the token mixer and one after the MLP/MoE per layer",
    "KV heads (2) < TP (4): KV is replicated; the ideal compute split overstates the saving",
    "compute split ideally (network-only efficiency)"
@@ -1782,28 +1537,35 @@
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 8,
   "topology": "dgx_h100_nvswitch",
   "strategy": "tp",
   "algorithm": "auto",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 16,
-  "compute_s": 0.003008545836033271,
+  "compute_s": 0.002758137076479779,
   "comm_s": 0.0011153857644666297,
-  "step_s": 0.004123931600499901,
-  "tokens_per_s": 3879.792768158543,
-  "scaling_efficiency": 0.7295333985822114,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.0038735228409464088,
+  "tokens_per_s": 4130.606855048454,
+  "scaling_efficiency": 0.7120487447044174,
   "levels": {
    "dgx_h100_nvswitch": {
     "seconds": 0.0011153857644666297,
     "latency_s": 0.0010960000000000002,
     "bandwidth_s": 1.9385764466629693e-05,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 5242880.0,
     "label": "model-only",
     "algorithm": "switch",
     "link_j": 0.0009864718881197226,
-    "switch_j": 6.161153811146852,
-    "switch_j_pro_rata": 3.465649018770104,
-    "nic_j": 0.0
+    "switch_j": 5.787043124373935,
+    "switch_j_pro_rata": 3.255211757460338,
+    "nic_j": 0.0,
+    "lanes_idle_j": 0.16349150390908135
    }
   },
   "network": {
@@ -1815,6 +1577,7 @@
     "notes": [
      "4 switches per 8 GPUs (sourced)",
      "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
+     "always-on lanes: 36 per GPU per direction at 100 Gb/s, the chips' side",
      "latency terms transferred from the NV4 fit",
      "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)"
     ]
@@ -1830,6 +1593,7 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
+   "network buffers in bf16 (2 bytes per activation)",
    "Megatron TP: one all-reduce after the token mixer and one after the MLP/MoE per layer",
    "KV heads (2) < TP (8): KV is replicated; the ideal compute split overstates the saving",
    "compute split ideally (network-only efficiency)"
@@ -1839,40 +1603,49 @@
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 16,
   "topology": "dgx_h100_nvswitch",
   "strategy": "tp",
   "algorithm": "auto",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 16,
-  "compute_s": 0.0015042729180166354,
+  "compute_s": 0.0013790685382398895,
   "comm_s": 0.002835634042049529,
-  "step_s": 0.004339906960066165,
-  "tokens_per_s": 3686.714979658474,
-  "scaling_efficiency": 0.34661409377165586,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.004214702580289418,
+  "tokens_per_s": 3796.23465599352,
+  "scaling_efficiency": 0.3272042361160371,
   "levels": {
    "dgx_h100_nvswitch": {
     "seconds": 0.00171782505702457,
     "latency_s": 0.0016732,
     "bandwidth_s": 4.4625057024570206e-05,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 10485760.0,
     "label": "model-only",
     "algorithm": "switch",
     "link_j": 0.00394588755247889,
-    "switch_j": 12.9676419966777,
-    "switch_j_pro_rata": 7.294298623131207,
-    "nic_j": 0.0
+    "switch_j": 12.593531309904781,
+    "switch_j_pro_rata": 7.083861361821439,
+    "nic_j": 0.0,
+    "lanes_idle_j": 0.3548840747915183
    },
    "scale_out": {
     "seconds": 0.0011178089850249586,
     "latency_s": 0.0010960000000000002,
     "bandwidth_s": 2.1808985024958405e-05,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 655360.0,
     "label": "model-only",
     "algorithm": "switch",
     "link_j": 0.0009565646454797395,
-    "switch_j": 3.241910499169425,
-    "switch_j_pro_rata": 0.8104776247923563,
-    "nic_j": 1.72901893289036
+    "switch_j": 3.1483828274761954,
+    "switch_j_pro_rata": 0.7870957068690488,
+    "nic_j": 1.679137507987304,
+    "lanes_idle_j": 0.30663281214873184
    }
   },
   "network": {
@@ -1884,6 +1657,7 @@
     "notes": [
      "4 switches per 8 GPUs (sourced)",
      "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
+     "always-on lanes: 36 per GPU per direction at 100 Gb/s, the chips' side",
      "latency terms transferred from the NV4 fit",
      "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)",
      "2 domains"
@@ -1912,6 +1686,7 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
+   "network buffers in bf16 (2 bytes per activation)",
    "Megatron TP: one all-reduce after the token mixer and one after the MLP/MoE per layer",
    "KV heads (2) < TP (16): KV is replicated; the ideal compute split overstates the saving",
    "compute split ideally (network-only efficiency)"
@@ -1919,194 +1694,53 @@
   "model_label": "Qwen4-35B-A3B"
  },
  {
-  "model": "qwen4_35b_a3b_config",
-  "chip": "a100_hgx4_tp2",
   "gpus": 32,
   "topology": "dgx_h100_nvswitch",
   "strategy": "tp",
   "algorithm": "auto",
-  "rack_tokens_per_step": 16,
-  "compute_s": 0.0007521364590083177,
-  "comm_s": 0.002835634042049529,
-  "step_s": 0.003587770501057847,
-  "tokens_per_s": 4459.594055774312,
-  "scaling_efficiency": 0.2096389551077896,
-  "levels": {
-   "dgx_h100_nvswitch": {
-    "seconds": 0.00171782505702457,
-    "latency_s": 0.0016732,
-    "bandwidth_s": 4.4625057024570206e-05,
-    "bytes_per_gpu": 10485760.0,
-    "label": "model-only",
-    "algorithm": "switch",
-    "link_j": 0.00789177510495778,
-    "switch_j": 21.440516514321693,
-    "switch_j_pro_rata": 12.060290539305951,
-    "nic_j": 0.0
-   },
-   "scale_out": {
-    "seconds": 0.0011178089850249586,
-    "latency_s": 0.0010960000000000002,
-    "bandwidth_s": 2.1808985024958405e-05,
-    "bytes_per_gpu": 655360.0,
-    "label": "model-only",
-    "algorithm": "switch",
-    "link_j": 0.001913129290959479,
-    "switch_j": 2.6800645642902117,
-    "switch_j_pro_rata": 1.3400322821451058,
-    "nic_j": 2.858735535242892
-   }
-  },
-  "network": {
-   "dgx_h100_nvswitch": {
-    "switches": 16,
-    "switch_w": 373.5,
-    "nics": 0,
-    "nic_w": 0.0,
-    "notes": [
-     "4 switches per 8 GPUs (sourced)",
-     "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
-     "latency terms transferred from the NV4 fit",
-     "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)",
-     "4 domains"
-    ]
-   },
-   "scale_out": {
-    "switches": 1,
-    "switch_w": 747.0,
-    "nics": 32,
-    "nic_w": 24.9,
-    "notes": [
-     "one switch",
-     "32 x connectx7_400g at 24.9 W",
-     "latency terms transferred from the NV4 fit",
-     "links: copper fit within 1.48 m (COM reach, data/serdes/reach_crossover.json), optics beyond (5.70 pJ/b: engine + laser + heater + two host links)"
-    ]
-   }
-  },
-  "energy_j_per_step": null,
-  "rack_power_w": null,
-  "j_per_token": null,
-  "tokens_per_s_per_mw": null,
-  "switch_power_pro_rata": {
-   "rack_power_w": null,
-   "j_per_token": null,
-   "tokens_per_s_per_mw": null
-  },
-  "assumptions": [
-   "Megatron TP: one all-reduce after the token mixer and one after the MLP/MoE per layer",
-   "KV heads (2) < TP (32): KV is replicated; the ideal compute split overstates the saving",
-   "compute split ideally (network-only efficiency)"
-  ],
+  "skipped": "tp: 32 chips > 16 attention heads",
   "model_label": "Qwen4-35B-A3B"
  },
  {
-  "model": "qwen4_35b_a3b_config",
-  "chip": "a100_hgx4_tp2",
   "gpus": 72,
   "topology": "dgx_h100_nvswitch",
   "strategy": "tp",
   "algorithm": "auto",
-  "rack_tokens_per_step": 16,
-  "compute_s": 0.0003342828706703634,
-  "comm_s": 0.002835634042049529,
-  "step_s": 0.0031699169127198923,
-  "tokens_per_s": 5047.450908191621,
-  "scaling_efficiency": 0.10545477369737676,
-  "levels": {
-   "dgx_h100_nvswitch": {
-    "seconds": 0.00171782505702457,
-    "latency_s": 0.0016732,
-    "bandwidth_s": 4.4625057024570206e-05,
-    "bytes_per_gpu": 10485760.0,
-    "label": "model-only",
-    "algorithm": "switch",
-    "link_j": 0.017756493986155003,
-    "switch_j": 42.622702808431676,
-    "switch_j_pro_rata": 23.975270329742816,
-    "nic_j": 0.0
-   },
-   "scale_out": {
-    "seconds": 0.0011178089850249586,
-    "latency_s": 0.0010960000000000002,
-    "bandwidth_s": 2.1808985024958405e-05,
-    "bytes_per_gpu": 655360.0,
-    "label": "model-only",
-    "algorithm": "switch",
-    "link_j": 0.008609081809317656,
-    "switch_j": 11.839639669008799,
-    "switch_j_pro_rata": 9.767702726932258,
-    "nic_j": 5.683027041124223
-   }
-  },
-  "network": {
-   "dgx_h100_nvswitch": {
-    "switches": 36,
-    "switch_w": 373.5,
-    "nics": 0,
-    "nic_w": 0.0,
-    "notes": [
-     "4 switches per 8 GPUs (sourced)",
-     "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
-     "latency terms transferred from the NV4 fit",
-     "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)",
-     "9 domains"
-    ]
-   },
-   "scale_out": {
-    "switches": 5,
-    "switch_w": 747.0,
-    "nics": 72,
-    "nic_w": 24.9,
-    "notes": [
-     "3 leaves + 2 spines (oversubscription 1:1)",
-     "72 x connectx7_400g at 24.9 W",
-     "latency terms transferred from the NV4 fit",
-     "links: copper fit within 1.48 m (COM reach, data/serdes/reach_crossover.json), optics beyond (5.70 pJ/b: engine + laser + heater + two host links)"
-    ]
-   }
-  },
-  "energy_j_per_step": null,
-  "rack_power_w": null,
-  "j_per_token": null,
-  "tokens_per_s_per_mw": null,
-  "switch_power_pro_rata": {
-   "rack_power_w": null,
-   "j_per_token": null,
-   "tokens_per_s_per_mw": null
-  },
-  "assumptions": [
-   "Megatron TP: one all-reduce after the token mixer and one after the MLP/MoE per layer",
-   "KV heads (2) < TP (72): KV is replicated; the ideal compute split overstates the saving",
-   "compute split ideally (network-only efficiency)"
-  ],
+  "skipped": "tp: 72 chips > 16 attention heads",
   "model_label": "Qwen4-35B-A3B"
  },
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 1,
   "topology": "nvl72",
   "strategy": "tp",
   "algorithm": "ring",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 16,
-  "compute_s": 0.024068366688266167,
+  "compute_s": 0.022065096611838232,
   "comm_s": 0.0,
-  "step_s": 0.024068366688266167,
-  "tokens_per_s": 664.7729863530928,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.022065096611838232,
+  "tokens_per_s": 725.1271218733652,
   "scaling_efficiency": 1.0,
   "levels": {
    "nvl72": {
     "seconds": 0.0,
     "latency_s": 0.0,
     "bandwidth_s": 0.0,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 0.0,
     "label": "model-only",
     "algorithm": null,
     "link_j": 0.0,
     "switch_j": 0.0,
     "switch_j_pro_rata": 0.0,
-    "nic_j": 0.0
+    "nic_j": 0.0,
+    "lanes_idle_j": 0.0
    }
   },
   "network": {
@@ -2118,6 +1752,7 @@
     "notes": [
      "ASSUMPTION Switch count derived as ceil(72 x ports per GPU / 64) using NVLink4-generation switch ports (64 ports, 25 GB/s per direction each); the NVLink5 switch was not read. Model-only. -> 1",
      "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
+     "always-on lanes: 72 per GPU per direction at 100 Gb/s, the chips' side",
      "latency terms transferred from the NV4 fit",
      "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)",
      "one chip: no switches installed"
@@ -2134,6 +1769,7 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
+   "network buffers in bf16 (2 bytes per activation)",
    "Megatron TP: one all-reduce after the token mixer and one after the MLP/MoE per layer",
    "compute split ideally (network-only efficiency)"
   ],
@@ -2142,28 +1778,35 @@
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 2,
   "topology": "nvl72",
   "strategy": "tp",
   "algorithm": "ring",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 16,
-  "compute_s": 0.012034183344133084,
+  "compute_s": 0.011032548305919116,
   "comm_s": 0.001105692882233315,
-  "step_s": 0.013139876226366398,
-  "tokens_per_s": 1217.667482125478,
-  "scaling_efficiency": 0.9158521082554311,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.01213824118815243,
+  "tokens_per_s": 1318.1481362898649,
+  "scaling_efficiency": 0.9089083117484493,
   "levels": {
    "nvl72": {
     "seconds": 0.001105692882233315,
     "latency_s": 0.0010960000000000002,
     "bandwidth_s": 9.692882233314847e-06,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 5242880.0,
     "label": "model-only",
     "algorithm": "ring",
     "link_j": 0.00024661797202993064,
-    "switch_j": 9.815487541095699,
-    "switch_j_pro_rata": 5.521211741866331,
-    "nic_j": 0.0
+    "switch_j": 9.067266167549866,
+    "switch_j_pro_rata": 5.100337219246799,
+    "nic_j": 0.0,
+    "lanes_idle_j": 0.2568115801635646
    }
   },
   "network": {
@@ -2175,6 +1818,7 @@
     "notes": [
      "ASSUMPTION Switch count derived as ceil(72 x ports per GPU / 64) using NVLink4-generation switch ports (64 ports, 25 GB/s per direction each); the NVLink5 switch was not read. Model-only. -> 2",
      "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
+     "always-on lanes: 72 per GPU per direction at 100 Gb/s, the chips' side",
      "latency terms transferred from the NV4 fit",
      "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)"
     ]
@@ -2190,6 +1834,7 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
+   "network buffers in bf16 (2 bytes per activation)",
    "Megatron TP: one all-reduce after the token mixer and one after the MLP/MoE per layer",
    "compute split ideally (network-only efficiency)"
   ],
@@ -2198,28 +1843,35 @@
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 4,
   "topology": "nvl72",
   "strategy": "tp",
   "algorithm": "ring",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 16,
-  "compute_s": 0.006017091672066542,
+  "compute_s": 0.005516274152959558,
   "comm_s": 0.0021921393233499723,
-  "step_s": 0.008209230995416514,
-  "tokens_per_s": 1949.0254335556315,
-  "scaling_efficiency": 0.7329665440558419,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.007708413476309531,
+  "tokens_per_s": 2075.6540952523137,
+  "scaling_efficiency": 0.7156173147578122,
   "levels": {
    "nvl72": {
     "seconds": 0.0021921393233499723,
     "latency_s": 0.0021776,
     "bandwidth_s": 1.4539323349972268e-05,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 7864320.0,
     "label": "model-only",
     "algorithm": "ring",
     "link_j": 0.0007398539160897919,
-    "switch_j": 9.198443330364205,
-    "switch_j_pro_rata": 6.898832497773153,
-    "nic_j": 0.0
+    "switch_j": 8.637277300204829,
+    "switch_j_pro_rata": 6.477957975153622,
+    "nic_j": 0.0,
+    "lanes_idle_j": 0.3259640667984553
    }
   },
   "network": {
@@ -2231,6 +1883,7 @@
     "notes": [
      "ASSUMPTION Switch count derived as ceil(72 x ports per GPU / 64) using NVLink4-generation switch ports (64 ports, 25 GB/s per direction each); the NVLink5 switch was not read. Model-only. -> 3",
      "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
+     "always-on lanes: 72 per GPU per direction at 100 Gb/s, the chips' side",
      "latency terms transferred from the NV4 fit",
      "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)"
     ]
@@ -2246,6 +1899,7 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
+   "network buffers in bf16 (2 bytes per activation)",
    "Megatron TP: one all-reduce after the token mixer and one after the MLP/MoE per layer",
    "KV heads (2) < TP (4): KV is replicated; the ideal compute split overstates the saving",
    "compute split ideally (network-only efficiency)"
@@ -2255,28 +1909,35 @@
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 8,
   "topology": "nvl72",
   "strategy": "tp",
   "algorithm": "ring",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 16,
-  "compute_s": 0.003008545836033271,
+  "compute_s": 0.002758137076479779,
   "comm_s": 0.004357762543908301,
-  "step_s": 0.0073663083799415715,
-  "tokens_per_s": 2172.051341696193,
-  "scaling_efficiency": 0.4084197512319101,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.00711589962038808,
+  "tokens_per_s": 2248.4859053039045,
+  "scaling_efficiency": 0.3876020213350563,
   "levels": {
    "nvl72": {
     "seconds": 0.004357762543908301,
     "latency_s": 0.0043408,
     "bandwidth_s": 1.6962543908300978e-05,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 9175040.0,
     "label": "model-only, extrapolated (measured up to 3 peers)",
     "algorithm": "ring",
     "link_j": 0.0017263258042095144,
-    "switch_j": 13.756580899540884,
-    "switch_j_pro_rata": 12.380922809586796,
-    "nic_j": 0.0
+    "switch_j": 13.28894254107474,
+    "switch_j_pro_rata": 11.960048286967265,
+    "nic_j": 0.0,
+    "lanes_idle_j": 0.6016369363539511
    }
   },
   "network": {
@@ -2288,6 +1949,7 @@
     "notes": [
      "ASSUMPTION Switch count derived as ceil(72 x ports per GPU / 64) using NVLink4-generation switch ports (64 ports, 25 GB/s per direction each); the NVLink5 switch was not read. Model-only. -> 5",
      "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
+     "always-on lanes: 72 per GPU per direction at 100 Gb/s, the chips' side",
      "latency terms transferred from the NV4 fit",
      "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)"
     ]
@@ -2303,6 +1965,7 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
+   "network buffers in bf16 (2 bytes per activation)",
    "Megatron TP: one all-reduce after the token mixer and one after the MLP/MoE per layer",
    "KV heads (2) < TP (8): KV is replicated; the ideal compute split overstates the saving",
    "compute split ideally (network-only efficiency)"
@@ -2312,28 +1975,35 @@
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 16,
   "topology": "nvl72",
   "strategy": "tp",
   "algorithm": "ring",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 16,
-  "compute_s": 0.0015042729180166354,
+  "compute_s": 0.0013790685382398895,
   "comm_s": 0.008685374154187464,
-  "step_s": 0.0101896470722041,
-  "tokens_per_s": 1570.2212143976715,
-  "scaling_efficiency": 0.14762757800710063,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.010064442692427353,
+  "tokens_per_s": 1589.7551895286417,
+  "scaling_efficiency": 0.1370238353364089,
   "levels": {
    "nvl72": {
     "seconds": 0.008685374154187464,
     "latency_s": 0.0086672,
     "bandwidth_s": 1.8174154187465336e-05,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 9830400.0,
     "label": "model-only, extrapolated (measured up to 3 peers)",
     "algorithm": "ring",
     "link_j": 0.003699269580448959,
-    "switch_j": 34.25249863321408,
-    "switch_j_pro_rata": 34.25249863321408,
-    "nic_j": 0.0
+    "switch_j": 33.83162411059455,
+    "switch_j_pro_rata": 33.83162411059455,
+    "nic_j": 0.0,
+    "lanes_idle_j": 1.7024542606078006
    }
   },
   "network": {
@@ -2345,6 +2015,7 @@
     "notes": [
      "ASSUMPTION Switch count derived as ceil(72 x ports per GPU / 64) using NVLink4-generation switch ports (64 ports, 25 GB/s per direction each); the NVLink5 switch was not read. Model-only. -> 9",
      "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
+     "always-on lanes: 72 per GPU per direction at 100 Gb/s, the chips' side",
      "latency terms transferred from the NV4 fit",
      "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)"
     ]
@@ -2360,6 +2031,7 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
+   "network buffers in bf16 (2 bytes per activation)",
    "Megatron TP: one all-reduce after the token mixer and one after the MLP/MoE per layer",
    "KV heads (2) < TP (16): KV is replicated; the ideal compute split overstates the saving",
    "compute split ideally (network-only efficiency)"
@@ -2367,144 +2039,53 @@
   "model_label": "Qwen4-35B-A3B"
  },
  {
-  "model": "qwen4_35b_a3b_config",
-  "chip": "a100_hgx4_tp2",
   "gpus": 32,
   "topology": "nvl72",
   "strategy": "tp",
   "algorithm": "ring",
-  "rack_tokens_per_step": 16,
-  "compute_s": 0.0007521364590083177,
-  "comm_s": 0.017338779959327047,
-  "step_s": 0.018090916418335365,
-  "tokens_per_s": 884.421752332226,
-  "scaling_efficiency": 0.04157536531681824,
-  "levels": {
-   "nvl72": {
-    "seconds": 0.017338779959327047,
-    "latency_s": 0.017320000000000002,
-    "bandwidth_s": 1.8779959327047513e-05,
-    "bytes_per_gpu": 10158080.0,
-    "label": "model-only, extrapolated (measured up to 3 peers)",
-    "algorithm": "ring",
-    "link_j": 0.007645157132927849,
-    "switch_j": 121.62523108046865,
-    "switch_j_pro_rata": 121.62523108046865,
-    "nic_j": 0.0
-   }
-  },
-  "network": {
-   "nvl72": {
-    "switches": 18,
-    "switch_w": 373.5,
-    "nics": 0,
-    "nic_w": 0.0,
-    "notes": [
-     "ASSUMPTION Switch count derived as ceil(72 x ports per GPU / 64) using NVLink4-generation switch ports (64 ports, 25 GB/s per direction each); the NVLink5 switch was not read. Model-only. -> 18",
-     "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
-     "latency terms transferred from the NV4 fit",
-     "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)"
-    ]
-   }
-  },
-  "energy_j_per_step": null,
-  "rack_power_w": null,
-  "j_per_token": null,
-  "tokens_per_s_per_mw": null,
-  "switch_power_pro_rata": {
-   "rack_power_w": null,
-   "j_per_token": null,
-   "tokens_per_s_per_mw": null
-  },
-  "assumptions": [
-   "Megatron TP: one all-reduce after the token mixer and one after the MLP/MoE per layer",
-   "KV heads (2) < TP (32): KV is replicated; the ideal compute split overstates the saving",
-   "compute split ideally (network-only efficiency)"
-  ],
+  "skipped": "tp: 32 chips > 16 attention heads",
   "model_label": "Qwen4-35B-A3B"
  },
  {
-  "model": "qwen4_35b_a3b_config",
-  "chip": "a100_hgx4_tp2",
   "gpus": 72,
   "topology": "nvl72",
   "strategy": "tp",
   "algorithm": "ring",
-  "rack_tokens_per_step": 16,
-  "compute_s": 0.0003342828706703634,
-  "comm_s": 0.03897111651773792,
-  "step_s": 0.03930539938840828,
-  "tokens_per_s": 407.06875515730354,
-  "scaling_efficiency": 0.00850475700213717,
-  "levels": {
-   "nvl72": {
-    "seconds": 0.03897111651773792,
-    "latency_s": 0.038952,
-    "bandwidth_s": 1.9116517737926503e-05,
-    "bytes_per_gpu": 10340124.444444444,
-    "label": "model-only, extrapolated (measured up to 3 peers)",
-    "algorithm": "ring",
-    "link_j": 0.017509876014125073,
-    "switch_j": 601.9032335343902,
-    "switch_j_pro_rata": 594.562950198605,
-    "nic_j": 0.0
-   }
-  },
-  "network": {
-   "nvl72": {
-    "switches": 41,
-    "switch_w": 373.5,
-    "nics": 0,
-    "nic_w": 0.0,
-    "notes": [
-     "ASSUMPTION Switch count derived as ceil(72 x ports per GPU / 64) using NVLink4-generation switch ports (64 ports, 25 GB/s per direction each); the NVLink5 switch was not read. Model-only. -> 41",
-     "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
-     "latency terms transferred from the NV4 fit",
-     "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)"
-    ]
-   }
-  },
-  "energy_j_per_step": null,
-  "rack_power_w": null,
-  "j_per_token": null,
-  "tokens_per_s_per_mw": null,
-  "switch_power_pro_rata": {
-   "rack_power_w": null,
-   "j_per_token": null,
-   "tokens_per_s_per_mw": null
-  },
-  "assumptions": [
-   "Megatron TP: one all-reduce after the token mixer and one after the MLP/MoE per layer",
-   "KV heads (2) < TP (72): KV is replicated; the ideal compute split overstates the saving",
-   "compute split ideally (network-only efficiency)"
-  ],
+  "skipped": "tp: 72 chips > 16 attention heads",
   "model_label": "Qwen4-35B-A3B"
  },
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 1,
   "topology": "nvl72",
   "strategy": "tp",
   "algorithm": "tree",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 16,
-  "compute_s": 0.024068366688266167,
+  "compute_s": 0.022065096611838232,
   "comm_s": 0.0,
-  "step_s": 0.024068366688266167,
-  "tokens_per_s": 664.7729863530928,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.022065096611838232,
+  "tokens_per_s": 725.1271218733652,
   "scaling_efficiency": 1.0,
   "levels": {
    "nvl72": {
     "seconds": 0.0,
     "latency_s": 0.0,
     "bandwidth_s": 0.0,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 0.0,
     "label": "model-only",
     "algorithm": null,
     "link_j": 0.0,
     "switch_j": 0.0,
     "switch_j_pro_rata": 0.0,
-    "nic_j": 0.0
+    "nic_j": 0.0,
+    "lanes_idle_j": 0.0
    }
   },
   "network": {
@@ -2516,6 +2097,7 @@
     "notes": [
      "ASSUMPTION Switch count derived as ceil(72 x ports per GPU / 64) using NVLink4-generation switch ports (64 ports, 25 GB/s per direction each); the NVLink5 switch was not read. Model-only. -> 1",
      "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
+     "always-on lanes: 72 per GPU per direction at 100 Gb/s, the chips' side",
      "latency terms transferred from the NV4 fit",
      "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)",
      "one chip: no switches installed"
@@ -2532,6 +2114,7 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
+   "network buffers in bf16 (2 bytes per activation)",
    "Megatron TP: one all-reduce after the token mixer and one after the MLP/MoE per layer",
    "compute split ideally (network-only efficiency)"
   ],
@@ -2540,28 +2123,35 @@
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 2,
   "topology": "nvl72",
   "strategy": "tp",
   "algorithm": "tree",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 16,
-  "compute_s": 0.012034183344133084,
+  "compute_s": 0.011032548305919116,
   "comm_s": 0.001105692882233315,
-  "step_s": 0.013139876226366398,
-  "tokens_per_s": 1217.667482125478,
-  "scaling_efficiency": 0.9158521082554311,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.01213824118815243,
+  "tokens_per_s": 1318.1481362898649,
+  "scaling_efficiency": 0.9089083117484493,
   "levels": {
    "nvl72": {
     "seconds": 0.001105692882233315,
     "latency_s": 0.0010960000000000002,
     "bandwidth_s": 9.692882233314847e-06,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 5242880.0,
     "label": "model-only",
     "algorithm": "tree",
     "link_j": 0.00024661797202993064,
-    "switch_j": 9.815487541095699,
-    "switch_j_pro_rata": 5.521211741866331,
-    "nic_j": 0.0
+    "switch_j": 9.067266167549866,
+    "switch_j_pro_rata": 5.100337219246799,
+    "nic_j": 0.0,
+    "lanes_idle_j": 0.2568115801635646
    }
   },
   "network": {
@@ -2573,6 +2163,7 @@
     "notes": [
      "ASSUMPTION Switch count derived as ceil(72 x ports per GPU / 64) using NVLink4-generation switch ports (64 ports, 25 GB/s per direction each); the NVLink5 switch was not read. Model-only. -> 2",
      "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
+     "always-on lanes: 72 per GPU per direction at 100 Gb/s, the chips' side",
      "latency terms transferred from the NV4 fit",
      "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)"
     ]
@@ -2588,6 +2179,7 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
+   "network buffers in bf16 (2 bytes per activation)",
    "Megatron TP: one all-reduce after the token mixer and one after the MLP/MoE per layer",
    "compute split ideally (network-only efficiency)"
   ],
@@ -2596,28 +2188,35 @@
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 4,
   "topology": "nvl72",
   "strategy": "tp",
   "algorithm": "tree",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 16,
-  "compute_s": 0.006017091672066542,
+  "compute_s": 0.005516274152959558,
   "comm_s": 0.0016513393233499724,
-  "step_s": 0.007668430995416514,
-  "tokens_per_s": 2086.476361274338,
-  "scaling_efficiency": 0.7846574710867201,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.007167613476309531,
+  "tokens_per_s": 2232.2632286022904,
+  "scaling_efficiency": 0.7696109969088042,
   "levels": {
    "nvl72": {
     "seconds": 0.0016513393233499724,
     "latency_s": 0.0016368,
     "bandwidth_s": 1.4539323349972268e-05,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 7864320.0,
     "label": "model-only",
     "algorithm": "tree",
     "link_j": 0.0007398539160897919,
-    "switch_j": 8.592476930364205,
-    "switch_j_pro_rata": 6.444357697773153,
-    "nic_j": 0.0
+    "switch_j": 8.03131090020483,
+    "switch_j_pro_rata": 6.023483175153622,
+    "nic_j": 0.0,
+    "lanes_idle_j": 0.3030694174175029
    }
   },
   "network": {
@@ -2629,6 +2228,7 @@
     "notes": [
      "ASSUMPTION Switch count derived as ceil(72 x ports per GPU / 64) using NVLink4-generation switch ports (64 ports, 25 GB/s per direction each); the NVLink5 switch was not read. Model-only. -> 3",
      "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
+     "always-on lanes: 72 per GPU per direction at 100 Gb/s, the chips' side",
      "latency terms transferred from the NV4 fit",
      "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)"
     ]
@@ -2644,6 +2244,7 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
+   "network buffers in bf16 (2 bytes per activation)",
    "Megatron TP: one all-reduce after the token mixer and one after the MLP/MoE per layer",
    "KV heads (2) < TP (4): KV is replicated; the ideal compute split overstates the saving",
    "compute split ideally (network-only efficiency)"
@@ -2653,28 +2254,35 @@
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 8,
   "topology": "nvl72",
   "strategy": "tp",
   "algorithm": "tree",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 16,
-  "compute_s": 0.003008545836033271,
+  "compute_s": 0.002758137076479779,
   "comm_s": 0.002194562543908301,
-  "step_s": 0.005203108379941572,
-  "tokens_per_s": 3075.0848976510597,
-  "scaling_efficiency": 0.5782208665173059,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.00495269962038808,
+  "tokens_per_s": 3230.5613556968115,
+  "scaling_efficiency": 0.5568956908118847,
   "levels": {
    "nvl72": {
     "seconds": 0.002194562543908301,
     "latency_s": 0.0021776,
     "bandwidth_s": 1.6962543908300978e-05,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 9175040.0,
     "label": "model-only, extrapolated (measured up to 3 peers)",
     "algorithm": "tree",
     "link_j": 0.0017263258042095144,
-    "switch_j": 9.716804899540886,
-    "switch_j_pro_rata": 8.745124409586797,
-    "nic_j": 0.0
+    "switch_j": 9.24916654107474,
+    "switch_j_pro_rata": 8.324249886967266,
+    "nic_j": 0.0,
+    "lanes_idle_j": 0.41847974130633175
    }
   },
   "network": {
@@ -2686,6 +2294,7 @@
     "notes": [
      "ASSUMPTION Switch count derived as ceil(72 x ports per GPU / 64) using NVLink4-generation switch ports (64 ports, 25 GB/s per direction each); the NVLink5 switch was not read. Model-only. -> 5",
      "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
+     "always-on lanes: 72 per GPU per direction at 100 Gb/s, the chips' side",
      "latency terms transferred from the NV4 fit",
      "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)"
     ]
@@ -2701,6 +2310,7 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
+   "network buffers in bf16 (2 bytes per activation)",
    "Megatron TP: one all-reduce after the token mixer and one after the MLP/MoE per layer",
    "KV heads (2) < TP (8): KV is replicated; the ideal compute split overstates the saving",
    "compute split ideally (network-only efficiency)"
@@ -2710,28 +2320,35 @@
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 16,
   "topology": "nvl72",
   "strategy": "tp",
   "algorithm": "tree",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 16,
-  "compute_s": 0.0015042729180166354,
+  "compute_s": 0.0013790685382398895,
   "comm_s": 0.002736574154187465,
-  "step_s": 0.004240847072204101,
-  "tokens_per_s": 3772.8311649974917,
-  "scaling_efficiency": 0.35471048410968,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.004115642692427354,
+  "tokens_per_s": 3887.606674272154,
+  "scaling_efficiency": 0.3350797533462586,
   "levels": {
    "nvl72": {
     "seconds": 0.002736574154187465,
     "latency_s": 0.0027183999999999997,
     "bandwidth_s": 1.8174154187465336e-05,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 9830400.0,
     "label": "model-only, extrapolated (measured up to 3 peers)",
     "algorithm": "tree",
     "link_j": 0.003699269580448959,
-    "switch_j": 14.255607433214086,
-    "switch_j_pro_rata": 14.255607433214086,
-    "nic_j": 0.0
+    "switch_j": 13.834732910594552,
+    "switch_j_pro_rata": 13.834732910594552,
+    "nic_j": 0.0,
+    "lanes_idle_j": 0.6950896878458945
    }
   },
   "network": {
@@ -2743,6 +2360,7 @@
     "notes": [
      "ASSUMPTION Switch count derived as ceil(72 x ports per GPU / 64) using NVLink4-generation switch ports (64 ports, 25 GB/s per direction each); the NVLink5 switch was not read. Model-only. -> 9",
      "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
+     "always-on lanes: 72 per GPU per direction at 100 Gb/s, the chips' side",
      "latency terms transferred from the NV4 fit",
      "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)"
     ]
@@ -2758,6 +2376,7 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
+   "network buffers in bf16 (2 bytes per activation)",
    "Megatron TP: one all-reduce after the token mixer and one after the MLP/MoE per layer",
    "KV heads (2) < TP (16): KV is replicated; the ideal compute split overstates the saving",
    "compute split ideally (network-only efficiency)"
@@ -2765,144 +2384,53 @@
   "model_label": "Qwen4-35B-A3B"
  },
  {
-  "model": "qwen4_35b_a3b_config",
-  "chip": "a100_hgx4_tp2",
   "gpus": 32,
   "topology": "nvl72",
   "strategy": "tp",
   "algorithm": "tree",
-  "rack_tokens_per_step": 16,
-  "compute_s": 0.0007521364590083177,
-  "comm_s": 0.003277979959327047,
-  "step_s": 0.004030116418335365,
-  "tokens_per_s": 3970.1086368638407,
-  "scaling_efficiency": 0.18662896575056928,
-  "levels": {
-   "nvl72": {
-    "seconds": 0.003277979959327047,
-    "latency_s": 0.0032591999999999994,
-    "bandwidth_s": 1.8779959327047513e-05,
-    "bytes_per_gpu": 10158080.0,
-    "label": "model-only, extrapolated (measured up to 3 peers)",
-    "algorithm": "tree",
-    "link_j": 0.007645157132927849,
-    "switch_j": 27.09447268046866,
-    "switch_j_pro_rata": 27.09447268046866,
-    "nic_j": 0.0
-   }
-  },
-  "network": {
-   "nvl72": {
-    "switches": 18,
-    "switch_w": 373.5,
-    "nics": 0,
-    "nic_w": 0.0,
-    "notes": [
-     "ASSUMPTION Switch count derived as ceil(72 x ports per GPU / 64) using NVLink4-generation switch ports (64 ports, 25 GB/s per direction each); the NVLink5 switch was not read. Model-only. -> 18",
-     "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
-     "latency terms transferred from the NV4 fit",
-     "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)"
-    ]
-   }
-  },
-  "energy_j_per_step": null,
-  "rack_power_w": null,
-  "j_per_token": null,
-  "tokens_per_s_per_mw": null,
-  "switch_power_pro_rata": {
-   "rack_power_w": null,
-   "j_per_token": null,
-   "tokens_per_s_per_mw": null
-  },
-  "assumptions": [
-   "Megatron TP: one all-reduce after the token mixer and one after the MLP/MoE per layer",
-   "KV heads (2) < TP (32): KV is replicated; the ideal compute split overstates the saving",
-   "compute split ideally (network-only efficiency)"
-  ],
+  "skipped": "tp: 32 chips > 16 attention heads",
   "model_label": "Qwen4-35B-A3B"
  },
  {
-  "model": "qwen4_35b_a3b_config",
-  "chip": "a100_hgx4_tp2",
   "gpus": 72,
   "topology": "nvl72",
   "strategy": "tp",
   "algorithm": "tree",
-  "rack_tokens_per_step": 16,
-  "compute_s": 0.0003342828706703634,
-  "comm_s": 0.0043599165177379265,
-  "step_s": 0.0046941993884082895,
-  "tokens_per_s": 3408.461949765045,
-  "scaling_efficiency": 0.07121190282113521,
-  "levels": {
-   "nvl72": {
-    "seconds": 0.0043599165177379265,
-    "latency_s": 0.0043408,
-    "bandwidth_s": 1.9116517737926503e-05,
-    "bytes_per_gpu": 10340124.444444444,
-    "label": "model-only, extrapolated (measured up to 3 peers)",
-    "algorithm": "tree",
-    "link_j": 0.017509876014125073,
-    "switch_j": 71.88462233439034,
-    "switch_j_pro_rata": 71.00798059860509,
-    "nic_j": 0.0
-   }
-  },
-  "network": {
-   "nvl72": {
-    "switches": 41,
-    "switch_w": 373.5,
-    "nics": 0,
-    "nic_w": 0.0,
-    "notes": [
-     "ASSUMPTION Switch count derived as ceil(72 x ports per GPU / 64) using NVLink4-generation switch ports (64 ports, 25 GB/s per direction each); the NVLink5 switch was not read. Model-only. -> 41",
-     "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
-     "latency terms transferred from the NV4 fit",
-     "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)"
-    ]
-   }
-  },
-  "energy_j_per_step": null,
-  "rack_power_w": null,
-  "j_per_token": null,
-  "tokens_per_s_per_mw": null,
-  "switch_power_pro_rata": {
-   "rack_power_w": null,
-   "j_per_token": null,
-   "tokens_per_s_per_mw": null
-  },
-  "assumptions": [
-   "Megatron TP: one all-reduce after the token mixer and one after the MLP/MoE per layer",
-   "KV heads (2) < TP (72): KV is replicated; the ideal compute split overstates the saving",
-   "compute split ideally (network-only efficiency)"
-  ],
+  "skipped": "tp: 72 chips > 16 attention heads",
   "model_label": "Qwen4-35B-A3B"
  },
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 1,
   "topology": "nvl72",
   "strategy": "tp",
   "algorithm": "switch",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 16,
-  "compute_s": 0.024068366688266167,
+  "compute_s": 0.022065096611838232,
   "comm_s": 0.0,
-  "step_s": 0.024068366688266167,
-  "tokens_per_s": 664.7729863530928,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.022065096611838232,
+  "tokens_per_s": 725.1271218733652,
   "scaling_efficiency": 1.0,
   "levels": {
    "nvl72": {
     "seconds": 0.0,
     "latency_s": 0.0,
     "bandwidth_s": 0.0,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 0.0,
     "label": "model-only",
     "algorithm": null,
     "link_j": 0.0,
     "switch_j": 0.0,
     "switch_j_pro_rata": 0.0,
-    "nic_j": 0.0
+    "nic_j": 0.0,
+    "lanes_idle_j": 0.0
    }
   },
   "network": {
@@ -2914,6 +2442,7 @@
     "notes": [
      "ASSUMPTION Switch count derived as ceil(72 x ports per GPU / 64) using NVLink4-generation switch ports (64 ports, 25 GB/s per direction each); the NVLink5 switch was not read. Model-only. -> 1",
      "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
+     "always-on lanes: 72 per GPU per direction at 100 Gb/s, the chips' side",
      "latency terms transferred from the NV4 fit",
      "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)",
      "one chip: no switches installed"
@@ -2930,6 +2459,7 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
+   "network buffers in bf16 (2 bytes per activation)",
    "Megatron TP: one all-reduce after the token mixer and one after the MLP/MoE per layer",
    "compute split ideally (network-only efficiency)"
   ],
@@ -2938,28 +2468,35 @@
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 2,
   "topology": "nvl72",
   "strategy": "tp",
   "algorithm": "switch",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 16,
-  "compute_s": 0.012034183344133084,
+  "compute_s": 0.011032548305919116,
   "comm_s": 0.001105692882233315,
-  "step_s": 0.013139876226366398,
-  "tokens_per_s": 1217.667482125478,
-  "scaling_efficiency": 0.9158521082554311,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.01213824118815243,
+  "tokens_per_s": 1318.1481362898649,
+  "scaling_efficiency": 0.9089083117484493,
   "levels": {
    "nvl72": {
     "seconds": 0.001105692882233315,
     "latency_s": 0.0010960000000000002,
     "bandwidth_s": 9.692882233314847e-06,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 5242880.0,
     "label": "model-only",
     "algorithm": "switch",
     "link_j": 0.00024661797202993064,
-    "switch_j": 9.815487541095699,
-    "switch_j_pro_rata": 5.521211741866331,
-    "nic_j": 0.0
+    "switch_j": 9.067266167549866,
+    "switch_j_pro_rata": 5.100337219246799,
+    "nic_j": 0.0,
+    "lanes_idle_j": 0.2568115801635646
    }
   },
   "network": {
@@ -2971,6 +2508,7 @@
     "notes": [
      "ASSUMPTION Switch count derived as ceil(72 x ports per GPU / 64) using NVLink4-generation switch ports (64 ports, 25 GB/s per direction each); the NVLink5 switch was not read. Model-only. -> 2",
      "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
+     "always-on lanes: 72 per GPU per direction at 100 Gb/s, the chips' side",
      "latency terms transferred from the NV4 fit",
      "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)"
     ]
@@ -2986,6 +2524,7 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
+   "network buffers in bf16 (2 bytes per activation)",
    "Megatron TP: one all-reduce after the token mixer and one after the MLP/MoE per layer",
    "compute split ideally (network-only efficiency)"
   ],
@@ -2994,28 +2533,35 @@
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 4,
   "topology": "nvl72",
   "strategy": "tp",
   "algorithm": "switch",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 16,
-  "compute_s": 0.006017091672066542,
+  "compute_s": 0.005516274152959558,
   "comm_s": 0.001105692882233315,
-  "step_s": 0.007122784554299857,
-  "tokens_per_s": 2246.312502929936,
-  "scaling_efficiency": 0.8447667658899166,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.006621967035192873,
+  "tokens_per_s": 2416.200490725333,
+  "scaling_efficiency": 0.8330265197097722,
   "levels": {
    "nvl72": {
     "seconds": 0.001105692882233315,
     "latency_s": 0.0010960000000000002,
     "bandwidth_s": 9.692882233314847e-06,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 5242880.0,
     "label": "model-only",
     "algorithm": "switch",
     "link_j": 0.0004932359440598613,
-    "switch_j": 7.98108009309299,
-    "switch_j_pro_rata": 5.985810069819742,
-    "nic_j": 0.0
+    "switch_j": 7.419914062933614,
+    "switch_j_pro_rata": 5.564935547200211,
+    "nic_j": 0.0,
+    "lanes_idle_j": 0.28009290400090986
    }
   },
   "network": {
@@ -3027,6 +2573,7 @@
     "notes": [
      "ASSUMPTION Switch count derived as ceil(72 x ports per GPU / 64) using NVLink4-generation switch ports (64 ports, 25 GB/s per direction each); the NVLink5 switch was not read. Model-only. -> 3",
      "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
+     "always-on lanes: 72 per GPU per direction at 100 Gb/s, the chips' side",
      "latency terms transferred from the NV4 fit",
      "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)"
     ]
@@ -3042,6 +2589,7 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
+   "network buffers in bf16 (2 bytes per activation)",
    "Megatron TP: one all-reduce after the token mixer and one after the MLP/MoE per layer",
    "KV heads (2) < TP (4): KV is replicated; the ideal compute split overstates the saving",
    "compute split ideally (network-only efficiency)"
@@ -3051,28 +2599,35 @@
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 8,
   "topology": "nvl72",
   "strategy": "tp",
   "algorithm": "switch",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 16,
-  "compute_s": 0.003008545836033271,
+  "compute_s": 0.002758137076479779,
   "comm_s": 0.001105692882233315,
-  "step_s": 0.004114238718266586,
-  "tokens_per_s": 3888.9333107878415,
-  "scaling_efficiency": 0.7312521324238652,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.003863829958713094,
+  "tokens_per_s": 4140.968979216942,
+  "scaling_efficiency": 0.7138350046331794,
   "levels": {
    "nvl72": {
     "seconds": 0.001105692882233315,
     "latency_s": 0.0010960000000000002,
     "bandwidth_s": 9.692882233314847e-06,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 5242880.0,
     "label": "model-only",
     "algorithm": "switch",
     "link_j": 0.0009864718881197226,
-    "switch_j": 7.68334080636285,
-    "switch_j_pro_rata": 6.915006725726564,
-    "nic_j": 0.0
+    "switch_j": 7.215702447896703,
+    "switch_j_pro_rata": 6.494132203107033,
+    "nic_j": 0.0,
+    "lanes_idle_j": 0.32665555167560045
    }
   },
   "network": {
@@ -3084,6 +2639,7 @@
     "notes": [
      "ASSUMPTION Switch count derived as ceil(72 x ports per GPU / 64) using NVLink4-generation switch ports (64 ports, 25 GB/s per direction each); the NVLink5 switch was not read. Model-only. -> 5",
      "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
+     "always-on lanes: 72 per GPU per direction at 100 Gb/s, the chips' side",
      "latency terms transferred from the NV4 fit",
      "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)"
     ]
@@ -3099,6 +2655,7 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
+   "network buffers in bf16 (2 bytes per activation)",
    "Megatron TP: one all-reduce after the token mixer and one after the MLP/MoE per layer",
    "KV heads (2) < TP (8): KV is replicated; the ideal compute split overstates the saving",
    "compute split ideally (network-only efficiency)"
@@ -3108,28 +2665,35 @@
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 16,
   "topology": "nvl72",
   "strategy": "tp",
   "algorithm": "switch",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 16,
-  "compute_s": 0.0015042729180166354,
+  "compute_s": 0.0013790685382398895,
   "comm_s": 0.001105692882233315,
-  "step_s": 0.00260996580024995,
-  "tokens_per_s": 6130.348527351476,
-  "scaling_efficiency": 0.5763573292311244,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.0024847614204732043,
+  "tokens_per_s": 6439.250009344124,
+  "scaling_efficiency": 0.5550104436092123,
   "levels": {
    "nvl72": {
     "seconds": 0.001105692882233315,
     "latency_s": 0.0010960000000000002,
     "bandwidth_s": 9.692882233314847e-06,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 5242880.0,
     "label": "model-only",
     "algorithm": "switch",
     "link_j": 0.001972943776239445,
-    "switch_j": 8.773400037540208,
-    "switch_j_pro_rata": 8.773400037540208,
-    "nic_j": 0.0
+    "switch_j": 8.352525514920677,
+    "switch_j_pro_rata": 8.352525514920677,
+    "nic_j": 0.0,
+    "lanes_idle_j": 0.41978084702498164
    }
   },
   "network": {
@@ -3141,6 +2705,7 @@
     "notes": [
      "ASSUMPTION Switch count derived as ceil(72 x ports per GPU / 64) using NVLink4-generation switch ports (64 ports, 25 GB/s per direction each); the NVLink5 switch was not read. Model-only. -> 9",
      "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
+     "always-on lanes: 72 per GPU per direction at 100 Gb/s, the chips' side",
      "latency terms transferred from the NV4 fit",
      "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)"
     ]
@@ -3156,6 +2721,7 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
+   "network buffers in bf16 (2 bytes per activation)",
    "Megatron TP: one all-reduce after the token mixer and one after the MLP/MoE per layer",
    "KV heads (2) < TP (16): KV is replicated; the ideal compute split overstates the saving",
    "compute split ideally (network-only efficiency)"
@@ -3163,144 +2729,53 @@
   "model_label": "Qwen4-35B-A3B"
  },
  {
-  "model": "qwen4_35b_a3b_config",
-  "chip": "a100_hgx4_tp2",
   "gpus": 32,
   "topology": "nvl72",
   "strategy": "tp",
   "algorithm": "switch",
-  "rack_tokens_per_step": 16,
-  "compute_s": 0.0007521364590083177,
-  "comm_s": 0.001105692882233315,
-  "step_s": 0.0018578293412416327,
-  "tokens_per_s": 8612.201155842877,
-  "scaling_efficiency": 0.40484690510143767,
-  "levels": {
-   "nvl72": {
-    "seconds": 0.001105692882233315,
-    "latency_s": 0.0010960000000000002,
-    "bandwidth_s": 9.692882233314847e-06,
-    "bytes_per_gpu": 5242880.0,
-    "label": "model-only",
-    "algorithm": "switch",
-    "link_j": 0.00394588755247889,
-    "switch_j": 12.490186661167497,
-    "switch_j_pro_rata": 12.490186661167497,
-    "nic_j": 0.0
-   }
-  },
-  "network": {
-   "nvl72": {
-    "switches": 18,
-    "switch_w": 373.5,
-    "nics": 0,
-    "nic_w": 0.0,
-    "notes": [
-     "ASSUMPTION Switch count derived as ceil(72 x ports per GPU / 64) using NVLink4-generation switch ports (64 ports, 25 GB/s per direction each); the NVLink5 switch was not read. Model-only. -> 18",
-     "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
-     "latency terms transferred from the NV4 fit",
-     "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)"
-    ]
-   }
-  },
-  "energy_j_per_step": null,
-  "rack_power_w": null,
-  "j_per_token": null,
-  "tokens_per_s_per_mw": null,
-  "switch_power_pro_rata": {
-   "rack_power_w": null,
-   "j_per_token": null,
-   "tokens_per_s_per_mw": null
-  },
-  "assumptions": [
-   "Megatron TP: one all-reduce after the token mixer and one after the MLP/MoE per layer",
-   "KV heads (2) < TP (32): KV is replicated; the ideal compute split overstates the saving",
-   "compute split ideally (network-only efficiency)"
-  ],
+  "skipped": "tp: 32 chips > 16 attention heads",
   "model_label": "Qwen4-35B-A3B"
  },
  {
-  "model": "qwen4_35b_a3b_config",
-  "chip": "a100_hgx4_tp2",
   "gpus": 72,
   "topology": "nvl72",
   "strategy": "tp",
   "algorithm": "switch",
-  "rack_tokens_per_step": 16,
-  "compute_s": 0.0003342828706703634,
-  "comm_s": 0.001105692882233315,
-  "step_s": 0.0014399757529036784,
-  "tokens_per_s": 11111.298206054069,
-  "scaling_efficiency": 0.23214479132463836,
-  "levels": {
-   "nvl72": {
-    "seconds": 0.001105692882233315,
-    "latency_s": 0.0010960000000000002,
-    "bandwidth_s": 9.692882233314847e-06,
-    "bytes_per_gpu": 5242880.0,
-    "label": "model-only",
-    "algorithm": "switch",
-    "link_j": 0.008878246993077502,
-    "switch_j": 22.051068692090478,
-    "switch_j_pro_rata": 21.782153220235717,
-    "nic_j": 0.0
-   }
-  },
-  "network": {
-   "nvl72": {
-    "switches": 41,
-    "switch_w": 373.5,
-    "nics": 0,
-    "nic_w": 0.0,
-    "notes": [
-     "ASSUMPTION Switch count derived as ceil(72 x ports per GPU / 64) using NVLink4-generation switch ports (64 ports, 25 GB/s per direction each); the NVLink5 switch was not read. Model-only. -> 41",
-     "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
-     "latency terms transferred from the NV4 fit",
-     "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)"
-    ]
-   }
-  },
-  "energy_j_per_step": null,
-  "rack_power_w": null,
-  "j_per_token": null,
-  "tokens_per_s_per_mw": null,
-  "switch_power_pro_rata": {
-   "rack_power_w": null,
-   "j_per_token": null,
-   "tokens_per_s_per_mw": null
-  },
-  "assumptions": [
-   "Megatron TP: one all-reduce after the token mixer and one after the MLP/MoE per layer",
-   "KV heads (2) < TP (72): KV is replicated; the ideal compute split overstates the saving",
-   "compute split ideally (network-only efficiency)"
-  ],
+  "skipped": "tp: 72 chips > 16 attention heads",
   "model_label": "Qwen4-35B-A3B"
  },
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 1,
   "topology": "nvl72",
   "strategy": "tp",
   "algorithm": "auto",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 16,
-  "compute_s": 0.024068366688266167,
+  "compute_s": 0.022065096611838232,
   "comm_s": 0.0,
-  "step_s": 0.024068366688266167,
-  "tokens_per_s": 664.7729863530928,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.022065096611838232,
+  "tokens_per_s": 725.1271218733652,
   "scaling_efficiency": 1.0,
   "levels": {
    "nvl72": {
     "seconds": 0.0,
     "latency_s": 0.0,
     "bandwidth_s": 0.0,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 0.0,
     "label": "model-only",
     "algorithm": null,
     "link_j": 0.0,
     "switch_j": 0.0,
     "switch_j_pro_rata": 0.0,
-    "nic_j": 0.0
+    "nic_j": 0.0,
+    "lanes_idle_j": 0.0
    }
   },
   "network": {
@@ -3312,6 +2787,7 @@
     "notes": [
      "ASSUMPTION Switch count derived as ceil(72 x ports per GPU / 64) using NVLink4-generation switch ports (64 ports, 25 GB/s per direction each); the NVLink5 switch was not read. Model-only. -> 1",
      "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
+     "always-on lanes: 72 per GPU per direction at 100 Gb/s, the chips' side",
      "latency terms transferred from the NV4 fit",
      "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)",
      "one chip: no switches installed"
@@ -3328,6 +2804,7 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
+   "network buffers in bf16 (2 bytes per activation)",
    "Megatron TP: one all-reduce after the token mixer and one after the MLP/MoE per layer",
    "compute split ideally (network-only efficiency)"
   ],
@@ -3336,28 +2813,35 @@
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 2,
   "topology": "nvl72",
   "strategy": "tp",
   "algorithm": "auto",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 16,
-  "compute_s": 0.012034183344133084,
+  "compute_s": 0.011032548305919116,
   "comm_s": 0.001105692882233315,
-  "step_s": 0.013139876226366398,
-  "tokens_per_s": 1217.667482125478,
-  "scaling_efficiency": 0.9158521082554311,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.01213824118815243,
+  "tokens_per_s": 1318.1481362898649,
+  "scaling_efficiency": 0.9089083117484493,
   "levels": {
    "nvl72": {
     "seconds": 0.001105692882233315,
     "latency_s": 0.0010960000000000002,
     "bandwidth_s": 9.692882233314847e-06,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 5242880.0,
     "label": "model-only",
     "algorithm": "ring",
     "link_j": 0.00024661797202993064,
-    "switch_j": 9.815487541095699,
-    "switch_j_pro_rata": 5.521211741866331,
-    "nic_j": 0.0
+    "switch_j": 9.067266167549866,
+    "switch_j_pro_rata": 5.100337219246799,
+    "nic_j": 0.0,
+    "lanes_idle_j": 0.2568115801635646
    }
   },
   "network": {
@@ -3369,6 +2853,7 @@
     "notes": [
      "ASSUMPTION Switch count derived as ceil(72 x ports per GPU / 64) using NVLink4-generation switch ports (64 ports, 25 GB/s per direction each); the NVLink5 switch was not read. Model-only. -> 2",
      "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
+     "always-on lanes: 72 per GPU per direction at 100 Gb/s, the chips' side",
      "latency terms transferred from the NV4 fit",
      "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)"
     ]
@@ -3384,6 +2869,7 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
+   "network buffers in bf16 (2 bytes per activation)",
    "Megatron TP: one all-reduce after the token mixer and one after the MLP/MoE per layer",
    "compute split ideally (network-only efficiency)"
   ],
@@ -3392,28 +2878,35 @@
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 4,
   "topology": "nvl72",
   "strategy": "tp",
   "algorithm": "auto",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 16,
-  "compute_s": 0.006017091672066542,
+  "compute_s": 0.005516274152959558,
   "comm_s": 0.001105692882233315,
-  "step_s": 0.007122784554299857,
-  "tokens_per_s": 2246.312502929936,
-  "scaling_efficiency": 0.8447667658899166,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.006621967035192873,
+  "tokens_per_s": 2416.200490725333,
+  "scaling_efficiency": 0.8330265197097722,
   "levels": {
    "nvl72": {
     "seconds": 0.001105692882233315,
     "latency_s": 0.0010960000000000002,
     "bandwidth_s": 9.692882233314847e-06,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 5242880.0,
     "label": "model-only",
     "algorithm": "switch",
     "link_j": 0.0004932359440598613,
-    "switch_j": 7.98108009309299,
-    "switch_j_pro_rata": 5.985810069819742,
-    "nic_j": 0.0
+    "switch_j": 7.419914062933614,
+    "switch_j_pro_rata": 5.564935547200211,
+    "nic_j": 0.0,
+    "lanes_idle_j": 0.28009290400090986
    }
   },
   "network": {
@@ -3425,6 +2918,7 @@
     "notes": [
      "ASSUMPTION Switch count derived as ceil(72 x ports per GPU / 64) using NVLink4-generation switch ports (64 ports, 25 GB/s per direction each); the NVLink5 switch was not read. Model-only. -> 3",
      "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
+     "always-on lanes: 72 per GPU per direction at 100 Gb/s, the chips' side",
      "latency terms transferred from the NV4 fit",
      "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)"
     ]
@@ -3440,6 +2934,7 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
+   "network buffers in bf16 (2 bytes per activation)",
    "Megatron TP: one all-reduce after the token mixer and one after the MLP/MoE per layer",
    "KV heads (2) < TP (4): KV is replicated; the ideal compute split overstates the saving",
    "compute split ideally (network-only efficiency)"
@@ -3449,28 +2944,35 @@
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 8,
   "topology": "nvl72",
   "strategy": "tp",
   "algorithm": "auto",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 16,
-  "compute_s": 0.003008545836033271,
+  "compute_s": 0.002758137076479779,
   "comm_s": 0.001105692882233315,
-  "step_s": 0.004114238718266586,
-  "tokens_per_s": 3888.9333107878415,
-  "scaling_efficiency": 0.7312521324238652,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.003863829958713094,
+  "tokens_per_s": 4140.968979216942,
+  "scaling_efficiency": 0.7138350046331794,
   "levels": {
    "nvl72": {
     "seconds": 0.001105692882233315,
     "latency_s": 0.0010960000000000002,
     "bandwidth_s": 9.692882233314847e-06,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 5242880.0,
     "label": "model-only",
     "algorithm": "switch",
     "link_j": 0.0009864718881197226,
-    "switch_j": 7.68334080636285,
-    "switch_j_pro_rata": 6.915006725726564,
-    "nic_j": 0.0
+    "switch_j": 7.215702447896703,
+    "switch_j_pro_rata": 6.494132203107033,
+    "nic_j": 0.0,
+    "lanes_idle_j": 0.32665555167560045
    }
   },
   "network": {
@@ -3482,6 +2984,7 @@
     "notes": [
      "ASSUMPTION Switch count derived as ceil(72 x ports per GPU / 64) using NVLink4-generation switch ports (64 ports, 25 GB/s per direction each); the NVLink5 switch was not read. Model-only. -> 5",
      "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
+     "always-on lanes: 72 per GPU per direction at 100 Gb/s, the chips' side",
      "latency terms transferred from the NV4 fit",
      "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)"
     ]
@@ -3497,6 +3000,7 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
+   "network buffers in bf16 (2 bytes per activation)",
    "Megatron TP: one all-reduce after the token mixer and one after the MLP/MoE per layer",
    "KV heads (2) < TP (8): KV is replicated; the ideal compute split overstates the saving",
    "compute split ideally (network-only efficiency)"
@@ -3506,28 +3010,35 @@
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 16,
   "topology": "nvl72",
   "strategy": "tp",
   "algorithm": "auto",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 16,
-  "compute_s": 0.0015042729180166354,
+  "compute_s": 0.0013790685382398895,
   "comm_s": 0.001105692882233315,
-  "step_s": 0.00260996580024995,
-  "tokens_per_s": 6130.348527351476,
-  "scaling_efficiency": 0.5763573292311244,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.0024847614204732043,
+  "tokens_per_s": 6439.250009344124,
+  "scaling_efficiency": 0.5550104436092123,
   "levels": {
    "nvl72": {
     "seconds": 0.001105692882233315,
     "latency_s": 0.0010960000000000002,
     "bandwidth_s": 9.692882233314847e-06,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 5242880.0,
     "label": "model-only",
     "algorithm": "switch",
     "link_j": 0.001972943776239445,
-    "switch_j": 8.773400037540208,
-    "switch_j_pro_rata": 8.773400037540208,
-    "nic_j": 0.0
+    "switch_j": 8.352525514920677,
+    "switch_j_pro_rata": 8.352525514920677,
+    "nic_j": 0.0,
+    "lanes_idle_j": 0.41978084702498164
    }
   },
   "network": {
@@ -3539,6 +3050,7 @@
     "notes": [
      "ASSUMPTION Switch count derived as ceil(72 x ports per GPU / 64) using NVLink4-generation switch ports (64 ports, 25 GB/s per direction each); the NVLink5 switch was not read. Model-only. -> 9",
      "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
+     "always-on lanes: 72 per GPU per direction at 100 Gb/s, the chips' side",
      "latency terms transferred from the NV4 fit",
      "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)"
     ]
@@ -3554,6 +3066,7 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
+   "network buffers in bf16 (2 bytes per activation)",
    "Megatron TP: one all-reduce after the token mixer and one after the MLP/MoE per layer",
    "KV heads (2) < TP (16): KV is replicated; the ideal compute split overstates the saving",
    "compute split ideally (network-only efficiency)"
@@ -3561,144 +3074,53 @@
   "model_label": "Qwen4-35B-A3B"
  },
  {
-  "model": "qwen4_35b_a3b_config",
-  "chip": "a100_hgx4_tp2",
   "gpus": 32,
   "topology": "nvl72",
   "strategy": "tp",
   "algorithm": "auto",
-  "rack_tokens_per_step": 16,
-  "compute_s": 0.0007521364590083177,
-  "comm_s": 0.001105692882233315,
-  "step_s": 0.0018578293412416327,
-  "tokens_per_s": 8612.201155842877,
-  "scaling_efficiency": 0.40484690510143767,
-  "levels": {
-   "nvl72": {
-    "seconds": 0.001105692882233315,
-    "latency_s": 0.0010960000000000002,
-    "bandwidth_s": 9.692882233314847e-06,
-    "bytes_per_gpu": 5242880.0,
-    "label": "model-only",
-    "algorithm": "switch",
-    "link_j": 0.00394588755247889,
-    "switch_j": 12.490186661167497,
-    "switch_j_pro_rata": 12.490186661167497,
-    "nic_j": 0.0
-   }
-  },
-  "network": {
-   "nvl72": {
-    "switches": 18,
-    "switch_w": 373.5,
-    "nics": 0,
-    "nic_w": 0.0,
-    "notes": [
-     "ASSUMPTION Switch count derived as ceil(72 x ports per GPU / 64) using NVLink4-generation switch ports (64 ports, 25 GB/s per direction each); the NVLink5 switch was not read. Model-only. -> 18",
-     "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
-     "latency terms transferred from the NV4 fit",
-     "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)"
-    ]
-   }
-  },
-  "energy_j_per_step": null,
-  "rack_power_w": null,
-  "j_per_token": null,
-  "tokens_per_s_per_mw": null,
-  "switch_power_pro_rata": {
-   "rack_power_w": null,
-   "j_per_token": null,
-   "tokens_per_s_per_mw": null
-  },
-  "assumptions": [
-   "Megatron TP: one all-reduce after the token mixer and one after the MLP/MoE per layer",
-   "KV heads (2) < TP (32): KV is replicated; the ideal compute split overstates the saving",
-   "compute split ideally (network-only efficiency)"
-  ],
+  "skipped": "tp: 32 chips > 16 attention heads",
   "model_label": "Qwen4-35B-A3B"
  },
  {
-  "model": "qwen4_35b_a3b_config",
-  "chip": "a100_hgx4_tp2",
   "gpus": 72,
   "topology": "nvl72",
   "strategy": "tp",
   "algorithm": "auto",
-  "rack_tokens_per_step": 16,
-  "compute_s": 0.0003342828706703634,
-  "comm_s": 0.001105692882233315,
-  "step_s": 0.0014399757529036784,
-  "tokens_per_s": 11111.298206054069,
-  "scaling_efficiency": 0.23214479132463836,
-  "levels": {
-   "nvl72": {
-    "seconds": 0.001105692882233315,
-    "latency_s": 0.0010960000000000002,
-    "bandwidth_s": 9.692882233314847e-06,
-    "bytes_per_gpu": 5242880.0,
-    "label": "model-only",
-    "algorithm": "switch",
-    "link_j": 0.008878246993077502,
-    "switch_j": 22.051068692090478,
-    "switch_j_pro_rata": 21.782153220235717,
-    "nic_j": 0.0
-   }
-  },
-  "network": {
-   "nvl72": {
-    "switches": 41,
-    "switch_w": 373.5,
-    "nics": 0,
-    "nic_w": 0.0,
-    "notes": [
-     "ASSUMPTION Switch count derived as ceil(72 x ports per GPU / 64) using NVLink4-generation switch ports (64 ports, 25 GB/s per direction each); the NVLink5 switch was not read. Model-only. -> 41",
-     "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
-     "latency terms transferred from the NV4 fit",
-     "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)"
-    ]
-   }
-  },
-  "energy_j_per_step": null,
-  "rack_power_w": null,
-  "j_per_token": null,
-  "tokens_per_s_per_mw": null,
-  "switch_power_pro_rata": {
-   "rack_power_w": null,
-   "j_per_token": null,
-   "tokens_per_s_per_mw": null
-  },
-  "assumptions": [
-   "Megatron TP: one all-reduce after the token mixer and one after the MLP/MoE per layer",
-   "KV heads (2) < TP (72): KV is replicated; the ideal compute split overstates the saving",
-   "compute split ideally (network-only efficiency)"
-  ],
+  "skipped": "tp: 72 chips > 16 attention heads",
   "model_label": "Qwen4-35B-A3B"
  },
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 1,
   "topology": "dgx_h100_nvswitch",
   "strategy": "ep",
   "algorithm": "ring",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 16,
-  "compute_s": 0.024068366688266167,
+  "compute_s": 0.022065096611838232,
   "comm_s": 0.0,
-  "step_s": 0.024068366688266167,
-  "tokens_per_s": 664.7729863530928,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.022065096611838232,
+  "tokens_per_s": 725.1271218733652,
   "scaling_efficiency": 1.0,
   "levels": {
    "dgx_h100_nvswitch": {
     "seconds": 0.0,
     "latency_s": 0.0,
     "bandwidth_s": 0.0,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 0.0,
     "label": "model-only",
     "algorithm": null,
     "link_j": 0.0,
     "switch_j": 0.0,
     "switch_j_pro_rata": 0.0,
-    "nic_j": 0.0
+    "nic_j": 0.0,
+    "lanes_idle_j": 0.0
    }
   },
   "network": {
@@ -3710,6 +3132,7 @@
     "notes": [
      "4 switches per 8 GPUs (sourced)",
      "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
+     "always-on lanes: 36 per GPU per direction at 100 Gb/s, the chips' side",
      "latency terms transferred from the NV4 fit",
      "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)",
      "one chip: no switches installed"
@@ -3726,6 +3149,7 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
+   "network buffers in bf16 (2 bytes per activation)",
    "EP with data-parallel attention: dispatch and combine all-to-all per MoE layer, uniform routing",
    "per-chip compute kept at the one-chip step (upper bound: each chip reads only its share of the experts, which would make EP faster than this)",
    "compute split ideally (network-only efficiency)"
@@ -3735,28 +3159,35 @@
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 2,
   "topology": "dgx_h100_nvswitch",
   "strategy": "ep",
   "algorithm": "ring",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 32,
-  "compute_s": 0.024068366688266167,
+  "compute_s": 0.022065096611838232,
   "comm_s": 0.00123357005005005,
-  "step_s": 0.025301936738316218,
-  "tokens_per_s": 1264.725318498663,
-  "scaling_efficiency": 0.9512460226737512,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.023298666661888283,
+  "tokens_per_s": 1373.4691544536008,
+  "scaling_efficiency": 0.9470540495749521,
   "levels": {
    "dgx_h100_nvswitch": {
     "seconds": 0.00123357005005005,
     "latency_s": 0.0011496,
     "bandwidth_s": 8.397005005005004e-05,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 20971520.0,
     "label": "model-only",
     "algorithm": "direct",
     "link_j": 0.0009864718881197226,
-    "switch_j": 9.450273371761106,
-    "switch_j_pro_rata": 5.315778771615623,
-    "nic_j": 0.0
+    "switch_j": 8.702051998215273,
+    "switch_j_pro_rata": 4.894904248996092,
+    "nic_j": 0.0,
+    "lanes_idle_j": 0.24609274975657688
    }
   },
   "network": {
@@ -3768,6 +3199,7 @@
     "notes": [
      "4 switches per 8 GPUs (sourced)",
      "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
+     "always-on lanes: 36 per GPU per direction at 100 Gb/s, the chips' side",
      "latency terms transferred from the NV4 fit",
      "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)"
     ]
@@ -3783,6 +3215,7 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
+   "network buffers in bf16 (2 bytes per activation)",
    "EP with data-parallel attention: dispatch and combine all-to-all per MoE layer, uniform routing",
    "per-chip compute kept at the one-chip step (upper bound: each chip reads only its share of the experts, which would make EP faster than this)",
    "compute split ideally (network-only efficiency)"
@@ -3792,28 +3225,35 @@
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 4,
   "topology": "dgx_h100_nvswitch",
   "strategy": "ep",
   "algorithm": "ring",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 64,
-  "compute_s": 0.024068366688266167,
+  "compute_s": 0.022065096611838232,
   "comm_s": 0.002147555075075075,
-  "step_s": 0.02621592176334124,
-  "tokens_per_s": 2441.2645329714755,
-  "scaling_efficiency": 0.9180820306658801,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.024212651686913306,
+  "tokens_per_s": 2643.246218033664,
+  "scaling_efficiency": 0.9113044245279502,
   "levels": {
    "dgx_h100_nvswitch": {
     "seconds": 0.002147555075075075,
     "latency_s": 0.0020216,
     "bandwidth_s": 0.00012595507507507506,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 31457280.0,
     "label": "model-only",
     "algorithm": "direct",
     "link_j": 0.0029594156643591675,
-    "switch_j": 19.583293557215907,
-    "switch_j_pro_rata": 11.015602625933948,
-    "nic_j": 0.0
+    "switch_j": 18.08685081012424,
+    "switch_j_pro_rata": 10.173853580694885,
+    "nic_j": 0.0,
+    "lanes_idle_j": 0.511038941349594
    }
   },
   "network": {
@@ -3825,6 +3265,7 @@
     "notes": [
      "4 switches per 8 GPUs (sourced)",
      "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
+     "always-on lanes: 36 per GPU per direction at 100 Gb/s, the chips' side",
      "latency terms transferred from the NV4 fit",
      "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)"
     ]
@@ -3840,6 +3281,7 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
+   "network buffers in bf16 (2 bytes per activation)",
    "EP with data-parallel attention: dispatch and combine all-to-all per MoE layer, uniform routing",
    "per-chip compute kept at the one-chip step (upper bound: each chip reads only its share of the experts, which would make EP faster than this)",
    "compute split ideally (network-only efficiency)"
@@ -3849,28 +3291,35 @@
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 8,
   "topology": "dgx_h100_nvswitch",
   "strategy": "ep",
   "algorithm": "ring",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 128,
-  "compute_s": 0.024068366688266167,
+  "compute_s": 0.022065096611838232,
   "comm_s": 0.0039125475875875886,
-  "step_s": 0.027980914275853756,
-  "tokens_per_s": 4574.546733466037,
-  "scaling_efficiency": 0.860170845419303,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.02597764419942582,
+  "tokens_per_s": 4927.313616945649,
+  "scaling_efficiency": 0.8493878983963424,
   "levels": {
    "dgx_h100_nvswitch": {
     "seconds": 0.0039125475875875886,
     "latency_s": 0.003765600000000001,
     "bandwidth_s": 0.00014694758758758756,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 36700160.0,
     "label": "model-only, extrapolated (measured up to 3 peers)",
     "algorithm": "direct",
     "link_j": 0.006905303216838058,
-    "switch_j": 41.80348592812551,
-    "switch_j_pro_rata": 23.5144608345706,
-    "nic_j": 0.0
+    "switch_j": 38.81060043394218,
+    "switch_j_pro_rata": 21.830962744092474,
+    "nic_j": 0.0,
+    "lanes_idle_j": 1.0963052176389674
    }
   },
   "network": {
@@ -3882,6 +3331,7 @@
     "notes": [
      "4 switches per 8 GPUs (sourced)",
      "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
+     "always-on lanes: 36 per GPU per direction at 100 Gb/s, the chips' side",
      "latency terms transferred from the NV4 fit",
      "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)"
     ]
@@ -3897,6 +3347,7 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
+   "network buffers in bf16 (2 bytes per activation)",
    "EP with data-parallel attention: dispatch and combine all-to-all per MoE layer, uniform routing",
    "per-chip compute kept at the one-chip step (upper bound: each chip reads only its share of the experts, which would make EP faster than this)",
    "compute split ideally (network-only efficiency)"
@@ -3906,40 +3357,49 @@
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 16,
   "topology": "dgx_h100_nvswitch",
   "strategy": "ep",
   "algorithm": "ring",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 256,
-  "compute_s": 0.024068366688266167,
+  "compute_s": 0.022065096611838232,
   "comm_s": 0.008009330450450452,
-  "step_s": 0.03207769713871662,
-  "tokens_per_s": 7980.622763939537,
-  "scaling_efficiency": 0.7503146682938322,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.030074427062288682,
+  "tokens_per_s": 8512.215360571468,
+  "scaling_efficiency": 0.7336830246554018,
   "levels": {
    "dgx_h100_nvswitch": {
-    "seconds": 0.008009330450450452,
-    "latency_s": 0.007253600000000001,
-    "bandwidth_s": 0.0007557304504504504,
+    "seconds": 0.0038390737937937943,
+    "latency_s": 0.003765600000000001,
+    "bandwidth_s": 7.347379379379378e-05,
+    "overlapped_s": 7.347379379379378e-05,
     "bytes_per_gpu": 18350080.0,
     "label": "model-only, extrapolated (measured up to 3 peers)",
     "algorithm": "direct",
     "link_j": 0.006905303216838058,
-    "switch_j": 95.84815905048525,
-    "switch_j_pro_rata": 53.914589465897954,
-    "nic_j": 0.0
+    "switch_j": 89.86238806211858,
+    "switch_j_pro_rata": 50.547593284941705,
+    "nic_j": 0.0,
+    "lanes_idle_j": 2.542935894708616
    },
    "scale_out": {
-    "seconds": 0.0,
-    "latency_s": 0.0,
-    "bandwidth_s": 0.0,
+    "seconds": 0.004243730450450451,
+    "latency_s": 0.003488,
+    "bandwidth_s": 0.0007557304504504504,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 20971520.0,
     "label": "model-only, extrapolated (measured up to 3 peers)",
     "algorithm": "direct",
     "link_j": 0.030610068655351663,
-    "switch_j": 23.962039762621313,
-    "switch_j_pro_rata": 5.990509940655328,
-    "nic_j": 12.7797545400647
+    "switch_j": 22.465597015529646,
+    "switch_j_pro_rata": 5.6163992538824115,
+    "nic_j": 11.98165174161581,
+    "lanes_idle_j": 2.164224347607806
    }
   },
   "network": {
@@ -3951,6 +3411,7 @@
     "notes": [
      "4 switches per 8 GPUs (sourced)",
      "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
+     "always-on lanes: 36 per GPU per direction at 100 Gb/s, the chips' side",
      "latency terms transferred from the NV4 fit",
      "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)",
      "2 domains"
@@ -3979,6 +3440,7 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
+   "network buffers in bf16 (2 bytes per activation)",
    "EP with data-parallel attention: dispatch and combine all-to-all per MoE layer, uniform routing",
    "per-chip compute kept at the one-chip step (upper bound: each chip reads only its share of the experts, which would make EP faster than this)",
    "compute split ideally (network-only efficiency)"
@@ -3988,40 +3450,49 @@
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 32,
   "topology": "dgx_h100_nvswitch",
   "strategy": "ep",
   "algorithm": "ring",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 512,
-  "compute_s": 0.024068366688266167,
-  "comm_s": 0.015363195675675675,
-  "step_s": 0.03943156236394184,
-  "tokens_per_s": 12984.522278736742,
-  "scaling_efficiency": 0.6103832880402291,
+  "compute_s": 0.022065096611838232,
+  "comm_s": 0.015363195675675676,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.03742829228751391,
+  "tokens_per_s": 13679.491334174585,
+  "scaling_efficiency": 0.5895298786901682,
   "levels": {
    "dgx_h100_nvswitch": {
-    "seconds": 0.015363195675675675,
-    "latency_s": 0.0142296,
-    "bandwidth_s": 0.0011335956756756756,
+    "seconds": 0.0038023368968968974,
+    "latency_s": 0.003765600000000001,
+    "bandwidth_s": 3.673689689689689e-05,
+    "overlapped_s": 3.673689689689689e-05,
     "bytes_per_gpu": 9175040.0,
     "label": "model-only, extrapolated (measured up to 3 peers)",
     "algorithm": "direct",
     "link_j": 0.006905303216838058,
-    "switch_j": 235.64301668691644,
-    "switch_j_pro_rata": 132.5491968863905,
-    "nic_j": 0.0
+    "switch_j": 223.67147471018313,
+    "switch_j_pro_rata": 125.815204524478,
+    "nic_j": 0.0,
+    "lanes_idle_j": 6.334621526279425
    },
    "scale_out": {
-    "seconds": 0.0,
-    "latency_s": 0.0,
-    "bandwidth_s": 0.0,
+    "seconds": 0.011597595675675676,
+    "latency_s": 0.010464000000000001,
+    "bandwidth_s": 0.0011335956756756756,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 31457280.0,
     "label": "model-only, extrapolated (measured up to 3 peers)",
     "algorithm": "direct",
     "link_j": 0.09183020596605498,
-    "switch_j": 29.455377085864555,
-    "switch_j_pro_rata": 14.727688542932277,
-    "nic_j": 31.419068891588854
+    "switch_j": 27.95893433877289,
+    "switch_j_pro_rata": 13.979467169386446,
+    "nic_j": 29.822863294691082,
+    "lanes_idle_j": 5.371210129562175
    }
   },
   "network": {
@@ -4033,6 +3504,7 @@
     "notes": [
      "4 switches per 8 GPUs (sourced)",
      "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
+     "always-on lanes: 36 per GPU per direction at 100 Gb/s, the chips' side",
      "latency terms transferred from the NV4 fit",
      "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)",
      "4 domains"
@@ -4061,6 +3533,7 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
+   "network buffers in bf16 (2 bytes per activation)",
    "EP with data-parallel attention: dispatch and combine all-to-all per MoE layer, uniform routing",
    "per-chip compute kept at the one-chip step (upper bound: each chip reads only its share of the experts, which would make EP faster than this)",
    "compute split ideally (network-only efficiency)"
@@ -4070,40 +3543,49 @@
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 72,
   "topology": "dgx_h100_nvswitch",
   "strategy": "ep",
   "algorithm": "ring",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 1152,
-  "compute_s": 0.024068366688266167,
+  "compute_s": 0.022065096611838232,
   "comm_s": 0.0330131208008008,
-  "step_s": 0.05708148748906697,
-  "tokens_per_s": 20181.674491587957,
-  "scaling_efficiency": 0.4216492552489294,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.05507821741263903,
+  "tokens_per_s": 20915.709587501024,
+  "scaling_efficiency": 0.40061384787618165,
   "levels": {
    "dgx_h100_nvswitch": {
-    "seconds": 0.0330131208008008,
-    "latency_s": 0.0316696,
-    "bandwidth_s": 0.0013435208008008006,
+    "seconds": 0.0037819275097319546,
+    "latency_s": 0.003765600000000001,
+    "bandwidth_s": 1.6327509731954174e-05,
+    "overlapped_s": 1.6327509731954174e-05,
     "bytes_per_gpu": 4077795.5555555555,
     "label": "model-only, extrapolated (measured up to 3 peers)",
     "algorithm": "direct",
     "link_j": 0.006905303216838058,
-    "switch_j": 767.5176807779944,
-    "switch_j_pro_rata": 431.72869543762187,
-    "nic_j": 0.0
+    "switch_j": 740.5817113303444,
+    "switch_j_pro_rata": 416.57721262331876,
+    "nic_j": 0.0,
+    "lanes_idle_j": 20.982065628184763
    },
    "scale_out": {
-    "seconds": 0.0,
-    "latency_s": 0.0,
-    "bandwidth_s": 0.0,
+    "seconds": 0.029247520800800803,
+    "latency_s": 0.027904,
+    "bandwidth_s": 0.0013435208008008006,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 37282702.222222224,
     "label": "model-only, extrapolated (measured up to 3 peers)",
     "algorithm": "direct",
     "link_j": 0.4897610984856266,
-    "switch_j": 213.19935577166513,
-    "switch_j_pro_rata": 175.88946851162373,
-    "nic_j": 102.33569077039925
+    "switch_j": 205.71714203620678,
+    "switch_j_pro_rata": 169.7166421798706,
+    "nic_j": 98.74422817737926,
+    "lanes_idle_j": 41.71617860536105
    }
   },
   "network": {
@@ -4115,6 +3597,7 @@
     "notes": [
      "4 switches per 8 GPUs (sourced)",
      "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
+     "always-on lanes: 36 per GPU per direction at 100 Gb/s, the chips' side",
      "latency terms transferred from the NV4 fit",
      "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)",
      "9 domains"
@@ -4143,6 +3626,7 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
+   "network buffers in bf16 (2 bytes per activation)",
    "EP with data-parallel attention: dispatch and combine all-to-all per MoE layer, uniform routing",
    "per-chip compute kept at the one-chip step (upper bound: each chip reads only its share of the experts, which would make EP faster than this)",
    "compute split ideally (network-only efficiency)"
@@ -4152,28 +3636,35 @@
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 1,
   "topology": "nvl72",
   "strategy": "ep",
   "algorithm": "ring",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 16,
-  "compute_s": 0.024068366688266167,
+  "compute_s": 0.022065096611838232,
   "comm_s": 0.0,
-  "step_s": 0.024068366688266167,
-  "tokens_per_s": 664.7729863530928,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.022065096611838232,
+  "tokens_per_s": 725.1271218733652,
   "scaling_efficiency": 1.0,
   "levels": {
    "nvl72": {
     "seconds": 0.0,
     "latency_s": 0.0,
     "bandwidth_s": 0.0,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 0.0,
     "label": "model-only",
     "algorithm": null,
     "link_j": 0.0,
     "switch_j": 0.0,
     "switch_j_pro_rata": 0.0,
-    "nic_j": 0.0
+    "nic_j": 0.0,
+    "lanes_idle_j": 0.0
    }
   },
   "network": {
@@ -4185,6 +3676,7 @@
     "notes": [
      "ASSUMPTION Switch count derived as ceil(72 x ports per GPU / 64) using NVLink4-generation switch ports (64 ports, 25 GB/s per direction each); the NVLink5 switch was not read. Model-only. -> 1",
      "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
+     "always-on lanes: 72 per GPU per direction at 100 Gb/s, the chips' side",
      "latency terms transferred from the NV4 fit",
      "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)",
      "one chip: no switches installed"
@@ -4201,6 +3693,7 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
+   "network buffers in bf16 (2 bytes per activation)",
    "EP with data-parallel attention: dispatch and combine all-to-all per MoE layer, uniform routing",
    "per-chip compute kept at the one-chip step (upper bound: each chip reads only its share of the experts, which would make EP faster than this)",
    "compute split ideally (network-only efficiency)"
@@ -4210,28 +3703,35 @@
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 2,
   "topology": "nvl72",
   "strategy": "ep",
   "algorithm": "ring",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 32,
-  "compute_s": 0.024068366688266167,
+  "compute_s": 0.022065096611838232,
   "comm_s": 0.001191585025025025,
-  "step_s": 0.025259951713291193,
-  "tokens_per_s": 1266.8274414460718,
-  "scaling_efficiency": 0.9528271059838155,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.023256681636863258,
+  "tokens_per_s": 1375.9486628254845,
+  "scaling_efficiency": 0.9487637555679357,
   "levels": {
    "nvl72": {
     "seconds": 0.001191585025025025,
     "latency_s": 0.0011496,
     "bandwidth_s": 4.198502502502502e-05,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 20971520.0,
     "label": "model-only",
     "algorithm": "direct",
     "link_j": 0.0009864718881197226,
-    "switch_j": 18.86918392982852,
-    "switch_j_pro_rata": 10.613915960528542,
-    "nic_j": 0.0
+    "switch_j": 17.372741182736853,
+    "switch_j_pro_rata": 9.77216691528948,
+    "nic_j": 0.0,
+    "lanes_idle_j": 0.4917900220444931
    }
   },
   "network": {
@@ -4243,6 +3743,7 @@
     "notes": [
      "ASSUMPTION Switch count derived as ceil(72 x ports per GPU / 64) using NVLink4-generation switch ports (64 ports, 25 GB/s per direction each); the NVLink5 switch was not read. Model-only. -> 2",
      "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
+     "always-on lanes: 72 per GPU per direction at 100 Gb/s, the chips' side",
      "latency terms transferred from the NV4 fit",
      "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)"
     ]
@@ -4258,6 +3759,7 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
+   "network buffers in bf16 (2 bytes per activation)",
    "EP with data-parallel attention: dispatch and combine all-to-all per MoE layer, uniform routing",
    "per-chip compute kept at the one-chip step (upper bound: each chip reads only its share of the experts, which would make EP faster than this)",
    "compute split ideally (network-only efficiency)"
@@ -4267,28 +3769,35 @@
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 4,
   "topology": "nvl72",
   "strategy": "ep",
   "algorithm": "ring",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 64,
-  "compute_s": 0.024068366688266167,
+  "compute_s": 0.022065096611838232,
   "comm_s": 0.0020845775375375377,
-  "step_s": 0.026152944225803706,
-  "tokens_per_s": 2447.14321444752,
-  "scaling_efficiency": 0.9202928160003951,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.02414967414937577,
+  "tokens_per_s": 2650.139277413575,
+  "scaling_efficiency": 0.913680924858714,
   "levels": {
    "nvl72": {
     "seconds": 0.0020845775375375377,
     "latency_s": 0.0020216,
     "bandwidth_s": 6.297753753753753e-05,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 31457280.0,
     "label": "model-only",
     "algorithm": "direct",
     "link_j": 0.0029594156643591675,
-    "switch_j": 29.304374005013052,
-    "switch_j_pro_rata": 21.97828050375979,
-    "nic_j": 0.0
+    "switch_j": 27.05970988437555,
+    "switch_j_pro_rata": 20.294782413281663,
+    "nic_j": 0.0,
+    "lanes_idle_j": 1.0208914502932063
    }
   },
   "network": {
@@ -4300,6 +3809,7 @@
     "notes": [
      "ASSUMPTION Switch count derived as ceil(72 x ports per GPU / 64) using NVLink4-generation switch ports (64 ports, 25 GB/s per direction each); the NVLink5 switch was not read. Model-only. -> 3",
      "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
+     "always-on lanes: 72 per GPU per direction at 100 Gb/s, the chips' side",
      "latency terms transferred from the NV4 fit",
      "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)"
     ]
@@ -4315,6 +3825,7 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
+   "network buffers in bf16 (2 bytes per activation)",
    "EP with data-parallel attention: dispatch and combine all-to-all per MoE layer, uniform routing",
    "per-chip compute kept at the one-chip step (upper bound: each chip reads only its share of the experts, which would make EP faster than this)",
    "compute split ideally (network-only efficiency)"
@@ -4324,28 +3835,35 @@
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 8,
   "topology": "nvl72",
   "strategy": "ep",
   "algorithm": "ring",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 128,
-  "compute_s": 0.024068366688266167,
+  "compute_s": 0.022065096611838232,
   "comm_s": 0.0038390737937937943,
-  "step_s": 0.02790744048205996,
-  "tokens_per_s": 4586.59045003728,
-  "scaling_efficiency": 0.8624354750031016,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.025904170405632025,
+  "tokens_per_s": 4941.2892980417755,
+  "scaling_efficiency": 0.8517970761588601,
   "levels": {
    "nvl72": {
     "seconds": 0.0038390737937937943,
     "latency_s": 0.003765600000000001,
     "bandwidth_s": 7.347379379379378e-05,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 36700160.0,
     "label": "model-only, extrapolated (measured up to 3 peers)",
     "algorithm": "direct",
     "link_j": 0.006905303216838058,
-    "switch_j": 52.11714510024697,
-    "switch_j_pro_rata": 46.90543059022228,
-    "nic_j": 0.0
+    "switch_j": 48.37603823251781,
+    "switch_j_pro_rata": 43.538434409266024,
+    "nic_j": 0.0,
+    "lanes_idle_j": 2.1898420929973104
    }
   },
   "network": {
@@ -4357,6 +3875,7 @@
     "notes": [
      "ASSUMPTION Switch count derived as ceil(72 x ports per GPU / 64) using NVLink4-generation switch ports (64 ports, 25 GB/s per direction each); the NVLink5 switch was not read. Model-only. -> 5",
      "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
+     "always-on lanes: 72 per GPU per direction at 100 Gb/s, the chips' side",
      "latency terms transferred from the NV4 fit",
      "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)"
     ]
@@ -4372,6 +3891,7 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
+   "network buffers in bf16 (2 bytes per activation)",
    "EP with data-parallel attention: dispatch and combine all-to-all per MoE layer, uniform routing",
    "per-chip compute kept at the one-chip step (upper bound: each chip reads only its share of the experts, which would make EP faster than this)",
    "compute split ideally (network-only efficiency)"
@@ -4381,28 +3901,35 @@
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 16,
   "topology": "nvl72",
   "strategy": "ep",
   "algorithm": "ring",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 256,
-  "compute_s": 0.024068366688266167,
+  "compute_s": 0.022065096611838232,
   "comm_s": 0.007332321921921923,
-  "step_s": 0.03140068861018809,
-  "tokens_per_s": 8152.687451476452,
-  "scaling_efficiency": 0.7664916838943806,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.029397418533760156,
+  "tokens_per_s": 8708.247620654452,
+  "scaling_efficiency": 0.7505793948029332,
   "levels": {
    "nvl72": {
     "seconds": 0.007332321921921923,
     "latency_s": 0.007253600000000001,
     "bandwidth_s": 7.872192192192191e-05,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 39321600.0,
     "label": "model-only, extrapolated (measured up to 3 peers)",
     "algorithm": "direct",
     "link_j": 0.014797078321795836,
-    "switch_j": 105.55341476314727,
-    "switch_j_pro_rata": 105.55341476314727,
-    "nic_j": 0.0
+    "switch_j": 98.81942240123476,
+    "switch_j_pro_rata": 98.81942240123476,
+    "nic_j": 0.0,
+    "lanes_idle_j": 4.970734523232232
    }
   },
   "network": {
@@ -4414,6 +3941,7 @@
     "notes": [
      "ASSUMPTION Switch count derived as ceil(72 x ports per GPU / 64) using NVLink4-generation switch ports (64 ports, 25 GB/s per direction each); the NVLink5 switch was not read. Model-only. -> 9",
      "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
+     "always-on lanes: 72 per GPU per direction at 100 Gb/s, the chips' side",
      "latency terms transferred from the NV4 fit",
      "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)"
     ]
@@ -4429,6 +3957,7 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
+   "network buffers in bf16 (2 bytes per activation)",
    "EP with data-parallel attention: dispatch and combine all-to-all per MoE layer, uniform routing",
    "per-chip compute kept at the one-chip step (upper bound: each chip reads only its share of the experts, which would make EP faster than this)",
    "compute split ideally (network-only efficiency)"
@@ -4438,28 +3967,35 @@
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 32,
   "topology": "nvl72",
   "strategy": "ep",
   "algorithm": "ring",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 512,
-  "compute_s": 0.024068366688266167,
+  "compute_s": 0.022065096611838232,
   "comm_s": 0.014310945985985986,
-  "step_s": 0.03837931267425215,
-  "tokens_per_s": 13340.520304405807,
-  "scaling_efficiency": 0.6271182314427718,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.03637604259782422,
+  "tokens_per_s": 14075.197944446672,
+  "scaling_efficiency": 0.6065832079589115,
   "levels": {
    "nvl72": {
     "seconds": 0.014310945985985986,
     "latency_s": 0.0142296,
     "bandwidth_s": 8.134598598598599e-05,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 40632320.0,
     "label": "model-only, extrapolated (measured up to 3 peers)",
     "algorithm": "direct",
     "link_j": 0.030580628531711396,
-    "switch_j": 258.02411910899724,
-    "switch_j_pro_rata": 258.02411910899724,
-    "nic_j": 0.0
+    "switch_j": 244.55613438517221,
+    "switch_j_pro_rata": 244.55613438517221,
+    "nic_j": 0.0,
+    "lanes_idle_j": 12.304483963008924
    }
   },
   "network": {
@@ -4471,6 +4007,7 @@
     "notes": [
      "ASSUMPTION Switch count derived as ceil(72 x ports per GPU / 64) using NVLink4-generation switch ports (64 ports, 25 GB/s per direction each); the NVLink5 switch was not read. Model-only. -> 18",
      "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
+     "always-on lanes: 72 per GPU per direction at 100 Gb/s, the chips' side",
      "latency terms transferred from the NV4 fit",
      "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)"
     ]
@@ -4486,6 +4023,7 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
+   "network buffers in bf16 (2 bytes per activation)",
    "EP with data-parallel attention: dispatch and combine all-to-all per MoE layer, uniform routing",
    "per-chip compute kept at the one-chip step (upper bound: each chip reads only its share of the experts, which would make EP faster than this)",
    "compute split ideally (network-only efficiency)"
@@ -4495,28 +4033,35 @@
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 72,
   "topology": "nvl72",
   "strategy": "ep",
   "algorithm": "ring",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 1152,
-  "compute_s": 0.024068366688266167,
+  "compute_s": 0.022065096611838232,
   "comm_s": 0.03175240379935491,
-  "step_s": 0.055820770487621074,
-  "tokens_per_s": 20637.47938154078,
-  "scaling_efficiency": 0.431172240691368,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.05381750041119314,
+  "tokens_per_s": 21405.676428636274,
+  "scaling_efficiency": 0.4099985403121595,
   "levels": {
    "nvl72": {
     "seconds": 0.03175240379935491,
     "latency_s": 0.0316696,
     "bandwidth_s": 8.280379935491047e-05,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 41360497.777777776,
     "label": "model-only, extrapolated (measured up to 3 peers)",
     "algorithm": "direct",
     "link_j": 0.07003950405650029,
-    "switch_j": 854.8113688621853,
-    "switch_j_pro_rata": 844.386839973622,
-    "nic_j": 0.0
+    "switch_j": 824.1342925468061,
+    "switch_j_pro_rata": 814.0838743450158,
+    "nic_j": 0.0,
+    "lanes_idle_j": 40.97531760840727
    }
   },
   "network": {
@@ -4528,6 +4073,7 @@
     "notes": [
      "ASSUMPTION Switch count derived as ceil(72 x ports per GPU / 64) using NVLink4-generation switch ports (64 ports, 25 GB/s per direction each); the NVLink5 switch was not read. Model-only. -> 41",
      "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
+     "always-on lanes: 72 per GPU per direction at 100 Gb/s, the chips' side",
      "latency terms transferred from the NV4 fit",
      "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)"
     ]
@@ -4543,6 +4089,7 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
+   "network buffers in bf16 (2 bytes per activation)",
    "EP with data-parallel attention: dispatch and combine all-to-all per MoE layer, uniform routing",
    "per-chip compute kept at the one-chip step (upper bound: each chip reads only its share of the experts, which would make EP faster than this)",
    "compute split ideally (network-only efficiency)"
@@ -4552,28 +4099,35 @@
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 1,
   "topology": "dgx_h100_nvswitch",
   "strategy": "pp",
   "algorithm": "ring",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 16,
-  "compute_s": 0.024068366688266167,
+  "compute_s": 0.022065096611838232,
   "comm_s": 0.0,
-  "step_s": 0.024068366688266167,
-  "tokens_per_s": 664.7729863530928,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.022065096611838232,
+  "tokens_per_s": 725.1271218733652,
   "scaling_efficiency": 1.0,
   "levels": {
    "dgx_h100_nvswitch": {
     "seconds": 0.0,
     "latency_s": 0.0,
     "bandwidth_s": 0.0,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 0.0,
     "label": "model-only",
     "algorithm": null,
     "link_j": 0.0,
     "switch_j": 0.0,
     "switch_j_pro_rata": 0.0,
-    "nic_j": 0.0
+    "nic_j": 0.0,
+    "lanes_idle_j": 0.0
    }
   },
   "network": {
@@ -4585,6 +4139,7 @@
     "notes": [
      "4 switches per 8 GPUs (sourced)",
      "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
+     "always-on lanes: 36 per GPU per direction at 100 Gb/s, the chips' side",
      "latency terms transferred from the NV4 fit",
      "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)",
      "one chip: no switches installed"
@@ -4601,7 +4156,8 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
-   "1 stages, 1 microbatches of 16 tokens in flight; steady state, no bubble",
+   "network buffers in bf16 (2 bytes per activation)",
+   "1 stages, 1 microbatches of 16 tokens in flight; steady state, no bubble; stages in order, so one hop per domain boundary crosses the scale-out network",
    "compute split ideally (network-only efficiency)"
   ],
   "model_label": "Qwen4-35B-A3B"
@@ -4609,28 +4165,35 @@
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 2,
   "topology": "dgx_h100_nvswitch",
   "strategy": "pp",
   "algorithm": "ring",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 32,
-  "compute_s": 0.024068366688266167,
-  "comm_s": 2.9264812812812814e-05,
-  "step_s": 0.024097631501078978,
-  "tokens_per_s": 1327.9313362629514,
-  "scaling_efficiency": 0.998785573063,
+  "compute_s": 0.022065096611838232,
+  "comm_s": 3.083925125125125e-05,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.022095935863089482,
+  "tokens_per_s": 1448.2301269463278,
+  "scaling_efficiency": 0.9986043021014209,
   "levels": {
    "dgx_h100_nvswitch": {
-    "seconds": 2.9264812812812814e-05,
+    "seconds": 3.083925125125125e-05,
     "latency_s": 2.874e-05,
-    "bandwidth_s": 5.248128128128127e-07,
-    "bytes_per_gpu": 131072.0,
+    "bandwidth_s": 2.099251251251251e-06,
+    "overlapped_s": 0.0,
+    "bytes_per_gpu": 524288.0,
     "label": "model-only",
     "algorithm": "direct",
-    "link_j": 6.1654493007482655e-06,
-    "switch_j": 9.000465365652998,
-    "switch_j_pro_rata": 5.062761768179811,
-    "nic_j": 0.0
+    "link_j": 2.4661797202993062e-05,
+    "switch_j": 8.252832044863922,
+    "switch_j_pro_rata": 4.642218025235956,
+    "nic_j": 0.0,
+    "lanes_idle_j": 0.2338443186619782
    }
   },
   "network": {
@@ -4642,6 +4205,7 @@
     "notes": [
      "4 switches per 8 GPUs (sourced)",
      "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
+     "always-on lanes: 36 per GPU per direction at 100 Gb/s, the chips' side",
      "latency terms transferred from the NV4 fit",
      "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)"
     ]
@@ -4657,7 +4221,9 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
-   "2 stages, 2 microbatches of 16 tokens in flight; steady state, no bubble",
+   "network buffers in bf16 (2 bytes per activation)",
+   "each stage boundary sends 4 hidden vectors per token (residual streams, saved block residuals)",
+   "2 stages, 2 microbatches of 16 tokens in flight; steady state, no bubble; stages in order, so one hop per domain boundary crosses the scale-out network",
    "compute split ideally (network-only efficiency)"
   ],
   "model_label": "Qwen4-35B-A3B"
@@ -4665,28 +4231,35 @@
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 4,
   "topology": "dgx_h100_nvswitch",
   "strategy": "pp",
   "algorithm": "ring",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 64,
-  "compute_s": 0.024068366688266167,
-  "comm_s": 5.852962562562563e-05,
-  "step_s": 0.024126896313891793,
-  "tokens_per_s": 2652.641233557673,
-  "scaling_efficiency": 0.997574092213762,
+  "compute_s": 0.022065096611838232,
+  "comm_s": 6.16785025025025e-05,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.022126775114340736,
+  "tokens_per_s": 2892.4233047643947,
+  "scaling_efficiency": 0.997212494718106,
   "levels": {
    "dgx_h100_nvswitch": {
-    "seconds": 5.852962562562563e-05,
+    "seconds": 6.16785025025025e-05,
     "latency_s": 5.748e-05,
-    "bandwidth_s": 1.0496256256256255e-06,
-    "bytes_per_gpu": 262144.0,
+    "bandwidth_s": 4.198502502502502e-06,
+    "overlapped_s": 0.0,
+    "bytes_per_gpu": 1048576.0,
     "label": "model-only",
     "algorithm": "direct",
-    "link_j": 2.4661797202993062e-05,
-    "switch_j": 18.02279154647717,
-    "switch_j_pro_rata": 10.137820244893408,
-    "nic_j": 0.0
+    "link_j": 9.864718881197225e-05,
+    "switch_j": 16.52870101041253,
+    "switch_j_pro_rata": 9.297394318357048,
+    "nic_j": 0.0,
+    "lanes_idle_j": 0.4683167619954744
    }
   },
   "network": {
@@ -4698,6 +4271,7 @@
     "notes": [
      "4 switches per 8 GPUs (sourced)",
      "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
+     "always-on lanes: 36 per GPU per direction at 100 Gb/s, the chips' side",
      "latency terms transferred from the NV4 fit",
      "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)"
     ]
@@ -4713,7 +4287,9 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
-   "4 stages, 4 microbatches of 16 tokens in flight; steady state, no bubble",
+   "network buffers in bf16 (2 bytes per activation)",
+   "each stage boundary sends 4 hidden vectors per token (residual streams, saved block residuals)",
+   "4 stages, 4 microbatches of 16 tokens in flight; steady state, no bubble; stages in order, so one hop per domain boundary crosses the scale-out network",
    "compute split ideally (network-only efficiency)"
   ],
   "model_label": "Qwen4-35B-A3B"
@@ -4721,28 +4297,35 @@
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 8,
   "topology": "dgx_h100_nvswitch",
   "strategy": "pp",
   "algorithm": "ring",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 128,
-  "compute_s": 0.024068366688266167,
-  "comm_s": 0.00011705925125125125,
-  "step_s": 0.02418542593951742,
-  "tokens_per_s": 5292.443487251398,
-  "scaling_efficiency": 0.9951599260007249,
+  "compute_s": 0.022065096611838232,
+  "comm_s": 0.000123357005005005,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.022188453616843237,
+  "tokens_per_s": 5768.766143433957,
+  "scaling_efficiency": 0.994440486609154,
   "levels": {
    "dgx_h100_nvswitch": {
-    "seconds": 0.00011705925125125125,
+    "seconds": 0.000123357005005005,
     "latency_s": 0.00011496,
-    "bandwidth_s": 2.099251251251251e-06,
-    "bytes_per_gpu": 524288.0,
+    "bandwidth_s": 8.397005005005004e-06,
+    "overlapped_s": 0.0,
+    "bytes_per_gpu": 2097152.0,
     "label": "model-only",
     "algorithm": "direct",
-    "link_j": 9.864718881197225e-05,
-    "switch_j": 36.133026353639025,
-    "switch_j_pro_rata": 20.32482732392195,
-    "nic_j": 0.0
+    "link_j": 0.000394588755247889,
+    "switch_j": 33.14954970356379,
+    "switch_j_pro_rata": 18.646621708254635,
+    "nic_j": 0.0,
+    "lanes_idle_j": 0.9391460226770201
    }
   },
   "network": {
@@ -4754,6 +4337,7 @@
     "notes": [
      "4 switches per 8 GPUs (sourced)",
      "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
+     "always-on lanes: 36 per GPU per direction at 100 Gb/s, the chips' side",
      "latency terms transferred from the NV4 fit",
      "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)"
     ]
@@ -4769,7 +4353,9 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
-   "8 stages, 8 microbatches of 16 tokens in flight; steady state, no bubble",
+   "network buffers in bf16 (2 bytes per activation)",
+   "each stage boundary sends 4 hidden vectors per token (residual streams, saved block residuals)",
+   "8 stages, 8 microbatches of 16 tokens in flight; steady state, no bubble; stages in order, so one hop per domain boundary crosses the scale-out network",
    "compute split ideally (network-only efficiency)"
   ],
   "model_label": "Qwen4-35B-A3B"
@@ -4777,40 +4363,49 @@
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 16,
   "topology": "dgx_h100_nvswitch",
   "strategy": "pp",
   "algorithm": "ring",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 256,
-  "compute_s": 0.024068366688266167,
-  "comm_s": 0.0002341185025025025,
-  "step_s": 0.02430248519076867,
-  "tokens_per_s": 10533.90210879511,
-  "scaling_efficiency": 0.9903664789561756,
+  "compute_s": 0.022065096611838232,
+  "comm_s": 0.000255111015015015,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.022320207626853248,
+  "tokens_per_s": 11469.427358373165,
+  "scaling_efficiency": 0.9885704013475174,
   "levels": {
    "dgx_h100_nvswitch": {
-    "seconds": 0.0002341185025025025,
-    "latency_s": 0.00022992,
-    "bandwidth_s": 4.198502502502502e-06,
-    "bytes_per_gpu": 1048576.0,
+    "seconds": 0.00023129438438438437,
+    "latency_s": 0.00021555,
+    "bandwidth_s": 1.5744384384384382e-05,
+    "overlapped_s": 0.0,
+    "bytes_per_gpu": 3932160.0,
     "label": "model-only",
     "algorithm": "direct",
-    "link_j": 0.000394588755247889,
-    "switch_j": 72.61582575001678,
-    "switch_j_pro_rata": 40.84640198438444,
-    "nic_j": 0.0
+    "link_j": 0.0014797078321795837,
+    "switch_j": 66.69278038903751,
+    "switch_j_pro_rata": 37.514688968833596,
+    "nic_j": 0.0,
+    "lanes_idle_j": 1.8891023344229088
    },
    "scale_out": {
-    "seconds": 0.0,
-    "latency_s": 0.0,
-    "bandwidth_s": 0.0,
-    "bytes_per_gpu": 0.0,
+    "seconds": 2.381663063063063e-05,
+    "latency_s": 1.437e-05,
+    "bandwidth_s": 9.44663063063063e-06,
+    "overlapped_s": 0.0,
+    "bytes_per_gpu": 262144.0,
     "label": "model-only",
-    "algorithm": null,
-    "link_j": 0.0,
-    "switch_j": 18.153956437504196,
-    "switch_j_pro_rata": 4.538489109376049,
-    "nic_j": 9.682110100002237
+    "algorithm": "direct",
+    "link_j": 0.0003826258581918958,
+    "switch_j": 16.673195097259377,
+    "switch_j_pro_rata": 4.168298774314844,
+    "nic_j": 8.892370718538334,
+    "lanes_idle_j": 1.628548152310681
    }
   },
   "network": {
@@ -4822,6 +4417,7 @@
     "notes": [
      "4 switches per 8 GPUs (sourced)",
      "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
+     "always-on lanes: 36 per GPU per direction at 100 Gb/s, the chips' side",
      "latency terms transferred from the NV4 fit",
      "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)",
      "2 domains"
@@ -4850,7 +4446,9 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
-   "16 stages, 16 microbatches of 16 tokens in flight; steady state, no bubble",
+   "network buffers in bf16 (2 bytes per activation)",
+   "each stage boundary sends 4 hidden vectors per token (residual streams, saved block residuals)",
+   "16 stages, 16 microbatches of 16 tokens in flight; steady state, no bubble; stages in order, so one hop per domain boundary crosses the scale-out network",
    "compute split ideally (network-only efficiency)"
   ],
   "model_label": "Qwen4-35B-A3B"
@@ -4858,40 +4456,49 @@
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 32,
   "topology": "dgx_h100_nvswitch",
   "strategy": "pp",
   "algorithm": "ring",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 512,
-  "compute_s": 0.024068366688266167,
-  "comm_s": 0.000468237005005005,
-  "step_s": 0.024536603693271174,
-  "tokens_per_s": 20866.783618484613,
-  "scaling_efficiency": 0.9809167963562367,
+  "compute_s": 0.022065096611838232,
+  "comm_s": 0.000518619035035035,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.022583715646873267,
+  "tokens_per_s": 22671.202914781952,
+  "scaling_efficiency": 0.9770357082446334,
   "levels": {
    "dgx_h100_nvswitch": {
-    "seconds": 0.000468237005005005,
-    "latency_s": 0.00045984,
-    "bandwidth_s": 8.397005005005004e-06,
-    "bytes_per_gpu": 2097152.0,
+    "seconds": 0.00044716914314314315,
+    "latency_s": 0.00041673,
+    "bandwidth_s": 3.043914314314314e-05,
+    "overlapped_s": 0.0,
+    "bytes_per_gpu": 7602176.0,
     "label": "model-only",
     "algorithm": "direct",
-    "link_j": 0.001578355020991556,
-    "switch_j": 146.63074367098852,
-    "switch_j_pro_rata": 82.47979331493104,
-    "nic_j": 0.0
+    "link_j": 0.00572153695109439,
+    "switch_j": 134.96028470571466,
+    "switch_j_pro_rata": 75.91516014696448,
+    "nic_j": 0.0,
+    "lanes_idle_j": 3.821445825121291
    },
    "scale_out": {
-    "seconds": 0.0,
-    "latency_s": 0.0,
-    "bandwidth_s": 0.0,
-    "bytes_per_gpu": 0.0,
+    "seconds": 7.144989189189188e-05,
+    "latency_s": 4.311e-05,
+    "bandwidth_s": 2.8339891891891888e-05,
+    "overlapped_s": 0.0,
+    "bytes_per_gpu": 786432.0,
     "label": "model-only",
-    "algorithm": null,
-    "link_j": 0.0,
-    "switch_j": 18.328842958873565,
-    "switch_j_pro_rata": 9.164421479436783,
-    "nic_j": 19.55076582279847
+    "algorithm": "direct",
+    "link_j": 0.002295755149151375,
+    "switch_j": 16.870035588214332,
+    "switch_j_pro_rata": 8.435017794107166,
+    "nic_j": 17.994704627428618,
+    "lanes_idle_j": 3.2940274796174758
    }
   },
   "network": {
@@ -4903,6 +4510,7 @@
     "notes": [
      "4 switches per 8 GPUs (sourced)",
      "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
+     "always-on lanes: 36 per GPU per direction at 100 Gb/s, the chips' side",
      "latency terms transferred from the NV4 fit",
      "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)",
      "4 domains"
@@ -4931,7 +4539,9 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
-   "32 stages, 32 microbatches of 16 tokens in flight; steady state, no bubble",
+   "network buffers in bf16 (2 bytes per activation)",
+   "each stage boundary sends 4 hidden vectors per token (residual streams, saved block residuals)",
+   "32 stages, 32 microbatches of 16 tokens in flight; steady state, no bubble; stages in order, so one hop per domain boundary crosses the scale-out network",
    "compute split ideally (network-only efficiency)"
   ],
   "model_label": "Qwen4-35B-A3B"
@@ -4940,34 +4550,42 @@
   "gpus": 72,
   "topology": "dgx_h100_nvswitch",
   "strategy": "pp",
+  "algorithm": "ring",
   "skipped": "pp: 72 stages > 40 layers",
   "model_label": "Qwen4-35B-A3B"
  },
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 1,
   "topology": "nvl72",
   "strategy": "dp",
   "algorithm": "ring",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 16,
-  "compute_s": 0.024068366688266167,
+  "compute_s": 0.022065096611838232,
   "comm_s": 0.0,
-  "step_s": 0.024068366688266167,
-  "tokens_per_s": 664.7729863530928,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.022065096611838232,
+  "tokens_per_s": 725.1271218733652,
   "scaling_efficiency": 1.0,
   "levels": {
    "nvl72": {
     "seconds": 0.0,
     "latency_s": 0.0,
     "bandwidth_s": 0.0,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 0.0,
     "label": "model-only",
     "algorithm": null,
     "link_j": 0.0,
     "switch_j": 0.0,
     "switch_j_pro_rata": 0.0,
-    "nic_j": 0.0
+    "nic_j": 0.0,
+    "lanes_idle_j": 0.0
    }
   },
   "network": {
@@ -4979,6 +4597,7 @@
     "notes": [
      "ASSUMPTION Switch count derived as ceil(72 x ports per GPU / 64) using NVLink4-generation switch ports (64 ports, 25 GB/s per direction each); the NVLink5 switch was not read. Model-only. -> 1",
      "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
+     "always-on lanes: 72 per GPU per direction at 100 Gb/s, the chips' side",
      "latency terms transferred from the NV4 fit",
      "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)",
      "one chip: no switches installed"
@@ -4995,6 +4614,7 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
+   "network buffers in bf16 (2 bytes per activation)",
    "data parallel serving: no per-token collective; every chip holds the whole model",
    "compute split ideally (network-only efficiency)"
   ],
@@ -5003,28 +4623,35 @@
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 2,
   "topology": "nvl72",
   "strategy": "dp",
   "algorithm": "ring",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 32,
-  "compute_s": 0.024068366688266167,
+  "compute_s": 0.022065096611838232,
   "comm_s": 0.0,
-  "step_s": 0.024068366688266167,
-  "tokens_per_s": 1329.5459727061857,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.022065096611838232,
+  "tokens_per_s": 1450.2542437467305,
   "scaling_efficiency": 1.0,
   "levels": {
    "nvl72": {
     "seconds": 0.0,
     "latency_s": 0.0,
     "bandwidth_s": 0.0,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 0.0,
     "label": "model-only",
     "algorithm": null,
     "link_j": 0.0,
-    "switch_j": 17.979069916134826,
-    "switch_j_pro_rata": 10.11322682782584,
-    "nic_j": 0.0
+    "switch_j": 16.48262716904316,
+    "switch_j_pro_rata": 9.271477782586777,
+    "nic_j": 0.0,
+    "lanes_idle_j": 0.46706051265243853
    }
   },
   "network": {
@@ -5036,6 +4663,7 @@
     "notes": [
      "ASSUMPTION Switch count derived as ceil(72 x ports per GPU / 64) using NVLink4-generation switch ports (64 ports, 25 GB/s per direction each); the NVLink5 switch was not read. Model-only. -> 2",
      "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
+     "always-on lanes: 72 per GPU per direction at 100 Gb/s, the chips' side",
      "latency terms transferred from the NV4 fit",
      "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)"
     ]
@@ -5051,6 +4679,7 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
+   "network buffers in bf16 (2 bytes per activation)",
    "data parallel serving: no per-token collective; every chip holds the whole model",
    "compute split ideally (network-only efficiency)"
   ],
@@ -5059,28 +4688,35 @@
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 4,
   "topology": "nvl72",
   "strategy": "dp",
   "algorithm": "ring",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 64,
-  "compute_s": 0.024068366688266167,
+  "compute_s": 0.022065096611838232,
   "comm_s": 0.0,
-  "step_s": 0.024068366688266167,
-  "tokens_per_s": 2659.0919454123714,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.022065096611838232,
+  "tokens_per_s": 2900.508487493461,
   "scaling_efficiency": 1.0,
   "levels": {
    "nvl72": {
     "seconds": 0.0,
     "latency_s": 0.0,
     "bandwidth_s": 0.0,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 0.0,
     "label": "model-only",
     "algorithm": null,
     "link_j": 0.0,
-    "switch_j": 26.96860487420224,
-    "switch_j_pro_rata": 20.22645365565168,
-    "nic_j": 0.0
+    "switch_j": 24.72394075356474,
+    "switch_j_pro_rata": 18.542955565173553,
+    "nic_j": 0.0,
+    "lanes_idle_j": 0.9341210253048771
    }
   },
   "network": {
@@ -5092,6 +4728,7 @@
     "notes": [
      "ASSUMPTION Switch count derived as ceil(72 x ports per GPU / 64) using NVLink4-generation switch ports (64 ports, 25 GB/s per direction each); the NVLink5 switch was not read. Model-only. -> 3",
      "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
+     "always-on lanes: 72 per GPU per direction at 100 Gb/s, the chips' side",
      "latency terms transferred from the NV4 fit",
      "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)"
     ]
@@ -5107,6 +4744,7 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
+   "network buffers in bf16 (2 bytes per activation)",
    "data parallel serving: no per-token collective; every chip holds the whole model",
    "compute split ideally (network-only efficiency)"
   ],
@@ -5115,28 +4753,35 @@
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 8,
   "topology": "nvl72",
   "strategy": "dp",
   "algorithm": "ring",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 128,
-  "compute_s": 0.024068366688266167,
+  "compute_s": 0.022065096611838232,
   "comm_s": 0.0,
-  "step_s": 0.024068366688266167,
-  "tokens_per_s": 5318.183890824743,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.022065096611838232,
+  "tokens_per_s": 5801.016974986922,
   "scaling_efficiency": 1.0,
   "levels": {
    "nvl72": {
     "seconds": 0.0,
     "latency_s": 0.0,
     "bandwidth_s": 0.0,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 0.0,
     "label": "model-only",
     "algorithm": null,
     "link_j": 0.0,
-    "switch_j": 44.94767479033707,
-    "switch_j_pro_rata": 40.45290731130336,
-    "nic_j": 0.0
+    "switch_j": 41.206567922607896,
+    "switch_j_pro_rata": 37.08591113034711,
+    "nic_j": 0.0,
+    "lanes_idle_j": 1.8682420506097541
    }
   },
   "network": {
@@ -5148,6 +4793,7 @@
     "notes": [
      "ASSUMPTION Switch count derived as ceil(72 x ports per GPU / 64) using NVLink4-generation switch ports (64 ports, 25 GB/s per direction each); the NVLink5 switch was not read. Model-only. -> 5",
      "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
+     "always-on lanes: 72 per GPU per direction at 100 Gb/s, the chips' side",
      "latency terms transferred from the NV4 fit",
      "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)"
     ]
@@ -5163,6 +4809,7 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
+   "network buffers in bf16 (2 bytes per activation)",
    "data parallel serving: no per-token collective; every chip holds the whole model",
    "compute split ideally (network-only efficiency)"
   ],
@@ -5171,28 +4818,35 @@
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 16,
   "topology": "nvl72",
   "strategy": "dp",
   "algorithm": "ring",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 256,
-  "compute_s": 0.024068366688266167,
+  "compute_s": 0.022065096611838232,
   "comm_s": 0.0,
-  "step_s": 0.024068366688266167,
-  "tokens_per_s": 10636.367781649486,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.022065096611838232,
+  "tokens_per_s": 11602.033949973844,
   "scaling_efficiency": 1.0,
   "levels": {
    "nvl72": {
     "seconds": 0.0,
     "latency_s": 0.0,
     "bandwidth_s": 0.0,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 0.0,
     "label": "model-only",
     "algorithm": null,
     "link_j": 0.0,
-    "switch_j": 80.90581462260673,
-    "switch_j_pro_rata": 80.90581462260673,
-    "nic_j": 0.0
+    "switch_j": 74.17182226069421,
+    "switch_j_pro_rata": 74.17182226069421,
+    "nic_j": 0.0,
+    "lanes_idle_j": 3.7364841012195082
    }
   },
   "network": {
@@ -5204,6 +4858,7 @@
     "notes": [
      "ASSUMPTION Switch count derived as ceil(72 x ports per GPU / 64) using NVLink4-generation switch ports (64 ports, 25 GB/s per direction each); the NVLink5 switch was not read. Model-only. -> 9",
      "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
+     "always-on lanes: 72 per GPU per direction at 100 Gb/s, the chips' side",
      "latency terms transferred from the NV4 fit",
      "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)"
     ]
@@ -5219,6 +4874,7 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
+   "network buffers in bf16 (2 bytes per activation)",
    "data parallel serving: no per-token collective; every chip holds the whole model",
    "compute split ideally (network-only efficiency)"
   ],
@@ -5227,28 +4883,35 @@
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 32,
   "topology": "nvl72",
   "strategy": "dp",
   "algorithm": "ring",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 512,
-  "compute_s": 0.024068366688266167,
+  "compute_s": 0.022065096611838232,
   "comm_s": 0.0,
-  "step_s": 0.024068366688266167,
-  "tokens_per_s": 21272.73556329897,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.022065096611838232,
+  "tokens_per_s": 23204.067899947688,
   "scaling_efficiency": 1.0,
   "levels": {
    "nvl72": {
     "seconds": 0.0,
     "latency_s": 0.0,
     "bandwidth_s": 0.0,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 0.0,
     "label": "model-only",
     "algorithm": null,
     "link_j": 0.0,
-    "switch_j": 161.81162924521345,
-    "switch_j_pro_rata": 161.81162924521345,
-    "nic_j": 0.0
+    "switch_j": 148.34364452138843,
+    "switch_j_pro_rata": 148.34364452138843,
+    "nic_j": 0.0,
+    "lanes_idle_j": 7.4729682024390165
    }
   },
   "network": {
@@ -5260,6 +4923,7 @@
     "notes": [
      "ASSUMPTION Switch count derived as ceil(72 x ports per GPU / 64) using NVLink4-generation switch ports (64 ports, 25 GB/s per direction each); the NVLink5 switch was not read. Model-only. -> 18",
      "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
+     "always-on lanes: 72 per GPU per direction at 100 Gb/s, the chips' side",
      "latency terms transferred from the NV4 fit",
      "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)"
     ]
@@ -5275,6 +4939,7 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
+   "network buffers in bf16 (2 bytes per activation)",
    "data parallel serving: no per-token collective; every chip holds the whole model",
    "compute split ideally (network-only efficiency)"
   ],
@@ -5283,28 +4948,35 @@
  {
   "model": "qwen4_35b_a3b_config",
   "chip": "a100_hgx4_tp2",
+  "phase": "decode",
   "gpus": 72,
   "topology": "nvl72",
   "strategy": "dp",
   "algorithm": "ring",
+  "port_fraction": 1.0,
   "rack_tokens_per_step": 1152,
-  "compute_s": 0.024068366688266167,
+  "compute_s": 0.022065096611838232,
   "comm_s": 0.0,
-  "step_s": 0.024068366688266167,
-  "tokens_per_s": 47863.65501742269,
+  "bubble_s": 0.0,
+  "phases": null,
+  "memory_per_chip": null,
+  "step_s": 0.022065096611838232,
+  "tokens_per_s": 52209.1527748823,
   "scaling_efficiency": 1.0,
   "levels": {
    "nvl72": {
     "seconds": 0.0,
     "latency_s": 0.0,
     "bandwidth_s": 0.0,
+    "overlapped_s": 0.0,
     "bytes_per_gpu": 0.0,
     "label": "model-only",
     "algorithm": null,
     "link_j": 0.0,
-    "switch_j": 368.57093328076394,
-    "switch_j_pro_rata": 364.07616580173027,
-    "nic_j": 0.0
+    "switch_j": 337.89385696538477,
+    "switch_j_pro_rata": 333.773200173124,
+    "nic_j": 0.0,
+    "lanes_idle_j": 16.814178455487788
    }
   },
   "network": {
@@ -5316,6 +4988,7 @@
     "notes": [
      "ASSUMPTION Switch count derived as ceil(72 x ports per GPU / 64) using NVLink4-generation switch ports (64 ports, 25 GB/s per direction each); the NVLink5 switch was not read. Model-only. -> 41",
      "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
+     "always-on lanes: 72 per GPU per direction at 100 Gb/s, the chips' side",
      "latency terms transferred from the NV4 fit",
      "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)"
     ]
@@ -5331,6 +5004,7 @@
    "tokens_per_s_per_mw": null
   },
   "assumptions": [
+   "network buffers in bf16 (2 bytes per activation)",
    "data parallel serving: no per-token collective; every chip holds the whole model",
    "compute split ideally (network-only efficiency)"
   ],
