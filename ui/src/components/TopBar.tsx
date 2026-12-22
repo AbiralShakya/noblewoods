@@ -242,7 +242,7 @@ export function CompareStrip(p: CompareStripProps) {
         <Segmented<number>
           ariaLabel="Context length"
           mono
-          value={CONTEXTS.includes(p.context) ? p.context : 4096}
+          value={p.context}
           onChange={p.onChangeContext}
           options={CONTEXTS.map((c) => ({ value: c, label: `${c / 1024}K` }))}
         />

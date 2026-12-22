@@ -1,9 +1,10 @@
-import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, Eye, EyeOff, X } from "lucide-react";
 import type { FrontierPoint, FrontierResponse, FrontierSeries } from "../types";
 import { fmtNum } from "../config";
 import { metricById, type MetricDef } from "../canvasPrompt";
 import { summarizeSeries, systemLabel, type SeriesSummary } from "../frontierSummary";
+import { ErrorBanner } from "./Banners";
 import { BusyPane, LinearProgress, ResizeHandle, UnderlineTabs, cn } from "./ui/primitives";
 import { EdaScalingPlot, TraceSwatch, seriesColor } from "./EdaWaveformPlot";
 import { MiniHardware3D, type StageLens } from "./HardwareStage3D";
@@ -11,10 +12,34 @@ import { fmtBw, fmtCap, type StageTab } from "./PrimaryStage";
 
 export type CompareLens = "performance" | "area" | "power_thermal" | "memory";
 
+type SortKey = "name" | "throughput" | "interactivity" | "power" | "energy" | "area" | "memBw";
+
+/** Tall enough for the performance plot, and the same on every lens so the cards below never move. */
+const DEFAULT_PLOT_HEIGHT = 372;
+
+/** Overview settings that outlive the view itself, which unmounts while a design tab is open. */
+export interface FrontierViewState {
+  hidden: Set<string>;
+  refId: string | null;
+  sortKey: SortKey;
+  sortAsc: boolean;
+  plotHeight: number;
+}
+
+export const INITIAL_FRONTIER_VIEW: FrontierViewState = {
+  hidden: new Set(), refId: null, sortKey: "throughput", sortAsc: false, plotHeight: DEFAULT_PLOT_HEIGHT,
+};
+
 interface Props {
   data: FrontierResponse | null;
   loading: boolean;
+  /** `data` belongs to the previous workload: shown dimmed and inert until the new one arrives. */
+  stale: boolean;
   error: string | null;
+  onRetry: () => void;
+  view: FrontierViewState;
+  onView: (patch: Partial<FrontierViewState> | ((v: FrontierViewState) => Partial<FrontierViewState>)) => void;
+  scrollRef: MutableRefObject<number>;
   phase: string;
   context: number;
   activeChips: string[];
@@ -51,16 +76,16 @@ function deltaPct(cur?: number | null, ref?: number | null, higherIsBetter = tru
   return { text: `${pct > 0 ? "+" : ""}${fmtNum(pct, 0)}%`, good: (pct > 0) === higherIsBetter };
 }
 
-type SortKey = "name" | "throughput" | "interactivity" | "power" | "energy" | "area" | "memBw";
-
 export function FrontierView(p: Props) {
-  const [hidden, setHidden] = useState<Set<string>>(new Set());
+  const { hidden, refId, sortKey, sortAsc, plotHeight } = p.view;
   const [hoverChip, setHoverChip] = useState<string | null>(null);
-  const [refId, setRefId] = useState<string | null>(null);
-  const [sortKey, setSortKey] = useState<SortKey>("throughput");
-  const [sortAsc, setSortAsc] = useState(false);
-  const [plotHeight, setPlotHeight] = useState<number | null>(null);
+  const scrollerRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (scrollerRef.current) scrollerRef.current.scrollTop = p.scrollRef.current;
+  }, []);
 
+  // Numbers on screen are read under the workload they were computed for.
+  const phase = p.data?.phase ?? p.phase;
   const series = p.data?.series ?? [];
   const yMeta = metricById(p.yMetric, p.customMetrics);
   const lensMeta = LENSES.find((l) => l.id === p.lens) ?? LENSES[0];
@@ -90,8 +115,12 @@ export function FrontierView(p: Props) {
   }, [series, colorMap, sortKey, sortAsc]);
 
   const refRow = refId ? rows.find((r) => r.s.id === refId) ?? null : null;
-  const toggleHidden = (id: string) => setHidden((prev) => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n; });
-  const toggleSort = (k: SortKey) => { if (sortKey === k) setSortAsc((v) => !v); else { setSortKey(k); setSortAsc(k === "name"); } };
+  const toggleHidden = (id: string) => {
+    const next = new Set(hidden);
+    if (!next.delete(id)) next.add(id);
+    p.onView({ hidden: next });
+  };
+  const toggleSort = (k: SortKey) => p.onView(sortKey === k ? { sortAsc: !sortAsc } : { sortKey: k, sortAsc: k === "name" });
   const inspect = (sum: Summary, tab: StageTab = lensMeta.inspectTab) => { if (sum.op) p.onInspectChip(sum.op, tab); };
 
   return (
@@ -104,52 +133,53 @@ export function FrontierView(p: Props) {
         right={
           <span className="text-[11px] text-ink-3">
             {refRow ? (
-              <>Reference <span className="font-medium text-ink">{refRow.s.short}</span> · <button type="button" className="text-accent hover:underline" onClick={() => setRefId(null)}>clear</button></>
+              <>Reference <span className="font-medium text-ink">{refRow.s.short}</span> · <button type="button" className="text-accent hover:underline" onClick={() => p.onView({ refId: null })}>clear</button></>
             ) : (
-              <span className="num">{series.length || p.activeChips.length} designs · {p.phase} · {p.context / 1024}K</span>
+              <span className="num">{p.activeChips.length} designs · {p.phase} · {p.context / 1024}K</span>
             )}
           </span>
         }
       />
       <LinearProgress active={p.loading && !!p.data} />
 
-      {p.error && (
-        <div className="border-b border-rule bg-danger-soft px-4 py-2 text-[12px] text-danger" role="alert">{p.error}</div>
-      )}
+      {p.error && <ErrorBanner message={p.error} onRetry={p.onRetry} />}
 
-      <div className="min-h-0 flex-1 overflow-auto">
+      <div
+        ref={scrollerRef}
+        onScroll={(e) => { p.scrollRef.current = e.currentTarget.scrollTop; }}
+        aria-busy={p.loading || undefined}
+        className={cn("min-h-0 flex-1 overflow-auto transition-opacity", p.stale && "pointer-events-none opacity-50")}
+      >
         {/* Plot / lens chart (resizable) */}
-        <div style={plotHeight != null ? { height: plotHeight } : undefined} className={cn("overflow-auto px-4 py-3", plotHeight != null && "shrink-0")}>
-          {p.loading && !p.data ? (
-            <div className="grid h-[300px] place-items-center">
+        <div style={{ height: plotHeight }} className="overflow-auto px-4 py-3">
+          {p.loading && !series.length ? (
+            <div className="grid h-full place-items-center">
               <BusyPane title="Evaluating designs" subtitle="Batches 1 · 4 · 16 · 64 on each chip…" />
             </div>
           ) : !series.length ? (
-            <div className="grid h-[200px] place-items-center text-[12px] text-ink-3">No designs on the canvas — add a chip from the bar above.</div>
+            <div className="grid h-full place-items-center text-[12px] text-ink-3">
+              {p.error ? "The comparison could not be evaluated." : "No designs on the canvas — add a chip from the bar above."}
+            </div>
           ) : p.lens === "performance" ? (
-            <div className={cn("transition-opacity", p.loading && "opacity-40")}>
-              <EdaScalingPlot
-                series={series}
-                hidden={hidden}
-                hoverChip={hoverChip}
-                onHoverChip={setHoverChip}
-                onInspectChip={(pt) => p.onInspectChip(pt, "bottleneck")}
-                metric={yMeta}
-                phase={p.phase}
-                colorIndex={colorIndex}
-              />
-            </div>
+            <EdaScalingPlot
+              series={series}
+              hidden={hidden}
+              hoverChip={hoverChip}
+              onHoverChip={setHoverChip}
+              onInspectChip={(pt) => p.onInspectChip(pt, "bottleneck")}
+              metric={yMeta}
+              phase={phase}
+              colorIndex={colorIndex}
+            />
           ) : (
-            <div className={cn("transition-opacity", p.loading && "opacity-40")}>
-              <LensBars lens={p.lens} rows={rows} hoverChip={hoverChip} setHoverChip={setHoverChip} onInspect={inspect} />
-            </div>
+            <LensBars lens={p.lens} rows={rows} hoverChip={hoverChip} setHoverChip={setHoverChip} onInspect={inspect} />
           )}
         </div>
         <ResizeHandle
           direction="vertical"
           ariaLabel="Resize comparison chart"
-          onDelta={(dy) => setPlotHeight((h) => Math.max(200, Math.min(620, (h ?? 360) + dy)))}
-          onReset={() => setPlotHeight(null)}
+          onDelta={(dy) => p.onView((v) => ({ plotHeight: Math.max(200, Math.min(620, v.plotHeight + dy)) }))}
+          onReset={() => p.onView({ plotHeight: DEFAULT_PLOT_HEIGHT })}
         />
 
         {/* Comparison cards */}
@@ -169,7 +199,7 @@ export function FrontierView(p: Props) {
                 removable={p.activeChips.length > 1 && s.id !== "__custom"}
                 onHover={setHoverChip}
                 onToggleHidden={() => toggleHidden(s.id)}
-                onToggleRef={() => setRefId((cur) => (cur === s.id ? null : s.id))}
+                onToggleRef={() => p.onView({ refId: refId === s.id ? null : s.id })}
                 onRemove={() => p.onRemoveChip(s.id)}
                 onInspect={() => inspect(sum)}
               />
@@ -241,7 +271,7 @@ export function FrontierView(p: Props) {
                     <NumTd v={sum.feasible ? fmtBw(sum.memBw) : "—"} />
                     {p.pinnedMetrics.map((mid) => {
                       const m = metricById(mid, p.customMetrics);
-                      const v = sum.op ? m.extract(sum.op, p.phase) : null;
+                      const v = sum.op ? m.extract(sum.op, phase) : null;
                       return <NumTd key={mid} v={v != null ? m.format(v) : "—"} />;
                     })}
                     <td className="h-8 max-w-[280px] truncate px-3 text-ink-2">
@@ -376,12 +406,14 @@ function Stat({ label, value, unit, note, delta }: { label: string; value?: stri
 
 /* ---------------- non-performance lens bars ---------------- */
 
-const AREA_PARTS: Array<{ key: "compute_mm2" | "sram_mm2" | "memory_io_mm2" | "other_mm2"; label: string; color: string }> = [
+const AREA_PARTS: Array<{ key: "compute_mm2" | "sram_mm2" | "other_mm2"; label: string; color: string }> = [
   { key: "compute_mm2", label: "Compute", color: "var(--s1)" },
   { key: "sram_mm2", label: "On-die SRAM", color: "var(--s3)" },
-  { key: "memory_io_mm2", label: "Memory I/O", color: "var(--s4)" },
   { key: "other_mm2", label: "Other", color: "var(--rule-strong)" },
 ];
+
+/** A die whose regions are not reported: hatched, so it reads as none of the region colors. */
+const UNREPORTED_REGIONS = "repeating-linear-gradient(135deg, var(--rule-strong) 0 2px, transparent 2px 6px)";
 
 function LensBars({
   lens, rows, hoverChip, setHoverChip, onInspect,
@@ -396,11 +428,14 @@ function LensBars({
   const maxPower = Math.max(...rows.map((r) => r.sum.chipPower ?? 0), 1);
   const maxBw = Math.max(...rows.map((r) => r.sum.memBw ?? 0), 1);
 
-  const title = lens === "area" ? "Die area by region" : lens === "power_thermal" ? "Power per active chip and power density vs cooling limit, at each design's peak batch" : "Installed memory bandwidth and capacity";
+  const title = lens === "area" ? "Die area by region" : lens === "power_thermal" ? "Power at peak batch" : "Installed memory bandwidth and capacity";
   const legend =
     lens === "area" ? (
       <div className="flex flex-wrap items-center gap-3 text-[11px] text-ink-2">
         {AREA_PARTS.map((a) => <span key={a.key} className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-sm" style={{ background: a.color }} />{a.label}</span>)}
+        {rows.some((r) => r.sum.area != null && r.sum.areaBreakdown?.compute_mm2 == null && r.sum.areaBreakdown?.sram_mm2 == null) && (
+          <span className="inline-flex items-center gap-1"><span className="h-2 w-4 rounded-sm bg-hover" style={{ backgroundImage: UNREPORTED_REGIONS }} />Regions not reported</span>
+        )}
       </div>
     ) : lens === "power_thermal" ? (
       <div className="flex items-center gap-3 text-[11px] text-ink-2">
@@ -436,8 +471,8 @@ function LensBars({
               bar = (
                 <div className="flex h-3 overflow-hidden rounded-sm bg-hover" style={{ width: `${w}%` }} title={parts.length ? undefined : "Region breakdown not reported"}>
                   {parts.length ? parts.map((a) => (
-                    <div key={a.key} style={{ width: `${(a.v / Math.max(partSum, total)) * 100}%`, background: a.color }} title={`${a.label}: ${fmtNum(a.v, 1)} mm²`} />
-                  )) : <div className="h-full w-full" style={{ background: seriesColor(idx), opacity: 0.55 }} />}
+                    <div key={a.key} style={{ width: `${(a.v / total) * 100}%`, background: a.color }} title={`${a.label}: ${fmtNum(a.v, 1)} mm²`} />
+                  )) : <div className="h-full w-full" style={{ backgroundImage: UNREPORTED_REGIONS }} />}
                 </div>
               );
               readout = <>{fmtNum(total, 0)} mm²</>;

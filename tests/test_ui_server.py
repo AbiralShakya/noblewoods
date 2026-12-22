@@ -782,3 +782,60 @@ def test_memory_table_reports_tier_placement(client):
     assert thermal["unchecked_detail"] and not RAW_INPUT_PATH.search(thermal["unchecked_reason"])
 
 
+# ---------------------------------------------------------------------------------------------------------------
+# Die-area regions and fast-mode thermal honesty
+# ---------------------------------------------------------------------------------------------------------------
+
+def _area_breakdown(memory, evidence, dies):
+    summary = {"dies": dies, "memory": memory, "evidence": {k: {"value": v} for k, v in evidence.items()}}
+    return ui_engine.design_snapshot(summary)["area_breakdown"]
+
+
+def test_area_breakdown_counts_only_the_compute_die():
+    logic = {"name": "logic", "role": "logic", "area_mm2": 840, "count": 1}
+    ab = _area_breakdown(
+        {"sram": {"attachment": "on_die", "host": "logic"}, "hbm": {"attachment": "hbm_rdl", "host": "logic"}},
+        {"compute.mxu.area_mm2": 450, "memory.sram.area_mm2": 200, "memory.hbm.area_mm2": 312.4,
+         "memory.hbm.per_instance.area_mm2": 156.2}, [logic])
+    assert (ab["compute_mm2"], ab["sram_mm2"], ab["other_mm2"]) == (450, 200, 190)
+    assert ab["off_die_memory_mm2"] == 312.4      # both stacks once, without the per-stack footprint
+    # SRAM on a separate carrier die is not a region of the compute die.
+    ab = _area_breakdown(
+        {"local": {"attachment": "on_die", "host": "logic"}, "sram": {"attachment": "on_die", "host": "carrier"}},
+        {"compute.mxu.area_mm2": 450, "memory.local.area_mm2": 25, "memory.sram.area_mm2": 196},
+        [{**logic, "area_mm2": 500}, {"name": "carrier", "role": "io", "area_mm2": 400, "count": 1}])
+    assert (ab["sram_mm2"], ab["other_mm2"], ab["off_die_memory_mm2"]) == (25, 25, 196)
+
+
+@pytest.mark.parametrize("hardware", ["chip:nw45_final", "fabric_direct_dram", "fabric_hbm_hybrid_cache"])
+def test_area_regions_sum_to_the_die(client, hardware):
+    workload = {"model": "llama3_2_1b", "phase": "decode", "batch": 1, "context": 2048}
+    if not hardware.startswith("chip:"):
+        workload["parallelism"] = {"tp": 4}
+    r = client.post("/api/evaluate", json={"config_yaml": yaml.safe_dump({"hardware": {"extends": hardware},
+                                                                          "workload": workload})})
+    assert r.status_code == 200, r.text
+    ab = r.json()["raw_summary"]["snapshot"]["area_breakdown"]
+    assert ab["compute_mm2"] + ab["sram_mm2"] + ab["other_mm2"] == pytest.approx(ab["total_die_mm2"], abs=0.2)
+
+
+def test_fast_mode_reports_no_solver_and_no_temperature_map(client):
+    cfg = {"hardware": {"extends": "chip:nw45_final"},
+           "workload": {"model": "llama3_2_1b", "phase": "decode", "batch": 1, "context": 2048}}
+    r = client.post("/api/evaluate", json={"config_yaml": yaml.safe_dump(cfg), "thermal_mode": "fast"})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    thermal = body["raw_summary"]["thermal"]
+    assert thermal["model"] == "fixed_junction" and thermal["peak_temp_c"] is None
+    assert thermal["block_temperature_c"] == {} and body["thermal_svg"] is None
+    assert body["headline"]["peak_temp_c"] is None
+
+
+def test_thermal_svg_draws_only_solved_temperatures():
+    summary = {"dies": [{"name": "logic", "area_mm2": 840}],
+               "memory": {"hbm": {"technology": "hbm3", "attachment": "hbm_interposer", "instances": 2}},
+               "thermal": {"w_per_mm2": 0.2, "ambient_c": 35, "limit_c": 85}}
+    assert ui_engine.thermal_svg(summary) is None
+    summary["thermal"].update(peak_temp_c=71.0, block_temperature_c={"mxu0": 71.0})
+    svg = ui_engine.thermal_svg(summary)
+    assert re.findall(r"(\d+\.\d) °C", svg) == ["71.0"]      # nothing invented for the SRAM or the stacks

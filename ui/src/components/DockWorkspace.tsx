@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } 
 import { Columns2, LayoutGrid, Plus, X } from "lucide-react";
 import type { EvaluateResponse, HardwarePreset, PresetsResponse } from "../types";
 import * as api from "../api";
+import { designHwId, effectiveYamlOf, type DesignDoc } from "../designDoc";
 import { MetricsStrip } from "./Kpis";
 import { PrimaryStage, type StageTab } from "./PrimaryStage";
 import { ResizeHandle, UiPopover, cn } from "./ui/primitives";
@@ -12,8 +13,8 @@ export interface DockTab {
   title: string;
   hwId?: string;
   pinned?: boolean;
-  /** Optional custom YAML snapshot (e.g. from Compare point or prompt). */
-  configYaml?: string;
+  /** The design this tab shows, edits included. Every design tab has one. */
+  doc?: DesignDoc;
 }
 
 export interface DockGroup {
@@ -81,6 +82,60 @@ export function openDesignInLayout(layout: DockLayout, tab: DockTab): DockLayout
     groups: layout.groups.map((g) =>
       g.id === targetGroupId ? { ...g, tabs: [...g.tabs, tab], activeTabId: tab.id } : g,
     ),
+  };
+}
+
+export function findTab(layout: DockLayout, match: (t: DockTab) => boolean): DockTab | undefined {
+  for (const g of layout.groups) {
+    const tab = g.tabs.find(match);
+    if (tab) return tab;
+  }
+  return undefined;
+}
+
+/** The open tab for a hardware id, if any: one tab per hardware. */
+export function findDesignTab(layout: DockLayout, hwId: string): DockTab | undefined {
+  return findTab(layout, (t) => t.kind === "design" && t.hwId === hwId);
+}
+
+/**
+ * Show a design in its tab, opening one if needed. Opening the configuration a tab already came from keeps that tab's
+ * edits unless `replace` is set; a different configuration always replaces them.
+ */
+export function openDocInLayout(
+  layout: DockLayout,
+  doc: DesignDoc,
+  opts: { title: string; hwId?: string; replace?: boolean },
+): DockLayout {
+  const hwId = opts.hwId ?? designHwId(doc.baseYaml);
+  const open = findDesignTab(layout, hwId);
+  let id = open?.id ?? `design:${hwId}`;
+  // A tab whose hardware was edited keeps its id, so the plain id may already be taken by another design.
+  for (let n = 2; !open && findTab(layout, (t) => t.id === id); n++) id = `design:${hwId}:${n}`;
+  const kept = !opts.replace && open?.doc?.source === doc.source ? open.doc : doc;
+  return openDesignInLayout(layout, { id, kind: "design", hwId, title: opts.title, doc: kept });
+}
+
+/** Edit the design of one tab. An edit that changes the hardware renames the tab, so its title names the chip it shows. */
+export function updateDocInLayout(
+  layout: DockLayout,
+  tabId: string,
+  edit: (doc: DesignDoc) => DesignDoc,
+  titleFor: (hwId: string) => string,
+): DockLayout {
+  return {
+    ...layout,
+    groups: layout.groups.map((g) => ({
+      ...g,
+      tabs: g.tabs.map((t) => {
+        if (t.id !== tabId || !t.doc) return t;
+        const doc = edit(t.doc);
+        if (doc === t.doc) return t;
+        const hwId = designHwId(effectiveYamlOf(doc));
+        if (hwId === designHwId(effectiveYamlOf(t.doc))) return { ...t, doc };
+        return { ...t, doc, hwId, title: titleFor(hwId) };
+      }),
+    })),
   };
 }
 
@@ -190,26 +245,12 @@ export function dockTabInLayout(
 
 export function SecondaryDesignPane({
   tab,
-  modelId,
-  phase,
-  batch,
-  context,
-  tp,
-  pp,
-  hardwarePresets,
   hosted,
   hotspotAvailable,
   onFocusPane,
   toast,
 }: {
   tab: DockTab;
-  modelId: string;
-  phase: string;
-  batch: number;
-  context: number;
-  tp: number;
-  pp: number;
-  hardwarePresets: HardwarePreset[];
   hosted: boolean;
   hotspotAvailable: boolean;
   onFocusPane: () => void;
@@ -221,22 +262,7 @@ export function SecondaryDesignPane({
   const [evaluating, setEvaluating] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const yaml = useMemo(() => {
-    if (tab.configYaml) return tab.configYaml;
-    const hw = tab.hwId || "fabric_hbm";
-    return [
-      "hardware:",
-      `  extends: ${hw}`,
-      "workload:",
-      `  model: ${modelId}`,
-      `  phase: ${phase}`,
-      `  batch: ${batch}`,
-      `  context: ${context}`,
-      // A reference chip runs as the one chip its spec states.
-      ...(hw.startsWith("chip:") ? [] : ["  parallelism:", `    tp: ${tp}`, `    pp: ${pp}`]),
-      "",
-    ].join("\n");
-  }, [tab.configYaml, tab.hwId, modelId, phase, batch, context, tp, pp]);
+  const yaml = useMemo(() => (tab.doc ? effectiveYamlOf(tab.doc) : ""), [tab.doc]);
 
   useEffect(() => {
     const ctl = new AbortController();
@@ -253,8 +279,6 @@ export function SecondaryDesignPane({
     return () => { ctl.abort(); };
   }, [yaml]);
 
-  const hwLabel = hardwarePresets.find((h) => h.id === tab.hwId)?.name ?? tab.title;
-
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden" onMouseDown={onFocusPane}>
       {error && (
@@ -266,7 +290,7 @@ export function SecondaryDesignPane({
         setTab={setStageTab}
         result={result}
         evaluating={evaluating}
-        hardwareLabel={hwLabel}
+        hardwareLabel={tab.title}
         sweep={null}
         sweepLoading={false}
         sweepError={null}

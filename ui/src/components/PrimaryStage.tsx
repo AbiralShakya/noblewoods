@@ -1,11 +1,12 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from "react";
 import { Check, Copy, Flame, Pencil, X } from "lucide-react";
 import type { BindingSegment, EnergyRow, EvaluateResponse, ExtractResponse, MemoryRow, ProvenanceRow, SweepResponse } from "../types";
 import { coerce, fmtNum, formatValue } from "../config";
+import { thermalSolver } from "../thermal";
 import { copyText } from "../util";
 import { BusyPane, Button, EmptyNote, ResizeHandle, Segmented, UiPopover, UnderlineTabs, cn } from "./ui/primitives";
 import { EdaSweepPlot, seriesColor } from "./EdaWaveformPlot";
-import { HardwareStage3D, type StageLens } from "./HardwareStage3D";
+import { HardwareStage3D, INITIAL_STAGE_VIEW, type StageLens, type StageMotion, type StageView } from "./HardwareStage3D";
 
 export type StageTab =
   | "sweep" | "bottleneck" | "energy" | "package" | "floorplan" | "thermal" | "memory" | "provenance" | "extraction" | "yaml";
@@ -74,8 +75,10 @@ export function PrimaryStage(p: Props) {
   const busyFirst = Boolean(p.evaluating && !p.result);
   const showStage = active === "bottleneck" || active === "energy" || active === "package" || active === "thermal" || active === "memory";
   const activeStageLens: StageLens = active === "package" ? packageLens : (active as StageLens);
-  const rawSummary = asRec(p.result?.raw_summary);
-  const thSummary = asRec(rawSummary.thermal);
+  // Kept here because tabs without a stage unmount it.
+  const [stageView, setStageView] = useState<StageView>(INITIAL_STAGE_VIEW);
+  const [stageHeight, setStageHeight] = useState(DEFAULT_STAGE_HEIGHT);
+  const stageMotionRef = useRef<StageMotion | null>(null);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-bg">
@@ -92,6 +95,23 @@ export function PrimaryStage(p: Props) {
       />
 
       <div className="min-h-0 flex-1 overflow-auto">
+        {/* Single persistent 3D CAD stage shared across hardware-lens tabs for smooth camera & color transitions */}
+        {showStage && (
+          <StageViewport
+            lens={activeStageLens}
+            result={p.result}
+            busy={busyFirst}
+            hardwareLabel={p.hardwareLabel}
+            selectedSegment={p.selectedSegment}
+            height={stageHeight}
+            onHeight={setStageHeight}
+            view={stageView}
+            onView={(patch) => setStageView((v) => ({ ...v, ...patch }))}
+            motionRef={stageMotionRef}
+          />
+        )}
+
+        {/* Lens controls sit under the stage, so the stage keeps its place on every tab */}
         {active === "package" && (
           <div className="flex items-center justify-between gap-3 border-b border-rule px-4 py-2">
             <span className="truncate text-[12px] text-ink-2">{p.hardwareLabel || "Design"} · package view</span>
@@ -101,7 +121,7 @@ export function PrimaryStage(p: Props) {
 
         {active === "thermal" && (
           <div className="flex items-center justify-between gap-3 border-b border-rule px-4 py-2">
-            <span className="text-[12px] text-ink-2">Solver <span className="num text-ink">{String(thSummary.model ?? "power_density_screen")}</span></span>
+            <span className="text-[12px] text-ink-2">Solver <span className="text-ink">{thermalSolver(p.result)}</span></span>
             {p.hotspotAvailable && p.onVerify ? (
               <Button size="sm" variant="primary" disabled={!!p.verifying} onClick={p.onVerify}>
                 <Flame className="h-3 w-3" /> {p.verifying ? (p.verifyNote || "Running HotSpot…") : "Verify with HotSpot"}
@@ -115,7 +135,7 @@ export function PrimaryStage(p: Props) {
                     className="inline-flex items-center gap-1.5 rounded border border-rule bg-shell px-2 py-1 text-[11px] text-ink-2 transition-colors hover:border-rule-strong hover:text-ink"
                   >
                     <Flame className="h-3 w-3 text-ink-3" />
-                    <span>3D junction solver optional</span>
+                    <span>Install HotSpot</span>
                   </button>
                 }
               >
@@ -138,17 +158,6 @@ export function PrimaryStage(p: Props) {
               </UiPopover>
             )}
           </div>
-        )}
-
-        {/* Single persistent 3D CAD stage shared across hardware-lens tabs for smooth camera & color transitions */}
-        {showStage && (
-          <StageViewport
-            lens={activeStageLens}
-            result={p.result}
-            busy={busyFirst}
-            hardwareLabel={p.hardwareLabel}
-            selectedSegment={p.selectedSegment}
-          />
         )}
 
         {active === "sweep" && (
@@ -219,18 +228,23 @@ export function PrimaryStage(p: Props) {
 
 const Busy = ({ title }: { title: string }) => <div className="grid h-[220px] place-items-center"><BusyPane title={title} /></div>;
 
+const DEFAULT_STAGE_HEIGHT = 320;
+
 function StageViewport({
-  lens, result, busy, hardwareLabel, selectedSegment, defaultHeight = 320,
+  lens, result, busy, hardwareLabel, selectedSegment, height, onHeight, view, onView, motionRef,
 }: {
   lens: StageLens;
   result: EvaluateResponse | null;
   busy: boolean;
   hardwareLabel?: string;
   selectedSegment?: string | null;
-  defaultHeight?: number;
+  height: number;
+  onHeight: (next: number | ((h: number) => number)) => void;
+  view: StageView;
+  onView: (patch: Partial<StageView>) => void;
+  motionRef: MutableRefObject<StageMotion | null>;
 }) {
   const [hoverRole, setHoverRole] = useState<string | null>(null);
-  const [height, setHeight] = useState<number>(defaultHeight);
   return (
     <>
       <div style={{ height }} className="shrink-0 overflow-hidden bg-shell">
@@ -239,14 +253,14 @@ function StageViewport({
         ) : result?.feasible === false ? (
           <div className="grid h-full place-items-center px-6 text-center text-[12px] text-ink-3">3D hardware view is unavailable while the configuration is infeasible.</div>
         ) : (
-          <HardwareStage3D lens={lens} result={result} selectedRole={hoverRole ?? selectedSegment ?? null} onHoverRole={setHoverRole} />
+          <HardwareStage3D lens={lens} result={result} view={view} onView={onView} motionRef={motionRef} selectedRole={hoverRole ?? selectedSegment ?? null} onHoverRole={setHoverRole} />
         )}
       </div>
       <ResizeHandle
         direction="vertical"
         ariaLabel="Resize 3D hardware stage"
-        onDelta={(dy) => setHeight((h) => Math.max(180, Math.min(640, h + dy)))}
-        onReset={() => setHeight(defaultHeight)}
+        onDelta={(dy) => onHeight((h) => Math.max(180, Math.min(640, h + dy)))}
+        onReset={() => onHeight(DEFAULT_STAGE_HEIGHT)}
       />
     </>
   );
@@ -259,7 +273,7 @@ function Th({ children, right, className }: { children: ReactNode; right?: boole
 }
 
 function Td({ children, right, mono, className }: { children: ReactNode; right?: boolean; mono?: boolean; className?: string }) {
-  return <td className={cn("h-8 px-3 text-[12px] text-ink", right && "text-right", mono && "num", className)}>{children}</td>;
+  return <td className={cn("h-8 px-3 text-[12px] text-ink", right && "text-right", mono && "num whitespace-nowrap", className)}>{children}</td>;
 }
 
 function Table({ head, children }: { head: ReactNode; children: ReactNode }) {
@@ -435,9 +449,9 @@ function PackageView({ result }: { result: EvaluateResponse | null }) {
   const areaRows: Array<[string, number | null]> = [
     ["Compute (matrix + vector)", asNum(ab.compute_mm2)],
     ["On-die SRAM", asNum(ab.sram_mm2)],
-    ["Memory I/O", asNum(ab.memory_io_mm2)],
     ["Other / uncore", asNum(ab.other_mm2)],
   ];
+  const offDieMemory = asNum(ab.off_die_memory_mm2);
   const anyArea = areaRows.some(([, v]) => v != null);
 
   return (
@@ -459,6 +473,13 @@ function PackageView({ result }: { result: EvaluateResponse | null }) {
                 <Td right mono className="font-medium">{total != null ? fmtNum(total, 0) : "—"}</Td>
                 <Td right>{""}</Td>
               </tr>
+              {offDieMemory != null && offDieMemory > 0 && (
+                <tr>
+                  <Td className="text-ink-2">Memory off the compute die</Td>
+                  <Td right mono>{fmtNum(offDieMemory, 1)}</Td>
+                  <Td right>{""}</Td>
+                </tr>
+              )}
             </Table>
           ) : (
             <div className="px-4 pb-4 text-[12px] text-ink-3">

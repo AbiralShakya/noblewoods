@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import type { BindingSegment, EvaluateResponse, MemoryRow } from "../types";
 import { detectArch, archClassFromName, pickCalloutTiers, type ArchClass, type FabricTopo, type FloorplanGeometry } from "../archClassifier";
 
@@ -18,11 +18,11 @@ interface Prim {
   r?: number;
   sides?: number;
   notch?: boolean;
-  heat: number;
+  /** Solved temperature on the ambient-to-limit scale. Absent when no solver produced one, and never estimated. */
+  heat?: number;
   pattern?: string;
   revealOnExplode?: boolean;
   label?: string;
-  tempC?: number;
 }
 
 interface Wire {
@@ -46,14 +46,45 @@ interface Callout {
   hot: boolean;
 }
 
+/** Stage controls, owned by the parent so they survive tabs that hide the stage. */
+export interface StageView {
+  layer: LayerFilter;
+  exploded: boolean;
+  showAllLabels: boolean;
+  scope: "package" | "rack";
+  topo: FabricTopo | null;
+}
+
+export const INITIAL_STAGE_VIEW: StageView = { layer: "all", exploded: false, showAllLabels: false, scope: "package", topo: null };
+
+type Camera = { yaw: number; pitch: number; zoom: number; explode: number };
+
+/** Camera and lens cross-fade, mutated every frame. */
+export interface StageMotion {
+  cam: Camera;
+  target: Camera;
+  lens: StageLens;
+  prevLens: StageLens;
+  exploded: boolean;
+  lensBlend: number;
+  dragging: boolean;
+  lastX: number;
+  lastY: number;
+  t: number;
+  hitPolys: Array<{ role: string; pts: Array<{ sx: number; sy: number }> }>;
+}
+
 export interface HardwareStage3DProps {
   lens: StageLens;
   result: EvaluateResponse | null;
+  view: StageView;
+  onView: (patch: Partial<StageView>) => void;
+  motionRef: MutableRefObject<StageMotion | null>;
   selectedRole?: string | null;
   onHoverRole?: (role: string | null) => void;
 }
 
-const LENS_VIEWS: Record<StageLens, { yaw: number; pitch: number; zoom: number; explode: number }> = {
+const LENS_VIEWS: Record<StageLens, Camera> = {
   bottleneck: { yaw: -0.66, pitch: 0.54, zoom: 1.0, explode: 0.0 },
   energy: { yaw: -0.84, pitch: 0.48, zoom: 0.96, explode: 0.52 },
   thermal: { yaw: -0.52, pitch: 0.68, zoom: 1.0, explode: 0.18 },
@@ -102,8 +133,8 @@ function mapSegmentToRole(seg?: BindingSegment): string {
 }
 
 
-function normHeat(tempC: number | undefined, ambientC: number, limitC: number, fallback: number): number {
-  if (tempC == null || !Number.isFinite(tempC)) return fallback;
+function normHeat(tempC: number | undefined, ambientC: number, limitC: number): number | undefined {
+  if (tempC == null || !Number.isFinite(tempC)) return undefined;
   return Math.max(0.08, Math.min(0.98, (tempC - ambientC) / Math.max(10, limitC - ambientC)));
 }
 
@@ -190,12 +221,12 @@ function compileHardware(
     for (let r = -3; r <= 3; r++) {
       for (let c = -4; c <= 4; c++) {
         if ((r + c) % 2 !== 0) continue;
-        addDisc({ role: "substrate", tier: -1, x: c * 0.48, y: r * 0.42, z: -0.56, r: 0.075, h: 0.08, sides: 8, revealOnExplode: true, heat: 0.12 });
+        addDisc({ role: "substrate", tier: -1, x: c * 0.48, y: r * 0.42, z: -0.56, r: 0.075, h: 0.08, sides: 8, revealOnExplode: true });
       }
     }
-    addBox({ role: "substrate", tier: 0, x: 0, y: 0, z: -0.44, w: Math.max(4.6, dieW + 2.2), d: Math.max(3.1, dieD + 0.9), h: 0.18, pattern: "pcb", heat: 0.16 });
-    addBox({ role: "substrate", tier: 1.0, x: 0, y: 0, z: -0.22, w: Math.max(4.2, dieW + 1.8), d: Math.max(2.6, dieD + 0.5), h: 0.14, pattern: "interposer", heat: 0.25 });
-    addBox({ role: "logic", tier: 2.2, x: 0, y: 0, z: -0.06, w: dieW, d: dieD, h: 0.16, heat: 0.55 });
+    addBox({ role: "substrate", tier: 0, x: 0, y: 0, z: -0.44, w: Math.max(4.6, dieW + 2.2), d: Math.max(3.1, dieD + 0.9), h: 0.18, pattern: "pcb" });
+    addBox({ role: "substrate", tier: 1.0, x: 0, y: 0, z: -0.22, w: Math.max(4.2, dieW + 1.8), d: Math.max(2.6, dieD + 0.5), h: 0.14, pattern: "interposer" });
+    addBox({ role: "logic", tier: 2.2, x: 0, y: 0, z: -0.06, w: dieW, d: dieD, h: 0.16 });
 
     for (const blk of die.blocks) {
       const cx = (blk.x_mm + blk.width_mm / 2 - die.width_mm / 2) * scale;
@@ -215,20 +246,19 @@ function compileHardware(
         h: 0.11,
         pattern: pat,
         label: blk.id,
-        tempC,
-        heat: normHeat(tempC, ambientTemp, limitTemp, blk.role === "mxu" ? 0.82 : blk.role === "sram" ? 0.52 : 0.60),
+        heat: normHeat(tempC, ambientTemp, limitTemp),
       });
     }
 
     // Flanking HBM stacks + interposer-anchored RDL traces + vertical micro-bump drop lines on explode
     const hbmX = dieW / 2 + 0.56;
     for (const side of [-1, 1]) {
-      addBox({ role: "memory", tier: 2.2, pattern: "phy", x: side * hbmX, y: 0, z: -0.06, w: 0.78, d: Math.min(dieD * 0.88, 1.8), h: 0.10, heat: 0.42 });
+      addBox({ role: "memory", tier: 2.2, pattern: "phy", x: side * hbmX, y: 0, z: -0.06, w: 0.78, d: Math.min(dieD * 0.88, 1.8), h: 0.10 });
       for (let k = 0; k < 4; k++) {
         addBox({
           role: "memory", tier: 2.8 + k * 0.6, pattern: "hbm",
           x: side * hbmX, y: 0, z: 0.06 + k * 0.18,
-          w: 0.74, d: Math.min(dieD * 0.84, 1.72), h: 0.14, heat: 0.38 + k * 0.05,
+          w: 0.74, d: Math.min(dieD * 0.84, 1.72), h: 0.14,
         });
       }
       for (const wy of [-0.45, 0.0, 0.45]) {
@@ -248,33 +278,32 @@ function compileHardware(
     for (let r = -3; r <= 3; r++) {
       for (let c = -5; c <= 5; c++) {
         if ((r + c) % 2 !== 0) continue;
-        addDisc({ role: "substrate", tier: -1, x: c * 0.42, y: r * 0.42, z: -0.56, r: 0.08, h: 0.08, sides: 8, revealOnExplode: true, heat: 0.12 });
+        addDisc({ role: "substrate", tier: -1, x: c * 0.42, y: r * 0.42, z: -0.56, r: 0.08, h: 0.08, sides: 8, revealOnExplode: true });
       }
     }
-    addBox({ role: "substrate", tier: 0, x: 0, y: 0, z: -0.44, w: 5.0, d: 3.3, h: 0.18, pattern: "pcb", heat: 0.16 });
+    addBox({ role: "substrate", tier: 0, x: 0, y: 0, z: -0.44, w: 5.0, d: 3.3, h: 0.18, pattern: "pcb" });
     for (const sy of [-1.42, 1.42]) {
       for (const sx of [-2.0, -1.3, -0.6, 0.6, 1.3, 2.0]) {
-        addBox({ role: "substrate", tier: 0, x: sx, y: sy, z: -0.26, w: 0.16, d: 0.09, h: 0.08, heat: 0.18 });
+        addBox({ role: "substrate", tier: 0, x: sx, y: sy, z: -0.26, w: 0.16, d: 0.09, h: 0.08 });
       }
     }
-    addBox({ role: "substrate", tier: 1.0, x: 0, y: 0, z: -0.22, w: 4.5, d: 2.65, h: 0.14, pattern: "interposer", heat: 0.28 });
+    addBox({ role: "substrate", tier: 1.0, x: 0, y: 0, z: -0.22, w: 4.5, d: 2.65, h: 0.14, pattern: "interposer" });
 
     // Logic die + sub-blocks all rigidly at tier 2.2
-    addBox({ role: "logic", tier: 2.2, x: 0, y: 0, z: -0.06, w: 2.42, d: 2.32, h: 0.16, heat: 0.62 });
+    addBox({ role: "logic", tier: 2.2, x: 0, y: 0, z: -0.06, w: 2.42, d: 2.32, h: 0.16 });
     for (let r = 0; r < 2; r++) {
       for (let c = 0; c < 4; c++) {
         addBox({
           role: "mxu", tier: 2.2, pattern: "mxu",
           x: -0.69 + c * 0.46, y: -0.48 + r * 0.56, z: 0.10,
           w: 0.39, d: 0.46, h: 0.11,
-          heat: 0.90 - Math.abs(c - 1.5) * 0.10 - r * 0.06,
         });
       }
     }
-    addBox({ role: "sram", tier: 2.2, pattern: "sram", x: 0, y: 0.78, z: 0.10, w: 2.04, d: 0.44, h: 0.10, heat: 0.54 });
+    addBox({ role: "sram", tier: 2.2, pattern: "sram", x: 0, y: 0.78, z: 0.10, w: 2.04, d: 0.44, h: 0.10 });
     for (const sx of [-1.05, 1.05]) {
-      addBox({ role: "vpu", tier: 2.2, pattern: "vpu", x: sx, y: -0.16, z: 0.10, w: 0.17, d: 1.18, h: 0.11, heat: 0.66 });
-      addBox({ role: "wire", tier: 2.2, pattern: "phy", x: sx * 1.14, y: -0.05, z: 0.02, w: 0.11, d: 1.52, h: 0.09, heat: 0.45 });
+      addBox({ role: "vpu", tier: 2.2, pattern: "vpu", x: sx, y: -0.16, z: 0.10, w: 0.17, d: 1.18, h: 0.11 });
+      addBox({ role: "wire", tier: 2.2, pattern: "phy", x: sx * 1.14, y: -0.05, z: 0.02, w: 0.11, d: 1.52, h: 0.09 });
     }
 
     const perSide = Math.max(1, Math.min(3, Math.ceil(stackCount / 2)));
@@ -282,12 +311,12 @@ function compileHardware(
       for (let sIdx = 0; sIdx < perSide; sIdx++) {
         const sy = perSide === 1 ? 0 : (-0.65 + (sIdx * 1.3) / (perSide - 1));
         const sd = perSide === 1 ? 1.68 : (1.55 / perSide);
-        addBox({ role: "memory", tier: 2.2, pattern: "phy", x: side * 1.74, y: sy, z: -0.06, w: 0.84, d: sd + 0.06, h: 0.10, heat: 0.42 });
+        addBox({ role: "memory", tier: 2.2, pattern: "phy", x: side * 1.74, y: sy, z: -0.06, w: 0.84, d: sd + 0.06, h: 0.10 });
         for (let k = 0; k < 4; k++) {
           addBox({
             role: "memory", tier: 2.8 + k * 0.6, pattern: "hbm",
             x: side * 1.74, y: sy, z: 0.06 + k * 0.19,
-            w: 0.80, d: sd, h: 0.15, heat: 0.40 + k * 0.05,
+            w: 0.80, d: sd, h: 0.15,
           });
         }
         // Planar RDL traces anchored ON the silicon interposer (tier 1.0)
@@ -309,19 +338,19 @@ function compileHardware(
   }
 
   else if (archId === "chiplets") {
-    addBox({ role: "substrate", tier: 0, x: 0, y: 0, z: -0.44, w: 5.2, d: 3.6, h: 0.20, pattern: "pcb", heat: 0.22 });
+    addBox({ role: "substrate", tier: 0, x: 0, y: 0, z: -0.44, w: 5.2, d: 3.6, h: 0.20, pattern: "pcb" });
     // 4× Embedded UCIe / EMIB silicon bridge dies (tier 1.1)
-    addBox({ role: "bridge", tier: 1.1, pattern: "phy", x: 0.0, y: -0.62, z: -0.22, w: 0.56, d: 0.34, h: 0.12, heat: 0.68 });
-    addBox({ role: "bridge", tier: 1.1, pattern: "phy", x: 0.0, y: 0.62, z: -0.22, w: 0.56, d: 0.34, h: 0.12, heat: 0.68 });
-    addBox({ role: "bridge", tier: 1.1, pattern: "phy", x: -0.74, y: 0.0, z: -0.22, w: 0.34, d: 0.52, h: 0.12, heat: 0.68 });
-    addBox({ role: "bridge", tier: 1.1, pattern: "phy", x: 0.74, y: 0.0, z: -0.22, w: 0.34, d: 0.52, h: 0.12, heat: 0.68 });
+    addBox({ role: "bridge", tier: 1.1, pattern: "phy", x: 0.0, y: -0.62, z: -0.22, w: 0.56, d: 0.34, h: 0.12 });
+    addBox({ role: "bridge", tier: 1.1, pattern: "phy", x: 0.0, y: 0.62, z: -0.22, w: 0.56, d: 0.34, h: 0.12 });
+    addBox({ role: "bridge", tier: 1.1, pattern: "phy", x: -0.74, y: 0.0, z: -0.22, w: 0.34, d: 0.52, h: 0.12 });
+    addBox({ role: "bridge", tier: 1.1, pattern: "phy", x: 0.74, y: 0.0, z: -0.22, w: 0.34, d: 0.52, h: 0.12 });
 
     // 4× Compute chiplets (tier 2.2)
     for (const cx of [-0.74, 0.74]) {
       for (const cy of [-0.62, 0.62]) {
-        addBox({ role: "logic", tier: 2.2, x: cx, y: cy, z: -0.06, w: 1.18, d: 0.98, h: 0.15, heat: 0.72 });
-        addBox({ role: "mxu", tier: 2.2, pattern: "mxu", x: cx, y: cy - (cy < 0 ? -0.10 : 0.10), z: 0.09, w: 0.96, d: 0.52, h: 0.11, heat: 0.86 });
-        addBox({ role: "sram", tier: 2.2, pattern: "sram", x: cx, y: cy + (cy < 0 ? -0.32 : 0.32), z: 0.09, w: 0.96, d: 0.22, h: 0.10, heat: 0.54 });
+        addBox({ role: "logic", tier: 2.2, x: cx, y: cy, z: -0.06, w: 1.18, d: 0.98, h: 0.15 });
+        addBox({ role: "mxu", tier: 2.2, pattern: "mxu", x: cx, y: cy - (cy < 0 ? -0.10 : 0.10), z: 0.09, w: 0.96, d: 0.52, h: 0.11 });
+        addBox({ role: "sram", tier: 2.2, pattern: "sram", x: cx, y: cy + (cy < 0 ? -0.32 : 0.32), z: 0.09, w: 0.96, d: 0.22, h: 0.10 });
       }
     }
     // Bridge links anchored ON the bridge plane (tier 1.1) + vertical drop pins on explode
@@ -342,7 +371,7 @@ function compileHardware(
           addBox({
             role: "memory", tier: 2.6 + k * 0.6, pattern: "hbm",
             x: side * 1.92, y: hy, z: -0.04 + k * 0.20,
-            w: 0.74, d: 0.56, h: 0.16, heat: 0.48 + k * 0.04,
+            w: 0.74, d: 0.56, h: 0.16,
           });
         }
         // Anchored on substrate routing plane (tier 0) + vertical drop pins on explode
@@ -359,32 +388,32 @@ function compileHardware(
     for (let r = -3; r <= 3; r++) {
       for (let c = -3; c <= 3; c++) {
         if ((r + c) % 2 !== 0) continue;
-        addDisc({ role: "substrate", tier: -1, x: c * 0.46, y: r * 0.44, z: -0.56, r: 0.08, h: 0.08, sides: 8, revealOnExplode: true, heat: 0.14 });
+        addDisc({ role: "substrate", tier: -1, x: c * 0.46, y: r * 0.44, z: -0.56, r: 0.08, h: 0.08, sides: 8, revealOnExplode: true });
       }
     }
-    addBox({ role: "substrate", tier: 0, x: 0, y: 0, z: -0.42, w: 3.7, d: 3.3, h: 0.20, pattern: "pcb", heat: 0.34 });
+    addBox({ role: "substrate", tier: 0, x: 0, y: 0, z: -0.42, w: 3.7, d: 3.3, h: 0.20, pattern: "pcb" });
 
     // Base logic die + blocks all at tier 1.8
-    addBox({ role: "logic", tier: 1.8, x: 0, y: 0, z: -0.10, w: 2.68, d: 2.46, h: 0.18, heat: 0.92 });
+    addBox({ role: "logic", tier: 1.8, x: 0, y: 0, z: -0.10, w: 2.68, d: 2.46, h: 0.18 });
     for (let r = 0; r < 2; r++) {
       for (let c = 0; c < 4; c++) {
         addBox({
           role: "mxu", tier: 1.8, pattern: "mxu",
           x: -0.78 + c * 0.52, y: -0.52 + r * 0.56, z: 0.08,
-          w: 0.43, d: 0.45, h: 0.11, heat: 0.94,
+          w: 0.43, d: 0.45, h: 0.11,
         });
       }
     }
-    addBox({ role: "sram", tier: 1.8, pattern: "sram", x: 0, y: 0.84, z: 0.08, w: 2.22, d: 0.44, h: 0.10, heat: 0.78 });
+    addBox({ role: "sram", tier: 1.8, pattern: "sram", x: 0, y: 0.84, z: 0.08, w: 2.22, d: 0.44, h: 0.10 });
     for (const sx of [-1.14, 1.14]) {
-      addBox({ role: "vpu", tier: 1.8, pattern: "vpu", x: sx, y: -0.16, z: 0.08, w: 0.16, d: 1.20, h: 0.10, heat: 0.82 });
+      addBox({ role: "vpu", tier: 1.8, pattern: "vpu", x: sx, y: -0.16, z: 0.08, w: 0.16, d: 1.20, h: 0.10 });
     }
 
     // Cu-Cu Hybrid-Bond TSV pillar forest (tier 2.9)
     for (const tx of [-0.95, -0.32, 0.32, 0.95]) {
       for (const ty of [-0.65, 0.0, 0.65]) {
         const edge = Math.abs(tx) > 0.8 || Math.abs(ty) > 0.5;
-        addDisc({ role: "wire", tier: 2.8, x: tx, y: ty, z: 0.22, r: 0.055, h: 0.26, sides: 8, revealOnExplode: !edge, heat: 0.72 });
+        addDisc({ role: "wire", tier: 2.8, x: tx, y: ty, z: 0.22, r: 0.055, h: 0.26, sides: 8, revealOnExplode: !edge });
       }
     }
     // Vertical TSV buses stretching cleanly from logic die (1.8) to top DRAM tier (6.25)
@@ -395,22 +424,22 @@ function compileHardware(
       addBox({
         role: "memory", tier: 3.85 + k * 0.8, pattern: "dram3d",
         x: 0, y: 0, z: 0.50 + k * 0.22,
-        w: 2.52, d: 2.30, h: 0.15, heat: 0.84 - k * 0.10,
+        w: 2.52, d: 2.30, h: 0.15,
       });
     }
     guides.push([-1.5, -1.35, -0.42, 1.38], [1.5, -1.35, -0.42, 1.38], [1.5, 1.35, -0.42, 1.38], [-1.5, 1.35, -0.42, 1.38]);
   }
 
   else if (archId === "pcie_ddr5") {
-    addBox({ role: "substrate", tier: 0, x: -1.15, y: 0, z: -0.36, w: 2.55, d: 3.1, h: 0.16, pattern: "pcb", heat: 0.22 });
-    addBox({ role: "substrate", tier: 0, x: 1.30, y: 0, z: -0.26, w: 2.15, d: 2.55, h: 0.14, pattern: "pcb", heat: 0.28 });
-    addBox({ role: "wire", tier: 0.8, pattern: "pcie_slot", x: 0.14, y: 0, z: -0.14, w: 0.24, d: 1.72, h: 0.22, heat: 0.62 });
-    addBox({ role: "logic", tier: 1.4, pattern: "mxu", x: -0.78, y: 0, z: -0.16, w: 0.92, d: 0.98, h: 0.18, heat: 0.58 });
+    addBox({ role: "substrate", tier: 0, x: -1.15, y: 0, z: -0.36, w: 2.55, d: 3.1, h: 0.16, pattern: "pcb" });
+    addBox({ role: "substrate", tier: 0, x: 1.30, y: 0, z: -0.26, w: 2.15, d: 2.55, h: 0.14, pattern: "pcb" });
+    addBox({ role: "wire", tier: 0.8, pattern: "pcie_slot", x: 0.14, y: 0, z: -0.14, w: 0.24, d: 1.72, h: 0.22 });
+    addBox({ role: "logic", tier: 1.4, pattern: "mxu", x: -0.78, y: 0, z: -0.16, w: 0.92, d: 0.98, h: 0.18 });
 
     for (let i = 0; i < 4; i++) {
       const dx = -2.14 + i * 0.24;
-      addBox({ role: "substrate", tier: 0, x: dx, y: 0, z: -0.18, w: 0.12, d: 2.18, h: 0.10, heat: 0.25 });
-      addBox({ role: "memory", tier: 1.6, pattern: "dimm", x: dx, y: 0, z: -0.08, w: 0.09, d: 2.08, h: 0.88, heat: 0.52 });
+      addBox({ role: "substrate", tier: 0, x: dx, y: 0, z: -0.18, w: 0.12, d: 2.18, h: 0.10 });
+      addBox({ role: "memory", tier: 1.6, pattern: "dimm", x: dx, y: 0, z: -0.08, w: 0.09, d: 2.08, h: 0.88 });
       // Motherboard DDR5 channel traces anchored firmly to motherboard PCB (tier 0) + vertical pins on explode
       const dy = -0.35 + i * 0.24;
       addWire({ role: "memory", tier: 0, pts: [[dx, dy, -0.19], [-1.24, dy, -0.19]] });
@@ -425,29 +454,29 @@ function compileHardware(
       addWire({ role: "wire", tier: 0, tierEnd: 1.4, revealOnExplode: true, pulse: false, dashed: true, pts: [[0.68, wy, -0.12], [0.68, wy, -0.08]] });
     }
     // Accelerator die on PCIe card (tier 1.4)
-    addBox({ role: "logic", tier: 1.4, x: 1.28, y: 0, z: -0.08, w: 1.48, d: 1.62, h: 0.16, heat: 0.66 });
+    addBox({ role: "logic", tier: 1.4, x: 1.28, y: 0, z: -0.08, w: 1.48, d: 1.62, h: 0.16 });
     for (let r = 0; r < 2; r++) {
       for (let c = 0; c < 2; c++) {
-        addBox({ role: "mxu", tier: 1.4, pattern: "mxu", x: 0.98 + c * 0.58, y: -0.44 + r * 0.48, z: 0.08, w: 0.48, d: 0.40, h: 0.12, heat: 0.72 });
+        addBox({ role: "mxu", tier: 1.4, pattern: "mxu", x: 0.98 + c * 0.58, y: -0.44 + r * 0.48, z: 0.08, w: 0.48, d: 0.40, h: 0.12 });
       }
     }
-    addBox({ role: "sram", tier: 1.4, pattern: "sram", x: 1.28, y: 0.54, z: 0.08, w: 1.18, d: 0.34, h: 0.11, heat: 0.54 });
+    addBox({ role: "sram", tier: 1.4, pattern: "sram", x: 1.28, y: 0.54, z: 0.08, w: 1.18, d: 0.34, h: 0.11 });
     guides.push([-2.3, -1.4, -0.36, 0.85], [2.3, -1.4, -0.36, 0.85], [2.3, 1.4, -0.36, 0.85], [-2.3, 1.4, -0.36, 0.85]);
   }
 
   else if (archId === "lpddr_board") {
-    addBox({ role: "substrate", tier: 0, x: 0, y: 0, z: -0.34, w: 4.5, d: 3.1, h: 0.16, pattern: "pcb", heat: 0.24 });
-    addBox({ role: "wire", tier: 0, pattern: "pcie_slot", x: 0.0, y: 1.60, z: -0.32, w: 1.9, d: 0.18, h: 0.12, heat: 0.26 });
+    addBox({ role: "substrate", tier: 0, x: 0, y: 0, z: -0.34, w: 4.5, d: 3.1, h: 0.16, pattern: "pcb" });
+    addBox({ role: "wire", tier: 0, pattern: "pcie_slot", x: 0.0, y: 1.60, z: -0.32, w: 1.9, d: 0.18, h: 0.12 });
     for (const vx of [-1.2, -0.6, 0.0, 0.6, 1.2]) {
-      addBox({ role: "substrate", tier: 0.6, x: vx, y: -1.24, z: -0.18, w: 0.28, d: 0.26, h: 0.22, heat: 0.44 });
+      addBox({ role: "substrate", tier: 0.6, x: vx, y: -1.24, z: -0.18, w: 0.28, d: 0.26, h: 0.22 });
     }
-    addBox({ role: "substrate", tier: 1.1, x: 0, y: 0, z: -0.16, w: 1.68, d: 1.56, h: 0.12, heat: 0.45 });
-    addBox({ role: "logic", tier: 2.0, x: 0, y: 0, z: -0.02, w: 1.38, d: 1.28, h: 0.14, heat: 0.66 });
-    addBox({ role: "mxu", tier: 2.0, pattern: "mxu", x: 0, y: -0.18, z: 0.12, w: 1.12, d: 0.68, h: 0.11, heat: 0.72 });
-    addBox({ role: "sram", tier: 2.0, pattern: "sram", x: 0, y: 0.42, z: 0.12, w: 1.12, d: 0.30, h: 0.10, heat: 0.54 });
+    addBox({ role: "substrate", tier: 1.1, x: 0, y: 0, z: -0.16, w: 1.68, d: 1.56, h: 0.12 });
+    addBox({ role: "logic", tier: 2.0, x: 0, y: 0, z: -0.02, w: 1.38, d: 1.28, h: 0.14 });
+    addBox({ role: "mxu", tier: 2.0, pattern: "mxu", x: 0, y: -0.18, z: 0.12, w: 1.12, d: 0.68, h: 0.11 });
+    addBox({ role: "sram", tier: 2.0, pattern: "sram", x: 0, y: 0.42, z: 0.12, w: 1.12, d: 0.30, h: 0.10 });
 
     for (const [lx, ly] of [[-1.58, -0.52], [-1.58, 0.52], [1.58, -0.52], [1.58, 0.52]]) {
-      addBox({ role: "memory", tier: 1.2, pattern: "dram3d", x: lx, y: ly, z: -0.16, w: 0.68, d: 0.78, h: 0.16, heat: 0.56 });
+      addBox({ role: "memory", tier: 1.2, pattern: "dram3d", x: lx, y: ly, z: -0.16, w: 0.68, d: 0.78, h: 0.16 });
       const side = lx < 0 ? -1 : 1;
       for (const oy of [-0.14, 0.14]) {
         // Serpentine traces anchored firmly ON the PCB (tier 0) + vertical drop pins on explode
@@ -463,20 +492,18 @@ function compileHardware(
   else if (archId === "wafer") {
     // Under-wafer cooling manifold rails (not a duplicate slab)
     for (const my of [-1.2, -0.4, 0.4, 1.2]) {
-      addBox({ role: "substrate", tier: -1.1, x: 0, y: my, z: -0.54, w: 3.4, d: 0.18, h: 0.14, revealOnExplode: true, heat: 0.22 });
+      addBox({ role: "substrate", tier: -1.1, x: 0, y: my, z: -0.54, w: 3.4, d: 0.18, h: 0.14, revealOnExplode: true });
     }
-    addDisc({ role: "substrate", tier: 0, x: 0, y: 0, z: -0.34, r: 2.32, h: 0.18, sides: 32, notch: true, pattern: "wafer", heat: 0.38 });
+    addDisc({ role: "substrate", tier: 0, x: 0, y: 0, z: -0.34, r: 2.32, h: 0.18, sides: 32, notch: true, pattern: "wafer" });
 
     // 4×4 Stitched reticles all at tier 1.6, with scribe stitch wires at exact tier 1.6!
     for (let r = 0; r < 4; r++) {
       for (let c = 0; c < 4; c++) {
         const rx = -1.08 + c * 0.72;
         const ry = -1.08 + r * 0.72;
-        const dist = Math.hypot(r - 1.5, c - 1.5);
-        const h = Math.max(0.38, 0.94 - dist * 0.20);
-        addBox({ role: "logic", tier: 1.6, x: rx, y: ry, z: -0.14, w: 0.62, d: 0.62, h: 0.11, heat: h * 0.85 });
-        addBox({ role: "mxu", tier: 1.6, pattern: "mxu", x: rx - 0.13, y: ry, z: -0.02, w: 0.26, d: 0.52, h: 0.09, heat: h });
-        addBox({ role: "sram", tier: 1.6, pattern: "sram", x: rx + 0.14, y: ry, z: -0.02, w: 0.26, d: 0.52, h: 0.09, heat: h * 0.78 });
+        addBox({ role: "logic", tier: 1.6, x: rx, y: ry, z: -0.14, w: 0.62, d: 0.62, h: 0.11 });
+        addBox({ role: "mxu", tier: 1.6, pattern: "mxu", x: rx - 0.13, y: ry, z: -0.02, w: 0.26, d: 0.52, h: 0.09 });
+        addBox({ role: "sram", tier: 1.6, pattern: "sram", x: rx + 0.14, y: ry, z: -0.02, w: 0.26, d: 0.52, h: 0.09 });
       }
     }
     for (let r = 0; r < 4; r++) {
@@ -501,12 +528,12 @@ function compileHardware(
   else if (archId === "rack") {
     // Slim liquid-cooling manifold rails (NO duplicate substrate slab!)
     for (const my of [-0.92, 0.92]) {
-      addBox({ role: "substrate", tier: -1.0, x: 0, y: my, z: -0.54, w: 4.6, d: 0.22, h: 0.14, revealOnExplode: true, heat: 0.24 });
+      addBox({ role: "substrate", tier: -1.0, x: 0, y: my, z: -0.54, w: 4.6, d: 0.22, h: 0.14, revealOnExplode: true });
     }
     // Single Server Tray / Backplane PCB (tier 0) + Front-panel OSFP optical cages (tier 0)
-    addBox({ role: "substrate", tier: 0, x: 0, y: 0, z: -0.38, w: 5.2, d: 3.5, h: 0.18, pattern: "pcb", heat: 0.32 });
+    addBox({ role: "substrate", tier: 0, x: 0, y: 0, z: -0.38, w: 5.2, d: 3.5, h: 0.18, pattern: "pcb" });
     for (const ox of [-1.8, -1.2, -0.6, 0.6, 1.2, 1.8]) {
-      addBox({ role: "wire", tier: 0, pattern: "phy", x: ox, y: 1.66, z: -0.20, w: 0.32, d: 0.22, h: 0.18, heat: 0.42 });
+      addBox({ role: "wire", tier: 0, pattern: "phy", x: ox, y: 1.66, z: -0.20, w: 0.32, d: 0.22, h: 0.18 });
     }
 
     // N× accelerator nodes rigidly at tier 1.6 (with HBM stacks fanning slightly above at tier 2.3).
@@ -515,15 +542,14 @@ function compileHardware(
     const { xs, ys } = grid;
     const nodes = grid.nodes;
     const has = (r: number, c: number) => nodes.some((n) => n.r === r && n.c === c);
-    const midC = (grid.cols - 1) / 2;
     for (const n of nodes) {
       const gx = n.x;
       const gy = n.y;
-      addBox({ role: "logic", tier: 1.6, x: gx, y: gy, z: -0.18, w: 0.86, d: 0.78, h: 0.12, heat: 0.64 });
-      addBox({ role: "mxu", tier: 1.6, pattern: "mxu", x: gx, y: gy - 0.10, z: -0.04, w: 0.68, d: 0.38, h: 0.12, heat: 0.84 - Math.abs(n.c - midC) * 0.05 });
-      addBox({ role: "sram", tier: 1.6, pattern: "sram", x: gx, y: gy + 0.22, z: -0.04, w: 0.68, d: 0.18, h: 0.10, heat: 0.60 });
+      addBox({ role: "logic", tier: 1.6, x: gx, y: gy, z: -0.18, w: 0.86, d: 0.78, h: 0.12 });
+      addBox({ role: "mxu", tier: 1.6, pattern: "mxu", x: gx, y: gy - 0.10, z: -0.04, w: 0.68, d: 0.38, h: 0.12 });
+      addBox({ role: "sram", tier: 1.6, pattern: "sram", x: gx, y: gy + 0.22, z: -0.04, w: 0.68, d: 0.18, h: 0.10 });
       for (const side of [-1, 1]) {
-        addBox({ role: "memory", tier: 2.3, pattern: "hbm", x: gx + side * 0.38, y: gy - 0.04, z: -0.04, w: 0.12, d: 0.58, h: 0.20, heat: 0.56 });
+        addBox({ role: "memory", tier: 2.3, pattern: "hbm", x: gx + side * 0.38, y: gy - 0.04, z: -0.04, w: 0.12, d: 0.58, h: 0.20 });
       }
     }
 
@@ -532,7 +558,7 @@ function compileHardware(
       // Two switch planes sit between columns on a 4-wide grid; a single central switch otherwise.
       const switchXs = grid.cols >= 4 ? [-0.62, 0.62] : [0];
       for (const sx of switchXs) {
-        addBox({ role: "wire", tier: 1.6, pattern: "switch", x: sx, y: 0, z: -0.14, w: 0.76, d: 0.64, h: 0.18, heat: 0.72 });
+        addBox({ role: "wire", tier: 1.6, pattern: "switch", x: sx, y: 0, z: -0.14, w: 0.76, d: 0.64, h: 0.18 });
       }
       if (switchXs.length > 1) {
         addWire({ role: "wire", tier: 1.6, pts: [[-0.24, 0, -0.04], [0.24, 0, -0.04]] });
@@ -593,18 +619,18 @@ function compileHardware(
   }
 
   else if (archId === "gddr_board") {
-    addBox({ role: "substrate", tier: 0, x: 0, y: 0, z: -0.34, w: 4.8, d: 3.1, h: 0.16, pattern: "pcb", heat: 0.22 });
-    addBox({ role: "substrate", tier: 1.1, x: 0, y: 0, z: -0.16, w: 1.68, d: 1.56, h: 0.12, heat: 0.40 });
-    addBox({ role: "logic", tier: 2.0, x: 0, y: 0, z: -0.02, w: 1.38, d: 1.28, h: 0.14, heat: 0.62 });
-    addBox({ role: "mxu", tier: 2.0, pattern: "mxu", x: 0, y: -0.18, z: 0.12, w: 1.12, d: 0.68, h: 0.11, heat: 0.72 });
-    addBox({ role: "sram", tier: 2.0, pattern: "sram", x: 0, y: 0.42, z: 0.12, w: 1.12, d: 0.30, h: 0.10, heat: 0.52 });
+    addBox({ role: "substrate", tier: 0, x: 0, y: 0, z: -0.34, w: 4.8, d: 3.1, h: 0.16, pattern: "pcb" });
+    addBox({ role: "substrate", tier: 1.1, x: 0, y: 0, z: -0.16, w: 1.68, d: 1.56, h: 0.12 });
+    addBox({ role: "logic", tier: 2.0, x: 0, y: 0, z: -0.02, w: 1.38, d: 1.28, h: 0.14 });
+    addBox({ role: "mxu", tier: 2.0, pattern: "mxu", x: 0, y: -0.18, z: 0.12, w: 1.12, d: 0.68, h: 0.11 });
+    addBox({ role: "sram", tier: 2.0, pattern: "sram", x: 0, y: 0.42, z: 0.12, w: 1.12, d: 0.30, h: 0.10 });
 
     const perSide = Math.max(1, Math.min(3, Math.ceil(stackCount / 2)));
     for (const side of [-1, 1]) {
       for (let sIdx = 0; sIdx < perSide; sIdx++) {
         const sy = perSide === 1 ? 0 : (-0.65 + (sIdx * 1.3) / (perSide - 1));
         const sd = perSide === 1 ? 1.26 : (1.1 / perSide);
-        addBox({ role: "memory", tier: 1.2, pattern: "dram3d", x: side * 1.72, y: sy, z: -0.14, w: 0.58, d: sd, h: 0.18, heat: 0.52 });
+        addBox({ role: "memory", tier: 1.2, pattern: "dram3d", x: side * 1.72, y: sy, z: -0.14, w: 0.58, d: sd, h: 0.18 });
         for (const oy of [-0.14, 0.14]) {
           const wy = sy + oy;
           addWire({ role: "wire", tier: 0, pts: makeSerpentine(side * 0.86, wy, side * 1.40, wy, -0.17, 3, 0.07) });
@@ -620,23 +646,23 @@ function compileHardware(
     for (let r = -2; r <= 2; r++) {
       for (let c = -3; c <= 3; c++) {
         if ((r + c) % 2 !== 0) continue;
-        addDisc({ role: "substrate", tier: -1, x: c * 0.44, y: r * 0.44, z: -0.52, r: 0.07, h: 0.07, sides: 8, revealOnExplode: true, heat: 0.12 });
+        addDisc({ role: "substrate", tier: -1, x: c * 0.44, y: r * 0.44, z: -0.52, r: 0.07, h: 0.07, sides: 8, revealOnExplode: true });
       }
     }
-    addBox({ role: "substrate", tier: 0, x: 0, y: 0, z: -0.40, w: 3.6, d: 2.4, h: 0.16, pattern: "pcb", heat: 0.18 });
-    addBox({ role: "logic", tier: 1.6, x: 0, y: 0, z: -0.10, w: 2.6, d: 1.9, h: 0.16, heat: 0.56 });
+    addBox({ role: "substrate", tier: 0, x: 0, y: 0, z: -0.40, w: 3.6, d: 2.4, h: 0.16, pattern: "pcb" });
+    addBox({ role: "logic", tier: 1.6, x: 0, y: 0, z: -0.10, w: 2.6, d: 1.9, h: 0.16 });
     for (let r = 0; r < 2; r++) {
       for (let c = 0; c < 4; c++) {
         addBox({
           role: "mxu", tier: 1.6, pattern: "mxu",
           x: -0.72 + c * 0.48, y: -0.28 + r * 0.56, z: 0.06,
-          w: 0.40, d: 0.46, h: 0.11, heat: 0.78 - Math.abs(c - 1.5) * 0.08,
+          w: 0.40, d: 0.46, h: 0.11,
         });
       }
     }
-    addBox({ role: "sram", tier: 1.6, pattern: "sram", x: 0, y: 0.62, z: 0.06, w: 2.2, d: 0.44, h: 0.10, heat: 0.50 });
+    addBox({ role: "sram", tier: 1.6, pattern: "sram", x: 0, y: 0.62, z: 0.06, w: 2.2, d: 0.44, h: 0.10 });
     for (const sx of [-1.08, 1.08]) {
-      addBox({ role: "vpu", tier: 1.6, pattern: "vpu", x: sx, y: -0.08, z: 0.06, w: 0.16, d: 1.08, h: 0.10, heat: 0.60 });
+      addBox({ role: "vpu", tier: 1.6, pattern: "vpu", x: sx, y: -0.08, z: 0.06, w: 0.16, d: 1.08, h: 0.10 });
     }
     for (let c = 0; c < 3; c++) {
       const x0 = -0.72 + c * 0.48 + 0.20;
@@ -1168,21 +1194,22 @@ function toggleBtnClass(active: boolean): string {
  * HardwareStage3D
  * ---------------------------------------------------------------------------------------------- */
 
-export function HardwareStage3D({ lens, result, selectedRole, onHoverRole }: HardwareStage3DProps) {
+function lensCamera(lens: StageLens, exploded: boolean): Camera {
+  const v = LENS_VIEWS[lens];
+  return { ...v, explode: exploded ? 1.0 : v.explode };
+}
+
+export function HardwareStage3D({ lens, result, view, onView, motionRef, selectedRole, onHoverRole }: HardwareStage3DProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
   const paneRef = useRef<HTMLDivElement | null>(null);
   const mode = useThemeMode();
 
   const detected = useMemo(() => detectArch(result), [result]);
-  const [topoOverride, setTopoOverride] = useState<FabricTopo | null>(null);
-  const [scope, setScope] = useState<"package" | "rack">("package");
-  const activeTopo = topoOverride ?? detected.topo;
+  const { layer, exploded, showAllLabels, scope } = view;
+  const activeTopo = view.topo ?? detected.topo;
   const activeArch: ArchClass = (detected.chips > 1 && scope === "rack") ? "rack" : detected.arch;
 
-  const [layer, setLayer] = useState<LayerFilter>("all");
-  const [exploded, setExploded] = useState(false);
-  const [showAllLabels, setShowAllLabels] = useState(false);
   const [localHover, setLocalHover] = useState<string | null>(null);
 
   const hoverRole = selectedRole || localHover;
@@ -1193,30 +1220,35 @@ export function HardwareStage3D({ lens, result, selectedRole, onHoverRole }: Har
     [activeArch, activeTopo, detected.stackCount, detected.floorplan, detected.blockTemps, detected.ambientTemp, detected.limitTemp, detected.chips],
   );
 
+  // The color scale is drawn only when a solver colored something with it.
+  const hasTemps = useMemo(() => compiled.prims.some((p) => p.heat != null), [compiled]);
+
   const callouts = useMemo(
     () => buildCallouts(activeArch, activeTopo, result, hotRole, detected.chips),
     [activeArch, activeTopo, result, hotRole, detected.chips],
   );
 
-  // Persistent mutable camera, lens-transition, & interaction state
-  const stateRef = useRef({
-    cam: { ...LENS_VIEWS[lens] },
-    target: { ...LENS_VIEWS[lens] },
+  const stateRef = useRef<StageMotion>(motionRef.current ?? {
+    cam: lensCamera(lens, exploded),
+    target: lensCamera(lens, exploded),
     lens,
     prevLens: lens,
+    exploded,
     lensBlend: 1,
     dragging: false,
     lastX: 0,
     lastY: 0,
     t: 0,
-    hitPolys: [] as Array<{ role: string; pts: Array<{ sx: number; sy: number }> }>,
+    hitPolys: [],
   });
+  motionRef.current = stateRef.current;
 
-  // Glide camera & cross-fade colors smoothly whenever lens or exploded toggles
+  // Glide the camera and cross-fade colors when the lens or explode toggles; otherwise leave the user's angle alone.
   useEffect(() => {
     const st = stateRef.current;
-    const v = LENS_VIEWS[lens];
-    st.target = { yaw: v.yaw, pitch: v.pitch, zoom: v.zoom, explode: exploded ? 1.0 : v.explode };
+    if (st.lens === lens && st.exploded === exploded) return;
+    st.target = lensCamera(lens, exploded);
+    st.exploded = exploded;
     if (st.lens !== lens) {
       st.prevLens = st.lens;
       st.lens = lens;
@@ -1281,6 +1313,7 @@ export function HardwareStage3D({ lens, result, selectedRole, onHoverRole }: Har
         return p.role === hoverRole ? hot : { ...normal, edge: pal.edgeMuted, alpha: 0.38 };
       }
       if (targetLens === "thermal") {
+        if (p.heat == null) return normal;
         const ink = mixHex(thermalColor(p.heat), "#000000", 0.3);
         const hotSpot = p.heat > 0.72;
         return { shade: thermalShade(p.heat, pal), edge: hotSpot ? pal.edgeStrong : pal.edge, lw: hotSpot ? 1.2 : 1, pat: ink, stripe: ink, alpha: 1 };
@@ -1520,7 +1553,10 @@ export function HardwareStage3D({ lens, result, selectedRole, onHoverRole }: Har
               {activeArch === "rack" ? rackCaption(detected.chips) : detected.archLabel}
               {activeArch === "rack" ? ` · ${activeTopo === "torus2d" ? "2D TORUS" : activeTopo === "ring" ? "RING" : "NVSWITCH"}` : ""}
             </div>
-            {lens === "thermal" && !hoverRole && (
+            {lens === "thermal" && !hoverRole && !hasTemps && (
+              <div className={`${UI_CHIP} text-[10px] text-[var(--ink-2,#565c66)]`}>Temperatures not solved</div>
+            )}
+            {lens === "thermal" && !hoverRole && hasTemps && (
               <div className={`${UI_CHIP} flex items-center gap-1.5 text-[10px] text-[var(--ink-2,#565c66)]`}>
                 <span>{Math.round(detected.ambientTemp)}°C</span>
                 <span className="inline-block h-1.5 w-20 rounded-sm" style={{ background: THERMAL_GRADIENT_CSS }} />
@@ -1540,7 +1576,7 @@ export function HardwareStage3D({ lens, result, selectedRole, onHoverRole }: Har
         <div className="pointer-events-none absolute right-2.5 bottom-2.5 left-2.5 flex flex-wrap items-center justify-between gap-2">
           <div className={`pointer-events-auto ${UI_SEG}`}>
             {(["all", "sub", "logic", "mem"] as LayerFilter[]).map((id) => (
-              <button key={id} type="button" onClick={() => setLayer(id)} className={segBtnClass(layer === id)}>
+              <button key={id} type="button" onClick={() => onView({ layer: id })} className={segBtnClass(layer === id)}>
                 {id}
               </button>
             ))}
@@ -1550,7 +1586,7 @@ export function HardwareStage3D({ lens, result, selectedRole, onHoverRole }: Har
             {detected.chips > 1 && (
               <div className={UI_SEG}>
                 {(["package", "rack"] as const).map((sc) => (
-                  <button key={sc} type="button" onClick={() => setScope(sc)} className={segBtnClass(scope === sc)}>
+                  <button key={sc} type="button" onClick={() => onView({ scope: sc })} className={segBtnClass(scope === sc)}>
                     {sc === "package" ? "Package" : `${detected.chips}× Tray`}
                   </button>
                 ))}
@@ -1559,16 +1595,16 @@ export function HardwareStage3D({ lens, result, selectedRole, onHoverRole }: Har
             {activeArch === "rack" && (
               <div className={UI_SEG}>
                 {(["torus2d", "ring", "nvswitch"] as FabricTopo[]).map((t) => (
-                  <button key={t} type="button" onClick={() => setTopoOverride(t)} className={segBtnClass(activeTopo === t)}>
+                  <button key={t} type="button" onClick={() => onView({ topo: t })} className={segBtnClass(activeTopo === t)}>
                     {t === "torus2d" ? "2D Torus" : t === "ring" ? "Ring" : "NVSwitch"}
                   </button>
                 ))}
               </div>
             )}
-            <button type="button" onClick={() => setExploded((v) => !v)} className={toggleBtnClass(exploded)}>
+            <button type="button" onClick={() => onView({ exploded: !exploded })} className={toggleBtnClass(exploded)}>
               Explode
             </button>
-            <button type="button" onClick={() => setShowAllLabels((v) => !v)} className={toggleBtnClass(showAllLabels)}>
+            <button type="button" onClick={() => onView({ showAllLabels: !showAllLabels })} className={toggleBtnClass(showAllLabels)}>
               {showAllLabels ? "Labels: All" : "Labels: Focus"}
             </button>
             {specSummary && (
@@ -1648,18 +1684,12 @@ export function MiniHardware3D({
       }).sort((a, b) => (a.zKey - b.zKey) || (a.depth - b.depth));
 
       for (const { p, ez } of sorted) {
-        let style: PrimStyle;
-        if (lens === "thermal") {
-          const ink = mixHex(thermalColor(p.heat), "#000000", 0.3);
-          style = { shade: thermalShade(p.heat, pal), edge: p.heat > 0.65 ? pal.edgeStrong : pal.edge, lw: 0.75, pat: ink, stripe: ink, alpha: 1 };
-        } else {
-          const hi = lens === "memory"
-            ? (p.role === "memory" || p.role === "sram")
-            : (p.role === "mxu" || (arch === "wafer" && p.role === "sram") || (arch === "dram3d" && p.role === "memory"));
-          style = hi && accent
-            ? { shade: pal.hot, edge: pal.accent, lw: 0.9, pat: pal.accent, stripe: pal.accent, alpha: 1 }
-            : { shade: pal.roles[p.role] ?? pal.roles.logic, edge: hi ? pal.edgeStrong : pal.edge, lw: 0.75, pat: pal.pattern, stripe: pal.stripe, alpha: 1 };
-        }
+        const hi = lens === "memory"
+          ? (p.role === "memory" || p.role === "sram")
+          : (p.role === "mxu" || (arch === "wafer" && p.role === "sram") || (arch === "dram3d" && p.role === "memory"));
+        const style: PrimStyle = hi && accent
+          ? { shade: pal.hot, edge: pal.accent, lw: 0.9, pat: pal.accent, stripe: pal.accent, alpha: 1 }
+          : { shade: pal.roles[p.role] ?? pal.roles.logic, edge: hi ? pal.edgeStrong : pal.edge, lw: 0.75, pat: pal.pattern, stripe: pal.stripe, alpha: 1 };
         drawPrim(ctx, p, ez, project, style);
       }
     };

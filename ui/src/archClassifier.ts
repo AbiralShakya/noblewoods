@@ -40,7 +40,6 @@ export interface ArchDetection {
   chips: number;
   floorplan: FloorplanGeometry | null;
   blockTemps: Record<string, number>;
-  peakTemp: number;
   ambientTemp: number;
   limitTemp: number;
   archLabel: string;
@@ -133,7 +132,6 @@ export function detectArch(result: EvaluateResponse | null): ArchDetection {
   const chips = Number(raw.chips ?? 1) || 1;
   const floorplan = (raw.floorplan_geometry as FloorplanGeometry | null | undefined) ?? null;
   const blockTemps = (thermal.block_temperature_c as Record<string, number> | undefined) ?? {};
-  const peakTemp = Number(thermal.peak_temp_c ?? result?.headline?.peak_temp_c ?? 55);
   const ambientTemp = Number(thermal.ambient_c ?? 25);
   const limitTemp = Number(thermal.limit_c ?? 85);
 
@@ -158,7 +156,7 @@ export function detectArch(result: EvaluateResponse | null): ArchDetection {
   }
 
   const mem = analyzeMemory(memRows);
-  const base = { topo, stackCount, chips, floorplan: null as FloorplanGeometry | null, blockTemps, peakTemp, ambientTemp, limitTemp };
+  const base = { topo, stackCount, chips, floorplan: null as FloorplanGeometry | null, blockTemps, ambientTemp, limitTemp };
 
   if (floorplan && floorplan.dies && floorplan.dies.length > 0 && floorplan.dies[0].blocks.length > 0) {
     return { ...base, arch: "custom_floorplan", floorplan, archLabel: "CUSTOM FLOORPLAN" };

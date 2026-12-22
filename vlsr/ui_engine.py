@@ -678,9 +678,9 @@ def run_point(cfg: Mapping[str, Any], thermal_mode: str, root: str, *, memory_ta
     summary = summarize(result)
     summary["elapsed_ms"] = _ms(started)
     if is_chip(cfg) and thermal_mode == "fast":
-        # The junction was held at a stated temperature, not solved: report no peak and no temperature map.
-        summary["thermal"].update(fixed_junction_c=float(FAST_CHIP_THERMAL["junction_c"]), peak_temp_c=None,
-                                  block_temperature_c={}, layer_temperatures_c=[])
+        # The junction was held at a stated temperature, not solved: report no solver, no peak and no temperature map.
+        summary["thermal"].update(model="fixed_junction", fixed_junction_c=float(FAST_CHIP_THERMAL["junction_c"]),
+                                  peak_temp_c=None, block_temperature_c={}, layer_temperatures_c=[])
     if memory_table:
         summary["memory_table"] = _memory_table(cfg, root)
     if floorplan:
@@ -1356,8 +1356,12 @@ def _temp_color(temp_c: float, lo: float = 25.0, hi: float = 85.0) -> str:
     return "#a8341e"
 
 
-def thermal_svg(summary: Mapping[str, Any]) -> str:
+def thermal_svg(summary: Mapping[str, Any]) -> Optional[str]:
+    """The solved temperature map, or None when no junction temperature was solved: a map is never estimated."""
     th = summary.get("thermal") or {}
+    peak_c = _num(th.get("peak_temp_c"))
+    if peak_c is None:
+        return None
     dies = [d for d in summary.get("dies") or [] if _num(d.get("area_mm2"))]
     memory = summary.get("memory") or {}
     if not dies:
@@ -1367,28 +1371,17 @@ def thermal_svg(summary: Mapping[str, Any]) -> str:
     logic = dies[0]
     area = float(logic["area_mm2"])
     side_mm = math.sqrt(max(area, 1.0))
-    peak_c = _num(th.get("peak_temp_c"))
     ambient_c = _num(th.get("ambient_c")) or 25.0
     limit_c = _num(th.get("limit_c")) or 85.0
-    w_mm2 = _num(th.get("w_per_mm2")) or 0.0
-    max_w = _num(th.get("max_w_per_mm2")) or 0.5
-    block_temps = th.get("block_temperature_c") or {}
+    block_temps = {str(k).lower(): float(v) for k, v in (th.get("block_temperature_c") or {}).items()}
 
-    if peak_c is not None:
-        logic_t = peak_c
-        sram_t = max(ambient_c, peak_c - 3.5)
-        hbm_t = max(ambient_c, peak_c - 6.0)
-        for bk, tv in block_temps.items():
-            low = bk.lower()
-            if "hbm" in low or "dram" in low:
-                hbm_t = max(hbm_t, float(tv))
-            elif "sram" in low:
-                sram_t = max(sram_t, float(tv))
-    else:
-        frac = max(0.0, min(1.0, w_mm2 / max(max_w, 1e-6)))
-        logic_t = ambient_c + frac * (limit_c - ambient_c)
-        sram_t = ambient_c + frac * 0.7 * (limit_c - ambient_c)
-        hbm_t = ambient_c + frac * 0.55 * (limit_c - ambient_c)
+    def hottest(*names: str) -> Optional[float]:
+        return max((t for block, t in block_temps.items() if any(n in block for n in names)), default=None)
+
+    def fill(temp_c: Optional[float]) -> str:
+        return _temp_color(temp_c, ambient_c, limit_c) if temp_c is not None else "#FFFFFF"
+
+    sram_t, hbm_t = hottest("sram"), hottest("hbm", "dram")
 
     off_die_stacks = []
     for name, row in memory.items():
@@ -1421,7 +1414,7 @@ def thermal_svg(summary: Mapping[str, Any]) -> str:
         f'<rect x="{sub_x:.1f}" y="{sub_y:.1f}" width="{sub_w:.1f}" height="{sub_h:.1f}" rx="20" '
         f'fill="#F5EFE6" stroke="#D6C8B6" stroke-width="1.3"/>',
         f'<rect x="{die_x:.1f}" y="{die_y:.1f}" width="{die_size:.1f}" height="{die_size:.1f}" rx="12" '
-        f'fill="{_temp_color(logic_t, ambient_c, limit_c)}" stroke="#C2532A" stroke-width="1.8"/>',
+        f'fill="{fill(peak_c)}" stroke="#C2532A" stroke-width="1.8"/>',
     ]
 
     cols, rows_g = 4, 3
@@ -1434,27 +1427,26 @@ def thermal_svg(summary: Mapping[str, Any]) -> str:
     for r_i in range(rows_g):
         for c_i in range(cols):
             idx_t = r_i * cols + c_i
-            cell_t = float(bt_vals[idx_t % len(bt_vals)]) if bt_vals else (logic_t - ((r_i + c_i) % 3) * 0.8)
+            cell_t = bt_vals[idx_t % len(bt_vals)] if bt_vals else None
             tx = die_x + tile_pad + c_i * (tw + gap)
             ty = die_y + 26.0 + r_i * (th_h + gap)
             parts.append(
                 f'<rect x="{tx:.1f}" y="{ty:.1f}" width="{tw:.1f}" height="{th_h:.1f}" rx="4" '
-                f'fill="{_temp_color(cell_t, ambient_c, limit_c)}" stroke="rgba(31,26,23,0.14)" stroke-width="0.8"/>'
+                f'fill="{fill(cell_t)}" stroke="rgba(31,26,23,0.14)" stroke-width="0.8"/>'
             )
 
-    die_lbl = f"{logic_t:.1f} °C" if peak_c is not None else f"{w_mm2:.3f} W/mm²"
     parts.append(
         f'<text x="{die_x + 12:.1f}" y="{die_y + 18:.1f}" font-size="10.5" font-weight="700" fill="#1F1A17">LOGIC DIE</text>'
         f'<text x="{die_x + die_size - 12:.1f}" y="{die_y + 18:.1f}" text-anchor="end" font-size="10.5" font-weight="700" '
-        f'fill="#1F1A17" font-family="JetBrains Mono, monospace">{die_lbl}</text>'
+        f'fill="#1F1A17" font-family="JetBrains Mono, monospace">{peak_c:.1f} °C</text>'
     )
 
     sy = die_y + die_size - tile_pad - sram_h
     parts.append(
         f'<rect x="{die_x + tile_pad:.1f}" y="{sy:.1f}" width="{avail_w:.1f}" height="{sram_h:.1f}" rx="6" '
-        f'fill="{_temp_color(sram_t, ambient_c, limit_c)}" stroke="rgba(31,26,23,0.16)" stroke-width="0.9"/>'
+        f'fill="{fill(sram_t)}" stroke="rgba(31,26,23,0.16)" stroke-width="0.9"/>'
         f'<text x="{W / 2:.1f}" y="{sy + 16.5:.1f}" text-anchor="middle" font-size="9.5" font-weight="600" '
-        f'fill="#1F1A17" font-family="JetBrains Mono, monospace">ON-DIE SRAM{" · " + f"{sram_t:.1f} °C" if peak_c is not None else ""}</text>'
+        f'fill="#1F1A17" font-family="JetBrains Mono, monospace">ON-DIE SRAM{" · " + f"{sram_t:.1f} °C" if sram_t is not None else ""}</text>'
     )
 
     flat_stacks = []
@@ -1476,10 +1468,10 @@ def thermal_svg(summary: Mapping[str, Any]) -> str:
             cy = yy + sh / 2.0
             parts.append(
                 f'<rect x="{sx:.1f}" y="{yy:.1f}" width="{sw:.1f}" height="{sh:.1f}" rx="9" '
-                f'fill="{_temp_color(st, ambient_c, limit_c)}" stroke="#DC7D48" stroke-width="1.3"/>'
+                f'fill="{fill(st)}" stroke="#DC7D48" stroke-width="1.3"/>'
                 f'<text x="{sx + sw / 2:.1f}" y="{cy - 2:.1f}" text-anchor="middle" font-size="10" font-weight="700" fill="#1F1A17">{_esc(lbl)}</text>'
                 f'<text x="{sx + sw / 2:.1f}" y="{cy + 12:.1f}" text-anchor="middle" font-size="9.5" fill="#5C5248" font-family="JetBrains Mono, monospace">'
-                f'{f"{st:.1f} °C" if peak_c is not None else "screen OK"}</text>'
+                f'{f"{st:.1f} °C" if st is not None else ""}</text>'
             )
 
     draw_side(flat_stacks[:left_n], True)
@@ -1490,7 +1482,7 @@ def thermal_svg(summary: Mapping[str, Any]) -> str:
         f'<rect x="{bar_x:.1f}" y="{bar_y:.1f}" width="{bar_w:.1f}" height="8" rx="4" fill="url(#vlsrThermalScale)" stroke="#D6C8B6" stroke-width="0.8"/>'
         f'<text x="{bar_x:.1f}" y="{bar_y + 22:.1f}" font-size="10" fill="#8D8175" font-family="JetBrains Mono, monospace">{ambient_c:.0f} °C</text>'
         f'<text x="{bar_x + bar_w / 2:.1f}" y="{bar_y + 22:.1f}" text-anchor="middle" font-size="10" fill="#5C5248">'
-        f'{"HotSpot 7.0" if peak_c is not None else "Screen"}</text>'
+        f'HotSpot 7.0</text>'
         f'<text x="{bar_x + bar_w:.1f}" y="{bar_y + 22:.1f}" text-anchor="end" font-size="10" fill="#C2532A" font-family="JetBrains Mono, monospace">{limit_c:.0f} °C limit</text>'
     )
     parts.append("</svg>")
@@ -1838,6 +1830,35 @@ def thermal_status(thermal: Mapping[str, Any], summary: Mapping[str, Any], mode:
     return "not_modelled", "No thermal screen for this hardware"
 
 
+ON_DIE_MEMORY_NAMES = ("sram", "local", "sram_local", "l1", "l2", "smem", "vmem")
+
+
+def _memory_areas(summary: Mapping[str, Any]) -> Tuple[Optional[float], Optional[float]]:
+    """Memory area on the compute die, and the area of memory off it (HBM stacks, bonded DRAM, SRAM on a carrier die).
+
+    A level is on the compute die when it is attached ``on_die`` to a logic die; its name decides only where the
+    hardware states no attachment. Only the installed total ``memory.<level>.area_mm2`` counts, never the
+    ``memory.<level>.per_instance.area_mm2`` it is built from.
+    """
+    memory = summary.get("memory") or {}
+    other_dies = {d.get("name") for d in summary.get("dies") or [] if d.get("role") not in ("logic", None)}
+    on_die: List[float] = []
+    off_die: List[float] = []
+    for path, row in (summary.get("evidence") or {}).items():
+        match = re.fullmatch(r"memory\.([^.]+)\.area_mm2", path)
+        area = _num(row.get("value")) if match and isinstance(row, Mapping) else None
+        if area is None:
+            continue
+        level = memory.get(match.group(1))
+        level = level if isinstance(level, Mapping) else {}
+        if level.get("attachment"):
+            is_on_die = level["attachment"] == "on_die" and level.get("host") not in other_dies
+        else:
+            is_on_die = match.group(1) in ON_DIE_MEMORY_NAMES
+        (on_die if is_on_die else off_die).append(area)
+    return sum(on_die) if on_die else None, sum(off_die) if off_die else None
+
+
 def design_snapshot(summary: Mapping[str, Any]) -> Dict[str, Any]:
     """Extract real clock, power-budget, cooling, area, and silicon-element metrics from an evaluator summary."""
     evidence = summary.get("evidence") or {}
@@ -1864,34 +1885,12 @@ def design_snapshot(summary: Mapping[str, Any]) -> Dict[str, Any]:
     vpu_area = _ev("compute.vpu.area_mm2") or 0.0
     compute_mm2 = (mxu_area + vpu_area) if (mxu_area or vpu_area) else None
 
-    sram_mm2_val = 0.0
-    has_sram_area = False
-    for k, row in evidence.items():
-        if k.startswith("memory.") and k.endswith(".area_mm2") and isinstance(row, dict):
-            tier = k.split(".")[1]
-            if tier in ("sram", "local", "sram_local", "l1", "l2", "smem", "vmem"):
-                v = row.get("value")
-                if isinstance(v, (int, float)):
-                    sram_mm2_val += float(v)
-                    has_sram_area = True
-    sram_mm2 = sram_mm2_val if has_sram_area else None
+    sram_mm2, off_die_memory_mm2 = _memory_areas(summary)
 
-    io_mm2_val = 0.0
-    has_io_area = False
-    for k, row in evidence.items():
-        if k.startswith("memory.") and k.endswith(".area_mm2") and isinstance(row, dict):
-            tier = k.split(".")[1]
-            if tier in ("hbm", "dram", "ddr", "ddr5", "lpddr", "gddr"):
-                v = row.get("value")
-                if isinstance(v, (int, float)):
-                    io_mm2_val += float(v)
-                    has_io_area = True
-    memory_io_mm2 = io_mm2_val if has_io_area else None
-
+    # The remainder of the die: memory PHYs, on-chip network, control and unplaced area. Off-die memory never enters it.
     other_mm2 = None
     if total_die and (compute_mm2 is not None or sram_mm2 is not None):
-        used = (compute_mm2 or 0.0) + (sram_mm2 or 0.0)
-        other_mm2 = max(0.0, total_die - used)
+        other_mm2 = max(0.0, total_die - (compute_mm2 or 0.0) - (sram_mm2 or 0.0))
 
     array_count = logic.get("array_count")
     if array_count is None:
@@ -1988,9 +1987,10 @@ def design_snapshot(summary: Mapping[str, Any]) -> Dict[str, Any]:
         "area_breakdown": {
             "compute_mm2": round(compute_mm2, 1) if compute_mm2 is not None else None,
             "sram_mm2": round(sram_mm2, 1) if sram_mm2 is not None else None,
-            "memory_io_mm2": round(memory_io_mm2, 1) if memory_io_mm2 is not None else None,
             "other_mm2": round(other_mm2, 1) if other_mm2 is not None else None,
             "total_die_mm2": round(total_die, 1) if total_die is not None else None,
+            # Memory beside, above or below the compute die: not one of its regions, and not in total_die_mm2.
+            "off_die_memory_mm2": round(off_die_memory_mm2, 1) if off_die_memory_mm2 is not None else None,
             "array_count": int(array_count) if array_count is not None else None,
             "vpu_count": int(vpu_count) if vpu_count is not None else None,
         },

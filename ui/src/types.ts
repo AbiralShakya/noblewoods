@@ -273,9 +273,10 @@ export interface Settings {
 export interface AreaBreakdown {
   compute_mm2?: number | null;
   sram_mm2?: number | null;
-  memory_io_mm2?: number | null;
   other_mm2?: number | null;
   total_die_mm2?: number | null;
+  /** Memory beside, above or below the compute die. Not part of total_die_mm2. */
+  off_die_memory_mm2?: number | null;
   array_count?: number | null;
   vpu_count?: number | null;
 }
