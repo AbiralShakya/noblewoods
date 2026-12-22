@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Activity, ChevronDown, ChevronRight, PanelRightClose, RotateCcw } from "lucide-react";
-import type { Assumption, ProvenanceRow } from "../types";
+import type { Assumption, PrecisionCard, PrecisionRole, PrecisionValues, ProvenanceRow } from "../types";
 import type { Override } from "../config";
 import { coerce, editText, formatValue, withCurrent } from "../config";
 import { LinearProgress, cn } from "./ui/primitives";
@@ -20,6 +20,9 @@ interface Props {
   onSweep: (a: Assumption) => void;
   onAssert: (path: string, value: unknown, source: string) => void;
   sweepParam: string | null;
+  /** Formats in effect and on offer; absent until the design has been evaluated. */
+  precision?: PrecisionCard;
+  onPrecision: (values: Partial<PrecisionValues>) => void;
   designTitle?: string;
   onCollapse?: () => void;
 }
@@ -28,6 +31,7 @@ const FRIENDLY_NAMES: Record<string, string> = {
   "workload.batch": "Batch size",
   "workload.context": "Context length",
   "workload.phase": "Phase",
+  "workload.build.gdn_chunk_size": "GDN chunk length",
   "workload.parallelism.tp": "Tensor parallel",
   "workload.parallelism.pp": "Pipeline parallel",
   "hardware.logic.array_count": "Matrix arrays / die",
@@ -168,6 +172,8 @@ export function ControlsCard(p: Props) {
           })
         )}
 
+        {p.precision && <PrecisionSection card={p.precision} onChange={p.onPrecision} />}
+
         {p.overrides.some((o) => o.origin === "asserted") && (
           <section className="px-3 py-2.5">
             <div className="mb-1.5 text-[11.5px] font-medium text-ink-2">Asserted values</div>
@@ -186,6 +192,59 @@ export function ControlsCard(p: Props) {
         )}
       </div>
     </div>
+  );
+}
+
+const PRECISION_ROLES: Array<[PrecisionRole, string]> = [
+  ["weights", "Weights"], ["activations", "Activations"], ["kv_cache", "KV cache"], ["compute", "Compute"],
+];
+const SELECT = "num h-6 w-full cursor-pointer rounded-[5px] border border-rule bg-raised px-1.5 text-[11.5px] text-ink outline-none hover:border-rule-strong focus:border-accent";
+
+/** One menu for the whole design, with a format per role behind "By role". */
+function PrecisionSection({ card, onChange }: { card: PrecisionCard; onChange: (v: Partial<PrecisionValues>) => void }) {
+  const [byRole, setByRole] = useState(false);
+  const name = (f: string) => card.labels[f] ?? f.toUpperCase();
+  const preset = card.presets.findIndex((x) => PRECISION_ROLES.every(([r]) => x.values[r] === card.values[r]));
+  const summary = PRECISION_ROLES.map(([r, label]) => `${label} ${name(card.values[r])}`).join(" · ");
+  if (card.fixed) {
+    return (
+      <section className="flex items-center justify-between gap-2 border-b border-rule px-3 py-2" title={summary}>
+        <span className="text-[11.5px] font-medium text-ink-2">Precision</span>
+        <span className="text-[11.5px] text-ink-3"><span className="num text-ink">{name(card.values.weights)}</span> · set by the chip spec</span>
+      </section>
+    );
+  }
+  return (
+    <section className="border-b border-rule px-3 py-2" aria-label="Precision">
+      <div className="mb-1 flex items-center justify-between">
+        <span className="text-[11.5px] font-medium text-ink-2">Precision</span>
+        <button type="button" onClick={() => setByRole((v) => !v)} aria-expanded={byRole} className="inline-flex items-center gap-0.5 text-[11px] text-ink-3 hover:text-ink">
+          By role {byRole ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
+        </button>
+      </div>
+      <select
+        aria-label="Precision"
+        title={summary}
+        value={preset}
+        onChange={(e) => { const x = card.presets[Number(e.target.value)]; if (x) onChange(x.values); }}
+        className={SELECT}
+      >
+        {preset < 0 && <option value={-1}>Custom</option>}
+        {card.presets.map((x, i) => <option key={x.label} value={i}>{x.label}</option>)}
+      </select>
+      {byRole && (
+        <div className="mt-1.5 grid grid-cols-[80px_1fr] items-center gap-x-2 gap-y-1">
+          {PRECISION_ROLES.map(([role, label]) => (
+            <label key={role} className="contents">
+              <span className="text-[11.5px] text-ink-2">{label}</span>
+              <select aria-label={`${label} precision`} value={card.values[role]} onChange={(e) => onChange({ [role]: e.target.value })} className={SELECT}>
+                {withCurrent(card.options[role] ?? [], card.values[role]).map((f) => <option key={f} value={f}>{name(f)}</option>)}
+              </select>
+            </label>
+          ))}
+        </div>
+      )}
+    </section>
   );
 }
 

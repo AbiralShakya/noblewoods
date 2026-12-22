@@ -1,0 +1,142 @@
+import { describe, expect, it } from "vitest";
+import catalog from "../../data/models/catalog.json";
+import { buildIndex, ghost, parseCommand, parseWorkload, resolveModel } from "./ask";
+import { parseCanvasIntent, type CanvasState } from "./canvasPrompt";
+import { modelGroups } from "./presetGroups";
+import type { HardwarePreset, ModelEntry } from "./types";
+
+const MODELS = catalog.models as ModelEntry[];
+const PRESETS: HardwarePreset[] = [
+  { id: "chip:nw45_vlsr", name: "nw45_vlsr (45 nm)", kind: "chip", aliases: ["nw45_vlsr"] },
+  { id: "fabric_hbm", name: "HBM3 Fabric (45 nm)", aliases: ["HBM3 fabric", "HBM3"] },
+  { id: "fabric_direct_dram", name: "Direct-Bonded DRAM Fabric (45 nm)", aliases: ["Direct DRAM", "Direct-bonded DRAM"] },
+  { id: "nvidia_a100_sxm4_80gb", name: "NVIDIA A100 SXM4 80GB", aliases: ["A100"] },
+  { id: "nvidia_b200", name: "NVIDIA B200", aliases: ["B200"] },
+  { id: "amd_mi300x", name: "AMD Instinct MI300X", aliases: ["MI300X"] },
+  { id: "nvidia_h100_sxm", name: "NVIDIA H100 SXM", aliases: ["H100"], llm_ready: false, compatibility_note: "random-read gather not characterized" },
+];
+const INDEX = buildIndex(PRESETS, MODELS);
+const CANVAS: CanvasState = {
+  chips: ["chip:nw45_vlsr", "amd_mi300x"], model: "qwen3_8b", phase: "decode", context: 4096, batch: null, lens: "performance",
+  yMetric: "tok_s_per_w", pinnedMetrics: [],
+};
+const intent = (q: string) => parseCanvasIntent(q, PRESETS, MODELS, CANVAS);
+const command = (q: string) => parseCommand(q, INDEX, MODELS);
+
+describe("parseWorkload", () => {
+  it.each([
+    ["batch 16 context 4096", { batch: 16, context: 4096 }],
+    ["context 4096 batch 16", { batch: 16, context: 4096 }],
+    ["4k context 16 batch", { batch: 16, context: 4096 }],
+    ["batch 32, context 8k", { batch: 32, context: 8192 }],
+    ["tp 4 context 8192", { tp: 4, context: 8192 }],
+    ["batch 16, 8k context, tp 8", { batch: 16, context: 8192, tp: 8 }],
+    ["batch size of 8 at 16k", { batch: 8, context: 16384 }],
+    ["context 8,192", { context: 8192 }],
+    ["compare a100 vs mi300x", {}],
+  ])("reads %s", (text, set) => {
+    expect(parseWorkload(text)).toMatchObject({ set, errors: [] });
+  });
+
+  it("reports values out of range and leaves ranges to the sweep", () => {
+    expect(parseWorkload("batch 0").errors).toHaveLength(1);
+    expect(parseWorkload("batch 1 to 64")).toMatchObject({ set: {}, range: true });
+  });
+});
+
+describe("resolveModel", () => {
+  it.each([
+    ["llama 70b", "llama3_1_70b"], ["llama 3.1 8b", "llama3_1_8b"], ["Llama 1B prefill", "llama3_2_1b"],
+    ["qwen3 0.6b", "qwen3_0p6b"], ["Qwen3-8B decode", "qwen3_8b"], ["qwen 3", "qwen3_8b"], ["qwen3.5", "qwen3_5_2b"],
+    ["Qwen4 MoE", "qwen4_35b_a3b"], ["mixtral-8x7b", "mixtral_8x7b"], ["inkling", "inkling_2_mini"], ["smollm2", "smollm2_135m"],
+    ["llama 70b batch 16 context 4096", "llama3_1_70b"],
+  ])("%s is %s", (text, id) => {
+    expect(resolveModel(text, MODELS)).toMatchObject({ id });
+  });
+
+  it.each(["llama 405b", "llama 3.3 70b", "llama", "mixtral 8x22b", "deepseek moe", "qwen3-coder-30b"])("never answers %s with another model", (text) => {
+    const r = resolveModel(text, MODELS);
+    expect(r.id).toBeUndefined();
+    expect(r.unknown).toBeTruthy();
+  });
+
+  it("does not take the digit of a model name for a setting", () => {
+    expect(intent("qwen 3 context 8192")).toMatchObject({ setModel: "qwen3_8b", setContext: 8192 });
+  });
+});
+
+describe("parseCanvasIntent settings", () => {
+  it("keeps the batch next to the context", () => {
+    expect(intent("batch 16 context 4096")).toMatchObject({ setBatch: 16, setContext: 4096, workloadOnly: true, summary: "Batch 16" });
+  });
+
+  it("changes nothing for a model that is not bundled", () => {
+    const r = intent("llama 405b batch 8");
+    expect(r.error).toContain("llama 405b");
+    expect(r.setBatch).toBeUndefined();
+  });
+
+  it("is about the comparison once a design or metric is named", () => {
+    expect(intent("compare a100 batch 16").workloadOnly).toBe(false);
+    expect(intent("prefill").workloadOnly).toBe(true);
+  });
+
+  it("says why a named chip is not added, and which formula name is unknown", () => {
+    expect(intent("compare h100 vs b200")).toMatchObject({ netAddChips: ["nvidia_b200"] });
+    expect(intent("compare h100 vs b200").summary).toContain("H100 is reference-only");
+    expect(intent("plot throughput / foo").error).toContain("foo");
+  });
+});
+
+describe("ghost", () => {
+  it.each([
+    ["compare a1", "00"], ["compare direct d", "RAM"], ["qwe", "n3-8B"], ["compare A100 b", ""], ["compare A100 b2", "00"],
+    ["compare A100 a1", ""], ["compare a100", ""], ["batch 16", ""], ["", ""], ["/co", "mpare "], ["/res", "et"], ["/sweep con", "text"],
+    ["/export y", "aml"], ["/preset mi", "300X"], ["/compare h10", ""],
+  ])("%j + %j", (text, rest) => {
+    expect(ghost(text, INDEX)).toBe(rest);
+  });
+});
+
+describe("slash commands", () => {
+  it("compares exactly the named designs", () => {
+    expect(command("/compare A100, direct dram vs MI300X with llama 70b")).toEqual({
+      type: "compare", chips: ["nvidia_a100_sxm4_80gb", "fabric_direct_dram", "amd_mi300x"], model: "llama3_1_70b",
+    });
+  });
+
+  it.each([
+    ["/sweep batch 1..64", "workload.batch", [1, 2, 4, 8, 16, 32, 64]],
+    ["/sweep context 2k,8k,32k", "workload.context", [2048, 8192, 32768]],
+    ["/sweep tp 1 to 6", "workload.parallelism.tp", [1, 2, 4, 6]],
+  ])("%s", (q, param, values) => {
+    expect(command(q)).toEqual({ type: "sweep", param, values });
+  });
+
+  it("opens, resets and exports", () => {
+    expect(command("/preset B200")).toEqual({ type: "preset", id: "nvidia_b200" });
+    expect(command("/reset")).toEqual({ type: "reset" });
+    expect(command("/export")).toEqual({ type: "export" });
+    expect(command("/export cli")).toEqual({ type: "export", format: "cli" });
+    expect(command("compare a100")).toBeNull();
+  });
+
+  it.each([
+    ["/compare a100 zzz", "zzz"], ["/compare h100 b200", "not characterized"], ["/compare a100 with llama 405b", "llama 405b"],
+    ["/preset b20", "B200"], ["/sweep clock 1..2", "batch, context or tp"], ["/sweep batch 0..4", "Couldn't read"],
+    ["/export pdf", "csv, yaml, cli, link"], ["/undo", "/undo"],
+  ])("%s explains itself", (q, part) => {
+    const c = command(q);
+    expect(c?.type).toBe("error");
+    expect((c as { message: string }).message).toContain(part);
+  });
+});
+
+describe("model menu", () => {
+  it("shows four models and keeps the other six one click away", () => {
+    const [featured, more] = modelGroups(MODELS);
+    expect(featured.options).toHaveLength(4);
+    expect(more).toMatchObject({ collapsed: true });
+    expect(more.options).toHaveLength(6);
+  });
+});

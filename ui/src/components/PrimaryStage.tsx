@@ -397,6 +397,7 @@ function EnergyView({ rows }: { rows: EnergyRow[] }) {
   const total = rows.reduce((s, r) => s + (r.mj_per_token ?? 0), 0);
   const shares = rows.map((r) => r.share_pct ?? (total > 0 ? (r.mj_per_token / total) * 100 : 0));
   const max = Math.max(...shares, 1);
+  const showBytes = rows.some((r) => r.bytes_per_token);
   return (
     <div className="flex flex-col">
       {!rows.length ? <EmptyNote>No energy breakdown reported.</EmptyNote> : (
@@ -412,7 +413,7 @@ function EnergyView({ rows }: { rows: EnergyRow[] }) {
               ))}
             </div>
           </div>
-          <Table head={<><Th className="w-[34%]">Subsystem</Th><Th className="w-[30%]">Share</Th><Th right>mJ/tok</Th><Th right>Share</Th></>}>
+          <Table head={<><Th className="w-[34%]">Subsystem</Th><Th className="w-[30%]">Share</Th>{showBytes && <Th right>MB/tok</Th>}<Th right>mJ/tok</Th><Th right>Share</Th></>}>
             {rows.map((r, i) => (
               <tr key={r.label} className="hover:bg-shell">
                 <Td>
@@ -422,6 +423,7 @@ function EnergyView({ rows }: { rows: EnergyRow[] }) {
                   </span>
                 </Td>
                 <Td><ShareBar pct={(shares[i] / max) * 100} color={seriesColor(i)} /></Td>
+                {showBytes && <Td right mono>{r.bytes_per_token ? fmtSmall(r.bytes_per_token / 1e6, 3) : "—"}</Td>}
                 <Td right mono>{fmtSmall(r.mj_per_token, 3)}</Td>
                 <Td right mono>{fmtShare(shares[i], r.mj_per_token)}</Td>
               </tr>

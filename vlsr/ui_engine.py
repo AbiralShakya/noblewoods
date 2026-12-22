@@ -37,17 +37,32 @@ from vlsr.study_records import _FILESYSTEM
 THERMAL_MODES = ("fast", "full")
 DEFAULT_WORKLOAD = {"phase": "decode", "batch": 1, "context": 4096}
 
-# Bundled models a configuration may name by id. Paths are relative to the resource root (source checkout or the
-# installed package's data), so the default scenes need no network.
-MODELS: Tuple[Dict[str, Any], ...] = (
-    {"id": "qwen3_8b", "name": "Qwen3-8B", "path": "tests/fixtures/hf_configs/qwen3_8b", "params_b": 8.2,
-     "is_moe": False},
-    {"id": "qwen4_35b_a3b", "name": "Qwen4-35B-A3B (MoE)", "path": "tests/fixtures/hf_configs/qwen4_35b_a3b",
-     "params_b": 35.0, "is_moe": True},
-    {"id": "llama3_2_1b", "name": "Llama-3.2-1B", "path": "examples/models/Llama-3.2-1B.config.json",
-     "params_b": 1.24, "is_moe": False},
-)
+# These three were bundled before the catalog and keep their paths, which saved configurations and CLI lines name. The
+# files are identical to the catalog's.
+_MODEL_PATHS = {"qwen3_8b": "tests/fixtures/hf_configs/qwen3_8b",
+                "qwen4_35b_a3b": "tests/fixtures/hf_configs/qwen4_35b_a3b",
+                "llama3_2_1b": "examples/models/Llama-3.2-1B.config.json"}
+
+
+def _catalog_models() -> Tuple[Dict[str, Any], ...]:
+    """Bundled models a configuration may name by id, from data/models/catalog.json. Paths are relative to the resource
+    root (source checkout or the installed package's data), so no model needs the network."""
+    catalog = json.loads(resource_path("data", "models", "catalog.json").read_text(encoding="utf-8"))
+    return tuple({**{k: m[k] for k in ("id", "name", "params_b", "is_moe", "kind", "featured", "aliases")},
+                  "path": _MODEL_PATHS.get(m["id"], m["path"])} for m in catalog["models"])
+
+
+MODELS: Tuple[Dict[str, Any], ...] = _catalog_models()
 MODEL_IDS = {m["id"]: m for m in MODELS}
+# Prefill of a Gated DeltaNet model needs a chunk length the model files do not state; the reference kernels use 64.
+GDN_CHUNK_PATH, GDN_CHUNK_SIZE = "workload.build.gdn_chunk_size", 64
+
+# Number formats the workbench offers, widest first, and the shorthand names it accepts for them.
+FORMAT_LABELS = {"bf16": "BF16", "fp16": "FP16", "fp8_e4m3": "FP8 (E4M3)", "int8": "INT8", "nvfp4": "FP4 (NVFP4)",
+                 "mxfp4": "FP4 (MXFP4)", "int4": "INT4"}
+FORMAT_ALIASES = {"fp8": "fp8_e4m3", "fp4": "nvfp4"}
+PRECISION_ROLES = ("weights", "activations", "kv_cache", "compute")
+DEFAULT_PRECISION = {"weights": "int8", "activations": "int8", "kv_cache": "bf16", "compute": "int8"}
 
 # Knobs the workbench explains. Labels are what the interface shows; paths are YAML paths in the design file.
 KNOB_LABELS = {
@@ -59,7 +74,10 @@ KNOB_LABELS = {
     "workload.parallelism.tp": "Tensor parallel ranks",
     "workload.parallelism.pp": "Pipeline stages",
     "workload.precision.weights": "Weight precision",
+    "workload.precision.activations": "Activation precision",
     "workload.precision.kv_cache": "KV-cache precision",
+    "workload.precision.compute": "Compute precision",
+    GDN_CHUNK_PATH: "Gated DeltaNet chunk length",
     "hardware.logic.array_count": "Matrix arrays per die",
     "hardware.logic.matrix_rows": "Matrix array rows",
     "hardware.logic.fold_pipelining": "Array fold pipelining",
@@ -149,6 +167,33 @@ _PRESET_NAMES = {
 }
 
 
+# Names people type for a preset. The first is what the prompt bar completes to.
+_PRESET_ALIASES = {
+    "fabric_hbm": ["HBM3 fabric", "HBM3"],
+    "fabric_direct_dram": ["Direct DRAM", "Direct-bonded DRAM"],
+    "fabric_sram_mesh": ["SRAM mesh"],
+    "fabric_wafer_sram": ["Wafer-scale SRAM", "Wafer SRAM"],
+    "fabric_hbm_hybrid_cache": ["Hybrid cache"],
+    "fabric_hbm_in_package": ["In-package HBM"],
+    "fabric_speculative": ["Speculative fabric"],
+    "fabric_edge": ["Edge fabric"],
+    "nvidia_a100_sxm4_80gb": ["A100"],
+    "nvidia_h100_sxm": ["H100"],
+    "nvidia_b200": ["B200"],
+    "amd_mi300x": ["MI300X"],
+    "aws_trainium2": ["Trainium2"],
+    "cerebras_wse3": ["WSE-3", "Cerebras"],
+    "google_tpu_v4": ["TPU v4"],
+    "google_tpu_v5e": ["TPU v5e"],
+    "google_tpu_v5p": ["TPU v5p"],
+    "google_tpu_v6e": ["TPU v6e"],
+    "groq_tsp": ["Groq"],
+    "intel_gaudi3": ["Gaudi 3", "Gaudi3"],
+    "tenstorrent_blackhole_p150": ["Blackhole"],
+    "tenstorrent_wormhole_n150": ["Wormhole"],
+}
+
+
 def _summary_of(path: Path) -> str:
     """First sentence of a preset's own description (its ``source`` field or its leading comment)."""
     text = path.read_text(encoding="utf-8", errors="replace")
@@ -167,6 +212,17 @@ def _summary_of(path: Path) -> str:
     summary = re.sub(r"\s+", " ", summary).strip()
     first = re.split(r"(?<=[.;])\s", summary, maxsplit=1)[0]
     return first[:240]
+
+
+def _matrix_formats(hardware: Mapping[str, Any]) -> List[str]:
+    """Formats the matrix units of a rate-described hardware compute in."""
+    formats: Dict[str, None] = {}
+    for unit in hardware.get("compute") or []:
+        if isinstance(unit, dict) and unit.get("kind") in ("tensor_core", "systolic", "matmul", "matrix", "mxu"):
+            rates = unit.get("macs_per_pe_per_cycle") or unit.get("macs_per_s") or {}
+            if isinstance(rates, dict):
+                formats.update(dict.fromkeys(map(str, rates)))
+    return list(formats)
 
 
 def _preset_meta(path: Path, category: str) -> Dict[str, Any]:
@@ -195,16 +251,7 @@ def _preset_meta(path: Path, category: str) -> Dict[str, Any]:
     else:
         default_tp = min(4, installed_chips) if is_fabric else 1
 
-    supported_formats: List[str] = []
-    for unit in data.get("compute") or []:
-        if not isinstance(unit, dict):
-            continue
-        if unit.get("kind") in ("tensor_core", "systolic", "matmul", "matrix", "mxu"):
-            rates = unit.get("macs_per_pe_per_cycle") or unit.get("macs_per_s") or {}
-            if isinstance(rates, dict):
-                for fmt in rates:
-                    if str(fmt) not in supported_formats:
-                        supported_formats.append(str(fmt))
+    supported_formats = _matrix_formats(data)
 
     llm_ready = True
     compatibility_note: Optional[str] = None
@@ -296,7 +343,7 @@ def _load_hardware_presets(paths: Sequence[Path]) -> List[Dict[str, Any]]:
         category = "fabric" if name.startswith("fabric_") else "real"
         meta = _preset_meta(path, category)
         rows.append({"id": name, "name": _PRESET_NAMES.get(name, name.replace("_", " ")), "category": category,
-                     "summary": _summary_of(path), **meta})
+                     "aliases": _PRESET_ALIASES.get(name, []), "summary": _summary_of(path), **meta})
     rows.sort(key=lambda r: (r["category"] != "fabric", r["id"] != "fabric_hbm", not r["llm_ready"], r["name"]))
     return rows
 
@@ -377,7 +424,7 @@ def chip_presets() -> List[Dict[str, Any]]:
             continue
         problem = _chip_problem(path)
         rows.append({"id": CHIP_PREFIX + chip["spec"], "name": chip["name"], "short": chip["short"],
-                     "category": "fabric", "kind": "chip", "summary": chip["summary"], "installed_chips": 1,
+                     "aliases": [chip["spec"]], "category": "fabric", "kind": "chip", "summary": chip["summary"], "installed_chips": 1,
                      "default_tp": 1, "default_pp": 1, "supported_formats": [], "llm_ready": problem is None,
                      "compatibility_note": f"Unavailable: {problem}" if problem else None})
     with _PRESETS_LOCK:
@@ -534,7 +581,24 @@ def resolve(config: Mapping[str, Any]) -> Tuple[Dict[str, Any], List[str]]:
         if key not in workload:
             workload[key] = value
             filled.append(f"workload.{key}")
-    return resolved, filled
+    return resolved, filled + _complete_workload(resolved)
+
+
+def _complete_workload(cfg: Dict[str, Any]) -> List[str]:
+    """Spell format shorthands (``fp8``) out as the evaluator names them, and state the chunk length that prefill of a
+    Gated DeltaNet model needs. Returns the paths that were filled in."""
+    workload = cfg["workload"]
+    precision = workload.get("precision")
+    if isinstance(precision, dict):
+        workload["precision"] = {role: FORMAT_ALIASES.get(fmt, fmt) if isinstance(fmt, str) else fmt
+                                 for role, fmt in precision.items()}
+    model = workload.get("model")
+    gdn = isinstance(model, str) and "GDN" in (MODEL_IDS.get(model) or {}).get("kind", "")
+    if gdn and workload.get("phase") == "prefill" and not is_chip(cfg) and get_path(cfg, GDN_CHUNK_PATH) is None \
+            and isinstance(workload.get("build", {}), dict):
+        set_path(cfg, GDN_CHUNK_PATH, GDN_CHUNK_SIZE)
+        return [GDN_CHUNK_PATH]
+    return []
 
 
 def get_path(data: Mapping[str, Any], path: str, default=None):
@@ -646,6 +710,7 @@ def evaluation_config(resolved: Mapping[str, Any], *, hosted: bool, local_dir: O
     if hosted:
         _check_paths(resolved)
     cfg = copy.deepcopy(dict(resolved))
+    _complete_workload(cfg)     # a sweep changes the phase or a format after the configuration was resolved
     model = cfg["workload"].get("model")
     if isinstance(model, str) and model in MODEL_IDS:
         cfg["workload"]["model"] = str(model_path(model))
@@ -773,7 +838,8 @@ def _run_chip(cfg: Mapping[str, Any], thermal_mode: str, root: str) -> Dict[str,
     compiled = compile_chip(_fast_chip_spec(path) if thermal_mode == "fast" else load_spec(str(path)))
     workload = cfg["workload"]
     row = runner.evaluate(compiled, str(Path(root) / workload["model"]), int(workload["batch"]),
-                          int(workload["context"]), workload["phase"], keep_result=True)
+                          int(workload["context"]), workload["phase"], keep_result=True,
+                          options=dict(cfg.get("options") or {}))
     if not row.get("feasible") or not row.get("result"):
         raise ValueError(row.get("error") or "the evaluator refused this point")
     return row["result"]
@@ -916,6 +982,12 @@ def summarize(result: Mapping[str, Any]) -> Dict[str, Any]:
         "phase": res.get("phase"),
         "time_by_component": {k: _num(v) for k, v in (res.get("time_by_component") or {}).items()},
         "energy_by_component": {k: _num(v) for k, v in (res.get("energy_by_component") or {}).items()},
+        # Bytes one active chip moves in a step, per memory tier and over its chip-to-chip links.
+        "traffic": {"memory": {k: _num(v) for k, v in (constraints.get("bytes_moved_by_tier") or {}).items()},
+                    "network": sum(_num(path.get("wire_bytes")) or 0.0 for path in
+                                   (constraints.get("collective_path_per_rank") or {}).values()
+                                   if isinstance(path, Mapping))},
+        "precision": dict((result.get("workload") or {}).get("precision") or {}),
         "thermal": {"model": thermal.get("model") or constraint_thermal.get("model"),
                     "status": constraint_thermal.get("status"),
                     "reason": constraint_thermal.get("reason"),
@@ -1670,6 +1742,7 @@ class Engine:
             self.run(_worker_init)
 
     def shutdown(self) -> None:
+        # Wait outside the lock: evaluations that finish meanwhile need it to store their results.
         with self._lock:
             pool, self._pool = self._pool, None
         if pool is not None:
@@ -2009,39 +2082,111 @@ def binding_chain(summary: Mapping[str, Any], config: Mapping[str, Any]) -> List
     return rows[:12]
 
 
+_MATRIX_UNIT = re.compile(r"compute:(?:mxu|mme|mxm|fpu|\w*tensor\w*|\w*matrix\w*)\b")
 _ENERGY_GROUPS = (
-    ("Matrix arrays", ("compute:mxu", "compute:tensor", "compute:matrix")),
-    ("Vector units", ("compute",)),
-    ("Clock tree (always on)", ("clock:",)),
-    ("Clock-domain crossings", ("clock crossing",)),
-    ("Static (leakage, standby)", ("static",)),
-    ("Memory controllers", ("memory_controller",)),
-    ("On-die SRAM", ("memory:sram", "memory:local", "memory:sram_local", "memory:smem", "memory:l1", "memory:l2")),
-    ("Links and buses", ("link", "interconnect")),
+    ("Vector units", "compute", ("compute",)),
+    ("Clock tree (always on)", "static", ("clock:",)),
+    ("Clock-domain crossings", "static", ("clock crossing",)),
+    ("Static (leakage, standby)", "static", ("static",)),
+    ("Memory controllers", "memory", ("memory_controller",)),
+    ("On-die SRAM", "memory", ("memory:sram", "memory:local", "memory:sram_local", "memory:smem", "memory:l1",
+                               "memory:l2")),
 )
+_MEMORY_LINK = re.compile(r"hbm|dram|ddr|_dq|_ca\b|phy|attachment")
 
 
-def energy_breakdown(summary: Mapping[str, Any]) -> List[Dict[str, Any]]:
+def _energy_group(key: str, summary: Mapping[str, Any], preset: str) -> Tuple[str, str]:
+    """(row label, kind) of one energy component."""
+    if key.startswith("interconnect"):
+        return ("NVLink" if preset.startswith("nvidia_") else "Chip-to-chip links"), "network"
+    if key.startswith("link"):
+        name = key.partition(":")[2]
+        return ("Memory interface (PHY)", "link") if _MEMORY_LINK.search(name) and "noc" not in name \
+            else ("On-die wires", "link")
+    if _MATRIX_UNIT.match(key):
+        return "Matrix arrays", "compute"
+    for label, kind, prefixes in _ENERGY_GROUPS:
+        if key.startswith(prefixes):
+            return label, kind
+    if key.startswith("memory:"):
+        return f"{_tier_label(key.split(':', 1)[1], summary)[0]} devices", "memory"
+    return "Other", "other"
+
+
+def energy_breakdown(summary: Mapping[str, Any], config: Optional[Mapping[str, Any]] = None) -> List[Dict[str, Any]]:
+    """Energy per token by subsystem, summing to ``j_per_token``.
+
+    The evaluator itemizes one active chip per step, while ``j_per_token`` covers every installed chip. Components are
+    therefore counted once per active chip, and what the idle rest of the box draws is a row of its own.
+    """
     by = {k: v for k, v in (summary.get("energy_by_component") or {}).items() if v}
     jpt = summary.get("j_per_token")
     total = sum(by.values())
     if not total or not jpt:
         return []
-    groups: Dict[str, float] = {}
+    preset = str(get_path(config or {}, "hardware.extends") or "")
+    chips = _num(summary.get("chips")) or 1.0
+    tokens = (_num(summary.get("step_time_s")) or 0.0) * (_num(summary.get("tokens_per_s")) or 0.0)
+    per_token = chips / tokens if tokens else jpt / total
+    rest = jpt - total * per_token
+    if rest < -0.005 * jpt:     # components and total disagree on scope: only their shares are meaningful
+        per_token, rest = jpt / total, 0.0
+    rows: Dict[str, Dict[str, Any]] = {}
+
+    def add(label: str, kind: str, joules: float) -> Dict[str, Any]:
+        row = rows.setdefault(label, {"label": label, "kind": kind, "mj_per_token": 0.0})
+        row["mj_per_token"] += joules * 1e3
+        return row
+
+    traffic = summary.get("traffic") or {}
     for key, joules in by.items():
-        label = None
-        for name, prefixes in _ENERGY_GROUPS:
-            if key.startswith(prefixes):
-                label = name
-                break
-        if label is None and key.startswith("memory:"):
-            tier = key.split(":", 1)[1]
-            pretty, _ = _tier_label(tier, summary)
-            label = f"{pretty} devices"
-        groups[label or "Other"] = groups.get(label or "Other", 0.0) + joules
-    rows = [{"label": name, "mj_per_token": jpt * 1e3 * share / total, "share_pct": round(100 * share / total, 2)}
-            for name, share in groups.items()]
-    return sorted(rows, key=lambda r: -r["mj_per_token"])
+        label, kind = _energy_group(key, summary, preset)
+        row = add(label, kind, joules * per_token)
+        moved = traffic.get("network") if kind == "network" else \
+            (traffic.get("memory") or {}).get(key.split(":", 1)[1]) if key.startswith("memory:") else None
+        if moved and tokens:
+            row["bytes_per_token"] = row.get("bytes_per_token", 0.0) + moved * per_token
+    if rest > 0.005 * jpt:
+        installed = _num(summary.get("installed_chips")) or chips
+        if installed > chips:
+            noun = "GPUs" if preset.startswith(("nvidia_", "amd_")) else "chips"
+            add(f"Idle {noun} in the box ({installed - chips:.0f} of {installed:.0f})", "idle", rest)
+        else:
+            add("Not itemized", "other", rest)
+    for row in rows.values():
+        row["share_pct"] = round(100 * row["mj_per_token"] / (jpt * 1e3), 2)
+    return sorted(rows.values(), key=lambda r: -r["mj_per_token"])
+
+
+def matrix_formats(config: Mapping[str, Any]) -> List[str]:
+    """Formats the configured hardware can compute matrix products in; empty when it does not state them."""
+    hw = config.get("hardware")
+    hw = hw if isinstance(hw, Mapping) else {"extends": hw}
+    if _is_fabric(config):
+        return list(get_path(hw, "logic.formats") or ("bf16", "int8"))
+    stated = _matrix_formats(hw)
+    return stated or next((p["supported_formats"] for p in hardware_presets() if p["id"] == hw.get("extends")), [])
+
+
+def precision_card(config: Mapping[str, Any], summary: Mapping[str, Any]) -> Dict[str, Any]:
+    """The number formats in effect, and the ones this hardware can switch to."""
+    stated = get_path(config, "workload.precision")
+    stated = stated if isinstance(stated, Mapping) else {}
+    values = {role: str(stated.get(role) or (summary.get("precision") or {}).get(role) or DEFAULT_PRECISION[role])
+              for role in PRECISION_ROLES}
+    if is_chip(config):
+        return {"values": values, "fixed": True, "options": {}, "presets": [], "labels": FORMAT_LABELS}
+    compute = [f for f in FORMAT_LABELS if f in (matrix_formats(config) or ("bf16", "int8"))]
+    # The characterized fabrics have no converter from block floating point.
+    storage = [f for f in FORMAT_LABELS if f in compute or f == "int4" or not _is_fabric(config)]
+    presets = [{"label": FORMAT_LABELS[f], "values": dict.fromkeys(PRECISION_ROLES, f)} for f in compute]
+    if "int8" in compute:
+        presets.append({"label": "INT8 · BF16 KV cache", "values": dict(DEFAULT_PRECISION)})
+    if "bf16" in compute:
+        presets.append({"label": "INT4 weights · BF16", "values": {**dict.fromkeys(PRECISION_ROLES, "bf16"),
+                                                                   "weights": "int4"}})
+    return {"values": values, "fixed": False, "presets": presets, "labels": FORMAT_LABELS,
+            "options": {"weights": storage, "activations": compute, "kv_cache": storage, "compute": compute}}
 
 
 def headline(summary: Mapping[str, Any], thermal_mode: str) -> Dict[str, Any]:
@@ -2477,7 +2622,7 @@ def assumptions_card(config: Mapping[str, Any], field_origins: Mapping[str, str]
                      sensitivity: Mapping[str, Tuple[Optional[float], str]], filled: Sequence[str]) -> List[Dict]:
     rows: List[Dict[str, Any]] = []
     paths = ["hardware.extends", "workload.model", "workload.phase", "workload.batch", "workload.context",
-             "workload.parallelism.tp"]
+             "workload.parallelism.tp", GDN_CHUNK_PATH]
     paths += [p for p in sweepable_knobs(config) if p not in paths]
     for path in sensitivity:
         if path not in paths:
@@ -2540,7 +2685,7 @@ def fix_candidates(config: Mapping[str, Any], summary: Mapping[str, Any]) -> Lis
                       for n in shorter if n < context])
         if isinstance(batch, int):
             fixes.append(smaller_batch(dict.fromkeys(max(1, batch // k) for k in (4, 16) if batch > 1)))
-        if get_path(config, "workload.precision.weights") != "int8":
+        if (get_path(config, "workload.precision.weights") or DEFAULT_PRECISION["weights"]) in ("bf16", "fp16"):
             fixes.append([{"label": "INT8 weights", "patch": {"workload.precision.weights": "int8"}}])
         if get_path(config, "hardware.extends") != "fabric_hbm":
             # A reference chip states no chip count, so the fabric would otherwise start as a single chip.

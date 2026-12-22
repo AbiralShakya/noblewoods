@@ -129,10 +129,12 @@ resolve their Hub ids with no network access.
 |---|---|---|
 | Llama-3.2-1B | `unsloth/Llama-3.2-1B` | 1.24 B |
 | Qwen3-8B | `Qwen/Qwen3-8B` | 8.19 B |
+| Qwen3.5-2B (hybrid attention) | `Qwen/Qwen3.5-2B` | 1.88 B |
 | Qwen4-35B-A3B (MoE) | `Qwen/Qwen4-35B-A3B` | 35.0 B (+20.5 B n-gram embedding table) |
 | Llama-3.1-8B | `unsloth/Meta-Llama-3.1-8B` | 8.03 B |
 | Llama-3.1-70B | `NousResearch/Meta-Llama-3.1-70B` | 70.6 B |
 | Mixtral-8x7B (MoE) | `mistralai/Mixtral-8x7B-v0.1` | 46.7 B |
+| Inkling-2-Mini (MoE) | `thinkingmachines/Inkling-2-Mini` | 26.1 B (text model) |
 | Qwen3-0.6B | `Qwen/Qwen3-0.6B` | 0.60 B |
 | SmolLM2-135M | `HuggingFaceTB/SmolLM2-135M` | 0.13 B |
 

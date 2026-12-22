@@ -96,7 +96,8 @@ def test_presets_lists_models_hardware_and_scenes(client):
     assert {"fabric_hbm", "fabric_direct_dram", "fabric_sram_mesh", "nvidia_a100_sxm4_80gb"} <= ids
     assert {p["category"] for p in body["hardware_presets"]} == {"fabric", "real"}
     models = {m["id"]: m for m in body["models"]}
-    assert set(models) == {"qwen3_8b", "qwen4_35b_a3b", "llama3_2_1b"}
+    assert len(models) == 10 and {"qwen3_8b", "qwen4_35b_a3b", "llama3_2_1b", "llama3_1_70b", "qwen3_5_2b"} <= set(models)
+    assert sum(m["featured"] for m in models.values()) == 4 and all(m["aliases"] and m["kind"] for m in models.values())
     assert models["qwen4_35b_a3b"]["is_moe"] is True
     assert len(body["starter_scenes"]) == 4
     for scene in body["starter_scenes"]:
@@ -922,3 +923,165 @@ def test_custom_chip_runs_or_says_why_not(client, text, expected):
     else:
         assert custom["feasible"] is True or "not a setting" not in custom["refusal_reason"]
         assert "parallelism" not in custom["config_yaml"]
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Prompts: settings in either order, bundled models, formats
+# ---------------------------------------------------------------------------------------------------------------
+
+def _compiled(prompt, hardware="nvidia_b200"):
+    current = {"hardware": {"extends": hardware}, "workload": {"model": "qwen3_8b", "phase": "decode", "batch": 1,
+                                                               "context": 4096, "parallelism": {"tp": 1}}}
+    out = ui_compiler.compile_prompt(prompt, current, provider="none")
+    return out["config"]["workload"], out
+
+
+@pytest.mark.parametrize("prompt,batch,context", [
+    ("batch 16 context 4096", 16, 4096), ("context 4096 batch 16", 16, 4096), ("4k context 16 batch", 16, 4096),
+    ("batch 32, context 8k", 32, 8192), ("tp 4 context 8192", 1, 8192), ("batch 16, 8k context, tp 8", 16, 8192),
+    ("llama 70b batch 16 context 4096", 16, 4096), ("qwen 3 context 8192", 1, 8192), ("64 users", 64, 4096),
+])
+def test_batch_and_context_read_in_either_order(prompt, batch, context):
+    workload, out = _compiled(prompt)
+    assert (workload["batch"], workload["context"]) == (batch, context)
+    assert out["unmodeled_constraints"] == []
+
+
+def test_out_of_range_settings_are_reported_not_applied():
+    workload, out = _compiled("batch 0")
+    assert workload["batch"] == 1 and "between 1 and 1,024" in out["unmodeled_constraints"][0]["reason"]
+
+
+@pytest.mark.parametrize("prompt,model", [
+    ("llama 70b", "llama3_1_70b"), ("llama 3.1 8b", "llama3_1_8b"), ("Llama 1B decode", "llama3_2_1b"),
+    ("qwen3 0.6b", "qwen3_0p6b"), ("Qwen3-8B", "qwen3_8b"), ("qwen4 moe", "qwen4_35b_a3b"), ("mixtral", "mixtral_8x7b"),
+])
+def test_prompt_names_the_bundled_model_it_says(prompt, model):
+    assert _compiled(prompt)[0]["model"] == model
+
+
+@pytest.mark.parametrize("prompt", ["llama 405b", "llama 3.3 70b", "mixtral 8x22b", "deepseek moe"])
+def test_unbundled_model_is_never_substituted(prompt):
+    workload, out = _compiled(prompt)
+    assert workload["model"] == "qwen3_8b"
+    assert [u["label"] for u in out["unmodeled_constraints"]] == ["Model not bundled"]
+
+
+def test_every_model_name_and_alias_resolves_to_its_own_model():
+    for model in ui_engine.MODELS:
+        assert ui_engine.model_path(model["id"]).exists()
+        for alias in [re.sub(r"\s*\(.*\)", "", model["name"]), *model["aliases"]]:
+            assert ui_compiler.find_model(alias)[0] == model["id"], alias
+
+
+def test_formats_follow_the_hardware():
+    assert _compiled("fp8")[0]["precision"] == dict.fromkeys(ui_engine.PRECISION_ROLES, "fp8_e4m3")
+    assert _compiled("kv int8")[0]["precision"] == {"kv_cache": "int8"}
+    workload, out = _compiled("nvfp4", "fabric_hbm")
+    assert "precision" not in workload and "INT8" in out["unmodeled_constraints"][0]["reason"]
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Energy by subsystem, precision control, bundled hybrid models, cold start
+# ---------------------------------------------------------------------------------------------------------------
+
+def _b200(tp, fmt=None, model="llama3_2_1b"):
+    workload = {"model": model, "phase": "decode", "batch": 16, "context": 1024, "parallelism": {"tp": tp}}
+    if fmt:
+        workload["precision"] = dict.fromkeys(ui_engine.PRECISION_ROLES, fmt)
+    return {"config_yaml": yaml.safe_dump({"hardware": {"extends": "nvidia_b200"}, "workload": workload}),
+            "include_sensitivity": False, "include_floorplan": False, "include_memory_table": False}
+
+
+def test_energy_rows_bill_idle_gpus_apart_and_scale_with_precision(client):
+    def rows(tp, fmt):
+        body = client.post("/api/evaluate", json=_b200(tp, fmt)).json()
+        assert body["feasible"], body["refusal_reason"]
+        found = {r["label"]: r for r in body["energy_breakdown"]}
+        assert sum(r["mj_per_token"] for r in found.values()) == pytest.approx(body["headline"]["energy_mj_per_token"])
+        return found, body
+
+    one, _ = rows(1, "bf16")
+    box, body = rows(8, "bf16")
+    # One GPU and all eight read the same weights and cache per token; the seven idle ones are not HBM energy.
+    assert "Idle GPUs in the box (7 of 8)" in one and not any(r["kind"] == "idle" for r in box.values())
+    for key in ("bytes_per_token", "mj_per_token"):
+        assert one["HBM3e devices"][key] == pytest.approx(box["HBM3e devices"][key], rel=0.15)
+    assert "NVLink" not in one and box["NVLink"]["kind"] == "network" and box["On-die wires"]["kind"] == "link"
+    assert "Matrix arrays" in one and "Memory interface (PHY)" in one
+    quantized, _ = rows(8, "fp8")      # the shorthand name is accepted
+    for label in ("HBM3e devices", "NVLink"):
+        assert quantized[label]["bytes_per_token"] < box[label]["bytes_per_token"]
+        assert quantized[label]["mj_per_token"] < box[label]["mj_per_token"]
+    assert body["precision"]["values"] == dict.fromkeys(ui_engine.PRECISION_ROLES, "bf16")
+
+
+def test_energy_breakdown_arithmetic():
+    summary = {"energy_by_component": {"memory:hbm": 2.0, "link:l2_crossbar": 1.0, "interconnect": 1.0}, "chips": 2,
+               "installed_chips": 8, "step_time_s": 0.5, "tokens_per_s": 16.0, "j_per_token": 4.0,
+               "traffic": {"memory": {"hbm": 4e6}, "network": 8e6}}
+    rows = {r["label"]: r for r in ui_engine.energy_breakdown(summary, {"hardware": {"extends": "nvidia_b200"}})}
+    assert {k: r["mj_per_token"] for k, r in rows.items()} == pytest.approx(
+        {"HBM devices": 500.0, "On-die wires": 250.0, "NVLink": 250.0, "Idle GPUs in the box (6 of 8)": 3000.0})
+    assert rows["NVLink"]["bytes_per_token"] == pytest.approx(2e6)
+
+
+def test_precision_card_offers_what_the_hardware_supports():
+    def card(hardware):
+        return ui_engine.precision_card({"hardware": {"extends": hardware}, "workload": {}}, {})
+
+    b200, fabric, chip = card("nvidia_b200"), card("fabric_hbm"), card("chip:nw45_vlsr")
+    assert {"bf16", "fp16", "fp8_e4m3", "int8", "nvfp4"} <= set(b200["options"]["compute"])
+    assert fabric["options"]["compute"] == ["bf16", "int8"] and "nvfp4" not in fabric["options"]["weights"]
+    assert b200["values"] == ui_engine.DEFAULT_PRECISION and chip["fixed"] and not chip["presets"]
+
+
+def test_default_precision_matches_the_evaluator():
+    from vlsr.design import PRECISION
+
+    assert ui_engine.DEFAULT_PRECISION == PRECISION
+
+
+def test_hybrid_model_prefill_states_its_chunk_length(client):
+    config = {"hardware": {"extends": "amd_mi300x"}, "workload": {"model": "qwen3_5_2b", "phase": "prefill", "batch": 1,
+                                                                  "context": 1024}}
+    body = client.post("/api/evaluate", json={"config_yaml": yaml.safe_dump(config), "include_sensitivity": False,
+                                              "include_floorplan": False, "include_memory_table": False}).json()
+    assert body["feasible"], body["refusal_reason"]
+    assert body["field_origins"][ui_engine.GDN_CHUNK_PATH] == "inferred"
+    assert yaml.safe_load(body["resolved_yaml"])["workload"]["build"] == {"gdn_chunk_size": 64}
+
+
+def test_fast_reference_chips_skip_the_range_analysis(monkeypatch):
+    from vlsr.chipspec import runner
+
+    seen = {}
+
+    def evaluate(*args, options=None, **kwargs):
+        seen["options"] = options
+        return {"feasible": False, "error": "stop here"}
+
+    monkeypatch.setattr(runner, "evaluate", evaluate)
+    # run_point sets this for the life of its worker process; here it must not reach the other tests.
+    monkeypatch.setattr(ui_engine, "_set_thermal_mode", lambda mode: None)
+    config = ui_engine.resolve({"hardware": {"extends": "chip:nw45_final"}, "workload": {"model": "llama3_2_1b"}})[0]
+    cfg = ui_engine.evaluation_config(config, hosted=False, local_dir=None)
+    ui_engine.run_point(cfg, "fast", str(ui_engine.repo_root()))
+    assert seen["options"] == {"estimate_range": False}
+    ui_engine.run_point(cfg, "full", str(ui_engine.repo_root()))
+    assert seen["options"] == {}
+
+
+def test_shutdown_during_an_evaluation_does_not_deadlock(monkeypatch):
+    import threading
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+
+    monkeypatch.setattr(ui_engine, "run_point", lambda *a, **k: time.sleep(0.2) or {"feasible": True})
+    engine = ui_engine.Engine(workers=1)
+    engine._pool = ThreadPoolExecutor(1)
+    engine.submit("k", {}, "fast")
+    stop = threading.Thread(target=engine.shutdown, daemon=True)
+    stop.start()
+    stop.join(timeout=10)
+    assert not stop.is_alive() and engine.cached("k:00") == {"feasible": True}

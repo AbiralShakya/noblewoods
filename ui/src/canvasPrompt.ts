@@ -1,5 +1,6 @@
 import type { FrontierPoint, HardwarePreset, ModelEntry } from "./types";
 import { fmtNum } from "./config";
+import { describeSettings, modelLabel, parseWorkload, resolveModel, unknownModelMessage } from "./ask";
 import type { StageTab } from "./components/PrimaryStage";
 
 export type MetricId = string;
@@ -323,6 +324,15 @@ export function evalFormula(expr: string, vars: Record<string, number | null>): 
   return res;
 }
 
+/** The names a formula uses that no metric has. Empty for text that is not a formula over at least one metric. */
+function unknownVariables(expr: string): string[] {
+  const known = pointPrimitives({ chip_id: "", chip_name: "", chip_short: "", batch: 1, feasible: true, config_yaml: "" });
+  const names = [...new Set((expr.match(/[A-Za-z_]\w*/g) ?? []).map((n) => n.toLowerCase()))];
+  const missing = names.filter((n) => !(n in known));
+  if (missing.length === names.length || evalFormula(expr, Object.fromEntries(names.map((n) => [n, 2]))) === null) return [];
+  return missing;
+}
+
 export function makeFormulaMetric(expr: string, label?: string): MetricDef | null {
   const clean = expr.trim();
   if (!clean) return null;
@@ -370,6 +380,14 @@ export interface CanvasIntent {
   setModel?: string;
   setPhase?: "decode" | "prefill";
   setContext?: number;
+  setBatch?: number;
+  /** Rank counts exist only on a design, never on the comparison. */
+  setTp?: number;
+  setPp?: number;
+  /** The prompt cannot be carried out as written. Nothing else is set. */
+  error?: string;
+  /** Only workload settings, so it can apply to one design. */
+  workloadOnly?: boolean;
   pinMetrics?: MetricId[];
   customFormula?: MetricDef;
   setYAxis?: MetricId;
@@ -391,6 +409,7 @@ export interface CanvasState {
   model?: string;
   phase?: string;
   context?: number;
+  batch?: number | null;
   lens?: string;
   yMetric?: MetricId;
   pinnedMetrics?: MetricId[];
@@ -399,13 +418,13 @@ export interface CanvasState {
 const SRAM_CHIPS = ["fabric_sram_mesh", "fabric_wafer_sram", "groq_tsp", "cerebras_wse3"];
 
 const CHIP_ALIASES: Array<[RegExp, string]> = [
-  [/\bmi300x?\b|\bamd\b/i, "amd_mi300x"],
+  [/\bmi300x?\b/i, "amd_mi300x"],
   [/\ba100\b/i, "nvidia_a100_sxm4_80gb"],
   [/\bh100\b|\bhopper\b/i, "nvidia_h100_sxm"],
   [/\btpu(?:[- ]?v5e?)?\b|\bv5e\b/i, "google_tpu_v5e"],
   [/\bb200\b|\bblackwell\b/i, "nvidia_b200"],
   [/\bcerebras\b|\bwse[- ]?3?\b/i, "cerebras_wse3"],
-  [/\bgaudi[- ]?3?\b|\bintel\b/i, "intel_gaudi3"],
+  [/\bgaudi[- ]?3?\b/i, "intel_gaudi3"],
   [/\bblackhole\b/i, "tenstorrent_blackhole_p150"],
   [/\bwormhole\b/i, "tenstorrent_wormhole_n150"],
   [/\bgroq\b/i, "groq_tsp"],
@@ -413,7 +432,7 @@ const CHIP_ALIASES: Array<[RegExp, string]> = [
   [/\bhybrid[- ]?cache\b/i, "fabric_hbm_hybrid_cache"],
   [/\bin[- ]?package\b/i, "fabric_hbm_in_package"],
   [/\bwafer[- ]?(?:scale)?\b/i, "fabric_wafer_sram"],
-  [/\bedge\b|\blpddr\b/i, "fabric_edge"],
+  [/\bedge (?:fabric|chip|design|lpddr)\b|\bfabric_edge\b|\blpddr\b/i, "fabric_edge"],
   [
     /\bsram[- ]?(?:mesh|rich|heavy|only|centric|based|first|resident)\b|\ball[- ]?sram\b|\bon[- ]?(?:chip|die)[- ]?sram\b|\bmulti[- ]?chip[- ]?sram\b/i,
     "fabric_sram_mesh",
@@ -480,6 +499,7 @@ export function parseCanvasIntent(
 
   const readySet = new Set(presets.filter((p) => p.llm_ready !== false).map((p) => p.id));
   const isReady = (id: string) => readySet.size === 0 || readySet.has(id);
+  const unavailable = presets.filter((p) => p.llm_ready === false && CHIP_ALIASES.some(([re, id]) => id === p.id && re.test(q)));
   // Reference chips by their spec name ("nw45_vlsr"), as the server lists them.
   const matchedChips: string[] = presets
     .filter((p) => p.kind === "chip" && isReady(p.id) && new RegExp(`\\b${p.id.replace(/^chip:/, "")}\\b`, "i").test(q))
@@ -522,7 +542,20 @@ export function parseCanvasIntent(
       intent.summary = notes.join(" · ");
       return intent;
     }
+    const missing = unknownVariables(candidateExpr);
+    if (missing.length) {
+      return { handled: true, error: `Unknown in formula: ${missing.join(", ")}. Use ${PRIMITIVE_VARS.slice(0, 8).map((v) => v.name).join(", ")}…` };
+    }
   }
+
+  // A sweep is the compiler's to answer. So are the fabric's own knobs.
+  const workload = parseWorkload(resolveModel(q, models).rest);
+  if (workload.range || /\bsweep\b|\bpipelined\b|\bbroadcast\b|\bprefetch\b|\barray_count\b|\b\d+\s*arrays?\b/i.test(q)) {
+    return { handled: false };
+  }
+  const model = resolveModel(q, models);
+  if (model.unknown) return { handled: true, error: unknownModelMessage(model.unknown, models) };
+  if (workload.errors.length) return { handled: true, error: `Nothing changed: ${workload.errors.join("; ")}.` };
 
   const isRemove = /\b(remove|drop|hide|without|exclude)\b/i.test(q);
   const isOnly = /\b(only|just)\b/i.test(q) && matchedChips.length >= 1;
@@ -582,32 +615,26 @@ export function parseCanvasIntent(
     }
   }
 
-  const ctxMatch = q.match(/\b(2|4|8|16|32)\s*k\b|\b(2048|4096|8192|16384|32768)\b/i);
-  if (ctxMatch) {
-    const val = ctxMatch[1] ? Number(ctxMatch[1]) * 1024 : Number(ctxMatch[2]);
-    if ([2048, 4096, 8192, 16384, 32768].includes(val)) {
-      intent.setContext = val;
-      intent.handled = true;
-      if (!current || current.context !== val) {
-        changes++;
-        notes.push(`Context ${val / 1024}k`);
-      }
-    }
+  const { batch, context, tp, pp } = workload.set;
+  if (context !== undefined) {
+    intent.setContext = context;
+    if (!current || current.context !== context) { changes++; notes.push(...describeSettings({ context })); }
   }
+  if (batch !== undefined) {
+    intent.setBatch = batch;
+    if (!current || current.batch !== batch) { changes++; notes.push(...describeSettings({ batch })); }
+  }
+  if (tp !== undefined) intent.setTp = tp;
+  if (pp !== undefined) intent.setPp = pp;
+  if (tp !== undefined || pp !== undefined) { changes++; notes.push(...describeSettings({ tp, pp })); }
+  if (batch !== undefined || context !== undefined || tp !== undefined || pp !== undefined) intent.handled = true;
 
-  for (const m of models) {
-    const mRe =
-      m.id === "qwen4_35b_a3b" ? /\bqwen\s*-?\s*4\b|\b35b\b|\bmoe\b/i :
-      m.id === "llama3_2_1b" ? /\bllama\b|\b1b\b/i :
-      m.id === "qwen3_8b" ? /\bqwen\s*-?\s*3\b|\b8b\b/i : null;
-    if (mRe && mRe.test(q)) {
-      intent.setModel = m.id;
-      intent.handled = true;
-      if (!current || current.model !== m.id) {
-        changes++;
-        notes.push(`Model ${m.name}`);
-      }
-      break;
+  if (model.id) {
+    intent.setModel = model.id;
+    intent.handled = true;
+    if (!current || current.model !== model.id) {
+      changes++;
+      notes.push(`Model ${modelLabel(models.find((m) => m.id === model.id)!)}`);
     }
   }
 
@@ -638,10 +665,13 @@ export function parseCanvasIntent(
     if (!current || current.lens !== lens) changes++;
   }
 
-  // If the prompt specifies low-level fabric knobs or a sweep, let backend compiler handle it instead
-  if (/\bsweep\b|\bpipelined\b|\bbroadcast\b|\bprefetch\b|\barray_count\b|\b\d+\s*arrays?\b/i.test(q)) {
-    return { handled: false };
+  // Named chips that cannot be evaluated are said, not dropped.
+  if (unavailable.length && (isAdd || isOnly)) {
+    for (const p of unavailable) notes.push(`${p.aliases?.[0] ?? p.name} is reference-only: ${p.compatibility_note ?? "not characterized"}`);
+    intent.handled = true;
   }
+  const wide = matchedChips.length || unavailable.length || matchedMetrics.length || lens;
+  intent.workloadOnly = intent.handled && !wide;
 
   if (current && intent.handled && changes === 0) {
     intent.noop = true;

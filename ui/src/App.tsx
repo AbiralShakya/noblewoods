@@ -9,12 +9,15 @@ import { decodeShare, encodeShare, readPath, setPath, withCurrent } from "./conf
 import {
   designHwId, effectiveYamlOf, isEdited, mergeAssumptions, newDesignDoc, presetYaml, withWorkload, type DesignDoc, type SweepSpec,
 } from "./designDoc";
-import { frontierKey, reconcileFrontier, type FrontierRequest, type HeldFrontier } from "./frontierState";
-import { connectUiEvents, type UiCommand } from "./uiEvents";
-import { copyText, useLocalStorage, useMediaQuery } from "./util";
+import { frontierBatches, frontierKey, reconcileFrontier, type FrontierRequest, type HeldFrontier } from "./frontierState";
+import { connectSharedUiEvents, type UiCommand } from "./uiEvents";
+import { copyText, downloadText, useLocalStorage, useMediaQuery } from "./util";
 import { CompareStrip, TopBar } from "./components/TopBar";
 import { FrontierView, INITIAL_FRONTIER_VIEW, type CompareLens, type FrontierViewState } from "./components/FrontierView";
 import { parseCanvasIntent, type MetricDef, type MetricId } from "./canvasPrompt";
+import { buildIndex, parseCommand, type AskCommand } from "./ask";
+import { pointsCsv } from "./frontierSummary";
+import { AskBar, type AskHandle, type AskOutcome } from "./components/AskBar";
 import { ControlsCard } from "./components/LeftRail";
 import { MetricsStrip } from "./components/Kpis";
 import { BranchStrip, ErrorBanner, RefusalBanner, UnmodeledBanner } from "./components/Banners";
@@ -89,7 +92,8 @@ export function App() {
   const [evalFailure, setEvalFailure] = useState<{ yaml: string; message: string } | null>(null);
   const [evalNonce, setEvalNonce] = useState(0);
 
-  const [prompt, setPrompt] = useState("");
+  const askRef = useRef<AskHandle>(null);
+  const lastPromptRef = useRef("");
   const [compiling, setCompiling] = useState(false);
 
   const [baseline, setBaseline] = useState<Baseline | null>(null);
@@ -137,6 +141,7 @@ export function App() {
   const [fModel, setFModel] = useState("qwen3_8b");
   const [fPhase, setFPhase] = useState("decode");
   const [fContext, setFContext] = useState(4096);
+  const [fBatch, setFBatch] = useState<number | null>(null);
   const [fChips, setFChips] = useState<string[]>([]);
   const [fLens, setFLens] = useState<CompareLens>("performance");
   const [yMetric, setYMetric] = useState<MetricId>("tok_s_per_w");
@@ -147,6 +152,7 @@ export function App() {
     model: string;
     phase: string;
     context: number;
+    batch: number | null;
     lens: CompareLens;
     yMetric: MetricId;
     pinnedMetrics: MetricId[];
@@ -164,9 +170,9 @@ export function App() {
   const pushCanvasSnapshot = useCallback(() => {
     setCanvasHistory((h) => [
       ...h.slice(-14),
-      { chips: fChips, model: fModel, phase: fPhase, context: fContext, lens: fLens, yMetric, pinnedMetrics },
+      { chips: fChips, model: fModel, phase: fPhase, context: fContext, batch: fBatch, lens: fLens, yMetric, pinnedMetrics },
     ]);
-  }, [fChips, fModel, fPhase, fContext, fLens, yMetric, pinnedMetrics]);
+  }, [fChips, fModel, fPhase, fContext, fBatch, fLens, yMetric, pinnedMetrics]);
 
   const undoCanvas = useCallback(() => {
     setCanvasHistory((h) => {
@@ -176,6 +182,7 @@ export function App() {
       setFModel(prev.model);
       setFPhase(prev.phase);
       setFContext(prev.context);
+      setFBatch(prev.batch);
       setFLens(prev.lens);
       setYMetric(prev.yMetric);
       setPinnedMetrics(prev.pinnedMetrics);
@@ -189,6 +196,7 @@ export function App() {
     setFModel("qwen3_8b");
     setFPhase("decode");
     setFContext(4096);
+    setFBatch(null);
     setFLens("performance");
     setYMetric("tok_s_per_w");
     setPinnedMetrics([]);
@@ -201,13 +209,14 @@ export function App() {
     fModel !== "qwen3_8b" ||
     fPhase !== "decode" ||
     fContext !== 4096 ||
+    fBatch !== null ||
     pinnedMetrics.length > 0 ||
     yMetric !== "tok_s_per_w" ||
     customChip !== null;
 
   const frontierReq = useMemo<FrontierRequest>(
-    () => ({ model: fModel, phase: fPhase, context: fContext, chips: fChips, customChip }),
-    [fModel, fPhase, fContext, fChips, customChip],
+    () => ({ model: fModel, phase: fPhase, context: fContext, batch: fBatch, chips: fChips, customChip }),
+    [fModel, fPhase, fContext, fBatch, fChips, customChip],
   );
   const wantFrontier = frontierKey(frontierReq);
   const frontier = useMemo(() => reconcileFrontier(frontierHeld, frontierReq), [frontierHeld, frontierReq]);
@@ -225,7 +234,7 @@ export function App() {
         phase: frontierReq.phase,
         context: frontierReq.context,
         tp: 4,
-        batches: [1, 4, 16, 64],
+        batches: frontierBatches(frontierReq.batch),
         chips: frontierReq.chips,
         custom_chip_name: frontierReq.customChip?.name ?? null,
         custom_chip_yaml: frontierReq.customChip?.yaml ?? null,
@@ -292,8 +301,6 @@ export function App() {
     toastTimer.current = window.setTimeout(() => setToastMsg(null), 2200);
   }, []);
 
-  const promptRef = useRef<HTMLInputElement>(null);
-
   const effectiveYaml = useMemo(() => effectiveYamlOf(doc), [doc.baseYaml, doc.overrides]);
 
   const origins = useMemo(() => {
@@ -339,7 +346,7 @@ export function App() {
   onUiCommandRef.current = onUiCommand;
   useEffect(() => {
     if (typeof EventSource === "undefined") return;
-    return connectUiEvents((cmd) => onUiCommandRef.current(cmd));
+    return connectSharedUiEvents((cmd) => onUiCommandRef.current(cmd));
   }, []);
 
   // ---------- boot ----------
@@ -364,7 +371,7 @@ export function App() {
           openDesign(newDesignDoc(shared.base, {
             overrides: shared.overrides, fieldOrigins: shared.origins, sweepSpec: shared.sweep ?? null,
           }));
-          if (shared.prompt) setPrompt(shared.prompt);
+          if (shared.prompt) askRef.current?.setText(shared.prompt);
           if (shared.sweep) setStageTab("sweep");
         } else if (p.starter_scenes[0]) {
           setScratch(newDesignDoc(p.starter_scenes[0].config_yaml, { fieldOrigins: { "hardware.extends": "preset" } }));
@@ -469,8 +476,7 @@ export function App() {
       const typing = /input|textarea|select/i.test(tgt.tagName);
       if ((e.key === "/" && !typing) || (e.key === "k" && (e.metaKey || e.ctrlKey))) {
         e.preventDefault();
-        promptRef.current?.focus();
-        promptRef.current?.select();
+        askRef.current?.focus();
       }
     };
     document.addEventListener("keydown", k);
@@ -491,97 +497,144 @@ export function App() {
   const removeOverride = (path: string, origin: Override["origin"]) =>
     editDoc((d) => ({ ...d, overrides: d.overrides.filter((o) => !(o.path === path && o.origin === origin)) }));
 
-  const runPrompt = async (text = prompt) => {
-    const q = text.trim();
-    if (!q) return;
+  /** The prompt bar's only entry point: a slash command, a change this page can make itself, or a question to compile. */
+  const runPrompt = async (q: string): Promise<AskOutcome> => {
+    lastPromptRef.current = q;
+    const models = presets?.models ?? [];
+    const command = parseCommand(q, askIndex, models);
+    if (command) return runCommand(command);
 
-    // First try incremental conversational canvas mutations (add/remove chips, pin derived metrics, evolve workload)
-    const intent = parseCanvasIntent(q, presets?.hardware_presets ?? [], presets?.models ?? [], {
-      chips: fChips,
-      model: fModel,
-      phase: fPhase,
-      context: fContext,
-      lens: fLens,
-      yMetric,
-      pinnedMetrics,
-    });
-    // Chips the prompt asked for that are genuinely new to the canvas.
-    const netAdded = (intent.addChips ?? []).filter((c) => !fChips.includes(c));
-    // A prompt that changes nothing on the canvas but names concepts no design matched is better
-    // served by the backend compiler than by a misleading "nothing to do" toast.
-    const deferToCompiler = intent.handled && !intent.resetCanvas && intent.noop === true && (intent.unmatched?.length ?? 0) > 0;
-    if (intent.handled && !deferToCompiler) {
-      if (intent.resetCanvas) {
-        resetCanvas();
-        showOverview();
-        setPrompt("");
-        return;
+    const designs = presets?.hardware_presets ?? [];
+    const canvas = { chips: fChips, model: fModel, phase: fPhase, context: fContext, batch: fBatch, lens: fLens, yMetric, pinnedMetrics };
+    // A prompt about the workload alone is about whatever is on screen: the focused design, or the comparison.
+    if (!onOverview) {
+      const model = models.find((m) => m.id === baseModel || m.path === baseModel)?.id;
+      const here = parseCanvasIntent(q, designs, models, {
+        ...canvas, model, phase: iPhase, context: numAt("workload.context") ?? undefined, batch: numAt("workload.batch"),
+      });
+      if (here.error) return { done: false, note: here.error };
+      if (here.resetCanvas) return runCommand({ type: "reset" });
+      const ranks = here.setTp !== undefined || here.setPp !== undefined;
+      if (here.workloadOnly && !(ranks && designHwId(effectiveYaml).startsWith("chip:"))) {
+        if (here.setModel) onBaseModel(here.setModel);
+        const settings = { phase: here.setPhase, context: here.setContext, batch: here.setBatch, "parallelism.tp": here.setTp, "parallelism.pp": here.setPp };
+        for (const [key, value] of Object.entries(settings)) if (value !== undefined) setOverride(`workload.${key}`, value);
+        toast(here.noop ? "This design already matches the request" : `${activeTab?.title}: ${here.summary}`);
+        return { done: true };
       }
-      if (intent.noop) {
-        // Honest no-op: say what's already on the canvas instead of claiming designs were added.
-        showOverview();
-        setPrompt("");
-        toast(intent.summary || "Canvas already matches this request");
-        return;
-      }
+    }
+
+    const intent = parseCanvasIntent(q, designs, models, canvas);
+    if (intent.error) return { done: false, note: intent.error };
+    const ranks = intent.setTp !== undefined || intent.setPp !== undefined;
+    // Left to the compiler: ranks, which only a design has, and prompts that change nothing here but name a concept
+    // no design matched.
+    const forCompiler = !intent.handled || (ranks && intent.workloadOnly) || (intent.noop === true && !!intent.unmatched?.length);
+    if (!forCompiler) {
+      showOverview();
+      if (intent.resetCanvas) { resetCanvas(); return { done: true }; }
+      if (intent.noop) { toast(intent.summary || "Canvas already matches this request"); return { done: true }; }
       pushCanvasSnapshot();
-      if (intent.customFormula) {
-        setCustomMetrics((prev) => (prev.some((m) => m.id === intent.customFormula!.id) ? prev : [...prev, intent.customFormula!]));
-      }
-      if (intent.onlyChips?.length) {
-        setFChips(intent.onlyChips);
-        showOverview();
-      } else {
-        if (intent.addChips?.length) {
-          if (netAdded.length) setFChips((prev) => [...prev, ...netAdded.filter((c) => !prev.includes(c))]);
-          showOverview();
-        }
-        if (intent.removeChips?.length) {
+      const { customFormula, onlyChips, addChips, removeChips, pinMetrics } = intent;
+      if (customFormula) setCustomMetrics((prev) => (prev.some((m) => m.id === customFormula.id) ? prev : [...prev, customFormula]));
+      if (onlyChips?.length) setFChips(onlyChips);
+      else {
+        if (addChips?.length) setFChips((prev) => [...prev, ...addChips.filter((c) => !prev.includes(c))]);
+        if (removeChips?.length) {
           setFChips((prev) => {
-            const next = prev.filter((c) => !intent.removeChips!.includes(c));
+            const next = prev.filter((c) => !removeChips.includes(c));
             return next.length ? next : prev;
           });
-          showOverview();
         }
       }
       if (intent.setModel) setFModel(intent.setModel);
       if (intent.setPhase) setFPhase(intent.setPhase);
       if (intent.setContext) setFContext(intent.setContext);
-      if (intent.setLens) { setFLens(intent.setLens); showOverview(); }
-      if (intent.pinMetrics?.length) {
-        setPinnedMetrics((prev) => [...prev, ...intent.pinMetrics!.filter((m) => !prev.includes(m))]);
-        showOverview();
-      }
-      if (intent.setYAxis) {
-        setYMetric(intent.setYAxis);
-        setFLens("performance");
-      }
-      setPrompt("");
-      if (intent.summary) toast(intent.summary);
-      return;
+      if (intent.setBatch) setFBatch(intent.setBatch);
+      if (intent.setLens) setFLens(intent.setLens);
+      if (pinMetrics?.length) setPinnedMetrics((prev) => [...prev, ...pinMetrics.filter((m) => !prev.includes(m))]);
+      if (intent.setYAxis) { setYMetric(intent.setYAxis); setFLens("performance"); }
+      toast([intent.summary, ranks ? "TP and PP apply to a design, not the comparison" : ""].filter(Boolean).join(" · "));
+      return { done: true };
     }
 
     setCompiling(true);
     try {
       // On Overview the prompt builds on the workload shown there.
-      const current = view === "compare" ? withWorkload(effectiveYaml, { model: fModel, phase: fPhase, context: fContext }) : effectiveYaml;
+      const current = onOverview
+        ? withWorkload(effectiveYaml, { model: fModel, phase: fPhase, context: fContext, batch: fBatch ?? undefined })
+        : effectiveYaml;
       const r = await api.compilePrompt(q, current, settings.provider, settings.apiKey || null, settings.model || null);
-      if (r.ok === false) { toast(r.error ?? "Couldn't compile that prompt"); return; }
+      if (r.ok === false) return { done: false, note: r.error ?? "Couldn't compile that prompt", retry: true };
       const sweep = r.sweep_spec?.param && r.sweep_spec.values?.length ? r.sweep_spec : null;
-      openDesign(newDesignDoc(r.config_yaml, {
+      if (!sweep && !Object.values(r.field_origins ?? {}).includes("explicit")) {
+        // Nothing in the prompt set anything. Opening a design anyway would look like an answer.
+        if (!onOverview && r.view_intent === "explain") { setStageTab("bottleneck"); return { done: true }; }
+        const why = (r.unmodeled_constraints ?? []).map((u) => (typeof u === "string" ? u : u.reason ?? u.message)).filter(Boolean);
+        return { done: false, note: why.length ? `Not applied: ${why.join("; ")}` : `Couldn't read “${q}”. Try: compare A100 vs MI300X, or type / for commands.` };
+      }
+      const next = newDesignDoc(r.config_yaml, {
         fieldOrigins: r.field_origins ?? {},
         branches: r.branch_alternatives ?? [],
         unmodeled: r.unmodeled_constraints ?? [],
         sweepSpec: sweep ?? (r.view_intent === "evaluate" ? null : sweepSpec),
-      }), { replace: true, quiet: true });
+      });
+      // A prompt that edits the open design is an edit: /reset still returns to what the tab opened with.
+      if (!onOverview && designHwId(r.config_yaml) === designTab?.hwId) next.source = doc.source;
+      openDesign(next, { replace: true, quiet: true });
       setSegment(null);
       if (sweep) setStageTab("sweep");
       else if (r.view_intent === "evaluate") setStageTab((v) => (v === "sweep" ? "bottleneck" : v));
+      if (r.used_llm) toast(`Read by ${r.provider ?? "the language model"}. Check the configuration under Chip Config.`);
+      return { done: true };
     } catch (e) {
-      toast(`Prompt failed: ${(e as Error).message}`);
+      return { done: false, note: `Prompt failed: ${(e as Error).message}`, retry: true };
     } finally {
       setCompiling(false);
     }
+  };
+
+  const runCommand = async (c: AskCommand): Promise<AskOutcome> => {
+    const preset = (id: string) => presets?.hardware_presets.find((h) => h.id === id);
+    if (c.type === "error") return { done: false, note: c.message };
+    if (c.type === "compare") {
+      pushCanvasSnapshot();
+      setFChips(c.chips);
+      if (c.model) setFModel(c.model);
+      showOverview();
+    } else if (c.type === "preset") {
+      openPreset(preset(c.id)!);
+    } else if (c.type === "reset") {
+      if (onOverview) resetCanvas();
+      else {
+        editDoc((d) => newDesignDoc(d.source, { sweepSpec: d.sweepSpec }));
+        toast(`${activeTab?.title}: edits cleared`);
+      }
+    } else if (c.type === "sweep") {
+      const target = onOverview ? preset(fChips[0]) : null;
+      const hwId = target?.id ?? designHwId(effectiveYaml);
+      if (c.param === "workload.parallelism.tp" && hwId.startsWith("chip:")) return { done: false, note: `${titleFor(hwId)} runs as a single chip, so TP cannot be swept.` };
+      const sweep = { param: c.param, values: c.values };
+      if (onOverview) {
+        if (!target) return { done: false, note: "Open a design to sweep it." };
+        openPreset(target, sweep);
+      } else {
+        editDoc((d) => ({ ...d, sweepSpec: sweep }));
+        setStageTab("sweep");
+      }
+    } else {
+      const format = c.format ?? (onOverview ? "csv" : "yaml");
+      if (onOverview !== (format === "csv")) return { done: false, note: onOverview ? `Open a design to export ${format}. Overview exports csv.` : "CSV exports the comparison. Here, export yaml, cli or link." };
+      if (format === "csv") {
+        if (!frontier.data?.series.length || frontier.status === "stale") return { done: false, note: "Nothing evaluated to export yet.", retry: true };
+        downloadText("vlsr-comparison.csv", pointsCsv(frontier.data.series), "text/csv");
+      } else if (format === "yaml") {
+        downloadText(`${(activeTab?.title ?? "design").replace(/[^\w.-]+/g, "_")}.yaml`, effectiveYaml, "text/yaml");
+      } else if (format === "cli") await copyCli();
+      else await share();
+      if (format === "csv" || format === "yaml") toast(`Exported ${format.toUpperCase()}`);
+    }
+    return { done: true };
   };
 
   const switchBranch = (a: BranchAlt) =>
@@ -593,16 +646,14 @@ export function App() {
     }));
 
   const applyFix = (f: FeasibilityFix | string | { label: string; patch?: Record<string, unknown>; prompt?: string }) => {
-    if (typeof f === "string") { setPrompt(f); void runPrompt(f); return; }
+    if (typeof f === "string") { askRef.current?.run(f); return; }
     if (f.patch && Object.keys(f.patch).length) {
       for (const [k, v] of Object.entries(f.patch)) setOverride(k, v, "clicked");
       toast(`Applied: ${f.label}`);
     } else if ("prompt" in f && f.prompt) {
-      setPrompt(f.prompt);
-      void runPrompt(f.prompt);
+      askRef.current?.run(f.prompt);
     } else {
-      setPrompt(f.label);
-      void runPrompt(f.label);
+      askRef.current?.run(f.label);
     }
   };
 
@@ -614,7 +665,7 @@ export function App() {
   };
 
   const share = async () => {
-    const cfg = encodeShare({ base: baseYaml, overrides, origins: fieldOrigins, prompt, sweep: sweepSpec });
+    const cfg = encodeShare({ base: baseYaml, overrides, origins: fieldOrigins, prompt: lastPromptRef.current, sweep: sweepSpec });
     const url = new URL(window.location.href);
     url.search = "";
     url.searchParams.set("cfg", cfg);
@@ -666,9 +717,18 @@ export function App() {
     try {
       const r = await api.extractDoc({ ...args, apiKey: settings.apiKey || undefined, provider: settings.provider });
       if (r.ok === false) { setExtractError(r.error ?? "Extraction failed"); return; }
+      if (!r.config_yaml && !r.extractions?.length && !r.op_graph?.length) {
+        setExtractError("Nothing recognized in this source. Try another source type, or paste the relevant part.");
+        return;
+      }
       setExtraction(r);
       setAttachOpen(false);
       setStageTab("extraction");
+      // The extraction is a pane of a design, so bring one up when Overview is showing.
+      if (view === "compare") {
+        if (designTab) setDockLayout((prev) => openDesignInLayout(prev, designTab));
+        else openDesign(scratch);
+      }
     } catch (e) {
       setExtractError((e as Error).message);
     } finally {
@@ -714,6 +774,17 @@ export function App() {
     setOverride("workload.model", value, "clicked");
   };
 
+  const askIndex = useMemo(() => buildIndex(presets?.hardware_presets ?? [], presets?.models ?? []), [presets]);
+  const starters = useMemo(() => presets?.starter_scenes.map((s) => ({ title: s.title, prompt: s.prompt })) ?? [], [presets]);
+
+  // While a change is being evaluated the server's card still describes the previous formats.
+  const precision = useMemo(() => {
+    const card = result?.precision;
+    if (!card || !evaluating) return card;
+    const stated = (readPath(effectiveYaml, "workload.precision") ?? {}) as Partial<typeof card.values>;
+    return { ...card, values: { ...card.values, ...stated } };
+  }, [result, evaluating, effectiveYaml]);
+
   const highlight = useMemo(() => {
     if (!segment) return null;
     const seg = result?.binding_chain?.find((c) => c.id === segment);
@@ -730,15 +801,20 @@ export function App() {
   const onOverview = view === "compare";
   const applyYaml = (yaml: string) => { editDoc((d) => ({ ...d, baseYaml: yaml, overrides: [], yamlDraft: null })); toast("Applied"); };
 
-  const openPreset = (hw: HardwarePreset) => {
+  const openPreset = (hw: HardwarePreset, sweep: SweepSpec = null) => {
     if (findDesignTab(dockLayout, hw.id)) {
-      setDockLayout((prev) => openDesignInLayout(prev, findDesignTab(prev, hw.id)!));
+      const id = findDesignTab(dockLayout, hw.id)!.id;
+      setDockLayout((prev) => {
+        const next = openDesignInLayout(prev, findDesignTab(prev, hw.id)!);
+        return sweep ? updateDocInLayout(next, id, (d) => ({ ...d, sweepSpec: sweep }), titleFor) : next;
+      });
+      if (sweep) setStageTab("sweep");
       return;
     }
-    setStageTab((v) => (v === "sweep" ? "bottleneck" : v));     // a fresh preset has no sweep to show
+    setStageTab((v) => (sweep ? "sweep" : v === "sweep" ? "bottleneck" : v));     // a fresh preset has no sweep to show
     openDesign(newDesignDoc(presetYaml(hw, onOverview
-      ? { model: fModel, phase: fPhase, context: fContext }
-      : { model: baseModel || fModel, phase: iPhase, context: numAt("workload.context") ?? fContext, batch: numAt("workload.batch") ?? 1 })));
+      ? { model: fModel, phase: fPhase, context: fContext, batch: fBatch ?? 1 }
+      : { model: baseModel || fModel, phase: iPhase, context: numAt("workload.context") ?? fContext, batch: numAt("workload.batch") ?? 1 }), { sweepSpec: sweep }));
   };
 
   return (
@@ -746,11 +822,7 @@ export function App() {
       <TopBar
         health={health}
         onBrand={showOverview}
-        prompt={prompt}
-        setPrompt={setPrompt}
-        onRunPrompt={() => void runPrompt()}
-        compiling={compiling}
-        promptRef={promptRef}
+        ask={<AskBar ref={askRef} index={askIndex} starters={starters} busy={compiling} onRun={runPrompt} />}
         onAttach={() => setAttachOpen(true)}
         settings={settings}
         setSettings={setSettings}
@@ -777,6 +849,8 @@ export function App() {
           pushCanvasSnapshot();
           setFContext(c);
         }}
+        batch={fBatch}
+        onClearBatch={() => { pushCanvasSnapshot(); setFBatch(null); }}
         presets={presets?.hardware_presets ?? []}
         activeChips={fChips}
         onAddChip={(id) => {
@@ -829,7 +903,7 @@ export function App() {
                 activeGroupId: groupId,
                 groups: prev.groups.map((g) => (g.id === groupId ? { ...g, activeTabId: tab.id } : g)),
               }))}
-            onOpenPreset={openPreset}
+            onOpenPreset={(hw) => openPreset(hw)}
             renderGroupBody={(group: DockGroup, isActiveGroup: boolean) => {
               const gTab = group.tabs.find((t) => t.id === group.activeTabId) ?? group.tabs[0];
               if (!gTab || gTab.kind === "compare") {
@@ -845,6 +919,7 @@ export function App() {
                     scrollRef={frontierScrollRef}
                     phase={fPhase}
                     context={fContext}
+                    batch={fBatch}
                     activeChips={fChips}
                     onRemoveChip={(id) => {
                       pushCanvasSnapshot();
@@ -978,6 +1053,8 @@ export function App() {
                     }}
                     onAssert={(path, v, src) => { setOverride(path, v, "asserted", src); toast(`Asserted ${path}`); }}
                     sweepParam={sweepSpec?.param ?? null}
+                    precision={precision}
+                    onPrecision={(values) => { for (const [role, fmt] of Object.entries(values)) setOverride(`workload.precision.${role}`, fmt); }}
                   />
                 </aside>
               </>
@@ -998,7 +1075,7 @@ export function App() {
         </div>
       </main>
 
-      {attachOpen && <AttachModal onClose={() => setAttachOpen(false)} onSubmit={doExtract} busy={extracting} error={extractError} />}
+      {attachOpen && <AttachModal onClose={() => setAttachOpen(false)} onSubmit={doExtract} busy={extracting} error={extractError} pdf={health?.pdf_extraction !== false} />}
       {toastMsg && (
         <div className="fixed right-4 bottom-4 z-50 max-w-[420px] rounded-md bg-ink px-3 py-2 text-[12px] text-bg shadow-[0_8px_24px_rgba(0,0,0,0.18)]" role="status" aria-live="polite">
           {toastMsg}

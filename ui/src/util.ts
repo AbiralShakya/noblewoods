@@ -84,6 +84,15 @@ function fallbackCopy(text: string): boolean {
   }
 }
 
+export function downloadText(name: string, text: string, type = "text/plain") {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export function debounce<T extends unknown[]>(fn: (...a: T) => void, ms: number) {
   let id: number | undefined;
   return (...a: T) => {

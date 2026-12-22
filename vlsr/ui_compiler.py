@@ -16,8 +16,9 @@ import os
 import re
 from typing import Any, Dict, List, Mapping, Optional, Tuple
 
-from vlsr.ui_engine import (CONTEXTS, KNOB_LABELS, LOGIC_OPTIONS, MODEL_IDS, POWERS_OF_TWO, diff_lines, flatten,
-                                  get_path, preset_ids, resolve, set_path, with_value)
+from vlsr.ui_engine import (CONTEXTS, FORMAT_ALIASES, FORMAT_LABELS, KNOB_LABELS, LOGIC_OPTIONS, MODEL_IDS, MODELS,
+                            POWERS_OF_TWO, PRECISION_ROLES, diff_lines, flatten, get_path, is_chip, matrix_formats,
+                            preset_ids, resolve, set_path, with_value)
 
 DEFAULT_CONFIG: Dict[str, Any] = {
     "hardware": {"extends": "fabric_hbm"},
@@ -66,15 +67,90 @@ DEFAULT_ALTERNATIVES = {
 }
 PRESET_LABELS = {pid: label for _, pid, label in HARDWARE_PATTERNS}
 
-MODEL_PATTERNS = (
-    (r"qwen\s*-?\s*4|35b|a3b|\bmoe\b|mixture[- ]of[- ]experts", "qwen4_35b_a3b"),
-    (r"qwen\s*-?\s*3|\b8b\b", "qwen3_8b"),
-    (r"llama|\b1b\b|1\.2b", "llama3_2_1b"),
-)
+# A model named in a question: its family with the version and size that follow it. ``ui/src/ask.ts`` reads the same way.
+_FAMILY = (r"(?<![\w.])(?:qwen|llama|mixtral|mistral|smollm|inkling|deepseek|gemma|gpt|kimi|glm|phi)"
+           r"(?:[\s_-]*[rv]?\d(?:\.\d+)?(?![\w]|\.\d))?(?:[\s_-]*(?:\d+x\d+b|\d+(?:\.\d+)?b|\d{3}m)(?!\w))?"
+           r"(?:[\s_-]*a\d+b(?!\w))?(?![a-z])")
+_SIZE = r"(?<![\w.])\d+(?:\.\d+)?b(?!\w)"
+
+
+def _alias_pattern(alias: str) -> str:
+    parts = re.sub(r"([a-z])(?=\d)", r"\1 ", alias.lower()) if re.match(r"[a-z]{3}", alias) else alias.lower()
+    return r"(?<![\w.])" + r"[\s_-]*".join(map(re.escape, parts.split())) + r"(?!\w|\.\d)"
+
+
+def find_model(text: str) -> Tuple[Optional[str], Optional[str], List[Tuple[int, int]]]:
+    """(bundled model id, name of a model that is not bundled, spans read) of the first model a question names.
+
+    Another size or version of a bundled family is reported, never answered with the size that is bundled.
+    """
+    hits = [(m.start(), m.end(), model["id"]) for model in MODELS for alias in model["aliases"]
+            for m in re.finditer(_alias_pattern(alias), text, re.I)]
+    mentions = [m.span() for m in re.finditer(_FAMILY, text, re.I)]
+    for start, end in mentions:
+        cover = [h for h in hits if h[0] <= start and h[1] >= end]
+        if not cover:
+            return None, text[start:end].strip(), [(start, end)]
+        size = next((s for s in re.finditer(_SIZE, text, re.I)
+                     if not any(h[0] <= s.start() < h[1] for h in hits)
+                     and not any(a <= s.start() < b for a, b in mentions)), None)
+        if size:
+            return None, f"{text[start:end].strip()} {size.group()}", [(start, end), size.span()]
+        best = max(cover, key=lambda h: h[1] - h[0])
+        return best[2], None, [best[:2]]
+    if not hits:
+        return None, None, []
+    best = min(hits, key=lambda h: (h[0], h[0] - h[1]))
+    return best[2], None, [best[:2]]
+
+
+def unbundled_reason(name: str) -> str:
+    family = re.match(r"[a-z]+", name.lower())
+    kin = [m["name"] for m in MODELS if family and m["name"].lower().startswith(family.group())]
+    return f"{name} does not name a bundled model" + (
+        f"; bundled: {', '.join(kin)}" if kin else "; choose one from the Model menu")
+
+
+_NUMBER = r"(\d+(?:,\d{3})*(?:\.\d+)?)(k|m)?"
+_SETTINGS = {
+    "workload.batch": (r"batch(?:\s*size)?|bs", 1024),
+    "workload.context": (r"context(?:\s*(?:length|window))?|ctx|seq(?:uence)?\s*len(?:gth)?", 1048576),
+    "workload.parallelism.tp": (r"tp|tensor[- ]parallel(?:ism)?", 64),
+    "workload.parallelism.pp": (r"pp|pipeline[- ]parallel(?:ism)?|pipeline stages?", 64),
+}
+
+
+def find_settings(text: str) -> Tuple[Dict[str, Tuple[int, Tuple[int, int]]], List[Tuple[str, Tuple[int, int]]]]:
+    """Batch, context and rank counts in either word order ("batch 16 context 4096", "4k context 16 batch").
+
+    Each number is read once. Whichever order the question opens with is tried first, so "batch 16 context 4096" is
+    never read as a context of 16. Returns {path: (value, span)} and [(message, span)] for values out of range.
+    """
+    names = "|".join(name for name, _ in _SETTINGS.values())
+    before = rf"(?<![\w.-]){_NUMBER}[\s-]*(?:tokens?\s*(?:of\s*)?)?(?:%s)\b"
+    after = rf"\b(?:%s)\s*(?:of|=|:|is|to)?\s*{_NUMBER}(?![\w.]|,\d|\s*(?:to|-|–|through|\.\.)\s*\d)"
+    first = re.search(rf"\b(?:{names})\b|(?P<number>{before % names})", text, re.I)
+    orders = [before, after] if first and first.group("number") else [after, before]
+    found: Dict[str, Tuple[int, Tuple[int, int]]] = {}
+    errors, used = [], []
+    for order in orders:
+        for path, (name, limit) in _SETTINGS.items():
+            if path in found or any(path == e[2] for e in errors):
+                continue
+            for m in re.finditer(order % name, text, re.I):
+                if any(a < m.end() and m.start() < b for a, b in used):
+                    continue
+                used.append(m.span())
+                value = _value(m.group(1) + (m.group(2) or ""))
+                if 1 <= value <= limit:
+                    found[path] = (value, m.span())
+                else:
+                    errors.append((f"{KNOB_LABELS.get(path, path)} must be between 1 and {limit:,}", m.span(), path))
+                break
+    return found, [e[:2] for e in errors]
+
 
 UNMODELED = (
-    (r"\bfp4\b|nvfp4|mxfp4|\bint4\b|4[- ]bit", "4-bit formats", "The matrix arrays are characterized for INT8 and BF16 "
-     "only; 4-bit weights are not modelled."),
     (r"(?:\b2:4\s*)?(?:structured\s*)?(?:sparsity|\bsparse\b)", "Structured sparsity", "Sparse tensor-core peaks are not modelled; dense rates are used."),
     (r"liquid|immersion|cold plate", "Cooling technology", "Cooling enters only as the power-density budget "
      "(thermal.max_w_per_mm2) or a HotSpot stack; the named cooling hardware is not modelled."),
@@ -84,11 +160,10 @@ UNMODELED = (
     (r"\bslo\b|p99|tail latency", "Latency SLO", "Tail-latency service objectives are not checked by the workbench; "
      "the step time is reported."),
     (r"training|backward|fine[- ]?tun", "Training", "The workbench evaluates inference (prefill/decode) points."),
-    (r"\bfp8\b", "FP8", "FP8 matrix arithmetic is not in the characterized fabric arrays; INT8 or BF16 is used."),
 )
 
 # Numbers that belong to model names, not to settings.
-_MODEL_NUMBER = re.compile(r"qwen\s*-?\s*\d+(\.\d+)?|llama\s*-?\s*\d+(\.\d+)?|\b\d+(\.\d+)?b\b|a3b|v\d+[ep]?|"
+_MODEL_NUMBER = re.compile(r"qwen\s*-?\s*\d+(\.\d+)?|llama\s*-?\s*\d+(\.\d+)?|\b\d+(\.\d+)?b\b|a3b|v\d+[ep]?|\b\d{3}m\b|"
                            r"\b[a-z]+\d+[a-z]*\b|(?<!\d)\d+\s*nm|hbm\d+e?|gddr\d|lpddr\d|\b\d+[- ]?bit\b|\bfp\d+|\bint\d+|"
                            r"bf16|(?<!\d)\d+\s*[x×]\s*\d+")
 
@@ -198,11 +273,16 @@ class RuleCompiler:
             self.set("hardware.extends", ordered[0])
 
     def _model(self):
-        for pattern, mid in MODEL_PATTERNS:
-            m = self.search(pattern)
-            if m:
-                self.set("workload.model", mid)
-                return
+        model, unknown, spans = find_model(self.text)
+        self.consumed.extend(spans)
+        if model:
+            self.set("workload.model", model)
+        elif unknown:
+            self.unmodeled.append({"text": unknown, "label": "Model not bundled", "reason": unbundled_reason(unknown)})
+        # Digits in a model name are not settings: "qwen 3 context 4096" has a context of 4096.
+        self.settings_text = self.text
+        for a, b in spans:
+            self.settings_text = self.settings_text[:a] + "#" * (b - a) + self.settings_text[b:]
 
     def _phase(self):
         if self.search(r"\bprefill\b|time[- ]to[- ]first[- ]token|\bttft\b|prompt processing"):
@@ -245,34 +325,56 @@ class RuleCompiler:
     def _numbers(self):
         num = _PROMPT_NUM
         sweep_param = (self.sweep or {}).get("param")
-        if sweep_param != "workload.batch":
-            m = self.search(rf"(?:batch(?:\s*size)?|\bbs)\s*(?:of|=|:|is)?\s*{num}\b") or \
-                self.search(rf"\b{num}\s*(?:concurrent\s*)?(?:requests|users|sequences|streams)\b")
+        found, errors = find_settings(self.settings_text)
+        for path, (value, span) in found.items():
+            if path != sweep_param:
+                self.set(path, value)
+                self.consumed.append(span)
+        for message, (a, b) in errors:
+            self.consumed.append((a, b))
+            self.unmodeled.append({"text": self.prompt[a:b], "label": "Not applied", "reason": message})
+        if "workload.batch" not in found and sweep_param != "workload.batch":
+            m = self.search(rf"\b{num}\s*(?:concurrent\s*)?(?:requests|users|sequences|streams)\b")
             if m:
                 self.set("workload.batch", _value(m.group(1)))
-        if sweep_param != "workload.context":
-            m = self.search(rf"{num}\s*(?:tokens?\s*(?:of\s*)?)?(?:context|ctx)\b") or \
-                self.search(rf"(?:context(?:\s*(?:length|window))?|ctx|sequence length|seq len)\s*(?:of|=|:|is)?\s*"
-                            rf"{num}\b")
-            if m:
-                self.set("workload.context", _value(m.group(1)))
-        if sweep_param != "workload.parallelism.tp":
-            m = self.search(rf"(?:\btp|tensor[- ]parallel(?:ism)?)\s*(?:of|=|:|is)?\s*{num}\b") or \
-                self.search(rf"\b{num}[- ]?way tensor") or \
+        if "workload.parallelism.tp" not in found and sweep_param != "workload.parallelism.tp":
+            m = self.search(rf"\b{num}[- ]?way tensor") or \
                 self.search(rf"\b{num}\s*(?:chips|devices|gpus|accelerators|ranks)\b")
             if m:
                 self.set("workload.parallelism.tp", _value(m.group(1)))
-        m = self.search(rf"(?:\bpp|pipeline[- ]parallel(?:ism)?|pipeline stages?)\s*(?:of|=|:|is)?\s*{num}\b")
-        if m:
-            self.set("workload.parallelism.pp", _value(m.group(1)))
 
     def _precision(self):
-        if self.search(r"\bint8\b|8[- ]bit weights|int-8"):
-            self.set("workload.precision.weights", "int8")
-        elif self.search(r"\bbf16\b|bfloat16|\bfp16\b|half precision"):
-            self.set("workload.precision.weights", "bf16")
-        if self.search(r"int8 kv|kv[- ]cache (?:in )?int8|8[- ]bit kv"):
-            self.set("workload.precision.kv_cache", "int8")
+        fmt = (r"(bf16|bfloat16|fp16|half precision|fp8(?:_e4m3)?|int-?8|8[- ]bit|nvfp4|mxfp4|fp4|int-?4|4[- ]bit)")
+        names = {"bfloat16": "bf16", "half precision": "bf16", "int-8": "int8", "8-bit": "int8", "8 bit": "int8",
+                 "int-4": "int4", "4-bit": "int4", "4 bit": "int4", **FORMAT_ALIASES}
+        fabric = str(get_path(self.config, "hardware.extends", "")).startswith("fabric_")
+        for role, words in (("kv_cache", r"kv(?:[- ]cache)?"), ("weights", r"weights?"),
+                            ("activations", r"activations?")):
+            m = self.search(rf"\b{fmt}\s+{words}\b") or self.search(rf"\b{words}\s+(?:in\s+|to\s+|=\s*|:\s*)?{fmt}\b")
+            if m:
+                self._format((role,), names.get(m.group(1), m.group(1)), m)
+        m = next((m for m in re.finditer(rf"\b{fmt}\b", self.text, re.I)
+                  if not any(a < m.end() and m.start() < b for a, b in self.consumed)), None)
+        if m:
+            self.consumed.append(m.span())
+            name = names.get(m.group(1), m.group(1))
+            # The fabrics always read a bare format as the weights'; a product computes in it end to end.
+            self._format(("weights",) if fabric and name in ("int8", "bf16") else PRECISION_ROLES, name, m)
+
+    def _format(self, roles, name: str, match):
+        computes = matrix_formats(self.config)
+        if is_chip(self.config):
+            reason = "a reference chip runs in the formats its spec states"
+        elif computes and name not in computes and "compute" in roles + ("compute",) * ("activations" in roles):
+            reason = (f"this hardware computes in {', '.join(FORMAT_LABELS[f] for f in FORMAT_LABELS if f in computes)}; "
+                      f"{FORMAT_LABELS.get(name, name)} was not applied")
+        elif str(get_path(self.config, "hardware.extends", "")).startswith("fabric_") and name in ("nvfp4", "mxfp4"):
+            reason = "the characterized fabrics have no converter for block floating point"
+        else:
+            for role in roles:
+                self.set(f"workload.precision.{role}", name)
+            return
+        self.unmodeled.append({"text": self.prompt[match.start():match.end()], "label": "Precision", "reason": reason})
 
     def _logic(self):
         fabric = str(get_path(self.config, "hardware.extends", "")).startswith("fabric_")
@@ -454,7 +556,8 @@ Reply with one JSON object only:
  "explanation": "<one sentence>"}
 Only use these paths: hardware.extends (one of PRESETS), workload.model (one of MODELS), workload.phase (decode|prefill),
 workload.batch (int), workload.context (int tokens), workload.parallelism.tp (int), workload.parallelism.pp (int),
-workload.precision.weights (int8|bf16), workload.precision.kv_cache (int8|bf16),
+workload.precision.weights, .activations, .kv_cache and .compute (bf16|fp16|fp8_e4m3|int8|nvfp4|mxfp4|int4; set all four
+unless the question names one; fabric_* presets compute in int8 or bf16 only),
 hardware.logic.array_count (int), hardware.logic.fold_pipelining (none|double_buffered|pipelined),
 hardware.logic.weight_load_mode (shift_chain|broadcast), hardware.logic.weight_load_rows_per_cycle (int),
 hardware.logic.partial_sum_unit (vpu|accumulator), hardware.logic.vector_banks_per_array (int),

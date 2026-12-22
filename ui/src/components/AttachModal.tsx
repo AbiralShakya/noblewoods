@@ -14,12 +14,14 @@ interface Props {
   onSubmit: (args: { file: File | null; text: string; kind: string }) => void | Promise<void>;
   busy: boolean;
   error: string | null;
+  /** The server can read PDFs. */
+  pdf: boolean;
 }
 
 type Kind = "auto" | "hardware" | "kernel";
 
 /** Attach a datasheet, kernel source, or model config for extraction. */
-export function AttachModal({ onClose, onSubmit, busy, error }: Props) {
+export function AttachModal({ onClose, onSubmit, busy, error, pdf }: Props) {
   const [file, setFile] = useState<File | null>(null);
   const [text, setText] = useState("");
   const [kind, setKind] = useState<Kind>("auto");
@@ -29,7 +31,7 @@ export function AttachModal({ onClose, onSubmit, busy, error }: Props) {
       open
       onOpenChange={(open) => !open && onClose()}
       title="Attach source"
-      description="A hardware datasheet (PDF/Markdown), kernel source (CUDA/Triton/PyTorch), or model config.json."
+      description={`A hardware datasheet (${pdf ? "PDF or Markdown" : "Markdown or text"}), kernel source (CUDA/Triton/PyTorch), or model config.json.`}
     >
       <div className="flex flex-col gap-4 text-[12px]">
         <div className="flex items-center justify-between gap-3">
@@ -51,10 +53,10 @@ export function AttachModal({ onClose, onSubmit, busy, error }: Props) {
           <span className="min-w-0 flex-1 truncate text-ink-2">
             {file ? <span className="text-ink">{file.name}</span> : "Choose a file…"}
           </span>
-          <span className="text-[11px] text-ink-3">.pdf .md .txt .json .yaml .py .cu</span>
+          <span className="text-[11px] text-ink-3">{pdf && ".pdf "}.md .txt .json .yaml .py .cu</span>
           <input
             type="file"
-            accept=".pdf,.md,.txt,.json,.yaml,.yml,.py,.cu,.cuh"
+            accept={`${pdf ? ".pdf," : ""}.md,.txt,.json,.yaml,.yml,.py,.cu,.cuh`}
             onChange={(e) => setFile(e.target.files?.[0] ?? null)}
             className="sr-only"
           />

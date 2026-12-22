@@ -40,6 +40,8 @@ interface Props {
   scrollRef: MutableRefObject<number>;
   phase: string;
   context: number;
+  /** Show every design at this batch instead of its best one. */
+  batch: number | null;
   activeChips: string[];
   onRemoveChip: (id: string) => void;
   lens: CompareLens;
@@ -91,9 +93,10 @@ export function FrontierView(p: Props) {
   const colorMap = useMemo(() => new Map(series.map((s, i) => [s.id, i])), [series]);
   const colorIndex = useCallback((id: string) => colorMap.get(id) ?? 0, [colorMap]);
 
+  const batch = p.batch;
   const rows = useMemo(
-    () => sortDesigns(series.map((s) => ({ s, idx: colorMap.get(s.id) ?? 0, sum: summarizeSeries(s) })), sortKey, sortAsc),
-    [series, colorMap, sortKey, sortAsc],
+    () => sortDesigns(series.map((s) => ({ s, idx: colorMap.get(s.id) ?? 0, sum: summarizeSeries(s, batch) })), sortKey, sortAsc),
+    [series, colorMap, sortKey, sortAsc, batch],
   );
   // Prefill has no generated tokens to stream to a user: the per-request number is how fast its prompt is read.
   const perRequest = phase === "prefill"

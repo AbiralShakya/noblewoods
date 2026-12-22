@@ -51,3 +51,45 @@ export function connectUiEvents(onCommand: (cmd: UiCommand) => void, opts: Optio
     source?.close();
   };
 }
+
+type Channel = Pick<BroadcastChannel, "postMessage" | "close"> & { onmessage: ((ev: MessageEvent) => unknown) | null };
+
+interface SharedOptions extends Options {
+  locks?: Pick<LockManager, "request">;
+  channel?: () => Channel;
+}
+
+const SHARED = "vlsr.ui-events";
+
+/**
+ * One live stream for every tab of the workbench. A browser opens at most six connections to a server, so a stream per
+ * tab made the sixth tab wait forever. The tab holding the lock keeps the stream and relays commands to the others; when
+ * it closes, the browser hands the lock to the next. Without locks (plain http on another host) each tab keeps its own.
+ */
+export function connectSharedUiEvents(onCommand: (cmd: UiCommand) => void, opts: SharedOptions = {}): () => void {
+  const locks = opts.locks ?? (typeof navigator === "undefined" ? undefined : navigator.locks);
+  const open = opts.channel ?? (typeof BroadcastChannel === "undefined" ? undefined : () => new BroadcastChannel(SHARED));
+  if (!locks || !open) return connectUiEvents(onCommand, opts);
+
+  const channel = open();
+  channel.onmessage = (ev) => onCommand(ev.data as UiCommand);
+  const waiting = new AbortController();
+  let stopped = false;
+  let release: (() => void) | undefined;
+  let disconnect: (() => void) | undefined;
+  locks.request(SHARED, { signal: waiting.signal }, () => {
+    if (stopped) return;
+    disconnect = connectUiEvents((cmd) => { channel.postMessage(cmd); onCommand(cmd); }, opts);
+    return new Promise<void>((resolve) => { release = resolve; });
+  }).catch(() => {
+    // Refused locks (a sandboxed frame) must not cost this tab its commands.
+    if (!stopped && !disconnect) disconnect = connectUiEvents(onCommand, opts);
+  });
+  return () => {
+    stopped = true;
+    waiting.abort();
+    disconnect?.();
+    release?.();
+    channel.close();
+  };
+}
