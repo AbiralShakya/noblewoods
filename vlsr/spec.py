@@ -1244,7 +1244,8 @@ class HardwareSpec:
                 errs.append(f"memory {m.name}: stream_efficiency_read/_write must be in (0, 1]")
             if (m.activation_page_bytes is None) != (m.activation_energy_pj_per_page is None):
                 errs.append(f"memory {m.name}: give activation_page_bytes and activation_energy_pj_per_page together")
-            for attr in ("write_energy_pj_per_bit", "activation_energy_pj_per_page", "activation_page_bytes"):
+            for attr in ("energy_pj_per_bit", "write_energy_pj_per_bit", "activation_energy_pj_per_page",
+                         "activation_page_bytes"):
                 value = getattr(m, attr)
                 if value is None:
                     continue
@@ -1278,6 +1279,11 @@ class HardwareSpec:
                     errs.append(f"memory {m.name}: staging_buffer_bytes {st!r} must be a positive whole byte count")
             if self.capabilities.installation and set(m.staged_through or ()) - set(m.staging_buffer_bytes):
                 errs.append(f"memory {m.name}: every staged_through hop needs a staging_buffer_bytes reservation")
+        for label, value in (*((f"link {l.name}", l.energy_pj_per_bit) for l in self.links.values()),
+                             ("system.interconnect", interconnect.energy_pj_per_bit)):
+            if value is not None and (isinstance(value, bool) or not isinstance(value, (int, float))
+                                      or not math.isfinite(value) or value < 0):
+                errs.append(f"{label}: invalid energy_pj_per_bit: {value!r}")
         for l in self.links.values():
             if l.energy_pj_per_bit is not None and l.activity is None:
                 errs.append(f"link {l.name}: activity the energy was characterized at is required")
@@ -1394,6 +1400,9 @@ def _fusion_from_dict(d: Dict[str, Any]) -> FusionSpec:
 
 
 def hardware_from_dict(d: Dict[str, Any], *, serving=False, pool=None, _assertions=None) -> HardwareSpec:
+    if not isinstance(d, Mapping) or not d:
+        raise ValueError("hardware: the spec is empty or not a mapping; give a name and at least one compute unit, "
+                         "or extend a preset (extends: <preset name>)")
     compiled_disclosures = {}
     if isinstance(d.get("meta"), Mapping) and "unpublished_inputs" in d["meta"]:
         if "unpublished" in d or "format" in d:
@@ -1482,6 +1491,8 @@ def _compile_hardware(d, *, serving, pool, assertions, characterization):
 
 def _hardware_from_rates(d: Dict[str, Any], *, validate=True, assertions=None) -> HardwareSpec:
     """Build the common evaluator representation from normalized rates."""
+    if not d.get("name"):
+        raise ValueError("hardware.name: required; name the hardware, or extend a preset (extends: <preset name>)")
     tech = d.get("tech", "")
     sysd = dict(d.get("system", {}))
     records = None

@@ -58,7 +58,10 @@ def _design_scope(edits: Dict[str, Any]):
     def vb(*a, **k):
         row, src = vb0(*a, **k)
         row = copy.deepcopy(row)
-        banks = 32 * vmul // arrays            # FPnew banks per array: 128 x vmul lanes over the die
+        # Each array's share of the die's FPnew banks (32 x vmul banks, 128 x vmul lanes). The share is fractional when
+        # the arrays do not divide the banks, so the die keeps its stated lanes, area and leakage at any array count.
+        banks, rest = divmod(32 * vmul, arrays)
+        banks += rest / arrays if rest else 0
         for f in ("vector_lanes", "vector_dividers"):
             row[f] *= banks
         for f in ("core_area_um2", "cell_area_um2", "leakage_w", "idle_pj_per_cycle", "idle_internal_pj_per_cycle"):

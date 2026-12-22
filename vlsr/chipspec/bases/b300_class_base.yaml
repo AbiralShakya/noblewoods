@@ -499,9 +499,9 @@ unpublished:
     source: "https://images.nvidia.com/aem-dam/Solutions/documents/HGX-B200-PCF-Summary.pdf#page=1"
     scope: "NVIDIA B200 accelerator module in HGX B200. The vendor specifies the module and baseboard without a module acquisition price."
   # VALIDATION OVERRIDE: memory.hbm.request_path disclosure removed (it checks capacity against the stock B200; same as the A100 override)
-  meta.thermal_attribution.link_die_fraction:
-    source: "https://www.nvidia.com/en-us/data-center/hgx/"
-    scope: "HGX B200 SXM GPU and its NVLink interfaces. NVIDIA specifies the NVLink throughput without specifying the share of modeled link and interconnect energy dissipated on the compute dies."
+  # VALIDATION OVERRIDE: meta.thermal_attribution.link_die_fraction disclosure removed. It is valid only with the stock B200's
+  # links (their priced HBM PHY, SM-to-L2 crossbar and column-command pins), which this B300 base does not have. The share
+  # stays unstated: no energy or time depends on it, and a die power-density check asks for it by name.
   thermal.max_w_per_mm2:
     source: https://dam-cdn.nvd.orangelogic.com/AssetLink/y441155802qub41q118b2852i557jem5.pdf#page=8
     scope: >-
