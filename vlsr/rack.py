@@ -428,13 +428,13 @@ def model_shape(config_path: str, activations: Optional[str] = None) -> Dict[str
     from workloads.hf import load_config
     cfg = json.loads(Path(config_path).read_text())
     text = cfg.get("text_config", cfg)
-    dtype = text.get("dtype") or text.get("torch_dtype") or cfg.get("torch_dtype")
-    fmt = activations or DTYPE_FORMATS.get(dtype)
+    dtype = text.get("dtype") or text.get("torch_dtype") or cfg.get("dtype") or cfg.get("torch_dtype")
+    fmt = activations or DTYPE_FORMATS.get(dtype if dtype is not None else "bfloat16")
     if fmt not in FORMAT_BITS:
         raise ValueError(f"activation format {fmt or dtype!r}: one of {', '.join(FORMAT_BITS)}")
     model = load_config(config_path)
     runs = [model.layers[layer] for layer, _ in model.schedule]
-    moe = [run.mlp for run in runs if run.mlp.kind == "moe"]
+    moe = [run.mlp for run in runs if run.mlp is not None and run.mlp.kind == "moe"]
     saved = [entry["mlp"] for entry in _attn_res_plan(model)[:-1]] if model.attn_residual else [0] * len(runs)
     heads = int(text["num_attention_heads"])
     return {"hidden": int(text["hidden_size"]), "layers": int(text["num_hidden_layers"]),

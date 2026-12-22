@@ -462,3 +462,14 @@ def test_training_baseline_and_command_lines(passes, capsys):
     assert "smollm2_135m on nvidia_b200: train_fwd" in out and "J/tok" in out and "skipped" not in out
     assert main(["roofline", SMOL, B200, "--chips", "3", *args]) == 0
     assert "passes, ms: train_fwd" in capsys.readouterr().out
+
+
+def test_rack_model_shape_handles_all_catalog_models():
+    """Every bundled catalog model (including Mamba-2/attention-only layers with mlp=None) parses cleanly in rack.model_shape."""
+    import json
+    catalog = json.loads((ROOT / "data/models/catalog.json").read_text())["models"]
+    for entry in catalog:
+        shape = rack.model_shape(ROOT / entry["path"])
+        assert shape["hidden"] > 0 and shape["layers"] > 0 and shape["heads"] > 0
+        if entry["id"] == "nemotron_cascade3_30b_a3b":
+            assert shape["moe_runs"] > 0 and shape["experts"] == 128
