@@ -65,10 +65,15 @@ QWEN4_BF16 = [("qwen4_35b_a3b", H100, chips, *POINTS[0], "bf16") for chips in (2
 @pytest.fixture(scope="module")
 def results():
     """All points, evaluated in worker processes: the A100 points take tens of seconds each."""
-    workers = max(1, min(12, (os.cpu_count() or 2) - 2))
+    workers = max(1, min(12, int(os.environ.get("VLSR_WORKERS") or max(1, (os.cpu_count() or 2) - 2))))
+    # The slowest first, so that none is left to run alone at the end.
+    order = sorted(CASES, key=lambda case: (case[1] != A100, case[2]))
+    if workers == 1:
+        out = {case: evaluate(*case) for case in order}
+        out |= {case: evaluate(*case[:-1], BF16) for case in QWEN4_BF16}
+        yield out
+        return
     with ProcessPoolExecutor(workers, mp_context=multiprocessing.get_context("spawn")) as pool:
-        # The slowest first, so that none is left to run alone at the end.
-        order = sorted(CASES, key=lambda case: (case[1] != A100, case[2]))
         jobs = {case: pool.submit(evaluate, *case) for case in order}
         jobs |= {case: pool.submit(evaluate, *case[:-1], BF16) for case in QWEN4_BF16}
         yield {case: job.result() for case, job in jobs.items()}
