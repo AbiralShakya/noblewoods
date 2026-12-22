@@ -1,10 +1,10 @@
-import { useMemo, useState, type FormEvent, type ReactNode, type RefObject } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import {
   Calculator, Link2, Moon, Paperclip, Pin, Plus, RotateCcw, Settings as SettingsIcon, Sun, Terminal, Undo2, X,
 } from "lucide-react";
 import type { Health, HardwarePreset, ModelEntry, Settings } from "../types";
 import { fmtContext, withCurrent } from "../config";
-import { presetGroups } from "../presetGroups";
+import { modelGroups, presetGroups } from "../presetGroups";
 import { METRIC_CATALOG, makeFormulaMetric, metricById, type MetricDef, type MetricId } from "../canvasPrompt";
 import { Button, Input, MenuSelect, Segmented, UiDialog, UiPopover } from "./ui/primitives";
 
@@ -17,11 +17,7 @@ export type View = "compare" | "single";
 interface TopBarProps {
   health: Health | null;
   onBrand: () => void;
-  prompt: string;
-  setPrompt: (s: string) => void;
-  onRunPrompt: () => void;
-  compiling: boolean;
-  promptRef: RefObject<HTMLInputElement>;
+  ask: ReactNode;
   onAttach: () => void;
   settings: Settings;
   setSettings: (s: Settings) => void;
@@ -30,7 +26,6 @@ interface TopBarProps {
 export function TopBar(p: TopBarProps) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const dark = p.settings.theme === "dark";
-  const submit = (e: FormEvent) => { e.preventDefault(); p.onRunPrompt(); };
 
   return (
     <header className="flex h-10 w-full shrink-0 items-center gap-3 border-b border-rule bg-shell px-3">
@@ -43,22 +38,7 @@ export function TopBar(p: TopBarProps) {
         VLSR
       </button>
 
-      <form onSubmit={submit} className="flex min-w-0 flex-1 items-center gap-1.5">
-        <div className="relative flex h-7 min-w-0 flex-1 items-center rounded-[5px] border border-rule bg-bg focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/20">
-          <input
-            ref={p.promptRef}
-            aria-label="Ask VLSR"
-            value={p.prompt}
-            onChange={(e) => p.setPrompt(e.target.value)}
-            placeholder="Ask VLSR — compare chips, sweep batch, plot metrics…"
-            className="h-full min-w-0 flex-1 bg-transparent px-2.5 text-[12px] text-ink placeholder:text-ink-3 outline-none"
-          />
-          <kbd className="num mr-2 hidden rounded border border-rule px-1 text-[10px] text-ink-3 sm:inline">/</kbd>
-        </div>
-        <Button type="submit" variant="primary" disabled={p.compiling || !p.prompt.trim()} className="h-7 px-3">
-          {p.compiling ? "Running…" : "Run"}
-        </Button>
-      </form>
+      {p.ask}
 
       <div className="flex shrink-0 items-center gap-1.5">
         <Button variant="ghost" size="sm" onClick={p.onAttach} className="h-7">
@@ -191,6 +171,9 @@ interface CompareStripProps {
   onChangePhase: (p: string) => void;
   context: number;
   onChangeContext: (c: number) => void;
+  /** The batch a prompt fixed on Overview; null shows each design at its best one. */
+  batch: number | null;
+  onClearBatch: () => void;
   presets: HardwarePreset[];
   activeChips: string[];
   onAddChip: (id: string) => void;
@@ -220,6 +203,7 @@ export function CompareStrip(p: CompareStripProps) {
     () => presetGroups(p.presets.filter((h) => h.llm_ready !== false && !p.activeChips.includes(h.id))),
     [p.presets, p.activeChips],
   );
+  const models = useMemo(() => modelGroups(p.models), [p.models]);
   const matchedModel = p.models.find((m) => m.id === p.model || m.path === p.model);
   return (
     <Strip>
@@ -229,7 +213,8 @@ export function CompareStrip(p: CompareStripProps) {
           className="max-w-[200px]"
           value={matchedModel?.id ?? p.model}
           onChange={p.onChangeModel}
-          options={p.models.map((m) => ({ value: m.id, label: m.name }))}
+          groups={models}
+          searchable
           loading={p.models.length === 0}
           loadingText={p.model}
         />
@@ -249,6 +234,14 @@ export function CompareStrip(p: CompareStripProps) {
           options={withCurrent(CONTEXTS, p.context).map((c) => ({ value: c, label: fmtContext(c) }))}
         />
       </Field>
+      {!isDesign && p.batch != null && (
+        <span className="inline-flex h-6 shrink-0 items-center gap-1 rounded-full border border-rule px-2 text-ink">
+          Batch <span className="num">{p.batch}</span>
+          <button type="button" onClick={p.onClearBatch} className="text-ink-3 hover:text-ink" aria-label="Show each design at its best batch" title="Show each design at its best batch">
+            <X className="h-3 w-3" />
+          </button>
+        </span>
+      )}
       <Divider />
       {isDesign ? (
         <>

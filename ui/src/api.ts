@@ -93,7 +93,10 @@ export function compilePrompt(
   api_key: string | null,
   model: string | null,
 ): Promise<CompileResponse> {
-  return post("/api/compile-prompt", { prompt, current_config_yaml, provider, api_key, model });
+  return post("/api/compile-prompt", {
+    prompt, current_config_yaml, provider, api_key, model,
+    validate: false,     // the workbench evaluates the same configuration next
+  });
 }
 
 export async function extractDoc(args: {

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { connectUiEvents } from "./uiEvents";
+import { connectSharedUiEvents, connectUiEvents } from "./uiEvents";
 
 class FakeSource {
   readyState = 0;
@@ -53,5 +53,49 @@ describe("connectUiEvents", () => {
     stop();
     vi.advanceTimersByTime(60_000);
     expect(made).toHaveLength(1);
+  });
+});
+
+describe("connectSharedUiEvents", () => {
+  const settle = () => new Promise((r) => setTimeout(r, 0));
+
+  /** Tabs of one browser: a lock queue and a channel that reaches every tab but the sender. */
+  function browser() {
+    const made: FakeSource[] = [];
+    let held: Promise<unknown> = Promise.resolve();
+    const channels: Array<{ onmessage: ((e: MessageEvent) => unknown) | null }> = [];
+    const locks = {
+      request: (_n: string, o: { signal: AbortSignal }, hold: () => unknown) => {
+        const mine = held.then(() => (o.signal.aborted ? undefined : hold()));
+        held = mine;
+        return mine;
+      },
+    };
+    const channel = () => {
+      const c = {
+        onmessage: null as ((e: MessageEvent) => unknown) | null,
+        postMessage: (data: unknown) => channels.filter((x) => x !== c).forEach((x) => x.onmessage?.({ data } as MessageEvent)),
+        close: () => { channels.splice(channels.indexOf(c), 1); },
+      };
+      channels.push(c);
+      return c;
+    };
+    const create = () => { const s = new FakeSource(); made.push(s); return s as never; };
+    return { made, tab: (got: unknown[]) => connectSharedUiEvents((c) => got.push(c), { create, locks: locks as never, channel }) };
+  }
+
+  it("opens one stream for all tabs, relays commands, and hands over when that tab closes", async () => {
+    const { made, tab } = browser();
+    const got: unknown[][] = [[], [], []];
+    const close = got.map((g) => tab(g));
+    await settle();
+    expect(made).toHaveLength(1);
+    made[0].listener!({ data: '{"action":"compare"}' } as MessageEvent<string>);
+    expect(got).toEqual([[{ action: "compare" }], [{ action: "compare" }], [{ action: "compare" }]]);
+    close[0]();
+    await settle();
+    expect(made).toHaveLength(2);
+    made[1].listener!({ data: '{"action":"inspect"}' } as MessageEvent<string>);
+    expect(got.map((g) => g.length)).toEqual([1, 2, 2]);
   });
 });

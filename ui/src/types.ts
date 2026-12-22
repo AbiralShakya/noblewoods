@@ -9,6 +9,8 @@ export interface Health {
   hosted?: boolean;
   backends?: Record<string, boolean>;
   llm_configured?: boolean;
+  /** Whether the server can read PDF attachments. */
+  pdf_extraction?: boolean;
 }
 
 export interface HardwarePreset {
@@ -24,6 +26,8 @@ export interface HardwarePreset {
   /** "chip" for a reference chip spec (chip:nw45_vlsr), which runs as the one chip it states. */
   kind?: string;
   compatibility_note?: string | null;
+  /** What people call it; the first is the one completions insert. */
+  aliases?: string[];
 }
 
 export interface LocalPreset {
@@ -39,6 +43,10 @@ export interface ModelEntry {
   path?: string;
   params_b?: number;
   is_moe?: boolean;
+  /** Architecture in a few words, e.g. "MoE · hybrid GDN". */
+  kind?: string;
+  featured?: boolean;
+  aliases?: string[];
 }
 
 export interface StarterScene {
@@ -92,6 +100,23 @@ export interface EnergyRow {
   label: string;
   mj_per_token: number;
   share_pct?: number;
+  kind?: "compute" | "memory" | "link" | "network" | "static" | "idle" | "other" | string;
+  /** Bytes the active chips move for one token, where the evaluator counts them. */
+  bytes_per_token?: number;
+}
+
+export type PrecisionRole = "weights" | "activations" | "kv_cache" | "compute";
+export type PrecisionValues = Record<PrecisionRole, string>;
+
+export interface PrecisionCard {
+  /** Formats in effect. */
+  values: PrecisionValues;
+  /** The design states its own formats and refuses others. */
+  fixed: boolean;
+  /** Formats this hardware supports in each role. */
+  options: Partial<Record<PrecisionRole, string[]>>;
+  presets: Array<{ label: string; values: PrecisionValues }>;
+  labels: Record<string, string>;
 }
 
 export interface Assumption {
@@ -148,6 +173,7 @@ export interface EvaluateResponse {
   headline?: Headline;
   binding_chain?: BindingSegment[];
   energy_breakdown?: EnergyRow[];
+  precision?: PrecisionCard;
   assumptions_card?: Assumption[];
   provenance?: ProvenanceRow[];
   floorplan_svg?: string | null;
@@ -201,6 +227,8 @@ export interface BranchAlt {
 export interface UnmodeledConstraint {
   label?: string;
   message?: string;
+  text?: string;
+  reason?: string;
   fixes?: Array<{ label: string; patch?: Record<string, unknown>; prompt?: string }>;
 }
 
@@ -219,6 +247,7 @@ export interface CompileResponse {
   sweep_spec?: { param: string; values: Array<number | string> } | null;
   explanation?: string;
   used_llm?: boolean;
+  provider?: string | null;
 }
 
 export interface Extraction {

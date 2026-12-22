@@ -3,16 +3,6 @@
  "description": "Hugging Face model configurations (architecture metadata only, no weights) for offline and hosted use. Each directory holds an unmodified config.json and the Hub repository and commit it came from.",
  "models": [
   {
-   "id": "llama3_2_1b",
-   "name": "Llama-3.2-1B",
-   "path": "data/models/llama3_2_1b/config.json",
-   "hf_repo": "unsloth/Llama-3.2-1B",
-   "revision": "9535bd9b1d1dea6acafbdc4813b728796aeb28da",
-   "params_b": 1.24,
-   "is_moe": false,
-   "model_type": "llama"
-  },
-  {
    "id": "qwen3_8b",
    "name": "Qwen3-8B",
    "path": "data/models/qwen3_8b/config.json",
@@ -20,7 +10,10 @@
    "revision": "b968826d9c46dd6066d109eabc6255188de91218",
    "params_b": 8.19,
    "is_moe": false,
-   "model_type": "qwen3"
+   "model_type": "qwen3",
+   "kind": "Dense",
+   "featured": true,
+   "aliases": ["qwen3 8b", "qwen3", "8b"]
   },
   {
    "id": "qwen4_35b_a3b",
@@ -32,17 +25,10 @@
    "is_moe": true,
    "model_type": "qwen4_moe",
    "ngram_table_params_b": 20.48,
-   "note": "params_b counts transformer and expert weights; the n-gram embedding table (a lookup, not a matmul) is listed separately."
-  },
-  {
-   "id": "llama3_1_8b",
-   "name": "Llama-3.1-8B",
-   "path": "data/models/llama3_1_8b/config.json",
-   "hf_repo": "unsloth/Meta-Llama-3.1-8B",
-   "revision": "e9a141a2091ea561b96483212645a2a05e6f99fc",
-   "params_b": 8.03,
-   "is_moe": false,
-   "model_type": "llama"
+   "note": "params_b counts transformer and expert weights; the n-gram embedding table (a lookup, not a matmul) is listed separately.",
+   "kind": "MoE · hybrid GDN",
+   "featured": true,
+   "aliases": ["qwen4 35b a3b", "qwen4 35b", "qwen4", "qwen4 moe", "35b", "a3b", "moe", "mixture of experts"]
   },
   {
    "id": "llama3_1_70b",
@@ -52,7 +38,36 @@
    "revision": "beb678ba5bd7eb1aafeffa01e2a2b3b5e93d1dd3",
    "params_b": 70.55,
    "is_moe": false,
-   "model_type": "llama"
+   "model_type": "llama",
+   "kind": "Dense",
+   "featured": true,
+   "aliases": ["llama 3.1 70b", "llama 70b", "70b"]
+  },
+  {
+   "id": "qwen3_5_2b",
+   "name": "Qwen3.5-2B",
+   "path": "data/models/qwen3_5_2b/config.json",
+   "hf_repo": "Qwen/Qwen3.5-2B",
+   "revision": "15852e8c16360a2fea060d615a32b45270f8a8fc",
+   "params_b": 1.88,
+   "is_moe": false,
+   "model_type": "qwen3_5",
+   "kind": "Hybrid GDN",
+   "featured": true,
+   "aliases": ["qwen3.5 2b", "qwen3.5", "2b"]
+  },
+  {
+   "id": "llama3_1_8b",
+   "name": "Llama-3.1-8B",
+   "path": "data/models/llama3_1_8b/config.json",
+   "hf_repo": "unsloth/Meta-Llama-3.1-8B",
+   "revision": "e9a141a2091ea561b96483212645a2a05e6f99fc",
+   "params_b": 8.03,
+   "is_moe": false,
+   "model_type": "llama",
+   "kind": "Dense",
+   "featured": false,
+   "aliases": ["llama 3.1 8b", "llama 8b"]
   },
   {
    "id": "mixtral_8x7b",
@@ -62,7 +77,37 @@
    "revision": "58301445dc1378584211722b7ebf8743ec4e192b",
    "params_b": 46.7,
    "is_moe": true,
-   "model_type": "mixtral"
+   "model_type": "mixtral",
+   "kind": "MoE",
+   "featured": false,
+   "aliases": ["mixtral 8x7b", "mixtral", "8x7b"]
+  },
+  {
+   "id": "inkling_2_mini",
+   "name": "Inkling-2-Mini (MoE)",
+   "path": "tests/fixtures/hf_configs/inkling_2_mini/config.json",
+   "hf_repo": "thinkingmachines/Inkling-2-Mini",
+   "revision": "fcd43a4241eb71e9f56f5f4d4bb125438cc613d9",
+   "params_b": 26.07,
+   "is_moe": true,
+   "model_type": "inkling2_loop",
+   "note": "params_b counts the text model (checkpoint_totals.json).",
+   "kind": "Looped MoE",
+   "featured": false,
+   "aliases": ["inkling 2 mini", "inkling mini", "inkling 2", "inkling"]
+  },
+  {
+   "id": "llama3_2_1b",
+   "name": "Llama-3.2-1B",
+   "path": "data/models/llama3_2_1b/config.json",
+   "hf_repo": "unsloth/Llama-3.2-1B",
+   "revision": "9535bd9b1d1dea6acafbdc4813b728796aeb28da",
+   "params_b": 1.24,
+   "is_moe": false,
+   "model_type": "llama",
+   "kind": "Dense",
+   "featured": false,
+   "aliases": ["llama 3.2 1b", "llama 1b", "llama 3.2", "1b"]
   },
   {
    "id": "qwen3_0p6b",
@@ -72,7 +117,10 @@
    "revision": "c1899de289a04d12100db370d81485cdf75e47ca",
    "params_b": 0.6,
    "is_moe": false,
-   "model_type": "qwen3"
+   "model_type": "qwen3",
+   "kind": "Dense",
+   "featured": false,
+   "aliases": ["qwen3 0.6b", "0.6b"]
   },
   {
    "id": "smollm2_135m",
@@ -82,7 +130,10 @@
    "revision": "93efa2f097d58c2a74874c7e644dbc9b0cee75a2",
    "params_b": 0.13,
    "is_moe": false,
-   "model_type": "llama"
+   "model_type": "llama",
+   "kind": "Dense",
+   "featured": false,
+   "aliases": ["smollm2 135m", "smollm2", "smollm", "135m"]
   }
  ]
 }

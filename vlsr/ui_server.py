@@ -433,13 +433,14 @@ def build_response(summary, resolved, filled, field_origins, sensitivity, therma
     if feasible is False:
         response.update(headline=None, binding_chain=[], energy_breakdown=[],
                         assumptions_card=E.assumptions_card(resolved, origins, summary, {}, filled),
-                        provenance=[], floorplan_svg=None, memory_table=summary.get("memory_table") or [],
+                        precision=E.precision_card(resolved, summary), provenance=[], floorplan_svg=None, memory_table=summary.get("memory_table") or [],
                         raw_summary={"error_type": summary.get("error_type")})
         return response
     response.update(
         headline=E.headline(summary, thermal_mode),
         binding_chain=E.binding_chain(summary, resolved),
-        energy_breakdown=E.energy_breakdown(summary),
+        energy_breakdown=E.energy_breakdown(summary, resolved),
+        precision=E.precision_card(resolved, summary),
         assumptions_card=E.assumptions_card(resolved, origins, summary, sensitivity, filled),
         provenance=E.provenance(summary, resolved),
         floorplan_svg=summary.get("floorplan_svg"),
@@ -506,7 +507,8 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
     async def health():
         backends = await asyncio.get_running_loop().run_in_executor(None, state.backends)
         return {"ok": True, "version": _version(), "hosted": hosted, "backends": backends,
-                "llm_configured": llm_configured(), "workers": state.engine.workers}
+                "llm_configured": llm_configured(), "workers": state.engine.workers,
+                "pdf_extraction": importlib.util.find_spec("pypdf") is not None or shutil.which("pdftotext") is not None}
 
     @app.get("/api/presets")
     async def presets():
@@ -672,9 +674,10 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
                 raw = res.get("raw_summary") or {}
                 snap = raw.get("snapshot") or {}
                 eb = res.get("energy_breakdown") or []
-                mem_pct = sum(float(r.get("share_pct") or 0) for r in eb if any(k in str(r.get("label") or "").lower() for k in ("hbm", "dram", "sram", "ddr", "lpddr", "memory", "gddr")))
-                comp_pct = sum(float(r.get("share_pct") or 0) for r in eb if any(k in str(r.get("label") or "").lower() for k in ("matrix", "vector", "compute", "tensor")))
-                static_pct = sum(float(r.get("share_pct") or 0) for r in eb if any(k in str(r.get("label") or "").lower() for k in ("static", "clock")))
+                def share(*kinds):
+                    return sum(r["share_pct"] for r in eb if r["kind"] in kinds)
+
+                mem_pct, comp_pct, static_pct = share("memory"), share("compute"), share("static", "idle")
                 tps = h.get("tokens_per_s")
                 power = h.get("power_w")
                 system_power = h.get("system_power_w")

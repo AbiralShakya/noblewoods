@@ -10,6 +10,7 @@ tensor_patterns.json, where present, are derived from the same repositories' saf
   qwen3_0p6b/     Apache License 2.0 (Qwen team, Alibaba Cloud)
   qwen3_8b/       Apache License 2.0 (Qwen team, Alibaba Cloud)
   qwen4_35b_a3b/  Apache License 2.0 (Qwen team, Alibaba Cloud)
+  qwen3_5_2b/     Apache License 2.0 (Qwen team, Alibaba Cloud)
   smollm2_135m/   Apache License 2.0 (Hugging Face)
 
 Model architecture dimensions are factual parameters; copyright in the files remains with their authors.

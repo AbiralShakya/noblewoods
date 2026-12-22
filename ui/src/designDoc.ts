@@ -48,6 +48,7 @@ export function designHwId(yaml: string): string {
 export function withWorkload(yaml: string, w: Workload): string {
   let y = setPath(yaml, "workload.model", w.model);
   y = setPath(y, "workload.phase", w.phase);
+  if (w.batch !== undefined) y = setPath(y, "workload.batch", w.batch);
   return setPath(y, "workload.context", w.context);
 }
 

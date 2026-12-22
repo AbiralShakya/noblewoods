@@ -279,12 +279,16 @@ export interface MenuOption {
   value: string;
   label: string;
   sub?: string;
+  /** Extra words the filter matches. */
+  keywords?: string;
   disabled?: boolean;
 }
 
 export interface MenuGroup {
   label: string;
   options: MenuOption[];
+  /** Behind a "More" row until asked for, searched for, or holding the current value. */
+  collapsed?: boolean;
 }
 
 /** Searchable popover select. */
@@ -322,6 +326,7 @@ export function MenuSelect({
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [expanded, setExpanded] = useState(false);
 
   const resolvedGroups = useMemo<MenuGroup[]>(() => {
     if (groups && groups.length > 0) return groups;
@@ -339,7 +344,7 @@ export function MenuSelect({
       .map((g) => ({
         ...g,
         options: g.options.filter(
-          (o) => o.label.toLowerCase().includes(q) || (o.sub ?? "").toLowerCase().includes(q) || g.label.toLowerCase().includes(q),
+          (o) => o.label.toLowerCase().includes(q) || `${o.sub ?? ""} ${o.keywords ?? ""}`.toLowerCase().includes(q) || g.label.toLowerCase().includes(q),
         ),
       }))
       .filter((g) => g.options.length > 0);
@@ -348,7 +353,7 @@ export function MenuSelect({
   const isDisabled = disabled || (loading && allOptions.length === 0);
 
   return (
-    <RadixPopover.Root open={isDisabled ? false : open} onOpenChange={(v) => { setOpen(v); if (!v) setQuery(""); }}>
+    <RadixPopover.Root open={isDisabled ? false : open} onOpenChange={(v) => { setOpen(v); if (!v) { setQuery(""); setExpanded(false); } }}>
       <RadixPopover.Trigger asChild>
         <button
           type="button"
@@ -389,7 +394,16 @@ export function MenuSelect({
             ) : filteredGroups.length === 0 ? (
               <div className="px-3 py-3 text-center text-[11.5px] text-ink-3">{query.trim() ? "No matches" : emptyText}</div>
             ) : (
-              filteredGroups.map((g, gi) => (
+              filteredGroups.map((g, gi) => g.collapsed && !expanded && !query.trim() && !g.options.some((o) => o.value === value) ? (
+                <button
+                  key={g.label}
+                  type="button"
+                  onClick={() => setExpanded(true)}
+                  className="mt-1 flex w-full items-center gap-1 border-t border-rule px-3 pt-1.5 pb-1 text-left text-[11.5px] text-ink-2 hover:text-ink"
+                >
+                  <ChevronDown className="h-3 w-3" /> {g.label} <span className="text-ink-3">{g.options.length}</span>
+                </button>
+              ) : (
                 <div key={g.label || gi} className={cn(gi > 0 && "mt-1 border-t border-rule pt-1")}>
                   {g.label && <div className="px-3 pt-1 pb-0.5 text-[10.5px] font-medium text-ink-3">{g.label}</div>}
                   {g.options.map((opt) => {

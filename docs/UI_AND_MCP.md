@@ -30,6 +30,20 @@ YAML (shown, editable, and diffed against what you had), runs it, and lays out t
 nearby interpretations it did not pick (for example "SRAM mesh" vs "HBM with SRAM staging"), each one click away,
 and anything you asked for that the model does not cover.
 
+A prompt applies to the tab you are on: `batch 16 context 4096` edits the design in a design tab, and sets the
+workload of the whole comparison on Overview. A model or setting the workbench does not have is reported, never
+replaced with a similar one.
+
+As you type, a grey completion appears; `Tab` or `→` accepts it and `Enter` runs what you typed. Type `/` for commands:
+
+| Command | Example |
+|---|---|
+| `/compare` | `/compare A100 MI300X with Llama 70B` |
+| `/sweep` | `/sweep batch 1..64`, `/sweep context 2k,8k,32k` |
+| `/preset` | `/preset B200` |
+| `/reset` | undoes every change on the current tab |
+| `/export` | `/export csv`, `yaml`, `cli` or `link` |
+
 The starter scenes are ready-made questions with a sweep attached; they are the quickest way to see what the
 workbench does.
 
@@ -41,7 +55,9 @@ milliseconds. A typical decode chain reads *HBM3 pin rate 71%, compute array 18%
 category (memory, compute, interconnect, thermal) and lists the knobs that move it, so the next question is one
 click away: raise the batch, change the prefetch policy, add a memory stack.
 
-Below it, the **energy breakdown** itemizes each token's energy (HBM, logic, SRAM, links, clocks, leakage) and the
+Below it, the **energy breakdown** itemizes each token's energy (memory, compute, on-die wires, NVLink and other
+off-chip links, clocks, leakage), with the bytes each memory and link moves. GPUs that sit idle in a multi-GPU box
+get their own row. Change **Precision** in the parameters panel to see how the number formats move these. The
 floorplan view shows where the blocks sit.
 
 ### Assumptions card

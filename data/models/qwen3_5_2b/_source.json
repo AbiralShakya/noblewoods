@@ -1,0 +1,8 @@
+{
+ "repo_id": "Qwen/Qwen3.5-2B",
+ "revision": "15852e8c16360a2fea060d615a32b45270f8a8fc",
+ "retrieved": "2026-12-21",
+ "files_sha256": {
+  "config.json": "ed1c1723241f23f7f4e23430759cbd7dcfb4103cbdfe052bfe7626b57c2615b4"
+ }
+}

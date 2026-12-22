@@ -271,7 +271,7 @@ def _dies(hardware):
 
 
 def evaluate(chip, model, batch: int, context: int, phase: str = "decode", keep_ops: bool = False,
-             exclude_terms=(), keep_result: bool = False) -> Dict[str, Any]:
+             exclude_terms=(), keep_result: bool = False, options=None) -> Dict[str, Any]:
     t0 = time.time()
     _CONTEXT["decode"] = context if phase == "decode" else None
     excluded = tuple(dict.fromkeys((*getattr(chip, "exclude_terms", ()), *exclude_terms)))
@@ -288,7 +288,10 @@ def evaluate(chip, model, batch: int, context: int, phase: str = "decode", keep_
             r = orig_eval(*a, **k); captured["result"] = r; return r
 
         def _design(*a, **k):
-            d = orig_design(*a, **k); _mutate(d, chip, model); return d
+            d = orig_design(*a, **k); _mutate(d, chip, model)
+            if options:
+                d.setdefault("options", {}).update(options)
+            return d
         design_mod.evaluate_config, pc._design = ev, _design
         from vlsr import node_scaling
         try:
@@ -318,6 +321,8 @@ def evaluate(chip, model, batch: int, context: int, phase: str = "decode", keep_
             cfg["options"] = {"exclude_terms": list(excluded)}
         if (chip.spec.get("options") or {}).get("mapper"):
             cfg.setdefault("options", {})["mapper"] = chip.spec["options"]["mapper"]
+        if options:
+            cfg.setdefault("options", {}).update(options)
         try:
             r = evaluate_config(cfg, detail="operation_times", config_dir=chip.base_path.parent)
             captured["result"] = r

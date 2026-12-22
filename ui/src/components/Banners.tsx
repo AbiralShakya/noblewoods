@@ -101,7 +101,7 @@ export function UnmodeledBanner({ items, onFix }: { items: Array<UnmodeledConstr
   return (
     <>
       {items.map((it, i) => {
-        const text = typeof it === "string" ? it : `${it.label ? `${it.label}: ` : ""}${it.message ?? ""}`;
+        const text = typeof it === "string" ? it : `${it.label ? `${it.label}: ` : ""}${it.message ?? it.reason ?? it.text ?? ""}`;
         const fixes = typeof it === "object" ? (it.fixes ?? []) : [];
         return (
           <AlertStrip
