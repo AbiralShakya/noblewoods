@@ -176,17 +176,21 @@ def test_wide_io_lane_standby_by_hand():
     from vlsr.chipspec import compile_chip
     from vlsr.chipspec.runner import inspect
 
+    # The standby is checked at a stated signal fraction that leaves the die room. The ladder's stored fraction (0.235, the
+    # largest the area check took when it was probed) no longer fits: nw45_final has since gained 64 pipelined dividers
+    # (2.39 mm^2) and 128 port converters (0.53 mm^2), and 0.235 now needs 840.5 of the die's 840 mm^2.
     def hbm_leakage(rung, lane=True):
-        s = pl.spec("nw45", rung, "fixed25")
+        s = pl.spec("nw45", rung, "fixed25", fraction=0.2)
         if not lane and rung == "wide_io":
             s["memory"]["hbm"]["wide_io"].pop("lane_standby")
         mem = inspect(compile_chip(s), str(pl.MODEL))["memory"]
         return next(m for m in (mem if isinstance(mem, list) else mem.values()) if m["name"] == "hbm")["leakage_w"]
 
     base, wide, old = hbm_leakage("stacked_hbm"), hbm_leakage("wide_io"), hbm_leakage("wide_io", lane=False)
-    # Two stacks of 11,392 DQ against the declared 2 x 2,048: 18,688 added DQ x 19.2 mW / 16 (LPDDR5 IDD2N per DQ).
+    # 156.2 mm^2 x 400 sites/mm^2 (50 um) x 0.2 x (1 - 2/9 power and ground) = 9,718 -> 9,664 DQ in whole 64-bit channels.
+    # Two stacks of it against the declared 2 x 2,048: 15,232 added DQ x 19.2 mW / 16 (LPDDR5 IDD2N per DQ).
     w = (1.8 * 1.2 + 1.05 * 16 + 0.9 * 0.25) / 16 * 1e-3
-    assert wide == pytest.approx(base + 18688 * w, rel=1e-9)
-    # Without the input the estimate scales with the pseudochannels the pins imply (22,784 / 4,096 = 5.6x the
-    # standby; refresh, which scales with capacity, does not grow): more than 5x the stacked level's.
-    assert old > 5 * base
+    assert wide == pytest.approx(base + 15232 * w, rel=1e-9)
+    # Without the input the estimate scales with the pseudochannels the pins imply (19,328 / 4,096 = 4.7x the
+    # standby; refresh, which scales with capacity, does not grow): more than 4x the stacked level's.
+    assert 4 * base < old < 19328 / 4096 * base

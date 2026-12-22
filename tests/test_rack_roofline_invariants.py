@@ -251,3 +251,214 @@ def test_a100_l2_fill_is_one_array_access(a100):
     assert l2["energy_floor_j"] < 0.6 * l2["bytes_per_step"] * 8 * l2["energy_per_bit_j"]
     # The same bytes cross the L2-to-SM crossbar once, not once per ledger entry.
     assert rows["l2_crossbar"]["time_floor_s"] <= rows["l2_crossbar"]["actual_time_s"] * (1 + 1e-9)
+
+
+# ---- stored one-chip results ---------------------------------------------------------------------------------------
+def test_configs_with_one_file_name_keep_their_own_stored_results(tmp_path, monkeypatch):
+    """Every Hugging Face config is named config.json, and chip files repeat names too: neither may share a result."""
+    ran = []
+
+    def simulate(model, chip, point):
+        ran.append(model)
+        return {"feasible": True, "step_s": float(len(ran))}
+    monkeypatch.setattr(rack, "_serving_baseline", simulate)
+    cache, chip = tmp_path / "cache.json", tmp_path / "chip.yaml"
+    chip.write_text("hardware: {extends: nvidia_b200}\n")
+
+    def step(model, chip=str(chip)):
+        return rack.chip_baseline(str(model), chip, batch=1, context=8, phase="decode", cache=cache)["step_s"]
+    assert [step(LLAMA8), step(SMOL), step(LLAMA8), step(SMOL)] == [1, 2, 1, 2]
+    # The same folder name with other contents, and an edited chip file, are other points.
+    other = tmp_path / "llama3_1_8b" / "config.json"
+    other.parent.mkdir()
+    other.write_text(Path(SMOL).read_text())
+    assert step(other) == 3 and step(LLAMA8) == 1
+    chip.write_text("hardware: {extends: nvidia_a100_sxm4_80gb}\n")
+    assert step(LLAMA8) == 4
+    assert step(LLAMA8, B200) == 5 and step(LLAMA8, B200) == 5
+    assert rack.model_name(LLAMA8) == "llama3_1_8b" and rack.model_name(QWEN4) == "qwen4_35b_a3b_config"
+
+
+# ---- models larger than one chip ----------------------------------------------------------------------------------
+NW7 = str(ROOT / "examples/chips/nw7_filled.yaml")                   # a die with simulated DRAM timing
+BF16 = dict.fromkeys(("weights", "activations", "kv_cache", "compute"), "bf16")
+
+
+@pytest.fixture(scope="module")
+def big():
+    """Llama-3.1-70B in bf16 (141 GB of weights) on an 80 GB A100."""
+    return rack.chip_baseline(LLAMA70, A100, batch=BATCH, context=CONTEXT, phase="decode", precision=BF16)
+
+
+def _rack70(big, n, strategy="tp"):
+    return rack.rack(rack.model_shape(LLAMA70, "bf16"), big, n, "dgx_h100_nvswitch", strategy, "auto")
+
+
+@pytest.mark.parametrize("chip,phase", [(B200, "decode"), (B200, "train"), (NW7, "decode"), (NW7, "train_bwd")],
+                         ids=("b200-decode", "b200-train", "nw7-decode", "nw7-train_bwd"))
+def test_more_memory_alone_changes_no_number(chip, phase):
+    from vlsr.roofline import _one_chip_report
+    point = dict(phase=phase, batch=1, context=64, build=None, options=None, precision=None)
+    fits, enlarged = (_one_chip_report(SMOL, chip, enlarge=e, **point) for e in (False, True))
+    assert "memory" in enlarged["hooks"] and "memory" not in fits["hooks"]
+    assert enlarged["summary"] == fits["summary"]
+    assert enlarged["boundaries"] == fits["boundaries"] and enlarged["compute"] == fits["compute"]
+
+
+def test_a_model_larger_than_one_chip_runs_where_its_shards_fit(big):
+    assert big["feasible"] and big["memory"]["capacity_bytes"] == pytest.approx(80 * 2 ** 30)
+    with pytest.raises(ValueError, match="1 chip: each chip needs 162.5 GB of hbm and has 85.9 GB"):
+        _rack70(big, 1)
+    with pytest.raises(ValueError, match="pp on 2 chips: each chip needs 92.0 GB"):      # half the weights, whole KV
+        _rack70(big, 2, "pp")
+    with pytest.raises(ValueError, match="dp on 8 chips"):
+        _rack70(big, 8, "dp")
+    two, eight, stages = _rack70(big, 2), _rack70(big, 8), _rack70(big, 4, "pp")
+    assert eight["compute_s"] == pytest.approx(big["step_s"] / 8) == pytest.approx(two["compute_s"] / 4)
+    # 141 GB of weights read at no more than the A100's 2.04 TB/s: the unsplit step cannot be shorter.
+    assert big["step_s"] > 141e9 / 2.04e12
+    for row in (two, eight, stages):
+        held = row["memory_per_chip"]
+        assert held["needed_bytes"] <= held["capacity_bytes"] < held["one_chip_bytes"]
+        assert 0 < row["scaling_efficiency"] < 1
+        assert row["gpus"] * A100_IDLE_W < row["rack_power_w"] < row["gpus"] * 500 + 4 * 1000
+        assert any("enough memory" in note for note in row["assumptions"])
+
+
+def test_shard_size_is_the_engines_own_tp2_residency(big, monkeypatch):
+    """Against the simulator's residency planner on a real TP=2 run, stopped once every tensor is placed."""
+    import vlsr.evaluate as engine
+
+    class Placed(BaseException):
+        pass
+    plan = engine.plan_residency
+
+    def placed(*args, **kwargs):
+        raise Placed(plan(*args, **kwargs)[2])
+    monkeypatch.setattr(engine, "plan_residency", placed)
+    with pytest.raises(Placed) as stopped:
+        _evaluate(LLAMA70, A100, precision=BF16, parallelism={"tp": 2})
+    used = stopped.value.args[0]["hbm"]
+    assert _rack70(big, 2)["memory_per_chip"]["needed_bytes"] == pytest.approx(used, rel=1e-3)
+
+
+def test_expert_shards_shrink_the_weights_only():
+    held = {"weight": 93.1e9, "kv_cache": 5e9}
+    memory = {"level": "hbm", "capacity_bytes": 80e9, "reserved_bytes": 0.0, "resident_bytes": held, "phase": "decode",
+              "batch": 1, "context": 256, "build": {}}
+    need = rack.memory_per_chip(rack.model_shape(MIXTRAL), memory, "ep", 8)["needed_bytes"]
+    # 8 experts x 32 layers x 3 x 4096 x 14336 x 2 B = 90.2 GB, an eighth of it per chip; the other 2.9 GB and the KV whole.
+    assert need == pytest.approx(90.2e9 / 8 + 2.9e9 + 5e9, rel=0.01)
+
+
+def test_oversized_model_in_both_tools(big):
+    from vlsr.mappers.base import CapacityError
+    point = dict(batch=BATCH, context=CONTEXT, precision=BF16)
+    with pytest.raises(CapacityError, match="fits in no memory level"):
+        roofline_report(LLAMA70, A100, **point)
+    rep = roofline_report(LLAMA70, A100, chips=8, topology="dgx_h100_nvswitch", algorithm="auto", **point)
+    row = _rack70(big, 8)
+    assert rep["summary"]["step_time_s"] == pytest.approx(row["step_s"])
+    assert rep["rack"]["j_per_token_full_switch_power"] == pytest.approx(row["j_per_token"])
+    assert _rows_j(rep) == pytest.approx(rep["summary"]["step_energy_j"], rel=1e-9)
+    assert rep["rack"]["memory_per_chip"] == row["memory_per_chip"]
+    with pytest.raises(ValueError, match="pp on 2 chips: each chip needs"):
+        rack_report({**rep, "chips": 1, "hooks": {**rep["hooks"]}}, LLAMA70, chips=2, strategy="pp")
+
+
+# ---- training -----------------------------------------------------------------------------------------------------
+TRAIN = dict(batch=1, context=1024)
+
+
+@pytest.fixture(scope="module")
+def passes():
+    return {phase: roofline_report(LLAMA8, B200, phase=phase, **TRAIN) for phase in ("train", "train_fwd", "train_bwd")}
+
+
+def test_training_step_is_its_passes(passes):
+    parts = passes["train"]["hooks"]["training"]["passes"]
+    whole, fwd, bwd = (passes[p]["summary"] for p in ("train", "train_fwd", "train_bwd"))
+    assert set(parts) == {"train_fwd", "train_bwd", "optimizer"}
+    assert sum(row["time_s"] for row in parts.values()) == pytest.approx(whole["step_time_s"])
+    assert parts["train_fwd"]["time_s"] == pytest.approx(fwd["step_time_s"], rel=0.02)
+    assert parts["train_bwd"]["time_s"] == pytest.approx(bwd["step_time_s"], rel=0.02)
+    # The backward pass forms two products (input and weight gradients) for the forward pass's one.
+    flops = {p: sum(c["flops_per_step"] for c in passes[p]["compute"] if c["unit"] == "sm_tensor") for p in passes}
+    assert flops["train_bwd"] / flops["train_fwd"] == pytest.approx(2, rel=0.02)
+    assert 1.5 < bwd["step_time_s"] / fwd["step_time_s"] < 3 and 1.5 < bwd["step_energy_j"] / fwd["step_energy_j"] < 3
+    for rep in passes.values():
+        assert _rows_j(rep) == pytest.approx(rep["summary"]["step_energy_j"], rel=1e-9)
+        assert rep["tokens_per_step"] == 1024 and B200_IDLE_W < rep["summary"]["power_w"] <= 1000.01
+    # 8.03e9 parameters x 4 bytes of fp32 gradient; the forward pass has none.
+    assert passes["train"]["hooks"]["training"]["gradient_bytes"] == pytest.approx(8.03e9 * 4, rel=1e-3)
+    assert passes["train_fwd"]["hooks"]["training"]["gradient_bytes"] == 0
+
+
+def _engine_collectives(model, phase, batch, context, **parallelism):
+    """(bytes, count) by collective in the simulator's own graph of one rank."""
+    from vlsr.run import ModelSource, make_scenario
+    graph = ModelSource(model, build={"hybrid_training": True}).workload(
+        make_scenario(phase, batch, context, None, parallelism, "adamw"))
+    out = {}
+    for op in graph.ops:
+        if op.kind == "collective" and op.collective_bytes > 1e6:          # not the loss's 12 bytes a token
+            size, count = out.get(op.collective, (0.0, 0))
+            out[op.collective] = size + op.collective_bytes, count + 1
+    return out
+
+
+@pytest.mark.parametrize("phase", ("train_fwd", "train_bwd", "train"))
+def test_training_traffic_is_the_engine_graphs(phase, passes):
+    training = passes["train"]["hooks"]["training"]
+    shape, tokens = rack.model_shape(LLAMA8, "bf16"), 8 * 2048
+    plan = rack.traffic(shape, "tp", 8, tokens, phase, training)
+    size, count = _engine_collectives(LLAMA8, phase, 8, 2048, tp=8)["all_reduce"]
+    assert (sum(c for _, _, c in plan["ops"]), sum(s * c for _, s, c in plan["ops"])) == (count, pytest.approx(size))
+    # One gradient sum per backward pass over DP: the engine's ring sends 2 x 7/8 of the gradients.
+    ring = _engine_collectives(LLAMA8, phase, 8, 2048, dp=8).get("p2p", (0.0, 0))[0]
+    ops = rack.traffic(shape, "dp", 8, tokens, phase, training)["ops"]
+    sent = sum(c * rack.flat(k, s, 8, rack.levels("nvl72", 8)[0])["bytes_per_gpu"] for k, s, c in ops)
+    assert sent == pytest.approx(ring, rel=1e-3) and bool(ops) == (phase != "train_fwd")
+
+
+def test_expert_parallel_training_traffic_is_the_engine_graphs():
+    shared = 6.4225e9                                                        # Mixtral's fp32 gradients outside the experts
+    plan = rack.traffic(rack.model_shape(MIXTRAL, "bf16"), "ep", 8, 2048, "train_bwd", {"shared_gradient_bytes": shared})
+    engine = _engine_collectives(MIXTRAL, "train_bwd", 8, 2048, dp=8, ep=8)
+    (kind, size, count), (reduce, reduced, once) = plan["ops"]
+    assert (kind, count, size * count) == ("all_to_all", 64, pytest.approx(engine["all_to_all"][0]))
+    assert (reduce, once, 2 * 7 / 8 * reduced) == ("all_reduce", 1, pytest.approx(engine["p2p"][0], rel=1e-3))
+
+
+@pytest.mark.parametrize("phase", ("train_fwd", "train_bwd", "train"))
+@pytest.mark.parametrize("strategy,chips", [("tp", 8), ("dp", 72), ("pp", 8)])
+def test_training_at_n_chips(passes, phase, strategy, chips):
+    one = passes[phase]
+    rep = rack_report(one, LLAMA8, chips=chips, strategy=strategy, algorithm="auto")
+    s, k = rep["summary"], rep["rack"]
+    assert _rows_j(rep) == pytest.approx(s["step_energy_j"], rel=1e-9)
+    assert 0 < s["energy_floor_j"] <= s["step_energy_j"] and s["time_floor_s"] <= s["step_time_s"]
+    assert k["step_s"] == pytest.approx(k["compute_s"] + k["comm_s"] + k["bubble_s"])
+    assert sum(p["compute_s"] for p in k["phases"].values()) == pytest.approx(k["compute_s"])
+    assert sum(p["comm_s"] for p in k["phases"].values()) == pytest.approx(k["comm_s"])
+    assert 0 < k["scaling_efficiency"] <= 1 and chips * B200_IDLE_W < k["rack_power_w"] < chips * 1000 * 1.5
+    if strategy == "pp":
+        # n microbatches through n stages take 2n - 1 stage times; the optimizer runs once, after them.
+        update = k["phases"].get("optimizer", {"compute_s": 0.0})["compute_s"]
+        assert k["bubble_s"] == pytest.approx((k["compute_s"] - update) * 7 / 8)
+    else:
+        assert k["bubble_s"] == 0
+    row = rack.rack(rack.model_shape(LLAMA8, "bf16"), rack.baseline_of(one), chips, "nvl72", strategy, "auto")
+    assert (row["step_s"], row["phase"]) == (pytest.approx(s["step_time_s"]), phase)
+
+
+def test_training_baseline_and_command_lines(passes, capsys):
+    from vlsr.cli import main
+    one = rack.chip_baseline(LLAMA8, B200, phase="train_bwd", **TRAIN)
+    assert one == {**rack.baseline_of(passes["train_bwd"]), "mapper": one["mapper"]}
+    args = ["--phase", "train_fwd", "--batch", "2", "--context", "256"]
+    assert main(["rack", SMOL, B200, "--gpus", "1,3", "--topology", "nvl72", *args]) == 0
+    out = capsys.readouterr().out
+    assert "smollm2_135m on nvidia_b200: train_fwd" in out and "J/tok" in out and "skipped" not in out
+    assert main(["roofline", SMOL, B200, "--chips", "3", *args]) == 0
+    assert "passes, ms: train_fwd" in capsys.readouterr().out

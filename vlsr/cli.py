@@ -182,7 +182,8 @@ def build_parser() -> argparse.ArgumentParser:
                                          "in time and in energy (floors beside what the engine charged)")
     r.add_argument("model", help="HF repo id or config.json path")
     r.add_argument("chip", help="chip spec, design or hardware YAML, or preset name")
-    r.add_argument("--phase", default="decode", choices=("decode", "prefill"))
+    r.add_argument("--phase", default="decode", choices=("decode", "prefill", "train", "train_fwd", "train_bwd"),
+                   help="train: forward, backward and the optimizer; train_fwd, train_bwd: one pass of it")
     r.add_argument("--batch", type=int, default=1)
     r.add_argument("--ctx", "--context", dest="ctx", type=int, default=4096, help="context length")
     r.add_argument("--build", action="append", metavar="KEY=VALUE", default=[],
