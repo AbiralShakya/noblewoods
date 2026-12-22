@@ -10,11 +10,13 @@ import pytest
 
 from model_fixtures import integration_mapper
 
+from vlsr.backends import hotspot
 from vlsr.cli import main
 from vlsr.design import evaluate_config
 from vlsr.evaluate import set_path
 from vlsr.fixed_plan import capture_plan, capture_product
 from vlsr.ir import Access, Op, Tensor
+from vlsr.mappers.accelforge import accelforge_available
 from vlsr.marginal import Branch, Metric, _pricer, metrics, walk
 from vlsr.marginal_resources import Resource, hardware_resources
 from vlsr.marginal_response import Sample, summarize
@@ -286,6 +288,8 @@ def test_design_switch_and_remapped_sweep_agree_with_roofline(capsys, tmp_path):
         assert actual == pytest.approx(1e9 / stream_bytes if rate < switch_rate else 0)
 
 
+# The documented table is an AccelForge result; the analytic mapper ranks the same design with other gains.
+@pytest.mark.skipif(not accelforge_available(), reason="pinned AccelForge is unavailable")
 def test_readme_hbm_marginal_ranking(capsys, tmp_path):
     source = ROOT / "examples/design/hbm_decode.yaml"
     config = load_yaml(source)
@@ -296,7 +300,8 @@ def test_readme_hbm_marginal_ranking(capsys, tmp_path):
     assert main(["design", str(marginal), "--offline", "--marginal",
                  "--json-out", str(tmp_path / "marginal.json")]) == 0
     console = capsys.readouterr().out
-    assert "HotSpot thermal   counterfactual: thermal excluded" in console
+    if hotspot.available():
+        assert "HotSpot thermal   counterfactual: thermal excluded" in console
     throughput = console.split("\n  Throughput\n", 1)[1].splitlines()
     assert throughput[0].startswith("  Resource | Installed | Gain per unit (tokens/s) | % per +1%")
     actual = [line.strip().split(" | ")[:4] for line in throughput[1:4]]
@@ -311,6 +316,7 @@ def test_readme_hbm_marginal_ranking(capsys, tmp_path):
         [normalize(field) for field in row] for row in actual]
 
 
+@pytest.mark.skipif(not accelforge_available(), reason="pinned AccelForge is unavailable")
 @pytest.mark.parametrize("preset", ["fabric_hbm", "fabric_direct_dram", "fabric_edge", "fabric_hbm_hybrid_cache",
                                    "fabric_sram_mesh", "fabric_wafer_sram", "fabric_hbm_in_package"])
 def test_exact_local_slopes_agree_with_independent_float_replay(preset):
@@ -629,7 +635,8 @@ def test_capacity_macro_step_and_port_purchase_share_the_compiler(integration_ma
     data["hardware"]["tiers"].append({"name": "hbm", "instances": 1})
     data["options"]["mapper"] = integration_mapper
     base, plan = capture_product(_evaluate_design, data, root, False)
-    assert base["constraints"]["thermal"]["status"] == "within modeled junction limit"
+    if hotspot.available():
+        assert base["constraints"]["thermal"]["status"] == "within modeled junction limit"
     rows = product_purchases(plan, base, {"steps": True})
     capacity = next(row for row in rows if row["field"] == "tiers.sram.size")
     assert capacity["increment"] == 8 * 4096
@@ -653,6 +660,7 @@ def test_a_distinct_time_within_two_ulps_is_not_a_tie():
     assert answer["switch"]["installed"] == 1.0
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot executable is required")
 def test_full_design_thermal_refusal_retains_latency_objectives(integration_mapper):
     from vlsr.marginal_console import format_marginal
 
@@ -767,6 +775,8 @@ def test_an_isolated_attained_value_is_a_switch():
     assert jump["limits"]["before"]["seconds"] == jump["limits"]["after"]["seconds"] == 1
 
 
+# The workspace the step enlarges is an AccelForge tile plan; the analytic mapper reserves none.
+@pytest.mark.skipif(not accelforge_available(), reason="pinned AccelForge is unavailable")
 def test_smallest_physical_capacity_step_improves_workspace_without_migrating_homes(tmp_path):
     from copy import deepcopy
 
@@ -809,6 +819,7 @@ def test_smallest_physical_capacity_step_improves_workspace_without_migrating_ho
     assert probe["delta_seconds"]["throughput"] == pytest.approx(delta)
 
 
+@pytest.mark.skipif(not accelforge_available(), reason="pinned AccelForge is unavailable")
 def test_replay_checks_peers_and_staging_before_reusing_workspace():
     from vlsr.mappers import CapacityError
     from test_design_accelforge import _hardware, _pin_to_external
@@ -1014,7 +1025,8 @@ def test_hierarchical_collective_preserves_time_and_certifies_both_links(tmp_pat
     }
     qualified = evaluate_config(serving)
     constraints = qualified["stages"][0]["constraints"]
-    assert constraints["thermal"]["status"] == "within modeled junction limit"
+    if hotspot.available():
+        assert constraints["thermal"]["status"] == "within modeled junction limit"
     paths = constraints["collective_path_per_rank"]
     assert all(paths[name]["seconds"] > 0 for name in ("within", "between"))
     assert qualified["results"]["feasible"] is True
@@ -1068,8 +1080,9 @@ def test_routed_serving_link_and_slo_under_assumed_package_boundary(tmp_path):
     observed = (faster["schedule"]["throughput_interval_s"] - seconds) / (row["installed"] * 1e-6)
     assert observed == pytest.approx(-4.944444444444445e-8, rel=2e-6, abs=0)
     # The routed joint heat is not solved; the rate and its marginal publish under the assumed package boundary.
-    assert base["thermal"]["status"] == "assumed package boundary"
-    assert base["results"]["feasibility_status"] == "feasible"
+    if hotspot.available():
+        assert base["thermal"]["status"] == "assumed package boundary"
+        assert base["results"]["feasibility_status"] == "feasible"
     assert base["results"]["tokens_per_s"] == pytest.approx(2 / seconds, rel=1e-12)
     assert local["d_seconds_d_unit"] == pytest.approx(observed, rel=2e-6, abs=0)
     assert local["d_seconds_d_unit"] == pytest.approx(-4.944444444444445e-8, rel=1e-13, abs=0)
@@ -1085,12 +1098,13 @@ def test_routed_serving_link_and_slo_under_assumed_package_boundary(tmp_path):
     from vlsr.serving_thermal import ASSUMED_BOUNDARY, ASSUMED_STATUS
 
     for report in (base, screened):
-        assert report["thermal"]["status"] == ASSUMED_STATUS and report["thermal"]["assumed"] is True
-        # The stage runs with exclude_terms thermal, so the boundary states that its package is not solved.
-        assert report["thermal"]["conditions"] == {**ASSUMED_BOUNDARY["conditions"],
-                                                   "package": ASSUMED_BOUNDARY["unsolved_package"]}
-        assert report["thermal"]["unsolved_package_reasons"]
-        assert report["thermal"]["references"] == ASSUMED_BOUNDARY["references"]
+        if hotspot.available():
+            assert report["thermal"]["status"] == ASSUMED_STATUS and report["thermal"]["assumed"] is True
+            # The stage runs with exclude_terms thermal, so the boundary states that its package is not solved.
+            assert report["thermal"]["conditions"] == {**ASSUMED_BOUNDARY["conditions"],
+                                                       "package": ASSUMED_BOUNDARY["unsolved_package"]}
+            assert report["thermal"]["unsolved_package_reasons"]
+            assert report["thermal"]["references"] == ASSUMED_BOUNDARY["references"]
         assert report["results"]["feasible"] is True
     assert screened["latency"]["ttft_s"] == base["latency"]["ttft_s"] > data["schedule"]["slo"]["ttft_s"]
     assert screened["latency"]["slo_eligible"] is False
@@ -1214,6 +1228,7 @@ def test_speculative_stage_rename_preserves_all_floor_keys(model, compact_packag
     assert before_floors == after_floors
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot executable is required")
 def test_infeasible_fixed_clock_numbers_and_unavailable_reason_reach_console(
         model, integration_mapper, compact_package_mesh):
     from vlsr.marginal_console import format_marginal

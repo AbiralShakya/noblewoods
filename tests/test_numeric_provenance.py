@@ -538,7 +538,7 @@ def test_wheel_metadata_keeps_runtime_inputs_in_scope(tmp_path):
 
 
 def test_release_checks_model_inputs_and_the_approved_sram_payload(tmp_path, monkeypatch):
-    import setuptools
+    setuptools = pytest.importorskip("setuptools", reason="setup.py needs setuptools")
 
     monkeypatch.setattr(setuptools, "setup", lambda **options: None)
     namespace = runpy.run_path(str(ROOT / "setup.py"))

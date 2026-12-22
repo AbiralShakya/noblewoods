@@ -672,6 +672,8 @@ def _source_and_scenario(key, cfg, root, *, hardware=None, **options):
         # and validated scenario are still the captured ones.
         source = copy(source)
         source.cfg = None
+        # Reload here, where the captured run first read the config, so the replay's diagnostics keep their order.
+        source.model_config(training=scenario.phase in _TRAINING_PHASES)
     return source, scenario
 
 

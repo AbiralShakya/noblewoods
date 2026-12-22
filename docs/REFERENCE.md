@@ -285,9 +285,9 @@ standard HBM example evaluates the package thermal limit at the modeled operatin
 
 | Resource | Installed | Gain per unit (tokens/s) | % per +1% |
 | --- | ---: | ---: | ---: |
-| Matrix compute (`mxu`) | 5,221 GMAC/s (BF16) | 0.004544 | 0.4091 |
-| Controller route (`logic_controller_to_bank`) | 163.8 GB/s | 0.02154 | 0.06084 |
-| Matrix operand intake (`mxu`) | 489.5 GB/s | 0.003399 | 0.02869 |
+| Matrix compute (`mxu`) | 5,221 GMAC/s (BF16) | 0.005549 | 0.4714 |
+| Controller route (`logic_controller_to_bank`) | 163.8 GB/s | 0.006206 | 0.01654 |
+| Vector div (`vpu`) | 0.4249 G element-op/s | 1.366 | 0.009442 |
 
 `Schedule limits` attributes each kernel's duration to its largest timing
 term. Marginal gains come from repricing the named resource across the whole

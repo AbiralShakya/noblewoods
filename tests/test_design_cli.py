@@ -8,6 +8,7 @@ import pytest
 import yaml
 
 from model_fixtures import integration_mapper
+from vlsr.backends import hotspot
 from vlsr.cli import main
 from vlsr.design import references
 from vlsr.ir import Precision, Scenario
@@ -472,9 +473,10 @@ def test_prefill_only_rejects_partial_requests_and_reports_prompt_denominator(tm
     latency = data["latency"]
     stage, = data["stages"]
     thermal = stage["constraints"]["thermal"]
-    assert thermal["source"]["backend"] == "hotspot"
-    assert thermal["status"] == "within modeled junction limit"
-    assert thermal["board_power_w_per_rank"] < 60
+    if hotspot.available():
+        assert thermal["source"]["backend"] == "hotspot"
+        assert thermal["status"] == "within modeled junction limit"
+        assert thermal["board_power_w_per_rank"] < 60
     # Inspect a memory-limited variant separately so the prefill latency and
     # thermal checks exercise the catalog design. Eight regions of four or eight
     # 64-bit ports at 0.512 GHz supply 131.1 or 262.1 GB/s. Each 8 B FIFO lane
@@ -550,20 +552,21 @@ def test_fresh_and_cached_slo_uses_conditional_service_times(tmp_path, capsys, i
     full, _ = run()
     prefill, decode = full["stages"]
     assert prefill["feasible"] is decode["feasible"] is True
-    for stage, budget in ((prefill, 60), (decode, 160)):
-        thermal = stage["constraints"]["thermal"]
-        assert thermal["source"]["backend"] == "hotspot"
-        assert thermal["board_power_w_per_rank"] < budget
     assert full["results"]["feasible"] is True
-    # Joint prefill, handoff and decode heat is not solved; the graph publishes under the stated boundary.
-    from vlsr.serving_thermal import ASSUMED_BOUNDARY
+    if hotspot.available():
+        for stage, budget in ((prefill, 60), (decode, 160)):
+            thermal = stage["constraints"]["thermal"]
+            assert thermal["source"]["backend"] == "hotspot"
+            assert thermal["board_power_w_per_rank"] < budget
+        # Joint prefill, handoff and decode heat is not solved; the graph publishes under the stated boundary.
+        from vlsr.serving_thermal import ASSUMED_BOUNDARY
 
-    assert full["thermal"]["status"] == "assumed package boundary"
-    assert full["thermal"]["conditions"] == ASSUMED_BOUNDARY["conditions"]
-    assert full["thermal"]["references"] == ASSUMED_BOUNDARY["references"]
-    assert full["thermal"]["min_stage_margin_c"] == min(
-        stage["constraints"]["thermal"]["margin_c"] for stage in (prefill, decode)) > 0
-    assert "unsolved_stage_status" not in full["thermal"]
+        assert full["thermal"]["status"] == "assumed package boundary"
+        assert full["thermal"]["conditions"] == ASSUMED_BOUNDARY["conditions"]
+        assert full["thermal"]["references"] == ASSUMED_BOUNDARY["references"]
+        assert full["thermal"]["min_stage_margin_c"] == min(
+            stage["constraints"]["thermal"]["margin_c"] for stage in (prefill, decode)) > 0
+        assert "unsolved_stage_status" not in full["thermal"]
     handoff, = full["transfers"]
     cached_ttft = decode["seconds_per_call"]
     fresh_ttft = cached_ttft + prefill["seconds_per_call"] + handoff["seconds_per_request"]
@@ -664,6 +667,8 @@ def test_normal_design_outputs_physical_paths_and_model_context(tmp_path, capsys
         assert cap["required"] == cap["used"] + cap["reserved_scratch"] + cap["reserved_staging"]
 
 
+# The refusal under test comes from the HotSpot clock search.
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot executable is required")
 def test_infeasible_power_refuses_console_rates_but_records_reason(tmp_path, capsys, characterized_test_fabric):
     _model(tmp_path / "model.json")
     cfg = _config(tmp_path, {"model": "model.json", "context": 8},
@@ -977,6 +982,7 @@ def test_bonded_read_window_latency_is_an_explicit_assertion(tmp_path, capsys):
     assert "memory.dram.device_array_timing" in window["estimated"]
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot executable is required")
 @pytest.mark.parametrize("covered", [True, False], ids=["covered", "hot-uncovered"])
 def test_direct_dram_characterized_circuit_closes_thermal_and_board_power(tmp_path, capsys, monkeypatch, covered):
     from test_dram_energy_paths import _reference_dram_circuit
@@ -1204,15 +1210,17 @@ def test_speculative_floor_prints_each_branch_mapped_time(capsys):
     assert "Mapped call    0.005" not in text
 
 
-def test_worker_pool_process_warnings_stay_out_of_design_diagnostics(monkeypatch):
+def test_worker_pool_process_warnings_stay_out_of_design_diagnostics(monkeypatch, tmp_path):
+    import sys
     import warnings
-    from pathlib import Path
-
-    import joblib
+    from types import SimpleNamespace
 
     from vlsr import design
 
-    tracker = Path(joblib.__file__).parent / "externals" / "loky" / "backend" / "resource_tracker.py"
+    # joblib is optional (it comes with AccelForge). Only its install location matters to the filter.
+    package = tmp_path / "joblib"
+    monkeypatch.setitem(sys.modules, "joblib", SimpleNamespace(__file__=str(package / "__init__.py")))
+    tracker = package / "externals" / "loky" / "backend" / "resource_tracker.py"
 
     def evaluate(data, root, detail):
         warnings.warn_explicit("resource_tracker: process died unexpectedly", UserWarning, str(tracker), 1)
