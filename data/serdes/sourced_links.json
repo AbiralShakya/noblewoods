@@ -1322,7 +1322,7 @@
   ],
   "rejected": [
     {
-      "label": "all 16 rows of ISSCC_SILICON_DATASET in quarantine/vlsr-build:vlsr/serdes_com.py (e.g. \"ISSCC'22 NVIDIA 5nm 112G NVLink4\", \"ISSCC'23 Marvell 3nm 224G PAM4 LR\", \"ISSCC'24 Broadcom Bailly 5nm CPO\", \"OFC'24 1.6T OSFP Pluggable Optics\")",
+      "label": "all 16 rows of ISSCC_SILICON_DATASET in the earlier, removed SerDes model (e.g. \"ISSCC'22 NVIDIA 5nm 112G NVLink4\", \"ISSCC'23 Marvell 3nm 224G PAM4 LR\", \"ISSCC'24 Broadcom Bailly 5nm CPO\", \"OFC'24 1.6T OSFP Pluggable Optics\")",
       "reason": "No title, authors, DOI or page; none of the labels was matched to a paper in this search, and the exact pJ/bit and loss values could not be found in any abstract read. Deleted."
     },
     {

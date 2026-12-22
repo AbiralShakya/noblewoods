@@ -1,25 +1,31 @@
 # AccelForge operation mapping and physical placement
 
-The base package installs AccelForge 1.0.567 at commit
+AccelForge is optional. The `mapping` extra installs version 1.0.567 at commit
 [`67189abac43f7545203b198950a4090445b2638b`](https://github.com/Accelergy-Project/accelforge/tree/67189abac43f7545203b198950a4090445b2638b).
 The mapper checks the installed version and source commit. This is the
 upstream default branch tip of December 7, 2026, newer than the
 [1.0.566 package release](https://pypi.org/project/accelforge/1.0.566/).
-The base package requires Python 3.12 or later and pins
-[`hwcomponents` 1.0.114](https://pypi.org/project/hwcomponents/1.0.114/),
-its required component packages, and the complete Python runtime dependency set.
-The Windows-only Colorama dependency is selected by its platform marker.
+The extra needs Python 3.12 or later and
+[`hwcomponents` 1.0.114](https://pypi.org/project/hwcomponents/1.0.114/) or later.
+The base package runs on Python 3.10 to 3.13 without either, on the analytic
+mapper. `requirements-lock.txt` pins the complete environment the release was
+validated with.
 Component model discovery is disabled. Physical prices come from the
 VLSR design.
 
 Install from the source checkout with Git and pip 25.3 or later.
 
 ```bash
-python -m pip install --build-constraint constraints-accelforge-build.txt .
+python -m pip install --build-constraint constraints-accelforge-build.txt ".[mapping]"
 ```
 
-Run `vlsr design DESIGN.yaml --detail --json-out result.json`. AccelForge
-is the default for supported accelerator operations. The evaluator chooses
+The pinned commit has no PyPI release, so the extra is a direct Git reference.
+PyPI rejects uploads whose metadata holds one. A PyPI release of VLSR therefore
+has to leave out the `mapping` extra (and drop it from `all`) until AccelForge
+publishes a release the mapper accepts. The Git install above is unaffected.
+
+Run `vlsr design DESIGN.yaml --detail --json-out result.json`. When
+installed, AccelForge is the default for supported accelerator operations. The evaluator chooses
 the fastest candidate at nominal clock from the plans it searches. The
 console and JSON report the resulting schedule, the [analytical physical
 floor](PHYSICAL_FLOORS.md), and the fallback for each unsupported operation.

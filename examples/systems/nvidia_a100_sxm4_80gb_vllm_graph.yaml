@@ -10,10 +10,10 @@ extends: nvidia_a100_sxm4_80gb
 # seven more GPUs' idle power to each step), at the card's configured power limit.
 system:
   chips: 1
-  source: "validation/a100_prod/results/run_20138298 and run_20147644: one GPU (decode_steps.json gpu.nvml_index 0), its NVML energy counter alone"
+  source: "validation/a100_prod/results/a100_vllm_calibration and a100_vllm_heldout: one GPU (decode_steps.json gpu.nvml_index 0), its NVML energy counter alone"
 package:
   power_limit_w: 500
-  source: "validation/a100_prod/results/run_20138298/steps/decode_steps.json and run_20147644: NVML power_limit_w 500.0 on the measured A100-SXM4-80GB (the datasheet's 400 W is the module's default TDP)"
+  source: "validation/a100_prod/results/a100_vllm_calibration/steps/decode_steps.json and a100_vllm_heldout: NVML power_limit_w 500.0 on the measured A100-SXM4-80GB (the datasheet's 400 W is the module's default TDP)"
 # The measured decode energy (0.155 J/token at 8k context, batch 8; 0.156 measured) is one calibrated set, and it was
 # fitted under this accounting: every HBM byte is written to and read from the L2 (fill_and_read), the HBM I/O share is
 # charged on the HBM level, and compute takes the board-envelope energies asserted below. The preset's own component
@@ -28,7 +28,7 @@ asserted:
   compute.sm_tensor.kernel_ramp_us:
     value: 2.84
     scope: compute.sm_tensor
-    source: &ramp "validation/a100_prod/results/run_20138298/prof (vLLM 0.35, CUDA graphs): measured minus VLSR per-call time of seven small kernel types at 4k batch 1 and 4k batch 64 (14 points), mean 2.84 us; checked on 32k batch 16 (docs/predictions/a100_graph_small_kernels.md)"
+    source: &ramp "validation/a100_prod/results/a100_vllm_calibration/prof (vLLM 0.35, CUDA graphs): measured minus VLSR per-call time of seven small kernel types at 4k batch 1 and 4k batch 64 (14 points), mean 2.84 us; checked on 32k batch 16 (docs/predictions/a100_graph_small_kernels.md)"
   compute.sm_fp32.kernel_ramp_us:
     value: 2.84
     scope: compute.sm_fp32
@@ -50,7 +50,7 @@ asserted:
   memory.l2.energy_pj_per_bit:
     value: 9.126
     scope: memory.l2
-    source: "Calibrated (fitted): on-die data movement per L2 or shared-memory bit, least squares on relative energy error over Run 3's 8 decode points (validation/a100_prod/results/run_20138298, NVML window energy) after idle, HBM and compute; validation/a100_energy/fit.py. Absorbs SM active power that scales with bytes moved (L2 bytes are 2.0x HBM bytes in these steps)"
+    source: "Calibrated (fitted): on-die data movement per L2 or shared-memory bit, least squares on relative energy error over Run 3's 8 decode points (validation/a100_prod/results/a100_vllm_calibration, NVML window energy) after idle, HBM and compute; validation/a100_energy/fit.py. Absorbs SM active power that scales with bytes moved (L2 bytes are 2.0x HBM bytes in these steps)"
   memory.smem.energy_pj_per_bit:
     value: 9.126
     scope: memory.smem
@@ -125,7 +125,7 @@ meta:
   framework_kernels:
     kernels_per_step: 79
     kernel_us: 3.523
-    source: "Calibrated (fitted) on validation/a100_prod/results/run_20138298/prof/profile_{c4096_b1,c4096_b64,c32768_b16,c32768_b64}.json: measured kernels per step minus the 275 modelled (mean 78.88) and the measured time of the kernel types with no IR op (98-472 us per step), 3.523 us per kernel; validation/a100_framework/fit.py"
+    source: "Calibrated (fitted) on validation/a100_prod/results/a100_vllm_calibration/prof/profile_{c4096_b1,c4096_b64,c32768_b16,c32768_b64}.json: measured kernels per step minus the 275 modelled (mean 78.88) and the measured time of the kernel types with no IR op (98-472 us per step), 3.523 us per kernel; validation/a100_framework/fit.py"
   # cuBLAS / CUTLASS decode GEMMs as measured in vLLM's profiles: weights stream at eta_stream of the HBM copy rate and
   # beta_tensor of the tensor time (at the datasheet peak) is not hidden behind the stream; GEMM time >=
   # H / eta_stream + beta_tensor C. CALIBRATED on Run 3's four calibration profiles only (the held-out points' profiles
@@ -134,9 +134,9 @@ meta:
     eta_stream: 0.825
     beta_tensor: 0.296
     level: hbm
-    source: "Calibrated (fitted) on validation/a100_prod/results/run_20138298/prof (Run 3: 4k b1, 4k b64, 32k b16, 32k b64) only: least squares of (measured GEMM main-kernel time - VLSR per-kernel ramp - VLSR completion) = H / eta + beta x flops / 312 TFLOP/s (split-K reduce kernels excluded: the framework term counts them); held-out points not used; docs/predictions/a100_gemm_stream.md"
+    source: "Calibrated (fitted) on validation/a100_prod/results/a100_vllm_calibration/prof (Run 3: 4k b1, 4k b64, 32k b16, 32k b64) only: least squares of (measured GEMM main-kernel time - VLSR per-kernel ramp - VLSR completion) = H / eta + beta x flops / 312 TFLOP/s (split-K reduce kernels excluded: the framework term counts them); held-out points not used; docs/predictions/a100_gemm_stream.md"
   # vLLM's FlashAttention-2 decode kernel (flash_fwd_splitkv_kernel, Flash_fwd_kernel_traits<256, 64, 64, 4>, kernel
-  # names in validation/a100_prod/results/run_20223893/prof): its split heuristic, and the per-CTA loop rate that
+  # names in validation/a100_prod/results/a100_attention_profile/prof): its split heuristic, and the per-CTA loop rate that
   # limits an under-filled last wave (vlsr/gpu_decode_attention.py, docs/predictions/a100_batch_gap.md).
   decode_attention_tiling:
     block_m: 64                 # kernel traits <head 256, kBlockM 64, kBlockN 64, 4 warps> (profiled kernel name)
@@ -149,9 +149,9 @@ meta:
     sms: 108                    # A100 whitepaper (the preset's sm_tensor count)
     smem_per_sm_bytes: 167936   # 164 KiB, largest shared-memory carveout per SM on compute capability 8.0 (CUDA guide)
     kv_level: hbm
-    source: "vllm-project/flash-attention csrc/flash_attn/flash_api.cpp (num_splits_heuristic, set_params_splitkv, seqlenq_ngroups_swapped); block_loop_cycles calibrated on validation/a100_prod/results/run_20223893/prof/profile_c8192_b128.json (attention 1,413 us per layer)"
+    source: "vllm-project/flash-attention csrc/flash_attn/flash_api.cpp (num_splits_heuristic, set_params_splitkv, seqlenq_ngroups_swapped); block_loop_cycles calibrated on validation/a100_prod/results/a100_attention_profile/prof/profile_c8192_b128.json (attention 1,413 us per layer)"
   kernel_counts:
-    source: "Kernel names per decode step in validation/a100_prod/results/run_20138298/prof/profile_*.json (vLLM 0.35, CUDA graphs)"
+    source: "Kernel names per decode step in validation/a100_prod/results/a100_vllm_calibration/prof/profile_*.json (vLLM 0.35, CUDA graphs)"
     rules:
       - {match: "attn_residual_add|mlp_residual_add", kernels: 0}   # inside flashinfer fused_add_rmsnorm
       - {match: "qk_gates|qk_l2norm_gates", kernels: 0}                       # inside the packed recurrent decode kernel

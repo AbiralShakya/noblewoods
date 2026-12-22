@@ -1,6 +1,6 @@
-# Process-node layer: audit (Dec 20, 2026, base 30174db)
+# Process-node layer: audit (Dec 20, 2026)
 
-What exists before this branch, and what each piece can and cannot answer.
+What existed before the node layer, and what each piece can and cannot answer.
 
 | piece | what it does | limits |
 |---|---|---|
@@ -12,9 +12,9 @@ What exists before this branch, and what each piece can and cannot answer.
 | asap7_port/RESULTS.md | ngspice BSIM-CMG port of the VLSI studies: FO4, C0, leakage, bus 408 fJ, low swing 235 fJ, bond 1.42 fJ | circuit level, not a chip run |
 | vlsr/dollar_model.py + presets/fabric/dollar_model.yaml | $/good die (negative-binomial yield, gross dies), package, $/M tokens; wafer price by node (CSET 2020 for 5/7/16/28/45 nm, trade press for 3 nm) | one defect-density range for all nodes; refuses dies above the reticle |
 | vlsr/chipspec | One-page chip spec; `process.node` accepts only nangate45/freepdk45 for design bases | no way to ask for another node |
-| quarantine/vlsr-build: node_scaling.py | 5/3 nm "anchors" | unsourced; not used |
+| an earlier node-scaling draft (removed) | 5/3 nm "anchors" | unsourced; not used |
 
-Gaps this branch fills: a sourced per-node table (45, 7, 5, 3 nm), block scaling rules checked against the
+Gaps the node layer fills: a sourced per-node table (45, 7, 5, 3 nm), block scaling rules checked against the
 ASAP7 matched pairs, per-node defect density and reticle/stitching in the dollar model, and `process: {node: ...}`
 in chip specs (predictive provenance at 7, 5 and 3 nm for the general chip). The routed ASAP7 techpack path is
 not changed.

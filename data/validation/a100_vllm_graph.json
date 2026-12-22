@@ -6,7 +6,7 @@
  "sets": [
   {
    "name": "held-out",
-   "run": "results/run_20147644",
+   "run": "results/a100_vllm_heldout",
    "prediction_dir": "predict_heldout",
    "preregistration": "PREREG_heldout.txt",
    "gpu": "NVIDIA A100-SXM4-80GB",
@@ -25,7 +25,7 @@
      "predicted_over_measured": 0.9281539313520671,
      "prediction_commit": "103ab542d8ae0cd827ee2680e701d03a2ea506dc",
      "prediction_file": "predict_heldout/nw_q35_decode_b128_c16384_graph.json",
-     "measurement_file": "results/run_20147644/steps/decode_steps.json"
+     "measurement_file": "results/a100_vllm_heldout/steps/decode_steps.json"
     },
     {
      "batch": 128,
@@ -39,7 +39,7 @@
      "predicted_over_measured": 0.9321724622375264,
      "prediction_commit": "103ab542d8ae0cd827ee2680e701d03a2ea506dc",
      "prediction_file": "predict_heldout/nw_q35_decode_b128_c8192_graph.json",
-     "measurement_file": "results/run_20147644/steps/decode_steps.json"
+     "measurement_file": "results/a100_vllm_heldout/steps/decode_steps.json"
     },
     {
      "batch": 32,
@@ -53,7 +53,7 @@
      "predicted_over_measured": 1.027252000267941,
      "prediction_commit": "103ab542d8ae0cd827ee2680e701d03a2ea506dc",
      "prediction_file": "predict_heldout/nw_q35_decode_b32_c16384_graph.json",
-     "measurement_file": "results/run_20147644/steps/decode_steps.json"
+     "measurement_file": "results/a100_vllm_heldout/steps/decode_steps.json"
     },
     {
      "batch": 32,
@@ -67,7 +67,7 @@
      "predicted_over_measured": 1.0181912474160726,
      "prediction_commit": "103ab542d8ae0cd827ee2680e701d03a2ea506dc",
      "prediction_file": "predict_heldout/nw_q35_decode_b32_c8192_graph.json",
-     "measurement_file": "results/run_20147644/steps/decode_steps.json"
+     "measurement_file": "results/a100_vllm_heldout/steps/decode_steps.json"
     },
     {
      "batch": 8,
@@ -81,7 +81,7 @@
      "predicted_over_measured": 1.023309750690219,
      "prediction_commit": "103ab542d8ae0cd827ee2680e701d03a2ea506dc",
      "prediction_file": "predict_heldout/nw_q35_decode_b8_c16384_graph.json",
-     "measurement_file": "results/run_20147644/steps/decode_steps.json"
+     "measurement_file": "results/a100_vllm_heldout/steps/decode_steps.json"
     },
     {
      "batch": 8,
@@ -95,7 +95,7 @@
      "predicted_over_measured": 1.0222885187355328,
      "prediction_commit": "103ab542d8ae0cd827ee2680e701d03a2ea506dc",
      "prediction_file": "predict_heldout/nw_q35_decode_b8_c8192_graph.json",
-     "measurement_file": "results/run_20147644/steps/decode_steps.json"
+     "measurement_file": "results/a100_vllm_heldout/steps/decode_steps.json"
     }
    ],
    "median_abs_error": 0.02528087547907998,
@@ -103,7 +103,7 @@
   },
   {
    "name": "calibration run 3",
-   "run": "results/run_20138298",
+   "run": "results/a100_vllm_calibration",
    "prediction_dir": "predict",
    "preregistration": "PREREG_full.txt",
    "gpu": "NVIDIA A100-SXM4-80GB",
@@ -122,7 +122,7 @@
      "predicted_over_measured": 1.054921665003531,
      "prediction_commit": null,
      "prediction_file": "predict/nw_q35_decode_b16_c32768_graph.json",
-     "measurement_file": "results/run_20138298/steps/decode_steps.json"
+     "measurement_file": "results/a100_vllm_calibration/steps/decode_steps.json"
     },
     {
      "batch": 16,
@@ -136,7 +136,7 @@
      "predicted_over_measured": 1.0516649911053455,
      "prediction_commit": null,
      "prediction_file": "predict/nw_q35_decode_b16_c4096_graph.json",
-     "measurement_file": "results/run_20138298/steps/decode_steps.json"
+     "measurement_file": "results/a100_vllm_calibration/steps/decode_steps.json"
     },
     {
      "batch": 1,
@@ -150,7 +150,7 @@
      "predicted_over_measured": 0.748471393387642,
      "prediction_commit": null,
      "prediction_file": "predict/nw_q35_decode_b1_c32768_graph.json",
-     "measurement_file": "results/run_20138298/steps/decode_steps.json"
+     "measurement_file": "results/a100_vllm_calibration/steps/decode_steps.json"
     },
     {
      "batch": 1,
@@ -164,7 +164,7 @@
      "predicted_over_measured": 0.7340841096552704,
      "prediction_commit": null,
      "prediction_file": "predict/nw_q35_decode_b1_c4096_graph.json",
-     "measurement_file": "results/run_20138298/steps/decode_steps.json"
+     "measurement_file": "results/a100_vllm_calibration/steps/decode_steps.json"
     },
     {
      "batch": 4,
@@ -178,7 +178,7 @@
      "predicted_over_measured": 0.9207264862435482,
      "prediction_commit": null,
      "prediction_file": "predict/nw_q35_decode_b4_c32768_graph.json",
-     "measurement_file": "results/run_20138298/steps/decode_steps.json"
+     "measurement_file": "results/a100_vllm_calibration/steps/decode_steps.json"
     },
     {
      "batch": 4,
@@ -192,7 +192,7 @@
      "predicted_over_measured": 0.9053473638413788,
      "prediction_commit": null,
      "prediction_file": "predict/nw_q35_decode_b4_c4096_graph.json",
-     "measurement_file": "results/run_20138298/steps/decode_steps.json"
+     "measurement_file": "results/a100_vllm_calibration/steps/decode_steps.json"
     },
     {
      "batch": 64,
@@ -206,7 +206,7 @@
      "predicted_over_measured": 1.1630526460955992,
      "prediction_commit": null,
      "prediction_file": "predict/nw_q35_decode_b64_c32768_graph.json",
-     "measurement_file": "results/run_20138298/steps/decode_steps.json"
+     "measurement_file": "results/a100_vllm_calibration/steps/decode_steps.json"
     },
     {
      "batch": 64,
@@ -220,7 +220,7 @@
      "predicted_over_measured": 1.435201564140913,
      "prediction_commit": null,
      "prediction_file": "predict/nw_q35_decode_b64_c4096_graph.json",
-     "measurement_file": "results/run_20138298/steps/decode_steps.json"
+     "measurement_file": "results/a100_vllm_calibration/steps/decode_steps.json"
     }
    ],
    "median_abs_error": 0.1288526411271102,

@@ -29,14 +29,14 @@ import math
 import re
 import statistics
 from functools import lru_cache
-from pathlib import Path
 from typing import Dict, List, Optional
 
 import numpy as np
 
 from vlsr import serdes_channels as sc
+from vlsr._resources import resource_path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = resource_path()          # the source checkout, or vlsr/_data in an installed wheel
 DATA = ROOT / "data" / "serdes"
 
 SOURCES: Dict[str, Dict[str, object]] = {

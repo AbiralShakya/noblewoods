@@ -65,9 +65,10 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import yaml
 
+from vlsr._resources import resource_path
 from vlsr.roofline import PHASES, TRAINING_PHASES
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = resource_path()          # the source checkout, or vlsr/_data in an installed wheel
 COMPONENTS = ROOT / "data" / "rack" / "components.yaml"
 BITS_PER_BYTE = 8
 US = 1e-6

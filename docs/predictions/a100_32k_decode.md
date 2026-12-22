@@ -14,13 +14,16 @@ therefore not an accounting bug. It is one of two things the run cannot separate
 
 A GPU profile that separates them is specified in section 5. No fudge factor was fitted.
 
+The `validation/a100_prod/`, `predict/` and `prod_bench.py` paths below are the study's own records, which are not in this
+repository. The scored comparison is in `data/validation/a100_vllm_graph.json`.
+
 ## 1. Bytes a decode step moves, by hand (from the model config)
 
-Model config: `validation/a100_prod/results/run_20087204/q35/model_config.json` (same as `predict/qwen35_2b/config.json`).
+Model config: `validation/a100_prod/results/a100_pcie_first/q35/model_config.json` (same as `predict/qwen35_2b/config.json`).
 24 layers, `layer_types`: 6 `full_attention` (every 4th), 18 `linear_attention`; hidden 2048, intermediate 6144,
 vocab 248,320 (tied embedding, so the LM head reads the full 248,320 x 2048 matrix); full attention 8 query heads
 with an output gate, 2 KV heads, head_dim 256; linear attention 16 key and 16 value heads of 128, conv kernel 4,
-`mamba_ssm_dtype` float32. Script: `/tmp/core-memory/a100/hand.py` (scratch); every term below is reproduced here.
+`mamba_ssm_dtype` float32. Every term of the hand count is reproduced below.
 
 * **Weights, read once per step whatever the batch.** MLP 3 x 2048 x 6144 = 37.75 M per layer x 24 = 906.0 M.
   Full attention per layer, q with its output gate 8 x 256 x 2 x 2048 + k, v 2 x 2 x 256 x 2048 + o 8 x 256 x 2048

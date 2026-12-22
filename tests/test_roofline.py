@@ -182,3 +182,15 @@ def test_background_split_sums_to_the_background_and_vector_flops_exclude_fused_
             "terms_s": {"compute:mxu": 1e-5, "compute:vpu": 5e-4}, "energy_by_component": {}}]
     rows = {c["unit"]: c for c in _compute_rows(toy_hw(), ops)}
     assert rows["mxu"]["flops_per_step"] == pytest.approx(1e9) and "vpu" not in rows
+
+
+def test_the_schema_names_every_phase():
+    from pathlib import Path
+    from typing import get_args
+
+    from vlsr.roofline import PHASES
+    from vlsr.roofline_schema import Phase
+
+    assert set(get_args(Phase)) == set(PHASES)
+    guide = (Path(__file__).resolve().parents[1] / "docs" / "roofline_schema.md").read_text()
+    assert "|".join(PHASES) in guide and all(f"`{phase}`" in guide for phase in PHASES)

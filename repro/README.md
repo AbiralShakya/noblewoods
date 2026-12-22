@@ -2,7 +2,7 @@
 
     bash repro/run_all.sh [VENV_DIR]
 
-The script builds a clean virtualenv from this checkout (`pip install .`, with AccelForge from GitHub) and runs
+The script builds a clean virtualenv from this checkout (`pip install ".[mapping]"`, with AccelForge from GitHub) and runs
 outside the checkout, so the installed package is the one imported. It then reproduces:
 * the final design's tok/s and J/token at batch 1 and 16 (`final_design.py`);
 * the B300 prediction and its score against 34 graph-timed kernels (`b300.py`);

@@ -6,7 +6,7 @@ Dec 18, 2026, overnight.
 * LLMCompass: `src/`, cloned from github.com/PrincetonUniversity/LLMCompass at 2e015fd. Its A100 simulations were run
   as `ae/figure5/*/run.sh` runs them (`run_a100.sh`, Python 3.12 venv with torch and scalesim).
 * Measured numbers: LLMCompass's published `ae/figure5/*/real_hardware/*_A100.csv`.
-* VLSR: `nw/nw_a100.py` on the released A100 SXM4 80GB preset (release branch `vlsr-dev`). Each op is its own
+* VLSR: `nw/nw_a100.py` on the released A100 SXM4 80GB preset. Each op is its own
   one-op workload, with the shapes of LLMCompass's software model, in fp16.
 * Collectives: the TP = 4 allreduce is priced on the preset's NVSwitch system.
 * Tables: `COMPARISON.md` (every row), `comparison.json`, written by `compare.py`.

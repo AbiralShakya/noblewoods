@@ -35,7 +35,7 @@ vlsr ui                       # the workbench, at http://localhost:8000
 |---|---|
 | `vlsr[ui]` | the browser workbench (`vlsr ui`) |
 | `vlsr[mcp]` | the MCP server (`vlsr mcp`) |
-| `vlsr[mapping]` | AccelForge, the contraction mapper (Python 3.12+); without it the analytic mapper is used |
+| `vlsr[mapping]` | AccelForge, the contraction mapper (Python 3.12+, installs from Git); without it the analytic mapper is used |
 
 **Commands**
 

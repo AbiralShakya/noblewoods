@@ -1,9 +1,30 @@
+# Python
 __pycache__/
 *.py[cod]
-.DS_Store
 .pytest_cache/
-*.raw
+.ruff_cache/
+.mypy_cache/
+.ipynb_checkpoints/
 *.egg-info/
 build/
+/dist/
+.venv
+venv
+
+# UI (no trailing slash: node_modules may be a symlink)
+node_modules
+*.tsbuildinfo
+
+# Secrets
+.env
+.env.*
+
+# Editors and operating systems
+.DS_Store
+*.swp
+*~
+
+# Simulator output
+*.raw
 repro/out/*
 !repro/out/SUMMARY.md

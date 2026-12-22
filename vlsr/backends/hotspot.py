@@ -962,7 +962,17 @@ MANIFEST_FIELDS = ("tool", "version", "tag", "commit", "make_flags", "packages",
 _INSTALL_HINT = ("Reinstall the pinned build with third_party/hotspot/install.sh [PREFIX] and set "
                  f"${ENV_BINARY} to PREFIX/bin/hotspot")
 _STEADY_PATCH = "0004-reuse-steady-factorization.patch"
-_STEADY_PATCH_SHA256 = "3d6344cc94b734e6897de5b48cc9d7f8cb99e5531a8b60d1adf9738d298591bb"
+_STEADY_PATCH_SHA256 = "683e2dd94b1e4dee346dccdca176951d4762c01da378aed55181d93d08251cc9"
+# Three patches were reworded in their comments only. Builds made from the earlier text compile the same code and stay
+# supported: {earlier sha256: current sha256}.
+_REWORDED_PATCHES = {
+    "efce3d321e7da58a85d1b717bcffe46a9700e7d1215024c65c529312b69ce986":
+        "639c67c01cce4069f6fb6e5e5ebad87eec897e7bc9dd4759edf1aeb8abba2520",
+    "b5f25cac84e74fe7b519919a45f98c36fcb8e813b3b9102687301a26aaff7f21":
+        "29ec091c4cd71d1864e49d8cc8086148dc55133ddfae98361339a333460c53d3",
+    "3d6344cc94b734e6897de5b48cc9d7f8cb99e5531a8b60d1adf9738d298591bb":
+        "683e2dd94b1e4dee346dccdca176951d4762c01da378aed55181d93d08251cc9",
+}
 
 
 def _missing_manifest_fields(manifest: Any) -> List[str]:
@@ -988,8 +998,8 @@ def find_binary() -> Tuple[Path, Dict[str, Any]]:
     exe = exe.resolve()
     manifest_path = exe.parent.parent / "hotspot.json"
     patches = {
-        "0001-detailed3d-package-vertical-links.patch": "efce3d321e7da58a85d1b717bcffe46a9700e7d1215024c65c529312b69ce986",
-        "0002-superlu-symmetric-ordering.patch": "b5f25cac84e74fe7b519919a45f98c36fcb8e813b3b9102687301a26aaff7f21",
+        "0001-detailed3d-package-vertical-links.patch": "639c67c01cce4069f6fb6e5e5ebad87eec897e7bc9dd4759edf1aeb8abba2520",
+        "0002-superlu-symmetric-ordering.patch": "29ec091c4cd71d1864e49d8cc8086148dc55133ddfae98361339a333460c53d3",
     }
     transient_patches = {**patches,
                          "0003-reuse-transient-factorization.patch":
@@ -1008,7 +1018,7 @@ def find_binary() -> Tuple[Path, Dict[str, Any]]:
     try:
         entry = manifest["binaries"]["hotspot"]
         supplied_patches = manifest["patches"]
-        installed_patches = {p["name"]: p["sha256"] for p in supplied_patches}
+        installed_patches = {p["name"]: _REWORDED_PATCHES.get(p["sha256"], p["sha256"]) for p in supplied_patches}
         digest = _sha256_file(exe)
         if (manifest["tool"] != "HotSpot" or manifest["version"] != "7.0"
                 or manifest["tag"] != "v7.0"

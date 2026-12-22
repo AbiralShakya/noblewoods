@@ -25,7 +25,7 @@
    "model_s": 1.3700266222961732e-05,
    "rel_err": 0.05957202033733422,
    "held_out": false,
-   "file": "run_20137739/nccl_all_reduce_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_reduce_g2.txt"
   },
   {
    "collective": "all_reduce",
@@ -35,7 +35,7 @@
    "model_s": 1.3700532445923463e-05,
    "rel_err": 0.10577340160802762,
    "held_out": true,
-   "file": "run_20137739/nccl_all_reduce_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_reduce_g2.txt"
   },
   {
    "collective": "all_reduce",
@@ -45,7 +45,7 @@
    "model_s": 1.3701064891846923e-05,
    "rel_err": -0.06668495287146292,
    "held_out": false,
-   "file": "run_20137739/nccl_all_reduce_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_reduce_g2.txt"
   },
   {
    "collective": "all_reduce",
@@ -55,7 +55,7 @@
    "model_s": 1.3702129783693844e-05,
    "rel_err": 0.08317231491650956,
    "held_out": true,
-   "file": "run_20137739/nccl_all_reduce_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_reduce_g2.txt"
   },
   {
    "collective": "all_reduce",
@@ -65,7 +65,7 @@
    "model_s": 1.3704259567387688e-05,
    "rel_err": 0.10696765487784221,
    "held_out": false,
-   "file": "run_20137739/nccl_all_reduce_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_reduce_g2.txt"
   },
   {
    "collective": "all_reduce",
@@ -75,7 +75,7 @@
    "model_s": 1.3708519134775376e-05,
    "rel_err": 0.11632891976998172,
    "held_out": true,
-   "file": "run_20137739/nccl_all_reduce_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_reduce_g2.txt"
   },
   {
    "collective": "all_reduce",
@@ -85,7 +85,7 @@
    "model_s": 1.371703826955075e-05,
    "rel_err": 0.11975822608577547,
    "held_out": false,
-   "file": "run_20137739/nccl_all_reduce_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_reduce_g2.txt"
   },
   {
    "collective": "all_reduce",
@@ -95,7 +95,7 @@
    "model_s": 1.37340765391015e-05,
    "rel_err": 0.10313867783947783,
    "held_out": true,
-   "file": "run_20137739/nccl_all_reduce_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_reduce_g2.txt"
   },
   {
    "collective": "all_reduce",
@@ -105,7 +105,7 @@
    "model_s": 1.3768153078202996e-05,
    "rel_err": 0.07145160141657558,
    "held_out": false,
-   "file": "run_20137739/nccl_all_reduce_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_reduce_g2.txt"
   },
   {
    "collective": "all_reduce",
@@ -115,7 +115,7 @@
    "model_s": 1.383630615640599e-05,
    "rel_err": 0.0955111762791756,
    "held_out": true,
-   "file": "run_20137739/nccl_all_reduce_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_reduce_g2.txt"
   },
   {
    "collective": "all_reduce",
@@ -125,7 +125,7 @@
    "model_s": 1.3972612312811981e-05,
    "rel_err": 0.014714038693680598,
    "held_out": false,
-   "file": "run_20137739/nccl_all_reduce_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_reduce_g2.txt"
   },
   {
    "collective": "all_reduce",
@@ -135,7 +135,7 @@
    "model_s": 1.424522462562396e-05,
    "rel_err": 0.017516044687425847,
    "held_out": true,
-   "file": "run_20137739/nccl_all_reduce_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_reduce_g2.txt"
   },
   {
    "collective": "all_reduce",
@@ -145,7 +145,7 @@
    "model_s": 1.4790449251247921e-05,
    "rel_err": 0.05797204944548784,
    "held_out": false,
-   "file": "run_20137739/nccl_all_reduce_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_reduce_g2.txt"
   },
   {
    "collective": "all_reduce",
@@ -155,7 +155,7 @@
    "model_s": 1.5880898502495842e-05,
    "rel_err": -0.01299574254220992,
    "held_out": true,
-   "file": "run_20137739/nccl_all_reduce_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_reduce_g2.txt"
   },
   {
    "collective": "all_reduce",
@@ -165,7 +165,7 @@
    "model_s": 1.8061797004991683e-05,
    "rel_err": -0.15361775984106452,
    "held_out": false,
-   "file": "run_20137739/nccl_all_reduce_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_reduce_g2.txt"
   },
   {
    "collective": "all_reduce",
@@ -175,7 +175,7 @@
    "model_s": 2.2423594009983364e-05,
    "rel_err": -0.21732656160616526,
    "held_out": true,
-   "file": "run_20137739/nccl_all_reduce_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_reduce_g2.txt"
   },
   {
    "collective": "all_reduce",
@@ -185,7 +185,7 @@
    "model_s": 3.114718801996672e-05,
    "rel_err": -0.36330359730239736,
    "held_out": false,
-   "file": "run_20137739/nccl_all_reduce_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_reduce_g2.txt"
   },
   {
    "collective": "all_reduce",
@@ -195,7 +195,7 @@
    "model_s": 4.859437603993345e-05,
    "rel_err": -0.23219503807973696,
    "held_out": true,
-   "file": "run_20137739/nccl_all_reduce_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_reduce_g2.txt"
   },
   {
    "collective": "all_reduce",
@@ -205,7 +205,7 @@
    "model_s": 8.348875207986689e-05,
    "rel_err": -0.10669000556530173,
    "held_out": false,
-   "file": "run_20137739/nccl_all_reduce_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_reduce_g2.txt"
   },
   {
    "collective": "all_reduce",
@@ -215,7 +215,7 @@
    "model_s": 0.0001532775041597338,
    "rel_err": -0.019839466941208528,
    "held_out": true,
-   "file": "run_20137739/nccl_all_reduce_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_reduce_g2.txt"
   },
   {
    "collective": "all_reduce",
@@ -225,7 +225,7 @@
    "model_s": 0.0002928550083194676,
    "rel_err": 0.031906301337095044,
    "held_out": false,
-   "file": "run_20137739/nccl_all_reduce_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_reduce_g2.txt"
   },
   {
    "collective": "all_reduce",
@@ -235,7 +235,7 @@
    "model_s": 0.0005720100166389351,
    "rel_err": 0.06428388464059664,
    "held_out": true,
-   "file": "run_20137739/nccl_all_reduce_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_reduce_g2.txt"
   },
   {
    "collective": "all_reduce",
@@ -245,7 +245,7 @@
    "model_s": 0.0011303200332778702,
    "rel_err": 0.09347009120428584,
    "held_out": false,
-   "file": "run_20137739/nccl_all_reduce_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_reduce_g2.txt"
   },
   {
    "collective": "all_reduce",
@@ -255,7 +255,7 @@
    "model_s": 0.0022469400665557407,
    "rel_err": 0.1257101965690428,
    "held_out": true,
-   "file": "run_20137739/nccl_all_reduce_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_reduce_g2.txt"
   },
   {
    "collective": "all_reduce",
@@ -265,7 +265,7 @@
    "model_s": 0.004480180133111481,
    "rel_err": 0.14897920203306803,
    "held_out": false,
-   "file": "run_20137739/nccl_all_reduce_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_reduce_g2.txt"
   },
   {
    "collective": "all_reduce",
@@ -275,7 +275,7 @@
    "model_s": 0.008946660266222962,
    "rel_err": 0.18065955097377606,
    "held_out": true,
-   "file": "run_20137739/nccl_all_reduce_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_reduce_g2.txt"
   },
   {
    "collective": "all_reduce",
@@ -285,7 +285,7 @@
    "model_s": 0.017879620532445923,
    "rel_err": 0.20532975585796787,
    "held_out": false,
-   "file": "run_20137739/nccl_all_reduce_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_reduce_g2.txt"
   },
   {
    "collective": "all_reduce",
@@ -295,7 +295,7 @@
    "model_s": 2.0460354963948975e-05,
    "rel_err": 0.13103123073239242,
    "held_out": true,
-   "file": "run_20147645/nccl_all_reduce_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_all_reduce_g3.txt"
   },
   {
    "collective": "all_reduce",
@@ -305,7 +305,7 @@
    "model_s": 2.046070992789795e-05,
    "rel_err": 0.22519221125137423,
    "held_out": true,
-   "file": "run_20147645/nccl_all_reduce_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_all_reduce_g3.txt"
   },
   {
    "collective": "all_reduce",
@@ -315,7 +315,7 @@
    "model_s": 2.0461419855795895e-05,
    "rel_err": 0.22230704037012528,
    "held_out": true,
-   "file": "run_20147645/nccl_all_reduce_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_all_reduce_g3.txt"
   },
   {
    "collective": "all_reduce",
@@ -325,7 +325,7 @@
    "model_s": 2.0462839711591793e-05,
    "rel_err": 0.21585500365964339,
    "held_out": true,
-   "file": "run_20147645/nccl_all_reduce_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_all_reduce_g3.txt"
   },
   {
    "collective": "all_reduce",
@@ -335,7 +335,7 @@
    "model_s": 2.0465679423183585e-05,
    "rel_err": 0.20315575680091613,
    "held_out": true,
-   "file": "run_20147645/nccl_all_reduce_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_all_reduce_g3.txt"
   },
   {
    "collective": "all_reduce",
@@ -345,7 +345,7 @@
    "model_s": 2.0471358846367166e-05,
    "rel_err": 0.2280359235973104,
    "held_out": true,
-   "file": "run_20147645/nccl_all_reduce_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_all_reduce_g3.txt"
   },
   {
    "collective": "all_reduce",
@@ -355,7 +355,7 @@
    "model_s": 2.048271769273433e-05,
    "rel_err": 0.1971196781259108,
    "held_out": true,
-   "file": "run_20147645/nccl_all_reduce_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_all_reduce_g3.txt"
   },
   {
    "collective": "all_reduce",
@@ -365,7 +365,7 @@
    "model_s": 2.0505435385468663e-05,
    "rel_err": 0.16973390675805256,
    "held_out": true,
-   "file": "run_20147645/nccl_all_reduce_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_all_reduce_g3.txt"
   },
   {
    "collective": "all_reduce",
@@ -375,7 +375,7 @@
    "model_s": 2.0550870770937328e-05,
    "rel_err": 0.1591015663247226,
    "held_out": true,
-   "file": "run_20147645/nccl_all_reduce_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_all_reduce_g3.txt"
   },
   {
    "collective": "all_reduce",
@@ -385,7 +385,7 @@
    "model_s": 2.0641741541874655e-05,
    "rel_err": 0.10148033841380255,
    "held_out": true,
-   "file": "run_20147645/nccl_all_reduce_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_all_reduce_g3.txt"
   },
   {
    "collective": "all_reduce",
@@ -395,7 +395,7 @@
    "model_s": 2.0823483083749307e-05,
    "rel_err": 0.03754275454655254,
    "held_out": true,
-   "file": "run_20147645/nccl_all_reduce_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_all_reduce_g3.txt"
   },
   {
    "collective": "all_reduce",
@@ -405,7 +405,7 @@
    "model_s": 2.1186966167498613e-05,
    "rel_err": 0.03351054475602999,
    "held_out": true,
-   "file": "run_20147645/nccl_all_reduce_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_all_reduce_g3.txt"
   },
   {
    "collective": "all_reduce",
@@ -415,7 +415,7 @@
    "model_s": 2.191393233499723e-05,
    "rel_err": 0.0601805677308771,
    "held_out": true,
-   "file": "run_20147645/nccl_all_reduce_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_all_reduce_g3.txt"
   },
   {
    "collective": "all_reduce",
@@ -425,7 +425,7 @@
    "model_s": 2.3367864669994454e-05,
    "rel_err": 0.10277794572885579,
    "held_out": true,
-   "file": "run_20147645/nccl_all_reduce_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_all_reduce_g3.txt"
   },
   {
    "collective": "all_reduce",
@@ -435,7 +435,7 @@
    "model_s": 2.6275729339988907e-05,
    "rel_err": 0.014115373986449686,
    "held_out": true,
-   "file": "run_20147645/nccl_all_reduce_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_all_reduce_g3.txt"
   },
   {
    "collective": "all_reduce",
@@ -445,7 +445,7 @@
    "model_s": 3.209145867997782e-05,
    "rel_err": -0.16100761620973025,
    "held_out": true,
-   "file": "run_20147645/nccl_all_reduce_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_all_reduce_g3.txt"
   },
   {
    "collective": "all_reduce",
@@ -455,7 +455,7 @@
    "model_s": 4.372291735995563e-05,
    "rel_err": -0.43656034329954074,
    "held_out": true,
-   "file": "run_20147645/nccl_all_reduce_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_all_reduce_g3.txt"
   },
   {
    "collective": "all_reduce",
@@ -465,7 +465,7 @@
    "model_s": 6.698583471991126e-05,
    "rel_err": -0.25620880835097426,
    "held_out": true,
-   "file": "run_20147645/nccl_all_reduce_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_all_reduce_g3.txt"
   },
   {
    "collective": "all_reduce",
@@ -475,7 +475,7 @@
    "model_s": 0.00011351166943982252,
    "rel_err": -0.18600452176534565,
    "held_out": true,
-   "file": "run_20147645/nccl_all_reduce_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_all_reduce_g3.txt"
   },
   {
    "collective": "all_reduce",
@@ -485,7 +485,7 @@
    "model_s": 0.00020656333887964504,
    "rel_err": -0.02162961739380931,
    "held_out": true,
-   "file": "run_20147645/nccl_all_reduce_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_all_reduce_g3.txt"
   },
   {
    "collective": "all_reduce",
@@ -495,7 +495,7 @@
    "model_s": 0.00039266667775929005,
    "rel_err": 0.0310812639741882,
    "held_out": true,
-   "file": "run_20147645/nccl_all_reduce_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_all_reduce_g3.txt"
   },
   {
    "collective": "all_reduce",
@@ -505,7 +505,7 @@
    "model_s": 0.0007648733555185802,
    "rel_err": 0.10134538368958546,
    "held_out": true,
-   "file": "run_20147645/nccl_all_reduce_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_all_reduce_g3.txt"
   },
   {
    "collective": "all_reduce",
@@ -515,7 +515,7 @@
    "model_s": 0.0015092867110371602,
    "rel_err": 0.1333108399002516,
    "held_out": true,
-   "file": "run_20147645/nccl_all_reduce_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_all_reduce_g3.txt"
   },
   {
    "collective": "all_reduce",
@@ -525,7 +525,7 @@
    "model_s": 0.0029981134220743205,
    "rel_err": 0.17192086201107792,
    "held_out": true,
-   "file": "run_20147645/nccl_all_reduce_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_all_reduce_g3.txt"
   },
   {
    "collective": "all_reduce",
@@ -535,7 +535,7 @@
    "model_s": 0.005975766844148641,
    "rel_err": 0.20319068258942563,
    "held_out": true,
-   "file": "run_20147645/nccl_all_reduce_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_all_reduce_g3.txt"
   },
   {
    "collective": "all_reduce",
@@ -545,7 +545,7 @@
    "model_s": 0.011931073688297282,
    "rel_err": 0.23746299232668622,
    "held_out": true,
-   "file": "run_20147645/nccl_all_reduce_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_all_reduce_g3.txt"
   },
   {
    "collective": "all_reduce",
@@ -555,7 +555,7 @@
    "model_s": 2.722026622296173e-05,
    "rel_err": 0.046933316267758984,
    "held_out": false,
-   "file": "run_20137739/nccl_all_reduce_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_reduce_g4.txt"
   },
   {
    "collective": "all_reduce",
@@ -565,7 +565,7 @@
    "model_s": 2.7220532445923462e-05,
    "rel_err": 0.08275785385534862,
    "held_out": true,
-   "file": "run_20137739/nccl_all_reduce_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_reduce_g4.txt"
   },
   {
    "collective": "all_reduce",
@@ -575,7 +575,7 @@
    "model_s": 2.7221064891846924e-05,
    "rel_err": 0.0649868893523835,
    "held_out": false,
-   "file": "run_20137739/nccl_all_reduce_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_reduce_g4.txt"
   },
   {
    "collective": "all_reduce",
@@ -585,7 +585,7 @@
    "model_s": 2.7222129783693844e-05,
    "rel_err": 0.06087801183530184,
    "held_out": true,
-   "file": "run_20137739/nccl_all_reduce_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_reduce_g4.txt"
   },
   {
    "collective": "all_reduce",
@@ -595,7 +595,7 @@
    "model_s": 2.7224259567387687e-05,
    "rel_err": 0.07097795308370136,
    "held_out": false,
-   "file": "run_20137739/nccl_all_reduce_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_reduce_g4.txt"
   },
   {
    "collective": "all_reduce",
@@ -605,7 +605,7 @@
    "model_s": 2.7228519134775374e-05,
    "rel_err": 0.06820396762555414,
    "held_out": true,
-   "file": "run_20137739/nccl_all_reduce_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_reduce_g4.txt"
   },
   {
    "collective": "all_reduce",
@@ -615,7 +615,7 @@
    "model_s": 2.723703826955075e-05,
    "rel_err": 0.06602889509004894,
    "held_out": false,
-   "file": "run_20137739/nccl_all_reduce_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_reduce_g4.txt"
   },
   {
    "collective": "all_reduce",
@@ -625,7 +625,7 @@
    "model_s": 2.7254076539101497e-05,
    "rel_err": 0.06088269906973509,
    "held_out": true,
-   "file": "run_20137739/nccl_all_reduce_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_reduce_g4.txt"
   },
   {
    "collective": "all_reduce",
@@ -635,7 +635,7 @@
    "model_s": 2.7288153078202997e-05,
    "rel_err": 0.02702871954094843,
    "held_out": false,
-   "file": "run_20137739/nccl_all_reduce_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_reduce_g4.txt"
   },
   {
    "collective": "all_reduce",
@@ -645,7 +645,7 @@
    "model_s": 2.735630615640599e-05,
    "rel_err": -0.0012301512812709081,
    "held_out": true,
-   "file": "run_20137739/nccl_all_reduce_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_reduce_g4.txt"
   },
   {
    "collective": "all_reduce",
@@ -655,7 +655,7 @@
    "model_s": 2.749261231281198e-05,
    "rel_err": 0.016362747238890085,
    "held_out": false,
-   "file": "run_20137739/nccl_all_reduce_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_reduce_g4.txt"
   },
   {
    "collective": "all_reduce",
@@ -665,7 +665,7 @@
    "model_s": 2.776522462562396e-05,
    "rel_err": -0.006255382046386537,
    "held_out": true,
-   "file": "run_20137739/nccl_all_reduce_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_reduce_g4.txt"
   },
   {
    "collective": "all_reduce",
@@ -675,7 +675,7 @@
    "model_s": 2.831044925124792e-05,
    "rel_err": -0.010815889194691897,
    "held_out": false,
-   "file": "run_20137739/nccl_all_reduce_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_reduce_g4.txt"
   },
   {
    "collective": "all_reduce",
@@ -685,7 +685,7 @@
    "model_s": 2.940089850249584e-05,
    "rel_err": -0.03190982869621861,
    "held_out": true,
-   "file": "run_20137739/nccl_all_reduce_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_reduce_g4.txt"
   },
   {
    "collective": "all_reduce",
@@ -695,7 +695,7 @@
    "model_s": 3.158179700499168e-05,
    "rel_err": -0.003728801104363244,
    "held_out": false,
-   "file": "run_20137739/nccl_all_reduce_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_reduce_g4.txt"
   },
   {
    "collective": "all_reduce",
@@ -705,7 +705,7 @@
    "model_s": 3.5943594009983364e-05,
    "rel_err": 0.03434802906426948,
    "held_out": true,
-   "file": "run_20137739/nccl_all_reduce_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_reduce_g4.txt"
   },
   {
    "collective": "all_reduce",
@@ -715,7 +715,7 @@
    "model_s": 4.466718801996673e-05,
    "rel_err": -0.264131993081273,
    "held_out": false,
-   "file": "run_20137739/nccl_all_reduce_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_reduce_g4.txt"
   },
   {
    "collective": "all_reduce",
@@ -725,7 +725,7 @@
    "model_s": 6.211437603993345e-05,
    "rel_err": -0.2939943619011882,
    "held_out": true,
-   "file": "run_20137739/nccl_all_reduce_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_reduce_g4.txt"
   },
   {
    "collective": "all_reduce",
@@ -735,7 +735,7 @@
    "model_s": 9.700875207986689e-05,
    "rel_err": -0.2739409319671665,
    "held_out": false,
-   "file": "run_20137739/nccl_all_reduce_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_reduce_g4.txt"
   },
   {
    "collective": "all_reduce",
@@ -745,7 +745,7 @@
    "model_s": 0.00016679750415973379,
    "rel_err": -0.14159073563000468,
    "held_out": true,
-   "file": "run_20137739/nccl_all_reduce_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_reduce_g4.txt"
   },
   {
    "collective": "all_reduce",
@@ -755,7 +755,7 @@
    "model_s": 0.00030637500831946757,
    "rel_err": 0.0008657290499087811,
    "held_out": false,
-   "file": "run_20137739/nccl_all_reduce_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_reduce_g4.txt"
   },
   {
    "collective": "all_reduce",
@@ -765,7 +765,7 @@
    "model_s": 0.0005855300166389351,
    "rel_err": 0.03837630856893215,
    "held_out": true,
-   "file": "run_20137739/nccl_all_reduce_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_reduce_g4.txt"
   },
   {
    "collective": "all_reduce",
@@ -775,7 +775,7 @@
    "model_s": 0.0011438400332778702,
    "rel_err": 0.1149733726597102,
    "held_out": false,
-   "file": "run_20137739/nccl_all_reduce_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_reduce_g4.txt"
   },
   {
    "collective": "all_reduce",
@@ -785,7 +785,7 @@
    "model_s": 0.0022604600665557407,
    "rel_err": 0.14541827966624465,
    "held_out": true,
-   "file": "run_20137739/nccl_all_reduce_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_reduce_g4.txt"
   },
   {
    "collective": "all_reduce",
@@ -795,7 +795,7 @@
    "model_s": 0.004493700133111481,
    "rel_err": 0.19941069962592128,
    "held_out": false,
-   "file": "run_20137739/nccl_all_reduce_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_reduce_g4.txt"
   },
   {
    "collective": "all_reduce",
@@ -805,7 +805,7 @@
    "model_s": 0.008960180266222962,
    "rel_err": 0.22628470120490474,
    "held_out": true,
-   "file": "run_20137739/nccl_all_reduce_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_reduce_g4.txt"
   },
   {
    "collective": "all_gather",
@@ -815,7 +815,7 @@
    "model_s": 1.3200324543610547e-05,
    "rel_err": 0.02566624270478224,
    "held_out": false,
-   "file": "run_20137739/nccl_all_gather_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_gather_g2.txt"
   },
   {
    "collective": "all_gather",
@@ -825,7 +825,7 @@
    "model_s": 1.3200649087221094e-05,
    "rel_err": 0.02172206557438816,
    "held_out": true,
-   "file": "run_20137739/nccl_all_gather_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_gather_g2.txt"
   },
   {
    "collective": "all_gather",
@@ -835,7 +835,7 @@
    "model_s": 1.320129817444219e-05,
    "rel_err": 0.07853743255246659,
    "held_out": false,
-   "file": "run_20137739/nccl_all_gather_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_gather_g2.txt"
   },
   {
    "collective": "all_gather",
@@ -845,7 +845,7 @@
    "model_s": 1.320259634888438e-05,
    "rel_err": 0.011693206811063561,
    "held_out": true,
-   "file": "run_20137739/nccl_all_gather_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_gather_g2.txt"
   },
   {
    "collective": "all_gather",
@@ -855,7 +855,7 @@
    "model_s": 1.3205192697768762e-05,
    "rel_err": 0.06579440659957725,
    "held_out": false,
-   "file": "run_20137739/nccl_all_gather_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_gather_g2.txt"
   },
   {
    "collective": "all_gather",
@@ -865,7 +865,7 @@
    "model_s": 1.3210385395537524e-05,
    "rel_err": 0.05430051041799877,
    "held_out": true,
-   "file": "run_20137739/nccl_all_gather_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_gather_g2.txt"
   },
   {
    "collective": "all_gather",
@@ -875,7 +875,7 @@
    "model_s": 1.3220770791075049e-05,
    "rel_err": 0.04760465856379148,
    "held_out": false,
-   "file": "run_20137739/nccl_all_gather_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_gather_g2.txt"
   },
   {
    "collective": "all_gather",
@@ -885,7 +885,7 @@
    "model_s": 1.32415415821501e-05,
    "rel_err": 0.0695914040508967,
    "held_out": true,
-   "file": "run_20137739/nccl_all_gather_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_gather_g2.txt"
   },
   {
    "collective": "all_gather",
@@ -895,7 +895,7 @@
    "model_s": 1.3283083164300202e-05,
    "rel_err": 0.05757031562899706,
    "held_out": false,
-   "file": "run_20137739/nccl_all_gather_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_gather_g2.txt"
   },
   {
    "collective": "all_gather",
@@ -905,7 +905,7 @@
    "model_s": 1.3366166328600404e-05,
    "rel_err": -0.0002867368286907368,
    "held_out": true,
-   "file": "run_20137739/nccl_all_gather_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_gather_g2.txt"
   },
   {
    "collective": "all_gather",
@@ -915,7 +915,7 @@
    "model_s": 1.353233265720081e-05,
    "rel_err": 0.01670418160787457,
    "held_out": false,
-   "file": "run_20137739/nccl_all_gather_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_gather_g2.txt"
   },
   {
    "collective": "all_gather",
@@ -925,7 +925,7 @@
    "model_s": 1.3864665314401622e-05,
    "rel_err": 0.003231933024719469,
    "held_out": true,
-   "file": "run_20137739/nccl_all_gather_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_gather_g2.txt"
   },
   {
    "collective": "all_gather",
@@ -935,7 +935,7 @@
    "model_s": 1.4529330628803245e-05,
    "rel_err": 0.001332228036061034,
    "held_out": false,
-   "file": "run_20137739/nccl_all_gather_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_gather_g2.txt"
   },
   {
    "collective": "all_gather",
@@ -945,7 +945,7 @@
    "model_s": 1.5858661257606488e-05,
    "rel_err": -0.05603206799961369,
    "held_out": true,
-   "file": "run_20137739/nccl_all_gather_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_gather_g2.txt"
   },
   {
    "collective": "all_gather",
@@ -955,7 +955,7 @@
    "model_s": 1.851732251521298e-05,
    "rel_err": -0.17333381628513478,
    "held_out": false,
-   "file": "run_20137739/nccl_all_gather_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_gather_g2.txt"
   },
   {
    "collective": "all_gather",
@@ -965,7 +965,7 @@
    "model_s": 2.3834645030425962e-05,
    "rel_err": -0.37865888867502706,
    "held_out": true,
-   "file": "run_20137739/nccl_all_gather_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_gather_g2.txt"
   },
   {
    "collective": "all_gather",
@@ -975,7 +975,7 @@
    "model_s": 3.446929006085192e-05,
    "rel_err": -0.2916298795550364,
    "held_out": false,
-   "file": "run_20137739/nccl_all_gather_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_gather_g2.txt"
   },
   {
    "collective": "all_gather",
@@ -985,7 +985,7 @@
    "model_s": 5.573858012170385e-05,
    "rel_err": -0.19149144006811936,
    "held_out": true,
-   "file": "run_20137739/nccl_all_gather_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_gather_g2.txt"
   },
   {
    "collective": "all_gather",
@@ -995,7 +995,7 @@
    "model_s": 9.82771602434077e-05,
    "rel_err": -0.11117698974941026,
    "held_out": false,
-   "file": "run_20137739/nccl_all_gather_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_gather_g2.txt"
   },
   {
    "collective": "all_gather",
@@ -1005,7 +1005,7 @@
    "model_s": 0.0001833543204868154,
    "rel_err": -0.06865281410669266,
    "held_out": true,
-   "file": "run_20137739/nccl_all_gather_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_gather_g2.txt"
   },
   {
    "collective": "all_gather",
@@ -1015,7 +1015,7 @@
    "model_s": 0.0003535086409736308,
    "rel_err": -0.0284220393743827,
    "held_out": false,
-   "file": "run_20137739/nccl_all_gather_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_gather_g2.txt"
   },
   {
    "collective": "all_gather",
@@ -1025,7 +1025,7 @@
    "model_s": 0.0006938172819472617,
    "rel_err": 0.004760520103777921,
    "held_out": true,
-   "file": "run_20137739/nccl_all_gather_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_gather_g2.txt"
   },
   {
    "collective": "all_gather",
@@ -1035,7 +1035,7 @@
    "model_s": 0.0013744345638945234,
    "rel_err": 0.04435554905895134,
    "held_out": false,
-   "file": "run_20137739/nccl_all_gather_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_gather_g2.txt"
   },
   {
    "collective": "all_gather",
@@ -1045,7 +1045,7 @@
    "model_s": 0.0027356691277890467,
    "rel_err": 0.11369041189913975,
    "held_out": true,
-   "file": "run_20137739/nccl_all_gather_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_gather_g2.txt"
   },
   {
    "collective": "all_gather",
@@ -1055,7 +1055,7 @@
    "model_s": 0.005458138255578093,
    "rel_err": 0.15247851680280688,
    "held_out": false,
-   "file": "run_20137739/nccl_all_gather_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_gather_g2.txt"
   },
   {
    "collective": "all_gather",
@@ -1065,7 +1065,7 @@
    "model_s": 0.010903076511156186,
    "rel_err": 0.17798635338437063,
    "held_out": true,
-   "file": "run_20137739/nccl_all_gather_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_gather_g2.txt"
   },
   {
    "collective": "all_gather",
@@ -1075,7 +1075,7 @@
    "model_s": 1.8850324543610547e-05,
    "rel_err": 0.03007237943227037,
    "held_out": true,
-   "file": "run_20147645/nccl_all_gather_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_all_gather_g3.txt"
   },
   {
    "collective": "all_gather",
@@ -1085,7 +1085,7 @@
    "model_s": 1.8850649087221096e-05,
    "rel_err": 0.0959679701872731,
    "held_out": true,
-   "file": "run_20147645/nccl_all_gather_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_all_gather_g3.txt"
   },
   {
    "collective": "all_gather",
@@ -1095,7 +1095,7 @@
    "model_s": 1.8851622718052738e-05,
    "rel_err": 0.09921998355992656,
    "held_out": true,
-   "file": "run_20147645/nccl_all_gather_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_all_gather_g3.txt"
   },
   {
    "collective": "all_gather",
@@ -1105,7 +1105,7 @@
    "model_s": 1.8853245436105478e-05,
    "rel_err": 0.09167605304606141,
    "held_out": true,
-   "file": "run_20147645/nccl_all_gather_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_all_gather_g3.txt"
   },
   {
    "collective": "all_gather",
@@ -1115,7 +1115,7 @@
    "model_s": 1.88568154158215e-05,
    "rel_err": 0.08935964273954378,
    "held_out": true,
-   "file": "run_20147645/nccl_all_gather_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_all_gather_g3.txt"
   },
   {
    "collective": "all_gather",
@@ -1125,7 +1125,7 @@
    "model_s": 1.8863630831643e-05,
    "rel_err": 0.10572279200720991,
    "held_out": true,
-   "file": "run_20147645/nccl_all_gather_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_all_gather_g3.txt"
   },
   {
    "collective": "all_gather",
@@ -1135,7 +1135,7 @@
    "model_s": 1.887758620689655e-05,
    "rel_err": 0.07319989806120253,
    "held_out": true,
-   "file": "run_20147645/nccl_all_gather_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_all_gather_g3.txt"
   },
   {
    "collective": "all_gather",
@@ -1145,7 +1145,7 @@
    "model_s": 1.8905172413793105e-05,
    "rel_err": 0.059706973867326596,
    "held_out": true,
-   "file": "run_20147645/nccl_all_gather_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_all_gather_g3.txt"
   },
   {
    "collective": "all_gather",
@@ -1155,7 +1155,7 @@
    "model_s": 1.8960669371196754e-05,
    "rel_err": 0.057482954333338165,
    "held_out": true,
-   "file": "run_20147645/nccl_all_gather_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_all_gather_g3.txt"
   },
   {
    "collective": "all_gather",
@@ -1165,7 +1165,7 @@
    "model_s": 1.907133874239351e-05,
    "rel_err": 0.03479862953844348,
    "held_out": true,
-   "file": "run_20147645/nccl_all_gather_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_all_gather_g3.txt"
   },
   {
    "collective": "all_gather",
@@ -1175,7 +1175,7 @@
    "model_s": 1.9293002028397568e-05,
    "rel_err": 0.0069416507514388215,
    "held_out": true,
-   "file": "run_20147645/nccl_all_gather_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_all_gather_g3.txt"
   },
   {
    "collective": "all_gather",
@@ -1185,7 +1185,7 @@
    "model_s": 1.973600405679513e-05,
    "rel_err": -0.0017195722410150438,
    "held_out": true,
-   "file": "run_20147645/nccl_all_gather_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_all_gather_g3.txt"
   },
   {
    "collective": "all_gather",
@@ -1195,7 +1195,7 @@
    "model_s": 2.062233265720081e-05,
    "rel_err": -0.0023061123753841395,
    "held_out": true,
-   "file": "run_20147645/nccl_all_gather_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_all_gather_g3.txt"
   },
   {
    "collective": "all_gather",
@@ -1205,7 +1205,7 @@
    "model_s": 2.2394665314401623e-05,
    "rel_err": 0.03248802740440859,
    "held_out": true,
-   "file": "run_20147645/nccl_all_gather_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_all_gather_g3.txt"
   },
   {
    "collective": "all_gather",
@@ -1215,7 +1215,7 @@
    "model_s": 2.5939655172413796e-05,
    "rel_err": -0.20062695924764884,
    "held_out": true,
-   "file": "run_20147645/nccl_all_gather_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_all_gather_g3.txt"
   },
   {
    "collective": "all_gather",
@@ -1225,7 +1225,7 @@
    "model_s": 3.302931034482759e-05,
    "rel_err": -0.41008554483251314,
    "held_out": true,
-   "file": "run_20147645/nccl_all_gather_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_all_gather_g3.txt"
   },
   {
    "collective": "all_gather",
@@ -1235,7 +1235,7 @@
    "model_s": 4.720894523326572e-05,
    "rel_err": -0.26431439561686587,
    "held_out": true,
-   "file": "run_20147645/nccl_all_gather_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_all_gather_g3.txt"
   },
   {
    "collective": "all_gather",
@@ -1245,7 +1245,7 @@
    "model_s": 7.556789046653145e-05,
    "rel_err": -0.18840199262666257,
    "held_out": true,
-   "file": "run_20147645/nccl_all_gather_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_all_gather_g3.txt"
   },
   {
    "collective": "all_gather",
@@ -1255,7 +1255,7 @@
    "model_s": 0.00013228610547667344,
    "rel_err": -0.06656713606637421,
    "held_out": true,
-   "file": "run_20147645/nccl_all_gather_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_all_gather_g3.txt"
   },
   {
    "collective": "all_gather",
@@ -1265,7 +1265,7 @@
    "model_s": 0.0002457222109533469,
    "rel_err": 0.03401031372389718,
    "held_out": true,
-   "file": "run_20147645/nccl_all_gather_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_all_gather_g3.txt"
   },
   {
    "collective": "all_gather",
@@ -1275,7 +1275,7 @@
    "model_s": 0.00047259474645030425,
    "rel_err": 0.09230052801346145,
    "held_out": true,
-   "file": "run_20147645/nccl_all_gather_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_all_gather_g3.txt"
   },
   {
    "collective": "all_gather",
@@ -1285,7 +1285,7 @@
    "model_s": 0.0009263394929006085,
    "rel_err": 0.12267245115935688,
    "held_out": true,
-   "file": "run_20147645/nccl_all_gather_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_all_gather_g3.txt"
   },
   {
    "collective": "all_gather",
@@ -1295,7 +1295,7 @@
    "model_s": 0.0018338293103448275,
    "rel_err": 0.1758406442365159,
    "held_out": true,
-   "file": "run_20147645/nccl_all_gather_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_all_gather_g3.txt"
   },
   {
    "collective": "all_gather",
@@ -1305,7 +1305,7 @@
    "model_s": 0.003648808620689655,
    "rel_err": 0.219741738378469,
    "held_out": true,
-   "file": "run_20147645/nccl_all_gather_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_all_gather_g3.txt"
   },
   {
    "collective": "all_gather",
@@ -1315,7 +1315,7 @@
    "model_s": 0.007278767565922921,
    "rel_err": 0.2730860363455756,
    "held_out": true,
-   "file": "run_20147645/nccl_all_gather_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_all_gather_g3.txt"
   },
   {
    "collective": "all_gather",
@@ -1325,7 +1325,7 @@
    "model_s": 2.4500324543610545e-05,
    "rel_err": 0.06153919166423516,
    "held_out": false,
-   "file": "run_20137739/nccl_all_gather_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_gather_g4.txt"
   },
   {
    "collective": "all_gather",
@@ -1335,7 +1335,7 @@
    "model_s": 2.4500649087221095e-05,
    "rel_err": 0.0952458241940588,
    "held_out": true,
-   "file": "run_20137739/nccl_all_gather_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_gather_g4.txt"
   },
   {
    "collective": "all_gather",
@@ -1345,7 +1345,7 @@
    "model_s": 2.450129817444219e-05,
    "rel_err": 0.10765362452270288,
    "held_out": false,
-   "file": "run_20137739/nccl_all_gather_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_gather_g4.txt"
   },
   {
    "collective": "all_gather",
@@ -1355,7 +1355,7 @@
    "model_s": 2.450259634888438e-05,
    "rel_err": 0.09533287210032992,
    "held_out": true,
-   "file": "run_20137739/nccl_all_gather_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_gather_g4.txt"
   },
   {
    "collective": "all_gather",
@@ -1365,7 +1365,7 @@
    "model_s": 2.4505192697768763e-05,
    "rel_err": 0.08095247894877633,
    "held_out": false,
-   "file": "run_20137739/nccl_all_gather_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_gather_g4.txt"
   },
   {
    "collective": "all_gather",
@@ -1375,7 +1375,7 @@
    "model_s": 2.4510385395537526e-05,
    "rel_err": 0.08453032723617371,
    "held_out": true,
-   "file": "run_20137739/nccl_all_gather_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_gather_g4.txt"
   },
   {
    "collective": "all_gather",
@@ -1385,7 +1385,7 @@
    "model_s": 2.452077079107505e-05,
    "rel_err": 0.11104534621998408,
    "held_out": false,
-   "file": "run_20137739/nccl_all_gather_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_gather_g4.txt"
   },
   {
    "collective": "all_gather",
@@ -1395,7 +1395,7 @@
    "model_s": 2.45415415821501e-05,
    "rel_err": 0.07308883175120684,
    "held_out": true,
-   "file": "run_20137739/nccl_all_gather_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_gather_g4.txt"
   },
   {
    "collective": "all_gather",
@@ -1405,7 +1405,7 @@
    "model_s": 2.4583083164300203e-05,
    "rel_err": 0.05642815489042552,
    "held_out": false,
-   "file": "run_20137739/nccl_all_gather_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_gather_g4.txt"
   },
   {
    "collective": "all_gather",
@@ -1415,7 +1415,7 @@
    "model_s": 2.4666166328600406e-05,
    "rel_err": -0.01571562934555437,
    "held_out": true,
-   "file": "run_20137739/nccl_all_gather_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_gather_g4.txt"
   },
   {
    "collective": "all_gather",
@@ -1425,7 +1425,7 @@
    "model_s": 2.483233265720081e-05,
    "rel_err": -0.025800994225154583,
    "held_out": false,
-   "file": "run_20137739/nccl_all_gather_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_gather_g4.txt"
   },
   {
    "collective": "all_gather",
@@ -1435,7 +1435,7 @@
    "model_s": 2.5164665314401622e-05,
    "rel_err": -0.04207593017123623,
    "held_out": true,
-   "file": "run_20137739/nccl_all_gather_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_gather_g4.txt"
   },
   {
    "collective": "all_gather",
@@ -1445,7 +1445,7 @@
    "model_s": 2.5829330628803245e-05,
    "rel_err": -0.10563259595556618,
    "held_out": false,
-   "file": "run_20137739/nccl_all_gather_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_gather_g4.txt"
   },
   {
    "collective": "all_gather",
@@ -1455,7 +1455,7 @@
    "model_s": 2.7158661257606492e-05,
    "rel_err": -0.048400096089471156,
    "held_out": true,
-   "file": "run_20137739/nccl_all_gather_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_gather_g4.txt"
   },
   {
    "collective": "all_gather",
@@ -1465,7 +1465,7 @@
    "model_s": 2.981732251521298e-05,
    "rel_err": 0.02960367801149788,
    "held_out": false,
-   "file": "run_20137739/nccl_all_gather_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_gather_g4.txt"
   },
   {
    "collective": "all_gather",
@@ -1475,7 +1475,7 @@
    "model_s": 3.513464503042596e-05,
    "rel_err": -0.4460005513966262,
    "held_out": true,
-   "file": "run_20137739/nccl_all_gather_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_gather_g4.txt"
   },
   {
    "collective": "all_gather",
@@ -1485,7 +1485,7 @@
    "model_s": 4.5769290060851926e-05,
    "rel_err": -0.4009255227637183,
    "held_out": false,
-   "file": "run_20137739/nccl_all_gather_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_gather_g4.txt"
   },
   {
    "collective": "all_gather",
@@ -1495,7 +1495,7 @@
    "model_s": 6.703858012170385e-05,
    "rel_err": -0.24743399055114668,
    "held_out": true,
-   "file": "run_20137739/nccl_all_gather_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_gather_g4.txt"
   },
   {
    "collective": "all_gather",
@@ -1505,7 +1505,7 @@
    "model_s": 0.0001095771602434077,
    "rel_err": -0.11624195303324691,
    "held_out": false,
-   "file": "run_20137739/nccl_all_gather_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_gather_g4.txt"
   },
   {
    "collective": "all_gather",
@@ -1515,7 +1515,7 @@
    "model_s": 0.00019465432048681541,
    "rel_err": 0.03210138116020911,
    "held_out": true,
-   "file": "run_20137739/nccl_all_gather_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_gather_g4.txt"
   },
   {
    "collective": "all_gather",
@@ -1525,7 +1525,7 @@
    "model_s": 0.00036480864097363083,
    "rel_err": 0.09384618444313775,
    "held_out": false,
-   "file": "run_20137739/nccl_all_gather_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_gather_g4.txt"
   },
   {
    "collective": "all_gather",
@@ -1535,7 +1535,7 @@
    "model_s": 0.0007051172819472617,
    "rel_err": 0.17841647494361523,
    "held_out": true,
-   "file": "run_20137739/nccl_all_gather_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_gather_g4.txt"
   },
   {
    "collective": "all_gather",
@@ -1545,7 +1545,7 @@
    "model_s": 0.0013857345638945233,
    "rel_err": 0.21410822518269734,
    "held_out": false,
-   "file": "run_20137739/nccl_all_gather_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_gather_g4.txt"
   },
   {
    "collective": "all_gather",
@@ -1555,7 +1555,7 @@
    "model_s": 0.002746969127789047,
    "rel_err": 0.25830556408591887,
    "held_out": true,
-   "file": "run_20137739/nccl_all_gather_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_gather_g4.txt"
   },
   {
    "collective": "all_gather",
@@ -1565,7 +1565,7 @@
    "model_s": 0.0054694382555780935,
    "rel_err": 0.316766117735819,
    "held_out": false,
-   "file": "run_20137739/nccl_all_gather_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_all_gather_g4.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -1575,7 +1575,7 @@
    "model_s": 1.3380288288288287e-05,
    "rel_err": 0.04451899205997556,
    "held_out": false,
-   "file": "run_20137739/nccl_reduce_scatter_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_reduce_scatter_g2.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -1585,7 +1585,7 @@
    "model_s": 1.3380576576576575e-05,
    "rel_err": 0.09497353327140545,
    "held_out": true,
-   "file": "run_20137739/nccl_reduce_scatter_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_reduce_scatter_g2.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -1595,7 +1595,7 @@
    "model_s": 1.3381153153153152e-05,
    "rel_err": 0.09144805490645624,
    "held_out": false,
-   "file": "run_20137739/nccl_reduce_scatter_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_reduce_scatter_g2.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -1605,7 +1605,7 @@
    "model_s": 1.3382306306306304e-05,
    "rel_err": 0.06547024731738094,
    "held_out": true,
-   "file": "run_20137739/nccl_reduce_scatter_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_reduce_scatter_g2.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -1615,7 +1615,7 @@
    "model_s": 1.3384612612612612e-05,
    "rel_err": 0.07766607186897034,
    "held_out": false,
-   "file": "run_20137739/nccl_reduce_scatter_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_reduce_scatter_g2.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -1625,7 +1625,7 @@
    "model_s": 1.3389225225225224e-05,
    "rel_err": 0.060952870461586706,
    "held_out": true,
-   "file": "run_20137739/nccl_reduce_scatter_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_reduce_scatter_g2.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -1635,7 +1635,7 @@
    "model_s": 1.339845045045045e-05,
    "rel_err": 0.06760561358170913,
    "held_out": false,
-   "file": "run_20137739/nccl_reduce_scatter_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_reduce_scatter_g2.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -1645,7 +1645,7 @@
    "model_s": 1.34169009009009e-05,
    "rel_err": 0.08200813716942745,
    "held_out": true,
-   "file": "run_20137739/nccl_reduce_scatter_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_reduce_scatter_g2.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -1655,7 +1655,7 @@
    "model_s": 1.34538018018018e-05,
    "rel_err": 0.021549111754123107,
    "held_out": false,
-   "file": "run_20137739/nccl_reduce_scatter_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_reduce_scatter_g2.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -1665,7 +1665,7 @@
    "model_s": 1.3527603603603602e-05,
    "rel_err": 0.027933404529149053,
    "held_out": true,
-   "file": "run_20137739/nccl_reduce_scatter_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_reduce_scatter_g2.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -1675,7 +1675,7 @@
    "model_s": 1.3675207207207207e-05,
    "rel_err": 0.02666720774828879,
    "held_out": false,
-   "file": "run_20137739/nccl_reduce_scatter_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_reduce_scatter_g2.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -1685,7 +1685,7 @@
    "model_s": 1.3970414414414413e-05,
    "rel_err": 0.012348870609740104,
    "held_out": true,
-   "file": "run_20137739/nccl_reduce_scatter_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_reduce_scatter_g2.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -1695,7 +1695,7 @@
    "model_s": 1.4560828828828828e-05,
    "rel_err": 0.005582101438454945,
    "held_out": false,
-   "file": "run_20137739/nccl_reduce_scatter_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_reduce_scatter_g2.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -1705,7 +1705,7 @@
    "model_s": 1.5741657657657655e-05,
    "rel_err": -0.037207482712070084,
    "held_out": true,
-   "file": "run_20137739/nccl_reduce_scatter_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_reduce_scatter_g2.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -1715,7 +1715,7 @@
    "model_s": 1.8103315315315314e-05,
    "rel_err": -0.22569224485392148,
    "held_out": false,
-   "file": "run_20137739/nccl_reduce_scatter_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_reduce_scatter_g2.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -1725,7 +1725,7 @@
    "model_s": 2.282663063063063e-05,
    "rel_err": -0.39755527498995435,
    "held_out": true,
-   "file": "run_20137739/nccl_reduce_scatter_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_reduce_scatter_g2.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -1735,7 +1735,7 @@
    "model_s": 3.2273261261261256e-05,
    "rel_err": -0.25876754108265376,
    "held_out": false,
-   "file": "run_20137739/nccl_reduce_scatter_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_reduce_scatter_g2.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -1745,7 +1745,7 @@
    "model_s": 5.1166522522522515e-05,
    "rel_err": -0.1669403692197572,
    "held_out": true,
-   "file": "run_20137739/nccl_reduce_scatter_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_reduce_scatter_g2.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -1755,7 +1755,7 @@
    "model_s": 8.895304504504503e-05,
    "rel_err": -0.07906568956367077,
    "held_out": false,
-   "file": "run_20137739/nccl_reduce_scatter_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_reduce_scatter_g2.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -1765,7 +1765,7 @@
    "model_s": 0.00016452609009009008,
    "rel_err": -0.021551649776449078,
    "held_out": true,
-   "file": "run_20137739/nccl_reduce_scatter_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_reduce_scatter_g2.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -1775,7 +1775,7 @@
    "model_s": 0.00031567218018018015,
    "rel_err": 0.017017881311189864,
    "held_out": false,
-   "file": "run_20137739/nccl_reduce_scatter_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_reduce_scatter_g2.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -1785,7 +1785,7 @@
    "model_s": 0.0006179643603603603,
    "rel_err": 0.04426442766676297,
    "held_out": true,
-   "file": "run_20137739/nccl_reduce_scatter_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_reduce_scatter_g2.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -1795,7 +1795,7 @@
    "model_s": 0.0012225487207207205,
    "rel_err": 0.06815726905195163,
    "held_out": false,
-   "file": "run_20137739/nccl_reduce_scatter_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_reduce_scatter_g2.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -1805,7 +1805,7 @@
    "model_s": 0.002431717441441441,
    "rel_err": 0.09948385236694146,
    "held_out": true,
-   "file": "run_20137739/nccl_reduce_scatter_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_reduce_scatter_g2.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -1815,7 +1815,7 @@
    "model_s": 0.004850054882882883,
    "rel_err": 0.13682131548260057,
    "held_out": false,
-   "file": "run_20137739/nccl_reduce_scatter_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_reduce_scatter_g2.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -1825,7 +1825,7 @@
    "model_s": 0.009686729765765765,
    "rel_err": 0.1515493824548486,
    "held_out": true,
-   "file": "run_20137739/nccl_reduce_scatter_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_reduce_scatter_g2.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -1835,7 +1835,7 @@
    "model_s": 1.9060288288288285e-05,
    "rel_err": 0.1264945796860688,
    "held_out": true,
-   "file": "run_20147645/nccl_reduce_scatter_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_reduce_scatter_g3.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -1845,7 +1845,7 @@
    "model_s": 1.9060576576576573e-05,
    "rel_err": 0.14753621773489312,
    "held_out": true,
-   "file": "run_20147645/nccl_reduce_scatter_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_reduce_scatter_g3.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -1855,7 +1855,7 @@
    "model_s": 1.9061441441441438e-05,
    "rel_err": 0.1766321877432988,
    "held_out": true,
-   "file": "run_20147645/nccl_reduce_scatter_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_reduce_scatter_g3.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -1865,7 +1865,7 @@
    "model_s": 1.906288288288288e-05,
    "rel_err": 0.09242881850331708,
    "held_out": true,
-   "file": "run_20147645/nccl_reduce_scatter_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_reduce_scatter_g3.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -1875,7 +1875,7 @@
    "model_s": 1.9066054054054052e-05,
    "rel_err": 0.02066670524914649,
    "held_out": true,
-   "file": "run_20147645/nccl_reduce_scatter_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_reduce_scatter_g3.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -1885,7 +1885,7 @@
    "model_s": 1.9072108108108104e-05,
    "rel_err": 0.12652735428872441,
    "held_out": true,
-   "file": "run_20147645/nccl_reduce_scatter_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_reduce_scatter_g3.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -1895,7 +1895,7 @@
    "model_s": 1.9084504504504503e-05,
    "rel_err": 0.09366787991429826,
    "held_out": true,
-   "file": "run_20147645/nccl_reduce_scatter_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_reduce_scatter_g3.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -1905,7 +1905,7 @@
    "model_s": 1.9109009009009006e-05,
    "rel_err": 0.0808263014145365,
    "held_out": true,
-   "file": "run_20147645/nccl_reduce_scatter_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_reduce_scatter_g3.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -1915,7 +1915,7 @@
    "model_s": 1.9158306306306303e-05,
    "rel_err": 0.0744983907070278,
    "held_out": true,
-   "file": "run_20147645/nccl_reduce_scatter_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_reduce_scatter_g3.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -1925,7 +1925,7 @@
    "model_s": 1.925661261261261e-05,
    "rel_err": 0.07219446618110292,
    "held_out": true,
-   "file": "run_20147645/nccl_reduce_scatter_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_reduce_scatter_g3.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -1935,7 +1935,7 @@
    "model_s": 1.945351351351351e-05,
    "rel_err": 0.027112645908844213,
    "held_out": true,
-   "file": "run_20147645/nccl_reduce_scatter_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_reduce_scatter_g3.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -1945,7 +1945,7 @@
    "model_s": 1.9847027027027024e-05,
    "rel_err": -0.005659968585820407,
    "held_out": true,
-   "file": "run_20147645/nccl_reduce_scatter_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_reduce_scatter_g3.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -1955,7 +1955,7 @@
    "model_s": 2.063434234234234e-05,
    "rel_err": 0.019987263585879322,
    "held_out": true,
-   "file": "run_20147645/nccl_reduce_scatter_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_reduce_scatter_g3.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -1965,7 +1965,7 @@
    "model_s": 2.2208684684684683e-05,
    "rel_err": 0.0749605365287842,
    "held_out": true,
-   "file": "run_20147645/nccl_reduce_scatter_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_reduce_scatter_g3.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -1975,7 +1975,7 @@
    "model_s": 2.5357657657657653e-05,
    "rel_err": -0.004019730649738706,
    "held_out": true,
-   "file": "run_20147645/nccl_reduce_scatter_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_reduce_scatter_g3.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -1985,7 +1985,7 @@
    "model_s": 3.165531531531531e-05,
    "rel_err": -0.38245580734851126,
    "held_out": true,
-   "file": "run_20147645/nccl_reduce_scatter_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_reduce_scatter_g3.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -1995,7 +1995,7 @@
    "model_s": 4.425091891891891e-05,
    "rel_err": -0.23388298270569752,
    "held_out": true,
-   "file": "run_20147645/nccl_reduce_scatter_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_reduce_scatter_g3.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -2005,7 +2005,7 @@
    "model_s": 6.944183783783782e-05,
    "rel_err": -0.1686599085617404,
    "held_out": true,
-   "file": "run_20147645/nccl_reduce_scatter_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_reduce_scatter_g3.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -2015,7 +2015,7 @@
    "model_s": 0.00011982396396396394,
    "rel_err": -0.05359794673434992,
    "held_out": true,
-   "file": "run_20147645/nccl_reduce_scatter_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_reduce_scatter_g3.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -2025,7 +2025,7 @@
    "model_s": 0.0002205879279279279,
    "rel_err": 0.02299275577576365,
    "held_out": true,
-   "file": "run_20147645/nccl_reduce_scatter_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_reduce_scatter_g3.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -2035,7 +2035,7 @@
    "model_s": 0.0004221161441441441,
    "rel_err": 0.09543816926388149,
    "held_out": true,
-   "file": "run_20147645/nccl_reduce_scatter_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_reduce_scatter_g3.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -2045,7 +2045,7 @@
    "model_s": 0.0008251722882882882,
    "rel_err": 0.12831729627977562,
    "held_out": true,
-   "file": "run_20147645/nccl_reduce_scatter_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_reduce_scatter_g3.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -2055,7 +2055,7 @@
    "model_s": 0.0016312848648648646,
    "rel_err": 0.1636906770233446,
    "held_out": true,
-   "file": "run_20147645/nccl_reduce_scatter_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_reduce_scatter_g3.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -2065,7 +2065,7 @@
    "model_s": 0.0032435097297297292,
    "rel_err": 0.19217753402840843,
    "held_out": true,
-   "file": "run_20147645/nccl_reduce_scatter_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_reduce_scatter_g3.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -2075,7 +2075,7 @@
    "model_s": 0.006467959747747746,
    "rel_err": 0.24119133381840396,
    "held_out": true,
-   "file": "run_20147645/nccl_reduce_scatter_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_reduce_scatter_g3.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -2085,7 +2085,7 @@
    "model_s": 2.4740288288288285e-05,
    "rel_err": 0.042574306291120356,
    "held_out": false,
-   "file": "run_20137739/nccl_reduce_scatter_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_reduce_scatter_g4.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -2095,7 +2095,7 @@
    "model_s": 2.4740576576576573e-05,
    "rel_err": 0.11494261273441064,
    "held_out": true,
-   "file": "run_20137739/nccl_reduce_scatter_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_reduce_scatter_g4.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -2105,7 +2105,7 @@
    "model_s": 2.474115315315315e-05,
    "rel_err": 0.09280711807213549,
    "held_out": false,
-   "file": "run_20137739/nccl_reduce_scatter_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_reduce_scatter_g4.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -2115,7 +2115,7 @@
    "model_s": 2.4742306306306302e-05,
    "rel_err": 0.10063640152608122,
    "held_out": true,
-   "file": "run_20137739/nccl_reduce_scatter_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_reduce_scatter_g4.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -2125,7 +2125,7 @@
    "model_s": 2.4744612612612608e-05,
    "rel_err": 0.08815358894514569,
    "held_out": false,
-   "file": "run_20137739/nccl_reduce_scatter_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_reduce_scatter_g4.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -2135,7 +2135,7 @@
    "model_s": 2.4749225225225222e-05,
    "rel_err": 0.0869224956181478,
    "held_out": true,
-   "file": "run_20137739/nccl_reduce_scatter_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_reduce_scatter_g4.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -2145,7 +2145,7 @@
    "model_s": 2.4758450450450448e-05,
    "rel_err": 0.08637342915535107,
    "held_out": false,
-   "file": "run_20137739/nccl_reduce_scatter_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_reduce_scatter_g4.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -2155,7 +2155,7 @@
    "model_s": 2.47769009009009e-05,
    "rel_err": 0.07819412101396428,
    "held_out": true,
-   "file": "run_20137739/nccl_reduce_scatter_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_reduce_scatter_g4.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -2165,7 +2165,7 @@
    "model_s": 2.48138018018018e-05,
    "rel_err": 0.05098694628554856,
    "held_out": false,
-   "file": "run_20137739/nccl_reduce_scatter_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_reduce_scatter_g4.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -2175,7 +2175,7 @@
    "model_s": 2.48876036036036e-05,
    "rel_err": 0.04263106843751996,
    "held_out": true,
-   "file": "run_20137739/nccl_reduce_scatter_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_reduce_scatter_g4.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -2185,7 +2185,7 @@
    "model_s": 2.5035207207207203e-05,
    "rel_err": 0.0002080386419178737,
    "held_out": false,
-   "file": "run_20137739/nccl_reduce_scatter_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_reduce_scatter_g4.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -2195,7 +2195,7 @@
    "model_s": 2.5330414414414412e-05,
    "rel_err": -0.029486037761899953,
    "held_out": true,
-   "file": "run_20137739/nccl_reduce_scatter_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_reduce_scatter_g4.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -2205,7 +2205,7 @@
    "model_s": 2.5920828828828824e-05,
    "rel_err": -0.05121417171197562,
    "held_out": false,
-   "file": "run_20137739/nccl_reduce_scatter_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_reduce_scatter_g4.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -2215,7 +2215,7 @@
    "model_s": 2.7101657657657655e-05,
    "rel_err": -0.049398188086367756,
    "held_out": true,
-   "file": "run_20137739/nccl_reduce_scatter_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_reduce_scatter_g4.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -2225,7 +2225,7 @@
    "model_s": 2.9463315315315313e-05,
    "rel_err": 0.013878710093438329,
    "held_out": false,
-   "file": "run_20137739/nccl_reduce_scatter_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_reduce_scatter_g4.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -2235,7 +2235,7 @@
    "model_s": 3.418663063063063e-05,
    "rel_err": -0.42946210563032994,
    "held_out": true,
-   "file": "run_20137739/nccl_reduce_scatter_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_reduce_scatter_g4.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -2245,7 +2245,7 @@
    "model_s": 4.363326126126126e-05,
    "rel_err": -0.3943189719425144,
    "held_out": false,
-   "file": "run_20137739/nccl_reduce_scatter_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_reduce_scatter_g4.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -2255,7 +2255,7 @@
    "model_s": 6.252652252252251e-05,
    "rel_err": -0.229304541815327,
    "held_out": true,
-   "file": "run_20137739/nccl_reduce_scatter_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_reduce_scatter_g4.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -2265,7 +2265,7 @@
    "model_s": 0.00010031304504504505,
    "rel_err": -0.1350086656458993,
    "held_out": false,
-   "file": "run_20137739/nccl_reduce_scatter_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_reduce_scatter_g4.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -2275,7 +2275,7 @@
    "model_s": 0.0001758860900900901,
    "rel_err": 0.0016292146360485926,
    "held_out": true,
-   "file": "run_20137739/nccl_reduce_scatter_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_reduce_scatter_g4.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -2285,7 +2285,7 @@
    "model_s": 0.0003270321801801802,
    "rel_err": 0.05497654821181386,
    "held_out": false,
-   "file": "run_20137739/nccl_reduce_scatter_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_reduce_scatter_g4.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -2295,7 +2295,7 @@
    "model_s": 0.0006293243603603604,
    "rel_err": 0.14410129869534316,
    "held_out": true,
-   "file": "run_20137739/nccl_reduce_scatter_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_reduce_scatter_g4.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -2305,7 +2305,7 @@
    "model_s": 0.0012339087207207209,
    "rel_err": 0.170213974109918,
    "held_out": false,
-   "file": "run_20137739/nccl_reduce_scatter_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_reduce_scatter_g4.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -2315,7 +2315,7 @@
    "model_s": 0.0024430774414414417,
    "rel_err": 0.2027458173250174,
    "held_out": true,
-   "file": "run_20137739/nccl_reduce_scatter_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_reduce_scatter_g4.txt"
   },
   {
    "collective": "reduce_scatter",
@@ -2325,7 +2325,7 @@
    "model_s": 0.004861414882882883,
    "rel_err": 0.24983992896056506,
    "held_out": false,
-   "file": "run_20137739/nccl_reduce_scatter_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_reduce_scatter_g4.txt"
   },
   {
    "collective": "all_to_all",
@@ -2335,7 +2335,7 @@
    "model_s": 1.4370288288288288e-05,
    "rel_err": 0.11311295803937171,
    "held_out": false,
-   "file": "run_20137739/nccl_alltoall_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_alltoall_g2.txt"
   },
   {
    "collective": "all_to_all",
@@ -2345,7 +2345,7 @@
    "model_s": 1.4370576576576576e-05,
    "rel_err": 0.1387144672406162,
    "held_out": true,
-   "file": "run_20137739/nccl_alltoall_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_alltoall_g2.txt"
   },
   {
    "collective": "all_to_all",
@@ -2355,7 +2355,7 @@
    "model_s": 1.4371153153153152e-05,
    "rel_err": 0.15896396396396395,
    "held_out": false,
-   "file": "run_20137739/nccl_alltoall_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_alltoall_g2.txt"
   },
   {
    "collective": "all_to_all",
@@ -2365,7 +2365,7 @@
    "model_s": 1.4372306306306305e-05,
    "rel_err": 0.11672931672931686,
    "held_out": true,
-   "file": "run_20137739/nccl_alltoall_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_alltoall_g2.txt"
   },
   {
    "collective": "all_to_all",
@@ -2375,7 +2375,7 @@
    "model_s": 1.4374612612612612e-05,
    "rel_err": 0.1463008463008464,
    "held_out": false,
-   "file": "run_20137739/nccl_alltoall_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_alltoall_g2.txt"
   },
   {
    "collective": "all_to_all",
@@ -2385,7 +2385,7 @@
    "model_s": 1.4379225225225225e-05,
    "rel_err": 0.14850041735025776,
    "held_out": true,
-   "file": "run_20137739/nccl_alltoall_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_alltoall_g2.txt"
   },
   {
    "collective": "all_to_all",
@@ -2395,7 +2395,7 @@
    "model_s": 1.438845045045045e-05,
    "rel_err": 0.16694650855234805,
    "held_out": false,
-   "file": "run_20137739/nccl_alltoall_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_alltoall_g2.txt"
   },
   {
    "collective": "all_to_all",
@@ -2405,7 +2405,7 @@
    "model_s": 1.4406900900900901e-05,
    "rel_err": 0.1656068690049275,
    "held_out": true,
-   "file": "run_20137739/nccl_alltoall_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_alltoall_g2.txt"
   },
   {
    "collective": "all_to_all",
@@ -2415,7 +2415,7 @@
    "model_s": 1.4443801801801801e-05,
    "rel_err": 0.14361059396688836,
    "held_out": false,
-   "file": "run_20137739/nccl_alltoall_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_alltoall_g2.txt"
   },
   {
    "collective": "all_to_all",
@@ -2425,7 +2425,7 @@
    "model_s": 1.4517603603603603e-05,
    "rel_err": 0.1440191965014661,
    "held_out": true,
-   "file": "run_20137739/nccl_alltoall_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_alltoall_g2.txt"
   },
   {
    "collective": "all_to_all",
@@ -2435,7 +2435,7 @@
    "model_s": 1.4665207207207207e-05,
    "rel_err": 0.03494757990170827,
    "held_out": false,
-   "file": "run_20137739/nccl_alltoall_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_alltoall_g2.txt"
   },
   {
    "collective": "all_to_all",
@@ -2445,7 +2445,7 @@
    "model_s": 1.4960414414414413e-05,
    "rel_err": -0.22243168324249407,
    "held_out": true,
-   "file": "run_20137739/nccl_alltoall_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_alltoall_g2.txt"
   },
   {
    "collective": "all_to_all",
@@ -2455,7 +2455,7 @@
    "model_s": 1.5550828828828827e-05,
    "rel_err": -0.29153399413080505,
    "held_out": false,
-   "file": "run_20137739/nccl_alltoall_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_alltoall_g2.txt"
   },
   {
    "collective": "all_to_all",
@@ -2465,7 +2465,7 @@
    "model_s": 1.6731657657657658e-05,
    "rel_err": -0.30371795015989766,
    "held_out": true,
-   "file": "run_20137739/nccl_alltoall_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_alltoall_g2.txt"
   },
   {
    "collective": "all_to_all",
@@ -2475,7 +2475,7 @@
    "model_s": 1.9093315315315316e-05,
    "rel_err": -0.25764714948229717,
    "held_out": false,
-   "file": "run_20137739/nccl_alltoall_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_alltoall_g2.txt"
   },
   {
    "collective": "all_to_all",
@@ -2485,7 +2485,7 @@
    "model_s": 2.381663063063063e-05,
    "rel_err": -0.2738832124807734,
    "held_out": true,
-   "file": "run_20137739/nccl_alltoall_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_alltoall_g2.txt"
   },
   {
    "collective": "all_to_all",
@@ -2495,7 +2495,7 @@
    "model_s": 3.326326126126126e-05,
    "rel_err": -0.2948216819745334,
    "held_out": false,
-   "file": "run_20137739/nccl_alltoall_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_alltoall_g2.txt"
   },
   {
    "collective": "all_to_all",
@@ -2505,7 +2505,7 @@
    "model_s": 5.215652252252252e-05,
    "rel_err": -0.2685945516404078,
    "held_out": true,
-   "file": "run_20137739/nccl_alltoall_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_alltoall_g2.txt"
   },
   {
    "collective": "all_to_all",
@@ -2515,7 +2515,7 @@
    "model_s": 8.994304504504503e-05,
    "rel_err": -0.12250687760931667,
    "held_out": false,
-   "file": "run_20137739/nccl_alltoall_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_alltoall_g2.txt"
   },
   {
    "collective": "all_to_all",
@@ -2525,7 +2525,7 @@
    "model_s": 0.00016551609009009006,
    "rel_err": -0.0976115467773957,
    "held_out": true,
-   "file": "run_20137739/nccl_alltoall_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_alltoall_g2.txt"
   },
   {
    "collective": "all_to_all",
@@ -2535,7 +2535,7 @@
    "model_s": 0.00031666218018018013,
    "rel_err": -0.0483480685794736,
    "held_out": false,
-   "file": "run_20137739/nccl_alltoall_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_alltoall_g2.txt"
   },
   {
    "collective": "all_to_all",
@@ -2545,7 +2545,7 @@
    "model_s": 0.0006189543603603603,
    "rel_err": -0.008451435592073064,
    "held_out": true,
-   "file": "run_20137739/nccl_alltoall_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_alltoall_g2.txt"
   },
   {
    "collective": "all_to_all",
@@ -2555,7 +2555,7 @@
    "model_s": 0.0012235387207207207,
    "rel_err": 0.02278623793820911,
    "held_out": false,
-   "file": "run_20137739/nccl_alltoall_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_alltoall_g2.txt"
   },
   {
    "collective": "all_to_all",
@@ -2565,7 +2565,7 @@
    "model_s": 0.0024327074414414412,
    "rel_err": 0.16479968659215194,
    "held_out": true,
-   "file": "run_20137739/nccl_alltoall_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_alltoall_g2.txt"
   },
   {
    "collective": "all_to_all",
@@ -2575,7 +2575,7 @@
    "model_s": 0.004851044882882882,
    "rel_err": 0.18069933040361064,
    "held_out": false,
-   "file": "run_20137739/nccl_alltoall_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_alltoall_g2.txt"
   },
   {
    "collective": "all_to_all",
@@ -2585,7 +2585,7 @@
    "model_s": 0.009687719765765764,
    "rel_err": 0.191490065598513,
    "held_out": true,
-   "file": "run_20137739/nccl_alltoall_g2.txt"
+   "file": "a100_nccl_2_4gpu/nccl_alltoall_g2.txt"
   },
   {
    "collective": "all_to_all",
@@ -2595,7 +2595,7 @@
    "model_s": 1.9820288288288288e-05,
    "rel_err": 0.05990846461434707,
    "held_out": true,
-   "file": "run_20147645/nccl_alltoall_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_alltoall_g3.txt"
   },
   {
    "collective": "all_to_all",
@@ -2605,7 +2605,7 @@
    "model_s": 1.9820576576576576e-05,
    "rel_err": 0.15168951636121886,
    "held_out": true,
-   "file": "run_20147645/nccl_alltoall_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_alltoall_g3.txt"
   },
   {
    "collective": "all_to_all",
@@ -2615,7 +2615,7 @@
    "model_s": 1.982144144144144e-05,
    "rel_err": 0.08136614519593244,
    "held_out": true,
-   "file": "run_20147645/nccl_alltoall_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_alltoall_g3.txt"
   },
   {
    "collective": "all_to_all",
@@ -2625,7 +2625,7 @@
    "model_s": 1.9822882882882882e-05,
    "rel_err": 0.07441099636221593,
    "held_out": true,
-   "file": "run_20147645/nccl_alltoall_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_alltoall_g3.txt"
   },
   {
    "collective": "all_to_all",
@@ -2635,7 +2635,7 @@
    "model_s": 1.9826054054054055e-05,
    "rel_err": 0.07574899913478328,
    "held_out": true,
-   "file": "run_20147645/nccl_alltoall_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_alltoall_g3.txt"
   },
   {
    "collective": "all_to_all",
@@ -2645,7 +2645,7 @@
    "model_s": 1.9832108108108107e-05,
    "rel_err": 0.07959216701731675,
    "held_out": true,
-   "file": "run_20147645/nccl_alltoall_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_alltoall_g3.txt"
   },
   {
    "collective": "all_to_all",
@@ -2655,7 +2655,7 @@
    "model_s": 1.9844504504504506e-05,
    "rel_err": 0.07733466365388209,
    "held_out": true,
-   "file": "run_20147645/nccl_alltoall_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_alltoall_g3.txt"
   },
   {
    "collective": "all_to_all",
@@ -2665,7 +2665,7 @@
    "model_s": 1.986900900900901e-05,
    "rel_err": 0.09712915566035396,
    "held_out": true,
-   "file": "run_20147645/nccl_alltoall_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_alltoall_g3.txt"
   },
   {
    "collective": "all_to_all",
@@ -2675,7 +2675,7 @@
    "model_s": 1.9918306306306306e-05,
    "rel_err": 0.07434230346851711,
    "held_out": true,
-   "file": "run_20147645/nccl_alltoall_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_alltoall_g3.txt"
   },
   {
    "collective": "all_to_all",
@@ -2685,7 +2685,7 @@
    "model_s": 2.0016612612612612e-05,
    "rel_err": 0.06755267267267273,
    "held_out": true,
-   "file": "run_20147645/nccl_alltoall_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_alltoall_g3.txt"
   },
   {
    "collective": "all_to_all",
@@ -2695,7 +2695,7 @@
    "model_s": 2.0213513513513512e-05,
    "rel_err": -0.03699316276734088,
    "held_out": true,
-   "file": "run_20147645/nccl_alltoall_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_alltoall_g3.txt"
   },
   {
    "collective": "all_to_all",
@@ -2705,7 +2705,7 @@
    "model_s": 2.0607027027027027e-05,
    "rel_err": -0.1385022145891711,
    "held_out": true,
-   "file": "run_20147645/nccl_alltoall_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_alltoall_g3.txt"
   },
   {
    "collective": "all_to_all",
@@ -2715,7 +2715,7 @@
    "model_s": 2.1394342342342343e-05,
    "rel_err": -0.13697691237021603,
    "held_out": true,
-   "file": "run_20147645/nccl_alltoall_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_alltoall_g3.txt"
   },
   {
    "collective": "all_to_all",
@@ -2725,7 +2725,7 @@
    "model_s": 2.2968684684684685e-05,
    "rel_err": -0.1182846570178624,
    "held_out": true,
-   "file": "run_20147645/nccl_alltoall_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_alltoall_g3.txt"
   },
   {
    "collective": "all_to_all",
@@ -2735,7 +2735,7 @@
    "model_s": 2.6117657657657656e-05,
    "rel_err": -0.12327433173354618,
    "held_out": true,
-   "file": "run_20147645/nccl_alltoall_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_alltoall_g3.txt"
   },
   {
    "collective": "all_to_all",
@@ -2745,7 +2745,7 @@
    "model_s": 3.2415315315315315e-05,
    "rel_err": -0.16282760032760024,
    "held_out": true,
-   "file": "run_20147645/nccl_alltoall_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_alltoall_g3.txt"
   },
   {
    "collective": "all_to_all",
@@ -2755,7 +2755,7 @@
    "model_s": 4.5010918918918915e-05,
    "rel_err": -0.17456594683809068,
    "held_out": true,
-   "file": "run_20147645/nccl_alltoall_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_alltoall_g3.txt"
   },
   {
    "collective": "all_to_all",
@@ -2765,7 +2765,7 @@
    "model_s": 7.020183783783783e-05,
    "rel_err": -0.17738647951912556,
    "held_out": true,
-   "file": "run_20147645/nccl_alltoall_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_alltoall_g3.txt"
   },
   {
    "collective": "all_to_all",
@@ -2775,7 +2775,7 @@
    "model_s": 0.00012058396396396394,
    "rel_err": -0.14691217570595017,
    "held_out": true,
-   "file": "run_20147645/nccl_alltoall_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_alltoall_g3.txt"
   },
   {
    "collective": "all_to_all",
@@ -2785,7 +2785,7 @@
    "model_s": 0.0002213479279279279,
    "rel_err": -0.14705434115090776,
    "held_out": true,
-   "file": "run_20147645/nccl_alltoall_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_alltoall_g3.txt"
   },
   {
    "collective": "all_to_all",
@@ -2795,7 +2795,7 @@
    "model_s": 0.0004228761441441441,
    "rel_err": -0.12319114195993264,
    "held_out": true,
-   "file": "run_20147645/nccl_alltoall_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_alltoall_g3.txt"
   },
   {
    "collective": "all_to_all",
@@ -2805,7 +2805,7 @@
    "model_s": 0.0008259322882882882,
    "rel_err": -0.0991434744845956,
    "held_out": true,
-   "file": "run_20147645/nccl_alltoall_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_alltoall_g3.txt"
   },
   {
    "collective": "all_to_all",
@@ -2815,7 +2815,7 @@
    "model_s": 0.0016320448648648647,
    "rel_err": -0.06575866962146826,
    "held_out": true,
-   "file": "run_20147645/nccl_alltoall_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_alltoall_g3.txt"
   },
   {
    "collective": "all_to_all",
@@ -2825,7 +2825,7 @@
    "model_s": 0.003244269729729729,
    "rel_err": -0.03981030735066238,
    "held_out": true,
-   "file": "run_20147645/nccl_alltoall_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_alltoall_g3.txt"
   },
   {
    "collective": "all_to_all",
@@ -2835,7 +2835,7 @@
    "model_s": 0.006468719747747747,
    "rel_err": -0.03575856283973167,
    "held_out": true,
-   "file": "run_20147645/nccl_alltoall_g3.txt"
+   "file": "a100_nccl_3gpu/nccl_alltoall_g3.txt"
   },
   {
    "collective": "all_to_all",
@@ -2845,7 +2845,7 @@
    "model_s": 2.527028828828829e-05,
    "rel_err": -0.011721224548756681,
    "held_out": false,
-   "file": "run_20137739/nccl_alltoall_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_alltoall_g4.txt"
   },
   {
    "collective": "all_to_all",
@@ -2855,7 +2855,7 @@
    "model_s": 2.5270576576576577e-05,
    "rel_err": 0.013254874762492985,
    "held_out": true,
-   "file": "run_20137739/nccl_alltoall_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_alltoall_g4.txt"
   },
   {
    "collective": "all_to_all",
@@ -2865,7 +2865,7 @@
    "model_s": 2.5271153153153153e-05,
    "rel_err": 0.03189682128024329,
    "held_out": false,
-   "file": "run_20137739/nccl_alltoall_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_alltoall_g4.txt"
   },
   {
    "collective": "all_to_all",
@@ -2875,7 +2875,7 @@
    "model_s": 2.5272306306306306e-05,
    "rel_err": 0.021929086385212626,
    "held_out": true,
-   "file": "run_20137739/nccl_alltoall_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_alltoall_g4.txt"
   },
   {
    "collective": "all_to_all",
@@ -2885,7 +2885,7 @@
    "model_s": 2.527461261261261e-05,
    "rel_err": 0.027423276935471863,
    "held_out": false,
-   "file": "run_20137739/nccl_alltoall_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_alltoall_g4.txt"
   },
   {
    "collective": "all_to_all",
@@ -2895,7 +2895,7 @@
    "model_s": 2.5279225225225226e-05,
    "rel_err": 0.014008232058773551,
    "held_out": true,
-   "file": "run_20137739/nccl_alltoall_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_alltoall_g4.txt"
   },
   {
    "collective": "all_to_all",
@@ -2905,7 +2905,7 @@
    "model_s": 2.528845045045045e-05,
    "rel_err": 0.02548460869628766,
    "held_out": false,
-   "file": "run_20137739/nccl_alltoall_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_alltoall_g4.txt"
   },
   {
    "collective": "all_to_all",
@@ -2915,7 +2915,7 @@
    "model_s": 2.5306900900900902e-05,
    "rel_err": 0.01389827327327331,
    "held_out": true,
-   "file": "run_20137739/nccl_alltoall_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_alltoall_g4.txt"
   },
   {
    "collective": "all_to_all",
@@ -2925,7 +2925,7 @@
    "model_s": 2.5343801801801804e-05,
    "rel_err": 0.009311103217913397,
    "held_out": false,
-   "file": "run_20137739/nccl_alltoall_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_alltoall_g4.txt"
   },
   {
    "collective": "all_to_all",
@@ -2935,7 +2935,7 @@
    "model_s": 2.5417603603603603e-05,
    "rel_err": 0.03239657203913904,
    "held_out": true,
-   "file": "run_20137739/nccl_alltoall_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_alltoall_g4.txt"
   },
   {
    "collective": "all_to_all",
@@ -2945,7 +2945,7 @@
    "model_s": 2.5565207207207206e-05,
    "rel_err": -0.03235400426922008,
    "held_out": false,
-   "file": "run_20137739/nccl_alltoall_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_alltoall_g4.txt"
   },
   {
    "collective": "all_to_all",
@@ -2955,7 +2955,7 @@
    "model_s": 2.5860414414414416e-05,
    "rel_err": 0.012149292149292057,
    "held_out": true,
-   "file": "run_20137739/nccl_alltoall_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_alltoall_g4.txt"
   },
   {
    "collective": "all_to_all",
@@ -2965,7 +2965,7 @@
    "model_s": 2.6450828828828828e-05,
    "rel_err": 0.01111730997052085,
    "held_out": false,
-   "file": "run_20137739/nccl_alltoall_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_alltoall_g4.txt"
   },
   {
    "collective": "all_to_all",
@@ -2975,7 +2975,7 @@
    "model_s": 2.763165765765766e-05,
    "rel_err": 0.023394728061394865,
    "held_out": true,
-   "file": "run_20137739/nccl_alltoall_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_alltoall_g4.txt"
   },
   {
    "collective": "all_to_all",
@@ -2985,7 +2985,7 @@
    "model_s": 2.9993315315315317e-05,
    "rel_err": 0.01603371664347275,
    "held_out": false,
-   "file": "run_20137739/nccl_alltoall_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_alltoall_g4.txt"
   },
   {
    "collective": "all_to_all",
@@ -2995,7 +2995,7 @@
    "model_s": 3.471663063063063e-05,
    "rel_err": -0.05016058466126838,
    "held_out": true,
-   "file": "run_20137739/nccl_alltoall_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_alltoall_g4.txt"
   },
   {
    "collective": "all_to_all",
@@ -3005,7 +3005,7 @@
    "model_s": 4.416326126126126e-05,
    "rel_err": -0.10853328095960313,
    "held_out": false,
-   "file": "run_20137739/nccl_alltoall_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_alltoall_g4.txt"
   },
   {
    "collective": "all_to_all",
@@ -3015,7 +3015,7 @@
    "model_s": 6.305652252252252e-05,
    "rel_err": -0.06652076206480328,
    "held_out": true,
-   "file": "run_20137739/nccl_alltoall_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_alltoall_g4.txt"
   },
   {
    "collective": "all_to_all",
@@ -3025,7 +3025,7 @@
    "model_s": 0.00010084304504504504,
    "rel_err": -0.06540273359550475,
    "held_out": false,
-   "file": "run_20137739/nccl_alltoall_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_alltoall_g4.txt"
   },
   {
    "collective": "all_to_all",
@@ -3035,7 +3035,7 @@
    "model_s": 0.0001764160900900901,
    "rel_err": -0.008396997975998466,
    "held_out": true,
-   "file": "run_20137739/nccl_alltoall_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_alltoall_g4.txt"
   },
   {
    "collective": "all_to_all",
@@ -3045,7 +3045,7 @@
    "model_s": 0.0003275621801801802,
    "rel_err": 0.027066065218637858,
    "held_out": false,
-   "file": "run_20137739/nccl_alltoall_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_alltoall_g4.txt"
   },
   {
    "collective": "all_to_all",
@@ -3055,7 +3055,7 @@
    "model_s": 0.0006298543603603604,
    "rel_err": 0.08683650606588156,
    "held_out": true,
-   "file": "run_20137739/nccl_alltoall_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_alltoall_g4.txt"
   },
   {
    "collective": "all_to_all",
@@ -3065,7 +3065,7 @@
    "model_s": 0.0012344387207207208,
    "rel_err": 0.14708797167748044,
    "held_out": false,
-   "file": "run_20137739/nccl_alltoall_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_alltoall_g4.txt"
   },
   {
    "collective": "all_to_all",
@@ -3075,7 +3075,7 @@
    "model_s": 0.0024436074414414415,
    "rel_err": 0.1966559949860882,
    "held_out": true,
-   "file": "run_20137739/nccl_alltoall_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_alltoall_g4.txt"
   },
   {
    "collective": "all_to_all",
@@ -3085,7 +3085,7 @@
    "model_s": 0.004861944882882883,
    "rel_err": 0.22986643400026918,
    "held_out": false,
-   "file": "run_20137739/nccl_alltoall_g4.txt"
+   "file": "a100_nccl_2_4gpu/nccl_alltoall_g4.txt"
   }
  ]
 }

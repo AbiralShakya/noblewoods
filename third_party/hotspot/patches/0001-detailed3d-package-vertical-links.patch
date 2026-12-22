@@ -6,7 +6,7 @@ index e06e738..96638b4 100644
  #include "slu_ddefs.h"
  #endif
  
-+/* noblewoods patch 0001 (detailed_3D vertical links).
++/* vlsr patch 0001 (detailed_3D vertical links).
 + * Upstream detailed_3D mode links vertically adjacent cells through half of each
 + * cell's vertical resistance. For the heat sink, layers[].rz also holds the
 + * convection share (populate_R_model_grid), so upstream put half of r_convec and
@@ -56,7 +56,7 @@ index e06e738..96638b4 100644
 -    else if(n1 != n2 && i1 == i2 && j1 == j2) {
 -      res = (find_res_3D(n1, i1, j1, model, 3) / 2.0) + (find_res_3D(n2, i2, j2, model, 3) / 2.0);
 +    if(n1 != n2 && i1 == i2 && j1 == j2) {
-+      /* noblewoods patch 0001: see nw_above_rz / nw_below_rz */
++      /* vlsr patch 0001: see nw_above_rz / nw_below_rz */
 +      if (n1 < n2)
 +        res = nw_above_rz(model, n1, i1, j1) + nw_below_rz(model, n2, i2, j2);
 +      else

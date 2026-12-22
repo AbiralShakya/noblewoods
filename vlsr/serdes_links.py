@@ -1,7 +1,6 @@
 """Off-chip link energy from sourced data only.
 
-Replaces the quarantined three-layer model (quarantine/vlsr-build:vlsr/serdes_com.py). What
-was dropped and why:
+Replaces an earlier three-layer model whose constants had no source. What was dropped and why:
   * Its "IEEE 802.3 COM" was not COM. IEEE 802.3 Annex 93A computes COM from measured channel
     S-parameters (pulse response, statistical ISI/crosstalk/jitter distributions); that model scaled a
     main cursor by hand-picked factors (0.28, 0.65, 0.22, 3.72, ...). No margin model is kept.
@@ -25,7 +24,9 @@ import json
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-ROOT = Path(__file__).resolve().parents[1]
+from vlsr._resources import resource_path
+
+ROOT = resource_path()          # the source checkout, or vlsr/_data in an installed wheel
 DATA_DIR = ROOT / "data" / "serdes"
 SOURCED_LINKS = DATA_DIR / "sourced_links.json"
 FIT_JSON = DATA_DIR / "loss_energy_fit.json"

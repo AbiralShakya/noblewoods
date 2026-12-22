@@ -10,7 +10,7 @@ zero; `provenance` says which. Consumers should ignore unknown keys.
 ## Entry points
 
 ```bash
-vlsr roofline MODEL CHIP [--phase decode|prefill] [--batch N] [--ctx N] [--json]
+vlsr roofline MODEL CHIP [--phase decode|prefill|train|train_fwd|train_bwd] [--batch N] [--ctx N] [--json]
     [--chips N] [--topology nv4_a100|dgx_h100_nvswitch|nvl72] [--strategy tp|ep|pp|dp] [--algorithm ring|tree|in_switch]
 ```
 
@@ -23,13 +23,26 @@ roofline_report(model, chip, batch=1, context=4096, chips=8, topology="dgx_h100_
 
 `rack_report(one_chip_report, model, chips=...)` adds the network rows to an existing one-chip report.
 
+## Phases
+
+| `phase` | the step |
+|---|---|
+| `decode` | one token per sequence |
+| `prefill` | the whole prompt |
+| `train` | one optimizer step: forward, backward and the AdamW update |
+| `train_fwd`, `train_bwd` | the forward or the backward pass alone |
+
+Training runs in one microbatch, with every activation kept for the backward pass (no recomputation). Its tokens are the
+sequences' tokens, batch × context.
+
 ## Top level
 
 `schema_version, model, chip, phase, batch, context, chips, tokens_per_step, boundaries[], compute[], background,
 summary, hooks, assumptions[]`, plus `rack` when `chips` > 1.
 
 `hooks` is an open dict. It is empty for most chips; a chip at a scaled process node adds `hooks.process`, the basis of
-each scaled value.
+each scaled value, and a training phase adds `hooks.training`: the optimizer, the time and dynamic energy of each pass,
+and the gradient bytes.
 
 ## `boundaries[]`: one row per boundary, innermost first
 

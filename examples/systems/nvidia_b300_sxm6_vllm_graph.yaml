@@ -39,10 +39,10 @@ meta:
     kernels_per_step: 79
     kernel_us: 3.0
     source: "ASSUMPTION (transfer): kernel count from the A100 vLLM fit (validation/a100_framework/fit.py, 79 per step); per-kernel time = B300 measured elementwise in-graph floor 3.0 us (validation/gpu_blackwell/RESULTS.md s2)"
-  # TRANSFER: vLLM's kernel granularity as profiled on the A100 (run_20138298); the attention line assumes the
+  # TRANSFER: vLLM's kernel granularity as profiled on the A100 (a100_vllm_calibration); the attention line assumes the
   # Blackwell backend also runs decode attention as one kernel plus one merge/combine kernel.
   kernel_counts:
-    source: "ASSUMPTION (transfer): vLLM 0.35 kernel names per decode step on A100 (validation/a100_prod/results/run_20138298/prof); unverified on B300"
+    source: "ASSUMPTION (transfer): vLLM 0.35 kernel names per decode step on A100 (validation/a100_prod/results/a100_vllm_calibration/prof); unverified on B300"
     rules:
       - {match: "attn_residual_add|mlp_residual_add", kernels: 0}
       - {match: "qk_gates|qk_l2norm_gates", kernels: 0}

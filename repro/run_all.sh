@@ -8,7 +8,7 @@ HERE=$(cd "$(dirname "$0")" && pwd); REPO=$(dirname "$HERE"); VENV=${1:-/tmp/nw-
 PY=${PYTHON:-python3.14}
 rm -rf "$VENV"; $PY -m venv "$VENV"
 "$VENV/bin/pip" install -q --upgrade pip
-"$VENV/bin/pip" install -q "$REPO"
+"$VENV/bin/pip" install -q --build-constraint "$REPO/constraints-accelforge-build.txt" "$REPO[mapping]"
 mkdir -p "$OUT"; cd /tmp            # run outside the checkout so the installed package is the one imported
 "$VENV/bin/python" -I "$HERE/circuits.py" "$OUT/circuits.json" > "$OUT/circuits.log"
 "$VENV/bin/python" -I "$HERE/b300.py" "$OUT/b300.json" > "$OUT/b300.log" 2>&1

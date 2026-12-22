@@ -9,7 +9,7 @@ index 96638b4..422c256 100644
 -  //options.ColPerm = MMD_AT_PLUS_A;
 -  //options.DiagPivotThresh = 0.01;
 -  //options.SymmetricMode = YES;
-+  /* noblewoods patch 0002: the steady-state conductance matrix is symmetric and
++  /* vlsr patch 0002: the steady-state conductance matrix is symmetric and
 +   * diagonally dominant, so a symmetric fill-reducing ordering of A'+A with
 +   * diagonal pivots preferred factors it about 3x faster than the default
 +   * (COLAMD, partial pivoting); the solution is the same up to round-off.

@@ -13,6 +13,6 @@ repro/out
 third_party/hotspot/install
 .venv
 venv
-.env
-.env.*
-.DS_Store
+**/.env
+**/.env.*
+**/.DS_Store

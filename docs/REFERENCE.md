@@ -2,10 +2,10 @@
 
 VLSR evaluates how memory, compute and interconnect constrain language-model inference and training. A YAML file describes both the system and the workload. The evaluator reports performance, energy, installed capacity, memory supply and logic intake, the binding limit on each path, and a capital-cost proxy where the model has enough information. The console and the JSON report carry the same results.
 
-From the repository root, install with Python 3.12 or newer and pip 25.3 or newer. The first example trains a small transformer on a single die with on-die SRAM. It checks the 160 W board limit and uses a first-order power-density screen of 0.5 W/mm².
+From the repository root, install with pip 25.3 or newer. The `mapping` extra adds the AccelForge mapper and needs Python 3.12 or newer; on Python 3.10 or 3.11 install `.` alone. The first example trains a small transformer on a single die with on-die SRAM. It checks the 160 W board limit and uses a first-order power-density screen of 0.5 W/mm².
 
 ```bash
-python -m pip install --build-constraint constraints-accelforge-build.txt .
+python -m pip install --build-constraint constraints-accelforge-build.txt ".[mapping]"
 vlsr design examples/design/transformer_training.yaml
 ```
 

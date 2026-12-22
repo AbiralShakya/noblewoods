@@ -26,6 +26,7 @@ DEFAULT_CONFIG: Dict[str, Any] = {
 }
 
 MAX_PROMPT_BYTES = 8 * 1024      # a question, not a document
+MAX_NUMBER_CHARS = 16            # a longer run of digits is no setting; it is reported, not read
 MAX_LEFTOVERS = 20               # unrecognized settings reported one by one; the rest are counted
 MAX_CLAUSE_CHARS = 200           # how much of the prompt one report quotes
 # A number in a prompt. It starts only at the head of a digit run and is bounded, so a long run of digits is read once
@@ -140,6 +141,8 @@ def find_settings(text: str) -> Tuple[Dict[str, Tuple[int, Tuple[int, int]]], Li
             for m in re.finditer(order % name, text, re.I):
                 if any(a < m.end() and m.start() < b for a, b in used):
                     continue
+                if len(m.group(1)) > MAX_NUMBER_CHARS:
+                    continue            # _leftovers reports it
                 used.append(m.span())
                 value = _value(m.group(1) + (m.group(2) or ""))
                 if 1 <= value <= limit:

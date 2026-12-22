@@ -22,6 +22,8 @@ dependencies = [
 [project.optional-dependencies]
 # AccelForge (the contraction mapper) and its hwcomponents need Python 3.12+. Without them the analytic mapper is
 # used; designs that name the AccelForge mapper explicitly report it as unavailable.
+# PyPI rejects metadata with a direct Git reference, so a PyPI upload must leave this extra out and drop it from
+# "all" until AccelForge publishes a release the mapper accepts (docs/backends/ACCELFORGE.md).
 mapping = [
     "accelforge @ git+https://github.com/Accelergy-Project/accelforge@67189abac43f7545203b198950a4090445b2638b ; python_version >= '3.12'",
     "hwcomponents>=1.0.114 ; python_version >= '3.12'",

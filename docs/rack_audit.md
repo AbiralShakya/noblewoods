@@ -1,6 +1,6 @@
 # Rack audit: every constant in the network modules and their example configs
 
-Audited 2026-12-20 on branch `rack-scale` (from core-v1 30174db). "Sourced" means the source named beside the
+Audited 2026-12-20. "Sourced" means the source named beside the
 value was opened and the value is in it, or the value is our own measurement file. "Definition" means a count or
 unit conversion that is true by construction. "Unsourced" means neither, including values labelled as a
 design budget or allocation.
@@ -19,8 +19,8 @@ design budget or allocation.
   conditional "design budget" numbers of the 45 nm toy networks: package_network_hardware.yaml,
   leaf_spine_network.yaml and two_rank_wire.yaml. They are labelled as budgets in their own `source` text, they set
   the existing tests' networks, and none of them reaches the rack model.
-* **Removed:** nothing from the existing files. Deleting the toy budgets would break the tests built on them (rule
-  6), and they make no claim about real hardware. **New rack-scale numbers** sit in `data/rack/components.yaml`,
+* **Removed:** nothing from the existing files. Deleting the toy budgets would break the tests built on them, and
+  they make no claim about real hardware. **The rack layer's numbers** sit in `data/rack/components.yaml`,
   each with a source and a quote or an explicit assumption with a range. Nothing in the old toy YAMLs is reused.
 
 ## Code constants
@@ -51,8 +51,8 @@ design budget or allocation.
 
 | file | constants | status |
 |---|---|---|
-| examples/systems/nvidia_a100_sxm4_80gb_hgx4.yaml | link 25 GB/s; 12 links/GPU; 4 links/pair | sourced (Ampere whitepaper pp.16-17; nvidia-smi topo -m and nvlink -s in run_20137739/env.txt) |
-| same | all_reduce, all_gather, reduce_scatter, all_to_all: latency_us, latency_per_peer_us, bandwidth_efficiency (12 numbers counted as 4 rows) | sourced (fit on run_20137739 nccl-tests; held-out error in docs/predictions/a100_nvlink_collectives.md) |
+| examples/systems/nvidia_a100_sxm4_80gb_hgx4.yaml | link 25 GB/s; 12 links/GPU; 4 links/pair | sourced (Ampere whitepaper pp.16-17; nvidia-smi topo -m and nvlink -s in a100_nccl_2_4gpu/env.txt) |
+| same | all_reduce, all_gather, reduce_scatter, all_to_all: latency_us, latency_per_peer_us, bandwidth_efficiency (12 numbers counted as 4 rows) | sourced (fit on a100_nccl_2_4gpu nccl-tests; held-out error in docs/predictions/a100_nvlink_collectives.md) |
 | same | latency_us 0.68 | sourced (LLMCompass fit, preset); unused by the collectives |
 | examples/systems/package_network_hardware.yaml | copper attachment: reach 100 mm, 1 Gb/s/lane, 4 Gb/s/mm, 150 mm/ns, 8/10 framing, 20 ns endpoint, 5 pJ/line bit, 1 mW/lane idle | **unsourced** (design budget; the 5 pJ is a C V² ceiling from an assumed 10 pF and 1 V; 150 mm/ns from an assumed permittivity of 4) |
 | same | endpoint: 4 KiB buffer, 16 Gb/s, 1 pJ/b, 1 Gop/s add, 1 pJ/add | **unsourced** (design allocation) |

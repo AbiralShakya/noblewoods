@@ -152,7 +152,7 @@ index 600ad2b..1cddffc 100644
 -
 -  /* Set the default input options. */
 -  set_default_options(&options);
--  /* noblewoods patch 0002: the steady-state conductance matrix is symmetric and
+-  /* vlsr patch 0002: the steady-state conductance matrix is symmetric and
 -   * diagonally dominant, so a symmetric fill-reducing ordering of A'+A with
 -   * diagonal pivots preferred factors it about 3x faster than the default
 -   * (COLAMD, partial pivoting); the solution is the same up to round-off.

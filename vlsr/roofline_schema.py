@@ -1,14 +1,14 @@
 """The Very Large Scale Roofline report: its data structure (docs/roofline_schema.md).
 
-One decode or prefill step of one model on one chip (or system), itemized by every boundary data crosses, from the
-array's registers out to the rack, in time and in energy. Each row gives a floor (bytes / bandwidth and
-bytes x energy per bit, or FLOPs / peak and FLOPs x energy per op) beside what the engine actually charged, so the
-gap to each floor is itemized.
+One step (decode, prefill, or a training step or one of its passes) of one model on one chip (or system), itemized by
+every boundary data crosses, from the array's registers out to the rack, in time and in energy. Each row gives a floor
+(bytes / bandwidth and bytes x energy per bit, or FLOPs / peak and FLOPs x energy per op) beside what the engine
+actually charged, so the gap to each floor is itemized.
 
 Entry points (all return a :class:`RooflineReport` as a plain dict, JSON-serialisable):
 
 * Python: ``vlsr.roofline.roofline_report(model, chip, *, phase="decode", batch=1, context=4096, **options)``
-* CLI: ``vlsr roofline MODEL CHIP [--phase decode|prefill] [--batch N] [--ctx N] [--json]``
+* CLI: ``vlsr roofline MODEL CHIP [--phase decode|prefill|train|train_fwd|train_bwd] [--batch N] [--ctx N] [--json]``
 * HTTP: ``GET /api/roofline?model=<id or path>&chip=<preset, hardware or design yaml>&phase=..&batch=..&ctx=..``
 
 Units are SI throughout: bytes, bytes/s, J, J/bit, s, W, FLOP, FLOP/s. ``None`` means the quantity does not apply or
@@ -19,6 +19,9 @@ from __future__ import annotations
 from typing import List, Literal, Optional, TypedDict
 
 SCHEMA_VERSION = 1
+
+# train is one optimizer step (forward, backward and the parameter update); train_fwd and train_bwd are its two passes.
+Phase = Literal["decode", "prefill", "train", "train_fwd", "train_bwd"]
 
 # Boundary levels, innermost first. The order is the report's row order.
 LEVELS = (
@@ -122,7 +125,7 @@ class RooflineReport(TypedDict):
     schema_version: int                    # SCHEMA_VERSION
     model: str
     chip: str
-    phase: Literal["decode", "prefill"]
+    phase: Phase
     batch: int
     context: int
     chips: int                             # chips in the system the step runs on
@@ -131,5 +134,5 @@ class RooflineReport(TypedDict):
     compute: List[ComputeFloor]
     background: BackgroundTerm
     summary: Summary
-    hooks: dict                            # e.g. {"rack": "pending branch rack-scale"}; consumers ignore unknown keys
+    hooks: dict                            # optional extras: process, training, memory; consumers ignore unknown keys
     assumptions: List[str]
