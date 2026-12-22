@@ -3,7 +3,9 @@ from itertools import product
 import json
 from pathlib import Path
 import re
+import sys
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from silicon.spice_runner import ngspice_version, run_ngspice_cir
 
 

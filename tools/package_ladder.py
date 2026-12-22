@@ -32,13 +32,13 @@ from pathlib import Path
 import yaml
 
 REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO))
 MODEL = REPO / "tests/fixtures/hf_configs/qwen4_35b_a3b/config.json"
 CONTEXT = 4096
 OUT = Path(os.environ.get("LADDER_OUT", "/tmp/ladder-v1/runs"))
 RESULTS = REPO / "docs/results"
 
-# Wide-I/O inputs other than the signal fraction (the same as docs/predictions/stacked_dram_delivery.md's
-# measured run): HBM4 8 Gb/s pins (JEDEC JESD270-4) and a DRAM core of 8.192 TB/s per stack, SMLA's ~4x
+# Wide-I/O inputs other than the signal fraction: HBM4 8 Gb/s pins (JEDEC JESD270-4) and a DRAM core of 8.192 TB/s per stack, SMLA's ~4x
 # multi-layer access on the HBM4 core (Lee et al., ACM TACO 12(4) 2015): an extrapolation, labelled.
 WIDE_IO = {"lane_rate_gbps": 8, "core_bandwidth": "8.192TB/s",
            "source": "Package ladder rung 4: the signal fraction is the largest the logic die's area check accepts "
@@ -46,7 +46,7 @@ WIDE_IO = {"lane_rate_gbps": 8, "core_bandwidth": "8.192TB/s",
            "assumptions": {"core_bandwidth": "SMLA ~4x multi-layer access on the 2.048 TB/s HBM4 core (Lee et al., "
                                              "ACM TACO 12(4) 2015): an extrapolation, not a built part.",
                            "signal_fraction": "The largest value on a 0.005 grid that the die-area check accepts."},
-           # Standby of the added pins (vlsr.wide_io lane_standby; docs/results/packaging_gaps.md section 3):
+           # Standby of the added pins (vlsr.wide_io lane_standby):
            # the declared 2,048-DQ stack keeps its HBM standby; each added DQ draws a clocked DRAM standby per DQ.
            "lane_standby": {"w_per_added_dq": 1.8 * 1.2e-3 / 16 + 1.05 * 16e-3 / 16 + 0.9 * 0.25e-3 / 16,
                             "source": "Micron LPDDR5 Y31M Rev A Table 9 (x16, 6400 Mb/s, WT; vlsr/presets/memory/"
@@ -295,7 +295,7 @@ def _write_table(rows):
 
 
 if __name__ == "__main__":
-    cmd = sys.argv[1]
+    cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     if cmd == "list":
         print("\n".join(points()))
     elif cmd == "run":

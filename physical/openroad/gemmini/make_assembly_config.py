@@ -13,8 +13,10 @@ the clock tree and the power grid are placed and routed.
 
 import argparse
 import re
+import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from vlsr.backends.mesh_assembly import CHANNEL_UM, DIE_EDGE_UM, MARGIN_UM, ROW_HEIGHT_UM, grid_layout, grid_snap
 
 HERE = Path(__file__).resolve().parent

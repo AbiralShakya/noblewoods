@@ -8,7 +8,9 @@ import json
 import math
 from pathlib import Path
 from random import Random
+import sys
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from vlsr.vector_recipes import execute_recipe
 from sa_model import f32_bits_from_float, f32_bits_value, round_to_f32_bits
 from vector_model import DIVIDER_OPS, INF, MAG, NAN, SIGN, divider_result, lane_result

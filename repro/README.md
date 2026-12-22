@@ -14,7 +14,11 @@ outside the checkout, so the installed package is the one imported. It then repr
 reads them from `inputs/`: the hand-derived accumulator and broadcast numbers, the exp unit, the routed circuits, and
 the model config.
 
-Run on Dec 18, 2026 from a fresh virtualenv: every number matched to the printed precision (`out/SUMMARY.md`).
+The final design needs HotSpot (`third_party/hotspot/install.sh`, then `VLSR_HOTSPOT`); without it `summary.py` lists it as
+failed. Its recorded values are for the analytic contraction mapper, and a run with AccelForge is not compared with them.
+
+The committed `out/SUMMARY.md` is the run of Dec 18, 2026, against the values recorded then. The final-design entries of
+`expected.json` were replaced on Dec 19 (without the GDN engine), so its final-design rows are not the current ones.
 
 ## Rack sweeps
 

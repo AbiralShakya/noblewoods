@@ -1,7 +1,6 @@
 """Final design (Chapter 4.7 redesign + weight prefetch + pipelined divider + port converters), Qwen4-35B-A3B decode, context as the packaging example, batch 1 and 16.
 
-Self-contained port of the study runners (dossier/scripts/mbu_run.py, qwen4_circuits/scripts/qc_run.py,
-chapters/scripts/ch4_sim_022.py): the redesign's die edits are applied to the design mapping and to the logic
+Self-contained port of the study runners, which are not in this repository: the redesign's die edits are applied to the design mapping and to the logic
 generator exactly as there. Inputs in repro/inputs. usage: python final_design.py OUT.json [batches...]"""
 import copy, json, sys, time
 from pathlib import Path

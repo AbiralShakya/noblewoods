@@ -4,8 +4,10 @@ import argparse
 import json
 from pathlib import Path
 from subprocess import TimeoutExpired
+import sys
 
-from vlsr.backends import fastercap as fc
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+from vlsr.backends import fastercap as fc  # noqa: E402
 
 
 SOURCE = "https://pages.hmc.edu/harris/research/asap7.pdf"

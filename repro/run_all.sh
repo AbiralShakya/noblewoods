@@ -4,8 +4,11 @@
 # Writes repro/out/{final_design,b300,circuits}.json and repro/out/SUMMARY.md (compared with repro/expected.json).
 # Needs python3.14 (or >= 3.12), network for the pinned dependencies (AccelForge from GitHub), ~1 h on a laptop.
 set -euo pipefail
-HERE=$(cd "$(dirname "$0")" && pwd); REPO=$(dirname "$HERE"); VENV=${1:-/tmp/nw-repro-venv}; OUT=$HERE/out
+HERE=$(cd "$(dirname "$0")" && pwd); REPO=$(dirname "$HERE"); VENV=${1:-/tmp/vlsr-repro-venv}; OUT=$HERE/out
 PY=${PYTHON:-python3.14}
+if [ -n "$(ls -A "$VENV" 2>/dev/null)" ] && [ ! -f "$VENV/pyvenv.cfg" ]; then
+  echo "$VENV exists and is not a virtualenv; not replacing it" >&2; exit 2
+fi
 rm -rf "$VENV"; $PY -m venv "$VENV"
 "$VENV/bin/pip" install -q --upgrade pip
 "$VENV/bin/pip" install -q --build-constraint "$REPO/constraints-accelforge-build.txt" "$REPO[mapping]"

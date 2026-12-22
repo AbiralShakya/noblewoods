@@ -43,8 +43,10 @@ import hashlib
 import json
 import math
 import re
+import sys
 from pathlib import Path, PurePosixPath
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from vlsr.backends import openroad
 from vlsr.backends.mesh_assembly import compose
 from vlsr.fabric import catalog

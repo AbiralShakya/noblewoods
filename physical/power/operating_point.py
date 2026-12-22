@@ -55,6 +55,8 @@ def reprice(run):
 
 
 if __name__ == "__main__":
+    if len(sys.argv) < 2:   # with no runs it would overwrite operating_point.json with {}
+        raise SystemExit("usage: python operating_point.py RUN.json [RUN.json ...]")
     out = {}
     for p in sys.argv[1:]:
         run = json.loads(Path(p).read_text())

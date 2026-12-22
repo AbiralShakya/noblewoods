@@ -37,6 +37,7 @@ Current block (`sfu.v` from `gen_rtl4.py`, card `vlsr/chipspec/data/sfu.json`, l
 
 ## Flow
 ```
+export PLAT=<OpenROAD-flow-scripts>/flow/platforms/nangate45 TLIB=<OpenROAD>/test/Nangate45   # and OPENROAD=<binary> if not on PATH
 python gen_rtl4.py l12                       # RTL + vectors; iverilog -g2012 tb_sfu.v sfu.v && vvp a.out
 OUT=/tmp/sfu/run bash run_flow.sh            # synthesis, place and route, STA slow / typ / fast
 OUT=/tmp/sfu/run PY=<python with numpy> bash gls.sh   # GLS with SDF at each corner, power from VCDs
