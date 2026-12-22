@@ -9,6 +9,7 @@ from dataclasses import asdict, replace
 from functools import lru_cache
 import math
 from pathlib import Path
+from typing import get_args
 
 from vlsr.clock_domains import clock_mode, configure_profile_clocks, routing_clock
 from vlsr.evaluate import BITS_PER_BYTE, HZ_PER_GHZ, NS
@@ -23,6 +24,7 @@ from vlsr.dram_timing import derive_dram_timing, dram_bandwidth, qualify_device_
 from vlsr.ethernet import KR4, KR4_UNSPECIFIED, optical_link, validate_electrical_process
 from vlsr.expert_network_inputs import exchange_inputs
 from vlsr.expert_study import study_memory
+from vlsr.ir import TensorClass
 from vlsr.link_endpoint import (LIGHT_MM_PER_NS, characterization, hbm_geometry, hbm_phy_area,
                                       hbm_placement_minimum_mm, lumped_endpoint, parallel_circuits,
                                       parallel_payload_capacity, parallel_signals, propagation_velocity, routed_lane,
@@ -154,9 +156,16 @@ def _positive(value, label):
     return n
 
 
+MAX_COUNT = 10**9  # numerical: beyond any physical inventory, and still exact in every float expression
+MAX_SRAM_EXCESS = 10  # numerical: SRAM macros over this many die areas are not laid out
+MAX_PORTS = 100_000  # numerical: each installed port is laid out on its own
+
+
 def _count(n, label):
     if type(n) is not int or n < 1:
         raise ValueError(f"{label} must be a positive integer")
+    if n > MAX_COUNT:
+        raise ValueError(f"{label}: at most {MAX_COUNT:,} can be modelled")
     return n
 
 
@@ -437,8 +446,15 @@ def attachment_shoreline_mm(medium, bandwidth, lanes):
     return gbps / density
 
 
+def _layable(count, owner):
+    """Refuse an inventory too large to lay out before listing it."""
+    if count > MAX_PORTS:
+        raise ValueError(f"{owner}: {count:,} installed ports; a die edge or bond field lays out at most {MAX_PORTS:,}")
+
+
 def _reserve_edge_ports(used, host, edge, count, owner, *, outside_area=None, outside_outline_mm=None):
     """Record one contiguous reservation per installed port."""
+    _layable(count, owner)
     used[host]["edge_ports"].extend({"owner": owner, "mm": edge, "outside_area_mm2": outside_area or float(),
                                      **({"outside_outline_mm": list(outside_outline_mm)} if outside_outline_mm else {})}
                                    for _ in range(count))
@@ -458,6 +474,7 @@ def _port_geometry(used, medium, host, bandwidth, count, owner, *, lanes=None, e
         payload = lanes or _port_count(bandwidth, medium["gbps_per_lane"])
         bond_area = parallel_signals(medium, payload)["signal_lanes"] * pitch_mm**2 / fraction
         stack_area = max(overlap or float(), bond_area)
+        _layable(count, owner)
         used[host]["bond_windows"].extend({"owner": owner, "area_mm2": stack_area, "pad_area_mm2": bond_area}
                                          for _ in range(count))
         return {"bond_area_mm2_per_host": stack_area * count, "pad_area_mm2_per_stack": bond_area}
@@ -591,15 +608,40 @@ def _outline_area(dies, edge_sides, ranks):
     return ranks * (logic_side + rail["east"] + rail["west"]) * (logic_side + rail["north"] + rail["south"])
 
 
-def _sram(tier, sku, node, timing, *, track_trees=None, hot_sram=None):
+def _sram_bytes(tier, sku):
+    """The capacity a generated SRAM tier states, or its catalog record's."""
+    path = f"hardware.tiers.{tier['name']}.size"
+    size = tier["size"] if tier.get("size") is not None else sku.get("capacity")
+    if size is None:
+        raise ValueError(f"{path}: give the SRAM capacity (e.g. 16MiB)")
+    try:
+        capacity = parse_bytes(size)
+    except ValueError as exc:
+        raise ValueError(f"{path}: {exc}") from exc
+    if not math.isfinite(capacity) or capacity <= 0:
+        raise ValueError(f"{path}: give a positive finite capacity (e.g. 16MiB)")
+    return capacity
+
+
+def _sram(tier, sku, node, timing, *, track_trees=None, hot_sram=None, die_area_mm2=None):
     from vlsr.thermal_characterization import hot_sram_baseline
 
     storage = process_node(node, f"hardware.tiers.{tier['name']}.node")
-    capacity = parse_bytes(tier.get("size") or sku.get("capacity"))
+    capacity = _sram_bytes(tier, sku)
     banks = _count(tier.get("regions", sku["regions"]), "SRAM regions")
     words_per_region = _count(tier.get("active_banks_per_region", sku["active_banks_per_region"]), "active SRAM banks per region")
     stock = hot_sram.get("stock_liberty", {}) if hot_sram else {}
     total_window = "idle_power_basis" in stock
+    if die_area_mm2 is not None:
+        # Refuse a hopelessly oversized tier before a distribution tree is sized across it: that would size
+        # repeated wires over metres of silicon. A smaller excess goes on to the full area and edge checks.
+        macros = td.sram(False, capacity_bytes=capacity, process=storage, distribution_regions=banks,
+                         port_bits_per_cycle=banks * words_per_region * td.SRAM_WORD_BITS,
+                         characterized_macro=hot_sram_baseline(hot_sram, td.SRAM_WORD_BITS) if hot_sram else None
+                         )["fields"]["area_mm2"]
+        if macros > MAX_SRAM_EXCESS * die_area_mm2:
+            raise ValueError(f"hardware.tiers.{tier['name']}: SRAM consumes more area than the die: {macros:.1f} mm² "
+                             f"of macros for {capacity:g} B, {die_area_mm2:.1f} mm² available")
     derivation = td.sram(True, capacity_bytes=capacity,
                          port_bits_per_cycle=banks * words_per_region * td.SRAM_WORD_BITS,
                          distribution_regions=banks, process=storage,
@@ -719,6 +761,14 @@ def _tier_fields(tier):
            "indexed_read_schedule", "hbm3_phy_timing", "endpoint_characterization", "dq_transition_characterization",
            "clocked_hbm_characterization", "device_outline_mm", "bank_mapping", "wide_io", "controller_slice",
            "column_spacing"])
+    for key in ("classes", "auto_classes"):
+        if key in tier:
+            known = get_args(TensorClass)
+            unknown = ([] if isinstance(tier[key], (list, tuple)) else [tier[key]]) or [
+                c for c in tier[key] if not isinstance(c, str) or c not in known]
+            if unknown:
+                raise ValueError(f"hardware.tiers.{tier['name']}.{key}: list tensor classes from "
+                                 f"{', '.join(known)}; got {unknown[0]!r}")
     if "hbm3_phy_timing" in tier and not isinstance(tier["hbm3_phy_timing"], dict):
         raise ValueError(f"hardware.tiers.{tier['name']}.hbm3_phy_timing: give an assembled timing record")
     if "controller_pipeline" in tier and not isinstance(tier["controller_pipeline"], dict):
@@ -760,9 +810,11 @@ def _level(tier, dies, used, timing=None, host_clock_ghz=None, wafer_grid=None, 
         regions = _count(tier.get("regions") if rated else tier.get("regions", sku["regions"]), f"{field}.regions")
         active_regions = _reticle_inventory(regions, wafer_grid, f"{field}.regions")
         if not rated:
-            size = parse_bytes(tier.get("size") or sku.get("capacity"))
+            size = _sram_bytes(tier, sku)
             tier = {**tier, "size": _reticle_inventory(size, wafer_grid, f"{field}.size"), "regions": active_regions}
 
+    if not isinstance(tier.get("assumptions") or {}, Mapping):
+        raise ValueError(f"hardware.tiers.{tier['name']}.assumptions: expected a mapping of assumption names to values")
     instances = _count(tier.get("instances", catalog()["layout"]["default_instances"]), "memory instances")
     if sku["backend"] != "openram" and set(tier) & {"size", "regions", "active_banks_per_region"}:
         raise ValueError(f"{tier['technology']} fixes device capacity and per-device bandwidth; set instances instead")
@@ -804,7 +856,8 @@ def _level(tier, dies, used, timing=None, host_clock_ghz=None, wafer_grid=None, 
                     m[key] = m[key] / regions * active_regions
     elif sku["backend"] == "openram":
         m, hot_sram, indexed_schedule = _sram(
-            tier, sku, storage.name, timing, track_trees=placement.track_trees if placement else None, hot_sram=hot_sram)
+            tier, sku, storage.name, timing, track_trees=placement.track_trees if placement else None, hot_sram=hot_sram,
+            die_area_mm2=die["area_mm2"])
     else:
         m = _dram(sku)
     if not rated and sku.get("source") and sku["backend"] == "openram":
@@ -1112,7 +1165,7 @@ def _level(tier, dies, used, timing=None, host_clock_ghz=None, wafer_grid=None, 
               "instances": instances, "route_mm": length, "max_reach_mm": reach,
               "area_mm2": area * instances, "latency_ns": m.get("latency_ns"),
               "source": m.get("source", ""), "assumptions": {
-                  **sku.get("assumptions", {}), **m["assumptions"], **tier.get("assumptions", {}),
+                  **sku.get("assumptions", {}), **m["assumptions"], **(tier.get("assumptions") or {}),
               },
               "bank_regions": tier.get("regions", sku["regions"]) if not rated and sku["backend"] == "openram" else None,
               "bank_stripe_bytes": (tier.get("regions", sku["regions"]) * td.SRAM_WORD_BITS / BITS_PER_BYTE
@@ -1405,6 +1458,8 @@ def _validate_dies(data):
         if not isinstance(die["role"], str) or die["role"] not in {"logic", "io"}:
             raise ValueError(f"hardware.dies.{die['name']}.role: unsupported die role {die['role']!r}")
         die["area_mm2"] = _positive(die["area_mm2"], "physical die area")
+        if die.get("controller_length_mm") is not None:
+            _positive(die["controller_length_mm"], f"hardware.dies.{die['name']}.controller_length_mm")
     compute = [die for die in dies.values() if die["role"] == "logic"]
     carrier = [die for die in dies.values() if die["role"] == "io"]
     if len(compute) != 1:
@@ -2409,12 +2464,19 @@ def _compile_fabric(data, *, serving=False, assertions=None, characterization=No
     if data["logic"].get("memory_power_states"):
         from vlsr.memory_power_states import parse as _parse_mps
 
-        profile["memory_power_states"] = dict(_parse_mps(data["logic"]["memory_power_states"]))
+        _mps = _parse_mps(data["logic"]["memory_power_states"])
+        _mps_level, _mps_tiers = _mps.get("level", "hbm"), [tier["name"] for tier in data["tiers"]]
+        if _mps_level not in _mps_tiers:
+            raise ValueError(f"logic.memory_power_states.level: no tier named {_mps_level!r} (tiers: {', '.join(_mps_tiers)})")
+        profile["memory_power_states"] = dict(_mps)
     if data["logic"].get("kernel_concurrency"):
         # Opt-in concurrent kernels (vlsr.kernel_concurrency): mutual concurrent_with on the listed units.
         from vlsr.kernel_concurrency import parse as _parse_kc
 
         _kc = _parse_kc(data["logic"]["kernel_concurrency"])
+        _names = [_u.get("name") for _u in profile["compute"]]
+        if _unknown := [n for n in _kc["units"] if n not in _names]:
+            raise ValueError(f"logic.kernel_concurrency.units: no unit named {_unknown[0]!r} (units: {', '.join(_names)})")
         profile["kernel_concurrency"] = dict(_kc)
         for _u in profile["compute"]:
             if _u.get("name") in _kc["units"]:
@@ -2432,7 +2494,10 @@ def _compile_fabric(data, *, serving=False, assertions=None, characterization=No
         from vlsr.vector_circuits import apply as _apply_vector_circuits
 
         _apply_vector_circuits(profile, data["logic"]["vector_circuits"])
-    profile["assumptions"].update(data["logic"].get("assumptions", {}))
+    logic_assumptions = data["logic"].get("assumptions") or {}
+    if not isinstance(logic_assumptions, Mapping):
+        raise ValueError("hardware.logic.assumptions: expected a mapping of assumption names to values")
+    profile["assumptions"].update(logic_assumptions)
     used = defaultdict(lambda: {"edge_ports": [], "bond_windows": [], "on_die_tiers": [],
                                 "on_die_mm2": float(), "controller_route_mm2": float(), "phy_landing_mm2": float(),
                                 "additional_phy_mm2": float()})

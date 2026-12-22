@@ -77,11 +77,15 @@ def optimum(budget_mm2, b):
         return {"status": "vlsr.ppa_optimizer not installed"}
     try:
         best = po.balance(float(budget_mm2), int(b))
+        if not best["feasible"]:
+            return {"budget_mm2": budget_mm2, "status": f"infeasible: {best['infeasible_reason']}"}
         res = best["result"]
         flips = po.flip_points(int(b))
         return {"budget_mm2": budget_mm2, "design": best["design"],
                 "tok_s": res.get("tok_s"), "j_tok": res.get("j_tok"), "area_mm2": res.get("area_mm2"),
                 "marginal_tok_s_per_mm2": best.get("marginal"), "flip_points": flips}
+    except po.LedgersUnavailable as e:
+        return {"status": f"not computed: {e}"}
     except Exception as e:
         return {"status": f"ppa_optimizer failed: {type(e).__name__}: {e}"}
 

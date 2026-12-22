@@ -38,6 +38,8 @@ from __future__ import annotations
 
 from typing import Any, Dict, Mapping, Sequence
 
+from vlsr.spec import check_option
+
 LAST: Dict[str, Any] = {}
 _REQ = ("granularity", "gateable_fraction", "enabled_fj_per_cycle", "gated_fj_per_cycle", "gates",
         "area_um2_per_gate", "source")
@@ -46,19 +48,24 @@ _REQ = ("granularity", "gateable_fraction", "enabled_fj_per_cycle", "gated_fj_pe
 def parse(spec: Mapping[str, Any] | None) -> Dict[str, Any] | None:
     if not spec:
         return None
+    check_option(spec, "logic.array_clock_gating", (*_REQ[1:-1], "leakage_w_per_gate"))
     missing = [k for k in _REQ if k not in spec]
     if missing:
         raise ValueError(f"logic.array_clock_gating needs {', '.join(missing)}")
     extra = set(spec) - set(_REQ) - {"leakage_w_per_gate"}
     if extra:
-        raise ValueError(f"logic.array_clock_gating: unknown key(s) {sorted(extra)}")
+        raise ValueError(f"logic.array_clock_gating: unknown key(s) {sorted(extra, key=str)}")
     c = dict(spec)
+    if c["granularity"] not in ("pe", "array"):
+        raise ValueError(f"logic.array_clock_gating.granularity must be pe or array, got {c['granularity']!r}")
     if not 0 <= float(c["gateable_fraction"]) <= 1:
         raise ValueError("logic.array_clock_gating.gateable_fraction must be in [0, 1]")
     if not 0 < float(c["gated_fj_per_cycle"]) <= float(c["enabled_fj_per_cycle"]):
         raise ValueError("logic.array_clock_gating: need 0 < gated_fj_per_cycle <= enabled_fj_per_cycle")
     if int(c["gates"]) <= 0 or float(c["area_um2_per_gate"]) < 0:
         raise ValueError("logic.array_clock_gating: gates must be positive and area nonnegative")
+    if float(c.get("leakage_w_per_gate", 0.0)) < 0:
+        raise ValueError("logic.array_clock_gating.leakage_w_per_gate must be nonnegative")
     return c
 
 

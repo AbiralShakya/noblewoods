@@ -72,8 +72,15 @@ def bank_peak_power_w(logic: Dict[str, Any]) -> float:
 # Floorplan
 # ----------------------------------------------------------------------------------------------------------------
 
+def _die_outline(die: Dict[str, Any]) -> Tuple[float, float]:
+    width, height = die["width_mm"], die["height_mm"]
+    if not (0 < width < math.inf and 0 < height < math.inf):
+        raise ValueError(f"chip model: the die outline must be positive and finite, got {width} x {height} mm")
+    return width, height
+
+
 def floorplan_summary(die: Dict[str, Any]) -> Dict[str, Any]:
-    area = die["width_mm"] * die["height_mm"]
+    area = math.prod(_die_outline(die))
     kinds: Dict[str, Dict[str, float]] = {}
     for key, b in die["blocks"].items():
         row = kinds.setdefault(block_kind(key), {"blocks": int(), "area_mm2": float()})
@@ -117,7 +124,7 @@ def global_wiring(plan: Dict[str, Any], die_name: str, stack: Dict[str, Any], ti
 
     die = plan["dies"][die_name]
     routes = die_routes(plan, die_name)
-    width, height = die["width_mm"] * 1000, die["height_mm"] * 1000
+    width, height = (side * 1000 for side in _die_outline(die))
     x = np.minimum(np.arange(math.ceil(width / tile_um) + 1) * tile_um, width)
     y = np.minimum(np.arange(math.ceil(height / tile_um) + 1) * tile_um, height)
     demand = {"x": np.zeros((len(x) - 1, len(y) - 1)), "y": np.zeros((len(x) - 1, len(y) - 1))}
@@ -249,8 +256,12 @@ def power_grid(die: Dict[str, Any], block_power_w: Dict[str, float], tech, stack
     pads = pads or pad_lattice()
     rows = {}
     for key, p in block_power_w.items():
+        if key not in die["blocks"]:
+            raise ValueError(f"power grid: {key!r} has a load but no placed block on this die")
+        if not 0 <= p < math.inf:
+            raise ValueError(f"power grid: {key} load must be finite and nonnegative, got {p} W")
         b = die["blocks"][key]
-        if p <= 0:
+        if p == 0:
             continue
         rows[key] = block_drop(tech, stack, pads, p, b["width_mm"] * b["height_mm"])
     worst = max(rows, key=lambda k: rows[k]["max_one_net_mv"]) if rows else None

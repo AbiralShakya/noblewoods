@@ -68,6 +68,10 @@ def logic_profiles():
             for name, profile in _profile_catalog()["profiles"].items()}
 
 
+MAX_MESH_SIDE = 100_000  # numerical: a mesh this wide is already larger than a wafer
+MAX_ARRAYS = 10**9      # numerical: far past any wafer (about 1e6 cores), below where areas and powers overflow
+
+
 def logic_profile(name: str, *, array_count: int | None = None,
                   compute_area_budget_mm2: float | None = None,
                   formats: Sequence[str] = ("int8", "bf16"),
@@ -122,6 +126,8 @@ def logic_profile(name: str, *, array_count: int | None = None,
     rows = default_rows if matrix_rows is None else matrix_rows
     if type(rows) is not int or rows < 2 or rows % 2:
         raise ValueError("logic.matrix_rows must be a positive even integer")
+    if rows > MAX_MESH_SIDE:
+        raise ValueError(f"logic.matrix_rows: at most {MAX_MESH_SIDE:,} rows per array")
     default_count = design["default_banks"]
     organization, source = design["organization"], design["source"]
     if (not isinstance(formats, Sequence) or isinstance(formats, (str, bytes)) or not formats
@@ -136,6 +142,8 @@ def logic_profile(name: str, *, array_count: int | None = None,
         for fmt, value in matrix_columns.items():
             if type(value) is not int or value < 1:
                 raise ValueError(f"logic.matrix_columns.{fmt} must be a positive integer")
+            if value > MAX_MESH_SIDE:
+                raise ValueError(f"logic.matrix_columns.{fmt}: at most {MAX_MESH_SIDE:,} columns per array")
             format_columns[fmt] = value
     format_columns = {f: format_columns[f] for f in formats}
     if matrix_energy not in ("characterized", "composed"):
@@ -168,6 +176,8 @@ def logic_profile(name: str, *, array_count: int | None = None,
         raise ValueError("logic.mac_pipeline_stages requires a BF16 mesh; INT8 stays stock Gemmini")
     if array_count is not None and (type(array_count) is not int or array_count < 1):
         raise ValueError("array_count must be a positive integer")
+    if array_count is not None and array_count > MAX_ARRAYS:
+        raise ValueError(f"array_count: at most {MAX_ARRAYS:,} arrays")
     if array_count is not None and compute_area_budget_mm2 is not None:
         raise ValueError("give either array_count or compute_area_budget_mm2")
 

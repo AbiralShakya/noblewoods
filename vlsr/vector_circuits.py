@@ -30,6 +30,8 @@ from __future__ import annotations
 
 from typing import Any, Dict, Mapping
 
+from vlsr.spec import check_option
+
 PORT_PREFIX = "port"
 CAST_OPCODES = ("bf16_to_float", "float_to_bf16", "int8_to_float", "float_to_int8")
 _REQ = ("count", "latency_cycles", "energy_pj", "area_um2", "leakage_w", "idle_pj_per_cycle", "source")
@@ -41,20 +43,24 @@ def _check(name: str, spec: Mapping[str, Any]) -> Dict[str, Any]:
     missing = [k for k in _REQ if k not in spec]
     if missing:
         raise ValueError(f"logic.vector_circuits.{name} needs {', '.join(missing)}")
-    out = dict(spec)
+    out = dict(check_option(spec, f"logic.vector_circuits.{name}", _REQ[:-1]))
     for k in _REQ[:-1]:
         if not float(out[k]) >= 0:
             raise ValueError(f"logic.vector_circuits.{name}.{k} must be nonnegative")
     if int(out["count"]) <= 0:
         raise ValueError(f"logic.vector_circuits.{name}.count must be positive")
+    ops = out.get("opcodes")
+    if ops is not None and (not isinstance(ops, (list, tuple)) or not all(isinstance(op, str) for op in ops)):
+        raise ValueError(f"logic.vector_circuits.{name}.opcodes: give a list of opcode names")
     return out
 
 
 def apply(profile: Dict[str, Any], spec: Mapping[str, Any]) -> Dict[str, Any]:
     """Rewrite the compiled logic profile's vector unit for the declared circuits. Returns a summary."""
+    check_option(spec, "logic.vector_circuits")
     unknown = set(spec) - {"pipelined_divider", "port_converters"}
     if unknown:
-        raise ValueError(f"logic.vector_circuits: unknown circuit(s) {sorted(unknown)}")
+        raise ValueError(f"logic.vector_circuits: unknown circuit(s) {sorted(unknown, key=str)}")
     vec = next(u for u in profile["compute"] if u.get("kind") == "vector")
     units = vec["count"]
     clock = vec["freq_ghz"]

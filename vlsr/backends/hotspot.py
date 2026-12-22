@@ -126,6 +126,15 @@ class StackError(ValueError):
     pass
 
 
+_MAX_SUBLAYERS = 1000       # numerical: a 775 um wafer in sub-micron slices
+_MAX_NAME = 120             # numerical: a layer name plus its suffix has to fit in a file name
+
+
+def _exportable(name: str) -> bool:
+    """Whether HotSpot reads the name back as one word: its files separate fields by whitespace and skip # lines."""
+    return bool(name) and name.isprintable() and not any(ch.isspace() for ch in name) and not name.startswith("#")
+
+
 # ======================================================================================
 # Stack description
 # ======================================================================================
@@ -245,8 +254,13 @@ class Stack:
     # --------------------------------------------------------------- validation
     def validate(self) -> "Stack":
         errs: List[str] = []
-        if self.width_m <= 0 or self.height_m <= 0:
+        if not (0 < self.width_m < math.inf and 0 < self.height_m < math.inf):
             errs.append("footprint width/height must be > 0")
+        if not str(self.name).isprintable():
+            errs.append("the stack name must be printable text on one line")
+        # A layer's name is part of its .flp file name and of its fill blocks' names.
+        errs += [f"layer name {l.name!r} must be nonempty, without whitespace, '/' or '\\'" for l in self.layers
+                 if not _exportable(l.name) or "/" in l.name or "\\" in l.name or len(l.name) > _MAX_NAME]
         if self.grid_rows <= 0 or self.grid_cols <= 0:
             errs.append("grid rows/cols must be > 0")
         if not self.layers:
@@ -261,16 +275,20 @@ class Stack:
         for v, what in ((c.spreader_side_m, "spreader side"), (c.spreader_thickness_m, "spreader thickness"),
                         (c.sink_side_m, "sink side"), (c.sink_thickness_m, "sink thickness"),
                         (c.r_convec_k_per_w, "r_convec")):
-            if not (v > 0):
+            if not 0 < v < math.inf:
                 errs.append(f"cooling {c.name}: {what} must be > 0")
+        if not -_ZERO_C_K < c.ambient_c < math.inf:
+            errs.append(f"cooling {c.name}: ambient_c must be finite and above absolute zero")
         if c.spreader_side_m < max(self.width_m, self.height_m) + _PACKAGE_MIN_MARGIN_M:
             errs.append(f"cooling {c.name}: spreader side {c.spreader_side_m} m must exceed the stack footprint's "
                         f"larger side {max(self.width_m, self.height_m)} m by >= 1 um (HotSpot's periphery model)")
         if c.sink_side_m < c.spreader_side_m + _PACKAGE_MIN_MARGIN_M:
             errs.append(f"cooling {c.name}: sink side must exceed the spreader side by >= 1 um")
         for m in self.materials.values():
-            if not (m.k_w_per_mk > 0):
+            if not 0 < m.k_w_per_mk < math.inf:
                 errs.append(f"material {m.name}: k must be > 0")
+            if m.vhc_j_per_m3k is not None and not 0 < m.vhc_j_per_m3k < math.inf:
+                errs.append(f"material {m.name}: vhc_j_per_m3k must be > 0")
             if not m.source and not m.derived_from and "k_w_per_mk" not in m.assumptions:
                 errs.append(f"material {m.name}: k_w_per_mk has neither a source nor a listed assumption")
         for key, why in self.assumptions.items():
@@ -280,8 +298,9 @@ class Stack:
         for l in self.layers:
             seen: Dict[str, str] = {}
             for r in l.regions:
-                if any(ch.isspace() for ch in r.name) or not r.name:
-                    errs.append(f"layer {l.name}: region name {r.name!r} must be non-empty without whitespace")
+                if not _exportable(r.name):
+                    errs.append(f"layer {l.name}: region name {r.name!r} must be non-empty without whitespace, and "
+                                "not start with '#' (HotSpot would skip it as a comment)")
                 low = r.name.lower()
                 if low in seen:
                     errs.append(f"layer {l.name}: regions {seen[low]!r} and {r.name!r} collide (HotSpot matches "
@@ -289,7 +308,7 @@ class Stack:
                 seen[low] = r.name
         rnames: Dict[str, str] = {}
         for l in self.layers:
-            if not (l.thickness_m > 0):
+            if not 0 < l.thickness_m < math.inf:
                 errs.append(f"layer {l.name}: thickness must be > 0")
             if l.material not in self.materials:
                 errs.append(f"layer {l.name}: unknown material {l.material!r}")
@@ -302,7 +321,7 @@ class Stack:
                 rnames[r.name] = l.name
                 if r.material is not None and r.material not in self.materials:
                     errs.append(f"region {key}: unknown material {r.material!r}")
-                if r.w_m <= 0 or r.h_m <= 0:
+                if not all(math.isfinite(v) for v in (r.x_m, r.y_m, r.w_m, r.h_m)) or r.w_m <= 0 or r.h_m <= 0:
                     errs.append(f"region {key}: width/height must be > 0")
                 if (r.x_m < -_GEOM_TOL_M or r.y_m < -_GEOM_TOL_M or
                         r.x_m + r.w_m > self.width_m + _GEOM_TOL_M or r.y_m + r.h_m > self.height_m + _GEOM_TOL_M):
@@ -383,16 +402,57 @@ def _overlap(a: Region, b: Region) -> float:
 # Building a Stack from a description (YAML / JSON / dict)
 # ======================================================================================
 
+def _mapping(value: Any, where: str) -> Mapping[str, Any]:
+    if not isinstance(value, Mapping):
+        raise StackError(f"{where}: expected a mapping, got {type(value).__name__}")
+    return value
+
+
+def _rows(value: Any, where: str) -> Sequence[Any]:
+    if not isinstance(value, (list, tuple)):
+        raise StackError(f"{where}: expected a list, got {type(value).__name__}")
+    return value
+
+
+def _finite(value: Any, where: str) -> float:
+    try:
+        v = math.nan if isinstance(value, bool) else float(value)
+    except (TypeError, ValueError, OverflowError):
+        v = math.nan
+    if not math.isfinite(v):
+        raise StackError(f"{where}: give a finite number")
+    return v
+
+
+def _number(d: Mapping[str, Any], key: str, where: str) -> float:
+    return _finite(_req(d, key, where), f"{where}.{key}")
+
+
+def _integer(d: Mapping[str, Any], key: str, where: str) -> int:
+    v = _number(d, key, where)
+    if v != int(v):
+        raise StackError(f"{where}.{key}: give a whole number")
+    return int(v)
+
+
+def _positive_number(d: Mapping[str, Any], key: str, where: str) -> float:
+    v = _number(d, key, where)
+    if v <= 0:
+        raise StackError(f"{where}.{key}: must be > 0")
+    return v
+
+
 def _req(d: Mapping[str, Any], key: str, where: str) -> Any:
+    _mapping(d, where)
     if key not in d or d[key] is None:
         raise StackError(f"{where}: required field {key!r} is missing (no defaults)")
     return d[key]
 
 
 def _check_keys(d: Mapping[str, Any], allowed: Iterable[str], where: str) -> None:
-    unknown = set(d) - set(allowed)
+    unknown = set(_mapping(d, where)) - set(allowed)
     if unknown:
-        raise StackError(f"{where}: unknown fields {sorted(unknown)} (allowed: {sorted(allowed)})")
+        raise StackError(f"{where}: unknown fields {sorted(unknown, key=str)} (allowed: {sorted(allowed)})")
 
 
 def materials_from_dict(d: Mapping[str, Any]) -> Dict[str, Material]:
@@ -408,21 +468,21 @@ def materials_from_dict(d: Mapping[str, Any]) -> Dict[str, Material]:
         datasheet area-specific resistance R'' (K mm^2/W), k = t / R''.
     """
     out: Dict[str, Material] = {}
-    pending = dict(d)
+    pending = dict(_mapping(d, "materials"))
     # resolve plain materials first, then derived ones (which may use plain or derived)
     for _ in range(len(pending) + 1):
         progressed = False
         for name, m in list(pending.items()):
             where = f"material {name}"
-            if "derive" not in m:
+            if "derive" not in _mapping(m, where):
                 _check_keys(m, ("k_w_per_mk", "vhc_j_per_m3k", "source", "assumptions"), where)
-                assum = dict(m.get("assumptions") or {})
+                assum = dict(_mapping(m.get("assumptions") or {}, where + ".assumptions"))
                 _check_keys(assum, ("k_w_per_mk", "vhc_j_per_m3k"), where + ".assumptions")
                 if not m.get("source") and "k_w_per_mk" not in assum:
                     raise StackError(f"{where}: needs a source, or k_w_per_mk listed under assumptions")
-                out[name] = Material(name=name, k_w_per_mk=float(_req(m, "k_w_per_mk", where)),
+                out[name] = Material(name=name, k_w_per_mk=_positive_number(m, "k_w_per_mk", where),
                                      vhc_j_per_m3k=(None if m.get("vhc_j_per_m3k") is None
-                                                    else float(m["vhc_j_per_m3k"])),
+                                                    else _positive_number(m, "vhc_j_per_m3k", where)),
                                      source=str(m.get("source") or ""), assumptions=assum)
                 del pending[name]
                 progressed = True
@@ -432,7 +492,7 @@ def materials_from_dict(d: Mapping[str, Any]) -> Dict[str, Material]:
             if all(dep in out for dep in deps):
                 out[name] = dataclasses.replace(
                     _derive_material(name, m["derive"], out, where, m.get("source", "")),
-                    assumptions=dict(m.get("assumptions") or {}))
+                    assumptions=dict(_mapping(m.get("assumptions") or {}, where + ".assumptions")))
                 del pending[name]
                 progressed = True
         if not pending:
@@ -445,11 +505,11 @@ def materials_from_dict(d: Mapping[str, Any]) -> Dict[str, Material]:
 def _derive_deps(spec: Mapping[str, Any], where: str) -> List[str]:
     kind = _req(spec, "kind", where)
     if kind == "bond_layer":
-        return [_req(spec, "pad_material", where), _req(spec, "dielectric", where)]
+        return [str(_req(spec, "pad_material", where)), str(_req(spec, "dielectric", where))]
     if kind == "series":
-        return [_req(p, "material", where) for p in _req(spec, "layers", where)]
+        return [str(_req(p, "material", where)) for p in _rows(_req(spec, "layers", where), where + ".layers")]
     if kind == "parallel":
-        return [_req(p, "material", where) for p in _req(spec, "parts", where)]
+        return [str(_req(p, "material", where)) for p in _rows(_req(spec, "parts", where), where + ".parts")]
     if kind == "area_resistance":
         return []
     raise StackError(f"{where}: unknown derive kind {kind!r}")
@@ -460,8 +520,8 @@ def _derive_material(name: str, spec: Mapping[str, Any], mats: Mapping[str, Mate
     kind = spec["kind"]
     if kind == "bond_layer":
         _check_keys(spec, ("kind", "pitch_um", "pad_diameter_um", "pad_material", "dielectric", "source"), where)
-        p = float(_req(spec, "pitch_um", where))
-        dia = float(_req(spec, "pad_diameter_um", where))
+        p = _number(spec, "pitch_um", where)
+        dia = _number(spec, "pad_diameter_um", where)
         if not (0 < dia <= p):
             raise StackError(f"{where}: need 0 < pad_diameter_um <= pitch_um")
         f = math.pi * dia * dia / (4.0 * p * p)
@@ -478,10 +538,12 @@ def _derive_material(name: str, spec: Mapping[str, Any], mats: Mapping[str, Mate
         ts, rs, cs = 0.0, 0.0, 0.0
         have_c = True
         parts = []
+        if not spec["layers"]:
+            raise StackError(f"{where}: series needs at least one layer")
         for part in spec["layers"]:
             _check_keys(part, ("material", "thickness_um", "count"), where)
             m = mats[part["material"]]
-            t = float(_req(part, "thickness_um", where)) * _UM * int(_req(part, "count", where))
+            t = _positive_number(part, "thickness_um", where) * _UM * _positive_number(part, "count", where)
             ts += t
             rs += t / m.k_w_per_mk
             if m.vhc_j_per_m3k is None:
@@ -495,8 +557,8 @@ def _derive_material(name: str, spec: Mapping[str, Any], mats: Mapping[str, Mate
                 "formula": "k = sum(t) / sum(t/k)", "geometry_source": str(_req(spec, "source", where))}
     elif kind == "parallel":
         _check_keys(spec, ("kind", "parts", "source"), where)
-        fr = [float(_req(p, "fraction", where)) for p in spec["parts"]]
-        if abs(sum(fr) - 1.0) > 1e-9:
+        fr = [_number(p, "fraction", where) for p in spec["parts"]]
+        if min(fr, default=0.0) < 0 or abs(sum(fr) - 1.0) > 1e-9:
             raise StackError(f"{where}: parallel fractions sum to {sum(fr)}")
         ms = [mats[p["material"]] for p in spec["parts"]]
         k = sum(f * m.k_w_per_mk for f, m in zip(fr, ms))
@@ -506,10 +568,10 @@ def _derive_material(name: str, spec: Mapping[str, Any], mats: Mapping[str, Mate
                 "formula": "k = sum(f*k)", "geometry_source": str(_req(spec, "source", where))}
     elif kind == "area_resistance":
         _check_keys(spec, ("kind", "thickness_um", "r_area_k_mm2_per_w", "vhc_j_per_m3k", "source"), where)
-        t = float(_req(spec, "thickness_um", where)) * _UM
-        r = float(_req(spec, "r_area_k_mm2_per_w", where)) * _MM * _MM
+        t = _positive_number(spec, "thickness_um", where) * _UM
+        r = _positive_number(spec, "r_area_k_mm2_per_w", where) * _MM * _MM
         k = t / r
-        vhc = None if spec.get("vhc_j_per_m3k") is None else float(spec["vhc_j_per_m3k"])
+        vhc = None if spec.get("vhc_j_per_m3k") is None else _positive_number(spec, "vhc_j_per_m3k", where)
         info = {"kind": kind, "thickness_um": t / _UM, "r_area_k_mm2_per_w": r / (_MM * _MM),
                 "formula": "k = t / R_area", "geometry_source": str(_req(spec, "source", where))}
     else:  # pragma: no cover - _derive_deps already rejected it
@@ -523,13 +585,22 @@ def _power_field(v: Any) -> Optional[Union[str, Tuple[str, ...]]]:
     """YAML ``power:`` is a key or a list of keys."""
     if v is None or isinstance(v, str):
         return v
-    return tuple(str(k) for k in v)
+    return tuple(str(k) for k in _rows(v, "power"))
+
+
+def _share(d: Mapping[str, Any], where: str) -> Optional[float]:
+    if d.get("power_fraction") is None:
+        return None
+    v = _number(d, "power_fraction", where)
+    if v < 0:
+        raise StackError(f"{where}.power_fraction: must be >= 0")
+    return v
 
 
 def _rect_mm(v: Sequence[float], where: str) -> Tuple[float, float, float, float]:
-    if len(v) != 4:
+    if len(_rows(v, f"{where}.rect_mm")) != 4:
         raise StackError(f"{where}: rect_mm must be [x, y, w, h]")
-    return tuple(float(a) * _MM for a in v)  # type: ignore[return-value]
+    return tuple(_finite(a, f"{where}.rect_mm") * _MM for a in v)  # type: ignore[return-value]
 
 
 def _cooling_from_dict(d: Mapping[str, Any]) -> Cooling:
@@ -540,16 +611,16 @@ def _cooling_from_dict(d: Mapping[str, Any]) -> Cooling:
         _check_keys(part, ("side_mm", "thickness_mm", "material"), f"{where}.{nm}")
     return Cooling(
         name=str(_req(d, "name", where)),
-        spreader_side_m=float(_req(sp, "side_mm", where)) * _MM,
-        spreader_thickness_m=float(_req(sp, "thickness_mm", where)) * _MM,
+        spreader_side_m=_number(sp, "side_mm", where) * _MM,
+        spreader_thickness_m=_number(sp, "thickness_mm", where) * _MM,
         spreader_material=str(_req(sp, "material", where)),
-        sink_side_m=float(_req(sk, "side_mm", where)) * _MM,
-        sink_thickness_m=float(_req(sk, "thickness_mm", where)) * _MM,
+        sink_side_m=_number(sk, "side_mm", where) * _MM,
+        sink_thickness_m=_number(sk, "thickness_mm", where) * _MM,
         sink_material=str(_req(sk, "material", where)),
-        r_convec_k_per_w=float(_req(d, "r_convec_k_per_w", where)),
-        ambient_c=float(_req(d, "ambient_c", where)),
+        r_convec_k_per_w=_number(d, "r_convec_k_per_w", where),
+        ambient_c=_number(d, "ambient_c", where),
         source=str(_req(d, "source", where)),
-        assumptions=dict(d.get("assumptions") or {}),
+        assumptions=dict(_mapping(d.get("assumptions") or {}, where + ".assumptions")),
     )
 
 
@@ -573,23 +644,25 @@ def _expand_tier(t: Mapping[str, Any]) -> List[Layer]:
     face = _req(t, "face", where)
     if face not in ("down", "up"):
         raise StackError(f"{where}: face must be 'down' or 'up'")
-    height = float(_req(t, "height_um", where)) * _UM
-    t_beol = float(_req(t, "beol_um", where)) * _UM
-    t_dev = float(_req(t, "device_um", where)) * _UM
-    nb = int(_req(t, "bulk_sublayers", where))
+    height = _number(t, "height_um", where) * _UM
+    t_beol = _number(t, "beol_um", where) * _UM
+    t_dev = _number(t, "device_um", where) * _UM
+    nb = _integer(t, "bulk_sublayers", where)
     if nb < 1:
         raise StackError(f"{where}: bulk_sublayers must be >= 1")
+    if nb > _MAX_SUBLAYERS:
+        raise StackError(f"{where}: bulk_sublayers must be at most {_MAX_SUBLAYERS}")
     t_bulk = height - t_beol - t_dev
     if t_bulk <= 0:
         raise StackError(f"{where}: height_um must exceed beol_um + device_um")
     fill = str(_req(t, "fill", where))
     junction = bool(t.get("junction", True))
-    dies = _req(t, "dies", where)
+    dies = _rows(_req(t, "dies", where), f"{where}.dies")
 
     def die_regions(part: str, layer_name: str) -> List[Region]:
         regs: List[Region] = []
         for dd in dies:
-            dwhere = f"{where} die {dd.get('name', '?')}"
+            dwhere = f"{where} die {_mapping(dd, where + '.dies').get('name', '?')}"
             _check_keys(dd, _DIE_KEYS, dwhere)
             dname = str(_req(dd, "name", dwhere))
             x, y, w, h = _rect_mm(_req(dd, "rect_mm", dwhere), dwhere)
@@ -597,10 +670,10 @@ def _expand_tier(t: Mapping[str, Any]) -> List[Layer]:
             _check_keys(mats, ("beol", "device", "bulk"), dwhere + ".materials")
             mat = str(_req(mats, part, dwhere + ".materials"))
             if part == "device":
-                blocks = dd.get("blocks") or []
+                blocks = _rows(dd.get("blocks") or [], f"{dwhere}.blocks")
                 covered: List[Region] = []
                 for b in blocks:
-                    bwhere = f"{dwhere} block {b.get('name', '?')}"
+                    bwhere = f"{dwhere} block {_mapping(b, dwhere + '.blocks').get('name', '?')}"
                     _check_keys(b, ("name", "rect_mm", "power", "power_fraction"), bwhere)
                     bx, by, bw, bh = _rect_mm(_req(b, "rect_mm", bwhere), bwhere)
                     if (bx < x - _GEOM_TOL_M or by < y - _GEOM_TOL_M or bx + bw > x + w + _GEOM_TOL_M
@@ -608,7 +681,7 @@ def _expand_tier(t: Mapping[str, Any]) -> List[Layer]:
                         raise StackError(f"{bwhere}: block lies outside its die")
                     covered.append(Region(name=str(_req(b, "name", bwhere)), x_m=bx, y_m=by, w_m=bw, h_m=bh,
                                           material=mat, power=_power_field(b.get("power")),
-                                          power_fraction=b.get("power_fraction"), die=dname))
+                                          power_fraction=_share(b, bwhere), die=dname))
                 regs.extend(covered)
                 # idle silicon of the die (or the whole die carrying device_power)
                 rest = _complement((x, y, w, h), covered)
@@ -666,10 +739,13 @@ def _complement(outer: Tuple[float, float, float, float], inner: Sequence[Region
 
 def stack_from_dict(d: Mapping[str, Any]) -> Stack:
     """Build and validate a Stack from a description (see physical/hotspot/stacks/*.yaml)."""
-    where = f"stack {d.get('name', '?')}"
+    where = f"stack {_mapping(d, 'stack').get('name', '?')}"
     _check_keys(d, ("name", "footprint_mm", "grid", "materials", "cooling", "stack", "off_stack_power",
                     "power_aliases", "meta", "source", "assumptions"), where)
-    w_mm, h_mm = _req(d, "footprint_mm", where)
+    footprint = _rows(_req(d, "footprint_mm", where), f"{where}.footprint_mm")
+    if len(footprint) != 2:
+        raise StackError(f"{where}: footprint_mm must be [width, height]")
+    w_mm, h_mm = (_finite(v, f"{where}.footprint_mm") for v in footprint)
     grid = _req(d, "grid", where)
     _check_keys(grid, ("rows", "cols"), where + ".grid")
     for axis in ("rows", "cols"):
@@ -682,10 +758,10 @@ def stack_from_dict(d: Mapping[str, Any]) -> Stack:
 
     def collect(record: str, rd: Mapping[str, Any], numeric: Sequence[str]) -> None:
         """record's source covers its numeric fields except those in its assumptions."""
-        assum = dict(rd.get("assumptions") or {})
+        assum = dict(_mapping(rd.get("assumptions") or {}, f"{record}.assumptions"))
         unknown = set(assum) - set(numeric)
         if unknown:
-            raise StackError(f"{record}: assumptions name unknown fields {sorted(unknown)} (numeric: {list(numeric)})")
+            raise StackError(f"{record}: assumptions name unknown fields {sorted(unknown, key=str)} (numeric: {list(numeric)})")
         if rd.get("source"):
             sources[record] = str(rd["source"])
         else:
@@ -702,44 +778,45 @@ def stack_from_dict(d: Mapping[str, Any]) -> Stack:
         for f, why in m.assumptions.items():
             assumptions[f"material:{mname}.{f}"] = why
     layers: List[Layer] = []
-    for entry in _req(d, "stack", where):
-        if set(entry) == {"layer"}:
+    for entry in _rows(_req(d, "stack", where), f"{where}.stack"):
+        if set(_mapping(entry, f"{where}.stack")) == {"layer"}:
             ld = entry["layer"]
-            lwhere = f"layer {ld.get('name', '?')}"
+            lwhere = f"layer {_mapping(ld, 'layer').get('name', '?')}"
             _check_keys(ld, ("name", "thickness_um", "material", "regions", "dissipates", "junction", "group",
                              "source", "assumptions"), lwhere)
             collect(f"layer:{ld.get('name')}", ld, ("thickness_um", "regions"))
             regs = []
-            for r in ld.get("regions") or []:
+            for r in _rows(ld.get("regions") or [], f"{lwhere}.regions"):
                 _check_keys(r, ("name", "rect_mm", "material", "power", "power_fraction", "die"), lwhere)
                 x, y, w, h = _rect_mm(_req(r, "rect_mm", lwhere), lwhere)
                 regs.append(Region(name=str(_req(r, "name", lwhere)), x_m=x, y_m=y, w_m=w, h_m=h,
-                                   material=r.get("material"), power=_power_field(r.get("power")),
-                                   power_fraction=r.get("power_fraction"), die=str(r.get("die", ""))))
+                                   material=None if r.get("material") is None else str(r["material"]), power=_power_field(r.get("power")),
+                                   power_fraction=_share(r, lwhere), die=str(r.get("die", ""))))
             layers.append(Layer(name=str(_req(ld, "name", lwhere)),
-                                thickness_m=float(_req(ld, "thickness_um", lwhere)) * _UM,
+                                thickness_m=_number(ld, "thickness_um", lwhere) * _UM,
                                 material=str(_req(ld, "material", lwhere)), regions=tuple(regs),
                                 dissipates=bool(ld.get("dissipates", any(r.keys for r in regs))),
                                 junction=bool(ld.get("junction", False)), group=str(ld.get("group", ""))))
         elif set(entry) == {"tier"}:
             td = entry["tier"]
-            collect(f"tier:{td.get('name')}", td, ("height_um", "beol_um", "device_um", "bulk_sublayers", "dies"))
+            collect(f"tier:{_mapping(td, 'tier').get('name')}", td, ("height_um", "beol_um", "device_um", "bulk_sublayers", "dies"))
             layers.extend(_expand_tier(td))
         else:
-            raise StackError(f"{where}: each stack entry is {{layer: ...}} or {{tier: ...}}, got {sorted(entry)}")
-    meta = dict(d.get("meta") or {})
-    for k, v in (meta.get("generator_assumptions") or {}).items():   # stacks drawn by stack_from_hardware
+            raise StackError(f"{where}: each stack entry is {{layer: ...}} or {{tier: ...}}, got {sorted(entry, key=str)}")
+    meta = dict(_mapping(d.get("meta") or {}, f"{where}.meta"))
+    for k, v in _mapping(meta.get("generator_assumptions") or {}, f"{where}.meta.generator_assumptions").items():   # stacks drawn by stack_from_hardware
         assumptions[f"generator.{k}"] = str(v["why"] if isinstance(v, Mapping) else v)
     cooling = _cooling_from_dict(_req(d, "cooling", where))
     sources[f"cooling:{cooling.name}"] = cooling.source
     for f, why in cooling.assumptions.items():
         assumptions[f"cooling:{cooling.name}.{f}"] = why
-    return Stack(name=str(d["name"]), width_m=float(w_mm) * _MM, height_m=float(h_mm) * _MM,
+    return Stack(name=str(d["name"]), width_m=w_mm * _MM, height_m=h_mm * _MM,
                  layers=tuple(layers), cooling=cooling, materials=mats,
-                 grid_rows=int(_req(grid, "rows", where)), grid_cols=int(_req(grid, "cols", where)),
-                 off_stack_power=tuple(d.get("off_stack_power") or ()),
-                 power_aliases={str(a): {str(t): float(f) for t, f in tg.items()}
-                                for a, tg in (d.get("power_aliases") or {}).items()},
+                 grid_rows=_integer(grid, "rows", where), grid_cols=_integer(grid, "cols", where),
+                 off_stack_power=tuple(str(k) for k in _rows(d.get("off_stack_power") or (), f"{where}.off_stack_power")),
+                 power_aliases={str(a): {str(t): _finite(f, f"{where}.power_aliases.{a}")
+                                         for t, f in _mapping(tg, f"{where}.power_aliases.{a}").items()}
+                                for a, tg in _mapping(d.get("power_aliases") or {}, f"{where}.power_aliases").items()},
                  meta=meta,
                  assumptions=assumptions, sources=sources).validate()
 

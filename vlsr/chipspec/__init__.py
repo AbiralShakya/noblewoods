@@ -30,6 +30,8 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import math
+import re
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -46,7 +48,9 @@ SCHEMA_VERSION = 1
 TOP_KEYS = ("chip", "base", "process", "clock", "die", "compute", "memory", "floorplan", "package", "system",
             "choices", "thermal", "power", "overrides", "options", "notes", "schema", "blocks")
 DERIVED = (None, "derived")
+BASE_KINDS = "design:<packaging example>, preset:<name>, file:<preset YAML>"
 THERMAL_MODES = ("solved", "fixed")     # thermal.mode: the HotSpot coupled solve, or every die at junction_c
+MAX_COUNT = 10**9                # numerical: a count above this is a typo, and overflows areas and powers
 NODE_NM = (45, 7, 5, 3)          # process.node values a design base accepts (45 = the characterized library)
 
 
@@ -66,13 +70,82 @@ def _keys(d: Any, path: str, allowed) -> dict:
         return {}
     if not isinstance(d, Mapping):
         _err(path, f"expected a mapping, got {type(d).__name__}")
-    extra = sorted(set(d) - set(allowed))
+    extra = sorted(set(d) - set(allowed), key=str)
     if extra:
         import difflib
         near = difflib.get_close_matches(str(extra[0]), [str(a) for a in allowed], n=1)
         why = "unknown or unsupported field" + (f"; did you mean {near[0]!r}?" if near else "")
-        _err(f"{path}.{extra[0]}" if path else extra[0], why, ", ".join(sorted(allowed)))
+        _err(f"{path}.{extra[0]}" if path else str(extra[0]), why, ", ".join(sorted(map(str, allowed))))
     return dict(d)
+
+
+def _whole(value: Any, path: str, what: str = "a positive whole number", minimum: int = 1) -> int:
+    """A whole number of at least ``minimum``: an int, an integral float (8.0) or its decimal text ("8"). A fraction
+    is refused rather than truncated, and so is a boolean."""
+    n = None
+    if isinstance(value, str) and re.fullmatch(r"\s*[+-]?[0-9]{1,18}\s*", value):
+        n = int(value)
+    elif type(value) is int:
+        n = value
+    elif type(value) is float and value.is_integer():      # is_integer is False for nan and inf
+        n = int(value)
+    if n is None or n < minimum or n > MAX_COUNT:
+        _err(path, f"give {what}, got {_shown(value)}")
+    return n
+
+
+def _real(value: Any, path: str, what: str, *, above: float = 0.0, most: float = math.inf) -> float:
+    """A finite number in (above, most]: an int, a float or its decimal text. Booleans, nan and inf are refused."""
+    x = math.nan
+    if not isinstance(value, bool) and isinstance(value, (int, float, str)):
+        try:
+            x = float(value)
+        except (ValueError, OverflowError):
+            pass
+    if not (math.isfinite(x) and above < x <= most):
+        _err(path, f"give {what}, got {_shown(value)}")
+    return x
+
+
+def _shown(value: Any) -> str:
+    text = repr(value)
+    return text if len(text) <= 60 else text[:57] + "..."
+
+
+def _check_finite(value: Any, path: str):
+    """No nan or inf anywhere in an override: every number that enters the hardware must be finite."""
+    if isinstance(value, float) and not math.isfinite(value):
+        _err(path, f"numbers must be finite, got {value}")
+    if isinstance(value, Mapping):
+        for k, v in value.items():
+            _check_finite(v, f"{path}.{k}")
+    elif isinstance(value, (list, tuple)):
+        for i, v in enumerate(value):
+            _check_finite(v, f"{path}[{i}]")
+
+
+class _UniqueKeyLoader(yaml.SafeLoader):
+    """YAML that refuses a repeated key: plain YAML keeps the last one and silently drops the first."""
+
+    def construct_mapping(self, node, deep=False):
+        seen = set()
+        for key_node, _ in node.value:
+            if key_node.tag == "tag:yaml.org,2002:merge" or not isinstance(key_node, yaml.ScalarNode):
+                continue
+            if key_node.value in seen:
+                raise yaml.constructor.ConstructorError(None, None, f"key {key_node.value!r} is given twice",
+                                                        key_node.start_mark)
+            seen.add(key_node.value)
+        return super().construct_mapping(node, deep=deep)
+
+
+def _read_yaml(path: Path) -> Any:
+    try:
+        return yaml.load(path.read_text(encoding="utf-8"), Loader=_UniqueKeyLoader)
+    except (OSError, UnicodeDecodeError) as e:
+        raise ChipSpecError(f"chip spec: cannot read {path}: {e}") from None
+    except (yaml.YAMLError, ValueError, RecursionError) as e:
+        raise ChipSpecError(f"chip spec: {path} is not valid YAML: {' '.join(str(e).split())}") from None
 
 
 def load_spec(path_or_dict) -> dict:
@@ -80,6 +153,8 @@ def load_spec(path_or_dict) -> dict:
         spec = dict(path_or_dict)
         src = spec.pop("_source", None)       # a spec loaded from a file keeps its folder for relative file: bases
     else:
+        if not isinstance(path_or_dict, (str, Path)):
+            raise ChipSpecError(f"chip spec: give a mapping or a YAML file path, got {type(path_or_dict).__name__}")
         src = Path(path_or_dict).expanduser()
         if not src.exists():
             catalog = resource_path("examples", "chips")
@@ -89,10 +164,24 @@ def load_spec(path_or_dict) -> dict:
             raise ChipSpecError(f"chip spec: file not found: {src}"
                                 + (f"; did you mean {catalog / (near[0] + '.yaml')}?" if near else "")
                                 + f" The catalog is examples/chips/README.md ({len(names)} specs in {catalog}).")
-        spec = yaml.safe_load(src.read_text()) or {}
+        spec = _read_yaml(src) or {}
+        if not isinstance(spec, Mapping):
+            raise ChipSpecError(f"chip spec: {src}: expected a mapping of chip-spec fields, got {type(spec).__name__}")
     spec = _keys(spec, "", TOP_KEYS)
     if "chip" not in spec or "base" not in spec:
         _err("chip/base", "a chip spec needs a name (chip:) and a base (base:)")
+    # The name is a file and folder name (results/<chip>_<model>), so it may not climb out of the results folder.
+    name = spec["chip"]
+    if isinstance(name, bool) or not isinstance(name, (str, int, float)) or not str(name).strip() \
+            or str(name).strip() in (".", "..") or len(str(name)) > 120 \
+            or any(c in "/\\" or not c.isprintable() for c in str(name)):
+        _err("chip", f"give a printable name of at most 120 characters without / or \\, got {_shown(name)}")
+    if not isinstance(name, str):
+        spec["chip"] = str(name)
+    if not isinstance(spec["base"], str):
+        _err("base", f"expected text, got {_shown(spec['base'])}", BASE_KINDS)
+    if type(spec.get("schema", SCHEMA_VERSION)) is not int or spec.get("schema", SCHEMA_VERSION) != SCHEMA_VERSION:
+        _err("schema", f"{_shown(spec['schema'])} is not a schema version this release reads", str(SCHEMA_VERSION))
     spec["_source"] = str(src) if src else None
     if spec.get("blocks") is not None:
         # Block cards (vlsr.chipspec.cards): files are read in now, so the spec hash covers their numbers.
@@ -137,11 +226,14 @@ def _base_path(spec) -> Optional[Path]:
         if not p.is_absolute() and spec.get("_source"):
             p = Path(spec["_source"]).parent / p
         return p
-    _err("base", f"unknown base kind {kind!r}", "design:<packaging example>, preset:<name>, file:<preset YAML>")
+    _err("base", f"unknown base kind {kind!r}", BASE_KINDS)
 
 
 def _set_path(d: dict, path: str, value, where: str):
     """Set a dotted path; list items are addressed by their 'name'. The path must already exist."""
+    if not isinstance(path, str) or not path:
+        _err(where, f"override paths are dotted names into the base, got {_shown(path)}")
+    _check_finite(value, f"{where}.{path}")
     parts = path.split(".")
     cur = d
     for i, p in enumerate(parts):
@@ -159,6 +251,10 @@ def _set_path(d: dict, path: str, value, where: str):
             have = ", ".join(sorted(map(str, cur))) if isinstance(cur, dict) else type(cur).__name__
             _err(f"{where}.{path}", f"{p!r} does not exist in the base description", have)
         if last:
+            # A section replaced by a value of another shape is refused here, by name, not deep in the evaluator.
+            for shape, words in ((Mapping, "a mapping"), (list, "a list")):
+                if isinstance(cur[p], shape) and not isinstance(value, shape):
+                    _err(f"{where}.{path}", f"the base has {words} here, got {_shown(value)}; override one of its fields")
             cur[p] = value
         else:
             cur = cur[p]
@@ -214,11 +310,22 @@ def compile_chip(path_or_spec) -> CompiledChip:
     spec = load_spec(path_or_spec)
     kind = str(spec["base"]).partition(":")[0]
     base = _base_path(spec)
-    if base is None or not base.exists():
-        _err("base", f"base file not found: {base}")
+    try:
+        found = base is not None and base.is_file()
+    except (OSError, ValueError):          # a name too long for the file system, or holding a null byte
+        found = False
+    if not found:
+        near = _base_names(kind)
+        _err("base", f"base file not found: {_shown(str(base))}", ", ".join(near) if near else None)
     chip = _compile_design(spec, base) if kind == "design" else _compile_preset(spec, base)
     chip.exclude_terms = _run_options(spec)
     return chip
+
+
+def _base_names(kind: str) -> List[str]:
+    folders = {"design": [resource_path("examples", "design", "packaging")],
+               "preset": [PKG / "presets/hw", PKG / "presets/hw/real", HERE / "bases"]}.get(kind, [])
+    return sorted(f"{kind}:{p.stem}" for folder in folders for p in folder.glob("*.yaml"))
 
 
 def _run_options(spec) -> tuple:
@@ -228,7 +335,7 @@ def _run_options(spec) -> tuple:
     opts = _keys(spec.get("options"), "options", ("exclude_terms", "mapper"))
     if opts.get("mapper") not in (None, "accelforge", "analytic"):
         _err("options.mapper", f"{opts['mapper']!r} is not a contraction mapper", "accelforge (default), analytic")
-    terms = opts.get("exclude_terms") or []
+    terms = [] if opts.get("exclude_terms") is None else opts["exclude_terms"]
     if not isinstance(terms, (list, tuple)):
         _err("options.exclude_terms", "give a list of cost terms", ", ".join(EXCLUDABLE_TERMS))
     for t in terms:
@@ -254,8 +361,10 @@ def _compile_design(spec, base: Path) -> CompiledChip:
     edits: Dict[str, Any] = {"package_kind": base.stem}
     notes = [f"base design {base.stem} ({base})"]
     proc = _keys(spec.get("process"), "process", ("node",))
-    if proc.get("node") not in (None, "derived", "nangate45", "freepdk45", *NODE_NM):
-        _err("process.node", f"{proc['node']!r} is not available for design bases; the design library is NanGate45 / "
+    if isinstance(proc.get("node"), str) and (m := re.fullmatch(r"\s*([0-9]{1,3})\s*(nm)?\s*", proc["node"])):
+        proc["node"] = int(m[1])           # "7nm", "7 nm" and "7" name the same node as 7
+    if isinstance(proc.get("node"), bool) or proc.get("node") not in (None, "derived", "nangate45", "freepdk45", *NODE_NM):
+        _err("process.node", f"{_shown(proc['node'])} is not available for design bases; the design library is NanGate45 / "
              "FreePDK45, scaled predictively to 7, 5 or 3 nm by vlsr.node_scaling", "nangate45, 45, 7, 5, 3")
     if proc.get("node") in NODE_NM and proc["node"] != 45:
         edits["node_nm"] = int(proc["node"])
@@ -278,10 +387,7 @@ def _compile_design(spec, base: Path) -> CompiledChip:
     comp = _keys(spec.get("compute"), "compute", DESIGN_COMPUTE)
     arr = _keys(comp.get("arrays"), "compute.arrays", DESIGN_COMPUTE["arrays"])
     if arr.get("count") not in DERIVED:
-        n = int(arr["count"])
-        if n < 1:
-            _err("compute.arrays.count", "must be >= 1")
-        edits["array_count"] = n
+        edits["array_count"] = _whole(arr["count"], "compute.arrays.count", "a positive whole number of arrays")
     for k in ("shape", "format"):
         if arr.get(k) not in DERIVED:
             _err(f"compute.arrays.{k}", "fixed by the routed array macro of this base; write 'derived'")
@@ -290,7 +396,7 @@ def _compile_design(spec, base: Path) -> CompiledChip:
         wl = _keys(wl, "compute.arrays.weight_load", ("rows_per_cycle", "mode"))
         if wl.get("mode", "broadcast") != "broadcast":
             _err("compute.arrays.weight_load.mode", "only the measured broadcast write path exists", "broadcast")
-        n = int(wl.get("rows_per_cycle", 16))
+        n = _whole(wl.get("rows_per_cycle", 16), "compute.arrays.weight_load.rows_per_cycle", "a whole number of rows")
         hand = json.loads((HERE / "data/ch4_hand_022.json").read_text())
         if str(n) not in hand["broadcast"]["area_mm2_per_array"]:
             _err("compute.arrays.weight_load.rows_per_cycle", f"{n} has no measured broadcast circuit",
@@ -306,7 +412,7 @@ def _compile_design(spec, base: Path) -> CompiledChip:
         edits["accumulator_hand"] = True
     vec = _keys(comp.get("vector"), "compute.vector", DESIGN_COMPUTE["vector"])
     if vec.get("lanes") not in DERIVED:
-        lanes = int(vec["lanes"])
+        lanes = _whole(vec["lanes"], "compute.vector.lanes", "a positive multiple of 128 lanes (whole FPnew banks)")
         if lanes % 128:
             _err("compute.vector.lanes", "must be a multiple of 128 (whole FPnew banks)")
         edits["vector_multiple"] = lanes // 128
@@ -315,21 +421,23 @@ def _compile_design(spec, base: Path) -> CompiledChip:
              "pipelined dividers under special_units instead")
     if vec.get("banks_per_array") not in DERIVED:
         n = vec["banks_per_array"]
-        if type(n) is not int or n < 1:
+        if type(n) is not int or not 1 <= n <= MAX_COUNT:
             _err("compute.vector.banks_per_array", "a positive whole number of vector banks per array "
                  "(the logic generator's vector_banks_per_array: each copy adds the array's whole vector bank, "
                  "its lanes, dividers, area and leakage)")
         edits["vector_banks_per_array"] = n
     for key, why in REMOVED_SPECIAL_UNITS.items():
-        if key in (comp.get("special_units") or {}):
+        if isinstance(comp.get("special_units"), Mapping) and key in comp["special_units"]:
             _err(f"compute.special_units.{key}", why, ", ".join(DESIGN_COMPUTE["special_units"]))
     su = _keys(comp.get("special_units"), "compute.special_units", DESIGN_COMPUTE["special_units"])
     circ = json.loads((HERE / "data/circuits.json").read_text())
     vc = {}
     for key in ("pipelined_divider", "port_converters"):
-        if su.get(key):
-            c = _keys(su[key], f"compute.special_units.{key}", ("count",))
-            vc[key] = dict(circ[key], count=int(c["count"]))
+        if su.get(key) not in (None, False):          # false, like leaving it out, installs none
+            path = f"compute.special_units.{key}"
+            c = _keys(su[key], path, ("count",))
+            vc[key] = dict(circ[key], count=_whole(c.get("count"), f"{path}.count",
+                                                   f"a positive whole number of units (omit {key} for none)"))
     if vc:
         edits["vector_circuits"] = vc
     if su.get("exp_unit") not in (None, False):
@@ -359,11 +467,13 @@ def _compile_design(spec, base: Path) -> CompiledChip:
         if tier is None:
             _err("memory.hbm", "the base design has no HBM tier")
         gen = hbm.get("generation")
+        if gen not in DERIVED and (not gen or not isinstance(gen, str)):
+            _err("memory.hbm.generation", f"expected a generation name, got {_shown(gen)}", str(tier.get("technology")))
         if gen not in DERIVED and not str(tier.get("technology", "")).startswith(str(gen)):
             _err("memory.hbm.generation", f"the base's HBM is {tier.get('technology')!r}; another generation needs "
                  "its own characterized tier", str(tier.get("technology")))
         if hbm.get("stacks") not in DERIVED:
-            edits["hbm_stacks"] = int(hbm["stacks"])
+            edits["hbm_stacks"] = _whole(hbm["stacks"], "memory.hbm.stacks", "a positive whole number of stacks")
         for key in ("bank_mapping", "wide_io"):
             # Stacked-DRAM knobs of the HBM tier (vlsr.stacked_delivery, vlsr.wide_io); the fabric
             # compiler checks them against the packaging design's attachment.
@@ -381,11 +491,12 @@ def _compile_design(spec, base: Path) -> CompiledChip:
     fp = _keys(spec.get("floorplan"), "floorplan", ("controller_length_mm", "bus_clock_ratio"))
     if fp.get("bus_clock_ratio") not in DERIVED and fp["bus_clock_ratio"] != 1:
         from vlsr.bus_clock import ROWS
-        if fp["bus_clock_ratio"] not in ROWS:
+        if type(fp["bus_clock_ratio"]) not in (int, float) or fp["bus_clock_ratio"] not in ROWS:
             _err("floorplan.bus_clock_ratio", f"{fp['bus_clock_ratio']!r} is not characterized", ", ".join(map(str, ROWS)))
         edits["bus_clock_ratio"] = int(fp["bus_clock_ratio"])
     if fp.get("controller_length_mm") not in DERIVED:
-        edits["controller_length_mm"] = float(fp["controller_length_mm"])
+        edits["controller_length_mm"] = _real(fp["controller_length_mm"], "floorplan.controller_length_mm",
+                                              "a positive length in mm")
     pkg = _keys(spec.get("package"), "package", ("kind", "dies", "die_to_die", "technology"))
     if pkg.get("technology") not in DERIVED:
         from vlsr import package_technology
@@ -394,10 +505,9 @@ def _compile_design(spec, base: Path) -> CompiledChip:
                  ", ".join(package_technology.keys()))
         edits["package_technology"] = pkg["technology"]
     if pkg.get("kind") not in DERIVED and pkg["kind"] != base.stem:
-        alt = base.parent / f"{pkg['kind']}.yaml"
-        if not alt.exists():
-            _err("package.kind", f"no packaging design {pkg['kind']!r}",
-                 ", ".join(sorted(p.stem for p in base.parent.glob("*.yaml"))))
+        kinds = sorted(p.stem for p in base.parent.glob("*.yaml"))
+        if pkg["kind"] not in kinds:
+            _err("package.kind", f"no packaging design {_shown(pkg['kind'])}", ", ".join(kinds))
         edits["package_kind"] = pkg["kind"]
     if pkg.get("dies") not in (None, "derived", 1):
         _err("package.dies", "multi-die packages are compiled from their packaging design (package.kind)")
@@ -459,10 +569,11 @@ def _compile_design(spec, base: Path) -> CompiledChip:
         tj = th.get("junction_c")
         if type(tj) not in (int, float):
             _err("thermal.junction_c", "fixed mode needs a junction temperature in C")
-        edits["fixed_junction_c"] = float(tj)
+        edits["fixed_junction_c"] = _real(tj, "thermal.junction_c", "a finite temperature in C above absolute zero",
+                                          above=-273.15)
     elif "junction_c" in th:
         _err("thermal.junction_c", "only fixed mode takes a junction temperature")
-    over = _keys(spec.get("overrides"), "overrides", list((spec.get("overrides") or {}).keys()))
+    over = _overrides(spec)
     probe = copy.deepcopy(base_doc)
     for path, v in over.items():
         _set_path(probe, path, v, "overrides")      # checked now, applied per point
@@ -478,6 +589,11 @@ def _compile_design(spec, base: Path) -> CompiledChip:
     return CompiledChip(spec, "design", base, hw, edits, notes)
 
 
+def _overrides(spec) -> Dict[str, Any]:
+    over = spec.get("overrides")
+    return _keys(over, "overrides", list(over) if isinstance(over, Mapping) else ())
+
+
 def _compile_preset(spec, base: Path) -> CompiledChip:
     from vlsr.spec import load_yaml
     d = load_yaml(base)
@@ -490,20 +606,20 @@ def _compile_preset(spec, base: Path) -> CompiledChip:
     proc = _keys(spec.get("process"), "process", ("node",))
     if proc.get("node") not in DERIVED:
         _err("process.node", "a published part's process is fixed by its preset; write 'derived'")
-    if (_keys(spec.get("clock"), "clock", ("basis",)).get("basis") or "iso_45") != "iso_45":
+    if _keys(spec.get("clock"), "clock", ("basis",)).get("basis") not in (None, "iso_45"):
         _err("clock.basis", "a published part's clock is its own", "iso_45")
     die = _keys(spec.get("die"), "die", ("area_mm2", "clock_ghz"))
     if die.get("area_mm2") not in DERIVED:
         _err("die.area_mm2", "area does not enter a preset's timing; write 'derived'")
     if die.get("clock_ghz") not in DERIVED:
-        f = float(die["clock_ghz"])
+        f = _real(die["clock_ghz"], "die.clock_ghz", "a positive clock in GHz")
         for u in d["compute"]:
             u["freq_ghz"] = f
         notes.append(f"all compute units at {f} GHz")
     comp = _keys(spec.get("compute"), "compute", ("arrays", "vector", "special_units"))
     arr = _keys(comp.get("arrays"), "compute.arrays", ("count", "shape", "format"))
     if arr.get("count") not in DERIVED:
-        n = int(arr["count"])
+        n = _whole(arr["count"], "compute.arrays.count", "a positive whole number of SMs / cores")
         for u in d["compute"]:
             u["count"] = n
         notes.append(f"{n} SMs / cores per unit")
@@ -512,7 +628,7 @@ def _compile_preset(spec, base: Path) -> CompiledChip:
             _err(f"compute.arrays.{k}", "fixed by the preset's tensor unit; override a field with overrides: "
                  "'compute.<unit>.shape'")
     for k in ("vector", "special_units"):
-        if comp.get(k):
+        if comp.get(k) not in (None, {}):
             _err(f"compute.{k}", "not a knob of a GPU-class preset; use overrides on the preset's units")
     mem = _keys(spec.get("memory"), "memory", ("sram", "hbm"))
     if mem.get("sram") not in DERIVED:
@@ -523,16 +639,26 @@ def _compile_preset(spec, base: Path) -> CompiledChip:
         if hbm.get(k) not in DERIVED:
             if lvl is None:
                 _err(f"memory.hbm.{k}", "the base has no HBM level")
+            from vlsr.spec import parse_bandwidth, parse_bytes
+            if k == "stream_efficiency":
+                lvl[field_] = _real(hbm[k], "memory.hbm.stream_efficiency",
+                                    "a fraction of the peak bandwidth above 0 and at most 1", most=1.0)
+                continue
+            try:
+                amount = (parse_bandwidth if k == "bandwidth" else parse_bytes)(hbm[k])
+            except ValueError as e:
+                _err(f"memory.hbm.{k}", str(e))
+            if not (math.isfinite(amount) and amount > 0):
+                _err(f"memory.hbm.{k}", f"must be positive and finite, got {_shown(hbm[k])}")
             lvl[field_] = hbm[k]
             if k == "bandwidth" and "shared_ceiling_bytes_per_s" in lvl:
-                from vlsr.spec import parse_bandwidth
-                lvl["shared_ceiling_bytes_per_s"] = parse_bandwidth(hbm[k])
+                lvl["shared_ceiling_bytes_per_s"] = amount
     for k in ("generation", "stacks"):
         if hbm.get(k) not in DERIVED:
             _err(f"memory.hbm.{k}", "a preset's HBM is set by bandwidth and capacity; write those instead")
-    if spec.get("floorplan"):
+    if spec.get("floorplan") not in (None, {}):
         _err("floorplan", "presets carry no floorplan")
-    if spec.get("thermal"):
+    if spec.get("thermal") not in (None, {}):
         _err("thermal", "a preset's thermal model is its own; thermal modes apply to design bases")
     pkg = _keys(spec.get("package"), "package", ("kind", "dies", "die_to_die", "technology"))
     if any(v not in DERIVED for v in pkg.values()):
@@ -542,7 +668,7 @@ def _compile_preset(spec, base: Path) -> CompiledChip:
     if sysd.get("chips") not in (None, "derived", 1) or sysd.get("scale_up") not in (None, "derived", "none"):
         _err("system", "chip specs v1 compile single-chip runs; the preset's system: section is kept for collectives")
     ch = _keys(spec.get("choices"), "choices", ())
-    over = _keys(spec.get("overrides"), "overrides", list((spec.get("overrides") or {}).keys()))
+    over = _overrides(spec)
     for path, v in over.items():
         _set_path(d, path, v, "overrides")
     if over:

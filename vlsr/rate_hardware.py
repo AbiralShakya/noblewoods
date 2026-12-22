@@ -394,8 +394,10 @@ def compile_bare_hardware(data, *, assertions=None):
     from vlsr.rate_evidence import _blocks
 
     from vlsr.chip_names import normalize_hardware
+    from vlsr.spec import check_sections
 
-    if data.get("meta", {}).get("fabric"):
+    check_sections(data)
+    if (data.get("meta") or {}).get("fabric"):
         return _hardware_from_rates(data, assertions=assertions)
     data = normalize_hardware(data)
     for name, link in (data.get("links") or {}).items():

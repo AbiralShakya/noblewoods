@@ -13,12 +13,15 @@ Srinivasan and Kuh, DAC 1990) remains for the geometric edge list.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 from vlsr.clock_htree import clock_cell, clock_tree
 
 
 def _centre(points):
+    if not points:
+        raise ValueError("clock tree: give at least one sink")
     return (sum(p[0] for p in points) / len(points), sum(p[1] for p in points) / len(points))
 
 
@@ -62,6 +65,8 @@ def clock_distribution(sinks, entry, clock_ghz, macros=()):
     (x0, y0, x1, y1 mm); arrivals are rising edges."""
     if not sinks:
         raise ValueError("hardware.floorplan: no placed compute bank receives the chip clock")
+    if isinstance(clock_ghz, bool) or not isinstance(clock_ghz, (int, float)) or not 0 < clock_ghz < math.inf:
+        raise ValueError(f"clock tree: give a positive finite clock in GHz, got {clock_ghz!r}")
     cell = clock_cell()
     tree = clock_tree([(x * 1e3, y * 1e3, cell.input_ff) for x, y in sinks], (entry[0] * 1e3, entry[1] * 1e3),
                       blockages=[tuple(v * 1e3 for v in box) for box in macros], tritoncts=True)
