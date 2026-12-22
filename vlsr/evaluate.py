@@ -3792,7 +3792,7 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
         out_: Dict[str, MemoryLevel] = {}
         for j, a in enumerate(op.accesses):
             t = a.tensor.name
-            inner = internal_acc.get((i, j), False)
+            inner = internal_acc.get((i, j), t in internal)    # an operand that an earlier member of its group loaded
             lvl = loc_lvl if inner else _level(hw, home[t])
             if t in out_ and out_[t].name != lvl.name:      # one op, two roles: charge the materialized one
                 lvl = _level(hw, home[t])

@@ -3,7 +3,8 @@ import { Moon, Paperclip, Settings as SettingsIcon, Sun } from "lucide-react";
 import type { Health, ModelEntry, Settings } from "../types";
 import { fmtContext, withCurrent } from "../config";
 import { FRONTIER_BATCHES } from "../frontierState";
-import { modelGroups } from "../presetGroups";
+import { importable, shortHubId } from "../hub";
+import { modelFacts, modelGroups } from "../presetGroups";
 import { Button, Input, MenuSelect, Segmented, UiDialog } from "./ui/primitives";
 
 /* ======================================================================== */
@@ -154,6 +155,8 @@ interface WorkloadStripProps {
   models: ModelEntry[];
   model: string;
   onChangeModel: (m: string) => void;
+  /** Bring a model in from Hugging Face; resolves to its id. */
+  onImportModel: (source: string) => Promise<string>;
   phase: string;
   onChangePhase: (p: string) => void;
   context: number;
@@ -183,6 +186,9 @@ export function WorkloadStrip(p: WorkloadStripProps) {
           onChange={p.onChangeModel}
           groups={models}
           searchable
+          title={matchedModel && modelFacts(matchedModel)}
+          triggerLabel={matchedModel ? undefined : shortHubId(p.model)}
+          lookup={{ placeholder: "Filter, or paste a Hugging Face link", hint: "Paste org/repo to import it.", accepts: importable, run: p.onImportModel }}
           loading={p.models.length === 0}
           loadingText={p.model}
         />

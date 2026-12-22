@@ -3,7 +3,7 @@ import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 import * as RadixPopover from "@radix-ui/react-popover";
 import * as RadixDialog from "@radix-ui/react-dialog";
-import { Check, ChevronDown, Search, X } from "lucide-react";
+import { Check, ChevronDown, Download, LoaderCircle, Search, X } from "lucide-react";
 import { pctDelta } from "../../util";
 
 export function cn(...inputs: ClassValue[]) {
@@ -330,8 +330,19 @@ export interface MenuOption {
 export interface MenuGroup {
   label: string;
   options: MenuOption[];
-  /** Behind a "More" row until asked for, searched for, or holding the current value. */
+  /** Behind a "More" row until asked for or searched for. */
   collapsed?: boolean;
+}
+
+/** Lets the filter field fetch what the list does not have, when what is typed names something outside it. */
+export interface MenuLookup {
+  placeholder: string;
+  /** Shown when the filter matches nothing and names nothing to fetch. */
+  hint: string;
+  /** What the typed text would fetch, or null when it only filters. */
+  accepts: (query: string) => string | null;
+  /** Fetches it and returns the new option's value. A rejection is shown in the menu; `retryable` offers another try. */
+  run: (text: string) => Promise<string>;
 }
 
 /** Searchable popover select. */
@@ -352,6 +363,8 @@ export function MenuSelect({
   triggerLabel,
   bare = false,
   footer,
+  lookup,
+  title,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -372,10 +385,15 @@ export function MenuSelect({
   bare?: boolean;
   /** Below the options, for what a list cannot offer. */
   footer?: (close: () => void) => ReactNode;
+  lookup?: MenuLookup;
+  title?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState(false);
+  const [fetching, setFetching] = useState<string | null>(null);
+  const [failure, setFailure] = useState<{ text: string; message: string; retryable: boolean } | null>(null);
+  const request = useRef(0);      // a newer choice or edit makes an earlier fetch irrelevant
 
   const resolvedGroups = useMemo<MenuGroup[]>(() => {
     if (groups && groups.length > 0) return groups;
@@ -400,7 +418,27 @@ export function MenuSelect({
   }, [resolvedGroups, query]);
 
   const isDisabled = disabled || (loading && allOptions.length === 0);
-  const pick = (o: MenuOption) => { if (!o.disabled) { onChange(o.value); setOpen(false); setQuery(""); setExpanded(false); } };
+  const close = () => { setOpen(false); setQuery(""); setExpanded(false); setFailure(null); };
+  const pick = (o: MenuOption) => { if (!o.disabled) { request.current++; setFetching(null); onChange(o.value); close(); } };
+  const wanted = lookup?.accepts(query) ?? null;
+  const editQuery = (next: string) => { request.current++; setFetching(null); setFailure(null); setQuery(next); };
+  const fetchWanted = async (text: string) => {
+    const mine = ++request.current;
+    setFailure(null);
+    setFetching(text);
+    try {
+      const next = await lookup!.run(text);
+      if (request.current !== mine) return;
+      onChange(next);
+      close();
+    } catch (e) {
+      if (request.current !== mine) return;
+      setFailure({ text, message: (e as Error).message, retryable: (e as { retryable?: boolean }).retryable === true });
+      setOpen(true);        // closed meanwhile: the answer still has to be seen
+    } finally {
+      if (request.current === mine) setFetching(null);
+    }
+  };
   const listRef = useRef<HTMLDivElement>(null);
   /** Arrow keys walk the options, from the filter field too. */
   const onArrow = (e: ReactKeyboardEvent) => {
@@ -413,13 +451,14 @@ export function MenuSelect({
   };
 
   return (
-    <RadixPopover.Root open={isDisabled ? false : open} onOpenChange={(v) => { setOpen(v); if (!v) { setQuery(""); setExpanded(false); } }}>
+    <RadixPopover.Root open={isDisabled ? false : open} onOpenChange={(v) => { if (v) setOpen(true); else if (fetching) setOpen(false); else close(); }}>
       <RadixPopover.Trigger asChild>
         <button
           type="button"
           disabled={isDisabled}
           aria-label={ariaLabel}
-          title={bare ? ariaLabel : undefined}
+          title={bare ? ariaLabel : title}
+          aria-busy={fetching ? true : undefined}
           className={cn(
             "inline-flex h-6 min-w-0 items-center justify-between gap-1.5 rounded-[5px] border border-rule bg-raised px-2 text-[11.5px] text-ink",
             "hover:border-rule-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30 disabled:opacity-60",
@@ -443,14 +482,17 @@ export function MenuSelect({
               <input
                 autoFocus
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                onChange={(e) => editQuery(e.target.value)}
                 onKeyDown={(e) => {
                   onArrow(e);
                   // What was typed names one option well enough: Enter takes the first match.
                   const first = query.trim() ? filteredGroups.flatMap((g) => g.options).find((o) => !o.disabled) : undefined;
                   if (e.key === "Enter" && first) { e.preventDefault(); pick(first); }
+                  else if (e.key === "Enter" && wanted && !fetching) { e.preventDefault(); void fetchWanted(wanted); }
                 }}
-                placeholder="Filter…"
+                aria-label={ariaLabel ? `Filter ${ariaLabel.toLowerCase()}` : "Filter"}
+                spellCheck={false}
+                placeholder={lookup?.placeholder ?? "Filter…"}
                 className="h-7 w-full rounded-[5px] border border-rule bg-bg pr-2 pl-7 text-[12px] text-ink outline-none focus:border-accent"
               />
             </div>
@@ -459,44 +501,67 @@ export function MenuSelect({
             {loading && allOptions.length === 0 ? (
               <div className="px-3 py-3 text-center text-[11.5px] text-ink-3">{loadingText}</div>
             ) : filteredGroups.length === 0 ? (
-              <div className="px-3 py-3 text-center text-[11.5px] text-ink-3">{query.trim() ? "No matches" : emptyText}</div>
+              !wanted && <div className="px-3 py-3 text-center text-[11.5px] text-ink-3">{!query.trim() ? emptyText : lookup ? `No matches. ${lookup.hint}` : "No matches"}</div>
             ) : (
-              filteredGroups.map((g, gi) => g.collapsed && !expanded && !query.trim() && !g.options.some((o) => o.value === value) ? (
-                <button
-                  key={g.label}
-                  type="button"
-                  onClick={() => setExpanded(true)}
-                  className="mt-1 flex w-full items-center gap-1 border-t border-rule px-3 pt-1.5 pb-1 text-left text-[11.5px] text-ink-2 hover:text-ink"
-                >
-                  <ChevronDown className="h-3 w-3" /> {g.label} <span className="text-ink-3">{g.options.length}</span>
-                </button>
-              ) : (
-                <div key={g.label || gi} className={cn(gi > 0 && "mt-1 border-t border-rule pt-1")}>
-                  {g.label && <div className="px-3 pt-1 pb-0.5 text-[10.5px] font-medium text-ink-3">{g.label}</div>}
-                  {g.options.map((opt) => {
-                    const active = opt.value === value;
-                    return (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        disabled={opt.disabled}
-                        onClick={() => pick(opt)}
-                        className={cn(
-                          "flex w-full items-center justify-between gap-2 px-3 py-1 text-left text-[12px]",
-                          "outline-none focus-visible:bg-hover",
-                          opt.disabled ? "cursor-not-allowed text-ink-3 opacity-60" : active ? "bg-accent-soft text-accent" : "text-ink hover:bg-hover",
-                        )}
-                      >
-                        <div className="min-w-0">
-                          <div className="truncate">{opt.label}</div>
-                          {opt.sub && <div className="truncate text-[10.5px] text-ink-3">{opt.sub}</div>}
-                        </div>
-                        {active && <Check className="h-3 w-3 shrink-0" />}
+              filteredGroups.map((g, gi) => {
+                // Folded, the group still shows the current choice, so the menu always says what is selected.
+                const folded = g.collapsed === true && !expanded && !query.trim();
+                return (
+                  <div key={g.label || gi} className={cn(gi > 0 && "mt-1 border-t border-rule pt-1")}>
+                    {folded ? (
+                      <button type="button" aria-expanded={false} onClick={() => setExpanded(true)} className="flex w-full items-center gap-1 px-3 pt-0.5 pb-1 text-left text-[11.5px] text-ink-2 outline-none hover:text-ink focus-visible:bg-hover">
+                        <ChevronDown className="h-3 w-3" /> {g.label} <span className="text-ink-3">{g.options.length}</span>
                       </button>
-                    );
-                  })}
-                </div>
-              ))
+                    ) : g.label && <div className="px-3 pt-1 pb-0.5 text-[10.5px] font-medium text-ink-3">{g.label}</div>}
+                    {(folded ? g.options.filter((o) => o.value === value) : g.options).map((opt) => {
+                      const active = opt.value === value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          disabled={opt.disabled}
+                          onClick={() => pick(opt)}
+                          className={cn(
+                            "flex w-full items-center justify-between gap-2 px-3 py-1 text-left text-[12px]",
+                            "outline-none focus-visible:bg-hover",
+                            opt.disabled ? "cursor-not-allowed text-ink-3 opacity-60" : active ? "bg-accent-soft text-accent" : "text-ink hover:bg-hover",
+                          )}
+                        >
+                          <div className="min-w-0">
+                            <div className="truncate">{opt.label}</div>
+                            {opt.sub && <div className="truncate text-[10.5px] text-ink-3">{opt.sub}</div>}
+                          </div>
+                          {active && <Check className="h-3 w-3 shrink-0" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                );
+              })
+            )}
+            {wanted && (
+              <div className={cn(filteredGroups.length > 0 && "mt-1 border-t border-rule pt-1")}>
+                {fetching ? (
+                  <div role="status" className="flex items-center gap-2 px-3 py-1.5 text-[12px] text-ink-2">
+                    <LoaderCircle className="h-3 w-3 shrink-0 animate-spin" />
+                    <span className="min-w-0 [overflow-wrap:anywhere]">Importing {fetching}…</span>
+                  </div>
+                ) : failure ? (
+                  <div role="alert" className="flex flex-col items-start gap-1.5 px-3 py-1.5 text-[12px] text-danger">
+                    <span className="min-w-0 [overflow-wrap:anywhere]">{failure.message}</span>
+                    {failure.retryable && (
+                      <button type="button" onClick={() => void fetchWanted(failure.text)} className="h-6 rounded-[5px] border border-rule px-2 text-[11.5px] text-ink hover:bg-hover">
+                        Try again
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <button type="button" onClick={() => void fetchWanted(wanted)} className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[12px] text-ink outline-none hover:bg-hover focus-visible:bg-hover">
+                    <Download className="h-3 w-3 shrink-0 text-ink-3" />
+                    <span className="min-w-0 [overflow-wrap:anywhere]">Import {wanted}</span>
+                  </button>
+                )}
+              </div>
             )}
           </div>
           {footer && <div className="border-t border-rule p-3">{footer(() => setOpen(false))}</div>}

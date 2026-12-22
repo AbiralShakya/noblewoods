@@ -96,7 +96,7 @@ def test_presets_lists_models_hardware_and_scenes(client):
     assert {"fabric_hbm", "fabric_direct_dram", "fabric_sram_mesh", "nvidia_a100_sxm4_80gb"} <= ids
     assert {p["category"] for p in body["hardware_presets"]} == {"fabric", "real"}
     models = {m["id"]: m for m in body["models"]}
-    assert len(models) == 10 and {"qwen3_8b", "qwen4_35b_a3b", "llama3_2_1b", "llama3_1_70b", "qwen3_5_2b"} <= set(models)
+    assert len(models) == 16 and {"muse_glimmer_30b", "deepseek_v4_1_flash", "qwen3_8b", "qwen4_35b_a3b", "llama3_2_1b", "llama3_1_70b", "qwen3_5_2b"} <= set(models)
     assert sum(m["featured"] for m in models.values()) == 4 and all(m["aliases"] and m["kind"] for m in models.values())
     assert models["qwen4_35b_a3b"]["is_moe"] is True
     assert len(body["starter_scenes"]) == 4

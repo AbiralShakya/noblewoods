@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import catalog from "../../data/models/catalog.json";
 import { buildIndex, ghost, parseCommand, parseWorkload, resolveModel } from "./ask";
 import { parseCanvasIntent, type CanvasState } from "./canvasPrompt";
-import { modelGroups } from "./presetGroups";
+import { modelFacts, modelGroups } from "./presetGroups";
 import type { HardwarePreset, ModelEntry } from "./types";
 
 const MODELS = catalog.models as ModelEntry[];
@@ -191,12 +191,52 @@ describe("slash commands", () => {
   });
 });
 
+describe("2026 models in a prompt", () => {
+  it.each([
+    ["muse glimmer on b200", "muse_glimmer_30b"], ["deepseek v4 batch 16", "deepseek_v4_1_flash"], ["deepseek v4 pro", "deepseek_v4_pro"],
+    ["kimi k3 prefill", "kimi_k3_1_pro"], ["nemotron cascade", "nemotron_cascade3_30b_a3b"], ["glm 5.3", "glm5_3_flash"], ["inkling", "inkling_2_mini"],
+    ["zai-org/GLM-5.3-Flash", "glm5_3_flash"], ["https://huggingface.co/moonshotai/Kimi-K3.1-Pro/tree/main batch 4", "kimi_k3_1_pro"],
+  ])("%s", (text, id) => expect(resolveModel(text, MODELS).id).toBe(id));
+
+  it.each(["kimi k2", "deepseek r1", "muse spark 816b", "glm 4.7", "nemotron 3 super 120b"])("%s is never answered with another model", (text) => {
+    const found = resolveModel(text, MODELS);
+    expect(found.id).toBeUndefined();
+    expect(found.unknown).toBeTruthy();
+  });
+
+  it("reads the settings around a repository name, and none inside it", () => {
+    expect(intent("meta-models/Muse-Glimmer-1.5-30B batch 16 context 8k")).toMatchObject({ setModel: "muse_glimmer_30b", setBatch: 16, setContext: 8192, handled: true });
+    expect(intent("https://huggingface.co/zai-org/GLM-5.3-Flash")).toMatchObject({ setModel: "glm5_3_flash", handled: true });
+    expect(intent("deepseek-ai/DeepSeek-R1")).toMatchObject({ handled: true, error: expect.stringContaining("Model menu") });
+  });
+});
+
 describe("model menu", () => {
-  it("shows four models and keeps the other six one click away", () => {
+  it("shows four 2026 models and keeps the others one click away", () => {
     const [featured, more] = modelGroups(MODELS);
-    expect(featured.options).toHaveLength(4);
+    expect(featured.options.map((o) => o.value)).toEqual(["muse_glimmer_30b", "qwen4_35b_a3b", "inkling_2_mini", "deepseek_v4_1_flash"]);
     expect(more).toMatchObject({ collapsed: true });
-    expect(more.options).toHaveLength(6);
+    expect(more.options).toHaveLength(MODELS.length - 4);
+  });
+
+  it("is searched by lab, architecture and Hugging Face id", () => {
+    const options = modelGroups(MODELS).flatMap((g) => g.options);
+    const found = (q: string) => options.filter((o) => `${o.label} ${o.sub} ${o.keywords}`.toLowerCase().includes(q)).map((o) => o.value);
+    expect(found("nvidia")).toEqual(["nemotron_cascade3_30b_a3b"]);
+    expect(found("mamba")).toEqual(["nemotron_cascade3_30b_a3b"]);
+    expect(found("moonshot")).toEqual(["kimi_k3_1_pro"]);
+    expect(found("zai-org/glm-5.3-flash")).toEqual(["glm5_3_flash"]);
+    expect(found("linear attention")).toEqual(["kimi_k3_1_pro", "glm5_3_flash"]);
+    expect(found("compressed attention")).toEqual(["deepseek_v4_1_flash", "deepseek_v4_pro"]);
+  });
+
+  it("lists imported models on their own, and says what each model is", () => {
+    const added: ModelEntry = { id: `org/New-7B@${"a".repeat(40)}`, name: "New-7B", kind: "Dense · 4:1 GQA", params_b: 7.25, active_params_b: 7.25, imported: true };
+    const groups = modelGroups([...MODELS, added]);
+    expect(groups.map((g) => g.label)).toEqual(["", "Imported", "More models"]);
+    expect(groups[1].options).toMatchObject([{ value: added.id, label: "New-7B", sub: "Dense · 4:1 GQA · 7.3B" }]);
+    expect(modelFacts(MODELS.find((m) => m.id === "kimi_k3_1_pro")!)).toBe("MoE · linear attention + MLA · 2.8T, 106B active");
+    expect(modelFacts({ id: "x", name: "x", params_b: 0.0154 })).toBe("15.4M");
   });
 
   it("is searched by id, name and alias", () => {

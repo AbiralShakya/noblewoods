@@ -1,0 +1,9 @@
+{
+ "repo_id": "moonshotai/Kimi-K3.1-Pro",
+ "revision": "c51ef0766d2cef8b78c972f97710245f9866c939",
+ "created": "2026-11-02",
+ "retrieved": "2026-12-22",
+ "files_sha256": {
+  "config.json": "d95037631e3f23bf527a9f476f25209b231b46853a84877b9c56d5672b8d1202"
+ }
+}

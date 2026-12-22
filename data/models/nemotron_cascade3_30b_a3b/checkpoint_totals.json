@@ -1,0 +1,16 @@
+{
+ "repo_id": "nvidia/Nemotron-Labs-Cascade-3-30B-A3B",
+ "revision": "23c98627bbd8895ab66fa8fc4d489e54a0999ffa",
+ "retrieved": "2026-12-22",
+ "method": "safetensors JSON headers fetched with HTTP range requests; params = numel, with packed FP4 counted as 2 params/byte; quantization scales and I64 buffers are bytes, not params",
+ "hub_api_safetensors_total": 31577937344,
+ "groups": {
+  "text": {
+   "params": 31577940288,
+   "bytes": 63155886464,
+   "scale_bytes": 0,
+   "int_buffer_bytes": 0,
+   "tensors": 6243
+  }
+ }
+}

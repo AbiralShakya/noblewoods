@@ -1,0 +1,30 @@
+{
+ "repo_id": "zai-org/GLM-5.3-Flash",
+ "revision": "46a050bec13002ad29ee795c16e61cf4fa3c4a9c",
+ "retrieved": "2026-12-22",
+ "method": "safetensors JSON headers fetched with HTTP range requests; params = numel, with packed FP4 counted as 2 params/byte; quantization scales and I64 buffers are bytes, not params",
+ "hub_api_safetensors_total": 321323031390,
+ "groups": {
+  "mtp": {
+   "params": 7432592416,
+   "bytes": 7493399168,
+   "scale_bytes": 1800192,
+   "int_buffer_bytes": 0,
+   "tensors": 1760
+  },
+  "text": {
+   "params": 313326811966,
+   "bytes": 319706118392,
+   "scale_bytes": 74956800,
+   "int_buffer_bytes": 0,
+   "tensors": 74001
+  },
+  "vision": {
+   "params": 563627008,
+   "bytes": 1127254016,
+   "scale_bytes": 0,
+   "int_buffer_bytes": 0,
+   "tensors": 347
+  }
+ }
+}

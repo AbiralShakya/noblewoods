@@ -47,6 +47,15 @@ export interface ModelEntry {
   kind?: string;
   featured?: boolean;
   aliases?: string[];
+  lab?: string;
+  /** Parameters one token uses, in billions; below params_b when experts are routed. */
+  active_params_b?: number;
+  hf_repo?: string;
+  revision?: string;
+  /** Brought in from Hugging Face or a file since the server started. */
+  imported?: boolean;
+  /** Configuration keys the parser did not recognize, so their effect is not modeled. */
+  unmodeled_fields?: string[];
 }
 
 export interface StarterScene {

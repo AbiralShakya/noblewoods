@@ -47,6 +47,20 @@ As you type, a grey completion appears; `Tab` or `→` accepts it and `Enter` ru
 The starter scenes are ready-made questions with a sweep attached; they are the quickest way to see what the
 workbench does.
 
+### Using a model from Hugging Face
+
+Paste a Hugging Face id (`org/repo`, or `org/repo@revision`) or a huggingface.co link into the model menu, or name it in
+a prompt. The workbench reads the repository's `config.json` (no weights), selects the model, and keeps it under
+**Imported** with its parameters and kind of architecture. The design records the commit, so it gives the same answer
+after the repository changes.
+
+A model that cannot be imported says why: it is gated (request access on its page, then set `HF_TOKEN` or run
+`huggingface-cli login`), it was not found, its architecture is not supported, or its config is damaged. The token is
+sent only to huggingface.co and is never shown or logged.
+
+On Overview, a model too large for one accelerator runs on the fewest chips of its node that hold it, and the row says
+how many (*4 of 8 chips*). When no node holds it, the design tab offers a larger system.
+
 ### Comparing designs
 
 **Overview** has one row per design: a drawing of its package with the part that limits it filled in, the name of that
@@ -252,8 +266,8 @@ point the platform's health check at `/api/health`.
 `VLSR_HOSTED=1` (set in the `hosted` image) makes the server safe to expose publicly:
 
 - saving local presets is refused;
-- Hugging Face access is off (`HF_HUB_OFFLINE=1`): the bundled models are served from the image, and other Hub ids
-  are refused rather than fetched;
+- Hugging Face access is off (`HF_HUB_OFFLINE=1`): the bundled models are served from the image, and importing
+  any other Hub model is refused rather than fetched;
 - thermal verification reports that HotSpot is not installed and gives the Docker command that runs it.
 
 ### Environment variables

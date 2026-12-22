@@ -1,5 +1,5 @@
 import type {
-  Assumption, CompileResponse, EvaluateResponse, ExtractResponse, FrontierResponse, Health, PresetsResponse, SweepResponse, VerifyEvent,
+  Assumption, CompileResponse, EvaluateResponse, ExtractResponse, FrontierResponse, Health, ModelEntry, PresetsResponse, SweepResponse, VerifyEvent,
 } from "./types";
 
 async function detail(res: Response): Promise<string> {
@@ -42,6 +42,26 @@ export async function getPresets(): Promise<PresetsResponse> {
     models: p.models ?? [],
     starter_scenes: p.starter_scenes ?? [],
   };
+}
+
+export class ImportError extends Error {
+  constructor(message: string, readonly code?: string, readonly retryable = false) { super(message); }
+}
+
+/** Read a Hugging Face model's configuration by name or link. The server keeps it until it stops. */
+export async function importModel(source: string, signal?: AbortSignal): Promise<ModelEntry> {
+  let res: Response;
+  try {
+    res = await fetch("/api/import-model", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ source }), signal,
+    });
+  } catch (e) {
+    if ((e as Error).name === "AbortError") throw e;
+    throw new ImportError("The VLSR server can't be reached", "server", true);
+  }
+  const body = (await res.json().catch(() => null)) as { model?: ModelEntry; error?: string; code?: string; retryable?: boolean } | null;
+  if (res.ok && body?.model?.id) return body.model;
+  throw new ImportError(body?.error ?? `The import failed (HTTP ${res.status})`, body?.code, body?.retryable ?? res.status >= 500);
 }
 
 export function evaluate(

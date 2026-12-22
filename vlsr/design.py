@@ -783,7 +783,8 @@ def _capacity_disclosure(source, scenario, hw, report, options, vocabularies, lo
     dimensions = {"vocab_size": model.vocab_size, "score_vocab_size": model.score_vocab_size,
                   "hidden_size": model.hidden_size, "num_layers": model.num_layers,
                   "tie_word_embeddings": model.tie_word_embeddings,
-                  "intermediate_sizes": sorted({layer.mlp.intermediate for layer in model.layers})}
+                  "intermediate_sizes": sorted({layer.mlp.intermediate for layer in model.layers
+                                                if layer.mlp is not None})}
     for label, attr in (("attention_heads", "n_heads"), ("kv_heads", "n_kv_heads"), ("head_sizes", "head_dim")):
         dimensions[label] = sorted({getattr(layer.mixer, attr) for layer in model.layers
                                     if hasattr(layer.mixer, attr)})

@@ -1,5 +1,6 @@
 import type { FrontierPoint, HardwarePreset, ModelEntry } from "./types";
 import { fmtNum } from "./config";
+import { findHubRef } from "./hub";
 import { describeSettings, modelLabel, parseWorkload, resolveModel, unknownModelMessage } from "./ask";
 import type { StageTab } from "./components/PrimaryStage";
 
@@ -513,8 +514,10 @@ export function parseCanvasIntent(
   models: ModelEntry[],
   current?: CanvasState,
 ): CanvasIntent {
-  const q = prompt.trim();
-  if (!q) return { handled: false };
+  // The words of a repository name are not designs, metrics or arithmetic.
+  const hub = findHubRef(prompt);
+  const q = (hub ? prompt.slice(0, hub.start) + " " + prompt.slice(hub.end) : prompt).trim();
+  if (!q && !hub) return { handled: false };
 
   const readySet = new Set(presets.filter((p) => p.llm_ready !== false).map((p) => p.id));
   const isReady = (id: string) => readySet.size === 0 || readySet.has(id);
@@ -573,7 +576,7 @@ export function parseCanvasIntent(
   if (workload.range || /\bsweep\b|\bpipelined\b|\bbroadcast\b|\bprefetch\b|\barray_count\b|\b\d+\s*arrays?\b/i.test(q)) {
     return { handled: false };
   }
-  const model = resolveModel(q, models);
+  const model = resolveModel(hub ? hub.text : q, models);
   if (model.unknown) return { handled: true, error: unknownModelMessage(model.unknown, models) };
   if (workload.errors.length) return { handled: true, error: `Nothing changed: ${workload.errors.join("; ")}.` };
 

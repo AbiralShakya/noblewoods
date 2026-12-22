@@ -1,0 +1,30 @@
+{
+ "repo_id": "deepseek-ai/DeepSeek-V4.1-Flash-1214",
+ "revision": "1589ebaad349c28fa53ee02584ff0b48c1728522",
+ "retrieved": "2026-12-22",
+ "method": "safetensors JSON headers fetched with HTTP range requests; params = numel, with packed FP4 counted as 2 params/byte; quantization scales and I64 buffers are bytes, not params",
+ "hub_api_safetensors_total": 763205315794,
+ "groups": {
+  "vision": {
+   "params": 485268480,
+   "bytes": 970536960,
+   "scale_bytes": 0,
+   "int_buffer_bytes": 0,
+   "tensors": 266
+  },
+  "text": {
+   "params": 748494684784,
+   "bytes": 501382611408,
+   "scale_bytes": 23137790480,
+   "int_buffer_bytes": 0,
+   "tensors": 93418
+  },
+  "mtp": {
+   "params": 14225362530,
+   "bytes": 7932874632,
+   "scale_bytes": 425224704,
+   "int_buffer_bytes": 0,
+   "tensors": 2401
+  }
+ }
+}

@@ -30,9 +30,9 @@ vlsr ui                       # the workbench, at http://localhost:8000
 ```
 
 `--hw` takes a preset name (`vlsr design --list`) or a YAML path. `--model` takes a [bundled model](#bundled-models),
-a Hugging Face id (its config is downloaded once) or a local `config.json`. The examples ship with the package, so
-their names (`hbm_decode`, `nw45_final_fast`) and `examples/...` paths work from any directory. `vlsr run` writes its
-JSON under `results/` in the current directory; `--no-json` turns that off.
+a Hugging Face id, a huggingface.co link (its config is downloaded once) or a local `config.json`. The examples ship
+with the package, so their names (`hbm_decode`, `nw45_final_fast`) and `examples/...` paths work from any directory.
+`vlsr run` writes its JSON under `results/` in the current directory; `--no-json` turns that off.
 
 ### Install
 
@@ -153,20 +153,28 @@ Hugging Face configs (architecture metadata, no weights) for these models ship w
 the Hub commit it came from ([data/models/](data/models/)). The command line takes their ids (`--model qwen3_8b`), the
 workbench lists them, and the Docker images resolve their Hub ids with no network access.
 
-| Model | Id | Hub id | Parameters |
-|---|---|---|---|
-| Llama-3.2-1B | `llama3_2_1b` | `unsloth/Llama-3.2-1B` | 1.24 B |
-| Qwen3-8B | `qwen3_8b` | `Qwen/Qwen3-8B` | 8.19 B |
-| Qwen3.5-2B (hybrid attention) | `qwen3_5_2b` | `Qwen/Qwen3.5-2B` | 1.88 B |
-| Qwen4-35B-A3B (MoE) | `qwen4_35b_a3b` | `Qwen/Qwen4-35B-A3B` | 35.0 B (+20.5 B n-gram embedding table) |
-| Llama-3.1-8B | `llama3_1_8b` | `unsloth/Meta-Llama-3.1-8B` | 8.03 B |
-| Llama-3.1-70B | `llama3_1_70b` | `NousResearch/Meta-Llama-3.1-70B` | 70.6 B |
-| Mixtral-8x7B (MoE) | `mixtral_8x7b` | `mistralai/Mixtral-8x7B-v0.1` | 46.7 B |
-| Inkling-2-Mini (MoE) | `inkling_2_mini` | `thinkingmachines/Inkling-2-Mini` | 26.1 B (text model) |
-| Qwen3-0.6B | `qwen3_0p6b` | `Qwen/Qwen3-0.6B` | 0.60 B |
-| SmolLM2-135M | `smollm2_135m` | `HuggingFaceTB/SmolLM2-135M` | 0.13 B |
+| Model | Id | Hub id | Architecture | Parameters |
+|---|---|---|---|---|
+| Muse-Glimmer-1.5-30B | `muse_glimmer_30b` | `meta-models/Muse-Glimmer-1.5-30B` | dense, 16:1 grouped queries, no position encoding on global layers | 27.9 B |
+| Qwen4-35B-A3B | `qwen4_35b_a3b` | `Qwen/Qwen4-35B-A3B` | MoE, Gated DeltaNet + sparse attention | 35.0 B, 3.8 B active (+20.5 B n-gram table) |
+| Inkling-2-Mini | `inkling_2_mini` | `thinkingmachines/Inkling-2-Mini` | looped MoE | 26.1 B, 3.1 B active |
+| DeepSeek-V4.1-Flash | `deepseek_v4_1_flash` | `deepseek-ai/DeepSeek-V4.1-Flash-1214` | MoE, compressed attention shared across layers | 552 B, 16.8 B active (+197 B n-gram tables) |
+| DeepSeek-V4-Pro | `deepseek_v4_pro` | `deepseek-ai/DeepSeek-V4-Pro-0813` | MoE, compressed attention | 1,573 B, 49.8 B active |
+| Kimi-K3.1-Pro | `kimi_k3_1_pro` | `moonshotai/Kimi-K3.1-Pro` | MoE, linear attention + latent attention (MLA) | 2,780 B, 106 B active |
+| GLM-5.3-Flash | `glm5_3_flash` | `zai-org/GLM-5.3-Flash` | MoE, linear attention + latent attention (MLA) | 313 B, 17.4 B active |
+| Nemotron-Cascade-3-30B-A3B | `nemotron_cascade3_30b_a3b` | `nvidia/Nemotron-Labs-Cascade-3-30B-A3B` | MoE, Mamba-2 + attention | 31.6 B, 3.6 B active |
+| Qwen3-8B | `qwen3_8b` | `Qwen/Qwen3-8B` | dense | 8.19 B |
+| Qwen3.5-2B | `qwen3_5_2b` | `Qwen/Qwen3.5-2B` | dense, Gated DeltaNet + attention | 1.88 B |
+| Llama-3.1-70B | `llama3_1_70b` | `NousResearch/Meta-Llama-3.1-70B` | dense | 70.6 B |
+| Llama-3.1-8B | `llama3_1_8b` | `unsloth/Meta-Llama-3.1-8B` | dense | 8.03 B |
+| Llama-3.2-1B | `llama3_2_1b` | `unsloth/Llama-3.2-1B` | dense | 1.24 B |
+| Mixtral-8x7B | `mixtral_8x7b` | `mistralai/Mixtral-8x7B-v0.1` | MoE | 46.7 B, 12.9 B active |
+| Qwen3-0.6B | `qwen3_0p6b` | `Qwen/Qwen3-0.6B` | dense | 0.60 B |
+| SmolLM2-135M | `smollm2_135m` | `HuggingFaceTB/SmolLM2-135M` | dense | 0.13 B |
 
-Any other Hugging Face model id works when online, and its config is cached after the first run. Pin a commit with
+Any other model of a supported family works when online. Give its Hub id, `org/repo@revision` or its huggingface.co link
+to `--model`, or paste it into the workbench's model menu or prompt; the config is cached after the first run. Gated
+models need access on their Hub page and a token (`HF_TOKEN`, or `huggingface-cli login`). Pin a commit with
 `workload.revision` for results that cannot drift.
 
 ## Limitations

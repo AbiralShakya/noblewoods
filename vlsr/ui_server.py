@@ -39,11 +39,12 @@ from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from vlsr import ui_engine as E
+from vlsr import model_import, ui_engine as E
 from vlsr._resources import distribution_version
 from vlsr.ui_compiler import compile_prompt, llm_configured, llm_json, provider_for
 from vlsr.ui_extract import ExtractError, extract, merge_llm_values
 from vlsr.user_state import discovery_file as _discovery_file, live_server as _live_server
+from workloads.hub import HubReferenceError, parse_hub_reference
 
 STATIC_DIR = Path(__file__).resolve().parent / "ui_static"
 DOCKER_COMMAND = "docker build --target full -t vlsr:full . && docker run --rm -p 8000:8000 vlsr:full ui"
@@ -52,6 +53,7 @@ MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 MULTIPART_OVERHEAD_BYTES = 64 * 1024
 HOSTED_JSON_BYTES = 256 * 1024      # a JSON request body on the hosted workbench; a configuration is a few KB
 EXTRACT_TIMEOUT_S = 60
+IMPORT_TIMEOUT_S = 75               # a model import makes at most three bounded requests
 
 
 # ----------------------------------------------------------------------------------------------------------------
@@ -228,6 +230,10 @@ class CompileRequest(BaseModel):
 class VerifyRequest(BaseModel):
     config_yaml: str
     backend: str = "hotspot"
+
+
+class ImportModelRequest(BaseModel):
+    source: str = Field(max_length=4096)
 
 
 class LocalPresetRequest(BaseModel):
@@ -613,6 +619,27 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
     async def models():
         return {"models": E.model_list()}
 
+    @app.post("/api/import-model")
+    async def import_model_endpoint(req: ImportModelRequest):
+        """Read a Hugging Face model's configuration by name or link and add it to the models of this server."""
+        if hosted:      # no outbound requests for visitors; a bundled model still answers to its Hub name
+            try:
+                known = model_import.bundled_model(parse_hub_reference(req.source), E.MODELS)
+            except HubReferenceError as error:
+                return _error(error.status, str(error), code=error.code, retryable=False)
+            if known is None:
+                return _error(403, f"Importing models is off on the hosted workbench; run it locally: {DOCKER_COMMAND}",
+                              code="hosted", retryable=False)
+            return {"ok": True, "model": dict(known)}
+        try:
+            model = await asyncio.wait_for(asyncio.to_thread(model_import.import_model, req.source, E.MODELS),
+                                           timeout=IMPORT_TIMEOUT_S)
+        except model_import.ModelImportError as error:
+            return _error(error.status, str(error), code=error.code, retryable=error.retryable)
+        except asyncio.TimeoutError:
+            return _error(503, "Hugging Face took too long to answer; try again", code="unavailable", retryable=True)
+        return {"ok": True, "model": model}
+
     @app.get("/api/ui/events")
     async def ui_events():
         if hosted:
@@ -842,7 +869,34 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
                     "config_yaml": cyaml,
                 }
 
-        results = [*await asyncio.gather(*(_eval_one(*t) for t in tasks)), *(custom_error or [])]
+        async def _eval_chip(rows):
+            """Every batch on one design. An accelerator sold as a node (8 GPUs, say) that is too small for the model
+            alone runs it on the fewest of its installed chips that hold it."""
+            points = await asyncio.gather(*(_eval_one(*t) for t in rows))
+            pmeta = preset_map.get(rows[0][0]) or {}
+            installed = min(int(pmeta.get("installed_chips") or 1), E.MAX_NODE_TP)
+            if pmeta.get("category") != "real" or not all(E.refused_for_capacity(p) for p in points):
+                return points
+
+            def on(tp, row):
+                cfg = yaml.safe_load(row[4])
+                cfg["workload"]["parallelism"]["tp"] = tp
+                return (*row[:4], yaml.safe_dump(cfg, sort_keys=False))
+
+            smallest = min(rows, key=lambda row: row[3])
+            tp = 2
+            while tp <= installed:
+                first = await _eval_one(*on(tp, smallest))
+                if first["feasible"]:
+                    return await asyncio.gather(*(_eval_one(*on(tp, row)) for row in rows))
+                tp *= 2
+            return points
+
+        by_design: Dict[str, List[tuple]] = {}
+        for task in tasks:
+            by_design.setdefault(task[0], []).append(task)
+        evaluated = await asyncio.gather(*(_eval_chip(rows) for rows in by_design.values()))
+        results = [*(row for points in evaluated for row in points), *(custom_error or [])]
         by_chip: Dict[str, Dict[str, Any]] = {}
         for row in results:
             cid = row["chip_id"]

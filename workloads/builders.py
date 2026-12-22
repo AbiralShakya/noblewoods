@@ -92,7 +92,9 @@ from typing import Any, Dict, Iterable, List, Literal, Mapping, Optional, Sequen
 
 from vlsr.ir import FORMAT_BITS, Access, Op, RotaryTable, Scenario, SoftmaxReduction, Tensor, VectorAccess, Workload
 from workloads.expert_routing import Law, PROBS, FIELD as ROUTING_FIELD, inclusion, layer_map, peak_bounds, routing_options
-from workloads.hf import _QKV, AttentionSpec, LayerSpec, LinearAttentionSpec, MLPSpec, ModelConfig
+from workloads.hf import (_QKV, AttentionSpec, CompressedAttentionSpec, KimiDeltaAttentionSpec, LatentAttentionSpec,
+                          LayerSpec, LinearAttentionSpec, Mamba2Spec, ManifoldHyperConnectionSpec, MLPSpec, ModelConfig,
+                          kda_decay_params)
 from workloads.ngram_hash import hash_work
 from workloads.training import OPERAND_CAST_FORMATS, gradient_bucket, materialize_matrix_inputs, muon_polynomial
 
@@ -344,6 +346,11 @@ def _act(name: str, n: float) -> Dict[str, float]:
     if name in ("gelu", "gelu_new", "gelu_pytorch_tanh"):
         # tanh approximation: 0.5 x (1 + tanh(c (x + 0.044715 x^3))): x^3 (2 mul), fma, tanh, add, 2 mul
         return _vadd(_tanh(n), _v(mul=4 * n, fma=n, add=n))
+    if name == "relu2":
+        return _v(compare=n, mul=n)
+    if name == "situ":
+        # Kimi K3's SiLU with smooth (tanh) bounds on the gate's sigmoid argument and on its linear factor
+        return _vadd(_sigmoid(n), _tanh(2 * n), _v(mul=5 * n))
     raise NotImplementedError(f"activation {name!r}")
 
 
@@ -549,13 +556,15 @@ class _Builder:
                component: Optional[str] = None,
                ins: Iterable[Tuple[Tensor, float]] = (), outs: Iterable[Tuple[Tensor, float]] = (),
                fusion: Optional[str] = None, flops: Optional[float] = None, token_dim: bool = True,
-               recompute: bool = False, cfmt: Optional[str] = None) -> Op:
+               recompute: bool = False, cfmt: Optional[str] = None,
+               held: Iterable[Tuple[Tensor, float]] = ()) -> Op:
         """GEMM C[m,n] += A[m,k] B[k,n], ``count`` times. Weight reads are per microbatch.
 
         ``w_reads``: weight bytes this op moves (default: the whole tensor). ``w_operand``: bytes of the weight
         operand when another op (a gather) moved them and holds that traffic; the GEMM then keeps a zero-byte
         access that declares its weight operand, with ``operand_bytes`` = those bytes. ``cfmt`` overrides the
-        compute format (default: see "Compute formats" in the module docstring).
+        compute format (default: see "Compute formats" in the module docstring). ``held``: activation operands an
+        earlier op of the same fused kernel read and still holds; declared with zero traffic of their own.
         """
         mb = self.c.mb if token_dim else 1
         weight_gemm = w is not None and w.name in self.w and self.w[w.name].is_matrix
@@ -599,6 +608,7 @@ class _Builder:
             self._emit(kind="vector", name=self.name(f"{nm}.block_scale"), flops=_vflops(sv), vector_ops=sv,
                        fusion_group=fusion, compute_fmt="fp32", m=_dim(m * count), n=_dim(n * kb))
         accesses += [Access(t, read_bytes=b) for t, b in ins]
+        accesses += [Access(t, operand_bytes=b) for t, b in held]
         accesses += [Access(t, write_bytes=b) for t, b in outs]
         mm = int(m)
         cnt = int(round(count))
@@ -703,6 +713,20 @@ def _floor_sum(n: int, r: int) -> float:
         return 0.0
     q, rem = divmod(n, r)
     return float(r * q * (q - 1) // 2 + q * (rem + 1))
+
+
+def _causal_rows(n: int, budget: int, ratio: int = 1, tail: bool = True) -> float:
+    """sum_{i=1..n} of the tokens query i reads when it keeps ``budget`` of the tokens in complete groups of ``ratio``
+    (plus, with ``tail``, its unfinished group)."""
+    if n <= 0:
+        return 0.0
+    groups = budget // ratio
+    full = groups * ratio
+    kept = ratio * (_floor_sum(n, ratio) if n <= full else _floor_sum(full, ratio) + float(n - full) * groups)
+    if not tail or ratio == 1:
+        return kept
+    cycles, rem = divmod(n, ratio)
+    return kept + cycles * ratio * (ratio - 1) / 2.0 + rem * (rem + 1) / 2.0
 
 
 def _ep_layout(tp: int, ep: int) -> Tuple[int, int]:
@@ -816,7 +840,7 @@ def _attention(b: _Builder, ls: LayerSpec, a: AttentionSpec, x: Tensor, xk: Tens
     elif a.q_bias:
         _projection_bias(b, "q_proj.bias", tok, h * hd, full_q, q)
     kvp = []
-    for nm, xin, bias in (("k_proj", xk, a.k_bias), ("v_proj", xv, a.v_bias)):
+    for nm, xin, bias in (("k_proj", xk, a.k_bias), ("v_proj", xv, a.v_bias))[:1 if a.shared_kv_proj else 2]:
         packed_bias = bias and not c.dense_training_accounting
         wk = b.weight(f"attn.{nm}", "attn", d * kv * hd + (kv * hd if packed_bias else 0),
                       d * full_kv + (full_kv if packed_bias else 0),
@@ -830,6 +854,10 @@ def _attention(b: _Builder, ls: LayerSpec, a: AttentionSpec, x: Tensor, xk: Tens
         elif bias:
             _projection_bias(b, f"{nm}.bias", tok, kv * hd, full_kv, o)
         kvp.append(o)
+    if a.shared_kv_proj:         # v is a copy of the key projection's output (its norm and rotation differ)
+        kvp.append(b.act("attn_v", tok * kv * hd))
+        b.vector("v_copy", {}, shape=(tok, kv * hd), ins=[(kvp[0], kvp[0].bytes)], outs=[(kvp[1], kvp[1].bytes)],
+                 fusion=ep("k_proj.gemm_epilogue"))
     k_new, v_new = kvp
 
     # ---- short convolutions on K and V (Inkling)
@@ -853,9 +881,16 @@ def _attention(b: _Builder, ls: LayerSpec, a: AttentionSpec, x: Tensor, xk: Tens
 
     # ---- q/k normalization, clipping, rotary
     if a.qk_norm:
-        wn = b.weight("attn.qk_norm", "vector", 2 * hd, 2 * hd, is_matrix=False)
-        b.vector("qk_norm", _rms(tok * (h + kv), hd), shape=(tok * (h + kv), hd), ins=[(q, q.bytes), (k_new, k_new.bytes), (wn, wn.bytes)],
+        scales = []
+        if a.qk_norm_weights:
+            wn = b.weight("attn.qk_norm", "vector", 2 * hd, 2 * hd, is_matrix=False)
+            scales = [(wn, wn.bytes)]
+        b.vector("qk_norm", _rms(tok * (h + kv), hd), shape=(tok * (h + kv), hd),
+                 ins=[(q, q.bytes), (k_new, k_new.bytes), *scales],
                  outs=[(q, q.bytes), (k_new, k_new.bytes)], fusion=ep("qk_norm.norm"))
+    if a.v_norm:
+        b.vector("v_norm", _rms(tok * kv, hd), shape=(tok * kv, hd), ins=[(v_new, v_new.bytes)],
+                 outs=[(v_new, v_new.bytes)], fusion=ep("v_norm.norm"))
     if a.q_clip_scale:
         wsc = b.weight("attn.q_clip_scale", "vector", h * hd, a.n_heads * hd, is_matrix=False)
         b.vector("qk_clip", shape=(tok * (h + kv + kv), hd), vops=_vadd(_l2clip(tok * (h + kv), hd), _rms(tok * kv, hd)),
@@ -1168,22 +1203,50 @@ def _gated_deltanet(b: _Builder, ls: LayerSpec, gsp: LinearAttentionSpec, x: Ten
     conv_dim = 2 * hk * dk + hv * dv
     sh = tp > 1
     ep = b.name
+    kda = gsp if isinstance(gsp, KimiDeltaAttentionSpec) else None
+    decays = dk if kda is not None else 1          # independent decay rates per head: one per state row in KDA
+
+    def low_rank(key: str, rank: int, cols: int, full_cols: int, dst: Tensor, nbytes: float) -> None:
+        """W_b W_a x with a replicated W_a and a sharded W_b."""
+        wa = b.weight(f"gdn.{key}_a", "linear_attn", d * rank, d * rank, matrices=[(rank, d, 1)])
+        lo = b.act(f"gdn_{key}_low", tok * rank)
+        b.matmul(f"{key}_a", tok, rank, d, w=wa, component="linear_attn", ins=[(x, x.bytes)], outs=[(lo, lo.bytes)],
+                 fusion=ep(f"{key}_a.gemm_epilogue"))
+        wb = b.weight(f"gdn.{key}_b", "linear_attn", rank * cols, rank * full_cols, matrices=[(full_cols, rank, 1)],
+                      tp_sharded=sh)
+        b.matmul(f"{key}_b", tok, cols, rank, w=wb, component="linear_attn", ins=[(lo, lo.bytes)], outs=[(dst, nbytes)],
+                 fusion=ep(f"{key}_b.gemm_epilogue"))
+
     wqkv = b.weight("gdn.in_proj_qkv", "linear_attn", d * conv_dim, d * gsp.conv_dim, matrices=[(gsp.conv_dim, d, 1)], tp_sharded=sh)
     qkv = b.act("gdn_qkv", tok * conv_dim)
     b.matmul("in_proj_qkv", tok, conv_dim, d, w=wqkv, component="linear_attn", ins=[(x, x.bytes)],
              outs=[(qkv, qkv.bytes)], fusion=ep("in_proj_qkv.gemm_epilogue"))
     z = None
-    if gsp.output_gate:
+    if kda is not None and kda.gate_rank:
+        z = b.act("gdn_z", tok * hv * dv)
+        low_rank("gate", kda.gate_rank, hv * dv, gsp.n_v_heads * dv, z, z.bytes)
+    elif gsp.output_gate:
         wz = b.weight("gdn.in_proj_z", "linear_attn", d * hv * dv, d * gsp.n_v_heads * dv, matrices=[(gsp.n_v_heads * dv, d, 1)], tp_sharded=sh)
         z = b.act("gdn_z", tok * hv * dv)
         b.matmul("in_proj_z", tok, hv * dv, d, w=wz, component="linear_attn", ins=[(x, x.bytes)],
                  outs=[(z, z.bytes)], fusion=ep("in_proj_z.gemm_epilogue"))
-    wab = b.weight("gdn.in_proj_ab", "linear_attn", 2 * d * hv, 2 * d * gsp.n_v_heads, matrices=[(gsp.n_v_heads, d, 2)], tp_sharded=sh)
-    ab = b.act("gdn_ab", tok * 2 * hv)
-    b.matmul("in_proj_ab", tok, 2 * hv, d, w=wab, component="linear_attn", ins=[(x, x.bytes)],
-             outs=[(ab, ab.bytes)], fusion=ep("in_proj_ab.gemm_epilogue"))
-    wvec = b.weight("gdn.vectors", "vector", conv_dim * gsp.conv_kernel + 2 * hv + dv,
-                    gsp.conv_dim * gsp.conv_kernel + 2 * gsp.n_v_heads + dv, is_matrix=False)
+    if kda is not None:
+        ab = b.act("gdn_ab", tok * hv * (1 + dk))
+        low_rank("forget", kda.forget_rank, hv * dk, gsp.n_v_heads * dk, ab, ab.bytes * dk / (1 + dk))
+        wbeta = b.weight("gdn.beta_proj", "linear_attn", d * hv, d * gsp.n_v_heads, matrices=[(gsp.n_v_heads, d, 1)],
+                         tp_sharded=sh)
+        b.matmul("beta_proj", tok, hv, d, w=wbeta, component="linear_attn", ins=[(x, x.bytes)],
+                 outs=[(ab, ab.bytes / (1 + dk))], fusion=ep("beta_proj.gemm_epilogue"))
+        full_vec = kda_decay_params(kda)
+        vec = hv * dk + (hv if kda.decay_scales == gsp.n_v_heads else kda.decay_scales)
+    else:
+        wab = b.weight("gdn.in_proj_ab", "linear_attn", 2 * d * hv, 2 * d * gsp.n_v_heads, matrices=[(gsp.n_v_heads, d, 2)], tp_sharded=sh)
+        ab = b.act("gdn_ab", tok * 2 * hv)
+        b.matmul("in_proj_ab", tok, 2 * hv, d, w=wab, component="linear_attn", ins=[(x, x.bytes)],
+                 outs=[(ab, ab.bytes)], fusion=ep("in_proj_ab.gemm_epilogue"))
+        full_vec, vec = 2 * gsp.n_v_heads, 2 * hv
+    wvec = b.weight("gdn.vectors", "vector", conv_dim * gsp.conv_kernel + vec + dv,
+                    gsp.conv_dim * gsp.conv_kernel + full_vec + dv, is_matrix=False)
     # causal depthwise conv over q|k|v (+ silu), conv state of kernel-1 columns per sequence
     cs_fmt = b.cfg.conv_state_fmt or c.act
     cs = b.tensor(f"L{ls.index}.gdn_conv_state", "recurrent_state" if not c.training else "activation",
@@ -1195,7 +1258,8 @@ def _gated_deltanet(b: _Builder, ls: LayerSpec, gsp: LinearAttentionSpec, x: Ten
     # l2norm(q, k) (k-heads repeated to v-heads in the kernel), beta = sigmoid(b), g = -exp(A) softplus(a + dt):
     # emitted below, once it is known whether the recurrent update is one fused kernel
     l2_vops = _l2clip(tok * 2 * hv, dk)
-    gate_vops = _vadd(_sigmoid(tok * hv), _v(exp=2 * tok * hv, add=2 * tok * hv, mul=tok * hv))
+    rates = tok * hv * decays
+    gate_vops = _vadd(_sigmoid(tok * hv), _v(exp=2 * rates, add=2 * rates, mul=rates))
     st_fmt = c.state or gsp.state_fmt
     state = b.tensor(f"L{ls.index}.gdn_state", "recurrent_state" if not c.training else "activation",
                      B * hv * dk * dv * _fb(st_fmt), st_fmt, shared=False)
@@ -1232,7 +1296,7 @@ def _gated_deltanet(b: _Builder, ls: LayerSpec, gsp: LinearAttentionSpec, x: Ten
         # but the state is read once and written once.
         grp = ep("gdn_recurrent")
         n = B * hv * T
-        b.vector("state_fused", _vadd(_v(exp=n, mul=n * dk * dv + n * dv, add=n * dv, fma=3 * n * dk * dv),
+        b.vector("state_fused", _vadd(_v(exp=n * decays, mul=n * dk * dv + n * dv, add=n * dv, fma=3 * n * dk * dv),
                                       l2_vops if l2_in_kernel else {}),
                  shape=(n * dv, dk), ins=[(qkv, qkv.bytes)], rw=[(state, sbytes, sbytes)], outs=[(core, core.bytes)],
                  fusion=grp)
@@ -1242,7 +1306,7 @@ def _gated_deltanet(b: _Builder, ls: LayerSpec, gsp: LinearAttentionSpec, x: Ten
         grp = ep("gdn_recurrent")
         n = B * hv * T
         # S <- exp(g) * S
-        b.vector("state_decay", _v(exp=n, mul=n * dk * dv), shape=(n, dk * dv), rw=[(state, sbytes, 0.0)],
+        b.vector("state_decay", _v(exp=n * decays, mul=n * dk * dv), shape=(n, dk * dv), rw=[(state, sbytes, 0.0)],
                  outs=[(st_t, sbytes)], fusion=grp)
         # kv_mem[v] = sum_k S[k, v] k[k]: dk-long dot products, one per value column
         b.vector("kv_mem", _v(fma=n * dk * dv), shape=(n * dv, dk), ins=[(st_t, sbytes), (qkv, qkv.bytes)], fusion=grp)
@@ -1262,12 +1326,19 @@ def _gated_deltanet(b: _Builder, ls: LayerSpec, gsp: LinearAttentionSpec, x: Ten
         nck = B * hv * math.ceil(T / C)
         grp = ep("gdn_chunk")
         tmp = b.act("gdn_chunk_tmp", nck * C * C, fmt=c.opt.score_fmt, transient=True)
+        if kda is not None:
+            # per-channel decays factor out of the products: sum_c k_i k_j exp(g_i - g_j) = (k_i exp(g_i)) (k_j exp(-g_j)),
+            # so q and k rows are scaled once and the C x C products stay GEMMs (the chunk-relative form kernels use)
+            scaled = tok * hv * dk
+            b.vector("chunk_channel_decay", _v(add=scaled, exp=2 * scaled, mul=3 * scaled), shape=(tok * hv, dk),
+                     ins=[(ab, ab.bytes * dk / (1 + dk))], rw=[(qkv, qkv.bytes * 2 * hk * dk / conv_dim,
+                                                               qkv.bytes * 2 * hk * dk / conv_dim)], fusion=grp)
         b.matmul("chunk_kk", C, C, dk, nck, ins=[(qkv, qkv.bytes)], outs=[(tmp, tmp.bytes)], fusion=grp,
                  token_dim=False, recompute=True)
         b.matmul("chunk_qk", C, C, dk, nck, ins=[(qkv, qkv.bytes)], outs=[(tmp, tmp.bytes)], fusion=grp,
                  token_dim=False, recompute=True)
         # pairwise decays exp(cum_i - cum_j) and their application to the C x C products
-        b.vector("chunk_decay", shape=(nck * C, C), vops=_v(exp=nck * C * C, mul=2 * nck * C * C),
+        b.vector("chunk_decay", shape=(nck * C, C), vops=_v(exp=nck * C * C if kda is None else 0, mul=2 * nck * C * C),
                  ins=[(tmp, tmp.bytes)], outs=[(tmp, tmp.bytes)], fusion=grp)
         # UT transform: unit-lower-triangular solves (TRSM) for beta*V and the decayed beta*K right-hand sides;
         # forward substitution does n(n-1)/2 multiply-adds per right-hand-side column
@@ -1301,6 +1372,9 @@ def _gated_deltanet(b: _Builder, ls: LayerSpec, gsp: LinearAttentionSpec, x: Ten
         b.collective("gdn.tp_allreduce", "all_reduce", out.bytes, tp, "tp", operand=out)
 
 
+_CLAMP_COMPARES = 3     # swiglu_limit: the up branch is clamped on both sides, the gate from above only
+
+
 def _dense_mlp(b: _Builder, m: MLPSpec, x: Tensor, out: Tensor, key: str = "mlp", component: str = "mlp",
                tokens: Optional[float] = None, intermediate: Optional[int] = None, allreduce: bool = True) -> None:
     c, d = b.c, b.cfg.hidden_size
@@ -1323,6 +1397,8 @@ def _dense_mlp(b: _Builder, m: MLPSpec, x: Tensor, out: Tensor, key: str = "mlp"
     vops = _vadd(_act(m.activation, tok * f), _v(mul=tok * f)) if m.gated else _act(m.activation, tok * f)
     if packed_bias:
         vops = _vadd(vops, _v(add=tok * up_cols))
+    if m.act_clamp:
+        vops = _vadd(vops, _v(compare=_CLAMP_COMPARES * tok * f))
     gate = b.vector(f"{key}.act", shape=(tok, f), vops=vops, ins=[(hmid, hmid.bytes)], outs=[(act, act.bytes)],
              fusion=ep(f"{key}.gate_up.gemm_epilogue"), projection_epilogue="gated_pair" if m.gated else "pointwise",
              vector_schedule="pointwise", vector_accesses=(
@@ -1350,6 +1426,9 @@ def _moe(b: _Builder, ls: LayerSpec, m: MLPSpec, x: Tensor, out: Tensor) -> None
     etp, span = _ep_layout(tp, ep_deg)                 # expert-TP inside an EP rank; dp replicas per EP group
     f = _div(m.intermediate, etp, "workload.model.moe_intermediate_size (expert TP)")
     nm = b.name
+    D = m.expert_dim or d              # width the experts read and write
+    if c.opt.expert_routing is not None and (m.expert_dim or not m.gated):
+        raise ValueError(f"{ROUTING_FIELD}: joint routing models gated experts on the hidden width only")
     # The joint path routes only the tokens owned by this physical rank.
     router_tokens = tok // tp if c.opt.expert_routing is not None else tok
     # router weights are replicated
@@ -1359,14 +1438,24 @@ def _moe(b: _Builder, ls: LayerSpec, m: MLPSpec, x: Tensor, out: Tensor) -> None
     router_input_bytes = x.bytes if c.opt.expert_routing is None else router_tokens * d * _fb(c.act)
     b.matmul("router", router_tokens, E, d, w=wr, component="router", ins=[(x, router_input_bytes)],
              outs=[(logits, logits.bytes)], fusion=nm("router.gemm_epilogue"))
-    score = _sigmoid(router_tokens * E) if m.router_score == "sigmoid" else _softmax(router_tokens, E)
+    score = (_sigmoid(router_tokens * E) if m.router_score == "sigmoid" else
+             _v(exp=2 * router_tokens * E, add=router_tokens * E, rsqrt=router_tokens * E, mul=router_tokens * E)
+             if m.router_score == "sqrtsoftplus" else _softmax(router_tokens, E))      # sqrt(log(1 + e^x))
+    router_reads = []
+    if m.router_vectors:
+        wrv = b.weight("moe.router_vectors", "vector", m.router_vectors, m.router_vectors, is_matrix=False)
+        router_reads.append((wrv, wrv.bytes * c.mb))
+    if m.hash_rows:    # expert ids come from a table indexed by the token id (an int64 buffer, not a parameter)
+        table = b.tensor(f"L{ls.index}.moe.hash_table", "weight", m.hash_rows * k * _INT64_BYTES, "int64")
+        router_reads.append((table, router_tokens * k * _INT64_BYTES))
     routed_outputs = ()
     if c.opt.expert_routing is not None:
         from workloads.routed_expert_ops import build_site, router_outputs
         routed_outputs = router_outputs(b, m)
     b.vector("router_topk", shape=(router_tokens, E), vops=_vadd(
-        score, _v(compare=router_tokens * E, add=router_tokens * k, div=router_tokens * k, mul=router_tokens * k)),
-        ins=[(logits, logits.bytes)], outs=routed_outputs, fusion=nm("router.gemm_epilogue"))
+        score, _v(compare=0 if m.hash_rows else router_tokens * E, add=router_tokens * k, div=router_tokens * k,
+                  mul=router_tokens * k)),
+        ins=[(logits, logits.bytes), *router_reads], outs=routed_outputs, fusion=nm("router.gemm_epilogue"))
     if c.opt.expert_routing is not None:
         build_site(b, ls, m, x, out, routed_outputs, etp, span)
         if tp > 1:
@@ -1409,19 +1498,25 @@ def _moe(b: _Builder, ls: LayerSpec, m: MLPSpec, x: Tensor, out: Tensor) -> None
     tok_mb = group_tokens / mbs
     uniq_mb = float(sum(1.0 - (1.0 - qe) ** tok_mb for qe in q_chip))
     b.unique_experts[b.prefix] = uniq_mb
-    perm = b.act("moe_permuted", assign * d)
-    b.gather("moe_permute", assign, d * _fb(c.act), src=[(x, x.bytes)], outs=[(perm, perm.bytes)],
+    routed = x
+    if m.expert_dim:
+        routed = b.act("moe_latent_in", tok * D)
+        wld = b.weight("moe.latent_down", "moe_latent", D * d, D * d, matrices=[(D, d, 1)])
+        b.matmul("latent_down", tok, D, d, w=wld, component="moe_latent", ins=[(x, x.bytes)],
+                 outs=[(routed, routed.bytes)], fusion=nm("latent_down.gemm_epilogue"))
+    perm = b.act("moe_permuted", assign * D)
+    b.gather("moe_permute", assign, D * _fb(c.act), src=[(routed, routed.bytes)], outs=[(perm, perm.bytes)],
              fusion=nm("moe_dispatch"))
     # dispatch: the group's tokens are split evenly over its ep members (sequence-parallel inside a TP group),
     # each sends top_k copies of its tokens: send buffer = group_tokens / ep * k * d
-    a2a = group_tokens / ep_deg * k * d * _fb(c.act)
+    a2a = group_tokens / ep_deg * k * D * _fb(c.act)
     b.collective("moe.ep_dispatch", "all_to_all", a2a, ep_deg, "ep")
     # expert weights: banks of e_chip experts; the touched ones are gathered
     n_up = 2 if m.gated else 1
-    w13 = b.weight("moe.experts.gate_up", "experts", e_chip * n_up * f * d, E * n_up * m.intermediate * d,
-                   matrices=[(m.intermediate, d, e_chip * n_up)], tp_sharded=etp > 1, expert=True, shard=etp)
-    w2 = b.weight("moe.experts.down", "experts", e_chip * f * d, E * m.intermediate * d,
-                  matrices=[(d, m.intermediate, e_chip)], tp_sharded=etp > 1, expert=True, shard=etp)
+    w13 = b.weight("moe.experts.gate_up", "experts", e_chip * n_up * f * D, E * n_up * m.intermediate * D,
+                   matrices=[(m.intermediate, D, e_chip * n_up)], tp_sharded=etp > 1, expert=True, shard=etp)
+    w2 = b.weight("moe.experts.down", "experts", e_chip * f * D, E * m.intermediate * D,
+                  matrices=[(D, m.intermediate, e_chip)], tp_sharded=etp > 1, expert=True, shard=etp)
     if not c.training:
         experts = {str(rank * e_chip + i): {"probability": q, "expected_reads": mbs * (1.0 - (1.0 - q) ** tok_mb)}
                    for i, q in enumerate(q_chip)}
@@ -1445,22 +1540,39 @@ def _moe(b: _Builder, ls: LayerSpec, m: MLPSpec, x: Tensor, out: Tensor) -> None
     n_rows = sum(rows * cnt for rows, cnt in shapes) or 1
     for suffix, (rows, cnt) in zip(("", ".rest"), shapes):
         share, rshare = cnt / inst, rows * cnt / n_rows
-        b.matmul(f"experts.gate_up{suffix}", rows, n_up * f, d, cnt * mbs, w=w13, w_operand=sel13 * share,
+        b.matmul(f"experts.gate_up{suffix}", rows, n_up * f, D, cnt * mbs, w=w13, w_operand=sel13 * share,
                  component="experts", ins=[(perm, perm.bytes * rshare)], outs=[(hmid, hmid.bytes * rshare)],
                  fusion=nm("experts"), token_dim=False)
     act = b.act("moe_act", assign * f, transient=True)
-    vops = _vadd(_silu(assign * f), _v(mul=assign * f))
+    vops = _vadd(_act(m.activation, assign * f), _v(mul=assign * f if m.gated else 0))
+    if m.act_clamp:
+        vops = _vadd(vops, _v(compare=_CLAMP_COMPARES * assign * f))
     if m.act_softcap:
         vops = _vadd(vops, _tanh(2 * assign * f), _v(mul=4 * assign * f))
     b.vector("experts.act", vops, shape=(assign, f), ins=[(hmid, hmid.bytes)], outs=[(act, act.bytes)], fusion=nm("experts"))
-    eo = b.act("moe_expert_out", assign * d)
+    eo = b.act("moe_expert_out", assign * D)
     for suffix, (rows, cnt) in zip(("", ".rest"), shapes):
         share, rshare = cnt / inst, rows * cnt / n_rows
-        b.matmul(f"experts.down{suffix}", rows, d, f, cnt * mbs, w=w2, w_operand=sel2 * share, component="experts",
+        b.matmul(f"experts.down{suffix}", rows, D, f, cnt * mbs, w=w2, w_operand=sel2 * share, component="experts",
                  ins=[(act, act.bytes * rshare)], outs=[(eo, eo.bytes * rshare)], fusion=nm("experts"), token_dim=False)
     b.collective("moe.ep_combine", "all_to_all", a2a, ep_deg, "ep")
-    b.vector("moe_combine", _v(mul=assign * d, add=assign * d), shape=(assign, d), ins=[(eo, eo.bytes)], outs=[(out, out.bytes)],
-             fusion=nm("moe_combine"))
+    combined = b.act("moe_latent_out", tok * D) if m.expert_dim else out
+    b.vector("moe_combine", _v(mul=assign * D, add=assign * D), shape=(assign, D), ins=[(eo, eo.bytes)],
+             outs=[(combined, combined.bytes)], fusion=nm("moe_combine"))
+    if m.expert_dim:
+        # the combined latent is completed over tp before its (replicated) norm and up-projection, so the TP-sharded
+        # shared expert reduces its own output
+        if tp > 1:
+            whole = etp == 1
+            b.collective(f"moe.latent.tp_{'allgather' if whole else 'allreduce'}", "all_gather" if whole else "all_reduce",
+                         combined.bytes, tp, "tp")
+        if m.latent_norm:
+            _norm(b, "latent_norm", tok, D, combined, combined, b.weight("moe.latent_norm", "vector", D, D, is_matrix=False))
+        wlu = b.weight("moe.latent_up", "moe_latent", d * D, d * D, matrices=[(d, D, 1)])
+        b.matmul("latent_up", tok, d, D, w=wlu, component="moe_latent", ins=[(combined, combined.bytes)],
+                 outs=[(out, out.bytes)], fusion=nm("latent_up.gemm_epilogue"))
+        _moe_shared(b, m, x, out, allreduce=True)
+        return
     _moe_shared(b, m, x, out)
     if tp > 1:
         if etp == 1 and not m.n_shared_experts:
@@ -1474,15 +1586,16 @@ def _moe(b: _Builder, ls: LayerSpec, m: MLPSpec, x: Tensor, out: Tensor) -> None
             b.collective("moe.tp_allreduce", "all_reduce", out.bytes, tp, "tp")
 
 
-def _moe_shared(b: _Builder, m: MLPSpec, x: Tensor, out: Tensor) -> None:
+def _moe_shared(b: _Builder, m: MLPSpec, x: Tensor, out: Tensor, allreduce: bool = False) -> None:
     c, d, tok = b.c, b.cfg.hidden_size, b.c.tok
     nm = b.name
     if m.n_shared_experts:
         sh_out = b.act("moe_shared_out", tok * d)
         for s in range(m.n_shared_experts):
-            _dense_mlp(b, MLPSpec("dense", m.shared_intermediate, gated=m.gated), x, sh_out,
+            _dense_mlp(b, MLPSpec("dense", m.shared_intermediate, gated=m.gated, activation=m.activation,
+                                  act_clamp=m.act_clamp), x, sh_out,
                        key=f"moe.shared{s}" if m.n_shared_experts > 1 else "moe.shared", component="shared_expert",
-                       allreduce=False)
+                       allreduce=allreduce)
         if m.shared_gate:
             wsg = b.weight("moe.shared_gate", "shared_expert", d, d, matrices=[(1, d, 1)])
             sg = b.act("moe_shared_gate", tok, transient=True)
@@ -1515,6 +1628,10 @@ def _hc_pre(b: _Builder, key: str, hyper: Tensor, mixed: Tensor, with_inject: bo
     c, cfg, d = b.c, b.cfg, b.cfg.hidden_size
     hc = cfg.hyper_connections
     assert hc is not None
+    if isinstance(hc, ManifoldHyperConnectionSpec):
+        from workloads.arch_blocks import mhc_pre
+
+        return mhc_pre(b, key, hyper, mixed, layer)
     n, r, tok = hc.n_streams, hc.lowrank, _sp_tokens(c)
     w = n * d
     grp = b.name(f"{key}")
@@ -1546,6 +1663,10 @@ def _hc_pre(b: _Builder, key: str, hyper: Tensor, mixed: Tensor, with_inject: bo
 def _hc_post(b: _Builder, key: str, hyper: Tensor, block_out: Tensor) -> None:
     c, hc, d = b.c, b.cfg.hyper_connections, b.cfg.hidden_size
     assert hc is not None
+    if isinstance(hc, ManifoldHyperConnectionSpec):
+        from workloads.arch_blocks import mhc_post
+
+        return mhc_post(b, key, hyper, block_out)
     n = hc.n_streams
     tok = _sp_tokens(c)
     b.vector(f"{key}.inject", _v(fma=tok * n * d), shape=(tok, n * d), ins=[(block_out, block_out.bytes)],
@@ -1595,6 +1716,14 @@ def _ple(b: _Builder, ls: LayerSpec, hyper: Tensor) -> None:
                     ng.n_norms * ng.key_out + ng.key_out * ng.conv_kernel, is_matrix=False)
     n = ng.key_out // ng.value_out
     wide = tok * ng.key_out
+    if not ng.conv_kernel:
+        # Engram: stream and key norms (their learned scales are one product), a dot product per stream, sigmoid of its
+        # signed square root, and the gated value added to every stream
+        b.vector("ple.gate", _vadd(_v(mul=6 * wide, reduce=3 * wide, rsqrt=3 * tok * n, compare=tok * n), _sigmoid(tok * n),
+                                   _v(fma=wide)), shape=(tok * n, ng.value_out),
+                 ins=[(key, key.bytes), (val, val.bytes), (wvec, wvec.bytes)], rw=[(hyper, hyper.bytes, hyper.bytes)],
+                 fusion=grp)
+        return
     cs_fmt = b.cfg.conv_state_fmt or c.act
     cst = b.tensor(f"L{ls.index}.ple_conv_state", "recurrent_state" if not c.training else "activation",
                    B * (ng.conv_kernel - 1) * ng.conv_dilation * ng.key_out * _fb(cs_fmt), cs_fmt, shared=False)
@@ -1618,6 +1747,16 @@ def _block_attn_res(b: _Builder, key: str, n_queries: int, n_src: int, src: Tens
     b.vector(f"{key}.norm", _rms(tok * n_src, d), shape=(tok * n_src, d), ins=[(src, sbytes)],
              outs=[(normed, normed.bytes)], fusion=grp)
     sc = b.act("attn_res_scores", tok * n_queries * n_src, fmt=c.opt.score_fmt, transient=True)
+    if b.cfg.attn_residual is not None and b.cfg.attn_residual.norm_weights:
+        # Kimi K3: one learned query scores every state of every token, so the scores are one GEMM over all rows and the
+        # mix is an elementwise weighted sum. The same operations as the batched per-token form below.
+        b.matmul(f"{key}.scores", tok * n_src, n_queries, d, w=query, ins=[(normed, normed.bytes)],
+                 outs=[(sc, sc.bytes)], fusion=grp, token_dim=False, cfmt=normed.fmt)
+        b.vector(f"{key}.softmax", _softmax(tok * n_queries, n_src), shape=(tok * n_queries, n_src), ins=[(sc, sc.bytes)],
+                 outs=[(sc, sc.bytes)], fusion=grp)
+        b.vector(f"{key}.mix", _v(fma=tok * n_queries * n_src * d), shape=(tok * n_src, d),
+                 ins=[(sc, sc.bytes), (normed, normed.bytes)], outs=[(o, o.bytes) for o in outs], fusion=grp)
+        return
     # the learned queries are parameters: this is a weight-operand GEMM [n_queries, d] x [d, n_src] per token
     # the reference runs the block attention in fp32 (stacked_states.float(), query.float()): the operands' format
     b.matmul(f"{key}.scores", n_queries, n_src, d, tok, w=query, ins=[(normed, normed.bytes)], outs=[(sc, sc.bytes)],
@@ -1673,7 +1812,7 @@ def _attn_res_plan(cfg: ModelConfig) -> List[Dict[str, int]]:
     assert ar is not None
     blk = ar.block_size
     plan: List[Dict[str, int]] = []
-    bs = 0
+    bs = 0                     # finished block states; with norm_weights (Kimi K3) layer 0 also reads through a query
     pre_bs = None
     prev_pass_bs = 0
     for (li, p) in cfg.schedule:
@@ -1685,7 +1824,7 @@ def _attn_res_plan(cfg: ModelConfig) -> List[Dict[str, int]]:
                     prev_pass_bs = bs
                     bs = pre_bs if pre_bs is not None else bs
         boundary = li % blk == 0
-        entry = {"attn": (bs + 1) if li > 0 else 0, "mlp": bs + (1 if boundary else 0) + 1, "msg": 0}
+        entry = {"attn": (bs + 1) if li > 0 or ar.norm_weights else 0, "mlp": bs + (1 if boundary else 0) + 1, "msg": 0}
         if lp is not None and p > 0 and pre_bs is not None:
             entry["msg"] = max(0, prev_pass_bs - (pre_bs + 1)) + 1
         plan.append(entry)
@@ -1807,6 +1946,59 @@ def _sample_gathered_logits(b: _Builder, local: Tensor, rows: int, vocab: int) -
     )
 
 
+def _residual_query_rows(cfg: ModelConfig) -> int:
+    """Learned vectors per block-residual query: the query, and its norm scale where the model has one (Kimi K3)."""
+    return 2 if cfg.attn_residual is not None and cfg.attn_residual.norm_weights else 1
+
+
+def _ffn_sublayer(b: _Builder, ls: LayerSpec, x: Tensor, mo: Tensor, hyper: Tensor, block_states: Optional[Tensor],
+                  pl: Optional[Dict[str, int]], p: int, saved_residuals: bool, residual_add) -> Tensor:
+    """MLP or MoE sublayer of one layer application, from its input mix to its residual add; returns the residual."""
+    c, cfg, d, li, tok = b.c, b.cfg, b.cfg.hidden_size, ls.index, b.c.tok
+    m, res_rows = ls.mlp, _residual_query_rows(cfg)
+    assert m is not None
+    b.serving_region = "ffn"
+    if cfg.hyper_connections is not None and ls.hyper_connection:
+        _hc_pre(b, "mlp_hc", hyper, x, True, li)
+    elif cfg.attn_residual is not None and pl is not None:
+        q = b.weight("attn_res.mlp_query", "vector", d * res_rows, d * res_rows, is_matrix=False, vec_fmt=cfg.attn_residual.query_fmt)
+        _block_attn_res(b, "attn_res_mlp", 1, pl["mlp"], block_states, [x], q)  # type: ignore[arg-type]
+        if p > 0 and pl["msg"]:
+            _message_gate(b, "loop.mlp_gate", x, b.act("loop_messages", tok * cfg.loop.n_message_gates * d))  # type: ignore[union-attr]
+    n_norms_mlp = 1 if ls.n_hidden_norms else 0
+    if saved_residuals:
+        x = b.act("mlp_in", tok * d) if n_norms_mlp else hyper
+        mo = b.act("mlp_out", tok * d)
+    if n_norms_mlp:
+        wn = b.weight("post_attn_norm", "vector", d, d, is_matrix=False)
+        src = hyper if (cfg.attn_residual is None and cfg.hyper_connections is None) else x
+        _norm(b, "post_attn_norm", tok, d, src, x, wn)
+    if m.kind == "moe":
+        _moe(b, ls, m, x, mo)
+    else:
+        _dense_mlp(b, m, x, mo)
+    if ls.residual_convs:
+        _residual_conv(b, "post_mlp_conv", ls, mo)
+    if ls.branch_norms:         # Gemma 4: norms on the experts' input and on both branches' outputs
+        wb = b.weight("branch_norms", "vector", ls.branch_norms * d, ls.branch_norms * d, is_matrix=False)
+        b.vector("branch_norms", _rms(ls.branch_norms * tok, d), shape=(ls.branch_norms * tok, d),
+                 ins=[(mo, mo.bytes), (wb, wb.bytes)], outs=[(mo, mo.bytes)], fusion=b.name("branch_norms.norm"))
+    if ls.post_norms:
+        _norm(b, "mlp_out_norm", tok, d, mo, mo, b.weight("mlp_out_norm", "vector", d, d, is_matrix=False))
+    if cfg.hyper_connections is not None and ls.hyper_connection:
+        _hc_post(b, "mlp_hc", hyper, mo)
+    else:
+        hyper = residual_add("mlp_residual_add", hyper, mo)
+    if ls.scale_params:
+        ws = b.weight("layer_scale", "vector", ls.scale_params, ls.scale_params, is_matrix=False)
+        b.vector("layer_scale", _v(mul=tok * d), shape=(tok, d), ins=[(ws, ws.bytes)], rw=[(hyper, hyper.bytes, hyper.bytes)],
+                 fusion=b.name("layer_scale"))
+    if block_states is not None and ls.index % cfg.attn_residual.block_size == 0:  # type: ignore[union-attr]
+        b.vector("block_state_push", {}, shape=(tok, d), ins=[(hyper, tok * d * _fb(c.act))],
+                 outs=[(block_states, tok * d * _fb(c.act))])
+    return hyper
+
+
 def _forward(b: _Builder, schedule: Sequence[Tuple[int, int]], first: bool, last: bool, logits_tokens: int,
              plan: Optional[List[Dict[str, int]]], sched_offset: int, *, materialize_pipeline=False) -> None:
     c, cfg, d = b.c, b.cfg, b.cfg.hidden_size
@@ -1823,6 +2015,8 @@ def _forward(b: _Builder, schedule: Sequence[Tuple[int, int]], first: bool, last
         hy = b.act("residual", tok * n_streams * d)
         bs = b.act("block_states", tok * max_src * d) if cfg.attn_residual is not None else None
         return hy, bs
+
+    res_rows = _residual_query_rows(cfg)
 
     hyper, block_states = stream_tensors()
     saved_residuals = c.dense_training_accounting and cfg.hyper_connections is None and cfg.attn_residual is None
@@ -1863,7 +2057,7 @@ def _forward(b: _Builder, schedule: Sequence[Tuple[int, int]], first: bool, last
         b.gather_rows_into("embed", rows, d, emb, hyper, "embed_rows", indices=token_ids)
         b.collective("embed.tp_allreduce", "all_reduce", tok * d * _fb(c.act), tp, "tp", operand=hyper)
         if cfg.embedding_norm:
-            wn = b.weight("embed_norm", "vector", d, d, is_matrix=False, layer=None)
+            wn = b.weight("embed_norm", "vector", d, d, is_matrix=False, layer=None) if cfg.embedding_norm_weights else None
             _norm(b, "embed_norm", tok, d, hyper, hyper, wn)
 
     for j, (li, p) in enumerate(schedule):
@@ -1891,13 +2085,16 @@ def _forward(b: _Builder, schedule: Sequence[Tuple[int, int]], first: bool, last
         if ls.ngram is not None:
             _ple(b, ls, hyper)
 
+        if a is None:       # a feed-forward-only block (Nemotron-H)
+            hyper = _ffn_sublayer(b, ls, x, mo, hyper, block_states, pl, p, saved_residuals, residual_add)
+            continue
         # ---- attention input
         if cfg.hyper_connections is not None and ls.hyper_connection:
             _hc_pre(b, "attn_hc", hyper, x, True, li)
         elif cfg.attn_residual is not None and pl is not None:
             if pl["attn"]:
                 nq = len(_QKV) if isinstance(a, AttentionSpec) and a.separate_qkv_inputs else 1
-                q = b.weight("attn_res.attn_query", "vector", nq * d, nq * d, is_matrix=False,
+                q = b.weight("attn_res.attn_query", "vector", nq * d * res_rows, nq * d * res_rows, is_matrix=False,
                              vec_fmt=cfg.attn_residual.query_fmt)
                 _block_attn_res(b, "attn_res_in", nq, pl["attn"], block_states, [x, xk, xv][:nq], q)  # type: ignore[arg-type]
             if p > 0 and pl["msg"]:
@@ -1932,46 +2129,24 @@ def _forward(b: _Builder, schedule: Sequence[Tuple[int, int]], first: bool, last
         # ---- mixer
         if isinstance(a, LinearAttentionSpec):
             _gated_deltanet(b, ls, a, x, mo)
-        else:
+        elif isinstance(a, AttentionSpec):
             _attention(b, ls, a, x, xk, xv, mo, p)
+        else:
+            from workloads import arch_blocks
+
+            lower = {LatentAttentionSpec: arch_blocks.latent_attention, Mamba2Spec: arch_blocks.mamba2,
+                     CompressedAttentionSpec: arch_blocks.compressed_attention}[type(a)]
+            lower(b, ls, a, x, mo)
         if ls.residual_convs:
             _residual_conv(b, "post_attn_conv", ls, mo)
+        if ls.post_norms:
+            _norm(b, "attn_out_norm", tok, d, mo, mo, b.weight("attn_out_norm", "vector", d, d, is_matrix=False))
         if cfg.hyper_connections is not None and ls.hyper_connection:
             _hc_post(b, "attn_hc", hyper, mo)
         else:
             hyper = residual_add("attn_residual_add", hyper, mo)
-
-        # ---- MLP input
-        b.serving_region = "ffn"
-        if cfg.hyper_connections is not None and ls.hyper_connection:
-            _hc_pre(b, "mlp_hc", hyper, x, True, li)
-        elif cfg.attn_residual is not None and pl is not None:
-            q = b.weight("attn_res.mlp_query", "vector", d, d, is_matrix=False, vec_fmt=cfg.attn_residual.query_fmt)
-            _block_attn_res(b, "attn_res_mlp", 1, pl["mlp"], block_states, [x], q)  # type: ignore[arg-type]
-            if p > 0 and pl["msg"]:
-                _message_gate(b, "loop.mlp_gate", x, b.act("loop_messages", tok * cfg.loop.n_message_gates * d))  # type: ignore[union-attr]
-        n_norms_mlp = 1 if ls.n_hidden_norms else 0
-        if saved_residuals:
-            x = b.act("mlp_in", tok * d) if n_norms_mlp else hyper
-            mo = b.act("mlp_out", tok * d)
-        if n_norms_mlp:
-            wn = b.weight("post_attn_norm", "vector", d, d, is_matrix=False)
-            src = hyper if (cfg.attn_residual is None and cfg.hyper_connections is None) else x
-            _norm(b, "post_attn_norm", tok, d, src, x, wn)
-        m = ls.mlp
-        if m.kind == "moe":
-            _moe(b, ls, m, x, mo)
-        else:
-            _dense_mlp(b, m, x, mo)
-        if ls.residual_convs:
-            _residual_conv(b, "post_mlp_conv", ls, mo)
-        if cfg.hyper_connections is not None and ls.hyper_connection:
-            _hc_post(b, "mlp_hc", hyper, mo)
-        else:
-            hyper = residual_add("mlp_residual_add", hyper, mo)
-        if block_states is not None and ls.index % cfg.attn_residual.block_size == 0:  # type: ignore[union-attr]
-            b.vector("block_state_push", {}, shape=(tok, d), ins=[(hyper, tok * d * _fb(c.act))],
-                     outs=[(block_states, tok * d * _fb(c.act))])
+        if ls.mlp is not None:
+            hyper = _ffn_sublayer(b, ls, x, mo, hyper, block_states, pl, p, saved_residuals, residual_add)
 
     # ---- head
     b.prefix, b.layer = "", None
@@ -1992,7 +2167,7 @@ def _forward(b: _Builder, schedule: Sequence[Tuple[int, int]], first: bool, last
         if cfg.hyper_connections is not None:
             _hc_pre(b, "final_hc", hyper, xf, False, None)
         elif cfg.attn_residual is not None and plan is not None:
-            q = b.weight("attn_res.output_query", "vector", d, d, is_matrix=False, vec_fmt=cfg.attn_residual.query_fmt,
+            q = b.weight("attn_res.output_query", "vector", d * res_rows, d * res_rows, is_matrix=False, vec_fmt=cfg.attn_residual.query_fmt,
                          layer=None)
             _block_attn_res(b, "attn_res_final", 1, plan[-1]["final"], block_states, [xf], q)  # type: ignore[arg-type]
         if cfg.final_norm:
@@ -2685,6 +2860,7 @@ def supports_serial_training(cfg: ModelConfig) -> bool:
     """Structural scope of the explicit dense training schedule."""
     return (not (cfg.loop or cfg.hyper_connections or cfg.attn_residual or cfg.embedding_norm or cfg.logit_softcap)
             and all(isinstance(layer.mixer, AttentionSpec) and layer.mixer.kind in ("full", "sliding")
+                    and layer.mlp is not None and not layer.post_norms and not layer.mixer.v_norm
                     and not (layer.mixer.sinks or layer.mixer.rel_bias_dim or layer.mixer.kv_short_conv
                              or layer.mixer.separate_qkv_inputs or layer.mixer.output_gate or layer.mixer.qk_norm
                              or layer.mixer.q_clip_scale or layer.residual_convs or layer.ngram)
@@ -2751,7 +2927,8 @@ def build_workload(cfg: ModelConfig, scenario: Scenario, options: Optional[Build
     replicas = par.dp
     if scenario.batch % replicas:
         raise ValueError(f"batch={scenario.batch} must be divisible by dp={replicas} (sequences per TP group)")
-    moe_layers = {layer.index: layer.mlp for layer in cfg.layers if layer.mlp.kind == "moe"}
+    moe_layers = {layer.index: layer.mlp for layer in cfg.layers
+                  if layer.mlp is not None and layer.mlp.kind == "moe"}
     for layer, spec in moe_layers.items():
         if type(spec.n_experts) is not int or spec.n_experts < 1:
             raise ValueError(f"workload.model.num_local_experts: physical layer {layer} needs a positive integer")
@@ -2825,8 +3002,9 @@ def build_workload(cfg: ModelConfig, scenario: Scenario, options: Optional[Build
     kv_fmt = pick("kv_cache", prec.kv_cache, act, "activation format (reference cache dtype)")
     compute = pick("compute", prec.compute, cfg.weight_dtype or act, "config torch_dtype (quantized components: "
                                                                      "quantization config compute dtype)")
-    declared = sorted({l.mixer.state_fmt for l in cfg.layers if isinstance(l.mixer, LinearAttentionSpec)})
-    has_conv_state = any(l.residual_convs or l.ngram is not None or isinstance(l.mixer, LinearAttentionSpec)
+    recurrent = (LinearAttentionSpec, Mamba2Spec)
+    declared = sorted({l.mixer.state_fmt for l in cfg.layers if isinstance(l.mixer, recurrent)})
+    has_conv_state = any(l.residual_convs or (l.ngram is not None and l.ngram.conv_kernel) or isinstance(l.mixer, recurrent)
                          or getattr(l.mixer, "kv_short_conv", 0) for l in cfg.layers)
     conv_src = (f"causal-conv states in {cfg.conv_state_fmt or act} "
                 + ("(the reference's short convolutions run in float32)" if cfg.conv_state_fmt else "(activation format)"))

@@ -1,0 +1,9 @@
+{
+ "repo_id": "meta-models/Muse-Glimmer-1.5-30B",
+ "revision": "4bc2b4050e6e7ea0d989131dbe55d7eb5b1a72aa",
+ "created": "2026-12-10",
+ "retrieved": "2026-12-22",
+ "files_sha256": {
+  "config.json": "31b40c168a3f00c9ad4c4c480733b3329a11223fdd50b95d286350b3098cb30e"
+ }
+}

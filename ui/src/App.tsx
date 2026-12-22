@@ -2,7 +2,7 @@ import { parse as parseYaml } from "yaml";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as api from "./api";
 import type {
-  Assumption, BranchAlt, EvaluateResponse, ExtractResponse, FeasibilityFix, FrontierPoint, HardwarePreset, Health, PresetsResponse, Settings,
+  Assumption, BranchAlt, EvaluateResponse, ExtractResponse, FeasibilityFix, FrontierPoint, HardwarePreset, Health, ModelEntry, PresetsResponse, Settings,
 } from "./types";
 import type { Override } from "./config";
 import { decodeShare, encodeShare, readPath, setPath } from "./config";
@@ -20,6 +20,8 @@ import { TopBar, WorkloadStrip } from "./components/TopBar";
 import { FrontierView, INITIAL_FRONTIER_VIEW, type CompareLens, type FrontierViewState, type Lead } from "./components/FrontierView";
 import { parseCanvasIntent, type MetricDef, type MetricId } from "./canvasPrompt";
 import { buildIndex, designsStarting, modelLabel, parseCommand, type AskCommand } from "./ask";
+import { findHubRef, modelForRef, shortHubId } from "./hub";
+import { modelFacts } from "./presetGroups";
 import { pointsCsv, summarizeSeries } from "./frontierSummary";
 import { AskBar, type AskHandle, type AskOutcome } from "./components/AskBar";
 import { ControlsCard } from "./components/LeftRail";
@@ -465,7 +467,21 @@ export function App() {
   const runPrompt = async (prompt: string): Promise<AskOutcome> => {
     let q = prompt;
     lastPromptRef.current = q;
-    const models = presets?.models ?? [];
+    let models = presets?.models ?? [];
+    // A repository named in the prompt is imported first; the prompt then means that model like any other.
+    const hub = findHubRef(q);
+    if (hub && !modelForRef(hub.text, models)) {
+      setCompiling(true);
+      try {
+        const added = await importModel(hub.text);
+        models = [...models.filter((m) => m.id !== added.id), added];
+        if (added.hf_repo) q = `${q.slice(0, hub.start)}${added.hf_repo}${added.imported ? `@${added.revision}` : ""}${q.slice(hub.end)}`;
+      } catch (e) {
+        return { done: false, note: (e as Error).message, retry: (e as { retryable?: boolean }).retryable === true };
+      } finally {
+        setCompiling(false);
+      }
+    }
     const command = parseCommand(q, askIndex, models);
     if (command) return runCommand(command);
 
@@ -745,6 +761,29 @@ export function App() {
     }
   };
 
+  const baseModel = String(readPath(effectiveYaml, "workload.model") ?? "");
+
+  /** Read a Hugging Face model's configuration and add it to the model list. */
+  const importModel = useCallback(async (source: string, quiet = false): Promise<ModelEntry> => {
+    const added = await api.importModel(source);
+    const add = (p: PresetsResponse | null) => p && { ...p, models: [...p.models.filter((m) => m.id !== added.id), added] };
+    if (added.imported) setPresets(add);
+    if (!quiet) {
+      const missed = added.unmodeled_fields?.length ? `. Not modeled: ${added.unmodeled_fields.map((f) => f.replace(/^text_config\./, "")).join(", ")}` : "";
+      toast(`${modelLabel(added)}: ${modelFacts(added)}${missed}`);
+    }
+    return added;
+  }, [toast]);
+
+  // A shared design or an edited configuration may name a repository this server has not read since it started.
+  const lookedUp = useRef(new Set<string>());
+  useEffect(() => {
+    if (!presets || !/^[\w.-]+\/[\w.-]+(?:@\S+)?$/.test(baseModel) || presets.models.some((m) => m.id === baseModel || m.path === baseModel)) return;
+    if (lookedUp.current.has(baseModel)) return;
+    lookedUp.current.add(baseModel);
+    importModel(baseModel, true).catch(() => undefined);      // the evaluation reports what is wrong with it
+  }, [presets, baseModel, importModel]);
+
   const onBaseModel = (id: string) => {
     if (id === "__custom") return;
     const m = presets?.models.find((x) => x.id === id);
@@ -770,7 +809,6 @@ export function App() {
     return seg ? new Set(seg.related_knobs ?? []) : null;
   }, [segment, result]);
 
-  const baseModel = String(readPath(effectiveYaml, "workload.model") ?? "");
   const numAt = (path: string): number | null => {
     const v = readPath(effectiveYaml, path);
     const n = typeof v === "number" ? v : typeof v === "string" && v.trim() ? Number(v) : NaN;
@@ -794,7 +832,7 @@ export function App() {
   const applyYaml = (yaml: string) => { editDoc((d) => ({ ...d, baseYaml: yaml, overrides: [], yamlDraft: null })); toast("Applied"); };
 
   const modelIdOf = (m: string) => presets?.models.find((x) => x.id === m || x.path === m)?.id ?? m;
-  const modelNameOf = (id: string) => { const m = presets?.models.find((x) => x.id === id); return m ? modelLabel(m) : id; };
+  const modelNameOf = (id: string) => { const m = presets?.models.find((x) => x.id === id); return m ? modelLabel(m) : shortHubId(id); };
   const overviewWorkload: ShownWorkload = { model: fModel, phase: fPhase, context: fContext, batch: fBatch };
 
   /**
@@ -857,6 +895,7 @@ export function App() {
           pushCanvasSnapshot();
           setFModel(m);
         }}
+        onImportModel={async (source) => (await importModel(source)).id}
         phase={onOverview ? fPhase : iPhase}
         onChangePhase={(ph) => {
           if (!onOverview) { setOverride("workload.phase", ph); return; }

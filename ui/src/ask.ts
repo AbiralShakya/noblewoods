@@ -1,5 +1,6 @@
 import type { HardwarePreset, ModelEntry } from "./types";
 import { fmtContext } from "./config";
+import { findHubRef, modelForRef } from "./hub";
 
 /*
  * Everything the prompt bar reads without the server: workload settings, bundled models, completions and slash commands.
@@ -68,8 +69,9 @@ export function parseWorkload(text: string): { set: WorkloadSettings; errors: st
 
 // ---------- models ----------
 
-const FAMILY = "(?<![\\w.])(?:qwen|llama|mixtral|mistral|smollm|inkling|deepseek|gemma|gpt|kimi|glm|phi)"
-  + "(?:[\\s_-]*[rv]?\\d(?:\\.\\d+)?(?!\\w|\\.\\d))?(?:[\\s_-]*(?:\\d+x\\d+b|\\d+(?:\\.\\d+)?b|\\d{3}m)(?!\\w))?"
+const FAMILY = "(?<![\\w.])(?:qwen|llama|mixtral|mistral|smollm|inkling|deepseek|gemma|gpt|kimi|glm|phi"
+  + "|nemotron(?:[\\s_-]*labs)?(?:[\\s_-]*cascade)?|muse(?:[\\s_-]*(?:glimmer|spark))?)"
+  + "(?:[\\s_-]*[krv]?\\d(?:\\.\\d+)?(?!\\w|\\.\\d))?(?:[\\s_-]*(?:\\d+x\\d+b|\\d+(?:\\.\\d+)?b|\\d{3}m)(?!\\w))?"
   + "(?:[\\s_-]*a\\d+b(?!\\w))?(?![a-z])";
 
 export const modelLabel = (m: ModelEntry) => m.name.replace(/\s*\(.*\)/, "");
@@ -83,6 +85,13 @@ export interface ModelMention {
 }
 
 export function resolveModel(text: string, models: ModelEntry[]): ModelMention {
+  // A Hugging Face name or link says exactly which model, whatever else the text contains.
+  const hub = findHubRef(text);
+  if (hub) {
+    const known = modelForRef(hub.text, models);
+    const rest = text.slice(0, hub.start) + "#".repeat(hub.end - hub.start) + text.slice(hub.end);
+    return known ? { id: known.id, rest } : { unknown: hub.text, rest };
+  }
   const hits = models.flatMap((m) => [modelLabel(m), m.id, ...(m.aliases ?? [])].flatMap((name) =>
     [...text.matchAll(new RegExp(namePattern(name), "gi"))].map((x) => ({ a: x.index, b: x.index + x[0].length, id: m.id }))));
   const blank = (a: number, b: number) => text.slice(0, a) + "#".repeat(b - a) + text.slice(b);
@@ -103,6 +112,7 @@ export function resolveModel(text: string, models: ModelEntry[]): ModelMention {
 }
 
 export function unknownModelMessage(name: string, models: ModelEntry[]): string {
+  if (name.includes("/")) return `${name} is not among the models here. Paste it into the Model menu to import it.`;
   const family = name.toLowerCase().match(/^[a-z]+/)?.[0] ?? "";
   const kin = models.filter((m) => family && m.name.toLowerCase().startsWith(family)).map(modelLabel);
   return kin.length ? `“${name}” doesn't name a bundled model. Bundled: ${kin.join(", ")}.` : `“${name}” is not bundled. Pick one from the Model menu.`;

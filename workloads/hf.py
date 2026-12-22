@@ -18,6 +18,8 @@ Supported families (``model_type``)
 * ``inkling2_loop`` (Thinking Machines Inkling 2 Mini): looped core layers, sliding +
   full attention with output gates, relative-position bias, attention sinks, short
   convolutions, block attention residuals, loop message gates, NVFP4/MXFP8 experts
+* ``workloads.hf_families``: Muse Glimmer, DeepSeek V2 to V4.1, Kimi Linear / K2 / K3 / K3.1, GLM-5.3 and
+  GLM-5.3-Flash, Nemotron-H and Gemma 4
 
 Unknown fields
 --------------
@@ -38,20 +40,33 @@ import json
 import math
 import os
 import re
+import tempfile
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
 import warnings
 from dataclasses import dataclass, field
+from http.client import HTTPException
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Set, Tuple, Union
+from typing import Any, Dict, Iterable, List, Mapping, NamedTuple, Optional, Sequence, Set, Tuple, Union
+
+from workloads.hub import (HUB_HOST, HubAccessError, HubError, HubNotFoundError, HubReference, HubReferenceError,
+                           HubResponseError, hub_error, is_hub_repo_id, looks_like_url, parse_hub_reference)
 
 __all__ = [
     "IndexerSpec",
     "AttentionSpec",
     "LinearAttentionSpec",
+    "KimiDeltaAttentionSpec",
+    "LatentIndexerSpec",
+    "LatentAttentionSpec",
+    "CompressedIndexerSpec",
+    "CompressedAttentionSpec",
+    "Mamba2Spec",
     "MLPSpec",
     "HyperConnectionSpec",
+    "ManifoldHyperConnectionSpec",
     "NgramEmbeddingSpec",
     "LoopSpec",
     "AttnResidualSpec",
@@ -60,7 +75,9 @@ __all__ = [
     "UnknownConfigFieldWarning",
     "UnknownConfigFieldError",
     "load_config",
+    "fetch_hub_config",
     "config_from_dict",
+    "supported_model_types",
 ]
 
 
@@ -142,6 +159,9 @@ class AttentionSpec:
     kv_short_conv_dynamic: bool = False  # taps = static + per-token projection (Inkling full layers)
     separate_qkv_inputs: bool = False    # q, k, v read different hidden states (Inkling full layers)
     indexer: Optional[IndexerSpec] = None
+    qk_norm_weights: bool = True         # False: the q/k RMS norm has no learned scale (Muse Glimmer)
+    v_norm: bool = False                 # weightless RMS norm on v (Gemma 4)
+    shared_kv_proj: bool = False         # v is read from k_proj's output; there is no v_proj (Gemma 4 global layers)
 
 
 @dataclass(frozen=True)
@@ -167,6 +187,140 @@ class LinearAttentionSpec:
 
 
 @dataclass(frozen=True)
+class KimiDeltaAttentionSpec(LinearAttentionSpec):
+    """Kimi Delta Attention: a Gated DeltaNet whose forget gate is per channel (``W_b W_a x``, low rank) instead of
+    per head, with separate q/k/v projections and an output gate that is low rank or a full projection."""
+
+    forget_rank: int = 0
+    gate_rank: int = 0             # 0 = one full-rank gate projection
+    decay_scales: int = 0          # stored A_log values
+
+
+@dataclass(frozen=True)
+class LatentIndexerSpec:
+    """DeepSeek Sparse Attention (DSA) indexer on a latent-attention layer.
+
+    ``n_heads`` query heads (up-projected from the layer's low-rank query) score ONE shared ``head_dim`` key per
+    group of ``compress_ratio`` tokens; the attention then reads the best ``budget_tokens`` cached tokens, plus the
+    unfinished group when ``keep_tail``.
+    """
+
+    n_heads: int
+    head_dim: int
+    budget_tokens: int
+    compress_ratio: int = 1        # > 1: a learned softmax pool compresses the keys (GLM 5.3 index_kpool)
+    keep_tail: bool = False
+
+
+@dataclass(frozen=True)
+class LatentAttentionSpec:
+    """Multi-head latent attention (MLA, DeepSeek V2): K and V of a token are one low-rank latent.
+
+    The cache holds ``kv_lora_rank + rope_head_dim`` elements per token and layer, whatever the head count.
+    """
+
+    n_heads: int
+    q_nope_head_dim: int           # per-head q/k width reconstructed from the latent
+    rope_head_dim: int             # width of the one rotary key shared by all heads (0 = no positional key)
+    v_head_dim: int
+    q_lora_rank: Optional[int]     # None = one full q_proj (DeepSeek V2 Lite)
+    kv_lora_rank: int
+    rotate: bool = True            # False: the shared key is cached but carries no rotation (Kimi mla_use_nope)
+    output_gate: bool = False      # sigmoid(g_proj x) * attn_out (Kimi)
+    indexer: Optional[LatentIndexerSpec] = None
+    shared_selection: Optional[LatentIndexerSpec] = None  # an earlier layer's indexer picked the tokens (GLM 5.3)
+
+    @property
+    def kind(self) -> str:
+        return "latent_sparse" if self.selection is not None else "latent"
+
+    @property
+    def selection(self) -> Optional[LatentIndexerSpec]:
+        return self.indexer or self.shared_selection
+
+    @property
+    def q_head_dim(self) -> int:
+        return self.q_nope_head_dim + self.rope_head_dim
+
+    @property
+    def latent_dim(self) -> int:
+        """Cached elements per token (K and V together)."""
+        return self.kv_lora_rank + self.rope_head_dim
+
+
+@dataclass(frozen=True)
+class CompressedIndexerSpec:
+    """Indexer over compressed KV rows (DeepSeek V4 / V4.1)."""
+
+    n_heads: int
+    head_dim: int
+    budget: int                    # compressed rows kept per query (index_topk)
+    key_layer: int                 # layer that builds and caches the index keys (itself, or an earlier source layer)
+    keys_from_latent: bool = False # keys are projected from the compressed KV latent, not pooled by an own compressor
+    candidate_rows: Optional[int] = None  # rows left by an earlier layer's block preselection (None = all)
+
+
+@dataclass(frozen=True)
+class CompressedAttentionSpec:
+    """DeepSeek V4 attention: one shared K = V row of ``head_dim`` per position for every head, read from a sliding
+    window of raw rows plus, when ``compress_ratio`` > 0, rows that each pool ``compress_ratio`` tokens."""
+
+    n_heads: int
+    head_dim: int
+    q_lora_rank: int
+    o_lora_rank: int
+    o_groups: int
+    window: int
+    rope_head_dim: int
+    compress_ratio: int = 0        # 0 = sliding window only
+    kv_layer: int = -1             # layer whose compressor fills the compressed cache this layer reads
+    overlap: bool = False          # each pooled row also reads the previous group (V4, ratio 4)
+    position_bias: bool = False    # learned per-slot pooling bias (V4 ``ape``)
+    selection_layer: int = -1      # layer whose indexer picked the rows (itself, an earlier layer; -1 = reads them all)
+    selected_rows: Optional[int] = None  # rows kept by that selection
+    q_rms: bool = False            # weightless RMS norm on the query heads (V4)
+    indexer: Optional[CompressedIndexerSpec] = None
+    # Cache formats of the reference implementation; None = the scenario's KV format. An explicit
+    # Scenario.precision.kv_cache overrides them.
+    window_fmt: Optional[str] = None
+    compressed_fmt: Optional[str] = None
+    index_fmt: Optional[str] = None
+
+    kind = "compressed_sparse"
+    n_kv_heads = 1
+
+
+@dataclass(frozen=True)
+class Mamba2Spec:
+    """Mamba-2 selective state space mixer. There is no KV cache and no score matrix: every sequence carries a
+    ``n_heads x head_dim x state_size`` state, constant in context length."""
+
+    n_heads: int
+    head_dim: int
+    state_size: int
+    n_groups: int
+    conv_kernel: int
+    chunk_size: int                # prefill/training chunk of the state-space-duality form
+    state_fmt: str
+    proj_bias: bool = False
+    conv_bias: bool = True
+
+    kind = "mamba2"
+
+    @property
+    def inner(self) -> int:
+        return self.n_heads * self.head_dim
+
+    @property
+    def conv_dim(self) -> int:
+        return self.inner + 2 * self.n_groups * self.state_size
+
+    @property
+    def state_elems_per_seq(self) -> int:
+        return self.inner * self.state_size
+
+
+@dataclass(frozen=True)
 class MLPSpec:
     """Dense FFN or MoE block."""
 
@@ -181,8 +335,13 @@ class MLPSpec:
     shared_intermediate: int = 0
     shared_gate: bool = False      # sigmoid gate on the shared expert (Qwen2-MoE/Qwen4)
     activation: str = "silu"       # hidden_act
-    router_score: str = "softmax"  # "softmax" (Qwen/Mixtral) | "sigmoid" (scoring_func)
+    router_score: str = "softmax"  # "softmax" (Qwen/Mixtral) | "sigmoid" | "sqrtsoftplus" (scoring_func)
     act_softcap: bool = False      # tanh softcaps on gate and up (mlp_gate_softcap / mlp_up_softcap)
+    act_clamp: bool = False        # hard clamps on gate and up (swiglu_limit)
+    expert_dim: int = 0            # width the routed experts read and write (latent MoE); 0 = hidden_size
+    latent_norm: bool = False      # RMSNorm on the combined latent before its up-projection
+    router_vectors: int = 0        # further 1-D router parameters (bias per modality, learned scales)
+    hash_rows: int = 0             # rows of the token-id -> expert-ids table when routing is a hash (DeepSeek V4)
 
 
 @dataclass(frozen=True)
@@ -199,8 +358,27 @@ class HyperConnectionSpec:
 
 
 @dataclass(frozen=True)
+class ManifoldHyperConnectionSpec:
+    """Manifold-constrained hyper-connections (mHC; DeepSeek V4, GLM 5.3).
+
+    One projection ``[(2 + n) n, n * hidden]`` of the flattened streams gives, per token, the weights that collapse
+    the ``n`` streams into the block input, the weights that expand its output, and an ``n x n`` stream mixing matrix
+    made doubly stochastic by Sinkhorn normalization.
+    """
+
+    n_streams: int
+    sinkhorn_iters: int
+    final: str                     # stream collapse before the head: "learned" | "mean" | "carried" (last block's)
+    weight_fmt: Optional[str] = None  # storage format of the projection; None = the model dtype
+
+    @property
+    def mix_dim(self) -> int:
+        return (2 + self.n_streams) * self.n_streams
+
+
+@dataclass(frozen=True)
 class NgramEmbeddingSpec:
-    """Hashed n-gram embedding table read by gather (Qwen4 PLE, DeepSeek Engram-style)."""
+    """Hashed n-gram embedding table read by gather (Qwen4 PLE, DeepSeek Engram)."""
 
     layer: int                     # 0-based decoder layer that owns it
     n_rows: int                    # padded table rows
@@ -243,13 +421,17 @@ class AttnResidualSpec:
 
     block_size: int                # n_layers_per_attn_res_block
     query_fmt: str = "fp32"        # residual queries are float32 parameters in the reference implementation
+    norm_weights: bool = False     # every query comes with a learned RMSNorm scale, on all layers (Kimi K3)
+
+
+MixerSpec = Union[AttentionSpec, LinearAttentionSpec, LatentAttentionSpec, CompressedAttentionSpec, Mamba2Spec]
 
 
 @dataclass(frozen=True)
 class LayerSpec:
     index: int
-    mixer: Union[AttentionSpec, LinearAttentionSpec]
-    mlp: MLPSpec
+    mixer: Optional[MixerSpec]     # None: a feed-forward-only block (Nemotron-H)
+    mlp: Optional[MLPSpec]         # None: a mixer-only block (Nemotron-H)
     n_hidden_norms: int            # hidden-size RMSNorm weight vectors owned by the layer
     residual_convs: int = 0        # post-attention / post-MLP depthwise convs on the hidden state
     residual_conv_kernel: int = 0
@@ -257,6 +439,9 @@ class LayerSpec:
     hyper_connection: bool = False
     attn_res_queries: int = 0      # d-sized fp32 query vectors (attention_input + mlp_input)
     looped: bool = False
+    post_norms: bool = False       # the mixer and MLP outputs are normed before their residual adds
+    branch_norms: int = 0          # norms around a dense branch that runs beside the experts (Gemma 4)
+    scale_params: int = 0          # scalar parameters of the layer (Gemma 4 layer_scalar)
 
     @property
     def is_linear_attention(self) -> bool:
@@ -291,8 +476,9 @@ class ModelConfig:
     schedule: Tuple[Tuple[int, int], ...]
     weight_dtype: Optional[str] = None           # config torch_dtype (None: not declared; precision must be given)
     embedding_norm: bool = False
+    embedding_norm_weights: bool = True          # False: the embedding RMS norm has no learned scale (Muse Glimmer)
     final_norm: bool = True
-    hyper_connections: Optional[HyperConnectionSpec] = None
+    hyper_connections: Optional[Union[HyperConnectionSpec, ManifoldHyperConnectionSpec]] = None
     loop: Optional[LoopSpec] = None
     attn_residual: Optional[AttnResidualSpec] = None
     logit_softcap: Optional[float] = None
@@ -327,7 +513,7 @@ class ModelConfig:
 
     @property
     def is_moe(self) -> bool:
-        return any(l.mlp.kind == "moe" for l in self.layers)
+        return any(l.mlp is not None and l.mlp.kind == "moe" for l in self.layers)
 
     def weight_format(self, component: str, layer: Optional[int] = None, key: Optional[str] = None) -> str:
         """Checkpoint storage format of a weight matrix: the most specific entry of ``checkpoint_formats`` among
@@ -361,6 +547,18 @@ class ModelConfig:
     def text_params(self) -> int:
         return sum(self.param_breakdown().values())
 
+    def active_params(self) -> int:
+        """Text parameters one token uses: all of them except the routed experts it does not select and the lookup
+        table rows it does not read (token embedding rows are counted in full, as published A-counts do)."""
+        total = self.text_params()
+        for layer in self.layers:
+            if layer.mlp is not None and layer.mlp.kind == "moe":
+                experts = mlp_params(layer.mlp, self.hidden_size)["experts"]
+                total -= experts - experts * layer.mlp.top_k // layer.mlp.n_experts
+            if layer.ngram is not None:
+                total -= layer.ngram.table_params - layer.ngram.rows_per_token * layer.ngram.row_dim
+        return total
+
     def total_params(self) -> int:
         """Text decoder + MTP + vision encoder (what the checkpoint stores)."""
         return self.text_params() + self.mtp_params + self.vision_params
@@ -377,12 +575,13 @@ def attention_params(a: AttentionSpec, d: int) -> Dict[str, int]:
     out: Dict[str, int] = {}
     out["q_proj"] = d * q_out * (2 if a.output_gate == "fused_q" else 1) + (q_out if a.q_bias else 0)
     out["k_proj"] = d * kv_out + (kv_out if a.k_bias else 0)
-    out["v_proj"] = d * kv_out + (kv_out if a.v_bias else 0)
+    if not a.shared_kv_proj:
+        out["v_proj"] = d * kv_out + (kv_out if a.v_bias else 0)
     out["o_proj"] = q_out * d + (d if a.o_bias else 0)
     if a.output_gate == "separate":
         out["gate_proj"] = d * q_out
     vec = 0
-    if a.qk_norm:
+    if a.qk_norm and a.qk_norm_weights:
         vec += 2 * a.head_dim
     if a.q_clip_scale:
         vec += a.n_heads * a.head_dim
@@ -408,6 +607,15 @@ def attention_params(a: AttentionSpec, d: int) -> Dict[str, int]:
 
 def linear_attention_params(g: LinearAttentionSpec, d: int) -> Dict[str, int]:
     vdim = g.n_v_heads * g.v_head_dim
+    if isinstance(g, KimiDeltaAttentionSpec):
+        return {
+            "in_proj_qkv": d * g.conv_dim,
+            "forget_gate": g.forget_rank * (d + vdim),
+            "beta_proj": d * g.n_v_heads,
+            "in_proj_z": g.gate_rank * (d + vdim) if g.gate_rank else d * vdim,
+            "out_proj": vdim * d,
+            "gdn_vectors": g.conv_dim * g.conv_kernel + kda_decay_params(g) + g.v_head_dim,
+        }
     out = {
         "in_proj_qkv": d * g.conv_dim,
         "in_proj_ab": 2 * d * g.n_v_heads,
@@ -419,15 +627,107 @@ def linear_attention_params(g: LinearAttentionSpec, d: int) -> Dict[str, int]:
     return out
 
 
-def mlp_params(m: MLPSpec, d: int) -> Dict[str, int]:
+def kda_decay_params(g: KimiDeltaAttentionSpec) -> int:
+    """``dt_bias`` (one per channel) and ``A_log`` (one per head in GLM 5.3; Kimi K3 stores head_dim values)."""
+    return g.n_v_heads * g.v_head_dim + g.decay_scales
+
+
+def latent_attention_params(a: LatentAttentionSpec, d: int) -> Dict[str, int]:
+    q_out, o_in = a.n_heads * a.q_head_dim, a.n_heads * a.v_head_dim
+    out: Dict[str, int] = {}
+    vec = a.kv_lora_rank
+    if a.q_lora_rank is None:
+        out["q_proj"] = d * q_out
+    else:
+        out["q_a_proj"] = d * a.q_lora_rank
+        out["q_b_proj"] = a.q_lora_rank * q_out
+        vec += a.q_lora_rank
+    out["kv_a_proj"] = d * a.latent_dim
+    out["kv_b_proj"] = a.kv_lora_rank * a.n_heads * (a.q_nope_head_dim + a.v_head_dim)
+    out["o_proj"] = o_in * d
+    if a.output_gate:
+        out["gate_proj"] = d * o_in
+    ix = a.indexer
+    if ix is not None:
+        out["indexer_proj"] = ((a.q_lora_rank or d) * ix.n_heads * ix.head_dim + d * ix.head_dim + d * ix.n_heads
+                               + (d * ix.head_dim if ix.compress_ratio > 1 else 0))
+        vec += 2 * ix.head_dim + (ix.compress_ratio * ix.head_dim if ix.compress_ratio > 1 else 0)   # LayerNorm, ape
+    out["attn_vectors"] = vec
+    return out
+
+
+def compressor_params(d: int, width: int, ratio: int, *, overlap: bool, position_bias: bool) -> Tuple[int, int]:
+    """(matrix, vector) parameters of a DeepSeek V4 KV compressor writing ``width``-wide rows."""
+    cols = width * (2 if overlap else 1)
+    return d * cols * (2 if ratio > 1 else 1), width + (ratio * cols if position_bias else 0)
+
+
+def compressed_attention_params(a: CompressedAttentionSpec, layer: int, d: int) -> Dict[str, int]:
+    q_out = a.n_heads * a.head_dim
+    out = {
+        "q_a_proj": d * a.q_lora_rank,
+        "q_b_proj": a.q_lora_rank * q_out,
+        "kv_proj": d * a.head_dim,
+        "o_a_proj": q_out * a.o_lora_rank,          # block diagonal over o_groups
+        "o_b_proj": a.o_groups * a.o_lora_rank * d,
+    }
+    vec = a.q_lora_rank + a.head_dim + a.n_heads     # q_norm, kv_norm, one sink logit per head
+    if a.kv_layer == layer:
+        mats, vecs = compressor_params(d, a.head_dim, a.compress_ratio, overlap=a.overlap, position_bias=a.position_bias)
+        out["compressor_proj"] = mats
+        vec += vecs
+    ix = a.indexer
+    if ix is not None:
+        out["indexer_proj"] = a.q_lora_rank * ix.n_heads * ix.head_dim + d * ix.n_heads
+        if ix.key_layer == layer and ix.keys_from_latent:
+            out["indexer_proj"] += a.head_dim * ix.head_dim
+            vec += ix.head_dim
+        elif ix.key_layer == layer:
+            mats, vecs = compressor_params(d, ix.head_dim, a.compress_ratio, overlap=a.overlap,
+                                           position_bias=a.position_bias)
+            out["indexer_proj"] += mats
+            vec += vecs
+    out["attn_vectors"] = vec
+    return out
+
+
+def mamba2_params(m: Mamba2Spec, d: int) -> Dict[str, int]:
+    cols = m.inner + m.conv_dim + m.n_heads          # gate | x, B, C | dt
+    return {
+        "ssm_in_proj": d * cols + (cols if m.proj_bias else 0),
+        "ssm_out_proj": m.inner * d + (d if m.proj_bias else 0),
+        # conv taps and bias, A_log / D / dt_bias per head, output norm
+        "ssm_vectors": m.conv_dim * m.conv_kernel + (m.conv_dim if m.conv_bias else 0) + 3 * m.n_heads + m.inner,
+    }
+
+
+def mixer_params(mixer: Optional[MixerSpec], layer: int, d: int) -> Dict[str, int]:
+    if mixer is None:
+        return {}
+    if isinstance(mixer, LinearAttentionSpec):
+        return linear_attention_params(mixer, d)
+    if isinstance(mixer, LatentAttentionSpec):
+        return latent_attention_params(mixer, d)
+    if isinstance(mixer, CompressedAttentionSpec):
+        return compressed_attention_params(mixer, layer, d)
+    if isinstance(mixer, Mamba2Spec):
+        return mamba2_params(mixer, d)
+    return attention_params(mixer, d)
+
+
+def mlp_params(m: Optional[MLPSpec], d: int) -> Dict[str, int]:
+    if m is None:
+        return {}
     n_mats = 3 if m.gated else 2
     if m.kind == "dense":
         b = (2 * m.intermediate + d if m.gated else m.intermediate + d) if m.bias else 0
         return {"mlp": n_mats * d * m.intermediate + b}
     out = {
-        "experts": m.n_experts * n_mats * d * m.intermediate,
-        "router": m.n_experts * d + (m.n_experts if m.router_bias else 0),
+        "experts": m.n_experts * n_mats * (m.expert_dim or d) * m.intermediate,
+        "router": m.n_experts * d + (m.n_experts if m.router_bias else 0) + m.router_vectors,
     }
+    if m.expert_dim:
+        out["moe_latent_proj"] = 2 * d * m.expert_dim + (m.expert_dim if m.latent_norm else 0)
     if m.n_shared_experts:
         out["shared_expert"] = m.n_shared_experts * n_mats * d * m.shared_intermediate
         if m.shared_gate:
@@ -435,8 +735,14 @@ def mlp_params(m: MLPSpec, d: int) -> Dict[str, int]:
     return out
 
 
-def hyper_connection_params(hc: HyperConnectionSpec, d: int, with_inject: bool = True) -> int:
+def hyper_connection_params(hc: Union[HyperConnectionSpec, ManifoldHyperConnectionSpec], d: int,
+                            with_inject: bool = True) -> int:
+    """One block's mixer, or (``with_inject=False``) the final stream collapse."""
     w = hc.n_streams * d
+    if isinstance(hc, ManifoldHyperConnectionSpec):
+        if with_inject:
+            return hc.mix_dim * w + hc.mix_dim + 3            # projection, base, pre/post/comb scales
+        return hc.n_streams * w + hc.n_streams + 1 if hc.final == "learned" else 0
     return w + 2 * w * hc.lowrank + (hc.n_streams * w if with_inject else 0)
 
 
@@ -455,13 +761,11 @@ def layer_params(cfg: ModelConfig, layer: LayerSpec) -> Dict[str, int]:
     def add(k: str, v: int) -> None:
         out[k] = out.get(k, 0) + int(v)
 
-    mix = (linear_attention_params(layer.mixer, d) if isinstance(layer.mixer, LinearAttentionSpec)
-           else attention_params(layer.mixer, d))
-    for k, v in mix.items():
+    for k, v in mixer_params(layer.mixer, layer.index, d).items():
         add(k, v)
     for k, v in mlp_params(layer.mlp, d).items():
         add(k, v)
-    add("norms", layer.n_hidden_norms * d)
+    add("norms", layer.n_hidden_norms * d + layer.scale_params)
     if layer.residual_convs:
         add("residual_convs", layer.residual_convs * d * layer.residual_conv_kernel)
     if layer.hyper_connection and cfg.hyper_connections is not None:
@@ -483,9 +787,9 @@ def _param_breakdown(cfg: ModelConfig) -> Dict[str, int]:
     out: Dict[str, int] = {"embed_tokens": cfg.vocab_size * d}
     if not cfg.tie_word_embeddings:
         out["lm_head"] = cfg.vocab_size * d
-    vec = (d if cfg.embedding_norm else 0) + (d if cfg.final_norm else 0)
+    vec = (d if cfg.embedding_norm and cfg.embedding_norm_weights else 0) + (d if cfg.final_norm else 0)
     if cfg.attn_residual is not None:
-        vec += d  # output query of the final block residual
+        vec += d * (2 if cfg.attn_residual.norm_weights else 1)   # output query of the final block residual
     out["model_vectors"] = vec
     if cfg.hyper_connections is not None:
         out["hyper_connections"] = hyper_connection_params(cfg.hyper_connections, d, with_inject=False)
@@ -514,6 +818,11 @@ _COMMON_IGNORABLE = {
 }
 
 
+# What a reader is told when a model is refused; supported_model_types() has the exact model_type values.
+SUPPORTED_FAMILIES = ("Llama, Mistral, Mixtral, Qwen2 to Qwen4, DeepSeek V2 to V4.1, Kimi K2 to K3.1, Kimi Linear, GLM-5.3, "
+                      "Muse Glimmer, Nemotron-H, Inkling 2, Gemma 4")
+
+
 class _KeyTracker:
     def __init__(self, data: Mapping[str, Any], section: str, ignorable: Iterable[str]):
         self.data = dict(data)
@@ -535,7 +844,7 @@ class _KeyTracker:
     def req(self, key: str) -> Any:
         self.used.add(key)
         if key not in self.data:
-            raise ValueError(f"{self.section}: required config field {key!r} is missing")
+            raise ValueError(f"required config field {self.section + key!r} is missing")
         return self.data[key]
 
     def has(self, key: str) -> bool:
@@ -641,6 +950,11 @@ def _expert_count(t: _KeyTracker, key: str, *, allow_zero=False) -> int:
     return _validate_expert_count(t, key, t.get(key), allow_zero=allow_zero)
 
 
+def _width(t: _KeyTracker, key: str) -> int:
+    """A required feed-forward width."""
+    return _validate_expert_count(t, key, t.req(key))
+
+
 def _expert_top_k(t: _KeyTracker, experts: int) -> int:
     value = t.get("num_experts_per_tok")
     if type(value) is not int or not 1 <= value <= experts:
@@ -662,6 +976,42 @@ ROUTED_GEOMETRY = {
     **dict.fromkeys(("shared_expert_intermediate_size", "num_experts",
                      "max_window_layers", "mtp_num_hidden_layers"), 0),
 }
+
+
+# Counts and widths a decoder needs, with the largest value that is still a model and not a typing error. The bound on
+# layers also bounds the work of reading a configuration that came from somewhere else.
+_MODEL_SHAPE = {"hidden_size": 1 << 20, "num_hidden_layers": 1000, "num_attention_heads": 1 << 14,
+                "vocab_size": 1 << 28}
+_COUNT_KEY = re.compile(r"(?:size|dim|heads|layers|experts|per_tok|rank|groups|window|step|passes|loops|embeddings|topk"
+                        r"|mult|kernel|streams|iters)$|^(?:n|num)_")
+_CHECKED_AGAINST_ANOTHER = {"unpadded_vocab_size", "num_experts_per_tok"}       # by _score_vocab_size, _expert_top_k
+_MAX_COUNT = 1 << 40
+_MAX_NGRAM_HEADS = 256      # each one searches for its own prime table size
+_MAX_LOOP_PASSES = 256
+
+
+def _validate_shape(text: Mapping[str, Any], prefix: str) -> None:
+    """Refuse missing, zero, negative and absurd dimensions before any parser multiplies them."""
+    for key, limit in _MODEL_SHAPE.items():
+        if key not in text:
+            continue        # a parser that needs it says that it is missing
+        value = text[key]
+        if value is None:
+            raise ValueError(f"required config field {prefix + key!r} is missing")
+        if type(value) is not int or not 1 <= value <= limit:
+            raise ValueError(f"{prefix}{key} must be a positive integer no greater than {limit:,}; got {value!r:.40}")
+    for key, value in text.items():
+        if not isinstance(key, str) or key in _CHECKED_AGAINST_ANOTHER or not _COUNT_KEY.search(key):
+            continue
+        if type(value) in (int, float) and not 0 <= value <= _MAX_COUNT:
+            raise ValueError(f"config field {prefix + key!r} must not be negative or beyond any model "
+                             f"(got {value!r:.40})")
+    heads, kv_heads = text.get("num_attention_heads"), text.get("num_key_value_heads")
+    if kv_heads is not None and (type(kv_heads) is not int or kv_heads < 1):
+        raise ValueError(f"config field '{prefix}num_key_value_heads' must be a positive integer (got {kv_heads!r:.40})")
+    if heads and kv_heads and heads % kv_heads:
+        raise ValueError(f"config field '{prefix}num_key_value_heads' ({kv_heads}) must divide num_attention_heads "
+                         f"({heads})")
 
 
 def _validate_routed_geometry(text, prefix):
@@ -725,7 +1075,7 @@ def _parse_dense_or_moe(t: _KeyTracker, model_type: str) -> Dict[str, Any]:
     if model_type in ("qwen2_moe", "qwen3_moe"):
         n_exp = _expert_count(t, "num_experts", allow_zero=True)
         top_k = _expert_top_k(t, n_exp) if n_exp else _expert_count(t, "num_experts_per_tok", allow_zero=True)
-        moe_ff = int(t.req("moe_intermediate_size"))
+        moe_ff = _width(t, "moe_intermediate_size")
         dense_ff = int(t.get("intermediate_size") or 0)
         # decoder_sparse_step: MoE every `step` layers; absent = every layer is MoE
         step = int(t.get("decoder_sparse_step")) if t.has("decoder_sparse_step") else None
@@ -734,6 +1084,7 @@ def _parse_dense_or_moe(t: _KeyTracker, model_type: str) -> Dict[str, Any]:
         sh_ff = int(t.get("shared_expert_intermediate_size", 0) or 0)
         for i in range(n_layers):
             if i in mlp_only or not n_exp or (step is not None and (i + 1) % step):
+                dense_ff = dense_ff or _width(t, "intermediate_size")
                 mlp_specs.append(MLPSpec("dense", dense_ff, gated=True, bias=mlp_bias, activation=act))
             else:
                 mlp_specs.append(MLPSpec("moe", moe_ff, gated=True, n_experts=n_exp, top_k=top_k,
@@ -742,11 +1093,11 @@ def _parse_dense_or_moe(t: _KeyTracker, model_type: str) -> Dict[str, Any]:
     elif model_type == "mixtral":
         n_exp = _expert_count(t, "num_local_experts")
         top_k = _expert_top_k(t, n_exp)
-        ff = int(t.req("intermediate_size"))
+        ff = _width(t, "intermediate_size")
         mlp_specs = [MLPSpec("moe", ff, gated=True, n_experts=n_exp, top_k=top_k, activation=act,
                              router_score="softmax") for _ in range(n_layers)]
     else:
-        ff = int(t.req("intermediate_size"))
+        ff = _width(t, "intermediate_size")
         mlp_specs = [MLPSpec("dense", ff, gated=True, bias=mlp_bias, activation=act) for _ in range(n_layers)]
 
     layers = []
@@ -837,6 +1188,10 @@ def _qwen4_layer_specs(t: _KeyTracker, layer_types: Sequence[str], state_fmt: st
     ple_dim = int(t.get("ple_embed_dim") or d)
     base = int(t.req("ngram_vocab_size_base")) if ple_ids else 0
     divisor = int(t.req("make_ngram_vocab_size_divisible_by")) if ple_ids else 0
+    if ple_ids and not (1 <= ngram_heads <= _MAX_NGRAM_HEADS and 1 <= base <= _MODEL_SHAPE["vocab_size"]
+                        and divisor >= 1):
+        raise ValueError("ngram_size, heads_per_ngram, ngram_vocab_size_base and make_ngram_vocab_size_divisible_by "
+                         "do not describe an n-gram table")
     t.get("split_ngram_parts")  # storage sharding only
     ple_kernel = int(t.req("ple_conv_kernel_size")) if ple_ids else 0
     ple_layers: Dict[int, NgramEmbeddingSpec] = {}
@@ -949,7 +1304,7 @@ def _parse_qwen3_next(t: _KeyTracker) -> Dict[str, Any]:
         else:
             raise NotImplementedError(f"qwen3_next layer type {lt!r}")
         dense = i in mlp_only or not n_exp or (step is not None and (i + 1) % step)
-        mlp = MLPSpec("dense", int(t.req("intermediate_size")), gated=True, activation=act) if dense else moe
+        mlp = MLPSpec("dense", _width(t, "intermediate_size"), gated=True, activation=act) if dense else moe
         layers.append(LayerSpec(index=i, mixer=mixer, mlp=mlp, n_hidden_norms=len(_LLAMA_LAYER_NORMS)))
     return dict(hidden_size=d,
                 tie_word_embeddings=bool(t.get("tie_word_embeddings", False)), layers=tuple(layers),
@@ -1016,6 +1371,9 @@ def _parse_inkling2_loop(t: _KeyTracker) -> Dict[str, Any]:
     loop = LoopSpec(start=int(lc["core_start"]), end=int(lc["core_end"]), passes=int(lc["num_passes"]),
                     gate_rank=int(lc["gate_rank"]), n_message_gates=len(_INKLING_MESSAGE_TARGETS),
                     message_queries_per_layer=len(_INKLING_MESSAGE_TARGETS))
+    if not (0 <= loop.start < loop.end <= n_layers and 1 <= loop.passes <= _MAX_LOOP_PASSES):
+        raise ValueError(f"loop_config runs layers {loop.start} to {loop.end} of {n_layers} {loop.passes} times; it must "
+                         f"name layers of the model and 1 to {_MAX_LOOP_PASSES} passes")
     block = int(t.req("n_layers_per_attn_res_block"))
     layers = []
     for i in range(n_layers):
@@ -1156,10 +1514,12 @@ _HF_MODEL_KEYS = (
 )
 
 
-def _modules_not_converted(modules: Sequence[str]) -> Tuple[List[str], List[str], List[str]]:
+def _modules_not_converted(modules: Sequence[str], module_keys=_HF_MODULE_KEYS, model_keys=_HF_MODEL_KEYS,
+                           decoder_layers: Optional[int] = None) -> Tuple[List[str], List[str], List[str]]:
     """Map ``modules_to_not_convert`` to builder weight keys (``key`` or ``key@layer``).
 
-    Returns (keys, modules outside the text decoder, modules that could not be mapped).
+    Returns (keys, modules outside the text decoder, modules that could not be mapped). Layers from
+    ``decoder_layers`` on are draft (MTP) layers.
     """
     keys: List[str] = []
     outside: List[str] = []
@@ -1176,14 +1536,17 @@ def _modules_not_converted(modules: Sequence[str]) -> Tuple[List[str], List[str]
         parts = name.split(".")
         if parts[0] == "layers" and len(parts) > 2 and parts[1].isdigit():
             suffix, layer = ".".join(parts[2:]), int(parts[1])
-            hit = next((ks for pat, ks in _HF_MODULE_KEYS if suffix == pat), None)
+            if decoder_layers is not None and layer >= decoder_layers:
+                outside.append(str(mod))
+                continue
+            hit = next((ks for pat, ks in module_keys if suffix == pat), None)
             if hit is None:
                 unmapped.append(str(mod))
             keys += [f"{k}@{layer}" for k in hit or ()]
             continue
-        hit = next((ks for pat, ks in _HF_MODEL_KEYS if name == pat), None)
+        hit = next((ks for pat, ks in model_keys if name == pat), None)
         if hit is None and parts[-1] in ("q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"):
-            hit = next((ks for pat, ks in _HF_MODULE_KEYS if pat.endswith("." + parts[-1])), None)
+            hit = next((ks for pat, ks in module_keys if pat.endswith("." + parts[-1])), None)
             hit = tuple(hit or ())                     # a bare projection name applies to every layer
         if hit is None:
             unmapped.append(str(mod))
@@ -1247,20 +1610,53 @@ def config_from_dict(
     strict: bool = False,
     routed: bool = False,
 ) -> ModelConfig:
-    """Parse an in-memory ``config.json`` dict (and optional ``hf_quant_config.json``)."""
+    """Parse an in-memory ``config.json`` dict (and optional ``hf_quant_config.json``).
+
+    A configuration that cannot be read raises ``ValueError`` naming what is wrong with it, or ``NotImplementedError``
+    when it is a model this tool does not cover.
+    """
+    if not isinstance(config, Mapping):
+        raise ValueError("a model configuration must be a JSON object")
+    try:
+        return _config_from_dict(config, quant_config=quant_config, name=name, provenance=provenance, strict=strict,
+                                 routed=routed)
+    except KeyError as exc:
+        raise ValueError(f"required config field {exc.args[0]!r} is missing or not recognized") from exc
+    except (TypeError, AttributeError, ArithmeticError, IndexError) as exc:
+        raise ValueError(f"the model configuration has a field of the wrong type or size ({exc})") from exc
+
+
+def _config_from_dict(
+    config: Mapping[str, Any],
+    *,
+    quant_config: Optional[Mapping[str, Any]],
+    name: Optional[str],
+    provenance: Optional[Mapping[str, Any]],
+    strict: bool,
+    routed: bool,
+) -> ModelConfig:
     if routed and "model_type" in config and not isinstance(config["model_type"], str):
         raise ValueError("workload.model.model_type: expected a model type name")
     top_type = str(config.get("model_type", ""))
     is_wrapper = "text_config" in config
     if routed and is_wrapper and not isinstance(config["text_config"], Mapping):
         raise ValueError("workload.model.text_config: expected a mapping")
+    if is_wrapper and not isinstance(config["text_config"], Mapping):
+        raise ValueError("config field 'text_config' must be an object")
     text = dict(config["text_config"]) if is_wrapper else dict(config)
     if routed and is_wrapper and "model_type" in text and not isinstance(text["model_type"], str):
         raise ValueError("workload.model.text_config.model_type: expected a model type name")
     text_type = str(text.get("model_type", top_type))
-    family = _TEXT_MODEL_TYPES.get(text_type) or _TEXT_MODEL_TYPES.get(top_type)
+    from workloads import hf_families
+
+    families = {**_TEXT_MODEL_TYPES, **hf_families.SUPPORTED_MODEL_TYPES}
+    family = families.get(text_type) or families.get(top_type)
+    if family is None and not (text_type or top_type):
+        raise ValueError("the configuration names no model_type, so it is not a Transformers model configuration")
     if family is None:
-        raise NotImplementedError(f"model_type {text_type or top_type!r} is not supported by workloads.hf")
+        raise NotImplementedError(f"model_type {(text_type or top_type)[:80]!r} is not supported; supported families: "
+                                  f"{SUPPORTED_FAMILIES}")
+    extra = hf_families.FAMILIES.get(family)
     # Wrapper-level settings that apply to the text model
     if is_wrapper and "tie_word_embeddings" in config and "tie_word_embeddings" not in text:
         text["tie_word_embeddings"] = config["tie_word_embeddings"]
@@ -1271,6 +1667,7 @@ def config_from_dict(
     prefix = "text_config." if is_wrapper else ""
     if routed:
         _validate_routed_geometry(text, prefix)
+    _validate_shape(text, prefix)
     if family in ("llama", "mistral", "qwen2", "qwen3", "qwen2_moe", "qwen3_moe", "mixtral"):
         t = _KeyTracker(text, prefix, _DENSE_OR_MOE_KNOWN)
         fields = _parse_dense_or_moe(t, family)
@@ -1292,10 +1689,13 @@ def config_from_dict(
             raise NotImplementedError("qwen3_5 attn_output_gate=False")
         t = _KeyTracker(text, prefix, _QWEN3_NEXT_KNOWN | _QWEN3_5_EXTRA)
         fields = _parse_qwen3_next(t)
+    elif extra is not None:
+        t = _KeyTracker(text, prefix, extra.known)
+        fields = extra.parse(t)
     else:
         t = _KeyTracker(text, prefix, _INKLING_KNOWN)
         fields = _parse_inkling2_loop(t)
-        unknown += fields.pop("_unknown_extra", [])
+    unknown += fields.pop("_unknown_extra", [])
     stored_vocab = t.req("vocab_size")
     unpadded_vocab = t.get("unpadded_vocab_size")
     score_width = unpadded_vocab if t.has("unpadded_vocab_size") else stored_vocab
@@ -1307,9 +1707,9 @@ def config_from_dict(
                     if k not in ("hybrid", "layer_types", "mtp_use_hidden_state_from_layer",
                                  "num_hidden_layers", "rope_theta")]
 
-    notes: List[str] = []
+    notes: List[str] = list(fields.pop("_notes", []))
     if is_wrapper:
-        unknown += sorted(k for k in config if k not in _TOP_LEVEL_KNOWN)
+        unknown += sorted(k for k in config if k not in _TOP_LEVEL_KNOWN and (extra is None or k not in extra.wrapper))
         vc = config.get("vision_config")
         if vc:
             vp, vnotes = _vision_params(vc, fields["hidden_size"])
@@ -1344,7 +1744,18 @@ def config_from_dict(
             if keep is None:
                 raise ValueError("fp8 checkpoint without torch_dtype: the dtype of its unconverted modules is unknown")
             ck_fmts["lm_head"] = keep
-            mapped, outside, unmapped = _modules_not_converted(qcfg.get("modules_to_not_convert") or [])
+            skipped = qcfg.get("modules_to_not_convert") or []
+            if extra is None:
+                mapped, outside, unmapped = _modules_not_converted(skipped)
+            else:
+                mapped, outside, unmapped = _modules_not_converted(
+                    [m for m in skipped if m not in hf_families.UNUSED_MODULE_PATTERNS
+                     and not str(m).endswith(hf_families.UNUSED_MODULE_SUFFIXES)], hf_families.MODULE_KEYS,
+                    hf_families.MODEL_KEYS, len(fields["layers"]))
+                for component in hf_families.FP8_KEPT_COMPONENTS:   # not FP8 linear layers in the releases
+                    ck_fmts[component] = keep
+                if any(layer.ngram is not None for layer in fields["layers"]):
+                    ck_fmts["ngram_table"] = fmt8                     # DeepSeek V4.1 stores its Engram rows in FP8
             for k in mapped:
                 ck_fmts[k] = keep
             if unmapped:
@@ -1363,16 +1774,30 @@ def config_from_dict(
                 raise ValueError(f"fp8 weight_block_size={wbs!r}: expected [block_n, block_k]")
             fp8_linear = {"fmt": fmt8, "block_n": int(wbs[0]) if wbs else None, "block_k": int(wbs[1]) if wbs else None,
                           "activation_scheme": scheme}
+            expert_dtype = qcfg.get("expert_dtype") or text.get("expert_dtype")
+            if expert_dtype is not None:
+                # DeepSeek V4 packs its experts as 4-bit floats with one shared power-of-two scale per 32 weights
+                # (the MXFP4 layout) and runs them through the same FP8 GEMM as its other linear layers
+                if expert_dtype != "fp4":
+                    raise NotImplementedError(f"expert_dtype={expert_dtype!r}")
+                ck_fmts["experts"], ck_compute["experts"] = "mxfp4", fmt8
+                notes.append("expert weights stored as MXFP4 and widened to the FP8 GEMM format")
             notes.append(f"fp8 checkpoint ({fmt8}, weight_block_size={wbs}, activation_scheme={scheme}): FP8 GEMMs "
                          "with on-the-fly activation quantization, as transformers' fp8_linear runs them on GPUs of "
                          "compute capability >= 8.9; block scales (one fp32 per block) are not counted; "
                          f"{len(mapped)} text weights kept in {keep}, {len(outside)} vision/MTP modules outside the "
                          "text decoder")
+        elif method == "compressed-tensors" and extra is not None:
+            ck_fmts, qn = hf_families.compressed_tensors_formats(qcfg)
+            notes += qn
         else:
             raise NotImplementedError(f"quantization_config.quant_method={method!r} is not supported")
     elif quant_config is not None:
         ck_fmts, ck_compute, qn = _apply_hf_quant_config(family, quant_config)
         notes += qn
+    hyper = fields.get("hyper_connections")
+    if isinstance(hyper, ManifoldHyperConnectionSpec) and hyper.weight_fmt:
+        ck_fmts["hc"] = hyper.weight_fmt
 
     prov = dict(provenance or {})
     prov["unrecognized_fields"] = sorted(set(unknown))
@@ -1390,21 +1815,60 @@ def config_from_dict(
                        checkpoint_compute_formats=ck_compute, fp8_linear=fp8_linear, provenance=prov, **fields)
 
 
+def supported_model_types() -> List[str]:
+    """Every ``model_type`` a config.json may name, wrapper types included."""
+    from workloads import hf_families
+
+    names = {**_TEXT_MODEL_TYPES, **hf_families.SUPPORTED_MODEL_TYPES}
+    return sorted(name for name in names if not name.endswith("_text"))
+
+
 # ---- I/O ------------------------------------------------------------------------------
 
 _SOURCE_SIDECAR = "_source.json"   # written next to fixture copies: {"repo_id": ..., "revision": ...}
 
 
-def _read_json(p: Path) -> Dict[str, Any]:
+MAX_CONFIG_BYTES = 2 * 1024 * 1024      # a config.json is a few KB; the longest quantization exclude lists reach 100 KB
+_MAX_API_BYTES = 16 * 1024 * 1024       # the model record lists every file of the repository
+_MAX_ASSET_BYTES = 256 * 1024 * 1024    # tokenizer files
+_CONFIG_FILES = {"config.json", "hf_quant_config.json"}
+_CONNECT_TIMEOUT_S = 15                 # to connect, and between two reads
+_CONFIG_DEADLINE_S = 30                 # for the whole answer, however slowly it arrives
+_ASSET_DEADLINE_S = 600
+
+
+def _too_large(name: str, limit: int) -> str:
+    return f"{name} is larger than {limit // 2**20} MB, so it is not a model configuration"
+
+
+def _json_object(data: bytes, name: str) -> Dict[str, Any]:
     from vlsr.config_json import load_json
 
     try:
-        result = load_json(p.read_text(encoding="utf-8"))
+        result = load_json(data.decode("utf-8"))
+    except UnicodeDecodeError:
+        raise ValueError(f"workload.model: {name}: not UTF-8 text") from None
+    except RecursionError:
+        raise ValueError(f"workload.model: {name}: nested too deeply") from None
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"workload.model: {name} is not valid JSON (line {exc.lineno}, column {exc.colno})") from None
     except ValueError as exc:
-        raise ValueError(f"workload.model: {p.name}: {exc}") from None
+        raise ValueError(f"workload.model: {name}: {exc}") from None
     if not isinstance(result, dict):
-        raise ValueError(f"workload.model: {p.name}: expected a JSON object")
+        raise ValueError(f"workload.model: {name}: expected a JSON object")
     return result
+
+
+def _read_json(p: Path) -> Dict[str, Any]:
+    with p.open("rb") as handle:
+        data = handle.read(MAX_CONFIG_BYTES + 1)
+    if len(data) > MAX_CONFIG_BYTES:
+        raise ValueError(f"workload.model: {_too_large(p.name, MAX_CONFIG_BYTES)}")
+    return _json_object(data, p.name)
+
+
+# Large files redirect to a storage host the Hub names, never to an address inside the reader's own network.
+_PRIVATE_HOST = re.compile(r"^$|^[\d.]+$|:|^localhost$|\.(?:local|localhost|internal)$|^[^.]+$", re.I)
 
 
 class _HubRedirect(urllib.request.HTTPRedirectHandler):
@@ -1412,6 +1876,8 @@ class _HubRedirect(urllib.request.HTTPRedirectHandler):
         origin = urllib.parse.urlsplit(newurl)
         if origin.scheme != "https":
             raise urllib.error.HTTPError(newurl, code, "Hub downloads require HTTPS", headers, fp)
+        if _PRIVATE_HOST.search(origin.hostname or ""):
+            raise urllib.error.HTTPError(newurl, code, "Hub downloads do not leave the public internet", headers, fp)
         redirected = super().redirect_request(req, fp, code, msg, headers, newurl)
         auth = req.get_header("Authorization")
         if redirected is not None and auth and (origin.scheme, origin.netloc) == ("https", "huggingface.co"):
@@ -1423,7 +1889,7 @@ _HUB_OPENER = urllib.request.build_opener(_HubRedirect())
 
 
 def _hub_request(endpoint: str) -> urllib.request.Request:
-    request = urllib.request.Request(f"https://huggingface.co/{endpoint}")
+    request = urllib.request.Request(f"https://{HUB_HOST}/{endpoint}")
     if os.environ.get("HF_HUB_DISABLE_IMPLICIT_TOKEN", "").lower() in {"1", "true", "yes", "on"}:
         return request
     token = os.environ.get("HF_TOKEN") or os.environ.get("HUGGING_FACE_HUB_TOKEN")
@@ -1432,11 +1898,35 @@ def _hub_request(endpoint: str) -> urllib.request.Request:
         token_path = Path(os.environ.get("HF_TOKEN_PATH", hf_home / "token")).expanduser()
         try:
             token = token_path.read_text(encoding="utf-8").strip()
-        except FileNotFoundError:
+        except (OSError, UnicodeDecodeError):
             pass
+    token = (token or "").strip()
     if token:
-        request.add_unredirected_header("Authorization", f"Bearer {token.strip()}")
+        if not re.fullmatch(r"[!-~]+", token):      # http.client would quote the whole header in its own error
+            raise HubAccessError("the Hugging Face token contains spaces or line breaks; set HF_TOKEN again")
+        request.add_unredirected_header("Authorization", f"Bearer {token}")
     return request
+
+
+def _hub_read(endpoint: str, name: str, limit: int, deadline_s: float) -> bytes:
+    """One Hub answer, bounded in size and in total time."""
+    deadline = time.monotonic() + deadline_s
+    with _HUB_OPENER.open(_hub_request(endpoint), timeout=_CONNECT_TIMEOUT_S) as response:
+        declared = str((getattr(response, "headers", None) or {}).get("Content-Length") or "")
+        expected = int(declared) if declared.isdigit() else None
+        if expected is not None and expected > limit:
+            raise HubResponseError(_too_large(name, limit))
+        read = getattr(response, "read1", response.read)    # read1 returns what has arrived, so the deadline is checked
+        data = bytearray()
+        while chunk := read(1 << 16):
+            data += chunk
+            if len(data) > limit:
+                raise HubResponseError(_too_large(name, limit))
+            if time.monotonic() > deadline:
+                raise TimeoutError(f"{name} did not arrive within {deadline_s:g} s")
+    if expected is not None and len(data) < expected:
+        raise ConnectionError(f"{name} arrived incomplete")
+    return bytes(data)
 
 
 _COMMIT = re.compile(r"[0-9a-fA-F]{40}")
@@ -1516,9 +2006,10 @@ def _hub_fetch(repo_id: str, filename: str, revision: str) -> Optional[Path]:
         raise HubCacheMiss(f"{repo_id}@{revision}: {filename} is not in the local cache and HF_HUB_OFFLINE is set; "
                            + _prefetch_hint(repo_id, revision))
     endpoint = f"{urllib.parse.quote(repo_id, safe='/')}/resolve/{revision}/{filename}"
+    config = filename in _CONFIG_FILES
     try:
-        with _HUB_OPENER.open(_hub_request(endpoint), timeout=60) as r:
-            data = r.read()
+        data = _hub_read(endpoint, filename, MAX_CONFIG_BYTES if config else _MAX_ASSET_BYTES,
+                         _CONFIG_DEADLINE_S if config else _ASSET_DEADLINE_S)
     except urllib.error.HTTPError as e:
         if e.code == 404:
             if _COMMIT.fullmatch(revision) and (e.headers or {}).get("X-Error-Code") == "EntryNotFound":
@@ -1527,6 +2018,11 @@ def _hub_fetch(repo_id: str, filename: str, revision: str) -> Optional[Path]:
                 _write_atomic(absent, b"")
             return None
         raise
+    if config:      # a login page or a damaged answer must not become this commit's cached configuration
+        try:
+            _json_object(data, filename)
+        except ValueError as exc:
+            raise HubResponseError(str(exc)) from None
     _write_atomic(dest, data)
     return dest
 
@@ -1534,9 +2030,15 @@ def _hub_fetch(repo_id: str, filename: str, revision: str) -> Optional[Path]:
 def _write_atomic(path: Path, data: bytes) -> None:
     """Concurrent runs sharing a cache see either no file or the whole file."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    partial = path.with_name(f".{path.name}.{os.getpid()}.partial")
-    partial.write_bytes(data)
-    os.replace(partial, path)
+    handle, partial = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".partial", dir=path.parent)
+    try:
+        with os.fdopen(handle, "wb") as out:
+            out.write(data)
+        os.chmod(partial, 0o644)        # mkstemp's own mode would hide a shared cache from its other readers
+        os.replace(partial, path)
+    except BaseException:
+        Path(partial).unlink(missing_ok=True)
+        raise
 
 
 def _cached_revision(repo_id: str, revision: Optional[str]) -> Optional[str]:
@@ -1584,8 +2086,8 @@ def _resolve_revision(repo_id: str, revision: Optional[str]) -> Tuple[Optional[s
     rev = urllib.parse.quote(name, safe="")
     endpoint = f"api/models/{urllib.parse.quote(repo_id, safe='/')}/revision/{rev}"
     try:
-        with _HUB_OPENER.open(_hub_request(endpoint), timeout=30) as r:
-            sha = json.load(r).get("sha")
+        record = json.loads(_hub_read(endpoint, "the model record", _MAX_API_BYTES, _CONFIG_DEADLINE_S))
+        sha = record.get("sha") if isinstance(record, dict) else None
         if not isinstance(sha, str) or not _COMMIT.fullmatch(sha):
             raise ValueError("Hub response did not contain a valid commit SHA")
     except Exception as e:
@@ -1597,16 +2099,41 @@ def _resolve_revision(repo_id: str, revision: Optional[str]) -> Tuple[Optional[s
     return sha, None
 
 
-# REPO_ID_REGEX in huggingface_hub v2.6.0 limits the repository name segment.
-_HUB_REPO_NAME_MAX_LENGTH = 96
+class HubConfig(NamedTuple):
+    """The files of one Hub model configuration, read from the local cache or downloaded into it."""
+
+    repo_id: str
+    revision: str                       # the commit, or the symbolic name when the Hub could not be asked
+    config: Path
+    quant_config: Optional[Path]
+    unresolved: Optional[str] = None    # why the revision is not a commit
 
 
-def is_hub_repo_id(source: str) -> bool:
-    """Recognize a namespaced Hub ID without looking at files or contacting the Hub."""
-    namespace, slash, name = source.partition("/")
-    return (bool(slash) and all(re.fullmatch(r"\w(?:[\w.-]*\w)?", part) for part in (namespace, name))
-            and len(name) <= _HUB_REPO_NAME_MAX_LENGTH
-            and "--" not in source and ".." not in source and not name.endswith(".git"))
+def fetch_hub_config(source: Union[str, HubReference], revision: Optional[str] = None) -> HubConfig:
+    """Find a model's ``config.json`` (and ``hf_quant_config.json``) on the Hub or in a local cache.
+
+    ``source`` is anything :func:`workloads.hub.parse_hub_reference` reads. A failure raises a
+    :class:`workloads.hub.HubError` that says what to do about it; :class:`HubCacheMiss` when the Hub is switched off.
+    """
+    ref = parse_hub_reference(source) if isinstance(source, str) else source
+    if revision is not None:
+        if ref.revision not in (None, revision):
+            raise HubReferenceError(f"{ref} already names a revision; remove one of the two")
+        ref = HubReference(ref.repo_id, revision)
+    sha = None
+    try:
+        sha, why = _resolve_revision(ref.repo_id, ref.revision)
+        rev = sha or ref.revision or "main"
+        config = _hub_fetch(ref.repo_id, "config.json", rev)
+        quant = _hub_fetch(ref.repo_id, "hf_quant_config.json", rev) if config is not None else None
+    except (HubCacheMiss, HubError):
+        raise
+    except (OSError, HTTPException, ValueError) as exc:
+        raise hub_error(exc, ref, repository_found=sha is not None) from None
+    if config is None:
+        raise HubNotFoundError(f"{ref.repo_id}@{rev} has no config.json" if sha else
+                               f"{ref.repo_id} was not found on Hugging Face; check the spelling")
+    return HubConfig(ref.repo_id, rev, config, quant, why)
 
 
 def _validate_training_attention(config):
@@ -1656,54 +2183,58 @@ def _validate_training_attention(config):
 
 def load_config(source: str, revision: Optional[str] = None, *, strict: bool = False,
                 base_dir: Optional[Path] = None, routed: bool = False, training: bool = False) -> ModelConfig:
-    """Load a :class:`ModelConfig` from an HF repo id, a local directory, or a ``config.json`` path.
+    """Load a :class:`ModelConfig` from a Hugging Face model, a local directory, or a ``config.json`` path.
+
+    A Hugging Face model is ``org/repo``, ``org/repo@revision`` or its https://huggingface.co link.
 
     ``hf_quant_config.json`` next to the config (or in the repo) is read when present.
     The repo id and the resolved commit SHA are recorded in ``provenance``.
     When supplied, ``base_dir`` anchors relative local paths.
     """
-    src = str(source)
-    p = Path(src).expanduser()
-    if base_dir is not None:
-        p = base_dir / p
+    src = str(source).strip()
     prov: Dict[str, Any] = {"source": src}
     quant: Optional[Dict[str, Any]] = None
-    if p.is_file():
+    p = None
+    if not looks_like_url(src):
+        p = Path(src).expanduser()
+        if base_dir is not None:
+            p = base_dir / p
+    if p is not None and p.is_file():
         cfg_path = p
         d = p.parent
-    elif p.is_dir():
-        cfg_path = d = p
+    elif p is not None and p.is_dir():
+        d = p
         cfg_path = d / "config.json"
         if not cfg_path.is_file():
             raise FileNotFoundError(f"{d} has no config.json")
     else:
-        if not is_hub_repo_id(src):
-            raise FileNotFoundError(f"{src!r} is neither a file, a directory, nor an HF repo id 'org/name'")
-        sha, why = _resolve_revision(src, revision)
-        rev = sha or revision or "main"
         try:
-            fetched = _hub_fetch(src, "config.json", rev)
-        except (urllib.error.URLError, ConnectionError, TimeoutError) as e:
-            if isinstance(e, urllib.error.HTTPError):
+            ref = parse_hub_reference(src)
+        except HubReferenceError:
+            if p is None or "@" in src:
                 raise
-            raise HubUnreachable(f"cannot reach huggingface.co for {src} ({getattr(e, 'reason', None) or e})"
-                                 + _bundled_hint(src)) from e
-        if fetched is None:
-            raise FileNotFoundError(f"{src}@{rev} has no config.json")
-        qp = _hub_fetch(src, "hf_quant_config.json", rev)
-        quant = _read_json(qp) if qp is not None else None
-        if qp is not None:
-            prov["quant_config_file_sha256"] = hashlib.sha256(qp.read_bytes()).hexdigest()
-        prov.update(repo_id=src, revision=sha or revision or "main", revision_resolved=sha is not None)
-        if why:
-            prov["revision_unresolved_reason"] = why
-            warnings.warn(f"{src}: revision {revision or 'main'!r} not resolved to a commit ({why}); provenance "
+            raise FileNotFoundError(f"{src!r} is neither a file, a directory, nor an HF repo id 'org/name'") from None
+        try:
+            hub = fetch_hub_config(ref, revision)
+        except HubUnreachable as e:
+            hint = _bundled_hint(ref.repo_id)
+            if hint and hint not in str(e):
+                raise HubUnreachable(f"{e}{hint}") from e
+            raise
+        repo = hub.repo_id
+        if hub.quant_config is not None:
+            quant = _read_json(hub.quant_config)
+            prov["quant_config_file_sha256"] = hashlib.sha256(hub.quant_config.read_bytes()).hexdigest()
+        prov.update(repo_id=repo, revision=hub.revision, revision_resolved=hub.unresolved is None)
+        if hub.unresolved:
+            prov["revision_unresolved_reason"] = hub.unresolved
+            warnings.warn(f"{repo}: revision {hub.revision!r} not resolved to a commit ({hub.unresolved}); provenance "
                           "records the symbolic name", UnknownConfigFieldWarning)
-        prov["config_file_sha256"] = hashlib.sha256(fetched.read_bytes()).hexdigest()
-        cfg = _read_json(fetched)
+        prov["config_file_sha256"] = hashlib.sha256(hub.config.read_bytes()).hexdigest()
+        cfg = _read_json(hub.config)
         if training:
             _validate_training_attention(cfg)
-        return config_from_dict(cfg, quant_config=quant, provenance=prov, strict=strict, name=src, routed=routed)
+        return config_from_dict(cfg, quant_config=quant, provenance=prov, strict=strict, name=repo, routed=routed)
 
     cfg = _read_json(cfg_path)
     if training:

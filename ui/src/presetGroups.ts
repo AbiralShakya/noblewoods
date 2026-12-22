@@ -1,19 +1,31 @@
 import type { HardwarePreset, ModelEntry } from "./types";
 import type { MenuGroup } from "./components/ui/primitives";
 
-/** The featured models, with the rest one click or a search away. */
+const billions = (n: number) =>
+  n >= 1000 ? `${Number((n / 1000).toFixed(1))}T` : n >= 10 ? `${Math.round(n)}B` : n >= 1 ? `${Number(n.toFixed(1))}B` : n >= 0.1 ? `${n}B` : `${Number((n * 1000).toFixed(1))}M`;
+
+/** "MoE · MLA · 671B, 38B active": what decides a model's compute and memory, in one line. */
+export function modelFacts(m: ModelEntry): string {
+  const size = m.params_b != null ? billions(m.params_b) : "";
+  const active = m.is_moe && m.params_b != null && m.active_params_b != null ? `, ${billions(m.active_params_b)} active` : "";
+  return [m.kind, size + active].filter(Boolean).join(" · ");
+}
+
+/** The featured models and any imported ones, with the rest one click or a search away. */
 export function modelGroups(models: ModelEntry[]): MenuGroup[] {
   const option = (m: ModelEntry) => ({
     value: m.id,
     label: m.name.replace(/\s*\(.*\)/, ""),
-    sub: [m.kind, m.params_b != null ? `${m.params_b >= 10 ? Math.round(m.params_b) : m.params_b >= 1 ? Number(m.params_b.toFixed(1)) : m.params_b}B` : ""].filter(Boolean).join(" · "),
-    keywords: [m.id, m.name, ...(m.aliases ?? [])].join(" "),
+    sub: modelFacts(m),
+    keywords: [m.id, m.name, m.lab, m.hf_repo, ...(m.aliases ?? [])].filter(Boolean).join(" "),
   });
-  const featured = models.filter((m) => m.featured);
-  if (!featured.length) return [{ label: "", options: models.map(option) }];
+  const imported = models.filter((m) => m.imported);
+  const bundled = models.filter((m) => !m.imported);
+  const featured = bundled.filter((m) => m.featured);
   return [
-    { label: "", options: featured.map(option) },
-    { label: "More models", options: models.filter((m) => !m.featured).map(option), collapsed: true },
+    { label: "", options: (featured.length ? featured : bundled).map(option) },
+    { label: "Imported", options: imported.map(option) },
+    { label: "More models", options: featured.length ? bundled.filter((m) => !m.featured).map(option) : [], collapsed: true },
   ].filter((g) => g.options.length > 0);
 }
 

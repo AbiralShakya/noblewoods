@@ -1,0 +1,23 @@
+{
+ "repo_id": "meta-models/Muse-Glimmer-1.5-30B",
+ "revision": "4bc2b4050e6e7ea0d989131dbe55d7eb5b1a72aa",
+ "retrieved": "2026-12-22",
+ "method": "safetensors JSON headers fetched with HTTP range requests; params = numel, with packed FP4 counted as 2 params/byte; quantization scales and I64 buffers are bytes, not params",
+ "hub_api_safetensors_total": 29776626688,
+ "groups": {
+  "text": {
+   "params": 27854780928,
+   "bytes": 55709561856,
+   "scale_bytes": 0,
+   "int_buffer_bytes": 0,
+   "tensors": 627
+  },
+  "vision": {
+   "params": 1921845760,
+   "bytes": 3843691520,
+   "scale_bytes": 0,
+   "int_buffer_bytes": 0,
+   "tensors": 809
+  }
+ }
+}

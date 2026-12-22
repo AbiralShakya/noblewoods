@@ -13,5 +13,12 @@ tensor_patterns.json, where present, are derived from the same repositories' saf
   qwen3_5_2b/     Apache License 2.0 (Qwen team, Alibaba Cloud)
   smollm2_135m/   Apache License 2.0 (Hugging Face)
 
+  muse_glimmer_30b/           Apache License 2.0 (Meta)
+  deepseek_v4_1_flash/        MIT License (DeepSeek)
+  deepseek_v4_pro/            MIT License (DeepSeek)
+  glm5_3_flash/               MIT License (Z.ai)
+  nemotron_cascade3_30b_a3b/  OpenMDW License 1.1 (NVIDIA)
+  kimi_k3_1_pro/              Kimi K3.1 Pro License (Moonshot AI; the repository's own terms)
+
 Model architecture dimensions are factual parameters; copyright in the files remains with their authors.
 catalog.json indexes these directories for the workbench and offline mode.

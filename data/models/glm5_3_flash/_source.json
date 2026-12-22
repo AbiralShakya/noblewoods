@@ -1,0 +1,9 @@
+{
+ "repo_id": "zai-org/GLM-5.3-Flash",
+ "revision": "46a050bec13002ad29ee795c16e61cf4fa3c4a9c",
+ "created": "2026-08-25",
+ "retrieved": "2026-12-22",
+ "files_sha256": {
+  "config.json": "bb8f01c42cb92a52ca72e65afb4d5bd8d11aef083cd210e8de25dfb904f23e9f"
+ }
+}

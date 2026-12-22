@@ -33,7 +33,9 @@ from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 import yaml
 
 from vlsr._resources import resource_path
+from vlsr.model_import import (bundled_model, cached_directory, hub_reference, imported_models, model_directory)
 from vlsr.study_records import _FILESYSTEM
+from workloads.hub import HubError, HubReferenceError, looks_like_url
 
 THERMAL_MODES = ("fast", "full")
 DEFAULT_WORKLOAD = {"phase": "decode", "batch": 1, "context": 4096}
@@ -49,13 +51,15 @@ def _catalog_models() -> Tuple[Dict[str, Any], ...]:
     """Bundled models a configuration may name by id, from data/models/catalog.json. Paths are relative to the resource
     root (source checkout or the installed package's data), so no model needs the network."""
     catalog = json.loads(resource_path("data", "models", "catalog.json").read_text(encoding="utf-8"))
-    return tuple({**{k: m[k] for k in ("id", "name", "params_b", "is_moe", "kind", "featured", "aliases")},
+    return tuple({**{k: m[k] for k in ("id", "name", "lab", "params_b", "active_params_b", "is_moe", "kind", "featured",
+                                       "aliases", "hf_repo", "revision")},
                   "path": _MODEL_PATHS.get(m["id"], m["path"])} for m in catalog["models"])
 
 
 MODELS: Tuple[Dict[str, Any], ...] = _catalog_models()
 MODEL_IDS = {m["id"]: m for m in MODELS}
-# Prefill of a Gated DeltaNet model needs a chunk length the model files do not state; the reference kernels use 64.
+# Prefill with linear attention (Gated DeltaNet, Kimi Delta Attention) needs a chunk length the model files do not state;
+# the reference kernels use 64.
 GDN_CHUNK_PATH, GDN_CHUNK_SIZE = "workload.build.gdn_chunk_size", 64
 
 # Number formats the workbench offers, widest first, and the shorthand names it accepts for them.
@@ -78,7 +82,7 @@ KNOB_LABELS = {
     "workload.precision.activations": "Activation precision",
     "workload.precision.kv_cache": "KV-cache precision",
     "workload.precision.compute": "Compute precision",
-    GDN_CHUNK_PATH: "Gated DeltaNet chunk length",
+    GDN_CHUNK_PATH: "Linear-attention chunk length",
     "hardware.logic.array_count": "Matrix arrays per die",
     "hardware.logic.matrix_rows": "Matrix array rows",
     "hardware.logic.fold_pipelining": "Array fold pipelining",
@@ -139,7 +143,45 @@ def model_path(model_id: str) -> Path:
 
 
 def model_list() -> List[Dict[str, Any]]:
-    return [{**m, "path": m["path"]} for m in MODELS if model_path(m["id"]).exists()]
+    """Every model the workbench can name: the bundled ones, then those imported since the server started."""
+    return [dict(m) for m in MODELS if model_path(m["id"]).exists()] + imported_models()
+
+
+def _known_file(model: Any) -> Optional[Path]:
+    """The configuration behind ``workload.model`` when it can be read without the network."""
+    if model in MODEL_IDS:
+        return model_path(model)
+    try:
+        ref = hub_reference(model)
+    except HubReferenceError:
+        return None
+    if ref is not None and not (repo_root() / model).exists():
+        bundled = bundled_model(ref, MODELS)
+        return model_path(bundled["id"]) if bundled else cached_directory(ref)
+    path = Path(model).expanduser() if isinstance(model, str) and model.endswith(".json") else None
+    return path if path is not None and path.is_file() else None
+
+
+@functools.lru_cache(maxsize=256)
+def _model_traits(path: str) -> Dict[str, bool]:
+    """What the workbench asks of a model file: whether it routes experts, and whether it has linear attention."""
+    import warnings
+
+    from workloads.describe import is_moe, uses_linear_attention
+    from workloads.hf import load_config
+
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            cfg = load_config(path)
+    except (ValueError, OSError, NotImplementedError):      # the evaluation reports it
+        return {"moe": False, "linear_attention": False}
+    return {"moe": is_moe(cfg), "linear_attention": uses_linear_attention(cfg)}
+
+
+def model_traits(model: Any) -> Dict[str, bool]:
+    path = _known_file(model) if isinstance(model, str) else None
+    return _model_traits(str(path)) if path is not None else {"moe": False, "linear_attention": False}
 
 
 _PRESET_NAMES = {
@@ -686,16 +728,15 @@ def resolve(config: Mapping[str, Any]) -> Tuple[Dict[str, Any], List[str]]:
 
 def _complete_workload(cfg: Dict[str, Any]) -> List[str]:
     """Spell format shorthands (``fp8``) out as the evaluator names them, and state the chunk length that prefill of a
-    Gated DeltaNet model needs. Returns the paths that were filled in."""
+    linear-attention model needs. Returns the paths that were filled in."""
     workload = cfg["workload"]
     precision = workload.get("precision")
     if isinstance(precision, dict):
         workload["precision"] = {role: FORMAT_ALIASES.get(fmt, fmt) if isinstance(fmt, str) else fmt
                                  for role, fmt in precision.items()}
-    model = workload.get("model")
-    gdn = isinstance(model, str) and "GDN" in (MODEL_IDS.get(model) or {}).get("kind", "")
-    if gdn and workload.get("phase") == "prefill" and not is_chip(cfg) and get_path(cfg, GDN_CHUNK_PATH) is None \
-            and isinstance(workload.get("build", {}), dict):
+    if workload.get("phase") == "prefill" and not is_chip(cfg) and get_path(cfg, GDN_CHUNK_PATH) is None \
+            and isinstance(workload.get("build", {}), dict) \
+            and model_traits(workload.get("model"))["linear_attention"]:
         set_path(cfg, GDN_CHUNK_PATH, GDN_CHUNK_SIZE)
         return [GDN_CHUNK_PATH]
     return []
@@ -847,14 +888,38 @@ def _check_paths(value, path: str = "") -> None:
                                   f"workbench; run it locally to use your own files")
 
 
+def _hub_model(workload: Mapping[str, Any], *, hosted: bool) -> Optional[Path]:
+    """The file of a model named by its Hugging Face id or link, downloaded here because workers have no network."""
+    model = workload.get("model")
+    if not isinstance(model, str) or model in MODEL_IDS or model.startswith("local:"):
+        return None
+    try:
+        ref = hub_reference(model, workload.get("revision"))
+        if ref is None or (not looks_like_url(model) and (repo_root() / model).exists()):
+            return None
+        bundled = bundled_model(ref, MODELS)
+        if bundled is not None:
+            return model_path(bundled["id"])
+        # The hosted workbench makes no request; its workers read what the image has cached.
+        return cached_directory(ref) if hosted else model_directory(ref)
+    except HubError as error:
+        raise ConfigError(str(error)) from None
+    except (OSError, ValueError) as error:
+        raise ConfigError(f"workload.model: {error}") from None
+
+
 def evaluation_config(resolved: Mapping[str, Any], *, hosted: bool, local_dir: Optional[Path]) -> Dict[str, Any]:
     """The mapping handed to the evaluator: bundled model ids and local preset names become file paths."""
     if hosted:
         _check_paths(resolved)
     cfg = copy.deepcopy(dict(resolved))
+    imported = _hub_model(cfg["workload"], hosted=hosted)
     _complete_workload(cfg)     # a sweep changes the phase or a format after the configuration was resolved
     model = cfg["workload"].get("model")
-    if isinstance(model, str) and model in MODEL_IDS:
+    if imported is not None:
+        cfg["workload"]["model"] = str(imported)
+        cfg["workload"].pop("revision", None)       # the file is that revision
+    elif isinstance(model, str) and model in MODEL_IDS:
         cfg["workload"]["model"] = str(model_path(model))
     elif isinstance(model, str) and model.startswith("local:"):
         if hosted or local_dir is None:
@@ -2642,9 +2707,10 @@ def cost_per_million(summary: Mapping[str, Any]) -> Optional[float]:
 
 def _is_moe(config: Mapping[str, Any]) -> bool:
     model = get_path(config, "workload.model")
-    if model in MODEL_IDS:
+    if isinstance(model, str) and model in MODEL_IDS:
         return bool(MODEL_IDS[model]["is_moe"])
-    return isinstance(model, str) and bool(re.search(r"moe|a3b|mixtral|expert", model, re.I))
+    return isinstance(model, str) and (model_traits(model)["moe"] or
+                                       bool(re.search(r"moe|a3b|mixtral|expert", model, re.I)))
 
 
 def _is_fabric(config: Mapping[str, Any]) -> bool:
@@ -2679,7 +2745,7 @@ def knob_options(path: str, value) -> Tuple[str, Optional[list]]:
     if path == "hardware.extends":
         return "enum", sorted(preset_ids())
     if path == "workload.model":
-        return "enum", [m["id"] for m in MODELS]
+        return "enum", [m["id"] for m in model_list()]
     if path.startswith("hardware.logic."):
         key = path.rsplit(".", 1)[-1]
         if key == "array_count":
@@ -2856,6 +2922,33 @@ def assumptions_card(config: Mapping[str, Any], field_origins: Mapping[str, str]
     return rows
 
 
+MAX_NODE_TP = 64       # most chips of one installed system the workbench tries on its own
+
+
+def refused_for_capacity(summary: Mapping[str, Any]) -> bool:
+    """Whether a design was refused because the model does not fit in its memory."""
+    if summary.get("feasible") is not False:
+        return False
+    reason = (summary.get("refusal_reason") or "").lower()
+    return summary.get("error_type") == "CapacityError" or "capacity" in reason or bool(
+        re.search(r"fits in no (memory|placement) level", reason))
+
+
+def _larger_systems(config: Mapping[str, Any], tp: int) -> List[Dict[str, Any]]:
+    """Steps past the chips an accelerator ships with, on the same interconnect; for models no single node holds."""
+    preset = next((p for p in all_presets() if p["id"] == get_path(config, "hardware.extends")), None)
+    if not preset or preset.get("category") != "real":
+        return []
+    chips = get_path(config, "hardware.system.chips") or preset.get("installed_chips") or 1
+    if not isinstance(chips, int) or chips >= MAX_NODE_TP:
+        return []
+    steps = [{"label": f"All {chips} chips (TP {tp}→{chips})", "patch": {"workload.parallelism.tp": chips}}] \
+        if tp < chips and chips & (chips - 1) == 0 else []
+    return steps + [{"label": f"Larger system ({n} chips, TP {n})",
+                     "patch": {"hardware.system.chips": n, "workload.parallelism.tp": n}}
+                    for n in (16, 32, 64) if n > chips]
+
+
 def fix_candidates(config: Mapping[str, Any], summary: Mapping[str, Any]) -> List[List[Dict[str, Any]]]:
     """Changes that could make a refused design run. Each inner list is one kind of change, smallest step first."""
     if summary.get("feasible") is not False:
@@ -2873,9 +2966,9 @@ def fix_candidates(config: Mapping[str, Any], summary: Mapping[str, Any]) -> Lis
     def smaller_batch(steps):
         return [{"label": f"Smaller batch ({batch}→{n})", "patch": {"workload.batch": n}} for n in steps]
 
-    if category == "memory":
+    if category == "memory" or refused_for_capacity(summary):
         if isinstance(tp, int):
-            fixes.append(shard([n for n in (tp * 4, tp * 16) if tp < 64 and n <= 256]))
+            fixes.append(shard([n for n in (tp * 4, tp * 16) if tp < 64 and n <= 256]) + _larger_systems(config, tp))
         context = get_path(config, "workload.context") or 4096
         shorter = dict.fromkeys(max(256, context // k) for k in (4, 16))
         fixes.append([{"label": f"Shorter context ({context}→{n})", "patch": {"workload.context": n}}

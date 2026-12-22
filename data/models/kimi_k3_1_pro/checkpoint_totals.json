@@ -1,0 +1,23 @@
+{
+ "repo_id": "moonshotai/Kimi-K3.1-Pro",
+ "revision": "c51ef0766d2cef8b78c972f97710245f9866c939",
+ "retrieved": "2026-12-22",
+ "method": "safetensors JSON headers fetched with HTTP range requests; params = numel, with packed FP4 counted as 2 params/byte; quantization scales and I64 buffers are bytes, not params",
+ "hub_api_safetensors_total": 2780110363392,
+ "groups": {
+  "text": {
+   "params": 2779663004416,
+   "bytes": 1560322659328,
+   "scale_bytes": 85085650944,
+   "int_buffer_bytes": 0,
+   "tensors": 497172
+  },
+  "vision": {
+   "params": 447358976,
+   "bytes": 894717952,
+   "scale_bytes": 0,
+   "int_buffer_bytes": 0,
+   "tensors": 168
+  }
+ }
+}

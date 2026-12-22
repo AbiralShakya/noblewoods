@@ -530,6 +530,7 @@ class ModelSource:
         self.fixed: Optional[Workload] = None
         self.fixed_precision: Dict[str, set] = {}
         self.cfg = None
+        self._read_hub_reference()
         if base_dir is not None:
             from workloads.hf import is_hub_repo_id
 
@@ -542,6 +543,23 @@ class ModelSource:
             self.fixed = workload_from_dict(json.loads(path.read_text()))
             self.fixed_precision = _fixed_precision(self.fixed)
             self.fixed.meta.setdefault("source", {"op_table": str(path.resolve())})
+
+    def _read_hub_reference(self) -> None:
+        """Split a Hub link or ``org/repo@revision`` into the repository id and the revision it names."""
+        from workloads.hub import HubReferenceError, looks_like_url, parse_hub_reference
+
+        url = looks_like_url(self.ref)
+        if not url and ("@" not in self.ref or self.local_path.exists()):
+            return
+        try:
+            repo_id, revision = parse_hub_reference(self.ref)
+        except HubReferenceError:
+            if url:
+                raise
+            return          # a file name with an @ in it, reported as missing
+        if revision is not None and self.revision not in (None, revision):
+            raise HubReferenceError(f"{self.ref} already names a revision, and workload.revision names another")
+        self.ref, self.revision = repo_id, self.revision or revision
 
     @property
     def local_path(self) -> Path:

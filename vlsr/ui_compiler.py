@@ -16,10 +16,12 @@ import os
 import re
 from typing import Any, Dict, List, Mapping, Optional, Tuple
 
-from vlsr.ui_engine import (CONTEXTS, FORMAT_ALIASES, FORMAT_LABELS, KNOB_LABELS, LOGIC_OPTIONS, MODEL_IDS, MODELS,
+from vlsr.model_import import bundled_model, find_reference, imported_models
+from vlsr.ui_engine import (CONTEXTS, FORMAT_ALIASES, FORMAT_LABELS, KNOB_LABELS, LOGIC_OPTIONS, MODELS,
                             POWERS_OF_TWO, PRECISION_ROLES, diff_lines, flatten, get_path, is_chip, matrix_formats,
-                            _drop_prefetch, _memory_levels, hardware_presets, preset_ids, resolve, retarget_prefetch,
-                            set_path, with_value)
+                            _drop_prefetch, _memory_levels, hardware_presets, model_list, preset_ids, resolve,
+                            retarget_prefetch, set_path, with_value)
+from workloads.hub import HubReferenceError, parse_hub_reference
 
 DEFAULT_CONFIG: Dict[str, Any] = {
     "hardware": {"extends": "fabric_hbm"},
@@ -102,8 +104,9 @@ def default_alternatives(extends: str) -> List[str]:
 DEFAULT_CHIPS = ("chip:nw45_final", "chip:nw45_vlsr")
 
 # A model named in a question: its family with the version and size that follow it. ``ui/src/ask.ts`` reads the same way.
-_FAMILY = (r"(?<![\w.])(?:qwen|llama|mixtral|mistral|smollm|inkling|deepseek|gemma|gpt|kimi|glm|phi)"
-           r"(?:[\s_-]*[rv]?\d(?:\.\d+)?(?![\w]|\.\d))?(?:[\s_-]*(?:\d+x\d+b|\d+(?:\.\d+)?b|\d{3}m)(?!\w))?"
+_FAMILY = (r"(?<![\w.])(?:qwen|llama|mixtral|mistral|smollm|inkling|deepseek|gemma|gpt|kimi|glm|phi"
+           r"|nemotron(?:[\s_-]*labs)?(?:[\s_-]*cascade)?|muse(?:[\s_-]*(?:glimmer|spark))?)"
+           r"(?:[\s_-]*[krv]?\d(?:\.\d+)?(?![\w]|\.\d))?(?:[\s_-]*(?:\d+x\d+b|\d+(?:\.\d+)?b|\d{3}m)(?!\w))?"
            r"(?:[\s_-]*a\d+b(?!\w))?(?![a-z])")
 _SIZE = r"(?<![\w.])\d+(?:\.\d+)?b(?!\w)"
 
@@ -118,7 +121,16 @@ def find_model(text: str) -> Tuple[Optional[str], Optional[str], List[Tuple[int,
 
     Another size or version of a bundled family is reported, never answered with the size that is bundled.
     """
-    hits = [(m.start(), m.end(), model["id"]) for model in MODELS for name in (model["id"], *model["aliases"])
+    models = [*MODELS, *imported_models()]
+    named = find_reference(text)
+    if named is not None:       # a Hugging Face name or link says exactly which model, whatever else the text contains
+        try:
+            ref = parse_hub_reference(named[0])
+        except HubReferenceError:
+            return None, named[0], [named[1]]
+        model = bundled_model(ref, models)
+        return (model["id"], None, [named[1]]) if model else (None, named[0], [named[1]])
+    hits = [(m.start(), m.end(), model["id"]) for model in models for name in (model["id"], *model["aliases"])
             for m in re.finditer(_alias_pattern(name), text, re.I)]
     mentions = [m.span() for m in re.finditer(_FAMILY, text, re.I)]
     for start, end in mentions:
@@ -140,6 +152,8 @@ def find_model(text: str) -> Tuple[Optional[str], Optional[str], List[Tuple[int,
 
 
 def unbundled_reason(name: str) -> str:
+    if "/" in name:
+        return f"{name} is not among the models here; import it from the Model menu first"
     family = re.match(r"[a-z]+", name.lower())
     kin = [m["name"] for m in MODELS if family and m["name"].lower().startswith(family.group())]
     return f"{name} does not name a bundled model" + (
@@ -598,12 +612,16 @@ class RuleCompiler:
         self.origins.setdefault("hardware.extends", "preset" if self.has_current else "inferred")
 
 
+def _model_entry(model: Any) -> Mapping[str, Any]:
+    return next((m for m in model_list() if m["id"] == model), {})
+
+
 def _default_tp(extends: str, model: str) -> int:
     if extends.startswith("fabric_wafer"):
         return 4
     if extends.startswith("fabric_"):
         return 4
-    params = (MODEL_IDS.get(model) or {}).get("params_b") or 8
+    params = _model_entry(model).get("params_b") or 8
     return 1 if params <= 20 else 2
 
 
@@ -699,7 +717,7 @@ def llm_json(system: str, user: str, provider: str, api_key: str, model: Optiona
 
 def llm_patch(prompt: str, current_yaml: str, provider: str, api_key: str, model: Optional[str]) -> Dict[str, Any]:
     presets = ", ".join(sorted(preset_ids()))
-    system = SYSTEM_PROMPT.replace("PRESETS", f"[{presets}]").replace("MODELS", f"[{', '.join(MODEL_IDS)}]")
+    system = SYSTEM_PROMPT.replace("PRESETS", f"[{presets}]").replace("MODELS", f"[{', '.join(m['id'] for m in model_list())}]")
     user = f"Current YAML:\n{current_yaml or '(none)'}\n\nQuestion: {prompt}"
     return llm_json(system, user, provider, api_key, model)
 
@@ -735,8 +753,8 @@ def apply_llm(base: Mapping[str, Any], patch: Mapping[str, Any], has_current: bo
         if path == "hardware.extends" and value not in preset_ids():
             unmodeled.append({"text": str(value), "reason": "unknown hardware preset; not applied"})
             continue
-        if path == "workload.model" and value not in MODEL_IDS:
-            unmodeled.append({"text": str(value), "reason": "model is not bundled; extract its config.json first"})
+        if path == "workload.model" and not _model_entry(value):
+            unmodeled.append({"text": str(value), "reason": "model is not bundled; import it from the Model menu first"})
             continue
         rc.set(path, value)
     for path in patch.get("unset") or []:
@@ -804,6 +822,10 @@ def compile_prompt(prompt: str, current: Optional[Mapping[str, Any]], *, provide
             rc = apply_llm(base, patch, has_current)
             rc.view_intent = patch.get("view_intent")  # type: ignore[attr-defined]
             rc.explanation = patch.get("explanation")  # type: ignore[attr-defined]
+            if find_reference(prompt):      # a Hugging Face name or link is read, never guessed
+                named = find_model(prompt)[0]
+                if named:
+                    rc.set("workload.model", named)
             used_llm = True
         except Exception as error:  # fall back to the rules; say so
             llm_error = f"{chosen} call failed ({type(error).__name__}); the rule-based compiler answered instead"
@@ -849,7 +871,7 @@ def compile_prompt(prompt: str, current: Optional[Mapping[str, Any]], *, provide
 def _explain(config, origins, sweep, view, hits) -> str:
     extends = get_path(config, "hardware.extends")
     model = get_path(config, "workload.model")
-    model_name = (MODEL_IDS.get(model) or {}).get("name", model)
+    model_name = _model_entry(model).get("name", model)
     phase = get_path(config, "workload.phase")
     inferred = [f"{p.rsplit('.', 1)[-1]}={get_path(config, p)}" for p, o in sorted(origins.items())
                 if o == "inferred" and get_path(config, p) is not None and p != "workload.model"]
