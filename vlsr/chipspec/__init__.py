@@ -37,6 +37,8 @@ from typing import Any, Dict, List, Mapping, Optional
 
 import yaml
 
+from vlsr._resources import resource_path
+
 HERE = Path(__file__).resolve().parent
 PKG = HERE.parent
 REPO = PKG.parent
@@ -80,7 +82,7 @@ def load_spec(path_or_dict) -> dict:
     else:
         src = Path(path_or_dict).expanduser()
         if not src.exists():
-            catalog = REPO / "examples/chips"
+            catalog = resource_path("examples", "chips")
             names = sorted(p.stem for p in catalog.glob("*.yaml"))
             import difflib
             near = difflib.get_close_matches(src.stem, names, n=1)
@@ -123,7 +125,7 @@ def spec_hash(spec: Mapping[str, Any]) -> str:
 def _base_path(spec) -> Optional[Path]:
     kind, _, name = str(spec["base"]).partition(":")
     if kind == "design":
-        return REPO / "examples/design/packaging" / f"{name}.yaml"
+        return resource_path("examples", "design", "packaging", f"{name}.yaml")
     if kind == "preset":
         for p in (PKG / "presets/hw" / f"{name}.yaml", PKG / "presets/hw/real" / f"{name}.yaml",
                   HERE / "bases" / f"{name}.yaml"):

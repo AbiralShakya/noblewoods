@@ -20,12 +20,14 @@ import math
 import multiprocessing
 import os
 import re
+import signal
 import tempfile
 import threading
 import time
 from collections import OrderedDict
+from concurrent.futures.process import BrokenProcessPool
 from pathlib import Path
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import yaml
 
@@ -94,6 +96,14 @@ USD_PER_KWH = 0.10
 
 class ConfigError(ValueError):
     """A configuration the workbench cannot evaluate as written (bad YAML, unknown model, refused path)."""
+
+
+class WorkerCrashed(RuntimeError):
+    """The worker process running this died (typically out of memory), and so did the one that retried it."""
+
+
+class EvaluationStopped(RuntimeError):
+    """The evaluation was stopped before it finished, because nothing was waiting for it or the engine shut down."""
 
 
 # ----------------------------------------------------------------------------------------------------------------
@@ -401,11 +411,53 @@ def _check_chip_config(cfg: Mapping[str, Any]) -> None:
 # Configuration handling
 # ----------------------------------------------------------------------------------------------------------------
 
+MAX_YAML_NODES = 20_000         # counted with every alias expanded, as the evaluator and the responses expand them
+MAX_YAML_DEPTH = 64
+
+
+def _check_yaml_nodes(root: yaml.Node) -> None:
+    """Refuse a document whose aliases expand past the node limit, recurse, or nest too deeply, before building it."""
+    measured: Dict[int, Tuple[int, int]] = {}       # node -> (values, levels) once its aliases are expanded
+
+    def measure(node: yaml.Node, depth: int) -> Tuple[int, int]:
+        if id(node) in measured:
+            return measured[id(node)]
+        children = ([part for pair in node.value for part in pair] if isinstance(node, yaml.MappingNode)
+                    else node.value if isinstance(node, yaml.SequenceNode) else ())
+        values, levels = 1, 1
+        for child in children if depth < MAX_YAML_DEPTH else ():
+            child_values, child_levels = measure(child, depth + 1)
+            values, levels = values + child_values, max(levels, child_levels + 1)
+        if values > MAX_YAML_NODES:
+            raise ConfigError(f"the YAML expands to more than {MAX_YAML_NODES:,} values")
+        if levels > MAX_YAML_DEPTH or (children and depth >= MAX_YAML_DEPTH):   # a self-reference ends up here too
+            raise ConfigError(f"the YAML is nested more than {MAX_YAML_DEPTH} levels deep or refers to itself")
+        measured[id(node)] = values, levels
+        return values, levels
+
+    measure(root, 1)
+
+
+def load_yaml(text: str) -> Any:
+    """``yaml.safe_load`` for text from a request: the size of what it builds is bounded first."""
+    loader = yaml.SafeLoader(text)
+    try:
+        node = loader.get_single_node()
+        if node is None:
+            return None
+        _check_yaml_nodes(node)
+        return loader.construct_document(node)
+    except RecursionError:
+        raise ConfigError("the YAML is nested too deeply") from None
+    finally:
+        loader.dispose()
+
+
 def parse_config(text: str) -> Dict[str, Any]:
     if not isinstance(text, str) or not text.strip():
         raise ConfigError("config_yaml is empty")
     try:
-        data = yaml.safe_load(text)
+        data = load_yaml(text)
     except yaml.YAMLError as error:
         raise ConfigError(f"config_yaml is not valid YAML: {error}") from error
     if not isinstance(data, dict):
@@ -619,7 +671,42 @@ def _hardware_only(path: Path, stored: Mapping[str, Any]) -> Path:
 _ORIGINAL_THERMAL: Any = "unset"
 
 
-def _worker_init() -> None:
+_ABANDONED: Any = None      # in a worker: one flag per task slot, set by the server when nobody waits any more
+ABANDON_CHECK_S = 0.25
+
+
+class _Abandoned(BaseException):
+    """Ends an abandoned task inside its worker. Not an Exception, so no evaluator handler takes it for a refusal."""
+
+
+def _run_task(slot: Optional[int], fn: Callable, args: tuple, kwargs: Mapping[str, Any]):
+    """Run one task in a worker, giving the worker back soon after the last caller stops waiting.
+
+    A process pool cannot cancel a running call, so a timer looks at the task's flag from the worker's main thread and
+    unwinds the call. Platforms without interval timers run the call to its end.
+    """
+    if slot is None or _ABANDONED is None or not hasattr(signal, "setitimer"):
+        return fn(*args, **kwargs)
+
+    def check(signum=None, frame=None):
+        if _ABANDONED[slot]:
+            signal.setitimer(signal.ITIMER_REAL, 0)     # once: the unwinding must not be interrupted again
+            raise _Abandoned()
+
+    check()
+    previous = signal.signal(signal.SIGALRM, check)
+    signal.setitimer(signal.ITIMER_REAL, ABANDON_CHECK_S, ABANDON_CHECK_S)
+    try:
+        return fn(*args, **kwargs)
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, previous)
+
+
+def _worker_init(abandoned: Any = None) -> None:
+    global _ABANDONED
+    if abandoned is not None:
+        _ABANDONED = abandoned
     os.environ.setdefault("HF_HUB_OFFLINE", "1")
     os.environ.setdefault("PYTHONWARNINGS", "ignore")
     import warnings
@@ -1493,33 +1580,175 @@ def thermal_svg(summary: Mapping[str, Any]) -> Optional[str]:
 # Engine: pool + cache
 # ----------------------------------------------------------------------------------------------------------------
 
+class _Task:
+    """One call in the pool and the callers waiting for it, each on a future of its own."""
+
+    def __init__(self, fn: Callable, args: tuple, kwargs: Mapping[str, Any], slot: Optional[int], key: Optional[str]):
+        self.fn, self.args, self.kwargs, self.slot, self.key = fn, args, kwargs, slot, key
+        self.waiters: List[cf.Future] = []
+        self.inner: Optional[cf.Future] = None
+        self.attempts = 0
+        self.abandoned = False
+
+
 class Engine:
+    """The worker pool and the result cache.
+
+    Every caller gets its own future. Cancelling it (which timing out on it does) affects nobody else; the work itself
+    stops, queued or running, once its last caller has gone. A pool that loses a worker is replaced, and the work it
+    held runs once more.
+    """
+
+    MAX_ATTEMPTS = 2        # runs of a task whose worker dies
+    FAILING_AFTER = 3       # pools lost in a row, with nothing finishing in between, before health reports a failure
+    TASK_SLOTS = 4096
+
     def __init__(self, workers: Optional[int] = None, cache_size: int = 256):
         self.workers = workers or int(os.environ.get("VLSR_WORKERS") or max(1, min(12, (os.cpu_count() or 2) - 1)))
         self.cache_size = cache_size
         self._cache: "OrderedDict[str, Dict[str, Any]]" = OrderedDict()
-        self._inflight: Dict[str, cf.Future] = {}
-        self._lock = threading.Lock()
+        self._inflight: Dict[str, _Task] = {}
+        self._lock = threading.Lock()       # never held while calling into the pool: its callbacks take it
         self._pool: Optional[cf.ProcessPoolExecutor] = None
+        self._context = multiprocessing.get_context("spawn")
+        self._abandoned = self._context.Array("b", self.TASK_SLOTS, lock=False)
+        self._slots = list(range(self.TASK_SLOTS))
+        self._restarts = 0
+        self._lost_in_a_row = 0
+        self._probing = False
 
     @property
     def pool(self) -> cf.ProcessPoolExecutor:
         with self._lock:
             if self._pool is None:
-                self._pool = cf.ProcessPoolExecutor(max_workers=self.workers,
-                                                    mp_context=multiprocessing.get_context("spawn"),
-                                                    initializer=_worker_init)
+                self._pool = cf.ProcessPoolExecutor(max_workers=self.workers, mp_context=self._context,
+                                                    initializer=_worker_init, initargs=(self._abandoned,))
             return self._pool
 
     def warm(self) -> None:
         for _ in range(self.workers):
-            self.pool.submit(_worker_init)
+            self.run(_worker_init)
 
     def shutdown(self) -> None:
         with self._lock:
-            if self._pool is not None:
-                self._pool.shutdown(wait=True, cancel_futures=True)
+            pool, self._pool = self._pool, None
+        if pool is not None:
+            pool.shutdown(wait=True, cancel_futures=True)
+
+    def health(self) -> Dict[str, Any]:
+        """The worker pool's state: ``idle`` (not started), ``ok``, ``recovering`` (a worker died; the pool is being
+        replaced) or ``failing`` (its replacements die too). Asking replaces a pool found dead and tests the new one."""
+        with self._lock:
+            pool = self._pool
+        if pool is not None and getattr(pool, "_broken", False):
+            self._discard(pool)
+        with self._lock:
+            lost = self._lost_in_a_row
+            state = ("failing" if lost >= self.FAILING_AFTER else "recovering" if lost else
+                     "ok" if self._pool is not None else "idle")
+            report = {"state": state, "restarts": self._restarts}
+            probe = bool(lost) and not self._probing
+            self._probing = self._probing or probe
+        if probe:       # a task that finishes is what ends the recovering or failing state
+            self.run(_worker_init).add_done_callback(lambda _: setattr(self, "_probing", False))
+        return report
+
+    def run(self, fn: Callable, *args, **kwargs) -> cf.Future:
+        """Run ``fn(*args, **kwargs)`` in the pool, uncached."""
+        return self._start(fn, args, kwargs)
+
+    def _start(self, fn: Callable, args: tuple, kwargs: Mapping[str, Any], key: Optional[str] = None) -> cf.Future:
+        waiter: cf.Future = cf.Future()
+        with self._lock:
+            slot = self._slots.pop() if self._slots else None
+            if slot is not None:
+                self._abandoned[slot] = 0
+            task = _Task(fn, args, kwargs, slot, key)
+            task.waiters.append(waiter)
+            if key is not None:
+                self._inflight[key] = task
+        waiter.add_done_callback(lambda _: self._left(task))
+        self._dispatch(task)
+        return waiter
+
+    def _dispatch(self, task: _Task) -> None:
+        while True:
+            pool = self.pool
+            try:
+                inner = pool.submit(_run_task, task.slot, task.fn, task.args, task.kwargs)
+                break
+            except BrokenProcessPool:
+                self._discard(pool)
+            except Exception as error:      # no process can be started, or the engine is shutting down
+                self._resolve(task, error=error)
+                return
+        with self._lock:
+            task.inner = inner
+            task.attempts += 1
+            abandoned = task.abandoned
+        inner.add_done_callback(lambda done: self._finished(task, pool, done))
+        if abandoned:
+            inner.cancel()
+
+    def _discard(self, pool: cf.ProcessPoolExecutor) -> None:
+        """Forget a pool that lost a worker, so that the next task starts a new one. A broken pool cleans up itself."""
+        with self._lock:
+            if self._pool is pool:
                 self._pool = None
+                self._restarts += 1
+                self._lost_in_a_row += 1
+
+    def _left(self, task: _Task) -> None:
+        """One of the task's futures is done. If every caller cancelled, stop the work."""
+        with self._lock:
+            if task.abandoned or not all(waiter.cancelled() for waiter in task.waiters):
+                return
+            task.abandoned = True
+            if self._inflight.get(task.key) is task:        # a later request for the same point starts afresh
+                del self._inflight[task.key]
+            if task.slot is not None:
+                self._abandoned[task.slot] = 1
+            inner = task.inner
+        if inner is not None:
+            inner.cancel()
+
+    def _finished(self, task: _Task, pool: cf.ProcessPoolExecutor, inner: cf.Future) -> None:
+        if inner.cancelled():
+            self._resolve(task, error=EvaluationStopped("the evaluation was stopped before it ran"))
+            return
+        error = inner.exception()
+        if isinstance(error, BrokenProcessPool):
+            self._discard(pool)
+            if task.attempts < self.MAX_ATTEMPTS and not task.abandoned:
+                self._dispatch(task)
+                return
+            error = WorkerCrashed("the evaluation worker stopped unexpectedly, probably out of memory; the workers "
+                                  "have been restarted. Try again, or try a smaller model, batch or context")
+        else:
+            with self._lock:
+                self._lost_in_a_row = 0
+        if isinstance(error, _Abandoned):
+            error = EvaluationStopped("the evaluation was stopped because nothing was waiting for it")
+        self._resolve(task, error=error, result=None if error is not None else inner.result())
+
+    def _resolve(self, task: _Task, *, error: Optional[BaseException] = None, result: Any = None) -> None:
+        with self._lock:
+            if self._inflight.get(task.key) is task:
+                del self._inflight[task.key]
+            if task.slot is not None:
+                self._slots.append(task.slot)
+                task.slot = None
+            if error is None and task.key is not None:
+                self._cache[task.key] = result
+                self._cache.move_to_end(task.key)
+                while len(self._cache) > self.cache_size:
+                    self._cache.popitem(last=False)
+            waiters = list(task.waiters)
+        for waiter in waiters:
+            try:
+                waiter.set_exception(error) if error is not None else waiter.set_result(result)
+            except cf.InvalidStateError:        # this caller had already gone
+                pass
 
     def cached(self, key: str) -> Optional[Dict[str, Any]]:
         with self._lock:
@@ -1533,6 +1762,7 @@ class Engine:
         """A future for the summary of ``cfg``; a cached or in-flight evaluation with the same key is reused."""
         full_key = f"{key}:{int(memory_table)}{int(floorplan)}"
         upgrade_base: Optional[Dict[str, Any]] = None
+        task: Optional[_Task] = None
         with self._lock:
             hit = self._cache.get(full_key)
             if hit is not None:
@@ -1562,11 +1792,15 @@ class Engine:
                     return done
                 upgrade_base = dict(base)
             elif full_key in self._inflight:
-                return self._inflight[full_key]
+                task = self._inflight[full_key]
             elif not memory_table and not floorplan:
-                inflight = next((f for k, f in self._inflight.items() if k.startswith(key + ":")), None)
-                if inflight is not None:
-                    return inflight
+                task = next((t for k, t in self._inflight.items() if k.startswith(key + ":")), None)
+            if task is not None:
+                joined: cf.Future = cf.Future()
+                task.waiters.append(joined)
+        if task is not None:
+            joined.add_done_callback(lambda _: self._left(task))
+            return joined
 
         if upgrade_base is not None:
             if memory_table and "memory_table" not in upgrade_base:
@@ -1582,22 +1816,8 @@ class Engine:
             done.set_result({**upgrade_base, "cached": True})
             return done
 
-        future = self.pool.submit(run_point, cfg, thermal_mode, str(repo_root()), memory_table=memory_table,
-                                  floorplan=floorplan)
-        with self._lock:
-            self._inflight[full_key] = future
-
-        def store(fut: cf.Future) -> None:
-            with self._lock:
-                self._inflight.pop(full_key, None)
-                if not fut.cancelled() and fut.exception() is None:
-                    self._cache[full_key] = fut.result()
-                    self._cache.move_to_end(full_key)
-                    while len(self._cache) > self.cache_size:
-                        self._cache.popitem(last=False)
-
-        future.add_done_callback(store)
-        return future
+        return self._start(run_point, (cfg, thermal_mode, str(repo_root())),
+                           {"memory_table": memory_table, "floorplan": floorplan}, key=full_key)
 
 
 # ----------------------------------------------------------------------------------------------------------------

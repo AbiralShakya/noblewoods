@@ -24,6 +24,14 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "workload": {"model": "qwen3_8b", "phase": "decode", "batch": 1, "context": 4096, "parallelism": {"tp": 4}},
 }
 
+MAX_PROMPT_BYTES = 8 * 1024      # a question, not a document
+MAX_LEFTOVERS = 20               # unrecognized settings reported one by one; the rest are counted
+MAX_CLAUSE_CHARS = 200           # how much of the prompt one report quotes
+# A number in a prompt. It starts only at the head of a digit run and is bounded, so a long run of digits is read once
+# (and is reported as unrecognized rather than cut to a value the question did not state).
+_PROMPT_NUM = r"((?<!\d)\d[\d,\.]{0,15}(?!\d)[km]?)"
+_PROMPT_INT = r"((?<!\d)\d{1,9}(?!\d))"
+
 # (pattern, preset id, label). Matched in the order they appear in the prompt; the first is the active choice.
 HARDWARE_PATTERNS: Tuple[Tuple[str, str, str], ...] = (
     (r"direct[- ]?bond\w*|hybrid[- ]bond\w*|stacked dram|3d[- ]?dram|direct[- ]dram|dram on logic",
@@ -81,8 +89,8 @@ UNMODELED = (
 
 # Numbers that belong to model names, not to settings.
 _MODEL_NUMBER = re.compile(r"qwen\s*-?\s*\d+(\.\d+)?|llama\s*-?\s*\d+(\.\d+)?|\b\d+(\.\d+)?b\b|a3b|v\d+[ep]?|"
-                           r"\b[a-z]+\d+[a-z]*\b|\d+\s*nm|hbm\d+e?|gddr\d|lpddr\d|\b\d+[- ]?bit\b|\bfp\d+|\bint\d+|"
-                           r"bf16|\d+\s*[x×]\s*\d+")
+                           r"\b[a-z]+\d+[a-z]*\b|(?<!\d)\d+\s*nm|hbm\d+e?|gddr\d|lpddr\d|\b\d+[- ]?bit\b|\bfp\d+|\bint\d+|"
+                           r"bf16|(?<!\d)\d+\s*[x×]\s*\d+")
 
 
 def _value(text: str) -> int:
@@ -114,8 +122,8 @@ def _range(lo: int, hi: int, base: List[int]) -> List[int]:
 
 class RuleCompiler:
     def __init__(self, prompt: str, base: Mapping[str, Any], has_current: bool):
-        self.prompt = prompt
-        self.text = prompt.lower()
+        self.prompt = re.sub(r"\s+", " ", prompt)      # single spaces keep the optional-space patterns linear
+        self.text = self.prompt.lower()
         self.base = copy.deepcopy(dict(base))
         self.config = copy.deepcopy(dict(base))
         self.has_current = has_current
@@ -203,7 +211,7 @@ class RuleCompiler:
             self.set("workload.phase", "decode")
 
     def _sweep(self):
-        num = r"(\d[\d,\.]*[km]?)"
+        num = _PROMPT_NUM
         params = (("workload.batch", r"batch(?:\s*sizes?)?|\bbs\b", POWERS_OF_TWO + [128, 256]),
                   ("workload.context", r"context(?:\s*(?:length|window|lengths))?|sequence length|seq(?:uence)? len",
                    CONTEXTS),
@@ -235,7 +243,7 @@ class RuleCompiler:
             self.sweep = {"param": key, "values": values}
 
     def _numbers(self):
-        num = r"(\d[\d,\.]*[km]?)"
+        num = _PROMPT_NUM
         sweep_param = (self.sweep or {}).get("param")
         if sweep_param != "workload.batch":
             m = self.search(rf"(?:batch(?:\s*size)?|\bbs)\s*(?:of|=|:|is)?\s*{num}\b") or \
@@ -275,20 +283,20 @@ class RuleCompiler:
             edits.append(("fold_pipelining", "pipelined"))
         if self.search(r"broadcast (?:weight )?load\w*|weight[- ]load broadcast|broadcast weights"):
             edits.append(("weight_load_mode", "broadcast"))
-        m = self.search(r"(\d+)\s*rows?\s*per\s*cycle")
+        m = self.search(_PROMPT_INT + r"\s*rows?\s*per\s*cycle")
         if m:
             edits.append(("weight_load_rows_per_cycle", int(m.group(1))))
         if self.search(r"accumulator (?:for )?partial[- ]sums?|partial[- ]sums? (?:in|on) (?:the |an )?accumulator"):
             edits.append(("partial_sum_unit", "accumulator"))
-        m = self.search(r"(\d+)\s*vector banks?(?: per array)?")
+        m = self.search(_PROMPT_INT + r"\s*vector banks?(?: per array)?")
         if m:
             edits.append(("vector_banks_per_array", int(m.group(1))))
         if self.search(r"split[- ]reduction"):
             edits.append(("split_reduction", True))
-        m = self.search(r"(\d+)\s*(?:matrix\s*)?arrays\b|array[_ ]count\s*(?:of|=|:)?\s*(\d+)")
+        m = self.search(rf"{_PROMPT_INT}\s*(?:matrix\s*)?arrays\b|array[_ ]count\s*(?:of|=|:)?\s*{_PROMPT_INT}")
         if m:
             edits.append(("array_count", int(m.group(1) or m.group(2))))
-        m = self.search(r"(\d+)\s*[x×]\s*\1\s*(?:bf16\s*)?(?:mesh|array|systolic)")
+        m = self.search(_PROMPT_INT + r"\s*[x×]\s*\1\s*(?:bf16\s*)?(?:mesh|array|systolic)")
         if m:
             edits.append(("matrix_rows", int(m.group(1))))
         for key, value in edits:
@@ -332,17 +340,28 @@ class RuleCompiler:
     def _leftovers(self):
         """Never silent: any number the parser did not use is reported."""
         model_spans = [m.span() for m in _MODEL_NUMBER.finditer(self.text)]
+        unread = 0
         for m in re.finditer(r"\d[\d,\.]*\s*[a-z%/]*", self.text):
             start, end = m.span()
             if any(s <= start < e or s < end <= e for s, e in self.consumed + model_spans):
                 continue
+            unread += 1
+            if unread > MAX_LEFTOVERS:
+                continue
             left = max(self.prompt.rfind(",", 0, start), self.prompt.rfind(";", 0, start)) + 1
             right = min([i for i in (self.prompt.find(",", end), self.prompt.find(";", end)) if i >= 0]
                         or [len(self.prompt)])
+            if right - left > MAX_CLAUSE_CHARS:      # quote the number's surroundings, not the whole clause
+                left = max(left, start - MAX_CLAUSE_CHARS // 2)
+                right = min(right, left + MAX_CLAUSE_CHARS)
             window = self.prompt[left:right].strip()
             self.unmodeled.append({"text": window, "label": "Unrecognized setting",
-                                   "reason": f"'{m.group(0).strip()}' was not mapped to any configuration field and "
-                                             f"was not applied."})
+                                   "reason": f"'{m.group(0).strip()[:MAX_CLAUSE_CHARS]}' was not mapped to any configuration "
+                                             f"field and was not applied."})
+        if unread > MAX_LEFTOVERS:
+            self.unmodeled.append({"text": f"{unread - MAX_LEFTOVERS} more numbers", "label": "Unrecognized settings",
+                                   "reason": "not mapped to any configuration field and not applied; ask about one "
+                                             "design at a time"})
 
     def _infer(self):
         workload = self.config.setdefault("workload", {})
@@ -568,6 +587,9 @@ def compile_prompt(prompt: str, current: Optional[Mapping[str, Any]], *, provide
                    current_yaml: str = "") -> Dict[str, Any]:
     if not isinstance(prompt, str) or not prompt.strip():
         raise ValueError("prompt is empty")
+    if (size := len(prompt.encode("utf-8", errors="replace"))) > MAX_PROMPT_BYTES:
+        raise ValueError(f"the prompt is {size:,} bytes; at most {MAX_PROMPT_BYTES:,} are read. Ask about one "
+                         "design, and give a datasheet or kernel to document extraction instead")
     has_current = current is not None
     base = copy.deepcopy(dict(current)) if current is not None else copy.deepcopy(DEFAULT_CONFIG)
     used_llm, llm_error = False, None
