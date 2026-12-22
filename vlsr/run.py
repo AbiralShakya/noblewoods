@@ -23,7 +23,7 @@ from vlsr.evaluate import (EvaluationError, Report, apply_overrides, evaluate, g
 from vlsr.ir import Access, FORMAT_BITS, Op, Parallelism, Precision, Scenario, Tensor, Workload, ordered_spans
 from vlsr.ir import RotaryTable, SoftmaxReduction
 from vlsr.presets import HW_DIR, resolve_hardware_path
-from vlsr.spec import HardwareSpec, hardware_from_dict, load_yaml
+from vlsr.spec import HardwareSpec, hardware_from_dict, load_mapping_file
 
 WORKLOAD_FORMAT = "vlsr.workload/1"
 _INFERENCE_FORMATS = ("weights", "activations", "kv_cache", "compute", "state")
@@ -1007,7 +1007,7 @@ def sweep(experiment: Union[str, Path, Mapping[str, Any]], output_dir: Optional[
         cfg = dict(experiment)
         base_dir = Path.cwd()
     else:
-        cfg = load_yaml(experiment)
+        cfg = load_mapping_file(experiment)
         base_dir = Path(experiment).resolve().parent
 
     name = cfg.get("name") or (Path(str(experiment)).stem if not isinstance(experiment, Mapping) else "experiment")
@@ -1115,7 +1115,9 @@ def sweep(experiment: Union[str, Path, Mapping[str, Any]], output_dir: Optional[
             od = base_dir / od
         od.mkdir(parents=True, exist_ok=True)
         path = od / f"{name}.json"
-        path.write_text(json.dumps(out, indent=1, default=str))
+        from vlsr import strict_json
+
+        path.write_text(strict_json.dumps(out, indent=1))
     return out, path
 
 

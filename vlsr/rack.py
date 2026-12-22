@@ -667,6 +667,16 @@ def _sole_writer(folder: Path):
         os.close(handle)
 
 
+def _read_store(cache: Path) -> Dict[str, Any]:
+    try:
+        store = json.loads(cache.read_text(encoding="utf-8"))
+    except ValueError as error:
+        raise ValueError(f"cache {cache}: not valid JSON: {error}") from error
+    if not isinstance(store, dict):
+        raise ValueError(f"cache {cache}: expected a JSON object of stored one-chip results")
+    return store
+
+
 def cache_disabled() -> bool:
     """Whether VLSR_NO_CACHE asks for a run that neither reads nor writes stored results."""
     return os.environ.get("VLSR_NO_CACHE", "").strip().lower() not in ("", "0", "false", "no")
@@ -695,7 +705,7 @@ def chip_baseline(model: str, chip: str, *, batch: int, context: int, phase: str
         cache = None
     store = {}
     if cache and cache.is_file():
-        store = json.loads(cache.read_text())
+        store = _read_store(cache)
         if key in store:
             return store[key]
     target: Any = chip
@@ -718,7 +728,7 @@ def chip_baseline(model: str, chip: str, *, batch: int, context: int, phase: str
         # Re-read before writing: the run takes minutes and other writers may have added entries meanwhile.
         cache.parent.mkdir(parents=True, exist_ok=True)
         with _sole_writer(cache.parent):
-            store = json.loads(cache.read_text()) if cache.is_file() else {}
+            store = _read_store(cache) if cache.is_file() else {}
             store[key] = row
             write_atomic(cache, json.dumps(store, indent=1, sort_keys=True))
     return row
@@ -859,25 +869,32 @@ def main(argv=None) -> int:
     import argparse
 
     p = argparse.ArgumentParser(prog="vlsr rack", description="a model on N chips: per-level collective time "
-                                "and energy, scaling efficiency, rack power, J/token, tok/s per MW")
-    p.add_argument("model", help="config.json path")
+                                "and energy, scaling efficiency, rack power, J/token, tok/s per MW",
+                                epilog="Exit codes: 0 ok, 2 invalid input, 3 physically infeasible (no chip count has "
+                                "an answer), 1 an unexpected failure.")
+    p.add_argument("model", help="config.json path or bundled model name (such as qwen3_8b)")
     p.add_argument("chip", help="chip spec YAML or hardware preset name")
-    p.add_argument("--gpus", default=",".join(map(str, SWEEP_GPUS)), help="comma list of chip counts")
-    p.add_argument("--topology", default="dgx_h100_nvswitch", choices=TOPOLOGIES)
-    p.add_argument("--strategy", default="tp", choices=STRATEGIES)
-    p.add_argument("--algorithm", default="ring", choices=ALGORITHMS)
+    p.add_argument("--gpus", default=",".join(map(str, SWEEP_GPUS)), help="comma list of chip counts (default %(default)s)")
+    p.add_argument("--topology", default="dgx_h100_nvswitch", choices=TOPOLOGIES,
+                   help="network between the chips (default %(default)s)")
+    p.add_argument("--strategy", default="tp", choices=STRATEGIES,
+                   help="how the step is split: tensor, expert, pipeline or data parallel (default %(default)s)")
+    p.add_argument("--algorithm", default="ring", choices=ALGORITHMS,
+                   help="collective algorithm; auto takes the fastest (default %(default)s)")
     p.add_argument("--port-fraction", type=float, default=1.0,
                    help="scale-up port per chip as a share of the topology's full allotment (bandwidth, lanes, switches)")
     p.add_argument("--phase", default="decode", choices=PHASES,
                    help="train: forward, backward and the optimizer; train_fwd, train_bwd: one pass of it")
-    p.add_argument("--batch", type=int, default=16, help="per-chip batch (TP: the whole rack's batch)")
-    p.add_argument("--context", type=int, default=4096)
+    p.add_argument("--batch", type=int, default=16, help="per-chip batch (TP: the whole rack's batch; default %(default)s)")
+    p.add_argument("--context", type=int, default=4096, help="context length (default 4096)")
     p.add_argument("--precision", action="append", default=[], metavar="K=V[,K=V]",
                    help="workload precision, e.g. activations=nvfp4 (sets the network's bytes too; not for chip specs)")
     p.add_argument("--cache", default=None, help="JSON cache of one-chip simulator results")
     p.add_argument("--no-cache", action="store_true",
                    help="neither read nor write --cache (same as VLSR_NO_CACHE=1)")
-    p.add_argument("--json-out", default=None)
+    p.add_argument("--json-out", default=None, metavar="FILE", help="write the rows as JSON here")
+    p.add_argument("--json", action="store_true",
+                   help="print one JSON object on stdout and write no file unless --json-out names it")
     a = p.parse_args(argv)
     pairs = [item for text in a.precision for item in text.split(",") if item]
     if any("=" not in item for item in pairs):
@@ -894,7 +911,9 @@ def main(argv=None) -> int:
     for note in notes:
         print(f"  assumption: {note}")
     if a.json_out:
-        Path(a.json_out).write_text(json.dumps(rows, indent=1, default=str))
+        from vlsr import strict_json
+
+        write_atomic(Path(a.json_out), strict_json.dumps(rows, indent=1))
     return 0
 
 

@@ -452,6 +452,15 @@ def _default_mapper():
     return name
 
 
+def mapper_option_names() -> set:
+    """Every key options.mapper_options takes."""
+    from vlsr.mappers.timeloop import TimeloopOptions
+
+    return {"coverage", "constraints", "attention_split", "reuse_traffic", "fallback", "timeloop_search_budget_file",
+            "input_policy", "schedule_search", "schedule_trials", "coverage_receipt", "ffm_template_limit",
+            *(f"timeloop_{field.name}" for field in fields(TimeloopOptions))}
+
+
 def _runtime_options(value, root):
     options = {"mapper": None, "floor_boundary": {}, "include_latency": DEFAULT_INCLUDE_LATENCY,
                **_mapping(value, "options")}
@@ -486,16 +495,12 @@ def _runtime_options(value, root):
     options["mapper_options"] = {"coverage": "contractions",
                                  **_mapping(options.get("mapper_options", {}), "options.mapper_options")}
     from vlsr.mapping_control import MappingControlError, parse_mapping_rules
-    from vlsr.mappers.timeloop import TimeloopOptions
     from vlsr.mappers.input_evidence import input_policy
     from vlsr.mappers.schedule_search import options_of
 
-    known = {"coverage", "constraints", "attention_split", "reuse_traffic", "fallback",
-             "timeloop_search_budget_file", "input_policy", "schedule_search", "schedule_trials",
-             "coverage_receipt", "ffm_template_limit"}
+    known = mapper_option_names()
     input_policy(options["mapper_options"])
     options_of(options["mapper_options"])
-    known.update(f"timeloop_{field.name}" for field in fields(TimeloopOptions))
     for key in options["mapper_options"]:
         if key not in known:
             raise MappingControlError(f"options.mapper_options.{key} is an unknown field")

@@ -834,7 +834,7 @@ def format_report(rep: Mapping[str, Any]) -> str:
         return "-" if x is None else f"{x * 1e3:.3f}"
 
     def mj(x):
-        return "-" if x is None else f"{x * 1e3:.2f}"
+        return "-" if x is None else f"{round(x * 1e3, 2) + 0.0:.2f}"      # + 0.0: never "-0.00"
 
     def gb(x):
         return "-" if x is None else f"{x / 1e9:.3f}"
@@ -844,7 +844,7 @@ def format_report(rep: Mapping[str, Any]) -> str:
              f"step {ms(s['step_time_s'])} ms, {mj(s['step_energy_j'])} mJ; gap to the floor {ms(s['time_gap_s'])} ms; "
              f"energy floor {mj(s['energy_floor_j'])} mJ",
              "",
-             f"{'level':<14}{'boundary':<34}{'GB/step':>9}{'TB/s':>8}{'pJ/bit':>8}{'t floor ms':>11}"
+             f"{'level':<14}{'boundary':<34}{'GB/step':>9}{'TB/s':>10}{'pJ/bit':>8}{'t floor ms':>11}"
              f"{'t busy ms':>10}{'E floor mJ':>11}{'E actual mJ':>12}  evidence"]
     if rep.get("rack"):
         k = rep["rack"]
@@ -876,7 +876,7 @@ def format_report(rep: Mapping[str, Any]) -> str:
             continue
         bw = "-" if not r["bandwidth_bytes_per_s"] else f"{r['bandwidth_bytes_per_s'] / 1e12:.2f}"
         pj = "-" if r["energy_per_bit_j"] is None else f"{r['energy_per_bit_j'] / _PJ:.3f}"
-        lines.append(f"{r['level']:<14}{r['name'][:33]:<34}{gb(r['bytes_per_step']):>9}{bw:>8}{pj:>8}"
+        lines.append(f"{r['level']:<14}{r['name'][:33]:<34}{gb(r['bytes_per_step']):>9}{bw:>10}{pj:>8}"
                      f"{ms(r['time_floor_s']):>11}{ms(r['actual_time_s']):>10}{mj(r['energy_floor_j']):>11}"
                      f"{mj(r['actual_energy_j']):>12}  {r.get('evidence', r['provenance'])}")
         for h in r.get("media") or ():
@@ -888,12 +888,12 @@ def format_report(rep: Mapping[str, Any]) -> str:
             f"{name} {ms(row['compute_s'])} + network {ms(row['comm_s'])}" for name, row in at_n.items()) if at_n else
             "passes: " + ", ".join(f"{name} {ms(row['time_s'])} ms, {mj(row['dynamic_energy_j'])} mJ dynamic"
                                    for name, row in training["passes"].items())]
-    lines += ["", f"{'compute unit':<14}{'GFLOP':>10}{'TFLOP/s':>9}{'pJ/FLOP':>9}{'t floor ms':>11}{'t busy ms':>10}"
+    lines += ["", f"{'compute unit':<14}{'GFLOP':>10}{'TFLOP/s':>11}{'pJ/FLOP':>9}{'t floor ms':>11}{'t busy ms':>10}"
                   f"{'E floor mJ':>11}{'E actual mJ':>12}  evidence"]
     for c in rep["compute"]:
         pk = "-" if not c["peak_flops_per_s"] else f"{c['peak_flops_per_s'] / 1e12:.2f}"
         pe = "-" if c["energy_per_op_j"] is None else f"{c['energy_per_op_j'] / _PJ:.3f}"
-        lines.append(f"{c['unit']:<14}{c['flops_per_step'] / 1e9:>10.3f}{pk:>9}{pe:>9}{ms(c['time_floor_s']):>11}"
+        lines.append(f"{c['unit']:<14}{c['flops_per_step'] / 1e9:>10.3f}{pk:>11}{pe:>9}{ms(c['time_floor_s']):>11}"
                      f"{ms(c['actual_time_s']):>10}{mj(c['energy_floor_j']):>11}{mj(c['actual_energy_j']):>12}"
                      f"  {c.get('evidence', c['provenance'])}")
     b = rep["background"]

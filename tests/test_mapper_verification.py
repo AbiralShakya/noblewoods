@@ -584,7 +584,7 @@ def test_mapper_verification_cli_reports_rejected_arm(thermal_mapper_inputs, tmp
         (declaring / "sweep.yaml").write_text(yaml.safe_dump(config))
         args = ["sweep", "../declaring/sweep.yaml"]
         result_key = "records"
-    assert cli.main([*args, *verification]) == 0
+    assert cli.main([*args, *verification]) == (0 if primary == "analytic" else 3)     # 3: the design is infeasible
     record, = json.loads((tmp_path / "results" / "check.json").read_text())[result_key]
     assert record["report"]["feasible"] is (primary == "analytic")
     check = record["mapper_check"]
@@ -678,7 +678,7 @@ def test_unavailable_candidate_preserves_primary_rejection(thermal_mapper_inputs
     result = tmp_path / "check.json"
     assert cli.main(["run", "--hw", str(device), "--model", str(table), "--mapper", "calibrated",
                      "--pin", "cls:weight=sram", "--thermal-policy", "reject", "--verify-mapper", "absent_mapper", "1",
-                     "--json-out", str(result)]) == 0
+                     "--json-out", str(result)]) == 3
     record, = json.loads(result.read_text())["results"]
     check = record["mapper_check"]
     assert "absent_mapper is not installed" in check["status"]

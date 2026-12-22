@@ -475,12 +475,11 @@ def model_name(model) -> str:
 
 
 def run_cli(model: str, chip_path: str, batches=None, contexts=None, out: Optional[str] = None, exact: bool = False,
-            anchors=None, no_run: bool = False) -> int:
-    from vlsr.chipspec import ChipSpecError, compile_chip
-    try:
-        chip = compile_chip(chip_path)
-    except ChipSpecError as e:
-        print(str(e)); return 2
+            anchors=None, no_run: bool = False, announce: bool = True) -> int:
+    """``announce=False``: say nothing of the files, which the caller keeps to itself."""
+    from vlsr import strict_json
+    from vlsr.chipspec import compile_chip
+    chip = compile_chip(chip_path)
     model = str(Path(model).expanduser().resolve())
     batches = tuple(batches or DEFAULT_BATCH); contexts = tuple(contexts or DEFAULT_CONTEXT)
     grid_b = tuple(sorted(set(DEFAULT_BATCH) | set(batches))); grid_n = tuple(sorted(set(DEFAULT_CONTEXT) | set(contexts)))
@@ -489,12 +488,13 @@ def run_cli(model: str, chip_path: str, batches=None, contexts=None, out: Option
     if exact:
         rows = [chip.evaluate(model, b, n) for b in batches for n in contexts]
         for r in rows:
-            print(f"b{r['batch']} n{r['context']}: " + (f"{r['tokens_per_s']:.2f} tok/s, {r.get('energy_j_per_token') or float('nan'):.4f} J/token"
+            print(f"b{r['batch']} n{r['context']}: " + (f"{r['tokens_per_s']:.2f} tok/s, "
+                                                         + (f"{r['energy_j_per_token']:.4f} J/token" if r.get("energy_j_per_token") else "no energy")
                                                          if r.get("feasible") else f"infeasible: {str(r.get('error'))[:160]}"))
         from vlsr.node_scaling import provenance_lines
         for line in provenance_lines(next((r["process"] for r in rows if r.get("process")), None)):
             print(line)
-        (outdir / "exact.json").write_text(json.dumps(rows, indent=1, default=str))
+        (outdir / "exact.json").write_text(strict_json.dumps(rows, indent=1))
         return 0
     print(f"chip {chip.name} ({chip.kind}, spec {chip.hash}); anchors cached under {_cache.root()}")
     g = grid(chip, model, grid_b, grid_n, anchors or DEFAULT_ANCHORS, run_missing=not no_run)
@@ -509,9 +509,10 @@ def run_cli(model: str, chip_path: str, batches=None, contexts=None, out: Option
     g2 = {k: v for k, v in g.items() if k != "retimer"}
     for r in g2["anchors"]:
         r.pop("ops", None)
-    (outdir / "card.json").write_text(json.dumps(cd, indent=1, default=str))
+    (outdir / "card.json").write_text(strict_json.dumps(cd, indent=1))
     (outdir / "card.txt").write_text(text)
-    (outdir / "grid.json").write_text(json.dumps(g2, indent=1, default=str))
+    (outdir / "grid.json").write_text(strict_json.dumps(g2, indent=1))
     fig = regime_figure(g, outdir / "regime_map.png", f"{chip.name}: {model_name(model)}")
-    print(f"wrote {outdir}/card.json, grid.json, card.txt" + (f", {fig.name}" if fig else " (matplotlib missing: no figure)"))
+    if announce:
+        print(f"wrote {outdir}/card.json, grid.json, card.txt" + (f", {fig.name}" if fig else " (matplotlib missing: no figure)"))
     return 0

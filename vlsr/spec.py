@@ -1565,12 +1565,27 @@ def _hardware_from_rates(d: Dict[str, Any], *, validate=True, assertions=None) -
 
 
 def load_yaml(path: Union[str, Path]) -> Dict[str, Any]:
-    text = Path(path).read_text()
-    if str(path).endswith(".json"):
-        return json.loads(text)
+    """The content of a YAML or JSON file. ValueError, naming the file and the line, when it cannot be parsed."""
     import yaml  # pyyaml
 
-    return yaml.safe_load(text)
+    try:
+        text = Path(path).read_text(encoding="utf-8")
+        return json.loads(text) if str(path).endswith(".json") else yaml.safe_load(text)
+    except yaml.YAMLError as error:
+        mark = getattr(error, "problem_mark", None)
+        where = f"{path}:{mark.line + 1}:{mark.column + 1}" if mark is not None else str(path)
+        raise ValueError(f"{where}: {getattr(error, 'problem', None) or 'invalid YAML'}") from error
+    except ValueError as error:
+        raise ValueError(f"{path}: {error}") from error
+
+
+def load_mapping_file(path: Union[str, Path]) -> Dict[str, Any]:
+    """``load_yaml`` of a file that must hold a mapping at the top level."""
+    data = load_yaml(path)
+    if not isinstance(data, dict):
+        found = "an empty file" if data is None else f"a {type(data).__name__}"
+        raise ValueError(f"{path}: expected a mapping at the top level, got {found}")
+    return data
 
 
 def load_hardware(path: Union[str, Path]) -> HardwareSpec:

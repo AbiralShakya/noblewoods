@@ -23,7 +23,8 @@ def test_bad_chip_spec_is_a_clear_error(tmp_path, capsys):
     bad = tmp_path / "bad.yaml"
     bad.write_text("chip: x\nbase: design:interposer_25d\ndie: {clock_ghz: 2.0}\n")
     assert main(["run", str(ROOT / "examples/chips/qwen4_35b_a3b_config.json"), str(bad), "--no-run"]) == 2
-    assert "die.clock_ghz" in capsys.readouterr().out
+    out, err = capsys.readouterr()
+    assert "die.clock_ghz" in err and not out
 
 
 def test_run_model_chip_with_a_named_mapper_reads_that_mappers_anchors(tmp_path, monkeypatch, capsys):

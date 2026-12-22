@@ -106,13 +106,13 @@ def energy_groups(by_component: Mapping[str, float], tokens: float) -> List[Tupl
 
 
 def _read(chip) -> Tuple[Optional[dict], Optional[Path]]:
-    from vlsr.spec import load_yaml
+    from vlsr.spec import load_mapping_file
 
     if isinstance(chip, Mapping):
         return dict(chip), None
     p = Path(str(chip)).expanduser()
     if p.suffix in (".yaml", ".yml", ".json") and p.is_file():
-        return dict(load_yaml(p)), p.resolve().parent
+        return load_mapping_file(p), p.resolve().parent
     return None, None
 
 
