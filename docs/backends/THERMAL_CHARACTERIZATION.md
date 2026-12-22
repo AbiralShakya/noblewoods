@@ -1,5 +1,7 @@
 # Temperature-characterized logic and SRAM
 
+> `physical/openram/temperature.py`, named in the SRAM step below, is not part of this repository. The results ship as package data, so a VLSR run does not need it.
+
 A HotSpot fabric package can attach temperature measurements to named compute units and OpenRAM tiers. Each attachment replaces the component's leakage temperature curve and supplies electrical measurements for its operating point. Layout, wiring, capacity, port widths and clock-domain connectivity come from the hardware declaration.
 
 ## Generate the measurements

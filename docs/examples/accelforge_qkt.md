@@ -2,7 +2,7 @@
 
 This example follows one attention score product, S = Q K^T, from the
 Hugging Face model configuration through AccelForge and into the JSON that
-`vlsr design --detail --json-out` writes. Every block below is the
+`vlsr design CONFIG --detail --json-out FILE` writes. Every block below is the
 unedited output of the command in [Reproduce](#reproduce); long records are
 trimmed only where a `[... trimmed ...]` marker says so.
 

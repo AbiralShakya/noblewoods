@@ -145,17 +145,18 @@ a recorded study whose raw data is not in this repository.
 | strategy | reduction | chips | scaling efficiency | J/token |
 |---|---|---:|---:|---:|
 | none | | 1 | 100 % | 0.345 |
-| tensor parallel | ring | 8 | 69 % | 1.83 |
-| tensor parallel | in-switch | 8 | 90 % | 1.42 |
-| tensor parallel | ring | 72 | 8 % | 20.8 |
-| tensor parallel | in-switch | 72 | 28 % | 6.02 |
+| tensor parallel | ring | 8 | 69 % | 1.82 |
+| tensor parallel | in-switch | 8 | 90 % | 1.41 |
+| tensor parallel | ring | 16 | 36 % | 4.49 |
+| tensor parallel | in-switch | 16 | 63 % | 2.56 |
 | expert parallel | ring | 8 | 95 % | 1.34 |
-| expert parallel | ring | 72 | 70 % | 2.40 |
+| expert parallel | ring | 72 | 71 % | 2.38 |
 
 - **Findings**
   - With chips this small, switches and links set J/token, not the chip: about a fourfold increase or
     more at 8 chips.
-  - In-switch reduction matters more as the group grows: 3.5× the ring's throughput at 72 chips.
+  - In-switch reduction (`--algorithm switch`) matters more as the group grows: 1.3× the ring's throughput at 8 chips and
+    1.8× at 16, the most this 16-head model splits over.
   - Expert parallelism scales better because each chip keeps a full batch. Its batch is per chip; the tensor-parallel
     batch is shared by the group.
   - Efficiency is network-only: the one-chip step is assumed to split ideally. Anything beyond a four-GPU board is an

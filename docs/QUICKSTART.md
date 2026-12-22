@@ -75,14 +75,15 @@ step 6.999 ms, 545.71 mJ; gap to the floor 3.341 ms; energy floor 517.02 mJ
 ## 5. Rack: the same model on N chips
 
 ```
-$ vlsr rack examples/chips/qwen4_35b_a3b_config.json examples/chips/nw45_final_fast.yaml --gpus 1,8,72 --batch 16 --context 4096
+$ vlsr rack examples/chips/qwen4_35b_a3b_config.json examples/chips/nw45_final_fast.yaml --gpus 1,8,16 --batch 16 --context 4096
 qwen4_35b_a3b_config on nw45_final_fast: decode, tp, ring, dgx_h100_nvswitch
   N=  1  step   77.460 ms (compute 77.460, comm 0.000)  206.6 tok/s  eff 100.0%      0.07 kW  0.3449 J/tok  2,899,581 tok/s/MW
-  N=  8  step   14.057 ms (compute 9.683, comm 4.375)  1,138.2 tok/s  eff 68.9%      2.08 kW  1.825 J/tok  548,026 tok/s/MW
-  N= 72  step   13.600 ms (compute 1.076, comm 12.524)  1,176.5 tok/s  eff 7.9%     24.47 kW  20.8 J/tok  48,081 tok/s/MW
+  N=  8  step   14.040 ms (compute 9.683, comm 4.358)  1,139.6 tok/s  eff 69.0%      2.08 kW  1.823 J/tok  548,676 tok/s/MW
+  N= 16  step   13.532 ms (compute 4.841, comm 8.691)  1,182.3 tok/s  eff 35.8%      5.31 kW  4.491 J/tok  222,678 tok/s/MW
 ```
 
-(Per-level and assumption lines omitted.) This is one simulator run of the chip with a network model on top. The
+(Per-level and assumption lines omitted.) Tensor parallelism splits the attention heads, so this 16-head model stops at
+16 chips; `--strategy ep` (expert parallel) goes further. This is one simulator run of the chip with a network model on top. The
 network terms are fitted on up to four A100s; larger counts are extrapolations, and the output labels them.
 
 ## 6. Bring your own block

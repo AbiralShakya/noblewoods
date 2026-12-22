@@ -75,7 +75,7 @@
 
 > *"Before you scale a model across 10,000 chips, ask what it costs to move one bit 5 millimeters across one chip."*
 
-This subdocument derives the silicon foundation of `vlsr` (`silicon/tech_45nm.py`, `silicon/analytical.py`, `silicon/spice_gen.py`, `workloads/weight_stats.py`) from ECE 462 first principles and verifies every equation against live `ngspice 47` 45 nm BSIM4 simulations.
+This subdocument derives the silicon foundation of `vlsr` (`silicon/tech_45nm.py`, `silicon/analytical.py`, `silicon/spice_gen.py`, `workloads/weight_stats.py`) from first principles and verifies every equation against live `ngspice 47` 45 nm BSIM4 simulations.
 
 ---
 
@@ -101,12 +101,12 @@ To keep every circuit grounded in real waveforms rather than spreadsheet guesses
 An unrepeated wire of length $L$ has RC delay growing quadratically as $\frac{1}{2} r_w c_w L^2$. Inserting $N_{\text{rep}}$ identical inverters of size $k$ every $\ell = L / N_{\text{rep}}$ gives per-segment Elmore 50% delay:
 $$t_{\text{seg}} = 0.69 \left[ \frac{R_{\text{eff}}}{k}\big((1+\gamma)k C_{\text{in}} + c_w \ell\big) + r_w \ell \left(\frac{1}{2} c_w \ell + k C_{\text{in}}\right) \right]$$
 
-Minimizing total delay $N_{\text{rep}} t_{\text{seg}}$ yields Bakoglu's textbook ECE 462 repeater optimum:
+Minimizing total delay $N_{\text{rep}} t_{\text{seg}}$ yields Bakoglu's textbook repeater optimum:
 $$\ell_{\text{opt}} = \sqrt{\frac{2 R_{\text{eff}} C_{\text{in}} (1+\gamma)}{r_w c_w}}, \qquad k_{\text{opt}} = \sqrt{\frac{R_{\text{eff}} c_w}{r_w C_{\text{in}}}}$$
 
 On `M6` at $1.0\text{ V}$, $\ell_{\text{opt}} \approx 340\,\mu\text{m}$ and $k_{\text{opt}} \approx 38\times$. Notice the **hidden VLSI lesson**: the repeaters themselves add $N_{\text{rep}} k_{\text{opt}} (1+\gamma) C_{\text{in}}$, which is **nearly $45\%$ of total bus capacitance**!
 
-### Analytical vs. Live `ngspice` Verification (`results/day1_summary.json` & `fig1`)
+### Analytical vs. Live `ngspice` Verification
 
 | 2D `M6` Length $L$ ($\mu\text{m}$) | SPICE Delay (ps) | Elmore Analytical (ps) | Delay Err | SPICE Random-Bit $E$ (pJ/b) | Analytical $E$ (pJ/b) | Energy Err |
 | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
@@ -134,7 +134,7 @@ In 3D F2F hybrid bonding (`p = 1.5–15 µm`), vertical distance is fixed ($\sim
 * **$p = 40\,\mu\text{m}$ microbump:** `49.63 ps` delay, **`0.0301 pJ/random bit`** (`7.0×` higher energy due to pad/bump/ESD capacitance).
 
 ### Proving the Signaling Inversion in Transistor SPICE (`fig6`)
-In ECE 462 Lecture 12, reduced-swing buses cut wire energy from $C_w V_{\text{DD}}^2$ to $C_w V_{\text{DD}} V_{\text{swing}}$. To test where this actually wins or loses, we built a transistor-level **0–250 mV NMOS pull-up driver + clocked PMOS-input StrongARM sense-amplifier latch** (`gen_low_swing_sa_link_cir`) in `ngspice`:
+In the textbook account, reduced-swing buses cut wire energy from $C_w V_{\text{DD}}^2$ to $C_w V_{\text{DD}} V_{\text{swing}}$. To test where this actually wins or loses, we built a transistor-level **0–250 mV NMOS pull-up driver + clocked PMOS-input StrongARM sense-amplifier latch** (`gen_low_swing_sa_link_cir`) in `ngspice`:
 * **On a `5.0 mm` 2D `M6` wire:** Full-swing repeated CMOS burns **`2.662 pJ/cycle`**. The `250 mV` StrongARM link drops measured SPICE cycle energy **`11.5×` to `0.232 pJ/cycle`** (albeit slower unrepeated latency: `1801.6 ps` vs. `322.2 ps`).
 * **On a `4.0 µm` 3D hybrid bond:** The StrongARM latch + `4×` clock buffer has an irreducible **`~32 fJ/cycle` fixed strobe/precharge floor** that burns every clock cycle regardless of data activity. Measured SPICE cycle energy is **`0.0338 pJ/cycle`**, which is **`2.0×` worse in cycle energy** (`~8×` worse for random $\alpha_{01}=0.25$ data!) and **`5.5×` slower (`147.5 ps` vs. `26.7 ps`)** than a plain full-swing inverter!
 

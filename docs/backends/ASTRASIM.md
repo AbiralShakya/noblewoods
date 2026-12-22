@@ -1,5 +1,8 @@
 # Collective backend: ASTRA-sim 2.0 and alpha-beta (`vlsr/backends/astrasim.py`)
 
+> This page records how the tables were made. The scripts it names under `validation/astrasim/` and
+> `third_party/astrasim/` are not part of this repository. The results ship as package data, so a VLSR run does not need them.
+
 Slot: **collective**. Given a collective, its size, the NPU count, the topology and the
 link parameters, return the collective's time, labelled with the model that produced it,
 plus the bytes each rank injects and the links each byte crosses, which the evaluator turns

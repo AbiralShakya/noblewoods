@@ -1,5 +1,8 @@
 # Offline DRAM comparison: Ramulator 2.1 (+ Ayna, DRAMPower)
 
+> This page records how the tables were made. The scripts it names under `physical/ramulator/`,
+> `validation/memory/` and `third_party/ramulator/` are not part of this repository. The results ship as package data, so a VLSR run does not need them.
+
 The Ramulator utilities reproduce offline experiments at their recorded device and simulator settings.
 For design evaluation, the `fields` backend uses declared memory organization, command timing, and
 separately stated energy. A design selects a qualified device profile or receives conditional timing

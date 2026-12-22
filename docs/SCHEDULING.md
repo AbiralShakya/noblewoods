@@ -2,18 +2,16 @@
 
 This page explains what the scheduler in VLSR does. Everything here
 comes from reading the code: each rule names the function that applies it.
-Every number and figure is produced by one command:
+Every number and figure comes from evaluating each configuration below with
+the unchanged evaluator and default options:
 
 ```bash
-python scripts/scheduling_report.py
+vlsr design examples/design/hbm_decode.yaml --detail --json-out hbm_decode.json
 ```
 
-The command evaluates each configuration below with
-`vlsr design CONFIG --detail --json-out`, using the unchanged evaluator
-and default options. It then lays the evaluated times out on resource lanes
-with `vlsr.timeline`. It rewrites the figures in
-`docs/figures/scheduling/` and the tables between the `generated` markers on
-this page. Nothing on this page was typed by hand.
+The evaluated times are laid out on resource lanes with `vlsr.timeline`. The
+script that draws the figures in `docs/figures/scheduling/` and fills the
+tables between the `generated` markers is not part of this repository.
 
 <!-- generated:configurations -->
 | Configuration | File | What it shows |
@@ -453,9 +451,8 @@ thermal policy are solved again.
 
 ## Reading a timeline
 
-`python scripts/export_timeline.py CONFIG.yaml --out STEM` (or a saved `--detail`
-JSON) writes `STEM.json` and `STEM.png`; the lanes come from `vlsr.timeline`. It adds no time of its own: every
-start and duration comes from the report. The exporter rebuilds each kernel's
+The lanes come from `vlsr.timeline`, which reads a `--detail` report. It adds no time of its own: every
+start and duration comes from the report. It rebuilds each kernel's
 `time_s` from its `terms_s` using the rules of Section 1, and places each term
 on its resource lane:
 

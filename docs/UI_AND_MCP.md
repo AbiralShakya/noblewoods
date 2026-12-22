@@ -221,10 +221,10 @@ The `Dockerfile` has two targets:
 | `full` | everything in `hosted`, plus HotSpot 7.0 built from `third_party/hotspot/` and the MCP server | local use with full thermal verification |
 
 ```bash
-docker build --target full -t vlsr .
-docker run --rm -p 8000:8000 vlsr                                  # workbench
-docker run --rm -v "$PWD:/work" -w /work vlsr design my_chip.yaml  # any vlsr command
-docker run --rm vlsr doctor
+docker build --target full -t vlsr:full .
+docker run --rm -p 8000:8000 vlsr:full                                  # workbench
+docker run --rm -v "$PWD:/work" -w /work vlsr:full design my_chip.yaml  # any vlsr command
+docker run --rm vlsr:full doctor
 ```
 
 `docker compose up --build` runs the `full` image on port 8000 with a volume for saved presets;

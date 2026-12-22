@@ -1,12 +1,12 @@
-# The ECE 462 final design's chip spec on FreePDK45 + NanGate45 (process: freepdk45, the default).
-# Not carried from the study's local scripts: the 16-row weight broadcast and accumulator, the exp unit and the
-# vector-bank replication (study-only patches), so tokens/s here are not the report's 247.6.
+# The nw45_final design's chip spec on FreePDK45 + NanGate45 (process: freepdk45, the default).
+# Not carried from examples/chips/nw45_final.yaml: the 16-row weight broadcast and accumulator, the exp unit and the
+# vector-bank replication, so tokens/s here are lower than that chip spec's.
 # Run: vlsr design examples/process_packs/final_45nm.yaml --offline
 hardware:
   format: vlsr.fabric/1
   name: final_45nm
   classification: exploratory
-  source: 'The ECE 462 final design (report Sec. I): the interposer_25d reference die with two HBM4 stacks, a 7.25 mm controller
+  source: 'The nw45_final design: the interposer_25d reference die with two HBM4 stacks, a 7.25 mm controller
     route, routed pipelined dividers and port converters.'
   timing_pipeline: compact
   logic:
