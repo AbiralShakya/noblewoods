@@ -239,9 +239,32 @@ compute:
       rotate: 51.901718873128445
       convert: 103.80343774625689
       compare: 25.950859436564222
+      int_add: 25.950859436564222
+      int_sub: 25.950859436564222
+      int_compare: 25.950859436564222
+      int_min: 25.950859436564222
+      int_max: 25.950859436564222
+      int_and: 25.950859436564222
+      int_shift_left: 25.950859436564222
+      int_mul: 25.950859436564222
+      int_to_float: 103.80343774625689
     launch_overhead_us: null   # REQUIRED-UNKNOWN: NVIDIA publishes no A100 kernel-launch overhead
     source: "S4 §16.7.1 and Table 4 (CUDA C++ Programming Guide 12.6, compute capability 8.0); S9 Table 5 (FP32 min/max, conversions); S13 pp.2-3 (device SM count and core clock)"
     evidence:
+      energy_pj_per_vector_op.int_*:
+        kind: derived
+        estimate: true
+        source:
+          document: https://docs.nvidia.com/cuda/archive/12.6.0/cuda-c-programming-guide/index.html#arithmetic-instructions
+          location: "§16.7.1, Table 4, CC 8.0, 32-bit integer add, multiply, shift, compare and bitwise AND; type conversions"
+        inputs:
+          - "108 SMs and 1410 MHz (1.41e9 clocks/s) peak GPU clock, NVIDIA SPEC ACCEL disclosure pp.2–3, https://www.spec.org/accel2023/results/res2023q4/accel2023-20231027-00004.pdf#page=2"
+          - "64 results per SM per clock for the 32-bit integer classes and 16 for int32 to FP32 (this unit's vector_rates)"
+        scope: >-
+          Estimate on the basis of the floating-point classes below: vector-pipe power of 252.915 W
+          (12.97 pJ/FLOP × 19.5e12 FLOP/s) at each class's peak issue rate.
+          1e12 * 252.915 / (108 * 1.41e9 * 64) = 25.95085944 pJ/result and
+          1e12 * 252.915 / (108 * 1.41e9 * 16) = 103.8034377 pJ/result. Integer power was not measured.
       energy_pj_per_vector_op.rotate:
         kind: derived
         estimate: true

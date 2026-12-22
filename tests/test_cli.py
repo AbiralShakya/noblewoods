@@ -36,16 +36,13 @@ def cli(*args):
 
 V5E_HBM_SERVICE = {"memory.hbm.stream_efficiency": 0.5, "memory.hbm.random_access_efficiency": 0.25}
 V5E_SERVICE_CLI = tuple(arg for key, value in V5E_HBM_SERVICE.items() for arg in ("--set", f"{key}={value}"))
-# NVIDIA does not publish the L2 storage held by in-flight HBM transfers, so the bare H100 preset is refused
-# until a reservation is stated. The command line states it with --set, which records an asserted input.
-# The H100 indexed-read service is also unpublished, so H100 runs use the op table without its embedding gathers.
+# The H100 preset estimates the L2 storage held by in-flight HBM transfers; --set replaces it.
+# Its delivered intake of 2,048-byte rows is unpublished, so H100 runs use the op table without its embedding gathers.
 H100_STAGING_CLI = ("--set", "memory.hbm.staging_buffer_bytes.l2=4KiB")
 # NVIDIA's disclosures describe the installed HBM3 stack. A design with another HBM stack drops them, and
 # those inputs are then unknown for that design.
 H100_HBM_SCOPED_DISCLOSURES = (
-    "memory.hbm.staging_buffer_bytes.l2",
-    "memory.hbm.random_access_efficiency", "memory.hbm.indexed_read_issue_ns",
-    "memory.hbm.controller_pipeline", "memory.hbm.indexed_consumer_intake")
+    "memory.hbm.indexed_read_issue_ns", "memory.hbm.controller_pipeline", "memory.hbm.indexed_consumer_intake")
 
 
 class TestCLI(unittest.TestCase):
@@ -91,15 +88,17 @@ class TestCLI(unittest.TestCase):
             self.assertIn("git", data["provenance"])
             self.assertTrue(data["provenance"]["hardware_sources"][load_preset(hw).name])
             if h100:
-                staging = rep["asserted"]["memory.hbm.staging_buffer_bytes.l2"]
-                self.assertEqual(staging["value"], 4096)
-                self.assertIn("unpublished", staging["source"])
+                self.assertEqual(data["overrides"], {"memory.hbm.staging_buffer_bytes.l2": "4KiB"})
+                self.assertGreater(rep["tokens_per_j"], 0)
 
-    def test_bare_h100_names_its_unpublished_staging_reservation(self):
-        rc, text = cli("run", "--hw", "nvidia_h100_sxm", "--model", str(self.dense_optable), "--no-json",
+    def test_bare_h100_names_its_unpublished_row_intake(self):
+        rc, text = cli("run", "--hw", "nvidia_h100_sxm", "--model", str(self.optable), "--no-json",
                        "--mapper", "analytic")
         self.assertEqual(rc, 2)
-        self.assertIn("memory.hbm.staging_buffer_bytes.l2", text)
+        self.assertIn("missing random-read parameters: indexed_consumer_intake", text)
+        rc, text = cli("run", "--hw", "nvidia_h100_sxm", "--model", str(self.dense_optable), "--no-json",
+                       "--mapper", "analytic")
+        self.assertEqual(rc, 0, text)
 
     def test_run_with_overrides_and_sensitivity(self):
         out = self.d / "s.json"
@@ -187,7 +186,8 @@ class TestCLI(unittest.TestCase):
         # Without L2 and with another HBM stack, NVIDIA's disclosures for those records no longer apply.
         dropped = {"unpublished": dict.fromkeys(H100_HBM_SCOPED_DISCLOSURES)}
         hw = load_hw("nvidia_h100_sxm", patch={**dropped, "memory": [
-            {"name": "l2", "_delete": True}, {"name": "hbm", "capacity": "40GB", "staged_through": []}]})
+            {"name": "l2", "_delete": True}, {"name": "hbm", "capacity": "40GB", "staged_through": [],
+                                              "staging_buffer_bytes": None}]})
         self.assertEqual([m.name for m in hw.memory], ["rf", "smem", "hbm"])
         self.assertEqual(hw.memory[2].capacity_bytes, 40e9)
         self.assertEqual(hw.memory[2].bandwidth_bytes_per_s, 3.35e12)

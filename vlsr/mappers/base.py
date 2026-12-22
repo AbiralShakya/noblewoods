@@ -582,6 +582,25 @@ def indexed_read_transactions(level: MemoryLevel, gathers) -> float:
     return sum(extent / row * math.ceil(row / granule) for row, extent in gathers)
 
 
+def addressed_read_granules(op: Op, name: str, granule: float) -> Optional[int]:
+    """Granules touched by reads whose ``ordered_spans`` state every address; None when unstated.
+
+    The allocation starts on a granule boundary, as a packed indexed table does.
+    """
+    spans = [span for span in op.ordered_spans if span.tensor == name and span.direction == "read"]
+    if not spans or not float(granule).is_integer():
+        return None
+    g, total = int(granule), 0
+    for span in spans:
+        # The alignment of successive spans repeats with this period.
+        period = min(span.count, g // math.gcd(span.stride_bytes, g))
+        whole, rest = divmod(span.count, period)
+        for i in range(period):
+            start = (span.offset_bytes + i * span.stride_bytes) % g
+            total += -(-(start + span.size_bytes) // g) * (whole + (i < rest))
+    return total
+
+
 def indexed_read_issue_seconds(level: MemoryLevel, commands: float) -> float:
     return commands * level.indexed_read_issue_ns * 1e-9
 
@@ -623,7 +642,7 @@ def declared_traffic(op: Op, home_levels: Mapping[str, MemoryLevel],
         r, rnd = a.read_bytes, False
         long_rows = lvl.random_row_max_bytes is not None and op.gather_row_bytes > lvl.random_row_max_bytes
         if gather and r > 0 and not a.tensor.address_index and not long_rows:
-            row = op.gather_row_bytes
+            row, useful = op.gather_row_bytes, r
             missing = _missing_indexed_service(hw, lvl, row)
             if missing:
                 raise GatherMemoryCharacterizationError(
@@ -638,13 +657,17 @@ def declared_traffic(op: Op, home_levels: Mapping[str, MemoryLevel],
             else:
                 g = lvl.access_granularity_bytes
                 if lvl.indexed_read_issue_ns is not None:
-                    if row % g and g % row:
+                    addressed = addressed_read_granules(op, a.tensor.name, g)
+                    if addressed is None and row % g and g % row:
                         raise GatherMemoryCharacterizationError(
                             f"gather {op.name!r} at {lvl.name!r}: a packed {row:g}-byte row can cross "
                             f"{g:g}-byte granule boundaries; indexed row addresses are required",
                             memory_completion=gather_memory_completion(hw, lvl, row, ("indexed row addresses",))
                             if hw is not None else None)
-                    r = indexed_read_transactions(lvl, ((op.gather_row_bytes, r),)) * g
+                    if addressed is not None:
+                        # Known addresses fix the count, so the traffic is that many whole granules.
+                        row, useful = g, addressed * g
+                    r = indexed_read_transactions(lvl, ((row, useful),)) * g
                 elif g > 0:
                     r = r * (math.ceil(op.gather_row_bytes / g) * g) / op.gather_row_bytes
             rnd = True
@@ -652,7 +675,7 @@ def declared_traffic(op: Op, home_levels: Mapping[str, MemoryLevel],
             a.tensor.name, LevelTraffic(random=rnd, row_bytes=float(op.gather_row_bytes) if rnd else None))
         slot.read_bytes += r
         if rnd and (lvl.dram_timing or lvl.indexed_read_issue_ns is not None):
-            slot.gather_reads += ((op.gather_row_bytes, a.read_bytes),)
+            slot.gather_reads += ((row, useful),)
         slot.write_bytes += a.write_bytes
         slot.random = slot.random or rnd
     return out

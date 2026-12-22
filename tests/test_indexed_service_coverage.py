@@ -39,12 +39,10 @@ def test_installed_hbm_row_disclosures(preset, row_bytes):
     granule = "memory.hbm.access_granularity_bytes"
     # TPU v4 publishes its 512 B tensor-DMA word and states estimated HBM command spacing and
     # controller staging; its delivered indexed intake stays undisclosed.
-    if preset == "google_tpu_v4":
+    # H100 SXM states the 32-byte L2 sector and an estimated random-read rate, and discloses the same intake.
+    if preset in {"google_tpu_v4", "nvidia_h100_sxm"}:
         assert not {granule, *required} & set(completion["missing"])
         required = {"memory.hbm.indexed_consumer_intake"}
-    elif preset == "nvidia_h100_sxm":
-        # H100 SXM states the 32-byte L2 sector as its HBM3 request granule.
-        assert granule not in completion["missing"]
     else:
         required.add(granule)
     assert required <= set(completion["missing"])
@@ -95,18 +93,23 @@ def test_indexed_alternatives_without_matching_disclosure():
     assert "unpublished" not in completion
 
 
-def test_staging_reservation_assertion_applies_only_to_the_declared_receiving_tier():
+def test_staging_reservation_assertion_replaces_the_estimate_of_its_receiving_tier():
     from vlsr.unpublished import unavailable
 
     preset = "nvidia_h100_sxm"
     reservation = "memory.hbm.staging_buffer_bytes.l2"
     assertion = {"value": "4KiB", "source": "Test transfer buffer", "scope": "memory.hbm"}
-    assert reservation in unavailable(load_hw(preset))
+    bare = load_hw(preset)
+    # Fills in flight at the rated bandwidth over the measured 353 ns HBM load latency (Little's law).
+    estimate = 3.35e12 * 353e-9
+    assert next(level for level in bare.memory if level.name == "hbm").staging_buffer_bytes == {
+        "l2": pytest.approx(estimate)}
+    assert reservation not in bare.meta["unpublished_inputs"]
     hw = load_hw(preset, patch={"asserted": {reservation: assertion}})
     hbm = next(level for level in hw.memory if level.name == "hbm")
     assert hbm.staging_buffer_bytes == {"l2": 4096}
     assert hw.meta["asserted_inputs"][reservation]["value"] == 4096
-    assert hw.meta["unpublished_inputs"][reservation]["status"] == "overridden"
+    assert hw.meta["asserted_inputs"][reservation]["derived_value"] == pytest.approx(estimate)
     assert reservation not in unavailable(hw)
     assert "memory.hbm.indexed_consumer_intake" in unavailable(hw)
     with pytest.raises(ValueError, match="staging_buffer_bytes.smem"):

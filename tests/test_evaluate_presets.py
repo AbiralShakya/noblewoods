@@ -32,13 +32,11 @@ TPU_TEST_HBM_EFFICIENCIES = {
 
 
 def assert_h100_declared_gaps(case, hw):
-    """The bare H100 preset refuses a decoder and names the inputs NVIDIA does not publish."""
-    with case.assertRaisesRegex(EvaluationError, r"memory\.hbm\.staging_buffer_bytes\.l2"):
-        evaluate(hw, tiny_decoder(layers=1), mapper="analytic")
+    """The bare H100 preset refuses a decoder with 2,048-byte embedding rows and names the undisclosed input."""
     with case.assertRaises(GatherMemoryCharacterizationError) as refused:
-        evaluate(h100_test_hw(), tiny_decoder(layers=1), mapper="analytic")
+        evaluate(hw, tiny_decoder(layers=1), mapper="analytic")
     missing = refused.exception.memory_completion["missing"]
-    case.assertIn("memory.hbm.random_access_efficiency", missing)
+    case.assertIn("memory.hbm.indexed_consumer_intake", missing)
     case.assertTrue(set(missing) <= set(refused.exception.memory_completion["unpublished"]))
 
 
@@ -68,8 +66,8 @@ class TestPresets(unittest.TestCase):
                 assert_h100_declared_gaps(self, hw)
                 r = evaluate(h100_test_hw(), without_gathers(tiny_decoder(layers=2)), mapper="analytic")
                 self.assertGreater(r.tokens_per_s, 0)
-                self.assertIn("memory.rf.energy_pj_per_bit", r.metric_coverage["step_energy"])
-                self.assertIsNone(r.to_dict()["tokens_per_j"])
+                self.assertEqual(r.metric_coverage["step_energy"], [])
+                self.assertGreater(r.to_dict()["tokens_per_j"], 0)
 
     @unittest.skipIf(TILE_SKIP, TILE_SKIP or "")
     def test_all_presets_load_and_every_object_has_a_source(self):

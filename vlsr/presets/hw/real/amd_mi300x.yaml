@@ -269,6 +269,16 @@ compute:
       exp: 97.758250
       rotate: 24.439563
       rsqrt: 97.758250
+      # 32-bit integer classes at the same energy per issue slot: 12.219781 × 128 / 64, and × 128 / 16 for int_mul.
+      int_add: 24.439563
+      int_sub: 24.439563
+      int_compare: 24.439563
+      int_min: 24.439563
+      int_max: 24.439563
+      int_and: 24.439563
+      int_shift_left: 24.439563
+      int_to_float: 24.439563
+      int_mul: 97.758250
     executes: [vector, gather]
     energy_pj_per_flop: 6.10989
     evidence:

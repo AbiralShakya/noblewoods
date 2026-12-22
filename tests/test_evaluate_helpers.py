@@ -170,9 +170,8 @@ TILE_THERMAL: Dict[str, Any] = {} if HOTSPOT else {"backends": {"thermal": "w_pe
 TILE_THERMAL_CLI: List[str] = [] if HOTSPOT else ["--backend", "thermal=w_per_mm2"]
 
 
-# The H100 preset declares its L2 staging reservation unpublished, so an evaluation of the
-# bare preset is refused and names memory.hbm.staging_buffer_bytes.l2. Tests of other behaviour
-# assert a reservation through the general asserted-input mechanism.
+# The H100 preset estimates its L2 staging reservation. Tests that fix one state it through the
+# general asserted-input mechanism.
 H100_TEST_STAGING: Dict[str, Any] = {"asserted": {"memory.hbm.staging_buffer_bytes.l2": {
     "value": "4KiB", "source": "Test fixture: asserted L2 transfer buffer", "scope": "memory.hbm"}}}
 

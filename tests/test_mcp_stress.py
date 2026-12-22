@@ -239,7 +239,7 @@ def test_an_infeasible_design_says_which_limit_it_hit(text, category, says):
 
 
 def test_a_preset_without_the_needed_figure_is_unavailable_not_infeasible():
-    text = edited(B200, hardware__extends="nvidia_h100_sxm")
+    text = edited(B200, hardware__extends="google_tpu_v5e")
     for tool in ("vlsr_design", "vlsr_roofline"):
         answer = checked(getattr(mcp_server, tool)(text))
         assert answer["ok"] is True and answer["feasible"] is None and answer["status"] == "unavailable"

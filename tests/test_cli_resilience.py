@@ -254,8 +254,9 @@ def test_roofline_json_keeps_its_report_and_types_its_refusals(ask, empty_direct
 def test_run_json_writes_only_where_it_is_told(ask, tmp_path, empty_directory, capsys):
     from test_evaluate_helpers import tiny_decoder, without_gathers
     from vlsr.run import save_workload
-    table = tmp_path / "tiny.json"
+    table, indexed = tmp_path / "tiny.json", tmp_path / "indexed.json"
     save_workload(without_gathers(tiny_decoder(layers=1)), table)
+    save_workload(tiny_decoder(layers=1), indexed)
     args = ("run", "--hw", "nvidia_h100_sxm", "--model", str(table), "--mapper", "analytic")
     stated = ("--set", "memory.hbm.staging_buffer_bytes.l2=4KiB")
     code, answer = ask(*args, *stated)
@@ -265,8 +266,8 @@ def test_run_json_writes_only_where_it_is_told(ask, tmp_path, empty_directory, c
     out = tmp_path / "out.json"
     assert ask(*args, *stated, "--json-out", str(out))[1]["results"] == json.loads(out.read_text())["results"]
     # An input the preset does not publish is not a physical limit.
-    code, answer = ask(*args)
-    assert (code, answer["status"]) == (2, "error") and "staging_buffer_bytes.l2" in answer["refusal_reason"]
+    code, answer = ask(*(str(indexed) if arg == str(table) else arg for arg in args))
+    assert (code, answer["status"]) == (2, "error") and "indexed_consumer_intake" in answer["refusal_reason"]
     # Without --json the default file is written as before.
     assert main([*args, *stated]) == 0 and "wrote results/run_" in capsys.readouterr().out
     assert len(list(empty_directory.glob("results/run_*.json"))) == 1
