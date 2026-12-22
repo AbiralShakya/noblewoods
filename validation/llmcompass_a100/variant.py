@@ -3,7 +3,7 @@ interconnect per-step latency, per-op kernel counts). usage from python: write(p
 import re
 from pathlib import Path
 import os
-BASE = Path(os.environ.get("A100_BASE", str(Path.home() / "vlsr-report/nw_release/vlsr/presets/hw/real/nvidia_a100_sxm4_80gb.yaml")))
+BASE = Path(os.environ.get("A100_BASE", Path(__file__).resolve().parents[2] / "vlsr/presets/hw/real/nvidia_a100_sxm4_80gb.yaml"))
 
 def write(path, c_t, c_v, eff, L, counts, note):
     s = BASE.read_text()

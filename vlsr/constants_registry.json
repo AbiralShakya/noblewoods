@@ -52,7 +52,7 @@
    "status_before_memory_audit": "measured-only",
    "memory_audit": {
     "evidence": "0.25 pJ/bit: plausible as interposer wire energy; low if meant to cover the host PHY (0.29 pJ/bit Samsung 4 nm HBM3 PHY, JSSC 2023; 0.5 pJ/bit Intel 4, VLSID 2025); may double-count the DRAM-side driver already inside the read current.",
-    "sources": "~/vlsr-report/trust/memory/sources.md",
+    "sources": "trust/memory/sources.md",
     "date": "2026-12-17"
    }
   },
@@ -73,7 +73,7 @@
    "status_before_memory_audit": "asserted",
    "memory_audit": {
     "evidence": "Read 2.62 / write 1.70 pJ/bit reproduce Ayna's HBM3E static-data (all-zeros) currents exactly; H200 measurements show random data adds ~0.7-0.8 pJ/bit and total reads cost 7.05 pJ/bit (5.1-5.9 active); Ayna projects HBM4 at 6.24-6.73 pJ/bit. Low by about 2x for real data (trust/memory/sources.md).",
-    "sources": "~/vlsr-report/trust/memory/sources.md",
+    "sources": "trust/memory/sources.md",
     "date": "2026-12-17"
    }
   },
@@ -95,7 +95,7 @@
    "status_before_memory_audit": "asserted",
    "memory_audit": {
     "evidence": "9.93 W/stack standby = 141 mA x 1.1 V x 64 pseudo-channels (Ayna HBM3E IDD2N scaled); measured H200 memory idle 5.8-7.7 W/stack incl. refresh; Ayna HBM4 projections 5.9-11.8 W/stack. Plausible, mid-to-high; charged with no power-down or self-refresh unless logic.memory_power_states is on. Refresh 0.87 W/stack plausible at HBM4 tRFC 450-490 ns. No public IDD2P/IDD6 for HBM3/3E/4.",
-    "sources": "~/vlsr-report/trust/memory/sources.md",
+    "sources": "trust/memory/sources.md",
     "date": "2026-12-17"
    }
   },
@@ -116,7 +116,7 @@
    "status_before_memory_audit": "asserted",
    "memory_audit": {
     "evidence": "No public controller dynamic energy per access; unverified.",
-    "sources": "~/vlsr-report/trust/memory/sources.md",
+    "sources": "trust/memory/sources.md",
     "date": "2026-12-17"
    }
   },
@@ -137,7 +137,7 @@
    "status_before_memory_audit": "asserted",
    "memory_audit": {
     "evidence": "1.55 W/stack controller standby cannot be checked: Synopsys/Cadence/Rambus publish no PHY or controller power; bound ~1-2.5 W idle (20-30 % of PHY power at full bandwidth). Order of magnitude plausible.",
-    "sources": "~/vlsr-report/trust/memory/sources.md",
+    "sources": "trust/memory/sources.md",
     "date": "2026-12-17"
    }
   },

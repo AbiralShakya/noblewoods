@@ -1,5 +1,4 @@
-"""(Copy of ~/vlsr-report/numerics/rules.py, Dec 17 2026; the simulator does not depend on the report.)
-Static numerics rules for the die's datapath, as plain functions the simulator can call.
+"""Static numerics rules for the die's datapath, as plain functions the simulator can call.
 Each returns (ok: bool, margin, detail). Margins: bits for widths, dB for SNRs. Derivations and checks: RESULTS.md (B1-B6).
 
 State-precision rules implement PUBLISHED thresholds; our layer-0 measurement is only a check of them:

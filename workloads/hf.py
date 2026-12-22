@@ -34,6 +34,8 @@ but not modelled (e.g. a variable-loop Inkling) raise ``NotImplementedError``.
 
 from __future__ import annotations
 
+import contextlib
+import contextvars
 import hashlib
 from http import HTTPStatus
 import json
@@ -49,7 +51,7 @@ import warnings
 from dataclasses import dataclass, field
 from http.client import HTTPException
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Mapping, NamedTuple, Optional, Sequence, Set, Tuple, Union
+from typing import Any, Dict, Iterable, Iterator, List, Mapping, NamedTuple, Optional, Sequence, Set, Tuple, Union
 
 from workloads.hub import (HUB_HOST, HubAccessError, HubError, HubNotFoundError, HubReference, HubReferenceError,
                            HubResponseError, hub_error, is_hub_repo_id, looks_like_url, parse_hub_reference)
@@ -1943,9 +1945,22 @@ class HubUnreachable(urllib.error.URLError):
         return str(self.reason)
 
 
+_OFFLINE: contextvars.ContextVar[bool] = contextvars.ContextVar("vlsr_hub_offline", default=False)
+
+
+@contextlib.contextmanager
+def offline_scope(offline: bool = True) -> Iterator[None]:
+    """Forbid Hub requests in a block of code, as HF_HUB_OFFLINE=1 does for the process; False changes nothing."""
+    token = _OFFLINE.set(offline or _OFFLINE.get())
+    try:
+        yield
+    finally:
+        _OFFLINE.reset(token)
+
+
 def hub_offline() -> bool:
-    """Hugging Face's own switch: HF_HUB_OFFLINE=1 forbids every Hub request."""
-    return os.environ.get("HF_HUB_OFFLINE", "").strip().lower() in {"1", "true", "yes", "on"}
+    """Hugging Face's own switch: HF_HUB_OFFLINE=1 (or :func:`offline_scope`) forbids every Hub request."""
+    return _OFFLINE.get() or os.environ.get("HF_HUB_OFFLINE", "").strip().lower() in {"1", "true", "yes", "on"}
 
 
 def _own_cache(repo_id: str) -> Path:

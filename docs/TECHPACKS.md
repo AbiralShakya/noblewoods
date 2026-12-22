@@ -13,8 +13,9 @@ data/techpacks/asap7.yaml        ASAP7 predictive 7 nm: routed compute, SRAM col
 - In a design: `hardware.process: asap7` (a pack name or a path to your own pack YAML), with the compute die's
   `node: asap7`. A die's node alone selects no pack, so a node without SRAM characterization is still refused
   rather than silently carrying 45 nm macros.
-- In Python: `nw.run(model, chip, process="asap7")` (also sets the compute dies' node), or
-  `with vlsr.techpack.use("my_pack.yaml"): ...` around any evaluator call.
+- In Python: `vlsr.run(model, chip, process="asap7")` (also sets the compute dies' node), or
+  `with vlsr.techpack.use("my_pack.yaml"): ...` around any evaluator call. `process=` is for chips built from VLSR's
+  circuits: a vendor preset refuses it, and a chip spec takes only packs of its own node.
 - The default pack changes nothing: the 45 nm reference design compiles and evaluates to the same bytes as before packs
   existed (`tests/test_techpack_golden.py`).
 

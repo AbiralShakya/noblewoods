@@ -6,6 +6,18 @@
 per-op ledgers. It never runs the evaluator and has no learned or LLM component. The ledgers are not in this repository,
 so the solvers below cannot run from a fresh checkout; this page documents the method.
 
+**Ledger folder.** `VLSR_PPA_LEDGERS` names the folder that holds the ledgers, read when `vlsr.ppa_optimizer` is first
+imported. Its default is `data/ppa_ledgers` in the checkout. The optimizer reads these files from it, for batch
+`B` = 1 and 16:
+
+```
+dossier/data/mbu_ops_pf_b{B}.json                   per-op times, terms, energy and bytes of the base design
+qwen4_circuits/data/vclass_prof_eng_b{B}.json       vector class cycles per kernel (divide and cast shares)
+```
+
+Without them every solver raises `LedgersUnavailable` (a `FileNotFoundError`) that names the missing file, and the
+design card reports its optimum as not computed.
+
 * **Model.** Each op of a stored run is re-timed by its own rule (max of its terms, or array phase then vector phase
   for fused kernels, plus a fixed residual so the base reproduces exactly), with each unit's term scaled by its count:
   arrays, vector lanes (x128), state-engine lanes, pipelined dividers, operand converters, the shielded low-swing bus

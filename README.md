@@ -111,8 +111,13 @@ import vlsr
 card = vlsr.run("Qwen/Qwen3-8B", "nvidia_a100_sxm4_80gb", batch=16, context=4096)
 print(card)                   # tokens/s, J/token, power, energy split, what sets the step time
 card.limits[:3]               # [(component, seconds per step), ...], largest first
+card.feasible                 # False when the point cannot run; card.infeasible says why
+card.to_dict()                # plain values for json.dumps
 card.result                   # the full report, the same JSON as --json-out
 ```
+
+Bundled names need no network: `vlsr.run("muse_glimmer_30b", "nw45_final_fast")`. `vlsr.list_models()`,
+`vlsr.list_chips()` and `vlsr.list_presets()` list them.
 
 ## What you get
 

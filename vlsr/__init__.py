@@ -1,13 +1,33 @@
-"""Configurable accelerator, memory fabric, and inference workload evaluation."""
+"""Configurable accelerator, memory fabric, and inference workload evaluation.
+
+    import vlsr
+
+    card = vlsr.run("qwen3_8b", "nw45_final_fast", batch=1, context=4096)
+    print(card)                         # tokens/s, J/token, power, energy split, what sets the step time
+    card.feasible, card.infeasible      # whether the point runs, and why not
+    card.to_dict()                      # plain values for json.dumps
+
+``vlsr.list_models()``, ``vlsr.list_chips()`` and ``vlsr.list_presets()`` name what ships with the package. Importing
+vlsr loads no simulator, plotting or numerical library; the first :func:`run` does.
+"""
 
 from vlsr.ir import Access, Op, Parallelism, Precision, Scenario, Tensor, Workload
-from vlsr.presets import list_presets, load_preset
+from vlsr.presets import load_preset
 from vlsr.spec import HardwareSpec, hardware_from_dict, load_hardware
-from vlsr.api import Card, run
+from vlsr.api import Card, list_chips, list_models, list_presets, run
 from vlsr.techpack import load_techpack, pack_names
 
 __all__ = [
     "Access", "Op", "Parallelism", "Precision", "Scenario", "Tensor", "Workload",
-    "HardwareSpec", "hardware_from_dict", "load_hardware", "list_presets", "load_preset",
-    "run", "Card", "load_techpack", "pack_names",
+    "HardwareSpec", "hardware_from_dict", "load_hardware", "load_preset",
+    "run", "Card", "list_models", "list_chips", "list_presets", "load_techpack", "pack_names", "__version__",
 ]
+
+
+def __getattr__(name: str):
+    if name == "__version__":           # read when asked for: the lookup costs as much as the rest of the import
+        from vlsr._resources import distribution_version
+
+        globals()[name] = version = distribution_version()
+        return version
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

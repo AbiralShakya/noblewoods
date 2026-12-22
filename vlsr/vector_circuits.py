@@ -1,7 +1,6 @@
 """Opt-in vector-unit circuits derived from Qwen4-35B-A3B's operation mix (``hardware.logic.vector_circuits``).
 
-Two routed NanGate45 circuits (vlsr-report ``qwen4_circuits/``), each replacing work the FPnew bank does
-on its lanes or its iterative divider:
+Two routed NanGate45 circuits, each replacing work the FPnew bank does on its lanes or its iterative divider:
 
 * ``pipelined_divider``: a fully pipelined, correctly rounded fp32 divider (reciprocal seed, two Newton-Raphson
   steps, one remainder test), one result per cycle per divider. ``div`` moves from the FPnew iterative divider
