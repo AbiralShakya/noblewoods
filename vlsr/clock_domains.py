@@ -1208,9 +1208,8 @@ def _bridges(hw, clocks, available, explicit, style=ASYNC_FIFO, *, effective, sh
         if stitched and len(key) == len(pair) and f"router:wafer_stitch" in pair:
             wire = "link:wafer_stitch" in pair
             factor = stitched["directed_links"] if wire else len(stitched["reticles"])
-            if not wire:
-                parallel = min(parallel, max(1, ceil(parallel / factor)))
-                bridge = sized_handoff(pair, width, parallel, *frequencies, style=bridge_style, clock_fields=fields)
+            # The lanes above carry one stitch link's stream. Each reticle has its own port that sends or
+            # receives a whole packet stream alone (stitch_handoffs), so every instance keeps all of them.
             bridge = replace(bridge, instances=2 * factor if wire else factor, directions_per_instance=1 if wire else 2,
                              area_mm2=bridge.area_mm2 * factor, leakage_w=bridge.leakage_w * factor,
                              idle_clock_w=bridge.idle_clock_w * factor)
