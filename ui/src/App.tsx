@@ -1,5 +1,5 @@
 import { parse as parseYaml } from "yaml";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as api from "./api";
 import type {
   Assumption, BranchAlt, CompileResponse, EvaluateResponse, ExtractResponse, FeasibilityFix, FrontierPoint, HardwarePreset, Health, ModelEntry, PresetsResponse, Settings, SweepValue,
@@ -79,7 +79,14 @@ const FALLBACK_CHIPS = ["fabric_hbm", "fabric_direct_dram", "fabric_hbm_hybrid_c
 
 export function App() {
   const [settings, setSettings] = useLocalStorage<Settings>("vlsr.settings", DEFAULT_SETTINGS);
-  useEffect(() => { document.documentElement.dataset.theme = settings.theme; }, [settings.theme]);
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    if (root.dataset.theme === settings.theme) return;
+    root.dataset.themeSwitching = "";
+    root.dataset.theme = settings.theme;
+    const id = requestAnimationFrame(() => requestAnimationFrame(() => { delete root.dataset.themeSwitching; }));
+    return () => { cancelAnimationFrame(id); delete root.dataset.themeSwitching; };
+  }, [settings.theme]);
 
   const [health, setHealth] = useState<Health | null>(null);
   const [presets, setPresets] = useState<PresetsResponse | null>(null);
@@ -215,7 +222,7 @@ export function App() {
     });
   }, [fChips]);
 
-  const isCanvasModified =
+  const isCanvasModified = fChips.length > 0 && (
     fChips.join(",") !== defaultChips.join(",") ||
     fModel !== "qwen3_8b" ||
     fPhase !== "decode" ||
@@ -223,7 +230,8 @@ export function App() {
     fBatch !== null ||
     pinnedMetrics.length > 0 ||
     yMetric !== "tok_s_per_w" ||
-    customChip !== null;
+    customChip !== null
+  );
 
   const frontierReq = useMemo<FrontierRequest>(
     () => ({ model: fModel, phase: fPhase, context: fContext, batch: fBatch, chips: fChips, customChip }),
@@ -979,10 +987,11 @@ export function App() {
         onStopSweep={stopSweep}
         loading={onOverview ? frontierLoading : evaluating}
       >
-        {onOverview ? (canvasHistory.length > 0 || isCanvasModified) && (
+        {/* Always there, disabled while there is nothing to undo: a button that appears can wrap the strip and push the page down. */}
+        {onOverview ? (
           <>
-            <Button variant="ghost" size="sm" onClick={undoCanvas} disabled={!canvasHistory.length}><Undo2 className="h-3 w-3" /> Undo</Button>
-            <Button variant="ghost" size="sm" onClick={resetCanvas} disabled={!isCanvasModified}><RotateCcw className="h-3 w-3" /> Reset</Button>
+            <Button variant="ghost" size="sm" onClick={undoCanvas} disabled={!canvasHistory.length} aria-label="Undo" title="Undo the last change to Overview"><Undo2 className="h-3 w-3" /> <span className="max-[1100px]:hidden">Undo</span></Button>
+            <Button variant="ghost" size="sm" onClick={resetCanvas} disabled={!isCanvasModified} aria-label="Reset" title="Back to the opening comparison"><RotateCcw className="h-3 w-3" /> <span className="max-[1100px]:hidden">Reset</span></Button>
           </>
         ) : (
           <>
@@ -997,7 +1006,7 @@ export function App() {
             )}
             <Button variant="ghost" size="sm" onClick={() => void share()} aria-label="Share" title="Copy a link to this design"><Link2 className="h-3 w-3" /> <span className="max-[1100px]:hidden">Share</span></Button>
             <Button variant="ghost" size="sm" onClick={() => void copyCli()} aria-label="Copy CLI" title="Copy the command that reproduces this design"><Terminal className="h-3 w-3" /> <span className="max-[1100px]:hidden">Copy CLI</span></Button>
-            {isEdited(doc) && <Button variant="ghost" size="sm" onClick={resetDesign} title="Undo every change to this design"><RotateCcw className="h-3 w-3" /> Reset</Button>}
+            <Button variant="ghost" size="sm" onClick={resetDesign} disabled={!isEdited(doc)} aria-label="Reset" title="Undo every change to this design"><RotateCcw className="h-3 w-3" /> <span className="max-[1100px]:hidden">Reset</span></Button>
           </>
         )}
       </WorkloadStrip>

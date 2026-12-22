@@ -14,7 +14,7 @@ import { CompareTable, SortButton, type CompareRow } from "./CompareTable";
 import { EdaScalingPlot, seriesColor } from "./EdaWaveformPlot";
 import { MetricPicker } from "./MetricPicker";
 import type { StageTab } from "./PrimaryStage";
-import { BusyPane, LinearProgress, MenuSelect, ResizeHandle, UnderlineTabs, cn } from "./ui/primitives";
+import { BusyPane, LinearProgress, MenuSelect, ResizeHandle, STALE, UnderlineTabs, cn } from "./ui/primitives";
 
 export type CompareLens = "performance" | BarLens;
 
@@ -118,8 +118,13 @@ export function FrontierView(p: Props) {
   // Sized for every column whatever the lens, so the tabs above the figure stay put when one is clicked.
   const tableW = sideBySide ? listWidth(pane.width, p.view.listWidth, listed)
     : barLens ? pane.width - Math.round(Math.max(150, pane.width * 0.42)) : pane.width;
-  const shown = visibleColumns(columns, columnRoom(tableW));
-  const nameWidth = tableW - ACTIONS_W - shown.reduce((w, c) => w + c.width, 0);
+  const widthOf = (cols: typeof columns) => cols.reduce((w, c) => w + c.width, 0);
+  // Under any lens the numbers take the room they have without one, and what a lens took over leaves its room at the end
+  // of the table. Given to the names, it would move every number and redraw every thumbnail when a lens is picked.
+  const numbersW = sideBySide ? Math.min(columnRoom(tableW), widthOf(visibleColumns(listed, columnRoom(tableW)))) : columnRoom(tableW);
+  const shown = visibleColumns(columns, numbersW);
+  const slack = sideBySide ? Math.max(0, numbersW - widthOf(shown)) : 0;
+  const nameWidth = tableW - ACTIONS_W - slack - widthOf(shown);
 
   const bar = useMemo(() => (barLens ? barColumn(barLens) : null), [barLens]);
   const sortKey = activeSort(p.view.sortKey, shown, bar);
@@ -151,7 +156,7 @@ export function FrontierView(p: Props) {
     () => presetGroups(p.presets.filter((h) => h.llm_ready !== false && !p.activeChips.includes(h.id))),
     [p.presets, p.activeChips],
   );
-  const inactive = p.stale && "pointer-events-none opacity-50";
+  const inactive = p.stale && `pointer-events-none opacity-50 ${STALE}`;
 
   const tabs = (
     <UnderlineTabs<CompareLens> ariaLabel="Compare lens" className={cn("h-9 px-4", !sideBySide && "border-b")} value={p.lens} onChange={p.onChangeLens} tabs={LENSES}
@@ -222,6 +227,7 @@ export function FrontierView(p: Props) {
               columns={shown}
               rowHeight={rowH}
               nameWidth={nameWidth}
+              slack={slack}
               lens={barLens && scale ? (r) => <LensBar lens={barLens} row={r} scale={scale} hidden={hidden.has(r.id)} room={barRoom} /> : undefined}
               lensColumn={bar}
               lensSort={!sideBySide}

@@ -183,6 +183,17 @@
   width: 30%;
   animation: vlsrProgress 1.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
+/* A wait that is over almost at once never shows: a busy state that comes and goes within a few frames is a flash. */
+@keyframes vlsrLate {
+  from { opacity: 0; visibility: hidden; }
+}
+.vlsr-late {
+  animation: vlsrLate 120ms ease-out 240ms backwards;
+}
+/* The theme changes in one frame. Colors that fade would stay in the old one while everything around them is in the new. */
+[data-theme-switching] *, [data-theme-switching] *::before, [data-theme-switching] *::after {
+  transition: none !important;
+}
 @media (prefers-reduced-motion: reduce) {
   .vlsr-progress {
     animation: none !important;

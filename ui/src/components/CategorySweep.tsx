@@ -175,6 +175,9 @@ export function CategorySweep({ sweep, title, current, nameOf, factsOf, ranked, 
                     {own && <span className="text-[11px] leading-[17px] text-accent">current</span>}
                   </span>
                   {pt.binding_label && <span className="mt-0.5 block text-[11.5px] leading-[15px] text-ink-2">Bound by {pt.binding_label}</span>}
+                  {/* The line its answer will have, so that rows do not move apart one by one as the answers arrive. */}
+                  {pt.pending && <span className="mt-0.5 block text-[11.5px] leading-[15px]" aria-hidden>&nbsp;</span>}
+                  {pt.pending && phases && <span className="mt-0.5 block text-[11px] leading-[15px]" aria-hidden>&nbsp;</span>}
                   {step && <span className="mt-0.5 block text-[11px] leading-[15px] text-ink-3">{step}</span>}
                 </th>
                 {limit ? (

@@ -579,7 +579,7 @@ export function EdaSweepPlot({
             {unit}{useLog ? " · log" : ""}
           </text>
 
-          {cursor != null && (
+          {cur && cursor != null && (
             <line x1={xAt(cursor)} x2={xAt(cursor)} y1={padT} y2={padT + plotH} className="stroke-ink-3" strokeWidth={1} strokeDasharray="2 2" pointerEvents="none" />
           )}
 
