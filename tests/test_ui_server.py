@@ -1195,3 +1195,160 @@ def test_a_recycled_pid_does_not_hold_the_discovery_file(tmp_path, monkeypatch):
     assert ui_server._claim_discovery(path, url) is None and json.loads(path.read_text())["pid"] == os.getpid()
     ui_server._release_discovery(path)
     assert not path.exists()
+
+
+# ---- why a design is infeasible, in a form the page does not have to guess from ----
+
+KV_REFUSAL = ("tensor 'L0.kv' (kv_cache, 2.6e+14 B) fits in no memory level "
+              "(sram: 3.9e+08/3.9e+08 B free, hbm: 5.15e+10/5.15e+10 B free)")
+
+
+@pytest.mark.parametrize("reason, error_type, category, short", [
+    (KV_REFUSAL, "CapacityError", "memory", "Out of memory: KV cache L0.kv (260 TB) fits in no memory level; the most "
+                                            "room is 51.5 GB in hbm"),
+    (KV_REFUSAL, None, "memory", None),
+    ("static power alone exceeds the thermal budget (0.6 W/mm2 against 0.5)", None, "thermal", None),
+    ("logic needs 900 mm2 but the die has 800 mm2 available", None, "geometry", None),
+    ("num_attention_heads=32 cannot be split over tp=3", None, "topology",
+     "Tensor parallel 3 does not divide the model's 32 attention heads"),
+    ("no matmul unit supports it: the workload computes in 'nvfp4'", None, "precision", None),
+    ("HotSpot binary not found", None, "unavailable", None),
+    ("something nobody has seen before", None, "other", "Something nobody has seen before"),
+])
+def test_infeasible_reasons_are_categorized(reason, error_type, category, short):
+    out = ui_engine.infeasibility(reason, error_type)
+    assert out["infeasible_category"] == category and category in ui_engine.INFEASIBLE_CATEGORIES
+    assert short is None or out["infeasible_reason"] == short
+    assert 0 < len(out["infeasible_reason"]) <= 200
+    assert ("Out of memory" in out["infeasible_reason"]) is (category == "memory")
+
+
+def test_a_design_that_runs_has_no_infeasible_reason(client, warmed):
+    assert ui_engine.infeasibility(None) == {"infeasible_reason": None, "infeasible_category": None}
+    body = client.post("/api/evaluate", json={"config_yaml": LLAMA_HBM, "include_sensitivity": False}).json()
+    assert body["feasible"] and body["infeasible_reason"] is None and body["infeasible_category"] is None
+
+
+@pytest.mark.parametrize("text, category", [
+    (QWEN_SRAM, "memory"), (LLAMA_HBM.replace("tp: 4", "tp: 3"), "topology"),
+    (LLAMA_HBM.replace("extends: fabric_hbm", "extends: fabric_hbm\n  thermal: {max_w_per_mm2: 0.0001}"), "thermal"),
+    (LLAMA_HBM.replace("extends: fabric_hbm", "extends: fabric_hbm\n  logic: {array_count: 10000}"), "geometry"),
+])
+def test_the_evaluate_payload_says_which_limit_was_hit(client, text, category):
+    body = client.post("/api/evaluate", json={"config_yaml": text, "include_sensitivity": False}).json()
+    assert body["ok"] and body["feasible"] is False and body["infeasible_category"] == category
+    assert body["refusal_reason"] and ("Out of memory" in body["infeasible_reason"]) is (category == "memory")
+
+
+def test_sweeps_and_frontiers_say_which_limit_was_hit(client):
+    points = client.post("/api/sweep", json={"config_yaml": LLAMA_HBM, "param": "workload.parallelism.tp",
+                                             "values": [4, 3]}).json()["points"]
+    assert [p.get("infeasible_category") for p in points] == [None, "topology"] and points[1]["infeasible_reason"]
+    points = client.post("/api/sweep", json={"config_yaml": LLAMA_HBM, "param": "workload.batch",
+                                             "values": [10**8]}).json()["points"]
+    assert points[0]["infeasible_category"] == "memory"
+    series = client.post("/api/frontier", json={"model": "qwen3_8b", "phase": "decode", "context": 4096, "tp": 4,
+                                                "batches": [1], "chips": ["fabric_sram_mesh"]}).json()["series"]
+    point = series[0]["points"][0]
+    assert point["feasible"] is False and point["infeasible_category"] == "memory" and point["infeasible_reason"]
+
+
+def test_sensitivity_calls_only_memory_failures_out_of_memory():
+    assert ui_engine.impact(1.0, None, False, "memory")[1] == "becomes infeasible: out of memory"
+    assert ui_engine.impact(1.0, None, False, "thermal")[1] == ui_engine.impact(1.0, None, False)[1] == "becomes infeasible"
+    assert ui_engine.impact(1.0, None, False, "unavailable")[1] == "not evaluated"
+
+
+# ---- links are named for what they join ----
+
+@pytest.mark.parametrize("preset, label", [
+    ("nvidia_b200", "NVLink"), ("amd_mi300x", "Infinity Fabric links"), ("google_tpu_v5p", "ICI links"),
+    ("aws_trainium2", "NeuronLink"), ("intel_gaudi3", "Ethernet (RoCE) links"), ("groq_tsp", "C2C links"),
+    ("fabric_hbm", "Chip-to-chip links"), ("chip:nw45_vlsr", "Chip-to-chip links"),
+])
+def test_chip_to_chip_links_carry_the_products_own_name(preset, label):
+    assert ui_engine._chip_link_name({"hardware": {"extends": preset}}) == label
+    assert ui_engine._chip_link_name({"hardware": preset}) == label
+    replaced = {"hardware": {"extends": preset, "system": {"interconnect": {"links": 1}}}}
+    assert ui_engine._chip_link_name(replaced) == "Chip-to-chip links"
+
+
+@pytest.mark.parametrize("name, scope", [
+    ("hbm_phy", "memory"), ("reticle_stitch", "wafer"), ("nvlink", "chip"), ("optics", "chip"), ("hybrid_bond", "die"),
+    ("d2d", "die"), ("noc", "on_die"), ("crossbar", "on_die"),
+])
+def test_named_links_are_told_apart(name, scope):
+    assert ui_engine._link_scope(name) == scope
+    row = ui_engine.binding_component(f"link:{name}", {}, {"hardware": {"extends": "nvidia_b200"}})
+    assert row["category"] == ("memory" if scope == "memory" else "network")
+    assert ("collective" in row["detail"]) is (scope == "chip")
+
+
+# ---- prompts: the memory and chips named, and no design the question did not ask about ----
+
+def _asked(prompt, current=None):
+    out = ui_compiler.compile_prompt(prompt, current, provider="none")
+    return out["config"], [row["label"] for row in out["unmodeled_constraints"]], out
+
+
+@pytest.mark.parametrize("prompt, preset", [
+    ("B200 with HBM3e Qwen3-8B decode", "nvidia_b200"), ("MI300X HBM3 bandwidth", "amd_mi300x"),
+    ("TPU v5p HBM bandwidth", "google_tpu_v5p"), ("Groq TSP on-chip SRAM decode", "groq_tsp"),
+    ("HBM3 + hybrid cache", "fabric_hbm_hybrid_cache"), ("in-package HBM", "fabric_hbm_in_package"),
+    ("nw45_vlsr with HBM", "chip:nw45_vlsr"), ("LPDDR5 chip Qwen3-8B", "fabric_edge"),
+])
+def test_a_chips_memory_is_not_a_second_design(prompt, preset):
+    config, _, out = _asked(prompt)
+    assert config["hardware"]["extends"] == preset
+    assert out["view_intent"] == "evaluate" and out["compare_patch"] is None
+    offered = [row["id"] for row in out["branch_alternatives"]]
+    assert offered[0] == preset and len(offered) == len(set(offered)) > 1
+    if not preset.startswith("fabric_"):
+        assert not [pid for pid in offered if pid.startswith("fabric_")]
+
+
+@pytest.mark.parametrize("prompt, first, second", [
+    ("A100 vs HBM3 fabric", "nvidia_a100_sxm4_80gb", "fabric_hbm"), ("HBM vs SRAM", "fabric_hbm", "fabric_sram_mesh"),
+    ("Compare HBM3 vs direct-bonded DRAM for Qwen3-8B", "fabric_hbm", "fabric_direct_dram"),
+])
+def test_memories_still_name_designs_in_a_comparison(prompt, first, second):
+    config, _, out = _asked(prompt)
+    assert config["hardware"]["extends"] == first and out["view_intent"] == "compare"
+    assert out["compare_patch"]["hardware.extends"] == second
+
+
+@pytest.mark.parametrize("prompt, label", [
+    ("H200 Qwen3-8B decode", "Chip not bundled"), ("MI300A decode", "Chip not bundled"),
+    ("Trainium 3 decode", "Chip not bundled"), ("Gaudi 2 decode", "Chip not bundled"), ("WSE-2 decode", "Chip not bundled"),
+    ("Qwen3-8B on HBM4", "Memory not applied"), ("GDDR7 accelerator Qwen3-8B", "Memory not applied"),
+])
+def test_unbundled_chips_and_memories_are_reported(prompt, label):
+    config, labels, _ = _asked(prompt)
+    assert config["hardware"]["extends"] == "fabric_hbm" and label in labels
+
+
+def test_a_chip_count_is_not_a_chip_version():
+    config, labels, _ = _asked("Trainium 2 chips Qwen3-8B")
+    assert config["hardware"]["extends"] == "aws_trainium2" and "Chip not bundled" not in labels
+    config, labels, _ = _asked("gaudi 2 chips Qwen3-8B")
+    assert config["hardware"]["extends"] == "intel_gaudi3" and "Chip not bundled" not in labels
+
+
+def test_weight_prefetch_names_levels_the_design_has():
+    config, _, _ = _asked("direct-bonded DRAM with weight prefetch")
+    assert config["options"]["weight_prefetch"]["source"] == "dram"
+    config, labels, _ = _asked("wafer-scale SRAM with weight prefetch")
+    assert "options" not in config and "Not applied" in labels
+    current = {"hardware": {"extends": "fabric_hbm"}, "workload": {"model": "qwen3_8b", "parallelism": {"tp": 4}},
+               "options": {"weight_prefetch": {"source": "hbm", "staging": "sram"}}}
+    assert _asked("use LPDDR5", current)[0]["options"]["weight_prefetch"]["source"] == "lpddr"
+    assert _asked("batch 16", current)[0]["options"] == current["options"]
+    switched = ui_engine.with_value(current, "hardware.extends", "fabric_wafer_sram")
+    assert "weight_prefetch" not in switched.get("options", {})
+
+
+def test_the_same_prompt_compiles_the_same_way_every_time():
+    for prompt in ("B200 with HBM3e Qwen3-8B batch 16", "HBM vs SRAM tp 8", "wafer-scale SRAM with weight prefetch"):
+        first = json.dumps(ui_compiler.compile_prompt(prompt, None, provider="none"), sort_keys=True, default=str)
+        assert all(json.dumps(ui_compiler.compile_prompt(prompt, None, provider="none"), sort_keys=True, default=str) == first
+                   for _ in range(3))

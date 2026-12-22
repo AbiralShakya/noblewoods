@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import concurrent.futures as cf
 import copy
+import functools
 import hashlib
 import json
 import math
@@ -499,6 +500,105 @@ def plain_error(message: Any) -> str:
     return _FILESYSTEM.sub(lambda path: re.split(r"[\\/]", path.group().rstrip("\\/"))[-1], text)[:2000]
 
 
+# Why a design cannot run, for a reader that must not guess from the wording. ``memory`` is the only out-of-memory one;
+# ``unavailable`` designs were not evaluated (missing characterization or solver), so they are not known to be infeasible.
+INFEASIBLE_CATEGORIES = ("memory", "thermal", "power", "geometry", "topology", "timing", "precision", "configuration",
+                         "unavailable", "other")
+_CATEGORY_BY_ERROR = {"CapacityError": "memory", "BufferCapacityError": "memory", "CollectiveFeasibilityError": "topology",
+                      "MemoryCharacterizationError": "unavailable", "GatherMemoryCharacterizationError": "unavailable",
+                      "ProcessCapabilityError": "unavailable", "HubCacheMiss": "unavailable",
+                      "ConfigError": "configuration"}
+# Tried in order. A reason can name several subjects ("static power alone exceeds the thermal budget", "logic needs N mm²
+# for compute, SRAM ..."), so each pattern matches what was exceeded, not every word that appears.
+_CATEGORY_PATTERNS = tuple((category, re.compile(pattern, re.I)) for category, pattern in (
+    ("unavailable", r"missing random-read parameters|lacks characterization|\bnot installed\b|binary not found|"
+                    r"not available here|\bunavailable\b|\bunchecked\b|not in the local cache|timed out|"
+                    r"worker stopped unexpectedly|evaluation was stopped"),
+    ("memory", r"fits in no (?:memory|placement) level|out of memory|needs [\d.,e+]+ [KMGT]?B\b|\bB free\b|"
+               r"exceeds .{0,40}capacity|cannot hold allocated tensors"),
+    ("configuration", r"must be (?:an? )?(?:\w+ )?(?:positive|finite|mapping|list|string|number|integer|one of)\b|\bunknown (?:setting|field|hardware|workload)|"
+                      r"\bmissing (?:setting|')|does not exist|not a setting|requests \d+ tokens|HTTP Error 40\d|"
+                      r"is required|has no memory level|not valid YAML|needs a hardware section"),
+    ("precision", r"no matmul unit supports|computes in '|\bconverter\b|unsupported format"),
+    ("power", r"\bboard (?:power|limit)|power limit|\bdraws [\d.,e+]+ W\b"),
+    ("thermal", r"\bthermal\b|\bjunction\b|\btemperature\b|W/mm|\bcooling\b"),
+    ("timing", r"Gb/s per lane|\btiming\b"),
+    ("geometry", r"mm²|\bmm2\b|\breticle|\boverlap"),
+    ("topology", r"cannot be split|must divide|divisible by|(?:requires|needs|runs on) \d+ (?:ranks|chips)|"
+                 r"topology does not hold"),
+    ("memory", r"\bcapacity\b"),
+))
+_TENSOR_CLASSES = {"kv_cache": "KV cache", "weight": "weights", "embedding_table": "embedding table",
+                   "activation": "activations", "state": "recurrent state"}
+_REASON_LIMIT = 180
+
+
+def infeasible_category(reason: Any, error_type: Optional[str] = None) -> str:
+    """One of ``INFEASIBLE_CATEGORIES`` for a refusal's text and, where the evaluator raised one, its error class."""
+    if error_type in _CATEGORY_BY_ERROR:
+        return _CATEGORY_BY_ERROR[error_type]
+    text = str(reason or "")
+    return next((category for category, pattern in _CATEGORY_PATTERNS if pattern.search(text)), "other")
+
+
+def _bytes_text(value: float) -> str:
+    for unit in ("B", "KB", "MB", "GB", "TB", "PB"):
+        if value < 1000 or unit == "PB":
+            return f"{value:.3g} {unit}"
+        value /= 1000
+    raise AssertionError
+
+
+def _short_memory_reason(text: str) -> Optional[str]:
+    tensor = re.search(r"tensor '([^']+)' \((?:(\w+), )?([\d.e+]+) B", text)
+    if not tensor:
+        return None
+    name, cls, size = tensor.groups()
+    what = f"{_TENSOR_CLASSES.get(cls, (cls or 'tensor').replace('_', ' '))} {name} ({_bytes_text(float(size))})"
+    levels = [(float(free), level) for level, free in re.findall(r"(\w+): ([\d.e+]+)/[\d.e+]+ B free", text)]
+    if levels:
+        free, level = max(levels)
+        return f"Out of memory: {what} fits in no memory level; the most room is {_bytes_text(free)} in {level}"
+    return f"Out of memory: {what} fits in no memory level"
+
+
+def infeasible_reason(reason: Any, category: Optional[str] = None) -> Optional[str]:
+    """One sentence for a badge or tooltip; ``refusal_reason`` keeps the evaluator's full text."""
+    text = plain_error(reason) if reason else ""
+    if not text:
+        return None
+    category = category or infeasible_category(text)
+    if category == "memory" and (short := _short_memory_reason(text)):
+        return short
+    if m := re.search(r"(num_\w*heads)=(\d+) cannot be split over tp=(\d+)", text):
+        heads = "key/value heads" if "key_value" in m[1] else "attention heads"
+        return f"Tensor parallel {m[3]} does not divide the model's {m[2]} {heads}"
+    if m := re.search(r"\btp: (\d+) (attention|key/value) heads cannot be split over (\d+) chips", text):
+        return f"Tensor parallel {m[3]} does not divide the model's {m[1]} {m[2]} heads"
+    if m := re.search(r"(?:requires|needs|runs on) (\d+) (?:ranks|chips) but .*?(?:installs |system\.chips=)(\d+)", text):
+        return f"Needs {m[1]} chips, but the hardware has {m[2]}"
+    if m := re.search(r"computes in '(\w+)' but no matmul unit supports it", text):
+        return f"No matrix unit on this hardware computes in {FORMAT_LABELS.get(m[1], m[1])}"
+    if m := re.search(r"workload\.context requests (\d+) tokens, but .* supports (\d+)", text):
+        return f"Context of {int(m[1]):,} tokens exceeds the model's {int(m[2]):,}"
+    if m := re.search(r"from memory level '(\w+)' .*missing random-read parameters: (.+)", text):
+        return f"The hardware does not state how memory level {m[1]} serves random reads (missing {m[2]})"[:_REASON_LIMIT]
+    if m := re.match(r"HTTP Error (\d+)", text):
+        return f"The model could not be read from the Hugging Face Hub (HTTP {m[1]})"
+    text = re.sub(r"\s*\([^()]*(?:\([^()]*\)[^()]*)*\)\s*$", "", re.split(r"; |\. (?=[A-Z])", text)[0]) or text
+    if len(text) > _REASON_LIMIT:
+        text = text[:_REASON_LIMIT].rsplit(" ", 1)[0] + "…"
+    return text if re.match(r"\w+[._]", text) else text[:1].upper() + text[1:]
+
+
+def infeasibility(reason: Any, error_type: Optional[str] = None) -> Dict[str, Optional[str]]:
+    """The payload fields that say why a design does not run; both null for one that does (no reason)."""
+    if not reason:
+        return {"infeasible_reason": None, "infeasible_category": None}
+    category = infeasible_category(plain_error(reason), error_type)
+    return {"infeasible_reason": infeasible_reason(reason, category), "infeasible_category": category}
+
+
 MAX_YAML_NODES = 20_000         # counted with every alias expanded, as the evaluator and the responses expand them
 MAX_YAML_DEPTH = 64
 
@@ -629,6 +729,43 @@ def set_path(data: Dict[str, Any], path: str, value) -> Dict[str, Any]:
     return data
 
 
+@functools.lru_cache(maxsize=None)
+def _memory_levels(preset: str) -> Tuple[Tuple[str, str], ...]:
+    """(name, technology) of each memory level a packaged preset declares, innermost first; empty for other hardware."""
+    path = next((p for p in _PRESETS_ROOT.rglob(f"{preset}.yaml")), None) if re.fullmatch(r"\w+", preset) else None
+    data = yaml.safe_load(path.read_text(encoding="utf-8")) if path else {}
+    return tuple((str(row["name"]), str(row.get("technology") or "").lower())
+                 for row in data.get("tiers") or data.get("memory") or [] if isinstance(row, dict) and row.get("name"))
+
+
+def retarget_prefetch(config: Dict[str, Any]) -> bool:
+    """Point ``options.weight_prefetch`` at memory levels the preset has; its defaults (hbm into sram) are one design's.
+
+    Returns False when the preset has no memory outside its SRAM to prefetch from; the option is then left as it is.
+    """
+    hw, prefetch = config.get("hardware"), get_path(config, "options.weight_prefetch")
+    levels = _memory_levels(str(hw.get("extends") if isinstance(hw, Mapping) else hw))
+    if prefetch in (None, False) or not levels or (isinstance(hw, Mapping) and ({"tiers", "memory"} & set(hw))):
+        return True
+    stated = dict(prefetch) if isinstance(prefetch, Mapping) else {}
+    names = [name for name, _ in levels]
+    if stated.get("source", "hbm") in names and stated.get("staging", "sram") in names:
+        return True
+    sram = [name for name, technology in levels if technology == "sram"]
+    outer = [name for name, technology in levels if technology != "sram"]
+    if not sram or not outer:
+        return False
+    set_path(config, "options.weight_prefetch",
+             {**stated, "source": outer[-1], "staging": "sram" if "sram" in sram else sram[-1]})
+    return True
+
+
+def _drop_prefetch(config: Dict[str, Any]) -> None:
+    config["options"].pop("weight_prefetch", None)
+    if not config["options"]:
+        del config["options"]
+
+
 def with_value(config: Mapping[str, Any], path: str, value) -> Dict[str, Any]:
     out = copy.deepcopy(dict(config))
     if path == "hardware.extends" and str(value).startswith(CHIP_PREFIX):
@@ -639,8 +776,13 @@ def with_value(config: Mapping[str, Any], path: str, value) -> Dict[str, Any]:
     if path == "hardware.extends" and isinstance(out.get("hardware"), dict):
         hw = out["hardware"]
         out["hardware"] = {**hw, "extends": value}
+        if not retarget_prefetch(out):
+            _drop_prefetch(out)
         return out
-    return set_path(out, path, value)
+    set_path(out, path, value)
+    if path in ("options.weight_prefetch", *PREFETCH_KNOBS):
+        retarget_prefetch(out)
+    return out
 
 
 def flatten(data: Any, prefix: str = "") -> Dict[str, Any]:
@@ -867,7 +1009,8 @@ def run_point(cfg: Mapping[str, Any], thermal_mode: str, root: str, *, memory_ta
                       else evaluate_config(cfg, config_dir=Path(root)))
         except Exception as error:  # a refused or infeasible design is an answer, not a crash
             return {"ok": True, "feasible": False, "error_type": type(error).__name__,
-                    "refusal_reason": plain_error(error), "elapsed_ms": _ms(started)}
+                    "refusal_reason": plain_error(error), **infeasibility(error, type(error).__name__),
+                    "elapsed_ms": _ms(started)}
     summary = summarize(result)
     summary["elapsed_ms"] = _ms(started)
     if is_chip(cfg) and thermal_mode == "fast":
@@ -965,6 +1108,7 @@ def summarize(result: Mapping[str, Any]) -> Dict[str, Any]:
         "ok": True,
         "feasible": bool(feasible) if feasible is not None else None,
         "refusal_reason": "; ".join(map(plain_error, reasons)) or None if feasible is False else None,
+        **infeasibility((reasons or ["the evaluator refused this design"])[0] if feasible is False else None),
         "error_type": None,
         "kind": result.get("kind"),
         "tokens_per_s": _num(res.get("tokens_per_s")),
@@ -1942,7 +2086,8 @@ class Engine:
 def _tier_label(name: str, summary: Mapping[str, Any]) -> Tuple[str, str]:
     row = (summary.get("memory") or {}).get(name) or {}
     tech = str(row.get("technology") or name)
-    pretty = {"hbm3_12high": "HBM3", "hbm3": "HBM3", "hbm3e": "HBM3e", "hbm4": "HBM4", "hbm4_declared": "HBM4", "sram": "SRAM"}
+    pretty = {"hbm3_12high": "HBM3", "hbm3": "HBM3", "hbm3e": "HBM3e", "hbm4": "HBM4", "hbm4_declared": "HBM4", "sram": "SRAM",
+              "bonded_dram": "Bonded DRAM"}
     # Interface parts are named standard_rate_width, e.g. lpddr5_6400_x16.
     part = re.fullmatch(r"((?:lp|g)?ddr\d\w?)_(\d+)_x\d+", tech.lower())
     t = f"{part[1].upper()}-{part[2]}" if part else pretty.get(
@@ -2041,16 +2186,24 @@ def binding_component(component: str, summary: Mapping[str, Any], config: Mappin
         pretty, tech = _tier_label(tier, summary)
         dram = any(t in tech.lower() for t in ("hbm", "dram", "ddr", "gddr"))
         label = f"{pretty} pin rate" if dram else f"{pretty} bandwidth"
-        detail = f"Off-die {pretty} bandwidth transfer time" if dram else f"On-die {pretty} read/write transfer time"
+        attachment = ((summary.get("memory") or {}).get(tier) or {}).get("attachment")
+        where = "Bonded" if "bonded" in tech.lower() else "Off-die" if dram else \
+            "On-die" if attachment in (None, "on_die") else "Stacked"
+        name = pretty.removeprefix("Bonded ")
+        detail = f"{where} {name} {'bandwidth transfer' if dram else 'read/write transfer'} time"
         knobs = ["workload.batch", "workload.context", "workload.parallelism.tp", "workload.precision.weights"]
         if dram:
             knobs += prefetch
         return {"id": f"{tier}_bandwidth", "label": label, "detail": detail, "category": "memory", "related_knobs": knobs}
     if parts[0] in ("interconnect", "link", "network", "collective"):
-        name = parts[1] if len(parts) > 1 else "interconnect"
-        return {"id": component.replace(":", "_"), "label": f"Interconnect ({name.replace('_', ' ')})" if len(parts) > 1
-                else "Chip-to-chip interconnect", "detail": "All-reduce & inter-chip collective communication",
-                "category": "network",
+        name = parts[1] if len(parts) > 1 else ""
+        scope = _link_scope(name) if parts[0] == "link" else "chip"
+        product = _chip_link_name(config)
+        over = f" over {product}" if product != CHIP_LINKS else ""
+        return {"id": component.replace(":", "_"), "label": f"Interconnect ({name.replace('_', ' ')})" if name
+                else "Chip-to-chip interconnect",
+                "detail": _LINK_DETAILS.get(scope) or f"All-reduce & inter-chip collective communication{over}",
+                "category": "memory" if scope == "memory" else "network",
                 "related_knobs": ["workload.parallelism.tp", "workload.parallelism.pp", "workload.batch"]}
     if component.startswith("clock crossing"):
         return {"id": re.sub(r"[^A-Za-z0-9_]", "_", component)[:64],
@@ -2094,19 +2247,53 @@ _ENERGY_GROUPS = (
     ("On-die SRAM", "memory", ("memory:sram", "memory:local", "memory:sram_local", "memory:smem", "memory:l1",
                                "memory:l2")),
 )
+# What the evaluator's named links span. ``link:<name>`` is a path inside one package; ``interconnect`` joins chips.
 _MEMORY_LINK = re.compile(r"hbm|dram|ddr|_dq|_ca\b|phy|attachment")
+_CHIP_LINK = re.compile(r"serdes|offchip|optic|_between\b|nvlink")
+_DIE_LINK = re.compile(r"bond|bridge|iod|d2d|die_to_die|microbump|tsv|chiplet|interposer")
+_LINK_LABELS = {"memory": ("Memory interface (PHY)", "link"), "wafer": ("Reticle stitch wires", "link"),
+                "die": ("Die-to-die links", "link"), "on_die": ("On-die wires", "link")}
+_LINK_DETAILS = {"memory": "Transfer over the memory interface (PHY, data and command pins)",
+                 "wafer": "Transfer between reticles across the wafer",
+                 "die": "Transfer between dies inside the package",
+                 "on_die": "Transfer over on-die wires (controllers, crossbar, NoC)"}
+# The chip-to-chip links each product preset describes. Fabrics and hardware of the user's own keep the general name.
+CHIP_LINKS = "Chip-to-chip links"
+_PRODUCT_LINKS = (("nvidia_", "NVLink"), ("amd_", "Infinity Fabric links"), ("google_tpu", "ICI links"),
+                  ("aws_trainium", "NeuronLink"), ("intel_gaudi", "Ethernet (RoCE) links"),
+                  ("tenstorrent_", "Ethernet links"), ("groq_", "C2C links"))
 
 
-def _energy_group(key: str, summary: Mapping[str, Any], preset: str) -> Tuple[str, str]:
-    """(row label, kind) of one energy component."""
+def _link_scope(name: str) -> str:
+    """What one named link spans: ``memory``, ``wafer``, ``chip``, ``die`` or ``on_die``."""
+    if _MEMORY_LINK.search(name) and "noc" not in name:
+        return "memory"
+    return "wafer" if "stitch" in name else "chip" if _CHIP_LINK.search(name) else \
+        "die" if _DIE_LINK.search(name) else "on_die"
+
+
+def _chip_link_name(config: Optional[Mapping[str, Any]]) -> str:
+    """The product's name for its chip-to-chip links, unless the configuration replaces them."""
+    if get_path(config or {}, "hardware.system.interconnect") is not None:
+        return CHIP_LINKS
+    hardware = (config or {}).get("hardware")
+    preset = str(hardware.get("extends") if isinstance(hardware, Mapping) else hardware or "")
+    return next((label for prefix, label in _PRODUCT_LINKS if preset.startswith(prefix)), CHIP_LINKS)
+
+
+def _energy_group(key: str, summary: Mapping[str, Any], chip_links: str) -> Tuple[str, str]:
+    """(row label, kind) of one energy component. ``chip_links`` names the chip-to-chip links."""
     if key.startswith("interconnect"):
-        return ("NVLink" if preset.startswith("nvidia_") else "Chip-to-chip links"), "network"
+        return chip_links, "network"
     if key.startswith("link"):
-        name = key.partition(":")[2]
-        return ("Memory interface (PHY)", "link") if _MEMORY_LINK.search(name) and "noc" not in name \
-            else ("On-die wires", "link")
+        return _LINK_LABELS.get(_link_scope(key.partition(":")[2]), (chip_links, "network"))
+    if key.startswith("grid_loss"):
+        return "Power-grid loss", "static"
     if _MATRIX_UNIT.match(key):
         return "Matrix arrays", "compute"
+    row = (summary.get("memory") or {}).get(key.partition(":")[2]) if key.startswith("memory:") else None
+    if isinstance(row, Mapping) and row.get("technology") == "sram" and row.get("attachment"):
+        return ("On-die SRAM" if row["attachment"] == "on_die" else "Stacked SRAM"), "memory"
     for label, kind, prefixes in _ENERGY_GROUPS:
         if key.startswith(prefixes):
             return label, kind
@@ -2127,6 +2314,7 @@ def energy_breakdown(summary: Mapping[str, Any], config: Optional[Mapping[str, A
     if not total or not jpt:
         return []
     preset = str(get_path(config or {}, "hardware.extends") or "")
+    chip_links = _chip_link_name(config)
     chips = _num(summary.get("chips")) or 1.0
     tokens = (_num(summary.get("step_time_s")) or 0.0) * (_num(summary.get("tokens_per_s")) or 0.0)
     per_token = chips / tokens if tokens else jpt / total
@@ -2142,7 +2330,7 @@ def energy_breakdown(summary: Mapping[str, Any], config: Optional[Mapping[str, A
 
     traffic = summary.get("traffic") or {}
     for key, joules in by.items():
-        label, kind = _energy_group(key, summary, preset)
+        label, kind = _energy_group(key, summary, chip_links)
         row = add(label, kind, joules * per_token)
         moved = traffic.get("network") if kind == "network" else \
             (traffic.get("memory") or {}).get(key.split(":", 1)[1]) if key.startswith("memory:") else None
@@ -2548,9 +2736,12 @@ def perturbations(config: Mapping[str, Any], limit: int = 5) -> List[Tuple[str, 
     return out[:limit]
 
 
-def impact(base: Optional[float], new: Optional[float], feasible: bool) -> Tuple[Optional[float], str]:
+def impact(base: Optional[float], new: Optional[float], feasible: bool,
+           category: Optional[str] = None) -> Tuple[Optional[float], str]:
+    if category == "unavailable" and not feasible:
+        return None, "not evaluated"
     if not feasible:
-        return None, "becomes infeasible"
+        return None, "becomes infeasible" + (": out of memory" if category == "memory" else "")
     if not base or new is None:
         return None, "n/a"
     ratio = new / base
@@ -2666,7 +2857,8 @@ def fix_candidates(config: Mapping[str, Any], summary: Mapping[str, Any]) -> Lis
     """Changes that could make a refused design run. Each inner list is one kind of change, smallest step first."""
     if summary.get("feasible") is not False:
         return []
-    reason = (summary.get("refusal_reason") or "").lower()
+    category = summary.get("infeasible_category") or infeasible_category(summary.get("refusal_reason"),
+                                                                         summary.get("error_type"))
     fixes: List[List[Dict[str, Any]]] = []
     tp = get_path(config, "workload.parallelism.tp") or 1
     batch = get_path(config, "workload.batch") or 1
@@ -2678,7 +2870,7 @@ def fix_candidates(config: Mapping[str, Any], summary: Mapping[str, Any]) -> Lis
     def smaller_batch(steps):
         return [{"label": f"Smaller batch ({batch}→{n})", "patch": {"workload.batch": n}} for n in steps]
 
-    if "fits in no memory level" in reason or "capacity" in reason or summary.get("error_type") == "CapacityError":
+    if category == "memory":
         if isinstance(tp, int):
             fixes.append(shard([n for n in (tp * 4, tp * 16) if tp < 64 and n <= 256]))
         context = get_path(config, "workload.context") or 4096
@@ -2695,11 +2887,11 @@ def fix_candidates(config: Mapping[str, Any], summary: Mapping[str, Any]) -> Lis
             fixes.append([{"label": "Switch to the HBM3 fabric" + (f" ({n} chips)" if n != tp else ""),
                            "patch": {"hardware.extends": "fabric_hbm",
                                      **({"workload.parallelism.tp": n} if n != tp else {})}} for n in sizes])
-    elif "thermal" in reason or "power" in reason:
+    elif category in ("thermal", "power"):
         if isinstance(batch, int) and batch > 1:
             fixes.append(smaller_batch([max(1, batch // 2)]))
         fixes.append(shard([tp * 2]))
-    elif re.search(r"parallel|divis|\btp\b", reason):
+    elif category == "topology":
         fixes.append([{"label": "Tensor parallel 4", "patch": {"workload.parallelism.tp": 4}}])
     if chip:     # a reference chip takes only these settings (see _check_chip_config); a fabric takes its chip count too
         allowed = {"workload.batch", "workload.context"}
