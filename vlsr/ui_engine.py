@@ -30,6 +30,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 import yaml
 
 from vlsr._resources import resource_path
+from vlsr.study_records import _FILESYSTEM
 
 THERMAL_MODES = ("fast", "full")
 DEFAULT_WORKLOAD = {"phase": "decode", "batch": 1, "context": 4096}
@@ -401,13 +402,57 @@ def _check_chip_config(cfg: Mapping[str, Any]) -> None:
 # Configuration handling
 # ----------------------------------------------------------------------------------------------------------------
 
+class _StrictLoader(yaml.SafeLoader):
+    """Refuses a repeated key: YAML readers disagree on which value wins, so the editor and the result would differ."""
+
+    def construct_mapping(self, node, deep=False):
+        seen = set()
+        for key_node, _ in node.value:
+            if key_node.tag == "tag:yaml.org,2002:merge":
+                continue
+            key = self.construct_object(key_node, deep=True)
+            if isinstance(key, (str, int, float, bool)):
+                if key in seen:
+                    raise yaml.constructor.ConstructorError(None, None, f"{key!r} is set twice", key_node.start_mark)
+                seen.add(key)
+        return super().construct_mapping(node, deep=deep)
+
+
+def _yaml_error(error: yaml.YAMLError) -> str:
+    """One line with the position, instead of PyYAML's excerpt of the text."""
+    mark = getattr(error, "problem_mark", None) or getattr(error, "context_mark", None)
+    problem = getattr(error, "problem", None) or getattr(error, "context", None) or str(error).splitlines()[0]
+    if "'\\t'" in problem:
+        problem = "a tab is not allowed here; indent with spaces"
+    where = f"line {mark.line + 1}, column {mark.column + 1}: " if mark else ""
+    return f"{where}{problem}"
+
+
+def plain_error(message: Any) -> str:
+    """An evaluator or schema error for the reader of the workbench: no server paths and no dump of the whole input."""
+    text = re.sub(r"\s+", " ", str(message)).strip()
+    if isinstance(message, KeyError):
+        text = f"the configuration is missing {text}"
+    fields = re.match(r"(.*?)\bfabric fields missing \[(.*?)\], unknown \[(.*?)\] in [\[{'\"]", text)
+    if fields:
+        prefix, missing, unknown = fields.groups()
+        parts = ([f"unknown setting {unknown}"] if unknown else []) + ([f"missing setting {missing}"] if missing else [])
+        text = prefix + "; ".join(parts)
+    text = re.sub(r"(model file '[^']*' does not exist) at \S+", r"\1", text.replace("; see vlsr design --list", ""))
+    return _FILESYSTEM.sub(lambda path: re.split(r"[\\/]", path.group().rstrip("\\/"))[-1], text)[:2000]
+
+
+def load_yaml(text: str) -> Any:
+    try:
+        return yaml.load(text, Loader=_StrictLoader)
+    except yaml.YAMLError as error:
+        raise ConfigError(f"The configuration is not valid YAML: {_yaml_error(error)}") from error
+
+
 def parse_config(text: str) -> Dict[str, Any]:
     if not isinstance(text, str) or not text.strip():
         raise ConfigError("config_yaml is empty")
-    try:
-        data = yaml.safe_load(text)
-    except yaml.YAMLError as error:
-        raise ConfigError(f"config_yaml is not valid YAML: {error}") from error
+    data = load_yaml(text)
     if not isinstance(data, dict):
         raise ConfigError("config_yaml must be a mapping with hardware: and workload: sections")
     if "hardware" not in data:
@@ -674,7 +719,7 @@ def run_point(cfg: Mapping[str, Any], thermal_mode: str, root: str, *, memory_ta
                       else evaluate_config(cfg, config_dir=Path(root)))
         except Exception as error:  # a refused or infeasible design is an answer, not a crash
             return {"ok": True, "feasible": False, "error_type": type(error).__name__,
-                    "refusal_reason": str(error)[:2000], "elapsed_ms": _ms(started)}
+                    "refusal_reason": plain_error(error), "elapsed_ms": _ms(started)}
     summary = summarize(result)
     summary["elapsed_ms"] = _ms(started)
     if is_chip(cfg) and thermal_mode == "fast":
@@ -771,7 +816,7 @@ def summarize(result: Mapping[str, Any]) -> Dict[str, Any]:
     return {
         "ok": True,
         "feasible": bool(feasible) if feasible is not None else None,
-        "refusal_reason": "; ".join(map(str, reasons)) or None if feasible is False else None,
+        "refusal_reason": "; ".join(map(plain_error, reasons)) or None if feasible is False else None,
         "error_type": None,
         "kind": result.get("kind"),
         "tokens_per_s": _num(res.get("tokens_per_s")),
@@ -1608,7 +1653,10 @@ def _tier_label(name: str, summary: Mapping[str, Any]) -> Tuple[str, str]:
     row = (summary.get("memory") or {}).get(name) or {}
     tech = str(row.get("technology") or name)
     pretty = {"hbm3_12high": "HBM3", "hbm3": "HBM3", "hbm3e": "HBM3e", "hbm4": "HBM4", "hbm4_declared": "HBM4", "sram": "SRAM"}
-    t = pretty.get(tech.lower(), tech.upper() if len(tech) <= 6 else tech)
+    # Interface parts are named standard_rate_width, e.g. lpddr5_6400_x16.
+    part = re.fullmatch(r"((?:lp|g)?ddr\d\w?)_(\d+)_x\d+", tech.lower())
+    t = f"{part[1].upper()}-{part[2]}" if part else pretty.get(
+        tech.lower(), tech.upper() if len(tech) <= 6 else tech.replace("_", " "))
     return t, tech
 
 
@@ -2030,7 +2078,8 @@ def die_area(summary: Mapping[str, Any]) -> Optional[float]:
 
 
 def cost_per_million(summary: Mapping[str, Any]) -> Optional[float]:
-    tps, power = summary.get("tokens_per_s"), summary.get("power_w") or 0.0
+    # Cost covers the installed hardware, so its electricity does too: idle chips included, not one active chip.
+    tps, power = summary.get("tokens_per_s"), summary.get("system_power_w") or summary.get("power_w") or 0.0
     capex = (summary.get("cost_usd") or {}).get("central")
     if not tps or capex is None:
         return None
@@ -2251,34 +2300,58 @@ def assumptions_card(config: Mapping[str, Any], field_origins: Mapping[str, str]
     return rows
 
 
-def feasibility_fixes(config: Mapping[str, Any], summary: Mapping[str, Any]) -> List[Dict[str, Any]]:
+def fix_candidates(config: Mapping[str, Any], summary: Mapping[str, Any]) -> List[List[Dict[str, Any]]]:
+    """Changes that could make a refused design run. Each inner list is one kind of change, smallest step first."""
     if summary.get("feasible") is not False:
         return []
     reason = (summary.get("refusal_reason") or "").lower()
-    fixes: List[Dict[str, Any]] = []
+    fixes: List[List[Dict[str, Any]]] = []
     tp = get_path(config, "workload.parallelism.tp") or 1
+    batch = get_path(config, "workload.batch") or 1
+    chip = is_chip(config)
+
+    def shard(steps):
+        return [{"label": f"Shard over more chips (TP {tp}→{n})", "patch": {"workload.parallelism.tp": n}} for n in steps]
+
+    def smaller_batch(steps):
+        return [{"label": f"Smaller batch ({batch}→{n})", "patch": {"workload.batch": n}} for n in steps]
+
     if "fits in no memory level" in reason or "capacity" in reason or summary.get("error_type") == "CapacityError":
-        if isinstance(tp, int) and tp < 64:
-            fixes.append({"label": f"Shard over more chips (TP {tp}→{tp * 4})",
-                          "patch": {"workload.parallelism.tp": tp * 4}})
+        if isinstance(tp, int):
+            fixes.append(shard([n for n in (tp * 4, tp * 16) if tp < 64 and n <= 256]))
         context = get_path(config, "workload.context") or 4096
-        if context > 512:
-            fixes.append({"label": f"Shorter context ({context}→{max(256, context // 4)})",
-                          "patch": {"workload.context": max(256, context // 4)}})
+        shorter = dict.fromkeys(max(256, context // k) for k in (4, 16))
+        fixes.append([{"label": f"Shorter context ({context}→{n})", "patch": {"workload.context": n}}
+                      for n in shorter if n < context])
+        if isinstance(batch, int):
+            fixes.append(smaller_batch(dict.fromkeys(max(1, batch // k) for k in (4, 16) if batch > 1)))
         if get_path(config, "workload.precision.weights") != "int8":
-            fixes.append({"label": "INT8 weights", "patch": {"workload.precision.weights": "int8"}})
-        extends = get_path(config, "hardware.extends")
-        if extends != "fabric_hbm":
-            fixes.append({"label": "Switch to the HBM3 fabric", "patch": {"hardware.extends": "fabric_hbm"}})
+            fixes.append([{"label": "INT8 weights", "patch": {"workload.precision.weights": "int8"}}])
+        if get_path(config, "hardware.extends") != "fabric_hbm":
+            # A reference chip states no chip count, so the fabric would otherwise start as a single chip.
+            sizes = dict.fromkeys([tp, 4, 16] if isinstance(tp, int) and not chip else [4, 16])
+            fixes.append([{"label": "Switch to the HBM3 fabric" + (f" ({n} chips)" if n != tp else ""),
+                           "patch": {"hardware.extends": "fabric_hbm",
+                                     **({"workload.parallelism.tp": n} if n != tp else {})}} for n in sizes])
     elif "thermal" in reason or "power" in reason:
-        batch = get_path(config, "workload.batch") or 1
-        if batch > 1:
-            fixes.append({"label": f"Smaller batch ({batch}→{max(1, batch // 2)})",
-                          "patch": {"workload.batch": max(1, batch // 2)}})
-        fixes.append({"label": "Shard over more chips", "patch": {"workload.parallelism.tp": (tp or 1) * 2}})
-    elif "parallel" in reason or "divis" in reason or "tp" in reason:
-        fixes.append({"label": "Tensor parallel 4", "patch": {"workload.parallelism.tp": 4}})
-    if is_chip(config):     # a reference chip takes only these settings (see _check_chip_config)
-        allowed = {"workload.batch", "workload.context", "hardware.extends"}
-        fixes = [f for f in fixes if set(f["patch"]) <= allowed]
-    return fixes
+        if isinstance(batch, int) and batch > 1:
+            fixes.append(smaller_batch([max(1, batch // 2)]))
+        fixes.append(shard([tp * 2]))
+    elif re.search(r"parallel|divis|\btp\b", reason):
+        fixes.append([{"label": "Tensor parallel 4", "patch": {"workload.parallelism.tp": 4}}])
+    if chip:     # a reference chip takes only these settings (see _check_chip_config); a fabric takes its chip count too
+        allowed = {"workload.batch", "workload.context"}
+        fixes = [[f for f in steps if "hardware.extends" in f["patch"] or set(f["patch"]) <= allowed] for steps in fixes]
+    return [steps for steps in fixes if steps]
+
+
+def with_patch(config: Mapping[str, Any], patch: Mapping[str, Any]) -> Dict[str, Any]:
+    out = copy.deepcopy(dict(config))
+    for path, value in patch.items():
+        out = with_value(out, path, value)
+    return out
+
+
+def feasibility_fixes(config: Mapping[str, Any], summary: Mapping[str, Any]) -> List[Dict[str, Any]]:
+    """The smallest step of each kind of change. Not evaluated: see ``ui_server._working_fixes`` for ones that are."""
+    return [steps[0] for steps in fix_candidates(config, summary)]

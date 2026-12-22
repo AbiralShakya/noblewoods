@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from "react";
 import { Check, Copy, Flame, Pencil, X } from "lucide-react";
 import type { BindingSegment, EnergyRow, EvaluateResponse, ExtractResponse, MemoryRow, ProvenanceRow, SweepResponse } from "../types";
-import { coerce, fmtNum, formatValue } from "../config";
+import { coerce, editText, fmtNum, fmtSmall, formatValue, yamlProblem } from "../config";
 import { thermalSolver } from "../thermal";
 import { copyText } from "../util";
-import { BusyPane, Button, EmptyNote, ResizeHandle, Segmented, UiPopover, UnderlineTabs, cn } from "./ui/primitives";
+import { BusyPane, Button, EmptyNote, ResizeHandle, Segmented, UiPopover, UnderlineTabs, cn, pressable } from "./ui/primitives";
+import { cleanReason, isRejected } from "./Banners";
 import { EdaSweepPlot, seriesColor } from "./EdaWaveformPlot";
 import { HardwareStage3D, INITIAL_STAGE_VIEW, type StageLens, type StageMotion, type StageView } from "./HardwareStage3D";
 
@@ -13,7 +14,7 @@ export type StageTab =
 
 export const VALID_STAGE_TABS: StageTab[] = ["sweep", "bottleneck", "energy", "package", "floorplan", "thermal", "memory", "provenance", "extraction", "yaml"];
 
-type Metric = "tokens_per_s" | "energy_mj_per_token" | "power_w";
+type Metric = "tokens_per_s" | "energy_mj_per_token" | "system_power_w";
 type TabId = Exclude<StageTab, "floorplan">;
 
 const TABS: Array<{ id: TabId; label: string }> = [
@@ -31,7 +32,7 @@ const TABS: Array<{ id: TabId; label: string }> = [
 const METRICS: Array<{ id: Metric; label: string; unit: string }> = [
   { id: "tokens_per_s", label: "tok/s", unit: "tok/s" },
   { id: "energy_mj_per_token", label: "mJ/tok", unit: "mJ/tok" },
-  { id: "power_w", label: "W", unit: "W" },
+  { id: "system_power_w", label: "System W", unit: "W (system)" },
 ];
 
 interface Props {
@@ -39,6 +40,8 @@ interface Props {
   setTab: (t: StageTab) => void;
   result: EvaluateResponse | null;
   evaluating?: boolean;
+  /** The evaluation failed: there is no result, and the reason is shown above. */
+  failed?: boolean;
   hardwareLabel?: string;
   sweep: SweepResponse | null;
   sweepLoading: boolean;
@@ -47,6 +50,9 @@ interface Props {
   onSelectSegment: (id: string | null) => void;
   effectiveYaml: string;
   onApplyYaml: (yaml: string) => void;
+  /** Unapplied editor text of this design, kept with the design so it can never be applied to another. */
+  yamlDraft: string | null;
+  onYamlDraft: (draft: string | null) => void;
   onAssert: (path: string, v: unknown, src: string) => void;
   extraction: ExtractResponse | null;
   onAttach: () => void;
@@ -73,6 +79,11 @@ export function PrimaryStage(p: Props) {
   const active: TabId = p.tab === "floorplan" ? "package" : p.tab;
   const visibleTabs = TABS.filter((t) => t.id !== "extraction" || p.extraction !== null || active === "extraction");
   const busyFirst = Boolean(p.evaluating && !p.result);
+  const notEvaluated = Boolean(p.failed || (p.result?.feasible === false && isRejected(p.result.refusal_reason)));
+  // Panes without a result say why, rather than report every value as missing from the design.
+  const pending = busyFirst ? <Busy title={`Evaluating ${p.hardwareLabel || "design"}`} />
+    : notEvaluated ? <EmptyNote>Not evaluated. The message above says why.</EmptyNote>
+    : p.result?.feasible === false ? <EmptyNote>No results: this configuration is infeasible.</EmptyNote> : null;
   const showStage = active === "bottleneck" || active === "energy" || active === "package" || active === "thermal" || active === "memory";
   const activeStageLens: StageLens = active === "package" ? packageLens : (active as StageLens);
   // Kept here because tabs without a stage unmount it.
@@ -89,7 +100,7 @@ export function PrimaryStage(p: Props) {
         tabs={visibleTabs}
         right={
           active === "sweep" && p.sweep?.points?.length ? undefined : p.result?.elapsed_ms != null ? (
-            <span className="num text-[11px] text-ink-3">{fmtNum(p.result.elapsed_ms, 0)} ms solve</span>
+            <span className="num text-[11px] text-ink-3 @max-[700px]:hidden">{fmtNum(p.result.elapsed_ms, 0)} ms solve</span>
           ) : undefined
         }
       />
@@ -101,6 +112,7 @@ export function PrimaryStage(p: Props) {
             lens={activeStageLens}
             result={p.result}
             busy={busyFirst}
+            failed={notEvaluated}
             hardwareLabel={p.hardwareLabel}
             selectedSegment={p.selectedSegment}
             height={stageHeight}
@@ -165,7 +177,7 @@ export function PrimaryStage(p: Props) {
             {p.sweepLoading && !p.sweep ? (
               <div className="grid h-[300px] place-items-center"><BusyPane title="Running sweep" subtitle="Evaluating operating points…" /></div>
             ) : p.sweepError ? (
-              <div className="rounded-md bg-danger-soft px-3 py-2 text-[12px] text-danger" role="alert">{p.sweepError}</div>
+              <div className="rounded-md bg-danger-soft px-3 py-2 text-[12px] text-danger" role="alert">{cleanReason(p.sweepError)}</div>
             ) : p.sweep?.points?.length ? (
               <div className={cn("transition-opacity", p.sweepLoading && "opacity-40")} aria-busy={p.sweepLoading || undefined}>
                 <EdaSweepPlot
@@ -184,43 +196,29 @@ export function PrimaryStage(p: Props) {
           </div>
         )}
 
-        {active === "bottleneck" && (
+        {active === "bottleneck" && (pending ?? (
           <BottleneckView
-            busy={busyFirst}
             chain={p.result?.binding_chain ?? []}
             selected={p.selectedSegment}
             onSelect={p.onSelectSegment}
           />
-        )}
+        ))}
 
-        {active === "energy" && (
-          <EnergyView
-            busy={busyFirst}
-            rows={p.result?.energy_breakdown ?? []}
-          />
-        )}
+        {active === "energy" && (pending ?? <EnergyView rows={p.result?.energy_breakdown ?? []} />)}
 
-        {active === "package" && (
-          <PackageView result={p.result} />
-        )}
+        {active === "package" && (pending ?? <PackageView result={p.result} />)}
 
-        {active === "thermal" && (
-          <ThermalView result={p.result} hotspotAvailable={!!p.hotspotAvailable} />
-        )}
+        {active === "thermal" && (pending ?? <ThermalView result={p.result} hotspotAvailable={!!p.hotspotAvailable} />)}
 
-        {active === "memory" && (
-          <div className="flex flex-col">
-            {busyFirst ? <Busy title="Resolving memory hierarchy" /> : <MemoryTable rows={p.result?.memory_table ?? []} bars />}
-          </div>
-        )}
+        {active === "memory" && (p.result?.memory_table?.length ? <MemoryTable rows={p.result.memory_table} bars /> : pending ?? <MemoryTable rows={[]} bars />)}
 
-        {active === "provenance" && <SourcesView rows={p.result?.provenance ?? []} onAssert={p.onAssert} toast={p.toast} />}
+        {active === "provenance" && (pending ?? <SourcesView rows={p.result?.provenance ?? []} onAssert={p.onAssert} toast={p.toast} />)}
 
         {active === "extraction" && (
           <ExtractionView extraction={p.extraction} onAttach={p.onAttach} onSavePreset={p.onSavePreset} onTryHardware={p.onTryHardware} hosted={p.hosted} />
         )}
 
-        {active === "yaml" && <YamlView effectiveYaml={p.effectiveYaml} resolvedYaml={p.result?.resolved_yaml ?? ""} onApply={p.onApplyYaml} />}
+        {active === "yaml" && <YamlView effectiveYaml={p.effectiveYaml} resolvedYaml={p.result?.resolved_yaml ?? ""} draft={p.yamlDraft} onDraft={p.onYamlDraft} onApply={p.onApplyYaml} />}
       </div>
     </div>
   );
@@ -231,11 +229,12 @@ const Busy = ({ title }: { title: string }) => <div className="grid h-[220px] pl
 const DEFAULT_STAGE_HEIGHT = 320;
 
 function StageViewport({
-  lens, result, busy, hardwareLabel, selectedSegment, height, onHeight, view, onView, motionRef,
+  lens, result, busy, failed, hardwareLabel, selectedSegment, height, onHeight, view, onView, motionRef,
 }: {
   lens: StageLens;
   result: EvaluateResponse | null;
   busy: boolean;
+  failed: boolean;
   hardwareLabel?: string;
   selectedSegment?: string | null;
   height: number;
@@ -250,8 +249,8 @@ function StageViewport({
       <div style={{ height }} className="shrink-0 overflow-hidden bg-shell">
         {busy ? (
           <div className="grid h-full place-items-center"><BusyPane title={`Evaluating ${hardwareLabel || "design"}`} subtitle="Solving roofline and package layout…" /></div>
-        ) : result?.feasible === false ? (
-          <div className="grid h-full place-items-center px-6 text-center text-[12px] text-ink-3">3D hardware view is unavailable while the configuration is infeasible.</div>
+        ) : failed || result?.feasible === false ? (
+          <div className="grid h-full place-items-center px-6 text-center text-[12px] text-ink-3">{failed ? "No 3D hardware view: this configuration was not evaluated." : "3D hardware view is unavailable while the configuration is infeasible."}</div>
         ) : (
           <HardwareStage3D lens={lens} result={result} view={view} onView={onView} motionRef={motionRef} selectedRole={hoverRole ?? selectedSegment ?? null} onHoverRole={setHoverRole} />
         )}
@@ -269,11 +268,11 @@ function StageViewport({
 /* ---------------- shared table bits ---------------- */
 
 function Th({ children, right, className }: { children: ReactNode; right?: boolean; className?: string }) {
-  return <th className={cn("h-8 px-3 text-[11px] font-medium text-ink-3", right ? "text-right" : "text-left", className)}>{children}</th>;
+  return <th className={cn("h-8 px-3 text-[11px] font-medium whitespace-nowrap text-ink-3", right ? "text-right" : "text-left", className)}>{children}</th>;
 }
 
 function Td({ children, right, mono, className }: { children: ReactNode; right?: boolean; mono?: boolean; className?: string }) {
-  return <td className={cn("h-8 px-3 text-[12px] text-ink", right && "text-right", mono && "num whitespace-nowrap", className)}>{children}</td>;
+  return <td className={cn("h-8 px-3 text-[12px] text-ink", right && "text-right", mono && "num whitespace-nowrap tabular-nums", className)}>{children}</td>;
 }
 
 function Table({ head, children }: { head: ReactNode; children: ReactNode }) {
@@ -298,17 +297,17 @@ function ShareBar({ pct, color, faded }: { pct: number; color: string; faded?: b
 function SweepTable({ sweep }: { sweep: SweepResponse }) {
   return (
     <div className="mt-4">
-      <Table head={<><Th>{sweep.param_label || sweep.param}</Th><Th right>Throughput (tok/s)</Th><Th right>Energy (mJ/tok)</Th><Th right>Power (W)</Th><Th>Bound by</Th></>}>
+      <Table head={<><Th>{sweep.param_label || sweep.param}</Th><Th right>Throughput (tok/s)</Th><Th right>Energy (mJ/tok)</Th><Th right>System power (W)</Th><Th>Bound by</Th></>}>
         {sweep.points.map((pt, i) => (
           <tr key={i} className="hover:bg-shell">
             <Td mono>{String(pt.value)}</Td>
             {pt.feasible === false ? (
-              <td colSpan={4} className="h-8 px-3 text-[12px] text-danger">Infeasible at this point</td>
+              <td colSpan={4} className="h-8 px-3 text-[12px] text-danger">Infeasible{pt.refusal_reason ?? pt.error ? `: ${cleanReason((pt.refusal_reason ?? pt.error)!)}` : " at this point"}</td>
             ) : (
               <>
                 <Td right mono>{fmtNum(pt.tokens_per_s, 1)}</Td>
                 <Td right mono>{fmtNum(pt.energy_mj_per_token, 2)}</Td>
-                <Td right mono>{fmtNum(pt.power_w, 1)}</Td>
+                <Td right mono>{fmtNum(pt.system_power_w, 1)}</Td>
                 <Td className="text-ink-2">{pt.binding_label ?? "—"}</Td>
               </>
             )}
@@ -322,9 +321,8 @@ function SweepTable({ sweep }: { sweep: SweepResponse }) {
 /* ---------------- Bottleneck ---------------- */
 
 function BottleneckView({
-  busy, chain, selected, onSelect,
+  chain, selected, onSelect,
 }: {
-  busy: boolean;
   chain: BindingSegment[];
   selected: string | null;
   onSelect: (id: string | null) => void;
@@ -335,7 +333,7 @@ function BottleneckView({
 
   return (
     <div className="flex flex-col">
-      {busy ? <Busy title="Solving step trace" /> : !sorted.length ? <EmptyNote>No step-time breakdown for this configuration.</EmptyNote> : (
+      {!sorted.length ? <EmptyNote>No step-time breakdown for this configuration.</EmptyNote> : (
         <>
           <div className="border-b border-rule px-4 py-3">
             <div className="mb-1.5 flex items-center justify-between text-[11px] text-ink-3">
@@ -349,19 +347,22 @@ function BottleneckView({
                   type="button"
                   onClick={() => onSelect(selected === seg.id ? null : seg.id)}
                   title={`${seg.label}: ${fmtNum(seg.share_pct, 1)}%`}
+                  aria-label={`${seg.label}: ${fmtNum(seg.share_pct, 1)}% of step`}
                   className="h-full border-r border-bg last:border-r-0"
                   style={{ width: `${Math.max(seg.share_pct, 0.3)}%`, background: seriesColor(i), opacity: selected && selected !== seg.id ? 0.3 : 1 }}
                 />
               ))}
             </div>
           </div>
-          <Table head={<><Th className="w-[34%]">Component</Th><Th className="w-[30%]">Share of step</Th><Th right>Time (ms)</Th><Th right>Share</Th><Th>Detail</Th></>}>
+          <Table head={<><Th className="w-[30%]">Component</Th><Th className="w-[24%]">Share of step</Th><Th right>Time (ms)</Th><Th right>Share</Th><Th>Detail</Th></>}>
             {sorted.map((seg, i) => {
               const isSel = selected === seg.id;
               return (
                 <tr
                   key={seg.id}
                   onClick={() => onSelect(isSel ? null : seg.id)}
+                  {...pressable(() => onSelect(isSel ? null : seg.id))}
+                  aria-selected={isSel}
                   className={cn("cursor-pointer", isSel ? "bg-accent-soft" : "hover:bg-shell")}
                   title={seg.related_knobs?.length ? `Highlights: ${seg.related_knobs.join(", ")}` : undefined}
                 >
@@ -372,9 +373,9 @@ function BottleneckView({
                     </span>
                   </Td>
                   <Td><ShareBar pct={(seg.share_pct / max) * 100} color={seriesColor(i)} faded={!!selected && !isSel} /></Td>
-                  <Td right mono>{fmtNum(seg.time_ms, 3)}</Td>
-                  <Td right mono>{fmtNum(seg.share_pct, 1)}%</Td>
-                  <Td className="max-w-[320px] truncate text-ink-2">{seg.detail ?? seg.category ?? "—"}</Td>
+                  <Td right mono>{fmtSmall(seg.time_ms, 3)}</Td>
+                  <Td right mono>{fmtShare(seg.share_pct, seg.time_ms)}</Td>
+                  <Td className="w-[30%] max-w-0 truncate text-ink-2"><span title={seg.detail}>{seg.detail ?? seg.category ?? "—"}</span></Td>
                 </tr>
               );
             })}
@@ -385,20 +386,20 @@ function BottleneckView({
   );
 }
 
+/** The server rounds shares to 0.01%, so a real but tiny part arrives as 0. */
+function fmtShare(pct: number, amount?: number | null): string {
+  return `${pct === 0 && (amount ?? 0) > 0 ? "<0.01" : fmtSmall(pct, 1, 0.01)}%`;
+}
+
 /* ---------------- Energy ---------------- */
 
-function EnergyView({
-  busy, rows,
-}: {
-  busy: boolean;
-  rows: EnergyRow[];
-}) {
+function EnergyView({ rows }: { rows: EnergyRow[] }) {
   const total = rows.reduce((s, r) => s + (r.mj_per_token ?? 0), 0);
   const shares = rows.map((r) => r.share_pct ?? (total > 0 ? (r.mj_per_token / total) * 100 : 0));
   const max = Math.max(...shares, 1);
   return (
     <div className="flex flex-col">
-      {busy ? <Busy title="Solving energy breakdown" /> : !rows.length ? <EmptyNote>No energy breakdown reported.</EmptyNote> : (
+      {!rows.length ? <EmptyNote>No energy breakdown reported.</EmptyNote> : (
         <>
           <div className="border-b border-rule px-4 py-3">
             <div className="mb-1.5 flex items-center justify-between text-[11px] text-ink-3">
@@ -421,8 +422,8 @@ function EnergyView({
                   </span>
                 </Td>
                 <Td><ShareBar pct={(shares[i] / max) * 100} color={seriesColor(i)} /></Td>
-                <Td right mono>{fmtNum(r.mj_per_token, 3)}</Td>
-                <Td right mono>{fmtNum(shares[i], 1)}%</Td>
+                <Td right mono>{fmtSmall(r.mj_per_token, 3)}</Td>
+                <Td right mono>{fmtShare(shares[i], r.mj_per_token)}</Td>
               </tr>
             ))}
           </Table>
@@ -455,9 +456,9 @@ function PackageView({ result }: { result: EvaluateResponse | null }) {
   const anyArea = areaRows.some(([, v]) => v != null);
 
   return (
-    <div className="flex flex-col">
-      <div className="grid grid-cols-1 gap-0 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] xl:divide-x xl:divide-rule">
-        <div className="border-b border-rule xl:border-b-0">
+    <div className="@container flex flex-col">
+      <div className="grid grid-cols-1 gap-0 @[860px]:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] @[860px]:divide-x @[860px]:divide-rule">
+        <div className="overflow-x-auto border-b border-rule @[860px]:border-b-0">
           <div className="px-4 pt-3 pb-1 text-[11px] text-ink-3">Die area</div>
           {anyArea ? (
             <Table head={<><Th>Region</Th><Th right>mm²</Th><Th right>Share</Th></>}>
@@ -487,7 +488,7 @@ function PackageView({ result }: { result: EvaluateResponse | null }) {
             </div>
           )}
         </div>
-        <div>
+        <div className="overflow-x-auto">
           <div className="px-4 pt-3 pb-1 text-[11px] text-ink-3">Memory levels</div>
           <MemoryTable rows={result?.memory_table ?? []} />
         </div>
@@ -508,7 +509,7 @@ function MemoryTable({ rows, bars }: { rows: MemoryRow[]; bars?: boolean }) {
       {rows.map((r, i) => (
         <tr key={`${r.tier}-${i}`} className="hover:bg-shell">
           <Td className="font-medium">{r.tier}</Td>
-          <Td className="text-ink-2">{r.technology != null ? String(r.technology) : "—"}</Td>
+          <Td className="text-ink-2">{r.technology != null ? String(r.technology).replace(/_/g, " ") : "—"}</Td>
           <Td right mono>{fmtCap(r.capacity_gb)}</Td>
           <Td right mono>{fmtBw(r.bandwidth_gb_s)}</Td>
           {bars && <Td>{r.bandwidth_gb_s != null ? <ShareBar pct={(Math.log10(1 + r.bandwidth_gb_s) / Math.log10(1 + maxBw)) * 100} color={seriesColor(0)} /> : null}</Td>}
@@ -662,7 +663,11 @@ function cleanProvLabel(path: string, label: string): { name: string; unit?: str
     const fmt = path.split("peak_macs_per_s.")[1].toUpperCase();
     return { name: `Peak ${fmt} throughput`, unit: "MAC/s" };
   }
-  if (path.includes("operand_ingress_bytes_per_s")) return { name: "Operand ingress", unit: "B/s" };
+  if (path.includes("operand_ingress_bytes_per_s")) {
+    const [unit, fmt] = path.replace(/^hardware\.(compute\.)?/, "").split(/\.?operand_ingress_bytes_per_s\.?/);
+    const which = [unit, fmt].filter(Boolean).map((w) => w.replace(/[._]/g, " ").toUpperCase()).join(" ");
+    return { name: `Operand ingress${which ? ` (${which})` : ""}`, unit: "B/s" };
+  }
   if (!label.includes(".") && !label.includes("_")) return { name: label };
   const parts = label.replace(/\./g, " ").replace(/_/g, " ").split(/\s+/).filter(Boolean);
   const cleaned = parts.filter((w) => !["compute", "hardware", "mxu", "vpu", "memory", "system", "logic"].includes(w.toLowerCase()));
@@ -695,7 +700,7 @@ function shortSource(path: string, src?: string | null): string {
     .replace(/\s+/g, " ")
     .trim();
   const first = clean.split(/(?<=[.!?])\s+/)[0] || clean;
-  return first.length > 72 ? `${first.slice(0, 69)}…` : first;
+  return first;     // the cell truncates to the width it has
 }
 
 function SourcesView({ rows, onAssert, toast }: { rows: ProvenanceRow[]; onAssert: (path: string, v: unknown, src: string) => void; toast: (m: string) => void }) {
@@ -749,7 +754,7 @@ function SourcesView({ rows, onAssert, toast }: { rows: ProvenanceRow[]; onAsser
               )}
             >
               <span>{g.name}</span>
-              <span className="num text-[10.5px] opacity-75">{g.items.length}</span>
+              <span className="num text-[10.5px]">{g.items.length}</span>
             </button>
           ))}
         </div>
@@ -797,9 +802,10 @@ function SourcesView({ rows, onAssert, toast }: { rows: ProvenanceRow[]; onAsser
                     {r.overridable_as_asserted !== false && (
                       <button
                         type="button"
-                        onClick={() => { setEditing(key); setDraft(formatValue(r.value)); setSrcRef(""); }}
-                        className="text-ink-3 opacity-0 group-hover:opacity-100 hover:text-accent focus:opacity-100"
+                        onClick={() => { setEditing(key); setDraft(editText(r.value)); setSrcRef(""); }}
+                        className="text-ink-3 opacity-0 group-hover:opacity-100 hover:text-accent focus-visible:opacity-100"
                         title="Override with an asserted value"
+                        aria-label={`Override ${meta.name} with an asserted value`}
                       >
                         <Pencil className="h-3 w-3" />
                       </button>
@@ -808,7 +814,7 @@ function SourcesView({ rows, onAssert, toast }: { rows: ProvenanceRow[]; onAsser
                 )}
               </Td>
               <Td><StatusPill status={r.status} /></Td>
-              <Td className="max-w-[360px] truncate text-ink-2"><span title={r.source ?? undefined}>{shortSource(r.path, r.source)}</span></Td>
+              <Td className="w-1/2 max-w-0 truncate text-ink-2"><span title={r.source ?? undefined}>{shortSource(r.path, r.source)}</span></Td>
             </tr>
           );
         })}
@@ -906,11 +912,17 @@ function ExtractionView({
 
 /* ---------------- Chip (YAML) ---------------- */
 
-function YamlView({ effectiveYaml, resolvedYaml, onApply }: { effectiveYaml: string; resolvedYaml: string; onApply: (y: string) => void }) {
+function YamlView({ effectiveYaml, resolvedYaml, draft, onDraft, onApply }: {
+  effectiveYaml: string;
+  resolvedYaml: string;
+  draft: string | null;
+  onDraft: (draft: string | null) => void;
+  onApply: (y: string) => void;
+}) {
   const [mode, setMode] = useState<"editable" | "resolved">("editable");
-  const [draft, setDraft] = useState(effectiveYaml);
-  const [dirty, setDirty] = useState(false);
-  useEffect(() => { if (!dirty) setDraft(effectiveYaml); }, [effectiveYaml, dirty]);
+  const dirty = draft !== null;
+  const problem = useMemo(() => (draft !== null ? yamlProblem(draft) : null), [draft]);
+  const editable = mode === "editable";
 
   return (
     <div className="flex h-full min-h-[360px] flex-col">
@@ -921,20 +933,26 @@ function YamlView({ effectiveYaml, resolvedYaml, onApply }: { effectiveYaml: str
           onChange={setMode}
           options={[{ value: "editable", label: "Editable" }, { value: "resolved", label: "Resolved" }]}
         />
-        {mode === "editable" && (
-          <div className="flex items-center gap-1.5">
-            {dirty && <Button size="sm" variant="ghost" onClick={() => { setDraft(effectiveYaml); setDirty(false); }}>Revert</Button>}
-            <Button size="sm" variant="primary" disabled={!dirty} onClick={() => { onApply(draft); setDirty(false); }}>Apply</Button>
+        {editable && (
+          <div className="flex items-center gap-2">
+            {dirty && <span className="text-[11px] text-ink-3">Unapplied edits · results are for the applied configuration</span>}
+            {dirty && <Button size="sm" variant="ghost" onClick={() => onDraft(null)}>Revert</Button>}
+            <Button size="sm" variant="primary" disabled={!dirty || problem !== null} onClick={() => onApply(draft!)}>Apply</Button>
           </div>
         )}
       </div>
+      {editable && problem && (
+        <div id="yaml-problem" role="alert" className="border-b border-rule bg-danger-soft px-4 py-1.5 text-[12px] text-danger">{problem}</div>
+      )}
       <textarea
-        aria-label={mode === "editable" ? "Editable configuration" : "Resolved configuration"}
-        value={mode === "editable" ? draft : resolvedYaml || "# Resolved configuration appears after evaluation"}
-        readOnly={mode === "resolved"}
-        onChange={(e) => { setDraft(e.target.value); setDirty(true); }}
+        aria-label={editable ? "Editable configuration" : "Resolved configuration"}
+        aria-invalid={(editable && problem !== null) || undefined}
+        aria-describedby={editable && problem ? "yaml-problem" : undefined}
+        value={editable ? draft ?? effectiveYaml : resolvedYaml || "# Resolved configuration appears after evaluation"}
+        readOnly={!editable}
+        onChange={(e) => onDraft(e.target.value === effectiveYaml ? null : e.target.value)}
         spellCheck={false}
-        className={cn("num min-h-0 w-full flex-1 resize-none bg-bg px-4 py-3 text-[12px] leading-relaxed text-ink outline-none", mode === "resolved" && "text-ink-2")}
+        className={cn("num min-h-0 w-full flex-1 resize-none bg-bg px-4 py-3 text-[12px] leading-relaxed text-ink outline-none", !editable && "text-ink-2")}
       />
     </div>
   );

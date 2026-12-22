@@ -57,6 +57,7 @@ export function evaluate(
     include_floorplan: true,
     include_memory_table: true,
     thermal_mode: "fast",
+    check_fixes: true,
   }, signal);
 }
 

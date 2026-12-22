@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode, type RefObject } from "react";
+import { useMemo, useState, type FormEvent, type ReactNode, type RefObject } from "react";
 import {
-  Calculator, Code2, Link2, Moon, Paperclip, Pin, Plus, RotateCcw, Settings as SettingsIcon, Sun, Terminal, Undo2, X,
+  Calculator, Link2, Moon, Paperclip, Pin, Plus, RotateCcw, Settings as SettingsIcon, Sun, Terminal, Undo2, X,
 } from "lucide-react";
-import type { Health, HardwarePreset, ModelEntry, PresetsResponse, Settings } from "../types";
+import type { Health, HardwarePreset, ModelEntry, Settings } from "../types";
+import { fmtContext, withCurrent } from "../config";
+import { presetGroups } from "../presetGroups";
 import { METRIC_CATALOG, makeFormulaMetric, metricById, type MetricDef, type MetricId } from "../canvasPrompt";
-import { Button, Input, MenuSelect, Segmented, UiDialog, UiPopover, cn, type MenuGroup } from "./ui/primitives";
+import { Button, Input, MenuSelect, Segmented, UiDialog, UiPopover } from "./ui/primitives";
 
 export type View = "compare" | "single";
 
@@ -215,7 +217,7 @@ interface CompareStripProps {
 export function CompareStrip(p: CompareStripProps) {
   const isDesign = p.mode === "design";
   const addable = useMemo(
-    () => p.presets.filter((h) => h.llm_ready !== false && !p.activeChips.includes(h.id)).map((h) => ({ value: h.id, label: h.name, sub: h.category })),
+    () => presetGroups(p.presets.filter((h) => h.llm_ready !== false && !p.activeChips.includes(h.id))),
     [p.presets, p.activeChips],
   );
   const matchedModel = p.models.find((m) => m.id === p.model || m.path === p.model);
@@ -244,7 +246,7 @@ export function CompareStrip(p: CompareStripProps) {
           mono
           value={p.context}
           onChange={p.onChangeContext}
-          options={CONTEXTS.map((c) => ({ value: c, label: `${c / 1024}K` }))}
+          options={withCurrent(CONTEXTS, p.context).map((c) => ({ value: c, label: fmtContext(c) }))}
         />
       </Field>
       <Divider />
@@ -271,7 +273,7 @@ export function CompareStrip(p: CompareStripProps) {
               ariaLabel="Add chip"
               value=""
               onChange={(id) => { if (id) p.onAddChip(id); }}
-              options={addable}
+              groups={addable}
               searchable
               triggerLabel={<span className="inline-flex items-center gap-1"><Plus className="h-3 w-3" /> Add chip</span>}
             />
@@ -385,133 +387,5 @@ function MetricMenu(p: CompareStripProps) {
         {err && <div className="text-[11px] text-danger">{err}</div>}
       </div>
     </UiPopover>
-  );
-}
-
-/* ======================================================================== */
-/* 34px context strip — Inspect                                              */
-/* ======================================================================== */
-
-interface InspectStripProps {
-  presets: PresetsResponse | null;
-  baseHardware: string;
-  baseModel: string;
-  onBaseHardware: (id: string) => void;
-  onBaseModel: (id: string) => void;
-  phase: string;
-  batch: number | null;
-  context: number | null;
-  tp: number | null;
-  pp: number | null;
-  onEdit: (path: string, value: unknown) => void;
-  pinned: boolean;
-  onPin: () => void;
-  canPin: boolean;
-  onShare: () => void;
-  onCopyCli: () => void;
-  onOpenConfig: () => void;
-}
-
-export function InspectStrip(p: InspectStripProps) {
-  const hwList = p.presets?.hardware_presets ?? [];
-  const localHw = (p.presets?.local_presets ?? []).filter((x) => x.kind === "hardware");
-  const knownHw = hwList.some((x) => x.id === p.baseHardware) || localHw.some((x) => x.id === p.baseHardware || `local:${x.id}` === p.baseHardware);
-  const models = p.presets?.models ?? [];
-  const matchedModel = models.find((m) => m.id === p.baseModel || m.path === p.baseModel);
-
-  const hwGroups = useMemo<MenuGroup[]>(() => {
-    const chips = hwList.filter((h) => h.kind === "chip" && h.llm_ready !== false);
-    const fabrics = hwList.filter((h) => h.id.startsWith("fabric_"));
-    const commercialReady = hwList.filter((h) => h.kind !== "chip" && !h.id.startsWith("fabric_") && h.llm_ready !== false);
-    const commercialRef = hwList.filter((h) => !h.id.startsWith("fabric_") && h.llm_ready === false);
-    const g: MenuGroup[] = [];
-    if (!knownHw && p.presets) g.push({ label: "Active", options: [{ value: "__custom", label: `Custom (${p.baseHardware || "inline"})` }] });
-    if (chips.length) g.push({ label: "Reference chips", options: chips.map((h) => ({ value: h.id, label: h.name })) });
-    if (fabrics.length) g.push({ label: "Exploratory fabrics (45 nm)", options: fabrics.map((h) => ({ value: h.id, label: h.name })) });
-    if (commercialReady.length) g.push({ label: "Commercial accelerators", options: commercialReady.map((h) => ({ value: h.id, label: h.name })) });
-    if (localHw.length) g.push({ label: "Saved local presets", options: localHw.map((h) => ({ value: `local:${h.id}`, label: h.name })) });
-    if (commercialRef.length) {
-      g.push({
-        label: "Reference datasheets",
-        options: commercialRef.map((h) => ({ value: h.id, label: h.name, sub: h.compatibility_note ?? "Reference only", disabled: true })),
-      });
-    }
-    return g;
-  }, [hwList, localHw, knownHw, p.presets, p.baseHardware]);
-
-  return (
-    <Strip>
-      <Field label="Hardware">
-        <MenuSelect
-          ariaLabel="Hardware preset"
-          className="max-w-[220px]"
-          value={knownHw ? p.baseHardware : "__custom"}
-          onChange={p.onBaseHardware}
-          groups={hwGroups}
-          loading={!p.presets}
-          searchable
-        />
-      </Field>
-      <Field label="Model">
-        <MenuSelect
-          ariaLabel="Model"
-          className="max-w-[180px]"
-          value={matchedModel?.id ?? "__custom"}
-          onChange={p.onBaseModel}
-          options={[
-            ...(!matchedModel && p.presets ? [{ value: "__custom", label: `Custom (${p.baseModel || "inline"})` }] : []),
-            ...models.map((m) => ({ value: m.id, label: m.name })),
-          ]}
-          loading={!p.presets}
-        />
-      </Field>
-      <Segmented
-        ariaLabel="Phase"
-        value={p.phase === "prefill" ? "prefill" : "decode"}
-        onChange={(v) => p.onEdit("workload.phase", v)}
-        options={[{ value: "decode", label: "Decode" }, { value: "prefill", label: "Prefill" }]}
-      />
-      <Field label="Batch"><NumField value={p.batch} onCommit={(v) => p.onEdit("workload.batch", v)} ariaLabel="Batch" /></Field>
-      <Field label="Context"><NumField value={p.context} onCommit={(v) => p.onEdit("workload.context", v)} ariaLabel="Context" width="w-16" /></Field>
-      <Field label="TP"><NumField value={p.tp} onCommit={(v) => p.onEdit("workload.parallelism.tp", v)} ariaLabel="Tensor parallel" width="w-10" /></Field>
-      <Field label="PP"><NumField value={p.pp ?? 1} onCommit={(v) => p.onEdit("workload.parallelism.pp", v)} ariaLabel="Pipeline parallel" width="w-10" /></Field>
-      <Divider />
-      <Button
-        variant={p.pinned ? "active" : "ghost"}
-        size="sm"
-        onClick={p.onPin}
-        disabled={!p.pinned && !p.canPin}
-        title={p.pinned ? "Unpin baseline A" : "Pin the current result as baseline A — KPIs then show deltas"}
-      >
-        <Pin className="h-3 w-3" /> {p.pinned ? "Pinned A" : "Pin A/B"}
-      </Button>
-      <Button variant="ghost" size="sm" onClick={p.onShare}><Link2 className="h-3 w-3" /> Share</Button>
-      <Button variant="ghost" size="sm" onClick={p.onCopyCli}><Terminal className="h-3 w-3" /> Copy CLI</Button>
-      <Button variant="ghost" size="sm" onClick={p.onOpenConfig}><Code2 className="h-3 w-3" /> YAML</Button>
-    </Strip>
-  );
-}
-
-/** Integer field that commits on blur / Enter and resyncs when the upstream value changes. */
-function NumField({
-  value, onCommit, ariaLabel, width = "w-12",
-}: { value: number | null; onCommit: (v: number) => void; ariaLabel: string; width?: string }) {
-  const [draft, setDraft] = useState(value != null ? String(value) : "");
-  useEffect(() => { setDraft(value != null ? String(value) : ""); }, [value]);
-  const commit = () => {
-    const n = Number(draft);
-    if (Number.isFinite(n) && n >= 1 && Math.round(n) !== value) onCommit(Math.round(n));
-    else setDraft(value != null ? String(value) : "");
-  };
-  return (
-    <input
-      aria-label={ariaLabel}
-      inputMode="numeric"
-      value={draft}
-      onChange={(e) => setDraft(e.target.value.replace(/[^0-9]/g, ""))}
-      onBlur={commit}
-      onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") { setDraft(value != null ? String(value) : ""); (e.target as HTMLInputElement).blur(); } }}
-      className={cn("num h-6 rounded-[5px] border border-rule bg-raised px-1.5 text-right text-[11.5px] text-ink outline-none hover:border-rule-strong focus:border-accent", width)}
-    />
   );
 }

@@ -3,9 +3,11 @@ import { Columns2, LayoutGrid, Plus, X } from "lucide-react";
 import type { EvaluateResponse, HardwarePreset, PresetsResponse } from "../types";
 import * as api from "../api";
 import { designHwId, effectiveYamlOf, type DesignDoc } from "../designDoc";
+import { presetGroups } from "../presetGroups";
+import { ErrorBanner, RefusalBanner } from "./Banners";
 import { MetricsStrip } from "./Kpis";
 import { PrimaryStage, type StageTab } from "./PrimaryStage";
-import { ResizeHandle, UiPopover, cn } from "./ui/primitives";
+import { ResizeHandle, UiPopover, cn, pressable, rovingKeys } from "./ui/primitives";
 
 export interface DockTab {
   id: string;
@@ -131,6 +133,7 @@ export function updateDocInLayout(
         if (t.id !== tabId || !t.doc) return t;
         const doc = edit(t.doc);
         if (doc === t.doc) return t;
+        if (doc.baseYaml === t.doc.baseYaml && doc.overrides === t.doc.overrides) return { ...t, doc };
         const hwId = designHwId(effectiveYamlOf(doc));
         if (hwId === designHwId(effectiveYamlOf(t.doc))) return { ...t, doc };
         return { ...t, doc, hwId, title: titleFor(hwId) };
@@ -248,12 +251,14 @@ export function SecondaryDesignPane({
   hosted,
   hotspotAvailable,
   onFocusPane,
+  onYamlDraft,
   toast,
 }: {
   tab: DockTab;
   hosted: boolean;
   hotspotAvailable: boolean;
   onFocusPane: () => void;
+  onYamlDraft: (draft: string | null) => void;
   toast: (msg: string) => void;
 }) {
   const [stageTab, setStageTab] = useState<StageTab>("bottleneck");
@@ -262,7 +267,9 @@ export function SecondaryDesignPane({
   const [evaluating, setEvaluating] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const yaml = useMemo(() => (tab.doc ? effectiveYamlOf(tab.doc) : ""), [tab.doc]);
+  const yaml = useMemo(() => (tab.doc ? effectiveYamlOf(tab.doc) : ""), [tab.doc?.baseYaml, tab.doc?.overrides]);
+  // The numbers of the last configuration say nothing about one that was rejected.
+  const fail = (message: string) => { setResult(null); setError(message); };
 
   useEffect(() => {
     const ctl = new AbortController();
@@ -271,25 +278,25 @@ export function SecondaryDesignPane({
     api.evaluate(yaml, {}, ctl.signal, false)
       .then((res) => {
         if (ctl.signal.aborted) return;
-        if (res.ok === false && res.error) setError(res.error);
+        if (res.ok === false && res.error) fail(res.error);
         else setResult(res);
       })
-      .catch((e: Error) => { if (e.name !== "AbortError") setError(e.message); })
+      .catch((e: Error) => { if (!ctl.signal.aborted) fail(e.message); })
       .finally(() => { if (!ctl.signal.aborted) setEvaluating(false); });
     return () => { ctl.abort(); };
   }, [yaml]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden" onMouseDown={onFocusPane}>
-      {error && (
-        <div className="border-b border-rule bg-danger-soft px-3 py-1.5 text-[11.5px] text-danger">{error}</div>
-      )}
-      <MetricsStrip result={result} base={null} evaluating={evaluating} hotspotAvailable={hotspotAvailable} onVerify={() => setStageTab("thermal")} verifying={false} verifyNote={null} />
+      {error && <ErrorBanner message={error} />}
+      {result?.feasible === false && <RefusalBanner reason={result.refusal_reason ?? "This configuration cannot be built as specified."} fixes={[]} onFix={() => undefined} />}
+      <MetricsStrip failed={error !== null} result={result} base={null} evaluating={evaluating} hotspotAvailable={hotspotAvailable} onVerify={() => setStageTab("thermal")} verifying={false} verifyNote={null} />
       <PrimaryStage
         tab={stageTab}
         setTab={setStageTab}
         result={result}
         evaluating={evaluating}
+        failed={error !== null}
         hardwareLabel={tab.title}
         sweep={null}
         sweepLoading={false}
@@ -297,6 +304,8 @@ export function SecondaryDesignPane({
         selectedSegment={segment}
         onSelectSegment={setSegment}
         effectiveYaml={yaml}
+        yamlDraft={tab.doc?.yamlDraft ?? null}
+        onYamlDraft={onYamlDraft}
         onApplyYaml={() => onFocusPane()}
         onAssert={() => onFocusPane()}
         extraction={null}
@@ -405,11 +414,16 @@ export function DockWorkspace({
           )}
         >
           <div className="flex min-w-0 flex-1 items-stretch overflow-x-auto">
+            <div role="tablist" aria-label="Open designs" className="flex items-stretch" onKeyDown={rovingKeys("tab")}>
             {group.tabs.map((tab) => {
               const active = group.activeTabId === tab.id;
               return (
                 <div
                   key={tab.id}
+                  role="tab"
+                  aria-selected={active}
+                  {...pressable(() => onSelectTab(group.id, tab))}
+                  tabIndex={active ? 0 : -1}
                   draggable
                   onDragStart={(e) => {
                     e.dataTransfer.effectAllowed = "move";
@@ -440,7 +454,7 @@ export function DockWorkspace({
                       }}
                       title="Split right (or drag tab to any edge)"
                       aria-label={`Split ${tab.title} right`}
-                      className="rounded p-0.5 text-ink-3 opacity-0 transition-opacity hover:bg-hover hover:text-ink group-hover/tab:opacity-100"
+                      className="rounded p-0.5 text-ink-3 opacity-0 transition-opacity hover:bg-hover hover:text-ink group-hover/tab:opacity-100 focus-visible:opacity-100"
                     >
                       <Columns2 className="h-3 w-3" />
                     </button>
@@ -461,6 +475,7 @@ export function DockWorkspace({
                 </div>
               );
             })}
+            </div>
 
             {/* + Open design tab */}
             <OpenDesignPopover presets={presets} onOpen={onOpenPreset} />
@@ -532,6 +547,7 @@ export function DockWorkspace({
 function OpenDesignPopover({ presets, onOpen }: { presets: PresetsResponse | null; onOpen: (hw: HardwarePreset) => void }) {
   const [open, setOpen] = useState(false);
   const items = presets?.hardware_presets ?? [];
+  const groups = useMemo(() => presetGroups(items), [items]);
   return (
     <UiPopover
       open={open}
@@ -550,16 +566,22 @@ function OpenDesignPopover({ presets, onOpen }: { presets: PresetsResponse | nul
     >
       <div className="px-2 py-1 text-[10.5px] font-medium text-ink-3">Open design in new tab</div>
       <div className="max-h-[300px] overflow-auto">
-        {items.map((h) => (
-          <button
-            key={h.id}
-            type="button"
-            onClick={() => { onOpen(h); setOpen(false); }}
-            className="flex w-full items-center justify-between gap-2 rounded px-2 py-1.5 text-left text-[12px] text-ink hover:bg-hover"
-          >
-            <span className="truncate">{h.name}</span>
-            <span className="shrink-0 text-[10.5px] text-ink-3">{h.category ?? ""}</span>
-          </button>
+        {groups.map((g) => (
+          <div key={g.label} role="group" aria-label={g.label} className="pb-1">
+            <div className="px-2 pt-1 pb-0.5 text-[10.5px] font-medium text-ink-3">{g.label}</div>
+            {g.options.map((o) => (
+              <button
+                key={o.value}
+                type="button"
+                disabled={o.disabled}
+                title={o.sub}
+                onClick={() => { onOpen(items.find((h) => h.id === o.value)!); setOpen(false); }}
+                className="block w-full truncate rounded px-2 py-1.5 text-left text-[12px] text-ink hover:bg-hover disabled:cursor-not-allowed disabled:text-ink-3 disabled:hover:bg-transparent"
+              >
+                {o.label}
+              </button>
+            ))}
+          </div>
         ))}
       </div>
     </UiPopover>
