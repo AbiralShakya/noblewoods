@@ -1,5 +1,5 @@
 # B300 LESSONS (Dec 17 2026, b300_lessons): b300_F123 plus (a) min_kernel_us per unit, the measured in-graph per-kernel floor (validation/gpu_blackwell/RESULTS.md s2: 5.7 us cuBLAS GEMV, 3 us elementwise), (b) HBM stream efficiency 0.84 (lm_head 6.7 of 8.0 TB/s), (c) original tile [128,256,16] with split-K (mapper option).
-# VALIDATION OVERRIDE (ECE 462, Dec 17 2026): NVIDIA B300 SXM6 (Blackwell Ultra) for an 8-GPU NVSwitch system, derived from the
+# VALIDATION OVERRIDE (Dec 17 2026): NVIDIA B300 SXM6 (Blackwell Ultra) for an 8-GPU NVSwitch system, derived from the
 # released nvidia_b200 preset. Every changed field carries a VALIDATION OVERRIDE comment; everything else is B200's.
 # NVIDIA B200 (HGX B200 / DGX B200 SXM GPU, configurable up to 1,000 W): VLSR HardwareSpec
 # preset (real hardware, every number sourced)
@@ -499,9 +499,8 @@ unpublished:
     source: "https://images.nvidia.com/aem-dam/Solutions/documents/HGX-B200-PCF-Summary.pdf#page=1"
     scope: "NVIDIA B200 accelerator module in HGX B200. The vendor specifies the module and baseboard without a module acquisition price."
   # VALIDATION OVERRIDE: memory.hbm.request_path disclosure removed (it checks capacity against the stock B200; same as the A100 override)
-  meta.thermal_attribution.link_die_fraction:
-    source: "https://www.nvidia.com/en-us/data-center/hgx/"
-    scope: "HGX B200 SXM GPU and its NVLink interfaces. NVIDIA specifies the NVLink throughput without specifying the share of modeled link and interconnect energy dissipated on the compute dies."
+  # VALIDATION OVERRIDE: meta.thermal_attribution.link_die_fraction disclosure removed, as in
+  # vlsr/chipspec/bases/b300_class_base.yaml: it is valid only with the stock B200's links. No energy or time depends on it.
   thermal.max_w_per_mm2:
     source: https://dam-cdn.nvd.orangelogic.com/AssetLink/y441155802qub41q118b2852i557jem5.pdf#page=8
     scope: >-

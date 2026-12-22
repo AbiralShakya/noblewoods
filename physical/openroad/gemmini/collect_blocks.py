@@ -21,7 +21,7 @@ from types import SimpleNamespace
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent / "sim"))
+sys.path[:0] = [str(HERE.parents[2]), str(HERE.parent / "sim")]
 from vlsr.backends.mesh_assembly import CHANNEL_UM, interpolate
 from physical.openroad.gemmini.collect_meshes import IMAGE_SIF
 from physical.openroad.gemmini.make_assembly_config import lef_size

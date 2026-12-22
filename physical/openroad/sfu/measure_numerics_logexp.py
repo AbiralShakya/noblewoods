@@ -1,4 +1,4 @@
-"""exp2 and log2 candidates of the SFU on real Qwen4 operands (see docs/predictions/sfu_log_exp_numerics.md).
+"""exp2 and log2 candidates of the SFU on real Qwen4 operands.
 
 exp sites: the 25 ops of measure_numerics.py that hold an exp (SiLU / sigmoid 1 + exp(-x), router and attention
 softmax), recomputed with exp(z) = exp2(fp32(z * log2 e)) on the SFU, the SFU reciprocal (l12, the unit's decision)

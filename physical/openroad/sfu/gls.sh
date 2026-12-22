@@ -1,10 +1,10 @@
 #!/bin/bash
 # Gate-level simulation of the routed SFU with a corner's SDF (cell and interconnect delays), then OpenSTA power
 # from the VCDs (real Qwen4 operand streams and an idle window).
-#   OUT=<flow dir> bash gls.sh
+#   OUT=<flow dir> TLIB=<OpenROAD>/test/Nangate45 bash gls.sh
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd); cd "$here"
-OUT=${OUT:?}; TLIB=${TLIB:-$HOME/pf_build/OpenROAD/test/Nangate45}; OPENROAD=${OPENROAD:-$HOME/pf_build/bin/openroad}
+OUT=${OUT:?}; TLIB=${TLIB:?set TLIB to test/Nangate45 of an OpenROAD checkout}; OPENROAD=${OPENROAD:-openroad}
 PERIOD=${PERIOD:-3138}
 python3 ../sim/lib2verilog.py "$TLIB/Nangate45_typ.lib" "$OUT/cells_spec.v" --specify --skip-unsupported > /dev/null
 # the well tap / endcap cell has no Liberty function (and is absent from the corner libraries): an empty module

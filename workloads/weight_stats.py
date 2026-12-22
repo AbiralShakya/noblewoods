@@ -251,7 +251,7 @@ def build_1d_ct_matrix(
     c_i_ff: float,
     shielded: bool = False,
 ) -> np.ndarray:
-    """Construct the exact n x n ECE 462 Lecture 13 1D capacitive bus matrix C_T.
+    """Construct the exact n x n 1D capacitive bus matrix C_T.
 
     Unshielded buses couple adjacent wires via -c_i_ff, with diagonal C_L + deg * C_I
     (C_L + 2*C_I for interior wires, C_L + C_I for edge wires, C_L for n_wires=1).

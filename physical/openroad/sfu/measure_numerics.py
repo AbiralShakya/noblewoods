@@ -1,7 +1,7 @@
 """Error of each SFU candidate on real Qwen4 decode operands, at the op outputs the model stores.
 
 Data: the B300 capture ($VLSR_QWEN4_FWD, not distributed: layers 0 (GDN) and 3 (attention), 32 decode tokens after
-a 4,096-token prefill; run_ece462_qwen4_fwd.py is the capture script) and the same file's weights.
+a 4,096-token prefill; the capture script is not distributed either) and the same file's weights.
 
 For each op whose 1/x or 1/sqrt(x) the SFU would take, the output is computed twice in fp32 (numpy float32, every
 other step exact as the reference GPU does it) and stored in the format the model stores it (bf16):
@@ -88,7 +88,7 @@ def ops():
         t = load(f, ["moe.router_logits", "moe.topk_expert_ids", "moe.topk_expert_weights", "moe.routed_gate_up_in",
                      "moe.routed_down_in", "moe.shared_gate_up_in", "moe.shared_expert_gate_out",
                      "hc.attn_in_streams", "hc.mlp_in_streams", "hc.attn_mixed_out", "hc.mlp_mixed_out"])
-        # router: softmax over 256 (fp32), top-8, renormalise (run_ece462_qwen4_fwd.py lines 278-282)
+        # router: softmax over 256 (fp32), top-8, renormalise (as the capture script does)
         lg = t["moe.router_logits"].astype(np.float32)
         e = np.exp(lg - lg.max(-1, keepdims=True)).astype(np.float32)
         den = e.sum(-1, keepdims=True).astype(np.float32)

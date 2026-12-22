@@ -21,6 +21,8 @@ def main(argv: list[str]) -> int:
         "VLSR_HF_CACHE", Path.home() / ".cache" / "vlsr" / "hf")).resolve()
     os.environ["VLSR_HF_CACHE"] = str(cache)
     os.environ.pop("HF_HUB_OFFLINE", None)
+    # Last, so that an installed vlsr is the one used and the checkout only stands in when there is none.
+    sys.path.append(str(Path(__file__).resolve().parents[1]))
     from vlsr._resources import resource_path
     from workloads.hf import load_config
 

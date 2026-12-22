@@ -16,6 +16,9 @@ def row(name, got, want):
 for b in ("b1", "b16") if want else ():
     row(f"final design {b} tok/s ({mapper})", fd[b]["tokens_per_s"], want[b]["tokens_per_s"])
     row(f"final design {b} J/token ({mapper})", fd[b]["energy_j_per_token"], want[b]["energy_j_per_token"])
+for r in rows:
+    if r.get("error"):
+        L.append(f"| final design b{r['batch']} | failed: {r['error']} | | |".replace("\n", " "))
 row("B300 b1 tok/s (graph)", b3["b1"]["tokens_per_s"], exp["b300"]["b1_tokens_per_s"])
 row("B300 b16 tok/s (graph)", b3["b16"]["tokens_per_s"], exp["b300"]["b16_tokens_per_s"])
 row("B300 kernel geometric-mean error", b3["kernel_gmean_error"], exp["b300"]["kernel_gmean_error"])
