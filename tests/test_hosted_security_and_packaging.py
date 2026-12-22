@@ -439,9 +439,14 @@ def test_valid_counts_reach_the_commands(monkeypatch):
     import vlsr.rack
 
     seen = []
-    monkeypatch.setattr(vlsr.rack, "main", lambda argv: seen.append(argv) or 0)
-    argv = ["m.json", "c.yaml", "--gpus", "1, 8,72", "--strategy", "tp", "--json-out", "x.json"]
-    assert cli.main(["rack", *argv]) == 0 and seen == [argv]
+
+    def rack(argv):
+        seen.append(argv[:-1])
+        Path(argv[-1]).write_text('[{"gpus": 1}]')      # the rows, at the --json-out the command line adds
+        return 0
+    monkeypatch.setattr(vlsr.rack, "main", rack)
+    argv = [str(ROOT / "data/models/smollm2_135m/config.json"), "nvidia_b200", "--gpus", "1, 8,72", "--strategy", "tp"]
+    assert cli.main(["rack", *argv]) == 0 and seen == [[*argv, "--json-out"]]
     args = cli.build_parser().parse_args(["run", "--hw", "h", "--model", "m", "--batch", "1, 8", "--tp", "2"])
     assert cli._csv_ints(args.batch) == [1, 8] and args.tp == 2
 

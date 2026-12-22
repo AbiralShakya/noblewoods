@@ -9447,7 +9447,7 @@ def _si(x: Optional[float], unit: str = "") -> str:
         return "unavailable"
     if x == 0 or not math.isfinite(x):
         return f"{x:g}{unit}"
-    for s, m in (("T", 1e12), ("G", 1e9), ("M", 1e6), ("k", 1e3), ("", 1.0), ("m", 1e-3), ("u", 1e-6),
+    for s, m in (("P", 1e15), ("T", 1e12), ("G", 1e9), ("M", 1e6), ("k", 1e3), ("", 1.0), ("m", 1e-3), ("u", 1e-6),
                  ("n", 1e-9), ("p", 1e-12)):
         if abs(x) >= m:
             return f"{x / m:.3g}{s}{unit}"

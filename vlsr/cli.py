@@ -18,8 +18,9 @@ in the hardware YAML; the JSON output carries those strings, the git SHA and the
 
 ``vlsr pareto`` computes the Pareto front of a sweep.
 
-For scripts, ``run``, ``design``, ``rack`` and ``roofline`` take ``--json``: stdout is then one JSON object and no file
-is written unless ``--json-out`` (or ``--out``) names it. The object holds the command's own fields and
+For scripts, ``run``, ``design``, ``rack``, ``roofline``, ``sweep``, ``pareto``, ``calibrate`` and ``doctor`` take
+``--json``: stdout is then one JSON object (RFC 8259: a number that is not finite is null) and no file is written unless
+``--json-out`` (or ``--out``, ``--output-dir``) names it. The object holds the command's own fields and
 
   command, status       ok | unverified | infeasible | error
   exit_code             the process's exit code: 0 ok or unverified, 2 invalid input, 3 physically infeasible,
@@ -27,14 +28,17 @@ is written unless ``--json-out`` (or ``--out``) names it. The object holds the c
   refusal_reason        why there is no feasible answer, else null
   error                 {type, message}, when the command stopped on an exception
 
-Several points in one command succeed when any of them is feasible. Without ``--json`` an infeasible design keeps its
-historic exit code, 2. ``vlsr batch`` answers many requests from warm worker processes, one JSON line each.
+Several points in one command succeed when any of them is feasible. The exit codes are the same without ``--json``,
+except that ``vlsr design`` keeps its historic 2 for an infeasible design. ``vlsr batch`` answers many requests from
+warm worker processes, one JSON line each. A failure that is a bug in vlsr prints one line; VLSR_DEBUG=1 adds the
+traceback.
 """
 
 from __future__ import annotations
 
 import argparse
 import contextlib
+import difflib
 import io
 import json
 import math
@@ -47,7 +51,9 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
 
+from vlsr import cli_input
 from vlsr.evaluate import EvaluationError, HZ_PER_GHZ, format_report
+from vlsr.strict_json import dumps as _strict_json
 from vlsr.thermal_characterization import clock_tree_energy_lines, energy_basis_lines
 
 
@@ -57,7 +63,8 @@ _DRAM_LOSS_TERMS = ("refresh", "DQ turnaround", "column cadence", "command bus",
 
 
 EXIT_OK, EXIT_FAILED, EXIT_INVALID, EXIT_INFEASIBLE = 0, 1, 2, 3
-_INPUT_ERRORS = (EvaluationError, OSError, KeyError, ValueError, TypeError)
+# NotImplementedError is how the workload builders refuse a model family they do not support.
+_INPUT_ERRORS = (EvaluationError, OSError, KeyError, ValueError, TypeError, NotImplementedError)
 # A reason is physical when it names one of the capacity or feasibility errors, or states a limit in words. Another
 # exception quoted in a reason ("ValueError: ...") is a mistake in the input that the evaluator recorded.
 _PHYSICAL = re.compile(r"\b(?:Buffer)?CapacityError\b|\bCollectiveFeasibilityError\b|\bTimeloopNoMapping\b"
@@ -66,9 +73,14 @@ _QUOTED_ERROR = re.compile(r"(?:^|: )\w*(?:Error|Exception): ")
 
 
 class _Parser(argparse.ArgumentParser):
-    """Keeps the message of a refused command line for the JSON answer."""
+    """Suggests the closest choice or option, and keeps the message of a refused command line for the JSON answer."""
 
     def error(self, message):
+        if found := re.match(r"argument .*?: invalid choice: '([^']*)' \(choose from (.*)\)$", message):
+            message += cli_input.did_you_mean(difflib.get_close_matches(
+                found[1], re.findall(r"[\w.\-]+", found[2]), 1, 0.6))
+        elif message.startswith("unrecognized arguments: "):
+            message += cli_input.option_hint(message.split()[2:], self._option_string_actions)
         try:
             super().error(message)
         except SystemExit as stop:
@@ -76,12 +88,15 @@ class _Parser(argparse.ArgumentParser):
             raise
 
 
-def _refuse(message: str) -> SystemExit:
-    """A command line refused after parsing: the message on stderr and exit code 2, as argparse does."""
-    print(message, file=sys.stderr)
-    stop = SystemExit(message)
-    stop.code = EXIT_INVALID
-    return stop
+class _Refused(SystemExit):
+    """A command line refused after parsing. _dispatch prints the message, and the exit code is 2, as argparse does."""
+
+    def __init__(self, message: str):
+        super().__init__(message)
+        self.code, self.message = EXIT_INVALID, message
+
+
+_refuse = _Refused
 
 
 def _infeasible(reason: Any) -> bool:
@@ -106,11 +121,31 @@ def _refusal(reasons: Sequence[Any]) -> Dict[str, Any]:
             "refusal_reason": "; ".join(dict.fromkeys(reasons)) or "infeasible"}
 
 
+def _message(error: BaseException) -> str:
+    """What an exception says, in words for the person who typed the command."""
+    if isinstance(error, KeyError) and error.args:
+        text = str(error.args[0])
+        return cli_input.with_hint(text if " " in text else f"missing key {text!r}")
+    if isinstance(error, OSError) and error.strerror and error.filename is not None:
+        return f"{error.filename}: {error.strerror}"
+    return cli_input.with_hint(str(error))
+
+
+def _report_bug(command: Optional[str], error: BaseException) -> None:
+    """One line on stderr for a failure that is not the user's, with its traceback on request."""
+    if os.environ.get("VLSR_DEBUG", "").strip().lower() not in ("", "0", "false", "no"):
+        import traceback
+
+        traceback.print_exception(type(error), error, error.__traceback__)
+    print(f"vlsr {command}: unexpected error: {type(error).__name__}: {error} (set VLSR_DEBUG=1 for the traceback)",
+          file=sys.stderr)
+
+
 def _failure(error: BaseException) -> Dict[str, Any]:
     """The status of a command or request that stopped on an exception."""
     from vlsr.doctor import SetupError
 
-    message = str(error.args[0]) if isinstance(error, KeyError) and error.args else str(error)
+    message = _message(error)
     if isinstance(error, (*_INPUT_ERRORS, SetupError)):
         status = ({"status": "infeasible", "exit_code": EXIT_INFEASIBLE} if _infeasible(error) else
                   {"status": "error", "exit_code": EXIT_INVALID})
@@ -132,19 +167,6 @@ def _design_status(result: Dict[str, Any]) -> Dict[str, Any]:
     return {**_refusal(results.get("infeasibility_reasons")
                        or (result.get("constraints") or {}).get("infeasibility_reasons") or ()),
             "status": "infeasible", "exit_code": EXIT_INFEASIBLE}
-
-
-def _finite(value: Any) -> Any:
-    """``value`` with NaN and infinities, which JSON cannot hold, as null."""
-    if isinstance(value, dict):
-        return {key: _finite(item) for key, item in value.items()}
-    if isinstance(value, (list, tuple)):
-        return [_finite(item) for item in value]
-    return None if isinstance(value, float) and not math.isfinite(value) else value
-
-
-def _strict_json(value: Any, indent: Optional[int] = None) -> str:
-    return json.dumps(_finite(value), indent=indent, default=str, allow_nan=False)
 
 
 class _Reply:
@@ -184,6 +206,28 @@ def _positive_seconds(text: str) -> float:
     return value
 
 
+def _whole_number(text: str) -> int:
+    """argparse type: a whole number of at least 0."""
+    try:
+        value = int(text)
+    except ValueError:
+        value = -1
+    if value < 0:
+        raise argparse.ArgumentTypeError(f"must be 0 or a positive integer, got {text.strip() or repr(text)}")
+    return value
+
+
+def _share(text: str) -> float:
+    """argparse type: a number above 0 and at most 1."""
+    try:
+        value = float(text)
+    except ValueError:
+        value = math.nan
+    if not 0 < value <= 1:
+        raise argparse.ArgumentTypeError(f"must be above 0 and at most 1, got {text!r}")
+    return value
+
+
 def _positive_ints(text: str) -> str:
     """argparse type: a comma list of positive integers, checked here and split by the command that reads it."""
     items = [item for item in text.split(",") if item.strip()]
@@ -196,16 +240,56 @@ def _kv(items: Optional[Sequence[str]], what: str) -> Dict[str, str]:
     out: Dict[str, str] = {}
     for it in items or []:
         for part in it.split(",") if what == "precision" else [it]:
-            if "=" not in part:
+            k, given, v = part.partition("=")
+            if not given or not k.strip():
                 raise _refuse(f"--{what} expects key=value, got {part!r}")
-            k, v = part.split("=", 1)
             out[k.strip()] = v.strip()
     return out
+
+
+def _precision(items: Optional[Sequence[str]], *, optimizer: bool = False) -> Dict[str, str]:
+    """--precision fields, each a known tensor class in a known number format."""
+    from vlsr.ir import FORMAT_BITS
+
+    fields = ("weights", "activations", "kv_cache", "compute", "state", *(("optimizer",) if optimizer else ()))
+    stated = _kv(items, "precision")
+    for field, fmt in stated.items():
+        if field not in fields:
+            raise _refuse(f"--precision: unknown field {field!r}; choose from {', '.join(fields)}"
+                          + cli_input.did_you_mean(cli_input.similar(field, fields, 1)))
+        if fmt not in FORMAT_BITS:
+            raise _refuse(f"--precision {field}: unknown number format {fmt!r}; choose from {', '.join(FORMAT_BITS)}"
+                          + cli_input.did_you_mean(cli_input.similar(fmt, FORMAT_BITS, 1)))
+    return stated
+
+
+def _verify_request(pair: Optional[Sequence[str]]) -> Optional[tuple]:
+    """--verify-mapper MAPPER N, checked."""
+    if not pair:
+        return None
+    from vlsr.mappers.base import registered_mappers
+
+    if pair[0] not in (known := registered_mappers()):      # reported as not installed, and the run goes on
+        print(f"warning: --verify-mapper: unknown mapper {pair[0]!r}; choose from {', '.join(known)}"
+              + cli_input.did_you_mean(cli_input.similar(pair[0], known, 1)), file=sys.stderr)
+    try:
+        return pair[0], _positive_int(pair[1])
+    except argparse.ArgumentTypeError as error:
+        raise _refuse(f"--verify-mapper {pair[0]} N: {error}") from None
+
+
+def _known_mapper(flag: str, name: str) -> None:
+    from vlsr.mappers.base import registered_mappers
+
+    if name not in registered_mappers():
+        raise _refuse(f"{flag}: unknown mapper {name!r}; choose from {', '.join(registered_mappers())}"
+                      + cli_input.did_you_mean(cli_input.similar(name, registered_mappers(), 1)))
 
 
 def _eval_options(a: argparse.Namespace) -> Dict[str, Any]:
     opts: Dict[str, Any] = {}
     if a.mapper:
+        _known_mapper("--mapper", a.mapper)
         opts["mapper"] = a.mapper
     if a.no_overlap:
         opts["overlap"] = False
@@ -216,13 +300,24 @@ def _eval_options(a: argparse.Namespace) -> Dict[str, Any]:
     if a.pin:
         opts["pin"] = _kv(a.pin, "pin")
     if a.fmt_fallback:
+        from vlsr.ir import FORMAT_BITS
+
         opts["fmt_fallback"] = _kv(a.fmt_fallback, "fmt-fallback")
+        for fmt in opts["fmt_fallback"]:
+            if fmt not in FORMAT_BITS:
+                raise _refuse(f"--fmt-fallback: unknown number format {fmt!r}; choose from {', '.join(FORMAT_BITS)}"
+                              + cli_input.did_you_mean(cli_input.similar(fmt, FORMAT_BITS, 1)))
     if a.backend:
         opts["backends"] = _kv(a.backend, "backend")
     if a.mapper_option:
+        from vlsr.design import mapper_option_names
         from vlsr.evaluate import _coerce
 
         opts["mapper_options"] = {k: _coerce(v) for k, v in _kv(a.mapper_option, "mapper-option").items()}
+        for key in opts["mapper_options"]:
+            if key not in (known := sorted(mapper_option_names())):
+                raise _refuse(f"--mapper-option: unknown option {key!r}; choose from {', '.join(known)}"
+                              + cli_input.did_you_mean(cli_input.similar(key, known, 1)))
     if a.launch_mode:
         opts["launch_mode"] = a.launch_mode
     if a.include_latency is not None:
@@ -245,13 +340,18 @@ def _add_script_flags(p: argparse.ArgumentParser, json_help: Optional[str] = Non
                         "option changes nothing here; vlsr rack and vlsr run MODEL CHIP do")
 
 
+_EXIT_CODES = "Exit codes: 0 ok, 2 invalid input, 3 physically infeasible, 1 an unexpected failure."
+_MODEL_HELP = "config.json path or its directory, bundled model name (such as qwen3_8b) or HF repo id"
+_PHASES = ("prefill", "decode", "train", "train_fwd", "train_bwd", "optimizer")
+
+
 def _add_eval_flags(p: argparse.ArgumentParser) -> None:
     g = p.add_argument_group("evaluator options (apply identically to every design)")
     g.add_argument("--mapper", default=None,
                    help="primary mapper (such as accelforge, analytic or ideal). The default uses the "
                         "hardware's declared mapper or the analytical baseline. Use Timeloop with --verify-mapper.")
     g.add_argument("--mapper-option", action="append", metavar="K=V",
-                   help="mapper options, e.g. fill_drain=per_gemm, double_buffered=false (analytic)")
+                   help="mapper options, e.g. reuse_traffic=false or coverage=contractions")
     g.add_argument("--no-overlap", action="store_true", help="sum compute and memory time per kernel")
     g.add_argument("--launch-mode", choices=("eager", "graph"), default=None,
                    help="kernel launches: eager = system.launch_overhead_us per kernel; graph = CUDA-graph style, "
@@ -262,7 +362,9 @@ def _add_eval_flags(p: argparse.ArgumentParser) -> None:
                    help="leave out cost terms the hardware or stack states (static_power, launch, kernel_fixed, "
                         "staging) so designs are compared on a common basis")
     g.add_argument("--comm-overlap", action="store_true", help="let collectives overlap compute")
-    g.add_argument("--thermal-policy", choices=("throttle", "reject", "ignore"), default=None)
+    g.add_argument("--thermal-policy", choices=("throttle", "reject", "ignore"), default=None,
+                   help="at the thermal limit: throttle the clock, reject the design, or ignore the limit "
+                        "(default: the hardware's)")
     g.add_argument("--pin", action="append", metavar="TENSOR_OR_cls:CLASS=LEVEL", help="force residency")
     g.add_argument("--fmt-fallback", action="append", metavar="FMT=FMT", help="run one compute format as another")
     g.add_argument("--stack", default=None, metavar="NAME_OR_YAML",
@@ -295,7 +397,13 @@ def _build_options(a: argparse.Namespace) -> Dict[str, Any]:
     """BuildOptions fields stated on the command line (nothing stated = builder defaults)."""
     import yaml
 
-    out: Dict[str, Any] = {k: yaml.safe_load(v) for k, v in _kv(getattr(a, "build", None), "build").items()}
+    out: Dict[str, Any] = {}
+    for key, text in _kv(getattr(a, "build", None), "build").items():
+        try:
+            out[key] = yaml.safe_load(text)
+        except yaml.YAMLError as error:
+            raise _refuse(f"--build {key}: {text!r} is not a YAML value: "
+                          f"{getattr(error, 'problem', None) or 'invalid YAML'}") from None
     for flag in ("gdn_chunk_size", "muon_ns_iterations", "attention_impl"):
         v = getattr(a, flag, None)
         if v is not None:
@@ -310,42 +418,48 @@ def _prog() -> str:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = _Parser(prog=_prog(),
-                     description="Configurable hardware x LLM workload evaluator with provenance")
+                     description="Configurable hardware x LLM workload evaluator with provenance",
+                     epilog=f"{_EXIT_CODES} Give --json to a command for one JSON object on stdout.")
+    parser.add_argument("--version", action="version", version=f"vlsr {_version()}")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p = sub.add_parser("run", help="evaluate one model on one hardware for one or more scenarios")
+    p = sub.add_parser("run", help="evaluate one model on one hardware for one or more scenarios",
+                       formatter_class=argparse.RawDescriptionHelpFormatter, description=_RUN_HELP, epilog=_EXIT_CODES)
     p.add_argument("--hw", required=True, help="hardware preset name or YAML path")
-    p.add_argument("--model", required=True, help="HF repo id, config.json path, or op-table JSON")
+    p.add_argument("--model", required=True, help="op-table JSON, or a " + _MODEL_HELP)
     p.add_argument("--revision", default=None, help="HF revision for --model")
-    p.add_argument("--phase", default=None, choices=("prefill", "decode", "train", "train_fwd", "train_bwd", "optimizer"),
-                   help="required for an HF/config model")
+    p.add_argument("--phase", default=None, choices=_PHASES, help="required for an HF/config model")
     p.add_argument("--batch", type=_positive_ints, default=None, help="comma list, e.g. 1,8,64 (required for an HF/config model)")
     p.add_argument("--seq", type=_positive_ints, default=None, help="comma list of context/prompt lengths (required for an HF/config model)")
     p.add_argument("--verify-mapper", nargs=len(_VERIFY_ARGS), metavar=_VERIFY_ARGS, default=None,
                    help="spot-check the mapper used against MAPPER (e.g. timeloop) on the N largest matmul shapes")
     for k in ("tp", "pp", "ep", "dp"):
-        p.add_argument(f"--{k}", type=_positive_int, default=None)
+        p.add_argument(f"--{k}", type=_positive_int, default=None, metavar="N", help={
+            "tp": "chips the model's tensors are split over", "pp": "pipeline stages",
+            "ep": "chips the experts are split over", "dp": "data-parallel replicas"}[k] + " (default 1)")
     p.add_argument("--precision", action="append", metavar="K=V[,K=V]",
                    help="weights=, activations=, kv_cache=, compute=, state=, optimizer= (e.g. weights=fp8_e4m3)")
     p.add_argument("--optimizer", default=None, help="optimizer of a training step (adamw, muon, ...)")
     p.add_argument("--set", action="append", dest="overrides", metavar="PATH=VALUE",
                    help="override a hardware field, e.g. memory.hbm.bandwidth=2TB/s or system.chips=8")
     p.add_argument("--sensitivity", action="store_true", help="elasticity of tokens/J and tokens/s to every sourced constant")
-    p.add_argument("--top", type=int, default=10, help="ops to print per scenario (0 = all)")
+    p.add_argument("--top", type=_whole_number, default=10, help="ops to print per scenario (0 = all)")
     p.add_argument("--json-out", default=None, help="JSON path (default results/run_<hw>_<model>.json)")
-    p.add_argument("--no-json", action="store_true", help="do not write the default JSON file")
+    p.add_argument("--no-json", action="store_true", help="do not write the default JSON file (--json-out still writes)")
     _add_script_flags(p)
     _add_eval_flags(p)
     _add_build_flags(p)
 
     r = sub.add_parser("roofline", help="one step itemized by every boundary data crosses, from the array to the rack, "
-                                         "in time and in energy (floors beside what the engine charged)")
-    r.add_argument("model", help="HF repo id or config.json path")
+                                         "in time and in energy (floors beside what the engine charged)",
+                       epilog=_EXIT_CODES)
+    r.add_argument("model", help=_MODEL_HELP)
     r.add_argument("chip", help="chip spec, design or hardware YAML, or preset name")
     r.add_argument("--phase", default="decode", choices=("decode", "prefill", "train", "train_fwd", "train_bwd"),
                    help="train: forward, backward and the optimizer; train_fwd, train_bwd: one pass of it")
-    r.add_argument("--batch", type=_positive_int, default=1)
-    r.add_argument("--ctx", "--context", dest="ctx", type=_positive_int, default=4096, help="context length")
+    r.add_argument("--batch", type=_positive_int, default=1, help="batch size (default 1)")
+    r.add_argument("--ctx", "--context", dest="ctx", type=_positive_int, default=4096,
+                   help="context length (default 4096)")
     r.add_argument("--build", action="append", metavar="KEY=VALUE", default=[],
                    help="workload build option, e.g. sampling_implementation=gumbel_max (not for chip specs)")
     r.add_argument("--exclude-term", action="append", default=[], help="run option exclude_terms, e.g. launch")
@@ -355,50 +469,63 @@ def build_parser() -> argparse.ArgumentParser:
                          "3 physically infeasible")
     r.add_argument("--chips", type=_positive_int, default=1,
                    help="chips sharing the step (adds the network rows, vlsr.rack)")
-    r.add_argument("--topology", default="nvl72", choices=("nv4_a100", "dgx_h100_nvswitch", "nvl72"))
-    r.add_argument("--strategy", default="tp", choices=("tp", "ep", "pp", "dp"))
-    r.add_argument("--algorithm", default="ring", choices=("ring", "tree", "in_switch"))
+    r.add_argument("--topology", default="nvl72", choices=("nv4_a100", "dgx_h100_nvswitch", "nvl72"),
+                   help="network between the chips, with --chips (default nvl72)")
+    r.add_argument("--strategy", default="tp", choices=("tp", "ep", "pp", "dp"),
+                   help="how the step is split, with --chips: tensor, expert, pipeline or data parallel (default tp)")
+    r.add_argument("--algorithm", default="ring", choices=("ring", "tree", "in_switch"),
+                   help="collective algorithm, with --chips (default ring)")
 
     # vlsr.rack owns its options; main() hands it the arguments before this parser runs.
     sub.add_parser("rack", add_help=False, help="a model on N chips: per-level collective time and energy, scaling "
                                                 "efficiency, rack power (vlsr rack --help for its options, and "
                                                 "--json for one JSON object on stdout)")
 
-    s = sub.add_parser("sweep", help="run an experiment YAML -> results/<name>.json")
+    s = sub.add_parser("sweep", help="run an experiment YAML -> results/<name>.json", epilog=_EXIT_CODES)
     s.add_argument("experiment", help="experiment YAML. Relative input paths start at its directory. "
                                       "Prefix an ambiguous model file path with ./")
-    s.add_argument("--output-dir", default=None)
+    s.add_argument("--output-dir", default=None, help="directory of <name>.json (default: the experiment's, else results)")
+    s.add_argument("--json", action="store_true",
+                   help="print the sweep as one JSON object on stdout and write no file unless --output-dir names a place")
     s.add_argument("--quiet", action="store_true", help="print only the final point count and output path")
     s.add_argument("--verify-mapper", nargs=len(_VERIFY_ARGS), metavar=_VERIFY_ARGS, default=None,
                    help="compare the N largest matmul shapes against MAPPER (such as timeloop) "
                         "and show each point's mapper check")
     _add_build_flags(s)
 
-    q = sub.add_parser("pareto", help="Pareto front of a sweep (runs the sweep if given an experiment YAML)")
+    q = sub.add_parser("pareto", help="Pareto front of a sweep (runs the sweep if given an experiment YAML)",
+                       epilog=_EXIT_CODES + " A front with no candidate is infeasible.")
     q.add_argument("source", help="experiment YAML or sweep results JSON")
-    q.add_argument("--objectives", default="tokens_per_s,tokens_per_j", help="metrics to maximize")
-    q.add_argument("--min", action="append", default=[], metavar="METRIC=V")
-    q.add_argument("--max", action="append", default=[], metavar="METRIC=V")
-    q.add_argument("--include-infeasible", action="store_true")
+    q.add_argument("--objectives", default="tokens_per_s,tokens_per_j", metavar="METRIC[,METRIC]",
+                   help="metrics the front trades off, each in its own better direction: tokens_per_s, tokens_per_j and "
+                        "throttle_factor up; j_per_token, step_time_s, power_w and power_density_w_mm2 down "
+                        "(default %(default)s)")
+    q.add_argument("--min", action="append", default=[], metavar="METRIC=V", help="keep points at or above V")
+    q.add_argument("--max", action="append", default=[], metavar="METRIC=V", help="keep points at or below V")
+    q.add_argument("--include-infeasible", action="store_true", help="rank infeasible points too")
     q.add_argument("--allow-mixed-terms", action="store_true",
                    help="rank records whose cost terms differ (flagged in the output)")
-    q.add_argument("--json-out", default=None)
+    q.add_argument("--json-out", default=None, metavar="FILE", help="write the front as JSON here")
+    q.add_argument("--json", action="store_true",
+                   help="print the front as one JSON object on stdout and write no file unless --json-out names it")
 
     c = sub.add_parser("calibrate", help="fit per-op-class efficiency from a torch.profiler Chrome trace")
-    c.add_argument("--hw", required=True)
-    c.add_argument("--model", required=True, help="op-table JSON (or HF id with --phase/--batch/--seq)")
+    c.add_argument("--hw", required=True, help="hardware preset name or YAML path")
+    c.add_argument("--model", required=True, help="op-table JSON, or with --phase/--batch/--seq a " + _MODEL_HELP)
     c.add_argument("--trace", required=True, help="torch.profiler export_chrome_trace JSON")
     c.add_argument("--map", required=True, help="YAML/JSON {op-name regex: kernel-name regex}")
     c.add_argument("--steps", type=_positive_int, default=None,
                    help="model steps in the trace (default: ProfilerStep count or 1)")
-    c.add_argument("--phase", default=None, help="required for an HF/config model")
+    c.add_argument("--phase", default=None, choices=_PHASES, help="required for an HF/config model")
     c.add_argument("--batch", type=_positive_int, default=None, help="required for an HF/config model")
     c.add_argument("--seq", type=_positive_int, default=None, help="required for an HF/config model")
     c.add_argument("--out", default=None, help="write a calibrated hardware YAML here")
-    c.add_argument("--json-out", default=None)
+    c.add_argument("--json-out", default=None, metavar="FILE", help="write the fit as JSON here")
+    c.add_argument("--json", action="store_true", help="print the fit as one JSON object on stdout")
     _add_build_flags(c)
 
-    d = sub.add_parser("design", help="validate and run a technology-backed system and workload")
+    d = sub.add_parser("design", help="validate and run a technology-backed system and workload",
+                       epilog=_EXIT_CODES + " Without --json an infeasible design exits 2.")
     d.add_argument("config", nargs="?", help="system and workload or serving graph YAML. Relative input paths start "
                                             "at its directory. Prefix an ambiguous model file path with ./")
     mode = d.add_mutually_exclusive_group()
@@ -450,13 +577,40 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _version() -> str:
+    from vlsr._resources import RESOURCE_ROOT
+    from vlsr.doctor import _version as installed
+
+    project = RESOURCE_ROOT / "pyproject.toml"
+    if project.is_file() and (stated := re.search(r'(?m)^version = "([^"]+)"', project.read_text(encoding="utf-8"))):
+        return f"{stated[1]} (source checkout)"
+    return installed("vlsr") or "(version unknown)"
+
+
+_RUN_HELP = """\
+Evaluate one model on one hardware. There are two forms:
+
+  vlsr run --hw HW --model MODEL --phase decode --batch 1,8 --seq 4096
+      a hardware preset or YAML, at the stated scenarios (the options below)
+  vlsr run MODEL CHIP [--batch 1,16] [--context 8192]
+      the first answer for a chip spec (examples/chips): a design card, JSON and a regime map
+      (vlsr run MODEL CHIP --help for its options)"""
+
+
 _UI_HINT = 'the web interface needs the ui extra: pip install "vlsr[ui]"'
 
 
-def _cmd_doctor(a: argparse.Namespace) -> int:
+def _cmd_doctor(a: argparse.Namespace, reply: Optional[_Reply] = None) -> int:
     from vlsr.doctor import main as doctor
 
-    return doctor(as_json=a.json)
+    if reply is None:
+        return doctor()
+    with contextlib.redirect_stdout(io.StringIO()) as printed:
+        code = doctor(as_json=True)
+    document = json.loads(printed.getvalue())
+    failed = [f"{check['name']}: {check['detail']}" for check in document["checks"] if check["status"] == "fail"]
+    reply.give(document, {"status": "error", "exit_code": code, "refusal_reason": "; ".join(failed)} if code else None)
+    return code
 
 
 def _cmd_ui(a: argparse.Namespace) -> int:
@@ -471,8 +625,19 @@ def _cmd_ui(a: argparse.Namespace) -> int:
         return 1
     if not 0 < a.port < 65536:
         raise ValueError(f"--port must be between 1 and 65535, got {a.port}")
+    import socket
+
     import uvicorn
 
+    try:        # before a browser opens on whatever else serves this port
+        family = socket.getaddrinfo(a.host, a.port, type=socket.SOCK_STREAM)[0][0]
+        with socket.socket(family, socket.SOCK_STREAM) as probe:
+            if os.name == "posix":      # as the server does: a port that only just closed is free
+                probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            probe.bind((a.host, a.port))
+    except OSError as error:
+        raise ValueError(f"cannot serve on {a.host} port {a.port}: {error.strerror or error}; give another --port or "
+                         "--host") from None
     url = f"http://{'127.0.0.1' if a.host in ('0.0.0.0', '::') else a.host}:{a.port}/"
     if not a.no_browser:
         import threading
@@ -508,6 +673,10 @@ def _missing_module(command: str, *modules: str) -> bool:
 def _cmd_roofline(a: argparse.Namespace, reply: Optional[_Reply] = None) -> int:
     from vlsr.doctor import preflight
 
+    precision = _precision(a.precision)
+    cli_input.check_chip(a.chip)
+    a.model = (cli_input.check_local_model(a.model, "vlsr roofline --chips N") if a.chips > 1 else
+               cli_input.check_model(a.model))
     preflight(a.chip)
     if _missing_module("roofline", "vlsr.roofline", *(("vlsr.rack",) if a.chips > 1 else ())):
         return 1
@@ -516,7 +685,7 @@ def _cmd_roofline(a: argparse.Namespace, reply: Optional[_Reply] = None) -> int:
     rep = roofline_report(a.model, a.chip, phase=a.phase, batch=a.batch, context=a.ctx,
                           build=_build_options(a) or None,
                           options={"exclude_terms": list(a.exclude_term)} if a.exclude_term else None,
-                          precision=_kv(a.precision, "precision") or None, chips=a.chips,
+                          precision=precision or None, chips=a.chips,
                           topology=a.topology, strategy=a.strategy, algorithm=a.algorithm)
     if reply is not None:
         reply.give(rep)
@@ -525,33 +694,53 @@ def _cmd_roofline(a: argparse.Namespace, reply: Optional[_Reply] = None) -> int:
     return 0
 
 
-def _check_rack_counts(argv: Sequence[str]) -> None:
-    """Refuse a chip count, batch or context below 1 before vlsr.rack, which parses its own options, prices it."""
+def _check_rack_options(argv: Sequence[str]) -> List[str]:
+    """Refuse a chip count, batch or context below 1, or an unknown format, choice or option, before vlsr.rack, which
+    parses its own options, prices it. Gives back MODEL and CHIP, wherever they stand among the options."""
+    from vlsr import rack
+
     counts = _Parser(prog=f"{_prog()} rack", add_help=False,
-                     usage="%(prog)s MODEL CHIP [--gpus 1,8,72] [--batch N] [--context N] [options]")
+                     usage="%(prog)s MODEL CHIP [--gpus 1,8,72] [--batch N] [--context N] [options]",
+                     epilog=_EXIT_CODES)
     counts.add_argument("--gpus", type=_positive_ints)
     counts.add_argument("--batch", type=_positive_int)
     counts.add_argument("--context", type=_positive_int)
-    counts.parse_known_args(list(argv))
+    counts.add_argument("--port-fraction", type=_share)
+    counts.add_argument("--phase", choices=rack.PHASES)
+    counts.add_argument("--topology", choices=rack.TOPOLOGIES)
+    counts.add_argument("--strategy", choices=rack.STRATEGIES)
+    counts.add_argument("--algorithm", choices=rack.ALGORITHMS)
+    counts.add_argument("--precision", action="append")
+    for option in ("--cache", "--json-out"):
+        counts.add_argument(option)
+    for option in ("--no-cache", "--json", "--help", "-h"):
+        counts.add_argument(option, action="store_true")
+    stated, rest = counts.parse_known_args(list(argv))
+    if unknown := [word for word in rest if word.startswith("-") and not re.fullmatch(r"-\d.*", word)]:
+        if not (stated.help or stated.h):
+            counts.error("unrecognized arguments: " + " ".join(unknown))
+    _precision(stated.precision)
+    return [word for word in rest if word not in unknown]
 
 
 def _cmd_rack(argv: Sequence[str], reply: Optional[_Reply] = None) -> int:
     from vlsr.doctor import preflight
 
-    _check_rack_counts(argv)
-    if len(argv) >= 2 and not argv[0].startswith("-") and not argv[1].startswith("-"):
-        preflight(argv[1])
     if _missing_module("rack", "vlsr.rack"):
         return 1
+    argv, places = list(argv), _check_rack_options(argv)
+    if len(places) == 2:
+        model, chip = places
+        cli_input.check_chip(chip)
+        argv[argv.index(model)] = cli_input.check_local_model(model, "vlsr rack")
+        preflight(chip)
     from vlsr.rack import main as rack
 
-    if reply is None:
-        return rack(list(argv))
     # vlsr.rack owns its options and writes its rows to --json-out: take them from there, then write the caller's file.
     own = _Parser(prog=f"{_prog()} rack", add_help=False)
     own.add_argument("--json", action="store_true")
     own.add_argument("--json-out")
-    ours, rest = own.parse_known_args(list(argv))
+    ours, rest = own.parse_known_args(argv)
     with tempfile.TemporaryDirectory(prefix="vlsr-rack-") as scratch:
         path = Path(scratch) / "rows.json"
         code = rack([*rest, "--json-out", str(path)])
@@ -559,14 +748,27 @@ def _cmd_rack(argv: Sequence[str], reply: Optional[_Reply] = None) -> int:
     if ours.json_out:
         _write_json(Path(ours.json_out), rows)
     skipped = [row["skipped"] for row in rows if "skipped" in row]
-    reply.give({"kind": "vlsr.rack/1", "rows": rows}, _refusal(skipped) if len(skipped) == len(rows) else None)
+    status = _refusal(skipped) if rows and len(skipped) == len(rows) else None
+    if reply is None:
+        return _say_refusal("rack", status) or code
+    reply.give({"kind": "vlsr.rack/1", "rows": rows}, status)
     return code
+
+
+def _say_refusal(command: str, status: Optional[Dict[str, Any]]) -> int:
+    """Without --json: the reason there is no answer on stderr, and the exit code."""
+    if not status or not status["exit_code"]:
+        return EXIT_OK
+    sys.stdout.flush()      # the report first, where both streams go to one place
+    label = "infeasible" if status["status"] == "infeasible" else "error"
+    print(f"vlsr {command}: {label}: {cli_input.with_hint(status['refusal_reason'])}", file=sys.stderr)
+    return status["exit_code"]
 
 
 def _write_json(path: Path, obj: Any) -> None:
     from vlsr.rack import write_atomic
 
-    write_atomic(path, json.dumps(obj, indent=1, default=str))
+    write_atomic(path, _strict_json(obj, indent=1))
 
 
 def _design_document(result: dict) -> dict:
@@ -595,7 +797,10 @@ def _give_design(a: argparse.Namespace, reply: Optional[_Reply], result: dict,
 def _cmd_run(a: argparse.Namespace, reply: Optional[_Reply] = None) -> int:
     from vlsr.run import ModelSource, make_scenario, run, safe_name
 
-    precision = _kv(a.precision, "precision")
+    precision = _precision(a.precision, optimizer=True)
+    verify = _verify_request(a.verify_mapper)
+    cli_input.check_hardware(a.hw)
+    a.model = cli_input.check_model(a.model)
     parallelism = {k: getattr(a, k) for k in ("tp", "pp", "ep", "dp") if getattr(a, k)}
     overrides = _kv(a.overrides, "set")
     build = _build_options(a)
@@ -609,20 +814,23 @@ def _cmd_run(a: argparse.Namespace, reply: Optional[_Reply] = None) -> int:
         missing = [f"--{n}" for n, v in (("phase", a.phase), ("batch", a.batch), ("seq", a.seq)) if v is None]
         if missing:
             raise _refuse(f"--model {a.model} needs a scenario: give {', '.join(missing)} (there is no default)")
+        if a.optimizer and a.phase in ("prefill", "decode"):
+            raise _refuse(f"--optimizer applies to a training phase, not to --phase {a.phase}")
         scenarios = [make_scenario(a.phase, b, s, precision, parallelism, a.optimizer)
                      for b in _csv_ints(a.batch) for s in _csv_ints(a.seq)]
     out = run(a.hw, a.model, scenarios, overrides=overrides, options=_eval_options(a),
               sens=True if a.sensitivity else None, revision=a.revision,
-              verify=(a.verify_mapper[0], int(a.verify_mapper[1])) if a.verify_mapper else None, build=build)
+              verify=verify, build=build)
     reports = out.pop("_reports")
+    feasible = [report is not None and report.feasible for report in reports]
+    reasons = [reason for report, row in zip(reports, out["results"])
+               for reason in ([row["error"]] if report is None else report.infeasibility_reasons)]
+    status = (None if True in feasible else {**_ANSWERED, "status": "unverified"} if None in feasible
+              else _refusal([cli_input.with_hint(reason) for reason in reasons]))
     if reply is not None:
         if a.json_out:
             _write_json(Path(a.json_out), out)
-        feasible = [report is not None and report.feasible for report in reports]
-        reasons = [reason for report, row in zip(reports, out["results"])
-                   for reason in ([row["error"]] if report is None else report.infeasibility_reasons)]
-        reply.give(out, None if True in feasible else {**_ANSWERED, "status": "unverified"} if None in feasible
-                   else _refusal(reasons))
+        reply.give(out, status)
         return EXIT_OK
     for rep, res in zip(reports, out["results"]):
         if rep is None:
@@ -653,11 +861,12 @@ def _cmd_run(a: argparse.Namespace, reply: Optional[_Reply] = None) -> int:
                     text = "—" if energy is None else f"{energy:+.3f}"
                     print(f"  {k:<{w}}  {text:>8}  {v['tokens_per_s']:+8.3f}")
         print()
-    if not a.no_json:
+    # A run that evaluated nothing leaves no default file behind.
+    if a.json_out or (not a.no_json and any(report is not None for report in reports)):
         path = Path(a.json_out or f"results/run_{safe_name(out['hardware'])}_{safe_name(a.model)}.json")
         _write_json(path, out)
         print(f"wrote {path}")
-    return 0 if any(r is not None for r in reports) else 2
+    return _say_refusal("run", status)
 
 
 def _print_mapper_check(mc: Dict[str, Any], *, point: Optional[int] = None) -> None:
@@ -723,38 +932,79 @@ def _print_records(records: List[Dict[str, Any]], *, show_mapper_checks: bool = 
             _print_mapper_check(check, point=point if len(records) > 1 else None)
 
 
-def _cmd_sweep(a: argparse.Namespace) -> int:
+def _sweep_status(records: Sequence[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """The status of a sweep: refused only when every point is."""
+    feasible = ["error" not in record and (record.get("summary") or {}).get("feasible", True) for record in records]
+    if not records or True in feasible:
+        return None
+    if None in feasible:
+        return {**_ANSWERED, "status": "unverified"}
+    return _refusal([reason for record in records for reason in (
+        [record["error"]] if "error" in record else (record.get("summary") or {}).get("infeasibility_reasons") or
+        ["the design is infeasible at this point"])])
+
+
+def _cmd_sweep(a: argparse.Namespace, reply: Optional[_Reply] = None) -> int:
     from vlsr.run import sweep
 
-    out, path = sweep(a.experiment, output_dir=a.output_dir,
-                      verify=(a.verify_mapper[0], int(a.verify_mapper[1])) if a.verify_mapper else None,
-                      build=_build_options(a) or None)
+    out, path = sweep(a.experiment, output_dir=a.output_dir, write=reply is None or a.output_dir is not None,
+                      verify=_verify_request(a.verify_mapper), build=_build_options(a) or None)
+    status = _sweep_status(out["records"])
+    if reply is not None:
+        reply.give({**out, **({"path": str(path)} if path else {})}, status)
+        return EXIT_OK
     if not a.quiet:
         _print_records(out["records"], show_mapper_checks=True)
     n_err = sum(1 for r in out["records"] if "error" in r)
     print(f"{len(out['records'])} points ({n_err} errors) -> {path}")
-    return 0
+    return _say_refusal("sweep", status)
 
 
 def _bounds(a: argparse.Namespace) -> Dict[str, List[Optional[float]]]:
     c: Dict[str, List[Optional[float]]] = {}
     for idx, items in ((0, a.min), (1, a.max)):
-        for k, v in _kv(items, "min/max").items():
-            c.setdefault(k, [None, None])[idx] = float(v)
+        flag = ("min", "max")[idx]
+        for k, v in _kv(items, flag).items():
+            try:
+                bound = float(v)
+            except ValueError:
+                bound = math.nan
+            if math.isnan(bound):       # every comparison with NaN is false: the bound would hold nothing back
+                raise _refuse(f"--{flag} {k}: expected a number, got {v!r}")
+            c.setdefault(k, [None, None])[idx] = bound
     return c
 
 
-def _cmd_pareto(a: argparse.Namespace) -> int:
-    from vlsr.run import pareto_front, sweep
+def _sweep_file(path: Path) -> Dict[str, Any]:
+    """A stored sweep: a JSON object with its records."""
+    from vlsr.spec import load_mapping_file
 
-    src = Path(a.source)
+    data = load_mapping_file(path)
+    if not isinstance(data.get("records"), list) or not all(isinstance(row, dict) for row in data["records"]):
+        raise ValueError(f"{path}: not a sweep result (no records); give the JSON that vlsr sweep wrote, or an "
+                         "experiment YAML")
+    return data
+
+
+def _cmd_pareto(a: argparse.Namespace, reply: Optional[_Reply] = None) -> int:
+    from vlsr.run import MAXIMIZE, MINIMIZE, pareto_front, sweep
+
+    src, bounds = Path(a.source), _bounds(a)
+    objectives = [name.strip() for name in a.objectives.split(",") if name.strip()]
+    metrics = MAXIMIZE + MINIMIZE
+    for name in objectives:     # before a sweep that may take minutes
+        if name not in metrics:
+            raise _refuse(f"--objectives: unknown metric {name!r}; choose from {', '.join(metrics)}"
+                          + cli_input.did_you_mean(cli_input.similar(name, metrics, 1)))
+    if not objectives:
+        raise _refuse(f"--objectives: name at least one metric of {', '.join(metrics)}")
     if src.suffix in (".yaml", ".yml"):
-        data, path = sweep(src)
+        data, path = sweep(src, write=reply is None)
         print(f"sweep: {len(data['records'])} points -> {path}")
     else:
-        data = json.loads(src.read_text())
-    res = pareto_front(data["records"], objectives=[x for x in a.objectives.split(",") if x],
-                       constraints={k: tuple(v) for k, v in _bounds(a).items()},
+        data = _sweep_file(src)
+    res = pareto_front(data["records"], objectives=objectives,
+                       constraints={k: tuple(v) for k, v in bounds.items()},
                        require_feasible=not a.include_infeasible, allow_mixed_terms=a.allow_mixed_terms)
     if res.get("mixed_terms"):
         print(f"WARNING: these records include different cost terms: {res['mixed_terms']}")
@@ -765,16 +1015,27 @@ def _cmd_pareto(a: argparse.Namespace) -> int:
     if res.get("n_unverified"):
         print(f"  Unverified routing points excluded  {res['n_unverified']}")
     _print_records(res["front"])
+    document = {"source": str(src), **res, "provenance": data.get("provenance")}
     if a.json_out:
-        _write_json(Path(a.json_out), {"source": str(src), **res,
-                                       "provenance": data.get("provenance")})
-    return 0
+        _write_json(Path(a.json_out), document)
+    status = None
+    if not res["n_candidates"]:
+        errors = [record["error"] for record in data["records"] if "error" in record]
+        status = (_refusal(errors) if errors and len(errors) == len(data["records"]) else
+                  _refusal([f"no candidate among {res['n_total']} records: {res['n_errors']} errors, "
+                            f"{res['n_infeasible']} infeasible, {res.get('n_unverified', 0)} unverified, "
+                            f"{res['n_constraint_violations']} outside --min or --max"]))
+    if reply is not None:
+        reply.give({"kind": "vlsr.pareto/1", **document}, status)
+    return _say_refusal("pareto", status) if reply is None else EXIT_OK
 
 
-def _cmd_calibrate(a: argparse.Namespace) -> int:
+def _cmd_calibrate(a: argparse.Namespace, reply: Optional[_Reply] = None) -> int:
     from vlsr import calibrate as cal
     from vlsr.run import ModelSource, load_hw, make_scenario
 
+    cli_input.check_hardware(a.hw)
+    a.model = cli_input.check_model(a.model)
     hw = load_hw(a.hw)
     build = _build_options(a)
     src = ModelSource(a.model, build=build)
@@ -790,6 +1051,8 @@ def _cmd_calibrate(a: argparse.Namespace) -> int:
         print(f"wrote {a.out}")
     if a.json_out:
         _write_json(Path(a.json_out), res.to_dict())
+    if reply is not None:
+        reply.give({"kind": "vlsr.calibration/1", **res.to_dict()})
     return 0
 
 
@@ -3628,6 +3891,15 @@ def _floorplan_svg_result(path, result):
     write_svg(path, fabrics)
 
 
+def _refuse_chip_spec(config: str) -> None:
+    from vlsr.api import _is_chip_spec, _read
+
+    data, _ = _read(config)
+    if data and _is_chip_spec(data):
+        raise ValueError(f"{config}: this is a chip spec, not a design; run it as: vlsr run MODEL {config}, or vlsr "
+                         f"roofline MODEL {config}")
+
+
 def _cmd_design(a: argparse.Namespace, reply: Optional[_Reply] = None) -> int:
     from vlsr.design import _rate_paths, evaluate_config, inspect_config, reference_catalog, system_paths
     from vlsr.process_nodes import ProcessCapabilityError
@@ -3656,15 +3928,18 @@ def _cmd_design(a: argparse.Namespace, reply: Optional[_Reply] = None) -> int:
         return 0
     if a.show:
         path = system_paths().get(a.show) or _rate_paths().get(a.show)
-        if path is None:
+        if path is None:        # _message() adds the closest names
             raise ValueError(f"unknown system {a.show!r}. See vlsr design --list.")
         text = path.read_text()
         print(text, end="")
         if reply is not None:
             reply.give({"kind": "configuration", "system": a.show, "yaml": text})
         return 0
-    if not a.config:
+    if a.config is None:
         raise ValueError("give a YAML config, or use --list, --show or --catalog")
+    if not a.config.strip():
+        raise ValueError("the design is empty: give a YAML path")
+    _refuse_chip_spec(a.config)
     if a.memory_table:
         incompatible = ["--" + name.replace("_", "-") for name in ("marginal", "mapper_option", "detail", "floorplan_svg")
                         if getattr(a, name)]
@@ -3772,7 +4047,7 @@ def _first_answer(argv: Sequence[str], reply: Optional[_Reply] = None) -> int:
     ap = _Parser(prog="vlsr run", description=(
         "First answer for a model on a chip spec: anchors on the full simulator (cached by spec hash), the batch x "
         "context grid filled by per-op re-timing, a design card, JSON and a regime map."))
-    ap.add_argument("model", help="model config.json (Hugging Face format)")
+    ap.add_argument("model", help="model config.json (Hugging Face format) or bundled model name (such as qwen3_8b)")
     ap.add_argument("chip", help="chip spec YAML (see examples/chips)")
     ap.add_argument("--batch", type=_positive_ints, default=None,
                     help="comma list of batch sizes for the card (default 1,16)")
@@ -3780,6 +4055,7 @@ def _first_answer(argv: Sequence[str], reply: Optional[_Reply] = None) -> int:
                     help="comma list of context lengths for the card (default 8192)")
     ap.add_argument("--out", default=None, help="output directory (default results/<chip>_<model>)")
     ap.add_argument("--exact", action="store_true", help="run the full simulator at every requested point instead")
+    ap.add_argument("--no-json", action="store_true", help="write no result files unless --out names a directory")
     ap.add_argument("--no-run", action="store_true", help="use cached anchors only; fail if one is missing")
     ap.add_argument("--no-cache", action="store_true",
                     help="run every anchor afresh and store none (same as VLSR_NO_CACHE=1)")
@@ -3796,11 +4072,15 @@ def _first_answer(argv: Sequence[str], reply: Optional[_Reply] = None) -> int:
         ap.error("--no-run reads stored anchors, which --no-cache (or VLSR_NO_CACHE) leaves out")
     if a.json_out and reply is None:
         ap.error("--json-out needs --json")
+    cli_input.check_chip_spec(a.chip, a.model)
+    a.model = cli_input.check_local_model(a.model, "vlsr run MODEL CHIP")
     ints = lambda v: tuple(int(x) for x in v.split(",")) if v else None
     with tempfile.TemporaryDirectory(prefix="vlsr-run-") as scratch:
-        out = a.out or (str(Path(scratch) / "out") if reply is not None else None)
+        kept = a.out is not None or (reply is None and not a.no_json)
+        out = a.out or (None if kept else str(Path(scratch) / "out"))
         with _environment(VLSR_CACHE=str(Path(scratch) / "anchors")) if no_cache else contextlib.nullcontext():
-            code = run_cli(a.model, a.chip, ints(a.batch), ints(a.context), out, a.exact, None, a.no_run)
+            code = run_cli(a.model, a.chip, ints(a.batch), ints(a.context), out, a.exact, None, a.no_run,
+                           **({} if kept or reply is not None else {"announce": False}))
         if reply is None or code:
             return code
         document = json.loads((Path(out) / ("exact.json" if a.exact else "card.json")).read_text())
@@ -3836,7 +4116,8 @@ Relative paths start at the working directory (files named inside a YAML, at tha
 (ok, unverified, infeasible, error, timeout or crashed), "exit_code" (0, 2 or 3 as with --json; 1 for a timeout, a crash
 or an unexpected failure), "refusal_reason", "elapsed_s" and, when there is one, "result".
 
-The command exits 0 when every request got an answer, feasible or not, and 2 when any could not be answered.
+The command exits 0 when every request got an answer, feasible or not (an empty input has none to answer, and says so
+on stderr), and 2 when any could not be answered.
 SIGINT and SIGTERM stop the workers and whatever they started."""
 
 
@@ -3867,7 +4148,12 @@ def _evaluate_request(request: Dict[str, Any], full: bool) -> Dict[str, Any]:
         raise ValueError(f"missing {' and '.join(missing)}: give model and chip, or config")
     from vlsr import api
 
-    card = api.run(request.pop("model"), request.pop("chip"), **request)
+    model, chip = request.pop("model"), request.pop("chip")
+    if not isinstance(model, str) or not isinstance(chip, (str, dict)):
+        raise ValueError("model must be a string, and chip a string or a mapping")
+    if isinstance(chip, str):
+        cli_input.check_chip(chip)
+    card = api.run(cli_input.check_model(model), chip, **request)
     results = card.result.get("results", card.result)
     if card.feasible:
         status = _ANSWERED
@@ -3910,9 +4196,7 @@ def _batch_worker(channel: Any, full: bool) -> None:
             line = _batch_line(index, request, answer, start)
         except Exception as error:
             if not isinstance(error, _INPUT_ERRORS):
-                import traceback
-
-                traceback.print_exc()
+                _report_bug("batch", error)
             line = _batch_line(index, request, _failure(error), start)
         channel.send(line)
 
@@ -4034,12 +4318,15 @@ def _cmd_batch(a: argparse.Namespace) -> int:
     import threading
 
     if a.input != "-":
-        source = open(a.input, encoding="utf-8")
+        source = open(a.input, "rb")        # bytes: a line that is not UTF-8 is refused alone, as json.loads finds it
     else:
         try:        # a reader of its own: a thread waiting on sys.stdin itself would abort the interpreter's shutdown
-            source = open(sys.stdin.fileno(), encoding="utf-8", closefd=False)
+            source = open(sys.stdin.fileno(), "rb", closefd=False)
+            if sys.stdin.isatty():
+                print("vlsr batch: reading one JSON request per line from the terminal (Ctrl+D ends)", file=sys.stderr)
         except (OSError, ValueError):       # not a real file
             source = sys.stdin
+    answered = 0
     requests = enumerate(line for line in source if line.strip())
     reading, writing = threading.Lock(), threading.Lock()
     pool = _WorkerPool(a.timeout, a.full)
@@ -4047,6 +4334,7 @@ def _cmd_batch(a: argparse.Namespace) -> int:
     broken: List[BaseException] = []
 
     def serve():
+        nonlocal answered
         try:
             while not broken:
                 with reading:
@@ -4055,16 +4343,18 @@ def _cmd_batch(a: argparse.Namespace) -> int:
                     return
                 start = time.monotonic()
                 try:
-                    request = json.loads(text)
+                    request = json.loads(text.decode("utf-8-sig") if isinstance(text, bytes) else text)
                     if not isinstance(request, dict):
                         raise ValueError("a request must be a JSON object")
-                except ValueError as error:
-                    code, line = _batch_line(index, None, _failure(error), start)
+                except (ValueError, RecursionError) as error:
+                    reason = f"not a JSON request: {error}" if type(error) is not ValueError else str(error)
+                    code, line = _batch_line(index, None, _failure(ValueError(reason)), start)
                 else:
                     code, line = pool.answer(index, request)
                 with writing:
                     sys.stdout.write(line + "\n")
                     sys.stdout.flush()
+                    answered += 1
                     if code not in (EXIT_OK, EXIT_INFEASIBLE):
                         unanswered.append(index)
         except BaseException as error:
@@ -4092,6 +4382,8 @@ def _cmd_batch(a: argparse.Namespace) -> int:
         if broken:
             raise broken[0]
         finished = True
+        if not answered:
+            print("vlsr batch: no requests: the input is empty", file=sys.stderr)
         return EXIT_INVALID if unanswered else EXIT_OK
     except BrokenPipeError:         # the reader of our output has gone
         os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
@@ -4109,12 +4401,10 @@ def _cmd_batch(a: argparse.Namespace) -> int:
 
 # ---------------------------------------------------------------- entry point
 
-JSON_COMMANDS = ("run", "design", "rack", "roofline")
-
-
 def _json_main(argv: Sequence[str]) -> int:
     """Run a command and print its answer, or why there is none, as one JSON object."""
     reply, printed = _Reply(), io.StringIO()
+    command = next((word for word in argv if not word.startswith("-")), None)
     try:
         with contextlib.redirect_stdout(printed):       # the text report, and anything a library prints
             code = _dispatch(argv, reply)
@@ -4131,37 +4421,62 @@ def _json_main(argv: Sequence[str]) -> int:
         reply.status = {"status": "error", "exit_code": EXIT_INVALID, "refusal_reason": message,
                         "error": {"type": "UsageError", "message": message}}
     except Exception as error:
-        import traceback
-
-        traceback.print_exc()
+        _report_bug(command, error)
         reply.status = _failure(error)
     status = reply.status or _ANSWERED
     # First, so that a reader finds them at the top, and again, so that no field of the document hides them.
-    print(_strict_json({"command": argv[0], **status, **reply.document, "command": argv[0], **status}, indent=1))
+    print(_strict_json({"command": command, **status, **reply.document, "command": command, **status}, indent=1))
     return status["exit_code"]
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     av = list(sys.argv[1:] if argv is None else argv)
-    # argparse takes any unambiguous prefix of an option, so --js is --json too where no --json-out competes.
-    if av and av[0] in JSON_COMMANDS and any(len(word) > 2 and "--json".startswith(word) for word in av[1:]):
-        return _json_main(av)
-    return _dispatch(av)
+    # argparse takes any unambiguous prefix of an option, so --js is --json too where no --json-out competes. A command
+    # without --json refuses it, and that refusal is a JSON object too.
+    prefix = len(av) > 1 and av[0] in ("run", "design", "rack", "roofline", "sweep", "doctor")
+    as_json = "--json" in av or (prefix and any(len(word) > 2 and "--json".startswith(word) for word in av[1:]))
+    try:
+        code = _json_main(av) if as_json else _dispatch(av)
+        sys.stdout.flush()
+        return code
+    except BrokenPipeError:         # the reader of our output has gone (vlsr ... | head)
+        with contextlib.suppress(OSError, ValueError):
+            os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        return EXIT_FAILED
+    except KeyboardInterrupt:
+        print(f"vlsr {av[0]}: interrupted", file=sys.stderr)
+        return 130
+    except Exception as error:
+        _report_bug(av[0], error)
+        return EXIT_FAILED
 
 
 def _dispatch(av: List[str], reply: Optional[_Reply] = None) -> int:
-    def refused(error: BaseException) -> int:
-        print(f"vlsr {av[0]}: error: {error}", file=sys.stderr)
-        if reply is not None:
-            reply.status = _failure(error)
-        return EXIT_INVALID
+    try:
+        return _command(av, reply)
+    except _Refused as stop:
+        print(f"vlsr {av[0]}: error: {stop.message}", file=sys.stderr)
+        raise
 
-    places = [word for word in av[1:] if word not in ("--json", "--no-cache")][:2]
+
+def _command(av: List[str], reply: Optional[_Reply] = None) -> int:
+    def refused(error: BaseException) -> int:
+        if isinstance(error, BrokenPipeError):
+            raise error
+        status = _failure(error)
+        print(f"vlsr {av[0]}: error: {status['refusal_reason']}", file=sys.stderr)
+        if reply is not None:
+            reply.status = status
+        # The text form of vlsr design keeps its historic 2 for an infeasible design.
+        return EXIT_INVALID if av[0] == "design" else status["exit_code"]
+
+    places = [word for word in av[1:] if word not in ("--json", "--no-cache", "--no-json")][:2]
     if av[:1] == ["run"] and len(places) == 2 and not any(word.startswith("-") for word in places):
         from vlsr.doctor import SetupError, preflight
 
         try:
             if "--exact" in av:      # without --exact the anchors may already be cached, and need no simulator
+                cli_input.check_chip_spec(places[1], places[0])
                 preflight(places[1])
             return _first_answer(av[1:], reply)
         except (SetupError, *_INPUT_ERRORS) as e:
@@ -4174,7 +4489,12 @@ def _dispatch(av: List[str], reply: Optional[_Reply] = None) -> int:
         except (SetupError, *_INPUT_ERRORS) as e:
             return refused(e)
     parser = build_parser()
-    args = parser.parse_args(av)
+    commands = next(action for action in parser._actions if isinstance(action, argparse._SubParsersAction)).choices
+    if av[:1] == ["run"] and places and not places[0].startswith("-"):
+        commands["run"].error("give MODEL and CHIP first and the options after them, or use --hw HW --model MODEL")
+    args, unknown = parser.parse_known_args(av)
+    if unknown:         # refused by the command's own parser, which knows its options
+        commands[args.command].error("unrecognized arguments: " + " ".join(unknown))
     try:
         if args.command in ("design", "run"):
             from vlsr.default_assumptions import replaying_defaults
@@ -4189,25 +4509,28 @@ def _dispatch(av: List[str], reply: Optional[_Reply] = None) -> int:
             except SetupError as e:
                 return refused(e)
         if args.command == "sweep":
-            return _cmd_sweep(args)
+            return _cmd_sweep(args, reply)
         if args.command == "pareto":
-            return _cmd_pareto(args)
+            return _cmd_pareto(args, reply)
         if args.command == "calibrate":
-            return _cmd_calibrate(args)
+            return _cmd_calibrate(args, reply)
         if args.command == "batch":
             return _cmd_batch(args)
         if args.command == "doctor":
-            return _cmd_doctor(args)
+            return _cmd_doctor(args, reply)
         if args.command == "ui":
             return _cmd_ui(args)
         if args.command == "mcp":
             return _cmd_mcp(args)
     except _INPUT_ERRORS as e:
+        if (args.command == "design" and args.config and isinstance(e, FileNotFoundError)
+                and (missing := cli_input.missing_design(args.config))):
+            e = ValueError(missing)
         from vlsr.mapping_control import MappingControlError
         from vlsr.mappers.base import GatherMemoryCharacterizationError
         from vlsr.network_collectives import CollectiveFeasibilityError
 
-        refused(e)
+        code = refused(e)
         completion = e.memory_completion if isinstance(e, GatherMemoryCharacterizationError) else None
         if completion is not None:
             from vlsr.unpublished import disclosure_lines
@@ -4240,7 +4563,7 @@ def _dispatch(av: List[str], reply: Optional[_Reply] = None) -> int:
                 })
             except OSError as output_error:
                 print(f"vlsr design: error writing JSON: {output_error}", file=sys.stderr)
-        return 2
+        return code
     parser.error(f"unknown command {args.command!r}")
     return 2
 

@@ -61,8 +61,14 @@ def load_trace(src: Union[str, Path, Mapping[str, Any]]) -> Trace:
     if isinstance(src, Mapping):
         d, name = src, "<dict>"
     else:
-        d, name = json.loads(Path(src).read_text()), str(src)
-    events = d.get("traceEvents", d if isinstance(d, list) else [])
+        name = str(src)
+        try:
+            d = json.loads(Path(src).read_text(encoding="utf-8"))
+        except ValueError as error:
+            raise ValueError(f"trace {name}: not valid JSON: {error}") from error
+    events = d.get("traceEvents") if isinstance(d, Mapping) else d
+    if not isinstance(events, list):
+        raise ValueError(f"trace {name}: expected a torch.profiler Chrome trace (a traceEvents list)")
     kernels, steps = [], 0
     for e in events:
         if not isinstance(e, dict) or e.get("ph") != "X":
@@ -84,11 +90,17 @@ def load_mapping(src: Union[str, Path, Mapping[str, str], Sequence[Mapping[str, 
         src = load_yaml(src)
     if isinstance(src, Mapping):
         items = list(src.items())
-    else:
+    elif isinstance(src, (list, tuple)) and all(isinstance(x, Mapping) and {"ops", "kernels"} <= x.keys() for x in src):
         items = [(x["ops"], x["kernels"]) for x in src]
-    for o, k in items:
-        re.compile(o)
-        re.compile(k)
+    else:
+        raise ValueError("kernel map: expected {op-name regex: kernel-name regex} or a list of {ops: .., kernels: ..}")
+    if not items:
+        raise ValueError("kernel map: no entries; give at least one {op-name regex: kernel-name regex}")
+    for pattern in (text for item in items for text in item):
+        try:
+            re.compile(str(pattern))
+        except re.error as error:
+            raise ValueError(f"kernel map: {pattern!r} is not a regular expression: {error}") from error
     return [(str(o), str(k)) for o, k in items]
 
 
