@@ -8,6 +8,7 @@ import yaml
 
 from vlsr.cli import main
 from vlsr.design import evaluate_config, inspect_config
+from vlsr.mappers.accelforge import accelforge_available
 from vlsr.run import load_hw
 
 
@@ -59,12 +60,13 @@ def test_gpu_design_ceiling_is_sourced_and_energy_unavailable(tmp_path, capsys, 
     assert range_metrics["energy_j"] is None
     assert result["results"]["step_time_s"] > 0
     assert result["constraints"]["energy_j_per_rank"] is None
-    mapping = result["constraints"]["mapping"]
-    assert mapping["native_gemms"] == 0
-    matrix_fallbacks = [message for message in mapping["fallback_messages"]
-                        if "weight-stationary systolic unit" in message]
-    assert matrix_fallbacks
-    assert all(message in output.out for message in mapping["fallback_messages"])
+    if accelforge_available():  # the analytic mapper keeps no native plan count or fallback record
+        mapping = result["constraints"]["mapping"]
+        assert mapping["native_gemms"] == 0
+        matrix_fallbacks = [message for message in mapping["fallback_messages"]
+                            if "weight-stationary systolic unit" in message]
+        assert matrix_fallbacks
+        assert all(message in output.out for message in mapping["fallback_messages"])
     assert result["constraints"]["bytes_moved_by_tier"]["smem"] > 0
     assert result["constraints"]["bytes_moved_by_tier"][tier] > 0
     charged = result["constraints"]["dram_timing"][tier]

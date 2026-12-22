@@ -14,6 +14,7 @@ import pytest
 import yaml
 
 from vlsr.floorplan_routes import allocate_lanes
+from vlsr.mappers.accelforge import accelforge_available
 from test_floorplan import box, hardware
 from test_floorplan_regressions import design, local_hardware, op, tiny
 
@@ -316,6 +317,7 @@ def test_floorplan_reports_bus_assumption_basis_and_sensitivity(design, tiny):
     assert explicit["fixed_pj_per_bit"] == pytest.approx(crossing["fixed_pj_per_bit"] * 1.5)
 
 
+@pytest.mark.skipif(not accelforge_available(), reason="pinned AccelForge is unavailable")
 def test_unplaced_capped_serving_preserves_scalar_copy_service(design, tiny):
     hw = local_hardware()
     hw["clock_domains"] = {"mode": "shared"}

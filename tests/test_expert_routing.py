@@ -13,6 +13,7 @@ import pytest
 
 from assumed_boundary_check import check_assumed_boundary, check_unsolved_rank_heat
 from model_fixtures import compact_expert_decode, full_workload
+from vlsr.backends import hotspot
 from vlsr.backends.astrasim import link_params
 from vlsr.cli import main
 from vlsr.design import evaluate_config
@@ -22,6 +23,7 @@ from vlsr.expert_evaluation import LocalCost, _route_layer
 from vlsr.expert_study import study_catalog
 from vlsr.ir import RankExchange
 from vlsr.mappers import CapacityError
+from vlsr.mappers.accelforge import accelforge_available
 from vlsr.run import ModelSource, load_hw, make_scenario
 from vlsr.spec import HardwareSpec, Interconnect, SystemSpec
 from workloads.expert_routing import inclusion, placement_estimate, routing_options
@@ -71,7 +73,8 @@ def layer(result):
     return result["expert_routing"]["layers"]["L0"]
 
 
-@pytest.fixture(params=["default", "hotspot"])
+@pytest.fixture(params=["default", pytest.param("hotspot", marks=pytest.mark.skipif(
+    not hotspot.available(), reason="HotSpot not installed"))])
 def thermal_model(request, monkeypatch):
     """Run on the default power-density model and on the opted-in HotSpot path."""
     from vlsr import backends
@@ -1034,6 +1037,7 @@ def review_exchange(config):
     return config
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
 @pytest.mark.usefixtures("characterized_test_fabric")
 def test_unsampled_rare_service_cannot_qualify_for_slo(review_exchange, tmp_path, capsys):
     config = review_exchange
@@ -1093,6 +1097,7 @@ def test_unsampled_rare_service_cannot_qualify_for_slo(review_exchange, tmp_path
     assert point["summary"]["tokens_per_s"] == exact["results"]["tokens_per_s"]
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
 @pytest.mark.usefixtures("characterized_test_fabric")
 def test_certified_sample_uses_outcome_bounds_for_slo(review_exchange):
     config = review_exchange
@@ -1345,6 +1350,7 @@ def test_one_way_exchange_charges_both_on_die_traversals(review_exchange, tmp_pa
             storage + max(exchange["expected_service_s"], on_die) + flight, abs=1e-15)
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
 @pytest.mark.usefixtures("characterized_test_fabric")
 def test_identifier_sensitivity_matches_remapped_calls(review_exchange, tmp_path, capsys, monkeypatch):
     review_exchange["options"]["assumption_sensitivity"] = True
@@ -1513,6 +1519,7 @@ def test_unconverged_sampled_placement_is_labeled(review_exchange, tmp_path, cap
     assert "tier choices may vary with the seed" in console.out
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
 @pytest.mark.usefixtures("characterized_test_fabric")
 def test_switch_forwarding_prices_capacity_latency_energy_and_buffer(review_exchange, tmp_path, capsys):
     review_exchange["options"]["include_latency"] = True
@@ -1661,6 +1668,7 @@ def test_rare_bf16_route_withholds_rate_and_goodput_at_both_slo_thresholds(confi
             assert latency["slo_eligible"] is latency["slo_attainment"] is latency["slo_tokens_per_s"] is None
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
 @pytest.mark.usefixtures("characterized_test_fabric")
 def test_expert_simulation_refuses_a_live_kv_tier_change(config, tmp_path, capsys):
     config["hardware"] = {"extends": "fabric_hbm", "clock_domains": {"mode": "shared"}}
@@ -1815,6 +1823,7 @@ def check_mixtral_reference(tmp_path, *, full_scale):
     assert cost["output_tokens_per_s"] is None and cost["output_tokens_per_s_per_usd"] is None
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
 @pytest.mark.usefixtures("characterized_test_fabric")
 def test_mixtral_reference_reconciles_catalog_capacity_route_energy_and_rates(tmp_path):
     check_mixtral_reference(tmp_path, full_scale=False)
@@ -2031,6 +2040,7 @@ def test_expert_rank_pin_routes_hot_experts_to_distinct_installed_destinations(c
     assert ranks[1]['expected_rows_by_expert'] == {'1': 2, '2': 0}
 
 
+@pytest.mark.skipif(not accelforge_available(), reason="pinned AccelForge is unavailable")
 def test_expert_array_pin_uses_global_weight_and_operation_identity(config):
     config['workload']['build'] = {'expert_routing': token_law(([(0, 1), (0, 1)], 1))}
     config['options'].update(mapper='accelforge', mapper_options={'coverage': 'contractions', 'constraints': [
@@ -2057,6 +2067,7 @@ def test_expert_panel_constraints_are_checked_before_routing(config, route, rest
         evaluate_config(config)
 
 
+@pytest.mark.skipif(not accelforge_available(), reason="pinned AccelForge is unavailable")
 def test_expert_operation_name_resolves_without_expert_selector(config):
     config['workload']['build'] = {'expert_routing': token_law(([(0, 1), (0, 1)], 1))}
     config['options'].update(mapper='accelforge', mapper_options={'coverage': 'all', 'constraints': [
@@ -2070,6 +2081,7 @@ def test_expert_operation_name_resolves_without_expert_selector(config):
     assert executed['selected_plan']['array'] == 'array/1'
 
 
+@pytest.mark.skipif(not accelforge_available(), reason="pinned AccelForge is unavailable")
 def test_cold_expert_checks_installed_array_before_routing(config, tmp_path, capsys):
     config['workload']['build'] = {'expert_routing': token_law(([(0, 1), (0, 1)], 1))}
     pin = {'op': '*.down', 'experts': [2], 'rank': 0, 'array': 'array/999'}

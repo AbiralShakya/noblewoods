@@ -150,6 +150,7 @@ def test_affine_line_demands_match_small_enumerated_spans():
 
 
 def test_native_modulo_consumes_nested_iterators_with_warmup(monkeypatch):
+    pytest.importorskip("numba", reason="numba is required for the native modulo replay")
     from vlsr.cache_stream import Repeat
 
     monkeypatch.setattr(cache_stream, "_engine", lambda: "haystack")

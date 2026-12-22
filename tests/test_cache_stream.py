@@ -74,6 +74,7 @@ def test_symbolic_modulo_sets_and_warm_window():
 
 
 def test_native_modulo_replay_matches_symbolic_and_physical_counts(monkeypatch):
+    pytest.importorskip("numba", reason="numba is required for the native modulo replay")
     import vlsr.cache_stream as stream
     from cache_reference import replay
 

@@ -8,6 +8,7 @@ import pytest
 import yaml
 
 from assumed_boundary_check import check_assumed_boundary
+from vlsr.backends import hotspot
 from vlsr.cli import main
 from vlsr.clock_domains import bridge_component, clock_gate
 from vlsr.design import _hardware, inspect_config
@@ -17,6 +18,7 @@ from vlsr.floorplan_def import import_floorplan
 from vlsr.floorplan import Rect
 from vlsr.floorplan_routes import Wire, size_wires
 from vlsr.floorplan_traffic import panel_payloads, placed_link_service
+from vlsr.mappers.accelforge import accelforge_available
 from vlsr.mappers.base import LevelTraffic, link_path
 from vlsr.memory_completion import memory_paths
 from vlsr.presets import HW_DIR
@@ -560,6 +562,7 @@ END DESIGN
         import_floorplan(layout, lef, mapping)
 
 
+@pytest.mark.skipif(not accelforge_available(), reason="pinned AccelForge is unavailable")
 def test_native_single_bank_equivalence_and_idle_wire(compact_package_mesh):
     from vlsr.evaluate import evaluate
     from vlsr.ir import Access, Op, Tensor
@@ -735,6 +738,7 @@ def check_serving_geometry(model, tmp_path, capsys, mapper, *, estimate_range=Tr
         inspect_config(graph)
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
 def test_serving_geometry_reaches_instant_and_simulated_paths(model, tmp_path, capsys, compact_package_mesh,
                                                                characterized_test_fabric):
     # The pools take explicit synthetic DQ energy and HBM array timing, so each package heat solve and the
@@ -1324,5 +1328,7 @@ def check_opposite_edges_and_workload_effect(capsys, *, full_scale, model_dir=No
     assert "phy/hbm/0/channel_group/0" not in console
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
+@pytest.mark.skipif(not accelforge_available(), reason="pinned AccelForge is unavailable")
 def test_opposite_edges_and_workload_effect(capsys, tmp_path, compact_package_mesh):
     check_opposite_edges_and_workload_effect(capsys, full_scale=False, model_dir=tmp_path)

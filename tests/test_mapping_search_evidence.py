@@ -51,8 +51,8 @@ def test_final_trial_budget_is_independent_of_operation_names():
     assert original.step_time_s == renamed.step_time_s == 4
 
 
+@pytest.mark.skipif(not accelforge_available(), reason="pinned AccelForge is unavailable")
 def test_serial_array_pin_adds_useful_mac_obligations_across_the_whole_step():
-    assert accelforge_available()
     hw = _hardware(count=2, shape=(1, 1))
     matrix = replace(hw.compute[0], rate_ceiling_ghz=1)
     hw = replace(hw, compute=[matrix, hw.compute[1]])
@@ -81,11 +81,11 @@ def test_serial_array_pin_adds_useful_mac_obligations_across_the_whole_step():
         assert trial["step_seconds"] >= floor["seconds"]
 
 
+@pytest.mark.skipif(not accelforge_available(), reason="pinned AccelForge is unavailable")
 def test_matrix_constraints_and_scoped_issues_are_stable_through_capture_and_replay():
     from vlsr.fixed_plan import capture_product
     from vlsr.mappers.native_plan_cache import native_plan_scope
 
-    assert accelforge_available()
     hw = _hardware(count=2, shape=(4, 4))
     matrix = replace(hw.compute[0], rate_ceiling_ghz=1, output_drain_rows_per_cycle=1,
                      dataflows=("weight_stationary", "output_stationary"),
@@ -128,13 +128,13 @@ def test_matrix_constraints_and_scoped_issues_are_stable_through_capture_and_rep
         assert repriced.terms_s["compute:mxu"] == pytest.approx(2 * original.terms_s["compute:mxu"])
 
 
+@pytest.mark.skipif(not accelforge_available(), reason="pinned AccelForge is unavailable")
 @pytest.mark.parametrize("reverse", [False, True])
 def test_addressed_copy_tape_and_burst_counts_survive_fixed_replay(reverse):
     from vlsr.fixed_plan import capture_product
     from vlsr.ir import Access, Op, Tensor, VectorAccess
     from vlsr.run import load_hw
 
-    assert accelforge_available()
     hw = load_hw("fabric_hbm")
     copies = []
     placement = []
@@ -173,10 +173,10 @@ def test_addressed_copy_tape_and_burst_counts_survive_fixed_replay(reverse):
         assert tuple(row[0] for row in write.dram_extents) == ((0, 2)[i],)
 
 
+@pytest.mark.skipif(not accelforge_available(), reason="pinned AccelForge is unavailable")
 def test_addressed_matrix_shapes_reprice_each_region_layout_in_both_orders():
     from vlsr.ir import AddressSpan
 
-    assert accelforge_available()
     hw = _hardware(count=2, shape=(8, 8))
     local = replace(hw.memory[0], addressable_regions=2, bandwidth_bytes_per_s=4e9, access_granularity_bytes=2)
     hw = replace(hw, memory=[local, hw.memory[1]])
@@ -215,10 +215,10 @@ def test_addressed_matrix_shapes_reprice_each_region_layout_in_both_orders():
     assert combined.options["mapping_cache"] == {"hits": 1, "misses": 3}
 
 
+@pytest.mark.skipif(not accelforge_available(), reason="pinned AccelForge is unavailable")
 def test_detailed_design_displays_the_same_final_trial_as_json(design, tmp_path):
     from vlsr.run import save_workload
 
-    assert accelforge_available()
     program = wl_of([gemm("projection", 2, 3, 5)])
     path = tmp_path / "schedule.json"
     save_workload(program, path)

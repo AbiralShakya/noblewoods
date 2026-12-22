@@ -9,10 +9,12 @@ import pytest
 import yaml
 
 from model_fixtures import COMPACT_DECODER, compact_decode, compact_prefill, long_prefill
+from vlsr.backends import hotspot
 from vlsr.cli import main
 from vlsr.design import evaluate_config
 from vlsr.evaluate import evaluate
 from vlsr.ir import Access, Op, Tensor, Workload
+from vlsr.mappers.accelforge import accelforge_available
 from vlsr.physical_floor import BoundaryCredit, StageFloor, Traffic, boundary_credit
 from vlsr.spec import ComputeUnit, HardwareSpec, LinkModel, MemoryLevel
 from vlsr.thermal_leakage import logic_curve
@@ -27,6 +29,16 @@ LARGE_DECODES = {
     "wafer_decode", "carrier_hbm_decode", "package_scaleup_decode", "layer_pipeline_decode", "hbm_mapping_decode",
 }
 LARGE_FLOOR_DESIGNS = {path for path in DESIGNS.glob("*.yaml") if path.stem in LARGE_DECODES or long_prefill(path)}
+needs_hotspot = pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
+# These examples name an optional tool themselves. The others default to one and fall back without it.
+TOOL_MARKS = {
+    **dict.fromkeys(("fullstack_reference", "hbm_transient", "power_delivery"), needs_hotspot),
+    "hbm_mapping_decode": pytest.mark.skipif(not accelforge_available(), reason="pinned AccelForge is unavailable"),
+}
+
+
+def _design_param(path):
+    return pytest.param(path, id=path.stem, marks=TOOL_MARKS.get(path.stem, ()))
 
 
 def _memory(name, rate, **fields):
@@ -409,6 +421,8 @@ EXPECTED_STATUS = {
     # Thermal is excluded by the caller, so the throughput is a labeled counterfactual.
     'hbm_decode_marginal': ('feasible', 'nominal counterfactual', 'counterfactual: thermal excluded'),
 }
+# Thermal statuses that only a HotSpot solve, or excluding one, can give.
+HOTSPOT_STATUSES = {"within modeled junction limit", "assumed package boundary", "counterfactual: thermal excluded"}
 # Infeasible examples and the condition each must name.
 INFEASIBLE_BECAUSE = {
     'hbm_transient': "copper links logic_controller_to_bank cannot hold the installed lane rate",
@@ -424,11 +438,22 @@ def _floor_is_bounded(result, stem):
         return
     constraints = result["constraints"]
     metrics = result["results"]
+    if ((not hotspot.available() and thermal in HOTSPOT_STATUSES)
+            or (not accelforge_available() and stem == "rate_mixed_attention")):
+        # The table states the HotSpot path (and, for the mixed-rate example, the native mapping). Without them a
+        # design takes the power-density screen or the analytic mapper, whose scope is its own, so only the
+        # feasibility and the floor bounds below are checked.
+        assert hotspot.available() or (constraints.get("thermal") or {}).get("status") != "within modeled junction limit"
+        scope, thermal = metrics["metrics_scope"], (constraints.get("thermal") or {}).get("status")
+        if thermal == "unchecked":
+            assert constraints["thermal"]["reason"]
+            thermal = None
+    else:
+        assert metrics["metrics_scope"] == scope
+        assert (constraints.get("thermal") or {}).get("status") == thermal
     assert {True: "feasible", False: "infeasible", None: "unverified"}[metrics["feasible"]] == status
     # An infeasible design names its limiting condition in the same record.
     assert metrics["feasible"] is not False or metrics["infeasibility_reasons"]
-    assert metrics["metrics_scope"] == scope
-    assert (constraints.get("thermal") or {}).get("status") == thermal
     if result.get("kind") == "partial":
         assert metrics["tokens_per_s"] is None and metrics["system_energy_j"] is None
         assert metrics["chip_energy_j"] is None and metrics.get("tokens_per_j") is None
@@ -469,8 +494,8 @@ def _floor_is_bounded(result, stem):
 
 
 @pytest.mark.parametrize("design", [
-    path for path in sorted(DESIGNS.glob("*.yaml")) if path not in LARGE_FLOOR_DESIGNS
-] + [Path(__file__).parent / "fixtures/board_endpoint_range.yaml"], ids=lambda p: p.stem)
+    _design_param(path) for path in sorted(DESIGNS.glob("*.yaml")) if path not in LARGE_FLOOR_DESIGNS
+] + [_design_param(Path(__file__).parent / "fixtures/board_endpoint_range.yaml")])
 def test_physical_floor_is_at_most_evaluated_design_time(design, request):
     if design.stem != "hbm_transient":
         request.getfixturevalue("compact_package_mesh")
@@ -484,6 +509,7 @@ def test_physical_floor_is_at_most_evaluated_design_time(design, request):
             assert row["lane_rate_gbps"] == min(row["installed_lane_rate_gbps"], row["sustainable_lane_rate_gbps"])
 
 
+@needs_hotspot
 def test_fixed_copper_rate_rejects_the_same_hot_route():
     config = yaml.safe_load((DESIGNS / "hbm_transient.yaml").read_text())
     config["hardware"]["thermal"]["policy"] = "reject"
@@ -495,13 +521,13 @@ def test_fixed_copper_rate_rejects_the_same_hot_route():
     assert any(INFEASIBLE_BECAUSE["hbm_transient"] in reason for reason in result["results"]["infeasibility_reasons"])
 
 
-@pytest.mark.parametrize("design", sorted(LARGE_FLOOR_DESIGNS), ids=lambda p: p.stem)
+@pytest.mark.parametrize("design", [_design_param(path) for path in sorted(LARGE_FLOOR_DESIGNS)])
 @pytest.mark.usefixtures("compact_package_mesh")
 def test_compact_physical_floor_is_at_most_evaluated_design_time(design):
     config = compact_prefill(design) if long_prefill(design) else compact_decode(design)
     result = evaluate_config(config)
     _floor_is_bounded(result, design.stem)
-    if design.stem == "wafer_decode":
+    if design.stem == "wafer_decode" and hotspot.available():
         from vlsr.presets import preset_path
 
         thermal = result["constraints"]["thermal"]

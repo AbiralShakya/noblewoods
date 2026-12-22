@@ -18,7 +18,7 @@
    "examples/design/on_die_tagged_cache.json": "e6a64920e668e5246d69decd696b7d03d1945b36f5562c648e5ff17cd30eebfc",
    "vlsr/backends/openram.py": "e8ccf56c0bc6ccecf1939ec11e17131d7e2d59cd848e3a63ee3331a22c186f1d",
    "vlsr/presets/tile_derivations.py": "1e006a79c737e1154b9af27eb0a81e28ce182fb6755bf5a7113c19d418004f68",
-   "vlsr/design.py": "56716f65b2e3b6f64d969cfe979e10765a321930af5cd8fd8d853f21d2f5a8ee",
+   "vlsr/design.py": "3a61090a116c5f1d94d651ab78a7c87e316493efff813e167924d9ffadc93f9e",
    "vlsr/cache_tier.py": "7d070507b8a35fa6540e1e4d512ec59d8d57d8e75216807d53f64f261cad906e",
    "vlsr/derivations/memory_figures.py": "e9e52892c04f41a747c3145e68ca17c4f4a24b5791a99a8125954e6143c8aeee",
    "vlsr/derivations/figure_style.py": "4fae429f89461a4770b4f2ae8c1fba8a80ad3e29bc2e8b61c3534f3b3c375812",
