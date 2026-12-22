@@ -1,0 +1,256 @@
+import type { MouseEvent, ReactNode } from "react";
+import { ArrowDown, ArrowUp, Ban, EyeOff, Pin, X } from "lucide-react";
+import { ACTIONS_W, bestValue, type CompareColumn } from "../compareTable";
+import { systemLabel, type SeriesSummary } from "../frontierSummary";
+import { cleanReason, isDataGap } from "./Banners";
+import { TraceSwatch, seriesColor } from "./EdaWaveformPlot";
+import { MiniHardware3D, drawsBinding } from "./HardwareStage3D";
+import { Delta, IconButton, MenuSelect, cn } from "./ui/primitives";
+
+export interface CompareRow {
+  id: string;
+  name: string;
+  short: string;
+  /** Color slot, the same on the chart. */
+  idx: number;
+  /** Null while the design has not been evaluated. */
+  sum: SeriesSummary | null;
+  removable: boolean;
+}
+
+interface Props {
+  rows: CompareRow[];
+  /** The numbers there is room for. */
+  columns: CompareColumn[];
+  rowHeight: number;
+  /** Width of the design's own cell. */
+  nameWidth: number;
+  /** What the lens draws beside each row, in a last cell as wide as the space left over. */
+  lens?: (row: CompareRow) => ReactNode;
+  baselineId: string | null;
+  hidden: Set<string>;
+  hoverId: string | null;
+  sortKey: string;
+  sortAsc: boolean;
+  /** Designs without numbers are being evaluated; otherwise the evaluation failed. */
+  busy: boolean;
+  onSort: (key: string) => void;
+  onHover: (id: string | null) => void;
+  /** Show or hide a design on the chart. */
+  onToggle: (id: string) => void;
+  onBaseline: (id: string | null) => void;
+  onRemove: (id: string) => void;
+  onInspect: (row: CompareRow) => void;
+  onRemoveColumn: (id: string) => void;
+  /** Menu that adds a column, at the end of the header. */
+  addColumn: ReactNode;
+}
+
+/** From this height a row has room for names on two lines. */
+const TALL_ROW = 84;
+
+/**
+ * One row for each design: its color on the chart, what it looks like, what limits it, and its numbers at one operating
+ * point. It is the comparison's table and the chart's legend in one, so nothing has to be stated twice.
+ */
+export function CompareTable(p: Props) {
+  const baseline = p.rows.find((r) => r.id === p.baselineId && r.sum?.feasible) ?? null;
+  const shownSums = p.rows.flatMap((r) => (r.sum?.feasible && !p.hidden.has(r.id) ? [r.sum] : []));
+  const best = new Map(p.columns.map((c) => [c.id, bestValue(c, shownSums)]));
+  const comparable = p.rows.filter((r) => r.sum?.feasible);
+
+  return (
+    <table className="w-full table-fixed border-collapse">
+      <colgroup>
+        <col style={p.lens ? { width: p.nameWidth } : undefined} />
+        {p.columns.map((c) => <col key={c.id} style={{ width: c.width }} />)}
+        <col style={{ width: ACTIONS_W }} />
+        {p.lens && <col />}
+      </colgroup>
+      <thead className="sticky top-0 z-[2] bg-bg shadow-[inset_0_-1px_0_var(--rule)]">
+        <tr className="h-9">
+          <th scope="col" aria-sort={ariaSort(p, "name")} className="p-0 pl-2 text-left font-normal">
+            <div className="flex items-center justify-between gap-2">
+              <button type="button" onClick={() => p.onSort("name")} className="inline-flex h-7 items-center gap-1 rounded px-1.5 text-[11px] font-medium text-ink-2 hover:bg-hover hover:text-ink">
+                Design <SortArrow p={p} k="name" />
+              </button>
+              {comparable.length > 1 && (
+                <MenuSelect
+                  ariaLabel="Baseline"
+                  value={baseline?.id ?? ""}
+                  onChange={(id) => p.onBaseline(id || null)}
+                  options={[{ value: "", label: "No baseline" }, ...comparable.map((r) => ({ value: r.id, label: r.name }))]}
+                  triggerLabel={baseline ? <>vs <span className="font-medium text-ink">{baseline.short}</span></> : "Compare to…"}
+                  className="h-7 border-transparent bg-transparent text-[11px] text-ink-2 hover:border-transparent hover:bg-hover hover:text-ink"
+                  align="end"
+                />
+              )}
+            </div>
+          </th>
+          {p.columns.map((c) => (
+            <th key={c.id} scope="col" aria-sort={ariaSort(p, c.id)} title={c.title} className="group/th relative p-0 font-normal">
+              <button type="button" onClick={() => p.onSort(c.id)} aria-label={`Sort by ${c.label}, ${c.unit}`} className="flex h-9 w-full flex-col items-end justify-center pr-2 pl-1 leading-[14px] text-ink-3 hover:bg-shell hover:text-ink">
+                <span className={cn("max-w-full truncate text-[11px] font-medium", p.sortKey === c.id ? "text-ink" : "text-ink-2")}>{c.label}</span>
+                <span className="inline-flex max-w-full items-center gap-0.5 text-[10px]"><SortArrow p={p} k={c.id} /><span className="truncate">{c.unit}</span></span>
+              </button>
+              {c.pinned && (
+                <IconButton label={`Remove the ${c.label} column`} onClick={() => p.onRemoveColumn(c.id)} className="absolute top-1.5 left-0 bg-bg opacity-0 group-hover/th:opacity-100 hover:text-danger focus-visible:opacity-100 touch:opacity-100">
+                  <X className="h-3 w-3" />
+                </IconButton>
+              )}
+            </th>
+          ))}
+          <th className="p-0 font-normal">{p.addColumn}</th>
+          {p.lens && <td />}
+        </tr>
+      </thead>
+      <tbody>
+        {p.rows.map((r) => <Row key={r.id} r={r} p={p} baseline={baseline} best={best} />)}
+      </tbody>
+    </table>
+  );
+}
+
+const ariaSort = (p: Props, key: string) => (p.sortKey === key ? (p.sortAsc ? "ascending" : "descending") : undefined);
+
+function SortArrow({ p, k }: { p: Props; k: string }) {
+  if (p.sortKey !== k) return null;
+  const Icon = p.sortAsc ? ArrowUp : ArrowDown;
+  return <Icon className="h-3 w-3 shrink-0" aria-hidden />;
+}
+
+function Row({ r, p, baseline, best }: { r: CompareRow; p: Props; baseline: CompareRow | null; best: Map<string, number | null> }) {
+  const hidden = p.hidden.has(r.id);
+  const hover = p.hoverId === r.id;
+  const isBase = baseline?.id === r.id;
+  const sum = r.sum;
+  const ready = Boolean(sum?.feasible);
+  const why = sum?.refused?.refusal_reason;
+  const gap = isDataGap(why);
+  const act = (fn: () => void) => (e: MouseEvent) => { e.stopPropagation(); fn(); };
+
+  return (
+    <tr
+      style={{ height: p.rowHeight }}
+      onMouseEnter={() => p.onHover(r.id)}
+      onMouseLeave={() => p.onHover(null)}
+      onFocus={() => p.onHover(r.id)}
+      onBlur={() => p.onHover(null)}
+      onClick={sum ? () => p.onInspect(r) : undefined}
+      className={cn("group border-b border-rule", hover && "bg-shell", sum && "cursor-pointer")}
+    >
+      <th scope="row" className="p-0 text-left font-normal">
+        <DesignCell r={r} p={p} hidden={hidden} hover={hover} onToggle={act(() => p.onToggle(r.id))} />
+      </th>
+
+      {sum && ready ? p.columns.map((c, i) => {
+        const v = c.value(sum);
+        return (
+          <td key={c.id} className={cn("px-2 text-right whitespace-nowrap", hidden && "opacity-45")}>
+            <div className={cn("num text-[12.5px] leading-[18px]", v == null ? "text-ink-3" : "text-ink", v != null && v === best.get(c.id) && "font-bold")}>
+              {v == null ? <span title="Not reported">—</span> : c.format(v)}
+            </div>
+            {baseline && (
+              <div className="num h-[15px] text-[10.5px] leading-[15px]">
+                {!isBase ? <Delta cur={v} base={c.value(baseline.sum!)} better={c.better} /> : i === 0 && <span className="text-accent">baseline</span>}
+              </div>
+            )}
+          </td>
+        );
+      }) : (
+        <td colSpan={p.columns.length} className={cn("px-2 text-right text-[11.5px]", hidden && "opacity-45")}>
+          {sum ? (
+            <span className={cn("inline-flex max-w-full items-center gap-1.5", gap ? "text-ink-3" : "text-danger")} title={why ? cleanReason(why) : undefined}>
+              {!gap && <Ban className="h-3.5 w-3.5 shrink-0" aria-hidden />} <span className="text-left">{refusalText(why)}</span>
+            </span>
+          ) : (
+            <span className="text-ink-3">{p.busy ? "Evaluating…" : "Not evaluated"}</span>
+          )}
+        </td>
+      )}
+
+      <td className="p-0">
+        <div className="flex flex-col items-center">
+          {ready && (
+            <IconButton
+              label={isBase ? "Stop comparing to this design" : `Compare the others to ${r.short}`}
+              aria-pressed={isBase}
+              reveal={!isBase}
+              onClick={act(() => p.onBaseline(isBase ? null : r.id))}
+              className={isBase ? "text-accent" : undefined}
+            >
+              <Pin className="h-3.5 w-3.5" />
+            </IconButton>
+          )}
+          {r.removable && <IconButton reveal label={`Remove ${r.short}`} onClick={act(() => p.onRemove(r.id))}><X className="h-3.5 w-3.5" /></IconButton>}
+        </div>
+      </td>
+
+      {p.lens && <td className={cn("py-0 pr-4 pl-4", hidden && "opacity-45")}>{p.lens(r)}</td>}
+    </tr>
+  );
+}
+
+function DesignCell({ r, p, hidden, hover, onToggle }: { r: CompareRow; p: Props; hidden: boolean; hover: boolean; onToggle: (e: MouseEvent) => void }) {
+  const { sum } = r;
+  const tall = p.rowHeight >= TALL_ROW;
+  const drawH = p.rowHeight - (tall ? 16 : 8);
+  const drawW = Math.round(Math.min(drawH * 1.25, p.nameWidth * 0.38));
+  // On one line a cut-off name loses its telling end ("AMD Instinct MI…"), so the short one takes over.
+  const textW = p.nameWidth - drawW - 60;
+  const name = (tall || r.name.length * 6.7 <= textW ? r.name : r.short).replace(/(\d) nm\b/, "$1\u00a0nm");
+  const clip = tall ? "line-clamp-2" : "truncate";
+  const inDrawing = drawsBinding(r.id, r.name, sum?.binding);
+
+  return (
+    <div className="flex items-center gap-2 pr-1 pl-1.5" style={{ height: p.rowHeight - 1 }}>
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-pressed={!hidden}
+        aria-label={`Show ${r.short} on the chart`}
+        title={hidden ? "Show on the chart" : "Hide from the chart"}
+        className="group/key grid h-7 w-6 shrink-0 place-items-center rounded hover:bg-hover"
+      >
+        {hidden ? <EyeOff className="h-3.5 w-3.5 text-ink-3" /> : <TraceSwatch idx={r.idx} size={10} />}
+      </button>
+      <span className={cn("shrink-0 transition-opacity", hidden && "opacity-45")} style={{ width: drawW, height: drawH }}>
+        <MiniHardware3D chipId={r.id} chipName={r.name} binding={sum?.binding} tint={seriesColor(r.idx)} focus={hover} />
+      </span>
+      <span className={cn("flex min-w-0 flex-1 flex-col", tall ? "gap-1" : "gap-0", hidden && "opacity-45")}>
+        <span className="flex min-w-0 items-baseline gap-1.5">
+          {sum ? (
+            <button type="button" title={`Inspect ${r.name}`} className={cn("min-w-0 rounded text-left text-[12.5px] leading-[17px] font-medium text-ink group-hover:text-accent", clip)}>{name}</button>
+          ) : (
+            <span className={cn("min-w-0 text-[12.5px] leading-[17px] font-medium text-ink", clip)} title={r.name}>{name}</span>
+          )}
+        </span>
+        {sum?.binding && (
+          <span className="flex min-w-0 items-baseline gap-1.5 text-[11.5px] leading-[15px] text-ink-2" title={`Bound by ${sum.binding}: the largest part of the step time`}>
+            {inDrawing && <span className="h-2 w-2 shrink-0 rounded-[2px]" style={{ background: seriesColor(r.idx) }} aria-hidden />}
+            <span className="sr-only">Bound by </span><span className={cn("min-w-0", clip)}>{sum.binding}</span>
+          </span>
+        )}
+        {sum?.op && (
+          <span className={cn("text-[11px] leading-[15px] text-ink-3", tall ? "flex flex-wrap gap-x-1" : "truncate")} title={systemTitle(sum)}>
+            <span className="whitespace-nowrap">batch {sum.batch} ·</span> <span className="whitespace-nowrap">{systemLabel(sum.op)}</span>
+          </span>
+        )}
+      </span>
+    </div>
+  );
+}
+
+/** Why a design has no numbers, in a few words. The full reason is in the tooltip. */
+export function refusalText(raw?: string | null): string {
+  if (!raw) return "Exceeds hardware constraints";
+  if (/fits in no memory level/i.test(raw)) return "Does not fit in its memory";
+  if (isDataGap(raw)) return "Not evaluated: no data on random memory reads";
+  const s = cleanReason(raw).replace(/\s*\(set [^)]+\)/gi, "").trim();
+  return s.length > 90 ? `${s.slice(0, 88)}…` : s;
+}
+
+function systemTitle(sum: SeriesSummary): string {
+  const active = sum.op?.chips ?? 1, installed = sum.op?.installed_chips ?? active;
+  return `Every number in this row is this design at batch ${sum.batch}.${active < installed ? ` ${active} of its ${installed} installed chips runs the model; power and energy cover all ${installed}.` : ""}`;
+}

@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
-import type { BindingSegment, EvaluateResponse, MemoryRow } from "../types";
+import type { EvaluateResponse, MemoryRow } from "../types";
+import { fmtBw, fmtCap } from "../config";
 import { Button, Segmented, cn } from "./ui/primitives";
 import {
   PRESET_GEOMETRY, archClassFromName, detectArch, pickCalloutTiers,
   type ArchClass, type FabricTopo, type FloorplanBlock, type FloorplanDie, type FloorplanGeometry, type SolvedTemps,
 } from "../archClassifier";
+import { bindingRole, isPart, lensTop, type Focus, type StageLens } from "../parts";
 
-export type StageLens = "bottleneck" | "energy" | "thermal" | "floorplan" | "memory";
 type LayerFilter = "all" | "sub" | "logic" | "mem";
 
 interface Prim {
@@ -87,8 +88,10 @@ export interface HardwareStage3DProps {
   view: StageView;
   onView: (patch: Partial<StageView>) => void;
   motionRef: MutableRefObject<StageMotion | null>;
-  selectedRole?: string | null;
-  onHoverRole?: (role: string | null) => void;
+  /** What to light instead of what the lens puts first: a table row, or the block under the pointer. */
+  focus?: Focus | null;
+  /** The block under the pointer, null when it leaves. */
+  onPoint: (f: Focus | null) => void;
 }
 
 const LENS_VIEWS: Record<StageLens, Camera> = {
@@ -129,16 +132,12 @@ function makeArc(p0: [number, number, number], p1: [number, number, number], arc
   return pts;
 }
 
-function mapSegmentToRole(seg?: BindingSegment): string {
-  if (!seg) return "mxu";
-  const lbl = `${seg.id} ${seg.label} ${seg.category ?? ""}`.toLowerCase();
-  if (lbl.includes("sram") || lbl.includes("cache") || lbl.includes("local")) return "sram";
-  if (lbl.includes("hbm") || lbl.includes("dram") || lbl.includes("ddr") || lbl.includes("lpddr") || lbl.includes("memory")) return "memory";
-  if (lbl.includes("vector") || lbl.includes("vpu")) return "vpu";
-  if (lbl.includes("link") || lbl.includes("interconnect") || lbl.includes("network") || lbl.includes("pcie") || lbl.includes("switch") || lbl.includes("stitch") || lbl.includes("bus") || lbl.includes("tsv")) return "wire";
-  return "mxu";
+/** The part of this drawing to light for a role. Drawings without separate vector units show them inside the compute blocks. */
+export function drawnRole(scene: { prims: Array<{ role: string }>; wires: Array<{ role: string }> }, role: string | null): string | null {
+  const has = (r: string) => scene.prims.some((p) => isPart(p.role, r)) || (r === "wire" && scene.wires.some((w) => isPart(w.role, r)));
+  if (role == null || has(role)) return role;
+  return role === "vpu" && has("mxu") ? "mxu" : null;
 }
-
 
 function normHeat(tempC: number | undefined, ambientC: number, limitC: number): number | undefined {
   if (tempC == null || !Number.isFinite(tempC)) return undefined;
@@ -802,44 +801,55 @@ export function compileHardware({
   return { prims, wires, guides };
 }
 
-function fmtCap(gb?: number | null): string {
-  if (gb == null || !Number.isFinite(gb) || gb <= 0) return "";
-  if (gb >= 1) return `${gb >= 10 ? gb.toFixed(0) : gb.toFixed(1)} GB`;
-  const mb = gb * 1024;
-  if (mb >= 1) return `${mb >= 10 ? mb.toFixed(0) : mb.toFixed(1)} MB`;
-  return `${Math.round(mb * 1024)} KB`;
-}
-
-function fmtBw(gbps?: number | null): string {
-  if (gbps == null || !Number.isFinite(gbps) || gbps <= 0) return "";
-  return gbps >= 1000 ? `${(gbps / 1000).toFixed(1)} TB/s` : `${Math.round(gbps)} GB/s`;
-}
-
 function shortCalloutLabel(raw: string): string {
   const clean = raw.replace(/\s*\([^)]*\)\s*/g, " ").replace(/\s+/g, " ").trim();
   return (clean || raw).toUpperCase();
 }
 
+/** The hottest part with a solved temperature. */
+function hottest(temps: SolvedTemps = NO_TEMPS): Focus | null {
+  const [top] = (["mxu", "vpu", "sram", "memory"] as const)
+    .flatMap((role) => { const c = temps.byRole[role]; return c == null ? [] : [{ role, c }]; })
+    .sort((a, b) => b.c - a.c);
+  return top ? { role: top.role, row: { label: PART_NAME[top.role], note: `${top.c.toFixed(1)} °C` } } : null;
+}
+
+const PART_NAME = { mxu: "Matrix arrays", vpu: "Vector units", sram: "On-die SRAM", memory: "Memory" };
+
 export function buildCallouts(
   { arch, topo = "torus2d", stackCount = 2, computeDies = 2, ioDies = 0, floorplan = null, temps = NO_TEMPS, chips = RACK_MAX_RENDERED }: Scene,
   result: EvaluateResponse | null,
-  hotRole: string,
+  hotRole: string | null,
   hwId = "",
+  focus = lensTop("bottleneck", result),
+  lens: StageLens = "bottleneck",
 ): Callout[] {
-  const topSeg = result?.binding_chain?.[0];
-  const topLabel = topSeg ? shortCalloutLabel(topSeg.label) : "MATRIX ARRAYS";
-  const topSub = topSeg ? `${topSeg.share_pct.toFixed(1)}% of step` : "Primary limit";
   // The arrays' own temperature. The package peak is often in the memory stacks, so it is never shown on the arrays.
   const arrayC = temps.byRole.mxu;
   // Placement-aware: an on-die tier (e.g. MI300X LDS) must never be labeled on the HBM stacks.
   const { offDie, onDie: sramRow } = pickCalloutTiers(result?.memory_table);
+  const tierNumbers = (row: MemoryRow | undefined) =>
+    [row?.capacity_gb ? fmtCap(row.capacity_gb) : "", row?.bandwidth_gb_s ? fmtBw(row.bandwidth_gb_s) : ""].filter(Boolean).join(" · ");
+  const memSub = tierNumbers(offDie) || "Off-die memory";
+  const sramSub = tierNumbers(sramRow) || "On-die SRAM";
 
-  const capStr = fmtCap(offDie?.capacity_gb);
-  const bwStr = fmtBw(offDie?.bandwidth_gb_s);
-  const memSub = [capStr, bwStr].filter(Boolean).join(" · ") || "Off-die memory";
-  const sramCap = fmtCap(sramRow?.capacity_gb);
-  const sramBw = fmtBw(sramRow?.bandwidth_gb_s);
-  const sramSub = [sramCap, sramBw].filter(Boolean).join(" · ") || "On-die SRAM";
+  type At = [anchor: Callout["anchor"], tier: number, dx: number, dy: number];
+  const part = (role: string, ...[anchor, tier, dx, dy, name, own]: [...At, name: string, own: string]): Callout => {
+    const hot = isPart(role, hotRole);
+    // The lit part is called what the table calls it. A memory that limits the step keeps its own name and numbers:
+    // how fast it is says more than its share, which the table already gives.
+    const row = hot && !(lens === "bottleneck" && (role === "sram" || role === "memory")) ? focus?.row : undefined;
+    const sub = row?.note ?? own;
+    // Seen from above, a label at the usual distance would cover the blocks it is about.
+    const away = lens === "floorplan" ? 2 : 1;
+    return {
+      role, anchor, tier, dx: dx * away, dy: dy * away, hot,
+      label: row ? shortCalloutLabel(row.label) : name,
+      sub: role === "mxu" && arrayC != null && lens !== "thermal" ? `${sub} · ${arrayC.toFixed(1)} °C` : sub,
+    };
+  };
+  const arrays = (...at: At) => part("mxu", ...at, "MATRIX ARRAYS", "Compute");
+  const vectors = (...at: At) => part("vpu", ...at, "VECTOR UNIT", "Vector / SFU");
 
   if (arch === "custom_floorplan") {
     const die = floorplan?.dies[0];
@@ -848,17 +858,17 @@ export function buildCallouts(
     // Point at the largest block of each kind the plan has; a kind it lacks gets no label.
     const largest = (match: (b: PlacedBlock) => boolean) =>
       blocks.filter(match).reduce<PlacedBlock | undefined>((a, b) => (!a || b.w * b.d > a.w * a.d + 1e-9 ? b : a), undefined);
-    const top = (b: PlacedBlock): [number, number, number] => [b.x, b.y, 0.21];
+    const on = (b: PlacedBlock): [number, number, number] => [b.x, b.y, 0.21];
     const [array, vector] = ["mxu", "vpu"].map((role) => largest((b) => b.role === role));
     // On the east half where there is one there, clear of the memory and I/O labels on the west
     const sram = largest((b) => b.role === "sram" && b.x > 0) ?? largest((b) => b.role === "sram");
     const io = largest((b) => b.role === "wire");
     const out: Callout[] = [];
-    if (array) out.push({ role: "mxu", anchor: top(array), tier: 2.2, dx: 18, dy: -62, label: topLabel, sub: arrayC != null ? `${topSub} · ${arrayC.toFixed(1)} °C` : topSub, hot: hotRole === "mxu" });
-    if (stacks[0]) out.push({ role: "memory", anchor: [stacks[0].x, stacks[0].y, 0.74], tier: 4.6, dx: stacks[0].x > 0 ? 100 : -100, dy: -40, label: offDieMemLabel(offDie) || "HBM STACKS", sub: memSub, hot: hotRole === "memory" });
-    if (sram) out.push({ role: "sram", anchor: top(sram), tier: 2.2, dx: sram.x > 0 ? 86 : -86, dy: 42, label: "ON-DIE SRAM", sub: sramSub, hot: hotRole === "sram" });
-    if (vector) out.push({ role: "vpu", anchor: top(vector), tier: 2.2, dx: 88, dy: -16, label: "VECTOR UNIT", sub: "Vector / SFU", hot: hotRole === "vpu" });
-    if (io) out.push({ role: "wire", anchor: top(io), tier: 2.2, dx: io.x > 0 ? 92 : -92, dy: 52, label: shortCalloutLabel(io.base_id.replace(/[/_]/g, " ").replace(/ \d+$/, "")), sub: "Die I/O", hot: hotRole === "wire" });
+    if (array) out.push(arrays(on(array), 2.2, 18, -62));
+    if (stacks[0]) out.push(part("memory", [stacks[0].x, stacks[0].y, 0.74], 4.6, stacks[0].x > 0 ? 100 : -100, -40, offDieMemLabel(offDie) || "HBM STACKS", memSub));
+    if (sram) out.push(part("sram", on(sram), 2.2, sram.x > 0 ? 86 : -86, 42, "ON-DIE SRAM", sramSub));
+    if (vector) out.push(vectors(on(vector), 2.2, 88, -16));
+    if (io) out.push(part("wire", on(io), 2.2, io.x > 0 ? 92 : -92, 52, shortCalloutLabel(io.base_id.replace(/[/_]/g, " ").replace(/ \d+$/, "")), "Die I/O"));
     return out;
   }
   if (arch === "chiplets") {
@@ -868,20 +878,20 @@ export function buildCallouts(
     const stack = stackSlots(stackCount, 2.8, 1.5)[0];
     const zTop = ioDies > 0 ? 0.27 : 0.16;
     const out: Callout[] = [
-      { role: "mxu", anchor: [first.x, first.y - first.d * 0.13, zTop], tier: 2.2, dx: 18, dy: -62, label: topLabel, sub: arrayC != null ? `${topSub} · ${arrayC.toFixed(1)} °C` : topSub, hot: hotRole === "mxu" },
-      { role: "sram", anchor: [last.x, last.y + last.d * 0.33, zTop], tier: 2.2, dx: 86, dy: 42, label: "ON-DIE SRAM", sub: sramSub, hot: hotRole === "sram" },
+      arrays([first.x, first.y - first.d * 0.13, zTop], 2.2, 18, -62),
+      part("sram", [last.x, last.y + last.d * 0.33, zTop], 2.2, 86, 42, "ON-DIE SRAM", sramSub),
     ];
     if (stack) {
-      out.push({ role: "memory", anchor: [stack.side * 1.92, stack.y, 0.55], tier: 4.1, dx: -100, dy: -40, label: offDieMemLabel(offDie) || "HBM STACKS", sub: memSub, hot: hotRole === "memory" });
-      out.push({ role: "wire", anchor: [stack.side * 1.42, stack.y, -0.15], tier: 0.6, dx: -92, dy: 52, label: "PACKAGE LINKS", sub: "Die to memory", hot: hotRole === "wire" });
+      out.push(part("memory", [stack.side * 1.92, stack.y, 0.55], 4.1, -100, -40, offDieMemLabel(offDie) || "HBM STACKS", memSub));
+      out.push(part("wire", [stack.side * 1.42, stack.y, -0.15], 0.6, -92, 52, "PACKAGE LINKS", "Die to memory"));
     }
     return out;
   }
   if (arch === "wafer") {
     return [
-      { role: "wire", anchor: [0, -0.44, 0.14], tier: 1.6, dx: 92, dy: -58, label: "SCRIBE STITCH", sub: hotRole === "wire" ? topSub : "2D reticle mesh", hot: hotRole === "wire" },
-      { role: "sram", anchor: [-1.08, 0.36, 0.14], tier: 1.6, dx: -96, dy: 42, label: "WAFER SRAM", sub: sramSub, hot: hotRole === "sram" },
-      { role: "mxu", anchor: [0.36, 0.36, 0.14], tier: 1.6, dx: 90, dy: 40, label: topLabel, sub: arrayC != null ? `${topSub} · ${arrayC.toFixed(1)} °C` : topSub, hot: hotRole === "mxu" },
+      part("wire", [0, -0.44, 0.14], 1.6, 92, -58, "SCRIBE STITCH", "2D reticle mesh"),
+      part("sram", [-1.08, 0.36, 0.14], 1.6, -96, 42, "WAFER SRAM", sramSub),
+      arrays([0.36, 0.36, 0.14], 1.6, 90, 40),
     ];
   }
   if (arch === "rack") {
@@ -892,56 +902,56 @@ export function buildCallouts(
     const sramNode = nodes[rows > 1 ? Math.min(nodes.length - 1, cols + Math.min(1, cols - 1)) : 0];
     const memLabel = offDieMemLabel(offDie);
     const out: Callout[] = [
-      { role: "wire", anchor: [0, 0, 0.24], tier: 1.6, dx: 88, dy: -62, label: fLbl, sub: hotRole === "wire" ? topSub : "Scale-up links", hot: hotRole === "wire" },
-      { role: "mxu", anchor: [first.x, first.y, 0.24], tier: 1.6, dx: -96, dy: -42, label: topLabel, sub: arrayC != null ? `${topSub} · ${arrayC.toFixed(1)} °C` : topSub, hot: hotRole === "mxu" },
+      part("wire", [0, 0, 0.24], 1.6, 88, -62, fLbl, "Scale-up links"),
+      arrays([first.x, first.y, 0.24], 1.6, -96, -42),
     ];
     if (memLabel) {
-      out.push({ role: "memory", anchor: [last.x, last.y, 0.30], tier: 2.3, dx: 88, dy: 42, label: memLabel, sub: memSub, hot: hotRole === "memory" });
+      out.push(part("memory", [last.x, last.y, 0.30], 2.3, 88, 42, memLabel, memSub));
     }
-    out.push({ role: "sram", anchor: [sramNode.x, sramNode.y, 0.24], tier: 1.6, dx: -90, dy: 44, label: "ON-DIE SRAM", sub: sramSub, hot: hotRole === "sram" });
+    out.push(part("sram", [sramNode.x, sramNode.y, 0.24], 1.6, -90, 44, "ON-DIE SRAM", sramSub));
     return out;
   }
   if (arch === "dram3d") {
     return [
-      { role: "mxu", anchor: [-0.62, 0, 0.24], tier: 1.8, dx: -98, dy: 14, label: topLabel, sub: arrayC != null ? `${topSub} · ${arrayC.toFixed(1)} °C` : topSub, hot: hotRole === "mxu" },
-      { role: "memory", anchor: [0, 0, 1.32], tier: 6.25, dx: 92, dy: -52, label: "3D STACKED DRAM", sub: memSub, hot: hotRole === "memory" },
-      { role: "wire", anchor: [0.95, 0.65, 0.56], tier: 3.0, dx: 92, dy: 34, label: "CU-CU TSV ARRAY", sub: "Vertical bus", hot: hotRole === "wire" },
-      { role: "sram", anchor: [0, 0.84, 0.24], tier: 1.8, dx: -90, dy: 50, label: "ON-DIE SRAM", sub: sramSub, hot: hotRole === "sram" },
+      arrays([-0.62, 0, 0.24], 1.8, -98, 14),
+      part("memory", [0, 0, 1.32], 6.25, 92, -52, "3D STACKED DRAM", memSub),
+      part("wire", [0.95, 0.65, 0.56], 3.0, 92, 34, "CU-CU TSV ARRAY", "Vertical bus"),
+      part("sram", [0, 0.84, 0.24], 1.8, -90, 50, "ON-DIE SRAM", sramSub),
     ];
   }
   if (arch === "pcie_ddr5") {
     return [
-      { role: "wire", anchor: [0.14, 0, 0.10], tier: 0.8, dx: 84, dy: -60, label: "PCIE GEN5 ×16", sub: hotRole === "wire" ? topSub : "Host link", hot: hotRole === "wire" },
-      { role: "memory", anchor: [-1.78, -0.10, 0.76], tier: 1.6, dx: -96, dy: -44, label: "HOST DDR5 RDIMM", sub: memSub, hot: hotRole === "memory" },
-      { role: "mxu", anchor: [1.28, -0.14, 0.26], tier: 1.4, dx: 88, dy: -16, label: topLabel, sub: arrayC != null ? `${topSub} · ${arrayC.toFixed(1)} °C` : topSub, hot: hotRole === "mxu" },
-      { role: "sram", anchor: [1.28, 0.54, 0.26], tier: 1.4, dx: 88, dy: 42, label: "ACCEL SRAM", sub: sramSub, hot: hotRole === "sram" },
+      part("wire", [0.14, 0, 0.10], 0.8, 84, -60, "PCIE GEN5 ×16", "Host link"),
+      part("memory", [-1.78, -0.10, 0.76], 1.6, -96, -44, "HOST DDR5 RDIMM", memSub),
+      arrays([1.28, -0.14, 0.26], 1.4, 88, -16),
+      part("sram", [1.28, 0.54, 0.26], 1.4, 88, 42, "ACCEL SRAM", sramSub),
     ];
   }
   if (arch === "gddr_board") {
     return [
-      { role: "mxu", anchor: [0, -0.18, 0.24], tier: 2.0, dx: 18, dy: -60, label: topLabel, sub: arrayC != null ? `${topSub} · ${arrayC.toFixed(1)} °C` : topSub, hot: hotRole === "mxu" },
-      { role: "memory", anchor: [-1.72, 0, 0.08], tier: 1.2, dx: -96, dy: -38, label: offDie?.tier?.toUpperCase() || "GDDR6", sub: memSub, hot: hotRole === "memory" },
-      { role: "sram", anchor: [0, 0.42, 0.24], tier: 2.0, dx: 86, dy: 40, label: "ON-DIE SRAM", sub: sramSub, hot: hotRole === "sram" },
-      { role: "wire", anchor: [-0.86, 0, -0.17], tier: 0, dx: -88, dy: 48, label: "PCB TRACES", sub: "Board bus", hot: hotRole === "wire" },
+      arrays([0, -0.18, 0.24], 2.0, 18, -60),
+      part("memory", [-1.72, 0, 0.08], 1.2, -96, -38, offDie?.tier?.toUpperCase() || "GDDR6", memSub),
+      part("sram", [0, 0.42, 0.24], 2.0, 86, 40, "ON-DIE SRAM", sramSub),
+      part("wire", [-0.86, 0, -0.17], 0, -88, 48, "PCB TRACES", "Board bus"),
     ];
   }
   if (arch === "sram_die") {
     return [
-      { role: "mxu", anchor: [0, -0.12, 0.18], tier: 1.6, dx: 18, dy: -60, label: topLabel, sub: arrayC != null ? `${topSub} · ${arrayC.toFixed(1)} °C` : topSub, hot: hotRole === "mxu" },
-      { role: "sram", anchor: [0, 0.62, 0.18], tier: 1.6, dx: 86, dy: 40, label: "ON-DIE SRAM", sub: sramSub, hot: hotRole === "sram" },
-      { role: "vpu", anchor: [1.08, -0.08, 0.18], tier: 1.6, dx: 86, dy: -16, label: "VECTOR UNIT", sub: "Vector / SFU", hot: hotRole === "vpu" },
-      { role: "wire", anchor: [0, 0, 0.12], tier: 1.6, dx: -88, dy: 48, label: "ON-DIE MESH", sub: "NoC links", hot: hotRole === "wire" },
+      arrays([0, -0.12, 0.18], 1.6, 18, -60),
+      part("sram", [0, 0.62, 0.18], 1.6, 86, 40, "ON-DIE SRAM", sramSub),
+      vectors([1.08, -0.08, 0.18], 1.6, 86, -16),
+      part("wire", [0, 0, 0.12], 1.6, -88, 48, "ON-DIE MESH", "NoC links"),
     ];
   }
   const memLabel = offDieMemLabel(offDie) || "HBM STACKS";
   // The west stack nearest the viewer
   const slot = stackSlots(stackCount).filter((s) => s.side < 0).pop();
   return [
-    { role: "mxu", anchor: [0, -0.12, 0.26], tier: 2.2, dx: 18, dy: -62, label: topLabel, sub: arrayC != null ? `${topSub} · ${arrayC.toFixed(1)} °C` : topSub, hot: hotRole === "mxu" },
-    { role: "memory", anchor: [-1.74, slot?.y ?? 0, 0.78], tier: 4.6, dx: -100, dy: -40, label: memLabel, sub: memSub, hot: hotRole === "memory" },
-    { role: "sram", anchor: [0, 0.78, 0.26], tier: 2.2, dx: 86, dy: 42, label: "ON-DIE SRAM", sub: sramSub, hot: hotRole === "sram" },
-    { role: "vpu", anchor: [1.05, -0.12, 0.26], tier: 2.2, dx: 88, dy: -16, label: "VECTOR UNIT", sub: "Vector / SFU", hot: hotRole === "vpu" },
-    { role: "wire", anchor: [-1.27, slot?.y ?? 0, -0.08], tier: 1.0, dx: -92, dy: 52, label: "INTERPOSER RDL", sub: "Package bus", hot: hotRole === "wire" },
+    arrays([0, -0.12, 0.26], 2.2, 18, -62),
+    part("memory", [-1.74, slot?.y ?? 0, 0.78], 4.6, -100, -40, memLabel, memSub),
+    part("sram", [0, 0.78, 0.26], 2.2, 86, 42, "ON-DIE SRAM", sramSub),
+    vectors([1.05, -0.12, 0.26], 2.2, 88, -16),
+    part("wire", [-1.27, slot?.y ?? 0, -0.08], 1.0, -92, 52, "INTERPOSER RDL", "Package bus"),
   ];
 }
 
@@ -1009,7 +1019,7 @@ const PALETTES: Record<ThemeMode, Palette> = {
       bridge: { top: "#e8e6fb", left: "#cfc9f6", right: "#b5acef" },
       wire: { top: "#eef2f7", left: "#d5dde6", right: "#b8c4d2" },
     },
-    hot: { top: "#e8f0fe", left: "#c6dafc", right: "#8ab4f8" },
+    hot: { top: "#5b97ec", left: "#2f77db", right: "#1765cc" },
     muted: { top: "#f7f8fa", left: "#eef0f3", right: "#e4e7eb" },
   },
   dark: {
@@ -1040,7 +1050,7 @@ const PALETTES: Record<ThemeMode, Palette> = {
       bridge: { top: "#2c2a46", left: "#25233b", right: "#1f1d31" },
       wire: { top: "#2a2f38", left: "#23272e", right: "#1e2127" },
     },
-    hot: { top: "#1f3354", left: "#1a2b47", right: "#15233a" },
+    hot: { top: "#7ba9f2", left: "#5a8adb", right: "#4170c0" },
     muted: { top: "#1d2026", left: "#1a1c21", right: "#17191d" },
   },
 };
@@ -1385,7 +1395,7 @@ function lensCamera(lens: StageLens, exploded: boolean): Camera {
   return { ...v, explode: exploded ? 1.0 : v.explode };
 }
 
-export function HardwareStage3D({ lens, result, view, onView, motionRef, selectedRole, onHoverRole }: HardwareStage3DProps) {
+export function HardwareStage3D({ lens, result, view, onView, motionRef, focus, onPoint }: HardwareStage3DProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
   const paneRef = useRef<HTMLDivElement | null>(null);
@@ -1413,19 +1423,22 @@ export function HardwareStage3D({ lens, result, view, onView, motionRef, selecte
   const inTray = detected.chips > 1 && scope === "rack";
   const scene = useMemo<Scene>(() => ({ ...detected, arch: inTray ? "rack" : detected.arch, topo: activeTopo }), [detected, inTray, activeTopo]);
 
-  const [localHover, setLocalHover] = useState<string | null>(null);
-
-  const hoverRole = selectedRole || localHover;
-  const hotRole = useMemo(() => mapSegmentToRole(result?.binding_chain?.[0]), [result]);
-
   const compiled = useMemo(() => compileHardware(scene), [scene]);
+  // How far the drawing reaches from its center, so it fits the width of its pane at any angle.
+  const radius = useMemo(() => Math.max(...compiled.prims.map((q) => (q.r != null
+    ? Math.hypot(q.x, q.y) + q.r
+    : Math.hypot(Math.abs(q.x) + (q.w ?? 0) / 2, Math.abs(q.y) + (q.d ?? 0) / 2)))), [compiled]);
+  const top = useMemo(() => (lens === "thermal" ? hottest(scene.temps) : lensTop(lens, result)), [lens, scene, result]);
+  // Pointing at a part dims the others; what the lens puts first is lit among them.
+  const hotRole = drawnRole(compiled, (focus ?? top)?.role ?? null);
+  const hoverRole = focus ? hotRole : null;
 
   // The color scale is drawn only when a solver colored something with it.
   const hasTemps = useMemo(() => compiled.prims.some((p) => p.heat != null), [compiled]);
 
   const heatNote = useMemo(() => thermalNote(scene, result), [scene, result]);
 
-  const callouts = useMemo(() => buildCallouts(scene, result, hotRole, detected.hwId), [scene, result, hotRole, detected.hwId]);
+  const callouts = useMemo(() => buildCallouts(scene, result, hotRole, detected.hwId, focus ?? top, lens), [scene, result, hotRole, detected.hwId, focus, top, lens]);
 
   const stateRef = useRef<StageMotion>(motionRef.current ?? {
     cam: lensCamera(lens, exploded),
@@ -1491,7 +1504,7 @@ export function HardwareStage3D({ lens, result, view, onView, motionRef, selecte
       const rz2 = ry * cp + z * sp;
       // Controls that wrapped onto a second row take their extra height from the drawing.
       const { top, bottom } = insetRef.current;
-      const s = Math.min(W, H - Math.max(0, top + bottom - 92)) * 0.165 * zoom;
+      const s = Math.min((W - 24) / (2 * radius), (H - Math.max(0, top + bottom - 92)) * 0.165) * zoom;
       return { sx: W * 0.5 + rx * s, sy: H * 0.54 + (Math.max(0, top - 44) - Math.max(0, bottom - 48)) / 2 + ry2 * s, depth: rz2 };
     };
 
@@ -1508,10 +1521,11 @@ export function HardwareStage3D({ lens, result, view, onView, motionRef, selecte
       const hotShade: Shade = { ...pal.hot, top: mixHex(pal.hot.top, pal.accent, 0.06 + pulse * 0.12) };
       const normal: PrimStyle = { shade: pal.roles[p.role] ?? pal.roles.logic, edge: pal.edge, lw: 1, pat: pal.pattern, stripe: pal.stripe, alpha: 1 };
       const muted: PrimStyle = { shade: pal.muted, edge: pal.edgeMuted, lw: 1, pat: pal.edgeMuted, stripe: pal.edgeMuted, alpha: 1 };
-      const hot: PrimStyle = { shade: hotShade, edge: pal.accent, lw: 1.25, pat: pal.accent, stripe: pal.accent, alpha: 1 };
+      const onHot = mixHex(pal.hot.top, pal.bg, 0.45);
+      const hot: PrimStyle = { shade: hotShade, edge: pal.hot.right, lw: 1.25, pat: onHot, stripe: onHot, alpha: 1 };
 
       if (hoverRole) {
-        return p.role === hoverRole ? hot : { ...normal, edge: pal.edgeMuted, alpha: 0.38 };
+        return isPart(p.role, hoverRole) ? hot : { ...normal, edge: pal.edgeMuted, alpha: 0.38 };
       }
       if (targetLens === "thermal") {
         if (p.heat == null) return normal;
@@ -1519,18 +1533,14 @@ export function HardwareStage3D({ lens, result, view, onView, motionRef, selecte
         const hotSpot = p.heat > 0.72;
         return { shade: thermalShade(p.heat, pal), edge: hotSpot ? pal.edgeStrong : pal.edge, lw: hotSpot ? 1.2 : 1, pat: ink, stripe: ink, alpha: 1 };
       }
-      if (targetLens === "energy") {
-        if (p.role === hotRole || p.role === "mxu") return hot;
-        return p.role === "memory" || p.role === "sram" ? normal : muted;
-      }
       if (targetLens === "memory") {
         return p.role === "memory" || p.role === "sram" ? { ...normal, edge: pal.edgeStrong } : muted;
       }
       if (targetLens === "floorplan") {
         const hi = p.role === "mxu" || p.role === "sram" || p.role === "memory";
-        return { ...normal, edge: hi ? pal.edgeStrong : pal.edge };
+        return isPart(p.role, hotRole) ? hot : { ...normal, edge: hi ? pal.edgeStrong : pal.edge };
       }
-      return p.role === hotRole ? hot : normal;
+      return isPart(p.role, hotRole) ? hot : normal;
     };
 
     const styleForPrim = (p: Prim): PrimStyle => {
@@ -1608,7 +1618,7 @@ export function HardwareStage3D({ lens, result, view, onView, motionRef, selecte
           return project(pt[0], pt[1], pt[2] + tier * exStep);
         });
         if (pts.length < 2) continue;
-        const wireFocus = hoverRole === w.role || (hoverRole === "wire" && (w.role === "wire" || w.role === "bridge"));
+        const wireFocus = isPart(w.role, hoverRole);
         const wireDim = Boolean(hoverRole && !wireFocus);
         const wCol = wireDim ? pal.wireDim : (w.dashed ? pal.wireAlt : pal.wire);
         ctx.strokeStyle = wCol;
@@ -1638,19 +1648,14 @@ export function HardwareStage3D({ lens, result, view, onView, motionRef, selecte
       }
 
       // SVG focus callouts (CSS-pixel space matches canvas drawing space)
-      const shown = showAllLabels
-        ? callouts
-        : hoverRole
-          ? callouts.filter((c) => c.role === hoverRole)
-          : callouts.filter((c) => c.hot).slice(0, 1);
+      const shown = showAllLabels ? callouts : callouts.filter((c) => c.hot).slice(0, 1);
 
       let html = "";
       for (const c of shown) {
         if (!matchesLayer(c.role) && c.role !== "wire") continue;
         const p = project(c.anchor[0], c.anchor[1], c.anchor[2] + c.tier * exStep);
         const x1 = p.sx, y1 = p.sy;
-        const isHot = hoverRole ? c.role === hoverRole : c.hot;
-        const lead = isHot ? pal.accent : pal.edge;
+        const lead = c.hot ? pal.accent : pal.edge;
         const boxW = Math.min(W - 20, Math.max(c.label.length * 6.6, c.sub.length * 5.9) + 20);
         const boxH = 36;
         const rawX2 = x1 + c.dx;
@@ -1662,9 +1667,9 @@ export function HardwareStage3D({ lens, result, view, onView, motionRef, selecte
         html += `<g>
           <line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${lead}" stroke-width="1" />
           <circle cx="${x1.toFixed(1)}" cy="${y1.toFixed(1)}" r="2.75" fill="${lead}" stroke="${pal.bg}" stroke-width="1.5" />
-          <rect x="${(bx + 0.5).toFixed(1)}" y="${(by + 0.5).toFixed(1)}" width="${boxW.toFixed(1)}" height="${boxH}" rx="4" fill="${pal.card}" stroke="${isHot ? pal.accent : pal.cardBorder}" stroke-width="1" />
-          ${isHot ? `<rect x="${(bx + 0.5).toFixed(1)}" y="${(by + 0.5).toFixed(1)}" width="2" height="${boxH}" rx="1" fill="${pal.accent}" />` : ""}
-          <text x="${(bx + 9).toFixed(1)}" y="${(by + 15).toFixed(1)}" font-family="JetBrains Mono, ui-monospace, monospace" font-size="10" font-weight="600" fill="${isHot ? pal.accent : pal.cardText}">${escapeXml(c.label)}</text>
+          <rect x="${(bx + 0.5).toFixed(1)}" y="${(by + 0.5).toFixed(1)}" width="${boxW.toFixed(1)}" height="${boxH}" rx="4" fill="${pal.card}" stroke="${c.hot ? pal.accent : pal.cardBorder}" stroke-width="1" />
+          ${c.hot ? `<rect x="${(bx + 0.5).toFixed(1)}" y="${(by + 0.5).toFixed(1)}" width="2" height="${boxH}" rx="1" fill="${pal.accent}" />` : ""}
+          <text x="${(bx + 9).toFixed(1)}" y="${(by + 15).toFixed(1)}" font-family="JetBrains Mono, ui-monospace, monospace" font-size="10" font-weight="600" fill="${c.hot ? pal.accent : pal.cardText}">${escapeXml(c.label)}</text>
           <text x="${(bx + 9).toFixed(1)}" y="${(by + 28).toFixed(1)}" font-family="Inter, -apple-system, sans-serif" font-size="10" fill="${pal.cardSub}">${escapeXml(c.sub)}</text>
         </g>`;
       }
@@ -1679,7 +1684,7 @@ export function HardwareStage3D({ lens, result, view, onView, motionRef, selecte
       window.removeEventListener("resize", resize);
       ro?.disconnect();
     };
-  }, [compiled, callouts, layer, hoverRole, hotRole, showAllLabels, mode]);
+  }, [compiled, radius, callouts, layer, hoverRole, hotRole, showAllLabels, mode]);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (controlsRef.current?.contains(e.target as Node)) return;
@@ -1711,29 +1716,19 @@ export function HardwareStage3D({ lens, result, view, onView, motionRef, selecte
         const xi = pts[a].sx, yi = pts[a].sy, xj = pts[b].sx, yj = pts[b].sy;
         if (((yi > my) !== (yj > my)) && (mx < (xj - xi) * (my - yi) / ((yj - yi) || 1e-6) + xi)) inside = !inside;
       }
-      if (inside) { picked = role; break; }
+      // Only parts with a name answer to the pointer: a lit base plate says nothing.
+      if (inside) { picked = callouts.find((c) => isPart(role, c.role))?.role ?? null; break; }
     }
-    setLocalHover(picked);
-    onHoverRole?.(picked);
+    if (picked !== (focus?.row ? null : focus?.role ?? null)) onPoint(picked ? { role: picked } : null);
   };
 
   const handlePointerUp = () => { stateRef.current.dragging = false; };
   const handlePointerLeave = () => {
     stateRef.current.dragging = false;
-    setLocalHover(null);
-    onHoverRole?.(null);
+    onPoint(null);
   };
 
   const resultKey = result?.cache_key ?? "";
-  const headline = result?.headline;
-  const specSummary = useMemo(() => [
-    headline?.die_area_mm2 ? `${Math.round(headline.die_area_mm2)} mm²` : null,
-    headline?.power_w ? `${headline.power_w.toFixed(1)} W${(headline.installed_chips ?? 1) > 1 ? "/chip" : ""}` : null,
-    headline?.peak_temp_c ? `${headline.peak_temp_c.toFixed(1)} °C` : null,
-  ].filter(Boolean).join(" · "), [headline?.die_area_mm2, headline?.power_w, headline?.installed_chips, headline?.peak_temp_c]);
-
-  const topBound = result?.binding_chain?.[0];
-
   return (
     <div className="h-full w-full overflow-hidden bg-bg">
       <div
@@ -1750,29 +1745,34 @@ export function HardwareStage3D({ lens, result, view, onView, motionRef, selecte
 
         <div ref={topHudRef} className="pointer-events-none absolute top-2.5 right-2.5 left-2.5">
           {/* Keyed to the result so a stale readout never lingers. */}
-          <div key={`hud-${resultKey}`} className="flex flex-wrap items-start justify-between gap-1.5">
-            <div className="flex flex-col items-start gap-1">
-              <div className={cn(HUD_CHIP, "font-medium text-ink")}>
-                {inTray ? `${rackCaption(detected.chips)} · ${topoLabel(activeTopo, detected.hwId)}` : detected.archLabel}
-              </div>
-              {lens === "thermal" && !hoverRole && hasTemps && (
-                <div className={cn(HUD_CHIP, "num flex items-center gap-1.5")}>
-                  <span>{Math.round(detected.ambientTemp)} °C</span>
-                  <span className="inline-block h-1.5 w-20 rounded-sm" style={{ background: THERMAL_GRADIENT_CSS }} />
-                  <span>{Math.round(detected.limitTemp)} °C</span>
-                </div>
-              )}
-              {lens === "thermal" && !hoverRole && heatNote && <div className={HUD_CHIP}>{heatNote}</div>}
+          <div key={`hud-${resultKey}`} className="flex flex-col items-start gap-1">
+            <div className={cn(HUD_CHIP, "font-medium text-ink")}>
+              {inTray ? `${rackCaption(detected.chips)} · ${topoLabel(activeTopo, detected.hwId)}` : detected.archLabel}
             </div>
-            {topBound && (
-              <div className={HUD_CHIP} title="The largest part of the step time">
-                Bound by <span className="font-medium text-accent">{topBound.label}</span> <span className="num text-ink">{topBound.share_pct.toFixed(1)}%</span>
+            {lens === "thermal" && !hoverRole && hasTemps && (
+              <div className={cn(HUD_CHIP, "num flex items-center gap-1.5")}>
+                <span>{Math.round(detected.ambientTemp)} °C</span>
+                <span className="inline-block h-1.5 w-20 rounded-sm" style={{ background: THERMAL_GRADIENT_CSS }} />
+                <span>{Math.round(detected.limitTemp)} °C</span>
               </div>
             )}
+            {lens === "thermal" && !hoverRole && heatNote && <div className={HUD_CHIP}>{heatNote}</div>}
           </div>
         </div>
 
         <div ref={controlsRef} className="pointer-events-none absolute right-2.5 bottom-2.5 left-2.5 flex flex-wrap items-end justify-between gap-1.5">
+          {/* A row of its own above the others, so that switching to the tray moves nothing under the pointer. */}
+          {inTray && (
+            <div className="basis-full">
+              <Segmented<FabricTopo>
+                ariaLabel="Tray topology"
+                className={cn("pointer-events-auto", WRAPPING)}
+                value={activeTopo}
+                onChange={(v) => onView({ topo: { hwId: detected.hwId, topo: v } })}
+                options={topoChoices.map((t) => ({ value: t, label: topoLabel(t, detected.hwId), title: t === detected.topo ? "The links this design has" : "Compare with other links" }))}
+              />
+            </div>
+          )}
           <Segmented<LayerFilter> ariaLabel="Layers shown" className={cn("pointer-events-auto", WRAPPING)} value={layer} onChange={(v) => onView({ layer: v })} options={LAYERS} />
           <div className="pointer-events-auto flex flex-wrap items-center gap-1.5">
             {detected.chips > 1 && (
@@ -1784,18 +1784,8 @@ export function HardwareStage3D({ lens, result, view, onView, motionRef, selecte
                 options={[{ value: "package", label: "Package" }, { value: "rack", label: `${detected.chips}× tray` }]}
               />
             )}
-            {inTray && (
-              <Segmented<FabricTopo>
-                ariaLabel="Tray topology"
-                className={WRAPPING}
-                value={activeTopo}
-                onChange={(v) => onView({ topo: { hwId: detected.hwId, topo: v } })}
-                options={topoChoices.map((t) => ({ value: t, label: topoLabel(t, detected.hwId), title: t === detected.topo ? "The links this design has" : "Compare with other links" }))}
-              />
-            )}
             <Button variant={exploded ? "active" : "default"} aria-pressed={exploded} onClick={() => onView({ exploded: !exploded })}>Explode</Button>
             <Button variant={showAllLabels ? "active" : "default"} aria-pressed={showAllLabels} title={showAllLabels ? "Label the focused part only" : "Label every part"} onClick={() => onView({ showAllLabels: !showAllLabels })}>All labels</Button>
-            {specSummary && <div key={`spec-${resultKey}`} className={cn(HUD_CHIP, "num hidden @[860px]:block")}>{specSummary}</div>}
           </div>
         </div>
       </div>
@@ -1805,94 +1795,133 @@ export function HardwareStage3D({ lens, result, view, onView, motionRef, selecte
 
 export { archClassFromName } from "../archClassifier";
 
-export function MiniHardware3D({
-  chipId,
-  chipName,
-  accent = false,
-  lens = "bottleneck",
-  exploded = false,
-  tall = false,
-}: {
+type MiniScene = ReturnType<typeof compileHardware>;
+
+const MINI_SCENES = new Map<string, MiniScene>();
+
+/** The generic drawing of a design known only by its id and name, shared by everything that shows it small. */
+function miniScene(chipId: string, chipName: string): MiniScene {
+  const key = `${chipId}\n${chipName}`;
+  let scene = MINI_SCENES.get(key);
+  if (!scene) {
+    const preset = PRESET_GEOMETRY[chipId];
+    const arch = (preset?.computeDies ?? 1) > 1 ? "chiplets" : archClassFromName(chipId, chipName);
+    scene = compileHardware({ arch, stackCount: preset?.hbmStacks, computeDies: preset?.computeDies, ioDies: preset?.ioDies });
+    MINI_SCENES.set(key, scene);
+  }
+  return scene;
+}
+
+/** Whether a design's small drawing can show what limits it. */
+export function drawsBinding(chipId: string, chipName: string, binding?: string | null): boolean {
+  return drawnRole(miniScene(chipId, chipName), bindingRole(binding)) != null;
+}
+
+let probe: CanvasRenderingContext2D | null = null;
+
+/** Any CSS color, theme tokens included, as the #rrggbb a canvas can shade. */
+function resolveColor(el: HTMLElement, css: string): string {
+  el.style.color = css;
+  probe ??= Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d", { willReadFrequently: true });
+  if (!probe) return "#1a73e8";
+  probe.fillStyle = getComputedStyle(el).color;
+  probe.fillRect(0, 0, 1, 1);
+  return `#${[...probe.getImageData(0, 0, 1, 1).data].slice(0, 3).map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+}
+
+const MINI_VIEW = { yaw: -0.66, pitch: 0.6 };
+
+/**
+ * A design's package, small. The part that limits it is filled with `tint`, the design's own color, so a glance at the
+ * list says both what each design is and where its time goes.
+ */
+export function MiniHardware3D({ chipId, chipName, binding, tint, focus = false }: {
   chipId: string;
   chipName: string;
-  accent?: boolean;
-  lens?: StageLens;
-  exploded?: boolean;
-  tall?: boolean;
+  /** The step-time component that limits the design. */
+  binding?: string | null;
+  tint: string;
+  /** Pointed at: everything but the limiting part recedes. */
+  focus?: boolean;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const mode = useThemeMode();
-  const preset = PRESET_GEOMETRY[chipId];
-  const arch = (preset?.computeDies ?? 1) > 1 ? "chiplets" : archClassFromName(chipId, chipName);
-  const compiled = useMemo(
-    () => compileHardware({ arch, stackCount: preset?.hbmStacks, computeDies: preset?.computeDies, ioDies: preset?.ioDies }),
-    [arch, preset],
-  );
+  const scene = miniScene(chipId, chipName);
+  const hot = drawnRole(scene, bindingRole(binding));
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext("2d", { alpha: false });
-    if (!ctx) return;
+    const ctx = canvas?.getContext("2d");
+    if (!canvas || !ctx) return;
     const pal = PALETTES[mode];
+    const dark = mode === "dark";
 
     const draw = () => {
-      const r = canvas.getBoundingClientRect();
-      const W = r.width > 0 ? r.width : tall ? 260 : 180;
-      const H = r.height > 0 ? r.height : tall ? 200 : 104;
+      const W = canvas.clientWidth, H = canvas.clientHeight;
+      if (!W || !H) return;
       const dpr = Math.max(1, window.devicePixelRatio || 1);
       canvas.width = Math.round(W * dpr);
       canvas.height = Math.round(H * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.imageSmoothingEnabled = true;
 
-      ctx.fillStyle = accent ? pal.bgAccent : pal.bg;
-      ctx.fillRect(0, 0, W, H);
-      drawDotGrid(ctx, W, H, 12, pal.grid);
-
-      const view = LENS_VIEWS[lens];
-      const exStep = (exploded ? 0.95 : view.explode * 0.65) * 0.22;
-      const cy = Math.cos(view.yaw), sy = Math.sin(view.yaw);
-      const cp = Math.cos(view.pitch), sp = Math.sin(view.pitch);
-      const scale = Math.min(W, H) * (arch === "wafer" ? 0.195 : 0.24);
-      const project: Proj = (x, y, z) => {
-        const rx = x * cy - y * sy;
+      const cy = Math.cos(MINI_VIEW.yaw), sy = Math.sin(MINI_VIEW.yaw);
+      const cp = Math.cos(MINI_VIEW.pitch), sp = Math.sin(MINI_VIEW.pitch);
+      const flat = (x: number, y: number, z: number) => {
         const ry = x * sy + y * cy;
-        return { sx: W * 0.5 + rx * scale, sy: H * 0.54 + (ry * sp - z * cp) * scale, depth: ry * cp + z * sp };
+        return { u: x * cy - y * sy, v: ry * sp - z * cp, depth: ry * cp + z * sp };
+      };
+      const prims = scene.prims.filter((p) => !p.revealOnExplode);
+
+      // Fill the box, whatever shape the package has.
+      let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+      for (const p of prims) {
+        const rx = p.r ?? (p.w ?? 0) / 2, ry = p.r ?? (p.d ?? 0) / 2;
+        for (const x of [p.x - rx, p.x + rx]) for (const y of [p.y - ry, p.y + ry]) for (const z of [p.z, p.z + p.h]) {
+          const q = flat(x, y, z);
+          u0 = Math.min(u0, q.u); u1 = Math.max(u1, q.u); v0 = Math.min(v0, q.v); v1 = Math.max(v1, q.v);
+        }
+      }
+      const s = Math.min((W - 4) / (u1 - u0), (H - 4) / (v1 - v0));
+      const project: Proj = (x, y, z) => {
+        const q = flat(x, y, z);
+        return { sx: W / 2 + (q.u - (u0 + u1) / 2) * s, sy: H / 2 + (q.v - (v0 + v1) / 2) * s, depth: q.depth };
       };
 
-      const visible = compiled.prims.filter((p) => !(p.revealOnExplode && !exploded));
-      const sorted = visible.map((p) => {
-        const ez = p.z + p.tier * exStep;
-        const center = project(p.x, p.y, ez + p.h * 0.5);
-        return { p, ez, depth: center.depth, zKey: Math.round((ez + p.h * 0.3) * 80) };
-      }).sort((a, b) => (a.zKey - b.zKey) || (a.depth - b.depth));
-
-      for (const { p, ez } of sorted) {
-        const hi = lens === "memory"
-          ? (p.role === "memory" || p.role === "sram")
-          : (p.role === "mxu" || (arch === "wafer" && p.role === "sram") || (arch === "dram3d" && p.role === "memory"));
-        const style: PrimStyle = hi && accent
-          ? { shade: pal.hot, edge: pal.accent, lw: 0.9, pat: pal.accent, stripe: pal.accent, alpha: 1 }
-          : { shade: pal.roles[p.role] ?? pal.roles.logic, edge: hi ? pal.edgeStrong : pal.edge, lw: 0.75, pat: pal.pattern, stripe: pal.stripe, alpha: 1 };
-        drawPrim(ctx, p, ez, project, style);
+      const color = resolveColor(canvas, tint);
+      const edge = mixHex(color, dark ? "#ffffff" : "#000000", 0.35);
+      const lit: Shade = { top: mixHex(color, "#ffffff", dark ? 0.1 : 0.2), left: mixHex(color, "#000000", 0.08), right: mixHex(color, "#000000", 0.26) };
+      // Hairlines thin out with the drawing, or a thumbnail turns into a tangle of edges.
+      const lw = Math.max(0.4, Math.min(0.9, s / 34));
+      const sorted = prims.map((p) => ({ p, depth: project(p.x, p.y, p.z + p.h / 2).depth, zKey: Math.round((p.z + p.h * 0.3) * 80) }))
+        .sort((a, b) => a.zKey - b.zKey || a.depth - b.depth);
+      for (const { p } of sorted) {
+        const isHot = isPart(p.role, hot);
+        const drawn = s < 20 ? { ...p, pattern: undefined } : p;
+        drawPrim(ctx, drawn, p.z, project, isHot
+          ? { shade: lit, edge, lw, pat: edge, stripe: edge, alpha: 1 }
+          : focus && hot
+            ? { shade: pal.muted, edge: pal.edgeMuted, lw, pat: pal.edgeMuted, stripe: pal.edgeMuted, alpha: 1 }
+            : { shade: pal.roles[p.role] ?? pal.roles.logic, edge: pal.edge, lw, pat: pal.pattern, stripe: pal.pattern, alpha: 1 });
+      }
+      // Links are lines, not blocks, so they are drawn only when they are what limits the design.
+      if (hot === "wire") {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = Math.max(1, lw * 1.8);
+        ctx.lineCap = "round";
+        for (const w of scene.wires) {
+          if (w.revealOnExplode || !isPart(w.role, hot)) continue;
+          ctx.beginPath();
+          w.pts.map(([x, y, z]) => project(x, y, z)).forEach((q, i) => (i ? ctx.lineTo(q.sx, q.sy) : ctx.moveTo(q.sx, q.sy)));
+          ctx.stroke();
+        }
       }
     };
 
     draw();
-    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => draw()) : null;
-    ro?.observe(canvas);
-    return () => ro?.disconnect();
-  }, [compiled, arch, accent, lens, exploded, tall, mode]);
+    const ro = new ResizeObserver(draw);
+    ro.observe(canvas);
+    return () => ro.disconnect();
+  }, [scene, hot, tint, focus, mode]);
 
-  return (
-    <canvas
-      ref={canvasRef}
-      className={
-        tall
-          ? "block h-[200px] w-full rounded border border-[var(--rule,#d5dae0)] bg-[var(--bg,#ffffff)]"
-          : "block h-[104px] w-full rounded border border-[var(--rule,#d5dae0)] bg-[var(--bg,#ffffff)]"
-      }
-    />
-  );
+  return <canvas ref={canvasRef} className="block h-full w-full" aria-hidden />;
 }

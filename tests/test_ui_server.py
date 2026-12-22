@@ -842,6 +842,12 @@ def test_thermal_svg_draws_only_solved_temperatures():
     assert re.findall(r"(\d+\.\d) °C", svg) == ["71.0"]      # nothing invented for the SRAM or the stacks
 
 
+def test_every_solved_block_temperature_reaches_the_page():
+    solved = {f"block{i}": 40 + i / 10 for i in range(64)}      # more blocks than a nine-array floorplan has
+    temps = ui_engine._extract_block_temps({"solution": {"block_temperature_c": solved}}, {"block_temperature_c": {"block0": 90}})
+    assert temps == {**solved, "block0": 90} and list(temps)[:2] == ["block0", "block63"]
+
+
 # ---------------------------------------------------------------------------------------------------------------
 # Messages, metric scopes and offered fixes
 # ---------------------------------------------------------------------------------------------------------------
@@ -955,12 +961,13 @@ def test_out_of_range_settings_are_reported_not_applied():
 @pytest.mark.parametrize("prompt,model", [
     ("llama 70b", "llama3_1_70b"), ("llama 3.1 8b", "llama3_1_8b"), ("Llama 1B decode", "llama3_2_1b"),
     ("qwen3 0.6b", "qwen3_0p6b"), ("Qwen3-8B", "qwen3_8b"), ("qwen4 moe", "qwen4_35b_a3b"), ("mixtral", "mixtral_8x7b"),
+    ("run qwen3_5_2b at batch 4", "qwen3_5_2b"), ("LLAMA3_1_70B prefill", "llama3_1_70b"),
 ])
 def test_prompt_names_the_bundled_model_it_says(prompt, model):
     assert _compiled(prompt)[0]["model"] == model
 
 
-@pytest.mark.parametrize("prompt", ["llama 405b", "llama 3.3 70b", "mixtral 8x22b", "deepseek moe"])
+@pytest.mark.parametrize("prompt", ["llama 405b", "llama 3.3 70b", "mixtral 8x22b", "deepseek moe", "llama3_3_70b"])
 def test_unbundled_model_is_never_substituted(prompt):
     workload, out = _compiled(prompt)
     assert workload["model"] == "qwen3_8b"
@@ -970,7 +977,7 @@ def test_unbundled_model_is_never_substituted(prompt):
 def test_every_model_name_and_alias_resolves_to_its_own_model():
     for model in ui_engine.MODELS:
         assert ui_engine.model_path(model["id"]).exists()
-        for alias in [re.sub(r"\s*\(.*\)", "", model["name"]), *model["aliases"]]:
+        for alias in [model["id"], re.sub(r"\s*\(.*\)", "", model["name"]), *model["aliases"]]:
             assert ui_compiler.find_model(alias)[0] == model["id"], alias
 
 

@@ -171,6 +171,19 @@ export function fmtSmall(v: number | null | undefined, digits = 3, floor = 0.001
   return v != null && v > 0 && v < floor ? `<${floor}` : fmtNum(v, digits);
 }
 
+/** Bandwidth in GB/s, in the unit that suits its size. */
+export function fmtBw(gbps?: number | null): string {
+  if (gbps == null || !Number.isFinite(gbps)) return "—";
+  return gbps >= 1000 ? `${fmtNum(gbps / 1000, 2)} TB/s` : `${fmtNum(gbps, gbps >= 10 ? 0 : 2)} GB/s`;
+}
+
+/** Capacity in GB of 10^9 bytes, as the server states it, in the unit that suits its size. */
+export function fmtCap(gb?: number | null): string {
+  if (gb == null || !Number.isFinite(gb)) return "—";
+  const [v, unit] = gb >= 1000 ? [gb / 1000, "TB"] : gb >= 1 ? [gb, "GB"] : gb >= 1e-3 ? [gb * 1e3, "MB"] : [gb * 1e6, "KB"];
+  return `${fmtNum(v, v >= 100 ? 0 : 1)} ${unit}`;
+}
+
 // ---------- shareable URL state ----------
 
 export interface ShareState {

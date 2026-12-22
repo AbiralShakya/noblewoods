@@ -33,6 +33,14 @@ export function effectiveYamlOf(doc: DesignDoc): string {
   return applyOverrides(doc.baseYaml, doc.overrides);
 }
 
+/** Where each stated value came from, for the server to label it with. */
+export function originsOf({ fieldOrigins, overrides }: Pick<DesignDoc, "fieldOrigins" | "overrides">): Record<string, string> {
+  const o: Record<string, string> = { ...fieldOrigins };
+  for (const ov of overrides) o[ov.origin === "asserted" ? `asserted.${ov.path}` : ov.path] = ov.origin;
+  for (const ov of overrides) if (ov.origin === "asserted") o[ov.path] = "asserted";
+  return o;
+}
+
 export function isEdited(doc: DesignDoc): boolean {
   return doc.overrides.length > 0 || doc.baseYaml !== doc.source || doc.yamlDraft !== null;
 }

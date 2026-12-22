@@ -3,9 +3,10 @@ import { Activity, ChevronDown, ChevronRight, Copy, Download, PanelRightClose, R
 import type { Assumption, PrecisionCard, PrecisionRole, PrecisionValues, ProvenanceRow } from "../types";
 import type { Override } from "../config";
 import { coerce, editText, formatValue, withCurrent } from "../config";
+import { cleanLabel, panelGroups } from "../parameters";
 import { MAX_LOOKAHEAD, SPEC_DECODE_DEFAULT, SPEC_STUDY_COMMAND, SPEC_STUDY_FILE, clampSpec, specStudyYaml, tokensPerRound, type SpecDecode } from "../specDecode";
 import { copyText, downloadText, useLocalStorage } from "../util";
-import { Button, LinearProgress, cn } from "./ui/primitives";
+import { Button, IconButton, LinearProgress, cn } from "./ui/primitives";
 
 interface Props {
   overrides: Override[];
@@ -27,34 +28,11 @@ interface Props {
   onPrecision: (values: Partial<PrecisionValues>) => void;
   designTitle?: string;
   onCollapse?: () => void;
+  /** A bundled chip states its own hardware. */
+  fixedHardware?: boolean;
   /** The design is the speculative-decode fabric. */
   speculative?: boolean;
   toast: (msg: string) => void;
-}
-
-const FRIENDLY_NAMES: Record<string, string> = {
-  "workload.batch": "Batch size",
-  "workload.context": "Context length",
-  "workload.phase": "Phase",
-  "workload.build.gdn_chunk_size": "GDN chunk length",
-  "workload.parallelism.tp": "Tensor parallel",
-  "workload.parallelism.pp": "Pipeline parallel",
-  "hardware.logic.array_count": "Matrix arrays / die",
-  "hardware.logic.fold_pipelining": "Fold pipelining",
-  "hardware.logic.weight_load_mode": "Weight load mode",
-  "hardware.logic.weight_load_rows_per_cycle": "Weight rows / cycle",
-  "hardware.logic.partial_sum_unit": "Partial-sum unit",
-  "hardware.logic.vector_banks_per_array": "Vector banks / array",
-  "hardware.logic.split_reduction": "Split reduction",
-  "options.weight_prefetch.speculate_gathers": "Speculative prefetch",
-  "options.weight_prefetch.hit_rate": "Prefetch hit rate",
-};
-
-export function cleanLabel(path: string, label: string) {
-  if (FRIENDLY_NAMES[path]) return FRIENDLY_NAMES[path];
-  if (!label.includes(".") && !label.includes("_")) return label;
-  const tail = label.split(".").slice(-1)[0].replace(/_/g, " ");
-  return tail.charAt(0).toUpperCase() + tail.slice(1);
 }
 
 function impactBadge(a: Assumption): { text: string; tone: "good" | "bad" } | null {
@@ -75,34 +53,11 @@ function impactBadge(a: Assumption): { text: string; tone: "good" | "bad" } | nu
   return null;
 }
 
-function groupFor(path: string): string {
-  if (path.startsWith("workload.")) return "Workload";
-  if (path.includes("logic.") || path.includes("matrix") || path.includes("vector")) return "Microarchitecture";
-  if (path.startsWith("options.weight_prefetch") || path.includes("memory") || path.includes("hbm") || path.includes("sram")) return "Memory & prefetch";
-  return "Other";
-}
-
-/** Already chosen in the strip above the workspace. */
-const STRIP_PATHS = new Set(["workload.model", "workload.phase"]);
-
-const GROUP_ORDER = ["Workload", "Microarchitecture", "Memory & prefetch", "Other"];
-
 /** Right-hand Parameters inspector rail. */
 export function ControlsCard(p: Props) {
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({ Other: true });
 
-  const groups = useMemo(() => {
-    const seen = new Set<string>();
-    const map = new Map<string, Assumption[]>();
-    for (const a of p.assumptions) {
-      if (seen.has(a.path) || a.path.includes("clock_handoff") || a.path === "hardware.extends" || STRIP_PATHS.has(a.path)) continue;
-      seen.add(a.path);
-      const g = groupFor(a.path);
-      if (!map.has(g)) map.set(g, []);
-      map.get(g)!.push(a);
-    }
-    return GROUP_ORDER.filter((g) => map.has(g)).map((name) => ({ name, items: map.get(name)! }));
-  }, [p.assumptions]);
+  const groups = useMemo(() => panelGroups(p.assumptions), [p.assumptions]);
 
   const nonAssertedOverrides = p.overrides.filter((o) => o.origin !== "asserted");
 
@@ -117,20 +72,14 @@ export function ControlsCard(p: Props) {
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
           {p.overrides.length > 0 && (
-            <button type="button" onClick={p.onClearOverrides} className="inline-flex items-center gap-1 text-[11px] text-accent hover:underline">
+            <button type="button" onClick={p.onClearOverrides} className="hit inline-flex items-center gap-1 text-[11px] text-accent hover:underline">
               <RotateCcw className="h-3 w-3" /> Reset ({p.overrides.length})
             </button>
           )}
           {p.onCollapse && (
-            <button
-              type="button"
-              onClick={p.onCollapse}
-              title="Collapse Parameters inspector"
-              aria-label="Collapse Parameters inspector"
-              className="inline-flex h-5 w-5 items-center justify-center rounded text-ink-3 hover:bg-hover hover:text-ink"
-            >
+            <IconButton label="Collapse Parameters inspector" onClick={p.onCollapse} className="-mr-1">
               <PanelRightClose className="h-3.5 w-3.5" />
-            </button>
+            </IconButton>
           )}
         </div>
       </div>
@@ -140,7 +89,7 @@ export function ControlsCard(p: Props) {
         {p.speculative && <SpeculativeSection toast={p.toast} />}
         {!groups.length ? (
           <div className="px-3 py-6 text-center text-[11.5px] text-ink-3">
-            {p.evaluating ? "Loading parameters…" : p.failed ? "Parameters appear once the design is evaluated." : "No editable parameters for this design."}
+            {p.evaluating ? "Loading parameters…" : p.failed ? "Parameters appear once the design is evaluated." : p.fixedHardware ? "This chip's hardware is fixed. Its workload is set in the bar above." : "No editable parameters for this design."}
           </div>
         ) : (
           groups.map((g) => {
@@ -188,9 +137,9 @@ export function ControlsCard(p: Props) {
                 <div key={`a:${o.path}`} className="flex items-center justify-between gap-2 text-[11.5px]">
                   <span className="num truncate text-ink-2" title={o.source ?? o.path}>{o.path}</span>
                   <span className="num shrink-0 text-ink">{formatValue(o.value)}</span>
-                  <button type="button" onClick={() => p.onRemoveOverride(o.path, o.origin)} className="shrink-0 text-ink-3 hover:text-danger" title="Remove assertion">
+                  <IconButton label={`Remove the value asserted for ${o.path}`} onClick={() => p.onRemoveOverride(o.path, o.origin)} className="-my-1 -mr-1.5 hover:text-danger">
                     <RotateCcw className="h-3 w-3" />
-                  </button>
+                  </IconButton>
                 </div>
               ))}
             </div>
@@ -234,7 +183,7 @@ function SpecSlider({ label, value, min, max, step, show, onChange }: { label: s
   return (
     <label className="grid grid-cols-[76px_1fr_36px] items-center gap-2 text-[12px] text-ink-2">
       {label}
-      <input type="range" min={min} max={max} step={step} value={value} aria-valuetext={show} onChange={(e) => onChange(Number(e.target.value))} className="h-1 min-w-0 cursor-pointer accent-[var(--accent)]" />
+      <input type="range" min={min} max={max} step={step} value={value} aria-valuetext={show} onChange={(e) => onChange(Number(e.target.value))} className="-my-1 h-6 min-w-0 cursor-pointer accent-[var(--accent)]" />
       <span className="num text-right text-[11.5px] text-ink">{show}</span>
     </label>
   );
@@ -263,7 +212,7 @@ function PrecisionSection({ card, onChange }: { card: PrecisionCard; onChange: (
     <section className="border-b border-rule px-3 py-2" aria-label="Precision">
       <div className="mb-1 flex items-center justify-between">
         <span className="text-[11.5px] font-medium text-ink-2">Precision</span>
-        <button type="button" onClick={() => setByRole((v) => !v)} aria-expanded={byRole} className="inline-flex items-center gap-0.5 text-[11px] text-ink-3 hover:text-ink">
+        <button type="button" onClick={() => setByRole((v) => !v)} aria-expanded={byRole} className="hit inline-flex items-center gap-0.5 text-[11px] text-ink-3 hover:text-ink">
           By role {byRole ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
         </button>
       </div>
@@ -336,24 +285,18 @@ function ParamRow({
               {badge.text}
             </span>
           )}
-          {override && (
-            <button type="button" onClick={() => onReset(override)} className="rounded p-0.5 text-ink-3 hover:bg-hover hover:text-ink" title="Reset to preset value">
-              <RotateCcw className="h-3 w-3" />
-            </button>
-          )}
-          {canSweep && (
-            <button
-              type="button"
-              onClick={() => onSweep(a)}
-              title={`Sweep ${label}`}
-              className={cn(
-                "rounded p-0.5 transition-colors",
-                sweeping ? "bg-accent-soft text-accent" : "text-ink-3 opacity-0 group-hover:opacity-100 hover:bg-hover hover:text-ink focus-visible:opacity-100 touch:opacity-100",
-              )}
-            >
-              <Activity className="h-3 w-3" />
-            </button>
-          )}
+          <span className="-my-1 -mr-1.5 flex empty:hidden">
+            {override && (
+              <IconButton label={`Reset ${label} to the preset value`} onClick={() => onReset(override)}>
+                <RotateCcw className="h-3 w-3" />
+              </IconButton>
+            )}
+            {canSweep && (
+              <IconButton label={`Sweep ${label}`} reveal={!sweeping} onClick={() => onSweep(a)} className={sweeping ? "bg-accent-soft text-accent" : undefined}>
+                <Activity className="h-3 w-3" />
+              </IconButton>
+            )}
+          </span>
         </div>
       </div>
 
@@ -428,7 +371,7 @@ function RangeField({ a, value, onCommit }: { a: Assumption; value: number; onCo
         onPointerUp={() => commit(draft)}
         onKeyUp={() => commit(draft)}
         onBlur={() => commit(draft)}
-        className="h-1 min-w-0 flex-1 cursor-pointer accent-[var(--accent)]"
+        className="h-6 min-w-0 flex-1 cursor-pointer accent-[var(--accent)]"
       />
       <input
         aria-label={`${a.label} value`}

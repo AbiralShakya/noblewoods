@@ -10,7 +10,13 @@ function fmtBytes(n: number): string {
   return `${Math.round(n)} B`;
 }
 
+/** A figure is missing from the chip's description. That says nothing about whether the chip could run the workload. */
+const DATA_GAP = /from memory level '([^']+)'.*missing random-read parameters:\s*(.+)/i;
+export const isDataGap = (reason?: string | null) => DATA_GAP.test(reason ?? "");
+
 export function cleanReason(raw: string): string {
+  const gap = raw.match(DATA_GAP);
+  if (gap) return `This chip's description does not say how fast its '${gap[1]}' memory serves random reads, which the workload needs. Missing: ${gap[2].trim()}`;
   if (/fits in no memory level/i.test(raw)) {
     const extMatch = raw.match(/names ([0-9.e+]+) B of tensor extents per rank/i);
     const needed = extMatch ? ` (${fmtBytes(Number(extMatch[1]))} per chip)` : "";
@@ -20,7 +26,6 @@ export function cleanReason(raw: string): string {
     .replace(/\s*\(set [^)]+--set [^)]+\)/gi, "")
     .replace(/\s*--set\s+\S+/g, "")
     .replace(/(?<![\w/.:])(?:[A-Za-z]:)?(?:[\\/][\w.~+@-]+){2,}[\\/]?/g, (path) => path.split(/[\\/]/).filter(Boolean).pop() ?? "")
-    .replace(/missing random-read parameters:\s*random_access_efficiency/gi, "datasheet does not characterize random-read memory efficiency")
     .replace(/pipeline stage \d+:\s*/gi, "")
     .replace(/\s+/g, " ")
     .trim()
@@ -78,14 +83,14 @@ export function BranchStrip({ alts, onSwitch }: { alts: BranchAlt[]; onSwitch: (
   );
 }
 
-/** Mistakes in the text of a configuration, as opposed to a design that is stated correctly but cannot run. */
-export const isRejected = (reason?: string | null) => REJECTED.test(reason ?? "");
+/** Never evaluated, for a mistake in the configuration or a missing figure, as opposed to evaluated and unable to run. */
+export const isRejected = (reason?: string | null) => isDataGap(reason) || REJECTED.test(reason ?? "");
 const REJECTED = /\b(?:unknown (?:setting|field|hardware|workload)|missing (?:setting|')|does not exist|not a setting)\b/i;
 
 export function RefusalBanner({ reason, fixes, onFix }: { reason: string; fixes: Array<FeasibilityFix | string>; onFix: (f: FeasibilityFix) => void }) {
   return (
     <AlertStrip
-      tone="danger"
+      tone={isDataGap(reason) ? "warn" : "danger"}
       actions={fixes.map((f, i) => {
         const obj: FeasibilityFix = typeof f === "string" ? { label: f } : f;
         return <Button key={i} size="sm" onClick={() => onFix(obj)} title={obj.description}>{obj.label}</Button>;

@@ -47,18 +47,36 @@ As you type, a grey completion appears; `Tab` or `→` accepts it and `Enter` ru
 The starter scenes are ready-made questions with a sweep attached; they are the quickest way to see what the
 workbench does.
 
+### Comparing designs
+
+**Overview** has one row per design: a drawing of its package with the part that limits it filled in, the name of that
+part, and the design's numbers. All numbers in a row belong to one batch size, the one with the highest throughput
+unless you pick another in the bar above. The chart beside the rows plots every batch size, speed for one user against
+a metric you choose. A solid dot is the point its row describes, and the grey band is the Pareto frontier.
+
+The rows are the chart's legend. A row's colour key takes its curve off the chart and leaves the row in place, dimmed.
+Pointing at a row picks out its curve, and clicking the row opens the design. **Compare to…**, or the pin on a row,
+makes one design the baseline, and every other row then shows its difference under each number. **+** in the header adds
+a column, including a formula of your own, and **Add chip** adds a design. A design without results keeps its row,
+which says why: it does not fit in its memory, say, or its datasheet lacks a figure the evaluation needs.
+
+**Area**, **Power & Thermal** and **Memory** replace the chart with a bar beside each row.
+
 ### Binding chain
 
-The headline (tokens/s, mJ/token, power, die area, thermal status, cost per million tokens) sits above the
-**binding chain**: the components that set the step time, in order, each with its share of the time and the time in
-milliseconds. A typical decode chain reads *HBM3 pin rate 71%, compute array 18%, ...*. Each link is tagged by
-category (memory, compute, interconnect, thermal) and lists the knobs that move it, so the next question is one
-click away: raise the batch, change the prefetch policy, add a memory stack.
+A design tab puts the headline (tokens/s, mJ/token, power, step time, die area, bottleneck) above one analysis at a
+time, next to a drawing of the chip. Pointing at a row of a table lights its block in the drawing, and pointing at a
+block marks its rows.
 
-Below it, the **energy breakdown** itemizes each token's energy (memory, compute, on-die wires, NVLink and other
-off-chip links, clocks, leakage), with the bytes each memory and link moves. GPUs that sit idle in a multi-GPU box
-get their own row. Change **Precision** in the parameters panel to see how the number formats move these. The
-floorplan view shows where the blocks sit.
+**Bottleneck** is the **binding chain**: the components that set the step time, largest first, each with its share of
+the time and the time in milliseconds. A typical decode chain reads *HBM3 pin rate 71%, compute array 18%, ...*. Click
+a component to highlight the parameters that move it, so the next question is one click away: raise the batch, change
+the prefetch policy, add a memory stack.
+
+**Energy** itemizes each token's energy (memory, compute, on-die wires, NVLink and other off-chip links, clocks,
+leakage), with the bytes each memory and link moves. GPUs that sit idle in a multi-GPU box get their own row. Change
+**Precision** in the parameters panel to see how the number formats move these. **Area** divides the die between
+compute, SRAM and the rest, and **Memory** lists every level with its capacity, bandwidth and energy per bit.
 
 ### Assumptions card
 
@@ -73,17 +91,22 @@ Every value that shaped the answer is on the assumptions card, with three things
   measurement), derived, sourced from a datasheet, estimated, or asserted by you. Any of them can be overridden;
   an override is labelled *asserted* everywhere it appears.
 
-Change a value on the card and the design re-runs.
+Change a value on the card and the design re-runs. Model, phase, context and batch are set in the bar above it. A
+reference chip fixes its own hardware, so for one that bar is all there is and the parameters panel does not show.
 
 ### A/B comparisons and sweeps
 
-Any sweepable assumption (batch, context, memory technology, array count, prefetch hit rate, ...) can be swept
-from the card. The sweep plots tokens/s, energy per token and power across the values and colours each point by
-the component that binds there, so the crossover, where one bottleneck hands over to another, is marked on the
-plot (*at batch 16, HBM3 pin rate → compute array*).
+The **Sweep** tab varies one setting at a time: batch, context, or anything else the design lets you change (memory
+technology, array count, prefetch hit rate, ...). Pick it in the tab's menu or with the sweep button beside a
+parameter. The plot shows tokens/s, energy per token or power across the values, with the design's current value solid,
+and says where one bottleneck hands over to another (*Bottleneck changes at 16, to compute array*). The table below
+names the component that binds at each value, and the reason wherever a value cannot be built.
 
-Pin the current design as **A**, change something, and the workbench shows **B** beside it: the same headline,
-chain and energy breakdown, the YAML diff between them, and, for a sweep, both curves on one plot.
+**Set baseline** keeps the design as it is now. Every change you then make, and every other design you open, shows its
+difference from it: beside the headline numbers, in the sweep's table, and as a dashed curve on the sweep's plot.
+
+To see two designs at once, drag one's tab to an edge of the window. Both panes show the same analysis, and the bar and
+the parameters panel follow the pane you last touched.
 
 Every view carries the equivalent command (`vlsr design config.yaml`) and the resolved YAML, so anything you find
 in the workbench reproduces from the command line.

@@ -65,7 +65,7 @@ export function AttachModal({ onClose, onSubmit, busy, error, pdf }: Props) {
         <div className="flex flex-col gap-1.5">
           <div className="flex items-center justify-between">
             <span className="text-ink-2">Or paste text</span>
-            <button type="button" onClick={() => { setText(SAMPLE_SPEC); setKind("hardware"); }} className="text-[11.5px] text-accent hover:underline">
+            <button type="button" onClick={() => { setText(SAMPLE_SPEC); setKind("hardware"); }} className="hit text-[11.5px] text-accent hover:underline">
               Insert sample spec
             </button>
           </div>

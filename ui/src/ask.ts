@@ -89,7 +89,10 @@ export function resolveModel(text: string, models: ModelEntry[]): ModelMention {
   const mention = [...text.matchAll(new RegExp(FAMILY, "gi"))].map((x) => ({ a: x.index, b: x.index + x[0].length }));
   for (const { a, b } of mention) {
     const cover = hits.filter((h) => h.a <= a && h.b >= b).sort((x, y) => (y.b - y.a) - (x.b - x.a))[0];
-    if (!cover) return { unknown: text.slice(a, b).trim(), rest: blank(a, b) };
+    if (!cover) {
+      const end = b + text.slice(b).match(/^(?:\.?\w)*/)![0].length;      // the rest of an id such as llama3_3_70b
+      return { unknown: text.slice(a, end).trim(), rest: blank(a, end) };
+    }
     const size = [...text.matchAll(/(?<![\w.])\d+(?:\.\d+)?b(?!\w)/gi)]
       .find((s) => !hits.some((h) => h.a <= s.index && s.index < h.b) && !mention.some((m) => m.a <= s.index && s.index < m.b));
     if (size) return { unknown: `${text.slice(a, b).trim()} ${size[0]}`, rest: blank(a, b) };

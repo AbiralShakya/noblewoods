@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { applyOverrides, editText, fmtContext, fmtNum, fmtSmall, readPath, setPath, withCurrent, yamlProblem, type Override } from "./config";
-import { cleanReason } from "./components/Banners";
+import { applyOverrides, editText, fmtBw, fmtCap, fmtContext, fmtNum, fmtSmall, readPath, setPath, withCurrent, yamlProblem, type Override } from "./config";
+import { cleanReason, isDataGap, isRejected } from "./components/Banners";
 import { initialDockLayout, openDocInLayout, updateDocInLayout, dockTabInLayout, findDesignTab } from "./components/DockWorkspace";
 import { linearAxis } from "./components/EdaWaveformPlot";
 import { effectiveYamlOf, newDesignDoc } from "./designDoc";
-import { sortDesigns, summarizeSeries, systemPower } from "./frontierSummary";
+import { sortDesigns } from "./compareTable";
+import { summarizeSeries, systemPower } from "./frontierSummary";
 import { makeFormulaMetric, metricById, METRIC_CATALOG, parseCanvasIntent } from "./canvasPrompt";
 import type { FrontierPoint } from "./types";
 
@@ -129,6 +130,23 @@ it("formats small and large numbers without exponents that wrap", () => {
   expect(fmtNum(999_999.9)).toBe("1.00M");
   expect(fmtSmall(2.79e-4)).toBe("<0.001");
   expect(fmtSmall(0)).toBe("0");
+});
+
+it("writes capacities and bandwidths in decimal units, as the server counts them", () => {
+  expect([1_200_000, 206.16, 85.9, 0.016777, 0.000256].map(fmtCap)).toEqual(["1,200 TB", "206 GB", "85.9 GB", "16.8 MB", "256 KB"]);
+  expect([81_700, 5324.8, 512, 4.5].map(fmtBw)).toEqual(["81.7 TB/s", "5.32 TB/s", "512 GB/s", "4.5 GB/s"]);
+  expect([fmtCap(null), fmtBw(undefined)]).toEqual(["—", "—"]);
+});
+
+it("tells a missing figure from a design that cannot run", () => {
+  const gap = (missing: string) => `gather 'sample.max.0.load' reads 'buf.logits' from memory level 'vmem' with a 4096-byte row; missing random-read parameters: ${missing}`;
+  for (const missing of ["random_access_efficiency", "access_granularity_bytes, random_access_efficiency"]) {
+    expect([isDataGap(gap(missing)), isRejected(gap(missing))]).toEqual([true, true]);
+    expect(cleanReason(gap(missing))).toBe(`This chip's description does not say how fast its 'vmem' memory serves random reads, which the workload needs. Missing: ${missing}`);
+  }
+  const full = "tensor 'L20.kv' (kv_cache, 1.678e+07 B) fits in no memory level of 'groq_tsp'; the workload names 8.796e+09 B of tensor extents per rank.";
+  expect([isDataGap(full), isRejected(full)]).toEqual([false, false]);
+  expect([isDataGap("unknown hardware reference 'x'"), isRejected("unknown hardware reference 'x'")]).toEqual([false, true]);
 });
 
 it("keeps local paths out of messages", () => {

@@ -4,9 +4,17 @@ import { twMerge } from "tailwind-merge";
 import * as RadixPopover from "@radix-ui/react-popover";
 import * as RadixDialog from "@radix-ui/react-dialog";
 import { Check, ChevronDown, Search, X } from "lucide-react";
+import { pctDelta } from "../../util";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
+}
+
+/** Change from a baseline, green when it is for the better. */
+export function Delta({ cur, base, better }: { cur?: number | null; base?: number | null; better?: "high" | "low" | null }) {
+  const d = pctDelta(cur, base);
+  if (!d) return null;
+  return <span className={better == null || d.dir === "flat" ? "text-ink-3" : (d.dir === "up") === (better === "high") ? "text-ok" : "text-danger"}>{d.text}</span>;
 }
 
 /** Focus and keyboard activation for a clickable element that cannot be a <button> (table rows, chart points). */
@@ -98,6 +106,27 @@ export function Button({
   );
 }
 
+/** A button with only an icon in it: always 24px each way, and always named. */
+export function IconButton({ label, reveal, className, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & {
+  label: string;
+  /** Shown only while its row (`group`) is pointed at, or while it has focus. */
+  reveal?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      className={cn(
+        "grid h-6 w-6 shrink-0 place-items-center rounded text-ink-3 transition-opacity hover:bg-hover hover:text-ink",
+        reveal && "opacity-0 group-hover:opacity-100 focus-visible:opacity-100 touch:opacity-100",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
 export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElement>) {
   return (
     <input
@@ -142,7 +171,7 @@ export function Segmented<T extends string | number>({
             title={o.title}
             onClick={() => onChange(o.value)}
             className={cn(
-              "inline-flex h-full items-center justify-center rounded-[4px] px-2.5 text-[11.5px] leading-none whitespace-nowrap transition-colors",
+              "hit inline-flex h-full items-center justify-center rounded-[4px] px-2.5 text-[11.5px] leading-none whitespace-nowrap transition-colors",
               mono && "num text-[11px]",
               active
                 ? "bg-bg font-medium text-ink shadow-[0_1px_2px_rgba(0,0,0,0.08)] dark:bg-hover dark:shadow-none"
@@ -164,12 +193,15 @@ export function ResizeHandle({
   onReset,
   ariaLabel,
   className,
+  value,
 }: {
   direction: "horizontal" | "vertical";
   onDelta: (px: number) => void;
   onReset?: () => void;
   ariaLabel?: string;
   className?: string;
+  /** Share of the space before the sash, in percent. Given, the sash also takes focus and the arrow keys. */
+  value?: number;
 }) {
   const [dragging, setDragging] = useState(false);
   const lastRef = useRef(0);
@@ -202,6 +234,17 @@ export function ResizeHandle({
       aria-orientation={horiz ? "vertical" : "horizontal"}
       aria-label={ariaLabel || (horiz ? "Resize panels horizontally" : "Resize panels vertically")}
       title="Drag to resize · Double-click to reset"
+      {...(value != null ? {
+        tabIndex: 0,
+        "aria-valuenow": Math.round(value),
+        "aria-valuemin": 0,
+        "aria-valuemax": 100,
+        onKeyDown: (e: ReactKeyboardEvent<HTMLDivElement>) => {
+          const step = { [horiz ? "ArrowLeft" : "ArrowUp"]: -16, [horiz ? "ArrowRight" : "ArrowDown"]: 16 }[e.key];
+          if (step) { e.preventDefault(); onDelta(step); }
+          else if (e.key === "Enter" && onReset) { e.preventDefault(); onReset(); }
+        },
+      } : {})}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
@@ -307,6 +350,8 @@ export function MenuSelect({
   searchable,
   align = "start",
   triggerLabel,
+  bare = false,
+  footer,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -323,6 +368,10 @@ export function MenuSelect({
   align?: "start" | "end";
   /** Overrides the trigger text (e.g. "+ Add chip" action menus). */
   triggerLabel?: ReactNode;
+  /** The trigger is an icon that needs no chevron. */
+  bare?: boolean;
+  /** Below the options, for what a list cannot offer. */
+  footer?: (close: () => void) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -351,6 +400,17 @@ export function MenuSelect({
   }, [resolvedGroups, query]);
 
   const isDisabled = disabled || (loading && allOptions.length === 0);
+  const pick = (o: MenuOption) => { if (!o.disabled) { onChange(o.value); setOpen(false); setQuery(""); setExpanded(false); } };
+  const listRef = useRef<HTMLDivElement>(null);
+  /** Arrow keys walk the options, from the filter field too. */
+  const onArrow = (e: ReactKeyboardEvent) => {
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    const items = [...(listRef.current?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)") ?? [])];
+    if (!items.length) return;
+    e.preventDefault();
+    const at = items.indexOf(document.activeElement as HTMLButtonElement);
+    items[at < 0 ? 0 : Math.max(0, Math.min(items.length - 1, at + (e.key === "ArrowDown" ? 1 : -1)))].focus();
+  };
 
   return (
     <RadixPopover.Root open={isDisabled ? false : open} onOpenChange={(v) => { setOpen(v); if (!v) { setQuery(""); setExpanded(false); } }}>
@@ -359,6 +419,7 @@ export function MenuSelect({
           type="button"
           disabled={isDisabled}
           aria-label={ariaLabel}
+          title={bare ? ariaLabel : undefined}
           className={cn(
             "inline-flex h-6 min-w-0 items-center justify-between gap-1.5 rounded-[5px] border border-rule bg-raised px-2 text-[11.5px] text-ink",
             "hover:border-rule-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30 disabled:opacity-60",
@@ -367,7 +428,7 @@ export function MenuSelect({
           )}
         >
           <span className="truncate">{triggerLabel ?? selected?.label ?? (loading ? loadingText : (value || placeholder))}</span>
-          <ChevronDown className={cn("h-3 w-3 shrink-0 text-ink-3 transition-transform", open && "rotate-180")} />
+          {!bare && <ChevronDown className={cn("h-3 w-3 shrink-0 text-ink-3 transition-transform", open && "rotate-180")} />}
         </button>
       </RadixPopover.Trigger>
       <RadixPopover.Portal>
@@ -383,12 +444,18 @@ export function MenuSelect({
                 autoFocus
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  onArrow(e);
+                  // What was typed names one option well enough: Enter takes the first match.
+                  const first = query.trim() ? filteredGroups.flatMap((g) => g.options).find((o) => !o.disabled) : undefined;
+                  if (e.key === "Enter" && first) { e.preventDefault(); pick(first); }
+                }}
                 placeholder="Filter…"
                 className="h-7 w-full rounded-[5px] border border-rule bg-bg pr-2 pl-7 text-[12px] text-ink outline-none focus:border-accent"
               />
             </div>
           )}
-          <div className="max-h-[300px] overflow-y-auto py-1">
+          <div ref={listRef} onKeyDown={onArrow} className="max-h-[300px] overflow-y-auto py-1">
             {loading && allOptions.length === 0 ? (
               <div className="px-3 py-3 text-center text-[11.5px] text-ink-3">{loadingText}</div>
             ) : filteredGroups.length === 0 ? (
@@ -413,9 +480,10 @@ export function MenuSelect({
                         key={opt.value}
                         type="button"
                         disabled={opt.disabled}
-                        onClick={() => { if (!opt.disabled) { onChange(opt.value); setOpen(false); } }}
+                        onClick={() => pick(opt)}
                         className={cn(
                           "flex w-full items-center justify-between gap-2 px-3 py-1 text-left text-[12px]",
+                          "outline-none focus-visible:bg-hover",
                           opt.disabled ? "cursor-not-allowed text-ink-3 opacity-60" : active ? "bg-accent-soft text-accent" : "text-ink hover:bg-hover",
                         )}
                       >
@@ -431,6 +499,7 @@ export function MenuSelect({
               ))
             )}
           </div>
+          {footer && <div className="border-t border-rule p-3">{footer(() => setOpen(false))}</div>}
         </RadixPopover.Content>
       </RadixPopover.Portal>
     </RadixPopover.Root>
@@ -506,7 +575,7 @@ export function UiDialog({
                 <RadixDialog.Description className="sr-only">{title}</RadixDialog.Description>
               )}
             </div>
-            <RadixDialog.Close className="rounded p-1 text-ink-3 hover:bg-hover hover:text-ink" aria-label="Close">
+            <RadixDialog.Close className="grid h-6 w-6 shrink-0 place-items-center rounded text-ink-3 hover:bg-hover hover:text-ink" aria-label="Close">
               <X className="h-3.5 w-3.5" />
             </RadixDialog.Close>
           </div>

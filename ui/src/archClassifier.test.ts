@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { detectArch, archClassFromName, pickCalloutTiers } from "./archClassifier";
+import { detectArch, archClassFromName, memoryName, pickCalloutTiers } from "./archClassifier";
 import type { EvaluateResponse } from "./types";
 
 function makeResult(overrides: {
@@ -222,6 +222,13 @@ describe("archClassFromName", () => {
   it("maps HBM fabric to hbm25d", () => {
     expect(archClassFromName("fabric_hbm", "HBM3 Fabric (45 nm)")).toBe("hbm25d");
   });
+});
+
+it.each([
+  ["hbm3_12high", "HBM3 12-high"], ["hbm3_24gib_8high", "HBM3 8-high"], ["hbm4_declared", "HBM4"], ["hbm4_36gb", "HBM4"], ["hbm3e", "HBM3e"], ["hbm3_jedec", "HBM3"],
+  ["gddr6", "GDDR6"], ["lpddr5x", "LPDDR5X"], ["lpddr5_6400_x16", "LPDDR5-6400"], ["ddr5_6400_subchannel", "DDR5-6400"], ["bonded_dram", "bonded DRAM"], ["sram", "SRAM"],
+])("writes %s as %s", (tech, name) => {
+  expect(memoryName(tech)).toBe(name);
 });
 
 describe("pickCalloutTiers", () => {

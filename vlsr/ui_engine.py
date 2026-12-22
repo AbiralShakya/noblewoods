@@ -1493,6 +1493,8 @@ def schematic_svg(summary: Mapping[str, Any]) -> str:
 
 
 def _extract_block_temps(*objs: Mapping[str, Any]) -> Dict[str, float]:
+    """Every solved block's temperature, hottest first. The drawing colors each block it finds here, so one left out
+    would look unsolved."""
     out: Dict[str, float] = {}
     stack = [o for o in objs if isinstance(o, Mapping)]
     while stack:
@@ -1508,7 +1510,7 @@ def _extract_block_temps(*objs: Mapping[str, Any]) -> Dict[str, float]:
                 stack.append(v)
             elif isinstance(v, list):
                 stack.extend(x for x in v if isinstance(x, Mapping))
-    return dict(sorted(out.items(), key=lambda kv: -kv[1])[:40])
+    return dict(sorted(out.items(), key=lambda kv: -kv[1]))
 
 
 def _extract_layer_temps(*objs: Mapping[str, Any]) -> List[Dict[str, Any]]:

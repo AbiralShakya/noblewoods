@@ -2,18 +2,20 @@ import { parse as parseYaml } from "yaml";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as api from "./api";
 import type {
-  Assumption, BranchAlt, EvaluateResponse, ExtractResponse, FeasibilityFix, FrontierPoint, HardwarePreset, Health, PresetsResponse, Settings, SweepResponse,
+  Assumption, BranchAlt, EvaluateResponse, ExtractResponse, FeasibilityFix, FrontierPoint, HardwarePreset, Health, PresetsResponse, Settings,
 } from "./types";
 import type { Override } from "./config";
-import { decodeShare, encodeShare, readPath, setPath, withCurrent } from "./config";
+import { decodeShare, encodeShare, readPath, setPath } from "./config";
 import {
-  designHwId, effectiveYamlOf, isEdited, mergeAssumptions, newDesignDoc, presetYaml, withWorkload, type DesignDoc, type SweepSpec,
+  designHwId, effectiveYamlOf, isEdited, mergeAssumptions, newDesignDoc, originsOf, presetYaml, withWorkload, type DesignDoc, type SweepSpec,
 } from "./designDoc";
+import { defaultSweep, isChipSpec, sweepValuesFor } from "./parameters";
+import { evalCache, putCache, useSweep, type PaneData } from "./results";
 import { frontierBatches, frontierKey, reconcileFrontier, type FrontierRequest, type HeldFrontier } from "./frontierState";
 import { connectSharedUiEvents, connectUnlessHosted, type UiCommand } from "./uiEvents";
 import { processNote } from "./labels";
 import { copyText, downloadText, useLocalStorage, useMediaQuery } from "./util";
-import { CompareStrip, TopBar } from "./components/TopBar";
+import { TopBar, WorkloadStrip } from "./components/TopBar";
 import { FrontierView, INITIAL_FRONTIER_VIEW, type CompareLens, type FrontierViewState } from "./components/FrontierView";
 import { parseCanvasIntent, type MetricDef, type MetricId } from "./canvasPrompt";
 import { buildIndex, parseCommand, type AskCommand } from "./ask";
@@ -24,11 +26,11 @@ import { MetricsStrip } from "./components/Kpis";
 import { BranchStrip, ErrorBanner, InfoBanner, RefusalBanner, UnmodeledBanner } from "./components/Banners";
 import { PrimaryStage, VALID_STAGE_TABS, type StageTab } from "./components/PrimaryStage";
 import { AttachModal } from "./components/AttachModal";
-import { PanelRightOpen } from "lucide-react";
-import { LinearProgress, ResizeHandle } from "./components/ui/primitives";
+import { Link2, PanelRightOpen, Pin, RotateCcw, Terminal, Undo2, X } from "lucide-react";
+import { Button, LinearProgress, ResizeHandle } from "./components/ui/primitives";
 import {
+  DesignPane,
   DockWorkspace,
-  SecondaryDesignPane,
   findDesignTab,
   findTab,
   focusCompareInLayout,
@@ -41,32 +43,25 @@ import {
   type DockTab,
 } from "./components/DockWorkspace";
 
-interface Baseline { yaml: string; result: EvaluateResponse }
+interface Baseline { yaml: string; result: EvaluateResponse; name: string }
+
+/** Overview as it was before a change, for Undo. */
+interface CanvasSnapshot {
+  chips: string[];
+  model: string;
+  phase: string;
+  context: number;
+  batch: number | null;
+  lens: CompareLens;
+  yMetric: MetricId;
+  pinnedMetrics: MetricId[];
+  /** What only Reset clears, so that undoing anything else leaves it alone. */
+  cleared?: { customMetrics: MetricDef[]; customChip: { name: string; yaml: string } | null; view: FrontierViewState };
+}
 
 const SCRATCH_ID = "scratch";
-const CACHE_LIMIT = 64;
-
-/** Insert as the newest entry and drop the oldest past the limit. */
-function putCache<T>(cache: Map<string, T>, key: string, value: T) {
-  cache.delete(key);
-  cache.set(key, value);
-  if (cache.size > CACHE_LIMIT) cache.delete(cache.keys().next().value!);
-}
 
 const DEFAULT_SETTINGS: Settings = { provider: "auto", apiKey: "", model: "", theme: "light" };
-
-function sweepValuesFor(a: Assumption): Array<number | string> {
-  if (a.options?.length) return a.options.filter((o): o is number | string => typeof o !== "boolean");
-  const v = typeof a.value === "number" ? a.value : Number(a.value);
-  if (!Number.isFinite(v) || v === 0) return [];
-  if (a.min != null && a.max != null) {
-    const n = 7;
-    return Array.from({ length: n }, (_, i) => +(a.min! + ((a.max! - a.min!) * i) / (n - 1)).toPrecision(4));
-  }
-  const ints = Number.isInteger(v) && Math.abs(v) >= 1;
-  return [0.25, 0.5, 0.75, 1, 1.5, 2, 4].map((f) => (ints ? Math.max(1, Math.round(v * f)) : +(v * f).toPrecision(4)))
-    .filter((x, i, arr) => arr.indexOf(x) === i);
-}
 
 function mergePatch(yaml: string, patch: Record<string, unknown> | undefined): string {
   let y = yaml;
@@ -99,9 +94,8 @@ export function App() {
 
   const [baseline, setBaseline] = useState<Baseline | null>(null);
 
-  const [sweepHeld, setSweepHeld] = useState<{ scope: string; param: string; res: SweepResponse } | null>(null);
-  const [sweepFailure, setSweepFailure] = useState<{ key: string; message: string } | null>(null);
-  const [stageTab, setStageTab] = useState<StageTab>("sweep");
+  // One analysis at a time, whichever design is in focus: panes side by side compare like with like.
+  const [stageTab, setStageTab] = useState<StageTab>("bottleneck");
   const [dockLayout, setDockLayout] = useState<DockLayout>(initialDockLayout);
   const [railWidth, setRailWidth] = useLocalStorage<number>("vlsr.railWidth", 300);
   const [wideRailOpen, setWideRailOpen] = useLocalStorage<boolean>("vlsr.railOpen", true);
@@ -124,7 +118,7 @@ export function App() {
   const designTab = findTab(dockLayout, (t) => t.id === lastDesignIdRef.current);
   const docId = designTab?.id ?? SCRATCH_ID;
   const doc = designTab?.doc ?? scratch;
-  const { baseYaml, overrides, fieldOrigins, sweepSpec, branches, unmodeled } = doc;
+  const { baseYaml, overrides, fieldOrigins } = doc;
 
   const titleFor = useCallback(
     (hwId: string) => presetsRef.current?.hardware_presets.find((h) => h.id === hwId)?.name ?? (hwId === "custom" ? "Custom design" : hwId),
@@ -148,32 +142,28 @@ export function App() {
   const [yMetric, setYMetric] = useState<MetricId>("tok_s_per_w");
   const [pinnedMetrics, setPinnedMetrics] = useState<MetricId[]>([]);
   const [customMetrics, setCustomMetrics] = useState<MetricDef[]>([]);
-  const [canvasHistory, setCanvasHistory] = useState<Array<{
-    chips: string[];
-    model: string;
-    phase: string;
-    context: number;
-    batch: number | null;
-    lens: CompareLens;
-    yMetric: MetricId;
-    pinnedMetrics: MetricId[];
-  }>>([]);
+  const [canvasHistory, setCanvasHistory] = useState<CanvasSnapshot[]>([]);
   const [frontierHeld, setFrontierHeld] = useState<HeldFrontier | null>(null);
   const [frontierFailure, setFrontierFailure] = useState<{ key: string; message: string } | null>(null);
   const [frontierNonce, setFrontierNonce] = useState(0);
   const [frontierView, setFrontierView] = useState<FrontierViewState>(INITIAL_FRONTIER_VIEW);
   const frontierScrollRef = useRef(0);
+  const frontierSlotsRef = useRef<ReadonlyMap<string, number>>(new Map());
   const [customChip, setCustomChip] = useState<{ name: string; yaml: string } | null>(null);
 
   // The server picks the opening designs: the nw45 reference chips where its engine can evaluate them.
   const defaultChips = useMemo(() => presets?.default_compare_chips ?? FALLBACK_CHIPS, [presets]);
 
-  const pushCanvasSnapshot = useCallback(() => {
+  const pushCanvasSnapshot = useCallback((cleared?: CanvasSnapshot["cleared"]) => {
     setCanvasHistory((h) => [
       ...h.slice(-14),
-      { chips: fChips, model: fModel, phase: fPhase, context: fContext, batch: fBatch, lens: fLens, yMetric, pinnedMetrics },
+      { chips: fChips, model: fModel, phase: fPhase, context: fContext, batch: fBatch, lens: fLens, yMetric, pinnedMetrics, cleared },
     ]);
   }, [fChips, fModel, fPhase, fContext, fBatch, fLens, yMetric, pinnedMetrics]);
+
+  /** The sizes the user dragged stay as they are. */
+  const setCanvasView = (next: FrontierViewState) =>
+    setFrontierView((v) => ({ ...next, listWidth: v.listWidth, plotHeight: v.plotHeight }));
 
   const undoCanvas = useCallback(() => {
     setCanvasHistory((h) => {
@@ -187,12 +177,17 @@ export function App() {
       setFLens(prev.lens);
       setYMetric(prev.yMetric);
       setPinnedMetrics(prev.pinnedMetrics);
+      if (prev.cleared) {
+        setCustomMetrics(prev.cleared.customMetrics);
+        setCustomChip(prev.cleared.customChip);
+        setCanvasView(prev.cleared.view);
+      }
       return h.slice(0, -1);
     });
   }, []);
 
   const resetCanvas = useCallback(() => {
-    pushCanvasSnapshot();
+    pushCanvasSnapshot({ customMetrics, customChip, view: frontierView });
     setFChips(defaultChips);
     setFModel("qwen3_8b");
     setFPhase("decode");
@@ -203,7 +198,16 @@ export function App() {
     setPinnedMetrics([]);
     setCustomMetrics([]);
     setCustomChip(null);
-  }, [pushCanvasSnapshot, defaultChips]);
+    setCanvasView(INITIAL_FRONTIER_VIEW);
+  }, [pushCanvasSnapshot, defaultChips, customMetrics, customChip, frontierView]);
+
+  // A hidden design that leaves the comparison is on the chart again when it comes back.
+  useEffect(() => {
+    setFrontierView((v) => {
+      const hidden = new Set([...v.hidden].filter((id) => id === "__custom" || fChips.includes(id)));
+      return hidden.size === v.hidden.size ? v : { ...v, hidden };
+    });
+  }, [fChips]);
 
   const isCanvasModified =
     fChips.join(",") !== defaultChips.join(",") ||
@@ -249,12 +253,8 @@ export function App() {
     return () => { ctl.abort(); };
   }, [wantFrontier, frontierNonce]);
 
-  const stageRef = useRef<HTMLDivElement>(null);
-  const evalCacheRef = useRef<Map<string, { res: EvaluateResponse; hasSensitivity: boolean }>>(new Map());
-  const sweepCacheRef = useRef<Map<string, SweepResponse>>(new Map());
-
   const putEvalCache = (key: string, res: EvaluateResponse, hasSensitivity: boolean) =>
-    putCache(evalCacheRef.current, key, { res, hasSensitivity });
+    putCache(evalCache, key, { res, hasSensitivity });
 
   /**
    * Show a configuration in its design tab. A tab that already came from it keeps its edits, unless `replace` asks for
@@ -271,15 +271,8 @@ export function App() {
   };
 
   const inspectFrontierChip = (pt: FrontierPoint, targetTab?: StageTab) => {
-    if (!pt.feasible) return;
-    const isSramOnly = /wafer_sram|sram_mesh|groq/i.test(pt.chip_id);
-    const sweep: SweepSpec = readPath(pt.config_yaml, "workload.phase") === "prefill"
-      ? { param: "workload.context", values: withCurrent([512, 1024, 2048, 4096, 8192], readPath(pt.config_yaml, "workload.context")) }
-      : isSramOnly
-        ? { param: "workload.batch", values: [1, 2, 4, 8] }
-        : { param: "workload.batch", values: [1, 2, 4, 8, 16, 32, 64] };
     setStageTab(targetTab ?? "bottleneck");
-    openDesign(newDesignDoc(pt.config_yaml, { sweepSpec: sweep }), pt.chip_id === "__custom" ? { hwId: pt.chip_id, title: pt.chip_name } : {});
+    openDesign(newDesignDoc(pt.config_yaml), pt.chip_id === "__custom" ? { hwId: pt.chip_id, title: pt.chip_name } : {});
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
@@ -303,13 +296,10 @@ export function App() {
   }, []);
 
   const effectiveYaml = useMemo(() => effectiveYamlOf(doc), [doc.baseYaml, doc.overrides]);
+  // The Sweep tab always has something to show; which setting is picked there.
+  const sweepSpec = doc.sweepSpec ?? (designTab && stageTab === "sweep" ? defaultSweep(effectiveYaml) : null);
 
-  const origins = useMemo(() => {
-    const o: Record<string, string> = { ...fieldOrigins };
-    for (const ov of overrides) o[ov.origin === "asserted" ? `asserted.${ov.path}` : ov.path] = ov.origin;
-    for (const ov of overrides) if (ov.origin === "asserted") o[ov.path] = "asserted";
-    return o;
-  }, [fieldOrigins, overrides]);
+  const origins = useMemo(() => originsOf({ fieldOrigins, overrides }), [fieldOrigins, overrides]);
 
   // ---------- live MCP → UI bridge (one persistent stream) ----------
   const onUiCommand = (cmd: UiCommand) => {
@@ -391,7 +381,7 @@ export function App() {
   // Same tab, same starting point: only then may the previous numbers stay up, dimmed, while new ones are computed.
   const scope = `${docId}\n${designTab?.hwId ?? ""}\n${doc.source}`;
   const wantsEval = Boolean(designTab && effectiveYaml.trim());
-  const answer = wantsEval ? evalCacheRef.current.get(effectiveYaml)?.res ?? null : null;
+  const answer = wantsEval ? evalCache.get(effectiveYaml)?.res ?? null : null;
   const evalError = evalFailure?.yaml === effectiveYaml ? evalFailure.message : null;
   const result = answer ?? (wantsEval && !evalError && evalHeld?.scope === scope ? evalHeld.res : null);
   const evaluating = wantsEval && !answer && !evalError;
@@ -411,14 +401,14 @@ export function App() {
       api.sensitivity(effectiveYaml, origins, ctl.signal)
         .then((sens) => {
           if (ctl.signal.aborted || !sens.ok || !sens.assumptions_card) return;
-          const shown = evalCacheRef.current.get(effectiveYaml)?.res ?? base;
+          const shown = evalCache.get(effectiveYaml)?.res ?? base;
           if (shown.cache_key !== sens.cache_key) return;
           show({ ...shown, assumptions_card: mergeAssumptions(shown.assumptions_card ?? [], sens.assumptions_card) }, true);
         })
         .catch(() => undefined);
     };
 
-    const cached = evalCacheRef.current.get(effectiveYaml);
+    const cached = evalCache.get(effectiveYaml);
     if (cached) {
       setEvalHeld({ scope, res: cached.res });
       if (!cached.hasSensitivity) fetchSensitivity(cached.res);
@@ -438,37 +428,8 @@ export function App() {
     return () => { ctl.abort(); window.clearTimeout(t); };
   }, [wantsEval, scope, effectiveYaml, origins, evalNonce]);
 
-  // ---------- sweep ----------
-  const sweepKey = wantsEval && sweepSpec?.values.length
-    ? `${effectiveYaml}||${sweepSpec.param}||${sweepSpec.values.join(",")}||${baseline?.yaml ?? ""}` : null;
-  const sweepAnswer = sweepKey ? sweepCacheRef.current.get(sweepKey) ?? null : null;
-  const sweepRes = sweepAnswer
-    ?? (sweepKey && sweepHeld?.scope === scope && sweepHeld.param === sweepSpec?.param ? sweepHeld.res : null);
-  const sweepError = sweepKey && sweepFailure?.key === sweepKey ? sweepFailure.message : null;
-  const sweepLoading = Boolean(sweepKey) && !sweepAnswer && !sweepError;
-
-  useEffect(() => {
-    if (!sweepKey || !sweepSpec) return;
-    const { param, values } = sweepSpec;
-    setSweepFailure(null);
-    const cached = sweepCacheRef.current.get(sweepKey);
-    if (cached) {
-      setSweepHeld({ scope, param, res: cached });
-      return;
-    }
-    const ctl = new AbortController();
-    const t = window.setTimeout(() => {
-      api.sweep(effectiveYaml, param, values, baseline?.yaml ?? null, ctl.signal)
-        .then((r) => {
-          if (ctl.signal.aborted) return;
-          if (r.ok === false) { setSweepFailure({ key: sweepKey, message: r.error ?? "Sweep failed" }); return; }
-          putCache(sweepCacheRef.current, sweepKey, r);
-          setSweepHeld({ scope, param, res: r });
-        })
-        .catch((e: Error) => { if (!ctl.signal.aborted) setSweepFailure({ key: sweepKey, message: e.message }); });
-    }, 180);
-    return () => { ctl.abort(); window.clearTimeout(t); };
-  }, [sweepKey, scope]);
+  const { sweep: sweepRes, sweepParam, sweepLoading, sweepError } = useSweep(wantsEval ? effectiveYaml : null, sweepSpec, baseline?.yaml ?? null, scope);
+  const inFocus: PaneData = { result, evaluating, error: evalError, sweep: sweepRes, sweepParam, sweepLoading, sweepError };
 
   // ---------- keyboard ----------
   useEffect(() => {
@@ -516,7 +477,7 @@ export function App() {
       if (here.error) return { done: false, note: here.error };
       if (here.resetCanvas) return runCommand({ type: "reset" });
       const ranks = here.setTp !== undefined || here.setPp !== undefined;
-      if (here.workloadOnly && !(ranks && designHwId(effectiveYaml).startsWith("chip:"))) {
+      if (here.workloadOnly && !(ranks && isChipSpec(effectiveYaml))) {
         if (here.setModel) onBaseModel(here.setModel);
         const settings = { phase: here.setPhase, context: here.setContext, batch: here.setBatch, "parallelism.tp": here.setTp, "parallelism.pp": here.setPp };
         for (const [key, value] of Object.entries(settings)) if (value !== undefined) setOverride(`workload.${key}`, value);
@@ -581,7 +542,7 @@ export function App() {
         fieldOrigins: r.field_origins ?? {},
         branches: r.branch_alternatives ?? [],
         unmodeled: r.unmodeled_constraints ?? [],
-        sweepSpec: sweep ?? (r.view_intent === "evaluate" ? null : sweepSpec),
+        sweepSpec: sweep ?? (r.view_intent === "evaluate" ? null : doc.sweepSpec),
       });
       // A prompt that edits the open design is an edit: /reset still returns to what the tab opened with.
       if (!onOverview && designHwId(r.config_yaml) === designTab?.hwId) next.source = doc.source;
@@ -610,10 +571,7 @@ export function App() {
       openPreset(preset(c.id)!);
     } else if (c.type === "reset") {
       if (onOverview) resetCanvas();
-      else {
-        editDoc((d) => newDesignDoc(d.source, { sweepSpec: d.sweepSpec }));
-        toast(`${activeTab?.title}: edits cleared`);
-      }
+      else resetDesign();
     } else if (c.type === "sweep") {
       const target = onOverview ? preset(fChips[0]) : null;
       const hwId = target?.id ?? designHwId(effectiveYaml);
@@ -661,11 +619,16 @@ export function App() {
     }
   };
 
-  const togglePin = () => {
-    if (baseline) { setBaseline(null); toast("Baseline unpinned"); return; }
+  const toggleBaseline = () => {
+    if (baseline) { setBaseline(null); return; }
     if (!result) return;
-    setBaseline({ yaml: effectiveYaml, result });
-    toast("Pinned as baseline A — changes now show deltas");
+    setBaseline({ yaml: effectiveYaml, result, name: activeTab?.title ?? "baseline" });
+    toast(`Comparing to ${activeTab?.title}, as it is now`);
+  };
+
+  const resetDesign = () => {
+    editDoc((d) => newDesignDoc(d.source, { sweepSpec: d.sweepSpec }));
+    toast(`${activeTab?.title}: edits cleared`);
   };
 
   const share = async () => {
@@ -801,9 +764,21 @@ export function App() {
     const n = typeof v === "number" ? v : typeof v === "string" && v.trim() ? Number(v) : NaN;
     return Number.isFinite(n) ? n : null;
   };
-  const hardwareNote = useMemo(() => processNote(effectiveYaml), [effectiveYaml]);
   const iPhase = String(readPath(effectiveYaml, "workload.phase") ?? "decode");
   const onOverview = view === "compare";
+  // A chip spec sets nothing the strip does not, so a panel for it would be empty unless a sourced value was replaced.
+  // The panel stays while any design on screen has parameters, so that moving the focus never moves the panes.
+  const hasPanel = dockLayout.groups.some((g) => {
+    const shown = g.tabs.find((t) => t.id === g.activeTabId)?.doc;
+    return shown && (!isChipSpec(shown.baseYaml) || shown.overrides.some((o) => o.origin === "asserted"));
+  });
+  const sweepOver = (a: Assumption) => {
+    const values = sweepValuesFor(a);
+    if (!values.length) { toast(`No sweep range for ${a.label}`); return; }
+    editDoc((d) => ({ ...d, sweepSpec: { param: a.path, values } }));
+    setStageTab("sweep");
+    if (narrow) setRailOpen(false);
+  };
   const applyYaml = (yaml: string) => { editDoc((d) => ({ ...d, baseYaml: yaml, overrides: [], yamlDraft: null })); toast("Applied"); };
 
   const openPreset = (hw: HardwarePreset, sweep: SweepSpec = null) => {
@@ -816,7 +791,7 @@ export function App() {
       if (sweep) setStageTab("sweep");
       return;
     }
-    setStageTab((v) => (sweep ? "sweep" : v === "sweep" ? "bottleneck" : v));     // a fresh preset has no sweep to show
+    if (sweep) setStageTab("sweep");
     openDesign(newDesignDoc(presetYaml(hw, onOverview
       ? { model: fModel, phase: fPhase, context: fContext, batch: fBatch ?? 1 }
       : { model: baseModel || fModel, phase: iPhase, context: numAt("workload.context") ?? fContext, batch: numAt("workload.batch") ?? 1 }), { sweepSpec: sweep }));
@@ -833,8 +808,7 @@ export function App() {
         setSettings={setSettings}
       />
 
-      <CompareStrip
-        mode={onOverview ? "overview" : "design"}
+      <WorkloadStrip
         models={presets?.models ?? []}
         model={onOverview ? fModel : (baseModel || fModel)}
         onChangeModel={(m) => {
@@ -854,44 +828,37 @@ export function App() {
           pushCanvasSnapshot();
           setFContext(c);
         }}
-        batch={fBatch}
-        onClearBatch={() => { pushCanvasSnapshot(); setFBatch(null); }}
-        presets={presets?.hardware_presets ?? []}
-        activeChips={fChips}
-        onAddChip={(id) => {
+        batch={onOverview ? fBatch : (numAt("workload.batch") ?? 1)}
+        peak={onOverview}
+        onChangeBatch={(b) => {
+          if (!onOverview) { setOverride("workload.batch", b); return; }
           pushCanvasSnapshot();
-          setFChips((prev) => (prev.includes(id) ? prev : [...prev, id]));
+          setFBatch(b);
         }}
-        yMetric={yMetric}
-        onChangeYMetric={(id) => { pushCanvasSnapshot(); setYMetric(id); setFLens("performance"); }}
-        pinnedMetrics={pinnedMetrics}
-        customMetrics={customMetrics}
-        onPinMetric={(mid) => {
-          pushCanvasSnapshot();
-          setPinnedMetrics((prev) => (prev.includes(mid) ? prev : [...prev, mid]));
-        }}
-        onUnpinMetric={(mid) => {
-          pushCanvasSnapshot();
-          setPinnedMetrics((prev) => prev.filter((m) => m !== mid));
-        }}
-        onAddFormula={(m) => {
-          pushCanvasSnapshot();
-          setCustomMetrics((prev) => (prev.some((x) => x.id === m.id) ? prev : [...prev, m]));
-          setPinnedMetrics((prev) => (prev.includes(m.id) ? prev : [...prev, m.id]));
-          setYMetric(m.id);
-          setFLens("performance");
-        }}
-        canUndo={canvasHistory.length > 0}
-        onUndo={undoCanvas}
-        canReset={isCanvasModified}
-        onReset={resetCanvas}
         loading={onOverview ? frontierLoading : evaluating}
-        pinned={!!baseline}
-        canPin={!!result && result.feasible !== false && !evaluating}
-        onPin={togglePin}
-        onShare={() => void share()}
-        onCopyCli={() => void copyCli()}
-      />
+      >
+        {onOverview ? (canvasHistory.length > 0 || isCanvasModified) && (
+          <>
+            <Button variant="ghost" size="sm" onClick={undoCanvas} disabled={!canvasHistory.length}><Undo2 className="h-3 w-3" /> Undo</Button>
+            <Button variant="ghost" size="sm" onClick={resetCanvas} disabled={!isCanvasModified}><RotateCcw className="h-3 w-3" /> Reset</Button>
+          </>
+        ) : (
+          <>
+            {baseline ? (
+              <Button variant="active" size="sm" onClick={toggleBaseline} title="Stop comparing to this design" aria-label={`Stop comparing to ${baseline.name}`}>
+                <span className="max-w-[180px] truncate">vs {baseline.name}</span> <X className="h-3 w-3 shrink-0" />
+              </Button>
+            ) : (
+              <Button variant="ghost" size="sm" onClick={toggleBaseline} disabled={!result || result.feasible === false || evaluating} title="Compare every design you open, and every change you make, to this one">
+                <Pin className="h-3 w-3" /> <span className="max-sm:hidden">Set baseline</span>
+              </Button>
+            )}
+            <Button variant="ghost" size="sm" onClick={() => void share()} aria-label="Share" title="Copy a link to this design"><Link2 className="h-3 w-3" /> <span className="max-[1100px]:hidden">Share</span></Button>
+            <Button variant="ghost" size="sm" onClick={() => void copyCli()} aria-label="Copy CLI" title="Copy the command that reproduces this design"><Terminal className="h-3 w-3" /> <span className="max-[1100px]:hidden">Copy CLI</span></Button>
+            {isEdited(doc) && <Button variant="ghost" size="sm" onClick={resetDesign} title="Undo every change to this design"><RotateCcw className="h-3 w-3" /> Reset</Button>}
+          </>
+        )}
+      </WorkloadStrip>
       <LinearProgress active={compiling} />
 
       <main className="flex min-h-0 w-full flex-1 flex-col overflow-hidden">
@@ -909,7 +876,7 @@ export function App() {
                 groups: prev.groups.map((g) => (g.id === groupId ? { ...g, activeTabId: tab.id } : g)),
               }))}
             onOpenPreset={(hw) => openPreset(hw)}
-            renderGroupBody={(group: DockGroup, isActiveGroup: boolean) => {
+            renderGroupBody={(group: DockGroup) => {
               const gTab = group.tabs.find((t) => t.id === group.activeTabId) ?? group.tabs[0];
               if (!gTab || gTab.kind === "compare") {
                 return (
@@ -922,10 +889,16 @@ export function App() {
                     view={frontierView}
                     onView={(patch) => setFrontierView((v) => ({ ...v, ...(typeof patch === "function" ? patch(v) : patch) }))}
                     scrollRef={frontierScrollRef}
+                    slotsRef={frontierSlotsRef}
                     phase={fPhase}
-                    context={fContext}
                     batch={fBatch}
+                    presets={presets?.hardware_presets ?? []}
                     activeChips={fChips}
+                    nameOf={titleFor}
+                    onAddChip={(id) => {
+                      pushCanvasSnapshot();
+                      setFChips((prev) => (prev.includes(id) ? prev : [...prev, id]));
+                    }}
                     onRemoveChip={(id) => {
                       pushCanvasSnapshot();
                       setFChips((prev) => (prev.length > 1 ? prev.filter((c) => c !== id) : prev));
@@ -933,98 +906,112 @@ export function App() {
                     lens={fLens}
                     onChangeLens={setFLens}
                     yMetric={yMetric}
+                    onChangeYMetric={(id) => { pushCanvasSnapshot(); setYMetric(id); }}
                     pinnedMetrics={pinnedMetrics}
                     customMetrics={customMetrics}
+                    onPinMetric={(mid) => {
+                      pushCanvasSnapshot();
+                      setPinnedMetrics((prev) => (prev.includes(mid) ? prev : [...prev, mid]));
+                    }}
                     onUnpinMetric={(mid) => {
                       pushCanvasSnapshot();
                       setPinnedMetrics((prev) => prev.filter((m) => m !== mid));
+                    }}
+                    onAddFormula={(m, use) => {
+                      pushCanvasSnapshot();
+                      setCustomMetrics((prev) => (prev.some((x) => x.id === m.id) ? prev : [...prev, m]));
+                      if (use === "plot") setYMetric(m.id);
+                      else setPinnedMetrics((prev) => (prev.includes(m.id) ? prev : [...prev, m.id]));
                     }}
                     onInspectChip={inspectFrontierChip}
                   />
                 );
               }
 
-              if (!isActiveGroup) {
-                return (
-                  <SecondaryDesignPane
-                    key={gTab.id}
-                    tab={gTab}
-                    hosted={!!health?.hosted}
-                    hotspotAvailable={!!health?.backends?.hotspot}
-                    onYamlDraft={(yamlDraft) => editDoc((d) => ({ ...d, yamlDraft }), gTab.id)}
-                    onFocusPane={() => setDockLayout((prev) => ({ ...prev, activeGroupId: group.id }))}
-                    toast={toast}
-                  />
-                );
-              }
-
+              const doc = gTab.doc!;
+              const live = gTab.id === designTab?.id;
               return (
-                <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden narrow:overflow-y-auto">
-                  <BranchStrip alts={branches} onSwitch={switchBranch} />
-                  {hardwareNote && <InfoBanner>{hardwareNote}</InfoBanner>}
-                  {result && result.feasible === false && (
-                    <RefusalBanner
-                      reason={result.refusal_reason ?? "This configuration cannot be built as specified."}
-                      fixes={result.feasibility_fixes ?? []}
-                      onFix={applyFix}
-                    />
-                  )}
-                  {unmodeled.length > 0 && <UnmodeledBanner items={unmodeled} onFix={applyFix} />}
-                  {evalError && <ErrorBanner message={evalError} onRetry={() => setEvalNonce((n) => n + 1)} />}
+                <DesignPane
+                  doc={doc}
+                  data={live ? inFocus : null}
+                  sweeping={stageTab === "sweep"}
+                  baselineYaml={baseline?.yaml ?? null}
+                >
+                  {(d, yaml) => {
+                    const note = processNote(yaml);
+                    return (
+                      <>
+                        <BranchStrip alts={doc.branches} onSwitch={switchBranch} />
+                        {note && <InfoBanner>{note}</InfoBanner>}
+                        {d.result?.feasible === false && (
+                          <RefusalBanner
+                            reason={d.result.refusal_reason ?? "This configuration cannot be built as specified."}
+                            fixes={d.result.feasibility_fixes ?? []}
+                            onFix={applyFix}
+                          />
+                        )}
+                        {doc.unmodeled.length > 0 && <UnmodeledBanner items={doc.unmodeled} onFix={applyFix} />}
+                        {d.error && <ErrorBanner message={d.error} onRetry={() => setEvalNonce((n) => n + 1)} />}
 
-                  <MetricsStrip
-                    result={result}
-                    base={baseline?.result.headline ?? null}
-                    evaluating={evaluating}
-                    failed={evalError !== null}
-                    hotspotAvailable={!!health?.backends?.hotspot}
-                    onVerify={() => { setStageTab("thermal"); if (health?.backends?.hotspot) void runVerify(); }}
-                    verifying={!!verifying}
-                    verifyNote={verifying?.message ?? verifyNote}
-                  />
+                        <MetricsStrip
+                          result={d.result}
+                          base={baseline?.result.headline ?? null}
+                          baseName={baseline?.name}
+                          evaluating={d.evaluating}
+                          failed={d.error !== null}
+                          hotspotAvailable={!!health?.backends?.hotspot}
+                          onVerify={() => { setStageTab("thermal"); if (health?.backends?.hotspot) void runVerify(); }}
+                          verifying={live && !!verifying}
+                          verifyNote={live ? verifying?.message ?? verifyNote : null}
+                        />
 
-                  <div
-                    ref={stageRef}
-                    className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden transition-opacity duration-150 narrow:flex-none narrow:overflow-visible"
-                    style={{ opacity: evaluating && result ? 0.6 : 1 }}
-                    aria-busy={evaluating || undefined}
-                  >
-                    <PrimaryStage
-                      tab={stageTab}
-                      setTab={setStageTab}
-                      result={result}
-                      evaluating={evaluating}
-                      failed={evalError !== null}
-                      hardwareLabel={gTab.title}
-                      sweep={sweepRes}
-                      sweepLoading={sweepLoading}
-                      sweepError={sweepError}
-                      selectedSegment={segment}
-                      onSelectSegment={setSegment}
-                      effectiveYaml={effectiveYaml}
-                      yamlDraft={doc.yamlDraft}
-                      onYamlDraft={(yamlDraft) => editDoc((d) => ({ ...d, yamlDraft }))}
-                      onApplyYaml={applyYaml}
-                      onAssert={(path, v, src) => setOverride(path, v, "asserted", src)}
-                      extraction={extraction}
-                      onAttach={() => setAttachOpen(true)}
-                      onSavePreset={savePreset}
-                      onTryHardware={tryHardware}
-                      hosted={!!health?.hosted}
-                      hotspotAvailable={!!health?.backends?.hotspot}
-                      verifying={!!verifying}
-                      verifyNote={verifying?.message ?? verifyNote}
-                      onVerify={() => void runVerify()}
-                      toast={toast}
-                    />
-                  </div>
-                </div>
+                        <div
+                          className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden transition-opacity duration-150 narrow:flex-none narrow:overflow-visible"
+                          style={{ opacity: d.evaluating && d.result ? 0.6 : 1 }}
+                          aria-busy={d.evaluating || undefined}
+                        >
+                          <PrimaryStage
+                            tab={stageTab}
+                            setTab={setStageTab}
+                            result={d.result}
+                            evaluating={d.evaluating}
+                            failed={d.error !== null}
+                            hardwareLabel={gTab.title}
+                            sweep={d.sweep}
+                            sweepLoading={d.sweepLoading}
+                            sweepError={d.sweepError}
+                            sweepParam={d.sweepParam}
+                            onSweep={sweepOver}
+                            baselineName={baseline?.name}
+                            selectedSegment={live ? segment : null}
+                            onSelectSegment={setSegment}
+                            effectiveYaml={yaml}
+                            yamlDraft={doc.yamlDraft}
+                            onYamlDraft={(yamlDraft) => editDoc((x) => ({ ...x, yamlDraft }), gTab.id)}
+                            onApplyYaml={applyYaml}
+                            onAssert={(path, v, src) => setOverride(path, v, "asserted", src)}
+                            extraction={extraction}
+                            onAttach={() => setAttachOpen(true)}
+                            onSavePreset={savePreset}
+                            onTryHardware={tryHardware}
+                            hosted={!!health?.hosted}
+                            hotspotAvailable={!!health?.backends?.hotspot}
+                            verifying={live && !!verifying}
+                            verifyNote={live ? verifying?.message ?? verifyNote : null}
+                            onVerify={() => void runVerify()}
+                            toast={toast}
+                          />
+                        </div>
+                      </>
+                    );
+                  }}
+                </DesignPane>
               );
             }}
           />
 
           {/* Workspace-level full-height resizable & collapsible Parameters inspector (tracks focused design tab) */}
-          {view === "single" && (
+          {hasPanel && (
             railOpen ? (
               <>
                 {narrow ? (
@@ -1047,7 +1034,8 @@ export function App() {
                   onKeyDown={(e) => { if (narrow && e.key === "Escape") setRailOpen(false); }}
                 >
                   <ControlsCard
-                    designTitle={activeTab?.title}
+                    designTitle={designTab?.title}
+                    fixedHardware={isChipSpec(effectiveYaml)}
                     onCollapse={() => setRailOpen(false)}
                     overrides={overrides}
                     onRemoveOverride={removeOverride}
@@ -1059,13 +1047,7 @@ export function App() {
                     evaluating={evaluating}
                     failed={evalError !== null}
                     onEdit={(path, v) => setOverride(path, v, "clicked")}
-                    onSweep={(a) => {
-                      const values = sweepValuesFor(a);
-                      if (!values.length) { toast(`No sweep range for ${a.label}`); return; }
-                      editDoc((d) => ({ ...d, sweepSpec: { param: a.path, values } }));
-                      setStageTab("sweep");
-                      if (narrow) setRailOpen(false);
-                    }}
+                    onSweep={sweepOver}
                     speculative={designHwId(effectiveYaml) === "fabric_speculative"}
                     toast={toast}
                     onAssert={(path, v, src) => { setOverride(path, v, "asserted", src); toast(`Asserted ${path}`); }}

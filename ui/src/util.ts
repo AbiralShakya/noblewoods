@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import type { Category } from "./types";
 
 export const CATEGORY_COLOR: Record<string, string> = {
@@ -14,22 +14,32 @@ export function catColor(cat?: Category): string {
   return CATEGORY_COLOR[(cat ?? "other").toLowerCase()] ?? CATEGORY_COLOR.other;
 }
 
-export function useElementWidth<T extends HTMLElement>() {
-  const ref = useRef<T | null>(null);
-  const [width, setWidth] = useState(640);
-  useEffect(() => {
-    const el = ref.current;
+export interface Size { width: number; height: number }
+
+/** Content size of the element the returned ref is on, measured before paint and kept current as it is resized. */
+export function useElementSize<T extends HTMLElement>(initial: Size) {
+  const [el, setEl] = useState<T | null>(null);
+  const [size, setSize] = useState(initial);
+  useLayoutEffect(() => {
     if (!el) return;
-    const ro = new ResizeObserver((entries) => {
-      for (const e of entries) {
-        if (e.contentRect.width > 0) setWidth(Math.round(e.contentRect.width));
-      }
-    });
+    // A hidden element measures 0; the last real size is the better guess for when it is shown again.
+    const measure = () => {
+      const s = getComputedStyle(el);
+      const width = Math.round(el.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight));
+      const height = Math.round(el.clientHeight - parseFloat(s.paddingTop) - parseFloat(s.paddingBottom));
+      if (width > 0) setSize((cur) => (cur.width === width && cur.height === height ? cur : { width, height }));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
     ro.observe(el);
-    if (el.clientWidth > 0) setWidth(el.clientWidth);
     return () => ro.disconnect();
-  }, []);
-  return [ref, width] as const;
+  }, [el]);
+  return [setEl, size] as const;
+}
+
+export function useElementWidth<T extends HTMLElement>() {
+  const [ref, size] = useElementSize<T>({ width: 640, height: 0 });
+  return [ref, size.width] as const;
 }
 
 export function useMediaQuery(query: string): boolean {

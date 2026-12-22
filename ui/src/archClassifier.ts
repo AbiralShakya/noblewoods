@@ -176,8 +176,19 @@ function analyzeMemory(memRows: Array<Record<string, unknown>>): MemoryAnalysis 
   return { hasHbm, hbmTech, hasGddr, gddrTech, hasBondedDram, hasSram3d, hasOffDie, hasLpddr, hasDdr5, hasPcie };
 }
 
+/** A memory technology as engineers write it: "hbm3_12high" is HBM3 12-high, "lpddr5_6400_x16" is LPDDR5-6400. */
+export function memoryName(tech: string): string {
+  return tech.toLowerCase()
+    .replace(/_(declared|jedec|subchannel|x\d+|\d+gi?b)(?![a-z0-9])/g, "")
+    .replace(/(ddr\d\w?)_(\d{4,})/, "$1-$2")
+    .replace(/_(\d+)high/, " $1-high")
+    .replace(/_/g, " ")
+    .replace(/[a-z]*(?:hbm|ddr|ram)(?![a-z])/g, (name) => name.toUpperCase())
+    .replace(/(DDR\d)x/, "$1X");
+}
+
 function formatHbmLabel(hbmTech: string, hasSram3d: boolean): string {
-  const upper = hbmTech.replace(/_/g, " ").toUpperCase().replace(/\d+HIGH/, "").trim();
+  const upper = hbmTech.replace(/_/g, " ").toUpperCase().replace(/\d+HIGH|DECLARED/, "").trim();
   const tech = upper || "HBM";
   const label = `2.5D INTERPOSER · ${tech} STACKS`;
   return hasSram3d ? `${label} + 3D SRAM CACHE` : label;
@@ -350,7 +361,7 @@ export function archClassFromName(id: string, name: string): ArchClass {
   const s = `${id} ${name}`.toLowerCase();
   if (s.includes("wafer") || s.includes("wse")) return "wafer";
   if (s.includes("direct") || s.includes("bonded")) return "dram3d";
-  if (s.includes("sram_mesh") || s.includes("sram mesh")) return "sram_die";
+  if (s.includes("sram_mesh") || s.includes("sram mesh") || s.includes("groq")) return "sram_die";
   if (s.includes("tenstorrent") || s.includes("wormhole") || s.includes("blackhole") || s.includes("gddr")) return "gddr_board";
   if (s.includes("ddr5") || s.includes("ddr4") || s.includes("pcie")) return "pcie_ddr5";
   if (s.includes("lpddr") || s.includes("edge")) return "lpddr_board";
@@ -368,6 +379,12 @@ function tierLocation(row: MemoryRow): string | null {
   return typeof row.location === "string" && row.location ? row.location.toLowerCase() : null;
 }
 
+/** Whether a memory level is on the compute die, by its stated placement or else by its name. */
+export function isOnDieTier(row: MemoryRow): boolean {
+  const loc = tierLocation(row);
+  return loc != null ? loc === "on_die" : ON_DIE_TIER_NAME.test(row.tier.toLowerCase());
+}
+
 /**
  * The memory tiers the 3D callouts describe: the largest tier off the compute die (the HBM / DRAM stacks) and the
  * largest on-die SRAM tier. Uses each tier's stated placement (`location`) and falls back to the tier name only
@@ -377,12 +394,8 @@ export function pickCalloutTiers(rows: MemoryRow[] | null | undefined): { offDie
   const usable = (rows ?? []).filter(
     (r) => r && typeof r.tier === "string" && r.tier.toLowerCase() !== "unavailable" && r.class !== "registers",
   );
-  const isOnDie = (r: MemoryRow) => {
-    const loc = tierLocation(r);
-    return loc != null ? loc === "on_die" : ON_DIE_TIER_NAME.test(r.tier.toLowerCase());
-  };
   const byCapacity = (a: MemoryRow, b: MemoryRow) => (b.capacity_gb ?? 0) - (a.capacity_gb ?? 0);
-  const offDie = usable.filter((r) => !isOnDie(r)).sort(byCapacity)[0];
-  const onDie = usable.find((r) => r.tier.toLowerCase().includes("sram")) ?? usable.filter(isOnDie).sort(byCapacity)[0];
+  const offDie = usable.filter((r) => !isOnDieTier(r)).sort(byCapacity)[0];
+  const onDie = usable.find((r) => r.tier.toLowerCase().includes("sram")) ?? usable.filter(isOnDieTier).sort(byCapacity)[0];
   return { offDie, onDie };
 }
