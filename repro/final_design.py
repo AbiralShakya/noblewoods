@@ -79,9 +79,9 @@ pc._design = _design
 def run(batch):
     t = time.time()
     row = pc.evaluate_point(str(REPO / "examples/design/packaging/interposer_25d.yaml"), "decode", "shared", None, batch)
-    return {"batch": batch, "feasible": row.get("feasible"), "tokens_per_s": row.get("tokens_per_s"),
-            "energy_j_per_token": row.get("energy_j_per_token"), "error": row.get("error"), "wall_s": time.time() - t,
-            "vlsr": vlsr.__file__}
+    return {"batch": batch, "contraction_mapper": row.get("contraction_mapper"), "feasible": row.get("feasible"),
+            "tokens_per_s": row.get("tokens_per_s"), "energy_j_per_token": row.get("energy_j_per_token"),
+            "error": row.get("error"), "wall_s": time.time() - t, "vlsr": vlsr.__file__}
 
 if __name__ == "__main__":
     out = Path(sys.argv[1]); batches = [int(x) for x in sys.argv[2:]] or [1, 16]

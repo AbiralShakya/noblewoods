@@ -7,6 +7,7 @@ import json
 
 import pytest
 
+from vlsr.backends import hotspot
 from vlsr.clock_domains import ASYNC_FIFO, COMPONENT_PREFIX, CONTROL, HANDSHAKE, bridge_component, handoffs
 from vlsr.evaluate import evaluate
 from vlsr.ir import Access, Op, Tensor, Workload
@@ -878,6 +879,7 @@ def test_compiled_hardware_rejects_a_stale_handoff_word_size():
     assert next(iter(hardware_from_dict(raw).meta["_clock_bridges"].values())).word_bytes == 8
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
 def test_carrier_handoff_power_stays_in_the_package(compact_package_mesh):
     from math import fsum
 
@@ -1035,6 +1037,7 @@ def test_carrier_handoff_power_stays_in_the_package(compact_package_mesh):
         enabled[1] + fsum(leakage_delta.values()) + repriced_w[1][logic] - repriced_w[0][logic], rel=1e-9, abs=0)
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
 def test_hotspot_kernel_cap_keeps_hbm_and_bond_clocks(compact_package_mesh):
     from math import isclose
 
@@ -1085,6 +1088,7 @@ def test_hotspot_kernel_cap_keeps_hbm_and_bond_clocks(compact_package_mesh):
     assert replay.system_energy_j == pytest.approx(capped.system_energy_j)
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
 def test_growing_decode_bounds_bank_and_fifo_clock_heat_at_ambient(compact_package_mesh, monkeypatch):
     from types import SimpleNamespace
 

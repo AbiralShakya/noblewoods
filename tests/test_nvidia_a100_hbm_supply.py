@@ -37,8 +37,9 @@ def test_installed_hbm_supply():
     assert (estimate["kind"], estimate["estimate"]) == ("derived", True)
     assert estimate["inputs"][0].startswith("Engineering estimate")
     assert "HC2020.SamsungFoundry" in estimate["source"]
-    # The measured HBM latency already includes the PHY strobe skew, so the routed PHY adds no separate delay.
-    assert phy.latency_ns == 0 and fields["links.hbm_phy.latency_ns"]["estimate"] is True
+    # The PHY delay is the JESD235C strobe skew. Writes take it; the measured HBM read latency already contains
+    # it (latency_scope.read lists data_path), so a read is not charged it a second time.
+    assert phy.latency_ns == 3.5 and fields["links.hbm_phy.latency_ns"]["estimate"] is True
     assert "JESD235C p.108 Table 67" in phy.source
     assert hbm.controller_pipeline["device_burst_latency_included"] is True
     # The crossbar is inside the measured SM load latencies and the L2 coefficient, so its estimates add no

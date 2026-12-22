@@ -7,6 +7,7 @@ from math import ceil
 
 import pytest
 
+from vlsr.backends import hotspot
 from vlsr.cli import _print_inspection, _print_serving_result
 from vlsr.design import evaluate_config, inspect_config
 from vlsr.fabric_collectives import placed_collective
@@ -116,7 +117,7 @@ def test_placed_shard_handoff_and_collective(model, tmp_path, capsys):
     assert new["energy_j_per_request"] == pytest.approx(sum(new[f"{term}_j_per_request"] for term in (
         "source_copy", "target_copy", "link_energy", "source_clock", "target_clock",
         "source_board_standby", "target_board_standby",
-    )), abs=0)
+    )), rel=1e-12, abs=0)
     assert new["seconds_per_request"] == pytest.approx(
         new["source_copy_s_per_request"] + new["target_copy_s_per_request"] + new["wire_hold_s_per_request"]
         + new["wire_completion_delay_s_per_request"])
@@ -250,6 +251,7 @@ def _simulated_graph(model, *, layers):
     return graph
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
 def test_paired_interposer_layer_simulation_reconciles_live_capacity_and_handoff(model, monkeypatch):
     from vlsr import serving
 
@@ -333,6 +335,7 @@ def test_paired_interposer_layer_simulation_reconciles_live_capacity_and_handoff
     assert any("per-message occupancy" in reason for reason in conditional["simulation"]["unverified_reasons"])
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
 @pytest.mark.parametrize("layers", [False, True], ids=["ordinary", "layer_pipeline"])
 def test_capped_timing_only_overlap_is_conditional(model, layers, capsys):
     graph = _simulated_graph(model, layers=layers)

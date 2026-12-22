@@ -18,6 +18,7 @@ FAST = str(ROOT / "examples/chips/nw45_final_fast.yaml")
 def without_accelforge(monkeypatch):
     available = mapper_base.is_available
     monkeypatch.setattr(mapper_base, "is_available", lambda name: name != "accelforge" and available(name))
+    monkeypatch.setattr("vlsr.mappers.accelforge.accelforge_available", lambda: False)  # the doctor asks it directly
 
 
 def _naming(tmp_path, **stated):

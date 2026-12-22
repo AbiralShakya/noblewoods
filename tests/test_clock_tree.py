@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from vlsr.backends import hotspot
 from vlsr.derivations import clock_tree as ct
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -402,6 +403,7 @@ def check_thermal_ratios(thermal, internal_curve, logic_split, idle_fraction):
     return arm, clock_ratios
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
 def test_charged_tree_adds_exactly_its_power_for_the_step(tmp_path, hotspot_default):
     # The subject is the tree heat in the placed HotSpot solve and its leakage feedback.
     from io import StringIO

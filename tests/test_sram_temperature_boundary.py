@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from vlsr.backends import openram
+from vlsr.backends import hotspot, openram
 from vlsr.cli import main
 from vlsr.ir import Access, Op, Tensor, Workload
 from vlsr.run import save_workload
@@ -83,6 +83,7 @@ def design(tmp_path):
     }, failed
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
 @pytest.mark.parametrize("ambient, policy, serving", [(30, "reject", False), (51, "throttle", False),
                                                      (51, "ignore", True)])
 def test_design_reports_sram_boundary_from_hotspot(design, ambient, policy, serving,
@@ -208,6 +209,7 @@ def test_extracted_sram_requires_live_resistance_and_coupling():
         verify_active_paths(deck.replace("rbr br br_cell 17", "rbr br br_cell 0"), top, probes, 1)
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
 def test_native_sram_runtime_uses_measured_layout_service_and_temperature_gap(
         design, compact_package_mesh, tmp_path, capsys, monkeypatch):
     from vlsr import design as design_module, packaging_compare
