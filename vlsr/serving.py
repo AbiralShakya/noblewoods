@@ -21,7 +21,7 @@ from vlsr.fabric import (_keys, _layout_edges, _link, _port_rate, _sku, attachme
                               attachment_shoreline_mm, catalog, interposer_budget, layout_default, with_network_energy)
 from vlsr.hardware_coverage import active_constraints, energy_value, nullable_sum, scale
 from vlsr.hardware_provenance import described_hardware
-from vlsr.ir import Access, CallShape, Tensor, format_bytes
+from vlsr.ir import Access, CallShape, Tensor, format_bytes, renamed_spans
 from vlsr.link_endpoint import propagation_velocity
 from vlsr.mappers.base import CapacityError, EvaluationError, LevelTraffic, level_capacity, link_path, transfer_times
 from vlsr.physical_floor import (boundary_credit, boundary_resources, directed_transfer_resource,
@@ -2242,7 +2242,8 @@ def _spec_buffers(calls, proposal, verification):
         resident = replace(logits, name=f"transport.distribution.{index}", transient=False, scratch=False)
         ops = [
             replace(op, accesses=tuple(replace(access, tensor=resident) if access.tensor == logits else access
-                                      for access in op.accesses))
+                                      for access in op.accesses),
+                    ordered_spans=renamed_spans(op, {logits.name: resident.name}))
             for op in workload.ops
         ]
         staged_calls.append(replace(workload, ops=ops, meta={**workload.meta,

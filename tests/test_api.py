@@ -50,5 +50,5 @@ def test_bad_inputs_fail_before_simulating(tmp_path):
 
 
 def test_unsupported_point_is_an_answer_not_a_crash():
-    c = nw.run(str(MODEL), "nvidia_h100_sxm", batch=1, context=128)
+    c = nw.run(str(MODEL), "google_tpu_v5e", batch=1, context=128)
     assert not c.feasible and c.infeasible and "infeasible" in str(c)

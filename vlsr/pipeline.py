@@ -10,7 +10,7 @@ import sys
 from typing import Any, Dict, Mapping, Optional, Sequence, Tuple
 
 from vlsr.evaluate import Report, workload_chips
-from vlsr.ir import Access, Parallelism, Scenario, Tensor, Workload, format_bytes
+from vlsr.ir import Access, Parallelism, Scenario, Tensor, Workload, format_bytes, renamed_spans
 from vlsr.mappers import EvaluationError
 from vlsr.run import ModelSource, run_point
 from vlsr.spec import HardwareSpec
@@ -94,6 +94,7 @@ def compose_pipeline(stages: Sequence[Tuple[str, Workload]]) -> Workload:
                 vector_acc.append(replace(access, tensor=tensor))
             origins[call_names[op_index]] = workload.operation_origins.get(op.name, op.name)
             ops.append(replace(op, name=call_names[op_index], accesses=acc, deps=deps,
+                               ordered_spans=renamed_spans(op, tensor_map),
                                vector_extra_accesses=tuple(vector_acc),
                                fusion_group=f"{prefix}.{op.fusion_group}" if op.fusion_group else None))
         previous_stage_sinks = tuple(name for name in call_names if name not in depended_on)
@@ -243,7 +244,8 @@ def _proposal_outputs(workload, index):
         # directly. The round needs its result in addressable storage.
         if token is None and op.projection_epilogue == "row_sample":
             accesses += (Access(candidate, write_bytes=candidate.bytes),)
-        ops.append(replace(op, accesses=accesses))
+        ops.append(replace(op, accesses=accesses, ordered_spans=renamed_spans(
+            op, {name: tensor.name for name, tensor in outputs.items()})))
     retained = {outputs.get(name, tensors[name]).name for name in workload.retained_activations()}
     retained.update((outputs[scores.name].name, candidate.name))
     aliases = {physical.name: original for original, physical in outputs.items()}

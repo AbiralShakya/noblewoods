@@ -24,7 +24,7 @@ Rules
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 import math
 from typing import Dict, Iterable, List, Literal, Mapping, Optional, Tuple
 
@@ -160,6 +160,11 @@ def ordered_spans(raw):
         return tuple(AddressSpan(**row) for row in raw)
     except TypeError as error:
         raise ValueError(f"ordered_spans: {error}") from error
+
+
+def renamed_spans(op, names):
+    """The op's declared addresses after its tensors take the ``names`` they map to."""
+    return tuple(replace(span, tensor=names.get(span.tensor, span.tensor)) for span in op.ordered_spans)
 
 
 @dataclass(frozen=True)

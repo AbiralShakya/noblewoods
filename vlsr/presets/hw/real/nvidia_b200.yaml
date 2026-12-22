@@ -213,7 +213,7 @@ compute:
     vector_rates: {fma: 128, add: 128, mul: 128, compare: 128, convert: 16, reduce: 128, rotate: 64, "fma:fp16": 128, "fma:bf16": 128, "add:fp16": 128, "add:bf16": 128, "mul:fp16": 128, "mul:bf16": 128, "compare:fp16": 256, "compare:bf16": 256, int_add: 128, int_sub: 128, int_compare: 128, int_min: 128, int_max: 128, int_and: 64, int_shift_left: 64, int_mul: 64, int_to_float: 64}
     executes: [vector, gather]
     energy_pj_per_flop: 10.418394719999998
-    energy_pj_per_vector_op: {compare: 20.836789439999997, convert: 166.69431551999998, rotate: 41.67357887999999}
+    energy_pj_per_vector_op: {compare: 20.836789439999997, convert: 166.69431551999998, rotate: 41.67357887999999, int_add: 20.836789439999997, int_sub: 20.836789439999997, int_compare: 20.836789439999997, int_min: 20.836789439999997, int_max: 20.836789439999997, int_and: 41.67357887999999, int_shift_left: 41.67357887999999, int_mul: 41.67357887999999, int_to_float: 41.67357887999999}
     evidence:
       energy_pj_per_flop:
         kind: derived
@@ -246,6 +246,14 @@ compute:
         inputs: *simd_op_inputs
         formula: "R = (75e12 / 2) / 2 = 18.75e12 results/s. 1e12 pJ/J * 781.37960400 W / R = 41.6735788800 pJ/result."
         scope: "Estimated compute share of the module envelope (781.37960 W, split as for energy_pj_per_flop) for one FP32 multiply plus one FMA per rotation result with register operands."
+      energy_pj_per_vector_op.int_*:
+        kind: derived
+        estimate: true
+        inputs:
+          - "NVIDIA Blackwell datasheet p.8, HGX B200 column: 1000 W and 75 TFLOP/s FP32 (https://dam-cdn.nvd.orangelogic.com/AssetLink/y441155802qub41q118b2852i557jem5.pdf#page=8)."
+          - "NVIDIA CUDA Best Practices Guide §12.1.1 Table 5, CC 10.0, results per SM per clock: 128 for 32-bit integer add, subtract, compare, minimum and maximum, 64 for shift, bitwise AND, multiply and int32 to FP32 (this unit's vector_rates)."
+        formula: "R = (75e12 / 2) * (128 / 128) = 37.5e12 results/s: 1e12 pJ/J * 781.37960400 W / R = 20.8367894400 pJ/result. R = (75e12 / 2) * (64 / 128) = 18.75e12 results/s: 41.6735788800 pJ/result."
+        scope: "Estimated compute share of the module envelope (781.37960 W, split as for energy_pj_per_flop) at each 32-bit integer class's peak rate, the basis of the floating-point classes. Integer power was not measured."
     launch_overhead_us: null   # REQUIRED-UNKNOWN: NVIDIA publishes no B200 kernel-launch overhead
     source: "S13 §12.1.1 Table 5 (CUDA C++ Best Practices Guide 13.5, compute capability 10.0); S6 (SM count)"
     assumptions:

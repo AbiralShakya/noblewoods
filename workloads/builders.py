@@ -90,7 +90,7 @@ import warnings
 from dataclasses import dataclass, field, replace
 from typing import Any, Dict, Iterable, List, Literal, Mapping, Optional, Sequence, Tuple
 
-from vlsr.ir import FORMAT_BITS, Access, Op, RotaryTable, Scenario, SoftmaxReduction, Tensor, VectorAccess, Workload
+from vlsr.ir import FORMAT_BITS, Access, AddressSpan, Op, RotaryTable, Scenario, SoftmaxReduction, Tensor, VectorAccess, Workload
 from workloads.expert_routing import Law, PROBS, FIELD as ROUTING_FIELD, inclusion, layer_map, peak_bounds, routing_options
 from workloads.hf import (_QKV, AttentionSpec, CompressedAttentionSpec, KimiDeltaAttentionSpec, LatentAttentionSpec,
                           LayerSpec, LinearAttentionSpec, Mamba2Spec, ManifoldHyperConnectionSpec, MLPSpec, ModelConfig,
@@ -650,9 +650,11 @@ class _Builder:
 
 
     def gather(self, nm: str, rows: float, row_bytes: float, *, src: Sequence[Tuple[Tensor, float]],
-               outs: Iterable[Tuple[Tensor, float]] = (), fusion: Optional[str] = None) -> Op:
+               outs: Iterable[Tuple[Tensor, float]] = (), fusion: Optional[str] = None,
+               spans: Tuple[AddressSpan, ...] = ()) -> Op:
+        """``spans`` states the row addresses of a gather whose rows are not data-dependent."""
         accesses = [Access(t, read_bytes=b) for t, b in src] + [Access(t, write_bytes=b) for t, b in outs]
-        return self._emit(kind="gather", name=self.name(nm), flops=0.0,
+        return self._emit(kind="gather", ordered_spans=spans, name=self.name(nm), flops=0.0,
                           gather_rows=float(rows), gather_row_bytes=float(row_bytes), accesses=tuple(accesses),
                           fusion_group=fusion, compute_fmt=self.c.vector_fmt)
 

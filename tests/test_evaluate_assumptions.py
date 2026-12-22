@@ -248,33 +248,30 @@ class TestYamlKeyAssumptions(unittest.TestCase):
 
 
 class TestDatasheetPresets(unittest.TestCase):
-    def test_h100_needs_its_unpublished_staging_reservation(self):
-        with self.assertRaisesRegex(EvaluationError, "memory.hbm.staging_buffer_bytes.l2"):
+    def test_h100_needs_its_unpublished_2048_byte_row_intake(self):
+        with self.assertRaisesRegex(EvaluationError, "2048-byte row; missing.*indexed_consumer_intake"):
             evaluate(load_preset("nvidia_h100_sxm"), tiny_decoder(layers=1), mapper="analytic")
 
     def test_h100_static_power_and_launch_overhead(self):
-        # NVIDIA publishes no indexed HBM service, so the decoder runs without its embedding gather.
+        # The delivered intake of 2,048-byte rows is undisclosed, so the decoder runs without its embedding gather.
         r = evaluate(h100_test_hw(), without_gathers(tiny_decoder(layers=2)), mapper="analytic")
         self.assertGreater(r.energy_by_component["static"], 0.0)   # the measured module idle, charged once
-        self.assertNotIn("compute.tensor_core.leakage_w", r.board_power_constraint["missing"])
         self.assertGreater(r.launch_overhead_s, 0.0)
         self.assertFalse(r.thermal_checked)
         self.assertEqual(r.thermal_constraint["status"], "unchecked")
         self.assertIn("thermal.max_w_per_mm2", r.thermal_constraint["missing"])
-        self.assertEqual(r.board_power_constraint["status"], "unchecked")
-        self.assertIn("memory.rf.energy_pj_per_bit", r.board_power_constraint["missing"])
         self.assertTrue(any(e.startswith("minimum kernel time") for e in r.excludes))
         self.assertTrue(any(e.startswith("software stack") for e in r.excludes))
         self.assertTrue(r.options["include_latency"])
         self.assertEqual(r.memory_completion["status"], "incomplete")
-        # The 700 W module limit is kept but not applied while register-file energy is unpublished.
-        self.assertIsNone(r.power_limit_w)
-        self.assertEqual(r.board_power_constraint["limit_w_per_rank"], 700)
+        # Register-file energy is inside the compute coefficients and the measured module idle covers the HBM PHY
+        # lane standby, so the board power check has no gap and the 700 W module limit applies.
+        self.assertIsNone(r.board_power_constraint)
+        self.assertEqual(r.power_limit_w, 700)
+        self.assertLessEqual(r.power_w, 700)
         paths = {a["path"] for a in r.assumptions_used}
         self.assertIn("compute.tensor_core.launch_overhead_us", paths)
         self.assertFalse(any("launch" in w for w in r.warnings))
-        # The measured module idle covers the HBM PHY lane standby, so it is not a gap in the board power check.
-        self.assertNotIn("links.hbm_phy.leakage_w_per_lane", r.board_power_constraint["missing"])
         # The module idle is a labelled estimate used by the run.
         self.assertIn("package.static_power_w", paths)
         g = evaluate(h100_test_hw(), without_gathers(tiny_decoder(layers=2)), mapper="analytic", launch_mode="graph",

@@ -3,7 +3,7 @@
 import math
 import struct
 
-from vlsr.ir import Access, FORMAT_BITS, VectorAccess
+from vlsr.ir import Access, AddressSpan, FORMAT_BITS, VectorAccess
 
 
 def _positive_fp32(value, name):
@@ -124,19 +124,23 @@ def stream_logits(b, local, rows, vocab):
                          implementation=implementation, **accesses)
 
             payload = rows * count * element
+            # A slice of the row-major head: one segment per row, at a known offset and stride.
+            segments = (AddressSpan(local.name, int(offset * element), int(count * element), "read",
+                                    int(rows), int(shard * element)),)
             if tp > 1:
                 # A partial shard-column slice of a row-major multirow head
                 # is strided. Pack its row segments directly into the sending
                 # rank's block of the receive tile (in-place all-gather).
                 if rows > 1 and count < shard:
                     b.gather(f"{label}.pack", rows, count * element, src=[(local, payload)],
-                             outs=[(tile, payload)])
+                             outs=[(tile, payload)], spans=segments)
                     endpoints = (Access(tile, read_bytes=payload, write_bytes=received - payload),)
                 else:
                     endpoints = (Access(local, read_bytes=payload), Access(tile, write_bytes=received))
                 b.collective(f"{label}.allgather", "all_gather", received, tp, "tp", accesses=endpoints)
             else:
-                b.gather(f"{label}.load", rows, count * element, src=[(local, received)], outs=[(tile, received)])
+                b.gather(f"{label}.load", rows, count * element, src=[(local, received)], outs=[(tile, received)],
+                         spans=segments)
 
             def counts(steps, n):
                 return {op: steps.count(op) * n for op in dict.fromkeys(steps)}
