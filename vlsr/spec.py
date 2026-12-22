@@ -55,15 +55,27 @@ _BIN = {"Ki": 2.0**10, "Mi": 2.0**20, "Gi": 2.0**30, "Ti": 2.0**40, "Pi": 2.0**5
 LATENCY_SCOPE_PARTS = ("requester", "request_path", "controller", "data_path", "staging_fill", "staging_read")
 
 
+def _finite_quantity(v: Union[str, float, int], what: str) -> float:
+    try:
+        number = float(v)
+    except (ValueError, OverflowError):
+        number = math.nan
+    if not math.isfinite(number):
+        raise ValueError(f"cannot parse {what} {str(v)[:40]!r}: it must be a finite number")
+    return number
+
+
 def parse_bytes(v: Union[str, float, int]) -> float:
     """Sizes in bytes. Case matters for the unit: 'B' = bytes, 'b' = bits.
     '128MiB' -> 134217728.0 ; '80GB' -> 8e10 ; '64Gb' -> 8e9 (bits) ; numbers pass through as bytes."""
     if isinstance(v, (int, float)):
-        return float(v)
+        return _finite_quantity(v, "size")
+    if not isinstance(v, str):
+        raise ValueError(f"cannot parse size {v!r}: use e.g. 128MiB, 80GB, 64Gb (bits)")
     m = re.fullmatch(r"\s*(?P<num>[0-9.eE+-]+)\s*(?P<pre>Ki|Mi|Gi|Ti|Pi|k|K|M|G|T|P)?(?P<unit>B|b|bit|bits)?\s*", v)
     if not m:
         raise ValueError(f"cannot parse size {v!r}: use e.g. 128MiB, 80GB, 64Gb (bits)")
-    num, pre, unit = float(m.group("num")), m.group("pre") or "", m.group("unit") or "B"
+    num, pre, unit = _finite_quantity(m.group("num"), "size"), m.group("pre") or "", m.group("unit") or "B"
     scale = _BIN[pre] if pre in _BIN else _PREFIX[pre]
     bits = unit != "B"
     return num * scale / (8.0 if bits else 1.0)
@@ -72,8 +84,8 @@ def parse_bytes(v: Union[str, float, int]) -> float:
 def parse_bandwidth(v: Union[str, float, int]) -> float:
     """'3.35TB/s' -> 3.35e12 bytes/s ; numbers pass through as bytes/s."""
     if isinstance(v, (int, float)):
-        return float(v)
-    s = v.strip()
+        return _finite_quantity(v, "bandwidth")
+    s = v.strip() if isinstance(v, str) else ""
     if not s.endswith("/s"):
         raise ValueError(f"bandwidth {v!r} must end in /s (e.g. 3.35TB/s, 1600Gb/s for bits)")
     return parse_bytes(s[:-2])
@@ -1565,12 +1577,17 @@ def _hardware_from_rates(d: Dict[str, Any], *, validate=True, assertions=None) -
 
 
 def load_yaml(path: Union[str, Path]) -> Dict[str, Any]:
-    text = Path(path).read_text()
-    if str(path).endswith(".json"):
-        return json.loads(text)
-    import yaml  # pyyaml
+    """A YAML or JSON file: safe types only, unique keys, and no document that expands or nests without bound."""
+    from vlsr.config_json import load_json
+    from vlsr.safe_yaml import load
 
-    return yaml.safe_load(text)
+    text = Path(path).read_text()
+    if not str(path).endswith(".json"):
+        return load(text)
+    try:
+        return load_json(text)
+    except RecursionError:
+        raise ValueError(f"{path}: nested too deeply") from None
 
 
 def load_hardware(path: Union[str, Path]) -> HardwareSpec:

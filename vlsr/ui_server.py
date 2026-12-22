@@ -21,6 +21,7 @@ import asyncio
 import concurrent.futures as cf
 import importlib.util
 import json
+import math
 import yaml
 import os
 import re
@@ -34,15 +35,17 @@ from typing import Any, Dict, List, Optional
 import threading as _threading
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from vlsr import ui_engine as E
 from vlsr._resources import distribution_version
 from vlsr.ui_compiler import compile_prompt, llm_configured, llm_json, provider_for
-from vlsr.ui_extract import ExtractError, extract, merge_llm_values
+from vlsr.ui_extract import ExtractError, extract, merge_llm_values, safe_filename
 from vlsr.user_state import discovery_file as _discovery_file, live_server as _live_server
 
 STATIC_DIR = Path(__file__).resolve().parent / "ui_static"
@@ -52,6 +55,31 @@ MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 MULTIPART_OVERHEAD_BYTES = 64 * 1024
 HOSTED_JSON_BYTES = 256 * 1024      # a JSON request body on the hosted workbench; a configuration is a few KB
 EXTRACT_TIMEOUT_S = 60
+HOSTED_BODY_TIMEOUT_S = 60          # to receive one request body, plus the time its size limit takes at the rate below;
+HOSTED_BODY_BYTES_PER_S = 64 * 1024     # a slower sender holds a connection and its memory
+
+
+def _carriable(value: Any) -> Any:
+    """``value`` as JSON can carry it: a number that is not finite is null, broken Unicode is replaced."""
+    if isinstance(value, dict):
+        return {_carriable(k) if isinstance(k, str) else k: _carriable(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_carriable(v) for v in value]
+    if isinstance(value, float):
+        return value if math.isfinite(value) else None
+    if isinstance(value, int) and not isinstance(value, bool):
+        return value if value.bit_length() <= 1024 else None
+    return value.encode("utf-8", "replace").decode("utf-8") if isinstance(value, str) else value
+
+
+class SafeJSONResponse(JSONResponse):
+    """JSON that echoes a request's odd values (NaN, an unpaired surrogate) without failing."""
+
+    def render(self, content: Any) -> bytes:
+        try:
+            return super().render(content)
+        except ValueError:          # includes UnicodeEncodeError
+            return super().render(_carriable(content))
 
 
 # ----------------------------------------------------------------------------------------------------------------
@@ -126,8 +154,7 @@ def _sse_publish(event: Dict[str, Any]) -> int:
     with _sse_lock:
         _sse_seq += 1
         seq = _sse_seq
-    event["seq"] = seq
-    payload = json.dumps(event)
+    payload = json.dumps(_carriable({**event, "seq": seq}))
     with _sse_lock:
         for q in _sse_subscribers:
             try:
@@ -255,6 +282,8 @@ class State:
         self.max_chips = 12 if hosted else 64
         self.max_json_bytes = HOSTED_JSON_BYTES if hosted else MAX_UPLOAD_BYTES
         self._backends: Optional[Dict[str, bool]] = None
+        # Calls to a language model wait on somebody else's server, so they do not take the threads evaluations need.
+        self.llm_threads = cf.ThreadPoolExecutor(max_workers=8, thread_name_prefix="vlsr-llm")
 
     def backends(self) -> Dict[str, bool]:
         if self._backends is None:
@@ -276,7 +305,7 @@ class State:
 
 
 def _error(status: int, message: str, **extra) -> JSONResponse:
-    return JSONResponse(status_code=status, content={"ok": False, "error": E.plain_error(message), **extra})
+    return SafeJSONResponse(status_code=status, content={"ok": False, "error": E.plain_error(message), **extra})
 
 
 class _RequestWork:
@@ -328,10 +357,10 @@ async def _await(future: cf.Future, timeout: float, what: str = "evaluation"):
 
 
 class _BodyLimit:
-    """Refuse an oversized request body with 413 before a handler sees any of it."""
+    """Refuse an oversized request body with 413, and one that arrives too slowly with 408, before a handler sees it."""
 
-    def __init__(self, app, limit_for):
-        self.app, self.limit_for = app, limit_for
+    def __init__(self, app, limit_for, timeout_s: Optional[float] = None):
+        self.app, self.limit_for, self.timeout_s = app, limit_for, timeout_s
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http" or scope["method"] not in ("POST", "PUT", "PATCH"):
@@ -342,8 +371,15 @@ class _BodyLimit:
         if declared.isdigit() and int(declared) > limit:
             return await refused(scope, receive, send)
         body, more = bytearray(), True
+        loop = asyncio.get_running_loop()
+        allowed_s = None if self.timeout_s is None else self.timeout_s + limit / HOSTED_BODY_BYTES_PER_S
+        deadline = None if allowed_s is None else loop.time() + allowed_s
         while more:         # a chunked body declares no length
-            message = await receive()
+            try:
+                message = await asyncio.wait_for(receive(), None if deadline is None else deadline - loop.time())
+            except asyncio.TimeoutError:
+                return await _error(408, f"the request body took more than {allowed_s:.0f} s to arrive")(
+                    scope, receive, send)
             if message["type"] == "http.disconnect":
                 return None
             body += message.get("body", b"")
@@ -555,7 +591,8 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
         yield
         state.engine.shutdown()
 
-    app = FastAPI(title="VLSR Workbench", version=distribution_version(), lifespan=lifespan)
+    app = FastAPI(title="VLSR Workbench", version=distribution_version(), lifespan=lifespan,
+                  default_response_class=SafeJSONResponse)
     app.state.vlsr = state
     origins = [o.strip() for o in os.environ.get("VLSR_CORS_ORIGINS", "").split(",") if o.strip()]
     if not hosted:
@@ -580,15 +617,35 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
             work.close()
 
     app.add_middleware(_BodyLimit, limit_for=lambda path: (
-        MAX_UPLOAD_BYTES + MULTIPART_OVERHEAD_BYTES if path == "/api/extract-doc" else state.max_json_bytes))
+        MAX_UPLOAD_BYTES + MULTIPART_OVERHEAD_BYTES if path == "/api/extract-doc" else state.max_json_bytes),
+        timeout_s=HOSTED_BODY_TIMEOUT_S if hosted else None)
 
     @app.exception_handler(E.ConfigError)
     async def config_error(request: Request, exc: E.ConfigError):
         return _error(400, str(exc))
 
-    @app.exception_handler(HTTPException)
-    async def http_error(request: Request, exc: HTTPException):
-        return _error(exc.status_code, str(exc.detail))
+    @app.exception_handler(StarletteHTTPException)      # also the framework's own: 404, 405, a malformed upload
+    async def http_error(request: Request, exc: StarletteHTTPException):
+        response = _error(exc.status_code, str(exc.detail))
+        response.headers.update(exc.headers or {})
+        return response
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid_request(request: Request, exc: RequestValidationError):
+        # The framework's own answer quotes the request body, and that can hold the visitor's API key.
+        rows = [{"type": row["type"], "loc": [str(part)[:100] for part in row["loc"]], "msg": row["msg"]}
+                for row in exc.errors()[:20]]
+        fields = "; ".join(f"{'.'.join(p for p in row['loc'][1:] if row['type'] != 'json_invalid') or 'request body'}: "
+                           f"{row['msg']}" for row in rows)
+        return _error(422, f"the request is not valid: {fields}", detail=rows)
+
+    @app.exception_handler(RecursionError)
+    async def too_deep(request: Request, exc: RecursionError):
+        return _error(400, "the request is nested too deeply")
+
+    @app.exception_handler(Exception)
+    async def unexpected(request: Request, exc: Exception):     # the traceback goes to the server's log
+        return _error(500, "the workbench hit an unexpected error on this request")
 
     @app.get("/api/health")
     async def health():
@@ -617,11 +674,12 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
     async def ui_events():
         if hosted:
             return _error(403, BRIDGE_DISABLED)
-        q: asyncio.Queue = asyncio.Queue(maxsize=256)
-        with _sse_lock:
-            _sse_subscribers.append(q)
-
         async def stream():
+            # Subscribed here, not before the response: a reader that leaves before the first byte never starts this
+            # generator, so its ``finally`` could not take the subscription back.
+            q: asyncio.Queue = asyncio.Queue(maxsize=256)
+            with _sse_lock:
+                _sse_subscribers.append(q)
             try:
                 yield ": connected\n\n"
                 while True:
@@ -858,7 +916,7 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
         series = list(by_chip.values())
         for s_item in series:
             s_item["points"].sort(key=lambda r: r["batch"])
-        return JSONResponse({
+        return SafeJSONResponse({
             "ok": True,
             "model": req.model,
             "phase": req.phase,
@@ -876,6 +934,7 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
             raise E.ConfigError(f"at most {state.max_sweep} sweep values per request")
         if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)+", req.param):
             raise E.ConfigError("param must be a dotted YAML path such as workload.batch")
+        E.check_values(req.values, "values")
 
         def launch(config_yaml):        # parses and prepares every point, so it runs off the event loop
             config = E.resolve(E.parse_config(config_yaml))[0]
@@ -895,14 +954,18 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
                 "points": points, "compare_points": compare_points, "crossover": _crossover(points),
                 "compare_crossover": _crossover(compare_points) if compare_points else None}
 
+    def llm_model(requested: Optional[str], api_key: Optional[str]) -> Optional[str]:
+        """A hosted visitor chooses the language model only on their own key, not on the operator's."""
+        return requested if api_key or not hosted else None
+
     @app.post("/api/compile-prompt")
     async def compile_route(req: CompileRequest):
         current = (await asyncio.to_thread(E.parse_config, req.current_config_yaml) if req.current_config_yaml
                    else None)
         loop = asyncio.get_running_loop()
         try:
-            result = await loop.run_in_executor(None, lambda: compile_prompt(
-                req.prompt, current, provider=req.provider, api_key=req.api_key, model=req.model,
+            result = await loop.run_in_executor(state.llm_threads, lambda: compile_prompt(
+                req.prompt, current, provider=req.provider, api_key=req.api_key, model=llm_model(req.model, req.api_key),
                 current_yaml=req.current_config_yaml or ""))
         except E.ConfigError:
             raise
@@ -944,9 +1007,9 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
                           provider: str = Form("auto"), model: Optional[str] = Form(None)):
         if file is not None:
             data = await file.read(MAX_UPLOAD_BYTES + 1)
-            filename = Path(file.filename or "upload").name
+            filename = safe_filename(file.filename)
         elif text:
-            data, filename = text.encode("utf-8"), "pasted.txt"
+            data, filename = text.encode("utf-8", "replace"), "pasted.txt"
         else:
             raise E.ConfigError("upload a file or paste text")
         if len(data) > MAX_UPLOAD_BYTES:
@@ -968,12 +1031,12 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
 
                 doc_text = (await _await(_track(state.engine.run(document_text, data, filename)),
                                          EXTRACT_TIMEOUT_S, "document extraction"))[0][:60000]
-                rows = await loop.run_in_executor(None, lambda: llm_json(
+                rows = await loop.run_in_executor(state.llm_threads, lambda: llm_json(
                     "Extract accelerator specifications. Reply with JSON {\"values\": [{\"field\", \"label\", "
                     "\"value\", \"quote\"}]} where quote is copied verbatim from the document. Fields: compute "
                     "rates per format, memory capacity/bandwidth/technology, TDP, process node, die area, clock, core "
                     "count, on-chip SRAM, scale-up link bandwidth. Omit anything the document does not state.",
-                    doc_text, chosen, key, model))
+                    doc_text, chosen, key, llm_model(model, api_key)))
                 result["llm_added"] = merge_llm_values(result, rows.get("values") or [], doc_text)
                 result["used_llm"] = True
             except Exception as error:
@@ -1056,12 +1119,7 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
             raise E.ConfigError("kind must be hardware, kernel or model")
         state.presets_dir.mkdir(parents=True, exist_ok=True)
         if req.kind == "hardware":
-            import yaml as _yaml
-
-            try:
-                data = _yaml.safe_load(body)
-            except _yaml.YAMLError as error:
-                raise E.ConfigError(f"not valid YAML: {error}") from error
+            data = E.load_yaml(body)
             check = await _validate_hardware(state, data.get("hardware", data) if isinstance(data, dict) else data)
             if not check.get("ok"):
                 return _error(422, f"hardware does not validate: {check.get('error')}", validation=check)
@@ -1071,6 +1129,7 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
                 data = json.loads(body)
             except ValueError as error:
                 raise E.ConfigError(f"kernel/model presets are JSON: {error}") from error
+            E.check_values(data, "yaml")
             suffix = ".workload.json" if isinstance(data, dict) and "ops" in data else ".config.json"
             path = state.presets_dir / f"{req.name}{suffix}"
         path.write_text(body if body.endswith("\n") else body + "\n", encoding="utf-8")
@@ -1095,8 +1154,12 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
         async def spa(path: str):
             if path.startswith("api/"):
                 return _error(404, "unknown API route")
-            candidate = (state.static_dir / path).resolve()
-            if path and candidate.is_file() and state.static_dir.resolve() in candidate.parents:
+            try:
+                candidate = (state.static_dir / path).resolve()
+                served = bool(path) and candidate.is_file() and state.static_dir.resolve() in candidate.parents
+            except (OSError, ValueError):       # a null byte, or a name no file can have
+                served = False
+            if served:
                 from fastapi.responses import FileResponse
 
                 return FileResponse(candidate)
@@ -1200,7 +1263,7 @@ def _validate_hardware_worker(hw, root: str) -> Dict[str, Any]:
         try:
             spec = _load_design_hardware(_hardware(hw, Path(root)))
         except Exception as error:
-            return {"ok": False, "error": f"{type(error).__name__}: {error}"[:1000]}
+            return {"ok": False, "error": E.plain_error(f"{type(error).__name__}: {error}")[:1000]}
     return {"ok": True, "name": getattr(spec, "name", None), "compute_units": len(spec.compute),
             "memory_levels": [m.name for m in spec.memory]}
 

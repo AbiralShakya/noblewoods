@@ -27,6 +27,7 @@ from vlsr.run import (ModelSource, _INFERENCE_FORMATS, _merge, _resolve_runtime_
                              make_scenario, run_point)
 from vlsr.hardware_provenance import described_hardware
 from vlsr.rate_schema import FORMAT as RATE_FORMAT
+from vlsr.safe_yaml import UniqueKeyLoader, load as load_checked
 
 
 PRECISION = {"weights": "int8", "activations": "int8", "kv_cache": "bf16", "compute": "int8"}
@@ -68,23 +69,8 @@ def references() -> list[str]:
     return list(_catalog_systems()["reference_systems"])
 
 
-class _DesignLoader(yaml.SafeLoader):
-    def construct_mapping(self, node, deep=False):
-        supplied = set()
-        for key_node, _ in node.value:
-            if key_node.tag == "tag:yaml.org,2002:merge":
-                continue
-            key = self.construct_object(key_node, deep=deep)
-            try:
-                repeated = key in supplied
-                supplied.add(key)
-            except TypeError:
-                raise yaml.constructor.ConstructorError("while reading a mapping", node.start_mark,
-                                                        "mapping key must be scalar", key_node.start_mark) from None
-            if repeated:
-                raise yaml.constructor.ConstructorError("while reading a mapping", node.start_mark,
-                                                        f"duplicate key {key!r}", key_node.start_mark)
-        return super().construct_mapping(node, deep=deep)
+class _DesignLoader(UniqueKeyLoader):
+    """How a design file is read: safe types only, unique keys, and errors that name the line."""
 
 
 def _check_finite_numbers(value: Any, path: str, active: frozenset[int] = frozenset()) -> None:
@@ -107,12 +93,14 @@ def _check_finite_numbers(value: Any, path: str, active: frozenset[int] = frozen
 def _read_mapping(path: Path, *, check_finite=True) -> dict:
     try:
         source = path.read_text(encoding="utf-8")
-        data = load_json(source) if path.suffix.lower() == ".json" else yaml.load(source, Loader=_DesignLoader)
+        data = load_json(source) if path.suffix.lower() == ".json" else load_checked(source, _DesignLoader)
     except yaml.YAMLError as exc:
         mark = getattr(exc, "problem_mark", None)
         location = f"{path}:{mark.line + 1}:{mark.column + 1}" if mark is not None else str(path)
         problem = getattr(exc, "problem", None) or "invalid YAML"
         raise ValueError(f"{location}: {problem}") from exc
+    except RecursionError:
+        raise ValueError(f"{path}: nested too deeply") from None
     except ValueError as exc:
         raise ValueError(f"{path}: {exc}") from exc
     if not isinstance(data, dict):

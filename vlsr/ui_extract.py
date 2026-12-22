@@ -36,6 +36,13 @@ MAX_DETECTED_OPS = 500              # operations recognized in one kernel source
 MAX_WORKLOAD_OPS = 5000             # operations in one custom workload
 MAX_JSON_DEPTH = 32
 MAX_OUTPUT_CHARS = 4_000_000        # the configuration handed back
+MAX_PDF_PAGES = 2000
+MAX_JSON_INTEGER = 10 ** 30         # above any count of bytes or operations a model or workload states
+MAX_NAME_CHARS = 120
+PDF_TIMEOUT_S = 45                  # below the server's limit on one extraction, so the reader learns why
+# What YAML and terminals cannot carry: control characters, unpaired surrogates and the two non-characters.
+_UNPRINTABLE = re.compile("[\x00-\x08\x0e-\x1f\x7f-\x84\x86-\x9f\ud800-\udfff\ufeff\ufffe\uffff]")
+_BIDI = re.compile("[\u200e\u200f\u202a-\u202e\u2066-\u2069]")     # reorder the text around them
 
 
 class ExtractError(ValueError):
@@ -46,14 +53,29 @@ class ExtractError(ValueError):
 # Reading documents
 # ----------------------------------------------------------------------------------------------------------------
 
+def safe_filename(name: Optional[str], default: str = "upload") -> str:
+    """The last component of an uploaded file's name, as one short printable line: it is quoted in citations."""
+    name = re.split(r"[\\/]", str(name or ""))[-1]
+    name = re.sub(r"\s+", " ", _BIDI.sub("", _UNPRINTABLE.sub("", name))).strip()
+    if len(name) > MAX_NAME_CHARS:
+        suffix = Path(name).suffix[:12]
+        name = name[:MAX_NAME_CHARS - len(suffix)] + suffix
+    return default if name in ("", ".", "..") else name
+
+
+def _printable(text: str) -> str:
+    return _UNPRINTABLE.sub("", text.replace("\x0b", "\n").replace("\x0c", "\n"))
+
+
 def document_text(data: bytes, filename: str) -> Tuple[str, List[Tuple[int, str]]]:
     """Plain text and (page, line) pairs. PDFs keep their page numbers for citations."""
     suffix = Path(filename or "").suffix.lower()
     if suffix == ".pdf" or data[:5] == b"%PDF-":
-        pages = _pdf_pages(data)
+        pages = [_printable(page) for page in _pdf_pages(data)]
         lines = [(index + 1, line) for index, page in enumerate(pages) for line in page.splitlines()]
         return "\n".join(pages), lines
-    text = data.decode("utf-8", errors="replace")
+    encoding = "utf-16" if data[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8"
+    text = _printable(data.decode(encoding, errors="replace"))
     if suffix in (".html", ".htm") or re.search(r"<(table|html|body)\b", text[:2000], re.I):
         text = re.sub(r"</(td|th)>", " | ", text, flags=re.I)
         text = re.sub(r"<br\s*/?>|</(tr|p|div|li|h\d)>", "\n", text, flags=re.I)
@@ -67,20 +89,68 @@ def _pdf_pages(data: bytes) -> List[str]:
         import io
 
         reader = PdfReader(io.BytesIO(data))
-        return [page.extract_text() or "" for page in reader.pages]
+        if len(reader.pages) > MAX_PDF_PAGES:
+            raise ExtractError(f"the PDF has {len(reader.pages):,} pages; at most {MAX_PDF_PAGES:,} are read. Upload "
+                               "the specification pages only")
+        pages, size = [], 0
+        for page in reader.pages:
+            pages.append(page.extract_text() or "")
+            size += len(pages[-1])
+            if size > MAX_DOCUMENT_CHARS:       # extract() refuses it with the same limit; do not read the rest
+                break
+        return pages
     except ImportError:
         pass
+    except ExtractError:
+        raise
     except Exception as error:
-        raise ExtractError(f"could not read the PDF: {error}") from error
+        raise ExtractError(f"could not read the PDF; it may be damaged, encrypted or incomplete "
+                           f"({type(error).__name__}). Paste the text instead") from error
     binary = shutil.which("pdftotext")
     if binary:
         with tempfile.TemporaryDirectory() as tmp:
             src = Path(tmp) / "input.pdf"
             src.write_bytes(data)
-            out = subprocess.run([binary, "-layout", str(src), "-"], capture_output=True, timeout=60)
-            if out.returncode == 0:
-                return out.stdout.decode("utf-8", errors="replace").split("\f")
+            try:
+                out = subprocess.run([binary, "-layout", "-l", str(MAX_PDF_PAGES), str(src), "-"],
+                                     stdin=subprocess.DEVNULL, capture_output=True, timeout=PDF_TIMEOUT_S)
+            except subprocess.TimeoutExpired:
+                raise ExtractError(f"reading the PDF took more than {PDF_TIMEOUT_S} s; upload the specification pages "
+                                   "only, or paste the text") from None
+        if out.returncode:
+            raise ExtractError("could not read the PDF; it may be damaged, encrypted or incomplete. Paste the text "
+                               "instead")
+        return out.stdout.decode("utf-8", errors="replace").split("\f")
     raise ExtractError("PDF text extraction needs pypdf (pip install pypdf) or pdftotext; paste the text instead")
+
+
+def _load_json(text: str) -> Any:
+    """The JSON value in ``text``, or None when it is not JSON. Refuses JSON that no model or workload file holds."""
+    too_deep = f"the JSON is nested more than {MAX_JSON_DEPTH} levels deep"
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError:
+        return None
+    except RecursionError:
+        raise ExtractError(too_deep) from None
+    except ValueError:      # Python's limit on the digits of one integer
+        raise ExtractError("the JSON holds a number with too many digits") from None
+    if _json_depth(data) > MAX_JSON_DEPTH:
+        raise ExtractError(too_deep)
+    pending = [data]
+    while pending:
+        item = pending.pop()
+        if isinstance(item, dict):
+            pending += [*item, *item.values()]
+        elif isinstance(item, list):
+            pending += item
+        elif isinstance(item, float) and not math.isfinite(item):
+            raise ExtractError("the JSON holds a number that is not finite (NaN or Infinity)")
+        elif isinstance(item, int) and abs(item) > MAX_JSON_INTEGER:
+            raise ExtractError(f"the JSON holds a number above {MAX_JSON_INTEGER:.0e}")
+        elif isinstance(item, str) and any("\ud800" <= c <= "\udfff" for c in item):
+            raise ExtractError("the JSON holds broken Unicode (an unpaired surrogate)")
+    return data
 
 
 def detect_kind(text: str, filename: str) -> str:
@@ -89,10 +159,7 @@ def detect_kind(text: str, filename: str) -> str:
         return "kernel"
     stripped = text.lstrip()
     if suffix == ".json" or stripped.startswith("{"):
-        try:
-            data = json.loads(stripped)
-        except ValueError:
-            data = None
+        data = _load_json(stripped)
         if isinstance(data, dict) and ({"hidden_size", "num_hidden_layers"} & set(data) or "model_type" in data
                                        or "ops" in data):
             return "kernel"
@@ -109,8 +176,8 @@ def detect_kind(text: str, filename: str) -> str:
 # Hardware datasheets
 # ----------------------------------------------------------------------------------------------------------------
 
-# Starts only at the head of a digit run and bounds the thousands groups: a long run of digits is read once.
-_NUM = r"(?<!\d)(\d{1,3}(?:,\d{3}){1,6}|\d+(?:\.\d+)?)"
+# Starts only at the head of a digit run and bounds its length: a long run of digits is read once, and is no quantity.
+_NUM = r"(?<!\d)(\d{1,3}(?:,\d{3}){1,6}|\d{1,15}(?!\d)(?:\.\d+)?)"
 _SCALE = {"": 1.0, "k": 1e3, "m": 1e6, "g": 1e9, "t": 1e12, "p": 1e15, "e": 1e18}
 
 
@@ -176,6 +243,8 @@ def extract_hardware(text: str, lines: List[Tuple[int, str]], filename: str) -> 
             ops = _f(m.group(1)) * _SCALE[m.group(2).lower()]
             sparse = bool(re.search(r"sparse|sparsity", line, re.I)) and not re.search(r"dense", line, re.I)
             macs = ops / 2 / (2 if sparse else 1)
+            if macs <= 0:
+                continue        # "0 TFLOPS" states no rate; the gap below says so
             formula = f"{m.group(0)} / 2 FLOP per MAC" + (" / 2 (sparsity)" if sparse else "")
             rates[fmt] = (macs, _cite(page, index, line), formula)
     for fmt, (macs, cite, formula) in rates.items():
@@ -423,12 +492,7 @@ def extract_kernel(text: str, filename: str) -> Dict[str, Any]:
     stripped = text.strip()
     data = None
     if stripped.startswith("{"):
-        try:
-            data = json.loads(stripped)
-        except ValueError:
-            data = None
-    if data is not None and _json_depth(data) > MAX_JSON_DEPTH:
-        raise ExtractError(f"the JSON is nested more than {MAX_JSON_DEPTH} levels deep")
+        data = _load_json(stripped)
     if isinstance(data, dict) and ("hidden_size" in data or "num_hidden_layers" in data or
                                    "text_config" in data):
         return _hf_config(data, filename)
@@ -448,7 +512,18 @@ def _json_depth(data: Any) -> int:
 
 def _hf_config(cfg: Dict[str, Any], filename: str) -> Dict[str, Any]:
     text_cfg = cfg.get("text_config") if isinstance(cfg.get("text_config"), dict) else cfg
-    get = lambda *keys: next((text_cfg.get(k) for k in keys if text_cfg.get(k) is not None), None)  # noqa: E731
+    unread = []
+
+    def get(*keys):
+        """The first of these fields that holds a count; per-layer lists and text are reported, not used."""
+        for key in keys:
+            value = text_cfg.get(key)
+            if isinstance(value, (int, float)) and not isinstance(value, bool) and value >= 0 and value == int(value):
+                return int(value)
+            if value is not None:
+                unread.append(key)
+        return None
+
     hidden, layers = get("hidden_size", "d_model", "n_embd"), get("num_hidden_layers", "n_layer", "num_layers")
     heads, kv_heads = get("num_attention_heads", "n_head"), get("num_key_value_heads")
     inter = get("intermediate_size", "ffn_dim")
@@ -469,7 +544,8 @@ def _hf_config(cfg: Dict[str, Any], filename: str) -> Dict[str, Any]:
         if text_cfg.get(key) is not None:
             extractions.append({"field": key, "label": label, "value": text_cfg[key], "status": "extracted",
                                 "citation": f'config.json: "{key}": {json.dumps(text_cfg[key])}'})
-    gaps, notes = [], []
+    gaps = []
+    notes = [f"{key} is not a whole number; it is left out of this summary" for key in dict.fromkeys(unread)]
     params = None
     if hidden and layers and vocab:
         kv = (kv_heads or heads or 1) * (head_dim or 0)
@@ -526,7 +602,7 @@ def _custom_workload(data: Dict[str, Any], filename: str) -> Dict[str, Any]:
     ops = data.get("ops") or []
     if len(ops) > MAX_WORKLOAD_OPS:
         raise ExtractError(f"the workload lists {len(ops)} operations; at most {MAX_WORKLOAD_OPS} are read here")
-    op_graph = [{"op": op.get("name"), "kind": op.get("kind"), "shape": _shape_text(op),
+    op_graph = [{"op": _label(op.get("name")), "kind": _label(op.get("kind")), "shape": _shape_text(op),
                  "status": "modeled" if op.get("flops") is not None else "needs_shape"}
                 for op in ops if isinstance(op, dict)]
     gaps = [{"field": f"ops.{row['op']}.flops", "label": f"{row['op']} work", "default_value": None,
@@ -538,8 +614,12 @@ def _custom_workload(data: Dict[str, Any], filename: str) -> Dict[str, Any]:
             "unmodeled_notes": []}
 
 
+def _label(value: Any) -> Optional[str]:
+    return None if value is None else str(value)[:200]
+
+
 def _shape_text(op: Dict[str, Any]) -> str:
-    dims = [f"{k}={op[k]}" for k in ("m", "n", "k") if k in op]
+    dims = [f"{k}={_label(op[k])}" for k in ("m", "n", "k") if k in op]
     return ", ".join(dims)
 
 
@@ -562,9 +642,9 @@ def _code(text: str, filename: str) -> Dict[str, Any]:
     lines = [line[:MAX_LINE_CHARS] for line in text.splitlines()]
     constants: Dict[str, int] = {}
     for line in lines:
-        for m in re.finditer(r"\b([A-Z][A-Z0-9_]*)\s*(?::\s*tl\.constexpr\s*)?=\s*(\d+)\b", line):
+        for m in re.finditer(r"\b([A-Z][A-Z0-9_]*)\s*(?::\s*tl\.constexpr\s*)?=\s*(\d{1,9})\b", line):
             constants[m.group(1)] = int(m.group(2))
-        m = re.match(r"\s*#define\s+([A-Z][A-Z0-9_]*)\s+(\d+)", line)
+        m = re.match(r"\s*#define\s+([A-Z][A-Z0-9_]*)\s+(\d{1,9})\b", line)
         if m:
             constants[m.group(1)] = int(m.group(2))
     kernels = re.findall(r"(?:@triton\.jit[^\S\n]*\n\s*def|__global__\s+void|def)\s+(\w+)\s*\(", text)
@@ -661,6 +741,7 @@ def _dim(constants: Dict[str, int], names) -> Optional[int]:
 def extract(data: bytes, filename: str, kind: str = "auto") -> Dict[str, Any]:
     if not data or not data.strip():
         raise ExtractError("nothing to extract: upload a file or paste text")
+    filename = safe_filename(filename)
     text, lines = document_text(data, filename)
     if not text.strip():
         raise ExtractError("no text could be read from the document (a scanned PDF needs OCR first)")
@@ -684,14 +765,17 @@ def merge_llm_values(result: Dict[str, Any], llm_rows: List[Dict[str, Any]], tex
     have = {row["field"] for row in result["extractions"]}
     flat = re.sub(r"\s+", " ", text)
     added = 0
-    for row in llm_rows:
-        if not isinstance(row, dict) or row.get("field") in have:
+    for row in llm_rows if isinstance(llm_rows, list) else []:
+        if not isinstance(row, dict) or not isinstance(row.get("field"), str) or row["field"] in have:
+            continue
+        value = row.get("value")
+        if isinstance(value, float) and not math.isfinite(value) or isinstance(value, (dict, list)):
             continue
         quote = str(row.get("quote") or "").strip()
         if len(quote) < 4 or re.sub(r"\s+", " ", quote) not in flat:
             continue
         result["extractions"].append({"field": str(row.get("field")), "label": str(row.get("label") or row["field"]),
-                                      "value": row.get("value"), "status": "extracted_llm",
+                                      "value": value, "status": "extracted_llm",
                                       "citation": f"'{quote[:200]}'"})
         added += 1
     return added
