@@ -83,7 +83,7 @@ export interface ModelMention {
 }
 
 export function resolveModel(text: string, models: ModelEntry[]): ModelMention {
-  const hits = models.flatMap((m) => [modelLabel(m), ...(m.aliases ?? [])].flatMap((name) =>
+  const hits = models.flatMap((m) => [modelLabel(m), m.id, ...(m.aliases ?? [])].flatMap((name) =>
     [...text.matchAll(new RegExp(namePattern(name), "gi"))].map((x) => ({ a: x.index, b: x.index + x[0].length, id: m.id }))));
   const blank = (a: number, b: number) => text.slice(0, a) + "#".repeat(b - a) + text.slice(b);
   const mention = [...text.matchAll(new RegExp(FAMILY, "gi"))].map((x) => ({ a: x.index, b: x.index + x[0].length }));
@@ -118,7 +118,7 @@ export function buildIndex(presets: HardwarePreset[], models: ModelEntry[]): Ask
     }),
     ...models.map((m): AskEntry => {
       const aliases = (m.aliases ?? []).filter((a) => /^[a-z]{3}/i.test(a) && /\d/.test(a));
-      return { kind: "model", id: m.id, text: modelLabel(m), keys: [modelLabel(m), ...aliases] };
+      return { kind: "model", id: m.id, text: modelLabel(m), keys: [modelLabel(m), ...aliases, m.id] };
     }),
   ];
 }
@@ -136,6 +136,28 @@ export type ExportFormat = (typeof EXPORTS)[number];
 const SMALL_WORDS = new Set(["in", "on", "at", "to", "of", "is", "as", "an", "or", "by", "up", "me", "we", "it", "vs"]);
 
 const mentions = (text: string, e: AskEntry) => e.keys.some((k) => new RegExp(namePattern(k), "i").test(text));
+
+/**
+ * What is left of `key` after `typed`, or null when it does not start that way. A model name may be typed with any
+ * separator or none ("qwen4_35", "qwen 3.5", "llama3"), as `namePattern` reads it; a design name is typed as written.
+ */
+function remainder(key: string, typed: string, kind: AskEntry["kind"]): string | null {
+  const k = key.toLowerCase();
+  if (kind === "design") return k.startsWith(typed) ? key.slice(typed.length) : null;
+  const separator = /[\s_-]/;
+  let i = 0;
+  for (let j = 0; j < typed.length; j++) {
+    if (separator.test(typed[j])) {
+      if (separator.test(k[i] ?? "")) i++;
+      else if (!/^[a-z]{3,}$/.test(k.slice(0, i)) || !/\d/.test(k[i] ?? "")) return null;
+      continue;
+    }
+    if (separator.test(k[i] ?? "") && !separator.test(typed[j - 1] ?? "")) i++;
+    if (k[i] !== typed[j]) return null;
+    i++;
+  }
+  return key.slice(i);
+}
 
 /** The rest of the name being typed at the end of the prompt, or "" when nothing fits. Local and deterministic. */
 export function ghost(text: string, index: AskEntry[]): string {
@@ -157,11 +179,12 @@ export function ghost(text: string, index: AskEntry[]): string {
     if (typed.trim().length < 2 || /^[\d.,\s]+[km]?$/.test(typed) || SMALL_WORDS.has(typed.trim())) continue;
     const head = text.slice(0, text.length - typed.length);
     const fits = pool.filter((e) => !mentions(head, e))
-      .flatMap((e) => e.keys.map((k) => ({ k, main: k === e.text })))
-      .filter(({ k }) => k.toLowerCase().startsWith(typed));
-    if (fits.some(({ k }) => k.length === typed.length)) return "";     // already a complete name
+      .flatMap((e) => e.keys.map((k) => ({ k, main: k === e.text, model: e.kind === "model", rest: remainder(k, typed, e.kind) })))
+      .filter((f): f is typeof f & { rest: string } => f.rest !== null);
     fits.sort((a, b) => Number(b.main) - Number(a.main) || a.k.length - b.k.length || a.k.localeCompare(b.k));
-    if (fits.length) return fits[0].k.slice(typed.length);
+    // Already a complete name. A model's short alias ("qwen4") still completes to the name it stands for.
+    if (fits.some((f) => !f.rest && !(f.model && fits[0].main))) return "";
+    if (fits.length) return fits[0].rest;
   }
   return "";
 }

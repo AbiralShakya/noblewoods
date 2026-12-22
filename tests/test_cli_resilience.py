@@ -135,6 +135,77 @@ def test_atomic_writes_follow_links_and_reach_devices(tmp_path, capfd):
     assert capfd.readouterr().out == "to the terminal"
 
 
+ANCHOR_WRITER = textwrap.dedent("""
+    import sys
+    from pathlib import Path
+    from vlsr import firstanswer
+    from vlsr.chipspec import cache, runner
+    who, anchor, model = sys.argv[1], Path(sys.argv[2]), sys.argv[3]
+    runner.residency_fits = lambda *a: (False, who * 400000)
+    print("ready", flush=True)
+    sys.stdin.readline()
+    for turn in range(40):
+        cache.save(anchor, {"who": who * 400000, "ops": [{"op": who, "t": i} for i in range(4000)]})
+        residency = cache.path("spec", model, "decode", 1, 256).with_name("residency_b1_n256.json")
+        residency.unlink(missing_ok=True)
+        try:
+            firstanswer._fits_cached(None, model, 1, 256, "spec")
+        except FileNotFoundError:       # another writer's unlink between the check and the read
+            pass
+""")
+
+
+@posix
+def test_anchor_cache_is_never_read_half_written(tmp_path):
+    from vlsr.chipspec import cache
+
+    base = tmp_path / "anchors"
+    anchor = base / "spec" / "model" / "decode_b1_n256.json"
+    residency = cache.path("spec", SMOL, "decode", 1, 256, base).with_name("residency_b1_n256.json")
+    writers = [subprocess.Popen([sys.executable, "-c", ANCHOR_WRITER, str(who), str(anchor), SMOL], text=True,
+                                env={**ENV, "VLSR_CACHE": str(base)}, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+               for who in range(1, 7)]
+    for writer in writers:
+        assert writer.stdout.readline() == "ready\n"
+    for writer in writers:
+        writer.stdin.write("go\n")
+        writer.stdin.flush()
+    reads = 0
+    while any(writer.poll() is None for writer in writers):
+        row = cache.load(anchor, with_ops=True)
+        if row is not None:
+            assert len(row["who"]) == 400000 and len(row["ops"]) == 4000      # a row is never without its ledger
+            reads += 1
+        try:
+            assert len(json.loads(residency.read_text())["why"]) == 400000
+        except FileNotFoundError:
+            pass
+    for writer in writers:
+        writer.communicate()
+    assert [writer.returncode for writer in writers] == [0] * 6 and reads
+    assert sorted(path.name for path in anchor.parent.iterdir()) == ["decode_b1_n256.json", "decode_b1_n256.ops.json.gz"]
+    assert [path.name for path in residency.parent.iterdir()] == [residency.name]
+
+
+def test_a_failed_anchor_write_keeps_the_old_row(tmp_path, monkeypatch):
+    from vlsr.chipspec import cache
+
+    path = tmp_path / "anchors" / "row.json"
+    row = {"step": 1, "ops": [{"op": "matmul"}]}
+    cache.save(path, row)
+    assert row == {"step": 1, "ops": [{"op": "matmul"}]} == cache.load(path, with_ops=True)
+    assert cache.load(path) == {"step": 1}
+
+    def full(source, target):
+        raise OSError("no space left")
+    with monkeypatch.context() as failing:
+        failing.setattr(cache.os, "replace", full)
+        with pytest.raises(OSError, match="no space"):
+            cache.save(path, {"step": 2, "ops": []})
+    assert cache.load(path, with_ops=True) == row
+    assert sorted(os.listdir(path.parent)) == ["row.json", "row.ops.json.gz"]
+
+
 @pytest.mark.parametrize("off", ["flag", "variable"])
 def test_rack_no_cache_neither_reads_nor_writes(off, one_chip, tmp_path, monkeypatch, capsys):
     cache = tmp_path / "cache.json"

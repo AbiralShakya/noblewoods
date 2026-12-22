@@ -8,6 +8,7 @@ import gzip
 import hashlib
 import json
 import os
+import uuid
 from pathlib import Path
 from typing import Optional
 
@@ -37,10 +38,22 @@ def load(p: Path, with_ops: bool = False):
     return row
 
 
-def save(p: Path, row: dict) -> None:
+def write_atomic(p: Path, data: bytes) -> None:
+    """Replace ``p`` with ``data`` in one step, as ``vlsr.rack.write_atomic`` does for text: a run reading the cache
+    while another fills it sees the old file or the new one, never a part of either."""
+    p = Path(os.path.realpath(p))
     p.parent.mkdir(parents=True, exist_ok=True)
-    ops = row.pop("ops", None)
-    p.write_text(json.dumps(row, default=str))
+    part = p.with_name(f".{p.name}.{uuid.uuid4().hex}.tmp")
+    try:
+        part.write_bytes(data)
+        os.replace(part, p)
+    finally:
+        part.unlink(missing_ok=True)
+
+
+def save(p: Path, row: dict) -> None:
+    ops = row.get("ops")
+    # The ledger goes first: a reader that finds the row finds its ledger too.
     if ops is not None:
-        p.with_suffix(".ops.json.gz").write_bytes(gzip.compress(json.dumps(ops, default=str).encode()))
-        row["ops"] = ops
+        write_atomic(p.with_suffix(".ops.json.gz"), gzip.compress(json.dumps(ops, default=str).encode()))
+    write_atomic(p, json.dumps({k: v for k, v in row.items() if k != "ops"}, default=str).encode())

@@ -47,7 +47,7 @@ describe("parseWorkload", () => {
 describe("resolveModel", () => {
   it.each([
     ["llama 70b", "llama3_1_70b"], ["llama 3.1 8b", "llama3_1_8b"], ["Llama 1B prefill", "llama3_2_1b"],
-    ["qwen3 0.6b", "qwen3_0p6b"], ["Qwen3-8B decode", "qwen3_8b"], ["qwen 3", "qwen3_8b"], ["qwen3.5", "qwen3_5_2b"],
+    ["qwen3 0.6b", "qwen3_0p6b"], ["Qwen3-8B decode", "qwen3_8b"], ["qwen 3", "qwen3_8b"], ["qwen3.5", "qwen3_5_2b"], ["qwen3_5_2b prefill", "qwen3_5_2b"],
     ["Qwen4 MoE", "qwen4_35b_a3b"], ["mixtral-8x7b", "mixtral_8x7b"], ["inkling", "inkling_2_mini"], ["smollm2", "smollm2_135m"],
     ["llama 70b batch 16 context 4096", "llama3_1_70b"],
   ])("%s is %s", (text, id) => {
@@ -88,13 +88,66 @@ describe("parseCanvasIntent settings", () => {
   });
 });
 
+describe("a design named without a verb", () => {
+  const onDesign = (q: string, design: string) => parseCanvasIntent(q, PRESETS, MODELS, { ...CANVAS, design });
+
+  it.each([
+    ["llama 70b on b200", { setModel: "llama3_1_70b" }], ["how fast is llama 70b on b200?", { setModel: "llama3_1_70b" }],
+    ["b200 context 8192", { setContext: 8192 }], ["b200 prefill", { setPhase: "prefill" }], ["b200 batch 8 tp 4", { setBatch: 8, setTp: 4 }],
+  ])("%s joins the comparison with its settings", (q, settings) => {
+    const r = intent(q);
+    expect(r).toMatchObject({ handled: true, netAddChips: ["nvidia_b200"], runsOn: ["nvidia_b200"], workloadOnly: false, ...settings });
+    expect(r.summary).toContain("Added 1 design (NVIDIA B200)");
+  });
+
+  it("says a design is already there, and takes several at once", () => {
+    expect(intent("llama 70b on mi300x")).toMatchObject({ netAddChips: [], alreadyOnCanvas: ["amd_mi300x"], setModel: "llama3_1_70b" });
+    expect(intent("a100 or b200 prefill").runsOn).toHaveLength(2);
+  });
+
+  it("leaves a bare name and number formats to the compiler", () => {
+    for (const q of ["b200", "b200 int8", "llama 70b on b200 int8"]) expect(intent(q).handled).toBe(false);
+  });
+
+  it("edits the design on screen when it is the one named, and opens another", () => {
+    expect(onDesign("b200 context 8192", "nvidia_b200")).toMatchObject({ workloadOnly: true, setContext: 8192, summary: "Context 8k" });
+    expect(onDesign("b200 context 8192", "chip:nw45_vlsr")).toMatchObject({ workloadOnly: false, runsOn: ["nvidia_b200"] });
+  });
+
+  it("is not claimed by a prompt that says what to do with the design", () => {
+    for (const q of ["compare a100 prefill", "add b200 batch 8", "only b200 prefill", "remove mi300x"]) expect(intent(q).runsOn).toBeUndefined();
+  });
+
+  it("changes nothing when the design cannot be evaluated", () => {
+    const r = intent("llama 70b on h100");
+    expect(r.error).toContain("H100 is reference-only");
+    expect(r.setModel).toBeUndefined();
+  });
+});
+
 describe("ghost", () => {
   it.each([
     ["compare a1", "00"], ["compare direct d", "RAM"], ["qwe", "n3-8B"], ["compare A100 b", ""], ["compare A100 b2", "00"],
     ["compare A100 a1", ""], ["compare a100", ""], ["batch 16", ""], ["", ""], ["/co", "mpare "], ["/res", "et"], ["/sweep con", "text"],
     ["/export y", "aml"], ["/preset mi", "300X"], ["/compare h10", ""],
+    ["qwen4", "-35B-A3B"], ["qwen3.5", "-2B"], ["qwen 3.5", "-2B"], ["qwen4_", "35B-A3B"], ["qwen4 35", "B-A3B"], ["qwen3_5", "_2b"],
+    ["compare a100 with qwen4", "-35B-A3B"], ["llama3", ".1-8B"], ["qwen3.5-2b", ""], ["qwen3_5_2b", ""], ["llama 1b", ""], ["qwen4 ", ""],
   ])("%j + %j", (text, rest) => {
     expect(ghost(text, INDEX)).toBe(rest);
+  });
+
+  it("never completes a model name to one the page cannot read", () => {
+    for (const m of MODELS) for (const name of [m.name.replace(/\s*\(.*\)/, ""), m.id, ...(m.aliases ?? [])]) for (const sep of ["-", "_", " ", ""]) {
+      const spelled = name.replace(/[\s_-]/g, sep);
+      for (let n = 2; n <= spelled.length; n++) {
+        const typed = spelled.slice(0, n);
+        const rest = ghost(typed, INDEX);
+        // A design may complete the same letters; only model completions are checked.
+        if (rest && !PRESETS.some((p) => [p.name, p.id, ...(p.aliases ?? [])].some((k) => k.toLowerCase().includes((typed + rest).toLowerCase())))) {
+          expect(resolveModel(typed + rest, MODELS).id, `${typed}|${rest}`).toBeTruthy();
+        }
+      }
+    }
   });
 });
 
@@ -138,5 +191,12 @@ describe("model menu", () => {
     expect(featured.options).toHaveLength(4);
     expect(more).toMatchObject({ collapsed: true });
     expect(more.options).toHaveLength(6);
+  });
+
+  it("is searched by id, name and alias", () => {
+    const options = modelGroups(MODELS).flatMap((g) => g.options);
+    for (const m of MODELS) for (const q of [m.id, m.name, ...(m.aliases ?? [])]) {
+      expect(options.find((o) => o.value === m.id)?.keywords?.toLowerCase()).toContain(q.toLowerCase());
+    }
   });
 });

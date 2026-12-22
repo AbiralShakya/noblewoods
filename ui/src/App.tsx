@@ -511,7 +511,7 @@ export function App() {
     if (!onOverview) {
       const model = models.find((m) => m.id === baseModel || m.path === baseModel)?.id;
       const here = parseCanvasIntent(q, designs, models, {
-        ...canvas, model, phase: iPhase, context: numAt("workload.context") ?? undefined, batch: numAt("workload.batch"),
+        ...canvas, design: designHwId(effectiveYaml), model, phase: iPhase, context: numAt("workload.context") ?? undefined, batch: numAt("workload.batch"),
       });
       if (here.error) return { done: false, note: here.error };
       if (here.resetCanvas) return runCommand({ type: "reset" });
@@ -528,9 +528,12 @@ export function App() {
     const intent = parseCanvasIntent(q, designs, models, canvas);
     if (intent.error) return { done: false, note: intent.error };
     const ranks = intent.setTp !== undefined || intent.setPp !== undefined;
-    // Left to the compiler: ranks, which only a design has, and prompts that change nothing here but name a concept
-    // no design matched.
-    const forCompiler = !intent.handled || (ranks && intent.workloadOnly) || (intent.noop === true && !!intent.unmatched?.length);
+    // One design named to run on ("llama 70b on b200") opens that design from a design tab, and joins the comparison on
+    // Overview.
+    const opensDesign = intent.runsOn?.length === 1 && (!onOverview || ranks);
+    // Left to the compiler: a design to open, ranks, which only a design has, and prompts that change nothing here but
+    // name a concept no design matched.
+    const forCompiler = !intent.handled || opensDesign || (ranks && intent.workloadOnly) || (intent.noop === true && !!intent.unmatched?.length);
     if (!forCompiler) {
       showOverview();
       if (intent.resetCanvas) { resetCanvas(); return { done: true }; }

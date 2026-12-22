@@ -292,7 +292,7 @@ def _fits_cached(chip, model, b, n, key=None):
         r = json.loads(p.read_text()); return r["fits"], r.get("why")
     from vlsr.chipspec.runner import residency_fits
     fits, why = residency_fits(chip, model, b, n)
-    p.parent.mkdir(parents=True, exist_ok=True); p.write_text(json.dumps({"fits": fits, "why": why}))
+    _cache.write_atomic(p, json.dumps({"fits": fits, "why": why}).encode())
     return fits, why
 
 
