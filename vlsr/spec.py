@@ -1568,9 +1568,9 @@ def load_yaml(path: Union[str, Path]) -> Dict[str, Any]:
     text = Path(path).read_text()
     if str(path).endswith(".json"):
         return json.loads(text)
-    import yaml  # pyyaml
+    from vlsr.config_yaml import parse_yaml
 
-    return yaml.safe_load(text)
+    return parse_yaml(text)
 
 
 def load_hardware(path: Union[str, Path]) -> HardwareSpec:

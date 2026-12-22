@@ -806,6 +806,7 @@ MAPPED_DERIVATION = (
     "cases, so the directions those kernels use keep the upper bound, and every case shares one sizing.")
 _MAPPED = ContextVar("mapped_crossing_traffic", default=None)
 _REPORTS = ContextVar("mapped_crossing_reports", default=None)
+_UNREAD = ()            # collecting for a diagnostic: its reports are never looked at, so none is kept
 _LOWERED = ContextVar("lowered_crossings", default=None)
 _WORDS = ContextVar("crossing_words", default=None)
 _NOMINAL = ContextVar("nominal_clock_terms", default=None)
@@ -851,7 +852,11 @@ def isolate_mapped_reports():
         return
     # Keep the installed sizing inputs in _MAPPED available to the diagnostic.
     with collect_mapped_reports():
-        yield
+        token = _REPORTS.set(_UNREAD)
+        try:
+            yield
+        finally:
+            _REPORTS.reset(token)
 
 
 def record_nominal_terms(names, terms):
@@ -881,12 +886,13 @@ def record_mapped_report(report):
     nominal clock."""
     if (reports := _REPORTS.get()) is not None:
         counted, nominal = _WORDS.get(), _NOMINAL.get()
-        timed = SimpleNamespace(ops=[SimpleNamespace(name=op.name, terms_s=nominal.get(op.name, op.terms_s))
-                                     for op in report.ops]) if nominal else report
-        words = dict(counted)
-        if choice := _RUN_TIME.get():
-            words = {name: {**phases, _DECIDED_AT_RUN_TIME: choice} for name, phases in words.items()}
-        reports.append((timed, words))
+        if reports is not _UNREAD:
+            timed = SimpleNamespace(ops=[SimpleNamespace(name=op.name, terms_s=nominal.get(op.name, op.terms_s))
+                                         for op in report.ops]) if nominal else report
+            words = dict(counted)
+            if choice := _RUN_TIME.get():
+                words = {name: {**phases, _DECIDED_AT_RUN_TIME: choice} for name, phases in words.items()}
+            reports.append((timed, words))
         counted.clear()
         nominal.clear()
     return report

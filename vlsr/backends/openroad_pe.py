@@ -53,7 +53,7 @@ class CharacterizationMissing(KeyError):
     """The requested platform/format/activity has no OpenROAD characterization on disk."""
 
 
-@lru_cache(maxsize=None)
+@lru_cache(maxsize=64)
 def _load(platform: str, data_dir: Optional[str] = None) -> Dict[str, Any]:
     path = Path(data_dir or DATA_DIR) / f"{platform}_characterization.json"
     if not path.exists():

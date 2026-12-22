@@ -85,7 +85,7 @@ def _resolve(name_or_path: Union[str, Path]) -> Path:
     return q
 
 
-@lru_cache(maxsize=None)
+@lru_cache(maxsize=64)
 def _load(path: str) -> Techpack:
     import yaml
 

@@ -818,6 +818,9 @@ def _worker_init(abandoned: Any = None) -> None:
 
     warnings.simplefilter("ignore")
     import vlsr.design  # noqa: F401  (warm the imports once per worker)
+    from vlsr.process_tuning import relax_garbage_collector
+
+    relax_garbage_collector()
 
 
 def _set_thermal_mode(mode: str) -> None:

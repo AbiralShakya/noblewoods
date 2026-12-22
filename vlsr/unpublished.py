@@ -5,8 +5,7 @@ from dataclasses import asdict, replace
 from math import isclose
 from pathlib import Path
 
-import yaml
-
+from vlsr.config_yaml import parse_yaml
 from vlsr.dram_timing import controller_packet_only
 from vlsr.rate_schema import _fraction, _shape, citation, mapping, text
 
@@ -56,7 +55,7 @@ def _check_memory_route_scope(data, path, row, authored, parts):
     preset = _MEMORY_ROUTE_PRESETS.get(data.get("name"))
     if preset is None:
         raise ValueError(f"unpublished.{path}: disclosure requires a known installed product")
-    reference = yaml.safe_load((Path(__file__).parent / "presets" / "hw" / preset).read_text())
+    reference = parse_yaml((Path(__file__).parent / "presets" / "hw" / preset).read_text())
     keys = ("technology", "capacity", "bandwidth", "location", "link", "request_path", "staged_through")
     names = [path.split(".")[1]]
     if parts[0] == "staged_through":
@@ -78,7 +77,7 @@ def _check_installed_scope(data, path, row, authored):
     preset = _COMMERCIAL_PRESETS.get(data.get("name"))
     if preset is None:
         raise ValueError(f"unpublished.{path}: disclosure requires a known installed product")
-    reference = yaml.safe_load((Path(__file__).parent / "presets" / "hw" / preset).read_text())
+    reference = parse_yaml((Path(__file__).parent / "presets" / "hw" / preset).read_text())
     record = _named_record(reference["memory"], path.split(".")[1])[1]
     installed_hbm = _lookup(reference, ("meta", "installed_hbm"))
     if (row != reference.get("unpublished", {}).get(path) or record is None or
@@ -111,7 +110,7 @@ def _check_link_attribution_scope(data, row):
     name = data.get("name")
     if name not in _LINK_ATTRIBUTION_PRESETS:
         raise ValueError(f"unpublished.{LINK_DIE_FRACTION}: disclosure requires a known installed product")
-    reference = yaml.safe_load((Path(__file__).parent / "presets" / "hw" / "real" / f"{name}.yaml").read_text())
+    reference = parse_yaml((Path(__file__).parent / "presets" / "hw" / "real" / f"{name}.yaml").read_text())
     def link_scope(config):
         return (
             {key: _link_scope_record(record)

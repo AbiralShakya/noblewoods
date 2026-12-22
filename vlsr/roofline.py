@@ -752,7 +752,13 @@ def _resident(result, real, *, phase, batch, context):
             "phase": phase, "batch": batch, "context": context, "build": dict(build)}
 
 
-def _one_chip_report(model, chip, *, phase, batch, context, build, options, precision, enlarge=False):
+def _one_chip_report(model, chip, *, enlarge=False, **point):
+    from vlsr.step_memo import remembered
+    return remembered("report", model, chip, {**point, "enlarge": enlarge},
+                      lambda: _simulate_one_chip(model, chip, enlarge=enlarge, **point))
+
+
+def _simulate_one_chip(model, chip, *, phase, batch, context, build, options, precision, enlarge):
     if phase not in PHASES:
         raise ValueError(f"phase: one of {', '.join(PHASES)}")
     local = Path(str(model)).expanduser()

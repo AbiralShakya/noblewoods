@@ -603,6 +603,11 @@ def _training_baseline(model: str, chip: Any, point: Dict[str, Any]) -> Dict[str
 
 
 def _serving_baseline(model: str, chip: Any, point: Dict[str, Any]) -> Dict[str, Any]:
+    from vlsr.step_memo import remembered
+    return remembered("baseline", model, chip, point, lambda: _simulate_serving_baseline(model, chip, point))
+
+
+def _simulate_serving_baseline(model: str, chip: Any, point: Dict[str, Any]) -> Dict[str, Any]:
     from vlsr import api
     from vlsr.roofline import enlarged_report, out_of_memory
     batch, context, phase = point["batch"], point["context"], point["phase"]

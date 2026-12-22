@@ -210,7 +210,7 @@ def _blocked(a, b, box):
     return box[0] < a[0] < box[2] and max(lo, box[1]) < min(hi, box[3])
 
 
-@lru_cache(maxsize=None)
+@lru_cache(maxsize=16384)
 def _route(a, b, blocks) -> float:
     """Shortest rectilinear length from ``a`` to ``b`` that keeps out of the blockage interiors (Hanan grid)."""
     blocks = tuple(k for k in blocks if not (_inside(a, k) or _inside(b, k)))     # a pin on its own macro
@@ -250,7 +250,7 @@ def _stage(cell: ClockCell, length_um: float, slew_ps: float) -> Tuple[float, fl
     return cell.delay(slew_ps, load) + LN2 * tau, math.hypot(cell.transition(slew_ps, load), cell.slew_rc * tau)
 
 
-@lru_cache(maxsize=None)
+@lru_cache(maxsize=256)
 def repeater_pitch_um(cell: ClockCell) -> float:
     """Least delay per length of a repeated clock line, each stage at the slew the chain itself settles to."""
     def per_um(length):
@@ -344,7 +344,7 @@ def _repair_plan(length_um: float, ref_ff: float) -> Tuple[List[Tuple[float, Clo
     return plan, length_um
 
 
-@lru_cache(maxsize=None)
+@lru_cache(maxsize=256)
 def tritoncts_pitch_um(cell: ClockCell) -> float:
     """Buffer spacing of a TritonCTS H-tree arm (data/openroad/openroad_clock_rules.json). The arm is walked in
     characterized segments of ``char_wirelength_iterations`` units of ten cell heights. A buffered segment leaves

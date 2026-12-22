@@ -148,7 +148,7 @@ def walden_fom_fj(node_nm: float) -> Dict[str, object]:
 
 # --- required quantizer SNDR from the IEEE channels ------------------------------------------------------------
 
-@lru_cache(maxsize=None)
+@lru_cache(maxsize=256)
 def channel_points(m: int, ber: float) -> tuple:
     """(IL at Nyquist, required ADC SNDR) for every IEEE channel and both baud rates (COM CTLE, MMSE FFE, 1-tap DFE)."""
     d = json.loads((DATA / "ieee_channels.json").read_text())

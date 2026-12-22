@@ -47,9 +47,8 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
 
-from vlsr.evaluate import EvaluationError, HZ_PER_GHZ, format_report
-from vlsr.thermal_characterization import clock_tree_energy_lines, energy_basis_lines
 
+# The evaluator is imported by the commands that use it: --help and a refused command line must not wait for it.
 
 _VERIFY_ARGS = ("MAPPER", "N")     # --verify-mapper MAPPER N
 _DRAM_LOSS_TERMS = ("refresh", "DQ turnaround", "column cadence", "command bus",
@@ -57,7 +56,7 @@ _DRAM_LOSS_TERMS = ("refresh", "DQ turnaround", "column cadence", "command bus",
 
 
 EXIT_OK, EXIT_FAILED, EXIT_INVALID, EXIT_INFEASIBLE = 0, 1, 2, 3
-_INPUT_ERRORS = (EvaluationError, OSError, KeyError, ValueError, TypeError)
+_INPUT_ERRORS = (OSError, KeyError, ValueError, TypeError)     # the evaluator's EvaluationError is a ValueError
 # A reason is physical when it names one of the capacity or feasibility errors, or states a limit in words. Another
 # exception quoted in a reason ("ValueError: ...") is a mistake in the input that the evaluator recorded.
 _PHYSICAL = re.compile(r"\b(?:Buffer)?CapacityError\b|\bCollectiveFeasibilityError\b|\bTimeloopNoMapping\b"
@@ -624,6 +623,8 @@ def _cmd_run(a: argparse.Namespace, reply: Optional[_Reply] = None) -> int:
         reply.give(out, None if True in feasible else {**_ANSWERED, "status": "unverified"} if None in feasible
                    else _refusal(reasons))
         return EXIT_OK
+    from vlsr.evaluate import format_report
+
     for rep, res in zip(reports, out["results"]):
         if rep is None:
             sc = res.get("scenario") or {}
@@ -1418,6 +1419,8 @@ def _print_thermal_constraints(constraints, *, file=None, prints_limits=False):
         print(f"  {label}   {thermal['status']}", file=file)
     if logic_energy := thermal.get("logic_energy_status"):
         print(f"    Temperature-dependent logic energy   {logic_energy}", file=file)
+    from vlsr.thermal_characterization import clock_tree_energy_lines, energy_basis_lines
+
     for line in clock_tree_energy_lines(thermal.get("clock_tree_energy")):
         print(f"    {line}", file=file)
     for line in energy_basis_lines(thermal.get("logic_energy_basis", {})):
@@ -1883,6 +1886,8 @@ def _print_characterized_compute(fabric, *, detail=False, effective=None, file=N
                   f"{capture['incremental_pj_per_flop']:.4g} pJ/FLOP for plain FLOP counts.", file=file)
     bank = logic.get("vector")
     if bank:
+        from vlsr.evaluate import HZ_PER_GHZ
+
         rate = bank["operations_per_s_per_rank"]["exp"] / HZ_PER_GHZ
         print(f"  Vector bank  {bank['vector_lanes']} arithmetic / "
               f"{bank['vector_dividers']} div/sqrt ports per bank × {bank['banks_per_rank']} banks, "
@@ -3897,6 +3902,9 @@ def _batch_worker(channel: Any, full: bool) -> None:
 
     threading.Thread(target=follow_parent, daemon=True).start()
     from vlsr import api, design  # noqa: F401  (imported before the first request's clock starts)
+    from vlsr.process_tuning import relax_garbage_collector
+
+    relax_garbage_collector()
 
     channel.send(None)
     while True:
@@ -4142,6 +4150,9 @@ def _json_main(argv: Sequence[str]) -> int:
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
+    from vlsr.process_tuning import relax_garbage_collector
+
+    relax_garbage_collector()
     av = list(sys.argv[1:] if argv is None else argv)
     # argparse takes any unambiguous prefix of an option, so --js is --json too where no --json-out competes.
     if av and av[0] in JSON_COMMANDS and any(len(word) > 2 and "--json".startswith(word) for word in av[1:]):
