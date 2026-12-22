@@ -8,10 +8,12 @@ import pytest
 import yaml
 
 from model_fixtures import COMPACT_DECODER, compact_decode, compact_expert_decode, compact_prefill, long_prefill
+from vlsr.backends import hotspot
 from vlsr.design import evaluate_config
 from vlsr.evaluate import set_path
 from vlsr.fixed_plan import ReplayUnavailable, capture_plan, capture_product
 from vlsr.mappers import CapacityError
+from vlsr.mappers.accelforge import accelforge_available
 from test_evaluate_helpers import gemm, toy_hw, wl_of
 
 
@@ -23,6 +25,22 @@ LARGE_REPLAYS = {
                      "prefill_decode", "request_distribution"}
     or long_prefill(path)
 }
+needs_hotspot = pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
+needs_accelforge = pytest.mark.skipif(not accelforge_available(), reason="AccelForge not installed")
+# These examples name the optional tool: a HotSpot thermal model, paged KV on native fused attention, or a
+# constraint on an AccelForge loop plan.
+REQUIRED_TOOL = {
+    "fullstack_reference": needs_hotspot,
+    "hbm_transient": needs_hotspot,
+    "power_delivery": needs_hotspot,
+    "hbm_mapping_decode": needs_accelforge,
+    "long_context_128k": needs_accelforge,
+    "long_context_1m": needs_accelforge,
+}
+
+
+def replay_params(paths):
+    return [pytest.param(path, id=path.stem, marks=REQUIRED_TOOL.get(path.stem, ())) for path in paths]
 
 
 @pytest.fixture
@@ -50,9 +68,7 @@ def test_explicit_call_plan_survives_unretained_product_capture():
     assert local.replay(hw).to_dict() == report.to_dict()
 
 
-@pytest.mark.parametrize("config", [
-    path for path in EXAMPLES if path not in LARGE_REPLAYS
-], ids=lambda p: p.stem)
+@pytest.mark.parametrize("config", replay_params(path for path in EXAMPLES if path not in LARGE_REPLAYS))
 @pytest.mark.usefixtures("compact_package_mesh")
 def test_reference_replay_is_bit_identical(config):
     base, plan = capture_product(evaluate_config, config, detail=True)
@@ -62,7 +78,7 @@ def test_reference_replay_is_bit_identical(config):
 
 
 @pytest.mark.parametrize("inputs", ["shipped", "characterized"])
-@pytest.mark.parametrize("reference", sorted(LARGE_REPLAYS), ids=lambda p: p.stem)
+@pytest.mark.parametrize("reference", replay_params(sorted(LARGE_REPLAYS)))
 @pytest.mark.usefixtures("compact_package_mesh", "isolated_transport_timing")
 def test_compact_reference_replay_is_bit_identical(reference, inputs, tmp_path, request):
     # The shipped presets leave link and DRAM device inputs to characterization, so their result may be
@@ -191,6 +207,7 @@ def test_routed_kr4_delivery_is_bounded_by_the_standard_line_rate(tmp_path, comp
     assert replay(0.5 * installed.bandwidth_bytes_per_s / installed.endpoint_bytes_per_s) > step
 
 
+@needs_hotspot
 @pytest.mark.usefixtures("hotspot_default", "board_test_transport", "characterized_test_fabric")
 def test_routed_stage_link_price_refuses_uncertified_hotspot_schedule(tmp_path, compact_package_mesh):
     base, plan, link, pricer = _routed_stage_plan(tmp_path)

@@ -12,6 +12,7 @@ from vlsr.backends import hotspot
 from vlsr.cli import main
 from vlsr.design import evaluate_config, inspect_config
 from vlsr.ir import Access, Op, Tensor, Workload
+from vlsr.mappers.accelforge import accelforge_available
 from vlsr.run import load_hw, save_workload
 from vlsr.serving_thermal import ASSUMED_BOUNDARY
 from vlsr.spec import hardware_from_dict
@@ -127,6 +128,7 @@ def test_marginal_value_of_asserted_gpu_l2_rate(tmp_path, capsys):
     ("rtx3070", "2032a60d1f01d7ed3ef687c828cb461b074d6149fdad9c1415750ba2a35a9980",
      "4018fbaf9e3c7ac99fe509cae904c5a278c565d05d25f3e49bff81c24bd724e4"),
 ])
+@pytest.mark.skipif(not accelforge_available(), reason="AccelForge not installed")
 def test_gpu_prediction_ledger_replays_compatibility_reference(tmp_path, card, attention, decode):
     model = tmp_path / "model.json"
     model.write_text(json.dumps({"model_type": "llama", "hidden_size": 128, "intermediate_size": 256,
@@ -633,8 +635,11 @@ def _square(tmp_path, width):
     return str(path)
 
 
-@pytest.mark.parametrize("mapper, field", [("accelforge", "stationary_write_energy_pj"),
-                                           ("analytic", "weight_load_pj_per_pe")])
+@pytest.mark.parametrize("mapper, field", [
+    pytest.param("accelforge", "stationary_write_energy_pj", marks=pytest.mark.skipif(
+        not accelforge_available(), reason="AccelForge not installed")),
+    ("analytic", "weight_load_pj_per_pe"),
+])
 def test_unpriced_stationary_writes_block_power_and_energy(tmp_path, mapper, field):
     hw = _vector_hardware()
     hw["compute"] = [{"name": "products", "kind": "systolic", "shape": [16, 16], "freq_ghz": 1,
@@ -1012,6 +1017,7 @@ def test_all_real_preset_overrides_rebind_evidence():
                 assert f"hardware.memory.{level.name}.owner" in description["bandwidth"]["binding"]
 
 
+@pytest.mark.skipif(not accelforge_available(), reason="AccelForge not installed")
 def test_joined_mapper_reports_unpriced_stationary_writes():
     design = yaml.safe_load((EXAMPLES / "rate_mixed_attention.yaml").read_text())
     design["workload"]["model"] = str(EXAMPLES / "causal_attention.json")

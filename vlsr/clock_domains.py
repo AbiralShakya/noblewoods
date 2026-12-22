@@ -2043,7 +2043,7 @@ def stitch_fifo_times(hw, transfers, logic, memory, *, scale=None, receives=None
         first_receive = transfer.first_receive_s
         shared = memo and all(type(size) in (int, float) for _, _, size in packets)
         for index, (pair, _, _) in enumerate(paths, 1):
-            key = (route, packets, ordered_ejection, crossings[:index]) if shared else None
+            key = (route, wafer.undelayed_latency_s, packets, ordered_ejection, crossings[:index]) if shared else None
             timing = _STITCH_SCHEDULES.get(key) if shared else None
             if timing is None:
                 scheduled = wafer._schedule_links(packets, ordered_ejection=ordered_ejection,
