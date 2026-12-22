@@ -66,6 +66,7 @@ Installed routed logic tables require an exact table digest with independently v
 Use OpenRAM 1.2.48 and the FreePDK45 PDK to compile the installed macro shape at six explicit TT temperatures. The compact table combines OpenRAM clock-to-read and minimum-period measurements with untrimmed-netlist access energy. Energy uses positive and negative data cycles at the characterized period, minus measured structural idle watts times that period. Structural idle leakage uses a deselected macro with precharge enabled and initialized cells at a stable state. The temperature driver averages 22–24 ns and checks agreement with 20–22 ns within 1%. If the power is still changing, increasing `--idle-end-ns` shifts both windows later while keeping their widths and tolerance. [OpenRAM corner selection](https://raw.githubusercontent.com/VLSIDA/OpenRAM/v1.2.48/compiler/characterizer/lib.py) [OpenRAM simulator inputs](https://raw.githubusercontent.com/VLSIDA/OpenRAM/v1.2.48/compiler/characterizer/stimuli.py)
 
 ```bash
+# Record of the original run, not a command to copy: this script is not in this repository.
 python physical/openram/temperature.py \
   --word-bits 64 --words 512 --jobs 6 \
   --work characterization/sram --output sram-temperature.json

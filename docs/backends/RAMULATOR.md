@@ -1,7 +1,7 @@
 # Offline DRAM comparison: Ramulator 2.1 (+ Ayna, DRAMPower)
 
 > This page records how the tables were made. The scripts it names under `physical/ramulator/`,
-> `validation/memory/` and `third_party/ramulator/` are not part of this repository. The results ship as package data, so a VLSR run does not need them.
+> `validation/memory/` and `third_party/ramulator/`, and `tests/test_backend_ramulator.py`, are not part of this repository. The results ship as package data, so a VLSR run does not need them.
 
 The Ramulator utilities reproduce offline experiments at their recorded device and simulator settings.
 For design evaluation, the `fields` backend uses declared memory organization, command timing, and
@@ -21,6 +21,7 @@ Ramulator 2.1 integrates a power model (Ayna) for HBM2/HBM3/HBM4 only; DDR and L
 ## Install
 
 ```bash
+# Record of the original run, not a command to copy: the installer is not in this repository.
 third_party/ramulator/install.sh          # -> third_party/ramulator/_install (gitignored)
 VLSR_RAMULATOR_HOME=/opt/nw-ram PYTHON=/usr/bin/python3 third_party/ramulator/install.sh
 ```

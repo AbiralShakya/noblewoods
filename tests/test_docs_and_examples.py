@@ -73,17 +73,22 @@ def test_link_check_finds_a_missing_file_and_a_missing_heading(tmp_path, monkeyp
 
 # --- Documented commands --------------------------------------------------------------------------------------------
 
-BLOCK = re.compile(r"^(?:```|~~~)(?:bash|sh|console|text)?\n(.*?)^(?:```|~~~)", re.S | re.M)
+BLOCK = re.compile(r"^(```|~~~)([^\n]*)\n(.*?)^\1", re.S | re.M)
 INLINE = re.compile(r"`(vlsr [^`]+)`")
 COMMANDS = set(next(a for a in build_parser()._actions if isinstance(a, argparse._SubParsersAction)).choices)
 # A word a reader replaces: CONFIG, MODEL, CHIP.yaml, DESIGN.yaml, my_chip.yaml, "examples/design/$arm.yaml".
 PLACEHOLDER = re.compile(r"^[A-Z][A-Z_]*(\.\w+)?$|^my_|\$|^\.\.\.$|[|\[\]{}]")
 
 
+def _shell_blocks(text):
+    """Shell and unlabelled blocks. Every fence is paired, so the end of a yaml block is not read as a shell block."""
+    return [body for _, language, body in BLOCK.findall(text) if language.strip() in ("", "bash", "sh", "console", "text")]
+
+
 def _commands(path):
     """Every ``vlsr COMMAND ...`` with arguments shown in a page, as argument lists."""
     text = path.read_text(encoding="utf-8")
-    shown = [line for block in BLOCK.findall(text) for line in block.replace("\\\n", " ").splitlines()]
+    shown = [line for block in _shell_blocks(text) for line in block.replace("\\\n", " ").splitlines()]
     shown += re.findall(r"^    (vlsr .*)$", text, re.M)
     shown += [line for line in INLINE.findall(text) if "/" in line]  # without a path it names a flag, not a command
     for line in shown:
@@ -148,11 +153,31 @@ SCRIPT = re.compile(r"^\s*(?:\$ )?(?:PYTHONPATH=\S+ )?(?:python3?|bash) (?:-m )?
                          ids=_id)
 def test_documented_scripts_are_in_the_repository(path):
     text = path.read_text(encoding="utf-8")
-    names = [name for block in BLOCK.findall(text) for name in SCRIPT.findall(block)]
+    names = [name for block in _shell_blocks(text) for name in SCRIPT.findall(block)]
     names += re.findall(r"`python3? (?:-m )?([\w./]+)", text)
     missing = [name for name in names if name not in ("pip", "pytest", "venv") and not
                any((ROOT / option).exists() for option in (name, name.replace(".", "/") + ".py", name.replace(".", "/")))]
     assert missing == []
+
+
+SCRIPT_PATH = re.compile(r"(?<![\w./:$}-])(?:[\w.-]+/)+[\w.-]+\.(?:py|sh)\b")
+
+
+def _dead_scripts(text):
+    """Script paths in shell blocks that the repository lacks, unless the block itself says so where it is copied."""
+    return [name for block in _shell_blocks(text) if "not in this repository" not in block
+            for name in SCRIPT_PATH.findall(block) if not (ROOT / name).is_file()]
+
+
+@pytest.mark.parametrize("path", GUIDES, ids=_id)
+def test_shell_blocks_say_when_a_script_is_not_shipped(path):
+    assert _dead_scripts(path.read_text(encoding="utf-8")) == []
+
+
+def test_dead_script_check_catches_every_way_of_calling_one():
+    for command in ("python3 tools/gone.py out", "$PY tools/gone.py", "tools/gone.sh 1", "X=1 bash tools/gone.sh"):
+        assert len(_dead_scripts(f"```bash\n{command}\n```\n")) == 1, command
+        assert _dead_scripts(f"```bash\n# not in this repository\n{command}\n```\n") == []
 
 
 # --- Example inputs -------------------------------------------------------------------------------------------------

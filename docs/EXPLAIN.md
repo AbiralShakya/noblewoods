@@ -26,4 +26,5 @@ simulator reads it, the tool that produced it, the hand formula where one exists
 When a stored total cannot be reproduced from its parts, or a constant has no registry entry, `explain` raises
 `ExplainError` and the CLI exits 2 with `CANNOT EXPLAIN`. `tests/test_explain.py` checks the final design's runs
 (`qc_both_b1`, `qc_both_b16`) and prints the share of J/token resting on each status.
-The registry is built by `nw_local_changes/explain/build_registry.py` in the report folder from the stored runs.
+The registry ships as `vlsr/constants_registry.json`. The script that built it from the stored runs,
+`nw_local_changes/explain/build_registry.py`, is not part of this repository.

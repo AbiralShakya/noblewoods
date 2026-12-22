@@ -1,6 +1,6 @@
 # Nangate45 vector compute
 
-> `elaborate_fpnew.py` and `run_vector.py`, named in the characterization flow below, are not part of this repository. The results ship as package data, so a VLSR run does not need them.
+> `elaborate_fpnew.py`, `run_vector.py` and `characterize_vector.sh`, named in the characterization flow below, are external RTL and layout scripts that are not part of this repository. The results ship as package data, so a VLSR run does not need them.
 
 The hypothetical 45 nm fabric places a registered vector bank beside each local matrix array. FPnew supplies floating-point compare, convert, add, multiply, fused multiply-add, divide and square root. Ara supplies integer arithmetic, shifts, comparisons and predicate operations. Set `logic.vector_lanes`, `logic.vector_dividers`, `logic.vector_pipeline_registers` and `logic.vector_arithmetic` using the combinations in `vlsr design --catalog`. `vlsr design CONFIG --inspect` reports the selected clock, area, leakage, operation costs and native issue intervals. [Pinned sources and licenses](../../physical/openroad/upstream/README.md)
 
@@ -32,9 +32,17 @@ The flow uses Nangate45 TypTyp at 1.10 V and 25 °C, 50% target core utilization
 
 The real-operand capture uses the TinyStories Llama 15M checkpoint and a public-domain text. It includes shifted logits, online merges, normalization inputs, RoPE, conversions and sampling. Software instruction traces supply the intermediate bit patterns of each lowered recipe. A random-bit stream gives a separate data sensitivity. Per-operation dynamic energy is the difference between active and idle dynamic energy divided by completed instructions. Clocked idle dynamic energy and leakage are charged once over elapsed time. The zero-delay activity boundary excludes data glitches. The packaged bank measurements use Icarus Verilog 12.0 for the routed activity. The Verilator version in the workflow describes RTL checks. Per-op increments are measured in saturated single-op windows. The mixed window records total retirements, so per-op contributions in that window remain unresolved. [Stimulus generator](../../physical/openroad/sim/vector_operands.py)
 
+The accuracy runner ships here:
+
 ```bash
-python3 physical/openroad/flow/elaborate_fpnew.py work/fpnew_bank.v
 python3 physical/openroad/sim/vector_accuracy.py work/accuracy.json
+```
+
+The RTL and layout steps used external scripts:
+
+```bash
+# Record of the original run, not a command to copy: these three scripts are not in this repository.
+python3 physical/openroad/flow/elaborate_fpnew.py work/fpnew_bank.v
 python3 physical/openroad/sim/run_vector.py work/rtl --lanes 1 --dividers 1 \
     --pipeline-registers 3 --verilator --record work/rtl-check.json
 physical/openroad/scripts/characterize_vector.sh 1 1 3 2.56 "$IVERILOG_LIB" \

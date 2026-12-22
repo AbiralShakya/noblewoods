@@ -1,5 +1,8 @@
 # HotSpot thermal backend (`vlsr/backends/hotspot.py`)
 
+> The validation scripts this page names (`check_solver_options.py` and those under `validation/thermal/`) and
+> `tests/test_backend_hotspot.py` are not part of this repository. Their outputs are in `data/hotspot/`.
+
 `vlsr design` checks steady-state junction temperatures with HotSpot 7 on physical
 package declarations. HotSpot takes the per-chip energy ledger and the evaluated stage
 interval. The generated package retains the installed die and memory instances, rank count,

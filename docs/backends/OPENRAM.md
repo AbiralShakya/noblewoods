@@ -1,7 +1,7 @@
 # OpenRAM backend: characterized SRAM macros and on-chip SRAM levels
 
 > This page records how the tables were made. The scripts it names under `physical/openram/`, `validation/sram/`,
-> `third_party/openram/` and `third_party/cacti/` are not part of this repository. The results ship as package data, so a VLSR run does not need them.
+> `third_party/openram/` and `third_party/cacti/`, and `tests/test_backend_openram.py`, are not part of this repository. The results ship as package data, so a VLSR run does not need them.
 
 Stream `physical-openram`. Replaces the old SRAM constant (`e_sram_bit_pj_nom = 0.065 pJ/bit`,
 miscited as Horowitz) with SRAM macros that OpenRAM compiled, laid out and characterized
@@ -496,6 +496,7 @@ For scale: the constant being replaced was 0.065 pJ/bit for every capacity.
 ## Install
 
 ```bash
+# Record of the original run, not a command to copy: the installers are not in this repository.
 bash third_party/openram/install.sh            # ngspice 42 (apt) + OpenRAM 1.2.48 venv + patch, ~1-2 min
 bash third_party/cacti/install.sh              # CACTI 7 at 1ffd8df, `make opt`, ~15 s
 export VLSR_OPENRAM_PYTHON=$HOME/.vlsr/openram/venv/bin/python
@@ -546,6 +547,7 @@ package metadata and copyright files. The isolated runtime preserves the
 measured ngspice 42 executable, loader, and shared libraries.
 
 ```bash
+# Record of the original run, not a command to copy: these scripts are not in this repository.
 bash third_party/openram/install_ngspice_runtime.sh "$deb_directory" "$prefix"
 export PATH="$prefix/bin:$PATH"
 solver="$prefix/share/ngspice-noble/usr/bin/ngspice"
@@ -573,6 +575,7 @@ loads per stage. It enables perimeter pins and supply routing. Generate the
 schematic and layout from the installed compiler with signal routing enabled.
 
 ```bash
+# Record of the original run, not a command to copy: these scripts are not in this repository.
 PY=$VLSR_OPENRAM_PYTHON
 config=physical/openram/configs/freepdk45_w64_d512_b1_1rw_hot_config.py
 PYTHONHASHSEED=0 "$PY" - "$config" macro <<'PYTHON'
@@ -617,6 +620,7 @@ thermal models require their own characterization scope.
 ### FreePDK45 sweep
 
 ```bash
+# Record of the original run, not a command to copy: these scripts are not in this repository.
 PY=$VLSR_OPENRAM_PYTHON
 # layout + analytical model, every macro (placement-only area for macros whose routing is too slow)
 $PY physical/openram/sweep.py --plan analytical -j 8 --no-perimeter-pins --skip-signal-routing --out runs/openram
