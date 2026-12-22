@@ -101,7 +101,7 @@ def test_one_chip_is_todays_report_with_an_evidence_column():
     assert one["hooks"] == {} and not any("rack-scale" in r["note"] for r in one["boundaries"])
 
 
-@pytest.mark.parametrize("chips,strategy,algorithm", [(8, "tp", "in_switch"), (72, "tp", "ring"), (72, "ep", "ring")])
+@pytest.mark.parametrize("chips,strategy,algorithm", [(8, "tp", "in_switch"), (16, "tp", "ring"), (72, "ep", "ring")])
 def test_n_chips_adds_the_network_rows_vlsr_rack_charges(chips, strategy, algorithm):
     from vlsr import rack
     from vlsr.roofline import ALGORITHMS, rack_report

@@ -89,14 +89,19 @@ class Card:
         p.text(str(self))
 
 
-def energy_groups(by_component: Mapping[str, float], batch: int) -> List[Tuple[str, float]]:
-    """J/token per design-card group from the simulator's energy_by_component (J per step)."""
+def step_tokens(res: Mapping[str, Any], batch: int, context: int, phase: str) -> int:
+    """Tokens one step processes: the simulator's count, else a batch of one token (decode) or of prompts (prefill)."""
+    return int(res.get("tokens_per_step_system") or batch * (context if phase == "prefill" else 1))
+
+
+def energy_groups(by_component: Mapping[str, float], tokens: float) -> List[Tuple[str, float]]:
+    """J/token per design-card group from the simulator's energy_by_component (J per step of ``tokens`` tokens)."""
     out: Dict[str, float] = {}
     for key, joules in by_component.items():
         group = next((g for g, prefixes in GROUPS if key.startswith(prefixes)), "other")
         if key.startswith("clock crossing"):
             group = "clock domain crossings"
-        out[group] = out.get(group, 0.0) + joules / max(batch, 1)
+        out[group] = out.get(group, 0.0) + joules / tokens
     return sorted(out.items(), key=lambda kv: -kv[1])
 
 
@@ -123,8 +128,9 @@ def _is_chip_spec(d: Mapping) -> bool:
 
 def run(model: str, chip: Union[str, Path, Mapping[str, Any]], *, batch: int = 1, context: int = 4096,
         phase: str = "decode", process: Optional[str] = None, offline: Optional[bool] = None,
-        detail: bool = False) -> Card:
-    """Evaluate ``model`` on ``chip`` at one (batch, context) point with the full simulator and return its card."""
+        detail: bool = False, precision: Optional[Mapping[str, str]] = None) -> Card:
+    """Evaluate ``model`` on ``chip`` at one (batch, context) point with the full simulator and return its card.
+    ``precision`` is merged into the workload's formats (``{"activations": "nvfp4"}``; not for chip specs)."""
     if type(batch) is not int or batch < 1 or type(context) is not int or context < 1:
         raise ValueError("batch and context must be positive integers")
     if phase not in ("decode", "prefill"):
@@ -138,6 +144,8 @@ def run(model: str, chip: Union[str, Path, Mapping[str, Any]], *, batch: int = 1
     data, base_dir = _read(chip)
 
     if data is not None and _is_chip_spec(data):
+        if precision:
+            raise ValueError("precision: chip specs carry their own formats; give a design or hardware YAML, or a preset")
         return _run_chip_spec(model_ref, chip, data, batch, context, phase, process)
 
     if data is None:
@@ -161,6 +169,8 @@ def run(model: str, chip: Union[str, Path, Mapping[str, Any]], *, batch: int = 1
     name = str(config["hardware"].get("name") or (Path(str(chip)).stem if not isinstance(chip, Mapping) else "chip"))
     workload = dict(config.get("workload") or {})
     workload.update(model=model_ref, phase=phase, batch=batch, context=context)
+    if precision:
+        workload["precision"] = {**(workload.get("precision") or {}), **dict(precision)}
     config["workload"] = workload
     from vlsr.design import evaluate_config
     from vlsr.mappers.base import EvaluationError
@@ -178,10 +188,12 @@ def _card(name, model, batch, context, phase, result) -> Card:
     feasible = bool(res.get("feasible", True))
     reasons = res.get("infeasibility_reasons")
     times = res.get("time_by_component") or {}
+    # energy_by_component is one mapped chip's step: times the mapped chips, over the step's tokens, J/token.
+    tokens = step_tokens(res, batch, context, phase) / int(res.get("chips") or 1)
     return Card(chip=name, model=model, batch=batch, context=context, phase=phase, feasible=feasible,
                 tokens_per_s=res.get("tokens_per_s"), energy_j_per_token=res.get("j_per_token"),
                 step_time_s=res.get("step_time_s"), power_w=res.get("power_w"),
-                energy_split=energy_groups(res.get("energy_by_component") or {}, res.get("batch") or batch),
+                energy_split=energy_groups(res.get("energy_by_component") or {}, tokens),
                 limits=sorted(times.items(), key=lambda kv: -kv[1]),
                 infeasible=None if feasible else "; ".join(map(str, reasons or ())) or "infeasible",
                 process=result.get("techpack"), notes=[str(d) for d in result.get("diagnostics") or ()
@@ -199,15 +211,9 @@ def _run_chip_spec(model, chip, data, batch, context, phase, process) -> Card:
     with techpack.use(process):
         row = compiled.evaluate(model, batch, context, phase=phase)
     feasible = bool(row.get("feasible"))
+    # Per token and with the step's static and clock energy. The by_op aggregates are no substitute: no operation owns
+    # the static energy, so a split built from them reads as a chip that draws nothing while it waits.
     comp = row.get("energy_j_per_token_by_component") or {}
-    if not comp and row.get("by_op"):
-        # Per-step energy by component summed over the operation types, per generated token.
-        step: Dict[str, float] = {}
-        for agg in row["by_op"].values():
-            for key, joules in agg.items():
-                if key.startswith("E_"):
-                    step[key[2:]] = step.get(key[2:], 0.0) + joules
-        comp = {k: v / batch for k, v in step.items()}
     tps, jpt = row.get("tokens_per_s"), row.get("energy_j_per_token")
     return Card(chip=compiled.name, model=model, batch=batch, context=context, phase=phase, feasible=feasible,
                 tokens_per_s=tps, energy_j_per_token=jpt, step_time_s=row.get("step_time_s"),

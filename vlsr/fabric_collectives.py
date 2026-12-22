@@ -350,15 +350,20 @@ def ring_round(hw, ic, payload, info):
                                                    (seconds, tuple(directed))),), **clock_message),
                          serial, demand, energy is not None)
     hops = 2 if topo == "switch" else 1
+    # Every link of the port carries the transfer: a switched chip reaches its neighbour over all its links into the
+    # fabric (as alpha_beta prices the other switch collectives), a direct one over the bundle joining the pair.
+    links = ports if topo == "switch" else (ic.links_per_pair or 1) if topo == "fully_connected" else 1
+    port_rate = ic.link_bandwidth_bytes_per_s * links
     from vlsr.ethernet import serialization_seconds
 
     model = hw.links.get(ic.link)
     mode = model.ethernet if model else ic.ethernet
     rate = model.endpoint_bytes_per_s if model else ic.endpoint_bytes_per_s
-    serial = serialization_seconds(demand, ic.link_bandwidth_bytes_per_s, mode, drain=True, endpoint_rate=rate)
+    rate = None if rate is None else rate * links
+    serial = serialization_seconds(demand, port_rate, mode, drain=True, ports=links, endpoint_rate=rate)
     if model and model.shared_directions and (peers == 2 or topo == "switch"):
         serial *= 2
-    arrival = serialization_seconds(demand, ic.link_bandwidth_bytes_per_s, mode, endpoint_rate=rate) if mode else serial
+    arrival = serialization_seconds(demand, port_rate, mode, ports=links, endpoint_rate=rate) if mode else serial
     seconds = arrival + hops * ic.latency_us * US
     wire = payload * hops
     energy = None if ic.energy_pj_per_bit is None else wire * BITS_PER_BYTE * PJ * ic.energy_pj_per_bit
