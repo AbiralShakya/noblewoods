@@ -23,9 +23,9 @@ def write(path, c_t, c_v, eff, L, counts, note):
                 line = f"{ind}launch_overhead_us: {c}   # MEASURED (fit): {note}"
                 if unit == "sm_tensor" and eff is not None:
                     line += f"\n{ind}mapper: calibrated\n{ind}efficiency: {{matmul: {eff}}}   # MEASURED (fit): sustained cuBLAS fp16 GEMM efficiency"
-        if line.strip().startswith("latency_us: 10.38") and L is not None:
+        if line.strip().startswith(("latency_us: 5.19", "latency_us: 10.38")) and L is not None:
             ind = line[:len(line) - len(line.lstrip())]
-            line = f"{ind}latency_us: {L}   # MEASURED (fit, replaces Yao's 10.38 us NCCL ring step for NVSwitch): {note}"
+            line = f"{ind}latency_us: {L}   # MEASURED (fit, per link; replaces half of Yao's 10.38 us NCCL ring step for NVSwitch): {note}"
         out.append(line)
     s = "\n".join(out)
     s = s.replace("\nname: nvidia_a100_sxm4_80gb", "\n" + asserted + "name: nvidia_a100_sxm4_80gb", 1)

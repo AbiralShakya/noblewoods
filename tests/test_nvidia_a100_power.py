@@ -39,7 +39,11 @@ def test_labeled_memory_and_link_energy_estimates():
     assert levels["smem"].energy_pj_per_bit == pytest.approx(12.72 / 8)
     assert levels["l2"].energy_pj_per_bit == pytest.approx(37.68 / 8)
     assert levels["hbm"].energy_pj_per_bit == pytest.approx(65.3125 / 8 - 1.07 - 1.07 / 16)
-    assert hw.system.interconnect.energy_pj_per_bit == pytest.approx(214.03 / 8)
+    # Yao's 214.03 pJ per sent byte and 10.38 us per ring step cover the GPU-NVSwitch-GPU path; the engine charges a
+    # switched transfer per link, and it crosses two.
+    assert hw.system.interconnect.topology == "switch"
+    assert 2 * hw.system.interconnect.energy_pj_per_bit == pytest.approx(214.03 / 8)
+    assert 2 * hw.system.interconnect.latency_us == pytest.approx(10.38)
     unpublished = hw.meta["unpublished_inputs"]
     for path in ("memory.smem.energy_pj_per_bit", "memory.l2.energy_pj_per_bit", "memory.hbm.energy_pj_per_bit",
                  "system.interconnect.energy_pj_per_bit"):

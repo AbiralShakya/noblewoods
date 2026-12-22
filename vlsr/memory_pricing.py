@@ -7,6 +7,7 @@ from copy import deepcopy
 from dataclasses import fields, is_dataclass
 from itertools import chain
 from math import copysign
+from operator import is_
 
 from vlsr.marginal_trace import exact_key
 
@@ -226,7 +227,7 @@ def configuration_token(cache, owner, *values, native_only=False):
     identity = id(owner)
     entry = cache.get(identity)
     if entry is not None:
-        _, token, _, _, native, watch = entry
+        _, token, native, watch = entry
         if _unchanged(*watch):
             return token if native or not native_only else None
         del cache[identity]
@@ -244,13 +245,12 @@ def configuration_token(cache, owner, *values, native_only=False):
         seen.add(id(value))
         if kind is dict:
             keys, items = tuple(value), tuple(value.values())
-            # Retain the original references so their identities cannot be recycled.
-            mappings.append((value, (keys, items), tuple(map(id, keys)), tuple(map(id, items))))
+            mappings.append((value, keys, items))
             pending.extend(keys)
             pending.extend(items)
         elif kind is list:
             items = tuple(value)
-            lists.append((value, items, tuple(map(id, items))))
+            lists.append((value, items))
             pending.extend(items)
         elif kind in (tuple, frozenset):
             pending.extend(value)
@@ -262,29 +262,27 @@ def configuration_token(cache, owner, *values, native_only=False):
             return None
 
     token = object()
-    dicts = tuple(mapping for mapping, _, _, _ in mappings)
-    sequences = tuple(sequence for sequence, _, _ in lists)
-    watch = (dicts, tuple(len(keys) for _, _, keys, _ in mappings),
-             tuple(chain.from_iterable(ids for _, _, keys, items in mappings for ids in (keys, items))),
-             sequences, tuple(len(items) for _, _, items in lists),
-             tuple(chain.from_iterable(items for _, _, items in lists)))
-    remember(cache, identity, (owner, token, mappings, lists, native, watch), limit=128)
+    # The watch holds the observed objects themselves, so no identity can be recycled while the entry lives.
+    dicts = tuple(mapping for mapping, _, _ in mappings)
+    sequences = tuple(sequence for sequence, _ in lists)
+    watch = (dicts, tuple(map(len, dicts)), tuple(chain.from_iterable(keys for _, keys, _ in mappings)),
+             tuple(map(dict.values, dicts)), tuple(chain.from_iterable(items for _, _, items in mappings)),
+             sequences, tuple(map(len, sequences)), tuple(chain.from_iterable(items for _, items in lists)))
+    remember(cache, identity, (owner, token, native, watch), limit=128)
     return token if native or not native_only else None
 
 
-def _unchanged(dicts, dict_lengths, dict_ids, sequences, sequence_lengths, sequence_ids):
+def _unchanged(dicts, dict_lengths, keys, values, items, sequences, sequence_lengths, sequence_items):
     """Whether every observed dict and list still holds the same objects in order.
 
-    With each container's length unchanged, the concatenated identities split
-    at the same boundaries, so one flat comparison equals a per-container one.
-    The original key and item tuples stay referenced by the cache entry, so no
-    recorded identity can be recycled while the entry lives.
+    With each container's length unchanged, the concatenated contents split at the same boundaries, so one flat
+    comparison equals a per-container one. ``values`` are live views of ``dicts``.
     """
     return (tuple(map(len, dicts)) == dict_lengths
             and tuple(map(len, sequences)) == sequence_lengths
-            and tuple(map(id, chain.from_iterable(chain.from_iterable(zip(dicts, map(dict.values, dicts))))))
-            == dict_ids
-            and tuple(map(id, chain.from_iterable(sequences))) == sequence_ids)
+            and all(map(is_, chain.from_iterable(dicts), keys))
+            and all(map(is_, chain.from_iterable(values), items))
+            and all(map(is_, chain.from_iterable(sequences), sequence_items)))
 
 
 def scalar_key(value):

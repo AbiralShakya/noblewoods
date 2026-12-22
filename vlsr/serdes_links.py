@@ -21,6 +21,7 @@ material into dB.
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
@@ -118,6 +119,9 @@ def fit_linear(rows: List[Dict[str, object]]) -> Dict[str, float]:
 
 
 def predict(loss_db: float, params: Optional[Dict[str, float]] = None) -> float:
+    """Link energy (pJ/bit) of the two-constant fit at a channel loss in dB (0 or more: a passive channel has no gain)."""
+    if not (math.isfinite(loss_db) and loss_db >= 0):
+        raise ValueError(f"loss_db: a finite channel loss, 0 dB or more (got {loss_db!r})")
     p = load_fit()["params"] if params is None else params
     return float(p["a_pj_per_bit"]) + float(p["b_pj_per_bit_per_db"]) * float(loss_db)
 

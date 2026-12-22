@@ -90,7 +90,22 @@ ASSUMPTIONS: Dict[str, Dict[str, object]] = {
 }
 
 
+MODULATORS = ("ring", "mzm")
+LASERS = ("dfb", "comb")
+
+
+def _check(rate_gbps: float, modulator: str = "ring", laser: str = "dfb") -> None:
+    """Refuse what the budget has no device for: it would otherwise be priced as another device, or as NaN."""
+    if not (math.isfinite(rate_gbps) and rate_gbps > 0):
+        raise ValueError(f"rate_gbps: a finite rate above 0 (got {rate_gbps!r})")
+    if modulator not in MODULATORS:
+        raise ValueError(f"modulator: one of {', '.join(MODULATORS)} (got {modulator!r})")
+    if laser not in LASERS:
+        raise ValueError(f"laser: one of {', '.join(LASERS)} (got {laser!r})")
+
+
 def sensitivity_dbm(rate_gbps: float) -> float:
+    _check(rate_gbps)
     return SOURCES["rx_sensitivity_112g_dbm"]["value"] + 10.0 * math.log10(math.sqrt(rate_gbps / 112.0))
 
 
@@ -115,6 +130,9 @@ def link(rate_gbps: float, modulator: str = "ring", laser: str = "dfb",
     """Energy per bit of one optical lane. engine_pj_per_bit: a measured engine (driver, serializer, TIA, CDR) figure;
     when None the engine is assembled from the sourced parts (modulator + driver + TIA), which leaves out the serializer,
     CDR and clocking (no source)."""
+    _check(rate_gbps, modulator, laser)
+    if engine_pj_per_bit is not None and not (math.isfinite(engine_pj_per_bit) and engine_pj_per_bit >= 0):
+        raise ValueError(f"engine_pj_per_bit: a finite energy, 0 or more (got {engine_pj_per_bit!r})")
     losses = loss_budget(modulator, laser)
     total_db = sum(losses.values())
     p_rx_dbm = sensitivity_dbm(rate_gbps)
@@ -157,6 +175,7 @@ ASSUMPTIONS["engine_serdes_loss_db"] = {
 def engine_from_parts(rate_gbps: float, modulator: str, loss_db: Optional[float] = None) -> Dict[str, object]:
     """Optical engine (no laser) assembled from sourced device terms plus the engine's electrical SerDes per lane,
     priced with the primary SerDes model (two-constant fit, data/serdes/loss_energy_fit.json) at loss_db."""
+    _check(rate_gbps, modulator)
     l = ASSUMPTIONS["engine_serdes_loss_db"]["value"] if loss_db is None else loss_db
     parts: Dict[str, float] = {}
     if modulator == "ring":

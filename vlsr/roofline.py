@@ -43,12 +43,15 @@ def _div(a, b):
 
 def _boundary(name, level, *, present=True, bytes_per_step=None, bandwidth=None, bandwidth_source=None,
               pj_per_bit=None, energy_source=None, actual_time=None, actual_energy=None, provenance="engine", note="",
-              charged_bytes=None):
-    """``charged_bytes``: the bytes that cost energy, where they are fewer than the bytes that take time."""
+              charged_bytes=None, timed_bytes=None, energy_floor=None):
+    """``charged_bytes``: the bytes that cost energy, where they are fewer than the bytes that take time.
+    ``timed_bytes``: the bytes that take time, where a full-duplex link carries the rest at once the other way.
+    ``energy_floor``: the row's floor in J, where its bytes do not all cost ``pj_per_bit``."""
     e_bit = None if pj_per_bit is None else pj_per_bit * _PJ
-    t_floor = _div(bytes_per_step, bandwidth) if bytes_per_step is not None else None
+    t_floor = _div(bytes_per_step if timed_bytes is None else timed_bytes, bandwidth) if bytes_per_step is not None else None
     charged = bytes_per_step if charged_bytes is None else charged_bytes
-    e_floor = None if charged is None or e_bit is None else charged * 8 * e_bit
+    e_floor = (energy_floor if energy_floor is not None else
+               None if charged is None or e_bit is None else charged * 8 * e_bit)
     return {"name": name, "level": level, "present": present, "bytes_per_step": bytes_per_step,
             "bandwidth_bytes_per_s": bandwidth or None, "bandwidth_source": bandwidth_source,
             "energy_per_bit_j": e_bit, "energy_per_bit_source": energy_source,
@@ -150,6 +153,51 @@ def _staged_bytes(hw, level, ops, homes=None):
     return total
 
 
+def _links_of(level):
+    return (level.link,) if isinstance(level.link, str) else tuple(level.link or ())
+
+
+def _link_directions(ops, name):
+    """(bytes toward compute, bytes back) the engine moved over a link in the step, or None without a link ledger."""
+    rows = [o["bytes_by_link"][name] for o in ops if name in (o.get("bytes_by_link") or {})]
+    if not rows:
+        return None
+    return tuple(sum(float(row.get(key) or 0.0) for row in rows) for key in ("read_bytes", "write_bytes"))
+
+
+def _memory_energy_floor(hw, level, ops, charged):
+    """A level whose writes cost other than its reads (DRAM): its floor in J at each direction's own energy, and how the
+    bytes were split. The direction comes from a link only this level uses; without one, every byte takes the cheaper."""
+    read, write = level.energy_pj_per_bit, level.write_energy_pj_per_bit
+    if read is None or write is None or write == read:
+        return None, ""
+    for name in _links_of(level):
+        if [m.name for m in hw.memory if name in _links_of(m)] != [level.name]:
+            continue
+        moved = _link_directions(ops, name)
+        if moved and abs(sum(moved) - charged) <= 1e-6 * charged:
+            return ((moved[0] * read + moved[1] * write) * 8 * _PJ,
+                    f"; {moved[1] / 1e9:.3f} GB of it written, at {write:.3f} pJ/bit")
+    return charged * min(read, write) * 8 * _PJ, f"; writes cost {write:.3f} pJ/bit, and the floor takes the cheaper direction"
+
+
+def _prefetched(result, level_or_link, hw):
+    """Whether this level or link carries weights streamed ahead under earlier kernels (options.weight_prefetch): the
+    engine takes that time off the kernel that reads them and shows it on no other, so summed terms miss it."""
+    cfg = ((((result or {}).get("report") or {}).get("options") or {}).get("weight_prefetch") or {})
+    source = next((m for m in hw.memory if m.name == cfg.get("source", "hbm")), None) if cfg else None
+    return source is not None and (level_or_link == source.name or level_or_link in _links_of(source))
+
+
+def _with_prefetch(row, result, hw):
+    """A prefetched row's busy time is at least its bytes over its rate: those bytes did cross it during the step."""
+    if (row["actual_time_s"] is not None and row["time_floor_s"] is not None
+            and row["actual_time_s"] < row["time_floor_s"] and _prefetched(result, row["name"], hw)):
+        row.update(actual_time_s=row["time_floor_s"], time_gap_s=0.0,
+                   note=row["note"] + "; busy time includes weights streamed ahead during earlier kernels, at the full rate")
+    return row
+
+
 def _memory_rows(hw, result, ops):
     rows, on_die_seen = [], 0
     level_bytes = {}
@@ -169,16 +217,18 @@ def _memory_rows(hw, result, ops):
             charged = _charged_bytes(hw, level, ops)
             note += (f"; staged bytes are written and read but charged one array access (the fill), so the energy floor "
                      f"is over {charged / 1e9:.3f} GB")
+        e_floor, how = _memory_energy_floor(hw, level, ops, b if charged is None else charged)
+        note += how
         bw = _device_bandwidth(result, level)
         pj = level.energy_pj_per_bit
         e_src = (_asserted_source(result, f"memory.{level.name}.energy_pj_per_bit") or level.source or None
                  if pj is not None else None)
-        rows.append(_boundary(
+        rows.append(_with_prefetch(_boundary(
             level.name, kind, bytes_per_step=b, bandwidth=bw, bandwidth_source=level.source or None,
-            pj_per_bit=pj, energy_source=e_src, charged_bytes=charged,
+            pj_per_bit=pj, energy_source=e_src, charged_bytes=charged, energy_floor=e_floor,
             actual_time=_sum_terms(ops, f"memory:{level.name}"), actual_energy=_sum_energy(ops, f"memory:{level.name}"),
             provenance=_provenance(level.source if bw else None, e_src),
-            note=note + ("" if pj is not None else "; energy per bit not stated for this chip")))
+            note=note + ("" if pj is not None else "; energy per bit not stated for this chip")), result, hw))
         controller = _sum_energy(ops, f"memory_controller:{level.name}")
         if controller is not None:
             rows.append(_boundary(
@@ -211,13 +261,26 @@ def _link_rows(hw, ops, level_bytes, result=None):
         bw = link.bandwidth_bytes_per_s or None
         e_src = (_asserted_source(result, f"links.{name}.energy_pj_per_bit") or link.source or None
                  if link.energy_pj_per_bit is not None else None)
-        rows.append(_boundary(
+        moved = _link_directions(ops, name)
+        timed = None
+        if moved and not link.shared_directions and max(moved) < b:
+            timed = max(moved)           # full duplex: the two directions run at once, each at the link's bandwidth
+            implied += f"; full duplex, so the time floor is over the busier direction's {timed / 1e9:.3f} GB"
+        energy, e_floor = _sum_energy(ops, f"link:{name}"), None
+        if (energy is not None and link.activity is not None and link.switching_pj_per_toggle
+                and link.energy_pj_per_bit is not None and energy < b * 8 * link.energy_pj_per_bit * _PJ):
+            # The engine prices these wires at the bit activity of the data (below the characterized one here).
+            e_floor = energy
+            implied += f"; the data toggles less than that ({energy / (b * 8 * _PJ):.4g} pJ/bit), which sets the energy floor"
+        rows.append(_with_prefetch(_boundary(
             name, _LINK_LEVEL.get(link.kind, "package_board"), bytes_per_step=b, bandwidth=bw,
             bandwidth_source=link.source or None, pj_per_bit=link.energy_pj_per_bit, energy_source=e_src,
-            actual_time=_sum_terms(ops, f"link:{name}"), actual_energy=_sum_energy(ops, f"link:{name}"),
+            timed_bytes=timed, energy_floor=e_floor,
+            actual_time=_sum_terms(ops, f"link:{name}"), actual_energy=energy,
             provenance=_provenance(link.source if bw else None, e_src),
-            note=f"{link.kind} link; bytes are those of the memory levels routed over it" + implied
-                 + (f"; energy at bit activity {link.activity:g}" if link.activity is not None else "")))
+            note=f"{link.kind} link; bytes are those of the memory levels routed over it"
+                 + (f"; energy at bit activity {link.activity:g}" if link.activity is not None else "") + implied),
+            result, hw))
     return rows
 
 
@@ -392,16 +455,10 @@ def _background(hw, result, step_time, components):
                     + ("" if energy is not None else "; not stated for this chip")}
 
 
-def _components_per_step(result, tokens):
-    res = (result or {}).get("results") or {}
-    comp = res.get("energy_by_component")
-    if not comp:
-        return None
-    # energy_by_component is per generated token in the design results (J/token); scale to the step.
-    total = sum(v for v in comp.values() if isinstance(v, (int, float)))
-    jpt = res.get("j_per_token") or res.get("energy_j_per_token")
-    scale = tokens if jpt and abs(total - jpt) <= 1e-6 * max(jpt, 1e-30) else 1.0
-    return {k: v * scale for k, v in comp.items() if isinstance(v, (int, float))}
+def _components_per_step(result):
+    """One chip's energy per step by component (vlsr.evaluate.Report.energy_by_component: "one chip, one step")."""
+    comp = ((result or {}).get("results") or {}).get("energy_by_component")
+    return {k: float(v) for k, v in comp.items() if isinstance(v, (int, float))} if comp else None
 
 
 def _bound_name(key):
@@ -441,7 +498,7 @@ def report_from_result(hw, result: Mapping[str, Any], *, model: str, chip: str, 
     tokens = int(res.get("tokens_per_step_system") or (batch if phase == "decode" else batch * context))
     chips = int(res.get("chips") or getattr(hw.system, "chips", 1) or 1)       # the chips the step runs on
     idle = ((res.get("thermal_detail") or {}).get("installed_idle") or {})
-    components = _components_per_step(result, tokens)
+    components = _components_per_step(result)
     jpt = res.get("j_per_token") or res.get("energy_j_per_token")
     # Every row is one chip's, so the step energy is one chip's too. The simulator's J/token covers the whole installed
     # board: it also pays for the GPUs the step leaves idle, which are not this chip's to carry.
@@ -716,7 +773,11 @@ def _train_chip_spec(compiled, model, phase, batch, context):
 def _require_feasible(name, result):
     res = result.get("results") or {}
     if not res.get("feasible", True):
-        why = res.get("infeasibility_reasons") or res.get("unverified_reasons") or [res.get("feasibility_status")]
+        why = [*(res.get("infeasibility_reasons") or ()), *(res.get("unverified_reasons") or ())]
+        if not why:                               # neither: the energy, and with it every power limit, is unchecked
+            missing = (res.get("metric_coverage") or {}).get("step_energy")
+            why = [f"Step energy unavailable. Missing {', '.join(missing)}" if missing else
+                   res.get("feasibility_status") or "the run gives no reason"]
         raise ValueError(f"roofline: {name} is infeasible at this point: {'; '.join(map(str, why))}")
 
 
