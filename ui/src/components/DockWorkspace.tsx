@@ -226,9 +226,20 @@ export function dockTabInLayout(
     return { groups: ordered, splitDir: newDir, splitRatio: 0.5, activeGroupId: created.id };
   }
 
-  // Already 2 groups: move the dragged tab into the other group and adopt the drop direction.
   const otherGroup = layout.groups.find((g) => g.id !== fromGroupId);
   if (!otherGroup) return layout;
+  // The dragged tab is its whole pane: the pane itself moves to that edge. Merging it would leave nothing to split.
+  if (remainingSrcTabs.length === 0) {
+    return {
+      ...layout,
+      groups: zone === "left" ? [srcGroup, otherGroup] : [otherGroup, srcGroup],
+      splitDir: newDir,
+      splitRatio: 0.5,
+      activeGroupId: srcGroup.id,
+    };
+  }
+
+  // Already 2 groups: move the dragged tab into the other group and adopt the drop direction.
   const updatedSrc: DockGroup = {
     ...srcGroup,
     tabs: remainingSrcTabs,
@@ -244,6 +255,15 @@ export function dockTabInLayout(
     nextGroups.reverse();
   }
   return { ...layout, groups: nextGroups, splitDir: newDir, activeGroupId: updatedOther.id };
+}
+
+/** Smallest pane, in px, that still shows whole metrics and stage controls. */
+const MIN_PANE = { horizontal: 280, vertical: 200 };
+
+/** Keep both panes usable while the divider moves; in a window too small for two such panes, split it evenly. */
+export function clampSplitRatio(ratio: number, totalPx: number, dir: DockLayout["splitDir"]): number {
+  const min = Math.min(0.5, Math.max(0.22, MIN_PANE[dir] / Math.max(1, totalPx)));
+  return Math.max(min, Math.min(1 - min, ratio));
 }
 
 /* ---------------- Secondary docked design pane (live independent evaluation) ---------------- */
@@ -365,7 +385,7 @@ export function DockWorkspace({
     if (total <= 0) return;
     setLayout((prev) => ({
       ...prev,
-      splitRatio: Math.max(0.22, Math.min(0.78, prev.splitRatio + deltaPx / total)),
+      splitRatio: clampSplitRatio(clampSplitRatio(prev.splitRatio, total, splitDir) + deltaPx / total, total, splitDir),
     }));
   };
 
@@ -379,7 +399,9 @@ export function DockWorkspace({
       ? {
           flexBasis: `${(idx === 0 ? layout.splitRatio : 1 - layout.splitRatio) * 100}%`,
           flexGrow: 0,
-          flexShrink: 0,
+          flexShrink: 1,
+          // The stored ratio may come from a wider window.
+          [splitDir === "horizontal" ? "minWidth" : "minHeight"]: `min(${MIN_PANE[splitDir]}px, 50%)`,
         }
       : { flex: 1 };
 

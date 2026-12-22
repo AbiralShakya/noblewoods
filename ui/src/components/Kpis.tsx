@@ -62,18 +62,18 @@ function Cell({
 }) {
   return (
     <div className="flex min-w-0 flex-col gap-0.5 bg-bg px-3.5 py-2.5" aria-busy={stale || undefined}>
-      <div className="truncate text-[11px] text-ink-3">{label}</div>
-      <div className={cn("flex min-w-0 items-baseline gap-1.5 transition-opacity", stale && "opacity-35")}>
-        <span className={cn("truncate", neutral ? "text-[13px] text-ink-3" : "num text-[18px] leading-6 font-medium text-ink")}>{value}</span>
+      <div className="text-[11px] [overflow-wrap:anywhere] text-ink-3">{label}</div>
+      <div className={cn("flex min-w-0 flex-wrap items-baseline gap-x-1.5 transition-opacity", stale && "opacity-35")}>
+        <span className={cn("min-w-0 [overflow-wrap:anywhere]", neutral ? "text-[13px] text-ink-3" : "num text-[18px] leading-6 font-medium text-ink")}>{value}</span>
         {unit && !neutral && <span className="shrink-0 text-[11px] text-ink-3">{unit}</span>}
         {!stale && delta}
       </div>
-      <div className="min-h-[15px] truncate text-[11px] text-ink-3">{stale ? "Updating…" : sub}</div>
+      <div className="min-h-[15px] text-[11px] [overflow-wrap:anywhere] text-ink-3">{stale ? "Updating…" : sub}</div>
     </div>
   );
 }
 
-/** 6-cell hairline KPI strip for the Inspect view. */
+/** 6-cell hairline KPI strip for the Inspect view. Fewer columns in a narrow pane; numbers wrap and are never cut off. */
 export function MetricsStrip({ result, base, evaluating, failed, hotspotAvailable, onVerify, verifying, verifyNote }: Props) {
   const h = result?.headline;
   const raw = asRec(result?.raw_summary);
@@ -104,8 +104,8 @@ export function MetricsStrip({ result, base, evaluating, failed, hotspotAvailabl
 
   const showHotspot = Boolean(hotspotAvailable || h?.peak_temp_c != null);
   const powerSub = (
-    <span className="inline-flex max-w-full items-center gap-2" title={multi ? "Power of one active chip, and the board limit it is held to" : undefined}>
-      <span className="truncate">
+    <span className="inline-flex max-w-full flex-wrap items-center gap-x-2" title={multi ? "Power of one active chip, and the board limit it is held to" : undefined}>
+      <span>
         {none ? "" : [
           multi && h?.power_w != null ? `${fmtNum(h.power_w, 1)} W per chip` : null,
           limitW != null ? `limit ${fmtNum(limitW, 0)} W${limitScope && !multi ? ` ${limitScope}` : ""}` : null,
@@ -128,7 +128,7 @@ export function MetricsStrip({ result, base, evaluating, failed, hotspotAvailabl
 
   return (
     <section aria-label="Headline metrics" className="@container shrink-0 border-b border-rule bg-bg">
-      <div className="grid grid-cols-2 gap-px bg-rule @[420px]:grid-cols-3 @[760px]:grid-cols-6">
+      <div className="grid grid-cols-1 gap-px bg-rule @[240px]:grid-cols-2 @[420px]:grid-cols-3 @[760px]:grid-cols-6">
         <Cell
           label="Throughput"
           value={none ? "—" : h?.tokens_per_s != null ? fmtNum(h.tokens_per_s, 1) : dash}

@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import type { BindingSegment, EvaluateResponse, MemoryRow } from "../types";
 import { Button, Segmented, cn } from "./ui/primitives";
-import { detectArch, archClassFromName, pickCalloutTiers, type ArchClass, type FabricTopo, type FloorplanGeometry } from "../archClassifier";
+import {
+  PRESET_GEOMETRY, archClassFromName, detectArch, pickCalloutTiers,
+  type ArchClass, type FabricTopo, type FloorplanBlock, type FloorplanDie, type FloorplanGeometry, type SolvedTemps,
+} from "../archClassifier";
 
 export type StageLens = "bottleneck" | "energy" | "thermal" | "floorplan" | "memory";
 type LayerFilter = "all" | "sub" | "logic" | "mem";
@@ -23,6 +26,8 @@ interface Prim {
   heat?: number;
   pattern?: string;
   revealOnExplode?: boolean;
+  /** Not part of the accelerator, so its temperatures do not apply. */
+  offChip?: boolean;
   label?: string;
 }
 
@@ -53,7 +58,8 @@ export interface StageView {
   exploded: boolean;
   showAllLabels: boolean;
   scope: "package" | "rack";
-  topo: FabricTopo | null;
+  /** Links picked by hand, for the design they were picked on: another design opens with its own. */
+  topo: { hwId: string; topo: FabricTopo } | null;
 }
 
 export const INITIAL_STAGE_VIEW: StageView = { layer: "all", exploded: false, showAllLabels: false, scope: "package", topo: null };
@@ -194,16 +200,99 @@ function offDieMemLabel(row: MemoryRow | undefined): string | null {
   return raw ? shortCalloutLabel(raw.replace(/_/g, " ")) : "OFF-DIE MEMORY";
 }
 
-function compileHardware(
-  archId: ArchClass,
-  topoId: FabricTopo,
-  stackCount: number,
-  floorplan: FloorplanGeometry | null,
-  blockTemps: Record<string, number>,
-  ambientTemp: number,
-  limitTemp: number,
-  chips: number = RACK_MAX_RENDERED,
-) {
+export interface StackSlot {
+  side: -1 | 1;
+  y: number;
+  /** Depth of the stack along the die edge. */
+  d: number;
+}
+
+/** Places along the west and east die edges for `count` memory stacks; the west edge takes the odd one. */
+export function stackSlots(count: number, depth = 2.5, single = 1.68): StackSlot[] {
+  const west = Math.ceil(count / 2);
+  return ([[-1, west], [1, count - west]] as const).flatMap(([side, n]) => {
+    const pitch = Math.min(1.25, depth / Math.max(1, n));
+    return Array.from({ length: n }, (_, i) => ({ side, y: (i - (n - 1) / 2) * pitch, d: n === 1 ? single : pitch * 0.84 }));
+  });
+}
+
+interface DiePlace { x: number; y: number; w: number; d: number }
+
+/** Compute dies tiled over the area between the memory stacks, longer rows first. */
+export function computeDiePlaces(count: number): DiePlace[] {
+  const cols = count <= 3 ? 1 : count === 8 ? 4 : Math.ceil(Math.sqrt(count));
+  const rows = Math.ceil(count / cols);
+  const pw = 2.66 / cols;
+  const pd = 2.5 / rows;
+  return Array.from({ length: count }, (_, i) => ({
+    x: ((i % cols) - (cols - 1) / 2) * pw,
+    y: (Math.floor(i / cols) - (rows - 1) / 2) * pd,
+    w: pw - 0.1,
+    d: pd - 0.1,
+  }));
+}
+
+export interface PlacedBlock extends FloorplanBlock { x: number; y: number; w: number; d: number }
+
+/** An HBM stack and the edge of the die its interface sits on. */
+export interface PlacedStack { x: number; y: number; w: number; d: number; edge: "west" | "east" | "south" | "north"; phy: PlacedBlock }
+
+/**
+ * A floorplan in stage coordinates. The plan's origin is the south-west corner of the die with y pointing north, and the
+ * stage's y points at the viewer, so y is negated. HBM stacks are drawn only where the plan has an HBM interface.
+ */
+export function layoutFloorplan(die: FloorplanDie) {
+  const scale = 2.4 / Math.max(die.width_mm, die.height_mm, 1);
+  const dieW = die.width_mm * scale;
+  const dieD = die.height_mm * scale;
+  const blocks: PlacedBlock[] = die.blocks.map((b) => ({
+    ...b,
+    x: (b.x_mm + b.width_mm / 2 - die.width_mm / 2) * scale,
+    y: (die.height_mm / 2 - b.y_mm - b.height_mm / 2) * scale,
+    w: b.width_mm * scale,
+    d: b.height_mm * scale,
+  }));
+  const phys = blocks.filter((b) => /phy/i.test(b.id) && /hbm/i.test(b.id)).map((phy) => {
+    const gaps = { west: phy.x - phy.w / 2 + dieW / 2, east: dieW / 2 - phy.x - phy.w / 2, south: dieD / 2 - phy.y - phy.d / 2, north: phy.y - phy.d / 2 + dieD / 2 };
+    const edge = (Object.keys(gaps) as Array<keyof typeof gaps>).reduce((a, b) => (gaps[b] < gaps[a] - 1e-6 ? b : a));
+    return { phy, edge };
+  });
+  // About the 11 mm outline of an HBM stack, shrunk where interfaces sit closer together than that.
+  const stacks: PlacedStack[] = phys.map(({ phy, edge }) => {
+    const upright = edge === "west" || edge === "east";
+    const at = (b: PlacedBlock) => (upright ? b.y : b.x);
+    const gap = Math.min(Infinity, ...phys.filter((o) => o.edge === edge && o.phy !== phy).map((o) => Math.abs(at(o.phy) - at(phy))));
+    const along = Math.max(0.12, Math.min(Math.max(0.4, Math.min(1.5, 11 * scale)), gap * 0.9));
+    const across = Math.max(0.4, Math.min(0.8, 11 * scale));
+    const sign = edge === "west" || edge === "north" ? -1 : 1;
+    const off = (upright ? dieW : dieD) / 2 + 0.2 + across / 2;
+    return upright
+      ? { x: sign * off, y: phy.y, w: across, d: along, edge, phy }
+      : { x: phy.x, y: sign * off, w: along, d: across, edge, phy };
+  });
+  return { scale, dieW, dieD, blocks, stacks };
+}
+
+/** Everything the drawing depends on. */
+export interface Scene {
+  arch: ArchClass;
+  topo?: FabricTopo;
+  stackCount?: number;
+  computeDies?: number;
+  ioDies?: number;
+  floorplan?: FloorplanGeometry | null;
+  temps?: SolvedTemps;
+  ambientTemp?: number;
+  limitTemp?: number;
+  chips?: number;
+}
+
+const NO_TEMPS: SolvedTemps = { byBlock: {}, byRole: {} };
+
+export function compileHardware({
+  arch: archId, topo: topoId = "torus2d", stackCount = 2, computeDies = 2, ioDies = 0, floorplan = null,
+  temps = NO_TEMPS, ambientTemp = 25, limitTemp = 85, chips = RACK_MAX_RENDERED,
+}: Scene) {
   const prims: Prim[] = [];
   const wires: Wire[] = [];
   const guides: Array<[number, number, number, number]> = [];
@@ -213,66 +302,63 @@ function compileHardware(
   const addWire = (o: Wire) => wires.push({ pulse: true, ...o });
 
   if (archId === "custom_floorplan" && floorplan && floorplan.dies[0]) {
-    const die = floorplan.dies[0];
-    const scale = 2.4 / Math.max(die.width_mm, die.height_mm, 1);
-    const dieW = die.width_mm * scale;
-    const dieD = die.height_mm * scale;
+    const { dieW, dieD, blocks, stacks } = layoutFloorplan(floorplan.dies[0]);
+    const halfW = Math.max(dieW / 2, ...stacks.map((s) => Math.abs(s.x) + s.w / 2));
+    const halfD = Math.max(dieD / 2, ...stacks.map((s) => Math.abs(s.y) + s.d / 2));
+    const boardW = Math.max(3.4, halfW * 2 + 0.7);
+    const boardD = Math.max(2.4, halfD * 2 + 0.7);
 
     // BGA balls (reveal on explode)
-    for (let r = -3; r <= 3; r++) {
-      for (let c = -4; c <= 4; c++) {
-        if ((r + c) % 2 !== 0) continue;
-        addDisc({ role: "substrate", tier: -1, x: c * 0.48, y: r * 0.42, z: -0.56, r: 0.075, h: 0.08, sides: 8, revealOnExplode: true });
+    for (let y = -boardD / 2 + 0.3, r = 0; y <= boardD / 2 - 0.25; y += 0.42, r++) {
+      for (let x = -boardW / 2 + 0.3 + (r % 2) * 0.42; x <= boardW / 2 - 0.25; x += 0.84) {
+        addDisc({ role: "substrate", tier: -1, x, y, z: -0.56, r: 0.075, h: 0.08, sides: 8, revealOnExplode: true });
       }
     }
-    addBox({ role: "substrate", tier: 0, x: 0, y: 0, z: -0.44, w: Math.max(4.6, dieW + 2.2), d: Math.max(3.1, dieD + 0.9), h: 0.18, pattern: "pcb" });
-    addBox({ role: "substrate", tier: 1.0, x: 0, y: 0, z: -0.22, w: Math.max(4.2, dieW + 1.8), d: Math.max(2.6, dieD + 0.5), h: 0.14, pattern: "interposer" });
+    addBox({ role: "substrate", tier: 0, x: 0, y: 0, z: -0.44, w: boardW, d: boardD, h: 0.18, pattern: "pcb" });
+    // Without stacks beside it the die sits straight on the package substrate.
+    addBox(stacks.length
+      ? { role: "substrate", tier: 1.0, x: 0, y: 0, z: -0.22, w: halfW * 2 + 0.3, d: halfD * 2 + 0.3, h: 0.14, pattern: "interposer" }
+      : { role: "substrate", tier: 1.0, x: 0, y: 0, z: -0.22, w: dieW + 0.24, d: dieD + 0.24, h: 0.14 });
     addBox({ role: "logic", tier: 2.2, x: 0, y: 0, z: -0.06, w: dieW, d: dieD, h: 0.16 });
 
-    for (const blk of die.blocks) {
-      const cx = (blk.x_mm + blk.width_mm / 2 - die.width_mm / 2) * scale;
-      const cy = (blk.y_mm + blk.height_mm / 2 - die.height_mm / 2) * scale;
-      const bw = Math.max(0.08, blk.width_mm * scale * 0.94);
-      const bd = Math.max(0.08, blk.height_mm * scale * 0.94);
-      const tempC = blockTemps[blk.id] ?? blockTemps[blk.base_id];
-      const pat = blk.role === "mxu" ? "mxu" : blk.role === "sram" ? "sram" : blk.role === "vpu" ? "vpu" : undefined;
+    for (const blk of blocks) {
       addBox({
         role: blk.role,
         tier: 2.2,
-        x: cx,
-        y: cy,
+        x: blk.x,
+        y: blk.y,
         z: 0.10,
-        w: bw,
-        d: bd,
+        w: Math.max(0.03, blk.w * 0.94),
+        d: Math.max(0.03, blk.d * 0.94),
         h: 0.11,
-        pattern: pat,
+        pattern: blk.role === "mxu" || blk.role === "sram" || blk.role === "vpu" ? blk.role : undefined,
         label: blk.id,
-        heat: normHeat(tempC, ambientTemp, limitTemp),
+        heat: normHeat(temps.byBlock[blk.id], ambientTemp, limitTemp),
       });
     }
 
-    // Flanking HBM stacks + interposer-anchored RDL traces + vertical micro-bump drop lines on explode
-    const hbmX = dieW / 2 + 0.56;
-    for (const side of [-1, 1]) {
-      addBox({ role: "memory", tier: 2.2, pattern: "phy", x: side * hbmX, y: 0, z: -0.06, w: 0.78, d: Math.min(dieD * 0.88, 1.8), h: 0.10 });
+    // One HBM stack beside each HBM interface, with traces across the gap on the interposer
+    for (const st of stacks) {
+      const upright = st.edge === "west" || st.edge === "east";
+      const sign = st.edge === "west" || st.edge === "north" ? -1 : 1;
+      addBox({ role: "memory", tier: 2.2, pattern: "phy", x: st.x, y: st.y, z: -0.06, w: st.w + 0.04, d: st.d + 0.04, h: 0.10 });
       for (let k = 0; k < 4; k++) {
-        addBox({
-          role: "memory", tier: 2.8 + k * 0.6, pattern: "hbm",
-          x: side * hbmX, y: 0, z: 0.06 + k * 0.18,
-          w: 0.74, d: Math.min(dieD * 0.84, 1.72), h: 0.14,
-        });
+        addBox({ role: "memory", tier: 2.8 + k * 0.6, pattern: "hbm", x: st.x, y: st.y, z: 0.06 + k * 0.18, w: st.w, d: st.d, h: 0.14 });
       }
-      for (const wy of [-0.45, 0.0, 0.45]) {
-        const xDie = side * (dieW / 2);
-        const xHbm = side * (hbmX - 0.37);
-        // Planar RDL trace anchored firmly to interposer (tier 1.0)
-        addWire({ role: "wire", tier: 1.0, pts: [[xDie, wy, -0.08], [xHbm, wy, -0.08]] });
-        // Vertical micro-bump drop lines on explode connecting interposer pads to die/HBM base (tier 1.0 -> 2.2)
-        addWire({ role: "wire", tier: 1.0, tierEnd: 2.2, revealOnExplode: true, pulse: false, dashed: true, pts: [[xDie, wy, -0.08], [xDie, wy, -0.06]] });
-        addWire({ role: "wire", tier: 1.0, tierEnd: 2.2, revealOnExplode: true, pulse: false, dashed: true, pts: [[xHbm, wy, -0.08], [xHbm, wy, -0.06]] });
+      const span = Math.min(upright ? st.d : st.w, upright ? st.phy.d : st.phy.w);
+      const from = sign * ((upright ? dieW : dieD) / 2);
+      const to = from + sign * 0.2;
+      for (const f of [-0.32, 0, 0.32]) {
+        const at = (upright ? st.y : st.x) + f * span;
+        const pt = (u: number, z: number): [number, number, number] => (upright ? [u, at, z] : [at, u, z]);
+        addWire({ role: "wire", tier: 1.0, pts: [pt(from, -0.08), pt(to, -0.08)] });
+        for (const u of [from, to]) {
+          addWire({ role: "wire", tier: 1.0, tierEnd: 2.2, revealOnExplode: true, pulse: false, dashed: true, pts: [pt(u, -0.08), pt(u, -0.06)] });
+        }
       }
     }
-    guides.push([-2.1, -1.3, -0.44, 0.85], [2.1, -1.3, -0.44, 0.85], [2.1, 1.3, -0.44, 0.85], [-2.1, 1.3, -0.44, 0.85]);
+    const [gx, gy] = [boardW / 2 - 0.2, boardD / 2 - 0.2];
+    guides.push([-gx, -gy, -0.44, 0.85], [gx, -gy, -0.44, 0.85], [gx, gy, -0.44, 0.85], [-gx, gy, -0.44, 0.85]);
   }
 
   else if (archId === "hbm25d") {
@@ -307,80 +393,86 @@ function compileHardware(
       addBox({ role: "wire", tier: 2.2, pattern: "phy", x: sx * 1.14, y: -0.05, z: 0.02, w: 0.11, d: 1.52, h: 0.09 });
     }
 
-    const perSide = Math.max(1, Math.min(3, Math.ceil(stackCount / 2)));
-    for (const side of [-1, 1]) {
-      for (let sIdx = 0; sIdx < perSide; sIdx++) {
-        const sy = perSide === 1 ? 0 : (-0.65 + (sIdx * 1.3) / (perSide - 1));
-        const sd = perSide === 1 ? 1.68 : (1.55 / perSide);
-        addBox({ role: "memory", tier: 2.2, pattern: "phy", x: side * 1.74, y: sy, z: -0.06, w: 0.84, d: sd + 0.06, h: 0.10 });
-        for (let k = 0; k < 4; k++) {
-          addBox({
-            role: "memory", tier: 2.8 + k * 0.6, pattern: "hbm",
-            x: side * 1.74, y: sy, z: 0.06 + k * 0.19,
-            w: 0.80, d: sd, h: 0.15,
-          });
-        }
-        // Planar RDL traces anchored ON the silicon interposer (tier 1.0)
-        for (const oy of [-0.18, 0.18]) {
-          const wy = sy + oy;
-          addWire({ role: "wire", tier: 1.0, pts: [[side * 1.21, wy, -0.08], [side * 1.33, wy, -0.08]] });
-          // Vertical micro-bump connections on explode (interposer 1.0 -> logic/HBM base 2.2)
-          addWire({ role: "wire", tier: 1.0, tierEnd: 2.2, revealOnExplode: true, pulse: false, dashed: true, pts: [[side * 1.21, wy, -0.08], [side * 1.21, wy, -0.06]] });
-          addWire({ role: "wire", tier: 1.0, tierEnd: 2.2, revealOnExplode: true, pulse: false, dashed: true, pts: [[side * 1.33, wy, -0.08], [side * 1.33, wy, -0.06]] });
-        }
-        // Vertical TSV spine inside HBM stack when exploded
-        addWire({
-          role: "memory", tier: 2.2, tierEnd: 4.6, revealOnExplode: true, pulse: false, dashed: true,
-          pts: [[side * 1.74, sy, 0.04], [side * 1.74, sy, 0.72]],
-        });
+    for (const { side, y: sy, d: sd } of stackSlots(stackCount)) {
+      addBox({ role: "memory", tier: 2.2, pattern: "phy", x: side * 1.74, y: sy, z: -0.06, w: 0.84, d: sd + 0.04, h: 0.10 });
+      for (let k = 0; k < 4; k++) {
+        addBox({ role: "memory", tier: 2.8 + k * 0.6, pattern: "hbm", x: side * 1.74, y: sy, z: 0.06 + k * 0.19, w: 0.80, d: sd, h: 0.15 });
       }
+      // Planar RDL traces anchored ON the silicon interposer (tier 1.0); the outermost stacks reach past the die corner
+      for (const oy of [-1, 1]) {
+        const wy = sy + oy * Math.min(0.18, sd * 0.3);
+        const dieY = Math.max(-1.12, Math.min(1.12, wy));
+        addWire({ role: "wire", tier: 1.0, pts: [[side * 1.21, dieY, -0.08], [side * 1.33, wy, -0.08]] });
+        // Vertical micro-bump connections on explode (interposer 1.0 -> logic/HBM base 2.2)
+        addWire({ role: "wire", tier: 1.0, tierEnd: 2.2, revealOnExplode: true, pulse: false, dashed: true, pts: [[side * 1.21, dieY, -0.08], [side * 1.21, dieY, -0.06]] });
+        addWire({ role: "wire", tier: 1.0, tierEnd: 2.2, revealOnExplode: true, pulse: false, dashed: true, pts: [[side * 1.33, wy, -0.08], [side * 1.33, wy, -0.06]] });
+      }
+      // Vertical TSV spine inside HBM stack when exploded
+      addWire({
+        role: "memory", tier: 2.2, tierEnd: 4.6, revealOnExplode: true, pulse: false, dashed: true,
+        pts: [[side * 1.74, sy, 0.04], [side * 1.74, sy, 0.72]],
+      });
     }
     guides.push([-2.2, -1.3, -0.44, 0.9], [2.2, -1.3, -0.44, 0.9], [2.2, 1.3, -0.44, 0.9], [-2.2, 1.3, -0.44, 0.9]);
   }
 
   else if (archId === "chiplets") {
     addBox({ role: "substrate", tier: 0, x: 0, y: 0, z: -0.44, w: 5.2, d: 3.6, h: 0.20, pattern: "pcb" });
-    // 4× Embedded UCIe / EMIB silicon bridge dies (tier 1.1)
-    addBox({ role: "bridge", tier: 1.1, pattern: "phy", x: 0.0, y: -0.62, z: -0.22, w: 0.56, d: 0.34, h: 0.12 });
-    addBox({ role: "bridge", tier: 1.1, pattern: "phy", x: 0.0, y: 0.62, z: -0.22, w: 0.56, d: 0.34, h: 0.12 });
-    addBox({ role: "bridge", tier: 1.1, pattern: "phy", x: -0.74, y: 0.0, z: -0.22, w: 0.34, d: 0.52, h: 0.12 });
-    addBox({ role: "bridge", tier: 1.1, pattern: "phy", x: 0.74, y: 0.0, z: -0.22, w: 0.34, d: 0.52, h: 0.12 });
+    addBox({ role: "substrate", tier: 0.6, x: 0, y: 0, z: -0.24, w: 4.7, d: 3.0, h: 0.08, pattern: "interposer" });
 
-    // 4× Compute chiplets (tier 2.2)
-    for (const cx of [-0.74, 0.74]) {
-      for (const cy of [-0.62, 0.62]) {
-        addBox({ role: "logic", tier: 2.2, x: cx, y: cy, z: -0.06, w: 1.18, d: 0.98, h: 0.15 });
-        addBox({ role: "mxu", tier: 2.2, pattern: "mxu", x: cx, y: cy - (cy < 0 ? -0.10 : 0.10), z: 0.09, w: 0.96, d: 0.52, h: 0.11 });
-        addBox({ role: "sram", tier: 2.2, pattern: "sram", x: cx, y: cy + (cy < 0 ? -0.32 : 0.32), z: 0.09, w: 0.96, d: 0.22, h: 0.10 });
-      }
-    }
-    // Bridge links anchored ON the bridge plane (tier 1.1) + vertical drop pins on explode
-    for (const wy of [-0.70, -0.54, 0.54, 0.70]) {
-      addWire({ role: "bridge", tier: 1.1, pts: [[-0.22, wy, -0.10], [0.22, wy, -0.10]] });
-      addWire({ role: "bridge", tier: 1.1, tierEnd: 2.2, revealOnExplode: true, pulse: false, dashed: true, pts: [[-0.22, wy, -0.10], [-0.22, wy, -0.06]] });
-      addWire({ role: "bridge", tier: 1.1, tierEnd: 2.2, revealOnExplode: true, pulse: false, dashed: true, pts: [[0.22, wy, -0.10], [0.22, wy, -0.06]] });
-    }
-    for (const wx of [-0.82, -0.66, 0.66, 0.82]) {
-      addWire({ role: "bridge", tier: 1.1, pts: [[wx, -0.18, -0.10], [wx, 0.18, -0.10]] });
-      addWire({ role: "bridge", tier: 1.1, tierEnd: 2.2, revealOnExplode: true, pulse: false, dashed: true, pts: [[wx, -0.18, -0.10], [wx, -0.18, -0.06]] });
-      addWire({ role: "bridge", tier: 1.1, tierEnd: 2.2, revealOnExplode: true, pulse: false, dashed: true, pts: [[wx, 0.18, -0.10], [wx, 0.18, -0.06]] });
-    }
-    // 8× HBM3e stacks
-    for (const side of [-1, 1]) {
-      for (const hy of [-1.05, -0.35, 0.35, 1.05]) {
-        for (let k = 0; k < 3; k++) {
-          addBox({
-            role: "memory", tier: 2.6 + k * 0.6, pattern: "hbm",
-            x: side * 1.92, y: hy, z: -0.04 + k * 0.20,
-            w: 0.74, d: 0.56, h: 0.16,
-          });
+    const places = computeDiePlaces(computeDies);
+    const cols = new Set(places.map((p) => p.x)).size;
+    // Die-to-die links: between the base dies where there are any, else between neighboring compute dies.
+    const link = (a: DiePlace, b: DiePlace, tierEnd: number, zEnd: number) => {
+      const alongX = Math.abs(a.x - b.x) > Math.abs(a.y - b.y);
+      const [mx, my] = [(a.x + b.x) / 2, (a.y + b.y) / 2];
+      addBox({ role: "bridge", tier: 1.1, pattern: "phy", x: mx, y: my, z: -0.17, w: alongX ? 0.34 : 0.56, d: alongX ? 0.56 : 0.34, h: 0.06 });
+      for (const o of [-0.12, 0.12]) {
+        const ends = [-0.13, 0.13].map((u): [number, number] => (alongX ? [mx + u, my + o] : [mx + o, my + u]));
+        addWire({ role: "bridge", tier: 1.1, pts: ends.map(([x, y]) => [x, y, -0.10]) });
+        for (const [x, y] of ends) {
+          addWire({ role: "bridge", tier: 1.1, tierEnd, revealOnExplode: true, pulse: false, dashed: true, pts: [[x, y, -0.10], [x, y, zEnd]] });
         }
-        // Anchored on substrate routing plane (tier 0) + vertical drop pins on explode
-        addWire({ role: "wire", tier: 0, pts: [[side * 1.34, hy, -0.24], [side * 1.54, hy, -0.24]] });
-        addWire({ role: "wire", tier: 0, tierEnd: 2.2, revealOnExplode: true, pulse: false, dashed: true, pts: [[side * 1.34, hy, -0.24], [side * 1.34, hy, -0.06]] });
-        addWire({ role: "wire", tier: 0, tierEnd: 2.6, revealOnExplode: true, pulse: false, dashed: true, pts: [[side * 1.54, hy, -0.24], [side * 1.54, hy, -0.04]] });
-        addWire({ role: "memory", tier: 2.6, tierEnd: 3.8, revealOnExplode: true, pulse: false, dashed: true, pts: [[side * 1.92, hy, 0.04], [side * 1.92, hy, 0.44]] });
       }
+    };
+    const linkGrid = (tiles: DiePlace[], perRow: number, tierEnd: number, zEnd: number) => tiles.forEach((t, i) => {
+      if ((i + 1) % perRow && tiles[i + 1]) link(t, tiles[i + 1], tierEnd, zEnd);
+      if (tiles[i + perRow]) link(t, tiles[i + perRow], tierEnd, zEnd);
+    });
+
+    const stacked = ioDies > 0;
+    if (stacked) {
+      // Base dies under the compute dies: I/O and the 3D-stacked cache
+      const baseCols = Math.ceil(Math.sqrt(ioDies));
+      const baseRows = Math.ceil(ioDies / baseCols);
+      const bases = Array.from({ length: ioDies }, (_, i): DiePlace => ({
+        x: ((i % baseCols) - (baseCols - 1) / 2) * (2.66 / baseCols), y: (Math.floor(i / baseCols) - (baseRows - 1) / 2) * (2.5 / baseRows),
+        w: 2.66 / baseCols - 0.04, d: 2.5 / baseRows - 0.04,
+      }));
+      for (const t of bases) addBox({ role: "sram", tier: 1.6, pattern: "sram", x: t.x, y: t.y, z: -0.08, w: t.w, d: t.d, h: 0.09 });
+      linkGrid(bases, baseCols, 1.6, -0.08);
+    } else {
+      linkGrid(places, cols, 2.2, -0.08);
+    }
+
+    const zDie = stacked ? 0.03 : -0.08;
+    for (const t of places) {
+      addBox({ role: "logic", tier: 2.2, x: t.x, y: t.y, z: zDie, w: t.w, d: t.d, h: 0.13 });
+      addBox({ role: "mxu", tier: 2.2, pattern: "mxu", x: t.x, y: t.y - t.d * 0.13, z: zDie + 0.13, w: t.w * 0.84, d: t.d * 0.58, h: 0.11 });
+      addBox({ role: "sram", tier: 2.2, pattern: "sram", x: t.x, y: t.y + t.d * 0.33, z: zDie + 0.13, w: t.w * 0.84, d: t.d * 0.2, h: 0.10 });
+    }
+
+    // HBM stacks on the interposer, wired to the nearest die edge
+    const [edgeTier, edgeZ] = stacked ? [1.6, -0.08] : [2.2, -0.08];
+    for (const { side, y, d } of stackSlots(stackCount, 2.8, 1.5)) {
+      for (let k = 0; k < 4; k++) {
+        addBox({ role: "memory", tier: 2.6 + k * 0.5, pattern: "hbm", x: side * 1.92, y, z: -0.10 + k * 0.17, w: 0.74, d, h: 0.14 });
+      }
+      const dieY = Math.max(-1.12, Math.min(1.12, y));
+      addWire({ role: "wire", tier: 0.6, pts: [[side * 1.28, dieY, -0.15], [side * 1.55, y, -0.15]] });
+      addWire({ role: "wire", tier: 0.6, tierEnd: edgeTier, revealOnExplode: true, pulse: false, dashed: true, pts: [[side * 1.28, dieY, -0.15], [side * 1.28, dieY, edgeZ]] });
+      addWire({ role: "wire", tier: 0.6, tierEnd: 2.6, revealOnExplode: true, pulse: false, dashed: true, pts: [[side * 1.55, y, -0.15], [side * 1.55, y, -0.10]] });
+      addWire({ role: "memory", tier: 2.6, tierEnd: 4.1, revealOnExplode: true, pulse: false, dashed: true, pts: [[side * 1.92, y, 0.0], [side * 1.92, y, 0.44]] });
     }
     guides.push([-2.4, -1.6, -0.44, 0.8], [2.4, -1.6, -0.44, 0.8], [2.4, 1.6, -0.44, 0.8], [-2.4, 1.6, -0.44, 0.8]);
   }
@@ -435,7 +527,7 @@ function compileHardware(
     addBox({ role: "substrate", tier: 0, x: -1.15, y: 0, z: -0.36, w: 2.55, d: 3.1, h: 0.16, pattern: "pcb" });
     addBox({ role: "substrate", tier: 0, x: 1.30, y: 0, z: -0.26, w: 2.15, d: 2.55, h: 0.14, pattern: "pcb" });
     addBox({ role: "wire", tier: 0.8, pattern: "pcie_slot", x: 0.14, y: 0, z: -0.14, w: 0.24, d: 1.72, h: 0.22 });
-    addBox({ role: "logic", tier: 1.4, pattern: "mxu", x: -0.78, y: 0, z: -0.16, w: 0.92, d: 0.98, h: 0.18 });
+    addBox({ role: "logic", offChip: true, tier: 1.4, pattern: "mxu", x: -0.78, y: 0, z: -0.16, w: 0.92, d: 0.98, h: 0.18 });
 
     for (let i = 0; i < 4; i++) {
       const dx = -2.14 + i * 0.24;
@@ -561,23 +653,53 @@ function compileHardware(
       for (const sx of switchXs) {
         addBox({ role: "wire", tier: 1.6, pattern: "switch", x: sx, y: 0, z: -0.14, w: 0.76, d: 0.64, h: 0.18 });
       }
-      if (switchXs.length > 1) {
-        addWire({ role: "wire", tier: 1.6, pts: [[-0.24, 0, -0.04], [0.24, 0, -0.04]] });
-      }
+      const riser = (x: number, y: number, z: number) =>
+        addWire({ role: "wire", tier: 0, tierEnd: 1.6, revealOnExplode: true, pulse: false, dashed: true, pts: [[x, y, -0.19], [x, y, z]] });
+      // Every node reaches every switch, and nodes meet only through a switch.
       for (const n of nodes) {
-        const sign = n.x < 0 ? -1 : 1;
-        if (grid.rows === 1) {
-          // Nodes flank the switch on the same row: straight backplane trace into the switch edge.
-          addWire({ role: "wire", tier: 0, pts: [[n.x - sign * 0.43, 0, -0.19], [sign * 0.38, 0, -0.19]] });
-          addWire({ role: "wire", tier: 0, tierEnd: 1.6, revealOnExplode: true, pulse: false, dashed: true, pts: [[n.x - sign * 0.43, 0, -0.19], [n.x - sign * 0.43, 0, -0.18]] });
-          continue;
-        }
-        const swX = switchXs.length > 1 ? sign * 0.62 : sign * 0.2;
-        const midY = n.y * 0.42;
-        addWire({ role: "wire", tier: 0, pts: [[n.x, n.y * 0.58, -0.19], [n.x, midY, -0.19], [swX, midY, -0.19], [swX, n.y > 0 ? 0.32 : -0.32, -0.19]] });
-        addWire({ role: "wire", tier: 0, tierEnd: 1.6, revealOnExplode: true, pulse: false, dashed: true, pts: [[n.x, n.y * 0.58, -0.19], [n.x, n.y * 0.58, -0.18]] });
+        switchXs.forEach((swX, s) => {
+          const sign = n.x < 0 ? -1 : 1;
+          if (grid.rows === 1) {
+            // Nodes flank the switch on the same row: straight backplane trace into the switch edge.
+            const x0 = n.x - sign * 0.43;
+            addWire({ role: "wire", tier: 0, pts: [[x0, 0, -0.19], [sign * 0.38, 0, -0.19]] });
+            riser(x0, 0, -0.18);
+            riser(sign * 0.38, 0, -0.14);
+            return;
+          }
+          const up = n.y > 0 ? 1 : -1;
+          const x0 = n.x + (switchXs.length > 1 ? (s - 0.5) * 0.24 : 0);
+          const x1 = swX + (n.c - (grid.cols - 1) / 2) * 0.17;
+          const lane = up * (0.35 + (n.c + s * grid.cols) * 0.02);
+          addWire({ role: "wire", tier: 0, pts: [[x0, n.y - up * 0.39, -0.19], [x0, lane, -0.19], [x1, lane, -0.19], [x1, up * 0.32, -0.19]] });
+          riser(x0, n.y - up * 0.39, -0.18);
+          riser(x1, up * 0.32, -0.14);
+        });
       }
-    } else if (topoId === "torus2d") {
+    } else if (topoId === "full_mesh") {
+      // One direct link per pair of nodes. Links along a row past a neighbor arc around it.
+      nodes.forEach((a, i) => nodes.slice(i + 1).forEach((b) => {
+        if (a.r !== b.r) {
+          addWire({ role: "wire", tier: 1.6, pulse: a.c === b.c, pts: [[a.x, a.y + 0.39, -0.10], [b.x, b.y - 0.39, -0.10]] });
+        } else if (b.c - a.c === 1) {
+          addWire({ role: "wire", tier: 1.6, pts: [[a.x + 0.43, a.y, -0.04], [b.x - 0.43, b.y, -0.04]] });
+        } else {
+          const span = b.c - a.c;
+          const out = a.r === 0 ? -1 : 1;
+          addWire({ role: "wire", tier: 1.6, pulse: false, pts: makeArc([a.x, a.y + out * 0.39, -0.06], [b.x, b.y + out * 0.39, -0.06], 0.1, 0, out * 0.12 * span, 10) });
+        }
+      }));
+    } else if (topoId === "torus3d" && grid.cols === 4) {
+      // Two 2×2 planes side by side; the third axis joins them node to node.
+      for (const n of nodes) {
+        if (n.c % 2 === 0 && has(n.r, n.c + 1)) addWire({ role: "wire", tier: 1.6, pts: [[n.x + 0.43, n.y, -0.04], [xs[n.c + 1] - 0.43, n.y, -0.04]] });
+        if (n.r === 0 && has(1, n.c)) addWire({ role: "wire", tier: 1.6, pts: [[n.x, ys[0] + 0.40, -0.04], [n.x, ys[1] - 0.40, -0.04]] });
+        if (n.c < 2 && has(n.r, n.c + 2)) {
+          addWire({ role: "wire", tier: 1.6, pts: makeArc([n.x, n.y, 0.04], [xs[n.c + 2], n.y, 0.04], 0.42 + n.c * 0.12, 0, (n.r === 0 ? -1 : 1) * (0.42 + n.c * 0.12), 10) });
+        }
+      }
+    } else if (topoId === "torus2d" || topoId === "mesh2d" || topoId === "torus3d") {
+      const wraps = topoId !== "mesh2d";
       // Anchored directly to node tier (1.6) so torus links move WITH the nodes on Explode!
       for (let r = 0; r < grid.rows; r++) {
         let lastC = -1;
@@ -588,7 +710,7 @@ function compileHardware(
           }
         }
         // Wrap-around link only when it connects distinct non-adjacent nodes.
-        if (lastC >= 2 && has(r, 0)) {
+        if (wraps && lastC >= 2 && has(r, 0)) {
           const outY = grid.rows === 1 ? -0.58 : r === 0 ? -0.58 : 0.58;
           addWire({ role: "wire", tier: 1.6, pts: makeArc([xs[0], ys[r], 0.04], [xs[lastC], ys[r], 0.04], 0.56, 0, outY, 10) });
         }
@@ -597,7 +719,7 @@ function compileHardware(
         for (let c = 0; c < grid.cols; c++) {
           if (!has(0, c) || !has(1, c)) continue;
           addWire({ role: "wire", tier: 1.6, pts: [[xs[c], ys[0] + 0.40, -0.04], [xs[c], ys[1] - 0.40, -0.04]] });
-          addWire({ role: "wire", tier: 1.6, pts: makeArc([xs[c], ys[0], 0.02], [xs[c], ys[1], 0.02], 0.34, 0, 0, 8) });
+          if (wraps) addWire({ role: "wire", tier: 1.6, pts: makeArc([xs[c], ys[0], 0.02], [xs[c], ys[1], 0.02], 0.34, 0, 0, 8) });
         }
       }
     } else if (topoId === "ring") {
@@ -626,18 +748,14 @@ function compileHardware(
     addBox({ role: "mxu", tier: 2.0, pattern: "mxu", x: 0, y: -0.18, z: 0.12, w: 1.12, d: 0.68, h: 0.11 });
     addBox({ role: "sram", tier: 2.0, pattern: "sram", x: 0, y: 0.42, z: 0.12, w: 1.12, d: 0.30, h: 0.10 });
 
-    const perSide = Math.max(1, Math.min(3, Math.ceil(stackCount / 2)));
-    for (const side of [-1, 1]) {
-      for (let sIdx = 0; sIdx < perSide; sIdx++) {
-        const sy = perSide === 1 ? 0 : (-0.65 + (sIdx * 1.3) / (perSide - 1));
-        const sd = perSide === 1 ? 1.26 : (1.1 / perSide);
-        addBox({ role: "memory", tier: 1.2, pattern: "dram3d", x: side * 1.72, y: sy, z: -0.14, w: 0.58, d: sd, h: 0.18 });
-        for (const oy of [-0.14, 0.14]) {
-          const wy = sy + oy;
-          addWire({ role: "wire", tier: 0, pts: makeSerpentine(side * 0.86, wy, side * 1.40, wy, -0.17, 3, 0.07) });
-          addWire({ role: "wire", tier: 0, tierEnd: 1.1, revealOnExplode: true, pulse: false, dashed: true, pts: [[side * 0.86, wy, -0.17], [side * 0.86, wy, -0.16]] });
-          addWire({ role: "wire", tier: 0, tierEnd: 1.2, revealOnExplode: true, pulse: false, dashed: true, pts: [[side * 1.40, wy, -0.17], [side * 1.40, wy, -0.14]] });
-        }
+    for (const { side, y: sy, d: sd } of stackSlots(stackCount, 2.6, 1.26)) {
+      addBox({ role: "memory", tier: 1.2, pattern: "dram3d", x: side * 1.72, y: sy, z: -0.14, w: 0.58, d: sd * 0.9, h: 0.18 });
+      for (const oy of [-1, 1]) {
+        const wy = sy + oy * Math.min(0.14, sd * 0.25);
+        const dieY = Math.max(-0.72, Math.min(0.72, wy));
+        addWire({ role: "wire", tier: 0, pts: makeSerpentine(side * 0.86, dieY, side * 1.40, wy, -0.17, 3, Math.min(0.07, sd * 0.12)) });
+        addWire({ role: "wire", tier: 0, tierEnd: 1.1, revealOnExplode: true, pulse: false, dashed: true, pts: [[side * 0.86, dieY, -0.17], [side * 0.86, dieY, -0.16]] });
+        addWire({ role: "wire", tier: 0, tierEnd: 1.2, revealOnExplode: true, pulse: false, dashed: true, pts: [[side * 1.40, wy, -0.17], [side * 1.40, wy, -0.14]] });
       }
     }
     guides.push([-2.1, -1.4, -0.34, 0.6], [2.1, -1.4, -0.34, 0.6], [2.1, 1.4, -0.34, 0.6], [-2.1, 1.4, -0.34, 0.6]);
@@ -673,6 +791,14 @@ function compileHardware(
     guides.push([-1.4, -1.0, -0.40, 0.5], [1.4, -1.0, -0.40, 0.5], [1.4, 1.0, -0.40, 0.5], [-1.4, 1.0, -0.40, 0.5]);
   }
 
+  // Drawings that are not a floorplan take one temperature per kind of part, only where the solver reported one.
+  for (const p of prims) {
+    if (p.heat != null || p.offChip || (archId === "custom_floorplan" && p.role !== "memory")) continue;
+    const { byRole } = temps;
+    const tempC = p.role === "mxu" ? byRole.mxu ?? byRole.logic : byRole[p.role as keyof SolvedTemps["byRole"]];
+    if (p.pattern !== "phy") p.heat = normHeat(tempC, ambientTemp, limitTemp);
+  }
+
   return { prims, wires, guides };
 }
 
@@ -694,11 +820,17 @@ function shortCalloutLabel(raw: string): string {
   return (clean || raw).toUpperCase();
 }
 
-function buildCallouts(arch: ArchClass, topo: FabricTopo, result: EvaluateResponse | null, hotRole: string, chips: number = RACK_MAX_RENDERED): Callout[] {
+export function buildCallouts(
+  { arch, topo = "torus2d", stackCount = 2, computeDies = 2, ioDies = 0, floorplan = null, temps = NO_TEMPS, chips = RACK_MAX_RENDERED }: Scene,
+  result: EvaluateResponse | null,
+  hotRole: string,
+  hwId = "",
+): Callout[] {
   const topSeg = result?.binding_chain?.[0];
   const topLabel = topSeg ? shortCalloutLabel(topSeg.label) : "MATRIX ARRAYS";
   const topSub = topSeg ? `${topSeg.share_pct.toFixed(1)}% of step` : "Primary limit";
-  const peakC = result?.headline?.peak_temp_c;
+  // The arrays' own temperature. The package peak is often in the memory stacks, so it is never shown on the arrays.
+  const arrayC = temps.byRole.mxu;
   // Placement-aware: an on-die tier (e.g. MI300X LDS) must never be labeled on the HBM stacks.
   const { offDie, onDie: sramRow } = pickCalloutTiers(result?.memory_table);
 
@@ -709,15 +841,51 @@ function buildCallouts(arch: ArchClass, topo: FabricTopo, result: EvaluateRespon
   const sramBw = fmtBw(sramRow?.bandwidth_gb_s);
   const sramSub = [sramCap, sramBw].filter(Boolean).join(" · ") || "On-die SRAM";
 
+  if (arch === "custom_floorplan") {
+    const die = floorplan?.dies[0];
+    if (!die) return [];
+    const { blocks, stacks } = layoutFloorplan(die);
+    // Point at the largest block of each kind the plan has; a kind it lacks gets no label.
+    const largest = (match: (b: PlacedBlock) => boolean) =>
+      blocks.filter(match).reduce<PlacedBlock | undefined>((a, b) => (!a || b.w * b.d > a.w * a.d + 1e-9 ? b : a), undefined);
+    const top = (b: PlacedBlock): [number, number, number] => [b.x, b.y, 0.21];
+    const [array, vector] = ["mxu", "vpu"].map((role) => largest((b) => b.role === role));
+    // On the east half where there is one there, clear of the memory and I/O labels on the west
+    const sram = largest((b) => b.role === "sram" && b.x > 0) ?? largest((b) => b.role === "sram");
+    const io = largest((b) => b.role === "wire");
+    const out: Callout[] = [];
+    if (array) out.push({ role: "mxu", anchor: top(array), tier: 2.2, dx: 18, dy: -62, label: topLabel, sub: arrayC != null ? `${topSub} · ${arrayC.toFixed(1)} °C` : topSub, hot: hotRole === "mxu" });
+    if (stacks[0]) out.push({ role: "memory", anchor: [stacks[0].x, stacks[0].y, 0.74], tier: 4.6, dx: stacks[0].x > 0 ? 100 : -100, dy: -40, label: offDieMemLabel(offDie) || "HBM STACKS", sub: memSub, hot: hotRole === "memory" });
+    if (sram) out.push({ role: "sram", anchor: top(sram), tier: 2.2, dx: sram.x > 0 ? 86 : -86, dy: 42, label: "ON-DIE SRAM", sub: sramSub, hot: hotRole === "sram" });
+    if (vector) out.push({ role: "vpu", anchor: top(vector), tier: 2.2, dx: 88, dy: -16, label: "VECTOR UNIT", sub: "Vector / SFU", hot: hotRole === "vpu" });
+    if (io) out.push({ role: "wire", anchor: top(io), tier: 2.2, dx: io.x > 0 ? 92 : -92, dy: 52, label: shortCalloutLabel(io.base_id.replace(/[/_]/g, " ").replace(/ \d+$/, "")), sub: "Die I/O", hot: hotRole === "wire" });
+    return out;
+  }
+  if (arch === "chiplets") {
+    const places = computeDiePlaces(computeDies);
+    const first = places[0];
+    const last = places[places.length - 1];
+    const stack = stackSlots(stackCount, 2.8, 1.5)[0];
+    const zTop = ioDies > 0 ? 0.27 : 0.16;
+    const out: Callout[] = [
+      { role: "mxu", anchor: [first.x, first.y - first.d * 0.13, zTop], tier: 2.2, dx: 18, dy: -62, label: topLabel, sub: arrayC != null ? `${topSub} · ${arrayC.toFixed(1)} °C` : topSub, hot: hotRole === "mxu" },
+      { role: "sram", anchor: [last.x, last.y + last.d * 0.33, zTop], tier: 2.2, dx: 86, dy: 42, label: "ON-DIE SRAM", sub: sramSub, hot: hotRole === "sram" },
+    ];
+    if (stack) {
+      out.push({ role: "memory", anchor: [stack.side * 1.92, stack.y, 0.55], tier: 4.1, dx: -100, dy: -40, label: offDieMemLabel(offDie) || "HBM STACKS", sub: memSub, hot: hotRole === "memory" });
+      out.push({ role: "wire", anchor: [stack.side * 1.42, stack.y, -0.15], tier: 0.6, dx: -92, dy: 52, label: "PACKAGE LINKS", sub: "Die to memory", hot: hotRole === "wire" });
+    }
+    return out;
+  }
   if (arch === "wafer") {
     return [
       { role: "wire", anchor: [0, -0.44, 0.14], tier: 1.6, dx: 92, dy: -58, label: "SCRIBE STITCH", sub: hotRole === "wire" ? topSub : "2D reticle mesh", hot: hotRole === "wire" },
       { role: "sram", anchor: [-1.08, 0.36, 0.14], tier: 1.6, dx: -96, dy: 42, label: "WAFER SRAM", sub: sramSub, hot: hotRole === "sram" },
-      { role: "mxu", anchor: [0.36, 0.36, 0.14], tier: 1.6, dx: 90, dy: 40, label: topLabel, sub: peakC ? `${peakC.toFixed(1)} °C` : topSub, hot: hotRole === "mxu" },
+      { role: "mxu", anchor: [0.36, 0.36, 0.14], tier: 1.6, dx: 90, dy: 40, label: topLabel, sub: arrayC != null ? `${topSub} · ${arrayC.toFixed(1)} °C` : topSub, hot: hotRole === "mxu" },
     ];
   }
   if (arch === "rack") {
-    const fLbl = topo === "torus2d" ? "2D TORUS FABRIC" : topo === "ring" ? "RING FABRIC" : "NVSWITCH FABRIC";
+    const fLbl = `${topoLabel(topo, hwId)} fabric`.toUpperCase();
     const { nodes, rows, cols } = rackGrid(chips);
     const first = nodes[0];
     const last = nodes[nodes.length - 1];
@@ -725,7 +893,7 @@ function buildCallouts(arch: ArchClass, topo: FabricTopo, result: EvaluateRespon
     const memLabel = offDieMemLabel(offDie);
     const out: Callout[] = [
       { role: "wire", anchor: [0, 0, 0.24], tier: 1.6, dx: 88, dy: -62, label: fLbl, sub: hotRole === "wire" ? topSub : "Scale-up links", hot: hotRole === "wire" },
-      { role: "mxu", anchor: [first.x, first.y, 0.24], tier: 1.6, dx: -96, dy: -42, label: topLabel, sub: peakC ? `${topSub} · ${peakC.toFixed(1)} °C` : topSub, hot: hotRole === "mxu" },
+      { role: "mxu", anchor: [first.x, first.y, 0.24], tier: 1.6, dx: -96, dy: -42, label: topLabel, sub: arrayC != null ? `${topSub} · ${arrayC.toFixed(1)} °C` : topSub, hot: hotRole === "mxu" },
     ];
     if (memLabel) {
       out.push({ role: "memory", anchor: [last.x, last.y, 0.30], tier: 2.3, dx: 88, dy: 42, label: memLabel, sub: memSub, hot: hotRole === "memory" });
@@ -735,7 +903,7 @@ function buildCallouts(arch: ArchClass, topo: FabricTopo, result: EvaluateRespon
   }
   if (arch === "dram3d") {
     return [
-      { role: "mxu", anchor: [-0.62, 0, 0.24], tier: 1.8, dx: -98, dy: 14, label: topLabel, sub: peakC ? `${topSub} · ${peakC.toFixed(1)} °C` : topSub, hot: hotRole === "mxu" },
+      { role: "mxu", anchor: [-0.62, 0, 0.24], tier: 1.8, dx: -98, dy: 14, label: topLabel, sub: arrayC != null ? `${topSub} · ${arrayC.toFixed(1)} °C` : topSub, hot: hotRole === "mxu" },
       { role: "memory", anchor: [0, 0, 1.32], tier: 6.25, dx: 92, dy: -52, label: "3D STACKED DRAM", sub: memSub, hot: hotRole === "memory" },
       { role: "wire", anchor: [0.95, 0.65, 0.56], tier: 3.0, dx: 92, dy: 34, label: "CU-CU TSV ARRAY", sub: "Vertical bus", hot: hotRole === "wire" },
       { role: "sram", anchor: [0, 0.84, 0.24], tier: 1.8, dx: -90, dy: 50, label: "ON-DIE SRAM", sub: sramSub, hot: hotRole === "sram" },
@@ -745,13 +913,13 @@ function buildCallouts(arch: ArchClass, topo: FabricTopo, result: EvaluateRespon
     return [
       { role: "wire", anchor: [0.14, 0, 0.10], tier: 0.8, dx: 84, dy: -60, label: "PCIE GEN5 ×16", sub: hotRole === "wire" ? topSub : "Host link", hot: hotRole === "wire" },
       { role: "memory", anchor: [-1.78, -0.10, 0.76], tier: 1.6, dx: -96, dy: -44, label: "HOST DDR5 RDIMM", sub: memSub, hot: hotRole === "memory" },
-      { role: "mxu", anchor: [1.28, -0.14, 0.26], tier: 1.4, dx: 88, dy: -16, label: topLabel, sub: peakC ? `${peakC.toFixed(1)} °C` : topSub, hot: hotRole === "mxu" },
+      { role: "mxu", anchor: [1.28, -0.14, 0.26], tier: 1.4, dx: 88, dy: -16, label: topLabel, sub: arrayC != null ? `${topSub} · ${arrayC.toFixed(1)} °C` : topSub, hot: hotRole === "mxu" },
       { role: "sram", anchor: [1.28, 0.54, 0.26], tier: 1.4, dx: 88, dy: 42, label: "ACCEL SRAM", sub: sramSub, hot: hotRole === "sram" },
     ];
   }
   if (arch === "gddr_board") {
     return [
-      { role: "mxu", anchor: [0, -0.18, 0.24], tier: 2.0, dx: 18, dy: -60, label: topLabel, sub: peakC ? `${peakC.toFixed(1)} °C` : topSub, hot: hotRole === "mxu" },
+      { role: "mxu", anchor: [0, -0.18, 0.24], tier: 2.0, dx: 18, dy: -60, label: topLabel, sub: arrayC != null ? `${topSub} · ${arrayC.toFixed(1)} °C` : topSub, hot: hotRole === "mxu" },
       { role: "memory", anchor: [-1.72, 0, 0.08], tier: 1.2, dx: -96, dy: -38, label: offDie?.tier?.toUpperCase() || "GDDR6", sub: memSub, hot: hotRole === "memory" },
       { role: "sram", anchor: [0, 0.42, 0.24], tier: 2.0, dx: 86, dy: 40, label: "ON-DIE SRAM", sub: sramSub, hot: hotRole === "sram" },
       { role: "wire", anchor: [-0.86, 0, -0.17], tier: 0, dx: -88, dy: 48, label: "PCB TRACES", sub: "Board bus", hot: hotRole === "wire" },
@@ -759,19 +927,21 @@ function buildCallouts(arch: ArchClass, topo: FabricTopo, result: EvaluateRespon
   }
   if (arch === "sram_die") {
     return [
-      { role: "mxu", anchor: [0, -0.12, 0.18], tier: 1.6, dx: 18, dy: -60, label: topLabel, sub: peakC ? `${peakC.toFixed(1)} °C` : topSub, hot: hotRole === "mxu" },
+      { role: "mxu", anchor: [0, -0.12, 0.18], tier: 1.6, dx: 18, dy: -60, label: topLabel, sub: arrayC != null ? `${topSub} · ${arrayC.toFixed(1)} °C` : topSub, hot: hotRole === "mxu" },
       { role: "sram", anchor: [0, 0.62, 0.18], tier: 1.6, dx: 86, dy: 40, label: "ON-DIE SRAM", sub: sramSub, hot: hotRole === "sram" },
       { role: "vpu", anchor: [1.08, -0.08, 0.18], tier: 1.6, dx: 86, dy: -16, label: "VECTOR UNIT", sub: "Vector / SFU", hot: hotRole === "vpu" },
       { role: "wire", anchor: [0, 0, 0.12], tier: 1.6, dx: -88, dy: 48, label: "ON-DIE MESH", sub: "NoC links", hot: hotRole === "wire" },
     ];
   }
   const memLabel = offDieMemLabel(offDie) || "HBM STACKS";
+  // The west stack nearest the viewer
+  const slot = stackSlots(stackCount).filter((s) => s.side < 0).pop();
   return [
-    { role: "mxu", anchor: [0, -0.12, 0.26], tier: 2.2, dx: 18, dy: -62, label: topLabel, sub: peakC ? `${topSub} · ${peakC.toFixed(1)} °C` : topSub, hot: hotRole === "mxu" },
-    { role: "memory", anchor: [-1.74, 0, 0.86], tier: 4.6, dx: -100, dy: -40, label: memLabel, sub: memSub, hot: hotRole === "memory" },
+    { role: "mxu", anchor: [0, -0.12, 0.26], tier: 2.2, dx: 18, dy: -62, label: topLabel, sub: arrayC != null ? `${topSub} · ${arrayC.toFixed(1)} °C` : topSub, hot: hotRole === "mxu" },
+    { role: "memory", anchor: [-1.74, slot?.y ?? 0, 0.78], tier: 4.6, dx: -100, dy: -40, label: memLabel, sub: memSub, hot: hotRole === "memory" },
     { role: "sram", anchor: [0, 0.78, 0.26], tier: 2.2, dx: 86, dy: 42, label: "ON-DIE SRAM", sub: sramSub, hot: hotRole === "sram" },
     { role: "vpu", anchor: [1.05, -0.12, 0.26], tier: 2.2, dx: 88, dy: -16, label: "VECTOR UNIT", sub: "Vector / SFU", hot: hotRole === "vpu" },
-    { role: "wire", anchor: [-1.26, 0, -0.06], tier: 1.0, dx: -92, dy: 52, label: "INTERPOSER RDL", sub: "Package bus", hot: hotRole === "wire" },
+    { role: "wire", anchor: [-1.27, slot?.y ?? 0, -0.08], tier: 1.0, dx: -92, dy: 52, label: "INTERPOSER RDL", sub: "Package bus", hot: hotRole === "wire" },
   ];
 }
 
@@ -1170,7 +1340,19 @@ function drawDotGrid(ctx: CanvasRenderingContext2D, W: number, H: number, pitch:
 /** Readout chip over the drawing. */
 const HUD_CHIP = "rounded-[5px] border border-rule bg-raised px-2 py-1 text-[11px] leading-4 text-ink-2";
 
-const TOPO_LABEL: Record<FabricTopo, string> = { torus2d: "2D torus", ring: "Ring", nvswitch: "NVSwitch" };
+/** Lets a segmented control wrap in a narrow pane, so no choice is cut off. */
+const WRAPPING = "h-auto min-h-7 max-w-full flex-wrap [&>button]:h-5";
+
+const TOPO_LABEL: Record<FabricTopo, string> = {
+  torus2d: "2D torus", torus3d: "3D torus", mesh2d: "2D mesh", ring: "Ring", nvswitch: "Switched", full_mesh: "Full mesh",
+};
+
+/** Links are named the way the chip's vendor names them. */
+export function topoLabel(topo: FabricTopo, hwId = ""): string {
+  if (topo === "nvswitch" && hwId.startsWith("nvidia")) return "NVSwitch";
+  if (topo === "full_mesh" && hwId.startsWith("amd")) return "XGMI full mesh";
+  return TOPO_LABEL[topo];
+}
 
 const LAYERS: Array<{ value: LayerFilter; label: string; title: string }> = [
   { value: "all", label: "All", title: "Show every layer" },
@@ -1182,6 +1364,21 @@ const LAYERS: Array<{ value: LayerFilter; label: string; title: string }> = [
 /* ------------------------------------------------------------------------------------------------
  * HardwareStage3D
  * ---------------------------------------------------------------------------------------------- */
+
+/** What the thermal colors cover, or why there are none. Null when every part they could cover is colored. */
+export function thermalNote(scene: Scene, result: EvaluateResponse | null): string | null {
+  const { byBlock, byRole } = scene.temps ?? NO_TEMPS;
+  const peak = result?.headline?.peak_temp_c;
+  if (scene.arch === "custom_floorplan") {
+    const total = scene.floorplan?.dies[0]?.blocks.length ?? 0;
+    const solved = Object.keys(byBlock).length;
+    if (solved > 0) return solved < total ? `${solved} of ${total} blocks reported` : null;
+  } else if (Object.keys(byRole).length > 0) {
+    return byRole.memory == null ? "Matrix arrays only" : null;
+  }
+  if (Object.keys(byRole).length > 0) return null;
+  return peak != null ? `Peak ${peak.toFixed(1)} °C · not reported by part` : "Temperatures not solved";
+}
 
 function lensCamera(lens: StageLens, exploded: boolean): Camera {
   const v = LENS_VIEWS[lens];
@@ -1211,26 +1408,24 @@ export function HardwareStage3D({ lens, result, view, onView, motionRef, selecte
 
   const detected = useMemo(() => detectArch(result), [result]);
   const { layer, exploded, showAllLabels, scope } = view;
-  const activeTopo = view.topo ?? detected.topo;
-  const activeArch: ArchClass = (detected.chips > 1 && scope === "rack") ? "rack" : detected.arch;
+  const activeTopo = view.topo?.hwId === detected.hwId ? view.topo.topo : detected.topo;
+  const topoChoices = [...new Set<FabricTopo>([detected.topo, "torus2d", "ring", "nvswitch", "full_mesh"])];
+  const inTray = detected.chips > 1 && scope === "rack";
+  const scene = useMemo<Scene>(() => ({ ...detected, arch: inTray ? "rack" : detected.arch, topo: activeTopo }), [detected, inTray, activeTopo]);
 
   const [localHover, setLocalHover] = useState<string | null>(null);
 
   const hoverRole = selectedRole || localHover;
   const hotRole = useMemo(() => mapSegmentToRole(result?.binding_chain?.[0]), [result]);
 
-  const compiled = useMemo(
-    () => compileHardware(activeArch, activeTopo, detected.stackCount, detected.floorplan, detected.blockTemps, detected.ambientTemp, detected.limitTemp, detected.chips),
-    [activeArch, activeTopo, detected.stackCount, detected.floorplan, detected.blockTemps, detected.ambientTemp, detected.limitTemp, detected.chips],
-  );
+  const compiled = useMemo(() => compileHardware(scene), [scene]);
 
   // The color scale is drawn only when a solver colored something with it.
   const hasTemps = useMemo(() => compiled.prims.some((p) => p.heat != null), [compiled]);
 
-  const callouts = useMemo(
-    () => buildCallouts(activeArch, activeTopo, result, hotRole, detected.chips),
-    [activeArch, activeTopo, result, hotRole, detected.chips],
-  );
+  const heatNote = useMemo(() => thermalNote(scene, result), [scene, result]);
+
+  const callouts = useMemo(() => buildCallouts(scene, result, hotRole, detected.hwId), [scene, result, hotRole, detected.hwId]);
 
   const stateRef = useRef<StageMotion>(motionRef.current ?? {
     cam: lensCamera(lens, exploded),
@@ -1558,10 +1753,8 @@ export function HardwareStage3D({ lens, result, view, onView, motionRef, selecte
           <div key={`hud-${resultKey}`} className="flex flex-wrap items-start justify-between gap-1.5">
             <div className="flex flex-col items-start gap-1">
               <div className={cn(HUD_CHIP, "font-medium text-ink")}>
-                {activeArch === "rack" ? rackCaption(detected.chips) : detected.archLabel}
-                {activeArch === "rack" ? ` · ${TOPO_LABEL[activeTopo]}` : ""}
+                {inTray ? `${rackCaption(detected.chips)} · ${topoLabel(activeTopo, detected.hwId)}` : detected.archLabel}
               </div>
-              {lens === "thermal" && !hoverRole && !hasTemps && <div className={HUD_CHIP}>Temperatures not solved</div>}
               {lens === "thermal" && !hoverRole && hasTemps && (
                 <div className={cn(HUD_CHIP, "num flex items-center gap-1.5")}>
                   <span>{Math.round(detected.ambientTemp)} °C</span>
@@ -1569,6 +1762,7 @@ export function HardwareStage3D({ lens, result, view, onView, motionRef, selecte
                   <span>{Math.round(detected.limitTemp)} °C</span>
                 </div>
               )}
+              {lens === "thermal" && !hoverRole && heatNote && <div className={HUD_CHIP}>{heatNote}</div>}
             </div>
             {topBound && (
               <div className={HUD_CHIP} title="The largest part of the step time">
@@ -1579,22 +1773,24 @@ export function HardwareStage3D({ lens, result, view, onView, motionRef, selecte
         </div>
 
         <div ref={controlsRef} className="pointer-events-none absolute right-2.5 bottom-2.5 left-2.5 flex flex-wrap items-end justify-between gap-1.5">
-          <Segmented<LayerFilter> ariaLabel="Layers shown" className="pointer-events-auto" value={layer} onChange={(v) => onView({ layer: v })} options={LAYERS} />
+          <Segmented<LayerFilter> ariaLabel="Layers shown" className={cn("pointer-events-auto", WRAPPING)} value={layer} onChange={(v) => onView({ layer: v })} options={LAYERS} />
           <div className="pointer-events-auto flex flex-wrap items-center gap-1.5">
             {detected.chips > 1 && (
               <Segmented<StageView["scope"]>
                 ariaLabel="Drawing scope"
+                className={WRAPPING}
                 value={scope}
                 onChange={(v) => onView({ scope: v })}
                 options={[{ value: "package", label: "Package" }, { value: "rack", label: `${detected.chips}× tray` }]}
               />
             )}
-            {activeArch === "rack" && (
+            {inTray && (
               <Segmented<FabricTopo>
                 ariaLabel="Tray topology"
+                className={WRAPPING}
                 value={activeTopo}
-                onChange={(v) => onView({ topo: v })}
-                options={(["torus2d", "ring", "nvswitch"] as FabricTopo[]).map((t) => ({ value: t, label: TOPO_LABEL[t] }))}
+                onChange={(v) => onView({ topo: { hwId: detected.hwId, topo: v } })}
+                options={topoChoices.map((t) => ({ value: t, label: topoLabel(t, detected.hwId), title: t === detected.topo ? "The links this design has" : "Compare with other links" }))}
               />
             )}
             <Button variant={exploded ? "active" : "default"} aria-pressed={exploded} onClick={() => onView({ exploded: !exploded })}>Explode</Button>
@@ -1626,10 +1822,11 @@ export function MiniHardware3D({
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const mode = useThemeMode();
-  const arch = useMemo(() => archClassFromName(chipId, chipName), [chipId, chipName]);
+  const preset = PRESET_GEOMETRY[chipId];
+  const arch = (preset?.computeDies ?? 1) > 1 ? "chiplets" : archClassFromName(chipId, chipName);
   const compiled = useMemo(
-    () => compileHardware(arch, "torus2d", 2, null, {}, 25, 85),
-    [arch],
+    () => compileHardware({ arch, stackCount: preset?.hbmStacks, computeDies: preset?.computeDies, ioDies: preset?.ioDies }),
+    [arch, preset],
   );
 
   useEffect(() => {
