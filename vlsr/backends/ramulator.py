@@ -93,7 +93,7 @@ def _data_root(data_dir: Optional[str] = None):
     return resources.files("vlsr.backends").joinpath("ramulator_data")
 
 
-@lru_cache(maxsize=None)
+@lru_cache(maxsize=64)
 def _read_json(data_dir: Optional[str], name: str) -> Dict[str, Any]:
     p = _data_root(data_dir).joinpath(name)
     if not p.is_file():
@@ -800,7 +800,7 @@ class RamulatorMemory:
         raise EvaluationError(f"unknown access pattern {pattern!r}")
 
 
-@lru_cache(maxsize=None)
+@lru_cache(maxsize=4096)
 def _pattern_cached(tech: str, variant: str, kind: str, x: float) -> Tuple[float, Optional[float]]:
     """(fraction, energy term): stream -> energy ratio to a streaming read; random -> ratio (DRAM
     tables) or additive activation pJ/bit (sedram). None = no pattern dependence known (the level's

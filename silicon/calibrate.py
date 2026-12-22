@@ -30,6 +30,16 @@ from typing import Any, Dict, List, Optional, Tuple
 from silicon.tech import ELMORE, DeviceUnits, TechSpec, load_tech
 
 _MEM: Dict[str, Tuple[Dict[str, Any], Dict[str, Any]]] = {}
+_MEM_SIZE = 64
+
+
+def _make_room(cache: Dict[Any, Any], size: int) -> None:
+    """Drop the oldest entries of a plain dict cache until one more fits. Threads may share the cache."""
+    while len(cache) >= size:
+        try:
+            cache.pop(next(iter(cache)), None)
+        except (StopIteration, RuntimeError):       # another thread emptied or resized it meanwhile
+            continue
 
 
 def _cache_directory() -> Path:
@@ -317,6 +327,8 @@ def calibrate_tech(tech: Any, corner: str = "TT", use_cache: bool = True) -> Tup
     if hit is None or not use_cache:
         hit = _measure(t, corner)
         _store_calibration(key, *hit)
+    if key not in _MEM:
+        _make_room(_MEM, _MEM_SIZE)
     _MEM[key] = hit
     fit, report = hit
     units = DeviceUnits(**fit["units"], source=f"spice: silicon.calibrate on {Path(t.card.path).name} "

@@ -37,7 +37,7 @@ MAX_PERIODIC_NODES = 4096  # two dense matrices of this order take at most 256 M
 STAR_OHM = 0.001            # PDNSim TermConnection::kResistance (OpenROAD 93e80ffb10 psm/src/connection.h:145)
 
 
-@lru_cache(maxsize=None)
+@lru_cache(maxsize=64)
 def load_stack(path: Optional[str] = None) -> Dict[str, Any]:
     import yaml
 

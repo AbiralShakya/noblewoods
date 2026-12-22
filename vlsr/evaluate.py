@@ -3024,6 +3024,7 @@ class _AssertionReplay:
             target = SimpleNamespace(asserted=None)
             self.context.run(self.attach, target, self.basis)
             self.result = target.asserted
+            self.basis = self.attach = self.context = None      # a whole report and its pricing memo
             for view_ref in self.views:
                 # A live pending mapping is empty until this first replay.
                 if (view := view_ref()) is not None:
@@ -4486,11 +4487,22 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
 
     vec_units = [u for u in hw.compute if u.kind in VECTOR_KINDS]
 
+    last_routes: Tuple[Any, ...] = (None, None, None, ())
+
     def route_classes(
         op_eff: Op, unit: ComputeUnit, conversion_source: Optional[Op] = None,
     ) -> List[Tuple[ComputeUnit, Op]]:
         """Split a vector op's element-op classes over the units that list them (an exp on an SFU
-        unit, the rest on the vector unit). Classes the chosen unit lists stay on it."""
+        unit, the rest on the vector unit). Classes the chosen unit lists stay on it.
+
+        The vector search, the physical floor and the kernel's own pricing ask for one operation in turn,
+        so the latest answer is kept; operations and units are immutable."""
+        nonlocal last_routes
+        if last_routes[0] is not op_eff or last_routes[1] is not unit or last_routes[2] is not conversion_source:
+            last_routes = op_eff, unit, conversion_source, tuple(split_classes(op_eff, unit, conversion_source))
+        return list(last_routes[3])
+
+    def split_classes(op_eff: Op, unit: ComputeUnit, conversion_source: Optional[Op]) -> List[Tuple[ComputeUnit, Op]]:
         scaled_cast = has_scaled_cast(op_eff)
         if scaled_cast and unit.direct_rate:
             raise EvaluationError(f"operation {op_eff.name!r}: dependent issue latency needs a clocked compute unit")
@@ -5004,11 +5016,11 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                            if miller_given and not fixed_dq else None)
                     priced, sizing = lk, None
                     if m_w is not None and m_w != lk.miller:
-                        from silicon.links import resize_link_miller
+                        from vlsr.link_resizing import resized_link
 
                         key = ln, m_w
                         if key not in miller_links:
-                            miller_links[key] = resize_link_miller(lk, m_w)
+                            miller_links[key] = resized_link(lk, m_w)
                         priced, sizing = miller_links[key]
                     pj, missing = _link_access_energy_pj(priced, lvl, pos, payload, dq, activity=alpha, miller=m_w,
                                                          allow_full_read=not hw.capabilities.checks_metric_coverage)

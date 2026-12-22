@@ -1570,7 +1570,11 @@ def load_yaml(path: Union[str, Path]) -> Dict[str, Any]:
 
     try:
         text = Path(path).read_text(encoding="utf-8")
-        return json.loads(text) if str(path).endswith(".json") else yaml.safe_load(text)
+        if str(path).endswith(".json"):
+            return json.loads(text)
+        from vlsr.config_yaml import parse_yaml
+
+        return parse_yaml(text)
     except yaml.YAMLError as error:
         mark = getattr(error, "problem_mark", None)
         where = f"{path}:{mark.line + 1}:{mark.column + 1}" if mark is not None else str(path)

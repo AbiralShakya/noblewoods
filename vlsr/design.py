@@ -15,6 +15,7 @@ import warnings
 import yaml
 
 from vlsr.config_json import load_json
+from vlsr.config_yaml import parse_yaml
 from vlsr.default_assumptions import collect_defaults, disclose_defaults, use_default
 from vlsr.evaluate import DEFAULT_INCLUDE_LATENCY
 from vlsr.fabric import _keys, catalog
@@ -107,7 +108,7 @@ def _check_finite_numbers(value: Any, path: str, active: frozenset[int] = frozen
 def _read_mapping(path: Path, *, check_finite=True) -> dict:
     try:
         source = path.read_text(encoding="utf-8")
-        data = load_json(source) if path.suffix.lower() == ".json" else yaml.load(source, Loader=_DesignLoader)
+        data = load_json(source) if path.suffix.lower() == ".json" else parse_yaml(source, _DesignLoader)
     except yaml.YAMLError as exc:
         mark = getattr(exc, "problem_mark", None)
         location = f"{path}:{mark.line + 1}:{mark.column + 1}" if mark is not None else str(path)
@@ -1141,6 +1142,10 @@ def _evaluate_design(data, root, detail):
         if ("pools" not in data and isinstance(clocks, dict) and clocks.get("mode") == "shared"
                 and clock_mode(_hardware_config(data, root)) == "shared"):
             # Shared-clock hardware installs no crossings. The final evaluation still captures the plan.
+            return {}, 2
+        if "pools" not in data and not _load_design_hardware(_hardware_config(data, root)).meta.get("_clock_bridges"):
+            # Neither does hardware whose units state no clock domains (every rate preset): no kernel can move a word
+            # through a crossing, so the probe would find no demand and the published evaluation is pass two.
             return {}, 2
         reports, _ = evaluated({})
         demands, passes = mapped_crossing_demands(reports), 2

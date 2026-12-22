@@ -89,7 +89,7 @@ class TreeTech:
         return self.area_a_um2 + self.area_b_um2_per_um * size * self.unit_width_um
 
 
-@lru_cache(maxsize=None)
+@lru_cache(maxsize=256)
 def tree_tech(technology: str = "45nm", layer: Optional[str] = None, vdd: Optional[float] = None) -> TreeTech:
     from silicon.links import optimal_stage_effort
     from silicon.tech import ELMORE, load_tech
@@ -226,7 +226,7 @@ def _gate_width_um(cell: str, pin: str) -> float:
     return total
 
 
-@lru_cache(maxsize=None)
+@lru_cache(maxsize=256)
 def flop_clock_pin_ff(technology: str = "45nm") -> float:
     """DFF_X1 CK gate capacitance: its gate width over the unit inverter's, times the measured unit input."""
     t = tree_tech(technology)
@@ -295,7 +295,7 @@ def _tiles(hw, resource) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
                   "port": "placed bus endpoint outside the unit tiles"}.get(kind, "no tile")
 
 
-@lru_cache(maxsize=None)
+@lru_cache(maxsize=1024)
 def _square_tile_tree(side_um: float, leaves: int, leaf_ff: float) -> Dict[str, Any]:
     """The buffered H-tree of one square member tile: a pure function of its side, leaf count and leaf load.
 
