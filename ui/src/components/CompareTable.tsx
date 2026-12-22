@@ -1,5 +1,5 @@
 import type { MouseEvent, ReactNode } from "react";
-import { ArrowDown, ArrowUp, Ban, EyeOff, Pin, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Ban, EyeOff, Pin, X } from "lucide-react";
 import { ACTIONS_W, bestValue, type CompareColumn } from "../compareTable";
 import { systemLabel, type SeriesSummary } from "../frontierSummary";
 import { cleanReason, isDataGap } from "./Banners";
@@ -27,6 +27,10 @@ interface Props {
   nameWidth: number;
   /** What the lens draws beside each row, in a last cell as wide as the space left over. */
   lens?: (row: CompareRow) => ReactNode;
+  /** The number the lens draws. */
+  lensColumn?: CompareColumn | null;
+  /** Sort by it from the table's own header. Off where the lens tabs cover that header and carry the control. */
+  lensSort?: boolean;
   baselineId: string | null;
   hidden: Set<string>;
   hoverId: string | null;
@@ -101,7 +105,11 @@ export function CompareTable(p: Props) {
             </th>
           ))}
           <th className="p-0 font-normal">{p.addColumn}</th>
-          {p.lens && <td />}
+          {p.lens && (p.lensColumn ? (
+            <th scope="col" aria-sort={ariaSort(p, p.lensColumn.id)} className="p-0 pr-4 pl-2 text-left font-normal">
+              {p.lensSort ? <SortButton column={p.lensColumn} sortKey={p.sortKey} sortAsc={p.sortAsc} onSort={p.onSort} /> : <span className="sr-only">{p.lensColumn.label}</span>}
+            </th>
+          ) : <td />)}
         </tr>
       </thead>
       <tbody>
@@ -111,9 +119,26 @@ export function CompareTable(p: Props) {
   );
 }
 
+/** Sorts by the number a lens draws as bars, which has no column of figures to sit above. */
+export function SortButton({ column: c, sortKey, sortAsc, onSort }: { column: CompareColumn } & Pick<Props, "sortKey" | "sortAsc" | "onSort">) {
+  const on = sortKey === c.id;
+  return (
+    <button
+      type="button"
+      onClick={() => onSort(c.id)}
+      title={`Sort by ${c.title.charAt(0).toLowerCase()}${c.title.slice(1)}`}
+      aria-label={`Sort by ${c.label}, ${c.unit}${on ? `: ${sortAsc ? "ascending" : "descending"}` : ""}`}
+      className={cn("inline-flex h-7 max-w-full items-center gap-1 rounded px-1.5 text-[11px] font-medium whitespace-nowrap hover:bg-hover hover:text-ink", on ? "text-ink" : "text-ink-2")}
+    >
+      <span className="@max-[430px]:sr-only">{c.label}</span>
+      {on ? <SortArrow p={{ sortKey, sortAsc }} k={c.id} /> : <ArrowUpDown className="h-3 w-3 shrink-0 text-ink-3" aria-hidden />}
+    </button>
+  );
+}
+
 const ariaSort = (p: Props, key: string) => (p.sortKey === key ? (p.sortAsc ? "ascending" : "descending") : undefined);
 
-function SortArrow({ p, k }: { p: Props; k: string }) {
+function SortArrow({ p, k }: { p: Pick<Props, "sortKey" | "sortAsc">; k: string }) {
   if (p.sortKey !== k) return null;
   const Icon = p.sortAsc ? ArrowUp : ArrowDown;
   return <Icon className="h-3 w-3 shrink-0" aria-hidden />;

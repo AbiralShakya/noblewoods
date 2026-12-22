@@ -27,15 +27,15 @@ export function baseColumns(phase = "decode"): CompareColumn[] {
   return [
     { id: "throughput", label: "Throughput", unit: "tok/s", title: "All requests together", width: 74, rank: 0, value: (s) => s.throughput, format: (v) => fmtNum(v, 1), better: "high" },
     {
-      id: "interactivity", label: prefill ? "Per request" : "Per user", unit: "tok/s", width: prefill ? 72 : 62, rank: 2, better: "high",
+      id: "interactivity", label: prefill ? "Per request" : "Per user", unit: "tok/s", width: prefill ? 82 : 62, rank: 2, better: "high",
       title: prefill ? "How fast one prompt is read at this batch" : "What one user sees at this batch",
       value: (s) => s.interactivity, format: (v) => fmtNum(v, 1),
     },
     { id: "energy", label: "Energy", unit: "mJ/tok", title: "Per token, idle chips included", width: 62, rank: 3, value: (s) => s.energyMj, format: (v) => fmtNum(v, 1), better: "low" },
     { id: "power", label: "Power", unit: "W", title: "Installed system, idle chips included", width: 58, rank: 4, value: (s) => s.systemPower, format: (v) => fmtNum(v, 1), better: "low" },
     { id: "area", label: "Die area", unit: "mm²", title: "Compute silicon of one chip", width: 62, rank: 5, value: (s) => s.area, format: (v) => fmtNum(v, 0), better: null },
-    { id: "memBw", label: "Memory", unit: "TB/s", title: "Installed memory bandwidth", width: 62, rank: 6, value: (s) => (s.memBw != null ? s.memBw / 1000 : null), format: (v) => fmtNum(v, 2), better: null },
-    { id: "memCap", label: "Capacity", unit: "GB", title: "Installed memory capacity", width: 64, rank: 7, value: (s) => s.memCap, format: (v) => fmtNum(v, 1), better: null },
+    { id: "memBw", label: "Memory", unit: "TB/s", title: "Memory bandwidth of one chip: off its compute die, or its SRAM where there is no other", width: 62, rank: 6, value: (s) => (s.memBw != null ? s.memBw / 1000 : null), format: (v) => fmtNum(v, 2), better: null },
+    { id: "memCap", label: "Capacity", unit: "GB", title: "Memory capacity of one chip", width: 64, rank: 7, value: (s) => s.memCap, format: (v) => fmtNum(v, 1), better: null },
   ];
 }
 
@@ -120,6 +120,13 @@ export function sortDesigns<R extends { s: Pick<FrontierSeries, "name">; sum: Se
     if (x == null || y == null) return x === y ? 0 : x == null ? 1 : -1;
     return (x - y) * dir;
   });
+}
+
+/** The design that stands for the comparison where only one can: its baseline, else its top row. */
+export function leadDesign<R extends { id: string; sum: SeriesSummary | null }>(rows: R[], baselineId: string | null): { id: string; is: "baseline" | "top row" } | null {
+  const baseline = rows.find((r) => r.id === baselineId && r.sum?.feasible);
+  if (baseline) return { id: baseline.id, is: "baseline" };
+  return rows.length ? { id: rows[0].id, is: "top row" } : null;
 }
 
 export const HEAD_H = 36, FOOT_H = 40, ACTIONS_W = 30;

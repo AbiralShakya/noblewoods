@@ -486,9 +486,21 @@ const METRIC_ALIASES: Array<[RegExp, MetricId]> = [
   [/\b(?:j|joules?)\s*(?:per|\/)\s*tok/i, "energy_j_per_token"],
   [/\bmem(?:ory)?\s*(?:bw|bandwidth)\b/i, "memory_bw_gb_s"],
   [/\bclock\b|\bfreq(?:uency)?\b/i, "freq_mhz"],
+  [/\barea\s+(?:density|efficiency)\b/i, "tok_s_per_mm2"],
   [/\btok\/s\/mm/i, "tok_s_per_mm2"],
-  [/\btok\/s\/w\b|\befficiency\b/i, "tok_s_per_w"],
+  [/\btok\/s\/w\b|(?<!\barea\s+)\befficiency\b/i, "tok_s_per_w"],
   [/\bthroughput\b|\btok\/s\b/i, "throughput_tps"],
+];
+
+const PLOT_VERB = /^(?:plot|chart|graph)\b/i;
+
+/**
+ * Metrics asked for by a word too common to mean one elsewhere ("a low power chip"), so read only after "plot". Each
+ * gives way to a metric that already claimed the word: "plot power density" is not also a plot of power.
+ */
+const PLOTTED_ALIASES: Array<[RegExp, MetricId, RegExp]> = [
+  [/\benergy\b/i, "energy_j_per_token", /^energy_/],
+  [/\bpower\b|\bwatts?\b/i, "power_w", /^(?:power_|tok_s_per_w$)/],
 ];
 
 /**
@@ -538,7 +550,8 @@ export function parseCanvasIntent(
   // Check for explicit formula expression (e.g. "plot throughput / (power * area)" or "metric: mem_bw / power" or bare "throughput / power")
   const formulaPrefix = q.match(/^(?:plot|metric|formula|show|add metric)\s*:?\s*(.+)$/i);
   const candidateExpr = (formulaPrefix ? formulaPrefix[1] : q).trim();
-  if (/[+\-*/^]/.test(candidateExpr)) {
+  // "energy/token" and "energy-delay" are names, not arithmetic on a variable.
+  if (/[+\-*/^]/.test(candidateExpr) && !/^energy\s*(?:\/\s*tok(?:en)?|[-–]\s*delay(?:\s+product)?)$/i.test(candidateExpr)) {
     const fm = makeFormulaMetric(candidateExpr);
     if (fm) {
       intent.customFormula = fm;
@@ -663,6 +676,11 @@ export function parseCanvasIntent(
   for (const [re, mid] of METRIC_ALIASES) {
     if (re.test(q) && !matchedMetrics.includes(mid)) matchedMetrics.push(mid);
   }
+  if (PLOT_VERB.test(q)) {
+    for (const [re, mid, claimed] of PLOTTED_ALIASES) {
+      if (re.test(q) && !matchedMetrics.some((m) => claimed.test(m))) matchedMetrics.push(mid);
+    }
+  }
   if (matchedMetrics.length > 0) {
     intent.pinMetrics = matchedMetrics;
     intent.setYAxis = matchedMetrics[0];
@@ -678,7 +696,9 @@ export function parseCanvasIntent(
   const lens: CanvasIntent["setLens"] =
     /\bfloorplan\b|\bdie area\b|\bsilicon area\b/i.test(q) ? "area" :
     /\bthermal\b|\bcooling\b|\btemperature\b/i.test(q) ? "power_thermal" :
-    /\bmemory hierarchy\b|\bmemory lens\b/i.test(q) ? "memory" : undefined;
+    /\bmemory hierarchy\b|\bmemory lens\b/i.test(q) ? "memory" :
+    // Area and memory have no curve to plot: they are lenses of their own.
+    PLOT_VERB.test(q) && !matchedMetrics.length ? (/\barea\b/i.test(q) ? "area" : /\bmemory\b/i.test(q) ? "memory" : undefined) : undefined;
   if (lens) {
     intent.setLens = lens;
     intent.handled = true;

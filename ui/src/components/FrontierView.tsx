@@ -1,22 +1,24 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from "react";
 import { Plus } from "lucide-react";
 import type { FrontierPoint, FrontierResponse, HardwarePreset } from "../types";
-import { memoryName } from "../archClassifier";
+import { ON_DIE_MAIN_MEMORY, memoryName } from "../archClassifier";
 import { fmtBw, fmtCap, fmtNum } from "../config";
 import { METRIC_CATALOG, metricById, type MetricDef, type MetricId } from "../canvasPrompt";
-import { FOOT_H, HEAD_H, ACTIONS_W, SIDE_BY_SIDE_MIN, assignSlots, columnRoom, compareColumns, listWidth, listsMetric, rowHeight, sortDesigns, visibleColumns } from "../compareTable";
+import { FOOT_H, HEAD_H, ACTIONS_W, SIDE_BY_SIDE_MIN, assignSlots, columnRoom, compareColumns, leadDesign, listWidth, listsMetric, rowHeight, sortDesigns, visibleColumns } from "../compareTable";
 import { summarizeSeries, type SeriesSummary } from "../frontierSummary";
+import { AREA_PARTS, MIN_BAR, activeSort, areaParts, barColumn, barScale, regionGap, totalArea, type BarLens, type BarScale } from "../lensBars";
 import { presetGroups } from "../presetGroups";
 import { useElementSize } from "../util";
 import { ErrorBanner } from "./Banners";
-import { CompareTable, type CompareRow } from "./CompareTable";
+import { CompareTable, SortButton, type CompareRow } from "./CompareTable";
 import { EdaScalingPlot, seriesColor } from "./EdaWaveformPlot";
 import { MetricPicker } from "./MetricPicker";
 import type { StageTab } from "./PrimaryStage";
 import { BusyPane, LinearProgress, MenuSelect, ResizeHandle, UnderlineTabs, cn } from "./ui/primitives";
 
-export type CompareLens = "performance" | "area" | "power_thermal" | "memory";
-type BarLens = Exclude<CompareLens, "performance">;
+export type CompareLens = "performance" | BarLens;
+
+export type Lead = ReturnType<typeof leadDesign>;
 
 /** Overview settings that outlive the view itself, which unmounts while a design tab is open. */
 export interface FrontierViewState {
@@ -50,6 +52,8 @@ interface Props {
   scrollRef: MutableRefObject<number>;
   /** Color slots handed out so far, so a design keeps its color while others come and go. */
   slotsRef: MutableRefObject<ReadonlyMap<string, number>>;
+  /** The design that stands for the comparison where only one can: its baseline, else its top row. */
+  leadRef: MutableRefObject<Lead | null>;
   phase: string;
   /** List every design at this batch instead of the one where its throughput peaks. */
   batch: number | null;
@@ -86,7 +90,7 @@ const LENSES: Array<{ id: CompareLens; label: string; inspectTab: StageTab; draw
  * highlight its curves, and list the point drawn solid on each one. Adding designs makes rows shorter, never the figure.
  */
 export function FrontierView(p: Props) {
-  const { hidden, refId, sortKey, sortAsc } = p.view;
+  const { hidden, refId, sortAsc } = p.view;
   const [hoverChip, setHoverChip] = useState<string | null>(null);
   const [paneRef, pane] = useElementSize<HTMLDivElement>({ width: 1200, height: 700 });
   const scrollerRef = useRef<HTMLDivElement>(null);
@@ -117,10 +121,15 @@ export function FrontierView(p: Props) {
   const shown = visibleColumns(columns, columnRoom(tableW));
   const nameWidth = tableW - ACTIONS_W - shown.reduce((w, c) => w + c.width, 0);
 
+  const bar = useMemo(() => (barLens ? barColumn(barLens) : null), [barLens]);
+  const sortKey = activeSort(p.view.sortKey, shown, bar);
+  const sortable = useMemo(() => (bar ? [...listed.filter((c) => c.id !== bar.id), bar] : listed), [listed, bar]);
   const evaluated = useMemo(
-    () => sortDesigns(series.map((s) => ({ s, sum: summarizeSeries(s, p.batch) })), sortKey, sortAsc, listed),
-    [series, p.batch, sortKey, sortAsc, listed],
+    () => sortDesigns(series.map((s) => ({ s, sum: summarizeSeries(s, p.batch) })), sortKey, sortAsc, sortable),
+    [series, p.batch, sortKey, sortAsc, sortable],
   );
+  const sortBy = (k: string) =>
+    p.onView({ sortKey: k, sortAsc: sortKey === k ? !sortAsc : k === "name" || sortable.find((c) => c.id === k)?.better === "low" });
   const removable = (id: string) => p.activeChips.length > 1 && p.activeChips.includes(id);
   const rows: CompareRow[] = [
     ...evaluated.map(({ s, sum }) => ({ id: s.id, name: s.name, short: s.short, idx: colorIndex(s.id), sum, removable: removable(s.id) })),
@@ -128,6 +137,9 @@ export function FrontierView(p: Props) {
     ...p.activeChips.filter((id) => !series.some((s) => s.id === id))
       .map((id) => ({ id, name: p.nameOf(id), short: p.nameOf(id), idx: colorIndex(id), sum: null, removable: removable(id) })),
   ];
+  p.leadRef.current = leadDesign(rows.filter((r) => r.id !== "__custom"), refId);
+  const scale = barLens ? barScale(rows.flatMap((r) => (r.sum?.feasible && !hidden.has(r.id) ? BAR_VALUE[barLens](r.sum) ?? [] : []))) : null;
+  const barRoom = pane.width - tableW - 32;
   const batchOf = new Map(evaluated.map(({ s, sum }) => [s.id, sum.batch]));
 
   const plotH = Math.max(200, Math.min(Math.max(240, pane.height - 220), p.view.plotHeight));
@@ -142,7 +154,10 @@ export function FrontierView(p: Props) {
   const inactive = p.stale && "pointer-events-none opacity-50";
 
   const tabs = (
-    <UnderlineTabs<CompareLens> ariaLabel="Compare lens" className={cn("h-9 px-4", !sideBySide && "border-b")} value={p.lens} onChange={p.onChangeLens} tabs={LENSES} />
+    <UnderlineTabs<CompareLens> ariaLabel="Compare lens" className={cn("h-9 px-4", !sideBySide && "border-b")} value={p.lens} onChange={p.onChangeLens} tabs={LENSES}
+      // Beside the table these tabs are level with its header, and so head the column of bars.
+      right={sideBySide && bar && <SortButton column={bar} sortKey={sortKey} sortAsc={sortAsc} onSort={sortBy} />}
+    />
   );
   const chart = barLens ? null : !series.length ? (
     // Before there is a result, or without one, nothing can be said about any design. A failure has its banner.
@@ -206,14 +221,16 @@ export function FrontierView(p: Props) {
               columns={shown}
               rowHeight={rowH}
               nameWidth={nameWidth}
-              lens={barLens ? (r) => <LensBar lens={barLens} row={r} scale={rows.filter((o) => !hidden.has(o.id))} /> : undefined}
+              lens={barLens && scale ? (r) => <LensBar lens={barLens} row={r} scale={scale} hidden={hidden.has(r.id)} room={barRoom} /> : undefined}
+              lensColumn={bar}
+              lensSort={!sideBySide}
               baselineId={refId}
               hidden={hidden}
               hoverId={hoverChip}
               sortKey={sortKey}
               sortAsc={sortAsc}
               busy={p.loading}
-              onSort={(k) => p.onView(sortKey === k ? { sortAsc: !sortAsc } : { sortKey: k, sortAsc: k === "name" || listed.find((c) => c.id === k)?.better === "low" })}
+              onSort={sortBy}
               onHover={setHoverChip}
               onToggle={(id) => p.onView((v) => {
                 const next = new Set(v.hidden);
@@ -256,7 +273,7 @@ export function FrontierView(p: Props) {
               />
             ) : <span />}
             {/* Under the bars it explains, clear of the divider. */}
-            {barLens && <LensLegend lens={barLens} rows={rows} maxWidth={sideBySide ? pane.width - tableW - 32 : undefined} />}
+            {barLens && <LensLegend lens={barLens} rows={rows} cut={scale?.anyCut} maxWidth={sideBySide ? pane.width - tableW - 32 : undefined} />}
           </div>
         </div>
 
@@ -285,21 +302,8 @@ export function FrontierView(p: Props) {
 
 /* ---------------- the lenses that are read row by row ---------------- */
 
-const AREA_PARTS = [
-  { key: "compute_mm2", label: "Compute", color: "var(--s1)" },
-  { key: "sram_mm2", label: "On-die SRAM", color: "var(--s3)" },
-  { key: "other_mm2", label: "Other", color: "var(--rule-strong)" },
-] as const;
-
 /** A die whose regions are not reported: hatched, so it reads as none of the region colors. */
 const UNREPORTED_REGIONS = "repeating-linear-gradient(135deg, var(--rule-strong) 0 2px, transparent 2px 6px)";
-
-const areaParts = (sum: SeriesSummary) => AREA_PARTS.flatMap((a) => {
-  const v = sum.areaBreakdown?.[a.key];
-  return v ? [{ ...a, v }] : [];
-});
-
-const totalArea = (sum: SeriesSummary) => sum.area ?? (areaParts(sum).reduce((t, a) => t + a.v, 0) || null);
 
 /** Share of its cooling limit a chip uses, where a limit is stated. */
 const limitRatio = (sum: SeriesSummary) => (sum.powerDensity != null && sum.maxWmm2 ? sum.powerDensity / sum.maxWmm2 : null);
@@ -310,61 +314,94 @@ const limitColor = (ratio: number | null) => (ratio == null ? NO_LIMIT : ratio >
 
 const BAR_VALUE: Record<BarLens, (sum: SeriesSummary) => number | null> = { area: totalArea, power_thermal: (s) => s.chipPower, memory: (s) => s.memBw };
 
+/** A memory lens row that is about SRAM: the design has nothing else. */
+const onlySram = (sum: SeriesSummary) => /^sram$/i.test(sum.memTech ?? "");
+
 const MISSING: Record<BarLens, string> = { area: "Die area not reported", power_thermal: "Power not reported", memory: "Memory bandwidth not reported" };
 
 /** What the end of a bar says: its value, and what goes with it. */
-function barLabel(lens: BarLens, sum: SeriesSummary, value: number): { main: string; aside?: string; more?: string } {
+function barLabel(lens: BarLens, id: string, sum: SeriesSummary, value: number): { main: string; aside?: string; more?: string; also?: string } {
   const line = (parts: Array<string | false>, by = " · ") => parts.filter(Boolean).join(by);
   if (lens === "area") return { main: `${fmtNum(value, 0)} mm²` };
-  if (lens === "memory") return { main: fmtBw(value), more: line([sum.memCap != null && fmtCap(sum.memCap), sum.memTech != null && memoryName(sum.memTech)], " ") };
+  if (lens === "memory") {
+    const onDie = ON_DIE_MAIN_MEMORY[id];
+    return {
+      main: fmtBw(value),
+      more: line([sum.memCap != null && fmtCap(sum.memCap), sum.memTech != null && memoryName(sum.memTech)], " "),
+      // Where the model runs from SRAM, the bar alone would say the design has next to no bandwidth.
+      also: onDie && `Runs from on-die SRAM: ${fmtCap(onDie.capacity_gb)}, ${fmtBw(onDie.bandwidth_gb_s)}`,
+    };
+  }
   const ratio = limitRatio(sum), installed = sum.op?.installed_chips ?? 1;
   return {
     main: `${fmtNum(value, 1)} W`,
     // The bar is one chip, which is what a cooling limit applies to.
     aside: installed > 1 && sum.systemPower != null ? `${fmtNum(sum.systemPower, 0)} W for ${installed} chips` : undefined,
-    more: line([sum.powerDensity != null && `${fmtNum(sum.powerDensity, 2)} W/mm²`, ratio != null && `${Math.round(ratio * 100)}% of limit`]),
+    more: line([sum.powerDensity != null && `${fmtNum(sum.powerDensity, 2)} W/mm² on-die`, ratio != null && `${Math.round(ratio * 100)}% of limit`]),
   };
 }
 
-/** One design's bar, on the scale of the longest one shown, with its value at the end. A hidden design keeps the value only. */
-function LensBar({ lens, row, scale }: { lens: BarLens; row: CompareRow; scale: CompareRow[] }) {
+/** One design's bar, on the scale of the ones shown, with its value at the end. A hidden design keeps the value only. */
+export function LensBar({ lens, row, scale, hidden, room }: {
+  lens: BarLens;
+  row: CompareRow;
+  scale: BarScale;
+  hidden: boolean;
+  /** Width of the cell, in px. */
+  room: number;
+}) {
   const sum = row.sum;
   if (!sum?.feasible) return null;
   const value = BAR_VALUE[lens](sum);
   if (value == null) return <span className="text-[11.5px] text-ink-3">{MISSING[lens]}</span>;
-  const max = Math.max(...scale.map((r) => (r.sum?.feasible ? BAR_VALUE[lens](r.sum) ?? 0 : 0)));
   const parts = lens === "area" ? areaParts(sum) : [];
-  const { main, aside, more } = barLabel(lens, sum, value);
+  const { main, aside, more, also } = barLabel(lens, row.id, sum, value);
+  const labelW = lens === "area" ? 76 : 168;
+  const cut = scale.isCut(value), of = scale.fraction(value);
+  const gap = regionGap((room - labelW) * of);
   return (
     <div className="flex items-center gap-2.5">
       {/* The label's room is set aside first, so the longest bar and its label both fit. */}
-      {scale.includes(row) && <div className="h-5 min-w-0 shrink overflow-hidden rounded-r-[4px]" style={{ width: `calc((100% - ${lens === "area" ? 76 : 168}px) * ${value / max})`, minWidth: 2 }}>
+      {!hidden && <div className="relative h-5 min-w-0 shrink overflow-hidden rounded-r-[4px]" style={{ width: `calc((100% - ${labelW}px) * ${of})`, minWidth: MIN_BAR }} title={cut ? "Cut short: this bar is not to scale" : undefined}>
         {lens === "area" ? (
           parts.length ? (
-            <div className="flex h-full gap-[2px]">
-              {parts.map((a) => <div key={a.key} className="h-full" style={{ flex: `${a.v} 0 0`, background: a.color }} title={`${a.label}: ${fmtNum(a.v, 1)} mm²`} />)}
+            <div className="flex h-full" style={{ gap }}>
+              {parts.map((a) => <div key={a.key} className="h-full" style={{ flex: `${a.v} 0 0`, minWidth: 1, background: a.color }} title={`${a.label}: ${fmtNum(a.v, 1)} mm²`} />)}
             </div>
           ) : <div className="h-full bg-hover" style={{ backgroundImage: UNREPORTED_REGIONS }} title="Regions not reported" />
         ) : <div className="h-full" style={{ background: lens === "memory" ? seriesColor(row.idx) : limitColor(limitRatio(sum)) }} />}
+        {cut && <CutMark className="absolute inset-y-0 left-[86%]" />}
       </div>}
       <div className="shrink-0 whitespace-nowrap">
         <span className="num text-[12px] text-ink">{main}</span>
         {aside && <span className="ml-2 text-[11px] text-ink-3">{aside}</span>}
         {more && <span className="block text-[11px] leading-[14px] text-ink-3">{more}</span>}
+        {also && <span className="block text-[11px] leading-[14px] text-ink-2">{also}</span>}
       </div>
     </div>
   );
 }
 
+/** The break in a bar that is cut short. */
+function CutMark({ className }: { className?: string }) {
+  return (
+    <svg width="12" height="20" viewBox="0 0 12 20" className={cn("h-full w-3", className)} aria-hidden>
+      <path d="M6,0L0,20H6L12,0Z" className="fill-bg" />
+      <path d="M6,0L0,20M12,0L6,20" className="stroke-ink-2" strokeWidth={1} fill="none" />
+    </svg>
+  );
+}
+
 /** What the bars measure, and what their colors mean. */
-function LensLegend({ lens, rows, maxWidth }: { lens: BarLens; rows: CompareRow[]; maxWidth?: number }) {
+function LensLegend({ lens, rows, cut, maxWidth }: { lens: BarLens; rows: CompareRow[]; cut?: boolean; maxWidth?: number }) {
   const sums = rows.flatMap((r) => (r.sum?.feasible ? [r.sum] : []));
   const key = (color: string, label: string, image?: string): ReactNode => (
     <span key={label} className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-[2px]" style={{ background: color, backgroundImage: image }} />{label}</span>
   );
   return (
     <div className="flex min-w-0 flex-wrap items-center justify-end gap-x-3 text-[11px] leading-4 text-ink-2" style={{ maxWidth }}>
-      <span className="text-ink-3">{lens === "area" ? "Die area of one chip" : lens === "power_thermal" ? "Power of one active chip" : "Installed memory bandwidth"}</span>
+      <span className="text-ink-3">{lens === "area" ? "Die area of one chip" : lens === "power_thermal" ? "Power of one active chip" : `Off-die memory bandwidth of one chip${sums.some(onlySram) ? ", or SRAM where there is no other" : ""}`}</span>
+      {cut && <span className="inline-flex items-center gap-1"><span className="inline-block h-2.5"><CutMark className="w-2" /></span>Not to scale</span>}
       {lens === "area" && AREA_PARTS.map((a) => key(a.color, a.label))}
       {lens === "area" && sums.some((s) => totalArea(s) != null && !areaParts(s).length) && key("var(--hover)", "Regions not reported", UNREPORTED_REGIONS)}
       {lens === "power_thermal" && [key("var(--s3)", "Under 60% of cooling limit"), key("var(--s4)", "60–85%"), key("var(--danger)", "Over 85%")]}

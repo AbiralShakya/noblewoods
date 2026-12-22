@@ -82,6 +82,14 @@ export const PRESET_GEOMETRY: Record<string, PackageGeometry> = {
   fabric_wafer_sram: { computeDies: 1, topology: "ring" },
 };
 
+/**
+ * SRAM that a design runs its models from although it has memory off the die. The comparison is sent the off-die level
+ * only. renderFidelity.test.ts checks every row against the preset files.
+ */
+export const ON_DIE_MAIN_MEMORY: Record<string, { capacity_gb: number; bandwidth_gb_s: number }> = {
+  cerebras_wse3: { capacity_gb: 44.2368, bandwidth_gb_s: 21e6 },
+};
+
 /** Most memory stacks drawn around one package. */
 export const MAX_STACKS = 16;
 /** Most compute dies drawn in one package. */
@@ -290,6 +298,14 @@ export function solveTemps(raw: Rec, die: FloorplanDie | null): SolvedTemps {
   return out;
 }
 
+const dieCount = (dies: Rec[], io: boolean) => dies.reduce((n, d) => n + ((String(d.role ?? "logic") === "logic") !== io ? Number(d.count ?? 1) || 0 : 0), 0);
+
+/** Compute dies in one package, as the evaluator lists them or the preset states them. Die area is their total. */
+export function computeDieCount(result: EvaluateResponse | null): number {
+  const dies = (asRec(result?.raw_summary).dies as Rec[] | undefined) ?? [];
+  return Math.max(1, dieCount(dies, false) || PRESET_GEOMETRY[statedHardware(result?.resolved_yaml ?? "").hwId]?.computeDies || 1);
+}
+
 export function detectArch(result: EvaluateResponse | null): ArchDetection {
   const raw = asRec(result?.raw_summary);
   const dies = (raw.dies as Rec[] | undefined) ?? [];
@@ -313,9 +329,8 @@ export function detectArch(result: EvaluateResponse | null): ArchDetection {
     .pop();
   const stackCount = Math.min(MAX_STACKS, instances ?? positive(stated.stacks) ?? preset?.hbmStacks ?? 2);
 
-  const countDies = (io: boolean) => dies.reduce((n, d) => n + ((String(d.role ?? "logic") === "logic") !== io ? Number(d.count ?? 1) || 0 : 0), 0);
-  const computeDies = Math.max(1, Math.min(MAX_COMPUTE_DIES, countDies(false) || preset?.computeDies || 1));
-  const ioDies = Math.min(MAX_COMPUTE_DIES, dies.length ? countDies(true) : preset?.ioDies ?? 0);
+  const computeDies = Math.min(MAX_COMPUTE_DIES, computeDieCount(result));
+  const ioDies = Math.min(MAX_COMPUTE_DIES, dies.length ? dieCount(dies, true) : preset?.ioDies ?? 0);
 
   const mem = analyzeMemory(memRows);
   const base = {

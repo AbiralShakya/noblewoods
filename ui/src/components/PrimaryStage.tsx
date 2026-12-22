@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Check, Copy, Flame, Pencil, X } from "lucide-react";
 import type { Assumption, BindingSegment, EnergyRow, EvaluateResponse, ExtractResponse, MemoryRow, ProvenanceRow, SweepResponse } from "../types";
-import { memoryName } from "../archClassifier";
+import { computeDieCount, memoryName } from "../archClassifier";
 import { coerce, editText, fmtBw, fmtCap, fmtNum, fmtSmall, formatValue, yamlProblem } from "../config";
 import { operandIngressLabel } from "../labels";
-import { cleanLabel, sweepMenu } from "../parameters";
-import { asNum, asRec, bindingRole, dieArea, fmtShare, lensTop, samePart, tierFocus, type Focus, type StageLens } from "../parts";
+import { cleanLabel, isChipSpec, sweepMenu } from "../parameters";
+import { asNum, asRec, bindingRole, dieArea, fmtShare, lensTop, samePart, segmentDetail, tierFocus, type Focus, type StageLens } from "../parts";
 import { thermalSolver, thermalStatus } from "../thermal";
 import { copyText, useElementSize, useMediaQuery } from "../util";
 import { BusyPane, Button, Delta, EmptyNote, IconButton, MenuSelect, ResizeHandle, Segmented, UiPopover, UnderlineTabs, cn, pressable } from "./ui/primitives";
@@ -194,7 +194,7 @@ export function PrimaryStage(p: Props) {
 
           {active === "sweep" && <SweepView p={p} room={room} onPoint={setPointed} />}
 
-          {active === "bottleneck" && (pending ?? <BottleneckView chain={chain} lit={lit} selected={p.selectedSegment} onSelect={p.onSelectSegment} onPoint={setPointed} />)}
+          {active === "bottleneck" && (pending ?? <BottleneckView chain={chain} fixedRanks={isChipSpec(p.effectiveYaml)} lit={lit} selected={p.selectedSegment} onSelect={p.onSelectSegment} onPoint={setPointed} />)}
 
           {active === "energy" && (pending ?? <EnergyView rows={p.result?.energy_breakdown ?? []} lit={lit} onPoint={setPointed} />)}
 
@@ -459,8 +459,10 @@ function Breakdown({ head, of, rows, foot, lit, selected, onSelect, onPoint }: {
 
 const timeFocus = (s: BindingSegment): Focus => ({ role: bindingRole(s.label), row: { label: s.label, note: `${fmtShare(s.share_pct, s.time_ms)} of step` } });
 
-function BottleneckView({ chain, lit, selected, onSelect, onPoint }: {
+function BottleneckView({ chain, fixedRanks, lit, selected, onSelect, onPoint }: {
   chain: BindingSegment[];
+  /** The design runs as the one chip its spec states, so it has no TP or PP to set. */
+  fixedRanks: boolean;
   lit: Focus | null;
   selected: string | null;
   onSelect: (id: string | null) => void;
@@ -471,13 +473,13 @@ function BottleneckView({ chain, lit, selected, onSelect, onPoint }: {
     <Breakdown
       head={["Step time in", <><Th right>ms</Th><Th className="hidden w-[34%] @[760px]:table-cell">Detail</Th></>]}
       of="step"
-      rows={[...chain].sort((a, b) => b.share_pct - a.share_pct).map((s) => ({
+      rows={[...chain].sort((a, b) => b.share_pct - a.share_pct).map((s) => ({ s, detail: segmentDetail(s), knobs: (s.related_knobs ?? []).filter((k) => !fixedRanks || !k.startsWith("workload.parallelism.")) })).map(({ s, detail, knobs }) => ({
         id: s.id, label: s.label, role: bindingRole(s.label), pct: s.share_pct, amount: s.time_ms,
-        title: [s.detail, s.related_knobs?.length ? `Set by ${s.related_knobs.join(", ")}` : ""].filter(Boolean).join(". ") || undefined,
+        title: [detail, knobs.length ? `Set by ${knobs.join(", ")}` : ""].filter(Boolean).join(". ") || undefined,
         cells: (
           <>
             <Td right mono>{fmtSmall(s.time_ms, 3)}</Td>
-            <Td className="hidden max-w-0 truncate text-ink-2 @[760px]:table-cell">{s.detail ?? s.category ?? "—"}</Td>
+            <Td className="hidden max-w-0 truncate text-ink-2 @[760px]:table-cell">{detail ?? s.category ?? "—"}</Td>
           </>
         ),
       }))}
@@ -511,24 +513,32 @@ function EnergyView({ rows, lit, onPoint }: { rows: EnergyRow[]; lit: Focus | nu
 
 function AreaView({ result, lit, onPoint }: { result: EvaluateResponse | null; lit: Focus | null; onPoint: Point }) {
   const { regions, total, offDieMemory } = dieArea(result);
+  // The area is the package's compute silicon, however many dies it is on.
+  const dies = computeDieCount(result);
   if (!regions.length || !total) {
-    return <EmptyNote>{total ? <>One die is <span className="num text-ink">{fmtNum(total, 0)} mm²</span>. How it is divided is not reported.</> : "Die area not reported for this design."}</EmptyNote>;
+    const mm2 = <span className="num text-ink">{fmtNum(total, 0)} mm²</span>;
+    return (
+      <EmptyNote>
+        {!total ? "Die area not reported for this design."
+          : <>{dies > 1 ? <>The package has {mm2} of compute silicon across {dies} compute dies.</> : <>One die is {mm2}.</>} How it is divided is not reported.</>}
+      </EmptyNote>
+    );
   }
-  const beside: Focus = { role: "memory", row: { label: "Memory", note: `${fmtNum(offDieMemory, 0)} mm² off the compute die` } };
+  const beside: Focus = { role: "memory", row: { label: "Memory", note: `${fmtNum(offDieMemory, 0)} mm² off the compute ${dies > 1 ? "dies" : "die"}` } };
   return (
     <Breakdown
       head={["Die area in", <Th right>mm²</Th>]}
-      of="die"
+      of={dies > 1 ? "compute silicon" : "die"}
       rows={regions.map((r) => ({ id: r.label, label: r.label, role: r.role, pct: (r.mm2 / total) * 100, amount: r.mm2, cells: <Td right mono>{fmtNum(r.mm2, 1)}</Td> }))}
       foot={
         <>
           <tr>
-            <Td className="font-medium">One die</Td><Td>{""}</Td><Td>{""}</Td>
+            <Td className="font-medium">{dies > 1 ? `All ${dies} compute dies` : "One die"}</Td><Td>{""}</Td><Td>{""}</Td>
             <Td right mono className="font-medium">{fmtNum(total, 0)}</Td>
           </tr>
           {(offDieMemory ?? 0) > 0 && (
             <tr {...pointAt(beside, onPoint)} className="hover:bg-shell">
-              <Td className={isLit(beside, lit) ? "font-medium" : "text-ink-2"}>Memory off the compute die</Td><Td>{""}</Td><Td>{""}</Td>
+              <Td className={isLit(beside, lit) ? "font-medium" : "text-ink-2"}>Memory off the compute {dies > 1 ? "dies" : "die"}</Td><Td>{""}</Td><Td>{""}</Td>
               <Td right mono>{fmtNum(offDieMemory, 1)}</Td>
             </tr>
           )}
@@ -578,6 +588,7 @@ function ThermalView({ result, hotspotAvailable }: { result: EvaluateResponse | 
   const throttle = asNum(raw.throttle_factor) ?? asNum(th.throttle_factor) ?? asNum(snap.throttle_factor);
   const peakC = result?.headline?.peak_temp_c ?? asNum(th.peak_temp_c);
   const dieArea = result?.headline?.die_area_mm2 ?? asNum(th.area_mm2);
+  const dies = computeDieCount(result);
   const packageW = result?.headline?.power_w ?? asNum(raw.power_w);
   const boardW = th.board_limit_status === "checked" ? asNum(th.board_limit_w) : null;
   const unscreened = th.status === "unchecked" && density == null;
@@ -595,7 +606,7 @@ function ThermalView({ result, hotspotAvailable }: { result: EvaluateResponse | 
     ...(boardRatio == null ? [["Package power", <span className="num">{packageW != null ? `${fmtNum(packageW, 1)} W` : "—"}</span>] as [string, ReactNode]] : []),
     ...(boardW != null && boardRatio == null ? [["Board power limit", <span className="num">{fmtNum(boardW, 0)} W per chip</span>] as [string, ReactNode]] : []),
     ["On-die power", onDieW != null ? <span className="num">{fmtNum(onDieW, 1)} W</span> : unscreened ? notScreened : <span className="num">—</span>],
-    ["Die area", <span className="num">{dieArea != null ? `${fmtNum(dieArea, 0)} mm²` : "—"}</span>],
+    [dies > 1 ? `Die area, ${dies} compute dies` : "Die area", <span className="num">{dieArea != null ? `${fmtNum(dieArea, 0)} mm²` : "—"}</span>],
     ["Power density", density != null ? <span className="num">{fmtNum(density, 3)} W/mm²</span> : unscreened ? notScreened : <span className="num">—</span>],
     ["Cooling limit", coolingParts.length ? <span className="num">{coolingParts.join(" · ")}</span> : <span className="text-ink-3">Not stated for this hardware</span>],
     ["Peak junction", peakC != null ? <span className="num">{fmtNum(peakC, 1)} °C</span> : <span className="text-ink-3">{hotspotAvailable ? "Not solved. Verify with HotSpot." : "Not solved"}</span>],
@@ -629,7 +640,8 @@ function ThermalView({ result, hotspotAvailable }: { result: EvaluateResponse | 
       )}
       <Table head={<><Th className="w-[40%]">Quantity</Th><Th>Value</Th></>}>
         {rows.map(([k, v]) => (
-          <tr key={k} className="hover:bg-shell"><Td className="text-ink-2">{k}</Td><Td>{v}</Td></tr>
+          // A vendor note may hold a link, which has no space to break at and would push the table under its neighbor.
+          <tr key={k} className="hover:bg-shell"><Td className="text-ink-2">{k}</Td><Td className="py-1.5 [overflow-wrap:anywhere]">{v}</Td></tr>
         ))}
       </Table>
       {layers.length > 0 && (

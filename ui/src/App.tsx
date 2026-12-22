@@ -7,7 +7,8 @@ import type {
 import type { Override } from "./config";
 import { decodeShare, encodeShare, readPath, setPath } from "./config";
 import {
-  designHwId, effectiveYamlOf, isEdited, mergeAssumptions, newDesignDoc, originsOf, presetYaml, withWorkload, type DesignDoc, type SweepSpec,
+  designHwId, effectiveYamlOf, isEdited, mergeAssumptions, newDesignDoc, originsOf, presetYaml, sameWorkload, withWorkload, workloadBadges, workloadOf, workloadText,
+  type DesignDoc, type ShownWorkload, type SweepSpec,
 } from "./designDoc";
 import { defaultSweep, isChipSpec, sweepValuesFor } from "./parameters";
 import { evalCache, putCache, useSweep, type PaneData } from "./results";
@@ -16,10 +17,10 @@ import { connectSharedUiEvents, connectUnlessHosted, type UiCommand } from "./ui
 import { processNote } from "./labels";
 import { copyText, downloadText, useLocalStorage, useMediaQuery } from "./util";
 import { TopBar, WorkloadStrip } from "./components/TopBar";
-import { FrontierView, INITIAL_FRONTIER_VIEW, type CompareLens, type FrontierViewState } from "./components/FrontierView";
+import { FrontierView, INITIAL_FRONTIER_VIEW, type CompareLens, type FrontierViewState, type Lead } from "./components/FrontierView";
 import { parseCanvasIntent, type MetricDef, type MetricId } from "./canvasPrompt";
-import { buildIndex, parseCommand, type AskCommand } from "./ask";
-import { pointsCsv } from "./frontierSummary";
+import { buildIndex, designsStarting, modelLabel, parseCommand, type AskCommand } from "./ask";
+import { pointsCsv, summarizeSeries } from "./frontierSummary";
 import { AskBar, type AskHandle, type AskOutcome } from "./components/AskBar";
 import { ControlsCard } from "./components/LeftRail";
 import { MetricsStrip } from "./components/Kpis";
@@ -149,6 +150,7 @@ export function App() {
   const [frontierView, setFrontierView] = useState<FrontierViewState>(INITIAL_FRONTIER_VIEW);
   const frontierScrollRef = useRef(0);
   const frontierSlotsRef = useRef<ReadonlyMap<string, number>>(new Map());
+  const leadRef = useRef<Lead | null>(null);
   const [customChip, setCustomChip] = useState<{ name: string; yaml: string } | null>(null);
 
   // The server picks the opening designs: the nw45 reference chips where its engine can evaluate them.
@@ -292,7 +294,7 @@ export function App() {
   const toast = useCallback((s: string) => {
     setToastMsg(s);
     window.clearTimeout(toastTimer.current);
-    toastTimer.current = window.setTimeout(() => setToastMsg(null), 2200);
+    toastTimer.current = window.setTimeout(() => setToastMsg(null), Math.max(2200, s.length * 45));
   }, []);
 
   const effectiveYaml = useMemo(() => effectiveYamlOf(doc), [doc.baseYaml, doc.overrides]);
@@ -460,7 +462,8 @@ export function App() {
     editDoc((d) => ({ ...d, overrides: d.overrides.filter((o) => !(o.path === path && o.origin === origin)) }));
 
   /** The prompt bar's only entry point: a slash command, a change this page can make itself, or a question to compile. */
-  const runPrompt = async (q: string): Promise<AskOutcome> => {
+  const runPrompt = async (prompt: string): Promise<AskOutcome> => {
+    let q = prompt;
     lastPromptRef.current = q;
     const models = presets?.models ?? [];
     const command = parseCommand(q, askIndex, models);
@@ -523,6 +526,13 @@ export function App() {
       return { done: true };
     }
 
+    // The start of a design's name. One design is that design; several are listed rather than guessed between.
+    if (!intent.handled && !intent.runsOn?.length) {
+      const starting = designsStarting(q, askIndex);
+      if (starting.length > 1) return { done: false, note: `“${q}” matches ${starting.map((e) => e.text).join(", ")}. Type one in full, or press Tab to complete it.` };
+      if (starting.length) q = starting[0].text;
+    }
+
     setCompiling(true);
     try {
       // On Overview the prompt builds on the workload shown there.
@@ -568,18 +578,20 @@ export function App() {
       if (c.model) setFModel(c.model);
       showOverview();
     } else if (c.type === "preset") {
-      openPreset(preset(c.id)!);
+      openAndTell(preset(c.id)!);
     } else if (c.type === "reset") {
       if (onOverview) resetCanvas();
       else resetDesign();
     } else if (c.type === "sweep") {
-      const target = onOverview ? preset(fChips[0]) : null;
+      const lead = leadRef.current && fChips.includes(leadRef.current.id) ? leadRef.current : null;
+      const target = onOverview ? preset(lead?.id ?? fChips[0]) : null;
       const hwId = target?.id ?? designHwId(effectiveYaml);
       if (c.param === "workload.parallelism.tp" && hwId.startsWith("chip:")) return { done: false, note: `${titleFor(hwId)} runs as a single chip, so TP cannot be swept.` };
       const sweep = { param: c.param, values: c.values };
       if (onOverview) {
         if (!target) return { done: false, note: "Open a design to sweep it." };
-        openPreset(target, sweep);
+        const note = openPreset(target, sweep);
+        toast([`Sweeping ${target.name}`, lead && `the ${lead.is}`, note].filter(Boolean).join(", "));
       } else {
         editDoc((d) => ({ ...d, sweepSpec: sweep }));
         setStageTab("sweep");
@@ -781,21 +793,50 @@ export function App() {
   };
   const applyYaml = (yaml: string) => { editDoc((d) => ({ ...d, baseYaml: yaml, overrides: [], yamlDraft: null })); toast("Applied"); };
 
-  const openPreset = (hw: HardwarePreset, sweep: SweepSpec = null) => {
-    if (findDesignTab(dockLayout, hw.id)) {
-      const id = findDesignTab(dockLayout, hw.id)!.id;
-      setDockLayout((prev) => {
-        const next = openDesignInLayout(prev, findDesignTab(prev, hw.id)!);
-        return sweep ? updateDocInLayout(next, id, (d) => ({ ...d, sweepSpec: sweep }), titleFor) : next;
-      });
-      if (sweep) setStageTab("sweep");
-      return;
-    }
+  const modelIdOf = (m: string) => presets?.models.find((x) => x.id === m || x.path === m)?.id ?? m;
+  const modelNameOf = (id: string) => { const m = presets?.models.find((x) => x.id === id); return m ? modelLabel(m) : id; };
+  const overviewWorkload: ShownWorkload = { model: fModel, phase: fPhase, context: fContext, batch: fBatch };
+
+  /**
+   * Open a preset, or go to its tab. From Overview it runs what Overview shows, like a click on its row: a tab left on
+   * another workload is brought up to date, which the returned notice says.
+   */
+  const openPreset = (hw: HardwarePreset, sweep: SweepSpec = null): string | null => {
     if (sweep) setStageTab("sweep");
-    openDesign(newDesignDoc(presetYaml(hw, onOverview
+    const open = findDesignTab(layoutRef.current, hw.id);
+    // On Overview at peak batch, the row says which batch that is.
+    const row = onOverview && frontier.status === "current" ? frontier.data?.series.find((s) => s.id === hw.id) : undefined;
+    const point = row ? summarizeSeries(row, fBatch).op : null;
+    const wanted: ShownWorkload = { ...overviewWorkload, batch: fBatch ?? point?.batch ?? null };
+    const shown = open?.doc ? workloadOf(effectiveYamlOf(open.doc), modelIdOf) : null;
+    if (open && (!onOverview || (shown && sameWorkload(shown, wanted)))) {
+      setDockLayout((prev) => {
+        const next = openDesignInLayout(prev, findDesignTab(prev, hw.id) ?? open);
+        return sweep ? updateDocInLayout(next, open.id, (d) => ({ ...d, sweepSpec: sweep }), titleFor) : next;
+      });
+      return null;
+    }
+    const yaml = point?.config_yaml ?? presetYaml(hw, onOverview
       ? { model: fModel, phase: fPhase, context: fContext, batch: fBatch ?? 1 }
-      : { model: baseModel || fModel, phase: iPhase, context: numAt("workload.context") ?? fContext, batch: numAt("workload.batch") ?? 1 }), { sweepSpec: sweep }));
+      : { model: baseModel || fModel, phase: iPhase, context: numAt("workload.context") ?? fContext, batch: numAt("workload.batch") ?? 1 });
+    openDesign(newDesignDoc(yaml, { sweepSpec: sweep }), { replace: true, quiet: true });
+    if (!open) return null;
+    return `now on Overview's workload: ${workloadText(workloadOf(yaml, modelIdOf), modelNameOf, true)}${open.doc && isEdited(open.doc) ? ". Its earlier edits were cleared" : ""}`;
   };
+
+  const openAndTell = (hw: HardwarePreset) => {
+    const note = openPreset(hw);
+    if (note) toast(`${hw.name}: ${note}`);
+  };
+
+  // The strip above describes the pane in focus only, so panes that differ each say what they are for.
+  const paneWorkloads = useMemo(() => {
+    const badges = workloadBadges(dockLayout.groups.map((g) => {
+      const shown = (g.tabs.find((t) => t.id === g.activeTabId) ?? g.tabs[0])?.doc;
+      return shown ? workloadOf(effectiveYamlOf(shown), modelIdOf) : overviewWorkload;
+    }), modelNameOf);
+    return badges && new Map(dockLayout.groups.map((g, i) => [g.id, badges[i]]));
+  }, [dockLayout.groups, presets, fModel, fPhase, fContext, fBatch]);
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-bg text-ink">
@@ -875,7 +916,8 @@ export function App() {
                 activeGroupId: groupId,
                 groups: prev.groups.map((g) => (g.id === groupId ? { ...g, activeTabId: tab.id } : g)),
               }))}
-            onOpenPreset={(hw) => openPreset(hw)}
+            onOpenPreset={openAndTell}
+            paneWorkload={(id) => paneWorkloads?.get(id) ?? null}
             renderGroupBody={(group: DockGroup) => {
               const gTab = group.tabs.find((t) => t.id === group.activeTabId) ?? group.tabs[0];
               if (!gTab || gTab.kind === "compare") {
@@ -890,6 +932,7 @@ export function App() {
                     onView={(patch) => setFrontierView((v) => ({ ...v, ...(typeof patch === "function" ? patch(v) : patch) }))}
                     scrollRef={frontierScrollRef}
                     slotsRef={frontierSlotsRef}
+                    leadRef={leadRef}
                     phase={fPhase}
                     batch={fBatch}
                     presets={presets?.hardware_presets ?? []}
@@ -941,7 +984,7 @@ export function App() {
                     const note = processNote(yaml);
                     return (
                       <>
-                        <BranchStrip alts={doc.branches} onSwitch={switchBranch} />
+                        <BranchStrip alts={doc.branches} onSwitch={switchBranch} nameOf={titleFor} />
                         {note && <InfoBanner>{note}</InfoBanner>}
                         {d.result?.feasible === false && (
                           <RefusalBanner

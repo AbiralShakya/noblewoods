@@ -174,6 +174,7 @@ export function fmtSmall(v: number | null | undefined, digits = 3, floor = 0.001
 /** Bandwidth in GB/s, in the unit that suits its size. */
 export function fmtBw(gbps?: number | null): string {
   if (gbps == null || !Number.isFinite(gbps)) return "—";
+  if (gbps >= 1e6) return `${fmtNum(gbps / 1e6, 2)} PB/s`;
   return gbps >= 1000 ? `${fmtNum(gbps / 1000, 2)} TB/s` : `${fmtNum(gbps, gbps >= 10 ? 0 : 2)} GB/s`;
 }
 

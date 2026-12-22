@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { Columns2, LayoutGrid, Plus, X } from "lucide-react";
 import type { HardwarePreset, PresetsResponse } from "../types";
-import { designHwId, effectiveYamlOf, type DesignDoc } from "../designDoc";
+import { designHwId, effectiveYamlOf, type DesignDoc, type PaneWorkload } from "../designDoc";
 import { defaultSweep } from "../parameters";
 import { presetGroups } from "../presetGroups";
 import { useEvaluation, useSweep, type PaneData } from "../results";
@@ -303,6 +303,7 @@ export function DockWorkspace({
   presets,
   onSelectTab,
   onOpenPreset,
+  paneWorkload,
   renderGroupBody,
 }: {
   layout: DockLayout;
@@ -310,6 +311,8 @@ export function DockWorkspace({
   presets: PresetsResponse | null;
   onSelectTab: (groupId: string, tab: DockTab) => void;
   onOpenPreset: (hw: HardwarePreset) => void;
+  /** Workload of a pane, where the docked panes do not all show the same one. */
+  paneWorkload?: (groupId: string) => PaneWorkload | null;
   renderGroupBody: (group: DockGroup) => ReactNode;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -344,6 +347,7 @@ export function DockWorkspace({
     const isActiveGroup = group.id === layout.activeGroupId;
     const isSplit = layout.groups.length === 2;
     const canSplitTab = group.tabs.length > 1;
+    const workload = isSplit ? paneWorkload?.(group.id) : null;
     const activeDrop = dropTarget && dropTarget.groupId === group.id ? dropTarget.zone : null;
     // Touching anything in a pane, by pointer or keyboard, focuses the pane before the control reacts.
     const focusPane = isActiveGroup ? undefined : () => setLayout((prev) => ({ ...prev, activeGroupId: group.id }));
@@ -394,7 +398,7 @@ export function DockWorkspace({
         {/* Window tab bar */}
         <div
           className={cn(
-            "flex h-8 shrink-0 items-stretch justify-between border-b border-rule bg-shell",
+            "@container flex h-8 shrink-0 items-stretch justify-between border-b border-rule bg-shell",
             isSplit && isActiveGroup && "border-t-2 border-t-accent",
           )}
         >
@@ -464,7 +468,7 @@ export function DockWorkspace({
             {/* + Open design tab */}
             <OpenDesignMenu presets={presets} onOpen={onOpenPreset} />
           </div>
-
+          {workload && <WorkloadBadge {...workload} />}
         </div>
 
         {/* Pane content */}
@@ -520,6 +524,22 @@ export function DockWorkspace({
         </>
       )}
     </div>
+  );
+}
+
+/** Which workload a docked pane is for, said only where another pane is for a different one. */
+export function WorkloadBadge({ text, batch, batchOnly }: PaneWorkload) {
+  return (
+    <span className="flex max-w-[70%] min-w-0 shrink-0 items-center px-2">
+      <span
+        className="truncate rounded bg-warn-soft px-1.5 text-[11px] leading-5 font-medium text-ink"
+        title={`${[text, batch].filter(Boolean).join(" · ")}. The docked panes run different workloads, so their numbers do not compare like with like.`}
+      >
+        {text}
+        {/* The strip of metrics below says the batch too, so in a narrow pane the tabs get its room. */}
+        {batch && <span className={batchOnly ? undefined : "@max-[480px]:hidden"}> · {batch}</span>}
+      </span>
+    </span>
   );
 }
 

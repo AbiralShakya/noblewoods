@@ -61,7 +61,7 @@ function AlertStrip({ tone, children, actions }: { tone: Tone; children: ReactNo
   );
 }
 
-export function BranchStrip({ alts, onSwitch }: { alts: BranchAlt[]; onSwitch: (b: BranchAlt) => void }) {
+export function BranchStrip({ alts, onSwitch, nameOf }: { alts: BranchAlt[]; onSwitch: (b: BranchAlt) => void; /** A design's name, for a variant labeled by its bare id. */ nameOf: (id: string) => string }) {
   if (!alts.length) return null;
   return (
     <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-rule bg-bg px-3 py-1.5 text-[11.5px]">
@@ -76,7 +76,7 @@ export function BranchStrip({ alts, onSwitch }: { alts: BranchAlt[]; onSwitch: (
             b.active ? "border-transparent bg-accent-soft font-medium text-accent" : "border-rule text-ink-2 hover:border-rule-strong hover:text-ink",
           )}
         >
-          {b.label}
+          {nameOf(b.label)}
         </button>
       ))}
     </div>

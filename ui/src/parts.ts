@@ -1,6 +1,6 @@
 import { isOnDieTier, pickCalloutTiers } from "./archClassifier";
 import { fmtBw, fmtCap } from "./config";
-import type { EvaluateResponse, MemoryRow } from "./types";
+import type { BindingSegment, EvaluateResponse, MemoryRow } from "./types";
 
 /** What the drawing is about: where the time, energy, heat, area or memory of a design is. */
 export type StageLens = "bottleneck" | "energy" | "thermal" | "floorplan" | "memory";
@@ -24,6 +24,15 @@ export function bindingRole(label?: string | null): string | null {
   if (/vector|vpu/.test(l)) return "vpu";
   if (/interconnect|link|network|pcie|switch|stitch|bus\b|tsv/.test(l)) return "wire";
   return /matrix|array|mxu|tensor/.test(l) ? "mxu" : null;
+}
+
+/**
+ * What a part of the step does. The engine describes every interconnect as traffic between chips, but one it names
+ * ("logic controller to bank", "hbm2e dq") is a path of its own, often inside a single chip.
+ */
+export function segmentDetail(s: Pick<BindingSegment, "label" | "detail">): string | undefined {
+  const path = /^interconnect \((.+)\)$/i.exec(s.label)?.[1];
+  return path && /collective/i.test(s.detail ?? "") ? `Data transfer over the ${path} path` : s.detail;
 }
 
 /** Whether a drawn role is part of a named one: die-to-die bridges are links, and compute is arrays and vector units. */

@@ -192,6 +192,19 @@ export function ghost(text: string, index: AskEntry[]): string {
   return "";
 }
 
+/**
+ * The designs whose name a whole prompt is the start of: "nw45" for nw45_vlsr and nw45_final. Empty for a complete
+ * name, and for anything that does not name one. Read here, so that a guess never opens another design than the one
+ * the bar suggested.
+ */
+export function designsStarting(text: string, index: AskEntry[]): AskEntry[] {
+  const typed = text.trim().toLowerCase();
+  if (typed.length < 3) return [];
+  const designs = index.filter((e) => e.kind === "design" && !e.note);
+  if (designs.some((e) => mentions(typed, e))) return [];
+  return designs.filter((e) => e.keys.some((k) => k.toLowerCase().startsWith(typed)));
+}
+
 // ---------- slash commands ----------
 
 export type AskCommand =

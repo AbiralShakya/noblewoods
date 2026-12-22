@@ -35,9 +35,14 @@ interface Props {
   toast: (msg: string) => void;
 }
 
-function impactBadge(a: Assumption): { text: string; tone: "good" | "bad" } | null {
+/** Room is the reason only where the label says so. A setting can also ask for more chips than are installed. */
+export function impactBadge(a: Assumption): { text: string; tone: "good" | "bad" } | null {
   const raw = a.impact_label;
-  if (raw && /infeasible|oom/i.test(raw)) return { text: "OOM", tone: "bad" };
+  if (raw && /\boom\b|out of memory|no memory level|memory capacity/i.test(raw)) return { text: "OOM", tone: "bad" };
+  if (raw && /infeasible/i.test(raw)) {
+    const to = /→\s*([^\s:]+)\s*:/.exec(raw)?.[1];      // "TP 4→8: becomes infeasible" is about 8, not the 4 in effect
+    return { text: to ? `${to}: infeasible` : "infeasible", tone: "bad" };
+  }
   if (raw) {
     const m = raw.match(/([+\-−]?\d+(?:\.\d+)?%)/);
     if (m) {
@@ -276,7 +281,7 @@ function ParamRow({
         <div className="flex shrink-0 items-center gap-1">
           {badge && (
             <span
-              title={a.impact_label ?? "Sensitivity of throughput to this parameter"}
+              title={a.impact_label ? `${a.impact_label}${/infeasible/i.test(a.impact_label) ? ". Sweep it to see why" : ""}` : "Sensitivity of throughput to this parameter"}
               className={cn(
                 "num rounded px-1 text-[10.5px]",
                 badge.tone === "good" ? "bg-ok-soft text-ok" : "bg-danger-soft text-danger",

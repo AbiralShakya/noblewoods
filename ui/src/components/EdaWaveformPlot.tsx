@@ -238,6 +238,9 @@ export function EdaScalingPlot({
   const placedTraces = traces.map((t) => ({ ...t, at: t.pts.filter(drawn).map((q) => ({ ...q, px: xAt(q.x), py: yAt(q.y) })) }));
   const omitted = traces.reduce((n, t) => n + t.pts.filter((q) => !drawn(q)).length, 0);
 
+  // Only a design with something drawn can stand out. Pointing at any other row leaves the curves as they are.
+  const focusId = hoverChip != null && placedTraces.some((t) => t.id === hoverChip && t.at.length > 0) ? hoverChip : null;
+
   // What the compared designs can reach together. One design has no frontier but itself, and a share of energy has no better end.
   const curves = placedTraces.map((t) => t.at.map((q) => ({ x: q.px, y: q.py })));
   const edge = curves.length > 1 && metric.unit !== "%" ? frontierEdge(curves, metric.higherIsBetter) : [];
@@ -320,11 +323,11 @@ export function EdaScalingPlot({
             )}
 
             {placedTraces.map((t) => {
-              const focus = hoverChip === t.id;
+              const focus = focusId === t.id;
               const col = seriesColor(t.idx);
               const shown = shownBatch(t.id);
               return (
-                <g key={t.id} opacity={hoverChip && !focus ? 0.16 : 1} style={{ transition: "opacity 120ms" }}>
+                <g key={t.id} opacity={focusId && !focus ? 0.16 : 1} style={{ transition: "opacity 120ms" }}>
                   <path d={linePath(t.at.map((q) => ({ x: q.px, y: q.py })))} fill="none" style={{ stroke: col }} strokeWidth={focus ? 2.5 : 2} strokeDasharray={seriesDash(t.idx) || undefined} strokeLinejoin="round" />
                   {t.at.map(({ pt, x, y, px, py }, i) => {
                     const solid = pt.batch === shown;
@@ -359,14 +362,14 @@ export function EdaScalingPlot({
                 if (!spot) return null;
                 const x = spot.x + (spot.anchor === "end" ? spot.w : spot.anchor === "middle" ? spot.w / 2 : 0);
                 return (
-                  <text key={t.id} x={x} y={spot.y + 11} textAnchor={spot.anchor} opacity={hoverChip && hoverChip !== t.id ? 0.16 : 1} style={{ transition: "opacity 120ms" }}>
+                  <text key={t.id} x={x} y={spot.y + 11} textAnchor={spot.anchor} opacity={focusId && focusId !== t.id ? 0.16 : 1} style={{ transition: "opacity 120ms" }}>
                     <tspan className="fill-ink font-medium">{t.short}</tspan>
                     <tspan dx={5} className="num fill-ink-2">{value}</tspan>
                   </text>
                 );
               })}
               {/* The batch behind each dot, for the curve in focus */}
-              {placedTraces.filter((t) => t.id === hoverChip).flatMap((t) => t.at.map((q) => {
+              {placedTraces.filter((t) => t.id === focusId).flatMap((t) => t.at.map((q) => {
                 const solid = q.pt.batch === shownBatch(t.id), name = labels.get(t.id);
                 // Above its dot, or beside it where the design's name is above.
                 const beside = solid && name && name.y < q.py - name.h && q.px - padL > 60;
