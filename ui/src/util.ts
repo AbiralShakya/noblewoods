@@ -32,6 +32,18 @@ export function useElementWidth<T extends HTMLElement>() {
   return [ref, width] as const;
 }
 
+export function useMediaQuery(query: string): boolean {
+  const [matches, setMatches] = useState(() => window.matchMedia(query).matches);
+  useEffect(() => {
+    const m = window.matchMedia(query);
+    const update = () => setMatches(m.matches);
+    update();
+    m.addEventListener("change", update);
+    return () => m.removeEventListener("change", update);
+  }, [query]);
+  return matches;
+}
+
 export function sanitizeSvg(raw: string): string {
   if (!raw) return "";
   return raw
@@ -84,7 +96,10 @@ export function useLocalStorage<T>(key: string, initial: T): [T, (v: T | ((cur: 
   const [val, setVal] = useState<T>(() => {
     try {
       const raw = localStorage.getItem(key);
-      return raw ? { ...initial, ...JSON.parse(raw) } : initial;
+      if (!raw) return initial;
+      const stored = JSON.parse(raw) as T;
+      if (typeof stored !== typeof initial || stored === null) return initial;
+      return typeof initial === "object" ? { ...initial, ...stored } : stored;
     } catch {
       return initial;
     }

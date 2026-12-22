@@ -14,6 +14,8 @@ export interface DesignDoc {
   sweepSpec: SweepSpec;
   branches: BranchAlt[];
   unmodeled: Array<UnmodeledConstraint | string>;
+  /** Text typed in the configuration editor and not applied yet. */
+  yamlDraft: string | null;
 }
 
 export interface Workload {
@@ -24,15 +26,15 @@ export interface Workload {
 }
 
 export function newDesignDoc(yaml: string, init: Partial<Omit<DesignDoc, "source" | "baseYaml">> = {}): DesignDoc {
-  return { source: yaml, baseYaml: yaml, overrides: [], fieldOrigins: {}, sweepSpec: null, branches: [], unmodeled: [], ...init };
+  return { source: yaml, baseYaml: yaml, overrides: [], fieldOrigins: {}, sweepSpec: null, branches: [], unmodeled: [], yamlDraft: null, ...init };
 }
 
 export function effectiveYamlOf(doc: DesignDoc): string {
-  try { return applyOverrides(doc.baseYaml, doc.overrides); } catch { return doc.baseYaml; }
+  return applyOverrides(doc.baseYaml, doc.overrides);
 }
 
 export function isEdited(doc: DesignDoc): boolean {
-  return doc.overrides.length > 0 || doc.baseYaml !== doc.source;
+  return doc.overrides.length > 0 || doc.baseYaml !== doc.source || doc.yamlDraft !== null;
 }
 
 /** The preset a configuration builds on, or "custom" when it states its hardware inline. */

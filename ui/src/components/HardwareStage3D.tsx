@@ -1527,9 +1527,9 @@ export function HardwareStage3D({ lens, result, view, onView, motionRef, selecte
   const headline = result?.headline;
   const specSummary = useMemo(() => [
     headline?.die_area_mm2 ? `${Math.round(headline.die_area_mm2)} mm²` : null,
-    headline?.power_w ? `${headline.power_w.toFixed(1)} W` : null,
+    headline?.power_w ? `${headline.power_w.toFixed(1)} W${(headline.installed_chips ?? 1) > 1 ? "/chip" : ""}` : null,
     headline?.peak_temp_c ? `${headline.peak_temp_c.toFixed(1)} °C` : null,
-  ].filter(Boolean).join(" · "), [headline?.die_area_mm2, headline?.power_w, headline?.peak_temp_c]);
+  ].filter(Boolean).join(" · "), [headline?.die_area_mm2, headline?.power_w, headline?.installed_chips, headline?.peak_temp_c]);
 
   const topBound = result?.binding_chain?.[0];
 
@@ -1566,7 +1566,7 @@ export function HardwareStage3D({ lens, result, view, onView, motionRef, selecte
           </div>
           {topBound && (
             <div className={`${UI_CHIP} text-[var(--ink-2,#565c66)]`}>
-              BOUND <span className="text-[var(--rule-strong,#94a3b8)]">/</span>{" "}
+              BOUND <span className="text-[var(--ink-3,#666c76)]" aria-hidden>/</span>{" "}
               <strong className="font-semibold text-[var(--accent,#1a73e8)]">{topBound.label.toUpperCase()} {topBound.share_pct.toFixed(1)}%</strong>
             </div>
           )}

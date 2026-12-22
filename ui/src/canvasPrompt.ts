@@ -13,8 +13,12 @@ export interface MetricDef {
   drillTab: StageTab;
   formula?: string;
   extract: (pt: FrontierPoint, phase: string) => number | null;
+  /** The only phase this metric exists in. */
+  phase?: "prefill" | "decode";
   format: (v: number) => string;
 }
+
+const itlMs = (pt: FrontierPoint) => (pt.interactivity_tps && pt.interactivity_tps > 0 ? 1000 / pt.interactivity_tps : null);
 
 export const METRIC_CATALOG: MetricDef[] = [
   {
@@ -39,7 +43,7 @@ export const METRIC_CATALOG: MetricDef[] = [
   },
   {
     id: "tok_s_per_mm2",
-    label: "Area Density (tok/s/mm²)",
+    label: "Area Density (tok/s per installed mm²)",
     shortLabel: "tok/s/mm²",
     unit: "tok/s/mm²",
     higherIsBetter: true,
@@ -54,7 +58,8 @@ export const METRIC_CATALOG: MetricDef[] = [
     unit: "ms/tok",
     higherIsBetter: false,
     drillTab: "bottleneck",
-    extract: (pt) => (pt.interactivity_tps && pt.interactivity_tps > 0 ? 1000 / pt.interactivity_tps : null),
+    phase: "decode",
+    extract: (pt, phase) => (phase === "prefill" ? null : itlMs(pt)),
     format: (v) => `${fmtNum(v, v >= 100 ? 0 : 1)} ms`,
   },
   {
@@ -64,24 +69,20 @@ export const METRIC_CATALOG: MetricDef[] = [
     unit: "ms",
     higherIsBetter: false,
     drillTab: "bottleneck",
-    extract: (pt) => pt.step_time_ms ?? (pt.interactivity_tps && pt.interactivity_tps > 0 ? 1000 / pt.interactivity_tps : null),
+    phase: "prefill",
+    // The prompt pass is what produces the first token; a decode step is not it.
+    extract: (pt, phase) => (phase === "prefill" ? pt.step_time_ms ?? null : null),
     format: (v) => `${fmtNum(v, v >= 100 ? 0 : 1)} ms`,
   },
   {
-    id: "ttft_per_j",
-    label: "Step Time per Joule (ms/J)",
-    shortLabel: "ms/J",
-    unit: "ms/J",
+    id: "energy_delay",
+    label: "Energy–Delay Product (J/tok × step ms)",
+    shortLabel: "Energy × delay",
+    unit: "J·ms/tok",
     higherIsBetter: false,
     drillTab: "energy",
-    extract: (pt) => {
-      const ms = pt.step_time_ms;
-      const pw = pt.system_power_w;
-      if (ms == null || pw == null || pw <= 0 || ms <= 0) return null;
-      const stepJ = pw * (ms / 1000);
-      return stepJ > 0 ? ms / stepJ : null;
-    },
-    format: (v) => `${fmtNum(v, 1)} ms/J`,
+    extract: (pt) => (pt.energy_j_per_token != null && pt.step_time_ms != null ? pt.energy_j_per_token * pt.step_time_ms : null),
+    format: (v) => `${fmtNum(v, 2)} J·ms`,
   },
   {
     id: "energy_mem_pct",
@@ -179,7 +180,8 @@ export const PRIMITIVE_VARS: Array<{ name: string; desc: string }> = [
   { name: "throughput", desc: "tok/s" },
   { name: "interactivity", desc: "tok/s/user" },
   { name: "power", desc: "W, installed system" },
-  { name: "area", desc: "mm²" },
+  { name: "area", desc: "mm² of silicon, every installed chip" },
+  { name: "die_area", desc: "mm², one chip" },
   { name: "energy", desc: "J/tok" },
   { name: "step_ms", desc: "ms" },
   { name: "itl", desc: "ms/tok" },
@@ -192,9 +194,11 @@ export const PRIMITIVE_VARS: Array<{ name: string; desc: string }> = [
   { name: "batch", desc: "seqs" },
 ];
 
-function pointPrimitives(pt: FrontierPoint): Record<string, number | null> {
-  const itl = pt.interactivity_tps && pt.interactivity_tps > 0 ? 1000 / pt.interactivity_tps : null;
+function pointPrimitives(pt: FrontierPoint, phase = "decode"): Record<string, number | null> {
+  const itl = phase === "prefill" ? null : itlMs(pt);
   const stepMs = pt.step_time_ms ?? itl;
+  // Same scope as power and energy, so throughput / (power * area) describes one system.
+  const area = pt.system_area_mm2 ?? null;
   const stepJ = pt.system_power_w != null && stepMs != null ? pt.system_power_w * (stepMs / 1000) : null;
   return {
     throughput: pt.throughput_tps ?? null,
@@ -204,13 +208,13 @@ function pointPrimitives(pt: FrontierPoint): Record<string, number | null> {
     power: pt.system_power_w ?? null,
     w: pt.system_power_w ?? null,
     on_die_power: pt.power_on_die_w ?? null,
-    area: pt.die_area_mm2 ?? null,
+    area,
     die_area: pt.die_area_mm2 ?? null,
-    mm2: pt.die_area_mm2 ?? null,
+    mm2: area,
     energy: pt.energy_j_per_token ?? null,
     j_tok: pt.energy_j_per_token ?? null,
     step_ms: stepMs,
-    ttft: stepMs,
+    ttft: phase === "prefill" ? pt.step_time_ms ?? null : null,
     step_j: stepJ,
     joules: stepJ,
     itl,
@@ -337,7 +341,7 @@ export function makeFormulaMetric(expr: string, label?: string): MetricDef | nul
     higherIsBetter: true,
     drillTab: "bottleneck",
     formula: clean,
-    extract: (pt) => evalFormula(clean, pointPrimitives(pt)),
+    extract: (pt, phase) => evalFormula(clean, pointPrimitives(pt, phase)),
     format: (v) => {
       if (Math.abs(v) > 0 && Math.abs(v) < 0.001) return v.toExponential(2);
       if (Math.abs(v) >= 1000) return fmtNum(v, 0);
@@ -444,7 +448,8 @@ function plural(n: number, word: string): string {
 }
 
 const METRIC_ALIASES: Array<[RegExp, MetricId]> = [
-  [/\bttft\s*(?:per|\/)\s*(?:j|joule)\b|\bms\s*\/\s*j\b/i, "ttft_per_j"],
+  [/\bttft\s*(?:per|\/)\s*(?:j|joule)\b|\bms\s*\/\s*j\b/i, "energy_delay"],
+  [/\benergy[- –]?delay\b|\bedp\b/i, "energy_delay"],
   [/\bttft\b|\btime\s+to\s+first\s+token\b/i, "ttft_ms"],
   [/\bitl\b|\binter[- ]?token\b|\blatency\b/i, "itl_ms"],
   [/\bmem(?:ory)?\b.*(?:%|\bpercent\b|\bshare\b).*\benergy\b|\benergy\b.*\bmem(?:ory)?\b.*(?:%|\bpercent\b|\bshare\b)/i, "energy_mem_pct"],

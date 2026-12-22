@@ -171,7 +171,12 @@ export interface SweepPoint {
   feasible?: boolean;
   tokens_per_s?: number | null;
   energy_mj_per_token?: number | null;
+  /** One active chip. */
   power_w?: number | null;
+  /** Every installed chip, the scope of energy per token. */
+  system_power_w?: number | null;
+  refusal_reason?: string | null;
+  error?: string | null;
   binding_label?: string | null;
   binding_category?: Category | null;
 }
@@ -300,6 +305,8 @@ export interface FrontierPoint {
   energy_static_pct?: number | null;
   /** One active chip. */
   power_w?: number | null;
+  /** Die area of every installed chip, the scope of tok_s_per_mm2. */
+  system_area_mm2?: number | null;
   /** Every installed chip, idle ones included: energy_j_per_token × throughput_tps. */
   system_power_w?: number | null;
   installed_chips?: number | null;

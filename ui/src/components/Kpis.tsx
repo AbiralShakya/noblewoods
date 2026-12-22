@@ -1,14 +1,18 @@
 import type { ReactNode } from "react";
 import { Flame } from "lucide-react";
 import type { EvaluateResponse, Headline } from "../types";
-import { fmtNum } from "../config";
+import { fmtNum, fmtSmall } from "../config";
+import { systemPower } from "../frontierSummary";
 import { pctDelta } from "../util";
+import { isRejected } from "./Banners";
 import { LinearProgress, cn } from "./ui/primitives";
 
 interface Props {
   result: EvaluateResponse | null;
   base?: Headline | null;
   evaluating?: boolean;
+  /** The evaluation failed: there is no result to show. */
+  failed?: boolean;
   hotspotAvailable?: boolean;
   onVerify: () => void;
   verifying: boolean;
@@ -70,7 +74,7 @@ function Cell({
 }
 
 /** 6-cell hairline KPI strip for the Inspect view. */
-export function MetricsStrip({ result, base, evaluating, hotspotAvailable, onVerify, verifying, verifyNote }: Props) {
+export function MetricsStrip({ result, base, evaluating, failed, hotspotAvailable, onVerify, verifying, verifyNote }: Props) {
   const h = result?.headline;
   const raw = asRec(result?.raw_summary);
   const thermal = asRec(raw.thermal);
@@ -88,18 +92,24 @@ export function MetricsStrip({ result, base, evaluating, hotspotAvailable, onVer
   const scope = typeof raw.metrics_scope === "string" ? raw.metrics_scope : null;
   const chips = asNum(raw.chips);
   const installed = h?.installed_chips ?? chips;
-  // Energy per token covers the installed system and Power one active chip: say so where the two differ.
-  const systemNote = h?.system_power_w != null && installed != null && installed > 1
-    ? `system ${fmtNum(h.system_power_w, 0)} W · ${installed} chips` : null;
+  // Power is shown and compared for the installed system, the scope of energy per token. One chip's power says nothing
+  // about a design with another chip count, but it is what the board limit applies to, so it stays underneath.
+  const power = systemPower(h);
+  const multi = installed != null && installed > 1;
+  const none = infeasible || failed;
+  const status = failed || (infeasible && isRejected(result?.refusal_reason)) ? "Not evaluated" : infeasible ? "Infeasible configuration" : null;
 
   const top = [...(result?.binding_chain ?? [])].sort((a, b) => b.share_pct - a.share_pct)[0];
   const area = h?.die_area_mm2;
 
   const showHotspot = Boolean(hotspotAvailable || h?.peak_temp_c != null);
   const powerSub = (
-    <span className="inline-flex items-center gap-2">
+    <span className="inline-flex max-w-full items-center gap-2" title={multi ? "Power of one active chip, and the board limit it is held to" : undefined}>
       <span className="truncate">
-        {limitW != null ? `limit ${fmtNum(limitW, 0)} W${limitScope ? ` · ${limitScope}` : ""}` : scope ?? (chips && chips > 1 ? `per chip · ${chips} chips` : "per chip")}
+        {none ? "" : [
+          multi && h?.power_w != null ? `${fmtNum(h.power_w, 1)} W per chip` : null,
+          limitW != null ? `limit ${fmtNum(limitW, 0)} W${limitScope && !multi ? ` ${limitScope}` : ""}` : null,
+        ].filter(Boolean).join(" · ") || scope || "1 chip"}
       </span>
       {showHotspot && (
         <button
@@ -121,42 +131,42 @@ export function MetricsStrip({ result, base, evaluating, hotspotAvailable, onVer
       <div className="grid grid-cols-2 gap-px bg-rule @[420px]:grid-cols-3 @[760px]:grid-cols-6">
         <Cell
           label="Throughput"
-          value={infeasible ? "—" : h?.tokens_per_s != null ? fmtNum(h.tokens_per_s, 1) : dash}
+          value={none ? "—" : h?.tokens_per_s != null ? fmtNum(h.tokens_per_s, 1) : dash}
           unit="tok/s"
           stale={stale}
           delta={<Delta cur={h?.tokens_per_s} base={base?.tokens_per_s} higherIsBetter />}
-          sub={base ? "vs baseline A" : infeasible ? "Infeasible configuration" : undefined}
+          sub={status ?? (base ? "vs baseline A" : undefined)}
         />
         <Cell
           label="Energy"
-          value={infeasible ? "—" : mj != null ? fmtNum(mj, 2) : dash}
+          value={none ? "—" : mj != null ? fmtNum(mj, 2) : dash}
           unit="mJ/tok"
           stale={stale}
           delta={<Delta cur={mj} base={baseMj} higherIsBetter={false} />}
-          sub={systemNote ? <span className="num" title="Energy per token covers every installed chip: energy × throughput = system power">{systemNote}</span> : h?.energy_j_per_token != null && h.energy_j_per_token >= 1 ? <span className="num">{fmtNum(h.energy_j_per_token, 2)} J/tok</span> : undefined}
+          sub={h?.energy_j_per_token != null && h.energy_j_per_token >= 1 ? <span className="num">{fmtNum(h.energy_j_per_token, 2)} J/tok</span> : undefined}
         />
         <Cell
-          label={systemNote ? "Power per active chip" : "Power"}
-          value={infeasible ? "—" : h?.power_w != null ? fmtNum(h.power_w, 1) : dash}
+          label={multi ? `System power · ${installed} chips` : "Power"}
+          value={none ? "—" : power != null ? fmtNum(power, 1) : dash}
           unit="W"
           stale={stale}
-          delta={<Delta cur={h?.power_w} base={base?.power_w} higherIsBetter={false} />}
+          delta={<Delta cur={power} base={systemPower(base)} higherIsBetter={false} />}
           sub={powerSub}
         />
         <Cell
           label="Step"
-          value={infeasible ? "—" : stepMs != null ? fmtNum(stepMs, 2) : dash}
+          value={none ? "—" : stepMs != null ? fmtSmall(stepMs, 2) : dash}
           unit="ms"
           stale={stale}
           sub={asNum(raw.batch) != null ? <span className="num">batch {String(raw.batch)}</span> : undefined}
         />
         <Cell
           label="Die area"
-          value={area != null ? fmtNum(area, 0) : empty ? dash : "Not reported"}
+          value={area != null ? fmtNum(area, 0) : empty || none ? dash : "Not reported"}
           unit="mm²"
-          neutral={!empty && area == null}
+          neutral={!empty && !none && area == null}
           stale={stale}
-          sub={area == null && !empty ? "Preset omits die area" : undefined}
+          sub={area == null && !empty && !none ? "Preset omits die area" : multi && area != null ? "one chip" : undefined}
         />
         <Cell
           label="Time-bound by"

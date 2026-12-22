@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Activity, ChevronDown, ChevronRight, PanelRightClose, RotateCcw } from "lucide-react";
 import type { Assumption, ProvenanceRow } from "../types";
 import type { Override } from "../config";
-import { coerce, formatValue } from "../config";
+import { coerce, editText, formatValue, withCurrent } from "../config";
 import { LinearProgress, cn } from "./ui/primitives";
 
 interface Props {
@@ -14,6 +14,8 @@ interface Props {
   fieldOrigins: Record<string, string>;
   highlight: Set<string> | null;
   evaluating?: boolean;
+  /** The evaluation failed, so there are no parameters to list. */
+  failed?: boolean;
   onEdit: (path: string, value: unknown) => void;
   onSweep: (a: Assumption) => void;
   onAssert: (path: string, value: unknown, source: string) => void;
@@ -46,21 +48,20 @@ export function cleanLabel(path: string, label: string) {
   return tail.charAt(0).toUpperCase() + tail.slice(1);
 }
 
-function impactBadge(a: Assumption): { text: string; tone: "good" | "bad" | "neutral" } | null {
+function impactBadge(a: Assumption): { text: string; tone: "good" | "bad" } | null {
   const raw = a.impact_label;
   if (raw && /infeasible|oom/i.test(raw)) return { text: "OOM", tone: "bad" };
   if (raw) {
     const m = raw.match(/([+\-−]?\d+(?:\.\d+)?%)/);
     if (m) {
       const t = m[1].replace("−", "-");
-      const neg = t.startsWith("-");
-      const zero = /^[+-]?0(?:\.0+)?%$/.test(t);
-      return { text: t, tone: zero ? "neutral" : neg ? "bad" : "good" };
+      if (/^[+-]?0(?:\.0+)?%$/.test(t)) return null;     // no effect is not worth a badge
+      return { text: t, tone: t.startsWith("-") ? "bad" : "good" };
     }
   }
   if (a.impact_pct != null && Number.isFinite(a.impact_pct)) {
     const v = Math.round(a.impact_pct);
-    return { text: `${v > 0 ? "+" : ""}${v}%`, tone: v === 0 ? "neutral" : v > 0 ? "good" : "bad" };
+    return v === 0 ? null : { text: `${v > 0 ? "+" : ""}${v}%`, tone: v > 0 ? "good" : "bad" };
   }
   return null;
 }
@@ -72,6 +73,9 @@ function groupFor(path: string): string {
   return "Other";
 }
 
+/** Already chosen in the strip above the workspace. */
+const STRIP_PATHS = new Set(["workload.model", "workload.phase"]);
+
 const GROUP_ORDER = ["Workload", "Microarchitecture", "Memory & prefetch", "Other"];
 
 /** Right-hand Parameters inspector rail. */
@@ -82,7 +86,7 @@ export function ControlsCard(p: Props) {
     const seen = new Set<string>();
     const map = new Map<string, Assumption[]>();
     for (const a of p.assumptions) {
-      if (seen.has(a.path) || a.path.includes("clock_handoff") || a.path === "hardware.extends" || a.path === "workload.model") continue;
+      if (seen.has(a.path) || a.path.includes("clock_handoff") || a.path === "hardware.extends" || STRIP_PATHS.has(a.path)) continue;
       seen.add(a.path);
       const g = groupFor(a.path);
       if (!map.has(g)) map.set(g, []);
@@ -126,7 +130,7 @@ export function ControlsCard(p: Props) {
       <div className="min-h-0 flex-1 overflow-y-auto">
         {!groups.length ? (
           <div className="px-3 py-6 text-center text-[11.5px] text-ink-3">
-            {p.evaluating ? "Loading parameters…" : "No editable parameters for this design."}
+            {p.evaluating ? "Loading parameters…" : p.failed ? "Parameters appear once the design is evaluated." : "No editable parameters for this design."}
           </div>
         ) : (
           groups.map((g) => {
@@ -199,7 +203,7 @@ function ParamRow({
   const val = override ? override.value : a.value;
   const label = cleanLabel(a.path, a.label);
   const badge = impactBadge(a);
-  const opts = a.options ?? [];
+  const opts = a.options?.length ? withCurrent(a.options, val) : [];
   const numeric = typeof a.value === "number";
   const hasRange = numeric && a.min != null && a.max != null && a.max > a.min;
   const canSweep = a.sweepable !== false && (opts.length > 1 || numeric);
@@ -222,7 +226,7 @@ function ParamRow({
               title={a.impact_label ?? "Sensitivity of throughput to this parameter"}
               className={cn(
                 "num rounded px-1 text-[10.5px]",
-                badge.tone === "good" ? "bg-ok-soft text-ok" : badge.tone === "bad" ? "bg-danger-soft text-danger" : "bg-hover text-ink-3",
+                badge.tone === "good" ? "bg-ok-soft text-ok" : "bg-danger-soft text-danger",
               )}
             >
               {badge.text}
@@ -240,7 +244,7 @@ function ParamRow({
               title={`Sweep ${label}`}
               className={cn(
                 "rounded p-0.5 transition-colors",
-                sweeping ? "bg-accent-soft text-accent" : "text-ink-3 opacity-0 group-hover:opacity-100 hover:bg-hover hover:text-ink focus:opacity-100",
+                sweeping ? "bg-accent-soft text-accent" : "text-ink-3 opacity-0 group-hover:opacity-100 hover:bg-hover hover:text-ink focus-visible:opacity-100",
               )}
             >
               <Activity className="h-3 w-3" />
@@ -273,8 +277,8 @@ function ParamRow({
 }
 
 function TextField({ a, value, label, onCommit }: { a: Assumption; value: unknown; label: string; onCommit: (v: unknown) => void }) {
-  const [draft, setDraft] = useState(formatValue(value));
-  useEffect(() => { setDraft(formatValue(value)); }, [value]);
+  const [draft, setDraft] = useState(editText(value));
+  useEffect(() => { setDraft(editText(value)); }, [value]);
   return (
     <div className="flex items-center gap-1.5">
       <input
@@ -283,11 +287,11 @@ function TextField({ a, value, label, onCommit }: { a: Assumption; value: unknow
         onChange={(e) => setDraft(e.target.value)}
         onBlur={() => {
           const next = coerce(draft, a.value);
-          if (JSON.stringify(next) !== JSON.stringify(value)) onCommit(next);
+          if (draft !== editText(value) && JSON.stringify(next) !== JSON.stringify(value)) onCommit(next);
         }}
         onKeyDown={(e) => {
           if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-          if (e.key === "Escape") { setDraft(formatValue(value)); (e.target as HTMLInputElement).blur(); }
+          if (e.key === "Escape") { setDraft(editText(value)); (e.target as HTMLInputElement).blur(); }
         }}
         className="num h-6 w-full rounded-[5px] border border-rule bg-raised px-1.5 text-[11.5px] text-ink outline-none hover:border-rule-strong focus:border-accent"
       />

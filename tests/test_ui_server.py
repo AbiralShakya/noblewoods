@@ -839,3 +839,86 @@ def test_thermal_svg_draws_only_solved_temperatures():
     summary["thermal"].update(peak_temp_c=71.0, block_temperature_c={"mxu0": 71.0})
     svg = ui_engine.thermal_svg(summary)
     assert re.findall(r"(\d+\.\d) °C", svg) == ["71.0"]      # nothing invented for the SRAM or the stacks
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Messages, metric scopes and offered fixes
+# ---------------------------------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("text,where", [
+    ("hardware:\n\textends: fabric_hbm\n", "line 2, column 1: a tab"),
+    (LLAMA_HBM.rstrip("\n") + "\n  batch: 7\n", "'batch' is set twice"),
+])
+def test_yaml_errors_are_one_line_with_a_position(client, text, where):
+    r = client.post("/api/evaluate", json={"config_yaml": text})
+    error = r.json()["error"]
+    assert r.status_code == 400 and where in error and re.search(r"line \d+, column \d+", error)
+    assert "\n" not in error and "unicode string" not in error
+
+
+def test_refusals_hide_server_paths_and_config_dumps(client):
+    def refusal(change):
+        config = yaml.safe_load(LLAMA_HBM)
+        config["workload"].update(change)
+        return client.post("/api/evaluate", json={"config_yaml": yaml.safe_dump(config), "include_sensitivity": False,
+                                                  "check_fixes": True}).json()
+
+    unknown = refusal({"bogus": 3})
+    assert unknown["refusal_reason"] == "unknown setting 'bogus'" and unknown["feasibility_fixes"] == []
+    too_long = refusal({"context": 9_999_999})["refusal_reason"]
+    assert "9999999" in too_long and str(ui_engine.repo_root()) not in too_long and "/" not in too_long
+    assert ui_engine.plain_error("0.4 W/mm² at 3 tok/s") == "0.4 W/mm² at 3 tok/s"
+
+
+def test_power_and_area_metrics_cover_the_installed_system(client):
+    body = client.post("/api/frontier", json={"model": "llama3_2_1b", "phase": "decode", "context": 2048, "tp": 4,
+                                              "batches": [1], "chips": ["fabric_hbm"]}).json()
+    pt = body["series"][0]["points"][0]
+    assert pt["installed_chips"] == 4 and pt["system_area_mm2"] == pytest.approx(4 * pt["die_area_mm2"])
+    assert pt["tok_s_per_mm2"] == pytest.approx(pt["throughput_tps"] / pt["system_area_mm2"])
+    sweep = client.post("/api/sweep", json={"config_yaml": pt["config_yaml"], "param": "workload.batch",
+                                            "values": [1]}).json()["points"][0]
+    assert sweep["system_power_w"] == pytest.approx(sweep["energy_mj_per_token"] / 1e3 * sweep["tokens_per_s"], rel=0.02)
+    assert sweep["system_power_w"] > sweep["power_w"]
+
+
+def test_cost_uses_system_electricity():
+    summary = {"tokens_per_s": 10.0, "power_w": 50.0, "system_power_w": 200.0, "cost_usd": {"central": 0.0}}
+    assert ui_engine.cost_per_million(summary) == pytest.approx(200 * ui_engine.USD_PER_KWH / 3.6e6 / 10 * 1e6)
+
+
+def test_checked_fixes_make_the_design_run(client):
+    body = client.post("/api/evaluate", json={"config_yaml": QWEN_SRAM, "include_sensitivity": False,
+                                              "check_fixes": True}).json()
+    assert body["feasible"] is False and body["feasibility_fixes"]
+    for fix in body["feasibility_fixes"]:
+        fixed = ui_engine.with_patch(ui_engine.parse_config(QWEN_SRAM), fix["patch"])
+        again = client.post("/api/evaluate", json={"config_yaml": ui_engine.dump_yaml(fixed),
+                                                   "include_sensitivity": False}).json()
+        assert again["feasible"] is True, fix["label"]
+
+
+def test_switching_a_reference_chip_to_a_fabric_states_its_chip_count():
+    chip = ui_engine.parse_config("hardware: {extends: 'chip:nw45_vlsr'}\nworkload: {model: qwen3_8b, batch: 64}\n")
+    refused = {"feasible": False, "refusal_reason": "tensor 'kv' fits in no memory level of 'x'"}
+    fixes = {f["label"]: f["patch"] for f in ui_engine.feasibility_fixes(chip, refused)}
+    assert fixes["Switch to the HBM3 fabric (4 chips)"] == {"hardware.extends": "fabric_hbm",
+                                                            "workload.parallelism.tp": 4}
+    assert not any("Shard" in label or "INT8" in label for label in fixes)
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("hardware: {extends: 'chip:nw45_vlsr'}", None),
+    ("a:\n\tb: 1", "not valid YAML"),
+    ("workload: {batch: 1}", "needs a hardware section"),
+])
+def test_custom_chip_runs_or_says_why_not(client, text, expected):
+    body = client.post("/api/frontier", json={"model": "llama3_2_1b", "context": 2048, "batches": [1],
+                                              "chips": ["fabric_hbm"], "custom_chip_name": "Mine",
+                                              "custom_chip_yaml": text}).json()
+    custom = {s["id"]: s for s in body["series"]}["__custom"]["points"][0]
+    if expected:
+        assert custom["feasible"] is False and expected in custom["refusal_reason"]
+    else:
+        assert custom["feasible"] is True or "not a setting" not in custom["refusal_reason"]
+        assert "parallelism" not in custom["config_yaml"]

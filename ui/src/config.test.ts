@@ -38,7 +38,7 @@ describe("fmtNum", () => {
   it("formats large values", () => {
     expect(fmtNum(1500, 0)).toBe((1500).toLocaleString(undefined, { maximumFractionDigits: 0 }));
     expect(fmtNum(1500, 0)).not.toMatch(/e/i);
-    expect(fmtNum(1e7, 2)).toBe("1.00e+7");
+    expect(fmtNum(1e7, 2)).toBe("10.00M");
   });
 
   it("handles zero and missing values", () => {

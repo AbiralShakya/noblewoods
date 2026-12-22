@@ -11,20 +11,20 @@ function fmtBytes(n: number): string {
 }
 
 export function cleanReason(raw: string): string {
-  const capMatch = raw.match(/fits in no memory level of '([^']+)'/i);
-  if (capMatch) {
+  if (/fits in no memory level/i.test(raw)) {
     const extMatch = raw.match(/names ([0-9.e+]+) B of tensor extents per rank/i);
     const needed = extMatch ? ` (${fmtBytes(Number(extMatch[1]))} per chip)` : "";
-    const hw = capMatch[1].replace(/^fabric_/, "").replace(/_/g, " ");
-    return `Workload memory footprint${needed} exceeds available capacity on ${hw}.`;
+    return `The workload's memory footprint${needed} exceeds this design's capacity.`;
   }
   return raw
     .replace(/\s*\(set [^)]+--set [^)]+\)/gi, "")
     .replace(/\s*--set\s+\S+/g, "")
+    .replace(/(?<![\w/.:])(?:[A-Za-z]:)?(?:[\\/][\w.~+@-]+){2,}[\\/]?/g, (path) => path.split(/[\\/]/).filter(Boolean).pop() ?? "")
     .replace(/missing random-read parameters:\s*random_access_efficiency/gi, "datasheet does not characterize random-read memory efficiency")
     .replace(/pipeline stage \d+:\s*/gi, "")
     .replace(/\s+/g, " ")
-    .trim();
+    .trim()
+    .replace(/^[a-z]+(?=\s)/, (word) => word.charAt(0).toUpperCase() + word.slice(1));
 }
 
 type Tone = "danger" | "warn" | "info";
@@ -78,6 +78,10 @@ export function BranchStrip({ alts, onSwitch }: { alts: BranchAlt[]; onSwitch: (
   );
 }
 
+/** Mistakes in the text of a configuration, as opposed to a design that is stated correctly but cannot run. */
+export const isRejected = (reason?: string | null) => REJECTED.test(reason ?? "");
+const REJECTED = /\b(?:unknown (?:setting|field|hardware|workload)|missing (?:setting|')|does not exist|not a setting)\b/i;
+
 export function RefusalBanner({ reason, fixes, onFix }: { reason: string; fixes: Array<FeasibilityFix | string>; onFix: (f: FeasibilityFix) => void }) {
   return (
     <AlertStrip
@@ -87,7 +91,7 @@ export function RefusalBanner({ reason, fixes, onFix }: { reason: string; fixes:
         return <Button key={i} size="sm" onClick={() => onFix(obj)} title={obj.description}>{obj.label}</Button>;
       })}
     >
-      <span className="font-medium">Infeasible.</span> {cleanReason(reason)}
+      <span className="font-medium">{isRejected(reason) ? "Not evaluated." : "Infeasible."}</span> {cleanReason(reason)}
     </AlertStrip>
   );
 }

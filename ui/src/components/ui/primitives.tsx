@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 import * as RadixPopover from "@radix-ui/react-popover";
@@ -7,6 +7,33 @@ import { Check, ChevronDown, Search, X } from "lucide-react";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
+}
+
+/** Focus and keyboard activation for a clickable element that cannot be a <button> (table rows, chart points). */
+export function pressable(onPress: () => void) {
+  return {
+    tabIndex: 0,
+    onKeyDown: (e: ReactKeyboardEvent<Element>) => {
+      if (e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " ")) return;
+      e.preventDefault();
+      onPress();
+    },
+  };
+}
+
+/** Arrow, Home and End keys for a tablist or radiogroup whose selected item is its only tab stop. */
+export function rovingKeys(role: "tab" | "radio") {
+  return (e: ReactKeyboardEvent<HTMLElement>) => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (step === undefined && e.key !== "Home" && e.key !== "End") return;
+    const items = [...e.currentTarget.querySelectorAll<HTMLElement>(`[role="${role}"]`)];
+    const at = items.indexOf(e.target as HTMLElement);
+    if (at < 0) return;
+    e.preventDefault();
+    const next = items[e.key === "Home" ? 0 : e.key === "End" ? items.length - 1 : (at + step! + items.length) % items.length];
+    next.focus();
+    next.click();
+  };
 }
 
 /** 2px indeterminate linear indicator. Renders an empty hairline-height slot when idle so layout never jumps. */
@@ -100,8 +127,9 @@ export function Segmented<T extends string | number>({
   className?: string;
   mono?: boolean;
 }) {
+  const tabStop = options.some((o) => o.value === value) ? value : options[0]?.value;
   return (
-    <div role="radiogroup" aria-label={ariaLabel} className={cn("inline-flex h-7 items-center gap-0.5 rounded-[6px] border border-rule bg-shell p-[3px]", className)}>
+    <div role="radiogroup" aria-label={ariaLabel} onKeyDown={rovingKeys("radio")} className={cn("inline-flex h-7 items-center gap-0.5 rounded-[6px] border border-rule bg-shell p-[3px]", className)}>
       {options.map((o) => {
         const active = o.value === value;
         return (
@@ -110,6 +138,7 @@ export function Segmented<T extends string | number>({
             type="button"
             role="radio"
             aria-checked={active}
+            tabIndex={o.value === tabStop ? 0 : -1}
             title={o.title}
             onClick={() => onChange(o.value)}
             className={cn(
@@ -219,8 +248,8 @@ export function UnderlineTabs<T extends string>({
   right?: ReactNode;
 }) {
   return (
-    <div className={cn("flex h-9 shrink-0 items-stretch justify-between gap-3 border-b border-rule bg-bg px-3", className)}>
-      <nav role="tablist" aria-label={ariaLabel} className="-mb-px flex min-w-0 items-stretch gap-4 overflow-x-auto">
+    <div className={cn("@container flex h-9 shrink-0 items-stretch justify-between gap-3 border-b border-rule bg-bg px-3", className)}>
+      <nav role="tablist" aria-label={ariaLabel} onKeyDown={rovingKeys("tab")} className="-mb-px flex min-w-0 items-stretch gap-4 overflow-x-auto">
         {tabs.map((t) => {
           const active = t.id === value;
           return (
@@ -229,6 +258,7 @@ export function UnderlineTabs<T extends string>({
               type="button"
               role="tab"
               aria-selected={active}
+              tabIndex={active ? 0 : -1}
               onClick={() => onChange(t.id)}
               className={cn(
                 "shrink-0 border-b-2 px-0.5 text-[12px] whitespace-nowrap transition-colors",
@@ -440,11 +470,14 @@ export function UiDialog({
   children: ReactNode;
   width?: string;
 }) {
+  // These dialogs have no Radix trigger, so without this closing one would drop focus to <body>.
+  const [opener] = useState(() => document.activeElement as HTMLElement | null);
   return (
     <RadixDialog.Root open={open} onOpenChange={onOpenChange}>
       <RadixDialog.Portal>
         <RadixDialog.Overlay className="fixed inset-0 z-50 bg-black/25 dark:bg-black/50" />
         <RadixDialog.Content
+          onCloseAutoFocus={(e) => { e.preventDefault(); opener?.focus(); }}
           className={cn(
             "fixed top-1/2 left-1/2 z-50 -translate-x-1/2 -translate-y-1/2 rounded-lg border border-rule bg-raised text-ink shadow-[0_16px_48px_rgba(0,0,0,0.18)] outline-none",
             width,

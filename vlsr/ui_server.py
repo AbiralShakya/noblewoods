@@ -161,6 +161,8 @@ class EvaluateRequest(BaseModel):
     include_floorplan: bool = True
     include_memory_table: bool = True
     thermal_mode: str = "fast"
+    # Evaluate the fixes offered for an infeasible design and keep only those that make it run.
+    check_fixes: bool = False
     previous_config_yaml: Optional[str] = None
 
 
@@ -270,7 +272,7 @@ class State:
 
 
 def _error(status: int, message: str, **extra) -> JSONResponse:
-    return JSONResponse(status_code=status, content={"ok": False, "error": message, **extra})
+    return JSONResponse(status_code=status, content={"ok": False, "error": E.plain_error(message), **extra})
 
 
 async def _await(future: cf.Future, timeout: float):
@@ -362,8 +364,40 @@ async def evaluate_config(state: State, req: EvaluateRequest) -> Dict[str, Any]:
                               key, previous)
 
     response = await asyncio.to_thread(respond)
+    if req.check_fixes and response["feasibility_fixes"]:
+        response["feasibility_fixes"] = await _working_fixes(state, resolved, summary, req.thermal_mode)
     response["elapsed_ms"] = int((time.perf_counter() - started) * 1000)
     return response
+
+
+async def _working_fixes(state: State, resolved, summary, thermal_mode: str) -> List[Dict[str, Any]]:
+    """For each kind of change, the smallest step that makes the design run. Their results stay cached for the click."""
+    def launch():
+        runs = []
+        for steps in E.fix_candidates(resolved, summary):
+            row = []
+            for fix in steps:
+                variant = E.with_patch(resolved, fix["patch"])
+                try:
+                    cfg = E.evaluation_config(variant, hosted=state.hosted, local_dir=state.presets_dir)
+                except E.ConfigError:
+                    continue
+                row.append((fix, _submit(state, E.dump_yaml(variant), cfg, thermal_mode)))
+            runs.append(row)
+        return runs
+
+    async def first_working(row):
+        for fix, future in row:
+            try:
+                result = await _await(future, state.eval_timeout)
+            except HTTPException:
+                continue
+            if result.get("feasible") is not False:
+                return fix
+        return None
+
+    fixes = await asyncio.gather(*(first_working(row) for row in await asyncio.to_thread(launch)))
+    return [fix for fix in fixes if fix]
 
 
 def _cli_command(resolved: Dict[str, Any]) -> str:
@@ -597,25 +631,30 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
                 cfg = {"hardware": {"extends": cid}, "workload": wl}
                 tasks.append((cid, cname, cshort, b, yaml.safe_dump(cfg, sort_keys=False)))
 
+        custom_error = None
         if req.custom_chip_yaml:
+            cname = req.custom_chip_name or "Custom Chip"
             try:
-                hw_obj = yaml.safe_load(req.custom_chip_yaml)
-                if isinstance(hw_obj, dict):
-                    cname = req.custom_chip_name or str(hw_obj.get("name") or "Custom Chip")
-                    for b in batches:
-                        cfg = {
-                            "hardware": hw_obj.get("hardware", hw_obj),
-                            "workload": {
-                                "model": req.model,
-                                "phase": req.phase,
-                                "batch": b,
-                                "context": int(req.context),
-                                "parallelism": {"tp": int(req.tp)},
-                            },
-                        }
-                        tasks.append(("__custom", cname, cname, b, yaml.safe_dump(cfg, sort_keys=False)))
-            except Exception:
-                pass
+                hw_obj = _custom_hardware(req.custom_chip_yaml)
+            except E.ConfigError as error:
+                custom_error = [{"chip_id": "__custom", "chip_name": cname, "chip_short": cname, "batch": b,
+                                 "feasible": False, "refusal_reason": str(error), "config_yaml": ""} for b in batches]
+            else:
+                cname = req.custom_chip_name or str(hw_obj.get("name") or "Custom Chip")
+                # A reference chip states its own chip count and refuses another one.
+                on_chip = E.is_chip({"hardware": hw_obj})
+                for b in batches:
+                    cfg = {
+                        "hardware": hw_obj,
+                        "workload": {
+                            "model": req.model,
+                            "phase": req.phase,
+                            "batch": b,
+                            "context": int(req.context),
+                            **({} if on_chip else {"parallelism": {"tp": int(req.tp)}}),
+                        },
+                    }
+                    tasks.append(("__custom", cname, cname, b, yaml.safe_dump(cfg, sort_keys=False)))
 
         async def _eval_one(cid: str, cname: str, cshort: str, b: int, cyaml: str):
             try:
@@ -640,6 +679,9 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
                 power = h.get("power_w")
                 system_power = h.get("system_power_w")
                 area = h.get("die_area_mm2")
+                # Same scope as system_power_w: throughput comes from the installed system, so its silicon does too.
+                installed = h.get("installed_chips") or snap.get("chips")
+                system_area = area * installed if area and installed else None
                 chain = res.get("binding_chain") or []
                 top_leg = chain[0]["label"] if chain else None
                 return {
@@ -653,7 +695,8 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
                     "interactivity_tps": (tps / b) if (tps is not None and b > 0) else None,
                     "step_time_ms": h.get("step_time_ms"),
                     "tok_s_per_w": (tps / system_power) if (tps is not None and system_power and system_power > 0) else None,
-                    "tok_s_per_mm2": (tps / area) if (tps is not None and area and area > 0) else None,
+                    "tok_s_per_mm2": (tps / system_area) if (tps is not None and system_area) else None,
+                    "system_area_mm2": system_area,
                     "energy_j_per_token": h.get("energy_j_per_token"),
                     "cost_per_m_tok": h.get("cost_per_million_tokens_usd"),
                     "energy_mem_pct": round(mem_pct, 1) if eb else None,
@@ -687,11 +730,11 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
                     "chip_short": cshort,
                     "batch": b,
                     "feasible": False,
-                    "refusal_reason": str(exc),
+                    "refusal_reason": E.plain_error(exc),
                     "config_yaml": cyaml,
                 }
 
-        results = await asyncio.gather(*(_eval_one(*t) for t in tasks))
+        results = [*await asyncio.gather(*(_eval_one(*t) for t in tasks)), *(custom_error or [])]
         by_chip: Dict[str, Dict[str, Any]] = {}
         for row in results:
             cid = row["chip_id"]
@@ -873,7 +916,7 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
             try:
                 summary = future.result()
             except Exception as error:
-                yield event({"stage": "error", "ok": False, "message": f"{type(error).__name__}: {error}"})
+                yield event({"stage": "error", "ok": False, "message": E.plain_error(f"{type(error).__name__}: {error}")})
                 return
             result = await asyncio.to_thread(build_response, summary, resolved, filled, {}, {}, thermal,
                                              E.cache_key(resolved_yaml, thermal))
@@ -983,17 +1026,32 @@ def _local_presets(state: State) -> List[Dict[str, Any]]:
     return rows
 
 
+def _custom_hardware(text: str) -> Dict[str, Any]:
+    """The hardware section of a pasted custom chip: a full configuration, a hardware mapping, or a preset name."""
+    try:
+        data = E.load_yaml(text)
+    except E.ConfigError as error:
+        raise E.ConfigError(f"Custom chip: {error}") from error
+    hardware = data.get("hardware", data) if isinstance(data, dict) else data
+    if isinstance(hardware, str):
+        return {"extends": hardware}
+    if not isinstance(hardware, dict) or not ({"extends", "name", "format"} & set(hardware)):
+        raise E.ConfigError("Custom chip: needs a hardware section that extends a preset or names its own hardware")
+    return hardware
+
+
 async def _point(state: State, value, variant, future) -> Dict[str, Any]:
     try:
         s = await _await(future, state.eval_timeout)
     except HTTPException as error:
-        return {"value": value, "feasible": False, "error": str(error.detail)}
+        return {"value": value, "feasible": False, "error": E.plain_error(error.detail)}
     feasible = s.get("feasible") is not False
     chain = E.binding_chain(s, variant) if feasible else []
     top = chain[0] if chain else {}
     jpt = s.get("j_per_token")
     return {"value": value, "feasible": feasible, "tokens_per_s": s.get("tokens_per_s"),
             "energy_mj_per_token": jpt * 1e3 if jpt else None, "power_w": s.get("power_w"),
+            "system_power_w": s.get("system_power_w"),
             "binding_label": top.get("label"), "binding_category": top.get("category"),
             "refusal_reason": None if feasible else s.get("refusal_reason")}
 

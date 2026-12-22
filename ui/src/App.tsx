@@ -5,13 +5,13 @@ import type {
   Assumption, BranchAlt, EvaluateResponse, ExtractResponse, FeasibilityFix, FrontierPoint, HardwarePreset, Health, PresetsResponse, Settings, SweepResponse,
 } from "./types";
 import type { Override } from "./config";
-import { decodeShare, encodeShare, readPath, setPath } from "./config";
+import { decodeShare, encodeShare, readPath, setPath, withCurrent } from "./config";
 import {
   designHwId, effectiveYamlOf, isEdited, mergeAssumptions, newDesignDoc, presetYaml, withWorkload, type DesignDoc, type SweepSpec,
 } from "./designDoc";
 import { frontierKey, reconcileFrontier, type FrontierRequest, type HeldFrontier } from "./frontierState";
 import { connectUiEvents, type UiCommand } from "./uiEvents";
-import { copyText, useLocalStorage } from "./util";
+import { copyText, useLocalStorage, useMediaQuery } from "./util";
 import { CompareStrip, TopBar } from "./components/TopBar";
 import { FrontierView, INITIAL_FRONTIER_VIEW, type CompareLens, type FrontierViewState } from "./components/FrontierView";
 import { parseCanvasIntent, type MetricDef, type MetricId } from "./canvasPrompt";
@@ -21,7 +21,7 @@ import { BranchStrip, ErrorBanner, RefusalBanner, UnmodeledBanner } from "./comp
 import { PrimaryStage, VALID_STAGE_TABS, type StageTab } from "./components/PrimaryStage";
 import { AttachModal } from "./components/AttachModal";
 import { PanelRightOpen } from "lucide-react";
-import { Button, LinearProgress, ResizeHandle, UiDialog } from "./components/ui/primitives";
+import { LinearProgress, ResizeHandle } from "./components/ui/primitives";
 import {
   DockWorkspace,
   SecondaryDesignPane,
@@ -99,7 +99,12 @@ export function App() {
   const [stageTab, setStageTab] = useState<StageTab>("sweep");
   const [dockLayout, setDockLayout] = useState<DockLayout>(initialDockLayout);
   const [railWidth, setRailWidth] = useLocalStorage<number>("vlsr.railWidth", 300);
-  const [railOpen, setRailOpen] = useLocalStorage<boolean>("vlsr.railOpen", true);
+  const [wideRailOpen, setWideRailOpen] = useLocalStorage<boolean>("vlsr.railOpen", true);
+  // On a narrow window the rail would take most of the results, so it starts closed there.
+  const narrow = useMediaQuery("(max-width: 900px)");
+  const [narrowRailOpen, setNarrowRailOpen] = useState(false);
+  const railOpen = narrow ? narrowRailOpen : wideRailOpen;
+  const setRailOpen = narrow ? setNarrowRailOpen : setWideRailOpen;
   const activeGroup = dockLayout.groups.find((g) => g.id === dockLayout.activeGroupId) ?? dockLayout.groups[0];
   const activeTab = activeGroup?.tabs.find((t) => t.id === activeGroup.activeTabId) ?? activeGroup?.tabs[0];
   const view: "compare" | "single" = activeTab?.kind === "design" ? "single" : "compare";
@@ -259,7 +264,7 @@ export function App() {
     if (!pt.feasible) return;
     const isSramOnly = /wafer_sram|sram_mesh|groq/i.test(pt.chip_id);
     const sweep: SweepSpec = readPath(pt.config_yaml, "workload.phase") === "prefill"
-      ? { param: "workload.context", values: [512, 1024, 2048, 4096, 8192] }
+      ? { param: "workload.context", values: withCurrent([512, 1024, 2048, 4096, 8192], readPath(pt.config_yaml, "workload.context")) }
       : isSramOnly
         ? { param: "workload.batch", values: [1, 2, 4, 8] }
         : { param: "workload.batch", values: [1, 2, 4, 8, 16, 32, 64] };
@@ -272,8 +277,6 @@ export function App() {
   useEffect(() => { setSegment(null); }, [docId]);
 
   const [attachOpen, setAttachOpen] = useState(false);
-  const [configOpen, setConfigOpen] = useState(false);
-  const [configDraft, setConfigDraft] = useState("");
   const [extracting, setExtracting] = useState(false);
   const [extractError, setExtractError] = useState<string | null>(null);
   const [extraction, setExtraction] = useState<ExtractResponse | null>(null);
@@ -291,7 +294,7 @@ export function App() {
 
   const promptRef = useRef<HTMLInputElement>(null);
 
-  const effectiveYaml = useMemo(() => effectiveYamlOf(doc), [doc]);
+  const effectiveYaml = useMemo(() => effectiveYamlOf(doc), [doc.baseYaml, doc.overrides]);
 
   const origins = useMemo(() => {
     const o: Record<string, string> = { ...fieldOrigins };
@@ -725,7 +728,7 @@ export function App() {
   };
   const iPhase = String(readPath(effectiveYaml, "workload.phase") ?? "decode");
   const onOverview = view === "compare";
-  const applyYaml = (yaml: string) => { editDoc((d) => ({ ...d, baseYaml: yaml, overrides: [] })); toast("Applied"); };
+  const applyYaml = (yaml: string) => { editDoc((d) => ({ ...d, baseYaml: yaml, overrides: [], yamlDraft: null })); toast("Applied"); };
 
   const openPreset = (hw: HardwarePreset) => {
     if (findDesignTab(dockLayout, hw.id)) {
@@ -834,7 +837,7 @@ export function App() {
                   <FrontierView
                     data={frontierError && frontier.status === "stale" ? null : frontier.data}
                     loading={frontierLoading}
-                    stale={frontier.status === "stale"}
+                    stale={frontier.status === "stale" && !frontierError}
                     error={frontierError}
                     onRetry={() => setFrontierNonce((n) => n + 1)}
                     view={frontierView}
@@ -868,6 +871,7 @@ export function App() {
                     tab={gTab}
                     hosted={!!health?.hosted}
                     hotspotAvailable={!!health?.backends?.hotspot}
+                    onYamlDraft={(yamlDraft) => editDoc((d) => ({ ...d, yamlDraft }), gTab.id)}
                     onFocusPane={() => setDockLayout((prev) => ({ ...prev, activeGroupId: group.id }))}
                     toast={toast}
                   />
@@ -891,6 +895,7 @@ export function App() {
                     result={result}
                     base={baseline?.result.headline ?? null}
                     evaluating={evaluating}
+                    failed={evalError !== null}
                     hotspotAvailable={!!health?.backends?.hotspot}
                     onVerify={() => { setStageTab("thermal"); if (health?.backends?.hotspot) void runVerify(); }}
                     verifying={!!verifying}
@@ -908,6 +913,7 @@ export function App() {
                       setTab={setStageTab}
                       result={result}
                       evaluating={evaluating}
+                      failed={evalError !== null}
                       hardwareLabel={gTab.title}
                       sweep={sweepRes}
                       sweepLoading={sweepLoading}
@@ -915,6 +921,8 @@ export function App() {
                       selectedSegment={segment}
                       onSelectSegment={setSegment}
                       effectiveYaml={effectiveYaml}
+                      yamlDraft={doc.yamlDraft}
+                      onYamlDraft={(yamlDraft) => editDoc((d) => ({ ...d, yamlDraft }))}
                       onApplyYaml={applyYaml}
                       onAssert={(path, v, src) => setOverride(path, v, "asserted", src)}
                       extraction={extraction}
@@ -960,6 +968,7 @@ export function App() {
                     fieldOrigins={fieldOrigins}
                     highlight={highlight}
                     evaluating={evaluating}
+                    failed={evalError !== null}
                     onEdit={(path, v) => setOverride(path, v, "clicked")}
                     onSweep={(a) => {
                       const values = sweepValuesFor(a);
@@ -990,23 +999,6 @@ export function App() {
       </main>
 
       {attachOpen && <AttachModal onClose={() => setAttachOpen(false)} onSubmit={doExtract} busy={extracting} error={extractError} />}
-      {configOpen && (
-        <UiDialog open onOpenChange={setConfigOpen} title="Configuration" description="Edit or copy the underlying hardware & workload YAML." width="w-[min(92vw,680px)]">
-          <div className="flex flex-col gap-3">
-            <textarea
-              rows={16}
-              value={configDraft}
-              onChange={(e) => setConfigDraft(e.target.value)}
-              spellCheck={false}
-              className="num w-full resize-y rounded-md border border-rule-strong bg-bg p-3 text-[12px] leading-relaxed text-ink outline-none focus:border-accent focus:ring-2 focus:ring-accent/20"
-            />
-            <div className="flex justify-end gap-2">
-              <Button size="sm" variant="ghost" onClick={() => void copyText(configDraft).then(() => toast("Copied"))}>Copy</Button>
-              <Button size="sm" variant="primary" onClick={() => { applyYaml(configDraft); setConfigOpen(false); }}>Apply</Button>
-            </div>
-          </div>
-        </UiDialog>
-      )}
       {toastMsg && (
         <div className="fixed right-4 bottom-4 z-50 max-w-[420px] rounded-md bg-ink px-3 py-2 text-[12px] text-bg shadow-[0_8px_24px_rgba(0,0,0,0.18)]" role="status" aria-live="polite">
           {toastMsg}
