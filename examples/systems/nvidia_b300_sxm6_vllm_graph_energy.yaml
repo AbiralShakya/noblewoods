@@ -1,0 +1,112 @@
+# The B300 vLLM description with energy. The B300 file itself reports none: NVIDIA publishes no energy per operation, per
+# bit or at idle. Everything here is BORROWED FROM THE B200 description (same Blackwell SM, same TSMC 4NP
+# process, same HBM3E generation), except the power limit, which is the measured cards' own. Nothing is fitted to a B300
+# energy measurement (none exists). Hand checks: docs/results/b300_energy.md.
+# Idle is counted once: the 182 W covers the SMs, caches, HBM standby, PHYs and the module, so the 19.85 W of HBM standby in
+# the B300 file and every unit leakage are zero here, and the compute energies are the B200's compute share, not the
+# whole module's power spread over its operations (which the B300 file has, and which would count idle and memory twice).
+extends: nvidia_b300_sxm6_vllm_graph.yaml
+package:
+  power_limit_w: 1100
+  source: "Measured cards: nvidia-smi shows 1100 W per B300 SXM6 AC (validation/gpu_blackwell/results/run_20261217_210015/env.txt)"
+system:
+  interconnect:
+    idle_w_per_port: null     # inside the 182 W idle; the switch's own idle is not this GPU's
+unpublished:
+  meta.thermal_attribution.link_die_fraction: null
+meta:
+  thermal_attribution:
+    link_die_fraction: 1.0    # ASSUMPTION: heat placement only (all link heat on the dies); no energy or time depends on it
+asserted:
+  package.static_power_w:
+    value: 182
+    scope: package
+    source: "borrowed from the B200: bare idle, Vadari, The Model Parking Tax, section 4.6 (https://arxiv.org/html/2605.23918). Idle B300s read 185 to 195 W (validation/gpu_blackwell/results/run_20261217_210015/env.txt)"
+  compute.sm_tensor.leakage_w:
+    value: 0
+    scope: compute.sm_tensor
+    source: "borrowed from the B200: inside the 182 W idle, not charged separately"
+  compute.sm_fp32.leakage_w:
+    value: 0
+    scope: compute.sm_fp32
+    source: "borrowed from the B200: inside the 182 W idle, not charged separately"
+  compute.sm_sfu.leakage_w:
+    value: 0
+    scope: compute.sm_sfu
+    source: "borrowed from the B200: inside the 182 W idle, not charged separately"
+  compute.sm_tensor.energy_pj_per_mac.bf16:
+    value: 0.6945596479999999
+    scope: compute.sm_tensor
+    source: "borrowed from the B200: 1,000 W module less 182 W idle less 36.62 W of memory traffic at a dense BF16 GEMM leaves 781.38 W for the units at peak (vlsr/presets/hw/real/nvidia_b200.yaml, estimate)"
+  compute.sm_tensor.energy_pj_per_mac.fp16:
+    value: 0.6945596479999999
+    scope: compute.sm_tensor
+    source: "borrowed from the B200: 1,000 W module less 182 W idle less 36.62 W of memory traffic at a dense BF16 GEMM leaves 781.38 W for the units at peak (vlsr/presets/hw/real/nvidia_b200.yaml, estimate)"
+  compute.sm_tensor.energy_pj_per_mac.fp8_e4m3:
+    value: 0.347279824
+    scope: compute.sm_tensor
+    source: "borrowed from the B200: 1,000 W module less 182 W idle less 36.62 W of memory traffic at a dense BF16 GEMM leaves 781.38 W for the units at peak (vlsr/presets/hw/real/nvidia_b200.yaml, estimate)"
+  compute.sm_tensor.energy_pj_per_mac.fp8_e5m2:
+    value: 0.347279824
+    scope: compute.sm_tensor
+    source: "borrowed from the B200: 1,000 W module less 182 W idle less 36.62 W of memory traffic at a dense BF16 GEMM leaves 781.38 W for the units at peak (vlsr/presets/hw/real/nvidia_b200.yaml, estimate)"
+  compute.sm_tensor.energy_pj_per_mac.int8:
+    value: 0.347279824
+    scope: compute.sm_tensor
+    source: "borrowed from the B200: 1,000 W module less 182 W idle less 36.62 W of memory traffic at a dense BF16 GEMM leaves 781.38 W for the units at peak (vlsr/presets/hw/real/nvidia_b200.yaml, estimate)"
+  compute.sm_tensor.energy_pj_per_mac.tf32:
+    value: 1.3891192959999998
+    scope: compute.sm_tensor
+    source: "borrowed from the B200: 1,000 W module less 182 W idle less 36.62 W of memory traffic at a dense BF16 GEMM leaves 781.38 W for the units at peak (vlsr/presets/hw/real/nvidia_b200.yaml, estimate)"
+  compute.sm_fp32.energy_pj_per_flop:
+    value: 10.418394719999998
+    scope: compute.sm_fp32
+    source: "borrowed from the B200: 1,000 W module less 182 W idle less 36.62 W of memory traffic at a dense BF16 GEMM leaves 781.38 W for the units at peak (vlsr/presets/hw/real/nvidia_b200.yaml, estimate)"
+  compute.sm_fp32.energy_pj_per_vector_op.compare:
+    value: 20.836789439999997
+    scope: compute.sm_fp32
+    source: "borrowed from the B200: 1,000 W module less 182 W idle less 36.62 W of memory traffic at a dense BF16 GEMM leaves 781.38 W for the units at peak (vlsr/presets/hw/real/nvidia_b200.yaml, estimate)"
+  compute.sm_fp32.energy_pj_per_vector_op.convert:
+    value: 166.69431551999998
+    scope: compute.sm_fp32
+    source: "borrowed from the B200: 1,000 W module less 182 W idle less 36.62 W of memory traffic at a dense BF16 GEMM leaves 781.38 W for the units at peak (vlsr/presets/hw/real/nvidia_b200.yaml, estimate)"
+  compute.sm_fp32.energy_pj_per_vector_op.rotate:
+    value: 41.67357887999999
+    scope: compute.sm_fp32
+    source: "borrowed from the B200: 1,000 W module less 182 W idle less 36.62 W of memory traffic at a dense BF16 GEMM leaves 781.38 W for the units at peak (vlsr/presets/hw/real/nvidia_b200.yaml, estimate)"
+  compute.sm_sfu.energy_pj_per_vector_op.div:
+    value: 177.80726699099012
+    scope: compute.sm_sfu
+    source: "borrowed from the B200: 1,000 W module less 182 W idle less 36.62 W of memory traffic at a dense BF16 GEMM leaves 781.38 W for the units at peak (vlsr/presets/hw/real/nvidia_b200.yaml, estimate)"
+  compute.sm_sfu.energy_pj_per_vector_op.exp:
+    value: 177.80726699099012
+    scope: compute.sm_sfu
+    source: "borrowed from the B200: 1,000 W module less 182 W idle less 36.62 W of memory traffic at a dense BF16 GEMM leaves 781.38 W for the units at peak (vlsr/presets/hw/real/nvidia_b200.yaml, estimate)"
+  compute.sm_sfu.energy_pj_per_vector_op.rsqrt:
+    value: 177.80726699099012
+    scope: compute.sm_sfu
+    source: "borrowed from the B200: 1,000 W module less 182 W idle less 36.62 W of memory traffic at a dense BF16 GEMM leaves 781.38 W for the units at peak (vlsr/presets/hw/real/nvidia_b200.yaml, estimate)"
+  memory.smem.energy_pj_per_bit:
+    value: 1.59
+    scope: memory.smem
+    source: "borrowed from the B200: A100 shared-memory access, Yao, Table 5.1, 12.72 pJ/B, applied unscaled there too"
+  memory.smem.leakage_w:
+    value: 0
+    scope: memory.smem
+    source: "borrowed from the B200: inside the 182 W idle"
+  memory.hbm.energy_pj_per_bit:
+    value: 4.96387109375
+    scope: memory.hbm
+    source: "borrowed from the B200: HBM3E device read 2.61787 (CMU SAFARI) + one L2 fill 1.59 (Yao) + SM-to-L2 crossbar wires 0.756 pJ/bit (engineering estimate). The B200 file has the crossbar as a link; it is folded in here so that no timing path is added"
+  memory.hbm.leakage_w:
+    value: 0
+    scope: memory.hbm
+    source: "borrowed from the B200: HBM standby is inside the 182 W idle"
+  links.hbm_phy.energy_pj_per_bit:
+    value: 0.5
+    scope: links.hbm_phy
+    source: "borrowed from the B200: Mehta et al., IEEE VLSID 2025, p. 487, 0.5 pJ/bit PHY"
+  links.hbm_phy.leakage_w_per_lane:
+    value: 0
+    scope: links.hbm_phy
+    source: "borrowed from the B200: inside the 182 W idle"

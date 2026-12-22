@@ -1590,6 +1590,23 @@ def steady_state(stack: Stack, power_by_block: Mapping[str, float], *, workdir: 
     return _steady_result(stack, power_by_block, temps, prov, files, keep_inputs, keep_grid)
 
 
+def fixed_state(stack: Stack, power_by_block: Mapping[str, float], junction_c: float) -> Dict[str, Any]:
+    """The steady-state record with every cell of every layer (spreader and sink included) at ``junction_c``.
+
+    No conduction solve runs and HotSpot is not called: this is the fixed-temperature (isothermal) mode,
+    ``thermal.fixed_junction_c``, in which leakage, SRAM and logic energy and DRAM refresh are priced at one
+    stated junction temperature. The power map is still resolved and recorded, so the energy ledger is unchanged."""
+    kelvin = float(junction_c) + _ZERO_C_K
+    temps = [[[kelvin] * stack.grid_cols for _ in range(stack.grid_rows)] for _ in range(len(stack.layers) + 2)]
+    prov = {"tool": "none (fixed junction temperature)",
+            "method": f"every cell held at {float(junction_c):g} C; no conduction solve (thermal.fixed_junction_c)"}
+    res = _steady_result(stack, power_by_block, temps, prov, None, False, True)
+    # The Kelvin round trip leaves 24.999999999999977 C for 25 C, just below a leakage law's sampled domain:
+    # report the stated temperature exactly.
+    res["grid_c"] = [[[float(junction_c)] * stack.grid_cols for _ in range(stack.grid_rows)] for _ in temps]
+    return res
+
+
 def _steady_result(stack, power_by_block, temps, prov, files, keep_inputs, keep_grid):
     res = _summarize(stack, temps)
     on, off = resolve_power(stack, power_by_block)

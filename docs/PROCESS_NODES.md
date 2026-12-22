@@ -21,6 +21,28 @@ The registered lane characterization is scoped to 16 simultaneous on-die lanes w
 
 The wire model retains ground and adjacent coupling terms and prices opposite-switch loading, via resistance and registered endpoint delay. For one-track M7, the controlled comparison holds pitch, length, endpoint loading, vias and switching convention fixed. At 10 and 100 µm respectively, the Xyce median delays for the modeled FasterCap shielded geometry are 16.640 and 187.142 ps. Using independent OpenRCX R and C for the bare LEF geometry gives 15.925 and 172.640 ps, a geometry/model residual of 0.715 and 14.502 ps. Both fit the corresponding twice-first-moment budgets. The tighter M8 point failed the convergence tolerance. M8 uses the accepted two-track geometry. Runtime routes charge each span, including pipelined boundaries and the resulting service rate.
 
+## Predictive nodes for the general chip: 45, 7, 5 and 3 nm
+
+A chip spec on a design base can set `process: {node: 45|7|5|3}` (`nangate45` and `45` are the characterized
+library). At 7, 5 and 3 nm `vlsr.node_scaling` scales the characterized 45 nm blocks and every result carries
+the scaling record (factors, bands, what stays unscaled); 7, 5 and 3 nm are **predictive**. The routed ASAP7
+techpack path above is unchanged.
+
+| block | rule (node / 45 nm) |
+| --- | --- |
+| logic energy (MAC, FPnew op, idle clock, weight write) | sqrt(CPP·P1) · V² |
+| logic area | 45 → 7 nm cell-site area CPP·H; 7 → 5 → 3 nm the foundry's published density gains (1.84×, 1.6×) |
+| leakage | simulated inverter leakage ratio (45 nm VTL vs ASAP7 RVT); 5 and 3 nm held at 7 nm (not published) |
+| SRAM macros | area as logic to 7 nm, then the published HD bit-cell ratios; energy sqrt(area)·V²; H-tree wires c·V² |
+| die outline | 840 mm² × used(node) / used(45 nm), floored by the HBM shoreline (two 14.2 × 11 mm stacks need a 13 mm side) |
+| clock | the 45 nm routed clock (iso-clock) |
+| HBM interface lanes and devices | unchanged |
+
+The table, with every source sentence and the cells that are not published, is
+[node_table.yaml](../data/process_nodes/node_table.yaml). `node_scaling.check_7nm()` predicts each matched ASAP7
+block from the 45 nm control and reports the error; that error sets each factor's band. Predictions and measured
+results: [docs/predictions/process_nodes.md](predictions/process_nodes.md).
+
 ## Circuit replay
 
 The replay manifest records tool and dependency pins, artifact hashes, simulation windows, routed trials, and the FreePDK45 control. Recover files with a `local_file_revisions` entry from that commit using `git show REVISION:PATH`, and verify the recorded digest before replay. The component evidence records setup and hold, area, route legality, annotation, and activity at the selected points. Circuit values are nominal and scoped to the routed configuration. [Replay manifest](../data/process_nodes/asap7_replay.json) · [Component evidence](../data/process_nodes/asap7.json)

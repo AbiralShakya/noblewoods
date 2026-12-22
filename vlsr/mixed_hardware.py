@@ -100,13 +100,17 @@ def installed_dram(tier, record, result, instances):
 
     qualify_device_record(record.get("dram_timing_overrides"), f"{path}.dram_timing_overrides")
     try:
-        return derive_dram_timing(
+        timing = derive_dram_timing(
             result["technology"], result["bandwidth_bytes_per_s"], instances=instances * width // device,
             io_bits=device, instance_capacity_bytes=result["capacity_bytes"] / (instances * width // device),
             overrides=record.get("dram_timing_overrides"), override_path=f"{path}.dram_timing_overrides",
         )
     except (KeyError, TypeError, ValueError) as exc:
         raise ValueError(f"{path}.dram_timing_overrides: {exc}") from exc
+    if (wide := record.get("wide_io_standby")) is not None:
+        # vlsr.wide_io lane_standby: standby of the declared interface plus a sourced per-DQ increment.
+        timing["wide_io_standby"] = dict(wide)
+    return timing
 
 
 def rate_stream_ceiling(level, device, *, staged=False):

@@ -145,6 +145,11 @@ class BuildOptions:
     # dotted with q and written back once, so the state moves state.bytes in and state.bytes out per token with no
     # transient copy.
     gdn_fused_decode: bool = False
+    # Local SRAM per compute engine (bytes) that one fused recurrent-state head tile must fit in, set by the design
+    # layer from the innermost memory level when it requests gdn_fused_decode. A tile is one head's dk x dv state
+    # plus that head's q, k, v and output vectors. If it does not fit, decode falls back to the separate passes and
+    # says why. None = not checked (a workload that sets gdn_fused_decode itself).
+    recurrent_tile_capacity_bytes: Optional[float] = None
     # Sequence parallelism (local opt-in, nw_train_par; Korthikanti et al., "Reducing Activation Recomputation in
     # Large Transformer Models", MLSys 2023, Sec. 4.2.2). False (default): each tensor-parallel block ends in an
     # all-reduce and the hyper-connection mixing, norms and injection between blocks run on every token on every TP
@@ -202,8 +207,24 @@ class BuildOptions:
     decode_tokens: int = 1
     # A software blocking choice: one 4 KiB row slice of fp32 scores per TP participant.
     sampling_tile_columns: int = 1024
+    # streaming (default): the three-pass inverse-CDF tile tree; gumbel_max: one pass, argmax of score + Gumbel noise,
+    # as production serving stacks sample (workloads/sampling.py gumbel_max_logits).
     sampling_implementation: str = "streaming"
     sampling_policy: str = "categorical"
+    # Set by the design layer when the chip's vector units have no log instruction (their log runs the
+    # log_positive_sum recipe, vlsr/vector_recipes.py, one divide per log): stochastic Gumbel-max sampling
+    # says so in its assumptions. Greedy (temperature 0) sampling takes no logs.
+    log_by_recipe: bool = False
+    # How an fp32 matmul is lowered on an array without fp32 (vlsr/vector.py lower_matrix_emulation):
+    # "dtype": only operands whose stored dtype needs it are split into bf16 high + residual; a bf16 operand is used as
+    # is (its split is itself and an exact zero residual), and is not widened first. "legacy_resplit": every operand
+    # is widened to fp32 and split on the vector units every time, as the engine priced it before Dec 20 2026; it
+    # reproduces runs made before this fix (e.g. Qwen4's indexer re-splitting every cached bf16 key each decode step).
+    fp32_matmul_lowering: str = "dtype"
+    # Gated DeltaNet decode with the recurrent update fused: "in_kernel" normalises q and k inside that kernel (FLA's
+    # use_qk_l2norm_in_kernel); "separate_pass" is the old lowering, a standalone pass that writes q and k back in bf16
+    # and the recurrent kernel re-reads them (reproduces runs before Dec 20 2026).
+    gdn_qk_l2norm: str = "in_kernel"
     sampling_temperature: float = 1.0
     expert_routing: Optional[Mapping[str, Any]] = None
 
@@ -303,7 +324,7 @@ def _softmax(rows: float, width: float) -> Dict[str, float]:
 
 
 def _sigmoid(n: float) -> Dict[str, float]:
-    return _v(exp=n, add=n, div=n)
+    return _v(exp=n, add=n, recip=n)          # 1 / (1 + exp(-x)): a reciprocal, not a general division
 
 
 def _silu(n: float) -> Dict[str, float]:
@@ -422,6 +443,10 @@ class _Builder:
         self.attention_replay: Dict[str, Tuple[Op, Op]] = {}
         self.attention_gradients: Dict[str, Tuple[Tensor, float, int]] = {}
         self.linear_vectors: set[str] = set()
+        self.residual_adds: set[str] = set()
+        # Products of two values held in one tensor (or in none that the operation lists): the gradient of the second
+        # factor, as (rows, columns, depth, FLOPs). Its operands are the first gradient's, and both sum before one write.
+        self.second_gradients: Dict[str, Tuple[int, int, int, float]] = {}
         self.rotary_factors: Dict[str, Tensor] = {}
         self.rms_backward: Dict[str, Tensor] = {}
         self.gated_silu: set[str] = set()
@@ -1001,7 +1026,11 @@ def _attention(b: _Builder, ls: LayerSpec, a: AttentionSpec, x: Tensor, xk: Tens
         sc_t = b.act("index_scores", B * T * ixh * max(1.0, g_vis), fmt=c.opt.score_fmt, transient=True)
         # the reference scores in fp32 (q.float() @ k.float()): both operands are widened first
         ik_read = B * g_vis * ix.n_kv_heads * ix.head_dim
-        widen = (tok * ixh * ix.head_dim if iq.fmt != "fp32" else 0.0) + (ik_read if ik_fmt != "fp32" else 0.0)
+        # the reference widens both bf16 operands (q.float() @ k.float()); a bf16 x bf16 product with fp32 accumulation
+        # is that same computation, so only the legacy lowering widens them first
+        legacy = c.opt.fp32_matmul_lowering == "legacy_resplit"
+        widen = ((tok * ixh * ix.head_dim if iq.fmt != "fp32" else 0.0) +
+                 (ik_read if ik_fmt != "fp32" else 0.0)) if legacy else 0.0
         if widen:
             b.vector("indexer_operand_convert", _v(convert=widen), shape=(widen / ix.head_dim, ix.head_dim),
                      fusion=ep("indexer"), conversions=tuple(
@@ -1163,23 +1192,48 @@ def _gated_deltanet(b: _Builder, ls: LayerSpec, gsp: LinearAttentionSpec, x: Ten
     b.vector("conv1d", shape=(tok, conv_dim), vops=_vadd(_v(fma=tok * conv_dim * gsp.conv_kernel), _silu(tok * conv_dim)),
              ins=[(qkv, qkv.bytes), (wvec, wvec.bytes)], outs=[(qkv, qkv.bytes)], rw=[(cs, *st_rw)],
              fusion=ep("conv1d"))
-    # l2norm(q, k) (k-heads repeated to v-heads in the kernel), beta = sigmoid(b), g = -exp(A) softplus(a + dt)
-    b.vector("qk_l2norm_gates", shape=(tok * 2 * hv, dk), vops=_vadd(_l2clip(tok * 2 * hv, dk), _sigmoid(tok * hv),
-                                       _v(exp=2 * tok * hv, add=2 * tok * hv, mul=tok * hv)),
-             ins=[(qkv, qkv.bytes), (ab, ab.bytes)], outs=[(qkv, qkv.bytes)], fusion=ep("gdn"))
+    # l2norm(q, k) (k-heads repeated to v-heads in the kernel), beta = sigmoid(b), g = -exp(A) softplus(a + dt):
+    # emitted below, once it is known whether the recurrent update is one fused kernel
+    l2_vops = _l2clip(tok * 2 * hv, dk)
+    gate_vops = _vadd(_sigmoid(tok * hv), _v(exp=2 * tok * hv, add=2 * tok * hv, mul=tok * hv))
     st_fmt = c.state or gsp.state_fmt
     state = b.tensor(f"L{ls.index}.gdn_state", "recurrent_state" if not c.training else "activation",
                      B * hv * dk * dv * _fb(st_fmt), st_fmt, shared=False)
     core = b.act("gdn_core_out", tok * hv * dv)
     sbytes = state.bytes
     st_t = b.act("gdn_state_work", B * hv * dk * dv, fmt=st_fmt, transient=True)
-    if c.phase == "decode" and c.opt.gdn_fused_decode:
+    fuse_recurrent = c.phase == "decode" and c.opt.gdn_fused_decode
+    if fuse_recurrent and c.opt.recurrent_tile_capacity_bytes is not None:
+        tile = dk * dv * _fb(st_fmt) + (2 * dk + 2 * dv) * _fb(c.act)
+        if tile > c.opt.recurrent_tile_capacity_bytes:
+            fuse_recurrent = False
+            b.assumptions.append(
+                f"Recurrent-state decode update not fused: one head tile (state {dk} x {dv} {st_fmt} plus q, k, v and "
+                f"output) is {tile:.0f} B, more than the {c.opt.recurrent_tile_capacity_bytes:.0f} B of local SRAM per "
+                "compute engine; built as separate passes over the state.")
+        else:
+            b.assumptions.append(
+                f"Recurrent-state decode update fused: one head tile ({tile:.0f} B) fits the "
+                f"{c.opt.recurrent_tile_capacity_bytes:.0f} B of local SRAM per compute engine; state read once and "
+                "written once per token.")
+    # With the recurrent update fused, q and k are normalised inside that kernel, as FLA's
+    # fused_recurrent_gated_delta_rule(use_qk_l2norm_in_kernel=True) does: no bf16 write-back of q, k and no re-read.
+    # BuildOptions.gdn_qk_l2norm = "separate_pass" keeps the old lowering (a standalone pass that writes q, k back),
+    # which reproduces runs before Dec 20 2026.
+    l2_in_kernel = fuse_recurrent and c.opt.gdn_qk_l2norm == "in_kernel"
+    if l2_in_kernel:
+        b.vector("qk_gates", shape=(tok * hv, 2), vops=gate_vops, ins=[(ab, ab.bytes)], fusion=ep("gdn"))
+    else:
+        b.vector("qk_l2norm_gates", shape=(tok * 2 * hv, dk), vops=_vadd(l2_vops, gate_vops),
+                 ins=[(qkv, qkv.bytes), (ab, ab.bytes)], outs=[(qkv, qkv.bytes)], fusion=ep("gdn"))
+    if fuse_recurrent:
         # One row-local pass (see BuildOptions.gdn_fused_decode): same arithmetic as the five-pass lowering below
         # (decay exp per head and mul per element, three dk-long fmas per element, the delta per value column),
         # but the state is read once and written once.
         grp = ep("gdn_recurrent")
         n = B * hv * T
-        b.vector("state_fused", _v(exp=n, mul=n * dk * dv + n * dv, add=n * dv, fma=3 * n * dk * dv),
+        b.vector("state_fused", _vadd(_v(exp=n, mul=n * dk * dv + n * dv, add=n * dv, fma=3 * n * dk * dv),
+                                      l2_vops if l2_in_kernel else {}),
                  shape=(n * dv, dk), ins=[(qkv, qkv.bytes)], rw=[(state, sbytes, sbytes)], outs=[(core, core.bytes)],
                  fusion=grp)
     elif c.phase == "decode":
@@ -1225,7 +1279,15 @@ def _gated_deltanet(b: _Builder, ls: LayerSpec, gsp: LinearAttentionSpec, x: Ten
                  token_dim=False)
         b.matmul("chunk_state_update", dk, dv, C, nck, outs=[(st_t, sbytes)], fusion=grp, token_dim=False,
                  recompute=True)
-        if not c.training:
+        if c.training:
+            # Q K^T, K K^T, the reads and the update of the state and the read of the solved values: two factors each,
+            # each with its own gradient of the same size. The solve A X = B gives dB by one more solve (its first
+            # gradient) and dA = -dB X^T, a full C x C product (autograd's solve_triangular does the same).
+            for leaf in ("chunk_kk", "chunk_qk", "chunk_state_k", "chunk_state_q", "chunk_intra_av", "chunk_state_update"):
+                op = next(o for o in reversed(b.ops) if o.name == ep(leaf))
+                b.second_gradients[op.name] = (op.k, op.n, op.m, op.flops)
+            b.second_gradients[ep("chunk_solve")] = (C, C, dk + dv, 2.0 * nck * C * C * (dk + dv))
+        else:
             b.vector("state_store", {}, shape=(B * hv, dk * dv), ins=[(st_t, sbytes)], rw=[(state, 0.0, sbytes)], fusion=grp)
     # gated RMSNorm with sigmoid(z) (output_gate_type), then out_proj
     ins = [(core, core.bytes), (wvec, 0.0)] + ([(z, z.bytes)] if z is not None else [])
@@ -1780,6 +1842,7 @@ def _forward(b: _Builder, schedule: Sequence[Tuple[int, int]], first: bool, last
                           VectorAccess(0, "read", "mn"), VectorAccess(1, "read", "mn"), VectorAccess(2, "write", "mn"),
                       ))
         b.linear_vectors.add(op.name)
+        b.residual_adds.add(op.name)
         return out
 
     if materialize_pipeline and not first:
@@ -1978,6 +2041,10 @@ def _forward(b: _Builder, schedule: Sequence[Tuple[int, int]], first: bool, last
             b.sampling = {"implementation": "row epilogue", "policy": "categorical", "rows_per_rank": lt}
             b.vector("sample", shape=(lt, v_rows), vops=_vadd(cap, _softmax(lt, v_rows), _v(compare=lt * v_rows)),
                      ins=[(logits, logits.bytes)], fusion="lm_head.gemm_epilogue", projection_epilogue="row_sample")
+        elif c.opt.sampling_implementation == "gumbel_max":
+            from workloads.sampling import gumbel_max_logits
+
+            gumbel_max_logits(b, logits, lt, v_out)
         elif c.opt.sampling_implementation == "materialized":
             b.sampling = {"implementation": "materialized", "policy": "categorical", "rows_per_rank": lt,
                           "vocabulary": v_out, "temperature": BuildOptions.sampling_temperature}
@@ -2013,6 +2080,34 @@ def _strip_prefix(name: str) -> str:
     return ".".join(parts[i:])
 
 
+def _attention_replays(b: _Builder, fwd: List[Op]) -> Tuple[Dict[str, Tuple[Op, ...]], set]:
+    """Forward operations an attention layer's backward runs again first, keyed by the layer's last forward operation.
+
+    The scores and probabilities are not saved, so the backward kernel rebuilds them before it uses them. The dense
+    schedule names its own replays (``attention_replay``); every other attention layer replays the operations of its
+    kernel that write a transient. Also returns the names replayed here, which must not be replayed a second time."""
+    groups: Dict[str, List[Op]] = {}
+    for op in fwd:
+        if op.fusion_kind == "attention":
+            groups.setdefault(op.fusion_group, []).append(op)
+    replays, replayed = {}, set()
+    for members in groups.values():
+        if members[-1].name in b.attention_replay or not any(op.name in b.recompute for op in members):
+            continue
+        again = tuple(op for op in members[:-1] if op.kind in ("matmul", "vector")
+                      and any(a.write_bytes and a.tensor.transient for a in op.accesses))
+        replays[members[-1].name] = again
+        replayed.update(op.name for op in again)
+    return replays, replayed
+
+
+def _fuse_backward_attention(fwd: List[Op], out: List[Op]) -> List[Op]:
+    """The backward of a fused attention kernel is one kernel too: FlashAttention's backward recomputes the scores tile
+    by tile from q, k and the saved log-sum-exp. Its own kind, because a kernel library can fuse one and not the other."""
+    attention = {f"{op.fusion_group}.bwd" for op in fwd if op.fusion_kind == "attention"}
+    return [replace(op, fusion_kind="attention_bwd") if op.fusion_group in attention else op for op in out]
+
+
 def _pipeline_backward(b: _Builder, fwd: List[Op]) -> List[Op]:
     """Keep the scheduled pipeline’s existing per-wave gradient and buffer model."""
     c = b.c
@@ -2042,6 +2137,7 @@ def _pipeline_backward(b: _Builder, fwd: List[Op]) -> List[Op]:
         grad = gtensor(b.stage_output)
         out.append(Op("pp.gradient.receive", "vector", "train_bwd", 0.0, grad.fmt,
                       accesses=(Access(grad, write_bytes=grad.bytes),)))
+    replays, replayed = _attention_replays(b, fwd)
     for op in reversed(fwd):
         if op.name in {"pp.send", "pp.send.read", "pp.receive"}:
             continue
@@ -2049,6 +2145,9 @@ def _pipeline_backward(b: _Builder, fwd: List[Op]) -> List[Op]:
         grp = f"{op.fusion_group}.bwd" if op.fusion_group else None
         reads = [a for a in op.accesses if a.read_bytes > 0]
         writes = [a for a in op.accesses if a.write_bytes > 0]
+        for replay in replays.get(op.name, ()):
+            out.append(replace(replay, name=f"{replay.name}.recompute", phase="train_bwd", fusion_group=grp,
+                               fusion_kind=None))
         if op.kind == "matmul":
             wacc = [a for a in op.accesses if a.tensor.cls in ("weight", "embedding_table")]
             aacc = [a for a in reads if a not in wacc]
@@ -2082,7 +2181,7 @@ def _pipeline_backward(b: _Builder, fwd: List[Op]) -> List[Op]:
                     out.append(nop)
                     b.collectives[nop.name] = {"axis": "tp", "group_size": c.tp, "payload_bytes": pay}
             else:
-                if op.name in b.recompute:
+                if op.name in b.recompute and op.name not in replayed:
                     out.append(Op(name=f"{op.name}.recompute", kind="matmul", flops=op.flops, m=op.m, n=op.n,
                                   k=op.k, count=op.count, accesses=tuple(reads), fusion_group=grp, **base))
                 for i, a in enumerate(aacc[:2] or [None]):  # type: ignore[list-item]
@@ -2093,6 +2192,10 @@ def _pipeline_backward(b: _Builder, fwd: List[Op]) -> List[Op]:
                     out.append(Op(name=f"{op.name}.bwd_d{i}", kind="matmul", flops=op.flops,
                                   m=op.m if i == 0 else op.k, n=op.k if i == 0 else op.n, k=op.n if i == 0 else op.m,
                                   count=op.count, accesses=tuple(acc), fusion_group=grp, **base))
+                if op.name in b.second_gradients:
+                    m2, n2, k2, flops = b.second_gradients[op.name]
+                    out.append(Op(name=f"{op.name}.bwd_d1", kind="matmul", flops=flops, m=m2, n=n2, k=k2, count=op.count,
+                                  accesses=tuple(Access(t, read_bytes=rb) for t, rb in dY), fusion_group=grp, **base))
         elif op.kind == "vector":
             acc = [Access(gtensor(a.tensor), read_bytes=a.write_bytes) for a in writes if a.tensor.cls == "activation"]
             acc += [Access(a.tensor, read_bytes=a.read_bytes) for a in reads if a.tensor.cls == "activation"]
@@ -2156,7 +2259,7 @@ def _pipeline_backward(b: _Builder, fwd: List[Op]) -> List[Op]:
         out.append(Op(name, "collective", "train_bwd", 0.0, grad.fmt, collective="p2p",
                       collective_bytes=grad.bytes))
         b.collectives[name] = {"axis": "pp", "group_size": len(("send", "receive")), "payload_bytes": grad.bytes}
-    return out
+    return _fuse_backward_attention(fwd, out)
 
 
 def _backward(b: _Builder, fwd: List[Op]) -> List[Op]:
@@ -2167,9 +2270,18 @@ def _backward(b: _Builder, fwd: List[Op]) -> List[Op]:
     written_weights: set[str] = set()
     written_activations: set[str] = set()
 
+    shared_gradient: Dict[str, str] = {}      # an add's inputs -> the value whose gradient they share
+    running_sum: Dict[str, Tensor] = {}       # that gradient -> the add's first input, which later consumers add to
+    consumers: Dict[str, int] = {}
+    for op in fwd:
+        # an operation that rewrites its input in place (a bias) is a step of producing it, not a consumer
+        rewritten = {a.tensor.name for a in op.accesses if a.write_bytes > 0}
+        for name in {a.tensor.name for a in op.accesses if a.read_bytes > 0} - rewritten:
+            consumers[name] = consumers.get(name, 0) + 1
+
     def gtensor(t: Tensor) -> Tensor:
-        """Gradient of an activation. Distinct live forward values have distinct gradients."""
-        return b.tensor(f"grad.{t.name}", "activation", t.bytes, t.fmt, shared=False,
+        """Gradient of an activation. Distinct live forward values have distinct gradients, except an add's inputs."""
+        return b.tensor(f"grad.{shared_gradient.get(t.name, t.name)}", "activation", t.bytes, t.fmt, shared=False,
                         transient=t.transient)
 
     def wgrad(t: Tensor) -> Tensor:
@@ -2193,8 +2305,17 @@ def _backward(b: _Builder, fwd: List[Op]) -> List[Op]:
                     partial = b.tensor(f"partial.{op.name}.{t.name}", "activation", t.bytes, t.fmt, shared=False)
                     accesses.append(Access(partial, write_bytes=a.write_bytes))
                     count = a.write_bytes / _fb(t.fmt)
+                    total = (Access(t, a.write_bytes, a.write_bytes),)
+                    if t.name in running_sum:
+                        # The gradient also belongs to the add's other input, so the sum is a new tensor.
+                        value = running_sum.pop(t.name)
+                        del shared_gradient[value.name]
+                        new = gtensor(value)
+                        written_activations.add(new.name)
+                        total = (Access(t, read_bytes=a.write_bytes), Access(new, write_bytes=a.write_bytes))
+                        t = new
                     adds.append(Op(f"{op.name}.accumulate.{t.name}", "vector", "train_bwd", count, t.fmt,
-                                   (Access(partial, read_bytes=a.write_bytes), Access(t, a.write_bytes, a.write_bytes)),
+                                   (Access(partial, read_bytes=a.write_bytes), *total),
                                    m=1, n=_dim(count), vector_ops=_v(add=count), layer=op.layer))
                     continue
                 written_activations.add(t.name)
@@ -2203,6 +2324,7 @@ def _backward(b: _Builder, fwd: List[Op]) -> List[Op]:
         out.extend(adds)
 
     mb = c.mb
+    replays, replayed = _attention_replays(b, fwd)
     for op in reversed(fwd):
         if op.name.endswith(".ple.hash"):
             continue
@@ -2210,7 +2332,7 @@ def _backward(b: _Builder, fwd: List[Op]) -> List[Op]:
         grp = f"{op.fusion_group}.bwd" if op.fusion_group else None
         reads = [a for a in op.accesses if a.read_bytes > 0]
         writes = [a for a in op.accesses if a.write_bytes > 0]
-        for replay in b.attention_replay.get(op.name, ()):
+        for replay in b.attention_replay.get(op.name, replays.get(op.name, ())):
             out.append(replace(replay, name=f"{replay.name}.recompute", phase="train_bwd", fusion_group=grp,
                                fusion_kind=None))
         for a in writes:
@@ -2250,7 +2372,7 @@ def _backward(b: _Builder, fwd: List[Op]) -> List[Op]:
                     out.append(nop)
                     b.collectives[nop.name] = {"axis": "tp", "group_size": c.tp, "payload_bytes": pay}
             else:
-                if op.name in b.recompute:
+                if op.name in b.recompute and op.name not in replayed:
                     out.append(Op(name=f"{op.name}.recompute", kind="matmul", flops=op.flops, m=op.m, n=op.n,
                                   k=op.k, count=op.count, accesses=op.accesses, fusion_group=grp, **base))
                 for i, a in enumerate(aacc[:2] or [None]):  # type: ignore[list-item]
@@ -2262,6 +2384,10 @@ def _backward(b: _Builder, fwd: List[Op]) -> List[Op]:
                                            m=op.m if i == 0 else op.k, n=op.k if i == 0 else op.n,
                                            k=op.n if i == 0 else op.m, count=op.count, accesses=tuple(acc),
                                            fusion_group=grp, **base))
+                if op.name in b.second_gradients:
+                    m2, n2, k2, flops = b.second_gradients[op.name]
+                    out.append(Op(name=f"{op.name}.bwd_d1", kind="matmul", flops=flops, m=m2, n=n2, k=k2, count=op.count,
+                                  accesses=tuple(Access(t, read_bytes=rb) for t, rb in dY), fusion_group=grp, **base))
         elif op.kind == "vector":
             if op.name in b.projection_biases:
                 bias, signal = reads
@@ -2314,6 +2440,16 @@ def _backward(b: _Builder, fwd: List[Op]) -> List[Op]:
                 continue
             acc = [Access(gtensor(a.tensor), read_bytes=a.write_bytes) for a in writes if a.tensor.cls == "activation"]
             linear = op.name in b.linear_vectors
+            if (op.name in b.residual_adds and len(writes) == 1 and len(reads) == 2
+                    and consumers[reads[1].tensor.name] == 1
+                    and all(a.tensor.bytes == writes[0].tensor.bytes and a.tensor.fmt == writes[0].tensor.fmt for a in reads)):
+                # d(x + y) hands the same gradient to x and to y: autograd passes the tensor on and runs no kernel.
+                gradient = gtensor(writes[0].tensor)
+                for a in reads:
+                    shared_gradient[a.tensor.name] = gradient.name.removeprefix("grad.")
+                running_sum[gradient.name] = reads[0].tensor
+                written_activations.add(gradient.name)
+                continue
             factors = b.rotary_factors.get(op.name)
             if not linear:
                 acc += [Access(a.tensor, read_bytes=a.read_bytes) for a in reads if a.tensor.cls == "activation"]
@@ -2374,7 +2510,7 @@ def _backward(b: _Builder, fwd: List[Op]) -> List[Op]:
                      collective_bytes=op.collective_bytes, **base)
             out.append(nop)
             b.collectives[nop.name] = dict(info)
-    return out
+    return _fuse_backward_attention(fwd, out)
 
 
 # ---- optimizer -----------------------------------------------------------------------
@@ -2563,6 +2699,10 @@ def build_workload(cfg: ModelConfig, scenario: Scenario, options: Optional[Build
     validate_sampling(opt, scenario.parallelism.tp)
     if pp_stage is None:
         pp_stage = opt.pp_stage
+    if opt.gdn_qk_l2norm not in ("in_kernel", "separate_pass"):
+        raise ValueError("BuildOptions.gdn_qk_l2norm must be in_kernel or separate_pass")
+    if opt.fp32_matmul_lowering not in ("dtype", "legacy_resplit"):
+        raise ValueError("BuildOptions.fp32_matmul_lowering must be dtype or legacy_resplit")
     if opt.attention_impl not in ("skip_masked", "dense_masked"):
         raise ValueError(f"attention_impl must be 'skip_masked' or 'dense_masked', got {opt.attention_impl!r}")
     if opt.prefill_logits not in ("last", "all"):

@@ -1,0 +1,2161 @@
+{
+ "technologies": {
+  "organic_c4": {
+   "bump_pitch": [
+    {
+     "title": "Accelerating Innovation Through A Standard Chiplet Interface: The Advanced Interface Bus (AIB)",
+     "authors": [
+      "David Kehlet"
+     ],
+     "venue": "Intel white paper",
+     "year": 2018,
+     "url": "https://www.intel.com/content/dam/www/public/us/en/documents/white-papers/accelerating-innovation-through-aib-whitepaper.pdf",
+     "value": [
+      130,
+      150
+     ],
+     "unit": "um",
+     "quote": "High-density packaging technologies typically support microbumps at 55-micron spacing, compared to standard flip-chip packaging that uses bumps spaced 130 or 150 microns apart.",
+     "where": "Section 'The AIB Objective' text (PDF)",
+     "notes": "standard flip-chip C4 pitch"
+    },
+    {
+     "title": "Introducing the UCIe 2.0 Specification: Supporting 3D Packaging and Manageability System Architecture (webinar slides)",
+     "authors": [
+      "Debendra Das Sharma"
+     ],
+     "venue": "UCIe Consortium webinar",
+     "year": 2024,
+     "url": "https://www.uciexpress.org/_files/ugd/0c1418_dc86d84bd42446dcb864480002db8f05.pdf",
+     "value": [
+      100,
+      130
+     ],
+     "unit": "um",
+     "quote": "Bump Pitch (µm) 100 – 130 25 – 55 < 10 (optimized)",
+     "where": "Slide 'Key Metrics: Expanding Industry Leading KPIs to UCIe-3D' (table row; columns UCIe-S, UCIe-A, UCIe-3D)",
+     "notes": "UCIe-S = standard package"
+    },
+    {
+     "title": "High-performance, power-efficient three-dimensional system-in-package designs with universal chiplet interconnect express",
+     "authors": [
+      "Debendra Das Sharma",
+      "Gerald Pasdast",
+      "Sathya Tiagaraj",
+      "Kemal Aygun"
+     ],
+     "venue": "Nature Electronics 7, 244-254",
+     "year": 2024,
+     "url": "https://www.nature.com/articles/s41928-024-01126-y",
+     "value": [
+      90,
+      110
+     ],
+     "unit": "um",
+     "quote": "Future three-dimensional (3D) packaging architectures are expected to scale bump pitches lower than the historical minimum values of around 90–110 µm for organic packages",
+     "where": "Introduction",
+     "notes": "organic package historical minimum bump pitch"
+    },
+    {
+     "title": "InFO (Integrated Fan-Out) Wafer Level Packaging (TSMC page)",
+     "authors": [
+      "TSMC"
+     ],
+     "venue": "TSMC web page",
+     "year": 2026,
+     "url": "https://www.tsmc.com/english/dedicatedFoundry/technology/InFO",
+     "value": 130,
+     "unit": "um",
+     "quote": "It enables hybrid pad pitches on SoC with minimum 40µm I/O pitch, minimum 130µm C4 Cu bump pitch and > 2X reticle size InFO on >65 x 65mm substrates.",
+     "where": "InFO_oS paragraph",
+     "notes": "minimum C4 Cu bump pitch on InFO_oS organic substrate; Fetched via web_search tool result text (direct fetch blocked/unavailable). | CAVEAT: quote text came from the web_search tool's page text (or a PDF whose glyphs/line breaks differ from my local extraction); not machine-matched to a saved local copy."
+    },
+    {
+     "title": "FCBGA Technology (package substrate brochure)",
+     "authors": [
+      "Kyocera"
+     ],
+     "venue": "Kyocera brochure",
+     "year": 2024,
+     "url": "https://sweden.kyocera.com/uploads/eu/DB_SC_FCBGA_organic_substrates_A4_2024_web.pdf",
+     "value": [
+      110,
+      130
+     ],
+     "unit": "um",
+     "quote": "Bump pitch / SRO | | | | | | Ayabe | | 130/60 µm | | | Volume | | 130/70 µm | | 110/55 µm |",
+     "where": "Technology roadmap table (flattened table text; pitch/SRO pairs 130/70 -> 130/60 -> 110/55 um for 2023-2026 volume/sample)",
+     "notes": "Kyocera FCBGA roadmap; table text is flattened so year/plant column assignment is approximate | CAVEAT: quote text came from the web_search tool's page text (or a PDF whose glyphs/line breaks differ from my local extraction); not machine-matched to a saved local copy."
+    }
+   ],
+   "io_density": [
+    {
+     "title": "Introducing the UCIe 2.0 Specification: Supporting 3D Packaging and Manageability System Architecture (webinar slides)",
+     "authors": [
+      "Debendra Das Sharma"
+     ],
+     "venue": "UCIe Consortium webinar",
+     "year": 2024,
+     "url": "https://www.uciexpress.org/_files/ugd/0c1418_dc86d84bd42446dcb864480002db8f05.pdf",
+     "value": [
+      28,
+      224
+     ],
+     "unit": "GB/s/mm",
+     "quote": "BW Shoreline (GB/s/mm) 28 – 224 165 – 1317 N/A (vertical)",
+     "where": "Slide 'Key Metrics...' (table row)",
+     "notes": "UCIe-S shoreline density target, 100-130 um bump pitch, 4-32 GT/s, x16 module"
+    },
+    {
+     "title": "Introducing the UCIe 2.0 Specification: Supporting 3D Packaging and Manageability System Architecture (webinar slides)",
+     "authors": [
+      "Debendra Das Sharma"
+     ],
+     "venue": "UCIe Consortium webinar",
+     "year": 2024,
+     "url": "https://www.uciexpress.org/_files/ugd/0c1418_dc86d84bd42446dcb864480002db8f05.pdf",
+     "value": [
+      22,
+      125
+     ],
+     "unit": "GB/s/mm^2",
+     "quote": "BW Density (GB/s/mm2) 22 – 125 188 – 1350 4,000 – 300,000",
+     "where": "Slide 'Key Metrics...' (table row)",
+     "notes": "UCIe-S areal density target"
+    },
+    {
+     "title": "On-Package Memory with Universal Chiplet Interconnect Express (UCIe): A Low Power, High Bandwidth, Low Latency and Low Cost Approach",
+     "authors": [
+      "Debendra Das Sharma",
+      "Swadesh Choudhary",
+      "Peter Onufryk",
+      "Rob Pelt"
+     ],
+     "venue": "arXiv 2510.06513",
+     "year": 2025,
+     "url": "https://arxiv.org/abs/2510.06513",
+     "value": [
+      224,
+      145.44
+     ],
+     "unit": "GB/s/mm ; GB/s/mm^2",
+     "quote": "A doubly stacked UCIe-S at 32G has a b/w = 2 directions x 32 data lanes x 32 GT/s = 256 GB/s, bandwidth density is 224 GB/s/mm (linear) and 145.44 GB/s/mm2 at 110 um bump-pitch.",
+     "where": "Section on bandwidth density calculation",
+     "notes": "value = [linear, areal]"
+    },
+    {
+     "title": "A 0.29 pJ/b 5.27 Tb/s/mm UCIe Advanced Package Link With 2.5-D CoWoS Interposer and a 0.52 pJ/b 0.448 Tb/s/mm UCIe Standard Package Link With Organic Substrate in 3 nm FinFET",
+     "authors": [
+      "Didem Turker Melek",
+      "James Vandersand",
+      "R. Navin Kumar",
+      "Pyare Sarkar"
+     ],
+     "venue": "IEEE JSSC",
+     "year": 2026,
+     "url": "https://doi.org/10.1109/jssc.2026.3651425",
+     "value": 0.448,
+     "unit": "Tb/s/mm",
+     "quote": "The UCIe-SP link performance was measured for 5, 15, and 25 mm channel lengths, and yields a 0.448Tb/s/mm beachfront bandwidth density while only consuming 0.52 pJ/bit.",
+     "where": "Abstract via OpenAlex",
+     "notes": "measured, 3 nm, up to 16 Gb/s/pin, 16 TX+16 RX lanes"
+    }
+   ],
+   "wire_line_space_layers": [
+    {
+     "title": "FCBGA Technology (package substrate brochure)",
+     "authors": [
+      "Kyocera"
+     ],
+     "venue": "Kyocera brochure",
+     "year": 2024,
+     "url": "https://sweden.kyocera.com/uploads/eu/DB_SC_FCBGA_organic_substrates_A4_2024_web.pdf",
+     "value": "9/12",
+     "unit": "um (line/space)",
+     "quote": "Fine pattern L/S=9 μm/12 μm",
+     "where": "Features list, page 1",
+     "notes": "conventional FCBGA volume build-up"
+    },
+    {
+     "title": "FCBGA Technology (package substrate brochure)",
+     "authors": [
+      "Kyocera"
+     ],
+     "venue": "Kyocera brochure",
+     "year": 2024,
+     "url": "https://sweden.kyocera.com/uploads/eu/DB_SC_FCBGA_organic_substrates_A4_2024_web.pdf",
+     "value": "10L/side",
+     "unit": "layers",
+     "quote": "Large body and high layer count (90 mm SQ, 10L/side build-up)",
+     "where": "Features list, page 1",
+     "notes": "build-up layers per side"
+    },
+    {
+     "title": "Materials, Processes, and Performance of High-Wiring Density Buildup Substrate With Ultralow-Coefficient of Thermal Expansion",
+     "authors": [
+      "Kimihiro Yamanaka"
+     ],
+     "venue": "IEEE Trans. Components and Packaging Technologies",
+     "year": 2009,
+     "url": "https://doi.org/10.1109/tcapt.2009.2033666",
+     "value": "8/8",
+     "unit": "um (line/space)",
+     "quote": "The advanced substrate features a low-coefficient of thermal expansion (CTE) of 3 ppm°C, a fine pattern of 8 μm in line width and spacing, micro-vias of 25 μm in diameter, and plated through-holes of 100 μm in pitch.",
+     "where": "Abstract via OpenAlex",
+     "notes": "2009 advanced build-up substrate"
+    }
+   ],
+   "max_size": [
+    {
+     "title": "FCBGA Technology (package substrate brochure)",
+     "authors": [
+      "Kyocera"
+     ],
+     "venue": "Kyocera brochure",
+     "year": 2024,
+     "url": "https://sweden.kyocera.com/uploads/eu/DB_SC_FCBGA_organic_substrates_A4_2024_web.pdf",
+     "value": 90,
+     "unit": "mm square body",
+     "quote": "Large body and high layer count (90 mm SQ, 10L/side build-up)",
+     "where": "Features list, page 1",
+     "notes": "roadmap table in same brochure lists samples up to 130 x 130 mm by 2026"
+    }
+   ],
+   "energy_pj_per_bit": [
+    {
+     "title": "A 0.29 pJ/b 5.27 Tb/s/mm UCIe Advanced Package Link With 2.5-D CoWoS Interposer and a 0.52 pJ/b 0.448 Tb/s/mm UCIe Standard Package Link With Organic Substrate in 3 nm FinFET",
+     "authors": [
+      "Didem Turker Melek",
+      "James Vandersand",
+      "R. Navin Kumar",
+      "Pyare Sarkar"
+     ],
+     "venue": "IEEE JSSC",
+     "year": 2026,
+     "url": "https://doi.org/10.1109/jssc.2026.3651425",
+     "value": 0.52,
+     "unit": "pJ/bit",
+     "quote": "The UCIe-SP link performance was measured for 5, 15, and 25 mm channel lengths, and yields a 0.448Tb/s/mm beachfront bandwidth density while only consuming 0.52 pJ/bit.",
+     "where": "Abstract via OpenAlex",
+     "notes": "3 nm FinFET, UCIe standard package on organic substrate, 4-16 Gb/s/pin, 5-25 mm channel"
+    },
+    {
+     "title": "Introducing the UCIe 2.0 Specification: Supporting 3D Packaging and Manageability System Architecture (webinar slides)",
+     "authors": [
+      "Debendra Das Sharma"
+     ],
+     "venue": "UCIe Consortium webinar",
+     "year": 2024,
+     "url": "https://www.uciexpress.org/_files/ugd/0c1418_dc86d84bd42446dcb864480002db8f05.pdf",
+     "value": 0.5,
+     "unit": "pJ/b",
+     "quote": "Power Efficiency Target 0.5 0.25 <0.05 at 9µm -> Conservatively estimated at 9µm pitch (pJ/b) 0.01 at 1 µm <0.02 for 3µm pitch",
+     "where": "Slide 'Key Metrics...' (table row)",
+     "notes": "UCIe-S spec target"
+    }
+   ],
+   "latency": [
+    {
+     "title": "A 0.29 pJ/b 5.27 Tb/s/mm UCIe Advanced Package Link With 2.5-D CoWoS Interposer and a 0.52 pJ/b 0.448 Tb/s/mm UCIe Standard Package Link With Organic Substrate in 3 nm FinFET",
+     "authors": [
+      "Didem Turker Melek",
+      "James Vandersand",
+      "R. Navin Kumar",
+      "Pyare Sarkar"
+     ],
+     "venue": "IEEE JSSC",
+     "year": 2026,
+     "url": "https://doi.org/10.1109/jssc.2026.3651425",
+     "value": 4.0,
+     "unit": "ns",
+     "quote": "Measured FDI-to-FDI latency is 4.0 ns.",
+     "where": "Abstract via OpenAlex",
+     "notes": "UCIe-SP, organic substrate, 3 nm"
+    },
+    {
+     "title": "A Deep Dive Into UCIe-3D (webinar slides)",
+     "authors": [
+      "Zuoguo (Joe) Wu"
+     ],
+     "venue": "UCIe Consortium webinar",
+     "year": 2024,
+     "url": "https://www.uciexpress.org/_files/ugd/0c1418_0c0512d5ceb342ab9499f4fbfd25feb0.pdf",
+     "value": "<=2",
+     "unit": "ns",
+     "quote": "Low Datapath Latency: 12 UI up to 16Gb/s, 16 UI 24-32Gb/s. • @16Gb/s ≤ 2ns when including adapter",
+     "where": "Slide 'UCIe 2D/2.5D PHY Recap'",
+     "notes": "applies to UCIe 2D and 2.5D"
+    }
+   ],
+   "cost": [
+    {
+     "title": "Universal Chiplet Interconnect Express (UCIe): Building an open chiplet ecosystem (white paper)",
+     "authors": [
+      "Debendra Das Sharma"
+     ],
+     "venue": "UCIe Consortium white paper",
+     "year": 2022,
+     "url": "https://www.uciexpress.org/_files/ugd/0c1418_c5970a68ab214ffc97fab16d11581449.pdf",
+     "value": "qualitative",
+     "unit": "",
+     "quote": "The standard package (2D) is used for cost-effective performance. The advanced packaging is used for power-efficient performance.",
+     "where": "Section on UCIe 1.0 packaging",
+     "notes": "no number"
+    }
+   ]
+  },
+  "si_interposer": {
+   "bump_pitch": [
+    {
+     "title": "Introducing the UCIe 2.0 Specification: Supporting 3D Packaging and Manageability System Architecture (webinar slides)",
+     "authors": [
+      "Debendra Das Sharma"
+     ],
+     "venue": "UCIe Consortium webinar",
+     "year": 2024,
+     "url": "https://www.uciexpress.org/_files/ugd/0c1418_dc86d84bd42446dcb864480002db8f05.pdf",
+     "value": [
+      25,
+      55
+     ],
+     "unit": "um",
+     "quote": "Bump Pitch (µm) 100 – 130 25 – 55 < 10 (optimized)",
+     "where": "Slide 'Key Metrics...' (UCIe-A column)",
+     "notes": "UCIe-A = advanced package (interposer / bridge / fan-out)"
+    },
+    {
+     "title": "HBM fine pitch micro pillar grid array probing evaluation",
+     "authors": [
+      "Raffaele Vallauri",
+      "Daniele Perego",
+      "Marco Prea",
+      "Jaehong Kim",
+      "Jinyeong Yun"
+     ],
+     "venue": "IEEE Southwest Test Workshop",
+     "year": 2017,
+     "url": "https://www.swtest.org/swtw_library/2017proc/PDF/S03_01_Vallauri_SWTW2017.pdf",
+     "value": 55,
+     "unit": "um",
+     "quote": "This state of the art 3D-stacked DRAM uses TSV technology and has grid array of 4942 microbumps at 55um pitch as its signal terminal.",
+     "where": "Slide 'HBM2 product description'",
+     "notes": "Samsung HBM2 microbump array (to interposer)"
+    },
+    {
+     "title": "Foveros Direct 3D Technology Brief",
+     "authors": [
+      "Intel Foundry"
+     ],
+     "venue": "Intel technology brief",
+     "year": 2025,
+     "url": "https://www.intel.com/content/dam/www/central-libraries/us/en/documents/2025-11/foveros-direct-3d-tech-brief.pdf",
+     "value": 36,
+     "unit": "um",
+     "quote": "Foveros (S/R) 2.5D: Side-by-side die placement with 36 µm microbump interconnects, utilizing silicon interposers or redistribution layer (RDL) technology for horizontal integration.",
+     "where": "Portfolio bullet list near end of brief",
+     "notes": "Intel Foveros-S (silicon interposer) / Foveros-R"
+    }
+   ],
+   "io_density": [
+    {
+     "title": "Introducing the UCIe 2.0 Specification: Supporting 3D Packaging and Manageability System Architecture (webinar slides)",
+     "authors": [
+      "Debendra Das Sharma"
+     ],
+     "venue": "UCIe Consortium webinar",
+     "year": 2024,
+     "url": "https://www.uciexpress.org/_files/ugd/0c1418_dc86d84bd42446dcb864480002db8f05.pdf",
+     "value": [
+      165,
+      1317
+     ],
+     "unit": "GB/s/mm",
+     "quote": "BW Shoreline (GB/s/mm) 28 – 224 165 – 1317 N/A (vertical)",
+     "where": "Slide 'Key Metrics...' (UCIe-A column)",
+     "notes": "advanced package 25-55 um, 4-32 GT/s, x64 module"
+    },
+    {
+     "title": "Introducing the UCIe 2.0 Specification: Supporting 3D Packaging and Manageability System Architecture (webinar slides)",
+     "authors": [
+      "Debendra Das Sharma"
+     ],
+     "venue": "UCIe Consortium webinar",
+     "year": 2024,
+     "url": "https://www.uciexpress.org/_files/ugd/0c1418_dc86d84bd42446dcb864480002db8f05.pdf",
+     "value": [
+      188,
+      1350
+     ],
+     "unit": "GB/s/mm^2",
+     "quote": "BW Density (GB/s/mm2) 22 – 125 188 – 1350 4,000 – 300,000",
+     "where": "Slide 'Key Metrics...' (UCIe-A column)",
+     "notes": ""
+    },
+    {
+     "title": "A 0.29 pJ/b 5.27 Tb/s/mm UCIe Advanced Package Link With 2.5-D CoWoS Interposer and a 0.52 pJ/b 0.448 Tb/s/mm UCIe Standard Package Link With Organic Substrate in 3 nm FinFET",
+     "authors": [
+      "Didem Turker Melek",
+      "James Vandersand",
+      "R. Navin Kumar",
+      "Pyare Sarkar"
+     ],
+     "venue": "IEEE JSSC",
+     "year": 2026,
+     "url": "https://doi.org/10.1109/jssc.2026.3651425",
+     "value": 5.27,
+     "unit": "Tb/s/mm",
+     "quote": "The measurements of the UCIe-AP link were obtained with 8.192Tb/s data traffic on eight links to demonstrate performance in a noisy environment with crosstalk and exhibit 0.29 pJ/bit power efficiency with 5.27Tb/s/mm bandwidth density and 3.5 ns measured FDI-to-FDI latency.",
+     "where": "Abstract via OpenAlex",
+     "notes": "measured on CoWoS interposer, 3 nm, 16 Gb/s/pin, 64 TX+64 RX lanes"
+    },
+    {
+     "title": "On-Package Memory with Universal Chiplet Interconnect Express (UCIe): A Low Power, High Bandwidth, Low Latency and Low Cost Approach",
+     "authors": [
+      "Debendra Das Sharma",
+      "Swadesh Choudhary",
+      "Peter Onufryk",
+      "Rob Pelt"
+     ],
+     "venue": "arXiv 2510.06513",
+     "year": 2025,
+     "url": "https://arxiv.org/abs/2510.06513",
+     "value": [
+      658.44,
+      416.27
+     ],
+     "unit": "GB/s/mm ; GB/s/mm^2",
+     "quote": "UCIe-A delivers 512 GB/s bandwidth for 64 data lanes; at 55um bump-pitch, the bandwidth density is 658.44 GB/s/mm and 416.27 GB/s/mm2.",
+     "where": "Section on bandwidth density calculation",
+     "notes": "computed, 55 um pitch, 32 GT/s"
+    }
+   ],
+   "wire_line_space_layers": [
+    {
+     "title": "Wafer Level System Integration of the Fifth Generation CoWoS-S with High Performance Si Interposer at 2500 mm2",
+     "authors": [
+      "P. K. Huang",
+      "Chin-Wei Lu",
+      "W. H. Wei",
+      "Christine Chiu",
+      "K. C. Ting",
+      "Clark Hu"
+     ],
+     "venue": "IEEE ECTC",
+     "year": 2021,
+     "url": "https://doi.org/10.1109/ectc32696.2021.00028",
+     "value": "5",
+     "unit": "metal layers",
+     "quote": "These include an integrated deep trench capacitor (iCap) for enhanced power integrity, 5 layers of sub-micron Cu interconnect with reduced sheet resistance to satisfy high speed die to die interconnect, new TSV structure interposer for both return and insertion loss reduction, and a higher thermal conductivity thermal interface material (TIM) to achieve a lower thermal resistance.",
+     "where": "Abstract via OpenAlex",
+     "notes": "CoWoS-S5; line width described only as 'sub-micron Cu interconnect'"
+    },
+    {
+     "title": "CoWoS Architecture Evolution for Next Generation HPC on 2.5D System in Package",
+     "authors": [
+      "Yuchen Hu",
+      "Yu-Min Liang",
+      "Hsieh-Pin Hu",
+      "Chia-Yen Tan"
+     ],
+     "venue": "IEEE ECTC",
+     "year": 2023,
+     "url": "https://doi.org/10.1109/ectc51909.2023.00174",
+     "value": "sub-micron",
+     "unit": "",
+     "quote": "The LSI chiplet inherits all the attractive features of Si interposer by retaining sub-micron Cu interconnects, through silicon vias (TSV), and embedded deep trench capacitor (eDTC) to ensure good system performance, while avoids the issues associated with one large Si interposer, such as yield loss.",
+     "where": "Abstract via OpenAlex",
+     "notes": "numeric L/S not in abstract"
+    }
+   ],
+   "max_size": [
+    {
+     "title": "CoWoS (TSMC 3DFabric page)",
+     "authors": [
+      "TSMC"
+     ],
+     "venue": "TSMC web page",
+     "year": 2026,
+     "url": "https://3dfabric.tsmc.com/english/dedicatedFoundry/technology/cowos.htm",
+     "value": 2700,
+     "unit": "mm^2",
+     "quote": "CoWoS®-S can accommodate an interposer up to 3.3X-reticle size (or ~2700mm2). CoWoS®-L or CoWoS®-R are recommended for larger than 3.3X-reticle interposer sizes.",
+     "where": "Intro paragraph",
+     "notes": "Fetched via web_search tool result text (direct fetch blocked/unavailable). 3.3x reticle | CAVEAT: quote text came from the web_search tool's page text (or a PDF whose glyphs/line breaks differ from my local extraction); not machine-matched to a saved local copy."
+    },
+    {
+     "title": "Wafer Level System Integration of the Fifth Generation CoWoS-S with High Performance Si Interposer at 2500 mm2",
+     "authors": [
+      "P. K. Huang",
+      "Chin-Wei Lu",
+      "W. H. Wei",
+      "Christine Chiu",
+      "K. C. Ting",
+      "Clark Hu"
+     ],
+     "venue": "IEEE ECTC",
+     "year": 2021,
+     "url": "https://doi.org/10.1109/ectc32696.2021.00028",
+     "value": 2500,
+     "unit": "mm^2",
+     "quote": "In this paper, we report the new 5thgeneration CoWoS-S (CoWoS-S5) based on a Si interposer as large as three full reticle size (~2500 mm2) by a novel 2-way lithography stitching approach.",
+     "where": "Abstract via OpenAlex",
+     "notes": "3x reticle by 2-way stitching"
+    },
+    {
+     "title": "Wafer Level System Integration of the Fifth Generation CoWoS-S with High Performance Si Interposer at 2500 mm2",
+     "authors": [
+      "P. K. Huang",
+      "Chin-Wei Lu",
+      "W. H. Wei",
+      "Christine Chiu",
+      "K. C. Ting",
+      "Clark Hu"
+     ],
+     "venue": "IEEE ECTC",
+     "year": 2021,
+     "url": "https://doi.org/10.1109/ectc32696.2021.00028",
+     "value": [
+      830,
+      1700
+     ],
+     "unit": "mm^2",
+     "quote": "The interposer size increases steadily over the past few years, from one full reticle size (~830 mm2) to two reticle size (~1700 mm2).",
+     "where": "Abstract via OpenAlex",
+     "notes": "earlier generations: 1x and 2x reticle"
+    },
+    {
+     "title": "CoWoS Architecture Evolution for Next Generation HPC on 2.5D System in Package",
+     "authors": [
+      "Yuchen Hu",
+      "Yu-Min Liang",
+      "Hsieh-Pin Hu",
+      "Chia-Yen Tan"
+     ],
+     "venue": "IEEE ECTC",
+     "year": 2023,
+     "url": "https://doi.org/10.1109/ectc51909.2023.00174",
+     "value": 2500,
+     "unit": "mm^2",
+     "quote": "CoWoS-S based on Si interposer has been developed up to an interposer area of 2500 mm2by four-mask stitching.",
+     "where": "Abstract via OpenAlex",
+     "notes": "four-mask stitching"
+    }
+   ],
+   "energy_pj_per_bit": [
+    {
+     "title": "A 0.29 pJ/b 5.27 Tb/s/mm UCIe Advanced Package Link With 2.5-D CoWoS Interposer and a 0.52 pJ/b 0.448 Tb/s/mm UCIe Standard Package Link With Organic Substrate in 3 nm FinFET",
+     "authors": [
+      "Didem Turker Melek",
+      "James Vandersand",
+      "R. Navin Kumar",
+      "Pyare Sarkar"
+     ],
+     "venue": "IEEE JSSC",
+     "year": 2026,
+     "url": "https://doi.org/10.1109/jssc.2026.3651425",
+     "value": 0.29,
+     "unit": "pJ/bit",
+     "quote": "The measurements of the UCIe-AP link were obtained with 8.192Tb/s data traffic on eight links to demonstrate performance in a noisy environment with crosstalk and exhibit 0.29 pJ/bit power efficiency with 5.27Tb/s/mm bandwidth density and 3.5 ns measured FDI-to-FDI latency.",
+     "where": "Abstract via OpenAlex",
+     "notes": "3 nm FinFET, 16 Gb/s/pin, CoWoS interposer"
+    },
+    {
+     "title": "Introducing the UCIe 2.0 Specification: Supporting 3D Packaging and Manageability System Architecture (webinar slides)",
+     "authors": [
+      "Debendra Das Sharma"
+     ],
+     "venue": "UCIe Consortium webinar",
+     "year": 2024,
+     "url": "https://www.uciexpress.org/_files/ugd/0c1418_dc86d84bd42446dcb864480002db8f05.pdf",
+     "value": 0.25,
+     "unit": "pJ/b",
+     "quote": "Power Efficiency Target 0.5 0.25 <0.05 at 9µm -> Conservatively estimated at 9µm pitch (pJ/b) 0.01 at 1 µm <0.02 for 3µm pitch",
+     "where": "Slide 'Key Metrics...' (UCIe-A column)",
+     "notes": "spec target"
+    },
+    {
+     "title": "Advanced Packaging and Heterogeneous Integration to Reboot Computing",
+     "authors": [
+      "Saptadeep Pal",
+      "Subramanian S. Iyer",
+      "Puneet Gupta"
+     ],
+     "venue": "UCLA CHIPS (conference paper)",
+     "year": 2017,
+     "url": "https://nanocad.ee.ucla.edu/wp-content/papercite-data/pdf/ip17.pdf",
+     "value": ">5",
+     "unit": "pJ/bit",
+     "quote": "Our simulation analysis shows that <0.3 pJ/bit can be achieved on SiIF versus >5 pJ/bit and >10 pJ/bit required for interposer links and PCB links respectively [17].",
+     "where": "Section II-A text",
+     "notes": "older simulation claim by UCLA CHIPS group, not a measurement"
+    }
+   ],
+   "latency": [
+    {
+     "title": "A 0.29 pJ/b 5.27 Tb/s/mm UCIe Advanced Package Link With 2.5-D CoWoS Interposer and a 0.52 pJ/b 0.448 Tb/s/mm UCIe Standard Package Link With Organic Substrate in 3 nm FinFET",
+     "authors": [
+      "Didem Turker Melek",
+      "James Vandersand",
+      "R. Navin Kumar",
+      "Pyare Sarkar"
+     ],
+     "venue": "IEEE JSSC",
+     "year": 2026,
+     "url": "https://doi.org/10.1109/jssc.2026.3651425",
+     "value": 3.5,
+     "unit": "ns",
+     "quote": "exhibit 0.29 pJ/bit power efficiency with 5.27Tb/s/mm bandwidth density and 3.5 ns measured FDI-to-FDI latency.",
+     "where": "Abstract via OpenAlex",
+     "notes": "UCIe-AP on CoWoS interposer, includes digital stack from FDI to FDI"
+    }
+   ],
+   "thermal": [
+    {
+     "title": "Wafer Level System Integration of the Fifth Generation CoWoS-S with High Performance Si Interposer at 2500 mm2",
+     "authors": [
+      "P. K. Huang",
+      "Chin-Wei Lu",
+      "W. H. Wei",
+      "Christine Chiu",
+      "K. C. Ting",
+      "Clark Hu"
+     ],
+     "venue": "IEEE ECTC",
+     "year": 2021,
+     "url": "https://doi.org/10.1109/ectc32696.2021.00028",
+     "value": "TIM improvement (no thickness)",
+     "unit": "",
+     "quote": "These include an integrated deep trench capacitor (iCap) for enhanced power integrity, 5 layers of sub-micron Cu interconnect with reduced sheet resistance to satisfy high speed die to die interconnect, new TSV structure interposer for both return and insertion loss reduction, and a higher thermal conductivity thermal interface material (TIM) to achieve a lower thermal resistance.",
+     "where": "Abstract via OpenAlex",
+     "notes": "no interposer thickness / TIM k value in abstract"
+    }
+   ],
+   "power_delivery": [
+    {
+     "title": "Wafer Level System Integration of the Fifth Generation CoWoS-S with High Performance Si Interposer at 2500 mm2",
+     "authors": [
+      "P. K. Huang",
+      "Chin-Wei Lu",
+      "W. H. Wei",
+      "Christine Chiu",
+      "K. C. Ting",
+      "Clark Hu"
+     ],
+     "venue": "IEEE ECTC",
+     "year": 2021,
+     "url": "https://doi.org/10.1109/ectc32696.2021.00028",
+     "value": "iCap + new TSV structure",
+     "unit": "",
+     "quote": "These include an integrated deep trench capacitor (iCap) for enhanced power integrity, 5 layers of sub-micron Cu interconnect with reduced sheet resistance to satisfy high speed die to die interconnect, new TSV structure interposer for both return and insertion loss reduction, and a higher thermal conductivity thermal interface material (TIM) to achieve a lower thermal resistance.",
+     "where": "Abstract via OpenAlex",
+     "notes": "qualitative only"
+    }
+   ],
+   "cost": [
+    {
+     "title": "A Comparison of Low Cost Interposer Technologies",
+     "authors": [
+      "Terry (Teckgyu) Kang",
+      "Abraham Yee"
+     ],
+     "venue": "NVIDIA slides, 2013 IEEE/CPMT Luncheon Meeting",
+     "year": 2013,
+     "url": "https://pcper.com/wp-content/uploads/2016/08/0e66-cpmt1305d.pdf",
+     "value": "qualitative",
+     "unit": "",
+     "quote": "Via etching and filling (69%) processes are major cost factor TSV formation is the most expensive cost for interposer fabrication Thinner interposer reduces process cost",
+     "where": "Slide 'Si Interposer Process Cost Analysis' (source cited on slide: IME)",
+     "notes": "69% = share of TSV process cost from via etch+fill (2013 slide)"
+    },
+    {
+     "title": "A Deep Dive Into UCIe-3D (webinar slides)",
+     "authors": [
+      "Zuoguo (Joe) Wu"
+     ],
+     "venue": "UCIe Consortium webinar",
+     "year": 2024,
+     "url": "https://www.uciexpress.org/_files/ugd/0c1418_0c0512d5ceb342ab9499f4fbfd25feb0.pdf",
+     "value": "qualitative",
+     "unit": "",
+     "quote": "Best lateral connection KPIs • Relatively higher package cost and constrained package floorplan",
+     "where": "Slide comparing 2D / 2.5D / 3D (text extracted from PDF; bullets under the heading '2.5D Integration (Si bridge, Si Interposer)')",
+     "notes": ""
+    }
+   ]
+  },
+  "rdl_interposer": {
+   "bump_pitch": [
+    {
+     "title": "InFO (Integrated Fan-Out) Wafer Level Packaging (TSMC page)",
+     "authors": [
+      "TSMC"
+     ],
+     "venue": "TSMC web page",
+     "year": 2026,
+     "url": "https://www.tsmc.com/english/dedicatedFoundry/technology/InFO",
+     "value": [
+      40,
+      130
+     ],
+     "unit": "um",
+     "quote": "It enables hybrid pad pitches on SoC with minimum 40µm I/O pitch, minimum 130µm C4 Cu bump pitch and > 2X reticle size InFO on >65 x 65mm substrates.",
+     "where": "InFO_oS paragraph",
+     "notes": "Fetched via web_search tool result text (direct fetch blocked/unavailable). 40 um = fine I/O pitch on SoC side; 130 um = C4 pitch to substrate | CAVEAT: quote text came from the web_search tool's page text (or a PDF whose glyphs/line breaks differ from my local extraction); not machine-matched to a saved local copy."
+    },
+    {
+     "title": "Validation of High Density Fanout Interposer Through Test Vehicles",
+     "authors": [
+      "Cheng Gang Yang",
+      "Haijie Chen",
+      "Corin Ke",
+      "Jincheng Zhang"
+     ],
+     "venue": "Journal of Electronic Packaging",
+     "year": 2025,
+     "url": "https://doi.org/10.1115/1.4072568",
+     "value": 25,
+     "unit": "um",
+     "quote": "The test chips were bonded to the high density fanout interposer with 25um uBump.",
+     "where": "Abstract via OpenAlex",
+     "notes": "fan-out interposer test vehicle (not TSMC)"
+    }
+   ],
+   "wire_line_space_layers": [
+    {
+     "title": "Reliability Performance of Advanced Organic Interposer (CoWoS-R) Packages",
+     "authors": [
+      "Po-Yao Lin",
+      "Ming-Chih Yew",
+      "Shu-Shen Yeh",
+      "S. M. Chen"
+     ],
+     "venue": "IEEE ECTC",
+     "year": 2021,
+     "url": "https://doi.org/10.1109/ectc32696.2021.00125",
+     "value": "2/2",
+     "unit": "um (line/space)",
+     "quote": "Four RDL lines with a minimum line width/spacing of 2/2 μm exhibited excellent robustness, ensuring the long functional lives of highperformance computing products.",
+     "where": "Abstract via OpenAlex",
+     "notes": "CoWoS-R; 'four RDL' layers"
+    },
+    {
+     "title": "InFO_oS (Integrated Fan-Out on Substrate) Technology for Advanced Chiplet Integration",
+     "authors": [
+      "Yung-Ping Chiang",
+      "Shih-Peng Tai",
+      "Wei-Cheng Wu",
+      "John Yeh",
+      "Chuei-Tang Wang",
+      "Douglas C. H. Yu"
+     ],
+     "venue": "IEEE ECTC",
+     "year": 2021,
+     "url": "https://doi.org/10.1109/ectc32696.2021.00033",
+     "value": "2/2",
+     "unit": "um (line/space)",
+     "quote": "we have developed InFO_oS (InFO on Substrate) technology featuring multiple tiers of high density 2/2μm RDL line width/space to integrate multiple advanced node switch chiplets for cost and performance.",
+     "where": "Abstract via OpenAlex",
+     "notes": ""
+    },
+    {
+     "title": "InFO_oS (Integrated Fan-Out on Substrate) Technology for Advanced Chiplet Integration",
+     "authors": [
+      "Yung-Ping Chiang",
+      "Shih-Peng Tai",
+      "Wei-Cheng Wu",
+      "John Yeh",
+      "Chuei-Tang Wang",
+      "Douglas C. H. Yu"
+     ],
+     "venue": "IEEE ECTC",
+     "year": 2021,
+     "url": "https://doi.org/10.1109/ectc32696.2021.00033",
+     "value": 5,
+     "unit": "RDL layers",
+     "quote": "The 2.5x test vehicle integrates 10 chiplets, 2 logic and 8 IO dies, through 5 layers of RDLs interconnection.",
+     "where": "Abstract via OpenAlex",
+     "notes": "test vehicle"
+    },
+    {
+     "title": "Validation of High Density Fanout Interposer Through Test Vehicles",
+     "authors": [
+      "Cheng Gang Yang",
+      "Haijie Chen",
+      "Corin Ke",
+      "Jincheng Zhang"
+     ],
+     "venue": "Journal of Electronic Packaging",
+     "year": 2025,
+     "url": "https://doi.org/10.1115/1.4072568",
+     "value": "<=2",
+     "unit": "um (line/space), >4 layers",
+     "quote": "More than 4 layers RDL of 2um line or less width and spacing would be needed for chiplet integration including HBM (high bandwidth memory) to logic and logic to logic (e.g. UCIe advanced).",
+     "where": "Abstract via OpenAlex",
+     "notes": ""
+    }
+   ],
+   "max_size": [
+    {
+     "title": "InFO_oS (Integrated Fan-Out on Substrate) Technology for Advanced Chiplet Integration",
+     "authors": [
+      "Yung-Ping Chiang",
+      "Shih-Peng Tai",
+      "Wei-Cheng Wu",
+      "John Yeh",
+      "Chuei-Tang Wang",
+      "Douglas C. H. Yu"
+     ],
+     "venue": "IEEE ECTC",
+     "year": 2021,
+     "url": "https://doi.org/10.1109/ectc32696.2021.00033",
+     "value": 2100,
+     "unit": "mm^2",
+     "quote": "In this paper, we present the industry's first 2.5x reticle size of fan-out (2100 mm2) with 110 ×110 mm2substrate integration.",
+     "where": "Abstract via OpenAlex",
+     "notes": "InFO_oS"
+    },
+    {
+     "title": "CoWoS (TSMC 3DFabric page)",
+     "authors": [
+      "TSMC"
+     ],
+     "venue": "TSMC web page",
+     "year": 2026,
+     "url": "https://3dfabric.tsmc.com/english/dedicatedFoundry/technology/cowos.htm",
+     "value": "> 3.3x reticle",
+     "unit": "",
+     "quote": "CoWoS®-L or CoWoS®-R are recommended for larger than 3.3X-reticle interposer sizes.",
+     "where": "Intro paragraph",
+     "notes": "Fetched via web_search tool result text (direct fetch blocked/unavailable). | CAVEAT: quote text came from the web_search tool's page text (or a PDF whose glyphs/line breaks differ from my local extraction); not machine-matched to a saved local copy."
+    }
+   ],
+   "thermal": [
+    {
+     "title": "InFO (Integrated Fan-Out) Wafer Level Packaging (TSMC page)",
+     "authors": [
+      "TSMC"
+     ],
+     "venue": "TSMC web page",
+     "year": 2026,
+     "url": "https://www.tsmc.com/english/dedicatedFoundry/technology/InFO",
+     "value": "qualitative",
+     "unit": "",
+     "quote": "Comparing to FC_PoP, InFO_PoP has a thinner profile and better electrical and thermal performances because of no organic substrate and C4 bump.",
+     "where": "InFO_PoP paragraph",
+     "notes": "Fetched via web_search tool result text (direct fetch blocked/unavailable). PoP variant only; no numbers | CAVEAT: quote text came from the web_search tool's page text (or a PDF whose glyphs/line breaks differ from my local extraction); not machine-matched to a saved local copy."
+    }
+   ]
+  },
+  "si_bridge": {
+   "bump_pitch": [
+    {
+     "title": "IFTLE 324 Intel EMIB Implementation in the Stratix MX",
+     "authors": [
+      "Phil Garrou"
+     ],
+     "venue": "Insights From Leading Edge (Semiconductor Digest)",
+     "year": 2017,
+     "url": "https://sst.semiconductor-digest.com/insights-from-leading-edge/2017/03/iftle-324-intel-emib-implementation-in-the-stratix-mx/",
+     "value": 55,
+     "unit": "um",
+     "quote": "Assembly is by a combination of 55 micron micro-bumps and 100+ micron FC bumps to support up to 24 transceiver channels with 96 I/Os each.",
+     "where": "Body text",
+     "notes": "EMIB in Stratix 10 MX; 55 um at bridge, 100+ um flip-chip bumps elsewhere"
+    },
+    {
+     "title": "Intel Foundry EMIB Technology Brief",
+     "authors": [
+      "Intel Foundry"
+     ],
+     "venue": "Intel technology brief",
+     "year": 2025,
+     "url": "https://www.intel.com/content/dam/www/central-libraries/us/en/documents/2025-07/emib-product-brief.pdf",
+     "value": "two pitches (no number)",
+     "unit": "",
+     "quote": "EMIB requires a tight microbump pitch at the bridge only, which allows the rest of the die-core region to retain a loose pitch.",
+     "where": "Page 1",
+     "notes": "no number in text | CAVEAT: quote text came from the web_search tool's page text (or a PDF whose glyphs/line breaks differ from my local extraction); not machine-matched to a saved local copy."
+    },
+    {
+     "title": "Accelerating Innovation Through A Standard Chiplet Interface: The Advanced Interface Bus (AIB)",
+     "authors": [
+      "David Kehlet"
+     ],
+     "venue": "Intel white paper",
+     "year": 2018,
+     "url": "https://www.intel.com/content/dam/www/public/us/en/documents/white-papers/accelerating-innovation-through-aib-whitepaper.pdf",
+     "value": 55,
+     "unit": "um",
+     "quote": "Common microbump pitch in the industry is 55 μm with future AIB support planned for as low as 10 μm as bumping technology evolves.",
+     "where": "AIB paper text",
+     "notes": ""
+    }
+   ],
+   "io_density": [
+    {
+     "title": "Accelerating Innovation Through A Standard Chiplet Interface: The Advanced Interface Bus (AIB)",
+     "authors": [
+      "David Kehlet"
+     ],
+     "venue": "Intel white paper",
+     "year": 2018,
+     "url": "https://www.intel.com/content/dam/www/public/us/en/documents/white-papers/accelerating-innovation-through-aib-whitepaper.pdf",
+     "value": [
+      256,
+      1024
+     ],
+     "unit": "Gbps/mm (unit label lost in extracted text; value = Bandwidth/mm of die edge shoreline, 'as used by Intel FPGA' vs 'technology capability')",
+     "quote": "AIB GEN1 (INTEL® STRATIX® 10 DEVICES) METRIC Bandwidth/wire 2 Gbps Wires/channel • As used by Intel FPGA • Specification and technology capability 40 160 55 micron Bump density • As used by Intel FPGA (defined by interposer/bridge technology) Bandwidth/mm of die edge shoreline • As used by Intel FPGA • Specification and technology capability 256 1,024",
+     "where": "Table 2. AIB Metrics (text flattened by extraction)",
+     "notes": "2 Gbps per wire; 40 or 160 wires/channel; 55 um bump; unit label for 256/1,024 not in extracted text (likely Gbps/mm)"
+    },
+    {
+     "title": "Introducing the UCIe 2.0 Specification: Supporting 3D Packaging and Manageability System Architecture (webinar slides)",
+     "authors": [
+      "Debendra Das Sharma"
+     ],
+     "venue": "UCIe Consortium webinar",
+     "year": 2024,
+     "url": "https://www.uciexpress.org/_files/ugd/0c1418_dc86d84bd42446dcb864480002db8f05.pdf",
+     "value": [
+      165,
+      1317
+     ],
+     "unit": "GB/s/mm",
+     "quote": "BW Shoreline (GB/s/mm) 28 – 224 165 – 1317 N/A (vertical)",
+     "where": "Slide 'Key Metrics...' (UCIe-A column)",
+     "notes": "UCIe-A is defined over interposer or bridge-class packages"
+    }
+   ],
+   "wire_line_space_layers": [
+    {
+     "title": "IFTLE 324 Intel EMIB Implementation in the Stratix MX",
+     "authors": [
+      "Phil Garrou"
+     ],
+     "venue": "Insights From Leading Edge (Semiconductor Digest)",
+     "year": 2017,
+     "url": "https://sst.semiconductor-digest.com/insights-from-leading-edge/2017/03/iftle-324-intel-emib-implementation-in-the-stratix-mx/",
+     "value": "~2",
+     "unit": "um (line/space)",
+     "quote": "EMIB uses thin pieces of silicon (< 75um) containing fine pitch interconnect (~2um L/S) embedded in an organic substrate to enable dense die to die interconnect between die on the BGA like laminate substrate as shown below.",
+     "where": "Body text",
+     "notes": "secondary article describing Mahajan ECTC 2016; also gives bridge thickness <75 um"
+    },
+    {
+     "title": "CoWoS Architecture Evolution for Next Generation HPC on 2.5D System in Package",
+     "authors": [
+      "Yuchen Hu",
+      "Yu-Min Liang",
+      "Hsieh-Pin Hu",
+      "Chia-Yen Tan"
+     ],
+     "venue": "IEEE ECTC",
+     "year": 2023,
+     "url": "https://doi.org/10.1109/ectc51909.2023.00174",
+     "value": "sub-micron",
+     "unit": "",
+     "quote": "The LSI chiplet inherits all the attractive features of Si interposer by retaining sub-micron Cu interconnects, through silicon vias (TSV), and embedded deep trench capacitor (eDTC)",
+     "where": "Abstract via OpenAlex",
+     "notes": "CoWoS-L local Si interconnect"
+    }
+   ],
+   "max_size": [
+    {
+     "title": "CoWoS Architecture Evolution for Next Generation HPC on 2.5D System in Package",
+     "authors": [
+      "Yuchen Hu",
+      "Yu-Min Liang",
+      "Hsieh-Pin Hu",
+      "Chia-Yen Tan"
+     ],
+     "venue": "IEEE ECTC",
+     "year": 2023,
+     "url": "https://doi.org/10.1109/ectc51909.2023.00174",
+     "value": 2500,
+     "unit": "mm^2",
+     "quote": "CoWoS-L with 3x reticle size (~2500 mm2) interposer carried multiple SoC/chiplet dies and 8 HBMs has been successfully demonstrated.",
+     "where": "Abstract via OpenAlex",
+     "notes": "CoWoS-L"
+    },
+    {
+     "title": "Supercarrier Redistribution Layers to Realize Ultra Large 2.5D Wafer Scale Packaging by CoWoS",
+     "authors": [
+      "S. Y. Hou",
+      "Chien Hsun Lee",
+      "T.J. Wang",
+      "Hao Cheng Hou"
+     ],
+     "venue": "IEEE ECTC",
+     "year": 2023,
+     "url": "https://doi.org/10.1109/ectc51909.2023.00091",
+     "value": 4000,
+     "unit": "mm^2",
+     "quote": "we propose and demonstrate a new CoWoS interposer structure to realize an unprecedented interposer area of$\\sim 4000\\text{mm}^{2}$.",
+     "where": "Abstract via OpenAlex",
+     "notes": "CoWoS-L with supercarrier RDL; 91 mm x 91 mm mechanical sample package"
+    },
+    {
+     "title": "Embedded Multi-die Interconnect Bridge (EMIB) -- A High Density, High Bandwidth Packaging Interconnect",
+     "authors": [
+      "Ravi V. Mahajan",
+      "Robert Sankman",
+      "Neha Patel",
+      "Dae Woo Kim",
+      "Kemal Aygun",
+      "Zhiguo Qian"
+     ],
+     "venue": "IEEE ECTC",
+     "year": 2016,
+     "url": "https://doi.org/10.1109/ectc.2016.201",
+     "value": "> reticle (no number)",
+     "unit": "",
+     "quote": "the ability to support the integration of many large die in an area much greater than the typical reticle size limit are highlighted",
+     "where": "Abstract via OpenAlex",
+     "notes": "EMIB"
+    }
+   ],
+   "energy_pj_per_bit": [
+    {
+     "title": "Accelerating Innovation Through A Standard Chiplet Interface: The Advanced Interface Bus (AIB)",
+     "authors": [
+      "David Kehlet"
+     ],
+     "venue": "Intel white paper",
+     "year": 2018,
+     "url": "https://www.intel.com/content/dam/www/public/us/en/documents/white-papers/accelerating-innovation-through-aib-whitepaper.pdf",
+     "value": 0.85,
+     "unit": "pJ/bit",
+     "quote": "Energy/bit 0.85 picojoule Table 2. AIB Metrics",
+     "where": "Table 2. AIB Metrics",
+     "notes": "AIB Gen1, 2 Gbps/pin, I/O voltage 0.9-0.7 V; process node not stated in the white paper text"
+    },
+    {
+     "title": "IFTLE 324 Intel EMIB Implementation in the Stratix MX",
+     "authors": [
+      "Phil Garrou"
+     ],
+     "venue": "Insights From Leading Edge (Semiconductor Digest)",
+     "year": 2017,
+     "url": "https://sst.semiconductor-digest.com/insights-from-leading-edge/2017/03/iftle-324-intel-emib-implementation-in-the-stratix-mx/",
+     "value": 1.2,
+     "unit": "pJ/bit",
+     "quote": "They deliver 2 Gbits/second/pin at 1.2 pJ/bit/die using a proprietary protocol.",
+     "where": "Body text",
+     "notes": "Stratix 10 MX EMIB; 2 Gb/s/pin; node not stated in this article"
+    }
+   ],
+   "latency": [
+    {
+     "title": "Accelerating Innovation Through A Standard Chiplet Interface: The Advanced Interface Bus (AIB)",
+     "authors": [
+      "David Kehlet"
+     ],
+     "venue": "Intel white paper",
+     "year": 2018,
+     "url": "https://www.intel.com/content/dam/www/public/us/en/documents/white-papers/accelerating-innovation-through-aib-whitepaper.pdf",
+     "value": "3.56 (AIB) vs 42.21 (JESD204C)",
+     "unit": "ns",
+     "quote": "JESD204C AIB MAXIMUM LINE RATE 32 2 Gbps Total Digital Delay TX 17.53 0.75 ns 2 1 ns 0.06 0.06 ns 2 1 ns Total Digital Delay RX 20.62 0.75 ns Total Delay 42.21 3.56 ns",
+     "where": "Table 3, JESD204C SERDES vs. AIB Latency Comparison (text flattened by extraction)",
+     "notes": "AIB Gen1 at 2 Gbps; includes TX+RX digital delay plus analog/interposer delay"
+    }
+   ],
+   "thermal": [
+    {
+     "title": "IFTLE 324 Intel EMIB Implementation in the Stratix MX",
+     "authors": [
+      "Phil Garrou"
+     ],
+     "venue": "Insights From Leading Edge (Semiconductor Digest)",
+     "year": 2017,
+     "url": "https://sst.semiconductor-digest.com/insights-from-leading-edge/2017/03/iftle-324-intel-emib-implementation-in-the-stratix-mx/",
+     "value": "bridge thickness < 75",
+     "unit": "um",
+     "quote": "EMIB uses thin pieces of silicon (< 75um) containing fine pitch interconnect (~2um L/S) embedded in an organic substrate",
+     "where": "Body text",
+     "notes": "only bridge thickness; no TIM/underfill thickness found"
+    }
+   ],
+   "power_delivery": [
+    {
+     "title": "CoWoS Architecture Evolution for Next Generation HPC on 2.5D System in Package",
+     "authors": [
+      "Yuchen Hu",
+      "Yu-Min Liang",
+      "Hsieh-Pin Hu",
+      "Chia-Yen Tan"
+     ],
+     "venue": "IEEE ECTC",
+     "year": 2023,
+     "url": "https://doi.org/10.1109/ectc51909.2023.00174",
+     "value": "TSV + eDTC in LSI; TIV in RI",
+     "unit": "",
+     "quote": "Furthermore, through insulator via (TIV) is introduced in the RI as vertical interconnect to provide a low insertion loss path than TSV.",
+     "where": "Abstract via OpenAlex",
+     "notes": "CoWoS-L; qualitative"
+    }
+   ],
+   "cost": [
+    {
+     "title": "Embedded Multi-die Interconnect Bridge (EMIB) -- A High Density, High Bandwidth Packaging Interconnect",
+     "authors": [
+      "Ravi V. Mahajan",
+      "Robert Sankman",
+      "Neha Patel",
+      "Dae Woo Kim",
+      "Kemal Aygun",
+      "Zhiguo Qian"
+     ],
+     "venue": "IEEE ECTC",
+     "year": 2016,
+     "url": "https://doi.org/10.1109/ectc.2016.201",
+     "value": "qualitative",
+     "unit": "",
+     "quote": "Some of the inherent advantages of the technology, such as the ability to cost effectively implement high density interconnects without requiring TSVs, and the ability to support the integration of many large die in an area much greater than the typical reticle size limit are highlighted.",
+     "where": "Abstract via OpenAlex",
+     "notes": "no number"
+    },
+    {
+     "title": "Intel Foundry EMIB Technology Brief",
+     "authors": [
+      "Intel Foundry"
+     ],
+     "venue": "Intel technology brief",
+     "year": 2025,
+     "url": "https://www.intel.com/content/dam/www/central-libraries/us/en/documents/2025-07/emib-product-brief.pdf",
+     "value": "qualitative",
+     "unit": "",
+     "quote": "Combining two different bump pitches on the die enables cost-efficient heterogeneous integration and scaling for very large complexes.",
+     "where": "Page 1",
+     "notes": "no number"
+    }
+   ]
+  },
+  "microbump_f2f": {
+   "bump_pitch": [
+    {
+     "title": "Foveros Direct 3D Technology Brief",
+     "authors": [
+      "Intel Foundry"
+     ],
+     "venue": "Intel technology brief",
+     "year": 2025,
+     "url": "https://www.intel.com/content/dam/www/central-libraries/us/en/documents/2025-11/foveros-direct-3d-tech-brief.pdf",
+     "value": 36,
+     "unit": "um",
+     "quote": "Foveros (S/R) 2.5D: Side-by-side die placement with 36 µm microbump interconnects, utilizing silicon interposers or redistribution layer (RDL) technology for horizontal integration.",
+     "where": "Portfolio bullet list near end of brief",
+     "notes": "Foveros-S/R (2.5D); the F2F Foveros 3D stack is the same family"
+    },
+    {
+     "title": "HBM fine pitch micro pillar grid array probing evaluation",
+     "authors": [
+      "Raffaele Vallauri",
+      "Daniele Perego",
+      "Marco Prea",
+      "Jaehong Kim",
+      "Jinyeong Yun"
+     ],
+     "venue": "IEEE Southwest Test Workshop",
+     "year": 2017,
+     "url": "https://www.swtest.org/swtw_library/2017proc/PDF/S03_01_Vallauri_SWTW2017.pdf",
+     "value": 55,
+     "unit": "um",
+     "quote": "This state of the art 3D-stacked DRAM uses TSV technology and has grid array of 4942 microbumps at 55um pitch as its signal terminal.",
+     "where": "Slide 'HBM2 product description'",
+     "notes": "HBM2 microbumps"
+    },
+    {
+     "title": "On-Package Memory with Universal Chiplet Interconnect Express (UCIe): A Low Power, High Bandwidth, Low Latency and Low Cost Approach",
+     "authors": [
+      "Debendra Das Sharma",
+      "Swadesh Choudhary",
+      "Peter Onufryk",
+      "Rob Pelt"
+     ],
+     "venue": "arXiv 2510.06513",
+     "year": 2025,
+     "url": "https://arxiv.org/abs/2510.06513",
+     "value": [
+      45,
+      55
+     ],
+     "unit": "um",
+     "quote": "HBM4 designs are expected to use a bump pitch of 45u to 55u with 8 mm (die edge) x 2.5 mm (depth) at 6.4 GT/s",
+     "where": "Bandwidth density section",
+     "notes": "HBM4 expectation"
+    },
+    {
+     "title": "IFTLE 407: Intel Lakefield Uses 3D Stacking; SEMI Europe's 3D & System Summit",
+     "authors": [
+      "Phil Garrou"
+     ],
+     "venue": "3D InCites / IFTLE",
+     "year": 2019,
+     "url": "https://www.3dincites.com/2019/03/iftle-407-intel-lakefield-uses-3d-stacking-semi-europes-3d-system-summit/",
+     "value": [
+      30,
+      40
+     ],
+     "unit": "um",
+     "quote": "When we normally think of stacking layers we think of micro bumps which, at the leading edge, are down to a pitch of 30-40µm.",
+     "where": "Body text",
+     "notes": "2019 statement"
+    },
+    {
+     "title": "Accelerating Innovation Through A Standard Chiplet Interface: The Advanced Interface Bus (AIB)",
+     "authors": [
+      "David Kehlet"
+     ],
+     "venue": "Intel white paper",
+     "year": 2018,
+     "url": "https://www.intel.com/content/dam/www/public/us/en/documents/white-papers/accelerating-innovation-through-aib-whitepaper.pdf",
+     "value": 55,
+     "unit": "um",
+     "quote": "Common microbump pitch in the industry is 55 μm with future AIB support planned for as low as 10 μm as bumping technology evolves.",
+     "where": "AIB paper text",
+     "notes": ""
+    }
+   ],
+   "io_density": [
+    {
+     "title": "On-Package Memory with Universal Chiplet Interconnect Express (UCIe): A Low Power, High Bandwidth, Low Latency and Low Cost Approach",
+     "authors": [
+      "Debendra Das Sharma",
+      "Swadesh Choudhary",
+      "Peter Onufryk",
+      "Rob Pelt"
+     ],
+     "venue": "arXiv 2510.06513",
+     "year": 2025,
+     "url": "https://arxiv.org/abs/2510.06513",
+     "value": [
+      204.8,
+      81.9
+     ],
+     "unit": "GB/s/mm ; GB/s/mm^2",
+     "quote": "HBM4 designs are expected to use a bump pitch of 45u to 55u with 8 mm (die edge) x 2.5 mm (depth) at 6.4 GT/s 13,28. Thus, the shoreline bandwidth density is 204.8 GB/s/mm and areal bandwidth density is 81.9 GB/s/mm2.",
+     "where": "Bandwidth density section",
+     "notes": "HBM4 computed, 45-55 um bumps; value = [shoreline, areal]"
+    },
+    {
+     "title": "Introducing the UCIe 2.0 Specification: Supporting 3D Packaging and Manageability System Architecture (webinar slides)",
+     "authors": [
+      "Debendra Das Sharma"
+     ],
+     "venue": "UCIe Consortium webinar",
+     "year": 2024,
+     "url": "https://www.uciexpress.org/_files/ugd/0c1418_dc86d84bd42446dcb864480002db8f05.pdf",
+     "value": [
+      188,
+      1350
+     ],
+     "unit": "GB/s/mm^2",
+     "quote": "BW Density (GB/s/mm2) 22 – 125 188 – 1350 4,000 – 300,000",
+     "where": "Slide 'Key Metrics...' (UCIe-A column)",
+     "notes": "microbump-class pitch 25-55 um"
+    }
+   ],
+   "energy_pj_per_bit": [
+    {
+     "title": "On-Package Memory with Universal Chiplet Interconnect Express (UCIe): A Low Power, High Bandwidth, Low Latency and Low Cost Approach",
+     "authors": [
+      "Debendra Das Sharma",
+      "Swadesh Choudhary",
+      "Peter Onufryk",
+      "Rob Pelt"
+     ],
+     "venue": "arXiv 2510.06513",
+     "year": 2025,
+     "url": "https://arxiv.org/abs/2510.06513",
+     "value": 0.9,
+     "unit": "pJ/bit",
+     "quote": "The power efficiency of 0.9 pJ/b from our HBM3 implementation will be used even for HBM4, even though it may be optimistic given the larger fan-out with twice the number of data lanes.",
+     "where": "Bandwidth density section",
+     "notes": "HBM3 PHY implementation; data rate/node not stated in this sentence"
+    },
+    {
+     "title": "Introducing the UCIe 2.0 Specification: Supporting 3D Packaging and Manageability System Architecture (webinar slides)",
+     "authors": [
+      "Debendra Das Sharma"
+     ],
+     "venue": "UCIe Consortium webinar",
+     "year": 2024,
+     "url": "https://www.uciexpress.org/_files/ugd/0c1418_dc86d84bd42446dcb864480002db8f05.pdf",
+     "value": 0.25,
+     "unit": "pJ/b",
+     "quote": "Power Efficiency Target 0.5 0.25 <0.05 at 9µm -> Conservatively estimated at 9µm pitch (pJ/b) 0.01 at 1 µm <0.02 for 3µm pitch",
+     "where": "Slide 'Key Metrics...' (UCIe-A column)",
+     "notes": "25-55 um microbump pitch"
+    }
+   ],
+   "power_delivery": [
+    {
+     "title": "Foveros: 3D Integration and the use of Face-to-Face Chip Stacking for Logic Devices",
+     "authors": [
+      "Doug B. Ingerly",
+      "Sally Safwat Amin",
+      "L. Aryasomayajula",
+      "Ajay Balankutty",
+      "Donny de Borst",
+      "A. Chandra"
+     ],
+     "venue": "IEEE IEDM",
+     "year": 2019,
+     "url": "https://doi.org/10.1109/iedm19573.2019.8993637",
+     "value": "low-resistance TSVs",
+     "unit": "",
+     "quote": "Additionally, we describe the low resistance TSVs used for connection to the package along with their electrical properties.",
+     "where": "Abstract via OpenAlex",
+     "notes": "Foveros; no pitch/diameter in abstract"
+    },
+    {
+     "title": "IFTLE 407: Intel Lakefield Uses 3D Stacking; SEMI Europe's 3D & System Summit",
+     "authors": [
+      "Phil Garrou"
+     ],
+     "venue": "3D InCites / IFTLE",
+     "year": 2019,
+     "url": "https://www.3dincites.com/2019/03/iftle-407-intel-lakefield-uses-3d-stacking-semi-europes-3d-system-summit/",
+     "value": "qualitative",
+     "unit": "",
+     "quote": "The die is then stacked using micro-bumps on the active interposer through which through silicon vias (TSVs) are drilled to connect with solder bumps and eventually the final package.",
+     "where": "Body text",
+     "notes": "Lakefield"
+    }
+   ],
+   "max_size": [
+    {
+     "title": "IFTLE 407: Intel Lakefield Uses 3D Stacking; SEMI Europe's 3D & System Summit",
+     "authors": [
+      "Phil Garrou"
+     ],
+     "venue": "3D InCites / IFTLE",
+     "year": 2019,
+     "url": "https://www.3dincites.com/2019/03/iftle-407-intel-lakefield-uses-3d-stacking-semi-europes-3d-system-summit/",
+     "value": [
+      12,
+      12
+     ],
+     "unit": "mm x mm",
+     "quote": "The module is just 12×12mm.",
+     "where": "Body text",
+     "notes": "Lakefield Foveros module"
+    }
+   ]
+  },
+  "hybrid_bond": {
+   "bump_pitch": [
+    {
+     "title": "Foveros Direct 3D Technology Brief",
+     "authors": [
+      "Intel Foundry"
+     ],
+     "venue": "Intel technology brief",
+     "year": 2025,
+     "url": "https://www.intel.com/content/dam/www/central-libraries/us/en/documents/2025-11/foveros-direct-3d-tech-brief.pdf",
+     "value": 10,
+     "unit": "um (sub-10)",
+     "quote": "By utilizing direct copper-to-copper hybrid bonding, Foveros Direct 3D achieves sub-10 micron (µm) pitch — up to 10x finer interconnect density compared to conventional microbump technologies.",
+     "where": "Page 1",
+     "notes": "Intel Foveros Direct"
+    },
+    {
+     "title": "System on Integrated Chips (SoIC(TM)) for 3D Heterogeneous Integration",
+     "authors": [
+      "M. F. Chen",
+      "Fang-Cheng Chen",
+      "W.C. Chiou",
+      "Douglas Yu"
+     ],
+     "venue": "IEEE ECTC",
+     "year": 2019,
+     "url": "https://doi.org/10.1109/ectc.2019.00095",
+     "value": 10,
+     "unit": "um (sub-10)",
+     "quote": "The bond pitch starts from sub-10 μm rule.",
+     "where": "Abstract via OpenAlex",
+     "notes": "TSMC SoIC"
+    },
+    {
+     "title": "UCIe 2.0 Specification: Continuing Innovation to Drive an Open Chiplet Ecosystem (white paper)",
+     "authors": [
+      "Debendra Das Sharma"
+     ],
+     "venue": "UCIe Consortium white paper",
+     "year": 2024,
+     "url": "https://www.uciexpress.org/_files/ugd/0c1418_66072cdcb38c48a5a225e651bb5071db.pdf",
+     "value": [
+      1,
+      9
+     ],
+     "unit": "um",
+     "quote": "The second area deals with vertically integrated chiplets with very fine pitches (9 µm down to approximately 1 µm, and potentially lower) using technologies such as hybrid bonding interconnect, which we will refer to as UCIe-3D.",
+     "where": "Intro",
+     "notes": "UCIe-3D target"
+    },
+    {
+     "title": "Process Development and Performance Benefits of 0.64-0.36 um Pitch Hybrid Bonding on Intel Process",
+     "authors": [
+      "Tushar Talukdar",
+      "Adel Elsherbini",
+      "Brandon Rawlings",
+      "Richard Vreeland",
+      "William Brezinski",
+      "Siyan Dong"
+     ],
+     "venue": "IEEE ECTC",
+     "year": 2024,
+     "url": "https://ieeexplore.ieee.org/document/10565018",
+     "value": [
+      0.36,
+      0.64
+     ],
+     "unit": "um",
+     "quote": "This paper discusses the scalability of hybrid bonding down to 0.36 μm pitch (or over 7.7M connections/mm2) on Intel backend process.",
+     "where": "Abstract (IEEE Xplore page via search)",
+     "notes": "W2W test chip with 0.64, 0.48, 0.36 um pitch | CAVEAT: quote text came from the web_search tool's page text (or a PDF whose glyphs/line breaks differ from my local extraction); not machine-matched to a saved local copy."
+    }
+   ],
+   "io_density": [
+    {
+     "title": "Process Development and Performance Benefits of 0.64-0.36 um Pitch Hybrid Bonding on Intel Process",
+     "authors": [
+      "Tushar Talukdar",
+      "Adel Elsherbini",
+      "Brandon Rawlings",
+      "Richard Vreeland",
+      "William Brezinski",
+      "Siyan Dong"
+     ],
+     "venue": "IEEE ECTC",
+     "year": 2024,
+     "url": "https://ieeexplore.ieee.org/document/10565018",
+     "value": 7700000.0,
+     "unit": "connections/mm^2",
+     "quote": "This paper discusses the scalability of hybrid bonding down to 0.36 μm pitch (or over 7.7M connections/mm2) on Intel backend process.",
+     "where": "Abstract",
+     "notes": "at 0.36 um pitch | CAVEAT: quote text came from the web_search tool's page text (or a PDF whose glyphs/line breaks differ from my local extraction); not machine-matched to a saved local copy."
+    },
+    {
+     "title": "Introducing the UCIe 2.0 Specification: Supporting 3D Packaging and Manageability System Architecture (webinar slides)",
+     "authors": [
+      "Debendra Das Sharma"
+     ],
+     "venue": "UCIe Consortium webinar",
+     "year": 2024,
+     "url": "https://www.uciexpress.org/_files/ugd/0c1418_dc86d84bd42446dcb864480002db8f05.pdf",
+     "value": [
+      4000,
+      300000
+     ],
+     "unit": "GB/s/mm^2",
+     "quote": "BW Density (GB/s/mm2) 22 – 125 188 – 1350 4,000 – 300,000 4TB/s/mm2 @ 9µm, ~12TB/s/mm2 @ 5µm, ~35TB/s/mm2 @ 3µm, ~300TB/s/mm2 @ 1 µm",
+     "where": "Slide 'Key Metrics...' (UCIe-3D column)",
+     "notes": "UCIe-3D targets, up to 4 GT/s"
+    },
+    {
+     "title": "UCIe 2.0 Specification: Continuing Innovation to Drive an Open Chiplet Ecosystem (white paper)",
+     "authors": [
+      "Debendra Das Sharma"
+     ],
+     "venue": "UCIe Consortium white paper",
+     "year": 2024,
+     "url": "https://www.uciexpress.org/_files/ugd/0c1418_66072cdcb38c48a5a225e651bb5071db.pdf",
+     "value": [
+      300,
+      1.35
+     ],
+     "unit": "TB/s/mm^2",
+     "quote": "improvement in bandwidth density over UCIe 2.5D at 32 GT/s (e.g., 300 TB/s/mm2 with UCIe-3D at 1 µm bump pitch vs 1.35 TB/s/mm2 with UCIe-2.5D at 25 µm).",
+     "where": "Section on UCIe-3D benefits",
+     "notes": "value = [3D at 1um, 2.5D at 25um] | CAVEAT: quote text came from the web_search tool's page text (or a PDF whose glyphs/line breaks differ from my local extraction); not machine-matched to a saved local copy."
+    },
+    {
+     "title": "Foveros Direct 3D Technology Brief",
+     "authors": [
+      "Intel Foundry"
+     ],
+     "venue": "Intel technology brief",
+     "year": 2025,
+     "url": "https://www.intel.com/content/dam/www/central-libraries/us/en/documents/2025-11/foveros-direct-3d-tech-brief.pdf",
+     "value": "10x",
+     "unit": "vs microbump",
+     "quote": "Foveros Direct 3D achieves sub-10 micron (µm) pitch — up to 10x finer interconnect density compared to conventional microbump technologies.",
+     "where": "Page 1",
+     "notes": ""
+    }
+   ],
+   "energy_pj_per_bit": [
+    {
+     "title": "Introducing the UCIe 2.0 Specification: Supporting 3D Packaging and Manageability System Architecture (webinar slides)",
+     "authors": [
+      "Debendra Das Sharma"
+     ],
+     "venue": "UCIe Consortium webinar",
+     "year": 2024,
+     "url": "https://www.uciexpress.org/_files/ugd/0c1418_dc86d84bd42446dcb864480002db8f05.pdf",
+     "value": "<0.05 at 9um -> 0.01 at 1um",
+     "unit": "pJ/b",
+     "quote": "Power Efficiency Target 0.5 0.25 <0.05 at 9µm -> Conservatively estimated at 9µm pitch (pJ/b) 0.01 at 1 µm <0.02 for 3µm pitch",
+     "where": "Slide 'Key Metrics...' (UCIe-3D column)",
+     "notes": "UCIe-3D spec target; data rate <=4 GT/s"
+    },
+    {
+     "title": "High-performance, power-efficient three-dimensional system-in-package designs with universal chiplet interconnect express",
+     "authors": [
+      "Debendra Das Sharma",
+      "Gerald Pasdast",
+      "Sathya Tiagaraj",
+      "Kemal Aygun"
+     ],
+     "venue": "Nature Electronics 7, 244-254",
+     "year": 2024,
+     "url": "https://www.nature.com/articles/s41928-024-01126-y",
+     "value": [
+      0.03,
+      0.015
+     ],
+     "unit": "pJ/bit",
+     "quote": "At 9 µm, the total power of the D2D link due to simplified architecture at 4 GT s −1 is 0.03 pJ b −1 . At 1 µm, the total power drops to 0.015 pJ b −1 at 4 GT s −1 .",
+     "where": "Results section",
+     "notes": "modeled/simulated D2D link; value = [9 um, 1 um]"
+    },
+    {
+     "title": "Hybrid Bonding Interconnect for Advanced Heterogeneously Integrated Processors",
+     "authors": [
+      "Adel A. Elsherbini",
+      "Shawna M. Liff",
+      "Johanna M. Swan",
+      "Kimin Jun"
+     ],
+     "venue": "IEEE ECTC",
+     "year": 2021,
+     "url": "https://doi.org/10.1109/ectc32696.2021.00166",
+     "value": ">5x reduction",
+     "unit": "relative",
+     "quote": "We demonstrate that hybrid bonding can decrease the interconnect parasitics & correspondingly reduce the interconnect power by more than 5X.",
+     "where": "Abstract via OpenAlex",
+     "notes": "vs solder microbump"
+    }
+   ],
+   "latency": [
+    {
+     "title": "A Deep Dive Into UCIe-3D (webinar slides)",
+     "authors": [
+      "Zuoguo (Joe) Wu"
+     ],
+     "venue": "UCIe Consortium webinar",
+     "year": 2024,
+     "url": "https://www.uciexpress.org/_files/ugd/0c1418_0c0512d5ceb342ab9499f4fbfd25feb0.pdf",
+     "value": "qualitative (no number for 3D)",
+     "unit": "",
+     "quote": "3D Integration (Si Interposer/HBI) Face-to-Face Hybrid Bonding TSVs • Best power efficiency and lowest latency • Best bandwidth density",
+     "where": "Slide comparing 2D / 2.5D / 3D",
+     "notes": "no ns value stated for UCIe-3D in fetched slides"
+    },
+    {
+     "title": "System on Integrated Chips (SoIC(TM)) for 3D Heterogeneous Integration",
+     "authors": [
+      "M. F. Chen",
+      "Fang-Cheng Chen",
+      "W.C. Chiou",
+      "Douglas Yu"
+     ],
+     "venue": "IEEE ECTC",
+     "year": 2019,
+     "url": "https://doi.org/10.1109/ectc.2019.00095",
+     "value": "qualitative",
+     "unit": "",
+     "quote": "Short die-to-die connection of SoIC has the merits of smaller form-factor, higher bandwidth, better power integrity (PI), signal integrity (SI), and lower power consumption comparing to the current industry state-of-the-art packaging solutions.",
+     "where": "Abstract via OpenAlex",
+     "notes": ""
+    }
+   ],
+   "thermal": [
+    {
+     "title": "Foveros Direct 3D Technology Brief",
+     "authors": [
+      "Intel Foundry"
+     ],
+     "venue": "Intel technology brief",
+     "year": 2025,
+     "url": "https://www.intel.com/content/dam/www/central-libraries/us/en/documents/2025-11/foveros-direct-3d-tech-brief.pdf",
+     "value": "qualitative",
+     "unit": "",
+     "quote": "Enhanced thermal management: Direct bonding creates continuous thermal paths between dies, enabling more efficient heat dissipation compared to traditional packaging approaches.",
+     "where": "Page 1 (benefit 2)",
+     "notes": "no thickness/conductivity numbers"
+    },
+    {
+     "title": "System on Integrated Chips (SoIC(TM)) for 3D Heterogeneous Integration",
+     "authors": [
+      "M. F. Chen",
+      "Fang-Cheng Chen",
+      "W.C. Chiou",
+      "Douglas Yu"
+     ],
+     "venue": "IEEE ECTC",
+     "year": 2019,
+     "url": "https://doi.org/10.1109/ectc.2019.00095",
+     "value": "qualitative",
+     "unit": "",
+     "quote": "3D packaging is challenging and requires overcoming three major challenges - thermal, power delivery, and yield.",
+     "where": "Abstract via OpenAlex",
+     "notes": ""
+    }
+   ],
+   "power_delivery": [
+    {
+     "title": "IFTLE 407: Intel Lakefield Uses 3D Stacking; SEMI Europe's 3D & System Summit",
+     "authors": [
+      "Phil Garrou"
+     ],
+     "venue": "3D InCites / IFTLE",
+     "year": 2019,
+     "url": "https://www.3dincites.com/2019/03/iftle-407-intel-lakefield-uses-3d-stacking-semi-europes-3d-system-summit/",
+     "value": {
+      "TSV_diameter_x_depth_um": [
+       5,
+       50
+      ],
+      "TSV_pitch_um": 150
+     },
+     "unit": "um",
+     "quote": "So far they have achieved F2F sub 5um pitch hybrid bonding with 5 x 50um TSV on a 150um pitch.",
+     "where": "Body text",
+     "notes": "CEA-Leti/Global Foundries-type R&D result reported in IFTLE, not Intel/TSMC product"
+    },
+    {
+     "title": "High-performance, power-efficient three-dimensional system-in-package designs with universal chiplet interconnect express",
+     "authors": [
+      "Debendra Das Sharma",
+      "Gerald Pasdast",
+      "Sathya Tiagaraj",
+      "Kemal Aygun"
+     ],
+     "venue": "Nature Electronics 7, 244-254",
+     "year": 2024,
+     "url": "https://www.nature.com/articles/s41928-024-01126-y",
+     "value": "qualitative",
+     "unit": "",
+     "quote": "Additional challenges are also likely in the areas of cooling, power delivery and reliability.",
+     "where": "Discussion",
+     "notes": ""
+    }
+   ],
+   "cost": [
+    {
+     "title": "A Deep Dive Into UCIe-3D (webinar slides)",
+     "authors": [
+      "Zuoguo (Joe) Wu"
+     ],
+     "venue": "UCIe Consortium webinar",
+     "year": 2024,
+     "url": "https://www.uciexpress.org/_files/ugd/0c1418_0c0512d5ceb342ab9499f4fbfd25feb0.pdf",
+     "value": "qualitative",
+     "unit": "",
+     "quote": "Higher package cost and constrained",
+     "where": "Slide comparing 2D / 2.5D / 3D (bullets under '3D Integration (Si Interposer/HBI)')",
+     "notes": "no number"
+    }
+   ]
+  },
+  "wafer_scale": {
+   "bump_pitch": [
+    {
+     "title": "Power Delivery for Ultra-Large-Scale Applications on Si-IF",
+     "authors": [
+      "Yousef Safari",
+      "Anja Kroon",
+      "Boris Vaisband"
+     ],
+     "venue": "arXiv 2208.13034",
+     "year": 2022,
+     "url": "https://arxiv.org/abs/2208.13034",
+     "value": [
+      5,
+      5,
+      10
+     ],
+     "unit": "um (pillar diameter/height/pitch)",
+     "quote": "Cu pillar diameter/height/pitch 5/5/10 µm",
+     "where": "Table I (typical Si-IF feature dimensions)",
+     "notes": "Si-IF"
+    },
+    {
+     "title": "I/O Architecture, Substrate Design, and Bonding Process for a Heterogeneous Dielet-Assembly based Waferscale Processor",
+     "authors": [
+      "Saptadeep Pal",
+      "Irina Alam",
+      "Krutikesh Sahoo",
+      "Haris Suhail",
+      "Rakesh Kumar",
+      "Sudhakar Pamarti",
+      "Puneet Gupta",
+      "Subramanian S. Iyer"
+     ],
+     "venue": "IEEE ECTC",
+     "year": 2021,
+     "url": "http://rakeshk.crhc.illinois.edu/ectc21.pdf",
+     "value": 10,
+     "unit": "um",
+     "quote": "The interconnect wiring on the Si-IF connecting two dies has a 5μm pitch and the I/Os on the chip have a 10μm pitch.",
+     "where": "I/O architecture section",
+     "notes": "UCLA 2048-chiplet waferscale processor"
+    },
+    {
+     "title": "Electrical Characterization of High Performance Fine Pitch Interconnects in Silicon-Interconnect Fabric",
+     "authors": [
+      "SivaChandra Jangam",
+      "Adeel Bajwa",
+      "Kannan K. Thankappan",
+      "Premsagar Kittur",
+      "Subramanian S. Iyer"
+     ],
+     "venue": "IEEE ECTC",
+     "year": 2018,
+     "url": "https://escholarship.org/uc/item/6853x4tm",
+     "value": 10,
+     "unit": "um",
+     "quote": "The Silicon-Interconnect Fabric (Si-IF) is a highly scalable platform for heterogenous integration of dielets using a fine interconnect pitch (≤ 10 μm) and small inter-dielet spacing (≤ 100 μm) [1].",
+     "where": "Abstract (as returned by search tool)",
+     "notes": "CAVEAT: quote text came from the web_search tool's page text (or a PDF whose glyphs/line breaks differ from my local extraction); not machine-matched to a saved local copy."
+    }
+   ],
+   "io_density": [
+    {
+     "title": "I/O Architecture, Substrate Design, and Bonding Process for a Heterogeneous Dielet-Assembly based Waferscale Processor",
+     "authors": [
+      "Saptadeep Pal",
+      "Irina Alam",
+      "Krutikesh Sahoo",
+      "Haris Suhail",
+      "Rakesh Kumar",
+      "Sudhakar Pamarti",
+      "Puneet Gupta",
+      "Subramanian S. Iyer"
+     ],
+     "venue": "IEEE ECTC",
+     "year": 2021,
+     "url": "http://rakeshk.crhc.illinois.edu/ectc21.pdf",
+     "value": 200,
+     "unit": "wires/mm per layer",
+     "quote": "Since the width of the compute dielet is 2.4 mm and the wiring density per layer is 200 wires per mm, two layers are required to sustain the ∼800 wires at that interface.",
+     "where": "Power-delivery / wiring section",
+     "notes": "Si-IF signal layers"
+    },
+    {
+     "title": "Electrical Characterization of High Performance Fine Pitch Interconnects in Silicon-Interconnect Fabric",
+     "authors": [
+      "SivaChandra Jangam",
+      "Adeel Bajwa",
+      "Kannan K. Thankappan",
+      "Premsagar Kittur",
+      "Subramanian S. Iyer"
+     ],
+     "venue": "IEEE ECTC",
+     "year": 2018,
+     "url": "https://escholarship.org/uc/item/6853x4tm",
+     "value": 8,
+     "unit": "Tb/s/mm",
+     "quote": "Subsequently, due to the high interconnect density, the overall bandwidth/mm is  8 Tbps/mm.",
+     "where": "Abstract",
+     "notes": "'≈' glyph dropped in text extraction; 10 Gb/s/link, 10 um pitch | CAVEAT: quote text came from the web_search tool's page text (or a PDF whose glyphs/line breaks differ from my local extraction); not machine-matched to a saved local copy."
+    },
+    {
+     "title": "Wafer-Scale Engine 3: The Largest Chip Ever Built (WSE-3 data sheet)",
+     "authors": [
+      "Cerebras"
+     ],
+     "venue": "Cerebras data sheet",
+     "year": 2024,
+     "url": "https://8968533.fs1.hubspotusercontent-na2.net/hubfs/8968533/Datasheets/WSE-3%20Datasheet.pdf",
+     "value": "214",
+     "unit": "Pb/s (aggregate on-wafer fabric bandwidth, not per mm)",
+     "quote": "Fabric bandwidth 214Pb/s",
+     "where": "Spec list, page 1",
+     "notes": "Cerebras WSE-3; per-mm density not published"
+    }
+   ],
+   "wire_line_space_layers": [
+    {
+     "title": "Power Delivery for Ultra-Large-Scale Applications on Si-IF",
+     "authors": [
+      "Yousef Safari",
+      "Anja Kroon",
+      "Boris Vaisband"
+     ],
+     "venue": "arXiv 2208.13034",
+     "year": 2022,
+     "url": "https://arxiv.org/abs/2208.13034",
+     "value": "2/2/4",
+     "unit": "um (width/thickness/pitch)",
+     "quote": "Interconnect width/thickness/pitch 2/2/4 µm",
+     "where": "Table I",
+     "notes": "Si-IF"
+    },
+    {
+     "title": "Power Delivery for Ultra-Large-Scale Applications on Si-IF",
+     "authors": [
+      "Yousef Safari",
+      "Anja Kroon",
+      "Boris Vaisband"
+     ],
+     "venue": "arXiv 2208.13034",
+     "year": 2022,
+     "url": "https://arxiv.org/abs/2208.13034",
+     "value": "2-4",
+     "unit": "layers",
+     "quote": "Number of interconnect layers 2–4",
+     "where": "Table I",
+     "notes": "Si-IF"
+    },
+    {
+     "title": "Advanced Packaging and Heterogeneous Integration to Reboot Computing",
+     "authors": [
+      "Saptadeep Pal",
+      "Subramanian S. Iyer",
+      "Puneet Gupta"
+     ],
+     "venue": "UCLA CHIPS (conference paper)",
+     "year": 2017,
+     "url": "https://nanocad.ee.ucla.edu/wp-content/papercite-data/pdf/ip17.pdf",
+     "value": "few hundred nm to few um",
+     "unit": "wire pitch",
+     "quote": "The wire pitch on the SiIF can be as low as few hundred nanometers to a few microns.",
+     "where": "Section II",
+     "notes": "up to four Cu damascene levels"
+    }
+   ],
+   "max_size": [
+    {
+     "title": "Power Delivery for Ultra-Large-Scale Applications on Si-IF",
+     "authors": [
+      "Yousef Safari",
+      "Anja Kroon",
+      "Boris Vaisband"
+     ],
+     "venue": "arXiv 2208.13034",
+     "year": 2022,
+     "url": "https://arxiv.org/abs/2208.13034",
+     "value": 70685,
+     "unit": "mm^2",
+     "quote": "Maximum substrate area 70,685 mm2",
+     "where": "Table I",
+     "notes": "300 mm wafer-size Si-IF"
+    },
+    {
+     "title": "Wafer-Scale Engine 3: The Largest Chip Ever Built (WSE-3 data sheet)",
+     "authors": [
+      "Cerebras"
+     ],
+     "venue": "Cerebras data sheet",
+     "year": 2024,
+     "url": "https://8968533.fs1.hubspotusercontent-na2.net/hubfs/8968533/Datasheets/WSE-3%20Datasheet.pdf",
+     "value": 46225,
+     "unit": "mm^2",
+     "quote": "Silicon area 46,225mm2",
+     "where": "Spec list, page 1",
+     "notes": "Cerebras WSE-3, single wafer-scale die"
+    },
+    {
+     "title": "Wafer-Scale Deep Learning",
+     "authors": [
+      "Sean Lie"
+     ],
+     "venue": "Hot Chips 31",
+     "year": 2019,
+     "url": "https://www.old.hotchips.org/hc31/HC31_1.13_Cerebras.SeanLie.v02.pdf",
+     "value": "cross-scribe-line wires",
+     "unit": "",
+     "quote": "Add wires across scribe line in partnership with TSMC • Extend 2D mesh across die • Same connectivity between cores and across scribe lines create a homogenous array",
+     "where": "Slide 'Cross-Die Wires' (Challenge 1: Cross Die Connectivity)",
+     "notes": "reticle-stitching equivalent: metal continued across scribe lines between reticle-sized dies; 46,225 mm2 at 16 nm in WSE-1"
+    },
+    {
+     "title": "A Comparison of the Cerebras Wafer-Scale Integration Technology with Nvidia GPU-based Systems for Artificial Intelligence",
+     "authors": [
+      "Yudhishthira Kundu",
+      "Manroop Kaur",
+      "Tripty Wig",
+      "Kriti Kumar",
+      "Pushpanjali Kumari",
+      "Vivek Puri",
+      "Manish Arora"
+     ],
+     "venue": "arXiv 2503.11698",
+     "year": 2025,
+     "url": "https://arxiv.org/abs/2503.11698",
+     "value": "qualitative",
+     "unit": "",
+     "quote": "Working with TSMC, Cerebras has repurposed the Scribe lines as wires that connect with another die [31].",
+     "where": "Section 4.3 Die-2-Die Connections",
+     "notes": "secondary"
+    },
+    {
+     "title": "InFO_SoW (System-on-Wafer) for High Performance Computing",
+     "authors": [
+      "Chun Shu-Rong",
+      "Tin-Hao Kuo",
+      "Hao-Yi Tsai",
+      "Chung-Shi Liu"
+     ],
+     "venue": "IEEE ECTC",
+     "year": 2020,
+     "url": "https://doi.org/10.1109/ectc32862.2020.00013",
+     "value": "7000 W thermal (size not in abstract)",
+     "unit": "W",
+     "quote": "The POC thermal solution proved its capability of dissipating 7000 W out of the 2-by-5 array dummy heater, whereby the maximal temperature of the dummy heater is kept below 90°C.",
+     "where": "Abstract via OpenAlex",
+     "notes": "InFO_SoW; wafer/package size not in abstract"
+    }
+   ],
+   "energy_pj_per_bit": [
+    {
+     "title": "I/O Architecture, Substrate Design, and Bonding Process for a Heterogeneous Dielet-Assembly based Waferscale Processor",
+     "authors": [
+      "Saptadeep Pal",
+      "Irina Alam",
+      "Krutikesh Sahoo",
+      "Haris Suhail",
+      "Rakesh Kumar",
+      "Sudhakar Pamarti",
+      "Puneet Gupta",
+      "Subramanian S. Iyer"
+     ],
+     "venue": "IEEE ECTC",
+     "year": 2021,
+     "url": "http://rakeshk.crhc.illinois.edu/ectc21.pdf",
+     "value": 0.075,
+     "unit": "pJ/bit",
+     "quote": "Using SPICE simulation of the I/O cells with pseudo-random bit stream as input (PRBS), we estimated that the energy per bit of communication would be roughly 0.075pJ/bit.",
+     "where": "I/O design section",
+     "notes": "Si-IF 10 um pitch, ~100 um links; simulation; node not stated in this sentence"
+    },
+    {
+     "title": "Electrical Characterization of High Performance Fine Pitch Interconnects in Silicon-Interconnect Fabric",
+     "authors": [
+      "SivaChandra Jangam",
+      "Adeel Bajwa",
+      "Kannan K. Thankappan",
+      "Premsagar Kittur",
+      "Subramanian S. Iyer"
+     ],
+     "venue": "IEEE ECTC",
+     "year": 2018,
+     "url": "https://escholarship.org/uc/item/6853x4tm",
+     "value": 0.04,
+     "unit": "pJ/bit",
+     "quote": "In our fine-pitch integration scheme, short links on Si-IF (≤ 500 μm) are used for inter-dielet communication, reducing the latency (≤ 35 ps) and energy /bit (≤ 0.04 pJ/b) [2].",
+     "where": "Abstract (as returned by search tool)",
+     "notes": "'<=' value; SuperCHIPS protocol; also 'data rates of 10 Gbps/link' | CAVEAT: quote text came from the web_search tool's page text (or a PDF whose glyphs/line breaks differ from my local extraction); not machine-matched to a saved local copy."
+    },
+    {
+     "title": "Advanced Packaging and Heterogeneous Integration to Reboot Computing",
+     "authors": [
+      "Saptadeep Pal",
+      "Subramanian S. Iyer",
+      "Puneet Gupta"
+     ],
+     "venue": "UCLA CHIPS (conference paper)",
+     "year": 2017,
+     "url": "https://nanocad.ee.ucla.edu/wp-content/papercite-data/pdf/ip17.pdf",
+     "value": "<0.3",
+     "unit": "pJ/bit",
+     "quote": "Our simulation analysis shows that <0.3 pJ/bit can be achieved on SiIF versus >5 pJ/bit and >10 pJ/bit required for interposer links and PCB links respectively [17].",
+     "where": "Section II-A",
+     "notes": "simulation"
+    }
+   ],
+   "latency": [
+    {
+     "title": "Electrical Characterization of High Performance Fine Pitch Interconnects in Silicon-Interconnect Fabric",
+     "authors": [
+      "SivaChandra Jangam",
+      "Adeel Bajwa",
+      "Kannan K. Thankappan",
+      "Premsagar Kittur",
+      "Subramanian S. Iyer"
+     ],
+     "venue": "IEEE ECTC",
+     "year": 2018,
+     "url": "https://escholarship.org/uc/item/6853x4tm",
+     "value": "<=35",
+     "unit": "ps",
+     "quote": "In our fine-pitch integration scheme, short links on Si-IF (≤ 500 μm) are used for inter-dielet communication, reducing the latency (≤ 35 ps) and energy /bit (≤ 0.04 pJ/b) [2].",
+     "where": "Abstract (as returned by search tool)",
+     "notes": "links <=500 um | CAVEAT: quote text came from the web_search tool's page text (or a PDF whose glyphs/line breaks differ from my local extraction); not machine-matched to a saved local copy."
+    }
+   ],
+   "thermal": [
+    {
+     "title": "Power Delivery for Ultra-Large-Scale Applications on Si-IF",
+     "authors": [
+      "Yousef Safari",
+      "Anja Kroon",
+      "Boris Vaisband"
+     ],
+     "venue": "arXiv 2208.13034",
+     "year": 2022,
+     "url": "https://arxiv.org/abs/2208.13034",
+     "value": "149",
+     "unit": "W/mK (Si thermal conductivity)",
+     "quote": "That said, utilizing Si (relatively high thermal conductivity of 149 W/mK) as the substrate and package, reduces the thermal challenge within the Si-IF platform, as compared to other wafer-scale integration approaches.",
+     "where": "Introduction",
+     "notes": "Si-IF"
+    },
+    {
+     "title": "Power Delivery for Ultra-Large-Scale Applications on Si-IF",
+     "authors": [
+      "Yousef Safari",
+      "Anja Kroon",
+      "Boris Vaisband"
+     ],
+     "venue": "arXiv 2208.13034",
+     "year": 2022,
+     "url": "https://arxiv.org/abs/2208.13034",
+     "value": "300 / 0.5",
+     "unit": "mm diameter / mm thickness",
+     "quote": "Si substrate diameter/thickness 300/0.5 mm",
+     "where": "Table I",
+     "notes": "Si-IF substrate"
+    },
+    {
+     "title": "InFO_SoW (System-on-Wafer) for High Performance Computing",
+     "authors": [
+      "Chun Shu-Rong",
+      "Tin-Hao Kuo",
+      "Hao-Yi Tsai",
+      "Chung-Shi Liu"
+     ],
+     "venue": "IEEE ECTC",
+     "year": 2020,
+     "url": "https://doi.org/10.1109/ectc32862.2020.00013",
+     "value": 7000,
+     "unit": "W",
+     "quote": "The POC thermal solution proved its capability of dissipating 7000 W out of the 2-by-5 array dummy heater, whereby the maximal temperature of the dummy heater is kept below 90°C.",
+     "where": "Abstract via OpenAlex",
+     "notes": "InFO_SoW POC thermal module"
+    },
+    {
+     "title": "Wafer-Scale Deep Learning",
+     "authors": [
+      "Sean Lie"
+     ],
+     "venue": "Hot Chips 31",
+     "year": 2019,
+     "url": "https://www.old.hotchips.org/hc31/HC31_1.13_Cerebras.SeanLie.v02.pdf",
+     "value": "qualitative",
+     "unit": "",
+     "quote": "Heat removal • Water carries heat from wafer through cold plate",
+     "where": "Slide 'Challenge 5: Power and Cooling'",
+     "notes": "Cerebras"
+    }
+   ],
+   "power_delivery": [
+    {
+     "title": "Power Delivery for Ultra-Large-Scale Applications on Si-IF",
+     "authors": [
+      "Yousef Safari",
+      "Anja Kroon",
+      "Boris Vaisband"
+     ],
+     "venue": "arXiv 2208.13034",
+     "year": 2022,
+     "url": "https://arxiv.org/abs/2208.13034",
+     "value": [
+      100,
+      500,
+      200
+     ],
+     "unit": "um (diameter/height/pitch)",
+     "quote": "TWV diameter/height/pitch 100/500/200 µm",
+     "where": "Table I",
+     "notes": "through-wafer vias, Si-IF"
+    },
+    {
+     "title": "Wafer-Scale Deep Learning",
+     "authors": [
+      "Sean Lie"
+     ],
+     "venue": "Hot Chips 31",
+     "year": 2019,
+     "url": "https://www.old.hotchips.org/hc31/HC31_1.13_Cerebras.SeanLie.v02.pdf",
+     "value": "qualitative",
+     "unit": "",
+     "quote": "Power delivery • Current flow distributed in 3rd dimension perpendicular to wafer",
+     "where": "Slide 'Challenge 5: Power and Cooling'",
+     "notes": "Cerebras"
+    },
+    {
+     "title": "InFO_SoW (System-on-Wafer) for High Performance Computing",
+     "authors": [
+      "Chun Shu-Rong",
+      "Tin-Hao Kuo",
+      "Hao-Yi Tsai",
+      "Chung-Shi Liu"
+     ],
+     "venue": "IEEE ECTC",
+     "year": 2020,
+     "url": "https://doi.org/10.1109/ectc32862.2020.00013",
+     "value": "qualitative",
+     "unit": "",
+     "quote": "Close packed multiple chips arrays within a compact system enable the solution to reap the wafer-scale benefits such as low latency chip-to-chip communication, high bandwidth density and low PDN impedance for greater computing performance and power efficiency.",
+     "where": "Abstract via OpenAlex",
+     "notes": "InFO_SoW"
+    }
+   ],
+   "cost": [
+    {
+     "title": "A Comparison of the Cerebras Wafer-Scale Integration Technology with Nvidia GPU-based Systems for Artificial Intelligence",
+     "authors": [
+      "Yudhishthira Kundu",
+      "Manroop Kaur",
+      "Tripty Wig",
+      "Kriti Kumar",
+      "Pushpanjali Kumari",
+      "Vivek Puri",
+      "Manish Arora"
+     ],
+     "venue": "arXiv 2503.11698",
+     "year": 2025,
+     "url": "https://arxiv.org/abs/2503.11698",
+     "value": "qualitative",
+     "unit": "",
+     "quote": "This is reflected in the high cost of a CS-3 system.",
+     "where": "Section on packaging challenges (near line 431 of PDF text)",
+     "notes": "no number"
+    }
+   ]
+  }
+ },
+ "not_found": {
+  "organic_c4.thermal": "searched: UCIe/AIB/Kyocera/Intel EMIB brief text for underfill/TIM/substrate thickness; no quotable thickness found",
+  "organic_c4.power_delivery": "searched UCIe white papers, Kyocera brochure: only plated through-hole pitch 100 um in Yamanaka abstract (2009), no C4 power-bump density found",
+  "rdl_interposer.io_density": "searched TSMC InFO/CoWoS pages, ECTC abstracts (InFO_oS, CoWoS-R): no per-mm or per-mm2 D2D density or UCIe numbers published for CoWoS-R/InFO; only UCIe-A range applies generically",
+  "rdl_interposer.energy_pj_per_bit": "searched OpenAlex for CoWoS-R / InFO D2D pJ/bit: not found",
+  "rdl_interposer.latency": "searched InFO_oS/CoWoS-R abstracts: not found",
+  "rdl_interposer.power_delivery": "InFO_oS / CoWoS-R abstracts do not state TIV/TSV pitch; not found",
+  "rdl_interposer.cost": "no numeric relative cost found in fetched sources (InFO_oS abstract says only 'for cost and performance')",
+  "si_interposer.power_delivery_numbers": "TSV pitch/diameter and interposer thickness for CoWoS-S not in abstracts; TSMC page direct fetch blocked by Cloudflare/403",
+  "si_bridge.power_delivery_numbers": "EMIB-T TSV pitch, bridge power bumps/mm2 not found in fetched sources (Mahajan ECTC 2016 full text paywalled)",
+  "si_bridge.cost_numbers": "no relative cost number found",
+  "microbump_f2f.latency": "Foveros D2D latency not found in Ingerly abstract or Intel briefs; UCIe PHY latency (<=2 ns incl. adapter at 16 Gb/s) is protocol-level, see organic_c4.latency",
+  "microbump_f2f.wire_line_space_layers": "not applicable / not found (F2F stacking has no routing layers between dies)",
+  "microbump_f2f.thermal": "Ingerly Foveros abstract has no thermal data; searched Intel briefs: none",
+  "microbump_f2f.cost": "no cost number found",
+  "hybrid_bond.wire_line_space_layers": "not applicable",
+  "hybrid_bond.max_size": "no interposer/package size statement found for SoIC/Foveros Direct in fetched sources (TSMC SoIC page direct fetch returned 403)",
+  "hybrid_bond.energy_pj_per_bit_product": "no measured product pJ/bit for Foveros Direct or SoIC found; only UCIe-3D target/model values and Elsherbini '>5X' power reduction",
+  "hybrid_bond.latency_numeric": "no ns number for hybrid-bond D2D link found",
+  "wafer_scale.cost_numeric": "no numeric cost found",
+  "wafer_scale.cerebras_energy_per_bit": "searched Cerebras data sheet, Hot Chips 31 slides: no pJ/bit for cross-scribe links published",
+  "wafer_scale.cerebras_wire_dimensions": "searched Hot Chips 31 / WSE-3 data sheet: no cross-scribe wire count/pitch published",
+  "all.ucie_table1_image": "UCIe 1.0 white paper Table 1 is an image in the PDF; numbers taken instead from UCIe 2.0 webinar slide table (text) which reproduces UCIe-S/UCIe-A rows",
+  "all.tsmc_pages": "TSMC 3DFabric pages return HTTP 403/Cloudflare to WebFetch and curl; CoWoS/InFO quotes come from the web_search tool's page text, not a direct fetch (flagged in notes)",
+  "all.wikichip_foveros_direct": "WikiChip 2021 article (EMIB 55->45->40 um, Foveros Direct) seen only as search excerpt; not quoted"
+ },
+ "method_notes": "Quotes copied from text extracted by pdftotext/HTML stripping/OpenAlex abstract_inverted_index reconstruction or web_search page text in this session. Table rows are whitespace-flattened. Some glyphs (<=, ~=) are dropped by pdftotext in the escholarship/UCLA PDFs; the Jangam abstract quote with <= comes from the web_search tool's page text. Si-IF energy/latency figures are simulation/estimates unless stated."
+}

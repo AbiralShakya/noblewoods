@@ -1,0 +1,140 @@
+# Rack-scale components. Every number below was read in the source named next to it (quote in `quote`), or is an
+# explicit assumption (`assumption:` with a range). Nothing here is from memory. Read 2026-12-20.
+sources:
+  hc34_nvswitch:
+    title: "The NVLink-Network Switch: NVIDIA's Switch Chip for High Communication-Bandwidth SuperPODs"
+    authors: [Alexander Ishii, Ryan Wells]
+    venue: "Hot Chips 34 (2022); IEEE Xplore 9895480"
+    url: "https://hc34.hotchips.org/assets/program/conference/day2/Network%20and%20Switches/NVSwitch%20HotChips%202022%20r5.pdf"
+  qm97xx_manual:
+    title: "QM97XX 1U NDR 400Gbps InfiniBand Switch Systems User Manual, Specifications"
+    authors: [NVIDIA]
+    venue: "NVIDIA networking docs"
+    url: "https://networking-docs.nvidia.com/qm97x0hw/specifications"
+  qm9700_datasheet:
+    title: "NVIDIA Quantum-2 QM9700 Series datasheet"
+    authors: [NVIDIA]
+    venue: "datasheet (2021)"
+    url: "https://cms.nvidianet.com/uploads/mellanox_base_bd6e0c2d6890f97375dbb031_d02f50203a.pdf"
+  cx7_manual:
+    title: "NVIDIA ConnectX-7 Adapter Cards User Manual, Specifications"
+    authors: [NVIDIA]
+    venue: "NVIDIA networking docs"
+    url: "https://networking-docs.nvidia.com/connectx7hw/specifications"
+  gb200_nvl72:
+    title: "NVIDIA GB200 NVL72 product page"
+    authors: [NVIDIA]
+    venue: "nvidia.com"
+    url: "https://www.nvidia.com/en-us/data-center/gb200-nvl72/"
+  nccl_env_docs:
+    title: "NCCL User Guide: Environment Variables (NCCL_ALGO, NCCL_NVLS_ENABLE)"
+    authors: [NVIDIA]
+    venue: "docs.nvidia.com/deeplearning/nccl, read 2026-12-20"
+    url: "https://docs.nvidia.com/deeplearning/nccl/user-guide/docs/env.html"
+    quotes:
+      - "The default is unset, which causes NCCL to automatically choose the available algorithms based on the node topology and architecture."
+      - "NVLink SHARP is available in third-generation NVSwitch systems (NVLink4) with Hopper and later GPU architectures."
+  nccl24_blog:
+    title: "Massively Scale Your Deep Learning Training with NCCL 2.4"
+    authors: [Sylvain Jeaugey]
+    venue: "NVIDIA Technical Blog, 2019-02-04"
+    url: "https://developer.nvidia.com/blog/massively-scale-deep-learning-training-nccl-2-4/"
+
+switches:
+  nvswitch_nvlink4:
+    radix: 64
+    quote_radix: "64 NVLink4 ports (x2 per NVLink)"            # hc34_nvswitch slide 8
+    full_duplex_bytes_per_s: 3.2e+12
+    quote_bandwidth: "3.2TB/s full-duplex bandwidth"           # slide 8
+    lanes: 128                                                 # 64 ports x 2 lanes ("x2 per NVLink", slide 8)
+    lane_gbps: 100
+    quote_lane: "100Gbps-per-diff-pair (50Gbaud PAM4)"         # slide 6
+    in_network_reduction: true
+    quote_reduction: "Traffic summary (at each GPU interface) 2N send, 2N receive ... N+1 send, N+1 receive ... ~2x effective NVLink bandwidth"  # slide 10
+    quote_generation: "NVLINK4 NVSWITCH NEW FEATURES ... SHARP Collectives/Multicast Support"  # slide 6; nccl_env_docs: NVLS in "third-generation NVSwitch systems (NVLink4)"
+    power_w: null
+    power_assumption:
+      basis: "Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256."
+      scale_from: quantum2_qm9700
+      range_factor: [0.5, 1.5]
+    source: hc34_nvswitch
+  quantum2_qm9700:
+    radix: 64
+    port_gbps: 400
+    quote_radix: "64 400Gb/s non-blocking ports with aggregate data throughput up to 51.2Tb/s"  # qm9700_datasheet
+    lanes: 256                                                 # 64 ports x 4 lanes (NDR = 4 x 100 Gb/s, cx7_manual)
+    lane_gbps: 100
+    quote_lane: "NDR (4 lanes x 100Gb/s per lane)"             # cx7_manual, Protocol Support
+    typical_power_w: 747
+    max_power_w: 1720
+    quote_power: "QM9700: Typical power with passive cables (ATIS): 747W Max power with active cables: 1,720W"  # qm97xx_manual
+    in_network_reduction: true
+    quote_reduction: "NVIDIA Scalable Hierarchical Aggregation and Reduction Protocol (SHARP)"  # qm9700_datasheet
+    latency_ns: null    # not stated in either NVIDIA document read
+    source: qm97xx_manual
+
+nics:
+  connectx7_400g:
+    gbps: 400
+    typical_power_w: 24.9
+    quote: "MCX75310AAS-NEAT: Typical power with passive cables in PCIe Gen 5.0 x16: 24.9W"  # cx7_manual
+    source: cx7_manual
+
+# Scale-up domains. per_gpu_bytes_per_s_per_direction is half the "total" (full-duplex) figure the source gives.
+domains:
+  nv4_a100:
+    kind: direct_measured           # fully connected, 4 NVLinks per pair, collective terms fitted on our nccl-tests
+    system: examples/systems/nvidia_a100_sxm4_80gb_hgx4.yaml
+    max_gpus: 4
+  dgx_h100_nvswitch:
+    kind: switched
+    gpus: 8
+    per_gpu_full_duplex_bytes_per_s: 9.0e+11
+    quote_gpu: "H100-NVLink4 ... 900GB/s total ... Listed bandwidths are full-duplex (total of both directions)"  # hc34 slide 2
+    switches: 4
+    quote_switches: "8-H100 4-NVSwitch Server"                 # hc34 slide 16
+    switch: nvswitch_nvlink4
+    source: hc34_nvswitch
+  nvl72:
+    kind: switched
+    gpus: 72
+    per_gpu_full_duplex_bytes_per_s: 1.8e+12
+    quote_gpu: "fifth-generation NVLink, which provides 1.8 TB/s of GPU-to-GPU interconnect ... NVLink Bandwidth: 130 TB/s"  # gb200_nvl72; 72 x 1.8 = 129.6, so 1.8 TB/s is the per-GPU total of both directions
+    switches: null                  # the switch count and the NVLink5 switch were not in what was read
+    switch: nvswitch_nvlink4
+    switch_assumption: "Switch count derived as ceil(72 x ports per GPU / 64) using NVLink4-generation switch ports (64 ports, 25 GB/s per direction each); the NVLink5 switch was not read. Model-only."
+    source: gb200_nvl72
+
+scale_out:
+  switch: quantum2_qm9700
+  nic: connectx7_400g
+  nics_per_gpu: 1                   # one 400 Gb/s port per GPU: hc34 slide 16, DGX H100 "8x 400 Gb/s ConnectX-7"
+  quote_nics: "8x 400 Gb/s ConnectX-7 InfiniBand/Ethernet ports"
+  oversubscription: 1.0             # down:up per leaf; a knob
+
+media:
+  lane_idle_fraction:
+    assumption: "Power of an installed lane that carries no data, as a share of its power at full rate. A serial link sends idle symbols at line rate to keep the receiver locked, so 1.0; a link with low-power states would be lower. No NVLink idle figure was read."
+    value: 1.0
+    range: [0.1, 1.0]
+  copper_channel_loss_db:
+    assumption: "Ball-to-ball loss of an in-rack copper link at 100 Gb/s/lane; not measured here."
+    value: 15
+    range: [8, 30]
+  copper_reach_m:
+    source: "data/serdes/reach_crossover.json reach_m.hosts_8dB: passive 200 Gb/s/lane copper reach where official IEEE COM (802-COM 4p18p0, P802.3dj D2.3 KR config, package A, all crosstalk) crosses 3 dB on the contributed channels, converted to metres with the Amphenol 26AWG cable model (repro/serdes_reach.py). Hosts 4+4 dB is an ASSUMPTION (hosts_16dB gives the short end)."
+    file: data/serdes/reach_crossover.json
+    key: hosts_8dB
+    range_key: hosts_16dB
+  optical_rows: [liu2025_vlsi, li2025_oe]      # data/serdes/sourced_links.json: measured engine pJ/b, laser not stated
+  optical_host_link_row: gangasani2025_lssc    # host die to optical engine XSR link, < 1.1 pJ/b
+  optical_host_links_per_link: 2               # ASIC->engine at the sending end and engine->ASIC at the receiving end
+  optical_laser_and_heater:
+    source: "vlsr.optical_link.link(): laser from the device-up link budget (sourced sensitivity, losses, wall-plug efficiency) and ring heater (19.5 mW per pi); docs/predictions/optical_link_budget.md"
+    rate_gbps: 212.5
+    modulator: ring
+    laser: dfb
+  scale_out_link_length_m:
+    assumption: "Leaf-to-spine run in a row; GPU-to-leaf inside the rack."
+    gpu_to_leaf: 2.0
+    leaf_to_spine: 20.0

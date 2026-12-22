@@ -212,7 +212,7 @@ export function EdaScalingPlot({
             <span>{fmtNum(cursor.x, 2)} tok/s/user</span>
             <span className="text-ink">{metric.format(cursor.y)}</span>
             <span>{fmtNum(cursor.pt.throughput_tps, 1)} tok/s</span>
-            <span>{fmtNum(cursor.pt.power_w, 1)} W</span>
+            <span>{fmtNum(cursor.pt.system_power_w, 1)} W system</span>
             <span className="ml-auto font-sans text-ink-3">Click to inspect</span>
           </>
         ) : (

@@ -87,6 +87,10 @@ export function MetricsStrip({ result, base, evaluating, hotspotAvailable, onVer
   const limitScope = findStr(thermal, ["board_limit_scope", "power_limit_scope"]);
   const scope = typeof raw.metrics_scope === "string" ? raw.metrics_scope : null;
   const chips = asNum(raw.chips);
+  const installed = h?.installed_chips ?? chips;
+  // Energy per token covers the installed system and Power one active chip: say so where the two differ.
+  const systemNote = h?.system_power_w != null && installed != null && installed > 1
+    ? `system ${fmtNum(h.system_power_w, 0)} W · ${installed} chips` : null;
 
   const top = [...(result?.binding_chain ?? [])].sort((a, b) => b.share_pct - a.share_pct)[0];
   const area = h?.die_area_mm2;
@@ -129,10 +133,10 @@ export function MetricsStrip({ result, base, evaluating, hotspotAvailable, onVer
           unit="mJ/tok"
           stale={stale}
           delta={<Delta cur={mj} base={baseMj} higherIsBetter={false} />}
-          sub={h?.energy_j_per_token != null && h.energy_j_per_token >= 1 ? <span className="num">{fmtNum(h.energy_j_per_token, 2)} J/tok</span> : undefined}
+          sub={systemNote ? <span className="num" title="Energy per token covers every installed chip: energy × throughput = system power">{systemNote}</span> : h?.energy_j_per_token != null && h.energy_j_per_token >= 1 ? <span className="num">{fmtNum(h.energy_j_per_token, 2)} J/tok</span> : undefined}
         />
         <Cell
-          label="Power"
+          label={systemNote ? "Power per active chip" : "Power"}
           value={infeasible ? "—" : h?.power_w != null ? fmtNum(h.power_w, 1) : dash}
           unit="W"
           stale={stale}

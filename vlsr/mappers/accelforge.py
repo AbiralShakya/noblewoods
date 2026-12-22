@@ -304,7 +304,7 @@ class _Gemm:
     columns: int
     psum: int
 
-    def lifetimes(self, tile_rows, tile_cols, level, budget, cache_input):
+    def lifetimes(self, tile_rows, tile_cols, level, budget, cache_input, accumulator_folds=1):
         granule = budget.granule_bytes
 
         def reserve(bits):
@@ -315,8 +315,10 @@ class _Gemm:
             input_bits = tile_rows * self.op.k * int(self.binding.bits["A"])
             live.append(BufferLifetime(level.name, "A", reserve(input_bits), "output panel"))
         if self.op.k > self.rows or self.binding.z_initial_reads:
-            accum_bits = tile_rows * min(tile_cols, self.columns) * self.psum
-            live.append(BufferLifetime(level.name, "Z", reserve(accum_bits), "column fold through final reduction"))
+            accum_bits = tile_rows * min(tile_cols, accumulator_folds * self.columns) * self.psum
+            live.append(BufferLifetime(level.name, "Z", reserve(accum_bits), "column fold through final reduction"
+                                       + (" (double-buffered: the next column fold accumulates while this one drains)"
+                                          if accumulator_folds > 1 else "")))
         return tuple(live)
 
     def build(self, tile_rows, tile_cols, level, budget, cache_input):
@@ -334,9 +336,19 @@ class _Gemm:
         live = ()
         reserved = {}
         workspace = 0
+        # Pipelined folds keep issuing across column folds (Gemmini's execute controller issues consecutive
+        # matmuls without draining) when the accumulator holds two column folds, so one drains while the next
+        # accumulates; with one column fold of accumulator the fold must drain before its workspace is reused.
+        overlapped = unit.fold_pipelining == "pipelined"
         if level is not None:
             workspace = budget.bytes_per_bank
             live = self.lifetimes(tile_rows, tile_cols, level, budget, cache_input)
+            if overlapped and tile_cols > self.columns and any(buffer.operand == "Z" for buffer in live):
+                double = self.lifetimes(tile_rows, tile_cols, level, budget, cache_input, accumulator_folds=2)
+                if sum(buffer.bytes_per_bank for buffer in double) <= workspace:
+                    live = double
+                else:
+                    overlapped = False
             live_bytes = sum(buffer.bytes_per_bank for buffer in live)
             if live_bytes > workspace:
                 raise CapacityError(f"{level.name} needs {live_bytes:g} B per bank; only {workspace:g} B free")
@@ -367,11 +379,14 @@ class _Gemm:
                     cycles = panel_folds * (m + load + fill)
                 elif unit.fold_pipelining == "double_buffered":
                     cycles = panel_folds * max(m + fill, load)
+                elif overlapped:
+                    # Folds issue back to back; the pipeline fills and drains once per panel.
+                    cycles = panel_folds * max(m, load) + fill
                 else:
-                    # Drain each output fold before reclaiming its workspace.
+                    # Drain each output fold before reclaiming its single-fold workspace.
                     cycles = column_folds * (reduction_folds * max(m, load) + fill)
 
-                edges = column_folds if unit.fold_pipelining == "pipelined" else panel_folds
+                edges = (1 if overlapped else column_folds) if unit.fold_pipelining == "pipelined" else panel_folds
                 edges_by_panel[m, n] = edges * fill, edges
 
                 # The closest native read of each operand delivers it to the

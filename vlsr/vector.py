@@ -6,7 +6,7 @@ import math
 from vlsr.ir import FORMAT_BITS
 from vlsr.marginal_trace import ceil_beat
 from vlsr.mappers.base import FLOPS_PER_ELEMENT_OP, EvaluationError, class_value
-from vlsr.vector_recipes import RECIPES, RECIPE_COUNTS, recipe_latency
+from vlsr.vector_recipes import RECIPES, RECIPE_COUNTS, counts_for, recipe_latency, steps_for
 
 _PJ = 1e-12
 _ONE_INSTRUCTION = 1.0
@@ -220,7 +220,7 @@ def cast_energy_j(op, unit, issued):
     for instruction, count in issued.items():
         if count <= 0:
             continue
-        recipe = RECIPE_COUNTS.get(instruction, {}) if instruction not in unit.vector_instructions else {}
+        recipe = counts_for(instruction, unit.vector_instructions) if instruction not in unit.vector_instructions else {}
         for opcode, amount in (recipe or {instruction: _ONE_INSTRUCTION}).items():
             if opcode not in unit.energy_pj_per_vector_op:
                 raise EvaluationError(f"op {op.name!r}: characterized vector instruction {opcode!r} needs its "
@@ -249,7 +249,7 @@ def expand(op, unit):
     for instruction, count in lowered.items():
         if count <= 0:
             continue
-        recipe = (RECIPE_COUNTS.get(instruction, {}) if instruction not in unit.vector_instructions else {})
+        recipe = (counts_for(instruction, unit.vector_instructions) if instruction not in unit.vector_instructions else {})
         for opcode, amount in (recipe or {instruction: _ONE_INSTRUCTION}).items():
             if (opcode not in unit.vector_instructions or opcode not in unit.energy_pj_per_vector_op
                     or opcode not in unit.vector_rates):
@@ -263,8 +263,9 @@ def instruction_latency(unit, opcode):
     latency = unit.vector_instructions
     if opcode in latency:
         return latency[opcode]
-    if opcode in RECIPES and RECIPE_COUNTS[opcode].keys() <= latency.keys():
-        return recipe_latency(RECIPES[opcode], latency)
+    steps = steps_for(opcode, latency) if opcode in RECIPES else None
+    if steps and counts_for(opcode, latency).keys() <= latency.keys():
+        return recipe_latency(steps, latency)
     return None
 
 
@@ -404,6 +405,9 @@ def lower_matrix_emulation(workload, hw, unit_for, fmt_fallback):
     """Materialize BF16 halves and FP32 partial sums on the ordinary placement path."""
     from dataclasses import replace
 
+    # BuildOptions.fp32_matmul_lowering: "dtype" (default) splits only operands whose dtype needs it;
+    # "legacy_resplit" widens and splits every operand, reproducing runs before Dec 20 2026
+    legacy = (workload.meta.get("build_options") or {}).get("fp32_matmul_lowering") == "legacy_resplit"
     from vlsr.evaluate import select_unit
     from vlsr.ir import Access, Op, Tensor
     from vlsr.mappers.base import operand_bytes
@@ -438,6 +442,11 @@ def lower_matrix_emulation(workload, hw, unit_for, fmt_fallback):
         conversions = defaultdict(float)
         split_access = []
         for read in reads:
+            if read.tensor.fmt == "bf16" and not legacy:
+                # a bf16 operand is its own bf16 high part with an exact zero residual: used as stored (no widen, no
+                # split), and the passes that would multiply by its residual are dropped
+                parts.append(((read.tensor, read), None))
+                continue
             words = operand_bytes(read) * 8 / FORMAT_BITS[read.tensor.fmt]
             halves = tuple(Tensor(_fresh_name(read.tensor.name + "." + suffix, tensor_names), "activation",
                                   words * FORMAT_BITS["bf16"] / 8, "bf16", False, scratch=True)
@@ -453,30 +462,36 @@ def lower_matrix_emulation(workload, hw, unit_for, fmt_fallback):
             conversions["bf16_to_float"] += words
             conversions["sub"] += words
 
-        prepare = Op(_fresh_name(op.name + ".split_bf16", names), "vector", op.phase, sum(conversions.values()), "fp32",
-                     tuple(split_access), layer=op.layer, deps=op.deps, vector_ops=dict(conversions),
-                     vector_dependency=("float_to_bf16", "bf16_to_float", "sub", "float_to_bf16"),
-                     vector_storage_lowered=True)
-        operations.append(prepare)
+        previous = None
+        if conversions:
+            prepare = Op(_fresh_name(op.name + ".split_bf16", names), "vector", op.phase, sum(conversions.values()),
+                         "fp32", tuple(split_access), layer=op.layer, deps=op.deps, vector_ops=dict(conversions),
+                         vector_dependency=("float_to_bf16", "bf16_to_float", "sub", "float_to_bf16"),
+                         vector_storage_lowered=True)
+            operations.append(prepare)
+            previous = prepare.name
         partial = Tensor(_fresh_name(op.name + ".fp32_partial", tensor_names), "activation",
                          output_words * FORMAT_BITS["fp32"] / 8, "fp32", False, scratch=True)
         product = None
         if matrix.partial_sum_unit is not None:
             product = replace(partial, name=_fresh_name(op.name + ".fp32_product", tensor_names))
-        previous = prepare.name
-        for index, (a_half, b_half) in enumerate(((0, 0), (0, 1), (1, 0))):
-            final = index == 2
+        passes = [(a, b_) for a, b_ in ((0, 0), (0, 1), (1, 0)) if parts[0][a] is not None and parts[1][b_] is not None]
+        for index, (a_half, b_half) in enumerate(passes):
+            final = index == len(passes) - 1
             commit_output = final and not output_recipe
             merge_product = bool(index and product is not None)
             name = op.name if commit_output and not merge_product else _fresh_name(op.name + f".bf16_product_{index}", names)
+            def _read(half):
+                # a split half is a scratch tensor read whole; an operand used as stored is (tensor, its access)
+                return half[1] if isinstance(half, tuple) else Access(half, read_bytes=half.bytes)
             left, right = parts[0][a_half], parts[1][b_half]
             accumulator = tuple(outputs) if commit_output else (Access(partial, write_bytes=partial.bytes),)
-            accesses = [Access(left, read_bytes=left.bytes), Access(right, read_bytes=right.bytes)]
+            accesses = [_read(left), _read(right)]
             if index and not merge_product:
                 accesses.append(Access(partial, read_bytes=partial.bytes, operand_bytes=0))
             accesses.extend((Access(product, write_bytes=product.bytes),) if merge_product else accumulator)
             operations.append(replace(op, name=name, compute_fmt="bf16", accesses=tuple(accesses),
-                                      deps=(previous,), fusion_group=None, fusion_kind=None,
+                                      deps=(previous,) if previous else op.deps, fusion_group=None, fusion_kind=None,
                                       matrix_emulated_format="fp32"))
             previous = name
             if merge_product:

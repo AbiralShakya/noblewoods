@@ -1,0 +1,612 @@
+"""Rack scale: a model's time and energy from one chip to a rack of N chips.
+
+One chip's step (time, energy, static power) comes from the full simulator (``vlsr.api.run``). This module
+adds what N chips cost on top of it: the bytes each parallelism strategy moves per step (from the model config), the
+time of each collective on each level of the network (alpha-beta per level), and the power of the switches, NICs and
+links the rack installs. Every constant is read from ``data/rack/components.yaml`` (sourced or labelled
+assumption), the A100 NV4 board's fitted NCCL terms (``examples/systems/nvidia_a100_sxm4_80gb_hgx4.yaml``) and the
+sourced SerDes fit (``data/serdes``).
+
+Levels and labels:
+* ``nv4_a100``: the measured level. Four A100s, each pair joined by 4 NVLinks; collective terms fitted on our own
+  nccl-tests (calibrated).
+* ``dgx_h100_nvswitch`` and ``nvl72``: switched scale-up domains (bandwidths and switch counts sourced; latency
+  terms transferred from the NV4 fit: model-only).
+* scale-out: one 400 Gb/s NIC per GPU into a leaf-spine of 64-port switches (sourced powers; latency transferred:
+  model-only).
+
+Collective forms (S = the collective's buffer per GPU, g ranks, B = bytes/s per GPU per direction at that level,
+a0, a1, eta from the fit):
+* ring: latency a0 + a1 (g - 1); bytes sent per GPU 2 (g - 1)/g S (all-reduce) or (g - 1)/g S (others)
+  (nccl-tests doc/PERFORMANCE.md bus-bandwidth factors).
+* tree (all-reduce): latency a0 + 2 ceil(log2 g) a1/2, bytes as ring (Jeaugey 2019: double binary trees have
+  "logarithmic latency" and are "as optimal as rings in terms of data sent/received").
+* switch (in-network reduction, all-reduce on a level whose switch reduces): latency a0 + a1, bytes S per GPU each
+  way (Ishii and Wells, Hot Chips 34, slide 10: "N+1 send, N+1 receive" against the ring's "2N").
+a1/2 is one ring step: a ring all-reduce over g ranks has 2 (g - 1) steps and the fit charges a1 per peer.
+
+Lanes stay on: a serial link sends idle symbols at line rate to keep its receiver locked, so every installed lane burns
+idle_fraction x rate x pJ/bit for the whole step (``lanes_idle_j``, its own line). It covers what the other lines leave
+out, and only that: the chips' own copper lanes (a switch's and a NIC's typical power already hold theirs), and the optical
+engines of optical hops (both typical powers are with passive cables). Bits that moved are charged as ``link_j`` and
+subtracted here. The A100 board adds nothing: its measured idle power has its links up.
+
+``port_fraction`` sizes the scale-up port: the share of the topology's full allotment each chip installs. Bandwidth scales
+with it; ports round up to whole ones, and lanes and switches follow the ports.
+
+Scaling efficiency is network-only: the one-chip step is split ideally over the chips that share it (TP) or kept
+whole per chip (EP, PP, DP with the per-chip batch fixed), and the efficiency is achieved tokens/s over N times
+the one-chip tokens/s. What the ideal split leaves out (replicated KV heads under TP, the expert reads EP saves)
+is listed in each result's ``assumptions``.
+"""
+from __future__ import annotations
+
+import json
+import math
+from dataclasses import asdict, dataclass, field, replace
+from functools import lru_cache
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+COMPONENTS = ROOT / "data" / "rack" / "components.yaml"
+BITS_PER_BYTE = 8
+US = 1e-6
+PJ = 1e-12
+TOPOLOGIES = ("nv4_a100", "dgx_h100_nvswitch", "nvl72")
+STRATEGIES = ("tp", "ep", "pp", "dp")
+ALGORITHMS = ("ring", "tree", "switch", "auto")
+EXTRAPOLATED = "extrapolated (measured up to {} peers)"
+COLLECTIVES = ("all_reduce", "reduce_scatter", "all_gather", "all_to_all")
+
+
+@lru_cache(maxsize=None)
+def components() -> Dict[str, Any]:
+    return yaml.safe_load(COMPONENTS.read_text())
+
+
+@lru_cache(maxsize=None)
+def measured_terms() -> Dict[str, Dict[str, Any]]:
+    """The NV4 board's fitted collective terms, read from the system YAML (never retyped)."""
+    path = ROOT / components()["domains"]["nv4_a100"]["system"]
+    system = yaml.safe_load(path.read_text())["system"]["interconnect"]
+    pair = _rate(system["link_bandwidth"]) * system["links_per_pair"]
+    return {"terms": system["collective_terms"], "pair_bytes_per_s": pair, "source": str(path.relative_to(ROOT))}
+
+
+def _rate(text: str) -> float:
+    number, unit = text[:-4], text[-4:]
+    assert unit == "GB/s", text
+    return float(number) * 1e9
+
+
+def switch_power_w(name: str) -> Tuple[float, str]:
+    """A switch's typical power and how it was obtained."""
+    sw = components()["switches"][name]
+    if sw.get("typical_power_w") is not None:
+        return float(sw["typical_power_w"]), f"{name}: datasheet typical power"
+    basis = sw["power_assumption"]
+    ref = components()["switches"][basis["scale_from"]]
+    power = ref["typical_power_w"] * sw["lanes"] / ref["lanes"]
+    return power, f"{name}: ASSUMPTION {basis['basis']} = {power:.0f} W"
+
+
+def copper_pj_per_bit() -> float:
+    from vlsr.serdes_links import predict
+    return predict(float(components()["media"]["copper_channel_loss_db"]["value"]))
+
+
+def optical_terms() -> Dict[str, float]:
+    """Optical link energy per bit by term: measured engine (mean of the sourced transceivers, laser not stated), the
+    laser and ring heater those rows leave out (vlsr.optical_link), and the host-to-engine XSR links (two per
+    optical link: one at each end)."""
+    from vlsr.optical_link import link
+    from vlsr.serdes_links import energy_pj_per_bit, load_rows
+    media = components()["media"]
+    rows = {row["id"]: row for row in load_rows()}
+    engine = sum(energy_pj_per_bit(rows[i]) for i in media["optical_rows"]) / len(media["optical_rows"])
+    lh = media["optical_laser_and_heater"]
+    parts = link(float(lh["rate_gbps"]), lh["modulator"], lh["laser"])["parts_pj_per_bit"]
+    hops = int(media["optical_host_links_per_link"]) * energy_pj_per_bit(rows[media["optical_host_link_row"]])
+    return {"engine": engine, "laser": parts["laser"], "heater": parts.get("ring_heater", 0.0), "host_links": hops}
+
+
+def optical_pj_per_bit() -> float:
+    return sum(optical_terms().values())
+
+
+def copper_reach_m() -> Tuple[float, float]:
+    """Passive copper reach (m) and its short end, read from the COM result file the components file names."""
+    r = components()["media"]["copper_reach_m"]
+    d = json.loads((ROOT / r["file"]).read_text())["reach_m"]
+    return float(d[r["key"]]), float(d[r["range_key"]])
+
+
+@dataclass
+class Level:
+    name: str
+    gpus: int                          # group size at this level
+    bytes_per_s: float                 # per GPU per direction (direct: per pair bundle)
+    direct: bool                       # fully connected bundles (injection grows with peers) vs switched
+    reduces: bool                      # its switch can reduce in the network
+    link_pj_per_bit: float             # energy per payload bit crossing this level (all link traversals)
+    label: str                         # calibrated | model-only
+    switches: int = 0
+    switch_w: float = 0.0
+    ports_used: int = 0                # switch ports the GPUs and uplinks occupy (pro-rata switch power)
+    radix: int = 0
+    nics: int = 0
+    nic_w: float = 0.0
+    idle_bits_per_s: float = 0.0       # line rate of the installed lanes no other line holds, summed over the level
+    idle_pj_per_bit: float = 0.0
+    notes: List[str] = field(default_factory=list)
+
+    def lanes_idle_w(self, moved_bits_per_s: float) -> float:
+        """Power of the lanes that stay on, beyond the bits already charged as link energy."""
+        fraction = float(components()["media"]["lane_idle_fraction"]["value"])
+        return max(0.0, self.idle_bits_per_s - moved_bits_per_s) * fraction * self.idle_pj_per_bit * PJ
+
+    def injection(self, g: int) -> float:
+        return self.bytes_per_s * (g - 1) if self.direct else self.bytes_per_s
+
+
+def scaleup_level(topology: str, gpus: int, port_fraction: float = 1.0) -> Level:
+    if not 0 < port_fraction <= 1:
+        raise ValueError(f"port_fraction: a share of the full port, above 0 and at most 1 (got {port_fraction:g})")
+    comps = components()
+    dom = comps["domains"][topology]
+    copper = copper_pj_per_bit()
+    if dom["kind"] == "direct_measured":
+        if gpus > dom["max_gpus"]:
+            raise ValueError(f"{topology}: holds at most {dom['max_gpus']} GPUs in its scale-up domain")
+        if port_fraction != 1:
+            raise ValueError(f"{topology}: a measured board, its ports cannot be resized")
+        m = measured_terms()
+        return Level(topology, gpus, m["pair_bytes_per_s"], True, False, copper, "calibrated",
+                     notes=[f"collective terms fitted on nccl-tests ({m['source']})",
+                            f"link energy: copper fit at {comps['media']['copper_channel_loss_db']['value']} dB "
+                            "(assumed loss), one traversal per byte",
+                            "always-on lanes: in the chip's measured idle power"])
+    sw = comps["switches"][dom["switch"]]
+    full_dir = dom["per_gpu_full_duplex_bytes_per_s"] / 2
+    per_dir = full_dir * port_fraction
+    size = min(gpus, dom["gpus"])
+    port_dir = sw["full_duplex_bytes_per_s"] / sw["radix"] / 2
+    ports = math.ceil(per_dir / port_dir)
+    if dom.get("switches"):
+        switches = math.ceil(dom["switches"] * size / dom["gpus"] * ports / math.ceil(full_dir / port_dir))
+        how = f"{dom['switches']} switches per {dom['gpus']} GPUs (sourced)"
+    else:
+        switches = math.ceil(size * ports / sw["radix"])
+        how = f"ASSUMPTION {dom['switch_assumption']} -> {switches}"
+    power, power_how = switch_power_w(dom["switch"])
+    lanes = ports * sw["lanes"] // sw["radix"]
+    sized = [] if port_fraction == 1 else [f"scale-up port: {port_fraction:g} of the full allotment, {ports} ports per GPU"]
+    return Level(topology, size, per_dir, False, bool(sw["in_network_reduction"]), 2 * copper, "model-only",
+                 switches=switches, switch_w=power, radix=sw["radix"],
+                 ports_used=size * ports,
+                 idle_bits_per_s=size * lanes * sw["lane_gbps"] * 1e9, idle_pj_per_bit=copper,
+                 notes=sized + [how, power_how, f"always-on lanes: {lanes} per GPU per direction at {sw['lane_gbps']} Gb/s, "
+                        "the chips' side", "latency terms transferred from the NV4 fit",
+                        "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)"])
+
+
+def scaleout_level(domains: int, domain_size: int) -> Level:
+    comps = components()
+    so = comps["scale_out"]
+    sw = comps["switches"][so["switch"]]
+    nic = comps["nics"][so["nic"]]
+    gpus = domains * domain_size
+    nics = gpus * so["nics_per_gpu"]
+    over = float(so["oversubscription"])
+    radix = sw["radix"]
+    media = comps["media"]
+    reach = copper_reach_m()[0]
+    copper, optical = copper_pj_per_bit(), optical_pj_per_bit()
+    hop = copper if media["scale_out_link_length_m"]["gpu_to_leaf"] <= reach else optical
+    cables = nics if hop == optical else 0                  # optical cables, two directions each
+    if nics <= radix:
+        switches, energy, shape, ports = 1, 2 * hop, "one switch", nics
+    else:
+        down = int(radix * over / (1 + over))
+        leaves = math.ceil(nics / down)
+        spines = math.ceil(leaves * (radix - down) / radix)
+        spine_hop = copper if media["scale_out_link_length_m"]["leaf_to_spine"] <= reach else optical
+        switches, energy = leaves + spines, 2 * hop + 2 * spine_hop
+        ports = nics + 2 * leaves * (radix - down)
+        cables += leaves * (radix - down) if spine_hop == optical else 0
+        shape = f"{leaves} leaves + {spines} spines (oversubscription {over:g}:1)"
+    per_dir = nic["gbps"] * 1e9 / BITS_PER_BYTE / (over if nics > radix else 1.0)
+    return Level("scale_out", domains, per_dir, False, bool(sw["in_network_reduction"]), energy, "model-only",
+                 switches=switches, switch_w=float(sw["typical_power_w"]), radix=radix, ports_used=ports, nics=nics, nic_w=float(nic["typical_power_w"]),
+                 idle_bits_per_s=cables * 2 * nic["gbps"] * 1e9, idle_pj_per_bit=optical,
+                 notes=[shape, f"{nics} x {so['nic']} at {nic['typical_power_w']} W", "latency terms transferred from the NV4 fit",
+                        f"links: copper fit within {reach:.2f} m (COM reach, data/serdes/reach_crossover.json), optics beyond "
+                              f"({optical:.2f} pJ/b: engine + laser + heater + two host links)"])
+
+
+def levels(topology: str, gpus: int, port_fraction: float = 1.0) -> List[Level]:
+    if topology not in TOPOLOGIES:
+        raise ValueError(f"topology: one of {', '.join(TOPOLOGIES)}")
+    if topology == "nv4_a100":
+        return [scaleup_level(topology, gpus, port_fraction)]
+    size = components()["domains"][topology]["gpus"]
+    up = scaleup_level(topology, gpus, port_fraction)
+    if gpus == 1:      # one chip installs no network
+        return [replace(up, switches=0, ports_used=0, idle_bits_per_s=0.0, notes=up.notes + ["one chip: no switches installed"])]
+    if gpus <= size:
+        return [up]
+    if gpus % size:
+        raise ValueError(f"{gpus} GPUs: a multiple of the {size}-GPU domain")
+    domains = gpus // size
+    up = replace(up, switches=up.switches * domains, ports_used=up.ports_used * domains,
+                 idle_bits_per_s=up.idle_bits_per_s * domains,
+                 notes=up.notes + [f"{domains} domains"])
+    return [up, scaleout_level(domains, size)]
+
+
+def _terms(kind: str) -> Tuple[float, float, float]:
+    t = measured_terms()["terms"][kind]
+    return float(t["latency_us"]) * US, float(t["latency_per_peer_us"]) * US, float(t["bandwidth_efficiency"])
+
+
+def measured_peers() -> int:
+    """The most peers the fitted latency terms were measured at (the NV4 board: 4 GPUs, 3 peers)."""
+    return int(components()["domains"]["nv4_a100"]["max_gpus"]) - 1
+
+
+def _label(level: Level, g: int, grows: bool) -> str:
+    """calibrated / model-only, and extrapolated where the latency term grows with more peers than were measured."""
+    if grows and g - 1 > measured_peers():
+        return f"{level.label}, " + EXTRAPOLATED.format(measured_peers())
+    return level.label
+
+
+def flat(kind: str, size: float, g: int, level: Level, algorithm: str = "ring") -> Dict[str, Any]:
+    """One collective over g ranks of one level: seconds, bytes each GPU sends, and its terms.
+
+    switch: the level's switch reduces (Hot Chips 34 slide 10; NCCL NVLS: "third-generation NVSwitch systems
+    (NVLink4) with Hopper and later"). All-reduce: each GPU sends S and receives S, latency a0 + a1 (one step up,
+    one down). Reduce-scatter (in-switch sum) and all-gather (in-switch multicast): S at the GPU's port, one step,
+    latency a0 + a1/2."""
+    if g < 2:
+        return {"seconds": 0.0, "latency_s": 0.0, "bandwidth_s": 0.0, "bytes_per_gpu": 0.0, "algorithm": algorithm,
+                "label": level.label}
+    a0, a1, eta = _terms("all_to_all" if kind == "p2p" else kind)
+    grows = True
+    if kind == "p2p":
+        latency, sent, grows = a0 + a1, size, False
+        rate = level.bytes_per_s
+    else:
+        factor = 2 * (g - 1) / g if kind == "all_reduce" else (g - 1) / g
+        latency, sent = a0 + a1 * (g - 1), factor * size
+        rate = level.injection(g)
+        if algorithm == "tree" and kind == "all_reduce":
+            latency = a0 + 2 * math.ceil(math.log2(g)) * a1 / 2
+        elif algorithm == "switch" and kind != "all_to_all":
+            if not level.reduces:
+                raise ValueError(f"{level.name}: its switch does not reduce in the network")
+            latency = a0 + (a1 if kind == "all_reduce" else a1 / 2)
+            sent, grows = size, False
+    bandwidth = sent / (eta * rate)
+    return {"seconds": latency + bandwidth, "latency_s": latency, "bandwidth_s": bandwidth, "bytes_per_gpu": sent,
+            "algorithm": algorithm if kind in ("all_reduce", "reduce_scatter", "all_gather") else "direct",
+            "label": _label(level, g, grows)}
+
+
+def _hierarchical(kind: str, size: float, gpus: int, lv: List[Level], algorithm: str) -> Dict[str, Dict[str, Any]]:
+    up = lv[0]
+    if len(lv) == 1:
+        return {up.name: flat(kind, size, gpus, up, algorithm)}
+    out = lv[1]
+    d, m = up.gpus, out.gpus
+    if kind == "all_to_all":
+        a0, a1, eta = _terms(kind)
+        inside, across = size * (d - 1) / gpus, size * (gpus - d) / gpus
+        t_in, t_out = inside / (eta * up.bytes_per_s), across / (eta * out.bytes_per_s)
+        latency = a0 + a1 * (gpus - 1)
+        label = _label(up, gpus, True)
+        return {up.name: {"seconds": latency + max(t_in, t_out), "latency_s": latency, "bandwidth_s": max(t_in, t_out),
+                          "bytes_per_gpu": inside, "algorithm": "direct", "label": label},
+                out.name: {"seconds": 0.0, "latency_s": 0.0, "bandwidth_s": 0.0, "bytes_per_gpu": across,
+                           "algorithm": "direct", "label": label}}
+    if kind == "p2p":
+        return {up.name: flat(kind, size, 2, up)}
+    # Inside the domain: reduce-scatter and all-gather legs (in the switch where it reduces and switch is asked);
+    # tree applies to the all-reduce across domains only.
+    inner_algo = "switch" if algorithm == "switch" and up.reduces else "ring"
+    inner = "reduce_scatter" if kind in ("all_reduce", "reduce_scatter") else "all_gather"
+    legs = [flat(inner, size, d, up, inner_algo)]
+    if kind == "all_reduce":
+        legs.append(flat("all_gather", size, d, up, inner_algo))
+    across = flat(kind, size / d, m, out, algorithm if (algorithm != "switch" or out.reduces) else "ring")
+    inside = {key: sum(leg[key] for leg in legs) for key in ("seconds", "latency_s", "bandwidth_s", "bytes_per_gpu")}
+    inside.update(algorithm=inner_algo, label=max((leg["label"] for leg in legs), key=len))
+    return {up.name: inside, out.name: across}
+
+
+def collective(kind: str, size: float, gpus: int, lv: List[Level], algorithm: str = "ring") -> Dict[str, Dict[str, Any]]:
+    """A collective over all gpus of the rack, per level. Hierarchical for reductions and gathers (reduce-scatter
+    in the domain, the reduced shard across domains, all-gather in the domain); all-to-all is flat with each GPU's
+    traffic split between the domain and the scale-out by peer count.
+
+    auto: the fastest of ring, tree and (where every switched level it uses reduces) switch. NCCL chooses its
+    algorithm automatically "based on the node topology and architecture" (NCCL user guide, NCCL_ALGO); this is
+    the model's stand-in for that choice, not NCCL's tuning model."""
+    if algorithm != "auto":
+        return _hierarchical(kind, size, gpus, lv, algorithm)
+    best = None
+    for candidate in ("ring", "tree", "switch"):
+        try:
+            rows = _hierarchical(kind, size, gpus, lv, candidate)
+        except ValueError:
+            continue
+        total = sum(row["seconds"] for row in rows.values())
+        if best is None or total < best[0]:
+            best = (total, rows)
+    return best[1]
+
+
+# ---------------------------------------------------------------- model traffic
+
+def model_shape(config_path: str) -> Dict[str, Any]:
+    cfg = json.loads(Path(config_path).read_text())
+    text = cfg.get("text_config", cfg)
+    dtype = text.get("dtype") or text.get("torch_dtype") or cfg.get("torch_dtype")
+    width = {"bfloat16": 2, "float16": 2, "float32": 4}[dtype]
+    return {"hidden": int(text["hidden_size"]), "layers": int(text["num_hidden_layers"]),
+            "experts": int(text.get("num_experts") or 0), "top_k": int(text.get("num_experts_per_tok") or 0),
+            "kv_heads": int(text["num_key_value_heads"]), "bytes": width, "name": Path(config_path).parent.name
+            if Path(config_path).name == "config.json" else Path(config_path).stem}
+
+
+def traffic(shape: Dict[str, Any], strategy: str, n: int, tokens_per_chip: int) -> Dict[str, Any]:
+    """Collectives per step for one strategy: list of (kind, buffer bytes per GPU, count), rack tokens per step,
+    the compute share of the one-chip step each chip runs, and the stated assumptions."""
+    h, layers, width = shape["hidden"], shape["layers"], shape["bytes"]
+    act = tokens_per_chip * h * width
+    notes = []
+    if strategy == "tp":
+        ops = [("all_reduce", act, 2 * layers)]
+        notes.append("Megatron TP: one all-reduce after the token mixer and one after the MLP/MoE per layer")
+        if shape["kv_heads"] < n:
+            notes.append(f"KV heads ({shape['kv_heads']}) < TP ({n}): KV is replicated; the ideal compute split "
+                         "overstates the saving")
+        return {"ops": ops, "rack_tokens": tokens_per_chip, "share": 1.0 / n, "microbatches": 1, "notes": notes}
+    if strategy == "ep":
+        if not shape["experts"]:
+            raise ValueError("ep: the model has no experts")
+        size = tokens_per_chip * shape["top_k"] * h * width
+        ops = [("all_to_all", size, 2 * layers)]
+        notes.append("EP with data-parallel attention: dispatch and combine all-to-all per MoE layer, uniform routing")
+        notes.append("per-chip compute kept at the one-chip step (upper bound: each chip reads only its share of the "
+                     "experts, which would make EP faster than this)")
+        return {"ops": ops, "rack_tokens": tokens_per_chip * n, "share": 1.0, "microbatches": 1, "notes": notes}
+    if strategy == "pp":
+        if n > layers:
+            raise ValueError(f"pp: {n} stages > {layers} layers")
+        notes.append(f"{n} stages, {n} microbatches of {tokens_per_chip} tokens in flight; steady state, no bubble")
+        return {"ops": [("p2p", act, n)], "rack_tokens": tokens_per_chip * n, "share": 1.0, "microbatches": n,
+                "notes": notes}
+    if strategy == "dp":
+        notes.append("data parallel serving: no per-token collective; every chip holds the whole model")
+        return {"ops": [], "rack_tokens": tokens_per_chip * n, "share": 1.0, "microbatches": 1, "notes": notes}
+    raise ValueError(f"strategy: one of {', '.join(STRATEGIES)}")
+
+
+# ---------------------------------------------------------------- one chip from the simulator
+
+STATIC_GROUPS = ("static (leakage, standby)", "clock (always on)")
+
+
+def chip_baseline(model: str, chip: str, *, batch: int, context: int, phase: str,
+                  cache: Optional[Path] = None, mapper: Optional[str] = None) -> Dict[str, Any]:
+    """One chip's step from the full simulator: seconds, joules, static watts, feasibility. Stored results are keyed
+    by the contraction mapper that produced them (the default, the pinned AccelForge, unless ``mapper`` names one)."""
+    from vlsr.design import default_contraction_mapper
+    stated = mapper
+    if mapper is None:
+        mapper = default_contraction_mapper()
+    from vlsr.engine_behaviour import tag as _behaviour_tag
+    # keyed by the engine behaviour too (vlsr.engine_behaviour): an entry made before a default changed misses
+    key = f"{Path(chip).stem}|{Path(model).stem}|{phase}|b{batch}|c{context}|{mapper}{_behaviour_tag()}"
+    store = {}
+    if cache and cache.is_file():
+        store = json.loads(cache.read_text())
+        if key in store:
+            return store[key]
+    from vlsr import api
+    target: Any = chip
+    if stated is not None and stated != default_contraction_mapper():
+        # A named non-default mapper: the chip spec's own options.mapper (chip specs only; relative file bases would
+        # not resolve from a mapping, so those are refused).
+        from vlsr.spec import load_yaml
+        spec = dict(load_yaml(Path(chip)))
+        if str(spec.get("base", "")).startswith("file:"):
+            raise ValueError(f"{chip}: a non-default mapper needs a chip spec without a file: base")
+        spec["options"] = {**(spec.get("options") or {}), "mapper": stated}
+        target = spec
+    card = api.run(model, target, batch=batch, context=context, phase=phase)
+    tokens = batch * (context if phase == "prefill" else 1)
+    row = {"chip": card.chip, "feasible": card.feasible, "infeasible": card.infeasible,
+           "step_s": card.step_time_s, "tokens_per_step": tokens,
+           "energy_j_per_step": card.energy_j_per_token * tokens if card.energy_j_per_token else None,
+           "static_w": (sum(v for g, v in card.energy_split if g in STATIC_GROUPS) * tokens / card.step_time_s
+                        if card.energy_split and card.step_time_s else None),
+           "power_w": card.power_w, "mapper": mapper,
+           "recorded_mapper": card.result.get("contraction_mapper") if isinstance(card.result, dict) else None}
+    if cache:
+        # Re-read before writing: the run takes minutes and other writers may have added entries meanwhile.
+        store = json.loads(cache.read_text()) if cache.is_file() else {}
+        store[key] = row
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        cache.write_text(json.dumps(store, indent=1, sort_keys=True))
+    return row
+
+
+# ---------------------------------------------------------------- the rack
+
+def rack(shape: Dict[str, Any], one: Dict[str, Any], gpus: int, topology: str, strategy: str,
+         algorithm: str = "ring", port_fraction: float = 1.0) -> Dict[str, Any]:
+    """Per-level time and energy of one step on N chips, scaling efficiency, rack power, J/token, tok/s per MW."""
+    lv = levels(topology, gpus, port_fraction)
+    per_chip_tokens = one["tokens_per_step"]
+    plan = traffic(shape, strategy, gpus, per_chip_tokens)
+    t_compute = one["step_s"] * plan["share"]
+    per_level = {level.name: {"seconds": 0.0, "latency_s": 0.0, "bandwidth_s": 0.0, "bytes_per_gpu": 0.0,
+                              "label": level.label, "algorithm": None} for level in lv}
+    for kind, size, count in plan["ops"]:
+        if gpus < 2:
+            break
+        for name, row in collective(kind, size, gpus, lv, algorithm).items():
+            for key in ("seconds", "latency_s", "bandwidth_s", "bytes_per_gpu"):
+                per_level[name][key] += row[key] * count
+            per_level[name]["label"], per_level[name]["algorithm"] = row["label"], row["algorithm"]
+    t_comm = sum(row["seconds"] for row in per_level.values())
+    step = t_compute + t_comm
+    rack_tokens = plan["rack_tokens"]
+    tok_s = rack_tokens / step
+    efficiency = tok_s / (gpus * per_chip_tokens / one["step_s"])
+    energy, power_terms = {}, {}
+    if one.get("energy_j_per_step") is not None:
+        energy["chips_compute_j"] = gpus * one["energy_j_per_step"] * plan["share"]
+        energy["chips_waiting_j"] = gpus * (one["static_w"] or 0.0) * t_comm
+    for level in lv:
+        bits = per_level[level.name]["bytes_per_gpu"] * gpus * BITS_PER_BYTE
+        per_level[level.name]["link_j"] = bits * level.link_pj_per_bit * PJ
+        per_level[level.name]["switch_j"] = level.switches * level.switch_w * step
+        # Pro-rata: the share of the switch power of the ports this rack occupies (ports used / radix).
+        per_level[level.name]["switch_j_pro_rata"] = (level.switch_w * level.ports_used / level.radix * step
+                                                       if level.radix else 0.0)
+        per_level[level.name]["nic_j"] = level.nics * level.nic_w * step
+        # moved bits over the same lanes: each sent bit leaves one chip's lanes and enters another's (one transmitter
+        # and one receiver, together one pJ/bit); on optical cables it crosses every hop the link energy counts
+        hops = 1 if level.name != "scale_out" or not level.idle_pj_per_bit else level.link_pj_per_bit / level.idle_pj_per_bit
+        per_level[level.name]["lanes_idle_j"] = level.lanes_idle_w(bits * hops / step) * step
+        for key in ("link_j", "lanes_idle_j", "switch_j", "nic_j"):
+            energy[f"{level.name}_{key}"] = per_level[level.name][key]
+        power_terms[level.name] = {"switches": level.switches, "switch_w": level.switch_w, "nics": level.nics,
+                                   "nic_w": level.nic_w, "notes": level.notes}
+    complete = "chips_compute_j" in energy
+    total = sum(energy.values())
+    rack_w = total / step if complete else None
+    pro_rata = total + sum(row["switch_j_pro_rata"] - row["switch_j"] for row in per_level.values())
+    return {"model": shape["name"], "chip": one["chip"], "gpus": gpus, "topology": topology, "strategy": strategy,
+            "algorithm": algorithm, "port_fraction": port_fraction, "rack_tokens_per_step": rack_tokens, "compute_s": t_compute, "comm_s": t_comm,
+            "step_s": step, "tokens_per_s": tok_s, "scaling_efficiency": efficiency, "levels": per_level,
+            "network": power_terms, "energy_j_per_step": energy if complete else None,
+            "rack_power_w": rack_w, "j_per_token": total / rack_tokens if complete else None,
+            "tokens_per_s_per_mw": tok_s / (rack_w / 1e6) if complete else None,
+            "switch_power_pro_rata": {"rack_power_w": pro_rata / step if complete else None,
+                                      "j_per_token": pro_rata / rack_tokens if complete else None,
+                                      "tokens_per_s_per_mw": tok_s / (pro_rata / step / 1e6) if complete else None},
+            "assumptions": plan["notes"] + ["compute split ideally (network-only efficiency)"]}
+
+
+def topology_for(n: int, topology: str) -> Optional[str]:
+    """The topology a point runs on, or None where it does not exist (nv4 beyond 4 GPUs)."""
+    if topology == "nv4_a100" and n > components()["domains"]["nv4_a100"]["max_gpus"]:
+        return None
+    if topology != "nv4_a100" and n > 1:
+        size = components()["domains"][topology]["gpus"]
+        if n > size and n % size:
+            return None
+    return topology
+
+
+# ---------------------------------------------------------------- sweep and command line
+
+SWEEP_GPUS = (1, 2, 4, 8, 16, 32, 72)
+
+
+def sweep(model: str, chip: str, *, topology: str, strategy: str, algorithm: str = "ring", batch: int = 16,
+          context: int = 4096, phase: str = "decode", gpus=SWEEP_GPUS, cache: Optional[Path] = None,
+          mapper: Optional[str] = None, port_fraction: float = 1.0) -> List[Dict[str, Any]]:
+    shape = model_shape(model)
+    one = chip_baseline(model, chip, batch=batch, context=context, phase=phase, cache=cache, mapper=mapper)
+    if not one["feasible"]:
+        return [{"gpus": n, "topology": topology, "strategy": strategy,
+                 "skipped": f"one-chip baseline infeasible: {one['infeasible']}"} for n in gpus]
+    rows = []
+    for n in gpus:
+        where = topology_for(n, topology)
+        if where is None:
+            rows.append({"gpus": n, "topology": topology, "strategy": strategy, "skipped": "topology does not hold N"})
+            continue
+        try:
+            rows.append(rack(shape, one, n, where, strategy, algorithm, port_fraction))
+        except ValueError as error:
+            rows.append({"gpus": n, "topology": topology, "strategy": strategy, "skipped": str(error)})
+    return rows
+
+
+def _fmt(row: Dict[str, Any]) -> str:
+    if "skipped" in row:
+        return f"  N={row['gpus']:>3}  ({row['skipped']})"
+    levels_text = "  ".join(f"{name} {v['seconds'] * 1e3:.3f} ms [{v['label']}]" for name, v in row["levels"].items())
+    energy = (f"  {row['rack_power_w'] / 1e3:8.2f} kW  {row['j_per_token']:.4g} J/tok  "
+              f"{row['tokens_per_s_per_mw']:,.0f} tok/s/MW" if row["j_per_token"] is not None else "  (no chip energy)")
+    return (f"  N={row['gpus']:>3}  step {row['step_s'] * 1e3:8.3f} ms (compute {row['compute_s'] * 1e3:.3f}, comm "
+            f"{row['comm_s'] * 1e3:.3f})  {row['tokens_per_s']:,.1f} tok/s  eff {row['scaling_efficiency']:.1%}"
+            f"{energy}\n         {levels_text}")
+
+
+def main(argv=None) -> int:
+    import argparse
+
+    p = argparse.ArgumentParser(prog="vlsr rack", description="a model on N chips: per-level collective time "
+                                "and energy, scaling efficiency, rack power, J/token, tok/s per MW")
+    p.add_argument("model", help="config.json path")
+    p.add_argument("chip", help="chip spec YAML or hardware preset name")
+    p.add_argument("--gpus", default=",".join(map(str, SWEEP_GPUS)), help="comma list of chip counts")
+    p.add_argument("--topology", default="dgx_h100_nvswitch", choices=TOPOLOGIES)
+    p.add_argument("--strategy", default="tp", choices=STRATEGIES)
+    p.add_argument("--algorithm", default="ring", choices=ALGORITHMS)
+    p.add_argument("--port-fraction", type=float, default=1.0,
+                   help="scale-up port per chip as a share of the topology's full allotment (bandwidth, lanes, switches)")
+    p.add_argument("--phase", default="decode", choices=("decode", "prefill"))
+    p.add_argument("--batch", type=int, default=16, help="per-chip batch (TP: the whole rack's batch)")
+    p.add_argument("--context", type=int, default=4096)
+    p.add_argument("--cache", default=None, help="JSON cache of one-chip simulator results")
+    p.add_argument("--json-out", default=None)
+    a = p.parse_args(argv)
+    rows = sweep(a.model, a.chip, topology=a.topology, strategy=a.strategy, algorithm=a.algorithm, batch=a.batch,
+                 context=a.context, phase=a.phase, gpus=[int(x) for x in a.gpus.split(",")],
+                 cache=Path(a.cache) if a.cache else None, port_fraction=a.port_fraction)
+    print(f"{Path(a.model).stem} on {Path(a.chip).stem}: {a.phase}, {a.strategy}, {a.algorithm}, {a.topology}")
+    for row in rows:
+        print(_fmt(row))
+    notes = next((r["assumptions"] for r in rows if "assumptions" in r), [])
+    for note in notes:
+        print(f"  assumption: {note}")
+    if a.json_out:
+        Path(a.json_out).write_text(json.dumps(rows, indent=1, default=str))
+    return 0
+
+
+def level_media(level: Level) -> List[Dict[str, Any]]:
+    """The hops a byte crosses on one level, each copper or optics, with its length and energy per bit: copper within
+    the COM reach (copper_reach_m), optics beyond (data/rack/components.yaml media)."""
+    media = components()["media"]
+    reach = copper_reach_m()[0]
+    copper, optical = copper_pj_per_bit(), optical_pj_per_bit()
+    if level.name == "scale_out":
+        lengths = media["scale_out_link_length_m"]
+        hops = [("GPU to leaf", lengths["gpu_to_leaf"])] * 2
+        if level.switches > 1:
+            hops += [("leaf to spine", lengths["leaf_to_spine"])] * 2
+    elif level.direct:
+        hops = [("chip to chip (board)", None)]
+    else:
+        hops = [("GPU to switch (in rack)", None)] * 2
+    out = []
+    for name, length in hops:
+        optics = length is not None and length > reach
+        out.append({"hop": name, "length_m": length, "medium": "optics" if optics else "copper",
+                    "pj_per_bit": optical if optics else copper,
+                    "basis": (f"{length:g} m > copper reach {reach:.2f} m (COM)" if optics else
+                              f"{length:g} m within copper reach {reach:.2f} m (COM)" if length is not None else
+                              "in-rack copper (scale-up domain)")})
+    return out

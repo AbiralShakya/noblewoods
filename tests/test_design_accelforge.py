@@ -15,6 +15,11 @@ from vlsr.mappers.accelforge import ACCELFORGE_COMMIT, accelforge_available
 from vlsr.run import save_workload
 from test_evaluate_helpers import gemm, toy_hw, wl_of
 
+try:
+    from vlsr.engine_behaviour import ENGINE_BEHAVIOUR
+except ImportError:       # an engine without the version module predates every numbered change
+    ENGINE_BEHAVIOUR = 1
+
 
 pytestmark = pytest.mark.skipif(not accelforge_available(), reason="pinned AccelForge is unavailable")
 
@@ -251,7 +256,12 @@ def test_input_cache_and_partial_sums_charge_overlapping_lifetimes():
     report = _evaluate(hw, [op], pin=_pin_to_external(op))
     plan = report.ops[0].tile_plans[op.name]
     by_role = {item.operand: item.bytes_per_bank for item in plan.lifetimes}
-    assert by_role == {"A": 8 * 32 * 2, "Z": 8 * 16 * 4}
+    # Hand: M = 8, N = 32 on a 16-column array is two column folds; K = 32 on 16 rows is two reduction folds, so each
+    # column fold keeps 8 x 16 int32 partial sums (512 B) until its second K fold. Since engine behaviour 3, with pipelined folds the second
+    # column fold starts accumulating while the first drains to its home, so both live at once: Z = 2 x 512 B.
+    # The input cache holds the 8 x 32 bf16 activation row block: A = 512 B.
+    live_folds = 2 if ENGINE_BEHAVIOUR >= 3 else 1
+    assert by_role == {"A": 8 * 32 * 2, "Z": live_folds * 8 * 16 * 4}
     assert plan.reserved_bytes == {"sram": sum(by_role.values())}
     assert report.levels[0].reserved_scratch_bytes == sum(by_role.values())
     assert report.ops[0].bytes_by_level["dram"] == op.read_bytes + op.write_bytes
@@ -632,7 +642,14 @@ def test_fused_attention_dram_traffic_and_service_use_the_common_ledger(monkeypa
     slow = _evaluate(slow_hw, ops, pin=pin).ops[0]
     assert slow.bound_by == "logic_ingress:mxu"
     assert slow.time_s > fused.time_s
-    assert slow.time_s >= sum(slow.terms_s[term] for term in ("compute:mxu", "compute:vpu", "logic_ingress:mxu"))
+    # fb3bfea (AccelForge joined kernels, engine behaviour v3): a double-buffered stationary operand is staged, so the
+    # array work overlaps the operand stream; the step is bounded below by its slowest term, no longer by the serial
+    # sum of compute and ingress.
+    terms = [slow.terms_s[term] for term in ("compute:mxu", "compute:vpu", "logic_ingress:mxu")]
+    if ENGINE_BEHAVIOUR >= 3:
+        assert max(terms) <= slow.time_s <= sum(terms) * (1 + 1e-12)
+    else:
+        assert slow.time_s >= sum(terms)
     assert slow.mapped_traffic == fused.mapped_traffic
 
 
@@ -778,3 +795,20 @@ def test_joined_wafer_routes_the_tail_wave_to_its_own_consumers():
     assert sum(size for size, _ in full.edge_usage.values()) == pytest.approx(
         hop_bytes(zip(router.nodes[:3], (16, 16, 32))))
     assert sum(size for size, _ in tail.edge_usage.values()) == pytest.approx(hop_bytes(((router.nodes[0], 32),)))
+
+
+def test_pipelined_column_folds_fill_and_drain_once_per_panel():
+    """Hand: 4 x 4 array, one row per cycle (L = 4), fill/drain F = (4 - 1) + (4 - 1) = 6 cycles. A decode GEMM
+    M = 1, N = 16 (4 column folds), K = 8 (2 reduction folds) is 8 tiles of max(M, L) = 4 cycles with pipelined
+    folds; with room for two column folds of accumulator the pipeline fills and drains once: 8 x 4 + 6 = 38 cycles
+    (Gemmini issues consecutive matmuls without draining). The analytic mapper's rule is the same. A single-fold
+    accumulator would add a drain per column fold: 4 x (2 x 4 + 6) = 56 cycles."""
+    hw = _hardware(count=1, shape=(4, 4))
+    unit = hw.compute[0]
+    op = gemm("decode_projection", 1, 16, 8)
+    native, analytic = [_evaluate(hw, [op], mapper, include_latency=False).ops[0]
+                        for mapper in ("accelforge", "analytic")]
+    period = 1e-9 / unit.freq_ghz
+    assert unit.fill_drain_cycles(op.compute_fmt) == 6
+    assert native.terms_s["compute:mxu"] == pytest.approx(38 * period, rel=1e-9)
+    assert analytic.terms_s["compute:mxu"] == pytest.approx(38 * period, rel=1e-9)

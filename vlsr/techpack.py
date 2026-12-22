@@ -146,9 +146,12 @@ def pack_for_config(config, config_dir=None) -> Optional[Techpack]:
     """The pack a design file or mapping selects (see :func:`pack_for_hardware`); None when it names none."""
     from vlsr.spec import load_yaml
 
+    import yaml
+
     try:
         data = config if isinstance(config, dict) or hasattr(config, "keys") else load_yaml(Path(config))
-    except (OSError, TypeError, ValueError):
+    except (OSError, TypeError, ValueError, yaml.YAMLError):
+        # A file that does not parse selects no pack here; the design loader reports it with file:line:column.
         return None
     hw = data.get("hardware") if hasattr(data, "get") else None
     return pack_for_hardware(dict(hw)) if hasattr(hw, "keys") else None

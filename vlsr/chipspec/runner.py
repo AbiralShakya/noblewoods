@@ -51,6 +51,7 @@ def _design_scope(edits: Dict[str, Any]):
     import vlsr.logic as lg
     hand = json.loads((HERE / "data/ch4_hand_022.json").read_text())
     exp = json.loads((HERE / "data/ch4_exp_unit.json").read_text())["simulator_inputs"]
+    sfu = json.loads((HERE / "data/sfu.json").read_text())["simulator_inputs"] if edits.get("sfu") else None
     arrays = int(edits.get("array_count", 8)); vmul = int(edits.get("vector_multiple", 1))
     vb0, lp0 = lg.vector_bank, lg.logic_profile
 
@@ -71,6 +72,23 @@ def _design_scope(edits: Dict[str, Any]):
             row["recipes"].pop("exp", None)
             row["core_area_um2"] += lanes * exp["area_um2"]; row["cell_area_um2"] += lanes * exp["area_um2"]
             row["leakage_w"] += lanes * exp["leakage_w"]
+        if sfu:
+            # One SFU per FPnew bank, its own issue port: reciprocal and rsqrt leave the iterative divider (whose
+            # recipes they were: div, and sqrt + div); true divisions stay there.
+            units = banks * sfu["units_per_bank"]
+            row["sfu_units"] = units
+            for op, pj in sfu["energy_pj_per_result"].items():       # recip, rsqrt, and log2 / exp2 if measured
+                row["instructions"][op] = {"resource": "sfu", "issue_cycles": sfu["issue_cycles"],
+                                           "result_latency_cycles": sfu["latency_cycles"], "dynamic_pj": pj}
+                row["recipes"].pop(op, None)
+            # natural log and (without the exp unit) exp then run as vector_recipes.SFU_RECIPES on the SFU and lanes
+            from vlsr.vector_recipes import SFU_RECIPES, steps_for
+            for name in SFU_RECIPES:
+                if name not in row["instructions"] and steps_for(name, row["instructions"]) is SFU_RECIPES[name]:
+                    row["recipes"].pop(name, None)
+            row["core_area_um2"] += units * sfu["area_um2"]; row["cell_area_um2"] += units * sfu["cell_area_um2"]
+            row["leakage_w"] += units * sfu["leakage_w"]
+            row["idle_pj_per_cycle"] += units * sfu["idle_pj_per_cycle"]    # its clock tree and registers, idle
         return row, src
 
     def lp(*a, **k):
@@ -113,16 +131,67 @@ def _mutate(d, chip, model):
     if d["workload"].get("phase") == "decode" and _CONTEXT.get("decode"):
         d["workload"]["context"] = int(_CONTEXT["decode"])
     hw = d["hardware"]
+    if e.get("asserted"):
+        # block cards re-specifying the design's blocks: the engine's own user-assertion path (vlsr.asserted)
+        d["asserted"] = {**(d.get("asserted") or {}), **e["asserted"]}
     if "hbm_stacks" in e:
         next(t for t in hw["tiers"] if t["name"] == "hbm")["instances"] = e["hbm_stacks"]
     if "controller_length_mm" in e:
         hw["dies"][0]["controller_length_mm"] = e["controller_length_mm"]
+    if "bus_clock_ratio" in e:
+        hw["dies"][0]["bus_clock_ratio"] = e["bus_clock_ratio"]
     if "array_count" in e:
         hw["logic"]["array_count"] = e["array_count"]
+    if "vector_banks_per_array" in e:
+        hw["logic"]["vector_banks_per_array"] = e["vector_banks_per_array"]
+    for key in ("bank_mapping", "wide_io"):
+        if f"hbm_{key}" in e:
+            next(t for t in hw["tiers"] if t["name"] == "hbm")[key] = copy.deepcopy(e[f"hbm_{key}"])
+    if e.get("hbm_column_spacing") or e.get("hbm_controller_slice"):
+        tier = next(t for t in hw["tiers"] if t["name"] == "hbm")
+        if e.get("hbm_column_spacing"):
+            tier["column_spacing"] = e["hbm_column_spacing"]
+        if e.get("hbm_controller_slice"):
+            tier["controller_slice"] = e["hbm_controller_slice"]
+    if e.get("placement"):
+        d["placement"] = [*(d.get("placement") or []), *copy.deepcopy(e["placement"])]
+    if "fixed_junction_c" in e:
+        hw["thermal"] = {**(hw.get("thermal") or {}), "fixed_junction_c": e["fixed_junction_c"]}
+    if e.get("package_technology"):
+        # vlsr.design activates it for the whole evaluation (silicon.tech.load_tech overlay).
+        hw.setdefault("package", {})["technology"] = e["package_technology"]
+    if e.get("gdn_qk_l2norm"):           # separate_pass: the GDN q/k l2norm lowering of runs before Dec 20 2026
+        d["workload"].setdefault("build", {})["gdn_qk_l2norm"] = e["gdn_qk_l2norm"]
+    if e.get("fp32_matmul_lowering"):    # legacy_resplit: the fp32-matmul lowering of runs before Dec 20 2026
+        d["workload"].setdefault("build", {})["fp32_matmul_lowering"] = e["fp32_matmul_lowering"]
+    if e.get("sampling"):      # the decode step's token sampler (workloads/sampling.py), over the base's choice
+        impl, policy = {"gumbel_max": ("gumbel_max", "categorical"), "streaming": ("streaming", "categorical"),
+                        "greedy": ("gumbel_max", "greedy")}[e["sampling"]]
+        build = d["workload"].setdefault("build", {})
+        build["sampling_implementation"], build["sampling_policy"] = impl, policy
+    if e.get("power"):         # chip spec power: block -> the engine's opt-in idle-power options (data/power_modes.json)
+        card = json.loads((HERE / "data/power_modes.json").read_text())
+        pw, logic = e["power"], hw["logic"]
+        if "arrays" in pw.get("clock_gating", ""):
+            logic["array_clock_gating"] = dict(card["array_clock_gating"])
+        if "vector" in pw.get("clock_gating", ""):
+            logic["vector_clock_gating"] = dict(card["vector_clock_gating"])
+        if pw.get("power_gating") == "race_to_idle":
+            logic["array_power_modes"] = dict(card["array_power_modes"], mode="race_to_idle")
+        if pw.get("dram_states"):
+            logic["memory_power_states"] = dict(card["memory_power_states"][pw["dram_states"]])
+        if pw.get("dvfs") == "array_kernels":
+            logic["array_power_modes"] = dict(card["array_power_modes"], mode="dvfs", **card.get("dvfs_law", {}))
     if e.get("weight_prefetch"):
         d.setdefault("options", {})["weight_prefetch"] = {"source": "hbm", "staging": "sram"}
     if e.get("vector_circuits"):
         hw["logic"]["vector_circuits"] = copy.deepcopy(e["vector_circuits"])
+    stated_mapper = (chip.spec.get("options") or {}).get("mapper")
+    if stated_mapper:
+        d.setdefault("options", {})["mapper"] = stated_mapper
+    if _CONTEXT.get("exclude_terms"):
+        opts = d.setdefault("options", {})
+        opts["exclude_terms"] = list(dict.fromkeys([*(opts.get("exclude_terms") or []), *_CONTEXT["exclude_terms"]]))
     for path, v in (e.get("overrides") or {}).items():
         _set_path(d, path, v, "overrides")
 
@@ -130,9 +199,83 @@ def _mutate(d, chip, model):
 _CONTEXT: Dict[str, Any] = {}
 
 
-def evaluate(chip, model, batch: int, context: int, phase: str = "decode", keep_ops: bool = False) -> Dict[str, Any]:
+def design_document(chip, model, batch: int, context: int, phase: str = "decode") -> Dict[str, Any]:
+    """The design mapping a design-base chip's point is evaluated on: its packaging design with the comparison's
+    shared clock, then the spec's design edits (stacks, controller route, arrays, vector banks, HBM knobs,
+    placement, prefetch, thermal mode). The logic-generator edits of ``_design_scope`` are not in the mapping:
+    evaluated on its own (``vlsr design``), it runs the logic generator's defaults."""
+    import vlsr.packaging_compare as pc
+    if chip.kind != "design":
+        raise ValueError("design_document: only design-base chips have a design mapping")
+    model = str(Path(model).expanduser().resolve())
+    path = chip.base_path.with_name(f"{chip.design_edits.get('package_kind', chip.base_path.stem)}.yaml")
+    d = pc._design(str(path), phase, "shared", context if phase == "prefill" else None, batch)
+    saved = dict(_CONTEXT)
+    _CONTEXT.update(decode=context if phase == "decode" else None, exclude_terms=getattr(chip, "exclude_terms", ()))
+    try:
+        _mutate(d, chip, model)
+    finally:
+        _CONTEXT.clear(); _CONTEXT.update(saved)
+    return copy.deepcopy(dict(d))
+
+
+PROVENANCE_KEYS = ("assumptions_used", "default_assumptions", "asserted", "model_status", "validation_status",
+                   "excludes", "terms", "term_coverage", "warnings", "energy_by_component", "time_by_component",
+                   "power_w", "throttle_factor", "effective_clock_ghz", "clock_limited_by", "kernels_per_step",
+                   "residency_by_level")
+
+
+def provenance(result) -> Dict[str, Any]:
+    """What the evaluator says about where a result's numbers come from: its assumptions, asserted inputs, model and
+    validation status per term, excluded terms, the physical floor and the thermal operating point."""
+    res = (result or {}).get("results") or {}
+    out = {k: res[k] for k in PROVENANCE_KEYS if k in res}
+    floor = (result or {}).get("physical_floor") or ((result or {}).get("constraints") or {}).get("physical_floor")
+    if floor is not None:
+        out["physical_floor"] = floor
+    th = res.get("thermal_detail") or ((result or {}).get("constraints") or {}).get("thermal")
+    if th:
+        out["thermal"] = {k: v for k, v in th.items() if isinstance(v, (str, int, float, bool)) or v is None}
+    return json.loads(json.dumps(out, default=str))
+
+
+def _find(tree, key):
+    """The first value stored under ``key`` anywhere in a nested result (None when absent)."""
+    stack = [tree]
+    while stack:
+        node = stack.pop()
+        if isinstance(node, dict):
+            if node.get(key) is not None:
+                return node[key]
+            stack.extend(node.values())
+        elif isinstance(node, list):
+            stack.extend(node)
+    return None
+
+
+def _dies(hardware):
+    """The evaluated dies (name, role, node, area and any process-node scaling record), found in the described
+    hardware of an evaluation result."""
+    stack = [hardware]
+    while stack:
+        node = stack.pop()
+        if isinstance(node, dict):
+            rows = node.get("dies")
+            if isinstance(rows, list) and rows and all(isinstance(d, dict) and "area_mm2" in d for d in rows):
+                return [{k: d.get(k) for k in ("name", "role", "node", "area_mm2", "node_scaling") if k in d}
+                        for d in rows]
+            stack.extend(node.values())
+        elif isinstance(node, list):
+            stack.extend(node)
+    return None
+
+
+def evaluate(chip, model, batch: int, context: int, phase: str = "decode", keep_ops: bool = False,
+             exclude_terms=(), keep_result: bool = False) -> Dict[str, Any]:
     t0 = time.time()
     _CONTEXT["decode"] = context if phase == "decode" else None
+    excluded = tuple(dict.fromkeys((*getattr(chip, "exclude_terms", ()), *exclude_terms)))
+    _CONTEXT["exclude_terms"] = excluded
     model = str(Path(model).expanduser().resolve())
     captured: Dict[str, Any] = {}
     if chip.kind == "design":
@@ -147,8 +290,9 @@ def evaluate(chip, model, batch: int, context: int, phase: str = "decode", keep_
         def _design(*a, **k):
             d = orig_design(*a, **k); _mutate(d, chip, model); return d
         design_mod.evaluate_config, pc._design = ev, _design
+        from vlsr import node_scaling
         try:
-            with _design_scope(chip.design_edits):
+            with _design_scope(chip.design_edits), node_scaling.use(chip.design_edits.get("node_nm"), clock_basis=chip.design_edits.get("clock_basis")):
                 row = pc.evaluate_point(str(path), phase, "shared", context if phase == "prefill" else None, batch)
         finally:
             design_mod.evaluate_config, pc._design = orig_eval, orig_design
@@ -156,14 +300,26 @@ def evaluate(chip, model, batch: int, context: int, phase: str = "decode", keep_
                "energy_j_per_token": row.get("energy_j_per_token"), "step_time_s": row.get("step_time_s"),
                "energy_j_per_token_by_component": row.get("energy_j_per_token_by_component"),
                "error": row.get("error")}
+        if row.get("feasible") is None and row.get("nominal_tokens_per_s"):
+            # The evaluator left the point unverified (e.g. the thermal term excluded: no static power, no step
+            # energy). Keep its nominal rate and step time, labelled, for diagnostic (isothermal) use.
+            out.update(unverified=list(row.get("unverified_reasons") or [row.get("error")]),
+                       nominal_tokens_per_s=row.get("nominal_tokens_per_s"), step_time_s=row.get("step_time_s"))
+        prov = node_scaling.provenance(chip.design_edits.get("node_nm"), chip.design_edits.get("clock_basis"))
+        if prov:
+            out["process"] = prov
     else:
         from vlsr.design import evaluate_config
         from vlsr.mappers.base import EvaluationError
         wl = {"model": model, "phase": phase, "batch": int(batch), "context": int(context),
               "precision": dict.fromkeys(("weights", "activations", "kv_cache", "compute"), "bf16")}
+        cfg = {"hardware": copy.deepcopy(chip.hardware), "workload": wl}
+        if excluded:
+            cfg["options"] = {"exclude_terms": list(excluded)}
+        if (chip.spec.get("options") or {}).get("mapper"):
+            cfg.setdefault("options", {})["mapper"] = chip.spec["options"]["mapper"]
         try:
-            r = evaluate_config({"hardware": copy.deepcopy(chip.hardware), "workload": wl}, detail="operation_times",
-                                config_dir=chip.base_path.parent)
+            r = evaluate_config(cfg, detail="operation_times", config_dir=chip.base_path.parent)
             captured["result"] = r
             res = r["results"]
             out = {"feasible": bool(res.get("feasible", True)), "tokens_per_s": res.get("tokens_per_s"),
@@ -172,14 +328,49 @@ def evaluate(chip, model, batch: int, context: int, phase: str = "decode", keep_
         except (EvaluationError, ValueError) as e:
             out = {"feasible": False, "error": f"{type(e).__name__}: {e}"}
     res = captured.get("result")
-    if out.get("feasible") and res is not None and "report" in res:
+    if (out.get("feasible") or out.get("unverified")) and res is not None and "report" in res:
         ops = _ops(res["report"])
         out.update(summarize(ops))
         if keep_ops:
             out["ops"] = ops
+    if res is not None:
+        out["provenance"] = provenance(res)
+        dies = _dies(res.get("hardware"))
+        if dies:
+            out["dies"] = dies
+        outline = _find(res.get("hardware"), "interposer_outline_mm2")
+        if outline is not None:
+            out["interposer_outline_mm2"] = outline
+        import vlsr.packaging_compare as pc
+        out["thermal"] = pc.thermal_summary(res)
+        if keep_result:
+            out["result"] = res          # the full simulator result (vlsr.roofline reads it)
+        out["contraction_mapper"] = res.get("contraction_mapper")
+    from vlsr.engine_behaviour import provenance as _behaviour
     out.update(batch=int(batch), context=int(context), phase=phase, wall_s=time.time() - t0, chip=chip.name,
-               spec_hash=chip.hash)
+               spec_hash=chip.hash, exclude_terms=list(excluded),
+               engine_behaviour=_behaviour(getattr(chip, "lowering", None)))
     return out
+
+
+def inspect(chip, model) -> Dict[str, Any]:
+    """The evaluator's inspection of the compiled hardware without simulating a point (vlsr.design.inspect_config):
+    the compiled compute units, memory levels and links, its installed-cost proxy (vlsr.design_cost.cost_proxy, priced from the physical inventory and
+    vlsr.cost's sourced price ranges) and the cost inputs it could not price."""
+    from vlsr.design import inspect_config
+    model = str(Path(model).expanduser().resolve())
+    if chip.kind == "design":
+        import vlsr.packaging_compare as pc
+        path = chip.base_path.with_name(f"{chip.design_edits.get('package_kind', chip.base_path.stem)}.yaml")
+        from vlsr import node_scaling
+        with _design_scope(chip.design_edits), node_scaling.use(chip.design_edits.get("node_nm"), clock_basis=chip.design_edits.get("clock_basis")):
+            d = pc._design(str(path), "decode", "shared", None, 1)
+            _mutate(d, chip, model)
+            r = inspect_config(d, config_dir=path.parent)
+    else:
+        r = inspect_config({"hardware": copy.deepcopy(chip.hardware)}, config_dir=chip.base_path.parent)
+    return json.loads(json.dumps({k: r.get(k) for k in ("cost_proxy", "cost_missing", "cost_unpublished",
+                                                         "compute", "memory", "links")}, default=str))
 
 
 class _ResidencyPassed(BaseException):
@@ -205,3 +396,20 @@ def residency_fits(chip, model, batch: int, context: int, phase: str = "decode")
     if row.get("feasible"):
         return True, None      # the planner was not on this path; the full run passed
     return False, row.get("error")
+
+
+def hardware_spec(chip, model, batch: int, context: int, phase: str = "decode"):
+    """The HardwareSpec an evaluation of this point builds (its rates, energies per bit and sources), for reports
+    that need the declared constants beside the result (vlsr.roofline)."""
+    from vlsr.design import _hardware, _hardware_config, _load_design_hardware
+    if chip.kind == "design":
+        import vlsr.packaging_compare as pc
+        path = chip.base_path.with_name(f"{chip.design_edits.get('package_kind', chip.base_path.stem)}.yaml")
+        _CONTEXT["decode"] = context if phase == "decode" else None
+        _CONTEXT["exclude_terms"] = tuple(getattr(chip, "exclude_terms", ()))
+        from vlsr import node_scaling
+        with _design_scope(chip.design_edits), node_scaling.use(chip.design_edits.get("node_nm"), clock_basis=chip.design_edits.get("clock_basis")):
+            d = pc._design(str(path), phase, "shared", context if phase == "prefill" else None, batch)
+            _mutate(d, chip, str(Path(model).expanduser().resolve()))
+            return _load_design_hardware(_hardware_config(d, path.parent))
+    return _load_design_hardware(_hardware(copy.deepcopy(chip.hardware), chip.base_path.parent))

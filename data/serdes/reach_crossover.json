@@ -1,0 +1,229 @@
+{
+ "com_points": [
+  {
+   "channel": "KR_1mCabledBP_TP0TP5_19p3dB_PCBHost_3p8dB",
+   "il_db": 19.261549790140784,
+   "il_com_db": 19.3112,
+   "com_db": 5.7281,
+   "pass": true
+  },
+  {
+   "channel": "KR-CR_CH03_4dBHost_1p5m26AWG_4dBHost",
+   "il_db": 26.648355394345757,
+   "il_com_db": 26.6047,
+   "com_db": 2.7961,
+   "pass": false
+  },
+  {
+   "channel": "KR_ch_3in_PCB_NPC_400mm_29AWG_BP_800mm_27AWG",
+   "il_db": 27.67705148021659,
+   "il_com_db": 27.6937,
+   "com_db": 2.5441,
+   "pass": false
+  },
+  {
+   "channel": "li_dj_CR_Design_C_Rev1",
+   "il_db": 28.27040550122893,
+   "il_com_db": 28.146,
+   "com_db": 2.9892,
+   "pass": false
+  },
+  {
+   "channel": "KR-CR_CH01_8dBHost_1m26AWG_8dBHost",
+   "il_db": 30.757229310826382,
+   "il_com_db": 30.7239,
+   "com_db": 1.0163,
+   "pass": false
+  },
+  {
+   "channel": "KR_1mCabledBP_TP0TP5_31p4dB_PCBHost_9p8dB",
+   "il_db": 31.375561262101893,
+   "il_com_db": 31.4365,
+   "com_db": 1.793,
+   "pass": false
+  },
+  {
+   "channel": "KR-CR_CH02_10dBHost_1m26AWG_10dBHost",
+   "il_db": 34.508542573887524,
+   "il_com_db": 34.4732,
+   "com_db": -1.4586,
+   "pass": false
+  }
+ ],
+ "com_vs_il": {
+  "a_db": 14.453689997830901,
+  "b_db_per_db": -0.43208158043398576,
+  "il_at_com_3db": 26.50816539396735,
+  "n": 7,
+  "rms_residual_db": 0.6067783683590702
+ },
+ "highest_loss_passing_channel": {
+  "channel": "KR_1mCabledBP_TP0TP5_19p3dB_PCBHost_3p8dB",
+  "il_db": 19.261549790140784,
+  "il_com_db": 19.3112,
+  "com_db": 5.7281,
+  "pass": true
+ },
+ "cable_model": {
+  "db_per_m": 7.925034395549294,
+  "connectors_db": 6.760803801021814,
+  "points": [
+   [
+    1.0,
+    14.757229310826382
+   ],
+   [
+    1.0,
+    14.508542573887524
+   ],
+   [
+    1.5,
+    18.648355394345757
+   ],
+   [
+    1.0,
+    14.738790450785263
+   ],
+   [
+    1.0,
+    14.738790450785263
+   ]
+  ]
+ },
+ "reach_m": {
+  "hosts_8dB": 1.482310486821718,
+  "hosts_12dB": 0.9775808162165782,
+  "hosts_16dB": 0.47285114561143815
+ },
+ "copper_pj_per_bit": {
+  "two_constant_fit_by_loss_db": {
+   "20": 1.7453278327332309,
+   "26.5082": 2.1037587561236646,
+   "30": 2.2960681745854465,
+   "34.5": 2.543901328418943
+  },
+  "layered_decomposition_at_il3db": 5.863558014360959
+ },
+ "optics_pj_per_bit": {
+  "with_measured_engines": {
+   "min": 5.44542685245585,
+   "max": 5.9215695898517335,
+   "cases": [
+    {
+     "engine": "li2025_oe",
+     "laser": "dfb",
+     "total": 5.481569589851733,
+     "parts": {
+      "laser": 0.11980488396938031,
+      "ring_heater": 0.09176470588235294,
+      "engine_measured": 3.07,
+      "host_xsr_hops": 2.2
+     }
+    },
+    {
+     "engine": "li2025_oe",
+     "laser": "comb",
+     "total": 5.44542685245585,
+     "parts": {
+      "laser": 0.08366214657349769,
+      "ring_heater": 0.09176470588235294,
+      "engine_measured": 3.07,
+      "host_xsr_hops": 2.2
+     }
+    },
+    {
+     "engine": "liu2025_vlsi",
+     "laser": "dfb",
+     "total": 5.9215695898517335,
+     "parts": {
+      "laser": 0.11980488396938031,
+      "ring_heater": 0.09176470588235294,
+      "engine_measured": 3.51,
+      "host_xsr_hops": 2.2
+     }
+    },
+    {
+     "engine": "liu2025_vlsi",
+     "laser": "comb",
+     "total": 5.885426852455851,
+     "parts": {
+      "laser": 0.08366214657349769,
+      "ring_heater": 0.09176470588235294,
+      "engine_measured": 3.51,
+      "host_xsr_hops": 2.2
+     }
+    },
+    {
+     "engine": "qi2025_jssc",
+     "laser": "dfb",
+     "total": 5.911569589851734,
+     "parts": {
+      "laser": 0.11980488396938031,
+      "ring_heater": 0.09176470588235294,
+      "engine_measured": 3.5,
+      "host_xsr_hops": 2.2
+     }
+    },
+    {
+     "engine": "qi2025_jssc",
+     "laser": "comb",
+     "total": 5.875426852455851,
+     "parts": {
+      "laser": 0.08366214657349769,
+      "ring_heater": 0.09176470588235294,
+      "engine_measured": 3.5,
+      "host_xsr_hops": 2.2
+     }
+    }
+   ]
+  },
+  "device_up_no_serializer_cdr": {
+   "ring_dfb": {
+    "total": 2.8412124469945907,
+    "parts": {
+     "laser": 0.11980488396938031,
+     "ring_heater": 0.09176470588235294,
+     "modulator_and_driver": 0.01,
+     "tia": 0.41964285714285715,
+     "host_xsr_hops": 2.2
+    },
+    "loss_db": 13.942590393171074
+   },
+   "ring_comb": {
+    "total": 2.805069709598708,
+    "parts": {
+     "laser": 0.08366214657349769,
+     "ring_heater": 0.09176470588235294,
+     "modulator_and_driver": 0.01,
+     "tia": 0.41964285714285715,
+     "host_xsr_hops": 2.2
+    },
+    "loss_db": 14.079387366083
+   },
+   "mzm_dfb": {
+    "total": 3.572813601161801,
+    "parts": {
+     "laser": 0.1731707440189436,
+     "modulator_and_driver": 0.78,
+     "tia": 0.41964285714285715,
+     "host_xsr_hops": 2.2
+    },
+    "loss_db": 15.542590393171075
+   },
+   "mzm_comb": {
+    "total": 3.520571451106166,
+    "parts": {
+     "laser": 0.12092859396330871,
+     "modulator_and_driver": 0.78,
+     "tia": 0.41964285714285715,
+     "host_xsr_hops": 2.2
+    },
+    "loss_db": 15.679387366083
+   }
+  }
+ },
+ "fit_loss_where_copper_equals_optics_db": [
+  87.18409273013629,
+  95.82959590490917
+ ]
+}

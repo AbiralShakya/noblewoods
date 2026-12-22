@@ -437,20 +437,22 @@ def attachment_shoreline_mm(medium, bandwidth, lanes):
     return gbps / density
 
 
-def _reserve_edge_ports(used, host, edge, count, owner, *, outside_area=None):
+def _reserve_edge_ports(used, host, edge, count, owner, *, outside_area=None, outside_outline_mm=None):
     """Record one contiguous reservation per installed port."""
-    used[host]["edge_ports"].extend({"owner": owner, "mm": edge, "outside_area_mm2": outside_area or float()}
+    used[host]["edge_ports"].extend({"owner": owner, "mm": edge, "outside_area_mm2": outside_area or float(),
+                                     **({"outside_outline_mm": list(outside_outline_mm)} if outside_outline_mm else {})}
                                    for _ in range(count))
     return {"edge_mm_per_host": edge * count}
 
 
 def _port_geometry(used, medium, host, bandwidth, count, owner, *, lanes=None, edge_floor=None, overlap=None,
-                   outside_area=None):
+                   outside_area=None, outside_outline_mm=None):
     """Assign each endpoint a continuous edge segment or a dedicated overlap window."""
     if medium["geometry"] == "edge":
         payload = lanes or _port_count(bandwidth, medium["gbps_per_lane"])
         edge = max(edge_floor or float(), attachment_shoreline_mm(medium, bandwidth, payload))
-        return _reserve_edge_ports(used, host, edge, count, owner, outside_area=outside_area)
+        return _reserve_edge_ports(used, host, edge, count, owner, outside_area=outside_area,
+                                   outside_outline_mm=outside_outline_mm)
     if medium["geometry"] == "area":
         pitch_mm, fraction = _bond_geometry(medium)
         payload = lanes or _port_count(bandwidth, medium["gbps_per_lane"])
@@ -479,6 +481,89 @@ def _layout_edges(name, width, fraction, ports, clearance):
                              f"per side; total demand {required:.2f} mm across the four sides")
         chosen.append({**port, "rail_mm": rail})
     return sides
+
+
+def _node_scale_profile(profile):
+    """Under a predictive process node (vlsr.node_scaling.use), scale the characterized 45 nm logic profile:
+    energies by the node's logic-energy factor, leakage by its leakage factor, areas by its logic-area factor.
+    Clocks and rates are unchanged (iso-clock)."""
+    from vlsr import node_scaling
+
+    scaling = node_scaling.active()
+    if scaling is None:
+        return
+    if scaling.unit_factors:
+        # Anchored 7 nm: each compute unit (and its detail block) by its own routed ASAP7 block ratios.
+        area_45 = sum(u.get("area_mm2") or 0.0 for u in profile["compute"])
+        detail = {"mxu": "matrix", "vpu": "vector"}
+        for unit in profile["compute"]:
+            node_scaling.scale_logic(unit, scaling.unit(unit["name"]))
+            if detail.get(unit["name"]) in profile:
+                node_scaling.scale_logic(profile[detail[unit["name"]]], scaling.unit(unit["name"]))
+        for name, w in (profile.get("powered_idle_w") or {}).items():
+            profile["powered_idle_w"][name] = w * scaling.unit(name).f("logic_idle")
+        rest = {k: v for k, v in profile.items() if k not in ("compute", "matrix", "vector", "powered_idle_w",
+                                                              "logic_area_estimate_mm2", "compute_area_per_array_mm2")}
+        node_scaling.scale_logic(rest, scaling)
+        area_node = sum(u.get("area_mm2") or 0.0 for u in profile["compute"])
+        ratio = area_node / area_45 if area_45 else scaling.f("logic_area")
+        for k in ("logic_area_estimate_mm2", "compute_area_per_array_mm2"):
+            if isinstance(profile.get(k), (int, float)):
+                profile[k] *= ratio
+        profile["node_scaling"] = scaling.summary()
+        profile.setdefault("sources", []).append(
+            f"Logic at {scaling.node} nm (PREDICTIVE, anchored on routed ASAP7 blocks): arrays x"
+            f"{scaling.unit('mxu').f('logic_energy'):.3g} energy / x{scaling.unit('mxu').f('logic_area'):.3g} area, "
+            f"vector lanes x{scaling.unit('vpu').f('logic_energy'):.3g} / x{scaling.unit('vpu').f('logic_area'):.3g} "
+            "(vlsr.node_scaling.anchored; per-value sources in node_scaling.value_sources).")
+        return
+    node_scaling.scale_logic(profile, scaling)
+    profile["node_scaling"] = scaling.summary()
+    profile.setdefault("sources", []).append(
+        f"Logic scaled from the characterized 45 nm profile to {scaling.node} nm (PREDICTIVE): energy "
+        f"x{scaling.f('logic_energy'):.3g}, area x{scaling.f('logic_area'):.3g}, leakage x{scaling.f('leakage'):.3g} "
+        "(vlsr.node_scaling, data/process_nodes/node_table.yaml).")
+
+
+def _node_die_area(die, resources, profile, edge_fraction, clearance):
+    """Under a predictive process node (vlsr.node_scaling.use), shrink the declared 45 nm die outline with its
+    contents: area_node = area_45 x used_node / used_45, where used_45 is rebuilt from the scaled parts (logic and
+    on-die SRAM divided by their area factors, controllers and route repeaters as logic; PHY landing and additional
+    PHY are not scaled). The
+    outline never falls below what the edge ports need: width >= each port's edge length / edge_fraction, its
+    outside-device rail, and the span of the lateral devices along one edge (the HBM shoreline). Records the
+    derivation on the die."""
+    from vlsr import node_scaling
+
+    scaling = node_scaling.active()
+    if scaling is None:
+        return
+    fixed = resources["phy_landing_mm2"] + resources["additional_phy_mm2"]
+    # Controller slices and route repeaters are scaled as logic (fabric_path_timing, the controller route).
+    logic = (profile["logic_area_estimate_mm2"] + resources.get("controller_core_mm2", 0.0)
+             + resources["controller_route_mm2"])
+    sram = resources["on_die_mm2"]
+    used_node = logic + sram + fixed
+    used_45 = logic / scaling.f("logic_area") + sram / scaling.f("sram_area") + fixed
+    area_45 = float(die["area_mm2"])
+    content = area_45 * used_node / used_45
+    width = 0.0
+    for port in resources["edge_ports"]:
+        outline = math.sqrt(port["outside_area_mm2"])
+        width = max(width, port["mm"] / edge_fraction, outline + clearance if outline else 0.0)
+    # The package thermal stack lays lateral devices long side along two opposite die edges, ceil(n / 2) per edge
+    # with the device clearance between them (vlsr.thermal_stack._lateral_device): the die side must span them.
+    outlines = [max(p["outside_outline_mm"]) for p in resources["edge_ports"] if p.get("outside_outline_mm")]
+    if outlines:
+        columns = math.ceil(len(outlines) / 2)
+        width = max(width, columns * max(outlines) + (columns - 1) * clearance)
+    area = max(content, width ** 2)
+    die["area_mm2"] = area
+    die["node_scaling"] = {"node_nm": scaling.node, "area_45nm_mm2": area_45, "used_45nm_mm2": used_45,
+                           "used_node_mm2": used_node, "content_area_mm2": content,
+                           "shoreline_area_mm2": width ** 2,
+                           "limited_by": "shoreline" if width ** 2 > content else "contents",
+                           "rule": "area_45 x used_node / used_45, floored by the edge ports' shoreline"}
 
 
 def _layout_bonds(name, area, fraction, windows, keepout):
@@ -616,13 +701,24 @@ def _reticle_inventory(amount, grid, label):
     return per_region * grid["regions"]
 
 
+def _column_spacing(tier, m):
+    """memory.hbm.column_spacing knob (vlsr.hbm_knobs): jedec_hbm3 sets tCCD_S to 2 clocks of the record."""
+    kind = tier.get("column_spacing")
+    if kind in (None, "design_budget") or not m.get("dram_timing"):
+        return
+    from vlsr.hbm_knobs import apply_column_spacing
+    m["dram_timing"] = apply_column_spacing(m["dram_timing"], kind, f"hardware.tiers.{tier['name']}.column_spacing")
+    m["assumptions"]["dram_timing.column_spacing"] = m["dram_timing"]["column_spacing"]
+
+
 def _tier_fields(tier):
     _keys(tier, ["name", "technology", "attachment", "host"],
           ["instances", "size", "regions", "active_banks_per_region", "classes", "auto_classes", "holds", "staged_through",
            "staging_buffer_bytes", "length_mm", "channel_interleave_bytes", "dram_timing_overrides", "source", "assumptions",
            "controller_pipeline", "request_path", "initial_row_state", "write_latency_ns", "stack_dice", "node", "rates",
            "indexed_read_schedule", "hbm3_phy_timing", "endpoint_characterization", "dq_transition_characterization",
-           "clocked_hbm_characterization", "device_outline_mm"])
+           "clocked_hbm_characterization", "device_outline_mm", "bank_mapping", "wide_io", "controller_slice",
+           "column_spacing"])
     if "hbm3_phy_timing" in tier and not isinstance(tier["hbm3_phy_timing"], dict):
         raise ValueError(f"hardware.tiers.{tier['name']}.hbm3_phy_timing: give an assembled timing record")
     if "controller_pipeline" in tier and not isinstance(tier["controller_pipeline"], dict):
@@ -649,6 +745,8 @@ def _level(tier, dies, used, timing=None, host_clock_ghz=None, wafer_grid=None, 
     if host not in dies:
         raise ValueError(f"{tier['name']}: host {host!r} is not a declared die")
     die = dies[host]
+    if "wide_io" in tier:
+        tier = _wide_io_tier(tier, medium)
     rated = "rates" in tier
     if "indexed_read_schedule" in tier and (tier["indexed_read_schedule"] != "serial" or
                                              rated or sku["backend"] != "openram"):
@@ -734,7 +832,9 @@ def _level(tier, dies, used, timing=None, host_clock_ghz=None, wafer_grid=None, 
     reserved_lanes = physical_lanes if medium.get("declared") else sku.get("io_bits")
     reservations = _port_geometry(used, medium, host, bandwidth, instances, tier["name"],
                                   lanes=reserved_lanes, edge_floor=edge, overlap=area,
-                                  outside_area=area if medium["kind"] == "interposer_25d" else 0)
+                                  outside_area=area if medium["kind"] == "interposer_25d" else 0,
+                                  outside_outline_mm=(tier.get("device_outline_mm")
+                                                      if medium["kind"] == "interposer_25d" else None))
     if local:
         used[host]["on_die_mm2"] += area * instances
         used[host]["on_die_tiers"].append(tier["name"])
@@ -760,6 +860,7 @@ def _level(tier, dies, used, timing=None, host_clock_ghz=None, wafer_grid=None, 
         m["shared_ceiling_bytes_per_s"] = m["bandwidth_bytes_per_s"]
     if rated and not local:
         m["dram_timing"] = installed_dram(tier, record, m, instances)
+        _column_spacing(tier, m)
         circuit_path = f"memory.{tier['name']}.dram_circuit"
         has_circuit = assertions is not None and circuit_path in assertions.entries
         single_device = record["data_io_bits"] == record["device_io_bits"]
@@ -813,6 +914,7 @@ def _level(tier, dies, used, timing=None, host_clock_ghz=None, wafer_grid=None, 
             resolved, = assertions.overlay({"memory": [compiled]}, only={"memory"},
                                            only_fields={"dram_timing"})["memory"]
             m["dram_timing"] = resolved["dram_timing"]
+        _column_spacing(tier, m)
         population = sku.get("organization", {})
         parallel_devices = population["components_per_instance"] if population.get("layout") == "parallel_rank" else 1
         dram_energy = _install_dram_circuit(tier, sku, m, parallel_devices, assertions, m["dram_timing"])
@@ -1020,6 +1122,12 @@ def _level(tier, dies, used, timing=None, host_clock_ghz=None, wafer_grid=None, 
         detail["device_outline_mm"] = device_outline
     elif geometry and not placement:
         detail["device_outline_mm"] = [geometry["stack_max_width_mm"], geometry["stack_max_length_mm"]]
+    if "bank_mapping" in tier:
+        from vlsr.stacked_delivery import MAPPINGS
+
+        if tier["bank_mapping"] not in MAPPINGS:
+            raise ValueError(f"hardware.tiers.{tier['name']}.bank_mapping: one of {MAPPINGS}")
+        detail["bank_mapping"] = tier["bank_mapping"]
     if hot_sram:
         detail["sram_macro"] = {key: value for key, value in hot_sram.items() if key != "rows"}
     if indexed_schedule:
@@ -1288,7 +1396,8 @@ def _validate_dies(data):
     limits = catalog()["layout"]
     for die in dies.values():
         _keys(die, ["name", "area_mm2", "node", "role"],
-              ["count", "edge_fraction", "bond_fraction", "controller_length_mm", "source", "assumptions"])
+              ["count", "edge_fraction", "bond_fraction", "controller_length_mm", "bus_clock_ratio", "source",
+               "assumptions"])
         if _count(die.get("count", limits["dies_per_record"]), "physical die count") != limits["dies_per_record"]:
             raise ValueError(f"{die['name']}: one connected physical die per die record; declare chips_per_package to scale out")
         die["count"] = limits["dies_per_record"]
@@ -1354,6 +1463,59 @@ def _controller_crossing_asserted(assertions, tier):
     return assertions is not None and any(path.startswith(prefix) for path in assertions.entries)
 
 
+def _wide_io_tier(tier, medium):
+    """Rewrite a stacked tier's pin width, rate and bandwidth from its footprint (vlsr.wide_io)."""
+    from vlsr.wide_io import wide_io_rates
+
+    field = f"hardware.tiers.{tier['name']}.wide_io"
+    if medium.get("kind") not in STACKED_KINDS or "rates" not in tier or "device_outline_mm" not in tier:
+        raise ValueError(f"{field}: needs a stacked (microbump_3d or hybrid_bond_3d) rated tier with device_outline_mm")
+    pitch = medium.get("pitch_um") or (medium.get("derive") or {}).get("pitch_um")
+    if not pitch:
+        raise ValueError(f"{field}: the attachment states no bump pitch")
+    w = wide_io_rates(tier["device_outline_mm"], float(pitch), tier["wide_io"], field)
+    rates = dict(tier["rates"])
+    rates.update(data_io_bits=w["data_io_bits"], device_io_bits=w["data_io_bits"], lane_rate_gbps=w["lane_rate_gbps"],
+                 bandwidth=w["bandwidth_bytes_per_s"])
+    rates["assumptions"] = {**rates.get("assumptions", {}), "wide_io": w["statement"],
+                            **{f"wide_io.{k}": v for k, v in (tier["wide_io"].get("assumptions") or {}).items()}}
+    for key in ("data_io_bits", "device_io_bits", "lane_rate_gbps", "bandwidth"):
+        rates["assumptions"].pop(key, None)
+    if (lane := tier["wide_io"].get("lane_standby")) is not None:
+        if (not isinstance(lane, Mapping) or set(lane) != {"w_per_added_dq", "source"}
+                or not isinstance(lane["source"], str) or not lane["source"].strip()
+                or type(lane["w_per_added_dq"]) not in (int, float) or not lane["w_per_added_dq"] >= 0):
+            raise ValueError(f"{field}.lane_standby: give {{w_per_added_dq: W >= 0, source: ...}}")
+        reference = int(tier["rates"]["device_io_bits"])
+        if w["data_io_bits"] < reference:
+            raise ValueError(f"{field}.lane_standby: the widened interface is narrower than the declared one")
+        rates["wide_io_standby"] = {"reference_io_bits": reference, "w_per_added_dq": float(lane["w_per_added_dq"]),
+                                    "source": lane["source"]}
+        rates["assumptions"]["wide_io.lane_standby"] = (
+            f"Standby of the declared {reference}-DQ interface plus {lane['w_per_added_dq'] * 1e3:g} mW per added DQ: "
+            f"{lane['source']}")
+    return {**tier, "rates": rates, "wide_io_detail": {k: v for k, v in w.items() if k != "statement"}}
+
+
+STACKED_KINDS = ("microbump_3d", "hybrid_bond_3d")
+
+
+def _stacked_delivery(host, levels, topology, banks):
+    """Geometric bank routes when every off-die level this die serves is a stack bonded on top of it."""
+    from vlsr.stacked_delivery import stacked_route
+
+    tiers = [topology[m["name"]] for m in levels]
+    if not tiers or any(t["host"] != host["name"] or "device_outline_mm" not in t
+                        or _sku(t["attachment"], "attachments").get("kind") not in STACKED_KINDS for t in tiers):
+        return None
+    if len(tiers) > 1:
+        return None                                    # one stacked tier per die in the compact model
+    tier = tiers[0]
+    gap = catalog()["layout"]["interposer_device_clearance_mm"]
+    return stacked_route(host["area_mm2"], banks, tier["device_outline_mm"], tier["instances"], gap,
+                         mapping=tier.get("bank_mapping", "interleaved"))
+
+
 def _add_delivery(data, die, carrier, levels, topology, links, used, profile, timing=None, placed=None,
                   assertions=None):
     from vlsr.fabric_routes import controller_route
@@ -1382,12 +1544,31 @@ def _add_delivery(data, die, carrier, levels, topology, links, used, profile, ti
             return detail["link"], detail
         name = f"{host['name']}_controller_to_bank"
         node = process_node(host["node"], f"hardware.dies.{host['name']}.node")
+        stacked = None if "controller_length_mm" in host else _stacked_delivery(host, nonlocal_levels, topology,
+                                                                                  profile["array_count"])
         link, detail = controller_route(name, host["area_mm2"], profile["array_count"], clock, peak,
-                                        route_length_mm=host.get("controller_length_mm"),
+                                        route_length_mm=(stacked["route_length_mm"] if stacked
+                                                         else host.get("controller_length_mm")),
                                         technology=node.wiring_technology)
+        if stacked:
+            link["assumptions"] = {**link["assumptions"], **stacked["assumptions"]}
+            detail = {**detail, "assumptions": link["assumptions"],
+                      "stacked_delivery": {k: v for k, v in stacked.items() if k != "assumptions"}}
         if timing:
             link.update(transfer_clock_ghz=clock, transfer_stripes=profile["array_count"])
+        if host.get("bus_clock_ratio", 1) != 1:
+            from vlsr.bus_clock import option
+            bus = option(host["bus_clock_ratio"])
+            link["bus_clock"] = bus
+            detail = {**detail, "capacity_bytes_per_s": detail["capacity_bytes_per_s"] * bus["ratio"],
+                      "routing_capacity_bytes_per_s": detail["routing_capacity_bytes_per_s"] * bus["ratio"],
+                      "lane_rate_gbps": detail["lane_rate_gbps"] * bus["ratio"],
+                      "energy_pj_per_bit": detail["energy_pj_per_bit"] * bus["energy_factor"], "bus_clock": bus}
         links[name] = link
+        from vlsr import node_scaling
+        if (scaling := node_scaling.active()) is not None:
+            # Repeater, receiver and register cells scale as logic; the 45 nm track plan is kept (labelled).
+            detail = {**detail, "area_mm2": detail["area_mm2"] * scaling.f("logic_area")}
         used[host["name"]]["controller_route_mm2"] = detail["area_mm2"]
         return name, {**detail, "link": name}
 
@@ -1526,6 +1707,12 @@ def _add_delivery(data, die, carrier, levels, topology, links, used, profile, ti
                         timing or "compact", macro["clock_ghz"] if macro else td.SRAM_CLOCK_GHZ,
                         host_clock_ghz=clock, device_links=len(port), dram=False, shared_clock=shared_clock,
                     )
+                slice_kind = next((t.get("controller_slice") for t in data["tiers"] if t["name"] == mem["name"]), None)
+                if controller_device and slice_kind not in (None, "litedram_1x"):
+                    from vlsr.hbm_knobs import widen_controller_slice
+                    pipe, statement = widen_controller_slice(pipe, slice_kind,
+                                                             f"hardware.tiers.{mem['name']}.controller_slice")
+                    mem["assumptions"]["controller_pipeline.controller_slice"] = statement
                 mem["controller_pipeline"] = pipe
             else:
                 pins = detail.get("memory_interface", {}).get("hbm3_pins", {})
@@ -1897,7 +2084,8 @@ def _preferred_weight_port(peak):
 def _thermal_settings(thermal):
     if not isinstance(thermal, Mapping):
         raise ValueError("thermal must be a mapping of model, limits and policy")
-    _keys(thermal, [], ["model", "max_w_per_mm2", "tj_max_c", "ambient_c", "policy", "source", "assumptions", "transient"])
+    _keys(thermal, [], ["model", "max_w_per_mm2", "tj_max_c", "ambient_c", "policy", "source", "assumptions", "transient",
+                        "fixed_junction_c"])
     if thermal.get("model") not in (None, "w_per_mm2", "hotspot"):
         raise ValueError("thermal.model must be w_per_mm2, hotspot, or null")
     if thermal.get("policy", "throttle") not in ("throttle", "reject", "ignore"):
@@ -1925,13 +2113,25 @@ def _thermal_settings(thermal):
     transient_settings(thermal.get("transient"))
     if thermal.get("transient") is not None and thermal.get("model") not in (None, "hotspot"):
         raise ValueError("thermal.transient requires thermal.model hotspot")
+    fixed = thermal.get("fixed_junction_c")
+    if fixed is not None:
+        if type(fixed) not in (int, float) or not -_ZERO_C_K < fixed < math.inf:
+            raise ValueError("thermal.fixed_junction_c must be a finite temperature in °C above absolute zero")
+        if thermal.get("model") not in (None, "hotspot"):
+            raise ValueError("thermal.fixed_junction_c holds the generated HotSpot package at one temperature; "
+                             "it requires thermal.model hotspot")
+        if thermal.get("transient") is not None:
+            raise ValueError("thermal.fixed_junction_c and thermal.transient exclude each other")
     # HotSpot (and its temperature-adjusted static power and joint thermal qualification) is the default
     # thermal model; VLSR_DEFAULT_THERMAL_MODEL=none runs it only when the design states thermal.model.
     from vlsr import backends
 
     # Joint HotSpot qualification has no clock solve, so an over-limit package is refused. The
     # power-density model keeps the specification policy whether it is stated or defaulted.
-    model = thermal.get("model") or backends.default_thermal_model()
+    # Fixed-junction (fast) mode uses the generated package model without calling HotSpot, so it stays on it
+    # whether or not the HotSpot binary is installed here.
+    model = thermal.get("model") or ("hotspot" if thermal.get("fixed_junction_c") is not None
+                                     else backends.default_thermal_model())
     if model == "hotspot":
         return {"policy": "reject", **thermal, "model": model}
     return {**thermal, "model": model} if model else dict(thermal)
@@ -1970,7 +2170,16 @@ def _compile_fabric_inputs(data, *, serving=False, assertions=None, characteriza
 
     # A process pack may route off-die attachment lanes on another technology's characterized PHY wires (reported as
     # a carried role); otherwise they use the compute die's own wiring.
-    records = compile_attachments(data["attachments"], active_techpack().attachment_technology
+    raw_attachments = data["attachments"]
+    package_tech = (data.get("package") or {}).get("technology")
+    if package_tech is not None:
+        from vlsr import package_technology
+
+        if package_technology.current() != package_tech:
+            raise ValueError("hardware.package.technology: evaluate the design through vlsr.design "
+                             "(evaluate_config / inspect_config), which activates the technology for the whole run")
+        raw_attachments = package_technology.apply_to_attachments(raw_attachments, package_tech)
+    records = compile_attachments(raw_attachments, active_techpack().attachment_technology
                                   or node.require("wiring_technology", "hardware.dies.node"))
     with declared(records):
         hw = _compile_fabric({key: value for key, value in data.items() if key != "attachments"},
@@ -2037,7 +2246,7 @@ def _compile_fabric(data, *, serving=False, assertions=None, characterization=No
     if data["format"] != FORMAT:
         raise ValueError(f"unsupported fabric format {data['format']!r}")
     commercial_package = data.get("package", {})
-    _keys(commercial_package, [], ["installed_cost"])
+    _keys(commercial_package, [], ["installed_cost", "technology"])
     installed_cost = None
     if "installed_cost" in commercial_package:
         from vlsr.rate_schema import validate_installed_cost
@@ -2093,7 +2302,7 @@ def _compile_fabric(data, *, serving=False, assertions=None, characterization=No
                      "vector_banks_per_array")
     selectors = (*matrix_inputs, *vector_inputs)
     _keys(data["logic"], [], ["profile", "compute", "array_count", "compute_area_budget_mm2", "formats",
-                              "source", "assumptions", "unlisted_fast_state_bytes", "vector_circuits", "array_clock_gating", "array_power_modes", "kernel_concurrency", "memory_power_states", *selectors])
+                              "source", "assumptions", "unlisted_fast_state_bytes", "vector_circuits", "array_clock_gating", "vector_clock_gating", "array_power_modes", "kernel_concurrency", "memory_power_states", *selectors])
     logic_options = {
         key: data["logic"][key] for key in ("array_count", "compute_area_budget_mm2", "formats", *selectors)
         if key in data["logic"]}
@@ -2119,6 +2328,7 @@ def _compile_fabric(data, *, serving=False, assertions=None, characterization=No
         if "profile" not in data["logic"]:
             raise ValueError("hardware.logic.profile: choose a profile or provide logic.compute rate units")
         profile = logic_profile(data["logic"]["profile"], process=process, **logic_options)
+        _node_scale_profile(profile)
     configure_profile_clocks(profile, data, technology=process.wiring_technology)
     layout = catalog()["layout"]
     stitch = data["system"].get("wafer_stitch")
@@ -2185,6 +2395,17 @@ def _compile_fabric(data, *, serving=False, assertions=None, characterization=No
         _mx = next(u for u in profile["compute"] if u.get("kind") != "vector")
         _mx["leakage_w"] = _mx.get("leakage_w", 0.0) + int(_acg["gates"]) * float(_acg.get("leakage_w_per_gate", 0.0))
         profile.setdefault("sources", []).append(f"array_clock_gating: {_acg['source']}")
+    if data["logic"].get("vector_clock_gating"):
+        # Opt-in clock gating of the vector banks: the same model as the arrays' (vlsr.array_clock_gating),
+        # applied to the vector unit's powered-idle clock with its busy time from compute:<vector unit>.
+        from vlsr.array_clock_gating import parse as _parse_vcg
+
+        _vcg = _parse_vcg(data["logic"]["vector_clock_gating"])
+        profile["vector_clock_gating"] = dict(_vcg)
+        profile["logic_area_estimate_mm2"] += int(_vcg["gates"]) * float(_vcg["area_um2_per_gate"]) * 1e-6
+        _vu = next(u for u in profile["compute"] if u.get("kind") == "vector")
+        _vu["leakage_w"] = _vu.get("leakage_w", 0.0) + int(_vcg["gates"]) * float(_vcg.get("leakage_w_per_gate", 0.0))
+        profile.setdefault("sources", []).append(f"vector_clock_gating: {_vcg['source']}")
     if data["logic"].get("memory_power_states"):
         from vlsr.memory_power_states import parse as _parse_mps
 
@@ -2390,6 +2611,9 @@ def _compile_fabric(data, *, serving=False, assertions=None, characterization=No
         bond_fraction = float(die.get("bond_fraction", layout["maximum_bond_fraction"]))
         if not 0 < edge_fraction <= 1 or not 0 < bond_fraction <= 1:
             raise ValueError("edge_fraction and bond_fraction must be in (0, 1]")
+        if not wafer_grid and not placement and die["role"] == "logic":
+            _node_die_area(die, resources, profile, edge_fraction,
+                           layout_default("interposer_device_clearance_mm", "mm") if resources["edge_ports"] else 0.0)
         width = wafer_grid["outer_straight_edge_mm"] if wafer_grid else math.sqrt(die["area_mm2"])
         if placement:
             edges, bond, edge_available = floorplan_fabric.budget(placement, die, resources)
@@ -2421,7 +2645,10 @@ def _compile_fabric(data, *, serving=False, assertions=None, characterization=No
             used_area += decap_area
         if used_area > die["area_mm2"]:
             raise ValueError(f"{die['name']} needs {used_area:.1f} mm² for compute, SRAM, controllers and routing, "
-                             f"only {die['area_mm2']:.1f} mm² available")
+                             f"only {die['area_mm2']:.1f} mm² available (logic {logic_area:.1f}, on-die tiers "
+                             f"{resources['on_die_mm2']:.1f}, PHY landing {resources['phy_landing_mm2']:.1f}, "
+                             f"controllers {controller_area:.1f}, additional PHY {resources['additional_phy_mm2']:.1f}, "
+                             f"decap {resources.get('decap_mm2', 0.0):.1f} mm²)")
         edge_total = sum(port["mm"] for ports in edges.values() for port in ports)
         die["placement_budget"] = dict(resources, edge_used_mm=edge_total,
                                         edge_available_mm=edge_available,

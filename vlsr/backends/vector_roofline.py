@@ -127,10 +127,14 @@ def _concurrent(a: ComputeUnit, b: ComputeUnit) -> bool:
 
 
 def rate_key(u: ComputeUnit, cls: str, fmt: Optional[str]) -> Optional[str]:
-    """The ``vector_rates`` key that applies: ``"class:fmt"``, then ``"class"``; None if neither."""
+    """The ``vector_rates`` key that applies: ``"class:fmt"``, then ``"class"``, then the class it falls back to
+    (``ir.CLASS_FALLBACK``: a reciprocal runs as a divide); None if none."""
+    from vlsr.ir import CLASS_FALLBACK
     if fmt and f"{cls}:{fmt}" in u.vector_rates:
         return f"{cls}:{fmt}"
-    return cls if cls in u.vector_rates else None
+    if cls in u.vector_rates:
+        return cls
+    return rate_key(u, CLASS_FALLBACK[cls], fmt) if cls in CLASS_FALLBACK else None
 
 
 def route_class(cls: str, unit: ComputeUnit, hw: HardwareSpec, fmt: Optional[str] = None) -> ComputeUnit:

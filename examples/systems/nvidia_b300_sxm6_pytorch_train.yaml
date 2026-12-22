@@ -1,0 +1,7 @@
+# One B300 SXM6 running a PyTorch training step (validation/b300_launch): the B300 description with energy (borrowed from the
+# B200) without what is specific to vLLM, its runner's bookkeeping kernels and its kernel-count rules. Per-kernel times are
+# the B300's own measured floors. Predicts GPU kernel time; launch gaps of eager PyTorch are excluded.
+extends: nvidia_b300_sxm6_vllm_graph_energy.yaml
+meta:
+  framework_kernels: null
+  kernel_counts: null

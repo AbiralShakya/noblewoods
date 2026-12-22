@@ -128,6 +128,7 @@ class LinkModel:
     router_pipeline: Optional[Dict[str, Any]] = None  # clock_ghz, cycles and source for a routed link
     timing_unknown: Tuple[str, ...] = ()  # stages outside the published timing boundary
     transfer_clock_ghz: Optional[float] = None
+    clock_ratio: float = 1.0       # lane clock / the characterized clock (vlsr.bus_clock); sizing checks divide by it
     transfer_stripes: int = 1  # independent word lanes for first-beat service
     # Packet framing of a packet-switched hop. Every packet that crosses the link (a request, a write
     # data packet or a read response) carries one header of packet_header_bytes ahead of its payload,
@@ -268,6 +269,11 @@ class ComputeUnit:
     # GPU-side floor of one kernel on this unit, us (launch latency, a tiny grid, a cold L2):
     # kernel time = max(min_kernel_us, modelled). None = not modelled (listed in Report.excludes).
     min_kernel_us: Optional[float] = None
+    # GPU-side time every launched kernel on this unit adds to its modelled time, us (a per-kernel ramp: grid
+    # dispatch, the first dependent memory round trips before the kernel streams, and the drain before the next
+    # dependent kernel starts): kernel time = modelled + n_kernels x kernel_ramp_us, reported as the kernel_fixed
+    # term. None = not modelled.
+    kernel_ramp_us: Optional[float] = None
     # Voltage-frequency curve ((freq_ghz, volts), ...); volts may be relative. When the clock
     # drops (power limit, thermal throttle) dynamic energy per op scales with
     # (V(f) / V(freq_ghz))^2. Empty = energy per op does not change with clock (stated).
@@ -317,6 +323,10 @@ class ComputeUnit:
     operand_ingress_bytes_per_s_by_format: Dict[str, float] = field(default_factory=dict)
     # Compute group that merges accumulator tiles when a systolic mapping folds K.
     partial_sum_unit: Optional[str] = field(default=None, kw_only=True)
+    # Energy of one partial-sum add in the array's own accumulator (Gemmini's AccumulatorMem adders at the
+    # mesh output), keyed by compute format. Charged per add when partial_sum_unit is not set; the accumulator
+    # array's read-modify-write traffic is the mapper's partial-sum traffic at the nearest "psum" level.
+    accumulator_add_energy_pj: Dict[str, float] = field(default_factory=dict, kw_only=True)
     # Modes implemented by a reconfigurable systolic array. Omit for a fixed dataflow.
     dataflows: Tuple[str, ...] = ()
     output_drain_rows_per_cycle: Optional[int] = None
@@ -568,6 +578,10 @@ class ThermalSpec:
     tj_max_c: Dict[str, float] = field(default_factory=dict)
     transient: Optional[Dict[str, Any]] = None
     ambient_c: Optional[float] = None
+    # Fixed-temperature mode (generated HotSpot package only): every cell of every die is held at this junction
+    # temperature and no conduction solve runs. Leakage laws, SRAM and logic repricing and DRAM refresh are evaluated
+    # at it, so step energy is reported without a thermal solve (an isothermal counterfactual, not a thermal check).
+    fixed_junction_c: Optional[float] = None
     policy: Literal["throttle", "reject", "ignore"] = "throttle"
     source: str = ""
     # Fields NOT covered by `source`, each with its justification; every report lists the
@@ -591,6 +605,15 @@ class Interconnect:
     endpoint_bytes_per_s: Optional[float] = None
     # One local full-duplex port at the stated idle condition. Remote switch power is separate.
     idle_w_per_port: Optional[float] = field(default=None, kw_only=True)
+    # fully_connected only: physical links joining each pair of chips (an HGX A100 4-GPU board: 4 NVLinks per
+    # pair, 3 peers, 12 of 12 links used). A collective over g chips uses (g - 1) x links_per_pair links per chip,
+    # one pair's bundle to each peer. None = links_per_chip / (chips - 1).
+    links_per_pair: Optional[int] = field(default=None, kw_only=True)
+    # Measured software-stack terms per collective (NCCL on this system): time = latency_us
+    # + latency_per_peer_us x (g - 1) + the topology's bandwidth time at bandwidth_efficiency x the links'
+    # bandwidth, replacing the per-link latency_us for that collective. Keys: all_reduce, all_gather,
+    # reduce_scatter, all_to_all, p2p; each with latency_us, latency_per_peer_us, bandwidth_efficiency, source.
+    collective_terms: Optional[Dict[str, Dict[str, Any]]] = field(default=None, kw_only=True)
 
     @property
     def chip_bandwidth_bytes_per_s(self) -> Optional[float]:
@@ -606,6 +629,47 @@ class Interconnect:
     switch_forwarding: Optional[Dict[str, Any]] = field(default=None, kw_only=True)
 
 
+COLLECTIVE_TERM_OPS = ("all_reduce", "all_gather", "reduce_scatter", "all_to_all", "p2p")
+COLLECTIVE_TERM_FIELDS = ("latency_us", "latency_per_peer_us", "bandwidth_efficiency", "source")
+
+
+def interconnect_topology_errors(ic: "Interconnect", chips: Any) -> List[str]:
+    """Problems with links_per_pair and collective_terms (both optional)."""
+    errs: List[str] = []
+    path = "hardware.system.interconnect"
+    if ic.links_per_pair is not None:
+        if type(ic.links_per_pair) is not int or ic.links_per_pair <= 0:
+            errs.append(f"{path}.links_per_pair: expected a positive integer")
+        elif ic.topology != "fully_connected":
+            errs.append(f"{path}.links_per_pair: only a fully_connected topology has per-pair link bundles "
+                        f"(a switch carries every link through the fabric)")
+        elif type(ic.links_per_chip) is not int or type(chips) is not int or chips < 2:
+            errs.append(f"{path}.links_per_pair: needs links_per_chip and at least 2 chips")
+        elif ic.links_per_pair * (chips - 1) > ic.links_per_chip:
+            errs.append(f"{path}.links_per_pair: {ic.links_per_pair} links to each of {chips - 1} peers exceed "
+                        f"the {ic.links_per_chip} links per chip")
+    if ic.collective_terms is not None:
+        if not isinstance(ic.collective_terms, dict):
+            return errs + [f"{path}.collective_terms: expected a mapping per collective"]
+        for op, terms in ic.collective_terms.items():
+            where = f"{path}.collective_terms.{op}"
+            if op not in COLLECTIVE_TERM_OPS:
+                errs.append(f"{where}: unknown collective; choose from {COLLECTIVE_TERM_OPS}")
+                continue
+            if not isinstance(terms, dict) or set(terms) != set(COLLECTIVE_TERM_FIELDS):
+                errs.append(f"{where}: give exactly {', '.join(COLLECTIVE_TERM_FIELDS)}")
+                continue
+            for name in ("latency_us", "latency_per_peer_us"):
+                if type(terms[name]) not in (int, float) or not 0 <= terms[name] < math.inf:
+                    errs.append(f"{where}.{name}: expected a finite nonnegative time")
+            eff = terms["bandwidth_efficiency"]
+            if type(eff) not in (int, float) or not 0 < eff <= 1:
+                errs.append(f"{where}.bandwidth_efficiency: expected a fraction in (0, 1]")
+            if not isinstance(terms["source"], str) or not terms["source"].strip():
+                errs.append(f"{where}.source: name the measurement the terms were fitted on")
+    return errs
+
+
 @dataclass(frozen=True)
 class FusionSpec:
     """What the compiler/kernel library fuses. Transient tensors inside a fused
@@ -617,6 +681,9 @@ class FusionSpec:
     # to 1024 columns and three passes above. Pattern = the declared fusion kind, else the
     # op's structural kind: "softmax", "norm", "activation", "elementwise". Required for each
     # pattern the evaluator needs; never assumed.
+    # For a declared fusion kind, true still bounds the kernel by its last operand beat plus all of its compute, because
+    # nothing says how the kernel is scheduled. "tiled" says it: the kernel is many tiles and loads a later tile while it
+    # computes an earlier one, so compute starts at the first beats and the output drains after the last tile.
     overlap: Dict[str, Any] = field(default_factory=dict)
     # Launch overhead per kernel of a pattern, for software stacks whose paths differ (e.g.
     # eager softmax vs a compiled norm); overrides ComputeUnit.launch_overhead_us.
@@ -695,7 +762,8 @@ class HardwareSpec:
         data = dataclasses.asdict(self)
         for unit in data["compute"]:
             for field in ("systolic_columns_by_format", "systolic_fill_cycles_by_format",
-                          "operand_ingress_bytes_per_s_by_format", "partial_sum_unit", "clock_pj_per_cycle",
+                          "operand_ingress_bytes_per_s_by_format", "partial_sum_unit", "accumulator_add_energy_pj",
+                          "clock_pj_per_cycle",
                           "vector_instructions", "vector_resources", "vector_resource_width"):
                 if not unit[field]:
                     del unit[field]
@@ -750,6 +818,7 @@ class HardwareSpec:
         ic = self.system.interconnect
         if ic.links_per_chip is not None:
             positive_count(ic.links_per_chip, "hardware.system.interconnect.links_per_chip")
+        errs.extend(interconnect_topology_errors(ic, self.system.chips))
         if ic.idle_w_per_port is not None and (
                 type(ic.idle_w_per_port) not in (int, float) or not 0 <= ic.idle_w_per_port < math.inf
                 or ic.link or not ic.topology or ic.links_per_chip is None
@@ -1277,7 +1346,8 @@ def _link_from_dict(name: str, d: Dict[str, Any], tech: str) -> LinkModel:
         own = {k: d[k] for k in ("read_host_share", "shared_directions", "router_pipeline",
                                  "request_latency_ns", "write_latency_ns", "timing_unknown", "transfer_clock_ghz",
                                  "transfer_stripes", "packet_header_bytes", "max_packet_payload_bytes") if k in d}
-        extra = {k: v for k, v in d.items() if k not in ("derive", "assumptions") and k not in own}
+        bus_clock = d.get("bus_clock")
+        extra = {k: v for k, v in d.items() if k not in ("derive", "assumptions", "bus_clock") and k not in own}
         derive = d["derive"]
         if not isinstance(derive, Mapping):
             raise ValueError(f"links.{name}.derive: expected a mapping")
@@ -1287,6 +1357,18 @@ def _link_from_dict(name: str, d: Dict[str, Any], tech: str) -> LinkModel:
             lm = characterize_design_link(name=name, tech=tech, **derive, **extra)
         if own:
             lm = dataclasses.replace(lm, **own)
+        if bus_clock and bus_clock["ratio"] != 1:
+            # Faster bus clock behind the endpoint registers (vlsr.bus_clock): lane rate x ratio, energy per
+            # bit x the study's factor (wire resizing + retiming flops), one bus cycle per mid-route flop.
+            r, f = bus_clock["ratio"], bus_clock["energy_factor"]
+            mul = lambda v: None if v is None else v * f
+            lm = dataclasses.replace(
+                lm, lane_rate_gbps=lm.lane_rate_gbps * r, energy_pj_per_bit=mul(lm.energy_pj_per_bit),
+                fixed_pj_per_bit=mul(lm.fixed_pj_per_bit), switching_pj_per_toggle=mul(lm.switching_pj_per_toggle),
+                coupling_pj_per_toggle=mul(lm.coupling_pj_per_toggle), clock_ratio=float(r),
+                transfer_clock_ghz=None if lm.transfer_clock_ghz is None else lm.transfer_clock_ghz * r,
+                latency_ns=lm.latency_ns + bus_clock["mid_flops"] / (lm.lane_rate_gbps * r),
+                assumptions={**lm.assumptions, "bus_clock": f"ratio {r}: {bus_clock['source']}"})
         if d.get("assumptions"):   # keys like "derive.activity" justify the derive inputs
             lm = dataclasses.replace(lm, assumptions={**lm.assumptions, **dict(d["assumptions"])})
         return lm
@@ -1299,7 +1381,7 @@ def _fusion_from_dict(d: Dict[str, Any]) -> FusionSpec:
         d["patterns"] = tuple(d["patterns"])
     ov = {}
     for k, v in (d.get("overlap") or {}).items():
-        if isinstance(v, bool):
+        if isinstance(v, bool) or v == "tiled":
             ov[k] = v
         else:
             rules = tuple((None if r[0] is None else int(r[0]), bool(r[1])) for r in v)

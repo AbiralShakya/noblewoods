@@ -37,6 +37,7 @@ export async function getPresets(): Promise<PresetsResponse> {
   const p = (await res.json()) as Partial<PresetsResponse>;
   return {
     hardware_presets: p.hardware_presets ?? [],
+    default_compare_chips: p.default_compare_chips,
     local_presets: p.local_presets ?? [],
     models: p.models ?? [],
     starter_scenes: p.starter_scenes ?? [],

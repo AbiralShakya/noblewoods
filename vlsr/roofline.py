@@ -1,0 +1,669 @@
+"""Very Large Scale Roofline: one step, itemized by every boundary data crosses, in time and in energy.
+
+The Scaling Book's roofline (time floor = bytes / bandwidth, FLOPs / peak) extended down to the array's operands and
+the on-die wires and up to the rack, and from time to energy (energy floor = bytes x energy per bit, FLOPs x energy
+per op, plus background power x step time). Beside each floor sits what the engine actually charged that boundary in
+the step, so the gap between the step and its floors is itemized. Schema: vlsr/roofline_schema.py and
+docs/roofline_schema.md.
+
+Rows come from the declared hardware (rates, energies per bit and their sources) and the engine's per-operation
+result (bytes by memory level, time terms and energy by component), never from model or chip names.
+"""
+from __future__ import annotations
+
+import copy
+from collections import defaultdict
+from pathlib import Path
+from typing import Any, Dict, List, Mapping, Optional
+
+from vlsr.roofline_schema import LEVELS, SCHEMA_VERSION
+
+_PJ = 1e-12
+_LINK_LEVEL = {"wire_2d": "on_die_bus", "noc": "on_die_bus", "interposer_25d": "die_edge",
+               "hybrid_bond_3d": "die_to_die", "microbump_3d": "die_to_die", "serdes": "package_board",
+               "offchip": "package_board"}
+_LINK_SERVES = {"interposer_25d": ("package_25d",), "microbump_3d": ("stacked_3d",), "hybrid_bond_3d": ("stacked_3d",),
+                "offchip": ("off_package",), "serdes": ("off_package",)}
+_BACKGROUND_PREFIXES = ("static", "clock", "grid_loss")
+
+
+def _sub(a, b):
+    return None if a is None or b is None else a - b
+
+
+def _div(a, b):
+    return None if a is None or not b else a / b
+
+
+def _boundary(name, level, *, present=True, bytes_per_step=None, bandwidth=None, bandwidth_source=None,
+              pj_per_bit=None, energy_source=None, actual_time=None, actual_energy=None, provenance="engine", note=""):
+    e_bit = None if pj_per_bit is None else pj_per_bit * _PJ
+    t_floor = _div(bytes_per_step, bandwidth) if bytes_per_step is not None else None
+    e_floor = None if bytes_per_step is None or e_bit is None else bytes_per_step * 8 * e_bit
+    return {"name": name, "level": level, "present": present, "bytes_per_step": bytes_per_step,
+            "bandwidth_bytes_per_s": bandwidth or None, "bandwidth_source": bandwidth_source,
+            "energy_per_bit_j": e_bit, "energy_per_bit_source": energy_source,
+            "time_floor_s": t_floor, "energy_floor_j": e_floor, "actual_time_s": actual_time,
+            "actual_energy_j": actual_energy, "time_gap_s": _sub(actual_time, t_floor),
+            "energy_gap_j": _sub(actual_energy, e_floor), "provenance": provenance,
+            "evidence": _evidence(provenance, bandwidth_source, energy_source), "note": note}
+
+
+_CHARACTERIZED = ("characteriz", "openram", "openroad", "liberty", "ngspice", "spice", "routed", "sta report")
+
+
+def _evidence(provenance, *sources):
+    """The evidence class of a row's constants, from its provenance and the text of its sources."""
+    text = " ".join(str(s).lower() for s in sources if s)
+    if "extrapolat" in text:
+        return "extrapolated"
+    if provenance == "calibrated":
+        return "measured-validated"
+    if provenance in ("assumption", "not_modelled"):
+        return "assumption"
+    if provenance == "spice" or any(k in text for k in _CHARACTERIZED):
+        return "characterized"
+    if provenance in ("datasheet", "paper"):
+        return "published"
+    return "derived"
+
+
+def _provenance(*sources):
+    """Worst provenance among the sources of a row's constants (a missing constant is not_modelled)."""
+    order = ("not_modelled", "assumption", "calibrated", "paper", "spice", "datasheet", "engine")
+    tags = []
+    for s in sources:
+        if s is None:
+            tags.append("not_modelled")
+            continue
+        low = str(s).lower()
+        tags.append("calibrated" if "calibrat" in low or "fitted" in low or "fit on" in low else
+                    "assumption" if "assum" in low else
+                    "spice" if "spice" in low or "ngspice" in low else
+                    "datasheet" if "datasheet" in low or "jesd" in low or "jedec" in low else
+                    "paper" if any(k in low for k in ("micro", "isscc", "isca", "et al", "paper", "proceedings", "thesis",
+                                                     "published")) else
+                    "engine")
+    return min(tags, key=order.index) if tags else "engine"
+
+
+def _ops(result):
+    ops = ((result or {}).get("report") or {}).get("ops")
+    if ops is None:
+        raise ValueError("roofline: the result has no per-operation report; evaluate with detail='operation_times'")
+    return ops
+
+
+def _sum_terms(ops, key):
+    vals = [o.get("terms_s", {}).get(key) for o in ops]
+    vals = [v for v in vals if v is not None]
+    return sum(vals) if vals else None
+
+
+def _sum_energy(ops, key):
+    vals = [(o.get("energy_by_component") or {}).get(key) for o in ops]
+    vals = [v for v in vals if v is not None]
+    return sum(vals) if vals else None
+
+
+def _asserted_source(result, path):
+    row = (((result or {}).get("hardware") or {}).get("asserted") or {}).get(path) or {}
+    return row.get("source")
+
+
+def _device_bandwidth(result, level):
+    row = (((result or {}).get("hardware") or {}).get("memory") or {}).get(level.name) or {}
+    peak = (row.get("bandwidth") or {}).get("device_peak_bytes_per_s")
+    if peak:
+        return float(peak)
+    bw = level.bandwidth_bytes_per_s
+    return float(bw) if bw else None
+
+
+def _memory_rows(hw, result, ops):
+    rows, on_die_seen = [], 0
+    level_bytes = {}
+    for level in hw.memory:
+        b = sum(float((o.get("bytes_by_level") or {}).get(level.name, 0.0)) for o in ops)
+        level_bytes[level.name] = b
+        if level.location == "on_die":
+            kind = "local_sram" if on_die_seen == 0 else "on_die_bus"
+            on_die_seen += 1
+            note = ("the SRAM next to the compute units" if kind == "local_sram" else
+                    "a shared on-die SRAM reached over the on-die network; bytes are its reads and writes")
+        else:
+            kind = "hbm"
+            note = f"{level.technology or 'DRAM'} devices ({level.location}): array, TSV and base die"
+        bw = _device_bandwidth(result, level)
+        pj = level.energy_pj_per_bit
+        e_src = (_asserted_source(result, f"memory.{level.name}.energy_pj_per_bit") or level.source or None
+                 if pj is not None else None)
+        rows.append(_boundary(
+            level.name, kind, bytes_per_step=b, bandwidth=bw, bandwidth_source=level.source or None,
+            pj_per_bit=pj, energy_source=e_src,
+            actual_time=_sum_terms(ops, f"memory:{level.name}"), actual_energy=_sum_energy(ops, f"memory:{level.name}"),
+            provenance=_provenance(level.source if bw else None, e_src),
+            note=note + ("" if pj is not None else "; energy per bit not stated for this chip")))
+        controller = _sum_energy(ops, f"memory_controller:{level.name}")
+        if controller is not None:
+            rows.append(_boundary(
+                f"memory_controller:{level.name}", "die_edge", bytes_per_step=b, actual_energy=controller,
+                actual_time=None, provenance="engine",
+                note="the memory controller in front of this level: energy as the engine charges it "
+                     "(no per-bit constant, so no floor of its own)"))
+    return rows, level_bytes
+
+
+def _link_rows(hw, ops, level_bytes, result=None):
+    rows = []
+    routed = {n for level in hw.memory
+              for n in ((level.link,) if isinstance(level.link, str) else (level.link or ()))}
+    for name, link in (hw.links or {}).items():
+        b = sum(level_bytes.get(level.name, 0.0) for level in hw.memory
+                if name in ((level.link,) if isinstance(level.link, str) else (level.link or ())))
+        implied = ""
+        if name not in routed:
+            # A link no level names (e.g. a GPU's HBM PHY): it physically carries the bytes of the off-die levels
+            # with no named link whose placement its kind serves.
+            serves = _LINK_SERVES.get(link.kind, ())
+            b = sum(level_bytes.get(level.name, 0.0) for level in hw.memory
+                    if level.link is None and level.location in serves)
+            implied = "; no memory level routes over it in the engine, so its bytes are those of the levels it serves"
+        bw = link.bandwidth_bytes_per_s or None
+        e_src = (_asserted_source(result, f"links.{name}.energy_pj_per_bit") or link.source or None
+                 if link.energy_pj_per_bit is not None else None)
+        rows.append(_boundary(
+            name, _LINK_LEVEL.get(link.kind, "package_board"), bytes_per_step=b, bandwidth=bw,
+            bandwidth_source=link.source or None, pj_per_bit=link.energy_pj_per_bit, energy_source=e_src,
+            actual_time=_sum_terms(ops, f"link:{name}"), actual_energy=_sum_energy(ops, f"link:{name}"),
+            provenance=_provenance(link.source if bw else None, e_src),
+            note=f"{link.kind} link; bytes are those of the memory levels routed over it" + implied
+                 + (f"; energy at bit activity {link.activity:g}" if link.activity is not None else "")))
+    return rows
+
+
+def _network_rows(hw, ops):
+    ic = hw.system.interconnect
+    chips = int(getattr(hw.system, "chips", 1) or 1)
+    coll = [o for o in ops if o.get("kind") == "collective"]
+    b = sum(float(o.get("collective_bytes") or 0.0) for o in coll) if coll else 0.0
+    bw = (ic.link_bandwidth_bytes_per_s or 0) * (ic.links_per_chip or 0) or None
+    scale_up = _boundary(
+        "interconnect", "scale_up", present=chips > 1, bytes_per_step=b, bandwidth=bw,
+        bandwidth_source=ic.source or None, pj_per_bit=ic.energy_pj_per_bit,
+        energy_source=(ic.source or None) if ic.energy_pj_per_bit is not None else None,
+        actual_time=_sum_terms(ops, "interconnect"), actual_energy=_sum_energy(ops, "interconnect"),
+        provenance=_provenance(ic.source if bw else None, ic.source if ic.energy_pj_per_bit is not None else None),
+        note=("collective payload per participant (nccl-tests convention) summed over the step's collectives"
+              if chips > 1 else "one chip: no scale-up traffic"))
+    scale_out = _boundary("network_levels", "scale_out", present=False, bytes_per_step=0.0, provenance="not_modelled",
+                          note="one chip: no scale-out traffic (N chips: roofline_report(chips=N), vlsr.rack)")
+    rack = _boundary("rack", "rack", present=False, provenance="not_modelled",
+                     note="one chip: no rack network (N chips: roofline_report(chips=N), vlsr.rack)")
+    return [scale_up, scale_out, rack]
+
+
+def _matrix(unit):
+    return unit.kind in ("systolic", "tensor_core", "matrix")
+
+
+def _unit_peak(unit, fmt):
+    if _matrix(unit):
+        peaks = []
+        for part in str(fmt).split("/"):      # a mixed pair (activations/weights): the faster rate bounds it
+            try:
+                peaks.append(unit.peak_macs_per_s(part))
+            except Exception:  # a format the unit does not run
+                continue
+        macs = max(peaks, default=None)
+        return 2.0 * macs if macs else None
+    if unit.flops_per_cycle:
+        return unit.flops_per_cycle * unit.count * unit.freq_ghz * 1e9
+    return None
+
+
+def _unit_energy_per_flop(unit, fmt):
+    parts = [p for p in str(fmt).split("/") if p in (unit.energy_pj_per_mac or {})]
+    if parts:                                 # a mixed pair: the cheaper format's energy bounds it
+        return min(unit.energy_pj_per_mac[p] for p in parts) / 2 * _PJ
+    if unit.energy_pj_per_flop is not None:
+        return unit.energy_pj_per_flop * _PJ
+    return None
+
+
+def _compute_rows(hw, ops):
+    rows = []
+    for unit in hw.compute:
+        flops, t_floor, e_floor, by_fmt = 0.0, 0.0, 0.0, defaultdict(float)
+        t_ok = e_ok = True
+        for o in ops:
+            units = o.get("units") or ()
+            if unit.name not in units or not o.get("flops"):
+                continue
+            matrices = [u for u in hw.compute if u.name in units and _matrix(u)]
+            if len(units) == 1:
+                share = 1.0
+            elif o.get("kind") != "vector" and matrices:
+                # A contraction's (or a fused kernel's) FLOPs are its MACs, done on the matrix unit; a vector unit
+                # beside it in the same kernel (an epilogue, a softmax) does element work its FLOP count leaves out.
+                share = (1.0 / len(matrices)) if _matrix(unit) else 0.0
+            else:
+                terms = {u: (o.get("terms_s") or {}).get(f"compute:{u}", 0.0) or 0.0 for u in units}
+                total = sum(terms.values())
+                share = terms.get(unit.name, 0.0) / total if total else 1.0 / len(units)
+            f = float(o["flops"]) * share
+            if not f:
+                continue
+            fmt = o.get("compute_fmt") or ""
+            flops += f
+            by_fmt[fmt] += f
+            peak = _unit_peak(unit, fmt)
+            e = _unit_energy_per_flop(unit, fmt)
+            if peak:
+                t_floor += f / peak
+            else:
+                t_ok = False
+            if e is not None:
+                e_floor += f * e
+            else:
+                e_ok = False
+        if not flops:
+            continue
+        main = max(by_fmt, key=by_fmt.get)
+        peak, e = _unit_peak(unit, main), _unit_energy_per_flop(unit, main)
+        actual_t = _sum_terms(ops, f"compute:{unit.name}")
+        actual_e = _sum_energy(ops, f"compute:{unit.name}")
+        t_floor = t_floor if t_ok else None
+        e_floor = e_floor if e_ok else None
+        how = "floors summed per operation at each operation's own format and the unit's peak"
+        if not _matrix(unit):
+            # A vector unit has one rate per element-operation class; its roofline is the sum over classes of
+            # count / class rate, which is the engine's compute term, and its energy is count x pJ per class.
+            t_floor, e_floor = actual_t, actual_e
+            peak = (unit.flops_per_cycle * unit.count * unit.freq_ghz * 1e9) or None   # declared FMA-rate peak
+            effective = flops / actual_t if actual_t else None
+            e = flops and actual_e / flops if actual_e is not None else e
+            how = ("vector roofline: sum over element-operation classes of count / class rate (the engine's term), "
+                   "since transcendental, divide and compare classes carry no FLOPs; peak = flops_per_cycle x count x "
+                   f"clock (FMA rate); effective {effective / 1e9 if effective else 0:.2f} GFLOP/s over the busy time; "
+                   "energy per FLOP is the step's effective value")
+        src = getattr(unit, "source", "") or None
+        rows.append({"unit": unit.name, "flops_per_step": flops, "peak_flops_per_s": peak, "peak_source": src,
+                     "energy_per_op_j": e, "energy_per_op_source": src if e is not None else None,
+                     "time_floor_s": t_floor, "energy_floor_j": e_floor, "actual_time_s": actual_t,
+                     "actual_energy_j": actual_e, "time_gap_s": _sub(actual_t, t_floor),
+                     "energy_gap_j": _sub(actual_e, e_floor),
+                     "provenance": _provenance(src if peak else None, src if e is not None else None),
+                     "evidence": _evidence(_provenance(src if peak else None, src if e is not None else None), src),
+                     "note": f"{unit.kind}; peak and energy per FLOP quoted at {main or 'its'} format "
+                             f"({by_fmt[main] / flops:.0%} of its FLOPs); {how}"})
+    return rows
+
+
+def _background(hw, result, step_time, components):
+    static_w = hw.package.static_power_w
+    leak = sum(float(getattr(u, "leakage_w", 0.0) or 0.0) for u in hw.compute) + \
+        sum(float(m.leakage_w or 0.0) for m in hw.memory)
+    power = None if static_w is None else float(static_w) + leak
+    actual = None
+    if components:
+        vals = [v for k, v in components.items() if k.startswith(_BACKGROUND_PREFIXES)]
+        actual = sum(vals) if vals else None
+    energy = actual if actual is not None else (power * step_time if power is not None else None)
+    by_component = ({k: v / step_time for k, v in components.items() if k.startswith(_BACKGROUND_PREFIXES)}
+                    if components and step_time else {})
+    asserted = (((result or {}).get("hardware") or {}).get("asserted") or {}).get("package.static_power_w") or {}
+    static_src = asserted.get("source") or hw.package.source or None
+    return {"static_power_w": power if power is not None else (actual / step_time if actual and step_time else None),
+            "static_power_source": static_src if static_w is not None else
+            ("engine (static, clock and delivery-loss energy over the step)" if actual is not None else None),
+            "step_time_s": step_time, "energy_j": energy, "by_component_w": by_component,
+            "provenance": _provenance(static_src if static_w is not None else None)
+            if actual is None else "engine",
+            "evidence": _evidence(_provenance(static_src if static_w is not None else None)
+                                  if actual is None else "engine", static_src),
+            "note": "leakage, standby, always-on clock and power-delivery loss over the step"
+                    + ("" if energy is not None else "; not stated for this chip")}
+
+
+def _components_per_step(result, tokens):
+    res = (result or {}).get("results") or {}
+    comp = res.get("energy_by_component")
+    if not comp:
+        return None
+    # energy_by_component is per generated token in the design results (J/token); scale to the step.
+    total = sum(v for v in comp.values() if isinstance(v, (int, float)))
+    jpt = res.get("j_per_token") or res.get("energy_j_per_token")
+    scale = tokens if jpt and abs(total - jpt) <= 1e-6 * max(jpt, 1e-30) else 1.0
+    return {k: v * scale for k, v in comp.items() if isinstance(v, (int, float))}
+
+
+def _bound_name(key):
+    """The report row a per-operation bound_by key belongs to (memory:X / link:X -> X; compute:U[:class] -> compute:U)."""
+    parts = str(key).split(":")
+    if parts[0] in ("memory", "link", "memory_controller") and len(parts) > 1:
+        return parts[1] if parts[0] != "memory_controller" else f"memory_controller:{parts[1]}"
+    if parts[0] in ("compute", "logic_ingress") and len(parts) > 1:
+        return f"compute:{parts[1]}"
+    return str(key)
+
+
+def _time_bound(ops):
+    """Step time each row bounds: the sum over operations of the time of those whose slowest term is that row."""
+    out = defaultdict(float)
+    for o in ops:
+        if o.get("bound_by") is not None:
+            out[_bound_name(o["bound_by"])] += float(o.get("time_s") or 0.0)
+    return dict(out)
+
+
+def _top(d):
+    """(largest key, its value, margin over the second as a fraction of the largest)."""
+    if not d:
+        return None, None, None
+    v = sorted(d.items(), key=lambda kv: -kv[1])
+    margin = (v[0][1] - v[1][1]) / v[0][1] if len(v) > 1 and v[0][1] else None
+    return v[0][0], v[0][1], margin
+
+
+def report_from_result(hw, result: Mapping[str, Any], *, model: str, chip: str, phase: str, batch: int,
+                       context: int) -> Dict[str, Any]:
+    """Build the roofline report from a HardwareSpec and an evaluate_config result with operation times."""
+    ops = _ops(result)
+    res = result.get("results") or {}
+    step = float(res["step_time_s"])
+    tokens = int(res.get("tokens_per_step_system") or (batch if phase == "decode" else batch * context))
+    components = _components_per_step(result, tokens)
+    jpt = res.get("j_per_token") or res.get("energy_j_per_token")
+    step_energy = jpt * tokens if jpt else (sum(components.values()) if components else None)
+
+    register = _boundary("operands", "register", bytes_per_step=None, provenance="not_modelled",
+                         note="operand registers inside the compute units: their energy is inside the per-MAC and "
+                              "per-operation energies (compute rows); no separate byte count")
+    mem_rows, level_bytes = _memory_rows(hw, result, ops)
+    rows = [register, *mem_rows, *_link_rows(hw, ops, level_bytes, result), *_network_rows(hw, ops)]
+    order = {lvl: i for i, lvl in enumerate(LEVELS)}
+    rows.sort(key=lambda r: order[r["level"]])
+    compute = _compute_rows(hw, ops)
+    background = _background(hw, result, step, components)
+
+    # Ties (a PHY and the memory behind it share bytes and rate) go to the row with the more complete constants.
+    floors = [(r["time_floor_s"], r["energy_per_bit_j"] is not None, r["name"]) for r in rows
+              if r["time_floor_s"] is not None]
+    floors += [(c["time_floor_s"], True, f"compute:{c['unit']}") for c in compute if c["time_floor_s"] is not None]
+    t_floor, _, binding = max(floors) if floors else (0.0, False, "none")
+    time_bound = _time_bound(ops)
+    tb_name, tb_time, tb_margin = _top(time_bound)
+    e_floors = [r["energy_floor_j"] for r in rows if r["energy_floor_j"] is not None]
+    e_floors += [c["energy_floor_j"] for c in compute if c["energy_floor_j"] is not None]
+    e_floor = (sum(e_floors) + (background["energy_j"] or 0.0)) if (e_floors or background["energy_j"]) else None
+    attributed = [r["actual_energy_j"] for r in rows if r["actual_energy_j"] is not None]
+    attributed += [c["actual_energy_j"] for c in compute if c["actual_energy_j"] is not None]
+    unattributed = None
+    if step_energy is not None:
+        unattributed = step_energy - sum(attributed) - (background["energy_j"] or 0.0)
+    missing = sorted({r["name"] for r in rows if r["present"] and r["bytes_per_step"] and r["energy_per_bit_j"] is None
+                      and r["level"] != "register"})
+    assumptions = [str(a) for a in (res.get("assumptions_used") or [])][:0]
+    if missing:
+        assumptions.append("No energy per bit stated for: " + ", ".join(missing) + " (no energy floor for them).")
+    assumptions.append("actual_time_s of a row is its busy time: the sum over operations of the time that boundary "
+                       "or unit alone would take (the engine's per-operation term); operations overlap terms, so "
+                       "busy times do not add to the step.")
+    return {"schema_version": SCHEMA_VERSION, "model": model, "chip": chip, "phase": phase, "batch": batch,
+            "context": context, "chips": int(getattr(hw.system, "chips", 1) or 1), "tokens_per_step": tokens,
+            "boundaries": rows, "compute": compute, "background": background,
+            "summary": {"step_time_s": step, "step_energy_j": step_energy,
+                        "tokens_per_s": tokens / step if step else None,
+                        "j_per_token": step_energy / tokens if step_energy is not None and tokens else None,
+                        "power_w": step_energy / step if step_energy is not None and step else None,
+                        "time_floor_s": t_floor,
+                        "binding_floor": binding, "floor_limited_by": binding,
+                        "time_bound_by": tb_name, "time_bound_s": tb_time, "time_bound_margin": tb_margin,
+                        "time_bound_by_row_s": time_bound,
+                        # binding_boundary: kept as an alias of floor_limited_by (its meaning before the split).
+                        "binding_boundary": binding, "energy_floor_j": e_floor,
+                        "time_gap_s": step - t_floor,
+                        "energy_gap_j": _sub(step_energy, e_floor), "energy_unattributed_j": unattributed},
+            "hooks": {},
+            "assumptions": assumptions}
+
+
+ALGORITHMS = {"ring": "ring", "tree": "tree", "in_switch": "switch", "switch": "switch", "auto": "auto"}
+
+
+def _rack_evidence(label):
+    low = str(label).lower()
+    return ("extrapolated" if "extrapolat" in low else "measured-validated" if "calibrated" in low else
+            "assumption" if "assum" in low else "derived")
+
+
+def rack_report(one: Mapping[str, Any], model: str, *, chips: int, topology: str = "nvl72", strategy: str = "tp",
+                algorithm: str = "ring") -> Dict[str, Any]:
+    """The roofline of one step on ``chips`` chips: the one-chip report's rows split over the chips as
+    vlsr.rack splits the step (TP: ideal share; EP/PP/DP: whole per chip), plus one row per network level with
+    its bytes per chip, bandwidth, energy per bit, copper or optics per hop, and the time and energy vlsr.rack
+    charges. One chip returns the one-chip report unchanged."""
+    from vlsr import rack
+    if chips == 1:
+        return dict(one)
+    algo = ALGORITHMS[algorithm]
+    s1 = one["summary"]
+    tokens = one["tokens_per_step"]
+    bg = one["background"]
+    base = {"chip": one["chip"], "feasible": True, "infeasible": None, "step_s": s1["step_time_s"],
+            "tokens_per_step": tokens, "energy_j_per_step": s1["step_energy_j"],
+            "static_w": (bg["energy_j"] / s1["step_time_s"]) if bg.get("energy_j") is not None else None,
+            "power_w": None}
+    shape = rack.model_shape(model)
+    r = rack.rack(shape, base, chips, topology, strategy, algo)
+    share = r["compute_s"] / s1["step_time_s"]
+    objs = {lv.name: lv for lv in rack.levels(topology, chips)}
+
+    def scaled(row, keys):
+        return {**row, **{k: (row[k] * share if row.get(k) is not None else None) for k in keys}}
+
+    keys = ("bytes_per_step", "time_floor_s", "energy_floor_j", "actual_time_s", "actual_energy_j", "time_gap_s",
+            "energy_gap_j")
+    rows = [scaled(b, keys) for b in one["boundaries"] if b["level"] not in ("chip_to_chip", "scale_up", "scale_out", "rack")]
+    compute = [scaled(c, ("flops_per_step", "time_floor_s", "energy_floor_j", "actual_time_s", "actual_energy_j",
+                          "time_gap_s", "energy_gap_j")) for c in one["compute"]]
+    for name, lv in r["levels"].items():
+        obj = objs[name]
+        where = "chip_to_chip" if obj.direct else "scale_out" if name == "scale_out" else "scale_up"
+        bw = obj.injection(chips if where != "scale_out" else obj.gpus)
+        energy = (lv["link_j"] + lv["lanes_idle_j"] + lv["switch_j_pro_rata"] + lv["nic_j"]) / chips
+        media = rack.level_media(obj)
+        row = _boundary(name, where, bytes_per_step=lv["bytes_per_gpu"], bandwidth=bw,
+                        bandwidth_source="; ".join(obj.notes) or None, pj_per_bit=obj.link_pj_per_bit,
+                        energy_source="data/rack/components.yaml media (COM reach, sourced SerDes and optics fits)",
+                        actual_time=lv["seconds"], actual_energy=energy, provenance="engine",
+                        note=f"{lv['algorithm'] or algo} {strategy} collectives, {obj.gpus} ranks; per chip; hops: "
+                             + ", ".join(f"{h['hop']} {h['medium']} {h['pj_per_bit']:.2f} pJ/b" for h in media)
+                             + f"; switch power pro rata to {obj.ports_used} of {obj.switches * obj.radix} ports"
+                             + (f"; {obj.nics} NICs" if obj.nics else "")
+                             + (f"; always-on lanes {lv['lanes_idle_j'] / chips:.3g} J" if lv["lanes_idle_j"] else ""))
+        row["evidence"] = _rack_evidence(lv["label"])
+        row["media"] = media
+        rows.append(row)
+    order = {lvl: i for i, lvl in enumerate(LEVELS)}
+    rows.sort(key=lambda x: order[x["level"]])
+    step = r["step_s"]
+    static_w = base["static_w"]
+    background = {**bg, "step_time_s": step, "energy_j": static_w * step if static_w is not None else None,
+                  "note": bg["note"] + "; paid over the rack step (chips wait during the collectives)"}
+    # Binding: the chip's share of the step against each network level's time.
+    net = {row["name"]: row["actual_time_s"] for row in rows if row["level"] in ("chip_to_chip", "scale_up", "scale_out")}
+    chip_time = r["compute_s"]
+    binding = max(net, key=net.get) if net and max(net.values()) > chip_time else s1["binding_floor"]
+    # Time-bound: the chip's per-row bound time times its share of the step, against each network level's time.
+    tb = {k: v * share for k, v in (s1.get("time_bound_by_row_s") or {}).items()}
+    tb.update(net)
+    tb_name, tb_time, tb_margin = _top(tb)
+    floors = [(x["time_floor_s"], x["name"]) for x in rows if x["time_floor_s"] is not None]
+    floors += [(c["time_floor_s"], f"compute:{c['unit']}") for c in compute if c["time_floor_s"] is not None]
+    t_floor, floor_name = max(floors) if floors else (0.0, "none")
+    pr = r["switch_power_pro_rata"]
+    per_chip_energy = pr["j_per_token"] * r["rack_tokens_per_step"] / chips if pr["j_per_token"] is not None else None
+    return {**one, "chips": chips, "tokens_per_step": r["rack_tokens_per_step"], "boundaries": rows,
+            "compute": compute, "background": background,
+            "summary": {"step_time_s": step, "step_energy_j": per_chip_energy,
+                        "tokens_per_s": r["tokens_per_s"], "j_per_token": pr["j_per_token"],
+                        "power_w": pr["rack_power_w"], "time_floor_s": t_floor,
+                        "binding_floor": floor_name, "floor_limited_by": floor_name,
+                        "time_bound_by": tb_name, "time_bound_s": tb_time, "time_bound_margin": tb_margin,
+                        "time_bound_by_row_s": tb,
+                        # binding_boundary: kept with its meaning before the split (a network level when its time
+                        # exceeds the chip's share of the step, else the chip's floor-limiting row).
+                        "binding_boundary": binding, "energy_floor_j": None,
+                        "time_gap_s": step - t_floor, "energy_gap_j": None, "energy_unattributed_j": None},
+            "rack": {"gpus": chips, "topology": r["topology"], "strategy": strategy, "algorithm": algo,
+                     "compute_s": r["compute_s"], "comm_s": r["comm_s"], "step_s": step,
+                     "tokens_per_s": r["tokens_per_s"], "scaling_efficiency": r["scaling_efficiency"],
+                     "j_per_token": pr["j_per_token"], "j_per_token_full_switch_power": r["j_per_token"],
+                     "rack_power_w": pr["rack_power_w"], "rack_power_w_full_switch_power": r["rack_power_w"],
+                     "tokens_per_s_per_mw": pr["tokens_per_s_per_mw"],
+                     "tokens_per_s_per_mw_full_switch_power": r["tokens_per_s_per_mw"],
+                     "switch_power_accounting": "j_per_token, rack_power_w, tokens_per_s_per_mw: switch power pro rata "
+                                                "to the ports this rack uses; *_full_switch_power: every installed "
+                                                "switch's whole power",
+                     "source": "vlsr.rack.rack on this report's one-chip step"},
+            "assumptions": list(one["assumptions"]) + list(r["assumptions"]) + [
+                "per-chip rows are the one-chip rows times the chip's share of the step (vlsr.rack's split)",
+                "step_energy_j is per chip (rack energy with switch power pro rata to the ports used, over the chips)"]}
+
+
+def roofline_report(model: str, chip, *, phase: str = "decode", batch: int = 1, context: int = 4096,
+                    build: Optional[Mapping[str, Any]] = None, options: Optional[Mapping[str, Any]] = None,
+                    precision: Optional[Mapping[str, str]] = None, chips: int = 1, topology: str = "nvl72",
+                    strategy: str = "tp", algorithm: str = "ring") -> Dict[str, Any]:
+    """Evaluate one step of ``model`` on ``chip`` (a chip spec, a design or hardware YAML, or a preset name) and
+    return its roofline report (vlsr.roofline_schema.RooflineReport). ``build`` and ``options`` are merged
+    into the workload's build options and the run options (e.g. ``{"sampling_implementation": "gumbel_max"}``,
+    ``{"exclude_terms": ["launch"]}``); ``precision`` into workload.precision (``{"weights": "bf16"}``).
+    ``chips`` > 1 adds the network from vlsr.rack (``topology`` nv4_a100 | dgx_h100_nvswitch | nvl72, ``strategy``
+    tp | ep | pp | dp, ``algorithm`` ring | tree | in_switch) to the one chip's step (rack_report)."""
+    one = _one_chip_report(model, chip, phase=phase, batch=batch, context=context, build=build, options=options,
+                           precision=precision)
+    local = Path(str(model)).expanduser()
+    return rack_report(one, str(local.resolve()) if local.exists() else str(model), chips=int(chips),
+                       topology=topology, strategy=strategy, algorithm=algorithm)
+
+
+def _one_chip_report(model, chip, *, phase, batch, context, build, options, precision):
+    from vlsr import api
+    from vlsr.design import _hardware_config, _load_design_hardware, evaluate_config
+
+    local = Path(str(model)).expanduser()
+    model_ref = str(local.resolve()) if local.exists() else str(model)
+    data, base_dir = api._read(chip)
+    if data is not None and api._is_chip_spec(data):
+        from vlsr.chipspec import compile_chip
+        from vlsr.chipspec.runner import hardware_spec
+        if build or options or precision:
+            raise ValueError("roofline: chip specs carry their own options; give build/options in the spec")
+        compiled = compile_chip(chip)
+        row = compiled.evaluate(model_ref, batch, context, phase=phase, keep_result=True)
+        if not row.get("result") or not row.get("feasible"):
+            raise ValueError(f"roofline: {compiled.name} is infeasible at this point: {row.get('error')}")
+        hw = hardware_spec(compiled, model_ref, batch, context, phase)
+        rep = report_from_result(hw, row["result"], model=model_ref, chip=compiled.name, phase=phase,
+                                 batch=batch, context=context)
+        if row.get("process"):
+            # Process provenance of a scaled node (consumers ignore unknown hooks keys): what each value rests on.
+            from vlsr.node_scaling import provenance_lines
+            rep["hooks"]["process"] = row["process"]
+            rep["assumptions"] = provenance_lines(row["process"]) + rep["assumptions"]
+        return rep
+    if data is None:
+        if isinstance(chip, str) and chip in api.preset_names():
+            data = {"hardware": {"extends": chip}}
+        else:
+            raise ValueError(f"roofline: chip {chip!r}: give a chip spec, a design or hardware YAML, or a preset name")
+    if "hardware" not in data:
+        data = {"hardware": data}
+    config = copy.deepcopy(data)
+    workload = dict(config.get("workload") or {})
+    workload.update(model=model_ref, phase=phase, batch=batch, context=context)
+    if precision:
+        workload["precision"] = {**(workload.get("precision") or {}), **dict(precision)}
+    if build:
+        workload["build"] = {**(workload.get("build") or {}), **dict(build)}
+    config["workload"] = workload
+    if options:
+        config["options"] = {**(config.get("options") or {}), **dict(options)}
+    root = base_dir or Path.cwd()
+    result = evaluate_config(config, detail="operation_times", config_dir=root)
+    hw = _load_design_hardware(_hardware_config(config, root))
+    name = str(config["hardware"].get("name") or (Path(str(chip)).stem if not isinstance(chip, Mapping) else "chip"))
+    return report_from_result(hw, result, model=model_ref, chip=name, phase=phase, batch=batch, context=context)
+
+
+def format_report(rep: Mapping[str, Any]) -> str:
+    """Plain-text table of a roofline report (the CLI's output)."""
+    def ms(x):
+        return "-" if x is None else f"{x * 1e3:.3f}"
+
+    def mj(x):
+        return "-" if x is None else f"{x * 1e3:.2f}"
+
+    def gb(x):
+        return "-" if x is None else f"{x / 1e9:.3f}"
+
+    s = rep["summary"]
+    lines = [f"{rep['model']} on {rep['chip']}: {rep['phase']}, batch {rep['batch']}, context {rep['context']}",
+             f"step {ms(s['step_time_s'])} ms, {mj(s['step_energy_j'])} mJ; gap to the floor {ms(s['time_gap_s'])} ms; "
+             f"energy floor {mj(s['energy_floor_j'])} mJ",
+             "",
+             f"{'level':<14}{'boundary':<34}{'GB/step':>9}{'TB/s':>8}{'pJ/bit':>8}{'t floor ms':>11}"
+             f"{'t busy ms':>10}{'E floor mJ':>11}{'E actual mJ':>12}  evidence"]
+    if rep.get("rack"):
+        k = rep["rack"]
+        lines.insert(1, f"{k['gpus']} chips, {k['topology']}, {k['strategy']}, {k['algorithm']}: step {ms(k['step_s'])} ms "
+                        f"(chip share {ms(k['compute_s'])}, network {ms(k['comm_s'])}), {k['tokens_per_s']:,.1f} tok/s, "
+                        f"scaling efficiency {k['scaling_efficiency']:.1%}; per-chip rows below")
+        if k.get("j_per_token"):
+            lines.insert(2, f"energy, switch power pro rata to the ports used: {k['j_per_token']:.4g} J/token, "
+                            f"{k['rack_power_w'] / 1e3:.2f} kW; whole installed switches: "
+                            f"{k['j_per_token_full_switch_power']:.4g} J/token, "
+                            f"{k['rack_power_w_full_switch_power'] / 1e3:.2f} kW")
+    elif s.get("tokens_per_s"):
+        lines.insert(1, f"1 chip: {s['tokens_per_s']:,.1f} tok/s"
+                        + (f", {s['j_per_token']:.4g} J/token, {s['power_w']:.1f} W" if s.get("j_per_token") else
+                           " (no energy model for this chip)"))
+    at = 3 if rep.get("rack") and rep["rack"].get("j_per_token") else 2
+    lines.insert(at, f"floor-limited by: {s.get('floor_limited_by', s.get('binding_floor'))} "
+                     f"({ms(s['time_floor_s'])} ms: the largest whole-step bytes/bandwidth or FLOPs/peak floor)")
+    if s.get("time_bound_by"):
+        mg = s.get("time_bound_margin")
+        lines.insert(at + 1, f"time-bound by: {s['time_bound_by']} ({ms(s['time_bound_s'])} ms of the step's operations are "
+                             f"bound there" + (f", {100 * mg:.0f} % ahead of the next" if mg is not None else "") + ")")
+    for r in rep["boundaries"]:
+        if not r["present"]:
+            lines.append(f"{r['level']:<14}{r['name']:<34}{'(none)':>9}  {r['note']}")
+            continue
+        bw = "-" if not r["bandwidth_bytes_per_s"] else f"{r['bandwidth_bytes_per_s'] / 1e12:.2f}"
+        pj = "-" if r["energy_per_bit_j"] is None else f"{r['energy_per_bit_j'] / _PJ:.3f}"
+        lines.append(f"{r['level']:<14}{r['name'][:33]:<34}{gb(r['bytes_per_step']):>9}{bw:>8}{pj:>8}"
+                     f"{ms(r['time_floor_s']):>11}{ms(r['actual_time_s']):>10}{mj(r['energy_floor_j']):>11}"
+                     f"{mj(r['actual_energy_j']):>12}  {r.get('evidence', r['provenance'])}")
+        for h in r.get("media") or ():
+            lines.append(f"{'':<16}hop: {h['hop']}, {h['medium']}, {h['pj_per_bit']:.2f} pJ/bit ({h['basis']})")
+    lines += ["", f"{'compute unit':<14}{'GFLOP':>10}{'TFLOP/s':>9}{'pJ/FLOP':>9}{'t floor ms':>11}{'t busy ms':>10}"
+                  f"{'E floor mJ':>11}{'E actual mJ':>12}  evidence"]
+    for c in rep["compute"]:
+        pk = "-" if not c["peak_flops_per_s"] else f"{c['peak_flops_per_s'] / 1e12:.2f}"
+        pe = "-" if c["energy_per_op_j"] is None else f"{c['energy_per_op_j'] / _PJ:.3f}"
+        lines.append(f"{c['unit']:<14}{c['flops_per_step'] / 1e9:>10.3f}{pk:>9}{pe:>9}{ms(c['time_floor_s']):>11}"
+                     f"{ms(c['actual_time_s']):>10}{mj(c['energy_floor_j']):>11}{mj(c['actual_energy_j']):>12}"
+                     f"  {c.get('evidence', c['provenance'])}")
+    b = rep["background"]
+    pw = "-" if b["static_power_w"] is None else f"{b['static_power_w']:.1f}"
+    lines += ["", f"background: {pw} W x {ms(b['step_time_s'])} ms = {mj(b['energy_j'])} mJ ({b.get('evidence', b['provenance'])})"]
+    if b.get("by_component_w"):
+        lines.append("  by source: " + ", ".join(f"{k} {v:.3f} W" for k, v in
+                                                   sorted(b["by_component_w"].items(), key=lambda kv: -kv[1])))
+    if s.get("energy_unattributed_j") is not None:
+        lines.append(f"energy not attributed to a row: {mj(s['energy_unattributed_j'])} mJ")
+    lines += [f"note: {a}" for a in rep["assumptions"]]
+    return "\n".join(lines)

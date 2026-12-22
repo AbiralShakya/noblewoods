@@ -1,0 +1,80 @@
+[
+ {
+  "name": "core clock SDR (today)",
+  "f_ghz": 0.3187,
+  "stages": 1,
+  "tt_limit_ps_mm": 205.1255098839034,
+  "k": 2,
+  "l_mm": 2.0,
+  "delay_ps_mm": 125.803,
+  "wire_fj_bit": 380.23205,
+  "flop_fj_bit": 14.4,
+  "total_fj_bit": 394.63205,
+  "bw_tb_s": 2.0409548
+ },
+ {
+  "name": "2x core / DDR",
+  "f_ghz": 0.6374,
+  "stages": 1,
+  "tt_limit_ps_mm": 92.41907678103215,
+  "k": 4,
+  "l_mm": 2.0,
+  "delay_ps_mm": 74.6572,
+  "wire_fj_bit": 397.4540625,
+  "flop_fj_bit": 14.4,
+  "total_fj_bit": 411.8540625,
+  "bw_tb_s": 4.0819096
+ },
+ {
+  "name": "1 GHz",
+  "f_ghz": 1.0,
+  "stages": 1,
+  "tt_limit_ps_mm": 51.55172413793104,
+  "k": 6,
+  "l_mm": 0.8333333333333334,
+  "delay_ps_mm": 50.9781,
+  "wire_fj_bit": 433.59875625000006,
+  "flop_fj_bit": 14.4,
+  "total_fj_bit": 447.99875625000004,
+  "bw_tb_s": 6.404
+ },
+ {
+  "name": "1 GHz, 1 mid flop",
+  "f_ghz": 1.0,
+  "stages": 2,
+  "tt_limit_ps_mm": 103.10344827586208,
+  "k": 4,
+  "l_mm": 2.0,
+  "delay_ps_mm": 74.6572,
+  "wire_fj_bit": 397.4540625,
+  "flop_fj_bit": 21.6,
+  "total_fj_bit": 419.05406250000004,
+  "bw_tb_s": 6.404
+ },
+ {
+  "name": "2 GHz, 1 mid flop",
+  "f_ghz": 2.0,
+  "stages": 2,
+  "tt_limit_ps_mm": 31.26436781609196,
+  "k": 16,
+  "l_mm": 0.7142857142857143,
+  "delay_ps_mm": 30.85685,
+  "wire_fj_bit": 576.95735625,
+  "flop_fj_bit": 21.6,
+  "total_fj_bit": 598.55735625,
+  "bw_tb_s": 12.808
+ },
+ {
+  "name": "2 GHz, 3 mid flops",
+  "f_ghz": 2.0,
+  "stages": 4,
+  "tt_limit_ps_mm": 62.52873563218392,
+  "k": 6,
+  "l_mm": 2.0,
+  "delay_ps_mm": 58.2783,
+  "wire_fj_bit": 416.3069625,
+  "flop_fj_bit": 36.0,
+  "total_fj_bit": 452.3069625,
+  "bw_tb_s": 12.808
+ }
+]

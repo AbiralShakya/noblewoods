@@ -21,6 +21,34 @@ from vlsr.evaluate import BITS_PER_BYTE, HZ_PER_GHZ
 
 _GROQ_PIPELINE = "https://arxiv.org/abs/2206.11062"
 _EXECUTION = HW_DIR.parent / "fabric" / "execution.yaml"
+# Gemmini RTL evidence for the array knobs: the same commit as the routed NanGate45 meshes
+# (data/openroad/nangate45_gemmini_comparison.json generator_commit).
+GEMMINI_RTL = "github.com/ucb-bar/gemmini@8c3f9923a44a2fe2c7930587be297d6d4f8c09ca, src/main/scala/gemmini"
+GEMMINI_EVIDENCE = {
+    "fold_pipelining": (
+        f"Pipelined folds, as Gemmini ({GEMMINI_RTL}): each PE holds two weight registers c1/c2 and the propagate "
+        "bit selects which one multiplies while the other takes the next tile (PE.scala lines 70-71, 118-131: "
+        "WS branch, mac in_b := c2 while c1 := in_d, and the reverse); the execute controller feeds one row of A, B "
+        "and the next tile's D per fire for block_size fires when a new tile is preloaded (ExecuteController.scala "
+        "lines 200, 285-301) and MeshWithDelays accepts the next request at last_fire without draining "
+        "(MeshWithDelays.scala lines 110-128), so per tile max(streamed rows, R) cycles and one fill/drain per run."),
+    "weight_load": (
+        f"One row per cycle down a shift chain, as Gemmini ({GEMMINI_RTL}): D enters the top of the mesh one "
+        "row-vector per fire (ExecuteController.scala lines 253, 437-439: d_address = base + block_size - 1 - "
+        "d_fire_counter) and moves down each column through out_c -> in_d (Tile.scala lines 64-71, Mesh.scala "
+        "lines 67-72)."),
+    "partial_sum_unit": (
+        f"Partial sums over K folds accumulate in the accumulator SRAM at the mesh output, as Gemmini "
+        f"({GEMMINI_RTL}): AccumulatorMem.scala lines 113-129 and 180-188 (a write with acc set reads the old row, "
+        "adds it in AccPipe, lines 63-70, and writes the sum back); H. Genc et al., \"Gemmini: Enabling Systematic "
+        "Deep-Learning Architecture Evaluation via Full-Stack Integration,\" DAC 2021 (arXiv:1911.09925v3), Sec. "
+        "III-A (the array \"writes results to a local accumulator storage with a higher bitwidth than the inputs\") "
+        "and Fig. 6a (a 64 KB accumulator beside a 16x16 array). Read-modify-write traffic is charged at the "
+        "nearest level that may hold partial sums (OpenRAM-characterized on-die SRAM); each add at the FPnew bank's "
+        "routed int32/fp32 add energy (data/openroad/nangate45_fpnew_characterization.json), an upper bound for a "
+        "bare accumulator adder because it includes the lane's operand and result registers (assumption: the "
+        "bare adder is 0.3-1.0x of it)."),
+}
 
 
 @lru_cache
@@ -57,7 +85,7 @@ def logic_profile(name: str, *, array_count: int | None = None,
                   vector_dividers: int | None = None,
                   vector_pipeline_registers: int | None = None,
                   vector_arithmetic: str | None = None,
-                  fold_pipelining: str = "none",
+                  fold_pipelining: str | None = None,
                   split_reduction: bool = False,
                   weight_load_rows_per_cycle: int | None = None,
                   weight_load_mode: str = "shift_chain",
@@ -77,6 +105,11 @@ def logic_profile(name: str, *, array_count: int | None = None,
     The accumulator, bulk SRAM, interface circuitry, and NoC require additional area. The
     default mixed precision tile reserves independent INT8 and BF16 MAC paths, sized for
     half-rate BF16. Both paths use the same modeled clock and never execute concurrently.
+
+    ``fold_pipelining`` defaults to serialized folds ("none") on the 45 nm meshes and to the routed profile's own
+    convention on a routed process; ``partial_sum_unit`` defaults to the vector unit. Gemmini's RTL (GEMMINI_RTL, read
+    at the commit the routed meshes were built from) supports "pipelined" folds (each PE double-buffers its stationary
+    weight) and "accumulator" partial sums (added in the array's own accumulator SRAM adders); select them explicitly.
     """
     catalog = _profile_catalog()
     profiles, geometry = catalog["profiles"], catalog["geometry"]
@@ -141,7 +174,7 @@ def logic_profile(name: str, *, array_count: int | None = None,
     if compute_area_budget_mm2 is not None and (
             type(compute_area_budget_mm2) not in (int, float) or not 0 < compute_area_budget_mm2 < math.inf):
         raise ValueError("logic.compute_area_budget_mm2 must be a finite positive number")
-    if fold_pipelining not in ("none", "double_buffered", "pipelined"):
+    if fold_pipelining not in (None, "none", "double_buffered", "pipelined"):
         raise ValueError("logic.fold_pipelining must be 'none', 'double_buffered', or 'pipelined'")
     if type(split_reduction) is not bool:
         raise ValueError("logic.split_reduction must be a Boolean")
@@ -195,18 +228,28 @@ def logic_profile(name: str, *, array_count: int | None = None,
         exact = bool(active_techpack().routed_vector_instructions) or copies > 1 or dividers is not None
         return routed_logic_profile(process, name, design, formats, array_count, compute_area_budget_mm2,
                                     tiles=rows // default_rows, vector_copies=copies, vector_dividers=dividers,
-                                    exact_vector=exact)
+                                    exact_vector=exact, fold_pipelining=fold_pipelining,
+                                    partial_sum_unit=partial_sum_unit)
     if process.openroad_platform != "nangate45":
         raise ValueError(f"hardware.dies.node: {process.name} has no qualified Gemmini and FPnew compute bank")
+    fold_pipelining = fold_pipelining or "none"
 
     cols = max(rows, *format_columns.values())
     estimates = {fmt: openroad.matrix_mesh(fmt, rows, format_columns[fmt], **tile,
                                           mac_pipeline_stages=mac_pipeline_stages if fmt == "bf16" else 0,
                                           energy=matrix_energy, clock=matrix_clock, area=matrix_area)
                  for fmt in formats}
+    from vlsr import node_scaling
+    signoff = node_scaling.active()
+    signoff = signoff.period_ratio if signoff is not None and signoff.clock_basis == "asap7_signoff" else None
+    if signoff:
+        # 7 nm, clock basis asap7_signoff: each block's 45 nm ceiling over its routed ASAP7 sign-off period ratio.
+        estimates = {fmt: {**mesh, "fmax_ghz": mesh["fmax_ghz"] / signoff[fmt],
+                           "fmax_basis": f"45 nm {1 / mesh['fmax_ghz']:.4g} ns x ASAP7 sign-off ratio {signoff[fmt]:.4g}"}
+                     for fmt, mesh in estimates.items()}
     matrix_clock = min(mesh["fmax_ghz"] for mesh in estimates.values())
     bank, vector_source = vector_bank(vector_lanes, vector_dividers, vector_pipeline_registers, vector_arithmetic)
-    vector_fmax = 1000 / bank["certified_period_ps"]
+    vector_fmax = 1000 / bank["certified_period_ps"] / (signoff["fpnew"] if signoff else 1.0)
     clock = min(matrix_clock, vector_fmax)
     clock_binding = [f"Gemmini {fmt.upper()}" for fmt, mesh in estimates.items() if mesh["fmax_ghz"] == clock]
     if vector_fmax == clock:
@@ -233,6 +276,10 @@ def logic_profile(name: str, *, array_count: int | None = None,
         if rows_per_cycle == 1 and weight_load_mode == "shift_chain"
         else f"Declared weight loader delivers {rows_per_cycle} rows/cycle via {weight_load_mode} into stationary registers."
     )
+    if fold_pipelining == "pipelined":
+        fold_desc += " " + GEMMINI_EVIDENCE["fold_pipelining"]
+    if rows_per_cycle == 1 and weight_load_mode == "shift_chain":
+        load_desc += " " + GEMMINI_EVIDENCE["weight_load"]
     matrix_assumptions = {
         "rate_ceiling_ghz": "All execution routes share the specified clock. This design allocates no higher clock mode.",
         "freq_ghz": "Shared clock is the lowest of the installed Gemmini and FPnew clock ceilings.",
@@ -289,6 +336,8 @@ def logic_profile(name: str, *, array_count: int | None = None,
             "Cancellation can expose discarded terms. Overflow and subnormal rounding can change results. "
             "The evaluator prices vector work and does not certify numerical accuracy.")
     resource_count = {resource: bank[field] for resource, field in RESOURCE_FIELDS.items()}
+    if bank.get("sfu_units"):            # a special-function unit beside the bank (chipspec special_units.sfu)
+        resource_count["sfu"] = bank["sfu_units"]
     instructions = bank["instructions"]
     vector_rates = {op: resource_count[entry["resource"]] / entry["issue_cycles"]
                     for op, entry in instructions.items()}
@@ -346,6 +395,11 @@ def logic_profile(name: str, *, array_count: int | None = None,
         powered_idle_internal[matrix["name"]] = (sum(e["idle_internal_pj_per_cycle"] for e in estimates.values())
                                                  / matrix_idle_pj)
     matrix["partial_sum_unit"] = vector["name"] if partial_sum_unit == "vpu" else None
+    if partial_sum_unit == "accumulator":
+        matrix["accumulator_add_energy_pj"] = {
+            f: instructions["int_add" if matrix["accumulator_fmt"][f] == "int32" else "add"]["dynamic_pj"]
+            for f in formats}
+        matrix_assumptions["partial_sum_unit"] = GEMMINI_EVIDENCE["partial_sum_unit"]
 
     clock_hz = clock * HZ_PER_GHZ
     per_array_ingress = {f: rows_per_cycle * format_columns[f] * FORMAT_BITS[f] / BITS_PER_BYTE * clock_hz

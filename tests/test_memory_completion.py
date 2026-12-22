@@ -394,11 +394,13 @@ def test_native_memory_routes(preset, name, data, request_route, supply):
         assert device["first_beat_s"] - command["first_beat_s"] == pytest.approx(latency * 1e-9, rel=0, abs=1e-15)
         if tier.controller_pipeline.get("device_burst_latency_included"):
             # The device write timing already ends with the first burst on DQ. The rest of the access
-            # follows on the same channel.
+            # follows on the same channel, after the host PHY delay the device timing does not contain.
             dq = hw.link(data[0])
             channel = dq.bandwidth_bytes_per_s / dq.transfer_stripes
             rest = (tier.access_granularity_bytes - tier.controller_pipeline["column_burst_bytes"]) / channel
-            assert payload["first_beat_s"] == pytest.approx(device["first_beat_s"] + rest, rel=0, abs=1e-15)
+            phy = dq.latency_ns * 1e-9
+            assert phy == pytest.approx({"nvidia_a100_sxm4_80gb": 3.5e-9, "nvidia_b200": 0}[preset])
+            assert payload["first_beat_s"] == pytest.approx(device["first_beat_s"] + rest + phy, rel=0, abs=1e-15)
         else:
             assert payload["first_beat_s"] > device["first_beat_s"]
         assert payload["last_beat_s"] > command["last_beat_s"]
@@ -542,12 +544,14 @@ def test_a100_hbm_write_discloses_the_l2_array_access_outside_the_sm_timed_laten
     assert stages["l2 read data"]["first_beat_s"] == pytest.approx(199.29e-9 + sector, rel=1e-12)
     # Then the 10 ns reference controller and the 29 ns device write timing, which ends with the
     # first 32-byte burst. The second burst of the 64-byte access follows on the same 64-DQ
-    # pseudochannel: four DDR beats at 3.1859375 Gb/s, two CK.
+    # pseudochannel: four DDR beats at 3.1859375 Gb/s, two CK. The write device timing does not contain
+    # the host PHY, so the payload also takes its 3.5 ns (tDQSCK, JESD235C Table 67).
     burst = 32 * 8 / (64 * 3.1859375e9)
+    phy = 3.5e-9
     assert stages["write hbm_phy data"]["beat_service_s"] == pytest.approx(burst, rel=1e-12)
     assert stages["write hbm_phy data"]["first_beat_s"] - stages["hbm write data"]["first_beat_s"] == pytest.approx(
-        burst, rel=0, abs=1e-15)
-    assert event["first_beat_s"] == pytest.approx((199.29 + 10 + 29) * 1e-9 + sector + burst, rel=1e-12)
+        burst + phy, rel=0, abs=1e-15)
+    assert event["first_beat_s"] == pytest.approx((199.29 + 10 + 29) * 1e-9 + sector + burst + phy, rel=1e-12)
 
 
 @pytest.mark.parametrize("direction,device_ns", [("read", 33.125), ("write", 16.875)])
@@ -1253,8 +1257,14 @@ def test_design_defaults_to_completion_and_reports_unknown_paths(tmp_path, capsy
         assert f"Default assumption controller_interfaces.hbm3.host_phy.{key}" in console
     assert "memory.hbm.device_array_timing [not specified by the standard]" in console
     assert event["added_kernel_s"] > 0
-    assert event["mapped_boundary_kernels"] > 0
-    assert f"Native wave boundaries for {event['mapped_boundary_kernels']} kernels" in console
+    # Only a native mapper emits wave boundaries. The analytic mapper, the default where AccelForge is
+    # not installed, has none to report, and the console must not claim any.
+    if result["contraction_mapper"] == "accelforge":
+        assert event["mapped_boundary_kernels"] > 0
+        assert f"Native wave boundaries for {event['mapped_boundary_kernels']} kernels" in console
+    else:
+        assert result["contraction_mapper"] == "analytic" and event["mapped_boundary_kernels"] == 0
+        assert "Native wave boundaries" not in console
     design["options"]["include_latency"] = False
     config.write_text(yaml.safe_dump(design))
     assert main(["design", str(config), "--json-out", str(output)]) == 0

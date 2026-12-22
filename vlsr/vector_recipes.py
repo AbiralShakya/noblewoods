@@ -144,6 +144,47 @@ RECIPES = {
 
 RECIPE_COUNTS = {name: dict(Counter(step[1] for step in steps)) for name, steps in RECIPES.items()}
 
+_LN2 = binary32("0x1.62e430p-1")
+_ABS = _SIGN - 1
+# Recipes for a unit with a special-function unit's log2 / exp2 instruction (physical/openroad/sfu). Chosen in place
+# of the RECIPES entry when the unit has every instruction they use (steps_for).
+#   ln(x): within |x - 1| < 2^-4, t - t^2/2 + t^3/3 - t^4/4 with t = x - 1 (exact by Sterbenz; truncation |t|^5/5 <
+#   2^-21.3 relative), else log2(x) * ln 2. The SFU's log2 has an absolute error of 1.05e-4, which near x = 1 is a
+#   large relative error; the series keeps the result accurate relative to itself there (measured on Gumbel-max at
+#   Qwen4's vocabulary: physical/openroad/sfu/gumbel_vocab_measured.json).
+#   exp(x) = exp2(fp32(x * log2 e)), for a unit without its own exp.
+SFU_RECIPES = {
+    "log_positive_sum": (
+        ("t", "sub", "a", _ONE),
+        ("p3", "fma", "t", binary32("-0x1p-2"), binary32("0x1.555556p-2")),
+        ("p2", "fma", "t", "p3", binary32("-0x1p-1")),
+        ("p1", "fma", "t", "p2", _ONE),
+        ("near_value", "mul", "t", "p1"),
+        ("l2", "log2", "a"),
+        ("far_value", "mul", "l2", _LN2),
+        ("abs_t", "int_and", "t", _ABS),
+        ("near", "compare", binary32("0x1p-4"), "abs_t"),
+        ("out", "select", "near", "near_value", "far_value"),
+    ),
+    "exp": (("t", "mul", "a", _LOG2E), ("out", "exp2", "t")),
+}
+_SFU_RECIPE_COUNTS = {name: dict(Counter(step[1] for step in steps)) for name, steps in SFU_RECIPES.items()}
+
+
+def steps_for(name, instructions):
+    """The instruction steps of recipe `name` on a unit with these native instructions: its SFU recipe when the unit
+    has every instruction that recipe uses, else the RECIPES entry; None if `name` is not a recipe."""
+    alt = SFU_RECIPES.get(name)
+    if alt is not None and _SFU_RECIPE_COUNTS[name].keys() <= set(instructions):
+        return alt
+    return RECIPES.get(name)
+
+
+def counts_for(name, instructions):
+    """Instruction counts of recipe `name` on a unit with these native instructions ({} if not a recipe)."""
+    steps = steps_for(name, instructions)
+    return dict(Counter(step[1] for step in steps)) if steps else {}
+
 
 def recipe_latency(steps, instruction_cycles):
     """Longest data dependency chain when issue ports are available."""

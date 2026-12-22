@@ -209,6 +209,7 @@ def kernel_signature(cache, kernel):
         tuple(kernel_signature(cache, phase) for phase in kernel.ordered_memory),
         kernel.includes_memory_time, bool(kernel.tile_plans), kernel.fused, kernel.overlap,
         kernel.entry_read_tiers, kernel.serial_service, kernel.overlap_units, frozenset(kernel.home_levels),
+        kernel.joined_service, kernel.joined_waves, kernel.joined_workspace, kernel.joined_matrix,
         kernel.compute_eff, kernel.bw_fraction, kernel.min_kernel_s, kernel.fixed_s,
         numeric(kernel.net_s), numeric(kernel.wafer_s), kernel.vector_dependency_s,
     )

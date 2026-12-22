@@ -1,0 +1,49 @@
+{
+ "run": "a100_q4_tp2_af.json",
+ "tp": 2,
+ "chips": 2,
+ "step_s": 0.013394279858191804,
+ "interconnect_s": 0.00136009651405872,
+ "time_by_component": {
+  "memory_completion": 0.0006441460864955099,
+  "interconnect": 0.00136009651405872,
+  "memory:hbm": 0.010379866374130953,
+  "compute:sm_tensor": 0.0009693728431914889,
+  "memory:smem": 2.147319990937746e-05,
+  "vector_dependency": 5.773077304964539e-07,
+  "memory:l2": 1.1690913934708306e-06,
+  "compute:sm_fp32:convert": 8.640924612555818e-06,
+  "compute:sm_fp32:add": 8.937516669293404e-06
+ },
+ "collectives": {
+  "attn.tp_allreduce": {
+   "count": 10,
+   "seconds": 0.0001479044925124792
+  },
+  "embed.tp_allreduce": {
+   "count": 1,
+   "seconds": 1.479044925124792e-05
+  },
+  "gdn.tp_allreduce": {
+   "count": 30,
+   "seconds": 0.0004437134775374373
+  },
+  "indexer_proj.tp_allgather": {
+   "count": 10,
+   "seconds": 0.00013407707910750505
+  },
+  "moe.tp_allreduce": {
+   "count": 40,
+   "seconds": 0.0005916179700499166
+  },
+  "ple.tp_allreduce": {
+   "count": 1,
+   "seconds": 1.479044925124792e-05
+  },
+  "sample.pairs_allgather": {
+   "count": 1,
+   "seconds": 1.320259634888438e-05
+  }
+ },
+ "mapper": "accelforge"
+}

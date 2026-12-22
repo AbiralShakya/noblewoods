@@ -594,9 +594,15 @@ def _interposer_fields(ip: Mapping[str, Any]) -> Dict[str, Any]:
     clash = [k for k in _RDL_DERIVED if k in ip]
     if clash:
         raise ValueError(f"interposer: {clash} are derived from its `rdl` block; do not also give them")
-    geo = {k: v for k, v in rdl.items() if k in ("width_um", "thickness_um", "height_um", "dielectric", "family")}
+    # similarity_scale lambda: the cross-section is solved at 1/lambda size (per-length capacitance of a 2D
+    # cross-section is scale invariant), so substrate-sized lines use the same field-solved table.
+    lam = float(rdl.get("similarity_scale", 1.0))
+    if not lam >= 1.0:
+        raise ValueError("interposer.rdl.similarity_scale: give a factor of at least one")
+    geo = {k: (v / lam if k in ("width_um", "thickness_um", "height_um") else v)
+           for k, v in rdl.items() if k in ("width_um", "thickness_um", "height_um", "dielectric", "family")}
     o = fastercap_rdl(tuple(sorted(geo.items())))
-    space = o["query"].get("space_um", rdl["width_um"]) if isinstance(o.get("query"), Mapping) else rdl["width_um"]
+    space = (o["query"].get("space_um", geo["width_um"]) if isinstance(o.get("query"), Mapping) else geo["width_um"]) * lam
     ip["c_ff_per_um"] = o["c_total_fF_per_mm"] / 1000.0
     ip["coupling_fraction"] = 1.0 - o["c_ground_fF_per_mm"] / o["c_total_fF_per_mm"]
     ip["trace_pitch_um"] = rdl["width_um"] + space
@@ -810,15 +816,30 @@ def load_tech(tech: Union[str, Path, TechSpec], allow_uncalibrated: bool = False
     if not key:
         raise ValueError("no technology given: set `tech:` in the hardware YAML (a preset name such as "
                          f"{preset_names()} or a path to a tech YAML)")
-    ck = f"{key}|{allow_uncalibrated}"
+    package = _active_package_technology()
+    ck = f"{key}|{allow_uncalibrated}" + (f"|package={package}" if package else "")
     if ck in _CACHE:
         return _CACHE[ck]
     p = _resolve_preset_path(key)
     # allow_uncalibrated is for (re)calibration: it loads the definitions without the measured calibration file
-    spec = tech_from_dict(raw_tech_dict(key, with_calibration=not allow_uncalibrated), base_dir=p.parent, path=str(p),
-                          allow_uncalibrated=allow_uncalibrated)
+    raw = raw_tech_dict(key, with_calibration=not allow_uncalibrated)
+    if package:
+        # A design that names hardware.package.technology prices its package wiring, bump field and bond on that
+        # technology's geometry (vlsr.package_technology), with the process's devices unchanged.
+        from vlsr.package_technology import tech_overlay
+
+        raw = tech_overlay(raw, package)
+    spec = tech_from_dict(raw, base_dir=p.parent, path=str(p), allow_uncalibrated=allow_uncalibrated)
     _CACHE[ck] = spec
     return spec
+
+
+def _active_package_technology():
+    try:
+        from vlsr.package_technology import current
+    except ImportError:          # silicon used without the vlsr package
+        return None
+    return current()
 
 
 def clear_cache() -> None:

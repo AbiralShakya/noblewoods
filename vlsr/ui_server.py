@@ -166,13 +166,31 @@ class EvaluateRequest(BaseModel):
 
 
 
-DEFAULT_FRONTIER_CHIPS = [
+# The comparison's designs when the engine cannot evaluate the reference chips (see default_frontier_chips).
+FALLBACK_FRONTIER_CHIPS = [
     {"id": "fabric_hbm", "name": "HBM3 Fabric (45 nm)", "short": "HBM3"},
     {"id": "fabric_direct_dram", "name": "Direct-Bonded DRAM (45 nm)", "short": "Direct DRAM"},
     {"id": "fabric_hbm_hybrid_cache", "name": "HBM3 + Hybrid Cache (45 nm)", "short": "HBM3 + Cache"},
     {"id": "fabric_edge", "name": "Edge LPDDR Fabric (45 nm)", "short": "Edge LPDDR"},
     {"id": "amd_mi300x", "name": "AMD Instinct MI300X", "short": "MI300X"},
 ]
+# Our reference chips stand for the 45 nm node by default: the fabric_* templates load one weight row per cycle and have
+# one vector bank per array, which made every 45 nm card look bound by its matrix arrays whatever its memory was.
+DEFAULT_REFERENCE_CHIPS = ("chip:nw45_final", "chip:nw45_vlsr")
+
+
+def default_frontier_chips() -> List[Dict[str, str]]:
+    """The reference 45 nm chips this engine can evaluate plus the MI300X; the fabric templates when it has none."""
+    ready = {p["id"]: p for p in E.chip_presets() if p["llm_ready"]}
+    chips = [{k: ready[c][k] for k in ("id", "name", "short")} for c in DEFAULT_REFERENCE_CHIPS if c in ready]
+    return chips + FALLBACK_FRONTIER_CHIPS[-1:] if chips else list(FALLBACK_FRONTIER_CHIPS)
+
+
+def __getattr__(name: str):
+    # Resolved on first use, not at import: it compiles the chip specs, and every spawned worker imports this module.
+    if name == "DEFAULT_FRONTIER_CHIPS":
+        return default_frontier_chips()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 class FrontierRequest(BaseModel):
@@ -348,6 +366,15 @@ async def evaluate_config(state: State, req: EvaluateRequest) -> Dict[str, Any]:
     return response
 
 
+def _cli_command(resolved: Dict[str, Any]) -> str:
+    if not E.is_chip(resolved):
+        return f"{CLI_NAME} design config.yaml --offline"
+    workload = E.cli_config(resolved)["workload"]
+    spec = resolved["hardware"]["extends"][len(E.CHIP_PREFIX):]
+    return (f"{CLI_NAME} roofline {workload['model']} examples/chips/{spec}.yaml --phase {workload['phase']} "
+            f"--batch {workload['batch']} --context {workload['context']}")
+
+
 def build_response(summary, resolved, filled, field_origins, sensitivity, thermal_mode, key, previous=None):
     feasible = summary.get("feasible")
     origins = {**{p: "inferred" for p in filled}, **(field_origins or {})}
@@ -365,7 +392,7 @@ def build_response(summary, resolved, filled, field_origins, sensitivity, therma
         "resolved_yaml": E.dump_yaml(resolved),
         "diff_lines": E.diff_lines(previous, resolved) if previous is not None else [
             f"+ {p}: {E._fmt(E.get_path(resolved, p))}" for p in filled],
-        "cli_command": f"{CLI_NAME} design config.yaml --offline",
+        "cli_command": _cli_command(resolved),
         "cli_yaml": E.dump_yaml(E.cli_config(resolved)),
         "field_origins": origins,
     }
@@ -385,7 +412,7 @@ def build_response(summary, resolved, filled, field_origins, sensitivity, therma
         thermal_svg=summary.get("thermal_svg"),
         memory_table=summary.get("memory_table") or [],
         raw_summary={k: summary.get(k) for k in (
-            "tokens_per_s", "j_per_token", "power_w", "power_on_die_w", "power_density_w_mm2", "step_time_s",
+            "tokens_per_s", "j_per_token", "power_w", "system_power_w", "installed_chips", "power_on_die_w", "power_density_w_mm2", "step_time_s",
             "throttle_factor", "chips", "batch", "seq_len", "phase", "time_by_component", "thermal",
             "cost_usd", "metrics_scope", "evidence_status", "warnings", "diagnostics", "memory_residency",
             "logic", "dies", "package_area_mm2", "memory", "has_floorplan", "floorplan_geometry",
@@ -449,8 +476,10 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
 
     @app.get("/api/presets")
     async def presets():
-        hardware = await asyncio.to_thread(E.hardware_presets)
-        return {"hardware_presets": hardware, "local_presets": _local_presets(state),
+        hardware = await asyncio.to_thread(E.all_presets)
+        defaults = await asyncio.to_thread(default_frontier_chips)
+        return {"hardware_presets": hardware, "default_compare_chips": [c["id"] for c in defaults],
+                "local_presets": _local_presets(state),
                 "models": E.model_list(), "starter_scenes": STARTER_SCENES}
 
     @app.get("/api/ui/events")
@@ -534,11 +563,12 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
 
     @app.post("/api/frontier")
     async def api_frontier(req: FrontierRequest) -> JSONResponse:
-        chip_ids = req.chips or [c["id"] for c in DEFAULT_FRONTIER_CHIPS]
+        defaults = await asyncio.to_thread(default_frontier_chips)
+        chip_ids = req.chips or [c["id"] for c in defaults]
         batches = [int(b) for b in req.batches[:6]]
         # Reading the presets is synchronous file and YAML work (cached after the first call); keep it off the loop.
-        preset_map = {p["id"]: p for p in await asyncio.to_thread(E.hardware_presets)}
-        default_map = {c["id"]: c for c in DEFAULT_FRONTIER_CHIPS}
+        preset_map = {p["id"]: p for p in await asyncio.to_thread(E.all_presets)}
+        default_map = {c["id"]: c for c in [*FALLBACK_FRONTIER_CHIPS, *defaults]}
 
         # Build (chip_id, chip_name, chip_short, batch, config_yaml) tasks
         tasks = []
@@ -546,7 +576,7 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
             pmeta = preset_map.get(cid) or {}
             dmeta = default_map.get(cid)
             cname = dmeta["name"] if dmeta else (pmeta.get("name") or cid.replace("_", " "))
-            cshort = dmeta["short"] if dmeta else cname.replace(" (45 nm)", "").replace("NVIDIA ", "").replace("AMD Instinct ", "").replace("Intel ", "").replace("Google ", "")
+            cshort = dmeta["short"] if dmeta else pmeta.get("short") or cname.replace(" (45 nm)", "").replace("NVIDIA ", "").replace("AMD Instinct ", "").replace("Intel ", "").replace("Google ", "")
             is_fabric = pmeta.get("category") == "fabric" or cid.startswith("fabric_")
             chip_tp = int(pmeta.get("default_tp") or (req.tp if is_fabric else 1))
             if is_fabric and pmeta.get("installed_chips"):
@@ -559,7 +589,8 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
                     "phase": req.phase,
                     "batch": b,
                     "context": int(req.context),
-                    "parallelism": {"tp": chip_tp},
+                    # a reference chip runs as the single chip its spec states
+                    **({} if cid.startswith(E.CHIP_PREFIX) else {"parallelism": {"tp": chip_tp}}),
                 }
                 if needs_bf16:
                     wl["precision"] = {"weights": "bf16", "activations": "bf16", "kv_cache": "bf16", "compute": "bf16"}
@@ -607,6 +638,7 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
                 static_pct = sum(float(r.get("share_pct") or 0) for r in eb if any(k in str(r.get("label") or "").lower() for k in ("static", "clock")))
                 tps = h.get("tokens_per_s")
                 power = h.get("power_w")
+                system_power = h.get("system_power_w")
                 area = h.get("die_area_mm2")
                 chain = res.get("binding_chain") or []
                 top_leg = chain[0]["label"] if chain else None
@@ -620,7 +652,7 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
                     "throughput_tps": tps,
                     "interactivity_tps": (tps / b) if (tps is not None and b > 0) else None,
                     "step_time_ms": h.get("step_time_ms"),
-                    "tok_s_per_w": (tps / power) if (tps is not None and power and power > 0) else None,
+                    "tok_s_per_w": (tps / system_power) if (tps is not None and system_power and system_power > 0) else None,
                     "tok_s_per_mm2": (tps / area) if (tps is not None and area and area > 0) else None,
                     "energy_j_per_token": h.get("energy_j_per_token"),
                     "cost_per_m_tok": h.get("cost_per_million_tokens_usd"),
@@ -628,6 +660,9 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
                     "energy_compute_pct": round(comp_pct, 1) if eb else None,
                     "energy_static_pct": round(static_pct, 1) if eb else None,
                     "power_w": power,
+                    # Whole installed system, the scope of energy_j_per_token: energy × throughput = system_power_w.
+                    "system_power_w": system_power,
+                    "installed_chips": h.get("installed_chips"),
                     "power_on_die_w": snap.get("power_on_die_w"),
                     "power_density_w_mm2": snap.get("power_density_w_mm2"),
                     "max_w_per_mm2": snap.get("max_w_per_mm2"),

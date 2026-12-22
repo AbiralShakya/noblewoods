@@ -1,0 +1,6 @@
+{
+ "vt": 0.4,
+ "alpha": 1.01,
+ "fit_max_rel_err_delay": 0.0042,
+ "leak_slope_per_v": 4.034
+}

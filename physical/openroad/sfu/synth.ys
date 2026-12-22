@@ -1,0 +1,11 @@
+# Yosys 0.x: map sfu.v to NanGate45 against the slow-corner library (dont_use as ORFS nangate45/config.mk).
+read_verilog -sv sfu.v
+synth -top sfu -flatten
+dfflibmap -liberty LIB_SLOW -dont_use TAPCELL_X1 -dont_use FILLCELL_X1 -dont_use AOI211_X1 -dont_use OAI211_X1
+abc -D 3138 -liberty LIB_SLOW -dont_use TAPCELL_X1 -dont_use FILLCELL_X1 -dont_use AOI211_X1 -dont_use OAI211_X1
+hilomap -hicell LOGIC1_X1 Z -locell LOGIC0_X1 Z
+setundef -zero
+opt_clean -purge
+splitnets -ports
+stat -liberty LIB_SLOW
+write_verilog -noattr -noexpr OUT_DIR/sfu_mapped.v

@@ -127,11 +127,14 @@ def materialize_matrix_inputs(ops, tensor):
                 target = converted.get(key)
                 if target is None:
                     elements = access.read_bytes / format_bytes(1, source.fmt)
+                    # A value that never leaves a fused kernel is cast inside that kernel.
+                    inside = {"fusion_group": op.fusion_group, "fusion_kind": op.fusion_kind} if source.transient else {}
                     target = tensor(f"{op.name}.operand.{len(accesses)}", "activation",
-                                    format_bytes(elements, op.compute_fmt), op.compute_fmt, shared=False)
+                                    format_bytes(elements, op.compute_fmt), op.compute_fmt, shared=False,
+                                    transient=source.transient)
                     result.append(Op(f"{target.name}.cast", "vector", op.phase, elements, op.compute_fmt,
                                      (access, Access(target, write_bytes=target.bytes)),
-                                     m=int(elements), n=1, vector_ops={"convert": elements}, layer=op.layer))
+                                     m=int(elements), n=1, vector_ops={"convert": elements}, layer=op.layer, **inside))
                     converted[key] = target
                 access = Access(target, read_bytes=target.bytes)
             accesses.append(access)

@@ -1,0 +1,19 @@
+# The balanced reference chip: nw45_final_general with 4 FPnew banks per array (the package ladder's vb4 point) and the
+# four-function special-function unit on, with exp on the SFU (exp2 after a lane multiply; the separate exp unit
+# removed), greedy decoding (the base design's sampler). Everything else at nw45 defaults (bus, HBM knobs, weight load),
+# so the memory ladder stays a separate study. NanGate45 / FreePDK45.
+chip: nw45_balanced
+base: design:interposer_25d
+process: {node: nangate45}
+die: {area_mm2: derived, clock_ghz: derived}
+compute:
+  arrays: {count: 8, shape: derived, format: derived, weight_load: {rows_per_cycle: 16, mode: broadcast},
+           fold: pipelined, accumulator: hand}
+  vector: {lanes: 128, banks_per_array: 4}
+  special_units:
+    sfu: measured
+memory: {sram: derived, hbm: {generation: hbm4, stacks: 2}}
+floorplan: {controller_length_mm: 7.25}
+package: {kind: interposer_25d, dies: 1, die_to_die: none}
+system: {chips: 1}
+choices: {weight_prefetch: auto, sampling: greedy}

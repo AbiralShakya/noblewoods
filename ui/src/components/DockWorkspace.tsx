@@ -232,9 +232,8 @@ export function SecondaryDesignPane({
       `  phase: ${phase}`,
       `  batch: ${batch}`,
       `  context: ${context}`,
-      "  parallelism:",
-      `    tp: ${tp}`,
-      `    pp: ${pp}`,
+      // A reference chip runs as the one chip its spec states.
+      ...(hw.startsWith("chip:") ? [] : ["  parallelism:", `    tp: ${tp}`, `    pp: ${pp}`]),
       "",
     ].join("\n");
   }, [tab.configYaml, tab.hwId, modelId, phase, batch, context, tp, pp]);

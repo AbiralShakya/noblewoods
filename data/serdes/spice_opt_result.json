@@ -1,0 +1,71 @@
+{
+  "simulator": "ngspice-47",
+  "corner": "FreePDK45 PTM-based VTL cards, ss, 0.99 V, 125 C",
+  "lane_rate_gbps": 8.0,
+  "modulation": "NRZ",
+  "pattern": "PRBS7, 127 bits, first 12 excluded",
+  "channel": "8-section lumped RC ladder stand-in (95 ohm, 1.1 pF per side), not a measured channel",
+  "channel_ac": {
+    "f_nyquist_ghz": 4.0,
+    "s21_dc_db": -5.8,
+    "s21_nyquist_db": -9.4
+  },
+  "constraints_assumed": {
+    "eye_worst_mv_min": 140.0,
+    "resolve_ps_max": 45.0,
+    "bit_errors": 0
+  },
+  "evaluations": 53,
+  "feasible_count": 36,
+  "baseline": {
+    "w_tx_um": 20.0,
+    "r_ctle_ohm": 350.0,
+    "c_ctle_ff": 120.0,
+    "w_slicer_um": 3.0,
+    "eye_worst_mv": 183.91,
+    "decisions": 114,
+    "bit_errors": 0,
+    "slicer_resolve_worst_ps": 41.5,
+    "energy_breakdown_pj_per_bit": {
+      "tx": 0.55,
+      "ctle": 0.1617,
+      "slicers": 0.0611,
+      "clock_buffers": 0.0517
+    },
+    "energy_pj_per_bit": 0.8245
+  },
+  "quarantined_best_point_remeasured": {
+    "w_tx_um": 7.99,
+    "r_ctle_ohm": 376.1,
+    "c_ctle_ff": 151.5,
+    "w_slicer_um": 3.15,
+    "eye_worst_mv": 132.51,
+    "decisions": 114,
+    "bit_errors": 0,
+    "slicer_resolve_worst_ps": 41.5,
+    "energy_breakdown_pj_per_bit": {
+      "tx": 0.3617,
+      "ctle": 0.1637,
+      "slicers": 0.064,
+      "clock_buffers": 0.0543
+    },
+    "energy_pj_per_bit": 0.6436
+  },
+  "best": {
+    "w_tx_um": 9.713,
+    "r_ctle_ohm": 440.1,
+    "c_ctle_ff": 132.2,
+    "w_slicer_um": 2.907,
+    "eye_worst_mv": 140.28,
+    "decisions": 114,
+    "bit_errors": 0,
+    "slicer_resolve_worst_ps": 41.5,
+    "energy_breakdown_pj_per_bit": {
+      "tx": 0.3988,
+      "ctle": 0.1631,
+      "slicers": 0.0597,
+      "clock_buffers": 0.0501
+    },
+    "energy_pj_per_bit": 0.6716
+  }
+}

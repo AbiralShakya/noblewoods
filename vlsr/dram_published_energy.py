@@ -211,8 +211,18 @@ def estimated_energy(technology, timing):
         act_pj * page / ref_page, "pJ/opened page",
         f"({power['IDD0']:g} mW × {act_ns + pre_ns:g} ns - {active:g} mW × {act_ns:g} ns "
         f"- {idle:g} mW × {pre_ns:g} ns) × {page:g}/{ref_page:g}")
-    result["standby_w_per_instance"] = row(idle * population / 1000, "W/instance",
-                                           f"{idle:g} mW × {population:g} {unit_name} / 1000")
+    wide = timing.get("wide_io_standby") if technology.startswith("hbm") else None
+    if wide:
+        io_bits = timing["io_bits_per_instance"]
+        base = population * wide["reference_io_bits"] / io_bits
+        added = io_bits - wide["reference_io_bits"]
+        result["standby_w_per_instance"] = row(
+            idle * base / 1000 + added * wide["w_per_added_dq"], "W/instance",
+            f"{idle:g} mW × {base:g} {unit_name} of the declared {wide['reference_io_bits']}-DQ interface / 1000 "
+            f"+ {added} added DQ × {wide['w_per_added_dq'] * 1e3:g} mW ({wide['source']})")
+    else:
+        result["standby_w_per_instance"] = row(idle * population / 1000, "W/instance",
+                                               f"{idle:g} mW × {population:g} {unit_name} / 1000")
     result["refresh_w_per_instance"] = row(None, "W/instance",
         f"{refresh_per_page:g} pJ per reference page × {pages_per_refresh:g} installed pages "
         f"× {page:g}/{ref_page:g} × installed command rate. Assume {ref_commands} reference refresh commands per rotation.")

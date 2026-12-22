@@ -130,8 +130,24 @@ def characterized_controller(dram, corner, interface, *, installed):
         pipeline["column_issue_cycles"] = row["column_issue_cycles"]
     elif hbm or not technology.startswith("lpddr"):
         pipeline["burst_port_bits"] = geometry["data_bits"] * slices
+    from vlsr import node_scaling
+    scaling = node_scaling.active()
+    area_per_slice, leak_per_slice, idle_per_slice = row["area_mm2"], row["leakage_w"], standby - row["leakage_w"]
+    if scaling is not None:
+        # Predictive node: the routed 45 nm controller slice (logic and FIFOs) scaled by the logic rules,
+        # leakage and clocked idle separately; its routed timing is kept (iso-clock).
+        area_per_slice *= scaling.f("logic_area")
+        leak_per_slice *= scaling.f("leakage")
+        idle_per_slice *= scaling.f("logic_energy")
+        activity = {key: value * scaling.f("logic_energy") for key, value in activity.items()}
+        standby = leak_per_slice + idle_per_slice
+        detail.update(area_mm2_per_instance=stack * slices * area_per_slice,
+                      leakage_w_per_instance=stack * slices * leak_per_slice,
+                      standby_w_per_instance=stack * slices * standby, activity_pj_per_burst=activity,
+                      node_scaling=f"{scaling.node} nm PREDICTIVE: 45 nm controller slice scaled by "
+                                   "vlsr.node_scaling logic rules")
     if installed:
-        pipeline.update(area_mm2=replicas * slices * row["area_mm2"], standby_w=replicas * slices * standby,
+        pipeline.update(area_mm2=replicas * slices * area_per_slice, standby_w=replicas * slices * standby,
                         activity_pj_per_burst=activity)
     return pipeline, detail
 

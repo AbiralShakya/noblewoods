@@ -1004,6 +1004,12 @@ def link_params(spec: Any, npus: int, chips: Optional[int] = None) -> Tuple[floa
                              "links_per_chip / (chips - 1)); pass chips= or a SystemSpec")
         if npus > chips:
             raise ValueError(f"collective over {npus} chips in a {chips}-chip system")
+    pair = getattr(ic, "links_per_pair", None)
+    if topo == "fully_connected" and pair:
+        # Explicit per-pair bundles (spec.Interconnect.links_per_pair): one bundle to each peer.
+        if pair * (chips - 1) > links:
+            raise ValueError(f"{pair} links to each of {chips - 1} peers exceed {links} links per chip")
+        return preserve(bw) * pair, float(lat_us) * 1e-6
     model = modelled_links_per_chip(topo, chips or npus)
     if links % model:
         raise ValueError(f"{links} links per chip do not split evenly over the {model} links per chip "

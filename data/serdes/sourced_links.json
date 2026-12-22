@@ -1,0 +1,1353 @@
+{
+  "description": "Published wireline SerDes, die-to-die and optical link measurements. Every value was read in the cited paper's abstract or title (IEEE Xplore / Optica record, reached by its DOI; abstract text read through the OpenAlex API on 2026-12-19). 'quotes' holds the exact sentences the numbers come from. A value not in those sentences is null. energy.basis 'derived_from_power' means pJ/b = power_mw / rate_gbps, computed in code from the quoted power, never typed.",
+  "fields": {
+    "rate_gbps": "per-lane data rate the energy is quoted at",
+    "energy.value_pj_per_bit": "stated energy efficiency (null when derived_from_power)",
+    "energy.bound": "eq: stated value; lt: paper states an upper bound (e.g. '<1.1pJ/b'), value is the bound",
+    "energy.scope": "what the number covers, as the paper says",
+    "loss.value_db": "channel insertion loss the paper quotes with that operating point",
+    "loss.at": "frequency the loss is quoted at, as stated ('nyquist', a frequency, or 'not stated')",
+    "loss.bound": "eq / gt (paper says '>X dB') / max_of_range (paper gives a range of channels)",
+    "loss.components_db": "present when value_db is the sum of quoted parts (e.g. board + package); each part appears in the quotes",
+    "reach": "physical length the energy figure was measured over, from the paper's own sentence (quote): length_mm for on-die and package rows (die-to-die classes), reach_m otherwise; null with the reason when the title and abstract do not state it. Never inferred from link_class. bound max_of_range: the paper measured several lengths and quotes one energy."
+  },
+  "rows": [
+    {
+      "id": "ali2020_isscc",
+      "title": "A 460mW 112Gb/s DSP-Based Transceiver with 38dB Loss Compensation for Next-Generation Data Centers in 7nm FinFET Technology",
+      "authors": [
+        "Tamer Ali",
+        "E-Hung Chen",
+        "Henry Park",
+        "Ramy Yousry",
+        "Yu-Ming Ying",
+        "Mohammed M. Abdul-Latif",
+        "Miguel Gandara",
+        "Chun-Cheng Liu",
+        "Po-Shuan Weng",
+        "Huan-Sheng Chen",
+        "Mohammad Elbadry",
+        "Qaiser Nehal",
+        "Kun-Hung Tsai",
+        "Tan Kevin",
+        "Yi-Chieh Huang",
+        "Chung-Hsien Tsai",
+        "Yu-Yun Chang",
+        "Yuan-Hao Tung"
+      ],
+      "venue": "IEEE International Solid-State Circuits Conference (ISSCC), paper 6.2",
+      "year": 2020,
+      "doi": "10.1109/ISSCC19947.2020.9062925",
+      "url": "https://doi.org/10.1109/ISSCC19947.2020.9062925",
+      "where": "title (power, rate, loss, node); abstract (PAM-4 lanes)",
+      "link_class": "electrical_long_reach",
+      "rate_gbps": 112.0,
+      "modulation": "PAM-4",
+      "node": "7nm FinFET",
+      "node_nm": 7,
+      "energy": {
+        "value_pj_per_bit": null,
+        "bound": "eq",
+        "basis": "derived_from_power",
+        "power_mw": 460.0,
+        "scope": "transceiver, DSP-based (title power)"
+      },
+      "loss": {
+        "value_db": 38.0,
+        "bound": "eq",
+        "at": "not stated"
+      },
+      "quotes": [
+        "A 460mW 112Gb/s DSP-Based Transceiver with 38dB Loss Compensation for Next-Generation Data Centers in 7nm FinFET Technology",
+        "A 51.2Tb/s switch requires 512 lanes operating at 106Gb/s PAM-4."
+      ],
+      "notes": "PAM-4 is inferred from the abstract's switch-lane sentence, not stated for this transceiver.",
+      "reach": {
+        "reach_m": null,
+        "quote": null,
+        "reason": "The title and abstract state a channel loss or class but no physical length."
+      }
+    },
+    {
+      "id": "erett2018_isscc",
+      "title": "A 126mW 56Gb/s NRZ wireline transceiver for synchronous short-reach applications in 16nm FinFET",
+      "authors": [
+        "Marc Erett",
+        "Declan Carey",
+        "James Hudner",
+        "Ronan Casey",
+        "Kevin Geary",
+        "Pedro Wilson de Abreu Farias Neto",
+        "Mayank Raj",
+        "Scott McLeod",
+        "Hongtao Zhang",
+        "Arianne Bantug Roldan",
+        "Hongyuan Zhao",
+        "Ping-Chuan Chiang",
+        "Haibing Zhao",
+        "KeeHian Tan",
+        "Yohan Frans",
+        "Ken Chang"
+      ],
+      "venue": "IEEE International Solid-State Circuits Conference (ISSCC)",
+      "year": 2018,
+      "doi": "10.1109/ISSCC.2018.8310290",
+      "url": "https://doi.org/10.1109/ISSCC.2018.8310290",
+      "where": "title (power, rate, modulation, node); abstract (channel loss)",
+      "link_class": "electrical_short_reach",
+      "rate_gbps": 56.0,
+      "modulation": "NRZ",
+      "node": "16nm FinFET",
+      "node_nm": 16,
+      "energy": {
+        "value_pj_per_bit": null,
+        "bound": "eq",
+        "basis": "derived_from_power",
+        "power_mw": 126.0,
+        "scope": "transceiver (title power)"
+      },
+      "loss": {
+        "value_db": 11.0,
+        "bound": "eq",
+        "at": "28 GHz (Nyquist of 56 Gb/s NRZ)",
+        "components_db": [
+          8.0,
+          3.0
+        ]
+      },
+      "quotes": [
+        "A 126mW 56Gb/s NRZ wireline transceiver for synchronous short-reach applications in 16nm FinFET",
+        "with a maximum insertion loss of 8dB at 28GHz from BGA to BGA. The routing inside the two packages adds an additional 3dB insertion loss at 28GHz."
+      ],
+      "notes": "11 dB = 8 dB BGA-to-BGA + 3 dB package, the target channel class the abstract describes, not necessarily the measured channel.",
+      "reach": {
+        "reach_m": null,
+        "quote": null,
+        "reason": "The title and abstract state a channel loss or class but no physical length."
+      }
+    },
+    {
+      "id": "gangasani2025_lssc",
+      "title": "A 1.1-pJ/b/Lane, 1.8-Tb/s Chiplet Using 113-Gb/s PAM-4 Transceiver With Equalization Strategy to Reduce Fractionally Spaced 0.5-UI ISI in 5-nm CMOS",
+      "authors": [
+        "Gautam R. Gangasani",
+        "A. Mostafa",
+        "Arvind Singh",
+        "D. Storaska",
+        "D. Prabakaran",
+        "K. Mohammad",
+        "Matthew Baecher",
+        "Michael Shannon",
+        "Michael A. Sorna",
+        "Michael Wielgos",
+        "P. Jenkins",
+        "P. Ramakrishna",
+        "U. Shukla"
+      ],
+      "venue": "IEEE Solid-State Circuits Letters, vol. 8, pp. 33-36",
+      "year": 2025,
+      "doi": "10.1109/LSSC.2025.3526877",
+      "url": "https://doi.org/10.1109/LSSC.2025.3526877",
+      "where": "abstract",
+      "link_class": "electrical_xsr_die_to_die",
+      "rate_gbps": 113.0,
+      "modulation": "PAM-4",
+      "node": "5nm CMOS",
+      "node_nm": 5,
+      "energy": {
+        "value_pj_per_bit": 1.1,
+        "bound": "lt",
+        "basis": "stated",
+        "scope": "per lane, chiplet transceiver"
+      },
+      "loss": {
+        "value_db": 12.0,
+        "bound": "max_of_range",
+        "at": "nyquist (Fbaud/2)"
+      },
+      "quotes": [
+        "The 16-channels range from 1dB-12dB of loss at Fbaud/2.",
+        "The chiplet performance over these channels is better than BER<10-9, while consuming <1.1pJ/b power and 0.22mm2 area per lane."
+      ],
+      "notes": "",
+      "reach": {
+        "length_mm": null,
+        "quote": null,
+        "reason": "The title and abstract state a channel loss or class but no physical length."
+      }
+    },
+    {
+      "id": "guo2022_isscc",
+      "title": "A 112.5Gb/s ADC-DSP-Based PAM-4 Long-Reach Transceiver with >50dB Channel Loss in 5nm FinFET",
+      "authors": [
+        "Z. Guo",
+        "A. Mostafa",
+        "Amr Elshazly",
+        "B. Chen",
+        "B. Wang",
+        "Changzhong Han",
+        "C. Wang",
+        "D. Zhou",
+        "D. Visani",
+        "E. Hsiao",
+        "F. Chu",
+        "Fei Lu",
+        "G. Cui",
+        "H. Zhang",
+        "H. Wang",
+        "H. Zhao",
+        "J. Lin",
+        "J. Gu",
+        "L. Luo",
+        "L. Jiang",
+        "M. Singh",
+        "Manisha Gambhir",
+        "M. Hasan",
+        "M. Wu",
+        "M. J. Yoo",
+        "P. Liu",
+        "S. Kollu",
+        "Tone Ye",
+        "X. Zhao",
+        "Xiaochen Yang",
+        "X. Han",
+        "Yuexun Huang",
+        "Yehui Sun",
+        "Z. Yu",
+        "Z. H. Jiang",
+        "Z. Adal",
+        "Zaolin Yan"
+      ],
+      "venue": "IEEE International Solid-State Circuits Conference (ISSCC), pp. 116-118",
+      "year": 2022,
+      "doi": "10.1109/ISSCC42614.2022.9731650",
+      "url": "https://doi.org/10.1109/ISSCC42614.2022.9731650",
+      "where": "title and abstract",
+      "link_class": "electrical_long_reach",
+      "rate_gbps": 112.5,
+      "modulation": "PAM-4",
+      "node": "5nm FinFET",
+      "node_nm": 5,
+      "energy": {
+        "value_pj_per_bit": 4.5,
+        "bound": "eq",
+        "basis": "stated",
+        "scope": "transceiver, ADC/DAC-DSP based"
+      },
+      "loss": {
+        "value_db": 50.0,
+        "bound": "gt",
+        "at": "not stated"
+      },
+      "quotes": [
+        "this work presents an ADC/DAC-DSP based PAM-4 transceiver capable of equalizing >50dB lossy channels and achieving 112.5Gb/s per channel in a 5nm FinFET process with a power efficiency of 4.5pJ/b."
+      ],
+      "notes": "",
+      "reach": {
+        "reach_m": null,
+        "quote": null,
+        "reason": "The title and abstract state a channel loss or class but no physical length."
+      }
+    },
+    {
+      "id": "javadi2025_cicc",
+      "title": "A 0.055pJ/bit/dB 42Gb/s PAM-4 Wireline Transceiver with Consecutive Symbol to Center (CSC) Encoding and Classification for 26dB Loss in 16nm FinFET",
+      "authors": [
+        "Ramin Javadi",
+        "Tejasvi Anand"
+      ],
+      "venue": "IEEE Custom Integrated Circuits Conference (CICC)",
+      "year": 2025,
+      "doi": "10.1109/CICC63670.2025.10982737",
+      "url": "https://doi.org/10.1109/CICC63670.2025.10982737",
+      "where": "title",
+      "link_class": "electrical_medium_reach",
+      "rate_gbps": 42.0,
+      "modulation": "PAM-4",
+      "node": "16nm FinFET",
+      "node_nm": 16,
+      "energy": {
+        "value_pj_per_bit": null,
+        "bound": "eq",
+        "basis": "derived_from_fom",
+        "fom_pj_per_bit_per_db": 0.055,
+        "scope": "transceiver; pJ/b = 0.055 pJ/b/dB x 26 dB"
+      },
+      "loss": {
+        "value_db": 26.0,
+        "bound": "eq",
+        "at": "not stated"
+      },
+      "quotes": [
+        "A 0.055pJ/bit/dB 42Gb/s PAM-4 Wireline Transceiver with Consecutive Symbol to Center (CSC) Encoding and Classification for 26dB Loss in 16nm FinFET"
+      ],
+      "notes": "Energy per bit is the product of the stated pJ/bit/dB figure and the stated 26 dB; the paper's own pJ/b is not in the abstract.",
+      "reach": {
+        "reach_m": null,
+        "quote": null,
+        "reason": "The title and abstract state a channel loss or class but no physical length."
+      }
+    },
+    {
+      "id": "javadi2025_vlsi",
+      "title": "A 3.2pJ/b 0.068pJ/b/dB 25Gb/s NRZ Wireline Transceiver with 3-Tap FFE and Random Forest Classification for Compensating 47dB Loss in 16nm FinFET",
+      "authors": [
+        "Ramin Javadi",
+        "Xiaohui Lin",
+        "Tejasvi Anand"
+      ],
+      "venue": "IEEE Symposium on VLSI Technology and Circuits",
+      "year": 2025,
+      "doi": "10.23919/VLSITechnologyandCir65189.2025.11075116",
+      "url": "https://doi.org/10.23919/VLSITechnologyandCir65189.2025.11075116",
+      "where": "title and abstract",
+      "link_class": "electrical_long_reach",
+      "rate_gbps": 25.0,
+      "modulation": "NRZ",
+      "node": "16nm FinFET",
+      "node_nm": 16,
+      "energy": {
+        "value_pj_per_bit": 3.2,
+        "bound": "eq",
+        "basis": "stated",
+        "scope": "transceiver"
+      },
+      "loss": {
+        "value_db": 47.0,
+        "bound": "eq",
+        "at": "not stated"
+      },
+      "quotes": [
+        "The proposed random forest classifier learns long-reach channel characteristics enabling the transceiver to achieve 3.2pJ/b at 25Gb/s for compensating 47dB loss."
+      ],
+      "notes": "",
+      "reach": {
+        "reach_m": null,
+        "quote": null,
+        "reason": "The title and abstract state a channel loss or class but no physical length."
+      }
+    },
+    {
+      "id": "kaile2025_lssc",
+      "title": "A 56-Gb/s DAC/ADC-Based Multicarrier Transceiver With TX Polar DSP and RX MIMO-DSP for >40-dB Loss Channel",
+      "authors": [
+        "Srujan Kumar Kaile",
+        "Julian Camilo Gomez Diaz",
+        "Yuanming Zhu",
+        "Il-Min Yi",
+        "Tong Liu",
+        "Sebastian Hoyos",
+        "Samuel M. Palermo"
+      ],
+      "venue": "IEEE Solid-State Circuits Letters, vol. 8, pp. 125-128",
+      "year": 2025,
+      "doi": "10.1109/LSSC.2025.3562615",
+      "url": "https://doi.org/10.1109/LSSC.2025.3562615",
+      "where": "abstract",
+      "link_class": "electrical_long_reach",
+      "rate_gbps": 56.0,
+      "modulation": "multicarrier",
+      "node": "22nm FinFET",
+      "node_nm": 22,
+      "energy": {
+        "value_pj_per_bit": 7.82,
+        "bound": "eq",
+        "basis": "stated",
+        "scope": "transceiver, DAC/ADC-DSP based"
+      },
+      "loss": {
+        "value_db": 40.8,
+        "bound": "eq",
+        "at": "14 GHz"
+      },
+      "quotes": [
+        "This article presents a DAC/ADC based multicarrier transceiver fabricated in a 22-nm FinFET technology.",
+        "The measured transceiver at 56Gb/s through a 40.8dB loss at 14GHz channel showed a jitter tolerance of up to 1.21psrms at BER<10-4 with 7.82pJ/bit power efficiency."
+      ],
+      "notes": "",
+      "reach": {
+        "reach_m": null,
+        "quote": null,
+        "reason": "The title and abstract state a channel loss or class but no physical length."
+      }
+    },
+    {
+      "id": "lacroix2021_isscc",
+      "title": "A 116Gb/s DSP-Based Wireline Transceiver in 7nm CMOS Achieving 6pJ/b at 45dB Loss in PAM-4/Duo-PAM-4 and 52dB in PAM-2",
+      "authors": [
+        "Marc-Andre LaCroix",
+        "Euhan Chong",
+        "Weilun Shen",
+        "Ehud Nir",
+        "F. A. S. Musa",
+        "Haitao Mei",
+        "Mohammad-Mahdi Mohsenpour",
+        "Semyon Lebedev",
+        "Babak Zamanlooy",
+        "Carlos Carvalho",
+        "Qian Xin",
+        "Dmitry A. Petrov",
+        "Henry Wong",
+        "H. Ho",
+        "Yang Xu",
+        "Sina Naderi Shahi",
+        "Peter Krotnev",
+        "Chris Feist",
+        "Howard Huang",
+        "Davide Tonietto"
+      ],
+      "venue": "IEEE International Solid-State Circuits Conference (ISSCC), paper 8.4, pp. 132-134",
+      "year": 2021,
+      "doi": "10.1109/ISSCC42613.2021.9366030",
+      "url": "https://doi.org/10.1109/ISSCC42613.2021.9366030",
+      "where": "title and abstract",
+      "link_class": "electrical_long_reach",
+      "rate_gbps": 112.0,
+      "modulation": "PAM-4",
+      "node": "7nm CMOS",
+      "node_nm": 7,
+      "energy": {
+        "value_pj_per_bit": 6.0,
+        "bound": "lt",
+        "basis": "stated",
+        "scope": "transceiver, ADC-DSP based"
+      },
+      "loss": {
+        "value_db": 45.0,
+        "bound": "eq",
+        "at": "not stated"
+      },
+      "quotes": [
+        "In this paper we demonstrate a reconfigurable ADC-DSP SerDes capable of operating with BER <=1E-05 at 112Gb/s in PAM-4 or Duo-PAM-4 across a 45dB loss channel, and 58Gb/s PAM-2 at < 1E-15 over a 52dB loss channel without FEC, while achieving a power efficiency better than 6pJ/b."
+      ],
+      "notes": "Rate taken as the 112 Gb/s PAM-4 operating point of the abstract (title says 116 Gb/s).",
+      "reach": {
+        "reach_m": null,
+        "quote": null,
+        "reason": "The title and abstract state a channel loss or class but no physical length."
+      }
+    },
+    {
+      "id": "lin2025_jssc",
+      "title": "A 2.16-pJ/b 112-Gb/s PAM-4 Transceiver With Time-Interleaved 2-b/3-b ADCs and Unbalanced Baud-Rate CDR for XSR Applications in 28-nm CMOS",
+      "authors": [
+        "Yen-Po Lin",
+        "Pen-Jui Peng",
+        "Chun-Chang Lu",
+        "Po-Ting Shen",
+        "Yun-Cheng Jao",
+        "Ping-Hsuan Hsieh"
+      ],
+      "venue": "IEEE Journal of Solid-State Circuits",
+      "year": 2025,
+      "doi": "10.1109/JSSC.2025.3562885",
+      "url": "https://doi.org/10.1109/JSSC.2025.3562885",
+      "where": "abstract",
+      "link_class": "electrical_xsr_die_to_die",
+      "rate_gbps": 112.0,
+      "modulation": "PAM-4",
+      "node": "28nm CMOS",
+      "node_nm": 28,
+      "energy": {
+        "value_pj_per_bit": 2.16,
+        "bound": "eq",
+        "basis": "stated",
+        "scope": "transceiver"
+      },
+      "loss": {
+        "value_db": 8.5,
+        "bound": "eq",
+        "at": "nyquist"
+      },
+      "quotes": [
+        "Designed and fabricated in 28-nm CMOS, the PAM-4 TRX achieves a bit error rate (BER) of 1e-12 at 112 Gb/s with 2.16-pJ/b energy efficiency over a channel with 8.5-dB Nyquist loss."
+      ],
+      "notes": "",
+      "reach": {
+        "length_mm": null,
+        "quote": null,
+        "reason": "The title and abstract state a channel loss or class but no physical length."
+      }
+    },
+    {
+      "id": "pisati2019_isscc",
+      "title": "A Sub-250mW 1-to-56Gb/s Continuous-Range PAM-4 42.5dB IL ADC/DAC-Based Transceiver in 7nm FinFET",
+      "authors": [
+        "Matteo Pisati",
+        "Fernando De Bernardinis",
+        "Paolo Pascale",
+        "Claudio Nani",
+        "Marco Sosio",
+        "Enrico Pozzati",
+        "Nicola Ghittori",
+        "Federico Magni",
+        "Marco Garampazzi",
+        "Giacomino Bollati",
+        "Antonio Milani",
+        "Alberto Minuti",
+        "Fabio Giunco",
+        "Paola Uggetti",
+        "Ivan Fabiano",
+        "Nicola Codega",
+        "Alessandro Bosi",
+        "Nicola Carta",
+        "Demetrio Pellicone",
+        "Giorgio Spelgatti",
+        "Massimo Cutrupi",
+        "Andrea Rossini",
+        "Roberto G. Massolini",
+        "Giovanni Cesura",
+        "Ivan Bietti"
+      ],
+      "venue": "IEEE International Solid-State Circuits Conference (ISSCC), paper 6.3, pp. 116-118",
+      "year": 2019,
+      "doi": "10.1109/ISSCC.2019.8662428",
+      "url": "https://doi.org/10.1109/ISSCC.2019.8662428",
+      "where": "title and abstract",
+      "link_class": "electrical_long_reach",
+      "rate_gbps": 56.0,
+      "modulation": "PAM-4",
+      "node": "7nm FinFET",
+      "node_nm": 7,
+      "energy": {
+        "value_pj_per_bit": null,
+        "bound": "lt",
+        "basis": "derived_from_power",
+        "power_mw": 250.0,
+        "scope": "transceiver, ADC/DAC-DSP based ('consumes less than 250mW at 56Gb/s')"
+      },
+      "loss": {
+        "value_db": 42.5,
+        "bound": "eq",
+        "at": "not stated"
+      },
+      "quotes": [
+        "A Sub-250mW 1-to-56Gb/s Continuous-Range PAM-4 42.5dB IL ADC/DAC-Based Transceiver in 7nm FinFET",
+        "presents a compact ADC/DAC DSP-based long-reach transceiver in 7nm FinFET technology that operates seamlessly from 3.5-to60Gb/s in PAM-4 (from 1-to-30Gb/s in NRZ mode) and consumes less than 250mW at 56Gb/s."
+      ],
+      "notes": "",
+      "reach": {
+        "reach_m": null,
+        "quote": null,
+        "reason": "The title and abstract state a channel loss or class but no physical length."
+      }
+    },
+    {
+      "id": "tajalli2020_jssc",
+      "title": "A 1.02-pJ/b 20.83-Gb/s/Wire USR Transceiver Using CNRZ-5 in 16-nm FinFET",
+      "authors": [
+        "Armin Tajalli",
+        "Mani Bastani Parizi",
+        "Dario Albino Carnelli",
+        "Chen Cao",
+        "Kiarash Gharibdoust",
+        "Davide Gorret",
+        "Amit Gupta",
+        "Christopher Hall",
+        "Ahmed Hassanin",
+        "Klaas L. Hofstra",
+        "Brian Holden",
+        "Ali Hormati",
+        "John Keay",
+        "Yohann Mogentale",
+        "Victor Perrin",
+        "J.A. Phillips",
+        "Sumathi Raparthy",
+        "Amin Shokrollahi",
+        "David Stauffer",
+        "Richard Simpson",
+        "Andrew Stewart",
+        "Giuseppe Surace",
+        "Omid Talebi Amiri",
+        "Emanuele Truffa",
+        "Anton Tschank",
+        "Roger Ulrich",
+        "Christoph Walter",
+        "Anant Singh"
+      ],
+      "venue": "IEEE Journal of Solid-State Circuits, vol. 55, pp. 1108-1123",
+      "year": 2020,
+      "doi": "10.1109/JSSC.2019.2962655",
+      "url": "https://doi.org/10.1109/JSSC.2019.2962655",
+      "where": "title and abstract",
+      "link_class": "electrical_xsr_die_to_die",
+      "rate_gbps": 20.83,
+      "modulation": "CNRZ-5",
+      "node": "16nm FinFET",
+      "node_nm": 16,
+      "energy": {
+        "value_pj_per_bit": 1.02,
+        "bound": "eq",
+        "basis": "stated",
+        "scope": "transceiver"
+      },
+      "loss": {
+        "value_db": 6.0,
+        "bound": "max_of_range",
+        "at": "nyquist (12.5 GHz)"
+      },
+      "quotes": [
+        "An energy-efficient (1.02 pJ/b) and high-speed (20.83 Gb/s/wire, 417 Gb/s/mm) link for ultra-short reach (USR) applications (up to 6-dB channel loss at the Nyquist frequency of 12.5 GHz) is presented."
+      ],
+      "notes": "",
+      "reach": {
+        "length_mm": null,
+        "quote": null,
+        "reason": "The title and abstract state a channel loss or class but no physical length."
+      }
+    },
+    {
+      "id": "ye2022_jssc",
+      "title": "A 2.29-pJ/b 112-Gb/s Wireline Transceiver With RX Four-Tap FFE for Medium-Reach Applications in 28-nm CMOS",
+      "authors": [
+        "Bingyi Ye",
+        "Kai Sheng",
+        "Weixin Gai",
+        "Haowei Niu",
+        "Boyang Zhang",
+        "Yandong He",
+        "Song Jia",
+        "Congcong Chen",
+        "Jiaqi Yu"
+      ],
+      "venue": "IEEE Journal of Solid-State Circuits, pp. 19-29",
+      "year": 2022,
+      "doi": "10.1109/JSSC.2022.3223052",
+      "url": "https://doi.org/10.1109/JSSC.2022.3223052",
+      "where": "abstract",
+      "link_class": "electrical_medium_reach",
+      "rate_gbps": 112.0,
+      "modulation": "PAM-4",
+      "node": "28nm CMOS",
+      "node_nm": 28,
+      "energy": {
+        "value_pj_per_bit": 2.29,
+        "bound": "eq",
+        "basis": "stated",
+        "scope": "transceiver"
+      },
+      "loss": {
+        "value_db": 20.8,
+        "bound": "eq",
+        "at": "not stated"
+      },
+      "quotes": [
+        "This article presents a four-level pulse-amplitude modulation (PAM-4) transceiver targeting very-short-reach and medium-reach (MR) electrical links.",
+        "Fabricated in 28-nm CMOS technology, the transceiver achieves a bit error rate (BER) of 1e-11 at 112-Gb/s transmission with a channel loss of 20.8 dB and an energy efficiency of 2.29 pJ/b."
+      ],
+      "notes": "Journal version of ISSCC 2022 paper 10.1109/ISSCC42614.2022.9731591 (same numbers); only the journal row is kept.",
+      "reach": {
+        "reach_m": null,
+        "quote": null,
+        "reason": "The title and abstract state a channel loss or class but no physical length."
+      }
+    },
+    {
+      "id": "zhong2024_jssc",
+      "title": "A 2 x 112 Gb/s/pin Single-Ended Crosstalk Cancellation Transceiver With 31-dB Loss Compensation in 28-nm CMOS",
+      "authors": [
+        "Liping Zhong",
+        "Hongzhi Wu",
+        "Yangyi Zhang",
+        "Xuxu Cheng",
+        "Wu Weitao",
+        "Catherine K. Wang",
+        "Xiongshi Luo",
+        "Taiyang Fan",
+        "Dongfan Xu",
+        "Zhenghao Li",
+        "Quan Pan"
+      ],
+      "venue": "IEEE Journal of Solid-State Circuits, pp. 2632-2644",
+      "year": 2024,
+      "doi": "10.1109/JSSC.2024.3499376",
+      "url": "https://doi.org/10.1109/JSSC.2024.3499376",
+      "where": "abstract",
+      "link_class": "electrical_medium_reach",
+      "rate_gbps": 112.0,
+      "modulation": "PAM-4",
+      "node": "28nm CMOS",
+      "node_nm": 28,
+      "energy": {
+        "value_pj_per_bit": 2.77,
+        "bound": "eq",
+        "basis": "stated",
+        "scope": "transceiver, single-ended per pin"
+      },
+      "loss": {
+        "value_db": 31.0,
+        "bound": "eq",
+        "at": "nyquist"
+      },
+      "quotes": [
+        "Fabricated in 28-nm CMOS, the TRX achieves a bit error rate (BER) of < 10^-10 at 112-Gb/s PAM-4 transmission with a channel loss of 31 dB at the Nyquist frequency and an energy efficiency of 2.77 pJ/b."
+      ],
+      "notes": "",
+      "reach": {
+        "reach_m": null,
+        "quote": null,
+        "reason": "The title and abstract state a channel loss or class but no physical length."
+      }
+    },
+    {
+      "id": "pfaff2024_jssc",
+      "title": "A 224 Gb/s 3 pJ/bit 40 dB Insertion Loss Transceiver in 3-nm FinFET CMOS",
+      "authors": [
+        "Dirk Pfaff",
+        "Muhammad Nummer",
+        "Noman Hai",
+        "Jingjing Xia",
+        "Kai Ge Yang",
+        "Mohammad-Mahdi Mohsenpour",
+        "Choon-Haw C. H. Leong",
+        "Marc-Andre LaCroix",
+        "Babak Zamanlooy",
+        "Tom Eeckelaert",
+        "Dmitry A. Petrov",
+        "Mostafa A. N. Haroun",
+        "Carson R. Dick",
+        "Alif Zaman",
+        "Haitao Mei",
+        "Tahseen Shakir",
+        "Carlos Carvalho",
+        "Howard Huang",
+        "Pratibha Kumari",
+        "Ralph D. Mason",
+        "Fahmida Pervin Brishty",
+        "Ifrah Jaffri",
+        "D.A. Yokoyama-Martin"
+      ],
+      "venue": "IEEE Journal of Solid-State Circuits, pp. 9-22",
+      "year": 2024,
+      "doi": "10.1109/JSSC.2024.3466092",
+      "url": "https://doi.org/10.1109/JSSC.2024.3466092",
+      "where": "abstract",
+      "link_class": "electrical_long_reach",
+      "rate_gbps": 224.0,
+      "modulation": "PAM-4",
+      "node": "3nm FinFET",
+      "node_nm": 3,
+      "energy": {
+        "value_pj_per_bit": 3.0,
+        "bound": "eq",
+        "basis": "stated",
+        "scope": "analog only (excludes DSP), per the abstract's 'analog energy efficiency'"
+      },
+      "loss": {
+        "value_db": 40.0,
+        "bound": "eq",
+        "at": "not stated"
+      },
+      "quotes": [
+        "This article presents a long-reach (LR) capable, 224 Gb/s pulse amplitude modulation 4-level (PAM-4) wireline transceiver solution achieving 1e-6 bit error rate (BER) with a 40 dB insertion loss channel, while operating with an analog energy efficiency of 3 pJ/bit."
+      ],
+      "notes": "Analog-only energy: not comparable with full-transceiver rows, so excluded from the fit. CICC 2025 invited paper 10.1109/CICC63670.2025.10983461 describes the same 3 nm transceiver at 42 dB; not added as a separate row.",
+      "reach": {
+        "reach_m": null,
+        "quote": null,
+        "reason": "The title and abstract state a channel loss or class but no physical length."
+      }
+    },
+    {
+      "id": "varzaghani2022_vlsi",
+      "title": "A 1-to-112Gb/s DSP-Based Wireline Transceiver with a Flexible Clocking Scheme in 5nm FinFET",
+      "authors": [
+        "Aida Varzaghani",
+        "Bardia Bozorgzadeh",
+        "Jack Lam",
+        "Ankush Goel",
+        "Xiaobin Yuan",
+        "Mohamed Elzeftawi",
+        "Mehran Izad",
+        "Sudipta Sarkar",
+        "Alberto Baldisserotto",
+        "Seong-Ryong Ryu",
+        "Steven Mikes",
+        "Jeongho Hwang",
+        "Varun Joshi",
+        "Shahrzad Naraghi",
+        "Darshan Kadia",
+        "Mohammad Ranjbar",
+        "Paul Lee",
+        "Dimitrios N. Loizos",
+        "Sotirios Zogopoulos",
+        "Shwetabh Verma",
+        "Stefanos Sidiropoulos"
+      ],
+      "venue": "IEEE Symposium on VLSI Technology and Circuits, pp. 26-27",
+      "year": 2022,
+      "doi": "10.1109/VLSITechnologyandCir46769.2022.9830304",
+      "url": "https://doi.org/10.1109/VLSITechnologyandCir46769.2022.9830304",
+      "where": "abstract",
+      "link_class": "electrical_unspecified_reach",
+      "rate_gbps": 112.0,
+      "modulation": null,
+      "node": "5nm FinFET",
+      "node_nm": 5,
+      "energy": {
+        "value_pj_per_bit": 5.6,
+        "bound": "eq",
+        "basis": "stated",
+        "scope": "per lane including analog and DSP"
+      },
+      "loss": {
+        "value_db": null,
+        "bound": null,
+        "at": "not stated"
+      },
+      "quotes": [
+        "Implemented in 5nm FinFET, the quad transceiver occupies 1806x825um2 and achieves a total power efficiency of 5.6pJ/b per lane including analog and DSP at 112Gb/s."
+      ],
+      "notes": "No channel loss in the abstract: not usable in the loss fit.",
+      "reach": {
+        "reach_m": null,
+        "quote": null,
+        "reason": "The title and abstract state a channel loss or class but no physical length."
+      }
+    },
+    {
+      "id": "poulton2018_jssc",
+      "title": "A 1.17-pJ/b, 25-Gb/s/pin Ground-Referenced Single-Ended Serial Link for Off- and On-Package Communication Using a Process- and Temperature-Adaptive Voltage Regulator",
+      "authors": [
+        "John W. Poulton",
+        "John Michael Wilson",
+        "Walker J. Turner",
+        "Brian Zimmer",
+        "Xi Chen",
+        "Sudhir Shrikantha Kudva",
+        "Sanquan Song",
+        "Stephen G. Tell",
+        "Nikola M. Nedovic",
+        "Wenxu Zhao",
+        "Sunil R. Sudhakaran",
+        "C. Thomas Gray",
+        "W.J. Dally"
+      ],
+      "venue": "IEEE Journal of Solid-State Circuits, pp. 43-54",
+      "year": 2018,
+      "doi": "10.1109/JSSC.2018.2875092",
+      "url": "https://doi.org/10.1109/JSSC.2018.2875092",
+      "where": "abstract",
+      "link_class": "electrical_xsr_die_to_die",
+      "rate_gbps": 25.0,
+      "modulation": "ground-referenced single-ended",
+      "node": "16nm FinFET",
+      "node_nm": 16,
+      "energy": {
+        "value_pj_per_bit": 1.17,
+        "bound": "eq",
+        "basis": "stated",
+        "scope": "link"
+      },
+      "loss": {
+        "value_db": null,
+        "bound": null,
+        "at": "not tied to the energy figure"
+      },
+      "quotes": [
+        "Implemented in 16-nm FinFET CMOS technology, the link operates at a data rate of 25 Gb/s/pin with 1.17-pJ/bit energy efficiency",
+        "The link operates over a 10-mm-long on-package channel with -4 dB of attenuation with 0.77-UI eye opening at bit-error rate (BER) of 10-15. A package-to-package link with 54 mm of PCB and 26 mm of on-package trace with -8.5 dB of loss at Nyquist operates with 0.42 UI of eye opening at BER of 10-15."
+      ],
+      "notes": "Two channels (4 dB and 8.5 dB at Nyquist) are reported; the abstract does not say which the 1.17 pJ/b belongs to, so loss is left null.",
+      "reach": {
+        "length_mm": null,
+        "quote": null,
+        "reason": "The abstract gives two channels, \"a 10-mm-long on-package channel\" and \"54 mm of PCB and 26 mm of on-package trace\", but does not say which one the 1.17 pJ/b belongs to."
+      }
+    },
+    {
+      "id": "poulton2013_jssc",
+      "title": "A 0.54 pJ/b 20 Gb/s Ground-Referenced Single-Ended Short-Reach Serial Link in 28 nm CMOS for Advanced Packaging Applications",
+      "authors": [
+        "John W. Poulton",
+        "W.J. Dally",
+        "Xi Chen",
+        "John G. Eyles",
+        "Thomas H. Greer",
+        "Stephen G. Tell",
+        "John Michael Wilson",
+        "C. Thomas Gray"
+      ],
+      "venue": "IEEE Journal of Solid-State Circuits, vol. 48, pp. 3206-3218",
+      "year": 2013,
+      "doi": "10.1109/JSSC.2013.2279053",
+      "url": "https://doi.org/10.1109/JSSC.2013.2279053",
+      "where": "abstract",
+      "link_class": "electrical_xsr_die_to_die",
+      "rate_gbps": 20.0,
+      "modulation": "ground-referenced single-ended",
+      "node": "28nm CMOS",
+      "node_nm": 28,
+      "energy": {
+        "value_pj_per_bit": 0.54,
+        "bound": "eq",
+        "basis": "stated",
+        "scope": "link"
+      },
+      "loss": {
+        "value_db": null,
+        "bound": null,
+        "at": "not stated (4.5 mm organic substrate)"
+      },
+      "quotes": [
+        "Silicon measurements from a test chip implementing two 16-lane links, with forwarded clocks, in a standard 28 nm process demonstrate 20 Gb/s operation at 0.54 pJ/bit over 4.5 mm organic substrate channels at a nominal 0.9 V power supply voltage."
+      ],
+      "notes": "",
+      "reach": {
+        "length_mm": 4.5,
+        "bound": "eq",
+        "quote": "Silicon measurements from a test chip implementing two 16-lane links, with forwarded clocks, in a standard 28 nm process demonstrate 20 Gb/s operation at 0.54 pJ/bit over 4.5 mm organic substrate channels at a nominal 0.9 V power supply voltage.",
+        "where": "abstract (OpenAlex record of the DOI, read 2026-12-20)"
+      }
+    },
+    {
+      "id": "poon2022_jssc",
+      "title": "A 1.24-pJ/b 112-Gb/s (870 Gb/s/mm) Transceiver for In-Package Links in 7-nm FinFET",
+      "authors": [
+        "Chi Fung Poon",
+        "Wenfeng Zhang",
+        "Junho Cho",
+        "Shaojun Ma",
+        "Yipeng Wang",
+        "Ying S. Cao",
+        "Asma Laraba",
+        "Eugene Ho",
+        "Winson Lin",
+        "Daniel Wu",
+        "Kee Hian Tan",
+        "Parag Upadhyaya",
+        "Yohan Frans"
+      ],
+      "venue": "IEEE Journal of Solid-State Circuits, vol. 57, pp. 1199-1210",
+      "year": 2022,
+      "doi": "10.1109/JSSC.2022.3141802",
+      "url": "https://doi.org/10.1109/JSSC.2022.3141802",
+      "where": "abstract",
+      "link_class": "electrical_xsr_die_to_die",
+      "rate_gbps": 112.0,
+      "modulation": "PAM-4",
+      "node": "7nm FinFET",
+      "node_nm": 7,
+      "energy": {
+        "value_pj_per_bit": 1.24,
+        "bound": "eq",
+        "basis": "stated",
+        "scope": "transceiver"
+      },
+      "loss": {
+        "value_db": null,
+        "bound": null,
+        "at": "not stated (20-30 mm in-package channels)"
+      },
+      "quotes": [
+        "This article describes the design of a 1.24-pJ/b 112-Gb/s PAM4 transceiver test chip in 7-nm FinFET for in-package die-to-die communication.",
+        "The transceiver achieves 1e-12 bit error rate (BER) over 30-mm channel at 106.25 Gb/s and over 20-mm channel at 112 Gb/s."
+      ],
+      "notes": "",
+      "reach": {
+        "length_mm": 20.0,
+        "bound": "eq",
+        "quote": "The transceiver achieves 1e-12 bit error rate (BER) over 30-mm channel at 106.25 Gb/s and over 20-mm channel at 112 Gb/s.",
+        "where": "abstract (OpenAlex record of the DOI, read 2026-12-20)"
+      }
+    },
+    {
+      "id": "melek2026_jssc_ap",
+      "title": "A 0.29 pJ/b 5.27 Tb/s/mm UCIe Advanced Package Link With 2.5-D CoWoS Interposer and a 0.52 pJ/b 0.448 Tb/s/mm UCIe Standard Package Link With Organic Substrate in 3 nm FinFET",
+      "authors": [
+        "Didem Turker Melek",
+        "James Vandersand",
+        "R. Navin Kumar",
+        "Pyare Sarkar",
+        "Prakash BS",
+        "Adrian Leuciuc",
+        "Kevin Geary",
+        "Shaojun Ma",
+        "C. Mehta",
+        "Basant Bothra",
+        "Shashi Jain",
+        "Pawan Sabharwal",
+        "Ranjan Vaish",
+        "Kirti Bhanushali",
+        "Yutong Ding",
+        "Craig Frost",
+        "John Annunziata",
+        "Krishanu Sadhu",
+        "Dimitris Kyritsis",
+        "Jeff Bostak",
+        "M. Li",
+        "Steve L. Williams",
+        "Ken Kai Fu Chang"
+      ],
+      "venue": "IEEE Journal of Solid-State Circuits, pp. 3535-3547",
+      "year": 2026,
+      "doi": "10.1109/JSSC.2026.3651425",
+      "url": "https://doi.org/10.1109/JSSC.2026.3651425",
+      "where": "title and abstract",
+      "link_class": "die_to_die_interposer",
+      "rate_gbps": 16.0,
+      "modulation": null,
+      "node": "3nm FinFET",
+      "node_nm": 3,
+      "energy": {
+        "value_pj_per_bit": 0.29,
+        "bound": "eq",
+        "basis": "stated",
+        "scope": "UCIe-AP link on CoWoS interposer"
+      },
+      "loss": {
+        "value_db": null,
+        "bound": null,
+        "at": "not stated"
+      },
+      "quotes": [
+        "exhibit 0.29 pJ/bit power efficiency with 5.27Tb/s/mm bandwidth density and 3.5 ns measured FDI-to-FDI latency.",
+        "The UCIe-AP link has a measured 0.29UI eye opening at 1E-15 BER and 0.03UI at a BER of 1E-27, for 16 Gb/s/pin operation."
+      ],
+      "notes": "Modulation is not named in the abstract, so it is left null.",
+      "reach": {
+        "length_mm": null,
+        "quote": null,
+        "reason": "The abstract states no interposer channel length for the UCIe-AP link."
+      }
+    },
+    {
+      "id": "melek2026_jssc_sp",
+      "title": "A 0.29 pJ/b 5.27 Tb/s/mm UCIe Advanced Package Link With 2.5-D CoWoS Interposer and a 0.52 pJ/b 0.448 Tb/s/mm UCIe Standard Package Link With Organic Substrate in 3 nm FinFET",
+      "authors": [
+        "Didem Turker Melek",
+        "James Vandersand",
+        "R. Navin Kumar",
+        "Pyare Sarkar",
+        "Prakash BS",
+        "Adrian Leuciuc",
+        "Kevin Geary",
+        "Shaojun Ma",
+        "C. Mehta",
+        "Basant Bothra",
+        "Shashi Jain",
+        "Pawan Sabharwal",
+        "Ranjan Vaish",
+        "Kirti Bhanushali",
+        "Yutong Ding",
+        "Craig Frost",
+        "John Annunziata",
+        "Krishanu Sadhu",
+        "Dimitris Kyritsis",
+        "Jeff Bostak",
+        "M. Li",
+        "Steve L. Williams",
+        "Ken Kai Fu Chang"
+      ],
+      "venue": "IEEE Journal of Solid-State Circuits, pp. 3535-3547",
+      "year": 2026,
+      "doi": "10.1109/JSSC.2026.3651425",
+      "url": "https://doi.org/10.1109/JSSC.2026.3651425",
+      "where": "title and abstract",
+      "link_class": "die_to_die_organic_substrate",
+      "rate_gbps": 16.0,
+      "modulation": null,
+      "node": "3nm FinFET",
+      "node_nm": 3,
+      "energy": {
+        "value_pj_per_bit": 0.52,
+        "bound": "eq",
+        "basis": "stated",
+        "scope": "UCIe-SP link, organic substrate, 5-25 mm"
+      },
+      "loss": {
+        "value_db": null,
+        "bound": null,
+        "at": "not stated"
+      },
+      "quotes": [
+        "The UCIe-SP link performance was measured for 5, 15, and 25 mm channel lengths, and yields a 0.448Tb/s/mm beachfront bandwidth density while only consuming 0.52 pJ/bit.",
+        "With a 25 mm organic substrate channel, an aggregate 0.372UI eye opening at BER of 1e-15 and 0.108UI at BER of 1e-27 is measured at 16 Gb/s/pin operation."
+      ],
+      "notes": "Same paper as melek2026_jssc_ap; the two links are separate measured designs. Modulation is not named in the abstract, so it is left null.",
+      "reach": {
+        "length_mm": 25.0,
+        "bound": "max_of_range",
+        "quote": "The UCIe-SP link performance was measured for 5, 15, and 25 mm channel lengths, and yields a 0.448Tb/s/mm beachfront bandwidth density while only consuming 0.52 pJ/bit.",
+        "where": "abstract (OpenAlex record of the DOI, read 2026-12-20)"
+      }
+    },
+    {
+      "id": "kwon2023_jssc",
+      "title": "A 33-Gb/s/Pin 1.09-pJ/Bit Single-Ended PAM-3 Transceiver With Ground-Referenced Signaling and Time-Domain Decision Technique for Multi-Chip Module Memory Interfaces",
+      "authors": [
+        "Youngwook Kwon",
+        "Hyunsu Park",
+        "Yoonjae Choi",
+        "Jincheol Sim",
+        "Jong-Hyuk Choi",
+        "Seungwoo Park",
+        "Kyeong-Min Kim",
+        "Chang-Kyu Choi",
+        "Hae-Kang Jung",
+        "Chulwoo Kim"
+      ],
+      "venue": "IEEE Journal of Solid-State Circuits, pp. 2314-2325",
+      "year": 2023,
+      "doi": "10.1109/JSSC.2023.3250706",
+      "url": "https://doi.org/10.1109/JSSC.2023.3250706",
+      "where": "abstract",
+      "link_class": "electrical_xsr_die_to_die",
+      "rate_gbps": 33.0,
+      "modulation": "PAM-3",
+      "node": "28nm CMOS",
+      "node_nm": 28,
+      "energy": {
+        "value_pj_per_bit": 1.09,
+        "bound": "eq",
+        "basis": "stated",
+        "scope": "transceiver"
+      },
+      "loss": {
+        "value_db": null,
+        "bound": null,
+        "at": "not stated (20 mm FR-4 + coax)"
+      },
+      "quotes": [
+        "The prototype TRX was fabricated in a 28-nm complementary metal-oxide silicon (CMOS) process with a surface area of 0.006 mm2. The total power efficiency was recorded as 1.09 pJ/b at 33 Gb/s/pin."
+      ],
+      "notes": "",
+      "reach": {
+        "length_mm": null,
+        "quote": null,
+        "reason": "The abstract gives \"the flame retardant-4 (FR-4) 20-mm printed circuit board (PCB) channel and coaxial cable\"; the coaxial cable length is not stated, so the total length is unknown."
+      }
+    },
+    {
+      "id": "qi2025_jssc",
+      "title": "A Monolithically Integrated DWDM Si-Photonics Transceiver for Chiplet Optical I/O",
+      "authors": [
+        "Nan Qi",
+        "Qianli Ma",
+        "Ang Li",
+        "Minye Zhu",
+        "Ruoyu Wu",
+        "Yongliang Xiong",
+        "Yingjie Ma",
+        "Haoran Yin",
+        "Han Liu",
+        "Menghan Yang",
+        "Daofa Wang",
+        "Peng Wang",
+        "Yang Qu",
+        "Yujun Xie",
+        "Guike Li",
+        "Liyuan Liu",
+        "Ming Li"
+      ],
+      "venue": "IEEE Journal of Solid-State Circuits, pp. 3613-3625",
+      "year": 2025,
+      "doi": "10.1109/JSSC.2025.3585584",
+      "url": "https://doi.org/10.1109/JSSC.2025.3585584",
+      "where": "abstract",
+      "link_class": "optical_monolithic_microring",
+      "rate_gbps": 50.0,
+      "modulation": null,
+      "node": "45nm SOI CMOS",
+      "node_nm": 45,
+      "energy": {
+        "value_pj_per_bit": 3.5,
+        "bound": "eq",
+        "basis": "stated",
+        "scope": "transceiver (driver, TIA, MRM, MRF, PD on one chip); laser not stated"
+      },
+      "loss": {
+        "value_db": null,
+        "bound": null,
+        "at": "optical link"
+      },
+      "quotes": [
+        "Implemented in 45-nm silicon-on-insulator (SOI) CMOS",
+        "At 50-Gb/s/lane speed, the proposed transceiver achieves 176 Gb/s/mm2 BW density and 3.5-pJ/bit power efficiency, which is boosted to 224-Gb/s/mm2 and 2.85-pJ/bit running at 64 Gb/s/lane."
+      ],
+      "notes": "A-SSCC 2024 paper 10.1109/A-SSCC60305.2024.10848817 (200 Gb/s, 3.5 pJ/bit) is the same group's earlier version; not added separately.",
+      "reach": {
+        "reach_m": null,
+        "quote": null,
+        "reason": "The title and abstract state a channel loss or class but no physical length."
+      }
+    },
+    {
+      "id": "li2025_oe",
+      "title": "Monolithically integrated 4 x 128 Gb/s, 3.07 pJ/bit silicon photonic transceiver for co-packaged optics",
+      "authors": [
+        "Ang Li",
+        "Yujun Xie",
+        "Han Liu",
+        "Minye Zhu",
+        "Yongliang Xiong",
+        "Chenyang Zhong",
+        "Peng Wang",
+        "Yang Qu",
+        "Ruoyu Wu",
+        "Guangming Zhao",
+        "Gong-Chu Li",
+        "Yu Liu",
+        "Nan Qi",
+        "Ming Li"
+      ],
+      "venue": "Optics Express, p. 46726",
+      "year": 2025,
+      "doi": "10.1364/OE.577010",
+      "url": "https://doi.org/10.1364/OE.577010",
+      "where": "title and abstract",
+      "link_class": "optical_monolithic_mzm",
+      "rate_gbps": 128.0,
+      "modulation": "PAM-4",
+      "node": "45nm CMOS-SOI",
+      "node_nm": 45,
+      "energy": {
+        "value_pj_per_bit": 3.07,
+        "bound": "eq",
+        "basis": "stated",
+        "scope": "transceiver total; laser not stated"
+      },
+      "loss": {
+        "value_db": null,
+        "bound": null,
+        "at": "optical link"
+      },
+      "quotes": [
+        "Here, we present a monolithically integrated electronic-photonic transceiver fabricated for a 45 nm CMOS-SOI platform",
+        "the transmitter achieves a 64 Gbaud four-level pulse amplitude modulation (PAM-4) data transmission",
+        "The integrated tranceivers consume the total power consumption of 3.07 pJ/bit at 128 Gb/s."
+      ],
+      "notes": "",
+      "reach": {
+        "reach_m": null,
+        "quote": null,
+        "reason": "The title and abstract state a channel loss or class but no physical length."
+      }
+    },
+    {
+      "id": "liu2025_vlsi",
+      "title": "A 4 x 112-Gb/s, 3.51-pJ/Bit Monolithically Integrated Silicon-Photonic Transceiver for High-Density Co-Packaged Optics",
+      "authors": [
+        "Han Liu",
+        "Nan Qi",
+        "Ang Li",
+        "Minye Zhu",
+        "Yongliang Xiong",
+        "Ruoyu Wu",
+        "Yujun Xie",
+        "Yang Qu",
+        "Chenyang Zhong",
+        "Guike Li",
+        "Ming Li",
+        "Liyuan Liu"
+      ],
+      "venue": "IEEE Symposium on VLSI Technology and Circuits",
+      "year": 2025,
+      "doi": "10.23919/VLSITechnologyandCir65189.2025.11074902",
+      "url": "https://doi.org/10.23919/VLSITechnologyandCir65189.2025.11074902",
+      "where": "title and abstract",
+      "link_class": "optical_monolithic_mzm",
+      "rate_gbps": 112.0,
+      "modulation": "PAM-4",
+      "node": "45nm SOI CMOS",
+      "node_nm": 45,
+      "energy": {
+        "value_pj_per_bit": 3.51,
+        "bound": "eq",
+        "basis": "stated",
+        "scope": "transceiver (OTX 2.36 + ORX 1.15 pJ/bit); laser not stated"
+      },
+      "loss": {
+        "value_db": null,
+        "bound": null,
+        "at": "optical link"
+      },
+      "quotes": [
+        "A 4 x 112-Gb/s Si-photonic (SiPh) transceiver (O-TRX) for co-packaged optics (CPO) is presented in 45-nm SOI CMOS.",
+        "The O-TRX loopback is demonstrated at 112-Gb/s/lane under PAM-4 modulation. Measurement results show the OTX achieves 224-Gb/s/mm bandwidth density with 2.36-pJ/bit power efficiency, while the ORX attains 299 Gb/s/mm density with 1.15-pJ/bit efficiency."
+      ],
+      "notes": "",
+      "reach": {
+        "reach_m": null,
+        "quote": null,
+        "reason": "The title and abstract state a channel loss or class but no physical length."
+      }
+    },
+    {
+      "id": "krishnamurthy2025_jssc",
+      "title": "A 4 x 50 Gb/s 2.9-pJ/b NRZ VCSEL-Based Co-Packaged Optical Link With Fiber Termination",
+      "authors": [
+        "Sashank Krishnamurthy",
+        "Susnata Mondal",
+        "Junyi Qiu",
+        "Joseph T. Kennedy",
+        "Soumya Bose",
+        "Tolga Acikalin",
+        "Shuhei Yamada",
+        "James E. Jaussi",
+        "Mozhgan Mansuri"
+      ],
+      "venue": "IEEE Journal of Solid-State Circuits, pp. 2086-2101",
+      "year": 2025,
+      "doi": "10.1109/JSSC.2025.3600662",
+      "url": "https://doi.org/10.1109/JSSC.2025.3600662",
+      "where": "title and abstract",
+      "link_class": "optical_cpo_vcsel",
+      "rate_gbps": 50.0,
+      "modulation": "NRZ",
+      "node": null,
+      "node_nm": null,
+      "energy": {
+        "value_pj_per_bit": 2.9,
+        "bound": "eq",
+        "basis": "stated",
+        "scope": "co-packaged optical link (title); RX alone 1.5 pJ/b"
+      },
+      "loss": {
+        "value_db": null,
+        "bound": null,
+        "at": "optical link"
+      },
+      "quotes": [
+        "A 4 x 50 Gb/s 2.9-pJ/b NRZ VCSEL-Based Co-Packaged Optical Link With Fiber Termination",
+        "When modulated by its VCSEL-based optical TX counterpart, the RX achieves an aggregate four-channel data rate of 200 Gb/s non-return-to-zero (NRZ) at 1.5 pJ/b, with a bit error rate of less than 10^-12 and a sensitivity of -6 dBm."
+      ],
+      "notes": "Process node is not in the abstract.",
+      "reach": {
+        "reach_m": null,
+        "quote": null,
+        "reason": "The title and abstract state a channel loss or class but no physical length."
+      }
+    }
+  ],
+  "rejected": [
+    {
+      "label": "all 16 rows of ISSCC_SILICON_DATASET in quarantine/vlsr-build:vlsr/serdes_com.py (e.g. \"ISSCC'22 NVIDIA 5nm 112G NVLink4\", \"ISSCC'23 Marvell 3nm 224G PAM4 LR\", \"ISSCC'24 Broadcom Bailly 5nm CPO\", \"OFC'24 1.6T OSFP Pluggable Optics\")",
+      "reason": "No title, authors, DOI or page; none of the labels was matched to a paper in this search, and the exact pJ/bit and loss values could not be found in any abstract read. Deleted."
+    },
+    {
+      "label": "Mishra et al., 'A 112Gb/s ADC-DSP-Based PAM-4 Transceiver for Long-Reach Applications with >40dB Channel Loss in 7nm FinFET', ISSCC 2021, doi 10.1109/ISSCC42613.2021.9365929",
+      "reason": "Abstract gives rate, loss (>41.5 dB) and node but no power or energy."
+    },
+    {
+      "label": "Zhang et al., 'A 112-Gb/s Serial Link Transceiver With Three-Tap FFE and 18-Tap DFE Receiver for up to 43-dB Insertion Loss Channel in 7-nm FinFET Technology', JSSC 2023, doi 10.1109/JSSC.2023.3313524",
+      "reason": "Abstract says '690-mW per receiver (RX)/transmitter (TX)': ambiguous whether 690 mW is per RX+TX pair or each; modulation not named. Not entered until the paper body is read."
+    },
+    {
+      "label": "Upadhyaya et al., 'A fully adaptive 19-to-56Gb/s PAM-4 wireline transceiver with a configurable ADC in 16nm FinFET', ISSCC 2018, doi 10.1109/ISSCC.2018.8310207",
+      "reason": "Abstract has no power or energy figure for this design."
+    },
+    {
+      "label": "Wade et al., 'TeraPHY: A Chiplet Technology for Low-Power, High-Bandwidth In-Package Optical I/O', IEEE Micro 2020, doi 10.1109/MM.2020.2976067",
+      "reason": "Abstract has no pJ/bit, rate per lane or node."
+    },
+    {
+      "label": "Hosseini et al., '5.12 Tbps Co-Packaged FPGA and Silicon Photonics Interconnect I/O', VLSI 2022, doi 10.1109/VLSITechnologyandCir46769.2022.9830221",
+      "reason": "Abstract has no energy figure."
+    },
+    {
+      "label": "Receiver-only or transmitter-only papers read (e.g. 'A 1.41pJ/b 224Gb/s PAM-4 SerDes Receiver with 31dB Loss Compensation', ISSCC 2022, doi 10.1109/ISSCC42614.2022.9731794; 'A 224Gb/s DAC-Based PAM-4 Transmitter with 8-Tap FFE in 10nm CMOS', ISSCC 2021, doi 10.1109/ISSCC42613.2021.9365840)",
+      "reason": "Half a link: not comparable with transceiver energy; left out by scope, not by doubt."
+    }
+  ]
+}

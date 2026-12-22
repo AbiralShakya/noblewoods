@@ -1,0 +1,25 @@
+# nw7_filled: nw7 with the die filled at 7 nm: 24 arrays, 384 FPnew lanes, local and SRAM tiers scaled with the
+# array count (tools/process_nodes/fill.py spec_for). PREDICTIVE, anchored on ASAP7 as nw7.yaml. 24 is the largest
+# count in whole FPnew banks that fits: with the routed ASAP7 area ratios (0.099x logic, not the rule's 0.055x)
+# 32 arrays need 208.6 mm2 against the 201.6 mm2 HBM-shoreline die; 24 arrays use 157.1 mm2 of it.
+chip: nw7_filled
+base: design:interposer_25d
+process: {node: 7}
+clock: {basis: iso_45}
+die: {area_mm2: derived, clock_ghz: derived}
+compute:
+  arrays: {count: 24, shape: derived, format: derived, weight_load: {rows_per_cycle: 16, mode: broadcast},
+           fold: pipelined, accumulator: hand}
+  vector: {lanes: 384}
+  special_units: {exp_unit: measured, sfu: measured}
+memory: {sram: derived, hbm: {generation: hbm4, stacks: 2}}
+floorplan: {controller_length_mm: 7.25}
+package: {kind: interposer_25d, dies: 1, die_to_die: none}
+system: {chips: 1}
+choices: {weight_prefetch: auto, sampling: greedy}
+thermal: {mode: fixed, junction_c: 25}
+overrides:
+  hardware.tiers.local.size: 6MiB
+  hardware.tiers.local.regions: 24
+  hardware.tiers.sram.size: 48MiB
+  hardware.tiers.sram.regions: 24

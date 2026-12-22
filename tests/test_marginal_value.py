@@ -1044,6 +1044,9 @@ def test_routed_serving_link_and_slo_under_assumed_package_boundary(tmp_path):
         "stages": [{"name": "emit", "pool": "lattice", "workload": {
             "model": str(model), "phase": "decode", "batch": 1, "context": 12, "precision": {"weights": "int4"},
             "parallelism": {"tp": 3, "pp": 3},
+            # The streaming sampler this slope was derived for (the default before 25668f1): its vocabulary
+            # gather is what loads the routed link (the Gumbel-max default gives -1.40e-8 s per Gb/s).
+            "build": {"sampling_implementation": "streaming"},
         }}],
         "schedule": {"policy": "pipeline", "requests": {"decode_tokens": 2}},
         "options": {"include_latency": False, "exclude_terms": ["thermal"]},

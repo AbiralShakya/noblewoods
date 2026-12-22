@@ -227,11 +227,27 @@ def realistic_collective(kind: str, n: float, p: int, ic: Any, chips: Optional[i
         result = a.realistic_alpha_beta_time(kind, n, p, serialize=serialize, **args)
         wire = a.wire_bytes(kind, n, p, args["topology"], dims) * a.hops(kind, p, args["topology"], dims)
         return {**result, "wire": wire, "source": f"{result['source']} ({mode} frame service)"}
+    if stack is None:
+        stack = stated_collective_stack(ic, kind, p)
     if stack is not None:
         args["link_latency_s"] = float()           # the measured floor contains the link latency
     res = a.collective_time(kind, n, p, run=live, backend="auto" if live else "alpha-beta", stack=stack, **args)
     wire = a.wire_bytes(kind, n, p, args["topology"], dims) * a.hops(kind, p, args["topology"], dims)
     return {"time_s": preserve(res["time_s"]), "wire": float(wire), "source": res.get("source", "") + why}
+
+
+def stated_collective_stack(ic: Any, kind: str, p: int) -> Optional[Dict[str, Any]]:
+    """The interconnect's measured collective terms (spec.Interconnect.collective_terms) for ``kind`` over ``p``
+    chips, as a one-entry software stack (backends/astrasim.stack_terms): latency latency_us +
+    latency_per_peer_us x (p - 1), which replaces the per-link latency, and the links at bandwidth_efficiency.
+    None where the interconnect states none for this collective."""
+    terms = (getattr(ic, "collective_terms", None) or {}).get(kind)
+    if not terms:
+        return None
+    fixed = (float(terms["latency_us"]) + float(terms["latency_per_peer_us"]) * (int(p) - 1)) * US
+    return {"name": f"interconnect.collective_terms.{kind}", "source": terms["source"],
+            "bandwidth_efficiency": {kind: {str(int(p)): float(terms["bandwidth_efficiency"])}},
+            "fixed_latency_s": {kind: {str(int(p)): fixed}}}
 
 
 class AlphaBeta:

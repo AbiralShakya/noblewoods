@@ -75,7 +75,18 @@ _RTL_VERIFIED = {   # units whose arithmetic emulation is bit-exact against thei
     'divider': '240,000 vectors, 0 mismatches vs fdiv.v golden; correctly rounded',
     'exp': '170,011 vectors, 0 mismatches vs exp_unit.v model; <= 1 ulp vs a 120-digit reference',
     'converter': '200,000 vectors, 0 mismatches vs cvt.v golden; RNE, int8 saturating, exact 3 x bf16 split',
+    'sfu': '454,364 vectors over its four functions (random words, random normals, specials, table edges, exp2 '
+           'over |x| < 130), 0 mismatches vs sfu.v RTL and its routed netlist with SDF at three corners '
+           '(physical/openroad/sfu/signoff4); not IEEE-exact: max error rcp 1.37e-4 and rsqrt 6.3e-5 relative, '
+           'log2 1.05e-4 absolute, exp2 4.9e-5 relative, exhaustive (accuracy_exhaustive.json, accuracy_log_exp.json); '
+           'natural log by log2 with a series near 1 (vector_recipes.SFU_RECIPES): 0 of 4,500 vocabulary-scale '
+           'Gumbel-max draws flipped (gumbel_vocab_measured.json)',
 }
+# The SFU's effect on the ops that use it, measured on Qwen4 decode operands (physical/openroad/sfu/
+# numerics_measured.json; configuration l12): summed op NSR over 25 ops of layers 0 and 3, outputs stored bf16.
+SFU_OP_EVIDENCE = {'file': 'physical/openroad/sfu/numerics_measured.json', 'config': 'l12', 'summed_nsr': 4.99e-6,
+                   'budget_nsr': 2.9e-5, 'worst_op': 'l0.gdn.z_silu, 60.9 dB',
+                   'budget_rule': '1 % of the w8 summed op NSR (numerics/RESULTS.md B6)'}
 
 
 def check(tensor_class: str, fmt: str, info: Mapping[str, Any] | None = None) -> Tuple[bool, str]:
@@ -172,6 +183,13 @@ def contract(run_or_design: Mapping[str, Any] | None = None) -> Dict[str, Any]:
         if unit in fm:
             E[unit] = dict(fmt=fm[unit], status='verified', evidence='arithmetic bit-exact to RTL: ' + _RTL_VERIFIED[unit] +
                            '; effect on model quality covered only through the formats above')
+    if 'sfu' in fm:
+        ev = SFU_OP_EVIDENCE
+        E['sfu'] = dict(fmt=fm['sfu'], status='verified',
+                        evidence=f"arithmetic bit-exact to RTL: {_RTL_VERIFIED['sfu']}; op outputs on Qwen4 decode "
+                                 f"operands: summed NSR {ev['summed_nsr']:.3g} against a budget of {ev['budget_nsr']:.3g} "
+                                 f"({ev['budget_rule']}), worst op {ev['worst_op']} ({ev['file']})",
+                        model_quality='decode KL with the SFU in the loop unverified until reference hardware evaluation')
     for cls, fmt in fm.items():
         if cls not in E:
             E[cls] = dict(fmt=fmt, status='unverified', evidence='no measured run and no static rule for this class')

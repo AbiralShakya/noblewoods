@@ -143,7 +143,19 @@ def _zero_dram_core(hardware, tiers):
     return bool(tiers) and all(asserted.get(name, fields.get(name, {})).get("value") == float() for name in names)
 
 
-def evaluate_point(path, phase, clock, prefill_context=None, batch=None, hotspot=False):
+def thermal_summary(result):
+    """Junction temperatures and the thermal mode of one evaluate_config result (None when no thermal record)."""
+    thermal = (result.get("constraints") or {}).get("thermal") or {}
+    if not thermal:
+        return None
+    tj = thermal.get("tj_c") or {}
+    peak = max(tj.items(), key=lambda item: item[1]) if tj else (None, None)
+    return {"model": thermal.get("model"), "status": thermal.get("status"),
+            "fixed_junction_c": thermal.get("fixed_junction_c"), "peak_tj_c": peak[1], "peak_die": peak[0],
+            "tj_c": dict(tj), "margin_c": thermal.get("margin_c"), "limiting": thermal.get("limiting")}
+
+
+def evaluate_point(path, phase, clock, prefill_context=None, batch=None, hotspot=False, keep_ops=False):
     from vlsr.design import evaluate_config
     from vlsr.mappers.base import EvaluationError
     from vlsr.network_collectives import CollectiveFeasibilityError
@@ -267,6 +279,7 @@ def evaluate_point(path, phase, clock, prefill_context=None, batch=None, hotspot
                          "inverse_tokens_per_j": 1 / metrics["tokens_per_j"] if metrics.get("tokens_per_j") else None}
         if per_rank is not None else None,
         "opt_ins": _opt_ins(result),
+        "contraction_mapper": result.get("contraction_mapper"),
         "latency": result.get("latency"),
         "installed_cost": result.get("cost_proxy"),
         "operating_scope": result.get("comparison_scope"),
@@ -274,6 +287,8 @@ def evaluate_point(path, phase, clock, prefill_context=None, batch=None, hotspot
         "zero_dram_core": _zero_dram_core(result["hardware"], dram),
         **({"asserted": result["hardware"]["asserted"]} if "asserted" in result["hardware"] else {}),
         **({"op_seconds_by_name": _op_seconds(result["report"]["ops"])} if "ops" in result.get("report", {}) else {}),
+        **({"thermal": thermal_summary(result)} if keep_ops else {}),
+        **({"ops": result["report"]["ops"]} if keep_ops and "ops" in result.get("report", {}) else {}),
     }
 
 

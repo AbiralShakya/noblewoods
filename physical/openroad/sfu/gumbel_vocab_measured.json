@@ -1,0 +1,84 @@
+{
+ "vocabulary": 248320,
+ "series_below": 0.0625,
+ "cases": {
+  "flat": {
+   "fpnew_recipe_today": {
+    "flips": 7,
+    "draws": 1500,
+    "rate": 0.004666666666666667,
+    "upper95": null
+   },
+   "sfu_l12": {
+    "flips": 731,
+    "draws": 1500,
+    "rate": 0.48733333333333334,
+    "upper95": null
+   },
+   "sfu_q24": {
+    "flips": 7,
+    "draws": 1500,
+    "rate": 0.004666666666666667,
+    "upper95": null
+   },
+   "sfu_l12_series": {
+    "flips": 0,
+    "draws": 1500,
+    "rate": 0.0,
+    "upper95": 0.002
+   }
+  },
+  "gauss_sd2": {
+   "fpnew_recipe_today": {
+    "flips": 10,
+    "draws": 1500,
+    "rate": 0.006666666666666667,
+    "upper95": null
+   },
+   "sfu_l12": {
+    "flips": 1159,
+    "draws": 1500,
+    "rate": 0.7726666666666666,
+    "upper95": null
+   },
+   "sfu_q24": {
+    "flips": 10,
+    "draws": 1500,
+    "rate": 0.006666666666666667,
+    "upper95": null
+   },
+   "sfu_l12_series": {
+    "flips": 0,
+    "draws": 1500,
+    "rate": 0.0,
+    "upper95": 0.002
+   }
+  },
+  "gauss_sd4": {
+   "fpnew_recipe_today": {
+    "flips": 15,
+    "draws": 1500,
+    "rate": 0.01,
+    "upper95": null
+   },
+   "sfu_l12": {
+    "flips": 1366,
+    "draws": 1500,
+    "rate": 0.9106666666666666,
+    "upper95": null
+   },
+   "sfu_q24": {
+    "flips": 15,
+    "draws": 1500,
+    "rate": 0.01,
+    "upper95": null
+   },
+   "sfu_l12_series": {
+    "flips": 0,
+    "draws": 1500,
+    "rate": 0.0,
+    "upper95": 0.002
+   }
+  }
+ }
+}

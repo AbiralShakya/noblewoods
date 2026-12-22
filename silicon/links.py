@@ -1213,7 +1213,16 @@ def grid_sheet_resistance(tech: TechSpec, grid: PowerGrid, temp_c: Optional[floa
     of the tech layer; ``pitch_scale`` multiplies every stripe pitch above the followpin rails (sensitivity)."""
     g: Dict[str, List[float]] = {"x": [], "y": []}
     t_nom = tech.corner("TT").temp_c
+    explicit = {s["layer"]: s for s in grid.raw.get("stripes", ()) if "rsq_ohm" in s}
     for layer, w, pitch, direction, followpins in grid.stripes:
+        if layer in explicit:
+            # A layer above the process stack (a package-side thick redistribution or AP layer): its sheet
+            # resistance is declared with its source, copper temperature coefficient.
+            row = explicit[layer]
+            rsq = float(row["rsq_ohm"]) * (1.0 + float(row["tcr_per_k"]) * ((t_nom if temp_c is None else temp_c) - t_nom))
+            p = pitch * (1.0 if followpins else pitch_scale)
+            g[direction].append(w / (rsq * p))
+            continue
         lay = tech.layer(layer)
         if lay.width_um is None:
             raise ValueError(f"tech {tech.name} layer {layer} has no width: RPERSQ cannot be derived")

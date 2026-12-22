@@ -21,6 +21,8 @@ export interface HardwarePreset {
   default_pp?: number;
   supported_formats?: string[];
   llm_ready?: boolean;
+  /** "chip" for a reference chip spec (chip:nw45_vlsr), which runs as the one chip it states. */
+  kind?: string;
   compatibility_note?: string | null;
 }
 
@@ -51,6 +53,8 @@ export interface StarterScene {
 
 export interface PresetsResponse {
   hardware_presets: HardwarePreset[];
+  /** Designs the comparison opens with on this engine. */
+  default_compare_chips?: string[];
   local_presets: LocalPreset[];
   models: ModelEntry[];
   starter_scenes: StarterScene[];
@@ -60,7 +64,11 @@ export interface Headline {
   tokens_per_s?: number | null;
   energy_j_per_token?: number | null;
   energy_mj_per_token?: number | null;
+  /** One active chip. */
   power_w?: number | null;
+  /** Every installed chip, idle ones included: the scope of energy per token (energy × throughput). */
+  system_power_w?: number | null;
+  installed_chips?: number | null;
   peak_temp_c?: number | null;
   thermal_status?: string | null;
   thermal_label?: string | null;
@@ -289,7 +297,11 @@ export interface FrontierPoint {
   energy_mem_pct?: number | null;
   energy_compute_pct?: number | null;
   energy_static_pct?: number | null;
+  /** One active chip. */
   power_w?: number | null;
+  /** Every installed chip, idle ones included: energy_j_per_token × throughput_tps. */
+  system_power_w?: number | null;
+  installed_chips?: number | null;
   power_on_die_w?: number | null;
   power_density_w_mm2?: number | null;
   max_w_per_mm2?: number | null;

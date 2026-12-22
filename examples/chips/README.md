@@ -1,0 +1,44 @@
+# Chip catalog
+
+Every chip spec in this folder, one line each. Run any of them with `vlsr run`, `vlsr roofline` or
+`vlsr rack` (docs/QUICKSTART.md); `vlsr doctor` checks that all of them compile.
+
+**Characterized** means the blocks come from our own routed and signed-off 45 nm runs (OpenROAD on
+NanGate45/FreePDK45, OpenRAM SRAM, SPICE links) and published HBM4 interface numbers. **Predictive, ASAP7-anchored** (7 nm) means the 45 nm design
+moved to 7 nm with our own routed ASAP7 blocks (Gemmini meshes, FPnew lane, SRAM macro area and bit-cell leakage) and
+ASAP7 circuit port (bus, low-swing link, bond) used directly where they exist and the scaling rules elsewhere; each
+run lists every value's basis (ASAP7-characterized, scaled, published) under `process`. **Predictive, rule-scaled**
+(5 and 3 nm) means the node-table scaling rules alone (checked against ASAP7 at 7 nm), no foundry data behind them. **Published + fitted** means a vendor preset with every number sourced and a
+few terms fitted on measurements (the file header names them).
+
+| spec | what it is | basis |
+|---|---|---|
+| `nw45_final.yaml` | Our 45 nm design: 8 Gemmini arrays (16-row broadcast weight load, pipelined folds), 128 FPnew lanes with the measured exp unit, 64 pipelined dividers and 128 port converters (routed circuits, sized on Qwen4 operands), 2 HBM4 stacks on a 2.5D interposer, weight prefetch. Full physics (HotSpot). | characterized |
+| `nw45_final_general.yaml` | `nw45_final` with general hardware only: no pipelined dividers or port converters (divide and casts run on the FPnew lanes), greedy sampling. The base of the `nw45_*`, `nw7*`, `nw5_*` and `nw3_*` variants below. | characterized |
+| `nw45_final_fast.yaml` | `nw45_final_general` in fast mode: every die held at 25 C, no HotSpot solve (seconds instead of ~10-15 min). | characterized |
+| `nw45_final_gumbel.yaml` | `nw45_final_general` with the one-pass Gumbel-max token sampler instead of the greedy reference. | characterized |
+| `nw45_sfu.yaml` | `nw45_final_general` plus the signed-off special-function unit (fp32 reciprocal / rsqrt per FPnew bank). | characterized |
+| `nw45_sfu_gumbel.yaml` | `nw45_sfu` with the Gumbel-max sampler (natural logs on the SFU). | characterized |
+| `nw45_sfu_noexp_gumbel.yaml` | `nw45_sfu_gumbel` without the separate exp unit (exp as exp2 on the SFU). | characterized |
+| `nw45_balanced.yaml` | The balanced reference chip: `nw45_final_general` with 4 FPnew banks per array and the four-function SFU with exp on it (no separate exp unit), greedy sampling; everything else at nw45 defaults. | characterized (architecture chosen by docs/results/architecture_boundaries_balanced.md) |
+| `nw7.yaml` | `nw45_sfu`'s architecture (8 arrays, exp unit + SFU) at 7 nm, same package, fast mode (25 C). `clock: {basis: asap7_signoff}` runs each block at its routed ASAP7 sign-off period (shared 0.363 GHz) instead of the 45 nm clock. Results: docs/results/nw7_runs.md. | predictive, ASAP7-anchored |
+| `nw7_balanced.yaml` | `nw45_balanced` at 7 nm (4 FPnew banks per array, four-function SFU with exp, greedy), fast mode, clock basis as `nw7`. | predictive, ASAP7-anchored |
+| `nw7_filled.yaml` | `nw7` with the die filled: 24 arrays, 384 lanes, SRAM per array kept (32 arrays need 208.6 mm2 against the 201.6 mm2 die with the ASAP7 area ratios). | predictive, ASAP7-anchored |
+| `nw5_final.yaml` | 8 arrays at 5 nm, 45 nm clock. | predictive, rule-scaled |
+| `nw5_filled.yaml` | 5 nm, die filled: 56 arrays. | predictive, rule-scaled |
+| `nw3_final.yaml` | 8 arrays at 3 nm, 45 nm clock. | predictive, rule-scaled |
+| `nw3_filled.yaml` | 3 nm, die filled: 72 arrays. | predictive, rule-scaled |
+| `a100_class.yaml` | NVIDIA A100 SXM4 80 GB preset, eager single calls (launch cost and GEMM efficiency fitted on LLMCompass A100 measurements). | published + fitted |
+| `a100_vllm_graph.yaml` | One A100 serving with vLLM and CUDA graphs (measured per-kernel ramp; the held-out A100 check's configuration). | published + fitted |
+| `b300_class.yaml` | A B300-class GPU: the B200 preset with B300 corrections and the per-kernel lessons measured on one B300. | published + fitted |
+
+Also in the repository (not in this folder):
+* `docs/results/arch_variants/chip_balanced.yaml` (and `_gumbel`, `_tp4`): the balanced-architecture variant of the
+  45 nm chip from the architecture-boundaries study (docs/predictions/architecture_boundaries_balanced.md);
+  characterized blocks, architecture chosen by that study.
+* `examples/design/packaging/*.yaml`: the packaging designs a chip spec's `package.kind` selects (2.5D interposer,
+  hybrid-bonded SRAM, microbump-stacked HBM, four chiplets, four whole chips).
+* `examples/systems/*.yaml`: multi-GPU systems (for example `nvidia_a100_sxm4_80gb_hgx4.yaml`, four A100s).
+
+Model configs used in the examples: `qwen4_35b_a3b_config.json` and `qwen3_8b_config.json` here, more in
+`tests/fixtures/hf_configs/`.

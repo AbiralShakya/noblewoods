@@ -46,7 +46,10 @@ def isolated_thermal(monkeypatch):
     from dataclasses import replace
 
     import vlsr
-    from vlsr import run, spec
+    # The module, not the package's public vlsr.run(...) function (5289fb9 exports that name).
+    import importlib
+    from vlsr import spec
+    run = importlib.import_module("vlsr.run")
 
     load = spec.hardware_from_dict
 
@@ -182,7 +185,10 @@ def characterize_for_test(hw, *, timing=True):
 
 def _load_through(monkeypatch, complete):
     import vlsr
-    from vlsr import run, spec
+    # The module, not the package's public vlsr.run(...) function (5289fb9 exports that name).
+    import importlib
+    from vlsr import spec
+    run = importlib.import_module("vlsr.run")
 
     load = spec.hardware_from_dict
 

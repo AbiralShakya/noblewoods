@@ -708,9 +708,10 @@ system:
 
 fusion:
   # Q[S15]: "FlashAttention-4 is written in CuTeDSL and optimized for Hopper and Blackwell GPUs (e.g. H100, B200)."
-  patterns: [attn, attention]   # attention: kind of the model builder's L<i>.attention groups; attn: hand-written IR
+  # attention: kind of the model builder's L<i>.attention groups; attn: hand-written IR; attention_bwd: their backward pass
+  patterns: [attn, attention, attention_bwd]
   # Q[S16 p.2]: "Redesigned pipeline for maximum overlap: We develop new software pipelines for both forward and backward passes that exploit Blackwell’s fully asynchronous MMA operations and larger tile sizes to maximize overlap between tensor cores, softmax computation, and memory operations."
-  overlap: {attn: true, attention: true}
+  overlap: {attn: tiled, attention: tiled, attention_bwd: tiled}
   source: "S15 (FlashAttention README at commit d4b5841): FlashAttention-4 fused attention kernels target B200; S16 (FlashAttention-4 paper, MLSys 2026): its kernels overlap tensor cores, softmax and memory operations"
 
 meta:

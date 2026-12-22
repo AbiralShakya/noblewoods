@@ -1,0 +1,16 @@
+OpenROAD d623365 
+Features included (+) or not (-): -GPU -GUI
+This program is licensed under the BSD-3 license. See the LICENSE file for details.
+Components of this program may be licensed under more restrictive licenses which must be honored.
+Annotated 17290 pin activities.
+Group                    Internal    Switching      Leakage        Total
+                            Power        Power        Power        Power (Watts)
+------------------------------------------------------------------------
+Sequential           1.868456e-03 3.156471e-04 5.943897e-05 2.243542e-03  37.4%
+Combinational        1.375882e-03 1.196903e-03 1.146178e-04 2.687403e-03  44.8%
+Clock                5.156644e-04 5.489037e-04 5.555505e-06 1.070124e-03  17.8%
+Macro                0.000000e+00 0.000000e+00 0.000000e+00 0.000000e+00   0.0%
+Pad                  0.000000e+00 0.000000e+00 0.000000e+00 0.000000e+00   0.0%
+------------------------------------------------------------------------
+Total                3.760002e-03 2.061450e-03 1.796124e-04 6.001064e-03 100.0%
+                            62.7%        34.4%         3.0%

@@ -15,6 +15,7 @@ from workloads.hf import config_from_dict
 
 
 def workload(vocab=17, tp=3, *, phase="decode", softcap=None, batch=2, **options):
+    options.setdefault("sampling_implementation", "streaming")   # this file tests the streaming lowering
     cfg = config_from_dict({
         "model_type": "llama", "hidden_size": 96, "intermediate_size": 192, "num_hidden_layers": 1,
         "num_attention_heads": 12, "num_key_value_heads": 12, "vocab_size": max(24, ceil(vocab / 8) * 8),
@@ -393,3 +394,36 @@ def test_vector_class_order_does_not_depend_on_string_hashing():
         orders.append(json.loads(done.stdout))
     assert any(len(classes) > 1 for _, classes in orders[0])
     assert orders[0] == orders[1] == orders[2]
+
+
+# Gumbel-max lowering. Hand counts per valid score (workloads/sampling.py): widen 1 (bf16 scores), Philox4x32-10
+# amortised 10 + 1 multiplies, 15 add-class ops, 1 int-to-float convert; two logs (exp class), one noise add,
+# compare + select for the running maximum.
+@pytest.mark.parametrize("tp", [1, 3])
+def test_gumbel_max_reads_each_score_once_with_hand_counted_work(tp):
+    vocab, rows = 17, 6
+    wl = workload(vocab, tp, decode_tokens=3, sampling_implementation="gumbel_max", score_fmt="bf16")
+    shard = ceil(vocab / tp)
+    points = rows * shard
+    ops = {op.name: op for op in wl.ops if op.name.startswith("sample.")}
+    draw = ops["sample.gumbel"]
+    assert draw.vector_ops == pytest.approx({"convert": 2 * points, "exp": 2 * points, "add": 16 * points,
+                                             "compare": 2 * points, "mul": 11 * points})
+    logits = wl.tensors()["buf.logits"]
+    assert sum(a.read_bytes for a in draw.accesses if a.tensor is logits) == points * 2
+    assert wl.meta["sampling"]["passes"] == 1
+    if tp == 1:
+        assert set(ops) == {"sample.gumbel"}
+    else:
+        gather = ops["sample.pairs_allgather"]
+        assert gather.collective == "all_gather" and gather.collective_bytes == rows * tp * 8
+        assert ops["sample.combine"].vector_ops == {"compare": 2 * rows * (tp - 1)}
+
+
+def test_gumbel_max_greedy_is_one_compare_pass():
+    # Greedy: widen (bf16 -> fp32) and compare + select per score, no generator and no logs.
+    wl = workload(17, 1, decode_tokens=3, sampling_implementation="gumbel_max", sampling_policy="greedy",
+                  score_fmt="bf16")
+    points = 6 * 17
+    draw = {op.name: op for op in wl.ops}["sample.gumbel"]
+    assert draw.vector_ops == pytest.approx({"convert": points, "compare": 2 * points})

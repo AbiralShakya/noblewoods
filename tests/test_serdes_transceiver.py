@@ -29,6 +29,8 @@ def test_links_without_transceiver_are_unchanged():
         kind, kw = row["case"]
         lm, d = characterize_link_detailed("x", TECH, kind, **kw)
         got = json.loads(json.dumps(dataclasses.asdict(lm), sort_keys=True, default=str))
+        # The bus clock knob (vlsr.bus_clock) adds this field to every link; a link that does not ask for it reads 1.0.
+        assert got.pop("clock_ratio", 1.0) == 1.0
         assert got == row["link"], (kind, kw)
         assert json.loads(json.dumps(d.breakdown(), sort_keys=True, default=str)) == row["design"], (kind, kw)
         if kind == "interposer_25d":

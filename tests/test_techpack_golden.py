@@ -46,6 +46,11 @@ def test_default_evaluation_is_bit_identical():
     from vlsr.design import evaluate_config
 
     os.environ["HF_HUB_OFFLINE"] = "1"
+    import yaml
+
     expected = json.loads(EVALUATED.read_text())
-    results = evaluate_config(str(REFERENCE))["results"]
+    # The recorded results were made with the analytic contraction mapper (the environment had no AccelForge): name it.
+    spec = yaml.safe_load(REFERENCE.read_text())
+    spec["options"] = {**(spec.get("options") or {}), "mapper": "analytic"}
+    results = evaluate_config(spec, config_dir=REFERENCE.parent)["results"]
     assert {key: results[key] for key in expected} == expected

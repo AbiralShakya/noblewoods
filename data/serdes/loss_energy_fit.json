@@ -1,0 +1,124 @@
+{
+  "model": "E_pj_per_bit = a + b * channel_loss_db",
+  "protocol": "rows from vlsr.serdes_links.fit_rows(), sorted by id; even positions train, odd test; weighted least squares on relative error",
+  "n_rows": 13,
+  "train_ids": [
+    "ali2020_isscc",
+    "gangasani2025_lssc",
+    "javadi2025_cicc",
+    "kaile2025_lssc",
+    "lin2025_jssc",
+    "tajalli2020_jssc",
+    "zhong2024_jssc"
+  ],
+  "test_ids": [
+    "erett2018_isscc",
+    "guo2022_isscc",
+    "javadi2025_vlsi",
+    "lacroix2021_isscc",
+    "pisati2019_isscc",
+    "ye2022_jssc"
+  ],
+  "params": {
+    "a_pj_per_bit": 0.6438471490288006,
+    "b_pj_per_bit_per_db": 0.055074034185221526
+  },
+  "train_rows": [
+    {
+      "id": "ali2020_isscc",
+      "loss_db": 38.0,
+      "measured_pj_per_bit": 4.107142857142857,
+      "model_pj_per_bit": 2.7366604480672185,
+      "rel_err": -0.3336826735140685
+    },
+    {
+      "id": "gangasani2025_lssc",
+      "loss_db": 12.0,
+      "measured_pj_per_bit": 1.1,
+      "model_pj_per_bit": 1.304735559251459,
+      "rel_err": 0.18612323568314434
+    },
+    {
+      "id": "javadi2025_cicc",
+      "loss_db": 26.0,
+      "measured_pj_per_bit": 1.43,
+      "model_pj_per_bit": 2.07577203784456,
+      "rel_err": 0.4515888376535386
+    },
+    {
+      "id": "kaile2025_lssc",
+      "loss_db": 40.8,
+      "measured_pj_per_bit": 7.82,
+      "model_pj_per_bit": 2.8908677437858388,
+      "rel_err": -0.6303238179301998
+    },
+    {
+      "id": "lin2025_jssc",
+      "loss_db": 8.5,
+      "measured_pj_per_bit": 2.16,
+      "model_pj_per_bit": 1.1119764396031835,
+      "rel_err": -0.485196092776304
+    },
+    {
+      "id": "tajalli2020_jssc",
+      "loss_db": 6.0,
+      "measured_pj_per_bit": 1.02,
+      "model_pj_per_bit": 0.9742913541401297,
+      "rel_err": -0.04481239790183366
+    },
+    {
+      "id": "zhong2024_jssc",
+      "loss_db": 31.0,
+      "measured_pj_per_bit": 2.77,
+      "model_pj_per_bit": 2.3511422087706677,
+      "rel_err": -0.15121219899975896
+    }
+  ],
+  "test_rows": [
+    {
+      "id": "erett2018_isscc",
+      "loss_db": 11.0,
+      "measured_pj_per_bit": 2.25,
+      "model_pj_per_bit": 1.2496615250662373,
+      "rel_err": -0.444594877748339
+    },
+    {
+      "id": "guo2022_isscc",
+      "loss_db": 50.0,
+      "measured_pj_per_bit": 4.5,
+      "model_pj_per_bit": 3.397548858289877,
+      "rel_err": -0.24498914260224958
+    },
+    {
+      "id": "javadi2025_vlsi",
+      "loss_db": 47.0,
+      "measured_pj_per_bit": 3.2,
+      "model_pj_per_bit": 3.232326755734212,
+      "rel_err": 0.010102111166941236
+    },
+    {
+      "id": "lacroix2021_isscc",
+      "loss_db": 45.0,
+      "measured_pj_per_bit": 6.0,
+      "model_pj_per_bit": 3.1221786873637694,
+      "rel_err": -0.4796368854393718
+    },
+    {
+      "id": "pisati2019_isscc",
+      "loss_db": 42.5,
+      "measured_pj_per_bit": 4.464285714285714,
+      "model_pj_per_bit": 2.9844936019007156,
+      "rel_err": -0.3314734331742397
+    },
+    {
+      "id": "ye2022_jssc",
+      "loss_db": 20.8,
+      "measured_pj_per_bit": 2.29,
+      "model_pj_per_bit": 1.7893870600814084,
+      "rel_err": -0.2186082707068086
+    }
+  ],
+  "test_median_abs_rel_err": 0.28823128788824465,
+  "test_max_abs_rel_err": 0.4796368854393718,
+  "test_mean_abs_rel_err": 0.2882341201396583
+}

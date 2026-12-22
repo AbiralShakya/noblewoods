@@ -266,7 +266,13 @@ def test_m6_h_tree_reserves_tracks_before_the_controller(design):
 def test_wire_sizing_is_bounded_for_detours(tmp_path):
     script = """import resource, sys
 limit = 256 * 1024**2
-resource.setrlimit(resource.RLIMIT_AS, (limit, limit))
+try:
+    resource.setrlimit(resource.RLIMIT_AS, (limit, limit))
+except (ValueError, OSError):
+    # macOS refuses an address-space cap below what the interpreter already maps ("current limit exceeds maximum
+    # limit"); there the 45 s timeout alone bounds the sizing.
+    if sys.platform != "darwin":
+        raise
 from vlsr.cli import main
 raise SystemExit(main(sys.argv[1:]))
 """

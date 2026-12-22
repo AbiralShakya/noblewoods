@@ -1,0 +1,143 @@
+{
+ "block": "special-function unit: pipelined fp32 rcp, rsqrt, log2, exp2 (sfu.v, configuration l12)",
+ "flow_dir": "physical/openroad/sfu/signoff4 (logs of the run; full outputs were in /tmp/sfu/pr4i)",
+ "clock_period_ns": 3.138,
+ "timing": {
+  "slow": {
+   "setup_worst_slack_ns": 0.002,
+   "setup_tns_ns": 0.0,
+   "hold_worst_slack_ns": 0.0735,
+   "hold_tns_ns": 0.0,
+   "max_slew_cap_fanout_violations": null
+  },
+  "typ": {
+   "setup_worst_slack_ns": 1.7904,
+   "setup_tns_ns": 0.0,
+   "hold_worst_slack_ns": 0.061,
+   "hold_tns_ns": 0.0,
+   "max_slew_cap_fanout_violations": null
+  },
+  "fast": {
+   "setup_worst_slack_ns": 2.0734,
+   "setup_tns_ns": 0.0,
+   "hold_worst_slack_ns": 0.0192,
+   "hold_tns_ns": 0.0,
+   "max_slew_cap_fanout_violations": null
+  }
+ },
+ "cell_area_um2": 8517.0,
+ "core_area_um2": 17044.482,
+ "signal_metal_layers_used": [
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7
+ ],
+ "antenna": {
+  "net_violations": 0,
+  "pin_violations": 0,
+  "rules_in_tech_lef": false
+ },
+ "drc_violations": 0,
+ "gls_random_vectors": {
+  "slow": {
+   "results": 454364,
+   "mismatches": 0,
+   "sim_ps": 1425842871,
+   "passed": true
+  },
+  "typ": {
+   "results": 454364,
+   "mismatches": 0,
+   "sim_ps": 1425842871,
+   "passed": true
+  },
+  "fast": {
+   "results": 454364,
+   "mismatches": 0,
+   "sim_ps": 1425842871,
+   "passed": true
+  }
+ },
+ "gls_qwen4_streams": {
+  "rcp": {
+   "results": 20000,
+   "mismatches": 0,
+   "sim_ps": 62808639,
+   "passed": true
+  },
+  "rsqrt": {
+   "results": 2880,
+   "mismatches": 0,
+   "sim_ps": 9086079,
+   "passed": true
+  },
+  "log2": {
+   "results": 20000,
+   "mismatches": 0,
+   "sim_ps": 62808639,
+   "passed": true
+  },
+  "exp2": {
+   "results": 20000,
+   "mismatches": 0,
+   "sim_ps": 62808639,
+   "passed": true
+  }
+ },
+ "power_typ_w": {
+  "rcp": {
+   "internal_w": 0.003760002,
+   "switching_w": 0.00206145,
+   "leakage_w": 0.0001796124,
+   "total_w": 0.006001064,
+   "annotated": 17290
+  },
+  "rsqrt": {
+   "internal_w": 0.003602393,
+   "switching_w": 0.0020133,
+   "leakage_w": 0.0001802283,
+   "total_w": 0.005795921,
+   "annotated": 17290
+  },
+  "log2": {
+   "internal_w": 0.004179263,
+   "switching_w": 0.0024123,
+   "leakage_w": 0.0001810623,
+   "total_w": 0.006772625,
+   "annotated": 17290
+  },
+  "exp2": {
+   "internal_w": 0.00378454,
+   "switching_w": 0.002177907,
+   "leakage_w": 0.000181308,
+   "total_w": 0.006143755,
+   "annotated": 17290
+  },
+  "idle": {
+   "internal_w": 0.002147668,
+   "switching_w": 0.0005495651,
+   "leakage_w": 0.0001743446,
+   "total_w": 0.002871577,
+   "annotated": 17290
+  }
+ },
+ "simulator_inputs": {
+  "units_per_bank": 1,
+  "issue_cycles": 1,
+  "latency_cycles": 11,
+  "area_um2": 17044.482,
+  "cell_area_um2": 8517.0,
+  "leakage_w": 0.0001743446,
+  "idle_pj_per_cycle": 8.463915271200001,
+  "energy_pj_per_result": {
+   "recip": 9.82794096190965,
+   "rsqrt": 9.225979377491665,
+   "log2": 12.250975777683598,
+   "exp2": 10.2760523372871
+  }
+ }
+}

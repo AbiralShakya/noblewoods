@@ -1,0 +1,27 @@
+Qwen4-35B-A3B on nw7_vlsr: decode, batch 16, context 4096
+1 chip: 655.8 tok/s, 0.07372 J/token, 48.3 W
+floor-limited by: local (8.412 ms: the largest whole-step bytes/bandwidth or FLOPs/peak floor)
+time-bound by: hbm (8.709 ms of the step's operations are bound there, 9 % ahead of the next)
+step 24.398 ms, 1179.57 mJ; gap to the floor 15.986 ms; energy floor 1060.63 mJ
+
+level         boundary                            GB/step    TB/s  pJ/bit t floor ms t busy ms E floor mJ E actual mJ  evidence
+register      operands                                  -       -       -          -         -          -           -  assumption
+local_sram    local                                 8.614    1.02   0.020      8.412     8.412       1.38        1.46  characterized
+on_die_bus    sram                                  0.500    2.05   0.030      0.244     0.244       0.12        0.12  characterized
+on_die_bus    logic_controller_to_bank             18.251    4.65   0.156      3.923     4.963      22.71       25.83  measured-validated
+die_edge      memory_controller:hbm                18.251       -       -          -         -          -       26.45  derived
+die_edge      hbm_attachment                       18.251    4.10   0.250      4.456     4.456      36.44       33.30  measured-validated
+hbm           hbm                                  18.251    4.10   2.618      4.456    10.723     382.22      472.71  published
+scale_up      interconnect                         (none)  one chip: no scale-up traffic
+scale_out     network_levels                       (none)  one chip: no scale-out traffic (N chips: roofline_report(chips=N), vlsr.rack)
+rack          rack                                 (none)  one chip: no rack network (N chips: roofline_report(chips=N), vlsr.rack)
+
+compute unit       GFLOP  TFLOP/s  pJ/FLOP t floor ms t busy ms E floor mJ E actual mJ  evidence
+mxu              112.040    23.81    0.073      4.947     7.263      10.74       12.67  characterized
+vpu                2.017     0.74    3.081      5.048     5.048       6.22        6.22  derived
+
+background: 24.6 W x 24.398 ms = 600.81 mJ (derived)
+  by source: static 22.284 W, clock:mxu 1.967 W, clock:vpu 0.364 W, grid_loss:logic 0.005 W, static:grid_loss:logic 0.005 W
+energy not attributed to a row: 0.00 mJ
+note: No energy per bit stated for: memory_controller:hbm (no energy floor for them).
+note: actual_time_s of a row is its busy time: the sum over operations of the time that boundary or unit alone would take (the engine's per-operation term); operations overlap terms, so busy times do not add to the step.

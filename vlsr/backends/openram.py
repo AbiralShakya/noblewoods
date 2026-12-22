@@ -200,7 +200,7 @@ def max_words_per_bank(tech: str, word_bits: int, ports: str) -> int:
 
 
 def macro(tech: str, words: int, word_bits: int, banks: int, ports: str, *,
-          leakage: str = "table", temp_c: Optional[float] = None) -> Dict[str, Any]:
+          leakage: str = "table", temp_c: Optional[float] = None, node_scaled: bool = True) -> Dict[str, Any]:
     """Characterized SRAM macro of ``words`` x ``word_bits`` split into ``banks`` equal banks.
 
     Energies are per access of one ``word_bits`` word (one bank active); leakage and area
@@ -211,6 +211,10 @@ def macro(tech: str, words: int, word_bits: int, banks: int, ports: str, *,
     precharge held on) at the table's temperature (25 C). ``temp_c`` moves it to another junction temperature by
     the ratio measured on the full netlists that were simulated at both temperatures (``leakage_temperature_ratio``);
     outside the measured temperatures it raises. ``leakage`` must be "table" (the only source).
+
+    Under ``vlsr.node_scaling.use(node)`` (a predictive 7, 5 or 3 nm evaluation) the 45 nm macro's access
+    energies, area and leakage are scaled by that node's SRAM factors and the source says so; ``node_scaled=False``
+    returns the characterized table entry regardless.
     """
     if banks < 1 or banks & (banks - 1):
         raise ValueError(f"banks must be a power of two >= 1, got {banks}")
@@ -252,6 +256,8 @@ def macro(tech: str, words: int, word_bits: int, banks: int, ports: str, *,
                      "bank-select logic and inter-bank wiring are NOT included -- supply them as distribution")
     r["notes"] = notes
     prov = t["provenance"]
+    from vlsr import node_scaling
+    scaling = node_scaling.active() if node_scaled else None
     ebasis = b["basis"].get("read_energy_pj", "")
     caveat = ("ngspice energies are on OpenRAM's schematic netlist without wire or junction-area parasitics "
               "(a lower bound for a fabricated macro)" if "spice" in ebasis or "calibrated" in ebasis else "")
@@ -264,6 +270,11 @@ def macro(tech: str, words: int, word_bits: int, banks: int, ports: str, *,
                    + (f"; {caveat}" if caveat else "")
                    + (f"; {banks} banks composed, inter-bank wiring not included" if banks > 1 else "")
                    + f"; table {_rel(table_path(tech))}")
+    if scaling is not None:
+        node_scaling.scale_sram_macro(r, scaling)
+        for k in ("read_pj_per_bit", "write_pj_per_bit"):
+            if r[k] is not None:
+                r[k] *= scaling.f("sram_energy")
     return r
 
 
@@ -483,6 +494,7 @@ def htree_distribution(area_mm2: float, word_bits: int, capacity_bytes: float, *
                                     clock_ghz=clock_ghz, activity=activity, vdd=vdd)
     addr_bits = math.ceil(math.log2(capacity_bytes * 8 / word_bits))
     factor = 1.0 + addr_bits / word_bits
+    # Under a predictive node the wire_2d link arrives already scaled (package_wires._node_scaled).
     return {"distribution_pj_per_bit": link.energy_pj_per_bit * factor,
             "distribution_latency_ns": link.latency_ns,
             "distribution_area_mm2": 0.0,

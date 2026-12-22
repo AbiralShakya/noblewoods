@@ -1,0 +1,173 @@
+{
+ "rows": [
+  {
+   "id": "priyadarshi2026_hoti_xpo",
+   "doi": "10.1109/HOTI70696.2026.00021",
+   "sentence": "achieving IEEE-compliant 212Gbps PAM4 performance, BER below 1x10-9 under 15dB die-to-die (D2D) insertion loss, and approximately 10 pJ/bit energy efficiency",
+   "scope": "pluggable module, light source included (module total)",
+   "published_pj_per_bit": 10.0,
+   "predicted_pj_per_bit": 2.842975353486445,
+   "parts": {
+    "laser": 0.17337483453646418,
+    "mzm_and_driver": 0.78,
+    "tia": 0.41964285714285715,
+    "host_facing_retimer_fit_at_15db": 1.4699576618071235
+   },
+   "rel_err": -0.7157024646513556,
+   "prediction_written_first": true,
+   "missing_terms": [
+    "TX DSP beyond a retimer",
+    "DC-DC conversion",
+    "module management / MCU",
+    "TEC",
+    "CDR on the receive side"
+   ]
+  },
+  {
+   "id": "sun2020_vlsi_teraphy",
+   "doi": "10.1109/VLSITECHNOLOGY18217.2020.9265012",
+   "sentence": "Transmitters and receivers demonstrate data-rates up to 25Gbps at 4.9pJ/bit (Tx+Rx)",
+   "scope": "engine Tx+Rx, laser not stated",
+   "published_pj_per_bit": 4.9,
+   "predicted_pj_per_bit": 1.2096428571428572,
+   "parts": {
+    "ring_heater": 0.78,
+    "modulator_and_driver": 0.01,
+    "tia": 0.41964285714285715
+   },
+   "rel_err": -0.753134110787172,
+   "prediction_written_first": false,
+   "note": "engine check only (not a full link); no numeric prediction was written before this comparison",
+   "missing_terms": [
+    "serializer/deserializer",
+    "CDR and clocking",
+    "modulator driver chain (only the ring's CV^2 is sourced)"
+   ]
+  },
+  {
+   "id": "moralis2020_oe",
+   "doi": "10.1364/OE.373454",
+   "sentence": "yielding a total power efficiency of 4.2 pJ/bit for the transceiver, including heater tuning requirements",
+   "scope": "engine Tx+Rx incl. heaters, laser not stated",
+   "published_pj_per_bit": 4.2,
+   "predicted_pj_per_bit": 0.8196428571428571,
+   "parts": {
+    "ring_heater": 0.39,
+    "modulator_and_driver": 0.01,
+    "tia": 0.41964285714285715
+   },
+   "rel_err": -0.8048469387755102,
+   "prediction_written_first": false,
+   "note": "engine check only (not a full link); no numeric prediction was written before this comparison",
+   "missing_terms": [
+    "serializer/deserializer",
+    "CDR and clocking",
+    "modulator driver chain (only the ring's CV^2 is sourced)"
+   ]
+  }
+ ],
+ "engines_with_serdes": {
+  "rows": [
+   {
+    "id": "li2025_oe",
+    "source": "data/serdes/sourced_links.json",
+    "modulator": "mzm",
+    "rate_gbps": 128.0,
+    "measured_pj_per_bit": 3.07,
+    "predicted_pj_per_bit": 2.0087121087273223,
+    "range_over_loss_0_6db": [
+     1.8434900061716577,
+     2.1739342112829867
+    ],
+    "parts": {
+     "mzm_and_driver": 0.78,
+     "tia": 0.41964285714285715,
+     "engine_serdes_fit": 0.8090692515844652
+    },
+    "rel_err": -0.3456963815220448,
+    "unexplained_pj_per_bit": 1.0612878912726775
+   },
+   {
+    "id": "liu2025_vlsi",
+    "source": "data/serdes/sourced_links.json",
+    "modulator": "mzm",
+    "rate_gbps": 112.0,
+    "measured_pj_per_bit": 3.51,
+    "predicted_pj_per_bit": 2.0087121087273223,
+    "range_over_loss_0_6db": [
+     1.8434900061716577,
+     2.1739342112829867
+    ],
+    "parts": {
+     "mzm_and_driver": 0.78,
+     "tia": 0.41964285714285715,
+     "engine_serdes_fit": 0.8090692515844652
+    },
+    "rel_err": -0.4277173479409338,
+    "unexplained_pj_per_bit": 1.5012878912726775
+   },
+   {
+    "id": "qi2025_jssc",
+    "source": "data/serdes/sourced_links.json",
+    "modulator": "ring",
+    "rate_gbps": 50.0,
+    "measured_pj_per_bit": 3.5,
+    "predicted_pj_per_bit": 1.6287121087273224,
+    "range_over_loss_0_6db": [
+     1.4634900061716578,
+     1.7939342112829868
+    ],
+    "parts": {
+     "ring_modulator": 0.01,
+     "ring_heater": 0.39,
+     "tia": 0.41964285714285715,
+     "engine_serdes_fit": 0.8090692515844652
+    },
+    "rel_err": -0.534653683220765,
+    "unexplained_pj_per_bit": 1.8712878912726776
+   },
+   {
+    "id": "sun2020_vlsi_teraphy",
+    "source": "10.1109/VLSITECHNOLOGY18217.2020.9265012",
+    "modulator": "ring",
+    "rate_gbps": 25.0,
+    "measured_pj_per_bit": 4.9,
+    "predicted_pj_per_bit": 2.0187121087273225,
+    "range_over_loss_0_6db": [
+     1.8534900061716577,
+     2.183934211282987
+    ],
+    "parts": {
+     "ring_modulator": 0.01,
+     "ring_heater": 0.78,
+     "tia": 0.41964285714285715,
+     "engine_serdes_fit": 0.8090692515844652
+    },
+    "rel_err": -0.588017936994424,
+    "unexplained_pj_per_bit": 2.881287891272678
+   },
+   {
+    "id": "moralis2020_oe",
+    "source": "10.1364/OE.373454",
+    "modulator": "ring",
+    "rate_gbps": 50.0,
+    "measured_pj_per_bit": 4.2,
+    "predicted_pj_per_bit": 1.6287121087273224,
+    "range_over_loss_0_6db": [
+     1.4634900061716578,
+     1.7939342112829868
+    ],
+    "parts": {
+     "ring_modulator": 0.01,
+     "ring_heater": 0.39,
+     "tia": 0.41964285714285715,
+     "engine_serdes_fit": 0.8090692515844652
+    },
+    "rel_err": -0.6122114026839709,
+    "unexplained_pj_per_bit": 2.5712878912726778
+   }
+  ],
+  "median_abs_rel_err": 0.534653683220765,
+  "worst_abs_rel_err": 0.6122114026839709
+ }
+}

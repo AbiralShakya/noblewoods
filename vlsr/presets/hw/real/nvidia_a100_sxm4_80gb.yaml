@@ -57,6 +57,7 @@ compute:
       bf16: 1.4
       fp16: 1.4
       fp64: 22.4
+      fp32: 22.4   # same basis as fp64: the same 4-per-PE MAC rate
       int4: 0.35
       int8: 0.7
       tf32: 2.8
@@ -111,6 +112,25 @@ compute:
           - "19.5 TFLOP/s dense FP64 peak, where tera is 1e12 and multiply and accumulate count as two operations per MAC"
           - "NVIDIA A100 architecture whitepaper pp.15, 20, 24–28 presents aggregate rates and FP/integer Tensor Core multiply-accumulate throughput, https://images.nvidia.com/aem-dam/en-zz/Solutions/data-center/nvidia-ampere-architecture-whitepaper.pdf#page=15"
         scope: >-
+          Estimate. Yao Table 5.1 gives a fitted coefficient only for BF16 Tensor Core work, 0.70 pJ/FLOP (https://escholarship.org/content/qt58j8j04k/qt58j8j04k.pdf#page=38). This record holds
+          Tensor Core power at each format's dense peak equal to the BF16 figure, 1.40 pJ/MAC × 156e12 MAC/s = 218.4 W,
+          so 1e12 * 218.4 / (19.5e12 / 2) = 22.4 pJ/MAC.
+          The same calibrated model supplies memory.smem, memory.l2, memory.hbm and package.static_power_w, so each component
+          is charged once. At peak the Tensor Cores draw 218.4 W, inside the 400 W module TDP with the 78.57 W idle.
+          Scope is dense Tensor Core work on the SXM module. Each coefficient is dynamic energy only; package.power_limit_w caps the sum.
+      energy_pj_per_mac.fp32:
+        kind: derived
+        estimate: true
+        source:
+          document: https://www.nvidia.com/content/dam/en-zz/Solutions/Data-Center/a100/pdf/nvidia-a100-datasheet-us-nvidia-1758950-r4-web.pdf#page=1
+          location: "p.1, Specifications, A100 80GB SXM, dense FP64 Tensor Core peak"
+        inputs:
+          - "400 W maximum A100 80GB SXM module TDP, NVIDIA A100 datasheet p.1 Specifications, https://www.nvidia.com/content/dam/en-zz/Solutions/Data-Center/a100/pdf/nvidia-a100-datasheet-us-nvidia-1758950-r4-web.pdf#page=1"
+          - "78.57 W per quiescent A100 SXM4 80GB GPU at 1275 MHz in an eight-device system, Yao Table 5.2 and §5.2.2, https://escholarship.org/content/qt58j8j04k/qt58j8j04k.pdf#page=39"
+          - "19.5 TFLOP/s dense FP64 peak, where tera is 1e12 and multiply and accumulate count as two operations per MAC"
+          - "NVIDIA A100 architecture whitepaper pp.15, 20, 24–28 presents aggregate rates and FP/integer Tensor Core multiply-accumulate throughput, https://images.nvidia.com/aem-dam/en-zz/Solutions/data-center/nvidia-ampere-architecture-whitepaper.pdf#page=15"
+        scope: >-
+          fp32 GEMM without TF32 runs as FFMA on the FP32 lanes at the FP64 row's 4-per-PE MAC rate, so it takes the same value.
           Estimate. Yao Table 5.1 gives a fitted coefficient only for BF16 Tensor Core work, 0.70 pJ/FLOP (https://escholarship.org/content/qt58j8j04k/qt58j8j04k.pdf#page=38). This record holds
           Tensor Core power at each format's dense peak equal to the BF16 figure, 1.40 pJ/MAC × 156e12 MAC/s = 218.4 W,
           so 1e12 * 218.4 / (19.5e12 / 2) = 22.4 pJ/MAC.
@@ -846,7 +866,7 @@ links:
     # One addressed burst occupies one 64-DQ pseudochannel (evidence below).
     transfer_clock_ghz: 1.59296875
     transfer_stripes: 80
-    latency_ns: 0.0
+    latency_ns: 3.5
     energy_pj_per_bit: 1.07
     activity: 0.5
     source: >-
@@ -858,9 +878,9 @@ links:
       writes. This is installed data supply on the HBM read-return and
       write-payload route. JESD235C p.108 Table 67 gives a 3.5 ns maximum
       CK-to-read-strobe skew tDQSCK at 3.2 Gb/s.
-      The HBM tier's measured dependent-load read latency and its write device
-      timing already include that skew and the first DQ burst, so the route adds
-      no separate PHY delay. For independent, balanced reference traffic
+      It is this link's delay. The HBM tier's measured dependent-load read
+      latency already contains it (memory.hbm.latency_scope.read lists data_path),
+      so reads are not charged for it again. For independent, balanced reference traffic
       the DQ toggle probability is 2 × 0.5 × 0.5 = 0.5.
     evidence:
       transfer_clock_ghz: &a100_dq_pseudochannels
@@ -905,12 +925,14 @@ links:
         source: https://arxiv.org/pdf/2208.11174#page=6
         inputs:
           - >-
-            Engineering estimate of zero added PHY delay. The 205.67 ns HBM latency is a dependent
-            load timed from an SM, so it already contains the PHY, the 3.5 ns tDQSCK read-strobe
-            skew (JESD235C Table 67) and the first DQ burst, and a nonzero read value would count
-            the PHY twice. Writes take the same zero: the host PHY transmit delay is unpublished,
-            so write completion is a lower bound by that delay.
-        scope: GPU-side HBM2E PHY delay outside the measured HBM latency.
+            JESD235C p.108 Table 67 gives a 3.5 ns maximum CK-to-read-strobe skew tDQSCK at 3.2 Gb/s, used
+            as the PHY delay. The 205.67 ns HBM latency is a dependent load timed from an SM, so it already
+            contains the PHY and the first DQ burst; memory.hbm.latency_scope.read lists data_path, so a
+            read is not charged this delay a second time.
+          - >-
+            Engineering estimate for writes: the host PHY transmit delay is unpublished, and the write
+            device timing does not contain it, so a write takes the same 3.5 ns.
+        scope: GPU-side HBM2E PHY delay. Inside the measured HBM read latency; added to the write device timing.
 
 package:
   # Q[S1 p.34]: "HBM2 memory is composed of memory stacks located on the same physical package as the GPU"
@@ -1006,13 +1028,25 @@ fusion:
   # Q[S6]: "FlashAttention-2 with CUDA currently supports:"
   # Q[S6]: "1. Ampere, Ada, or Hopper GPUs (e.g., A100, RTX 3090, RTX 4090, H100)."
   # Q[S6]: "Datatype fp16 and bf16 (bf16 requires Ampere, Ada, or Hopper GPUs)."
-  patterns: [attn, attention]   # attention: kind of the model builder's L<i>.attention groups; attn: hand-written IR
+  # attention: kind of the model builder's L<i>.attention groups; attn: hand-written IR; attention_bwd: their backward pass
+  # gdn_recurrent: the linear-attention (Gated DeltaNet) recurrent-state decode update runs as ONE kernel that loads
+  # the state tile once, updates it in registers and stores it once (vLLM vllm/model_executor/layers/fla/ops/
+  # fused_recurrent.py, fused_recurrent_gated_delta_rule_packed_decode_kernel, PR #35739, read at 3e49479c:
+  # "b_h = tl.load(p_h0, ...)" ... "tl.store(p_ht, b_h...)", ht = h0 = initial_state; same structure in
+  # flash-linear-attention fla/ops/gated_delta_rule/fused_recurrent.py). Observed on this card in vLLM decode profiles
+  # (1.43 ms per step at batch 64, one kernel per layer). Decode is then built with workload.build.gdn_fused_decode.
+  patterns: [attn, attention, attention_bwd, gdn_recurrent]
   # Q[S1 p.17]: "As the name implies, asynchronous copy can be done in the background while the SM is performing other computations."
   # Q[S1 p.17]: "Asynchronous barriers split apart the barrier arrive and wait operations, and can be used to overlap asynchronous copies from global memory into shared memory with computations in the SM."
   # The FlashAttention-2 forward kernel issues the asynchronous copy of the next V tile, then computes Q K^T:
   # Q[S10]: "// Advance gV ... cute::cp_async_fence(); ... FLASH_NAMESPACE::gemm</*A_in_regs=*/Kernel_traits::Is_Q_in_regs>("
-  overlap: {attn: true, attention: true}
-  source: "S6 (FlashAttention README at commit d4b5841): fused attention kernels run on A100 (fp16/bf16); S10 (FlashAttention-2 forward kernel at the same commit) and S1 p.17 (asynchronous copy): K/V tile loads overlap compute"
+  # tiled: that schedule stated per tile. A later tile loads while an earlier one computes, so compute starts at the
+  # first beats instead of after the last operand beat.
+  # gdn_recurrent: the kernel has no inner loop; it runs cdiv(V, 32) x batch x value-heads programs of one warp
+  # each (grid (NV, B * HV), num_warps = 1, same file), so other programs' state loads are in flight while one
+  # program computes: memory traffic and compute overlap across the kernel.
+  overlap: {attn: tiled, attention: tiled, attention_bwd: tiled, gdn_recurrent: true}
+  source: "vLLM fused_recurrent_gated_delta_rule_packed_decode_kernel (vllm/model_executor/layers/fla/ops/fused_recurrent.py at 3e49479c): one recurrent-state decode kernel (gdn_recurrent); S6 (FlashAttention README at commit d4b5841): fused attention kernels run on A100 (fp16/bf16); S10 (FlashAttention-2 forward kernel at the same commit) and S1 p.17 (asynchronous copy): K/V tile loads overlap compute"
 
 meta:
   kernel_counts:

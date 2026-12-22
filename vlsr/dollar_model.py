@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
 from functools import lru_cache
-from math import pi
+from math import ceil, pi
 from pathlib import Path
 from typing import Callable, Dict, Mapping, Optional, Sequence, Tuple
 
@@ -32,7 +32,12 @@ def value(key: str, scenario: str = "central", node: Optional[int] = None) -> fl
     row = inputs()[key]
     if "value" in row:
         return float(row["value"])
-    rng = row["by_node"][node]["range"] if node is not None else row["range"]
+    if node is not None and node in (row.get("by_node") or {}):
+        rng = row["by_node"][node]["range"]
+    elif "range" in row:
+        rng = row["range"]
+    else:
+        raise KeyError(f"{key}: no row for node {node!r}")
     lo, c, hi = (float(x) for x in rng)
     if scenario == "central":
         return c
@@ -74,19 +79,28 @@ def _v(pkg: Package, key: str, scenario: str, node: Optional[int] = None) -> flo
     return value(key, scenario, node)
 
 
-def good_die_cost(die: Die, scenario: str = "central", overrides: Mapping[str, float] = ()) -> dict:
-    """$ per good die: wafer price / (gross dies x negative-binomial yield). Refused above the reticle."""
+def good_die_cost(die: Die, scenario: str = "central", overrides: Mapping[str, float] = (),
+                  stitched: bool = False) -> dict:
+    """$ per good die: wafer price / (gross dies x negative-binomial yield), defect density by node. Refused above
+    the reticle unless ``stitched``: then the die spans n = ceil(area / reticle) exposure fields and pays the
+    defect yield over its whole area times stitch_boundary_yield ** (n - 1) (an assumption, see the preset)."""
     over = dict(overrides)
     reticle = value("reticle_mm2")
-    if die.area_mm2 > reticle:
+    fields = max(1, ceil(die.area_mm2 / reticle))
+    if fields > 1 and not stitched:
         raise ValueError(f"die {die.name!r}: {die.area_mm2:g} mm2 exceeds the {reticle:g} mm2 reticle; split it into "
-                         "chiplets or price a stitched wafer-scale part")
+                         "chiplets or price a stitched part (stitched=True)")
     wafer = over.get("wafer_usd", value("wafer_usd", scenario, die.node_nm))
-    d0 = over.get("defect_density_per_cm2", value("defect_density_per_cm2", scenario))
+    d0 = over.get("defect_density_per_cm2", value("defect_density_per_cm2", scenario, die.node_nm))
     alpha = over.get("clustering_alpha", value("clustering_alpha", scenario))
     gross = gross_dies_per_wafer(die.area_mm2, usable_diameter_mm())
+    if gross < 1:
+        raise ValueError(f"die {die.name!r}: {die.area_mm2:g} mm2 does not fit a wafer")
     y = negative_binomial_yield(die.area_mm2, d0, alpha)
-    return dict(usd=wafer / (gross * y), gross_dies=gross, yield_=y, wafer_usd=wafer, d0=d0, alpha=alpha)
+    stitch = over.get("stitch_boundary_yield", value("stitch_boundary_yield", scenario)) ** (fields - 1)
+    y *= stitch
+    return dict(usd=wafer / (gross * y), gross_dies=gross, yield_=y, wafer_usd=wafer, d0=d0, alpha=alpha,
+                reticle_fields=fields, stitch_yield=stitch)
 
 
 def interposer_cost(area_mm2: float, scenario: str = "central", overrides: Mapping[str, float] = ()) -> float:

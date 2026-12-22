@@ -1,0 +1,1158 @@
+{
+  "note": "Only rows with a source: our own ngspice results (file, key, sha256) or a cited paper. Optical rows exclude laser power unless the paper says otherwise. Own SPICE rows are 45 nm, each with its corner; the sized microbump lane is left out (no data file). cited rows are 3-45 nm, so rows are not node-matched.",
+  "rows": [
+    {
+      "boundary": "on-die wire",
+      "what": "controller-to-bank bus, M8, 14.49 mm, 8 repeaters of size 6, one bit per 0.3187 GHz clock; SS card, 0.99 V, 125 C (sign-off)",
+      "energy_pj_per_bit": 0.64517939475,
+      "reach": {
+        "length_mm": 14.49,
+        "bound": "eq",
+        "quote": "bus    the controller-to-bank bus as a layer choice, metal8 / metal9 / metal10, 14.49 mm: grid over repeater count n",
+        "where": "vlsi_report/scripts/vr_signoff.py line 5 (sha256 c92100a7bd8de5b5f82863efc97a1b3442364f12dcb8c0a7038b641254e35fa3)"
+      },
+      "source": {
+        "kind": "own_spice",
+        "file": "vlsi_report/scripts/out/signoff_bus.json",
+        "key": "layers.M8.checks.SDR[1].e_bit_fj",
+        "corner": "SS_0.99V_125C",
+        "sha256": "76a1ba3ba0d840032ad4c1d717cc0175fcbb79a44eeebe52f251c0fe08323ce9",
+        "setup": "ngspice, FreePDK45 VTL cards, NanGate45 cells (vlsi_report/scripts/vr_signoff.py bus): repeated full-swing line, designed at the sign-off corner (SS, 0.99 V, 125 C, both neighbours switching opposite) for the least energy meeting the clock budget; energy at activity 0.5, neighbours quiet, as numbers.json reports"
+      }
+    },
+    {
+      "boundary": "on-die wire",
+      "what": "controller-to-bank bus, M10, 14.49 mm, 2 repeaters of size 6, one bit per 0.3187 GHz clock; SS card, 0.99 V, 125 C (sign-off)",
+      "energy_pj_per_bit": 0.6570065067499999,
+      "reach": {
+        "length_mm": 14.49,
+        "bound": "eq",
+        "quote": "bus    the controller-to-bank bus as a layer choice, metal8 / metal9 / metal10, 14.49 mm: grid over repeater count n",
+        "where": "vlsi_report/scripts/vr_signoff.py line 5 (sha256 c92100a7bd8de5b5f82863efc97a1b3442364f12dcb8c0a7038b641254e35fa3)"
+      },
+      "source": {
+        "kind": "own_spice",
+        "file": "vlsi_report/scripts/out/signoff_bus.json",
+        "key": "layers.M10.checks.SDR[1].e_bit_fj",
+        "corner": "SS_0.99V_125C",
+        "sha256": "76a1ba3ba0d840032ad4c1d717cc0175fcbb79a44eeebe52f251c0fe08323ce9",
+        "setup": "ngspice, FreePDK45 VTL cards, NanGate45 cells (vlsi_report/scripts/vr_signoff.py bus): repeated full-swing line, designed at the sign-off corner (SS, 0.99 V, 125 C, both neighbours switching opposite) for the least energy meeting the clock budget; energy at activity 0.5, neighbours quiet, as numbers.json reports"
+      }
+    },
+    {
+      "boundary": "on-die wire",
+      "what": "controller-to-bank bus, M10, 14.49 mm, 3 repeaters of size 12, a bit on each edge of the 0.3187 GHz clock; SS card, 0.99 V, 125 C (sign-off)",
+      "energy_pj_per_bit": 0.6869927119,
+      "reach": {
+        "length_mm": 14.49,
+        "bound": "eq",
+        "quote": "bus    the controller-to-bank bus as a layer choice, metal8 / metal9 / metal10, 14.49 mm: grid over repeater count n",
+        "where": "vlsi_report/scripts/vr_signoff.py line 5 (sha256 c92100a7bd8de5b5f82863efc97a1b3442364f12dcb8c0a7038b641254e35fa3)"
+      },
+      "source": {
+        "kind": "own_spice",
+        "file": "vlsi_report/scripts/out/signoff_bus.json",
+        "key": "layers.M10.checks.DDR[1].e_bit_fj",
+        "corner": "SS_0.99V_125C",
+        "sha256": "76a1ba3ba0d840032ad4c1d717cc0175fcbb79a44eeebe52f251c0fe08323ce9",
+        "setup": "ngspice, FreePDK45 VTL cards, NanGate45 cells (vlsi_report/scripts/vr_signoff.py bus): repeated full-swing line, designed at the sign-off corner (SS, 0.99 V, 125 C, both neighbours switching opposite) for the least energy meeting the clock budget; energy at activity 0.5, neighbours quiet, as numbers.json reports"
+      }
+    },
+    {
+      "boundary": "on-die wire",
+      "what": "controller-to-bank bus, M10, 14.49 mm, 2 repeaters of size 6, one bit per 0.3187 GHz clock; TT card, 1.1 V, 27 C",
+      "energy_pj_per_bit": 0.8375769357083334,
+      "reach": {
+        "length_mm": 14.49,
+        "bound": "eq",
+        "quote": "bus    the controller-to-bank bus as a layer choice, metal8 / metal9 / metal10, 14.49 mm: grid over repeater count n",
+        "where": "vlsi_report/scripts/vr_signoff.py line 5 (sha256 c92100a7bd8de5b5f82863efc97a1b3442364f12dcb8c0a7038b641254e35fa3)"
+      },
+      "source": {
+        "kind": "own_spice",
+        "file": "vlsi_report/scripts/out/signoff_bus.json",
+        "key": "layers.M10.checks.SDR[3].e_bit_fj",
+        "corner": "TT_1.1V_27C",
+        "sha256": "76a1ba3ba0d840032ad4c1d717cc0175fcbb79a44eeebe52f251c0fe08323ce9",
+        "setup": "ngspice, FreePDK45 VTL cards, NanGate45 cells (vlsi_report/scripts/vr_signoff.py bus): repeated full-swing line, designed at the sign-off corner (SS, 0.99 V, 125 C, both neighbours switching opposite) for the least energy meeting the clock budget; energy at activity 0.5, neighbours quiet, as numbers.json reports"
+      }
+    },
+    {
+      "boundary": "on-die wire",
+      "what": "controller-to-bank bus, M8, 14.49 mm, 8 repeaters of size 6, one bit per 0.3187 GHz clock; TT card, 1.1 V, 27 C",
+      "energy_pj_per_bit": 0.8437121825000001,
+      "reach": {
+        "length_mm": 14.49,
+        "bound": "eq",
+        "quote": "bus    the controller-to-bank bus as a layer choice, metal8 / metal9 / metal10, 14.49 mm: grid over repeater count n",
+        "where": "vlsi_report/scripts/vr_signoff.py line 5 (sha256 c92100a7bd8de5b5f82863efc97a1b3442364f12dcb8c0a7038b641254e35fa3)"
+      },
+      "source": {
+        "kind": "own_spice",
+        "file": "vlsi_report/scripts/out/signoff_bus.json",
+        "key": "layers.M8.checks.SDR[3].e_bit_fj",
+        "corner": "TT_1.1V_27C",
+        "sha256": "76a1ba3ba0d840032ad4c1d717cc0175fcbb79a44eeebe52f251c0fe08323ce9",
+        "setup": "ngspice, FreePDK45 VTL cards, NanGate45 cells (vlsi_report/scripts/vr_signoff.py bus): repeated full-swing line, designed at the sign-off corner (SS, 0.99 V, 125 C, both neighbours switching opposite) for the least energy meeting the clock budget; energy at activity 0.5, neighbours quiet, as numbers.json reports"
+      }
+    },
+    {
+      "boundary": "on-die wire",
+      "what": "controller-to-bank bus, M10, 14.49 mm, 3 repeaters of size 12, a bit on each edge of the 0.3187 GHz clock; TT card, 1.1 V, 27 C",
+      "energy_pj_per_bit": 0.8885099978333334,
+      "reach": {
+        "length_mm": 14.49,
+        "bound": "eq",
+        "quote": "bus    the controller-to-bank bus as a layer choice, metal8 / metal9 / metal10, 14.49 mm: grid over repeater count n",
+        "where": "vlsi_report/scripts/vr_signoff.py line 5 (sha256 c92100a7bd8de5b5f82863efc97a1b3442364f12dcb8c0a7038b641254e35fa3)"
+      },
+      "source": {
+        "kind": "own_spice",
+        "file": "vlsi_report/scripts/out/signoff_bus.json",
+        "key": "layers.M10.checks.DDR[3].e_bit_fj",
+        "corner": "TT_1.1V_27C",
+        "sha256": "76a1ba3ba0d840032ad4c1d717cc0175fcbb79a44eeebe52f251c0fe08323ce9",
+        "setup": "ngspice, FreePDK45 VTL cards, NanGate45 cells (vlsi_report/scripts/vr_signoff.py bus): repeated full-swing line, designed at the sign-off corner (SS, 0.99 V, 125 C, both neighbours switching opposite) for the least energy meeting the clock budget; energy at activity 0.5, neighbours quiet, as numbers.json reports"
+      }
+    },
+    {
+      "boundary": "3D hybrid bond",
+      "what": "9 um pitch hybrid bond, energy added over a local wire, ESD on both dies, 0.5 GHz; SS card, 0.99 V, 125 C (sign-off)",
+      "energy_pj_per_bit": 0.0029579186440677977,
+      "reach": {
+        "length_mm": null,
+        "quote": null,
+        "reason": "A vertical die-to-die bond: the deck sets its pitch (9 um), not a length; the row is the energy the bond adds over a local on-die wire."
+      },
+      "source": {
+        "kind": "own_spice",
+        "file": "vlsi_report/scripts/out/bond_signoff.json",
+        "key": "[\"SS_0.99V_125C\"].incremental_fj",
+        "corner": "SS_0.99V_125C",
+        "sha256": "bfbd85c324a725aae8b38038259baafcc7df9f5d7673600909b8ae668eddf9cb",
+        "setup": "ngspice (vlsi_report/scripts/vr_bond_signoff.py on case_studies/scripts/pf_bond.py's deck): NanGate45 DFF_X1 launch, PRBS7 at 0.5 GHz, 9 um hybrid bond with 5 V-CDM ESD on both dies, INV_X1 receiver; energy the bond adds = full lane minus the same DFF_X1 driving one on-die INV_X1"
+      }
+    },
+    {
+      "boundary": "3D hybrid bond",
+      "what": "9 um pitch hybrid bond, energy added over a local wire, ESD on both dies, 0.5 GHz; TT card, 1.1 V, 27 C",
+      "energy_pj_per_bit": 0.0037531440677966064,
+      "reach": {
+        "length_mm": null,
+        "quote": null,
+        "reason": "A vertical die-to-die bond: the deck sets its pitch (9 um), not a length; the row is the energy the bond adds over a local on-die wire."
+      },
+      "source": {
+        "kind": "own_spice",
+        "file": "vlsi_report/scripts/out/bond_signoff.json",
+        "key": "[\"TT_1.1V_27C\"].incremental_fj",
+        "corner": "TT_1.1V_27C",
+        "sha256": "bfbd85c324a725aae8b38038259baafcc7df9f5d7673600909b8ae668eddf9cb",
+        "setup": "ngspice (vlsi_report/scripts/vr_bond_signoff.py on case_studies/scripts/pf_bond.py's deck): NanGate45 DFF_X1 launch, PRBS7 at 0.5 GHz, 9 um hybrid bond with 5 V-CDM ESD on both dies, INV_X1 receiver; energy the bond adds = full lane minus the same DFF_X1 driving one on-die INV_X1"
+      }
+    },
+    {
+      "boundary": "2.5D interposer",
+      "what": "4 mm interposer RDL, low swing, 0.30 V NMOS push-pull, unterminated, StrongARM receiver (+50.4 fJ), 8 Gb/s, eye 0.98 of swing; SS card, 1.1 V, 100 C",
+      "energy_pj_per_bit": 0.1313919658119658,
+      "reach": {
+        "length_mm": 4.0,
+        "bound": "eq",
+        "quote": null,
+        "where": "pkg_ic/out/p4_b.json [89].L_mm"
+      },
+      "source": {
+        "kind": "own_spice",
+        "file": "pkg_ic/out/p4_b.json",
+        "key": "[89].e_fj",
+        "corner": "SS100",
+        "sha256": "ef62a6a31b355913fe8fe32a6c662703551952ae107497984ca863189622aab1",
+        "setup": "ngspice-47 (pkg_ic/p4_sim.py b, RLC ladder of the RDL line, w 2 um, t 1 um, h 2 um, 8.30 fF microbump at each end, PRBS7): energy per bit = every supply's charge x VDD / bits"
+      }
+    },
+    {
+      "boundary": "2.5D interposer",
+      "what": "4 mm interposer RDL, low swing, 0.30 V NMOS push-pull, unterminated, StrongARM receiver (+50.4 fJ), 8 Gb/s, eye 1.00 of swing; typical card, 1.1 V, 27 C",
+      "energy_pj_per_bit": 0.13725270940170942,
+      "reach": {
+        "length_mm": 4.0,
+        "bound": "eq",
+        "quote": null,
+        "where": "pkg_ic/out/p4_b.json [71].L_mm"
+      },
+      "source": {
+        "kind": "own_spice",
+        "file": "pkg_ic/out/p4_b.json",
+        "key": "[71].e_fj",
+        "corner": "TT27",
+        "sha256": "ef62a6a31b355913fe8fe32a6c662703551952ae107497984ca863189622aab1",
+        "setup": "ngspice-47 (pkg_ic/p4_sim.py b, RLC ladder of the RDL line, w 2 um, t 1 um, h 2 um, 8.30 fF microbump at each end, PRBS7): energy per bit = every supply's charge x VDD / bits"
+      }
+    },
+    {
+      "boundary": "2.5D interposer",
+      "what": "4 mm interposer RDL, full swing from a size-30 inverter, unterminated, 8 Gb/s, eye 0.98 of swing; SS card, 1.1 V, 100 C",
+      "energy_pj_per_bit": 0.23964769230769234,
+      "reach": {
+        "length_mm": 4.0,
+        "bound": "eq",
+        "quote": null,
+        "where": "pkg_ic/out/p4_b.json [80].L_mm"
+      },
+      "source": {
+        "kind": "own_spice",
+        "file": "pkg_ic/out/p4_b.json",
+        "key": "[80].e_fj",
+        "corner": "SS100",
+        "sha256": "ef62a6a31b355913fe8fe32a6c662703551952ae107497984ca863189622aab1",
+        "setup": "ngspice-47 (pkg_ic/p4_sim.py b, RLC ladder of the RDL line, w 2 um, t 1 um, h 2 um, 8.30 fF microbump at each end, PRBS7): energy per bit = every supply's charge x VDD / bits"
+      }
+    },
+    {
+      "boundary": "2.5D interposer",
+      "what": "4 mm interposer RDL, full swing from a size-30 inverter, unterminated, 8 Gb/s, eye 1.00 of swing; typical card, 1.1 V, 27 C",
+      "energy_pj_per_bit": 0.2462580341880342,
+      "reach": {
+        "length_mm": 4.0,
+        "bound": "eq",
+        "quote": null,
+        "where": "pkg_ic/out/p4_b.json [11].L_mm"
+      },
+      "source": {
+        "kind": "own_spice",
+        "file": "pkg_ic/out/p4_b.json",
+        "key": "[11].e_fj",
+        "corner": "TT27",
+        "sha256": "ef62a6a31b355913fe8fe32a6c662703551952ae107497984ca863189622aab1",
+        "setup": "ngspice-47 (pkg_ic/p4_sim.py b, RLC ladder of the RDL line, w 2 um, t 1 um, h 2 um, 8.30 fF microbump at each end, PRBS7): energy per bit = every supply's charge x VDD / bits"
+      }
+    },
+    {
+      "boundary": "2.5D interposer (UCIe-AP)",
+      "what": "16.0 Gb/s modulation not stated, 3nm FinFET; scope: UCIe-AP link on CoWoS interposer",
+      "energy_pj_per_bit": 0.29,
+      "reach": {
+        "length_mm": null,
+        "quote": null,
+        "reason": "The abstract states no interposer channel length for the UCIe-AP link."
+      },
+      "source": {
+        "kind": "paper",
+        "id": "melek2026_jssc_ap",
+        "title": "A 0.29 pJ/b 5.27 Tb/s/mm UCIe Advanced Package Link With 2.5-D CoWoS Interposer and a 0.52 pJ/b 0.448 Tb/s/mm UCIe Standard Package Link With Organic Substrate in 3 nm FinFET",
+        "authors": [
+          "Didem Turker Melek",
+          "James Vandersand",
+          "R. Navin Kumar",
+          "Pyare Sarkar",
+          "Prakash BS",
+          "Adrian Leuciuc",
+          "Kevin Geary",
+          "Shaojun Ma",
+          "C. Mehta",
+          "Basant Bothra",
+          "Shashi Jain",
+          "Pawan Sabharwal",
+          "Ranjan Vaish",
+          "Kirti Bhanushali",
+          "Yutong Ding",
+          "Craig Frost",
+          "John Annunziata",
+          "Krishanu Sadhu",
+          "Dimitris Kyritsis",
+          "Jeff Bostak",
+          "M. Li",
+          "Steve L. Williams",
+          "Ken Kai Fu Chang"
+        ],
+        "venue": "IEEE Journal of Solid-State Circuits, pp. 3535-3547",
+        "year": 2026,
+        "doi": "10.1109/JSSC.2026.3651425",
+        "where": "title and abstract"
+      }
+    },
+    {
+      "boundary": "package die-to-die (UCIe-SP, organic substrate)",
+      "what": "16.0 Gb/s modulation not stated, 3nm FinFET; scope: UCIe-SP link, organic substrate, 5-25 mm",
+      "energy_pj_per_bit": 0.52,
+      "reach": {
+        "length_mm": 25.0,
+        "bound": "max_of_range",
+        "quote": "The UCIe-SP link performance was measured for 5, 15, and 25 mm channel lengths, and yields a 0.448Tb/s/mm beachfront bandwidth density while only consuming 0.52 pJ/bit.",
+        "where": "abstract (OpenAlex record of the DOI, read 2026-12-20)"
+      },
+      "source": {
+        "kind": "paper",
+        "id": "melek2026_jssc_sp",
+        "title": "A 0.29 pJ/b 5.27 Tb/s/mm UCIe Advanced Package Link With 2.5-D CoWoS Interposer and a 0.52 pJ/b 0.448 Tb/s/mm UCIe Standard Package Link With Organic Substrate in 3 nm FinFET",
+        "authors": [
+          "Didem Turker Melek",
+          "James Vandersand",
+          "R. Navin Kumar",
+          "Pyare Sarkar",
+          "Prakash BS",
+          "Adrian Leuciuc",
+          "Kevin Geary",
+          "Shaojun Ma",
+          "C. Mehta",
+          "Basant Bothra",
+          "Shashi Jain",
+          "Pawan Sabharwal",
+          "Ranjan Vaish",
+          "Kirti Bhanushali",
+          "Yutong Ding",
+          "Craig Frost",
+          "John Annunziata",
+          "Krishanu Sadhu",
+          "Dimitris Kyritsis",
+          "Jeff Bostak",
+          "M. Li",
+          "Steve L. Williams",
+          "Ken Kai Fu Chang"
+        ],
+        "venue": "IEEE Journal of Solid-State Circuits, pp. 3535-3547",
+        "year": 2026,
+        "doi": "10.1109/JSSC.2026.3651425",
+        "where": "title and abstract"
+      }
+    },
+    {
+      "boundary": "package die-to-die (XSR / short-reach SerDes)",
+      "what": "20.0 Gb/s ground-referenced single-ended, 28nm CMOS; scope: link",
+      "energy_pj_per_bit": 0.54,
+      "reach": {
+        "length_mm": 4.5,
+        "bound": "eq",
+        "quote": "Silicon measurements from a test chip implementing two 16-lane links, with forwarded clocks, in a standard 28 nm process demonstrate 20 Gb/s operation at 0.54 pJ/bit over 4.5 mm organic substrate channels at a nominal 0.9 V power supply voltage.",
+        "where": "abstract (OpenAlex record of the DOI, read 2026-12-20)"
+      },
+      "source": {
+        "kind": "paper",
+        "id": "poulton2013_jssc",
+        "title": "A 0.54 pJ/b 20 Gb/s Ground-Referenced Single-Ended Short-Reach Serial Link in 28 nm CMOS for Advanced Packaging Applications",
+        "authors": [
+          "John W. Poulton",
+          "W.J. Dally",
+          "Xi Chen",
+          "John G. Eyles",
+          "Thomas H. Greer",
+          "Stephen G. Tell",
+          "John Michael Wilson",
+          "C. Thomas Gray"
+        ],
+        "venue": "IEEE Journal of Solid-State Circuits, vol. 48, pp. 3206-3218",
+        "year": 2013,
+        "doi": "10.1109/JSSC.2013.2279053",
+        "where": "abstract"
+      }
+    },
+    {
+      "boundary": "package die-to-die (XSR / short-reach SerDes)",
+      "what": "20.83 Gb/s CNRZ-5, 16nm FinFET, 6.0 dB loss (max_of_range, at nyquist (12.5 GHz)); scope: transceiver",
+      "energy_pj_per_bit": 1.02,
+      "reach": {
+        "length_mm": null,
+        "quote": null,
+        "reason": "The title and abstract state a channel loss or class but no physical length."
+      },
+      "source": {
+        "kind": "paper",
+        "id": "tajalli2020_jssc",
+        "title": "A 1.02-pJ/b 20.83-Gb/s/Wire USR Transceiver Using CNRZ-5 in 16-nm FinFET",
+        "authors": [
+          "Armin Tajalli",
+          "Mani Bastani Parizi",
+          "Dario Albino Carnelli",
+          "Chen Cao",
+          "Kiarash Gharibdoust",
+          "Davide Gorret",
+          "Amit Gupta",
+          "Christopher Hall",
+          "Ahmed Hassanin",
+          "Klaas L. Hofstra",
+          "Brian Holden",
+          "Ali Hormati",
+          "John Keay",
+          "Yohann Mogentale",
+          "Victor Perrin",
+          "J.A. Phillips",
+          "Sumathi Raparthy",
+          "Amin Shokrollahi",
+          "David Stauffer",
+          "Richard Simpson",
+          "Andrew Stewart",
+          "Giuseppe Surace",
+          "Omid Talebi Amiri",
+          "Emanuele Truffa",
+          "Anton Tschank",
+          "Roger Ulrich",
+          "Christoph Walter",
+          "Anant Singh"
+        ],
+        "venue": "IEEE Journal of Solid-State Circuits, vol. 55, pp. 1108-1123",
+        "year": 2020,
+        "doi": "10.1109/JSSC.2019.2962655",
+        "where": "title and abstract"
+      }
+    },
+    {
+      "boundary": "package die-to-die (XSR / short-reach SerDes)",
+      "what": "33.0 Gb/s PAM-3, 28nm CMOS; scope: transceiver",
+      "energy_pj_per_bit": 1.09,
+      "reach": {
+        "length_mm": null,
+        "quote": null,
+        "reason": "The abstract gives \"the flame retardant-4 (FR-4) 20-mm printed circuit board (PCB) channel and coaxial cable\"; the coaxial cable length is not stated, so the total length is unknown."
+      },
+      "source": {
+        "kind": "paper",
+        "id": "kwon2023_jssc",
+        "title": "A 33-Gb/s/Pin 1.09-pJ/Bit Single-Ended PAM-3 Transceiver With Ground-Referenced Signaling and Time-Domain Decision Technique for Multi-Chip Module Memory Interfaces",
+        "authors": [
+          "Youngwook Kwon",
+          "Hyunsu Park",
+          "Yoonjae Choi",
+          "Jincheol Sim",
+          "Jong-Hyuk Choi",
+          "Seungwoo Park",
+          "Kyeong-Min Kim",
+          "Chang-Kyu Choi",
+          "Hae-Kang Jung",
+          "Chulwoo Kim"
+        ],
+        "venue": "IEEE Journal of Solid-State Circuits, pp. 2314-2325",
+        "year": 2023,
+        "doi": "10.1109/JSSC.2023.3250706",
+        "where": "abstract"
+      }
+    },
+    {
+      "boundary": "package die-to-die (XSR / short-reach SerDes)",
+      "what": "113.0 Gb/s PAM-4, 5nm CMOS, 12.0 dB loss (max_of_range, at nyquist (Fbaud/2)); scope: per lane, chiplet transceiver; upper bound",
+      "energy_pj_per_bit": 1.1,
+      "reach": {
+        "length_mm": null,
+        "quote": null,
+        "reason": "The title and abstract state a channel loss or class but no physical length."
+      },
+      "source": {
+        "kind": "paper",
+        "id": "gangasani2025_lssc",
+        "title": "A 1.1-pJ/b/Lane, 1.8-Tb/s Chiplet Using 113-Gb/s PAM-4 Transceiver With Equalization Strategy to Reduce Fractionally Spaced 0.5-UI ISI in 5-nm CMOS",
+        "authors": [
+          "Gautam R. Gangasani",
+          "A. Mostafa",
+          "Arvind Singh",
+          "D. Storaska",
+          "D. Prabakaran",
+          "K. Mohammad",
+          "Matthew Baecher",
+          "Michael Shannon",
+          "Michael A. Sorna",
+          "Michael Wielgos",
+          "P. Jenkins",
+          "P. Ramakrishna",
+          "U. Shukla"
+        ],
+        "venue": "IEEE Solid-State Circuits Letters, vol. 8, pp. 33-36",
+        "year": 2025,
+        "doi": "10.1109/LSSC.2025.3526877",
+        "where": "abstract"
+      }
+    },
+    {
+      "boundary": "package die-to-die (XSR / short-reach SerDes)",
+      "what": "25.0 Gb/s ground-referenced single-ended, 16nm FinFET; scope: link",
+      "energy_pj_per_bit": 1.17,
+      "reach": {
+        "length_mm": null,
+        "quote": null,
+        "reason": "The abstract gives two channels, \"a 10-mm-long on-package channel\" and \"54 mm of PCB and 26 mm of on-package trace\", but does not say which one the 1.17 pJ/b belongs to."
+      },
+      "source": {
+        "kind": "paper",
+        "id": "poulton2018_jssc",
+        "title": "A 1.17-pJ/b, 25-Gb/s/pin Ground-Referenced Single-Ended Serial Link for Off- and On-Package Communication Using a Process- and Temperature-Adaptive Voltage Regulator",
+        "authors": [
+          "John W. Poulton",
+          "John Michael Wilson",
+          "Walker J. Turner",
+          "Brian Zimmer",
+          "Xi Chen",
+          "Sudhir Shrikantha Kudva",
+          "Sanquan Song",
+          "Stephen G. Tell",
+          "Nikola M. Nedovic",
+          "Wenxu Zhao",
+          "Sunil R. Sudhakaran",
+          "C. Thomas Gray",
+          "W.J. Dally"
+        ],
+        "venue": "IEEE Journal of Solid-State Circuits, pp. 43-54",
+        "year": 2018,
+        "doi": "10.1109/JSSC.2018.2875092",
+        "where": "abstract"
+      }
+    },
+    {
+      "boundary": "package die-to-die (XSR / short-reach SerDes)",
+      "what": "112.0 Gb/s PAM-4, 7nm FinFET; scope: transceiver",
+      "energy_pj_per_bit": 1.24,
+      "reach": {
+        "length_mm": 20.0,
+        "bound": "eq",
+        "quote": "The transceiver achieves 1e-12 bit error rate (BER) over 30-mm channel at 106.25 Gb/s and over 20-mm channel at 112 Gb/s.",
+        "where": "abstract (OpenAlex record of the DOI, read 2026-12-20)"
+      },
+      "source": {
+        "kind": "paper",
+        "id": "poon2022_jssc",
+        "title": "A 1.24-pJ/b 112-Gb/s (870 Gb/s/mm) Transceiver for In-Package Links in 7-nm FinFET",
+        "authors": [
+          "Chi Fung Poon",
+          "Wenfeng Zhang",
+          "Junho Cho",
+          "Shaojun Ma",
+          "Yipeng Wang",
+          "Ying S. Cao",
+          "Asma Laraba",
+          "Eugene Ho",
+          "Winson Lin",
+          "Daniel Wu",
+          "Kee Hian Tan",
+          "Parag Upadhyaya",
+          "Yohan Frans"
+        ],
+        "venue": "IEEE Journal of Solid-State Circuits, vol. 57, pp. 1199-1210",
+        "year": 2022,
+        "doi": "10.1109/JSSC.2022.3141802",
+        "where": "abstract"
+      }
+    },
+    {
+      "boundary": "package die-to-die (XSR / short-reach SerDes)",
+      "what": "112.0 Gb/s PAM-4, 28nm CMOS, 8.5 dB loss (eq, at nyquist); scope: transceiver",
+      "energy_pj_per_bit": 2.16,
+      "reach": {
+        "length_mm": null,
+        "quote": null,
+        "reason": "The title and abstract state a channel loss or class but no physical length."
+      },
+      "source": {
+        "kind": "paper",
+        "id": "lin2025_jssc",
+        "title": "A 2.16-pJ/b 112-Gb/s PAM-4 Transceiver With Time-Interleaved 2-b/3-b ADCs and Unbalanced Baud-Rate CDR for XSR Applications in 28-nm CMOS",
+        "authors": [
+          "Yen-Po Lin",
+          "Pen-Jui Peng",
+          "Chun-Chang Lu",
+          "Po-Ting Shen",
+          "Yun-Cheng Jao",
+          "Ping-Hsuan Hsieh"
+        ],
+        "venue": "IEEE Journal of Solid-State Circuits",
+        "year": 2025,
+        "doi": "10.1109/JSSC.2025.3562885",
+        "where": "abstract"
+      }
+    },
+    {
+      "boundary": "copper SerDes (own SPICE)",
+      "what": "8 Gb/s NRZ transistor-level link, optimum of repro/serdes_spice_opt.py, RC stand-in channel -9.4 dB at Nyquist; FreePDK45 ss, 0.99 V, 125 C",
+      "energy_pj_per_bit": 0.6716,
+      "reach": {
+        "reach_m": null,
+        "quote": null,
+        "reason": "The channel is '8-section lumped RC ladder stand-in (95 ohm, 1.1 pF per side), not a measured channel': an RC ladder set by its loss, with no physical length."
+      },
+      "source": {
+        "kind": "own_spice",
+        "file": "data/serdes/spice_opt_result.json",
+        "key": "best.energy_pj_per_bit",
+        "corner": "SS_0.99V_125C",
+        "sha256": "f3e7826f30e4d73db1ef60135996a7f4886a51f555a4d4b038f9c78b1fad1137",
+        "setup": "ngspice-47, see repro/serdes_spice_opt.py docstring"
+      }
+    },
+    {
+      "boundary": "copper SerDes, short reach",
+      "what": "56.0 Gb/s NRZ, 16nm FinFET, 11.0 dB loss (eq, at 28 GHz (Nyquist of 56 Gb/s NRZ)); scope: transceiver (title power)",
+      "energy_pj_per_bit": 2.25,
+      "reach": {
+        "reach_m": null,
+        "quote": null,
+        "reason": "The title and abstract state a channel loss or class but no physical length."
+      },
+      "source": {
+        "kind": "paper",
+        "id": "erett2018_isscc",
+        "title": "A 126mW 56Gb/s NRZ wireline transceiver for synchronous short-reach applications in 16nm FinFET",
+        "authors": [
+          "Marc Erett",
+          "Declan Carey",
+          "James Hudner",
+          "Ronan Casey",
+          "Kevin Geary",
+          "Pedro Wilson de Abreu Farias Neto",
+          "Mayank Raj",
+          "Scott McLeod",
+          "Hongtao Zhang",
+          "Arianne Bantug Roldan",
+          "Hongyuan Zhao",
+          "Ping-Chuan Chiang",
+          "Haibing Zhao",
+          "KeeHian Tan",
+          "Yohan Frans",
+          "Ken Chang"
+        ],
+        "venue": "IEEE International Solid-State Circuits Conference (ISSCC)",
+        "year": 2018,
+        "doi": "10.1109/ISSCC.2018.8310290",
+        "where": "title (power, rate, modulation, node); abstract (channel loss)"
+      }
+    },
+    {
+      "boundary": "copper SerDes, medium reach",
+      "what": "42.0 Gb/s PAM-4, 16nm FinFET, 26.0 dB loss (eq, at not stated); scope: transceiver; pJ/b = 0.055 pJ/b/dB x 26 dB",
+      "energy_pj_per_bit": 1.43,
+      "reach": {
+        "reach_m": null,
+        "quote": null,
+        "reason": "The title and abstract state a channel loss or class but no physical length."
+      },
+      "source": {
+        "kind": "paper",
+        "id": "javadi2025_cicc",
+        "title": "A 0.055pJ/bit/dB 42Gb/s PAM-4 Wireline Transceiver with Consecutive Symbol to Center (CSC) Encoding and Classification for 26dB Loss in 16nm FinFET",
+        "authors": [
+          "Ramin Javadi",
+          "Tejasvi Anand"
+        ],
+        "venue": "IEEE Custom Integrated Circuits Conference (CICC)",
+        "year": 2025,
+        "doi": "10.1109/CICC63670.2025.10982737",
+        "where": "title"
+      }
+    },
+    {
+      "boundary": "copper SerDes, medium reach",
+      "what": "112.0 Gb/s PAM-4, 28nm CMOS, 20.8 dB loss (eq, at not stated); scope: transceiver",
+      "energy_pj_per_bit": 2.29,
+      "reach": {
+        "reach_m": null,
+        "quote": null,
+        "reason": "The title and abstract state a channel loss or class but no physical length."
+      },
+      "source": {
+        "kind": "paper",
+        "id": "ye2022_jssc",
+        "title": "A 2.29-pJ/b 112-Gb/s Wireline Transceiver With RX Four-Tap FFE for Medium-Reach Applications in 28-nm CMOS",
+        "authors": [
+          "Bingyi Ye",
+          "Kai Sheng",
+          "Weixin Gai",
+          "Haowei Niu",
+          "Boyang Zhang",
+          "Yandong He",
+          "Song Jia",
+          "Congcong Chen",
+          "Jiaqi Yu"
+        ],
+        "venue": "IEEE Journal of Solid-State Circuits, pp. 19-29",
+        "year": 2022,
+        "doi": "10.1109/JSSC.2022.3223052",
+        "where": "abstract"
+      }
+    },
+    {
+      "boundary": "copper SerDes, medium reach",
+      "what": "112.0 Gb/s PAM-4, 28nm CMOS, 31.0 dB loss (eq, at nyquist); scope: transceiver, single-ended per pin",
+      "energy_pj_per_bit": 2.77,
+      "reach": {
+        "reach_m": null,
+        "quote": null,
+        "reason": "The title and abstract state a channel loss or class but no physical length."
+      },
+      "source": {
+        "kind": "paper",
+        "id": "zhong2024_jssc",
+        "title": "A 2 x 112 Gb/s/pin Single-Ended Crosstalk Cancellation Transceiver With 31-dB Loss Compensation in 28-nm CMOS",
+        "authors": [
+          "Liping Zhong",
+          "Hongzhi Wu",
+          "Yangyi Zhang",
+          "Xuxu Cheng",
+          "Wu Weitao",
+          "Catherine K. Wang",
+          "Xiongshi Luo",
+          "Taiyang Fan",
+          "Dongfan Xu",
+          "Zhenghao Li",
+          "Quan Pan"
+        ],
+        "venue": "IEEE Journal of Solid-State Circuits, pp. 2632-2644",
+        "year": 2024,
+        "doi": "10.1109/JSSC.2024.3499376",
+        "where": "abstract"
+      }
+    },
+    {
+      "boundary": "copper SerDes, long reach",
+      "what": "224.0 Gb/s PAM-4, 3nm FinFET, 40.0 dB loss (eq, at not stated); scope: analog only (excludes DSP), per the abstract's 'analog energy efficiency'",
+      "energy_pj_per_bit": 3.0,
+      "reach": {
+        "reach_m": null,
+        "quote": null,
+        "reason": "The title and abstract state a channel loss or class but no physical length."
+      },
+      "source": {
+        "kind": "paper",
+        "id": "pfaff2024_jssc",
+        "title": "A 224 Gb/s 3 pJ/bit 40 dB Insertion Loss Transceiver in 3-nm FinFET CMOS",
+        "authors": [
+          "Dirk Pfaff",
+          "Muhammad Nummer",
+          "Noman Hai",
+          "Jingjing Xia",
+          "Kai Ge Yang",
+          "Mohammad-Mahdi Mohsenpour",
+          "Choon-Haw C. H. Leong",
+          "Marc-Andre LaCroix",
+          "Babak Zamanlooy",
+          "Tom Eeckelaert",
+          "Dmitry A. Petrov",
+          "Mostafa A. N. Haroun",
+          "Carson R. Dick",
+          "Alif Zaman",
+          "Haitao Mei",
+          "Tahseen Shakir",
+          "Carlos Carvalho",
+          "Howard Huang",
+          "Pratibha Kumari",
+          "Ralph D. Mason",
+          "Fahmida Pervin Brishty",
+          "Ifrah Jaffri",
+          "D.A. Yokoyama-Martin"
+        ],
+        "venue": "IEEE Journal of Solid-State Circuits, pp. 9-22",
+        "year": 2024,
+        "doi": "10.1109/JSSC.2024.3466092",
+        "where": "abstract"
+      }
+    },
+    {
+      "boundary": "copper SerDes, long reach",
+      "what": "25.0 Gb/s NRZ, 16nm FinFET, 47.0 dB loss (eq, at not stated); scope: transceiver",
+      "energy_pj_per_bit": 3.2,
+      "reach": {
+        "reach_m": null,
+        "quote": null,
+        "reason": "The title and abstract state a channel loss or class but no physical length."
+      },
+      "source": {
+        "kind": "paper",
+        "id": "javadi2025_vlsi",
+        "title": "A 3.2pJ/b 0.068pJ/b/dB 25Gb/s NRZ Wireline Transceiver with 3-Tap FFE and Random Forest Classification for Compensating 47dB Loss in 16nm FinFET",
+        "authors": [
+          "Ramin Javadi",
+          "Xiaohui Lin",
+          "Tejasvi Anand"
+        ],
+        "venue": "IEEE Symposium on VLSI Technology and Circuits",
+        "year": 2025,
+        "doi": "10.23919/VLSITechnologyandCir65189.2025.11075116",
+        "where": "title and abstract"
+      }
+    },
+    {
+      "boundary": "copper SerDes, long reach",
+      "what": "112.0 Gb/s PAM-4, 7nm FinFET, 38.0 dB loss (eq, at not stated); scope: transceiver, DSP-based (title power)",
+      "energy_pj_per_bit": 4.107142857142857,
+      "reach": {
+        "reach_m": null,
+        "quote": null,
+        "reason": "The title and abstract state a channel loss or class but no physical length."
+      },
+      "source": {
+        "kind": "paper",
+        "id": "ali2020_isscc",
+        "title": "A 460mW 112Gb/s DSP-Based Transceiver with 38dB Loss Compensation for Next-Generation Data Centers in 7nm FinFET Technology",
+        "authors": [
+          "Tamer Ali",
+          "E-Hung Chen",
+          "Henry Park",
+          "Ramy Yousry",
+          "Yu-Ming Ying",
+          "Mohammed M. Abdul-Latif",
+          "Miguel Gandara",
+          "Chun-Cheng Liu",
+          "Po-Shuan Weng",
+          "Huan-Sheng Chen",
+          "Mohammad Elbadry",
+          "Qaiser Nehal",
+          "Kun-Hung Tsai",
+          "Tan Kevin",
+          "Yi-Chieh Huang",
+          "Chung-Hsien Tsai",
+          "Yu-Yun Chang",
+          "Yuan-Hao Tung"
+        ],
+        "venue": "IEEE International Solid-State Circuits Conference (ISSCC), paper 6.2",
+        "year": 2020,
+        "doi": "10.1109/ISSCC19947.2020.9062925",
+        "where": "title (power, rate, loss, node); abstract (PAM-4 lanes)"
+      }
+    },
+    {
+      "boundary": "copper SerDes, long reach",
+      "what": "56.0 Gb/s PAM-4, 7nm FinFET, 42.5 dB loss (eq, at not stated); scope: transceiver, ADC/DAC-DSP based ('consumes less than 250mW at 56Gb/s'); upper bound",
+      "energy_pj_per_bit": 4.464285714285714,
+      "reach": {
+        "reach_m": null,
+        "quote": null,
+        "reason": "The title and abstract state a channel loss or class but no physical length."
+      },
+      "source": {
+        "kind": "paper",
+        "id": "pisati2019_isscc",
+        "title": "A Sub-250mW 1-to-56Gb/s Continuous-Range PAM-4 42.5dB IL ADC/DAC-Based Transceiver in 7nm FinFET",
+        "authors": [
+          "Matteo Pisati",
+          "Fernando De Bernardinis",
+          "Paolo Pascale",
+          "Claudio Nani",
+          "Marco Sosio",
+          "Enrico Pozzati",
+          "Nicola Ghittori",
+          "Federico Magni",
+          "Marco Garampazzi",
+          "Giacomino Bollati",
+          "Antonio Milani",
+          "Alberto Minuti",
+          "Fabio Giunco",
+          "Paola Uggetti",
+          "Ivan Fabiano",
+          "Nicola Codega",
+          "Alessandro Bosi",
+          "Nicola Carta",
+          "Demetrio Pellicone",
+          "Giorgio Spelgatti",
+          "Massimo Cutrupi",
+          "Andrea Rossini",
+          "Roberto G. Massolini",
+          "Giovanni Cesura",
+          "Ivan Bietti"
+        ],
+        "venue": "IEEE International Solid-State Circuits Conference (ISSCC), paper 6.3, pp. 116-118",
+        "year": 2019,
+        "doi": "10.1109/ISSCC.2019.8662428",
+        "where": "title and abstract"
+      }
+    },
+    {
+      "boundary": "copper SerDes, long reach",
+      "what": "112.5 Gb/s PAM-4, 5nm FinFET, 50.0 dB loss (gt, at not stated); scope: transceiver, ADC/DAC-DSP based",
+      "energy_pj_per_bit": 4.5,
+      "reach": {
+        "reach_m": null,
+        "quote": null,
+        "reason": "The title and abstract state a channel loss or class but no physical length."
+      },
+      "source": {
+        "kind": "paper",
+        "id": "guo2022_isscc",
+        "title": "A 112.5Gb/s ADC-DSP-Based PAM-4 Long-Reach Transceiver with >50dB Channel Loss in 5nm FinFET",
+        "authors": [
+          "Z. Guo",
+          "A. Mostafa",
+          "Amr Elshazly",
+          "B. Chen",
+          "B. Wang",
+          "Changzhong Han",
+          "C. Wang",
+          "D. Zhou",
+          "D. Visani",
+          "E. Hsiao",
+          "F. Chu",
+          "Fei Lu",
+          "G. Cui",
+          "H. Zhang",
+          "H. Wang",
+          "H. Zhao",
+          "J. Lin",
+          "J. Gu",
+          "L. Luo",
+          "L. Jiang",
+          "M. Singh",
+          "Manisha Gambhir",
+          "M. Hasan",
+          "M. Wu",
+          "M. J. Yoo",
+          "P. Liu",
+          "S. Kollu",
+          "Tone Ye",
+          "X. Zhao",
+          "Xiaochen Yang",
+          "X. Han",
+          "Yuexun Huang",
+          "Yehui Sun",
+          "Z. Yu",
+          "Z. H. Jiang",
+          "Z. Adal",
+          "Zaolin Yan"
+        ],
+        "venue": "IEEE International Solid-State Circuits Conference (ISSCC), pp. 116-118",
+        "year": 2022,
+        "doi": "10.1109/ISSCC42614.2022.9731650",
+        "where": "title and abstract"
+      }
+    },
+    {
+      "boundary": "copper SerDes, long reach",
+      "what": "112.0 Gb/s PAM-4, 7nm CMOS, 45.0 dB loss (eq, at not stated); scope: transceiver, ADC-DSP based; upper bound",
+      "energy_pj_per_bit": 6.0,
+      "reach": {
+        "reach_m": null,
+        "quote": null,
+        "reason": "The title and abstract state a channel loss or class but no physical length."
+      },
+      "source": {
+        "kind": "paper",
+        "id": "lacroix2021_isscc",
+        "title": "A 116Gb/s DSP-Based Wireline Transceiver in 7nm CMOS Achieving 6pJ/b at 45dB Loss in PAM-4/Duo-PAM-4 and 52dB in PAM-2",
+        "authors": [
+          "Marc-Andre LaCroix",
+          "Euhan Chong",
+          "Weilun Shen",
+          "Ehud Nir",
+          "F. A. S. Musa",
+          "Haitao Mei",
+          "Mohammad-Mahdi Mohsenpour",
+          "Semyon Lebedev",
+          "Babak Zamanlooy",
+          "Carlos Carvalho",
+          "Qian Xin",
+          "Dmitry A. Petrov",
+          "Henry Wong",
+          "H. Ho",
+          "Yang Xu",
+          "Sina Naderi Shahi",
+          "Peter Krotnev",
+          "Chris Feist",
+          "Howard Huang",
+          "Davide Tonietto"
+        ],
+        "venue": "IEEE International Solid-State Circuits Conference (ISSCC), paper 8.4, pp. 132-134",
+        "year": 2021,
+        "doi": "10.1109/ISSCC42613.2021.9366030",
+        "where": "title and abstract"
+      }
+    },
+    {
+      "boundary": "copper SerDes, long reach",
+      "what": "56.0 Gb/s multicarrier, 22nm FinFET, 40.8 dB loss (eq, at 14 GHz); scope: transceiver, DAC/ADC-DSP based",
+      "energy_pj_per_bit": 7.82,
+      "reach": {
+        "reach_m": null,
+        "quote": null,
+        "reason": "The title and abstract state a channel loss or class but no physical length."
+      },
+      "source": {
+        "kind": "paper",
+        "id": "kaile2025_lssc",
+        "title": "A 56-Gb/s DAC/ADC-Based Multicarrier Transceiver With TX Polar DSP and RX MIMO-DSP for >40-dB Loss Channel",
+        "authors": [
+          "Srujan Kumar Kaile",
+          "Julian Camilo Gomez Diaz",
+          "Yuanming Zhu",
+          "Il-Min Yi",
+          "Tong Liu",
+          "Sebastian Hoyos",
+          "Samuel M. Palermo"
+        ],
+        "venue": "IEEE Solid-State Circuits Letters, vol. 8, pp. 125-128",
+        "year": 2025,
+        "doi": "10.1109/LSSC.2025.3562615",
+        "where": "abstract"
+      }
+    },
+    {
+      "boundary": "copper SerDes, reach not stated",
+      "what": "112.0 Gb/s modulation not stated, 5nm FinFET; scope: per lane including analog and DSP",
+      "energy_pj_per_bit": 5.6,
+      "reach": {
+        "reach_m": null,
+        "quote": null,
+        "reason": "The title and abstract state a channel loss or class but no physical length."
+      },
+      "source": {
+        "kind": "paper",
+        "id": "varzaghani2022_vlsi",
+        "title": "A 1-to-112Gb/s DSP-Based Wireline Transceiver with a Flexible Clocking Scheme in 5nm FinFET",
+        "authors": [
+          "Aida Varzaghani",
+          "Bardia Bozorgzadeh",
+          "Jack Lam",
+          "Ankush Goel",
+          "Xiaobin Yuan",
+          "Mohamed Elzeftawi",
+          "Mehran Izad",
+          "Sudipta Sarkar",
+          "Alberto Baldisserotto",
+          "Seong-Ryong Ryu",
+          "Steven Mikes",
+          "Jeongho Hwang",
+          "Varun Joshi",
+          "Shahrzad Naraghi",
+          "Darshan Kadia",
+          "Mohammad Ranjbar",
+          "Paul Lee",
+          "Dimitrios N. Loizos",
+          "Sotirios Zogopoulos",
+          "Shwetabh Verma",
+          "Stefanos Sidiropoulos"
+        ],
+        "venue": "IEEE Symposium on VLSI Technology and Circuits, pp. 26-27",
+        "year": 2022,
+        "doi": "10.1109/VLSITechnologyandCir46769.2022.9830304",
+        "where": "abstract"
+      }
+    },
+    {
+      "boundary": "optics (monolithic SiPh, microring)",
+      "what": "50.0 Gb/s modulation not stated, 45nm SOI CMOS; scope: transceiver (driver, TIA, MRM, MRF, PD on one chip); laser not stated",
+      "energy_pj_per_bit": 3.5,
+      "reach": {
+        "reach_m": null,
+        "quote": null,
+        "reason": "The title and abstract state a channel loss or class but no physical length."
+      },
+      "source": {
+        "kind": "paper",
+        "id": "qi2025_jssc",
+        "title": "A Monolithically Integrated DWDM Si-Photonics Transceiver for Chiplet Optical I/O",
+        "authors": [
+          "Nan Qi",
+          "Qianli Ma",
+          "Ang Li",
+          "Minye Zhu",
+          "Ruoyu Wu",
+          "Yongliang Xiong",
+          "Yingjie Ma",
+          "Haoran Yin",
+          "Han Liu",
+          "Menghan Yang",
+          "Daofa Wang",
+          "Peng Wang",
+          "Yang Qu",
+          "Yujun Xie",
+          "Guike Li",
+          "Liyuan Liu",
+          "Ming Li"
+        ],
+        "venue": "IEEE Journal of Solid-State Circuits, pp. 3613-3625",
+        "year": 2025,
+        "doi": "10.1109/JSSC.2025.3585584",
+        "where": "abstract"
+      }
+    },
+    {
+      "boundary": "optics (monolithic SiPh, MZM)",
+      "what": "128.0 Gb/s PAM-4, 45nm CMOS-SOI; scope: transceiver total; laser not stated",
+      "energy_pj_per_bit": 3.07,
+      "reach": {
+        "reach_m": null,
+        "quote": null,
+        "reason": "The title and abstract state a channel loss or class but no physical length."
+      },
+      "source": {
+        "kind": "paper",
+        "id": "li2025_oe",
+        "title": "Monolithically integrated 4 x 128 Gb/s, 3.07 pJ/bit silicon photonic transceiver for co-packaged optics",
+        "authors": [
+          "Ang Li",
+          "Yujun Xie",
+          "Han Liu",
+          "Minye Zhu",
+          "Yongliang Xiong",
+          "Chenyang Zhong",
+          "Peng Wang",
+          "Yang Qu",
+          "Ruoyu Wu",
+          "Guangming Zhao",
+          "Gong-Chu Li",
+          "Yu Liu",
+          "Nan Qi",
+          "Ming Li"
+        ],
+        "venue": "Optics Express, p. 46726",
+        "year": 2025,
+        "doi": "10.1364/OE.577010",
+        "where": "title and abstract"
+      }
+    },
+    {
+      "boundary": "optics (monolithic SiPh, MZM)",
+      "what": "112.0 Gb/s PAM-4, 45nm SOI CMOS; scope: transceiver (OTX 2.36 + ORX 1.15 pJ/bit); laser not stated",
+      "energy_pj_per_bit": 3.51,
+      "reach": {
+        "reach_m": null,
+        "quote": null,
+        "reason": "The title and abstract state a channel loss or class but no physical length."
+      },
+      "source": {
+        "kind": "paper",
+        "id": "liu2025_vlsi",
+        "title": "A 4 x 112-Gb/s, 3.51-pJ/Bit Monolithically Integrated Silicon-Photonic Transceiver for High-Density Co-Packaged Optics",
+        "authors": [
+          "Han Liu",
+          "Nan Qi",
+          "Ang Li",
+          "Minye Zhu",
+          "Yongliang Xiong",
+          "Ruoyu Wu",
+          "Yujun Xie",
+          "Yang Qu",
+          "Chenyang Zhong",
+          "Guike Li",
+          "Ming Li",
+          "Liyuan Liu"
+        ],
+        "venue": "IEEE Symposium on VLSI Technology and Circuits",
+        "year": 2025,
+        "doi": "10.23919/VLSITechnologyandCir65189.2025.11074902",
+        "where": "title and abstract"
+      }
+    },
+    {
+      "boundary": "optics (co-packaged VCSEL)",
+      "what": "50.0 Gb/s NRZ, node not stated; scope: co-packaged optical link (title); RX alone 1.5 pJ/b",
+      "energy_pj_per_bit": 2.9,
+      "reach": {
+        "reach_m": null,
+        "quote": null,
+        "reason": "The title and abstract state a channel loss or class but no physical length."
+      },
+      "source": {
+        "kind": "paper",
+        "id": "krishnamurthy2025_jssc",
+        "title": "A 4 x 50 Gb/s 2.9-pJ/b NRZ VCSEL-Based Co-Packaged Optical Link With Fiber Termination",
+        "authors": [
+          "Sashank Krishnamurthy",
+          "Susnata Mondal",
+          "Junyi Qiu",
+          "Joseph T. Kennedy",
+          "Soumya Bose",
+          "Tolga Acikalin",
+          "Shuhei Yamada",
+          "James E. Jaussi",
+          "Mozhgan Mansuri"
+        ],
+        "venue": "IEEE Journal of Solid-State Circuits, pp. 2086-2101",
+        "year": 2025,
+        "doi": "10.1109/JSSC.2025.3600662",
+        "where": "title and abstract"
+      }
+    }
+  ]
+}

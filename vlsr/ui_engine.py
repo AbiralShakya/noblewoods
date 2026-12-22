@@ -275,6 +275,7 @@ def clear_hardware_presets_cache() -> None:
     with _PRESETS_LOCK:
         _PRESETS_CACHE["signature"] = None
         _PRESETS_CACHE["rows"] = None
+        _CHIPS_CACHE.update(signature=None, rows=None)
 
 
 def _load_hardware_presets(paths: Sequence[Path]) -> List[Dict[str, Any]]:
@@ -289,8 +290,111 @@ def _load_hardware_presets(paths: Sequence[Path]) -> List[Dict[str, Any]]:
     return rows
 
 
+# Our reference chips: one-page chip specs (examples/chips/<name>.yaml, compiled by vlsr.chipspec) that a configuration
+# names as ``hardware: {extends: chip:<name>}``. They carry the characterized 45 / 7 nm settings (multi-row weight load,
+# pipelined folds, their own vector banks) that the fabric_* templates leave at one row per cycle and one bank.
+CHIP_PREFIX = "chip:"
+CHIP_WORKLOAD_KEYS = ("model", "phase", "batch", "context")
+CHIP_SPECS: Tuple[Dict[str, str], ...] = (
+    {"spec": "nw45_vlsr", "name": "nw45_vlsr (45 nm)", "short": "nw45_vlsr",
+     "summary": "The 45 nm VLSR reference chip: 32-row weight load, 8 vector banks per array, two HBM4 stacks."},
+    {"spec": "nw45_final", "name": "nw45_final (45 nm)", "short": "nw45_final",
+     "summary": "The 45 nm design nw45_vlsr starts from: 16-row weight load, pipelined folds, two HBM4 stacks."},
+    {"spec": "nw7_vlsr", "name": "nw7_vlsr (7 nm, predictive)", "short": "nw7_vlsr",
+     "summary": "The VLSR reference chip on the predictive 7 nm library, two HBM4 stacks."},
+)
+# Fast mode for a chip spec: every die held at one junction temperature, no HotSpot solve (as
+# examples/chips/nw45_final_fast.yaml states it). The packaging bases state no W/mm² limit, so the density screen the
+# fabrics use cannot price them.
+FAST_CHIP_THERMAL = {"mode": "fixed", "junction_c": 25}
+_CHIPS_CACHE: Dict[str, Any] = {"signature": None, "rows": None}
+
+
+def is_chip(config: Mapping[str, Any]) -> bool:
+    hw = config.get("hardware")
+    extends = hw.get("extends") if isinstance(hw, Mapping) else hw
+    return isinstance(extends, str) and extends.startswith(CHIP_PREFIX)
+
+
+def _chip_name(config: Mapping[str, Any]) -> str:
+    hw = config["hardware"]
+    return (hw["extends"] if isinstance(hw, Mapping) else hw)[len(CHIP_PREFIX):]
+
+
+def chip_spec_path(name: str) -> Path:
+    path = resource_path("examples", "chips", f"{name}.yaml")
+    if name not in {c["spec"] for c in CHIP_SPECS} or not path.is_file():
+        raise ConfigError(f"hardware.extends: no chip spec named {name!r}")
+    return path
+
+
+def _fast_chip_spec(path: Path) -> Dict[str, Any]:
+    from vlsr.chipspec import load_spec
+
+    spec = load_spec(str(path))
+    return spec if (spec.get("thermal") or {}).get("mode") == "fixed" else {**spec, "thermal": dict(FAST_CHIP_THERMAL)}
+
+
+def _chip_problem(path: Path) -> Optional[str]:
+    """Why this installation's engine cannot evaluate a chip spec in fast mode, or None when it can."""
+    import inspect
+
+    try:
+        from vlsr.chipspec import compile_chip, runner
+        from vlsr.spec import ThermalSpec
+
+        if not hasattr(ThermalSpec, "fixed_junction_c") or "keep_result" not in inspect.signature(
+                runner.evaluate).parameters:
+            return "this engine has no fixed-junction mode for chip specs"
+        compile_chip(_fast_chip_spec(path))
+    except Exception as error:  # an older or partial engine: list the chip as unavailable, never break the presets
+        return f"this engine cannot compile the chip spec ({type(error).__name__}: {error})"[:300]
+    return None
+
+
+def chip_presets() -> List[Dict[str, Any]]:
+    """The installed reference chips as preset rows (category ``fabric``: our own designs), cached by file state."""
+    paths = {c["spec"]: resource_path("examples", "chips", f"{c['spec']}.yaml") for c in CHIP_SPECS}
+    signature = _presets_signature(list(paths.values()))
+    with _PRESETS_LOCK:
+        if _CHIPS_CACHE["signature"] == signature and _CHIPS_CACHE["rows"] is not None:
+            return copy.deepcopy(_CHIPS_CACHE["rows"])
+    rows = []
+    for chip in CHIP_SPECS:
+        path = paths[chip["spec"]]
+        if not path.is_file():
+            continue
+        problem = _chip_problem(path)
+        rows.append({"id": CHIP_PREFIX + chip["spec"], "name": chip["name"], "short": chip["short"],
+                     "category": "fabric", "kind": "chip", "summary": chip["summary"], "installed_chips": 1,
+                     "default_tp": 1, "default_pp": 1, "supported_formats": [], "llm_ready": problem is None,
+                     "compatibility_note": f"Unavailable: {problem}" if problem else None})
+    with _PRESETS_LOCK:
+        _CHIPS_CACHE.update(signature=signature, rows=rows)
+    return copy.deepcopy(rows)
+
+
+def all_presets() -> List[Dict[str, Any]]:
+    """The reference chips, then every preset under ``presets/hw``."""
+    return chip_presets() + hardware_presets()
+
+
 def preset_ids() -> set:
-    return {p["id"] for p in hardware_presets()}
+    return {p["id"] for p in all_presets()}
+
+
+def _check_chip_config(cfg: Mapping[str, Any]) -> None:
+    """A chip spec runs as the one chip it states: refuse the settings it would otherwise silently ignore."""
+    chip_spec_path(_chip_name(cfg))
+    hw = cfg["hardware"]
+    extra = [f"hardware.{k}" for k in hw if k != "extends"] if isinstance(hw, Mapping) else []
+    workload = cfg["workload"]
+    extra += [f"workload.{k}" for k in workload if k not in (*CHIP_WORKLOAD_KEYS, "parallelism")]
+    extra += [f"workload.parallelism.{k}" for k, v in (workload.get("parallelism") or {}).items() if v not in (None, 1)]
+    extra += [k for k in cfg if k not in ("hardware", "workload") and cfg[k]]
+    if extra:
+        raise ConfigError(f"{extra[0]}: not a setting of a reference chip, which runs as the single chip its spec "
+                          f"states (examples/chips/{_chip_name(cfg)}.yaml); change the model, phase, batch or context")
 
 
 # ----------------------------------------------------------------------------------------------------------------
@@ -371,6 +475,11 @@ def set_path(data: Dict[str, Any], path: str, value) -> Dict[str, Any]:
 
 def with_value(config: Mapping[str, Any], path: str, value) -> Dict[str, Any]:
     out = copy.deepcopy(dict(config))
+    if path == "hardware.extends" and str(value).startswith(CHIP_PREFIX):
+        # A reference chip takes its hardware, options, precision and chip count from its spec.
+        workload = out.get("workload") or {}
+        return {"hardware": {"extends": value},
+                "workload": {k: v for k, v in workload.items() if k in CHIP_WORKLOAD_KEYS}}
     if path == "hardware.extends" and isinstance(out.get("hardware"), dict):
         hw = out["hardware"]
         out["hardware"] = {**hw, "extends": value}
@@ -460,6 +569,9 @@ def evaluation_config(resolved: Mapping[str, Any], *, hosted: bool, local_dir: O
                 break
         else:
             raise ConfigError(f"workload.model: no local model or workload named {name!r}")
+    if is_chip(cfg):
+        _check_chip_config(cfg)
+        return cfg
     hw = cfg.get("hardware")
     extends = hw.get("extends") if isinstance(hw, dict) else hw
     if isinstance(extends, str) and extends.startswith("local:"):
@@ -526,15 +638,30 @@ def _set_thermal_mode(mode: str) -> None:
     backends.DEFAULT_THERMAL_MODEL = None if mode == "fast" else _ORIGINAL_THERMAL
 
 
+def _run_chip(cfg: Mapping[str, Any], thermal_mode: str, root: str) -> Dict[str, Any]:
+    """The full evaluator result of a reference chip at one point."""
+    from vlsr.chipspec import compile_chip, load_spec, runner
+
+    path = chip_spec_path(_chip_name(cfg))
+    compiled = compile_chip(_fast_chip_spec(path) if thermal_mode == "fast" else load_spec(str(path)))
+    workload = cfg["workload"]
+    row = runner.evaluate(compiled, str(Path(root) / workload["model"]), int(workload["batch"]),
+                          int(workload["context"]), workload["phase"], keep_result=True)
+    if not row.get("feasible") or not row.get("result"):
+        raise ValueError(row.get("error") or "the evaluator refused this point")
+    return row["result"]
+
+
 def run_point(cfg: Mapping[str, Any], thermal_mode: str, root: str, *, memory_table: bool = False,
               floorplan: bool = False) -> Dict[str, Any]:
     """Evaluate one configuration and return a compact, JSON-ready summary. Runs inside a worker process."""
     import warnings
 
-    from vlsr.design import evaluate_config
+    from vlsr.design import _PrivateDesignMapping, evaluate_config
 
     _set_thermal_mode(thermal_mode)
-    cfg = copy.deepcopy(dict(cfg))
+    # This copy is never shared, so memory pricing need not re-check it for caller edits on every lookup.
+    cfg = _PrivateDesignMapping(copy.deepcopy(dict(cfg)))
     if thermal_mode == "fast":
         options = cfg.setdefault("options", {}) if isinstance(cfg.get("options", {}), dict) else cfg["options"]
         if isinstance(options, dict):
@@ -543,12 +670,17 @@ def run_point(cfg: Mapping[str, Any], thermal_mode: str, root: str, *, memory_ta
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         try:
-            result = evaluate_config(cfg, config_dir=Path(root))
+            result = (_run_chip(cfg, thermal_mode, root) if is_chip(cfg)
+                      else evaluate_config(cfg, config_dir=Path(root)))
         except Exception as error:  # a refused or infeasible design is an answer, not a crash
             return {"ok": True, "feasible": False, "error_type": type(error).__name__,
                     "refusal_reason": str(error)[:2000], "elapsed_ms": _ms(started)}
     summary = summarize(result)
     summary["elapsed_ms"] = _ms(started)
+    if is_chip(cfg) and thermal_mode == "fast":
+        # The junction was held at a stated temperature, not solved: report no peak and no temperature map.
+        summary["thermal"].update(fixed_junction_c=float(FAST_CHIP_THERMAL["junction_c"]), peak_temp_c=None,
+                                  block_temperature_c={}, layer_temperatures_c=[])
     if memory_table:
         summary["memory_table"] = _memory_table(cfg, root)
     if floorplan:
@@ -569,6 +701,27 @@ def _num(value) -> Optional[float]:
     except (TypeError, ValueError):
         return None
     return out if math.isfinite(out) else None
+
+
+def _system_power(result: Mapping[str, Any], res: Mapping[str, Any]) -> Tuple[Optional[float], Optional[int]]:
+    """Power of the whole installed system and its chip count.
+
+    ``j_per_token`` covers every installed chip, idle ones included, while ``power_w`` is one active chip's: they
+    describe the same thing only through the system's power (``j_per_token * tokens_per_s``).
+    """
+    detail = res.get("thermal_detail") if isinstance(res.get("thermal_detail"), Mapping) else {}
+    idle = detail.get("installed_idle") if isinstance(detail.get("installed_idle"), Mapping) else {}
+    workload = result.get("workload") if isinstance(result.get("workload"), Mapping) else {}
+    active = _num(res.get("chips"))
+    installed = _num(idle.get("installed_rank_slots")) or _num(workload.get("installed_ranks")) or active
+    power = _num(res.get("system_power_w"))
+    if power is None:
+        jpt, tps, chip = _num(res.get("j_per_token")), _num(res.get("tokens_per_s")), _num(res.get("power_w"))
+        if jpt is not None and tps is not None:
+            power = jpt * tps
+        elif chip is not None and active:
+            power = chip * active + (_num(idle.get("power_w")) or 0.0)
+    return power, int(installed) if installed else None
 
 
 def summarize(result: Mapping[str, Any]) -> Dict[str, Any]:
@@ -614,6 +767,7 @@ def summarize(result: Mapping[str, Any]) -> Dict[str, Any]:
                                         or unchecked_limit.get("missing") or []) if p]
     thermal_reason = thermal.get("reason") or constraint_thermal.get("reason")
     board_limit_w, board_limit_status = _board_limit(constraints)
+    system_power_w, installed_chips = _system_power(result, res)
     return {
         "ok": True,
         "feasible": bool(feasible) if feasible is not None else None,
@@ -623,6 +777,8 @@ def summarize(result: Mapping[str, Any]) -> Dict[str, Any]:
         "tokens_per_s": _num(res.get("tokens_per_s")),
         "j_per_token": _num(res.get("j_per_token")),
         "power_w": _num(res.get("power_w")),
+        "system_power_w": system_power_w,
+        "installed_chips": installed_chips,
         "power_on_die_w": _num(res.get("power_on_die_w")),
         "power_density_w_mm2": _num(res.get("power_density_w_mm2")),
         "step_time_s": _num(res.get("step_time_s")),
@@ -896,13 +1052,28 @@ def _logic_summary(logic: Mapping[str, Any]) -> Dict[str, Any]:
             **{k: _jsonable(matrix.get(k)) for k in LOGIC_KNOBS if k in matrix}}
 
 
+def _chip_memory_tables(cfg: Mapping[str, Any], root: str) -> List[Dict[str, Any]]:
+    """Tabled from the hardware the chip's evaluation builds, with the spec's per-point settings applied."""
+    from vlsr.chipspec import compile_chip
+    from vlsr.chipspec.runner import hardware_spec
+    from vlsr.derivations.memory_table import hardware_table
+
+    workload = cfg["workload"]
+    compiled = compile_chip(_fast_chip_spec(chip_spec_path(_chip_name(cfg))))
+    return [hardware_table(hardware_spec(compiled, str(Path(root) / workload["model"]), int(workload["batch"]),
+                                         int(workload["context"]), workload["phase"]), label=compiled.name)]
+
+
 def _memory_table(cfg: Mapping[str, Any], root: str) -> List[Dict[str, Any]]:
     try:
-        from vlsr.derivations.memory_table import config_tables
-        from vlsr.design import _hardware
+        if is_chip(cfg):
+            tables = _chip_memory_tables(cfg, root)
+        else:
+            from vlsr.derivations.memory_table import config_tables
+            from vlsr.design import _hardware
 
-        hardware = _hardware(copy.deepcopy(cfg["hardware"]), Path(root))
-        tables = config_tables({"hardware": hardware}, label="configuration")
+            hardware = _hardware(copy.deepcopy(cfg["hardware"]), Path(root))
+            tables = config_tables({"hardware": hardware}, label="configuration")
     except Exception as error:
         return [{"tier": "unavailable", "note": f"memory table unavailable: {error}"[:300]}]
     rows = []
@@ -1444,7 +1615,7 @@ class Engine:
 def _tier_label(name: str, summary: Mapping[str, Any]) -> Tuple[str, str]:
     row = (summary.get("memory") or {}).get(name) or {}
     tech = str(row.get("technology") or name)
-    pretty = {"hbm3_12high": "HBM3", "hbm3": "HBM3", "hbm3e": "HBM3e", "hbm4": "HBM4", "sram": "SRAM"}
+    pretty = {"hbm3_12high": "HBM3", "hbm3": "HBM3", "hbm3e": "HBM3e", "hbm4": "HBM4", "hbm4_declared": "HBM4", "sram": "SRAM"}
     t = pretty.get(tech.lower(), tech.upper() if len(tech) <= 6 else tech)
     return t, tech
 
@@ -1509,13 +1680,14 @@ def binding_component(component: str, summary: Mapping[str, Any], config: Mappin
     is_moe = _is_moe(config)
     prefetch = list(PREFETCH_KNOBS) if is_moe else ["options.weight_prefetch"]
     fabric = _is_fabric(config)
+    ours = fabric or is_chip(config)
     logic = [f"hardware.logic.{k}" for k in LOGIC_KNOBS] if fabric else []
     if parts[0] == "compute":
         unit = parts[1] if len(parts) > 1 else "compute"
         op = parts[2] if len(parts) > 2 else None
         if unit in ("mxu",) or "tensor" in unit or "matrix" in unit:
-            label = "Matrix arrays" if fabric else f"Matrix arrays ({unit.replace('_', ' ')})"
-            detail = "45 nm systolic array (MXU) matmul & weight folding" if fabric else f"Matrix compute unit ({unit.replace('_', ' ')})"
+            label = "Matrix arrays" if ours else f"Matrix arrays ({unit.replace('_', ' ')})"
+            detail = "45 nm systolic array (MXU) matmul & weight folding" if fabric else "Systolic array (MXU) matmul & weight folding" if ours else f"Matrix compute unit ({unit.replace('_', ' ')})"
             knobs = (["hardware.logic.array_count", "hardware.logic.fold_pipelining", "hardware.logic.weight_load_mode",
                       "hardware.logic.weight_load_rows_per_cycle", "hardware.logic.split_reduction",
                       "hardware.logic.partial_sum_unit"] if fabric else []) + ["workload.batch",
@@ -1624,7 +1796,8 @@ def headline(summary: Mapping[str, Any], thermal_mode: str) -> Dict[str, Any]:
     area = die_area(summary)
     cost = cost_per_million(summary)
     return {"tokens_per_s": tps, "energy_j_per_token": jpt, "energy_mj_per_token": jpt * 1e3 if jpt else None,
-            "power_w": power, "peak_temp_c": thermal.get("peak_temp_c"), "thermal_status": status,
+            "power_w": power, "system_power_w": summary.get("system_power_w"),
+            "installed_chips": summary.get("installed_chips"), "peak_temp_c": thermal.get("peak_temp_c"), "thermal_status": status,
             "thermal_label": label, "cost_per_million_tokens_usd": cost, "die_area_mm2": area,
             "step_time_ms": summary["step_time_s"] * 1e3 if summary.get("step_time_s") else None,
             "chips": summary.get("chips")}
@@ -1633,6 +1806,9 @@ def headline(summary: Mapping[str, Any], thermal_mode: str) -> Dict[str, Any]:
 def thermal_status(thermal: Mapping[str, Any], summary: Mapping[str, Any], mode: str) -> Tuple[str, str]:
     density, limit = thermal.get("w_per_mm2"), thermal.get("max_w_per_mm2")
     throttle = summary.get("throttle_factor")
+    if thermal.get("fixed_junction_c") is not None:
+        return "fixed_junction", (f"Junction held at {thermal['fixed_junction_c']:g} °C for pricing; "
+                                  "cooling not checked in fast mode")
     if thermal.get("peak_temp_c") is not None:
         return "hotspot_solved", f"HotSpot peak junction {thermal['peak_temp_c']:.1f} °C"
     # A density screen that ran in place of an unavailable HotSpot solve is still a screen.
@@ -1878,7 +2054,10 @@ def _is_fabric(config: Mapping[str, Any]) -> bool:
 
 
 def sweepable_knobs(config: Mapping[str, Any]) -> List[str]:
-    knobs = ["workload.batch", "workload.context", "workload.parallelism.tp"]
+    knobs = ["workload.batch", "workload.context"]
+    if is_chip(config):
+        return knobs
+    knobs.append("workload.parallelism.tp")
     if _is_fabric(config):
         knobs += ["hardware.logic.array_count"] + [f"hardware.logic.{k}" for k in LOGIC_KNOBS]
     if _is_moe(config) or get_path(config, "options.weight_prefetch") is not None:
@@ -1935,6 +2114,8 @@ def perturbations(config: Mapping[str, Any], limit: int = 5) -> List[Tuple[str, 
     out.append(("workload.batch", batch * 2, f"batch {batch}→{batch * 2}"))
     out.append(("workload.context", context * 2 if context < 65536 else context // 2,
                 f"context {context}→{context * 2 if context < 65536 else context // 2}"))
+    if is_chip(config):
+        return out[:limit]
     if isinstance(tp, int) and tp >= 1:
         new_tp = tp * 2 if tp < 16 else tp // 2
         out.append(("workload.parallelism.tp", new_tp, f"TP {tp}→{new_tp}"))
@@ -2097,4 +2278,7 @@ def feasibility_fixes(config: Mapping[str, Any], summary: Mapping[str, Any]) -> 
         fixes.append({"label": "Shard over more chips", "patch": {"workload.parallelism.tp": (tp or 1) * 2}})
     elif "parallel" in reason or "divis" in reason or "tp" in reason:
         fixes.append({"label": "Tensor parallel 4", "patch": {"workload.parallelism.tp": 4}})
+    if is_chip(config):     # a reference chip takes only these settings (see _check_chip_config)
+        allowed = {"workload.batch", "workload.context", "hardware.extends"}
+        fixes = [f for f in fixes if set(f["patch"]) <= allowed]
     return fixes

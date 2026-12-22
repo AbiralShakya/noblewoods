@@ -3,6 +3,8 @@
 Each check reports ``ok`` (works), ``optional`` (an optional tool or extra is absent; the evaluator uses its
 fallback), ``warn`` (a declared dependency is missing, so one feature is unavailable) or ``fail`` (the core
 evaluator cannot run). The exit status is 1 only when a check fails.
+
+``preflight`` is the same knowledge applied to one chip before a command runs it.
 """
 
 from __future__ import annotations
@@ -10,12 +12,14 @@ from __future__ import annotations
 import importlib
 import importlib.util
 import json
+import os
 import platform
 import shutil
 import subprocess
 import sys
 from dataclasses import asdict, dataclass
-from typing import Callable, List, Optional, Sequence
+from pathlib import Path
+from typing import Any, Callable, List, Mapping, Optional, Sequence, Union
 
 OK, OPTIONAL, WARN, FAIL = "ok", "optional", "warn", "fail"
 
@@ -101,7 +105,27 @@ def check_packaged_data() -> Check:
         return Check("Packaged data", FAIL, f"{origin}; missing " + ", ".join(missing),
                      "reinstall the package; a wheel carries these inputs under vlsr/_data")
     presets = len(list((_PACKAGE_ROOT / "presets" / "hw").glob("*.yaml")))
-    return Check("Packaged data", OK, f"{origin}; {presets} hardware presets, characterization tables present")
+    detail = f"{origin}; {presets} hardware presets, characterization tables present"
+    specs, broken = _chip_specs(RESOURCE_ROOT / "examples" / "chips")
+    if specs:
+        detail += f", {specs - len(broken)} of {specs} chip specs compile"
+    if broken:
+        return Check("Packaged data", WARN, f"{detail}; " + "; ".join(broken),
+                     "fix the listed spec in examples/chips; the message names the field and what is supported")
+    return Check("Packaged data", OK, detail)
+
+
+def _chip_specs(root: Path) -> tuple[int, List[str]]:
+    """How many chip specs the catalog holds, and what stops each one that does not compile."""
+    from vlsr.chipspec import compile_chip
+
+    paths, broken = sorted(root.glob("*.yaml")), []
+    for path in paths:
+        try:
+            compile_chip(str(path))
+        except Exception as error:     # noqa: BLE001 (any compile failure is the finding)
+            broken.append(f"{path.name}: {str(error)[:120]}")
+    return len(paths), broken
 
 
 def check_hotspot() -> Check:
@@ -112,11 +136,27 @@ def check_hotspot() -> Check:
             from vlsr.backends.hotspot import find_binary
 
             exe, manifest = find_binary()
-            return Check("HotSpot", OK, f"{exe.name} {manifest.get('version', '')}".strip())
+            name = f"{exe.name} {manifest.get('version', '')}".strip()
+            return Check("HotSpot", OK, f"{name} (manifest ok, {len(manifest.get('patches', []))} patches)")
         except Exception:      # noqa: BLE001
             return Check("HotSpot", OK, "installed")
-    return Check("HotSpot", OPTIONAL, "not installed; designs without a thermal model use the power-density screen",
+    fallback = "designs without a thermal model use the power-density screen"
+    if stated := os.environ.get("VLSR_HOTSPOT"):
+        return Check("HotSpot", OPTIONAL, f"VLSR_HOTSPOT={stated} is not usable ({_hotspot_problem()}); {fallback}",
+                     "point VLSR_HOTSPOT at PREFIX/bin/hotspot of a third_party/hotspot/install.sh build, or unset it")
+    return Check("HotSpot", OPTIONAL, f"not installed; {fallback}",
                  "third_party/hotspot/install.sh, then set VLSR_HOTSPOT to the binary")
+
+
+def _hotspot_problem() -> Optional[str]:
+    """Why the pinned HotSpot cannot run here, or None when it can."""
+    from vlsr.backends.hotspot import find_binary
+
+    try:
+        find_binary()
+    except Exception as error:     # noqa: BLE001 (absent, stale or unreadable: the message is the finding)
+        return str(error).split(". ")[0]
+    return None
 
 
 def check_accelforge() -> Check:
@@ -147,15 +187,18 @@ def check_ramulator() -> Check:
 
 def check_ngspice() -> Check:
     exe = shutil.which("ngspice")
+    openroad = ("openroad on PATH" if shutil.which("openroad") else
+                "openroad not on PATH (needed only to re-characterize routed blocks)")
     if exe is None:
-        return Check("ngspice", OPTIONAL, "not on PATH; needed only to re-derive circuit characterizations",
+        return Check("ngspice", OPTIONAL,
+                     f"not on PATH; needed only to re-derive circuit characterizations; {openroad}",
                      "install ngspice from your package manager")
     try:
         out = subprocess.run([exe, "--version"], capture_output=True, text=True, timeout=10).stdout
     except (OSError, subprocess.TimeoutExpired):
         out = ""
     version = next((word for word in out.split() if word.startswith("ngspice-")), "found")
-    return Check("ngspice", OK, version)
+    return Check("ngspice", OK, f"{version}; {openroad}")
 
 
 def _extra(name: str, modules: Sequence[str], extra: str, purpose: str) -> Callable[[], Check]:
@@ -207,3 +250,40 @@ def main(as_json: bool = False) -> int:
     else:
         print(format_table(results))
     return 1 if failed else 0
+
+
+class SetupError(RuntimeError):
+    """This environment cannot run what was asked; the message says how to fix it."""
+
+
+def preflight(chip: Union[str, Path, Mapping[str, Any]]) -> None:
+    """Raise SetupError, naming the fix, when this environment cannot run a chip through the simulator.
+
+    A chip that names no mapper is not refused for a missing AccelForge: it runs on the analytic mapper, as
+    ``vlsr doctor`` reports. A chip spec on a design base is refused without HotSpot unless it holds a fixed junction
+    temperature: its power and energy need the thermal solve, so the run would only end as unqualified."""
+    from vlsr.api import _is_chip_spec, _read
+
+    data, _ = _read(chip)
+    if not data:
+        return            # a preset name, or a path the command itself reports as missing
+    options, thermal = data.get("options"), data.get("thermal")
+    options = options if isinstance(options, Mapping) else {}
+    thermal = thermal if isinstance(thermal, Mapping) else {}
+    if options.get("mapper") == "accelforge":
+        from vlsr.mappers.base import is_available
+
+        if not is_available("accelforge"):
+            raise SetupError(
+                "options.mapper: accelforge needs the pinned AccelForge, which is not installed in this environment. "
+                'Install it on Python 3.12+ (pip install "vlsr[mapping]", or the lock environment: python -m pip '
+                "install --build-constraint constraints-accelforge-build.txt -r requirements-lock.txt), or name the "
+                "analytic mapper (options.mapper: analytic), whose results differ")
+    solved = (_is_chip_spec(data) and str(data["base"]).startswith("design:")
+              and thermal.get("mode", "solved") == "solved")
+    if solved and (problem := _hotspot_problem()):
+        raise SetupError(
+            f"{data['chip']} uses full-physics thermal (the HotSpot coupled solve), but HotSpot is not usable here: "
+            f"{problem}. Either build it (third_party/hotspot/install.sh, then set VLSR_HOTSPOT to the binary), or run "
+            "in fast mode: add `thermal: {mode: fixed, junction_c: 25}` to the chip spec. "
+            "`vlsr doctor` checks the whole setup")

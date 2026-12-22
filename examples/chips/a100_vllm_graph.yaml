@@ -1,0 +1,15 @@
+# One A100-SXM4-80GB serving with vLLM 0.35 and CUDA graphs: examples/systems/nvidia_a100_sxm4_80gb_vllm_graph.yaml
+# (the A100 preset plus the measured per-kernel ramp and vLLM kernel counts), run with the host launch term excluded
+# as graph replay requires (that file's header). This is the configuration of the held-out A100 check
+# (validation/a100_prod/predict_heldout, results/run_20147644/compare_heldout.md).
+# A preset chip spec cannot choose the sampler, so a run from this file uses the default streaming sampler and reads a few
+# percent slower and higher in energy than the check, which used gumbel_max (workload.build.sampling_implementation).
+chip: a100_vllm_graph
+base: file:../systems/nvidia_a100_sxm4_80gb_vllm_graph.yaml
+process: {node: derived}
+die: {clock_ghz: derived}
+compute: {arrays: {count: derived}}
+memory: {hbm: {bandwidth: derived, capacity: derived}}
+system: {chips: 1}
+options: {exclude_terms: [launch]}
+overrides: {}

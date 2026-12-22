@@ -1,0 +1,62 @@
+    unmapped dff cell: $_DFFSR_NNN_
+    unmapped dff cell: $_DFFSR_NNP_
+    unmapped dff cell: $_DFFSR_NPN_
+    unmapped dff cell: $_DFFSR_NPP_
+    \DFFRS_X1 _DFFSR_PNN_ (.CK( C), .D( D), .Q( Q), .QN(~Q), .RN( R), .SN( S));
+    unmapped dff cell: $_DFFSR_PNP_
+    unmapped dff cell: $_DFFSR_PPN_
+    unmapped dff cell: $_DFFSR_PPP_
+
+--
+9. Printing statistics.
+
+=== sfu ===
+
+        +----------Local Count, excluding submodules.
+        |        +-Local Area, excluding submodules.
+        |        | 
+     2515        - wires
+     2515        - wire bits
+      485        - public wires
+      485        - public wire bits
+       69        - ports
+       69        - port bits
+     2031 3.36E+03 cells
+       62   65.968   AND2_X1
+       53    70.49   AND3_X1
+       25     39.9   AND4_X1
+        1    2.394   AOI211_X2
+      157  167.048   AOI21_X1
+       18   28.728   AOI221_X1
+       41    54.53   AOI22_X1
+       63   335.16   DFFR_X1
+      225  1017.45   DFF_X1
+      106   56.392   INV_X1
+        8    4.256   LOGIC0_X1
+      160   297.92   MUX2_X1
+      289  230.622   NAND2_X1
+       60    63.84   NAND3_X1
+       10     13.3   NAND4_X1
+      169  134.862   NOR2_X1
+       29   30.856   NOR3_X1
+        7     9.31   NOR4_X1
+        3    7.182   OAI211_X2
+      205   218.12   OAI21_X1
+       29   46.284   OAI221_X1
+       21    27.93   OAI22_X1
+        2    3.724   OAI33_X1
+       37   39.368   OR2_X1
+       28    37.24   OR3_X1
+        4    6.384   OR4_X1
+      127  202.692   XNOR2_X1
+       92  146.832   XOR2_X1
+
+   Chip area for module '\sfu': 3358.782000
+     of which used for sequential elements: 1352.610000 (40.27%)
+
+10. Executing Verilog backend.
+Dumping module `\sfu'.
+
+End of script. Logfile hash: f115fb6fea, time: 3.43s, user: 0.51s, system: 0.05s, MEM: 50.75 MB peak
+Yosys 0.68+post (git sha1 c12172fbae8af5e20f6fb52e3d4e92d56ed587b6, Release, AppleClang clang++ 21.0.0.21000101)
+Time spent: 60% 2x abc (0 sec), 6% 38x opt_expr (0 sec), ...

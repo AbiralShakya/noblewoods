@@ -164,3 +164,18 @@ def test_offline_tokenizer_metadata_matches_online_and_names_the_field(caches, m
     monkeypatch.setattr(hf._HUB_OPENER, "open", offline)
     monkeypatch.setenv("HF_HUB_OFFLINE", "1")
     assert _assets(ModelSource(REPO, revision=SHA), None) == online
+
+
+def test_interpreter_cleanup_warnings_stay_out_of_design_diagnostics():
+    """Python 3.14 warns "Implicitly cleaning up <HTTPError 404>" when it collects a Hub 404 response; whether that
+    happens inside an evaluation depends on garbage collection, so it is not a design diagnostic (the online and
+    offline JSON must stay byte-identical)."""
+    import warnings
+
+    from vlsr.design import _host_process_warning
+
+    with warnings.catch_warnings(record=True) as records:
+        warnings.simplefilter("always")
+        warnings.warn("Implicitly cleaning up <HTTPError 404: 'Not Found'>", ResourceWarning)
+        warnings.warn("a design note", UserWarning)
+    assert [_host_process_warning(r) for r in records] == [True, False]

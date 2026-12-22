@@ -22,9 +22,11 @@ Energy per step = dynamic events + power x step:
   * clock: arrays x 3.396 W (always on) or gated: coarse = x (fraction of the step in array kernels),
     per-PE = x (busy + (1 - busy) x 132.5/1124.7)  (A12: ngspice gate measurement; busy from the re-timed ops)
     + vector bank clocks 0.832 W x vl
-  * static: HBM standby + refresh 21.59 W + controllers 3.28 W + arrays 0.639 W each + vector 0.311 W x vl
+  * static: HBM standby + refresh 21.59 W + controllers 3.28 W + arrays 0.639 W each + vector 0.0840 W x vl
+    (32 four-lane FPnew banks x 0.002625 W, data/openroad/nangate45_fpnew_characterization.json at its corner)
     + SRAM 1.79 W (VTL cell) or x 1.6e-4 (published 1.9 pW/bit low-leakage cell)
-    + dividers 0.48 mW and converters 0.05 mW each (A13: leakage at the solved ~40 C, from the b16 thermal solution)
+    + dividers 0.48 mW and converters 0.05 mW each (A13: array and SRAM leakage at the solved ~40 C, from the b16
+    thermal solution; its 0.311 W vector term already held the dividers, converters, exp unit and removed GDN engine)
   * power gating: arrays' leakage and gated-clock residual removed over idle stretches longer than 327 ns, minus one
     wake (8.5 nJ) per stretch (A14: ppa_levers/power_gate.json)
 Area (mm^2 over the redesign): vector +11.0 per extra 128 lanes; arrays 57.7 each; divider 0.0373 per unit; converter 0.00414 per unit; per-PE gating 0.196;
@@ -48,11 +50,21 @@ R = Path.home() / "vlsr-report"
 BASES = {"redesign": "dossier/data/mbu_ops_pf_b{b}.json"}
 CLASSES = "qwen4_circuits/data/vclass_prof_eng_b{b}.json"
 P = dict(clock_w_per_array=27.17 / 8, clock_vpu_w=0.832, hbm_static_w=21.592, ctrl_static_w=3.277, array_leak_w=5.114 / 8,
-         vpu_leak_w=0.311, sram_leak_w=1.793, sram_lowleak_factor=1.9e-3 / 11.9, div_leak_w=0.000484,
+         vpu_leak_w=None, sram_leak_w=1.793, sram_lowleak_factor=1.9e-3 / 11.9, div_leak_w=0.000484,
          cvt_leak_w=0.0000503, gate_ratio=132.5 / 1124.7, pg_breakeven_s=3.27e-7, pg_off=6e-4, pg_wake_j=8.51e-9,
          ls_ratio=305 / 799, iter_div_rate=64 / 12,
          area_vl=11.0, area_array=57.709, area_div=2.39 / 64, area_cvt=0.53 / 128, area_pepg=0.196,
          area_pg=0.0074, power_limit_w=150.0)
+
+
+def _fpnew_bank_leakage_w() -> float:
+    """Vector leakage per 128 lanes: the FPnew bank's own characterized leakage times its 32 four-lane banks."""
+    from vlsr.backends.openroad_vector import vector_bank
+    bank, _ = vector_bank()
+    return bank["leakage_w"] * (128 // bank["vector_lanes"])
+
+
+P["vpu_leak_w"] = _fpnew_bank_leakage_w()
 STATUS_UNC = {"recomputed-and-matches": 0.10, "measured-only": 0.15, "asserted": 0.50, "known-unrealistic": None}
 
 

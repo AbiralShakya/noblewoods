@@ -76,7 +76,7 @@ export const METRIC_CATALOG: MetricDef[] = [
     drillTab: "energy",
     extract: (pt) => {
       const ms = pt.step_time_ms;
-      const pw = pt.power_w;
+      const pw = pt.system_power_w;
       if (ms == null || pw == null || pw <= 0 || ms <= 0) return null;
       const stepJ = pw * (ms / 1000);
       return stepJ > 0 ? ms / stepJ : null;
@@ -135,12 +135,12 @@ export const METRIC_CATALOG: MetricDef[] = [
   },
   {
     id: "power_w",
-    label: "Package Power (W)",
+    label: "System Power (W)",
     shortLabel: "Power",
     unit: "W",
     higherIsBetter: false,
     drillTab: "thermal",
-    extract: (pt) => pt.power_w ?? null,
+    extract: (pt) => pt.system_power_w ?? null,
     format: (v) => `${fmtNum(v, 1)} W`,
   },
   {
@@ -178,7 +178,7 @@ export const METRIC_CATALOG: MetricDef[] = [
 export const PRIMITIVE_VARS: Array<{ name: string; desc: string }> = [
   { name: "throughput", desc: "tok/s" },
   { name: "interactivity", desc: "tok/s/user" },
-  { name: "power", desc: "W" },
+  { name: "power", desc: "W, installed system" },
   { name: "area", desc: "mm²" },
   { name: "energy", desc: "J/tok" },
   { name: "step_ms", desc: "ms" },
@@ -195,14 +195,14 @@ export const PRIMITIVE_VARS: Array<{ name: string; desc: string }> = [
 function pointPrimitives(pt: FrontierPoint): Record<string, number | null> {
   const itl = pt.interactivity_tps && pt.interactivity_tps > 0 ? 1000 / pt.interactivity_tps : null;
   const stepMs = pt.step_time_ms ?? itl;
-  const stepJ = pt.power_w != null && stepMs != null ? pt.power_w * (stepMs / 1000) : null;
+  const stepJ = pt.system_power_w != null && stepMs != null ? pt.system_power_w * (stepMs / 1000) : null;
   return {
     throughput: pt.throughput_tps ?? null,
     tps: pt.throughput_tps ?? null,
     interactivity: pt.interactivity_tps ?? null,
     tps_user: pt.interactivity_tps ?? null,
-    power: pt.power_w ?? null,
-    w: pt.power_w ?? null,
+    power: pt.system_power_w ?? null,
+    w: pt.system_power_w ?? null,
     on_die_power: pt.power_on_die_w ?? null,
     area: pt.die_area_mm2 ?? null,
     die_area: pt.die_area_mm2 ?? null,
@@ -475,7 +475,10 @@ export function parseCanvasIntent(
 
   const readySet = new Set(presets.filter((p) => p.llm_ready !== false).map((p) => p.id));
   const isReady = (id: string) => readySet.size === 0 || readySet.has(id);
-  const matchedChips: string[] = [];
+  // Reference chips by their spec name ("nw45_vlsr"), as the server lists them.
+  const matchedChips: string[] = presets
+    .filter((p) => p.kind === "chip" && isReady(p.id) && new RegExp(`\\b${p.id.replace(/^chip:/, "")}\\b`, "i").test(q))
+    .map((p) => p.id);
   for (const [re, id] of CHIP_ALIASES) {
     if (re.test(q) && isReady(id) && !matchedChips.includes(id)) {
       matchedChips.push(id);

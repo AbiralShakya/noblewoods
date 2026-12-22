@@ -62,6 +62,9 @@ def _derive_memory(hw, level, record, product):
             )
     except (ValueError, KeyError, TypeError) as exc:
         raise ValueError(f"{path}.dram_timing_overrides: {exc}") from exc
+    if (wide := record.get("wide_io_standby")) is not None:
+        # vlsr.wide_io lane_standby: standby of the declared interface plus a sourced per-DQ increment.
+        timing["wide_io_standby"] = dict(wide)
     if geometry:
         org = timing["organization"]
         channel_bits = org["bits_per_pseudochannel"] * org["pseudochannels_per_channel"]

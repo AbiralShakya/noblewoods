@@ -89,4 +89,9 @@ describe("parseCanvasIntent: SRAM aliases and unmatched concepts", () => {
     expect(intent.noop).toBe(true);
     expect(intent.summary).toContain("No design matched: photonics");
   });
+
+  it("adds a reference chip by its spec name", () => {
+    const presets = [...PRESETS, { id: "chip:nw45_vlsr", name: "nw45_vlsr (45 nm)", kind: "chip" }];
+    expect(parseCanvasIntent("add nw45_vlsr", presets, MODELS, DEFAULT_CANVAS).netAddChips).toEqual(["chip:nw45_vlsr"]);
+  });
 });

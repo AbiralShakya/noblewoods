@@ -109,4 +109,24 @@ def characterize_design_link(name, tech, kind, **parameters):
     original, model = design_link_technology(name, tech, kind, parameters)
     link = characterize_link(name, model, kind, **parameters)
     derived = {**link.derived_from, "tech": tech if isinstance(tech, str) else original.name}
-    return replace(link, derived_from=derived, package_wire_budget=model is not original)
+    return _node_scaled(replace(link, derived_from=derived, package_wire_budget=model is not original), kind)
+
+
+def _node_scaled(link, kind):
+    """Under a predictive process node (vlsr.node_scaling.use), an on-die wire (wire_2d) characterized on
+    the 45 nm stack: switching and fixed energy by c ratio x (V_node / V_link)^2, lane leakage by the leakage
+    factor. Lane geometry, rate and latency keep the 45 nm sizing (labelled). Off-die kinds are unchanged."""
+    from vlsr import node_scaling
+
+    scaling = node_scaling.active()
+    if scaling is None or kind != "wire_2d":
+        return link
+    w = scaling.wire(link.vdd) if link.vdd else scaling.f("wire_energy")
+    scale = lambda v, f: None if v is None else v * f
+    return replace(link, energy_pj_per_bit=scale(link.energy_pj_per_bit, w),
+                   fixed_pj_per_bit=scale(link.fixed_pj_per_bit, w),
+                   switching_pj_per_toggle=scale(link.switching_pj_per_toggle, w),
+                   coupling_pj_per_toggle=scale(link.coupling_pj_per_toggle, w),
+                   leakage_w_per_lane=scale(link.leakage_w_per_lane, scaling.f("leakage")),
+                   source=f"{link.source} Scaled to {scaling.node} nm (PREDICTIVE, vlsr.node_scaling): energy "
+                          f"x{w:.3g}, leakage x{scaling.f('leakage'):.3g}; lane geometry, rate and latency at 45 nm.")

@@ -1,0 +1,43 @@
+# nw45_final_general at 5 nm: the 45 nm design's architecture (8 arrays, 128 FPnew lanes, same SRAM per array) moved to 5 nm.
+# PREDICTIVE: 5 nm is scaled from the 45 nm design by the node-table rules (vlsr.node_scaling; the rules
+# are checked against ASAP7 at 7 nm, there are no 5 nm anchors), not a characterized foundry library. Clock at the 45 nm
+# routed clock (clock.basis iso_45, the only basis off 7 nm). Generated from tools/process_nodes/fill.py spec_for(5, 8); results and their sources: docs/predictions/process_nodes.md section 7.
+chip: nw5_final
+base: design:interposer_25d
+clock:
+  basis: iso_45
+process:
+  node: 5
+die:
+  area_mm2: derived
+  clock_ghz: derived
+compute:
+  arrays:
+    count: 8
+    shape: derived
+    format: derived
+    weight_load:
+      rows_per_cycle: 16
+      mode: broadcast
+    fold: pipelined
+    accumulator: hand
+  vector:
+    lanes: 128
+  special_units:
+    exp_unit: measured
+memory:
+  sram: derived
+  hbm:
+    generation: hbm4
+    stacks: 2
+floorplan:
+  controller_length_mm: 7.25
+package:
+  kind: interposer_25d
+  dies: 1
+  die_to_die: none
+system:
+  chips: 1
+choices:
+  weight_prefetch: auto
+  sampling: greedy

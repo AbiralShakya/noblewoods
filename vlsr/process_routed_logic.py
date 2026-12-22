@@ -11,7 +11,8 @@ from vlsr.process_nodes import process_evidence
 
 
 def routed_logic_profile(process, name, design, formats, count, area_budget, tiles=1, vector_copies=1,
-                         vector_dividers=None, exact_vector=False):
+                         vector_dividers=None, exact_vector=False, fold_pipelining=None,
+                         partial_sum_unit="vpu"):
     """Banks of the process's routed matrix and vector cores. ``tiles`` > 1 builds each matrix as a tiles × tiles grid
     of the routed mesh: per-MAC, weight-load and idle energy, leakage and area per routed mesh, the routed clock, and
     no price for the wires and clock tree between meshes (the 45 nm assembly prices them; this is a lower bound), and
@@ -19,7 +20,8 @@ def routed_logic_profile(process, name, design, formats, count, area_budget, til
     ``vector_copies`` replicates the routed vector bank (area, leakage, idle, lane width). ``exact_vector`` gives the
     bank its full routed instruction set (its own issue cycles and energies, with the cycle latencies and resources of
     the same FPnew RTL configuration characterized at 45 nm: a cycle count is a property of the RTL, not the process)
-    instead of the composed recipe rates."""
+    instead of the composed recipe rates. ``fold_pipelining`` None pipelines the folds of the single routed mesh and
+    serializes those of a grid, like the 45 nm assembled mesh."""
     if type(tiles) is not int or tiles < 1:
         raise ValueError("tiles must be a positive integer")
     binding = process.routed_compute
@@ -60,8 +62,8 @@ def routed_logic_profile(process, name, design, formats, count, area_budget, til
         "name": "mxu", "kind": "systolic", "count": count, "shape": [rows, cols],
         "freq_ghz": clock, "rate_ceiling_ghz": clock, "executes": ["matmul"],
         "mapper": "analytic", "dataflow": "weight_stationary",
-        # A grid folds like the 45 nm assembled mesh (no overlap of the next fold's weight load with this fold).
-        "fold_pipelining": "pipelined" if tiles == 1 else "none",
+        # By default a grid folds like the 45 nm assembled mesh (no overlap of the next fold's weight load with this fold).
+        "fold_pipelining": fold_pipelining or ("pipelined" if tiles == 1 else "none"),
         "macs_per_pe_per_cycle": {f: grid * largest(f, "useful_macs_per_cycle") / (rows * cols) for f in formats},
         "accumulator_fmt": {f: "int32" if f == "int8" else "fp32" for f in formats},
         "energy_pj_per_mac": {f: largest(f, "incremental_energy_pj_per_mac") for f in formats},
@@ -123,8 +125,15 @@ def routed_logic_profile(process, name, design, formats, count, area_budget, til
     if exact_vector:
         rates = _exact_vector(vector, binding["vector_geometry"], evidence_energy, issue, vector_copies,
                               vector_dividers)
-        # Partial sums of folded reductions merge on the vector unit's int32/fp32 adds, as at 45 nm.
-        matrix["partial_sum_unit"] = vector["name"]
+        if partial_sum_unit == "vpu":
+            # Partial sums of folded reductions merge on the vector unit's int32/fp32 adds, as at 45 nm.
+            matrix["partial_sum_unit"] = vector["name"]
+    if partial_sum_unit == "accumulator":
+        # Gemmini can accumulate K-fold partial sums in its accumulator SRAM adders (vlsr.logic.GEMMINI_EVIDENCE),
+        # each add at this process's routed lane add energy (int32 for int8, fp32 for bf16), an upper bound.
+        energies = vector["energy_pj_per_vector_op"]
+        matrix["accumulator_add_energy_pj"] = {f: energies["int_add" if f == "int8" else "add"] for f in formats
+                                               if ("int_add" if f == "int8" else "add") in energies}
     ingress = {f: load_rows * cols * FORMAT_BITS[f] / BITS_PER_BYTE * clock * HZ_PER_GHZ for f in formats}
     matrix["operand_ingress_bytes_per_s"] = count * max(ingress.values())
     return {

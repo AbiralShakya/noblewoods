@@ -18,7 +18,7 @@ from vlsr.spec import (ComputeUnit, FusionSpec, Interconnect, LinkModel, MemoryL
 FORMAT = "vlsr.rates/1"
 _ABSOLUTE_ZERO_C = -273.15  # Celsius is defined as kelvin minus 273.15.
 MEMORY_FIELDS = {"attachment", "data_io_bits", "device_io_bits", "lane_rate_gbps", "dram_timing_overrides",
-                 "path_complete", "device_capacity", "dq_geometry", "controller_scenarios"}
+                 "path_complete", "device_capacity", "dq_geometry", "controller_scenarios", "wide_io_standby"}
 _BYTE_FIELDS = {"capacity", "device_capacity", "access_granularity_bytes", "activation_page_bytes", "channel_interleave_bytes",
                 "random_row_max_bytes", "staging_buffer_bytes"}
 _BANDWIDTH_FIELDS = {"bandwidth", "link_bandwidth", "operand_ingress_bytes_per_s", "read_ceiling_bytes_per_s",
@@ -36,8 +36,9 @@ _POSITIVE_FIELDS = {
 }
 _NONNEGATIVE_FIELDS = {
     "fixed_pj_per_bit", "switching_pj_per_toggle", "weight_load_pj_per_pe", "stationary_write_energy_pj",
+    "accumulator_add_energy_pj",
     "static_power_w", "static_power_w_per_c", "lane_area_um2", "lane_pitch_um", "launch_overhead_us",
-    "min_kernel_us", "random_row_ns", "request_latency_ns", "write_latency_ns", "area_mm2", "idle_w_per_port",
+    "min_kernel_us", "kernel_ramp_us", "random_row_ns", "request_latency_ns", "write_latency_ns", "area_mm2", "idle_w_per_port",
 }
 _field_types = lru_cache(maxsize=None)(get_type_hints)
 
@@ -582,10 +583,10 @@ def validate_rate_input(data):
     if "fusion" in out:
         for name, value in out["fusion"].get("overlap", {}).items():
             path = f"hardware.fusion.overlap.{name}"
-            if type(value) is bool:
+            if type(value) is bool or value == "tiled":
                 continue
             if not isinstance(value, (list, tuple)) or not value:
-                raise ValueError(f"{path}: expected a Boolean or a sequence of threshold rules")
+                raise ValueError(f"{path}: expected a Boolean, \"tiled\" or a sequence of threshold rules")
             for index, item in enumerate(value):
                 _type_hint(item, tuple[int | None, bool], f"{path}[{index}]")
                 if item[0] is not None:

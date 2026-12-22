@@ -14,6 +14,27 @@ from vlsr.mappers.base import (CALIBRATED, MATRIX_KINDS, UNVALIDATED, Evaluation
 from vlsr.spec import ComputeUnit
 
 
+
+def accumulator_add_pj(op: Op, unit: ComputeUnit, frac: Optional[float], notes: List[str]) -> float:
+    """Energy of the K-fold partial-sum adds in the array's own accumulator (``accumulator_add_energy_pj``).
+
+    A weight- or input-stationary mapping that folds K makes ``M x N x count x (ceil(K/R) - 1)`` adds; Gemmini
+    does them in the AccumulatorMem read-modify-write adders at the mesh output (AccumulatorMem.scala), not on the
+    vector unit. Charged only when no ``partial_sum_unit`` takes them (the vector path charges its own adds)."""
+    pj_per_add = (unit.accumulator_add_energy_pj or {}).get(op.compute_fmt)
+    if (unit.partial_sum_unit is not None or pj_per_add is None or unit.kind != "systolic"
+            or not (op.m and op.n and op.k) or len(unit.shape) < 2):
+        return float()
+    df = "weight_stationary" if unit.dataflow == "native" else unit.dataflow
+    if df not in ("weight_stationary", "input_stationary"):
+        return float()
+    folds = math.ceil(op.k / int(unit.shape[0]))
+    adds = op.m * op.n * max(op.count, 1) * (folds - 1) * (frac if frac is not None else 1.0)
+    if adds <= 0:
+        return float()
+    notes.append(f"accumulator: {adds:g} partial-sum adds at {pj_per_add:.4g} pJ in the array's accumulator adders")
+    return adds * float(pj_per_add)
+
 class IdealMapper:
     """Peak rate for the op's format; declared traffic at home levels."""
     name = "ideal"
@@ -112,6 +133,8 @@ class AnalyticMapper:
             load_pj = weight_load_pj(unit, op.compute_fmt, tile_loads, notes, missing_energy)
             if load_pj:
                 notes.append(f"stationary tile loads = {load_pj:.4g} pJ")
+            acc_pj = accumulator_add_pj(op, unit, frac, notes)
+            load_pj += acc_pj
             if self.reuse_traffic:
                 for lname, per in extra.items():
                     for t, tr in per.items():
@@ -284,7 +307,16 @@ class AnalyticMapper:
                     raise EvaluationError(f"{unit.name}.accumulator_fmt[{op.compute_fmt!r}] = {acc_fmt!r} is not a "
                                           f"known format ({sorted(FORMAT_BITS)})")
                 psum = M * N * G * FORMAT_BITS[acc_fmt] / 8.0
-                add(level_for("psum", True), out.tensor.name, r=(k_folds - 1) * psum, w=(k_folds - 1) * psum)
+                psum_level = level_for("psum", True)
+                add(psum_level, out.tensor.name, r=(k_folds - 1) * psum, w=(k_folds - 1) * psum)
+                # accumulator capacity: one array's live output tile (M streamed rows x the columns one fold covers)
+                # against its share of the level that holds the partial sums
+                level = next(m for m in hw.memory if m.name == psum_level)
+                tile = M * c_eff * FORMAT_BITS[acc_fmt] / 8.0
+                share = level.capacity_bytes / max(unit.count, 1) if level.capacity_bytes else None
+                if share is not None and tile > share:
+                    notes.append(f"accumulator capacity: one output tile's partial sums ({tile:.4g} B) exceed this "
+                                 f"array's share of {psum_level} ({share:.4g} B); the rows would split into passes")
         if extra:
             notes.append(f"reuse traffic: {', '.join(f'{l} {sum(t.bytes for t in per.values()):.4g} B' for l, per in extra.items())}")
         return extra

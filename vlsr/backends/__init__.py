@@ -202,11 +202,11 @@ def available_backends(slot: str) -> List[str]:
     return sorted(n for n in _REG[slot] if is_available(slot, n))
 
 
-def make_backend(slot: str, name: str, **options: Any) -> Any:
+def make_backend(slot: str, name: str, *, _require_tool: bool = True, **options: Any) -> Any:
     _check_slot(slot)
     if name not in _REG[slot]:
         raise EvaluationError(f"unknown {slot} backend {name!r}; registered: {sorted(_REG[slot])}")
-    if not is_available(slot, name):
+    if _require_tool and not is_available(slot, name):
         hint = _HINT[slot].get(name)
         if slot == "thermal" and name == "hotspot":
             from vlsr.backends.hotspot import find_binary, HotSpotNotInstalled
@@ -322,7 +322,9 @@ def resolve_backends(hw: HardwareSpec, chosen: Optional[Mapping[str, str]] = Non
         if s in excluded and name in _REG[s] and not is_available(s, name):
             out[s] = Unavailable(name=name, slot=s)
         else:
-            out[s] = make_backend(s, name, **dict(options.get(s) or {}))
+            # Fixed-junction (fast) mode builds the generated package model but never calls the HotSpot binary.
+            fixed = s == "thermal" and name == "hotspot" and getattr(hw.thermal, "fixed_junction_c", None) is not None
+            out[s] = make_backend(s, name, _require_tool=not fixed, **dict(options.get(s) or {}))
     return out
 
 

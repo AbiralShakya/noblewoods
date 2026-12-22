@@ -22,8 +22,8 @@ def validate_sampling(options, tp):
         raise ValueError("sampling_tile_columns must be a positive integer per rank")
     if options.sampling_policy not in ("categorical", "greedy"):
         raise ValueError("sampling_policy must be categorical or greedy")
-    if options.sampling_implementation not in ("streaming", "materialized", "row_epilogue"):
-        raise ValueError("sampling_implementation must be streaming, materialized or row_epilogue")
+    if options.sampling_implementation not in ("streaming", "materialized", "row_epilogue", "gumbel_max"):
+        raise ValueError("sampling_implementation must be streaming, materialized, row_epilogue or gumbel_max")
     _positive_fp32(options.sampling_temperature, "sampling_temperature")
     if options.sampling_implementation == "materialized" and (
             options.sampling_policy != "categorical" or options.sampling_temperature != 1):
@@ -316,3 +316,99 @@ def stream_logits(b, local, rows, vocab):
            f"Temperature {temp:g}. Three score passes use one shared supplied uniform in [0,1) per row. "
            "Balanced fp32 tile sums feed a compensated row sum. Uniform generation is outside the step.")
     )
+
+
+# Philox4x32-10 (Salmon, Moraes, Dror, Shaw, "Parallel random numbers: as easy as 1, 2, 3", SC 2011; the round as
+# coded in Random123 include/Random123/philox.h, github.com/DEShawResearch/random123): one call returns four 32-bit words after 10 rounds; each round does two 32x32->64-bit multiplies
+# (hi and lo halves: 4 multiply results), four XORs, and the key bump adds two words. Per output word, amortised over
+# the four words of a call: 10 x 4 / 4 = 10 multiplies and 10 x (4 + 2) / 4 = 15 add-class (XOR, add) operations.
+# Word to uniform in (0, 1): one int-to-float conversion and one scaling multiply.
+_PHILOX_MUL_PER_WORD = 10 + 1
+_PHILOX_ADD_PER_WORD = 15
+_PHILOX_CHAIN = ("mul", "add") * 10 + ("convert", "mul")
+
+
+def gumbel_max_logits(b, local, rows, vocab):
+    """Greedy (argmax) or categorical draw by the Gumbel-max trick: token = argmax_i (x_i / T + g_i), g_i = -log(-log u_i).
+
+    Exactly the categorical distribution softmax(x / T) for independent uniform u_i (Gumbel 1954; the
+    exponential-race form). One pass reads each local score once; noise comes from a counter-based generator
+    keyed by (request, step, token ID), so no uniform is stored. Each rank reduces its shard to one (value,
+    ID) pair per row; with tensor parallelism the ranks exchange those pairs and every rank takes the
+    maximum, lowest ID on ties. Works on any chip: it needs a vector unit with log, compare and select.
+    """
+    if not 1 <= vocab <= 1 << 31:
+        raise ValueError("sampling requires valid token IDs representable as int32")
+    opt, tp = b.c.opt, b.c.tp
+    if local.fmt not in FORMAT_BITS:
+        raise ValueError(f"gumbel_max sampling: unknown score format {local.fmt!r}")
+    temp = _positive_fp32(opt.sampling_temperature, "sampling_temperature")
+    shard = math.ceil(vocab / tp)
+    valid = min(shard, vocab)      # the last rank's padding columns are never scored
+    points = rows * valid
+    element = FORMAT_BITS[local.fmt] / 8
+    word = FORMAT_BITS["fp32"] / 8
+    row_bytes = rows * word
+    widen = () if local.fmt == "fp32" else ("convert",)
+    cap = ()
+    if b.cfg.logit_softcap:
+        _positive_fp32(b.cfg.logit_softcap, "logit softcap")
+        cap = ("div", "compare", "mul", "exp", "add", "div", "compare", "mul", "compare")
+    greedy = opt.sampling_policy == "greedy"
+    scale = ("mul",) if temp != 1 and not greedy else ()
+    # Per score: widen, cap, scale; noise -log(-log u) (two logs; the negations fold into the next operand's
+    # sign); add the noise; running maximum and the select of its ID (compare + select). Greedy: no noise.
+    noise = () if greedy else ("exp", "exp", "add")
+    per_point = widen + cap + scale + noise + ("compare", "compare")
+    counts = {}
+    for cls in per_point:
+        counts[cls] = counts.get(cls, 0) + points
+    if not greedy:
+        counts["mul"] = counts.get("mul", 0) + _PHILOX_MUL_PER_WORD * points
+        counts["add"] = counts.get("add", 0) + _PHILOX_ADD_PER_WORD * points
+        counts["convert"] = counts.get("convert", 0) + points
+    exp_impl = None
+    if counts.get("exp"):
+        logs = 0 if greedy else 2 * points
+        exp_impl = {"log_positive_sum": logs / counts["exp"]} if logs else {}
+        if cap:
+            exp_impl["expm1"] = 1 - exp_impl.get("log_positive_sum", 0)
+    # Critical path of one score: generator, two logs, add, then the row's compare tree.
+    chain = (() if greedy else _PHILOX_CHAIN) + widen + cap + scale + noise + \
+        ("compare",) * max(1, (valid - 1).bit_length())
+    chosen = b.act("sampled_token", rows, fmt="int32")
+    conversions = ((local.fmt, "fp32", points, False),) if widen else ()
+    if tp > 1:
+        # Each rank's (value, ID) pair per row in one contiguous local buffer: the gather's single local shard.
+        local_pair = b.act("sample_pair", rows * 2, fmt="fp32", scratch=True)
+        outs = [(local_pair, 2 * row_bytes)]
+    else:
+        best = b.act("sample_best", rows, fmt="fp32", scratch=False)
+        outs = [(best, row_bytes), (chosen, row_bytes)]
+    b.vector("sample.gumbel", counts, shape=(rows, valid), cfmt="fp32", dependency=chain,
+             conversions=conversions, implementation={"exp": exp_impl} if exp_impl else None,
+             ins=[(local, points * element)], outs=outs)
+    if tp > 1:
+        pairs = b.act("sample_pairs", rows * tp * 2, fmt="fp32", scratch=True)
+        b.collective("sample.pairs_allgather", "all_gather", rows * tp * 2 * word, tp, "tp",
+                     accesses=(Access(local_pair, read_bytes=2 * row_bytes),
+                               Access(pairs, write_bytes=rows * tp * 2 * word)))
+        # Maximum over tp candidates: compare + select of the ID per candidate after the first.
+        b.vector("sample.combine", {"compare": 2 * rows * (tp - 1)}, shape=(rows, tp), cfmt="fp32",
+                 dependency=("compare",) * max(1, (tp - 1).bit_length()),
+                 ins=[(pairs, rows * tp * 2 * word)], outs=[(chosen, row_bytes)])
+    b.sampling = {"implementation": "gumbel_max", "policy": opt.sampling_policy, "vocabulary": vocab,
+                  "temperature": temp, "rows_per_rank": rows, "passes": 1,
+                  "noise": None if greedy else "Philox4x32-10 counter-based, keyed by request, step and token ID"}
+    if greedy:
+        b.assumptions.append(f"Greedy sampling: one pass over {valid} scores per row per rank, lowest ID on ties.")
+        return
+    if opt.log_by_recipe:
+        b.assumptions.append(
+            "Stochastic sampling takes two logs per score; this chip's vector units have no log instruction, so each "
+            "runs the log_positive_sum recipe (one divide per log, on the vector unit's dividers). Greedy sampling "
+            "(sampling_policy: greedy) takes none.")
+    b.assumptions.append(
+        f"Gumbel-max categorical sampling at temperature {temp:g}: one pass over {valid} scores per row per rank, "
+        "noise -log(-log u) from Philox4x32-10 computed in the step (not stored)"
+        + (f"; ranks exchange one (score, ID) pair per row and take the maximum" if tp > 1 else "") + ".")

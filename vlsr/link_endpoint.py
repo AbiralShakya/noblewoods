@@ -77,9 +77,18 @@ def parallel_payload_capacity(medium, signal_budget):
     return modules * lanes + max(0, remaining - (signal_lanes - lanes))
 
 
-@lru_cache
 def routed_lane(technology, kind, length_mm, lane_rate, bump_pitch_um, mux_ratio, activity, *, microbump=None):
-    """Size a lane at the physical route and its declared payload clock."""
+    """Size a lane at the physical route and its declared payload clock (cached per active package technology, whose
+    geometry silicon.tech.load_tech applies)."""
+    from vlsr.package_technology import current
+
+    return _routed_lane(technology, kind, length_mm, lane_rate, bump_pitch_um, mux_ratio, activity,
+                        microbump=microbump, package=current())
+
+
+@lru_cache
+def _routed_lane(technology, kind, length_mm, lane_rate, bump_pitch_um, mux_ratio, activity, *, microbump=None,
+                 package=None):
     from silicon.links import characterize_link_detailed
 
     geometry = ({"medium": "interposer", "pitch_um": bump_pitch_um, "mux_ratio": mux_ratio}

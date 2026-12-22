@@ -10,6 +10,15 @@ from vlsr.cli import main
 from priced_inputs import priced
 from vlsr.design import evaluate_config
 
+try:
+    from vlsr.engine_behaviour import ENGINE_BEHAVIOUR
+except ImportError:       # an engine without the version module predates every numbered change
+    ENGINE_BEHAVIOUR = 1
+
+# Since engine behaviour 5 a residual add's backward hands one gradient to both inputs. The training reference has two
+# adds in each of two layers, and each microbatch holds 1 sequence x 16 tokens x 256 wide x 2 bytes.
+SHARED_RESIDUAL_BYTES = 4 * (1 * 16 * 256 * 2) if ENGINE_BEHAVIOUR >= 5 else 0
+
 DESIGNS = Path(__file__).resolve().parents[1] / "examples" / "design"
 
 
@@ -315,7 +324,7 @@ def test_training_reference_completes_materialized_memory_paths(tmp_path, capsys
     # Serial kernels share workspace. Placement and reuse can differ with the
     # clock configuration and the selected mesh geometry.
     reserved_total = 0
-    for name, resident, capacity in (("sram", 48_247_940, 56_623_104), ("local", 0, 2_097_152)):
+    for name, resident, capacity in (("sram", 48_247_940 - SHARED_RESIDUAL_BYTES, 56_623_104), ("local", 0, 2_097_152)):
         row = scope["on_die_per_rank"][name]
         assert row["resident_bytes"] == resident and row["available_bytes"] == capacity
         peak = max(plan["reserved_bytes"].get(name, 0)
@@ -326,9 +335,10 @@ def test_training_reference_completes_materialized_memory_paths(tmp_path, capsys
     assert "vocabulary 2,048 | hidden 256 | 2 layers | untied embeddings" in console
     assert "FFN width 768" in console and "query heads 4" in console and "KV heads 2" in console
     sram_reserved = scope["on_die_per_rank"]["sram"]["reserved_bytes"]
-    assert f"sram 48.25 MB required + {sram_reserved / 1e6:.2f} MB reserved / 56.62 MB available" in console
+    assert f"sram {(48_247_940 - SHARED_RESIDUAL_BYTES) / 1e6:.2f} MB required + {sram_reserved / 1e6:.2f} MB reserved / 56.62 MB available" in console
     for probe, (vocab, required, tensor) in zip(scope["vocabulary_probes"],
-            [(3072, 57.85, "embed_tokens"), (4096, 67.45, "lm_head.exp_avg")], strict=True):
+            [(3072, 57_848_964, "embed_tokens"), (4096, 67_449_988, "lm_head.exp_avg")], strict=True):
+        required = (required - SHARED_RESIDUAL_BYTES) / 1e6
         assert probe["vocab_size"] == vocab and probe["status"] == "refused for capacity"
         assert probe["tensor"] == tensor and probe["eligible_tiers"] == {"sram": 56_623_104}
         assert probe["required_resident_bytes"] / 1e6 == pytest.approx(required, abs=0.005)
@@ -350,7 +360,7 @@ def test_capacity_disclosure_follows_resolved_tied_model(tmp_path, capsys):
     result = json.loads(output.read_text())
     assert result["workload"]["vocab_size"] == 4096
     scope = result["constraints"]["capacity_scope"]
-    assert scope["on_die_per_rank"]["sram"]["resident_bytes"] == 48_575_620
+    assert scope["on_die_per_rank"]["sram"]["resident_bytes"] == 48_575_620 - SHARED_RESIDUAL_BYTES
     assert scope["vocabulary_probes"] == []
     assert "vocabulary 4,096 | hidden 256 | 2 layers | tied embeddings" in capsys.readouterr().out
 

@@ -676,10 +676,14 @@ def _matrix_rate_per_cycle(unit: ComputeUnit, fmt: str) -> float:
 
 
 def class_value(table: Mapping[str, float], cls: str, fmt: Optional[str]) -> Optional[float]:
-    """Per-class rate or energy: ``"class:fmt"`` first, then ``"class"``; None if neither is given."""
+    """Per-class rate or energy: ``"class:fmt"`` first, then ``"class"``, then the class it falls back to
+    (``ir.CLASS_FALLBACK``: a reciprocal runs as a divide); None if none is given."""
+    from vlsr.ir import CLASS_FALLBACK
     if fmt and f"{cls}:{fmt}" in table:
         return table[f"{cls}:{fmt}"]
-    return table.get(cls)
+    if cls in table:
+        return table[cls]
+    return class_value(table, CLASS_FALLBACK[cls], fmt) if cls in CLASS_FALLBACK else None
 
 
 def issue_rate(unit, cls, fmt):

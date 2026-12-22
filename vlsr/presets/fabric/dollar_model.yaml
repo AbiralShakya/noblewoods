@@ -16,6 +16,18 @@ defect_density_per_cm2:
   favorable: low
   range: [0.07, 0.1, 0.3]
   source: "TSMC N5/N7 at volume about 0.1 /cm2 or below (TSMC Technology Symposium 2020, reported by AnandTech 'TSMC: 5nm D0 below 0.1'); 0.3 covers an early-ramp node."
+  # Per-node rows (data/process_nodes/node_table.yaml sources). Low and central: the published point; high: the
+  # 0.3 early-ramp assumption above. A node without a row uses the range above.
+  by_node:
+    3: {range: [0.10, 0.10, 0.3], status: assumption, source: "No numeric N3/N3E D0 published. AnandTech 2024-05-15 (A. Shilov, TSMC Technology Symposium): 'the D0 defect density of N3E is at relative parity with N5 ... for the same point in its respective lifecycle'; the N5 point is used."}
+    5: {range: [0.10, 0.10, 0.3], status: secondary, source: "DVHARDWARE 2020-08-26 (TSMC Technology Symposium 2020): 'TSMC's N5 currently has about 0.10 to 0.11 defects per square centimeter and this is expected to drop under 0.10 when high-volume manufacturing starts ramping up in Q4 2020.'"}
+    7: {range: [0.09, 0.09, 0.3], status: secondary, source: "AnandTech 2020-08-25 (I. Cutress, TSMC Technology Symposium 2020): '0.09 defects per square centimetre on its N7 process node only three quarters after high volume manufacturing started'."}
+    45: {range: [0.07, 0.1, 0.3], status: assumption, source: "No published FreePDK45-class (45/40 nm) D0 read; the generic range above, labelled assumption."}
+stitch_boundary_yield:
+  favorable: high
+  range: [0.95, 0.99, 0.999]
+  status: assumption
+  source: "ASSUMPTION (no published value read): yield of each reticle-stitch boundary for a die larger than one exposure field (26 x 33 mm, ASML NXE:3600D). A stitched die of n fields pays the negative-binomial defect yield over its whole area times this per boundary (n - 1 boundaries)."
 clustering_alpha:
   favorable: high
   range: [1.0, 2.0, 5.0]

@@ -113,6 +113,10 @@ def evidence_for(hw, report=None):
                 metric = field.split(".")[0]
                 if metric in {"energy_pj_per_mac", "stationary_write_energy_pj", "internal_energy_fraction"}:
                     entry = {"kind": "characterized", "source": unit.source}
+                elif metric == "accumulator_add_energy_pj":
+                    # the routed lane's add energy as an upper bound for Gemmini's accumulator adder (logic.py)
+                    entry = {"kind": "characterized",
+                             "source": (unit.assumptions or {}).get("partial_sum_unit", unit.source)}
                 elif metric in {"leakage_w", "area_mm2", "operand_ingress_bytes_per_s", "weight_load_pj_per_pe"}:
                     entry = _derived(value, (reason or {}).get("reason", unit.source),
                                      [f"compute.{unit.name}.count", "logic.profile"])

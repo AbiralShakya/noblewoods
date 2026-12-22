@@ -3,6 +3,7 @@ import { ArrowDown, ArrowUp, Eye, EyeOff, X } from "lucide-react";
 import type { FrontierPoint, FrontierResponse, FrontierSeries } from "../types";
 import { fmtNum } from "../config";
 import { metricById, type MetricDef } from "../canvasPrompt";
+import { summarizeSeries, systemLabel, type SeriesSummary } from "../frontierSummary";
 import { BusyPane, LinearProgress, ResizeHandle, UnderlineTabs, cn } from "./ui/primitives";
 import { EdaScalingPlot, TraceSwatch, seriesColor } from "./EdaWaveformPlot";
 import { MiniHardware3D, type StageLens } from "./HardwareStage3D";
@@ -34,31 +35,7 @@ const LENSES: Array<{ id: CompareLens; label: string; inspectTab: StageTab; mini
   { id: "memory", label: "Memory", inspectTab: "memory", mini: "memory" },
 ];
 
-function summarize(s: FrontierSeries) {
-  const ok = s.points.filter((pt) => pt.feasible);
-  const b1 = ok.find((pt) => pt.batch === 1) ?? ok[0] ?? null;
-  const peak = ok.reduce<FrontierPoint | null>((best, pt) => ((pt.throughput_tps ?? -1) > (best?.throughput_tps ?? -1) ? pt : best), null);
-  const pick = <K extends keyof FrontierPoint>(k: K): FrontierPoint[K] | null => (b1?.[k] ?? peak?.[k] ?? null) as FrontierPoint[K] | null;
-  return {
-    b1,
-    peak,
-    feasible: ok.length > 0,
-    refusal: s.points.find((pt) => !pt.feasible && pt.refusal_reason)?.refusal_reason ?? null,
-    area: pick("die_area_mm2"),
-    power: pick("power_w"),
-    powerDensity: pick("power_density_w_mm2"),
-    maxWmm2: pick("max_w_per_mm2"),
-    coolingC: pick("cooling_limit_c"),
-    memBw: pick("memory_bw_gb_s"),
-    memCap: pick("memory_cap_gb"),
-    memTech: pick("memory_tech"),
-    areaBreakdown: pick("area_breakdown"),
-    binding: pick("binding_label"),
-    thermalLabel: pick("thermal_label"),
-    energyMj: b1?.energy_j_per_token != null ? b1.energy_j_per_token * 1000 : null,
-  };
-}
-type Summary = ReturnType<typeof summarize>;
+type Summary = SeriesSummary;
 
 function cleanRefusal(raw?: string | null): string {
   if (!raw) return "Exceeds hardware constraints";
@@ -92,12 +69,12 @@ export function FrontierView(p: Props) {
   const colorIndex = useCallback((id: string) => colorMap.get(id) ?? 0, [colorMap]);
 
   const rows = useMemo(() => {
-    const mapped = series.map((s) => ({ s, idx: colorMap.get(s.id) ?? 0, sum: summarize(s) }));
+    const mapped = series.map((s) => ({ s, idx: colorMap.get(s.id) ?? 0, sum: summarizeSeries(s) }));
     const val = (r: (typeof mapped)[number]): number => {
       switch (sortKey) {
-        case "throughput": return r.sum.peak?.throughput_tps ?? -1;
-        case "interactivity": return r.sum.b1?.interactivity_tps ?? -1;
-        case "power": return r.sum.power ?? -1;
+        case "throughput": return r.sum.throughput ?? -1;
+        case "interactivity": return r.sum.b1Interactivity ?? -1;
+        case "power": return r.sum.systemPower ?? -1;
         case "energy": return r.sum.energyMj ?? -1;
         case "area": return r.sum.area ?? -1;
         case "memBw": return r.sum.memBw ?? -1;
@@ -115,7 +92,7 @@ export function FrontierView(p: Props) {
   const refRow = refId ? rows.find((r) => r.s.id === refId) ?? null : null;
   const toggleHidden = (id: string) => setHidden((prev) => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const toggleSort = (k: SortKey) => { if (sortKey === k) setSortAsc((v) => !v); else { setSortKey(k); setSortAsc(k === "name"); } };
-  const inspect = (sum: Summary, tab: StageTab = lensMeta.inspectTab) => { if (sum.feasible && sum.b1) p.onInspectChip(sum.b1, tab); };
+  const inspect = (sum: Summary, tab: StageTab = lensMeta.inspectTab) => { if (sum.op) p.onInspectChip(sum.op, tab); };
 
   return (
     <div className="flex min-h-0 w-full flex-1 flex-col overflow-hidden bg-bg">
@@ -207,8 +184,9 @@ export function FrontierView(p: Props) {
               <tr className="border-b border-rule">
                 <SortTh k="name" cur={sortKey} asc={sortAsc} onSort={toggleSort}>Design</SortTh>
                 <SortTh k="throughput" cur={sortKey} asc={sortAsc} onSort={toggleSort} right>Peak tok/s</SortTh>
+                <th className="h-8 px-3 text-right text-[11px] font-medium whitespace-nowrap text-ink-3" title="Every column except B1 tok/s/user is evaluated at this batch">At batch</th>
                 <SortTh k="interactivity" cur={sortKey} asc={sortAsc} onSort={toggleSort} right>B1 tok/s/user</SortTh>
-                <SortTh k="power" cur={sortKey} asc={sortAsc} onSort={toggleSort} right>Power (W)</SortTh>
+                <SortTh k="power" cur={sortKey} asc={sortAsc} onSort={toggleSort} right>System power (W)</SortTh>
                 <SortTh k="energy" cur={sortKey} asc={sortAsc} onSort={toggleSort} right>Energy (mJ/tok)</SortTh>
                 <SortTh k="area" cur={sortKey} asc={sortAsc} onSort={toggleSort} right>Die area (mm²)</SortTh>
                 <SortTh k="memBw" cur={sortKey} asc={sortAsc} onSort={toggleSort} right>Mem BW</SortTh>
@@ -231,8 +209,8 @@ export function FrontierView(p: Props) {
             <tbody>
               {rows.map(({ s, idx, sum }) => {
                 const isRef = refId === s.id;
-                const dT = refRow && !isRef ? deltaPct(sum.peak?.throughput_tps, refRow.sum.peak?.throughput_tps, true) : null;
-                const dP = refRow && !isRef ? deltaPct(sum.power, refRow.sum.power, false) : null;
+                const dT = refRow && !isRef ? deltaPct(sum.throughput, refRow.sum.throughput, true) : null;
+                const dP = refRow && !isRef ? deltaPct(sum.systemPower, refRow.sum.systemPower, false) : null;
                 return (
                   <tr
                     key={s.id}
@@ -252,9 +230,10 @@ export function FrontierView(p: Props) {
                         {isRef && <span className="rounded bg-accent-soft px-1 text-[10.5px] text-accent">ref</span>}
                       </span>
                     </td>
-                    <NumTd v={sum.feasible ? fmtNum(sum.peak?.throughput_tps, 1) : "—"} delta={dT} />
-                    <NumTd v={sum.feasible ? fmtNum(sum.b1?.interactivity_tps, 1) : "—"} />
-                    <NumTd v={sum.feasible ? fmtNum(sum.power, 1) : "—"} delta={dP} />
+                    <NumTd v={sum.feasible ? fmtNum(sum.throughput, 1) : "—"} delta={dT} />
+                    <NumTd v={sum.batch != null ? String(sum.batch) : "—"} />
+                    <NumTd v={sum.feasible ? fmtNum(sum.b1Interactivity, 1) : "—"} />
+                    <NumTd v={sum.feasible ? fmtNum(sum.systemPower, 1) : "—"} delta={dP} />
                     <NumTd v={sum.feasible ? fmtNum(sum.energyMj, 2) : "—"} />
                     <td className="h-8 px-3 text-right">
                       {sum.area != null ? <span className="num text-ink">{fmtNum(sum.area, 0)}</span> : <span className="text-[11px] text-ink-3">Not reported</span>}
@@ -262,7 +241,7 @@ export function FrontierView(p: Props) {
                     <NumTd v={sum.feasible ? fmtBw(sum.memBw) : "—"} />
                     {p.pinnedMetrics.map((mid) => {
                       const m = metricById(mid, p.customMetrics);
-                      const v = sum.b1 ? m.extract(sum.b1, p.phase) : null;
+                      const v = sum.op ? m.extract(sum.op, p.phase) : null;
                       return <NumTd key={mid} v={v != null ? m.format(v) : "—"} />;
                     })}
                     <td className="h-8 max-w-[280px] truncate px-3 text-ink-2">
@@ -320,7 +299,7 @@ function ChipCard({
   onRemove: () => void;
   onInspect: () => void;
 }) {
-  const dT = refSum ? deltaPct(sum.peak?.throughput_tps, refSum.peak?.throughput_tps, true) : null;
+  const dT = refSum ? deltaPct(sum.throughput, refSum.throughput, true) : null;
   const dE = refSum ? deltaPct(sum.energyMj, refSum.energyMj, false) : null;
   return (
     <div
@@ -356,10 +335,13 @@ function ChipCard({
 
       {sum.feasible ? (
         <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 px-3 pt-2.5 pb-3 text-[11px]">
-          <Stat label="Peak" value={fmtNum(sum.peak?.throughput_tps, 1)} unit="tok/s" delta={dT} />
-          <Stat label="B1 interactivity" value={fmtNum(sum.b1?.interactivity_tps, 1)} unit="tok/s/u" />
-          <Stat label="Power" value={fmtNum(sum.power, 1)} unit="W" />
+          <div className="col-span-2 truncate text-ink-3" title={`Throughput, energy and power are one evaluated point: batch ${sum.batch}. Power and energy cover the installed system (${systemLabel(sum.op)}); one active chip draws ${fmtNum(sum.chipPower, 1)} W.`}>
+            <span className="text-ink-2">At batch <span className="num">{sum.batch}</span></span> · {systemLabel(sum.op)}
+          </div>
+          <Stat label="Peak throughput" value={fmtNum(sum.throughput, 1)} unit="tok/s" delta={dT} />
           <Stat label="Energy" value={fmtNum(sum.energyMj, 2)} unit="mJ/tok" delta={dE} />
+          <Stat label="System power" value={fmtNum(sum.systemPower, 1)} unit="W" />
+          <Stat label="B1 interactivity" value={fmtNum(sum.b1Interactivity, 1)} unit="tok/s/u" />
           {sum.area != null ? <Stat label="Die area" value={fmtNum(sum.area, 0)} unit="mm²" /> : <Stat label="Die area" note="Not reported in preset" />}
           <Stat label="Memory" value={fmtBw(sum.memBw)} unit={sum.memCap != null ? `· ${fmtCap(sum.memCap)}` : undefined} />
           <div className="col-span-2 truncate pt-0.5 text-ink-3" title={sum.binding ?? undefined}>
@@ -411,10 +393,10 @@ function LensBars({
   onInspect: (sum: Summary, tab?: StageTab) => void;
 }) {
   const maxArea = Math.max(...rows.map((r) => r.sum.area ?? 0), 1);
-  const maxPower = Math.max(...rows.map((r) => r.sum.power ?? 0), 1);
+  const maxPower = Math.max(...rows.map((r) => r.sum.chipPower ?? 0), 1);
   const maxBw = Math.max(...rows.map((r) => r.sum.memBw ?? 0), 1);
 
-  const title = lens === "area" ? "Die area by region" : lens === "power_thermal" ? "Package power and power density vs cooling limit" : "Installed memory bandwidth and capacity";
+  const title = lens === "area" ? "Die area by region" : lens === "power_thermal" ? "Power per active chip and power density vs cooling limit, at each design's peak batch" : "Installed memory bandwidth and capacity";
   const legend =
     lens === "area" ? (
       <div className="flex flex-wrap items-center gap-3 text-[11px] text-ink-2">
@@ -463,10 +445,10 @@ function LensBars({
           } else if (lens === "power_thermal") {
             const ratio = sum.powerDensity != null && sum.maxWmm2 ? sum.powerDensity / sum.maxWmm2 : null;
             const col = ratio == null ? seriesColor(idx) : ratio > 0.85 ? "var(--danger)" : ratio > 0.6 ? "var(--s4)" : "var(--s3)";
-            bar = sum.power != null ? (
-              <div className="h-3 rounded-sm" style={{ width: `${Math.max(3, (sum.power / maxPower) * 100)}%`, background: col }} />
+            bar = sum.chipPower != null ? (
+              <div className="h-3 rounded-sm" style={{ width: `${Math.max(3, (sum.chipPower / maxPower) * 100)}%`, background: col }} />
             ) : <span className="text-[11.5px] text-ink-3">Power not reported</span>;
-            readout = <>{fmtNum(sum.power, 1)} W{sum.powerDensity != null ? <span className="text-ink-3"> · {fmtNum(sum.powerDensity, 2)} W/mm²</span> : null}</>;
+            readout = <>{fmtNum(sum.chipPower, 1)} W{sum.powerDensity != null ? <span className="text-ink-3"> · {fmtNum(sum.powerDensity, 2)} W/mm²</span> : null}</>;
           } else {
             bar = sum.memBw != null ? (
               <div className="h-3 rounded-sm" style={{ width: `${Math.max(3, (sum.memBw / maxBw) * 100)}%`, background: seriesColor(idx) }} />

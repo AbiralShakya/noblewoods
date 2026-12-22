@@ -1,0 +1,62 @@
+    unmapped dff cell: $_DFFE_PP_
+    unmapped dff cell: $_DFFSR_NNN_
+    unmapped dff cell: $_DFFSR_NNP_
+    unmapped dff cell: $_DFFSR_NPN_
+    unmapped dff cell: $_DFFSR_NPP_
+    \DFFRS_X1 _DFFSR_PNN_ (.CK( C), .D( D), .Q( Q), .QN(~Q), .RN( R), .SN( S));
+    unmapped dff cell: $_DFFSR_PNP_
+    unmapped dff cell: $_DFFSR_PPN_
+    unmapped dff cell: $_DFFSR_PPP_
+--
+9. Printing statistics.
+
+=== sfu ===
+
+        +----------Local Count, excluding submodules.
+        |        +-Local Area, excluding submodules.
+        |        | 
+     5514        - wires
+     5514        - wire bits
+     1124        - public wires
+     1124        - public wire bits
+       70        - ports
+       70        - port bits
+     4378  7752.57 cells
+      103  109.592   AND2_X1
+       76   101.08   AND3_X1
+       13   20.748   AND4_X1
+        3    7.182   AOI211_X2
+      307  326.648   AOI21_X1
+       44   70.224   AOI221_X1
+        8   17.024   AOI222_X1
+       65    86.45   AOI22_X1
+       77   409.64   DFFR_X1
+      666 3.01E+03   DFF_X1
+      243  129.276   INV_X1
+      610  1135.82   MUX2_X1
+      538  429.324   NAND2_X1
+      157  167.048   NAND3_X1
+       26    34.58   NAND4_X1
+      342  272.916   NOR2_X1
+       82   87.248   NOR3_X1
+       24    31.92   NOR4_X1
+        4    9.576   OAI211_X2
+      431  458.584   OAI21_X1
+       70   111.72   OAI221_X1
+       38    50.54   OAI22_X1
+        8   14.896   OAI33_X1
+       76   80.864   OR2_X1
+       29    38.57   OR3_X1
+        8   12.768   OR4_X1
+      171  272.916   XNOR2_X1
+      159  253.764   XOR2_X1
+
+   Chip area for module '\sfu': 7752.570000
+     of which used for sequential elements: 3421.292000 (44.13%)
+
+10. Executing Verilog backend.
+Dumping module `\sfu'.
+
+End of script. Logfile hash: 46a5e098c0, time: 5.32s, user: 1.49s, system: 0.06s, MEM: 69.70 MB peak
+Yosys 0.68+post (git sha1 c12172fbae8af5e20f6fb52e3d4e92d56ed587b6, Release, AppleClang clang++ 21.0.0.21000101)
+Time spent: 51% 2x abc (1 sec), 8% 69x opt_expr (0 sec), ...

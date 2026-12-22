@@ -17,7 +17,7 @@ import re
 from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 from vlsr.ui_engine import (CONTEXTS, KNOB_LABELS, LOGIC_OPTIONS, MODEL_IDS, POWERS_OF_TWO, diff_lines, flatten,
-                                  get_path, preset_ids, resolve, set_path)
+                                  get_path, preset_ids, resolve, set_path, with_value)
 
 DEFAULT_CONFIG: Dict[str, Any] = {
     "hardware": {"extends": "fabric_hbm"},
@@ -164,6 +164,12 @@ class RuleCompiler:
 
     def _hardware(self):
         hits = []
+        for pid in preset_ids():        # a reference chip by its spec name (nw45_vlsr)
+            if pid.startswith("chip:"):
+                m = re.search(rf"\b{re.escape(pid[len('chip:'):])}\b", self.text, re.I)
+                if m:
+                    hits.append((m.start(), pid))
+                    self.consumed.append(m.span())
         for pattern, pid, _ in HARDWARE_PATTERNS:
             for m in re.finditer(pattern, self.text, re.I):
                 if pid == "fabric_sram_mesh" and re.search(r"wafer", self.text[max(0, m.start() - 20):m.start()]):
@@ -347,6 +353,9 @@ class RuleCompiler:
             if f"workload.{key}" not in self.origins and (not self.has_current or key not in workload):
                 workload.setdefault(key, value)
                 self.origins[f"workload.{key}"] = "inferred"
+        if str(extends).startswith("chip:"):
+            self._keep_chip_settings(str(extends))
+            return
         if "workload.parallelism.tp" not in self.origins:
             current = get_path(self.config, "workload.parallelism.tp")
             if current is None or "hardware.extends" in self.origins or "workload.model" in self.origins:
@@ -356,6 +365,21 @@ class RuleCompiler:
                 self.origins["workload.parallelism.tp"] = "inferred"
         if "hardware.extends" not in self.origins:
             self.origins["hardware.extends"] = "preset" if self.has_current else "inferred"
+
+    def _keep_chip_settings(self, extends: str) -> None:
+        """A reference chip runs as the single chip its spec states: drop the settings the evaluator would refuse, and
+        report the ones the question asked for."""
+        self.config = with_value(self.config, "hardware.extends", extends)
+        for path, origin in list(self.origins.items()):
+            if get_path(self.config, path) is not None:
+                continue
+            if origin == "explicit":
+                self.unmodeled.append({"text": path, "label": KNOB_LABELS.get(path, path),
+                                       "reason": f"{extends[len('chip:'):]} runs as the single chip its spec states"})
+            del self.origins[path]
+        if self.sweep and self.sweep["param"] not in ("workload.batch", "workload.context"):
+            self.sweep = None
+        self.origins.setdefault("hardware.extends", "preset" if self.has_current else "inferred")
 
 
 def _default_tp(extends: str, model: str) -> int:

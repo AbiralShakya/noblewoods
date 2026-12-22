@@ -420,11 +420,13 @@ export function InspectStrip(p: InspectStripProps) {
   const matchedModel = models.find((m) => m.id === p.baseModel || m.path === p.baseModel);
 
   const hwGroups = useMemo<MenuGroup[]>(() => {
+    const chips = hwList.filter((h) => h.kind === "chip" && h.llm_ready !== false);
     const fabrics = hwList.filter((h) => h.id.startsWith("fabric_"));
-    const commercialReady = hwList.filter((h) => !h.id.startsWith("fabric_") && h.llm_ready !== false);
+    const commercialReady = hwList.filter((h) => h.kind !== "chip" && !h.id.startsWith("fabric_") && h.llm_ready !== false);
     const commercialRef = hwList.filter((h) => !h.id.startsWith("fabric_") && h.llm_ready === false);
     const g: MenuGroup[] = [];
     if (!knownHw && p.presets) g.push({ label: "Active", options: [{ value: "__custom", label: `Custom (${p.baseHardware || "inline"})` }] });
+    if (chips.length) g.push({ label: "Reference chips", options: chips.map((h) => ({ value: h.id, label: h.name })) });
     if (fabrics.length) g.push({ label: "Exploratory fabrics (45 nm)", options: fabrics.map((h) => ({ value: h.id, label: h.name })) });
     if (commercialReady.length) g.push({ label: "Commercial accelerators", options: commercialReady.map((h) => ({ value: h.id, label: h.name })) });
     if (localHw.length) g.push({ label: "Saved local presets", options: localHw.map((h) => ({ value: `local:${h.id}`, label: h.name })) });

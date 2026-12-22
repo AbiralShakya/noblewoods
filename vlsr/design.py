@@ -32,6 +32,11 @@ from vlsr.rate_schema import FORMAT as RATE_FORMAT
 PRECISION = {"weights": "int8", "activations": "int8", "kv_cache": "bf16", "compute": "int8"}
 _PARALLELISM = ("tp", "dp", "pp", "ep", "microbatches")
 _TRAINING_PHASES = ("train", "train_fwd", "train_bwd", "optimizer")
+# Fusion kind of the linear-attention recurrent decode ops (workloads.builders). A hardware preset lists it in
+# fusion.patterns when its kernel library (a GPU's) or its compiler (an accelerator's, presets/fabric/execution.yaml)
+# runs the whole recurrent-state decode update as one kernel; decode is then built with
+# BuildOptions.gdn_fused_decode (state read once, written once) when one head tile fits the local SRAM.
+RECURRENT_DECODE_FUSION = "gdn_recurrent"
 
 
 def system_paths() -> dict[str, Path]:
@@ -302,9 +307,10 @@ def _installed_power_coverage(declaration, results, constraints):
 
 
 def inspect_config(config: str | Path | Mapping[str, Any], *, config_dir: Path | None = None) -> dict:
-    from vlsr import techpack
+    from vlsr import package_technology, techpack
 
-    with techpack.use(techpack.pack_for_config(config, config_dir)):
+    with techpack.use(techpack.pack_for_config(config, config_dir)), \
+            package_technology.active(package_technology.for_config(config)):
         return _inspect_config(config, config_dir=config_dir)
 
 
@@ -426,18 +432,24 @@ def _source(cfg, root):
         raise ValueError(f"workload.model: {exc}") from exc
 
 
-def _default_mapper():
-    """AccelForge where it is installed (Python 3.12+); otherwise the analytic mapper, with a warning that lands in the
-    result's diagnostics, since mapped contraction times can then differ from a 3.12+ run."""
+def default_contraction_mapper() -> str:
+    """The contraction mapper a run uses when the configuration names none: AccelForge where it is installed
+    (Python 3.12+), otherwise the analytic mapper."""
     from vlsr.mappers.base import is_available
 
-    if is_available("accelforge"):
-        return "accelforge"
-    import warnings
+    return "accelforge" if is_available("accelforge") else "analytic"
 
-    warnings.warn("AccelForge is not installed (it needs Python 3.12+): contractions use the analytic mapper",
-                  RuntimeWarning, stacklevel=3)
-    return "analytic"
+
+def _default_mapper():
+    """The default mapper, with a warning that lands in the result's diagnostics when AccelForge is missing, since
+    mapped contraction times can then differ from a 3.12+ run."""
+    name = default_contraction_mapper()
+    if name != "accelforge":
+        import warnings
+
+        warnings.warn("AccelForge is not installed (it needs Python 3.12+): contractions use the analytic mapper",
+                      RuntimeWarning, stacklevel=3)
+    return name
 
 
 def _runtime_options(value, root):
@@ -633,6 +645,25 @@ def _source_and_scenario(key, cfg, root, *, hardware=None, **options):
             if model.weight_dtype == "fp16":
                 # Store inferred FP16 gains in the characterized 16-bit format at deployment.
                 source.build["vector_weight_fmt"] = "bf16"
+        routed = [unit for unit in (hardware.compute if hardware is not None else ()) if unit.vector_instructions]
+        # The Gumbel-max sampler's log lowering (workloads/sampling.py) exists only in inference builds; training
+        # builders refuse unknown build options (vlsr/training_design.py).
+        if (routed and not source.is_fixed and "log_by_recipe" not in source.build
+                and scenario.phase not in _TRAINING_PHASES
+                and source.build.get("sampling_implementation") == "gumbel_max"
+                and not any(op in unit.vector_instructions for unit in routed for op in ("log", "log2"))):
+            source.build["log_by_recipe"] = True
+        if (hardware is not None and scenario.phase == "decode" and not source.is_fixed
+                and "gdn_fused_decode" not in source.build
+                and RECURRENT_DECODE_FUSION in (hardware.fusion.patterns or ())):
+            # The hardware's kernel library runs the recurrent-state decode update as one kernel (state read once,
+            # written once): build that lowering. Decided by the hardware's fusion declaration, not the model.
+            source.build["gdn_fused_decode"] = True
+            if "recurrent_tile_capacity_bytes" not in source.build and hardware.memory:
+                # The tile must fit in the innermost memory level of one compute engine.
+                local = hardware.memory[0]
+                regions = 1 if local.scope == "per_unit" else (local.addressable_regions or 1)
+                source.build["recurrent_tile_capacity_bytes"] = float(local.capacity_bytes) / regions
         return source, scenario
 
     source, scenario = product_input(key, resolve)
@@ -957,7 +988,11 @@ _WORKLOAD_KEYS = ("model", "revision", "build", "phase", "context", "batch", "pr
 
 
 def _host_process_warning(record) -> bool:
-    """A warning from the worker-pool library about its own processes, not the design."""
+    """A warning from the worker-pool library about its own processes, not the design, or a ResourceWarning: the
+    interpreter's garbage collection of an unclosed object (e.g. Python 3.14's "Implicitly cleaning up
+    <HTTPError 404>" after a Hub lookup), whose timing depends on the process, not the design."""
+    if issubclass(record.category, ResourceWarning):
+        return True
     try:
         import joblib
     except ImportError:
@@ -991,10 +1026,11 @@ def evaluate_config(config: str | Path | Mapping[str, Any], *, detail: bool | Li
     ))
     owned = (type(config) in (str, PosixPath, WindowsPath, _PrivateDesignMapping) and plain_overrides
              and not product_active() and native_backends() and native_mappers())
-    from vlsr import techpack
+    from vlsr import package_technology, techpack
 
     pack = techpack.pack_for_config(config, config_dir)
-    with window_outcome_scope(), compiled_declaration_routes(owned), techpack.use(pack):
+    with window_outcome_scope(), compiled_declaration_routes(owned), techpack.use(pack), \
+            package_technology.active(package_technology.for_config(config)):
         result = _evaluate_config_in_scope(config, detail=detail, mapper_options=mapper_options, marginal=marginal,
                                            config_dir=config_dir)
     if pack is not None and pack.name != techpack.DEFAULT and isinstance(result, dict):
@@ -1052,6 +1088,11 @@ def _evaluate_config_in_scope(config, *, detail, mapper_options, marginal, confi
     # The options this run used: the configuration's entries with any
     # command-line overrides applied, as written (defaults come from the code).
     result["options"] = deepcopy(data.get("options", {}))
+    # Which contraction mapper this result used: stated in options.mapper, else the installed default.
+    stated = (data.get("options") or {}).get("mapper")
+    if isinstance(stated, Mapping):
+        stated = {**stated, "*": stated.get("*") or default_contraction_mapper()}
+    result["contraction_mapper"] = deepcopy(stated) if stated else default_contraction_mapper()
     result["option_overrides"] = {"mapper_options": dict(mapper_options)} if mapper_options else {}
     result["diagnostics"] = list(dict.fromkeys(str(record.message) for record in records
                                                if not _host_process_warning(record)))

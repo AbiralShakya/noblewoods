@@ -1221,7 +1221,11 @@ class PackageThermal:
 
         law = None
         try:
-            if self.hw.thermal.transient is None:
+            if self.hw.thermal.fixed_junction_c is not None:
+                # Fixed-temperature mode: every die at the stated junction temperature, no solve.
+                result = hs.fixed_state(stack, on, self.hw.thermal.fixed_junction_c)
+                self.grid_evaluations += 1
+            elif self.hw.thermal.transient is None:
                 result = steady(stack)
             else:
                 from vlsr.thermal_transient import coupled, grid_inputs, material_means
@@ -1237,6 +1241,14 @@ class PackageThermal:
         grid = result.pop("grid_c")
         result["source"].pop("date_utc", None)
         by_die, by_layer, by_block = self.junctions(stack, blocks, grid, origin=origin)
+        if self.hw.thermal.fixed_junction_c is not None:
+            # Area-weighted means of a uniform field differ from it by float rounding (25 C -> 24.999999999999996),
+            # just outside a leakage law's sampled domain: state the fixed temperature exactly.
+            tj = float(self.hw.thermal.fixed_junction_c)
+            by_block = dict.fromkeys(by_block, tj)
+            for rows in (by_die, by_layer):
+                for row in rows.values():
+                    row["peak_c"] = row["mean_c"] = tj
         for location in result["hotspot_by_layer"].values():
             location["x_mm"] -= origin[0] * 1000
             location["y_mm"] -= origin[1] * 1000
@@ -1245,7 +1257,9 @@ class PackageThermal:
         tj.update({name: by_layer[name]["peak_c"] for name in named_limits if name in by_layer})
         limits = {name: named_limits.get(name, default_limit) for name in tj}
         limiting = min(tj, key=lambda name: limits[name] - tj[name])
-        return {"model": "hotspot", "stack": stack.name, "cooler": stack.cooling.name,
+        fixed = ({"fixed_junction_c": float(self.hw.thermal.fixed_junction_c)}
+                 if self.hw.thermal.fixed_junction_c is not None else {})
+        return {"model": "hotspot", **fixed, "stack": stack.name, "cooler": stack.cooling.name,
                 "ambient_c": stack.cooling.ambient_c, "r_convec_k_per_w": stack.cooling.r_convec_k_per_w,
                 "tj_c": tj, "tj_max_c": limits, "limiting": limiting, "margin_c": limits[limiting] - tj[limiting],
                 "junctions_by_die": by_die, "junctions_by_layer": by_layer,

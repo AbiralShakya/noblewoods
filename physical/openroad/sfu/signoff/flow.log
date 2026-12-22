@@ -1,0 +1,732 @@
+OpenROAD d623365 
+Features included (+) or not (-): -GPU -GUI
+This program is licensed under the BSD-3 license. See the LICENSE file for details.
+Components of this program may be licensed under more restrictive licenses which must be honored.
+[INFO ORD-0030] Using 4 thread(s).
+[INFO ODB-0227] LEF file: $PF_BUILD/orfs/flow/platforms/nangate45/lef/NangateOpenCellLibrary.tech.lef, created 22 layers, 27 vias
+[INFO ODB-0227] LEF file: $PF_BUILD/orfs/flow/platforms/nangate45/lef/NangateOpenCellLibrary.macro.mod.lef, created 135 library cells
+[WARNING STA-0122] cell 'TAPCELL_X1' not found.
+=== STAGE floorplan 01:47:03
+[INFO IFP-0107] Defining die area using utilization: 55.00% and aspect ratio: 1.
+[WARNING IFP-0028] Core area lower left (4.000, 4.000) snapped to (4.180, 4.200).
+[INFO IFP-0001] Added 55 rows of 410 site FreePDK45_38x28_10R_NP_162NW_34O.
+[INFO IFP-0100] Die BBox:  (  0.000  0.000 ) ( 86.145 86.145 ) um
+[INFO IFP-0101] Core BBox: (  4.180  4.200 ) ( 82.080 81.200 ) um
+[INFO IFP-0102] Core area:                         5998.300 um^2
+[INFO IFP-0103] Total instances area:              3358.782 um^2
+[INFO IFP-0104] Effective utilization:                0.560
+[INFO IFP-0105] Number of instances:                   2031
+Found 0 macro blocks.
+Using 2 tracks default min distance between IO pins.
+[INFO PPL-0001] Number of available slots 600
+[INFO PPL-0002] Number of I/O             69
+[INFO PPL-0003] Number of I/O w/sink      69
+[INFO PPL-0004] Number of I/O w/o sink    0
+[INFO PPL-0005] Slots per section         200
+[INFO PPL-0008] Successfully assigned pins to sections.
+[INFO PPL-0012] I/O nets HPWL: 3638.52 um.
+[INFO TAP-0004] Inserted 110 endcaps.
+[INFO TAP-0005] Inserted 0 tapcells.
+[WARNING PDN-1051] No instances found for grid (CORE_macro_grid_1).
+[WARNING PDN-1051] No instances found for grid (CORE_macro_grid_2).
+[INFO PDN-0001] Inserting grid: grid
+[INFO PDN-0500] Runtime: 0.01s
+=== STAGE place 01:47:03
+[INFO GPL-0001] ---- Initialize GPL Main Data Structures
+[INFO GPL-0002] DBU: 2000
+[INFO GPL-0003] SiteSize: (  0.190  1.400 ) um
+[INFO GPL-0004] CoreBBox: (  4.180  4.200 ) ( 82.080 81.200 ) um
+[INFO GPL-0016] Core area:                    5998.300 um^2
+[INFO GPL-0036] Movable instances area:       3358.782 um^2
+[INFO GPL-0037] Total instances area:         3388.042 um^2
+[INFO GPL-0035] Pin density area adjust:       367.720 um^2
+[INFO GPL-0032] ---- Initialize Region: Top-level
+[INFO GPL-0006] Number of instances:              2141
+[INFO GPL-0007] Movable instances:                2031
+[INFO GPL-0008] Fixed instances:                   110
+[INFO GPL-0009] Dummy instances:                     0
+[INFO GPL-0010] Number of nets:                   2355
+[INFO GPL-0011] Number of pins:                   7456
+[INFO GPL-0012] Die BBox:       (  0.000  0.000 ) ( 86.145 86.145 ) um
+[INFO GPL-0013] Placement BBox: (  4.180  4.200 ) ( 82.080 81.200 ) um
+[INFO GPL-0014] Region name: top-level.
+[INFO GPL-0015] Region area:                  5998.300 um^2
+[INFO GPL-0017] Fixed instances area:           29.260 um^2
+[INFO GPL-0018] Movable instances area:       3726.502 um^2
+[INFO GPL-0019] Utilization:                    62.431 %
+[INFO GPL-0020] Standard cells area:          3726.502 um^2
+[INFO GPL-0021] Large instances area:            0.000 um^2
+[INFO GPL-0005] ---- Execute Conjugate Gradient Initial Placement.
+[INFO GPL-0051] Source of initial instance position counters:
+	Odb location = 0	Core center = 2031	Region center = 0
+[InitialPlace]  Iter: 1 conjugate gradient residual: 0.00115517 HPWL: 21104980
+[InitialPlace]  Iter: 2 conjugate gradient residual: 0.00005594 HPWL: 17119808
+[InitialPlace]  Iter: 3 conjugate gradient residual: 0.00005524 HPWL: 17105489
+[InitialPlace]  Iter: 4 conjugate gradient residual: 0.00005610 HPWL: 17119943
+[InitialPlace]  Iter: 5 conjugate gradient residual: 0.00005610 HPWL: 17119780
+[InitialPlace]  Iter: 6 conjugate gradient residual: 0.00005610 HPWL: 17124829
+[InitialPlace]  Iter: 7 conjugate gradient residual: 0.00005610 HPWL: 17122050
+[InitialPlace]  Iter: 8 conjugate gradient residual: 0.00005610 HPWL: 17125879
+[InitialPlace]  Iter: 9 conjugate gradient residual: 0.00005610 HPWL: 17123048
+[InitialPlace]  Iter: 10 conjugate gradient residual: 0.00005610 HPWL: 17126842
+[InitialPlace]  Iter: 11 conjugate gradient residual: 0.00005610 HPWL: 17124526
+[InitialPlace]  Iter: 12 conjugate gradient residual: 0.00005610 HPWL: 17126974
+[InitialPlace]  Iter: 13 conjugate gradient residual: 0.00005610 HPWL: 17124024
+[InitialPlace]  Iter: 14 conjugate gradient residual: 0.00005610 HPWL: 17127165
+[InitialPlace]  Iter: 15 conjugate gradient residual: 0.00005610 HPWL: 17124143
+[InitialPlace]  Iter: 16 conjugate gradient residual: 0.00005610 HPWL: 17127467
+[InitialPlace]  Iter: 17 conjugate gradient residual: 0.00005610 HPWL: 17125144
+[InitialPlace]  Iter: 18 conjugate gradient residual: 0.00005610 HPWL: 17127131
+[InitialPlace]  Iter: 19 conjugate gradient residual: 0.00005610 HPWL: 17124452
+[InitialPlace]  Iter: 20 conjugate gradient residual: 0.00005610 HPWL: 17127556
+[INFO GPL-0033] ---- Initialize Nesterov Region: Top-level
+[WARNING GPL-0302] Target density 0.6000 is too low for the available free area.
+Automatically adjusting to uniform density 0.6300.
+[INFO GPL-0023] Placement target density:       0.6300
+[INFO GPL-0024] Movable insts average area:      1.835 um^2
+[INFO GPL-0025] Ideal bin area:                  2.912 um^2
+[INFO GPL-0026] Ideal bin count:                  2059
+[INFO GPL-0027] Total bin area:               5998.300 um^2
+[INFO GPL-0028] Bin count (X, Y):          32 ,     32
+[INFO GPL-0029] Bin size (W * H):       2.434 *  2.406 um
+[INFO GPL-0030] Number of bins:                   1024
+[INFO GPL-0084] ---- Execute Nesterov Global Placement.
+[INFO GPL-0031] HPWL: Half-Perimeter Wirelength
+Iteration | Overflow |     HPWL (um) |  HPWL(%) |   Penalty | Group
+---------------------------------------------------------------
+        0 |   0.9858 |  2.417457e+03 |   +0.00% |  9.34e-16 |      
+       10 |   0.9758 |  2.486483e+03 |   +2.86% |  1.52e-15 |      
+       20 |   0.9754 |  2.483563e+03 |   -0.12% |  2.48e-15 |      
+       30 |   0.9743 |  2.477336e+03 |   -0.25% |  4.04e-15 |      
+       40 |   0.9737 |  2.472854e+03 |   -0.18% |  6.58e-15 |      
+       50 |   0.9736 |  2.471521e+03 |   -0.05% |  1.07e-14 |      
+       60 |   0.9734 |  2.471717e+03 |   +0.01% |  1.74e-14 |      
+       70 |   0.9733 |  2.471405e+03 |   -0.01% |  2.84e-14 |      
+       80 |   0.9732 |  2.471771e+03 |   +0.01% |  4.63e-14 |      
+       90 |   0.9731 |  2.473025e+03 |   +0.05% |  7.54e-14 |      
+      100 |   0.9730 |  2.475052e+03 |   +0.08% |  1.23e-13 |      
+      110 |   0.9729 |  2.478258e+03 |   +0.13% |  2.00e-13 |      
+      120 |   0.9726 |  2.484354e+03 |   +0.25% |  3.26e-13 |      
+      130 |   0.9715 |  2.496323e+03 |   +0.48% |  5.31e-13 |      
+      140 |   0.9695 |  2.521387e+03 |   +1.00% |  8.65e-13 |      
+      150 |   0.9691 |  2.579352e+03 |   +2.30% |  1.41e-12 |      
+      160 |   0.9650 |  2.694747e+03 |   +4.47% |  2.29e-12 |      
+      170 |   0.9594 |  2.888992e+03 |   +7.21% |  3.74e-12 |      
+      180 |   0.9496 |  3.176375e+03 |   +9.95% |  6.09e-12 |      
+      190 |   0.9379 |  3.572079e+03 |  +12.46% |  9.91e-12 |      
+      200 |   0.9196 |  4.070660e+03 |  +13.96% |  1.61e-11 |      
+      210 |   0.8948 |  4.648087e+03 |  +14.19% |  2.63e-11 |      
+      220 |   0.8674 |  5.255913e+03 |  +13.08% |  4.28e-11 |      
+      230 |   0.8393 |  5.887025e+03 |  +12.01% |  6.98e-11 |      
+      240 |   0.8050 |  6.566876e+03 |  +11.55% |  1.14e-10 |      
+      250 |   0.7652 |  7.252039e+03 |  +10.43% |  1.85e-10 |      
+      260 |   0.7297 |  7.889819e+03 |   +8.79% |  3.01e-10 |      
+      270 |   0.6868 |  8.518844e+03 |   +7.97% |  4.91e-10 |      
+      280 |   0.6419 |  9.091747e+03 |   +6.73% |  7.99e-10 |      
+      290 |   0.5983 |  9.629827e+03 |   +5.92% |  1.30e-09 |      
+      300 |   0.5479 |  1.018849e+04 |   +5.80% |  2.12e-09 |      
+      310 |   0.5009 |  1.071098e+04 |   +5.13% |  3.45e-09 |      
+      320 |   0.4513 |  1.105674e+04 |   +3.23% |  5.62e-09 |      
+      330 |   0.4118 |  1.145322e+04 |   +3.59% |  9.16e-09 |      
+      340 |   0.3632 |  1.173212e+04 |   +2.44% |  1.49e-08 |      
+      350 |   0.3265 |  1.194468e+04 |   +1.81% |  2.31e-08 |      
+      360 |   0.2932 |  1.215598e+04 |   +1.77% |  3.40e-08 |      
+      370 |   0.2561 |  1.249924e+04 |   +2.82% |  5.02e-08 |      
+      380 |   0.2288 |  1.277074e+04 |   +2.17% |  7.39e-08 |      
+      390 |   0.1967 |  1.296768e+04 |   +1.54% |  1.09e-07 |      
+      400 |   0.1703 |  1.317413e+04 |   +1.59% |  1.60e-07 |      
+      410 |   0.1526 |  1.331797e+04 |   +1.09% |  2.36e-07 |      
+      420 |   0.1299 |  1.340802e+04 |   +0.68% |  3.48e-07 |      
+      430 |   0.1108 |  1.347425e+04 |   +0.49% |  5.13e-07 |      
+      437 |   0.0998 |  1.352060e+04 |          |  6.99e-07 |      
+---------------------------------------------------------------
+[INFO GPL-1001] Global placement finished at iteration 437
+[INFO GPL-1002] Placed Cell Area             3726.5021
+[INFO GPL-1003] Available Free Area          5969.0400
+[INFO GPL-1004] Minimum Feasible Density        0.6300 (cell_area / free_area)
+[INFO GPL-1006]   Suggested Target Densities:
+[INFO GPL-1007]     - For 90% usage of free space: 0.6937
+[INFO GPL-1008]     - For 80% usage of free space: 0.7804
+[INFO GPL-1014] Final placement area: 3726.50 (+0.00%)
+[INFO GPL-1018] Final HPWL (um): 13561.37
+Iteration |   Area    | Resized | Buffers | Nets repaired | Remaining
+---------------------------------------------------------------------
+        0 |     +0.0% |       0 |       0 |             0 |      2355
+    final |     +0.3% |       9 |       7 |             4 |         0
+---------------------------------------------------------------------
+[INFO RSZ-0034] Found 4 slew violations.
+[INFO RSZ-0035] Found 2 fanout violations.
+[INFO RSZ-0039] Resized 9 instances.
+[INFO RSZ-0038] Inserted 7 buffers in 4 nets.
+[INFO RSZ-0504] Runtime: 0.60s
+[INFO RSZ-0042] Inserted 8 tie LOGIC0_X1 instances.
+[INFO DPL-0006] Core area: 5998.30 um^2
+[INFO DPL-0007] Movable instances area: 3367.29 um^2
+[INFO DPL-0008] Fixed instances area within core: 29.26 um^2
+[INFO DPL-0009] Utilization: 56.6%
+[INFO DPL-0005] Diamond search max displacement: +/- 500 sites horizontally, +/- 100 rows vertically.
+[INFO DPL-1102] Legalizing using negotiation legalizer.
+[INFO DPL-1103] Negotiation base search window: +/-20 sites horizontally, +/-5 rows vertically 
+	Automatic search window extension enabled.
+	Search window extendable up to the max displacement cap of +/-500 sites, +/-100 rows near walls.
+[INFO DPL-1104] NegotiationLegalizer DRC penalty: 5.
+[INFO DPL-0392] Negotiation cell height distribution (1 unique row-count(s)):
+[INFO DPL-0393]   height 1 row(s): 2148 cells
+          |      Total |  Illegal |  Illegal
+Iteration | Violations |    Cells |    Sites
+---------------------------------------------
+        0 |        715 |       225 |       487
+        1 |         49 |         7 |        42
+        2 |          0 |         0 |         0
+Negotiation phase 1 converged at iteration 2.
+[INFO DPL-0500] Runtime: 0.01s
+Detailed Placement Analysis
+---------------------------------
+legalizer            negotiation
+total moves                2161
+total displacement       2635.2 u
+average displacement        1.2 u
+max displacement            5.8 u
+original HPWL           13938.8 u
+legalized HPWL          15508.6 u
+delta HPWL                   11 %
+
+=== STAGE cts 01:47:06
+[INFO CTS-0050] Root buffer is CLKBUF_X3.
+[INFO CTS-0051] Sink buffer is CLKBUF_X3.
+[INFO CTS-0052] The following clock buffers will be used for CTS:
+                    CLKBUF_X1
+                    CLKBUF_X2
+                    CLKBUF_X3
+[INFO CTS-0049] Characterization buffer is CLKBUF_X3.
+[INFO CTS-0007] Net "clk" found for clock "clk".
+[INFO CTS-0010]  Clock net "clk" has 288 sinks.
+[INFO CTS-0008] TritonCTS found 1 clock nets.
+[INFO CTS-0097] Characterization used 3 buffer(s) types.
+[INFO CTS-0201] 0 blockages from hard placement blockages and placed macros will be used.
+[INFO CTS-0027] Generating H-Tree topology for net clk.
+[INFO CTS-0028]  Total number of sinks: 288.
+[INFO CTS-0090]  Sinks will be clustered based on buffer max cap.
+[INFO CTS-0030]  Number of static layers: 0.
+[INFO CTS-0020]  Wire segment unit: 14000  dbu (7 um).
+[INFO CTS-0206] Best clustering solution was found from max clustering size of 9 and max clustering diameter of 34.
+[INFO CTS-0019]  Total number of sinks after clustering: 40.
+[INFO CTS-0024]  Normalized sink region: [(0.876786, 1.0917), (11.2468, 11.216)].
+[INFO CTS-0025]     Width:  10.3701.
+[INFO CTS-0026]     Height: 10.1243.
+ Level 1
+    Direction: Horizontal
+    Sinks per sub-region: 20
+    Sub-region size: 5.1850 X 10.1243
+[INFO CTS-0034]     Segment length (rounded): 2.
+ Level 2
+    Direction: Vertical
+    Sinks per sub-region: 10
+    Sub-region size: 5.1850 X 5.0622
+[INFO CTS-0034]     Segment length (rounded): 2.
+[INFO CTS-0038]  Stop criterion found. Sink region hpwl is smaller than max wirelength (1064.396 um) and max number of sinks is 15.
+[INFO CTS-0035]  Number of sinks covered: 40.
+[INFO CTS-0018]     Created 45 clock buffers.
+[INFO CTS-0012]     Minimum number of buffers in the clock path: 3.
+[INFO CTS-0013]     Maximum number of buffers in the clock path: 3.
+[INFO CTS-0015]     Created 45 clock nets.
+[INFO CTS-0016]     Fanout distribution for the current clock = 4:1, 5:2, 6:5, 7:15, 8:16, 9:3, 10:1, 14:1..
+[INFO CTS-0017]     Max level of the clock tree: 2.
+[INFO CTS-0098] Clock net "clk"
+[INFO CTS-0099]  Sinks 323
+[INFO CTS-0100]  Leaf buffers 40
+[INFO CTS-0101]  Average sink wire length 115.07 um
+[INFO CTS-0102]  Path depth 2 - 3
+[INFO CTS-0207]  Dummy loads inserted 35
+[INFO CTS-0500] Runtime: 4.24s
+[INFO RSZ-0058] Using max wire length 1064um.
+[INFO RSZ-0100] Repair move sequence: UnbufferMove SizeUpMove SwapPinsMove BufferMove CloneMove SplitLoadMove 
+[INFO RSZ-0094] Found 23 endpoints with setup violations.
+[INFO RSZ-0099] Repairing 23 out of 23 (100.00%) violating endpoints...
+   Iter   | Removed | Resized | Inserted | Cloned |  Pin  |   Area   |    WNS   |    TNS     |  Viol  |  Worst
+          | Buffers |  Gates  | Buffers  |  Gates | Swaps |          |          |            | Endpts | Endpoint
+------------------------------------------------------------------------------------------------------------------------------
+       0* |       0 |       0 |        0 |      0 |     0 |    +0.0% |   -0.716 |       -8.4 |     23 | _3831_/D
+     125* |       0 |      81 |       27 |      0 |     1 |    +3.0% |    0.002 |        0.0 |     23 | _3831_/D
+    final |       0 |      81 |       27 |      0 |     1 |    +3.0% |    0.002 |        0.0 |      0 | _3831_/D
+------------------------------------------------------------------------------------------------------------------------------
+[INFO RSZ-0045] Inserted 27 buffers, 7 to split loads.
+[INFO RSZ-0051] Resized 81 instances: 81 up, 0 up match, 0 down, 0 VT
+[INFO RSZ-0043] Swapped pins on 1 instances.
+[INFO RSZ-0505] Runtime: 2.11s
+[INFO RSZ-0046] Found 78 endpoints with hold violations.
+Iteration | Resized | Buffers | Cloned Gates |   Area   |   WNS   |   TNS   | Endpoint
+--------------------------------------------------------------------------------------
+        0 |       0 |       0 |            0 |    +0.0% |  -0.514 |  -6.802 | _4044_/RN
+    final |       0 |      85 |            0 |    +1.9% |   0.020 |   0.000 | _4013_/D
+--------------------------------------------------------------------------------------
+[INFO RSZ-0032] Inserted 85 hold buffers.
+[INFO RSZ-0506] Runtime: 0.77s
+[INFO DPL-0006] Core area: 5998.30 um^2
+[INFO DPL-0007] Movable instances area: 3626.91 um^2
+[INFO DPL-0008] Fixed instances area within core: 29.26 um^2
+[INFO DPL-0009] Utilization: 61.0%
+[INFO DPL-0005] Diamond search max displacement: +/- 500 sites horizontally, +/- 100 rows vertically.
+[INFO DPL-1102] Legalizing using negotiation legalizer.
+[INFO DPL-1103] Negotiation base search window: +/-20 sites horizontally, +/-5 rows vertically 
+	Automatic search window extension enabled.
+	Search window extendable up to the max displacement cap of +/-500 sites, +/-100 rows near walls.
+[INFO DPL-1104] NegotiationLegalizer DRC penalty: 5.
+[INFO DPL-0392] Negotiation cell height distribution (1 unique row-count(s)):
+[INFO DPL-0393]   height 1 row(s): 2340 cells
+          |      Total |  Illegal |  Illegal
+Iteration | Violations |    Cells |    Sites
+---------------------------------------------
+        0 |        435 |       115 |       320
+        1 |        105 |        13 |        92
+        2 |         41 |         7 |        34
+        3 |          0 |         0 |         0
+Negotiation phase 1 converged at iteration 3.
+[INFO DPL-0500] Runtime: 0.02s
+Detailed Placement Analysis
+---------------------------------
+legalizer            negotiation
+total moves                2049
+total displacement        370.3 u
+average displacement        0.2 u
+max displacement            4.6 u
+original HPWL           17330.1 u
+legalized HPWL          17572.7 u
+delta HPWL                    1 %
+
+Clock clk
+ 0.4172 source latency _4044_/CK ^
+-0.3933 target latency _3819_/CK ^
+ 0.0500 clock uncertainty
+ 0.0000 CRPR
+--------------
+ 0.0739 setup skew
+
+=== STAGE groute 01:47:14
+Iteration |   Area    | Resized | Buffers | Nets repaired | Remaining
+---------------------------------------------------------------------
+        0 |     +0.0% |       0 |       0 |             0 |      2554
+[WARNING RSZ-0104] Net _1806_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1975_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1976_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1964_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _2002_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _2003_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _2004_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _2005_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _2006_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _2007_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _2008_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _2009_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _2010_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _2011_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _2012_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1863_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _2014_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _2015_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _2016_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _2017_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _2018_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _2019_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1855_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _2028_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1772_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1972_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1973_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1974_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _2021_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1805_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1760_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1813_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1801_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1814_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1815_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1750_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1854_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1853_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1852_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1851_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1850_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1849_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1848_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1847_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1846_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1845_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1844_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1843_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1842_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1841_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1840_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1839_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1838_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1837_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1836_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1835_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1833_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1832_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1831_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1830_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1773_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1829_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1828_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1827_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1826_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1825_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1824_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1823_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1822_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1821_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1820_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1819_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1818_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1817_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1816_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1810_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1807_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _2025_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1774_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1800_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1796_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1795_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1791_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1790_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1789_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1779_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1793_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1788_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1787_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1786_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1785_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1784_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1783_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1782_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1781_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1780_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1778_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1777_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1776_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1775_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _2027_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1794_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1797_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1771_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1770_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1769_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1768_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1766_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1765_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1764_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1763_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1762_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1761_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _2029_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1759_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1758_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1757_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1798_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1756_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1755_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1754_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1753_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1752_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1751_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1749_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1748_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1747_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1970_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1969_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1968_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1967_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1966_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1965_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1804_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1808_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1971_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1811_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1963_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _2022_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1962_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1961_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1960_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1959_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1958_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1943_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1934_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1933_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1932_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1931_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1930_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1929_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1928_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1925_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1924_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1923_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1922_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1921_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1812_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1802_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1920_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1919_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1916_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1915_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1914_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1913_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1912_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1911_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1910_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _2024_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1907_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1906_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1905_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1904_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1903_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1902_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1901_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1900_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1899_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1898_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1897_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1896_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1895_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1894_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1893_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1892_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _2023_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1891_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1890_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1889_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1888_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1887_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1885_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1884_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1883_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1882_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1881_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1880_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1879_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1878_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1877_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1876_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1875_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1874_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1873_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1799_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1872_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1871_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1870_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1869_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1868_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1867_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1866_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1865_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1864_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _2001_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1767_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1803_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1862_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1861_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1860_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1859_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1858_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1857_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1856_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _2013_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1834_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1908_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1957_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1956_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1955_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1954_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1953_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1952_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1951_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1950_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1949_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1948_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1947_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1946_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1945_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1944_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1886_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _2026_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1942_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1941_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1940_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1939_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1938_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1937_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1936_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1809_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1935_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1927_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1792_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1926_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1918_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _2020_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1917_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1977_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1909_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1978_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1979_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1980_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1981_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1982_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1983_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1984_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1985_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1986_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1987_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1988_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1989_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1990_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1991_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1992_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1993_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1994_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1995_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1996_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1997_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1998_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _1999_ only has one pin. Check if it is intended to be dangling.
+[WARNING RSZ-0104] Net _2000_ only has one pin. Check if it is intended to be dangling.
+    final |     +0.0% |       0 |       0 |             0 |         0
+---------------------------------------------------------------------
+[INFO RSZ-0504] Runtime: 0.83s
+[INFO RSZ-0100] Repair move sequence: UnbufferMove SizeUpMove SwapPinsMove BufferMove CloneMove SplitLoadMove 
+[INFO RSZ-0094] Found 6 endpoints with setup violations.
+[INFO RSZ-0099] Repairing 6 out of 6 (100.00%) violating endpoints...
+   Iter   | Removed | Resized | Inserted | Cloned |  Pin  |   Area   |    WNS   |    TNS     |  Viol  |  Worst
+          | Buffers |  Gates  | Buffers  |  Gates | Swaps |          |          |            | Endpts | Endpoint
+------------------------------------------------------------------------------------------------------------------------------
+       0* |       0 |       0 |        0 |      0 |     0 |    +0.0% |   -0.012 |       -0.0 |      6 | _3943_/D
+      11* |       0 |       2 |        8 |      0 |     0 |    +0.2% |    0.003 |        0.0 |      6 | _3831_/D
+    final |       0 |       2 |        8 |      0 |     0 |    +0.2% |    0.003 |        0.0 |      0 | _3831_/D
+------------------------------------------------------------------------------------------------------------------------------
+[INFO RSZ-0040] Inserted 8 buffers.
+[INFO RSZ-0051] Resized 2 instances: 2 up, 0 up match, 0 down, 0 VT
+[INFO RSZ-0505] Runtime: 0.30s
+[INFO RSZ-0033] No hold violations found.
+[INFO RSZ-0506] Runtime: 0.07s
+[INFO DPL-0006] Core area: 5998.30 um^2
+[INFO DPL-0007] Movable instances area: 3635.69 um^2
+[INFO DPL-0008] Fixed instances area within core: 29.26 um^2
+[INFO DPL-0009] Utilization: 61.1%
+[INFO DPL-0005] Diamond search max displacement: +/- 500 sites horizontally, +/- 100 rows vertically.
+[INFO DPL-1102] Legalizing using negotiation legalizer.
+[INFO DPL-1103] Negotiation base search window: +/-20 sites horizontally, +/-5 rows vertically 
+	Automatic search window extension enabled.
+	Search window extendable up to the max displacement cap of +/-500 sites, +/-100 rows near walls.
+[INFO DPL-1104] NegotiationLegalizer DRC penalty: 5.
+[INFO DPL-0392] Negotiation cell height distribution (1 unique row-count(s)):
+[INFO DPL-0393]   height 1 row(s): 2348 cells
+          |      Total |  Illegal |  Illegal
+Iteration | Violations |    Cells |    Sites
+---------------------------------------------
+        0 |          8 |         2 |         6
+        1 |          0 |         0 |         0
+Negotiation phase 1 converged at iteration 1.
+[INFO DPL-0500] Runtime: 0.01s
+Detailed Placement Analysis
+---------------------------------
+legalizer            negotiation
+total moves                 401
+total displacement         14.7 u
+average displacement        0.0 u
+max displacement            2.8 u
+original HPWL           17607.5 u
+legalized HPWL          17619.7 u
+delta HPWL                    0 %
+
+post-groute (slow and fast corners)
+wns max 0.00
+tns max 0.00
+worst slack max 0.00
+worst slack min 0.02
+=== STAGE antenna 01:47:16
+[INFO ANT-0002] Found 0 net violations.
+[INFO ANT-0001] Found 0 pin violations.
+[WARNING GRT-0246] No diode with LEF class CORE ANTENNACELL found.
+[INFO ANT-0002] Found 0 net violations.
+[INFO ANT-0001] Found 0 pin violations.
+=== STAGE droute 01:47:21
+[INFO DRT-0167] List of default vias:
+  Layer via2
+    default via: via2_5
+  Layer via3
+    default via: via3_2
+  Layer via4
+    default via: via4_0
+  Layer via5
+    default via: via5_0
+  Layer via6
+    default via: via6_0
+  Layer via7
+    default via: via7_0
+  Layer via8
+    default via: via8_0
+  Layer via9
+    default via: via9_0
+[INFO DRT-0168] Init region query.
+[INFO DRT-0033] active shape region query size = 0.
+[INFO DRT-0033] FR_VIA shape region query size = 0.
+[INFO DRT-0033] metal1 shape region query size = 42106.
+[INFO DRT-0033] via1 shape region query size = 252.
+[INFO DRT-0033] metal2 shape region query size = 168.
+[INFO DRT-0033] via2 shape region query size = 252.
+[INFO DRT-0033] metal3 shape region query size = 168.
+[INFO DRT-0033] via3 shape region query size = 252.
+[INFO DRT-0033] metal4 shape region query size = 96.
+[INFO DRT-0033] via4 shape region query size = 90.
+[INFO DRT-0033] metal5 shape region query size = 87.
+[INFO DRT-0033] via5 shape region query size = 90.
+[INFO DRT-0033] metal6 shape region query size = 18.
+[INFO DRT-0033] via6 shape region query size = 36.
+[INFO DRT-0033] metal7 shape region query size = 21.
+[INFO DRT-0033] via7 shape region query size = 0.
+[INFO DRT-0033] metal8 shape region query size = 0.
+[INFO DRT-0033] via8 shape region query size = 0.
+[INFO DRT-0033] metal9 shape region query size = 0.
+[INFO DRT-0033] via9 shape region query size = 0.
+[INFO DRT-0033] metal10 shape region query size = 0.
+[INFO DRT-0178] Init guide query.
+[INFO DRT-0036] active guide region query size = 0.
+[INFO DRT-0036] FR_VIA guide region query size = 0.
+[INFO DRT-0036] metal1 guide region query size = 5725.
+[INFO DRT-0036] via1 guide region query size = 0.
+[INFO DRT-0036] metal2 guide region query size = 4624.
+[INFO DRT-0036] via2 guide region query size = 0.
+[INFO DRT-0036] metal3 guide region query size = 2295.
+[INFO DRT-0036] via3 guide region query size = 0.
+[INFO DRT-0036] metal4 guide region query size = 391.
+[INFO DRT-0036] via4 guide region query size = 0.
+[INFO DRT-0036] metal5 guide region query size = 195.
+[INFO DRT-0036] via5 guide region query size = 0.
+[INFO DRT-0036] metal6 guide region query size = 16.
+[INFO DRT-0036] via6 guide region query size = 0.
+[INFO DRT-0036] metal7 guide region query size = 1.
+[INFO DRT-0036] via7 guide region query size = 0.
+[INFO DRT-0036] metal8 guide region query size = 0.
+[INFO DRT-0036] via8 guide region query size = 0.
+[INFO DRT-0036] metal9 guide region query size = 0.
+[INFO DRT-0036] via9 guide region query size = 0.
+[INFO DRT-0036] metal10 guide region query size = 0.
+[INFO DRT-0179] Init gr pin query.
+[INFO DRT-0501] Runtime: 133.97s
+[INFO ANT-0002] Found 0 net violations.
+[INFO ANT-0001] Found 0 pin violations.
+[INFO DPL-0001] Placed 2234 filler instances.
+Design area 3665 um^2 61% utilization.
+=== STAGE rcx 01:49:36
+[INFO RCX-0431] Defined process_corner X with ext_model_index 0
+[INFO RCX-0029] Defined extraction corner X
+[WARNING RCX-0514] The ext_model_file option is deprecated. Use set_extraction_rules_file command instead.
+[INFO RCX-0435] Reading extraction model file $PF_BUILD/orfs/flow/platforms/nangate45/rcx_patterns.rules ...
+[INFO RCX-0436] RC segment generation sfu (max_merge_res 50.0) ...
+[INFO RCX-0040] Final 8664 rc segments
+[INFO RCX-0439] Coupling Cap extraction sfu ...
+[INFO RCX-0440] Coupling threshhold is 0.1000 fF, coupling capacitance less than 0.1000 fF will be grounded.
+[INFO RCX-0442] 48% of 14452 wires extracted
+[INFO RCX-0442] 100% of 14452 wires extracted
+[INFO RCX-0045] Extract 2527 nets, 10908 rsegs, 10908 caps, 21453 ccs
+[INFO RCX-0443] 2527 nets finished
+=== STAGE done 01:49:37

@@ -10,6 +10,11 @@ from vlsr.spec import HardwareSpec, MemoryLevel
 from workloads.builders import BuildOptions, build_workload
 from workloads.hf import load_config
 
+try:
+    from vlsr.engine_behaviour import ENGINE_BEHAVIOUR
+except ImportError:       # an engine without the version module predates every numbered change
+    ENGINE_BEHAVIOUR = 1
+
 MODEL = Path(__file__).resolve().parents[1] / 'examples/design/models/dense_training.json'
 
 
@@ -63,7 +68,8 @@ def expected_ledger(width, ffn, seq, tied, bias, causal, window=None):
     def residual(name):
         e=tokens*width
         forward(name, 4*e, 2*e, add=e)
-        backward(f'{name}.bwd', 2*e, 4*e)
+        if ENGINE_BEHAVIOUR < 5:   # since 5 its backward hands one gradient to both inputs: autograd runs no kernel
+            backward(f'{name}.bwd', 2*e, 4*e)
 
     emit('embed', 'gather', 'train_fwd', tokens*(8+2*width), tokens*2*width, flops=0)
     emit('embed.bwd_scatter_add', 'gather', 'train_bwd', tokens*(8+6*width), tokens*4*width, {'add': tokens*width})
@@ -111,7 +117,8 @@ def expected_ledger(width, ffn, seq, tied, bias, causal, window=None):
         if bias:
             add_bias(f'{layer}.mlp.gate_up.bias',2*ffn)
         e=tokens*ffn
-        forward(f'{layer}.mlp.act',4*e,2*e,exp=e,add=e,div=e,mul=2*e)
+        # SiLU's 1/(1+exp(-x)): a 'recip' element op in the numbered engines (a divide on units without one).
+        forward(f'{layer}.mlp.act',4*e,2*e,exp=e,add=e,mul=2*e,**{'div' if ENGINE_BEHAVIOUR < 5 else 'recip': e})
         backward(f'{layer}.mlp.act.bwd',6*e,4*e,exp=e,add=2*e,div=e,fma=e,mul=5*e)
         parameter_product(f'{layer}.mlp.down',f'{layer}.mlp.down',tokens,width,ffn)
         if bias:
@@ -135,6 +142,9 @@ def expected_ledger(width, ffn, seq, tied, bias, causal, window=None):
     (24, 32, 5, False, False, "skip_masked", 3, 212544),
 ])
 def test_complete_training_ledger(tmp_path, width, ffn, seq, tied, bias, attention, window, resident):
+    if ENGINE_BEHAVIOUR >= 5:
+        # The two adds of each of the two layers keep one gradient, not two (batch x tokens x width x 2 bytes each).
+        resident -= 4 * (2 * seq * width * 2)
     path = tmp_path / "config.json"
     expected = expected_ledger(width, ffn, seq, tied, bias, attention == "skip_masked", window)
     data = json.loads(MODEL.read_text())
@@ -160,3 +170,83 @@ def test_complete_training_ledger(tmp_path, width, ffn, seq, tied, bias, attenti
     assert len(rows) == len(wl.tensors()) and used == {"storage": resident}
     with pytest.raises(CapacityError, match="fits in no memory level"):
         plan_residency(single_tier(resident + staged - 1), wl, reserved_bytes={"storage": staged})
+
+
+def test_fused_backward_attention_loads_each_input_once():
+    """FlashAttention's backward computes the scores and the four products from one load of each tile."""
+    from vlsr.evaluate import classify_transients, fused_groups
+    from vlsr.spec import FusionSpec
+
+    model = load_config(str(MODEL))
+    workload = build_workload(model, Scenario("train_bwd", 1, 64, Precision(weights="bf16", optimizer="fp32"),
+                                              optimizer="adamw"), BuildOptions(attention_impl="skip_masked"))
+    def chip(*patterns):
+        return HardwareSpec("fusion fixture", [], [MemoryLevel("storage", 1, 1, 0)], fusion=FusionSpec(patterns=patterns))
+
+    hardware = chip("attention_bwd")
+    held = classify_transients(workload, fused_groups(hardware, workload))
+    loads, prefix = {}, "L0.attention.bwd"
+    for i, op in enumerate(workload.ops):
+        if op.fusion_group == prefix:
+            for j, access in enumerate(op.accesses):
+                if access.read_bytes and not access.tensor.transient and not held.get((i, j)):
+                    loads[access.tensor.name] = loads.get(access.tensor.name, 0) + access.read_bytes / access.tensor.bytes
+    assert loads == {"L0.attn_q": 1, "L0.attn_k": 1, "L0.attn_v": 1, "grad.L0.attn_out": 1}
+    # separate kernels each load their own inputs
+    hardware = chip("none")
+    assert not any(classify_transients(workload, fused_groups(hardware, workload)).values())
+
+
+@pytest.mark.parametrize("parallelism,layer_counts", [({"pp": 2}, [1, 1]), ({"tp": 2}, None), ({}, None)])
+def test_backward_attention_keeps_its_scores_inside_the_kernel(parallelism, layer_counts):
+    """Pipeline, tensor-parallel and one-GPU backward passes: nothing of size queries x keys leaves the fused kernel."""
+    from vlsr.evaluate import classify_transients, fused_groups
+    from vlsr.ir import Parallelism
+    from vlsr.spec import FusionSpec
+
+    stage = {} if layer_counts is None else {"pp_stage": 1, "layer_counts": layer_counts}
+    workload = build_workload(load_config(str(MODEL)), Scenario(
+        "train_bwd", 2, 64, Precision(weights="bf16", optimizer="fp32"), optimizer="adamw",
+        parallelism=Parallelism(**parallelism)), BuildOptions(attention_impl="skip_masked"), **stage)
+    hardware = HardwareSpec("fusion fixture", [], [MemoryLevel("storage", 1, 1, 0)],
+                            fusion=FusionSpec(patterns=("attention_bwd",)))
+    held = classify_transients(workload, fused_groups(hardware, workload))
+    kernel = [(i, op) for i, op in enumerate(workload.ops) if op.fusion_group == "L1.attention.bwd"]
+    assert kernel and all(op.fusion_kind == "attention_bwd" for _, op in kernel)
+    names = [op.name for _, op in kernel]
+    assert names.index("L1.qk.recompute") < names.index("L1.softmax.recompute") < names.index("L1.pv.bwd_d0")
+    assert names.count("L1.qk.recompute") == 1
+    transient = [held[i, j] for i, op in kernel for j, access in enumerate(op.accesses) if access.tensor.transient]
+    assert transient and all(transient)
+    # and no other operation touches a transient of the kernel
+    inside = {access.tensor.name for _, op in kernel for access in op.accesses if access.tensor.transient}
+    group = {op.name for _, op in kernel}
+    assert not [op.name for op in workload.ops if op.layer == 1 and op.name not in group
+                and inside & {access.tensor.name for access in op.accesses}]
+
+
+def test_gated_deltanet_backward_has_both_gradients_of_each_chunk_product():
+    """Counted by torch's FlopCounterMode on the Hugging Face Qwen3.5 model (2 layers, 256 tokens, chunks of 64).
+
+    Forward matmul FLOPs agree exactly apart from the triangular solves, which torch does not count. Backward chunk
+    products: 44,040,192 in autograd, plus 2,097,152 for the first chunk's zero state and the last state's unused update,
+    which autograd skips."""
+    raw = json.loads((Path(__file__).parent / "fixtures/hf_configs/qwen3_5_2b/config.json").read_text())
+    raw["text_config"].update(
+        hidden_size=256, intermediate_size=512, num_hidden_layers=2, layer_types=["linear_attention", "full_attention"],
+        num_attention_heads=4, num_key_value_heads=2, head_dim=64, linear_num_key_heads=4, linear_num_value_heads=4,
+        linear_key_head_dim=32, linear_value_head_dim=32, vocab_size=1000, full_attention_interval=2)
+    from workloads.hf import config_from_dict
+
+    products = {}
+    for phase in ("train_fwd", "train_bwd"):
+        workload = build_workload(config_from_dict(raw), Scenario(
+            phase, 1, 256, Precision(weights="bf16", optimizer="fp32"), optimizer="adamw"),
+            BuildOptions(attention_impl="dense_masked", gdn_chunk_size=64, hybrid_training=True))
+        products[phase] = {op.name: op.flops for op in workload.ops if op.kind == "matmul"}
+    solve = 4_128_768
+    assert sum(products["train_fwd"].values()) - solve == 839_656_448 - 795_648       # torch's total less its convolution
+    backward = products["train_bwd"]
+    chunk = sum(v for k, v in backward.items() if ".chunk_" in k and ".bwd_d" in k)
+    assert chunk - solve == 44_040_192 + 2_097_152
+    assert sum(v for k, v in backward.items() if ".chunk_" not in k) == 1_505_755_136 + 2 * 67_108_864

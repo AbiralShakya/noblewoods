@@ -53,6 +53,9 @@ function mergePatch(yaml: string, patch: Record<string, unknown> | undefined): s
   return y;
 }
 
+/** Opening designs for a server that names none. */
+const FALLBACK_CHIPS = ["fabric_hbm", "fabric_direct_dram", "fabric_hbm_hybrid_cache", "fabric_edge", "amd_mi300x"];
+
 export function App() {
   const [settings, setSettings] = useLocalStorage<Settings>("vlsr.settings", DEFAULT_SETTINGS);
   useEffect(() => { document.documentElement.dataset.theme = settings.theme; }, [settings.theme]);
@@ -112,11 +115,10 @@ export function App() {
       }),
     );
   }, []);
-  const DEFAULT_CHIPS = ["fabric_hbm", "fabric_direct_dram", "fabric_hbm_hybrid_cache", "fabric_edge", "amd_mi300x"];
   const [fModel, setFModel] = useState("qwen3_8b");
   const [fPhase, setFPhase] = useState("decode");
   const [fContext, setFContext] = useState(4096);
-  const [fChips, setFChips] = useState<string[]>(DEFAULT_CHIPS);
+  const [fChips, setFChips] = useState<string[]>([]);
   const [fLens, setFLens] = useState<CompareLens>("performance");
   const [yMetric, setYMetric] = useState<MetricId>("tok_s_per_w");
   const [pinnedMetrics, setPinnedMetrics] = useState<MetricId[]>([]);
@@ -131,9 +133,12 @@ export function App() {
     pinnedMetrics: MetricId[];
   }>>([]);
   const [frontierData, setFrontierData] = useState<FrontierResponse | null>(null);
-  const [frontierLoading, setFrontierLoading] = useState(false);
+  const [frontierLoading, setFrontierLoading] = useState(true);     // until the presets name the opening designs
   const [frontierError, setFrontierError] = useState<string | null>(null);
   const [customChip, setCustomChip] = useState<{ name: string; yaml: string } | null>(null);
+
+  // The server picks the opening designs: the nw45 reference chips where its engine can evaluate them.
+  const defaultChips = useMemo(() => presets?.default_compare_chips ?? FALLBACK_CHIPS, [presets]);
 
   const pushCanvasSnapshot = useCallback(() => {
     setCanvasHistory((h) => [
@@ -206,7 +211,7 @@ export function App() {
 
   const resetCanvas = useCallback(() => {
     pushCanvasSnapshot();
-    setFChips(DEFAULT_CHIPS);
+    setFChips(defaultChips);
     setFModel("qwen3_8b");
     setFPhase("decode");
     setFContext(4096);
@@ -215,10 +220,10 @@ export function App() {
     setPinnedMetrics([]);
     setCustomMetrics([]);
     setCustomChip(null);
-  }, [pushCanvasSnapshot]);
+  }, [pushCanvasSnapshot, defaultChips]);
 
   const isCanvasModified =
-    fChips.join(",") !== DEFAULT_CHIPS.join(",") ||
+    fChips.join(",") !== defaultChips.join(",") ||
     fModel !== "qwen3_8b" ||
     fPhase !== "decode" ||
     fContext !== 4096 ||
@@ -229,6 +234,7 @@ export function App() {
   const chipsKey = fChips.join(",");
 
   useEffect(() => {
+    if (!chipsKey) return;     // the opening designs arrive with the presets
     const ctl = new AbortController();
     setFrontierLoading(true);
     setFrontierError(null);
@@ -396,6 +402,7 @@ export function App() {
       .then((p) => {
         if (cancelled) return;
         setPresets(p);
+        setFChips((prev) => (prev.length ? prev : p.default_compare_chips ?? FALLBACK_CHIPS));
         const shared = decodeShare(new URLSearchParams(window.location.search).get("cfg"));
         if (shared) {
           setView("single");
@@ -412,7 +419,11 @@ export function App() {
           setBootError("The server returned no starter scenes. Describe a design in the prompt bar to begin.");
         }
       })
-      .catch((e: Error) => !cancelled && setBootError(`Can't reach the workbench server (${e.message}). Start it with: vlsr ui`));
+      .catch((e: Error) => {
+        if (cancelled) return;
+        setFrontierLoading(false);
+        setBootError(`Can't reach the workbench server (${e.message}). Start it with: vlsr ui`);
+      });
     return () => { cancelled = true; };
   }, [loadScene]);
 
@@ -659,8 +670,8 @@ export function App() {
 
   const copyCli = async () => {
     const cmd = result?.cli_command ?? "vlsr design config.yaml";
-    const text = `cat > config.yaml <<'YAML'\n${effectiveYaml.trimEnd()}\nYAML\n${cmd}\n`;
-    toast((await copyText(text)) ? "CLI command copied (writes config.yaml, then runs it)" : "Copy failed");
+    const text = !cmd.includes("config.yaml") ? `${cmd}\n` : `cat > config.yaml <<'YAML'\n${effectiveYaml.trimEnd()}\nYAML\n${cmd}\n`;
+    toast((await copyText(text)) ? cmd.includes("config.yaml") ? "CLI command copied (writes config.yaml, then runs it)" : "CLI command copied" : "Copy failed");
   };
 
   const runVerify = async () => {
@@ -739,7 +750,8 @@ export function App() {
   const onBaseHardware = (id: string) => {
     if (id === "__custom") return;
     const preset = presets?.hardware_presets.find((h) => h.id === id);
-    const isFabric = id.startsWith("fabric_") || preset?.category === "fabric";
+    const isChip = id.startsWith("chip:");
+    const isFabric = !isChip && (id.startsWith("fabric_") || preset?.category === "fabric");
     const targetTp = preset?.default_tp ?? (isFabric ? 4 : 1);
     const targetPp = preset?.default_pp ?? 1;
     const supportedFmts = preset?.supported_formats ?? [];
@@ -753,7 +765,11 @@ export function App() {
       let next = setPath(y, "hardware.extends", id);
       next = setPath(next, "workload.parallelism.tp", targetTp);
       next = setPath(next, "workload.parallelism.pp", targetPp > 1 ? targetPp : undefined);
-      if (!isFabric) {
+      if (isChip) {
+        // A reference chip takes its hardware, options and precision from its spec.
+        next = setPath(next, "hardware", { extends: id });
+        next = setPath(next, "options", undefined);
+      } else if (!isFabric) {
         next = setPath(next, "hardware.logic", undefined);
         next = setPath(next, "options.weight_prefetch", undefined);
       }
@@ -768,6 +784,7 @@ export function App() {
     setOverrides((prev) =>
       prev.filter((o) => {
         if (o.path === "hardware.extends" || o.path === "workload.parallelism.tp" || o.path === "workload.parallelism.pp") return false;
+        if (isChip && !["workload.model", "workload.phase", "workload.batch", "workload.context"].includes(o.path)) return false;
         if (!isFabric && (o.path.startsWith("hardware.logic.") || o.path.startsWith("options.weight_prefetch"))) return false;
         return true;
       }),

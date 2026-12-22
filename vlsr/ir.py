@@ -65,7 +65,10 @@ OpKind = Literal["matmul", "vector", "gather", "collective"]
 
 # What a vector op actually does, so each unit can be charged its own rate per class
 # (CUDA cores, a TPU VPU, a special-function unit for exp, a reduction tree...).
-VectorClass = Literal["fma", "add", "mul", "exp", "rsqrt", "div", "compare", "reduce", "convert", "rotate"]
+# "recip" is a reciprocal 1/x (the 1/(1 + exp(-x)) of sigmoid and SiLU); a unit without a reciprocal rate or energy
+# runs it as a divide (CLASS_FALLBACK), so it costs exactly what "div" cost before it existed.
+VectorClass = Literal["fma", "add", "mul", "exp", "rsqrt", "div", "recip", "compare", "reduce", "convert", "rotate"]
+CLASS_FALLBACK = {"recip": "div"}
 Phase = Literal["prefill", "decode", "train", "train_fwd", "train_bwd", "optimizer"]  # "train" = a full step
 
 

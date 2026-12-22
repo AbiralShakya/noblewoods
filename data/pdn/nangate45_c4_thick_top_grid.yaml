@@ -1,0 +1,35 @@
+# The NanGate45 ORFS grid (data/pdn/nangate45_orfs_grid.yaml, unchanged below M7) plus two thick copper layers
+# above it, one per direction, at the top-metal geometry of a flip-chip power-delivery study, for dies that take
+# power through C4 bumps on an organic substrate. Used by the organic_c4 package technology's power-delivery
+# derivation (physical/packaging/link_spice.py --pdn-only); every other derivation keeps the ORFS grid.
+name: nangate45_orfs_plus_thick_top
+tech: 45nm
+max_nominal_drop_fraction: 0.05
+source: >-
+  M1-M7 as data/pdn/nangate45_orfs_grid.yaml (OpenROAD-flow-scripts grid_strategy-M1-M4-M7). TOPX/TOPY: R. Zhang,
+  K. Mazumdar, B. H. Meyer, K. Wang, K. Skadron, M. R. Stan, "Some Limits of Power Delivery in the Multicore Era",
+  WEED 2012 (https://www.cs.virginia.edu/~skadron/Papers/zhang_voltspot_weed2012.pdf), Table 3 'PDN parameters
+  selected for scaling study': "Top Layer Metal Pitch (um) 30 | Top Layer Metal Width (um) 6 | Top Layer Metal
+  Thickness (um) 5". Sheet resistance = bulk copper 0.01678 ohm um (CRC Handbook, 293 K) / 5 um = 0.003356 ohm/sq.
+assumptions:
+  top_layers: >-
+    Zhang et al. give one top layer; two (one per direction) are assumed so the thick metal spreads current both
+    ways, as the M7/M4 pair does below it. One layer (x only) is the sensitivity: y then stays on M4.
+  via_stacks: >-
+    The vias from the thick layers to M7 are not modeled (the static derivation uses the grid's sheet resistance
+    and the pad landing; it has no via-stack term), so the drop is a lower bound for this grid.
+stripes:
+  - {layer: M1, width_um: 0.17, pitch_um: 2.8, direction: x, followpins: true}
+  - {layer: M4, width_um: 0.48, pitch_um: 28.0, direction: y}
+  - {layer: M7, width_um: 1.40, pitch_um: 15.0, direction: x}
+  - {layer: TOPY, width_um: 6.0, pitch_um: 30.0, direction: y, rsq_ohm: 0.003356, tcr_per_k: 0.00393}
+  - {layer: TOPX, width_um: 6.0, pitch_um: 30.0, direction: x, rsq_ohm: 0.003356, tcr_per_k: 0.00393}
+pad_layer: TOPX
+offsets_um: {M1: 0.0, M4: 2.0, M7: 2.0, TOPY: 0.0, TOPX: 0.0}
+pads:
+  microbump:
+    shape: disk
+    size_over_pitch: 0.5
+    source: >-
+      Bump landing diameter = half the pitch, as data/pdn/nangate45_orfs_grid.yaml (the organic_c4 technology's C4
+      is drawn at half its pitch; Zhang et al. Table 3 has 130 um pads at 285 um pitch, 0.46).

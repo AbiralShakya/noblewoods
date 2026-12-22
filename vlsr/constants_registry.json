@@ -264,18 +264,25 @@
   },
   {
    "id": "compute.vpu.leakage_w",
-   "label": "vector banks + divider + converters + engine leakage",
-   "value": 0.25115574702758403,
+   "label": "vector banks (32 four-lane FPnew) + exp unit (128 lanes) + pipelined dividers (64) + port converters (128) leakage",
+   "value": 0.189306147027584,
    "unit": "W",
    "feeds": [
     "static"
    ],
    "simulator_key": "hardware.compute.vpu.leakage_w",
    "code": "evaluate.py _board_static_power",
-   "tool": "routed blocks' idle leakage",
+   "tool": "routed blocks' idle leakage: data/openroad/nangate45_fpnew_characterization.json, vlsr/chipspec/data/ch4_exp_unit.json and vlsr/chipspec/data/circuits.json",
    "hand": null,
    "status": "measured-only",
-   "used_in_final_design": true
+   "note": "what the simulator installs on examples/chips/nw45_final.yaml; the stored runs' 0.251156 W also held 0.061850 W for the GDN engine, since removed",
+   "used_in_final_design": true,
+   "split": {
+    "fpnew_banks_w": 0.08401056,
+    "exp_unit_w": 0.067877336787584,
+    "pipelined_dividers_w": 0.0309787904,
+    "port_converters_w": 0.00643945984
+   }
   },
   {
    "id": "vpu.pipelined_divider",

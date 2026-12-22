@@ -1,0 +1,224 @@
+OpenROAD d623365 
+Features included (+) or not (-): -GPU -GUI
+This program is licensed under the BSD-3 license. See the LICENSE file for details.
+Components of this program may be licensed under more restrictive licenses which must be honored.
+CORNER slow
+Startpoint: rst_n (input port clocked by clk)
+Endpoint: _8691_ (recovery check against rising-edge clock clk)
+Path Group: asynchronous
+Path Type: max
+
+   Delay     Time   Description
+-----------------------------------------------------------
+   0.000    0.000   clock clk (rise edge)
+   0.000    0.000   clock network delay (propagated)
+   0.628    0.628 ^ input external delay
+   0.261    0.889 ^ rst_n (in)
+   0.119    1.008 ^ hold303/Z (BUF_X1)
+   0.060    1.068 ^ hold84/Z (BUF_X1)
+   0.060    1.128 ^ hold82/Z (BUF_X1)
+   0.059    1.187 ^ hold85/Z (BUF_X1)
+   0.082    1.269 ^ hold80/Z (BUF_X1)
+   0.069    1.339 ^ hold86/Z (BUF_X1)
+   0.104    1.442 ^ hold83/Z (BUF_X1)
+   0.455    1.898 ^ fanout22/Z (BUF_X2)
+   0.569    2.466 ^ fanout20/Z (BUF_X2)
+   0.014    2.480 ^ _8691_/RN (DFFR_X1)
+            2.480   data arrival time
+
+   3.138    3.138   clock clk (rise edge)
+   0.000    3.138   clock source latency
+   0.000    3.138 ^ clk (in)
+   0.139    3.277 ^ clkbuf_0_clk/Z (CLKBUF_X3)
+   0.235    3.512 ^ clkbuf_3_0__f_clk/Z (CLKBUF_X3)
+   0.150    3.662 ^ clkbuf_leaf_20_clk/Z (CLKBUF_X3)
+   0.000    3.662 ^ _8691_/CK (DFFR_X1)
+  -0.050    3.612   clock uncertainty
+   0.000    3.612   clock reconvergence pessimism
+   0.098    3.710   library recovery time
+            3.710   data required time
+-----------------------------------------------------------
+            3.710   data required time
+           -2.480   data arrival time
+-----------------------------------------------------------
+            1.230   slack (MET)
+
+
+Startpoint: _8232_ (rising edge-triggered flip-flop clocked by clk)
+Endpoint: _8110_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+   Delay     Time   Description
+-----------------------------------------------------------
+   0.000    0.000   clock clk (rise edge)
+   0.000    0.000   clock source latency
+   0.000    0.000 ^ clk (in)
+   0.139    0.139 ^ clkbuf_0_clk/Z (CLKBUF_X3)
+   0.217    0.356 ^ clkbuf_3_1__f_clk/Z (CLKBUF_X3)
+   0.144    0.500 ^ clkbuf_leaf_93_clk/Z (CLKBUF_X3)
+   0.000    0.500 ^ _8232_/CK (DFF_X1)
+   0.550    1.050 ^ _8232_/Q (DFF_X1)
+   0.543    1.593 ^ fanout7/Z (BUF_X2)
+   0.233    1.826 v _4443_/ZN (INV_X2)
+   0.498    2.324 ^ _5099_/ZN (NOR2_X1)
+   0.242    2.566 v _5102_/ZN (NAND2_X1)
+   0.301    2.867 ^ _5518_/ZN (AOI221_X1)
+   0.073    2.940 v _5521_/ZN (OAI21_X1)
+   0.188    3.127 ^ _5522_/ZN (AOI21_X1)
+   0.123    3.251 v _5529_/ZN (OAI221_X1)
+   0.090    3.341 ^ _5533_/ZN (NAND2_X1)
+   0.063    3.404 v _5534_/ZN (OAI22_X1)
+   0.071    3.474 ^ _5535_/ZN (INV_X1)
+   0.000    3.474 ^ _8110_/D (DFF_X1)
+            3.474   data arrival time
+
+   3.138    3.138   clock clk (rise edge)
+   0.000    3.138   clock source latency
+   0.000    3.138 ^ clk (in)
+   0.139    3.277 ^ clkbuf_0_clk/Z (CLKBUF_X3)
+   0.188    3.465 ^ clkbuf_3_4__f_clk/Z (CLKBUF_X3)
+   0.131    3.595 ^ clkbuf_leaf_82_clk/Z (CLKBUF_X3)
+   0.000    3.596 ^ _8110_/CK (DFF_X1)
+  -0.050    3.546   clock uncertainty
+   0.000    3.546   clock reconvergence pessimism
+  -0.069    3.476   library setup time
+            3.476   data required time
+-----------------------------------------------------------
+            3.476   data required time
+           -3.474   data arrival time
+-----------------------------------------------------------
+            0.002   slack (MET)
+
+
+Startpoint: rst_n (input port clocked by clk)
+Endpoint: _8706_ (removal check against rising-edge clock clk)
+Path Group: asynchronous
+Path Type: min
+
+   Delay     Time   Description
+-----------------------------------------------------------
+   0.000    0.000   clock clk (rise edge)
+   0.000    0.000   clock network delay (propagated)
+   0.628    0.628 ^ input external delay
+   0.261    0.889 ^ rst_n (in)
+   0.119    1.008 ^ hold303/Z (BUF_X1)
+   0.060    1.068 ^ hold84/Z (BUF_X1)
+   0.060    1.128 ^ hold82/Z (BUF_X1)
+   0.059    1.187 ^ hold85/Z (BUF_X1)
+   0.082    1.269 ^ hold80/Z (BUF_X1)
+   0.069    1.339 ^ hold86/Z (BUF_X1)
+   0.104    1.442 ^ hold83/Z (BUF_X1)
+   0.455    1.898 ^ fanout22/Z (BUF_X2)
+   0.007    1.904 ^ _8706_/RN (DFFR_X1)
+            1.904   data arrival time
+
+   0.000    0.000   clock clk (rise edge)
+   0.000    0.000   clock source latency
+   0.000    0.000 ^ clk (in)
+   0.139    0.139 ^ clkbuf_0_clk/Z (CLKBUF_X3)
+   0.240    0.379 ^ clkbuf_3_2__f_clk/Z (CLKBUF_X3)
+   0.154    0.534 ^ clkbuf_leaf_23_clk/Z (CLKBUF_X3)
+   0.000    0.534 ^ _8706_/CK (DFFR_X1)
+   0.050    0.584   clock uncertainty
+   0.000    0.584   clock reconvergence pessimism
+   1.207    1.791   library removal time
+            1.791   data required time
+-----------------------------------------------------------
+            1.791   data required time
+           -1.904   data arrival time
+-----------------------------------------------------------
+            0.113   slack (MET)
+
+
+Startpoint: x_i[20] (input port clocked by clk)
+Endpoint: _8756_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: min
+
+   Delay     Time   Description
+-----------------------------------------------------------
+   0.000    0.000   clock clk (rise edge)
+   0.000    0.000   clock network delay (propagated)
+   0.628    0.628 ^ input external delay
+   0.006    0.634 ^ x_i[20] (in)
+   0.055    0.689 ^ hold92/Z (BUF_X1)
+   0.000    0.689 ^ _8756_/D (DFFR_X1)
+            0.689   data arrival time
+
+   0.000    0.000   clock clk (rise edge)
+   0.000    0.000   clock source latency
+   0.000    0.000 ^ clk (in)
+   0.139    0.139 ^ clkbuf_0_clk/Z (CLKBUF_X3)
+   0.240    0.379 ^ clkbuf_3_2__f_clk/Z (CLKBUF_X3)
+   0.152    0.531 ^ clkbuf_leaf_21_clk/Z (CLKBUF_X3)
+   0.000    0.532 ^ _8756_/CK (DFFR_X1)
+   0.050    0.582   clock uncertainty
+   0.000    0.582   clock reconvergence pessimism
+   0.034    0.616   library hold time
+            0.616   data required time
+-----------------------------------------------------------
+            0.616   data required time
+           -0.689   data arrival time
+-----------------------------------------------------------
+            0.073   slack (MET)
+
+
+setup:
+worst slack max 0.0020
+wns max 0.0000
+tns max 0.0000
+hold:
+worst slack min 0.0735
+tns min 0.0000
+max_delay/setup group asynchronous
+
+                                     Required   Actual
+Endpoint                                Delay    Delay    Slack
+---------------------------------------------------------------
+_8691_/RN (DFFR_X1)                     3.710    2.480    1.230 (MET)
+_8688_/RN (DFFR_X1)                     3.710    2.479    1.230 (MET)
+_8749_/RN (DFFR_X1)                     3.710    2.479    1.231 (MET)
+_8746_/RN (DFFR_X1)                     3.710    2.479    1.232 (MET)
+_8695_/RN (DFFR_X1)                     3.718    2.480    1.238 (MET)
+_8750_/RN (DFFR_X1)                     3.718    2.479    1.239 (MET)
+_8690_/RN (DFFR_X1)                     3.718    2.478    1.239 (MET)
+_8689_/RN (DFFR_X1)                     3.720    2.480    1.240 (MET)
+_8700_/RN (DFFR_X1)                     3.723    2.480    1.243 (MET)
+_8747_/RN (DFFR_X1)                     3.710    2.466    1.243 (MET)
+
+max_delay/setup group clk
+
+                                     Required   Actual
+Endpoint                                Delay    Delay    Slack
+---------------------------------------------------------------
+_8110_/D (DFF_X1)                       3.476    3.474    0.002 (MET)
+_8644_/D (DFF_X1)                       3.447    3.439    0.008 (MET)
+_8142_/D (DFF_X1)                       3.447    3.438    0.009 (MET)
+_8660_/D (DFF_X1)                       3.509    3.497    0.012 (MET)
+_8658_/D (DFF_X1)                       3.449    3.434    0.016 (MET)
+_8141_/D (DFF_X1)                       3.414    3.381    0.033 (MET)
+_8177_/D (DFF_X1)                       3.452    3.419    0.033 (MET)
+_8269_/D (DFF_X1)                       3.447    3.412    0.035 (MET)
+_8625_/D (DFF_X1)                       3.435    3.399    0.036 (MET)
+_8642_/D (DFF_X1)                       3.507    3.468    0.039 (MET)
+
+Clock clk
+ 0.5293 source latency _8362_/CK ^
+-0.4566 target latency _8214_/CK ^
+ 0.0500 clock uncertainty
+ 0.0000 CRPR
+--------------
+ 0.1227 setup skew
+
+Group                    Internal    Switching      Leakage        Total
+                            Power        Power        Power        Power (Watts)
+------------------------------------------------------------------------
+Sequential           1.161213e-03 2.010800e-04 4.081077e-05 1.403104e-03  41.8%
+Combinational        5.691814e-04 5.396357e-04 7.265432e-05 1.181471e-03  35.2%
+Clock                3.666929e-04 3.983009e-04 4.149046e-06 7.691429e-04  22.9%
+Macro                0.000000e+00 0.000000e+00 0.000000e+00 0.000000e+00   0.0%
+Pad                  0.000000e+00 0.000000e+00 0.000000e+00 0.000000e+00   0.0%
+------------------------------------------------------------------------
+Total                2.097087e-03 1.139017e-03 1.176141e-04 3.353718e-03 100.0%
+                            62.5%        34.0%         3.5%

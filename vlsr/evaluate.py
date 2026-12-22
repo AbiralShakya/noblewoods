@@ -382,6 +382,8 @@ def overlap_rule(hw: HardwareSpec, pattern: str, row_length: Optional[int]) -> O
     """FusionSpec.overlap[pattern] as a bool: a bool, or row-length rules ((max_n | None, bool), ...)
     checked in order. None when the hardware does not state the pattern."""
     v = (hw.fusion.overlap or {}).get(pattern)
+    if v == TILED:
+        return True
     if v is None or isinstance(v, bool):
         return v
     for max_n, ov in v:
@@ -713,11 +715,19 @@ def _array_modes(hw, energy, kernels, durs, all_terms, span, static_die):
         lvl = next((m for m in hw.memory if m.name == mcfg.get("level", "hbm")), None)
         if lvl is not None:
             mps_summary = _mps.apply(energy, durs, all_terms, span, float(lvl.leakage_w or 0.0), mcfg)
+    vcfg = _acg.parse(logic.get("vector_clock_gating"))
+    vector_summary = None
+    if vcfg is not None:
+        vpu = next(u.name for u in hw.compute if u.kind == "vector")
+        vector_summary = _acg.apply(energy, all_terms, span, vpu, vcfg)
     cfg = _acg.parse(logic.get("array_clock_gating"))
     if cfg is None:
-        return {"memory_power_states": mps_summary} if mps_summary else None
+        extra = {k: v for k, v in (("memory_power_states", mps_summary), ("vector", vector_summary)) if v}
+        return extra or None
     mxu = next(u.name for u in hw.compute if u.kind != "vector")
     summary = _acg.apply(energy, all_terms, span, mxu, cfg)
+    if vector_summary:
+        summary["vector"] = vector_summary
     if mps_summary:
         summary["memory_power_states"] = mps_summary
     pm = _apm.parse(logic.get("array_power_modes"))
@@ -761,6 +771,9 @@ def _thermal_unchecked_reason(th_be: Any, hw: HardwareSpec) -> Optional[str]:
     return f"{th_be.name} applies no limit" if math.isinf(th_be.limit(hw, {"probe": hw.package.area_mm2})) else None
 
 
+TILED = "tiled"      # FusionSpec.overlap value: tiles load while earlier tiles compute
+
+
 def _stack_fusion(hw, profile):
     if profile is None or profile.fusion_patterns is None:
         return hw
@@ -791,7 +804,8 @@ def fused_groups(hw: HardwareSpec, wl: Workload) -> Dict[str, List[int]]:
 
 def classify_transients(wl: Workload, groups: Mapping[str, Sequence[int]]) -> Dict[Tuple[int, int], bool]:
     """For every access (op index, access index) to a transient tensor: True when it stays
-    inside one fused-group occurrence, False when the value must be materialized.
+    inside one fused-group occurrence, False when the value must be materialized. Also True for a
+    fused kernel's second read of an outside tile it already holds (``_repeated_tile_reads``).
 
     Decided per *value* (a write and the reads that follow it until the next write), not per
     tensor across the workload, so buffers reused by every layer (``buf.attn_scores``) are
@@ -849,7 +863,31 @@ def classify_transients(wl: Workload, groups: Mapping[str, Sequence[int]]) -> Di
                 ok[vid] = False
                 touched[i, j] = [vid]
         live_out.difference_update(overwrites - reads)
-    return {ij: all(ok[v] for v in vids) for ij, vids in touched.items()}
+    internal = {ij: all(ok[v] for v in vids) for ij, vids in touched.items()}
+    internal.update(dict.fromkeys(_repeated_tile_reads(wl, groups), True))
+    return internal
+
+
+# Kernels whose operations share one loaded tile of each input. FlashAttention's backward loads a q, k, v and output-
+# gradient tile once and computes the scores and all four products from it.
+SHARED_TILE_KINDS = ("attention_bwd",)
+
+
+def _repeated_tile_reads(wl: Workload, groups: Mapping[str, Sequence[int]]) -> List[Tuple[int, int]]:
+    """Reads of an outside tensor that an earlier operation of the same fused kernel has already loaded in full."""
+    repeated = []
+    for indices in groups.values():
+        if wl.ops[indices[0]].fusion_kind not in SHARED_TILE_KINDS:
+            continue
+        loaded: Dict[str, float] = {}
+        for i in indices:
+            for j, a in enumerate(wl.ops[i].accesses):
+                if a.tensor.transient or a.read_bytes <= 0:
+                    continue
+                if not a.write_bytes and a.read_bytes <= loaded.get(a.tensor.name, 0.0):
+                    repeated.append((i, j))
+                loaded[a.tensor.name] = max(loaded.get(a.tensor.name, 0.0), a.read_bytes)
+    return repeated
 
 
 TRANSIENT_ROLES = ("input", "output")     # a fused transient is written by one op and read by the next
@@ -1450,6 +1488,89 @@ def plan_residency(hw: HardwareSpec, wl: Workload, priority: Optional[Sequence[s
 # Collectives
 # ======================================================================================
 
+GEMM_STREAM_FIELDS = ("eta_stream", "beta_tensor", "level", "source")
+
+
+def _gemm_stream_floor(hw: HardwareSpec, wl: Workload, kernels) -> None:
+    """Weight-streaming GEMMs as a GPU's library runs them (hardware meta gemm_stream {eta_stream, beta_tensor,
+    level, source}; docs/predictions/a100_gemm_stream.md): a single-matmul kernel on a tensor_core unit that reads a
+    weight tensor from ``level`` takes at least H / eta_stream + beta_tensor x C, H = its bytes at that level at the
+    level's stream rate, C = its flops at the datasheet tensor peak of its format. Absent field: no change."""
+    spec = hw.meta.get("gemm_stream")
+    if not spec:
+        return
+    if set(spec) != set(GEMM_STREAM_FIELDS):
+        raise EvaluationError(f"hardware.meta.gemm_stream: give exactly {sorted(GEMM_STREAM_FIELDS)}")
+    eta, beta = float(spec["eta_stream"]), float(spec["beta_tensor"])
+    if not (0 < eta <= 1 and beta >= 0):
+        raise EvaluationError("hardware.meta.gemm_stream: eta_stream in (0, 1], beta_tensor >= 0")
+    level = next((lv for lv in hw.memory if lv.name == spec["level"]), None)
+    if level is None or not level.bandwidth_bytes_per_s:
+        raise EvaluationError(f"hardware.meta.gemm_stream.level: no memory level {spec['level']!r} with a bandwidth")
+    rate = level.bandwidth_bytes_per_s * (level.stream_efficiency or 1.0)
+    tensor = {u.name for u in hw.compute if u.kind == "tensor_core"}
+    peaks = {(row["fmt"], unit): float(row["value"]) * 1e12 for row in hw.meta.get("datasheet_peaks", ())
+             for unit in row.get("units", ()) if str(row.get("unit", "")).upper().endswith("FLOPS")}
+    for k in kernels:
+        if len(k.ops) != 1 or not tensor & set(k.units):
+            continue
+        op = wl.ops[k.ops[0]]
+        if op.kind != "matmul" or (op.stack_kind or op.fusion_kind) == "attention":
+            continue
+        if not any(a.tensor.cls in ("weight", "embedding_table") and a.read_bytes for a in op.accesses):
+            continue
+        traffic = k.access.get(spec["level"], {})
+        h = sum(tr.read_bytes + tr.write_bytes for tr in traffic.values()) / rate
+        unit = next(u for u in k.units if u in tensor)
+        peak = peaks.get((op.compute_fmt, unit))
+        if not h or peak is None:
+            continue
+        k.floor_s["gemm_stream"] = h / eta + beta * op.flops / peak
+        k.notes.append(f"gemm_stream: weights at {eta:g} of the {spec['level']} stream rate, {beta:g} of the "
+                       f"tensor time exposed: floor {k.floor_s['gemm_stream'] * 1e6:.2f} us")
+
+
+def _decode_attention_waves(hw: HardwareSpec, wl: Workload, kernels, skip_terms) -> None:
+    """Under-filled last wave of a GPU's FlashAttention decode kernel (hardware meta decode_attention_tiling;
+    vlsr/gpu_decode_attention.py): added to the kernel holding each layer's QK^T, as kernel_fixed time."""
+    spec = hw.meta.get("decode_attention_tiling")
+    if not spec or "kernel_fixed" in skip_terms:
+        return
+    from vlsr import gpu_decode_attention as gda
+
+    gda.check(spec)
+    tensor = next((u for u in hw.compute if u.kind == "tensor_core"), None)
+    level = next((lv for lv in hw.memory if lv.name == spec["kv_level"]), None)
+    if tensor is None or level is None or not level.bandwidth_bytes_per_s:
+        raise EvaluationError("hardware.meta.decode_attention_tiling needs a tensor_core unit and its kv_level")
+    sms, smem = int(spec["sms"]), float(spec["smem_per_sm_bytes"])
+    rate = level.bandwidth_bytes_per_s * (level.stream_efficiency or 1.0)
+    layer_kv: Dict[str, float] = {}
+    for op in wl.ops:
+        if op.kind == "matmul" and op.phase == "decode" and (op.stack_kind or op.fusion_kind) == "attention":
+            layer = op.name.rsplit(".", 1)[0]
+            layer_kv[layer] = layer_kv.get(layer, 0.0) + sum(a.read_bytes for a in op.accesses
+                                                             if a.tensor.cls == "kv_cache")
+    seen = set()
+    for k in kernels:
+        for i in k.ops:
+            op = wl.ops[i]
+            layer = op.name.rsplit(".", 1)[0]
+            if (op.kind != "matmul" or op.phase != "decode" or (op.stack_kind or op.fusion_kind) != "attention"
+                    or layer in seen or not layer_kv.get(layer)):
+                continue
+            seen.add(layer)          # the layer's first attention matmul is QK^T: m = q rows, n = keys, k = head dim
+            elem = layer_kv[layer] / (2.0 * op.count * op.n * op.k)
+            res = gda.last_wave_extra_s(spec, rows=int(op.count), q_rows=int(op.m), seqlen_k=int(op.n),
+                                        head_dim=int(op.k), elem_bytes=elem, kv_bytes=layer_kv[layer], sms=sms,
+                                        smem_per_sm=smem, clock_hz=tensor.freq_ghz * 1e9, level_rate=rate)
+            if res and res["extra_s"] > 0:
+                k.fixed_s += res["extra_s"]
+                k.notes.append(f"decode attention last wave: {res['last_wave_ctas']} of {res['ctas']} CTAs "
+                               f"({res['splits']} splits, {res['ctas_per_sm']} per SM) at "
+                               f"{res['cta_rate'] / 1e9:.1f} GB/s each: +{res['extra_s'] * 1e6:.1f} us")
+
+
 def _collective_info(wl: Workload) -> Dict[str, Dict[str, Any]]:
     return wl.meta.get("collectives") or {}
 
@@ -2004,6 +2125,7 @@ class _Kernel:
     entry_read_tiers: frozenset[str] = frozenset()
     includes_memory_time: bool = False
     overlap: Optional[bool] = None        # hw.fusion.overlap[pattern] when stated; None = evaluator option
+    tiled: bool = False                   # fusion.overlap[pattern] is "tiled": see FusionSpec.overlap
     pattern: Optional[str] = None         # declared fusion kind, or a single vector op's structural kind
     launch_s: float = 0.0                 # launch cost of this kernel (max over its units' launch_overhead_us)
     extra_kernels: float = field(default_factory=int)   # GPU kernels beyond one the stack launches (may be expected)
@@ -2013,6 +2135,12 @@ class _Kernel:
     floor_s: Dict[str, float] = field(default_factory=dict)   # stack time floors: "rows", "serial_index"
     stack_host_s: Optional[float] = None  # stack entry's host dispatch time per GPU kernel (replaces launch_s)
     serial_service: bool = False  # ordered compute, intake and transfer service
+    # AccelForge joined kernels (serial_service): "pipelined" when two waves' workspace fits, "staged" when only the
+    # matrix unit's stationary operand is double-buffered, "" for plain serial service (joined_service_time).
+    joined_service: str = ""
+    joined_waves: int = 0
+    joined_workspace: str = ""
+    joined_matrix: str = ""
     overlap_units: bool = field(default_factory=bool)   # stack entry: its units run concurrently in-kernel
     home_levels: set = field(default_factory=set)        # home levels of the kernel's tensors (bandwidth_fraction)
     # serial kernels: staging level -> the home level whose stream it pipelines with (time rule)
@@ -2044,7 +2172,7 @@ class _Kernel:
     @property
     def coarse_fused_completion(self) -> bool:
         return self.fused and bool(self.memory_paths) and not (
-            self.ordered_memory or self.mapped_boundaries or self.attention_phases
+            self.tiled or self.ordered_memory or self.mapped_boundaries or self.attention_phases
             or self.includes_memory_time or self.tile_plans)
 
     @property
@@ -2067,7 +2195,7 @@ def unordered_completion_gaps(k: _Kernel, paths) -> set[str]:
     Coarse fused bodies, serial rank completions, mapped wave boundaries and analytical query tiles each order
     operand arrival and output release. Any other fused, stalled or tile-planned body leaves them unknown.
     """
-    if (k.coarse_fused_completion or k.serial_rank_completion or k.mapped_boundaries or k.attention_phases
+    if (k.coarse_fused_completion or k.tiled or k.serial_rank_completion or k.mapped_boundaries or k.attention_phases
             or not (k.fused or k.includes_memory_time or k.tile_plans)):
         return set()
     if k.includes_memory_time:
@@ -2212,6 +2340,29 @@ class _ClockTerms(dict):
         self.transfer_service = transfer_service
 
 
+def joined_service_time(mode: str, busy: Mapping[str, float], *, workspace: str, matrix: str,
+                        waves: int) -> float:
+    """Service time of an AccelForge joined kernel from its per-resource busy times (seconds).
+
+    ``busy`` maps each resource (``compute:<unit>``, ``logic_ingress:<unit>``, ``memory:<level>``, ``link:<name>``)
+    to the time it is busy over the whole kernel; accesses that share one port are already summed in that port's
+    entry. ``pipelined`` (two waves of workspace fit): wave i+1's input stream overlaps wave i's compute, so the
+    kernel takes the first wave's stream (prologue) + the busiest resource + the last wave's compute (epilogue).
+    ``staged`` (one wave fits, the matrix unit double-buffers its stationary operand): within a wave the input
+    stream overlaps the array and the vector lanes stream with the workspace port, but the matrix stage and the
+    vector stage are in series: max over the stream-and-array resources + max over the vector resources (vector
+    compute units and the workspace port). Anything else: serial (the sum)."""
+    if mode == "pipelined":
+        stream = max((v for x, v in busy.items() if not x.startswith("compute:") and x != workspace), default=0.0)
+        work = max((v for x, v in busy.items() if x.startswith("compute:")), default=0.0)
+        return stream / waves + max(busy.values(), default=0.0) + work / waves
+    if mode == "staged":
+        vector = [v for x, v in busy.items() if x == workspace or (x.startswith("compute:") and x != matrix)]
+        array = [v for x, v in busy.items() if not (x == workspace or (x.startswith("compute:") and x != matrix))]
+        return max(array, default=0.0) + max(vector, default=0.0)
+    return sum(busy.values())
+
+
 def _kernel_terms(hw: HardwareSpec, k: _Kernel, f: float, overlap: bool,
                   mem_backend: Any = None, f_off: Optional[float] = None, *, diagnostics=True,
                   clock_service=None, placed_memo=None) -> Tuple[float, Dict[str, float], str]:
@@ -2351,8 +2502,9 @@ def _kernel_terms(hw: HardwareSpec, k: _Kernel, f: float, overlap: bool,
     if k.serial_service:
         overlap = False
     opaque = k.includes_memory_time or bool(k.tile_plans)
-    entry = k.entry_read_tiers if k.fused and not opaque else None
-    materialized = bool(k.memory_paths) and (not (k.fused or opaque) or k.serial_rank_completion)
+    tiled = k.tiled and not opaque
+    entry = k.entry_read_tiers if k.fused and not (opaque or tiled) else None
+    materialized = bool(k.memory_paths) and (not (k.fused or opaque) or tiled or k.serial_rank_completion)
     # The consumer starts on the first crossing word unless it waits for complete data: ordered
     # memory phases, serial service, or a kernel whose compute and memory do not overlap.
     pipelined_consumer = (bool(overlap) or k.includes_memory_time) and not (
@@ -2418,6 +2570,24 @@ def _kernel_terms(hw: HardwareSpec, k: _Kernel, f: float, overlap: bool,
                 phased_terms[key] = phased_terms.get(key, float()) + value
         terms.update(phased_terms)
         t = comp + memory_s + network_time
+    elif k.joined_service and not k.ordered_memory:
+        # AccelForge joined kernel with overlapped service (joined_service_time): resources by their busy time.
+        busy = {}
+        for unit in compute:
+            busy[f"compute:{unit}"] = terms.get(f"compute:{unit}", 0.0)
+            if terms.get(f"logic_ingress:{unit}"):
+                busy[f"logic_ingress:{unit}"] = terms[f"logic_ingress:{unit}"]
+        busy.update({name: seconds for name, seconds in transfers.items() if name != "placed_bank_waves"})
+        t = joined_service_time(k.joined_service, busy, workspace=f"memory:{k.joined_workspace}",
+                                matrix=f"compute:{k.joined_matrix}", waves=k.joined_waves)
+        t = maximum(t, transfers.get("placed_bank_waves", float()))
+        causal, _ = completion(k.memory_paths, logic=f, memory=f_mem, compute_s=comp,
+                               materialized=materialized, entry_tiers=entry, stream_scale=stream_scale,
+                               coarse_fused=k.coarse_fused_completion)
+        if continuous_gt(causal, t):
+            terms["memory_completion"] = causal - t
+            t = causal
+        t += network_time
     elif overlap or k.includes_memory_time:
         streamed = {name: (carrier_elapsed[name] + add_clock_detail(fifo_extra[name]) if name in fifo_extra else seconds)
                     for name, seconds in others.items() if name != INTERCONNECT}
@@ -2540,6 +2710,8 @@ def _kernel_terms(hw: HardwareSpec, k: _Kernel, f: float, overlap: bool,
     # limit (f_off set) leaves them, as it leaves the memory system.
     f_fix = f if f_off is None else 1.0
     for name_, v in k.floor_s.items():    # the stack's per-row / per-index floors
+        if name_ == "gemm_stream":        # a core time: the kernel's own memory completion still follows it
+            v += terms.get("memory_completion", 0.0) * f_fix
         if continuous_gt(v / f_fix, t):
             terms[name_] = v / f_fix
             t = v / f_fix
@@ -3169,6 +3341,8 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                       if row["field"].endswith((".launch_overhead_us", ".dispatch.host_submit_time"))}
     asserted_terms.update("min_kernel" for row in hw.meta.get("asserted_inputs", {}).values()
                           if row["field"].endswith(".min_kernel_us"))
+    asserted_terms.update("kernel_fixed" for row in hw.meta.get("asserted_inputs", {}).values()
+                          if row["field"].endswith(".kernel_ramp_us"))
     skip_terms = set(exclude_terms) | (set(_default_exclude_terms) - asserted_terms)
     if control is not None:
         skip_terms.update(("launch", "min_kernel", "kernel_fixed"))
@@ -4564,6 +4738,21 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
     def configure_joined_kernel(k, plan, matrix, fmt, *, record=False):
         k.tile_plans[k.name] = plan
         k.serial_service = True
+        # Overlapped service (joined_service_time): two waves in flight when two waves' reserved workspace fits
+        # the installed level; otherwise, with a double-buffered stationary operand, the input stream overlaps the
+        # array within each wave while the matrix and vector stages stay in series.
+        reserved = float((plan.reserved_bytes or {}).get(loc_lvl.name, 0.0))
+        if plan.waves > 1 and reserved and 2 * reserved <= level_capacity(hw, loc_lvl):
+            k.joined_service = "pipelined"
+        elif getattr(matrix, "fold_pipelining", None) in ("pipelined", "double_buffered"):
+            k.joined_service = "staged"
+        else:
+            k.joined_service = ""
+        k.joined_waves, k.joined_workspace, k.joined_matrix = plan.waves, loc_lvl.name, matrix.name
+        _label(k, "joined_service", {"pipelined": "two waves in flight: prologue + busiest resource + epilogue",
+                                     "staged": "stream overlaps the array; matrix and vector stages in series",
+                                     "": "serial: compute + intake + the sum of transfers"}[k.joined_service],
+               UNVALIDATED)
         apply_bank_service(k, matrix, plan, fmt, loc_lvl.name)
         if not reuse_traffic:
             register = stationary_register_cost(matrix, fmt, plan, k.notes, missing=k.missing_energy if record else None)
@@ -4851,7 +5040,8 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                                 "miller": m_w, "repeater_count": sizing.n_repeaters, "repeater_size": sizing.repeater_size,
                                 "lane_rate_gbps": sizing.lane_rate_gbps,
                             }
-                            if lk.lane_rate_gbps and sizing.lane_rate_gbps + math.ulp(lk.lane_rate_gbps) < lk.lane_rate_gbps:
+                            if lk.lane_rate_gbps and (sizing.lane_rate_gbps * lk.clock_ratio + math.ulp(lk.lane_rate_gbps)
+                                                      < lk.lane_rate_gbps):
                                 miller_clock_limits[ln, m_w] = (sizing.lane_rate_gbps, lk.lane_rate_gbps)
                 if device_dq or lk.energy_pj_per_bit is not None:
                     k.energy[f"link:{ln}"] = k.energy.get(f"link:{ln}", 0.0) + e_link
@@ -4967,6 +5157,7 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
             else:
                 k = _Kernel(name=op.fusion_group, ops=[], units=(), fused=True)
                 k.pattern = op.fusion_kind
+                k.tiled = (hw.fusion.overlap or {}).get(k.pattern) == TILED
                 if k.pattern not in (hw.fusion.overlap or {}):
                     raise EvaluationError(
                         f"{hw.name!r} fuses {k.pattern!r} kernels but does not state fusion.overlap.{k.pattern} "
@@ -5449,12 +5640,12 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                                 for cls in classes}
                         if u.vector_instructions:
                             from vlsr.vector import expand
-                            from vlsr.vector_recipes import RECIPE_COUNTS
+                            from vlsr.vector_recipes import counts_for
 
                             issued = set(expand(sub, u))
                             if mapped_member is not None:
                                 for opcode in mapped_member.storage_casts:
-                                    issued.update((opcode,) if opcode in u.vector_instructions else RECIPE_COUNTS[opcode])
+                                    issued.update((opcode,) if opcode in u.vector_instructions else counts_for(opcode, u.vector_instructions))
                             keys.update(f"{opcode}:{sub.compute_fmt}" if f"{opcode}:{sub.compute_fmt}" in rates else opcode
                                         for opcode in issued)
                         used_vector[u.name].update(keys)
@@ -6254,6 +6445,16 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
             excludes.append(f"minimum kernel time on {', '.join(no_floor)} (min_kernel_us not stated)")
     if "kernel_fixed" in skip_terms:
         excludes.append("fixed kernel time of the software stack (excluded by the caller: exclude_terms)")
+    else:
+        # Per-kernel ramp (ComputeUnit.kernel_ramp_us), added per launched kernel after the kernel counts.
+        ramp_us = {u.name: u.kernel_ramp_us for u in hw.compute if u.kernel_ramp_us is not None}
+        if ramp_us:
+            for k in kernels:
+                vals = [ramp_us[u] for u in k.units if u in ramp_us]
+                if vals:
+                    k.fixed_s += max(vals) * US * k.n_kernels
+    _decode_attention_waves(hw, wl, kernels, skip_terms)
+    _gemm_stream_floor(hw, wl, kernels)
     if profile is None:
         excludes.append("software stack: one kernel and the compulsory bytes per IR op (no stack profile)")
     if not include_latency:
@@ -6401,6 +6602,12 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                   else max((k.launch_s for k in kernels), default=float()))
         step_pre = (profile.step_kernels, host_k if "launch" not in skip_terms else float(),
                     profile.step_kernel_us * US if "kernel_fixed" not in skip_terms else float())
+    elif profile is None and (fw := (hw.meta or {}).get("framework_kernels")) and "kernel_fixed" not in skip_terms:
+        # A GPU preset's serving framework launches kernels every step that have no IR op (runner bookkeeping,
+        # library split-K reduces, copies): hardware meta framework_kernels {kernels_per_step, kernel_us, source}.
+        step_pre = (int(fw["kernels_per_step"]),
+                    max((k.launch_s for k in kernels), default=float()) if "launch" not in skip_terms else float(),
+                    float(fw["kernel_us"]) * US)
     n_syncs = sum(k.syncs for k in kernels) if launch_mode == "eager" and "launch" not in skip_terms else 0
     # Per-kernel clock caps (package.power_limit_scope kernel): kernel i runs at min(f, cap_i).
     k_caps: Optional[Sequence[float]] = clocks.kernel_caps if clocks is not None else None

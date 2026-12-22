@@ -95,7 +95,9 @@ def _pdn_options():
 
 
 def pdn_signal_fraction(kind, pitch_um, field):
-    """Tightest static power-delivery upper bound on signal sites at the declared bond pitch."""
+    """Tightest static power-delivery upper bound on signal sites at the declared bond pitch. With a package technology
+    active (hardware.package.technology) at its own contact pitch, its derivation (silicon.links.power_pad_budget on
+    the technology's contact, data/packaging/link_physics.json) answers."""
     row = pdn_option(kind, pitch_um, field)
     return row["signal_site_fraction_max"], (
         f"vlsr.derivations.pdn option {row['option']!r}: {row['pg_site_fraction']:.2%} of {pitch_um:g} µm "
@@ -104,8 +106,20 @@ def pdn_signal_fraction(kind, pitch_um, field):
 
 
 def pdn_option(kind, pitch_um, field):
-    data = _pdn_options()
     want = _PDN_KIND.get(kind)
+    from vlsr import package_technology as pt
+
+    key = pt.current()
+    if key is not None and math.isclose(pt.geometry(key)["bond_pitch_um"], pitch_um):
+        pd = pt.physics().get("technologies", {}).get(key, {}).get("power_delivery") or {}
+        row = (pd.get("value") or {}).get("row")
+        if row is None:
+            raise ValueError(f"{field}: package technology {key} has no feasible static power-delivery share at its "
+                             f"{pitch_um:g} µm contact pitch ({pd.get('basis', 'not derived: run physical/packaging/'
+                             'link_spice.py --pdn-only')})")
+        if row["kind"] == want:
+            return row
+    data = _pdn_options()
     rows = [row for row in data["options"] if row["kind"] == want and math.isclose(row["pitch_um"], pitch_um)
             and row.get("feasible", True)]
     if not rows:

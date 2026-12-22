@@ -87,12 +87,46 @@
   },
   "area_mm2_per_array": {
    "4": 0.125304832,
-   "16": 0.13513523200000002
+   "16": 0.13513523200000002,
+   "32": 0.148242432
   },
   "tracks_um_int8_16rows": 2293.76,
   "int8_mesh_width_um": 3271.16,
   "unrepeated_delay_ps_bf16": 7095.2649586874995,
-  "unrepeated_delay_ps_int8": 865.2679648011
+  "unrepeated_delay_ps_int8": 865.2679648011,
+  "rows_added": {
+   "32": {
+    "method": "chapters/scripts/ch4_hand_022.py section 5 formula (hand, like the 4 and 16 entries; not routed)",
+    "generator": "tools/broadcast_rows_entry.py",
+    "tracks_um_int8": 4587.52,
+    "int8_mesh_width_um": 3271.16,
+    "layers_needed_int8": 2,
+    "note": "Wire and write energy per weight are row-count independent in this method; a second routing layer's capacitance is taken equal to the first (0.157 fF/um)."
+   }
+  },
+  "routed": {
+   "source": "Routed one int8 PE column (64 rows at the 51 um row pitch over the 3,263 um mesh height, write mux per bit, per-row write enable) in NanGate45 through OpenROAD (tools/broadcast_routed/r16, r32; registers fixed at their rows, repeaters by repair_design, 0 DRC); slow-corner STA (stdcells-wc) at 3.138 ns; energy per written weight from a delay-annotated GLS (ps SDF, 0 SDF errors) + OpenSTA on the extracted parasitics: (write window - idle window) / weights written. Area: design area - endcaps - the 512 weight flops, x 64 columns (CTS buffers of the column included). docs/results/broadcast_routed.md",
+   "16": {
+    "write_pj_per_weight_int8": 0.4060766163749999,
+    "area_mm2_per_array_int8": 0.10061926400000001,
+    "slow_bus_arrival_ns": 1.75,
+    "clock_ns": 3.138
+   },
+   "32": {
+    "write_pj_per_weight_int8": 0.44266177387499994,
+    "area_mm2_per_array_int8": 0.12634726400000001,
+    "slow_bus_arrival_ns": 1.843,
+    "clock_ns": 3.138
+   },
+   "hand_int8_for_comparison": {
+    "write_pj_per_weight_int8": 0.7444835636898446,
+    "area_mm2_per_array_int8": {
+     "16": 0.06756761600000001,
+     "32": 0.074121216
+    }
+   },
+   "note": "Additive: the engine still reads the hand values; bf16 not routed."
+  }
  },
  "accumulator": {
   "area_mm2_per_array": 0.017977344,

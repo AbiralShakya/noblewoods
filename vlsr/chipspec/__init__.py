@@ -5,7 +5,7 @@ from it in a few readable sections:
 
     chip: my_chip                          # name
     base: design:interposer_25d            # or preset:nvidia_a100_sxm4_80gb, or file:<path to a preset YAML>
-    process: {node: nangate45}             # checked against the base; not a free knob
+    process: {node: nangate45}             # nangate45 / 45, or 7, 5, 3: predictive scaling (vlsr.node_scaling)
     die: {clock_ghz: derived, area_mm2: derived}
     compute:
       arrays: {count: 8, shape: derived, format: derived, weight_load: {rows_per_cycle: 16, mode: broadcast},
@@ -14,9 +14,11 @@ from it in a few readable sections:
       special_units: {pipelined_divider: {count: 64}, port_converters: {count: 128}, exp_unit: measured}
     memory: {sram: derived, hbm: {generation: hbm4, stacks: 2}}
     floorplan: {controller_length_mm: 7.25}          # optional
-    package: {kind: interposer_25d, dies: 1, die_to_die: none}
+    package: {kind: interposer_25d, dies: 1, die_to_die: none, technology: derived}  # technology: a key of
+                                                      # data/packaging/technologies.json (vlsr.package_technology)
     system: {chips: 1}
     choices: {weight_prefetch: auto}                  # auto | on | off (circuit/option choices)
+    thermal: {mode: fixed, junction_c: 25}            # design bases: solved (HotSpot, default) | fixed (isothermal)
     overrides: {"memory.hbm.stream_efficiency": 0.84} # your own numbers, by path into the base (checked to exist)
 
 Every field is either applied or refused with a ChipSpecError naming the field, why, and what is supported. Nothing
@@ -39,9 +41,11 @@ HERE = Path(__file__).resolve().parent
 PKG = HERE.parent
 REPO = PKG.parent
 SCHEMA_VERSION = 1
-TOP_KEYS = ("chip", "base", "process", "die", "compute", "memory", "floorplan", "package", "system", "choices",
-            "overrides", "notes", "schema")
+TOP_KEYS = ("chip", "base", "process", "clock", "die", "compute", "memory", "floorplan", "package", "system",
+            "choices", "thermal", "power", "overrides", "options", "notes", "schema", "blocks")
 DERIVED = (None, "derived")
+THERMAL_MODES = ("solved", "fixed")     # thermal.mode: the HotSpot coupled solve, or every die at junction_c
+NODE_NM = (45, 7, 5, 3)          # process.node values a design base accepts (45 = the characterized library)
 
 
 class ChipSpecError(ValueError):
@@ -62,29 +66,53 @@ def _keys(d: Any, path: str, allowed) -> dict:
         _err(path, f"expected a mapping, got {type(d).__name__}")
     extra = sorted(set(d) - set(allowed))
     if extra:
-        _err(f"{path}.{extra[0]}" if path else extra[0], "unknown or unsupported field", ", ".join(sorted(allowed)))
+        import difflib
+        near = difflib.get_close_matches(str(extra[0]), [str(a) for a in allowed], n=1)
+        why = "unknown or unsupported field" + (f"; did you mean {near[0]!r}?" if near else "")
+        _err(f"{path}.{extra[0]}" if path else extra[0], why, ", ".join(sorted(allowed)))
     return dict(d)
 
 
 def load_spec(path_or_dict) -> dict:
     if isinstance(path_or_dict, Mapping):
         spec = dict(path_or_dict)
-        src = None
+        src = spec.pop("_source", None)       # a spec loaded from a file keeps its folder for relative file: bases
     else:
         src = Path(path_or_dict).expanduser()
         if not src.exists():
-            raise ChipSpecError(f"chip spec: file not found: {src}")
+            catalog = REPO / "examples/chips"
+            names = sorted(p.stem for p in catalog.glob("*.yaml"))
+            import difflib
+            near = difflib.get_close_matches(src.stem, names, n=1)
+            raise ChipSpecError(f"chip spec: file not found: {src}"
+                                + (f"; did you mean {catalog / (near[0] + '.yaml')}?" if near else "")
+                                + f" The catalog is examples/chips/README.md ({len(names)} specs in {catalog}).")
         spec = yaml.safe_load(src.read_text()) or {}
     spec = _keys(spec, "", TOP_KEYS)
     if "chip" not in spec or "base" not in spec:
         _err("chip/base", "a chip spec needs a name (chip:) and a base (base:)")
     spec["_source"] = str(src) if src else None
+    if spec.get("blocks") is not None:
+        # Block cards (vlsr.chipspec.cards): files are read in now, so the spec hash covers their numbers.
+        from vlsr.chipspec.cards import CardError, load_card
+        if not isinstance(spec["blocks"], list):
+            _err("blocks", "a list of block cards (inline mappings or YAML file paths)")
+        try:
+            spec["blocks"] = [{k: v for k, v in load_card(c, Path(src).parent if src else None).items() if k != "_file"}
+                              for c in spec["blocks"]]
+        except CardError as e:
+            _err("blocks", str(e))
     return spec
 
 
 def spec_hash(spec: Mapping[str, Any]) -> str:
     """Stable hash of everything that changes the simulated hardware (the base file's bytes included)."""
     s = {k: v for k, v in spec.items() if k not in ("_source", "notes")}
+    # The contraction mapper is not hardware: anchors carry it in their own key (firstanswer.anchor_key).
+    if isinstance(s.get("options"), Mapping) and "mapper" in s["options"]:
+        s["options"] = {k: v for k, v in s["options"].items() if k != "mapper"}
+        if not s["options"]:
+            s.pop("options")
     base = _base_path(spec)
     blob = json.dumps(s, sort_keys=True, default=str) + (base.read_text() if base and base.exists() else "")
     import vlsr
@@ -142,6 +170,24 @@ class CompiledChip:
     hardware: dict                 # design: the design mapping's mutations are applied per point; preset: the dict
     design_edits: dict = field(default_factory=dict)
     summary: List[str] = field(default_factory=list)
+    exclude_terms: tuple = ()      # options.exclude_terms: cost terms this chip's runs leave out (e.g. graph-mode launch)
+
+    @property
+    def mapper(self) -> str:
+        """The contraction mapper this chip's runs use: options.mapper, else the default (the pinned AccelForge; a
+        missing AccelForge falls back to the analytic mapper, vlsr.design.default_contraction_mapper)."""
+        stated = (self.spec.get("options") or {}).get("mapper")
+        if stated is not None:
+            return stated
+        from vlsr.design import default_contraction_mapper
+        return default_contraction_mapper()
+
+    @property
+    def lowering(self) -> dict:
+        """The effective lowering choices of this chip's runs (vlsr.engine_behaviour): the spec's choices over
+        the engine defaults."""
+        from vlsr.engine_behaviour import effective_choices
+        return effective_choices({k: self.design_edits.get(k) for k in ("fp32_matmul_lowering", "gdn_qk_l2norm")})
 
     @property
     def name(self) -> str:
@@ -151,9 +197,13 @@ class CompiledChip:
     def hash(self) -> str:
         return spec_hash(self.spec)
 
-    def evaluate(self, model: str, batch: int, context: int, phase: str = "decode", keep_ops: bool = False) -> dict:
+    def evaluate(self, model: str, batch: int, context: int, phase: str = "decode", keep_ops: bool = False,
+                 exclude_terms=(), keep_result: bool = False) -> dict:
+        """One full-simulator point. ``exclude_terms`` adds run-time exclusions (``("thermal",)`` = isothermal) to the
+        spec's own ``options.exclude_terms``."""
         from vlsr.chipspec import runner
-        return runner.evaluate(self, model, batch, context, phase, keep_ops=keep_ops)
+        return runner.evaluate(self, model, batch, context, phase, keep_ops=keep_ops, exclude_terms=exclude_terms,
+                               keep_result=keep_result)
 
 
 # ---------------------------------------------------------------- compilers
@@ -164,14 +214,35 @@ def compile_chip(path_or_spec) -> CompiledChip:
     base = _base_path(spec)
     if base is None or not base.exists():
         _err("base", f"base file not found: {base}")
-    if kind == "design":
-        return _compile_design(spec, base)
-    return _compile_preset(spec, base)
+    chip = _compile_design(spec, base) if kind == "design" else _compile_preset(spec, base)
+    chip.exclude_terms = _run_options(spec)
+    return chip
+
+
+def _run_options(spec) -> tuple:
+    """``options: {exclude_terms: [...]}``: evaluator cost terms left out of every run of this chip (the evaluator's
+    own options.exclude_terms, checked against its list)."""
+    from vlsr.evaluate import EXCLUDABLE_TERMS
+    opts = _keys(spec.get("options"), "options", ("exclude_terms", "mapper"))
+    if opts.get("mapper") not in (None, "accelforge", "analytic"):
+        _err("options.mapper", f"{opts['mapper']!r} is not a contraction mapper", "accelforge (default), analytic")
+    terms = opts.get("exclude_terms") or []
+    if not isinstance(terms, (list, tuple)):
+        _err("options.exclude_terms", "give a list of cost terms", ", ".join(EXCLUDABLE_TERMS))
+    for t in terms:
+        if t not in EXCLUDABLE_TERMS:
+            _err("options.exclude_terms", f"{t!r} is not an excludable term", ", ".join(EXCLUDABLE_TERMS))
+    return tuple(dict.fromkeys(terms))
 
 
 DESIGN_COMPUTE = {"arrays": ("count", "shape", "format", "weight_load", "fold", "accumulator"),
-                  "vector": ("lanes", "dividers"),
-                  "special_units": ("pipelined_divider", "port_converters", "exp_unit")}
+                  "vector": ("lanes", "dividers", "banks_per_array"),
+                  "special_units": ("pipelined_divider", "port_converters", "exp_unit", "sfu")}
+# Removed units: named in the error a spec that still asks for one gets.
+REMOVED_SPECIAL_UNITS = {
+    "gdn_engine": "the memory-side gated-delta-rule engine was removed: VLSR models only general accelerator "
+                  "hardware, and the Gated DeltaNet state update runs on the vector units; delete this key",
+}
 
 
 def _compile_design(spec, base: Path) -> CompiledChip:
@@ -181,9 +252,22 @@ def _compile_design(spec, base: Path) -> CompiledChip:
     edits: Dict[str, Any] = {"package_kind": base.stem}
     notes = [f"base design {base.stem} ({base})"]
     proc = _keys(spec.get("process"), "process", ("node",))
-    if proc.get("node") not in (None, "derived", "nangate45", "freepdk45"):
+    if proc.get("node") not in (None, "derived", "nangate45", "freepdk45", *NODE_NM):
         _err("process.node", f"{proc['node']!r} is not available for design bases; the design library is NanGate45 / "
-             "FreePDK45 (a process change is a characterization run, not a spec edit)", "nangate45")
+             "FreePDK45, scaled predictively to 7, 5 or 3 nm by vlsr.node_scaling", "nangate45, 45, 7, 5, 3")
+    if proc.get("node") in NODE_NM and proc["node"] != 45:
+        edits["node_nm"] = int(proc["node"])
+        notes.append(f"process: {proc['node']} nm, PREDICTIVE scaling of the 45 nm blocks (vlsr.node_scaling)"
+                     + ("; anchored on our routed ASAP7 blocks and the ASAP7 circuit port where characterized"
+                        if proc["node"] == 7 else ""))
+    clk = _keys(spec.get("clock"), "clock", ("basis",))
+    if clk.get("basis") not in (None, "iso_45", "asap7_signoff"):
+        _err("clock.basis", f"{clk['basis']!r}", "iso_45, asap7_signoff")
+    if clk.get("basis") == "asap7_signoff":
+        if edits.get("node_nm") != 7:
+            _err("clock.basis", "asap7_signoff needs process.node 7 (the only node with routed sign-off)", "iso_45")
+        edits["clock_basis"] = "asap7_signoff"
+        notes.append("clock: ASAP7 sign-off periods (meshes and FPnew lane), one shared clock set by the slowest block")
     die = _keys(spec.get("die"), "die", ("area_mm2", "clock_ghz"))
     for k, v in die.items():
         if v not in DERIVED:
@@ -225,30 +309,49 @@ def _compile_design(spec, base: Path) -> CompiledChip:
             _err("compute.vector.lanes", "must be a multiple of 128 (whole FPnew banks)")
         edits["vector_multiple"] = lanes // 128
     if vec.get("dividers") not in DERIVED:
-        _err("compute.vector.dividers", "set by the FPnew bank (one iterative divider per two lanes); add pipelined "
-             "dividers under special_units instead")
-    if "gdn_engine" in (comp.get("special_units") or {}):
-        _err("compute.special_units.gdn_engine", "the memory-side gated-delta-rule engine was removed: VLSR "
-             "models only general accelerator hardware, and the Gated DeltaNet state update runs on the vector units; "
-             "delete this key", ", ".join(DESIGN_COMPUTE["special_units"]))
+        _err("compute.vector.dividers", "set by the FPnew bank (one iterative divide/sqrt unit per two lanes); add "
+             "pipelined dividers under special_units instead")
+    if vec.get("banks_per_array") not in DERIVED:
+        n = vec["banks_per_array"]
+        if type(n) is not int or n < 1:
+            _err("compute.vector.banks_per_array", "a positive whole number of vector banks per array "
+                 "(the logic generator's vector_banks_per_array: each copy adds the array's whole vector bank, "
+                 "its lanes, dividers, area and leakage)")
+        edits["vector_banks_per_array"] = n
+    for key, why in REMOVED_SPECIAL_UNITS.items():
+        if key in (comp.get("special_units") or {}):
+            _err(f"compute.special_units.{key}", why, ", ".join(DESIGN_COMPUTE["special_units"]))
     su = _keys(comp.get("special_units"), "compute.special_units", DESIGN_COMPUTE["special_units"])
     circ = json.loads((HERE / "data/circuits.json").read_text())
     vc = {}
-    for key, name in (("pipelined_divider", "pipelined_divider"), ("port_converters", "port_converters")):
+    for key in ("pipelined_divider", "port_converters"):
         if su.get(key):
             c = _keys(su[key], f"compute.special_units.{key}", ("count",))
-            vc[name] = dict(circ[name], count=int(c["count"]))
+            vc[key] = dict(circ[key], count=int(c["count"]))
     if vc:
         edits["vector_circuits"] = vc
     if su.get("exp_unit") not in (None, False):
         if su["exp_unit"] != "measured":
             _err("compute.special_units.exp_unit", "only the measured exp unit exists", "measured")
         edits["exp_unit"] = True
-    mem = _keys(spec.get("memory"), "memory", ("sram", "hbm"))
+    if su.get("sfu") not in (None, False):
+        if su["sfu"] != "measured":
+            _err("compute.special_units.sfu", "only the measured special-function unit exists (fp32 reciprocal and "
+                 "reciprocal square root, one per FPnew bank: vlsr/chipspec/data/sfu.json)", "measured")
+        edits["sfu"] = True
+    mem = _keys(spec.get("memory"), "memory", ("sram", "hbm", "placement"))
     if mem.get("sram") not in DERIVED:
         _err("memory.sram", "the SRAM tiers are set by the base design; change them with overrides: "
              "'hardware.tiers.local.size' etc.")
-    hbm = _keys(mem.get("hbm"), "memory.hbm", ("generation", "stacks"))
+    if mem.get("placement") not in (None, []):
+        rules = mem["placement"]
+        if not isinstance(rules, list) or any(not isinstance(r, Mapping) or set(r) != {"class", "level"}
+                                              for r in rules):
+            _err("memory.placement", "a list of {class: <tensor class>, level: <tier name>} rules "
+                 "(the design's placement: section)")
+        edits["placement"] = [dict(r) for r in rules]
+    hbm = _keys(mem.get("hbm"), "memory.hbm", ("generation", "stacks", "bank_mapping", "wide_io", "column_spacing",
+                                               "controller_slice"))
     tier = next((t for t in hw["tiers"] if t["name"] == "hbm"), None)
     if hbm:
         if tier is None:
@@ -259,10 +362,35 @@ def _compile_design(spec, base: Path) -> CompiledChip:
                  "its own characterized tier", str(tier.get("technology")))
         if hbm.get("stacks") not in DERIVED:
             edits["hbm_stacks"] = int(hbm["stacks"])
-    fp = _keys(spec.get("floorplan"), "floorplan", ("controller_length_mm",))
+        for key in ("bank_mapping", "wide_io"):
+            # Stacked-DRAM knobs of the HBM tier (vlsr.stacked_delivery, vlsr.wide_io); the fabric
+            # compiler checks them against the packaging design's attachment.
+            if hbm.get(key) is not None:
+                edits[f"hbm_{key}"] = copy.deepcopy(hbm[key])
+        from vlsr.hbm_knobs import COLUMN_SPACING, CONTROLLER_SLICES
+        for key, allowed, default in (("column_spacing", COLUMN_SPACING, "design_budget"),
+                                      ("controller_slice", CONTROLLER_SLICES, "litedram_1x")):
+            v = hbm.get(key)
+            if v in DERIVED or v == default:
+                continue
+            if v not in allowed:
+                _err(f"memory.hbm.{key}", f"{v!r}", ", ".join(allowed))
+            edits[f"hbm_{key}"] = v
+    fp = _keys(spec.get("floorplan"), "floorplan", ("controller_length_mm", "bus_clock_ratio"))
+    if fp.get("bus_clock_ratio") not in DERIVED and fp["bus_clock_ratio"] != 1:
+        from vlsr.bus_clock import ROWS
+        if fp["bus_clock_ratio"] not in ROWS:
+            _err("floorplan.bus_clock_ratio", f"{fp['bus_clock_ratio']!r} is not characterized", ", ".join(map(str, ROWS)))
+        edits["bus_clock_ratio"] = int(fp["bus_clock_ratio"])
     if fp.get("controller_length_mm") not in DERIVED:
         edits["controller_length_mm"] = float(fp["controller_length_mm"])
-    pkg = _keys(spec.get("package"), "package", ("kind", "dies", "die_to_die"))
+    pkg = _keys(spec.get("package"), "package", ("kind", "dies", "die_to_die", "technology"))
+    if pkg.get("technology") not in DERIVED:
+        from vlsr import package_technology
+        if pkg["technology"] not in package_technology.keys():
+            _err("package.technology", f"no package technology {pkg['technology']!r}",
+                 ", ".join(package_technology.keys()))
+        edits["package_technology"] = pkg["technology"]
     if pkg.get("kind") not in DERIVED and pkg["kind"] != base.stem:
         alt = base.parent / f"{pkg['kind']}.yaml"
         if not alt.exists():
@@ -277,16 +405,73 @@ def _compile_design(spec, base: Path) -> CompiledChip:
     if sysd.get("chips") not in (None, "derived", 1) or sysd.get("scale_up") not in (None, "derived", "none"):
         _err("system", "chip specs v1 compile single-chip systems; use `vlsr design` with a system: section for "
              "multi-chip runs")
-    ch = _keys(spec.get("choices"), "choices", ("weight_prefetch",))
+    ch = _keys(spec.get("choices"), "choices", ("weight_prefetch", "sampling", "fp32_matmul_lowering", "gdn_qk_l2norm"))
+    if ch.get("gdn_qk_l2norm") not in (None, "in_kernel", "separate_pass"):
+        _err("choices.gdn_qk_l2norm", f"{ch['gdn_qk_l2norm']!r}",
+             "in_kernel (default), separate_pass (reproduces runs before Dec 20 2026)")
+    if ch.get("gdn_qk_l2norm") == "separate_pass":
+        edits["gdn_qk_l2norm"] = "separate_pass"
+    if ch.get("fp32_matmul_lowering") not in (None, "dtype", "legacy_resplit"):
+        _err("choices.fp32_matmul_lowering", f"{ch['fp32_matmul_lowering']!r}",
+             "dtype (default), legacy_resplit (reproduces runs before Dec 20 2026)")
+    if ch.get("fp32_matmul_lowering") == "legacy_resplit":
+        edits["fp32_matmul_lowering"] = "legacy_resplit"
+    if ch.get("sampling") not in (None, "greedy", "streaming", "gumbel_max"):
+        _err("choices.sampling", f"{ch['sampling']!r}", "greedy, streaming, gumbel_max")
+    if ch.get("sampling"):
+        edits["sampling"] = ch["sampling"]
     pf = ch.get("weight_prefetch", "off")
     if pf not in ("auto", "on", "off"):
         _err("choices.weight_prefetch", f"{pf!r}", "auto, on, off")
     edits["weight_prefetch"] = pf in ("auto", "on")
+    pw = _keys(spec.get("power"), "power", ("clock_gating", "power_gating", "dvfs", "dram_states"))
+    # YAML reads a bare `off` as false: take it as the word the field means.
+    pw = {k: ("off" if v is False else v) for k, v in pw.items()}
+    if pw.get("dram_states") not in (None, "off", "hbm2_sim", "hbm3_tutorial", "ddr5_datasheet"):
+        _err("power.dram_states", f"{pw['dram_states']!r} (no public HBM3/4 power-down or self-refresh current: "
+             "each choice is a labelled estimate, data/power_modes.json)", "off, hbm2_sim, hbm3_tutorial, ddr5_datasheet")
+    if pw.get("clock_gating") not in (None, "off", "arrays", "arrays+vector", "vector"):
+        _err("power.clock_gating", f"{pw['clock_gating']!r}", "off, arrays, vector, arrays+vector")
+    if pw.get("power_gating") not in (None, "off", "race_to_idle"):
+        _err("power.power_gating", f"{pw['power_gating']!r}", "off, race_to_idle")
+    if pw.get("dvfs") not in (None, "off", "array_kernels"):
+        _err("power.dvfs", f"{pw['dvfs']!r}", "off, array_kernels")
+    if pw.get("power_gating") == "race_to_idle" and pw.get("dvfs") == "array_kernels":
+        _err("power.dvfs", "the engine's array power modes are one or the other per run", "off")
+    gated = pw.get("power_gating") == "race_to_idle" or pw.get("dvfs") == "array_kernels"
+    if gated and pw.get("clock_gating") == "off":
+        what = "power.power_gating: race_to_idle" if pw.get("power_gating") == "race_to_idle" else "power.dvfs: array_kernels"
+        _err("power.clock_gating", f"'off' contradicts {what}: power gating and DVFS of the arrays sit on top of their "
+             "clock gating. Set power.clock_gating: arrays (or arrays+vector), or leave it out and it comes with them",
+             "arrays, arrays+vector")
+    if gated and "arrays" not in str(pw.get("clock_gating")):
+        # power gating and DVFS of the arrays sit on top of their clock gating: it comes with them
+        pw = {**pw, "clock_gating": "arrays+vector" if pw.get("clock_gating") == "vector" else "arrays"}
+    if pw:
+        edits["power"] = {k: v for k, v in pw.items() if v not in (None, "off")}
+    th = _keys(spec.get("thermal"), "thermal", ("mode", "junction_c"))
+    mode = th.get("mode", "solved")
+    if mode not in THERMAL_MODES:
+        _err("thermal.mode", f"{mode!r}", "solved (the HotSpot coupled solve), fixed (every die at junction_c)")
+    if mode == "fixed":
+        tj = th.get("junction_c")
+        if type(tj) not in (int, float):
+            _err("thermal.junction_c", "fixed mode needs a junction temperature in C")
+        edits["fixed_junction_c"] = float(tj)
+    elif "junction_c" in th:
+        _err("thermal.junction_c", "only fixed mode takes a junction temperature")
     over = _keys(spec.get("overrides"), "overrides", list((spec.get("overrides") or {}).keys()))
     probe = copy.deepcopy(base_doc)
     for path, v in over.items():
         _set_path(probe, path, v, "overrides")      # checked now, applied per point
     edits["overrides"] = over
+    if spec.get("blocks"):
+        from vlsr.chipspec.cards import CardError, design_assertions
+        try:
+            edits["asserted"] = design_assertions(spec["blocks"])
+        except CardError as e:
+            _err("blocks", str(e))
+        notes.append(f"{len(spec['blocks'])} block card(s): {len(edits['asserted'])} user-supplied numbers, asserted")
     notes.append("edits: " + json.dumps({k: v for k, v in edits.items() if k != "vector_circuits"}, default=str))
     return CompiledChip(spec, "design", base, hw, edits, notes)
 
@@ -294,10 +479,17 @@ def _compile_design(spec, base: Path) -> CompiledChip:
 def _compile_preset(spec, base: Path) -> CompiledChip:
     from vlsr.spec import load_yaml
     d = load_yaml(base)
+    if "extends" in d:
+        # A system file that extends a preset (e.g. examples/systems/*_vllm_graph.yaml): resolve it the way the
+        # evaluator does, so every field of the merged description is addressable by the knobs and overrides.
+        from vlsr.design import _hardware
+        d = _hardware(str(base.resolve()), base.resolve().parent)
     notes = [f"base preset {d.get('name')} ({base})"]
     proc = _keys(spec.get("process"), "process", ("node",))
     if proc.get("node") not in DERIVED:
         _err("process.node", "a published part's process is fixed by its preset; write 'derived'")
+    if (_keys(spec.get("clock"), "clock", ("basis",)).get("basis") or "iso_45") != "iso_45":
+        _err("clock.basis", "a published part's clock is its own", "iso_45")
     die = _keys(spec.get("die"), "die", ("area_mm2", "clock_ghz"))
     if die.get("area_mm2") not in DERIVED:
         _err("die.area_mm2", "area does not enter a preset's timing; write 'derived'")
@@ -338,9 +530,12 @@ def _compile_preset(spec, base: Path) -> CompiledChip:
             _err(f"memory.hbm.{k}", "a preset's HBM is set by bandwidth and capacity; write those instead")
     if spec.get("floorplan"):
         _err("floorplan", "presets carry no floorplan")
-    pkg = _keys(spec.get("package"), "package", ("kind", "dies", "die_to_die"))
+    if spec.get("thermal"):
+        _err("thermal", "a preset's thermal model is its own; thermal modes apply to design bases")
+    pkg = _keys(spec.get("package"), "package", ("kind", "dies", "die_to_die", "technology"))
     if any(v not in DERIVED for v in pkg.values()):
-        _err("package", "fixed by the preset; write 'derived'")
+        _err("package", "fixed by the preset; write 'derived' (package.technology needs a packaging design base, "
+             "whose attachments carry it)")
     sysd = _keys(spec.get("system"), "system", ("chips", "scale_up"))
     if sysd.get("chips") not in (None, "derived", 1) or sysd.get("scale_up") not in (None, "derived", "none"):
         _err("system", "chip specs v1 compile single-chip runs; the preset's system: section is kept for collectives")
@@ -350,4 +545,10 @@ def _compile_preset(spec, base: Path) -> CompiledChip:
         _set_path(d, path, v, "overrides")
     if over:
         notes.append(f"{len(over)} override(s): " + ", ".join(over))
+    if spec.get("blocks"):
+        from vlsr.chipspec.cards import CardError, apply_to_preset
+        try:
+            notes += apply_to_preset(d, spec["blocks"])
+        except CardError as e:
+            _err("blocks", str(e))
     return CompiledChip(spec, "preset", base, d, {}, notes)

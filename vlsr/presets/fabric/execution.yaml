@@ -10,13 +10,18 @@ fusion:
   - attention
   - gemm_epilogue
   - norm
+  - gdn_recurrent
   overlap:
     attention: true
     gemm_epilogue: true
     norm: true
+    gdn_recurrent: true
     softmax: true
     activation: true
     elementwise: true
-  source: 'design: the compiler fuses FlashAttention-style attention (Dao et al. NeurIPS 2022), GEMM epilogues
-    and norms, and every kernel (fused or a single vector op) double-buffers its DMA so loads of the next tile
+  source: 'design: the compiler fuses FlashAttention-style attention (Dao et al. NeurIPS 2022), GEMM epilogues,
+    norms, and the recurrent-state decode update of linear-attention layers as one pass per head tile (the
+    fused_recurrent kernel structure of flash-linear-attention, fla-org/flash-linear-attention
+    fla/ops/gated_delta_rule/fused_recurrent.py: state loaded once, updated and read out, stored once; applied only when
+    one head tile fits the local SRAM, design.py), and every kernel (fused or a single vector op) double-buffers its DMA so loads of the next tile
     overlap compute on the current one.'

@@ -217,21 +217,42 @@ def fit_to_model(model, contexts, anchors):
     return cs, an
 
 
+def anchor_key(chip, exclude_terms=()) -> str:
+    """Cache key of a chip's anchors: its spec hash, plus the run-time excluded terms (e.g. "-x-thermal" for
+    isothermal runs), the contraction mapper ("-m-accelforge"), and the engine behaviour version with the effective
+    lowering choices ("-v2-l<hash>", vlsr.engine_behaviour), so runs that differ in any of them never share an
+    entry; entries made before an engine default changed simply miss."""
+    from vlsr.engine_behaviour import effective_choices, tag
+    extra = sorted(set(exclude_terms) - set(getattr(chip, "exclude_terms", ())))
+    # Anchors are keyed by the contraction mapper that made them (AccelForge and analytic results differ).
+    mapper = getattr(chip, "mapper", None) or "accelforge"
+    choices = getattr(chip, "lowering", None) or effective_choices()
+    return chip.hash + "".join(f"-x-{t}" for t in extra) + f"-m-{mapper}" + tag(choices)
+
+
 def grid(chip, model, batches=DEFAULT_BATCH, contexts=DEFAULT_CONTEXT, anchors=DEFAULT_ANCHORS,
-         run_missing: bool = True, log=print) -> Dict[str, Any]:
-    """Load (or run) the anchors, fit, fill the grid. Returns cells, anchors, the fit's stated error."""
+         run_missing: bool = True, log=print, exclude_terms=()) -> Dict[str, Any]:
+    """Load (or run) the anchors, fit, fill the grid. Returns cells, anchors, the fit's stated error.
+    ``exclude_terms`` is passed to every anchor run (``("thermal",)``: isothermal)."""
     contexts, anchors = fit_to_model(model, contexts, anchors)
+    key = anchor_key(chip, exclude_terms)
     rows = []
     for b, n in anchors:
-        p = _cache.path(chip.hash, model, "decode", b, n)
+        p = _cache.path(key, model, "decode", b, n)
         row = _cache.load(p)
         if row is None:
             if not run_missing:
                 raise FileNotFoundError(f"anchor b={b} n={n} not cached ({p}); run without --no-run")
             log(f"  anchor b={b} context={n}: running the full simulator (minutes) ...")
-            row = chip.evaluate(model, b, n, keep_ops=True)
+            row = chip.evaluate(model, b, n, keep_ops=True, exclude_terms=exclude_terms)
             _cache.save(p, row)
         rows.append(row)
+    if any(r.get("unverified") for r in rows) and not any(r.get("feasible") for r in rows):
+        # Every anchor is unverified (the evaluator could not certify the operating point, e.g. the thermal term
+        # excluded): fit the nominal step times only, no energy, and label every cell as a diagnostic.
+        rows = [dict(r, feasible=True, tokens_per_s=r["nominal_tokens_per_s"], energy_j_per_token=None,
+                     energy_j_per_token_by_component=None, diagnostic=True) if r.get("unverified") else r for r in rows]
+    diagnostic = any(r.get("diagnostic") for r in rows)
     rt = Retimer(rows)
     needs = {}
     feasible_needs = [memory_need_bytes(model, r["batch"], r["context"]) for r in rows if r.get("feasible")]
@@ -249,21 +270,24 @@ def grid(chip, model, batches=DEFAULT_BATCH, contexts=DEFAULT_CONTEXT, anchors=D
             else:
                 fits, why = (True, None)
                 if not feasible_needs or need > max(feasible_needs):
-                    fits, why = _fits_cached(chip, model, b, n)
+                    fits, why = _fits_cached(chip, model, b, n, key)
                 if not fits:
                     c = {"batch": b, "context": n, "source": "residency check (simulator)", "infeasible": why}
                 else:
                     c = rt.predict(b, n)
                     c["source"] = "re-timed" + ("" if rt.inside(b, n) else ", extrapolated")
+            if diagnostic and not c.get("infeasible"):
+                c["source"] += ", unverified (diagnostic)"
             c["memory_need_gb"] = need / 1e9
             cells.append(c)
-    return {"chip": chip.name, "spec_hash": chip.hash, "model": str(model), "anchors": rows, "cells": cells,
-            "leave_one_out": leave_one_out(rows), "retimer": rt}
+    return {"chip": chip.name, "spec_hash": chip.hash, "anchor_key": key, "model": str(model), "anchors": rows,
+            "diagnostic": diagnostic,
+            "cells": cells, "leave_one_out": leave_one_out(rows), "retimer": rt}
 
 
-def _fits_cached(chip, model, b, n):
+def _fits_cached(chip, model, b, n, key=None):
     """The simulator's residency planner at (b, n), stopped once it succeeds; cached beside the anchors."""
-    p = _cache.path(chip.hash, model, "decode", b, n).with_name(f"residency_b{int(b)}_n{int(n)}.json")
+    p = _cache.path(key or anchor_key(chip), model, "decode", b, n).with_name(f"residency_b{int(b)}_n{int(n)}.json")
     if p.exists():
         r = json.loads(p.read_text()); return r["fits"], r.get("why")
     from vlsr.chipspec.runner import residency_fits
@@ -316,17 +340,22 @@ def card(chip, model, g: Dict[str, Any], points: Sequence[Tuple[int, int]]) -> D
               "source": c.get("source"), "infeasible": c.get("infeasible"), "memory_unverified": c.get("memory_unverified"),
               "energy_split": energy_groups(comp) if comp else [],
               "limits": limit_groups(a.get("bound_s") or {}), "limits_from_anchor": [a["batch"], a["context"]]}
-        pt["levers"] = _levers(chip, model, a)
+        pt["levers"] = _levers(chip, model, a, g.get("anchor_key"))
         out["points"].append(pt)
     for r in g["anchors"]:
         out["anchors"].append({k: r.get(k) for k in ("batch", "context", "feasible", "tokens_per_s", "energy_j_per_token",
                                                     "wall_s", "error")})
     out["flip_points"] = _flips(chip, points)
+    if chip.kind == "design":
+        from vlsr.node_scaling import provenance
+        prov = provenance(chip.design_edits.get("node_nm"), chip.design_edits.get("clock_basis"))
+        if prov:
+            out["process"] = prov
     return out
 
 
-def _levers(chip, model, anchor) -> List[dict]:
-    p = _cache.path(chip.hash, model, "decode", anchor["batch"], anchor["context"])
+def _levers(chip, model, anchor, key=None) -> List[dict]:
+    p = _cache.path(key or anchor_key(chip), model, "decode", anchor["batch"], anchor["context"])
     full = _cache.load(p, with_ops=True)
     ops = (full or {}).get("ops")
     comp = anchor.get("energy_j_per_token_by_component")
@@ -462,6 +491,9 @@ def run_cli(model: str, chip_path: str, batches=None, contexts=None, out: Option
         for r in rows:
             print(f"b{r['batch']} n{r['context']}: " + (f"{r['tokens_per_s']:.2f} tok/s, {r.get('energy_j_per_token') or float('nan'):.4f} J/token"
                                                          if r.get("feasible") else f"infeasible: {str(r.get('error'))[:160]}"))
+        from vlsr.node_scaling import provenance_lines
+        for line in provenance_lines(next((r["process"] for r in rows if r.get("process")), None)):
+            print(line)
         (outdir / "exact.json").write_text(json.dumps(rows, indent=1, default=str))
         return 0
     print(f"chip {chip.name} ({chip.kind}, spec {chip.hash}); anchors cached under {_cache.root()}")
@@ -470,8 +502,8 @@ def run_cli(model: str, chip_path: str, batches=None, contexts=None, out: Option
            for n in fit_to_model(model, contexts if contexts != DEFAULT_CONTEXT else (8192,), ())[0]]
     cd = card(chip, model, g, pts)
     if chip.name == "nw45_final" and "qwen4" in str(model).lower():
-        cd["measured_error"] = ("10 re-timed cells of the stored Qwen4 decode sweep: tok/s mean 2.3 %, max 4.8 %; "
-                                "J/token mean 2.9 %, max 6.5 % (tests/test_firstanswer_e2e.py)")
+        cd["measured_error"] = ("10 re-timed cells of the stored Qwen4 decode sweep: tok/s mean 1.8 %, max 3.9 %; "
+                                "J/token mean 2.4 %, max 5.4 % (tests/test_firstanswer_e2e.py)")
     text = render(cd, model_name(model))
     print(text)
     g2 = {k: v for k, v in g.items() if k != "retimer"}

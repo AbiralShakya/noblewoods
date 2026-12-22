@@ -1,0 +1,96 @@
+# Per-node technology table for process scaling (vlsr/node_scaling.py). Every cell: value, unit, status,
+# source and the sentence or table row read. status: published (foundry paper or PDK file), roadmap (IRDS),
+# secondary (press or WikiChip; estimates are marked), not_published (searched, not found: never filled by a guess).
+# Read Dec 20, 2026. IRDS table values were read from the rendered table images of the IRDS PDFs.
+schema: vlsr.node_table/1
+sources:
+  nangate45_lef: "NanGate45 tech LEF as shipped in OpenROAD-flow-scripts, flow/platforms/nangate45/lef/NangateOpenCellLibrary.tech.lef: 'SITE FreePDK45_38x28_10R_NP_162NW_34O ... SIZE 0.19 BY 1.4'; 'LAYER metal1 ... PITCH 0.14'. https://github.com/The-OpenROAD-Project/OpenROAD-flow-scripts"
+  freepdk45_metal: "NCSU FreePDK45 wiki, 'FreePDK45:Metal Layers' (mirror http://people.ece.umn.edu/~kia/Courses/EE5323/tutorial/DesignRules/FreePDK45%20Metal_Layers.htm): 'Metal 1 | 130 (65/65) | 130 | 0.38 | 2.5'; permittivity 2.5 on all layers."
+  nangate45_lib: "NanGate45 / FreePDK45 Liberty 'nom_voltage : 1.1;' (the Gemmini and FPnew 45 nm characterizations in this repo run the typical library at 1.1 V)."
+  openram45: "data/openram/freepdk45.json conditions: TT, vdd 1.0 V, 25 C (OpenRAM 1.2.48)."
+  asap7_lef: "ASAP7 LEFs in OpenROAD-flow-scripts flow/platforms/asap7/lef: asap7sc7p5t_28_R_1x_220121a.lef 'SITE asap7sc7p5t ... SIZE 0.054 BY 0.270'; asap7_tech_1x_201209.lef 'LAYER M1 ... PITCH 0.036'."
+  asap7_slides: "Xu et al., 'Standard Cell Design and Optimization Methodology for ASAP7 PDK', ICCAD 2017 (Arm/ASU): '20/54nm gate length/pitch, 27nm fin pitch'; '18/36nm metal-1 width/pitch'. ASU ICCAD 2017 ASAP7 slides: 'VDD - 0.7 V'."
+  asap7_port: "ASAP7 circuit port results (ngspice BSIM-CMG port): section 2.1 ASAP7 low-k 2.9, pitches 36/48/64/80 nm (Harris et al. Table II); INVx1 leakage 39.3 pW TT 25 C; 45 nm INV_X1 82.5 nW at 27 C."
+  tsmc_n7: "S.-Y. Wu et al., 'A 7nm CMOS platform technology featuring 4th generation FinFET transistors with a 0.027um2 high density 6-T SRAM cell for mobile SoC applications', IEDM 2016, 2.6. Abstract: 'A fully functional 256Mb SRAM test-chip with the smallest high density SRAM cell of 0.027um2 is demonstrated'. https://ieeexplore.ieee.org/document/7838333"
+  tsmc_n5: "G. Yeap et al., '5nm CMOS Production Technology Platform featuring full-fledged EUV, and High Mobility Channel FinFETs with densest 0.021um2 SRAM cells for Mobile SoC and High Performance Computing Applications', IEDM 2019. Abstract: 'full node scaling from our successful 7nm node in offering ~1.84x logic density, 15% speed gain or 30% power reduction'. https://ieeexplore.ieee.org/abstract/document/8993577/"
+  tsmc_n3_cpp: "Chang et al., 'Critical Process Features Enabling Aggressive Contacted Gate Pitch Scaling for 3nm CMOS Technology and Beyond', IEDM 2022: 'a leading-edge CMOS technology developed at 45nm contacted gate pitch'; 'The demonstrated high-density SRAM cell size of 0.0199 um2 is the smallest reported to date.' https://doi.org/10.1109/iedm45625.2022.10019565"
+  tsmc_n3e: "S.-Y. M. Wu et al., 'A 3nm CMOS FinFlex Platform Technology with Enhanced Power Efficiency and Performance for Mobile SoC and HPC', IEDM 2022: 'An aggressive scaling of ~1.6X logic density increase, 18% speed improvement and 34% power reduction are achieved over our previous 5nm CMOS process.' https://doi.org/10.1109/iedm45625.2022.10019498"
+  irds21: "IEEE IRDS More Moore 2021 update (http://irds.ieee.org/images/files/pdf/2021/2021IRDS_MM.pdf), '5nm' column G51M30 (2021): Vdd 0.75 V; gate pitch 51; Mx/M1/M0 pitch 36/34/30 nm; Mx tight-pitch wire 133 ohm/um, 208 aF/um; MP80 13.3 ohm/um, 198 aF/um; k SiCOH 2.70-3.20 (M0-Mx), 2.40-2.55 (>MP40)."
+  irds20: "IEEE IRDS More Moore 2020 update, '5nm' G48M36 (2020): Vdd 0.70 V; gate pitch 48; M1 32."
+  irds22: "IEEE IRDS More Moore 2022 update (http://irds.ieee.org/images/files/pdf/2022/2022IRDS_MM.pdf), '3nm' G48M24 (2022): Table MM-7 'Gate pitch (nm) 48; Mx pitch (nm) 32; M1 pitch (nm) 32; M0 pitch (nm) 24'; MM-9 'Power Supply Voltage - Vdd (V) 0.70'; MM-10 'SRAM bitcell area (um2) 0.0184'; MM-13 'Mx - tight-pitch interconnect resistance (Ohms/um) 300; capacitance (aF/um) 270', 'MP80 - 80nm pitch interconnect resistance (Ohms/um) 13.3; capacitance (aF/um) 198'."
+  wikichip_n5: "WikiChip Fuse, D. Schor, 'TSMC Details 5 nm', 2020-03-21 (search excerpt): 'TSMC has yet to disclose the exact device sizes for the N5 node ... Our current estimates remain at 48 nm poly pitch and 30 nm metal pitch.' SECONDARY ESTIMATE."
+  wikichip_n3e: "WikiChip Fuse, 'N3E Replaces N3; Comes In Many Flavors', 2022-09-04 (search excerpt): '10-15% improvement in speed at ISO-power or, alternatively, 25-30% reduction in power at ISO-speed (both at nominal 0.75V)'. SECONDARY."
+  d0_n5: "DVHARDWARE 2020-08-26 (https://www.dvhardware.net/news/73608/) on TSMC's 2020 Technology Symposium: 'TSMC's N5 currently has about 0.10 to 0.11 defects per square centimeter and this is expected to drop under 0.10 when high-volume manufacturing starts ramping up in Q4 2020.' SECONDARY (press reading of a TSMC slide)."
+  d0_n3e: "AnandTech, A. Shilov, 2024-05-15 (https://anandtech.lostweb.net/show/21394/): 'the D0 defect density of N3E is at relative parity with N5, matching the defect rate of the older node for the same point in its respective lifecycle.' SECONDARY, no number."
+  asml_nxe: "ASML TWINSCAN NXE:3600D product page: 'max exposure field size of 26 mm x 33 mm', NA 0.33. https://www.asml.com/en/products/euv-lithography-systems/twinscan-nxe-3600d"
+  asml_exe: "ASML TWINSCAN EXE:5000 page: 'The anamorphic mirrors require an exposure field half the size of that in NXE systems'; H. Levinson, Jpn. J. Appl. Phys. 61 SD0803 (2022): 'wafer field sizes of 26 mm x 16.5 mm'."
+
+nodes:
+  45:
+    label: "FreePDK45 / NanGate45 (characterized, ours)"
+    provenance: characterized
+    vdd_v: {value: 1.1, status: published, source: nangate45_lib}
+    sram_vdd_v: {value: 1.0, status: published, source: openram45}
+    cpp_nm: {value: 190, status: published, source: nangate45_lef, note: "cell site width = contacted poly pitch of the library"}
+    cell_height_nm: {value: 1400, status: published, source: nangate45_lef}
+    m1_pitch_nm: {value: 140, status: published, source: nangate45_lef, note: "the NCSU wiki lists 130 nm (65/65) for the kit; the routed library uses 140"}
+    sram_bitcell_um2: {value: null, status: not_published, note: "no FreePDK45 bit-cell area in the NCSU documentation searched"}
+    global_wire_c_ff_per_mm: {value: 157.2, status: published, source: asap7_port, note: "FasterCap, 45 nm M8 0.4 um wide, one neighbour each side (asap7_port table_45nm_vs_7nm.csv item 2)"}
+    dielectric_k: {value: 2.5, status: published, source: freepdk45_metal}
+    inverter_leakage_w: {value: 82.5e-9, status: published, source: asap7_port, note: "INV_X1, 45 nm VTL card, 27 C (simulated)"}
+    reticle_mm2: {value: 858, status: published, source: asml_nxe, note: "193i scanners share the 26 x 33 mm field"}
+  7:
+    label: "ASAP7 r1p7 (predictive PDK)"
+    provenance: predictive
+    vdd_v: {value: 0.70, status: published, source: asap7_slides}
+    sram_vdd_v: {value: 0.70, status: published, source: asap7_slides}
+    cpp_nm: {value: 54, status: published, source: asap7_lef}
+    cell_height_nm: {value: 270, status: published, source: asap7_lef}
+    m1_pitch_nm: {value: 36, status: published, source: asap7_lef}
+    sram_bitcell_um2: {value: 0.027, status: published, source: tsmc_n7, note: "TSMC N7 HD cell, used as the 7 nm bit-cell reference for the 7 -> 5 -> 3 nm chain; the ASAP7 bit-cell area was not read"}
+    dielectric_k: {value: 2.9, status: published, source: asap7_port}
+    global_wire_c_ff_per_mm: {value: null, status: not_published, rule: "c45 x k7/k45 (cross-section scale-invariant at aspect ratio 2)"}
+    inverter_leakage_w: {value: 39.3e-12, status: published, source: asap7_port, note: "INVx1 RVT, TT 0.7 V, 25 C (simulated, BSIM-CMG card)"}
+    reticle_mm2: {value: 858, status: published, source: asml_nxe}
+  5:
+    label: "TSMC N5 class (IEDM 2019, IRDS 2020/2021 '5nm'); PREDICTIVE in this simulator"
+    provenance: predictive
+    vdd_v: {value: 0.75, range: [0.70, 0.75], status: roadmap, source: irds21, note: "TSMC does not publish N5 VDD; IRDS 2020 lists 0.70"}
+    sram_vdd_v: {value: 0.75, range: [0.70, 0.75], status: roadmap, source: irds21}
+    cpp_nm: {value: 51, range: [48, 51], status: roadmap, source: irds21, note: "TSMC not published; WikiChip estimate 48 (wikichip_n5), IRDS 2020 48"}
+    m1_pitch_nm: {value: 34, range: [30, 34], status: roadmap, source: irds21, note: "WikiChip estimate 30 (minimum metal pitch)"}
+    cell_height_nm: {value: null, status: not_published}
+    logic_density_gain_vs_prior: {value: 1.84, prior: 7, status: published, source: tsmc_n5}
+    power_reduction_iso_speed_vs_prior: {value: 0.30, prior: 7, status: published, source: tsmc_n5}
+    sram_bitcell_um2: {value: 0.021, status: published, source: tsmc_n5}
+    sram_leakage: {value: null, status: not_published}
+    global_wire_c_ff_per_mm: {value: 198, status: roadmap, source: irds21, note: "MP80 (80 nm pitch) wire"}
+    global_wire_r_ohm_per_um: {value: 13.3, status: roadmap, source: irds21}
+    local_wire_c_ff_per_mm: {value: 208, status: roadmap, source: irds21}
+    local_wire_r_ohm_per_um: {value: 133, status: roadmap, source: irds21}
+    intermediate_wire: {value: null, status: not_published, note: "IRDS tabulates only Mx and MP80/MP720"}
+    dielectric_k: {value: [2.40, 2.55], status: roadmap, source: irds21, note: ">MP40 layers; 2.70-3.20 for M0-Mx"}
+    inverter_leakage_w: {value: null, status: not_published, rule: "held at the 7 nm value (labelled assumption)"}
+    defect_density_per_cm2: {value: [0.09, 0.10, 0.11], status: secondary, source: d0_n5}
+    reticle_mm2: {value: 858, status: published, source: asml_nxe}
+  3:
+    label: "TSMC N3 class (IEDM 2022, IRDS 2022 '3nm'); PREDICTIVE in this simulator"
+    provenance: predictive
+    vdd_v: {value: 0.70, range: [0.70, 0.75], status: roadmap, source: irds22, note: "N3E nominal 0.75 V per WikiChip (secondary)"}
+    sram_vdd_v: {value: 0.70, range: [0.70, 0.75], status: roadmap, source: irds22}
+    cpp_nm: {value: 45, range: [45, 48], status: published, source: tsmc_n3_cpp, note: "IRDS 2022 lists 48"}
+    m1_pitch_nm: {value: 32, status: roadmap, source: irds22, note: "TSMC minimum metal pitch not readable (SemiWiki 403)"}
+    cell_height_nm: {value: null, status: not_published}
+    logic_density_gain_vs_prior: {value: 1.6, prior: 5, status: published, source: tsmc_n3e}
+    power_reduction_iso_speed_vs_prior: {value: 0.34, prior: 5, status: published, source: tsmc_n3e}
+    sram_bitcell_um2: {value: 0.0199, range: [0.0184, 0.021], status: published, source: tsmc_n3_cpp, note: "N3E 0.021 (WikiChip, secondary); IRDS 2022 0.0184"}
+    sram_leakage: {value: null, status: not_published}
+    global_wire_c_ff_per_mm: {value: 198, status: roadmap, source: irds22}
+    global_wire_r_ohm_per_um: {value: 13.3, status: roadmap, source: irds22}
+    local_wire_c_ff_per_mm: {value: 270, status: roadmap, source: irds22}
+    local_wire_r_ohm_per_um: {value: 300, status: roadmap, source: irds22}
+    intermediate_wire: {value: null, status: not_published}
+    dielectric_k: {value: [2.40, 2.55], status: roadmap, source: irds22, note: "air gap (k 1.0) also listed for >MP40"}
+    inverter_leakage_w: {value: null, status: not_published, rule: "held at the 7 nm value (labelled assumption)"}
+    defect_density_per_cm2: {value: null, status: not_published, note: "N3E 'at relative parity with N5' at the same lifecycle point (d0_n3e); the N5 range is used, labelled"}
+    reticle_mm2: {value: 858, status: published, source: asml_nxe, note: "0.33 NA; High-NA (0.55) halves it to 26 x 16.5 mm = 429 mm2 (asml_exe), not used by N3"}

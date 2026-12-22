@@ -1,3 +1,4 @@
+import importlib
 from dataclasses import replace
 import json
 from math import ceil
@@ -412,7 +413,7 @@ def test_run_captures_reference_during_primary_evaluation(tmp_path, monkeypatch)
         calls.append((options.get("mapper"), "_mapping_observer" in options, product_repricing()))
         return evaluate(hw, wl, **options)
 
-    monkeypatch.setattr("vlsr.run.evaluate", counted)
+    monkeypatch.setattr(importlib.import_module("vlsr.run"), "evaluate", counted)
     from vlsr.default_assumptions import replaying_defaults
 
     with replaying_defaults():
@@ -459,7 +460,7 @@ def test_direct_mapper_verification_uses_evaluated_placement(tmp_path, monkeypat
         calls.append(({key: opts[key] for key in options}, product_repricing()))
         return evaluate(hw, wl, **opts)
 
-    monkeypatch.setattr("vlsr.run.evaluate", counted)
+    monkeypatch.setattr(importlib.import_module("vlsr.run"), "evaluate", counted)
     if command == "run":
         with replaying_defaults():
             output = run(hw_path, str(table), [], options=options, verify=("calibrated", 1))

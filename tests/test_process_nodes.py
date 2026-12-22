@@ -4,6 +4,7 @@ import json
 from copy import deepcopy
 from hashlib import sha256
 from pathlib import Path
+import subprocess
 from subprocess import check_output
 
 import pytest
@@ -580,7 +581,12 @@ def test_replay_ties_qualified_components_to_fixed_inputs_and_controls():
         if path in revisions and shipped_path.is_file():
             content = shipped_path.read_bytes()
         elif path in revisions:
-            content = check_output(["git", "show", f"{revisions[path]}:{path}"], cwd=root)
+            # The replay's file revision must be in this checkout's history (git cat-file -e); release and squashed
+            # checkouts do not carry 9c2827a's tree, where the release test run deselects this case.
+            ref = f"{revisions[path]}:{path}"
+            if subprocess.run(["git", "cat-file", "-e", ref], cwd=root, capture_output=True).returncode:
+                pytest.skip(f"{ref} is not in this checkout's git history (shallow or squashed history)")
+            content = check_output(["git", "show", ref], cwd=root)
         else:
             content = (root / path).read_bytes()
         assert sha256(content).hexdigest() == digest, path

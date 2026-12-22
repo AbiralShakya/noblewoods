@@ -4,6 +4,8 @@
   vlsr doctor [--json]
   vlsr ui [--host 127.0.0.1] [--port 8000] [--no-browser]
   vlsr mcp
+  vlsr roofline MODEL CHIP [--chips N]
+  vlsr rack MODEL CHIP [--gpus 1,8,72]
   vlsr sweep experiment.yaml
   vlsr design system.yaml
   vlsr pareto experiment.yaml|results.json [--objectives tokens_per_s,tokens_per_j] [--max power_density_w_mm2=0.86]
@@ -176,6 +178,28 @@ def build_parser() -> argparse.ArgumentParser:
     _add_eval_flags(p)
     _add_build_flags(p)
 
+    r = sub.add_parser("roofline", help="one step itemized by every boundary data crosses, from the array to the rack, "
+                                         "in time and in energy (floors beside what the engine charged)")
+    r.add_argument("model", help="HF repo id or config.json path")
+    r.add_argument("chip", help="chip spec, design or hardware YAML, or preset name")
+    r.add_argument("--phase", default="decode", choices=("decode", "prefill"))
+    r.add_argument("--batch", type=int, default=1)
+    r.add_argument("--ctx", "--context", dest="ctx", type=int, default=4096, help="context length")
+    r.add_argument("--build", action="append", metavar="KEY=VALUE", default=[],
+                   help="workload build option, e.g. sampling_implementation=gumbel_max (not for chip specs)")
+    r.add_argument("--exclude-term", action="append", default=[], help="run option exclude_terms, e.g. launch")
+    r.add_argument("--precision", action="append", default=[], metavar="K=V[,K=V]",
+                   help="workload precision, e.g. weights=bf16 (not for chip specs)")
+    r.add_argument("--json", action="store_true", help="print the report as JSON (docs/roofline_schema.md)")
+    r.add_argument("--chips", type=int, default=1, help="chips sharing the step (adds the network rows, vlsr.rack)")
+    r.add_argument("--topology", default="nvl72", choices=("nv4_a100", "dgx_h100_nvswitch", "nvl72"))
+    r.add_argument("--strategy", default="tp", choices=("tp", "ep", "pp", "dp"))
+    r.add_argument("--algorithm", default="ring", choices=("ring", "tree", "in_switch"))
+
+    # vlsr.rack owns its options; main() hands it the arguments before this parser runs.
+    sub.add_parser("rack", add_help=False, help="a model on N chips: per-level collective time and energy, scaling "
+                                                "efficiency, rack power (vlsr rack --help for its options)")
+
     s = sub.add_parser("sweep", help="run an experiment YAML -> results/<name>.json")
     s.add_argument("experiment", help="experiment YAML. Relative input paths start at its directory. "
                                       "Prefix an ambiguous model file path with ./")
@@ -294,6 +318,45 @@ def _cmd_mcp(a: argparse.Namespace) -> int:
     from vlsr.mcp_server import main as serve
 
     return serve()
+
+
+def _missing_module(command: str, *modules: str) -> bool:
+    """Say so when this installation lacks an engine module a command needs."""
+    import importlib.util
+
+    missing = [name for name in modules if importlib.util.find_spec(name) is None]
+    if missing:
+        print(f"{_prog()} {command}: this installation has no {' or '.join(missing)} module", file=sys.stderr)
+    return bool(missing)
+
+
+def _cmd_roofline(a: argparse.Namespace) -> int:
+    from vlsr.doctor import preflight
+
+    preflight(a.chip)
+    if _missing_module("roofline", "vlsr.roofline", *(("vlsr.rack",) if a.chips > 1 else ())):
+        return 1
+    from vlsr.roofline import format_report as format_roofline, roofline_report
+
+    rep = roofline_report(a.model, a.chip, phase=a.phase, batch=a.batch, context=a.ctx,
+                          build=_build_options(a) or None,
+                          options={"exclude_terms": list(a.exclude_term)} if a.exclude_term else None,
+                          precision=_kv(a.precision, "precision") or None, chips=a.chips,
+                          topology=a.topology, strategy=a.strategy, algorithm=a.algorithm)
+    print(json.dumps(rep, indent=1, default=str) if a.json else format_roofline(rep))
+    return 0
+
+
+def _cmd_rack(argv: Sequence[str]) -> int:
+    from vlsr.doctor import preflight
+
+    if len(argv) >= 2 and not argv[0].startswith("-") and not argv[1].startswith("-"):
+        preflight(argv[1])
+    if _missing_module("rack", "vlsr.rack"):
+        return 1
+    from vlsr.rack import main as rack
+
+    return rack(list(argv))
 
 
 def _write_json(path: Path, obj: Any) -> None:
@@ -3484,7 +3547,23 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     import sys as _sys
     av = list(_sys.argv[1:] if argv is None else argv)
     if len(av) >= 3 and av[0] == "run" and not av[1].startswith("-") and not av[2].startswith("-"):
+        from vlsr.doctor import SetupError, preflight
+
+        try:
+            if "--exact" in av:      # without --exact the anchors may already be cached, and need no simulator
+                preflight(av[2])
+        except SetupError as e:
+            print(f"vlsr run: error: {e}", file=_sys.stderr)
+            return 2
         return _first_answer(av[1:])
+    if av and av[0] == "rack":
+        from vlsr.doctor import SetupError
+
+        try:
+            return _cmd_rack(av[1:])
+        except (SetupError, EvaluationError, OSError, KeyError, ValueError, TypeError) as e:
+            print(f"vlsr rack: error: {e}", file=_sys.stderr)
+            return 2
     parser = build_parser()
     args = parser.parse_args(argv)
     try:
@@ -3493,6 +3572,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
             with replaying_defaults(bool(args.sensitivity)):
                 return _cmd_design(args) if args.command == "design" else _cmd_run(args)
+        if args.command == "roofline":
+            from vlsr.doctor import SetupError
+
+            try:
+                return _cmd_roofline(args)
+            except SetupError as e:
+                print(f"vlsr roofline: error: {e}", file=sys.stderr)
+                return 2
         if args.command == "sweep":
             return _cmd_sweep(args)
         if args.command == "pareto":

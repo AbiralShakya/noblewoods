@@ -498,7 +498,7 @@ def _conversion_phases(op, split_boundary):
 def _bank_phase_terms(unit, work, fmt, direction):
     """Issue reservation, retirement tail, the dependent path and the batch span."""
     from vlsr.vector import instruction_latency, instruction_stream_cycles
-    from vlsr.vector_recipes import RECIPES
+    from vlsr.vector_recipes import steps_for
 
     issue, tail, span = 0, 0, 0
     paths = {}
@@ -506,7 +506,7 @@ def _bank_phase_terms(unit, work, fmt, direction):
     for opcode, amount in work.items():
         if not amount:
             continue
-        recipe = RECIPES.get(opcode) if opcode not in unit.vector_instructions else None
+        recipe = steps_for(opcode, unit.vector_instructions) if opcode not in unit.vector_instructions else None
         steps = tuple(step[1] for step in recipe) if recipe else (opcode,)
         for step in steps:
             if step not in unit.vector_rates or step not in unit.vector_instructions:

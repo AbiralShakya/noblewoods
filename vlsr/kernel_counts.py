@@ -32,8 +32,10 @@ def _split(name: str):
     return (m.group(1), name[m.end():]) if m else ("", name)
 
 
-def counts(op_names: List[str], op_counts: List[float], gather_rows: List[float], spec: Mapping[str, Any]) -> List[float]:
-    """Launched kernels per op (None = rule-free, keep 1)."""
+def counts(op_names: List[str], op_counts: List[float], gather_rows: List[float], spec: Mapping[str, Any],
+           unused: List[str] | None = None) -> List[float]:
+    """Launched kernels per op (None = rule-free, keep 1). ``unused`` collects the rules that set no op's count: on the
+    stack a file was measured on, that is a rule whose op was renamed."""
     rules = list(spec.get("rules", []))
     experts: Dict[str, float] = {}
     for name, rows in zip(op_names, gather_rows):
@@ -42,14 +44,17 @@ def counts(op_names: List[str], op_counts: List[float], gather_rows: List[float]
             experts[layer] = float(rows)
     out: List[Any] = [None] * len(op_names)
     seen_fuse = set()
+    fired = set()
     for i, name in enumerate(op_names):
         layer, base = _split(name)
         for ri, r in enumerate(rules):
             if "fuse" in r and re.fullmatch(r["fuse"], base):
+                fired.add(ri)
                 out[i] = 0.0 if (layer, ri) in seen_fuse else float(r.get("kernels", 1))
                 seen_fuse.add((layer, ri))
                 break
             if "match" in r and re.fullmatch(r["match"], base):
+                fired.add(ri)
                 n = float(r.get("kernels", 1))
                 if r.get("per") == "instances":
                     n *= max(float(op_counts[i] or 1), 1.0)
@@ -57,6 +62,8 @@ def counts(op_names: List[str], op_counts: List[float], gather_rows: List[float]
                     n *= experts.get(layer, 1.0)
                 out[i] = n
                 break
+    if unused is not None:
+        unused.extend(r.get("fuse") or r.get("match") for ri, r in enumerate(rules) if ri not in fired)
     return out
 
 
@@ -68,7 +75,7 @@ def apply(hw, wl, kernels) -> None:
         return
     ops = wl.ops
     per_op = counts([o.name for o in ops], [getattr(o, "count", 1) for o in ops],
-                    [getattr(o, "gather_rows", 0.0) or 0.0 for o in ops], spec)
+                    [getattr(o, "gather_rows", 0.0) or 0.0 for o in ops], spec, unused := [])
     changed = 0
     for k in kernels:
         vals = [per_op[i] for i in k.ops]
@@ -77,4 +84,4 @@ def apply(hw, wl, kernels) -> None:
         n = sum(1.0 if v is None else v for v in vals) if len(vals) > 1 else vals[0]
         k.extra_kernels = n - 1.0
         changed += 1
-    LAST.update(kernels_changed=changed, kernels_per_step=sum(k.n_kernels for k in kernels))
+    LAST.update(unused_rules=unused, kernels_changed=changed, kernels_per_step=sum(k.n_kernels for k in kernels))

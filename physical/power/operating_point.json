@@ -1,0 +1,454 @@
+{
+ "pw_base_b1": {
+  "t_clocked_s": 0.005155435942037267,
+  "t_memory_s": 0.0021663233930454603,
+  "leak_w": 6.207800000000001,
+  "hbm_static_w": 24.798466924547768,
+  "rows": [
+   {
+    "vdd": 0.7,
+    "clock_factor": 0.6705713602677504,
+    "tokens_per_s": 101.477021883303,
+    "j_per_token": 0.43777557872151507,
+    "timing": "extrapolated (below 0.95 V)"
+   },
+   {
+    "vdd": 0.75,
+    "clock_factor": 0.7288092092130153,
+    "tokens_per_s": 108.22389828882581,
+    "j_per_token": 0.4361223060827238,
+    "timing": "extrapolated (below 0.95 V)"
+   },
+   {
+    "vdd": 0.8,
+    "clock_factor": 0.7813795165169654,
+    "tokens_per_s": 114.10070686956998,
+    "j_per_token": 0.44002936924635316,
+    "timing": "extrapolated (below 0.95 V)"
+   },
+   {
+    "vdd": 0.85,
+    "clock_factor": 0.828405137329194,
+    "tokens_per_s": 119.19448008531958,
+    "j_per_token": 0.44891700341471386,
+    "timing": "extrapolated (below 0.95 V)"
+   },
+   {
+    "vdd": 0.9,
+    "clock_factor": 0.8709431904669946,
+    "tokens_per_s": 123.6752145642539,
+    "j_per_token": 0.46231012445343644,
+    "timing": "extrapolated (below 0.95 V)"
+   },
+   {
+    "vdd": 0.95,
+    "clock_factor": 0.908211454022807,
+    "tokens_per_s": 127.50557458252538,
+    "j_per_token": 0.4803146161967445,
+    "timing": "Liberty corner"
+   },
+   {
+    "vdd": 1.0,
+    "clock_factor": 0.9419728969321686,
+    "tokens_per_s": 130.9013126775576,
+    "j_per_token": 0.5030399856734495,
+    "timing": "SPICE-scaled, inside the corners"
+   },
+   {
+    "vdd": 1.05,
+    "clock_factor": 0.9722210480932615,
+    "tokens_per_s": 133.88558622664576,
+    "j_per_token": 0.53111845013906,
+    "timing": "SPICE-scaled, inside the corners"
+   },
+   {
+    "vdd": 1.1,
+    "clock_factor": 1.0,
+    "tokens_per_s": 136.57919555050512,
+    "j_per_token": 0.5653720421631249,
+    "timing": "Liberty corner"
+   },
+   {
+    "vdd": 1.15,
+    "clock_factor": 1.0249908646090498,
+    "tokens_per_s": 138.96489838499193,
+    "j_per_token": 0.6071480578797394,
+    "timing": "SPICE-scaled, inside the corners"
+   },
+   {
+    "vdd": 1.2,
+    "clock_factor": 1.0462989919574948,
+    "tokens_per_s": 140.97154759637502,
+    "j_per_token": 0.6584287185297382,
+    "timing": "SPICE-scaled, inside the corners"
+   },
+   {
+    "vdd": 1.25,
+    "clock_factor": 1.0662531638528077,
+    "tokens_per_s": 142.82819043062807,
+    "j_per_token": 0.7221980740922695,
+    "timing": "Liberty corner"
+   }
+  ],
+  "best": {
+   "vdd": 0.75,
+   "clock_factor": 0.7288092092130153,
+   "tokens_per_s": 108.22389828882581,
+   "j_per_token": 0.4361223060827238,
+   "timing": "extrapolated (below 0.95 V)"
+  },
+  "nominal": {
+   "vdd": 1.1,
+   "clock_factor": 1.0,
+   "tokens_per_s": 136.57919555050512,
+   "j_per_token": 0.5653720421631249,
+   "timing": "Liberty corner"
+  },
+  "best_in_corners": {
+   "vdd": 0.95,
+   "clock_factor": 0.908211454022807,
+   "tokens_per_s": 127.50557458252538,
+   "j_per_token": 0.4803146161967445,
+   "timing": "Liberty corner"
+  }
+ },
+ "pw_base_b16": {
+  "t_clocked_s": 0.06871297459253921,
+  "t_memory_s": 0.012518245387738866,
+  "leak_w": 6.207800000000001,
+  "hbm_static_w": 24.798466924547768,
+  "rows": [
+   {
+    "vdd": 0.7,
+    "clock_factor": 0.6705713602677504,
+    "tokens_per_s": 139.14551032107485,
+    "j_per_token": 0.2811908719669593,
+    "timing": "extrapolated (below 0.95 V)"
+   },
+   {
+    "vdd": 0.75,
+    "clock_factor": 0.7288092092130153,
+    "tokens_per_s": 149.81357408435218,
+    "j_per_token": 0.2779005912766178,
+    "timing": "extrapolated (below 0.95 V)"
+   },
+   {
+    "vdd": 0.8,
+    "clock_factor": 0.7813795165169654,
+    "tokens_per_s": 159.27327681291388,
+    "j_per_token": 0.2789071971330308,
+    "timing": "extrapolated (below 0.95 V)"
+   },
+   {
+    "vdd": 0.85,
+    "clock_factor": 0.828405137329194,
+    "tokens_per_s": 167.6018422435457,
+    "j_per_token": 0.2836798486654758,
+    "timing": "extrapolated (below 0.95 V)"
+   },
+   {
+    "vdd": 0.9,
+    "clock_factor": 0.8709431904669946,
+    "tokens_per_s": 175.02953430188435,
+    "j_per_token": 0.291767512576125,
+    "timing": "extrapolated (below 0.95 V)"
+   },
+   {
+    "vdd": 0.95,
+    "clock_factor": 0.908211454022807,
+    "tokens_per_s": 181.4558711220026,
+    "j_per_token": 0.3032211487579395,
+    "timing": "Liberty corner"
+   },
+   {
+    "vdd": 1.0,
+    "clock_factor": 0.9419728969321686,
+    "tokens_per_s": 187.21321145052227,
+    "j_per_token": 0.31801656644352116,
+    "timing": "SPICE-scaled, inside the corners"
+   },
+   {
+    "vdd": 1.05,
+    "clock_factor": 0.9722210480932615,
+    "tokens_per_s": 192.32032909446943,
+    "j_per_token": 0.336565241198333,
+    "timing": "SPICE-scaled, inside the corners"
+   },
+   {
+    "vdd": 1.1,
+    "clock_factor": 1.0,
+    "tokens_per_s": 196.96860399098523,
+    "j_per_token": 0.35937097162599485,
+    "timing": "Liberty corner"
+   },
+   {
+    "vdd": 1.15,
+    "clock_factor": 1.0249908646090498,
+    "tokens_per_s": 201.11646980298988,
+    "j_per_token": 0.3873534837201521,
+    "timing": "SPICE-scaled, inside the corners"
+   },
+   {
+    "vdd": 1.2,
+    "clock_factor": 1.0462989919574948,
+    "tokens_per_s": 204.62803733656312,
+    "j_per_token": 0.42190210966306374,
+    "timing": "SPICE-scaled, inside the corners"
+   },
+   {
+    "vdd": 1.25,
+    "clock_factor": 1.0662531638528077,
+    "tokens_per_s": 207.8957746541699,
+    "j_per_token": 0.4649336772645025,
+    "timing": "Liberty corner"
+   }
+  ],
+  "best": {
+   "vdd": 0.75,
+   "clock_factor": 0.7288092092130153,
+   "tokens_per_s": 149.81357408435218,
+   "j_per_token": 0.2779005912766178,
+   "timing": "extrapolated (below 0.95 V)"
+  },
+  "nominal": {
+   "vdd": 1.1,
+   "clock_factor": 1.0,
+   "tokens_per_s": 196.96860399098523,
+   "j_per_token": 0.35937097162599485,
+   "timing": "Liberty corner"
+  },
+  "best_in_corners": {
+   "vdd": 0.95,
+   "clock_factor": 0.908211454022807,
+   "tokens_per_s": 181.4558711220026,
+   "j_per_token": 0.3032211487579395,
+   "timing": "Liberty corner"
+  }
+ },
+ "pw_all_pg_b1": {
+  "t_clocked_s": 0.005155435942037267,
+  "t_memory_s": 0.0021663233930454603,
+  "leak_w": 3.2692797771036113,
+  "hbm_static_w": 24.801375563906678,
+  "rows": [
+   {
+    "vdd": 0.7,
+    "clock_factor": 0.6705713602677504,
+    "tokens_per_s": 101.477021883303,
+    "j_per_token": 0.3900511202785789,
+    "timing": "extrapolated (below 0.95 V)"
+   },
+   {
+    "vdd": 0.75,
+    "clock_factor": 0.7288092092130153,
+    "tokens_per_s": 108.22389828882581,
+    "j_per_token": 0.3793108560229258,
+    "timing": "extrapolated (below 0.95 V)"
+   },
+   {
+    "vdd": 0.8,
+    "clock_factor": 0.7813795165169654,
+    "tokens_per_s": 114.10070686956998,
+    "j_per_token": 0.37270949601375714,
+    "timing": "extrapolated (below 0.95 V)"
+   },
+   {
+    "vdd": 0.85,
+    "clock_factor": 0.828405137329194,
+    "tokens_per_s": 119.19448008531958,
+    "j_per_token": 0.3694405415997337,
+    "timing": "extrapolated (below 0.95 V)"
+   },
+   {
+    "vdd": 0.9,
+    "clock_factor": 0.8709431904669946,
+    "tokens_per_s": 123.6752145642539,
+    "j_per_token": 0.36884038897538984,
+    "timing": "extrapolated (below 0.95 V)"
+   },
+   {
+    "vdd": 0.95,
+    "clock_factor": 0.908211454022807,
+    "tokens_per_s": 127.50557458252538,
+    "j_per_token": 0.3708106246477952,
+    "timing": "Liberty corner"
+   },
+   {
+    "vdd": 1.0,
+    "clock_factor": 0.9419728969321686,
+    "tokens_per_s": 130.9013126775576,
+    "j_per_token": 0.3750440816551766,
+    "timing": "SPICE-scaled, inside the corners"
+   },
+   {
+    "vdd": 1.05,
+    "clock_factor": 0.9722210480932615,
+    "tokens_per_s": 133.88558622664576,
+    "j_per_token": 0.38168721296018715,
+    "timing": "SPICE-scaled, inside the corners"
+   },
+   {
+    "vdd": 1.1,
+    "clock_factor": 1.0,
+    "tokens_per_s": 136.57919555050512,
+    "j_per_token": 0.39090517565816096,
+    "timing": "Liberty corner"
+   },
+   {
+    "vdd": 1.15,
+    "clock_factor": 1.0249908646090498,
+    "tokens_per_s": 138.96489838499193,
+    "j_per_token": 0.40322121706699554,
+    "timing": "SPICE-scaled, inside the corners"
+   },
+   {
+    "vdd": 1.2,
+    "clock_factor": 1.0462989919574948,
+    "tokens_per_s": 140.97154759637502,
+    "j_per_token": 0.4194680354072655,
+    "timing": "SPICE-scaled, inside the corners"
+   },
+   {
+    "vdd": 1.25,
+    "clock_factor": 1.0662531638528077,
+    "tokens_per_s": 142.82819043062807,
+    "j_per_token": 0.4406084432376084,
+    "timing": "Liberty corner"
+   }
+  ],
+  "best": {
+   "vdd": 0.9,
+   "clock_factor": 0.8709431904669946,
+   "tokens_per_s": 123.6752145642539,
+   "j_per_token": 0.36884038897538984,
+   "timing": "extrapolated (below 0.95 V)"
+  },
+  "nominal": {
+   "vdd": 1.1,
+   "clock_factor": 1.0,
+   "tokens_per_s": 136.57919555050512,
+   "j_per_token": 0.39090517565816096,
+   "timing": "Liberty corner"
+  },
+  "best_in_corners": {
+   "vdd": 0.95,
+   "clock_factor": 0.908211454022807,
+   "tokens_per_s": 127.50557458252538,
+   "j_per_token": 0.3708106246477952,
+   "timing": "Liberty corner"
+  }
+ },
+ "pw_all_pg_b16": {
+  "t_clocked_s": 0.06871297459253921,
+  "t_memory_s": 0.012518245387738866,
+  "leak_w": 2.6588334457427596,
+  "hbm_static_w": 24.80137556390668,
+  "rows": [
+   {
+    "vdd": 0.7,
+    "clock_factor": 0.6705713602677504,
+    "tokens_per_s": 139.14551032107485,
+    "j_per_token": 0.2407431527837256,
+    "timing": "extrapolated (below 0.95 V)"
+   },
+   {
+    "vdd": 0.75,
+    "clock_factor": 0.7288092092130153,
+    "tokens_per_s": 149.81357408435218,
+    "j_per_token": 0.2302197456296642,
+    "timing": "extrapolated (below 0.95 V)"
+   },
+   {
+    "vdd": 0.8,
+    "clock_factor": 0.7813795165169654,
+    "tokens_per_s": 159.27327681291388,
+    "j_per_token": 0.22288728333415042,
+    "timing": "extrapolated (below 0.95 V)"
+   },
+   {
+    "vdd": 0.85,
+    "clock_factor": 0.828405137329194,
+    "tokens_per_s": 167.6018422435457,
+    "j_per_token": 0.21803280657862417,
+    "timing": "extrapolated (below 0.95 V)"
+   },
+   {
+    "vdd": 0.9,
+    "clock_factor": 0.8709431904669946,
+    "tokens_per_s": 175.02953430188435,
+    "j_per_token": 0.21506473261290804,
+    "timing": "extrapolated (below 0.95 V)"
+   },
+   {
+    "vdd": 0.95,
+    "clock_factor": 0.908211454022807,
+    "tokens_per_s": 181.4558711220026,
+    "j_per_token": 0.21385911871611712,
+    "timing": "Liberty corner"
+   },
+   {
+    "vdd": 1.0,
+    "clock_factor": 0.9419728969321686,
+    "tokens_per_s": 187.21321145052227,
+    "j_per_token": 0.21407509529324414,
+    "timing": "SPICE-scaled, inside the corners"
+   },
+   {
+    "vdd": 1.05,
+    "clock_factor": 0.9722210480932615,
+    "tokens_per_s": 192.32032909446943,
+    "j_per_token": 0.21573255531528687,
+    "timing": "SPICE-scaled, inside the corners"
+   },
+   {
+    "vdd": 1.1,
+    "clock_factor": 1.0,
+    "tokens_per_s": 196.96860399098523,
+    "j_per_token": 0.21882565821384273,
+    "timing": "Liberty corner"
+   },
+   {
+    "vdd": 1.15,
+    "clock_factor": 1.0249908646090498,
+    "tokens_per_s": 201.11646980298988,
+    "j_per_token": 0.22360869440940281,
+    "timing": "SPICE-scaled, inside the corners"
+   },
+   {
+    "vdd": 1.2,
+    "clock_factor": 1.0462989919574948,
+    "tokens_per_s": 204.62803733656312,
+    "j_per_token": 0.23052378699378526,
+    "timing": "SPICE-scaled, inside the corners"
+   },
+   {
+    "vdd": 1.25,
+    "clock_factor": 1.0662531638528077,
+    "tokens_per_s": 207.8957746541699,
+    "j_per_token": 0.23992644617074207,
+    "timing": "Liberty corner"
+   }
+  ],
+  "best": {
+   "vdd": 0.95,
+   "clock_factor": 0.908211454022807,
+   "tokens_per_s": 181.4558711220026,
+   "j_per_token": 0.21385911871611712,
+   "timing": "Liberty corner"
+  },
+  "nominal": {
+   "vdd": 1.1,
+   "clock_factor": 1.0,
+   "tokens_per_s": 196.96860399098523,
+   "j_per_token": 0.21882565821384273,
+   "timing": "Liberty corner"
+  },
+  "best_in_corners": {
+   "vdd": 0.95,
+   "clock_factor": 0.908211454022807,
+   "tokens_per_s": 181.4558711220026,
+   "j_per_token": 0.21385911871611712,
+   "timing": "Liberty corner"
+  }
+ }
+}

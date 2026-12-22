@@ -1,0 +1,226 @@
+{
+ "spice": [
+  {
+   "key": "si_interposer",
+   "node": "45nm",
+   "name": "si_interposer_4mm_8G",
+   "length_mm": 4.0,
+   "gbps": 8.0,
+   "esd_cdm_v": 30,
+   "c_load_ff": 1017.6059463694005,
+   "r_wire_ohm": 134.24,
+   "elmore_ps": 68.30171112031417,
+   "chain": [
+    4,
+    16,
+    64
+   ],
+   "hand_fj": 392.12281311674377,
+   "e_added_fj_per_bit": 362.6360255207672,
+   "gap_vs_hand": -0.07519783753871445,
+   "clk_to_far_ps": 123.50000000000024,
+   "eye_height_v": 0.7220398308277632,
+   "eye_height_frac": 0.6563998462070575,
+   "eye_phase_ps": 200.0
+  },
+  {
+   "key": "si_interposer",
+   "node": "7nm",
+   "name": "si_interposer_4mm_8G",
+   "length_mm": 4.0,
+   "gbps": 8.0,
+   "esd_cdm_v": 30,
+   "c_load_ff": 1021.0919463694006,
+   "r_wire_ohm": 134.24,
+   "elmore_ps": 68.53569144031417,
+   "chain": [
+    4,
+    16,
+    64,
+    256
+   ],
+   "hand_fj": 153.99111253025157,
+   "e_added_fj_per_bit": 127.19784679815784,
+   "gap_vs_hand": -0.17399228625502783,
+   "clk_to_far_ps": 23.00000000001119,
+   "eye_height_v": 0.46757261299937414,
+   "eye_height_frac": 0.6679608757133917,
+   "eye_phase_ps": 218.75
+  },
+  {
+   "key": "rdl_interposer",
+   "node": "45nm",
+   "name": "rdl_interposer_4mm_8G",
+   "length_mm": 4.0,
+   "gbps": 8.0,
+   "esd_cdm_v": 30,
+   "c_load_ff": 723.5579363999999,
+   "r_wire_ohm": 11.186666666666666,
+   "elmore_ps": 4.047100724263999,
+   "chain": [
+    4,
+    16,
+    64
+   ],
+   "hand_fj": 303.173290101,
+   "e_added_fj_per_bit": 311.4213971724385,
+   "gap_vs_hand": 0.027205916024761523,
+   "clk_to_far_ps": 84.50000000000979,
+   "eye_height_v": 1.099866900504031,
+   "eye_height_frac": 0.9998790004582099,
+   "eye_phase_ps": 184.375
+  },
+  {
+   "key": "rdl_interposer",
+   "node": "7nm",
+   "name": "rdl_interposer_4mm_8G",
+   "length_mm": 4.0,
+   "gbps": 8.0,
+   "esd_cdm_v": 30,
+   "c_load_ff": 727.0439364,
+   "r_wire_ohm": 11.186666666666666,
+   "elmore_ps": 4.066599084264,
+   "chain": [
+    4,
+    16,
+    64,
+    256
+   ],
+   "hand_fj": 117.97023130899998,
+   "e_added_fj_per_bit": 109.27229878698523,
+   "gap_vs_hand": -0.07372989291876708,
+   "clk_to_far_ps": 100.00000000002737,
+   "eye_height_v": 0.6999827416496922,
+   "eye_height_frac": 0.9999753452138461,
+   "eye_phase_ps": 209.375
+  },
+  {
+   "key": "si_interposer_hbm",
+   "node": "45nm",
+   "name": "si_interposer_hbm_4mm_8G",
+   "length_mm": 4.0,
+   "gbps": 8.0,
+   "esd_cdm_v": 30,
+   "c_load_ff": 1002.2508663694005,
+   "r_wire_ohm": 22.37333333333333,
+   "elmore_ps": 11.211846358452359,
+   "chain": [
+    4,
+    16,
+    64
+   ],
+   "hand_fj": 387.4779014167437,
+   "e_added_fj_per_bit": 395.62408785386924,
+   "gap_vs_hand": 0.02102361555934018,
+   "clk_to_far_ps": 92.50000000001886,
+   "eye_height_v": 1.094782096181269,
+   "eye_height_frac": 0.9952564510738809,
+   "eye_phase_ps": 187.5
+  },
+  {
+   "key": "si_interposer_hbm",
+   "node": "7nm",
+   "name": "si_interposer_hbm_4mm_8G",
+   "length_mm": 4.0,
+   "gbps": 8.0,
+   "esd_cdm_v": 30,
+   "c_load_ff": 1005.7368663694006,
+   "r_wire_ohm": 22.37333333333333,
+   "elmore_ps": 11.25084307845236,
+   "chain": [
+    4,
+    16,
+    64,
+    256
+   ],
+   "hand_fj": 152.11011523025155,
+   "e_added_fj_per_bit": 142.62351393321492,
+   "gap_vs_hand": -0.062366669584574375,
+   "clk_to_far_ps": 108.00000000003975,
+   "eye_height_v": 0.6975052128789374,
+   "eye_height_frac": 0.9964360183984821,
+   "eye_phase_ps": 209.375
+  },
+  {
+   "key": "si_interposer_hbm",
+   "node": "45nm",
+   "name": "si_interposer_hbm_5mm_8G",
+   "length_mm": 5.0,
+   "gbps": 8.0,
+   "esd_cdm_v": 30,
+   "c_load_ff": 1236.4084263694006,
+   "r_wire_ohm": 27.966666666666665,
+   "elmore_ps": 17.289111162065453,
+   "chain": [
+    4,
+    16,
+    64
+   ],
+   "hand_fj": 458.3105633167437,
+   "e_added_fj_per_bit": 462.52669116355185,
+   "gap_vs_hand": 0.009199281413669658,
+   "clk_to_far_ps": 99.50000000003011,
+   "eye_height_v": 1.0699383600686088,
+   "eye_height_frac": 0.9726712364260078,
+   "eye_phase_ps": 187.5
+  },
+  {
+   "key": "si_interposer_hbm",
+   "node": "7nm",
+   "name": "si_interposer_hbm_5mm_8G",
+   "length_mm": 5.0,
+   "gbps": 8.0,
+   "esd_cdm_v": 30,
+   "c_load_ff": 1239.8944263694007,
+   "r_wire_ohm": 27.966666666666665,
+   "elmore_ps": 17.33785706206545,
+   "chain": [
+    4,
+    16,
+    64,
+    256
+   ],
+   "hand_fj": 180.79441633025158,
+   "e_added_fj_per_bit": 169.53399419358576,
+   "gap_vs_hand": -0.06228301938316927,
+   "clk_to_far_ps": 115.50000000004825,
+   "eye_height_v": 0.684833891163272,
+   "eye_height_frac": 0.9783341302332458,
+   "eye_phase_ps": 212.5
+  }
+ ],
+ "engine": {
+  "si_interposer_4mm_8G": {
+   "closes": false,
+   "error": "attachment needs 8 Gb/s on each of 8192 physical lanes; the derived interposer_25d lane closes at 5.79257 Gb/s over 4 mm"
+  },
+  "rdl_interposer_4mm_8G": {
+   "closes": true,
+   "energy_pj_per_bit": 0.26179343181101544,
+   "latency_ns": 1.5647558172401859,
+   "lane_rate_gbps": 8.0,
+   "lane_pitch_um": 2.0
+  },
+  "si_interposer_hbm_4mm_8G": {
+   "closes": true,
+   "energy_pj_per_bit": 0.37347660684019524,
+   "latency_ns": 1.5659578003655892,
+   "lane_rate_gbps": 8.0,
+   "lane_pitch_um": 3.0
+  },
+  "si_interposer_hbm_5mm_8G": {
+   "closes": true,
+   "energy_pj_per_bit": 0.5256205620310243,
+   "latency_ns": 1.5657163935186151,
+   "lane_rate_gbps": 8.0,
+   "lane_pitch_um": 3.0
+  }
+ },
+ "schema": "vlsr.packaging.hbm_route/1",
+ "generated_utc": "2026-12-20T19:24:10Z",
+ "reference_fj": {
+  "45nm_8G": 10.799049530272203,
+  "7nm_8G": 1.686278731937545
+ },
+ "wall_s": 68.7803168296814
+}

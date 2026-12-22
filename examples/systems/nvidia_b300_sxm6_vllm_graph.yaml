@@ -1,0 +1,55 @@
+# One B300 SXM6 (Blackwell Ultra) running vLLM with CUDA graphs: the B300 description
+# (vlsr/chipspec/bases/b300_class_base.yaml, = repro/inputs/b300_lessons.yaml) unchanged, plus vLLM's kernel
+# structure carried over from the A100 vLLM description. Nothing here is fitted on a B300 vLLM run (none exists yet):
+# every added value is either the B300's own measurement or a labelled transfer from the A100.
+# Held-out predictions: validation/b300_prod/predict_heldout (docs/predictions/b300_vllm_heldout.md).
+# Set workload.build.sampling_implementation: gumbel_max with this file: vLLM samples with one Gumbel-max pass, and the
+# default (streaming) sampler adds passes over the logits.
+extends: ../../vlsr/chipspec/bases/b300_class_base.yaml
+# The base copies the B200's disclosure that its link die share is unpublished. That disclosure is valid only with the
+# B200 preset's own links, which now include the SM-to-L2 crossbar and column-command pins the B300 base does not have.
+unpublished:
+  meta.thermal_attribution.link_die_fraction: null
+asserted:
+  # The B300's measured per-kernel cost is an overlap floor (min_kernel_us, asserted in the base: 5.7 us cuBLAS GEMV,
+  # 3 us elementwise; fit_t0 overlap model fitted best there). No additive ramp is added; asserting 0 turns on the
+  # kernel_fixed term so the framework kernels below are charged.
+  compute.sm_tensor.kernel_ramp_us:
+    value: 0.0
+    scope: compute.sm_tensor
+    source: "ASSUMPTION: no additive per-kernel ramp on B300 (its measured fixed cost is the min_kernel_us floor, validation/gpu_blackwell/RESULTS.md s2); 0 enables framework_kernels"
+  compute.sm_fp32.kernel_ramp_us:
+    value: 0.0
+    scope: compute.sm_fp32
+    source: "ASSUMPTION: as sm_tensor"
+  compute.sm_sfu.kernel_ramp_us:
+    value: 0.0
+    scope: compute.sm_sfu
+    source: "ASSUMPTION: as sm_tensor"
+fusion:
+  # vLLM runs the same Triton packed recurrent decode kernel on any CUDA GPU (vllm/model_executor/layers/fla/ops/
+  # fused_recurrent.py at 3e49479c; docs/predictions/gpu_fused_recurrent_state.md).
+  # attention: the kind the model builder gives a layer's select, QK, softmax and PV; attn: hand-written IR graphs
+  patterns: [attn, attention, attention_bwd, gdn_recurrent]
+  overlap: {attn: true, attention: tiled, attention_bwd: tiled, gdn_recurrent: true}
+meta:
+  # TRANSFER from the A100 vLLM description: the per-step runner kernels with no IR op (79), each at the B300's
+  # measured elementwise floor (3.0 us) instead of the A100's 3.523 us.
+  framework_kernels:
+    kernels_per_step: 79
+    kernel_us: 3.0
+    source: "ASSUMPTION (transfer): kernel count from the A100 vLLM fit (validation/a100_framework/fit.py, 79 per step); per-kernel time = B300 measured elementwise in-graph floor 3.0 us (validation/gpu_blackwell/RESULTS.md s2)"
+  # TRANSFER: vLLM's kernel granularity as profiled on the A100 (run_20138298); the attention line assumes the
+  # Blackwell backend also runs decode attention as one kernel plus one merge/combine kernel.
+  kernel_counts:
+    source: "ASSUMPTION (transfer): vLLM 0.35 kernel names per decode step on A100 (validation/a100_prod/results/run_20138298/prof); unverified on B300"
+    rules:
+      - {match: "attn_residual_add|mlp_residual_add", kernels: 0}
+      - {match: "qk_gates|qk_l2norm_gates", kernels: 0}
+      - {fuse: "in_proj_qkv|in_proj_z", kernels: 1}
+      - {fuse: "q_proj|k_proj|v_proj", kernels: 1}
+      - {fuse: "qk_norm|rope", kernels: 1}
+      - {fuse: "qk|softmax|pv", kernels: 2}
+      - {fuse: "sample\\..*", kernels: 2}
+system:
+  chips: 1

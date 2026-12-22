@@ -1,0 +1,1350 @@
+{
+ "schema": "vlsr.packaging.link_physics/1",
+ "generated_utc": "2026-12-20T19:28:29Z",
+ "command": "physical/packaging/link_spice.py --only si_interposer_hbm --jobs 1",
+ "ngspice": [
+  "** ngspice-47 : Circuit level simulation program"
+ ],
+ "osdi_sha256": [
+  "dc463712e3d6236095c387773128cdeaeb975b78eeca506fa933c20b5581a3f0"
+ ],
+ "platform": "macOS-26.5.1-arm64-arm-64bit-Mach-O",
+ "nodes": {
+  "45nm": {
+   "vdd": 1.1,
+   "temp": 27.0,
+   "c_in_unit_ff": 1.759,
+   "gamma": 0.886,
+   "source": "FreePDK45 VTL nominal cards (silicon/cards/freepdk45) and NanGate45 DFF_X1 / INV_X1 (nangate45_cells.sp), TT 1.1 V 27 C; unit inverter C0 1.759 fF and gamma 0.886 from asap7_port/table_45nm_vs_7nm.csv (ngspice)"
+  },
+  "7nm": {
+   "vdd": 0.7,
+   "temp": 27.0,
+   "c_in_unit_ff": 0.326,
+   "gamma": 1.129,
+   "source": "ASAP7 r1p7 TT cards (BSIM-CMG 110 via OSDI), asap7sc7p5t_28 extracted DFFHQNx1 / INVx1, schematic sized inverters for the chain (nfin = 3k), TT 0.7 V 27 C; INVx1 input 0.326 fF (asap7_port/scripts/s2_bus.py), gamma 1.129 (asap7_port table)"
+  }
+ },
+ "rate_gbps": 1.0,
+ "bits": 127,
+ "reference": {
+  "45nm": 11.191155312538507,
+  "7nm": 1.6954838015703493
+ },
+ "wall_s": 184.05613017082214,
+ "technologies": {
+  "organic_c4": {
+   "power_delivery": {
+    "value": {
+     "pg_site_fraction": 0.00554016620498615,
+     "signal_site_fraction_max": 0.9944598337950139,
+     "pg_sites_per_mm2": 0.32782048550213905,
+     "power_density_w_per_mm2": 0.23808696365195006,
+     "kind": "microbump",
+     "pitch_um": 130,
+     "grid": "nangate45_orfs_plus_thick_top",
+     "row": {
+      "feasible": true,
+      "kind": "microbump",
+      "pitch_um": 130,
+      "pad_um": 65.0,
+      "pad_shape": "disk",
+      "sites_per_pad_cell": 19,
+      "pad_spacing_um": 2470,
+      "pg_site_fraction": 0.00554016620498615,
+      "signal_site_fraction_max": 0.9944598337950139,
+      "static_collapse_v": 0.025594359833549327,
+      "budget_v": 0.027500000000000004,
+      "grid_drop_v": 0.0123631441128081,
+      "bond_drop_v": 0.0004340358039665651,
+      "r_bond_ohm": 0.0003286916855485543,
+      "sheet_ohm_sq": [
+       0.016393718440243087,
+       0.016757046266420366
+      ],
+      "current_per_pad_a": 1.3204952332219835,
+      "loss_w_per_mm2": {
+       "die_grid": 0.004829476161610136,
+       "bond": 0.00018788775760478636
+      },
+      "loss_fraction": 0.021073660826510472,
+      "lattice": {
+       "nodes": [
+        342,
+        346
+       ],
+       "pad_nodes": 19
+      },
+      "scope": "static IR only (no first-droop L di/dt, no electromigration limit, no clock or repair lanes): the P/G share is a lower bound and the signal share an upper bound",
+      "option": "package technology organic_c4"
+     }
+    },
+    "badge": "ours",
+    "basis": "silicon.links.power_pad_budget(microbump, 130 um, 0.238 W/mm^2, IR budget 2% of VDD) on the 45 nm reference grid with this technology's contact; static IR only (no L di/dt, no electromigration): the P/G share is a lower bound"
+   },
+   "thermal": {
+    "value": {
+     "stack_file": "physical/hotspot/stacks/pkg_organic_c4.yaml",
+     "cooler": "air_hotspot_ref",
+     "power_w": {
+      "die_a": 50.0,
+      "die_b": 50.0
+     },
+     "tj_max_c": 67.81,
+     "tmax_c_by_junction_layer": {
+      "dies_device": 67.81
+     },
+     "tmax_c_spreader": 61.79,
+     "omitted_layers": [
+      "substrate (organic laminate conductivity not in physical/hotspot/materials.yaml; below the die, so a secondary path)"
+     ]
+    },
+    "badge": "ours",
+    "basis": "HotSpot 7.0 steady state (vlsr.backends.hotspot) of the reference pair"
+   },
+   "spice": {
+    "value": [
+     {
+      "node": "45nm",
+      "name": "organic_c4_esd0V",
+      "esd_cdm_v": 0,
+      "c_pad_ff": 18.982865720000003,
+      "c_esd_ff": 0.0,
+      "c_wire_ff": 2489.694457484647,
+      "r_wire_ohm": 1.598095238095238,
+      "segments": 40,
+      "c_load_ff": 2527.660188924647,
+      "chain": [
+       4,
+       16,
+       64,
+       256
+      ],
+      "hand_cv2_fj": 764.6172071497059,
+      "hand_fj": 1105.819408049706,
+      "e_added_fj_per_bit": 1139.7331956331989,
+      "e_added_pj_per_bit": 1.1397331956331989,
+      "e_launch_fj_per_bit": 1150.9243509457374,
+      "clk_to_far_ps": 93.00000000010546,
+      "gap_vs_hand": 0.030668468410502303
+     },
+     {
+      "node": "45nm",
+      "name": "organic_c4_esd30V",
+      "esd_cdm_v": 30,
+      "c_pad_ff": 18.982865720000003,
+      "c_esd_ff": 24.900000000000002,
+      "c_wire_ff": 2489.694457484647,
+      "r_wire_ohm": 1.598095238095238,
+      "segments": 40,
+      "c_load_ff": 2577.4601889246474,
+      "chain": [
+       4,
+       16,
+       64,
+       256
+      ],
+      "hand_cv2_fj": 779.681707149706,
+      "hand_fj": 1120.883908049706,
+      "e_added_fj_per_bit": 1154.1544367009617,
+      "e_added_pj_per_bit": 1.1541544367009617,
+      "e_launch_fj_per_bit": 1165.3455920135002,
+      "clk_to_far_ps": 93.00000000010546,
+      "gap_vs_hand": 0.0296824036925869
+     },
+     {
+      "node": "7nm",
+      "name": "organic_c4_esd0V",
+      "esd_cdm_v": 0,
+      "c_pad_ff": 18.982865720000003,
+      "c_esd_ff": 0.0,
+      "c_wire_ff": 2489.694457484647,
+      "r_wire_ohm": 1.598095238095238,
+      "segments": 40,
+      "c_load_ff": 2527.660188924647,
+      "chain": [
+       4,
+       16,
+       64,
+       256,
+       1024
+      ],
+      "hand_cv2_fj": 309.63837314326923,
+      "hand_fj": 425.6078560032692,
+      "e_added_fj_per_bit": 382.1985310152948,
+      "e_added_pj_per_bit": 0.38219853101529483,
+      "e_launch_fj_per_bit": 383.89401481686514,
+      "clk_to_far_ps": 107.00000000010809,
+      "gap_vs_hand": -0.10199371175996563
+     },
+     {
+      "node": "7nm",
+      "name": "organic_c4_esd30V",
+      "esd_cdm_v": 30,
+      "c_pad_ff": 18.982865720000003,
+      "c_esd_ff": 26.643000000000004,
+      "c_wire_ff": 2489.694457484647,
+      "r_wire_ohm": 1.598095238095238,
+      "segments": 40,
+      "c_load_ff": 2580.9461889246472,
+      "chain": [
+       4,
+       16,
+       64,
+       256,
+       1024
+      ],
+      "hand_cv2_fj": 316.16590814326923,
+      "hand_fj": 432.1353910032692,
+      "e_added_fj_per_bit": 388.62961428758746,
+      "e_added_pj_per_bit": 0.38862961428758747,
+      "e_launch_fj_per_bit": 390.3250980891578,
+      "clk_to_far_ps": 107.00000000010809,
+      "gap_vs_hand": -0.10067626401687757
+     }
+    ],
+    "badge": "ours",
+    "basis": "ngspice lane energy, physical/packaging/link_spice.py"
+   }
+  },
+  "si_interposer": {
+   "power_delivery": {
+    "value": {
+     "pg_site_fraction": 0.2222222222222222,
+     "signal_site_fraction_max": 0.7777777777777778,
+     "pg_sites_per_mm2": 109.73936899862825,
+     "power_density_w_per_mm2": 0.23808696365195006,
+     "kind": "microbump",
+     "pitch_um": 45,
+     "grid": "nangate45_orfs_m1_m4_m7",
+     "row": {
+      "feasible": true,
+      "kind": "microbump",
+      "pitch_um": 45,
+      "pad_um": 22.5,
+      "pad_shape": "disk",
+      "sites_per_pad_cell": 3,
+      "pad_spacing_um": 135,
+      "pg_site_fraction": 0.2222222222222222,
+      "signal_site_fraction_max": 0.7777777777777778,
+      "static_collapse_v": 0.016133539041747427,
+      "budget_v": 0.027500000000000004,
+      "grid_drop_v": 0.00806260766040525,
+      "bond_drop_v": 4.161860468462695e-06,
+      "r_bond_ohm": 0.0010550597313904212,
+      "sheet_ohm_sq": [
+       0.7121401176913335,
+       12.250000000000004
+      ],
+      "current_per_pad_a": 0.003944668102324354,
+      "loss_w_per_mm2": {
+       "die_grid": 0.002618752617097215,
+       "bond": 1.8016085855988467e-06
+      },
+      "loss_fraction": 0.011006710260347136,
+      "lattice": {
+       "nodes": [
+        54,
+        224
+       ],
+       "pad_nodes": 27
+      },
+      "scope": "static IR only (no first-droop L di/dt, no electromigration limit, no clock or repair lanes): the P/G share is a lower bound and the signal share an upper bound",
+      "option": "package technology si_interposer"
+     }
+    },
+    "badge": "ours",
+    "basis": "silicon.links.power_pad_budget(microbump, 45 um, 0.238 W/mm^2, IR budget 2% of VDD) on the 45 nm reference grid with this technology's contact; static IR only (no L di/dt, no electromigration): the P/G share is a lower bound"
+   },
+   "thermal": {
+    "value": {
+     "stack_file": "physical/hotspot/stacks/pkg_si_interposer.yaml",
+     "cooler": "air_hotspot_ref",
+     "power_w": {
+      "die_a": 50.0,
+      "die_b": 50.0
+     },
+     "tj_max_c": 67.79,
+     "tmax_c_by_junction_layer": {
+      "dies_device": 67.79
+     },
+     "tmax_c_spreader": 61.79,
+     "omitted_layers": []
+    },
+    "badge": "ours",
+    "basis": "HotSpot 7.0 steady state (vlsr.backends.hotspot) of the reference pair"
+   },
+   "spice": {
+    "value": [
+     {
+      "node": "45nm",
+      "name": "si_interposer_esd0V",
+      "esd_cdm_v": 0,
+      "c_pad_ff": 7.9103131847004695,
+      "c_esd_ff": 0.0,
+      "c_wire_ff": 475.99265999999983,
+      "r_wire_ohm": 67.12,
+      "segments": 8,
+      "c_load_ff": 491.81328636940077,
+      "chain": [
+       4,
+       16,
+       64
+      ],
+      "hand_cv2_fj": 148.77351912674376,
+      "hand_fj": 233.07053346674377,
+      "e_added_fj_per_bit": 252.80793436244062,
+      "e_added_pj_per_bit": 0.25280793436244064,
+      "e_launch_fj_per_bit": 263.99908967497913,
+      "clk_to_far_ps": 89.00000000010093,
+      "gap_vs_hand": 0.08468423958240567
+     },
+     {
+      "node": "45nm",
+      "name": "si_interposer_esd30V",
+      "esd_cdm_v": 30,
+      "c_pad_ff": 7.9103131847004695,
+      "c_esd_ff": 24.900000000000002,
+      "c_wire_ff": 475.99265999999983,
+      "r_wire_ohm": 67.12,
+      "segments": 8,
+      "c_load_ff": 541.6132863694007,
+      "chain": [
+       4,
+       16,
+       64
+      ],
+      "hand_cv2_fj": 163.83801912674375,
+      "hand_fj": 248.13503346674375,
+      "e_added_fj_per_bit": 267.0287158632507,
+      "e_added_pj_per_bit": 0.26702871586325067,
+      "e_launch_fj_per_bit": 278.2198711757892,
+      "clk_to_far_ps": 91.00000000010319,
+      "gap_vs_hand": 0.07614274426524759
+     },
+     {
+      "node": "7nm",
+      "name": "si_interposer_esd0V",
+      "esd_cdm_v": 0,
+      "c_pad_ff": 7.9103131847004695,
+      "c_esd_ff": 0.0,
+      "c_wire_ff": 475.99265999999983,
+      "r_wire_ohm": 67.12,
+      "segments": 8,
+      "c_load_ff": 491.81328636940077,
+      "chain": [
+       4,
+       16,
+       64,
+       256
+      ],
+      "hand_cv2_fj": 60.247127580251586,
+      "hand_fj": 89.15447668025158,
+      "e_added_fj_per_bit": 79.68529933408041,
+      "e_added_pj_per_bit": 0.07968529933408042,
+      "e_launch_fj_per_bit": 81.38078313565076,
+      "clk_to_far_ps": 104.00000000011131,
+      "gap_vs_hand": -0.10621090155833601
+     },
+     {
+      "node": "7nm",
+      "name": "si_interposer_esd30V",
+      "esd_cdm_v": 30,
+      "c_pad_ff": 7.9103131847004695,
+      "c_esd_ff": 26.643000000000004,
+      "c_wire_ff": 475.99265999999983,
+      "r_wire_ohm": 67.12,
+      "segments": 8,
+      "c_load_ff": 545.0992863694008,
+      "chain": [
+       4,
+       16,
+       64,
+       256
+      ],
+      "hand_cv2_fj": 66.77466258025159,
+      "hand_fj": 95.68201168025158,
+      "e_added_fj_per_bit": 86.36903221963735,
+      "e_added_pj_per_bit": 0.08636903221963735,
+      "e_launch_fj_per_bit": 88.0645160212077,
+      "clk_to_far_ps": 107.0000000001114,
+      "gap_vs_hand": -0.09733260512682551
+     }
+    ],
+    "badge": "ours",
+    "basis": "ngspice lane energy, physical/packaging/link_spice.py"
+   }
+  },
+  "rdl_interposer": {
+   "power_delivery": {
+    "value": {
+     "pg_site_fraction": 0.125,
+     "signal_site_fraction_max": 0.875,
+     "pg_sites_per_mm2": 78.125,
+     "power_density_w_per_mm2": 0.23808696365195006,
+     "kind": "microbump",
+     "pitch_um": 40,
+     "grid": "nangate45_orfs_m1_m4_m7",
+     "row": {
+      "feasible": true,
+      "kind": "microbump",
+      "pitch_um": 40,
+      "pad_um": 20.0,
+      "pad_shape": "disk",
+      "sites_per_pad_cell": 4,
+      "pad_spacing_um": 160,
+      "pg_site_fraction": 0.125,
+      "signal_site_fraction_max": 0.875,
+      "static_collapse_v": 0.024139889205240093,
+      "budget_v": 0.027500000000000004,
+      "grid_drop_v": 0.012062545739565002,
+      "bond_drop_v": 7.398863055044792e-06,
+      "r_bond_ohm": 0.0013353099725410017,
+      "sheet_ohm_sq": [
+       0.7121401176913335,
+       12.250000000000004
+      ],
+      "current_per_pad_a": 0.005540932972263565,
+      "loss_w_per_mm2": {
+       "die_grid": 0.003997576757118953,
+       "bond": 3.2028597077312833e-06
+      },
+      "loss_fraction": 0.016803858369479088,
+      "lattice": {
+       "nodes": [
+        72,
+        299
+       ],
+       "pad_nodes": 27
+      },
+      "scope": "static IR only (no first-droop L di/dt, no electromigration limit, no clock or repair lanes): the P/G share is a lower bound and the signal share an upper bound",
+      "option": "package technology rdl_interposer"
+     }
+    },
+    "badge": "ours",
+    "basis": "silicon.links.power_pad_budget(microbump, 40 um, 0.238 W/mm^2, IR budget 2% of VDD) on the 45 nm reference grid with this technology's contact; static IR only (no L di/dt, no electromigration): the P/G share is a lower bound"
+   },
+   "thermal": {
+    "value": {
+     "stack_file": "physical/hotspot/stacks/pkg_rdl_interposer.yaml",
+     "cooler": "air_hotspot_ref",
+     "power_w": {
+      "die_a": 50.0,
+      "die_b": 50.0
+     },
+     "tj_max_c": 67.81,
+     "tmax_c_by_junction_layer": {
+      "dies_device": 67.81
+     },
+     "tmax_c_spreader": 61.79,
+     "omitted_layers": [
+      "rdl_interposer (polyimide/Cu composite conductivity not in materials.yaml)"
+     ]
+    },
+    "badge": "ours",
+    "basis": "HotSpot 7.0 steady state (vlsr.backends.hotspot) of the reference pair"
+   },
+   "spice": {
+    "value": [
+     {
+      "node": "45nm",
+      "name": "rdl_interposer_esd0V",
+      "esd_cdm_v": 0,
+      "c_pad_ff": 7.4965682,
+      "c_esd_ff": 0.0,
+      "c_wire_ff": 329.38239999999996,
+      "r_wire_ohm": 5.593333333333333,
+      "segments": 8,
+      "c_load_ff": 344.3755364,
+      "chain": [
+       4,
+       16
+      ],
+      "hand_cv2_fj": 104.173599761,
+      "hand_fj": 124.24431746100001,
+      "e_added_fj_per_bit": 123.8149728977611,
+      "e_added_pj_per_bit": 0.1238149728977611,
+      "e_launch_fj_per_bit": 135.0061282102996,
+      "clk_to_far_ps": 82.00000000010621,
+      "gap_vs_hand": -0.0034556474856379804
+     },
+     {
+      "node": "45nm",
+      "name": "rdl_interposer_esd30V",
+      "esd_cdm_v": 30,
+      "c_pad_ff": 7.4965682,
+      "c_esd_ff": 24.900000000000002,
+      "c_wire_ff": 329.38239999999996,
+      "r_wire_ohm": 5.593333333333333,
+      "segments": 8,
+      "c_load_ff": 394.1755364,
+      "chain": [
+       4,
+       16
+      ],
+      "hand_cv2_fj": 119.23809976100002,
+      "hand_fj": 139.30881746100002,
+      "e_added_fj_per_bit": 138.46635303272686,
+      "e_added_pj_per_bit": 0.13846635303272686,
+      "e_launch_fj_per_bit": 149.65750834526537,
+      "clk_to_far_ps": 85.00000000010962,
+      "gap_vs_hand": -0.006047459476202999
+     },
+     {
+      "node": "7nm",
+      "name": "rdl_interposer_esd0V",
+      "esd_cdm_v": 0,
+      "c_pad_ff": 7.4965682,
+      "c_esd_ff": 0.0,
+      "c_wire_ff": 329.38239999999996,
+      "r_wire_ohm": 5.593333333333333,
+      "segments": 8,
+      "c_load_ff": 344.3755364,
+      "chain": [
+       4,
+       16,
+       64,
+       256
+      ],
+      "hand_cv2_fj": 42.18600320899999,
+      "hand_fj": 71.09335230899998,
+      "e_added_fj_per_bit": 62.01094159079856,
+      "e_added_pj_per_bit": 0.062010941590798556,
+      "e_launch_fj_per_bit": 63.70642539236891,
+      "clk_to_far_ps": 93.00000000010546,
+      "gap_vs_hand": -0.12775330496057713
+     },
+     {
+      "node": "7nm",
+      "name": "rdl_interposer_esd30V",
+      "esd_cdm_v": 30,
+      "c_pad_ff": 7.4965682,
+      "c_esd_ff": 26.643000000000004,
+      "c_wire_ff": 329.38239999999996,
+      "r_wire_ohm": 5.593333333333333,
+      "segments": 8,
+      "c_load_ff": 397.6615364,
+      "chain": [
+       4,
+       16,
+       64,
+       256
+      ],
+      "hand_cv2_fj": 48.71353820899999,
+      "hand_fj": 77.62088730899998,
+      "e_added_fj_per_bit": 68.7084423356558,
+      "e_added_pj_per_bit": 0.0687084423356558,
+      "e_launch_fj_per_bit": 70.40392613722615,
+      "clk_to_far_ps": 93.00000000010546,
+      "gap_vs_hand": -0.11482018928571047
+     }
+    ],
+    "badge": "ours",
+    "basis": "ngspice lane energy, physical/packaging/link_spice.py"
+   }
+  },
+  "si_bridge": {
+   "power_delivery": {
+    "value": {
+     "pg_site_fraction": 0.2222222222222222,
+     "signal_site_fraction_max": 0.7777777777777778,
+     "pg_sites_per_mm2": 73.46189164370982,
+     "power_density_w_per_mm2": 0.23808696365195006,
+     "kind": "microbump",
+     "pitch_um": 55,
+     "grid": "nangate45_orfs_m1_m4_m7",
+     "row": {
+      "feasible": true,
+      "kind": "microbump",
+      "pitch_um": 55,
+      "pad_um": 27.5,
+      "pad_shape": "disk",
+      "sites_per_pad_cell": 3,
+      "pad_spacing_um": 165,
+      "pg_site_fraction": 0.2222222222222222,
+      "signal_site_fraction_max": 0.7777777777777778,
+      "static_collapse_v": 0.02571820010889533,
+      "budget_v": 0.027500000000000004,
+      "grid_drop_v": 0.012854938193979202,
+      "bond_drop_v": 4.161860468462695e-06,
+      "r_bond_ohm": 0.0007062796548977199,
+      "sheet_ohm_sq": [
+       0.7121401176913335,
+       12.250000000000004
+      ],
+      "current_per_pad_a": 0.005892652350385764,
+      "loss_w_per_mm2": {
+       "die_grid": 0.004262665179644678,
+       "bond": 1.8016085855988465e-06
+      },
+      "loss_fraction": 0.01791138297880237,
+      "lattice": {
+       "nodes": [
+        54,
+        224
+       ],
+       "pad_nodes": 9
+      },
+      "scope": "static IR only (no first-droop L di/dt, no electromigration limit, no clock or repair lanes): the P/G share is a lower bound and the signal share an upper bound",
+      "option": "package technology si_bridge"
+     }
+    },
+    "badge": "ours",
+    "basis": "silicon.links.power_pad_budget(microbump, 55 um, 0.238 W/mm^2, IR budget 2% of VDD) on the 45 nm reference grid with this technology's contact; static IR only (no L di/dt, no electromigration): the P/G share is a lower bound"
+   },
+   "thermal": {
+    "value": {
+     "stack_file": "physical/hotspot/stacks/pkg_si_bridge.yaml",
+     "cooler": "air_hotspot_ref",
+     "power_w": {
+      "die_a": 50.0,
+      "die_b": 50.0
+     },
+     "tj_max_c": 67.81,
+     "tmax_c_by_junction_layer": {
+      "dies_device": 67.81
+     },
+     "tmax_c_spreader": 61.79,
+     "omitted_layers": [
+      "substrate_with_bridge (organic laminate conductivity not in materials.yaml)"
+     ]
+    },
+    "badge": "ours",
+    "basis": "HotSpot 7.0 steady state (vlsr.backends.hotspot) of the reference pair"
+   },
+   "spice": {
+    "value": [
+     {
+      "node": "45nm",
+      "name": "si_bridge_esd0V",
+      "esd_cdm_v": 0,
+      "c_pad_ff": 8.7161074,
+      "c_esd_ff": 0.0,
+      "c_wire_ff": 302.36778,
+      "r_wire_ohm": 16.78,
+      "segments": 8,
+      "c_load_ff": 319.7999948,
+      "chain": [
+       4,
+       16
+      ],
+      "hand_cv2_fj": 96.73949842700002,
+      "hand_fj": 116.81021612700002,
+      "e_added_fj_per_bit": 116.817191950748,
+      "e_added_pj_per_bit": 0.116817191950748,
+      "e_launch_fj_per_bit": 128.0083472632865,
+      "clk_to_far_ps": 81.00000000010509,
+      "gap_vs_hand": 5.971929493209238e-05
+     },
+     {
+      "node": "45nm",
+      "name": "si_bridge_esd30V",
+      "esd_cdm_v": 30,
+      "c_pad_ff": 8.7161074,
+      "c_esd_ff": 24.900000000000002,
+      "c_wire_ff": 302.36778,
+      "r_wire_ohm": 16.78,
+      "segments": 8,
+      "c_load_ff": 369.5999948,
+      "chain": [
+       4,
+       16
+      ],
+      "hand_cv2_fj": 111.80399842700001,
+      "hand_fj": 131.874716127,
+      "e_added_fj_per_bit": 131.43887324378395,
+      "e_added_pj_per_bit": 0.13143887324378395,
+      "e_launch_fj_per_bit": 142.63002855632246,
+      "clk_to_far_ps": 85.00000000010962,
+      "gap_vs_hand": -0.0033049768448132344
+     },
+     {
+      "node": "7nm",
+      "name": "si_bridge_esd0V",
+      "esd_cdm_v": 0,
+      "c_pad_ff": 8.7161074,
+      "c_esd_ff": 0.0,
+      "c_wire_ff": 302.36778,
+      "r_wire_ohm": 16.78,
+      "segments": 8,
+      "c_load_ff": 319.7999948,
+      "chain": [
+       4,
+       16,
+       64
+      ],
+      "hand_cv2_fj": 39.17549936299999,
+      "hand_fj": 46.31731502299999,
+      "e_added_fj_per_bit": 43.25364799578029,
+      "e_added_pj_per_bit": 0.04325364799578029,
+      "e_launch_fj_per_bit": 44.94913179735064,
+      "clk_to_far_ps": 100.00000000010016,
+      "gap_vs_hand": -0.0661451775798827
+     },
+     {
+      "node": "7nm",
+      "name": "si_bridge_esd30V",
+      "esd_cdm_v": 30,
+      "c_pad_ff": 8.7161074,
+      "c_esd_ff": 26.643000000000004,
+      "c_wire_ff": 302.36778,
+      "r_wire_ohm": 16.78,
+      "segments": 8,
+      "c_load_ff": 373.0859948,
+      "chain": [
+       4,
+       16,
+       64,
+       256
+      ],
+      "hand_cv2_fj": 45.70303436299999,
+      "hand_fj": 74.61038346299999,
+      "e_added_fj_per_bit": 65.41644593994086,
+      "e_added_pj_per_bit": 0.06541644593994085,
+      "e_launch_fj_per_bit": 67.1119297415112,
+      "clk_to_far_ps": 94.00000000010658,
+      "gap_vs_hand": -0.12322597869529106
+     }
+    ],
+    "badge": "ours",
+    "basis": "ngspice lane energy, physical/packaging/link_spice.py"
+   }
+  },
+  "microbump_f2f": {
+   "power_delivery": {
+    "value": {
+     "pg_site_fraction": 0.125,
+     "signal_site_fraction_max": 0.875,
+     "pg_sites_per_mm2": 96.45061728395062,
+     "power_density_w_per_mm2": 0.23808696365195006,
+     "kind": "microbump",
+     "pitch_um": 36,
+     "grid": "nangate45_orfs_m1_m4_m7",
+     "row": {
+      "feasible": true,
+      "kind": "microbump",
+      "pitch_um": 36,
+      "pad_um": 18.0,
+      "pad_shape": "disk",
+      "sites_per_pad_cell": 4,
+      "pad_spacing_um": 144,
+      "pg_site_fraction": 0.125,
+      "signal_site_fraction_max": 0.875,
+      "static_collapse_v": 0.01954901891567255,
+      "budget_v": 0.027500000000000004,
+      "grid_drop_v": 0.00977066204904765,
+      "bond_drop_v": 3.8474087886232925e-06,
+      "r_bond_ohm": 0.0008572360317547173,
+      "sheet_ohm_sq": [
+       0.7121401176913335,
+       12.250000000000004
+      ],
+      "current_per_pad_a": 0.004488155707533487,
+      "loss_w_per_mm2": {
+       "die_grid": 0.003238037173266351,
+       "bond": 1.6654870480202672e-06
+      },
+      "loss_fraction": 0.013607224060576309,
+      "lattice": {
+       "nodes": [
+        72,
+        299
+       ],
+       "pad_nodes": 27
+      },
+      "scope": "static IR only (no first-droop L di/dt, no electromigration limit, no clock or repair lanes): the P/G share is a lower bound and the signal share an upper bound",
+      "option": "package technology microbump_f2f"
+     }
+    },
+    "badge": "ours",
+    "basis": "silicon.links.power_pad_budget(microbump, 36 um, 0.238 W/mm^2, IR budget 2% of VDD) on the 45 nm reference grid with this technology's contact; static IR only (no L di/dt, no electromigration): the P/G share is a lower bound"
+   },
+   "thermal": {
+    "value": {
+     "stack_file": "physical/hotspot/stacks/pkg_microbump_f2f.yaml",
+     "cooler": "air_hotspot_ref",
+     "power_w": {
+      "bottom": 50.0,
+      "top": 50.0
+     },
+     "tj_max_c": 91.37,
+     "tmax_c_by_junction_layer": {
+      "bottom_device": 91.37,
+      "top_device": 76.28
+     },
+     "tmax_c_spreader": 64.12,
+     "omitted_layers": []
+    },
+    "badge": "ours",
+    "basis": "HotSpot 7.0 steady state (vlsr.backends.hotspot) of the reference pair"
+   },
+   "spice": {
+    "value": [
+     {
+      "node": "45nm",
+      "name": "microbump_f2f_esd0V",
+      "esd_cdm_v": 0,
+      "c_pad_ff": 4.562460677912804,
+      "c_esd_ff": 0.0,
+      "c_wire_ff": 0.0,
+      "r_wire_ohm": 0.0,
+      "segments": 0,
+      "c_load_ff": 9.124921355825608,
+      "chain": [],
+      "hand_cv2_fj": 2.760288710137247,
+      "hand_fj": 2.760288710137247,
+      "e_added_fj_per_bit": 2.587252888901734,
+      "e_added_pj_per_bit": 0.002587252888901734,
+      "e_launch_fj_per_bit": 13.778408201440241,
+      "clk_to_far_ps": 49.0000000001085,
+      "gap_vs_hand": -0.0626875806867715
+     },
+     {
+      "node": "45nm",
+      "name": "microbump_f2f_esd30V",
+      "esd_cdm_v": 30,
+      "c_pad_ff": 4.562460677912804,
+      "c_esd_ff": 24.900000000000002,
+      "c_wire_ff": 0.0,
+      "r_wire_ohm": 0.0,
+      "segments": 0,
+      "c_load_ff": 58.92492135582561,
+      "chain": [],
+      "hand_cv2_fj": 17.82478871013725,
+      "hand_fj": 17.82478871013725,
+      "e_added_fj_per_bit": 17.266608728656024,
+      "e_added_pj_per_bit": 0.017266608728656024,
+      "e_launch_fj_per_bit": 28.45776404119453,
+      "clk_to_far_ps": 98.00000000011113,
+      "gap_vs_hand": -0.031314816156209346
+     },
+     {
+      "node": "7nm",
+      "name": "microbump_f2f_esd0V",
+      "esd_cdm_v": 0,
+      "c_pad_ff": 4.562460677912804,
+      "c_esd_ff": 0.0,
+      "c_wire_ff": 0.0,
+      "r_wire_ohm": 0.0,
+      "segments": 0,
+      "c_load_ff": 9.124921355825608,
+      "chain": [],
+      "hand_cv2_fj": 1.1178028660886368,
+      "hand_fj": 1.1178028660886368,
+      "e_added_fj_per_bit": 1.137221792437628,
+      "e_added_pj_per_bit": 0.001137221792437628,
+      "e_launch_fj_per_bit": 2.8327055940079773,
+      "clk_to_far_ps": 95.00000000010772,
+      "gap_vs_hand": 0.017372407012106628
+     },
+     {
+      "node": "7nm",
+      "name": "microbump_f2f_esd30V",
+      "esd_cdm_v": 30,
+      "c_pad_ff": 4.562460677912804,
+      "c_esd_ff": 26.643000000000004,
+      "c_wire_ff": 0.0,
+      "r_wire_ohm": 0.0,
+      "segments": 0,
+      "c_load_ff": 62.410921355825614,
+      "chain": [
+       4,
+       16
+      ],
+      "hand_cv2_fj": 7.645337866088637,
+      "hand_fj": 9.345770166088638,
+      "e_added_fj_per_bit": 8.894147282085758,
+      "e_added_pj_per_bit": 0.008894147282085757,
+      "e_launch_fj_per_bit": 10.589631083656107,
+      "clk_to_far_ps": 85.00000000010962,
+      "gap_vs_hand": -0.04832377385457276
+     }
+    ],
+    "badge": "ours",
+    "basis": "ngspice lane energy, physical/packaging/link_spice.py"
+   }
+  },
+  "hybrid_bond": {
+   "power_delivery": {
+    "value": {
+     "pg_site_fraction": 0.006920415224913495,
+     "signal_site_fraction_max": 0.9930795847750865,
+     "pg_sites_per_mm2": 85.43722499893204,
+     "power_density_w_per_mm2": 0.23808696365195006,
+     "kind": "hybrid_bond",
+     "pitch_um": 9,
+     "grid": "nangate45_orfs_m1_m4_m7",
+     "row": {
+      "feasible": true,
+      "kind": "hybrid_bond",
+      "pitch_um": 9,
+      "pad_um": 5.124995999999999,
+      "pad_shape": "square",
+      "sites_per_pad_cell": 17,
+      "pad_spacing_um": 153,
+      "pg_site_fraction": 0.006920415224913495,
+      "signal_site_fraction_max": 0.9930795847750865,
+      "static_collapse_v": 0.025428166575239042,
+      "budget_v": 0.027500000000000004,
+      "grid_drop_v": 0.012700869315687348,
+      "bond_drop_v": 1.3213971932173748e-05,
+      "r_bond_ohm": 0.0026079999999999996,
+      "sheet_ohm_sq": [
+       0.7121401176913335,
+       12.250000000000004
+      ],
+      "current_per_pad_a": 0.005066707029207726,
+      "loss_w_per_mm2": {
+       "die_grid": 0.004378710132264417,
+       "bond": 5.720135372933344e-06
+      },
+      "loss_fraction": 0.018415247102931586,
+      "lattice": {
+       "nodes": [
+        269,
+        1114
+       ],
+       "pad_nodes": 99
+      },
+      "scope": "static IR only (no first-droop L di/dt, no electromigration limit, no clock or repair lanes): the P/G share is a lower bound and the signal share an upper bound",
+      "option": "package technology hybrid_bond"
+     }
+    },
+    "badge": "ours",
+    "basis": "silicon.links.power_pad_budget(hybrid_bond, 9 um, 0.238 W/mm^2, IR budget 2% of VDD) on the 45 nm reference grid with this technology's contact; static IR only (no L di/dt, no electromigration): the P/G share is a lower bound"
+   },
+   "thermal": {
+    "value": {
+     "stack_file": "physical/hotspot/stacks/pkg_hybrid_bond.yaml",
+     "cooler": "air_hotspot_ref",
+     "power_w": {
+      "bottom": 50.0,
+      "top": 50.0
+     },
+     "tj_max_c": 78.52,
+     "tmax_c_by_junction_layer": {
+      "bottom_device": 78.52,
+      "top_device": 76.28
+     },
+     "tmax_c_spreader": 64.12,
+     "omitted_layers": []
+    },
+    "badge": "ours",
+    "basis": "HotSpot 7.0 steady state (vlsr.backends.hotspot) of the reference pair"
+   },
+   "spice": {
+    "value": [
+     {
+      "node": "45nm",
+      "name": "hybrid_bond_esd0V",
+      "esd_cdm_v": 0,
+      "c_pad_ff": 1.4174331981962156,
+      "c_esd_ff": 0.0,
+      "c_wire_ff": 0.0,
+      "r_wire_ohm": 0.0,
+      "segments": 0,
+      "c_load_ff": 2.834866396392431,
+      "chain": [],
+      "hand_cv2_fj": 0.8575470849087106,
+      "hand_fj": 0.8575470849087106,
+      "e_added_fj_per_bit": 0.770099990226349,
+      "e_added_pj_per_bit": 0.000770099990226349,
+      "e_launch_fj_per_bit": 11.961255302764856,
+      "clk_to_far_ps": 43.00000000004214,
+      "gap_vs_hand": -0.10197351984663405
+     },
+     {
+      "node": "45nm",
+      "name": "hybrid_bond_esd5V",
+      "esd_cdm_v": 5,
+      "c_pad_ff": 1.4174331981962156,
+      "c_esd_ff": 4.15,
+      "c_wire_ff": 0.0,
+      "r_wire_ohm": 0.0,
+      "segments": 0,
+      "c_load_ff": 11.134866396392432,
+      "chain": [],
+      "hand_cv2_fj": 3.3682970849087113,
+      "hand_fj": 3.3682970849087113,
+      "e_added_fj_per_bit": 3.175641273696323,
+      "e_added_pj_per_bit": 0.0031756412736963233,
+      "e_launch_fj_per_bit": 14.36679658623483,
+      "clk_to_far_ps": 51.00000000011077,
+      "gap_vs_hand": -0.057196798962764195
+     },
+     {
+      "node": "7nm",
+      "name": "hybrid_bond_esd0V",
+      "esd_cdm_v": 0,
+      "c_pad_ff": 1.4174331981962156,
+      "c_esd_ff": 0.0,
+      "c_wire_ff": 0.0,
+      "r_wire_ohm": 0.0,
+      "segments": 0,
+      "c_load_ff": 2.834866396392431,
+      "chain": [],
+      "hand_cv2_fj": 0.34727113355807276,
+      "hand_fj": 0.34727113355807276,
+      "e_added_fj_per_bit": 0.35575787090021804,
+      "e_added_pj_per_bit": 0.00035575787090021805,
+      "e_launch_fj_per_bit": 2.0512416724705673,
+      "clk_to_far_ps": 67.00000000010245,
+      "gap_vs_hand": 0.02443836104427044
+     },
+     {
+      "node": "7nm",
+      "name": "hybrid_bond_esd5V",
+      "esd_cdm_v": 5,
+      "c_pad_ff": 1.4174331981962156,
+      "c_esd_ff": 4.440500000000001,
+      "c_wire_ff": 0.0,
+      "r_wire_ohm": 0.0,
+      "segments": 0,
+      "c_load_ff": 11.715866396392434,
+      "chain": [],
+      "hand_cv2_fj": 1.4351936335580728,
+      "hand_fj": 1.4351936335580728,
+      "e_added_fj_per_bit": 1.457955846917119,
+      "e_added_pj_per_bit": 0.001457955846917119,
+      "e_launch_fj_per_bit": 3.1534396484874683,
+      "clk_to_far_ps": 106.00000000011028,
+      "gap_vs_hand": 0.015860029494845884
+     }
+    ],
+    "badge": "ours",
+    "basis": "ngspice lane energy, physical/packaging/link_spice.py"
+   }
+  },
+  "wafer_scale": {
+   "power_delivery": {
+    "value": {
+     "pg_site_fraction": 0.008888888888888889,
+     "signal_site_fraction_max": 0.9911111111111112,
+     "pg_sites_per_mm2": 88.88888888888889,
+     "power_density_w_per_mm2": 0.23808696365195006,
+     "kind": "microbump",
+     "pitch_um": 10,
+     "grid": "nangate45_orfs_m1_m4_m7",
+     "row": {
+      "feasible": true,
+      "kind": "microbump",
+      "pitch_um": 10,
+      "pad_um": 5.0,
+      "pad_shape": "disk",
+      "sites_per_pad_cell": 15,
+      "pad_spacing_um": 150,
+      "pg_site_fraction": 0.008888888888888889,
+      "signal_site_fraction_max": 0.9911111111111112,
+      "static_collapse_v": 0.02447811232993451,
+      "budget_v": 0.027500000000000004,
+      "grid_drop_v": 0.012218246862624942,
+      "bond_drop_v": 2.0809302342313478e-05,
+      "r_bond_ohm": 0.004272991912131206,
+      "sheet_ohm_sq": [
+       0.7121401176913335,
+       12.250000000000004
+      ],
+      "current_per_pad_a": 0.004869960620153524,
+      "loss_w_per_mm2": {
+       "die_grid": 0.004213252175707679,
+       "bond": 9.008042927994232e-06
+      },
+      "loss_fraction": 0.017734109225770248,
+      "lattice": {
+       "nodes": [
+        270,
+        1120
+       ],
+       "pad_nodes": 99
+      },
+      "scope": "static IR only (no first-droop L di/dt, no electromigration limit, no clock or repair lanes): the P/G share is a lower bound and the signal share an upper bound",
+      "option": "package technology wafer_scale"
+     }
+    },
+    "badge": "ours",
+    "basis": "silicon.links.power_pad_budget(microbump, 10 um, 0.238 W/mm^2, IR budget 2% of VDD) on the 45 nm reference grid with this technology's contact; static IR only (no L di/dt, no electromigration): the P/G share is a lower bound"
+   },
+   "thermal": {
+    "value": {
+     "stack_file": "physical/hotspot/stacks/pkg_wafer_scale.yaml",
+     "cooler": "air_hotspot_ref",
+     "power_w": {
+      "die_a": 50.0,
+      "die_b": 50.0
+     },
+     "tj_max_c": 67.87,
+     "tmax_c_by_junction_layer": {
+      "dies_device": 67.87
+     },
+     "tmax_c_spreader": 61.88,
+     "omitted_layers": []
+    },
+    "badge": "ours",
+    "basis": "HotSpot 7.0 steady state (vlsr.backends.hotspot) of the reference pair"
+   },
+   "spice": {
+    "value": [
+     {
+      "node": "45nm",
+      "name": "wafer_scale_esd0V",
+      "esd_cdm_v": 0,
+      "c_pad_ff": 1.735445014453892,
+      "c_esd_ff": 0.0,
+      "c_wire_ff": 93.154425,
+      "r_wire_ohm": 2.0975,
+      "segments": 4,
+      "c_load_ff": 96.62531502890779,
+      "chain": [
+       4
+      ],
+      "hand_cv2_fj": 29.22915779624461,
+      "hand_fj": 33.24330133624461,
+      "e_added_fj_per_bit": 33.71016668335712,
+      "e_added_pj_per_bit": 0.03371016668335712,
+      "e_launch_fj_per_bit": 44.90132199589563,
+      "clk_to_far_ps": 74.00000000011038,
+      "gap_vs_hand": 0.01404389240377557
+     },
+     {
+      "node": "45nm",
+      "name": "wafer_scale_esd5V",
+      "esd_cdm_v": 5,
+      "c_pad_ff": 1.735445014453892,
+      "c_esd_ff": 4.15,
+      "c_wire_ff": 93.154425,
+      "r_wire_ohm": 2.0975,
+      "segments": 4,
+      "c_load_ff": 104.92531502890779,
+      "chain": [
+       4
+      ],
+      "hand_cv2_fj": 31.739907796244612,
+      "hand_fj": 35.754051336244615,
+      "e_added_fj_per_bit": 36.235338335992466,
+      "e_added_pj_per_bit": 0.03623533833599247,
+      "e_launch_fj_per_bit": 47.42649364853097,
+      "clk_to_far_ps": 76.00000000009942,
+      "gap_vs_hand": 0.013461047958499783
+     },
+     {
+      "node": "7nm",
+      "name": "wafer_scale_esd0V",
+      "esd_cdm_v": 0,
+      "c_pad_ff": 1.735445014453892,
+      "c_esd_ff": 0.0,
+      "c_wire_ff": 93.154425,
+      "r_wire_ohm": 2.0975,
+      "segments": 4,
+      "c_load_ff": 96.62531502890779,
+      "chain": [
+       4,
+       16,
+       64
+      ],
+      "hand_cv2_fj": 11.836601091041203,
+      "hand_fj": 18.978416751041202,
+      "e_added_fj_per_bit": 16.403304779725516,
+      "e_added_pj_per_bit": 0.016403304779725517,
+      "e_launch_fj_per_bit": 18.098788581295867,
+      "clk_to_far_ps": 85.00000000010962,
+      "gap_vs_hand": -0.13568634333917284
+     },
+     {
+      "node": "7nm",
+      "name": "wafer_scale_esd5V",
+      "esd_cdm_v": 5,
+      "c_pad_ff": 1.735445014453892,
+      "c_esd_ff": 4.440500000000001,
+      "c_wire_ff": 93.154425,
+      "r_wire_ohm": 2.0975,
+      "segments": 4,
+      "c_load_ff": 105.50631502890779,
+      "chain": [
+       4,
+       16,
+       64
+      ],
+      "hand_cv2_fj": 12.924523591041202,
+      "hand_fj": 20.066339251041203,
+      "e_added_fj_per_bit": 17.485212377493216,
+      "e_added_pj_per_bit": 0.017485212377493217,
+      "e_launch_fj_per_bit": 19.180696179063567,
+      "clk_to_far_ps": 85.00000000010962,
+      "gap_vs_hand": -0.12862968383304185
+     }
+    ],
+    "badge": "ours",
+    "basis": "ngspice lane energy, physical/packaging/link_spice.py"
+   }
+  },
+  "si_interposer_hbm": {
+   "power_delivery": {
+    "value": {
+     "pg_site_fraction": 0.2222222222222222,
+     "signal_site_fraction_max": 0.7777777777777778,
+     "pg_sites_per_mm2": 109.73936899862825,
+     "power_density_w_per_mm2": 0.23808696365195006,
+     "kind": "microbump",
+     "pitch_um": 45,
+     "grid": "nangate45_orfs_m1_m4_m7",
+     "row": {
+      "feasible": true,
+      "kind": "microbump",
+      "pitch_um": 45,
+      "pad_um": 22.5,
+      "pad_shape": "disk",
+      "sites_per_pad_cell": 3,
+      "pad_spacing_um": 135,
+      "pg_site_fraction": 0.2222222222222222,
+      "signal_site_fraction_max": 0.7777777777777778,
+      "static_collapse_v": 0.016133539041747427,
+      "budget_v": 0.027500000000000004,
+      "grid_drop_v": 0.00806260766040525,
+      "bond_drop_v": 4.161860468462695e-06,
+      "r_bond_ohm": 0.0010550597313904212,
+      "sheet_ohm_sq": [
+       0.7121401176913335,
+       12.250000000000004
+      ],
+      "current_per_pad_a": 0.003944668102324354,
+      "loss_w_per_mm2": {
+       "die_grid": 0.002618752617097215,
+       "bond": 1.8016085855988467e-06
+      },
+      "loss_fraction": 0.011006710260347136,
+      "lattice": {
+       "nodes": [
+        54,
+        224
+       ],
+       "pad_nodes": 27
+      },
+      "scope": "static IR only (no first-droop L di/dt, no electromigration limit, no clock or repair lanes): the P/G share is a lower bound and the signal share an upper bound",
+      "option": "package technology si_interposer_hbm"
+     }
+    },
+    "badge": "ours",
+    "basis": "silicon.links.power_pad_budget(microbump, 45 um, 0.238 W/mm^2, IR budget 2% of VDD) on the 45 nm reference grid with this technology's contact; static IR only (no L di/dt, no electromigration): the P/G share is a lower bound"
+   },
+   "spice": {
+    "value": [
+     {
+      "node": "45nm",
+      "name": "si_interposer_hbm_esd0V",
+      "esd_cdm_v": 0,
+      "c_pad_ff": 7.9103131847004695,
+      "c_esd_ff": 0.0,
+      "c_wire_ff": 1170.7877999999996,
+      "r_wire_ohm": 27.966666666666665,
+      "segments": 20,
+      "c_load_ff": 1186.6084263694006,
+      "chain": [
+       4,
+       16,
+       64
+      ],
+      "hand_cv2_fj": 358.9490489767437,
+      "hand_fj": 443.2460633167438,
+      "e_added_fj_per_bit": 460.2396028978669,
+      "e_added_pj_per_bit": 0.4602396028978669,
+      "e_launch_fj_per_bit": 471.43075821040543,
+      "clk_to_far_ps": 99.00000000011225,
+      "gap_vs_hand": 0.038338839275780634
+     },
+     {
+      "node": "45nm",
+      "name": "si_interposer_hbm_esd30V",
+      "esd_cdm_v": 30,
+      "c_pad_ff": 7.9103131847004695,
+      "c_esd_ff": 24.900000000000002,
+      "c_wire_ff": 1170.7877999999996,
+      "r_wire_ohm": 27.966666666666665,
+      "segments": 20,
+      "c_load_ff": 1236.4084263694006,
+      "chain": [
+       4,
+       16,
+       64
+      ],
+      "hand_cv2_fj": 374.0135489767437,
+      "hand_fj": 458.3105633167437,
+      "e_added_fj_per_bit": 475.0638892387539,
+      "e_added_pj_per_bit": 0.4750638892387539,
+      "e_launch_fj_per_bit": 486.25504455129243,
+      "clk_to_far_ps": 100.00000000010016,
+      "gap_vs_hand": 0.03655452713279872
+     },
+     {
+      "node": "7nm",
+      "name": "si_interposer_hbm_esd0V",
+      "esd_cdm_v": 0,
+      "c_pad_ff": 7.9103131847004695,
+      "c_esd_ff": 0.0,
+      "c_wire_ff": 1170.7877999999996,
+      "r_wire_ohm": 27.966666666666665,
+      "segments": 20,
+      "c_load_ff": 1186.6084263694006,
+      "chain": [
+       4,
+       16,
+       64,
+       256
+      ],
+      "hand_cv2_fj": 145.35953223025155,
+      "hand_fj": 174.26688133025155,
+      "e_added_fj_per_bit": 166.17354684313386,
+      "e_added_pj_per_bit": 0.16617354684313387,
+      "e_launch_fj_per_bit": 167.86903064470422,
+      "clk_to_far_ps": 115.00000000012048,
+      "gap_vs_hand": -0.04644218353675633
+     },
+     {
+      "node": "7nm",
+      "name": "si_interposer_hbm_esd30V",
+      "esd_cdm_v": 30,
+      "c_pad_ff": 7.9103131847004695,
+      "c_esd_ff": 26.643000000000004,
+      "c_wire_ff": 1170.7877999999996,
+      "r_wire_ohm": 27.966666666666665,
+      "segments": 20,
+      "c_load_ff": 1239.8944263694007,
+      "chain": [
+       4,
+       16,
+       64,
+       256
+      ],
+      "hand_cv2_fj": 151.88706723025157,
+      "hand_fj": 180.79441633025158,
+      "e_added_fj_per_bit": 172.80394128388315,
+      "e_added_pj_per_bit": 0.17280394128388316,
+      "e_launch_fj_per_bit": 174.4994250854535,
+      "clk_to_far_ps": 116.0000000001216,
+      "gap_vs_hand": -0.04419647027025697
+     }
+    ],
+    "badge": "ours",
+    "basis": "ngspice lane energy, physical/packaging/link_spice.py"
+   },
+   "thermal": {
+    "value": {
+     "stack_file": "physical/hotspot/stacks/pkg_si_interposer_hbm.yaml",
+     "cooler": "air_hotspot_ref",
+     "power_w": {
+      "die_a": 50.0,
+      "die_b": 50.0
+     },
+     "tj_max_c": 67.79,
+     "tmax_c_by_junction_layer": {
+      "dies_device": 67.79
+     },
+     "tmax_c_spreader": 61.79,
+     "omitted_layers": []
+    },
+    "badge": "ours",
+    "basis": "HotSpot 7.0 steady state (vlsr.backends.hotspot) of the reference pair"
+   }
+  }
+ },
+ "thermal_generated_utc": "2026-12-20T19:28:31Z"
+}
