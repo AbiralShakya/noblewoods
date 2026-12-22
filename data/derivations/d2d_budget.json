@@ -2939,18 +2939,18 @@
  "scope": "Static IR only (no first droop); no clock-forwarding or repair lanes; primary ESD diodes only (no secondary clamp); weights only (KV cache and activations stay at Miller 1); no codec; activity held at the ESD study's value in every step.",
  "provenance": {
   "inputs": {
-   "data/derivations/link_coupling.json": "df65c43f4ffa525fd0a8e70d93b8f202ee6c3679a9ec2d6cc9b8582d25767c21",
+   "data/derivations/link_coupling.json": "7e9152eb1d9b5b220bb897aa4dc4b0dfb2b280d3e1af1f42d22b5a028752ed22",
    "data/derivations/pdn.json": "cacd4048121ed9267d6baa51736f393eda7c5bd299486d0d6b08a2c5b186d26d",
    "silicon/presets/45nm.yaml": "a0126ce2040901bc0b46033f6690407872d0cf87295df5dd35d7dbd50966c5b4",
-   "data/pdn/nangate45_orfs_grid.yaml": "30d98a6a6c3ee79b40c0258d58c8476ca45d41edd0faff5d6f5f9ee634746fbb",
+   "data/pdn/nangate45_orfs_grid.yaml": "1800caae69917586d9cbc4c56cd70a37c7b9f26b33066ad94139bd7d5f6011b9",
    "vlsr/presets/fabric/catalog.yaml": "f922b6002784dda1b9dacad459bf6c144dae7ec4f546bb553f37c5001f436254",
-   "data/derivations/link_power_split.json": "11dfa327fb6df0f169aeacf5e77e50fb95e5ce55437f3161bd691e54161cfbdb",
-   "silicon/links.py": "039adc5ea410d5ace5b5290b27bcca1c7214c8c1a661dd90d92faca68597f0e0",
+   "data/derivations/link_power_split.json": "6766ff8088303ac4bdebedbfd0d00041c7d94b359228738ac41169a617ebea6a",
+   "silicon/links.py": "9e6f3dfc204c59f1d8ac08f3fb9d355529801bc629f84a0126cde0ac7021120f",
    "silicon/esd.py": "41c1359262c66f0ef5f3d7d4f1b8f19656f86405952eea22516fb814eb3976ac",
-   "vlsr/derivations/d2d_budget.py": "ec07d8256d45bb4953aaf12019f717f7beae6edd7cec6c8d30e850d2b4b6828c",
-   "vlsr/derivations/esd_links.py": "f28e15b57b273b4f215594cb10a07764db1e6855ef884e5b81eb9686215f42ef",
-   "vlsr/derivations/link_power_split.py": "cb38c3e3199b343f132d66d0b37ad274e7063db6ac6b552826d7f2ba32ece5ef",
-   "vlsr/derivations/figure_style.py": "0cd2b4dc66d1e39fcf9219a66ead6615690ebf67c616778e1c010e542176bbb1"
+   "vlsr/derivations/d2d_budget.py": "2ff44d115e33d3e8d1fa7f1f5944a1e92ba8ca468b94247f96101eb02c1a0722",
+   "vlsr/derivations/esd_links.py": "49a89b983c16b8cba8c4edcce245e5383f36c7b373960d6bb178fd931afe11f5",
+   "vlsr/derivations/link_power_split.py": "a098689ff9d8bdd4f9dac69398c3103f0d71ea2d35072681969a29ef6d60a87f",
+   "vlsr/derivations/figure_style.py": "4fae429f89461a4770b4f2ae8c1fba8a80ad3e29bc2e8b61c3534f3b3c375812"
   },
   "device_card_sha256": {
    "NMOS_VTL_nom.inc": "e5a86b413e3c58c0d4f1fc6e3e0388e49d0ad040ba72f4593d2364a177786ad6",
