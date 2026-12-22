@@ -140,8 +140,10 @@ class _UniqueKeyLoader(yaml.SafeLoader):
 
 
 def _read_yaml(path: Path) -> Any:
+    from vlsr.safe_yaml import load
+
     try:
-        return yaml.load(path.read_text(encoding="utf-8"), Loader=_UniqueKeyLoader)
+        return load(path.read_text(encoding="utf-8"), _UniqueKeyLoader)
     except (OSError, UnicodeDecodeError) as e:
         raise ChipSpecError(f"chip spec: cannot read {path}: {e}") from None
     except (yaml.YAMLError, ValueError, RecursionError) as e:

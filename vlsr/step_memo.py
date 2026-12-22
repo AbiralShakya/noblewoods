@@ -10,17 +10,17 @@ every time. ``VLSR_NO_CACHE=1`` turns the memo off, as it does the stored result
 """
 from __future__ import annotations
 
+from copy import deepcopy
 import hashlib
 import json
 import os
-import pickle
 from collections import OrderedDict
 from pathlib import Path
 from threading import Lock
 from typing import Any, Callable, Mapping, Optional
 
 STEPS = 32
-_steps: "OrderedDict[tuple, bytes]" = OrderedDict()
+_steps: "OrderedDict[tuple, Any]" = OrderedDict()
 _lock = Lock()
 
 
@@ -84,9 +84,9 @@ def remembered(kind: str, model: str, chip: Any, point: Mapping[str, Any], simul
         if stored is not None:
             _steps.move_to_end(key)
     if stored is not None:
-        return pickle.loads(stored)
+        return deepcopy(stored)
     step = simulate()
-    stored = pickle.dumps(step, protocol=pickle.HIGHEST_PROTOCOL)
+    stored = deepcopy(step)
     with _lock:
         _steps[key] = stored
         _steps.move_to_end(key)

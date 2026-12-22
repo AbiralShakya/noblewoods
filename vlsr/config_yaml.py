@@ -12,7 +12,9 @@ PARSED_TEXTS = 64
 
 @lru_cache(maxsize=PARSED_TEXTS)
 def _parsed(text: str, loader: type) -> Any:
-    return yaml.load(text, Loader=loader)
+    from vlsr.safe_yaml import load
+
+    return load(text, loader)
 
 
 def parse_yaml(text: str, loader: type = yaml.SafeLoader) -> Any:
