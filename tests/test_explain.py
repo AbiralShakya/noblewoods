@@ -11,7 +11,7 @@ import pytest
 
 from vlsr import explain as E
 
-RUNS = Path(os.environ.get("NW_QC_RUNS", Path.home() / "vlsr-report/qwen4_circuits/data/qc_runs.json"))
+RUNS = Path(os.environ.get("NW_QC_RUNS") or Path(__file__).parent / "data/qc_runs.json")     # not distributed
 FINAL = ("qc_both_b1", "qc_both_b16")
 pytestmark = pytest.mark.skipif(not RUNS.exists(), reason=f"stored run records not found at {RUNS}")
 

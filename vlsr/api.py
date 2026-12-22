@@ -1,35 +1,50 @@
 """The Python way in: ``card = vlsr.run(model, chip, batch=..., context=...)``.
 
-``model`` is a Hugging Face id or a ``config.json`` path; ``chip`` is any of
+``model`` is a bundled model's id (``vlsr.list_models()``), a Hugging Face id or link, or the path of a ``config.json``
+or of the folder that holds one. ``chip`` is any of
 
-* a chip spec (``chip:`` + ``base:`` keys, the one-page format of :mod:`vlsr.chipspec`, when installed);
+* a bundled chip spec's name (``vlsr.list_chips()``, e.g. ``"nw45_final_fast"``) or a hardware preset's name
+  (``vlsr.list_presets()``, e.g. ``"nvidia_b200"``);
+* a chip spec file or mapping (``chip:`` + ``base:`` keys, the one-page format of :mod:`vlsr.chipspec`);
 * a design file (a YAML with a ``hardware:`` block, e.g. ``examples/process_packs/final_45nm.yaml``); its workload is
   replaced by ``model``, ``batch``, ``context`` and ``phase``;
-* a hardware file or mapping (the ``hardware:`` block alone), or a preset name (``vlsr.list_presets()``).
+* a hardware file or mapping (the ``hardware:`` block alone).
 
-``process=`` selects a process pack (``"freepdk45"``, ``"asap7"``, or a pack YAML path) for chips built from our
-circuits. The result is a :class:`Card` with the fields the command-line design card prints for one point
-(``tokens_per_s``, ``energy_j_per_token``, ``energy_split``, ``limits``, ``source``), plus the full simulator result
-in ``card.result``.
+The ``examples/...`` and ``data/...`` paths of a source checkout work from any directory. A file or folder under the
+working directory wins over a bundled name.
+
+The result is a :class:`Card` with the fields the command-line design card prints for one point (``tokens_per_s``,
+``energy_j_per_token``, ``energy_split``, ``limits``, ``source``), plus the full simulator result in ``card.result``.
+A design the simulator refuses at this point (the model does not fit, a limit is exceeded, a needed number is not
+published) is an answer: ``card.feasible`` is False and ``card.infeasible`` says why. An argument that is wrong in
+itself raises ``ValueError``, or ``FileNotFoundError`` for a file or Hub model that does not exist. Nothing is written
+to the working directory.
 """
 from __future__ import annotations
 
 import copy
+import operator
 import os
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Tuple, Union
+
+__all__ = ["Card", "list_chips", "list_models", "list_presets", "run"]
 
 # The energy groups of the design card (vlsr.firstanswer.GROUPS), first matching prefix wins.
 GROUPS = (("compute", ("compute",)), ("on-die SRAM", ("memory:sram", "memory:local", "memory:sram_local")),
           ("HBM devices", ("memory:hbm",)), ("memory controllers", ("memory_controller",)),
           ("links and buses", ("link",)), ("clock (always on)", ("clock",)),
           ("static (leakage, standby)", ("static",)))
+UNVERIFIED = "unverified: "        # how the reason of a point starts when a limit could not be checked
 
 
 @dataclass
 class Card:
-    """One design point: what ``vlsr design`` and the design card print, as Python values."""
+    """One design point: what ``vlsr design`` and the design card print, as Python values.
+
+    ``feasible`` is True only for a point the simulator fully checked. Otherwise ``infeasible`` holds the reason, which
+    starts with ``unverified:`` when no limit was exceeded but one could not be checked."""
 
     chip: str
     model: str
@@ -55,7 +70,8 @@ class Card:
         return [{k: v for k, v in self.to_dict().items() if k not in ("chip", "model", "result")}]
 
     def to_dict(self, result: bool = False) -> Dict[str, Any]:
-        d = asdict(self)
+        """The card as plain values that ``json.dumps`` takes; ``result=True`` adds the full simulator result."""
+        d = asdict(self if result else replace(self, result={}))
         if not result:
             d.pop("result")
         return d
@@ -64,7 +80,8 @@ class Card:
         head = f"{self.chip} running {Path(self.model).parent.name if self.model.endswith('config.json') else self.model}"
         head += f", {self.phase}, batch {self.batch}, context {self.context}"
         if not self.feasible:
-            return f"{head}\n  infeasible: {self.infeasible}"
+            reason = str(self.infeasible)
+            return f"{head}\n  {reason if reason.startswith(UNVERIFIED) else f'infeasible: {reason}'}"
         def num(value, fmt, unit):
             return f"{value:{fmt}} {unit}" if value is not None else f"(no {unit})"
 
@@ -117,76 +134,214 @@ def _read(chip) -> Tuple[Optional[dict], Optional[Path]]:
 
 
 def preset_names() -> List[str]:
-    """Hardware presets a chip may name (``hardware: {extends: <name>}``)."""
+    """The hardware presets, real chips included: what ``chip`` and ``hardware: {extends: <name>}`` may name."""
     root = Path(__file__).resolve().parent / "presets" / "hw"
     return sorted({p.stem for p in root.rglob("*.yaml")})
+
+
+list_presets = preset_names
+
+
+def list_models() -> List[str]:
+    """The ids of the models that ship with VLSR and need no network (``data/models``)."""
+    from vlsr import bundled
+
+    return sorted(bundled.models())
+
+
+def list_chips() -> List[str]:
+    """The names of the chip specs that ship with VLSR (``examples/chips``)."""
+    from vlsr.cli_input import chip_specs
+
+    return sorted(chip_specs())
 
 
 def _is_chip_spec(d: Mapping) -> bool:
     return "chip" in d and "base" in d
 
 
-def run(model: str, chip: Union[str, Path, Mapping[str, Any]], *, batch: int = 1, context: int = 4096,
-        phase: str = "decode", process: Optional[str] = None, offline: Optional[bool] = None,
-        detail: bool = False, precision: Optional[Mapping[str, str]] = None) -> Card:
-    """Evaluate ``model`` on ``chip`` at one (batch, context) point with the full simulator and return its card.
-    ``precision`` is merged into the workload's formats (``{"activations": "nvfp4"}``; not for chip specs)."""
-    if type(batch) is not int or batch < 1 or type(context) is not int or context < 1:
+def _count(value: Any) -> int:
+    """A positive whole number, numpy's integers included."""
+    try:
+        number = 0 if isinstance(value, bool) else operator.index(value)
+    except TypeError:
+        number = 0
+    if number < 1:
         raise ValueError("batch and context must be positive integers")
-    if phase not in ("decode", "prefill"):
-        raise ValueError("phase must be 'decode' or 'prefill'")
-    if offline or (offline is None and Path(str(model)).expanduser().is_file()):
-        os.environ.setdefault("HF_HUB_OFFLINE", "1")
-    local = Path(str(model)).expanduser()
-    if str(model).endswith((".json", ".yaml", ".yml")) and not local.is_file():
-        raise FileNotFoundError(f"model {model}: no such file")
-    model_ref = str(local.resolve()) if local.exists() else str(model)
-    data, base_dir = _read(chip)
+    return number
 
-    if data is not None and _is_chip_spec(data):
-        if precision:
-            raise ValueError("precision: chip specs carry their own formats; give a design or hardware YAML, or a preset")
-        return _run_chip_spec(model_ref, chip, data, batch, context, phase, process)
 
-    if data is None:
-        if isinstance(chip, str) and chip in preset_names():
-            data, name = {"hardware": {"extends": chip}}, chip
-        else:
-            raise ValueError(f"chip {chip!r}: give a chip spec, a design or hardware YAML, a mapping, or a preset "
-                             f"name ({', '.join(preset_names())})")
-    if "hardware" not in data:
-        data = {"hardware": data}
-    config = copy.deepcopy(data)
-    if process is not None:
-        # The pack and the compute dies' node move together (a die's node selects its routed compute and wires).
-        from vlsr.techpack import load_techpack
+def _model_ref(model: Any) -> str:
+    """The model as the evaluator takes it: a resolved local path, or a Hugging Face reference."""
+    from vlsr import bundled, cli_input
+    from workloads.hub import looks_like_url, parse_hub_reference
 
-        pack = load_techpack(process)
-        config["hardware"]["process"] = process
-        for die in config["hardware"].get("dies") or ():
+    if not isinstance(model, (str, os.PathLike)):
+        raise ValueError(f"model: give a bundled model id, a Hugging Face id or a config.json path, got "
+                         f"{type(model).__name__}")
+    ref = os.fspath(model)
+    if not isinstance(ref, str) or not ref.strip():
+        raise ValueError("the model is empty: give a bundled model id, a Hugging Face id or a config.json path")
+    if looks_like_url(ref):
+        return str(parse_hub_reference(ref))
+    if not isinstance(model, os.PathLike):
+        ref = bundled.model(ref)
+    local = Path(ref).expanduser()
+    if local.exists():
+        if local.is_dir() and not (local / "config.json").is_file():
+            raise FileNotFoundError(f"model {ref}: the directory has no config.json")
+        cli_input.check_model(str(local))
+        return str(local.resolve())
+    if isinstance(model, os.PathLike) or local.is_absolute() or ref.startswith(("~", ".")) \
+            or ref.lower().endswith(cli_input.YAML_SUFFIXES):
+        raise FileNotFoundError(f"model {ref}: no such file"
+                                + cli_input.did_you_mean(cli_input.similar_models(ref)))
+    return str(parse_hub_reference(ref)) if "@" in ref else cli_input.check_model(ref)
+
+
+def _chip_ref(chip: Any) -> Tuple[Any, Optional[dict], Optional[Path]]:
+    """(chip, its declaration, the folder its relative paths start from)."""
+    from vlsr import bundled, cli_input
+
+    if isinstance(chip, Mapping):
+        return chip, dict(chip), None
+    names = "give a chip spec, a design or hardware YAML, a mapping, or a preset name"
+    if not isinstance(chip, (str, os.PathLike)) or not isinstance(os.fspath(chip), str) or not os.fspath(chip).strip():
+        raise ValueError(f"chip {chip!r}: {names}")
+    ref = bundled.chip(os.fspath(chip))
+    data, base_dir = _read(ref)
+    if data is not None:
+        return ref, data, base_dir
+    if ref in preset_names():
+        return ref, {"hardware": {"extends": ref}}, None
+    path = Path(ref).expanduser()
+    near = cli_input.did_you_mean(cli_input.similar_chips(ref))
+    if ref.lower().endswith(cli_input.YAML_SUFFIXES) and not path.exists():
+        raise FileNotFoundError(f"chip {ref}: no such file{near}")
+    if path.exists():
+        raise ValueError(f"chip {ref}: expected a .yaml, .yml or .json file")
+    raise ValueError(f"chip {ref!r}: {names} ({', '.join(preset_names())}){near}")
+
+
+def _apply_process(hardware: dict, process: Any, root: Path) -> None:
+    """Select a process pack and move the compute dies to its node: a die's node selects its routed compute and wires,
+    so the pack alone would put its label on the old node's numbers."""
+    from vlsr.design import _hardware
+    from vlsr.techpack import DEFAULT, load_techpack
+
+    pack = load_techpack(process)
+    resolved = _hardware(hardware, root)            # the dies may come from the preset this hardware extends
+    if resolved.get("format") != "vlsr.fabric/1":
+        if pack.name == DEFAULT:
+            return
+        raise ValueError(f"process {str(process)!r}: {resolved.get('name') or 'this hardware'} states its own figures; "
+                         "a process pack applies to chips built from VLSR's circuits (vlsr.fabric/1 hardware)")
+    hardware["process"] = os.fspath(process)
+    if dies := copy.deepcopy(resolved.get("dies")):
+        for die in dies:
             if isinstance(die, dict) and die.get("role", "logic") == "logic" and "node" in die:
                 die["node"] = pack.node
-    name = str(config["hardware"].get("name") or (Path(str(chip)).stem if not isinstance(chip, Mapping) else "chip"))
-    workload = dict(config.get("workload") or {})
-    workload.update(model=model_ref, phase=phase, batch=batch, context=context)
+        hardware["dies"] = dies
+
+
+def _check_declaration(config: Mapping[str, Any], root: Path) -> None:
+    """Raise when a refused configuration is wrong in itself (a chip that names no hardware, an unknown format), rather
+    than a design that cannot run this point."""
+    from vlsr.design import _hardware, _scenario
+
+    if not _hardware(config["hardware"], root).get("name"):
+        raise ValueError("chip: the hardware has no name; name it, or extend a preset (extends: <preset name>)")
+    _scenario(config["workload"])
+
+
+def run(model: Union[str, os.PathLike], chip: Union[str, os.PathLike, Mapping[str, Any]], *, batch: int = 1,
+        context: int = 4096, phase: str = "decode", process: Union[str, os.PathLike, None] = None,
+        offline: Optional[bool] = None, detail: bool = False,
+        precision: Optional[Mapping[str, str]] = None) -> Card:
+    """Evaluate ``model`` on ``chip`` at one (batch, context) point with the full simulator and return its card.
+
+    ``batch`` is the number of sequences and ``context`` their length in tokens. ``phase`` is ``"decode"`` (one token
+    per sequence) or ``"prefill"`` (the whole prompt).
+
+    ``process`` selects a process pack (``vlsr.pack_names()`` or a pack YAML path) and moves the compute dies to its
+    node, for chips built from VLSR's circuits. A chip spec states its own node, so it takes only packs of that node.
+
+    ``offline=True`` reads Hugging Face models only from the local cache, as ``HF_HUB_OFFLINE=1`` does, for this call
+    (the default for a local or bundled model).
+
+    ``precision`` is merged into the workload's formats (``{"activations": "nvfp4"}``; not for chip specs). ``detail``
+    adds the per-operation tables to ``card.result``.
+
+    Raises ``ValueError`` for an argument that is wrong in itself and ``FileNotFoundError`` for a missing file or Hub
+    model. A design that cannot run the point is returned as a card with ``feasible`` False."""
+    batch, context = _count(batch), _count(context)
+    if phase not in ("decode", "prefill"):
+        raise ValueError("phase must be 'decode' or 'prefill'")
+    if precision is not None and not isinstance(precision, Mapping):
+        raise ValueError('precision must map a tensor class to a format, such as {"activations": "nvfp4"}')
+    if process is not None and not isinstance(process, (str, os.PathLike)):
+        raise ValueError(f"process: give a pack name or a pack YAML path, got {type(process).__name__}")
+    from workloads.hf import offline_scope
+
+    chip, data, base_dir = _chip_ref(chip)
+    model_ref = _model_ref(model)
+    with offline_scope(Path(model_ref).exists() if offline is None else offline):
+        if _is_chip_spec(data):
+            if precision:
+                raise ValueError("precision: chip specs carry their own formats; give a design or hardware YAML, or a "
+                                 "preset")
+            return _run_chip_spec(model_ref, chip, data, batch, context, phase, process)
+        return _run_design(model_ref, chip, data, base_dir or Path.cwd(), batch, context, phase, process, detail,
+                           precision)
+
+
+def _run_design(model, chip, data, root, batch, context, phase, process, detail, precision) -> Card:
+    config = copy.deepcopy(data if "hardware" in data else {"hardware": data})
+    hardware = config["hardware"]
+    if isinstance(hardware, str):                   # a design may name its hardware
+        hardware = config["hardware"] = {"extends": hardware}
+    if not isinstance(hardware, dict) or not hardware:
+        raise ValueError("chip: hardware must be a preset name or a mapping with a name and compute, or one that "
+                         "extends a preset (extends: <preset name>)")
+    if process is not None:
+        _apply_process(hardware, process, root)
+    name = str(hardware.get("name") or (Path(str(chip)).stem if not isinstance(chip, Mapping) else "chip"))
+    workload = config.get("workload") or {}
+    if not isinstance(workload, Mapping):
+        raise ValueError("chip: the design's workload must be a mapping")
+    workload = {**workload, "model": model, "phase": phase, "batch": batch, "context": context}
     if precision:
-        workload["precision"] = {**(workload.get("precision") or {}), **dict(precision)}
+        workload["precision"] = {**(workload.get("precision") or {}), **precision}
     config["workload"] = workload
     from vlsr.design import evaluate_config
     from vlsr.mappers.base import EvaluationError
 
     try:
-        result = evaluate_config(config, detail=detail, config_dir=base_dir or Path.cwd())
-    except (EvaluationError, ValueError) as error:     # a refused or infeasible design is an answer, not a crash
-        return Card(chip=name, model=model_ref, batch=batch, context=context, phase=phase, feasible=False,
+        result = evaluate_config(config, detail=detail, config_dir=root)
+    except ValueError as error:     # a refused or infeasible design is an answer, not a crash
+        if not isinstance(error, EvaluationError):
+            _check_declaration(config, root)
+        return Card(chip=name, model=model, batch=batch, context=context, phase=phase, feasible=False,
                     infeasible=f"{type(error).__name__}: {error}")
-    return _card(name, model_ref, batch, context, phase, result)
+    return _card(name, model, batch, context, phase, result)
+
+
+def _why_not(res: Mapping[str, Any]) -> str:
+    """The reason of a point whose result is not feasible: the limits it exceeds, else the checks that are missing."""
+    if reasons := res.get("infeasibility_reasons"):
+        return "; ".join(map(str, reasons))
+    if res.get("feasible") is not None:
+        return "infeasible"
+    missing = [*(res.get("unverified_reasons") or ()), *((res.get("board_power_constraint") or {}).get("missing") or ())]
+    thermal = res.get("thermal_detail") or {}
+    if thermal.get("status") == "unchecked" and thermal.get("reason"):
+        missing.append(thermal["reason"])
+    return UNVERIFIED + ("; ".join(dict.fromkeys(map(str, missing))) or "a limit could not be checked")
 
 
 def _card(name, model, batch, context, phase, result) -> Card:
     res = result.get("results", result)
     feasible = bool(res.get("feasible", True))
-    reasons = res.get("infeasibility_reasons")
     times = res.get("time_by_component") or {}
     # energy_by_component is one mapped chip's step: times the mapped chips, over the step's tokens, J/token.
     tokens = step_tokens(res, batch, context, phase) / int(res.get("chips") or 1)
@@ -198,21 +353,27 @@ def _card(name, model, batch, context, phase, result) -> Card:
                 power_w=tps * jpt if tps and jpt else None,
                 energy_split=energy_groups(res.get("energy_by_component") or {}, tokens),
                 limits=sorted(times.items(), key=lambda kv: -kv[1]),
-                infeasible=None if feasible else "; ".join(map(str, reasons or ())) or "infeasible",
+                infeasible=None if feasible else _why_not(res),
                 process=result.get("techpack"), notes=[str(d) for d in result.get("diagnostics") or ()
                                                        if "AccelForge" in str(d)], result=result)
 
 
 def _run_chip_spec(model, chip, data, batch, context, phase, process) -> Card:
-    try:
-        from vlsr.chipspec import compile_chip
-    except ImportError as error:
-        raise ValueError("chip specs (chip: + base:) need vlsr.chipspec; give a design YAML instead") from error
     from vlsr import techpack
+    from vlsr.chipspec import compile_chip
 
+    if process is not None and techpack.load_techpack(process).node != techpack.load_techpack().node:
+        # The pack swaps data files; the dies would stay at the spec's node, under the pack's label.
+        raise ValueError(f"process {str(process)!r}: a chip spec states its own node (process: {{node: 7}}); a pack of "
+                         "another node needs a design YAML, such as examples/process_packs/final_7nm.yaml")
     compiled = compile_chip(chip if not isinstance(chip, Mapping) else dict(data))
+    config = model
+    if not Path(model).exists():                    # chip specs read a local config: the Hub's, from the cache
+        from workloads.hf import fetch_hub_config
+
+        config = str(fetch_hub_config(model).config)
     with techpack.use(process):
-        row = compiled.evaluate(model, batch, context, phase=phase)
+        row = compiled.evaluate(config, batch, context, phase=phase)
     feasible = bool(row.get("feasible"))
     # Per token and with the step's static and clock energy. The by_op aggregates are no substitute: no operation owns
     # the static energy, so a split built from them reads as a chip that draws nothing while it waits.
@@ -222,5 +383,5 @@ def _run_chip_spec(model, chip, data, batch, context, phase, process) -> Card:
                 tokens_per_s=tps, energy_j_per_token=jpt, step_time_s=row.get("step_time_s"),
                 power_w=tps * jpt if tps and jpt else None,
                 energy_split=energy_groups(comp, 1) if jpt else [], limits=sorted((row.get("bound_s") or {}).items(), key=lambda kv: -kv[1]),
-                infeasible=None if feasible else str(row.get("error")),
+                infeasible=None if feasible else str(row.get("error") or "infeasible"),
                 process=techpack.load_techpack(process).summary() if process else None, result=row)

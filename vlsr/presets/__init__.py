@@ -13,6 +13,7 @@ HW_DIR = Path(__file__).resolve().parent / "hw"
 
 
 def list_presets() -> List[str]:
+    """The designs and reference chips in ``presets/hw``; ``vlsr.list_presets()`` adds the real chips of ``hw/real``."""
     return sorted(p.stem for p in HW_DIR.glob("*.yaml"))
 
 
@@ -34,6 +35,17 @@ def resolve_hardware_path(ref: Union[str, Path]) -> Path:
 
 
 def load_preset(name: str):
+    """The compiled :class:`vlsr.HardwareSpec` of a preset (``vlsr.list_presets()``)."""
     from vlsr.spec import load_hardware
 
-    return load_hardware(preset_path(name))
+    real = HW_DIR / "real" / f"{name}.yaml"
+    if real.is_file():
+        return load_hardware(real)
+    try:
+        return load_hardware(preset_path(name))
+    except FileNotFoundError:
+        if (HW_DIR / f"{name}.yaml").is_file():     # a file the preset itself names
+            raise
+        from vlsr.api import preset_names
+
+        raise FileNotFoundError(f"no hardware preset {name!r}; available: {', '.join(preset_names())}") from None

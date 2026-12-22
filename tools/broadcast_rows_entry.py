@@ -1,5 +1,5 @@
 """Add a row count to the broadcast weight-load entry of vlsr/chipspec/data/ch4_hand_022.json with the
-method that produced the 4- and 16-row entries (~/vlsr-report/chapters/scripts/ch4_hand_022.py section 5):
+method that produced the 4- and 16-row entries:
 area per array = per-PE write muxes (4,096 x 8 int8 + 2,048 x 16 bf16 NanGate45 MUX2_X1, 1.862 um2) + n rows x
 (64 x 8 + 32 x 16) port drivers x 0.8 um2; wire and write energy per weight do not depend on n in that method
 (mean broadcast drop H/2 on the 0.157 fF/um semi-global layer). The 4/16 values are recomputed and must match the

@@ -197,7 +197,8 @@ def load_spec(path_or_dict) -> dict:
 
 
 def spec_hash(spec: Mapping[str, Any]) -> str:
-    """Stable hash of everything that changes the simulated hardware (the base file's bytes included)."""
+    """Stable hash of everything that changes the simulated hardware (the base file's bytes included). The release number
+    is not part of it: anchors carry their own format version (firstanswer.anchor_key)."""
     s = {k: v for k, v in spec.items() if k not in ("_source", "notes")}
     # The contraction mapper is not hardware: anchors carry it in their own key (firstanswer.anchor_key).
     if isinstance(s.get("options"), Mapping) and "mapper" in s["options"]:
@@ -206,8 +207,6 @@ def spec_hash(spec: Mapping[str, Any]) -> str:
             s.pop("options")
     base = _base_path(spec)
     blob = json.dumps(s, sort_keys=True, default=str) + (base.read_text() if base and base.exists() else "")
-    import vlsr
-    blob += getattr(vlsr, "__version__", "")
     return hashlib.sha256(blob.encode()).hexdigest()[:16]
 
 

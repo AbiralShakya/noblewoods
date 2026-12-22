@@ -21,7 +21,7 @@ from vlsr import numerics_rules as R
 
 # ---------------------------------------------------------------- measured evidence (B300 run, Dec 2026)
 EVIDENCE = {
-    'file': 'vlsr-report/data/qwen4_fwd/numerics.json',
+    'file': 'qwen4_fwd/numerics.json (B300 run record, not distributed)',
     'model': 'Qwen4-35B-A3B, WikiText-2 prefill 4,096 tokens, 32 decode steps, B300',
     'variants': {   # variant: (formats covered, prefill ppl, decode KL to bf16 reference, top-1 agreement)
         'ref': ({'weights': 'bf16', 'activations': 'bf16'}, 14.2341, 0.0, 1.0),
