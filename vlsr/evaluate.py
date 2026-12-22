@@ -131,7 +131,8 @@ from vlsr.mappers import (MATRIX_KINDS, VECTOR_KINDS, CapacityError, EvaluationE
                                 level_bandwidth, level_by_name as _level, level_capacity, macs_of, make_mapper,
                                 register_mapper, transfer_times as _transfer_times)
 from vlsr.spec import ComputeUnit, HardwareSpec, LinkModel, MemoryLevel, parse_bandwidth, parse_bytes
-from vlsr.backends import DiePowerSource, SLOTS, VectorCost, describe as _describe, physical_thermal, resolve_backends
+from vlsr.backends import (DiePowerSource, SLOTS, VectorCost, declares_hotspot, describe as _describe, physical_thermal,
+                           resolve_backends)
 from vlsr.backends.builtin import (
     PACKAGE_STATIC, Fields, Roofline, alpha_beta, default_dims, ring_sent_bytes,  # noqa: F401
 )
@@ -7692,7 +7693,7 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
         if not thermal_checked:
             excludes.append(f"thermal limit ({th_reason})")
             warnings.append(f"thermal unchecked: {th_reason}")
-            if "thermal" in skip_terms and physical_thermal(hw):
+            if "thermal" in skip_terms and declares_hotspot(hw):
                 from vlsr.thermal_characterization import logic_energy_status
 
                 thermal_detail = {"model": "hotspot", "status": "counterfactual: thermal excluded",

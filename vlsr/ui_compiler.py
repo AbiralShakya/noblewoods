@@ -11,16 +11,18 @@ a language model proposes the patch instead and the same validation runs on it; 
 from __future__ import annotations
 
 import copy
+import functools
 import json
 import os
 import re
 from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 from vlsr.model_import import bundled_model, find_reference, imported_models
+from vlsr.spec import load_yaml, parse_bytes
 from vlsr.ui_engine import (CONTEXTS, FORMAT_ALIASES, FORMAT_LABELS, KNOB_LABELS, LOGIC_OPTIONS, MODELS,
                             POWERS_OF_TWO, PRECISION_ROLES, diff_lines, flatten, get_path, is_chip, matrix_formats,
                             _drop_prefetch, _memory_levels, hardware_presets, model_list, preset_ids, resolve,
-                            retarget_prefetch, set_path, with_value)
+                            retarget_prefetch, set_path, with_value, _PRESETS_ROOT)
 from workloads.hub import HubReferenceError, parse_hub_reference
 
 DEFAULT_CONFIG: Dict[str, Any] = {
@@ -49,10 +51,10 @@ HARDWARE_PATTERNS: Tuple[Tuple[str, str, str], ...] = (
     (r"in[- ]package hbm\d?e?|\bhbm\d?e? in[- ]package\b", "fabric_hbm_in_package", "In-package HBM"),
     (r"speculative(?!\s*(?:expert|gather|prefetch))", "fabric_speculative", "Speculative-decode fabric"),
     (r"\bedge\b", "fabric_edge", "Edge fabric"),
-    (r"\ba100\b", "nvidia_a100_sxm4_80gb", "NVIDIA A100"),
-    (r"\bh100\b", "nvidia_h100_sxm", "NVIDIA H100"),
-    (r"\bb200\b", "nvidia_b200", "NVIDIA B200"),
-    (r"\bmi300x?\b", "amd_mi300x", "AMD MI300X"),
+    (r"\ba100s?\b", "nvidia_a100_sxm4_80gb", "NVIDIA A100"),
+    (r"\bh100s?\b", "nvidia_h100_sxm", "NVIDIA H100"),
+    (r"\bb200s?\b", "nvidia_b200", "NVIDIA B200"),
+    (r"\bmi300x?s?\b", "amd_mi300x", "AMD MI300X"),
     (r"tpu ?v5e", "google_tpu_v5e", "TPU v5e"),
     (r"tpu ?v5p", "google_tpu_v5p", "TPU v5p"),
     (r"tpu ?v6e|trillium", "google_tpu_v6e", "TPU v6e"),
@@ -79,7 +81,23 @@ _ATTACHED_CHARS = 40        # how far from a chip's name its memory is still des
 UNBUNDLED_CHIPS = re.compile(
     r"\b(?:g[bh][23]00|h[28]00|h20|b[13]00|a800|a[34]0|a10g?|l40s?|[vp]100|mi(?:2\d\d|3[2-9]\d|4\d\d)x?|mi300[ac]|"
     r"tpu ?v(?:[1237]\w?|8\w?)|ironwood|inferentia ?\d?|"
-    rf"trainium ?[13]\b{_NOT_A_COUNT}|gaudi ?[12]\b{_NOT_A_COUNT}|(?:cerebras )?(?:wse|cs)-?[12])\b", re.I)
+    rf"trainium ?[13]\b{_NOT_A_COUNT}|gaudi ?[12]\b{_NOT_A_COUNT}|(?:cerebras )?(?:wse|cs)-?[12]|nvl ?\d+)s?\b", re.I)
+_ARTICLE = r"(?:the\s+|an?\s+|our\s+|my\s+|its\s+)?"
+_REPLACES = re.compile(rf"\b(?:from|replace|swap(?:\s+out)?|switch|change)\s+{_ARTICLE}$")
+_BECOMES = re.compile(rf"\s*(?:to|with|for|by|->|→)\s*{_ARTICLE}")
+_NOT_THIS = re.compile(rf"(?:\binstead of|\brather than|\bin place of|\bnot|n['’]t (?:use|do|run|want)|\bno|\bwithout)\s+{_ARTICLE}$")
+
+
+def live_mentions(text: str, mentions: List[Tuple]) -> List[Tuple]:
+    """The ``(start, end, ...)`` mentions a prompt asks for, in order: "from A to B" and "B instead of A" ask for B."""
+    mentions = sorted(mentions, key=lambda m: m[:2])
+    dropped = {m[:2] for m in mentions if _NOT_THIS.search(text[max(0, m[0] - 40):m[0]])}
+    for a, b in zip(mentions, mentions[1:]):
+        if _REPLACES.search(text[max(0, a[0] - 40):a[0]]) and _BECOMES.fullmatch(text[a[1]:b[0]]):
+            dropped.add(a[:2])
+    return [m for m in mentions if m[:2] not in dropped]
+
+
 DEFAULT_ALTERNATIVES = {
     "fabric_hbm": ["fabric_direct_dram", "fabric_sram_mesh"],
     "fabric_direct_dram": ["fabric_hbm", "fabric_sram_mesh"],
@@ -109,6 +127,10 @@ _FAMILY = (r"(?<![\w.])(?:qwen|llama|mixtral|mistral|smollm|inkling|deepseek|gem
            r"(?:[\s_-]*[krv]?\d(?:\.\d+)?(?![\w]|\.\d))?(?:[\s_-]*(?:\d+x\d+b|\d+(?:\.\d+)?b|\d{3}m)(?!\w))?"
            r"(?:[\s_-]*a\d+b(?!\w))?(?![a-z])")
 _SIZE = r"(?<![\w.])\d+(?:\.\d+)?b(?!\w)"
+
+
+# A variant is part of a model's name: "deepseek v4.1 pro" is not DeepSeek-V4.1-Flash.
+_VARIANT = re.compile(r"[\s_-]*(?:pro|flash(?!\s*memory)|mini|ultra|lite|nano|turbo|air|coder|spark)(?![\w])", re.I)
 
 
 def _alias_pattern(alias: str) -> str:
@@ -144,11 +166,42 @@ def find_model(text: str) -> Tuple[Optional[str], Optional[str], List[Tuple[int,
         if size:
             return None, f"{text[start:end].strip()} {size.group()}", [(start, end), size.span()]
         best = max(cover, key=lambda h: h[1] - h[0])
+        if variant := _VARIANT.match(text, best[1]):
+            return None, text[best[0]:variant.end()].strip(), [(best[0], variant.end())]
         return best[2], None, [best[:2]]
     if not hits:
         return None, None, []
     best = min(hits, key=lambda h: (h[0], h[0] - h[1]))
     return best[2], None, [best[:2]]
+
+
+MAX_MODELS = 4              # models read from one prompt
+_NAMES_A_MODEL = re.compile(_FAMILY + r"|glimmer", re.I)
+_OTHER_SIZE = re.compile(r"\s*(?:vs\.?|versus|against|or|and|to|with|,|/)\s*", re.I)
+
+
+def find_models(text: str) -> List[Tuple[int, int, Optional[str], Optional[str]]]:
+    """Every model a question names, in order, as (start, end, bundled id, name when it is not bundled).
+
+    The first is ``find_model``'s. A later word counts only when it names a family ("vs qwen4"), or a size right after
+    another model ("llama 8b vs 70b"): "mixtral moe" is one model.
+    """
+    found: List[Tuple[int, int, Optional[str], Optional[str]]] = []
+    rest, one_reference = text, find_reference(text) is not None
+    while len(found) < MAX_MODELS:
+        model, unknown, spans = find_model(rest)
+        if not spans:
+            break
+        start, end = spans[0]
+        after = max((f[1] for f in found if f[1] <= start), default=None)
+        if not found or _NAMES_A_MODEL.match(text, start) or (
+                after is not None and _OTHER_SIZE.fullmatch(text[after:start])):
+            found.append((start, end, model, unknown))
+        for a, b in spans:
+            rest = rest[:a] + "#" * (b - a) + rest[b:]
+        if one_reference:
+            break
+    return sorted(found, key=lambda f: f[:2])
 
 
 def unbundled_reason(name: str) -> str:
@@ -161,10 +214,11 @@ def unbundled_reason(name: str) -> str:
 
 
 _NUMBER = r"(\d+(?:,\d{3})*(?:\.\d+)?)(k|m)?"
+MAX_RANKS = 1024            # a rack is 72; a preset that installs fewer says so when it is evaluated
 _SETTINGS = {
     "workload.batch": (r"batch(?:\s*size)?|bs", 1024),
     "workload.context": (r"context(?:\s*(?:length|window))?|ctx|seq(?:uence)?\s*len(?:gth)?", 1048576),
-    "workload.parallelism.tp": (r"tp|tensor[- ]parallel(?:ism)?", 64),
+    "workload.parallelism.tp": (r"tp|tensor[- ]parallel(?:ism)?", MAX_RANKS),
     "workload.parallelism.pp": (r"pp|pipeline[- ]parallel(?:ism)?|pipeline stages?", 64),
 }
 
@@ -177,7 +231,7 @@ def find_settings(text: str) -> Tuple[Dict[str, Tuple[int, Tuple[int, int]]], Li
     """
     names = "|".join(name for name, _ in _SETTINGS.values())
     before = rf"(?<![\w.-]){_NUMBER}[\s-]*(?:tokens?\s*(?:of\s*)?)?(?:%s)\b"
-    after = rf"\b(?:%s)\s*(?:of|=|:|is|to)?\s*{_NUMBER}(?![\w.]|,\d|\s*(?:to|-|–|through|\.\.)\s*\d)"
+    after = rf"\b(?:%s)\s*(?:of|=|:|is|at|(?:back |up |down )?to)?\s*{_NUMBER}(?![\w.]|,\d|\s*(?:to|-|–|through|\.\.)\s*\d)"
     first = re.search(rf"\b(?:{names})\b|(?P<number>{before % names})", text, re.I)
     orders = [before, after] if first and first.group("number") else [after, before]
     found: Dict[str, Tuple[int, Tuple[int, int]]] = {}
@@ -213,6 +267,31 @@ UNMODELED = (
     (r"training|backward|fine[- ]?tun", "Training", "The workbench evaluates inference (prefill/decode) points."),
 )
 
+# "double the batch", "2x the context", "half the chips": a change to the design in hand.
+_FACTORS = {"doubl": 2, "twice": 2, "tripl": 3, "quadrupl": 4, "hal": 0.5}
+_FACTOR = (r"(?P<factor>\b(?:doubl(?:e|es|ed|ing)|twice|tripl(?:e|es|ed|ing)|quadrupl(?:e|es|ed|ing)|halv(?:e|es|ed|ing)|half)\b"
+           r"|(?<![\w.])\d{1,4}(?:\.\d{1,3})?\s?[x×](?=\s+(?:the|our|my|its|as|more)\b|\s+(?:batch|context|sram)))")
+_OF = r"(?:\s+as\s+(?:many|much)|\s+more)?\s+(?:(?:the|our|my|its)\s+)?(?:(?:number|amount|size)\s+of\s+)?"
+_CHIPS = r"chips?|devices?|gpus?|accelerators?|ranks?"
+_SCALED = (("workload.batch", r"batch(?:\s*size)?|bs"),
+           ("workload.context", r"context(?:\s*(?:length|window))?|ctx|seq(?:uence)?\s*len(?:gth)?"),
+           ("chips", rf"(?:{_CHIPS})(?:\s*count)?"),
+           ("workload.parallelism.tp", _SETTINGS["workload.parallelism.tp"][0]),
+           ("workload.parallelism.pp", _SETTINGS["workload.parallelism.pp"][0]))
+_ON_DIE = r"(?:on[- ](?:chip|die)\s+|shared\s+)?"
+_NOT_CAPACITY = r"(?!\s*(?:bandwidth|speed|latency|ports?|banks?|energy|staging)\b)"
+_SRAM_SCALED = re.compile(rf"{_FACTOR}{_OF}{_ON_DIE}(?P<memory>sram)\b{_NOT_CAPACITY}(?:\s*(?:capacity|size))?", re.I)
+_SRAM_SIZE = re.compile(
+    rf"(?<![\w.])(?P<size>\d{{1,6}}(?:\.\d{{1,3}})?)\s?(?P<unit>[kmg]i?b)\s+(?:of\s+)?{_ON_DIE}(?P<memory>sram)\b{_NOT_CAPACITY}"
+    r"|\b(?P<memory2>sram)\b(?:\s*(?:capacity|size))?\s*(?:of|=|:|is|at|(?:up |down )?to)?\s*"
+    r"(?P<size2>\d{1,6}(?:\.\d{1,3})?)\s?(?P<unit2>[kmg]i?b)\b(?!/)", re.I)
+# "double the HBM bandwidth", "more SRAM": the memory in hand, not a design built around that memory.
+_MEMORY_CHANGE = re.compile(
+    rf"(?:{_FACTOR}|\b(?:more|less|fewer|bigger|larger|smaller|increase|reduce|grow|shrink|expand|lower|raise|cut)\b){_OF}"
+    rf"{_ON_DIE}(?P<memory>sram|hbm\d?e?|lpddr\d?x?|dram)\b(?:\s*(?:capacity|size|bandwidth|speed|latency|stacks?|ports?|banks?))?"
+    r"(?!\s*(?:chips?|designs?|fabrics?|mesh)\b)", re.I)
+_RESIZE_WORD = re.compile(rf"{_FACTOR}(?![- ](?:buffer|bond))", re.I)
+
 # Numbers that belong to model names, not to settings.
 _MODEL_NUMBER = re.compile(r"qwen\s*-?\s*\d+(\.\d+)?|llama\s*-?\s*\d+(\.\d+)?|\b\d+(\.\d+)?b\b|a3b|v\d+[ep]?|\b\d{3}m\b|"
                            r"\b[a-z]+\d+[a-z]*\b|(?<!\d)\d+\s*nm|hbm\d+e?|gddr\d|lpddr\d|\b\d+[- ]?bit\b|\bfp\d+|\bint\d+|"
@@ -246,12 +325,36 @@ def _range(lo: int, hi: int, base: List[int]) -> List[int]:
     return sorted(set(out if len(out) > 1 else values))
 
 
+_LIST_NUM = r"(?<![\w.])\d{1,9}(?:\.\d{1,3})?[km]?(?![\w.])"
+_SWEEPS = re.compile(r"\b(?:sweep|vary|scan|range|plot|curve|across|over|explore)\b")
+_EDITS = re.compile(r"\b(?:change|raise|increase|bump|grow|extend|lower|reduce|decrease|drop|cut|shrink|move|go|switch|set)\b")
+_COMPARES = re.compile(r"\bvs\b|\bversus\b|\bcompar")
+SRAM_MACRO_BYTES = 4096
+_FORMAT = (r"(?:bf16|bfloat16|fp16|half precision|fp-?8(?:_e4m3)?|int-?8|8[- ]?bit|nvfp4|mxfp4|fp-?4|int-?4|4[- ]?bit)")
+
+
+def _format_name(text: str) -> str:
+    text = re.sub(r"[- ]", "", text.lower())
+    return {"bfloat16": "bf16", "halfprecision": "bf16", "8bit": "int8", "4bit": "int4", **FORMAT_ALIASES}.get(text, text)
+
+
+def _role(word: str) -> str:
+    return {"k": "kv_cache", "w": "weights", "a": "activations", "c": "compute"}[word[0]]
+
+
+def _factor(word: str) -> float:
+    word = word.lower()
+    return next((value for stem, value in _FACTORS.items() if word.startswith(stem)), None) or float(word.rstrip("x× "))
+
+
 class RuleCompiler:
     def __init__(self, prompt: str, base: Mapping[str, Any], has_current: bool):
         self.prompt = re.sub(r"\s+", " ", prompt)      # single spaces keep the optional-space patterns linear
         self.text = self.prompt.lower()
         self.base = copy.deepcopy(dict(base))
-        self.config = copy.deepcopy(dict(base))
+        if isinstance(self.base.get("hardware"), str):          # "hardware: fabric_hbm" names a preset
+            self.base["hardware"] = {"extends": self.base["hardware"]}
+        self.config = copy.deepcopy(self.base)
         self.has_current = has_current
         self.origins: Dict[str, str] = {}
         self.consumed: List[Tuple[int, int]] = []
@@ -259,6 +362,10 @@ class RuleCompiler:
         self.sweep: Optional[Dict[str, Any]] = None
         self.notes: List[str] = []
         self.hardware_hits: List[str] = []
+        self.model_hits: List[str] = []
+        self.phase_hits: List[str] = []
+        self.unlisted = 0
+        self.chips_named: List[Tuple[int, int]] = []
 
     # helpers ---------------------------------------------------------------------------------------------------
     def set(self, path: str, value, origin: str = "explicit"):
@@ -282,6 +389,16 @@ class RuleCompiler:
             self.consumed.append(m.span())
         return m
 
+    def _free(self, span: Tuple[int, int]) -> bool:
+        return not any(a < span[1] and span[0] < b for a, b in self.consumed)
+
+    def _report(self, span: Tuple[int, int], label: str, reason: str) -> None:
+        self.consumed.append(span)
+        if len(self.unmodeled) >= MAX_LEFTOVERS:
+            self.unlisted += 1          # _leftovers counts them
+            return
+        self.unmodeled.append({"text": self.prompt[span[0]:span[1]].strip(), "label": label, "reason": reason})
+
     def _fit_prefetch(self) -> None:
         """Prefetch between memory levels this hardware has, or say that it has none to prefetch from."""
         extends = str(get_path(self.config, "hardware.extends", ""))
@@ -299,6 +416,7 @@ class RuleCompiler:
         self._hardware()
         self._model()
         self._phase()
+        self._scale()
         self._sweep()
         self._numbers()
         self._precision()
@@ -319,21 +437,29 @@ class RuleCompiler:
         for pattern, pid, _ in HARDWARE_PATTERNS:
             named += [(*m.span(), pid) for m in re.finditer(pattern, self.text, re.I)]
         self.consumed += [(start, end) for start, end, _ in named]
+        self.chips_named = [(start, end) for start, end, _ in named]
         self._unbundled_chips()
-        hits = [(start, pid) for start, _, pid in named]
+        hits = list(named)
+        changes = [_SRAM_SCALED, _MEMORY_CHANGE] if self.has_current or named else [_SRAM_SCALED]
+        if self.has_current or named:
+            changes.append(_SRAM_SIZE)
+        edited = [m.span(name) for change in changes for m in change.finditer(self.text)
+                  for name in ("memory", "memory2") if m.groupdict().get(name)]
         for pattern, pid, _ in MEMORY_PATTERNS:
             for m in re.finditer(pattern, self.text, re.I):
+                if any(start <= m.start() < end for start, end in edited):
+                    continue            # "double the SRAM" edits this design
                 self.consumed.append(m.span())
                 if any(start <= m.start() < end for start, end, _ in named):       # "in-package HBM"
                     continue
                 owner = self._described_chip(m, named)
                 if owner is None and pid:
-                    hits.append((m.start(), pid))
+                    hits.append((*m.span(), pid))
                 self._memory_mismatch(m, owner or pid)
         if re.search(r"speculative decod", self.text):
-            hits = [h for h in hits if h[1] != "fabric_speculative"] + [(-1, "fabric_speculative")]
+            hits = [h for h in hits if h[2] != "fabric_speculative"] + [(-1, -1, "fabric_speculative")]
         ordered = []
-        for _, pid in sorted(hits):
+        for *_, pid in live_mentions(self.text, hits):
             if pid not in ordered and pid in preset_ids():
                 ordered.append(pid)
         self.hardware_hits = ordered
@@ -376,45 +502,155 @@ class RuleCompiler:
                 continue
             self.consumed.append(m.span())
             name = self.prompt[m.start():m.end()]
+            if name.lower().startswith("nvl"):
+                self.unmodeled.append({"text": name, "label": "Rack not bundled",
+                                       "reason": f"no bundled preset describes the {name} rack; a chip count sets the ranks, "
+                                                 "and the preset's own links join them"})
+                continue
+            self.chips_named.append(m.span())
             self.unmodeled.append({"text": name, "label": "Chip not bundled",
                                    "reason": f"no bundled preset describes {name}; it was not replaced with another chip. "
                                              "Choose a bundled design, or add its datasheet"})
 
     def _model(self):
-        model, unknown, spans = find_model(self.text)
+        found = find_models(self.text)
+        spans = [f[:2] for f in found]
         self.consumed.extend(spans)
-        if model:
-            self.set("workload.model", model)
-        elif unknown:
-            self.unmodeled.append({"text": unknown, "label": "Model not bundled", "reason": unbundled_reason(unknown)})
+        asked = live_mentions(self.text, found)
+        for _, _, model, unknown in asked:
+            if unknown:
+                self.unmodeled.append({"text": unknown, "label": "Model not bundled", "reason": unbundled_reason(unknown)})
+            elif model not in self.model_hits:
+                self.model_hits.append(model)
+        if self.model_hits:
+            self.set("workload.model", self.model_hits[0])
         # Digits in a model name are not settings: "qwen 3 context 4096" has a context of 4096.
         self.settings_text = self.text
         for a, b in spans:
             self.settings_text = self.settings_text[:a] + "#" * (b - a) + self.settings_text[b:]
 
     def _phase(self):
-        if self.search(r"\bprefill\b|time[- ]to[- ]first[- ]token|\bttft\b|prompt processing"):
+        named = [(*m.span(), "prefill" if m.group() == "prefill" else "decode")
+                 for m in re.finditer(r"\bprefill\b|(?<!speculative )\bdecod(?:e|ing)\b", self.text)]
+        asked = [phase for *_, phase in live_mentions(self.text, named)]
+        self.consumed += [m[:2] for m in named]
+        if named and not asked:             # "not prefill" leaves decode
+            asked = ["decode" if named[0][2] == "prefill" else "prefill"]
+        if asked:
+            comparing = _COMPARES.search(self.text)
+            self.phase_hits = list(dict.fromkeys(asked))
+            if len(self.phase_hits) > 1 and not comparing:
+                self.phase_hits = ["prefill"]
+                at = next(m[:2] for m in named if m[2] == "decode")
+                self._report(at, "One phase at a time", "a design runs one phase; prefill was applied. Ask to compare "
+                                                        "prefill vs decode, or for decode on its own")
+            self.set("workload.phase", self.phase_hits[0])
+        elif self.search(r"time[- ]to[- ]first[- ]token|\bttft\b|prompt processing"):
             self.set("workload.phase", "prefill")
         elif self.search(r"\bdecode\b|\bdecoding\b|generation|tokens?/s|tok/s"):
             self.set("workload.phase", "decode")
+
+    def _scale(self):
+        """Settings stated against their current value: "double the batch", "2x the chips", "halve the SRAM"."""
+        for m in _SRAM_SCALED.finditer(self.text):
+            self._resize_sram(m.span(), factor=_factor(m.group("factor")))
+        for m in _SRAM_SIZE.finditer(self.text):
+            if self._free(m.span("size" if m.group("size") else "size2")):
+                size, unit = m.group("size") or m.group("size2"), m.group("unit") or m.group("unit2")
+                self._resize_sram(m.span(), size=float(size) * 1024 ** " kmg".index(unit[0].lower()))
+        if self.has_current or self.chips_named:
+            for m in _MEMORY_CHANGE.finditer(self.text):
+                if self._free(m.span()):
+                    self._report(m.span(), "Memory not resized",
+                                 "a prompt sets the SRAM capacity (\"double the SRAM\", \"SRAM to 8 MB\"); other memory "
+                                 "settings are edited in the design file")
+        for path, name in _SCALED:
+            scaled = [(m, _factor(m.group("factor"))) for m in re.finditer(rf"{_FACTOR}{_OF}(?:{name})\b", self.text, re.I)]
+            scaled += [(m, 0.5) for m in re.finditer(rf"\b(?:{name})\s+(?:in|by)\s+half\b", self.text, re.I)]
+            for m, factor in scaled:
+                if not self._free(m.span()):
+                    continue
+                target = "workload.parallelism.tp" if path == "chips" else path
+                limit = _SETTINGS[target][1]
+                current = get_path(self.config, target, 1)
+                value = current * factor if isinstance(current, (int, float)) else 0
+                if value != int(value) or not 1 <= value <= limit:
+                    self._report(m.span(), "Not applied", f"{KNOB_LABELS[target]} is {current}; the change must give a whole "
+                                                          f"number between 1 and {limit:,}")
+                    continue
+                self.consumed.append(m.span())
+                self.set(target, int(value))
+        for m in _RESIZE_WORD.finditer(self.text):
+            loose = m.group().startswith(("half", "twice")) and not re.match(r"\s+(?:the|as|of)\b", self.text[m.end():])
+            if self._free(m.span()) and not m.group()[0].isdigit() and not loose:
+                end = min([i for i in (self.text.find(c, m.end()) for c in ",;.") if i >= 0] or [len(self.text)])
+                self._report((m.start(), min(end, m.end() + _ATTACHED_CHARS)), "Not applied",
+                             "only batch, context, chip count and SRAM capacity can be scaled from their current value")
+
+    def _resize_sram(self, span: Tuple[int, int], factor: Optional[float] = None, size: Optional[float] = None) -> None:
+        """Set the capacity of the fabric's shared SRAM tier, as ``hardware.tiers`` merges it into the preset."""
+        extends = str(get_path(self.config, "hardware.extends", ""))
+        tiers = get_path(self.config, "hardware.tiers")
+        tiers = copy.deepcopy(tiers) if isinstance(tiers, list) else []
+        preset = {name: capacity for name, technology, capacity in _preset_tiers(extends) if technology == "sram"}
+        entry = next((t for t in tiers if isinstance(t, dict) and t.get("name") == "sram"), None)
+        if not extends.startswith("fabric_") or "sram" not in preset:
+            self._report(span, "Not applied", f"{PRESET_LABELS.get(extends, extends or 'this design')} describes a fixed product; "
+                                              "SRAM capacity is set on the 45 nm fabric presets (fabric_*)")
+            return
+        if size is None:
+            stated = (entry or {}).get("size")
+            size = (parse_bytes(stated) if stated is not None else preset["sram"]) * factor
+        if size < SRAM_MACRO_BYTES or size % SRAM_MACRO_BYTES:
+            self._report(span, "Not applied", "SRAM capacity must be a whole number of 4 KB macros")
+            return
+        if entry is None:
+            tiers.append(entry := {"name": "sram"})
+        entry["size"] = _size_text(int(size))
+        self.consumed.append(span)
+        self.set("hardware.tiers", tiers)
 
     def _sweep(self):
         num = _PROMPT_NUM
         params = (("workload.batch", r"batch(?:\s*sizes?)?|\bbs\b", POWERS_OF_TWO + [128, 256]),
                   ("workload.context", r"context(?:\s*(?:length|window|lengths))?|sequence length|seq(?:uence)? len",
                    CONTEXTS),
-                  ("workload.parallelism.tp", r"\btp\b|tensor[- ]parallel(?:ism)?|chips|devices", [1, 2, 4, 8, 16]))
+                  ("workload.parallelism.tp", r"\btp\b|tensor[- ]parallel(?:ism)?|chips|devices|gpus|ranks", [1, 2, 4, 8, 16]))
+        to = r"\s*(?:up to|to|-|–|—|through|\.\.)\s*"
         for path, name, base in params:
-            pattern = (rf"(?:{name})\s*(?:of|=|:)?\s*(?:from\s*)?{num}\s*(?:to|-|–|through|\.\.|up to)\s*{num}")
-            m = self.search(pattern)
-            if not m:
-                pattern = rf"(?:from\s*)?{num}\s*(?:to|-|–|through)\s*{num}\s*(?:{name})"
-                m = self.search(pattern)
+            limit = _SETTINGS[path][1]
+            m = (self.search(rf"(?:{name})\s*(?:of|=|:)?\s*(?:from\s*)?{num}{to}{num}")
+                 or self.search(rf"(?:{name})\s*between\s*{num}\s*(?:and|to)\s*{num}")
+                 or self.search(rf"(?:from\s*)?{num}{to}{num}\s*(?:tokens?\s*(?:of\s*)?)?(?:{name})"))
             if m:
                 lo, hi = _value(m.group(1)), _value(m.group(2))
+                if not (1 <= lo <= limit and 1 <= hi <= limit):
+                    self._report(m.span(), "Not applied", f"{KNOB_LABELS[path]} must be between 1 and {limit:,}")
+                    return
+                if _EDITS.search(self.text[:m.start()]) and not _SWEEPS.search(self.text):
+                    self.set(path, hi)              # "raise context from 4k to 32k" is an edit
+                    continue
                 values = _range(lo, hi, base)
                 self.sweep = {"param": path, "values": values}
                 self.set(path, values[0], "explicit")
+                return
+            verb = rf"(?:sweep|vary|scan|across|over)\s+(?:the\s+)?(?:{name})\s*"
+            settings = "|".join(words for words, _ in _SETTINGS.values())
+            m = self.search(rf"{verb}(?:of|=|:|at|over|in)?\s*[\[(]?\s*"
+                            rf"(?P<list>{_LIST_NUM}(?:\s*(?:,\s*and|,|/|and|\s)\s*{_LIST_NUM}(?!\s*(?:{settings})\b)){{1,15}})")
+            if m:
+                values = sorted({_value(v) for v in re.findall(_LIST_NUM, m.group("list"))})
+                if len(values) > 1 and 1 <= values[0] and values[-1] <= limit:
+                    self.sweep = {"param": path, "values": values}
+                    self.set(path, values[0])
+                else:
+                    self._report(m.span(), "Not applied", f"{KNOB_LABELS[path]} must be between 1 and {limit:,}")
+                return
+            m = self.search(rf"{verb}up to\s*{num}")
+            if m and 1 <= (hi := _value(m.group(1))) <= limit:
+                values = _range(min(base[0], hi), hi, base)
+                self.sweep = {"param": path, "values": values}
+                self.set(path, values[0])
                 return
             if re.search(rf"(?:sweep|vary|across|over|scan)\s+(?:the\s+)?(?:{name})", self.text):
                 self.search(rf"(?:sweep|vary|across|over|scan)\s+(?:the\s+)?(?:{name})")
@@ -445,44 +681,124 @@ class RuleCompiler:
             m = self.search(rf"\b{num}\s*(?:concurrent\s*)?(?:requests|users|sequences|streams)\b")
             if m:
                 self.set("workload.batch", _value(m.group(1)))
-        if "workload.parallelism.tp" not in found and sweep_param != "workload.parallelism.tp":
-            m = self.search(rf"\b{num}[- ]?way tensor") or \
-                self.search(rf"\b{num}\s*(?:chips|devices|gpus|accelerators|ranks)\b")
-            if m:
-                self.set("workload.parallelism.tp", _value(m.group(1)))
+        if sweep_param != "workload.parallelism.tp":
+            self._chip_count("workload.parallelism.tp" in found)
+
+    def _chip_count(self, tp_stated: bool) -> None:
+        """"8 chips", "8-gpu", "8x B200", "8 B200s", "B200 x8": the ranks a design runs on."""
+        counts = [(m.span(), m.group(1)) for m in re.finditer(
+            rf"(?<![\w.]){_PROMPT_NUM}(?:[- ]?way tensor|[\s-]*(?:{_CHIPS})\b)", self.settings_text)]
+        counts += [(m.span(), m.group(1)) for m in re.finditer(
+            rf"\b(?:{_CHIPS})(?:\s*count)?\s*(?:=|:|to)\s*{_PROMPT_NUM}(?![\w.])", self.settings_text)]
+        for start, end in self.chips_named:
+            before = re.search(rf"(?<![\w.]){_PROMPT_NUM}\s*[x×]?\s*(?:(?:nvidia|amd|google|intel|aws)\s+)?$",
+                               self.settings_text[max(0, start - _ATTACHED_CHARS):start])
+            after = re.match(rf"\s*[x×]\s*{_PROMPT_NUM}(?![\w.])", self.settings_text[end:end + _ATTACHED_CHARS])
+            if before:
+                offset = max(0, start - _ATTACHED_CHARS)
+                counts.append(((offset + before.start(), offset + before.end()), before.group(1)))
+            if after:
+                counts.append(((end + after.start(), end + after.end()), after.group(1)))
+        applied: Optional[int] = None
+        for span, text in sorted(counts):
+            if not self._free(span):
+                continue
+            chips, pp = _value(text), get_path(self.config, "workload.parallelism.pp", 1) or 1
+            tp = get_path(self.config, "workload.parallelism.tp", 1)
+            if not 1 <= chips <= MAX_RANKS:
+                self._report(span, "Not applied", f"a chip count must be between 1 and {MAX_RANKS:,}")
+            elif applied not in (None, chips):
+                self._report(span, "Not applied", f"the design runs on one chip count; {applied} was applied")
+            elif tp_stated and chips != tp * pp:
+                self._report(span, "Not applied", f"the stated parallelism runs on {tp * pp} ranks; it was kept")
+            elif chips % pp:
+                self._report(span, "Not applied", f"{chips} chips cannot be split over {pp} pipeline stages")
+            else:
+                applied = chips
+                self.consumed.append(span)
+                if not tp_stated:
+                    self.set("workload.parallelism.tp", chips // pp)
 
     def _precision(self):
-        fmt = (r"(bf16|bfloat16|fp16|half precision|fp8(?:_e4m3)?|int-?8|8[- ]bit|nvfp4|mxfp4|fp4|int-?4|4[- ]bit)")
-        names = {"bfloat16": "bf16", "half precision": "bf16", "int-8": "int8", "8-bit": "int8", "8 bit": "int8",
-                 "int-4": "int4", "4-bit": "int4", "4 bit": "int4", **FORMAT_ALIASES}
+        fmt = _FORMAT
         fabric = str(get_path(self.config, "hardware.extends", "")).startswith("fabric_")
-        for role, words in (("kv_cache", r"kv(?:[- ]cache)?"), ("weights", r"weights?"),
-                            ("activations", r"activations?")):
-            m = self.search(rf"\b{fmt}\s+{words}\b") or self.search(rf"\b{words}\s+(?:in\s+|to\s+|=\s*|:\s*)?{fmt}\b")
-            if m:
-                self._format((role,), names.get(m.group(1), m.group(1)), m)
-        m = next((m for m in re.finditer(rf"\b{fmt}\b", self.text, re.I)
-                  if not any(a < m.end() and m.start() < b for a, b in self.consumed)), None)
-        if m:
-            self.consumed.append(m.span())
-            name = names.get(m.group(1), m.group(1))
-            # The fabrics always read a bare format as the weights'; a product computes in it end to end.
-            self._format(("weights",) if fabric and name in ("int8", "bf16") else PRECISION_ROLES, name, m)
+        role = r"kv[- ]cache|kv(?![- ]cache)|weights?|activations?|compute|computation"
+        more = rf"(?:\s*(?:,\s*and|,|and|&|/)\s*(?:the\s+)?(?:{role}))+"
+        # "fp4 weights, kv cache fp8": a list ends before a role that is followed by a format of its own.
+        orders = [rf"\b(?P<format>{fmt})\s+(?:for\s+)?(?:the\s+)?"
+                  rf"(?P<roles>(?:{role})(?:{more}(?!\s*(?:in|to|at|as|=|:)?\s*\b{fmt}\b))?)\b",
+                  rf"\b(?P<roles>(?:{role})(?:{more})?)\s*(?:in|to|at|as|is|=|:)?\s*(?:in\s+)?(?P<format>{fmt})\b"]
+        # Whichever comes first, the format or what it applies to, orders the rest: "weights fp4 kv cache fp8".
+        first = re.search(rf"\b(?:(?P<format>{fmt})|{role})\b", self.text)
+        if first and not first.group("format"):
+            orders.reverse()
+        for order in orders:
+            start = 0
+            while m := re.compile(order).search(self.text, start):
+                if not self._free(m.span()):
+                    start = m.start() + 1       # the rest of an overlapping match may still be unread
+                    continue
+                start = m.end()
+                named = re.findall(role, m.group("roles"))
+                self._format(tuple(dict.fromkeys(_role(word) for word in named)), _format_name(m.group("format")), m)
+        bare = [(*m.span(), m) for m in re.finditer(rf"\b{fmt}\b", self.text) if self._free(m.span())]
+        asked = live_mentions(self.text, bare)
+        self.consumed += [b[:2] for b in bare if b not in asked]
+        if asked:
+            m = asked[0][2]
+            name = _format_name(m.group())
+            # The fabrics always read a bare format as the weights'; a product computes in it end to end. INT4 is a
+            # storage format where no matrix unit computes in it.
+            weights_only = (fabric and name in ("int8", "bf16")) or (
+                name == "int4" and name not in matrix_formats(self.config))
+            self._format(("weights",) if weights_only else PRECISION_ROLES, name, m)
+        for m in re.finditer(r"\b(?:fp|bf|int|uint|nf)-?\d+\w*|\b\d{1,3}[- ]bit\b", self.text):
+            if self._free(m.span()):
+                known = _format_name(m.group()) in FORMAT_LABELS
+                self._report(m.span(), "Precision", "one format is applied to a design at a time; say what this one is for, "
+                             "as in \"fp4 weights and fp8 kv cache\"" if known else
+                             f"the workbench does not offer {m.group()}; it was not applied")
+        self._match_compute(fabric)
+
+    def _match_compute(self, fabric: bool) -> None:
+        """FP8 and FP4 operands convert only to some compute formats. Where the question left the compute format open,
+        choose one that reads them, and flag it."""
+        stated = get_path(self.config, "workload.precision")
+        if fabric or is_chip(self.config) or not isinstance(stated, dict) or not any(
+                self.origins.get(f"workload.precision.{role}") for role in PRECISION_ROLES):
+            return
+        blocks = ("fp8_e4m3", "nvfp4", "mxfp4")
+        compute = next((stated[role] for role in ("compute", "activations") if stated.get(role) in blocks), None)
+        if compute:
+            wanted = dict.fromkeys(PRECISION_ROLES, compute)
+        elif stated.get("kv_cache") in blocks and not {"compute", "activations"} & set(stated):
+            fp8 = stated.get("weights") in blocks and "fp8_e4m3" in matrix_formats(self.config)
+            wanted = dict.fromkeys(("activations", "compute"), "fp8_e4m3" if fp8 else "bf16")
+        else:
+            return
+        for role, name in wanted.items():
+            if role not in stated:
+                self.set(f"workload.precision.{role}", name, "inferred")
 
     def _format(self, roles, name: str, match):
         computes = matrix_formats(self.config)
+        fabric = str(get_path(self.config, "hardware.extends", "")).startswith("fabric_")
+        label = FORMAT_LABELS.get(name, name)
         if is_chip(self.config):
             reason = "a reference chip runs in the formats its spec states"
         elif computes and name not in computes and "compute" in roles + ("compute",) * ("activations" in roles):
             reason = (f"this hardware computes in {', '.join(FORMAT_LABELS[f] for f in FORMAT_LABELS if f in computes)}; "
-                      f"{FORMAT_LABELS.get(name, name)} was not applied")
-        elif str(get_path(self.config, "hardware.extends", "")).startswith("fabric_") and name in ("nvfp4", "mxfp4"):
+                      f"{label} was not applied")
+        elif fabric and name in ("nvfp4", "mxfp4"):
             reason = "the characterized fabrics have no converter for block floating point"
+        elif fabric and (name == "fp8_e4m3" or "kv_cache" in roles and name not in ("bf16", "int8")):
+            reason = f"the characterized fabrics have no {label} converter for this; {label} was not applied"
         else:
             for role in roles:
                 self.set(f"workload.precision.{role}", name)
+            self.consumed.append(match.span())
             return
-        self.unmodeled.append({"text": self.prompt[match.start():match.end()], "label": "Precision", "reason": reason})
+        self._report(match.span(), "Precision", reason)
 
     def _logic(self):
         fabric = str(get_path(self.config, "hardware.extends", "")).startswith("fabric_")
@@ -554,7 +870,7 @@ class RuleCompiler:
         unread = 0
         for m in re.finditer(r"\d[\d,\.]*\s*[a-z%/]*", self.text):
             start, end = m.span()
-            if any(s <= start < e or s < end <= e for s, e in self.consumed + model_spans):
+            if any(s <= start < e for s, e in self.consumed + model_spans):
                 continue
             unread += 1
             if unread > MAX_LEFTOVERS:
@@ -569,8 +885,8 @@ class RuleCompiler:
             self.unmodeled.append({"text": window, "label": "Unrecognized setting",
                                    "reason": f"'{m.group(0).strip()[:MAX_CLAUSE_CHARS]}' was not mapped to any configuration "
                                              f"field and was not applied."})
-        if unread > MAX_LEFTOVERS:
-            self.unmodeled.append({"text": f"{unread - MAX_LEFTOVERS} more numbers", "label": "Unrecognized settings",
+        if more := max(0, unread - MAX_LEFTOVERS) + self.unlisted:
+            self.unmodeled.append({"text": f"{more} more {'settings' if self.unlisted else 'numbers'}", "label": "Unrecognized settings",
                                    "reason": "not mapped to any configuration field and not applied; ask about one "
                                              "design at a time"})
 
@@ -588,8 +904,16 @@ class RuleCompiler:
             return
         if "workload.parallelism.tp" not in self.origins:
             current = get_path(self.config, "workload.parallelism.tp")
-            if current is None or "hardware.extends" in self.origins or "workload.model" in self.origins:
-                tp = _default_tp(str(extends), str(workload.get("model")))
+            before = (get_path(self.base, "hardware.extends"), get_path(self.base, "workload.model"))
+            hardware, model = str(extends) != str(before[0]), workload.get("model") != before[1]
+            # Naming the design or model already in hand is not a change, so its chip count stays.
+            if current is None or not self.has_current and (
+                    {"hardware.extends", "workload.model"} & set(self.origins)) or self.has_current and (hardware or model):
+                weights = str(get_path(self.config, "workload.precision.weights") or "int8")
+                tp = max(_default_tp(str(extends), name, weights) for name in (self.model_hits or [str(workload.get("model"))]))
+                products = not str(extends).startswith("fabric_") and not str(before[0]).startswith(("fabric_", "chip:"))
+                if self.has_current and isinstance(current, int) and (not hardware or products):
+                    tp = max(tp, min(current, _installed(str(extends))))        # "8 B200s", then "now on H100"
                 if current != tp:
                     set_path(self.config, "workload.parallelism.tp", tp)
                 self.origins["workload.parallelism.tp"] = "inferred"
@@ -616,13 +940,42 @@ def _model_entry(model: Any) -> Mapping[str, Any]:
     return next((m for m in model_list() if m["id"] == model), {})
 
 
-def _default_tp(extends: str, model: str) -> int:
-    if extends.startswith("fabric_wafer"):
-        return 4
+def _installed(extends: str) -> int:
+    return next((p["installed_chips"] for p in hardware_presets() if p["id"] == extends), None) or 1
+
+
+@functools.lru_cache(maxsize=None)
+def _preset_tiers(preset: str) -> Tuple[Tuple[str, str, float], ...]:
+    """(name, technology, bytes per chip) of the memory levels a packaged preset sizes."""
+    path = next(_PRESETS_ROOT.rglob(f"{preset}.yaml"), None) if re.fullmatch(r"\w+", preset) else None
+    data = load_yaml(path) if path else {}
+    return tuple((str(row["name"]), str(row.get("technology") or "").lower(), float(parse_bytes(size)))
+                 for row in data.get("tiers") or data.get("memory") or [] if isinstance(row, dict)
+                 and (size := row.get("size") or row.get("capacity")) is not None)
+
+
+def _size_text(size: int) -> str:
+    for unit, scale in (("GiB", 1 << 30), ("MiB", 1 << 20)):
+        if size >= scale and not size * 100 % scale:
+            return f"{size / scale:g}{unit}"
+    return f"{size / 1024:g}KiB"
+
+
+_WEIGHT_BYTES = {"bf16": 2.0, "fp16": 2.0, "int4": 0.5, "nvfp4": 0.5625, "mxfp4": 0.53125}
+_MEMORY_FOR_WEIGHTS = 0.8        # the rest holds KV cache and buffers
+
+
+def _default_tp(extends: str, model: str, weights: str = "int8") -> int:
+    """Chips to infer: one or two of a product, or as many as it takes to hold the weights."""
+    installed = _installed(extends)
     if extends.startswith("fabric_"):
-        return 4
+        return min(4, installed)
     params = _model_entry(model).get("params_b") or 8
-    return 1 if params <= 20 else 2
+    tp = 1 if params <= 20 else 2
+    capacity = max((size for *_, size in _preset_tiers(extends)), default=0.0)
+    while tp * 2 <= installed and tp * capacity * _MEMORY_FOR_WEIGHTS < params * 1e9 * _WEIGHT_BYTES.get(weights, 1.0):
+        tp *= 2
+    return tp
 
 
 # ------------------------------------------------------------------------------------------------------------------
@@ -835,6 +1188,17 @@ def compile_prompt(prompt: str, current: Optional[Mapping[str, Any]], *, provide
     before = resolve(base)[0] if has_current else {}
     extends = get_path(config, "hardware.extends")
     hits = [h for h in rc.hardware_hits if h]
+    # One dimension is compared at a time: designs, else models, else phases.
+    compare = None
+    for path, named in (("hardware.extends", hits), ("workload.model", rc.model_hits), ("workload.phase", rc.phase_hits)):
+        if len(named) < 2 or named[0] != get_path(config, path):
+            continue
+        extra = named[1:] if compare else named[2:] if path != "hardware.extends" else []
+        if compare is None:
+            compare = (path, named)
+        for value in extra:
+            rc.unmodeled.append({"text": _name_of(path, value), "label": "Not compared", "reason": "one other design, model or "
+                                 "phase is compared at a time; ask about this one separately"})
     alternatives_ids = hits[1:] + [a for a in default_alternatives(str(extends)) if a not in hits and a != extends]
     branch = [{"label": f"{PRESET_LABELS.get(str(extends), extends)} (active)", "id": extends, "active": True,
                "patch": {"hardware.extends": extends}}]
@@ -843,7 +1207,7 @@ def compile_prompt(prompt: str, current: Optional[Mapping[str, Any]], *, provide
                        "patch": {"hardware.extends": alt}})
     view = getattr(rc, "view_intent", None)
     if view not in ("evaluate", "sweep", "compare", "explain"):
-        if len(hits) > 1 or re.search(r"\bvs\.?\b|versus|compare", prompt, re.I):
+        if compare or re.search(r"\bvs\.?\b|versus|compare", prompt, re.I):
             view = "compare"
         elif rc.sweep:
             view = "sweep"
@@ -851,11 +1215,16 @@ def compile_prompt(prompt: str, current: Optional[Mapping[str, Any]], *, provide
             view = "explain"
         else:
             view = "evaluate"
-    compare_yaml_patch = {"hardware.extends": hits[1]} if len(hits) > 1 else None
+    compare_yaml_patch = {compare[0]: compare[1][1]} if compare else None
+    if compare and compare[0] != "hardware.extends":
+        branch = [{"label": _name_of(compare[0], value) + (" (active)" if i == 0 else ""), "id": value, "active": i == 0,
+                   "patch": {compare[0]: value}} for i, value in enumerate(compare[1][:4])]
     origins = {path: origin for path, origin in rc.origins.items() if get_path(config, path) is not None
                or origin == "explicit"}
     inferred = sorted(p for p, o in origins.items() if o == "inferred")
-    explanation = getattr(rc, "explanation", None) or _explain(config, origins, rc.sweep, view, hits)
+    explanation = getattr(rc, "explanation", None) or _explain(config, origins, rc.sweep, view,
+                                                             [_name_of(compare[0], v) for v in compare[1]] if compare and
+                                                             compare[0] != "hardware.extends" else hits)
     if llm_error:
         explanation += f" ({llm_error}.)"
     return {"config": config, "yaml_diff": diff_lines(before, config) if has_current else
@@ -866,6 +1235,10 @@ def compile_prompt(prompt: str, current: Optional[Mapping[str, Any]], *, provide
             "active_widgets": _widget_layout(prompt, view, rc.sweep is not None, compare_yaml_patch is not None)[1],
             "compare_patch": compare_yaml_patch, "explanation": explanation, "used_llm": used_llm,
             "provider": chosen if used_llm else None}
+
+
+def _name_of(path: str, value: str) -> str:
+    return str(_model_entry(value).get("name", value)) if path == "workload.model" else value
 
 
 def _explain(config, origins, sweep, view, hits) -> str:

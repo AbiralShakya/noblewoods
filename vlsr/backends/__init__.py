@@ -284,6 +284,12 @@ def physical_thermal(hw: HardwareSpec) -> bool:
     return (hw.thermal.model or default_thermal_model()) == "hotspot" and physical_design(hw)
 
 
+def declares_hotspot(hw: HardwareSpec) -> bool:
+    """Whether HotSpot is the thermal model this design states or defaults to, installed here or not. A design that
+    excludes its thermal solve is labeled from this, so the label does not depend on the machine."""
+    return (hw.thermal.model or DEFAULT_THERMAL_MODEL) == "hotspot" and physical_design(hw)
+
+
 def physical_design(hw: HardwareSpec) -> bool:
     """Identify physical design declarations whose placed heat HotSpot can qualify, whatever thermal model they select."""
     return "timing" not in hw.meta and not hw.meta.get("validation") and bool(hw.meta.get("fabric") or (
