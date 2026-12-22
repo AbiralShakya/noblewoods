@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from vlsr.backends import hotspot
 from vlsr.cli import main
 from vlsr.design import evaluate_config, inspect_config
 from vlsr.ir import Access, Op, Tensor, Workload
@@ -118,11 +119,13 @@ def test_marginal_value_of_asserted_gpu_l2_rate(tmp_path, capsys):
     assert "asserted (user)" in console and "SRAM service rate (l2)" in console
 
 
+# The decode digests charge the attention softmax one reciprocal per query row, not a divide per score
+# (workloads/builders.py).
 @pytest.mark.parametrize(("card", "attention", "decode"), [
     ("a100_pcie_80gb", "989c2ade5c15f1f962786a20344eb25849cb6d6058f3e9f2430f4194125518b8",
-     "41f77e979a99a07f95dd02b9d9d9350eabc958cf636bcc192c4f45642eac298c"),
+     "a9f025afb51c0b703b758bfe7f53f58ef83031fa1c014d021c691f3b3d5523ba"),
     ("rtx3070", "2032a60d1f01d7ed3ef687c828cb461b074d6149fdad9c1415750ba2a35a9980",
-     "5ac9a56d63539c47b4e2c51562daa6c119ef5e8507899e53ff4d7831c3af11c8"),
+     "4018fbaf9e3c7ac99fe509cae904c5a278c565d05d25f3e49bff81c24bd724e4"),
 ])
 def test_gpu_prediction_ledger_replays_compatibility_reference(tmp_path, card, attention, decode):
     model = tmp_path / "model.json"
@@ -313,6 +316,7 @@ def test_staging_reserves_the_receiving_tier(tmp_path):
     assert result["report"]["ops"][0]["bytes_by_level"]["store"] == 128
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
 @pytest.mark.usefixtures("hotspot_default")
 def test_routed_sparse_stage_withholds_partial_energy(tmp_path):
     width, vocabulary, tp, pp = 96, 96, 3, 4

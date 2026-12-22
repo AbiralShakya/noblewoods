@@ -228,6 +228,7 @@ def test_schema_refuses_switch_radix_used_by_rank_stripes():
     assert validate_levels(system)[1].endpoints == 8
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
 @pytest.mark.usefixtures("hotspot_default")
 def test_switch_power_is_outside_package_cap(design_case):
     cfg, _, run = design_case
@@ -310,6 +311,7 @@ def test_switch_power_is_outside_package_cap(design_case):
                for reason in constrained["constraints"]["infeasibility_reasons"])
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
 @pytest.mark.usefixtures("hotspot_default")
 def test_hot_rank_observes_the_die_limit(design_case):
     cfg, table, run = design_case
@@ -406,6 +408,7 @@ def _hotspot_network_result(run):
     return result, thermal, thermal["package_network_power"], report["constraints"]["collective_schedules"]["reduce"]
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
 def test_package_network_junction_heat_on_production_mesh(hotspot_network_case):
     cfg, table, run, host, grids, logic_idle_w = hotspot_network_case
     hw = cfg["hardware"]
@@ -465,6 +468,7 @@ def test_package_network_junction_heat_on_production_mesh(hotspot_network_case):
     assert grids == [HOTSPOT_PRODUCTION_GRID] * len(nominal_thermal["power_on_stack_w"])
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
 def test_installed_network_standby_on_production_mesh(hotspot_network_case):
     cfg, table, run, host, grids, logic_idle_w = hotspot_network_case
     system = cfg["hardware"]["system"]

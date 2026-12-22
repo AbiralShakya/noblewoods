@@ -11,7 +11,7 @@ from types import SimpleNamespace
 import pytest
 
 from vlsr import thermal_characterization
-from vlsr.backends import openroad
+from vlsr.backends import hotspot, openroad
 from vlsr._resources import resource_path
 from vlsr.ir import Workload
 from vlsr.run import load_hw
@@ -162,6 +162,7 @@ def test_ordered_fabric_overrides_preserve_compile_context(tmp_path, monkeypatch
     assert "asserted_inputs" not in placed.meta
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
 def test_characterized_components_heat_at_the_solved_junction(trusted_characterized_package, monkeypatch):
     hw = load_hw(trusted_characterized_package)
     thermal = PackageThermal(hw, active_ranks=1)
@@ -191,6 +192,7 @@ def test_characterized_components_heat_at_the_solved_junction(trusted_characteri
     assert {"min_period_ns", "read_delay_ns", "read_pj", "write_pj"}.isdisjoint(sampled["memory:sram"])
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
 def test_interpolation_is_bounded_and_has_separate_metric_units(trusted_characterized_package):
     hw = load_hw(trusted_characterized_package)
     table = hw.meta["thermal_component_characterization"]["memory:sram"]
@@ -204,6 +206,7 @@ def test_interpolation_is_bounded_and_has_separate_metric_units(trusted_characte
         point_at(table, 75.1)
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
 def test_declining_leakage_is_rejected_with_its_field(trusted_characterized_package):
     rows = [dict(row) for row in SRAM["points"]]
     rows[1]["leakage_w"] = 0.5
@@ -212,12 +215,14 @@ def test_declining_leakage_is_rejected_with_its_field(trusted_characterized_pack
         load_hw(trusted_characterized_package)
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
 def test_routed_table_must_have_a_passing_nominal_comparison(characterized_package):
     characterized_package.with_name("block.json").write_text(json.dumps({**LOGIC, "qualification": {"passed": False}}))
     with pytest.raises(ValueError, match="passing nominal Liberty qualification"):
         load_hw(characterized_package)
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
 @pytest.mark.parametrize(("change", "diagnostic"), [
     ({"top": "other_array"}, "matching installed routed implementation"),
     ({"inputs_sha256": {"netlist": "a" * 64, "vcd": "c" * 64}}, "activity_sha256"),
@@ -229,6 +234,7 @@ def test_routed_table_must_match_the_installed_block(characterized_package, chan
         load_hw(characterized_package)
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
 def test_sram_reprices_accesses_before_committing_the_schedule(trusted_characterized_package, monkeypatch):
     import vlsr.evaluate as evaluator
     from vlsr.backends import hotspot, openram
@@ -412,6 +418,7 @@ def test_logic_energy_status_states_the_committed_nominal_qualification():
     assert "32 of 98 points outside tolerance" in nominal_energy_qualification(failing)
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
 def test_only_unchanged_reviewed_routed_tables_are_trusted(characterized_package):
     table = characterized_package.with_name("block.json")
     digest = sha256(table.read_bytes()).hexdigest()

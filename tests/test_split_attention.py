@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 
 from model_fixtures import COMPACT_DECODER, full_workload
+from vlsr.backends import hotspot
 from vlsr.ir import Access, Op, Tensor
 from vlsr.mappers.accelforge import AccelForgeMapper, accelforge_available
 from vlsr.mappers.base import CapacityError, WorkspaceBudget
@@ -122,6 +123,7 @@ def _fixed_split(monkeypatch, keys):
     monkeypatch.setattr(AccelForgeMapper, "group_candidates", split)
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
 @pytest.mark.usefixtures("characterized_test_energy")
 def test_split_kv_mailbox_uses_hbm_controller_and_common_energy_ledger(monkeypatch, compact_package_mesh):
     # Two complete 64-key folds per head exercise both mailbox scans.
@@ -443,10 +445,14 @@ def _headed_cache_stage(tmp_path, tag, heads, fraction, depth=128):
     return {"name": tag, "pool": "wafer", "workload": {"model": str(path)}, "placement": rules}, cache
 
 
+# The refused case stops on capacity before any thermal solve, so only the admitted cases need HotSpot.
+needs_hotspot = pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
+
+
 @pytest.mark.parametrize("first, second, fits", [
     ((40, 0.38), (40, 0.38), False),   # both caches own reticles 0..39
-    ((40, 0.38), (20, 0.40), True),    # the second cache covers all sixty reticles
-    ((40, 0.30), (40, 0.30), True),    # shared owners with room to spare
+    pytest.param((40, 0.38), (20, 0.40), True, marks=needs_hotspot),    # the second cache covers all sixty reticles
+    pytest.param((40, 0.30), (40, 0.30), True, marks=needs_hotspot),    # shared owners with room to spare
 ])
 def test_wafer_pool_charges_co_resident_caches_on_their_owner_reticles(tmp_path, capsys, first, second, fits):
     from vlsr.design import evaluate_config

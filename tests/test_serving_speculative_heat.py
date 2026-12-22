@@ -7,10 +7,12 @@ from math import fsum
 import pytest
 
 from model_fixtures import COMPACT_DECODER, integration_mapper
+from vlsr.backends import hotspot
 from vlsr.design import evaluate_config
 from vlsr import serving_speculative_heat as heat
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
 def test_speculative_dispatch_qualifies_with_complete_round_receipts(
         tmp_path, compact_package_mesh, integration_mapper, monkeypatch):
     model = {**json.loads(COMPACT_DECODER.read_text()), "eos_token_id": 2}

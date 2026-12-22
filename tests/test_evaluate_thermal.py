@@ -13,6 +13,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 for p in (ROOT, ROOT / "tests"):
     if str(p) not in sys.path:
@@ -117,6 +119,7 @@ class TestModelSelection(unittest.TestCase):
                     with self.assertRaisesRegex(hs.StackError, "unknown"):
                         backend.validate_stack(set_path(hw, "thermal.tj_max_c", {"absent_junction": 90.0}))
 
+    @pytest.mark.skipif(not hs.available(), reason="HotSpot not installed")
     def test_generated_idle_split_changes_heat_without_losing_supply_load(self):
         from vlsr.cli import _print_unchecked_constraints
         from vlsr.thermal import PackageThermal
@@ -151,6 +154,7 @@ class TestModelSelection(unittest.TestCase):
         self.assertFalse(report.feasible)
         self.assertTrue(any("12 W against a 10 W board limit" in reason for reason in report.infeasibility_reasons))
 
+    @pytest.mark.skipif(not hs.available(), reason="HotSpot not installed")
     def test_stacked_memory_requires_idle_split_with_full_board_load(self):
         from vlsr.cli import _print_unchecked_constraints
 
@@ -410,6 +414,7 @@ class TestHotSpot(unittest.TestCase):
         self.assertEqual(len(calls), len(tile_stack(hw).power_keys()))
 
 
+@pytest.mark.skipif(not hs.available(), reason="HotSpot not installed")
 def test_evaluator_solves_the_declared_hbm_stack_grid():
     stack_name = "example_25d_hbm"
     hw = set_path(thermal_case("interposer"), "package.thermal_stack", stack_name)

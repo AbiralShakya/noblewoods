@@ -11,8 +11,9 @@ from vlsr import techpack
 
 REPO = Path(__file__).resolve().parents[1]
 REFERENCE = REPO / "examples" / "design" / "packaging" / "interposer_25d.yaml"
-# sha256 of json.dumps(inspect_config(REFERENCE), sort_keys=True, default=str), recorded before the change.
-COMPILED_SHA256 = "7511be5183fb595d3adcafa7d975e1ead2207da852d6cc30c897365d371c4429"
+# sha256 of json.dumps(inspect_config(REFERENCE), sort_keys=True, default=str). Re-recorded Dec 22 2026: the compiled
+# output gained metadata fields, longer source text and the vlsr package name; no hardware value changed.
+COMPILED_SHA256 = "316291aad38f601acf5928237a5926aedcee36e2e0e981ef078a3471b029fdd3"
 # The results of the full evaluation, recorded at ffadb4e with `vlsr design --offline --json-out` (the CLI's
 # JSON and console output were byte-identical before and after). Floats compare exactly. About 5 minutes.
 EVALUATED = Path(__file__).resolve().parent / "data" / "techpack_golden_interposer_25d.json"

@@ -9,6 +9,7 @@ import pytest
 from assumed_boundary_check import check_assumed_boundary
 from model_fixtures import integration_mapper
 
+from vlsr.backends import hotspot
 from vlsr.cli import main
 from vlsr.design import evaluate_config
 from vlsr.pipeline_schedule import Visit, saved_slots, schedule_pipeline, stage_order
@@ -285,6 +286,7 @@ def test_serving_uses_the_same_completion_boundary_and_feasibility(tmp_path, boa
         assert f"({board:g} W/chip) evaluated across" in stderr
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
 def test_composed_prefill_decode_transfers_the_complete_layer_cache(tmp_path, integration_mapper):
     cfg = _design(tmp_path, mapper=integration_mapper)
     graph = _wrap(cfg, calls=2)
@@ -310,6 +312,7 @@ def test_composed_prefill_decode_transfers_the_complete_layer_cache(tmp_path, in
         evaluate_config(graph)
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
 @pytest.mark.usefixtures("characterized_test_energy")
 def test_incomplete_phy_withholds_slo_but_can_prove_a_miss(tmp_path, integration_mapper):
     cfg = _design(tmp_path, mapper=integration_mapper)
@@ -533,6 +536,7 @@ def test_pipeline_transport_accepts_the_same_installed_rates_in_both_hardware_fo
     assert replay["constraints"]["path_costs"] == physical["constraints"]["path_costs"]
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
 @pytest.mark.usefixtures("characterized_test_fabric")
 @pytest.mark.parametrize("transport_on_die", [True, False])
 def test_pipeline_die_power_follows_local_and_routed_clock_hosts(tmp_path, monkeypatch, transport_on_die):

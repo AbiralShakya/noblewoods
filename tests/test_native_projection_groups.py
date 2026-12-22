@@ -4,6 +4,7 @@ from dataclasses import replace
 
 import pytest
 
+from vlsr.backends import hotspot
 from vlsr.ir import Precision, Scenario
 from vlsr.mappers.accelforge import accelforge_available
 from vlsr.mappers.base import WorkspaceBudget
@@ -452,6 +453,7 @@ def test_sharded_sampling_waits_for_the_routed_mailbox(monkeypatch, compact_pack
     assert after["phase_start_not_before_s"] == limited["completion_not_before_s"]
 
 
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot not installed")
 @pytest.mark.skipif(not accelforge_available(), reason="pinned AccelForge is unavailable")
 @pytest.mark.usefixtures("hotspot_default")
 @pytest.mark.usefixtures("characterized_test_energy")
