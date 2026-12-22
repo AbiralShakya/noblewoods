@@ -11,6 +11,9 @@
 vlsr loads no simulator, plotting or numerical library; the first :func:`run` does.
 """
 
+import sys as _sys
+import types as _types
+
 from vlsr.ir import Access, Op, Parallelism, Precision, Scenario, Tensor, Workload
 from vlsr.presets import load_preset
 from vlsr.spec import HardwareSpec, hardware_from_dict, load_hardware
@@ -31,3 +34,15 @@ def __getattr__(name: str):
         globals()[name] = version = distribution_version()
         return version
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+class _VlsrModule(_types.ModuleType):
+    """Keep ``vlsr.run`` bound to the public function even after ``import vlsr.run``."""
+
+    def __setattr__(self, name: str, value) -> None:
+        if name == "run" and isinstance(value, _types.ModuleType) and value.__name__ == "vlsr.run":
+            return
+        super().__setattr__(name, value)
+
+
+_sys.modules[__name__].__class__ = _VlsrModule
