@@ -350,7 +350,7 @@ def archives(tmp_path_factory):
         if (ROOT / name).is_file():
             (source / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / name, source / name)
-    if importlib.util.find_spec("build"):
+    if importlib.util.find_spec("build.__main__"):
         command = [sys.executable, "-m", "build", "--outdir", str(out), str(source)]
     elif shutil.which("uv"):
         command = ["uv", "build", "--python", sys.executable, "--out-dir", str(out), str(source)]
