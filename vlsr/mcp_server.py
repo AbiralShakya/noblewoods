@@ -1368,9 +1368,9 @@ def build_server():
 def main(argv: Optional[List[str]] = None) -> int:
     try:
         server = build_server()
-    except ImportError:
-        print(f"vlsr mcp: {INSTALL_HINT}", file=sys.stderr)
-        return 1
+    except ImportError as error:        # absent, or a release that does not import beside this pydantic
+        print(f"vlsr mcp: {INSTALL_HINT} ({error})", file=sys.stderr)
+        return 2
     server.run("stdio")
     return 0
 

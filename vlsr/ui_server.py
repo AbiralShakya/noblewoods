@@ -40,8 +40,10 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from vlsr import ui_engine as E
+from vlsr._resources import distribution_version
 from vlsr.ui_compiler import compile_prompt, llm_configured, llm_json, provider_for
 from vlsr.ui_extract import ExtractError, extract, merge_llm_values
+from vlsr.user_state import discovery_file as _discovery_file, live_server as _live_server
 
 STATIC_DIR = Path(__file__).resolve().parent / "ui_static"
 DOCKER_COMMAND = "docker build --target full -t vlsr:full . && docker run --rm -p 8000:8000 vlsr:full ui"
@@ -50,17 +52,6 @@ MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 MULTIPART_OVERHEAD_BYTES = 64 * 1024
 HOSTED_JSON_BYTES = 256 * 1024      # a JSON request body on the hosted workbench; a configuration is a few KB
 EXTRACT_TIMEOUT_S = 60
-
-
-def _version() -> str:
-    try:
-        from importlib.metadata import version
-
-        return version("vlsr")
-    except Exception:
-        pyproject = Path(__file__).resolve().parent.parent / "pyproject.toml"
-        match = re.search(r'^version = "([^"]+)"', pyproject.read_text(), re.M) if pyproject.is_file() else None
-        return match.group(1) if match else "0.0.0"
 
 
 # ----------------------------------------------------------------------------------------------------------------
@@ -564,7 +555,7 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
         yield
         state.engine.shutdown()
 
-    app = FastAPI(title="VLSR Workbench", version=_version(), lifespan=lifespan)
+    app = FastAPI(title="VLSR Workbench", version=distribution_version(), lifespan=lifespan)
     app.state.vlsr = state
     origins = [o.strip() for o in os.environ.get("VLSR_CORS_ORIGINS", "").split(",") if o.strip()]
     if not hosted:
@@ -605,7 +596,7 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
         pool = await asyncio.to_thread(state.engine.health)
         ok = pool["state"] != "failing"
         return JSONResponse(status_code=200 if ok else 503, content={
-            "ok": ok, "version": _version(), "hosted": hosted, "backends": backends,
+            "ok": ok, "version": distribution_version(), "hosted": hosted, "backends": backends,
             "llm_configured": llm_configured(), "workers": state.engine.workers, "worker_pool": pool,
             "pdf_extraction": importlib.util.find_spec("pypdf") is not None or shutil.which("pdftotext") is not None,
             **({} if ok else {"error": "the evaluation workers keep stopping; evaluations are failing"})})
@@ -617,6 +608,10 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
         return {"hardware_presets": hardware, "default_compare_chips": [c["id"] for c in defaults],
                 "local_presets": _local_presets(state),
                 "models": E.model_list(), "starter_scenes": STARTER_SCENES}
+
+    @app.get("/api/models")
+    async def models():
+        return {"models": E.model_list()}
 
     @app.get("/api/ui/events")
     async def ui_events():
@@ -1244,43 +1239,6 @@ app = create_app(warm=True)
 # Discovery file: where the CLI and the MCP server find the running workbench
 # ----------------------------------------------------------------------------------------------------------------
 
-DISCOVERY_STARTUP_S = 120       # a server announces itself before its port opens
-
-
-def _discovery_file() -> Path:
-    return Path.home() / ".vlsr" / "ui_server.json"
-
-
-def _live_server(path: Path) -> Optional[Dict[str, Any]]:
-    """The other server that ``path`` names, if it still runs. The process must exist and, once it has had time to
-    start, its port must answer: after a crash or a reboot the recorded pid can belong to an unrelated process."""
-    import socket
-    from urllib.parse import urlsplit
-
-    try:
-        info = json.loads(path.read_text(encoding="utf-8"))
-        pid, address = int(info["pid"]), urlsplit(info["url"])
-        host, port, age = address.hostname, address.port, time.time() - path.stat().st_mtime
-    except (OSError, ValueError, KeyError, TypeError, AttributeError):
-        return None
-    if pid <= 0 or pid == os.getpid() or not host or not port:
-        return None
-    if os.name == "posix":      # elsewhere os.kill would end the process
-        try:
-            os.kill(pid, 0)
-        except (ProcessLookupError, OverflowError):
-            return None
-        except PermissionError:
-            pass
-        if 0 <= age < DISCOVERY_STARTUP_S:
-            return info
-    try:
-        with socket.create_connection((host, port), timeout=1):
-            return info
-    except OSError:
-        return None
-
-
 def _claim_discovery(path: Path, url: str) -> Optional[Dict[str, Any]]:
     """Record this server in ``path``, unless another live one is recorded there: that one is returned instead."""
     from vlsr.rack import _sole_writer, write_atomic
@@ -1332,6 +1290,16 @@ def _discoverable(url: str):
             signal.signal(signal.SIGTERM, previous if previous is not None else signal.SIG_DFL)
 
 
+def _switched_on(variable: str) -> bool:
+    return os.environ.get(variable, "").strip().lower() not in ("", "0", "false", "no")
+
+
+def announced(port: int, *, hosted: bool = False):
+    """The context a local server runs in: discoverable, unless it is hosted or VLSR_NO_DISCOVERY says otherwise."""
+    private = hosted or _switched_on("VLSR_HOSTED") or _switched_on("VLSR_NO_DISCOVERY")
+    return nullcontext() if private else _discoverable(f"http://127.0.0.1:{port}")
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(prog=f"{CLI_NAME} ui", description="Run the workbench in a browser")
     parser.add_argument("--host", default=os.environ.get("VLSR_HOST", "127.0.0.1"))
@@ -1354,8 +1322,7 @@ def main(argv: Optional[List[str]] = None) -> int:
 
         threading.Timer(1.5, lambda: webbrowser.open(url)).start()
     print(f"VLSR workbench at {url}")
-    private = args.hosted or os.environ.get("VLSR_NO_DISCOVERY", "").strip().lower() not in ("", "0", "false", "no")
-    with nullcontext() if private else _discoverable(f"http://127.0.0.1:{args.port}"):
+    with announced(args.port, hosted=args.hosted):
         uvicorn.run(application, host=args.host, port=args.port, log_level="info")
     return 0
 

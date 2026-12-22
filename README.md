@@ -22,20 +22,47 @@ estimated, or asserted by you.
 ## Quickstart
 
 ```bash
-pip install "vlsr[ui]"        # Python 3.10 to 3.13; use ".[ui]" from a source checkout
+pip install "vlsr[ui]"        # Python 3.10 to 3.14
 vlsr doctor                   # checks the install and lists which optional backends are available
-vlsr run --hw nvidia_a100_sxm4_80gb --model Qwen/Qwen3-8B --phase decode --batch 16 --seq 4096
+vlsr design hbm_decode        # a first answer, in seconds and without network access
+vlsr run --hw nvidia_a100_sxm4_80gb --model qwen3_8b --phase decode --batch 16 --seq 4096
 vlsr ui                       # the workbench, at http://localhost:8000
 ```
 
-`--hw` takes a preset name (`vlsr design --list`) or a YAML path. `--model` takes a Hugging Face id or a local
-`config.json`.
+`--hw` takes a preset name (`vlsr design --list`) or a YAML path. `--model` takes a [bundled model](#bundled-models),
+a Hugging Face id (its config is downloaded once) or a local `config.json`. The examples ship with the package, so
+their names (`hbm_decode`, `nw45_final_fast`) and `examples/...` paths work from any directory. `vlsr run` writes its
+JSON under `results/` in the current directory; `--no-json` turns that off.
+
+### Install
+
+```bash
+pip install vlsr              # the command line and the Python API
+pip install "vlsr[ui]"        # with the browser workbench
+pip install -e ".[ui,test]"   # from a source checkout, for development
+```
+
+Use a virtual environment: VLSR also installs two top-level packages, `silicon` and `workloads`.
 
 | Extra | Adds |
 |---|---|
 | `vlsr[ui]` | the browser workbench (`vlsr ui`) |
 | `vlsr[mcp]` | the MCP server (`vlsr mcp`) |
 | `vlsr[mapping]` | AccelForge, the contraction mapper (Python 3.12+, installs from Git); without it the analytic mapper is used |
+
+### Clean up and uninstall
+
+```bash
+vlsr cache info                             # what VLSR stored, where, and how large it is (--json for scripts)
+vlsr cache clear                            # remove the caches; --dry-run shows what would go
+vlsr cache clear && pip uninstall -y vlsr   # remove both the stored state and the package
+```
+
+VLSR writes to `~/.cache/vlsr` (simulator runs and downloaded model configs) and `~/.vlsr` (the running workbench's
+address and the presets you save). `cache clear` keeps saved presets and says so; `--all` removes them too. It never
+touches your `results/`, or a location you set with an environment variable, and it stops if `vlsr ui` is running.
+Clear before uninstalling: pip removes only the package. (Matplotlib keeps a font cache of its own, which other
+programs share.)
 
 **Commands**
 
@@ -48,11 +75,12 @@ vlsr ui                       # the workbench, at http://localhost:8000
 | `vlsr sweep` | an experiment YAML over a grid of hardware, models and settings |
 | `vlsr pareto` | the Pareto front of a sweep |
 | `vlsr doctor` | an installation check, with the command that adds what is missing |
+| `vlsr cache` | what VLSR stored on this machine (`info`), and its removal (`clear`) |
 | `vlsr ui`, `vlsr mcp` | the workbench and the MCP server |
 
 [docs/QUICKSTART.md](docs/QUICKSTART.md) takes one model and one chip spec through `run`, `roofline` and `rack`.
 
-**A complete accelerator design** (from a source checkout, where the `examples/` paths resolve)
+**A complete accelerator design**
 
 ```bash
 vlsr design examples/process_packs/final_45nm.yaml           # a full 45 nm accelerator, Qwen4 decode
@@ -122,21 +150,21 @@ card.result                   # the full report, the same JSON as --json-out
 ## Bundled models
 
 Hugging Face configs (architecture metadata, no weights) for these models ship with the package, each pinned to
-the Hub commit it came from ([data/models/](data/models/)). The workbench lists them by name, and the Docker images
-resolve their Hub ids with no network access.
+the Hub commit it came from ([data/models/](data/models/)). The command line takes their ids (`--model qwen3_8b`), the
+workbench lists them, and the Docker images resolve their Hub ids with no network access.
 
-| Model | Hub id | Parameters |
-|---|---|---|
-| Llama-3.2-1B | `unsloth/Llama-3.2-1B` | 1.24 B |
-| Qwen3-8B | `Qwen/Qwen3-8B` | 8.19 B |
-| Qwen3.5-2B (hybrid attention) | `Qwen/Qwen3.5-2B` | 1.88 B |
-| Qwen4-35B-A3B (MoE) | `Qwen/Qwen4-35B-A3B` | 35.0 B (+20.5 B n-gram embedding table) |
-| Llama-3.1-8B | `unsloth/Meta-Llama-3.1-8B` | 8.03 B |
-| Llama-3.1-70B | `NousResearch/Meta-Llama-3.1-70B` | 70.6 B |
-| Mixtral-8x7B (MoE) | `mistralai/Mixtral-8x7B-v0.1` | 46.7 B |
-| Inkling-2-Mini (MoE) | `thinkingmachines/Inkling-2-Mini` | 26.1 B (text model) |
-| Qwen3-0.6B | `Qwen/Qwen3-0.6B` | 0.60 B |
-| SmolLM2-135M | `HuggingFaceTB/SmolLM2-135M` | 0.13 B |
+| Model | Id | Hub id | Parameters |
+|---|---|---|---|
+| Llama-3.2-1B | `llama3_2_1b` | `unsloth/Llama-3.2-1B` | 1.24 B |
+| Qwen3-8B | `qwen3_8b` | `Qwen/Qwen3-8B` | 8.19 B |
+| Qwen3.5-2B (hybrid attention) | `qwen3_5_2b` | `Qwen/Qwen3.5-2B` | 1.88 B |
+| Qwen4-35B-A3B (MoE) | `qwen4_35b_a3b` | `Qwen/Qwen4-35B-A3B` | 35.0 B (+20.5 B n-gram embedding table) |
+| Llama-3.1-8B | `llama3_1_8b` | `unsloth/Meta-Llama-3.1-8B` | 8.03 B |
+| Llama-3.1-70B | `llama3_1_70b` | `NousResearch/Meta-Llama-3.1-70B` | 70.6 B |
+| Mixtral-8x7B (MoE) | `mixtral_8x7b` | `mistralai/Mixtral-8x7B-v0.1` | 46.7 B |
+| Inkling-2-Mini (MoE) | `inkling_2_mini` | `thinkingmachines/Inkling-2-Mini` | 26.1 B (text model) |
+| Qwen3-0.6B | `qwen3_0p6b` | `Qwen/Qwen3-0.6B` | 0.60 B |
+| SmolLM2-135M | `smollm2_135m` | `HuggingFaceTB/SmolLM2-135M` | 0.13 B |
 
 Any other Hugging Face model id works when online, and its config is cached after the first run. Pin a commit with
 `workload.revision` for results that cannot drift.

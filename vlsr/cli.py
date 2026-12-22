@@ -1,7 +1,8 @@
-"""vlsr command line (installed as both ``vlsr`` and ``vlsr``).
+"""vlsr command line.
 
   vlsr design examples/design/hbm_decode.yaml
   vlsr doctor [--json]
+  vlsr cache info|clear [--json]
   vlsr ui [--host 127.0.0.1] [--port 8000] [--no-browser]
   vlsr mcp
   vlsr roofline MODEL CHIP [--chips N]
@@ -13,7 +14,8 @@
   vlsr batch --input requests.jsonl --workers 4 --timeout 300
 
 ``--hw`` takes a preset name or a YAML path. ``--model`` takes an HF repo id, a config.json
-path/directory, or an op-table JSON. Every number printed traces back to a ``source:``
+path/directory, or an op-table JSON. The chips, designs and models that ship with VLSR go by name from any
+directory (vlsr.bundled). Every number printed traces back to a ``source:``
 in the hardware YAML; the JSON output carries those strings, the git SHA and the options.
 
 ``vlsr pareto`` computes the Pareto front of a sweep.
@@ -74,6 +76,19 @@ class _Parser(argparse.ArgumentParser):
         except SystemExit as stop:
             stop.message = message
             raise
+
+
+class _Version(argparse.Action):
+    """``--version``, looked up only when asked for."""
+
+    def __init__(self, option_strings, dest, help="print the version and exit"):
+        super().__init__(option_strings, dest=argparse.SUPPRESS, default=argparse.SUPPRESS, nargs=0, help=help)
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        from vlsr._resources import distribution_version
+
+        print(f"vlsr {distribution_version()}")
+        parser.exit()
 
 
 def _refuse(message: str) -> SystemExit:
@@ -311,6 +326,7 @@ def _prog() -> str:
 def build_parser() -> argparse.ArgumentParser:
     parser = _Parser(prog=_prog(),
                      description="Configurable hardware x LLM workload evaluator with provenance")
+    parser.add_argument("--version", action=_Version)
     sub = parser.add_subparsers(dest="command", required=True)
 
     p = sub.add_parser("run", help="evaluate one model on one hardware for one or more scenarios")
@@ -440,6 +456,19 @@ def build_parser() -> argparse.ArgumentParser:
     x = sub.add_parser("doctor", help="check this installation: Python, evaluator, data and optional tools")
     x.add_argument("--json", action="store_true", help="print the checks as JSON")
 
+    k = sub.add_parser("cache", help="show or remove what VLSR stored under ~/.vlsr and ~/.cache/vlsr")
+    act = k.add_subparsers(dest="action", required=True)
+    act_info = act.add_parser("info", help="list each location, what it holds and its size")
+    act_clear = act.add_parser("clear", aliases=["clean"], help="remove the caches; saved presets and tools stay",
+                               description="Remove what VLSR can rebuild or download again. Presets saved from the "
+                                           "workbench, tools installed there and locations set by an environment "
+                                           "variable are listed and kept. Refuses while vlsr ui is running.")
+    act_clear.add_argument("--all", action="store_true", dest="everything",
+                           help="also remove saved presets and installed tools")
+    act_clear.add_argument("--dry-run", action="store_true", help="say what would be removed, and remove nothing")
+    for command in (act_info, act_clear):
+        command.add_argument("--json", action="store_true", help="print one JSON object")
+
     u = sub.add_parser("ui", help="serve the local web interface (needs the ui extra)")
     u.add_argument("--host", default="127.0.0.1", help="interface address (default 127.0.0.1)")
     u.add_argument("--port", type=int, default=8000, help="port (default 8000)")
@@ -453,6 +482,14 @@ def build_parser() -> argparse.ArgumentParser:
 _UI_HINT = 'the web interface needs the ui extra: pip install "vlsr[ui]"'
 
 
+def _cmd_cache(a: argparse.Namespace) -> int:
+    from vlsr.user_state import main as cache
+
+    if a.action == "info":
+        return cache("info", as_json=a.json)
+    return cache("clear", as_json=a.json, everything=a.everything, dry_run=a.dry_run)
+
+
 def _cmd_doctor(a: argparse.Namespace) -> int:
     from vlsr.doctor import main as doctor
 
@@ -462,16 +499,19 @@ def _cmd_doctor(a: argparse.Namespace) -> int:
 def _cmd_ui(a: argparse.Namespace) -> int:
     import importlib.util
 
-    missing = [name for name in ("fastapi", "uvicorn") if importlib.util.find_spec(name) is None]
-    if missing:
+    from vlsr.doctor import missing_ui_modules
+
+    if missing := missing_ui_modules():
         print(f"{_prog()} ui: {_UI_HINT} (missing {', '.join(missing)})", file=sys.stderr)
-        return 1
+        return EXIT_INVALID
     if importlib.util.find_spec("vlsr.ui_server") is None:
         print(f"{_prog()} ui: this installation has no web interface module (vlsr.ui_server)", file=sys.stderr)
         return 1
     if not 0 < a.port < 65536:
         raise ValueError(f"--port must be between 1 and 65535, got {a.port}")
     import uvicorn
+
+    from vlsr.ui_server import announced
 
     url = f"http://{'127.0.0.1' if a.host in ('0.0.0.0', '::') else a.host}:{a.port}/"
     if not a.no_browser:
@@ -480,7 +520,8 @@ def _cmd_ui(a: argparse.Namespace) -> int:
 
         threading.Timer(1.0, webbrowser.open, args=(url,)).start()
     print(f"Serving the VLSR interface at {url} (Ctrl+C to stop)", file=sys.stderr)
-    uvicorn.run("vlsr.ui_server:app", host=a.host, port=a.port, log_level="info")
+    with announced(a.port):         # so that the CLI, the MCP server and vlsr cache find it
+        uvicorn.run("vlsr.ui_server:app", host=a.host, port=a.port, log_level="info")
     return 0
 
 
@@ -489,7 +530,7 @@ def _cmd_mcp(a: argparse.Namespace) -> int:
 
     if importlib.util.find_spec("mcp") is None:
         print(f"{_prog()} mcp: the MCP server needs the mcp extra: pip install \"vlsr[mcp]\"", file=sys.stderr)
-        return 1
+        return EXIT_INVALID
     from vlsr.mcp_server import main as serve
 
     return serve()
@@ -506,8 +547,10 @@ def _missing_module(command: str, *modules: str) -> bool:
 
 
 def _cmd_roofline(a: argparse.Namespace, reply: Optional[_Reply] = None) -> int:
+    from vlsr import bundled
     from vlsr.doctor import preflight
 
+    a.model, a.chip = bundled.model(a.model), bundled.chip(a.chip)
     preflight(a.chip)
     if _missing_module("roofline", "vlsr.roofline", *(("vlsr.rack",) if a.chips > 1 else ())):
         return 1
@@ -536,10 +579,12 @@ def _check_rack_counts(argv: Sequence[str]) -> None:
 
 
 def _cmd_rack(argv: Sequence[str], reply: Optional[_Reply] = None) -> int:
+    from vlsr import bundled
     from vlsr.doctor import preflight
 
     _check_rack_counts(argv)
     if len(argv) >= 2 and not argv[0].startswith("-") and not argv[1].startswith("-"):
+        argv = [bundled.model(argv[0]), bundled.chip(argv[1]), *argv[2:]]
         preflight(argv[1])
     if _missing_module("rack", "vlsr.rack"):
         return 1
@@ -593,8 +638,10 @@ def _give_design(a: argparse.Namespace, reply: Optional[_Reply], result: dict,
 
 
 def _cmd_run(a: argparse.Namespace, reply: Optional[_Reply] = None) -> int:
+    from vlsr import bundled
     from vlsr.run import ModelSource, make_scenario, run, safe_name
 
+    asked, a.model = a.model, bundled.model(a.model)
     precision = _kv(a.precision, "precision")
     parallelism = {k: getattr(a, k) for k in ("tp", "pp", "ep", "dp") if getattr(a, k)}
     overrides = _kv(a.overrides, "set")
@@ -654,7 +701,7 @@ def _cmd_run(a: argparse.Namespace, reply: Optional[_Reply] = None) -> int:
                     print(f"  {k:<{w}}  {text:>8}  {v['tokens_per_s']:+8.3f}")
         print()
     if not a.no_json:
-        path = Path(a.json_out or f"results/run_{safe_name(out['hardware'])}_{safe_name(a.model)}.json")
+        path = Path(a.json_out or f"results/run_{safe_name(out['hardware'])}_{safe_name(asked)}.json")
         _write_json(path, out)
         print(f"wrote {path}")
     return 0 if any(r is not None for r in reports) else 2
@@ -772,9 +819,10 @@ def _cmd_pareto(a: argparse.Namespace) -> int:
 
 
 def _cmd_calibrate(a: argparse.Namespace) -> int:
-    from vlsr import calibrate as cal
+    from vlsr import bundled, calibrate as cal
     from vlsr.run import ModelSource, load_hw, make_scenario
 
+    a.model = bundled.model(a.model)
     hw = load_hw(a.hw)
     build = _build_options(a)
     src = ModelSource(a.model, build=build)
@@ -3665,6 +3713,9 @@ def _cmd_design(a: argparse.Namespace, reply: Optional[_Reply] = None) -> int:
         return 0
     if not a.config:
         raise ValueError("give a YAML config, or use --list, --show or --catalog")
+    from vlsr import bundled
+
+    a.config = bundled.design(a.config)
     if a.memory_table:
         incompatible = ["--" + name.replace("_", "-") for name in ("marginal", "mapper_option", "detail", "floorplan_svg")
                         if getattr(a, name)]
@@ -3788,6 +3839,7 @@ def _first_answer(argv: Sequence[str], reply: Optional[_Reply] = None) -> int:
                          "Exit codes: 0 ok, 2 invalid input, 3 physically infeasible")
     ap.add_argument("--json-out", default=None, help="with --json: also write the card (--exact: the points) here")
     a = ap.parse_args(list(argv))
+    from vlsr import bundled
     from vlsr.firstanswer import run_cli
     from vlsr.rack import cache_disabled
 
@@ -3800,7 +3852,8 @@ def _first_answer(argv: Sequence[str], reply: Optional[_Reply] = None) -> int:
     with tempfile.TemporaryDirectory(prefix="vlsr-run-") as scratch:
         out = a.out or (str(Path(scratch) / "out") if reply is not None else None)
         with _environment(VLSR_CACHE=str(Path(scratch) / "anchors")) if no_cache else contextlib.nullcontext():
-            code = run_cli(a.model, a.chip, ints(a.batch), ints(a.context), out, a.exact, None, a.no_run)
+            code = run_cli(bundled.model(a.model), bundled.chip(a.chip), ints(a.batch), ints(a.context), out, a.exact,
+                           None, a.no_run)
         if reply is None or code:
             return code
         document = json.loads((Path(out) / ("exact.json" if a.exact else "card.json")).read_text())
@@ -3855,19 +3908,20 @@ def _evaluate_request(request: Dict[str, Any], full: bool) -> Dict[str, Any]:
     if unknown := sorted(set(request) - known):
         raise ValueError(f"unknown field(s) {', '.join(unknown)}; this request takes {', '.join(sorted(known))}")
     if design:
+        from vlsr import bundled
         from vlsr.design import evaluate_config
 
         config = request.pop("config")
         if not isinstance(config, (str, dict)):
             raise ValueError("config must be a YAML path or a mapping")
-        result = evaluate_config(config, **request)
+        result = evaluate_config(bundled.design(config), **request)
         return {**_design_status(result), "result": _design_document(result) if full else
                 {"kind": result["kind"], **_headline(result["results"])}}
     if missing := [key for key in ("model", "chip") if key not in request]:
         raise ValueError(f"missing {' and '.join(missing)}: give model and chip, or config")
-    from vlsr import api
+    from vlsr import api, bundled
 
-    card = api.run(request.pop("model"), request.pop("chip"), **request)
+    card = api.run(bundled.model(request.pop("model")), bundled.chip(request.pop("chip")), **request)
     results = card.result.get("results", card.result)
     if card.feasible:
         status = _ANSWERED
@@ -4162,7 +4216,9 @@ def _dispatch(av: List[str], reply: Optional[_Reply] = None) -> int:
 
         try:
             if "--exact" in av:      # without --exact the anchors may already be cached, and need no simulator
-                preflight(places[1])
+                from vlsr import bundled
+
+                preflight(bundled.chip(places[1]))
             return _first_answer(av[1:], reply)
         except (SetupError, *_INPUT_ERRORS) as e:
             return refused(e)
@@ -4198,6 +4254,8 @@ def _dispatch(av: List[str], reply: Optional[_Reply] = None) -> int:
             return _cmd_batch(args)
         if args.command == "doctor":
             return _cmd_doctor(args)
+        if args.command == "cache":
+            return _cmd_cache(args)
         if args.command == "ui":
             return _cmd_ui(args)
         if args.command == "mcp":

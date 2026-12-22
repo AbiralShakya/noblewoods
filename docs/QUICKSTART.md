@@ -1,16 +1,21 @@
 # Quickstart: a model on a chip spec
 
-One model and one chip spec, through the commands that show where a step's time and energy go. Installation, presets,
-the workbench and the MCP server are in the [README](../README.md). Run these commands from a source checkout, where
-`examples/chips` holds the [chip catalog](../examples/chips/README.md).
+One model and one chip spec, through the commands that show where a step's time and energy go. Presets, the workbench
+and the MCP server are in the [README](../README.md). The [chip catalog](../examples/chips/README.md) ships with the
+package, so these commands work from any directory; `nw45_final_fast` is short for `examples/chips/nw45_final_fast.yaml`.
 
 Outputs were recorded with AccelForge installed, at engine behaviour version 6. A run with the analytic mapper or a
 later engine will differ.
 
-## 1. Check the setup
+## 1. Install and check the setup
 
 ```bash
-vlsr doctor            # --json for scripts
+python3 -m venv vlsr-env && . vlsr-env/bin/activate     # Python 3.10 to 3.14
+pip install "vlsr[ui]"                                  # or: pip install vlsr, without the workbench
+pip install -e ".[ui,test]"                             # instead, from a source checkout for development
+vlsr --version
+vlsr doctor                                             # --json for scripts
+vlsr ui                                                 # optional: the workbench, at http://localhost:8000
 ```
 
 Each line is `ok`, `optional` (absent, and what happens without it), `warn` (one feature is unavailable) or `fail`
@@ -106,6 +111,23 @@ clock and static power, not MACs. Values from a card are labelled "asserted (use
 - A full-physics spec without HotSpot stops with the two ways out: build HotSpot, or switch to fast mode.
 - A misspelled field names the closest supported one and lists the rest.
 - `run` with a misspelled chip file names the closest spec in the catalog.
+
+- Without network access, a Hugging Face id that is not cached stops with the name of the bundled copy, if there is
+  one (`qwen3_8b` for `Qwen/Qwen3-8B`).
+- `vlsr ui` or `vlsr mcp` without its extra prints the `pip install` command that adds it, and exits with code 2.
+
+## 8. Clean up and uninstall
+
+```bash
+vlsr cache info                             # each location, what it holds and its size
+vlsr cache clear --dry-run                  # what clearing would remove
+vlsr cache clear && pip uninstall -y vlsr
+```
+
+`cache clear` removes what VLSR can rebuild or download again from `~/.cache/vlsr` and `~/.vlsr`. It lists and keeps
+presets you saved from the workbench and tools installed there (`--all` removes both), and locations set with
+`VLSR_CACHE`, `VLSR_CACHE_DIR`, `VLSR_HF_CACHE`, `VLSR_HOTSPOT_CACHE` or `VLSR_PRESETS_DIR`. While `vlsr ui` is running
+it removes nothing and exits with code 1. `results/` folders are yours: it does not look for them.
 
 ## Next
 
