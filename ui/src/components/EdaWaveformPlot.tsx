@@ -1,12 +1,14 @@
 import { useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
-import type { FrontierPoint, FrontierSeries, SweepResponse } from "../types";
+import type { FrontierPoint, FrontierSeries, SweepResponse, SweepValue } from "../types";
 import { fmtNum } from "../config";
 import { nearestPoint, tipPosition } from "../chartTip";
 import { frontierEdge, logAxis, placeLabels } from "../plotLayout";
-import { cleanReason } from "./Banners";
+import { baselineGap, limitOf } from "../feasibility";
+import type { SweepMetric } from "../parameters";
+import { LimitBadge } from "./Banners";
 import type { MetricDef } from "../canvasPrompt";
 import { useElementSize, useElementWidth } from "../util";
-import { EmptyNote, Segmented, cn, pressable } from "./ui/primitives";
+import { Button, EmptyNote, Segmented, cn, pressable } from "./ui/primitives";
 
 /* ------------------------------------------------------------------------ */
 /* Palette + shared helpers                                                  */
@@ -104,17 +106,37 @@ function omittedNote(count: number): string {
 /** Metric formats shorten tok/s to fit table cells; the readout has room for it. */
 const fullUnit = (text: string) => text.replace(/ \//, " tok/s/").replace(/ t\/s$/, " tok/s");
 
-/** Readout beside the point it describes, kept inside the plot. */
-function ChartTip({ x, y, plotW, plotH, title, value, rows, note }: {
-  x: number;
-  y: number;
-  plotW: number;
-  plotH: number;
+interface TipText {
   title: ReactNode;
-  value: ReactNode;
+  value?: ReactNode;
   rows: Array<[string, ReactNode]>;
   note?: ReactNode;
-}) {
+}
+
+export const TIP_BOX = "pointer-events-none flex w-max flex-col gap-1 rounded-md border border-rule-strong bg-raised px-2.5 py-2 text-[11px] text-ink-2 shadow-[0_4px_16px_rgba(0,0,0,0.14)]";
+
+export function TipBody({ title, value, rows, note }: TipText) {
+  return (
+    <>
+      <div className="flex items-center gap-1.5 font-medium text-ink">{title}</div>
+      {value && <div className="num text-[13px] leading-5 font-medium text-ink">{value}</div>}
+      {rows.length > 0 && (
+        <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
+          {rows.map(([k, v]) => (
+            <div key={k} className="contents">
+              <dt className="text-ink-3">{k}</dt>
+              <dd className="num m-0 text-right text-ink">{v}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {note && <div className="text-ink-3">{note}</div>}
+    </>
+  );
+}
+
+/** Readout beside the point it describes, kept inside the plot. */
+function ChartTip({ x, y, plotW, plotH, ...text }: { x: number; y: number; plotW: number; plotH: number } & TipText) {
   const ref = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
   useLayoutEffect(() => {
@@ -128,22 +150,10 @@ function ChartTip({ x, y, plotW, plotH, title, value, rows, note }: {
     <div
       ref={ref}
       aria-hidden
-      className="pointer-events-none absolute z-[2] flex w-max flex-col gap-1 rounded-md border border-rule-strong bg-raised px-2.5 py-2 text-[11px] text-ink-2 shadow-[0_4px_16px_rgba(0,0,0,0.14)]"
+      className={cn("absolute z-[2]", TIP_BOX)}
       style={{ ...at, maxWidth: Math.min(260, plotW), visibility: size ? "visible" : "hidden" }}
     >
-      <div className="flex items-center gap-1.5 font-medium text-ink">{title}</div>
-      <div className="num text-[13px] leading-5 font-medium text-ink">{value}</div>
-      {rows.length > 0 && (
-        <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
-          {rows.map(([k, v]) => (
-            <div key={k} className="contents">
-              <dt className="text-ink-3">{k}</dt>
-              <dd className="num m-0 text-right text-ink">{v}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
-      {note && <div className="text-ink-3">{note}</div>}
+      <TipBody {...text} />
     </div>
   );
 }
@@ -165,7 +175,7 @@ const linePath = (pts: Array<{ x: number; y: number }>) => pts.map((q, i) => `${
  * design's table row describes. The table beside the chart is its legend, so hovering either one highlights both.
  */
 export function EdaScalingPlot({
-  series, hidden, hoverChip, onHoverChip, onInspectChip, metric, phase, colorIndex, shownBatch, axisMenu,
+  series, hidden, hoverChip, onHoverChip, onInspectChip, metric, phase, colorIndex, shownBatch, axisMenu, onPlotThroughput,
 }: {
   series: FrontierSeries[];
   hidden: Set<string>;
@@ -180,6 +190,8 @@ export function EdaScalingPlot({
   shownBatch: (id: string) => number | null;
   /** Names the Y axis and changes it. */
   axisMenu: ReactNode;
+  /** Plot the metric that every design with a result has. */
+  onPlotThroughput: () => void;
 }) {
   const [mode, setMode] = useState<ScaleMode>("auto");
   const [cursorAt, setCursorAt] = useState<{ sId: string; batch: number } | null>(null);
@@ -283,8 +295,8 @@ export function EdaScalingPlot({
       <div className="flex h-9 shrink-0 items-center gap-3 pr-3 pl-2">
         {axisMenu}
         <div className="ml-auto flex min-w-0 items-center gap-3 text-[11px] whitespace-nowrap text-ink-3">
-          <span className="inline-flex items-center gap-1.5 @max-[600px]:hidden"><Dot solid /> in the table</span>
-          <span className="inline-flex items-center gap-1.5 @max-[600px]:hidden"><Dot /> other batches</span>
+          {traces.length > 0 && <span className="inline-flex items-center gap-1.5 @max-[600px]:hidden"><Dot solid /> in the table</span>}
+          {traces.length > 0 && <span className="inline-flex items-center gap-1.5 @max-[600px]:hidden"><Dot /> other batches</span>}
           {edge.length > 1 && (
             <span className="inline-flex items-center gap-1.5 @max-[440px]:hidden" title={`The best ${name.toLowerCase()} any of these designs reaches at each speed or faster`}>
               <svg width="18" height="8" aria-hidden><line x1="4" x2="14" y1="4" y2="4" className="stroke-ink" strokeWidth={8} strokeLinecap="round" opacity={0.16} /></svg> Pareto frontier
@@ -295,12 +307,15 @@ export function EdaScalingPlot({
       </div>
       <div ref={boxRef} className="relative min-h-0 flex-1 overflow-hidden">
         {!traces.length ? (
-          <div className="grid h-full place-items-center">
-            <EmptyNote>
+          <div className="flex h-full flex-col items-center justify-center">
+            <EmptyNote className="py-1">
               {wrongPhase ?? (unreported.length ? `No ${metric.shortLabel} value reported for ${unreported.join(", ")}.`
                 : series.length && series.every((s) => hidden.has(s.id)) ? "Every design is hidden. Click a color key in the table to show it."
                 : "No design in the table has results for this workload.")}
             </EmptyNote>
+            {unreported.length > 0 && metric.id !== "throughput_tps" && (
+              <Button variant="ghost" size="sm" className="text-accent hover:text-accent" onClick={onPlotThroughput}>Plot throughput instead</Button>
+            )}
           </div>
         ) : (
           <svg width={W} height={H} className="absolute inset-0 block select-none" onMouseMove={snap} onMouseLeave={clearCursor} onClick={(e) => { const near = snap(e); if (near) onInspectChip(near.pt); }} style={{ cursor: cursor ? "pointer" : undefined }} role="group" aria-label={`${metric.label} against ${xLabel.toLowerCase()}`}>
@@ -362,14 +377,14 @@ export function EdaScalingPlot({
                 if (!spot) return null;
                 const x = spot.x + (spot.anchor === "end" ? spot.w : spot.anchor === "middle" ? spot.w / 2 : 0);
                 return (
-                  <text key={t.id} x={x} y={spot.y + 11} textAnchor={spot.anchor} opacity={focusId && focusId !== t.id ? 0.16 : 1} style={{ transition: "opacity 120ms" }}>
+                  <text key={t.id} x={x} y={spot.y + 11} textAnchor={spot.anchor} opacity={focusId && focusId !== t.id ? 0 : 1} style={{ transition: "opacity 120ms" }}>
                     <tspan className="fill-ink font-medium">{t.short}</tspan>
                     <tspan dx={5} className="num fill-ink-2">{value}</tspan>
                   </text>
                 );
               })}
-              {/* The batch behind each dot, for the curve in focus */}
-              {placedTraces.filter((t) => t.id === focusId).flatMap((t) => t.at.map((q) => {
+              {/* The batch behind each dot of the curve in focus. The readout says it for the dot it stands beside. */}
+              {placedTraces.filter((t) => t.id === focusId).flatMap((t) => t.at.filter((q) => cursor?.sId !== t.id || cursor.pt.batch !== q.pt.batch).map((q) => {
                 const solid = q.pt.batch === shownBatch(t.id), name = labels.get(t.id);
                 // Above its dot, or beside it where the design's name is above.
                 const beside = solid && name && name.y < q.py - name.h && q.px - padL > 60;
@@ -429,10 +444,12 @@ export function EdaSweepPlot({
   current,
   cursor,
   onCursor,
+  onUse,
+  nameOf,
   height: H,
 }: {
   sweep: SweepResponse;
-  metric: "tokens_per_s" | "energy_mj_per_token" | "system_power_w";
+  metric: SweepMetric;
   unit: string;
   /** Names the swept setting, and changes it. */
   title: ReactNode;
@@ -444,6 +461,9 @@ export function EdaSweepPlot({
   /** The point under the pointer, here or in the table. */
   cursor: number | null;
   onCursor: (i: number | null) => void;
+  /** Make a point's value the design's own. */
+  onUse?: (i: number) => void;
+  nameOf: (v: SweepValue) => string;
   height: number;
 }) {
   const [mode, setMode] = useState<ScaleMode>("auto");
@@ -459,17 +479,19 @@ export function EdaSweepPlot({
       const raw = pt[metric];
       const feasible = pt.feasible !== false;
       return {
-        label: String(pt.value),
+        label: nameOf(pt.value),
         val: feasible && typeof raw === "number" && Number.isFinite(raw) ? raw : null,
-        feasible,
-        reason: pt.refusal_reason ?? pt.error ?? null,
+        limit: feasible ? null : limitOf(pt),
+        /** Why there is no point here, for a value that is not ruled out. */
+        blank: pt.pending ? "Evaluating…" : "No value reported",
         binding: pt.binding_label ?? "",
         compare: cmp.get(String(pt.value)) ?? null,
       };
     });
-  }, [sweep, metric]);
+  }, [sweep, metric, nameOf]);
 
   const hasCompare = pts.some((p) => p.compare != null);
+  const gap = baselineGap(sweep.compare_points ?? []);
   const vals = pts.flatMap((p) => [p.val, p.compare]).filter((v): v is number => v != null);
   const pos = vals.filter((v) => v > 0);
   const autoLog = pos.length === vals.length && pos.length > 1 && Math.max(...pos) / Math.min(...pos) > 12;
@@ -526,10 +548,10 @@ export function EdaSweepPlot({
       title={title}
       sub={[transition ? `Bottleneck changes at ${transition.label}, to ${transition.binding}` : "", omittedNote(omitted)].filter(Boolean).join(" · ") || undefined}
       toolbar={<>{toolbar}<ScaleToggle log={useLog} onChange={setMode} /></>}
-      legend={hasCompare && (
+      legend={(hasCompare || gap) && (
         <>
           <span className="inline-flex items-center gap-1.5"><svg width="18" height="8" aria-hidden><line x1="0" x2="18" y1="4" y2="4" className="stroke-accent" strokeWidth={2} /></svg> This design</span>
-          <span className="inline-flex items-center gap-1.5"><svg width="18" height="8" aria-hidden><line x1="0" x2="18" y1="4" y2="4" style={{ stroke: seriesColor(1) }} strokeWidth={2} strokeDasharray="4 3" /></svg> {baseline ?? "Baseline"}</span>
+          <span className="inline-flex items-center gap-1.5"><svg width="18" height="8" aria-hidden><line x1="0" x2="18" y1="4" y2="4" style={{ stroke: seriesColor(1) }} strokeWidth={2} strokeDasharray="4 3" /></svg> {baseline ?? "Baseline"}{gap && <span className="text-ink-3" title={gap.title}>{gap.note}</span>}</span>
         </>
       )}
     >
@@ -562,24 +584,36 @@ export function EdaSweepPlot({
           )}
 
           {hasCompare && <path d={pathFor("compare")} fill="none" style={{ stroke: seriesColor(1) }} strokeWidth={2} strokeDasharray="4 3" />}
+          {/* A baseline point without a neighbor has no line to be on. */}
+          {pts.map((p, i) => drawn(p.compare) && !drawn(pts[i - 1]?.compare ?? null) && !drawn(pts[i + 1]?.compare ?? null) && (
+            <circle key={`c${i}`} cx={xAt(i)} cy={yAt(p.compare)} r={3.5} style={{ fill: seriesColor(1) }} />
+          ))}
           <path d={pathFor("val")} fill="none" className="stroke-accent" strokeWidth={2} strokeLinejoin="round" />
 
           {pts.map((p, i) => {
             const cx = xAt(i);
             const cy = drawn(p.val) ? yAt(p.val) : padT + plotH - 8;
             const active = cursor === i;
+            const last = i === pts.length - 1;
+            const use = onUse && i !== current ? () => onUse(i) : undefined;
             return (
-              <g key={`p${i}`} style={{ cursor: "default" }} onMouseEnter={() => onCursor(i)}
-                role="button" tabIndex={0} onFocus={() => onCursor(i)} onBlur={() => onCursor(null)}
-                aria-label={`${paramLabel} ${p.label}: ${p.val != null ? `${fmtNum(p.val, 3)} ${unit}` : p.feasible ? "no value reported" : "infeasible"}`}
+              <g key={`p${i}`} style={{ cursor: use ? "pointer" : "default" }} onMouseEnter={() => onCursor(i)}
+                role={use ? "button" : "img"} onFocus={() => onCursor(i)} onBlur={() => onCursor(null)} onClick={use} {...(use ? pressable(use) : { tabIndex: 0 })}
+                aria-label={`${paramLabel} ${p.label}: ${p.val != null ? `${fmtNum(p.val, 3)} ${unit}` : p.limit ? `${p.limit.badge}. ${p.limit.reason}` : p.blank}${i === current ? ", current" : ""}`}
               >
                 {drawn(p.val) ? (
                   <circle cx={cx} cy={cy} r={active || i === current ? 5 : 4} className={active || i === current ? "fill-accent stroke-bg" : "fill-bg stroke-accent"} strokeWidth={active || i === current ? 2 : 1.75} />
-                ) : p.feasible ? null : (
-                  <g className="stroke-danger" strokeWidth={1.5}>
-                    <line x1={cx - 3.5} y1={cy - 3.5} x2={cx + 3.5} y2={cy + 3.5} />
-                    <line x1={cx + 3.5} y1={cy - 3.5} x2={cx - 3.5} y2={cy + 3.5} />
-                  </g>
+                ) : p.limit && (
+                  <>
+                    <g className={p.limit.ruledOut ? "stroke-danger" : "stroke-ink-3"} strokeWidth={active ? 2.25 : 1.5}>
+                      <line x1={cx - 3.5} y1={cy - 3.5} x2={cx + 3.5} y2={cy + 3.5} />
+                      <line x1={cx + 3.5} y1={cy - 3.5} x2={cx - 3.5} y2={cy + 3.5} />
+                    </g>
+                    {/* Said once for a run of values that stop for the same reason. */}
+                    {p.limit.badge !== pts[i - 1]?.limit?.badge && (
+                      <text x={last ? cx + 6 : cx} y={cy - 9} textAnchor={last ? "end" : "middle"} className={p.limit.ruledOut ? "fill-danger" : "fill-ink-3"} style={{ ...LABEL_FONT, fontSize: 10, fontWeight: 600 }}>{p.limit.badge}</text>
+                    )}
+                  </>
                 )}
                 <rect x={cx - 14} y={padT} width={28} height={plotH} fill="transparent" />
               </g>
@@ -593,12 +627,12 @@ export function EdaSweepPlot({
             plotW={W}
             plotH={H}
             title={<>{paramLabel} <span className="num">{cur.label}</span></>}
-            value={cur.val != null ? `${fmtNum(cur.val, 3)} ${unit}` : <span className={cn("font-sans text-[11.5px]", cur.feasible ? "text-ink-3" : "text-danger")}>{cur.feasible ? "No value reported" : "Infeasible"}</span>}
+            value={cur.val != null ? `${fmtNum(cur.val, 3)} ${unit}` : cur.limit ? <LimitBadge limit={cur.limit} /> : <span className="font-sans text-[11.5px] text-ink-3">{cur.blank}</span>}
             rows={[
               ...(cur.compare != null ? [[baseline ?? "Baseline", `${fmtNum(cur.compare, 3)} ${unit}`] as [string, ReactNode]] : []),
               ...(cur.binding ? [["Bound by", <span className="font-sans">{cur.binding}</span>] as [string, ReactNode]] : []),
             ]}
-            note={!cur.feasible && cur.reason ? cleanReason(cur.reason) : undefined}
+            note={cur.limit?.reason}
           />
         )}
       </div>

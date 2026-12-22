@@ -3,7 +3,7 @@ import { createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ImportError, importModel } from "./api";
 import { WorkloadStrip } from "./components/TopBar";
-import { findHubRef, importable, modelForRef, shortHubId } from "./hub";
+import { findHubRef, hubName, importable, modelForRef, shortHubId } from "./hub";
 import type { ModelEntry } from "./types";
 
 const SHA = "b968826d9c46dd6066d109eabc6255188de91218";
@@ -28,6 +28,10 @@ describe("what the model menu offers to import", () => {
   it.each(["Qwen/Qwen3-8B", " org/repo/ ", "org/repo@v1.0", "https://huggingface.co/org/repo/blob/main/config.json", "http://evil.example/x", "/models/x/config.json"])(
     "%s", (q) => expect(importable(q)).toBe(q.trim()));
   it.each(["", "qwen", "MoE", "linear attention + MLA", "a/b c/d"])("%j only filters", (q) => expect(importable(q)).toBeNull());
+  it.each([
+    ["https://huggingface.co/org/repo", "org/repo"], ["huggingface.co/org/repo/tree/main", "org/repo"], ["https://huggingface.co/org/repo/blob/main/config.json?x=1", "org/repo"],
+    ["https://huggingface.co/org/repo/tree/v2", "org/repo/tree/v2"], ["org/repo@v1.0", "org/repo@v1.0"], ["http://evil.example/x", "evil.example/x"],
+  ])("%s is called %s", (ref, name) => expect(hubName(ref)).toBe(name));
 });
 
 describe("a reference to a model already here", () => {

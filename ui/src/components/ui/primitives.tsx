@@ -17,6 +17,11 @@ export function Delta({ cur, base, better }: { cur?: number | null; base?: numbe
   return <span className={better == null || d.dir === "flat" ? "text-ink-3" : (d.dir === "up") === (better === "high") ? "text-ok" : "text-danger"}>{d.text}</span>;
 }
 
+/** Length against the longest row. Blue marks the row that matters: what the drawing has lit, or the design's own. */
+export function Bar({ of, on }: { of: number; on?: boolean }) {
+  return <div className="h-2.5 rounded-r-[4px] transition-[width] duration-300" style={{ width: `max(2px, ${of * 100}%)`, background: on ? "var(--accent)" : "color-mix(in oklab, var(--ink-3) 45%, var(--bg))" }} />;
+}
+
 /** Focus and keyboard activation for a clickable element that cannot be a <button> (table rows, chart points). */
 export function pressable(onPress: () => void) {
   return {
@@ -97,7 +102,7 @@ export function Button({
         size === "icon" && "h-7 w-7 p-0",
         variant === "default" && "border border-rule-strong bg-raised text-ink hover:bg-hover",
         variant === "primary" && "border border-transparent bg-accent text-white hover:bg-accent-strong dark:text-[#0d1b2e]",
-        variant === "active" && "border border-transparent bg-accent-soft text-accent",
+        variant === "active" && "border border-transparent bg-accent-soft text-accent hover:border-accent/40",
         variant === "ghost" && "border border-transparent text-ink-2 hover:bg-hover hover:text-ink",
         className,
       )}
@@ -292,7 +297,7 @@ export function UnderlineTabs<T extends string>({
 }) {
   return (
     <div className={cn("@container flex h-9 shrink-0 items-stretch justify-between gap-3 border-b border-rule bg-bg px-3", className)}>
-      <nav role="tablist" aria-label={ariaLabel} onKeyDown={rovingKeys("tab")} className="-mb-px flex min-w-0 items-stretch gap-4 overflow-x-auto">
+      <nav role="tablist" aria-label={ariaLabel} onKeyDown={rovingKeys("tab")} className="-mb-px flex min-w-0 items-stretch gap-4 overflow-x-auto @max-[540px]:gap-2">
         {tabs.map((t) => {
           const active = t.id === value;
           return (
@@ -341,6 +346,8 @@ export interface MenuLookup {
   hint: string;
   /** What the typed text would fetch, or null when it only filters. */
   accepts: (query: string) => string | null;
+  /** What it is called in the menu. */
+  nameOf: (text: string) => string;
   /** Fetches it and returns the new option's value. A rejection is shown in the menu; `retryable` offers another try. */
   run: (text: string) => Promise<string>;
 }
@@ -544,7 +551,7 @@ export function MenuSelect({
                 {fetching ? (
                   <div role="status" className="flex items-center gap-2 px-3 py-1.5 text-[12px] text-ink-2">
                     <LoaderCircle className="h-3 w-3 shrink-0 animate-spin" />
-                    <span className="min-w-0 [overflow-wrap:anywhere]">Importing {fetching}…</span>
+                    <span className="min-w-0 [overflow-wrap:anywhere]">Importing {lookup!.nameOf(fetching)}…</span>
                   </div>
                 ) : failure ? (
                   <div role="alert" className="flex flex-col items-start gap-1.5 px-3 py-1.5 text-[12px] text-danger">
@@ -558,7 +565,7 @@ export function MenuSelect({
                 ) : (
                   <button type="button" onClick={() => void fetchWanted(wanted)} className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[12px] text-ink outline-none hover:bg-hover focus-visible:bg-hover">
                     <Download className="h-3 w-3 shrink-0 text-ink-3" />
-                    <span className="min-w-0 [overflow-wrap:anywhere]">Import {wanted}</span>
+                    <span className="min-w-0 [overflow-wrap:anywhere]">Import {lookup!.nameOf(wanted)}</span>
                   </button>
                 )}
               </div>

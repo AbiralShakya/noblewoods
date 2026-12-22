@@ -1,7 +1,7 @@
 import type { FrontierPoint, HardwarePreset, ModelEntry } from "./types";
 import { fmtNum } from "./config";
 import { findHubRef } from "./hub";
-import { describeSettings, modelLabel, parseWorkload, resolveModel, unknownModelMessage } from "./ask";
+import { describeSettings, modelLabel, namedModels, parseWorkload, resolveModel, unknownModelMessage } from "./ask";
 import type { StageTab } from "./components/PrimaryStage";
 
 export type MetricId = string;
@@ -493,6 +493,14 @@ const METRIC_ALIASES: Array<[RegExp, MetricId]> = [
   [/\bthroughput\b|\btok\/s\b/i, "throughput_tps"],
 ];
 
+/** Both phases, or several models, side by side. ``vlsr/ui_compiler.py`` turns the same wordings into a sweep. */
+const BESIDE = "\\s*(?:vs?\\.?|versus|and|or|against|&|/)\\s*";
+const OR_WITH = `(?:${BESIDE}|\\s+with\\s+)`;
+const BOTH_PHASES = new RegExp(`\\bdecode${OR_WITH}prefill\\b|\\bprefill${OR_WITH}decode\\b|\\bboth phases\\b|\\b(?:sweep|vary|across|compare)\\s+(?:the\\s+)?(?:two\\s+)?phases?\\b`, "i");
+const WHICH = "(?:(?:the|all|across|over|different|featured|bundled)\\s+)*";
+const SEVERAL_MODELS = new RegExp(`\\b(?:sweep|vary|scan|across)\\s+${WHICH}models?\\b|\\bcompare\\s+${WHICH}models\\b`, "i");
+const BETWEEN_MODELS = new RegExp(`^\\s*(?:,|;|${BESIDE}|,\\s*(?:and|or)\\b)\\s*$`, "i");
+
 const PLOT_VERB = /^(?:plot|chart|graph)\b/i;
 
 /**
@@ -571,6 +579,14 @@ export function parseCanvasIntent(
     }
   }
 
+  // Several models or both phases on one design are a sweep of it. The comparison shows one of each.
+  const named = namedModels(prompt, models);
+  const beside = named.some((m, i) => i > 0 && BETWEEN_MODELS.test(prompt.slice(named[i - 1].end, m.start)));
+  const wrong = beside ? named.find((m) => m.unknown)?.unknown : undefined;
+  if (wrong) return { handled: true, error: unknownModelMessage(wrong, models) };
+  if (BOTH_PHASES.test(q) || SEVERAL_MODELS.test(q) || (new Set(named.map((m) => m.id)).size > 1 && (beside || /\bcompar/i.test(q)))) {
+    return { handled: false };
+  }
   // A sweep is the compiler's to answer. So are the fabric's own knobs.
   const workload = parseWorkload(resolveModel(q, models).rest);
   if (workload.range || /\bsweep\b|\bpipelined\b|\bbroadcast\b|\bprefetch\b|\barray_count\b|\b\d+\s*arrays?\b/i.test(q)) {

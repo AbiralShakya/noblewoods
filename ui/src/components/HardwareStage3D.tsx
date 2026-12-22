@@ -1481,13 +1481,20 @@ export function HardwareStage3D({ lens, result, view, onView, motionRef, focus, 
     let W = 1;
     let H = 1;
     let dpr = 1;
+    let drawNow: (() => void) | null = null;
     const resize = () => {
       const r = canvas.getBoundingClientRect();
       dpr = Math.max(1, window.devicePixelRatio || 1);
       W = Math.max(1, r.width);
       H = Math.max(1, r.height);
-      canvas.width = Math.round(W * dpr);
-      canvas.height = Math.round(H * dpr);
+      const pw = Math.round(W * dpr);
+      const ph = Math.round(H * dpr);
+      // Only touch canvas.width/height when dimensions actually change; reassigning clears an alpha:false canvas to solid black.
+      if (canvas.width !== pw || canvas.height !== ph) {
+        canvas.width = pw;
+        canvas.height = ph;
+        drawNow?.();
+      }
     };
     resize();
     window.addEventListener("resize", resize);
@@ -1564,7 +1571,7 @@ export function HardwareStage3D({ lens, result, view, onView, motionRef, focus, 
     };
 
     let rafId = 0;
-    const render = () => {
+    const drawFrame = () => {
       const st = stateRef.current;
       st.t += 0.016;
       if (st.lensBlend < 1) st.lensBlend = Math.min(1, st.lensBlend + 0.055);
@@ -1674,10 +1681,15 @@ export function HardwareStage3D({ lens, result, view, onView, motionRef, focus, 
         </g>`;
       }
       svg.innerHTML = html;
-
-      rafId = requestAnimationFrame(render);
     };
-    rafId = requestAnimationFrame(render);
+    drawNow = drawFrame;
+    // Paint immediately so effect restarts (hover, layer, theme) and resizes never show a black backing-store frame.
+    drawFrame();
+    const loop = () => {
+      drawFrame();
+      rafId = requestAnimationFrame(loop);
+    };
+    rafId = requestAnimationFrame(loop);
 
     return () => {
       cancelAnimationFrame(rafId);

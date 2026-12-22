@@ -534,7 +534,8 @@ def plain_error(message: Any) -> str:
         prefix, missing, unknown = fields.groups()
         parts = ([f"unknown setting {unknown}"] if unknown else []) + ([f"missing setting {missing}"] if missing else [])
         text = prefix + "; ".join(parts)
-    text = re.sub(r"(model file '[^']*' does not exist) at \S+", r"\1", text.replace("; see vlsr design --list", ""))
+    text = re.sub(r"(model file '[^']*' does not exist) at (?:<[^>]*>|\S+)", r"\1",
+                  text.replace("; see vlsr design --list", ""))
     return _FILESYSTEM.sub(lambda path: re.split(r"[\\/]", path.group().rstrip("\\/"))[-1], text)[:2000]
 
 
@@ -1084,9 +1085,11 @@ def _run_chip(cfg: Mapping[str, Any], thermal_mode: str, root: str) -> Dict[str,
     path = chip_spec_path(_chip_name(cfg))
     compiled = compile_chip(_fast_chip_spec(path) if thermal_mode == "fast" else load_spec(str(path)))
     workload = cfg["workload"]
-    row = runner.evaluate(compiled, str(Path(root) / workload["model"]), int(workload["batch"]),
-                          int(workload["context"]), workload["phase"], keep_result=True,
-                          options=dict(cfg.get("options") or {}))
+    model = Path(root) / str(workload["model"])
+    if not model.exists():      # said here, while the name is still the one the design gives
+        raise FileNotFoundError(f"workload.model: model file {str(workload['model'])!r} does not exist")
+    row = runner.evaluate(compiled, str(model), int(workload["batch"]), int(workload["context"]), workload["phase"],
+                          keep_result=True, options=dict(cfg.get("options") or {}))
     if not row.get("feasible") or not row.get("result"):
         raise ValueError(row.get("error") or "the evaluator refused this point")
     return row["result"]
@@ -2818,7 +2821,7 @@ def _is_fabric(config: Mapping[str, Any]) -> bool:
 
 
 def sweepable_knobs(config: Mapping[str, Any]) -> List[str]:
-    knobs = ["workload.batch", "workload.context"]
+    knobs = [f"workload.{key}" for key in CHIP_WORKLOAD_KEYS]
     if is_chip(config):
         return knobs
     knobs.append("workload.parallelism.tp")
@@ -2978,11 +2981,15 @@ def provenance(summary: Mapping[str, Any], config: Mapping[str, Any]) -> List[Di
 
 
 def assumptions_card(config: Mapping[str, Any], field_origins: Mapping[str, str], summary: Mapping[str, Any],
-                     sensitivity: Mapping[str, Tuple[Optional[float], str]], filled: Sequence[str]) -> List[Dict]:
+                     sensitivity: Mapping[str, Tuple[Optional[float], str, Optional[str]]],
+                     filled: Sequence[str]) -> List[Dict]:
+    """The design's settings. ``sensitivity`` holds, for each one that was tried one step further, the change in
+    throughput, its description and, where that step does not run, its ``infeasible_category``."""
     rows: List[Dict[str, Any]] = []
+    sweepable = sweepable_knobs(config)
     paths = ["hardware.extends", "workload.model", "workload.phase", "workload.batch", "workload.context",
              "workload.parallelism.tp", GDN_CHUNK_PATH]
-    paths += [p for p in sweepable_knobs(config) if p not in paths]
+    paths += [p for p in sweepable if p not in paths]
     for path in sensitivity:
         if path not in paths:
             paths.append(path)
@@ -3002,8 +3009,9 @@ def assumptions_card(config: Mapping[str, Any], field_origins: Mapping[str, str]
                      "provenance": "user" if origin in ("explicit", "inferred") else
                      ("preset" if origin == "preset" else "default"),
                      "impact_pct": imp[0] if imp else None, "impact_label": imp[1] if imp else None,
-                     "kind": kind, "options": options, "sweepable": path in sweepable_knobs(config)
-                     or path in ("workload.batch", "workload.context"), "category": knob_category(path)})
+                     "impact_category": imp[2] if imp else None,
+                     "kind": kind, "options": options, "sweepable": path in sweepable,
+                     "category": knob_category(path)})
     for row in summary.get("default_assumptions") or []:
         change = row.get("tokens_per_s_change") or {}
         values = [abs(v) for v in change.values() if v is not None]

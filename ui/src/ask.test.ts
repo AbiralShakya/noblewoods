@@ -172,6 +172,25 @@ describe("slash commands", () => {
     expect(command(q)).toEqual({ type: "sweep", param, values });
   });
 
+  it.each([
+    ["/sweep model", "workload.model", undefined], ["/sweep models", "workload.model", undefined],
+    ["/sweep model qwen4, muse and inkling", "workload.model", ["qwen4_35b_a3b", "muse_glimmer_30b", "inkling_2_mini"]],
+    ["/sweep model Muse-Glimmer-1.5-30B vs deepseek_v4_1_flash", "workload.model", ["muse_glimmer_30b", "deepseek_v4_1_flash"]],
+    ["/sweep phase", "workload.phase", ["decode", "prefill"]],
+  ])("%s", (q, param, values) => {
+    expect(command(q)).toMatchObject({ type: "sweep", param, ...(values && { values }) });
+    if (!values) expect(command(q)).not.toHaveProperty("values.0");
+  });
+
+  it("sweeps every bundled model when asked for all", () => {
+    expect(command("/sweep model all")).toMatchObject({ type: "sweep", param: "workload.model", values: MODELS.map((m) => m.id) });
+  });
+
+  it("completes what can be swept, and the models by name", () => {
+    expect(["/sweep m", "/sweep ph", "/sweep model ink", "/sweep model qwen4, muse"].map((q) => ghost(q, INDEX))).toEqual(["odel", "ase", "ling-2-Mini", "-Glimmer-1.5-30B"]);
+    expect(ghost("/sweep model b20", INDEX), "a design is not a model").toBe("");
+  });
+
   it("opens, resets and exports", () => {
     expect(command("/preset B200")).toEqual({ type: "preset", id: "nvidia_b200" });
     expect(command("/reset")).toEqual({ type: "reset" });
@@ -182,12 +201,30 @@ describe("slash commands", () => {
 
   it.each([
     ["/compare a100 zzz", "zzz"], ["/compare h100 b200", "not characterized"], ["/compare a100 with llama 405b", "llama 405b"],
-    ["/preset b20", "B200"], ["/sweep clock 1..2", "batch, context or tp"], ["/sweep batch 0..4", "Couldn't read"],
+    ["/preset b20", "B200"], ["/sweep clock 1..2", "batch, context, model, phase or tp"], ["/sweep batch 0..4", "Couldn't read"],
+    ["/sweep model qwen9", "qwen9"],
     ["/export pdf", "csv, yaml, cli, link"], ["/undo", "/undo"],
   ])("%s explains itself", (q, part) => {
     const c = command(q);
     expect(c?.type).toBe("error");
     expect((c as { message: string }).message).toContain(part);
+  });
+});
+
+describe("prompts about several models or both phases", () => {
+  it.each([
+    "compare decode vs prefill", "prefill/decode on mi300x", "sweep the phase", "both phases on nw45_vlsr", "compare the featured models", "sweep across all models",
+    "Muse-Glimmer-1.5-30B vs Qwen4-35B-A3B vs Inkling-2-Mini", "compare qwen4 with muse glimmer on mi300x", "qwen3-8b, llama 3.1 8b and inkling prefill",
+  ])("%s is a sweep, which the compiler reads", (q) => expect(intent(q)).toMatchObject({ handled: false }));
+
+  it("one model or phase still changes Overview", () => {
+    expect(intent("muse glimmer decode")).toMatchObject({ handled: true, setModel: "muse_glimmer_30b" });
+    expect(intent("qwen3-8b with qwen3-0.6b as its draft model")).toMatchObject({ handled: true, setModel: "qwen3_8b" });
+    expect(intent("a100 vs mi300x prefill")).toMatchObject({ handled: true, setPhase: "prefill" });
+  });
+
+  it("a name that is not bundled is said, not dropped", () => {
+    expect(intent("compare qwen9 vs muse glimmer")).toMatchObject({ handled: true, error: expect.stringMatching(/qwen9/i) });
   });
 });
 

@@ -1,8 +1,9 @@
-import type { MouseEvent, ReactNode } from "react";
-import { ArrowDown, ArrowUp, ArrowUpDown, Ban, EyeOff, Pin, X } from "lucide-react";
+import type { CSSProperties, MouseEvent, ReactNode } from "react";
+import { ArrowDown, ArrowUp, ArrowUpDown, EyeOff, Pin, X } from "lucide-react";
 import { ACTIONS_W, bestValue, type CompareColumn } from "../compareTable";
 import { systemLabel, type SeriesSummary } from "../frontierSummary";
-import { cleanReason, isDataGap } from "./Banners";
+import { limitOf } from "../feasibility";
+import { LimitBadge } from "./Banners";
 import { TraceSwatch, seriesColor } from "./EdaWaveformPlot";
 import { MiniHardware3D, drawsBinding } from "./HardwareStage3D";
 import { Delta, IconButton, MenuSelect, cn } from "./ui/primitives";
@@ -150,8 +151,11 @@ function Row({ r, p, baseline, best }: { r: CompareRow; p: Props; baseline: Comp
   const isBase = baseline?.id === r.id;
   const sum = r.sum;
   const ready = Boolean(sum?.feasible);
-  const why = sum?.refused?.refusal_reason;
-  const gap = isDataGap(why);
+  const limit = sum && !ready ? limitOf(sum.refused ?? {}) : null;
+  // As many lines as the row has room for. The badge makes the first one 4px taller.
+  const reason = (badge?: ReactNode) => limit && (
+    <div className="text-[11.5px] leading-[15px] [overflow-wrap:anywhere] text-ink-2" style={clamped(1 + Math.floor((p.rowHeight - 26) / 15))} title={limit.reason}>{badge}{limit.reason}</div>
+  );
   const act = (fn: () => void) => (e: MouseEvent) => { e.stopPropagation(); fn(); };
 
   return (
@@ -183,11 +187,10 @@ function Row({ r, p, baseline, best }: { r: CompareRow; p: Props; baseline: Comp
           </td>
         );
       }) : (
-        <td colSpan={p.columns.length} className={cn("px-2 text-right text-[11.5px]", hidden && "opacity-45")}>
-          {sum ? (
-            <span className={cn("inline-flex max-w-full items-center gap-1.5", gap ? "text-ink-3" : "text-danger")} title={why ? cleanReason(why) : undefined}>
-              {!gap && <Ban className="h-3.5 w-3.5 shrink-0" aria-hidden />} <span className="text-left">{refusalText(why)}</span>
-            </span>
+        <td colSpan={p.columns.length} className={cn("px-2 text-[11.5px]", hidden && "opacity-45")}>
+          {/* Under a lens the reason stands where the drawing would be. The columns may be down to two, too few for a sentence. */}
+          {limit ? (
+            p.lens ? <span title={limit.reason}><LimitBadge limit={limit} /></span> : reason(<LimitBadge limit={limit} className="mr-1.5 align-[1px]" />)
           ) : (
             <span className="text-ink-3">{p.busy ? "Evaluating…" : "Not evaluated"}</span>
           )}
@@ -211,7 +214,7 @@ function Row({ r, p, baseline, best }: { r: CompareRow; p: Props; baseline: Comp
         </div>
       </td>
 
-      {p.lens && <td className={cn("py-0 pr-4 pl-4", hidden && "opacity-45")}>{p.lens(r)}</td>}
+      {p.lens && <td className={cn("py-0 pr-4 pl-4", hidden && "opacity-45")}>{reason() || p.lens(r)}</td>}
     </tr>
   );
 }
@@ -258,7 +261,10 @@ function DesignCell({ r, p, hidden, hover, onToggle }: { r: CompareRow; p: Props
         )}
         {sum?.op && (
           <span className={cn("text-[11px] leading-[15px] text-ink-3", tall ? "flex flex-wrap gap-x-1" : "truncate")} title={systemTitle(sum)}>
-            <span className="whitespace-nowrap">batch {sum.batch} ·</span> <span className="whitespace-nowrap">{systemLabel(sum.op)}</span>
+            <span className="whitespace-nowrap">batch {sum.batch} ·</span>{" "}
+            {/* One line has room for one of them. Where a design stops says more about its numbers than how many chips it takes. */}
+            {(tall || !sum.beyond) && <span className="whitespace-nowrap">{systemLabel(sum.op)}</span>}
+            {sum.beyond && <span className={cn("whitespace-nowrap", tall && "basis-full")}>{limitOf(sum.beyond).badge} from {tall && "batch "}{sum.beyond.batch}</span>}
           </span>
         )}
       </span>
@@ -266,16 +272,14 @@ function DesignCell({ r, p, hidden, hover, onToggle }: { r: CompareRow; p: Props
   );
 }
 
-/** Why a design has no numbers, in a few words. The full reason is in the tooltip. */
-export function refusalText(raw?: string | null): string {
-  if (!raw) return "Exceeds hardware constraints";
-  if (/fits in no memory level/i.test(raw)) return "Does not fit in its memory";
-  if (isDataGap(raw)) return "Not evaluated: no data on random memory reads";
-  const s = cleanReason(raw).replace(/\s*\(set [^)]+\)/gi, "").trim();
-  return s.length > 90 ? `${s.slice(0, 88)}…` : s;
-}
+/** As many lines of a text as the row has room for. */
+const clamped = (lines: number): CSSProperties => ({ display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: Math.max(1, lines), overflow: "hidden" });
 
 function systemTitle(sum: SeriesSummary): string {
   const active = sum.op?.chips ?? 1, installed = sum.op?.installed_chips ?? active;
-  return `Every number in this row is this design at batch ${sum.batch}.${active < installed ? ` ${active} of its ${installed} installed chips runs the model; power and energy cover all ${installed}.` : ""}`;
+  return [
+    `Every number in this row is this design at batch ${sum.batch}.`,
+    active < installed && `${active} of its ${installed} installed chips ${active === 1 ? "runs" : "run"} the model; power and energy cover all ${installed}.`,
+    sum.beyond && `Batch ${sum.beyond.batch}: ${limitOf(sum.beyond).reason}`,
+  ].filter(Boolean).join(" ");
 }

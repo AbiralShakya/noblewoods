@@ -3,6 +3,7 @@ import { Activity, ChevronDown, ChevronRight, Copy, Download, PanelRightClose, R
 import type { Assumption, PrecisionCard, PrecisionRole, PrecisionValues, ProvenanceRow } from "../types";
 import type { Override } from "../config";
 import { coerce, editText, formatValue, withCurrent } from "../config";
+import { limitBadge } from "../feasibility";
 import { cleanLabel, panelGroups } from "../parameters";
 import { MAX_LOOKAHEAD, SPEC_DECODE_DEFAULT, SPEC_STUDY_COMMAND, SPEC_STUDY_FILE, clampSpec, specStudyYaml, tokensPerRound, type SpecDecode } from "../specDecode";
 import { copyText, downloadText, useLocalStorage } from "../util";
@@ -35,13 +36,13 @@ interface Props {
   toast: (msg: string) => void;
 }
 
-/** Room is the reason only where the label says so. A setting can also ask for more chips than are installed. */
+/** What one step of a setting does: the change in throughput or, where the design stops running, what stops it. */
 export function impactBadge(a: Assumption): { text: string; tone: "good" | "bad" } | null {
   const raw = a.impact_label;
-  if (raw && /\boom\b|out of memory|no memory level|memory capacity/i.test(raw)) return { text: "OOM", tone: "bad" };
-  if (raw && /infeasible/i.test(raw)) {
-    const to = /→\s*([^\s:]+)\s*:/.exec(raw)?.[1];      // "TP 4→8: becomes infeasible" is about 8, not the 4 in effect
-    return { text: to ? `${to}: infeasible` : "infeasible", tone: "bad" };
+  if (a.impact_category === "unavailable") return null;      // the step was not evaluated, so there is nothing to say
+  if (a.impact_category) {
+    const to = /→\s*([^\s:]+)\s*:/.exec(raw ?? "")?.[1];      // "TP 4→8: becomes infeasible" is about 8, not the 4 in effect
+    return { text: [to, limitBadge(a.impact_category)].filter(Boolean).join(": "), tone: "bad" };
   }
   if (raw) {
     const m = raw.match(/([+\-−]?\d+(?:\.\d+)?%)/);
@@ -281,7 +282,7 @@ function ParamRow({
         <div className="flex shrink-0 items-center gap-1">
           {badge && (
             <span
-              title={a.impact_label ? `${a.impact_label}${/infeasible/i.test(a.impact_label) ? ". Sweep it to see why" : ""}` : "Sensitivity of throughput to this parameter"}
+              title={a.impact_label ? `${a.impact_label}${a.impact_category ? ". Sweep it to see why" : ""}` : "Sensitivity of throughput to this parameter"}
               className={cn(
                 "num rounded px-1 text-[10.5px]",
                 badge.tone === "good" ? "bg-ok-soft text-ok" : "bg-danger-soft text-danger",

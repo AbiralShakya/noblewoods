@@ -2,7 +2,7 @@ import { useMemo, useRef, useState, type DragEvent, type ReactNode } from "react
 import { Columns2, LayoutGrid, Plus, X } from "lucide-react";
 import type { HardwarePreset, PresetsResponse } from "../types";
 import { designHwId, effectiveYamlOf, type DesignDoc, type PaneWorkload } from "../designDoc";
-import { defaultSweep } from "../parameters";
+import { activeSweep, type Names } from "../parameters";
 import { presetGroups } from "../presetGroups";
 import { useEvaluation, useSweep, type PaneData } from "../results";
 import { useMediaQuery } from "../util";
@@ -270,17 +270,18 @@ export function clampSplitRatio(ratio: number, totalPx: number, dir: DockLayout[
  * into the same caches, so moving the focus changes what neither pane shows. The pane is the same component either way,
  * so the press that focuses it still lands on what it was aimed at.
  */
-export function DesignPane({ doc, data, sweeping, baselineYaml, children }: {
+export function DesignPane({ doc, data, sweeping, names, baselineYaml, children }: {
   doc: DesignDoc;
   data: PaneData | null;
   /** The Sweep tab is showing. */
   sweeping: boolean;
+  names: Names;
   baselineYaml: string | null;
   children: (data: PaneData, yaml: string) => ReactNode;
 }) {
   const yaml = useMemo(() => effectiveYamlOf(doc), [doc.baseYaml, doc.overrides]);
   const own = data ? null : yaml;
-  const spec = useMemo(() => doc.sweepSpec ?? (sweeping ? defaultSweep(yaml) : null), [doc.sweepSpec, sweeping, yaml]);
+  const spec = useMemo(() => (sweeping ? activeSweep(doc.sweepSpec, yaml, names) : null), [doc.sweepSpec, sweeping, yaml, names]);
   const evaluation = useEvaluation(own, doc);
   const sweep = useSweep(own, spec, baselineYaml, doc.source);
   return (

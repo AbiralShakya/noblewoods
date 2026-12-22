@@ -1,8 +1,8 @@
 import { stringify } from "yaml";
-import type { Assumption, BranchAlt, HardwarePreset, UnmodeledConstraint } from "./types";
+import type { Assumption, BranchAlt, HardwarePreset, SweepValue, UnmodeledConstraint } from "./types";
 import { applyOverrides, fmtContext, readPath, setPath, type Override } from "./config";
 
-export type SweepSpec = { param: string; values: Array<number | string> } | null;
+export type SweepSpec = { param: string; values: SweepValue[] } | null;
 
 /** Everything that defines one design tab. It lives on the tab, so switching or closing tabs can never mix designs. */
 export interface DesignDoc {

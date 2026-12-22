@@ -1,4 +1,4 @@
-import type { HardwarePreset, ModelEntry } from "./types";
+import type { HardwarePreset, ModelEntry, SweepValue } from "./types";
 import { fmtContext } from "./config";
 import { findHubRef, modelForRef } from "./hub";
 
@@ -111,6 +111,23 @@ export function resolveModel(text: string, models: ModelEntry[]): ModelMention {
   return best ? { id: best.id, rest: blank(best.a, best.b) } : { rest: text };
 }
 
+export interface NamedModel extends Pick<ModelMention, "id" | "unknown"> { start: number; end: number }
+
+/** Every model a text names, in the order it names them. A name that is not on offer ends the reading. */
+export function namedModels(text: string, models: ModelEntry[]): NamedModel[] {
+  const found: NamedModel[] = [];
+  let rest = text;
+  for (;;) {
+    const { id, unknown, rest: left } = resolveModel(rest, models);
+    const blanked = [...left].flatMap((c, i) => (c !== rest[i] ? i : []));
+    if (!blanked.length) break;
+    found.push({ id, unknown, start: blanked[0], end: blanked[blanked.length - 1] + 1 });
+    if (unknown) break;
+    rest = left;
+  }
+  return found.sort((a, b) => a.start - b.start);
+}
+
 export function unknownModelMessage(name: string, models: ModelEntry[]): string {
   if (name.includes("/")) return `${name} is not among the models here. Paste it into the Model menu to import it.`;
   const family = name.toLowerCase().match(/^[a-z]+/)?.[0] ?? "";
@@ -138,13 +155,14 @@ export function buildIndex(presets: HardwarePreset[], models: ModelEntry[]): Ask
 
 export const COMMANDS = [
   { name: "/compare", args: "A100 MI300X [with MODEL]", hint: "Show exactly these designs" },
-  { name: "/sweep", args: "batch 1..64", hint: "Sweep batch, context or tp" },
+  { name: "/sweep", args: "batch 1..64", hint: "Sweep batch, context, model, phase or tp" },
   { name: "/preset", args: "NAME", hint: "Open a design" },
   { name: "/reset", args: "", hint: "Undo every change here" },
   { name: "/export", args: "[csv|yaml|cli|link]", hint: "Take the results or design with you" },
 ] as const;
 
 const EXPORTS = ["csv", "yaml", "cli", "link"] as const;
+const SWEEPS = ["batch", "context", "model", "phase", "tp"] as const;
 export type ExportFormat = (typeof EXPORTS)[number];
 const SMALL_WORDS = new Set(["in", "on", "at", "to", "of", "is", "as", "an", "or", "by", "up", "me", "we", "it", "vs"]);
 
@@ -181,11 +199,12 @@ export function ghost(text: string, index: AskEntry[]): string {
   }
   const command = text.match(/^\/(\w+)\s/)?.[1].toLowerCase();
   const word = text.match(/\S+$/)?.[0].toLowerCase() ?? "";
-  if (command === "sweep" || command === "export") {
-    const options: readonly string[] = command === "sweep" ? ["batch", "context", "tp"] : EXPORTS;
+  const ofModels = command === "sweep" && /^\/sweep\s+models?\s/i.test(text);
+  if ((command === "sweep" && !ofModels) || command === "export") {
+    const options: readonly string[] = command === "sweep" ? SWEEPS : EXPORTS;
     return /^\/\w+\s+\S+$/.test(text) ? options.find((o) => o.startsWith(word) && o !== word)?.slice(word.length) ?? "" : "";
   }
-  const pool = index.filter((e) => !e.note && (command === "preset" ? e.kind === "design" : command !== "compare" || e.kind === "design" || /\swith\s/i.test(text)));
+  const pool = index.filter((e) => !e.note && (ofModels ? e.kind === "model" : command === "preset" ? e.kind === "design" : command !== "compare" || e.kind === "design" || /\swith\s/i.test(text)));
   const words = text.split(/(?<=[\s,])/);
   for (let n = Math.min(3, words.length); n >= 1; n--) {     // the longest trailing phrase first: "direct d", then "d"
     const typed = words.slice(-n).join("").toLowerCase();
@@ -219,7 +238,8 @@ export function designsStarting(text: string, index: AskEntry[]): AskEntry[] {
 
 export type AskCommand =
   | { type: "compare"; chips: string[]; model?: string }
-  | { type: "sweep"; param: string; values: number[] }
+  /** No values where the prompt left them open: "/sweep model". */
+  | { type: "sweep"; param: string; values: SweepValue[] }
   | { type: "preset"; id: string }
   | { type: "reset" }
   | { type: "export"; format?: ExportFormat }
@@ -308,9 +328,17 @@ export function parseCommand(text: string, index: AskEntry[], models: ModelEntry
     return found[0].note ? error(`${found[0].text} can't be evaluated: ${found[0].note}.`) : { type: "preset", id: found[0].id };
   }
   if (name === "sweep") {
-    const p = args.match(/^(batch|bs|context|ctx|tp)\b\s*(.*)$/i);
-    if (!p) return error("Sweep batch, context or tp, e.g. /sweep batch 1..64");
-    const key = { bs: "batch", ctx: "context" }[p[1].toLowerCase()] ?? p[1].toLowerCase();
+    const p = args.match(/^(batch|bs|context|ctx|models?|phases?|tp)\b\s*(.*)$/i);
+    if (!p) return error("Sweep batch, context, model, phase or tp, e.g. /sweep batch 1..64");
+    const key = { bs: "batch", ctx: "context", models: "model", phases: "phase" }[p[1].toLowerCase()] ?? p[1].toLowerCase();
+    if (key === "phase") return { type: "sweep", param: "workload.phase", values: ["decode", "prefill"] };
+    if (key === "model") {
+      if (/^all$/i.test(p[2])) return { type: "sweep", param: "workload.model", values: models.map((m) => m.id) };
+      const named = namedModels(p[2], models);
+      const extra = named.reduceRight((s, m) => s.slice(0, m.start) + " " + s.slice(m.end), p[2]).replace(/[,;&+]|\b(?:vs|versus|and|or|with)\b\.?/gi, " ").trim();
+      const unknown = named.find((m) => m.unknown)?.unknown ?? extra.split(/\s+/)[0];
+      return unknown ? error(unknownModelMessage(unknown, models)) : { type: "sweep", param: "workload.model", values: [...new Set(named.map((m) => m.id!))] };
+    }
     const values = p[2] ? sweepValues(p[2].trim()) : { batch: [1, 2, 4, 8, 16, 32, 64], context: [2048, 4096, 8192, 16384, 32768], tp: [1, 2, 4, 8] }[key]!;
     if (!values) return error(`Couldn't read “${p[2]}”. Use a range (1..64) or a list (2k,8k,32k).`);
     const max = SETTINGS[key as keyof WorkloadSettings].max;

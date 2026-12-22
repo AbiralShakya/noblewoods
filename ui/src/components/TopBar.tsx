@@ -1,11 +1,12 @@
-import { useMemo, useState, type ReactNode } from "react";
-import { Moon, Paperclip, Settings as SettingsIcon, Sun } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Activity, Moon, Paperclip, Settings as SettingsIcon, Sun, X } from "lucide-react";
 import type { Health, ModelEntry, Settings } from "../types";
 import { fmtContext, withCurrent } from "../config";
 import { FRONTIER_BATCHES } from "../frontierState";
-import { importable, shortHubId } from "../hub";
+import { hubLookup, shortHubId } from "../hub";
+import type { Swept } from "../parameters";
 import { modelFacts, modelGroups } from "../presetGroups";
-import { Button, Input, MenuSelect, Segmented, UiDialog } from "./ui/primitives";
+import { Button, Input, MenuSelect, Segmented, UiDialog, cn } from "./ui/primitives";
 
 /* ======================================================================== */
 /* 40px top bar                                                              */
@@ -142,11 +143,36 @@ const CONTEXTS = [2048, 4096, 16384, 32768];
 /** Stands for "no fixed batch" among the batch numbers. */
 const PEAK = 0;
 
-function Field({ label, children }: { label: string; children: ReactNode }) {
+/**
+ * One setting of the strip. While the chart below sweeps it, no single value describes what is on screen, so what is
+ * swept takes the control's place. It fills exactly the room the control had, so nothing beside it moves.
+ */
+function Setting({ path, label, swept, onStop, children }: { path: string; label?: string; swept?: Swept | null; onStop?: () => void; children: ReactNode }) {
+  const on = swept?.param === path;
+  const controlRef = useRef<HTMLDivElement>(null);
+  const stopped = useRef(false);
+  // The button that stops the sweep goes away with it. Focus moves to the control that comes back.
+  useEffect(() => {
+    if (on || !stopped.current) return;
+    stopped.current = false;
+    controlRef.current?.querySelector<HTMLElement>("button:not([tabindex='-1'])")?.focus({ preventScroll: true });
+  }, [on]);
   return (
     <div className="flex shrink-0 items-center gap-1.5">
-      <span className="text-ink-3">{label}</span>
-      {children}
+      {label && <span className={on ? "text-accent" : "text-ink-3"}>{label}</span>}
+      <div className="relative flex">
+        <div ref={controlRef} className={cn("flex", on && "invisible")}>{children}</div>
+        {on && (
+          <div className="@container absolute inset-0">
+            <Button variant="active" size="sm" className="h-full w-full gap-1 px-1.5" onClick={() => { stopped.current = true; onStop?.(); }} title={`${swept.title} Click to stop sweeping it.`}>
+              <Activity className="h-3 w-3 shrink-0" aria-hidden />
+              <span className={cn("truncate", swept.short && "@max-[128px]:hidden")}>{swept.text}</span>
+              {swept.short && <span className="truncate @[128px]:hidden">{swept.short}</span>}
+              <X className="ml-auto h-3 w-3 shrink-0" aria-hidden />
+            </Button>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
@@ -166,6 +192,9 @@ interface WorkloadStripProps {
   /** Only a comparison has a peak to choose. */
   peak: boolean;
   onChangeBatch: (b: number | null) => void;
+  /** The setting the chart below is sweeping, where that is one of these. */
+  swept?: Swept | null;
+  onStopSweep?: () => void;
   loading: boolean;
   /** What else can be done with the view below. */
   children?: ReactNode;
@@ -175,31 +204,34 @@ interface WorkloadStripProps {
 export function WorkloadStrip(p: WorkloadStripProps) {
   const models = useMemo(() => modelGroups(p.models), [p.models]);
   const matchedModel = p.models.find((m) => m.id === p.model || m.path === p.model);
+  const sweep = { swept: p.swept, onStop: p.onStopSweep };
   const batches = withCurrent(FRONTIER_BATCHES, p.batch ?? undefined).map((b) => ({ value: b, label: String(b) as ReactNode, title: undefined as string | undefined }));
   return (
     <div className="flex min-h-[37px] shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-rule bg-bg px-3 py-1 text-[11.5px]">
-      <Field label="Model">
+      <Setting path="workload.model" label="Model" {...sweep}>
         <MenuSelect
           ariaLabel="Model"
-          className="h-7 max-w-[200px]"
+          className="h-7 min-w-[98px] max-w-[212px]"
           value={matchedModel?.id ?? p.model}
           onChange={p.onChangeModel}
           groups={models}
           searchable
           title={matchedModel && modelFacts(matchedModel)}
           triggerLabel={matchedModel ? undefined : shortHubId(p.model)}
-          lookup={{ placeholder: "Filter, or paste a Hugging Face link", hint: "Paste org/repo to import it.", accepts: importable, run: p.onImportModel }}
+          lookup={hubLookup(p.onImportModel)}
           loading={p.models.length === 0}
           loadingText={p.model}
         />
-      </Field>
-      <Segmented
-        ariaLabel="Phase"
-        value={p.phase === "prefill" ? "prefill" : "decode"}
-        onChange={p.onChangePhase}
-        options={[{ value: "decode", label: "Decode" }, { value: "prefill", label: "Prefill" }]}
-      />
-      <Field label="Context">
+      </Setting>
+      <Setting path="workload.phase" {...sweep}>
+        <Segmented
+          ariaLabel="Phase"
+          value={p.phase === "prefill" ? "prefill" : "decode"}
+          onChange={p.onChangePhase}
+          options={[{ value: "decode", label: "Decode" }, { value: "prefill", label: "Prefill" }]}
+        />
+      </Setting>
+      <Setting path="workload.context" label="Context" {...sweep}>
         <Segmented<number>
           ariaLabel="Context length"
           mono
@@ -207,8 +239,8 @@ export function WorkloadStrip(p: WorkloadStripProps) {
           onChange={p.onChangeContext}
           options={withCurrent(CONTEXTS, p.context).map((c) => ({ value: c, label: fmtContext(c) }))}
         />
-      </Field>
-      <Field label="Batch">
+      </Setting>
+      <Setting path="workload.batch" label="Batch" {...sweep}>
         <Segmented<number>
           ariaLabel="Batch size"
           mono
@@ -218,7 +250,7 @@ export function WorkloadStrip(p: WorkloadStripProps) {
             ? [{ value: PEAK, label: <span className="font-sans text-[11.5px]">Peak</span>, title: "Each design at the batch where its throughput is highest" }, ...batches]
             : batches}
         />
-      </Field>
+      </Setting>
       {p.children && <div className="flex flex-wrap items-center gap-1 border-l border-rule pl-2 narrow:-ml-2 narrow:border-l-0 narrow:pl-0">{p.children}</div>}
       <span role="status" className="sr-only">{p.loading ? "Evaluating" : ""}</span>
     </div>

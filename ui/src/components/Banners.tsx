@@ -1,35 +1,22 @@
-import type { ReactNode } from "react";
+import { Children, type ReactNode } from "react";
 import { AlertCircle, AlertTriangle, Info } from "lucide-react";
-import type { BranchAlt, FeasibilityFix, UnmodeledConstraint } from "../types";
+import type { BranchAlt, FeasibilityFix, Refusal, UnmodeledConstraint } from "../types";
+import { cleanReason, limitOf, type Limit } from "../feasibility";
 import { Button, cn } from "./ui/primitives";
 
-function fmtBytes(n: number): string {
-  if (n >= 1e9) return `${(n / 1e9).toFixed(2)} GB`;
-  if (n >= 1e6) return `${(n / 1e6).toFixed(1)} MB`;
-  if (n >= 1e3) return `${(n / 1e3).toFixed(0)} KB`;
-  return `${Math.round(n)} B`;
-}
-
-/** A figure is missing from the chip's description. That says nothing about whether the chip could run the workload. */
-const DATA_GAP = /from memory level '([^']+)'.*missing random-read parameters:\s*(.+)/i;
-export const isDataGap = (reason?: string | null) => DATA_GAP.test(reason ?? "");
-
-export function cleanReason(raw: string): string {
-  const gap = raw.match(DATA_GAP);
-  if (gap) return `This chip's description does not say how fast its '${gap[1]}' memory serves random reads, which the workload needs. Missing: ${gap[2].trim()}`;
-  if (/fits in no memory level/i.test(raw)) {
-    const extMatch = raw.match(/names ([0-9.e+]+) B of tensor extents per rank/i);
-    const needed = extMatch ? ` (${fmtBytes(Number(extMatch[1]))} per chip)` : "";
-    return `The workload's memory footprint${needed} exceeds this design's capacity.`;
-  }
-  return raw
-    .replace(/\s*\(set [^)]+--set [^)]+\)/gi, "")
-    .replace(/\s*--set\s+\S+/g, "")
-    .replace(/(?<![\w/.:])(?:[A-Za-z]:)?(?:[\\/][\w.~+@-]+){2,}[\\/]?/g, (path) => path.split(/[\\/]/).filter(Boolean).pop() ?? "")
-    .replace(/pipeline stage \d+:\s*/gi, "")
-    .replace(/\s+/g, " ")
-    .trim()
-    .replace(/^[a-z]+(?=\s)/, (word) => word.charAt(0).toUpperCase() + word.slice(1));
+/** What rules a design out, in a word or two. Gray where it was never evaluated, since nothing is known against it. */
+export function LimitBadge({ limit, className }: { limit: Limit; className?: string }) {
+  return (
+    <span
+      className={cn(
+        "inline-flex h-[18px] shrink-0 items-center rounded-[4px] border px-1.5 font-sans text-[10.5px] leading-none font-semibold whitespace-nowrap",
+        limit.ruledOut ? "border-danger/25 bg-danger-soft text-danger" : "border-rule-strong bg-shell text-ink-2",
+        className,
+      )}
+    >
+      {limit.badge}
+    </span>
+  );
 }
 
 type Tone = "danger" | "warn" | "info";
@@ -37,6 +24,7 @@ type Tone = "danger" | "warn" | "info";
 /** Full-width hairline alert strip. */
 function AlertStrip({ tone, children, actions }: { tone: Tone; children: ReactNode; actions?: ReactNode }) {
   const Icon = tone === "danger" ? AlertCircle : tone === "warn" ? AlertTriangle : Info;
+  const buttons = Children.count(actions) > 0;
   return (
     <div
       role={tone === "info" ? "status" : "alert"}
@@ -47,7 +35,8 @@ function AlertStrip({ tone, children, actions }: { tone: Tone; children: ReactNo
         tone === "info" && "bg-shell",
       )}
     >
-      <div className="flex min-w-0 flex-1 items-start gap-2">
+      {/* Beside buttons, the first line of the text is level with them. */}
+      <div className={cn("flex min-w-0 flex-1 items-start gap-2", buttons && "pt-[3px]")}>
         <Icon
           className={cn(
             "mt-[1px] h-3.5 w-3.5 shrink-0",
@@ -56,7 +45,7 @@ function AlertStrip({ tone, children, actions }: { tone: Tone; children: ReactNo
         />
         <div className="min-w-0 leading-snug">{children}</div>
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-1.5">{actions}</div>}
+      {buttons && <div className="flex flex-wrap items-center gap-1.5">{actions}</div>}
     </div>
   );
 }
@@ -70,33 +59,31 @@ export function BranchStrip({ alts, onSwitch, nameOf }: { alts: BranchAlt[]; onS
         <button
           key={b.id}
           type="button"
+          aria-pressed={b.active ?? false}
           onClick={() => onSwitch(b)}
           className={cn(
             "h-6 rounded-full border px-2.5 text-[11.5px] transition-colors",
             b.active ? "border-transparent bg-accent-soft font-medium text-accent" : "border-rule text-ink-2 hover:border-rule-strong hover:text-ink",
           )}
         >
-          {nameOf(b.label)}
+          {nameOf(b.label.replace(/ \(active\)$/, ""))}
         </button>
       ))}
     </div>
   );
 }
 
-/** Never evaluated, for a mistake in the configuration or a missing figure, as opposed to evaluated and unable to run. */
-export const isRejected = (reason?: string | null) => isDataGap(reason) || REJECTED.test(reason ?? "");
-const REJECTED = /\b(?:unknown (?:setting|field|hardware|workload)|missing (?:setting|')|does not exist|not a setting)\b/i;
-
-export function RefusalBanner({ reason, fixes, onFix }: { reason: string; fixes: Array<FeasibilityFix | string>; onFix: (f: FeasibilityFix) => void }) {
+export function RefusalBanner({ refusal, fixes, onFix }: { refusal: Refusal; fixes: Array<FeasibilityFix | string>; onFix: (f: FeasibilityFix) => void }) {
+  const limit = limitOf(refusal);
   return (
     <AlertStrip
-      tone={isDataGap(reason) ? "warn" : "danger"}
+      tone={limit.ruledOut ? "danger" : "warn"}
       actions={fixes.map((f, i) => {
         const obj: FeasibilityFix = typeof f === "string" ? { label: f } : f;
         return <Button key={i} size="sm" onClick={() => onFix(obj)} title={obj.description}>{obj.label}</Button>;
       })}
     >
-      <span className="font-medium">{isRejected(reason) ? "Not evaluated." : "Infeasible."}</span> {cleanReason(reason)}
+      <LimitBadge limit={limit} className="mr-1.5 bg-bg" /><span title={limit.detail}>{limit.reason}</span>
     </AlertStrip>
   );
 }

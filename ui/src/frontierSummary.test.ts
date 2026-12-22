@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { summarizeSeries, systemLabel } from "./frontierSummary";
+import { pointsCsv, summarizeSeries, systemLabel } from "./frontierSummary";
 import type { FrontierPoint } from "./types";
 
 const point = (batch: number, tps: number, j: number | null, w: number | null, sys: number | null): FrontierPoint => ({
@@ -45,6 +45,22 @@ describe("summarizeSeries", () => {
     // One batch that runs is enough for the row to describe that one.
     expect(summarizeSeries(series([MI300X[0], refused[1]]))).toMatchObject({ batch: 1, refused: null });
     expect(summarizeSeries(series([MI300X[0], refused[1]]), 64)).toMatchObject({ op: null, refused: { batch: 64 } });
+  });
+
+  it("knows from which batch a design has no result, since its peak may only be the last one that ran", () => {
+    const stop = (batch: number, infeasible_category: string) => ({ ...point(batch, 0, null, null, null), feasible: false, infeasible_category });
+    const s = series([MI300X[0], stop(64, "memory"), stop(16, "unavailable")]);
+    expect(summarizeSeries(s).beyond).toMatchObject({ batch: 16, infeasible_category: "unavailable" });
+    expect(summarizeSeries(series(MI300X)).beyond).toBeNull();
+    expect(summarizeSeries(s, 1).beyond, "one batch was asked for").toBeNull();
+    expect(summarizeSeries(series([stop(1, "memory"), stop(4, "memory")])).beyond, "nothing runs: the row says why").toBeNull();
+  });
+
+  it("exports the category beside the refusal", () => {
+    const [head, runs, no] = pointsCsv([series([MI300X[0], { ...point(4, 0, null, null, null), feasible: false, infeasible_category: "memory", refusal_reason: "does not fit, by 3 GB" }])]).split("\n");
+    expect(head).toMatch(/infeasible_category,refusal$/);
+    expect(runs).toMatch(/,,$/);
+    expect(no).toMatch(/,memory,"does not fit, by 3 GB"$/);
   });
 
   it("names the system the power covers", () => {

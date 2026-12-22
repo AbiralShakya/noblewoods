@@ -39,7 +39,7 @@ As you type, a grey completion appears; `Tab` or `→` accepts it and `Enter` ru
 | Command | Example |
 |---|---|
 | `/compare` | `/compare A100 MI300X with Llama 70B` |
-| `/sweep` | `/sweep batch 1..64`, `/sweep context 2k,8k,32k` |
+| `/sweep` | `/sweep batch 1..64`, `/sweep context 2k,8k,32k`, `/sweep model qwen4, muse`, `/sweep phase` |
 | `/preset` | `/preset B200` |
 | `/reset` | undoes every change on the current tab |
 | `/export` | `/export csv`, `yaml`, `cli` or `link` |
@@ -71,8 +71,12 @@ a metric you choose. A solid dot is the point its row describes, and the grey ba
 The rows are the chart's legend. A row's colour key takes its curve off the chart and leaves the row in place, dimmed.
 Pointing at a row picks out its curve, and clicking the row opens the design. **Compare to…**, or the pin on a row,
 makes one design the baseline, and every other row then shows its difference under each number. **+** in the header adds
-a column, including a formula of your own, and **Add chip** adds a design. A design without results keeps its row,
-which says why: it does not fit in its memory, say, or its datasheet lacks a figure the evaluation needs.
+a column, including a formula of your own, and **Add chip** adds a design.
+
+A design without results keeps its row, which says why. *OOM* means its memory cannot hold the model, *Thermal* that it
+would run too hot, *Topology* that the model cannot be split over its chips that way, and *Infeasible* any other limit.
+*Not evaluated* means a figure or a tool is missing and nothing is known against the design. Point at the badge for the
+evaluator's full reason.
 
 **Area**, **Power & Thermal** and **Memory** replace the chart with a bar beside each row.
 
@@ -110,11 +114,18 @@ reference chip fixes its own hardware, so for one that bar is all there is and t
 
 ### A/B comparisons and sweeps
 
-The **Sweep** tab varies one setting at a time: batch, context, or anything else the design lets you change (memory
-technology, array count, prefetch hit rate, ...). Pick it in the tab's menu or with the sweep button beside a
-parameter. The plot shows tokens/s, energy per token or power across the values, with the design's current value solid,
-and says where one bottleneck hands over to another (*Bottleneck changes at 16, to compute array*). The table below
-names the component that binds at each value, and the reason wherever a value cannot be built.
+The **Sweep** tab varies one setting at a time: model, phase, batch, context, or anything else the design lets you
+change (memory technology, array count, prefetch hit rate, ...). Pick it in the tab's menu or with the sweep button
+beside a parameter. The plot shows tokens/s, energy per token or power across the values, with the design's current
+value solid, and says where one bottleneck hands over to another (*Bottleneck changes at 16, to compute array*). The
+table below names the component that binds at each value, and the reason wherever a value cannot be built.
+
+Models have no order to plot along, and neither do decode and prefill, so they are rows, with a bar under each number.
+A model sweep starts with the featured models and the design's own; add or remove any other, and click a row to use
+that model.
+
+While the bar above holds the setting being swept, its control there says so (*Swept 1–64*, *Swept 4 models*) instead
+of showing one value. Click it to go back to one value. The sweep stays in its tab.
 
 **Set baseline** keeps the design as it is now. Every change you then make, and every other design you open, shows its
 difference from it: beside the headline numbers, in the sweep's table, and as a dashed curve on the sweep's plot.

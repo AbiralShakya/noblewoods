@@ -85,20 +85,18 @@ def test_flash_memory_is_not_a_model_variant():
 def test_two_models_are_compared(prompt, model, other, hardware):
     out = ask(prompt)
     check(out, {"model": model, "hardware.extends": hardware, "tp": 2})      # enough chips for either
-    assert out["view_intent"] == "compare" and out["compare_patch"] == {"workload.model": other}
-    assert [(b["id"], b["active"], b["patch"]) for b in out["branch_alternatives"]] == [
-        (model, True, {"workload.model": model}), (other, False, {"workload.model": other})]
-    assert next(m["name"] for m in ui_engine.MODELS if m["id"] == other) in out["explanation"]
+    assert out["view_intent"] == "sweep" and out["sweep_spec"] == {"param": "workload.model", "values": [model, other]}
+    assert out["compare_patch"] is None
 
 
 def test_what_a_comparison_leaves_out_is_reported():
     out = ask("qwen4 vs muse glimmer on b200 vs h100")
     assert out["compare_patch"] == {"hardware.extends": "nvidia_h100_sxm"}
-    assert "Not compared: Muse-Glimmer" in reasons(out)
     out = ask("muse glimmer vs qwen4 vs glm 5.3 flash on b200")
-    assert out["compare_patch"] == {"workload.model": "qwen4_35b_a3b"} and "Not compared: GLM-5.3" in reasons(out)
+    assert out["view_intent"] == "sweep" and out["sweep_spec"] == {
+        "param": "workload.model", "values": ["muse_glimmer_30b", "qwen4_35b_a3b", "glm5_3_flash"]}
     out = ask("gemma 3 vs qwen4 on b200")
-    assert value(out, "model") == "qwen4_35b_a3b" and "Model not bundled: gemma 3" in reasons(out)
+    assert "Model not bundled: gemma 3" in reasons(out)
     assert ask("mixtral moe on b200")["compare_patch"] is None
 
 
@@ -110,9 +108,10 @@ def test_the_server_returns_the_compared_model():
     with TestClient(create_app()) as client:
         body = client.post("/api/compile-prompt", json={"prompt": "compare muse glimmer vs qwen4 on b200",
                                                         "provider": "none", "validate": False}).json()
-    main, other = (yaml.safe_load(body[key]) for key in ("config_yaml", "compare_config_yaml"))
-    assert main["workload"].pop("model") == "muse_glimmer_30b" and other["workload"].pop("model") == "qwen4_35b_a3b"
-    assert main == other
+    main = yaml.safe_load(body["config_yaml"])
+    assert main["workload"]["model"] == "muse_glimmer_30b"
+    assert body["view_intent"] == "sweep"
+    assert body["sweep_spec"] == {"param": "workload.model", "values": ["muse_glimmer_30b", "qwen4_35b_a3b"]}
 
 
 @pytest.mark.parametrize("model, tp", [("qwen3_8b", 1), ("qwen4_35b_a3b", 2), ("deepseek_v4_1_flash", 4),
@@ -289,8 +288,9 @@ def test_switching_and_comparing_are_told_apart():
     out = ask("glm 5.3 flash instead of qwen4", design())
     assert value(out, "model") == "glm5_3_flash" and out["compare_patch"] is None
     out = ask("compare prefill vs decode on b200")
-    assert value(out, "phase") == "prefill" and out["compare_patch"] == {"workload.phase": "decode"}
-    assert "One phase at a time" in reasons(ask("prefill and decode on b200"))
+    assert out["view_intent"] == "sweep" and out["sweep_spec"] == {"param": "workload.phase", "values": ["decode", "prefill"]}
+    out = ask("prefill and decode on b200")
+    assert out["view_intent"] == "sweep" and out["sweep_spec"] == {"param": "workload.phase", "values": ["decode", "prefill"]}
 
 
 @pytest.mark.parametrize("unit", ["9 chips tp 4 ", "fp6 ", "double the sram ", "double the power ", "qwen4 vs glm ",

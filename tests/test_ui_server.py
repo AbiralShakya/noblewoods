@@ -214,6 +214,8 @@ def test_crossover_detection():
     pts = [{"value": 1, "feasible": True, "binding_label": "HBM3 pin rate"},
            {"value": 16, "feasible": True, "binding_label": "Matrix arrays"}]
     assert _crossover(pts) == {"at_value": 16, "from": "HBM3 pin rate", "to": "Matrix arrays"}
+    named = [{**point, "value": value} for point, value in zip(pts, ("qwen3_8b", "llama3_2_1b"))]
+    assert _crossover(named) is None, "models have no order for the bottleneck to change along"
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -875,6 +877,7 @@ def test_refusals_hide_server_paths_and_config_dumps(client):
     too_long = refusal({"context": 9_999_999})["refusal_reason"]
     assert "9999999" in too_long and str(ui_engine.repo_root()) not in too_long and "/" not in too_long
     assert ui_engine.plain_error("0.4 W/mm² at 3 tok/s") == "0.4 W/mm² at 3 tok/s"
+    assert ui_engine.plain_error("model file 'x' does not exist at <local file>") == "model file 'x' does not exist"
 
 
 def test_power_and_area_metrics_cover_the_installed_system(client):
@@ -1352,3 +1355,101 @@ def test_the_same_prompt_compiles_the_same_way_every_time():
         first = json.dumps(ui_compiler.compile_prompt(prompt, None, provider="none"), sort_keys=True, default=str)
         assert all(json.dumps(ui_compiler.compile_prompt(prompt, None, provider="none"), sort_keys=True, default=str) == first
                    for _ in range(3))
+
+
+# ---- models and phases are swept like any other setting ----
+
+WORKLOAD_KNOBS = ["workload.model", "workload.phase", "workload.batch", "workload.context"]
+SMOLLM_CHIP = ("hardware:\n  extends: chip:nw45_vlsr\nworkload:\n  model: smollm2_135m\n  phase: decode\n  batch: 1\n"
+               "  context: 1024\n")
+FEATURED = [m["id"] for m in ui_engine.MODELS if m.get("featured")]
+
+
+def _swept(client, text, param, values):
+    return client.post("/api/sweep", json={"config_yaml": text, "param": param, "values": values})
+
+
+@pytest.mark.parametrize("text", [SMOLLM_CHIP, LLAMA_HBM])
+def test_the_workload_is_sweepable_on_a_chip_and_on_a_fabric(client, warmed, text):
+    knobs = ui_engine.sweepable_knobs(ui_engine.parse_config(text))
+    assert knobs[:4] == WORKLOAD_KNOBS and (len(knobs) == 4) is ("chip:" in text)
+    card = client.post("/api/evaluate", json={"config_yaml": text, "include_sensitivity": False,
+                                              "include_floorplan": False}).json()["assumptions_card"]
+    assert {row["path"] for row in card if row["sweepable"]} >= set(WORKLOAD_KNOBS)
+
+
+def test_a_model_sweep_says_why_a_model_does_not_run(client):
+    values = ["smollm2_135m", "kimi_k3_1_pro", "nope", "https://example.com/x"]
+    body = _swept(client, SMOLLM_CHIP, "workload.model", values).json()
+    assert body["ok"] and body["param_label"] == "Model" and body["crossover"] is None
+    runs, too_big, unknown, elsewhere = body["points"]
+    assert [p["value"] for p in body["points"]] == values
+    assert runs["feasible"] and runs["tokens_per_s"] > 0 and runs["energy_mj_per_token"] > 0 and runs["binding_label"]
+    assert not any(p["feasible"] for p in (too_big, unknown, elsewhere))
+    assert too_big["infeasible_category"] == "memory" and "Out of memory" in too_big["infeasible_reason"]
+    # A name nobody knows and an address that is not a model leave the other models standing.
+    assert unknown["infeasible_category"] == elsewhere["infeasible_category"] == "configuration"
+    assert "'nope' does not exist" in unknown["infeasible_reason"] and "/" not in unknown["infeasible_reason"]
+    assert "huggingface.co" in elsewhere["infeasible_reason"]
+    alone = _swept(client, SMOLLM_CHIP, "workload.model", values[3:])
+    assert alone.status_code == 400 and "huggingface.co" in alone.json()["error"]
+
+
+def test_a_phase_sweep_carries_the_time_of_a_step(client):
+    decode, prefill = _swept(client, SMOLLM_CHIP, "workload.phase", ["decode", "prefill"]).json()["points"]
+    assert (decode["value"], prefill["value"]) == ("decode", "prefill") and decode["feasible"] and prefill["feasible"]
+    # One token a step while decoding; the whole prompt in the pass that yields the first token.
+    assert decode["tokens_per_s"] * decode["step_time_ms"] / 1e3 == pytest.approx(1, rel=1e-3)
+    assert prefill["tokens_per_s"] * prefill["step_time_ms"] / 1e3 == pytest.approx(1024, rel=1e-3)
+
+
+def test_a_setting_says_which_limit_its_next_step_hits():
+    config = ui_engine.resolve(ui_engine.parse_config(LLAMA_HBM))[0]
+    sensitivity = {"workload.batch": (12.0, "1→2: +12% tok/s", None),
+                   "workload.parallelism.tp": (None, "4→8: becomes infeasible", "topology")}
+    card = {row["path"]: row for row in ui_engine.assumptions_card(config, {}, {}, sensitivity, [])}
+    assert card["workload.batch"]["impact_pct"] == 12.0 and card["workload.batch"]["impact_category"] is None
+    assert card["workload.parallelism.tp"]["impact_category"] == "topology"
+    assert card["workload.context"]["impact_category"] is None and card["workload.context"]["impact_label"] is None
+
+
+@pytest.mark.parametrize("prompt", ["compare decode vs prefill", "prefill and decode on MI300X", "sweep the phase",
+                                    "Qwen4 on B200, both phases", "compare decode with prefill"])
+def test_both_phases_are_a_sweep(prompt):
+    _, labels, out = _asked(prompt)
+    assert out["sweep_spec"] == {"param": "workload.phase", "values": ["decode", "prefill"]}
+    assert out["view_intent"] == "sweep" and out["compare_patch"] is None and labels == []
+
+
+@pytest.mark.parametrize("prompt, models", [
+    ("Compare Muse-Glimmer-1.5-30B, DeepSeek-V4.1-Flash, Qwen4-35B-A3B, and Inkling-2-Mini on MI300X",
+     ["muse_glimmer_30b", "deepseek_v4_1_flash", "qwen4_35b_a3b", "inkling_2_mini"]),
+    ("Qwen4 vs Muse-Glimmer prefill", ["qwen4_35b_a3b", "muse_glimmer_30b"]),
+    ("compare qwen4 with inkling", ["qwen4_35b_a3b", "inkling_2_mini"]),
+    ("sweep models", FEATURED), ("compare all featured models", FEATURED),
+    ("compare all models", [m["id"] for m in ui_engine.MODELS]),
+])
+def test_several_models_are_a_sweep(prompt, models):
+    config, labels, out = _asked(prompt)
+    assert out["sweep_spec"] == {"param": "workload.model", "values": models} and labels == []
+    assert out["view_intent"] == "sweep" and out["compare_patch"] is None
+    assert config["workload"]["phase"] == ("prefill" if "prefill" in prompt else "decode")
+
+
+@pytest.mark.parametrize("prompt, model", [
+    ("Qwen3-8B with Qwen3-0.6B as its draft model", "qwen3_8b"),
+    ("speculative decoding of llama 70b using llama 1b", "llama3_1_70b"),
+    ("compare A100 vs B200 for Qwen4", "qwen4_35b_a3b"), ("compare Qwen9 vs Muse-Glimmer", "qwen3_8b"),
+    ("Qwen4 decode, then batch 8", "qwen4_35b_a3b"),
+])
+def test_a_second_name_is_not_always_a_second_model_to_compare(prompt, model):
+    config, labels, out = _asked(prompt)
+    assert config["workload"]["model"] == model and out["sweep_spec"] is None
+    assert labels == (["Model not bundled"] if "Qwen9" in prompt else [])
+
+
+def test_one_setting_is_swept_at_a_time():
+    config, labels, out = _asked("Qwen4 vs Muse-Glimmer, sweep batch from 1 to 16")
+    assert out["sweep_spec"] == {"param": "workload.batch", "values": [1, 2, 4, 8, 16]}
+    assert config["workload"]["model"] == "qwen4_35b_a3b" and labels == ["One setting is swept at a time"]
+    assert "model keeps one value" in out["unmodeled_constraints"][0]["reason"]
