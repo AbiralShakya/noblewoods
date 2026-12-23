@@ -142,8 +142,11 @@ class NativePlanCache:
     def __init__(self):
         self._plans = OrderedDict()
         self._hardware = {}
+        self.problem = None
 
-    def candidates(self, mapper, ops, units, hw, homes, local, budgets, kind, *, share_panels=False):
+    def candidates(self, mapper, ops, units, hw, homes, local, budgets, kind, *, share_panels=False, picks=None):
+        """Every plan of a kernel and the reason there is none. ``picks`` maps a problem to the place of the plan its first kernel took: a later layer's kernel is
+        the same problem under other names and gets that plan alone. ``self.problem`` is the last problem asked about."""
         hardware = _multi_query_attention_hardware(ops, units, hw, homes, local) if kind == "attention" else None
         if hardware is None:
             hardware = id(hw)
@@ -152,10 +155,13 @@ class NativePlanCache:
         # Mapper options that change the candidate set are part of the problem.
         key = hardware, getattr(mapper, "attention_split", None), problem
         op_names = tuple(op.name for op in ops)
+        self.problem = key
         hit = self._plans.get(key)
         if hit is not None:
             self._plans.move_to_end(key)
             old_ops, old_tensors, groups = hit
+            if picks and key in picks:
+                groups = (groups[picks[key]],)
             try:
                 return _rebind(groups, old_ops, old_tensors, op_names, tensors, homes, kind,
                                share_panels=share_panels), None
