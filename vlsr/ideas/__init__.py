@@ -73,6 +73,12 @@ class Side:
         from vlsr.export import rows
         return rows(self.report, self.result)
 
+    def held(self) -> Dict[str, float]:
+        """Bytes the step needs by class: what stays for the whole step, and activations at their peak (``vlsr.training_step.held``). The engine's own
+        placement does not use lifetimes; this does."""
+        from vlsr.training_step import held
+        return held(self.step.ops) if self.step is not None else {}
+
 
 @dataclass
 class Comparison:
