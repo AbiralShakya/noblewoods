@@ -120,18 +120,23 @@ class Comparison:
         return "\n".join(lines + [f"assumes: {line}" for line in self.idea.assumes])
 
 
-def compare(idea: Idea, model: str, chip: Any, *, phase: str = "decode", batch: int = 1, context: int = 4096, **point: Any) -> Comparison:
-    """The same step with and without the idea. ``point`` goes to ``vlsr.roofline.roofline_report`` (build, options, precision, optimizer)."""
+def compare(idea: Idea, model: str, chip: Any, *, phase: str = "decode", batch: int = 1, context: int = 4096, enough_memory: bool = False, **point: Any) -> Comparison:
+    """The same step with and without the idea. ``point`` goes to ``vlsr.roofline.roofline_report`` (build, options, precision, optimizer).
+
+    ``enough_memory``: both sides run as if the largest memory were 4,096 times as large, at the same rates and power, for a step that fits only with the idea,
+    or not at all. ``Side.held()`` says what each side really needs."""
+    from contextlib import nullcontext
     import yaml
     from vlsr import api, bundled, cli_input, export
     from vlsr.evaluate import without_assertion_replays
+    from vlsr.roofline import _enlarged_memory
     model = cli_input.check_model(bundled.model(str(model)))
     chip = bundled.chip(chip) if isinstance(chip, str) else chip
 
     def run(c: Any) -> Side:
         steps: List[Workload] = []
         # How the step moves with each asserted input is not compared, and takes most of the time.
-        with applied(lambda step: steps.append(step) or step), without_assertion_replays():
+        with applied(lambda step: steps.append(step) or step), without_assertion_replays(), (_enlarged_memory() if enough_memory else nullcontext()):
             report, result = export.capture(model, c, phase=phase, batch=batch, context=context, **point)
         return Side(report, result, steps[-1] if steps else None)
 

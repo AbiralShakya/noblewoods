@@ -22,7 +22,7 @@ from vlsr.ideas.schedule import SUMS, Attend, Attention, Cluster, Phase, Schedul
 from vlsr.ir import FORMAT_BITS, Access, CallShape, Op, Parallelism, Precision, Scenario, SoftmaxReduction, Tensor, Workload
 
 KEYS = re.compile(r"(attn_[kv]|\.kv)$")                     # the builder's names for what grows with the keys an attention call reads
-SCORES = re.compile(r"attn_(scores|probs)")                 # and with queries times keys
+SCORES = re.compile(r"attn_(scores|probs)|\.qk\.bwd_d\d\.operand\.0$")      # and with queries times keys; the last is the scores' gradient, cast for the backward product
 GRADS = ("dq", "dkv", "dout")
 BESIDE = {"comm_overlap": True, "network_shares_memory": True}      # transfers run beside kernels that do not read what they bring, and share the memory port with them
 
@@ -237,7 +237,7 @@ class _Resize:
         value = (a * pairs + b * rows) * heads
         return 0.0 if abs(value) < 1e-9 * max(abs(whole), 1.0) else value
 
-    def size(self, whole: int, local: int, q: int, pairs: int, heads: int, kv: int) -> int:
+    def size(self, whole: int, local: int, q: int, pairs: int, heads: int, kv: int, keys: int) -> int:
         g, new_g = self.h // self.kv, max(1, heads // kv)
         mean, long = self.pairs[self.n] / self.n, self.pairs[self.S] / self.S
         near = lambda x: (math.ceil(x), max(1, round(x)))
@@ -250,6 +250,8 @@ class _Resize:
             return new_g * q
         if (local, whole) == (self.B * self.h * self.n, self.B * self.h * self.S):
             return self.B * heads * q
+        if (local, whole) == (self.B * self.h * self.n ** 2, self.B * self.h * self.S ** 2):          # one element a score
+            return self.B * heads * q * keys
         raise ValueError(f"split: an attention operation has a size {local} at {self.n} tokens and {whole} at {self.S} that is neither its queries nor its keys")
 
     def op(self, whole: Op, local: Op, name: str, group: str, w: Attend, where: "_Memory", deps=()) -> Op:
@@ -266,7 +268,10 @@ class _Resize:
                 continue
             tensor = ("d" if grad else "") + ("kv" if KEYS.search(t.name) else "q" if t.name.endswith("attn_q") else "out")
             grow = keys / self.n * kv / self.kv if tensor in ("kv", "dkv") else q / self.n * share
-            at = [x.name for x in where.home[tensor]].index(t.name)
+            names = [x.name for x in where.home[tensor]]
+            if t.name not in names:
+                raise ValueError(f"split: {local.name} reads or writes {t.name} ({t.fmt}), which is none of the queries, keys, values, outputs or scores a context split knows ({', '.join(names)})")
+            at = names.index(t.name)
             new = where.buffers(tensor, w)[at]
             if tensor == "dkv" and new != t and w.heads is None and _within(where.own, w.keys):
                 accesses.append(replace(a, tensor=where.sum(t)))        # its own keys' gradient goes home, the rest to the buffer
@@ -276,7 +281,7 @@ class _Resize:
             new = where.sum(new) if a.write_bytes and tensor in SUMS else new
             accesses.append(replace(a, tensor=new, read_bytes=a.read_bytes * grow, write_bytes=a.write_bytes * grow))
         reduction = local.softmax_reduction and _reduction(local.softmax_reduction, w)
-        size = lambda field: self.size(getattr(whole, field), getattr(local, field), q, pairs, heads, kv)
+        size = lambda field: self.size(getattr(whole, field), getattr(local, field), q, pairs, heads, kv, keys)
         return replace(local, name=name, fusion_group=group, flops=self.work(whole.flops, local.flops, pairs, q, share),
                        vector_ops={c: self.work(whole.vector_ops.get(c, 0.0), v, pairs, q, share) for c, v in local.vector_ops.items()},
                        vector_conversions=tuple((a, b, self.work(x[2], c, pairs, q, share), s) for (a, b, c, s), x in zip(local.vector_conversions, whole.vector_conversions)),

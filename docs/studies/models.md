@@ -24,9 +24,9 @@ Each item is a place where the README and the docs were not enough to get on. Th
 6. **No FSDP (ZeRO-3).** `--zero` is stage 1: only master weights and moments are sharded. The most common way to train a dense model under 100B
    parameters cannot be described.
 7. **`split(step, context=4, how=ring)` on a training step at the default precision** fails with
-   `ValueError: 'L29.qk.bwd_d0.operand.0' is not in list`, a bare `list.index` error. It works when every role is given as bf16.
+   `ValueError: 'L29.qk.bwd_d0.operand.0' is not in list`, a bare `list.index` error. It works when every role is given as bf16. *Fixed since: the cast of the scores' gradient is split with the scores.*
 8. **`compare()` refuses an idea whose "before" side does not fit the chip**, even when fitting is what the idea is for (recomputation, sharding).
-   The way around it, `vlsr.roofline._enlarged_memory`, is private.
+   The way around it, `vlsr.roofline._enlarged_memory`, is private. *Fixed since: `compare(..., enough_memory=True)`.*
 9. **`compare()` does not report memory held.** Peak memory is the first number a trainer looks at. `vlsr.training_step.held()` computes it, and I found
    it by reading the source. *Fixed on this branch: `Side.held()`.*
 10. **Muon on `vlsr run` needs `--muon-ns-iterations`.** `vlsr.roofline.roofline_report` defaults to 5. The two entry points differ. *Fixed on this branch: 5.*
