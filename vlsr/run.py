@@ -990,7 +990,10 @@ def run(hw_ref: Union[str, Path], model: str, scenarios: Sequence[Scenario],
             results.append({"scenario": scenario_dict(sc) if sc else None, "error": f"{type(e).__name__}: {e}"})
             continue
         reports.append(rep)
+        from vlsr.running_chips import running
         res = {"scenario": scenario_dict(sc) if sc else None, "report": rep.to_dict(),
+               # The report's j_per_token covers the whole server a preset describes. This is the chips that run the step, as every printed headline is.
+               "running_chips": running({**rep.summary(), "system_power_w": rep.system_power_w}),
                "sensitivity": priced["sensitivity"], "cost_proxy": priced["cost_proxy"],
                "cost_missing": priced["cost_missing"], "cost_unpublished": priced["cost_unpublished"]}
         if priced["mapper_check"] is not None:
