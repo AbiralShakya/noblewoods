@@ -24,6 +24,11 @@ authors:
   - name: Akachukwu Egbosimba
 
 toc:
+  - name: A small chip
+  - subsections:
+    - name: "One user"
+    - name: "More users"
+    - name: "Drawing the roofline"
   - name: Counting bytes
   - name: The time roofline
   - subsections:
@@ -46,9 +51,49 @@ toc:
 
 This part explains how to compute the time and energy of one decoding step from the shapes of a model and the rates of a chip. Familiarity with matrix multiplication and the transformer is assumed. For a refresher on the latter, see [Part 4 of How to Scale Your Model](https://jax-ml.github.io/scaling-book/transformers/). No knowledge of circuits is needed.
 
-As a running example, we use the model Qwen4-35B-A3B with $4{,}096$ tokens of context, on a chip called `nw45_vlsr`.<d-footnote>A reference design of ours in an open 45 nm process with two HBM4 stacks. It has not been manufactured, so every number about it is computed. Part 3 compares the method with real hardware.</d-footnote> The model has $40$ layers and activations of width $2{,}048$. In $10$ of the layers the token mixer is attention, and in the other $30$ it is Gated DeltaNet, a recurrent layer whose state has a fixed size. Every layer also has $256$ experts, of which each token uses $8$.
+## A small chip
+
+We begin with a chip that is small enough to work out by hand. It has two parts. A **memory** delivers $4$ bytes per cycle, and $8$ **multipliers** each perform one multiply-and-add per cycle. The model is a single $4 \times 4$ matrix. Its $16$ weights are stored in the memory, one byte each.
+
+### One user
+
+One user sends a vector of $4$ numbers, and we want its product with the matrix. How many cycles does this take?
+
+Every weight must cross from the memory, and every weight is used in one multiply-and-add. The memory needs $16 / 4 = 4$ cycles. The multipliers need only $16 / 8 = 2$. Both can work at the same time, but the product is not finished until the slower one is, so it takes $4$ cycles.
+
+Notice what the multipliers do during these $4$ cycles. Only $4$ weights arrive in each, so only $4$ of the $8$ multipliers have anything to do. Buying more multipliers would not help at all.
+
+### More users
+
+Now, suppose that a second user sends a vector at the same time. The matrix is the same, so each weight can be read once and used twice. The memory still needs $4$ cycles. The multipliers have twice the work and also need $4$. Two users are served in the time of one.
+
+What about four users? The memory still needs $4$ cycles, but the multipliers need $8$. The product now takes $8$ cycles and the memory waits for half of them.
+
+{% include viz/toy.html %}
+
+The two percentages have names. The share of the time that the multipliers are in use is called **MFU**, and the share of the memory's bandwidth that is in use is called **MBU**. With one user they are $50\%$ and $100\%$. With four users they are $100\%$ and $50\%$. Only at two users are both units full.
+
+Neither number says that something is wrong. An MFU of $50\%$ here is the most that this chip can reach for one user, whatever program it runs.<d-footnote>Strictly speaking, a weight must arrive before it can be used, which adds a cycle at the start. The cycle does not grow with the size of the matrix, so we leave it out here.</d-footnote>
+
+### Drawing the roofline
+
+The number of users did not matter by itself. It mattered because it is the number of times that each byte is used once it has arrived. We call this the **intensity** $I$, in multiply-adds per byte.
+
+In one cycle the memory brings $4$ bytes, which are enough for $4I$ multiply-adds. The multipliers can perform $8$. The rate is whichever is smaller,
+
+$$\text{rate} = \min(4I,\ 8).$$
+
+If we draw this rate for every $I$, we obtain a sloped line that turns flat. This is the **roofline**.
+
+{% include viz/roofbuild.html %}
+
+The corner is where the two limits are equal, $4I = 8$, so $I = 2$. It is fixed by the chip. To the left of it a faster memory helps and more multipliers do not. To the right it is the other way around.
+
+Therefore a roofline contains three numbers. Two belong to the chip: how fast bytes arrive and how fast they can be used. One belongs to the model: how often each byte is used. The rest of this part is about where the three come from on a real chip and a real model.
 
 ## Counting bytes
+
+We now replace the small chip and the small matrix with real ones. As a running example, we use the model Qwen4-35B-A3B with $4{,}096$ tokens of context, on a chip called `nw45_vlsr`.<d-footnote>A reference design of ours in an open 45 nm process with two HBM4 stacks. It has not been manufactured, so every number about it is computed. Part 3 compares the method with real hardware.</d-footnote> The model has $40$ layers and activations of width $2{,}048$. In $10$ of the layers the token mixer is attention, and in the other $30$ it is Gated DeltaNet, a recurrent layer whose state has a fixed size. Every layer also has $256$ experts, of which each token uses $8$.
 
 A chip cannot store $35$ billion parameters in the memory on its die. They live in **high-bandwidth memory** (HBM), a stack of DRAM placed beside it. To produce one token, every weight that the token uses must be read from HBM.
 
@@ -120,11 +165,13 @@ This is the classic **roofline**<d-cite key="williams2009roofline"></d-cite>, ap
 
 The full simulation gives $t_{\text{step}} = 3.016$ ms, or $332$ tokens per second. Why is this $3.4$ times larger than the bound?
 
-To see this, consider a step with only three operations. Each needs both HBM and the vector units, for the times drawn below.
+To see this, we return to the small chip and give it two operations. The first is our matrix with one user, which needs $4$ cycles of memory and $2$ of the multipliers. The second has only $4$ weights, but each is used $8$ times, so it needs $1$ cycle of memory and $4$ of the multipliers.
 
-{% include viz/timeline.html %}
+{% include viz/twoops.html %}
 
-Both boundaries are needed for $5$ ms in total, so $\max_b T_b = 5$ ms. However, the second operation cannot begin until the first has finished, and each operation lasts as long as its slowest boundary. The step therefore takes $3 + 3 + 1 = 7$ ms.
+In total the memory is needed for $5$ cycles and the multipliers for $6$, so the roofline says $6$. However, the second operation uses the result of the first and cannot begin until it has finished. The first lasts as long as its slowest unit, $4$ cycles, and so does the second. The step takes $8$.
+
+While the first operation waits for memory, half of the multipliers are idle. That time is lost, and the second operation cannot use it later. The roofline misses this because it adds up all of the work first and only then asks which unit is the slowest.
 
 In general, let $t_{i,b}$ be the time that operation $i$ needs on boundary $b$. An operation takes $\max_b t_{i,b}$, and the step takes
 
@@ -292,7 +339,7 @@ The transistors that drive the wire add their own capacitance, which raises the 
 
 ### Delay
 
-Every piece of the wire must charge all of the capacitance after it through all of the resistance before it. Both are proportional to $L$, so the delay is proportional to $L^2$:
+A wire does not switch all at once. When its driver turns on, charge flows in at the near end and has to fill the nearby pieces of wire before it can reach the ones further along. Doubling the length doubles the charge that is needed, and it also doubles the resistance that the charge must flow through. The delay therefore grows with $L^2$. Solving for the time at which the far end reaches half of the supply gives
 
 $$t_{\text{wire}} \approx 0.38\, r c L^2 = 11.2\ \text{ps} \times \left(\frac{L}{1\ \text{mm}}\right)^2.$$
 
@@ -302,13 +349,13 @@ $$\frac{1{,}569 - 282}{1.92} \approx 670\ \text{ps}.$$
 
 This leaves almost nothing for the transistor that drives the wire. Luckily, there is a simple remedy. If the wire is cut into $m$ equal pieces with an amplifier, or **repeater**, between them, each piece has $1/m^2$ of the delay and there are $m$ of them. The total wire delay falls by a factor of $m$ and becomes proportional to $L$ rather than $L^2$, at the price of a small delay in each repeater.
 
-{% include viz/wire.html %}
+{% include viz/charge.html %}
 
-Our bus places a small repeater every $2$ mm. In simulation this takes $75$ ps per millimeter, or $544$ ps in total, which fits.
+Our bus places a small repeater every $2$ mm. In simulation this takes $75$ ps per millimeter, or $544$ ps in total. This is under $670$ ps, but only because we assumed that the neighbouring wires are quiet. If they switch in the opposite direction at the same moment, the charge between the wires must be moved twice. On a slow chip the bus then needs between $1{,}465$ and $1{,}581$ ps in simulation, and only $1{,}287$ ps are available. The design does not work as it stands. Larger repeaters fix it, for about $4\%$ more energy in the bus, and the numbers in this book will be updated when that change is made.
 
 ### Bandwidth
 
-The bus consists of $51{,}232$ such wires, which is as many as fit in the metal tracks left free above the arrays. Each carries one bit per cycle at $637$ MHz, so
+The bus consists of $51{,}232$ such wires.<d-footnote>This is too many. At their present spacing they would take 41 mm side by side, and the die is 29 mm wide. We found this after the design was finished and are correcting it.</d-footnote> Each carries one bit per cycle at $637$ MHz, so
 
 $$BW_{\text{bus}} = \frac{51{,}232 \times 637\ \text{MHz}}{8\ \text{bits per byte}} = 4.08\ \text{TB/s},$$
 
