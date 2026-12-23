@@ -74,6 +74,7 @@ programs share.)
 | `vlsr roofline` | one step itemized by every boundary data crosses, in time and in energy |
 | `vlsr rack` | the same model on N chips: collectives, scaling efficiency, rack power |
 | `vlsr compare` | two chips on one model: is the gap clear, likely or tied, given each boundary's error ([how](docs/COMPARE.md)) |
+| [Ideal hardware](docs/IDEAL.md) | what a chip file assumes to be ideal, what each assumption is worth, and the one word that corrects them |
 | `vlsr sweep` | an experiment YAML over a grid of hardware, models and settings |
 | `vlsr pareto` | the Pareto front of a sweep |
 | `vlsr doctor` | an installation check, with the command that adds what is missing |

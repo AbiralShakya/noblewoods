@@ -4617,6 +4617,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     as_json = "--json" in av or (prefix and any(len(word) > 2 and "--json".startswith(word) for word in av[1:]))
     try:
         code = _json_main(av) if as_json else _dispatch(av)
+        if av[:1] and av[0] in ("run", "rack", "roofline", "compare") and code == 0:
+            _say_what_is_ideal(av[1:])
         sys.stdout.flush()
         return code
     except BrokenPipeError:         # the reader of our output has gone (vlsr ... | head)
@@ -4629,6 +4631,20 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     except Exception as error:
         _report_bug(av[0], error)
         return EXIT_FAILED
+
+
+def _say_what_is_ideal(words: Sequence[str]) -> None:
+    """One line on stderr for each chip file priced without corrections the engine has. A report on stdout stays as it is."""
+    from vlsr import accuracy, api, bundled
+
+    for word in words:
+        if word.startswith("-"):
+            continue
+        with contextlib.suppress(Exception):
+            spec, _ = api._read(bundled.chip(word))
+            if spec and api._is_chip_spec(spec) and str(spec["base"]).startswith("design:") and (left := accuracy.ideal(spec)):
+                print(f"vlsr: {spec['chip']} is priced with ideal hardware in {len(left)} places the engine can correct: {', '.join(left)}. "
+                      "`accuracy: corrected` in its file turns them on; docs/IDEAL.md gives their size.", file=sys.stderr)
 
 
 def _dispatch(av: List[str], reply: Optional[_Reply] = None) -> int:
