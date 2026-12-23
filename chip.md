@@ -105,7 +105,7 @@ e_{\text{wire}} &= \frac{\alpha}{2}\, c L V^2 \\
 \end{aligned}
 $$
 
-Including the driving transistors' own self-capacitance—the internal gate and drain junction capacitance that must charge and discharge alongside the wire—brings the hand estimate to $0.40\text{ pJ/bit}$, and simulating the extracted wire in ngspice yields $0.44\text{ pJ/bit}$.<d-footnote>The $10\%$ gap between the hand estimate and ngspice comes from short-circuit current, which flows briefly from $V_{DD}$ to ground while an input transition crosses the switching threshold and both transistors conduct. Clocking the bus at twice the array rate with coupled repeaters raises the simulated cost to $0.48\text{ pJ/bit}$.</d-footnote> Wire energy grows linearly with length $L$.
+Adding the driver's own transistor capacitance raises this estimate to $0.40\text{ pJ/bit}$, and simulating the extracted wire in ngspice gives $0.44\text{ pJ/bit}$.<d-footnote>The $10\%$ gap between the hand estimate and ngspice comes from short-circuit current, which flows briefly from $V_{DD}$ to ground while an input transition crosses the switching threshold and both transistors conduct. Clocking the bus at twice the array rate with coupled repeaters raises the simulated cost to $0.48\text{ pJ/bit}$.</d-footnote> Wire energy grows linearly with length $L$.
 
 Delay grows much faster. Slice a wire of length $L$ into small segments of length $dx$, each with resistance $r\,dx$ and capacitance $c\,dx$. Charge reaching a segment at distance $x$ from the driver must flow through all of the upstream resistance $r x$ along the way. The standard VLSI estimate—the **Elmore delay**—weights each segment's capacitance $c\,dx$ by the upstream resistance $r x$ that must charge it:
 
