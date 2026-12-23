@@ -354,6 +354,11 @@ class Schedule:
         back = [Phase(f"{p.name} back", [turned(s) for s in p.sends], p.work, p.stream) for p in reversed(self.phases)]
         return Schedule(f"{self.name}, backward", self.layer, self.owners, [*(p for p in again if p.sends), *back], "backward", fetched if reuse else ())
 
+    def apart(self) -> "Schedule":
+        """The same schedule with nothing overlapped: a phase that sends beside its work becomes the work, then the sends."""
+        phases = [q for p in self.phases for q in ((replace(p, name=f"{p.name}, work", sends=()), replace(p, name=f"{p.name}, sends", work=())) if p.sends and p.work else (p,))]
+        return replace(self, name=f"{self.name}, no overlap", phases=phases)
+
     # ---- time and memory
 
     def loads(self, cluster: Cluster, phase: Phase) -> Dict[Tuple[str, int, str], float]:
