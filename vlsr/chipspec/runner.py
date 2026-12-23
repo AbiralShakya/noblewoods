@@ -130,10 +130,12 @@ def _design_scope(edits: Dict[str, Any]):
     from vlsr.mappers.sum_readback import area_mm2, sums as separate_sums
     lg.vector_bank, lg.logic_profile = vb, lp
     from vlsr.array_design import scope as _array_design          # opt-in compute.arrays shape / dataflow / buffer
+    from vlsr.circuit_parts import installed as circuits
     try:
         with _array_design(edits.get("array_design")), folds(edits.get("attention_folds")), \
                 buffers(edits.get("score_buffers")), separate_sums(edits.get("sums_per_block")), \
-                accuracy(edits.get("accuracy"), hbm_stacks=int(edits.get("hbm_stacks", 4))):       # the base package has 4
+                accuracy(edits.get("accuracy"), hbm_stacks=int(edits.get("hbm_stacks", 4))), \
+                circuits(edits.get("circuits"), edits.get("accuracy"), edits.get("bus_clock_ratio")):       # the base package has 4 stacks
             yield
     finally:
         lg.vector_bank, lg.logic_profile = vb0, lp0

@@ -1,0 +1,32 @@
+[
+ {
+  "idea": "flip-flops that share their clock inverters",
+  "speed": {
+   "ratio": 0.9950318718322642,
+   "low": 0.9950318718322642,
+   "high": 0.9950318718322642,
+   "most_from": "sram leakage_w"
+  },
+  "energy": {
+   "ratio": 0.9511433112412226,
+   "low": 0.9500751887543762,
+   "high": 0.952197290801155,
+   "most_from": "sram leakage_w"
+  }
+ },
+ {
+  "idea": "charge-recycling bus",
+  "speed": {
+   "ratio": 1.0,
+   "low": 1.0,
+   "high": 1.0,
+   "most_from": "sram leakage_w"
+  },
+  "energy": {
+   "ratio": 0.9809664860586985,
+   "low": 0.9801053568095692,
+   "high": 0.9817960239637661,
+   "most_from": "mac:bf16 idle_pj"
+  }
+ }
+]

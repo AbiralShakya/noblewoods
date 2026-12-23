@@ -1,0 +1,10 @@
+{
+ "counted": 20,
+ "of": 1500,
+ "importance": {
+  "probability": 0.018825243865570968,
+  "error": 0.10232892213385084,
+  "sigmas": 2.140625,
+  "simulations": 288
+ }
+}
