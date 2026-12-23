@@ -95,6 +95,36 @@ Prefill at 1M is arithmetic. MLA prefill (not absorbed) does 2 x 32 x (192 + 128
 the 27 such layers. Linear layers add 2 x 3.09e9 x 1M = 6.2e15, and KDA's chunks 6e13. **Prediction, prefill at 1M: 3.65** if both run at one rate.
 The measured 2.9 needs the hybrid's non-attention work to run at about a third of the attention rate.
 
+**VLSR's answer**, committed before the masked labels were read. Two configs, the released one and the same with `full_attn_layers` set to all 27,
+on `examples/systems/nvidia_h100_sxm_vllm_graph.yaml` (CUDA graphs, vLLM's kernels) with enough memory:
+
+```bash
+python -m vlsr.ideas.library.study_models_hybrid decode     # and: prefill; --tiled for the fused attention's loads beside its products
+```
+
+| context | decode, MLA ms | hybrid ms | MLA / hybrid | the same, `tiled`: MLA ms | hybrid ms | MLA / hybrid |
+|---|---:|---:|---:|---:|---:|---:|
+| 4k | 3.12 | 3.59 | 0.87 | 3.09 | 3.58 | 0.86 |
+| 128k | 5.26 | 4.14 | 1.27 | 4.42 | 3.92 | 1.13 |
+| 256k | 7.45 | 4.71 | 1.58 | 5.78 | 4.28 | 1.35 |
+| 512k | 11.85 | 5.85 | 2.03 | 8.52 | 4.98 | 1.71 |
+| 1M | 20.66 | 8.13 | **2.54** | 13.99 | 6.40 | **2.18** |
+
+| prompt | prefill, MLA s | hybrid s | MLA / hybrid | `tiled`: MLA / hybrid |
+|---|---:|---:|---:|---:|
+| 4k | 0.0433 | 0.0408 | 1.06 | 1.05 |
+| 128k | 11.34 | 3.49 | 3.25 | 3.23 |
+| 1M | 696.9 | 185.0 | **3.77** | 3.76 |
+
+- **The preset's decode attention is the sum of its parts.** At 1M one MLA layer's attention takes 661 us: HBM 405, tensor cores 221, CUDA cores 25. That is
+  the open fault in `docs/results/sanity_sweep.md`. With `fusion.overlap.attention: tiled` it takes the longest of them, and MLA's 1M step falls from 20.66 to
+  13.99 ms (the published 11.48 is in between, read before; see above). The ratio falls from 2.54 to 2.18.
+- **At 4k the hybrid is slower** (0.86 to 0.87). Its 20 KDA layers have more kernels than MLA layers, and at batch 1 the step is bound by each kernel's fixed
+  start (`kernel_fixed`, 2.8 us a kernel on this description).
+- **Prefill** is bound by the CUDA cores (the softmax's exponentials) plus the tensor cores, added: 3.77 at 1M against my 3.65. `tiled` changes nothing there;
+  it overlaps loads, not the softmax with the products. One H100 would take 697 s for MLA's 1M prompt, so the paper's figure (latencies under a minute)
+  was measured on several GPUs, which it does not name. Only the ratio can be compared.
+
 ## Question 3. What does Muon cost over AdamW when whole layers are spread over the data-parallel ranks?
 
 **Why it matters.** Muon's orthogonalization is cubic in a matrix's width and needs the whole matrix on one GPU. Some groups report it as a large
