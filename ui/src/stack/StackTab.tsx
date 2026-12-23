@@ -106,6 +106,7 @@ export default function StackTab({ workload, dark }: { workload: Ctx["workload"]
   useEffect(() => { if (stage.current) stage.current.setTheme?.(dark); }, [dark, fixed]);
   useEffect(() => {
     if (!ctx || !stage.current) return; const keep = shown.current === id; shown.current = id; let s: Scene;
+    if (!view.build) { scene.current = null; setInfo(null); if (!keep) history.replaceState(null, "", `#stack-${id}`); return; }
     try { s = view.build(ctx, o); } catch (e) { console.error(e); return; }
     scene.current = s; stage.current.show(s.group, s.view, s.labels, s.tick, keep); setInfo(null); if (!keep) { history.replaceState(null, "", `#stack-${id}`); } setNonceDraw((n) => n + 1);
   }, [ctx, o, id, nonce]);
@@ -124,10 +125,11 @@ export default function StackTab({ workload, dark }: { workload: Ctx["workload"]
       </nav>
       <div ref={boxRef} className="stack-stage relative min-w-0 flex-1 overflow-hidden">
         <canvas id="gl" className="absolute inset-0 h-full w-full touch-none" /><svg id="leads" className="pointer-events-none absolute inset-0 h-full w-full overflow-hidden" /><div id="labels" className="pointer-events-none absolute inset-0 overflow-hidden" />
+        {view.sheet && <div className="@container absolute inset-0 z-10 overflow-auto bg-shell"><div className="border-b border-rule bg-bg px-3 py-2"><h2 className="text-[13px] font-semibold text-ink">{view.title}</h2><p className="text-[12px] text-ink-2">{view.about}</p></div>{view.sheet(ctx, o, setO)}</div>}
         <div className="absolute top-3 left-3 max-w-[min(380px,60%)] rounded-[6px] border border-rule bg-bg/95 px-3 py-2"><h2 className="text-[13px] font-semibold text-ink">{view.title}</h2><p className="text-[12px] text-ink-2">{view.about}</p></div>
         {info && <div className="absolute top-3 right-3 w-60 rounded-[6px] border border-rule bg-bg px-3 py-2"><h3 className="mb-1 text-[12px] font-semibold text-ink">{info.title}</h3><KV rows={info.rows ?? []} />{info.go && info.go !== id && VIEWS.some((v) => v.id === info.go) && <Button size="sm" className="mt-2" onClick={() => setId(info.go!)}>Open {VIEWS.find((v) => v.id === info.go)!.title.toLowerCase()}</Button>}</div>}
-        {tools.length > 0 && <div className="absolute bottom-3 left-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-[6px] border border-rule bg-bg/95 px-3 py-2" style={{ maxWidth: view.plot ? "max(180px, calc(100% - 476px))" : "calc(100% - 24px)" }}>{tools.map((c) => <ToolRow key={c.label} c={c} />)}</div>}
-        {view.plot && <figure className="absolute right-3 bottom-3 w-[min(440px,calc(100%-24px))] rounded-[6px] border border-rule bg-bg p-3"><h3 className="mb-1 text-[12px] font-medium text-ink">{view.plot.title(ctx, o)}</h3><canvas ref={plot} className="block w-full" />{view.plot.note && <figcaption className="mt-1 text-[11px] text-ink-3">{view.plot.note(ctx, o)}</figcaption>}</figure>}
+        {!view.sheet && tools.length > 0 && <div className="absolute bottom-3 left-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-[6px] border border-rule bg-bg/95 px-3 py-2" style={{ maxWidth: view.plot ? "max(180px, calc(100% - 476px))" : "calc(100% - 24px)" }}>{tools.map((c) => <ToolRow key={c.label} c={c} />)}</div>}
+        {!view.sheet && view.plot && <figure className="absolute right-3 bottom-3 w-[min(440px,calc(100%-24px))] rounded-[6px] border border-rule bg-bg p-3"><h3 className="mb-1 text-[12px] font-medium text-ink">{view.plot.title(ctx, o)}</h3><canvas ref={plot} className="block w-full" />{view.plot.note && <figcaption className="mt-1 text-[11px] text-ink-3">{view.plot.note(ctx, o)}</figcaption>}</figure>}
       </div>
       <aside className="flex w-[372px] shrink-0 flex-col overflow-y-auto border-l border-rule bg-bg @max-[1100px]:w-[300px]">
         <Section title="This chip" right={<span aria-live="polite" className="text-[11px] text-ink-3">{busy ? "Running…" : refused ? "" : "Up to date"}</span>}>

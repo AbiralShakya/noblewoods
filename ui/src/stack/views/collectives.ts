@@ -1,5 +1,6 @@
-import type { Control, Opt, Scene, StackView } from "../types";
-import { buildCollective } from "../scenes/collectives";
+import type { Control, Opt, StackView } from "../types";
+import { createElement } from "react";
+import { CollectiveSheet, compare } from "../sheets/collectives";
 import { type Algo, type Coll, type Topo, algorithms, dimsOf, schedule, shape, textbook } from "../scenes/schedule";
 import { bytesText, flat, levels, published, si } from "../scenes/scale";
 
@@ -35,23 +36,22 @@ const pick = (label: string, options: Array<[string | number, string]>, value: s
 const s3 = (x: number) => si(x, "s");
 
 export const view: StackView = {
-  id: "collectives", order: 90, title: "Chips and collectives", about: "Chips that share an array over a network. Every move shown is a move of the real schedule. Chips and distances are not to scale.",
-  options: { topo: "switch", n: 8, coll: "all_reduce", algo: "ring", size: 16, net: "port", play: true, at: 0 },
-  build: (ctx, o) => {
-    const p = chosen(o), K = ctx.data, q = schedule(p.topo, p.n, p.coll, p.algo)!, t = time(K, p, p.S), sc = shape(p.topo, p.n, p.dims), { B, a } = link(K, p);
-    return buildCollective(q, { play: o.play, at: Number(o.at) }, { size: bytesText(p.S), block: bytesText(p.S / p.n), sent: bytesText(sent(p)), hop: byEngine(p) ? t.latency / q.steps.length : a, wire: byEngine(p) ? p.S / 9e11 : p.S / B, hub: [["Links to it", `${p.n}`], ["Each link, each way", si(K.links.port.port_bytes_per_s, "B/s")], ["Longest way", `${sc.hops} links`]] }) as unknown as Scene;
+  id: "collectives", order: 90, title: "Chips and collectives", about: "Chips exchanging one array. Everything is computed from the exchange's own schedule, and the time axis is to scale.",
+  options: { topo: "ring", n: 8, coll: "all_reduce", algo: "one", size: 16, net: "port" },
+  sheet: (ctx, o) => {
+    const p = chosen(o), K = ctx.data, q = schedule(p.topo, p.n, p.coll, p.algo)!, t = time(K, p, p.S), { B, a } = link(K, p), port = K.links.port.port_bytes_per_s, hop = K.links.port.hop_s;
+    return createElement(CollectiveSheet, { q, S: p.S, hop: byEngine(p) ? t.latency / q.steps.length : a, wire: byEngine(p) ? p.S / 9e11 : p.S / B, follow: 0, rows: compare(p.n, p.coll, p.S, port, hop, (topo, dims, b) => textbook(topo, p.n, dims, p.coll, algorithms(topo, p.coll)[0], p.S, b, hop)) });
   },
   controls: (_, o, set) => {
     const p = chosen(o), sizes = [4, 8, 16, 32, 64].filter((n) => dimsOf(p.topo, n)), a100 = p.topo === "full" && p.n === 4 && p.coll !== "broadcast";
     return [
-      pick("Network", TOPOS, p.topo, (topo) => set({ topo, at: 0 })), pick("Chips", sizes.map((n) => [n, `${n}${dimsOf(p.topo, n)!.length > 1 ? ` (${dimsOf(p.topo, n)!.join(" × ")})` : ""}`]), p.n, (n) => set({ n: Number(n), at: 0 })),
-      pick("Collective", COLLS, p.coll, (coll) => set({ coll, at: 0 })), pick("Algorithm", p.list.map((a) => [a, ALGOS[a]]), p.algo, (algo) => set({ algo, at: 0 })),
+      pick("Network", TOPOS, p.topo, (topo) => set({ topo})), pick("Chips", sizes.map((n) => [n, `${n}${dimsOf(p.topo, n)!.length > 1 ? ` (${dimsOf(p.topo, n)!.join(" × ")})` : ""}`]), p.n, (n) => set({ n: Number(n)})),
+      pick("Collective", COLLS, p.coll, (coll) => set({ coll})), pick("Algorithm", p.list.map((a) => [a, ALGOS[a]]), p.algo, (algo) => set({ algo})),
       { type: "slider", label: "Array on each chip", min: 10, max: 30, step: 1, value: Number(o.size), format: (v) => bytesText(2 ** v), set: (size) => set({ size }) },
       ...(p.topo === "switch" ? [] : [pick("Link numbers", [["port", "900 GB/s per chip, shared out"], ["tpu", "45 GB/s per link (TPU v5e)"], ...(a100 ? [["a100", "Four A100s, fitted"] as [string, string]] : [])], p.net, (net) => set({ net }))]),
     ];
   },
-  tools: (_, o, set, __, scene) => [{ type: "check", label: "Play", value: o.play, set: (play) => set({ play }) }, { type: "slider", label: "After step", min: 0, max: scene?.steps ?? 1, step: 1, value: Math.min(Number(o.at), scene?.steps ?? 1), set: (at) => set({ at, play: false }) }],
-  facts: (ctx, o, scene) => {
+  facts: (ctx, o) => {
     const K = ctx.data, p = chosen(o), t = time(K, p, p.S), sum = t.latency + t.bytes, sc = shape(p.topo, p.n, p.dims), { B, a } = link(K, p), real = measured(K, p, p.S), engine = byEngine(p), unit = time(K, p, 1), T = K.terms[p.coll];
     const equations = engine
       ? [p.algo === "switch" ? `t = a0 + a1${p.coll === "all_reduce" ? "" : " / 2"} + S / (η B)` : p.algo === "tree" ? "t = a0 + a1 log2(n) + 2 (n-1)/n S / (η B)" : `t = a0 + a1 (n-1) + ${p.coll === "all_reduce" ? "2 " : ""}(n-1)/n S / (η B)`, `a0 ${T.latency_us} µs, a1 ${T.latency_per_peer_us} µs, η ${T.bandwidth_efficiency}`, `B ${p.topo === "switch" ? "900 GB/s" : `${p.n - 1} × 100 GB/s`} each way, S ${bytesText(p.S)}`]
@@ -65,9 +65,9 @@ export const view: StackView = {
     if ((p.topo === "torus2d" || p.topo === "torus3d") && p.coll !== "all_to_all" && p.coll !== "broadcast") notes.push(`One axis is finished before the next. Google's scaling book instead splits the array over all ${p.dims.length} axes at once, and then the bytes take ${s3((sent(p) / B) / (p.dims.length * (p.algo === "both" ? 2 : 1)))}.`);
     if (p.coll === "broadcast" && p.topo !== "switch" && p.topo !== "full") notes.push(`Drawn with ${p.n} blocks. The formula is for many small ones.`);
     notes.push(`State of the art. ${K.published.map((r: any) => `${r.what}: ${r.value}`).join(". ")}.`);
-    notes.push(`Played slowly: one second is ${s3((scene?.playback as number) ?? 0)}.`);
+    
     return {
-      rows: [["Time", s3(sum)], ["Latency", s3(t.latency)], ["Moving bytes", s3(t.bytes)], ["Each chip sends", bytesText(sent(p))], ["Steps drawn", String(scene?.steps ?? "")], ["Longest way", `${sc.hops} link${sc.hops > 1 ? "s" : ""}`], ["Across the middle", si(sc.cut * (p.topo === "switch" ? 9e11 : p.net === "a100" ? K.domains.nv4_a100.pair_bytes_per_s : B), "B/s")], ["Latency equals bytes at", bytesText(t.latency / unit.bytes)],
+      rows: [["Time", s3(sum)], ["Latency", s3(t.latency)], ["Moving bytes", s3(t.bytes)], ["Each chip sends", bytesText(sent(p))], ["Steps", String(schedule(p.topo, p.n, p.coll, p.algo)!.steps.length)], ["Longest way", `${sc.hops} link${sc.hops > 1 ? "s" : ""}`], ["Across the middle", si(sc.cut * (p.topo === "switch" ? 9e11 : p.net === "a100" ? K.domains.nv4_a100.pair_bytes_per_s : B), "B/s")], ["Latency equals bytes at", bytesText(t.latency / unit.bytes)],
         ...(real ? [["Published for GB200", s3(real)], ["Ours / published", `${(sum / real).toFixed(2)}×`]] as Array<[string, string]> : [])],
       equations, notes, sources: [...K.published.map((r: any) => `${r.what}: ${r.source}. ${r.url}`), "Terms: vlsr/rack.py, fitted on our own nccl-tests runs", "Textbook forms: vlsr/backends/astrasim.py, equal to its stored ASTRA-sim 2.0 runs within 0.1%", "TPU v5e link and 1 µs a hop: J. Austin et al., How to Scale Your Model, 2025, jax-ml.github.io/scaling-book", "0.21 µs a hop: an upper bound derived from a measured H100 load, vlsr/backends/astrasim_data", "Two trees: NCCL, src/graph/trees.cc"],
     };

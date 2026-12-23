@@ -1,4 +1,5 @@
 import type { Group } from "three";
+import type { ReactElement } from "react";
 
 /** One engine run: vlsr/stack/point.py. */
 export interface Boundary { name: string; level: string; present: boolean; bytes_per_step: number | null; bandwidth_bytes_per_s: number | null; energy_per_bit_j: number | null; time_floor_s: number | null; actual_time_s: number | null; actual_energy_j: number | null; evidence: string; note?: string }
@@ -75,7 +76,10 @@ export interface StackView {
   /** Whether the chip file and result belong beside this step. */
   chip?: boolean;
   options: Opt;
-  build(ctx: Ctx, o: Opt): Scene;
+  /** The 3D drawing. A step has this or a `sheet`. */
+  build?(ctx: Ctx, o: Opt): Scene;
+  /** An engineering drawing in the plane, in place of the 3D view. */
+  sheet?(ctx: Ctx, o: Opt, set: (patch: Opt) => void): ReactElement;
   controls?(ctx: Ctx, o: Opt, set: (patch: Opt) => void): Control[];
   /** Controls drawn under the 3D view, such as "take apart". */
   tools?(ctx: Ctx, o: Opt, set: (patch: Opt) => void, look: (v: Camera) => void, scene: Scene | null): Control[];
