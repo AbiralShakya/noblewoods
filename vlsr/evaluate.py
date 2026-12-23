@@ -3342,6 +3342,19 @@ _selected_report_scope: ContextVar[bool] = ContextVar("selected_report_scope", d
 _crossing_probe: ContextVar[bool] = ContextVar("crossing_sizing_probe", default=False)
 
 
+_no_assertion_replays: ContextVar[bool] = ContextVar("no_assertion_replays", default=False)
+
+
+@contextmanager
+def without_assertion_replays():
+    """Evaluations whose reader wants the step and not how it moves when each asserted input does: nine tenths of the time of a preset's step."""
+    token = _no_assertion_replays.set(True)
+    try:
+        yield
+    finally:
+        _no_assertion_replays.reset(token)
+
+
 @contextmanager
 def crossing_sizing_probe():
     """Evaluations made only to size clock-domain crossings.
@@ -3427,7 +3440,7 @@ def _evaluate_selected_point(hw: HardwareSpec, wl: Workload, **options) -> Repor
     _check_format_recipe(hw, wl)
     from vlsr.dram_temperature import evaluate_at_dram_temperature, operating_timing
 
-    if _crossing_probe.get() and "_compute_assertions" not in options:
+    if (_crossing_probe.get() or _no_assertion_replays.get()) and "_compute_assertions" not in options:
         options["_compute_assertions"] = False
 
     def evaluate_report(current, workload, **settings) -> Report:
