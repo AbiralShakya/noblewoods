@@ -391,7 +391,7 @@ The tests above support the way in which work is counted and timed. They cannot 
 | Copper transceivers | Published parts, held out | 29% median error |
 | Optical links | Three published engines | Explains only 20–28% of their energy |
 | Network delay | 96 published GB200 timings | 139% median error, because we used the delay of an A100. With the delay taken from two of them, 4% on the other 94 |
-| Array cycles | SCALE-Sim, 36 cases | Equal, and both missed that the weights could not be loaded in time ([Part 1](../chip)) |
+| Array cycles | SCALE-Sim, 36 cases | Equal. SCALE-Sim drains the array after every block, so it could not show the error in overlapped loading ([Part 1](../chip)) |
 | HBM2 long reads | Ramulator and DRAMsim3 | Within 1% of the pin rate |
 | HBM2 random reads of up to 128 B | The same | Half of what both give |
 | HBM4 | A published simulation | We now use Ramulator, which gives 68% of the pins; the publication gives about 60% |
