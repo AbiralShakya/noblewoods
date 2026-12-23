@@ -274,61 +274,28 @@
   // =========================================================================
   FIGS.roofline = function (host) {
     var B = 1, beta = 4, pi = 8;
-    var redrawRef = null;
-    var ctrlRefs = {};
-
-    function rfSlider(key, labelHtml, ariaLabel, tone, min, max, step, val, fmt, onChange) {
-      var out = el("output", { className: "rf-ctrl-val", textContent: fmt(val) });
-      var inp = el("input", {
-        type: "range", className: "rf-range",
-        min: min, max: max, step: step, value: val, "aria-label": ariaLabel
-      });
-      function paintTrack(v) {
-        var pct = ((v - min) / (max - min)) * 100;
-        inp.style.background = "linear-gradient(to right, var(--rf-accent) 0%, var(--rf-accent) " + pct + "%, var(--rule-strong) " + pct + "%, var(--rule-strong) 100%)";
-      }
-      paintTrack(val);
-      inp.oninput = function () {
-        var v = parseFloat(inp.value);
-        out.textContent = fmt(v);
-        paintTrack(v);
-        onChange(v);
-      };
-      ctrlRefs[key] = function (v) {
-        inp.value = v;
-        out.textContent = fmt(v);
-        paintTrack(v);
-      };
-      var lbl = el("span", { className: "rf-ctrl-lbl" });
-      lbl.innerHTML = labelHtml;
-      var head = el("div", { className: "rf-ctrl-head" }, lbl, out);
-      return el("label", { className: "rf-ctrl" + (tone ? " " + tone : "") }, head, inp);
-    }
+    var slB = null, redrawRef = null;
 
     function setB(v) {
       B = v;
-      if (ctrlRefs.B) ctrlRefs.B(v);
-      if (redrawRef) redrawRef();
-    }
-
-    function resetDefaults() {
-      B = 1; beta = 4; pi = 8;
-      if (ctrlRefs.B) ctrlRefs.B(B);
-      if (ctrlRefs.beta) ctrlRefs.beta(beta);
-      if (ctrlRefs.pi) ctrlRefs.pi(pi);
+      if (slB) {
+        slB.querySelector("input").value = v;
+        slB.querySelector("output").textContent = fmtInt(v);
+      }
       if (redrawRef) redrawRef();
     }
 
     mount(host, function (go) {
       redrawRef = go;
+      slB = slider("Users B", 1, 8, 1, B, fmtInt, function (v) { B = v; go(); });
       return [
-        rfSlider("B", "Users <i>B</i>", "Users B", "", 1, 8, 1, B, fmtInt, function (v) { B = v; go(); }),
-        rfSlider("beta", "Memory <i>β</i>", "Memory bandwidth beta", "is-hbm", 1, 8, 1, beta, function (v) { return v + " B/cyc"; }, function (v) { beta = v; go(); }),
-        rfSlider("pi", "Compute <i>π</i>", "Peak compute rate pi", "is-mxu", 2, 16, 2, pi, function (v) { return v + " MAC/cyc"; }, function (v) { pi = v; go(); })
+        slB,
+        slider("Memory β", 1, 8, 1, beta, function (v) { return v + " B/cyc"; }, function (v) { beta = v; go(); }),
+        slider("Compute π", 2, 16, 2, pi, function (v) { return v + " MAC/cyc"; }, function (v) { pi = v; go(); })
       ];
     }, function () {
-      var W = 680, H = 304, L = 56, R = 24, T = 30, D = 48;
-      var xMax = 8.5, yMax = 16.8;
+      var W = 680, H = 268, L = 56, R = 18, T = 22, D = 44;
+      var xMax = 8.5, yMax = 17;
       var s = svg("svg", { viewBox: "0 0 " + W + " " + H, role: "img", "aria-label": "Toy chip roofline" });
       var px = function (v) { return L + (v / xMax) * (W - L - R); };
       var py = function (v) { return H - D - (v / yMax) * (H - T - D); };
@@ -342,67 +309,32 @@
       var isComp = beta * B > pi;
       var activeCol = isMem ? C.hbm : isComp ? C.mxu : C.ink;
 
-      // Top header: y-axis title (left) and compact inline key (right)
-      s.appendChild(svg("text", { x: L, y: 15, class: "muted", "font-weight": "500" }, "Throughput (MACs / cycle)"));
-      var keyY = 11;
-      s.appendChild(svg("line", { x1: W - R - 282, y1: keyY, x2: W - R - 266, y2: keyY, stroke: C.hbm, "stroke-width": 2.4, "stroke-linecap": "round" }));
-      s.appendChild(svg("text", { x: W - R - 261, y: keyY + 4, class: "muted" }, "Memory β·I"));
-      s.appendChild(svg("line", { x1: W - R - 182, y1: keyY, x2: W - R - 166, y2: keyY, stroke: C.mxu, "stroke-width": 2.4, "stroke-linecap": "round" }));
-      s.appendChild(svg("text", { x: W - R - 161, y: keyY + 4, class: "muted" }, "Compute π"));
-      s.appendChild(svg("polygon", {
-        points: (W - R - 82) + "," + (keyY - 4) + " " + (W - R - 78) + "," + keyY + " " + (W - R - 82) + "," + (keyY + 4) + " " + (W - R - 86) + "," + keyY,
-        fill: C.paper, stroke: C.ink, "stroke-width": 1.6
-      }));
-      s.appendChild(svg("text", { x: W - R - 72, y: keyY + 4, class: "muted" }, "Ridge I*"));
-
       // Subtle shaded regimes under the roofline
       s.appendChild(svg("polygon", {
         points: px(0) + "," + py(0) + " " + px(xRidge) + "," + py(yRidge) + " " + px(xRidge) + "," + py(0),
-        fill: C.hbm, "fill-opacity": 0.075
+        fill: C.hbm, "fill-opacity": 0.07
       }));
       if (ridge < xMax) {
         s.appendChild(svg("polygon", {
           points: px(ridge) + "," + py(pi) + " " + px(xMax) + "," + py(pi) + " " + px(xMax) + "," + py(0) + " " + px(ridge) + "," + py(0),
-          fill: C.mxu, "fill-opacity": 0.065
+          fill: C.mxu, "fill-opacity": 0.06
         }));
       }
 
       // Horizontal grid lines & y-axis ticks
       for (var y = 0; y <= 16; y += 4) {
         s.appendChild(svg("line", { x1: L, y1: py(y), x2: W - R, y2: py(y), class: y === 0 ? "axis-line" : "grid-line" }));
-        var isActiveY = Math.abs(rate - y) < 0.01;
-        s.appendChild(svg("text", {
-          x: L - 10, y: py(y) + 4, "text-anchor": "end",
-          class: isActiveY ? "" : "muted",
-          fill: isActiveY ? activeCol : C.muted,
-          "font-weight": isActiveY ? "600" : "400"
-        }, String(y)));
-      }
-      // Y-axis spine
-      s.appendChild(svg("line", { x1: L, y1: py(16), x2: L, y2: py(0), class: "axis-line" }));
-
-      // Extra y-axis tick label when active rate falls between major ticks
-      if (rate % 4 !== 0) {
-        s.appendChild(svg("line", { x1: L - 4, y1: py(rate), x2: L, y2: py(rate), stroke: activeCol, "stroke-width": 1.4 }));
-        s.appendChild(svg("text", {
-          x: L - 10, y: py(rate) + 4, "text-anchor": "end",
-          fill: activeCol, "font-size": "11", "font-weight": "600"
-        }, String(rate)));
+        s.appendChild(svg("text", { x: L - 10, y: py(y) + 4, "text-anchor": "end", class: "muted" }, String(y)));
       }
 
-      // X-axis ticks & labels (1..8 clickable)
+      // X-axis labels (1..8 clickable)
       for (var x = 0; x <= 8; x++) {
-        var tickX = px(x);
         var isActiveX = x === B;
-        s.appendChild(svg("line", {
-          x1: tickX, y1: py(0), x2: tickX, y2: py(0) + (isActiveX ? 6 : 4),
-          stroke: isActiveX ? activeCol : C.rule, "stroke-width": isActiveX ? 1.6 : 1
-        }));
         var xLbl = svg("text", {
-          x: tickX, y: H - 25, "text-anchor": "middle",
+          x: px(x), y: H - 22, "text-anchor": "middle",
           class: isActiveX ? "" : "muted",
           fill: isActiveX ? activeCol : C.muted,
-          "font-weight": isActiveX ? "700" : "400"
+          "font-weight": isActiveX ? "600" : "400"
         }, String(x));
         if (x >= 1) {
           xLbl.style.cursor = "pointer";
@@ -410,30 +342,18 @@
         }
         s.appendChild(xLbl);
       }
-      s.appendChild(svg("text", { x: (L + W - R) / 2, y: H - 5, "text-anchor": "middle", class: "muted" }, "Arithmetic intensity I (MACs per byte = users B)"));
-
-      // Faint envelope extension guides showing min(β·I, π)
-      s.appendChild(svg("line", {
-        x1: px(0), y1: py(pi), x2: px(xRidge), y2: py(pi),
-        stroke: C.mxu, "stroke-width": 1.1, "stroke-dasharray": "3 4", "stroke-opacity": 0.32
-      }));
-      if (ridge < xMax && pi < yMax) {
-        var extX = Math.min(xMax, yMax / beta);
-        s.appendChild(svg("line", {
-          x1: px(ridge), y1: py(pi), x2: px(extX), y2: py(beta * extX),
-          stroke: C.hbm, "stroke-width": 1.1, "stroke-dasharray": "3 4", "stroke-opacity": 0.32
-        }));
-      }
+      s.appendChild(svg("text", { x: (L + W - R) / 2, y: H - 4, "text-anchor": "middle", class: "muted" }, "arithmetic intensity I (MACs per byte = users B)"));
+      s.appendChild(svg("text", { x: L, y: 12, class: "muted" }, "Throughput (MACs / cycle)"));
 
       // Active operating point crosshairs
       s.appendChild(svg("line", {
         x1: L, y1: py(rate), x2: px(B), y2: py(rate),
-        stroke: activeCol, "stroke-width": 1, "stroke-dasharray": "3 3", "stroke-opacity": 0.48
+        stroke: activeCol, "stroke-width": 1, "stroke-dasharray": "3 3", "stroke-opacity": 0.45
       }));
       if (Math.abs(B - ridge) > 0.05) {
         s.appendChild(svg("line", {
           x1: px(B), y1: py(rate), x2: px(B), y2: py(0),
-          stroke: activeCol, "stroke-width": 1, "stroke-dasharray": "3 3", "stroke-opacity": 0.48
+          stroke: activeCol, "stroke-width": 1, "stroke-dasharray": "3 3", "stroke-opacity": 0.45
         }));
       }
 
@@ -442,55 +362,46 @@
         s.appendChild(svg("line", { x1: px(ridge), y1: py(pi), x2: px(ridge), y2: py(0), class: "dashed-line" }));
         var ridgeRight = ridge <= 6.2;
         s.appendChild(svg("text", {
-          x: px(ridge) + (ridgeRight ? 7 : -7), y: py(0) - 9,
+          x: px(ridge) + (ridgeRight ? 7 : -7), y: py(0) - 8,
           "text-anchor": ridgeRight ? "start" : "end",
-          class: "muted", "font-weight": "500"
+          class: "muted"
         }, "I* = " + (+ridge.toFixed(2))));
       } else {
         s.appendChild(svg("text", {
-          x: W - R - 4, y: py(0) - 9, "text-anchor": "end",
-          class: "muted", "font-weight": "500"
+          x: W - R - 4, y: py(0) - 8, "text-anchor": "end", class: "muted"
         }, "ridge I* = " + (+ridge.toFixed(2)) + " →"));
       }
 
       // Sloped memory ramp & flat compute ceiling
       s.appendChild(svg("line", {
         x1: px(0), y1: py(0), x2: px(xRidge), y2: py(yRidge),
-        stroke: C.hbm, "stroke-width": 2.75, "stroke-linecap": "round"
+        stroke: C.hbm, "stroke-width": 2.4, "stroke-linecap": "round"
       }));
       if (ridge < xMax) {
         s.appendChild(svg("line", {
           x1: px(ridge), y1: py(pi), x2: px(xMax), y2: py(pi),
-          stroke: C.mxu, "stroke-width": 2.75, "stroke-linecap": "round"
+          stroke: C.mxu, "stroke-width": 2.4, "stroke-linecap": "round"
         }));
-        // Ridge diamond marker
         var rx = px(ridge), ry = py(pi);
         s.appendChild(svg("polygon", {
-          points: rx + "," + (ry - 5) + " " + (rx + 5) + "," + ry + " " + rx + "," + (ry + 5) + " " + (rx - 5) + "," + ry,
-          fill: C.paper, stroke: C.ink, "stroke-width": 1.8
+          points: rx + "," + (ry - 4.5) + " " + (rx + 4.5) + "," + ry + " " + rx + "," + (ry + 4.5) + " " + (rx - 4.5) + "," + ry,
+          fill: C.paper, stroke: C.ink, "stroke-width": 1.6
         }));
       }
 
-      // Interactive operating points B = 1..8
+      // Clickable operating points B = 1..8
       for (var b = 1; b <= 8; b++) {
         var r = Math.min(beta * b, pi);
         var active = b === B;
         var col = beta * b < pi ? C.hbm : beta * b > pi ? C.mxu : C.ink;
         var cx = px(b), cy = py(r);
-        var g = svg("g", { class: "rf-pt", role: "button", tabindex: "0", "aria-label": "Set users B to " + b });
-        g.appendChild(svg("circle", { cx: cx, cy: cy, r: 13, fill: "transparent" }));
+        var g = svg("g", { style: "cursor:pointer", role: "button", tabindex: "0", "aria-label": "Set users B to " + b });
+        g.appendChild(svg("circle", { cx: cx, cy: cy, r: 12, fill: "transparent" }));
         if (active) {
-          g.appendChild(svg("circle", { cx: cx, cy: cy, r: 10.5, fill: col, opacity: 0.16 }));
-          g.appendChild(svg("circle", {
-            cx: cx, cy: cy, r: 5.5, class: "rf-dot",
-            fill: col, stroke: C.paper, "stroke-width": 2
-          }));
+          g.appendChild(svg("circle", { cx: cx, cy: cy, r: 9.5, fill: col, opacity: 0.16 }));
+          g.appendChild(svg("circle", { cx: cx, cy: cy, r: 5.5, fill: col, stroke: C.paper, "stroke-width": 1.8 }));
         } else {
-          g.appendChild(svg("circle", { cx: cx, cy: cy, r: 8, class: "rf-hover-ring", fill: col, opacity: 0 }));
-          g.appendChild(svg("circle", {
-            cx: cx, cy: cy, r: 3.6, class: "rf-dot",
-            fill: C.paper, stroke: col, "stroke-width": 1.8, opacity: 0.78
-          }));
+          g.appendChild(svg("circle", { cx: cx, cy: cy, r: 3.5, fill: C.paper, stroke: col, "stroke-width": 1.6, opacity: 0.85 }));
         }
         (function (bv) {
           g.onclick = function () { setB(bv); };
@@ -501,46 +412,19 @@
         s.appendChild(g);
       }
 
-      // Clean floating callout pill for active operating point
-      var calloutTxt = rate + " MAC/cyc";
-      var pillW = calloutTxt.length * 6.5 + 14;
-      var pillH = 20;
-      var pillCx = Math.max(L + pillW / 2 + 4, Math.min(W - R - pillW / 2 - 4, px(B)));
-      var placeBelow = rate >= 14.5;
-      var pillY = placeBelow ? py(rate) + 12 : py(rate) - pillH - 11;
-      s.appendChild(svg("rect", {
-        x: pillCx - pillW / 2, y: pillY, width: pillW, height: pillH, rx: 4,
-        fill: C.paper, stroke: activeCol, "stroke-width": 1.1, "fill-opacity": 0.94
-      }));
+      // Uncluttered operating-point label (matches array-shape label style)
+      var lblX = Math.max(L + 38, Math.min(W - R - 38, px(B)));
+      var lblY = rate >= 14.5 ? py(rate) + 18 : py(rate) - 11;
       s.appendChild(svg("text", {
-        x: pillCx, y: pillY + 13.5, "text-anchor": "middle",
-        fill: activeCol, "font-size": "11", "font-weight": "600"
-      }, calloutTxt));
+        x: lblX, y: lblY, "text-anchor": "middle",
+        fill: activeCol, "font-size": "11.5", "font-weight": "600"
+      }, rate + " MAC/cyc"));
 
-      // Structured readout strip
-      var readout = el("div", { className: "rf-readout" });
-      var eqEl = el("div", { className: "rf-eq" });
-      eqEl.innerHTML = "rate(<i>B</i> = " + B + ") = min("
-        + cSpan("c-hbm", beta + " · " + B) + ", " + cSpan("c-mxu", pi)
-        + ") = <strong>" + rate + " MAC/cycle</strong>";
-
-      var regimeCls = isMem ? "is-hbm" : isComp ? "is-mxu" : "is-ridge";
-      var regimeTxt = isMem ? "Memory-bound" : isComp ? "Compute-bound" : "Balanced (ridge)";
-      var meta = el("div", { className: "rf-meta" },
-        el("span", { className: "rf-pill " + regimeCls, textContent: regimeTxt }),
-        el("span", {}, "Ridge ", el("strong", { textContent: "I* = " + (+ridge.toFixed(2)) })),
-        el("span", {}, "MBU ", el("strong", { textContent: fmtPct(100 * mbu) })),
-        el("span", {}, "MFU ", el("strong", { textContent: fmtPct(100 * mfu) }))
-      );
-      if (B !== 1 || beta !== 4 || pi !== 8) {
-        meta.appendChild(el("button", {
-          type: "button", className: "rf-reset", textContent: "Reset toy chip",
-          onclick: resetDefaults
-        }));
-      }
-      readout.append(eqEl, meta);
-
-      return [s, readout];
+      var regime = isMem ? "Memory-bound" : isComp ? "Compute-bound" : "Balanced (at ridge)";
+      var eq = "rate(<i>B</i> = " + B + ") = min(" + cSpan("c-hbm", beta + " · " + B) + ", " + cSpan("c-mxu", pi) + ") = <strong>" + rate + " MAC/cycle</strong>"
+        + " &nbsp;&nbsp;·&nbsp;&nbsp; <i>I</i>* = " + cSpan("c-mxu", pi) + " / " + cSpan("c-hbm", beta) + " = <strong>" + (+ridge.toFixed(2)) + "</strong>";
+      var sub = regime + "   ·   MBU = " + fmtPct(100 * mbu) + "   ·   MFU = " + fmtPct(100 * mfu);
+      return [legend([["Memory ceiling β·I", C.hbm], ["Compute ceiling π", C.mxu]]), s, eqBox(eq, sub)];
     });
   };
 
