@@ -113,8 +113,11 @@ def held(ops: Sequence[Op]) -> Dict[str, float]:
 
 # ---------------------------------------------------------------- recomputation
 
-def recompute_layers(wl: Workload) -> Workload:
-    """``wl`` with every layer's inner activations dropped after its forward pass and made again before its backward pass."""
+def recompute_layers(wl: Workload, keep: Optional[Any] = None) -> Workload:
+    """``wl`` with every layer's inner activations dropped after its forward pass and made again before its backward pass.
+
+    ``keep``: a function of a tensor's name, true for inner activations that are saved instead, as selective checkpointing saves some operations'
+    outputs (``torch.utils.checkpoint.create_selective_checkpoint_contexts``). The forward operations that only make kept values are not run again."""
     from vlsr.split_step import application
     writer: Dict[str, Any] = {}
     outside = set()                                     # activations another layer (or the head) reads going forward: these are kept
@@ -130,7 +133,7 @@ def recompute_layers(wl: Workload) -> Workload:
         for a in op.accesses:
             if a.write_bytes and a.tensor.cls == "activation":
                 writer[a.tensor.name] = run
-    inner = {name for name, run in writer.items() if run is not None and name not in outside}
+    inner = {name for name, run in writer.items() if run is not None and name not in outside and not (keep and keep(name))}
     # Forward operations that read an inner tensor before their layer has written it read the layer's input, which is kept.
     given, written = set(), set()
     for run, steps in forward.items():
@@ -184,7 +187,7 @@ def recompute_layers(wl: Workload) -> Workload:
                                    fusion_group=f"{step.fusion_group}{AGAIN}" if step.fusion_group else None))
         out.append(swap(op, direction(op.name, op.phase)[1]))
     meta = dict(wl.meta)
-    meta["recompute"] = "layers"
+    meta["recompute"] = "layers" if keep is None else "selective"
     return replace(wl, ops=out, meta=meta)
 
 

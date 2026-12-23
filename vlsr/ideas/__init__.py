@@ -73,6 +73,12 @@ class Side:
         from vlsr.export import rows
         return rows(self.report, self.result)
 
+    def held(self) -> Dict[str, float]:
+        """Bytes the step needs by class: what stays for the whole step, and activations at their peak (``vlsr.training_step.held``). The engine's own
+        placement does not use lifetimes; this does."""
+        from vlsr.training_step import held
+        return held(self.step.ops) if self.step is not None else {}
+
 
 @dataclass
 class Comparison:
@@ -131,13 +137,23 @@ def compare(idea: Idea, model: str, chip: Any, *, phase: str = "decode", batch: 
 
     before = run(chip)
     if idea.chip is not None:
-        data = api._read(chip)[0]
-        data = {"hardware": {"extends": chip}} if data is None else copy.deepcopy(dict(data))
+        data, folder = api._read(chip)
+        data = {"hardware": {"extends": chip}} if data is None else _rebased(copy.deepcopy(dict(data)), folder)
         chip = idea.chip(yaml.safe_load(yaml.safe_dump(data)))
     if idea.step is None:
         return Comparison(idea, before, run(chip))
     with applied(idea.step):
         return Comparison(idea, before, run(chip))
+
+
+def _rebased(data: Dict[str, Any], folder: Any) -> Dict[str, Any]:
+    """A chip file's mapping whose ``extends`` names a file beside it, with that name made absolute: the edited mapping no longer has a folder."""
+    from pathlib import Path
+    for where in (data, data.get("hardware") if isinstance(data.get("hardware"), dict) else None):
+        ref = where and where.get("extends")
+        if folder is not None and isinstance(ref, str) and ref.endswith((".yaml", ".yml", ".json")) and not Path(ref).is_absolute() and (Path(folder) / ref).is_file():
+            where["extends"] = str((Path(folder) / ref).resolve())
+    return data
 
 
 from vlsr.ideas.verbs import each, fuse, touch        # noqa: E402
