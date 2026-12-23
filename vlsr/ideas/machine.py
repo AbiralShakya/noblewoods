@@ -271,8 +271,9 @@ ADDITIVE = ("area_mm2", "leakage_w")
 
 # ---- the machine ---------------------------------------------------------------------
 
-def machine(name: str, *, node: int, clock_ghz: float, parts: Sequence[Mapping[str, Any]], area_mm2: Optional[float] = None, other_w: float = 0.0, source: str = "", _meta: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
-    """The parts as a chip dict. ``area_mm2``: the die, checked against what is on it. ``other_w``: standing power of what is not a part."""
+def machine(name: str, *, node: int, clock_ghz: float, parts: Sequence[Mapping[str, Any]], area_mm2: Optional[float] = None, operations: str = "in order", source: str = "", _meta: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
+    """The parts as a chip dict. ``area_mm2``: the die, checked against what is on it. ``operations``: ``"in order"``, or ``"dataflow"``: an operation starts as
+    soon as its tensors are ready, beside others on units that name each other in ``beside``; a shared port's whole load is then a floor under the step."""
     clock = _number(clock_ghz, "clock_ghz")
     seen: Dict[str, Mapping[str, Any]] = {}
     for p in parts:
@@ -347,7 +348,15 @@ def machine(name: str, *, node: int, clock_ghz: float, parts: Sequence[Mapping[s
     if area_mm2 is not None and used > area_mm2:
         big = sorted((*units, *memory), key=lambda r: -r["area_mm2"])[:3]
         raise MachineError(f"{name}: the parts take {used:,.0f} mm2 and the die has {area_mm2:,.0f} ({', '.join(f'{r['name']} {r['area_mm2']:,.0f}' for r in big)})")
-    meta["parts"] = {"node": node, "clock_ghz": clock, "area_mm2": area_mm2, "other_w": other_w, "source": source, "recipes": [copy.deepcopy(dict(p)) for p in parts]}
+    if operations not in ("in order", "dataflow"):
+        raise MachineError(f"operations: 'in order' or 'dataflow', not {operations!r}")
+    meta.pop("kernel_concurrency", None)
+    if operations == "dataflow":
+        free = [u["name"] for u in units if u["concurrent_with"]]
+        if len(free) < 2:
+            raise MachineError("operations='dataflow' needs units that may run beside each other: name them in beside=[...]")
+        meta["kernel_concurrency"] = {"units": free, "dependencies": "dataflow", "shared_bandwidth": "floor"}
+    meta["parts"] = {"node": node, "clock_ghz": clock, "area_mm2": area_mm2, "operations": operations, "source": source, "recipes": [copy.deepcopy(dict(p)) for p in parts]}
     dram_on_package = any(p["part"] == "dram" for p in parts)
     return {"name": name, "tech": "", "compute": units, "memory": memory, "links": {}, "package": {"kind": "2.5d" if dram_on_package else "2d", "area_mm2": area_mm2 or used},
             "fusion": {"patterns": ["split"], "overlap": {**{k: True for k in OVERLAP}, "split": "tiled"}, "source": "Kernels are not fused unless an idea says so; parts of one split product run together."},
@@ -375,7 +384,7 @@ def _rebuild(chip: Mapping[str, Any], recipes, **changed) -> Dict[str, Any]:
     hw = hardware(chip)
     known = hw["meta"]["parts"]
     meta = {k: v for k, v in hw["meta"].items() if k != "parts"}
-    args = {k: changed.get(k, known[k]) for k in ("node", "clock_ghz", "area_mm2", "other_w", "source")}
+    args = {k: changed.get(k, known[k]) for k in ("node", "clock_ghz", "area_mm2", "operations", "source")}
     out = machine(hw["name"], parts=recipes, _meta=meta, **args)
     for key in ("fusion", "system", "source"):
         out[key] = hw[key]
@@ -400,7 +409,7 @@ def _bookings(hw, name: str) -> List[str]:
 
 def resize(chip: Mapping[str, Any], name: str, **to: Any) -> Dict[str, Any]:
     """Change a part. Of a ``machine``: any field of its recipe (``size``, ``count``, ``bytes_per_clock``, ``rows``, ...), or ``machine`` itself (``node``,
-    ``clock_ghz``, ``area_mm2``). Of a chip spec: a field by its path, such as ``resize(chip, "compute.arrays", count=16)``. Of a preset whose numbers are typed:
+    ``clock_ghz``, ``area_mm2``, ``operations``). Of a chip spec: a field by its path, such as ``resize(chip, "compute.arrays", count=16)``. Of a preset whose numbers are typed:
     ``count``, ``shape``, ``size`` and ``bandwidth``; the rest follows by the pack's own ratio between the two sizes."""
     if not to:
         raise MachineError("say what to change, such as size='64MiB'")
@@ -422,8 +431,8 @@ def resize(chip: Mapping[str, Any], name: str, **to: Any) -> Dict[str, Any]:
     if recipes is None:
         return _resize_typed(chip, name, to)
     if name == "machine":
-        if extra := set(to) - {"node", "clock_ghz", "area_mm2", "other_w"}:
-            raise MachineError(f"machine has node, clock_ghz, area_mm2 and other_w, not {', '.join(sorted(extra))}")
+        if extra := set(to) - {"node", "clock_ghz", "area_mm2", "operations"}:
+            raise MachineError(f"machine has node, clock_ghz, area_mm2 and operations, not {', '.join(sorted(extra))}")
         return _rebuild(chip, recipes, **to)
     p = row(recipes, name, "part")
     maker = {"array": array, "simd": simd, "sram": sram, "registers": registers, "dram": dram, "mesh": mesh, "bus": bus, "link": link}[p["part"]]

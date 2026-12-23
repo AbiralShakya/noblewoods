@@ -147,10 +147,10 @@ def wse2(side: int, reduce: str, *, clock: float = 1.1, products: int = 2, cores
                  {"sram": ["weight", "embedding_table", "kv_cache", "recurrent_state", "activation"]})
 
 
-def on_the_mesh(side: int, products: int = 2) -> List[Dict[str, Any]]:
+def on_the_mesh(side: int) -> List[Dict[str, Any]]:
     """Inputs go down the columns, sums along the rows, the matrix stays where it is."""
     return [{"level": "sram", "remote": True, "keep": ["A", "C"], "spread": [["N", f"min(N, {side})", "y"], ["K", f"min(K, {side})", "x"]], "via": "mesh"},
-            {"level": "sram", "for": [["G", "rest"], ["M", "rest"], ["N", "rest"], ["K", "rest"]], "spread": [["K", f"min(K, {products})"]]}]
+            {"level": "sram", "for": [["G", "rest"], ["M", "rest"], ["N", "rest"], ["K", "rest"]], "spread": [["K", "min(K, lanes)"]]}]
 
 
 SIDES = (120, 240, 360, 480, 600)
@@ -179,6 +179,26 @@ def wafer_table() -> List[Dict[str, Any]]:
                 got = run(chip, ops)[1]["gemv"]["cycles"]
                 out.append({"n": n, "side": side, "reduce": how, "clocks": got, "measured": measured, "error": got / measured - 1})
     return out
+
+
+def both_travel(side: int) -> List[Dict[str, Any]]:
+    """A matrix-matrix product whose output stays: at every turn a tile of each input arrives, one along the rows and one along the columns."""
+    return [{"level": "sram", "remote": True, "keep": ["A", "B"], "via": "mesh", "for": [["G", "rest"], ["K", f"min(K, {side})"]], "spread": [["M", f"min(M, {side})", "y"], ["N", f"min(N, {side})", "x"]]},
+            {"level": "sram", "for": [["M", "rest"], ["N", "rest"], ["K", "rest"]], "spread": [["K", "min(K, lanes)"]]}]
+
+
+def gemm_table() -> List[Dict[str, Any]]:
+    out = []
+    for n, points in GEMM.items():
+        for side, measured in points.items():
+            chip = dataflow(wse2(side, "chain", cores=10), "gemm", both_travel(side))
+            got = run(chip, [_product("gemm", n, n, n, "fp16")])[1]["gemm"]["cycles"]
+            out.append({"n": n, "side": side, "clocks": got, "measured": measured, "error": got / measured - 1, "left_a_turn": (measured - got) / side})
+    return out
+
+
+GEMM = {  # Fig. 9, clocks of MeshGEMM, read from the figure's vectors (+-1%)
+    2048: {180: 294e3, 360: 187e3, 540: 168e3, 720: 173e3}, 4096: {360: 588e3, 540: 438e3, 720: 374e3}, 8192: {360: 3385e3, 540: 1832e3, 720: 1176e3}}
 
 
 # ---- the arrays of this repository ---------------------------------------------------
@@ -233,7 +253,34 @@ def sums_table() -> List[Dict[str, Any]]:
     return out
 
 
-TABLES = {"TPU v1": tpu_v1_table, "Eyeriss, AlexNet": eyeriss_table, "WSE-2, matrix times vector": wafer_table, "arrays of this repository": array_table, "waiting for sums": sums_table}
+def scalesim_table() -> List[Dict[str, Any]]:
+    """One product on one array, folds one after the other: SCALE-Sim v3's clocks (data/validation/crosscheck/arrays_scalesim.json) and ours."""
+    import json
+
+    from vlsr._resources import resource_path
+    from vlsr.ideas import nest as N
+    runs = json.loads(resource_path("data", "validation", "crosscheck", "arrays_scalesim.json").read_text())["rows"]
+    laid = {"weight_stationary": ("B", "K", "N", "M"), "input_stationary": ("A", "K", "M", "N"), "output_stationary": ("C", "M", "N", "K")}
+    out = []
+    for flow, (stays, down, across, streams) in laid.items():
+        full, part = [], []
+        for r in (r for r in runs if r["dataflow"] == flow):
+            side = r["array"]
+            box = N.Machine({"sram": N.Level("sram", 1e12, 1e9), "pe": N.Level("pe", 8, math.inf, side * side)},
+                            {"array": N.Network("array", "line", {"y": side, "x": side}, {"A": 1, "B": 1, "C": 4}, enter="y", through=True)}, slots=side * side)
+            nest = [{"level": "sram", "for": [[across, "rest"], [down, "rest"]], "spread": [[down, f"min({down}, {side})", "y"], [across, f"min({across}, {side})", "x"]], "via": "array"},
+                    {"level": "pe", "for": [[streams, "rest"]], "keep": [stays], "overlap": "none"}]
+            got = N.plan(nest, N.product(r["m"], r["n"], r["k"]), box).cycles
+            # SCALE-Sim ends an output-stationary fold before its outputs are drained, one row a clock. That is added here.
+            drains = side * math.ceil(r["m"] / side) * math.ceil(r["n"] / side) if flow == "output_stationary" else 0
+            error = got / (r["scalesim"] + drains) - 1
+            (full if r[down.lower()] % side == 0 and r[across.lower()] % side == 0 else part).append(error)
+        worst = lambda e: max(e, key=abs) if e else 0.0
+        out.append({"dataflow": flow, "full tiles": len(full), "worst": f"{worst(full):+.1%}", "with part tiles": len(part), "worst there": f"{worst(part):+.1%}"})
+    return out
+
+
+TABLES = {"TPU v1": tpu_v1_table, "Eyeriss, AlexNet": eyeriss_table, "WSE-2, matrix times vector": wafer_table, "WSE-2, matrix times matrix": gemm_table, "arrays of this repository": array_table, "waiting for sums": sums_table, "SCALE-Sim v3": scalesim_table}
 
 
 def show(rows: Sequence[Mapping[str, Any]]) -> str:

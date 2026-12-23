@@ -65,7 +65,7 @@ def parse(spec: Optional[Mapping[str, Any]]):
 def configure(hw) -> Optional[Dict[str, Any]]:
     """Read the option from the compiled hardware (called at the start of each evaluation)."""
     _STATE.clear()
-    cfg = parse((hw.meta.get("fabric", {}) or {}).get("logic", {}).get("kernel_concurrency"))
+    cfg = parse(hw.meta.get("kernel_concurrency") or (hw.meta.get("fabric", {}) or {}).get("logic", {}).get("kernel_concurrency"))
     if cfg is not None:
         _STATE.update(cfg)
     return cfg

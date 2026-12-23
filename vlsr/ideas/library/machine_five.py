@@ -21,7 +21,7 @@ def cores(side: int = 64):
         mesh("noc", side, side, bytes_per_clock=32, stop_mm=0.7)])
     return dataflow(chip, ".*", [
         {"level": "local", "remote": True, "keep": ["A", "C"], "spread": [["N", f"min(N, {side})", "y"], ["K", f"min(K, {side})", "x"]], "via": "noc"},
-        {"level": "local", "for": [["G", "rest"], ["M", "rest"], ["N", "rest"], ["K", "rest"]], "spread": [["K", "min(K, 16)"]]}])
+        {"level": "local", "for": [["G", "rest"], ["M", "rest"], ["N", "rest"], ["K", "rest"]], "spread": [["K", "min(K, lanes)"]]}])
 
 
 def wide(units: int = 8, lanes: int = 1024):
@@ -35,8 +35,8 @@ def wide(units: int = 8, lanes: int = 1024):
         dram("hbm", "48GiB", "1.6TB/s", through=["phy", "buffer"], **STACKS)])
     return dataflow(chip, ".*", [
         {"level": "hbm", "for": [["G", "rest"], ["M", "fit"]]},
-        {"level": "buffer", "for": [["N", "rest"], ["K", "fit"]], "spread": [["N", f"min({units}, ceil(N / {2 * lanes}))"]]},
-        {"level": "regs", "for": [["M", "rest"], ["K", "rest"]], "spread": [["N", f"min(N, {2 * lanes})"]], "keep": ["B", "C"]}])
+        {"level": "buffer", "for": [["N", "rest"], ["K", "fit"]], "spread": [["N", f"min({units}, ceil(N / lanes))"]]},
+        {"level": "regs", "for": [["M", "rest"], ["K", "rest"]], "spread": [["N", "min(N, lanes)"]], "keep": ["B", "C"]}])
 
 
 WEIGHTS = [                                                            # weight stationary: four arrays of 128 x 128
@@ -61,7 +61,7 @@ def two_arrays():
         link("phy", "1.6TB/s", **PINS),
         dram("hbm", "48GiB", "1.6TB/s", through=["phy", "buffer"], **STACKS)])
     chip = dataflow(chip, r".*(proj|gate_up|down|lm_head).*", WEIGHTS, unit="weights")
-    return dataflow(chip, r"(qk|pv)", SCORES, unit="scores")
+    return dataflow(chip, r"(qk|pv).*", SCORES, unit="scores")
 
 
 def base_die(lanes: int = 256):
@@ -81,9 +81,9 @@ def base_die(lanes: int = 256):
         {"level": "buffer", "for": [["K", "rest"], ["N", "rest"]], "spread": [["N", "min(4, ceil(N / 128))", "units"]], "keep": ["A", "C"]},
         {"level": "sums", "for": [["M", "rest"]], "spread": [["K", "min(K, 128)", "y"], ["N", "min(N, 128)", "x"]], "via": "array", "keep": ["C"], "sums": 8},
         {"level": "pe", "keep": ["B"]}], unit="mxu")
-    return dataflow(chip, r"(qk|pv)", [
+    return dataflow(chip, r"(qk|pv).*", [
         {"level": "hbm", "for": [["M", "rest"]], "spread": [["G", "min(G, 8)"]]},
-        {"level": "scratch", "for": [["G", "rest"], ["N", "rest"], ["K", "rest"]], "spread": [["N", f"min(N, {2 * lanes})"]], "keep": ["A", "C"]}], unit="below")
+        {"level": "scratch", "for": [["G", "rest"], ["N", "rest"], ["K", "rest"]], "spread": [["N", "min(N, lanes)"]], "keep": ["A", "C"]}], unit="below")
 
 
 def fabric(side: int = 16):
@@ -95,8 +95,8 @@ def fabric(side: int = 16):
         link("phy", "1.6TB/s", **PINS),
         dram("hbm", "48GiB", "1.6TB/s", through=["phy", "pmu"], **STACKS)])
     return dataflow(chip, ".*", [
-        {"level": "hbm", "for": [["G", "rest"], ["N", "fit"]], "spread": [["N", f"min(N, {side})", "y"], ["K", f"min(K, {side})", "x"]], "via": "switch"},
-        {"level": "pmu", "for": [["M", "rest"], ["N", "rest"], ["K", "rest"]], "spread": [["K", "min(K, 64)"]]}])
+        {"level": "hbm", "for": [["G", "rest"], ["N", "fit"], ["K", "fit"]], "spread": [["N", f"min(N, {side})", "y"], ["K", f"min(K, {side})", "x"]], "via": "switch"},
+        {"level": "pmu", "for": [["M", "rest"], ["N", "rest"], ["K", "rest"]], "spread": [["K", "min(K, lanes)"]]}])
 
 
 FIVE = {f.__name__: f for f in (cores, wide, two_arrays, base_die, fabric)}

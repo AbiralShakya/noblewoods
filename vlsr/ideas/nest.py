@@ -7,7 +7,8 @@
 Levels go from the outside in. ``for`` are the loops over what the level holds, outermost first; ``spread`` are loops laid out in space below it;
 ``via`` names the network of that fan-out (a spread along the axis ``"units"`` goes to whole copies of the unit: each has the network to itself and reads what it needs, shared or not); ``keep`` are the tensors the level holds (all, if left out). ``"remote": True`` is the same memory in the
 other copies: a mesh whose cores own all the storage reads A from other cores (remote, over ``via``) and B from its own. A size is a whole number, ``"rest"`` (what is
-left of the dimension), an expression over the dimensions such as ``"min(N, 360)"``, or ``"fit"`` (searched: powers of two, least time, then least energy in the memories).
+left of the dimension), an expression over the dimensions such as ``"min(N, 360)"``, where ``lanes`` is what one copy of the unit multiplies a clock in
+the operation's number format, or ``"fit"`` (searched: powers of two, least time, then least energy in the memories).
 
 A product is C[M,N] = sum over K of A[M,K] B[K,N], ``G`` times. Any other operation states its own ``dims`` and ``tensors``; a coordinate may be a sum of
 dimensions with strides, so a convolution's input is ``"4*E + R"``.
@@ -101,7 +102,7 @@ class Network:
     kind: str = "bus"
     shape: Mapping[str, int] = field(default_factory=dict)
     width: Any = math.inf
-    hop: float = 0.0                        # clocks to pass one stop
+    hop: float = 1.0                        # clocks to pass one stop of a line
     ramp: float = 0.0                       # clocks between a stop's router and its unit
     add: float = 1.0                        # clocks one addition takes on the way
     multicast: bool = True
@@ -123,7 +124,8 @@ class Network:
 class Machine:
     levels: Mapping[str, Level]
     networks: Mapping[str, Network] = field(default_factory=dict)
-    slots: int = 1                          # multiplications the unit can start a clock
+    slots: int = 1                          # multiplications the units can start a clock, all copies together
+    lanes: int = 1                          # and one copy alone
     interval: float = 1.0                   # clocks between two starts of one multiplier
     turnaround: float = 2.0                 # clocks to write a finished sum and read it again
 
@@ -139,11 +141,12 @@ class Step:
     via: Optional[str] = None
     overlap: Any = None
     remote: bool = False                    # the same memory in the other copies, reached over ``via``
+    start: float = 0.0                      # clocks a turn of these loops costs before its work: a call, a vector instruction's first result
     sums: int = 1                           # separate partial sums for one output block, added at the end
 
 
 OVERLAPS = ("stream", "tile", "none")
-FIELDS = {"level", "for", "spread", "keep", "via", "overlap", "remote", "sums"}
+FIELDS = {"level", "for", "spread", "keep", "via", "overlap", "remote", "start", "sums"}
 _OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv, ast.FloorDiv: operator.floordiv, ast.Mod: operator.mod}
 _CALLS = {"min": min, "max": max, "ceil": math.ceil, "floor": math.floor, "round": round, "sqrt": math.sqrt}
 
@@ -182,7 +185,7 @@ def _axes(entry, where):
     return rows
 
 
-def resolve(nest: Sequence[Mapping[str, Any]], dims: Mapping[str, int], *, fit: Sequence[int] = ()) -> Tuple[Tuple[Step, ...], int]:
+def resolve(nest: Sequence[Mapping[str, Any]], dims: Mapping[str, int], *, fit: Sequence[int] = (), lanes: int = 1) -> Tuple[Tuple[Step, ...], int]:
     """The nest with whole numbers in it, and how many ``"fit"`` sizes it asks for (each taken from ``fit``, in order)."""
     if not isinstance(nest, (list, tuple)) or not nest:
         raise NestError("a nest is a list of levels, outermost first")
@@ -211,7 +214,7 @@ def resolve(nest: Sequence[Mapping[str, Any]], dims: Mapping[str, int], *, fit: 
                     unknown += 1
                     got = min(fit[unknown - 1], dims[d]) if unknown <= len(fit) else 1
                 elif isinstance(size, str):
-                    got = evaluate_size(size, dims, where)
+                    got = evaluate_size(size, {**dims, "lanes": lanes}, where)
                 elif type(size) is int and size >= 1:
                     got = size
                 else:
@@ -234,12 +237,15 @@ def resolve(nest: Sequence[Mapping[str, Any]], dims: Mapping[str, int], *, fit: 
             raise NestError(f"nest[{i}].overlap: stream, tile or none, or one of them for each tensor, not {overlap!r}")
         if type(entry.get("remote", False)) is not bool or (entry.get("remote") and (keep is None or not entry.get("via"))):
             raise NestError(f"nest[{i}].remote: true or false; a remote level names the tensors it keeps and the network it is reached over")
+        start = entry.get("start", 0.0)
+        if isinstance(start, bool) or not isinstance(start, (int, float)) or not 0 <= start < math.inf:
+            raise NestError(f"nest[{i}].start: expected a number of clocks, not {start!r}")
         sums = entry.get("sums", 1)
         if type(sums) is not int or sums < 1:
             raise NestError(f"nest[{i}].sums: expected a positive whole number")
         steps.append(Step(entry["level"], tuple((d, sizes[i, "for", j]) for j, (d, _, _) in enumerate(loops)),
                           tuple((d, sizes[i, "spread", j], a) for j, (d, _, a) in enumerate(spread)), None if keep is None else tuple(keep),
-                          entry.get("via"), overlap, bool(entry.get("remote")), sums))
+                          entry.get("via"), overlap, bool(entry.get("remote")), float(start), sums))
     return tuple(steps), unknown
 
 
@@ -286,6 +292,8 @@ class Analysis:
                     row[key] = dict(getattr(s, key)) if isinstance(getattr(s, key), Mapping) else getattr(s, key)
             if s.keep is not None:
                 row["keep"] = list(s.keep)
+            if s.start:
+                row["start"] = s.start
             if s.sums != 1:
                 row["sums"] = s.sums
             out.append(row)
@@ -599,6 +607,7 @@ def analyse(steps: Sequence[Step], problem: Problem, machine: Machine, *, homes:
                 deeper = {d: n for _, x in fan if _ > i for d, n, _a in x.spread}
                 inner = math.prod(n for d, n in deeper.items() if d in t.dims) if combined else branch
                 into, out = down_bytes * inner, up_bytes * inner
+                road = "" if net.kind == "bus" else "/" + ("".join(sorted(a for a in net.shape if not varies.get(a, False) and along.get(a, 1) > 1)) or net.enter or "x")
                 one_stop = _moved(t, box(t, below, i + 1), loops) if c != "unit" else box(t, below, i + 1).volume(t)
                 every_stop = _moved(t, box(t, below, i), loops) if c != "unit" else box(t, below, i).volume(t)
                 shared = every_stop / one_stop if one_stop else 0.0
@@ -609,15 +618,15 @@ def analyse(steps: Sequence[Step], problem: Problem, machine: Machine, *, homes:
                 if out:
                     lane_out, reach, hop_out = _line(net, role, out, along, varies, True, out * shared)
                     reach_out += reach
-                old = sides.get(f"net:{net.name}", (0.0, 0.0))
-                sides[f"net:{net.name}"] = (old[0] + lane, old[1] + lane_out)
+                old = sides.get(f"net:{net.name}{road}", (0.0, 0.0))          # what travels along x and what travels along y use different wires
+                sides[f"net:{net.name}{road}"] = (old[0] + lane, old[1] + lane_out)
                 hops.setdefault(net.name, {})
                 hops[net.name][role] = hops[net.name].get(role, 0.0) + (hop_in + hop_out) * instances[i] * whole
             mode = "stream" if c == "unit" else _overlap(steps[c], physical(names[c]), role)
             for key, (a, b) in sides.items():
                 if key.startswith("port:"):
                     port[key] = port.get(key, 0.0) + a + b
-                where = (f"{key}/{role}" if key.startswith("net:") and isinstance(machine.networks[key[4:]].width, Mapping) else key), mode
+                where = (f"{key}/{role}" if key.startswith("net:") and isinstance(machine.networks[key[4:].split("/")[0]].width, Mapping) else key), mode
                 inward[at][where] = inward[at].get(where, 0.0) + a
                 outward[at][where] = outward[at].get(where, 0.0) + b
                 if t.output:
@@ -669,12 +678,12 @@ def analyse(steps: Sequence[Step], problem: Problem, machine: Machine, *, homes:
         beside = ("stream", "tile")
         series = most([inward[i]], ("none",)) + most([outward[i]], ("none",))
         if barrier:                                            # nothing of the next tile starts before this one has left
-            steady, late = n * max(series + steady + late + far[i], revisit.get(i, 0.0)), 0.0
+            steady, late = n * (s.start + max(series + steady + late + far[i], revisit.get(i, 0.0))), 0.0
         else:
             pitch = max(steady, most([inward[i], outward[i]], beside))
             first, last = most([first_in[i]], ("tile",), 1), most([last_out[i]], ("tile",), 1)
             late += first + steady + last - max(steady, min(pitch, max(first, last))) + far[i]
-            steady = n * max(pitch + series, revisit.get(i, 0.0))
+            steady = n * (s.start + max(pitch + series, revisit.get(i, 0.0)))
         ideal *= n
     limits = dict(port)
     for way, side in ((" in", inward), (" out", outward)):
@@ -699,7 +708,7 @@ def analyse(steps: Sequence[Step], problem: Problem, machine: Machine, *, homes:
 
 def plan(nest: Sequence[Mapping[str, Any]], problem: Problem, machine: Machine, **options: Any) -> Analysis:
     """The nest on the machine; its ``"fit"`` sizes are searched."""
-    steps, unknown = resolve(nest, problem.dims)
+    steps, unknown = resolve(nest, problem.dims, lanes=machine.lanes)
     if not unknown:
         return analyse(steps, problem, machine, **options)
     asked = [d for entry in nest for d, size, *_ in (*(entry.get("for") or ()), *(entry.get("spread") or ())) if size == "fit"]
@@ -709,7 +718,7 @@ def plan(nest: Sequence[Mapping[str, Any]], problem: Problem, machine: Machine, 
     best, why = None, None
     for guess in itertools.product(*grids):
         try:
-            found = analyse(resolve(nest, problem.dims, fit=guess)[0], problem, machine, **options)
+            found = analyse(resolve(nest, problem.dims, fit=guess, lanes=machine.lanes)[0], problem, machine, **options)
         except NestError as error:
             why = why or error
             continue

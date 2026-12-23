@@ -299,7 +299,7 @@ def machine_of(hw, unit, op: Op, problem: Problem, *, names: Sequence[str] = (),
         slots, interval = unit.count * max(1, math.floor(lanes)), 1 / min(1.0, lanes)
         if op.kind != "matmul":
             interval = vector_cycles(op, unit)[0] * slots / problem.macs
-    return Machine(levels, nets, slots, interval, float(book.get("turnaround", turnaround)))
+    return Machine(levels, nets, slots, slots // unit.count, interval, float(book.get("turnaround", turnaround)))
 
 
 # ---- the mapper ----------------------------------------------------------------------

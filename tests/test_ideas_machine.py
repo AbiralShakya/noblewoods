@@ -293,6 +293,18 @@ def test_a_wafer_has_distances():
     assert -0.25 < min(errors["two_phase"]) and max(errors["two_phase"]) < 0
 
 
+def test_short_vectors_cost_what_a_nest_does_not_know():
+    """WaferLLM's matrix-matrix product: what is left of a turn depends on the tile alone, whatever the matrix and the number of cores."""
+    left = {(r["n"], r["side"]): r["left_a_turn"] for r in P.gemm_table()}
+    assert left[2048, 180] == pytest.approx(left[4096, 360], rel=0.03) and left[2048, 180] == pytest.approx(left[8192, 720], rel=0.03)      # tiles of 12
+    assert left[2048, 360] == pytest.approx(left[4096, 720], rel=0.03)                                                                          # tiles of 6
+
+
+def test_folds_take_what_scale_sim_says():
+    for r in P.scalesim_table():
+        assert abs(float(r["worst"].rstrip("%"))) < 2.6, r
+
+
 def test_our_arrays_as_in_rtl():
     errors = {(r["product"], r["shape"]): r["error"] for r in P.array_table()}
     assert all(abs(errors["dense", s]) < 0.03 for s in P.SHAPES)
