@@ -103,3 +103,19 @@ The WSE-3 preset gives 219 times the published 1,800 tokens/s. With distances: 1
 **Where the slowest resource fails.** On the wafer it gives the larger of compute and network. That loses up to 50% where the two are equal, and it cannot see a reduce at all. On a systolic array fed by a stream it loses under 3%.
 
 **Resizing.** Twice the SRAM costs twice the leakage and area within 5%, and 1.2 to 1.5 times the energy of a bit, from longer wires.
+
+## Added at 11:35 AM Pacific, before reading the bars: both inputs travel
+
+The second idea, written from the documentation alone: a matrix-matrix product on the mesh, rows and columns spread over the cores, the inner dimension in as many turns as a side has cores. The output stays; at every turn one tile of each input arrives
+(WaferLLM's MeshGEMM, Fig. 9, of which only the axis labels have been seen).
+
+| Clocks, P x P cores | 180 | 360 | 540 | 720 |
+|---|---:|---:|---:|---:|
+| 2K | 155,000 | 39,000 | 17,000 | 13,000 |
+| 4K | | 311,000 | 138,000 | 78,000 |
+| 8K | | 2,285,000 | 1,106,000 | 622,000 |
+
+These are compute with whole-numbered tiles; the transfers should hide behind it. Too fast by 10 to 40% on large tiles, and by up to 3 times on tiles of 3 to 6, where the fixed cost of a turn is most of it.
+Table 3, prompts of 4,096 tokens on Llama 3 8B: 2 to 3 times too fast at 480 squared, 3 to 5 at 720, for the same reason.
+
+One engine change it asks for: inputs that travel along x and along y use different wires. Today they share one lane.
