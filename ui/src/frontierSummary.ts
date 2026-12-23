@@ -34,6 +34,7 @@ export function summarizeSeries(s: FrontierSeries, batch: number | null = null) 
     memTech: op?.memory_tech ?? null,
     memNote: op?.memory_note ?? null,
     samplerNote: op?.sampler_note ?? null,
+    caution: op?.caution ?? null,
     binding: op?.binding_label ?? null,
   };
 }

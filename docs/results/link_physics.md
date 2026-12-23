@@ -106,3 +106,47 @@ The token mixers of `docs/results/arch_models` on the realistic chip (`docs/resu
 
 Predicted: grouped attention gains 10 to 25% at 4,096 tokens, found 26%, and more at 32,768, found 3.8 times. Latent and sparse 5 to 20%: 45 and 21%, both above. The recurrent mixers 2 to 10%: nothing, a miss; their feed-forward gate waits on the SRAM's port either way. The order stays at 4,096 tokens; at 32,768 grouped attention passes
 latent attention. At 32,768 tokens grouped attention is faster here than on the older chip file, which had single key blocks.
+
+## 6. Array designs on the realistic chip
+
+42 points: Qwen4-35B-A3B and Qwen3.5-2B, decoding, 16 sequences, 4,096 tokens of context, die at 25 C. Every design has 32,768 int8 multipliers and, unless the row says otherwise, a loader that writes 8 rows a clock. `compute.arrays.in_use: best` on every point. A last pair of designs, added after the first shapes were known,
+has 128 rows and a loader of 16. Tokens per second, mJ per token in brackets:
+
+| Array, INT8 rows x columns | Arrays | Qwen4-35B-A3B | Qwen3.5-2B | Qwen4 waits longest on |
+|---|---:|---:|---:|---|
+| 16 x 16 | 128 | refused, 865.5 mm² | refused | |
+| 32 x 32 | 32 | 255.5 (196), 22 in use | 754.8 (64), 16 in use | SRAM at the arrays |
+| 32 x 64 | 16 | refused, 842.3 mm² | refused | |
+| 32 x 128 | 8 | refused, 867.5 mm² | refused | |
+| 64 x 32 | 16 | 313.5 (178) | 1,221.5 (46) | arrays |
+| **64 x 64, the chip file** | 8 | 313.5 (180) | 1,271.9 (45) | arrays |
+| 64 x 128 | 4 | 312.7 (185) | 1,304.1 (46) | arrays |
+| 128 x 32 | 8 | 251.6 (223) | 1,272.0 (47) | arrays |
+| 128 x 64 | 4 | 252.4 (225) | 1,232.2 (48) | arrays |
+| 128 x 128 | 2 | 251.1 (230) | 1,183.3 (51) | arrays |
+| 128 x 256 | 1 | 246.5 (241) | 1,061.1 (57) | arrays |
+| 256 x 32 | 4 | 111.6 (442), 3 in use | 662.0 (82) | arrays |
+| 256 x 128 | 1 | 141.9 (379) | 603.8 (90) | arrays |
+| 64 x 64, 16 rows a clock | 8 | refused, 847.6 mm² | refused | |
+| 64 x 64, 4 rows a clock | 8 | 227.9 (239) | 1,156.9 (49) | arrays |
+| 64 x 64, 1 row a clock, shifted in | 8 | 76.7 (679) | 438.1 (121) | arrays |
+| 64 x 64, second weight buffer | 8 | refused, 932.3 mm² | refused | |
+| 64 x 64, one weight buffer, 32 rows a clock | 8 | refused, 927.5 mm² | refused | |
+| 64 x 64, output stationary | 8 | 125.7 (417) | 640.2 (85) | arrays |
+| 128 x 64, 16 rows a clock | 4 | 361.0 (167) | 1,387.7 (44) | arrays |
+| 128 x 128, 16 rows a clock | 2 | 358.3 (172) | 1,314.5 (47) | arrays |
+
+The die limit is 840 mm². The chip's own 8 rows a clock is the base point and the "8 rows" point of the sweep, and all three agree to the last digit. Rows, times and energies: `docs/results/arch_arrays_realistic.json`, from `python tools/array_sweep.py base shape buffer dataflow tall --chip realistic --batches 16`.
+
+**The loader and the height have to be chosen together.** A tile holds its array for max(M, R / rows a clock) clocks, with M input rows and R array rows. An expert of Qwen4 sees one or two of the 16 rows, so at 8 rows a clock its time is the load: 8 clocks at 64 rows, 16 at 128. Four arrays of
+128 x 64 hold as many tiles each as eight of 64 x 64, so the time doubles: the experts' gate products take 9.4 ms of the step on 64 x 64 and 18.8 on 128 x 64, and output drops 19.5%. At 16 rows a clock the load is 8 clocks again, each sum visits the SRAM half as often, and 128 x 64 passes 64 x 64 by 15%. On 64 x 64 the same loader does not fit
+the die: its delay registers bring the logic to 847.6 mm².
+
+These runs assume that a partial sum can be read back at once. With the wait counted, and four sums for each output block, `docs/results/sum_readback.md` gives 309 tok/s for 64 x 64 and 351 for 128 x 64 at 16 rows a clock on Qwen4, so the order holds.
+
+Predicted, and found:
+
+- 64 x 64 is the best design or within 5% of it: yes at 8 rows a clock. 64 x 128 is 2.5% faster on Qwen3.5-2B, and 64 x 32 ties on Qwen4 with 1% less energy. It is not true of the faster loader, with which 128 x 64 is 15% and 9% faster.
+- Taller arrays lose more than on the older chip: on Qwen4 yes, 128 x 64 loses 19.5% where it lost 4%. On Qwen3.5-2B no, 3% where it lost 5%: it has no experts, and its weight tiles see 16 rows.
+- `in_use: best` changes nothing for these counts: wrong for three points. 32 x 32 runs with 22 or 16 of its 32 arrays, for less than 0.2% of speed and 2 to 3% more energy. 256 x 32 runs Qwen4 only with 3 of its 4 arrays; with 4 its staging and scratch data do not fit in the local SRAM.
+- 128 x 64 at 16 rows passes 64 x 64 by 5 to 20% on Qwen4, found 15%, and by 10 to 25% on Qwen3.5-2B, found 9%, a miss. 128 x 128 is within 5% of 128 x 64: 0.7% behind on Qwen4, 5.3% on Qwen3.5-2B, a miss.

@@ -374,7 +374,7 @@ def site(archives, tmp_path_factory):
     return folder
 
 
-JUNK = re.compile(r"(^|/)(results|node_modules|__pycache__|\.git|build|dist)/|\.DS_Store|\.pyc$|\.env|\.map$|\.log$")
+JUNK = re.compile(r"(^|(?<!docs)/)(results|node_modules|__pycache__|\.git|build|dist)/|\.DS_Store|\.pyc$|\.env|\.map$|\.log$")
 
 
 def test_the_wheel_holds_the_runtime_data_and_nothing_else(archives):
@@ -420,3 +420,26 @@ def test_an_installed_wheel_works_from_an_empty_directory(site, home):
         for done in pool.map(lambda argv: run(*argv, site=site, **offline), commands):
             assert done.returncode == 0 and json.loads(done.stdout)["status"] == "ok", done.stderr[-2000:]
     assert not list(Path.cwd().iterdir())
+
+
+def test_circuit_to_token_and_our_own_chips_work_from_the_wheel(site, home):
+    """Every step's data, our chips and the comparison open files the source checkout has anyway; the wheel must hold them too."""
+    env = {"HF_HUB_OFFLINE": "1", "PYTHONDONTWRITEBYTECODE": "1"}
+    steps = ("import importlib, vlsr.stack as s\n"
+             "for name in s.step_names(): importlib.import_module('vlsr.stack.steps.' + name).data()\n"
+             "assert s.resource_path(*s.FIRST_SPEC).is_file(); print('all')")
+    done = subprocess.run([sys.executable, "-c", steps], capture_output=True, text=True, timeout=120, env={**os.environ, "PYTHONPATH": str(site), **env})
+    assert done.stdout.strip() == "all", done.stderr[-2000:]
+    commands = (("roofline", "smollm2_135m", "nw45_vlsr_realistic", "--ctx", "1024", "--json"),
+                ("roofline", "smollm2_135m", "nw45_vlsr2", "--ctx", "1024", "--json"),
+                ("compare", "smollm2_135m", "nw45_vlsr_realistic", "nw45_vlsr2", "--ctx", "1024", "--json"))
+    with ThreadPoolExecutor(len(commands)) as pool:
+        for argv, done in zip(commands, pool.map(lambda argv: run(*argv, site=site, **env), commands)):
+            assert done.returncode == 0, (argv, done.stderr[-2000:])
+
+
+def test_no_data_path_leads_into_the_package():
+    """resource_path() is the packaged data folder. A file inside the package is found from __file__; asked of resource_path it exists only in a checkout."""
+    wrong = [str(path.relative_to(ROOT)) for folder in ("vlsr", "workloads", "silicon") for path in (ROOT / folder).rglob("*.py")
+             if not path.name.startswith("_") and re.search(r'resource_path\("(vlsr|workloads|silicon)"', path.read_text())]
+    assert not wrong

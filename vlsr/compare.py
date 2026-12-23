@@ -21,6 +21,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 import yaml
+from pathlib import Path
 
 from vlsr._resources import resource_path
 
@@ -30,7 +31,7 @@ _ON_DIE, _LOGIC = ("wire_2d", "noc"), ("arrays", "vector", "sram")
 
 @lru_cache(maxsize=1)
 def errors() -> Dict[str, Any]:
-    return yaml.safe_load(resource_path("vlsr", "presets", "accuracy", "boundary_errors.yaml").read_text())
+    return yaml.safe_load((Path(__file__).parent / "presets/accuracy/boundary_errors.yaml").read_text())
 
 
 def _row(table: str, kind: str, options: Mapping[str, str]) -> Dict[str, Any]:

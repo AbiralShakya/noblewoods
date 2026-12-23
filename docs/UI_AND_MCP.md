@@ -11,7 +11,7 @@ produce the same numbers; the workbench and the MCP server add ways to ask quest
 ## The workbench
 
 ```bash
-pip install "vlsr[ui]"
+pip install ".[ui]"       # in the source checkout
 vlsr ui                          # http://localhost:8000; --port, --host and --no-browser as needed
 ```
 
@@ -176,7 +176,7 @@ shown, diffed and editable before anything is trusted.
 ## MCP server
 
 ```bash
-pip install "vlsr[mcp]"
+pip install ".[mcp]"      # in the source checkout
 vlsr mcp                         # speaks MCP over stdio
 ```
 

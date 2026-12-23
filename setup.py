@@ -76,6 +76,13 @@ RESOURCE_PATTERNS = (
     "data/chip/*.yaml",
     "data/chip/*.json.gz",
     "data/pdn/*.yaml",
+    # Our own chips (glitches, number formats), tables in host memory, and what Circuit to token draws.
+    "data/number_formats/*.json",
+    "data/host/*.yaml",
+    "data/validation/a100_vllm_graph.json",
+    "docs/results/arch_arrays.json",
+    "docs/results/arch_models/nw45_vlsr_realistic.json",
+    "docs/results/arch_models/configs/*/config.json",
     "physical/hotspot/*.yaml",
     "physical/hotspot/stacks/*.yaml",
     "examples/**/*.json",

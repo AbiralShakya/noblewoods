@@ -99,6 +99,28 @@ def per_array(folds, blocks, tile, rows, fmt, stripe_bytes, held, room, *, fille
     return found, max(0, found.stripes - held)
 
 
+def tried(candidates):
+    """``candidates()``: (plans, reason) of a kernel. For ``best``, with every number of sums in turn, so that the kernel's own
+    time chooses. The number that suits one product can take the local SRAM a second wave needs."""
+    if not counted() or _sums.get() != "best":
+        return candidates()
+    from vlsr.mappers.base import CapacityError
+
+    found, reasons, refusal = [], [], None
+    for choice in ("best", *range(1, MOST + 1)):            # first each product's own shortest, which may mix numbers
+        with sums(choice):
+            try:
+                plans, reason = candidates()
+            except CapacityError as error:
+                refusal = error
+                continue
+        found += [plan for plan in plans if plan not in found]
+        reasons += [reason] if reason else []
+    if not found and refusal is not None and not reasons:
+        raise refusal
+    return tuple(found), None if found else "; ".join(dict.fromkeys(reasons))
+
+
 def area_mm2(rows_columns, separate) -> float:
     """Local SRAM for the added sums of one array: four queries, four output blocks, as attention needs."""
     extra = (MOST if separate == "best" else int(separate)) - 1

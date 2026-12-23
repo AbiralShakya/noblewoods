@@ -3,7 +3,7 @@
     python tools/array_sweep.py shape --models qwen4_35b_a3b --batches 16 --jobs 3
     python tools/array_sweep.py base shape buffer dataflow n7      # everything: about 40 minutes on 4 cores
     python tools/array_sweep.py shape --phase prefill --contexts 4096 32768 --batches 1
-    python tools/array_sweep.py base shape buffer dataflow --chip realistic --batches 16 --out docs/results/arch_arrays_realistic.json
+    python tools/array_sweep.py base shape buffer dataflow tall --chip realistic --batches 16 --out docs/results/arch_arrays_realistic.json
 
 Each point holds 32,768 int8 multipliers (65,536 for n7), 1,024 vector lanes, the SRAM, the HBM and the requested bus. One JSON row
 per point is written to --out. Predictions: docs/predictions/arch_arrays.md. Results: docs/results/arch_arrays.md.
@@ -69,9 +69,12 @@ def points(study):
         return {name: chip(8, 64, 64, load=load) for name, load in BUFFERS.items()}
     if study == "dataflow":
         return {"output_stationary": chip(8, 64, 64, dataflow="output_stationary")}
+    if study == "tall":             # 128 rows with a loader that keeps pace: 16 rows a cycle in place of the chip file's 8
+        load = {"rows_per_cycle": 16, "mode": "broadcast"}
+        return {"128x64, 16 rows": chip(4, 128, 64, load=load), "128x128, 16 rows": chip(2, 128, 128, load=load)}
     if study == "n7":
         return {"64x64 x16": seven(16, 64, 64), "128x128 x4": seven(4, 128, 128), "256x256 x1": seven(1, 256, 256)}
-    raise SystemExit(f"unknown study {study!r}: base, shape, buffer, dataflow, n7")
+    raise SystemExit(f"unknown study {study!r}: base, shape, buffer, dataflow, tall, n7")
 
 
 def boundary(term):
@@ -111,7 +114,7 @@ def evaluate(job):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("studies", nargs="+", help="base, shape, buffer, dataflow, n7")
+    ap.add_argument("studies", nargs="+", help="base, shape, buffer, dataflow, tall, n7")
     ap.add_argument("--models", nargs="+", default=list(MODELS), choices=MODELS)
     ap.add_argument("--batches", nargs="+", type=int, default=list(BATCHES))
     ap.add_argument("--phase", default="decode", choices=("decode", "prefill"))

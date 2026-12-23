@@ -11,7 +11,8 @@ later engine will differ.
 
 ```bash
 python3 -m venv vlsr-env && . vlsr-env/bin/activate     # Python 3.10 to 3.14
-pip install "vlsr[ui]"                                  # or: pip install vlsr, without the workbench
+# in a clone of this repository
+pip install ".[ui,mapping]"                                         # Python 3.12+; ".[ui]" on 3.10 and 3.11
 pip install -e ".[ui,mapping,test]"                             # instead, from a source checkout for development
 vlsr --version
 vlsr doctor                                             # --json for scripts
@@ -21,7 +22,7 @@ vlsr ui                                                 # optional: the workbenc
 Each line is `ok`, `optional` (absent, and what happens without it), `warn` (one feature is unavailable) or `fail`
 (the evaluator cannot run), with the command that adds what is missing. Two optional tools change numbers:
 
-- **AccelForge** is the contraction mapper (`pip install "vlsr[mapping]"`, Python 3.12+). Without it a run uses the
+- **AccelForge** is the contraction mapper (`pip install ".[mapping]"`, Python 3.12+). Without it a run uses the
   analytic mapper.
 - **HotSpot** solves the temperatures (`third_party/hotspot/install.sh` on Ubuntu 24.04, then set `VLSR_HOTSPOT` to the
   binary, or use the `full` Docker image). Without it, run chip specs in fast mode.

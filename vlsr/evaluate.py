@@ -9955,6 +9955,10 @@ def format_report(r: Report, top: int = 10) -> str:
 
     if line := format_note(r.ops):
         L.append(f"  NOTE: {line}")
+    from vlsr.known_errors import known_error
+
+    if known := known_error(r.hardware):
+        L.append(f"  NOTE: {known[1]}")
     if r.phase == "decode":
         from vlsr.gpu_sampler import note as sampler_note
 

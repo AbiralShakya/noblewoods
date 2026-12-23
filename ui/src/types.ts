@@ -353,6 +353,8 @@ export interface FrontierPoint extends Refusal {
   memory_note?: string | null;
   /** Set when the engine's default sampler, not the GPU, sets this step's time. */
   sampler_note?: string | null;
+  /** A preset whose speed is known to be far off: a label for the row, and the sentence behind it. */
+  caution?: [string, string] | null;
   throughput_tps?: number | null;
   interactivity_tps?: number | null;
   step_time_ms?: number | null;

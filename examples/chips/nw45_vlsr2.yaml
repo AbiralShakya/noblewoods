@@ -1,11 +1,11 @@
 # nw45_vlsr2: the best chip we found on the same 840 mm2 die, with the same corrections as nw45_vlsr_realistic and two more.
 # Five 128x64 arrays in place of eight 64x64, 16 rows loaded a clock, 60 vector banks in place of 64, and 2 MiB of shared SRAM in place of 16.
-# The local SRAM is wired in five regions, one an array. Two more corrections: a partial sum waits until it can be read back (sum_readback), with 4 separate
-# sums for each output block to fill the wait, and the HBM's refresh is ridden out by a 512 KiB buffer. 822 mm2 of 840 used.
+# The local SRAM is wired in five regions, one an array. Two more corrections: a partial sum waits until it can be read back (sum_readback), with up to 8
+# separate sums for each output block to fill the wait, 14 KB an array, and the HBM's refresh is ridden out by a 512 KiB buffer. 823 mm2 of 840 used.
 # Decode, 4,096 context, 25 C, tok/s and mJ per token. In brackets nw45_vlsr_realistic under the same read-back rule with as many sums as it needs:
-#   Qwen3-8B        1 user 64.7, 1,091 (66.6, 1,012)   16 users 378.1, 205 (261.0, 237)   64 users 399.4, 185 (268.9, 219)
-#   Qwen4-35B-A3B   1 user 109.0, 580 (117.1, 509)     16 users 421.4, 157 (312.4, 181)   64 users 556.9, 111 (380.5, 137)
-# It loses for one user of either model. With one sum a block it loses everywhere on Qwen3-8B (docs/results/sum_readback.md).
+#   Qwen3-8B        1 user 66.0, 1,082 (66.6, 1,012)   16 users 378.1, 205 (261.0, 237)   64 users 399.4, 185 (268.9, 219)
+#   Qwen4-35B-A3B   1 user 125.9, 515 (117.1, 509)     16 users 435.3, 153 (312.4, 181)   64 users 556.9, 111 (380.5, 137)
+# With one sum a block it loses to nw45_vlsr_realistic everywhere on Qwen3-8B (docs/results/sum_readback.md).
 # Still flattering: timed in one library with a deeper pipeline, and with the HBM interface and a readable SRAM paid for, Qwen4-35B-A3B at 16 users gives
 # 397 tok/s and 184 mJ before the read-back wait (docs/results/one_corner.md).
 # Modelled. No such chip exists; the 128-row array, its loader and the five SRAM regions are not laid out. Prefill was not measured.
@@ -17,7 +17,7 @@ compute:
   arrays:
     count: 5
     in_use: best
-    sums_per_block: 4
+    sums_per_block: best
     shape: [128, 64]
     format: derived
     weight_load: {rows_per_cycle: 16, mode: broadcast}

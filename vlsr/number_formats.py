@@ -31,9 +31,10 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, Dict, Mapping, Optional, Tuple
 
+from vlsr._resources import resource_path
 from vlsr.numerics_contract import EVIDENCE
 
-BLOCKS = Path(__file__).resolve().parents[1] / "data/number_formats/nangate45_format_blocks.json"
+BLOCKS = resource_path("data", "number_formats", "nangate45_format_blocks.json")
 
 # cell format -> (largest |activation|, largest |weight|) in units of the format's smallest step.
 # int: symmetric clip at 2^(b-1) - 1. E2M1 (FP4): values up to 6 in steps of 1/2. E4M3 (FP8): 448 in steps of 2^-9.

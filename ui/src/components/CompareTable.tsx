@@ -269,6 +269,7 @@ function DesignCell({ r, p, hidden, hover, onToggle }: { r: CompareRow; p: Props
             {(tall || !sum.beyond) && <span className="whitespace-nowrap">{systemLabel(sum.op)}</span>}
             {sum.beyond && <span className={cn("whitespace-nowrap", tall && "basis-full")}>{limitOf(sum.beyond).badge} from {tall && "batch "}{sum.beyond.batch}</span>}
             {(sum.op.installed_chips ?? 1) > (sum.op.chips ?? 1) && <span className={cn("whitespace-nowrap text-warn", tall && "basis-full")}>energy includes {(sum.op.installed_chips ?? 1) - (sum.op.chips ?? 1)} idle chips</span>}{!tall && " "}
+            {sum.caution && <span className={cn("whitespace-nowrap text-warn", tall && "basis-full")}>{sum.caution[0]}</span>}{!tall && sum.caution && " "}
             {sum.samplerNote && <span className={cn("whitespace-nowrap text-warn", tall && "basis-full")}>speed set by a slow sampler</span>}{!tall && sum.samplerNote && " "}
             {tall && sum.memNote && <span className="basis-full">{sum.memNote}</span>}
           </span>
@@ -286,6 +287,7 @@ function systemTitle(sum: SeriesSummary): string {
   return [
     `Every number in this row is this design at batch ${sum.batch}.`,
     active < installed && `${active} of its ${installed} installed chips ${active === 1 ? "runs" : "run"} the model; power and energy cover all ${installed}.`,
+    sum.caution && `${sum.caution[1]}.`,
     sum.samplerNote && `${sum.samplerNote}.`,
     sum.memNote && `The model does not fit in the chip's memory: ${sum.memNote}.`,
     sum.beyond && `Batch ${sum.beyond.batch}: ${limitOf(sum.beyond).reason}`,

@@ -128,6 +128,11 @@ it("says which part of the model a design reads from host memory", () => {
   expect(without.html).not.toContain("host memory");
 });
 
+it("says when a preset's speed is known to be wrong", () => {
+  const wrong: CompareRow = { ...ROWS[0], sum: summarizeSeries({ id: "x", name: "x", short: "x", points: [point({ caution: ["known to be far too fast", "Signals cross the wafer in no time"] })] }) };
+  for (const rowHeight of [90, 44]) expect(table({ rows: [wrong], rowHeight })[0].html).toContain("known to be far too fast");
+});
+
 it("warns when the default sampler sets a GPU's speed", () => {
   const note = "Too slow as shown: 83% of this step is the default token sampler";
   const slow: CompareRow = { ...ROWS[0], sum: summarizeSeries({ id: "x", name: "x", short: "x", points: [point({ sampler_note: note })] }) };

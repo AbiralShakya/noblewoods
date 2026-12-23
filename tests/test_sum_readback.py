@@ -63,9 +63,10 @@ def test_the_added_sums_are_in_the_area():
 
 
 @pytest.fixture(scope="module")
-def one_layer(tmp_path_factory):
-    """Attention's array time for one layer of Qwen3-8B at 16 users on the 128-row chip, by sums a block (None: not counted)."""
+def attention(tmp_path_factory):
+    """Attention in one layer of Qwen3-8B at 16 users, as priced on a chip with this many sums a block (None: not counted)."""
     import json
+    from functools import lru_cache
     from pathlib import Path
 
     import yaml
@@ -77,18 +78,44 @@ def one_layer(tmp_path_factory):
     path = tmp_path_factory.mktemp("one") / "config.json"
     path.write_text(json.dumps({**config, "num_hidden_layers": 1}))
 
-    def price(separate):
-        chip = yaml.safe_load((root / "examples/chips/nw45_vlsr_realistic_128.yaml").read_text())
+    @lru_cache(None)
+    def price(name, separate):
+        chip = yaml.safe_load((root / f"examples/chips/{name}.yaml").read_text())
         chip["choices"]["attention_folds"] = "overlapped"
+        chip["accuracy"]["fused_stages"] = "in_series"
         if separate:
             chip["accuracy"]["sum_readback"] = "counted"
             chip["compute"]["arrays"]["sums_per_block"] = separate
         result = roofline._evaluate_one(str(path), chip, "decode", 16, 4096, None, None, None)[1]
-        return next(op for op in roofline._ops(result) if op["name"].endswith(".attention"))["terms_s"]["compute:mxu"]
+        return next(op for op in roofline._ops(result) if op["name"].endswith(".attention"))
 
-    return {separate: price(separate) for separate in (None, 1, 4)}
+    return price
 
 
-def test_a_chip_with_one_sum_waits_and_with_four_does_not(one_layer):
-    assert one_layer[1] > 3 * one_layer[None]
-    assert one_layer[4] == pytest.approx(one_layer[None], rel=0.01)
+def test_a_chip_with_one_sum_waits_and_with_four_does_not(attention):
+    free, one, four = (attention("nw45_vlsr_realistic_128", n)["terms_s"]["compute:mxu"] for n in (None, 1, 4))
+    assert one > 3 * free
+    assert four == pytest.approx(free, rel=0.01)
+
+
+def test_best_is_chosen_by_the_kernel_and_not_by_the_product(attention, monkeypatch):
+    """Five arrays share 2 MiB. The number that is fastest for the value product alone leaves no room for a second wave."""
+    from vlsr.chipspec import arrays_in_use
+
+    monkeypatch.setattr(arrays_in_use, "counts", lambda installed: [installed])        # all five, one region each
+    assert attention("nw45_vlsr2", "best")["time_s"] <= attention("nw45_vlsr2", 4)["time_s"] * (1 + 1e-9)
+
+
+def test_every_number_is_tried_and_a_refusal_of_one_is_not_the_answer():
+    from vlsr.mappers.base import CapacityError
+
+    def candidates():
+        n = sum_readback._sums.get()
+        if n == "best" or n > 4:
+            raise CapacityError("too many")
+        return (f"plan {min(n, 3)}",), None
+
+    with sums("best"):
+        assert sum_readback.tried(lambda: (("one call",), None)) == (("one call",), None)       # not counted: as before
+        with scope({"sum_readback": "counted"}):
+            assert sum_readback.tried(candidates) == (("plan 1", "plan 2", "plan 3"), None)

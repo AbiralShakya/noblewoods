@@ -71,7 +71,13 @@ Decode, 4,096 tokens, tokens/s (mJ a token), all with `attention_folds: overlapp
 
 - With one sum the taller arrays lose their lead on Qwen3-8B: `nw45_vlsr2` gives 179 tokens/s at 16 users, `nw45_vlsr_realistic` 193. With four it gives 378 against 261.
 - On 128 rows four sums are the number to build for Qwen3-8B. On 64 rows two do almost as well.
-- Qwen4-35B-A3B at one user with eight sums: 117.1 tokens/s on `nw45_vlsr_realistic` (118.9 without the wait) and 116.7 on `_128` (124.4).
+- Up to eight sums (`best`), tokens/s with the share of the no-wait speed:
+
+| | Qwen3-8B, 16 users | Qwen4-35B-A3B, 1 user | 16 users |
+|---|---:|---:|---:|
+| `nw45_vlsr_realistic` | 261.0 (99%) | 117.1 (98%) | 312.4 (100%) |
+| `nw45_vlsr_realistic_128` | 328.5 (100%) | 116.7 (94%) | 360.1 (100%) |
+| `nw45_vlsr2` | 378.1 (100%) | 125.9 (93%) | 435.3 (99%) |
 
 ## Where Qwen4-35B-A3B loses it
 
@@ -108,7 +114,7 @@ These take the same time at 1 and at 16 users: the wait does not depend on the b
 
 - One RTL array, attention's value product, integers with BF16 timing. Dense and recurrent products use the same rule and have not been run in RTL.
 - On the paths that do not go through AccelForge (experts and sparse attention) the stripes and the final additions are not charged to SRAM or lanes.
-- `best` is charged the area of 8 sums, whatever it uses.
+- `best` prices each kernel with 1 to 8 sums and keeps the fastest plan. It is charged the area of 8, whatever it uses. Products outside a joined kernel choose by their own time. An earlier `best` chose by the product alone and could cost attention its second wave: on one layer of Qwen3-8B on `nw45_vlsr2`, 616 us against 545 with four sums. It now gives 545.
 - Prefill and training were not run with the option.
 
 ```bash

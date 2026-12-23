@@ -522,7 +522,7 @@ def build_parser() -> argparse.ArgumentParser:
     m.add_argument("model", help=_MODEL_HELP)
     m.add_argument("chip_a", help="chip spec, design or hardware YAML, or preset name")
     m.add_argument("chip_b", help="the chip to hold against it")
-    m.add_argument("--phase", default="decode", choices=("decode", "prefill"))
+    m.add_argument("--phase", default="decode", choices=("decode", "prefill"), help="what is compared (default decode)")
     m.add_argument("--batch", type=_positive_ints, default="1", help="batch sizes, comma separated (default 1)")
     m.add_argument("--ctx", "--context", dest="ctx", type=_positive_int, default=4096, help="context length (default 4096)")
     m.add_argument("--jobs", type=_positive_int, default=2, help="points run at once (default 2)")

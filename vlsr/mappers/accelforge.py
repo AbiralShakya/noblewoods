@@ -611,9 +611,9 @@ class AccelForgeMapper:
                 return norm_projection_candidates(self, ops, units, hw, homes, local, budgets)
             if kind == "attention":
                 matrix = next(unit for op, unit in zip(ops, units) if op.kind == "matmul")
-                return attention_candidates(ops, matrix, hw, homes, local, budgets[local.name], budgets=budgets,
-                                            split_kv=self.attention_split == "auto")
-            return projection_candidates(ops, units, hw, homes, local, budgets)
+                return sum_readback.tried(lambda: attention_candidates(
+                    ops, matrix, hw, homes, local, budgets[local.name], budgets=budgets, split_kv=self.attention_split == "auto"))
+            return sum_readback.tried(lambda: projection_candidates(ops, units, hw, homes, local, budgets))
         except _NativeMappingRejected as exc:
             return (), f"the native evaluator declined the joined schedule ({exc})"
 

@@ -1,5 +1,6 @@
 """Heat and power delivery: conductivities, coolers, the power grid, and the solved cases this step is checked against."""
 import json
+from pathlib import Path
 
 from vlsr._resources import resource_path
 
@@ -55,7 +56,7 @@ def data():
         pads[b] = {"kind": row["kind"], "pitch_um": row["pitch_um"], "shape": row["pad_shape"], "pad_um": row["pad_um"], "ohm": row["r_bond_ohm"],
                    "checked": {"sites": row["sites_per_pad_cell"], "grid_drop_v": row["grid_drop_v"], "w_per_mm2": physics[k]["power_delivery"]["value"]["power_density_w_per_mm2"]}}
     pitch, width = grid.landing()
-    hand = json.loads(resource_path("vlsr", "chipspec", "data", "ch4_hand_022.json").read_text())
+    hand = json.loads((Path(__file__).parents[2] / "chipspec/data/ch4_hand_022.json").read_text())
     return {"materials": mats, "coolers": coolers, "reference": reference,
             "bond_um": {"bump": layer["si_interposer"]["ubump_underfill"], "micro": layer["microbump_f2f"]["ubump_underfill"], "hybrid": layer["hybrid_bond"]["bond"]},
             "hbm_standby_w": hand["hbm"]["leak_w_per_stack"], "stacked_sram_w": 6.937158419358946,     # 64 MiB at 25 C: the engine's static:memory:stacked

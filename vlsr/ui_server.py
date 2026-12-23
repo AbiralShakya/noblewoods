@@ -42,6 +42,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from vlsr.known_errors import known_error
 from vlsr import model_import, ui_engine as E
 from vlsr._resources import distribution_version
 from vlsr.ui_compiler import compile_prompt, llm_configured, llm_json, provider_for
@@ -891,6 +892,7 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
                     "infeasible_category": res.get("infeasible_category"),
                     "memory_note": raw.get("memory_note"),
                     "sampler_note": raw.get("sampler_note"),
+                    "caution": list(known_error(cid) or ()) or None,
                     "throughput_tps": tps,
                     "interactivity_tps": (tps / b) if (tps is not None and b > 0) else None,
                     "step_time_ms": h.get("step_time_ms"),

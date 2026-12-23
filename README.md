@@ -22,9 +22,10 @@ estimated, or asserted by you.
 ## Quickstart
 
 ```bash
-pip install "vlsr[ui]"        # Python 3.10 to 3.14
+# in a clone of this repository
+pip install ".[ui,mapping]"   # Python 3.12 or newer; on 3.10 and 3.11 use ".[ui]", which maps our own chips with a simpler tiler
 vlsr doctor                   # checks the install and lists which optional backends are available
-vlsr design hbm_decode        # a first answer, in seconds and without network access
+vlsr roofline qwen3_8b nw45_vlsr_realistic --batch 16     # a first answer on one screen: 263 tokens/s on a 45 nm chip of ours, and what limits it
 vlsr run --hw nvidia_a100_sxm4_80gb --model qwen3_8b --phase decode --batch 16 --seq 4096 \
      --build sampling_implementation=gumbel_max      # 1,114 tokens/s; on a GPU always name this sampler (docs/GPU_SAMPLER.md)
 vlsr ui                       # the workbench, at http://localhost:8000
@@ -38,12 +39,12 @@ with the package, so their names (`hbm_decode`, `nw45_final_fast`) and `examples
 ### Install
 
 ```bash
-pip install vlsr              # the command line and the Python API
-pip install "vlsr[ui]"        # with the browser workbench
-pip install -e ".[ui,mapping,test]"   # from a source checkout; mapping needs Python 3.12+ and changes the numbers of our own chips
+pip install .                         # in the checkout: the command line and the Python API
+pip install ".[ui]"                   # with the browser workbench
+pip install -e ".[ui,mapping,test]"   # for development; mapping needs Python 3.12+ and changes the numbers of our own chips
 ```
 
-Use a virtual environment: VLSR also installs two top-level packages, `silicon` and `workloads`.
+VLSR is not on PyPI yet, so install it from the checkout. Use a virtual environment: it also installs two top-level packages, `silicon` and `workloads`.
 
 | Extra | Adds |
 |---|---|
@@ -70,7 +71,7 @@ programs share.)
 | Command | What it does |
 |---|---|
 | `vlsr run` | one model on one chip: throughput, energy, power, and what binds |
-| `vlsr design` | a full system-and-workload YAML; `--inspect` shows the derived hardware, `--list` the presets |
+| `vlsr design` | a full system-and-workload YAML, with every assumption printed (a long report); `--inspect` shows the derived hardware, `--list` the presets |
 | `vlsr roofline` | one step itemized by every boundary data crosses, in time and in energy |
 | `vlsr rack` | the same model on N chips: collectives, scaling efficiency, rack power |
 | `vlsr compare` | two chips on one model: is the gap clear, likely or tied, given each boundary's error ([how](docs/COMPARE.md)) |

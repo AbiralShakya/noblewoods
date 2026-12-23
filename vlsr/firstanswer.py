@@ -68,7 +68,9 @@ class Retimer:
     def __init__(self, anchors: Sequence[dict]):
         self.anchors = [a for a in anchors if a.get("feasible")]
         if len(self.anchors) < 2:
-            raise ValueError("need at least two feasible anchors")
+            why = [f"batch {a.get('batch')}, context {a.get('context'):,}: {str(a.get('error') or 'no reason given')[:240]}" for a in anchors if not a.get("feasible")]
+            raise ValueError(f"{len(self.anchors)} of {len(anchors)} trial points could run on this chip, and this answer needs two. "
+                             + ("The first that could not: " + why[0] + ". " if why else "") + "Try --exact with one batch and context, or a smaller model")
         self.pts = [(a["batch"], a["context"]) for a in self.anchors]
         A = np.array([basis(*p) for p in self.pts])
         ops = sorted(set().union(*[set(a.get("by_op") or {}) for a in self.anchors]))
