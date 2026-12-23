@@ -188,7 +188,7 @@ Cells and lanes are not derated for random variation in delay: at 100 gates a pa
 | Skin effect and dielectric loss in `links.solve` | absent; centimetre traces above 10 Gb/s belong to `vlsr.stack.steps.interposer` and `copper` |
 | The middle rail of the charge-recycling bus | its decoupling is not priced and its imbalance is assumed small |
 | How a threshold mismatch enters a transistor | 1.4 sigma on an SRAM read, above |
-| The engine's power limit | a design over its limit is tried at half its clock, then a quarter, and nothing between (`select_operating_point`, vlsr/thermal.py). At 1.51 ns the backward pass falls from 160 W to 101 that way, where a few percent of clock would do. Not changed: it would move stored results |
+| The engine's power limit | a design over its limit is tried at half its clock, then a quarter, and nothing between (`select_operating_point`, vlsr/thermal.py). At 1.51 ns the backward pass falls from 160 W to 101 that way, where a few percent of clock would do. `accuracy: {clock_search: fine}` finds the clock to 1/128: 0.859, 159 W, 2.56 times the speed at 0.71 of the energy in place of 1.87 and 0.78. Off by default |
 | Supplies of their own | the regulator's loss is not priced. At 90% efficiency the idea above loses about a tenth of what the two blocks still draw |
 | Latency of an SRAM part | only its period is used, not a separate access time |
 | A bus at 7, 5 or 3 nm | never solved. `nw7_vlsr` clocks its arrays at 2.75 ns beside a bus sized, in 45 nm wire, for 3.14. The engine does not check it, and `clock` leaves the bus out there |

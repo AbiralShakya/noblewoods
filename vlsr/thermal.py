@@ -31,6 +31,7 @@ _SENSITIVITY_CASE_BUDGET_S = 1800  # Includes leakage iteration on the finer mes
 _SENSITIVITY_WORKERS = 2
 _MAX_SOLVER_CELLS = 350_000  # Includes passive layers, spreader and sink.
 _MAX_CLOCK_TRIALS = 9
+_FINE_CLOCK_TRIALS = 6                                          # accuracy.clock_search: fine. Halves the gap this often: 1/128 of the rated clock at worst
 
 
 def assessment_budget():
@@ -138,6 +139,20 @@ def select_operating_point(run, assess, nominal, *, floor, policy, nominal_facto
                 break
         if factor == nominal_factor and not trials[-1].get("dram_energy_missing"):
             result["clock_search_stop"] = result.get("clock_search_stop", "no qualified clock found within search budget")
+        elif factor < nominal_factor and choice("clock_search") == "fine":
+            failed = trials[-2]["factor"]                       # the clock before it was over a limit: look between the two, keeping only tested points
+            for _ in range(_FINE_CLOCK_TRIALS):
+                candidate = (factor + failed) / 2
+                trial = run(candidate)
+                sampled = assess(trial, candidate)
+                trials.append(trial_receipt(candidate, sampled))
+                if sampled["status"] == CLOCK_BUDGET_EXHAUSTED or sampled.get("dram_energy_missing"):
+                    trials.pop()                                # not assessed: the point already found stands
+                    break
+                if checks(sampled):
+                    factor, schedule, result = candidate, trial, sampled
+                else:
+                    failed = candidate
     result["clock_search"] = {"tested_factors": [trial["factor"] for trial in trials], "trials": trials,
                               "declared_floor_factor": floor,
                               "maximum_trials": _MAX_CLOCK_TRIALS}

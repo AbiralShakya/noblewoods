@@ -929,6 +929,13 @@ def rack(shape: Dict[str, Any], one: Dict[str, Any], gpus: int, topology: str, s
             "assumptions": notes}
 
 
+def _too_many(topology: str) -> str:
+    """Why ``topology_for`` gave None, with the counts that work."""
+    domain = components()["domains"][topology]
+    room = f"at most {domain['max_gpus']} chips" if topology == "nv4_a100" else f"up to {domain['gpus']} chips, or whole groups of {domain['gpus']}"
+    return f"topology does not hold N: {topology} takes {room}"
+
+
 def topology_for(n: int, topology: str) -> Optional[str]:
     """The topology a point runs on, or None where it does not exist (nv4 beyond 4 GPUs)."""
     if topology == "nv4_a100" and n > components()["domains"]["nv4_a100"]["max_gpus"]:
@@ -949,6 +956,8 @@ def sweep(model: str, chip: str, *, topology: str, strategy: str, algorithm: str
           context: int = 4096, phase: str = "decode", gpus=SWEEP_GPUS, cache: Optional[Path] = None,
           mapper: Optional[str] = None, port_fraction: float = 1.0,
           precision: Optional[Dict[str, str]] = None) -> List[Dict[str, Any]]:
+    if gpus and all(topology_for(n, topology) is None for n in gpus):          # said before the chip is simulated, which takes minutes
+        return [{"gpus": n, "topology": topology, "strategy": strategy, "skipped": _too_many(topology)} for n in gpus]
     one = chip_baseline(model, chip, batch=batch, context=context, phase=phase, cache=cache, mapper=mapper,
                         precision=precision)
     if not one["feasible"]:
@@ -964,7 +973,7 @@ def _sweep_rows(shape, one, gpus, topology, strategy, algorithm, port_fraction) 
     for n in gpus:
         where = topology_for(n, topology)
         if where is None:
-            rows.append({"gpus": n, "topology": topology, "strategy": strategy, "skipped": "topology does not hold N"})
+            rows.append({"gpus": n, "topology": topology, "strategy": strategy, "skipped": _too_many(topology)})
             continue
         try:
             rows.append(rack(shape, one, n, where, strategy, algorithm, port_fraction))

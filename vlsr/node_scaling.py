@@ -1,11 +1,11 @@
-"""Process-node scaling of the characterized 45 nm blocks to 7, 5 and 3 nm (predictive).
+"""Process-node scaling of the characterized 45 nm blocks to 16, 7, 5 and 3 nm (predictive).
 
 Inputs: data/process_nodes/node_table.yaml (every cell sourced, or marked not published). Rules (docs/predictions/
 process_nodes.md section 1):
 
 * logic dynamic energy (pJ per MAC / op, idle pJ per cycle, powered idle W): C·V², C ∝ sqrt(CPP·P1);
-* logic area: 45 -> 7 nm by cell-site area CPP·H; 7 -> 5 -> 3 nm by the foundry's published logic-density gains;
-* leakage: 45 -> 7 nm by the simulated inverter leakage ratio; 5 and 3 nm held at 7 nm (not published, labelled);
+* logic area: 45 -> 16 and 45 -> 7 nm by cell-site area CPP·H; 7 -> 5 -> 3 nm by the foundry's published logic-density gains;
+* leakage: 45 -> 7 nm by the simulated inverter leakage ratio; 16, 5 and 3 nm held at 7 nm (not published, labelled);
 * SRAM macro area: as logic 45 -> 7 nm, then by the published HD bit-cell ratio; SRAM access energy
   sqrt(area ratio)·V²; SRAM leakage per bit as logic;
 * on-die wire energy per bit: (c per mm)·V²; bond energy V²; HBM interface lanes unchanged;
@@ -33,7 +33,7 @@ import yaml
 
 from vlsr._resources import resource_path
 
-NODES = (45, 7, 5, 3)
+NODES = (45, 16, 7, 5, 3)           # 16: for machines of parts (vlsr.ideas.machine); chip specs accept the others (vlsr.chipspec.NODE_NM)
 # One 64-bit read of an 8 KB SRAM, pJ: N. P. Jouppi et al., Ten Lessons From Three Generations Shaped Google's TPUv4i, ISCA 2021, Table 2, doi
 # 10.1109/ISCA52012.2021.00010. Our macros are 4 KiB. Larger ones gain more in the same table (32 KB: 20 to 8.5; 1 MB: 100 to 14), mostly in wire.
 GOOGLE_SRAM_PJ = {45: 10.0, 7: 7.5}
@@ -77,7 +77,9 @@ def _rule(node: int, pick: str = "central") -> Dict[str, float]:
     c_ratio = sqrt(x["cpp"] * x["m1"] / (base["cpp"] * base["m1"]))
     v2 = (x["vdd"] / base["vdd"]) ** 2
     area7 = s7["cpp"] * s7["h"] / (base["cpp"] * base["h"])
-    if node == 7:
+    if node == 16:
+        logic_area = x["cpp"] * x["h"] / (base["cpp"] * base["h"])
+    elif node == 7:
         logic_area = area7
     elif node == 5:
         logic_area = area7 / x["density_gain"]

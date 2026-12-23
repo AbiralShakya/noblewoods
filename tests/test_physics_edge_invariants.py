@@ -417,6 +417,6 @@ def test_every_node_costs_less_than_45_nm():
     nodes = {node: node_scaling.scaling(node) for node in node_scaling.NODES}
     for name in node_scaling.CATEGORIES:
         assert nodes[45].f(name) == 1
-        assert all(math.isfinite(nodes[node].f(name)) and 0 < nodes[node].f(name) < 1 for node in (7, 5, 3))
+        assert all(math.isfinite(nodes[node].f(name)) and 0 < nodes[node].f(name) < 1 for node in (16, 7, 5, 3))
     assert nodes[3].f("logic_energy") < nodes[5].f("logic_energy")
-    assert nodes[3].f("logic_area") < nodes[5].f("logic_area") < nodes[7].f("logic_area")
+    assert nodes[3].f("logic_area") < nodes[5].f("logic_area") < nodes[7].f("logic_area") < nodes[16].f("logic_area")

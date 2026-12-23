@@ -164,6 +164,7 @@ def _rebased(data: Dict[str, Any], folder: Any) -> Dict[str, Any]:
 from vlsr.ideas.verbs import each, fuse, touch        # noqa: E402
 from vlsr.ideas.memory import bypass, chosen, dataflow, place, split        # noqa: E402
 from vlsr.ideas.machine import add, machine, parts_table, remove, resize    # noqa: E402
+from vlsr.ideas.single import operation, price        # noqa: E402
 
 __all__ = ["Idea", "Comparison", "Side", "applied", "compare", "each", "fuse", "touch", "machine", "resize", "add", "remove", "parts_table",
-           "place", "bypass", "dataflow", "split", "chosen"]
+           "place", "bypass", "dataflow", "split", "chosen", "operation", "price"]
