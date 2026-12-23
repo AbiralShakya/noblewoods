@@ -901,6 +901,12 @@ def _level(tier, dies, used, timing=None, host_clock_ghz=None, wafer_grid=None, 
                 raise ValueError(f"accuracy.sram_bitline: hardware.tiers.{tier['name']} has a macro characterized on its own; the option corrects the macros of the OpenRAM table")
             sram_bitline.weigh(m, bitline)
             macro_ghz = sram_bitline.macro_ghz(bitline, sram_ghz)
+        if held := accuracy_choice("sram_leakage"):
+            from vlsr import node_scaling
+            from vlsr.sram_cell import hold_less
+            if hot_sram or node_scaling.active() or accuracy_choice("sram_cell"):
+                raise ValueError(f"accuracy.sram_leakage: hardware.tiers.{tier['name']}: the option is for the macros of the OpenRAM table at 45 nm with the cell as built (no accuracy.sram_cell)")
+            macro_ghz = hold_less(m, held, macro_ghz, bitline)
         _sram_clock(m, sram_ghz, host_clock_ghz, macro_ghz)
         if cell := accuracy_choice("sram_cell"):
             from vlsr.sram_cell import widen

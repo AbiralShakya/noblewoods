@@ -43,6 +43,13 @@ def added_pj(choice, write=False):
     return (now + wires - was) * 1e-3
 
 
+def pull_ns(cell_ua, choice=None):
+    """How long a cell that pulls ``cell_ua`` takes to move its bit line as far as the read needs: half the supply, or 0.2 V where the word line closes there."""
+    swing = SENSED_V if choice == "sensed" else VOLTS / 2
+    charge_fc = NETLIST_FF * swing if choice is None else (NETLIST_FF + METAL_FF) * swing + CELLS * drain_fc(swing)
+    return charge_fc / cell_ua
+
+
 def macro_ghz(choice, own_ghz):
     return 1 / (1 / own_ghz + SLOWER_NS) if choice == "drawn" else own_ghz
 

@@ -5,7 +5,7 @@ import pytest
 
 import test_engine_fixes as fixes
 from vlsr import dram_published_energy as dram
-from vlsr import hbm_phy, node_scaling, sram_bitline
+from vlsr import hbm_phy, node_scaling, sram_bitline, sram_cell
 from vlsr.accuracy import scope
 from vlsr.ideas.characterize import Corner, Mismatch
 from vlsr.ideas.circuits import Part, as_is
@@ -51,6 +51,30 @@ def test_bitline_option_moves_the_macros_and_nothing_else():
         assert (drawn.area_mm2, drawn.leakage_w) == (plain.area_mm2, plain.leakage_w)
         assert drawn.bandwidth_bytes_per_s == pytest.approx(plain.bandwidth_bytes_per_s * 2.0 / 2.5)          # 0.5 ns more a cycle of 2
         assert sensed.bandwidth_bytes_per_s == plain.bandwidth_bytes_per_s
+
+
+def test_leakage_option_by_hand():
+    """131 x 257 cells in a macro of 32,768 bits, each 8.125 nW and then 0.3226; the periphery stays."""
+    for name in ("sram", "local"):
+        plain, high, low = level(name), level(name, sram_leakage="high_threshold"), level(name, sram_leakage="low_power_40nm")
+        bits = plain.leakage_w / 11034.2e-12
+        assert plain.leakage_w - high.leakage_w == pytest.approx(bits * 131 * 257 / 32768 * (8.125 - 0.3226) * 1e-9, rel=1e-5)
+        assert low.leakage_w == pytest.approx(bits * 86e-6 / 262144, rel=1e-5)
+        assert high.energy_pj_per_bit == low.energy_pj_per_bit == plain.energy_pj_per_bit
+        # 13.79 fF through half a volt at 46.88 and at 88.56 uA, on a cycle of 2 ns
+        assert plain.bandwidth_bytes_per_s / high.bandwidth_bytes_per_s == pytest.approx((2 + 6.895 / 46.88 - 6.895 / 88.56) / 2)
+        assert low.bandwidth_bytes_per_s == pytest.approx(plain.bandwidth_bytes_per_s * 0.454 / 0.5)
+        # a line written at -0.1 V: a tenth of its charge again, and a ninth in the capacitor that pushes it
+        assert high.write_energy_pj_per_bit - plain.write_energy_pj_per_bit == pytest.approx(13.79e-3 * (0.1 + 1 / 9))
+    with pytest.raises(ValueError, match="no accuracy.sram_cell"):
+        level("sram", sram_leakage="high_threshold", sram_cell="wide")
+    with pytest.raises(ValueError, match="at 45 nm"), node_scaling.use(7):
+        level("sram", sram_leakage="low_power_40nm")
+
+
+def test_a_bit_line_with_its_loads_takes_as_long_as_ngspice_said():
+    """0.21 ns more than the netlist's own line, to half the supply (SLOWER_NS)."""
+    assert sram_bitline.pull_ns(sram_cell.READ_UA["as built"], "drawn") - sram_bitline.pull_ns(sram_cell.READ_UA["as built"]) == pytest.approx(0.21, abs=0.02)
 
 
 def test_silicon_table():
