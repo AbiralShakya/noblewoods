@@ -107,13 +107,15 @@ $$
 
 Including the driving transistors' own self-capacitance—the internal gate and drain junction capacitance that must charge and discharge alongside the wire—brings the hand estimate to $0.40\text{ pJ/bit}$, and simulating the extracted wire in ngspice yields $0.44\text{ pJ/bit}$.<d-footnote>The $10\%$ gap between the hand estimate and ngspice comes from short-circuit current, which flows briefly from $V_{DD}$ to ground while an input transition crosses the switching threshold and both transistors conduct. Clocking the bus at twice the array rate with coupled repeaters raises the simulated cost to $0.48\text{ pJ/bit}$.</d-footnote> Wire energy grows linearly with length $L$.
 
-Delay grows much faster. Charge injected at $x = 0$ must fill the near capacitance before pushing through the series resistance to reach downstream segments. Along a distributed RC line, voltage obeys the one-dimensional diffusion equation,
+Delay grows much faster. Slice a wire of length $L$ into small segments of length $dx$, each with resistance $r\,dx$ and capacitance $c\,dx$. Charge reaching a segment at distance $x$ from the driver must flow through all of the upstream resistance $r x$ along the way. The standard VLSI estimate—the **Elmore delay**—weights each segment's capacitance $c\,dx$ by the upstream resistance $r x$ that must charge it:
 
-$$\frac{\partial V}{\partial t} = \frac{1}{rc}\,\frac{\partial^2 V}{\partial x^2},$$
+$$\tau_{\text{Elmore}} = \int_0^L (r x)(c\,dx) = \frac{1}{2}\, r c L^2.$$
 
-with boundary conditions $V(0, t) = V_{DD}$ and $\left.\partial V/\partial x\right\vert_{x=L} = 0$. Doubling $L$ doubles both the charge required and the resistance it flows through, so delay grows as $L^2$. Solving the Fourier series for the time when the far end reaches $\frac{1}{2} V_{DD}$ gives
+Because doubling $L$ doubles both the charge to move and the resistance it flows through, wire delay grows quadratically as $L^2$. Taking the $50\%$ voltage crossing at the far end gives
 
-$$t_{\text{wire}} \approx 0.38\, r c L^2 = 11.2\ \tfrac{\text{ps}}{\text{mm}^2} \cdot L^2.$$
+$$t_{\text{wire}} \approx 0.38\, r c L^2 = 11.2\ \tfrac{\text{ps}}{\text{mm}^2} \cdot L^2,$$
+
+which closely tracks $\ln(2)\,\tau_{\text{Elmore}} \approx 0.35\, r c L^2$ (the $0.38$ factor comes from the exact distributed-RC step response; VLSR uses closed-form Elmore delay verified against ngspice).
 
 At $L = 7.25\text{ mm}$, bare wire delay is $588\text{ ps}$. Our bus runs at twice the array clock, which gives a typical cycle of $1{,}569\text{ ps}$. Flip-flop setup and clock-to-$Q$ take $282\text{ ps}$, and slow-corner silicon stretches delays by $1.92\times$, leaving a typical-corner wire budget of
 
@@ -139,7 +141,7 @@ Optimal spacing $\ell^\star$ depends only on the wire layer and repeater delay, 
 
 <figure class="fig" data-fig="rc-diffusion">
   <div class="fig-stage"></div>
-  <figcaption>Exact Fourier solution of the RC diffusion equation on our M8 wire. Add repeaters to reduce the $L^2$ delay, then switch neighbors from quiet ($M=1$) to opposite-switching ($M=2$) to see coupling capacitance exceed the timing budget.</figcaption>
+  <figcaption>Step response of the distributed RC wire on M8. Add repeaters to reduce the $L^2$ delay, then switch neighbors from quiet ($M=1$) to opposite-switching ($M=2$) to see coupling capacitance exceed the timing budget.</figcaption>
 </figure>
 
 Placing size-4 repeaters every $2\text{ mm}$ closes timing at $544\text{ ps}$ typical with quiet neighbors in ngspice, but turning on opposite-switching neighbors ($M=2$) at the slow corner pushes delay to $1{,}465\text{–}1{,}581\text{ ps}$ against the $1{,}287\text{ ps}$ slow-corner window. Upsizing to size-6 repeaters brings slow-corner delay down to $1{,}093\text{–}1{,}178\text{ ps}$ while adding $4.6\%$ to bus energy ($0.2\text{ mJ/token}$ at $16$ users).
