@@ -238,12 +238,13 @@ def test_an_infeasible_design_says_which_limit_it_hit(text, category, says):
     assert len(answer["infeasible_reason"]) <= 200 and answer["infeasibility_reasons"]
 
 
-def test_a_preset_without_the_needed_figure_is_unavailable_not_infeasible():
+def test_a_preset_without_the_needed_figure_answers_with_a_range():
+    """An unpublished rate used to make the answer unavailable. It is priced at the slow end now, and the answer names it."""
     text = edited(B200, hardware__extends="google_tpu_v5e")
-    for tool in ("vlsr_design", "vlsr_roofline"):
-        answer = checked(getattr(mcp_server, tool)(text))
-        assert answer["ok"] is True and answer["feasible"] is None and answer["status"] == "unavailable"
-        assert "random_access_efficiency" in answer["reason"]
+    answer = checked(mcp_server.vlsr_design(text))
+    assert answer["ok"] is True and answer["feasible"] is True and answer["tokens_per_s"] > 0
+    assert any("random_access_efficiency is not published: priced at" in line for line in answer["warnings"])
+    assert checked(mcp_server.vlsr_roofline(text))["ok"] is True
 
 
 # ---- paths and optional tools ----

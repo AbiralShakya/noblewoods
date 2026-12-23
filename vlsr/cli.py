@@ -4033,6 +4033,19 @@ def _refuse_chip_spec(config: str) -> None:
                          f"roofline MODEL {config}")
 
 
+def _print_answer_first(result: Mapping[str, Any]) -> None:
+    """The answer on the first line. The assumptions that follow can take a thousand."""
+    found = result["results"]
+    if found.get("feasible") is not True or found.get("tokens_per_s") is None:
+        return
+    parts = [f"{_format_quantity(found['tokens_per_s'])} tokens/s"]
+    if found.get("tokens_per_j"):
+        parts.append(f"{1 / found['tokens_per_j']:.3g} J/token")
+    if found.get("power_w"):
+        parts.append(f"{found['power_w']:.4g} W a chip")
+    print("Answer: " + " | ".join(parts) + ". Every assumption and the full report follow; `vlsr roofline MODEL CHIP` prints one screen.")
+
+
 def _cmd_design(a: argparse.Namespace, reply: Optional[_Reply] = None) -> int:
     from vlsr.design import _rate_paths, evaluate_config, inspect_config, reference_catalog, system_paths
     from vlsr.process_nodes import ProcessCapabilityError
@@ -4152,6 +4165,7 @@ def _cmd_design(a: argparse.Namespace, reply: Optional[_Reply] = None) -> int:
     elif result["kind"] == "serving_graph":
         _print_serving_result(result, detail=a.detail)
     else:
+        _print_answer_first(result)
         _print_design_result(result)
     if "marginal_value" in result:
         from vlsr.marginal_console import format_marginal

@@ -54,16 +54,16 @@ Decode does not care. **Prefill does: up to a factor of two rests on a scratchpa
 
 | Flag | Evidence | Size |
 |---|---|---|
-| **WSE-3, one user.** The wafer has no travel time | Llama 3.1 8B in 16 bits: 394,010 tokens/s simulated, [1,800 published](https://www.cerebras.ai/press-release/cerebras-launches-the-worlds-fastest-ai-inference). A layer takes 0.08 us; at one core a cycle, one crossing of the wafer is about 1 us | 219 times too fast |
+| **WSE-3, one user.** The wafer has no travel time. The report and the workbench now say so | Llama 3.1 8B in 16 bits: 394,010 tokens/s simulated, [1,800 published](https://www.cerebras.ai/press-release/cerebras-launches-the-worlds-fastest-ai-inference). A layer takes 0.08 us; at one core a cycle, one crossing of the wafer is about 1 us | 219 times too fast |
 | **WSE-3, prompts.** Attention scores are stored whole | Llama 3.1 8B, 16 prompts of 4,096: 4,447 tokens/s in prefill against 669,860 in decode. 34 GB of scores go to the external memory. The preset allows no fused attention | prefill 151 times slower than decode |
 | **Fused kernels last the sum of their parts** | `fusion.overlap: true` ends the kernel after its last byte *plus* all its compute. `tiled`, which overlaps them, is set only on the B200. H100 decode attention: 848 us = HBM 388 + vector 304 + tensor 156 | Llama 3.1 8B on H100 at 0.65 to 0.74 times NVIDIA's published rate |
 | **Default sampler on GPUs** | A100, Llama 3.1 8B, 16 users: 176 tokens/s, and 1,707 with `gumbel_max`. 5,035 of 5,486 kernels sample | 9.7 times too slow |
 | **Training memory** | SmolLM2 135M, 16 sequences of 4,096: "needs 289 GB". Refused on MI300X: Llama 3.1 8B, 4 x 8,192, which [AMD publishes](https://www.amd.com/en/developer/resources/rocm-hub/ai-cloud-development/performance-results.html) at 9,134 tokens/s a GPU | runs that exist are refused |
-| **DeepSeek-V4.1-Flash weight** | 495.2 GB against the checkpoint's 501.4. The lookup tables' scales, one byte for 32 values, are missing: 6.14 GB | 1.2% too light |
+| ~~DeepSeek-V4.1-Flash weight~~, fixed the same day | 495.2 GB against the checkpoint's 501.4. The lookup tables' scales, one byte for 32 values, are missing: 6.14 GB | 1.2% too light |
 | **Weights narrowed role by role** | `weights=int4` with BF16 products, B200, decode: 1.94 times as long as BF16 on Llama 70B. A separate pass widens the weights. The named format `int4-awq` widens in the kernel | up to 1.9 times too slow |
 | **Causal attention on Gaudi 3 rereads everything** | Llama 3.1 8B prefill: 17,430 tokens/s, against 90,971 on the H100. Attention reads 139 bytes of SRAM a score. A causal prompt is handed over as 4,096 products of one row each, and the output-stationary array then shares nothing between rows | about 5 times too slow |
 | **`vlsr run` and `vlsr.run` disagree on the H100** | SmolLM2 135M, 2 users, BF16: 465 against 6,313 tokens/s. One charges kernel launches, the other does not | 14 times on a small model, 6% on Qwen3 8B |
-| **Qwen4 35B on H100 in FP8** | Refused: "depends on a later op". The input quantizer sits between a gate and the product it is fused with. Passed on with the cause | refused |
+| ~~Qwen4 35B on H100 in FP8~~, the circular dependency is fixed | Refused: "depends on a later op". The input quantizer sits between a gate and the product it is fused with. Passed on with the cause | refused |
 | **Qwen4 35B on WSE-3, TPU v5p, Trainium2 and Gaudi 3** | Refused for a missing integer-compare rate, for the hash of a table lookup | refused |
 | **The mapper changes the answer** | `nw45_vlsr`, Qwen3 0.6B, 16 users: 3,437 tokens/s with AccelForge installed, 2,263 without. A warning says so | 1.5 times |
 

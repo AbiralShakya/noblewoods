@@ -1,4 +1,4 @@
-# nw45_vlsr2: the best chip we found on the same 840 mm2 die, with the same corrections as nw45_vlsr_realistic and two more.
+# nw45_vlsr2: the fastest of the designs we tried on the same 840 mm2 die (a few dozen, by hand), with the same corrections as nw45_vlsr_realistic and two more.
 # Five 128x64 arrays in place of eight 64x64, 16 rows loaded a clock, 60 vector banks in place of 64, and 2 MiB of shared SRAM in place of 16.
 # The local SRAM is wired in five regions, one an array. Two more corrections: a partial sum waits until it can be read back (sum_readback), with up to 8
 # separate sums for each output block to fill the wait, 14 KB an array, and the HBM's refresh is ridden out by a 512 KiB buffer. 823 mm2 of 840 used.

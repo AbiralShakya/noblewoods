@@ -19,7 +19,7 @@ def test_module_power_envelope():
     assert hw.thermal.max_w_per_mm2 is None
 
 
-def test_partial_decode_discloses_unchecked_module_cap(tmp_path, capsys):
+def test_decode_checks_the_module_cap_and_names_the_rate_nobody_publishes(tmp_path, capsys):
     example = Path(__file__).resolve().parents[1] / "examples/design/hbm_decode.yaml"
     data = yaml.safe_load(example.read_text())
     data["hardware"] = "nvidia_h100_sxm"
@@ -31,19 +31,10 @@ def test_partial_decode_discloses_unchecked_module_cap(tmp_path, capsys):
     assert main(["design", str(config), "--offline", "--json-out", str(output)]) == 0
 
     report = json.loads(output.read_text())
-    assert report["kind"] == "partial"
-    assert report["results"]["power_w"] is None
-    assert report["results"]["feasible"] is None
-    cap = report["constraints"]["board_power_constraint"]
-    assert cap["status"] == "unchecked"
-    assert cap["field"] == "package.power_limit_w"
-    assert cap["limit_w_per_rank"] == 700
-    # The measured module idle covers the PHY and HBM standby, so neither is missing.
-    assert "links.hbm_phy.leakage_w_per_lane" not in cap["missing"]
-    assert "memory.hbm.leakage_w" not in cap["missing"]
-    disclosures = report["hardware"]["unpublished_inputs"]
-    assert report["results"]["unpublished_inputs"] == disclosures
-    assert all(disclosures[path]["status"] == "unavailable" for path in cap["missing"])
+    results = report["results"]
+    # The H100's lookup rate for this row size is unpublished. The step used to stop there; it is now priced at the slow end and says so (vlsr/lookup_bound.py).
+    (bounded,) = results["bounded_inputs"]["inputs"]
+    assert bounded["path"] == "memory.hbm.indexed_consumer_intake" and bounded["value"] == bounded["low"] < bounded["high"]
+    assert report["kind"] == "inference" and results["feasible"] is True and 0 < results["power_w"] < 700
     console = capsys.readouterr().out
-    missing = ", ".join(cap["missing"])
-    assert f"Clock limits      package.power_limit_w (700 W/chip) unchecked. Missing: {missing}" in console
+    assert "Board power limit package.power_limit_w (700 W/chip) evaluated" in console and "is not published: priced at" in console

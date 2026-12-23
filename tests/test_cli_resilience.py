@@ -265,9 +265,10 @@ def test_run_json_writes_only_where_it_is_told(ask, tmp_path, empty_directory, c
     assert not list(empty_directory.iterdir())
     out = tmp_path / "out.json"
     assert ask(*args, *stated, "--json-out", str(out))[1]["results"] == json.loads(out.read_text())["results"]
-    # An input the preset does not publish is not a physical limit.
+    # An input the preset does not publish is priced at the slow end of its range, and the answer names it.
     code, answer = ask(*(str(indexed) if arg == str(table) else arg for arg in args))
-    assert (code, answer["status"]) == (2, "error") and "indexed_consumer_intake" in answer["refusal_reason"]
+    assert (code, answer["status"]) == (0, "ok")
+    assert any("indexed_consumer_intake is not published: priced at" in line for line in answer["results"][0]["report"]["warnings"])
     # Without --json the default file is written as before.
     assert main([*args, *stated]) == 0 and "wrote results/run_" in capsys.readouterr().out
     assert len(list(empty_directory.glob("results/run_*.json"))) == 1
