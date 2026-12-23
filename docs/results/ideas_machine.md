@@ -49,7 +49,7 @@ The engine's own plan for a product on `nw45_vlsr_realistic`, given back as a ne
 | MLP1 | 11.0 | 9.7 | 15.8 / 24.0 / 60.2 | 15.6 / 19.7 / 64.9 |
 | LSTM0 | 4.3 | 3.7 | 5.1 / 20.3 / 74.6 | 10.0 / 19.2 / 70.8 |
 | LSTM1 | 6.3 | **2.8** | 7.8 / 20.7 / 71.5 | 11.7 / 19.1 / 69.2 |
-| CNN0 | 84.4 | 86.0 | compute bound | compute bound |
+| CNN0 | 84.8 | 86.0 | compute bound | compute bound |
 
 TOPS leaves out the 10 to 32% of cycles the paper calls non-matrix. LSTM1 is 2.2 times too fast: 40% of its matrix unit holds no weight in the paper, and equal squares leave 13% empty. CNN1 was not tried, because its answer is in shapes the paper does not give.
 

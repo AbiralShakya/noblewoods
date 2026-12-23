@@ -429,6 +429,8 @@ class NestMapper:
         rows = {m.name for m in hw.memory}
         accesses: Dict[str, Dict[str, LevelTraffic]] = {}
         notes, extra, missing, loads = [], 0.0, [], 0.0
+        if op.kind == "matmul" and op.compute_fmt in ("int8", "int4") and op.compute_fmt not in unit.accumulator_fmt:
+            notes.append(f"{unit.name} states no accumulator_fmt for {op.compute_fmt}: a partial sum is counted at the size of the finished value")
         for where, per in found.traffic.items():
             for role, t in per.items():
                 if not (t.read_bytes or t.write_bytes):

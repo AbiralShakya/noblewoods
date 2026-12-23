@@ -1107,10 +1107,9 @@ def price_at_temperature(hw, options, price, *, temperature_unavailable=False):
         def kept(reason):
             return None, point, f"{reason}: rejected trials priced at the selected point's temperatures"
 
-        for receipt in search["trials"]:
+        # Fastest first. A fine search also tested slower clocks that passed; they are not candidates.
+        for receipt in sorted((r for r in search["trials"] if r["factor"] > selected), key=lambda r: -r["factor"]):
             clock = receipt["factor"]
-            if clock == selected:
-                break
             if receipt.get("spatial_energy_out_of_range"):
                 receipts[clock] = {**receipt, "temperature_status": "outside characterized range"}
                 continue
