@@ -43,6 +43,9 @@ def _sram_curve(path_str, reference_c):
         return points, data["source"]
     curves = [tuple(sorted((float(t), float(w)) for t, w in sample["leakage_w_by_temp_c"].items()))
               for sample in samples.values()]
+    # Leakage rises with temperature. Two of the five sampled macros (0.9 V, and the slow corner) draw 10 and 13 mW, 120 to 150 times the typical one, and less as they warm: current
+    # through cells or gates that stand halfway, not leakage. They made SRAM leak 1.17 times as much at 25 C as at 50 C, where the other three give 0.76 to 0.81.
+    curves = [curve for curve in curves if all(low <= high for (_, low), (_, high) in zip(curve, curve[1:]))]
     # The stage ledger supplies its own absolute SRAM watts at its reference.
     # Transferring the sampled macro envelope supplies only a temperature ratio.
     return normalized_upper_curve(curves, reference_c), data["source"]

@@ -19,7 +19,7 @@ from typing import Any, Dict, Mapping, Optional
 
 # Results stored as version 6 before the merge into vlsr were made with a different attention-softmax multiply count (one
 # per output element; here one per probability), so they are close to, not identical to, what this engine returns.
-ENGINE_BEHAVIOUR = 9
+ENGINE_BEHAVIOUR = 10
 HISTORY = {
     1: "everything before Dec 20 2026 15:00 EST: fp32 matmuls on arrays without fp32 widened and split every operand "
        "(now fp32_matmul_lowering=legacy_resplit); the GDN q/k l2norm a separate pass (now gdn_qk_l2norm=separate_pass)",
@@ -40,6 +40,9 @@ HISTORY = {
        "accuracy.hbm_data: zeros gives the old transfer. nw45_vlsr_realistic, Qwen3-8B decode, 16 users: 232.1 -> 237.1 mJ a token at 263.0 tokens/s",
     9: "Dec 23 2026: a die over its power or junction limit runs at the fastest clock that meets it, to 1/128, and no longer at the next halving "
        "(now accuracy.clock_search=halving). A die within its limits, and a board whose limit is stated in its preset, are unchanged",
+    10: "Dec 23 2026: energy of our own chips below 50 C. SRAM leakage at 25 C is 0.81 of what it is at 50 C and not 1.17: two of the five sampled macros carried a "
+        "current that falls with temperature and is not leakage. nw45_vlsr_realistic at 25 C draws 0.60 W less: Qwen3-8B decode, 16 users, 243.5 -> 241.2 mJ a token. "
+        "Also the compute energy of H100 (-0.3%), B200 and the B300 files that borrow from it (-0.5%), split again from the power limit after the change of 8",
 }
 # BuildOptions fields that select a lowering; their defaults are read from BuildOptions itself.
 LOWERING_FIELDS = ("fp32_matmul_lowering", "gdn_qk_l2norm")
