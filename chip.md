@@ -225,7 +225,7 @@ A height below $128$ rows therefore wastes time on dense layers, and no height h
 | 128 × 64 | **121** | **349** | **444** |
 | 256 × 128 | 64 | 235 | 330 |
 
-*Tokens per second, Qwen4-35B-A3B.* As predicted, $128$ rows win, and the shapes with $64$ columns differ least for one user, where loading decides.<d-footnote>The two taller arrays load 16 rows per cycle, which refills them in 8 and 16 cycles. No array of 128 rows has been laid out, so a difference of a few percent should not be trusted.</d-footnote> The largest array loses for a reason that the formula leaves out. Few matrices are a multiple of $256$ by $128$, and the cells at the edges have nothing to do.
+*Tokens per second, Qwen4-35B-A3B.* As predicted, $128$ rows win, and the shapes with $64$ columns differ least for one user, where loading decides.<d-footnote>The two taller arrays load 16 rows per cycle, which refills them in 8 and 16 cycles. No array of 128 rows has been laid out. We did write both arrays in Verilog, with everything that feeds them, and counted cycles. The simulator is 3 to 7% too fast for both, and the comparison between them holds.</d-footnote> The largest array loses for a reason that the formula leaves out. Few matrices are a multiple of $256$ by $128$, and the cells at the edges have nothing to do.
 
 ### Overlapping blocks
 
