@@ -102,9 +102,9 @@ def test_random_data_are_the_default_and_zeros_an_option():
 @pytest.mark.parametrize("name, fill, rows", [("nvidia_h100_sxm", 0.0, True), ("nvidia_b200", 1.59, True), ("amd_mi300x", 0.0, False)])
 def test_published_chips_carry_the_same_parts(name, fill, rows):
     """The pins of a read are in these files: their PHY link is the host's end. MI300X has the row of a streamed page in the energy of a bit."""
-    from vlsr.presets import preset_path
+    from vlsr.presets import resolve_hardware_path
     from vlsr.spec import load_yaml
-    hw = load_yaml(preset_path(name))
+    hw = load_yaml(resolve_hardware_path(name))
     part = hw["meta"]["hbm_random_data"]
     m = next(m for m in hw["memory"] if m["name"] == part["memory"])
     static, p = {w: hbm.parts()[f"{w}, static"] for w in ("read", "write")}, hbm.parts()
@@ -120,10 +120,10 @@ def test_published_chips_carry_the_same_parts(name, fill, rows):
 
 
 def test_a_measured_hbm_energy_has_no_zeros_to_take():
-    from vlsr.presets import preset_path
+    from vlsr.presets import resolve_hardware_path
     from vlsr.spec import load_yaml
     with pytest.raises(ValueError, match="measured or published as a whole"):
-        dram.on_a_published_chip(load_yaml(preset_path("nvidia_a100_sxm4_80gb")), "zeros")
+        dram.on_a_published_chip(load_yaml(resolve_hardware_path("nvidia_a100_sxm4_80gb")), "zeros")
 
 
 # ---- a machine ----

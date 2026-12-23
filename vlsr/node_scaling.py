@@ -366,7 +366,7 @@ def scaling(node: int) -> NodeScaling:
 @lru_cache(maxsize=None)
 def chained(node: int) -> NodeScaling:
     """5 and 3 nm reached from the routed 7 nm blocks: each measured 45 to 7 nm ratio times the rule's own step from 7 on. ``scaling`` applies the rule from 45 nm all the way, and so gives a
-    5 nm SRAM 1.6 times the area of the 7 nm one and a fortieth of its leakage. 7 nm itself is ``anchored``. Energies at 5 nm stay a little above those at 7: the table's supplies are 0.75 and 0.70 V."""
+    5 nm SRAM 1.6 times the area of the 7 nm one and a tenth of its leakage. 7 nm itself is ``anchored``. Energies at 5 nm stay a little above those at 7: the table's supplies are 0.75 and 0.70 V."""
     seven = anchored()
     if node == 7:
         return seven
