@@ -26,11 +26,11 @@ BLOCKS: Dict[str, tuple] = {
     "mac:bf16": ("one cell of the BF16 mesh with its share of the mesh's clock tree, edge registers and wires", "nangate45", (*_LOGIC, "write_pj")),
     "lane": ("one FP32 vector lane: multiply-add, casts, integer unit, half a divider, registers", "nangate45", _LOGIC),
     "sram": ("one bit of SRAM macro, periphery included; energies are for one bit read or written", "freepdk45_vtg", ("period_ns", "energy_pj", "write_pj", "leakage_w", "area_um2")),
-    "bus": ("one data lane from the HBM controllers to the SRAM banks, registers at both ends included", "freepdk45_vtl", (*_LINK, "pitch_um", "length_mm", "repeated")),
+    "bus": ("one data lane from the HBM controllers to the SRAM banks, registers at both ends included", "freepdk45_vtl", (*_LINK, "bits_a_clock", "pitch_um", "length_mm", "repeated")),
     "hbm_phy": ("one data lane of the HBM interface on the compute die: serializer, clock, driver, wire, receiver", "any", _LINK),
     "bond": ("one data lane through the bond between a compute die and the die it is stacked on: driver, pad and bond, receiver", "any", (*_LINK, "pitch_um")),
 }
-QUANTITIES = ("period_ns", "energy_pj", "write_pj", "idle_pj", "leakage_w", "area_um2", "registers", "fixed_pj", "toggle_pj", "coupling_pj", "activity", "gbps", "latency_ns", "pitch_um",
+QUANTITIES = ("period_ns", "energy_pj", "write_pj", "idle_pj", "leakage_w", "area_um2", "registers", "fixed_pj", "toggle_pj", "coupling_pj", "activity", "gbps", "bits_a_clock", "latency_ns", "pitch_um",
               "length_mm", "repeated")
 _ABOUT = ("name", "node", "library", "source", "assumes", "error", "volts", "celsius")
 CORNERS = ("typical", "slow")
@@ -101,9 +101,9 @@ def _check_part(block, part):
             if block != "lane":
                 raise PartError(f"circuits: {where}.energy_pj: one number; only the lane has operations")
             row[key] = {op: _number(v, f"{where}.energy_pj.{op}") for op, v in value.items()}
-        elif key == "registers":
-            if type(value) is not int or not 0 <= value <= 64:
-                raise PartError(f"circuits: {where}.registers: a whole number of pipeline registers inside the block")
+        elif key in ("registers", "bits_a_clock"):
+            if type(value) is not int or not (key == "bits_a_clock") <= value <= 64:
+                raise PartError(f"circuits: {where}.{key}: a whole number, " + ("of pipeline registers inside the block" if key == "registers" else "at least 1, of bits a lane carries in a clock of the arrays"))
         elif key == "repeated":
             if type(value) is not bool:
                 raise PartError(f"circuits: {where}.repeated: true or false")
@@ -160,8 +160,11 @@ class State:
     def bus_limit_ns(self, scale=1.0):
         """Shortest array clock the installed controller-to-bank bus allows, route ``scale`` times as long. It was sized for the slow corner, whatever the arrays are clocked at."""
         ratio, coupled = self.bus
-        # One bit a clock: sized for the clock it is given. A part: its own rate sets the bits a clock. Another node: the study is of 45 nm wires, and no other has been made.
-        if ratio == 1 or "gbps" in self.parts.get("bus", {}) or node_nm() != 45:
+        part = self.parts.get("bus", {})
+        if "bits_a_clock" in part and "gbps" in part:
+            return part["bits_a_clock"] / self.rate("bus", part) * (scale if part.get("repeated") else 1.0)
+        # One bit a clock: sized for the clock it is given. A part that states no bits_a_clock: its rate sets them. Another node: the study is of 45 nm wires, and no other has been made.
+        if ratio == 1 or "gbps" in part or node_nm() != 45:
             return None
         from vlsr.bus_clock import option
         wire = BUS_COUPLED_NS[ratio] if coupled else 1 / option(ratio)["design_clock_ghz"] - BUS_FLOP_NS
@@ -258,7 +261,7 @@ class State:
             raise PartError(f"circuits: bus: {part['name']} was solved at {part['length_mm']:g} mm and the route is {length:.4g} mm. Solve it at that length (links.link), or mark a "
                             "repeated wire as repeated: true")
         most = self.rate("bus", part)
-        per_clock = math.floor(most / clock_ghz + 1e-9)
+        per_clock = part.get("bits_a_clock") or math.floor(most / clock_ghz + 1e-9)        # with bits_a_clock the clock already waits for the lane (bus_limit_ns)
         rate = clock_ghz * per_clock if per_clock else clock_ghz / math.ceil(clock_ghz / most)
         banks = detail["lane_count"] // detail["lanes_per_bank"]
         corridor = round(detail["routing_capacity_bytes_per_s"] / (banks * detail["lane_rate_gbps"] * 1e9 / 8))

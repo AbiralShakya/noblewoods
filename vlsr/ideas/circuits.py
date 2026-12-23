@@ -222,7 +222,7 @@ def carried(part: Part, *, here: Part, there: Part, spread: float = 0.0) -> Part
         raise PartError(f"{part.name} is from {part.library} at {part.node:g} nm; the yardstick there is from {there.library} at {there.node:g} nm")
     values, error = {}, {}
     for key, value in part.values.items():
-        if key in ("registers", "activity", "repeated"):
+        if key in ("registers", "activity", "repeated", "bits_a_clock"):
             values[key] = value
             continue
         if key not in here.values or key not in there.values:
@@ -582,7 +582,7 @@ def _bus_as_it_is(own: Part, record: Mapping[str, Any], energy: float = 1.0) -> 
     """Our bus lane stated as a part, at the rate and pitch it has."""
     row = record["blocks"]["bus"]
     from vlsr.array_corrections import CORNER
-    rate = row["gbps"] * CORNER.get(record["corner"], 1.0)
+    rate, limit = row["gbps"] * CORNER.get(record["corner"], 1.0), record["domain_ns"].get("bus")
     return replace(own, name="our bus lane" + ("" if energy == 1.0 else f", energy x {energy:g}"),
-                   values={"fixed_pj": row["fixed_pj"] * energy, "toggle_pj": row["toggle_pj"] * energy, "coupling_pj": row["coupling_pj"] * energy, "activity": row["activity"], "gbps": {"typical": rate, "slow": row["gbps"]}, "pitch_um": row["pitch_um"], "length_mm": row["length_mm"],
+                   values={"fixed_pj": row["fixed_pj"] * energy, "toggle_pj": row["toggle_pj"] * energy, "coupling_pj": row["coupling_pj"] * energy, "activity": row["activity"], "gbps": {"typical": rate, "slow": 2 / limit if limit else row["gbps"]}, **({"bits_a_clock": 2} if limit else {}), "pitch_um": row["pitch_um"], "length_mm": row["length_mm"],
                            "repeated": True, "area_um2": row["area_um2"], "leakage_w": row["leakage_w"] * (energy or 1e-6), "latency_ns": row["latency_ns"]})

@@ -370,12 +370,12 @@ def _segment_delay(line, driver, receiver, neighbours, far=True):
 
 def link(name: str, line: Line, driver: Mapping[str, Driver], receiver: Mapping[str, Receiver], *, node: float, library: str, source: str, pitch_um: float, activity: float = 0.5,
          wires: int = 1, dfe: int = 0, neighbours: str = "worst", rate: Optional[float] = None, serializing: Tuple[float, float] = (0.0, 0.0), margin: float = 1.0, area_um2: float = 0.0,
-         leakage_w: float = 0.0, flop_ps: float = 0.0, error: Optional[Mapping[str, float]] = None, assumes: Sequence[str] = (), synchronous: bool = False, most: Optional[float] = None):
+         leakage_w: float = 0.0, flop_ps: float = 0.0, error: Optional[Mapping[str, float]] = None, assumes: Sequence[str] = (), synchronous: bool = False, bits_a_clock: Optional[int] = None):
     """A solved link as a Part for ``swap(chip, "bus" | "hbm_phy", ...)``.
 
     ``driver`` and ``receiver`` at ``typical`` and ``slow``. ``pitch_um``: edge or tracks one data lane takes, shields and complement included. ``rate``: price the energy at this rate (default:
-    the slow corner's fastest). ``margin`` divides the fastest rate. ``synchronous``: one bit in flight, so arrival plus ``flop_ps`` must fit in a bit. ``most``: no faster than this,
-    where the serializer or the clock is the limit and not the wire."""
+    the slow corner's fastest). ``margin`` divides the fastest rate. ``synchronous``: one bit in flight, so arrival plus ``flop_ps`` must fit in a bit. ``bits_a_clock``
+    (bus): what the serializer is built for; the arrays' clock then waits for the lane if it has to. Without it the lane carries as many whole bits a clock as its rate allows."""
     from vlsr.ideas.circuits import Part
     fastest_at = {}
     for corner in driver:
@@ -384,11 +384,11 @@ def link(name: str, line: Line, driver: Mapping[str, Driver], receiver: Mapping[
             raise ValueError(f"{name}: at the {corner} corner no rate gives the receiver the {receiver[corner].needs_mv:g} mV it needs")
         if synchronous:
             f = min(f, 1e3 / (solve(line, driver[corner], receiver[corner], f, wires=wires, dfe=dfe, neighbours=neighbours).arrival_ps + flop_ps))
-        fastest_at[corner] = min(f / margin, most or math.inf)
+        fastest_at[corner] = f / margin
     seen = solve(line, driver["typical"], receiver["typical"], rate or min(fastest_at.values()), wires=wires, dfe=dfe, neighbours=neighbours)
     return Part(name=name, node=node, library=library, source=source, assumes=tuple(assumes), error=dict(error or {}),
                 values={"fixed_pj": seen.fixed_pj + serializing[0], "toggle_pj": seen.toggle_pj + serializing[1], "coupling_pj": 2 * seen.parts_pj["line"] * line.coupling, "activity": activity, "gbps": fastest_at, "pitch_um": pitch_um, "length_mm": line.mm,
-                        "area_um2": area_um2, "leakage_w": leakage_w, "latency_ns": seen.arrival_ps / 1e3, "repeated": False})
+                        "area_um2": area_um2, "leakage_w": leakage_w, "latency_ns": seen.arrival_ps / 1e3, "repeated": False, **({"bits_a_clock": bits_a_clock} if bits_a_clock else {})})
 
 
 def wire_on_die(layer: str = "M8", mm: float = 7.25, tech: str = "45nm_freepdk45_vtl", tracks_apart: int = 1) -> Line:

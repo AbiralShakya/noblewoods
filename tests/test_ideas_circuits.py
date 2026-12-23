@@ -272,8 +272,13 @@ def test_a_link_takes_the_tracks_it_needs(spec, have):
     part = c._bus_as_it_is(have["bus"], compiled(spec))
     pairs = compiled(swap(spec, "bus", part.but("pairs", source=WHY, pitch_um=1.6)))["blocks"]["bus"]
     assert pairs["copies"] == bus["copies"] // 2
-    faster = compiled(swap(spec, "bus", part.but("pairs at twice the rate", source=WHY, pitch_um=1.6, gbps={"slow": 2 * bus["gbps"] * 1.001})))["blocks"]["bus"]
+    faster = compiled(swap(spec, "bus", part.but("pairs at twice the rate", source=WHY, pitch_um=1.6, bits_a_clock=4, gbps={"slow": 1.0})))["blocks"]["bus"]
     assert faster["bits_per_clock"] == 4 and faster["bytes_per_s"] == pytest.approx(compiled(swap(spec, "bus", part))["blocks"]["bus"]["bytes_per_s"], rel=1e-9)
+    late = clock(swap(spec, "bus", part.but("a slow lane", source=WHY, gbps={"slow": 0.25})))                  # two bits a clock at 0.25 Gb/s: the arrays wait
+    assert late.set_by == "bus" and late.period_ns == pytest.approx(8.0)
+    rest = {k: v for k, v in part.values.items() if k != "bits_a_clock"}
+    free = compiled(swap(spec, "bus", Part("no bits stated", 45, "freepdk45_vtl", WHY, {**rest, "gbps": {"slow": 0.25}})))      # or the lane carries one bit a clock and the arrays do not wait
+    assert free["blocks"]["bus"]["bits_per_clock"] == 1 and free["clock_set_by"] == "mac:bf16"
     with pytest.raises(PartError, match="was solved at 5 mm"):
         compiled(swap(spec, "bus", part.but("short", source=WHY, length_mm=5.0, repeated=False)))
     with pytest.raises(PartError, match="the memory's pins run at 8"):
@@ -357,7 +362,8 @@ def test_a_deck_becomes_a_part_and_mismatch_is_what_it_should_be():
     part = from_spice("buffer", INVERTERS, corners=corners, node=45, library="freepdk45_vtl", source=WHY, load_ff=4,
                       reads={"period_ns": lambda m: m["d"] * 1e9, "energy_pj": lambda m: -m["q"] * 1.1 * 1e12})
     assert 1.7 < part["period_ns"]["slow"] / part["period_ns"]["typical"] < 2.3
-    assert part["energy_pj"] == pytest.approx((4 + 2.5) * 1.1 ** 2 * 1e-3, rel=0.35)        # one full cycle: load, and the first inverter's
+    d = devices()
+    assert part["energy_pj"] == pytest.approx((4 + 2 * d.own_ff + d.in_ff) * 1.1 ** 2 * 1e-3, rel=0.1)       # one full cycle: the load, both drains and the gate between
     s = spread(INVERTERS, lambda m: m["d"] * 1e12, corners["typical"], samples=80, load_ff=4)
     assert s.sampled == pytest.approx(s.sigma, rel=0.3)
     assert sum(share for _, share in s.by_transistor) == pytest.approx(1)
