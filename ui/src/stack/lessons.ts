@@ -11,6 +11,10 @@ const pct = (x: number) => `${(100 * x).toFixed(x < 0.1 ? 1 : 0)}%`;
 const back = (ctx: Ctx, k: string) => { const r = ctx.run, v = r?.background[k]; return r && typeof v === "number" ? v / r.summary.power_w : null; };
 
 export const LESSONS: Record<string, Lesson> = {
+  architecture: { group: "Model", question: "What is inside this model, and what does each piece ask of the chip?",
+    idea: ["A language model is one block repeated, but not always the same block. Kimi K3.1 Pro uses linear attention in most layers and latent attention in every fourth. Qwen4 mixes a recurrent layer with sparse attention. Each kind leans on a different part of the chip.",
+      "Every layer does two things. The first half lets tokens exchange information, and what it must remember decides how much memory traffic there is. The second half transforms each token by itself, and holds most of the weights. Choose an operation to see which part of the chip it waits for."],
+    tries: [{ ask: "Go backward", set: { back: true }, see: "The arrows turn round. Each product with weights becomes two products, and each needs an input that was kept from the forward pass. That is why training needs so much more memory." }, { ask: "Look at the first layer", set: { layer: 0 }, see: "In some large models the first layers use a plain feed-forward block, and experts start later." }] },
   wire: { group: "Circuits", question: "Why can't a chip send data across itself as fast as it can multiply?",
     idea: ["A wire resists current along its whole length and stores charge along its whole length. Make it twice as long and both double, so the delay goes up four times. Repeaters cut the wire into short pieces, and then the delay only doubles.",
       "Transistors fill an area, but wires have to cross a line. Double the side of a die and it holds four times the multipliers, with room for only twice the wires between them. That is why accelerators run short of bandwidth before they run short of arithmetic."],
@@ -103,10 +107,10 @@ export const LESSONS: Record<string, Lesson> = {
     idea: ["Serialisers and switches draw power by being on. When decoding, each chip's port is busy for well under 1% of the time, so the energy per bit that is really sent is enormous.",
       "The remedy is dull: buy a smaller port. It makes the step slightly longer and saves most of the network's energy. Training is different, because it fills the links."],
     tries: [{ ask: "Give each chip one eighth of the port", set: { port: 0.125 }, see: "Fewer switches, and much less network energy for a slightly longer step." }, { ask: "Halve the assumed switch power", set: { sw: 0.5 }, see: "The conclusion stays. Nobody has published this power, so try the range." }] },
-  model: { group: "Model", question: "What does the model really ask the chip to do?",
+  model: { group: "Whole step", question: "What does the model really ask the chip to do?",
     idea: ["Every layer is a short list of operations: mix information between tokens, then transform each token. Their shapes come from the model's own config file, and each one waits on a different part of the chip."],
     tries: [{ ask: "Compare ways to mix tokens", set: { show: "mixers" }, see: "Attention's cost grows with the context. Recurrent layers stay flat." }, { ask: "Show a training step", set: { show: "train" }, see: "The forward pass fills memory with activations, and the backward pass uses them in reverse order." }] },
-  token: { group: "Model", question: "Why is one token slower than its slowest part?",
+  token: { group: "Whole step", question: "Why is one token slower than its slowest part?",
     idea: ["Add up what each unit must do and none of them needs the whole step. But operations follow one another, and each one waits for its own slowest unit. While the arrays wait for SRAM, the HBM is idle, and that time is gone.",
       "So a chip can have no unit that is fully used and still be going as fast as it can. Making the bottleneck faster moves the wait somewhere else."],
     tries: [{ ask: "Pack each unit's work together", set: { pack: 1 }, see: "This is what a roofline assumes. The gap between the two ends is time lost to waiting." }, { ask: "Make the HBM only 58% efficient", set: { hbm: 0.58 }, see: "Little changes for this model, because it was waiting on SRAM." }] },
