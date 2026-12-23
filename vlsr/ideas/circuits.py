@@ -254,6 +254,17 @@ def by_pitch(part: Part, *, node: float, library: str, gate_nm: float, metal_nm:
                    source=f"{part.source}; {part.node:g} to {node:g} nm by pitch: C x {c:.3f}, V^2 x {v:.3f}")
 
 
+def on_real_data(part: Part, block: str) -> Part:
+    """A multiply-add whose energy was taken with random operands, as it would be with a model's own: by the ratio our routed cell of the same format showed (BF16 +1.5%, INT8 -6.6%)."""
+    from vlsr.backends import openroad
+    fmt = block.removeprefix("mac:")
+    routed = next((b for b in openroad.block_library()["blocks"] if b["format"] == fmt), None)
+    if not block.startswith("mac:") or routed is None:
+        raise PartError(f"{block}: random and real operands were compared for mac:int8 and mac:bf16")
+    ratio = routed["measured"]["real"]["energy_pj_per_mac"] / routed["measured"]["random"]["energy_pj_per_mac"]
+    return replace(part, values={**part.values, "energy_pj": part["energy_pj"] * ratio}, source=f"{part.source}; random to real operands x {ratio:.3f}, as our routed {fmt} cell")
+
+
 def as_is(part: Part, block: str, why: str, *, node: float = 45) -> Part:
     """``part`` in a chip of another library or node, unchanged, because you say it may. The reason is printed with every result."""
     if not why.strip():
@@ -504,6 +515,12 @@ def ceiling(model: str, chip: Any, *, phase: str = "decode", batch: int = 1, con
     model, chip = _resolved(model, chip)
     spec, have, point = _spec(chip), installed(chip), dict(phase=phase, batch=batch, context=context)
     free, jobs, names = 1e-6, [(model, spec, None, point)], [("as it is", "")]
+    if blocks is None:                                              # every period at once: what the wires and memories leave of a faster chip
+        fast = spec
+        for block in ("mac:int8", "mac:bf16", "lane"):
+            fast = swap(fast, block, have[block].scaled(f"{block} that takes no time", source="a limit, not a circuit", period_ns=free))
+        jobs.append((model, fast, None, point))
+        names.append(("all logic", "takes no time"))
     for block in blocks or [b for b in have if b != "bus"]:
         own = have[block]
         costs = {k: free for k in ("energy_pj", "write_pj", "idle_pj", "leakage_w", "fixed_pj", "toggle_pj", "coupling_pj") if k in own.values}

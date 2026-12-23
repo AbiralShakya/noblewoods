@@ -1701,6 +1701,9 @@ def _add_delivery(data, die, carrier, levels, topology, links, used, profile, ti
         if length < 0 or (reach is not None and length > reach):
             raise ValueError(f"carrier link length {length:g} mm exceeds {decl['attachment']} reach")
         pitch_mm, fraction = _bond_geometry(medium)
+        parts = circuit_parts()
+        if parts and parts.part("bond"):
+            pitch_mm, medium = parts.bond_medium(pitch_mm, medium)
         path_peak = min(peak, compute_route["capacity_bytes_per_s"], carrier_route["capacity_bytes_per_s"])
         name = "carrier_bond"
         host_process = process_node(die["node"], f"hardware.dies.{die['name']}.node")
@@ -1724,6 +1727,8 @@ def _add_delivery(data, die, carrier, levels, topology, links, used, profile, ti
                            * bond["wires_per_bit"]}
         else:
             links[name] = _link(medium, rate, length, lanes, technology=_offdie_wiring(host_process))
+        if parts:
+            parts.bond_link(links[name], lanes, pitch_mm)
         if timing:
             bond = links[name]
             apply_phy_timing(bond, medium, length, corner=timing)

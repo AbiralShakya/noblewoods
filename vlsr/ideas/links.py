@@ -184,7 +184,7 @@ def solve(line: Line, driver: Driver, receiver: Receiver, gbps: float, *, wires:
     count = int(min(max(12, math.ceil(8 * slow / ui) + 4), 400))
     s = step_response(0, count * _PER_BIT)
     pulse = s - np.concatenate([np.zeros(_PER_BIT), s[:-_PER_BIT]])
-    arrival = _cross(s, swing / 2, h)
+    arrival = _cross(big, size, far, driver.volts, s, swing / 2, h)
     cross = None
     if line.coupling > 0 and neighbours == "worst" and wires == 1:
         t = step_response(1, count * _PER_BIT)
@@ -241,12 +241,22 @@ def _held(a, b):
     return x
 
 
-def _cross(s, level, h):
+def _cross(big, size, far, volts, s, level, h):
+    """When the step response passes ``level``: the interval from the coarse steps, then 64 fine ones inside it."""
     k = int(np.argmax(s >= level))
     if s[k] < level:
         return math.inf
-    before = s[k - 1] if k else 0.0
-    return (k + (level - before) / (s[k] - before)) * h
+    coarse, fine, u = _expm(big * h), _expm(big * h / 64), np.array([volts, 0.0])
+    x = np.zeros(size)
+    for _ in range(k):
+        x = coarse[:size, :size] @ x + coarse[:size, size + 1:] @ u
+    before = x[far]
+    for j in range(64):
+        x = fine[:size, :size] @ x + fine[:size, size + 1:] @ u
+        if x[far] >= level:
+            return (k + (j + (level - before) / (x[far] - before)) / 64) * h
+        before = x[far]
+    return (k + 1) * h
 
 
 def fastest(line: Line, driver: Driver, receiver: Receiver, *, most: float = 100.0, least: float = 0.01, **how) -> float:
@@ -360,11 +370,12 @@ def _segment_delay(line, driver, receiver, neighbours, far=True):
 
 def link(name: str, line: Line, driver: Mapping[str, Driver], receiver: Mapping[str, Receiver], *, node: float, library: str, source: str, pitch_um: float, activity: float = 0.5,
          wires: int = 1, dfe: int = 0, neighbours: str = "worst", rate: Optional[float] = None, serializing: Tuple[float, float] = (0.0, 0.0), margin: float = 1.0, area_um2: float = 0.0,
-         leakage_w: float = 0.0, flop_ps: float = 0.0, error: Optional[Mapping[str, float]] = None, assumes: Sequence[str] = (), synchronous: bool = False):
+         leakage_w: float = 0.0, flop_ps: float = 0.0, error: Optional[Mapping[str, float]] = None, assumes: Sequence[str] = (), synchronous: bool = False, most: Optional[float] = None):
     """A solved link as a Part for ``swap(chip, "bus" | "hbm_phy", ...)``.
 
     ``driver`` and ``receiver`` at ``typical`` and ``slow``. ``pitch_um``: edge or tracks one data lane takes, shields and complement included. ``rate``: price the energy at this rate (default:
-    the slow corner's fastest). ``margin`` divides the fastest rate. ``synchronous``: one bit in flight, so arrival plus ``flop_ps`` must fit in a bit."""
+    the slow corner's fastest). ``margin`` divides the fastest rate. ``synchronous``: one bit in flight, so arrival plus ``flop_ps`` must fit in a bit. ``most``: no faster than this,
+    where the serializer or the clock is the limit and not the wire."""
     from vlsr.ideas.circuits import Part
     fastest_at = {}
     for corner in driver:
@@ -373,7 +384,7 @@ def link(name: str, line: Line, driver: Mapping[str, Driver], receiver: Mapping[
             raise ValueError(f"{name}: at the {corner} corner no rate gives the receiver the {receiver[corner].needs_mv:g} mV it needs")
         if synchronous:
             f = min(f, 1e3 / (solve(line, driver[corner], receiver[corner], f, wires=wires, dfe=dfe, neighbours=neighbours).arrival_ps + flop_ps))
-        fastest_at[corner] = f / margin
+        fastest_at[corner] = min(f / margin, most or math.inf)
     seen = solve(line, driver["typical"], receiver["typical"], rate or min(fastest_at.values()), wires=wires, dfe=dfe, neighbours=neighbours)
     return Part(name=name, node=node, library=library, source=source, assumes=tuple(assumes), error=dict(error or {}),
                 values={"fixed_pj": seen.fixed_pj + serializing[0], "toggle_pj": seen.toggle_pj + serializing[1], "coupling_pj": 2 * seen.parts_pj["line"] * line.coupling, "activity": activity, "gbps": fastest_at, "pitch_um": pitch_um, "length_mm": line.mm,

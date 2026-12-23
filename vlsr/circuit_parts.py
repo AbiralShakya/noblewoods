@@ -28,6 +28,7 @@ BLOCKS: Dict[str, tuple] = {
     "sram": ("one bit of SRAM macro, periphery included; energies are for one bit read or written", "freepdk45_vtg", ("period_ns", "energy_pj", "write_pj", "leakage_w", "area_um2")),
     "bus": ("one data lane from the HBM controllers to the SRAM banks, registers at both ends included", "freepdk45_vtl", (*_LINK, "pitch_um", "length_mm", "repeated")),
     "hbm_phy": ("one data lane of the HBM interface on the compute die: serializer, clock, driver, wire, receiver", "any", _LINK),
+    "bond": ("one data lane through the bond between a compute die and the die it is stacked on: driver, pad and bond, receiver", "any", (*_LINK, "pitch_um")),
 }
 QUANTITIES = ("period_ns", "energy_pj", "write_pj", "idle_pj", "leakage_w", "area_um2", "registers", "fixed_pj", "toggle_pj", "coupling_pj", "activity", "gbps", "latency_ns", "pitch_um",
               "length_mm", "repeated")
@@ -242,12 +243,9 @@ class State:
 
     def bus_link(self, link, detail, clock_ghz):
         """A lane of the controller-to-bank bus replaced: its pitch sets how many cross the die edge, its rate how many bits a clock each carries."""
-        own = {"copies": detail["lane_count"], "fixed_pj": None, "toggle_pj": None, "gbps": detail["lane_rate_gbps"], "pitch_um": detail["lane_pitch_um"],
-               "length_mm": detail["route_length_mm"], "area_um2": detail["area_mm2"] / detail["lane_count"] * 1e6, "leakage_w": detail["idle_w"] / detail["lane_count"],
-               "energy_pj_per_bit": detail["energy_pj_per_bit"], "latency_ns": detail["latency_ns"]}
-        self.blocks["bus"] = own
         part = self.part("bus")
         if not part:
+            self.blocks["bus"] = _bus_record(detail)
             return link, detail
         _belongs("bus", part)
         if missing := [k for k in ("fixed_pj", "gbps", "pitch_um", "length_mm") if k not in part]:
@@ -269,8 +267,9 @@ class State:
             raise PartError(f"circuits: bus: no lane of {part['pitch_um']:g} um pitch fits beside each of {banks} banks")
         lanes, toggle = banks * each, part["toggle_pj"] * stretch
         energy = part["fixed_pj"] + part["activity"] * toggle
-        leak, area = part.get("leakage_w", own["leakage_w"]), part.get("area_um2", own["area_um2"])
-        latency = part.get("latency_ns", own["latency_ns"]) * (stretch if "latency_ns" in part else 1.0)
+        ours = _bus_record(detail)
+        leak, area = part.get("leakage_w", ours["leakage_w"]), part.get("area_um2", ours["area_um2"])
+        latency = part["latency_ns"] * stretch if "latency_ns" in part else ours["latency_ns"]
         source = f"{part['name']} ({part['source']})"
         typed = {"kind": "wire_2d", "lanes": lanes, "lane_rate_gbps": rate, "wires_per_bit": 1, "lane_pitch_um": part["pitch_um"], "lane_area_um2": area,
                  "energy_pj_per_bit": energy, "fixed_pj_per_bit": part["fixed_pj"], "switching_pj_per_toggle": toggle, "activity": part["activity"], "leakage_w_per_lane": leak,
@@ -279,6 +278,7 @@ class State:
         detail = {**detail, "lane_count": lanes, "lanes_per_bank": each, "lane_rate_gbps": rate, "lane_pitch_um": part["pitch_um"], "capacity_bytes_per_s": lanes * rate * 1e9 / 8,
                   "routing_capacity_bytes_per_s": banks * room * rate * 1e9 / 8, "energy_pj_per_bit": energy, "idle_w": lanes * leak, "area_mm2": lanes * area / 1e6,
                   "track_area_mm2": lanes * part["pitch_um"] * length / 1e3, "latency_ns": latency, "source": source, "bits_per_clock": per_clock or rate / clock_ghz}
+        self.blocks["bus"] = {**_bus_record(detail), "bits_per_clock": detail["bits_per_clock"]}
         return typed, detail
 
     def phy_link(self, link, lanes, used):
@@ -286,9 +286,7 @@ class State:
         from vlsr import accuracy, hbm_phy
         pin_gbps = link.get("lane_rate_gbps") or 0.0
         area = hbm_phy.LANE_MM2 if accuracy.choice("hbm_phy") else 0.0
-        self.blocks["hbm_phy"] = {"copies": lanes, "energy_pj_per_bit": link.get("energy_pj_per_bit"), "fixed_pj": link.get("fixed_pj_per_bit"),
-                                  "toggle_pj": link.get("switching_pj_per_toggle"), "coupling_pj": link.get("coupling_pj_per_toggle"), "activity": link.get("activity"), "gbps": pin_gbps, "leakage_w": link.get("leakage_w_per_lane"),
-                                  "area_um2": area * 1e6, "latency_ns": link.get("latency_ns")}
+        self.blocks["hbm_phy"] = {**self._lane(link, lanes), "area_um2": area * 1e6}
         part = self.part("hbm_phy")
         if not part:
             return
@@ -296,23 +294,50 @@ class State:
         if "gbps" in part and (most := self.rate("hbm_phy", part)) < pin_gbps * (1 - 1e-9):
             raise PartError(f"circuits: hbm_phy: {part['name']} carries {most:.3g} Gb/s at the chip's corner and the memory's pins run at {pin_gbps:g}")
         if "fixed_pj" in part:
-            link.update(energy_pj_per_bit=part["fixed_pj"] + part["activity"] * part["toggle_pj"], fixed_pj_per_bit=part["fixed_pj"],
-                        switching_pj_per_toggle=part["toggle_pj"], activity=part["activity"], coupling_pj_per_toggle=part.get("coupling_pj"), miller=1.0, coupling_topology="line")
-            link["assumptions"].pop("hbm_phy", None)
-            link["derived_from"] = None
-        if "leakage_w" in part:
-            link["leakage_w_per_lane"] = part["leakage_w"]
-        if "latency_ns" in part:
-            link["latency_ns"] = part["latency_ns"]
-        link["assumptions"]["energy_pj_per_bit"] = f"{part['name']} ({part['source']}), circuits.parts.hbm_phy."
+            self._energies(link, part, "hbm_phy")
         if "area_um2" in part:
             used["additional_phy_mm2"] += lanes * (part["area_um2"] / 1e6 - area)
+
+    def bond_medium(self, pitch_mm, medium):
+        part = self.part("bond")
+        _belongs("bond", part)
+        if "gbps" in part:
+            medium = {**medium, "gbps_per_lane": self.rate("bond", part)}
+        return part["pitch_um"] / 1e3 if "pitch_um" in part else pitch_mm, medium
+
+    def bond_link(self, link, lanes, pitch_mm):
+        part = self.part("bond")
+        if part and "fixed_pj" in part:
+            self._energies(link, part, "bond")
+        self.blocks["bond"] = {**self._lane(link, lanes), "pitch_um": pitch_mm * 1e3, "area_um2": link.get("lane_area_um2") or 0.0}
+
+    @staticmethod
+    def _lane(link, lanes):
+        return {"copies": lanes, "energy_pj_per_bit": link.get("energy_pj_per_bit"), "fixed_pj": link.get("fixed_pj_per_bit"), "toggle_pj": link.get("switching_pj_per_toggle"),
+                "coupling_pj": link.get("coupling_pj_per_toggle"), "activity": link.get("activity"), "gbps": link.get("lane_rate_gbps"), "leakage_w": link.get("leakage_w_per_lane"),
+                "latency_ns": link.get("latency_ns")}
+
+    @staticmethod
+    def _energies(link, part, block):
+        link.update(energy_pj_per_bit=part["fixed_pj"] + part["activity"] * part["toggle_pj"], fixed_pj_per_bit=part["fixed_pj"], switching_pj_per_toggle=part["toggle_pj"],
+                    activity=part["activity"], coupling_pj_per_toggle=part.get("coupling_pj"), miller=1.0, coupling_topology="line", derived_from=None)
+        for key, field in (("leakage_w", "leakage_w_per_lane"), ("latency_ns", "latency_ns")):
+            if key in part:
+                link[field] = part[key]
+        link["assumptions"] = {**(link.get("assumptions") or {}), "energy_pj_per_bit": f"{part['name']} ({part['source']}), circuits.parts.{block}."}
+        link["assumptions"].pop("hbm_phy", None)
 
     def record(self):
         """What a result keeps: plain numbers."""
         plain = lambda v: {k: plain(x) for k, x in v.items()} if isinstance(v, Mapping) else v
         return {"die": self.die, "node": self.node, "corner": self.corner or "typical", "domain_ns": dict(self.domain), "clock_set_by": max(self.domain, key=self.domain.get) if self.domain else None,
                 "route_scale": self.route, "area_added_mm2": self.grown_mm2, "blocks": plain(self.blocks), "parts": plain(self.parts)}
+
+
+def _bus_record(detail):
+    n = detail["lane_count"]
+    return {"copies": n, "gbps": detail["lane_rate_gbps"], "pitch_um": detail["lane_pitch_um"], "length_mm": detail["route_length_mm"], "area_um2": detail["area_mm2"] / n * 1e6,
+            "leakage_w": detail["idle_w"] / n, "energy_pj_per_bit": detail["energy_pj_per_bit"], "latency_ns": detail["latency_ns"], "bytes_per_s": detail["capacity_bytes_per_s"]}
 
 
 def sram_own():
