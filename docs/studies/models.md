@@ -108,6 +108,29 @@ peak(step)                                                                      
   phase="train", batch=2, context=8192)`, enough memory): 2.87 s, **5,701 tokens/s a GPU**, of which 0.28 s is the layers run again and 0.12 s the
   all-gathers and reduce-scatters, priced as if nothing overlapped them. The preset is a 700 W H100 SXM5 with HBM3; TorchTitan's ran at 500 W with HBM2e.
 
+**Against the measurement.** Table 1 and Table 2, plain FSDP rows: **81.9 GiB on 8 GPUs, 67.0 on 128** (the repository's copy of the tables:
+82.4 and 67.0).
+
+| GiB a GPU | 8 GPUs | 128 GPUs | difference |
+|---|---:|---:|---:|
+| measured, `max_memory_reserved` | 81.9 | 67.0 | 14.9 |
+| by hand, committed first | 72 (64 to 80) | 58 | 14.0 |
+| VLSR as shipped | refused: 107 to 404 | | |
+| VLSR, the edited step | 67.1 (**-18%**) | 53.1 (**-21%**) | 14.0 (-6%) |
+| VLSR, the edited step and the two terms by hand | 72.1 (**-12%**) | 58.1 (**-13%**) | 14.0 (-6%) |
+
+- **The sharded state is right; something of about 9 to 10 GiB that does not shard is missing.** The difference between 8 and 128 GPUs, which is only
+  the FP32 shards, comes out within 6%. The gap to the measurement is 9.8 GiB on 8 GPUs and 8.9 on 128: the same at both scales, so it sits with the
+  activations or the framework, not the state.
+- **The likeliest holder is not a tensor at all.** TorchTitan logs the caching allocator's reserved peak. The gap is 14% and 15% of the predicted
+  allocated peak. FSDP2 allocates its gathered parameters and its reduce-scatter buffers on streams of their own, whose blocks the default stream does not
+  reuse. The table does not separate reserved from allocated, and I did not fit the gap: an allocated peak, which TorchTitan also logs (`max_active_gib`), would
+  settle it.
+- **Ranked by size, what stopped VLSR from giving this answer itself:** no FSDP (shipped counts are 1.5 to 5.6 times the measurement); no selective policy
+  (full recomputation gives 44 GiB, none 100); the loss as the program writes it (the fused loss is 7.8 GiB lighter than `cross_entropy(logits.float())`);
+  lifetimes that end at the last read (5.0 GiB); the allocator (about 10 GiB, not modelled).
+- **Time, not blind.** 5,701 tokens/s a GPU against 6,258 measured, -9%, on a 700 W preset of a different memory against a 500 W card.
+
 ## Question 2. How much faster is a 3:1 linear-attention hybrid than all-MLA at a million tokens?
 
 **Why it matters.** Hybrids of linear attention and full attention are sold on long-context serving. A designer choosing the ratio needs to know what
