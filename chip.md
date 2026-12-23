@@ -57,7 +57,7 @@ Before pricing any individual wire or multiplier, it helps to see what an AI acc
 
 ### The memory hierarchy
 
-No single memory technology is simultaneously large, fast, and cheap to read. Storing a bit as charge on a tiny capacitor takes very little area, so billions of bits fit in a stack of dies, but reading that bit across millimeters of package and metal costs tens of picojoules. Storing a bit in transistors right next to a multiplier is fast and cheap to read, but takes orders of magnitude more silicon area. AI accelerators therefore organize storage into three tiers:
+No single memory technology is simultaneously large, fast, and cheap to read. Storing a bit as charge on a tiny capacitor takes very little area, so billions of bits fit in a stack of dies, but reading that bit across millimeters of package and metal costs tens of picojoules. Storing a bit in transistors right next to a multiplier is fast and cheap to read, but takes orders of magnitude more silicon area. Accelerators therefore trade capacity for bandwidth and energy across a hierarchy of storage tiers. The exact number of tiers depends on the architecture: GPUs typically use four (HBM → shared L2 cache → per-SM shared memory → register file), TPUs use three (HBM → on-chip VMEM scratchpad → array registers), and SRAM-only or wafer-scale chips (such as Groq or Cerebras) omit off-chip DRAM altogether. Our reference chip, **VLSR-45**, uses a three-tier hierarchy—off-chip HBM4, on-die SRAM scratchpads, and local flip-flop registers:
 
 | Tier | Physical medium | Capacity on VLSR-45 | Primary role |
 | :--- | :--- | :--- | :--- |
