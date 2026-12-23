@@ -19,7 +19,7 @@ from typing import Any, Dict, Mapping, Optional
 
 # Results stored as version 6 before the merge into vlsr were made with a different attention-softmax multiply count (one
 # per output element; here one per probability), so they are close to, not identical to, what this engine returns.
-ENGINE_BEHAVIOUR = 6
+ENGINE_BEHAVIOUR = 8
 HISTORY = {
     1: "everything before Dec 20 2026 15:00 EST: fp32 matmuls on arrays without fp32 widened and split every operand "
        "(now fp32_matmul_lowering=legacy_resplit); the GDN q/k l2norm a separate pass (now gdn_qk_l2norm=separate_pass)",
@@ -34,6 +34,10 @@ HISTORY = {
        "and optimizer results are unchanged",
     6: "Dec 21 2026 (cloud-rack): rack energy has a new line, the installed lanes that stay on (lanes_idle_j); rack times "
        "and every other line are unchanged. One-chip results are unchanged. rack gains port_fraction (default 1)",
+    # 7 belongs to another branch.
+    8: "Dec 23 2026 (use-circuits): energy, and time only where a power limit holds the clock (B200 prefill 0.8% slower). HBM3, HBM3E and HBM4 carry random data: +0.577 pJ a bit in the stack, read and written, and on "
+       "H100, B200, B300 and MI300X +0.207 a bit read for the DRAM's pins, a write energy of its own (1.70 + 0.577, it was the read's) and the opened row. "
+       "accuracy.hbm_data: zeros gives the old transfer. nw45_vlsr_realistic, Qwen3-8B decode, 16 users: 232.1 -> 237.1 mJ a token at 263.0 tokens/s",
 }
 # BuildOptions fields that select a lowering; their defaults are read from BuildOptions itself.
 LOWERING_FIELDS = ("fp32_matmul_lowering", "gdn_qk_l2norm")
