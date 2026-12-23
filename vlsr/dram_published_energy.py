@@ -22,6 +22,24 @@ def measured_hbm_standby(basis, pseudochannels):
     return each * count, f"{1e3 * each:.1f} mW x {count:g} pseudochannels, from {board:.1f} W for six idle HBM3E stacks less refresh"
 
 
+# Our HBM currents are for static data: "IDD4R/IDD4W are the currents with static data (all knobs 0)" (HBM-Power, config/HBM3E_6400MTs/power.json). Its own data-pattern model, pJ a
+# bit, fitted to 32 beat patterns on 36 HBM2 chips: a floor, and what toggling adds on the pins, the through-silicon bus and the bank-group bus; random data toggle half of each.
+PATTERN = {"floor": 3.1798, "pins": 1.04, "vias": 1.4875, "bank_groups": 1.41,
+           "source": "Olgun et al., arXiv:2610.14244, section 5; github.com/CMU-SAFARI/HBM-Power, docs/explanation/data-pattern-model.md"}
+# Memory power of H200s streaming random data, less the same boards idle, over the bits: three boards reading (210.3 W at 4,511 GB/s, 212.2 at 4,521, 207.0 at 4,517); writes from the
+# one board's copy (one read, one write) and triad (two and one).
+H200_PJ = {"read": 5.81, "write": 4.59, "source": "HBM-Power, case_studies/hbm3e_validation/data, nvidia-smi memory power"}
+
+
+def toggled(direction, transfer_pj, page_pj, page_bits):
+    """accuracy.hbm_data: a transferred bit that is not always 0. random: the model's own correction. h200: what the boards draw, less the row a stream opens for every page, which the
+    engine charges by itself."""
+    if choice("hbm_data") == "h200":
+        return H200_PJ[direction] - page_pj / page_bits, f"{H200_PJ[direction]} pJ/bit measured on H200 (random data), less {page_pj:.4g} pJ of row opening over {page_bits:g} bits"
+    more = 1 + 0.5 * (PATTERN["pins"] + PATTERN["vias"] + PATTERN["bank_groups"]) / PATTERN["floor"]
+    return transfer_pj * more, f"{transfer_pj:.4g} pJ/bit with static data x {more:.4g} for random data"
+
+
 @lru_cache
 def references():
     return load_yaml(HW_DIR.parent / "memory" / "dram_published_energy.yaml")
@@ -223,6 +241,9 @@ def estimated_energy(technology, timing):
         result[direction + "_pj_per_dq_bit"] = row(
             (power[key] - transfer_background) / gbps, "pJ/DQ bit",
             f"({power[key]:g} - {transfer_background:g}) mW / {gbps:g} Gbit/s")
+        if technology.startswith("hbm") and choice("hbm_data"):
+            item = result[direction + "_pj_per_dq_bit"]
+            item["value"], item["derivation"] = toggled(direction, item["value"], act_pj, ref_page * 8)
     result["activation_precharge_pj_per_page"] = row(
         act_pj * page / ref_page, "pJ/opened page",
         f"({power['IDD0']:g} mW × {act_ns + pre_ns:g} ns - {active:g} mW × {act_ns:g} ns "
