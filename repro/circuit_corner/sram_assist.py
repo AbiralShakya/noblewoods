@@ -1,6 +1,6 @@
 """Read and write margin of OpenRAM's FreePDK45 6T cell with assists and wider pull-downs, with threshold mismatch, in ngspice.
 
-    python sram_assist.py CARD_DIR OUT.json      CARD_DIR: {N,P}MOS_VTG_{nom,ss,ff}.inc of FreePDK45 1.4
+    python sram_assist.py CARD_DIR OUT.json [VTH]     CARD_DIR: {N,P}MOS_VTG_{nom,ss,ff}.inc of FreePDK45 1.4, or VTH, the high-threshold transistors
 
 Read margin: largest square in the butterfly curve, bit lines at the bit-line supply, word line on. Write margin: how far the word line can be lowered below its
 write level before a write with the bit line at 0 V fails, from the static write trip. Both are taken as linear in the six threshold shifts
@@ -11,7 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import numpy as np
 
-CARDS = Path(sys.argv[1]).resolve(); L = 50e-9; BITS = 18 * 2**20 * 8
+CARDS = Path(sys.argv[1]).resolve(); KIND = sys.argv[3] if len(sys.argv) > 3 else "VTG"; L = 50e-9; BITS = 18 * 2**20 * 8
 MIX = {"tt": ("nom", "nom"), "fs": ("ff", "ss"), "sf": ("ss", "ff"), "ss": ("ss", "ss")}      # n, p
 
 
@@ -24,13 +24,13 @@ def ngspice(lines, dc, out):
 
 
 def head(mix, temp, vcell):
-    n, p = MIX[mix]; return ["* cell", f".include {CARDS}/NMOS_VTG_{n}.inc", f".include {CARDS}/PMOS_VTG_{p}.inc", f".temp {temp}", f"Vc vc 0 {vcell}"]
+    n, p = MIX[mix]; return ["* cell", f".include {CARDS}/NMOS_{KIND}_{n}.inc", f".include {CARDS}/PMOS_{KIND}_{p}.inc", f".temp {temp}", f"Vc vc 0 {vcell}"]
 
 
 def half(i, W, s, vbl, vwl, bl="bl"):
     pd, pu, pg = s
     return [f"Epd{i} gd{i} 0 vol='v(in)-({pd})'", f"Epu{i} gu{i} 0 vol='v(in)+({pu})'", f"Epg{i} gp{i} 0 vol='v(wl)-({pg})'",
-            f"Mpd{i} o{i} gd{i} 0 0 NMOS_VTG W={W['pd']} L={L}", f"Mpu{i} o{i} gu{i} vc vc PMOS_VTG W={W['pu']} L={L}", f"Mpg{i} {bl} gp{i} o{i} 0 NMOS_VTG W={W['pg']} L={L}"]
+            f"Mpd{i} o{i} gd{i} 0 0 NMOS_{KIND} W={W['pd']} L={L}", f"Mpu{i} o{i} gu{i} vc vc PMOS_{KIND} W={W['pu']} L={L}", f"Mpg{i} {bl} gp{i} o{i} 0 NMOS_{KIND} W={W['pg']} L={L}"]
 
 
 def lobe(x, f, g, v):
@@ -72,7 +72,7 @@ if __name__ == "__main__":
     cells = [("as built", B, V, V), ("word line -0.1 V", B, V - .1, V), ("word line -0.15 V", B, V - .15, V), ("cell supply +0.1 V", B, V, V + .1), ("pull-down 300 nm", W15, V, V), ("pull-down 300, word line -0.05", W15, V - .05, V),
              ("as built, 1.1 V everywhere", B, None, None), ("pull-down 300, 1.1 V everywhere", W15, None, None)]
     jobs = [(n, w, m, t, V if wl else 1.1, wl or 1.1, vc or 1.1, a) for a in (3.5, 2.5) for n, w, wl, vc in cells for m, t in (("fs", 85), ("sf", 0), ("tt", 25))]
-    jobs += [("pull-down 300, write bit line -0.1", W15, m, t, V, V, V, a, .1) for a in (3.5, 2.5) for m, t in (("fs", 85), ("sf", 0), ("tt", 25))]
+    jobs += [(n, w, m, t, V, V, V, a, .1) for n, w in (("as built, write bit line -0.1", B), ("pull-down 300, write bit line -0.1", W15)) for a in (3.5, 2.5) for m, t in (("fs", 85), ("sf", 0), ("tt", 25))]
     with ThreadPoolExecutor(2) as ex: rows = list(ex.map(lambda a: evaluate(*a), jobs))
     for r in rows: print(f"A_VT {r['avt']} {r['cell']:34s} {r['mix']} {r['temp_c']:3d} C  read {r['read_mv']:.0f} mV z {r['read_z']:.1f} ({r['read_fails']:.2g} bits)  write {r['write_mv']:.0f} mV z {r['write_z']:.1f} ({r['write_fails']:.2g})  {r['read_ua']:.1f} uA")
     Path(sys.argv[2]).write_text(json.dumps(rows, indent=1))

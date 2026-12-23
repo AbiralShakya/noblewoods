@@ -758,11 +758,11 @@ def _column_spacing(tier, m):
     hbm_accuracy.apply(m, {name: value for name in accuracy.HBM if (value := accuracy.choice(name))}, tier.get("stack_dice"))
 
 
-def _sram_clock(m, own_ghz, array_ghz):
-    """accuracy.corner: the macros' period at the die's corner. accuracy.sram_clock: one access a port each array clock."""
+def _sram_clock(m, own_ghz, array_ghz, macro_ghz=None):
+    """accuracy.corner: the macros' period at the die's corner. accuracy.sram_clock: one access a port each array clock. ``macro_ghz``: what the macros reach, where that is less."""
     from vlsr.accuracy import choice
     from vlsr.array_corrections import corner_factor
-    use = own_ghz / corner_factor()
+    use = (macro_ghz or own_ghz) / corner_factor()
     if choice("sram_clock") and array_ghz:
         use = min(use, array_ghz)
     if use >= own_ghz:
@@ -894,12 +894,25 @@ def _level(tier, dies, used, timing=None, host_clock_ghz=None, wafer_grid=None, 
     else:
         m = _dram(sku)
     if not rated and sku["backend"] == "openram" and die["role"] == "logic":
-        _sram_clock(m, hot_sram["clock_ghz"] if hot_sram else td.SRAM_CLOCK_GHZ, host_clock_ghz)
+        sram_ghz = macro_ghz = hot_sram["clock_ghz"] if hot_sram else td.SRAM_CLOCK_GHZ
+        if bitline := accuracy_choice("sram_bitline"):
+            from vlsr import sram_bitline
+            if hot_sram:
+                raise ValueError(f"accuracy.sram_bitline: hardware.tiers.{tier['name']} has a macro characterized on its own; the option corrects the macros of the OpenRAM table")
+            sram_bitline.weigh(m, bitline)
+            macro_ghz = sram_bitline.macro_ghz(bitline, sram_ghz)
+        if held := accuracy_choice("sram_leakage"):
+            from vlsr import node_scaling
+            from vlsr.sram_cell import hold_less
+            if hot_sram or node_scaling.active() or accuracy_choice("sram_cell"):
+                raise ValueError(f"accuracy.sram_leakage: hardware.tiers.{tier['name']}: the option is for the macros of the OpenRAM table at 45 nm with the cell as built (no accuracy.sram_cell)")
+            macro_ghz = hold_less(m, held, macro_ghz, bitline)
+        _sram_clock(m, sram_ghz, host_clock_ghz, macro_ghz)
         if cell := accuracy_choice("sram_cell"):
             from vlsr.sram_cell import widen
             widen(m, cell)
         if parts := circuit_parts():
-            parts.sram(m, tier["name"], hot_sram["clock_ghz"] if hot_sram else td.SRAM_CLOCK_GHZ, host_clock_ghz)
+            parts.sram(m, tier["name"], macro_ghz, host_clock_ghz)
     if not rated and sku.get("source") and sku["backend"] == "openram":
         m["source"] = f"{sku['source']} {m['source']}"
     bandwidth = m["bandwidth_bytes_per_s"]

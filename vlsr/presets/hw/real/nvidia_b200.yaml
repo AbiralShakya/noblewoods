@@ -395,7 +395,10 @@ memory:
     # An SM's request crosses the same crossbar and L2 to the controller.
     request_path: [l2_crossbar, hbm_column_ca]
     io_included: false
-    energy_pj_per_bit: 4.20787109375
+    energy_pj_per_bit: 4.99223   # random data (evidence below)
+    write_energy_pj_per_bit: 3.86553
+    activation_energy_pj_per_page: 1716.07   # one row opened and closed for each 1 KiB page
+    activation_page_bytes: 1024
     latency_ns: 33.125
     # Q[S8 p.8]: "180 GB HBM3E | 7.7 TB/s"   (HGX B200 column)
     technology: hbm3e
@@ -457,9 +460,25 @@ memory:
       energy_pj_per_bit:
         kind: derived
         inputs:
+          - "H200 memory power, streaming reads of random data less reads of zeros on one board: (255.22 - 44.95) W / 4,523.3 GB/s - (226.70 - 44.95) W / 4,519.9 GB/s = 0.784 pJ/bit (vlsr/backends/ramulator_data/h200_hbm3e_measured.json). The same buses inside the stack carry a write; the 26% of it that the DRAM's own pin drivers take in a read (HBM-Power data-pattern coefficients, 1.04 of 3.94) is not in a write."
           - "CMU SAFARI Ayna HBM3E 6400 MT/s, power.json and organization.json (https://github.com/CMU-SAFARI/HBM-Power/tree/main/config/HBM3E_6400MTs/); NVIDIA Blackwell, Hot Chips 2024 slide 9, eight HBM3E sites. NVIDIA Blackwell, Hot Chips 2024, slides 9–15 (https://hc2024.hotchips.org/assets/program/conference/day1/64_HC2024.NVIDIA.TirumalaWong.pdf#page=15)."
-        formula: "(560.7 − 73.3) mA × 1.1 V × (2 × 0.625 ns) / (8 × 32 bits) = 2.61787 pJ/bit device read, + 1.59 pJ/bit L2 array fill = 4.20787 pJ/bit."
-        scope: "Incremental static-data read burst, above 16-bank active standby, from HBM3E supply current at 6400 MT/s, plus one L2 array fill per byte at the A100 shared-memory SRAM access figure (Yao Table 5.1, 12.72 pJ/B = 1.59 pJ/bit): this record has no L2 tier and every HBM3E byte is filled into L2 once, the SM reading the fill buffer. Includes the HBM device and its internal transfers; logic-side PHY and crossbar wires are separate."
+        formula: "(560.7 − 73.3) mA × 1.1 V × (2 × 0.625 ns) / (8 × 32 bits) = 2.61787 pJ/bit device read with static data, the state the currents were measured in, + 0.784 for random data, + 1.59 pJ/bit L2 array fill = 4.99228 pJ/bit."
+        scope: "Incremental read burst of random data, above 16-bank active standby, from HBM3E supply current at 6400 MT/s, rows apart (activation_energy_pj_per_page), plus one L2 array fill per byte at the A100 shared-memory SRAM access figure (Yao Table 5.1, 12.72 pJ/B = 1.59 pJ/bit): this record has no L2 tier and every HBM3E byte is filled into L2 once, the SM reading the fill buffer. Includes the HBM device and its internal transfers; logic-side PHY and crossbar wires are separate."
+      write_energy_pj_per_bit:
+        kind: derived
+        estimate: true
+        inputs:
+          - "CMU SAFARI HBM-Power HBM3E reference, power.json and timing.json (https://github.com/CMU-SAFARI/HBM-Power/tree/main/config/HBM3E_6400MTs/): IDD0 106.1, IDD2N 70.5, IDD3N 71.2 to 73.3, IDD4W 389.5 mA per pseudo-channel at 1.1 V; nRAS 45 and nRP 26 CK of 0.625 ns."
+          - "H200 memory power, streaming reads of random data less reads of zeros on one board: (255.22 - 44.95) W / 4,523.3 GB/s - (226.70 - 44.95) W / 4,519.9 GB/s = 0.784 pJ/bit (vlsr/backends/ramulator_data/h200_hbm3e_measured.json). The same buses inside the stack carry a write; the 26% of it that the DRAM's own pin drivers take in a read (HBM-Power data-pattern coefficients, 1.04 of 3.94) is not in a write."
+        formula: "(389.5 - 73.3) mA x 1.1 V x 1.25 ns / (8 x 32 bits) = 1.698 pJ/bit with static data, + 0.577 for random data + 1.59 L2 array fill = 3.8655 pJ/bit."
+        scope: "HBM device write energy above active standby. The pins are driven by the host and are charged on its PHY."
+      activation_energy_pj_per_page:
+        kind: derived
+        estimate: true
+        inputs:
+          - "CMU SAFARI HBM-Power HBM3E reference, power.json and timing.json (https://github.com/CMU-SAFARI/HBM-Power/tree/main/config/HBM3E_6400MTs/): IDD0 106.1, IDD2N 70.5, IDD3N 71.2 to 73.3, IDD4W 389.5 mA per pseudo-channel at 1.1 V; nRAS 45 and nRP 26 CK of 0.625 ns."
+        formula: "((106.1 - 71.2) mA x 28.125 ns + (106.1 - 70.5) mA x 16.25 ns) x 1.1 V = 1716.1 pJ for one activation and precharge of a 1 KiB pseudo-channel page."
+        scope: "Charged once for every page a kernel touches: the fewest a controller can open. How often this one closes a row early is not published; the bound from tFAW is three bursts an activation, ten times as many."
       random_access_efficiency:
         kind: derived
         inputs:
@@ -738,6 +757,7 @@ fusion:
   source: "S15 (FlashAttention README at commit d4b5841): FlashAttention-4 fused attention kernels target B200; S16 (FlashAttention-4 paper, MLSys 2026): its kernels overlap tensor cores, softmax and memory operations"
 
 meta:
+  hbm_random_data: {memory: hbm, read_pj_per_bit: 0.78436, write_pj_per_bit: 0.57719}   # inside the two energies above; accuracy hbm_data zeros takes it out
   thermal_attribution:
     package_static_residual:
       source: >-

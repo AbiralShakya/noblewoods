@@ -57,6 +57,14 @@ class Part:
         """The same, by factors: ``ours.scaled("half", source=..., energy_pj=0.5)``."""
         return self.but(name, source=source, error=error, assumes=assumes, **{k: _times(self[k], f) for k, f in factors.items()})
 
+    def busy_pj(self, corner: str = "typical", *, used: float = 1, standing: float = 1) -> float:
+        """pJ of one period in which ``used`` copies work and ``standing`` copies leak: energy and clock of the first, leakage of the second over the period. For an SRAM, bits of a word and
+        bits of the macro. A lower supply saves energy and lengthens the time everything leaks, so only this sum says whether it pays."""
+        period = self["period_ns"][corner] if isinstance(self["period_ns"], Mapping) else self["period_ns"]
+        if isinstance(self["energy_pj"], Mapping):
+            raise ValueError(f"{self.name} states an energy for each operation ({', '.join(self['energy_pj'])}); busy_pj needs a part with one")
+        return used * (self["energy_pj"] + self.values.get("idle_pj", 0.0)) + standing * self.values.get("leakage_w", 0.0) * period * 1e3
+
     def section(self) -> Dict[str, Any]:
         """As the chip file takes it."""
         plain = lambda v: {k: plain(x) for k, x in v.items()} if isinstance(v, Mapping) else v

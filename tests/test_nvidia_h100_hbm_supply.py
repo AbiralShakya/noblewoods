@@ -27,8 +27,10 @@ def test_h100_sxm_installed_hbm_supply():
     # HBM3 device read energy above active standby: the HBM3E reference burst current scaled from its 1.6 GHz CK
     # to the H100 CK, over the two-CK burst at that clock.
     ck = 1.30859375e9
-    assert hbm.energy_pj_per_bit == pytest.approx((560.7 - 73.3) * 1e-3 * (ck / 1.6e9) * 1.1 * (2 / ck) / 256 * 1e12,
-                                                  rel=1e-5)
+    # The currents are for zeros; random data add what an H200 reading them draws over the same board reading zeros.
+    random = (255.22 - 44.95) / (4523.3 * 8e-3) - (226.70 - 44.95) / (4519.9 * 8e-3)
+    assert hbm.energy_pj_per_bit == pytest.approx(
+        (560.7 - 73.3) * 1e-3 * (ck / 1.6e9) * 1.1 * (2 / ck) / 256 * 1e12 + random, rel=1e-4)
     assert phy.energy_pj_per_bit == pytest.approx(0.5)
     assert phy.latency_ns == pytest.approx(4.0)
     assert phy.activity == pytest.approx(0.5)

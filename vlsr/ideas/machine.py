@@ -55,10 +55,13 @@ def simd(name: str, lanes: int, *, count: int = 1, runs: Sequence[str] = ("matmu
 
 
 def sram(name: str, size: Union[str, int], *, count: int = 1, bytes_per_clock: float, resident: Sequence[str] = (), workspace: Optional[Union[str, int]] = None,
-         through: Sequence[str] = (), overlap: str = "tile", at: Optional[str] = None) -> Dict[str, Any]:
+         through: Sequence[str] = (), overlap: str = "tile", at: Optional[str] = None, macro: Any = None) -> Dict[str, Any]:
     """``count`` memories of ``size`` each. ``resident``: tensor classes that may live here. ``workspace``: bytes of each kept free for a nest's tiles (needed
-    when tensors also live here)."""
-    return _part("sram", name, size=size, count=count, bytes_per_clock=bytes_per_clock, resident=list(resident), workspace=workspace, through=list(through), overlap=overlap, at=at)
+    when tensors also live here). ``macro``: a ``Part`` in place of our 4 KiB OpenRAM macro (``from_points`` makes one of measured rows): ``energy_pj``, ``write_pj``, ``leakage_w`` and
+    ``area_um2`` for a bit, ``period_ns``. It gives 64 bits an access. What it does not state stays ours, and our tree of wires follows its area."""
+    if macro is not None:
+        macro = macro.section() if hasattr(macro, "section") else dict(macro)
+    return _part("sram", name, size=size, count=count, bytes_per_clock=bytes_per_clock, resident=list(resident), workspace=workspace, through=list(through), overlap=overlap, at=at, macro=macro)
 
 
 def registers(name: str, bytes_each: float, *, count: int, bytes_per_clock: float, overlap: str = "tile") -> Dict[str, Any]:
@@ -97,12 +100,14 @@ def link(name: str, bandwidth: Union[str, float], *, pj_per_bit: float, source: 
 
 # ---- deriving a part -----------------------------------------------------------------
 
-def _scaling(node: int):
+def _scaling(node: int, unit: str = ""):
+    """The routed 7 nm blocks where they exist, and 5 and 3 nm from them. ``unit``: mxu or vpu for that block's own ratios."""
     from vlsr import node_scaling
     try:
-        return node_scaling.scaling(node)
+        plain = node_scaling.scaling(node)
     except ValueError as error:
         raise MachineError(str(error)) from None
+    return plain if node == 45 else node_scaling.chained(node).unit(unit)
 
 
 def _number(value, what, *, least=0.0) -> float:
@@ -125,10 +130,19 @@ def _bytes(value, what) -> float:
         raise MachineError(f"{what}: {error}") from None
 
 
+TICKING = "Clock tree and flip-flops of the routed block with still data, charged every clock whether it works or not: nothing is gated."
+
+
+def _clock_pj(profile, unit: int) -> float:
+    """pJ a clock of one copy of the profile's matrix (0) or vector (1) unit with nothing to do."""
+    u = profile["compute"][unit]
+    return profile["powered_idle_w"][u["name"]] / (u["count"] * u["freq_ghz"]) * 1e3
+
+
 def _derive_array(p, node, clock):
     from vlsr import node_scaling
     from vlsr.logic import logic_profile
-    s = _scaling(node)
+    s = _scaling(node, "mxu")
     fmt = p["format"]
     if fmt not in ("int8", "bf16"):
         raise MachineError(f"{p['name']}: the pack has int8 and bf16 meshes, not {fmt!r}")
@@ -136,25 +150,28 @@ def _derive_array(p, node, clock):
         raise MachineError(f"{p['name']}: unknown dataflow {p['dataflow']!r}")
     rows, columns, count = _whole(p["rows"], f"{p['name']}.rows"), _whole(p["columns"], f"{p['name']}.columns"), _whole(p["count"], f"{p['name']}.count")
     try:
-        got = logic_profile("banked_45nm", array_count=1, matrix_rows=rows, matrix_columns={fmt: columns}, formats=(fmt,))["compute"][0]
+        profile = logic_profile("banked_45nm", array_count=1, matrix_rows=rows, matrix_columns={fmt: columns}, formats=(fmt,))
     except ValueError as error:
         raise MachineError(f"{p['name']}: {error}") from None
+    got, ticking = profile["compute"][0], _clock_pj(profile, 0) * s.f("logic_idle")
     got = node_scaling.scale_logic(copy.deepcopy(got), s)
     routed = got["freq_ghz"]
-    return {"name": p["name"], "kind": "systolic", "count": count, "shape": [rows, columns], "freq_ghz": clock, "macs_per_pe_per_cycle": {fmt: 1}, "energy_pj_per_mac": {fmt: got["energy_pj_per_mac"][fmt]},
+    return {"name": p["name"], "kind": "systolic", "count": count, "shape": [rows, columns], "freq_ghz": clock, "clock_pj_per_cycle": ticking, "macs_per_pe_per_cycle": {fmt: 1}, "energy_pj_per_mac": {fmt: got["energy_pj_per_mac"][fmt]},
             "weight_load_pj_per_pe": {fmt: got["weight_load_pj_per_pe"][fmt]}, "accumulator_fmt": {fmt: "int32" if fmt == "int8" else "fp32"}, "dataflow": p["dataflow"],
             "fold_pipelining": p["folds"], "weight_load_rows_per_cycle": p["load_rows"], "weight_load_mode": "broadcast" if p["load_rows"] > 1 else "shift_chain",
             "wave_row_cycles_by_format": {"bf16": 3} if fmt == "bf16" else {}, "area_mm2": got["area_mm2"] * count, "leakage_w": got["leakage_w"] * count, "concurrent_with": p["beside"],
             "source": f"Gemmini mesh routed in NanGate45, composed to {rows} x {columns} (vlsr.logic), {node} nm by vlsr.node_scaling",
-            "assumptions": {"freq_ghz": f"The clock is the user's: {clock:g} GHz. The routed 45 nm mesh closes at {routed:.3g} GHz."}}
+            "assumptions": {"freq_ghz": f"The clock is the user's: {clock:g} GHz. The routed 45 nm mesh closes at {routed:.3g} GHz.", "clock_pj_per_cycle": TICKING}}
 
 
 def _derive_simd(p, node, clock):
     from vlsr import node_scaling
     from vlsr.logic import logic_profile
-    s = _scaling(node)
-    got = node_scaling.scale_logic(copy.deepcopy(logic_profile("banked_45nm", array_count=1, matrix_rows=16)["compute"][1]), s)
+    s = _scaling(node, "vpu")
+    profile = logic_profile("banked_45nm", array_count=1, matrix_rows=16)
+    got = node_scaling.scale_logic(copy.deepcopy(profile["compute"][1]), s)
     bank = got["vector_rates"]["fma"]
+    ticking = _clock_pj(profile, 1) * s.f("logic_idle") / bank
     lanes, count = _whole(p["lanes"], f"{p['name']}.lanes"), _whole(p["count"], f"{p['name']}.count")
     # The routed bank's instructions under the names the operations use. exp and rsqrt have no circuit in this bank: a polynomial of 8 FMAs (degree 7) and 4 Newton FMAs.
     energy, rate = got["energy_pj_per_vector_op"], got["vector_rates"]
@@ -168,11 +185,26 @@ def _derive_simd(p, node, clock):
         rates[c], pj[c] = r * lanes, e
         for fmt, wide in p["packed"].items():
             rates[f"{c}:{fmt}"], pj[f"{c}:{fmt}"] = r * lanes * wide, e / wide
-    return {"name": p["name"], "kind": "vector", "count": count, "freq_ghz": clock, "flops_per_cycle": 2 * lanes, "vector_rates": rates, "energy_pj_per_vector_op": pj,
+    return {"name": p["name"], "kind": "vector", "count": count, "freq_ghz": clock, "clock_pj_per_cycle": ticking * lanes, "flops_per_cycle": 2 * lanes, "vector_rates": rates, "energy_pj_per_vector_op": pj,
             "energy_pj_per_flop": energy["fma"] / 2, "executes": p["runs"], "area_mm2": got["area_mm2"] / bank * lanes * count, "leakage_w": got["leakage_w"] / bank * lanes * count,
             "concurrent_with": p["beside"], "source": f"Four-lane FP32 FPnew bank routed in NanGate45, {node} nm by vlsr.node_scaling",
-            "assumptions": {"freq_ghz": f"The clock is the user's: {clock:g} GHz.", "vector_rates": "exp is eight FMAs and rsqrt four; the bank has no circuit for them.",
+            "assumptions": {"freq_ghz": f"The clock is the user's: {clock:g} GHz.", "clock_pj_per_cycle": TICKING, "vector_rates": "exp is eight FMAs and rsqrt four; the bank has no circuit for them.",
                             **({"energy_pj_per_vector_op": "Narrow formats share an FP32 lane's energy."} if p["packed"] else {})}}
+
+
+def _macro(p, node) -> Dict[str, Any]:
+    """The macro a memory was given, checked as a chip file's is, its period at the typical corner."""
+    from vlsr.circuit_parts import BLOCKS, PartError, check
+    if not p.get("macro"):
+        return {}
+    try:
+        given = check({"parts": {"sram": p["macro"]}})["parts"]["sram"]
+    except PartError as error:
+        raise MachineError(f"{p['name']}.macro: {error}") from None
+    if given["node"] != node:
+        raise MachineError(f"{p['name']}.macro: {given['name']} is a {given['node']:g} nm part in a {node} nm machine. Move it with circuits.by_pitch or say why it may stay with circuits.as_is(..., node={node})")
+    period = given.get("period_ns")
+    return {**given, **({"period_ns": period["typical"] if isinstance(period, Mapping) else period} if period else {})}
 
 
 def _derive_sram(p, node, clock):
@@ -184,22 +216,30 @@ def _derive_sram(p, node, clock):
     macros = size / MACRO_BYTES
     if macros != int(macros):
         raise MachineError(f"{name}: {size:,.0f} B is not a whole number of 4 KiB macros; use registers below 4 KiB")
-    word = WORD_BYTES * td.SRAM_CLOCK_GHZ / clock                      # bytes one macro gives a machine clock
+    given = _macro(p, node)
+    macro_ghz = 1 / given["period_ns"] if "period_ns" in given else td.SRAM_CLOCK_GHZ
+    word = WORD_BYTES * macro_ghz / clock                              # bytes one macro gives a machine clock
     active = math.ceil(wanted / word - 1e-9)
     if active > macros:
-        raise MachineError(f"{name}: {wanted:g} bytes a clock at {clock:g} GHz need {active} macros at once ({WORD_BYTES} B every {1 / td.SRAM_CLOCK_GHZ:g} ns each), "
-                           f"and {size:,.0f} B have {macros:.0f}. Make it larger, slower or split it into more memories")
-    with node_scaling.use(node):
-        got = td.sram(True, capacity_bytes=int(size), port_bits_per_cycle=active * td.SRAM_WORD_BITS, process=process_node("freepdk45", name))
-    wire = _scaling(node).f("wire_energy") if node != 45 else 1.0
-    tree = got["htree"]
+        raise MachineError(f"{name}: {wanted:g} bytes a clock at {clock:g} GHz need {active} macros at once ({WORD_BYTES} B every {1 / macro_ghz:g} ns each), "
+                           f"and {size:,.0f} B have {macros:.0f}. Make it larger, slower or split it into more memories" +
+                           ("" if given else f". Our macro takes {1 / macro_ghz:g} ns at every node: its timing is not scaled; give macro= a faster one with its source"))
+    with node_scaling.use(node, chain=True):
+        how = dict(capacity_bytes=int(size), port_bits_per_cycle=active * td.SRAM_WORD_BITS, process=process_node("freepdk45", name))
+        denser = given["area_um2"] * size * 8e-6 / td.sram(False, **how)["fields"]["area_mm2"] if "area_um2" in given else 1.0
+        got = td.sram(True, macro_area_scale=denser, **how)
+    tree = got["htree"]                                                # its wires arrive at the node's energy (vlsr.package_wires)
     f, read, write = got["fields"], got["macro_pj_per_bit"]["read"], got["macro_pj_per_bit"]["write"]
-    travel = tree["distribution_pj_per_bit"] * wire
+    travel = tree["distribution_pj_per_bit"]
+    if given:
+        write = given.get("write_pj", write * given.get("energy_pj", read) / read)
+        read = given.get("energy_pj", read)
+        f = {**f, "leakage_w": given["leakage_w"] * size * 8 if "leakage_w" in given else f["leakage_w"], "latency_ns": given.get("latency_ns", f["latency_ns"])}
     return {"name": name, "capacity": size * count, "bandwidth": wanted * clock * 1e9 * count, "energy_pj_per_bit": read + travel, "write_energy_pj_per_bit": write + travel,
             "latency_ns": f["latency_ns"] + tree["distribution_latency_ns"], "write_latency_ns": tree["distribution_latency_ns"] + 1 / got["clock_ghz"], "area_mm2": f["area_mm2"] * count, "leakage_w": f["leakage_w"] * count,
             "technology": "sram", "stream_efficiency": 1.0, "random_access_efficiency": 1.0, "access_granularity_bytes": WORD_BYTES, "io_included": False, "location": "on_die",
-            "source": f"{macros:.0f} OpenRAM macros of 4 KiB and {tree['length_mm']:.3g} mm of tree, each of {count}; {node} nm by vlsr.node_scaling",
-            "assumptions": {"random_access_efficiency": "Bank conflicts are not modelled."}}
+            "source": (f"{given['name']} ({given['source']}), {size:,.0f} B" if given else f"{macros:.0f} OpenRAM macros of 4 KiB") + f" and {tree['length_mm']:.3g} mm of tree, each of {count}; {node} nm by vlsr.node_scaling",
+            "assumptions": {**({"macro": "; ".join((*given.get("assumes", ()), "not stated and ours: " + (", ".join(k for k in ("energy_pj", "write_pj", "leakage_w", "area_um2", "period_ns") if k not in given) or "nothing")))} if given else {}), "random_access_efficiency": "Bank conflicts are not modelled."}}
 
 
 def _derive_registers(p, node, clock):
@@ -580,7 +620,7 @@ def parts_table(chip: Mapping[str, Any]) -> List[Dict[str, Any]]:
         unit = r in (hw.get("compute") or ())
         energy = r.get("energy_pj_per_mac") or r.get("energy_pj_per_flop") if unit else r.get("energy_pj_per_bit")
         out.append({"part": r["name"], "kind": r.get("kind") if unit else r.get("technology"), "count": r.get("count") if unit else hw.get("meta", {}).get("nests", {}).get("levels", {}).get(r["name"], {}).get("instances", 1),
-                    "area_mm2": r.get("area_mm2"), "leakage_w": r.get("leakage_w"), "energy_pj": next(iter(energy.values())) if isinstance(energy, Mapping) else energy,
+                    "area_mm2": r.get("area_mm2"), "leakage_w": r.get("leakage_w"), "clock_w": r.get("clock_pj_per_cycle", 0.0) * r["freq_ghz"] * r["count"] * 1e-3 if unit and r.get("freq_ghz") else None, "energy_pj": next(iter(energy.values())) if isinstance(energy, Mapping) else energy,
                     "energy_per": ("MAC" if r.get("energy_pj_per_mac") else "FLOP") if unit else "bit", "bytes": None if unit else r.get("capacity", r.get("capacity_bytes")),
                     "bytes_per_s": None if unit else r.get("bandwidth", r.get("bandwidth_bytes_per_s")), "latency_ns": None if unit else r.get("latency_ns"), "source": r.get("source")})
     return out

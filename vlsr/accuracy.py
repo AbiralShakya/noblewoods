@@ -57,6 +57,10 @@ OPTIONS: Dict[str, tuple] = {
                         "pins already pays for refresh, but a kernel limited by the arrays or the bus never saw the gap. counted: behind the 256 KiB "
                         "buffer of expert_weights. counted_512k: behind twice that, in the area, leakage and energy too. Needs expert_weights.",
                         "vlsr/hbm_accuracy.py, docs/results/array_rtl.md"),
+    "hbm_data": (("zeros", "hbm2_pattern", "h200"),
+                 "What the bits of the HBM are. Left out: random data, the static transfer plus what random data add on an H200 (0.58 pJ a bit inside the stack, 0.21 at its pins, which our link "
+                 "pays). zeros: all-zero data, which is what the currents were measured with and what this engine charged until 23 December 2026. hbm2_pattern: the source's ratio from HBM2 chips. "
+                 "h200: all that the memory power of an H200 rises by, a third of which no part explains.", "vlsr/dram_published_energy.py, docs/studies/circuits.md"),
     "hbm_standby": (("per_stack", "per_channel", "per_channel_high"),
                     "Standby of an HBM stack from the memory power three idle H200s report (35 to 45 W for six HBM3E stacks), not from a model's current. "
                     "per_stack: an HBM4 stack idles like an HBM3E one, 6.1 W and refresh. per_channel: twice the channels, twice the power, 12.2 W. "
@@ -76,6 +80,14 @@ OPTIONS: Dict[str, tuple] = {
     "sram_clock": (("array",),
                    "On-die SRAM serves one read or write a port each array clock (318.7 MHz), not each 500 MHz clock of its own with a "
                    "crossing nobody charges.", "vlsr/fabric.py"),
+    "sram_bitline": (("drawn", "sensed"),
+                     "The macros' bit lines with their metal and the drains of the cells on them, which OpenRAM's netlist leaves out. drawn: the macro as OpenRAM lays it out, whole swing: "
+                     "16.9 pJ for a 64-bit read, not 7.7, and 2.5 ns a cycle, not 2.0. sensed: the same loads, the word line closed after 0.2 V, as other macros do: 6.7.",
+                     "vlsr/sram_bitline.py, docs/studies/circuits.md"),
+    "sram_leakage": (("high_threshold", "low_power_40nm"),
+                     "Held SRAM leaks 11,034 pW a bit here (general-purpose transistors, 1.0 V, 50 C); macros published for low leakage at 65 to 14 nm, 5 to 840. high_threshold: our cell with "
+                     "the kit's high-threshold transistors, 3,018 pW with the periphery as it is, half the read current, written at -0.1 V; it reads in every corner. low_power_40nm: 328 pW and 454 MHz, a measured "
+                     "32 KiB macro in a low-power process.", "vlsr/sram_cell.py, docs/studies/circuits.md"),
     "sram_cell": (("wide", "wide_1v1"),
                   "A 6T cell that can be read in every corner. OpenRAM's cell fails about 190 of 18 MiB's bits with fast n, slow p transistors at 85 C. Both widen the "
                   "pull-downs from 205 to 300 nm, 7% more cell. wide: 1.0 V, level shifters into 1.1 V logic, spare rows for writes in the cold slow-n corner. wide_1v1: "
@@ -102,6 +114,9 @@ OPTIONS: Dict[str, tuple] = {
     "power_gate_breakeven": (("by_node",),
                              "At 7 nm, the break-even time of the array power gate solved for ASAP7 at 27 C (5.9 us), not the 45 nm one.",
                              "data/techpacks/asap7.yaml, lever.power_gate_header.sram.TT_0.7V_27C"),
+    "node_chain": (("from_7nm",),
+                   "5 and 3 nm reached from the routed 7 nm blocks and not by the rule from 45 nm all the way, which makes a 5 nm SRAM 1.6 times as large as a 7 nm one, with a "
+                   "tenth of its leakage.", "vlsr/node_scaling.py, docs/studies/circuits.md"),
     "node_sram_energy": (("published",),
                          "SRAM energy at 7 nm from Google's table (8 KB: 10 pJ at 45 nm, 7.5 at 7 nm), not from sqrt(area) V^2, which is "
                          "about six times lower.", "vlsr/node_scaling.py"),
@@ -131,11 +146,12 @@ _active: ContextVar[Mapping[str, str]] = ContextVar("accuracy_options", default=
 
 
 # ``accuracy: corrected``: every correction that has evidence and applies to one chip with a systolic array beside HBM. A chip file without them is priced
-# with ideal hardware in each of these places. By node, since a wire and a cell belong to one.
+# with ideal hardware in each of these places. By node, since a wire and a cell belong to one. The bit line is ``drawn``, since area, leakage and period are those of the macro as
+# drawn; ``sensed`` is a better macro nobody here has laid out. HBM needs no word: random data are what it is priced with.
 _CORRECTED = {"corner": "slow", "sram_clock": "array", "weight_load": "skewed", "expert_weights": "streamed", "array_drain": "by_format", "array_glitches": "spice",
               "hbm_controller_energy": "by_activation", "bus_repeaters": "coupled", "package_wires": "solved", "fused_stages": "in_series", "sum_readback": "counted",
               "hbm_refresh_gap": "counted"}
-_CORRECTED_AT = {45: {"bus_cross_section": "m8_m10"}, 7: {"bus_cross_section": "asap7_m9", "node_sram_energy": "published", "power_gate_breakeven": "by_node"}}
+_CORRECTED_AT = {45: {"bus_cross_section": "m8_m10", "sram_bitline": "drawn"}, 7: {"bus_cross_section": "asap7_m9", "node_sram_energy": "published", "power_gate_breakeven": "by_node"}}
 
 
 def corrected(node_nm: Any = 45) -> Dict[str, str]:
@@ -152,7 +168,10 @@ def node_of(spec: Mapping[str, Any]) -> int:
 def ideal(spec: Mapping[str, Any]) -> Dict[str, str]:
     """The corrections a chip file leaves out, each with what is ideal without it."""
     stated = check(spec.get("accuracy"), node_nm=node_of(spec))
-    return {name: OPTIONS[name][1] for name in corrected(node_of(spec)) if name not in stated}
+    out = {name: OPTIONS[name][1] for name in corrected(node_of(spec)) if name not in stated}
+    if stated.get("hbm_data") == "zeros":                  # the one choice that takes a correction out again
+        out["hbm_data"] = OPTIONS["hbm_data"][1]
+    return out
 
 
 def check(options: Any, node_nm: Any = 45) -> Dict[str, str]:

@@ -251,7 +251,10 @@ memory:
     bandwidth: 3.35TB/s
     shared_ceiling_bytes_per_s: 3350000000000  # Published peak across reads and writes on the shared DQ interface.
     staged_through: [l2]
-    energy_pj_per_bit: 2.61787
+    energy_pj_per_bit: 3.40223   # random data (evidence below)
+    write_energy_pj_per_bit: 2.27553
+    activation_energy_pj_per_page: 1716.07   # one row opened and closed for each 1 KiB page
+    activation_page_bytes: 1024
     technology: hbm3
     location: package_25d
     link: [hbm_phy, l2_crossbar]
@@ -347,10 +350,26 @@ memory:
         kind: derived
         estimate: true
         inputs:
+          - "H200 memory power, streaming reads of random data less reads of zeros on one board: (255.22 - 44.95) W / 4,523.3 GB/s - (226.70 - 44.95) W / 4,519.9 GB/s = 0.784 pJ/bit (vlsr/backends/ramulator_data/h200_hbm3e_measured.json). The same buses inside the stack carry a write; the 26% of it that the DRAM's own pin drivers take in a read (HBM-Power data-pattern coefficients, 1.04 of 3.94) is not in a write."
           - "CMU SAFARI HBM-Power HBM3E reference, power.json and organization.json (https://github.com/CMU-SAFARI/HBM-Power/tree/main/config/HBM3E_6400MTs/): 560.7 mA read burst current and 73.3 mA active standby per pseudo-channel at 1.1 V; one 32-byte pseudo-channel burst occupies 2 CK."
           - "H100 SXM memory CK: 3.35e12 B/s × 8 / (5120 pins × 4 transfers per CK) = 1.30859375 GHz (this record's controller_pipeline evidence)."
-        formula: "(560.7 − 73.3) mA × (1.30859375 GHz / 1.6 GHz) × 1.1 V × (2 / 1.30859375 GHz) / (8 × 32 bits) = 2.61787 pJ/bit."
-        scope: "Estimate of incremental HBM3 device read energy above active standby. The reference model's burst current is stated at 6400 MT/s (1.6 GHz CK); the dynamic part scales with the command clock, so it is scaled to the 1.30859375 GHz CK and the energy per bit equals the reference figure. The GPU-side PHY and command pins are charged on their links."
+        formula: "(560.7 − 73.3) mA × (1.30859375 GHz / 1.6 GHz) × 1.1 V × (2 / 1.30859375 GHz) / (8 × 32 bits) = 2.61787 pJ/bit with static data, the state the currents were measured in, + 0.784 for random data = 3.40228 pJ/bit."
+        scope: "Estimate of incremental HBM3 device read energy above active standby, random data, the DRAM's pin drivers included, rows apart (activation_energy_pj_per_page). The reference model's burst current is stated at 6400 MT/s (1.6 GHz CK); the dynamic part scales with the command clock, so it is scaled to the 1.30859375 GHz CK and the energy per bit equals the reference figure. The GPU-side PHY and command pins are charged on their links."
+      write_energy_pj_per_bit:
+        kind: derived
+        estimate: true
+        inputs:
+          - "CMU SAFARI HBM-Power HBM3E reference, power.json and timing.json (https://github.com/CMU-SAFARI/HBM-Power/tree/main/config/HBM3E_6400MTs/): IDD0 106.1, IDD2N 70.5, IDD3N 71.2 to 73.3, IDD4W 389.5 mA per pseudo-channel at 1.1 V; nRAS 45 and nRP 26 CK of 0.625 ns."
+          - "H200 memory power, streaming reads of random data less reads of zeros on one board: (255.22 - 44.95) W / 4,523.3 GB/s - (226.70 - 44.95) W / 4,519.9 GB/s = 0.784 pJ/bit (vlsr/backends/ramulator_data/h200_hbm3e_measured.json). The same buses inside the stack carry a write; the 26% of it that the DRAM's own pin drivers take in a read (HBM-Power data-pattern coefficients, 1.04 of 3.94) is not in a write."
+        formula: "(389.5 - 73.3) mA x 1.1 V x 1.25 ns / (8 x 32 bits) = 1.698 pJ/bit with static data, + 0.577 for random data = 2.2755 pJ/bit."
+        scope: "HBM device write energy above active standby. The pins are driven by the host and are charged on its PHY."
+      activation_energy_pj_per_page:
+        kind: derived
+        estimate: true
+        inputs:
+          - "CMU SAFARI HBM-Power HBM3E reference, power.json and timing.json (https://github.com/CMU-SAFARI/HBM-Power/tree/main/config/HBM3E_6400MTs/): IDD0 106.1, IDD2N 70.5, IDD3N 71.2 to 73.3, IDD4W 389.5 mA per pseudo-channel at 1.1 V; nRAS 45 and nRP 26 CK of 0.625 ns."
+        formula: "((106.1 - 71.2) mA x 28.125 ns + (106.1 - 70.5) mA x 16.25 ns) x 1.1 V = 1716.1 pJ for one activation and precharge of a 1 KiB pseudo-channel page."
+        scope: "Charged once for every page a kernel touches: the fewest a controller can open. How often this one closes a row early is not published; the bound from tFAW is three bursts an activation, ten times as many."
       bandwidth:
         kind: published
         source:
@@ -552,6 +571,7 @@ unpublished:
     scope: "H100 SXM host HBM3 PHY standby power per data lane, excluding DRAM stack standby The package idle (package.static_power_w) covers it, so it is not charged separately."
 
 meta:
+  hbm_random_data: {memory: hbm, read_pj_per_bit: 0.78436, write_pj_per_bit: 0.57719}   # inside the two energies above; accuracy hbm_data zeros takes it out
   thermal_attribution:
     package_static_residual:
       source: >-
