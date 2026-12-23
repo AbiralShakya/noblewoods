@@ -65,6 +65,49 @@ The difference is the robust part; the absolute value rests on the logits and th
 
 **What I expect of VLSR.** It cannot say this as shipped: no FSDP, no per-operation selective recomputation (item 6). I expect to have to write both.
 
+**VLSR's answer as shipped.** It refuses or overcounts, and cannot be told what the run does (items 3 to 6 above):
+
+| command | answer |
+|---|---|
+| `vlsr run --hw nvidia_h100_sxm --model llama3_1_8b --phase train --optimizer adamw --batch 2 --seq 8192` | refused: needs 234.6 GB |
+| `vlsr rack llama3_1_8b nvidia_h100_sxm --gpus 8 --strategy dp --phase train --batch 1 --context 8192` | refused: 404.4 GB a chip |
+| the same with `--formats chip --zero --recompute layers` | refused: 107.1 GB a chip |
+
+**VLSR's answer with four edits I wrote** (`vlsr/ideas/library/study_models_fsdp.py`), committed before the memory column was read:
+
+```python
+from vlsr.ideas.library.study_models_fsdp import fsdp, selective, eager_loss, halves, out_of_place, peak, OP_POLICY
+step = fsdp(selective(eager_loss(out_of_place(halves(step, "mlp_up"))), OP_POLICY), 8)      # step: the one-GPU training step, 2 x 8,192 tokens
+peak(step)                                                                                  # vlsr.training_step.held, with the total
+```
+
+- `halves`: the builder packs gate and up in one tensor, and the policy keeps one of them.
+- `out_of_place`: the builder rotates queries and keys in place, so "the output of `wq`" and "the rotated queries" were one tensor.
+- `selective`: `recompute_layers` with a set of kept tensors (one new argument, off by default: a small engine change).
+- `eager_loss`: `cross_entropy(logits.float(), labels)` on bf16 logits, in place of the builder's fused loss.
+- `fsdp`: ZeRO-3 with the root and the last layer left whole, one unit gathered ahead.
+
+| GiB a GPU, at the peak (the start of the backward pass) | 8 GPUs | 128 GPUs |
+|---|---:|---:|
+| FP32 shards: parameters 3.74, gradients 3.74, moments 7.48 | 14.96 | 0.94 |
+| kept per layer: inputs 4.0, `wq` 4.0, `wv` 1.0, `w1` 14.0, attention output 4.0 | 27.00 | 27.00 |
+| the loss: FP32 log-softmax, its gradient, the logits' gradient | 23.48 | 23.48 |
+| gathered bf16: output layer 0.98, the last layer 0.41, the rest | 1.64 | 1.64 |
+| **the edited step** (`peak`) | **67.08** | **53.06** |
+| not expressible: `w2`'s outputs, saved by the policy and never read, 4.0; the gathered embedding, held by FSDP until the end of the backward pass, 0.98 | 4.98 | 4.98 |
+| **VLSR plus the two terms by hand** | **72.1** | **58.1** |
+
+- **Two allocations the step cannot hold.** A tensor's life ends at its last read. A saved output that no backward operation reads (`w2`'s, which the
+  policy saves because it saves every second product), and a buffer a framework frees on its own schedule (FSDP2 reshards the root only after the whole
+  backward pass) have no read to end at. Both are added by hand above.
+- **What the edited step gives that my page did not:** nothing in the total (67 + 5 against my 68). It did catch my one slip, in the other direction:
+  my page had the forward pass's loss peak (19.6 GiB); the start of the backward pass is higher (23.5).
+- TorchTitan logs `max_memory_reserved`, which is the allocator's peak, not the tensors'. The edited step predicts allocated bytes.
+
+- **Time, not blind** (I had read 6,258 tokens/s). The edited step on `nvidia_h100_sxm` with 8 GPUs (`compare(Idea(..., step=...), "llama3_1_8b", "nvidia_h100_sxm",
+  phase="train", batch=2, context=8192)`, enough memory): 2.87 s, **5,701 tokens/s a GPU**, of which 0.28 s is the layers run again and 0.12 s the
+  all-gathers and reduce-scatters, priced as if nothing overlapped them. The preset is a 700 W H100 SXM5 with HBM3; TorchTitan's ran at 500 W with HBM2e.
+
 ## Question 2. How much faster is a 3:1 linear-attention hybrid than all-MLA at a million tokens?
 
 **Why it matters.** Hybrids of linear attention and full attention are sold on long-context serving. A designer choosing the ratio needs to know what
@@ -205,7 +248,7 @@ Megatron-Bridge summary, 26.02: 30,411 tokens/s a GPU at 700 TFLOP/s, so Megatro
 
 - **The conclusion holds, the number does not.** Muon costs 3.9% of throughput, which NVIDIA calls near parity. VLSR and my hand count both say about 1%:
   the extra time is **5.7 times too small**. VLSR's whole step is also 39% too short (5.16 against 8.46 s), so on its own step VLSR's 1.1% is 3.4 times too small.
-- **The published split says where to look.** 35 TFLOP/s of Muon over an 8.79 s step is 3.1e14 FLOPs a GPU a step: 4.3 times VLSR's 7.1e14 / 8, and 2.4 times
+- **The published split says where to look.** 35 TFLOP/s of Muon over an 8.79 s step is 3.1e14 FLOPs a GPU a step: 4.3 times VLSR's 5.7e14 / 8 = 7.1e13, and 2.4 times
   a count with each expert's gate and up orthogonalized as one 1,536 x 2,048 matrix. Megatron Core's own defaults
   (`megatron/core/optimizer/optimizer_config.py`: `muon_split_qkv = True`, `muon_num_ns_steps = 5`, `muon_fp32_matmul_prec = "medium"`, `muon_ns_batch_size = 1`)
   split the attention projections and have no option to split the expert's `fc1`, so the fused shape is the likely one. That is 1.8 times the FLOPs of the
