@@ -50,9 +50,10 @@ def test_the_command_line_python_and_the_workbench_agree(tmp_path):
     assert shown["memory_note"] == NOTE
 
     assert card.tokens_per_s == shown["tokens_per_s"]
-    assert line["tokens_per_s"] == pytest.approx(card.tokens_per_s, rel=1e-4)              # its own temperature solution, 0.0015% apart
+    assert line["tokens_per_s"] == pytest.approx(card.tokens_per_s, rel=1e-9)
     assert card.energy_j_per_token == shown["j_per_token"]
-    assert running["j_per_token"] == pytest.approx(card.energy_j_per_token, rel=1e-2)       # its own temperature solution: 0.45% apart, 0.07% while the old sampler filled the step
+    # 1.5% apart until vlsr run built the recurrent update as the one kernel the preset declares, as the others did: L1 traffic, not temperature.
+    assert running["j_per_token"] == pytest.approx(card.energy_j_per_token, rel=1e-9)
 
 
 def test_the_overview_row_carries_the_note(monkeypatch):

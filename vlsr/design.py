@@ -34,11 +34,6 @@ from vlsr.safe_yaml import UniqueKeyLoader, load as load_checked
 
 _PARALLELISM = ("tp", "dp", "pp", "ep", "microbatches")
 _TRAINING_PHASES = ("train", "train_fwd", "train_bwd", "optimizer")
-# Fusion kind of the linear-attention recurrent decode ops (workloads.builders). A hardware preset lists it in
-# fusion.patterns when its kernel library (a GPU's) or its compiler (an accelerator's, presets/fabric/execution.yaml)
-# runs the whole recurrent-state decode update as one kernel; decode is then built with
-# BuildOptions.gdn_fused_decode (state read once, written once) when one head tile fits the local SRAM.
-RECURRENT_DECODE_FUSION = "gdn_recurrent"
 
 
 def system_paths() -> dict[str, Path]:
@@ -449,8 +444,8 @@ def missing_mapper_note(stated: Optional[str] = None) -> Optional[str]:
     """Said beside every result that the fallback mapper planned without being asked to: the difference is not small."""
     if stated or default_contraction_mapper() == "accelforge":
         return None
-    return ('AccelForge is not installed, so the simpler analytic mapper planned the arrays. On nw45_vlsr_realistic (Qwen3-8B, 16 users) it gives 167 tokens/s where '
-            'AccelForge gives 231. Install it with: pip install -e ".[ui,mapping]" from a checkout (Python 3.12+, pip 25.3+)')
+    return ('AccelForge is not installed, so the simpler analytic mapper planned the arrays. On nw45_vlsr_realistic (Qwen3-8B, 16 users) it gives 226 tokens/s where '
+            'AccelForge gives 261. Install it with: pip install -e ".[ui,mapping]" from a checkout (Python 3.12+, pip 25.3+)')
 
 
 def mapper_option_names() -> set:
@@ -668,17 +663,10 @@ def _source_and_scenario(key, cfg, root, *, hardware=None, **options):
                 and source.build.get("sampling_implementation") == "gumbel_max"
                 and not any(op in unit.vector_instructions for unit in routed for op in ("log", "log2"))):
             source.build["log_by_recipe"] = True
-        if (hardware is not None and scenario.phase == "decode" and not source.is_fixed
-                and "gdn_fused_decode" not in source.build
-                and RECURRENT_DECODE_FUSION in (hardware.fusion.patterns or ())):
-            # The hardware's kernel library runs the recurrent-state decode update as one kernel (state read once,
-            # written once): build that lowering. Decided by the hardware's fusion declaration, not the model.
-            source.build["gdn_fused_decode"] = True
-            if "recurrent_tile_capacity_bytes" not in source.build and hardware.memory:
-                # The tile must fit in the innermost memory level of one compute engine.
-                local = hardware.memory[0]
-                regions = 1 if local.scope == "per_unit" else (local.addressable_regions or 1)
-                source.build["recurrent_tile_capacity_bytes"] = float(local.capacity_bytes) / regions
+        if hardware is not None and scenario.phase == "decode" and not source.is_fixed:
+            from vlsr.gpu_sampler import fused_recurrence
+
+            source.build.update(fused_recurrence(source.build, hardware))
         return source, scenario
 
     source, scenario = product_input(key, resolve)
