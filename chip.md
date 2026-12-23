@@ -30,7 +30,7 @@ authors:
 toc:
   - name: Anatomy of an AI accelerator
     subsections:
-      - name: The memory hierarchy
+      - name: Memory technologies
       - name: The interconnect hierarchy
   - name: From DRAM to a multiplier
   - name: On-die wires
@@ -53,20 +53,19 @@ On the toy chip in [Part 0](..), we simply chose $\beta = 4$ bytes per cycle and
 
 ## Anatomy of an AI accelerator
 
-An AI accelerator pairs a large **logic die** (arithmetic arrays and fast on-chip SRAM) with dense **DRAM**—typically vertical HBM stacks on a shared package. Effective bandwidth and energy are governed by two structures: the memory hierarchy that stores weights and activations, and the interconnect hierarchy that moves them to the multipliers.
+An AI accelerator pairs a large **logic die** (arithmetic arrays and fast on-chip SRAM) with dense **DRAM**—typically vertical HBM stacks on a shared package. Effective bandwidth and energy are governed by two structures: the memory technologies that store weights and activations, and the interconnect hierarchy that moves them to the multipliers.
 
-### The memory hierarchy
+### Memory technologies
 
-No memory technology is simultaneously dense, fast, and low-energy: DRAM capacitors pack tens of gigabytes into a package at tens of picojoules per byte, whereas 6-transistor SRAM bitcells and flip-flops sit microns from the multipliers at a fraction of a picojoule per bit but cost $\sim 100\times$ more area. Accelerators therefore layer up to four storage tiers from largest/slowest to smallest/fastest:
+No single memory technology is simultaneously dense, fast, and low-energy: tighter bitcells pack more capacity into a given area at the cost of higher access latency and energy per bit. AI systems draw from a few physical memory media along that tradeoff:
 
-- **Host DRAM** (terabytes): CPU-attached DDR reached over PCIe, CXL, or coherent chip-to-chip links (NVLink-C2C); used for cold weights, offload, and dataset staging.
-- **Off-chip device DRAM** (tens–hundreds of GB): stacked **HBM** dies bonded beside the logic die with through-silicon vias (or discrete GDDR/LPDDR on lower-cost parts), holding active model weights and KV cache at multi-TB/s pin bandwidth.
-- **On-die SRAM** (tens of MB): fast 6T memory on the logic die—organized as hardware-managed shared caches (L2), software-managed scratchpads (shared memory / VMEM), or both—that holds active tiles so multipliers reuse data without returning to DRAM.
-- **Registers and accumulators** (tens of KB–a few MB): flip-flops wired directly into each compute unit or multiply-accumulate cell, feeding operands and holding running partial sums every clock cycle.
+- **Registers and flip-flops**: clocked storage wired directly into arithmetic cells and compute pipelines; fastest and cheapest per bit to read, but the lowest density (tens of KB to a few MB per chip).
+- **SRAM**: typically 6-transistor (6T) bitcells fabricated on the logic die and organized as hardware-managed caches, software-managed scratchpads, or both; high bandwidth and sub-picojoule-per-bit access, at tens of megabytes per die.
+- **DRAM**: 1-transistor, 1-capacitor (1T1C) cells packaged as 2.5D HBM stacks, 3D-bonded DRAM, discrete GDDR/LPDDR, or host DDR; orders of magnitude denser than SRAM (tens of gigabytes to terabytes) at higher access latency and energy per bit. Even denser nonvolatile media such as NAND and 3D flash extend the same density-versus-speed tradeoff further out for cold storage and offload.
 
-Architectures select different subsets of these tiers: GPUs include a shared L2 cache alongside per-SM shared memory, SRAM-only and wafer-scale chips (Groq, Cerebras) omit off-chip DRAM altogether, and **VLSR-45** uses three on-package tiers:
+There is no fixed hierarchy or set number of levels: different accelerators combine these media in whatever arrangement fits their target workload and packaging (for example, SRAM-only and wafer-scale chips omit off-chip DRAM altogether, while large inference servers span from registers out to host DDR or flash). **VLSR-45** uses the following on-package memories:
 
-| Tier | Physical medium | Capacity on VLSR-45 | Primary role |
+| Memory | Physical medium | Capacity on VLSR-45 | Primary role |
 | :--- | :--- | :--- | :--- |
 | **Off-chip DRAM (HBM)** | Stacked 1T1C DRAM dies | Two HBM4 stacks (tens of GB) | Model weights and KV cache |
 | **On-die SRAM** | 6T bitcells on the logic die | $18\text{ MiB}$ (shared + local banks) | Active weight tiles, activations, partial sums |
@@ -74,7 +73,7 @@ Architectures select different subsets of these tiers: GPUs include a shared L2 
 
 ### The interconnect hierarchy
 
-Every move between tiers—or across chips—traverses a physical interconnect. As reach grows from microns to meters, wire capacitance, signal attenuation, and pin-pitch limits drive energy per bit up by orders of magnitude while bandwidth density drops:
+Every move between memories—or across chips—traverses a physical interconnect. As reach grows from microns to meters, wire capacitance, signal attenuation, and pin-pitch limits drive energy per bit up by orders of magnitude while bandwidth density drops:
 
 | Regime | Reach | Physical medium | Role |
 | :--- | :--- | :--- | :--- |
@@ -85,7 +84,7 @@ Every move between tiers—or across chips—traverses a physical interconnect. 
 
 ## From DRAM to a multiplier
 
-Putting the memory and interconnect hierarchies together, every weight byte on VLSR-45 crosses five physical boundaries on its way from an HBM4 stack to a multiplier, labelled $b_1$ through $b_5$. Each boundary imposes both a bandwidth ceiling and an energy cost per bit.
+Putting memory and interconnect together, every weight byte on VLSR-45 crosses five physical boundaries on its way from an HBM4 stack to a multiplier, labelled $b_1$ through $b_5$. Each boundary imposes both a bandwidth ceiling and an energy cost per bit.
 
 <figure class="fig" data-fig="boundary-chain">
   <div class="fig-stage"></div>
