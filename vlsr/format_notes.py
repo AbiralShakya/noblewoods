@@ -18,7 +18,7 @@ def stored(residency: Iterable[Any]) -> str:
 
 def effective(meta: Mapping[str, Any], residency: Iterable[Any]) -> dict:
     """Role to format from a workload's ``meta["precision"]``, with the checkpoint's own weights named by what they are."""
-    out = {role: entry["value"] for role, entry in meta.items() if entry["value"] is not None}
+    out = {role: value for role, entry in meta.items() if (value := entry["value"] if isinstance(entry, Mapping) else entry) is not None}
     if out.get("weights") == "checkpoint":
         out["weights"] = stored(residency)
     return out
