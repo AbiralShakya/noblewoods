@@ -35,79 +35,79 @@ asserted:
     scope: compute.sm_sfu
     source: "borrowed from the B200: inside the 182 W idle, not charged separately"
   compute.sm_tensor.energy_pj_per_mac.bf16:
-    value: 0.6945596479999999
+    value: 0.690979271111
     scope: compute.sm_tensor
-    source: "borrowed from the B200: 1,000 W module less 182 W idle less 36.62 W of memory traffic at a dense BF16 GEMM leaves 781.38 W for the units at peak (integ-aka, vlsr/presets/hw/real/nvidia_b200.yaml, estimate)"
+    source: "borrowed from the B200: 1,000 W module less 182 W idle less 40.65 W of memory traffic at a dense BF16 GEMM leaves 777.35 W for the units at peak (integ-aka, vlsr/presets/hw/real/nvidia_b200.yaml, estimate)"
   compute.sm_tensor.energy_pj_per_mac.fp16:
-    value: 0.6945596479999999
+    value: 0.690979271111
     scope: compute.sm_tensor
-    source: "borrowed from the B200: 1,000 W module less 182 W idle less 36.62 W of memory traffic at a dense BF16 GEMM leaves 781.38 W for the units at peak (integ-aka, vlsr/presets/hw/real/nvidia_b200.yaml, estimate)"
+    source: "borrowed from the B200: 1,000 W module less 182 W idle less 40.65 W of memory traffic at a dense BF16 GEMM leaves 777.35 W for the units at peak (integ-aka, vlsr/presets/hw/real/nvidia_b200.yaml, estimate)"
   compute.sm_tensor.energy_pj_per_mac.fp8_e4m3:
-    value: 0.347279824
+    value: 0.345489635556
     scope: compute.sm_tensor
-    source: "borrowed from the B200: 1,000 W module less 182 W idle less 36.62 W of memory traffic at a dense BF16 GEMM leaves 781.38 W for the units at peak (integ-aka, vlsr/presets/hw/real/nvidia_b200.yaml, estimate)"
+    source: "borrowed from the B200: 1,000 W module less 182 W idle less 40.65 W of memory traffic at a dense BF16 GEMM leaves 777.35 W for the units at peak (integ-aka, vlsr/presets/hw/real/nvidia_b200.yaml, estimate)"
   compute.sm_tensor.energy_pj_per_mac.fp8_e5m2:
-    value: 0.347279824
+    value: 0.345489635556
     scope: compute.sm_tensor
-    source: "borrowed from the B200: 1,000 W module less 182 W idle less 36.62 W of memory traffic at a dense BF16 GEMM leaves 781.38 W for the units at peak (integ-aka, vlsr/presets/hw/real/nvidia_b200.yaml, estimate)"
+    source: "borrowed from the B200: 1,000 W module less 182 W idle less 40.65 W of memory traffic at a dense BF16 GEMM leaves 777.35 W for the units at peak (integ-aka, vlsr/presets/hw/real/nvidia_b200.yaml, estimate)"
   compute.sm_tensor.energy_pj_per_mac.int8:
-    value: 0.347279824
+    value: 0.345489635556
     scope: compute.sm_tensor
-    source: "borrowed from the B200: 1,000 W module less 182 W idle less 36.62 W of memory traffic at a dense BF16 GEMM leaves 781.38 W for the units at peak (integ-aka, vlsr/presets/hw/real/nvidia_b200.yaml, estimate)"
+    source: "borrowed from the B200: 1,000 W module less 182 W idle less 40.65 W of memory traffic at a dense BF16 GEMM leaves 777.35 W for the units at peak (integ-aka, vlsr/presets/hw/real/nvidia_b200.yaml, estimate)"
   compute.sm_tensor.energy_pj_per_mac.tf32:
-    value: 1.3891192959999998
+    value: 1.381958542222
     scope: compute.sm_tensor
-    source: "borrowed from the B200: 1,000 W module less 182 W idle less 36.62 W of memory traffic at a dense BF16 GEMM leaves 781.38 W for the units at peak (integ-aka, vlsr/presets/hw/real/nvidia_b200.yaml, estimate)"
+    source: "borrowed from the B200: 1,000 W module less 182 W idle less 40.65 W of memory traffic at a dense BF16 GEMM leaves 777.35 W for the units at peak (integ-aka, vlsr/presets/hw/real/nvidia_b200.yaml, estimate)"
   compute.sm_fp32.energy_pj_per_flop:
-    value: 10.418394719999998
+    value: 10.364689066667
     scope: compute.sm_fp32
-    source: "borrowed from the B200: 1,000 W module less 182 W idle less 36.62 W of memory traffic at a dense BF16 GEMM leaves 781.38 W for the units at peak (integ-aka, vlsr/presets/hw/real/nvidia_b200.yaml, estimate)"
+    source: "borrowed from the B200: 1,000 W module less 182 W idle less 40.65 W of memory traffic at a dense BF16 GEMM leaves 777.35 W for the units at peak (integ-aka, vlsr/presets/hw/real/nvidia_b200.yaml, estimate)"
   compute.sm_fp32.energy_pj_per_vector_op.compare:
-    value: 20.836789439999997
+    value: 20.729378133333
     scope: compute.sm_fp32
-    source: "borrowed from the B200: 1,000 W module less 182 W idle less 36.62 W of memory traffic at a dense BF16 GEMM leaves 781.38 W for the units at peak (integ-aka, vlsr/presets/hw/real/nvidia_b200.yaml, estimate)"
+    source: "borrowed from the B200: 1,000 W module less 182 W idle less 40.65 W of memory traffic at a dense BF16 GEMM leaves 777.35 W for the units at peak (integ-aka, vlsr/presets/hw/real/nvidia_b200.yaml, estimate)"
   compute.sm_fp32.energy_pj_per_vector_op.convert:
-    value: 166.69431551999998
+    value: 165.835025066667
     scope: compute.sm_fp32
-    source: "borrowed from the B200: 1,000 W module less 182 W idle less 36.62 W of memory traffic at a dense BF16 GEMM leaves 781.38 W for the units at peak (integ-aka, vlsr/presets/hw/real/nvidia_b200.yaml, estimate)"
+    source: "borrowed from the B200: 1,000 W module less 182 W idle less 40.65 W of memory traffic at a dense BF16 GEMM leaves 777.35 W for the units at peak (integ-aka, vlsr/presets/hw/real/nvidia_b200.yaml, estimate)"
   compute.sm_fp32.energy_pj_per_vector_op.rotate:
-    value: 41.67357887999999
+    value: 41.458756266667
     scope: compute.sm_fp32
-    source: "borrowed from the B200: 1,000 W module less 182 W idle less 36.62 W of memory traffic at a dense BF16 GEMM leaves 781.38 W for the units at peak (integ-aka, vlsr/presets/hw/real/nvidia_b200.yaml, estimate)"
+    source: "borrowed from the B200: 1,000 W module less 182 W idle less 40.65 W of memory traffic at a dense BF16 GEMM leaves 777.35 W for the units at peak (integ-aka, vlsr/presets/hw/real/nvidia_b200.yaml, estimate)"
   compute.sm_sfu.energy_pj_per_vector_op.div:
-    value: 177.80726699099012
+    value: 176.890690522368
     scope: compute.sm_sfu
-    source: "borrowed from the B200: 1,000 W module less 182 W idle less 36.62 W of memory traffic at a dense BF16 GEMM leaves 781.38 W for the units at peak (integ-aka, vlsr/presets/hw/real/nvidia_b200.yaml, estimate)"
+    source: "borrowed from the B200: 1,000 W module less 182 W idle less 40.65 W of memory traffic at a dense BF16 GEMM leaves 777.35 W for the units at peak (integ-aka, vlsr/presets/hw/real/nvidia_b200.yaml, estimate)"
   compute.sm_sfu.energy_pj_per_vector_op.exp:
-    value: 177.80726699099012
+    value: 176.890690522368
     scope: compute.sm_sfu
-    source: "borrowed from the B200: 1,000 W module less 182 W idle less 36.62 W of memory traffic at a dense BF16 GEMM leaves 781.38 W for the units at peak (integ-aka, vlsr/presets/hw/real/nvidia_b200.yaml, estimate)"
+    source: "borrowed from the B200: 1,000 W module less 182 W idle less 40.65 W of memory traffic at a dense BF16 GEMM leaves 777.35 W for the units at peak (integ-aka, vlsr/presets/hw/real/nvidia_b200.yaml, estimate)"
   compute.sm_sfu.energy_pj_per_vector_op.rsqrt:
-    value: 177.80726699099012
+    value: 176.890690522368
     scope: compute.sm_sfu
-    source: "borrowed from the B200: 1,000 W module less 182 W idle less 36.62 W of memory traffic at a dense BF16 GEMM leaves 781.38 W for the units at peak (integ-aka, vlsr/presets/hw/real/nvidia_b200.yaml, estimate)"
+    source: "borrowed from the B200: 1,000 W module less 182 W idle less 40.65 W of memory traffic at a dense BF16 GEMM leaves 777.35 W for the units at peak (integ-aka, vlsr/presets/hw/real/nvidia_b200.yaml, estimate)"
   compute.sm_fp32.energy_pj_per_vector_op.int_add:
-    value: 10.4184
+    value: 10.3647
     scope: compute.sm_fp32
     source: &integer "borrowed from the B200: its FP32 energy per operation, used for an integer one. An integer add, subtract, minimum, logic or shift instruction costs what an FP32 add costs, and a multiply-add what an FP32 one costs, measured on Maxwell, Pascal, Volta and Turing (Arafa et al., CF 2020, Table I, https://arxiv.org/abs/2002.07795); so this file's FP32 energy per operation is used. A compare is not in that table and is taken as a minimum (assumption)"
   compute.sm_fp32.energy_pj_per_vector_op.int_sub:
-    value: 10.4184
+    value: 10.3647
     scope: compute.sm_fp32
     source: *integer
   compute.sm_fp32.energy_pj_per_vector_op.int_compare:
-    value: 10.4184
+    value: 10.3647
     scope: compute.sm_fp32
     source: *integer
   compute.sm_fp32.energy_pj_per_vector_op.int_and:
-    value: 10.4184
+    value: 10.3647
     scope: compute.sm_fp32
     source: *integer
   compute.sm_fp32.energy_pj_per_vector_op.int_shift_left:
-    value: 10.4184
+    value: 10.3647
     scope: compute.sm_fp32
     source: *integer
   compute.sm_fp32.energy_pj_per_vector_op.int_mul:
-    value: 10.4184
+    value: 10.3647
     scope: compute.sm_fp32
     source: *integer
   memory.smem.energy_pj_per_bit:
