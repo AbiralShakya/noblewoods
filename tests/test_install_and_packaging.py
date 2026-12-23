@@ -45,9 +45,9 @@ def home(tmp_path, monkeypatch):
     return folder
 
 
-def run(*argv, site=ROOT, **env):
-    """``vlsr`` in its own process, from the current (empty) directory."""
-    return subprocess.run([sys.executable, "-m", "vlsr", *argv], capture_output=True, text=True, timeout=120,
+def run(*argv, site=ROOT, limit=120, **env):
+    """``vlsr`` in its own process, from the current (empty) directory. ``limit`` only catches a hang."""
+    return subprocess.run([sys.executable, "-m", "vlsr", *argv], capture_output=True, text=True, timeout=limit,
                           env={**os.environ, "PYTHONPATH": str(site), **env})
 
 
@@ -434,7 +434,7 @@ def test_circuit_to_token_and_our_own_chips_work_from_the_wheel(site, home):
                 ("roofline", "smollm2_135m", "nw45_vlsr2", "--ctx", "1024", "--json"),
                 ("compare", "smollm2_135m", "nw45_vlsr_realistic", "nw45_vlsr2", "--ctx", "1024", "--json"))
     with ThreadPoolExecutor(len(commands)) as pool:
-        for argv, done in zip(commands, pool.map(lambda argv: run(*argv, site=site, **env), commands)):
+        for argv, done in zip(commands, pool.map(lambda argv: run(*argv, site=site, limit=600, **env), commands)):          # minutes on a busy machine: they map our own arrays
             assert done.returncode == 0, (argv, done.stderr[-2000:])
 
 
