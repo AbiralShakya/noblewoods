@@ -466,7 +466,7 @@ def _compile_design(spec, base: Path) -> CompiledChip:
                  "(the design's placement: section)")
         edits["placement"] = [dict(r) for r in rules]
     hbm = _keys(mem.get("hbm"), "memory.hbm", ("generation", "stacks", "bank_mapping", "wide_io", "column_spacing",
-                                               "controller_slice"))
+                                               "controller_slice", "timing"))
     tier = next((t for t in hw["tiers"] if t["name"] == "hbm"), None)
     if hbm:
         if tier is None:
@@ -493,6 +493,11 @@ def _compile_design(spec, base: Path) -> CompiledChip:
             if v not in allowed:
                 _err(f"memory.hbm.{key}", f"{v!r}", ", ".join(allowed))
             edits[f"hbm_{key}"] = v
+    if hbm.get("timing") not in (None, "derived", "closed_form"):         # opt-in: HBM4 service from stored Ramulator runs
+        from vlsr.accuracy import OPTIONS
+        if hbm["timing"] not in OPTIONS["hbm_timing"][0]:
+            _err("memory.hbm.timing", f"{hbm['timing']!r}", "closed_form, " + ", ".join(OPTIONS["hbm_timing"][0]))
+        edits["accuracy"] = {"hbm_timing": hbm["timing"]}
     fp = _keys(spec.get("floorplan"), "floorplan", ("controller_length_mm", "bus_clock_ratio"))
     if fp.get("bus_clock_ratio") not in DERIVED and fp["bus_clock_ratio"] != 1:
         from vlsr.bus_clock import ROWS

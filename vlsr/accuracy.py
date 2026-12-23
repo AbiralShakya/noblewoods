@@ -24,6 +24,26 @@ OPTIONS: Dict[str, tuple] = {
     "array_drain": (("by_format",),
                     "Fill and drain of the matrix array in every mapper from its own format: 224 clocks for the bf16 mesh, "
                     "whose multiplier-adder is three clocks deep, not 126.", "vlsr/mappers/systolic.py"),
+    "hbm_timing": (("ramulator", "ramulator_gap_2"),
+                   "HBM4 service from Ramulator 2.1's own HBM4 model, simulated and stored, in place of the closed form. In a chip file: "
+                   "memory.hbm.timing. ramulator has reads from different stack IDs 3 clocks apart, the standard's minimum; "
+                   "ramulator_gap_2 has 2, which a published part meets.", "vlsr/backends/ramulator_data/hbm4.json, "
+                   "physical/ramulator/hbm4_sweep.py"),
+    "hbm_row_limits": (("per_pseudochannel",),
+                       "tRRD and tFAW bind each pseudochannel on its own, as JEDEC and Ramulator have them; the row command bus "
+                       "the two share is counted instead.", "vlsr/hbm_accuracy.py, physical/ramulator/hbm4_groups.py"),
+    "hbm_pages": (("shared",),
+                  "Consecutive stripes of one object in a pseudochannel share a 1 KiB page: one activation a page, not one a "
+                  "256-byte stripe.", "vlsr/hbm_accuracy.py"),
+    "hbm_objects": (("contiguous",),
+                    "Reads of an object longer than two pages in each pseudochannel alternate bank groups like a stream, not at "
+                    "random.", "vlsr/hbm_accuracy.py"),
+    "hbm_controller_energy": (("by_activation",),
+                              "The controller energy of a gather splits into a part per burst and a part per opened row. The measured "
+                              "trace opened a row for every burst.", "vlsr/presets/fabric/controller_characterization.yaml"),
+    "hbm_bank_groups": (("stack_id_gap_2", "stack_id_gap_3"),
+                        "HBM4 with two bank groups of eight banks in each stack ID (JESD270-4A), 12 dice high. The number is tCCDR in "
+                        "clocks, the gap between reads from different stack IDs.", "vlsr/hbm_accuracy.py, docs/results/engine_fixes.md"),
     "array_glitches": (("counted",),
                        "Switching of the multiplier-adders before they settle, which the routed blocks' zero-delay activity leaves "
                        "out. INT8 is our measurement with cell delays; bf16 borrows the ratio of our E4M3 cell.",

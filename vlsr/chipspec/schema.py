@@ -180,6 +180,10 @@ def design_fields(base: Path) -> List[dict]:
           "per 0.5 GHz cycle) or 2x_burst (two bursts per cycle; ESTIMATE: datapath doubled, control shared, area and "
           "standby x 1.5).", choices=["litedram_1x", "2x_burst"], default="litedram_1x", status="assumption",
           source="vlsr/hbm_knobs.py, docs/results/hbm_service_rate.md"),
+        F("memory.hbm.timing", "choice", "HBM4 service: closed_form (today) or stored runs of Ramulator 2.1's own HBM4 model, with reads "
+          "from different stack IDs 3 clocks apart (ramulator, the standard's minimum) or 2 (ramulator_gap_2, which a published part "
+          "meets).", choices=["closed_form", *_accuracy()["hbm_timing"][0]], default="closed_form", status="derived",
+          source=_accuracy()["hbm_timing"][2]),
         F("floorplan.bus_clock_ratio", "choice", "Controller-to-bank bus clock as a multiple of the core clock: 1 "
           "(today, one bit per lane per core cycle), 2 (2x or DDR, +4 % energy/bit), 3 (~1 GHz, one mid-route flop, "
           "+6 %). Bandwidth = lanes x bus clock; the bus clock tree is a lower bound.", choices=[1, 2, 3], default=1,

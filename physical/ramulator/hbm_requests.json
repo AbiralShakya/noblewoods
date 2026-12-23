@@ -1,0 +1,591 @@
+{
+"about": "The largest HBM request groups of one Qwen4-35B-A3B decode step on nw45_vlsr at 4,096 context, by users; made by physical/ramulator/hbm_requests.py. allocations: [bytes read, bytes written] of each contiguous tensor, or bytes gathered in rows of row_bytes.",
+"groups": {
+"1": [
+{
+"pattern": "stream",
+"row_bytes": null,
+"allocations": [
+[
+0.0,
+993280.0
+],
+[
+508559360.0,
+0.0
+]
+],
+"bytes": 509552640.0,
+"share": 0.8984869033479923,
+"seconds": 0.00013845777777777776
+},
+{
+"pattern": "stream",
+"row_bytes": null,
+"allocations": [
+[
+508559360.0,
+0.0
+]
+],
+"bytes": 508559360.0,
+"share": 0.8999999999999999,
+"seconds": 0.00013795555555555557
+},
+{
+"pattern": "stream",
+"row_bytes": null,
+"allocations": [
+[
+63569920.0,
+0.0
+]
+],
+"bytes": 63569920.0,
+"share": 0.8999999999999999,
+"seconds": 1.7244444444444446e-05
+},
+{
+"pattern": "random",
+"row_bytes": 3145728.0,
+"allocations": [
+8388608.0,
+16777216.0
+],
+"bytes": 25165824.0,
+"share": 0.36,
+"seconds": 1.7066666666666667e-05
+},
+{
+"pattern": "stream",
+"row_bytes": null,
+"allocations": [
+[
+16777216.0,
+0.0
+]
+],
+"bytes": 16777216.0,
+"share": 0.8999999999999999,
+"seconds": 4.551111111111112e-06
+},
+{
+"pattern": "random",
+"row_bytes": 2048.0,
+"allocations": [
+4194304.0
+],
+"bytes": 4194304.0,
+"share": 0.36,
+"seconds": 2.8444444444444446e-06
+},
+{
+"pattern": "stream",
+"row_bytes": null,
+"allocations": [
+[
+8388608.0,
+0.0
+]
+],
+"bytes": 8388608.0,
+"share": 0.8999999999999999,
+"seconds": 2.275555555555556e-06
+},
+{
+"pattern": "stream",
+"row_bytes": null,
+"allocations": [
+[
+2097152.0,
+2097152.0
+]
+],
+"bytes": 4194304.0,
+"share": 0.6435754189944134,
+"seconds": 1.591111111111111e-06
+},
+{
+"pattern": "stream",
+"row_bytes": null,
+"allocations": [
+[
+4194304.0,
+0.0
+]
+],
+"bytes": 4194304.0,
+"share": 0.8999999999999999,
+"seconds": 1.137777777777778e-06
+},
+{
+"pattern": "stream",
+"row_bytes": null,
+"allocations": [
+[
+2097152.0,
+0.0
+]
+],
+"bytes": 2097152.0,
+"share": 0.8999999999999999,
+"seconds": 5.68888888888889e-07
+},
+{
+"pattern": "stream",
+"row_bytes": null,
+"allocations": [
+[
+0.0,
+2097152.0
+]
+],
+"bytes": 2097152.0,
+"share": 0.8999999999999999,
+"seconds": 5.68888888888889e-07
+},
+{
+"pattern": "stream",
+"row_bytes": null,
+"allocations": [
+[
+1310720.0,
+0.0
+]
+],
+"bytes": 1310720.0,
+"share": 0.8999999999999999,
+"seconds": 3.555555555555556e-07
+}
+],
+"16": [
+{
+"pattern": "stream",
+"row_bytes": null,
+"allocations": [
+[
+0.0,
+15892480.0
+],
+[
+156499968.0,
+0.0
+],
+[
+8136949760.0,
+0.0
+]
+],
+"bytes": 8309342208.0,
+"share": 0.8986219330146931,
+"seconds": 0.0022575100000000003
+},
+{
+"pattern": "stream",
+"row_bytes": null,
+"allocations": [
+[
+156499968.0,
+0.0
+],
+[
+8136949760.0,
+0.0
+]
+],
+"bytes": 8293449728.0,
+"share": 0.8999999999999999,
+"seconds": 0.0022497422222222227
+},
+{
+"pattern": "stream",
+"row_bytes": null,
+"allocations": [
+[
+0.0,
+15892480.0
+],
+[
+508559360.0,
+0.0
+],
+[
+2712338432.0,
+0.0
+]
+],
+"bytes": 3236790272.0,
+"share": 0.896470757289092,
+"seconds": 0.0008814922222222222
+},
+{
+"pattern": "stream",
+"row_bytes": null,
+"allocations": [
+[
+508559360.0,
+0.0
+],
+[
+2712338432.0,
+0.0
+]
+],
+"bytes": 3220897792.0,
+"share": 0.8999999999999999,
+"seconds": 0.0008737244444444446
+},
+{
+"pattern": "random",
+"row_bytes": 3145728.0,
+"allocations": [
+106915104.0,
+213830176.0
+],
+"bytes": 320745280.0,
+"share": 0.35997679953263867,
+"seconds": 0.00021753333333333333
+},
+{
+"pattern": "stream",
+"row_bytes": null,
+"allocations": [
+[
+0.0,
+15892480.0
+],
+[
+127139840.0,
+0.0
+],
+[
+508559360.0,
+0.0
+]
+],
+"bytes": 651591680.0,
+"share": 0.8827370199332887,
+"seconds": 0.0001802122222222222
+},
+{
+"pattern": "stream",
+"row_bytes": null,
+"allocations": [
+[
+127139840.0,
+0.0
+],
+[
+508559360.0,
+0.0
+]
+],
+"bytes": 635699200.0,
+"share": 0.8999999999999999,
+"seconds": 0.00017244444444444447
+},
+{
+"pattern": "stream",
+"row_bytes": null,
+"allocations": [
+[
+0.0,
+15892480.0
+],
+[
+262144.0,
+0.0
+],
+[
+508559360.0,
+0.0
+]
+],
+"bytes": 524713984.0,
+"share": 0.8786617383683267,
+"seconds": 0.00014579444444444444
+},
+{
+"pattern": "stream",
+"row_bytes": null,
+"allocations": [
+[
+0.0,
+15892480.0
+],
+[
+32768.0,
+0.0
+],
+[
+508559360.0,
+0.0
+]
+],
+"bytes": 524484608.0,
+"share": 0.8786526277266524,
+"seconds": 0.0001457322222222222
+},
+{
+"pattern": "stream",
+"row_bytes": null,
+"allocations": [
+[
+262144.0,
+0.0
+],
+[
+508559360.0,
+0.0
+]
+],
+"bytes": 508821504.0,
+"share": 0.8999999999999999,
+"seconds": 0.0001380266666666667
+},
+{
+"pattern": "stream",
+"row_bytes": null,
+"allocations": [
+[
+32768.0,
+0.0
+],
+[
+508559360.0,
+0.0
+]
+],
+"bytes": 508592128.0,
+"share": 0.8999999999999999,
+"seconds": 0.00013796444444444446
+},
+{
+"pattern": "stream",
+"row_bytes": null,
+"allocations": [
+[
+508559360.0,
+0.0
+]
+],
+"bytes": 508559360.0,
+"share": 0.8999999999999999,
+"seconds": 0.00013795555555555557
+}
+],
+"64": [
+{
+"pattern": "stream",
+"row_bytes": null,
+"allocations": [
+[
+0.0,
+63569920.0
+],
+[
+508559360.0,
+0.0
+],
+[
+11188305920.0,
+0.0
+]
+],
+"bytes": 11760435200.0,
+"share": 0.89613993776806,
+"seconds": 0.0032039638888888885
+},
+{
+"pattern": "stream",
+"row_bytes": null,
+"allocations": [
+[
+508559360.0,
+0.0
+],
+[
+11188305920.0,
+0.0
+]
+],
+"bytes": 11696865280.0,
+"share": 0.8999999999999999,
+"seconds": 0.0031729777777777784
+},
+{
+"pattern": "stream",
+"row_bytes": null,
+"allocations": [
+[
+0.0,
+63569920.0
+],
+[
+508559360.0,
+0.0
+],
+[
+10849353728.0,
+0.0
+]
+],
+"bytes": 11421483008.0,
+"share": 0.8960258896025105,
+"seconds": 0.003112017222222222
+},
+{
+"pattern": "stream",
+"row_bytes": null,
+"allocations": [
+[
+508559360.0,
+0.0
+],
+[
+10849353728.0,
+0.0
+]
+],
+"bytes": 11357913088.0,
+"share": 0.8999999999999999,
+"seconds": 0.0030810311111111113
+},
+{
+"pattern": "random",
+"row_bytes": 3145728.0,
+"allocations": [
+233247872.0,
+466495712.0
+],
+"bytes": 699743584.0,
+"share": 0.3599912253424257,
+"seconds": 0.0004745555555555555
+},
+{
+"pattern": "stream",
+"row_bytes": null,
+"allocations": [
+[
+0.0,
+63569920.0
+],
+[
+508559360.0,
+0.0
+],
+[
+508559360.0,
+0.0
+]
+],
+"bytes": 1080688640.0,
+"share": 0.8597014925373134,
+"seconds": 0.0003068972222222222
+},
+{
+"pattern": "stream",
+"row_bytes": null,
+"allocations": [
+[
+508559360.0,
+0.0
+],
+[
+508559360.0,
+0.0
+]
+],
+"bytes": 1017118720.0,
+"share": 0.8999999999999999,
+"seconds": 0.00027591111111111114
+},
+{
+"pattern": "random",
+"row_bytes": 2048.0,
+"allocations": [
+268435456.0
+],
+"bytes": 268435456.0,
+"share": 0.36,
+"seconds": 0.00018204444444444446
+},
+{
+"pattern": "stream",
+"row_bytes": null,
+"allocations": [
+[
+0.0,
+63569920.0
+],
+[
+1048576.0,
+0.0
+],
+[
+508559360.0,
+0.0
+]
+],
+"bytes": 573177856.0,
+"share": 0.8269173065622261,
+"seconds": 0.0001692261111111111
+},
+{
+"pattern": "stream",
+"row_bytes": null,
+"allocations": [
+[
+0.0,
+63569920.0
+],
+[
+131072.0,
+0.0
+],
+[
+508559360.0,
+0.0
+]
+],
+"bytes": 572260352.0,
+"share": 0.8268096620517558,
+"seconds": 0.00016897722222222224
+},
+{
+"pattern": "stream",
+"row_bytes": null,
+"allocations": [
+[
+1048576.0,
+0.0
+],
+[
+508559360.0,
+0.0
+]
+],
+"bytes": 509607936.0,
+"share": 0.8999999999999999,
+"seconds": 0.00013824000000000003
+},
+{
+"pattern": "stream",
+"row_bytes": null,
+"allocations": [
+[
+131072.0,
+0.0
+],
+[
+508559360.0,
+0.0
+]
+],
+"bytes": 508690432.0,
+"share": 0.8999999999999999,
+"seconds": 0.00013799111111111113
+}
+]
+}
+}

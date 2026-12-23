@@ -746,11 +746,25 @@ def _reticle_inventory(amount, grid, label):
 def _column_spacing(tier, m):
     """memory.hbm.column_spacing knob (vlsr.hbm_knobs): jedec_hbm3 sets tCCD_S to 2 clocks of the record."""
     kind = tier.get("column_spacing")
-    if kind in (None, "design_budget") or not m.get("dram_timing"):
-        return
-    from vlsr.hbm_knobs import apply_column_spacing
-    m["dram_timing"] = apply_column_spacing(m["dram_timing"], kind, f"hardware.tiers.{tier['name']}.column_spacing")
-    m["assumptions"]["dram_timing.column_spacing"] = m["dram_timing"]["column_spacing"]
+    if kind not in (None, "design_budget") and m.get("dram_timing"):
+        from vlsr.hbm_knobs import apply_column_spacing
+        m["dram_timing"] = apply_column_spacing(m["dram_timing"], kind, f"hardware.tiers.{tier['name']}.column_spacing")
+        m["assumptions"]["dram_timing.column_spacing"] = m["dram_timing"]["column_spacing"]
+    from vlsr import accuracy, hbm_accuracy
+    hbm_accuracy.apply(m, {name: value for name in accuracy.HBM if (value := accuracy.choice(name))})
+
+
+def _bus_cross_section(stacked):
+    """accuracy.bus_cross_section: the layers whose tracks on one die side carry the bus. A stacked memory lands over the die, not at an edge."""
+    from vlsr import node_scaling
+    from vlsr.accuracy import choice
+    layers = choice("bus_cross_section")
+    if not layers or stacked:
+        return {}
+    scaling = node_scaling.active()
+    if layers == "asap7_m9" and (scaling is None or scaling.node != 7):
+        raise ValueError("accuracy.bus_cross_section: asap7_m9 is a 7 nm wire; use m8 or m8_m10")
+    return {"cross_section": layers}
 
 
 def _tier_fields(tier):

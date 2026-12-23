@@ -103,6 +103,72 @@ def test_loader_reaches_the_mappers_and_its_registers_are_paid_for(base):
     assert skewed.leakage_w > plain.leakage_w
 
 
+# ---------------------------------------------------------------- HBM reads
+
+def test_expert_reads_open_whole_pages_and_reach_stream_rate():
+    before, after = hbm(), hbm(**HBM_READS)
+    assert dt.gather_layout(before, EXPERT)["activations"] == 12288 and dt.gather_layout(after, EXPERT)["activations"] == 3072
+    assert dt.gather_layout(after, 256)["activations"] == 1               # a lone stripe still opens a row
+    assert share(before, "random", EXPERT) == pytest.approx(0.36, abs=0.01)
+    assert share(after, "random", EXPERT) == pytest.approx(share(after, "stream"), rel=0.01)
+    assert share(after, "stream") == share(before, "stream")               # these four change no stream
+
+
+def stored():
+    return {(r["timing"], r["tccdr"], r["mapping"], r["queue"], r["pattern"]): r["share"]
+            for r in json.loads((REPO / "vlsr/backends/ramulator_data/hbm4.json").read_text())["rows"]}
+
+
+def test_closed_form_against_ramulator():
+    """The fast path beside the runs with the same row budgets. It is always the faster of the two."""
+    table = stored()
+    for gap in (2, 3):
+        level = hbm(**HBM_READS, hbm_bank_groups=f"stack_id_gap_{gap}")
+        assert level.dram_timing["timings_ns"]["tRFC_all"] == 490.0          # 48 GiB in twelve dice: 32 Gibit each
+        for pattern, worst in (("read", 0.07), ("runs_24576", 0.07), ("runs_8192", 0.10), ("runs_256", 0.14), ("runs_128", 0.03), ("runs_1024", 0.26)):
+            size = int(pattern.partition("_")[2] or 0)
+            ours = share(level, "stream") if not size else share(level, "random", size * (128 if size > 256 else 1))
+            assert 0 < ours / table["engine", gap, "page", 128, pattern] - 1 < worst, (gap, pattern)
+
+
+def test_ramulator_timing_prices_real_steps_as_their_own_runs_do():
+    """memory.hbm.timing: ramulator looks shares up. The largest request groups of three real steps were also simulated whole."""
+    table, groups = stored(), json.loads((REPO / "physical/ramulator/hbm_requests.json").read_text())["groups"]
+    for gap, name in ((3, "ramulator"), (2, "ramulator_gap_2")):
+        chip = {**CHIP, "memory": {**CHIP["memory"], "hbm": {**CHIP["memory"]["hbm"], "timing": name}}}
+        level = next(m for m in hardware(chip).memory if m.name == "hbm")
+        errors = []
+        for users, found in groups.items():
+            for i, g in enumerate(found):
+                if g["pattern"] == "random":
+                    out = dt.dram_bandwidth(level, "random", row_bytes=g["row_bytes"], random_allocations=tuple(g["allocations"]))
+                else:
+                    parts = tuple(dt.DirectionBytes(*a) for a in g["allocations"])
+                    out = dt.dram_bandwidth(level, "stream", stream_allocations=parts,
+                                            read_fraction=sum(p.read_bytes for p in parts) / sum(p.bytes for p in parts))
+                assert out["binding"] in ("simulated HBM4", "finite channel stripe")
+                errors.append(abs(out["wire_fraction_of_rated"] / table["ramulator", gap, "page", 128, f"step_{users}_{i}"] - 1))
+        assert statistics.median(errors) < 0.01 and max(errors) < 0.05
+    with pytest.raises(ValueError, match="leave hbm_bank_groups out"):
+        hbm(hbm_timing="ramulator", hbm_bank_groups="stack_id_gap_2")
+
+
+def test_writes_survive_in_the_stored_runs():
+    """Without physical/ramulator/readwrite_trace_addr.patch the controller merges them: a write stream then reads 0.04."""
+    table = stored()
+    assert table["ramulator", 3, "page", 128, "write"] > 0.8 and table["ramulator", 3, "page", 128, "mix_50"] > 0.5
+
+
+def test_controller_energy_follows_opened_rows():
+    from vlsr.mappers.base import LevelTraffic
+    before, after = hbm(), hbm(**HBM_READS)
+    read = LevelTraffic(read_bytes=float(EXPERT), random=True, row_bytes=float(EXPERT))
+    dq = dt.DirectionBytes(float(EXPERT), 0.0)
+    per_burst = [dt.controller_energy_pj(level, read, dq) / (EXPERT / 32) for level in (before, after)]
+    assert per_burst[0] == pytest.approx(415.79, abs=0.01)
+    assert per_burst[1] == pytest.approx(7.69 + (415.79 - 7.69) / 32, abs=0.01)
+
+
 def test_glitches_and_drain(base):
     now, fixed = base.unit("mxu"), hardware(array_glitches="counted", array_drain="by_format").unit("mxu")
     assert fixed.energy_pj_per_mac["int8"] - now.energy_pj_per_mac["int8"] == pytest.approx(1.4246, abs=1e-3)

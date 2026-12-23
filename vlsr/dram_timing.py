@@ -17,6 +17,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Mapping, NamedTuple
 
+from vlsr import hbm_accuracy
 from vlsr.marginal_trace import exact_key, tracing
 from vlsr.memory_pricing import active_pricing, configuration_token, remember, scalar_key
 from vlsr.spec import MemoryLevel, parse_bytes, load_yaml
@@ -887,6 +888,8 @@ def gather_layout(level: Any, row_bytes: float) -> dict:
     full, stripe, tail, page = _gather_stripes(level, row_bytes)
     bursts = full * stripe + tail
     activations = full * math.ceil(stripe / page) + math.ceil(tail / page)
+    if hbm_accuracy.on(level.dram_timing, "hbm_pages"):
+        activations = min(activations, stream_activation_count(level, row_bytes, level.dram_timing["organization"]["page_bytes"]))
     return {
         "payload_bytes": float(row_bytes),
         "wire_bytes": bursts * level.dram_timing["organization"]["burst_bytes"],
@@ -945,6 +948,9 @@ def gather_read_allocations(level: Any, traffic: Any) -> tuple[GatherAllocation,
     extra, final_tail = divmod(remainder, stripe)
     activations = ((complete * full + extra) * math.ceil(stripe / page)
                    + complete * math.ceil(tail / page) + math.ceil(final_tail / page))
+    if hbm_accuracy.on(level.dram_timing, "hbm_pages"):
+        activations = min(activations, complete * gather_layout(level, row)["activations"]
+                          + (gather_layout(level, remainder * burst)["activations"] if remainder else 0))
     payload = traffic.read_bytes * row / (row_bursts * burst)
     return (GatherAllocation(row, payload, wire * burst, activations),)
 
@@ -1446,6 +1452,11 @@ def controller_energy_pj(level, traffic, dq):
     activity = (level.controller_pipeline or {}).get("activity_pj_per_burst")
     if activity is None:
         return 0.0
+    if traffic.random and level.dram_timing and hbm_accuracy.on(level.dram_timing, "hbm_controller_energy"):
+        # The measured gather opens one row a burst: what it costs beyond a streamed burst belongs to the opened row.
+        opened = sum(part.activations for part in gather_read_allocations(level, traffic))
+        return (activity["read"] * dq.read_bytes + activity["write"] * dq.write_bytes) / controller_burst_bytes(level) \
+            + max(0.0, activity["gather"] - activity["read"]) * opened
     read = activity["gather" if traffic.random else "read"]
     granule = controller_burst_bytes(level)
     return (read * dq.read_bytes + activity["write"] * dq.write_bytes) / granule
@@ -1462,22 +1473,28 @@ def _row_command_ns(record, same_group, activations, precharges, refresh_fractio
     timing = record["timings_ns"]
     activation_spacing = max(_blend(same_group, timing["tRRD_L"], timing["tRRD_S"]),
                              timing["tFAW"] / record["activates_per_tFAW"])
+    if hbm_accuracy.on(record, "hbm_row_limits"):
+        return max(activation_spacing * activations, timing.get("tPPD", 0) * precharges,
+                   hbm_accuracy.row_bus_ns(record) * activations) / (1 - refresh_fraction)
     return (max(activation_spacing * activations, timing.get("tPPD", 0) * precharges)
             * record["organization"]["pseudochannels_per_channel"] / (1 - refresh_fraction))
 
 
 def _pattern_constraints(record: Mapping[str, Any], pattern: str, read_fraction: float,
-                         row_payload: float, bursts: float, banks_active: int, ratio: float) -> dict:
+                         row_payload: float, bursts: float, banks_active: int, ratio: float,
+                         contiguous: bool = False) -> dict:
     t = record["timings_ns"]
     org = record["organization"]
     clock = record["clock_ns"]
     burst = record["burst_ns"] / ratio
     random = pattern == "random"
     groups = org["bank_groups"]
-    same_group = 1 / groups if random or groups == 1 else float()
+    same_group = 1 / groups if (random and not contiguous) or groups == 1 else float()
     miss = 1 - record["random_row_hit_fraction"] if random else 1.0
     read_cadence = _blend(same_group, t["tCCD_L"], t["tCCD_S"])
     write_cadence = _blend(same_group, t["tCCD_write_L"], t["tCCD_write_S"])
+    if cadence := record.get("column_cadence_ns"):
+        read_cadence, write_cadence = cadence["read"], cadence["write"]
     read_issue = max(burst, read_cadence)
     write_issue = max(burst, write_cadence)
     read_end = t["tRCD_read"] + (bursts - 1) * read_issue + t["tRTP"]
@@ -1594,7 +1611,7 @@ def _finite_stream_constraints(record, terms, busiest, dq_read_fraction):
     terms["row_hit_fraction"] = 1 - 1 / avg_bursts
 
 
-def _finite_gather_constraints(record, terms, geometry, allocations, channels, read_fraction):
+def _finite_gather_constraints(record, terms, geometry, allocations, channels, read_fraction, row_wire_bytes=None):
     """Price the full bursts and cold-row work of the most loaded pseudochannels."""
     org = record["organization"]
     timing = record["timings_ns"]
@@ -1622,6 +1639,8 @@ def _finite_gather_constraints(record, terms, geometry, allocations, channels, r
             continue
         active_channels += 1
         busiest = max(busiest, bursts)
+        if row_wire_bytes and hbm_accuracy.on(record, "hbm_pages"):
+            extents = hbm_accuracy.runs(record, extents, sum(math.ceil(size / row_wire_bytes) for size in allocations))
         row_runs: dict[int, int] = {}
         for length, count in extents.items():
             if count:
@@ -1678,8 +1697,11 @@ def dram_bandwidth(level: Any, pattern: str = "stream", *, read_fraction: float 
     stream_wire = None
     busiest = []
     gather_geometry = None
+    contiguous = False
     if pattern == "random":
         layout = gather_layout(level, row_bytes)
+        contiguous = (hbm_accuracy.on(record, "hbm_objects")
+                      and row_bytes >= 2 * org["page_bytes"] * installed_channels)
         row_payload = layout["payload_bytes"] / layout["activations"]
         bursts = layout["mean_bursts_per_activation"]
         utilization = layout["payload_bytes"] / layout["wire_bytes"]
@@ -1735,7 +1757,7 @@ def dram_bandwidth(level: Any, pattern: str = "stream", *, read_fraction: float 
             timings[field] = max(minimum, timings[field])
         record = {**record, "timings_ns": timings}
     terms = _pattern_constraints(record, pattern, dq_read_fraction, row_payload, bursts, banks_active,
-                                 rated / original_rated)
+                                 rated / original_rated, contiguous)
     stripe_scale = installed_channels / active_channels
     if busiest:
         _finite_stream_constraints(record, terms, busiest, dq_read_fraction)
@@ -1743,7 +1765,8 @@ def dram_bandwidth(level: Any, pattern: str = "stream", *, read_fraction: float 
         stripe_scale = installed_channels * busiest_bytes / stream_wire.bytes
     elif gather_geometry:
         active_channels, banks_active, busiest_bytes = _finite_gather_constraints(
-            record, terms, gather_geometry, random_allocations, installed_channels, dq_read_fraction)
+            record, terms, gather_geometry, random_allocations, installed_channels, dq_read_fraction,
+            layout["wire_bytes"])
         stripe_scale = installed_channels * busiest_bytes / random_wire_bytes
     dq = terms["DQ burst"]
     column = terms["column cadence"]
@@ -1764,6 +1787,18 @@ def dram_bandwidth(level: Any, pattern: str = "stream", *, read_fraction: float 
     base = scheduler_limits[base_binding]
     active = max(base, max(dq, column) + terms["DQ turnaround"])
     refresh = active * terms["refresh_blocked_fraction"] / (1 - terms["refresh_blocked_fraction"])
+    if record.get("simulated"):
+        if pattern == "random":
+            stripe = level.channel_interleave_bytes or org["page_bytes"]
+            pieces = [(max(min(row_bytes, stripe), row_bytes / installed_channels), sum(random_allocations or (math.inf,)) / installed_channels)]
+        else:
+            pieces = [(count / installed_channels, count / installed_channels) for count, _ in directions] if busiest else None
+        share = (hbm_accuracy.simulated_share(record, pieces, dq_read_fraction, terms["refresh_blocked_fraction"])
+                 if pieces else hbm_accuracy.endless_share(record, dq_read_fraction))
+        if share:
+            # The runs hold every device limit and refresh. Only the host's own controller can be slower.
+            base_binding, base = "simulated HBM4", max(dq / share, *(terms.get(f"controller {name} issue", 0.0) for name in ("command", "column")))
+            active, refresh = base, 0.0
     simulator = None
     simulator_excess = float()
     hbm = record["technology"].startswith("hbm")
