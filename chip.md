@@ -75,14 +75,7 @@ Moving data between memories—or across chips—requires physical interconnects
 | **In-package links** | $\mu\text{m}$–cm | Organic package traces, silicon interposers, or hybrid bonds | Connect the logic die to separate DRAM dies or sibling chiplets inside one package |
 | **Off-package links** | cm–meters | Board/backplane copper links (PCIe, NVLink) and optical transceivers | Scale-up and scale-out links between chips and hosts across a rack (Part 3) |
 
-Because DRAM and logic usually sit on separate dies, in-package wiring governs how much memory bandwidth can reach the compute die. Packaging technologies trade cost against wire pitch and density:
-
-- **Organic package traces** route copper through a laminate substrate at coarse pitch over centimeter distances—inexpensive, but limited in wire count per millimeter of die edge.
-- **Silicon interposers** (and smaller embedded silicon bridges) carry fine-pitch horizontal wiring between dies placed millimeters apart side by side.
-- **Microbumps** are dense arrays of tiny solder joints that connect a die vertically to an interposer or to another stacked die.
-- **Hybrid bonding** joins stacked dies directly copper-to-copper without solder bumps at micron pitch, pushing vertical wire density much higher and energy per bit lower for 3D-stacked memory or logic.
-
-Stacking DRAM dies vertically with microbumps and through-silicon vias and wiring them across a silicon interposer to the logic die is what produces **High-Bandwidth Memory (HBM)**, delivering thousands of parallel data pins over a few millimeters.
+Because DRAM and logic usually sit on separate dies, packaging governs how much memory bandwidth can reach the compute die. Standard packages route signals through coarse-pitch copper traces in an **organic laminate substrate**, with solder bumps (C4 bumps at the package level, and finer **microbumps** where denser die-to-substrate or die-to-die joints are needed) making the vertical connections. When AI accelerators outgrew the wire density of organic substrates, the industry inserted a **silicon interposer** (or smaller embedded silicon bridges) between the dies and the package to carry fine-pitch horizontal wiring across millimeters. Stacking DRAM dies vertically with microbumps and through-silicon vias and wiring them across a silicon interposer to the logic die is what produces **High-Bandwidth Memory (HBM)**, delivering thousands of parallel data pins to the compute die. Pushing further still, **hybrid bonding**—a much newer, specialized process that joins stacked dies directly copper-to-copper at micron pitch without solder—is beginning to appear in 3D-stacked caches and emerging memory-on-logic designs where microbumps hit a pitch and energy ceiling.
 
 ## From DRAM to a multiplier
 
