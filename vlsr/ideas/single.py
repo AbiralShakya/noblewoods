@@ -43,7 +43,8 @@ class Priced:
         for r in self.operations:
             lines.append(f"{r['operation']:24s}{r['time_s'] * 1e6:>9.4g} us{r['of_peak']:>9.0%}  {r['bound_by']}" +
                          (f"; the power limit holds the clock at {r['clock']:.0%}" if r["clock"] and r["clock"] < 1 else ""))
-        return "\n".join(lines)
+        notes = dict.fromkeys(n for r in self.operations for n in r["notes"])
+        return "\n".join([*lines, *(f"note: {n}" for n in notes)])
 
 
 def price(chip: Union[str, Mapping[str, Any]], ops: Sequence[Op], *, mapper: str = "analytic", exclude: Sequence[str] = ("thermal",)) -> Priced:
@@ -61,6 +62,6 @@ def price(chip: Union[str, Mapping[str, Any]], ops: Sequence[Op], *, mapper: str
     report = evaluate(hardware_from_dict(hardware(chip)), Workload("operations", "decode", 1, 1, 1, list(ops)), mapper=mapper, exclude_terms=tuple(exclude))
     how = report.provenance.get("mapping_decisions", {})
     rows = [{"operation": r.name, "time_s": r.time_s, "energy_j": None if r.missing_energy else r.energy_j, "flops": r.flops, "of_peak": r.utilization * (r.clock_factor or 1.0), "clock": r.clock_factor, "bound_by": r.bound_by,
-             "terms_s": dict(r.terms_s), "bytes_by_level": dict(r.bytes_by_level), **{k: v for k, v in (how.get(r.name) or {}).items() if k in ("cycles", "lost", "nest", "copies_used")}}
+             "terms_s": dict(r.terms_s), "bytes_by_level": dict(r.bytes_by_level), "notes": list(r.notes), **{k: v for k, v in (how.get(r.name) or {}).items() if k in ("cycles", "lost", "nest", "copies_used")}}
             for r in report.ops]
     return Priced(rows, report.step_time_s, report.chip_energy_j, report)
