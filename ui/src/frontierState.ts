@@ -49,3 +49,31 @@ export function reconcileFrontier(held: HeldFrontier | null, want: FrontierReque
 export function frontierKey(r: FrontierRequest): string {
   return JSON.stringify([r.model, r.phase, r.context, frontierBatches(r.batch), r.chips, r.customChip?.name ?? null, r.customChip?.yaml ?? null]);
 }
+
+const sameWorkload = (a: FrontierRequest, b: FrontierRequest) => a.model === b.model && a.phase === b.phase && a.context === b.context
+  && frontierBatches(b.batch).every((x) => frontierBatches(a.batch).includes(x));
+const sameCustomChip = (a: FrontierRequest, b: FrontierRequest) => (a.customChip?.yaml ?? null) === (b.customChip?.yaml ?? null) && (a.customChip?.name ?? null) === (b.customChip?.name ?? null);
+
+/** The requests that are still open, one a design, so that a design priced in a second does not wait for one that takes two minutes. */
+export function openRequests(held: HeldFrontier | null, want: FrontierRequest): FrontierRequest[] {
+  const have = held && sameWorkload(held.req, want) ? held : null;
+  // Products first: they take seconds, a chip of our own up to two minutes, and the server works through them in order.
+  const ours = (id: string) => Number(id.startsWith("chip:"));
+  const chips = want.chips.filter((id) => !have?.req.chips.includes(id)).sort((a, b) => ours(a) - ours(b));
+  const parts: FrontierRequest[] = chips.map((id) => ({ ...want, chips: [id], customChip: null }));
+  if (want.customChip && !(have && sameCustomChip(have.req, want))) {
+    if (parts.length) parts[0].customChip = want.customChip;
+    else parts.push({ ...want, chips: want.chips.slice(0, 1) });       // the server prices a pasted chip beside one it lists
+  }
+  return parts;
+}
+
+/** What is held after one part of the comparison has answered. Another workload's numbers are dropped, not mixed in. */
+export function mergeFrontier(held: HeldFrontier | null, part: FrontierRequest, res: FrontierResponse): HeldFrontier {
+  if (!held || !sameWorkload(held.req, part)) return { req: part, res };
+  const fresh = new Set(res.series.map((s) => s.id));
+  return {
+    req: { ...held.req, chips: [...new Set([...held.req.chips, ...part.chips])], customChip: part.customChip ?? held.req.customChip },
+    res: { ...res, series: [...held.res.series.filter((s) => !fresh.has(s.id)), ...res.series] },
+  };
+}

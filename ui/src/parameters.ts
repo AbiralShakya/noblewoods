@@ -77,7 +77,7 @@ export type SweepMetric = "tokens_per_s" | "energy_mj_per_token" | "system_power
 export const SWEEP_METRICS: Array<{ id: SweepMetric; label: string; unit: string; better: "high" | "low"; digits: number }> = [
   { id: "tokens_per_s", label: "tok/s", unit: "tok/s", better: "high", digits: 1 },
   { id: "energy_mj_per_token", label: "mJ/tok", unit: "mJ/tok", better: "low", digits: 2 },
-  { id: "system_power_w", label: "System W", unit: "W (system)", better: "low", digits: 1 },
+  { id: "system_power_w", label: "W", unit: "W", better: "low", digits: 1 },
 ];
 
 /** The values to try for a setting. Empty where there is no telling what a sensible range is. */

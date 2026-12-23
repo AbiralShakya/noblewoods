@@ -1,5 +1,6 @@
 import type { ReactElement, ReactNode } from "react";
 import { useElementSize } from "../../util";
+import { Caption } from "./caption";
 
 /** Drafting parts shared by the link, rack and token sheets: figures laid out in real pixels, so text keeps its size at any width. */
 export type Box = { x: number; y: number; w: number; h: number };
@@ -7,7 +8,7 @@ export type Tick = [at: number, label: string];
 export const CARD = "min-w-0 rounded-[6px] border border-rule bg-bg p-3";
 
 export function Fig({ title, caption, right, children }: { title: string; caption?: ReactNode; right?: ReactNode; children: ReactNode }) {
-  return <figure className={CARD}><div className="mb-1 flex flex-wrap items-baseline gap-x-3"><h3 className="flex-1 text-[12px] font-medium text-ink">{title}</h3>{right && <span className="num text-[11px] text-ink-3">{right}</span>}</div>{children}{caption && <figcaption className="mt-1.5 text-[11px] leading-[1.45] text-ink-3">{caption}</figcaption>}</figure>;
+  return <figure className={CARD}><div className="mb-1 flex flex-wrap items-baseline gap-x-3"><h3 className="flex-1 text-[12px] font-medium text-ink">{title}</h3>{right && <span className="num text-[11px] text-ink-3">{right}</span>}</div>{children}{caption && <Caption>{caption}</Caption>}</figure>;
 }
 /** An SVG whose units are pixels of the page. `draw` gets the width there is. */
 export function Sized({ label, height, draw }: { label: string; height: number | ((w: number) => number); draw: (w: number, h: number) => ReactNode }) {

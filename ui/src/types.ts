@@ -83,8 +83,13 @@ export interface Headline {
   energy_mj_per_token?: number | null;
   /** One active chip. */
   power_w?: number | null;
-  /** Every installed chip, idle ones included: the scope of energy per token (energy × throughput). */
+  /** The chips that run the model: the scope of energy per token (energy × throughput). */
   system_power_w?: number | null;
+  /** The same with the idle chips of the server a preset describes. Null when every installed chip runs. */
+  installed_power_w?: number | null;
+  installed_j_per_token?: number | null;
+  /** How many run the model, and how many the preset installs. */
+  chips?: number | null;
   installed_chips?: number | null;
   peak_temp_c?: number | null;
   thermal_status?: string | null;
@@ -367,7 +372,7 @@ export interface FrontierPoint extends Refusal {
   energy_static_pct?: number | null;
   /** One active chip. */
   power_w?: number | null;
-  /** Die area of every installed chip, the scope of tok_s_per_mm2. */
+  /** Die area of the chips that run the model, the scope of tok_s_per_mm2. */
   system_area_mm2?: number | null;
   /** The same with a server's idle chips included, when only some of its chips run the model. */
   installed_power_w?: number | null;

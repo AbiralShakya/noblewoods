@@ -119,7 +119,7 @@ def default_alternatives(extends: str) -> List[str]:
     return [pid for pid in ("nvidia_b200", "amd_mi300x", "nvidia_a100_sxm4_80gb") if pid != extends and pid in ready][:2]
 
 
-DEFAULT_CHIPS = ("chip:nw45_final", "chip:nw45_vlsr")
+DEFAULT_CHIPS = ("chip:nw45_vlsr_realistic", "chip:nw45_vlsr2")
 
 # Both phases, or several models, side by side. ``ui/src/canvasPrompt.ts`` sends the same wordings here.
 _BESIDE = r"\s*(?:vs?\.?|versus|and|or|against|&|/)\s*"

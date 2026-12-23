@@ -57,10 +57,10 @@ function Capacity({ ctx }: { ctx: Ctx }) {
 }
 
 export function HierarchySheet({ ctx }: { ctx: Ctx; o: Opt }): ReactElement {
-  const v = path(ctx); if (!v) return <Sheet lead="Bandwidths and bytes come from the first run."><div className={card}><p className="text-[12px] text-ink-2">Waiting for the engine.</p></div></Sheet>;
-  const f = (k: string) => v.find((l) => l.key === k)!, S = ctx.run!.summary, top = f("hbm").bw, peak = f("cells").bw, pins = ctx.run!.boundaries.find((b) => b.name === "hbm")!.bandwidth_bytes_per_s!, sram = f("sram").cap + f("local").cap, bal = (b: number, p: number) => (b / p).toPrecision(2);
+  const v = path(ctx); if (!v) return <Sheet><div className={card}><p className="text-[12px] text-ink-2">Waiting for the engine.</p></div></Sheet>;
+  const f = (k: string) => v.find((l) => l.key === k)!, peak = f("cells").bw, pins = ctx.run!.boundaries.find((b) => b.name === "hbm")!.bandwidth_bytes_per_s!, sram = f("sram").cap + f("local").cap, bal = (b: number, p: number) => (b / p).toPrecision(2);
   return (
-    <Sheet lead={`Bandwidth falls towards the arrays: ${N(top / 1e12, 2)} TB/s from HBM, ${N(f("bus").bw / 1e12, 2)} on the bus, ${N(f("sram").bw / 1e12, 2)} from shared SRAM and ${N(f("local").bw / 1e12, 2)} from local SRAM. The arrays are busy ${N((100 * (f("cells").busy ?? 0)) / S.step_time_s)}% of the step and local SRAM ${N((100 * (f("local").busy ?? 0)) / S.step_time_s)}%, HBM ${N((100 * (f("hbm").busy ?? 0)) / S.step_time_s)}%.`}>
+    <Sheet>
       <Fig title="Where data waits and what joins the places" caption="Bus thickness is bandwidth on one linear scale. Weights go from HBM straight into the arrays; activations live in shared SRAM, partial sums and tiles in local SRAM. Each SRAM port serves one access an array clock at the slow corner, 166 MHz."><Blocks ctx={ctx} v={v} /></Fig>
       <Fig title="How long each part works in one step" caption="Bars are the engine's own busy times and they overlap in time. No single bar fills the step: different layers wait for different parts."><Busy ctx={ctx} v={v} /></Fig>
       <Fig title="What more local SRAM buys" caption="Runs of this chip at 1 and 2 MiB with 16 MiB shared, and at 4 MiB with 8 MiB shared, which is the pair that fits the die. Attention works in blocks of keys that fit, so HBM is read once at every size. Past 2 MiB the port, not the capacity, sets the speed. The ring is this run."><Capacity ctx={ctx} /></Fig>

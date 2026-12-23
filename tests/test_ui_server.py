@@ -1003,7 +1003,7 @@ def _b200(tp, fmt=None, model="llama3_2_1b"):
             "include_sensitivity": False, "include_floorplan": False, "include_memory_table": False}
 
 
-def test_energy_rows_bill_idle_gpus_apart_and_scale_with_precision(client):
+def test_energy_rows_are_the_running_gpus_and_scale_with_precision(client):
     def rows(tp, fmt):
         body = client.post("/api/evaluate", json=_b200(tp, fmt)).json()
         assert body["feasible"], body["refusal_reason"]
@@ -1011,10 +1011,14 @@ def test_energy_rows_bill_idle_gpus_apart_and_scale_with_precision(client):
         assert sum(r["mj_per_token"] for r in found.values()) == pytest.approx(body["headline"]["energy_mj_per_token"])
         return found, body
 
-    one, _ = rows(1, "bf16")
+    one, single = rows(1, "bf16")
     box, body = rows(8, "bf16")
-    # One GPU and all eight read the same weights and cache per token; the seven idle ones are not HBM energy.
-    assert "Idle GPUs in the box (7 of 8)" in one and not any(r["kind"] == "idle" for r in box.values())
+    # One GPU is one GPU: the seven the preset installs beside it are in no row, and are said next to the power.
+    assert not any(r["kind"] in ("idle", "other") for r in (*one.values(), *box.values()))
+    h = single["headline"]
+    assert h["chips"] == 1 and h["installed_chips"] == 8 and h["system_power_w"] == pytest.approx(h["power_w"])
+    assert h["energy_j_per_token"] == pytest.approx(h["power_w"] / h["tokens_per_s"]) and h["installed_power_w"] > 2 * h["system_power_w"]
+    assert body["headline"]["installed_power_w"] is None and body["headline"]["system_power_w"] == pytest.approx(8 * body["headline"]["power_w"])
     for key in ("bytes_per_token", "mj_per_token"):
         assert one["HBM3e devices"][key] == pytest.approx(box["HBM3e devices"][key], rel=0.15)
     assert "NVLink" not in one and box["NVLink"]["kind"] == "network" and box["On-die wires"]["kind"] == "link"
@@ -1028,11 +1032,11 @@ def test_energy_rows_bill_idle_gpus_apart_and_scale_with_precision(client):
 
 def test_energy_breakdown_arithmetic():
     summary = {"energy_by_component": {"memory:hbm": 2.0, "link:l2_crossbar": 1.0, "interconnect": 1.0}, "chips": 2,
-               "installed_chips": 8, "step_time_s": 0.5, "tokens_per_s": 16.0, "j_per_token": 4.0,
+               "installed_chips": 8, "step_time_s": 0.5, "tokens_per_s": 16.0, "j_per_token": 1.0,
                "traffic": {"memory": {"hbm": 4e6}, "network": 8e6}}
     rows = {r["label"]: r for r in ui_engine.energy_breakdown(summary, {"hardware": {"extends": "nvidia_b200"}})}
     assert {k: r["mj_per_token"] for k, r in rows.items()} == pytest.approx(
-        {"HBM devices": 500.0, "On-die wires": 250.0, "NVLink": 250.0, "Idle GPUs in the box (6 of 8)": 3000.0})
+        {"HBM devices": 500.0, "On-die wires": 250.0, "NVLink": 250.0})
     assert rows["NVLink"]["bytes_per_token"] == pytest.approx(2e6)
 
 
@@ -1453,3 +1457,36 @@ def test_one_setting_is_swept_at_a_time():
     assert out["sweep_spec"] == {"param": "workload.batch", "values": [1, 2, 4, 8, 16]}
     assert config["workload"]["model"] == "qwen4_35b_a3b" and labels == ["One setting is swept at a time"]
     assert "model keeps one value" in out["unmodeled_constraints"][0]["reason"]
+
+
+@pytest.mark.parametrize("config", [SMOLLM_CHIP, "hardware:\n  extends: amd_mi300x\nworkload:\n  model: smollm2_135m\n  phase: decode\n  batch: 2\n  context: 512\n"],
+                         ids=["reference_chip", "gpu"])
+def test_the_data_button_gives_the_step_on_the_page(client, config):
+    import csv
+    import io
+    import zipfile
+
+    page = client.post("/api/evaluate", json={"config_yaml": config, "include_sensitivity": False}).json()["headline"]
+    answer = client.post("/api/data", json={"config_yaml": config})
+    assert answer.status_code == 200 and answer.headers["content-type"] == "application/zip"
+    held = zipfile.ZipFile(io.BytesIO(answer.content))
+    tables = json.loads(held.read("tables.json"))
+    assert {f"{name}.csv" for name in tables} | {"tables.json", "report.json", "configuration.yaml"} == set(held.namelist())
+    operations = list(csv.DictReader(io.StringIO(held.read("operations.csv").decode())))
+    assert len(operations) == len(tables["operations"])
+    assert sum(float(row["time_s"]) for row in operations) == pytest.approx(page["step_time_ms"] / 1e3, rel=1e-6)
+    summary = json.loads(held.read("report.json"))["summary"]
+    assert summary["tokens_per_s"] == pytest.approx(page["tokens_per_s"], rel=1e-9)
+    assert summary["j_per_token"] == pytest.approx(page["energy_j_per_token"], rel=1e-9)
+
+
+def test_a_step_that_does_not_run_has_no_data(client):
+    answer = client.post("/api/data", json={"config_yaml": "hardware: {extends: groq_tsp}\nworkload: {model: qwen3_8b, batch: 1, context: 4096}\n"})
+    assert answer.status_code == 422 and answer.json()["error"]
+
+
+def test_replaced_reference_chips_still_run_but_are_not_listed(client):
+    listed = {row["id"] for row in client.get("/api/presets").json()["hardware_presets"]}
+    assert {"chip:nw45_vlsr_realistic", "chip:nw45_vlsr2"} <= listed and not {"chip:nw45_vlsr", "chip:nw45_final"} & listed
+    assert "chip:nw45_final" in ui_engine.preset_ids()
+    assert client.get("/api/presets").json()["default_compare_chips"] == ["chip:nw45_vlsr_realistic", "chip:nw45_vlsr2", "amd_mi300x"]

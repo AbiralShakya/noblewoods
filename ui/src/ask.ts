@@ -161,7 +161,7 @@ export const COMMANDS = [
   { name: "/export", args: "[csv|yaml|cli|link]", hint: "Take the results or design with you" },
 ] as const;
 
-const EXPORTS = ["csv", "yaml", "cli", "link"] as const;
+const EXPORTS = ["csv", "yaml", "data", "cli", "link"] as const;
 const SWEEPS = ["batch", "context", "model", "phase", "tp"] as const;
 export type ExportFormat = (typeof EXPORTS)[number];
 const SMALL_WORDS = new Set(["in", "on", "at", "to", "of", "is", "as", "an", "or", "by", "up", "me", "we", "it", "vs"]);

@@ -49,10 +49,10 @@ function Edge({ ctx }: { ctx: Ctx }) {
 }
 
 export function InterposerSheet({ ctx, o }: { ctx: Ctx; o: Opt }): ReactElement {
-  const q = lane(ctx, o), { l, hbm } = q, { cc } = cap(l), e = l.eyes[o.rate], all = ctx.all.interposer.lanes, side = Math.sqrt(ctx.run?.geometry.dies.find((d) => d.role === "logic")?.area_mm2 ?? 840) * ctx.all.interposer.edge_share, d = ctx.all.interposer;
+  const q = lane(ctx, o), { l } = q, e = l.eyes[o.rate], all = ctx.all.interposer.lanes, side = Math.sqrt(ctx.run?.geometry.dies.find((d) => d.role === "logic")?.area_mm2 ?? 840) * ctx.all.interposer.edge_share, d = ctx.all.interposer;
   const verdict = (k: string) => { const r = rate(all[k].lengths["4"], "quiet"); return all[k].edge.hbm_edge_mm > side ? "no: edge" : r < 7.9999 ? "no: rate" : "yes"; };
   return (
-    <Sheet lead={`Over 4 mm the lane closes at ${N(rate(hbm, "quiet"), 2)} Gb/s with its neighbours still and ${N(rate(hbm, "opposite"), 2)} Gb/s with both switching against it. HBM4 needs 8 Gb/s. The two neighbours take ${N(200 * cc / l.c_ff_per_mm)}% of the wire's capacitance.`}>
+    <Sheet>
       <Fig title="Three lanes cut across, to one scale" caption={`Capacitance is a FasterCap field solution of this cross-section. Every wire is a signal, as in the engine; there are ${q.edge.layers} such layers. The return plane's thickness is drawn, not from data.`}><Cut ctx={ctx} o={o} /></Fig>
       <Fig title={`At the receiver, after ${q.mm} mm`} caption={`Left: one rising edge while the two neighbours switch the other way, stay still, or switch with it. Dots mark half the supply. Right: random data; the bar is the worst case over all earlier bits and both neighbours, without noise or jitter. At ${o.rate} Gb/s it is ${e.height > 0 ? `${N(100 * e.height)}% high and ${N(100 * e.width_ui)}% of a bit wide` : "closed"}.`}><Waves ctx={ctx} o={o} /></Fig>
       <Fig title="What a millimetre of die edge carries" caption="The vertical mark is the smaller of the two limits. Bumps: a field 1.2 mm deep (1.0 mm for C4) with 78 to 99% of sites as signals. Tracks: the lines that fit side by side on two layers. Right: the edge one HBM4 stack of 2,048 signals takes."><Edge ctx={ctx} /></Fig>

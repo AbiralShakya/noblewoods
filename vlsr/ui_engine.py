@@ -35,6 +35,7 @@ import yaml
 
 from vlsr._resources import resource_path
 from vlsr.model_import import (bundled_model, cached_directory, hub_reference, imported_models, model_directory)
+from vlsr.running_chips import running
 from vlsr.safe_yaml import UniqueKeyLoader, YamlLimitError, check_nodes, load as load_checked
 from vlsr.study_records import _FILESYSTEM
 from workloads.hub import HubError, HubReferenceError, looks_like_url
@@ -397,13 +398,18 @@ def _load_hardware_presets(paths: Sequence[Path]) -> List[Dict[str, Any]]:
 # pipelined folds, their own vector banks) that the fabric_* templates leave at one row per cycle and one bank.
 CHIP_PREFIX = "chip:"
 CHIP_WORKLOAD_KEYS = ("model", "phase", "batch", "context")
-CHIP_SPECS: Tuple[Dict[str, str], ...] = (
-    {"spec": "nw45_vlsr", "name": "nw45_vlsr (45 nm)", "short": "nw45_vlsr",
-     "summary": "The 45 nm VLSR reference chip: 32-row weight load, 8 vector banks per array, two HBM4 stacks."},
-    {"spec": "nw45_final", "name": "nw45_final (45 nm)", "short": "nw45_final",
-     "summary": "The 45 nm design nw45_vlsr starts from: 16-row weight load, pipelined folds, two HBM4 stacks."},
+CHIP_SPECS: Tuple[Dict[str, Any], ...] = (
+    {"spec": "nw45_vlsr_realistic", "name": "nw45_vlsr_realistic (45 nm)", "short": "nw45_vlsr_realistic",
+     "summary": "45 nm: eight 64x64 arrays, 8 weight rows loaded a clock, 64 vector banks, 16 MiB of shared SRAM, two HBM4 stacks; one slow corner for logic and SRAM."},
+    {"spec": "nw45_vlsr2", "name": "nw45_vlsr2 (45 nm)", "short": "nw45_vlsr2",
+     "summary": "45 nm: five 128x64 arrays, 16 weight rows loaded a clock, 60 vector banks, 2 MiB of shared SRAM, two HBM4 stacks; waits for partial sums and refresh counted."},
     {"spec": "nw7_vlsr", "name": "nw7_vlsr (7 nm, predictive)", "short": "nw7_vlsr",
-     "summary": "The VLSR reference chip on the predictive 7 nm library, two HBM4 stacks."},
+     "summary": "nw45_vlsr on the predictive 7 nm library, two HBM4 stacks; without the corrections of nw45_vlsr_realistic."},
+    # Replaced by the first two. Not listed; a saved configuration or a prompt that names one still runs.
+    {"spec": "nw45_vlsr", "name": "nw45_vlsr (45 nm)", "short": "nw45_vlsr", "replaced_by": "nw45_vlsr_realistic",
+     "summary": "45 nm: 32-row weight load, 8 vector banks per array, two HBM4 stacks."},
+    {"spec": "nw45_final", "name": "nw45_final (45 nm)", "short": "nw45_final", "replaced_by": "nw45_vlsr_realistic",
+     "summary": "45 nm: 16-row weight load, pipelined folds, two HBM4 stacks."},
 )
 # Fast mode for a chip spec: every die held at one junction temperature, no HotSpot solve (as
 # examples/chips/nw45_final_fast.yaml states it). The packaging bases state no W/mm² limit, so the density screen the
@@ -455,14 +461,15 @@ def _chip_problem(path: Path) -> Optional[str]:
 
 
 def chip_presets() -> List[Dict[str, Any]]:
-    """The installed reference chips as preset rows (category ``fabric``: our own designs), cached by file state."""
-    paths = {c["spec"]: resource_path("examples", "chips", f"{c['spec']}.yaml") for c in CHIP_SPECS}
+    """The listed reference chips as preset rows (category ``fabric``: our own designs), cached by file state."""
+    listed = [c for c in CHIP_SPECS if "replaced_by" not in c]
+    paths = {c["spec"]: resource_path("examples", "chips", f"{c['spec']}.yaml") for c in listed}
     signature = _presets_signature(list(paths.values()))
     with _PRESETS_LOCK:
         if _CHIPS_CACHE["signature"] == signature and _CHIPS_CACHE["rows"] is not None:
             return copy.deepcopy(_CHIPS_CACHE["rows"])
     rows = []
-    for chip in CHIP_SPECS:
+    for chip in listed:
         path = paths[chip["spec"]]
         if not path.is_file():
             continue
@@ -482,7 +489,8 @@ def all_presets() -> List[Dict[str, Any]]:
 
 
 def preset_ids() -> set:
-    return {p["id"] for p in all_presets()}
+    """Every id a configuration may name, the replaced reference chips among them."""
+    return {p["id"] for p in all_presets()} | {CHIP_PREFIX + c["spec"] for c in CHIP_SPECS}
 
 
 def _check_chip_config(cfg: Mapping[str, Any]) -> None:
@@ -1132,6 +1140,27 @@ def run_point(cfg: Mapping[str, Any], thermal_mode: str, root: str, *, memory_ta
     return summary
 
 
+def data_archive(cfg: Mapping[str, Any], thermal_mode: str, root: str) -> bytes:
+    """The step on screen as tables: the files ``vlsr roofline --data`` writes, zipped, with the configuration. Runs inside a worker process."""
+    import warnings
+
+    from vlsr import export
+
+    _set_thermal_mode(thermal_mode)
+    workload = dict(cfg["workload"])
+    model = Path(root) / str(workload["model"])
+    point = dict(phase=workload["phase"], batch=int(workload["batch"]), context=int(workload["context"]))
+    if is_chip(cfg):
+        path = chip_spec_path(_chip_name(cfg))
+        chip = _fast_chip_spec(path) if thermal_mode == "fast" else str(path)
+    else:
+        chip = {**copy.deepcopy(dict(cfg)), "options": {"estimate_range": False, **(cfg.get("options") or {})}}
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        report, result = export.capture(str(model), chip, **point)
+    return export.archive(report, result, {"configuration.yaml": dump_yaml(cfg)})
+
+
 def _ms(started: float) -> int:
     return int(round((time.perf_counter() - started) * 1000))
 
@@ -1144,27 +1173,6 @@ def _num(value) -> Optional[float]:
     except (TypeError, ValueError):
         return None
     return out if math.isfinite(out) else None
-
-
-def _system_power(result: Mapping[str, Any], res: Mapping[str, Any]) -> Tuple[Optional[float], Optional[int]]:
-    """Power of the whole installed system and its chip count.
-
-    ``j_per_token`` covers every installed chip, idle ones included, while ``power_w`` is one active chip's: they
-    describe the same thing only through the system's power (``j_per_token * tokens_per_s``).
-    """
-    detail = res.get("thermal_detail") if isinstance(res.get("thermal_detail"), Mapping) else {}
-    idle = detail.get("installed_idle") if isinstance(detail.get("installed_idle"), Mapping) else {}
-    workload = result.get("workload") if isinstance(result.get("workload"), Mapping) else {}
-    active = _num(res.get("chips"))
-    installed = _num(idle.get("installed_rank_slots")) or _num(workload.get("installed_ranks")) or active
-    power = _num(res.get("system_power_w"))
-    if power is None:
-        jpt, tps, chip = _num(res.get("j_per_token")), _num(res.get("tokens_per_s")), _num(res.get("power_w"))
-        if jpt is not None and tps is not None:
-            power = jpt * tps
-        elif chip is not None and active:
-            power = chip * active + (_num(idle.get("power_w")) or 0.0)
-    return power, int(installed) if installed else None
 
 
 def summarize(result: Mapping[str, Any]) -> Dict[str, Any]:
@@ -1210,7 +1218,6 @@ def summarize(result: Mapping[str, Any]) -> Dict[str, Any]:
                                         or unchecked_limit.get("missing") or []) if p]
     thermal_reason = thermal.get("reason") or constraint_thermal.get("reason")
     board_limit_w, board_limit_status = _board_limit(constraints)
-    system_power_w, installed_chips = _system_power(result, res)
     return {
         "ok": True,
         "feasible": bool(feasible) if feasible is not None else None,
@@ -1219,10 +1226,8 @@ def summarize(result: Mapping[str, Any]) -> Dict[str, Any]:
         "error_type": None,
         "kind": result.get("kind"),
         "tokens_per_s": _num(res.get("tokens_per_s")),
-        "j_per_token": _num(res.get("j_per_token")),
         "power_w": _num(res.get("power_w")),
-        "system_power_w": system_power_w,
-        "installed_chips": installed_chips,
+        **running(res, result.get("workload") if isinstance(result.get("workload"), Mapping) else None),
         "power_on_die_w": _num(res.get("power_on_die_w")),
         "power_density_w_mm2": _num(res.get("power_density_w_mm2")),
         "step_time_s": _num(res.get("step_time_s")),
@@ -2486,17 +2491,12 @@ def _energy_group(key: str, summary: Mapping[str, Any], chip_links: str) -> Tupl
 
 
 def energy_breakdown(summary: Mapping[str, Any], config: Optional[Mapping[str, Any]] = None) -> List[Dict[str, Any]]:
-    """Energy per token by subsystem, summing to ``j_per_token``.
-
-    The evaluator itemizes one active chip per step, while ``j_per_token`` covers every installed chip. Components are
-    therefore counted once per active chip, and what the idle rest of the box draws is a row of its own.
-    """
+    """Energy per token by subsystem, summing to ``j_per_token``: the chips that run the step, whose components the evaluator itemizes for one of them."""
     by = {k: v for k, v in (summary.get("energy_by_component") or {}).items() if v}
     jpt = summary.get("j_per_token")
     total = sum(by.values())
     if not total or not jpt:
         return []
-    preset = str(get_path(config or {}, "hardware.extends") or "")
     chip_links = _chip_link_name(config)
     chips = _num(summary.get("chips")) or 1.0
     tokens = (_num(summary.get("step_time_s")) or 0.0) * (_num(summary.get("tokens_per_s")) or 0.0)
@@ -2520,12 +2520,7 @@ def energy_breakdown(summary: Mapping[str, Any], config: Optional[Mapping[str, A
         if moved and tokens:
             row["bytes_per_token"] = row.get("bytes_per_token", 0.0) + moved * per_token
     if rest > 0.005 * jpt:
-        installed = _num(summary.get("installed_chips")) or chips
-        if installed > chips:
-            noun = "GPUs" if preset.startswith(("nvidia_", "amd_")) else "chips"
-            add(f"Idle {noun} in the box ({installed - chips:.0f} of {installed:.0f})", "idle", rest)
-        else:
-            add("Not itemized", "other", rest)
+        add("Not itemized", "other", rest)
     for row in rows.values():
         row["share_pct"] = round(100 * row["mj_per_token"] / (jpt * 1e3), 2)
     return sorted(rows.values(), key=lambda r: -r["mj_per_token"])
@@ -2569,8 +2564,8 @@ def headline(summary: Mapping[str, Any], thermal_mode: str) -> Dict[str, Any]:
     area = die_area(summary)
     cost = cost_per_million(summary)
     return {"tokens_per_s": tps, "energy_j_per_token": jpt, "energy_mj_per_token": jpt * 1e3 if jpt else None,
-            "power_w": power, "system_power_w": summary.get("system_power_w"),
-            "installed_chips": summary.get("installed_chips"), "peak_temp_c": thermal.get("peak_temp_c"), "thermal_status": status,
+            "power_w": power, "system_power_w": summary.get("system_power_w"), "installed_power_w": summary.get("installed_power_w"),
+            "installed_j_per_token": summary.get("installed_j_per_token"), "installed_chips": summary.get("installed_chips"), "peak_temp_c": thermal.get("peak_temp_c"), "thermal_status": status,
             "thermal_label": label, "cost_per_million_tokens_usd": cost, "die_area_mm2": area,
             "step_time_ms": summary["step_time_s"] * 1e3 if summary.get("step_time_s") else None,
             "chips": summary.get("chips")}
@@ -2812,7 +2807,7 @@ def die_area(summary: Mapping[str, Any]) -> Optional[float]:
 
 def cost_per_million(summary: Mapping[str, Any]) -> Optional[float]:
     # Cost covers the installed hardware, so its electricity does too: idle chips included, not one active chip.
-    tps, power = summary.get("tokens_per_s"), summary.get("system_power_w") or summary.get("power_w") or 0.0
+    tps, power = summary.get("tokens_per_s"), summary.get("installed_power_w") or summary.get("system_power_w") or summary.get("power_w") or 0.0
     capex = (summary.get("cost_usd") or {}).get("central")
     if not tps or capex is None:
         return None
@@ -2858,7 +2853,7 @@ def knob_options(path: str, value) -> Tuple[str, Optional[list]]:
     if path == "workload.phase":
         return "enum", ["decode", "prefill"]
     if path == "hardware.extends":
-        return "enum", sorted(preset_ids())
+        return "enum", sorted(p["id"] for p in all_presets())
     if path == "workload.model":
         return "enum", [m["id"] for m in model_list()]
     if path.startswith("hardware.logic."):

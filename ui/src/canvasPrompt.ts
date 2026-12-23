@@ -45,7 +45,7 @@ export const METRIC_CATALOG: MetricDef[] = [
   },
   {
     id: "tok_s_per_mm2",
-    label: "Area Density (tok/s per installed mm²)",
+    label: "Area Density (tok/s per mm²)",
     shortLabel: "tok/s/mm²",
     unit: "tok/s/mm²",
     higherIsBetter: true,
@@ -138,7 +138,7 @@ export const METRIC_CATALOG: MetricDef[] = [
   },
   {
     id: "power_w",
-    label: "System Power (W)",
+    label: "Power (W)",
     shortLabel: "Power",
     unit: "W",
     higherIsBetter: false,
@@ -182,7 +182,7 @@ export const PRIMITIVE_VARS: Array<{ name: string; desc: string }> = [
   { name: "throughput", desc: "tok/s" },
   { name: "interactivity", desc: "tok/s/user" },
   { name: "power", desc: "W, installed system" },
-  { name: "area", desc: "mm² of silicon, every installed chip" },
+  { name: "area", desc: "mm² of silicon of the chips that run the model" },
   { name: "die_area", desc: "mm², one chip" },
   { name: "energy", desc: "J/tok" },
   { name: "step_ms", desc: "ms" },

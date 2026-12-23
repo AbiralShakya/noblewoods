@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { frontierKey, reconcileFrontier, type FrontierRequest, type HeldFrontier } from "./frontierState";
+import { frontierKey, mergeFrontier, openRequests, reconcileFrontier, type FrontierRequest, type HeldFrontier } from "./frontierState";
 
 const req = (o: Partial<FrontierRequest> = {}): FrontierRequest =>
   ({ model: "qwen3_8b", phase: "decode", context: 4096, chips: ["a", "b", "c"], customChip: null, ...o });
@@ -38,4 +38,26 @@ describe("reconcileFrontier", () => {
 it("frontierKey separates every input", () => {
   const keys = [req(), req({ phase: "prefill" }), req({ chips: ["a"] }), req({ customChip: { name: "x", yaml: "v" } })].map(frontierKey);
   expect(new Set(keys).size).toBe(4);
+});
+
+describe("one request a design", () => {
+  const custom = { name: "x", yaml: "v" };
+  it("shows each design as it arrives, and is current after the last", () => {
+    const want = req({ customChip: custom });
+    const parts = openRequests(null, want);
+    expect(parts.map((p) => [p.chips.join(""), p.customChip != null])).toEqual([["a", true], ["b", false], ["c", false]]);
+    let held: HeldFrontier | null = null;
+    const seen = [parts[2], parts[0], parts[1]].map((p) => { held = mergeFrontier(held, p, answer(p).res); return ids(held, want); });
+    expect(seen).toEqual([["partial", "c"], ["partial", "ac__custom"], ["current", "abc__custom"]]);
+  });
+  it("asks only for what is missing", () => {
+    expect(openRequests(answer(req()), req({ chips: ["a", "b", "c", "d"] })).map((p) => p.chips)).toEqual([["d"]]);
+    expect(openRequests(answer(req()), req({ customChip: custom })).map((p) => [p.chips, p.customChip])).toEqual([[["a"], custom]]);
+    expect(openRequests(answer(req()), req({ batch: 7 })).length).toBe(3);
+  });
+  it("never mixes two workloads", () => {
+    const next = req({ context: 16384 });
+    const held = mergeFrontier(answer(req()), openRequests(answer(req()), next)[0], answer({ ...next, chips: ["a"] }).res);
+    expect(ids(held, next)).toEqual(["partial", "a"]);
+  });
 });

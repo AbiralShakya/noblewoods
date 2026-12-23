@@ -66,10 +66,10 @@ function Split({ p }: { p: Plan }) {
 }
 
 export function DieSheet({ ctx, o }: { ctx: Ctx; o: Opt }): ReactElement {
-  const p = plan(ctx), e = edge(ctx); if (!p || !e) return <Sheet lead="Block areas come from the first run."><div className={card}><p className="text-[12px] text-ink-2">Waiting for the engine.</p></div></Sheet>;
+  const p = plan(ctx), e = edge(ctx); if (!p || !e) return <Sheet><div className={card}><p className="text-[12px] text-ink-2">Waiting for the engine.</p></div></Sheet>;
   const c = chip(ctx), peak = ctx.run!.compute.find((x) => x.unit === "mxu")?.peak_flops_per_s ?? 0, S = ctx.run!.summary, used = (n: string) => ctx.run!.boundaries.find((b) => b.name === n)?.actual_time_s ?? 0;
   return (
-    <Sheet lead={`The die is ${N((100 * p.blocks.used) / p.blocks.die)}% full. HBM outlines fill ${N((100 * e.stacks * 14.2) / e.side)}% of one side, and the ${N(100 * e.share)}% of metal ${both(ctx) ? "8 and 10" : "8"} the bus may use across that side holds ${N(e.wires)} wires, ${tb(e.bus)}, or ${N((100 * e.bus) / e.got)}% of what HBM delivers. The bus is busy ${N((100 * used("logic_controller_to_bank")) / S.step_time_s)}% of the step.`}>
+    <Sheet>
       <Fig title="Logic die and its HBM, to one scale" caption={`Block areas are the engine's. Their placement is drawn, not routed: ${p.tiles.length} equal tiles below the controllers, each with one matrix array of ${c.shape.join(" × ")} cells, its vector banks and its SRAM. Array area includes the flip-flop buffer that puts HBM's replies back in order, about 9.4 mm² for each stack.`}><Floorplan ctx={ctx} p={p} o={o} /></Fig>
       <Fig title="The side that faces HBM, as a budget" caption="Each bar is millimetres of the same edge. Dashed marks are what each use may take: 70% for package I/O, half of each metal layer for the bus. The last bar is the edge the bus would need to carry everything HBM delivers at this bus clock."><Beach ctx={ctx} /></Fig>
       <Fig title="Where the area goes" caption="TPU v1 also spends 2% on control; its remaining area is not labelled in the paper. The arrays here take more than half the die because a 45 nm bf16 multiply-add is large, and the SRAM comes from an open compiler with about a third of a foundry macro's density."><Split p={p} /></Fig>
