@@ -130,7 +130,7 @@ Less than the number of digits suggests. It helps to separate three kinds of evi
 * **Solved.** The wires, the arithmetic units and the clock tree come from circuit simulation and from layouts in open design kits. This is good evidence for each circuit, and none for the way in which we have combined them.
 * **Assumed.** No chip of ours has been built. The energy of HBM4 and the power of the switches in a rack are scaled from older parts, because nobody has published them.
 
-We have found several large errors by comparing with other tools and with measurements, and some of them are not yet corrected. They are marked where they matter, and [Part 3](system) lists all of the comparisons, including those that failed. Our own tests did not find them. A program can agree with itself in thousands of tests and still be wrong.
+We have found several large errors by comparing with other tools and with measurements. The largest was in our own reference chip. Its weight loader could not work as drawn, its bus did not fit along the edge of the die, and it assumed typical transistors everywhere. Corrected, it is about half as fast, and this book uses the corrected chip. [Part 3](system) lists the comparisons, including those that failed. Our own tests did not find these errors. A program can agree with itself in thousands of tests and still be wrong.
 
 ## Outline
 

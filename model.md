@@ -134,7 +134,7 @@ FLOP per byte.
 
 {% include viz/crossover.html %}
 
-Every GPU and TPU in the figure is far to the right of $17$. For them MLA is up to $2{,}048 / 1{,}152 = 1.8$ times faster. Our own chip is at $2.5$, where MLA is $4.25$ times slower. The same layer is a good idea on one and a bad idea on the other, and neither fact can be read from the layer alone.
+Every GPU and TPU in the figure is far to the right of $17$. For them MLA is up to $2{,}048 / 1{,}152 = 1.8$ times faster. Our own chip is at $1.3$, where MLA is $4.25$ times slower. The same layer is a good idea on one and a bad idea on the other, and neither fact can be read from the layer alone.
 
 This also says what would happen to a layer that was designed for GPUs if the memory became much faster. A chip that keeps its data in SRAM, or stacks its memory on top of the logic, moves to the left in this figure. If it moves past $17$, the reason for MLA disappears.<d-footnote>MLA also saves memory capacity, by the same factor of 1.8. That advantage does not depend on the balance of the chip.</d-footnote>
 
@@ -142,14 +142,14 @@ This also says what would happen to a layer that was designed for GPUs if the me
 
 We rebuilt a small model, Qwen3.5-2B, with one of the two mixers in every layer. The width, the depth and the number of parameters are the same. The table gives tokens per second with $32{,}768$ tokens of context and $16$ users. Both columns are modelled, and MLA has not been measured by us on any GPU.
 
-| | A100 | `nw45_vlsr` |
+| | A100 | `nw45_vlsr_realistic` |
 |:---|---:|---:|
-| GQA | 869 | 352 |
-| MLA | 1,300 | 179 |
-| Ratio, simulated | 1.5 | 0.51 |
+| GQA | 869 | 169 |
+| MLA | 1,300 | 75 |
+| Ratio, simulated | 1.5 | 0.45 |
 | Ratio, from the roofline | 1.8 | 0.24 |
 
-The direction is right on both chips. The size of the gap is not. On the A100, starting each kernel takes time that does not depend on the bytes. On our chip both layers run at less than half of what the roofline allows, because the keys enter the arrays in blocks and the arrays drain between them. Part 3 is about effects of this kind.
+The direction is right on both chips. The size of the gap is not. On the A100, starting each kernel takes time that does not depend on the bytes. On our chip the keys enter the arrays in blocks, and only $4$ or $16$ queries use each block before the next must be loaded.<d-footnote>The blocks overlap here. If the array drains after each of them, GQA falls to 64 tokens per second.</d-footnote> Part 3 is about effects of this kind.
 
 {% enddetails %}
 
@@ -267,7 +267,7 @@ For $16$ users and $4{,}096$ tokens, the four lie between $6$ and $26$ FLOP per 
 
 Move the context to its largest value. Grouped attention stays near $4$, however many users there are, because the private bytes have taken over. Move the users to $1$. The recurrent layers fall to $1$, because the weights have. The two sliders control the two kinds of bytes.
 
-However, there is something that the plot does not show. Gated DeltaNet performs $1.34$ million elementwise operations for a token, and these do not run on the matrix arrays. They run on the **vector units**, which are much slower. In the table they need $2.06\ \mu$s next to $2.78\ \mu$s for the arrays. For grouped attention with $1{,}024$ tokens the same column would be $0.12\ \mu$s. Two layers with the same intensity can ask very different things of a chip, and one axis is not enough to tell them apart. This is the subject of Part 3.
+However, there is something that the plot does not show. Gated DeltaNet performs $1.34$ million elementwise operations for a token, and these do not run on the matrix arrays. They run on the **vector units**, which are much slower. In the table they need $3.9\ \mu$s next to $5.3\ \mu$s for the arrays. For grouped attention with $1{,}024$ tokens the same column would be $0.23\ \mu$s. Two layers with the same intensity can ask very different things of a chip, and one axis is not enough to tell them apart. This is the subject of Part 3.
 
 ## Training
 

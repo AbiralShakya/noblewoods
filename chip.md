@@ -46,7 +46,7 @@ toc:
 
 In [Part 0](..) the small chip had a memory of $4$ bytes per cycle and $8$ multipliers. We chose these numbers. A real chip has numbers of the same kind, and somebody had to choose them too, but not freely. This part explains what limits the choice.
 
-As a running example we use a chip called `nw45_vlsr`.<d-footnote>A reference design of ours in an open 45 nm process with two HBM4 stacks. It has not been manufactured, so every number about it is computed. Part 3 compares the method with real hardware.</d-footnote> Familiarity with resistance and capacitance is enough. For readers who design circuits, the assumptions behind each number are in the notes marked *Going deeper*.
+As a running example we use a chip called `nw45_vlsr_realistic`.<d-footnote>A reference design of ours in an open 45 nm process with two HBM4 stacks. It has not been manufactured, so every number about it is computed. Part 3 compares the method with real hardware.</d-footnote> Familiarity with resistance and capacitance is enough. For readers who design circuits, the assumptions behind each number are in the notes marked *Going deeper*.
 
 ## The path of a weight
 
@@ -186,56 +186,50 @@ Our chip has $32{,}768$ cells in total. The **array shape problem** is to divide
 
 Let $W$ be a weight matrix with an inner dimension $K$ that is much larger than $R$. Each output is a sum of $K$ products, but a column can only add $R$ of them at a time. The sum must therefore be built in $K/R$ blocks. For each block, the partial sum of every column is read from SRAM and written back afterwards. A partial sum is $4$ bytes, so this is $8$ bytes for every $R$ multiplications.
 
-If all $32{,}768$ cells are busy, the SRAM must provide $32{,}768 \times 8/R$ bytes per cycle. Ours provides $3{,}213$. The array can only be kept busy if
+If all $32{,}768$ cells are busy, the SRAM must move $32{,}768 \times 8/R$ bytes per cycle. Ours has room for $2{,}048$. The array can only be kept busy if
 
 $$
 \begin{aligned}
-\frac{8 \times 32{,}768}{R} &\leq 3{,}213 \\
-R &\geq 82.
+\frac{8 \times 32{,}768}{R} &\leq 2{,}048 \\
+R &\geq 128.
 \end{aligned}
 $$
 
 ### Loading weights
 
-This suggests making $R$ as large as possible. However, the weights of a block must be loaded before it can be used, at $32$ rows per cycle in our design, which takes $R/32$ cycles. A second set of registers allows the next block to be loaded while the current one is computing, so loading only costs time when it takes longer than the computation.
+The weights of a block must be in place before it can be used. The simplest circuit writes one row of weights across the full width of the array in one cycle. Unfortunately, this does not work when blocks follow each other closely. The activations enter as a slanted wave, so while the first column has finished with the old weights, the last column is still using them. A row that is overwritten all at once destroys weights that are still needed.
 
-How long does a block compute? A block that is used by $n$ tokens is busy for $n$ cycles, one for each. For a dense matrix with $64$ users we have $n = 64$, and loading is hidden easily. For an expert it is not. As Part 2 explains, an expert that is read for $64$ users serves only $n \approx 2$ of them.
+We learned this the hard way. Our first design wrote $32$ rows per cycle in this way, and the simulator accepted it. When we later followed every register through every cycle, a $64 \times 64$ array could not start a new block for $95$ cycles, and the speed fell from $624$ to $94$ tokens per second.
+
+The remedy is to slant the weights as well. Each column receives its row one cycle after the column before it, so the new weights follow the old wave through the array. The price is a triangle of registers that hold the weights back. With these registers, the most that fits on our die beside everything else is $8$ rows per cycle. Refilling every cell then takes $64/8 = 8$ cycles.
 
 ### The best height
 
-Combining the two, a block that serves $n$ tokens occupies the array for
+How long does a block compute? A block that is used by $n$ tokens is busy for $n$ cycles, one for each. A second set of registers lets the next block load meanwhile, so loading only costs time when it takes longer than the computation. Altogether, a block occupies the array for
 
-$$\max\left(n,\; \frac{R}{32},\; \frac{82\,n}{R}\right)\ \text{cycles},$$
+$$\max\left(n,\; 8,\; \frac{128\,n}{R}\right)\ \text{cycles},$$
 
-of which $n$ are useful. The second term grows with $R$ and the third falls with $R$, so the best height is where they are equal:
+of which $n$ are useful.
 
-$$\frac{R}{32} = \frac{82\,n}{R} \implies R^\star = \sqrt{32 \times 82 \times n} \approx 51\sqrt{n}.$$
-
-This holds when $n$ is small. For $n \geq 3$ there is a range of heights at which every cell is busy.
+For a dense matrix with $16$ users, $n = 16$. Loading is hidden, and every cell is busy if $R \geq 128$. An expert is different. As Part 2 explains, an expert that is read for $16$ users serves only one or two of them. The block then occupies the array for $8$ cycles and uses one of them, whatever the height.
 
 {% include viz/rows.html %}
 
-An expert layer therefore prefers about $51$ rows with one user and $72$ rows with $64$ users, while a dense layer prefers at least $82$. No single height is best for every layer. The table gives the speed of the full model for several shapes with the same total number of cells.
+A height below $128$ rows therefore wastes time on dense layers, and no height helps the experts. The table gives the speed of the full model for several shapes with the same number of cells.
 
 | Array | 1 user | 16 users | 64 users |
 |:---|---:|---:|---:|
-| 32 × 32 | 336 | 498 | 577 |
-| 64 × 32 | **345** | **625** | 774 |
-| 64 × 64 | 332 | 624 | 779 |
-| 128 × 64 | 281 | 601 | **807** |
-| 256 × 128 | 175 | 454 | 654 |
+| 32 × 32 | 99 | 239 | 261 |
+| 64 × 32 | 103 | 299 | 367 |
+| 64 × 64 | 115 | 303 | 367 |
+| 128 × 64 | **121** | **349** | **444** |
+| 256 × 128 | 64 | 235 | 330 |
 
-*Tokens per second, Qwen4-35B-A3B.* As predicted, $64$ rows are best when experts dominate, and taller arrays catch up as the batch grows.<d-footnote>The advantage of 128 rows at 64 users is only 4%, which is within the error of the model.</d-footnote>
-
-What about reading the prompt? In **prefill** all tokens of the prompt are processed together. With a prompt of $4{,}096$ tokens, an expert serves $n = 4{,}096 \times 8/256 = 128$ of them on average. Loading is now hidden completely, and only the condition $R \geq 82$ remains. Indeed, going from $64 \times 64$ to $128 \times 64$ makes prefill $12\%$ faster, while it makes decoding $15\%$ slower for one user.
+*Tokens per second, Qwen4-35B-A3B.* As predicted, $128$ rows win, and the shapes with $64$ columns differ least for one user, where loading decides.<d-footnote>The two taller arrays load 16 rows per cycle, which refills them in 8 and 16 cycles. No array of 128 rows has been laid out, so a difference of a few percent should not be trusted.</d-footnote> The largest array loses for a reason that the formula leaves out. Few matrices are a multiple of $256$ by $128$, and the cells at the edges have nothing to do.
 
 ### Overlapping blocks
 
-After its last activation enters, an array needs time for the results to leave. For an $R \times C$ array this **drain** takes $R + C - 2$ cycles, which is $126$ for our $64 \times 64$ array. Most blocks in this model compute for between $1$ and $64$ cycles, so waiting for every drain would leave the array mostly empty. Instead, the next block can start while the last one is still draining. In simulation this overlap makes the model $17$ times faster for one user and $6$ times faster for $64$.<d-footnote>The second set of weight registers is what makes the overlap possible. On its own, with the array still draining after every block, it improves the speed by only 1%.</d-footnote>
-
-<div class="vz-fix" markdown="1">
-**This section is being corrected.** Our simulation starts a new block of weights every few cycles. Afterwards we checked this at the level of single registers. If each row of weights is written to the whole width of the array at once, as the design file says, the next block cannot start for $95$ cycles, or some cells would multiply with the wrong weights. A second register in each cell does not solve this. The speeds in the table above, and every speed for `nw45_vlsr` in this book, are therefore too high. For $16$ users the correct value may be closer to $93$ than to $624$ tokens per second. We are comparing three ways to load the weights and will replace the numbers.
-</div>
+After its last activation enters, an array needs time for the results to leave. For an $R \times C$ array this **drain** takes $R + C - 2$ cycles, which is $126$ for a $64 \times 64$ array. Most blocks in decoding compute for between $1$ and $64$ cycles, so waiting for every drain would leave the array mostly empty. Instead, the next block starts while the last one is still draining. In simulation, waiting for the drain makes Qwen3-8B with $16$ users $9$ times slower.
 
 {% details Partial sums are usually stored in 32 bits. How many bits does a column of 64 INT8 cells need? %}
 
@@ -243,7 +237,7 @@ If the inputs are clipped to $\pm 127$, the magnitude of a sum of $64$ products 
 
 $$64 \times 127 \times 127 = 1{,}032{,}256 < 2^{20}.$$
 
-With one more bit for the sign, $21$ bits are enough, and the other $11$ are never used. Removing them does not change any result. In simulation it reduces the area of the arrays by $23\%$ and the energy per token by $3\%$.
+With one more bit for the sign, $21$ bits are enough, and the other $11$ are never used. Removing them does not change any result. In simulation it reduces the area of the arrays by $23\%$ and the energy per token by $3$ to $4\%$.
 
 {% enddetails %}
 
@@ -261,9 +255,9 @@ We need $11.2\ \text{ps} \times L^2 = 670$ ps, which gives $L = \sqrt{670/11.2} 
 
 {% enddetails %}
 
-{% details **Question 2 [a faster loader]:** A design loads 64 rows of weights per cycle in place of 32. What is the best height for a block that serves one token, and what fraction of the cells is busy? %}
+{% details **Question 2 [a faster loader]:** A design refills every cell in 4 cycles in place of 8. What fraction of the cells is busy for a block that serves one token, and for one that serves 16, if the array has 128 rows? %}
 
-Setting $R/64 = 82n/R$ with $n = 1$ gives $R^\star = \sqrt{64 \times 82} = 72$ rows. The block occupies the array for $72/64 = 1.13$ cycles, of which $1$ is useful, so $88\%$ of the cells are busy.
+For one token the block occupies the array for $\max(1, 4, 1) = 4$ cycles, so $25\%$ of the cells are busy in place of $12.5\%$. For $16$ tokens it occupies the array for $16$ cycles with either loader, and every cell is busy. A faster loader helps experts and not dense layers.
 
 {% enddetails %}
 
