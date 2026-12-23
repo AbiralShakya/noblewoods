@@ -125,6 +125,15 @@ def _bytes(value, what) -> float:
         raise MachineError(f"{what}: {error}") from None
 
 
+TICKING = "Clock tree and flip-flops of the routed block with still data, charged every clock whether it works or not: nothing is gated."
+
+
+def _clock_pj(profile, unit: int) -> float:
+    """pJ a clock of one copy of the profile's matrix (0) or vector (1) unit with nothing to do."""
+    u = profile["compute"][unit]
+    return profile["powered_idle_w"][u["name"]] / (u["count"] * u["freq_ghz"]) * 1e3
+
+
 def _derive_array(p, node, clock):
     from vlsr import node_scaling
     from vlsr.logic import logic_profile
@@ -136,25 +145,28 @@ def _derive_array(p, node, clock):
         raise MachineError(f"{p['name']}: unknown dataflow {p['dataflow']!r}")
     rows, columns, count = _whole(p["rows"], f"{p['name']}.rows"), _whole(p["columns"], f"{p['name']}.columns"), _whole(p["count"], f"{p['name']}.count")
     try:
-        got = logic_profile("banked_45nm", array_count=1, matrix_rows=rows, matrix_columns={fmt: columns}, formats=(fmt,))["compute"][0]
+        profile = logic_profile("banked_45nm", array_count=1, matrix_rows=rows, matrix_columns={fmt: columns}, formats=(fmt,))
     except ValueError as error:
         raise MachineError(f"{p['name']}: {error}") from None
+    got, ticking = profile["compute"][0], _clock_pj(profile, 0) * s.f("logic_idle")
     got = node_scaling.scale_logic(copy.deepcopy(got), s)
     routed = got["freq_ghz"]
-    return {"name": p["name"], "kind": "systolic", "count": count, "shape": [rows, columns], "freq_ghz": clock, "macs_per_pe_per_cycle": {fmt: 1}, "energy_pj_per_mac": {fmt: got["energy_pj_per_mac"][fmt]},
+    return {"name": p["name"], "kind": "systolic", "count": count, "shape": [rows, columns], "freq_ghz": clock, "clock_pj_per_cycle": ticking, "macs_per_pe_per_cycle": {fmt: 1}, "energy_pj_per_mac": {fmt: got["energy_pj_per_mac"][fmt]},
             "weight_load_pj_per_pe": {fmt: got["weight_load_pj_per_pe"][fmt]}, "accumulator_fmt": {fmt: "int32" if fmt == "int8" else "fp32"}, "dataflow": p["dataflow"],
             "fold_pipelining": p["folds"], "weight_load_rows_per_cycle": p["load_rows"], "weight_load_mode": "broadcast" if p["load_rows"] > 1 else "shift_chain",
             "wave_row_cycles_by_format": {"bf16": 3} if fmt == "bf16" else {}, "area_mm2": got["area_mm2"] * count, "leakage_w": got["leakage_w"] * count, "concurrent_with": p["beside"],
             "source": f"Gemmini mesh routed in NanGate45, composed to {rows} x {columns} (vlsr.logic), {node} nm by vlsr.node_scaling",
-            "assumptions": {"freq_ghz": f"The clock is the user's: {clock:g} GHz. The routed 45 nm mesh closes at {routed:.3g} GHz."}}
+            "assumptions": {"freq_ghz": f"The clock is the user's: {clock:g} GHz. The routed 45 nm mesh closes at {routed:.3g} GHz.", "clock_pj_per_cycle": TICKING}}
 
 
 def _derive_simd(p, node, clock):
     from vlsr import node_scaling
     from vlsr.logic import logic_profile
     s = _scaling(node)
-    got = node_scaling.scale_logic(copy.deepcopy(logic_profile("banked_45nm", array_count=1, matrix_rows=16)["compute"][1]), s)
+    profile = logic_profile("banked_45nm", array_count=1, matrix_rows=16)
+    got = node_scaling.scale_logic(copy.deepcopy(profile["compute"][1]), s)
     bank = got["vector_rates"]["fma"]
+    ticking = _clock_pj(profile, 1) * s.f("logic_idle") / bank
     lanes, count = _whole(p["lanes"], f"{p['name']}.lanes"), _whole(p["count"], f"{p['name']}.count")
     # The routed bank's instructions under the names the operations use. exp and rsqrt have no circuit in this bank: a polynomial of 8 FMAs (degree 7) and 4 Newton FMAs.
     energy, rate = got["energy_pj_per_vector_op"], got["vector_rates"]
@@ -168,10 +180,10 @@ def _derive_simd(p, node, clock):
         rates[c], pj[c] = r * lanes, e
         for fmt, wide in p["packed"].items():
             rates[f"{c}:{fmt}"], pj[f"{c}:{fmt}"] = r * lanes * wide, e / wide
-    return {"name": p["name"], "kind": "vector", "count": count, "freq_ghz": clock, "flops_per_cycle": 2 * lanes, "vector_rates": rates, "energy_pj_per_vector_op": pj,
+    return {"name": p["name"], "kind": "vector", "count": count, "freq_ghz": clock, "clock_pj_per_cycle": ticking * lanes, "flops_per_cycle": 2 * lanes, "vector_rates": rates, "energy_pj_per_vector_op": pj,
             "energy_pj_per_flop": energy["fma"] / 2, "executes": p["runs"], "area_mm2": got["area_mm2"] / bank * lanes * count, "leakage_w": got["leakage_w"] / bank * lanes * count,
             "concurrent_with": p["beside"], "source": f"Four-lane FP32 FPnew bank routed in NanGate45, {node} nm by vlsr.node_scaling",
-            "assumptions": {"freq_ghz": f"The clock is the user's: {clock:g} GHz.", "vector_rates": "exp is eight FMAs and rsqrt four; the bank has no circuit for them.",
+            "assumptions": {"freq_ghz": f"The clock is the user's: {clock:g} GHz.", "clock_pj_per_cycle": TICKING, "vector_rates": "exp is eight FMAs and rsqrt four; the bank has no circuit for them.",
                             **({"energy_pj_per_vector_op": "Narrow formats share an FP32 lane's energy."} if p["packed"] else {})}}
 
 
@@ -573,7 +585,7 @@ def parts_table(chip: Mapping[str, Any]) -> List[Dict[str, Any]]:
         unit = r in (hw.get("compute") or ())
         energy = r.get("energy_pj_per_mac") or r.get("energy_pj_per_flop") if unit else r.get("energy_pj_per_bit")
         out.append({"part": r["name"], "kind": r.get("kind") if unit else r.get("technology"), "count": r.get("count") if unit else hw.get("meta", {}).get("nests", {}).get("levels", {}).get(r["name"], {}).get("instances", 1),
-                    "area_mm2": r.get("area_mm2"), "leakage_w": r.get("leakage_w"), "energy_pj": next(iter(energy.values())) if isinstance(energy, Mapping) else energy,
+                    "area_mm2": r.get("area_mm2"), "leakage_w": r.get("leakage_w"), "clock_w": r.get("clock_pj_per_cycle", 0.0) * r["freq_ghz"] * r["count"] * 1e-3 if unit and r.get("freq_ghz") else None, "energy_pj": next(iter(energy.values())) if isinstance(energy, Mapping) else energy,
                     "energy_per": ("MAC" if r.get("energy_pj_per_mac") else "FLOP") if unit else "bit", "bytes": None if unit else r.get("capacity", r.get("capacity_bytes")),
                     "bytes_per_s": None if unit else r.get("bandwidth", r.get("bandwidth_bytes_per_s")), "latency_ns": None if unit else r.get("latency_ns"), "source": r.get("source")})
     return out
