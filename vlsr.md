@@ -9,8 +9,8 @@ hidden: false
 
 section_number: 4
 
-previous_section_url: ../training
-previous_section_name: "Part 3: Training"
+previous_section_url: ../system
+previous_section_name: "Part 3: The System"
 
 next_section_url: ".."
 next_section_name: "Part 0: Introduction"
@@ -38,7 +38,7 @@ toc:
 
 This part is a walkthrough of **VLSR**<d-footnote>Very-Large-Scale Roofline. The project was called Noble Woods until December 2026.</d-footnote>, an open simulator that computes the time and energy of a model on a chip. We will use it to answer the following **design problem**: the chip `nw45_vlsr` serves Qwen4-35B-A3B to $16$ users at $624$ tokens per second. Which single change improves it the most?
 
-Every command below was run as written. The output has been shortened to fit, and the numbers are as printed.
+Every command below was run as written. The output has been shortened to fit, and the numbers are as printed. They contain the error in weight loading that is described at the end of [Part 1](../chip), and will be replaced when it is corrected. The steps will stay the same.
 
 ## The simulator
 
@@ -46,7 +46,7 @@ VLSR takes two inputs, a model configuration in the format of Hugging Face and a
 
 {% include viz/flow.html %}
 
-The configuration is expanded into a list of operations with their shapes. The chip is built from circuits that we have laid out and simulated, from published figures, or from values given by the user. A mapper called AccelForge<d-cite key="accelforge"></d-cite> then decides how each matrix product is divided over the arrays. Finally, every operation is assigned the time of its slowest boundary and the energy of all of them, exactly as in [Part 1](../rooflines).
+The configuration is expanded into a list of operations with their shapes. The chip is built from circuits that we have laid out and simulated, from published figures, or from values given by the user. A mapper called AccelForge<d-cite key="accelforge"></d-cite> then decides how each matrix product is divided over the arrays. Finally, every operation is assigned the time of its slowest boundary and the energy of all of them, exactly as in [Part 3](../system).
 
 One step remains. A warmer chip leaks more current, and more leakage makes the chip warmer. VLSR can repeat the calculation until the temperature stops changing. In this walkthrough we fix the temperature at 25 °C, which reduces the time of a run from more than ten minutes to less than one.
 
@@ -91,7 +91,7 @@ power: {clock_gating: arrays+vector, power_gating: race_to_idle}
 thermal: {mode: fixed, junction_c: 25}
 ```
 
-Many of these values have appeared already. The length of $7.25$ mm is the wire from Part 1, and $32$ rows per cycle is the loading rate from Part 2. In the full file, a value marked `derived` is computed by the tool.
+Many of these values have appeared already. The length of $7.25$ mm is the wire from Part 1, and $32$ rows per cycle is the loading rate from the same part. In the full file, a value marked `derived` is computed by the tool.
 
 ## Reading a report
 
@@ -123,13 +123,13 @@ vpu                           2.017   0.65  17.589     5.769    5.769      35.48
 background: 41.3 W x 25.639 ms = 1059.55 mJ
 ```
 
-Let us relate this to Part 1.
+Let us relate this to the earlier parts.
 
 * The column `floor ms` is $T_b = V_b / BW_b$. Its largest entry gives the simple roofline, which the report calls `floor-limited by`. Here it is the SRAM beside the arrays, called `local`.
 * The line `time-bound by` takes the maximum for each operation separately and groups the results. By this measure the step waits longest on HBM. The two answers differ, as they often do on a balanced chip. The second one tells us what to change.
 * The column `busy ms` includes the losses of each boundary. HBM has a floor of $4.46$ ms but is busy for $10.72$ ms, since the expert reads are short.
 * The last line is the energy that does not belong to any single operation. Of the $1{,}060$ mJ, $782$ mJ is standby and leakage and $277$ mJ is the clocks of the arrays and vector units.
-* The column `evidence` states where each value came from. It describes the source and not the size of the error, for which we refer to the table in [Part 3](../training).
+* The column `evidence` states where each value came from. It describes the source and not the size of the error, for which we refer to the table in [Part 3](../system).
 
 {% details Which boundary will limit the step if HBM is made faster? %}
 
@@ -139,7 +139,7 @@ HBM is only $7\%$ ahead of the next boundary. The operations that wait on the lo
 
 ## Changing the chip
 
-The report suggests adding HBM. Before running anything, we predict the result. As in Part 2, doubling the number of stacks should halve the time that waits on HBM:
+The report suggests adding HBM. Before running anything, we predict the result. As in Part 3, doubling the number of stacks should halve the time that waits on HBM:
 
 $$25.64 - \frac{8.71}{2} = 21.28\ \text{ms}.$$
 
@@ -174,7 +174,7 @@ INT8 sums at exact width: 21 bits, 27 in SRAM  636.8 tok/s, 119.3 mJ/token (+2.0
 INT4 weights, widened by wiring                750.8 tok/s,  94.5 mJ/token (+20.3 %, -23.2 %)
 ```
 
-The second row is the narrower partial sum from the exercise in Part 2. The third row stores each weight in $4$ bits. It is as fast as four stacks of HBM, but it reduces the energy per token by $23\%$ where the extra memory increased it by $22\%$.<d-footnote>This requires the 4-bit weights to be converted to 8 bits by fixed wiring. If the vector units perform the conversion instead, the chip becomes about six times slower.</d-footnote>
+The second row is the narrower partial sum from the exercise in Part 1. The third row stores each weight in $4$ bits. It is as fast as four stacks of HBM, but it reduces the energy per token by $23\%$ where the extra memory increased it by $22\%$.<d-footnote>This requires the 4-bit weights to be converted to 8 bits by fixed wiring. If the vector units perform the conversion instead, the chip becomes about six times slower.</d-footnote>
 
 There is one condition. Changing the number format may change the quality of the model, and we have not measured this for $4$-bit weights. This gives the answer to our design problem: first test the quality of the model with $4$-bit weights. If it is acceptable, use them. Otherwise, add memory only if speed is worth more than energy.
 
@@ -193,7 +193,7 @@ N=  8  step   19.20 ms  chip 18.99, network 0.21  efficiency 134%  0.376 J/token
 N= 64  step   17.10 ms  chip 16.64, network 0.46  efficiency 150%  0.305 J/token  lanes busy 0.13%
 ```
 
-The last value of each row is the use $u$ of the links from Part 2. Adding `--port-fraction 0.125` raises it to $1.06\%$ and lowers the energy to $0.103$ J per token. The option `--latency a100` repeats the calculation with the slower network that we fitted ourselves.
+The last value of each row is the use $u$ of the links from Part 3. Adding `--port-fraction 0.125` raises it to $1.06\%$ and lowers the energy to $0.103$ J per token. The option `--latency a100` repeats the calculation with the slower network that we fitted ourselves.
 
 ## Predicting a training step
 
