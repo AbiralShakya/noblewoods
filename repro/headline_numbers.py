@@ -18,16 +18,18 @@ ROOT = Path(__file__).resolve().parents[1]
 OURS = ("nw45_vlsr_realistic", "nw45_vlsr_realistic_128", "nw45_vlsr2")
 PUBLISHED = ("nvidia_a100_sxm4_80gb", "nvidia_h100_sxm", "nvidia_b200", "amd_mi300x")
 MODELS = ("qwen3_8b", "qwen4_35b_a3b")
+INT8 = {"weights": "int8", "activations": "int8", "kv_cache": "bf16", "compute": "int8"}
 POINTS = (("decode", 1), ("decode", 16), ("decode", 64), ("prefill", 1), ("train_fwd", 1), ("train_bwd", 1))
 
 
-def point(job):
+def point(job, folder=None, precision=None):
     chip, model, phase, batch, context = job
     warnings.simplefilter("ignore")
     from vlsr.roofline import roofline_report
-    path = ROOT / "examples" / "chips" / f"{chip}.yaml"
+    path = Path(folder or ROOT / "examples" / "chips") / f"{chip}.yaml"
     try:
-        found = roofline_report(str(ROOT / "data" / "models" / model / "config.json"), str(path) if path.exists() else chip, phase=phase, batch=batch, context=context)
+        found = roofline_report(str(ROOT / "data" / "models" / model / "config.json"), str(path) if path.exists() else chip, phase=phase, batch=batch, context=context,
+                                **({"precision": precision} if precision and phase in ("decode", "prefill") else {}))
     except ValueError as error:
         return job, {"refused": str(error)[:300]}
     s = found["summary"]
@@ -47,7 +49,7 @@ def run(args):
     jobs = [job for job in jobs if key(job) not in held]
     jobs.sort(key=lambda job: (job[0] not in ("nw45_vlsr2",), job[2] == "decode"))       # the slow ones first
     with ProcessPoolExecutor(args.workers) as pool:
-        for done in as_completed([pool.submit(point, job) for job in jobs]):
+        for done in as_completed([pool.submit(point, job, args.chips, INT8 if args.int8 else None) for job in jobs]):
             job, row = done.result()
             held[key(job)] = row
             out.parent.mkdir(parents=True, exist_ok=True)
@@ -114,6 +116,8 @@ if __name__ == "__main__":
     r.add_argument("--models", nargs="*")
     r.add_argument("--phases", nargs="*")
     r.add_argument("--context", type=int, default=4096)
+    r.add_argument("--chips", metavar="DIR", help="chip files to use in place of examples/chips: an earlier version, for the table")
+    r.add_argument("--int8", action="store_true", help="state INT8 weights and products and a BF16 cache in decode and prefill, for published chips")
     t = sub.add_parser("table")
     t.add_argument("before")
     t.add_argument("after")
