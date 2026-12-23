@@ -47,8 +47,8 @@ The engine's own plan for a product on `nw45_vlsr_realistic`, given back as a ne
 |---|---:|---:|---|---|
 | MLP0 | 13.4 | 12.3 | 15.4 / 19.7 / 65.0 | 15.4 / 19.3 / 65.3 |
 | MLP1 | 11.0 | 9.7 | 15.8 / 24.0 / 60.2 | 15.6 / 19.7 / 64.9 |
-| LSTM0 | 4.3 | 3.7 | 5.1 / 20.2 / 74.7 | 10.0 / 19.2 / 70.8 |
-| LSTM1 | 6.2 | **2.8** | 7.7 / 20.6 / 71.7 | 11.7 / 19.1 / 69.2 |
+| LSTM0 | 4.3 | 3.7 | 5.1 / 20.3 / 74.6 | 10.0 / 19.2 / 70.8 |
+| LSTM1 | 6.3 | **2.8** | 7.8 / 20.7 / 71.5 | 11.7 / 19.1 / 69.2 |
 | CNN0 | 84.4 | 86.0 | compute bound | compute bound |
 
 TOPS leaves out the 10 to 32% of cycles the paper calls non-matrix. LSTM1 is 2.2 times too fast: 40% of its matrix unit holds no weight in the paper, and equal squares leave 13% empty. CNN1 was not tried, because its answer is in shapes the paper does not give.
@@ -121,7 +121,7 @@ On a systolic array fed by a stream, the first three cost under 3% and the slowe
 ## Five attacks
 
 1. *The wafer's two constants were picked after seeing the figure.* They were in view. With a ramp of 1, 3 or 7 clocks in place of the published 2, the mean error over the 15 vendor points goes from 3% to 22, 20 and 104%. With 1 or 4 products a clock in place of 2, to 23 and 15%. Whole decode steps were run before being compared, and the hand estimate made first was 14 to 32% too fast because it forgot that every product fetches its input.
-2. *Averages hide bursts.* A tile's transfers are spread evenly over the turns of its loops. If one turn in ten brings all the weights, a double buffer hides at most one tile of it, and the nest says it hides all. No case here shows the size of this.
+2. *Averages hide bursts.* A tile's transfers are spread evenly over the turns that use it. For one tensor and a double buffer this is exact: 16 cases against a turn-by-turn model of events, equal. (The equation in the predictions was up to 16% too slow when loading sets the pace and a tile serves several turns. The latency now is $a + rS + o - \max(a, rS, o)$ for a tile that serves $r$ turns.) For two tensors on one port it assumes that inputs pass between the words of a weight tile. **A port that finishes each burst first is up to 28% slower**, worst where the port is about as busy as the multipliers.
 3. *Networks do not meet.* Two tensors on one lane add up, and different operations do not share a mesh at the same moment. Bank conflicts, arbitration and deadlock are not modelled. An overloaded mesh will be worse than this.
 4. *The search is small.* `"fit"` tries powers of two for the sizes left open, in the loop order given. It does not reorder loops. `product_curve` tries all orders of one level: for 512 cubed it stays within 2.5 times of the bound no schedule can beat, and meets it when everything fits.
 5. *7 nm numbers come from 45 nm.* They do, with the bands of `vlsr.node_scaling`. exp and rsqrt on `simd` are counted as eight and four FMAs, and a narrow format shares an FP32 lane's energy. Neither was laid out. The clock is the user's: the pack's own arrays close at 0.32 GHz, and the part says so.
@@ -146,7 +146,7 @@ On a systolic array fed by a stream, the first three cost under 3% and the slowe
 
 | Predicted | Found |
 |---|---|
-| TPU v1 shares within a few points, LSTM1 off by two | Yes; TOPS 9 to 15% above published, 5.7 predicted for LSTM1 and 6.2 found |
+| TPU v1 shares within a few points, LSTM1 off by two | Yes; TOPS 9 to 15% above published, 5.7 predicted for LSTM1 and 6.3 found |
 | Eyeriss DRAM equal, CONV3 buffer 37% high | Yes, and 43% |
 | 30 wafer points within 25%, two-phase always low | Yes, worst -24% |
 | Decode 3,570, 3,010, 2,560 tokens/s | **Wrong**: 2,826, 2,448, 2,119, and closer to the measurement |

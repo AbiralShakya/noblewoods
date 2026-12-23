@@ -123,6 +123,45 @@ def test_uneven_tiles_are_counted_at_their_size():
     assert got.utilization + sum(got.lost.values()) == pytest.approx(1)
 
 
+@pytest.mark.parametrize("reuse", (1, 2, 4, 16))
+@pytest.mark.parametrize("load", (0.25, 1, 2, 4))
+def test_a_double_buffer_takes_the_time_of_its_events(reuse, load):
+    """64 turns of 100 clocks; one in ``reuse`` needs a new tile, whose transfer may start when the tile before it is taken into use."""
+    turns, work, transfer = 64, 100, load * 100 * reuse
+    port, done = 0.0, []
+    for i in range(turns):
+        if i % reuse == 0:
+            spare = (i // reuse - 1) * reuse - 1                 # the last turn that needed the buffer this tile goes into
+            port = max(port, done[spare] if spare >= 0 else 0.0) + transfer
+        done.append(max(port if i % reuse == 0 else 0.0, done[-1] if done else 0.0) + work)
+    box = N.Machine({"far": N.Level("far", 1e12, 1.0), "near": N.Level("near", 1e12, 1e12)}, slots=1)
+    zero = lambda name, text, **more: N.Tensor(name, N.index(text), 0.0, **more)
+    problem = N.Problem({"N": turns // reuse, "M": reuse, "W": work}, {"A": zero("A", "W"), "B": N.Tensor("B", N.index("N"), float(transfer)), "C": zero("C", "N, M", output=True)})
+    nest = [{"level": "far", "for": [["N", "rest"], ["M", "rest"]]}, {"level": "near", "for": [["W", "rest"]]}]
+    assert N.plan(nest, problem, box, homes={"A": "near"}).cycles == pytest.approx(done[-1], rel=1e-6)
+
+
+def test_a_port_that_finishes_its_bursts_is_slower_than_a_nest_says():
+    """Known limit. Weights every 16 turns and inputs every turn share a port that serves them in order; the nest lets inputs pass."""
+    turns, reuse, work, small = 64, 16, 100, 30
+    errors = []
+    for load in (0.5, 0.9, 1.0, 1.1, 2.0):
+        big = (load * work - small) * reuse
+        port, done = 0.0, []
+        for i in range(turns):
+            if i % reuse == 0:
+                spare = (i // reuse - 1) * reuse - 1
+                port = max(port, done[spare] if spare >= 0 else 0.0) + big
+            port = max(port, done[i - 2] if i >= 2 else 0.0) + small
+            done.append(max(port, done[-1] if done else 0.0) + work)
+        box = N.Machine({"far": N.Level("far", 1e12, 1.0), "near": N.Level("near", 1e12, 1e12)}, slots=1)
+        problem = N.Problem({"N": turns // reuse, "M": reuse, "W": work}, {"A": N.Tensor("A", N.index("N, M"), float(small)), "B": N.Tensor("B", N.index("N"), float(big)),
+                                                                          "C": N.Tensor("C", N.index("W"), 0.0, True)})
+        nest = [{"level": "far", "for": [["N", "rest"], ["M", "rest"]]}, {"level": "near", "for": [["W", "rest"]]}]
+        errors.append(N.plan(nest, problem, box, homes={"C": "near"}).cycles / done[-1] - 1)
+    assert min(errors) == pytest.approx(-0.28, abs=0.01) and max(errors) < 0
+
+
 def test_the_network_is_the_published_model():
     """Luczynski et al., HPDC 2024: lemmas 4.1, 5.2 and 5.4 in words of four bytes."""
     p, words = 144, 10

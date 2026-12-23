@@ -681,7 +681,9 @@ def analyse(steps: Sequence[Step], problem: Problem, machine: Machine, *, homes:
         else:
             pitch = max(steady, most([inward[i], outward[i]], beside))
             first, last = most([first_in[i]], ("tile",), 1), most([last_out[i]], ("tile",), 1)
-            late += first + steady + last - max(steady, min(pitch, max(first, last))) + far[i]
+            each = most([inward[i]], ("tile",))
+            used = steady * min(n, max(1.0, first / each if each else 1.0))              # the work on one tile, which may serve several turns
+            late += first + used + last - max(first, used, last) + far[i]
             steady = n * (s.start + max(pitch + series, revisit.get(i, 0.0)))
         ideal *= n
     limits = dict(port)
