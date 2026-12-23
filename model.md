@@ -115,7 +115,7 @@ $$\frac{F_{\text{MLA}}}{\pi} = \frac{Q_{\text{GQA}}}{\beta} \implies \boxed{\lef
   <figcaption>Time per context token (relative to GQA's memory floor) against chip balance $\pi/\beta$. Shipping GPUs and TPUs sit far above $17$, where MLA wins, while our balanced 45 nm accelerator sits at $1.3$, where GQA wins.</figcaption>
 </figure>
 
-Every shipping GPU and TPU sits well above $17\text{ FLOP/byte}$, so MLA is faster on all of them while also reducing KV-cache memory capacity by $1.78\times$. On `nw45_vlsr_realistic` (BF16 balance $1.33\text{ FLOP/byte}$), the same MLA layer runs $2.2\times$ slower in full simulation ($75$ vs $169\text{ tok/s}$ on a matched 2B model at $32\text{k}$ context, compared with $1{,}300$ vs $869\text{ tok/s}$ on an A100). If packaging advances such as 3D-stacked DRAM or wafer-scale SRAM bring hardware balance below $17\text{ FLOP/byte}$, MLA loses its latency advantage over GQA.
+Every shipping GPU and TPU sits well above $17\text{ FLOP/byte}$, so MLA is faster on all of them while also reducing KV-cache memory capacity by $1.78\times$. On the 45 nm VLSR baseline (BF16 balance $1.33\text{ FLOP/byte}$), the same MLA layer runs $2.2\times$ slower in full simulation ($75$ vs $169\text{ tok/s}$ on a matched 2B model at $32\text{k}$ context, compared with $1{,}300$ vs $869\text{ tok/s}$ on an A100). If packaging advances such as 3D-stacked DRAM or wafer-scale SRAM bring hardware balance below $17\text{ FLOP/byte}$, MLA loses its latency advantage over GQA.
 
 {% exercise %}
 Suppose an MLA layer shrinks its latent dimension from $r = 512$ to $r = 256$, keeping $h = 16$ and $r_p = 64$. What is the new crossover balance $(\pi/\beta)^\star$ against the same GQA layer ($Q_{\text{GQA}} = 2{,}048\text{ B}$)?
@@ -159,7 +159,7 @@ That intensity is lower than ungrouped multi-head attention. Gated DeltaNet wins
   <figcaption>Four equal-parameter token mixers (Qwen3.5-2B scale, BF16) placed on the HBM roofline. Vary $S$ and $B$, and compare the <strong>Vector units</strong> column against Arrays and HBM.</figcaption>
 </figure>
 
-The table below the roofline on `nw45_vlsr_realistic` reveals something a single-axis roofline hides. At $B = 16$ and $S = 4{,}096$, all four mixers lie to the right of the HBM ridge point, so a two-number roofline labels them all matrix-array bound. Yet Gated DeltaNet's $1.34\text{ M}$ state updates do not run on systolic arrays. They execute on the vector units, taking $3.94\ \mu\text{s}$ compared with $5.32\ \mu\text{s}$ on the arrays, whereas GQA needs only $0.73\ \mu\text{s}$ of vector work. Two layers at the same coordinate on a standard roofline can stress completely different circuits.
+The table below the roofline on VLSR-45 reveals something a single-axis roofline hides. At $B = 16$ and $S = 4{,}096$, all four mixers lie to the right of the HBM ridge point, so a two-number roofline labels them all matrix-array bound. Yet Gated DeltaNet's $1.34\text{ M}$ state updates do not run on systolic arrays. They execute on the vector units, taking $3.94\ \mu\text{s}$ compared with $5.32\ \mu\text{s}$ on the arrays, whereas GQA needs only $0.73\ \mu\text{s}$ of vector work. Two layers at the same coordinate on a standard roofline can stress completely different circuits.
 
 ## Sparse weights, loops, and number formats
 
@@ -190,7 +190,7 @@ Describing a model simply as 4-bit omits where the format conversion takes place
 
 Passing bare `--precision weights=nvfp4` on a B200 leaves activations and products in BF16, which inserts $217$ standalone widening kernels that take $40\%$ of the step and make NVFP4 slower than BF16 ($3{,}716$ vs $4{,}290\text{ tok/s}$). Production serving stacks rely on fused recipes (`nvfp4`, `mxfp4`, `int4-awq`) that widen in registers or compute natively. On our 45 nm chip, widening INT4 weights on the vector units lowers throughput by $84\%$, whereas widening the same bits by hardwired bit shifts into INT8 multipliers (`INT4 by wiring`) takes zero cycles. Native FP4 multipliers also carry scaling overhead. In our NanGate45 layouts (`docs/results/number_formats.md`), NVFP4's per-block-of-16 scaling hardware consumes $0.27\text{ pJ/MAC}$ out of $0.58\text{ pJ/MAC}$ total and leaves no timing margin at $3.14\text{ ns}$ without extra pipelining.
 
-Finally, halving weight precision increases speed only when HBM or the on-die bus is actually binding. On the original HBM-bound `nw45_vlsr` running Qwen4, INT4 weights added $+20\%$ throughput. On `nw45_vlsr_realistic`, which binds on arrays and local SRAM, INT4 weights add $0.0\%$ speed while cutting token energy by $7.4\%$.
+Finally, halving weight precision increases speed only when HBM or the on-die bus is actually binding. On the earliest HBM-bound 45 nm specification running Qwen4, INT4 weights added $+20\%$ throughput. On the VLSR-45 baseline, which binds on arrays and local SRAM, INT4 weights add $0.0\%$ speed while cutting token energy by $7.4\%$.
 
 ## Training and Muon
 

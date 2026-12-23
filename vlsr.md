@@ -1,7 +1,7 @@
 ---
 layout: distill
 title: "Using VLSR"
-description: "An end-to-end study diagnosing nw45_vlsr_realistic with vlsr roofline and vlsr compare, reclaiming unused shared SRAM, and designing nw45_vlsr2."
+description: "An end-to-end study diagnosing the 45 nm VLSR baseline with vlsr roofline and vlsr compare, reclaiming unused shared SRAM, and designing the redesigned 45 nm chip."
 date: 2026-12-23
 future: true
 htmlwidgets: true
@@ -34,11 +34,11 @@ toc:
   - name: Racks, training, and custom specs
 ---
 
-We close by applying the derivations from Parts 1 through 3 to one design question. Our reference 45 nm accelerator `nw45_vlsr_realistic` serves Qwen4-35B-A3B to $16$ users ($4{,}096$ context) at $313.5\text{ tok/s}$ and $180.2\text{ mJ/token}$ inside an $840\text{ mm}^2$ reticle. Keeping the 45 nm process node and two HBM4 stacks fixed, which architectural changes produce the largest defensible gain, and how certain can we be that the gain is real?
+We close by applying the derivations from Parts 1 through 3 to one design question. Our reference 45 nm accelerator (VLSR-45) serves Qwen4-35B-A3B to $16$ users ($4{,}096$ context) at $313.5\text{ tok/s}$ and $180.2\text{ mJ/token}$ inside an $840\text{ mm}^2$ reticle. Keeping the 45 nm process node and two HBM4 stacks fixed, which architectural changes produce the largest defensible gain, and how certain can we be that the gain is real?
 
 ## Baseline diagnosis
 
-Install VLSR from a clone of [noblewoods](https://github.com/AbiralShakya/noblewoods) and verify which optional backends are present.
+Install VLSR from [the GitHub repository](https://github.com/AbiralShakya/noblewoods) and verify which optional backends are present.
 
 ```bash
 git clone https://github.com/AbiralShakya/noblewoods && cd noblewoods
@@ -163,13 +163,13 @@ Spending that reclaimed die area yields our redesigned chip, `examples/chips/nw4
 
 <figure class="fig" data-fig="design-levers">
   <div class="fig-stage"></div>
-  <figcaption>Comparing architectural changes on Qwen4-35B-A3B ($S = 4{,}096$) inside the same $840\text{ mm}^2$ die, including two negative ablations (halving weight-load rate or cutting vector banks to $1$ per array) and the redesigned <code>nw45_vlsr2</code>.</figcaption>
+  <figcaption>Comparing architectural changes on Qwen4-35B-A3B ($S = 4{,}096$) inside the same $840\text{ mm}^2$ die, including two negative ablations (halving weight-load rate or cutting vector banks to $1$ per array) and the redesigned 45 nm chip (VLSR-45 v2).</figcaption>
 </figure>
 
-On Qwen4-35B-A3B ($4{,}096$ context, $25^\circ\text{C}$), `nw45_vlsr2` delivers **$435.3\text{ tok/s}$ and $153.0\text{ mJ/token}$ at $16$ users** ($+39\%$ throughput and $-15\%$ energy over `nw45_vlsr_realistic`), **$556.9\text{ tok/s}$ at $64$ users** ($+46\%$), and **$125.9\text{ tok/s}$ at $1$ user** ($+6\%$). Turning on every full-cost circuit penalty from [Part 1](../chip) (`library_deeper`, `dot_tiles`, `wide` SRAM, `soi32` PHY, and measured HBM standby) gives **$396.6\text{ tok/s}$ and $183.5\text{ mJ/token}$ at $16$ users**, still $29\%$ faster and $8\%$ lower energy than `nw45_vlsr_realistic` evaluated at the same corner ($308.3\text{ tok/s}$, $199.2\text{ mJ/token}$).
+On Qwen4-35B-A3B ($4{,}096$ context, $25^\circ\text{C}$), the redesigned chip (VLSR-45 v2) delivers **$435.3\text{ tok/s}$ and $153.0\text{ mJ/token}$ at $16$ users** ($+39\%$ throughput and $-15\%$ energy over the VLSR-45 baseline), **$556.9\text{ tok/s}$ at $64$ users** ($+46\%$), and **$125.9\text{ tok/s}$ at $1$ user** ($+6\%$). Turning on every full-cost circuit penalty from [Part 1](../chip) (`library_deeper`, `dot_tiles`, `wide` SRAM, `soi32` PHY, and measured HBM standby) gives **$396.6\text{ tok/s}$ and $183.5\text{ mJ/token}$ at $16$ users**, still $29\%$ faster and $8\%$ lower energy than the VLSR-45 baseline evaluated at the same corner ($308.3\text{ tok/s}$, $199.2\text{ mJ/token}$).
 
 {% exercise %}
-On `nw45_vlsr_realistic`, adding a fifth $128 \times 64$ array and cutting shared SRAM to $2\text{ MiB}$ boosts Qwen4-35B-A3B throughput by $+39\%$ at $16$ users, yet only $+6\%$ at $1$ user. Using the per-operation breakdown from [Part 3](../system), explain why a $25\%$ increase in multipliers barely helps a single user.
+Starting from the VLSR-45 baseline, adding a fifth $128 \times 64$ array and cutting shared SRAM to $2\text{ MiB}$ boosts Qwen4-35B-A3B throughput by $+39\%$ at $16$ users, yet only $+6\%$ at $1$ user. Using the per-operation breakdown from [Part 3](../system), explain why a $25\%$ increase in multipliers barely helps a single user.
 {% solution %}
 At $1$ user, the step is held back primarily by single-token weight-load refill stalls ($R / r = 8$ cycles per weight block) and small sequential hyper-connection and vector operations. Adding a fifth array increases parallel columns, which divides work cleanly only when an operation has enough independent output blocks or tokens to keep all five arrays occupied. At $B = 16$ users, both dense projections and batched experts saturate all five arrays while the taller $128$-row columns cut SRAM traffic in half. At $B = 1$, per-tile refill latency and sequential vector work leave the extra multipliers mostly idle.
 {% endexercise %}

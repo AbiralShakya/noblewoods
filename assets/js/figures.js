@@ -791,7 +791,7 @@
       return [
         legend([["Tile A active (w₁)", C.mxu, true], ["Next weight loaded (w₂)", C.hbm, true], ["Overwrite collision", C.neg, true]]),
         s,
-        eqBox(eq, mode === "broadcast" ? "On nw45_vlsr, enforcing broadcast spacing drops Qwen4-35B-A3B from 624 to 94 tok/s." : "On nw45_vlsr_realistic, skew registers cap loading at r = 8 rows/cycle on eight 64×64 arrays (or r = 16 on four 128×64).")
+        eqBox(eq, mode === "broadcast" ? "On the earliest 45 nm specification, enforcing broadcast spacing drops Qwen4-35B-A3B from 624 to 94 tok/s." : "On VLSR-45, skew registers cap loading at r = 8 rows/cycle on eight 64×64 arrays (or r = 16 on four 128×64).")
       ];
     });
   };
@@ -914,7 +914,7 @@
   FIGS["mla-crossover"] = function (host) {
     var Q = [2048, 1152], F = [8192, 34816];
     var CHIPS = [
-      ["nw45", 5.44 / 4.096, 1.33],
+      ["VLSR-45", 5.44 / 4.096, 1.33],
       ["A100", 312 / 2.039, 153],
       ["TPU v5e", 197 / 0.82, 240],
       ["H100", 989 / 3.35, 295]
@@ -928,7 +928,7 @@
       }, function (v) { logBal = v; go(); });
 
       var presets = seg("Jump to", [
-        [Math.log10(1.33), "nw45 (1.3)"],
+        [Math.log10(1.33), "VLSR-45 (1.3)"],
         [Math.log10(17), "Crossover (17)"],
         [Math.log10(153), "A100 (153)"],
         [Math.log10(295), "H100 (295)"]
@@ -1005,14 +1005,14 @@
       ["Mamba-2", C.hbm, 29507584, 0, 2400256, 0, 29538008, 1535705, 0]
     ];
     var CHIPS = {
-      ours: { peak: 5.44e12, bw: 4.096e12, vec: 0.34e12, name: "nw45_vlsr_realistic" },
+      ours: { peak: 5.44e12, bw: 4.096e12, vec: 0.34e12, name: "VLSR-45" },
       a100: { peak: 312e12, bw: 2.039e12, vec: null, name: "NVIDIA A100" }
     };
     var chipKey = "ours", B = 16, expS = 12;
 
     mount(host, function (go) {
       return [
-        seg("Chip", [["ours", "nw45 (BF16)"], ["a100", "A100 (BF16)"]], chipKey, function (v) { chipKey = v; go(); }),
+        seg("Chip", [["ours", "VLSR-45 (BF16)"], ["a100", "A100 (BF16)"]], chipKey, function (v) { chipKey = v; go(); }),
         slider("Users B", 1, 64, 1, B, fmtInt, function (v) { B = v; go(); }),
         slider("Context S", 10, 17, 1, expS, function (v) { return fmtInt(Math.pow(2, v)); }, function (v) { expS = v; go(); })
       ];
@@ -1266,13 +1266,13 @@
   // =========================================================================
   FIGS["realism-ladder"] = function (host) {
     var steps = [
-      ["Original nw45_vlsr", 624, 123, "HBM (34%)", "Typical transistors, unchecked 51,232-wire bus, and an impossible broadcast weight loader."],
+      ["Original 45 nm spec", 624, 123, "HBM (34%)", "Typical transistors, unchecked 51,232-wire bus, and an impossible broadcast weight loader."],
       ["Loader & bus that fit", 487, 155, "MXU (35%)", "Skewed loader capped at 8 rows/cycle; M8+M10 bus trimmed to 27,168 wires across the 29 mm edge."],
       ["SRAM on array clock", 441, 162, "MXU (31%)", "One SRAM access per port per array cycle, removing the free 500 MHz clock-domain crossing."],
       ["Ramulator HBM4 + glitches", 458, 148, "MXU (33%)", "Cycle-simulated HBM4 replaces closed-form gathers; BF16 drain and SPICE-scaled glitches counted."],
       ["Streamed experts", 581, 134, "MXU (41%)", "Experts stream directly into arrays behind a 256 KiB reorder buffer instead of staging 321 MB on a 19 MB die."],
       ["Slow corner (1.92×)", 303, 184, "MXU (41%)", "All logic clocked at the slow process corner rather than typical transistors."],
-      ["Overlapped attention folds", 314, 180, "MXU (43%)", "KV keys tiled to fit local SRAM once; fused-kernel stages run in series (nw45_vlsr_realistic)."],
+      ["Overlapped attention folds", 314, 180, "MXU (43%)", "KV keys tiled to fit local SRAM once; fused-kernel stages run in series (VLSR-45 baseline)."],
       ["128 × 64 arrays (redesign)", 361, 167, "MXU (63%)", "Four 128-row arrays halve partial-sum SRAM traffic with the same 32,768 multipliers."]
     ];
     var idx = 0;
@@ -1388,7 +1388,7 @@
       var u = (0.06 * 38.73) / tStep(f) / f;
       var bars = hbars([
         ["Switches (" + swCount(f) + " active)", eSw, C.bus],
-        ["Chips (64 × nw45)", eChips, C.mxu],
+        ["Chips (64 × VLSR-45)", eChips, C.mxu],
         ["SerDes links", eLinks, C.hbm]
       ], 0.54, function (v) { return v.toFixed(3) + " J/tok"; });
       var eq = "<i>E</i><sub>token</sub> = <strong>" + eTot.toFixed(3) + " J</strong>"
@@ -1443,23 +1443,23 @@
   };
 
   // =========================================================================
-  // 21. DESIGN LEVER COMPARISON (nw45_vlsr_realistic -> nw45_vlsr2)
+  // 21. DESIGN LEVER COMPARISON (VLSR-45 -> VLSR-45 v2)
   // =========================================================================
   FIGS["design-levers"] = function (host) {
     var D = {
       1: [
-        ["nw45_vlsr_realistic (baseline)", 118.9, 502.3, C.bg],
+        ["VLSR-45 (baseline)", 118.9, 502.3, C.bg],
         ["Four 128×64 arrays", 124.4, 492.4, C.sram],
         ["Half weight-load rate (4 rows/cyc)", 70.5, 780.6, C.neg],
         ["1 vector bank / array (not 8)", 76.3, 626.4, C.neg],
-        ["nw45_vlsr2 (5× 128×64, 2 MiB SRAM)", 125.9, 515.0, C.mxu]
+        ["VLSR-45 v2 (5× 128×64, 2 MiB SRAM)", 125.9, 515.0, C.mxu]
       ],
       16: [
-        ["nw45_vlsr_realistic (baseline)", 313.5, 180.2, C.bg],
+        ["VLSR-45 (baseline)", 313.5, 180.2, C.bg],
         ["Four 128×64 arrays", 361.0, 167.1, C.sram],
         ["Half weight-load rate (4 rows/cyc)", 227.9, 238.7, C.neg],
         ["1 vector bank / array (not 8)", 122.5, 319.2, C.neg],
-        ["nw45_vlsr2 (5× 128×64, 2 MiB SRAM)", 435.3, 153.0, C.mxu]
+        ["VLSR-45 v2 (5× 128×64, 2 MiB SRAM)", 435.3, 153.0, C.mxu]
       ]
     };
     var u = 16;

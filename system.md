@@ -46,11 +46,11 @@ toc:
   - name: Open questions
 ---
 
-[Part 1](../chip) derived the chip ceilings and [Part 2](../model) derived the model's byte and operation counts. If an aggregate roofline were enough, dividing each boundary's total work by its peak rate would predict step time. Below we carry out that division for Qwen4-35B-A3B on `nw45_vlsr_realistic`, show why it underestimates step time by nearly $3\times$, trace where token energy goes on one die and across a $64$-chip rack, and review every check against real silicon.
+[Part 1](../chip) derived the chip ceilings and [Part 2](../model) derived the model's byte and operation counts. If an aggregate roofline were enough, dividing each boundary's total work by its peak rate would predict step time. Below we carry out that division for Qwen4-35B-A3B on VLSR-45, show why it underestimates step time by nearly $3\times$, trace where token energy goes on one die and across a $64$-chip rack, and review every check against real silicon.
 
 ## Per-operation rooflines
 
-Start with one user decoding Qwen4-35B-A3B ($S = 4{,}096$, INT8 weights, $25^\circ\text{C}$) on `nw45_vlsr_realistic`. Dividing total step work at each boundary by its peak rate produces the aggregate floor times $T_b$.
+Start with one user decoding Qwen4-35B-A3B ($S = 4{,}096$, INT8 weights, $25^\circ\text{C}$) on the 45 nm baseline chip. Dividing total step work at each boundary by its peak rate produces the aggregate floor times $T_b$.
 
 | Boundary | Work per token | Peak rate | Floor $T_b$ (ms) |
 | :--- | ---: | ---: | ---: |
@@ -60,7 +60,7 @@ Start with one user decoding Qwen4-35B-A3B ($S = 4{,}096$, INT8 weights, $25^\ci
 | <span class="c-hbm">HBM4 pins (`hbm`)</span> | 3.469 GB | 4.10 TB/s | 0.85 |
 | <span class="c-mxu">Matrix arrays (`mxu`)</span> | 7.003 GFLOP | 10.88 TOP/s | 0.68 |
 
-The vector units perform less than $2\%$ of the arithmetic yet take more than twice the floor time of the matrix arrays, because divisions, exponentials, and casts execute far below the $0.34\text{ TFLOP/s}$ FMA ceiling.<d-footnote>The routed special-function unit (SFU) accelerates reciprocal, inverse square root, $\log_2$, and $\exp_2$ to one issue per cycle in $8{,}517\ \mu\text{m}^2$ per bank using an Oberman-Siu lookup table with linear interpolation<d-cite key="oberman2005"></d-cite>. Without it, `nw45_final_general` loses $10\text{–}15\%$ throughput, and a naive linear $\log_2$ flips $72\%$ of Gumbel-max draws until a series expansion near $1$ is added.</d-footnote> Taking the largest floor across all five boundaries gives the aggregate roofline bound,
+The vector units perform less than $2\%$ of the arithmetic yet take more than twice the floor time of the matrix arrays, because divisions, exponentials, and casts execute far below the $0.34\text{ TFLOP/s}$ FMA ceiling.<d-footnote>The routed special-function unit (SFU) accelerates reciprocal, inverse square root, $\log_2$, and $\exp_2$ to one issue per cycle in $8{,}517\ \mu\text{m}^2$ per bank using an Oberman-Siu lookup table with linear interpolation<d-cite key="oberman2005"></d-cite>. Without it, the 45 nm chip loses $10\text{–}15\%$ throughput, and a naive linear $\log_2$ flips $72\%$ of Gumbel-max draws until a series expansion near $1$ is added.</d-footnote> Taking the largest floor across all five boundaries gives the aggregate roofline bound,
 
 $$t_{\text{roofline}} = \max_b T_b = 3.08\ \text{ms} \quad (325\ \text{tok/s}).$$
 
@@ -94,7 +94,7 @@ The second effect appears when we group all $1{,}393$ operations of Qwen4-35B-A3
 
 <figure class="fig" data-fig="bound-bars">
   <div class="fig-stage"></div>
-  <figcaption>Per-operation binding share of the $8.41\text{ ms}$ single-user Qwen4-35B-A3B step on <code>nw45_vlsr_realistic</code>. The matrix arrays have the smallest aggregate floor ($0.68\text{ ms}$) yet limit $75\%$ of the step.</figcaption>
+  <figcaption>Per-operation binding share of the $8.41\text{ ms}$ single-user Qwen4-35B-A3B step on VLSR-45. The matrix arrays have the smallest aggregate floor ($0.68\text{ ms}$) yet limit $75\%$ of the step.</figcaption>
 </figure>
 
 The matrix arrays had the smallest aggregate FLOP floor ($0.68\text{ ms}$), yet they bind $75\%$ ($6.29\text{ ms}$) of the step. This comes from the weight-load floor derived in [Part 1](../chip). At $B = 1$, each weight block serves a single token while still occupying the array for the $R / r = 8$ cycles required to refill the shadow registers through the skew triangle, inflating array busy time from $0.68\text{ ms}$ to $6.42\text{ ms}$. A pure FLOP-divided-by-peak roofline misses refill stalls because no extra multiplications occur.
@@ -109,14 +109,14 @@ The remaining $373.5\text{ mJ}$ ($74\%$ of the total) comes from always-on backg
 
 <figure class="fig" data-fig="energy-bars">
   <div class="fig-stage"></div>
-  <figcaption>Per-token energy breakdown of Qwen4-35B-A3B on <code>nw45_vlsr_realistic</code> ($4{,}096$ context, $25^\circ\text{C}$). Switch between $1$ and $16$ users to see batching cut total energy from $502$ to $180\text{ mJ/token}$ by amortizing standby power and dense weights.</figcaption>
+  <figcaption>Per-token energy breakdown of Qwen4-35B-A3B on VLSR-45 ($4{,}096$ context, $25^\circ\text{C}$). Switch between $1$ and $16$ users to see batching cut total energy from $502$ to $180\text{ mJ/token}$ by amortizing standby power and dense weights.</figcaption>
 </figure>
 
 The $P_{\text{bg}}\,t_{\text{step}}$ term couples speed directly to energy. Shortening $t_{\text{step}}$ reduces background energy proportionally even when dynamic byte traffic stays identical. At $B = 1$, a $20\%$ speedup saves $55\text{ mJ}$ in standby energy alone, which easily outweighs a $5\%$ increase in dynamic switching energy.
 
 ## Shifting bottlenecks
 
-Our earliest 45 nm specification (`nw45_vlsr`) reported $624\text{ tok/s}$ at $16$ users on Qwen4-35B-A3B. As shown in [Part 1](../chip), that chip assumed a bus wider than the die edge, a broadcast loader that corrupted weights, a free $500\text{ MHz}$ SRAM clock crossing, and typical-corner transistors. Applying each physical correction in order shows how architectural conclusions change as unphysical assumptions are removed. On the original chip, HBM appeared to bind and 4-bit weights looked like the top lever. Once the chip became buildable, the bottleneck moved to the arrays and local SRAM.
+Our earliest 45 nm specification reported $624\text{ tok/s}$ at $16$ users on Qwen4-35B-A3B. As shown in [Part 1](../chip), that chip assumed a bus wider than the die edge, a broadcast loader that corrupted weights, a free $500\text{ MHz}$ SRAM clock crossing, and typical-corner transistors. Applying each physical correction in order shows how architectural conclusions change as unphysical assumptions are removed. On the original chip, HBM appeared to bind and 4-bit weights looked like the top lever. Once the chip became buildable, the bottleneck moved to the arrays and local SRAM.
 
 <figure class="fig" data-fig="realism-ladder">
   <div class="fig-stage"></div>
@@ -125,7 +125,7 @@ Our earliest 45 nm specification (`nw45_vlsr`) reported $624\text{ tok/s}$ at $1
 
 Two corrections on that ladder made the chip faster. First, the earlier engine staged all $321\text{ MB}$ of a layer's routed experts into SRAM before running the GEMMs, which could not fit on a die with $19\text{ MiB}$ of SRAM. Streaming experts from HBM behind a $256\text{ KiB}$ reorder buffer (`expert_weights: streamed`) removed that artificial serialization. Second, overlapping KV tiles inside local SRAM (`attention_folds: overlapped`) avoided reading keys twice, adding $+14\%$ on dense Qwen3-8B.<d-footnote>A related correction (`fused_stages: in_series`) replaced an overly pessimistic fusion rule that summed array compute and SRAM reads inside a fused GEMM-plus-activation. Cycle-level simulation showed that the array overlaps its own partial-sum SRAM traffic and only the downstream vector stage waits in series, giving $\max(t_{\text{arr}}, t_{\text{SRAM,arr}}) + \max(t_{\text{vec}}, t_{\text{SRAM,vec}})$ and speeding Qwen3-8B prefill by $1.38\times$.</d-footnote>
 
-Now consider the last step on the ladder, replacing eight $64 \times 64$ arrays with four $128 \times 64$ arrays at $B = 16$. On `nw45_vlsr_realistic`, the step takes $51.03\text{ ms}$, of which $18.79\text{ ms}$ sits in operations limited by local SRAM. Because $128$-row arrays halve partial-sum SRAM traffic, Amdahl's law predicts
+Now consider the last step on the ladder, replacing eight $64 \times 64$ arrays with four $128 \times 64$ arrays at $B = 16$. On the VLSR-45 baseline, the step takes $51.03\text{ ms}$, of which $18.79\text{ ms}$ sits in operations limited by local SRAM. Because $128$-row arrays halve partial-sum SRAM traffic, Amdahl's law predicts
 
 $$t_{\text{Amdahl}} = 51.03 - \frac{18.79}{2} = 41.64\ \text{ms} \quad (384\ \text{tok/s}).$$
 
@@ -174,7 +174,7 @@ Because $N^\star$ scales with the square root of $C / (L a)$, cutting network la
 
 <figure class="fig" data-fig="rack-scaling">
   <div class="fig-stage"></div>
-  <figcaption>Tensor-parallel scaling of Qwen3-8B ($C = 60.8\text{ ms}$, $L = 72$ exchanges, $r = 7.7\%$) across $N$ chips of <code>nw45_vlsr_realistic</code> at $B = 16$, comparing fitted A100 NVLink latency ($6.8\ \mu\text{s}$) with published GB200 latency ($2.7\ \mu\text{s}$).</figcaption>
+  <figcaption>Tensor-parallel scaling of Qwen3-8B ($C = 60.8\text{ ms}$, $L = 72$ exchanges, $r = 7.7\%$) across $N$ VLSR-45 chips at $B = 16$, comparing fitted A100 NVLink latency ($6.8\ \mu\text{s}$) with published GB200 latency ($2.7\ \mu\text{s}$).</figcaption>
 </figure>
 
 On Qwen4-35B-A3B, the replicated fraction $r$ dominates even sooner. Sharding across $16$ chips would ideally reduce its $51.0\text{ ms}$ step to $3.2\text{ ms}$, yet simulation gives $13.0\text{ ms}$ of per-chip compute plus $0.3\text{ ms}$ of network latency. Qwen4's four parallel residual streams (hyper-connections) are replicated on every chip, capping tensor-parallel efficiency at $23\%$ even on a zero-latency interconnect.
@@ -254,7 +254,7 @@ Neither matched row is exact, because a switch crossbar is not free and chassis 
 
 ### Pre-registered GPU measurements
 
-Because `nw45_vlsr_realistic` and `nw45_vlsr2` have not been fabricated, we test VLSR's accounting on real GPUs under a pre-registration protocol. Every numerical prediction and pass threshold is generated, hashed, and committed to Git before the GPU job runs, and every miss is published alongside every pass without refitting constants.
+Because neither the baseline nor the redesigned 45 nm chip has been fabricated, we test VLSR's accounting on real GPUs under a pre-registration protocol. Every numerical prediction and pass threshold is generated, hashed, and committed to Git before the GPU job runs, and every miss is published alongside every pass without refitting constants.
 
 Our largest blind test (`PREREG_muon.txt`, commit `e3399dd`) pre-registered $24$ whole-step predictions on one A100-SXM4-80GB across forward pass, backward pass, AdamW, and $5$-iteration Muon for Qwen3-0.6B and Llama-3.2-1B (which we had never profiled before) at three batch and sequence points, with a pass threshold of $1.15\times$.
 

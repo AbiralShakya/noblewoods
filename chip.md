@@ -45,7 +45,7 @@ toc:
   - name: Open questions
 ---
 
-On the toy chip in [Part 0](..), we simply chose $\beta = 4$ bytes per cycle and $\pi = 8$ multipliers. On a real die, both ceilings are fixed by circuit physics, metal geometry, and array timing. In this part we derive $\beta$ and $\pi$ for our reference 45 nm accelerator `nw45_vlsr_realistic`.<d-footnote>An open-kit 45 nm design (FreePDK45 and NanGate45) with eight $64 \times 64$ INT8 ($64 \times 32$ BF16) arrays, $64$ vector banks, and two HBM4 stacks on an $840\text{ mm}^2$ die. Every number here is modeled from layout, SPICE, or RTL; Part 3 tests the same evaluator against real GPUs.</d-footnote>
+On the toy chip in [Part 0](..), we simply chose $\beta = 4$ bytes per cycle and $\pi = 8$ multipliers. On a real die, both ceilings are fixed by circuit physics, metal geometry, and array timing. In this part we derive $\beta$ and $\pi$ for our reference 45 nm accelerator, **VLSR-45**.<d-footnote>An open-kit 45 nm design (FreePDK45 and NanGate45) with eight $64 \times 64$ INT8 ($64 \times 32$ BF16) arrays, $64$ vector banks, and two HBM4 stacks on an $840\text{ mm}^2$ die. Every number here is modeled from layout, SPICE, or RTL; Part 3 tests the same evaluator against real GPUs.</d-footnote>
 
 ## From DRAM to a multiplier
 
@@ -53,16 +53,16 @@ A 35-billion-parameter model does not fit on a logic die. Its weights live in **
 
 <figure class="fig" data-fig="boundary-chain">
   <div class="fig-stage"></div>
-  <figcaption>The five boundaries a weight crosses in <code>nw45_vlsr_realistic</code>, labelled $b_1$ through $b_5$. Rates are chip-wide aggregates; click any boundary to inspect its per-byte energy and evidence class.</figcaption>
+  <figcaption>The five boundaries a weight crosses in our 45 nm baseline chip (VLSR-45), labelled $b_1$ through $b_5$. Rates are chip-wide aggregates; click any boundary to inspect its per-byte energy and evidence class.</figcaption>
 </figure>
 
-On a real die, the effective memory bandwidth is limited by the slowest of $b_1, b_2, b_3, b_4$. In `nw45_vlsr_realistic`, two HBM4 stacks provide <span class="c-hbm">$4.10\text{ TB/s}$</span> at the pins ($b_1$), while the on-die metal bus carrying data from the edge controllers to the arrays delivers only <span class="c-bus">$1.13\text{ TB/s}$</span> ($b_3$). To see why nearly three quarters of the HBM pin rate disappears on the die, we start with a single copper wire.
+On a real die, the effective memory bandwidth is limited by the slowest of $b_1, b_2, b_3, b_4$. In VLSR-45, two HBM4 stacks provide <span class="c-hbm">$4.10\text{ TB/s}$</span> at the pins ($b_1$), while the on-die metal bus carrying data from the edge controllers to the arrays delivers only <span class="c-bus">$1.13\text{ TB/s}$</span> ($b_3$). To see why nearly three quarters of the HBM pin rate disappears on the die, we start with a single copper wire.
 
 ## On-die wires
 
 ### Wire energy and RC delay
 
-The controller-to-bank bus on `nw45_vlsr_realistic` uses parallel wires routed on the eighth metal layer (M8), each of length $L = 7.25\text{ mm}$. Field extraction in FasterCap on FreePDK45 gives a series resistance of $r = 187.5\ \Omega/\text{mm}$ and a capacitance of $c = 157\text{ fF/mm}$.
+The controller-to-bank bus on VLSR-45 uses parallel wires routed on the eighth metal layer (M8), each of length $L = 7.25\text{ mm}$. Field extraction in FasterCap on FreePDK45 gives a series resistance of $r = 187.5\ \Omega/\text{mm}$ and a capacitance of $c = 157\text{ fF/mm}$.
 
 Charging a wire of capacitance $C = cL$ from $0$ to supply voltage $V = 1.1\text{ V}$ draws $C V^2$ of energy from the power rail. Half is stored on the wire and half is dissipated as heat in the pull-up transistor; discharging the wire back to $0$ dissipates the stored $\frac{1}{2} C V^2$ in the pull-down. Each transition therefore spends $\frac{1}{2} c L V^2$ on average. When consecutive bits differ with probability $\alpha = \frac{1}{2}$, the dynamic energy per bit is
 
@@ -110,7 +110,7 @@ Optimal spacing $\ell^\star$ depends only on the wire layer and repeater delay, 
   <figcaption>Exact Fourier solution of the RC diffusion equation on our M8 wire. Add repeaters to reduce the $L^2$ delay, then switch neighbors from quiet ($M=1$) to opposite-switching ($M=2$) to see coupling capacitance exceed the timing budget.</figcaption>
 </figure>
 
-Our initial `nw45_vlsr_realistic` bus placed size-4 repeaters every $2\text{ mm}$, which closed at $544\text{ ps}$ typical with quiet neighbors in ngspice. Turning on opposite-switching neighbors ($M=2$) at the slow corner pushed delay to $1{,}465\text{–}1{,}581\text{ ps}$ against the $1{,}287\text{ ps}$ slow-corner window. Upsizing to size-6 repeaters (`bus_repeaters: coupled`) lowered slow-corner delay to $1{,}093\text{–}1{,}178\text{ ps}$ while adding $4.6\%$ to bus energy ($0.2\text{ mJ/token}$ at $16$ users).
+Our initial 45 nm bus placed size-4 repeaters every $2\text{ mm}$, which closed at $544\text{ ps}$ typical with quiet neighbors in ngspice. Turning on opposite-switching neighbors ($M=2$) at the slow corner pushed delay to $1{,}465\text{–}1{,}581\text{ ps}$ against the $1{,}287\text{ ps}$ slow-corner window. Upsizing to size-6 repeaters (`bus_repeaters: coupled`) lowered slow-corner delay to $1{,}093\text{–}1{,}178\text{ ps}$ while adding $4.6\%$ to bus energy ($0.2\text{ mJ/token}$ at $16$ users).
 
 ### Low-swing signaling
 
@@ -127,7 +127,7 @@ A static inverter draws dynamic energy only when a bit changes, whereas a clocke
 
 Low-swing signaling is unavoidable in several parts of a chip. A minimum-sized 6T SRAM cell cannot pull a bitline shared by $512$ cells through a full volt in one clock, so a sense amplifier resolves the bit after roughly $0.1\text{ V}$. A 1T1C DRAM cell shares charge onto a much larger bitline and produces only tens of millivolts by conservation of charge. Samsung's HBM4 drives $2{,}048$ data pins per stack from a $0.4\text{ V}$ I/O supply while the DRAM core runs at $1.05\text{ V}$<d-cite key="joo2026hbm4"></d-cite>, and Mensink et al. measured $28\text{ fJ/(bit}\cdot\text{mm)}$ over a $10\text{ mm}$ wire in 90 nm<d-cite key="mensink2010"></d-cite>, compared with $59\text{ fJ/(bit}\cdot\text{mm)}$ for our full-swing 45 nm bus.
 
-For our $7.25\text{ mm}$ on-die bus at $\alpha = 0.5$, ngspice confirms that $0.3\text{ V}$ low swing halves wire energy and leaves $85\text{ mV}$ of eye margin at the slow corner, clearing random Pelgrom mismatch across $27{,}168$ comparators.<d-footnote>Random threshold mismatch scales as $\sigma_{\text{os}} \propto 1/\sqrt{WL}$. Avoiding failures across $N = 27{,}168$ comparators requires roughly $4.6\sigma$ of margin. Because FreePDK45 does not publish a foundry mismatch constant $A_{VT}$, a $1.5\times$ larger real mismatch would require wider comparators or higher $V_{\text{sw}}$.</d-footnote> Even so, `nw45_vlsr_realistic` stays full-swing. A $0.3\text{ V}$ wire cannot survive full-swing capacitive crosstalk without grounded shield wires next to every signal line. Those shields take half the tracks across the die edge, halving bus bandwidth and slowing a decode step by $1.0\%$. Meanwhile, the on-die bus accounts for only $2.1\%$ of total token energy (Qwen3-8B, $16$ users, $4{,}096$ context), so halving bus energy saves only $1.0\%$ overall. Trading $1\%$ of speed and adding analog offset risk to save $1\%$ of energy is not worthwhile.
+For our $7.25\text{ mm}$ on-die bus at $\alpha = 0.5$, ngspice confirms that $0.3\text{ V}$ low swing halves wire energy and leaves $85\text{ mV}$ of eye margin at the slow corner, clearing random Pelgrom mismatch across $27{,}168$ comparators.<d-footnote>Random threshold mismatch scales as $\sigma_{\text{os}} \propto 1/\sqrt{WL}$. Avoiding failures across $N = 27{,}168$ comparators requires roughly $4.6\sigma$ of margin. Because FreePDK45 does not publish a foundry mismatch constant $A_{VT}$, a $1.5\times$ larger real mismatch would require wider comparators or higher $V_{\text{sw}}$.</d-footnote> Even so, VLSR-45 stays full-swing. A $0.3\text{ V}$ wire cannot survive full-swing capacitive crosstalk without grounded shield wires next to every signal line. Those shields take half the tracks across the die edge, halving bus bandwidth and slowing a decode step by $1.0\%$. Meanwhile, the on-die bus accounts for only $2.1\%$ of total token energy (Qwen3-8B, $16$ users, $4{,}096$ context), so halving bus energy saves only $1.0\%$ overall. Trading $1\%$ of speed and adding analog offset risk to save $1\%$ of energy is not worthwhile.
 
 ### Die perimeter and bus bandwidth
 
@@ -135,7 +135,7 @@ Both HBM4 stacks sit along one $29.0\text{ mm}$ edge of our $840\text{ mm}^2$ di
 
 $$N_{\text{wires}} = \frac{1}{2} \times 29{,}000\ \mu\text{m} \left(\frac{1}{0.8\ \mu\text{m}} + \frac{1}{1.6\ \mu\text{m}}\right) \approx 27{,}200\ \text{wires}.$$
 
-Our bus routes $27{,}168$ wires.<d-footnote>Our original specification (`nw45_vlsr`) checked only wire area against die area and accepted $51{,}232$ wires at $4.08\text{ TB/s}$. Laid side by side, those wires needed $41\text{ mm}$ along a $29\text{ mm}$ edge. Enforcing the edge crossing (`bus_cross_section: m8_m10`) was one of the largest corrections in VLSR.</d-footnote> At the slow-corner bus clock of $332\text{ MHz}$ ($1{,}569\text{ ps} \times 1.92 = 3{,}012\text{ ps}$), the bus sustains
+Our bus routes $27{,}168$ wires.<d-footnote>Our earliest unverified 45 nm specification checked only wire area against die area and accepted $51{,}232$ wires at $4.08\text{ TB/s}$. Laid side by side, those wires needed $41\text{ mm}$ along a $29\text{ mm}$ edge. Enforcing the edge crossing (`bus_cross_section: m8_m10`) was one of the largest corrections in VLSR.</d-footnote> At the slow-corner bus clock of $332\text{ MHz}$ ($1{,}569\text{ ps} \times 1.92 = 3{,}012\text{ ps}$), the bus sustains
 
 $$BW_{\text{bus}} = \frac{27{,}168 \times 332\text{ MHz}}{8\ \text{bits/byte}} = 1.13\ \text{TB/s}.$$
 
@@ -157,7 +157,7 @@ For a $64 \times 64$ INT8 array, $t_{\text{drain}} = 126$ cycles. In its $64 \ti
 
 ### Weight loading
 
-How quickly can those shadow registers be refilled? The simplest loader broadcasts one row of weights across all $C$ columns in a single cycle. Our original `nw45_vlsr` assumed this circuit at $r = 32$ rows per cycle, refilling a $64$-row array in $2$ cycles.
+How quickly can those shadow registers be refilled? The simplest loader broadcasts one row of weights across all $C$ columns in a single cycle. Our earliest 45 nm specification assumed this circuit at $r = 32$ rows per cycle, refilling a $64$-row array in $2$ cycles.
 
 Tracing the registers cycle by cycle exposes a collision. Because the active wavefront is slanted, column $0$ finishes row $0$ and swaps to the shadow register $C - 1$ cycles before column $C - 1$ finishes the same row. If the loader broadcasts the next tile's row $0$ across all $C$ columns as soon as column $0$ is ready, it overwrites the shadow register in columns $1, \dots, C - 1$ before those columns have swapped.
 
@@ -170,9 +170,9 @@ To prevent corruption, a broadcast loader must wait until column $C - 1$ has swa
 
 $$\Delta t_{\text{broadcast}} \ge C + h(r - 1)\ \text{cycles}.$$
 
-At $r = 32$ rows per cycle, $\Delta t_{\text{broadcast}}$ is $95$ cycles in INT8 and $125$ cycles in BF16. Writing more rows per cycle actually worsens the spacing. Enforcing this true hardware spacing on the original `nw45_vlsr` dropped Qwen4-35B-A3B decode from $624$ to $94\text{ tok/s}$.
+At $r = 32$ rows per cycle, $\Delta t_{\text{broadcast}}$ is $95$ cycles in INT8 and $125$ cycles in BF16. Writing more rows per cycle actually worsens the spacing. Enforcing this true hardware spacing on the original specification dropped Qwen4-35B-A3B decode from $624$ to $94\text{ tok/s}$.
 
-Two circuits avoid the collision. First, a triangle of delay registers at the top of the array (`weight_load: skewed`) delays column $c$ by $c$ cycles so weight writes slant along the activation diagonal. Across eight arrays at $16$ rows/cycle, those flip-flops consume $46\text{ mm}^2$. Inside our $840\text{ mm}^2$ die alongside the HBM stream buffer, the fastest skewed loader that fits is $r = 8$ rows/cycle on eight $64 \times 64$ arrays (refilling in $64/8 = 8$ cycles), or $r = 16$ rows/cycle on four $128 \times 64$ arrays (also $8$ cycles). Second, replacing scalar systolic cells with $8 \times 8$ dot-product tiles (`weight_load: dot_tiles`) absorbs $64$ weights at once and lowers per-cell flip-flops from $144$ to $23$ ($57\%$ smaller cell area), though its internal weight wiring has not yet been routed. Our reference chip `nw45_vlsr_realistic` uses the fully priced skewed loader at $r = 8$.
+Two circuits avoid the collision. First, a triangle of delay registers at the top of the array (`weight_load: skewed`) delays column $c$ by $c$ cycles so weight writes slant along the activation diagonal. Across eight arrays at $16$ rows/cycle, those flip-flops consume $46\text{ mm}^2$. Inside our $840\text{ mm}^2$ die alongside the HBM stream buffer, the fastest skewed loader that fits is $r = 8$ rows/cycle on eight $64 \times 64$ arrays (refilling in $64/8 = 8$ cycles), or $r = 16$ rows/cycle on four $128 \times 64$ arrays (also $8$ cycles). Second, replacing scalar systolic cells with $8 \times 8$ dot-product tiles (`weight_load: dot_tiles`) absorbs $64$ weights at once and lowers per-cell flip-flops from $144$ to $23$ ($57\%$ smaller cell area), though its internal weight wiring has not yet been routed. Our baseline chip (VLSR-45) uses the fully priced skewed loader at $r = 8$.
 
 ### Partial sums and array height
 
@@ -197,8 +197,8 @@ Height $R$ and loader width $r$ must change together. Doubling $R$ from $64$ to 
 | :--- | ---: | ---: | ---: | ---: | ---: |
 | $32 \times 32$ | 32 | 8 | 101 | 247 | 270 |
 | $64 \times 32$ | 16 | 8 | 105 | 309 | 382 |
-| $64 \times 64$ (`nw45_vlsr_realistic`) | 8 | 8 | 119 | 314 | 383 |
-| **$128 \times 64$** (`nw45_vlsr_realistic_128`) | **4** | **16** | **124** | **361** | **462** |
+| $64 \times 64$ (VLSR-45 baseline) | 8 | 8 | 119 | 314 | 383 |
+| **$128 \times 64$** (tall-array variant) | **4** | **16** | **124** | **361** | **462** |
 | $256 \times 128$ | 1 | 16 | 65 | 244 | 346 |
 
 *Simulated Qwen4-35B-A3B decode throughput (tokens/s, $4{,}096$ context, $25^\circ\text{C}$) at constant $32{,}768$ INT8 multipliers.* As predicted, $128 \times 64$ leads at every batch size ($+15\%$ at $16$ users, $+21\%$ at $64$ users). At $256 \times 128$, throughput drops because of the $16$-cycle reload floor and tile padding whenever a matrix dimension is not a multiple of $256$ or $128$.
@@ -248,7 +248,7 @@ $$(490 + 130)\ \text{ns} \times 0.68\ \text{TB/s} = 422\ \text{KB}.$$
 
 Our initial $256\text{ KiB}$ reorder buffer emptied on every refresh, costing $6.9\%$ on experts ($41\%$ if channels refreshed independently). Enlarging it to $512\text{ KiB}$ (`hbm_refresh_gap: counted_512k`, $19\text{ mm}^2$ of flip-flops) eliminates the refresh stall.
 
-A subsequent circuit audit (`docs/results/one_corner.md`) measured four additional physical costs that `nw45_vlsr_realistic` still omits by default, each now selectable under `accuracy` in VLSR.
+A subsequent circuit audit (`docs/results/one_corner.md`) measured four additional physical costs that the VLSR-45 baseline still omits by default, each now selectable under `accuracy` in VLSR.
 
 First, our $1.92\times$ slow-to-typical factor came from ngspice on low-threshold FreePDK45 transistors used on the bus, whereas the NanGate45 standard-cell library used for the arrays and vector lanes behaves like high-threshold transistors whose slow corner is $3.0\text{–}3.5\times$ slower. Running the existing pipelines at that library slow corner extends the clock from $6.02\text{ ns}$ to $10.77\text{ ns}$ ($175.5\text{ tok/s}$, limited by the CVFPU vector lane). Adding one pipeline stage to the BF16 cell and switching to HardFloat vector lanes recovers a $6.79\text{ ns}$ clock (`corner: library_deeper`), fitting on the $840\text{ mm}^2$ die with dot-product tiles and $15\text{ MiB}$ of shared SRAM.
 
@@ -258,7 +258,7 @@ Third, pricing only the $4\text{ mm}$ interposer wire ($0.25\text{ pJ/bit}$) lea
 
 Fourth, raising the junction temperature from $25^\circ\text{C}$ to $85^\circ\text{C}$ adds $+6.4\%$ token energy from leakage and faster DRAM refresh. Larger still is the uncertainty in HBM4 standby power, where measurements across three idle H200 GPUs range from $6.1$ to $14.4\text{ W}$ per stack<d-cite key="olgun2026hbm"></d-cite> around our $9.9\text{ W}$ baseline, shifting token energy by $-14\%$ to $+16\%$.
 
-Enabling all four physical costs together at one consistent library corner (`library_deeper`, `dot_tiles`, `wide` SRAM, `soi32` PHY, and measured per-channel HBM standby) puts Qwen4-35B-A3B at $16$ users at $308.3\text{ tok/s}$ and $199.2\text{ mJ/token}$, compared with $313.5\text{ tok/s}$ and $180.2\text{ mJ/token}$ on `nw45_vlsr_realistic`. Throughput barely moves because two approximations nearly cancel, while energy rises by $11\%$. Throughout Parts 2 through 4 we keep `nw45_vlsr_realistic` as our reference baseline so every table matches `vlsr roofline` directly, and re-check the full-cost corner on our final design in [Part 4](../vlsr).
+Enabling all four physical costs together at one consistent library corner (`library_deeper`, `dot_tiles`, `wide` SRAM, `soi32` PHY, and measured per-channel HBM standby) puts Qwen4-35B-A3B at $16$ users at $308.3\text{ tok/s}$ and $199.2\text{ mJ/token}$, compared with $313.5\text{ tok/s}$ and $180.2\text{ mJ/token}$ on the VLSR-45 baseline. Throughput barely moves because two approximations nearly cancel, while energy rises by $11\%$. Throughout Parts 2 through 4 we keep VLSR-45 as our reference baseline so every table matches `vlsr roofline` directly, and re-check the full-cost corner on our final design in [Part 4](../vlsr).
 
 ## Open questions
 

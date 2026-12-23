@@ -18,7 +18,7 @@ This site keeps the five-part *How to Scale Your Model* Distill template (`_layo
 1. **Plain titles and headings.** Name the topic directly with no colons, subtitles-as-punchlines, or dramatic phrasing.
 2. **Calm prose without AI tics.** Avoid rhetorical colons, em-dash interruptions, bold takeaway sentences, and throat-clearing phrases. Use short, direct paragraphs that state a physical setup, show the algebra, and plug in verified numbers.
 3. **Inline exercises at key steps.** Place `{% exercise %}` blocks immediately before non-obvious generalizations.
-4. **Honest provenance.** Distinguish modeled numbers (`nw45_vlsr_realistic`, `nw45_vlsr2`) from silicon measurements (A100, B300, MLPerf), and keep every number aligned with `vlsr roofline` and `vlsr compare` on `nw_wt_main`.
+4. **Honest provenance.** Distinguish modeled numbers (VLSR-45 baseline, VLSR-45 v2) from silicon measurements (A100, B300, MLPerf), and keep every number aligned with `vlsr roofline` and `vlsr compare` on `main`.
 
 ## Local preview
 
