@@ -56,7 +56,7 @@ Web interface     ok        vlsr ui available
 Core evaluator ready.
 ```
 
-HotSpot (the external thermal solver checked in [Part 3](../system)) is optional. Fixing the junction temperature at $25^\circ\text{C}$ with `thermal: {mode: fixed, junction_c: 25}` skips HotSpot's thermal-leakage loop and evaluates a full model in a few seconds. The baseline chip specification in `examples/chips/nw45_vlsr_realistic.yaml` declares the physical parameters derived in [Part 1](../chip).
+HotSpot, the external thermal solver checked in [Part 3](../system), is optional. Fixing the junction temperature at $25^\circ\text{C}$ with `thermal: {mode: fixed, junction_c: 25}` skips HotSpot's thermal-leakage loop and evaluates a full model in a few seconds. The baseline chip specification in `examples/chips/nw45_vlsr_realistic.yaml` declares the physical parameters derived in [Part 1](../chip).
 
 ```yaml
 chip: nw45_vlsr_realistic
@@ -86,7 +86,7 @@ accuracy:
 thermal: {mode: fixed, junction_c: 25}
 ```
 
-The top sections describe the baseline hardware: `process` selects the 45 nm NanGate45 cell library; `compute` places $8$ systolic arrays (with `shape: derived` sizing them to $64 \times 64$ INT8 / $64 \times 32$ BF16 from the area budget), $128$ vector lanes across $8$ banks per array, and the gate-characterized special-function unit (`sfu: measured`); `memory` attaches two HBM4 stacks timed with Ramulator; `floorplan` fixes the $7.25\text{ mm}$ bus running at twice the array clock; and `power` enables clock gating on arrays and vectors plus race-to-idle power gating. The `accuracy` block then turns on the physical realism constraints from [Part 1](../chip) and [Part 3](../system): slow-corner timing (`corner: slow`), local SRAM clocked synchronously with the array (`sram_clock: array`), overriding the base `broadcast` loader with the collision-free skewed delay triangle (`weight_load: skewed`), streaming routed experts from HBM (`expert_weights: streamed`), format-dependent drain latency (`array_drain: by_format`), SPICE-extracted array switching (`array_glitches: spice`), coupled M8/M10 die-edge bus repeaters (`bus_repeaters: coupled`, `bus_cross_section: m8_m10`), extracted interposer wiring (`package_wires: solved`), and serial downstream vector stages in fused kernels (`fused_stages: in_series`).
+The top sections declare the baseline hardware: the 45 nm NanGate45 cell library, $8$ systolic arrays sized from the area budget to $64 \times 64$ INT8 and $64 \times 32$ BF16, $128$ vector lanes across $8$ banks per array, the gate-characterized special-function unit, two Ramulator-timed HBM4 stacks, the $7.25\text{ mm}$ double-rate bus, and clock plus race-to-idle power gating. The `accuracy` block then turns on the physical constraints from [Part 1](../chip) and [Part 3](../system): slow-corner timing, array-synchronous local SRAM, the collision-free skewed weight loader (overriding the base `broadcast` setting), streamed routed experts, format-dependent drain latency, SPICE-extracted array glitches, coupled M8/M10 die-edge bus repeaters, solved interposer wires, and serial downstream vector stages in fused kernels.
 
 Run `vlsr roofline` on the baseline chip and model.
 
@@ -128,7 +128,7 @@ Energy tells a complementary story. Always-on background power, combining static
 
 Before committing to a new floorplan, we can test the highest-leverage changes suggested by the baseline report and [Parts 1](../chip) through [3](../system).
 
-To attack the local-SRAM floor without adding multipliers, reshape the arrays from eight $64 \times 64$ ($r = 8$) to four $128 \times 64$ ($r = 16$). Halving the $18.79\text{ ms}$ local-SRAM share sets an Amdahl upper bound of $51.03 - 9.40 = 41.6\text{ ms}$ ($385\text{ tok/s}$), though the next bottleneck (`mxu`) limits how close we get. Evaluating `nw45_vlsr_realistic_128.yaml` yields $44.32\text{ ms}$ ($361.0\text{ tok/s}$, $+15.1\%$) and $167.1\text{ mJ/token}$ ($-7.3\%$) with the exact same $32{,}768$ multipliers. To check whether that gain survives modeling uncertainty, run `vlsr compare` over $4{,}000$ correlated error draws (VLSR accepts packaged short names like `qwen4_35b_a3b` and `nw45_vlsr_realistic` in place of full file paths):
+To attack the local-SRAM floor without adding multipliers, reshape the arrays from eight $64 \times 64$ ($r = 8$) to four $128 \times 64$ ($r = 16$). Halving the $18.79\text{ ms}$ local-SRAM share sets an Amdahl upper bound of $51.03 - 9.40 = 41.6\text{ ms}$ ($385\text{ tok/s}$), though the next bottleneck (`mxu`) limits how close we get. Evaluating `nw45_vlsr_realistic_128.yaml` yields $44.32\text{ ms}$ ($361.0\text{ tok/s}$, $+15.1\%$) and $167.1\text{ mJ/token}$ ($-7.3\%$) with the exact same $32{,}768$ multipliers. To check whether that gain survives modeling uncertainty, run `vlsr compare` over $4{,}000$ correlated error draws, using VLSR's packaged short names in place of full file paths:
 
 ```bash
 vlsr compare qwen4_35b_a3b nw45_vlsr_realistic nw45_vlsr_realistic_128 \
@@ -144,7 +144,7 @@ vlsr compare qwen4_35b_a3b nw45_vlsr_realistic nw45_vlsr_realistic_128 \
 
 Following the correlated error model in [Part 3](../system), shared uncertainties (such as HBM4 timing and the common process corner) cancel across both chips, while independent errors are drawn only for the changed array block. `Order holds` reports the fraction of draws in which `128×64` beats `64×64`: $\ge 95\%$ is `clear`, $80\%$ to $95\%$ is `likely`, and below $80\%$ is `tied`. At $16$ and $64$ users, the throughput speedup clears modeling uncertainty cleanly.
 
-Next, check narrower number formats using `vlsr.number_formats`. This tests both the exact accumulator widths derived in [Part 1](../chip) (21-bit mesh registers and 27-bit SRAM accumulators instead of 32-bit) and storing INT4 weights in HBM that are unpacked to INT8 in wiring before entering the array.
+Next, check narrower number formats using `vlsr.number_formats`. This tests the exact 21-bit mesh and 27-bit SRAM accumulators derived in [Part 1](../chip), as well as storing INT4 weights in HBM and unpacking them to INT8 in wiring before they enter the array.
 
 ```bash
 python -m vlsr.number_formats examples/chips/qwen4_35b_a3b_config.json \
@@ -170,7 +170,7 @@ Spending that reclaimed die area produces our redesigned chip, `examples/chips/n
   <figcaption>Comparing architectural changes on Qwen4-35B-A3B ($S = 4{,}096$) inside the same $840\text{ mm}^2$ die, including two negative ablations (halving weight-load rate or cutting vector banks to $1$ per array) and the redesigned 45 nm chip (VLSR-45 v2).</figcaption>
 </figure>
 
-On Qwen4-35B-A3B ($4{,}096$ context, $25^\circ\text{C}$), the redesigned chip (VLSR-45 v2) delivers $435.3\text{ tok/s}$ and $153.0\text{ mJ/token}$ at $16$ users ($+39\%$ throughput and $-15\%$ energy over the VLSR-45 baseline), $556.9\text{ tok/s}$ at $64$ users ($+46\%$), and $125.9\text{ tok/s}$ at $1$ user ($+6\%$). Even when we turn on every conservative sign-off circuit penalty from [Part 1](../chip) (deeper-pipelined arrays with dot-product tiles at the standard-cell library slow corner, widened 6T SRAM cells, a 32 nm SOI HBM PHY, and measured HBM standby power), it still reaches $396.6\text{ tok/s}$ and $183.5\text{ mJ/token}$ at $16$ users. That remains $29\%$ faster and $8\%$ lower energy than the VLSR-45 baseline evaluated under the same sign-off assumptions ($308.3\text{ tok/s}$, $199.2\text{ mJ/token}$).
+On Qwen4-35B-A3B ($4{,}096$ context, $25^\circ\text{C}$), the redesigned chip (VLSR-45 v2) delivers $435.3\text{ tok/s}$ and $153.0\text{ mJ/token}$ at $16$ users ($+39\%$ throughput and $-15\%$ energy over the VLSR-45 baseline), $556.9\text{ tok/s}$ at $64$ users ($+46\%$), and $125.9\text{ tok/s}$ at $1$ user ($+6\%$). Even when we turn on the full sign-off corner from [Part 1](../chip),<d-footnote>Combining deeper-pipelined arrays with dot-product tiles at the standard-cell library slow corner, widened 6T SRAM cells, a 32 nm SOI HBM PHY, and measured HBM standby power.</d-footnote> it still reaches $396.6\text{ tok/s}$ and $183.5\text{ mJ/token}$ at $16$ users. That remains $29\%$ faster and $8\%$ lower energy than the VLSR-45 baseline evaluated under the same sign-off assumptions ($308.3\text{ tok/s}$, $199.2\text{ mJ/token}$).
 
 {% exercise %}
 Starting from the VLSR-45 baseline, adding a fifth $128 \times 64$ array and cutting shared SRAM to $2\text{ MiB}$ boosts Qwen4-35B-A3B throughput by $+39\%$ at $16$ users, yet only $+6\%$ at $1$ user. Using the per-operation breakdown from [Part 3](../system), explain why a $25\%$ increase in multipliers barely helps a single user.
@@ -196,6 +196,6 @@ vlsr roofline qwen3_0.6b a100 --mode train --optimizer muon \
 vlsr ui
 ```
 
-To evaluate a custom model or chip, pass any Hugging Face `config.json` alongside a YAML chip file declaring `process`, `compute`, `memory`, `floorplan`, `power`, `accuracy`, and `thermal` (copying `examples/chips/nw45_vlsr2.yaml` as a starting template). Whenever you compare two candidate designs, use `vlsr compare` rather than comparing two point estimates. Shared modeling errors cancel across both chips, and independent circuit uncertainties show whether the speedup is real.
+To evaluate a custom model or chip, start from `examples/chips/nw45_vlsr2.yaml` as a template and pass any Hugging Face `config.json` alongside a YAML chip file declaring `process`, `compute`, `memory`, `floorplan`, `power`, `accuracy`, and `thermal`. Whenever you compare two candidate designs, use `vlsr compare` rather than comparing two point estimates. Shared modeling errors cancel across both chips, and independent circuit uncertainties show whether the speedup is real.
 
 [Return to Part 0 (Introduction) &rarr;](..)
