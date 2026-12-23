@@ -21,6 +21,13 @@ OPTIONS: Dict[str, tuple] = {
                     "written in all columns in one clock, which spaces tiles by columns + rows per clock. skewed: delay "
                     "registers that keep today's spacing, with their area, energy and leakage.",
                     "vlsr/weight_arrival.py, vlsr/derivations/weight_load_sim.py"),
+    "array_drain": (("by_format",),
+                    "Fill and drain of the matrix array in every mapper from its own format: 224 clocks for the bf16 mesh, "
+                    "whose multiplier-adder is three clocks deep, not 126.", "vlsr/mappers/systolic.py"),
+    "array_glitches": (("counted",),
+                       "Switching of the multiplier-adders before they settle, which the routed blocks' zero-delay activity leaves "
+                       "out. INT8 is our measurement with cell delays; bf16 borrows the ratio of our E4M3 cell.",
+                       "data/number_formats/nangate45_format_blocks.json, vlsr/array_corrections.py"),
 }
 HBM = ("hbm_timing", "hbm_row_limits", "hbm_pages", "hbm_objects", "hbm_controller_energy", "hbm_bank_groups")
 _active: ContextVar[Mapping[str, str]] = ContextVar("accuracy_options", default={})

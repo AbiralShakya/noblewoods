@@ -101,3 +101,10 @@ def test_loader_reaches_the_mappers_and_its_registers_are_paid_for(base):
     assert (skewed.area_mm2 - plain.area_mm2) / 8 > bits * 4.522e-6       # flip-flops alone, before their placement density
     assert skewed.stationary_write_energy_pj["int8"] > 4 * plain.stationary_write_energy_pj["int8"]
     assert skewed.leakage_w > plain.leakage_w
+
+
+def test_glitches_and_drain(base):
+    now, fixed = base.unit("mxu"), hardware(array_glitches="counted", array_drain="by_format").unit("mxu")
+    assert fixed.energy_pj_per_mac["int8"] - now.energy_pj_per_mac["int8"] == pytest.approx(1.4246, abs=1e-3)
+    assert fixed.energy_pj_per_mac["bf16"] / now.energy_pj_per_mac["bf16"] == pytest.approx(1.901, abs=1e-3)
+    assert fixed.fold_drain_basis == "by_format" and fixed.fill_drain_cycles("bf16") == 224

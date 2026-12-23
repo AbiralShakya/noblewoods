@@ -109,8 +109,8 @@ def _panel(op, unit, mode, m, n, k_tile, rows, cols, widths, psum, home_names, w
     stationary = _MODES[mode][-1]
     traffic, boundary, actions = {}, {}, defaultdict(float)
     ingress = cycles = values = loads = 0
-    fill = sum(unit.shape) - 2
-    load = (math.ceil(rows / (unit.weight_load_rows_per_cycle or 1)) if stationary != "Z" else
+    fill = unit.fill_drain_cycles(op.compute_fmt) if unit.fold_drain_basis else sum(unit.shape) - 2
+    load = (load_cycles(unit, rows, op.compute_fmt) if stationary != "Z" else
             math.ceil(rows / unit.output_drain_rows_per_cycle))
     # An OS panel keeps its register allocation across the inner K blocks.
     # WS and IS instead reprogram their reduction axis between spatial folds.
