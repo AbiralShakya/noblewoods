@@ -193,3 +193,25 @@ the GPU with balanced routing, eight micro-batches of 8 x 4,096 tokens, then `sh
   1.0% to 1.1%. The question did not need more.
 - **The step itself is too short.** 5.09 s of forward and backward is 1.19 PFLOP/s of model FLOPs in BF16, against 686 TFLOP/s published for the run in MXFP8.
   The experts' all-to-all, routing and permutation are not in this step.
+
+**Against the measurement.** Table 1: AdamW 713 TFLOP/s a GPU, Muon 721, of which 686 is the model and 35 Muon's own work. The same row of the
+Megatron-Bridge summary, 26.02: 30,411 tokens/s a GPU at 700 TFLOP/s, so Megatron counts 2.30e10 model FLOPs a token, as I did.
+
+| | AdamW step | Muon step | Muon's extra time | Muon / AdamW, throughput |
+|---|---:|---:|---:|---:|
+| measured (262,144 tokens a GPU at 713 and 686 model TFLOP/s) | 8.46 s | 8.79 s | **0.33 s** | **0.962** |
+| by hand | | | 0.04 to 0.09 s | 0.990 to 0.996 |
+| VLSR | 5.16 s | 5.22 s | 0.058 s | 0.989 |
+
+- **The conclusion holds, the number does not.** Muon costs 3.9% of throughput, which NVIDIA calls near parity. VLSR and my hand count both say about 1%:
+  the extra time is **5.7 times too small**. VLSR's whole step is also 39% too short (5.16 against 8.46 s), so on its own step VLSR's 1.1% is 3.4 times too small.
+- **The published split says where to look.** 35 TFLOP/s of Muon over an 8.79 s step is 3.1e14 FLOPs a GPU a step: 4.3 times VLSR's 7.1e14 / 8, and 2.4 times
+  a count with each expert's gate and up orthogonalized as one 1,536 x 2,048 matrix. Megatron Core's own defaults
+  (`megatron/core/optimizer/optimizer_config.py`: `muon_split_qkv = True`, `muon_num_ns_steps = 5`, `muon_fp32_matmul_prec = "medium"`, `muon_ns_batch_size = 1`)
+  split the attention projections and have no option to split the expert's `fc1`, so the fused shape is the likely one. That is 1.8 times the FLOPs of the
+  experts' Newton-Schulz in VLSR's step. The rest of the factor I cannot place from the published numbers.
+- **What VLSR left out that a user can change, and what not.** The shapes are the builder's (gate and up apart): no option, and an idea would have to
+  rewrite the optimizer's operations. VLSR also runs a layer's 256 expert matrices as one batched product; Megatron's default orthogonalizes one matrix at
+  a time (`muon_ns_batch_size = 1`), about 1,500 matrices a GPU a step. This chip file excludes the gaps between kernels. Neither is a field a user sets.
+- **What a page of hand calculation did not give, and VLSR did:** the achieved rate of those small products and AdamW's own update. Neither mattered here:
+  the miss is in what the program does, not in how fast the chip does it.
