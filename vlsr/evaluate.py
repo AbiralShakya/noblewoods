@@ -4541,6 +4541,7 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
     shape_cache: Dict[Tuple, Tuple[MappingResult, Tuple[str, ...], Optional[str]]] = {}
     addressed_tensors = layouts.keys() | default_dram_layouts.keys()
     native_plan_cache = native_plans()
+    joined_picks: Dict[Any, int] = {}
     cache_stats = {"hits": 0, "misses": 0}
     calibrated_fallbacks: set = set()
 
@@ -5605,6 +5606,10 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
             member_constraints = tuple(constraints.get(member.name) for member in ops)
             hard_join = next((pin for pin in member_constraints if pin is not None and pin.native), None)
 
+            # The layers of a model repeat their kernels. What a plan costs depends on the problem and not on names, unless tensors have addresses or caches of their own.
+            repeats = (_mapping_selection is None and hard_join is None and not addressed_occupancy and _pool_address_layout is None and cache_accounting is None
+                       and _wafer_admission_tensors is None and not wl.expert_program and not os.environ.get("VLSR_EVERY_PLAN"))
+
             def choose_joined():
                 from vlsr.mappers.accelforge import AccelForgeMapper
 
@@ -5617,9 +5622,10 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                         mp, ops, units, hw, homes, loc_lvl, budgets, member_constraints)
                 elif type(mp) is AccelForgeMapper:
                     candidates, reason = native_plan_cache.candidates(
-                        mp, ops, units, hw, homes, loc_lvl, budgets, kind, share_panels=share_panels)
+                        mp, ops, units, hw, homes, loc_lvl, budgets, kind, share_panels=share_panels, picks=joined_picks if repeats else None)
                 else:
                     candidates, reason = mp.group_candidates(ops, units, hw, homes, loc_lvl, budgets, kind)
+                every = candidates
                 if candidates:
                     supported = []
                     for candidate in candidates:
@@ -5639,6 +5645,8 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                         group = _mapping_selection.choose(k.name, candidates, rank_candidate)
                     else:
                         group = min(candidates, key=rank_candidate)
+                        if repeats and type(mp) is AccelForgeMapper and hard_join is None:
+                            joined_picks[native_plan_cache.problem] = next(place for place, candidate in enumerate(every) if candidate is group)
                 else:
                     group = next(iter(candidates), None)
                 if group is not None and share_panels:
