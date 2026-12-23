@@ -117,7 +117,7 @@ $$t_{\text{wire}} \approx 0.38\, r c L^2 = 11.2\ \tfrac{\text{ps}}{\text{mm}^2} 
 
 which closely tracks $\ln(2)\,\tau_{\text{Elmore}} \approx 0.35\, r c L^2$ (the $0.38$ factor comes from the exact distributed-RC step response; VLSR uses closed-form Elmore delay verified against ngspice).
 
-At $L = 7.25\text{ mm}$, bare wire delay is $588\text{ ps}$. Our bus runs at twice the array clock, giving a nominal cycle of $1{,}569\text{ ps}$. A clocked register needs time to launch a bit after the clock edge (**clock-to-$Q$**) and time for the bit to settle before the next edge (**setup**); together those take $282\text{ ps}$. Chips must also work under worst-case manufacturing, voltage, and temperature variations (**slow-corner silicon**, where slow transistors, low voltage, and high temperature stretch delays by $1.92\times$), leaving a typical-corner wire budget of
+At $L = 7.25\text{ mm}$, bare wire delay is $588\text{ ps}$. Our bus runs at twice the array clock, giving a $1{,}569\text{ ps}$ cycle. The registers at either end of the wire consume $282\text{ ps}$ of that cycle, and worst-case manufacturing, voltage, and temperature variation stretches delays by $1.92\times$,<d-footnote>Specifically, register clock-to-$Q$ plus setup overhead ($282\text{ ps}$) and the $1.92\times$ slow-corner derating at slow process, low voltage, and high temperature.</d-footnote> leaving a nominal wire budget of
 
 $$t_{\text{budget}} = \frac{1{,}569 - 282}{1.92} \approx 670\ \text{ps}.$$
 
