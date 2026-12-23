@@ -3,6 +3,7 @@
     python repro/ideas_parallel.py roofline         # FLOPs a byte of six methods against Figure 8 of learningmachine.ai/blog/cross-node-context-parallelism
     python repro/ideas_parallel.py predict          # docs/predictions/ideas_parallel_blind.json, about a minute
     python repro/ideas_parallel.py score [--all]    # those predictions against the article's Figures 9, 11 and 13
+    python repro/ideas_parallel.py inputs           # how much the two guessed inputs matter
     python repro/ideas_parallel.py where            # which method is fastest as window, tokens a GPU, heads, cards and GPUs change
 """
 import json
@@ -98,7 +99,42 @@ def score(every=False):
             print(f"  {program:34s}{len(e):4d} points {statistics.median(e):+7.0%} {min(e):+7.0%} {max(e):+7.0%}")
             for r in mine if every else ():
                 print(f"      {r['gpus']:4d} GPUs {r['heads']:3d} heads {r['window'] // 1024:3d}k  {r['schedule']:15s} measured {r['value']:7.2f}  predicted {r['predicted']:7.2f}  {r['error']:+6.0%}")
+    order(found)
     return found
+
+
+def order(found):
+    """Of every two programs at one point of Figure 13, how often the faster one was predicted faster, by how far apart they were measured."""
+    points = {}
+    for r in found:
+        if r["figure"] == 13 and r["program"] != "MagiAttention":          # its overlap is not modelled, and it stands for the same schedule as Ours
+            points.setdefault((r["gpus"], r["heads"], r["window"]), []).append(r)
+    print("\nFigure 13: pairs of programs whose order was predicted right")
+    for who, keep in (("all", lambda r: True), ("without the ring", lambda r: "LM-engine" not in r["program"])):
+        for label, low, high in (("measured within 10%", 0, 1.1), ("10 to 30% apart", 1.1, 1.3), ("more", 1.3, 1e9)):
+            pairs = [(a, b) for rows in points.values() for i, a in enumerate(rows) for b in rows[:i] if keep(a) and keep(b) and a["schedule"] != b["schedule"]
+                     and low <= max(a["value"], b["value"]) / min(a["value"], b["value"]) < high]
+            right = sum((a["value"] > b["value"]) == (a["predicted"] > b["predicted"]) for a, b in pairs)
+            print(f"  {who:18s}{label:22s}{right:4d} of {len(pairs)}")
+
+
+def inputs():
+    """What the two inputs without a good source do to the score: the card's achieved rate and the start of a phase."""
+    rows = [m for m in json.loads((ROOT / "data/validation/sliding_window_context_h100.json").read_text())["rows"] if m["figure"] == 13]
+    names = ("Ours", "TorchTitan (all-gather)", "DeepSpeed (Ulysses)")
+    print(f"median error in Figure 13 {'':14s}" + "".join(f"{n:>26s}" for n in names))
+    for nic, start in ((49e9, 20e-6), (49e9, 0.0), (49e9, 50e-6), (49e9, 100e-6), (45e9, 20e-6), (40e9, 20e-6)):
+        out = []
+        for name in names:
+            errors = []
+            for m in (m for m in rows if m["program"] == name):
+                method, _ = stands_for(name, m["window"])
+                layer, wires = Attention(m["gpus"] * N, m["heads"], 8, 128, window=m["window"]), machine(method, m["gpus"] // 8, start=start, nic=nic)
+                plan = METHODS[method](layer, wires)
+                f, b = plan.cost(wires, FORWARD), plan.backward().cost(wires, BACKWARD)
+                errors.append((f.flops + b.flops) / (f.seconds + b.seconds) / 1e12 / m["value"] - 1)
+            out.append(statistics.median(errors))
+        print(f"  card {nic / 1e9:.0f} GB/s, start {start * 1e6:.0f} us{'':8s}" + "".join(f"{e:>+26.0%}" for e in out))
 
 
 def whole_call(method, nodes, tokens, heads, window, nic=NIC, kv_heads=8):
@@ -143,4 +179,4 @@ def roofline():
 
 
 if __name__ == "__main__":
-    {"roofline": roofline, "predict": predict, "score": lambda: score("--all" in sys.argv), "where": where}[sys.argv[1]]()
+    {"roofline": roofline, "predict": predict, "score": lambda: score("--all" in sys.argv), "where": where, "inputs": inputs}[sys.argv[1]]()

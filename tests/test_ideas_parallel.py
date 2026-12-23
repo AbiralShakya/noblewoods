@@ -1,14 +1,16 @@
 """One step on many chips (vlsr/ideas/schedule.py, vlsr/ideas/parallel.py): exact counts by hand, the builder's own answer where it has one, and errors that say what is wrong."""
 import math
 import random
-from dataclasses import replace
 
 import pytest
 
 from vlsr import bundled, cli_input
 from vlsr.ideas import Idea, compare, each, touch
 from vlsr.ideas.library.parallel_context import METHODS, all_gather, all_to_all, long, point_to_point, ring, short
-from vlsr.ideas.parallel import _origin, communicate, split
+from vlsr.ideas.library.parallel_heads_in_node import heads_in_node
+from vlsr.ideas.library.parallel_mirrored import mirrored_ring
+from vlsr.ideas.library.parallel_travelling_queries import travelling_queries
+from vlsr.ideas.parallel import communicate, split
 from vlsr.ideas.schedule import Attend, Attention, Cluster, Phase, Schedule, Send, Wire, _meet
 from vlsr.ir import CallShape, Precision, Scenario
 
@@ -17,7 +19,8 @@ N = S // P
 QWEN = cli_input.check_model(bundled.model("qwen3_0p6b"))              # 28 layers, 16 query and 8 key-value heads of 128, width 1,024
 BOARD = "examples/systems/nvidia_a100_sxm4_80gb_hgx4.yaml"
 striped = lambda layer, machine: ring(layer, machine, striped=True)
-CONTEXT = {"all-gather": all_gather, "ring": ring, "striped ring": striped, "all-to-all": all_to_all, "point-to-point": point_to_point}
+CONTEXT = {"all-gather": all_gather, "ring": ring, "striped ring": striped, "mirrored ring": mirrored_ring, "all-to-all": all_to_all, "heads in node": heads_in_node, "point-to-point": point_to_point,
+           "travelling queries": travelling_queries}
 
 
 def step(phase="train_fwd", tokens=S, batch=1, call=None):
@@ -190,15 +193,22 @@ def test_the_split_takes_the_busiest_rank():
 
 @pytest.mark.parametrize("phase", ["train_fwd", "train", "prefill"])
 def test_every_buffer_a_rank_reads_was_filled(phase):
-    """Each byte of a buffer of the split arrives, is copied or is computed before it is read, and a read never exceeds what was put there."""
+    """Each byte of a buffer of the split arrives, is copied or is computed before it is read, and no kernel writes over a result that nothing has read yet."""
     whole = step(phase)
     for name, how in CONTEXT.items():
         for r in range(P):
-            put = {}
+            put, unread = {}, {}
             for op in split(whole, context=P, how=how, rank=r).ops:
                 for a in op.accesses:
                     if a.read_bytes and ".context." in a.tensor.name:
                         assert put.get(a.tensor.name, 0.0) >= min(a.read_bytes, a.tensor.bytes / 2) * (1 - 1e-9), (name, r, op.name, a.tensor.name)
+                for a in op.accesses:
+                    if a.read_bytes:
+                        unread.pop(a.tensor.name, None)
+                for a in op.accesses:
+                    if a.write_bytes and op.kind != "collective" and "attn_" in a.tensor.name and not a.tensor.transient:
+                        assert a.tensor.name not in unread, f"{name}, rank {r}: {op.name} writes over what {unread[a.tensor.name]} left in {a.tensor.name}"
+                        unread[a.tensor.name] = op.name
                 for a in op.accesses:
                     if a.write_bytes and ".context." in a.tensor.name:
                         assert a.write_bytes <= a.tensor.bytes * (1 + 1e-9) or op.kind == "collective", (name, r, op.name, a.tensor.name)
@@ -221,6 +231,16 @@ def test_bytes_on_the_wire_by_hand():
     assert sum(op.vector_ops["add"] for op in sums) == (P - 1) * N * kv / 2      # three parts arrive for each of the rank's own numbers
     weights = [op for op in split(whole, context=P, how=all_gather).ops if op.kind == "collective" and "attention" not in op.name]
     assert sum(op.collective_bytes for op in weights) > 0                        # and the ranks' weight gradients are summed, as data-parallel ranks' are
+
+
+def test_every_part_of_a_sum_is_added_once():
+    """P ranks compute parts of the gradient of a rank's own keys, whoever sends them: P - 1 additions for each number, summed over the ranks. So for queries that travel, and for their outputs."""
+    whole, numbers = step("train"), S * 2 * 8 * 128                    # keys and values of the whole sequence, a layer
+    for name in ("striped ring", "mirrored ring", "travelling queries"):
+        parts = [split(whole, context=P, how=CONTEXT[name], rank=r) for r in range(P)]
+        done = lambda phase, kind: sum(op.vector_ops.get(kind, 0.0) for part in parts for op in part.ops if op.layer == 5 and op.phase == phase and (".merge" in op.name or ".add" in op.name) and "accumulate" not in op.name)
+        assert done("train_bwd", "add") == (P - 1) * (numbers + S * 16 * 128), name       # keys and values, and queries
+        assert done("train_fwd", "fma") == (P - 1) * S * 16 * 128, name                   # outputs
 
 
 def test_the_books_of_one_transfer():
@@ -263,3 +283,38 @@ def test_priced_on_four_gpus():
     alone = parts(run("alone", lambda layer, machine: ring(layer, machine).apart()))
     assert one[1] / heads[1] == pytest.approx(2 - 1 / P, rel=2e-3)
     assert alone[0] - one[0] == pytest.approx(alone[2], rel=1e-3)
+
+
+def test_two_nodes_cost_the_same_in_the_engine_and_on_paper(tmp_path):
+    """Sixteen H100s on two nodes, a window of two blocks: each phase of the schedule takes the engine as long as the busiest wire takes by hand."""
+    import json
+    import yaml
+    from vlsr import export
+    from vlsr.evaluate import without_assertion_replays
+    from vlsr.ideas import applied
+    from vlsr.ideas.parallel import networked
+    n = 8192
+    config = dict(architectures=["MistralForCausalLM"], model_type="mistral", hidden_act="silu", hidden_size=2048, intermediate_size=5504, num_hidden_layers=2, num_attention_heads=16,
+                  num_key_value_heads=8, vocab_size=32000, max_position_embeddings=2**20, rms_norm_eps=1e-6, rope_theta=1e4, sliding_window=2 * n + 1, tie_word_embeddings=False, torch_dtype="bfloat16")
+    (tmp_path / "config.json").write_text(json.dumps(config))
+    chip = networked({"hardware": {"extends": "nvidia_h100_sxm"}}, 2, 50e9, 20.0)
+    (tmp_path / "chip.yaml").write_text(yaml.safe_dump(chip))
+    machine = Cluster(2, 8, link=Wire(450e9, 0.822e-6), nic=Wire(50e9, 20e-6))        # the preset's own link and latency, and the card given above
+    block = n * 2 * 8 * 128 * 2
+    link, card = (lambda b: 0.822e-6 + b / 450e9), (lambda b: 20e-6 + b / 50e9)
+    hand = {"short": [link(7 / 8 * block), card(2 * block / 8), link(2 * 7 / 8 * block)], "long": [card(block), link(2 * block)], "point-to-point": [card(2 * block)]}
+    for name, seconds in hand.items():
+        with applied(lambda s: split(s, context=16, how=METHODS[name], machine=machine)), without_assertion_replays():
+            _, result = export.capture(str(tmp_path / "config.json"), str(tmp_path / "chip.yaml"), phase="train_fwd", batch=1, context=16 * n)
+        took = [op["time_s"] for op in result["report"]["ops"] if op["kind"] == "collective" and op["name"].startswith("L1.")]
+        assert took == pytest.approx(seconds, rel=1e-9), name
+
+
+def test_an_expert_split_deals_the_experts_and_the_sequences():
+    from workloads.builders import build_workload
+    from workloads.hf import load_config
+    s = build_workload(load_config(cli_input.check_model(bundled.model("mixtral_8x7b"))), Scenario("decode", 16, S))
+    eighth = split(s, expert=8)
+    experts = lambda w: sum(op.flops for op in w.ops if op.kind == "matmul" and "moe" in op.name)
+    assert (eighth.meta["chips"], eighth.batch, eighth.tokens_per_step) == (8, 2, 16)
+    assert 8 * experts(eighth) == pytest.approx(experts(s), rel=1e-9)

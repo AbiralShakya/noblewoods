@@ -19,7 +19,7 @@ import math
 from collections import defaultdict
 from dataclasses import dataclass, field, replace
 from functools import lru_cache
-from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple, Union
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
 
 import numpy as np
 
@@ -413,7 +413,7 @@ class Schedule:
 
     def unread(self) -> List[float]:
         """Bytes of keys and values that reach each rank and that none of its queries sees."""
-        grid, out = _Grid(self), []
+        grid = _Grid(self)
         got, seen = grid.empty("kv"), grid.empty("kv")
         for s in (s for p in self.phases for s in p.sends if s.tensor == "kv"):
             got[s.dst][grid.box(s)] = True

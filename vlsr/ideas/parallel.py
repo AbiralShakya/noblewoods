@@ -168,12 +168,6 @@ def split(step: Workload, *, tensor: int = 1, expert: int = 1, pipeline: int = 1
     return _kept_meta(step, _with_context(built, whole, mixers, plan, machine, n, keep))
 
 
-def ranks(model: str, chip: Any, build: Callable[[int], Any], count: int, **point: Any) -> List[Any]:
-    """Every rank's own step, priced: ``ranks(model, chip, lambda r: Idea("rank", step=lambda s: split(s, context=4, how=ring, rank=r)), 4)``."""
-    from vlsr.ideas import compare
-    return [compare(build(r), model, chip, **point).after for r in range(count)]
-
-
 # ---------------------------------------------------------------- the step it came from
 
 def _origin(step: Workload):
@@ -258,7 +252,7 @@ class _Resize:
             return self.B * heads * q
         raise ValueError(f"split: an attention operation has a size {local} at {self.n} tokens and {whole} at {self.S} that is neither its queries nor its keys")
 
-    def op(self, whole: Op, local: Op, name: str, group: str, w: Attend, where: "_Memory", call: int, deps=()) -> Op:
+    def op(self, whole: Op, local: Op, name: str, group: str, w: Attend, where: "_Memory", deps=()) -> Op:
         q, keys, layer = _count(w.queries), _count(w.keys), self.layer
         pairs, heads = layer.pairs(w.queries, w.keys), self.h if w.heads is None else len(w.heads)
         kv = len(where.plan.kv_heads(w.heads))
@@ -274,13 +268,12 @@ class _Resize:
             grow = keys / self.n * kv / self.kv if tensor in ("kv", "dkv") else q / self.n * share
             at = [x.name for x in where.home[tensor]].index(t.name)
             new = where.buffers(tensor, w)[at]
-            if call and a.write_bytes and new == t and tensor in ("out", "dq"):
-                new = replace(t, name=f"{t.name}.part")                 # a later call's part, merged next
             if tensor == "dkv" and new != t and w.heads is None and _within(where.own, w.keys):
-                accesses.append(replace(a, tensor=t))                   # its own keys' gradient goes home, the rest to the buffer
+                accesses.append(replace(a, tensor=where.sum(t)))        # its own keys' gradient goes home, the rest to the buffer
                 grow -= 1
                 if grow <= 0:
                     continue
+            new = where.sum(new) if a.write_bytes and tensor in SUMS else new
             accesses.append(replace(a, tensor=new, read_bytes=a.read_bytes * grow, write_bytes=a.write_bytes * grow))
         reduction = local.softmax_reduction and _reduction(local.softmax_reduction, w)
         size = lambda field: self.size(getattr(whole, field), getattr(local, field), q, pairs, heads, kv)
@@ -344,17 +337,31 @@ class _Memory:
         pick = lambda table, end: [x for t, x in table.items() if re.search(end, t)]
         self.home = {"q": pick(plain, r"attn_q$"), "kv": pick(plain, KEYS.pattern), "out": pick(plain, r"attn_out$"),
                      "dq": pick(grads, r"attn_q$"), "dkv": pick(grads, KEYS.pattern), "dout": pick(grads, r"attn_out$")}
+        self.begun: set = set()
+        self.parts: List[Tensor] = []
         self.relay = Tensor(f"{'buf' if shared else prefix}.context.relay", "activation", max(1.0, plan.memory()[r]), self.fmt, shared_across_batch=False)
 
     @property
     def fmt(self) -> str:
         return (self.home["q"] or self.home["dq"])[0].fmt
 
-    def label(self, w: Attend) -> str:
-        calls = [x for _, x in self.work]
-        if len(calls) == 1:
+    def label(self, tensor: str, w: Attend) -> str:
+        """One buffer for each set of tokens a rank works on. Copies that serve every layer take turns in two; sums are kept until they are sent."""
+        of = (lambda x: x.keys) if tensor in ("kv", "dkv") else (lambda x: x.queries)
+        kinds = list(dict.fromkeys(of(x) for _, x in self.work))
+        if len(kinds) == 1:
             return ""
-        return f".{calls.index(w) % 2}" if self.shared else f".{'_'.join(str(x.start) for x in ((w.keys,) if isinstance(w.keys, range) else w.keys))}"
+        if self.shared and tensor in ("q", "kv"):
+            return f".{kinds.index(of(w)) % 2}"
+        return f".{sorted(kinds, key=lambda t: [(p.start, p.step) for p in ((t,) if isinstance(t, range) else t)]).index(of(w))}"      # the same name in the forward and the backward pass
+
+    def sum(self, target: Tensor) -> Tensor:
+        """Where a call writes its part of a sum: the target itself the first time, then a part of its own, to be merged when the call is done."""
+        if target.name not in self.begun:
+            self.begun.add(target.name)
+            return target
+        self.parts.append(target)
+        return replace(target, name=f"{target.name}.part")
 
     def buffers(self, tensor: str, w: Attend) -> List[Tensor]:
         """The tensors in which ``w`` finds, or leaves, one of its operands."""
@@ -366,7 +373,7 @@ class _Memory:
         if tensor == "dkv" and whole:                               # gradients of its own keys go home at once, the others wait here to be sent
             count -= _count(self.own) if _within(self.own, tokens) else 0
         size, base = self.plan.layer.size(tensor, count, heads), "buf" if self.shared else self.prefix
-        return [Tensor(f"{base}.context.{t.name.split('.')[-1]}{'.grad' if tensor in GRADS else ''}{self.label(w)}", "activation", size / len(self.home[tensor]), t.fmt, shared_across_batch=False)
+        return [Tensor(f"{base}.context.{t.name.split('.')[-1]}{'.grad' if tensor in GRADS else ''}{self.label(tensor, w)}", "activation", size / len(self.home[tensor]), t.fmt, shared_across_batch=False)
                 for t in self.home[tensor]]
 
     def place(self, tensor: str, tokens, j: int, arriving: bool) -> List[Tensor]:
@@ -448,18 +455,19 @@ def _phases(plan: Schedule, r: int, machine: Cluster, members: List[Op], referen
                         inbox[box] = (t, tensor)
                         writes[box] += writes.pop(t)
             name = f"{group}.phase{j}"
+            where.begun.update(t.name for s in p.sends if s.dst == r and s.tensor in SUMS for t in where.place(s.tensor, s.tokens, j, True) if t in writes)
             accesses = [Access(t, read_bytes=b) for t, b in reads.items()] + [Access(t, write_bytes=b) for t, b in writes.items()]
             yield _wire(name, kind, size, first.phase, first.compute_fmt, first.layer, accesses, before), {"axis": "context", "group_size": chips or total, "payload_bytes": float(size)}
             now.append(name)
         for w in (w for w in p.work if w.rank == r):
             suffix = f".{call}" if call else ""
             for i, op in enumerate(members):
-                yield resize.op(reference[op.name], op, f"{op.name}{suffix}", group if not call else f"{prefix}.r{call}.{group.split('.', 1)[1]}", w, where, call, before if i == 0 else ()), None
+                yield resize.op(reference[op.name], op, f"{op.name}{suffix}", group if not call else f"{prefix}.r{call}.{group.split('.', 1)[1]}", w, where, before if i == 0 else ()), None
             now.append(f"{members[-1].name}{suffix}")
-            if call and w.queries == where.own:
-                merged = _merge(layer, w, where.home["dq" if back else "out"][0], f"{prefix}.r{call}.merge{'.bwd' if back else ''}", back, first)
-                yield merged, None
-                now.append(merged.name)
+            for i, target in enumerate(where.parts):
+                now.append(f"{prefix}.r{call}.merge{i or ''}{'.bwd' if back else ''}")
+                yield _merge(layer, target, now[-1], back, first), None
+            where.parts.clear()
             call += 1
         if wire is not None and adds:
             for at, (box, (t, tensor)) in enumerate(inbox.items()):
@@ -492,12 +500,12 @@ def _own_part(where: _Memory, tensor: str, p: Phase, r: int, j: int) -> float:
     return out
 
 
-def _merge(layer: Attention, w: Attend, target: Tensor, name: str, back: bool, first: Op) -> Op:
+def _merge(layer: Attention, target: Tensor, name: str, back: bool, first: Op) -> Op:
     """Forward, partial outputs combine with their softmax sums: two products and an addition for a number, two exponentials, an addition and a division for a query and head.
-    Backward, query gradients add."""
-    rows = layer.batch * layer.heads * _count(w.queries)
-    numbers = float(rows * layer.head_dim)
-    work = {"add": numbers} if back else {"mul": numbers, "fma": numbers, "exp": 2.0 * rows, "add": float(rows), "div": float(rows)}
+    Backward, gradients add."""
+    numbers = target.bytes / (FORMAT_BITS[target.fmt] / 8)
+    rows = numbers / layer.head_dim
+    work = {"add": numbers} if back else {"mul": numbers, "fma": numbers, "exp": 2 * rows, "add": rows, "div": rows}
     return Op(name, "vector", first.phase, sum(v * (2 if c == "fma" else 1) for c, v in work.items()), target.fmt,
               (Access(replace(target, name=f"{target.name}.part"), read_bytes=target.bytes), Access(target, target.bytes, target.bytes)), m=int(rows), n=layer.head_dim, vector_ops=work, layer=first.layer)
 
@@ -517,4 +525,4 @@ def _busiest(plan: Schedule, p: Phase, machine: Cluster) -> Optional[Tuple[str, 
     return "p2p", loads[port], 2 if machine.nodes == 1 or port[0] == "link" else 0
 
 
-__all__ = ["communicate", "networked", "ranks", "split"]
+__all__ = ["communicate", "networked", "split"]

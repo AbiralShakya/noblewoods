@@ -1,7 +1,8 @@
 """Splits priced by the engine against published runs whose answers were known beforehand: not blind.
 
+    python repro/ideas_parallel_known.py splits          # one step on four A100s, seven ways, modelled
     python repro/ideas_parallel_known.py llama405b       # time to first token of 128,000 tokens on 8, 16 and 32 H100s, arXiv:2411.01783
-    python repro/ideas_parallel_known.py striped         # striped over contiguous ring, training on 8 A100s, arXiv:2311.09431
+    python repro/ideas_parallel_known.py striped [--all] # striped over contiguous ring, training on 8 A100s, arXiv:2311.09431
 """
 import dataclasses
 import json
@@ -18,6 +19,33 @@ from vlsr.ideas.library.parallel_context import ring                            
 from vlsr.ideas.library.parallel_mirrored import mirrored_ring                        # noqa: E402
 from vlsr.ideas.parallel import networked, split                                             # noqa: E402
 from vlsr.ideas.schedule import Cluster, Wire                                         # noqa: E402
+
+
+# ---------------------------------------------------------------- four A100s, modelled
+
+def _ways():
+    from vlsr.ideas.library.parallel_context import all_gather, all_to_all
+    context = lambda how: (lambda s: split(s, context=4, how=how))
+    return {"tensor": lambda s: split(s, tensor=4), "all-gather, tokens in order": context(all_gather), "ring, in order": context(ring), "ring, striped": context(lambda a, m: ring(a, m, striped=True)),
+            "ring, mirrored": context(mirrored_ring), "all-to-all over heads": context(all_to_all), "pipeline, between two results": lambda s: split(s, pipeline=4)}
+
+
+def _priced(job):
+    name, tokens = job
+    found = compare(Idea(name, step=_ways()[name]), "qwen3_0p6b", str(ROOT / "examples/systems/nvidia_a100_sxm4_80gb_hgx4.yaml"), phase="train_fwd", batch=1, context=tokens)
+    return job, _parts(found.before), _parts(found.after)
+
+
+def splits():
+    jobs = [(name, tokens) for tokens in (4096, 32768) for name in _ways()]
+    with ProcessPoolExecutor(4) as pool:
+        rows = {job: (a, b) for job, a, b in pool.map(_priced, jobs)}
+    for tokens in (4096, 32768):
+        one = rows["tensor", tokens][0]
+        print(f"Qwen3 0.6B, forward, {tokens:,} tokens, ms: one A100 {one['step'] * 1e3:.1f}, of which attention {one['attention'] * 1e3:.1f}")
+        for name in _ways():
+            p = rows[name, tokens][1]
+            print(f"  {name:32s}{p['step'] * 1e3:8.1f}   attention {p['attention'] * 1e3:6.1f}, network {p.get('network', 0) * 1e3:5.1f}")
 
 
 # ---------------------------------------------------------------- 405B
@@ -125,17 +153,19 @@ def training(job):
 
 
 def striped():
-    jobs = [(m, s, x) for m in SIZES for s in SPEEDUPS[m] for x in (False, True)]
+    every = "--all" in sys.argv                 # all three models and five lengths take three minutes, the 1B model's three lengths half of one
+    points = {m: {s: v for s, v in SPEEDUPS[m].items() if every or s in (16384, 65536, 262144)} for m in (SIZES if every else ("1B",))}
+    jobs = [(m, s, x) for m in points for s in points[m] for x in (False, True)]
     with ProcessPoolExecutor(4) as pool:
         rows = dict(pool.map(training, jobs))
     print("Striped over contiguous ring, training step, 2 GPUs of tensor by 4 of context, attention in bf16 (the paper: TensorFloat-32, which this engine's training step does not have)")
     print(f"  {'model':6s}{'tokens':>8s}{'measured':>10s}{'model':>7s}{'error':>7s}{'with its tiles':>16s}{'error':>7s}   attention's share of the contiguous step")
-    for m in SIZES:
-        for s, value in SPEEDUPS[m].items():
+    for m in points:
+        for s, value in points[m].items():
             a, b = rows[m, s, False], rows[m, s, True]
             whole = lambda p: p["step"] + p["attention"] * (p["tiles"] - 1)
             print(f"  {m:6s}{s:8d}{value:10.2f}{a['step'] / b['step']:7.2f}{a['step'] / b['step'] / value - 1:+7.0%}{whole(a) / whole(b):16.2f}{whole(a) / whole(b) / value - 1:+7.0%}   {a['attention'] / a['step']:.0%}")
 
 
 if __name__ == "__main__":
-    {"llama405b": llama405b, "striped": striped}[sys.argv[1]]()
+    {"llama405b": llama405b, "splits": splits, "striped": striped}[sys.argv[1]]()
