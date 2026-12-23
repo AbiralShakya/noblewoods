@@ -208,6 +208,7 @@ Language-model examples report tokens/s. Prefill throughput counts prompt tokens
 | [HBM projection pin](../examples/design/hbm_mapping_decode.yaml) | 26.9528 | 26.9528 low / 26.7984 high | 229.6 | 4743 partial | 191.8 partial | 0 | Pipeline |
 | [Fixed-clock lateral HBM](../examples/design/hbm_decode_marginal.yaml) | 61.4578 | 61.4578 low / 60.7365 high | 229.4 | 4756 | 191.8 partial | 0 | Pipeline |
 | [Llama 3.2 3B on lateral HBM](../examples/design/hbm_decode_llama3b.yaml) | 25.0478 | 25.0478 low / 24.9087 high | 259 | 1.301e+04 | 215 partial | 0 | Pipeline |
+| [Llama 3.2 1B on AWS Trainium2](../examples/design/aws_trainium2_decode.yaml) | 1604.46 | 1604.46 | 0.7563 partial | 338.7 partial | 0.8978 partial | 0 | Pipeline |
 | [Speculative fabric decode](../examples/design/fabric_speculative_decode.yaml) | 39.6898 | 39.6898 low / 39.6726 high | 37.2 | 9107 | 26.61 partial | 0 | Pipeline |
 | [Intel Gaudi 3](../examples/design/intel_gaudi3_decode.yaml) | 4521.56 | 4521.56 | 0.1679 partial | 37.59 partial | 0.03729 partial | 0 | Pipeline |
 | [Tenstorrent Wormhole n150](../examples/design/tenstorrent_wormhole_n150_decode.yaml) | 204.992 | 204.992 | 71.17 partial | n/a | 84.21 partial | 0 | Hand-off |
