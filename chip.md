@@ -78,8 +78,11 @@ Moving data between memories—or across chips—requires physical interconnects
 Because DRAM and logic usually sit on separate dies, in-package wiring governs how much memory bandwidth can reach the compute die. Packaging technologies trade cost against wire pitch and density:
 
 - **Organic package traces** route copper through a laminate substrate at coarse pitch over centimeter distances—inexpensive, but limited in wire count per millimeter of die edge.
-- **Microbumps and silicon interposers** place dies millimeters apart side by side on a fine-pitch silicon wiring slab, joined by dense arrays of solder microbumps. This fine-pitch wiring is what enables **High-Bandwidth Memory (HBM)**—vertical stacks of DRAM dies wired across a silicon interposer to deliver thousands of parallel data pins to the logic die.
-- **Hybrid bonding** joins stacked dies directly copper-to-copper without solder bumps at micron pitch, pushing vertical wire density higher and energy per bit lower for 3D-stacked memory or logic.
+- **Silicon interposers** (and smaller embedded silicon bridges) carry fine-pitch horizontal wiring between dies placed millimeters apart side by side.
+- **Microbumps** are dense arrays of tiny solder joints that connect a die vertically to an interposer or to another stacked die.
+- **Hybrid bonding** joins stacked dies directly copper-to-copper without solder bumps at micron pitch, pushing vertical wire density much higher and energy per bit lower for 3D-stacked memory or logic.
+
+Stacking DRAM dies vertically with microbumps and through-silicon vias and wiring them across a silicon interposer to the logic die is what produces **High-Bandwidth Memory (HBM)**, delivering thousands of parallel data pins over a few millimeters.
 
 ## From DRAM to a multiplier
 
