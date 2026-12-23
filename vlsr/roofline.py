@@ -875,6 +875,10 @@ def _simulate_one_chip(model, chip, *, phase, batch, context, build, options, pr
     if bounded := result["results"].get("bounded_inputs"):
         from vlsr.lookup_bound import lines
         rep["assumptions"] = [*lines(bounded), *rep["assumptions"]]
+    if local.exists() and "activations" not in (precision or {}):
+        from workloads.hf import load_config
+        if load_config(model_ref).weight_dtype is None and (rep["hooks"].get("precision") or {}).get("activations") == "bf16":
+            rep["assumptions"].insert(0, "The model's config states no number format (torch_dtype): BF16 is assumed.")
     if process:
         # Process provenance of a scaled node (consumers ignore unknown hooks keys): what each value rests on.
         from vlsr.node_scaling import provenance_lines

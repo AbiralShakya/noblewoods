@@ -69,3 +69,21 @@ def test_a_chip_file_can_name_its_package_wiring(technology):
 
     chip = compile_chip({"chip": "t", "base": "design:interposer_25d", "package": {"kind": "interposer_25d", "technology": technology}})
     assert any(link.kind == "interposer_25d" for link in hardware_spec(chip, MODEL, 1, 256).links.values())
+
+
+def test_a_config_that_states_no_format_is_priced_in_bf16_and_says_it_was_assumed(tmp_path):
+    import json
+    from pathlib import Path
+    from vlsr.roofline import roofline_report
+    root = Path(__file__).resolve().parents[1]
+    config = json.loads((root / "data/models/smollm2_135m/config.json").read_text())
+    stated = {**config, "torch_dtype": "bfloat16"}
+    bare = {k: v for k, v in config.items() if k not in ("torch_dtype", "dtype")}
+    speed = {}
+    for name, data in (("stated", stated), ("bare", bare)):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "config.json").write_text(json.dumps(data))
+        speed[name] = roofline_report(str(tmp_path / name / "config.json"), "nvidia_a100_sxm4_80gb", batch=1, context=512)
+    assert speed["bare"]["summary"]["tokens_per_s"] == speed["stated"]["summary"]["tokens_per_s"]
+    said = lambda r: any("states no number format" in line for line in r["assumptions"])
+    assert said(speed["bare"]) and not said(speed["stated"])

@@ -87,6 +87,7 @@ from __future__ import annotations
 import math
 import struct
 import warnings
+import dataclasses
 from dataclasses import dataclass, field, replace
 from typing import Any, Dict, Iterable, List, Literal, Mapping, Optional, Sequence, Tuple
 
@@ -2954,6 +2955,10 @@ def build_workload(cfg: ModelConfig, scenario: Scenario, options: Optional[Build
     (:class:`BuildOptions`, every default cited); ``pp_stage`` overrides ``options.pp_stage``.
     """
     opt = options or BuildOptions()
+    undeclared = cfg.weight_dtype is None              # a config without torch_dtype: 16-bit brain floats, as released checkpoints are, and the report's precision says so
+    if undeclared:
+        cfg = dataclasses.replace(cfg, weight_dtype="bf16")
+    dtype_source = "assumed: the config declares no torch_dtype" if undeclared else "config torch_dtype"
     from workloads.sampling import validate_sampling
     validate_sampling(opt, scenario.parallelism.tp)
     if pp_stage is None:
@@ -3061,13 +3066,9 @@ def build_workload(cfg: ModelConfig, scenario: Scenario, options: Optional[Build
                        "checkpoint formats (config torch_dtype + quantization config, per tensor)")
     if opt.vector_weight_fmt is not None:
         resolved["vector_weights"] = opt.vector_weight_fmt, "vector parameter storage policy"
-    act = pick("activations", prec.activations, cfg.weight_dtype, "config torch_dtype")
-    if act is None:
-        raise ValueError(f"{cfg.name}: config declares no torch_dtype; set Scenario.precision.activations and "
-                         "Scenario.precision.compute")
+    act = pick("activations", prec.activations, cfg.weight_dtype, dtype_source)
     kv_fmt = pick("kv_cache", prec.kv_cache, act, "activation format (reference cache dtype)")
-    compute = pick("compute", prec.compute, cfg.weight_dtype or act, "config torch_dtype (quantized components: "
-                                                                     "quantization config compute dtype)")
+    compute = pick("compute", prec.compute, cfg.weight_dtype or act, dtype_source if undeclared else "config torch_dtype (quantized components: quantization config compute dtype)")
     from workloads.open_mixer import OpenMixerSpec
     recurrent = (LinearAttentionSpec, Mamba2Spec, OpenMixerSpec)
     declared = sorted({l.mixer.state_fmt for l in cfg.layers if isinstance(l.mixer, recurrent)})
