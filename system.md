@@ -391,14 +391,24 @@ The tests above support the way in which work is counted and timed. They cannot 
 | Copper transceivers | Published parts, held out | 29% median error |
 | Optical links | Three published engines | Explains only 20–28% of their energy |
 | Network delay | 96 published GB200 timings | 139% median error, because we used the delay of an A100. With the delay taken from two of them, 4% on the other 94 |
-| Array cycles | SCALE-Sim, 36 cases | Equal, but see the correction in Part 1 |
+| Array cycles | SCALE-Sim, 36 cases | Equal, and both missed that the weights could not be loaded in time ([Part 1](../chip)) |
 | HBM2 long reads | Ramulator and DRAMsim3 | Within 1% of the pin rate |
 | HBM2 random reads of up to 128 B | The same | Half of what both give |
-| HBM4 | A published simulation | We give about 90% of the pins, and it gives about 60% |
+| HBM4 | A published simulation | We now use Ramulator, which gives 68% of the pins; the publication gives about 60% |
 | HBM4 energy and standby power | Nothing yet | Scaled from estimates for HBM3 |
 | Switch power, whole racks | Nothing yet | Scaled from another switch |
 
-How much does each error matter? The effect on a result is the error of a part multiplied by its share. For one user the SRAM used about $1$ of $260$ mJ, so even an error of $83\%$ changes little. The HBM devices used a third and their standby power another quarter, and neither has been checked. This makes HBM4 the most valuable measurement that is still missing.
+How much does each error matter? The effect on a result is the error of a part multiplied by its share. For one user the SRAM used about $1$ of $510$ mJ, so even an error of $83\%$ changes little. Reading the HBM used $15\%$ and its standby power another $37\%$, and neither has been checked. This makes HBM4 the most valuable measurement that is still missing.
+
+### Which differences can be trusted?
+
+A simulator is mostly used to compare designs, and there errors partly cancel. If the HBM is $30\%$ slower than we think, it is so for both chips. To see how much remains, we changed the speed of every boundary at random within its known error and evaluated two designs with the same changes, $4{,}000$ times.
+
+For $16$ users, a design's own speed is known only within a factor of about $1.2$. Two designs that differ in one block can be told apart when their speeds differ by about $15\%$. If several blocks differ, it takes up to $23\%$, and for one user up to $30\%$. A smaller gap is a tie.
+
+By this rule, the most useful advice in this book is only just meaningful. Arrays of $128$ rows are $15\%$ faster than arrays of $64$ rows for $16$ users, and $5\%$ faster for one user, which is a tie. We trust the result more than the number suggests, because the condition $R \geq 128$ follows from counting bytes and cycles.
+
+There is one check on real chips. We ranked Google's TPU v6e and v4 on eight forward passes, without using any timing of a TPU. The order was right all eight times. The ratio was always too small, by a factor of about $1.6$. Two chips that differ everywhere do not share their errors, so $15\%$ is not enough for them.
 
 ## What we cannot answer yet
 

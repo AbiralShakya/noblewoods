@@ -155,7 +155,7 @@ time-bound by: compute:mxu (27.870 ms of the step's operations are bound there, 
 step 45.818 ms, 2717.63 mJ
 ```
 
-The step takes $45.8$ ms, between the prediction and the original. The chip is $15\%$ faster and uses $7\%$ less energy per token, with the same number of multipliers. Most of the energy is saved simply because the step is shorter.
+The step takes $45.8$ ms, between the prediction and the original. (Both numbers come from the same rules, so their agreement tests our understanding and not the simulator. Part 3 has the tests against hardware.) The chip is $15\%$ faster and uses $7\%$ less energy per token, with the same number of multipliers. Most of the energy is saved simply because the step is shorter.
 
 The figure compares this with two other changes.
 
