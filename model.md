@@ -45,60 +45,64 @@ toc:
   - name: Open questions
 ---
 
-In [Part 1](../chip) we derived the chip ceilings $\pi$ and $\beta$. We now derive the third number of the roofline, the model's operational intensity $I$. No circuit background is needed here. For a review of transformer tensor shapes, see [Part 4 of How to Scale Your Model](https://jax-ml.github.io/scaling-book/transformers/)<d-cite key="scalingbook"></d-cite>.
+In [Part 1](../chip) we derived the chip ceilings $\pi$ and $\beta$. We now derive the third number of the roofline, the model's arithmetic intensity $I$. No circuit background is needed here. For a review of transformer tensor shapes, see [Part 4 of How to Scale Your Model](https://jax-ml.github.io/scaling-book/transformers/)<d-cite key="scalingbook"></d-cite>.
 
 ## Shared and private bytes
 
+Inference splits into two phases with opposite arithmetic intensities. During **prefill**, the model processes all tokens of a user's prompt in parallel, so every weight matrix multiplies a large batch of tokens at once. During **decode**, the model generates one new token per user per step, reusing the keys and values computed for earlier tokens rather than recomputing them from scratch.
+
 Return to the toy chip ($\beta = 4\text{ B/cycle}$, $\pi = 8\text{ MAC/cycle}$). For a $4 \times 4$ weight matrix, adding users amortized memory traffic because all $B$ users multiplied against the same $16$ weights.
 
-Now give the toy chip an attention layer. For each past token in a user's conversation, the model stores a key $\mathbf{k}$ and a value $\mathbf{v}$, each $4$ bytes long. To generate the next token, the user's query $\mathbf{q}$ dots against each past key ($4$ MACs) and accumulates the weighted value ($4$ MACs), giving $8$ MACs for $8$ bytes, or $I = 1\text{ MAC/byte}$. When a second user joins the batch, that user has a different conversation history with different keys and values. Two users read $16$ bytes per history token and perform $16$ MACs, leaving intensity unchanged at $I = 1$.
+Now give the toy chip an attention layer during decode. For each past token in a user's conversation, the model stores a key $\mathbf{k}$ and a value $\mathbf{v}$ in that user's **KV cache**, each $4$ bytes long. To generate the next token, the user's query $\mathbf{q}$ dots against each past key ($4$ MACs) and accumulates the weighted value ($4$ MACs), giving $8$ MACs for $8$ bytes, or $I = 1\text{ MAC/byte}$. When a second user joins the batch, that user has a different conversation history with different cached keys and values. Two users read $16$ bytes per history token and perform $16$ MACs, leaving intensity unchanged at $I = 1$.
 
 <figure class="fig" data-fig="shared-private">
   <div class="fig-stage"></div>
   <figcaption>Weights are shared across users, whereas KV histories are private to each user. Raising $B$ moves weights rightward on the roofline while KV history stays pinned until multiple query heads share one key ($G > 1$).</figcaption>
 </figure>
 
-Every byte read during decoding belongs to either **shared bytes** $W$ (weights read once for the whole batch) or **private bytes** $C$ (per-user KV cache or recurrent state that grows linearly with $B$). If one user requires $F$ operations, the intensity of $B$ users is
+Every byte read during decoding belongs to either **shared bytes** $W$ (weights read once for the whole batch) or **private bytes** $C$ (each user's per-conversation history—a growing KV cache in attention, or a fixed-size recurrent state in state-space layers—so total private traffic grows linearly with $B$). If one user requires $F$ operations, the intensity of $B$ users is
 
 $$I(B) = \frac{B F}{W + B C} \;\longrightarrow\; \frac{F}{C} \quad \text{as } B \to \infty.$$
 
-Large batches amortize dense weights away. What remains in the large-batch limit is the private ratio $F / C$, which depends only on the sequence mixer.
+Large batches amortize dense weights away. What remains in the large-batch limit is the private ratio $F / C$, which depends only on the **sequence mixer** (the layer that combines information across token positions).
 
 ## Attention
 
+Because private KV history cannot be amortized across users, attention architectures try either to reuse each cached byte across more queries, to compress each token's cache entry, or to skip reading most past tokens altogether.
+
 ### Grouped-query attention
 
-Private keys cannot be shared between users, but they can be shared among query heads of the same user. In **grouped-query attention (GQA)**, $h$ query heads share $k$ key-value heads of dimension $d$, so each key-value pair serves $G = h/k$ queries. In BF16 ($2$ bytes per element, $2$ FLOPs per MAC), every token of context requires
+Private keys cannot be shared between users, but they can be shared among query heads of the same user. Standard **multi-head attention (MHA)** gives each of its $h$ query heads a separate key-value head ($k = h$). At the opposite extreme, **multi-query attention (MQA)** shares a single key-value head across all $h$ queries ($k = 1$). **Grouped-query attention (GQA)** sits between the two: $h$ query heads share $k$ key-value heads of dimension $d$, so each key-value pair serves $G = h/k$ queries. In BF16 ($2$ bytes per element, $2$ FLOPs per MAC), every token of context requires reading $2$ tensors (key and value) and executing $2$ dot-product/accumulation passes,
 
 $$
 \begin{aligned}
-\text{bytes} &= 2 \cdot 2 k d = 4 k d, \\
-\text{FLOP} &= 2 \cdot 2 h d = 4 h d, \\
+Q_{\text{GQA}} &= 2 \cdot 2 k d = 4 k d\ \text{bytes}, \\
+F_{\text{GQA}} &= 2 \cdot 2 h d = 4 h d\ \text{FLOP}, \\
 I_{\text{GQA}} &= \frac{4 h d}{4 k d} = \frac{h}{k} = G\ \text{FLOP/byte}.
 \end{aligned}
 $$
 
-Head dimension $d$ cancels out. Standard multi-head attention ($G = 1$) sits at $1\text{ FLOP/byte}$, over $150\times$ below an A100's ridge point of $153\text{ FLOP/byte}$. Even $8$-to-$1$ grouping ($G = 8$) leaves a GPU memory-bound during long-context decoding.
+Head dimension $d$ cancels out. Standard MHA ($G = 1$) sits at $1\text{ FLOP/byte}$, over $150\times$ below an A100's ridge point of $153\text{ FLOP/byte}$. Even $8$-to-$1$ grouping ($G = 8$) leaves a GPU memory-bound during long-context decoding, while pushing all the way to MQA sacrifices key-value head diversity.
 
 ### Multi-head latent attention
 
-**Multi-head latent attention (MLA)**, introduced in DeepSeek-V2, raises intensity without reducing the number of distinct attention heads. Instead of caching per-head keys and values for each past token, MLA caches a single compressed **latent vector** $\mathbf{c}_t \in \mathbb{R}^r$ alongside a small decoupled positional key of length $r_p$. Each head $j$ reconstructs its key via a projection matrix $W_{UK}^{(j)}$. Computing $\mathbf{k}_t^{(j)} = W_{UK}^{(j)} \mathbf{c}_t$ explicitly for every past token would multiply a large matrix at every context position.
+**Multi-head latent attention (MLA)**, introduced in DeepSeek-V2, raises intensity without reducing the number of distinct attention heads. Instead of caching separate per-head keys and values for each past token, MLA applies **low-rank KV compression**: it projects each token's hidden state into a single shared compressed **latent vector** $\mathbf{c}_t \in \mathbb{R}^r$, cached alongside a small decoupled positional key of length $r_p$ (kept separate because rotary position embeddings do not commute with the linear compression). Each head $j$ can reconstruct its own key via an up-projection matrix $W_{UK}^{(j)}$, and its own value via $W_{UV}^{(j)}$. Computing $\mathbf{k}_t^{(j)} = W_{UK}^{(j)} \mathbf{c}_t$ explicitly for every past token would multiply a large matrix at every context position.
 
-By matrix associativity, we can change the multiplication order inside the attention logit between query $\mathbf{q}^{(j)}$ and past token $t$,
+By matrix associativity, we can change the multiplication order inside the attention logit between query $\mathbf{q}^{(j)}$ and past token $t$, a trick known as **matrix absorption**:
 
 $$\bigl(\mathbf{q}^{(j)}\bigr)^\top \bigl(W_{UK}^{(j)} \mathbf{c}_t\bigr) = \underbrace{\bigl(\mathbf{q}^{(j)\top} W_{UK}^{(j)}\bigr)}_{\text{absorbed once per query}}\,\mathbf{c}_t.$$
 
-Absorbing $W_{UK}^{(j)}$ into the query once per decoding step (and symmetrically absorbing $W_{UV}^{(j)}$ into the output projection after attention) lets every head dot directly against the cached latent $\mathbf{c}_t$. Each token of context now reads only the shared latent and positional vector, while all $h$ heads compute against width $r$,
+Absorbing $W_{UK}^{(j)}$ into the query once per decoding step (independent of context length $S$) and symmetrically absorbing $W_{UV}^{(j)}$ into the output projection after attention lets every head dot directly against the cached latent $\mathbf{c}_t$. Each token of context now reads only the shared latent and positional vector, while all $h$ heads score against width $r + r_p$ and accumulate weighted latents of width $r$,
 
 $$
 \begin{aligned}
-\text{bytes} &= 2(r + r_p), \\
-\text{FLOP} &= 2 h (r + r_p) + 2 h r = 2 h (2 r + r_p), \\
+Q_{\text{MLA}} &= 2(r + r_p)\ \text{bytes}, \\
+F_{\text{MLA}} &= 2 h (r + r_p) + 2 h r = 2 h (2 r + r_p)\ \text{FLOP}, \\
 I_{\text{MLA}} &= h\,\frac{2 r + r_p}{r + r_p}.
 \end{aligned}
 $$
 
-Compare a GQA layer with $h = 8, k = 2, d = 256$ (bytes $Q_{\text{GQA}} = 2{,}048\text{ B}$, compute $F_{\text{GQA}} = 8{,}192\text{ FLOP}$, $I_{\text{GQA}} = 4$) against an MLA layer with $h = 16, r = 512, r_p = 64$. MLA reads $Q_{\text{MLA}} = 1{,}152\text{ B}$ and performs $F_{\text{MLA}} = 34{,}816\text{ FLOP}$, giving $I_{\text{MLA}} = 30.2\text{ FLOP/B}$. MLA reads $0.56\times$ as many bytes at the price of $4.25\times$ as many FLOPs.
+Compare a GQA layer with $h = 8, k = 2, d = 256$ ($Q_{\text{GQA}} = 2{,}048\text{ B}$, $F_{\text{GQA}} = 8{,}192\text{ FLOP}$, $I_{\text{GQA}} = 4$) against an MLA layer with $h = 16, r = 512, r_p = 64$. MLA reads $Q_{\text{MLA}} = 1{,}152\text{ B}$ and performs $F_{\text{MLA}} = 34{,}816\text{ FLOP}$, giving $I_{\text{MLA}} = 30.2\text{ FLOP/B}$. MLA reads $0.56\times$ as many bytes at the price of $4.25\times$ as many FLOPs.
 
 ### The MLA hardware crossover
 
@@ -106,7 +110,7 @@ Whether trading extra arithmetic for fewer bytes speeds up a chip depends on the
 
 $$t = \max\!\left(\frac{F}{\pi},\;\frac{Q}{\beta}\right) = \frac{1}{\beta}\,\max\!\left(\frac{F}{\pi/\beta},\; Q\right).$$
 
-The comparison between GQA and MLA depends only on the chip balance $\pi/\beta$. When $\pi/\beta$ is large, both layers are memory-bound and MLA wins by $Q_{\text{GQA}} / Q_{\text{MLA}} = 1.78\times$. When $\pi/\beta$ is small, both layers are compute-bound and GQA wins by $F_{\text{MLA}} / F_{\text{GQA}} = 4.25\times$. At the crossover chip, GQA is still memory-bound while MLA hits its compute ceiling,
+The comparison between GQA and MLA depends only on the chip balance $\pi/\beta$. When $\pi/\beta$ is large, both layers are memory-bound and MLA wins by $Q_{\text{GQA}} / Q_{\text{MLA}} = 1.78\times$. When $\pi/\beta$ is small, both layers are compute-bound and GQA wins by $F_{\text{MLA}} / F_{\text{GQA}} = 4.25\times$. At the crossover chip (between $I_{\text{GQA}} = 4$ and $I_{\text{MLA}} = 30.2$), GQA is memory-bound while MLA is compute-bound,
 
 $$\frac{F_{\text{MLA}}}{\pi} = \frac{Q_{\text{GQA}}}{\beta} \implies \boxed{\left(\frac{\pi}{\beta}\right)^\star = \frac{F_{\text{MLA}}}{Q_{\text{GQA}}} = \frac{34{,}816}{2{,}048} = 17\ \text{FLOP/byte}}.$$
 
@@ -129,17 +133,17 @@ A smaller latent shifts the crossover leftward, making MLA win on more memory-ri
 
 ### Sparse attention
 
-A third approach avoids reading most of the past keys. **DeepSeek Sparse Attention (DSA)** scores every past token against a $128$-element index key ($256\text{ B}$ in BF16) and fetches the full $1{,}152\text{ B}$ latent only for the top $2{,}048$ tokens. For $S > 2{,}048$, per-token history traffic is
+Rather than compressing every past token into a smaller latent, **sparse attention** skips reading most past tokens altogether. In **DeepSeek Sparse Attention (DSA)**, a lightweight **indexer** first scores every past token against a compact $128$-element index key ($256\text{ B}$ in BF16), and the attention layer then fetches the full $1{,}152\text{ B}$ MLA latent only for the **top-$k$** highest-scoring tokens ($k = 2{,}048$). For $S > 2{,}048$, per-token history traffic is
 
 $$\underbrace{256\,S}_{\text{index scan}} + \underbrace{1{,}152 \times 2{,}048}_{\text{selected latents}}\ \text{bytes}.$$
 
-Traffic remains linear in $S$ with an $8\times$ smaller slope than GQA. By $S = 131{,}072$, the index scan accounts for $93\%$ of the layer's memory traffic.
+Traffic remains linear in $S$, with an $8\times$ smaller slope than GQA. By $S = 131{,}072$, the index scan accounts for $93\%$ of the layer's memory traffic.
 
 ## Recurrent layers
 
-Attention scans a history that grows with context length $S$. A **recurrent** mixer replaces the history table with a fixed-size matrix state $M$ updated at every token.
+Even sparse attention must scan a history that grows linearly with context length $S$. **Recurrent** and **state-space model (SSM)** mixers—such as **Mamba-2**, **RWKV**, and **Gated DeltaNet**—eliminate $S$-dependence by replacing the growing KV cache with a fixed-size matrix state $M$ updated in place at every token.
 
-In **Gated DeltaNet** (used in $30$ of Qwen4-35B-A3B's $40$ layers), each head maintains a $d \times d$ FP32 state matrix ($128 \times 128$). Given decay $\alpha$, learning rate $\eta$, key $\mathbf{k}$, value $\mathbf{v}$, and query $\mathbf{q}$, the head retrieves what is stored under $\mathbf{k}$, applies a rank-1 residual update, and reads the new output,
+In **Gated DeltaNet** (used in $30$ of Qwen4-35B-A3B's $40$ layers), each head maintains a $d \times d$ FP32 state matrix ($128 \times 128$, at $4$ bytes per element). Given decay $\alpha$, learning rate $\eta$, key $\mathbf{k}$, value $\mathbf{v}$, and query $\mathbf{q}$, the head retrieves what is currently stored under $\mathbf{k}$ ($\alpha M^\top \mathbf{k}$), writes back a rank-1 residual correction toward $\mathbf{v}$, and reads the new output,
 
 $$
 \begin{aligned}
@@ -148,7 +152,7 @@ M &\leftarrow \alpha M + \eta\,\mathbf{k}\bigl(\mathbf{v} - \alpha M^\top \mathb
 \end{aligned}
 $$
 
-Context length $S$ does not appear in either equation, so token $100{,}000$ costs the same as token $100$. Per head, computing $M^\top \mathbf{k}$ takes $2d^2$ FLOPs, scaling $\alpha M$ takes $d^2$, adding the rank-1 update takes $2d^2$, and computing $M^\top \mathbf{q}$ takes $2d^2$, totaling $7d^2$ FLOPs ($7.4 d^2$ including gates, norms, and short convolution). The FP32 state must be read and written back, moving $2 \times 4 d^2 = 8 d^2$ bytes. Across $11$ heads ($1.44\text{ MB}$ of state plus a convolution buffer gives $1.51\text{ MB}$, and $1.34\text{ MFLOP}$), operational intensity is
+Context length $S$ does not appear in either equation, so token $100{,}000$ costs the same as token $100$. Per head, computing $M^\top \mathbf{k}$ takes $2d^2$ FLOPs, scaling $\alpha M$ takes $d^2$, adding the rank-1 update takes $2d^2$, and computing $M^\top \mathbf{q}$ takes $2d^2$, totaling $7d^2$ FLOPs ($7.4 d^2$ including gates, norms, and a short sliding-window convolution). Unlike a read-only KV cache, the FP32 state must be both read and written back, moving $2 \times 4 d^2 = 8 d^2$ bytes. Across $11$ heads ($1.44\text{ MB}$ of state plus a small convolution buffer gives $1.51\text{ MB}$, and $1.34\text{ MFLOP}$), arithmetic intensity is
 
 $$I_{\text{GDN}} = \frac{1.34\ \text{MFLOP}}{1.51\ \text{MB}} \approx 0.9\ \text{FLOP/byte}.$$
 
@@ -159,17 +163,21 @@ That intensity is lower than ungrouped multi-head attention. Gated DeltaNet wins
   <figcaption>Four equal-parameter token mixers (Qwen3.5-2B scale, BF16) placed on the HBM roofline. Vary $S$ and $B$, and compare the <strong>Vector units</strong> column against Arrays and HBM.</figcaption>
 </figure>
 
-The table below the roofline on VLSR-45 reveals something a single-axis roofline hides. At $B = 16$ and $S = 4{,}096$, all four mixers lie to the right of the HBM ridge point, so a two-number roofline labels them all matrix-array bound. Yet Gated DeltaNet's $1.34\text{ MFLOP}$ of state updates do not run on systolic arrays. They execute on the vector units, taking $3.94\ \mu\text{s}$ compared with $5.32\ \mu\text{s}$ on the arrays, whereas GQA needs only $0.73\ \mu\text{s}$ of vector work. Two layers at the same coordinate on a standard roofline can stress completely different circuits.
+The table below the roofline on VLSR-45 reveals something a single-axis roofline hides. At $B = 16$ and $S = 4{,}096$, all four mixers lie to the right of the HBM ridge point, so a two-number roofline labels them all matrix-array bound. Yet Gated DeltaNet's $1.34\text{ MFLOP}$ of state updates cannot run on the low-precision systolic arrays, because they are FP32 matrix-vector and elementwise updates on per-user states rather than batched matrix-matrix products. They execute on the vector units, taking $3.94\ \mu\text{s}$ compared with $5.32\ \mu\text{s}$ on the arrays, whereas GQA needs only $0.73\ \mu\text{s}$ of vector work. Two layers at the same coordinate on a standard roofline can stress completely different circuits.
 
 ## Sparse weights, loops, and number formats
 
+Having examined the private history term $C$, we now turn to the shared weight term $W$.
+
 ### Mixture of Experts
 
-We now examine the shared weight term $W$. Dense projections amortize as $W / B$. In **Qwen4-35B-A3B**, each of $40$ layers holds $E = 256$ experts and routes every token to $k = 8$ of them ($35\text{ B}$ total parameters, $3.8\text{ B}$ active per token). When $B$ users decode together, different users select different experts. Under uniform independent routing, one user skips a given expert with probability $1 - k/E = 31/32$, so all $B$ users skip it with probability $(31/32)^B$. By linearity of expectation, the expected number of distinct experts fetched from HBM per layer is
+In a dense transformer, every token multiplies against the same feed-forward (MLP) weights, so shared weight traffic amortizes cleanly as $W / B$. A **Mixture of Experts (MoE)** layer replaces that single MLP with $E$ smaller **routed experts** (often alongside dense attention projections and a small **shared expert** that runs on every token). A lightweight router sends each token to only $k$ of the $E$ experts, separating **total parameters** (which set memory capacity) from **active parameters** (which set compute per token).
+
+In **Qwen4-35B-A3B**, each of $40$ layers holds $E = 256$ experts and routes every token to $k = 8$ of them ($35\text{ B}$ total parameters, $3.8\text{ B}$ active per token). When $B$ users decode together, different users select different experts. Under uniform independent routing, one user skips a given expert with probability $1 - k/E = 31/32$, so all $B$ users skip it with probability $(31/32)^B$. By linearity of expectation, the expected number of distinct experts fetched from HBM per layer is
 
 $$D(B) = E\!\left(1 - \left(1 - \frac{k}{E}\right)^B\right) = 256\!\left(1 - \left(\tfrac{31}{32}\right)^B\right).$$
 
-At $B = 1$, $D(1) = 8$. At $B = 16$, the batch makes $128$ selections across $D(16) = 102.2$ distinct experts, so each fetched expert serves only $1.25$ tokens instead of $16$. Expert weights do not amortize like dense weights until $B \gg E/k$. Summing Qwen4-35B-A3B's INT8 dense weights ($2.32\text{ GB}$), its $40$ expert layers ($3.146\text{ MB}$ per expert), and each user's private state and KV cache ($126 + 42 = 168\text{ MB}$ at $S = 4{,}096$) predicts total HBM traffic per step,
+At $B = 1$, $D(1) = 8$. At $B = 16$, the batch makes $128$ selections across $D(16) = 102.2$ distinct experts, so each fetched expert serves only $1.25$ tokens instead of $16$. Expert weights therefore behave like partially private bytes and do not amortize like dense weights until $B \gg E/k$ ($B \gg 32$ here). Summing Qwen4-35B-A3B's INT8 dense weights ($2.32\text{ GB}$), its $40$ expert layers ($3.146\text{ MB}$ per expert), and each user's private state and KV cache ($126 + 42 = 168\text{ MB}$ at $S = 4{,}096$) predicts total HBM traffic per step,
 
 $$Q(B) = \underbrace{2.32\ \text{GB}}_{\text{dense}} + \underbrace{40 \times 3.146\ \text{MB} \cdot D(B)}_{\text{routed experts}} + \underbrace{0.168\ \text{GB} \cdot B}_{\text{private state + KV}}.$$
 
@@ -182,21 +190,23 @@ Comparing this formula against a full operation-by-operation simulation trace at
 
 ### Looped layers
 
-A **looped** transformer such as Inkling-2-Mini applies the same layer block multiple times per token. Looping increases arithmetic intensity only when the repeated block fits inside on-die SRAM. If the weights exceed on-die capacity, the second pass re-reads them from HBM, doubling both FLOPs and bytes and leaving intensity unchanged. Looping saves memory capacity, while on-die residency saves bandwidth.
+MoE increases total parameter count while keeping compute per token small; **looped layers** take the opposite trade. A **looped** transformer such as Inkling-2-Mini applies the same layer block multiple times per token. Looping increases arithmetic intensity only when the repeated block fits inside on-die SRAM. If the weights exceed on-die capacity, the second pass re-reads them from HBM, doubling both FLOPs and bytes and leaving intensity unchanged. Looping saves memory capacity, while on-die residency saves bandwidth.
 
 ### Number-format recipes
 
-Calling a model "4-bit" omits where format conversion actually happens. A quantized layer specifies five separate formats: the stored weights, the inter-layer activations, the conversion step before a matrix multiply, the multiplier datapath, and the accumulator.
+A more direct way to shrink $W$ is **quantization**: storing weights (and sometimes activations) in fewer bits than BF16, such as **FP8** or **INT8** ($1$ byte) or 4-bit formats ($0.5$ bytes). Because a 4-bit number represents only $16$ distinct values, practical 4-bit formats pair small groups of elements with a shared scale factor (**group quantization** or **block scaling**)—for example, **INT4-AWQ** (integer groups with per-group scales), **MXFP4** (OCP microscaling FP4, sharing an 8-bit exponent scale across every $32$ elements), and **NVFP4** (NVIDIA's FP4 format, sharing an FP8 scale across every $16$ elements).
 
-Quantizing only the stored weights to NVFP4 on a B200 while leaving activations and matrix products in BF16 inserts $217$ standalone widening kernels that consume $40\%$ of the step, making NVFP4 slower than BF16 ($3{,}716$ vs $4{,}290\text{ tok/s}$). Production serving stacks avoid this with fused recipes (such as NVFP4, MXFP4, or INT4-AWQ) that either widen in registers or compute natively in the narrow format. On VLSR-45, widening INT4 weights on the vector units lowers throughput by $84\%$, whereas widening the same bits with hardwired bit shifts into INT8 multipliers takes zero cycles. Native FP4 multipliers carry their own hardware cost: in our 45 nm NanGate layouts, NVFP4's per-block-of-16 scaling logic consumes $0.27\text{ pJ/MAC}$ out of $0.58\text{ pJ/MAC}$ total and leaves no timing margin at a $3.14\text{ ns}$ clock period without extra pipelining.
+Calling a model "4-bit" omits where format conversion actually happens. A quantized layer specifies the format at each stage: stored weights, inter-layer activations, the conversion step before a matrix multiply, the multiplier datapath, and the accumulator.
+
+Quantizing only the stored weights to NVFP4 on a B200 while leaving activations and matrix products in BF16 inserts $217$ standalone widening kernels—unpacking 4-bit weights into BF16 in memory before each matrix multiply—that consume $40\%$ of the step, making NVFP4 slower than BF16 ($3{,}716$ vs $4{,}290\text{ tok/s}$). Production serving stacks avoid this with **fused recipes** (such as NVFP4, MXFP4, or INT4-AWQ) that either widen in registers on the fly or compute natively in the narrow format. On VLSR-45, widening INT4 weights on the vector units lowers throughput by $84\%$, whereas widening the same bits with hardwired bit shifts into INT8 multipliers takes zero cycles. Native FP4 multipliers carry their own hardware cost: in our 45 nm NanGate layouts, NVFP4's per-block-of-16 scaling logic consumes $0.27\text{ pJ/MAC}$ out of $0.58\text{ pJ/MAC}$ total and leaves no timing margin at a $3.14\text{ ns}$ clock period without extra pipelining.
 
 Finally, halving weight precision speeds up inference only when HBM or the on-die bus is the bottleneck. On an HBM-bound 45 nm configuration running Qwen4-35B-A3B, INT4 weights add $+20\%$ throughput. On the balanced VLSR-45 chip, which binds on the systolic arrays and local SRAM, INT4 weights add $0.0\%$ speed while cutting token energy by $7.4\%$.
 
 ## Training and Muon
 
-During training, all $T$ tokens in a microbatch pass through each $m \times n$ weight matrix together. Each weight is used $T$ times in the forward pass ($2mnT$ FLOPs) and $2T$ times in the backward pass ($4mnT$ FLOPs for activation and weight gradients), totaling $6mnT$ FLOPs. With $T$ in the thousands, matrix intensity sits well above every accelerator's ridge point.
+Decode is memory-dominated because each step advances one token per user. Training flips that balance: all $T$ tokens in a microbatch pass through each $m \times n$ weight matrix together. Each weight is used $T$ times in the forward pass ($2mnT$ FLOPs, saving intermediate **activations** for backprop) and $2T$ times in the backward pass ($4mnT$ FLOPs for activation and weight **gradients**), totaling $6mnT$ FLOPs. With $T$ in the thousands, matrix intensity sits well above every accelerator's ridge point.
 
-The optimizer step does not scale with $T$ at all. Elementwise optimizers like AdamW read and write $28$ bytes per parameter with almost no arithmetic. **Muon** instead orthogonalizes each $m \times n$ ($m \le n$) momentum matrix $X$ using $5$ Newton-Schulz iterations of matrix multiplications,
+The **optimizer step** that updates weights from those gradients does not scale with $T$ at all. Standard mixed-precision elementwise optimizers like **AdamW** maintain FP32 master weights plus first- and second-moment **optimizer states** alongside BF16 weights and gradients, reading and writing $28$ bytes per parameter with almost no arithmetic. **Muon** takes a different approach: instead of scaling each entry independently, it orthogonalizes each $m \times n$ ($m \le n$) momentum matrix $X$—equalizing its singular values so updates explore all directions evenly—using $5$ **Newton-Schulz iterations**, a polynomial matrix-multiply recurrence that approximates the matrix polar factor without an expensive SVD,
 
 $$
 \begin{aligned}
@@ -228,7 +238,7 @@ Measurements on an A100 running Llama-3.2-1B ($m = 2{,}048$, PyTorch 2.14 eager,
 | 4,096 | 241 | 276 |
 | 8,192 | 445 | 275 |
 
-Muon stays at $275\text{–}276\text{ ms}$ across a $4\times$ sweep of $T$, while forward-plus-backward overtakes it near $4{,}800$ tokens. The measured crossover arrives earlier than $T^\star = 7{,}680$ because the forward and backward passes also pay for thousands of non-GEMM kernels that we count in [Part 3](../system). Because Muon can also converge in fewer steps, optimizers should be compared in wall-clock time to a target loss rather than in step count.
+Muon stays at $275\text{–}276\text{ ms}$ across a $4\times$ sweep of $T$, while forward-plus-backward overtakes it near $4{,}800$ tokens. The measured crossover arrives earlier than $T^\star = 7{,}680$ because the forward and backward passes also pay for thousands of non-matrix-multiply (non-GEMM) kernels that we count in [Part 3](../system). Because Muon can also converge in fewer steps, optimizers should be compared in wall-clock time to a target loss rather than in step count.
 
 {% exercise %}
 In ZeRO-2 or FSDP data-parallel training across $G$ GPUs, each GPU runs forward and backward on $T$ local tokens, then updates only $1/G$ of the parameter matrices before all-gathering the updated weights. Ignoring communication, what is the per-GPU crossover token count $T^\star(G)$?
@@ -242,6 +252,6 @@ Across $G = 8$ GPUs with $m = 2{,}048$ and $n = 4m$, the crossover falls from $7
 
 ## Open questions
 
-Everything in this part prices hardware cost rather than model quality. A mixer that halves memory traffic still loses if it requires twice as many parameters or tokens to match validation loss. Our MoE formula also assumes uniform routing, which gives an upper bound on $D(B)$. Real routing skew reduces the number of distinct experts loaded on one chip while creating load imbalance across expert-parallel chips.
+Everything in this part prices hardware cost rather than model quality. A mixer that halves memory traffic still loses if it requires twice as many parameters or tokens to match validation loss. Our MoE formula also assumes uniform routing, which gives an upper bound on $D(B)$. Real routing skew reduces the number of distinct experts loaded on one chip while creating load imbalance across chips that each hold a subset of experts (expert parallelism).
 
 [Next, Part 3 (The System) &rarr;](../system)
