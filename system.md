@@ -397,7 +397,7 @@ The tests above support the way in which work is counted and timed. They cannot 
 | Optical links | Three published engines | Explains only 20–28% of their energy |
 | Network delay | 96 published GB200 timings | 139% median error, because we used the delay of an A100. With the delay taken from two of them, 4% on the other 94 |
 | Array cycles | SCALE-Sim, 36 cases | Equal. SCALE-Sim drains the array after every block, so it could not show the error in overlapped loading ([Part 1](../chip)) |
-| Array with its loader, SRAM and HBM feed | Our own circuit in Verilog, 786,432 sums | Simulator 3–7% fast, same ranking of 64 and 128 rows |
+| Array with its loader, SRAM and HBM feed | Our own circuit in Verilog, 786,432 sums | Simulator 2–8% fast, same ranking of 64 and 128 rows |
 | Attention on the array | The same circuit, 6.7 million sums | Simulator misses that a sum must return first: 1.3 to 2.3 times too fast without copies of the sums |
 | HBM2 long reads | Ramulator and DRAMsim3 | Within 1% of the pin rate |
 | HBM2 random reads of up to 128 B | The same | Half of what both give |
