@@ -1,18 +1,62 @@
-{"what": "How far past answers of VLSR for a published chip were from measurements by others or by us. Only comparisons with a page in this repository. Speeds are ours over measured, so 1.5 is half as fast again as the real machine.",
+{
+ "what": "How far past answers of VLSR for a published chip were from measurements by others or by us. Only comparisons with a page in this repository. Speeds are ours over measured, so 1.5 is half as fast again as the real machine.",
  "chips": {
   "nvidia_a100_sxm4_80gb": [
-   {"phase": "train_fwd", "found": "whole forward passes 2 to 9% too fast, 6 points, predicted first", "record": "docs/results/a100_muon_whole_steps.md"},
-   {"phase": "train_bwd", "found": "whole backward passes 3% too fast to 1% too slow, 6 points, predicted first", "record": "docs/results/a100_muon_whole_steps.md"},
-   {"phase": "decode", "found": "2.3% median and 3.0% worst error in time, 6 held-out points", "record": "docs/results/gpu_timing_power.md"},
-   {"phase": "prefill", "found": "10% too short in time, 2 points", "record": "docs/results/gpu_timing_power.md"}],
+   {
+    "phase": "train_fwd",
+    "found": "this preset prices a compiled step, and ordinary eager PyTorch takes two to three times as long: whole steps came out 49% too short at the median, 16 points; with examples/systems/calibrated/a100_train_eager.yaml and execution_style: eager, forward passes 2 to 8% too short, 6 points, predicted first",
+    "record": "docs/ERRORS.md"
+   },
+   {
+    "phase": "train_bwd",
+    "found": "this preset prices a compiled step, and ordinary eager PyTorch takes two to three times as long: whole steps came out 49% too short at the median, 16 points; with examples/systems/calibrated/a100_train_eager.yaml and execution_style: eager, backward passes 3% too short to 1% too long, 6 points, predicted first",
+    "record": "docs/ERRORS.md"
+   },
+   {
+    "phase": "decode",
+    "found": "with examples/chips/a100_vllm_graph.yaml, 2.5% median and 7.2% worst error in time, 6 held-out points; this preset has no measured kernel start-up and was not compared",
+    "record": "docs/ERRORS.md"
+   },
+   {
+    "phase": "prefill",
+    "found": "with examples/chips/a100_vllm_graph.yaml, 11% too short, 2 points; this preset was not compared",
+    "record": "docs/ERRORS.md"
+   }
+  ],
   "nvidia_h100_sxm": [
-   {"phase": "decode", "found": "1.74 times too fast against the best MLPerf Offline submission on Llama 3.1 8B, per accelerator, predicted first", "record": "docs/results/blind_ranking.md"}],
+   {
+    "phase": "decode",
+    "found": "1.74 times too fast against the best MLPerf Offline submission on Llama 3.1 8B, per accelerator, predicted first",
+    "record": "docs/results/blind_ranking.md"
+   }
+  ],
   "nvidia_b200": [
-   {"phase": "decode", "found": "1.46 times too fast against the best MLPerf Offline submission on Llama 3.1 8B, per accelerator, predicted first", "record": "docs/results/blind_ranking.md"}],
+   {
+    "phase": "decode",
+    "found": "1.46 times too fast against the best MLPerf Offline submission on Llama 3.1 8B, per accelerator, predicted first",
+    "record": "docs/results/blind_ranking.md"
+   }
+  ],
   "google_tpu_v4": [
-   {"phase": "prefill", "found": "26% mean error in time over 23 whole forward passes", "record": "docs/results/simulator_crosscheck.md"}],
+   {
+    "phase": "prefill",
+    "found": "26% mean error in time over 23 whole forward passes",
+    "record": "docs/results/simulator_crosscheck.md"
+   }
+  ],
   "google_tpu_v6e": [
-   {"phase": "prefill", "found": "13% mean error in time over 8 whole forward passes", "record": "docs/results/simulator_crosscheck.md"}],
+   {
+    "phase": "prefill",
+    "found": "13% mean error in time over 8 whole forward passes",
+    "record": "docs/results/simulator_crosscheck.md"
+   }
+  ],
   "cerebras_wse3": [
-   {"phase": "decode", "found": "about 200 times too fast for one user: the preset has no travel time across the wafer", "record": "docs/results/ideas_machine.md"}]
- }}
+   {
+    "phase": "decode",
+    "found": "about 200 times too fast for one user: the preset has no travel time across the wafer",
+    "record": "docs/results/ideas_machine.md"
+   }
+  ]
+ }
+}

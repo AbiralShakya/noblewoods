@@ -1,8 +1,8 @@
 {
- "note": "Error is predicted time / measured time - 1. Only comparisons whose points are in the named page. A chip or phase that is not here has not been measured. format: the number format of the matrix products that were measured; a step in another format gets no error from it.",
+ "note": "Error is predicted time / measured time - 1. Only comparisons whose points are in the named page. A chip or phase that is not here has not been measured. format: the number format of the matrix products that were measured; a step in another format gets no error from it. chip: the file the prediction used; the bare preset of the same GPU is another chip. build: options of the step that must be on.",
  "scores": [
   {
-   "chip": "nvidia_a100_sxm4_80gb",
+   "chip": "a100_train_eager",
    "phase": "train_fwd",
    "what": "whole forward passes: Qwen3-0.6B and Llama-3.2-1B, 2,048 to 8,192 tokens, eager PyTorch",
    "errors": [
@@ -15,10 +15,13 @@
    ],
    "blind": true,
    "record": "docs/results/a100_muon_whole_steps.md",
-   "format": "bf16"
+   "format": "bf16",
+   "build": {
+    "execution_style": "eager"
+   }
   },
   {
-   "chip": "nvidia_a100_sxm4_80gb",
+   "chip": "a100_train_eager",
    "phase": "train_bwd",
    "what": "whole backward passes: Qwen3-0.6B and Llama-3.2-1B, 2,048 to 8,192 tokens, eager PyTorch",
    "errors": [
@@ -31,18 +34,21 @@
    ],
    "blind": true,
    "record": "docs/results/a100_muon_whole_steps.md",
-   "format": "bf16"
+   "format": "bf16",
+   "build": {
+    "execution_style": "eager"
+   }
   },
   {
-   "chip": "nvidia_a100_sxm4_80gb",
+   "chip": "a100_vllm_graph",
    "phase": "prefill",
    "what": "prompts of 8,192 and 16,384 tokens",
    "errors": [
-    -0.1,
-    -0.1
+    -0.11,
+    -0.11
    ],
    "blind": false,
-   "record": "docs/results/gpu_timing_power.md",
+   "record": "docs/ERRORS.md",
    "format": "bf16"
   },
   {

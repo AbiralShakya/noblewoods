@@ -55,13 +55,29 @@ def test_the_page_shows_both_sides_and_no_folder(tmp_path):
 
 def test_the_error_comes_from_measurements_of_that_chip_and_phase_or_is_absent():
     from vlsr.ideas.view import measured
-    at = lambda chip, phase, chips=1, fmt="bf16": measured({"chip": chip, "phase": phase, "chips": chips, "summary": {"step_time_s": 1.0}},
-                                                          {"report": {"ops": [{"kind": "matmul", "compute_fmt": fmt}]}})
-    found = at("nvidia_a100_sxm4_80gb", "train_fwd")
+    from types import SimpleNamespace
+    eager = SimpleNamespace(meta={"build_options": {"execution_style": "eager"}})
+    at = lambda chip, phase, chips=1, fmt="bf16", step=eager: measured({"chip": chip, "phase": phase, "chips": chips, "summary": {"step_time_s": 1.0}},
+                                                                       {"report": {"ops": [{"kind": "matmul", "compute_fmt": fmt}]}}, step)
+    found = at("a100_train_eager", "train_fwd")
     assert len(found["errors"]) == 6 and found["blind"]
     low, high = found["step_time_s"]                                     # every past forward pass was predicted too fast, so the real step is longer
     assert 1.0 < low < high and low == pytest.approx(42.8 / 42.1, abs=2e-4) and high == pytest.approx(179.6 / 165.4, abs=2e-4)
     assert at("nw45_vlsr_realistic", "decode")["step_time_s"] is None      # one array in Verilog says nothing about a whole step
-    assert at("nvidia_a100_sxm4_80gb", "train_fwd", 4) == {} and at("nvidia_h100_sxm5", "train_fwd") == {} and at("nw45_vlsr_realistic", "train_bwd") == {}
+    # The error belongs to the file and the options it was found with: the bare preset prices a compiled step, a third of this one's time.
+    assert at("nvidia_a100_sxm4_80gb", "train_fwd") == {} and at("a100_train_eager", "train_fwd", step=None) == {}
+    assert at("a100_train_eager", "train_fwd", 4) == {} and at("nvidia_h100_sxm5", "train_fwd") == {} and at("nw45_vlsr_realistic", "train_bwd") == {}
     # Measured in BF16: says nothing about a step whose weights are INT8.
-    assert at("nvidia_a100_sxm4_80gb", "prefill")["errors"] and at("nvidia_a100_sxm4_80gb", "prefill", fmt="int8") == {}
+    assert at("a100_vllm_graph", "prefill")["errors"] and at("a100_vllm_graph", "prefill", fmt="int8") == {} and at("nvidia_a100_sxm4_80gb", "prefill") == {}
+
+
+def test_the_forward_pass_we_measured_comes_with_its_error():
+    """Qwen3-0.6B, 1 x 2,048 tokens: 42.8 ms measured. The calibrated file with eager kernels, and the bare preset without."""
+    root = __import__("pathlib").Path(__file__).resolve().parents[1]
+    same, point = Idea("nothing", step=lambda s: s), dict(phase="train_fwd", batch=1, context=2048)
+    eager = compare(same, "qwen3_0p6b", str(root / "examples/systems/calibrated/a100_train_eager.yaml"), build={"execution_style": "eager"}, **point)
+    from vlsr.ideas.view import trace
+    said = trace(eager)["before"]["measured"]
+    assert eager.before.report["summary"]["step_time_s"] == pytest.approx(42.8e-3, rel=0.03) and said["step_time_s"][0] <= 42.9e-3 <= said["step_time_s"][1]
+    bare = compare(same, "qwen3_0p6b", "nvidia_a100_sxm4_80gb", **point)
+    assert bare.before.report["summary"]["step_time_s"] < 0.4 * 42.8e-3 and trace(bare)["before"]["measured"] == {}

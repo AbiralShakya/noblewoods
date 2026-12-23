@@ -43,11 +43,13 @@ def _changed(before: Mapping[str, Any], after: Mapping[str, Any]) -> List[str]:
     return [n for n in dict.fromkeys([*b, *a]) if b.get(n) != a.get(n)]
 
 
-def measured(report: Mapping[str, Any], result: Mapping[str, Any]) -> Dict[str, Any]:
-    """Past predictions of this chip in this phase against measurements, and the time this step would take if it were wrong by as much. Empty where nobody measured, or measured another number format."""
+def measured(report: Mapping[str, Any], result: Mapping[str, Any], step: Any = None) -> Dict[str, Any]:
+    """Past predictions of this chip in this phase against measurements, and the time this step would take if it were wrong by as much. Empty where nobody measured, or measured another number format, chip file or way of running the step."""
+    built = (getattr(step, "meta", None) or {}).get("build_options") or {}
     formats = {part for op in (result.get("report") or {}).get("ops") or [] if op.get("kind") == "matmul" for part in str(op.get("compute_fmt")).split("/")}
     for score in json.loads(Path(__file__).with_name("measured.json").read_text(encoding="utf-8"))["scores"]:
-        if score["chip"] == _name(report["chip"]) and score["phase"] == report["phase"] and report.get("chips") in (None, 1) and score.get("format") in (None, *formats) and (not score.get("format") or len(formats) == 1):
+        if score["chip"] == _name(report["chip"]) and score["phase"] == report["phase"] and report.get("chips") in (None, 1) and score.get("format") in (None, *formats) and (not score.get("format") or len(formats) == 1) \
+                and all(built.get(k) == want for k, want in (score.get("build") or {}).items()):
             low, high = min(score["errors"]), max(score["errors"])
             time = report["summary"]["step_time_s"]
             return {**score, "least": low, "most": high, "step_time_s": None if score.get("part") else sorted((time / (1 + high), time / (1 + low)))}
@@ -61,7 +63,7 @@ def trace(found: Any) -> Dict[str, Any]:
     return {"idea": found.idea.name, "source": found.idea.source, "assumes": list(found.idea.assumes),
             "point": {"model": _name(r["model"]), "chip": _name(r["chip"]), **{k: r.get(k) for k in ("phase", "batch", "context", "chips")}},
             "chip_after": _name(found.after.report["chip"]),
-            "changed": _changed(before, after), "before": {**before, "measured": measured(r, found.before.result)}, "after": {**after, "measured": measured(found.after.report, found.after.result)}}
+            "changed": _changed(before, after), "before": {**before, "measured": measured(r, found.before.result, found.before.step)}, "after": {**after, "measured": measured(found.after.report, found.after.result, found.after.step)}}
 
 
 def page(found: Any) -> str:

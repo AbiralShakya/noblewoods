@@ -9,7 +9,7 @@ and a thermal solver, and says where each number comes from. It is a roofline wo
 
 | Question | Checked against | Result |
 |---|---|---|
-| Whole training passes on an A100 | our runs, predicted first | 8% too fast to 1% too slow ([page](docs/results/a100_muon_whole_steps.md)) |
+| Whole training passes on an A100 | our eager PyTorch runs, predicted first | 8% too fast to 1% too slow with the calibrated file `a100_train_eager` and `execution_style: eager` ([page](docs/results/a100_muon_whole_steps.md)); the plain preset, which prices a compiled step, gives **a third to a half of the time measured** |
 | Which way of splitting attention over 32 to 128 H100s is faster | a published benchmark, predicted first | right in 105 of 105 pairs more than 30% apart, 58 of 82 closer ones; speeds 13% off at the median ([page](docs/results/ideas_parallel.md)) |
 | Matrix products on our 45 nm array | our RTL, no silicon | 2 to 8% too fast ([page](docs/results/array_rtl.md)) |
 | SRAM read energy | 18 published chips | 0.84 of silicon at the mean; a single chip is off by about 2 times either way (`python -m vlsr.ideas.library.study_circuits_sram`) |
