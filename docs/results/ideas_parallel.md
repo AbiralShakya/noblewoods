@@ -31,11 +31,15 @@ python repro/ideas_parallel.py score --all      # every point
 | TorchTitan, all-gather | all-gather, kept for the backward pass | 27 | +7% | +4% | +16% |
 | Direct fetch (Figure 9) | point-to-point | 18 | +9% | +4% | +33% |
 | MagiAttention | point-to-point or Long | 27 | +12% | +2% | +27% |
+| The article's hybrid (Figure 9) | Short to one block, then Long | 18 | +17% | +9% | +79%, a point the article marks as unstable; the next largest is +24% |
 | The article's hybrid | Short to one block, then Long | 27 | +13% | +5% | +20% |
 | Transformer Engine, all-gather | all-gather, fetched twice | 27 | **+24%** | +12% | +38% |
 | LM-engine, ring | ring beside attention | 27 | **+37%** | +31% | +54% |
 
 Of two programs measured more than 30% apart the faster was predicted faster in 105 of 105 pairs, 10 to 30% apart in 58 of 82, closer in 39 of 56.
+
+Against the simplest predictor: the best single number for all 162 points of Figure 13, chosen after seeing them, has a median absolute error of 16%; these predictions have 13%, and 6% once one common factor is taken out. So most of the
+error is a shared optimism of about 13%, and what the schedules add is the differences between programs: 62 of 162 points are within 10%, 114 within 20%, and the correlation of the logarithms is 0.97.
 
 **What is in these numbers.** Attention's achieved rate (FlashAttention-3's published H100 speeds, arXiv:2407.08608), NCCL's published bandwidth inside a node, 49 GB/s a card (perftest), 20 us a phase (a guess), and the overlap each schedule states.
 **What is not.** NCCL between nodes: chunks, channels, tuning. The host. Copies into one buffer. Anything a rank could start before the slowest rank ends its phase.
