@@ -28,6 +28,10 @@ authors:
       name: Princeton University
 
 toc:
+  - name: Building blocks of a chip
+    subsections:
+      - name: Memories
+      - name: Interconnects
   - name: From DRAM to a multiplier
   - name: On-die wires
     subsections:
@@ -47,11 +51,30 @@ toc:
 
 On the toy chip in [Part 0](..), we simply chose $\beta = 4$ bytes per cycle and $\pi = 8$ multipliers. On a real accelerator, neither ceiling is a free parameter: both are fixed by the chip's memory, wiring, and compute arrays. In this part we derive $\beta$ and $\pi$ from first principles for our reference 45 nm accelerator, **VLSR-45**.<d-footnote>An open-kit 45 nm design (FreePDK45 and NanGate45) with eight $64 \times 64$ INT8 ($64 \times 32$ BF16) arrays, $64$ vector banks, and two HBM4 stacks on an $840\text{ mm}^2$ die. Every number here is modeled from layout, SPICE, or RTL; Part 3 tests the same analytical model against real GPUs.</d-footnote>
 
+## Building blocks of a chip
+
+Before pricing our reference chip, we need the two basic physical pieces of an accelerator: the memories that hold data, and the wires that move it.
+
+### Memories
+
+Memory circuits trade storage density against access speed and energy:
+
+- **Registers** are flip-flops wired directly inside arithmetic units. They supply operands every clock cycle at minimal energy, but take the most silicon area per bit.
+- **SRAM** stores each bit in a small loop of transistors (typically six) fabricated on the same die as the logic. It holds tens of megabytes per chip with high bandwidth and low access energy, serving as on-chip caches or scratchpads.
+- **DRAM** stores each bit as charge on a single tiny capacitor paired with one access transistor. That cell is far smaller than SRAM—scaling to tens of gigabytes per stack—at the cost of higher latency, higher access energy, and periodic refresh. Because DRAM uses a different manufacturing process from logic, it is usually fabricated on separate dies mounted beside or on top of the compute die.
+- **Flash** stores charge permanently without power, scaling to terabytes at much higher latency and lower bandwidth.
+
+### Interconnects
+
+Moving a bit between circuits costs energy and hits a bandwidth ceiling set by distance and wiring density:
+
+- **On-die wires** are copper tracks stacked in metal layers above the transistors. Short lower-layer wires connect neighboring cells inside a compute tile; thicker upper-layer wires carry buses across millimeters of the die.
+- **Package interconnects** bridge separate dies on the same package—for example, linking a compute die to adjacent DRAM stacks over a dense wiring substrate (a **silicon interposer** or organic package).
+- **Off-package links** connect separate chips across circuit boards, cables, or optical fibers when a workload spans multiple accelerators ([Part 3](../system)).
+
 ## From DRAM to a multiplier
 
-No memory is simultaneously large, fast, and cheap to read. Model weights (tens of gigabytes) therefore live off the logic die in dense **DRAM**—vertical stacks of **High-Bandwidth Memory (HBM)** seated beside the compute die on a shared **silicon interposer**, a dense wiring slab that carries thousands of short, parallel connections between dies. Once on the logic die, data crosses millimeter-scale upper-metal buses into **on-die SRAM** buffers (fast, megabyte-scale memory fabricated alongside the logic) before streaming over short local wires into the **registers** inside each multiplier cell.
-
-On VLSR-45, every weight byte crosses five physical boundaries along that path, labelled $b_1$ through $b_5$, each with its own bandwidth ceiling and energy cost per bit.
+On VLSR-45, two high-bandwidth DRAM stacks (HBM4) sit beside the logic die on a silicon interposer, feeding $18\text{ MiB}$ of on-die SRAM and the registers inside the multiplier arrays. Every weight byte crosses five physical boundaries along that path, labelled $b_1$ through $b_5$, each with its own bandwidth ceiling and energy cost per bit.
 
 <figure class="fig" data-fig="boundary-chain">
   <div class="fig-stage"></div>
