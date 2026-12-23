@@ -64,7 +64,7 @@ Every memory technology trades density against speed and energy: smaller bitcell
 - **DRAM**: 1-transistor, 1-capacitor (1T1C) cells—packaged as 2.5D HBM stacks, 3D-bonded DRAM, discrete GDDR/LPDDR, or host DDR—offering tens of gigabytes to terabytes at higher latency and energy per bit.
 - **Flash (NAND / 3D NAND)**: nonvolatile storage on NVMe/SSD tiers; terabytes to petabytes at much lower bandwidth and microsecond-scale latency, used for checkpoints and cold offload.
 
-There is no fixed hierarchy or set number of levels: different accelerators combine these media in whatever arrangement fits their target workload and packaging (for example, SRAM-only and wafer-scale chips omit off-chip DRAM altogether, while large inference servers span from registers out to host DDR or flash). **VLSR-45** uses the following on-package memories:
+Different accelerators combine these memories according to their workload and packaging—SRAM-only and wafer-scale chips omit off-chip DRAM altogether, while large inference servers span from registers out to host DDR or flash. **VLSR-45** uses:
 
 | Memory | Physical medium | Capacity on VLSR-45 | Primary role |
 | :--- | :--- | :--- | :--- |
