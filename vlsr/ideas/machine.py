@@ -514,6 +514,11 @@ def _add_typed(chip, part, through, inside):
         hw["compute"].append(UNITS[part["part"]](part, node, clock))
         return with_hardware(chip, hw)
     r = {**MEMORIES, **WIRES}[part["part"]](part, node, clock)
+    board = hw.get("package") or {}
+    if board.get("static_power_w") is not None and r.get("leakage_w"):       # the vendor states one figure for the whole board: the new part adds to it
+        hw["package"] = {**board, "static_power_w": board["static_power_w"] + r["leakage_w"]}
+        r["source"] += f"; its {r['leakage_w']:.3g} W of leakage is in package.static_power_w"
+        r["leakage_w"] = 0.0
     r["staged_through"] = list(through if through is not None else part.get("through") or ())
     r["scope"] = "per_chip"
     book = hw.setdefault("meta", {}).setdefault("nests", {})

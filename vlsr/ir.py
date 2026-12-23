@@ -56,6 +56,7 @@ FORMAT_BITS: Dict[str, float] = {
     "nvfp4": 4.0 + 8.0 / 16.0,   # FP8 E4M3 scale per 16 elements (+ negligible per-tensor FP32)
     "mxfp4": 4.0 + 8.0 / 32.0,
     "int32": 32.0,   # integer accumulators (int8 MACs accumulate in int32)
+    "int24": 24.0,   # narrower accumulators, as many edge and research chips have
     "int8": 8.0,
     "int4": 4.0,
     "int64": 64.0,   # token IDs and labels

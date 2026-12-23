@@ -171,8 +171,8 @@ def evaluate_size(text: str, names: Mapping[str, float], where: str) -> int:
         got = value(ast.parse(text, mode="eval"))
     except (SyntaxError, ZeroDivisionError, OverflowError) as error:
         raise NestError(f"{where}: {text!r}: {error}") from None
-    if not math.isfinite(got) or got < 1:
-        raise NestError(f"{where}: {text!r} is {got}, expected at least 1")
+    if not math.isfinite(got) or got <= 0:                     # a part of a tile takes a whole turn
+        raise NestError(f"{where}: {text!r} is {got}, expected more than 0")
     return math.ceil(got)
 
 
