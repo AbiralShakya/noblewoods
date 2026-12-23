@@ -49,5 +49,5 @@ pythonpath = ["tests"]
 include = ["vlsr", "vlsr.*", "silicon", "silicon.*", "workloads", "workloads.*"]
 
 [tool.setuptools.package-data]
-vlsr = ["presets/**/*.yaml", "mappers/*.yaml", "circuit_library.json", "constants_registry.json", "chipspec/data/*.json", "chipspec/bases/*.yaml", "backends/ramulator_data/**/*.json", "backends/astrasim_data/*.json", "ui_static/**/*", "stack/steps/*.json"]
+vlsr = ["presets/**/*.yaml", "mappers/*.yaml", "circuit_library.json", "constants_registry.json", "chipspec/data/*.json", "chipspec/bases/*.yaml", "backends/ramulator_data/**/*.json", "backends/astrasim_data/*.json", "ui_static/**/*", "stack/steps/*.json", "ideas/*.html"]
 silicon = ["presets/*.yaml"]

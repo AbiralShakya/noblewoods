@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>__TITLE__</title>
+<style>
+:root{--ink:#16161a;--soft:#66666f;--line:#dcdce2;--same:#b4b4be;--faint:#e6e6eb;--hot:#6d28d9;--hotfaint:#d9c8f7}
+*{box-sizing:border-box}body{margin:0;font:13px/1.45 ui-sans-serif,system-ui,sans-serif;color:var(--ink);background:#fff}
+main{max-width:1180px;margin:0 auto;padding:24px 20px 60px}h1{font-size:18px;margin:0 0 2px;font-weight:600}h2{font-size:13px;margin:30px 0 8px;font-weight:600}
+.sub{color:var(--soft)}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th{font-weight:500;color:var(--soft);text-align:right;padding:4px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{text-align:right;padding:4px 8px;border-bottom:1px solid var(--faint);white-space:nowrap}th:first-child,td:first-child,.l{text-align:left}summary{cursor:pointer}td.src{white-space:normal;text-align:left;color:var(--soft);min-width:220px;max-width:340px}
+.hot{color:var(--hot);font-weight:600}.scroll{overflow-x:auto}.bar{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:14px}select,button{font:inherit;padding:3px 8px;border:1px solid var(--line);border-radius:4px;background:#fff;color:inherit}
+svg{display:block;width:100%;height:auto}svg text{font:11px ui-sans-serif,system-ui,sans-serif;fill:var(--ink)}svg .s{fill:var(--soft)}.key span{display:inline-block;width:10px;height:10px;margin:0 5px 0 12px;vertical-align:-1px}
+</style></head><body><main>
+<h1 id="name"></h1><div class="sub" id="point"></div>
+<div class="scroll"><table id="delta" style="max-width:640px;margin-top:14px"></table></div>
+<div class="bar"><label>Layer <select id="layer"></select></label><button id="json">trace.json</button><button id="csv">operations.csv</button><span class="sub" id="count"></span></div>
+<h2>Schedule</h2><div class="sub key" id="key"></div><div id="schedule"></div>
+<h2>Tensors</h2><div class="sub">● written &nbsp; ○ read &nbsp; × no longer moved &nbsp; bytes moved in this layer</div><div class="scroll" id="tensors"></div>
+<h2>Resources, whole step</h2><div class="scroll"><table id="resources"></table></div>
+<h2>Limit</h2><div class="scroll"><table id="limit"></table></div>
+<div id="assumes" class="sub" style="margin-top:18px"></div>
+</main><script id="data" type="application/json">__DATA__</script><script>
+"use strict";
+const D=JSON.parse(document.getElementById("data").textContent),$=i=>document.getElementById(i),SIDES=["before","after"],changed=new Set(D.changed);
+const si=(v,u)=>{if(v==null||!isFinite(v))return"–";if(v===0)return"0 "+u;const p=[[1e15,"P"],[1e12,"T"],[1e9,"G"],[1e6,"M"],[1e3,"k"],[1,""],[1e-3,"m"],[1e-6,"µ"],[1e-9,"n"],[1e-12,"p"],[1e-15,"f"]],a=Math.abs(v),q=p.find(x=>a>=x[0]*.9995)||p[p.length-1];return Number((v/q[0]).toPrecision(4))+" "+q[1]+u};
+const el=(n,a={},t)=>{const e=document.createElement(n);for(const k in a)e.setAttribute(k,a[k]);if(t!=null)e.textContent=t;return e};
+const sv=(p,n,a={},t,tip)=>{const e=document.createElementNS("http://www.w3.org/2000/svg",n);for(const k in a)e.setAttribute(k,a[k]);if(t!=null)e.textContent=t;if(tip){const q=document.createElementNS("http://www.w3.org/2000/svg","title");q.textContent=tip;e.append(q)}p.append(e);return e};
+const tr=(t,cells,head)=>{const r=el("tr");for(const c of cells){const o=typeof c==="object"&&c!==null?c:{t:c};r.append(el(head?"th":"td",o.c?{class:o.c}:{},o.t??"–"))}t.append(r)};
+const ratio=(b,a)=>b&&a!=null?(a/b):null,rc=r=>({t:r==null?"–":r.toFixed(3)+"×",c:r!=null&&Math.abs(r-1)>1e-6?"hot":""});
+$("name").textContent=D.idea;const P=D.point;
+$("point").textContent=[P.model,D.chip_after&&D.chip_after!==P.chip?P.chip+" → "+D.chip_after:P.chip,P.phase,"batch "+P.batch,"context "+P.context,(P.chips||1)+(P.chips>1?" chips":" chip"),D.source].filter(Boolean).join("  ·  ");
+tr($("delta"),["","before","after","ratio"],1);
+for(const[k,n,u]of[["step_time_s","step time","s"],["step_energy_j","step energy","J"],["power_w","power","W"],["tokens_per_s","tokens per second","/s"]]){const b=D.before.summary[k],a=D.after.summary[k];tr($("delta"),[n,si(b,u),si(a,u),rc(ratio(b,a))])}
+{const b=D.before.idle_s,a=D.after.idle_s,z=1e-6*D.before.summary.step_time_s;if(b>z||a>z)tr($("delta"),["no operation running (launches)",si(b,"s"),si(a,"s"),rc(ratio(b,a))])}
+tr($("delta"),["most time asked of",D.before.summary.time_bound_by,{t:D.after.summary.time_bound_by,c:D.before.summary.time_bound_by!==D.after.summary.time_bound_by?"hot":""},""]);
+$("count").textContent=changed.size+" operations differ";
+for(const s of SIDES){let end=null;for(const o of[...D[s].operations].filter(o=>o.start!=null).sort((a,b)=>a.start-b.start)){o.wait=end==null?0:Math.max(0,o.start-end);end=Math.max(end??0,o.start+o.time)}}
+const layers=[...new Set([...D.before.operations,...D.after.operations].map(o=>o.layer))],lname=l=>l==null?"outside the layers":String(l);
+for(const l of layers)$("layer").append(el("option",{value:String(l)},lname(l)));
+const first=layers.find(l=>l!=null&&[...D.before.operations,...D.after.operations].some(o=>o.layer===l&&changed.has(o.name)));
+$("layer").value=String(first??layers.find(l=>l!=null)??layers[0]);
+for(const[c,t]of[["var(--hot)","changed, its limit"],["var(--hotfaint)","changed, other resources"],["var(--same)","unchanged, its limit"],["var(--faint)","unchanged, other resources"]]){$("key").append(el("span",{style:"background:"+c}),t)}
+const short=(n,l)=>l==null?n:n.replace(new RegExp("^L"+l+"\\."),"");
+function schedule(l){
+  const S=SIDES.map(s=>D[s].operations.filter(o=>o.layer===l&&o.start!=null)),span=S.map(o=>o.length?Math.max(...o.map(x=>x.start+x.time))-Math.min(...o.map(x=>x.start)):0),T=Math.max(...span)||1;
+  const lim=o=>Object.keys(o.terms).filter(k=>o.limit===k||(o.limit||"").startsWith(k+":")).sort((a,b)=>b.length-a.length)[0],busy={};
+  S.flat().forEach(o=>{for(const k in o.terms)busy[k]=Math.max(busy[k]||0,o.terms[k])});
+  const rows=Object.keys(busy).filter(k=>S.some(s=>s.reduce((t,o)=>t+(o.terms[k]||0),0)>.02*T||s.some(o=>lim(o)===k))).sort((a,b)=>["c","l","m"].indexOf(a[0])-["c","l","m"].indexOf(b[0])||a.localeCompare(b));
+  const X=210,W=1140,R=W-X-10,h=15,gap=34,H=S.length*(rows.length*h+gap)+24,g=document.createElementNS("http://www.w3.org/2000/svg","svg");g.setAttribute("viewBox",`0 0 ${W} ${H}`);
+  const p=sv(sv(g,"defs"),"pattern",{id:"hatch",width:5,height:5,patternUnits:"userSpaceOnUse",patternTransform:"rotate(45)"});sv(p,"line",{x1:0,x2:0,y1:0,y2:5,stroke:"var(--same)","stroke-width":1.2});
+  let y=0;S.forEach((ops,i)=>{y+=22;sv(g,"text",{x:0,y:y-6,style:"font-weight:600"},SIDES[i]);const idle=ops.slice(1).reduce((t,o)=>t+o.wait,0);sv(g,"text",{x:X,y:y-6,class:"s"},si(span[i],"s")+(l==null?" from the first to the last":" in this layer")+(idle>1e-6*T?", "+si(idle,"s")+" with no operation running (hatched)":""));
+    const t0=ops.length?Math.min(...ops.map(o=>o.start)):0;
+    rows.forEach((k,j)=>{sv(g,"text",{x:0,y:y+j*h+11,class:"s"},k);sv(g,"line",{x1:X,x2:W-10,y1:y+j*h+h-.5,y2:y+j*h+h-.5,stroke:"var(--faint)"})});
+    ops.slice(1).forEach((o,j)=>{const e=o.start-o.wait,w=o.wait/T*R;if(w>.6)sv(g,"rect",{x:X+(e-t0)/T*R,y:y,width:w,height:rows.length*h,fill:"url(#hatch)"},null,`before ${o.name}\nno operation running: ${si(o.wait,"s")}`)});
+    for(const o of ops){const x=X+(o.start-t0)/T*R,on=changed.has(o.name),b=lim(o);sv(g,"line",{x1:x,x2:x,y1:y,y2:y+rows.length*h,stroke:"var(--line)"});
+      rows.forEach((k,j)=>{const v=o.terms[k];if(!v)return;const m=k===b;sv(g,"rect",{x:x+.5,y:y+j*h+2,width:Math.max(.8,Math.min(v,o.time)/T*R-1),height:h-4,fill:on?(m?"var(--hot)":"var(--hotfaint)"):(m?"var(--same)":"var(--faint)")},null,`${o.name}\n${k}: ${si(v,"s")}\noperation: ${si(o.time,"s")}, ${si(o.energy,"J")}\nlimit: ${o.limit}`)})}
+    y+=rows.length*h+gap-22});
+  for(let i=0;i<=5;i++){const x=X+R*i/5;sv(g,"line",{x1:x,x2:x,y1:y+2,y2:y+7,stroke:"var(--soft)"});sv(g,"text",{x,y:y+19,class:"s","text-anchor":i===5?"end":i?"middle":"start"},si(T*i/5,"s"))}
+  $("schedule").replaceChildren(g)}
+function tensors(l){
+  const M=SIDES.map(s=>D[s].moves.filter(m=>m.layer===l)),ops=[...new Set(M.flat().map(m=>m.op))],key=m=>m.tensor,names=[...new Set(M.flat().map(key))];
+  if(!names.length){$("tensors").replaceChildren(el("div",{class:"sub"},"No tensor record for this layer."));return}
+  const sum=(m,t)=>m.filter(x=>x.tensor===t).reduce((s,x)=>s+x.read+x.write,0),X=230,c=Math.max(30,Math.min(56,640/ops.length)),N=X+ops.length*c+20,W=N+230,top=112,h=18,g=document.createElementNS("http://www.w3.org/2000/svg","svg");
+  g.setAttribute("viewBox",`0 0 ${W} ${top+names.length*h+10}`);g.style.minWidth="860px";
+  ops.forEach((o,i)=>{const x=X+i*c+c/2;sv(g,"text",{transform:`translate(${x+3},${top-10}) rotate(-50)`,style:changed.has(o)?"fill:var(--hot);font-weight:600":""},short(o,l));sv(g,"line",{x1:x,x2:x,y1:top-4,y2:top+names.length*h,stroke:"var(--faint)"})});
+  sv(g,"text",{x:N+90,y:top-10,"text-anchor":"end",class:"s"},"before");sv(g,"text",{x:N+190,y:top-10,"text-anchor":"end",class:"s"},"after");
+  names.forEach((t,j)=>{const y=top+j*h+h/2,b=sum(M[0],t),a=sum(M[1],t),info=M.flat().find(m=>m.tensor===t);sv(g,"text",{x:0,y:y+4},short(t,l).slice(0,34),`${t}\n${info.class}, ${info.format}`);
+    const at=ops.map((o,i)=>[i,...M.map(m=>m.filter(x=>x.op===o&&x.tensor===t).reduce((s,x)=>[s[0]+x.read,s[1]+x.write],[0,0]))]).filter(q=>q[1].concat(q[2]).some(Boolean)),px=i=>X+i*c+c/2;
+    if(at.length>1)sv(g,"line",{x1:px(at[0][0]),x2:px(at[at.length-1][0]),y1:y,y2:y,stroke:"var(--same)"});
+    for(const[i,B,A]of at)[[1,"write",-1],[0,"read",1]].forEach(([k,n,d])=>{const b=B[k],a=A[k];if(!b&&!a)return;const x=px(i)+(B[0]+A[0]&&B[1]+A[1]?d*-5:0),col=a===b?"var(--ink)":"var(--hot)",tip=`${n} by ${ops[i]}\nbefore ${si(b,"B")}\nafter ${si(a,"B")}`;
+      if(!a){sv(g,"path",{d:`M${x-4} ${y-4}l8 8m0-8l-8 8`,stroke:"var(--hot)","stroke-width":2,fill:"none"},null,tip)}else sv(g,"circle",{cx:x,cy:y,r:4,fill:k?col:"#fff",stroke:col,"stroke-width":1.5},null,tip)});
+    sv(g,"text",{x:N+90,y:y+4,"text-anchor":"end",class:"s"},si(b,"B"));sv(g,"text",{x:N+190,y:y+4,"text-anchor":"end",style:a!==b?"fill:var(--hot);font-weight:600":""},si(a,"B"))});
+  $("tensors").replaceChildren(g)}
+const RN=[...new Set([...Object.keys(D.before.resources),...Object.keys(D.after.resources)])];
+tr($("resources"),["","load before","after","ratio","peak rate","busy before","after","energy before","after",{t:"evidence",c:"l"},{t:"source of the rate",c:"l"}],1);
+for(const n of RN){const b=D.before.resources[n]||{},a=D.after.resources[n]||{},r=a.peak_per_s!==undefined?a:b,u=r.load_unit;if(!b.load&&!a.load)continue;
+  tr($("resources"),[n,si(b.load,u),si(a.load,u),rc(ratio(b.load,a.load)),(b.peak_per_s!==a.peak_per_s&&b.peak_per_s?si(b.peak_per_s,u+"/s")+" → ":"")+si(r.peak_per_s,u+"/s"),si(b.busy_s,"s"),{t:si(a.busy_s,"s"),c:a.busy_s!==b.busy_s?"hot":""},si(b.energy_j,"J"),{t:si(a.energy_j,"J"),c:a.energy_j!==b.energy_j?"hot":""},{t:r.evidence,c:"l"},"SOURCE"]);const cell=$("resources").lastChild.lastChild,s=String(r.source??"–");cell.className="src";cell.textContent="";const d=el("details");d.append(el("summary",{},s.length>70?s.slice(0,70).replace(/\s+\S*$/,"")+" …":s));if(s.length>70){d.append(s);cell.append(d)}else cell.textContent=s}
+tr($("limit"),["","load ÷ peak rate","= least time","busy","step","busy ÷ step"],1);
+for(const s of SIDES){const q=D[s].summary,n=q.time_bound_by,r=D[s].resources[n]||D[s].resources[String(n).replace(/^compute:/,"")];if(!r){tr($("limit"),[s+": "+n,"–","–","–",si(q.step_time_s,"s"),"–"]);continue}
+  tr($("limit"),[s+": "+n,si(r.load,r.load_unit)+" ÷ "+si(r.peak_per_s,r.load_unit+"/s"),si(r.floor_s,"s"),si(r.busy_s,"s"),si(q.step_time_s,"s"),r.busy_s==null?"–":(100*r.busy_s/q.step_time_s).toFixed(1)+"%"])}
+if(D.assumes.length)$("assumes").textContent="Assumes: "+D.assumes.join("; ");
+const down=(n,t,m)=>{const a=el("a",{download:n,href:URL.createObjectURL(new Blob([t],{type:m}))});a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1e3)};
+$("json").onclick=()=>down("trace.json",document.getElementById("data").textContent,"application/json");
+$("csv").onclick=()=>{const q=v=>v==null?"":/[",\n]/.test(v=String(v))?'"'+v.replace(/"/g,'""')+'"':v,T=[...new Set(SIDES.flatMap(s=>D[s].operations.flatMap(o=>Object.keys(o.terms))))];
+  down("operations.csv",[["side","operation","layer","kind","start_s","time_s","energy_j","flops","limit",...T],...SIDES.flatMap(s=>D[s].operations.map(o=>[s,o.name,o.layer,o.kind,o.start,o.time,o.energy,o.flops,o.limit,...T.map(t=>o.terms[t])]))].map(r=>r.map(q).join(",")).join("\n")+"\n","text/csv")};
+const draw=()=>{const v=$("layer").value,l=v==="null"||v==="undefined"?layers.find(x=>x==null):Number(v);schedule(l);tensors(l)};$("layer").onchange=draw;draw();
+</script></body></html>

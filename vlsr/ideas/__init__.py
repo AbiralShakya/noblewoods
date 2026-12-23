@@ -67,6 +67,7 @@ class Idea:
 class Side:
     report: Dict[str, Any]
     result: Dict[str, Any] = field(repr=False)
+    step: Optional[Workload] = field(default=None, repr=False)      # the operations as the engine got them
 
     def tables(self) -> Dict[str, List[Dict[str, Any]]]:
         from vlsr.export import rows
@@ -99,6 +100,11 @@ class Comparison:
         b, a = self.before.tables(), self.after.tables()
         return {**{k: [{"side": s, **r} for s, t in (("before", b), ("after", a)) for r in t[k]] for k in b}, "comparison": self.rows()}
 
+    def save(self, folder: Any) -> Any:
+        """``index.html`` with both sides drawn, ``trace.json``, and every table as CSV. Returns the page's path."""
+        from vlsr.ideas.view import save
+        return save(self, folder)
+
     def __str__(self) -> str:
         num = lambda v: "-" if v is None else f"{v:.4g}"
         lines = [self.idea.name + (f"  [{self.idea.source}]" if self.idea.source else ""), f"{'':30s}{'':18s}{'before':>12s}{'after':>12s}{'ratio':>9s}"]
@@ -112,7 +118,13 @@ def compare(idea: Idea, model: str, chip: Any, *, phase: str = "decode", batch: 
     from vlsr import api, bundled, cli_input, export
     model = cli_input.check_model(bundled.model(str(model)))
     chip = bundled.chip(chip) if isinstance(chip, str) else chip
-    run = lambda c: Side(*export.capture(model, c, phase=phase, batch=batch, context=context, **point))
+
+    def run(c: Any) -> Side:
+        steps: List[Workload] = []
+        with applied(lambda step: steps.append(step) or step):
+            report, result = export.capture(model, c, phase=phase, batch=batch, context=context, **point)
+        return Side(report, result, steps[-1] if steps else None)
+
     before = run(chip)
     if idea.chip is not None:
         data = api._read(chip)[0]

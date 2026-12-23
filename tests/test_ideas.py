@@ -32,3 +32,22 @@ def test_a_chip_idea_goes_through_the_chip_file():
 def test_a_wrong_name_is_an_error_and_not_a_silent_nothing():
     with pytest.raises(ValueError, match="no layer has an operation"):
         compare(Idea("typo", step=lambda s: fuse(s, "o_porj", "attn_residual_add")), "smollm2_135m", "nvidia_a100_sxm4_80gb", **SMALL)
+
+
+def test_the_page_shows_both_sides_and_no_folder(tmp_path):
+    import json
+    from vlsr.ideas.view import trace
+    found = compare(Idea("<b>& fused", step=lambda s: fuse(s, "o_proj", "attn_residual_add", "post_attn_norm")), "smollm2_135m", "nvidia_a100_sxm4_80gb",
+                    phase="train_fwd", batch=1, context=1024)
+    page = found.save(tmp_path / "out")
+    text, data = page.read_text(), json.loads((tmp_path / "out" / "trace.json").read_text())
+    assert "/" not in data["point"]["model"] and "/Users/" not in text and "/home/" not in text and "<b>&" not in text
+    assert "http" not in text.split('id="data"')[0]                                   # nothing is fetched
+    # What the page draws is what the engine reported.
+    for side, own in (("before", found.before), ("after", found.after)):
+        assert data[side]["summary"]["step_time_s"] == own.report["summary"]["step_time_s"]
+        assert data[side]["idle_s"] + sum(o["time"] for o in data[side]["operations"]) == pytest.approx(own.report["summary"]["step_time_s"], rel=1e-9)
+    # Only the two operations that stopped reading differ, in each of the 30 layers.
+    assert sorted({n.split(".", 1)[1] for n in data["changed"]}) == ["attn_residual_add", "post_attn_norm"] and len(data["changed"]) == 60
+    assert {p.name for p in (tmp_path / "out").iterdir()} >= {"index.html", "trace.json", "operations.csv", "resources.csv", "comparison.csv"}
+    assert trace(found)["changed"] == data["changed"]
