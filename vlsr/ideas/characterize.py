@@ -388,19 +388,33 @@ def transistors(deck: str) -> Tuple[str, List[Tuple[str, float, float]]]:
     return "\n".join(out) + "\n", found
 
 
-def _shifted(flat, shifts):
-    """Threshold shifts written into the transistors (delvto, in volts: positive makes an NMOS weaker and a PMOS stronger)."""
+def _shifted(flat, shifts, as_gate=False):
+    """Threshold shifts written into the transistors (delvto, in volts: positive makes an NMOS weaker and a PMOS stronger), or as a source in front of each gate."""
     out = []
     for line in flat.splitlines():
         name = line.split()[0] if line.strip() else ""
-        out.append(f"{line} delvto={shifts[name]:.6g}" if name in shifts else line)
+        if name not in shifts:
+            out.append(line)
+        elif as_gate:
+            fields = line.split()
+            out += [f"vshift_{name} {fields[2]} shift_{name} {shifts[name]:.6g}", " ".join([*fields[:2], f"shift_{name}", *fields[3:]])]
+        else:
+            out.append(f"{line} delvto={shifts[name]:.6g}")
+    # The first line of a deck is its title, and .end must stay last.
     return "\n".join(out) + "\n"
 
 
 class Mismatch:
-    """A deck, one measure of it, and the thresholds of its transistors as independent normal numbers. ``u`` counts sigmas."""
+    """A deck, one measure of it, and the thresholds of its transistors as independent normal numbers. ``u`` counts sigmas.
 
-    def __init__(self, deck: str, metric: Callable[[Mapping[str, float]], float], corner: Corner, *, sigma_mv_um: float = SIGMA_MV_UM, only: Optional[str] = None, **names: Any):
+    ``shift``: ``threshold`` moves the model's threshold (delvto), which also moves the field in the channel and so the mobility, as dopants do; ``gate`` puts the same volts in front of the gate.
+    In our 45 nm cards 50 mV of the first takes 1.6 times the current of 50 mV of the second at full gate drive. Say which one a sigma was measured as."""
+
+    def __init__(self, deck: str, metric: Callable[[Mapping[str, float]], float], corner: Corner, *, sigma_mv_um: float = SIGMA_MV_UM, only: Optional[str] = None, shift: str = "threshold",
+                 **names: Any):
+        if shift not in ("threshold", "gate"):
+            raise ValueError("shift: threshold or gate")
+        self.as_gate = shift == "gate"
         self.flat, found = transistors(fill(deck, {**names, **corner.names()}))
         found = [t for t in found if only is None or re.search(only, t[0])]
         if not found:
@@ -410,7 +424,7 @@ class Mismatch:
         self.metric, self.workers = metric, os.cpu_count() or 1
 
     def at(self, u: Sequence[float]) -> float:
-        return float(self.metric(simulate(_shifted(self.flat, {n: x * s for n, x, s in zip(self.names, u, self.sigma_v)}), {})))
+        return float(self.metric(simulate(_shifted(self.flat, {n: x * s for n, x, s in zip(self.names, u, self.sigma_v)}, self.as_gate), {})))
 
     def many(self, points) -> List[float]:
         with ThreadPoolExecutor(self.workers) as pool:
@@ -455,6 +469,7 @@ class Failure:
     error: float                                 # relative, one sigma of the sampling
     sigmas: float                                # distance of the nearest failure
     simulations: int
+    nearest: Tuple[Tuple[str, float], ...] = ()  # and where it is: sigmas of each transistor's threshold, largest first
 
     def chips_without(self, copies: float) -> float:
         """Share of chips in which none of ``copies`` fails."""
@@ -497,4 +512,4 @@ def failure(deck: str, metric: Callable[[Mapping[str, float]], float], corner: C
     weight = np.exp(0.5 * beta ** 2 - draws @ u)
     hit = fails * weight
     p = float(hit.mean())
-    return Failure(p, float(hit.std(ddof=1) / math.sqrt(samples) / p) if p else math.inf, beta, count + samples)
+    return Failure(p, float(hit.std(ddof=1) / math.sqrt(samples) / p) if p else math.inf, beta, count + samples, tuple(sorted(zip(m.names, map(float, u)), key=lambda t: -abs(t[1]))))
