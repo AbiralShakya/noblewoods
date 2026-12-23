@@ -1,8 +1,8 @@
 ---
 layout: distill
 title: "Very Large Scale Rooflines"
-subtitle: "Time and Energy of a Token"
-description: "How to calculate the time and energy required to generate a token, from a single metal wire to a multi-chip rack, and how to judge which predictions hold up against real hardware."
+subtitle: "The Physics of AI Hardware"
+description: "A first-principles guide to the latency, energy, and scaling of language model hardware — from on-die wires to multi-chip racks."
 date: 2026-12-23
 future: true
 htmlwidgets: true
