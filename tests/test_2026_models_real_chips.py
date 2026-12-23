@@ -132,23 +132,48 @@ def test_no_model_runs_slower_on_the_newer_generation(results, newer, older):
     assert not slower
 
 
-@pytest.mark.parametrize("chip, unit", [(B200, "sm_fp32"), (H100, "cuda_cores")])
-def test_fp32_matmuls_run_on_the_fp32_lanes_without_tile_padding(chip, unit):
+@pytest.mark.parametrize("chip, unit, fma_per_sm", [(B200, "sm_fp32", 128), (H100, "cuda_cores", 128), (A100, "sm_fp32", 64)])
+def test_fp32_matmuls_run_on_the_fp32_lanes_without_tile_padding(chip, unit, fma_per_sm):
     hw = load_hw(chip)
     # Inkling 2 Mini attention residuals: 2,048 tokens, each a 1 x 3 x 2304 product.
     op = Op("scores", "matmul", "prefill", 2 * 2048 * 3 * 2304, "fp32", m=1, n=3, k=2304, count=2048)
     chosen, run, _ = select_unit(hw, op, {}, {})
     assert (chosen.name, run.compute_fmt) == (unit, "fp32")
     cycles = AnalyticMapper().map(op, chosen, hw, {}).cycles
-    assert cycles == pytest.approx(2048 * 3 * 2304 / (chosen.count * 128))       # 128 FMA per SM per clock
+    assert cycles == pytest.approx(2048 * 3 * 2304 / (chosen.count * fma_per_sm))
     bf16, *_ = select_unit(hw, replace(op, compute_fmt="bf16"), {}, {})
     assert bf16.kind == "tensor_core"
 
 
-def test_b200_fp32_lanes_do_not_take_a_matmul_format_no_unit_supports():
+@pytest.mark.parametrize("chip", [B200, H100])
+def test_nvidia_fp32_lanes_do_not_take_a_matmul_format_no_unit_supports(chip):
     op = Op("scores", "matmul", "prefill", 2.0, "int4", m=1, n=1, k=1)
     with pytest.raises(EvaluationError, match="no matmul unit supports it"):
-        select_unit(load_hw(B200), op, {}, {})
+        select_unit(load_hw(chip), op, {}, {})
+
+
+@pytest.mark.parametrize("chip, expected_vec", [
+    (B200, "sm_fp32"),
+    (H100, "cuda_cores"),
+    (A100, "sm_fp32"),
+    (MI300X, "cu_vector"),
+    ("intel_gaudi3", "tpc"),
+])
+def test_subtile_bf16_matmul_lowers_to_vector_lanes_without_catastrophic_padding(chip, expected_vec):
+    """Degenerate sub-tile matmuls (e.g. 1x3 residuals, tiny routers) lower to vector FMA lanes."""
+    from vlsr.evaluate import evaluate as eval_wl
+    hw = load_hw(chip)
+    a = Tensor("a", "activation", 2048 * 1 * 2304 * 2 // 100, "bf16")
+    b = Tensor("b", "weight", 2048 * 2304 * 3 * 2 // 100, "bf16")
+    c = Tensor("c", "activation", 2048 * 1 * 3 * 2 // 100, "bf16")
+    op = Op("res", "matmul", "prefill", 2.0 * 2048 * 3 * 2304, "bf16",
+            accesses=(Access(a, a.bytes), Access(b, b.bytes), Access(c, 0, c.bytes)),
+            m=1, n=3, k=2304, count=2048)
+    rep = eval_wl(hw, Workload("subtile", "prefill", 1, 1, 1, ops=[op]), exclude_terms=("thermal",))
+    rec = rep.ops[0]
+    assert rec.units == [expected_vec]
+    assert rec.time_s < 5e-6
+    assert any("lowered skinny" in n for n in rec.notes)
 
 
 # ---- the H100 random-read inputs ----

@@ -49,15 +49,13 @@ compute:
     #   int4 = 64 x 64 FFMA = 4096   -> 256
     #   fp64 = 64                    -> 4
     # 2:4 structured sparsity doubles these (S1 Table 1: "312 TFLOPS | 624 TFLOPS"); not modelled.
-    # fp32 (no TF32): cuBLAS runs an fp32 GEMM as FFMA on the SM's FP32 lanes, 64 per SM per clock (S4 / CUDA guide,
-    #   compute capability 8.0) = 19.5 TFLOP/s, the same MAC rate as the FP64 row -> 4 per PE.
-    macs_per_pe_per_cycle: {fp16: 64, bf16: 64, tf32: 32, int8: 128, int4: 256, fp64: 4, fp32: 4}
+    # fp32 (no TF32): absent here; those matmuls run as SIMT FFMA on sm_fp32 (64 FMA/clk/SM, S4 / CUDA guide).
+    macs_per_pe_per_cycle: {fp16: 64, bf16: 64, tf32: 32, int8: 128, int4: 256, fp64: 4}
     executes: [matmul]
     energy_pj_per_mac:
       bf16: 1.4
       fp16: 1.4
       fp64: 22.4
-      fp32: 22.4   # same basis as fp64: the same 4-per-PE MAC rate
       int4: 0.35
       int8: 0.7
       tf32: 2.8
@@ -112,25 +110,6 @@ compute:
           - "19.5 TFLOP/s dense FP64 peak, where tera is 1e12 and multiply and accumulate count as two operations per MAC"
           - "NVIDIA A100 architecture whitepaper pp.15, 20, 24–28 presents aggregate rates and FP/integer Tensor Core multiply-accumulate throughput, https://images.nvidia.com/aem-dam/en-zz/Solutions/data-center/nvidia-ampere-architecture-whitepaper.pdf#page=15"
         scope: >-
-          Estimate. Yao Table 5.1 gives a fitted coefficient only for BF16 Tensor Core work, 0.70 pJ/FLOP (https://escholarship.org/content/qt58j8j04k/qt58j8j04k.pdf#page=38). This record holds
-          Tensor Core power at each format's dense peak equal to the BF16 figure, 1.40 pJ/MAC × 156e12 MAC/s = 218.4 W,
-          so 1e12 * 218.4 / (19.5e12 / 2) = 22.4 pJ/MAC.
-          The same calibrated model supplies memory.smem, memory.l2, memory.hbm and package.static_power_w, so each component
-          is charged once. At peak the Tensor Cores draw 218.4 W, inside the 400 W module TDP with the 78.57 W idle.
-          Scope is dense Tensor Core work on the SXM module. Each coefficient is dynamic energy only; package.power_limit_w caps the sum.
-      energy_pj_per_mac.fp32:
-        kind: derived
-        estimate: true
-        source:
-          document: https://www.nvidia.com/content/dam/en-zz/Solutions/Data-Center/a100/pdf/nvidia-a100-datasheet-us-nvidia-1758950-r4-web.pdf#page=1
-          location: "p.1, Specifications, A100 80GB SXM, dense FP64 Tensor Core peak"
-        inputs:
-          - "400 W maximum A100 80GB SXM module TDP, NVIDIA A100 datasheet p.1 Specifications, https://www.nvidia.com/content/dam/en-zz/Solutions/Data-Center/a100/pdf/nvidia-a100-datasheet-us-nvidia-1758950-r4-web.pdf#page=1"
-          - "78.57 W per quiescent A100 SXM4 80GB GPU at 1275 MHz in an eight-device system, Yao Table 5.2 and §5.2.2, https://escholarship.org/content/qt58j8j04k/qt58j8j04k.pdf#page=39"
-          - "19.5 TFLOP/s dense FP64 peak, where tera is 1e12 and multiply and accumulate count as two operations per MAC"
-          - "NVIDIA A100 architecture whitepaper pp.15, 20, 24–28 presents aggregate rates and FP/integer Tensor Core multiply-accumulate throughput, https://images.nvidia.com/aem-dam/en-zz/Solutions/data-center/nvidia-ampere-architecture-whitepaper.pdf#page=15"
-        scope: >-
-          fp32 GEMM without TF32 runs as FFMA on the FP32 lanes at the FP64 row's 4-per-PE MAC rate, so it takes the same value.
           Estimate. Yao Table 5.1 gives a fitted coefficient only for BF16 Tensor Core work, 0.70 pJ/FLOP (https://escholarship.org/content/qt58j8j04k/qt58j8j04k.pdf#page=38). This record holds
           Tensor Core power at each format's dense peak equal to the BF16 figure, 1.40 pJ/MAC × 156e12 MAC/s = 218.4 W,
           so 1e12 * 218.4 / (19.5e12 / 2) = 22.4 pJ/MAC.
@@ -233,7 +212,10 @@ compute:
     #   compare = 64 (max.f32), at fp16/bf16 = 64 x 2 = 128 (max.f16x2); convert = 16 (FP32 -> FP16/BF16, note 10);
     #   reduce = 64 (one FP32 add per input element); rotate = 64 / 2 = 32 (x*cos - y*sin = FMUL + FFMA per output)
     vector_rates: {fma: 64, add: 64, mul: 64, compare: 64, convert: 16, reduce: 64, rotate: 32, "fma:fp16": 256, "add:fp16": 256, "mul:fp16": 256, "fma:bf16": 128, "add:bf16": 128, "mul:bf16": 128, "compare:fp16": 128, "compare:bf16": 128, int_add: 64, int_sub: 64, int_compare: 64, int_min: 64, int_max: 64, int_and: 64, int_shift_left: 64, int_mul: 64, int_to_float: 16}
-    executes: [vector, gather]
+    # matmul: an fp32 GEMM without TF32 is SIMT FFMA at 64 FMA/clk/SM (S4 Table 4, CC 8.0). sm_tensor stays first in
+    # compute:, so every format it lists still runs there.
+    macs_per_pe_per_cycle: {fp32: 64}
+    executes: [vector, gather, matmul]
     energy_pj_per_flop: 12.97
     energy_pj_per_vector_op:
       rotate: 51.901718873128445

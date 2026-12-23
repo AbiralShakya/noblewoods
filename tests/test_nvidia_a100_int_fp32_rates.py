@@ -18,6 +18,6 @@ def test_int32_and_fp32_rates(tmp_path):
     for op in ("int_add", "int_sub", "int_compare", "int_min", "int_max", "int_and", "int_shift_left", "int_mul"):
         assert f[f"compute.sm_fp32.vector_rates.{op}"]["value"] == 64
     assert f["compute.sm_fp32.vector_rates.int_to_float"]["value"] == 16
-    # fp32 FFMA at the FP64 row's MAC rate: 4 per PE, i.e. 19.5 TFLOP/s on 108 SMs at 1.41 GHz
-    assert f["compute.sm_tensor.macs_per_pe_per_cycle.fp32"]["value"] == 4
-    assert f["compute.sm_tensor.energy_pj_per_mac.fp32"]["value"] == f["compute.sm_tensor.energy_pj_per_mac.fp64"]["value"]
+    # fp32 FFMA runs on sm_fp32 (64 FMA/clk/SM = 19.5 TFLOP/s on 108 SMs at 1.41 GHz), not padded to Tensor Core tiles
+    assert f["compute.sm_fp32.macs_per_pe_per_cycle.fp32"]["value"] == 64
+    assert "compute.sm_tensor.macs_per_pe_per_cycle.fp32" not in f

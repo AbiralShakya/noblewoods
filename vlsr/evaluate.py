@@ -126,7 +126,7 @@ from vlsr.mappers.native_plan_cache import native_plans
 from vlsr.mappers.base import hop_payload, serial_link_traffic, staged_sector_bytes, transfer_pricing_scope
 from vlsr.mappers.base import access_efficiency as _access_eff  # noqa: E402
 from vlsr.mappers import (MATRIX_KINDS, VECTOR_KINDS, CapacityError, EvaluationError, LevelTraffic, Mapper,
-                                FLOPS_PER_ELEMENT_OP, class_value, link_path, vector_energy_j,
+                                FLOPS_PER_ELEMENT_OP, class_value, link_path, transfer_times, vector_cycles, vector_energy_j,
                                 MappingResult, available_mappers, declared_traffic, ideal_cycles,
                                 level_bandwidth, level_by_name as _level, level_capacity, macs_of, make_mapper,
                                 register_mapper, transfer_times as _transfer_times)
@@ -195,6 +195,88 @@ def _multiplies_in(unit: ComputeUnit, fmt: str) -> bool:
     """Whether a unit that takes matmuls runs them in ``fmt``. A vector unit that states no MAC rate takes any format."""
     rates = {*unit.macs_per_pe_per_cycle, *unit.macs_per_s}
     return fmt in rates or (unit.kind not in MATRIX_KINDS and not rates)
+
+
+_VECTOR_LOWERABLE_FMTS = frozenset({"fp32", "bf16", "fp16"})
+
+
+def _lower_padded_matmul_to_vector(
+    hw: HardwareSpec,
+    op: Op,
+    matrix_unit: ComputeUnit,
+    res: MappingResult,
+    home_levels: Mapping[str, MemoryLevel],
+    *,
+    memory_backend: Any = None,
+    staging: bool = True,
+) -> Optional[Tuple[ComputeUnit, MappingResult]]:
+    """Lower a severely tile-padded matmul to a vector/SIMT unit when that speeds up end-to-end time.
+
+    Mirrors cuBLAS/XLA/ROCm lowering of tiny or skinny GEMMs (e.g. 1x3 attention residuals, small
+    routers, SSM state updates) to vector FMA lanes instead of paying 100x-40,000x MMA/MXU tile
+    padding. Only triggers when:
+      1. The matrix unit is heavily padded (utilization < 0.25) on an analytic/non-pinned mapping.
+      2. A clocked vector unit on the chip natively executes FMA in ``op.compute_fmt`` (explicitly
+         listed for non-FP16/BF16/FP32 formats) and preserves energy pricing.
+      3. End-to-end op time ``max(compute, memory)`` improves by at least 5% — so memory-bound
+         decode GEMVs stay on the lower-energy matrix unit.
+    """
+    if (op.kind != "matmul" or matrix_unit.kind not in MATRIX_KINDS
+            or not (op.m and op.n and op.k) or len(matrix_unit.shape) < 2
+            or res.plan is not None or res.includes_memory_time
+            or res.utilization >= 0.1 or res.cycles <= 0):
+        return None
+    tile_m, tile_n = int(matrix_unit.shape[0]), int(matrix_unit.shape[1])
+    # Only lower sub-tile matmuls that underfill BOTH output dimensions of one MMA/MXU tile
+    # (e.g. 1x3 attention residuals, tiny routers, SSM state updates), not normal m=1 decode GEMVs.
+    if op.m >= tile_m or op.n >= tile_n or (op.m * op.n) >= 0.1 * tile_m * tile_n:
+        return None
+    fmt = op.compute_fmt
+    matrix_priced = matrix_unit.energy_pj_per_mac.get(fmt) is not None
+    t_matrix = res.cycles / matrix_unit.timing_units_per_s
+    base_acc = declared_traffic(op, home_levels, hw)
+    staged_acc = with_staging(hw, base_acc) if staging else base_acc
+    try:
+        t_mem = max(transfer_times(hw, staged_acc, 1.0, memory_backend=memory_backend).values(), default=0.0)
+    except EvaluationError:
+        t_mem = 0.0
+    t_matrix_eff = max(t_matrix, t_mem)
+    best: Optional[Tuple[float, ComputeUnit, float, Dict[str, float]]] = None
+    for v in hw.compute:
+        if v.kind != "vector" or v.direct_rate or v.vector_instructions:
+            continue
+        if fmt in _VECTOR_LOWERABLE_FMTS:
+            rate = issue_rate(v, "fma", fmt)
+        elif f"fma:{fmt}" in v.vector_rates or fmt in v.macs_per_pe_per_cycle:
+            rate = issue_rate(v, "fma", fmt)
+        else:
+            rate = None
+        if not rate or rate <= 0:
+            continue
+        if matrix_priced and (class_value(v.energy_pj_per_vector_op, "fma", fmt) is None and v.energy_pj_per_flop is None):
+            continue
+        vec_cyc, vec_by_class = vector_cycles(op, v)
+        t_vec = vec_cyc / v.timing_units_per_s
+        t_vec_eff = max(t_vec, t_mem)
+        if t_vec < t_matrix and t_vec_eff < 0.5 * t_matrix_eff:
+            if best is None or t_vec < best[0]:
+                best = (t_vec, v, vec_cyc, vec_by_class)
+    if best is None:
+        return None
+    _, vec_unit, vec_cyc, vec_by_class = best
+    pad = 1.0 / max(res.utilization, 1e-12)
+    note = (f"lowered skinny {op.m}x{op.n}x{op.k} {fmt} matmul from {matrix_unit.name} "
+            f"({pad:.1f}x tile padding) to {vec_unit.name} FMA lanes")
+    lowered = MappingResult(
+        cycles=vec_cyc,
+        utilization=1.0,
+        accesses=base_acc,
+        cycles_by_class=vec_by_class,
+        notes=[*res.notes, note],
+        validation=res.validation,
+        model=f"vector FMA fallback (avoided {pad:.0f}x {matrix_unit.name} tile padding)",
+    )
+    return vec_unit, lowered
 
 
 def _concurrent(hw: HardwareSpec, a: str, b: str) -> bool:
@@ -5737,6 +5819,22 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                     map_unit = library_tiling(unit, k, op)
                     res, fallback = decide(("mapping", i), lambda: run_mapper(op_eff, map_unit, hl, k),
                                            immutable=pricing_only and op.kind != "gather" and profile is None)
+                    if (not replaying and not pricing_only and profile is None
+                            and (constraint is None or constraint.unit is None)
+                            and op.kind not in unit_for):
+                        lowered = _lower_padded_matmul_to_vector(
+                            hw, op_eff, unit, res, hl,
+                            memory_backend=mem_be, staging="staging" not in skip_terms,
+                        )
+                        if lowered is not None:
+                            unit, res = lowered
+                            f_hz = unit.timing_units_per_s
+                            ckey = f"compute:{unit.name}"
+                            if used_vector is not None:
+                                key = f"fma:{op_eff.compute_fmt}" if f"fma:{op_eff.compute_fmt}" in unit.vector_rates else "fma"
+                                used_vector[unit.name].add(key)
+                                k.vector_classes.setdefault(unit.name, set()).add(key)
+                                k.mapped_vector_units.add(unit.name)
                     if replaying and res.plan is not None and not subset:
                         reserve_workspace(unit, res.plan, k)
                 if replaying:

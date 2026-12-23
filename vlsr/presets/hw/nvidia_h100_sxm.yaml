@@ -62,6 +62,7 @@ compute:
     count: 132
     freq_ghz: 1.98
     executes: [vector, gather, matmul]
+    macs_per_pe_per_cycle: {fp32: 128}
     flops_per_cycle: 256
     vector_rates: {fma: 128, add: 128, mul: 128, rotate: 64, compare: 64, reduce: 32,
                    exp: 16, rsqrt: 16, div: 16, convert: 16,
