@@ -49,11 +49,11 @@ toc:
   - name: Open questions
 ---
 
-On the toy chip in [Part 0](..), we simply chose $\beta = 4$ bytes per cycle and $\pi = 8$ multipliers. On a real accelerator, neither ceiling is a free parameter: both are fixed by how memory is stacked around the compute die, how wires carry bits across silicon, and how multipliers are wired together in arrays. In this part we derive $\beta$ and $\pi$ from first principles for our reference 45 nm accelerator, **VLSR-45**.<d-footnote>An open-kit 45 nm design (FreePDK45 and NanGate45) with eight $64 \times 64$ INT8 ($64 \times 32$ BF16) arrays, $64$ vector banks, and two HBM4 stacks on an $840\text{ mm}^2$ die. Every number here is modeled from layout, SPICE, or RTL; Part 3 tests the same analytical model against real GPUs.</d-footnote>
+On the toy chip in [Part 0](..), we simply chose $\beta = 4$ bytes per cycle and $\pi = 8$ multipliers. On a real accelerator, neither ceiling is a free parameter: both are fixed by the chip's memory, wiring, and compute arrays. In this part we derive $\beta$ and $\pi$ from first principles for our reference 45 nm accelerator, **VLSR-45**.<d-footnote>An open-kit 45 nm design (FreePDK45 and NanGate45) with eight $64 \times 64$ INT8 ($64 \times 32$ BF16) arrays, $64$ vector banks, and two HBM4 stacks on an $840\text{ mm}^2$ die. Every number here is modeled from layout, SPICE, or RTL; Part 3 tests the same analytical model against real GPUs.</d-footnote>
 
 ## Anatomy of an AI accelerator
 
-Before pricing any individual wire or multiplier, it helps to see what an AI accelerator is physically made of. A modern accelerator is not a single uniform slab of silicon: it is a large **logic die** packed with arithmetic units and small fast memories, seated beside vertical stacks of dense **DRAM** on a shared package. Everything that limits throughput and energy comes from two nested hierarchies—where data lives, and how it moves.
+An AI accelerator pairs a large **logic die** (holding arithmetic arrays and fast on-chip SRAM) with vertical stacks of dense **DRAM** on a shared package. Bandwidth and energy are set by two structures on that package: the memory hierarchy that stores weights and activations, and the interconnect hierarchy that moves them to the multipliers.
 
 ### The memory hierarchy
 
