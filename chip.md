@@ -79,15 +79,7 @@ Because DRAM and logic usually sit on separate dies, packaging governs how much 
 
 ## From DRAM to a multiplier
 
-Different accelerators combine these memories and packaging choices according to their workload—SRAM-only and wafer-scale chips omit off-chip DRAM altogether, while large inference servers span from registers out to host DRAM or flash. **VLSR-45** pairs its logic die with off-chip HBM4 across a silicon interposer:
-
-| Memory | Physical medium | Capacity on VLSR-45 | Primary role |
-| :--- | :--- | :--- | :--- |
-| **Off-chip DRAM (HBM4)** | Stacked 1T1C DRAM dies | Two HBM4 stacks (tens of GB) | Model weights and KV cache |
-| **On-die SRAM** | 6T bitcells on the logic die | $18\text{ MiB}$ (shared + local banks) | Active weight tiles, activations, partial sums |
-| **Registers** | Flip-flops inside compute cells | Tens of KB across all arrays | Current operands and running sums |
-
-Every weight byte on VLSR-45 crosses five physical boundaries on its way from an HBM4 stack to a multiplier, labelled $b_1$ through $b_5$. Each boundary imposes both a bandwidth ceiling and an energy cost per bit.
+With those pieces in place, we can follow a single weight byte on **VLSR-45** from off-chip storage to a multiplier. Weights live in two HBM4 stacks beside the logic die, cross a silicon interposer into memory controllers at the die edge, travel millimeters across upper-metal on-die buses into $18\text{ MiB}$ of on-die SRAM, and finally stream over short local wires into the registers inside each multiplier array. Each handoff along that path is a physical boundary ($b_1$ through $b_5$) with its own bandwidth ceiling and energy cost per bit.
 
 <figure class="fig" data-fig="boundary-chain">
   <div class="fig-stage"></div>
