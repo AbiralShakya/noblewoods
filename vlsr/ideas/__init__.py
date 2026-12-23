@@ -90,6 +90,8 @@ class Comparison:
                     x, y = r.get(k), (after.get(r[name]) or {}).get(k)
                     if x or y:
                         out.append({"what": k, "part": r[name], "before": x, "after": y})
+            old = {r[name] for r in b[table]}                  # a part the idea adds
+            out += [{"what": k, "part": r[name], "before": None, "after": r[k]} for r in a[table] if r[name] not in old for k in keys if r.get(k)]
         for r in out:
             r["ratio"] = r["after"] / r["before"] if r["before"] and r["after"] is not None else None
         return out
@@ -125,5 +127,8 @@ def compare(idea: Idea, model: str, chip: Any, *, phase: str = "decode", batch: 
 
 
 from vlsr.ideas.verbs import each, fuse, touch        # noqa: E402
+from vlsr.ideas.memory import bypass, chosen, dataflow, place, split        # noqa: E402
+from vlsr.ideas.machine import add, machine, parts_table, remove, resize    # noqa: E402
 
-__all__ = ["Idea", "Comparison", "Side", "applied", "compare", "each", "fuse", "touch"]
+__all__ = ["Idea", "Comparison", "Side", "applied", "compare", "each", "fuse", "touch", "machine", "resize", "add", "remove", "parts_table",
+           "place", "bypass", "dataflow", "split", "chosen"]

@@ -7,7 +7,7 @@
 Levels go from the outside in. ``for`` are the loops over what the level holds, outermost first; ``spread`` are loops laid out in space below it;
 ``via`` names the network of that fan-out (a spread along the axis ``"units"`` goes to whole copies of the unit: each has the network to itself and reads what it needs, shared or not); ``keep`` are the tensors the level holds (all, if left out). ``"remote": True`` is the same memory in the
 other copies: a mesh whose cores own all the storage reads A from other cores (remote, over ``via``) and B from its own. A size is a whole number, ``"rest"`` (what is
-left of the dimension), an expression over the dimensions such as ``"min(N, 360)"``, or ``"fit"`` (searched: powers of two, least time, then least bytes).
+left of the dimension), an expression over the dimensions such as ``"min(N, 360)"``, or ``"fit"`` (searched: powers of two, least time, then least energy in the memories).
 
 A product is C[M,N] = sum over K of A[M,K] B[K,N], ``G`` times. Any other operation states its own ``dims`` and ``tensors``; a coordinate may be a sum of
 dimensions with strides, so a convolution's input is ``"4*E + R"``.
@@ -87,6 +87,9 @@ class Level:
     overlap: Any = "tile"
     read_bytes_per_cycle: Optional[float] = None
     write_bytes_per_cycle: Optional[float] = None
+    through: Tuple[str, ...] = ()           # the memories between this one and the units
+    off_die: bool = False
+    pj_per_byte: float = 1.0                # only to rank "fit" sizes that take the same time
     keeps: Optional[Tuple[str, ...]] = None # the tensors its hardware can hold, if not all
 
 
@@ -520,9 +523,9 @@ def analyse(steps: Sequence[Step], problem: Problem, machine: Machine, *, homes:
             outer_home = None
         else:
             outer_home = home                                  # lives outside the nest: each tile of the outermost keeper comes from there
-            if home is not None:                               # and never goes to a memory farther away than its home (levels are listed nearest first)
-                near = list(machine.levels)
-                keepers = [i for i in keepers if near.index(steps[i].level) < near.index(home)]
+            if home is not None:                               # and has no business in a memory reached through its home, or off the die when its home is on it
+                keepers = [i for i in keepers if home not in machine.levels[steps[i].level].through and
+                           not (machine.levels[steps[i].level].off_die and not machine.levels[home].off_die)]
         if not keepers and outer_home is None:
             raise NestError(f"no level keeps tensor {role!r}")
         element, partial = t.element_bytes, t.sum_bytes or t.element_bytes
@@ -710,7 +713,7 @@ def plan(nest: Sequence[Mapping[str, Any]], problem: Problem, machine: Machine, 
         except NestError as error:
             why = why or error
             continue
-        cost = (found.cycles, sum(t.read_bytes + t.write_bytes for per in found.traffic.values() for t in per.values()))
+        cost = (round(found.cycles, 6), sum((t.read_bytes + t.write_bytes) * machine.levels[level.removesuffix(REMOTE)].pj_per_byte for level, per in found.traffic.items() for t in per.values()))
         if best is None or cost < best[0]:
             best = cost, found
     if best is None:

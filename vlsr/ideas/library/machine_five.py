@@ -39,6 +39,17 @@ def wide(units: int = 8, lanes: int = 1024):
         {"level": "regs", "for": [["M", "rest"], ["K", "rest"]], "spread": [["N", f"min(N, {2 * lanes})"]], "keep": ["B", "C"]}])
 
 
+WEIGHTS = [                                                            # weight stationary: four arrays of 128 x 128
+    {"level": "hbm", "for": [["M", "fit"]]},
+    {"level": "buffer", "for": [["K", "rest"], ["N", "rest"]], "spread": [["N", "min(4, ceil(N / 128))", "units"]], "keep": ["A", "C"]},
+    {"level": "sums", "for": [["M", "rest"]], "spread": [["K", "min(K, 128)", "y"], ["N", "min(N, 128)", "x"]], "via": "array", "keep": ["C"], "sums": 8},
+    {"level": "pe", "keep": ["B"]}]
+SCORES = [                                                             # output stationary: four arrays of 64 x 64
+    {"level": "hbm", "for": [["G", "rest"], ["M", "rest"]]},
+    {"level": "buffer", "for": [["N", "rest"]], "spread": [["N", "min(4, ceil(N / 64))", "units"], ["M", "min(M, 64)", "y"], ["N", "min(N, 64)", "x"]], "via": "array"},
+    {"level": "pe", "for": [["K", "rest"]], "keep": ["C"]}]
+
+
 def two_arrays():
     """A weight-stationary array for the products with weights and an output-stationary one for attention, on one buffer. They may run at the same time."""
     chip = machine("two_arrays", node=7, clock_ghz=1.0, parts=[
@@ -49,17 +60,8 @@ def two_arrays():
         sram("buffer", "256MiB", bytes_per_clock=8192, resident=["activation", "gradient"], workspace="128MiB"),
         link("phy", "1.6TB/s", **PINS),
         dram("hbm", "48GiB", "1.6TB/s", through=["phy", "buffer"], **STACKS)])
-    weights = [
-        {"level": "hbm", "for": [["M", "fit"]]},
-        {"level": "buffer", "for": [["K", "rest"], ["N", "rest"]], "spread": [["N", "min(4, ceil(N / 128))", "units"]], "keep": ["A", "C"]},
-        {"level": "sums", "for": [["M", "rest"]], "spread": [["K", "min(K, 128)", "y"], ["N", "min(N, 128)", "x"]], "via": "array", "keep": ["C"], "sums": 8},
-        {"level": "pe", "keep": ["B"]}]
-    scores = [
-        {"level": "hbm", "for": [["G", "rest"], ["M", "rest"]]},
-        {"level": "buffer", "for": [["N", "rest"]], "spread": [["N", "min(4, ceil(N / 64))", "units"], ["M", "min(M, 64)", "y"], ["N", "min(N, 64)", "x"]], "via": "array"},
-        {"level": "pe", "for": [["K", "rest"]], "keep": ["C"]}]
-    chip = dataflow(chip, r".*(proj|gate_up|down|lm_head).*", weights, unit="weights")
-    return dataflow(chip, r"(qk|pv)", scores, unit="scores")
+    chip = dataflow(chip, r".*(proj|gate_up|down|lm_head).*", WEIGHTS, unit="weights")
+    return dataflow(chip, r"(qk|pv)", SCORES, unit="scores")
 
 
 def base_die(lanes: int = 256):

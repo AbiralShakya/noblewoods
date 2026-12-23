@@ -269,7 +269,7 @@ def machine_of(hw, unit, op: Op, problem: Problem, *, names: Sequence[str] = (),
         free = said.get("workspace_bytes")
         roles = tuple(r for r, holds in _HOLDS.items() if m.holds and set(holds) & set(m.holds)) or None
         room = max(0.0, level_capacity(hw, m) - (used or {}).get(m.name, 0.0)) if free is None else free * copies      # tiles share it with the tensors that live there
-        levels[m.name] = Level(m.name, room / copies, both / copies, int(copies), said.get("overlap", "tile"), read / copies, write / copies, keeps=roles)
+        levels[m.name] = Level(m.name, room / copies, both / copies, int(copies), said.get("overlap", "tile"), read / copies, write / copies, through=tuple(m.staged_through or ()), off_die=m.location != "on_die", pj_per_byte=8 * (m.energy_pj_per_bit or 1.0), keeps=roles)
     nets = networks_of(hw)
     fmt = op.compute_fmt
     interval, turnaround = 1.0, 2.0
@@ -310,16 +310,19 @@ def schedule(hw, step: Workload) -> Dict[str, Dict[str, Any]]:
     if unknown := set(book) - {"rules", "levels", "networks", "turnaround", "at"}:
         raise NestError(f"meta.nests: unknown {', '.join(sorted(unknown))}")
     rules = [*step.meta.get("nests", ()), *(book.get("rules") or [])]
+    for i, rule in enumerate(rules):
+        if extra := set(rule) - RULE:
+            raise NestError(f"meta.nests.rules[{i}]: unknown {', '.join(sorted(extra))}")
     used, out = [0] * len(rules), {}
     present: Dict[str, Tuple] = {}
     for op in step.ops:
-        for i, rule in enumerate(rules):
-            if extra := set(rule) - RULE:
-                raise NestError(f"meta.nests.rules[{i}]: unknown {', '.join(sorted(extra))}")
-            if op.kind == rule.get("kind", "matmul") and _matches(rule["ops"], op.name) and (op.m or op.n):
+        rule = None
+        for i, candidate in enumerate(rules):                  # the last one given comes first; an older one it covers completely is replaced, not idle
+            if op.kind == candidate.get("kind", "matmul") and _matches(candidate["ops"], op.name) and (op.m or op.n):
                 used[i] += 1
-                out[op.name] = {**rule, "id": i, "carried": _in_place(op, rule, present)}
-                break
+                rule = rule or candidate
+        if rule is not None:
+            out[op.name] = {**rule, "id": next(i for i, r in enumerate(rules) if r is rule), "carried": _in_place(op, rule, present)}
         written = {a.tensor.name for a in op.accesses if a.write_bytes > 0}
         for name in written:
             present.pop(name, None)
@@ -332,8 +335,7 @@ def schedule(hw, step: Workload) -> Dict[str, Dict[str, Any]]:
     if idle := [rules[i]["ops"] for i, n in enumerate(used) if not n]:
         bare = sorted({re.sub(r"^L\d+\.", "", op.name) for op in step.ops if op.kind == "matmul"})
         near = difflib.get_close_matches(idle[0], bare, 3, 0.4)
-        raise NestError(f"no operation takes the nest for {idle[0]!r}" + (f"; did you mean {', '.join(near)}?" if near else f"; the products are {', '.join(bare[:12])}")
-                        + ("" if used and not any(used) else " An earlier rule may take them first."))
+        raise NestError(f"no operation takes the nest for {idle[0]!r}" + (f"; did you mean {', '.join(near)}?" if near else f"; the products are {', '.join(bare[:12])}"))
     return out
 
 
@@ -459,7 +461,8 @@ class NestMapper:
         if unit.kind == "systolic" and loads:
             extra = weight_load_pj(unit, op.compute_fmt, loads, notes, missing)
         self.decisions[op.name] = {"decision": "nest", "units": [unit.name], "nest": found.nest(), "utilization": found.utilization, "lost": found.lost,
-                                   "cycles": found.cycles, "steady_cycles": found.steady_cycles, "crossing": found.crossing, "held_bytes": {k: v for k, v in found.held.items() if v}, "copies_used": found.used}
+                                   "cycles": found.cycles, "steady_cycles": found.steady_cycles, "crossing": found.crossing, "held_bytes": {k: v for k, v in found.held.items() if v}, "copies_used": found.used,
+                                   "at_home": {level: [r for r, h in homes.items() if h == level] for level in set(homes.values()) if level}}
         return MappingResult(cycles=found.cycles, compute_cycles=found.compute_cycles, stall_cycles=found.cycles - found.compute_cycles, utilization=found.utilization, accesses=accesses,
                              notes=notes, includes_memory_time=True, includes_staging=True, validation=UNVALIDATED, model="loop nest given by the user", extra_energy_pj=extra,
                              missing_energy=tuple(missing), mapper_name=self.name)
