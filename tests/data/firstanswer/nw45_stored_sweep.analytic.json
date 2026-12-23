@@ -1,5 +1,5 @@
 {
- "source": "vlsr.chipspec runner, exact simulator at each cell on examples/chips/nw45_final.yaml (spec 8b627f63399b4368), Qwen4-35B-A3B decode, engine d5beec4, run Dec 22 2026",
+ "source": "vlsr.chipspec runner, exact simulator at each cell on examples/chips/nw45_final.yaml (spec c09b860465f8afa8), Qwen4-35B-A3B decode, engine d5beec4, run Dec 22 2026",
  "thermal": "fixed 25 C junction (fast mode, no HotSpot)",
  "spec_thermal": {
   "mode": "fixed",

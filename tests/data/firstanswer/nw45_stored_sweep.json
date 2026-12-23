@@ -1,5 +1,5 @@
 {
- "source": "vlsr.chipspec runner, exact simulator at each cell on examples/chips/nw45_final.yaml (spec 1ab1d4ce2e293a9a), Qwen4-35B-A3B decode, engine d5beec4, run Dec 22 2026",
+ "source": "vlsr.chipspec runner, exact simulator at each cell on examples/chips/nw45_final.yaml (spec 0c199a877e288d45), Qwen4-35B-A3B decode, engine d5beec4, run Dec 22 2026",
  "thermal": "HotSpot 7.0 (the spec as written)",
  "contraction_mapper": "accelforge",
  "engine_behaviour": 6,
