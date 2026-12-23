@@ -26,3 +26,12 @@ def test_python_gives_the_same_rows():
     tables = vlsr.tables("smollm2_135m", "nw45_final_fast", **POINT)
     assert set(tables) == {"operations", "resources", "background", "traffic", "occupancy", "working_set", "mapping"} and tables["operations"][0]["operation"]
     assert all(len({tuple(row) for row in table}) == 1 for table in tables.values())            # one set of columns, as a DataFrame wants
+
+
+def test_time_outside_the_operations_has_a_row_of_its_own():
+    """An A100's step is mostly kernel launches, which no operation owns."""
+    from vlsr import bundled, export
+    report, result = export.capture(bundled.model("smollm2_135m"), "nvidia_a100_sxm4_80gb", batch=2, context=512)
+    operations = export.rows(report, result)["operations"]
+    assert operations[-1]["operation"] == "(launch)" and operations[-1]["time_s"] > 0.5 * report["summary"]["step_time_s"]
+    assert sum(row["time_s"] for row in operations) == pytest.approx(report["summary"]["step_time_s"], rel=1e-12)

@@ -53,6 +53,13 @@ def rows(report: Mapping[str, Any], result: Mapping[str, Any]) -> Dict[str, List
         operations.append({"operation": op["name"], "layer": int(layer.group(1)) if layer else None, "kind": op.get("kind"), "time_s": op.get("time_s"),
                            "energy_j": op.get("energy_j"), "flops": op.get("flops"), "hbm_bytes": (op.get("bytes_by_level") or {}).get("hbm"),
                            "bound_by": op.get("bound_by"), **{f"t_{re.sub(r'[^A-Za-z0-9]+', '_', t)}_s": (op.get("terms_s") or {}).get(t) for t in terms}})
+    # Time of the step that no operation holds, such as an A100's kernel launches: a row of its own, so that time_s still adds up.
+    outside = report["summary"]["step_time_s"] - sum(op["time_s"] or 0.0 for op in operations)
+    if operations and abs(outside) > 1e-9 * report["summary"]["step_time_s"]:
+        owned = {op["bound_by"] for op in operations}
+        times = (result.get("results") or {}).get("time_by_component") or {}
+        name = max((k for k in times if k not in owned), key=times.get, default="between operations")
+        operations.append({**dict.fromkeys(operations[0]), "operation": f"({name})", "kind": "outside operations", "time_s": outside, "bound_by": name})
     resources = [{"resource": b["name"], "type": "boundary", "load": b["bytes_per_step"], "load_unit": "B", "peak_per_s": b["bandwidth_bytes_per_s"],
                   "energy_per_unit_j": b["energy_per_bit_j"], "energy_unit": "bit", "floor_s": b["time_floor_s"], "busy_s": b["actual_time_s"],
                   "energy_j": b["actual_energy_j"], "evidence": b.get("evidence"), "source": b.get("bandwidth_source"), "note": b.get("note")}
