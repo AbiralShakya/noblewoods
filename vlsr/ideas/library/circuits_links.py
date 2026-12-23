@@ -5,7 +5,7 @@ from dataclasses import replace
 
 from vlsr.ideas import Idea
 from vlsr.ideas.circuits import VTL, Part, compiled, swap, tail
-from vlsr.ideas.links import Driver, Receiver, devices, link, repeated, serializer, wire_on_die
+from vlsr.ideas.links import INTERFACES, Driver, Receiver, devices, link, repeated, serializer, wire_on_die
 
 SLOW = 1.92                                    # our bus transistors, 0.99 V and 125 C over typical (docs/results/one_corner.md)
 # A StrongARM latch by the width of its input pair: offset in mV, one sigma, and pJ a decision (repro/ideas_circuits/comparator.py).
@@ -51,12 +51,8 @@ def charge_recycling(bits_a_clock: int = 2, size: float = 16, every_mm: float = 
     return Idea("charge-recycling bus", chip=chip, source="Wilson et al., ISSCC 2016, 8.6")
 
 
-# Whole measured interfaces, pJ a bit at full rate: serializer, clock, driver, wire and receiver of both ends.
-HBM_INTERFACES = {
-    "intel4": Part("HBM3 PHY, 7.2 Gb/s", 4, "Intel 4", "IEEE Xplore 10900678", {"fixed_pj": 0.5, "toggle_pj": 0.0, "activity": 0.5}, {"fixed_pj": 0.1}),
-    "soi32": Part("16 x 12 Gb/s parallel link", 32, "32 nm SOI", "Dickson et al., JSSC 2015, 10.1109/JSSC.2015.2412688", {"fixed_pj": 1.4, "toggle_pj": 0.0, "activity": 0.5}, {"fixed_pj": 0.1}),
-    "soi45": Part("8 x 10 Gb/s over a silicon interposer", 45, "45 nm SOI", "Dickson et al., JSSC 2012, 10.1109/jssc.2012.2185184", {"fixed_pj": 5.3, "toggle_pj": 0.0, "activity": 0.5}, {"fixed_pj": 0.1}),
-}
+# Whole measured interfaces, by the names of accuracy.hbm_phy. More of them: links.INTERFACES.
+HBM_INTERFACES = {"intel4": INTERFACES["hbm3_intel4"].part(), "soi32": INTERFACES["parallel_32nm"].part(), "soi45": INTERFACES["parallel_45nm"].part()}
 
 
 def measured_interface(name: str) -> Idea:
