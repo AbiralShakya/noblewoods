@@ -34,7 +34,7 @@ def chip(change, model):
     arrays["weight_load"]["rows_per_cycle"] = 16
     spec["memory"]["hbm"]["stacks"] = change.get("stacks", 1) * STACKS[model]
     spec["choices"]["attention_folds"] = "overlapped"
-    spec["accuracy"]["fused_stages"] = "in_series"
+    spec["accuracy"] = {"use": "corrected", "fused_stages": "in_series"}
     spec["overrides"] = {**(spec.get("overrides") or {}), SIZE.format("local"): change.get("local", "2MiB"),
                          SIZE.format("sram"): change.get("sram", "4MiB")}
     return spec

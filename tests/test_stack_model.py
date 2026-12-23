@@ -1,4 +1,4 @@
-"""Circuit to token, the "Model on the chip" and "One token" steps: every headline number against a count by hand or the document it quotes."""
+"""The Circuits tab, the "Model on the chip" and "One token" steps: every headline number against a count by hand or the document it quotes."""
 import json
 import math
 import os

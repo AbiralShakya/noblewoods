@@ -16,7 +16,7 @@ from vlsr.mappers.base import GatherMemoryCharacterizationError, LevelTraffic, d
 from vlsr.memory_completion import memory_paths
 from vlsr.spec import hardware_from_dict, load_yaml
 
-pytestmark = pytest.mark.usefixtures("board_test_transport", "hotspot_default")
+pytestmark = pytest.mark.usefixtures("board_test_transport", "hotspot_default", "int8_formats")
 
 
 def _bare():

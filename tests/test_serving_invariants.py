@@ -19,7 +19,7 @@ from vlsr.run import load_hw, save_workload
 from priced_inputs import bonded_dram_assertion, priced, standby_assertion
 
 
-pytestmark = pytest.mark.usefixtures("board_test_transport", "compact_package_mesh", "hotspot_default")
+pytestmark = pytest.mark.usefixtures("board_test_transport", "compact_package_mesh", "hotspot_default", "int8_formats")
 
 
 def _stage_thermals(result):

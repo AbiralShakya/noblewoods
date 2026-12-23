@@ -1,7 +1,7 @@
 """accuracy: {sum_readback: counted} and compute.arrays.sums_per_block, against the RTL of one array (docs/results/attention_rtl.md)."""
 import pytest
 
-from vlsr.accuracy import scope
+from vlsr.accuracy import corrected, scope
 from vlsr.chipspec import compile_chip
 from vlsr.mappers import sum_readback
 from vlsr.mappers.sum_readback import chain, counted, delay, sums, turns
@@ -82,7 +82,8 @@ def attention(tmp_path_factory):
     def price(name, separate):
         chip = yaml.safe_load((root / f"examples/chips/{name}.yaml").read_text())
         chip["choices"]["attention_folds"] = "overlapped"
-        chip["accuracy"]["fused_stages"] = "in_series"
+        chip["accuracy"] = {name: value for name, value in corrected(45).items() if name != "sum_readback"}        # what the chip files name with one word
+        chip["compute"]["arrays"].pop("sums_per_block", None)
         if separate:
             chip["accuracy"]["sum_readback"] = "counted"
             chip["compute"]["arrays"]["sums_per_block"] = separate

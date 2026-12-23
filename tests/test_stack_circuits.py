@@ -1,4 +1,4 @@
-"""Circuit to token, steps "wire" and "mac": the browser's solver against ngspice and hand formulas, and the multiplier against arithmetic.
+"""The Circuits tab, steps "wire" and "mac": the browser's solver against ngspice and hand formulas, and the multiplier against arithmetic.
 
 The solver and the gate-level multiplier are TypeScript without imports, so node runs them as they are."""
 import json

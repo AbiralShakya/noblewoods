@@ -1,6 +1,6 @@
-# Circuit to token: the design notes
+# From circuit to token: the design notes
 
-What limits each step of the workbench's Circuit to token tab, what a designer does about it, and what each change gave. The tab keeps the drawings, the equations with the values of the chip on screen, and the changes to
+What limits each page of the workbench's Circuits tab, what a designer does about it, and what each change gave. The tab keeps the drawings, the equations with the values of the chip on screen, and the changes to
 try; the text is here. Chip: `examples/chips/nw45_vlsr_realistic.yaml` with Qwen3-8B, decode, 16 users, 4,096 tokens, unless a note says otherwise. Results are the engine's as of 22 December 2026, before the read-back wait of partial sums
 ([sum_readback.md](../results/sum_readback.md)). Everything is modelled.
 

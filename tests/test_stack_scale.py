@@ -1,4 +1,4 @@
-"""The collectives, parallel and rack steps of "Circuit to token".
+"""The collectives, parallel and rack steps of the Circuits tab.
 
 The page answers a slider with its own copy of the rack arithmetic (ui/src/stack/scenes/scale.ts) and draws schedules it
 builds itself (schedule.ts). Both files are run here with Node and held to vlsr.rack, vlsr.arch_scale and the stored ASTRA-sim

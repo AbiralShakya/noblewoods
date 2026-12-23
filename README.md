@@ -1,23 +1,34 @@
 # VLSR: Very-Large-Scale Roofline
 
-**How fast, and at what energy, would this model run on that chip, and what is actually holding it back?**
+Change one thing, at any level from a transistor to a rack, and see what it does to a forward or backward pass of a language model: its time, its energy, and which part sets them.
 
-VLSR answers that for a Hugging Face model on any accelerator you can describe: a shipping GPU or TPU, a part known
-only from its datasheet, or a chip that does not exist yet. From a model config and a short chip YAML it reports tokens
-per second, joules per token, power, and the **binding chain**: the ordered list of what sets the step time (HBM pin
-rate, array intake, an SRAM port, a die-to-die link, a thermal limit), each with its share of the time and the knobs
-that move it.
+VLSR takes a model's `config.json` and a chip: a published accelerator, or a short file of your own. It prices each operation at every boundary the data crosses, from routed logic blocks, characterized SRAM, solved wires, DRAM timing
+and a thermal solver, and says where each number comes from. It is a roofline worked out operation by operation, for early design decisions. It is not cycle-accurate.
 
-Behind those numbers sit routed logic blocks, characterized SRAM macros, extracted wires, JEDEC DRAM timing and a
-thermal solver. Every number in the report states its origin: characterized, derived, sourced from a datasheet,
-estimated, or asserted by you.
+**How far to trust it.** Comparisons with something outside VLSR, the bad ones included. All of them are in [docs/ERRORS.md](docs/ERRORS.md).
+
+| Question | Checked against | Result |
+|---|---|---|
+| Whole training passes on an A100 | our runs, predicted first | 8% too fast to 1% too slow ([page](docs/results/a100_muon_whole_steps.md)) |
+| Which way of splitting attention over 32 to 128 H100s is faster | a published benchmark, predicted first | right in 105 of 105 pairs more than 30% apart, 58 of 82 closer ones; speeds 13% off at the median ([page](docs/results/ideas_parallel.md)) |
+| Matrix products on our 45 nm array | our RTL, no silicon | 2 to 8% too fast ([page](docs/results/array_rtl.md)) |
+| SRAM read energy | 18 published chips | 0.84 of silicon at the mean; a single chip is off by about 2 times either way (`python -m vlsr.ideas.library.study_circuits_sram`) |
+| Published servers under MLPerf | 8 accelerators, predicted first | order right in 25 of 28 pairs; speeds 1.1 to 2 times too high ([page](docs/results/blind_ranking.md)) |
+| Reading a long prompt with a hybrid model | a published paper | speedup over full attention 27 to 54% too high ([page](docs/studies/models.md)) |
+| Peak memory of a sharded training run (FSDP) | a published table | **refused as shipped**; 18 to 21% too low after four edits ([page](docs/studies/models.md)) |
+| Chiplets, and meshes of cores | published silicon | **wrong conclusion**, up to 25 times too fast, unless you give it measured start-up and synchronization costs ([page](docs/studies/architecture.md)) |
+| Whole die-to-die interfaces solved from circuits | published silicon | **84 to 92% too cheap**; use a measured interface ([page](docs/results/ideas_circuits.md)) |
+
+Not measured: whether the *change* VLSR predicts for an edit is right on real hardware, apart from the ratios in that table. A chip file of your own is priced with ideal hardware until it says `accuracy: corrected`, which about halves
+the speed of our 45 nm chip ([docs/IDEAL.md](docs/IDEAL.md)).
 
 **Who it is for**
 
-- **Chip and system architects** sizing arrays, SRAM, memory generation and packaging before committing to RTL.
-- **Silicon startups** that need defensible tokens/s and J/token numbers, with the assumptions on one card.
-- **ML-systems engineers** asking whether a model, batch size or context length is memory-bound, compute-bound or
-  thermally limited on the hardware they have, and what would change it.
+- **Circuit designers:** put a cell, a macro or a link, from SPICE, Liberty or measurement, into a chip and see what a whole step gains.
+- **Architects:** change memories, arrays, schedules and packages, and see which part becomes the limit.
+- **People who train and serve models:** divide a step over chips, change number formats, mixers and optimizers, and see time and memory.
+
+Every table behind an answer comes out as CSV and JSON (`vlsr roofline ... --data DIR`, or Data in the workbench).
 
 ## Quickstart
 
@@ -25,14 +36,14 @@ estimated, or asserted by you.
 # in a clone of this repository
 pip install ".[ui,mapping]"   # Python 3.12 or newer; on 3.10 and 3.11 use ".[ui]", which maps our own chips with a simpler tiler
 vlsr doctor                   # checks the install and lists which optional backends are available
-vlsr roofline qwen3_8b nw45_vlsr_realistic --batch 16     # a first answer on one screen: 263 tokens/s on a 45 nm chip of ours, and what limits it
-vlsr run --hw nvidia_a100_sxm4_80gb --model qwen3_8b --phase decode --batch 16 --seq 4096     # 1,114 tokens/s
+vlsr roofline qwen3_8b nw45_vlsr_realistic --batch 16     # a first answer on one screen: 261 tokens/s on a 45 nm chip of ours, and what limits it
+vlsr run --hw nvidia_a100_sxm4_80gb --model qwen3_8b --phase decode --batch 16 --seq 4096     # 1,114 tokens/s, in the checkpoint's own BF16
 vlsr ui                       # the workbench, at http://localhost:8000
 ```
 
 `--hw` takes a preset name (`vlsr design --list`) or a YAML path. `--model` takes a [bundled model](#bundled-models),
 a Hugging Face id, a huggingface.co link (its config is downloaded once) or a local `config.json`. The examples ship
-with the package, so their names (`hbm_decode`, `nw45_final_fast`) and `examples/...` paths work from any directory.
+with the package, so their names (`hbm_decode`, `nw45_vlsr_realistic`) and `examples/...` paths work from any directory.
 `vlsr run` writes its JSON under `results/` in the current directory; `--no-json` turns that off.
 
 ### Install
@@ -92,11 +103,30 @@ vlsr design examples/process_packs/final_45nm.yaml --inspect # areas, routes, SR
 
 **The workbench.** Describe a question in plain words ("HBM3 vs direct-bonded DRAM for Qwen3-8B decode, batch 1 to
 64") or load a reference chip, then read the bottleneck, energy, thermal and memory views and the source of every
-input. Change an assumption and the chain re-orders; sweep a parameter and see where the bottleneck crosses over. See
-[docs/UI_AND_MCP.md](docs/UI_AND_MCP.md).
+input. Change an assumption and the chain re-orders; sweep a parameter and see where the bottleneck crosses over.
+**Data** saves every table as CSV and JSON. The **Circuits** tab draws the solved schematics, layouts and curves
+behind each limit of a chip file, from a wire to a rack. See [docs/UI_AND_MCP.md](docs/UI_AND_MCP.md).
 
 **From a coding assistant.** `vlsr mcp` serves design evaluation, sweeps, inspection and floorplans over stdio. Setup
 for Claude Code, Codex and Cursor is in [docs/UI_AND_MCP.md](docs/UI_AND_MCP.md#mcp-server).
+
+<a id="change-one-thing"></a>**Change one thing**
+
+```python
+from vlsr.ideas import Idea, compare
+
+def one_stack(chip):                       # the chip file as a dict, before it is compiled
+    chip["memory"]["hbm"]["stacks"] = 1
+    return chip
+
+found = compare(Idea("one HBM stack in place of two", chip=one_stack), "qwen3_0p6b",
+                "nw45_vlsr_realistic", phase="decode", batch=16, context=4096)
+print(found)                               # time, energy and bytes at every boundary: before, after, ratio
+found.save("one_stack")                    # index.html with both steps drawn, a CSV of every table, trace.json
+```
+
+With one HBM stack the 0.6-billion-parameter model decodes at 0.950 of the speed (936.6 to 890.1 tokens/s) for 0.829 of the
+energy (77.4 to 64.2 mJ a token): the arrays set the time, and the second stack's idle power goes. Two minutes on four cores.
 
 **With Docker**
 
@@ -122,7 +152,7 @@ ops = vlsr.tables("qwen3_8b", "nw45_vlsr_realistic", batch=16)["operations"]    
                                                       # its time, energy, bytes, and the time it asks of each resource
 ```
 
-Bundled names need no network: `vlsr.run("muse_glimmer_30b", "nw45_final_fast")`. `vlsr.list_models()`,
+Bundled names need no network: `vlsr.run("muse_glimmer_30b", "nw45_vlsr_realistic")`. `vlsr.list_models()`,
 `vlsr.list_chips()` and `vlsr.list_presets()` list them.
 
 ## What you get
@@ -214,9 +244,9 @@ models need access on their Hub page and a token (`HF_TOKEN`, or `huggingface-cl
 | Getting started | [quickstart](docs/QUICKSTART.md), [user guide](USER_GUIDE.md), [workbench, MCP and deployment](docs/UI_AND_MCP.md) |
 | Examples | [chip catalog](examples/chips/README.md), [designs](examples/design/README.md), [serving](examples/serving/README.md) |
 | Physics and evidence | [physics reference](docs/PHYSICS.md), [layer map](docs/VLSR_MAP.md), [derivations](docs/DERIVATIONS.md), [assumptions](docs/ASSUMPTIONS.md) |
-| Known errors | [what 2,164 sanity checks found, fixed and open](docs/results/sanity_sweep.md), [costs our own chips still leave out](docs/results/one_corner.md), [eight GPUs predicted before their benchmarks were read](docs/results/blind_ranking.md), [our array against its RTL](docs/results/array_rtl.md) |
+| Known errors | [every comparison with something outside VLSR, in one table](docs/ERRORS.md), [what 2,164 sanity checks found, fixed and open](docs/results/sanity_sweep.md), [costs our own chips still leave out](docs/results/one_corner.md), [eight GPUs predicted before their benchmarks were read](docs/results/blind_ranking.md), [our array against its RTL](docs/results/array_rtl.md) |
 | Number formats | [recipes such as nvfp4, fp8, int4-awq, and what they cost](docs/NUMBER_FORMATS.md) |
-| Ideas: change one thing | `vlsr.ideas` (`Idea`, `compare`, `price`): [one operation on a machine of your own](docs/YOUR_MACHINE.md), [edits of a machine](docs/results/ideas_machine.md), [one step on many chips](docs/results/ideas_parallel.md), [circuits, links and packaging](docs/results/ideas_circuits.md) |
+| Ideas: change one thing | `vlsr.ideas` (`Idea`, `compare`, `price`; [an example](#change-one-thing), and [the page it saves](vlsr/ideas/view.html)): [one operation on a machine of your own](docs/YOUR_MACHINE.md), [edits of a machine](docs/results/ideas_machine.md), [one step on many chips](docs/results/ideas_parallel.md), [circuits, links and packaging](docs/results/ideas_circuits.md) |
 | Used by others | [a model designer's three questions](docs/studies/models.md), [an architect's three questions](docs/studies/architecture.md), [a circuit designer's three questions](docs/studies/circuits.md), with the published answers and the errors |
 | Extending | [adding a token mixer, ReplaySSM](docs/OPEN_MIXERS.md), [GPU attention as a schedule](docs/results/gpu_attention_schedule.md), [loads and compute in decode attention](docs/results/decode_attention_overlap.md), [the GPU sampler](docs/GPU_SAMPLER.md) |
 | Technology | [process nodes](docs/PROCESS_NODES.md), [process packs](docs/TECHPACKS.md), [packaging](docs/PACKAGING_TECHNOLOGIES.md), [thermal (HotSpot)](docs/backends/HOTSPOT.md) |

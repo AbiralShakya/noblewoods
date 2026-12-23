@@ -108,8 +108,8 @@ def test_parts_agree_with_the_corrections_the_engine_has(spec, have, model):
     """SRAM cell and HBM interface: the same circuit through accuracy: and through circuits:."""
     from vlsr import hbm_phy, sram_cell
     wide, phy, smaller = copy.deepcopy(spec), copy.deepcopy(spec), copy.deepcopy(spec)
-    wide["accuracy"]["sram_cell"] = "wide"
-    phy["accuracy"]["hbm_phy"] = "soi32"
+    wide["accuracy"] = {"use": "corrected", "sram_cell": "wide"}
+    phy["accuracy"] = {"use": "corrected", "hbm_phy": "soi32"}
     phy["overrides"] = smaller["overrides"] = {"hardware.tiers.sram.size": "15MiB"}
     s, more = have["sram"], sram_cell.MACRO_PJ_PER_BIT * (sram_cell.TALLER - 1) + sram_cell.SHIFTER_PJ
     cell = s.but("wide cell", source=WHY, energy_pj=s["energy_pj"] + more, write_pj=s["write_pj"] + more, leakage_w=s["leakage_w"] * sram_cell.LEAK["wide"])
@@ -131,7 +131,7 @@ def test_a_part_from_elsewhere_is_refused_until_it_is_carried(spec, have):
     allowed = as_is(foreign, "mac:bf16", "to see what it would do")
     assert compiled(swap(spec, "mac:bf16", allowed))["parts"]["mac:bf16"]["assumes"][-1].endswith("to see what it would do")
     slow_chip = copy.deepcopy(spec)
-    slow_chip["accuracy"]["corner"] = "library"
+    slow_chip["accuracy"] = {"use": "corrected", "corner": "library"}
     slow_chip["compute"]["arrays"]["count"] = 7
     with pytest.raises(PartError, match="give the part's slow value"):
         compiled(swap(slow_chip, "mac:bf16", have["mac:bf16"]))

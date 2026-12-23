@@ -68,7 +68,7 @@ def test_the_rack_of_a_chip_file_reads_its_network_options(tmp_path):
     text = (ROOT / "examples/chips/nw45_vlsr_realistic.yaml").read_text()
     assert accuracy.network_of(ROOT / "examples/chips/nw45_vlsr_realistic.yaml") == {} == accuracy.network_of("nvidia_b200")
     spec = yaml.safe_load(text)
-    spec["accuracy"].update(PUBLISHED)
+    spec["accuracy"] = {"use": spec["accuracy"], **PUBLISHED}
     chip.write_text(yaml.safe_dump(spec))
     assert accuracy.network_of(chip) == PUBLISHED
     shape = rack.model_shape(QWEN3, "int8")

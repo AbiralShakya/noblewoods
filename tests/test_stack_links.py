@@ -1,4 +1,4 @@
-"""Circuit to token, the link steps: each headline number against something that did not produce it."""
+"""The Circuits tab, the link steps: each headline number against something that did not produce it."""
 from __future__ import annotations
 
 import json

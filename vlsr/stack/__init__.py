@@ -1,4 +1,4 @@
-"""The workbench's "Circuit to token" tab: one chip file followed from a wire to a rack, each step drawn from engine numbers.
+"""The workbench's Circuits tab: one chip file followed from a wire to a rack, each step drawn from engine numbers.
 
 ``install(app)`` adds three routes to the workbench. ``vlsr/stack/steps/<id>.py`` holds one step's fixed data (circuit
 tables, link budgets, channel files) behind ``data()``; ``vlsr/stack/point.py`` is the one engine run every step shares.

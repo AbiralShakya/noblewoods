@@ -23,6 +23,8 @@ def chip(name):
     base, *edits = name.split("+")
     spec = yaml.safe_load((CHIPS / f"{base}.yaml").read_text())
     spec["thermal"] = {"mode": "fixed", "junction_c": 25}
+    if isinstance(spec.get("accuracy"), str):
+        spec["accuracy"] = {"use": spec["accuracy"]}
     for e in edits:
         if e == "128":
             spec["compute"]["arrays"].update(count=4, shape=[128, 64], weight_load={"rows_per_cycle": 16, "mode": "broadcast"})

@@ -73,6 +73,10 @@ Pointing at a row picks out its curve, and clicking the row opens the design. **
 makes one design the baseline, and every other row then shows its difference under each number. **+** in the header adds
 a column, including a formula of your own, and **Add chip** adds a design.
 
+**Circuits** beside Overview holds the circuits behind the numbers, one page each, from a wire to a rack: solved
+schematics, layouts to scale and curves, drawn from the engine's numbers for the chip file and model shown there.
+What limits each one, with its equations, is in [design/circuit_to_token.md](design/circuit_to_token.md).
+
 A design without results keeps its row, which says why. *OOM* means its memory cannot hold the model, *Thermal* that it
 would run too hot, *Topology* that the model cannot be split over its chips that way, and *Infeasible* any other limit.
 *Not evaluated* means a figure or a tool is missing and nothing is known against the design. Point at the badge for the

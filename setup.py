@@ -76,7 +76,7 @@ RESOURCE_PATTERNS = (
     "data/chip/*.yaml",
     "data/chip/*.json.gz",
     "data/pdn/*.yaml",
-    # Our own chips (glitches, number formats), tables in host memory, and what Circuit to token draws.
+    # Our own chips (glitches, number formats), tables in host memory, and what the Circuits tab draws.
     "data/number_formats/*.json",
     "data/host/*.yaml",
     "data/validation/a100_vllm_graph.json",

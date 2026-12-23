@@ -5,7 +5,7 @@ usage: python repro/arch_scale.py                                  tables from t
        python repro/arch_scale.py --chip realistic [--simulate]    the same on examples/chips/nw45_vlsr_realistic.yaml, decode only (about an hour)
 
 Rank steps: data/rack/arch_scale_steps.json. Tables: data/rack/arch_scale.json and stdout. The realistic chip's files end in _realistic and
-hold how they were made; Circuit to token reads those."""
+hold how they were made; the Circuits tab reads those."""
 import json
 import math
 import sys

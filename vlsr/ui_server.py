@@ -656,7 +656,7 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
     async def unexpected(request: Request, exc: Exception):     # the traceback goes to the server's log
         return _error(500, "the workbench hit an unexpected error on this request")
 
-    from vlsr import stack      # the "Circuit to token" tab: routes of its own, engine runs in processes of their own
+    from vlsr import stack      # the Circuits tab: routes of its own, engine runs in processes of their own
     stack.install(app, hosted=hosted)
 
     @app.get("/api/health")

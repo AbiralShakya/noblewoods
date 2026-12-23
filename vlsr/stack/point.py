@@ -1,4 +1,4 @@
-"""One engine run for the "Circuit to token" tab. Reads a request as JSON on stdin and prints the answer as one JSON line.
+"""One engine run for the Circuits tab. Reads a request as JSON on stdin and prints the answer as one JSON line.
 
     {"spec": <chip YAML>, "model": <bundled id or config.json path>, "phase": "decode", "batch": 16, "context": 4096}
 

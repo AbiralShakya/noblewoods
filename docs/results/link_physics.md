@@ -27,7 +27,7 @@ In the rack, an optical link goes from 5.70 to 6.30 pJ/bit. Its engine is a meas
 ## 2. Switches and copper (`switch_chips: published`, `copper_loss: by_length`)
 
 **A chip file's network options were dropped.** `switch_chips`, `optics` and `nvlink5_latency` worked only as `vlsr rack --accuracy`: written in a chip file they were read while the chip was simulated and gone when its rack was priced.
-Now `vlsr rack`, `vlsr roofline --chips`, the simulated splits and Circuit to token read them (`accuracy.network`). The command line's choice wins. No shipped chip file states one, so no stored number moves.
+Now `vlsr rack`, `vlsr roofline --chips`, the simulated splits and the Circuits tab read them (`accuracy.network`). The command line's choice wins. No shipped chip file states one, so no stored number moves.
 
 `copper_loss: by_length` prices a cabled rack's lanes at the fit of the IEEE cable files, 0.80 m long with 4 + 4 dB hosts, at the switch's lane rate: 13.4 dB and 1.38 pJ/bit at 100 Gb/s, 21.4 dB and 1.82 at 200 Gb/s, in place of 15 dB and 1.47.
 The mean run is 0.4 m (1.65 pJ/bit at 200 Gb/s). Boards keep 15 dB: no length was read for them.
