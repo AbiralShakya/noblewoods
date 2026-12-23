@@ -90,7 +90,7 @@ This is the classic **roofline**<d-cite key="williams2009roofline"></d-cite>, ap
 
 ### One operation at a time
 
-The full simulation gives $t_{\text{step}} = 8.67$ ms, or $115$ tokens per second. Why is this $2.8$ times larger than the bound?
+The full simulation gives $t_{\text{step}} = 8.41$ ms, or $119$ tokens per second. Why is this $2.7$ times larger than the bound?
 
 To see this, we return to the small chip and give it two operations. The first is our matrix with one user, which needs $4$ cycles of memory and $2$ of the multipliers. The second has only $4$ weights, but each is used $8$ times, so it needs $1$ cycle of memory and $4$ of the multipliers.
 
@@ -127,11 +127,11 @@ Our step has $1{,}393$ operations. Taking the maximum for each one and grouping 
 
 {% include viz/bound_bars.html %}
 
-The matrix arrays had the smallest $T_b$ of all, and yet the step waits on them for $74\%$ of its time! The reason is the one we found in [Part 1](../chip). With one user, every block of weights serves a single token, and the block occupies the array for the $8$ cycles that it takes to load the next one. The arrays are slow here because they are being refilled, and not because there is much to multiply. A roofline that counts only multiplications cannot see this.
+The matrix arrays had the smallest $T_b$ of all, and yet the step waits on them for $75\%$ of its time! The reason is the one we found in [Part 1](../chip). With one user, every block of weights serves a single token, and the block occupies the array for the $8$ cycles that it takes to load the next one. The arrays are slow here because they are being refilled, and not because there is much to multiply. A roofline that counts only multiplications cannot see this.
 
 {% details Suppose the vector units were infinitely fast. What is the best possible speedup of this step? %}
 
-Operations that wait on the vector units take $1.73$ of the $8.67$ ms. Removing this time entirely leaves $6.94$ ms, a speedup of $1.25\times$. The true speedup is smaller, because each of those operations would then wait on its second-slowest boundary.
+Operations that wait on the vector units take $1.70$ of the $8.41$ ms. Removing this time entirely leaves $6.71$ ms, a speedup of $1.25\times$. The true speedup is smaller, because each of those operations would then wait on its second-slowest boundary.
 
 {% enddetails %}
 
@@ -147,7 +147,7 @@ As a concrete example, reading one bit from the HBM device costs $e_{\text{HBM}}
 
 $$8 \times 3.469\ \text{GB} \times 2.62\ \text{pJ} = 72.7\ \text{mJ}.$$
 
-The simulation gives $78.3$ mJ, since it also counts the cost of opening rows inside the DRAM. The second term of the equation is $32.5\ \text{W} \times 8.67\ \text{ms} = 282\ \text{mJ}$, more than everything else together. Adding the clocks and the other boundaries gives $510$ mJ for the token.
+The simulation gives $78.3$ mJ, since it also counts the cost of opening rows inside the DRAM. The second term of the equation is $32.5\ \text{W} \times 8.41\ \text{ms} = 274\ \text{mJ}$, more than everything else together. Adding the clocks and the other boundaries gives $502$ mJ for the token.
 
 {% include viz/energy_bars.html %}
 
@@ -161,15 +161,15 @@ The first version of our chip generated $624$ tokens per second for $16$ users o
 
 {% include viz/ladder.html %}
 
-Most corrections made the chip slower, but one made it faster. We had assumed that the experts of a layer are first copied into SRAM. For $16$ users that is $321$ MB, on a die with $19$ MB. When the experts are instead read while the arrays multiply, the space is not needed and the waiting overlaps.
+Most corrections made the chip slower, but two made it faster. We had assumed that the experts of a layer are first copied into SRAM. For $16$ users that is $321$ MB, on a die with $19$ MB. When the experts are instead read while the arrays multiply, the space is not needed and the waiting overlaps. The other one concerns attention. Our schedule needed more SRAM than there was, and loaded some keys and values twice. Working through the keys in blocks that fit avoids this. It matters little here, but makes the denser Qwen3-8B $14\%$ faster.
 
 The largest correction is the one for slow transistors. Transistors differ from chip to chip, and a design must work on the slowest ones that are sold, at a low supply voltage and a high temperature. There the clock is $1.9$ times slower than for a typical chip, and nearly all of the step slows down with it.<d-footnote>The factor comes from our own circuit simulation. The slow library of the open process gives 3.5, for transistors with a higher threshold. We use the smaller factor for every block, and the choice matters more than any other in this book.</d-footnote>
 
-Now consider the change of design. A step takes $52.8$ ms with arrays of $64$ rows, and operations that wait on the SRAM beside the arrays account for $20.5$ ms of it. Arrays of $128$ rows read and write their partial sums half as often, so we might expect to remove half of this time:
+Now consider the change of design. A step takes $51.0$ ms with arrays of $64$ rows, and operations that wait on the SRAM beside the arrays account for $18.8$ ms of it. Arrays of $128$ rows read and write their partial sums half as often, so we might expect to remove half of this time:
 
-$$52.8 - \frac{20.5}{2} = 42.6\ \text{ms},$$
+$$51.0 - \frac{18.8}{2} = 41.6\ \text{ms},$$
 
-which is $375$ tokens per second. The simulation gives only $349$. Why is the estimate too high?
+which is $385$ tokens per second. The simulation gives only $361$. Why is the estimate too high?
 
 Suppose an operation needs $10$ µs of the SRAM and $6$ µs of the arrays. Before the change it takes $\max(10, 6) = 10$ µs. Afterwards it takes $\max(10/2, 6) = 6$ µs, not $5$ µs. In general, making boundary $b$ faster by a factor of $s$ changes the time of an operation to
 
@@ -179,13 +179,13 @@ The estimate above is Amdahl's law, which ignores the second term. It is therefo
 
 Notice one more thing. For one user the chip waits on its arrays, for $64$ users on the SRAM beside them, and for $16$ on both about equally. A chip does not have a bottleneck on its own. It has one for a given model, batch and context.
 
-{% details With 64 users, a step takes 174.2 ms and waits on the SRAM for 81.6 ms. Predict the speed with arrays of 128 rows. %}
+{% details With 64 users, a step takes 167.3 ms and waits on the SRAM for 75.8 ms. Predict the speed with arrays of 128 rows. %}
 
 Halving the wait gives
 
-$$174.2 - \frac{81.6}{2} = 133.4\ \text{ms},$$
+$$167.3 - \frac{75.8}{2} = 129.4\ \text{ms},$$
 
-or $480$ tokens per second. The simulation gives $444$. As before, some operations are then held back by the arrays.
+or $495$ tokens per second. The simulation gives $462$. As before, some operations are then held back by the arrays.
 
 {% enddetails %}
 
@@ -253,16 +253,16 @@ Beyond $N^\star$, a step spends more time communicating than computing. Because 
 
 {% include viz/scaling.html %}
 
-As a concrete example, Qwen3-8B has $L = 72$ exchanges and takes $C = 69.3$ ms on one of our chips with $16$ users. We consider two values of the delay: $a = 6.8$ µs, which we fitted on A100s with older software, and $a = 2.7$ µs, which has been published for a GB200 rack.
+As a concrete example, Qwen3-8B has $L = 72$ exchanges and takes $C = 60.8$ ms on one of our chips with $16$ users. We consider two values of the delay: $a = 6.8$ µs, which we fitted on A100s with older software, and $a = 2.7$ µs, which has been published for a GB200 rack.
 
-| $a$ | $\sqrt{C/(La)}$ | With $r = 6\%$ repeated |
+| $a$ | $\sqrt{C/(La)}$ | With $r = 8\%$ repeated |
 |:---|---:|---:|
-| 6.8 µs | 11.9 | 16.5 |
-| 2.7 µs | 18.9 | 31.9 |
+| 6.8 µs | 11.1 | 16.5 |
+| 2.7 µs | 17.7 | 32.9 |
 
 The slower the chip, the more chips are worth using, because there is more work to divide.
 
-Qwen4 behaves differently. Split over $16$ chips, each should work for $52.8/16 = 3.3$ ms. In the simulation each works for $13.9$ ms, and the network adds only $0.3$ ms. Here the problem is $r$. The four residual streams must be mixed on every chip, no matter how many there are. A faster network would hardly help.
+Qwen4 behaves differently. Split over $16$ chips, each should work for $51.0/16 = 3.2$ ms. In the simulation each works for $13.0$ ms, and the network adds only $0.3$ ms. Here the problem is $r$. The four residual streams must be mixed on every chip, no matter how many there are. A faster network would hardly help.
 
 ### Splitting by expert
 
@@ -270,19 +270,19 @@ There is a better way to split Qwen4. Give each of $64$ chips $4$ of the $256$ e
 
 Recall from Part 2 that for $16$ users a single chip reads $D(16) = 102$ experts per layer. Now the group serves $64 \times 16 = 1{,}024$ users together. Each chip reads only its own $4$ experts, and each expert serves $1{,}024 \times 8/256 = 32$ tokens. The HBM traffic of a chip falls from $18.3$ to $5.9$ GB per step, and each chip generates $1.3$ times as many tokens as it did alone!
 
-How can the efficiency be larger than $100\%$? The extra speed comes from batching. The $64$ chips behave like one chip with a much larger batch, without making any user wait for a longer step. This does depend on the network. With the delay published for the GB200 the efficiency is $130\%$, and with the delay we fitted on A100s it is $77\%$.<d-footnote>We found no published timing for this particular exchange on a GB200. The first figure uses the closest pattern that has been measured.</d-footnote>
+How can the efficiency be larger than $100\%$? The extra speed comes from batching. The $64$ chips behave like one chip with a much larger batch, without making any user wait for a longer step. This does depend on the network. With the delay published for the GB200 the efficiency is $132\%$, and with the delay we fitted on A100s it is $77\%$.<d-footnote>We found no published timing for this particular exchange on a GB200. The first figure uses the closest pattern that has been measured.</d-footnote>
 
 ## Powered links
 
-Expert parallelism on $64$ chips has a price. The energy per token rises from $0.184$ J on one chip to $0.675$ J. Almost all of the increase comes from the network. How much data does it move?
+Expert parallelism on $64$ chips has a price. The energy per token rises from $0.180$ J on one chip to $0.647$ J. Almost all of the increase comes from the network. How much data does it move?
 
 A token visits $8$ experts in each of $40$ layers. Each visit sends $2{,}048$ activations of one byte and receives as many, so the traffic per token is
 
 $$40 \times 8 \times 2 \times 2{,}048\ \text{B} = 1.3\ \text{MB}.$$
 
-With $16$ users per chip this is $21$ MB per step. A port that carries $900$ GB/s in each direction sends it in $23$ µs, while the step lasts $40{,}500$ µs. The port is therefore in use for only
+With $16$ users per chip this is $21$ MB per step. A port that carries $900$ GB/s in each direction sends it in $23$ µs, while the step lasts $38{,}700$ µs. The port is therefore in use for only
 
-$$u = \frac{23}{40{,}500} = 0.06\%$$
+$$u = \frac{23}{38{,}700} = 0.06\%$$
 
 of the time. Unlike a wire on a chip, which uses energy only when a bit changes, a high-speed link and its switches draw full power whether or not they are carrying data. If a link draws $P$ watts and offers $BW$ bits per second, the energy per bit that is actually sent is
 
@@ -294,7 +294,7 @@ The solution is a smaller port.
 
 {% include viz/port.html %}
 
-With one eighth of the port, the step becomes only $0.7\%$ longer, but the energy per token falls to $0.195$ J. This is less than one third of the energy with the full port, and close to that of a single chip. If the switches really drew half as much power as we assume, the full port would cost $0.41$ J and the small one $0.16$ J, so the conclusion would not change.
+With one eighth of the port, the step becomes only $0.7\%$ longer, but the energy per token falls to $0.188$ J. This is less than one third of the energy with the full port, and close to that of a single chip. If the switches really drew half as much power as we assume, the full port would cost $0.39$ J and the small one $0.15$ J, so the conclusion would not change.
 
 The energy of a wire is decided by its length, and the energy of a powered link by its use. When decoding, the links should therefore be sized for the traffic they will carry rather than for the highest speed available. Prefill and training move far more data and may justify a larger port.
 
@@ -322,21 +322,21 @@ which is $3$ times longer than through a switch. This is the pattern of expert p
 
 The sum of an array over all chips, as in training, is a different story. A chip can add what it receives from one neighbour and pass the result to the next. No byte travels further than one link, and if the array is cut into one part for each axis, every link is in use all the time. The torus then needs exactly as long as a ring with the same port, however the chips are arranged.
 
-So for experts a switch is faster. But by how much does it matter? With $16$ users per chip, the $64$ chips spend $40$ ms computing and less than $1$ ms communicating. The torus makes the step only $0.2\%$ longer.
+So for experts a switch is faster. But by how much does it matter? With $16$ users per chip, the $64$ chips spend $38$ ms computing and less than $1$ ms communicating. The torus makes the step only $0.2\%$ longer.
 
-What about energy? Our first answer was that the torus wins by a wide margin, $0.14$ J per token against $0.41$ J with the $18$ switch chips of a published rack. This comparison was not fair, and it is worth seeing why. For the switches we had taken the power of a product, measured at the wall. For the torus we had counted only the links, from published circuits. But a chip in a torus must also pass on the messages of others, and we had forgotten the router that does this.
+What about energy? Our first answer was that the torus wins by a wide margin, $0.14$ J per token against $0.39$ J with the $18$ switch chips of a published rack. This comparison was not fair, and it is worth seeing why. For the switches we had taken the power of a product, measured at the wall. For the torus we had counted only the links, from published circuits. But a chip in a torus must also pass on the messages of others, and we had forgotten the router that does this.
 
 We can repair the comparison in two ways. Either both sides are priced from circuits, so that a switch is only its links, or both are priced from products, so that each chip gets a router with its share of a switch.
 
 | Energy per token (J), full port | Switches | 3D torus |
 |:---|---:|---:|
-| As we first compared them | 0.41 | 0.14 |
-| Both from circuits | 0.17 | 0.14 |
-| Both from products | 0.41 | 0.65 |
+| As we first compared them | 0.39 | 0.14 |
+| Both from circuits | 0.16 | 0.14 |
+| Both from products | 0.39 | 0.62 |
 
 The two repairs disagree about which is better. We therefore do not know, and nobody has published the numbers that would decide it.
 
-Something else does survive. With one eighth of the port, both networks become cheap: between $0.13$ and $0.17$ J with switches, and between $0.12$ and $0.19$ J with a torus. The size of the port matters more than the choice between the two.
+Something else does survive. With one eighth of the port, both networks become cheap: between $0.12$ and $0.17$ J with switches, and between $0.12$ and $0.18$ J with a torus. The size of the port matters more than the choice between the two.
 
 If a rack serves one enormous model that sends most of its data to distant chips, the factor $\bar{h}$ applies to a large time and no longer to a small one. It also grows with the machine, as $k/4$ for each axis, while a switch always has the same distance.<d-footnote>We have no measurement of the delay of one hop. We use 1 µs. A published gather on a TPU suggests that it may be closer to 3 µs with software, which would make the step of the torus about 2% longer.</d-footnote>
 
@@ -398,13 +398,14 @@ The tests above support the way in which work is counted and timed. They cannot 
 | Network delay | 96 published GB200 timings | 139% median error, because we used the delay of an A100. With the delay taken from two of them, 4% on the other 94 |
 | Array cycles | SCALE-Sim, 36 cases | Equal. SCALE-Sim drains the array after every block, so it could not show the error in overlapped loading ([Part 1](../chip)) |
 | Array with its loader, SRAM and HBM feed | Our own circuit in Verilog, 786,432 sums | Simulator 3–7% fast, same ranking of 64 and 128 rows |
+| Attention on the array | The same circuit, 6.7 million sums | Simulator misses that a sum must return first: 1.3 to 2.3 times too fast without copies of the sums |
 | HBM2 long reads | Ramulator and DRAMsim3 | Within 1% of the pin rate |
 | HBM2 random reads of up to 128 B | The same | Half of what both give |
 | HBM4 | A published simulation | We now use Ramulator, which gives 68% of the pins; the publication gives about 60% |
 | HBM4 energy and standby power | Nothing yet | Scaled from estimates for HBM3 |
 | Switch power, whole racks | Nothing yet | Scaled from another switch |
 
-How much does each error matter? The effect on a result is the error of a part multiplied by its share. For one user the SRAM used about $1$ of $510$ mJ, so even an error of $83\%$ changes little. Reading the HBM used $15\%$ and its standby power another $37\%$, and neither has been checked. This makes HBM4 the most valuable measurement that is still missing.
+How much does each error matter? The effect on a result is the error of a part multiplied by its share. For one user the SRAM used about $1$ of $502$ mJ, so even an error of $83\%$ changes little. Reading the HBM used $16\%$ and its standby power another $36\%$, and neither has been checked. This makes HBM4 the most valuable measurement that is still missing.
 
 ### Which differences can be trusted?
 
@@ -440,7 +441,7 @@ Take $k$ operations, where operation $i$ needs only boundary $i$ for one second.
 
 {% details **Question 3 [energy and speed]:** A change to the chip makes the step 20% shorter for one user, but increases the energy of moving and computing by 5%. Does the energy per token rise or fall? %}
 
-The step uses $282$ mJ for being switched on and $510 - 282 = 228$ mJ for moving and computing. After the change these are $0.8 \times 282 = 226$ mJ and $1.05 \times 228 = 239$ mJ, for a total of $465$ mJ. The energy falls by $9\%$.
+The step uses $274$ mJ for being switched on and $502 - 274 = 228$ mJ for moving and computing. After the change these are $0.8 \times 274 = 219$ mJ and $1.05 \times 228 = 239$ mJ, for a total of $458$ mJ. The energy falls by $9\%$.
 
 {% enddetails %}
 
@@ -469,13 +470,13 @@ gives
 
 $$\boxed{f^\star = \sqrt{\frac{P_c\,k}{P_s\,t_0}}}.$$
 
-With $P_c = 3.0$ kW, $P_s = 13.5$ kW, $k = 0.041$ ms and $t_0 = 40.5$ ms, we get $f^\star \approx 1/67$. This is less than one of the $36$ switches, so the best choice is a single switch. The step would be $4\%$ longer.
+With $P_c = 3.0$ kW, $P_s = 13.5$ kW, $k = 0.041$ ms and $t_0 = 38.7$ ms, we get $f^\star \approx 1/65$. This is less than one of the $36$ switches, so the best choice is a single switch. The step would be $4\%$ longer.
 
 {% enddetails %}
 
 {% details **Question 6 [HBM energy]:** Suppose HBM4 costs 30% less per bit than we assume. By how much does the energy per token for one user change? %}
 
-The HBM devices use $78.3$ of $510$ mJ. A reduction of $30\%$ saves $23$ mJ, or about $5\%$ of the total. The length of the step does not change.
+The HBM devices use $78.3$ of $502$ mJ. A reduction of $30\%$ saves $23$ mJ, or about $5\%$ of the total. The length of the step does not change.
 
 {% enddetails %}
 

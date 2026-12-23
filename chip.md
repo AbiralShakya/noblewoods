@@ -122,13 +122,11 @@ There is a second reason for low swing, and it is often the stronger one. Some w
 
 #### Does our bus need it?
 
-Our bus is long and busy, so it looks like a good case. In circuit simulation, low swing uses half of the energy at $7.25$ mm. There are two problems.
+Our bus is long and busy, so it looks like a good case. In circuit simulation, low swing uses half of the energy at $7.25$ mm. In the slow corner, $85$ mV of margin remain when the far end is read. The comparator itself has a random offset, and this margin is enough for every one of the $27{,}168$ wires.<d-footnote>We had to assume how much two comparators differ, since the open process does not say. If they differ by half as much again, some of the wires fail.</d-footnote>
 
-The first is time. The bus runs at twice the clock of the arrays. In the slow corner, the far end has moved so little by the time it is read that only $23$ mV of margin remains.<d-footnote>The comparator itself has a random offset, which has to fit within the margin for every one of 51,232 wires.</d-footnote> Splitting the wire into two stages restores the margin. It also adds a second comparator, and the saving falls from one half to about one quarter.
+The problem is space. A small signal is easily disturbed by its neighbours, so every wire needs a grounded shield beside it. The shields take half of the tracks that cross the edge of the die, and the bus loses half of its bandwidth. For this run the step becomes $1.0\%$ longer.
 
-The second is space. A small signal is easily disturbed by its neighbours, so every wire needs a grounded shield beside it. The bus would need $102{,}464$ tracks, and the metal layer has $36{,}108$.
-
-The bus takes $4.7\%$ of the energy of a token in this run.<d-footnote>Qwen3-8B with 16 users and 4,096 tokens of context.</d-footnote> A quarter of that is about $1\%$. We keep the full swing. The circuit works as intended, but the energy is elsewhere, and we must find out where.
+The bus takes $2.1\%$ of the energy of a token.<d-footnote>Qwen3-8B with 16 users and 4,096 tokens of context.</d-footnote> Half of that is about $1\%$. We would exchange one percent of speed for one percent of energy. We keep the full swing. The circuit works as intended, but the energy is elsewhere, and we must find out where.
 
 
 ### Bandwidth
@@ -219,17 +217,29 @@ A height below $128$ rows therefore wastes time on dense layers, and no height h
 
 | Array | 1 user | 16 users | 64 users |
 |:---|---:|---:|---:|
-| 32 × 32 | 99 | 239 | 261 |
-| 64 × 32 | 103 | 299 | 367 |
-| 64 × 64 | 115 | 303 | 367 |
-| 128 × 64 | **121** | **349** | **444** |
-| 256 × 128 | 64 | 235 | 330 |
+| 32 × 32 | 101 | 247 | 270 |
+| 64 × 32 | 105 | 309 | 382 |
+| 64 × 64 | 119 | 314 | 383 |
+| 128 × 64 | **124** | **361** | **462** |
+| 256 × 128 | 65 | 244 | 346 |
 
 *Tokens per second, Qwen4-35B-A3B.* As predicted, $128$ rows win, and the shapes with $64$ columns differ least for one user, where loading decides.<d-footnote>The two taller arrays load 16 rows per cycle, which refills them in 8 and 16 cycles. No array of 128 rows has been laid out. We did write both arrays in Verilog, with everything that feeds them, and counted cycles. The simulator is 3 to 7% too fast for both, and the comparison between them holds.</d-footnote> The largest array loses for a reason that the formula leaves out. Few matrices are a multiple of $256$ by $128$, and the cells at the edges have nothing to do.
 
+### When a sum can be used again
+
+Our simulator missed something about tall arrays, and we only found it by writing the array in Verilog. A partial sum travels down through all $R$ rows before it returns to the SRAM. In bf16 each row takes $3$ cycles, so a sum can be read again only
+
+$$3R + 2\ \text{cycles}$$
+
+after it started. That is $194$ cycles for $64$ rows and $386$ for $128$.
+
+A dense layer has enough other sums to work on in the meantime. Attention has only a few, and returns to each of them much sooner. If there is one copy of each sum, the array has to wait. For Qwen3-8B with $16$ users, the arrays of $64$ rows then give $200$ tokens per second in place of $263$, and the arrays of $128$ rows give $143$ in place of $329$. The taller array, which was better, is now worse!
+
+The remedy is cheap. Keep several copies of each sum, use them in turn, and add them together at the end. Two copies are enough for $64$ rows and four for $128$, which takes $2$ and $6$ KB per array. We assume these copies in the rest of the book.<d-footnote>Measured for the attention of Qwen3-8B. We have not yet run the attention of Qwen4 in Verilog.</d-footnote>
+
 ### Overlapping blocks
 
-After its last activation enters, an array needs time for the results to leave. For an $R \times C$ array this **drain** takes $R + C - 2$ cycles, which is $126$ for a $64 \times 64$ array. Most blocks in decoding compute for between $1$ and $64$ cycles, so waiting for every drain would leave the array mostly empty. Instead, the next block starts while the last one is still draining. In simulation, waiting for the drain makes Qwen3-8B with $16$ users $9$ times slower.
+After its last activation enters, an array needs time for the results to leave. For an $R \times C$ array this **drain** takes $R + C - 2$ cycles, which is $126$ for a $64 \times 64$ array. Most blocks in decoding compute for between $1$ and $64$ cycles, so waiting for every drain would leave the array mostly empty. Instead, the next block starts while the last one is still draining. In simulation, waiting for the drain makes Qwen3-8B with $16$ users $10$ times slower.
 
 {% details Partial sums are usually stored in 32 bits. How many bits does a column of 64 INT8 cells need? %}
 

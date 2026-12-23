@@ -107,10 +107,10 @@ vlsr roofline examples/chips/qwen4_35b_a3b_config.json \
 ```
 
 ```text
-1 chip: 302.8 tok/s, 0.1835 J/token, 55.6 W
+1 chip: 313.5 tok/s, 0.1802 J/token, 56.5 W
 floor-limited by: local (25.341 ms)
-time-bound by: compute:mxu (21.901 ms of the step's operations are bound there, 7 % ahead of the next)
-step 52.841 ms, 2936.29 mJ
+time-bound by: compute:mxu (21.765 ms of the step's operations are bound there, 14 % ahead of the next)
+step 51.031 ms, 2882.99 mJ
 
 boundary                    GB/step   TB/s  pJ/bit  floor ms  busy ms  actual mJ  evidence
 local                         8.614   0.34   0.220    25.341   25.341      15.91  characterized
@@ -124,7 +124,7 @@ compute unit                  GFLOP TFLOP/s pJ/FLOP  floor ms  busy ms  actual m
 mxu                         112.044  10.88   0.871    10.828   30.117     202.62  characterized
 vpu                           2.017   0.34  17.589    11.076   11.076      35.48  derived
 
-background: 40.8 W x 52.841 ms = 2153.79 mJ
+background: 41.2 W x 51.031 ms = 2100.49 mJ
 ```
 
 Let us relate this to the earlier parts.
@@ -132,7 +132,7 @@ Let us relate this to the earlier parts.
 * The column `floor ms` is $T_b = V_b / BW_b$. Its largest entry gives the simple roofline, which the report calls `floor-limited by`. Here it is the SRAM beside the arrays, called `local`.
 * The line `time-bound by` takes the maximum for each operation separately and groups the results. By this measure the step waits longest on the matrix arrays, called `mxu`, and almost as long on the SRAM. The two answers differ, as they often do on a balanced chip. The second one tells us what to change.
 * The column `busy ms` includes the losses of each boundary. The arrays have a floor of $10.8$ ms but are busy for $30.1$ ms. Part 1 explains why: a block of weights that serves only one token still occupies the array for $8$ cycles.
-* The last line is the energy that does not belong to any single operation. Of the $2{,}154$ mJ, $1{,}674$ mJ is standby and leakage and $480$ mJ is the clocks of the arrays and vector units.
+* The last line is the energy that does not belong to any single operation. Of the $2{,}100$ mJ, $1{,}620$ mJ is standby and leakage and $480$ mJ is the clocks of the arrays and vector units.
 * The column `evidence` states where each value came from. It describes the source and not the size of the error, for which we refer to the table in [Part 3](../system).
 
 {% details Would more HBM bandwidth help this chip? %}
@@ -145,23 +145,23 @@ No. No operation of this step waits on HBM. Even if the memory were infinitely f
 
 The report names the arrays and the SRAM beside them. Part 1 derived what connects the two: arrays of $128$ rows read their partial sums half as often. Before running anything, we predict the result. The time that waits on the SRAM should halve:
 
-$$52.84 - \frac{20.47}{2} = 42.6\ \text{ms}.$$
+$$51.03 - \frac{18.79}{2} = 41.6\ \text{ms}.$$
 
 As Part 3 explains, this is an upper bound on the gain, because some of those operations will then wait on the arrays. Now we copy the chip file, set `count: 4` and `shape: [128, 64]`, let the loader write `rows_per_cycle: 16`, and run the same command.
 
 ```text
-1 chip: 349.2 tok/s, 0.1699 J/token, 59.3 W
-time-bound by: compute:mxu (27.870 ms of the step's operations are bound there, 62 % ahead of the next)
-step 45.818 ms, 2717.63 mJ
+1 chip: 361.0 tok/s, 0.1671 J/token, 60.3 W
+time-bound by: compute:mxu (27.795 ms of the step's operations are bound there, 62 % ahead of the next)
+step 44.322 ms, 2673.58 mJ
 ```
 
-The step takes $45.8$ ms, between the prediction and the original. (Both numbers come from the same rules, so their agreement tests our understanding and not the simulator. Part 3 has the tests against hardware.) The chip is $15\%$ faster and uses $7\%$ less energy per token, with the same number of multipliers. Most of the energy is saved simply because the step is shorter.
+The step takes $44.3$ ms, between the prediction and the original. (Both numbers come from the same rules, so their agreement tests our understanding and not the simulator. Part 3 has the tests against hardware.) The chip is $15\%$ faster and uses $7\%$ less energy per token, with the same number of multipliers. Most of the energy is saved simply because the step is shorter.
 
 The figure compares this with two other changes.
 
 {% include viz/whatif.html %}
 
-The vector units perform only $2\%$ of the arithmetic, yet reducing them to one bank makes the chip much slower. Loading half as many rows per cycle costs $28\%$ of the speed, almost twice what the taller arrays gain.
+The vector units perform only $2\%$ of the arithmetic, yet reducing them to one bank makes the chip much slower. Loading half as many rows per cycle costs $27\%$ of the speed, almost twice what the taller arrays gain.
 
 ## Changing the model
 
@@ -173,9 +173,9 @@ python -m vlsr.number_formats examples/chips/qwen4_35b_a3b_config.json \
 ```
 
 ```text
-INT8 weights and activations, as designed      302.8 tok/s, 183.5 mJ/token
-INT8 sums at exact width: 21 bits, 27 in SRAM  310.9 tok/s, 177.1 mJ/token (+2.7 %, -3.5 %)
-INT4 weights, widened by wiring                302.5 tok/s, 170.2 mJ/token (-0.1 %, -7.3 %)
+INT8 weights and activations, as designed      313.5 tok/s, 180.2 mJ/token
+INT8 sums at exact width: 21 bits, 27 in SRAM  322.1 tok/s, 173.8 mJ/token (+2.7 %, -3.6 %)
+INT4 weights, widened by wiring                313.5 tok/s, 166.8 mJ/token (-0.0 %, -7.4 %)
 ```
 
 The second row is the narrower partial sum from the exercise in Part 1. The third row stores each weight in $4$ bits. It halves the traffic from HBM and does not change the speed at all, because nothing was waiting for that traffic. It does save $7\%$ of the energy.
@@ -184,7 +184,7 @@ This result is worth remembering. On the first version of this chip, with its op
 
 There is also a condition. Changing the number format may change the quality of the model, and we have not measured this for $4$-bit weights.
 
-This gives the answer to our design problem. Make the arrays $128$ rows tall. If the quality allows it, $4$-bit weights then save another $8\%$ of the energy. Before anyone builds it, an array of this height and its loader must be laid out, which we have not done.
+This gives the answer to our design problem. Make the arrays $128$ rows tall. If the quality allows it, $4$-bit weights then save another $7\%$ of the energy. Before anyone builds it, an array of this height and its loader must be laid out, which we have not done.
 
 ## Scaling to a rack
 
@@ -196,12 +196,12 @@ python -m vlsr.arch_scale examples/chips/qwen4_35b_a3b_config.json \
 ```
 
 ```text
-N=  1  step   52.84 ms
-N=  8  step   40.33 ms  chip 40.12, network 0.21  efficiency 131%  0.741 J/token  lanes busy 0.05%
-N= 64  step   40.54 ms  chip 40.08, network 0.46  efficiency 130%  0.675 J/token  lanes busy 0.06%
+N=  1  step   51.03 ms
+N=  8  step   38.52 ms  chip 38.31, network 0.21  efficiency 132%  0.711 J/token  lanes busy 0.05%
+N= 64  step   38.73 ms  chip 38.27, network 0.46  efficiency 132%  0.647 J/token  lanes busy 0.06%
 ```
 
-The last value of each row is the use $u$ of the links from Part 3. Adding `--port-fraction 0.125` raises it to $0.45\%$ and lowers the energy to $0.195$ J per token. The option `--latency a100` repeats the calculation with the slower network that we fitted ourselves.
+The last value of each row is the use $u$ of the links from Part 3. Adding `--port-fraction 0.125` raises it to $0.47\%$ and lowers the energy to $0.188$ J per token. The option `--latency a100` repeats the calculation with the slower network that we fitted ourselves.
 
 ## Predicting a training step
 
@@ -230,9 +230,9 @@ The same reports are available in a browser with `vlsr ui`, to a coding agent wi
 
 ## A few problems to work
 
-{% details **Question 1 [one user]:** For one user, 6.42 ms of the 8.67 ms step wait on the matrix arrays, which spend it loading weights. Should we expect arrays of 128 rows to help? %}
+{% details **Question 1 [one user]:** For one user, 6.29 ms of the 8.41 ms step wait on the matrix arrays, which spend it loading weights. Should we expect arrays of 128 rows to help? %}
 
-Only a little. The taller arrays also need $8$ cycles to be refilled, so a block that serves one token still wastes seven of them. The simulation gives $121$ tokens per second in place of $115$.
+Only a little. The taller arrays also need $8$ cycles to be refilled, so a block that serves one token still wastes seven of them. The simulation gives $124$ tokens per second in place of $119$.
 
 {% enddetails %}
 
