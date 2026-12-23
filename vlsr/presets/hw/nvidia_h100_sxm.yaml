@@ -29,7 +29,7 @@ compute:
     freq_ghz: 1.83
     macs_per_pe_per_cycle: {bf16: 32, fp16: 32, fp8_e4m3: 64, fp8_e5m2: 64, int8: 64}
     accumulator_fmt: {bf16: fp32, fp16: fp32, fp8_e4m3: fp32, fp8_e5m2: fp32, int8: int32}
-    energy_pj_per_mac: {bf16: 1.234377646, fp16: 1.234377646, fp8_e4m3: 0.617188824, fp8_e5m2: 0.617188824, int8: 0.617188824}
+    energy_pj_per_mac: {bf16: 1.230792573, fp16: 1.230792573, fp8_e4m3: 0.615396286, fp8_e5m2: 0.615396286, int8: 0.615396286}
     launch_overhead_us: 10.9
     source: >-
       rates: NVIDIA H100 datasheet (H100 SXM: BF16/FP16 1,979 and FP8/INT8 3,958 TFLOPS/TOPS with
@@ -46,10 +46,10 @@ compute:
         H100 SXM module envelope per peak-rate MAC. The H100 datasheet p.2 gives up to 700 W
         configurable maximum TDP for the H100 SXM module
         (https://resources.nvidia.com/en-us-gpu-resources/h100-datasheet-24306?download=1).
-        Estimate. The measured 73.3 W bare idle (Vadari Table 5) is charged once through package.static_power_w. The reference operating point is the unit at its peak on a compute-bound 8192 × 8192 × 8192 BF16 GEMM, with the memory traffic the evaluator maps for it (A and B read from HBM3, C written back, each byte filled into L2 once), which draws 16.04 W (HBM3 device 7.51, L2 4.56, SM-to-L2 crossbar wires 2.53 with one 8-byte read request per 32-byte sector, PHY 1.43). Residual = 700 − 73.3 − 16.04 = 610.66 W. Peak MAC rates use this
+        Estimate. The measured 73.3 W bare idle (Vadari Table 5) is charged once through package.static_power_w. The reference operating point is the unit at its peak on a compute-bound 8192 × 8192 × 8192 BF16 GEMM, with the memory traffic the evaluator maps for it (A and B read from HBM3, C written back, each byte filled into L2 once), which draws 17.81 W (HBM3 device 9.28, L2 4.56, SM-to-L2 crossbar wires 2.53 with one 8-byte read request per 32-byte sector, PHY 1.43). Residual = 700 − 73.3 − 17.81 = 608.89 W. Peak MAC rates use this
         record's 132 SMs at 1.83 GHz with 2048 BF16/FP16 or 4096 FP8/INT8 dense MACs per SM-cycle:
-        610.6650 x 1e12 / (132 x 1.83e9 x 2048) = 1.234377646 pJ/MAC and
-        610.6650 x 1e12 / (132 x 1.83e9 x 4096) = 0.617188824 pJ/MAC. The HBM3 device, PHY, L2 and SM-to-L2 crossbar energy
+        608.8914 x 1e12 / (132 x 1.83e9 x 2048) = 1.230792573 pJ/MAC and
+        608.8914 x 1e12 / (132 x 1.83e9 x 4096) = 0.615396286 pJ/MAC. The HBM3 device, PHY, L2 and SM-to-L2 crossbar energy
         of the reference GEMM are priced on their own and subtracted; register-file and shared-memory energy are unpublished and stay
         inside the residual. The units are serialized in this record (no concurrent_with), so each may draw the whole residual alone.
       launch_overhead_us: &launch >-
@@ -68,9 +68,9 @@ compute:
                    exp: 16, rsqrt: 16, div: 16, convert: 16,
                    int_add: 64, int_sub: 64, int_compare: 64, int_min: 64, int_max: 64, int_and: 64,
                    int_shift_left: 64, int_mul: 64, int_to_float: 16}
-    energy_pj_per_flop: 9.126913503
-    energy_pj_per_vector_op: {fma: 18.253827008, add: 18.253827008, mul: 18.253827008, reduce: 73.015308029, compare: 36.507654013, convert: 146.030616056, rotate: 36.507654013, exp: 146.030616056, rsqrt: 146.030616056, div: 146.030616056,
-                              int_add: 36.507654013, int_sub: 36.507654013, int_compare: 36.507654013, int_min: 36.507654013, int_max: 36.507654013, int_and: 36.507654013, int_shift_left: 36.507654013, int_mul: 36.507654013, int_to_float: 146.030616056}
+    energy_pj_per_flop: 9.100405690
+    energy_pj_per_vector_op: {fma: 18.200811381, add: 18.200811381, mul: 18.200811381, reduce: 72.803245523, compare: 36.401622762, convert: 145.606491047, rotate: 36.401622762, exp: 145.606491047, rsqrt: 145.606491047, div: 145.606491047,
+                              int_add: 36.401622762, int_sub: 36.401622762, int_compare: 36.401622762, int_min: 36.401622762, int_max: 36.401622762, int_and: 36.401622762, int_shift_left: 36.401622762, int_mul: 36.401622762, int_to_float: 145.606491047}
     launch_overhead_us: 10.9
     source: >-
       rates per SM per clock for compute capability 9.0, CUDA C++ Programming Guide (12.4), table
@@ -87,12 +87,12 @@ compute:
       since PyTorch 1.12, PyTorch CUDA semantics notes, 'TensorFloat-32 (TF32) on Ampere (and later) devices').
     assumptions:
       energy_pj_per_flop: >-
-        Estimated H100 SXM module envelope share per peak-rate FP32 FLOP: 610.6650 x 1e12 / (132 x 1.98e9 x 256)
-        = 9.126913503 pJ/FLOP, using the 700 W maximum module TDP (H100 datasheet p.2) split as for
+        Estimated H100 SXM module envelope share per peak-rate FP32 FLOP: 608.8914 x 1e12 / (132 x 1.98e9 x 256)
+        = 9.100405690 pJ/FLOP, using the 700 W maximum module TDP (H100 datasheet p.2) split as for
         compute.tensor_core and this record's FP32 issue rate.
       energy_pj_per_vector_op: >-
         The same estimated H100 SXM residual divided by each class's peak element rate in vector_rates:
-        610.6650 x 1e12 / (132 x 1.98e9 x rate per SM-cycle) pJ per element operation,
+        608.8914 x 1e12 / (132 x 1.98e9 x rate per SM-cycle) pJ per element operation,
         with rates fma/add/mul 128, compare/rotate and the 32-bit integer classes 64, reduce 32 and
         convert/int_to_float/exp/rsqrt/div 16.
         Each class is a standalone peak-issue envelope; loads, stores and instruction overheads
