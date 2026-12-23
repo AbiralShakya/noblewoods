@@ -5,7 +5,7 @@
             {"level": "pe",     "keep": ["B"]}]
 
 Levels go from the outside in. ``for`` are the loops over what the level holds, outermost first; ``spread`` are loops laid out in space below it;
-``via`` names the network of that fan-out; ``keep`` are the tensors the level holds (all, if left out). ``"remote": True`` is the same memory in the
+``via`` names the network of that fan-out (a spread along the axis ``"units"`` goes to whole copies of the unit, each with the network to itself); ``keep`` are the tensors the level holds (all, if left out). ``"remote": True`` is the same memory in the
 other copies: a mesh whose cores own all the storage reads A from other cores (remote, over ``via``) and B from its own. A size is a whole number, ``"rest"`` (what is
 left of the dimension), an expression over the dimensions such as ``"min(N, 360)"``, or ``"fit"`` (searched: powers of two, least time, then least bytes).
 
@@ -26,6 +26,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 OUTPUT = "C"
 REMOTE = " (remote)"
+UNITS = "units"
 SEARCH_LIMIT = 4096                         # nests tried for the "fit" sizes of one operation
 
 
@@ -86,8 +87,7 @@ class Level:
     overlap: str = "tile"
     read_bytes_per_cycle: Optional[float] = None
     write_bytes_per_cycle: Optional[float] = None
-    home: bool = False                      # tensors already live here: their size is the planner's to check
-    word_bytes: float = 0.0
+    keeps: Optional[Tuple[str, ...]] = None # the tensors its hardware can hold, if not all
 
 
 @dataclass(frozen=True)
@@ -405,6 +405,8 @@ def analyse(steps: Sequence[Step], problem: Problem, machine: Machine, *, homes:
             axes[a] = axes.get(a, 1) * n
         for a, n in axes.items():
             room = machine.networks[s.via].shape if s.via else {}
+            if a == UNITS:
+                continue
             if s.via and a not in room:
                 raise NestError(f"nest[{i}].spread: network {s.via!r} has no axis {a!r}; it has {dict(room)}")
             if a in room and n > room[a]:
@@ -528,8 +530,8 @@ def analyse(steps: Sequence[Step], problem: Problem, machine: Machine, *, homes:
             nets = [(i, s, machine.networks[s.via]) for i, s in fan if s.via]
             combined = all(n.reduce != "none" if t.output else n.multicast for _, _, n in nets) if nets else True
             up = union if combined else child * kids / parents
-            whole = box(t, 0).volume(t) / max(1, math.prod(n for i, d, n, sp, _ in order if sp and i < top and d in t.dims))
-            first_up = min(whole, up)                          # elements of the parent that are written for the first time
+            every_one = box(t, 0).volume(t) / max(1, math.prod(n for i, d, n, sp, _ in order if sp and i < top and d in t.dims))
+            first_up = min(every_one, up)                          # elements of the parent that are written for the first time
             if c != "unit":
                 held[names[c]][role] = mine.volume(t) * (partial if t.output else element)
             if role in carried and not t.output and c != "unit":
@@ -570,7 +572,11 @@ def analyse(steps: Sequence[Step], problem: Problem, machine: Machine, *, homes:
             for i, s, net in nets:
                 along: Dict[str, int] = {}
                 varies: Dict[str, bool] = {}
+                whole = 1                                      # copies of the unit, and how many of them get bytes of their own
                 for d, n, a in s.spread:
+                    if a == UNITS:
+                        whole *= n
+                        continue
                     along[a] = along.get(a, 1) * n
                     varies[a] = varies.get(a, False) or (d in t.dims and n > 1)
                 branch = math.prod(space[i + 1:below]) if any(space[i + 1:below]) else 1
@@ -587,7 +593,7 @@ def analyse(steps: Sequence[Step], problem: Problem, machine: Machine, *, homes:
                 old = sides.get(f"net:{net.name}", (0.0, 0.0))
                 sides[f"net:{net.name}"] = (old[0] + lane, old[1] + lane_out)
                 hops.setdefault(net.name, {})
-                hops[net.name][role] = hops[net.name].get(role, 0.0) + (hop_in + hop_out) * instances[i]
+                hops[net.name][role] = hops[net.name].get(role, 0.0) + (hop_in + hop_out) * instances[i] * whole
             for key, (a, b) in sides.items():
                 if key.startswith("port:"):
                     port[key] = port.get(key, 0.0) + a + b
@@ -611,11 +617,16 @@ def analyse(steps: Sequence[Step], problem: Problem, machine: Machine, *, homes:
 
     for i, s in enumerate(steps):
         level = machine.levels[s.level]
-        need = sum(b for r, b in held[names[i]].items() if (homes or {}).get(r) != s.level) if not s.remote else 0.0
+        mine = {} if s.remote else {r: b for r, b in held[names[i]].items() if (homes or {}).get(r) != s.level}
+        if level.keeps is not None and (wrong := set(mine) - set(level.keeps)):
+            raise NestError(f"nest[{i}]: {s.level!r} cannot hold {', '.join(sorted(wrong))}; it is built for {', '.join(level.keeps)}")
+        need = sum(mine.values())
+        spare = sum((s.sums - 1) * b for r, b in mine.items() if tensors[r].output)
         copies = 2 if (s.overlap or level.overlap) == "tile" and need and i > 0 and math.prod(turns[:i]) > 1 else 1
-        if need * copies > level.capacity_bytes * (1 + 1e-9) and not (i == 0 and level.home):
-            raise NestError(f"nest[{i}]: {s.level!r} must hold {need * copies:,.0f} B a copy ({', '.join(f'{r} {b:,.0f}' for r, b in held[names[i]].items() if (homes or {}).get(r) != s.level)}"
-                            f"{', twice for the next tile' if copies == 2 else ''}) and has {level.capacity_bytes:,.0f} B")
+        need += spare / copies
+        if need * copies > level.capacity_bytes * (1 + 1e-9):
+            raise NestError(f"nest[{i}]: {s.level!r} must hold {need * copies:,.0f} B a copy ({', '.join(f'{r} {b:,.0f}' for r, b in mine.items())}"
+                            f"{', twice for the next tile' if copies == 2 else ''}{f', {s.sums} sums' if s.sums > 1 else ''}) and has {level.capacity_bytes:,.0f} B")
 
     pace = interval * exact / total_turns
     steady, late = pace * max(1.0, recurrence), 0.0
