@@ -4643,8 +4643,8 @@ def _say_what_is_ideal(words: Sequence[str]) -> None:
         with contextlib.suppress(Exception):
             spec, _ = api._read(bundled.chip(word))
             if spec and api._is_chip_spec(spec) and str(spec["base"]).startswith("design:") and (left := accuracy.ideal(spec)):
-                print(f"vlsr: {spec['chip']} is priced with ideal hardware in {len(left)} places the engine can correct: {', '.join(left)}. "
-                      "`accuracy: corrected` in its file turns them on; docs/IDEAL.md gives their size.", file=sys.stderr)
+                print(f"vlsr: {spec['chip']} is priced with ideal hardware in {len(left)} place{'s' * (len(left) > 1)} the engine can correct: {', '.join(left)}. "
+                      f"`accuracy: corrected` in its file turns {'them' if len(left) > 1 else 'it'} on; docs/IDEAL.md gives their size.", file=sys.stderr)
 
 
 def _dispatch(av: List[str], reply: Optional[_Reply] = None) -> int:
