@@ -3,6 +3,7 @@
     python tools/array_sweep.py shape --models qwen4_35b_a3b --batches 16 --jobs 3
     python tools/array_sweep.py base shape buffer dataflow n7      # everything: about 40 minutes on 4 cores
     python tools/array_sweep.py shape --phase prefill --contexts 4096 32768 --batches 1
+    python tools/array_sweep.py base shape buffer dataflow --chip realistic --batches 16 --out docs/results/arch_arrays_realistic.json
 
 Each point holds 32,768 int8 multipliers (65,536 for n7), 1,024 vector lanes, the SRAM, the HBM and the requested bus. One JSON row
 per point is written to --out. Predictions: docs/predictions/arch_arrays.md. Results: docs/results/arch_arrays.md.
@@ -19,6 +20,7 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
+BASE, ROWS = "nw45_vlsr", 32             # --chip realistic: nw45_vlsr_realistic, whose loader writes 8 rows a cycle
 MODELS = ("qwen4_35b_a3b", "qwen3_5_2b")
 BATCHES = (1, 16, 64)
 # name: (arrays, rows, columns, vector banks per array, lanes field). lanes x banks_per_array = 1,024 lanes in all.
@@ -35,11 +37,11 @@ BUFFERS = {
 
 
 def chip(count, rows, columns, banks=8, lanes=128, bus=16384, load=None, **arrays):
-    spec = yaml.safe_load((ROOT / "examples/chips/nw45_vlsr.yaml").read_text())
+    spec = yaml.safe_load((ROOT / f"examples/chips/{BASE}.yaml").read_text())
     spec["thermal"] = {"mode": "fixed", "junction_c": 25}
     spec["compute"]["arrays"] = {"count": count, "shape": [rows, columns], "accumulator": "hand", "bus_bytes_per_cycle": bus, **arrays}
     if arrays.get("dataflow") != "output_stationary":
-        spec["compute"]["arrays"]["weight_load"] = load or {"rows_per_cycle": min(32, rows), "mode": "broadcast"}
+        spec["compute"]["arrays"]["weight_load"] = load or {"rows_per_cycle": min(ROWS, rows), "mode": "broadcast"}
     spec["compute"]["vector"] = {"lanes": lanes, "banks_per_array": banks}
     return spec
 
@@ -55,7 +57,7 @@ def seven(count, rows, columns):
 
 def points(study):
     if study == "base":             # the chip file as it ships, at 25 C
-        return {"nw45_vlsr": {**yaml.safe_load((ROOT / "examples/chips/nw45_vlsr.yaml").read_text()),
+        return {BASE: {**yaml.safe_load((ROOT / f"examples/chips/{BASE}.yaml").read_text()),
                               "thermal": {"mode": "fixed", "junction_c": 25}}}
     if study == "shape":
         return {name: chip(*s) for name, s in SHAPES.items()}
@@ -109,9 +111,13 @@ def main():
     ap.add_argument("--phase", default="decode", choices=("decode", "prefill"))
     ap.add_argument("--contexts", nargs="+", type=int, default=[4096])
     ap.add_argument("--designs", nargs="+", help="only these designs of the study, e.g. 64x32 128x128")
+    ap.add_argument("--chip", choices=("realistic",), help="sweep examples/chips/nw45_vlsr_realistic.yaml in place of nw45_vlsr")
     ap.add_argument("--jobs", type=int, default=3)
     ap.add_argument("--out", type=Path)
     args = ap.parse_args()
+    global BASE, ROWS
+    if args.chip:
+        BASE, ROWS = "nw45_vlsr_realistic", 8
     jobs = [(s, n, m, b, c, args.phase, k) for s in args.studies for m in args.models for k in args.contexts
             for b in args.batches for n, c in points(s).items()
             if not args.designs or n in args.designs]

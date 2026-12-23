@@ -6,12 +6,12 @@ vlsr compare qwen4_35b_a3b nw45_vlsr_realistic nw45_vlsr_realistic_128 --batch 1
 
 | Users | 64x64 | 128x64 | Gap | 90% of draws | Order holds | 95% needs | Verdict |
 |---|---:|---:|---:|---|---:|---:|---|
-| 1, tok/s | 115.4 | 120.7 | +4.6% | -5 to +16% | 78% | 11% | tied |
-| 16 | 302.8 | 349.2 | +15.3% | +4 to +25% | 98% | 10% | **clear** |
-| 64 | 367.3 | 443.6 | +20.8% | +7 to +31% | 100% | 10% | **clear** |
-| 1, mJ a token | 509.7 | 499.6 | -2.0% | -13 to +10% | 62% | 12% | tied |
-| 16 | 183.5 | 169.9 | -7.4% | -16 to +4% | 85% | 12% | likely |
-| 64 | 139.0 | 124.3 | -10.6% | -19 to +2% | 92% | 12% | likely |
+| 1, tok/s | 118.9 | 124.4 | +4.6% | -6 to +16% | 78% | 11% | tied |
+| 16 | 313.5 | 361.0 | +15.1% | +3 to +25% | 98% | 10% | **clear** |
+| 64 | 382.6 | 462.2 | +20.8% | +7 to +31% | 100% | 11% | **clear** |
+| 1, mJ a token | 502.3 | 492.4 | -2.0% | -13 to +10% | 62% | 12% | tied |
+| 16 | 180.2 | 167.1 | -7.3% | -16 to +5% | 84% | 12% | likely |
+| 64 | 135.8 | 121.6 | -10.5% | -19 to +2% | 92% | 13% | likely |
 
 The two chips differ in the shape of the array, the loader and the partial sums' ports. They share the vector lanes, HBM, corner and model.
 

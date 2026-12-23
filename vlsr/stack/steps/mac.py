@@ -30,19 +30,18 @@ STATE_OF_ART = [
      "source": "NVIDIA, NVFP4 4-Bit Quantization, developer.nvidia.com/nvfp4"},
 ]
 
-# python -m vlsr.number_formats on Qwen3-8B, 16 users, 4,096 context, decode, examples/chips/nw45_vlsr.yaml with every accuracy option of
-# docs/results/engine_fixes.md on, the 8-row skewed loader and options.mapper: analytic, 2026-12-22. One mapper for all rows: AccelForge maps INT8, FP8
-# and BF16 but not the block-scaled formats, which then fall back to the analytic mapper and cannot be compared with it. With AccelForge the first two
-# rows are 230.7 tok/s, 287.2 mJ and 246.5 tok/s, 270.2 mJ.
+# python -m vlsr.number_formats qwen3_8b on examples/chips/nw45_vlsr_realistic.yaml with options.mapper: analytic, 16 users, 4,096 context, decode,
+# 2026-12-22. One mapper for all rows: AccelForge does not map the block-scaled formats, which then fall back to the analytic mapper and cannot be compared
+# with it. With AccelForge the first two rows are 263.0 tok/s, 232.1 mJ and 283.6 tok/s, 216.4 mJ.
 MEASURED = [
-    {"choice": "baseline", "label": "INT8, 32-bit sums (this chip)", "tokens_per_s": 167.1, "mj_per_token": 289.0, "mesh_mm2": 11.36, "arrays_mj": 67.0, "hbm_mj": 26.7, "hbm_gb": 17.3},
-    {"choice": "int_exact", "label": "INT8, 21-bit sums in the mesh, 27-bit in SRAM", "tokens_per_s": 180.0, "mj_per_token": 270.0, "mesh_mm2": 8.76, "arrays_mj": 61.3, "hbm_mj": 26.7, "hbm_gb": 17.3},
-    {"choice": "int4", "label": "INT4 weights widened into INT8 cells", "tokens_per_s": 167.1, "mj_per_token": 282.4, "mesh_mm2": 11.36, "arrays_mj": 67.0, "hbm_mj": 20.9, "hbm_gb": 13.5},
-    {"choice": "fp8", "label": "FP8 (E4M3)", "tokens_per_s": 167.1, "mj_per_token": 294.2, "mesh_mm2": 11.91, "arrays_mj": 71.3, "hbm_mj": 26.8, "hbm_gb": 17.3},
-    {"choice": "mxfp8", "label": "MXFP8", "tokens_per_s": 166.6, "mj_per_token": 296.4, "mesh_mm2": 12.14, "arrays_mj": 72.4, "hbm_mj": 27.2, "hbm_gb": 17.5},
-    {"choice": "mxfp4", "label": "MXFP4", "tokens_per_s": 170.8, "mj_per_token": 264.1, "mesh_mm2": 4.87, "arrays_mj": 53.2, "hbm_mj": 21.2, "hbm_gb": 13.7},
-    {"choice": "nvfp4", "label": "NVFP4", "tokens_per_s": 170.5, "mj_per_token": 267.4, "mesh_mm2": 5.35, "arrays_mj": 55.4, "hbm_mj": 21.6, "hbm_gb": 13.9},
-    {"choice": "bf16", "label": "BF16", "tokens_per_s": 130.4, "mj_per_token": 455.8, "mesh_mm2": None, "arrays_mj": 162.5, "hbm_mj": 38.5, "hbm_gb": 24.8},
+    {"choice": "baseline", "label": "INT8, 32-bit sums (this chip)", "tokens_per_s": 227.5, "mj_per_token": 242.3, "mesh_mm2": 11.36, "arrays_mj": 66.9, "hbm_mj": 26.7, "hbm_gb": 17.3},
+    {"choice": "int_exact", "label": "INT8, 21-bit sums in the mesh, 27-bit in SRAM", "tokens_per_s": 252.1, "mj_per_token": 223.3, "mesh_mm2": 8.76, "arrays_mj": 61.2, "hbm_mj": 26.7, "hbm_gb": 17.3},
+    {"choice": "int4", "label": "INT4 weights widened into INT8 cells", "tokens_per_s": 227.4, "mj_per_token": 235.6, "mesh_mm2": 11.36, "arrays_mj": 66.9, "hbm_mj": 20.9, "hbm_gb": 13.5},
+    {"choice": "fp8", "label": "FP8 (E4M3)", "tokens_per_s": 227.5, "mj_per_token": 247.4, "mesh_mm2": 11.91, "arrays_mj": 71.2, "hbm_mj": 26.8, "hbm_gb": 17.3},
+    {"choice": "mxfp8", "label": "MXFP8", "tokens_per_s": 226.5, "mj_per_token": 249.6, "mesh_mm2": 12.14, "arrays_mj": 72.3, "hbm_mj": 27.2, "hbm_gb": 17.5},
+    {"choice": "mxfp4", "label": "MXFP4", "tokens_per_s": 234.3, "mj_per_token": 217.4, "mesh_mm2": 4.87, "arrays_mj": 53.1, "hbm_mj": 21.2, "hbm_gb": 13.7},
+    {"choice": "nvfp4", "label": "NVFP4", "tokens_per_s": 233.7, "mj_per_token": 220.7, "mesh_mm2": 5.35, "arrays_mj": 55.3, "hbm_mj": 21.6, "hbm_gb": 13.9},
+    {"choice": "bf16", "label": "BF16", "tokens_per_s": 184.7, "mj_per_token": 389.3, "mesh_mm2": None, "arrays_mj": 162.3, "hbm_mj": 38.5, "hbm_gb": 24.8},
 ]
 
 

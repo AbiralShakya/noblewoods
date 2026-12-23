@@ -211,6 +211,23 @@ def test_page_rack_is_the_engine_rack(constants):
         assert g["energy"]["Switches"] == pytest.approx(sum(v["switch_j"] for v in w["levels"].values()), rel=1e-9), case
 
 
+@needs_node
+def test_page_reads_the_chip_files_network_options(constants):
+    """ui/src/stack/scenes/scale.ts networkOf against vlsr/rack.py under each option of accuracy.NETWORK."""
+    from vlsr import accuracy
+    shape, one = rack.model_shape(QWEN4, "int8"), STEPS["qwen4"]
+    asked = [{"switch_chips": "published"}, {"copper_loss": "by_length"}, {"switch_chips": "published", "copper_loss": "by_length"}, {"nvlink5_latency": "fitted"},
+             {"optics": "measured_ring"}, {"optics": "modulation_amplitude", "copper_loss": "by_length", "switch_chips": "published", "nvlink5_latency": "fitted"}]
+    cases = [(n, s, a, port) for n in (8, 64, 576) for s in ("ep", "dp", "tp") for a in ("ring", "switch") for port in (1, 0.125) if not (s == "tp" and n > 8) and not (s == "ep" and n > 256)]
+    got = page("scale.ts", "return q.asked.map((o) => { const K = M.networkOf({ all: { collectives: q.K }, get: (p, d) => (p === 'accuracy' ? o : d) }); return q.ask.map(([n, s, a, port]) => { const r = M.rackStep(K, q.shape, q.one, n, s, a, { topology: 'nvl72', port }, 1); return [r.step, r.j_per_token, r.watts, r.levels[0].switches]; }); });",
+               {"K": constants, "asked": asked, "ask": cases, "shape": _shape(shape), "one": _chip(one)})
+    for options, rows in zip(asked, got):
+        with accuracy.scope(options):
+            for (n, s, a, port), g in zip(cases, rows):
+                w = rack.rack(shape, one, n, "nvl72", s, a, port)
+                assert g == pytest.approx([w["step_s"], w["j_per_token"], w["rack_power_w"], w["network"]["nvl72"]["switches"]], rel=1e-9), (options, n, s, a, port)
+
+
 def _shape(s):
     return {**{k: s[k] for k in ("hidden", "layers", "moe_runs", "experts", "top_k", "heads", "kv_heads")}, "runs": len(s["schedule"]), "hop_vectors": list(s["hop_vectors"])}
 
@@ -270,10 +287,13 @@ def test_crossover_and_its_short_form():
 
 
 def test_known_gap_between_ideal_and_simulated_split():
-    """docs/results/arch_scale.md: Qwen4 on 16 chips, 59% with an ideal split, 22 to 25% when each chip's share is simulated."""
-    rows = [r for r in parallel.data()["simulated"] if (r["model"], r["strategy"], r["gpus"]) == ("qwen4_35b_a3b", "tp", 16)]
+    """docs/results/link_physics.md, section 3: on the realistic chip Qwen4 on 16 chips is at 75% with an ideal split, 22 to 23% when each chip's share is simulated."""
+    d = parallel.data()
+    assert d["simulated_at"]["chip"].endswith("nw45_vlsr_realistic.yaml") and d["simulated_at"]["command"] and d["simulated_at"]["date"]
+    assert d["ranks"]["qwen3_8b"]["one"] == pytest.approx(0.06934, abs=1e-5) and set(d["ranks"]["qwen3_8b"]["tp"]) == {2, 4, 8, 16, 32}
+    rows = [r for r in d["simulated"] if (r["model"], r["strategy"], r["gpus"]) == ("qwen4_35b_a3b", "tp", 16)]
     eff = {(r["compute"], r["latency"]): round(100 * r["scaling_efficiency"]) for r in rows}
-    assert eff == {("ideal", "a100"): 59, ("rank graph", "a100"): 22, ("rank graph", "gb200"): 25}
+    assert eff == {("ideal", "a100"): 75, ("rank graph", "a100"): 22, ("rank graph", "gb200"): 23}
 
 
 # ---------------------------------------------------------------- published figures

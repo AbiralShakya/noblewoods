@@ -13,10 +13,20 @@ export interface Net { topology: string; port?: number; latency?: "a100" | "gb20
 export interface RackAnswer { compute: number; comm: number; bubble: number; step: number; tokens_per_s: number; efficiency: number; share: number; ops: Array<[Kind, number, number]>; levels: Level[]; parts: Part[]; energy: Record<string, number>; j_per_token: number; watts: number; tok_s_mw: number; busy: number[] }
 
 /** The collective's fitted terms: a0 + a1 (g - 1) + bytes / (eta B). */
-export const terms = (K: any, kind: Kind): [number, number, number] => { const t = K.terms[kind === "p2p" ? "all_to_all" : kind]; return [t.latency_us * 1e-6, t.latency_per_peer_us * 1e-6, t.bandwidth_efficiency]; };
+export const terms = (K: any, kind: Kind, level?: string): [number, number, number] => { const t = K.terms[kind === "p2p" ? "all_to_all" : kind], [f, e] = level === "nvl72" && K.nvlink5 ? K.nvlink5 : [1, 1]; return [t.latency_us * 1e-6 * f, t.latency_per_peer_us * 1e-6 * e, t.bandwidth_efficiency]; };
+
+/** The network's constants with the options of the chip file on screen (vlsr/accuracy.py NETWORK), as vlsr/rack.py reads them. */
+export function networkOf(ctx: Ctx): any {
+  const K = ctx.all.collectives, on = ctx.get<Record<string, string>>("accuracy", {}), A = K?.options; if (!A || !["switch_chips", "copper_loss", "optics", "nvlink5_latency"].some((k) => on[k])) return K;
+  const out = { ...K }; if (on.switch_chips) { out.nvswitch = A.switch_chips.nvswitch; out.nvswitch_w = A.switch_chips.nvswitch_w; out.domains = { ...K.domains, nvl72: { ...K.domains.nvl72, switches: A.switch_chips.switches } }; }
+  if (on.copper_loss) out.rack_copper_pj = A.copper_loss[String(out.nvswitch.lane_gbps)].pj;
+  if (on.optics) out.optical_pj = A.optics[on.optics];
+  if (on.nvlink5_latency) { const r = K.terms.all_reduce, a = A.nvlink5_latency; out.nvlink5 = [a.latency_us / r.latency_us, a.latency_per_peer_us / r.latency_per_peer_us]; }
+  return out;
+}
 
 export function levels(K: any, topology: string, gpus: number, port = 1): Level[] {
-  const cu = K.copper_pj, D = K.domains[topology];
+  const D = K.domains[topology], cu = topology === "nvl72" ? K.rack_copper_pj ?? K.copper_pj : K.copper_pj;
   if (D.kind === "direct") {
     if (gpus > D.gpus) throw new Error(`${topology}: holds at most ${D.gpus} GPUs in its scale-up domain`);
     return [{ name: topology, gpus, rate: D.pair_bytes_per_s, direct: true, pj: cu, switches: 0, switchW: 0, ports: 0, radix: 0, nics: 0, nicW: 0, idleBits: 0, idlePj: 0 }];
@@ -27,7 +37,7 @@ export function levels(K: any, topology: string, gpus: number, port = 1): Level[
   if (gpus === 1) return [{ ...up, switches: 0, ports: 0, idleBits: 0 }];
   if (gpus <= D.gpus) return [up];
   if (gpus % D.gpus) throw new Error(`${gpus} GPUs: a multiple of the ${D.gpus}-GPU domain`);
-  const m = gpus / D.gpus, so = K.scale_out, near = so.gpu_to_leaf_m <= K.reach_m ? cu : K.optical_pj, far = so.leaf_to_spine_m <= K.reach_m ? cu : K.optical_pj, nics = gpus * so.nics_per_gpu, over = so.oversubscription, r = so.radix;
+  const m = gpus / D.gpus, so = K.scale_out, near = so.gpu_to_leaf_m <= K.reach_m ? K.copper_pj : K.optical_pj, far = so.leaf_to_spine_m <= K.reach_m ? K.copper_pj : K.optical_pj, nics = gpus * so.nics_per_gpu, over = so.oversubscription, r = so.radix;
   let cables = near === K.optical_pj ? nics : 0, leaves = 1, spines = 0, pj = 2 * near, used = nics;
   if (nics > r) { const down = Math.floor((r * over) / (1 + over)); leaves = Math.ceil(nics / down); spines = Math.ceil((leaves * (r - down)) / r); pj += 2 * far; used = nics + 2 * leaves * (r - down); if (far === K.optical_pj) cables += leaves * (r - down); }
   return [{ ...up, switches: up.switches * m, ports: up.ports * m, idleBits: up.idleBits * m },
@@ -52,7 +62,7 @@ export function published(K: any, kind: Kind, size: number, g: number, algo: str
 /** One collective over g chips of one level (vlsr/rack.py flat). */
 export function flat(K: any, kind: Kind, size: number, g: number, lv: Level, algo: string, net?: Net): Part {
   if (g < 2) return { seconds: 0, latency: 0, bandwidth: 0, overlapped: 0, bytes: 0, extrapolated: false };
-  const [a0, a1, eta] = terms(K, kind); let latency = a0 + a1, bytes = size, rate = lv.rate, grows = false;
+  const [a0, a1, eta] = terms(K, kind, lv.name); let latency = a0 + a1, bytes = size, rate = lv.rate, grows = false;
   if (kind !== "p2p") {
     latency = a0 + a1 * (g - 1); bytes = ((kind === "all_reduce" ? 2 : 1) * (g - 1) * size) / g; rate = lv.direct ? lv.rate * (g - 1) : lv.rate; grows = true;
     if (algo === "tree" && kind === "all_reduce") latency = a0 + Math.ceil(Math.log2(g)) * a1;
@@ -70,7 +80,7 @@ export function collective(K: any, kind: Kind, size: number, gpus: number, lv: L
   const [up, out] = lv; if (!out) return [flat(K, kind, size, gpus, up, algo, net)];
   const d = up.gpus, m = out.gpus;
   if (kind === "all_to_all") {
-    const [a0, a1, eta] = terms(K, kind), i = (size * (d - 1)) / gpus, x = (size * (gpus - d)) / gpus, ti = i / (eta * up.rate), tx = x / (eta * out.rate), li = a0 + a1 * (d - 1), lx = a1 * (gpus - d), hid = Math.min(ti, tx);
+    const [a0, a1, eta] = terms(K, kind, up.name), i = (size * (d - 1)) / gpus, x = (size * (gpus - d)) / gpus, ti = i / (eta * up.rate), tx = x / (eta * out.rate), li = a0 + a1 * (d - 1), lx = a1 * (gpus - d), hid = Math.min(ti, tx);
     return [{ seconds: li + ti, latency: li, bandwidth: ti, overlapped: ti < tx ? hid : 0, bytes: i, extrapolated: true }, { seconds: lx + tx, latency: lx, bandwidth: tx, overlapped: tx <= ti ? hid : 0, bytes: x, extrapolated: true }];
   }
   if (kind === "p2p") { const c = (m - 1) / gpus; return [times(flat(K, kind, size, 2, up, "ring", net), 1 - c), times(flat(K, kind, size, 2, out, "ring", net), c)]; }

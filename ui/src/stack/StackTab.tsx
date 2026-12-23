@@ -75,8 +75,8 @@ export default function StackTab({ workload, dark }: { workload: Ctx["workload"]
   const [info, setInfo] = useState<Info | null>(null);
   const [nonce, setNonce] = useState(0);
   const [tried, setTried] = useState<{ id: string; ask: string; opts: Opt; text: string } | null>(null);
-  const [, setNonceDraw] = useState(0);
-  const box = useRef<HTMLDivElement>(null), stage = useRef<any>(null), scene = useRef<Scene | null>(null), plot = useRef<HTMLCanvasElement>(null), shown = useRef(""), viewer = useRef(Math.random().toString(36).slice(2));
+  const [, setNonceDraw] = useState(0), [flat, setFlat] = useState(false);
+  const box = useRef<HTMLDivElement>(null), stage = useRef<any>(null), scene = useRef<Scene | null>(null), plot = useRef<HTMLCanvasElement>(null), gl = useRef<HTMLDivElement>(null), shown = useRef(""), viewer = useRef(Math.random().toString(36).slice(2));
   const doc = useRef<Document | null>(null);
   const [measured, stageSize] = useElementSize<HTMLDivElement>({ width: 900, height: 600 });
   const boxRef = useCallback((e: HTMLDivElement | null) => { (box as { current: HTMLDivElement | null }).current = e; measured(e); }, [measured]);
@@ -112,17 +112,24 @@ export default function StackTab({ workload, dark }: { workload: Ctx["workload"]
     return () => { on = false; clearTimeout(wait); };
   }, [fixed, text, bad, workload.model, workload.phase, workload.batch, workload.context]);
 
-  useEffect(() => { if (box.current && !stage.current && fixed) { stage.current = new Stage(box.current); stage.current.onpick = (i: Info | null) => setInfo(i); (window as any).stack = { stage: stage.current, go: (to: string) => { if (VIEWS.some((v) => v.id === to)) setId(to); } }; } return () => undefined; }, [fixed]);
+  useEffect(() => { (window as any).stack = { go: (to: string) => { if (VIEWS.some((v) => v.id === to)) setId(to); } }; }, []);
+  // WebGL runs only while a step that draws in three dimensions is open, each time on a canvas of its own: a disposed stage gives its canvas's context up for good.
+  const solid = !!view.build;
+  useEffect(() => {
+    if (!fixed || !solid || !box.current || !gl.current) return; const canvas = document.createElement("canvas"); canvas.id = "gl"; canvas.className = "absolute inset-0 h-full w-full touch-none"; gl.current.append(canvas);
+    let made: Stage | null = null; try { made = new Stage(box.current); made.setTheme(dark); (made as any).onpick = (i: Info | null) => setInfo(i); stage.current = made; setFlat(false); } catch (e) { console.error(e); setFlat(true); }
+    return () => { made?.dispose(); canvas.remove(); stage.current = null; };
+  }, [fixed, solid]);
   useLayoutEffect(() => { stage.current?.size(); }, [stageSize.width, stageSize.height]);
-  useEffect(() => () => { stage.current?.dispose?.(); stage.current = null; }, []);
   // The plot covers the lower right corner, so the drawing is centred in what is left.
   useEffect(() => { stage.current?.setInset?.(view.plot ? 0.1 : 0, view.plot ? 0.03 : 0); }, [id, fixed]);
   const o = opts[id];
   const setO = useCallback((patch: Opt) => setOpts((all) => ({ ...all, [id]: { ...all[id], ...patch } })), [id]);
   useEffect(() => { if (stage.current) stage.current.setTheme?.(dark); }, [dark, fixed]);
   useEffect(() => {
-    if (!ctx || !stage.current) return; const keep = shown.current === id; if (!keep && tried && tried.id !== id) attempt(null); shown.current = id; let s: Scene;
+    if (!ctx) return; const keep = shown.current === id; if (!keep && tried && tried.id !== id) attempt(null); shown.current = id; let s: Scene;
     if (!view.build) { scene.current = null; setInfo(null); if (!keep) history.replaceState(null, "", `#stack-${id}`); return; }
+    if (!stage.current) return;
     try { s = view.build(ctx, o); } catch (e) { console.error(e); return; }
     scene.current = s; stage.current.show(s.group, s.view, s.labels, s.tick, keep); setInfo(null); if (!keep) { history.replaceState(null, "", `#stack-${id}`); } setNonceDraw((n) => n + 1);
   }, [ctx, o, id, nonce]);
@@ -151,9 +158,9 @@ export default function StackTab({ workload, dark }: { workload: Ctx["workload"]
         {VIEWS.map((v, i) => <div key={v.id} className="contents">{GROUPS[v.id] !== GROUPS[VIEWS[i - 1]?.id] && <h3 className="px-3 pt-3 pb-1 text-[11px] font-semibold text-ink first:pt-1">{GROUPS[v.id]}</h3>}<button type="button" aria-current={v.id === id ? "step" : undefined} onClick={() => setId(v.id)} className={cn("flex items-center gap-2 px-3 py-1.5 text-left text-[12px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/40", v.id === id ? "bg-bg font-medium text-ink" : "text-ink-2 hover:bg-hover hover:text-ink")}><span className="num w-4 shrink-0 text-[11px] text-ink-3">{i + 1}</span>{v.title}</button></div>)}
       </nav>
       <div ref={boxRef} className="stack-stage relative min-w-0 flex-1 overflow-hidden">
-        <canvas id="gl" className="absolute inset-0 h-full w-full touch-none" /><svg id="leads" className="pointer-events-none absolute inset-0 h-full w-full overflow-hidden" /><div id="labels" className="pointer-events-none absolute inset-0 overflow-hidden" />
+        {view.build && <><div ref={gl} className="absolute inset-0" /><svg id="leads" className="pointer-events-none absolute inset-0 h-full w-full overflow-hidden" /><div id="labels" className="pointer-events-none absolute inset-0 overflow-hidden" />{flat && <p role="alert" className="absolute inset-0 grid place-items-center text-[12px] text-ink-2">This drawing needs WebGL, which this browser does not offer. The numbers beside it are complete.</p>}</>}
         {view.sheet && <div className="@container absolute inset-0 z-10 overflow-auto bg-shell"><div className="border-b border-rule bg-bg px-3 py-2"><h2 className="text-[13px] font-semibold text-ink">{view.title}</h2><p className="text-[12px] text-ink-2">{view.about}</p></div>{view.sheet(ctx, o, setO)}</div>}
-        <div className="absolute top-3 left-3 max-w-[min(380px,60%)] rounded-[6px] border border-rule bg-bg/95 px-3 py-2"><h2 className="text-[13px] font-semibold text-ink">{view.title}</h2><p className="text-[12px] text-ink-2">{view.about}</p></div>
+        {!view.sheet && <div className="absolute top-3 left-3 max-w-[min(380px,60%)] rounded-[6px] border border-rule bg-bg/95 px-3 py-2"><h2 className="text-[13px] font-semibold text-ink">{view.title}</h2><p className="text-[12px] text-ink-2">{view.about}</p></div>}
         {info && <div className="absolute top-3 right-3 w-60 rounded-[6px] border border-rule bg-bg px-3 py-2"><h3 className="mb-1 text-[12px] font-semibold text-ink">{info.title}</h3><KV rows={info.rows ?? []} />{info.go && info.go !== id && VIEWS.some((v) => v.id === info.go) && <Button size="sm" className="mt-2" onClick={() => setId(info.go!)}>Open {VIEWS.find((v) => v.id === info.go)!.title.toLowerCase()}</Button>}</div>}
         {!view.sheet && tools.length > 0 && <div className="absolute bottom-3 left-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-[6px] border border-rule bg-bg/95 px-3 py-2" style={{ maxWidth: view.plot ? "max(180px, calc(100% - 476px))" : "calc(100% - 24px)" }}>{tools.map((c) => <ToolRow key={c.label} c={c} />)}</div>}
         {!view.sheet && view.plot && <figure className="absolute right-3 bottom-3 w-[min(440px,calc(100%-24px))] rounded-[6px] border border-rule bg-bg p-3"><h3 className="mb-1 text-[12px] font-medium text-ink">{view.plot.title(ctx, o)}</h3><canvas ref={plot} className="block w-full" />{view.plot.note && <figcaption className="mt-1 text-[11px] text-ink-3">{view.plot.note(ctx, o)}</figcaption>}</figure>}

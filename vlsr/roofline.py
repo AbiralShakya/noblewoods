@@ -717,8 +717,10 @@ def roofline_report(model: str, chip, *, phase: str = "decode", batch: int = 1, 
             raise
         one = enlarged_report(model, chip, refused, **point)
     local = Path(str(model)).expanduser()
-    return rack_report(one, str(local.resolve()) if local.exists() else str(model), chips=int(chips),
-                       topology=topology, strategy=strategy, algorithm=algorithm)
+    from vlsr import accuracy
+    with accuracy.network(chip):
+        return rack_report(one, str(local.resolve()) if local.exists() else str(model), chips=int(chips),
+                           topology=topology, strategy=strategy, algorithm=algorithm)
 
 
 def out_of_memory(reason) -> bool:

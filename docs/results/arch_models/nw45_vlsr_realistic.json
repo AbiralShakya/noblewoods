@@ -1,0 +1,82 @@
+{
+ "made": {
+  "date": "2026-12-22",
+  "command": "vlsr roofline docs/results/arch_models/configs/MIXER/config.json examples/chips/nw45_vlsr_realistic.yaml --batch 16 --context 4096 (and 32768)",
+  "chip": "examples/chips/nw45_vlsr_realistic.yaml",
+  "engine_commit": "728e79d"
+ },
+ "runs": {
+  "gqa": {
+   "4096": {
+    "j_per_token": 0.06882337379942721,
+    "time_bound_by": "local",
+    "tokens_per_s": 819.5793707713842
+   },
+   "32768": {
+    "j_per_token": 0.79704303069867,
+    "time_bound_by": "compute:mxu",
+    "tokens_per_s": 63.66939887444286
+   }
+  },
+  "mla": {
+   "4096": {
+    "j_per_token": 0.11397094731821238,
+    "time_bound_by": "local",
+    "tokens_per_s": 472.36291526497814
+   },
+   "32768": {
+    "j_per_token": 0.7017253693535771,
+    "time_bound_by": "local",
+    "tokens_per_s": 75.05242234426106
+   }
+  },
+  "dsa": {
+   "4096": {
+    "j_per_token": 0.09958648277036702,
+    "time_bound_by": "local",
+    "tokens_per_s": 509.27374939049463
+   },
+   "32768": {
+    "j_per_token": 0.15255816551027263,
+    "time_bound_by": "local",
+    "tokens_per_s": 414.9310131733986
+   }
+  },
+  "gdn": {
+   "4096": {
+    "j_per_token": 0.04129762641786817,
+    "time_bound_by": "local",
+    "tokens_per_s": 1222.9036156923166
+   },
+   "32768": {
+    "j_per_token": 0.04129762641786817,
+    "time_bound_by": "local",
+    "tokens_per_s": 1222.9036156923166
+   }
+  },
+  "kda": {
+   "4096": {
+    "j_per_token": 0.04193007091024606,
+    "time_bound_by": "local",
+    "tokens_per_s": 1203.1246347864355
+   },
+   "32768": {
+    "j_per_token": 0.04193007091024606,
+    "time_bound_by": "local",
+    "tokens_per_s": 1203.1246347864355
+   }
+  },
+  "mamba2": {
+   "4096": {
+    "j_per_token": 0.03667228183871235,
+    "time_bound_by": "sram",
+    "tokens_per_s": 1498.9345175423437
+   },
+   "32768": {
+    "j_per_token": 0.03667228183871235,
+    "time_bound_by": "sram",
+    "tokens_per_s": 1498.9345175423437
+   }
+  }
+ }
+}

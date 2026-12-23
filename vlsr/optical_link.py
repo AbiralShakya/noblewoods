@@ -95,7 +95,36 @@ ASSUMPTIONS: Dict[str, Dict[str, object]] = {
 # bias it modulates at; 73 pm/mW over a 5.7 nm free spectral range is 39 mW per pi. TeraPHY's own breakdown gives what an engine built from parts leaves
 # out: C. Sun et al., IEEE VLSI Technology 2020, figure 2g, doi 10.1109/VLSITECHNOLOGY18217.2020.9265012, at 25 Gb/s a ring in 45 nm SOI.
 MEASURED_RING = {"insertion_db": 0.9 + 6.0, "heater_mw_per_pi": 39.0}
+# accuracy: {optics: modulation_amplitude}. The sensitivity is an optical modulation amplitude (Patel et al. 2022, section VI: "the sensitivity of
+# -8.2-dBm OMA at the pre-FEC SER limit of 4.8 x 10^-4"), P (T_high - T_low). ``range_db``: the ring paper's -6 dB point read as the mean of the two
+# levels, or as the upper one, with its measured outer extinction ratio of 3.6 dB. The ring's levels come from its measured dip and give 3.55 dB.
+RING_SPECTRUM = {"fsr_nm": 5.7, "fwhm_nm": 0.35, "extinction_db": 16.0, "detuning_nm": 0.1, "shift_nm_per_v": 0.0273, "swing_v": 1.6, "off_resonance_db": 0.9,
+                 "outer_er_db": 3.6, "range_db": [8.0, 9.4]}
+MZM_EXTINCTION_DB = 5.0          # Perez-Galacho et al. 2017 (SOURCES["mzm_insertion_db"]): "An extinction ratio of 5 dB"
 CLOCK_AND_DIGITAL_PJ = {"clock_generation": 2.21, "digital": 0.75 + 0.34}
+
+
+def ring_levels() -> tuple:
+    """Power an all-pass ring passes at its two drive levels, against the light off resonance (Bogaerts et al., Laser & Photonics Reviews 2012, equation 2)."""
+    s = RING_SPECTRUM
+    k = math.pi * s["fwhm_nm"] / s["fsr_nm"]
+    ar = ((-k + math.sqrt(k * k + 4)) / 2) ** 2                      # width of the dip: FSR (1 - ar) / (pi sqrt(ar))
+    d = 10 ** (-s["extinction_db"] / 20) * (1 - ar)                  # floor of the dip: ((a - r) / (1 - ar))^2
+    a = (d + math.sqrt(d * d + 4 * ar)) / 2
+    r = ar / a
+
+    def passed(nm):
+        c = math.cos(2 * math.pi * nm / s["fsr_nm"])
+        return (a * a - 2 * r * a * c + r * r) / (1 - 2 * a * r * c + ar * ar)
+    return passed(s["detuning_nm"]), passed(s["detuning_nm"] - s["shift_nm_per_v"] * s["swing_v"])
+
+
+def amplitude_loss_db(modulator: str) -> float:
+    """Laser power over the outer modulation amplitude that leaves the modulator, in dB."""
+    if modulator == "ring":
+        high, low = ring_levels()
+        return RING_SPECTRUM["off_resonance_db"] - 10 * math.log10(high - low)
+    return SOURCES["mzm_insertion_db"]["value"] - 10 * math.log10(1 - 10 ** (-MZM_EXTINCTION_DB / 10))
 
 
 def _heater_mw_per_pi() -> float:
@@ -129,6 +158,8 @@ def loss_budget(modulator: str, laser: str) -> Dict[str, float]:
     ec = SOURCES["edge_coupler_db"]["value"]
     ring = MEASURED_RING["insertion_db"] if choice("optics") else a["ring_insertion_db"]
     mod = ring if modulator == "ring" else SOURCES["mzm_insertion_db"]["value"]
+    if choice("optics") == "modulation_amplitude":
+        mod = amplitude_loss_db(modulator)
     return {
         "laser_to_fiber": -10.0 * math.log10(lz["fiber_coupling"]),
         "fiber_to_tx_pic": ec, "tx_waveguide": wg, "modulator": mod, "tx_pic_to_fiber": ec,

@@ -3,7 +3,7 @@
 Written on 22 December 2026 at 8:00 PM Pacific, before the sweep was run on `ec39f1a3`. One point had been timed first
 (Llama 3.1 8B decode on the B200 preset, 16 users: 6,371 tokens/s, 513 W), and one had been refused
 (`nw45_vlsr` with no thermal solver installed), so those two are not predictions. Misses stay in
-the results, which are still being collected.
+the results.
 
 | Check | Prediction |
 |---|---|

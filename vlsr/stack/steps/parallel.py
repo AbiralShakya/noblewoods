@@ -1,7 +1,8 @@
 """Splitting a model: one layer's matrices for each bundled model, what vlsr.rack needs of it, and the simulated shares.
 
-``simulated`` is data/rack/arch_scale.json: each chip's own share run through the engine (vlsr.arch_scale) on the shipped
-45 nm chip at batch 16 and 4,096 tokens of context.
+``simulated`` is data/rack/arch_scale_realistic.json: each chip's own share run through the engine (vlsr.arch_scale) on
+examples/chips/nw45_vlsr_realistic.yaml, the chip the page opens on, at batch 16 and 4,096 tokens of context. ``ranks`` holds those
+shares' own steps (data/rack/arch_scale_steps_realistic.json). ``simulated_at`` says when and with which command they were made.
 """
 
 
@@ -54,14 +55,30 @@ def data():
                                          "kv_heads": s["kv_heads"]}}
         except Exception as error:                       # one unreadable model must not hide the rest
             models[m["id"]] = {"error": f"{type(error).__name__}: {error}"[:200]}
-    stored = json.loads(resource_path("data", "rack", "arch_scale.json").read_text())
+    stored = json.loads(resource_path("data", "rack", "arch_scale_realistic.json").read_text())
+    steps = json.loads(resource_path("data", "rack", "arch_scale_steps_realistic.json").read_text())
     ids = {"qwen4_35b_a3b_config": "qwen4_35b_a3b"}
     keep = ("strategy", "gpus", "latency", "compute", "compute_s", "comm_s", "step_s", "scaling_efficiency")
     simulated = [{"model": ids.get(r["model"], r["model"]), **{k: r[k] for k in keep}} for r in stored["scaling"]
                  if ids.get(r["model"], r["model"]) in models and r["algorithm"] == "switch" and r["port_fraction"] == 1]
     repeated = {{"mixtral": "mixtral_8x7b", "qwen4": "qwen4_35b_a3b"}.get(k, k): {"r": v["r"], "ranks": v["ranks"]} for k, v in stored["repeated"].items()}
     return {"models": models, "simulated": simulated, "repeated": {k: v for k, v in repeated.items() if k in models},
-            "simulated_at": {"phase": "decode", "batch": 16, "context": 4096}, "published": PUBLISHED}
+            "ranks": _ranks(steps, models), "simulated_at": {"phase": "decode", "batch": 16, "context": 4096, **stored["made"]}, "published": PUBLISHED}
+
+
+def _ranks(steps, models):
+    """{model: {"one": its step on one chip, "tp": {chips: one chip's share, in seconds}, "ep": ...}}."""
+    out, names = {}, {"mixtral": "mixtral_8x7b", "qwen4": "qwen4_35b_a3b"}
+    for key, step in steps.items():
+        m, _, split = key.partition("/")
+        model = names.get(m, m)
+        if model in models and "step_s" in step:
+            row = out.setdefault(model, {"tp": {}, "ep": {}})
+            if split:
+                row[split[:2]][int(split[2:])] = step["step_s"]
+            else:
+                row["one"] = step["step_s"]
+    return out
 
 
 # Read 2026-12-22.

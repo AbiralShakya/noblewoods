@@ -116,6 +116,11 @@ def fill(hw):
             source = f"{name} device timing, vlsr/backends/ramulator_data (JEDEC values as Ramulator 2.1 states them)"
             if m.access_granularity_bytes is None:
                 bound("access_granularity_bytes", d["page_bytes"], 32, d["page_bytes"], "B", "one DRAM page; a burst is 32 B")
+            if (scope := m.random_access_efficiency_row_bytes) is not None and m.random_access_efficiency is not None:
+                # Stated for one row size: a shorter row takes no longer than that row, a longer one is several of them.
+                change.update(access_granularity_bytes=scope, random_access_efficiency_row_bytes=None)
+                bound("random_access_efficiency", m.random_access_efficiency, m.random_access_efficiency, d["fast"], "of peak",
+                      f"the preset states it for {scope}-byte rows only: every other row is charged in whole {scope}-byte rows; {source}")
             if m.random_access_efficiency is None and m.indexed_read_issue_ns is None:
                 bound("random_access_efficiency", d["slow"], d["slow"], d["fast"], "of peak",
                       f"one page at a time, {d['page_ns']:.0f} ns each, to all banks at once; {source}")
@@ -200,18 +205,24 @@ def answered(evaluate, is_refusal=lambda result: False, rate=lambda result: None
     """``(evaluate(), None)``, or, when that is refused for a memory service nobody published, ``evaluate()`` again with
     the bound on, beside what was filled in and the rate at both ends of every range: ``{"inputs": [...],
     "tokens_per_s": [slow, fast]}``. A step that is answered the first time never reaches the bound."""
-    from vlsr.mappers.base import MemoryCharacterizationError
+    from vlsr.mappers.base import CapacityError, EvaluationError
 
     if active():
         return evaluate(), None
+    refused = None
     try:
         result = evaluate()
         if not is_refusal(result):
             return result, None
-    except MemoryCharacterizationError:
-        pass
+    except CapacityError:
+        raise
+    except EvaluationError as error:        # a missing efficiency or bandwidth is refused in several places, each in its words
+        refused = error
     with bounding() as filled:
-        result = evaluate()
+        try:
+            result = evaluate()
+        except EvaluationError as error:
+            raise (error if filled or refused is None else refused) from None
     if not filled or is_refusal(result):
         return result, None
     with bounding(fast=True):

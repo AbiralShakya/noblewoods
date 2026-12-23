@@ -16,7 +16,8 @@ export const note: Note = {
     { change: "One eighth of the port, 113 GB/s", set: { port: 0.125 }, result: "4,964 tok/s against 5,060, and 618 mJ per token against 1,772. Switch chips fall from 18 to 3." },
     { change: "Latency published for GB200", set: { latency: "gb200" }, result: "6,117 tok/s and 1,482 mJ per token. The 72 exchanges take 0.45 ms against 1.00 ms." },
     { change: "Eight chips", set: { n: 8 }, result: "1,656 tok/s and 1,489 mJ per token. The exchanges are 10% of the step against 31%." },
+    { change: "18 switch chips a rack as published, and copper at the loss of 0.8 m of cable", edit: [["accuracy.switch_chips", "published"], ["accuracy.copper_loss", "by_length"]], result: "1,124 mJ per token against 1,772 at the same speed. 8 switch chips serve the 32 chips in place of 18, and the lanes go from 338 to 419 W at 200 Gb/s." },
     { change: "Half the assumed switch power", set: { sw: 0.5 }, result: "1,108 mJ per token at the same 5,060 tok/s. The network draws 3.70 kW." },
   ],
-  open: "Switch power is assumed, 374 W a chip by lane count from a 747 W InfiniBand switch, and moves the result most. The network is built from 3.2 TB/s switch chips and 100 Gb/s pairs, not the published 7.2 TB/s chips and 200 Gb/s pairs. Copper is priced at an assumed 15 dB. Latency beyond 4 chips is extrapolated. Host processors, pumps and power conversion are left out.",
+  open: "Switch power is assumed, 374 W a chip by lane count from a 747 W InfiniBand switch, and moves the result most. The published switch chips draw 420 W on the same rule although their lanes run twice as fast; at twice that power they save nothing. Without the options the network is built from 3.2 TB/s switch chips and 100 Gb/s pairs, and copper is priced at an assumed 15 dB. Latency beyond 4 chips is extrapolated. Host processors, pumps and power conversion are left out.",
 };

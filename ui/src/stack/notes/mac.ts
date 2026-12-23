@@ -15,10 +15,10 @@ export const note: Note = {
   ],
   consequence: "Build the INT8 sum at its exact width. At 21 bits in the mesh and 27 in SRAM the results are bit-identical, one 64 × 64 mesh shrinks from 11.4 to 8.8 mm², and speed rises 6.8% because the partial sums that hold the arrays back are narrower. Then attack BF16 attention, which costs as much multiply-add energy as every INT8 product together.",
   sweeps: [
-    { change: "Sum register of 21 bits in the drawn cell", set: { format: "int8", width: { int8: 21, int4: 17, fp4: 14, fp8: 43 } }, result: "Whole chip with exact sums, vlsr.number_formats: 246.5 tok/s (+6.8%), 270.2 mJ per token (−5.9%)" },
-    { change: "MXFP4 weights and activations", set: { format: "mxfp4" }, result: "Whole chip, analytic mapper: 170.8 tok/s against 167.1 (+2.2%), 264.1 mJ against 289.0 (−8.6%). The mesh is 4.9 mm² in place of 11.4." },
-    { change: "Glitch energy as gate-level simulation gives it, not SPICE's 42%", edit: [["accuracy.array_glitches", "counted"]], result: "298.7 mJ per token (+4.0%), 230.7 tok/s unchanged" },
-    { change: "BF16 weights and activations", set: { format: "bf16" }, result: "Whole chip, analytic mapper: 130.4 tok/s (−22%), 455.8 mJ per token (+58%)" },
+    { change: "Sum register of 21 bits in the drawn cell", set: { format: "int8", width: { int8: 21, int4: 17, fp4: 14, fp8: 43 } }, result: "Whole chip with exact sums, vlsr.number_formats: 283.6 tok/s (+7.8%), 216.4 mJ per token (−6.8%)" },
+    { change: "MXFP4 weights and activations", set: { format: "mxfp4" }, result: "Whole chip, analytic mapper: 234.3 tok/s against 227.5 (+3.0%), 217.4 mJ against 242.3 (−10%). The mesh is 4.9 mm² in place of 11.4." },
+    { change: "Glitch energy as gate-level simulation gives it, not SPICE's 42%", edit: [["accuracy.array_glitches", "counted"]], result: "243.5 mJ per token (+4.9%), 263.0 tok/s unchanged" },
+    { change: "BF16 weights and activations", set: { format: "bf16" }, result: "Whole chip, analytic mapper: 184.7 tok/s (−19%), 389.3 mJ per token (+61%)" },
   ],
-  open: "Our BF16 cell takes 3.7 times the energy of a published FP16 multiply and FP32 add scaled to 1.1 V, and pipeline registers do not account for that. If the published figure held here, the step would use about 9.7 mJ per token less, 3%. BF16 glitches borrow the FP8 cell's ratio, 0.90 of the zero-delay energy, and were not measured.",
+  open: "Our BF16 cell takes 3.7 times the energy of a published FP16 multiply and FP32 add scaled to 1.1 V, and pipeline registers do not account for that. If the published figure held here, the step would use about 9.7 mJ per token less, 4%. BF16 glitches borrow the FP8 cell's ratio, 0.90 of the zero-delay energy, and were not measured.",
 };

@@ -17,5 +17,5 @@ export const note: Note = {
     { change: "Cold plate, 0.011 K/W, in place of air", set: { cooler: "liquid" }, result: "Logic at 48.9 °C and HBM at 57.2 °C, 2.4 K cooler. 85 °C arrives at 3.3 times this power. Tokens per second do not change." },
     { change: "Supply pads every 450 µm in place of 270", set: { sites: 10 }, result: "57 mV of static loss, twice the 27.5 mV budget, from 18.4 mV." },
   ],
-  open: "The engine holds every die at 25 °C on this page, below the 45 °C coolant, so it understates leakage. Held at 50 °C the chip keeps 230.7 tok/s and takes 291 mJ per token (+1.4%), 67.2 W. This solver runs 3 to 6 °C above HotSpot on a test pair. A finer lattice would allow 315 µm pad spacing (27.2 mV). Load steps, package inductance and electromigration are not in the supply loss.",
+  open: "The engine holds every die at 25 °C on this page, below the 45 °C coolant, so it understates leakage. Held at 50 °C the chip keeps 263.0 tok/s and takes 235 mJ per token (+1.2%), 61.8 W. This solver runs 3 to 6 °C above HotSpot on a test pair. A finer lattice would allow 315 µm pad spacing (27.2 mV). Load steps, package inductance and electromigration are not in the supply loss.",
 };

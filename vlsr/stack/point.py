@@ -103,6 +103,7 @@ def _own_step(q: Dict[str, Any], model: str, chip: str, training: bool) -> Dict[
 
 
 def answer(q: Dict[str, Any]) -> Dict[str, Any]:
+    import vlsr.accuracy
     import vlsr.asserted
     from vlsr import roofline, ui_engine
     vlsr.asserted.sensitivities = lambda *a, **k: {}          # one-at-a-time reruns this page does not show
@@ -137,7 +138,8 @@ def answer(q: Dict[str, Any]) -> Dict[str, Any]:
         rack = None
         if not own and q.get("chips", 1) > 1:
             config = Path(model) / "config.json"             # vlsr.rack reads the file, not its folder
-            rack = roofline.rack_report(one, str(config if config.is_file() else model), chips=q["chips"], topology=q["topology"], strategy=q["strategy"], algorithm=q["algorithm"])
+            with vlsr.accuracy.network(spec):
+                rack = roofline.rack_report(one, str(config if config.is_file() else model), chips=q["chips"], topology=q["topology"], strategy=q["strategy"], algorithm=q["algorithm"])
     result = seen[-1] if seen else {}
     keep = ("name", "level", "present", "bytes_per_step", "bandwidth_bytes_per_s", "energy_per_bit_j", "time_floor_s", "actual_time_s", "actual_energy_j",
             "evidence", "note")

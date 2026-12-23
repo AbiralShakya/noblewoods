@@ -173,3 +173,15 @@ def test_the_stored_table_is_what_the_builder_gives_today():
 def test_every_published_figure_has_its_source():
     rows = [r for group in step.PUBLISHED.values() for r in group] + token_step.PUBLISHED
     assert all(r["cite"] and r["quote"] and r["who"] and re.search(r"20\d\d", r["cite"]) for r in rows)
+
+
+def test_mixer_speeds_shown_are_the_realistic_chips():
+    """The page's 45 nm column is docs/results/arch_models/nw45_vlsr_realistic.json, made on the chip file the page opens on, not the older chip's."""
+    import json
+    from pathlib import Path
+    d, root = step.data(), Path(__file__).resolve().parents[1]
+    stored = json.loads((root / "docs/results/arch_models/nw45_vlsr_realistic.json").read_text())
+    assert d["mixer_runs_made"]["chip"] == "examples/chips/nw45_vlsr_realistic.yaml" and d["mixer_runs_made"]["command"] and d["mixer_runs_made"]["date"]
+    for key, row in d["mixer_runs"].items():
+        assert "nw45" not in row and row["realistic"] == [round(stored["runs"][key][c]["tokens_per_s"]) for c in ("4096", "32768")]
+        assert row["realistic"][0] < step.MIXER_RUNS[key]["nw45"][0]                      # one slow corner and a loader that fits

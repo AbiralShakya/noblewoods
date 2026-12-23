@@ -45,8 +45,11 @@ CHIP_SPECS = {"nw45_vlsr": "examples/chips/nw45_vlsr.yaml", "nw7_vlsr": "example
 PHASES = ("decode", "prefill", "train")
 USERS = (1, 16, 64)
 CONTEXT = 4096
-# What people run. "full" recipes put the whole product in the format; "w" recipes narrow only the stored weights.
+# What people run, by name (docs/NUMBER_FORMATS.md), and what they can type role by role: the whole product in the format,
+# or ("w_") only the stored weights, which then have to be widened before the product.
+RECIPES = ("bf16", "fp8", "int8", "nvfp4", "mxfp4", "int4-awq", "nvfp4-weights")
 FORMATS = {
+    **{f"recipe:{name}": {"recipe": name} for name in RECIPES},
     "default": None,
     "bf16": {"weights": "bf16", "activations": "bf16", "compute": "bf16"},
     "fp8": {"weights": "fp8_e4m3", "activations": "fp8_e4m3", "compute": "fp8_e4m3"},
@@ -136,7 +139,8 @@ def changed(variant):
         if variant == "hbm2x":
             top = max((m for m in hw.memory if m.kind != "cache"), key=lambda m: m.capacity_bytes)
             links = {top.link} if isinstance(top.link, str) else set(top.link or ())
-            grow = {f: 2 * getattr(top, f) for f in ("bandwidth_bytes_per_s",) if getattr(top, f)}
+            links |= set(top.request_path or ())        # a faster DRAM is asked faster too; its PHY is one of its links
+            grow = {f: 2 * getattr(top, f) for f in ("bandwidth_bytes_per_s", "shared_ceiling_bytes_per_s") if getattr(top, f, None)}
             return replace(hw, memory=[replace(m, **grow) if m is top else m for m in hw.memory],
                            links={n: replace(x, lanes=2 * x.lanes) if n in links and x.lanes else x for n, x in hw.links.items()})
         matrix = ("systolic", "tensor_core", "matrix")
@@ -225,14 +229,17 @@ def evaluate_point(chip, model, phase, users, fmt, context, variant):
     path = str(ROOT / models()[model]["path"])
     context = context // 2 if variant == "half_context" else context
     build, options = (None, None) if ref else choices()
+    precision = {**formats, **WITH_KV8}[fmt]
+    if precision and "recipe" in precision:
+        build, precision = {**(build or {}), "format_recipe": precision["recipe"]}, None
     with lean(), changed(loader):
         hw, result, name, _ = roofline._evaluate_one(path, where, phase, users, context, None if phase == "train" else build,
-                                                     options, {**formats, **WITH_KV8}[fmt])
+                                                     options, precision)
     res = result["results"]
     ops = roofline._ops(result)
     row = {"choices": {**(build or {}), **(options or {})}, "feasible": res.get("feasible"), "tokens_per_s": res.get("tokens_per_s"), "step_s": res.get("step_time_s"),
            "why": [*(res.get("infeasibility_reasons") or ()), *(res.get("unverified_reasons") or ())][:4],
-           "power_limit_w": hw.package.power_limit_w, "tdp_w": (hw.meta.get("system_power") or {}).get("tdp_w"),
+           "range": (res.get("bounded_inputs") or {}).get("tokens_per_s"), "power_limit_w": hw.package.power_limit_w, "tdp_w": (hw.meta.get("system_power") or {}).get("tdp_w"),
            "missing": {k: v[:3] for k, v in (res.get("metric_coverage") or {}).items() if v},
            "throttle": res.get("throttle_factor"), "kernels": kernels(ops), "n_kernels": len(ops)}
     held = defaultdict(float)

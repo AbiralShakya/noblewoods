@@ -58,10 +58,10 @@ function Detail({ p }: { p: Pack }) {
 
 /** Runs of this chip in each package, Qwen3-8B, decode, 16 users, 4,096 tokens of context, realistic settings. */
 export const RUNS: Array<{ kind: string; name: string; tok: number; mj: number; w: number; bus: number; attach: number; note: string }> = [
-  { kind: "interposer_25d", name: "2.5D, HBM beside the die", tok: 230.7, mj: 287.2, w: 66.3, bus: 1.127, attach: 0.2496, note: "" },
-  { kind: "microbump_3d", name: "3D, HBM on the die", tok: 230.7, mj: 291.2, w: 67.2, bus: 1.53, attach: 0.0236, note: "" },
-  { kind: "hybrid_bond_3d", name: "3D, 64 MiB SRAM die bonded", tok: 230.7, mj: 317.6, w: 73.3, bus: 1.127, attach: 0.2496, note: "" },
-  { kind: "interposer_4chip", name: "2.5D, four chips", tok: 799.9, mj: 308.1, w: 246.4, bus: 1.127, attach: 0.2496, note: "" }];
+  { kind: "interposer_25d", name: "2.5D, HBM beside the die", tok: 263.0, mj: 232.1, w: 61.0, bus: 1.127, attach: 0.2496, note: "" },
+  { kind: "microbump_3d", name: "3D, HBM on the die", tok: 263.0, mj: 234.7, w: 61.7, bus: 1.53, attach: 0.0236, note: "" },
+  { kind: "hybrid_bond_3d", name: "3D, 64 MiB SRAM die bonded", tok: 263.0, mj: 258.8, w: 68.0, bus: 1.127, attach: 0.2496, note: "" },
+  { kind: "interposer_4chip", name: "2.5D, four chips", tok: 923.7, mj: 247.2, w: 228.3, bus: 1.127, attach: 0.2496, note: "" }];
 
 export function PackageSheet({ ctx }: { ctx: Ctx; o: Opt }): ReactElement {
   const p = pack(ctx), f = ctx.run && plan(ctx), pins = bw(ctx, "hbm_attachment"), at = ctx.run?.boundaries.find((b) => b.name === "hbm_attachment"), S = ctx.run?.summary, cross = f ? Math.floor((f.blocks.die * 1e6) / p.pitch ** 2) : null, mJ = at?.actual_energy_j && ctx.run ? (1000 * at.actual_energy_j) / ctx.run.tokens_per_step : null, pj = at?.energy_per_bit_j ? at.energy_per_bit_j * 1e12 : null;

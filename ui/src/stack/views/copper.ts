@@ -1,6 +1,6 @@
 import { createElement } from "react";
 import type { StackView } from "../types";
-import { CopperSheet, EQ, chosen, linkPj } from "../sheets/copper";
+import { CopperSheet, EQ, chosen, lateIsi, linkPj } from "../sheets/copper";
 
 const signed = (v: number) => `${v < 0 ? "−" : ""}${Math.abs(v).toFixed(1)}`;
 
@@ -29,7 +29,7 @@ export const view: StackView = {
         `Noise is that of the IEEE operating margin method: receiver ${n.receiver}, transmitter signal to noise ${n.snr_tx_db} dB, random jitter ${n.random_jitter_ui} of a symbol rms, a further ±${n.dual_dirac_ui} of a symbol, error rate ${n.error_rate} before error correction.`,
         `The ${dj ? "analog equaliser gain" : "transmit taps and analog gain"} come from the official run${dj ? ", which also chose no transmit shaping" : ""}. The receiver taps, timing, noise and margin are calculated here.`,
         ...(dj ? [`The official margin step leaves out the quantiser noise that passes the main tap. Copying that gives ${signed(c.margin_like_official_db)} dB. This model keeps it.`] : []),
-        c.measured ? "This channel was measured on real boards." : "This channel is its contributor's simulation, not a measurement.",
+        c.measured ? `This channel was measured on real boards. ${Math.round((100 * lateIsi(d, c) ** 2) / c.sigma_mv.isi ** 2)}% of its residual ISI power arrives more than 30 symbols late: the signal bounces between the package and a structure 0.5 ns inside the board, which the bare board's own reflection also shows. The feedback taps reach 25 symbols.` : "This channel is its contributor's simulation, not a measurement.",
         `The energy fit uses 7 published transceivers and was tested on 6 others: median error ${(100 * f.median_error).toFixed(0)}%, worst ${(100 * f.worst_error).toFixed(0)}%. It mixes nodes from 5 to 28 nm and depends on loss only${c.loss_db < f.loss_range_db[0] ? "; this loss is outside its range" : ""}.`,
       ],
       sources: [c.source, "Losses: data/serdes/ieee_channels.json", "Official margins: data/serdes/com_results.json, IEEE 802-COM code run unmodified", "Calculation: vlsr/stack/steps/_copper_build.py, IEEE 802.3 Annex 93A and draft Annex 178A", "Energy fit: data/serdes/loss_energy_fit.json", ...Object.values<any>(d.circuits).map((x) => `${x.source}. ${x.url} (${x.what})`), ...d.state_of_the_art.map((x: any) => `${x.authors} ${x.title}. ${x.venue}. ${x.url} (${x.note})`), "Port bandwidths: TPU v4, 6 links at 50 GB/s, N. Jouppi et al., ISCA 2023, https://arxiv.org/abs/2304.01433; Ironwood, 1.2 TB/s of links counted both ways, Hot Chips 2025, https://hc2025.hotchips.org/assets/program/conference/day2/61_Google_Ironwood-Final.pdf; NVLink 5, 1.8 TB/s counted both ways, NVIDIA DGX SuperPOD GB200 reference architecture, 2025"],

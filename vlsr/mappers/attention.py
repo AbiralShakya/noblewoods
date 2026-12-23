@@ -7,6 +7,7 @@ import math
 
 from vlsr.ir import Access, FORMAT_BITS, SoftmaxReduction
 from vlsr.weight_arrival import load_cycles
+from vlsr.mappers import score_buffers
 from vlsr.mappers.accelforge import (
     _NativeMappingRejected, _UNPRICED_ACTION, _UNPRICED_COMPONENT, _local_sram, _loop, _memory,
     _native_mapping_workers, _store,
@@ -538,7 +539,7 @@ def build_attention(ops, unit, hw, homes, local, budget, head_tile=None):
         for role in convert:
             elements = {"Q": m * qk.k, "K": width * qk.k, "V": width * pv.n}[role]
             live.append(reserve(role + "Wide", elements, bits[role + "Wide"], "conversion through contraction"))
-        return tuple(live)
+        return score_buffers.shared(tuple(live))
 
     def space(tile):
         return sum(b.bytes_per_bank for b in lifetimes(tile))

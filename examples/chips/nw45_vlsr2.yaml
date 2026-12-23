@@ -1,0 +1,38 @@
+# nw45_vlsr2: the best chip we found on the same 840 mm2 die, with the same corrections as nw45_vlsr_realistic.
+# Five 128x64 arrays in place of eight 64x64, 16 rows loaded a clock, 60 vector banks in place of 64, and 2 MiB of shared SRAM in place of 16.
+# The local SRAM is wired in five regions, one an array. 803 mm2 of 840 used.
+# Decode, 4,096 context, 25 C, tok/s and mJ per token (nw45_vlsr_realistic in brackets):
+#   Qwen3-8B        1 user 64.8, 1,087 (66.8, 1,009)   16 users 378.1, 204 (263.0, 232)   64 users 399.4, 184 (270.4, 215)
+#   Qwen4-35B-A3B   1 user 134.9, 486 (118.9, 502)     16 users 439.6, 151 (313.5, 180)   64 users 561.8, 110 (382.6, 136)
+# It loses for one user of Qwen3-8B.
+# Attention on 128 rows needs 4 partial sums for each output block, 6 KB more an array (measured in Verilog on Qwen3-8B, not on Qwen4).
+# The engine neither checks nor charges that; with one sum the speed falls by more than half.
+# Modelled. No such chip exists; the 128-row array, its loader and the five SRAM regions are not laid out. Prefill was not measured.
+chip: nw45_vlsr2
+base: design:interposer_25d
+process: {node: nangate45}
+die: {area_mm2: derived, clock_ghz: derived}
+compute:
+  arrays:
+    count: 5
+    in_use: best
+    shape: [128, 64]
+    format: derived
+    weight_load: {rows_per_cycle: 16, mode: broadcast}
+    bus_bytes_per_cycle: 16384
+    fold: pipelined
+    accumulator: hand
+  vector: {lanes: 128, banks_per_array: 12}
+  special_units: {sfu: measured}
+memory:
+  sram: derived
+  hbm: {generation: hbm4, stacks: 2, column_spacing: jedec_hbm3, controller_slice: 2x_burst, timing: ramulator}
+floorplan: {controller_length_mm: 7.25, bus_clock_ratio: 2}
+package: {kind: interposer_25d, dies: 1, die_to_die: none}
+system: {chips: 1}
+choices: {weight_prefetch: auto, sampling: greedy, attention_folds: overlapped}
+power: {clock_gating: arrays+vector, power_gating: race_to_idle}
+accuracy: {corner: slow, sram_clock: array, weight_load: skewed, expert_weights: streamed, array_drain: by_format, array_glitches: spice,
+           hbm_controller_energy: by_activation, bus_repeaters: coupled, bus_cross_section: m8_m10, package_wires: solved, fused_stages: in_series}
+thermal: {mode: fixed, junction_c: 25}
+overrides: {hardware.tiers.sram.size: 2MiB, hardware.tiers.local.size: 2MiB}

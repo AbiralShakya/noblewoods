@@ -13,12 +13,12 @@ export const note: Note = {
     { eq: "E = (c L + repeaters) V² / 4 + flip-flops", value: bus((b, w) => `${n0(b.fj)} fJ per bit over ${s3(w.full)} mm, ${s3(b.fj / w.full)} fJ/bit/mm`) },
     { eq: "bus energy per token", value: bus((b) => `${s3(b.mj)} mJ`) },
   ],
-  consequence: "Run the bus faster than the arrays rather than wider. Twice the array clock takes repeaters of size 6 in place of 2 and 481 fJ per bit in place of 441, and gives 231 tok/s against 197. The die edge has no room for a wider bus on these two layers.",
+  consequence: "Do not widen this bus. A step moves 17.3 GB over it, 15.3 ms of the 60.8, and the SRAM ports set the time. At the array clock it needs repeaters of size 2 in place of 6 and 441 fJ per bit in place of 481, and the step is 1.0% longer.",
   sweeps: [
-    { change: "Bus at the array clock", edit: [["floorplan.bus_clock_ratio", 1]], result: "197.2 tok/s (−14.5%), 267.3 mJ per token (−6.9%). The engine then reads the KV cache once per step, not twice: 17.3 GB from HBM against 26.9." },
-    { change: "Bus at three times the array clock, one flip-flop midway", edit: [["floorplan.bus_clock_ratio", 3]], result: "230.7 tok/s unchanged, 287.3 mJ per token. The arrays and SRAM set the time beyond twice the clock." },
-    { change: "Metal 8 alone", edit: [["accuracy.bus_cross_section", "m8"]], result: "227.9 tok/s (−1.2%), 288.7 mJ per token (+0.5%), 18,112 wires" },
-    { change: "Bus of 14.5 mm in place of 7.25", edit: [["floorplan.controller_length_mm", 14.5]], result: "230.7 tok/s unchanged, 294.3 mJ per token (+2.5%)" },
+    { change: "Bus at the array clock", edit: [["floorplan.bus_clock_ratio", 1]], result: "260.3 tok/s (−1.0%), 232.8 mJ per token (+0.3%). The bits cost less and the longer step costs more." },
+    { change: "Bus at three times the array clock, one flip-flop midway", edit: [["floorplan.bus_clock_ratio", 3]], result: "263.0 tok/s unchanged, 232.2 mJ per token." },
+    { change: "Metal 8 alone", edit: [["accuracy.bus_cross_section", "m8"]], result: "262.1 tok/s (−0.3%), 232.4 mJ per token (+0.1%), 18,112 wires" },
+    { change: "Bus of 14.5 mm in place of 7.25", edit: [["floorplan.controller_length_mm", 14.5]], result: "263.0 tok/s unchanged, 236.6 mJ per token (+1.9%)" },
   ],
   open: "The repeaters close 1,569 ps at the slow corner, but the chip file slows the array clock 1.92 times for that corner and the bus follows it to 3,012 ps. The bus is derated twice, so its bandwidth could be 1.9 times higher. The sweep at three times the clock shows that this workload would not go faster. Metal 10 lanes are priced as metal 8, and the clock tree of a bus spread over the die is not counted.",
 };

@@ -90,3 +90,13 @@ def test_blocks_are_the_routed_ones():
     for name, r in b.items():
         assert r["gate_level_mismatches"] == 0 and r["setup_slack_ns"] > -5e-4 and r["hold_slack_ns"] > 0, name
     assert b["g21"]["area_um2"] < b["g27"]["area_um2"] < b["g32"]["area_um2"]
+
+
+def test_the_command_takes_a_bundled_model_and_chip_by_name(monkeypatch, capsys):
+    from pathlib import Path
+    from vlsr import number_formats as nf
+    seen = []
+    monkeypatch.setattr(nf, "row", lambda name, chip, model, *rest: seen.append(model) or {})
+    monkeypatch.setattr(nf, "render", lambda rows: "")
+    assert nf.main(["qwen3_8b", "nw45_vlsr_realistic", "--choices", "baseline"]) == 0
+    assert Path(str(seen[0])).exists()

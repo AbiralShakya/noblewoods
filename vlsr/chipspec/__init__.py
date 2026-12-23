@@ -404,7 +404,15 @@ def _compile_design(spec, base: Path) -> CompiledChip:
                  "critical path); write 'derived'")
     comp = _keys(spec.get("compute"), "compute", DESIGN_COMPUTE)
     from vlsr import array_design                        # opt-in: shape, dataflow, weight_load.buffer / shift_chain
-    arr, opted = array_design.parse(comp.get("arrays"), _err)
+    installed = comp.get("arrays")
+    if isinstance(installed, dict) and "in_use" in installed:       # opt-in: vlsr/chipspec/arrays_in_use.py
+        installed = dict(installed)
+        in_use = installed.pop("in_use")
+        if in_use not in (None, "all", "best"):
+            _err("compute.arrays.in_use", f"{in_use!r}", "all (default), best")
+        if in_use == "best":
+            edits["arrays_in_use"] = in_use
+    arr, opted = array_design.parse(installed, _err)
     if opted:
         edits["array_design"] = opted
     arr = _keys(arr, "compute.arrays", DESIGN_COMPUTE["arrays"])
@@ -546,7 +554,7 @@ def _compile_design(spec, base: Path) -> CompiledChip:
         _err("system", "chip specs v1 compile single-chip systems; use `vlsr design` with a system: section for "
              "multi-chip runs")
     ch = _keys(spec.get("choices"), "choices", ("weight_prefetch", "sampling", "fp32_matmul_lowering", "gdn_qk_l2norm",
-                                                "attention_folds", "recurrent_replay_window", "recurrent_replay_products"))
+                                                "attention_folds", "score_buffers", "recurrent_replay_window", "recurrent_replay_products"))
     products = ch.get("recurrent_replay_products")
     if products not in (None, "vector", "matrix"):
         _err("choices.recurrent_replay_products", f"{products!r}", "vector (default), matrix")
@@ -557,6 +565,10 @@ def _compile_design(spec, base: Path) -> CompiledChip:
         if ch["attention_folds"] not in ("single_stripe", "overlapped"):
             _err("choices.attention_folds", f"{ch['attention_folds']!r}", "single_stripe (default), overlapped")
         edits["attention_folds"] = ch["attention_folds"]
+    if ch.get("score_buffers") is not None:         # opt-in: vlsr/mappers/score_buffers.py
+        if ch["score_buffers"] not in ("separate", "in_place"):
+            _err("choices.score_buffers", f"{ch['score_buffers']!r}", "separate (default), in_place")
+        edits["score_buffers"] = ch["score_buffers"]
     if ch.get("gdn_qk_l2norm") not in (None, "in_kernel", "separate_pass"):
         _err("choices.gdn_qk_l2norm", f"{ch['gdn_qk_l2norm']!r}",
              "in_kernel (default), separate_pass (reproduces runs before Dec 20 2026)")

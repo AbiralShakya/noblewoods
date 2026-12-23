@@ -384,9 +384,11 @@ def main(argv=None) -> int:
     names = list(CHOICES) if a.choices == "all" else a.choices.split(",")
     if set(names) - set(CHOICES):
         ap.error(f"unknown choice; one of {', '.join(CHOICES)}")
+    from vlsr import bundled, cli_input
     from vlsr.chipspec import compile_chip
     from vlsr.spec import load_yaml
-    spec = load_yaml(a.chip)
+    a.model = cli_input.check_model(bundled.model(a.model))         # a bundled name, as every other command takes it
+    spec = load_yaml(bundled.chip(a.chip))
     spec.setdefault("thermal", {"mode": "fixed", "junction_c": 25})
     chip = compile_chip(spec)
     rows = [row(n, chip, a.model, int(b), a.context, a.block_bits) for b in a.batch.split(",") for n in names]

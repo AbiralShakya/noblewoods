@@ -122,10 +122,12 @@ def _design_scope(edits: Dict[str, Any]):
 
     from vlsr.accuracy import scope as accuracy
     from vlsr.mappers.online_stripes import folds
+    from vlsr.mappers.score_buffers import buffers
     lg.vector_bank, lg.logic_profile = vb, lp
     from vlsr.array_design import scope as _array_design          # opt-in compute.arrays shape / dataflow / buffer
     try:
         with _array_design(edits.get("array_design")), folds(edits.get("attention_folds")), \
+                buffers(edits.get("score_buffers")), \
                 accuracy(edits.get("accuracy"), hbm_stacks=int(edits.get("hbm_stacks", 4))):       # the base package has 4
             yield
     finally:
@@ -245,6 +247,9 @@ def _mutate(d, chip, model):
         opts["exclude_terms"] = list(dict.fromkeys([*(opts.get("exclude_terms") or []), *_CONTEXT["exclude_terms"]]))
     for path, v in (e.get("overrides") or {}).items():
         _set_path(d, path, v, "overrides")
+    if e.get("arrays_wired"):               # compute.arrays.in_use, on the sizes the chip file ends up with
+        from vlsr.chipspec.arrays_in_use import wire
+        wire(hw["tiers"], e["arrays_wired"])
 
 
 _CONTEXT: Dict[str, Any] = {}
@@ -323,6 +328,11 @@ def _dies(hardware):
 
 def evaluate(chip, model, batch: int, context: int, phase: str = "decode", keep_ops: bool = False,
              exclude_terms=(), keep_result: bool = False, options=None) -> Dict[str, Any]:
+    if chip.design_edits.get("arrays_in_use") == "best":
+        from vlsr.chipspec.arrays_in_use import best
+
+        return best(evaluate, chip, model, batch, context, phase, keep_ops=keep_ops, exclude_terms=exclude_terms,
+                    keep_result=keep_result, options=options)
     t0 = time.time()
     _CONTEXT["decode"] = context if phase == "decode" else None
     excluded = tuple(dict.fromkeys((*getattr(chip, "exclude_terms", ()), *exclude_terms)))
@@ -472,13 +482,17 @@ def hardware_spec(chip, model, batch: int, context: int, phase: str = "decode"):
     """The HardwareSpec an evaluation of this point builds (its rates, energies per bit and sources), for reports
     that need the declared constants beside the result (vlsr.roofline)."""
     from vlsr.design import _hardware, _hardware_config, _load_design_hardware
+    if chip.design_edits.get("arrays_in_use"):
+        from vlsr.chipspec.arrays_in_use import chosen
+        chip = chosen(chip, model, batch, context, phase)
     if chip.kind == "design":
         import vlsr.packaging_compare as pc
         path = chip.base_path.with_name(f"{chip.design_edits.get('package_kind', chip.base_path.stem)}.yaml")
         _CONTEXT["decode"] = context if phase == "decode" else None
         _CONTEXT["exclude_terms"] = tuple(getattr(chip, "exclude_terms", ()))
-        from vlsr import node_scaling
-        with _design_scope(chip.design_edits), node_scaling.use(chip.design_edits.get("node_nm"), clock_basis=chip.design_edits.get("clock_basis")):
+        from vlsr import node_scaling, package_technology
+        with _design_scope(chip.design_edits), node_scaling.use(chip.design_edits.get("node_nm"), clock_basis=chip.design_edits.get("clock_basis")), \
+                package_technology.active(chip.design_edits.get("package_technology")):
             d = pc._design(str(path), phase, "shared", context if phase == "prefill" else None, batch)
             _mutate(d, chip, str(Path(model).expanduser().resolve()))
             return _load_design_hardware(_hardware_config(d, path.parent))

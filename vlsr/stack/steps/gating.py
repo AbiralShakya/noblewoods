@@ -17,6 +17,15 @@ ART = [
      "source": "R. Dreslinski, M. Wieckowski, D. Blaauw, D. Sylvester, T. Mudge, Near-Threshold Computing: Reclaiming Moore's Law Through Energy Efficient Integrated Circuits, Proc. IEEE 98(2), 2010, doi 10.1109/JPROC.2009.2034764"},
 ]
 
+# Engine runs of 2026-12-22 (vlsr/stack/point.py): Qwen3-8B, decode, 16 users, 4,096 context, 
+# examples/chips/nw45_vlsr_realistic.yaml. Only the chip file's power section differs. All give 263.0 tok/s.
+MODES = [
+    {"mode": "none", "label": "No clock gates, no power gates", "mj": 262.5, "clock_w": 17.1, "static_w": 33.5},
+    {"mode": "off", "label": "Clock gates only", "mj": 239.4, "clock_w": 11.1, "static_w": 33.5},
+    {"mode": "gate", "label": "Finish early, then switch off (this chip)", "mj": 232.1, "clock_w": 10.5, "static_w": 32.1},
+    {"mode": "dvfs", "label": "Slow down at a lower voltage, to 0.70 V", "mj": 194.5, "clock_w": 6.2, "static_w": 30.6},
+]
+
 
 def data():
     d = json.loads((Path(__file__).with_name("_gating.json")).read_text())
@@ -25,7 +34,7 @@ def data():
     d["gate_7"] = [{"temp": 27, "breakeven_ns": 5895, "wake_j": 2.67e-9, "on_mw": 0.50}, {"temp": 85, "breakeven_ns": 436, "wake_j": 2.63e-9, "on_mw": 6.26}]
     d["engine_breakeven_ns"], d["engine_wake_ns"] = 393, 310        # vlsr/chipspec/data/power_modes.json, with the staggered wake
     d["ir_mv"] = {"worst": 12.7, "budget": 27.5}                    # supply plus ground on the 45 nm die grid at the controller strip, 1.68 M nodes
-    d["art"] = ART
+    d["art"], d["modes"] = ART, MODES
     d["sources"] = ["Leakage: FreePDK45 VTL, VTG, VTH and ASAP7 cards, n-type, ngspice", "Header: 159 um of p-type VTL over a 64 x 64 int8 array, 10.1 nF of rail (2 fF per um2 of cells, estimated)",
                     "Supply law in the engine: physical/power/vdd_fit.json", "Supply drop: 45 nm die grid solve, docs/POWER_DELIVERY.md", *[a["source"] for a in ART]]
     return d

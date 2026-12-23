@@ -173,12 +173,14 @@ def level(name: str, gpus: int, port_fraction: float = 1.0):
     dims, axes, machine = shape["dims"], len(shape["dims"]), LINKS.get(shape["links"] or "")
     if gpus != 1 and math.prod(dims) != gpus:
         raise ValueError(f"{name}: {'x'.join(map(str, dims))} is {math.prod(dims)} chips, not {gpus}")
-    copper = rack.copper_pj_per_bit()
+    from vlsr.accuracy import choice
+    chips = "nvswitch_nvlink5" if choice("switch_chips") else "nvswitch_nvlink4"          # whose lanes the links are made of; the rate is the same
+    copper = rack.copper_pj_per_bit(None if machine else rack.components()["switches"][chips]["lane_gbps"])
     if machine:
         rate, how = machine["bytes_per_s"], f"links: {machine['source']}"
         lane_bits = rate * 8
     else:
-        domain, switch = rack.components()["domains"]["nvl72"], rack.components()["switches"]["nvswitch_nvlink4"]
+        domain, switch = rack.components()["domains"]["nvl72"], rack.components()["switches"][chips]
         rate = domain["per_gpu_full_duplex_bytes_per_s"] / 2 / (2 * axes)
         how = f"links: the NVL72 domain's {rate * 2 * axes / 1e9:g} GB/s a chip each way, over {2 * axes} links"
         # the same lanes the switched rack installs on a chip: ports of 2 lanes at 100 Gb/s for 25 GB/s

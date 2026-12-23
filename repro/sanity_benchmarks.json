@@ -107,6 +107,31 @@
    "tokens_per_s": 4783,
    "source": "https://github.com/NVIDIA/TensorRT-LLM/blob/v1.0.0/docs/source/performance/perf-overview.md",
    "what": "Llama 3.3 70B FP4, one B200 (same architecture and size as the bundled 3.1)"
+  },
+  {
+   "chip": "amd_mi300x",
+   "model": "llama3_1_70b",
+   "format": "fp8",
+   "kv_cache": "bf16",
+   "input": 8000,
+   "output": 1000,
+   "users": 7,
+   "counts_prompt": true,
+   "tokens_per_s": 1985,
+   "source": "https://inferencex.semianalysis.com/run/llama-3-3-70b-on-mi300x",
+   "what": "Llama 3.3 70B FP8, vLLM, per GPU at 30 output tokens/s a user, prompt tokens counted (retrieved copy says it is an unofficial deployment of the site). Users a GPU: 1985 / 9 / 30 = 7.4"
+  },
+  {
+   "chip": "cerebras_wse3",
+   "model": "llama3_1_8b",
+   "format": "bf16",
+   "kv_cache": "bf16",
+   "input": 128,
+   "output": 1000,
+   "users": 1,
+   "tokens_per_s": 1800,
+   "source": "https://www.cerebras.ai/press-release/cerebras-launches-the-worlds-fastest-ai-inference",
+   "what": "Llama 3.1 8B in 16 bits, output tokens/s for one user (August 2024); prompt and answer lengths not given, ours are 128 and 1,000"
   }
  ],
  "training": [

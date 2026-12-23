@@ -618,7 +618,14 @@ def rank_collectives(wl: Workload) -> List[Tuple[str, float, int, int, str]]:
     return [(kind, size, group, count, phase) for (kind, size, group, phase), count in rows.items()]
 
 
-def split_rack(model: str, chip: Any, *, chips: int, split: str, group: int = 8, stages: int = 1, topology: str = "nvl72",
+def split_rack(model: str, chip: Any, **point) -> Dict[str, Any]:
+    """``_split_rack`` with the chip file's own network options (vlsr.accuracy.NETWORK)."""
+    from vlsr import accuracy
+    with accuracy.network(chip):
+        return _split_rack(model, chip, **point)
+
+
+def _split_rack(model: str, chip: Any, *, chips: int, split: str, group: int = 8, stages: int = 1, topology: str = "nvl72",
                algorithm: str = "ring", batch: int = 16, context: int = 4096, phase: str = "decode", formats: Optional[str] = None,
                port_fraction: float = 1.0, build=None, options=None, precision=None, recompute: Optional[str] = None, zero: bool = False) -> Dict[str, Any]:
     """One step on ``chips`` chips with every distinct stage's rank simulated. ``batch`` is sequences per chip, as in ``vlsr.rack``'s ep.

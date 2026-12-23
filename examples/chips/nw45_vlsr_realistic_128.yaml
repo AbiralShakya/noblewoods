@@ -1,5 +1,6 @@
 # nw45_vlsr_realistic_128: nw45_vlsr_realistic with four 128x64 arrays in place of eight 64x64, and the loader at 16 rows a clock (docs/results/engine_fixes.md, section 12).
-# Same INT8 multipliers, vector lanes, SRAM, HBM and bus. Decode, 16 users, 4,096 context, 25 C: Qwen4-35B-A3B 349.2 tok/s, 170 mJ per token.
+# Same INT8 multipliers, vector lanes, SRAM, HBM and bus. Decode, 16 users, 4,096 context, 25 C: Qwen4-35B-A3B 361.0 tok/s, 167 mJ per token; Qwen3-8B 328.5, 218.
+# In Verilog, Qwen3-8B's attention reaches this only with 4 partial sums for each output block (142.5 tok/s with one); the engine does not check it.
 # Modelled. No such chip exists; neither the 128-row array nor its loader has been laid out.
 chip: nw45_vlsr_realistic_128
 base: design:interposer_25d
@@ -22,8 +23,8 @@ memory:
 floorplan: {controller_length_mm: 7.25, bus_clock_ratio: 2}
 package: {kind: interposer_25d, dies: 1, die_to_die: none}
 system: {chips: 1}
-choices: {weight_prefetch: auto, sampling: greedy}
+choices: {weight_prefetch: auto, sampling: greedy, attention_folds: overlapped}
 power: {clock_gating: arrays+vector, power_gating: race_to_idle}
 accuracy: {corner: slow, sram_clock: array, weight_load: skewed, expert_weights: streamed, array_drain: by_format, array_glitches: spice,
-           hbm_controller_energy: by_activation, bus_repeaters: coupled, bus_cross_section: m8_m10, package_wires: solved}
+           hbm_controller_energy: by_activation, bus_repeaters: coupled, bus_cross_section: m8_m10, package_wires: solved, fused_stages: in_series}
 thermal: {mode: fixed, junction_c: 25}

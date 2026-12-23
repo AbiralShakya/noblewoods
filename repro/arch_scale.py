@@ -1,9 +1,11 @@
 """How architectures scale from 1 to 72 chips and beyond a rack: every table of docs/results/arch_scale.md.
 
-usage: python repro/arch_scale.py              tables from the stored rank steps (seconds)
-       python repro/arch_scale.py --simulate   rerun the rank steps first (about 30 minutes on 4 cores)
+usage: python repro/arch_scale.py                                  tables from the stored rank steps (seconds)
+       python repro/arch_scale.py --simulate                       rerun the rank steps first (about 30 minutes on 4 cores)
+       python repro/arch_scale.py --chip realistic [--simulate]    the same on examples/chips/nw45_vlsr_realistic.yaml, decode only (about an hour)
 
-Rank steps: data/rack/arch_scale_steps.json. Tables: data/rack/arch_scale.json and stdout."""
+Rank steps: data/rack/arch_scale_steps.json. Tables: data/rack/arch_scale.json and stdout. The realistic chip's files end in _realistic and
+hold how they were made; Circuit to token reads those."""
 import json
 import math
 import sys
@@ -14,8 +16,11 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from vlsr import arch_scale as a, rack  # noqa: E402
 
-STEPS, OUT = ROOT / "data/rack/arch_scale_steps.json", ROOT / "data/rack/arch_scale.json"
-CHIP = "repro/inputs/nw45_vlsr_fast.yaml"
+REALISTIC = "--chip" in sys.argv[1:] and sys.argv[sys.argv.index("--chip") + 1:][:1] == ["realistic"]
+END = "_realistic" if REALISTIC else ""
+STEPS, OUT = ROOT / f"data/rack/arch_scale_steps{END}.json", ROOT / f"data/rack/arch_scale{END}.json"
+CHIP = "examples/chips/nw45_vlsr_realistic.yaml" if REALISTIC else "repro/inputs/nw45_vlsr_fast.yaml"
+COMMAND = "python repro/arch_scale.py --chip realistic --simulate"
 MODELS = {"qwen3_8b": ("Qwen3-8B (dense, GQA)", "data/models/qwen3_8b/config.json"),
           "qwen3_5_2b": ("Qwen3.5-2B (dense, GDN hybrid)", "data/models/qwen3_5_2b/config.json"),
           "mixtral": ("Mixtral-8x7B (8 experts, GQA)", "data/models/mixtral_8x7b/config.json"),
@@ -39,12 +44,20 @@ def _simulate(job):
     return key, step
 
 
+def made():
+    import datetime
+    import subprocess
+    commit = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
+    return {"date": datetime.date.today().isoformat(), "command": COMMAND, "chip": CHIP, "engine_commit": commit}
+
+
 def simulate():
     jobs = [(m, path, CHIP, "tp", 1, BATCH, "decode") for m, (_, path) in MODELS.items()]
     jobs += [(f"{m}/{s}{n}", MODELS[m][1], CHIP, s, n, BATCH, "decode") for m, r in RANKS.items() for s, ns in r.items() for n in ns]
     jobs += [("qwen4_b128", MODELS["qwen4"][1], CHIP, "tp", 1, 128, "decode")]
-    jobs += [(f"train/{m}", path, chip, "tp", 1, 1, "train") for m, (_, path, chip) in TRAIN.items()]
-    steps = {}
+    if not REALISTIC:                                # training runs on GPUs, whichever of our chips decodes
+        jobs += [(f"train/{m}", path, chip, "tp", 1, 1, "train") for m, (_, path, chip) in TRAIN.items()]
+    steps = {"made": made()} if REALISTIC else {}
     with ProcessPoolExecutor(4) as pool:
         for done in as_completed([pool.submit(_simulate, job) for job in jobs]):
             key, step = done.result()
@@ -79,6 +92,8 @@ def main():
     if "--simulate" in sys.argv[1:]:
         simulate()
     steps, out = json.loads(STEPS.read_text()), {}
+    if REALISTIC:
+        out["made"] = steps.pop("made")
     shapes = {m: rack.model_shape(str(ROOT / path), steps[m]["activation_format"]) for m, (_, path) in MODELS.items()}
 
     def run(m, s, n, **kw):
@@ -232,7 +247,7 @@ def main():
 
     # 8. training
     rows, out["training"] = [], []
-    for m, (label, path, _) in TRAIN.items():
+    for m, (label, path, _) in ({} if REALISTIC else TRAIN).items():
         one = steps[f"train/{m}"]
         shape = rack.model_shape(str(ROOT / path), one["activation_format"])
         for s, ns in (("dp", (8, 64, 512)), ("ep", (8, 64, 256)), ("pp", (8,))):
@@ -258,6 +273,10 @@ def main():
                 eff = one["step_s"] / step
                 out["training"].append({"model": m, "strategy": "pp8 x dp", "gpus": n, "step_s": step, "sync_s": sync, "bubble_s": pipe["bubble_s"], "scaling_efficiency": eff})
                 rows.append([label, f"pp 8 x dp {n // 8}", ms(pipe["compute_s"]), ms(pipe["comm_s"] + sync), ms(sync), ms(pipe["bubble_s"]), f"{eff:.0%}"])
+    if REALISTIC:
+        out["network_range"] = a.network_range()
+        OUT.write_text(json.dumps(out, indent=1, default=str) + "\n")
+        return
     table("Training, EXTRAPOLATED: batch 1 x 4,096 tokens per chip, 8-chip domains, one 400 Gb/s port per chip, ring",
           ["model", "split", "chip ms", "network ms", "of it between domains", "pipeline fill and drain ms", "efficiency"], rows)
     out["network_range"] = a.network_range()

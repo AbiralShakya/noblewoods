@@ -26,7 +26,7 @@ Clocks for one of eight (or four) arrays, Qwen4-35B-A3B layer 0, 16 users. Error
 - **The engine is 3 to 7% fast on every row, by nearly the same amount for both shapes.**
 - 786,432 finished sums were compared with exact products: none wrong. With the read-back distance below removed on purpose, all of the 6,656 checked are wrong, so the check can fail.
 
-Carried to every product the arrays or the sums' SRAM limit, at 16 users: 302.8 tok/s becomes about 294 (64x64) and 349.2 about 340 (128x64). This extends two measured kinds of product to all of them.
+Carried to every product the arrays or the sums' SRAM limit, at 16 users: 302.8 tok/s becomes about 294 (64x64) and 349.2 about 340 (128x64). Those are the chip files of that day; with attention in overlapped blocks and fused stages in series they give 313.5 and 361.0. This extends two measured kinds of product to all of them.
 
 ## Where the clocks go
 

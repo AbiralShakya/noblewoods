@@ -1,3 +1,4 @@
+from contextlib import nullcontext
 import json
 
 import pytest
@@ -5,6 +6,7 @@ import pytest
 from vlsr.cli import main
 from vlsr.design import inspect_config
 from vlsr.ir import Access, Op, Tensor, Workload
+from vlsr.lookup_bound import bounding
 from vlsr.mappers.base import declared_traffic, indexed_read_transactions, transfer_times
 from vlsr.run import load_hw, save_workload
 
@@ -36,8 +38,9 @@ def _v5e_design(tmp_path, op, placement):
     return config
 
 
-@pytest.mark.parametrize(("row_bytes", "exit_code"), [(256, 2), (2048, 0)])
-def test_tpu_v5e_hbm_gather_requires_random_read_characterization(tmp_path, capsys, row_bytes, exit_code):
+@pytest.mark.parametrize("row_bytes", [2048, 256])
+def test_tpu_v5e_hbm_gather_charges_whole_measured_rows(tmp_path, capsys, row_bytes):
+    """The preset measures 2,048-byte rows. A shorter row was refused; it now takes a whole one, with the range stated."""
     table = Tensor("table", "embedding_table", 4096, "bf16")
     output = Tensor("row", "activation", row_bytes, "bf16")
     op = Op("lookup", "gather", "decode", 0, "bf16",
@@ -46,37 +49,17 @@ def test_tpu_v5e_hbm_gather_requires_random_read_characterization(tmp_path, caps
         {"class": "embedding_table", "level": "hbm"}, {"class": "activation", "level": "vmem"},
     ])
     report = tmp_path / "result.json"
-    assert main(["design", str(config), "--json-out", str(report)]) == exit_code
-    result = json.loads(report.read_text())
-    captured = capsys.readouterr()
-    if exit_code == 0:
-        assert result["results"]["step_time_s"] > 0
+    assert main(["design", str(config), "--json-out", str(report)]) == 0
+    result = json.loads(report.read_text())["results"]
+    assert result["step_time_s"] > 0
+    with bounding() if row_bytes == 256 else nullcontext():
         hw = load_hw("google_tpu_v5e")
-        levels = {level.name: level for level in hw.memory}
-        accesses = declared_traffic(op, {"table": levels["hbm"], "row": levels["vmem"]}, hw)
-        assert accesses["hbm"]["table"].read_bytes == 2048
-        assert transfer_times(hw, accesses, 1.0)["memory:hbm"] == pytest.approx(2048 / (819e9 * 0.178))
-        return
-    assert result["kind"] == "design_error"
-    assert result["results"]["feasible"] is None
-    completion = result["results"]["constraints"]["memory_completion"]
-    missing = "memory.hbm.random_access_efficiency"
-    assert completion["row_bytes"] == 256
-    assert completion["status"] == "incomplete"
-    assert completion["missing"] == [missing]
-    assert completion["added_kernel_s"] is None
-    assert completion["gather_hbm_bound"]["installed_supply_bytes_per_s"] == 819e9
-    assert "unpublished" not in completion
-    error = result["error"]["message"]
-    console = captured.err
-    assert error in console
-    assert "gather 'lookup' reads 'table' from memory level 'hbm'" in error
-    assert error.endswith("missing random-read parameters: random_access_efficiency")
-    assert f"Missing: {missing}" in console
-    assert "installed peak supply 8.19e+11 B/s" in console
-    assert "Added modeled service" not in console
-    assert "not published by the vendor" not in console
-    assert "Traceback" not in console
+    levels = {level.name: level for level in hw.memory}
+    accesses = declared_traffic(op, {"table": levels["hbm"], "row": levels["vmem"]}, hw)
+    assert accesses["hbm"]["table"].read_bytes == 2048
+    assert transfer_times(hw, accesses, 1.0)["memory:hbm"] == pytest.approx(2048 / (819e9 * 0.178))
+    assert ("bounded_inputs" in result) == (row_bytes == 256)
+    assert "Traceback" not in capsys.readouterr().err
 
 
 def test_tpu_v5e_vmem_matmul_withholds_incomplete_energy(tmp_path, capsys):

@@ -25,6 +25,7 @@ from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 from vlsr import rack
 from vlsr._resources import resource_path
+from vlsr.accuracy import network
 
 LATENCIES = ("a100", "gb200")
 GB200 = resource_path() / "data" / "rack" / "gb200_allreduce.json"
@@ -341,8 +342,9 @@ def main(argv=None) -> int:
             print(f"  N=  1  step {one['step_s'] * 1e3:7.2f} ms")
             continue
         rank = rank_step(a.model, a.chip, strategy=a.strategy, n=n, **point)
-        r = scale(shape, one, n, topology=a.topology, strategy=a.strategy, algorithm=a.algorithm, latency=a.latency,
-                  port_fraction=a.port_fraction, rank=rank)
+        with network(a.chip):
+            r = scale(shape, one, n, topology=a.topology, strategy=a.strategy, algorithm=a.algorithm, latency=a.latency,
+                      port_fraction=a.port_fraction, rank=rank)
         low, high = (1e3 * s for s in r["step_range_s"])
         up = next(iter(r["levels"].values()))
         print(f"  N={n:>3}  step {r['step_s'] * 1e3:7.2f} ms ({low:.2f} to {high:.2f})  chip {r['compute_s'] * 1e3:.2f}, network "

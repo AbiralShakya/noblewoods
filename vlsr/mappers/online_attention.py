@@ -8,7 +8,7 @@ import math
 
 from vlsr.ir import FORMAT_BITS
 from vlsr.weight_arrival import load_cycles
-from vlsr.mappers import online_stripes
+from vlsr.mappers import online_stripes, score_buffers
 from vlsr.mappers.accelforge import _local_sram
 from vlsr.mappers.attention import (
     PARTIAL_ATTENTION, OnlineTilePass, _blocks, _joined_tile, attention_backing_bytes, bind_attention,
@@ -125,7 +125,7 @@ def _lifetimes(local, budget, widths, conversions, reduction_depth, value_depth,
         live.append(buffer("score_accumulator", queries * min(key_columns, columns), psums["S"], "QK reduction folds"))
     if key_columns > rows:
         live.append(buffer("output_accumulator", queries * min(value_depth, columns), psums["O"], "PV reduction folds"))
-    return tuple(live)
+    return score_buffers.shared(tuple(live))
 
 
 def _fold_service(unit, queries, cols, inner, rows, columns, fmt):

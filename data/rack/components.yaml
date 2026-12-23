@@ -144,6 +144,11 @@ media:
     assumption: "Ball-to-ball loss of an in-rack copper link at 100 Gb/s/lane; not measured here."
     value: 15
     range: [8, 30]
+  in_rack_copper:                                # used only with accuracy: {copper_loss: by_length}
+    metres: 0.8
+    range: [0.4, 1.48]
+    assumption: "The longest run between a compute and a switch tray, 18 units of 44.45 mm in the published tray order (vlsr/stack/steps/rack.py), along the cable cartridge. Slack and the depth of the tray are left out. 0.4 m is the mean run; 1.48 m is where passive copper stops. A transceiver is built for its worst link, so the longest run sets the energy."
+    hosts_db: 8.0                                # both hosts at 53 GHz, as copper_reach_m assumes
   copper_reach_m:
     source: "data/serdes/reach_crossover.json reach_m.hosts_8dB: passive 200 Gb/s/lane copper reach where official IEEE COM (802-COM 4p18p0, P802.3dj D2.3 KR config, package A, all crosstalk) crosses 3 dB on the contributed channels, converted to metres with the Amphenol 26AWG cable model (repro/serdes_reach.py). Hosts 4+4 dB is an ASSUMPTION (hosts_16dB gives the short end)."
     file: data/serdes/reach_crossover.json

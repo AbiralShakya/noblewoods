@@ -86,13 +86,18 @@ OPTIONS: Dict[str, tuple] = {
     "switch_chips": (("published",),
                      "18 NVLink 5 switch chips for 72 GPUs, as NVIDIA states, not 41 derived from the older chip's ports. Their power "
                      "stays an assumption.", "data/rack/components.yaml"),
-    "optics": (("measured_ring",),
-               "A measured ring's loss at its bias point and heater, and the clocking and digital energy an engine built from parts "
-               "leaves out.", "vlsr/optical_link.py"),
+    "copper_loss": (("by_length",),
+                    "Copper lanes in a rack priced at the loss of a cable of the rack's own length at the rate of the switch's lanes, not at "
+                    "15 dB for every link.", "vlsr/rack.py, data/rack/components.yaml"),
+    "optics": (("measured_ring", "modulation_amplitude"),
+               "measured_ring: a measured ring's loss at its bias point and heater, and the clocking and digital energy an engine built from "
+               "parts leaves out. modulation_amplitude: the same, and the receiver's sensitivity, stated as optical modulation amplitude, is met "
+               "by the distance between the modulator's outer levels and not by the laser's steady power.", "vlsr/optical_link.py"),
     "bond_heat": (("measured",),
                   "Heat resistance of the layer between bonded dies as measured: 8.0 mm2K/W for 50 um microbumps with underfill, 0.95 for "
                   "a hybrid bond. The engine uses 5.0 for both.", "vlsr/bond_heat.py"),
 }
+NETWORK = ("nvlink5_latency", "switch_chips", "copper_loss", "optics")          # read while a rack is priced, after the chip is simulated
 HBM = ("hbm_timing", "hbm_row_limits", "hbm_pages", "hbm_objects", "hbm_controller_energy", "hbm_bank_groups")
 _active: ContextVar[Mapping[str, str]] = ContextVar("accuracy_options", default={})
 
@@ -114,6 +119,25 @@ def check(options: Any) -> Dict[str, str]:
 def choice(name: str) -> Optional[str]:
     """What the running evaluation asked for, or None for today's behaviour."""
     return _active.get().get(name)
+
+
+def network_of(chip: Any) -> Dict[str, str]:
+    """The network options a chip file states (a path or a mapping); a preset's name states none."""
+    from vlsr import api
+    data, _ = api._read(chip)
+    stated = (data or {}).get("accuracy") if data is not None and api._is_chip_spec(data) else None
+    return {name: value for name, value in check(stated).items() if name in NETWORK}
+
+
+@contextmanager
+def network(chip: Any):
+    """A chip file's network options, for the rack its chips stand in. What the caller already asked for wins."""
+    asked = _active.get()
+    token = _active.set({**network_of(chip), **asked})
+    try:
+        yield
+    finally:
+        _active.reset(token)
 
 
 @contextmanager

@@ -1,7 +1,9 @@
 # nw45_vlsr_realistic: nw45_vlsr with every fix of docs/results/engine_fixes.md on ("everything on, skewed loader"). Circuit to token opens on it.
 # One slow corner (1.92 times the typical period) for arrays, vector lanes, SRAM and bus; SRAM on the array clock; a weight loader and a bus that fit the die;
 # experts streamed, not held; HBM4 from Ramulator at the standard's stack-ID gap; glitches at SPICE's share; package lanes solved as coupled lines.
-# Decode, 16 users, 4,096 context, 25 C: Qwen3-8B 230.7 tok/s, 287 mJ per token (nw45_vlsr: 722.6, 154); Qwen4-35B-A3B 302.8, 184 (624.0, 123).
+# Decode, 16 users, 4,096 context, 25 C: Qwen3-8B 263.0 tok/s, 232 mJ per token (nw45_vlsr: 722.6, 154); Qwen4-35B-A3B 313.5, 180 (624.0, 123).
+# Attention works in blocks of keys that fit the local SRAM (attention_folds: overlapped), and a fused product's stages follow each other (fused_stages).
+# In Verilog, attention reaches this only with 2 partial sums for each output block (200.3 tok/s with one); the engine does not check it.
 # Modelled. No such chip exists, and the skew registers, stream buffer and bus are not laid out.
 chip: nw45_vlsr_realistic
 base: design:interposer_25d
@@ -24,8 +26,8 @@ memory:
 floorplan: {controller_length_mm: 7.25, bus_clock_ratio: 2}
 package: {kind: interposer_25d, dies: 1, die_to_die: none}
 system: {chips: 1}
-choices: {weight_prefetch: auto, sampling: greedy}
+choices: {weight_prefetch: auto, sampling: greedy, attention_folds: overlapped}
 power: {clock_gating: arrays+vector, power_gating: race_to_idle}
 accuracy: {corner: slow, sram_clock: array, weight_load: skewed, expert_weights: streamed, array_drain: by_format, array_glitches: spice,
-           hbm_controller_energy: by_activation, bus_repeaters: coupled, bus_cross_section: m8_m10, package_wires: solved}
+           hbm_controller_energy: by_activation, bus_repeaters: coupled, bus_cross_section: m8_m10, package_wires: solved, fused_stages: in_series}
 thermal: {mode: fixed, junction_c: 25}

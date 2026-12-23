@@ -27,6 +27,7 @@ A100_STEPS = [
     {"model": "llama3_2_1b", "name": "Llama-3.2-1B", "batch": 2, "tokens": 4096, "forward": [150.8, 141.2], "backward": [294.0, 289.0], "adamw": [20.6, 19.8], "muon": [275.3, 238.9]},
 ]
 # docs/results/arch_models.md, decode at batch 16, tokens per second at 4,096 and 32,768 tokens of context: the engine on two chip files.
+# The 45 nm column is the older chip file; the page shows the realistic one, docs/results/arch_models/nw45_vlsr_realistic.json.
 MIXER_RUNS = {"gqa": {"nw45": [2670, 139], "a100": [2907, 869]}, "mla": {"nw45": [1131, 179], "a100": [3169, 1300]}, "dsa": {"nw45": [1314, 946], "a100": [2828, 2006]},
               "gdn": {"nw45": [3312, 3312], "a100": [4033, 4033]}, "kda": {"nw45": [3249, 3249], "a100": [3863, 3863]}, "mamba2": {"nw45": [3418, 3418], "a100": [3903, 3903]}}
 
@@ -224,7 +225,10 @@ def build():
 
 
 def data():
-    return {**json.loads(TABLE.read_text()), "a100_steps": A100_STEPS, "mixer_runs": MIXER_RUNS, "published": PUBLISHED}
+    from vlsr._resources import resource_path
+    own = json.loads(resource_path("docs", "results", "arch_models", "nw45_vlsr_realistic.json").read_text())
+    runs = {k: {"a100": v["a100"], "realistic": [round(own["runs"][k][c]["tokens_per_s"]) for c in ("4096", "32768")]} for k, v in MIXER_RUNS.items()}
+    return {**json.loads(TABLE.read_text()), "a100_steps": A100_STEPS, "mixer_runs": runs, "mixer_runs_made": own["made"], "published": PUBLISHED}
 
 
 if __name__ == "__main__":

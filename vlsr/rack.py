@@ -119,9 +119,19 @@ def switch_power_w(name: str) -> Tuple[float, str]:
     return power, f"{name}: ASSUMPTION {basis['basis']} = {power:.0f} W"
 
 
-def copper_pj_per_bit() -> float:
+def copper_pj_per_bit(lane_gbps: Optional[int] = None) -> float:
+    """Energy of a bit on copper at the assumed 15 dB; with accuracy: {copper_loss: by_length}, for a cabled rack's lanes at ``lane_gbps``, at its cable's own loss."""
     from vlsr.serdes_links import predict
-    return predict(float(components()["media"]["copper_channel_loss_db"]["value"]))
+    return predict(copper_loss_db(lane_gbps))
+
+
+def copper_loss_db(lane_gbps: Optional[int] = None) -> float:
+    media = components()["media"]
+    if lane_gbps is None or not choice("copper_loss"):
+        return float(media["copper_channel_loss_db"]["value"])
+    from vlsr.arch_scale import medium
+    run = media["in_rack_copper"]
+    return medium(int(lane_gbps), float(run["metres"]), float(run["hosts_db"]))["loss_db"]
 
 
 def optical_terms() -> Dict[str, float]:
@@ -218,6 +228,8 @@ def scaleup_level(topology: str, gpus: int, port_fraction: float = 1.0) -> Level
     else:
         switches = math.ceil(size * ports / sw["radix"])
         how = f"ASSUMPTION {dom['switch_assumption']} -> {switches}"
+    if topology == "nvl72":                                       # cabled; the eight-GPU board's traces have no stated length
+        copper = copper_pj_per_bit(sw["lane_gbps"])
     power, power_how = switch_power_w(dom["switch"])
     lanes = ports * sw["lanes"] // sw["radix"]
     sized = [] if port_fraction == 1 else [f"scale-up port: {port_fraction:g} of the full allotment, {ports} ports per GPU"]
@@ -227,7 +239,9 @@ def scaleup_level(topology: str, gpus: int, port_fraction: float = 1.0) -> Level
                  idle_bits_per_s=size * lanes * sw["lane_gbps"] * 1e9, idle_pj_per_bit=copper,
                  notes=sized + [how, power_how, f"always-on lanes: {lanes} per GPU per direction at {sw['lane_gbps']} Gb/s, "
                         "the chips' side", "latency terms transferred from the NV4 fit",
-                        "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)"])
+                        "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)"]
+                 + ([f"copper at {copper_loss_db(sw['lane_gbps']):.1f} dB: {comps['media']['in_rack_copper']['metres']:g} m of cable at {sw['lane_gbps']} Gb/s"]
+                    if choice("copper_loss") and topology == "nvl72" else []))
 
 
 def scaleout_level(domains: int, domain_size: int) -> Level:
@@ -939,6 +953,11 @@ def sweep(model: str, chip: str, *, topology: str, strategy: str, algorithm: str
         return [{"gpus": n, "topology": topology, "strategy": strategy,
                  "skipped": f"one-chip baseline infeasible: {one['infeasible']}"} for n in gpus]
     shape = model_shape(model, one.get("activation_format"))
+    with accuracy.network(chip):
+        return _sweep_rows(shape, one, gpus, topology, strategy, algorithm, port_fraction)
+
+
+def _sweep_rows(shape, one, gpus, topology, strategy, algorithm, port_fraction) -> List[Dict[str, Any]]:
     rows = []
     for n in gpus:
         where = topology_for(n, topology)
@@ -1077,6 +1096,8 @@ def level_media(level: Level) -> List[Dict[str, Any]]:
     media = components()["media"]
     reach = copper_reach_m()[0]
     copper, optical = copper_pj_per_bit(), optical_pj_per_bit()
+    if choice("copper_loss") and level.name == "nvl72":
+        copper = level.idle_pj_per_bit                          # one traversal at the rack's own cable loss
     if level.name == "scale_out":
         lengths = media["scale_out_link_length_m"]
         hops = [("GPU to leaf", lengths["gpu_to_leaf"])] * 2

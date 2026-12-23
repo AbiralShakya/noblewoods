@@ -8,7 +8,7 @@ Everything the engine owns is read from it (vlsr.rack, vlsr.arch_scale), never r
 def data():
     import json
 
-    from vlsr import arch_scale, rack
+    from vlsr import accuracy, arch_scale, rack
     from vlsr.backends import astrasim
 
     comps, fit = rack.components(), rack.measured_terms()
@@ -21,11 +21,24 @@ def data():
         else:
             domains[name] = {"kind": "switched", "gpus": dom["gpus"], "switches": dom.get("switches"),
                              "per_gpu_full_duplex_bytes_per_s": dom["per_gpu_full_duplex_bytes_per_s"]}
+    def under(options, read):
+        with accuracy.scope(options):
+            return read()
+
+    newer, switches = comps["switches"]["nvswitch_nvlink5"], comps["domains"]["nvl72"]["published_switches"]["switches"]
+    first, each = rack.nvlink5_terms()
+    # what accuracy: changes in the network, so that the page prices the chip file on screen (ui/src/stack/scenes/scale.ts networkOf)
+    options = {
+        "switch_chips": {"nvswitch": {k: newer[k] for k in ("radix", "lanes", "lane_gbps", "full_duplex_bytes_per_s")}, "nvswitch_w": rack.switch_power_w("nvswitch_nvlink5")[0], "switches": switches},
+        "copper_loss": {str(g): under({"copper_loss": "by_length"}, lambda g=g: {"pj": rack.copper_pj_per_bit(g), "db": rack.copper_loss_db(g)}) for g in (100, 200)},
+        "copper_metres": media["in_rack_copper"]["metres"], "copper_db": float(media["copper_channel_loss_db"]["value"]),
+        "optics": {name: under({"optics": name}, rack.optical_pj_per_bit) for name in accuracy.OPTIONS["optics"][0]},
+        "nvlink5_latency": {"latency_us": first, "latency_per_peer_us": each}}
     paper = arch_scale.published()
     points = json.loads((astrasim.DATA_DIR / "collectives_sweep.json").read_text())["param_points"]
     return {
         "terms": {k: {f: v[f] for f in ("latency_us", "latency_per_peer_us", "bandwidth_efficiency")} for k, v in fit["terms"].items()},
-        "measured_peers": rack.measured_peers(), "domains": domains,
+        "options": options, "measured_peers": rack.measured_peers(), "domains": domains,
         "nvswitch": {k: comps["switches"]["nvswitch_nvlink4"][k] for k in ("radix", "lanes", "lane_gbps", "full_duplex_bytes_per_s")},
         "nvswitch_w": rack.switch_power_w("nvswitch_nvlink4")[0], "copper_pj": rack.copper_pj_per_bit(), "optical_pj": rack.optical_pj_per_bit(),
         "reach_m": rack.copper_reach_m()[0], "lane_idle_fraction": float(media["lane_idle_fraction"]["value"]),
