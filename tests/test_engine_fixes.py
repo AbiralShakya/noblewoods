@@ -202,3 +202,21 @@ def test_power_gate_breaks_even_later_at_7nm():
         runner._mutate(doc, chip, "m")
         modes[name] = doc["hardware"]["logic"]["array_power_modes"]["t_breakeven_s"]
     assert modes == {"now": 3.93e-07, "node": pytest.approx(5.895e-06)}
+
+
+def test_long_package_wire_is_a_line():
+    from silicon.links import characterize_link_detailed
+    from silicon.tech import load_tech
+    from vlsr import package_technology as pt
+    from vlsr.stack.steps.interposer import ENGINE_LINK
+    rate = {}
+    for name, how in (("elmore", nullcontext()), ("solved", accuracy.scope({"package_wires": "solved"}))):
+        with how, pt.active("organic_c4"):
+            tech = load_tech("45nm")
+            for mm in (2, 15):
+                d = characterize_link_detailed("x", tech, "interposer_25d", length_mm=mm, bump_pitch_um=tech.interposer.bump_pitch_um, **ENGINE_LINK)[1]
+                rate[name, mm] = d.link_rate_gbps
+                if mm == 15:
+                    flight = mm * math.sqrt(float(tech.interposer.rdl["dielectric"])) / 0.2998
+                    assert (d.delay_ps > flight) == (name == "solved")      # Elmore's edge arrives faster than light does
+    assert rate["elmore", 15] > 8 and rate["solved", 15] <= 3 and rate["solved", 2] > 8

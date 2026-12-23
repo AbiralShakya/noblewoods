@@ -57,6 +57,9 @@ OPTIONS: Dict[str, tuple] = {
     "power_gate_breakeven": (("by_node",),
                              "At 7 nm, the break-even time of the array power gate solved for ASAP7 at 27 C (5.9 us), not the 45 nm one.",
                              "data/techpacks/asap7.yaml, lever.power_gate_header.sram.TT_0.7V_27C"),
+    "package_wires": (("solved",),
+                      "Lanes on an interposer or package solved as coupled lossy lines, with time of flight, reflections and an eye that "
+                      "must stay open, in place of the Elmore delay.", "vlsr/package_lines.py"),
 }
 HBM = ("hbm_timing", "hbm_row_limits", "hbm_pages", "hbm_objects", "hbm_controller_energy", "hbm_bank_groups")
 _active: ContextVar[Mapping[str, str]] = ContextVar("accuracy_options", default={})
