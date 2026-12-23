@@ -114,10 +114,8 @@ def test_card_power_is_token_rate_times_token_energy(chip):
     assert card.feasible and card.power_w > 0
     assert card.tokens_per_s * card.energy_j_per_token == pytest.approx(card.power_w, rel=1e-12)
     results = card.result.get("results")
-    if results:         # a preset: both are the installed system's, and the active chip's own power is in the result
-        idle = (results["thermal_detail"].get("installed_idle") or {}).get("power_w", 0.0)
-        assert card.power_w == pytest.approx(results["power_w"] * results["chips"] + idle)
-        assert card.power_w > results["power_w"]
+    if results:         # a preset: both are of the chips that run the step; the installed chips that idle are said beside them, not counted in
+        assert card.power_w == pytest.approx(results["power_w"] * results["chips"])
 
 
 # ---- 5: spec validation -------------------------------------------------------------------------------------------

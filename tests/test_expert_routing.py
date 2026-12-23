@@ -1312,6 +1312,7 @@ def test_joint_provenance_describes_outcome_weighted_work(review_exchange, tmp_p
 
 
 @pytest.mark.usefixtures("characterized_test_fabric")
+@pytest.mark.usefixtures("int8_formats")               # rows of 128 one-byte activations and a 16-byte header
 def test_bandwidth_only_exchange_excludes_propagation(review_exchange, tmp_path, capsys):
     review_exchange["options"]["include_latency"] = True
     timed, _ = design_cli(review_exchange, tmp_path, capsys)
