@@ -116,12 +116,14 @@ def compare(idea: Idea, model: str, chip: Any, *, phase: str = "decode", batch: 
     """The same step with and without the idea. ``point`` goes to ``vlsr.roofline.roofline_report`` (build, options, precision, optimizer)."""
     import yaml
     from vlsr import api, bundled, cli_input, export
+    from vlsr.evaluate import without_assertion_replays
     model = cli_input.check_model(bundled.model(str(model)))
     chip = bundled.chip(chip) if isinstance(chip, str) else chip
 
     def run(c: Any) -> Side:
         steps: List[Workload] = []
-        with applied(lambda step: steps.append(step) or step):
+        # How the step moves with each asserted input is not compared, and takes most of the time.
+        with applied(lambda step: steps.append(step) or step), without_assertion_replays():
             report, result = export.capture(model, c, phase=phase, batch=batch, context=context, **point)
         return Side(report, result, steps[-1] if steps else None)
 

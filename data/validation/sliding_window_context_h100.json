@@ -1,0 +1,3247 @@
+{
+"source": "learningmachine.ai/blog/cross-node-context-parallelism, 22 December 2026, values in the accessible descriptions of Figures 9, 11 and 13",
+"what": "figures 9 and 13: attention TFLOP/s a GPU of one call, forward and backward together, 8k tokens a GPU, 8 key-value heads of 128, H100, one 400 Gb/s card a GPU; figure 11: peak memory above the inputs of a call",
+"note": "figure 9, hybrid, 2k, 16 heads: marked as unstable timing in the source",
+"rows": [
+{
+"figure": 9,
+"gpus": 32,
+"heads": 16,
+"window": 2048,
+"program": "Method 1",
+"value": 278.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 9,
+"gpus": 32,
+"heads": 16,
+"window": 4096,
+"program": "Method 1",
+"value": 336.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 9,
+"gpus": 32,
+"heads": 16,
+"window": 8192,
+"program": "Method 1",
+"value": 371.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 9,
+"gpus": 32,
+"heads": 16,
+"window": 16384,
+"program": "Method 1",
+"value": 390.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 9,
+"gpus": 32,
+"heads": 16,
+"window": 32768,
+"program": "Method 1",
+"value": 387.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 9,
+"gpus": 32,
+"heads": 16,
+"window": 65536,
+"program": "Method 1",
+"value": 359.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 9,
+"gpus": 32,
+"heads": 16,
+"window": 2048,
+"program": "Hybrid",
+"value": 230.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 9,
+"gpus": 32,
+"heads": 16,
+"window": 4096,
+"program": "Hybrid",
+"value": 369.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 9,
+"gpus": 32,
+"heads": 16,
+"window": 8192,
+"program": "Hybrid",
+"value": 412.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 9,
+"gpus": 32,
+"heads": 16,
+"window": 16384,
+"program": "Hybrid",
+"value": 387.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 9,
+"gpus": 32,
+"heads": 16,
+"window": 32768,
+"program": "Hybrid",
+"value": 419.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 9,
+"gpus": 32,
+"heads": 16,
+"window": 65536,
+"program": "Hybrid",
+"value": 421.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 9,
+"gpus": 32,
+"heads": 32,
+"window": 2048,
+"program": "Method 1",
+"value": 358.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 9,
+"gpus": 32,
+"heads": 32,
+"window": 4096,
+"program": "Method 1",
+"value": 414.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 9,
+"gpus": 32,
+"heads": 32,
+"window": 8192,
+"program": "Method 1",
+"value": 445.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 9,
+"gpus": 32,
+"heads": 32,
+"window": 16384,
+"program": "Method 1",
+"value": 460.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 9,
+"gpus": 32,
+"heads": 32,
+"window": 32768,
+"program": "Method 1",
+"value": 452.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 9,
+"gpus": 32,
+"heads": 32,
+"window": 65536,
+"program": "Method 1",
+"value": 421.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 9,
+"gpus": 32,
+"heads": 32,
+"window": 2048,
+"program": "Hybrid",
+"value": 371.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 9,
+"gpus": 32,
+"heads": 32,
+"window": 4096,
+"program": "Hybrid",
+"value": 433.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 9,
+"gpus": 32,
+"heads": 32,
+"window": 8192,
+"program": "Hybrid",
+"value": 463.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 9,
+"gpus": 32,
+"heads": 32,
+"window": 16384,
+"program": "Hybrid",
+"value": 452.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 9,
+"gpus": 32,
+"heads": 32,
+"window": 32768,
+"program": "Hybrid",
+"value": 473.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 9,
+"gpus": 32,
+"heads": 32,
+"window": 65536,
+"program": "Hybrid",
+"value": 455.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 9,
+"gpus": 32,
+"heads": 64,
+"window": 2048,
+"program": "Method 1",
+"value": 410.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 9,
+"gpus": 32,
+"heads": 64,
+"window": 4096,
+"program": "Method 1",
+"value": 464.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 9,
+"gpus": 32,
+"heads": 64,
+"window": 8192,
+"program": "Method 1",
+"value": 493.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 9,
+"gpus": 32,
+"heads": 64,
+"window": 16384,
+"program": "Method 1",
+"value": 503.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 9,
+"gpus": 32,
+"heads": 64,
+"window": 32768,
+"program": "Method 1",
+"value": 495.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 9,
+"gpus": 32,
+"heads": 64,
+"window": 65536,
+"program": "Method 1",
+"value": 465.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 9,
+"gpus": 32,
+"heads": 64,
+"window": 2048,
+"program": "Hybrid",
+"value": 414.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 9,
+"gpus": 32,
+"heads": 64,
+"window": 4096,
+"program": "Hybrid",
+"value": 472.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 9,
+"gpus": 32,
+"heads": 64,
+"window": 8192,
+"program": "Hybrid",
+"value": 503.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 9,
+"gpus": 32,
+"heads": 64,
+"window": 16384,
+"program": "Hybrid",
+"value": 497.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 9,
+"gpus": 32,
+"heads": 64,
+"window": 32768,
+"program": "Hybrid",
+"value": 507.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 9,
+"gpus": 32,
+"heads": 64,
+"window": 65536,
+"program": "Hybrid",
+"value": 482.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 11,
+"gpus": 32,
+"heads": 16,
+"window": 8192,
+"program": "LM-engine (ring attention)",
+"value": 0.59,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 32,
+"heads": 16,
+"window": 16384,
+"program": "LM-engine (ring attention)",
+"value": 0.66,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 32,
+"heads": 16,
+"window": 32768,
+"program": "LM-engine (ring attention)",
+"value": 0.66,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 32,
+"heads": 16,
+"window": 8192,
+"program": "TorchTitan (all-gather)",
+"value": 1.31,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 32,
+"heads": 16,
+"window": 16384,
+"program": "TorchTitan (all-gather)",
+"value": 1.41,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 32,
+"heads": 16,
+"window": 32768,
+"program": "TorchTitan (all-gather)",
+"value": 1.6,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 32,
+"heads": 16,
+"window": 8192,
+"program": "Transformer Engine (all-gather)",
+"value": 2.69,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 32,
+"heads": 16,
+"window": 16384,
+"program": "Transformer Engine (all-gather)",
+"value": 2.75,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 32,
+"heads": 16,
+"window": 32768,
+"program": "Transformer Engine (all-gather)",
+"value": 2.88,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 32,
+"heads": 16,
+"window": 8192,
+"program": "MagiAttention",
+"value": 0.41,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 32,
+"heads": 16,
+"window": 16384,
+"program": "MagiAttention",
+"value": 0.53,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 32,
+"heads": 16,
+"window": 32768,
+"program": "MagiAttention",
+"value": 0.97,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 32,
+"heads": 16,
+"window": 8192,
+"program": "Ours",
+"value": 0.41,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 32,
+"heads": 16,
+"window": 16384,
+"program": "Ours",
+"value": 0.62,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 32,
+"heads": 16,
+"window": 32768,
+"program": "Ours",
+"value": 0.94,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 32,
+"heads": 32,
+"window": 8192,
+"program": "LM-engine (ring attention)",
+"value": 0.82,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 32,
+"heads": 32,
+"window": 16384,
+"program": "LM-engine (ring attention)",
+"value": 0.94,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 32,
+"heads": 32,
+"window": 32768,
+"program": "LM-engine (ring attention)",
+"value": 0.94,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 32,
+"heads": 32,
+"window": 8192,
+"program": "TorchTitan (all-gather)",
+"value": 1.44,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 32,
+"heads": 32,
+"window": 16384,
+"program": "TorchTitan (all-gather)",
+"value": 1.54,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 32,
+"heads": 32,
+"window": 32768,
+"program": "TorchTitan (all-gather)",
+"value": 1.73,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 32,
+"heads": 32,
+"window": 8192,
+"program": "Transformer Engine (all-gather)",
+"value": 2.78,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 32,
+"heads": 32,
+"window": 16384,
+"program": "Transformer Engine (all-gather)",
+"value": 2.85,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 32,
+"heads": 32,
+"window": 32768,
+"program": "Transformer Engine (all-gather)",
+"value": 2.97,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 32,
+"heads": 32,
+"window": 8192,
+"program": "DeepSpeed (Ulysses)",
+"value": 0.69,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 32,
+"heads": 32,
+"window": 16384,
+"program": "DeepSpeed (Ulysses)",
+"value": 0.69,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 32,
+"heads": 32,
+"window": 32768,
+"program": "DeepSpeed (Ulysses)",
+"value": 0.69,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 32,
+"heads": 32,
+"window": 8192,
+"program": "MagiAttention",
+"value": 0.53,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 32,
+"heads": 32,
+"window": 16384,
+"program": "MagiAttention",
+"value": 0.66,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 32,
+"heads": 32,
+"window": 32768,
+"program": "MagiAttention",
+"value": 1.13,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 32,
+"heads": 32,
+"window": 8192,
+"program": "TorchTitan (Ulysses)",
+"value": 0.69,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 32,
+"heads": 32,
+"window": 16384,
+"program": "TorchTitan (Ulysses)",
+"value": 0.69,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 32,
+"heads": 32,
+"window": 32768,
+"program": "TorchTitan (Ulysses)",
+"value": 0.69,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 32,
+"heads": 32,
+"window": 8192,
+"program": "Transformer Engine (Ulysses)",
+"value": 1.13,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 32,
+"heads": 32,
+"window": 16384,
+"program": "Transformer Engine (Ulysses)",
+"value": 1.13,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 32,
+"heads": 32,
+"window": 32768,
+"program": "Transformer Engine (Ulysses)",
+"value": 1.13,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 32,
+"heads": 32,
+"window": 8192,
+"program": "Ours",
+"value": 0.54,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 32,
+"heads": 32,
+"window": 16384,
+"program": "Ours",
+"value": 0.69,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 32,
+"heads": 32,
+"window": 32768,
+"program": "Ours",
+"value": 1.0,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 32,
+"heads": 64,
+"window": 8192,
+"program": "LM-engine (ring attention)",
+"value": 1.38,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 32,
+"heads": 64,
+"window": 16384,
+"program": "LM-engine (ring attention)",
+"value": 1.51,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 32,
+"heads": 64,
+"window": 32768,
+"program": "LM-engine (ring attention)",
+"value": 1.51,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 32,
+"heads": 64,
+"window": 8192,
+"program": "TorchTitan (all-gather)",
+"value": 1.7,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 32,
+"heads": 64,
+"window": 16384,
+"program": "TorchTitan (all-gather)",
+"value": 1.79,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 32,
+"heads": 64,
+"window": 32768,
+"program": "TorchTitan (all-gather)",
+"value": 1.98,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 32,
+"heads": 64,
+"window": 8192,
+"program": "Transformer Engine (all-gather)",
+"value": 2.97,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 32,
+"heads": 64,
+"window": 16384,
+"program": "Transformer Engine (all-gather)",
+"value": 3.03,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 32,
+"heads": 64,
+"window": 32768,
+"program": "Transformer Engine (all-gather)",
+"value": 3.16,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 32,
+"heads": 64,
+"window": 8192,
+"program": "DeepSpeed (Ulysses)",
+"value": 1.38,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 32,
+"heads": 64,
+"window": 16384,
+"program": "DeepSpeed (Ulysses)",
+"value": 1.38,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 32,
+"heads": 64,
+"window": 32768,
+"program": "DeepSpeed (Ulysses)",
+"value": 1.38,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 32,
+"heads": 64,
+"window": 8192,
+"program": "MagiAttention",
+"value": 0.85,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 32,
+"heads": 64,
+"window": 16384,
+"program": "MagiAttention",
+"value": 0.97,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 32,
+"heads": 64,
+"window": 32768,
+"program": "MagiAttention",
+"value": 1.32,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 32,
+"heads": 64,
+"window": 8192,
+"program": "TorchTitan (Ulysses)",
+"value": 1.38,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 32,
+"heads": 64,
+"window": 16384,
+"program": "TorchTitan (Ulysses)",
+"value": 1.38,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 32,
+"heads": 64,
+"window": 32768,
+"program": "TorchTitan (Ulysses)",
+"value": 1.38,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 32,
+"heads": 64,
+"window": 8192,
+"program": "Transformer Engine (Ulysses)",
+"value": 1.63,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 32,
+"heads": 64,
+"window": 16384,
+"program": "Transformer Engine (Ulysses)",
+"value": 1.63,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 32,
+"heads": 64,
+"window": 32768,
+"program": "Transformer Engine (Ulysses)",
+"value": 1.63,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 32,
+"heads": 64,
+"window": 8192,
+"program": "Ours",
+"value": 0.79,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 32,
+"heads": 64,
+"window": 16384,
+"program": "Ours",
+"value": 0.94,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 32,
+"heads": 64,
+"window": 32768,
+"program": "Ours",
+"value": 1.26,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 64,
+"heads": 16,
+"window": 8192,
+"program": "LM-engine (ring attention)",
+"value": 0.59,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 64,
+"heads": 16,
+"window": 16384,
+"program": "LM-engine (ring attention)",
+"value": 0.66,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 64,
+"heads": 16,
+"window": 32768,
+"program": "LM-engine (ring attention)",
+"value": 0.66,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 64,
+"heads": 16,
+"window": 8192,
+"program": "TorchTitan (all-gather)",
+"value": 2.31,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 64,
+"heads": 16,
+"window": 16384,
+"program": "TorchTitan (all-gather)",
+"value": 2.41,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 64,
+"heads": 16,
+"window": 32768,
+"program": "TorchTitan (all-gather)",
+"value": 2.6,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 64,
+"heads": 16,
+"window": 8192,
+"program": "Transformer Engine (all-gather)",
+"value": 5.19,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 64,
+"heads": 16,
+"window": 16384,
+"program": "Transformer Engine (all-gather)",
+"value": 5.25,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 64,
+"heads": 16,
+"window": 32768,
+"program": "Transformer Engine (all-gather)",
+"value": 5.38,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 64,
+"heads": 16,
+"window": 8192,
+"program": "MagiAttention",
+"value": 0.41,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 64,
+"heads": 16,
+"window": 16384,
+"program": "MagiAttention",
+"value": 0.53,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 64,
+"heads": 16,
+"window": 32768,
+"program": "MagiAttention",
+"value": 0.81,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 64,
+"heads": 16,
+"window": 8192,
+"program": "Ours",
+"value": 0.41,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 64,
+"heads": 16,
+"window": 16384,
+"program": "Ours",
+"value": 0.62,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 64,
+"heads": 16,
+"window": 32768,
+"program": "Ours",
+"value": 0.94,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 64,
+"heads": 32,
+"window": 8192,
+"program": "LM-engine (ring attention)",
+"value": 0.82,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 64,
+"heads": 32,
+"window": 16384,
+"program": "LM-engine (ring attention)",
+"value": 0.94,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 64,
+"heads": 32,
+"window": 32768,
+"program": "LM-engine (ring attention)",
+"value": 0.94,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 64,
+"heads": 32,
+"window": 8192,
+"program": "TorchTitan (all-gather)",
+"value": 2.44,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 64,
+"heads": 32,
+"window": 16384,
+"program": "TorchTitan (all-gather)",
+"value": 2.54,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 64,
+"heads": 32,
+"window": 32768,
+"program": "TorchTitan (all-gather)",
+"value": 2.73,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 64,
+"heads": 32,
+"window": 8192,
+"program": "Transformer Engine (all-gather)",
+"value": 5.28,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 64,
+"heads": 32,
+"window": 16384,
+"program": "Transformer Engine (all-gather)",
+"value": 5.34,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 64,
+"heads": 32,
+"window": 32768,
+"program": "Transformer Engine (all-gather)",
+"value": 5.47,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 64,
+"heads": 32,
+"window": 8192,
+"program": "MagiAttention",
+"value": 0.53,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 64,
+"heads": 32,
+"window": 16384,
+"program": "MagiAttention",
+"value": 0.66,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 64,
+"heads": 32,
+"window": 32768,
+"program": "MagiAttention",
+"value": 0.91,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 64,
+"heads": 32,
+"window": 8192,
+"program": "Ours",
+"value": 0.54,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 64,
+"heads": 32,
+"window": 16384,
+"program": "Ours",
+"value": 0.69,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 64,
+"heads": 32,
+"window": 32768,
+"program": "Ours",
+"value": 1.0,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 64,
+"heads": 64,
+"window": 8192,
+"program": "LM-engine (ring attention)",
+"value": 1.38,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 64,
+"heads": 64,
+"window": 16384,
+"program": "LM-engine (ring attention)",
+"value": 1.51,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 64,
+"heads": 64,
+"window": 32768,
+"program": "LM-engine (ring attention)",
+"value": 1.51,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 64,
+"heads": 64,
+"window": 8192,
+"program": "TorchTitan (all-gather)",
+"value": 2.7,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 64,
+"heads": 64,
+"window": 16384,
+"program": "TorchTitan (all-gather)",
+"value": 2.79,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 64,
+"heads": 64,
+"window": 32768,
+"program": "TorchTitan (all-gather)",
+"value": 2.98,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 64,
+"heads": 64,
+"window": 8192,
+"program": "Transformer Engine (all-gather)",
+"value": 5.47,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 64,
+"heads": 64,
+"window": 16384,
+"program": "Transformer Engine (all-gather)",
+"value": 5.53,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 64,
+"heads": 64,
+"window": 32768,
+"program": "Transformer Engine (all-gather)",
+"value": 5.66,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 64,
+"heads": 64,
+"window": 8192,
+"program": "DeepSpeed (Ulysses)",
+"value": 1.38,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 64,
+"heads": 64,
+"window": 16384,
+"program": "DeepSpeed (Ulysses)",
+"value": 1.38,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 64,
+"heads": 64,
+"window": 32768,
+"program": "DeepSpeed (Ulysses)",
+"value": 1.38,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 64,
+"heads": 64,
+"window": 8192,
+"program": "MagiAttention",
+"value": 0.85,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 64,
+"heads": 64,
+"window": 16384,
+"program": "MagiAttention",
+"value": 0.97,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 64,
+"heads": 64,
+"window": 32768,
+"program": "MagiAttention",
+"value": 1.32,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 64,
+"heads": 64,
+"window": 8192,
+"program": "TorchTitan (Ulysses)",
+"value": 1.38,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 64,
+"heads": 64,
+"window": 16384,
+"program": "TorchTitan (Ulysses)",
+"value": 1.38,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 64,
+"heads": 64,
+"window": 32768,
+"program": "TorchTitan (Ulysses)",
+"value": 1.38,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 64,
+"heads": 64,
+"window": 8192,
+"program": "Transformer Engine (Ulysses)",
+"value": 2.25,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 64,
+"heads": 64,
+"window": 16384,
+"program": "Transformer Engine (Ulysses)",
+"value": 2.25,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 64,
+"heads": 64,
+"window": 32768,
+"program": "Transformer Engine (Ulysses)",
+"value": 2.25,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 64,
+"heads": 64,
+"window": 8192,
+"program": "Ours",
+"value": 0.79,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 64,
+"heads": 64,
+"window": 16384,
+"program": "Ours",
+"value": 0.94,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 64,
+"heads": 64,
+"window": 32768,
+"program": "Ours",
+"value": 1.26,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 128,
+"heads": 16,
+"window": 8192,
+"program": "LM-engine (ring attention)",
+"value": 0.59,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 128,
+"heads": 16,
+"window": 16384,
+"program": "LM-engine (ring attention)",
+"value": 0.66,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 128,
+"heads": 16,
+"window": 32768,
+"program": "LM-engine (ring attention)",
+"value": 0.66,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 128,
+"heads": 16,
+"window": 8192,
+"program": "TorchTitan (all-gather)",
+"value": 4.32,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 128,
+"heads": 16,
+"window": 16384,
+"program": "TorchTitan (all-gather)",
+"value": 4.41,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 128,
+"heads": 16,
+"window": 32768,
+"program": "TorchTitan (all-gather)",
+"value": 4.6,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 128,
+"heads": 16,
+"window": 8192,
+"program": "Transformer Engine (all-gather)",
+"value": 10.19,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 128,
+"heads": 16,
+"window": 16384,
+"program": "Transformer Engine (all-gather)",
+"value": 10.25,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 128,
+"heads": 16,
+"window": 32768,
+"program": "Transformer Engine (all-gather)",
+"value": 10.38,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 128,
+"heads": 16,
+"window": 8192,
+"program": "MagiAttention",
+"value": 0.41,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 128,
+"heads": 16,
+"window": 16384,
+"program": "MagiAttention",
+"value": 0.53,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 128,
+"heads": 16,
+"window": 32768,
+"program": "MagiAttention",
+"value": 0.97,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 128,
+"heads": 16,
+"window": 8192,
+"program": "Ours",
+"value": 0.41,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 128,
+"heads": 16,
+"window": 16384,
+"program": "Ours",
+"value": 0.62,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 128,
+"heads": 16,
+"window": 32768,
+"program": "Ours",
+"value": 0.94,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 128,
+"heads": 32,
+"window": 8192,
+"program": "LM-engine (ring attention)",
+"value": 0.82,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 128,
+"heads": 32,
+"window": 16384,
+"program": "LM-engine (ring attention)",
+"value": 0.94,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 128,
+"heads": 32,
+"window": 32768,
+"program": "LM-engine (ring attention)",
+"value": 0.94,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 128,
+"heads": 32,
+"window": 8192,
+"program": "TorchTitan (all-gather)",
+"value": 4.44,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 128,
+"heads": 32,
+"window": 16384,
+"program": "TorchTitan (all-gather)",
+"value": 4.54,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 128,
+"heads": 32,
+"window": 32768,
+"program": "TorchTitan (all-gather)",
+"value": 4.72,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 128,
+"heads": 32,
+"window": 8192,
+"program": "Transformer Engine (all-gather)",
+"value": 10.28,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 128,
+"heads": 32,
+"window": 16384,
+"program": "Transformer Engine (all-gather)",
+"value": 10.35,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 128,
+"heads": 32,
+"window": 32768,
+"program": "Transformer Engine (all-gather)",
+"value": 10.47,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 128,
+"heads": 32,
+"window": 8192,
+"program": "MagiAttention",
+"value": 0.6,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 128,
+"heads": 32,
+"window": 16384,
+"program": "MagiAttention",
+"value": 0.66,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 128,
+"heads": 32,
+"window": 32768,
+"program": "MagiAttention",
+"value": 1.06,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 128,
+"heads": 32,
+"window": 8192,
+"program": "Ours",
+"value": 0.54,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 128,
+"heads": 32,
+"window": 16384,
+"program": "Ours",
+"value": 0.69,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 128,
+"heads": 32,
+"window": 32768,
+"program": "Ours",
+"value": 1.0,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 128,
+"heads": 64,
+"window": 8192,
+"program": "LM-engine (ring attention)",
+"value": 1.38,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 128,
+"heads": 64,
+"window": 16384,
+"program": "LM-engine (ring attention)",
+"value": 1.51,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 128,
+"heads": 64,
+"window": 32768,
+"program": "LM-engine (ring attention)",
+"value": 1.51,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 128,
+"heads": 64,
+"window": 8192,
+"program": "TorchTitan (all-gather)",
+"value": 4.7,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 128,
+"heads": 64,
+"window": 16384,
+"program": "TorchTitan (all-gather)",
+"value": 4.8,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 128,
+"heads": 64,
+"window": 32768,
+"program": "TorchTitan (all-gather)",
+"value": 4.98,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 128,
+"heads": 64,
+"window": 8192,
+"program": "Transformer Engine (all-gather)",
+"value": 10.47,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 128,
+"heads": 64,
+"window": 16384,
+"program": "Transformer Engine (all-gather)",
+"value": 10.53,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 128,
+"heads": 64,
+"window": 32768,
+"program": "Transformer Engine (all-gather)",
+"value": 10.66,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 128,
+"heads": 64,
+"window": 8192,
+"program": "MagiAttention",
+"value": 0.85,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 128,
+"heads": 64,
+"window": 16384,
+"program": "MagiAttention",
+"value": 0.91,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 128,
+"heads": 64,
+"window": 32768,
+"program": "MagiAttention",
+"value": 1.32,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 128,
+"heads": 64,
+"window": 8192,
+"program": "Ours",
+"value": 0.79,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 128,
+"heads": 64,
+"window": 16384,
+"program": "Ours",
+"value": 0.94,
+"unit": "GiB"
+},
+{
+"figure": 11,
+"gpus": 128,
+"heads": 64,
+"window": 32768,
+"program": "Ours",
+"value": 1.26,
+"unit": "GiB"
+},
+{
+"figure": 13,
+"gpus": 32,
+"heads": 16,
+"window": 8192,
+"program": "LM-engine (ring attention)",
+"value": 284.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 32,
+"heads": 16,
+"window": 16384,
+"program": "LM-engine (ring attention)",
+"value": 321.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 32,
+"heads": 16,
+"window": 32768,
+"program": "LM-engine (ring attention)",
+"value": 321.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 32,
+"heads": 16,
+"window": 8192,
+"program": "TorchTitan (all-gather)",
+"value": 201.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 32,
+"heads": 16,
+"window": 16384,
+"program": "TorchTitan (all-gather)",
+"value": 303.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 32,
+"heads": 16,
+"window": 32768,
+"program": "TorchTitan (all-gather)",
+"value": 376.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 32,
+"heads": 16,
+"window": 8192,
+"program": "Transformer Engine (all-gather)",
+"value": 134.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 32,
+"heads": 16,
+"window": 16384,
+"program": "Transformer Engine (all-gather)",
+"value": 214.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 32,
+"heads": 16,
+"window": 32768,
+"program": "Transformer Engine (all-gather)",
+"value": 298.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 32,
+"heads": 16,
+"window": 8192,
+"program": "MagiAttention",
+"value": 398.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 32,
+"heads": 16,
+"window": 16384,
+"program": "MagiAttention",
+"value": 405.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 32,
+"heads": 16,
+"window": 32768,
+"program": "MagiAttention",
+"value": 391.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 32,
+"heads": 16,
+"window": 8192,
+"program": "Ours",
+"value": 404.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 32,
+"heads": 16,
+"window": 16384,
+"program": "Ours",
+"value": 383.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 32,
+"heads": 16,
+"window": 32768,
+"program": "Ours",
+"value": 414.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 64,
+"heads": 16,
+"window": 8192,
+"program": "LM-engine (ring attention)",
+"value": 292.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 64,
+"heads": 16,
+"window": 16384,
+"program": "LM-engine (ring attention)",
+"value": 307.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 64,
+"heads": 16,
+"window": 32768,
+"program": "LM-engine (ring attention)",
+"value": 310.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 64,
+"heads": 16,
+"window": 8192,
+"program": "TorchTitan (all-gather)",
+"value": 125.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 64,
+"heads": 16,
+"window": 16384,
+"program": "TorchTitan (all-gather)",
+"value": 207.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 64,
+"heads": 16,
+"window": 32768,
+"program": "TorchTitan (all-gather)",
+"value": 308.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 64,
+"heads": 16,
+"window": 8192,
+"program": "Transformer Engine (all-gather)",
+"value": 78.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 64,
+"heads": 16,
+"window": 16384,
+"program": "Transformer Engine (all-gather)",
+"value": 133.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 64,
+"heads": 16,
+"window": 32768,
+"program": "Transformer Engine (all-gather)",
+"value": 212.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 64,
+"heads": 16,
+"window": 8192,
+"program": "MagiAttention",
+"value": 398.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 64,
+"heads": 16,
+"window": 16384,
+"program": "MagiAttention",
+"value": 411.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 64,
+"heads": 16,
+"window": 32768,
+"program": "MagiAttention",
+"value": 400.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 64,
+"heads": 16,
+"window": 8192,
+"program": "Ours",
+"value": 414.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 64,
+"heads": 16,
+"window": 16384,
+"program": "Ours",
+"value": 388.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 64,
+"heads": 16,
+"window": 32768,
+"program": "Ours",
+"value": 428.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 128,
+"heads": 16,
+"window": 8192,
+"program": "LM-engine (ring attention)",
+"value": 291.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 128,
+"heads": 16,
+"window": 16384,
+"program": "LM-engine (ring attention)",
+"value": 306.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 128,
+"heads": 16,
+"window": 32768,
+"program": "LM-engine (ring attention)",
+"value": 316.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 128,
+"heads": 16,
+"window": 8192,
+"program": "TorchTitan (all-gather)",
+"value": 69.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 128,
+"heads": 16,
+"window": 16384,
+"program": "TorchTitan (all-gather)",
+"value": 126.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 128,
+"heads": 16,
+"window": 32768,
+"program": "TorchTitan (all-gather)",
+"value": 208.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 128,
+"heads": 16,
+"window": 8192,
+"program": "Transformer Engine (all-gather)",
+"value": 41.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 128,
+"heads": 16,
+"window": 16384,
+"program": "Transformer Engine (all-gather)",
+"value": 74.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 128,
+"heads": 16,
+"window": 32768,
+"program": "Transformer Engine (all-gather)",
+"value": 130.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 128,
+"heads": 16,
+"window": 8192,
+"program": "MagiAttention",
+"value": 378.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 128,
+"heads": 16,
+"window": 16384,
+"program": "MagiAttention",
+"value": 398.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 128,
+"heads": 16,
+"window": 32768,
+"program": "MagiAttention",
+"value": 400.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 128,
+"heads": 16,
+"window": 8192,
+"program": "Ours",
+"value": 413.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 128,
+"heads": 16,
+"window": 16384,
+"program": "Ours",
+"value": 390.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 128,
+"heads": 16,
+"window": 32768,
+"program": "Ours",
+"value": 433.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 32,
+"heads": 32,
+"window": 8192,
+"program": "LM-engine (ring attention)",
+"value": 358.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 32,
+"heads": 32,
+"window": 16384,
+"program": "LM-engine (ring attention)",
+"value": 382.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 32,
+"heads": 32,
+"window": 32768,
+"program": "LM-engine (ring attention)",
+"value": 380.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 32,
+"heads": 32,
+"window": 8192,
+"program": "TorchTitan (all-gather)",
+"value": 303.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 32,
+"heads": 32,
+"window": 16384,
+"program": "TorchTitan (all-gather)",
+"value": 388.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 32,
+"heads": 32,
+"window": 32768,
+"program": "TorchTitan (all-gather)",
+"value": 444.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 32,
+"heads": 32,
+"window": 8192,
+"program": "TorchTitan (Ulysses)",
+"value": 221.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 32,
+"heads": 32,
+"window": 16384,
+"program": "TorchTitan (Ulysses)",
+"value": 335.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 32,
+"heads": 32,
+"window": 32768,
+"program": "TorchTitan (Ulysses)",
+"value": 431.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 32,
+"heads": 32,
+"window": 8192,
+"program": "Transformer Engine (all-gather)",
+"value": 215.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 32,
+"heads": 32,
+"window": 16384,
+"program": "Transformer Engine (all-gather)",
+"value": 316.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 32,
+"heads": 32,
+"window": 32768,
+"program": "Transformer Engine (all-gather)",
+"value": 376.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 32,
+"heads": 32,
+"window": 8192,
+"program": "Transformer Engine (Ulysses)",
+"value": 238.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 32,
+"heads": 32,
+"window": 16384,
+"program": "Transformer Engine (Ulysses)",
+"value": 350.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 32,
+"heads": 32,
+"window": 32768,
+"program": "Transformer Engine (Ulysses)",
+"value": 431.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 32,
+"heads": 32,
+"window": 8192,
+"program": "DeepSpeed (Ulysses)",
+"value": 241.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 32,
+"heads": 32,
+"window": 16384,
+"program": "DeepSpeed (Ulysses)",
+"value": 353.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 32,
+"heads": 32,
+"window": 32768,
+"program": "DeepSpeed (Ulysses)",
+"value": 436.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 32,
+"heads": 32,
+"window": 8192,
+"program": "MagiAttention",
+"value": 434.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 32,
+"heads": 32,
+"window": 16384,
+"program": "MagiAttention",
+"value": 452.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 32,
+"heads": 32,
+"window": 32768,
+"program": "MagiAttention",
+"value": 450.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 32,
+"heads": 32,
+"window": 8192,
+"program": "Ours",
+"value": 453.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 32,
+"heads": 32,
+"window": 16384,
+"program": "Ours",
+"value": 448.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 32,
+"heads": 32,
+"window": 32768,
+"program": "Ours",
+"value": 470.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 64,
+"heads": 32,
+"window": 8192,
+"program": "LM-engine (ring attention)",
+"value": 362.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 64,
+"heads": 32,
+"window": 16384,
+"program": "LM-engine (ring attention)",
+"value": 374.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 64,
+"heads": 32,
+"window": 32768,
+"program": "LM-engine (ring attention)",
+"value": 376.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 64,
+"heads": 32,
+"window": 8192,
+"program": "TorchTitan (all-gather)",
+"value": 207.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 64,
+"heads": 32,
+"window": 16384,
+"program": "TorchTitan (all-gather)",
+"value": 313.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 64,
+"heads": 32,
+"window": 32768,
+"program": "TorchTitan (all-gather)",
+"value": 392.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 64,
+"heads": 32,
+"window": 8192,
+"program": "Transformer Engine (all-gather)",
+"value": 134.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 64,
+"heads": 32,
+"window": 16384,
+"program": "Transformer Engine (all-gather)",
+"value": 218.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 64,
+"heads": 32,
+"window": 32768,
+"program": "Transformer Engine (all-gather)",
+"value": 313.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 64,
+"heads": 32,
+"window": 8192,
+"program": "MagiAttention",
+"value": 435.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 64,
+"heads": 32,
+"window": 16384,
+"program": "MagiAttention",
+"value": 454.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 64,
+"heads": 32,
+"window": 32768,
+"program": "MagiAttention",
+"value": 460.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 64,
+"heads": 32,
+"window": 8192,
+"program": "Ours",
+"value": 464.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 64,
+"heads": 32,
+"window": 16384,
+"program": "Ours",
+"value": 455.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 64,
+"heads": 32,
+"window": 32768,
+"program": "Ours",
+"value": 487.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 128,
+"heads": 32,
+"window": 8192,
+"program": "LM-engine (ring attention)",
+"value": 360.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 128,
+"heads": 32,
+"window": 16384,
+"program": "LM-engine (ring attention)",
+"value": 374.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 128,
+"heads": 32,
+"window": 32768,
+"program": "LM-engine (ring attention)",
+"value": 378.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 128,
+"heads": 32,
+"window": 8192,
+"program": "TorchTitan (all-gather)",
+"value": 125.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 128,
+"heads": 32,
+"window": 16384,
+"program": "TorchTitan (all-gather)",
+"value": 209.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 128,
+"heads": 32,
+"window": 32768,
+"program": "TorchTitan (all-gather)",
+"value": 305.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 128,
+"heads": 32,
+"window": 8192,
+"program": "Transformer Engine (all-gather)",
+"value": 75.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 128,
+"heads": 32,
+"window": 16384,
+"program": "Transformer Engine (all-gather)",
+"value": 133.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 128,
+"heads": 32,
+"window": 32768,
+"program": "Transformer Engine (all-gather)",
+"value": 216.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 128,
+"heads": 32,
+"window": 8192,
+"program": "MagiAttention",
+"value": 427.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 128,
+"heads": 32,
+"window": 16384,
+"program": "MagiAttention",
+"value": 451.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 128,
+"heads": 32,
+"window": 32768,
+"program": "MagiAttention",
+"value": 461.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 128,
+"heads": 32,
+"window": 8192,
+"program": "Ours",
+"value": 462.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 128,
+"heads": 32,
+"window": 16384,
+"program": "Ours",
+"value": 456.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 128,
+"heads": 32,
+"window": 32768,
+"program": "Ours",
+"value": 492.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 32,
+"heads": 64,
+"window": 8192,
+"program": "LM-engine (ring attention)",
+"value": 403.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 32,
+"heads": 64,
+"window": 16384,
+"program": "LM-engine (ring attention)",
+"value": 412.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 32,
+"heads": 64,
+"window": 32768,
+"program": "LM-engine (ring attention)",
+"value": 407.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 32,
+"heads": 64,
+"window": 8192,
+"program": "TorchTitan (all-gather)",
+"value": 389.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 32,
+"heads": 64,
+"window": 16384,
+"program": "TorchTitan (all-gather)",
+"value": 456.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 32,
+"heads": 64,
+"window": 32768,
+"program": "TorchTitan (all-gather)",
+"value": 487.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 32,
+"heads": 64,
+"window": 8192,
+"program": "TorchTitan (Ulysses)",
+"value": 273.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 32,
+"heads": 64,
+"window": 16384,
+"program": "TorchTitan (Ulysses)",
+"value": 381.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 32,
+"heads": 64,
+"window": 32768,
+"program": "TorchTitan (Ulysses)",
+"value": 461.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 32,
+"heads": 64,
+"window": 8192,
+"program": "Transformer Engine (all-gather)",
+"value": 317.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 32,
+"heads": 64,
+"window": 16384,
+"program": "Transformer Engine (all-gather)",
+"value": 392.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 32,
+"heads": 64,
+"window": 32768,
+"program": "Transformer Engine (all-gather)",
+"value": 436.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 32,
+"heads": 64,
+"window": 8192,
+"program": "Transformer Engine (Ulysses)",
+"value": 284.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 32,
+"heads": 64,
+"window": 16384,
+"program": "Transformer Engine (Ulysses)",
+"value": 388.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 32,
+"heads": 64,
+"window": 32768,
+"program": "Transformer Engine (Ulysses)",
+"value": 462.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 32,
+"heads": 64,
+"window": 8192,
+"program": "DeepSpeed (Ulysses)",
+"value": 288.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 32,
+"heads": 64,
+"window": 16384,
+"program": "DeepSpeed (Ulysses)",
+"value": 391.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 32,
+"heads": 64,
+"window": 32768,
+"program": "DeepSpeed (Ulysses)",
+"value": 462.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 32,
+"heads": 64,
+"window": 8192,
+"program": "MagiAttention",
+"value": 460.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 32,
+"heads": 64,
+"window": 16384,
+"program": "MagiAttention",
+"value": 486.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 32,
+"heads": 64,
+"window": 32768,
+"program": "MagiAttention",
+"value": 482.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 32,
+"heads": 64,
+"window": 8192,
+"program": "Ours",
+"value": 499.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 32,
+"heads": 64,
+"window": 16384,
+"program": "Ours",
+"value": 496.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 32,
+"heads": 64,
+"window": 32768,
+"program": "Ours",
+"value": 505.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 64,
+"heads": 64,
+"window": 8192,
+"program": "LM-engine (ring attention)",
+"value": 396.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 64,
+"heads": 64,
+"window": 16384,
+"program": "LM-engine (ring attention)",
+"value": 405.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 64,
+"heads": 64,
+"window": 32768,
+"program": "LM-engine (ring attention)",
+"value": 406.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 64,
+"heads": 64,
+"window": 8192,
+"program": "TorchTitan (all-gather)",
+"value": 312.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 64,
+"heads": 64,
+"window": 16384,
+"program": "TorchTitan (all-gather)",
+"value": 397.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 64,
+"heads": 64,
+"window": 32768,
+"program": "TorchTitan (all-gather)",
+"value": 457.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 64,
+"heads": 64,
+"window": 8192,
+"program": "TorchTitan (Ulysses)",
+"value": 213.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 64,
+"heads": 64,
+"window": 16384,
+"program": "TorchTitan (Ulysses)",
+"value": 324.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 64,
+"heads": 64,
+"window": 32768,
+"program": "TorchTitan (Ulysses)",
+"value": 427.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 64,
+"heads": 64,
+"window": 8192,
+"program": "Transformer Engine (all-gather)",
+"value": 219.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 64,
+"heads": 64,
+"window": 16384,
+"program": "Transformer Engine (all-gather)",
+"value": 321.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 64,
+"heads": 64,
+"window": 32768,
+"program": "Transformer Engine (all-gather)",
+"value": 398.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 64,
+"heads": 64,
+"window": 8192,
+"program": "Transformer Engine (Ulysses)",
+"value": 218.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 64,
+"heads": 64,
+"window": 16384,
+"program": "Transformer Engine (Ulysses)",
+"value": 317.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 64,
+"heads": 64,
+"window": 32768,
+"program": "Transformer Engine (Ulysses)",
+"value": 417.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 64,
+"heads": 64,
+"window": 8192,
+"program": "DeepSpeed (Ulysses)",
+"value": 222.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 64,
+"heads": 64,
+"window": 16384,
+"program": "DeepSpeed (Ulysses)",
+"value": 329.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 64,
+"heads": 64,
+"window": 32768,
+"program": "DeepSpeed (Ulysses)",
+"value": 434.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 64,
+"heads": 64,
+"window": 8192,
+"program": "MagiAttention",
+"value": 459.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 64,
+"heads": 64,
+"window": 16384,
+"program": "MagiAttention",
+"value": 483.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 64,
+"heads": 64,
+"window": 32768,
+"program": "MagiAttention",
+"value": 492.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 64,
+"heads": 64,
+"window": 8192,
+"program": "Ours",
+"value": 505.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 64,
+"heads": 64,
+"window": 16384,
+"program": "Ours",
+"value": 503.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 64,
+"heads": 64,
+"window": 32768,
+"program": "Ours",
+"value": 522.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 128,
+"heads": 64,
+"window": 8192,
+"program": "LM-engine (ring attention)",
+"value": 391.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 128,
+"heads": 64,
+"window": 16384,
+"program": "LM-engine (ring attention)",
+"value": 402.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 128,
+"heads": 64,
+"window": 32768,
+"program": "LM-engine (ring attention)",
+"value": 409.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 128,
+"heads": 64,
+"window": 8192,
+"program": "TorchTitan (all-gather)",
+"value": 207.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 128,
+"heads": 64,
+"window": 16384,
+"program": "TorchTitan (all-gather)",
+"value": 305.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 128,
+"heads": 64,
+"window": 32768,
+"program": "TorchTitan (all-gather)",
+"value": 399.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 128,
+"heads": 64,
+"window": 8192,
+"program": "Transformer Engine (all-gather)",
+"value": 132.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 128,
+"heads": 64,
+"window": 16384,
+"program": "Transformer Engine (all-gather)",
+"value": 218.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 128,
+"heads": 64,
+"window": 32768,
+"program": "Transformer Engine (all-gather)",
+"value": 315.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 128,
+"heads": 64,
+"window": 8192,
+"program": "MagiAttention",
+"value": 459.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 128,
+"heads": 64,
+"window": 16384,
+"program": "MagiAttention",
+"value": 471.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 128,
+"heads": 64,
+"window": 32768,
+"program": "MagiAttention",
+"value": 494.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 128,
+"heads": 64,
+"window": 8192,
+"program": "Ours",
+"value": 502.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 128,
+"heads": 64,
+"window": 16384,
+"program": "Ours",
+"value": 504.0,
+"unit": "TFLOP/s"
+},
+{
+"figure": 13,
+"gpus": 128,
+"heads": 64,
+"window": 32768,
+"program": "Ours",
+"value": 526.0,
+"unit": "TFLOP/s"
+}
+]
+}
