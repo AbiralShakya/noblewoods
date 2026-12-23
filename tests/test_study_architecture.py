@@ -113,6 +113,26 @@ def test_chiplets_scale_as_the_hand_count_and_not_as_the_silicon():
     assert 1.8 < far / near < chiplets.FIG9[-1]
 
 
+def test_sixteen_nanometres_follow_the_cell_and_the_bit():
+    from vlsr import node_scaling
+    f = node_scaling.scaling(16).factors
+    assert f["logic_area"] == pytest.approx(90 * 576 / (190 * 1400))
+    assert f["logic_energy"] == pytest.approx(math.sqrt(90 * 64 / (190 * 140)) * (0.8 / 1.1) ** 2)
+    assert f["sram_area"] == pytest.approx(54 * 270 / (190 * 1400) * 0.070 / 0.027)
+    found = {(r["quantity"], r["what"]): r["error"] for r in chiplets.parts()}
+    assert all(abs(found[key]) < 0.35 for key in found if any(w in key[1] for w in ("weights", "inputs", "global")))       # memories agree with the chip, the router and the multipliers do not
+    assert abs(found["energy, pJ", "sums, a clock"]) < 0.05 and found["energy, pJ", "multiply-add"] > 0.9
+
+
+def test_synchronization_from_one_layer_carries_to_others():
+    rows = {(r["layer"], r["chiplets"]): r for r in chiplets.beside_scaling()}
+    for layer in ("res2a_branch2b", "res3a_branch1"):
+        for count in (4, 8, 32):
+            r = rows[layer, count]
+            assert 0.6 < float(r["synchronized"]) / r["measured"] < 1.6
+        assert float(rows[layer, 32]["free overlap"]) < rows[layer, 32]["measured"] / 10
+
+
 def test_the_split_dies_cost_what_the_yield_formula_says():
     good = lambda area: math.floor(math.pi * 147 ** 2 / area - math.pi * 294 / math.sqrt(2 * area)) * (1 + 0.1 * area / 100 / 2) ** -2
     assert [r for r in chiplets.dollars() if r["defects/cm2"] == 0.1][0]["four small / one large"] == pytest.approx(4 * good(777) / good(213))

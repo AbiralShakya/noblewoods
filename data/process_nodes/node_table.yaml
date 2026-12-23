@@ -15,6 +15,10 @@ sources:
   tsmc_n5: "G. Yeap et al., '5nm CMOS Production Technology Platform featuring full-fledged EUV, and High Mobility Channel FinFETs with densest 0.021um2 SRAM cells for Mobile SoC and High Performance Computing Applications', IEDM 2019. Abstract: 'full node scaling from our successful 7nm node in offering ~1.84x logic density, 15% speed gain or 30% power reduction'. https://ieeexplore.ieee.org/abstract/document/8993577/"
   tsmc_n3_cpp: "Chang et al., 'Critical Process Features Enabling Aggressive Contacted Gate Pitch Scaling for 3nm CMOS Technology and Beyond', IEDM 2022: 'a leading-edge CMOS technology developed at 45nm contacted gate pitch'; 'The demonstrated high-density SRAM cell size of 0.0199 um2 is the smallest reported to date.' https://doi.org/10.1109/iedm45625.2022.10019565"
   tsmc_n3e: "S.-Y. M. Wu et al., 'A 3nm CMOS FinFlex Platform Technology with Enhanced Power Efficiency and Performance for Mobile SoC and HPC', IEDM 2022: 'An aggressive scaling of ~1.6X logic density increase, 18% speed improvement and 34% power reduction are achieved over our previous 5nm CMOS process.' https://doi.org/10.1109/iedm45625.2022.10019498"
+  tsmc_16ff: "S.-Y. Wu et al., 'A 16nm FinFET CMOS technology for mobile SoC and computing applications', IEDM 2013, doi 10.1109/iedm.2013.6724591. Abstract: '0.07um2 high density (HD) SRAM'; 'superior Idsat of 520/525 uA/um at 0.75V'."
+  dolphin_16ff: "Dolphin Technology, TSMC 16FF+ standard cells (https://www.dolphin-ic.com/tsmc_16ff+_cell.html): '9-track, High Performance & Ultra High Density (with or without CPODE, 90nm or 96nm poly pitch)'; also 7.5-track at 90 or 96 nm."
+  pitch_16ff: "D. Kanter, Real World Technologies forum, 2015-07-20, quoting TSMC '16nm': '90-nm Gate Pitch', '64-nm 2D Interconnect Pitch', '0.07um2 HD SRAM'. SECONDARY. A cell's height is its tracks times that pitch (S. Jones, SemiWiki, 2020-05-26)."
+  simba_v: "Zimmer et al., JSSC 2020, a 16 nm chip: Table II 'at 0.80 V', Fig. 9 'at 0.72 V'."
   irds21: "IEEE IRDS More Moore 2021 update (http://irds.ieee.org/images/files/pdf/2021/2021IRDS_MM.pdf), '5nm' column G51M30 (2021): Vdd 0.75 V; gate pitch 51; Mx/M1/M0 pitch 36/34/30 nm; Mx tight-pitch wire 133 ohm/um, 208 aF/um; MP80 13.3 ohm/um, 198 aF/um; k SiCOH 2.70-3.20 (M0-Mx), 2.40-2.55 (>MP40)."
   irds20: "IEEE IRDS More Moore 2020 update, '5nm' G48M36 (2020): Vdd 0.70 V; gate pitch 48; M1 32."
   irds22: "IEEE IRDS More Moore 2022 update (http://irds.ieee.org/images/files/pdf/2022/2022IRDS_MM.pdf), '3nm' G48M24 (2022): Table MM-7 'Gate pitch (nm) 48; Mx pitch (nm) 32; M1 pitch (nm) 32; M0 pitch (nm) 24'; MM-9 'Power Supply Voltage - Vdd (V) 0.70'; MM-10 'SRAM bitcell area (um2) 0.0184'; MM-13 'Mx - tight-pitch interconnect resistance (Ohms/um) 300; capacitance (aF/um) 270', 'MP80 - 80nm pitch interconnect resistance (Ohms/um) 13.3; capacitance (aF/um) 198'."
@@ -38,6 +42,20 @@ nodes:
     global_wire_c_ff_per_mm: {value: 157.2, status: published, source: asap7_port, note: "FasterCap, 45 nm M8 0.4 um wide, one neighbour each side (asap7_port table_45nm_vs_7nm.csv item 2)"}
     dielectric_k: {value: 2.5, status: published, source: freepdk45_metal}
     inverter_leakage_w: {value: 82.5e-9, status: published, source: asap7_port, note: "INV_X1, 45 nm VTL card, 27 C (simulated)"}
+    reticle_mm2: {value: 858, status: published, source: asml_nxe, note: "193i scanners share the 26 x 33 mm field"}
+  16:
+    label: "TSMC 16FF class (IEDM 2013); PREDICTIVE in this simulator"
+    provenance: predictive
+    vdd_v: {value: 0.80, range: [0.75, 0.80], status: published, source: simba_v, note: "0.75 is the drive-current condition of tsmc_16ff"}
+    sram_vdd_v: {value: 0.80, range: [0.75, 0.80], status: published, source: simba_v}
+    cpp_nm: {value: 90, range: [90, 96], status: published, source: dolphin_16ff}
+    cell_height_nm: {value: 576, status: secondary, source: pitch_16ff, note: "9 tracks of 64 nm; the 7.5-track library is 480"}
+    m1_pitch_nm: {value: 64, status: secondary, source: pitch_16ff}
+    sram_bitcell_um2: {value: 0.070, status: published, source: tsmc_16ff}
+    sram_leakage: {value: null, status: not_published}
+    global_wire_c_ff_per_mm: {value: null, status: not_published, rule: "c45 x k16/k45"}
+    dielectric_k: {value: 2.5, status: assumption, note: "not read; the 45 nm value, so a wire keeps its capacitance a mm"}
+    inverter_leakage_w: {value: null, status: not_published, rule: "held at the 7 nm value (labelled assumption)"}
     reticle_mm2: {value: 858, status: published, source: asml_nxe, note: "193i scanners share the 26 x 33 mm field"}
   7:
     label: "ASAP7 r1p7 (predictive PDK)"
