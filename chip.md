@@ -59,9 +59,10 @@ An AI accelerator pairs a large **logic die** (arithmetic arrays and fast on-chi
 
 Every memory technology trades density against speed and energy: smaller bitcells pack more data into less area, but take more time and energy to read. In practice, AI hardware uses:
 
-- **Registers and flip-flops**: clocked storage wired directly into arithmetic cells and compute pipelines; fastest and cheapest per bit to read, but the lowest density (tens of KB to a few MB per chip).
-- **SRAM**: typically 6-transistor (6T) bitcells fabricated on the logic die and organized as hardware-managed caches, software-managed scratchpads, or both; high bandwidth and sub-picojoule-per-bit access, at tens of megabytes per die.
-- **DRAM**: 1-transistor, 1-capacitor (1T1C) cells packaged as 2.5D HBM stacks, 3D-bonded DRAM, discrete GDDR/LPDDR, or host DDR; orders of magnitude denser than SRAM (tens of gigabytes to terabytes) at higher access latency and energy per bit. Even denser nonvolatile media such as NAND and 3D flash extend the same density-versus-speed tradeoff further out for cold storage and offload.
+- **Registers and flip-flops**: clocked storage wired directly into arithmetic cells; single-cycle access at minimal energy, typically kilobytes to a few megabytes per chip.
+- **SRAM**: 6-transistor (6T) bitcells on the logic die, used as caches or software-managed scratchpads; high bandwidth and sub-pJ/bit access, typically tens of megabytes per die.
+- **DRAM**: 1-transistor, 1-capacitor (1T1C) cells—packaged as 2.5D HBM stacks, 3D-bonded DRAM, discrete GDDR/LPDDR, or host DDR—offering tens of gigabytes to terabytes at higher latency and energy per bit.
+- **Flash (NAND / 3D NAND)**: nonvolatile storage on NVMe/SSD tiers; terabytes to petabytes at much lower bandwidth and microsecond-scale latency, used for checkpoints and cold offload.
 
 There is no fixed hierarchy or set number of levels: different accelerators combine these media in whatever arrangement fits their target workload and packaging (for example, SRAM-only and wafer-scale chips omit off-chip DRAM altogether, while large inference servers span from registers out to host DDR or flash). **VLSR-45** uses the following on-package memories:
 
