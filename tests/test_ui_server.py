@@ -1490,3 +1490,13 @@ def test_replaced_reference_chips_still_run_but_are_not_listed(client):
     assert {"chip:nw45_vlsr_realistic", "chip:nw45_vlsr2"} <= listed and not {"chip:nw45_vlsr", "chip:nw45_final"} & listed
     assert "chip:nw45_final" in ui_engine.preset_ids()
     assert client.get("/api/presets").json()["default_compare_chips"] == ["chip:nw45_vlsr_realistic", "chip:nw45_vlsr2", "amd_mi300x"]
+
+
+def test_a_chip_with_two_srams_says_which_one_sets_the_time():
+    """Both rows read "SRAM bandwidth", and the drawing gave the shared SRAM's size and speed for a step the local one binds."""
+    from vlsr import ui_engine
+    sram = {"technology": "sram", "attachment": "on_die"}
+    summary = {"time_by_component": {"memory:local": 0.182, "memory:sram": 0.0523}, "memory": {"local": sram, "sram": sram, "hbm": {"technology": "hbm4"}}}
+    assert [row["label"] for row in ui_engine.binding_chain(summary, {})] == ["Local SRAM bandwidth", "Shared SRAM bandwidth"]
+    assert ui_engine.binding_component("memory:hbm", summary, {})["label"] == "HBM4 pin rate"
+    assert ui_engine.binding_component("memory:sram", {"memory": {"sram": sram}}, {})["label"] == "SRAM bandwidth"

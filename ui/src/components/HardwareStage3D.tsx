@@ -3,7 +3,7 @@ import type { EvaluateResponse, MemoryRow } from "../types";
 import { fmtBw, fmtCap } from "../config";
 import { Button, Segmented, cn } from "./ui/primitives";
 import {
-  PRESET_GEOMETRY, archClassFromName, detectArch, pickCalloutTiers,
+  PRESET_GEOMETRY, archClassFromName, detectArch, isOnDieTier, pickCalloutTiers,
   type ArchClass, type FabricTopo, type FloorplanBlock, type FloorplanDie, type FloorplanGeometry, type SolvedTemps,
 } from "../archClassifier";
 import { bindingRole, isPart, lensTop, type Focus, type StageLens } from "../parts";
@@ -828,7 +828,12 @@ export function buildCallouts(
   // The arrays' own temperature. The package peak is often in the memory stacks, so it is never shown on the arrays.
   const arrayC = temps.byRole.mxu;
   // Placement-aware: an on-die tier (e.g. MI300X LDS) must never be labeled on the HBM stacks.
-  const { offDie, onDie: sramRow } = pickCalloutTiers(result?.memory_table);
+  const { offDie, onDie } = pickCalloutTiers(result?.memory_table);
+  // A chip with more than one SRAM shows the one that sets the time, by its own name and numbers.
+  const top = lens === "bottleneck" ? result?.binding_chain?.[0] : undefined;
+  const boundRow = top && result?.memory_table?.find((r) => isOnDieTier(r) && top.id === `${r.tier}_bandwidth`);
+  const sramRow = boundRow || onDie;
+  const sramName = boundRow && !/^sram /i.test(top!.label) ? top!.label.replace(/ bandwidth$/, "").toUpperCase() : "ON-DIE SRAM";
   const tierNumbers = (row: MemoryRow | undefined) =>
     [row?.capacity_gb ? fmtCap(row.capacity_gb) : "", row?.bandwidth_gb_s ? fmtBw(row.bandwidth_gb_s) : ""].filter(Boolean).join(" · ");
   const memSub = tierNumbers(offDie) || "Off-die memory";
@@ -867,7 +872,7 @@ export function buildCallouts(
     const out: Callout[] = [];
     if (array) out.push(arrays(on(array), 2.2, 18, -62));
     if (stacks[0]) out.push(part("memory", [stacks[0].x, stacks[0].y, 0.74], 4.6, stacks[0].x > 0 ? 100 : -100, -40, offDieMemLabel(offDie) || "HBM STACKS", memSub));
-    if (sram) out.push(part("sram", on(sram), 2.2, sram.x > 0 ? 86 : -86, 42, "ON-DIE SRAM", sramSub));
+    if (sram) out.push(part("sram", on(sram), 2.2, sram.x > 0 ? 86 : -86, 42, sramName, sramSub));
     if (vector) out.push(vectors(on(vector), 2.2, 88, -16));
     if (io) out.push(part("wire", on(io), 2.2, io.x > 0 ? 92 : -92, 52, shortCalloutLabel(io.base_id.replace(/[/_]/g, " ").replace(/ \d+$/, "")), "Die I/O"));
     return out;
@@ -880,7 +885,7 @@ export function buildCallouts(
     const zTop = ioDies > 0 ? 0.27 : 0.16;
     const out: Callout[] = [
       arrays([first.x, first.y - first.d * 0.13, zTop], 2.2, 18, -62),
-      part("sram", [last.x, last.y + last.d * 0.33, zTop], 2.2, 86, 42, "ON-DIE SRAM", sramSub),
+      part("sram", [last.x, last.y + last.d * 0.33, zTop], 2.2, 86, 42, sramName, sramSub),
     ];
     if (stack) {
       out.push(part("memory", [stack.side * 1.92, stack.y, 0.55], 4.1, -100, -40, offDieMemLabel(offDie) || "HBM STACKS", memSub));
@@ -909,7 +914,7 @@ export function buildCallouts(
     if (memLabel) {
       out.push(part("memory", [last.x, last.y, 0.30], 2.3, 88, 42, memLabel, memSub));
     }
-    out.push(part("sram", [sramNode.x, sramNode.y, 0.24], 1.6, -90, 44, "ON-DIE SRAM", sramSub));
+    out.push(part("sram", [sramNode.x, sramNode.y, 0.24], 1.6, -90, 44, sramName, sramSub));
     return out;
   }
   if (arch === "dram3d") {
@@ -917,7 +922,7 @@ export function buildCallouts(
       arrays([-0.62, 0, 0.24], 1.8, -98, 14),
       part("memory", [0, 0, 1.32], 6.25, 92, -52, "3D STACKED DRAM", memSub),
       part("wire", [0.95, 0.65, 0.56], 3.0, 92, 34, "CU-CU TSV ARRAY", "Vertical bus"),
-      part("sram", [0, 0.84, 0.24], 1.8, -90, 50, "ON-DIE SRAM", sramSub),
+      part("sram", [0, 0.84, 0.24], 1.8, -90, 50, sramName, sramSub),
     ];
   }
   if (arch === "pcie_ddr5") {
@@ -932,14 +937,14 @@ export function buildCallouts(
     return [
       arrays([0, -0.18, 0.24], 2.0, 18, -60),
       part("memory", [-1.72, 0, 0.08], 1.2, -96, -38, offDie?.tier?.toUpperCase() || "GDDR6", memSub),
-      part("sram", [0, 0.42, 0.24], 2.0, 86, 40, "ON-DIE SRAM", sramSub),
+      part("sram", [0, 0.42, 0.24], 2.0, 86, 40, sramName, sramSub),
       part("wire", [-0.86, 0, -0.17], 0, -88, 48, "PCB TRACES", "Board bus"),
     ];
   }
   if (arch === "sram_die") {
     return [
       arrays([0, -0.12, 0.18], 1.6, 18, -60),
-      part("sram", [0, 0.62, 0.18], 1.6, 86, 40, "ON-DIE SRAM", sramSub),
+      part("sram", [0, 0.62, 0.18], 1.6, 86, 40, sramName, sramSub),
       vectors([1.08, -0.08, 0.18], 1.6, 86, -16),
       part("wire", [0, 0, 0.12], 1.6, -88, 48, "ON-DIE MESH", "NoC links"),
     ];
@@ -950,7 +955,7 @@ export function buildCallouts(
   return [
     arrays([0, -0.12, 0.26], 2.2, 18, -62),
     part("memory", [-1.74, slot?.y ?? 0, 0.78], 4.6, -100, -40, memLabel, memSub),
-    part("sram", [0, 0.78, 0.26], 2.2, 86, 42, "ON-DIE SRAM", sramSub),
+    part("sram", [0, 0.78, 0.26], 2.2, 86, 42, sramName, sramSub),
     vectors([1.05, -0.12, 0.26], 2.2, 88, -16),
     part("wire", [-1.27, slot?.y ?? 0, -0.08], 1.0, -92, 52, "INTERPOSER RDL", "Package bus"),
   ];

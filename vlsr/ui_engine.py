@@ -402,7 +402,7 @@ CHIP_SPECS: Tuple[Dict[str, Any], ...] = (
     {"spec": "nw45_vlsr_realistic", "name": "nw45_vlsr_realistic (45 nm)", "short": "nw45_vlsr_realistic",
      "summary": "45 nm: eight 64x64 arrays, 8 weight rows loaded a clock, 64 vector banks, 16 MiB of shared SRAM, two HBM4 stacks; one slow corner for logic and SRAM."},
     {"spec": "nw45_vlsr2", "name": "nw45_vlsr2 (45 nm)", "short": "nw45_vlsr2",
-     "summary": "45 nm: five 128x64 arrays, 16 weight rows loaded a clock, 60 vector banks, 2 MiB of shared SRAM, two HBM4 stacks; waits for partial sums and refresh counted."},
+     "summary": "45 nm: five 128x64 arrays, 16 weight rows loaded a clock, 60 vector banks, 2 MiB of shared SRAM, two HBM4 stacks; the same corrections as nw45_vlsr_realistic."},
     {"spec": "nw7_vlsr", "name": "nw7_vlsr (7 nm, predictive)", "short": "nw7_vlsr",
      "summary": "nw45_vlsr on the predictive 7 nm library, two HBM4 stacks; without the corrections of nw45_vlsr_realistic."},
     # Replaced by the first two. Not listed; a saved configuration or a prompt that names one still runs.
@@ -2283,6 +2283,15 @@ def _tier_label(name: str, summary: Mapping[str, Any]) -> Tuple[str, str]:
     return t, tech
 
 
+_SRAM_TIERS = {"local": "Local SRAM", "sram_local": "Local SRAM", "sram": "Shared SRAM"}
+
+
+def _sram_name(name: str, summary: Mapping[str, Any]) -> Optional[str]:
+    """Which SRAM, on a chip with more than one: two rows called "SRAM bandwidth" do not say which one sets the time."""
+    memory = summary.get("memory") or {}
+    same = [tier for tier, row in memory.items() if str((row or {}).get("technology") or tier).lower() == "sram"]
+    return _SRAM_TIERS.get(name, f"SRAM ({name.replace('_', ' ')})") if name in same and len(same) > 1 else None
+
 
 def _humanize_endpoint(raw: str) -> str:
     tok = raw.strip()
@@ -2372,6 +2381,7 @@ def binding_component(component: str, summary: Mapping[str, Any], config: Mappin
     if parts[0] == "memory":
         tier = parts[1] if len(parts) > 1 else "memory"
         pretty, tech = _tier_label(tier, summary)
+        pretty = _sram_name(tier, summary) or pretty
         dram = any(t in tech.lower() for t in ("hbm", "dram", "ddr", "gddr"))
         label = f"{pretty} pin rate" if dram else f"{pretty} bandwidth"
         attachment = ((summary.get("memory") or {}).get(tier) or {}).get("attachment")

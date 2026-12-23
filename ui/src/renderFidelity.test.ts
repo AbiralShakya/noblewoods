@@ -273,6 +273,13 @@ describe("what the drawing lights", () => {
     expect(lit(withChain("SRAM bandwidth"))).toEqual(["ON-DIE SRAM: 16.8 MB · 2 TB/s"]);
   });
 
+  it("names and measures the SRAM that limits the step, on a chip with two", () => {
+    const two = [{ tier: "local", technology: "sram", location: "on_die", capacity_gb: 0.0021, bandwidth_gb_s: 340 }, { tier: "sram", technology: "sram", location: "on_die", capacity_gb: 0.0168, bandwidth_gb_s: 680 }, tiers[1]];
+    const r = { ...b200(), memory_table: two, binding_chain: [{ ...time("Local SRAM bandwidth", 76.7), id: "local_bandwidth" }, { ...time("Shared SRAM bandwidth", 22), id: "sram_bandwidth" }] };
+    expect(lit(r)).toEqual(["LOCAL SRAM: 2.1 MB · 340 GB/s"]);
+    expect(lit({ ...r, binding_chain: [r.binding_chain[1], r.binding_chain[0]] })).toEqual(["SHARED SRAM: 16.8 MB · 680 GB/s"]);
+  });
+
   it("lights nothing for time that no block spends", () => {
     expect(lit(withChain("Kernel launch / host", "Matrix arrays"))).toEqual([]);
     expect([drawsBinding("nvidia_b200", "NVIDIA B200", "Kernel launch / host"), drawsBinding("nvidia_b200", "NVIDIA B200", "HBM3e pin rate")]).toEqual([false, true]);
