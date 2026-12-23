@@ -169,3 +169,27 @@ longer; AdamW's throughput is 1.00 to 1.01 times Muon's.**
 
 **A count that does not agree.** The published split says Muon's FLOPs are 35 / 686 = 5.1% of the model's. Mine are 0.9 to 1.7%. Either Megatron
 counts Muon's work differently, or the step it describes is not the one above. I write this down before seeing the AdamW column.
+
+**VLSR's answer**, committed before the AdamW column was read.
+
+```bash
+python -m vlsr.ideas.library.study_models_optimizer      # 20 s
+```
+
+`examples/systems/nvidia_b300_sxm6_pytorch_train.yaml` with 8 GPUs on its NVLink, BF16 products (VLSR has no MXFP8 training step), all 128 experts on
+the GPU with balanced routing, eight micro-batches of 8 x 4,096 tokens, then `shard_optimizer(step, 8)`:
+
+| per GPU and step | AdamW | Muon |
+|---|---:|---:|
+| forward + backward, 8 micro-batches | 5.085 s | 5.088 s |
+| optimizer, its eighth of the parameters | 0.018 s | 0.073 s |
+| all-gather of the new weights, 61 GB in bf16 | 0.059 s | 0.059 s |
+| step | 5.162 s | 5.220 s |
+
+- **Muon's step is 1.1% longer, 58 ms.** On the published step, which is longer (below), the same 58 ms would be 0.6 to 0.7%. The engine counts 5.71e14
+  Newton-Schulz FLOPs a step, the same as my count with gate and up as separate matrices, and runs them at 1.2 PFLOP/s in bf16 on these shapes
+  (768 x 2,048 for each expert, 256 of them a layer).
+- **What VLSR adds to the hand count** is the achieved rate on these shapes and AdamW's own memory-bound update (18 ms). That moves the answer from my 0.4 to
+  1.0% to 1.1%. The question did not need more.
+- **The step itself is too short.** 5.09 s of forward and backward is 1.19 PFLOP/s of model FLOPs in BF16, against 686 TFLOP/s published for the run in MXFP8.
+  The experts' all-to-all, routing and permutation are not in this step.
