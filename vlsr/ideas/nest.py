@@ -104,6 +104,7 @@ class Network:
     multicast: bool = True
     reduce: str = "chain"                   # chain | two_phase | none (partial sums all travel to the parent)
     latency: float = 0.0                    # clocks before the first word, whatever the distance
+    through: bool = False                   # sums leave at the far end, past the stops that are not used, as in a systolic array
     enter: Optional[str] = None             # the axis along which bytes that differ at every stop come in (default: the shorter one)
     level: Optional[str] = None             # the memory row that carries its bytes times hops
 
@@ -359,29 +360,27 @@ def _clocks(size: int, loops: Sequence[Tuple[int, bool]]) -> int:
 def _line(net: Network, role: str, child: float, along: Mapping[str, int], varies: Mapping[str, bool], output: bool, together: float) -> Tuple[float, float, float]:
     """(clocks a lane is busy, clocks until the last stop has the first word, bytes times hops) to deliver ``child`` bytes to every stop, or collect them. ``together``: the
     different bytes all stops get, less than their sum when stops share some."""
-    stops = math.prod(along.values())
-    if stops <= 1:
-        width = net.lane(role)
-        return child / width, net.latency + (2 * net.ramp if net.kind == "line" else 0.0), 0.0
-    width = net.lane(role)
+    stops, width = math.prod(along.values()), net.lane(role)
     if net.kind == "bus":
         shared = net.multicast if not output else net.reduce != "none"
         sent = together if shared else child * stops
-        return sent / width, net.latency, sent
+        return sent / width, net.latency, sent if stops > 1 else 0.0
     if net.kind != "line":
         raise NestError(f"network {net.name!r}: kind is bus or line, not {net.kind!r}")
-    same = [n for a, n in along.items() if not varies[a] and n > 1]
-    other = [n for a, n in along.items() if varies[a] and n > 1]
-    if not same or (output and net.reduce == "none") or (not output and not net.multicast):
-        # Every stop has its own bytes. They enter along one axis, one lane a stop of the other.
-        short = along[net.enter] if along.get(net.enter, 1) > 1 else min(n for n in along.values() if n > 1)
-        lanes = stops / short
-        return child * short / width, net.latency + net.hop * short + 2 * net.ramp, child * short * (short + 1) / 2 * lanes
-    far = sum(same)
+    axes = {a: along.get(a, 1) for a in net.shape}             # an axis nobody is spread along is still a way in
+    same = [n for a, n in axes.items() if not varies.get(a, False)]
+    if not same or math.prod(same) > 1 and (net.reduce == "none" if output else not net.multicast):
+        # Every stop has its own bytes. They enter along one axis, one lane a stop of the other, the farthest first, so the travel hides behind the queue.
+        short = axes[net.enter] if axes.get(net.enter, 1) > 1 else min((n for n in axes.values() if n > 1), default=1)
+        return child * short / width, net.latency + net.hop + 2 * net.ramp, child * short * (short + 1) / 2 * (stops / short)
+    far = sum(n for n in same if n > 1)
     if not output:
         return child / width, net.latency + net.hop * far + 2 * net.ramp, child * stops
     depth, busy = 0.0, child / width
-    for p in same:
+    for a, n in axes.items():
+        if varies.get(a, False) or n <= 1:
+            continue
+        p = net.shape[a] if net.through else n
         if net.reduce == "two_phase":
             words = child / width
             root = math.sqrt(p)
@@ -498,7 +497,7 @@ def analyse(steps: Sequence[Step], problem: Problem, machine: Machine, *, homes:
     last_out: List[Dict[str, float]] = [{} for _ in steps]
     far = [0.0] * len(steps)
     port: Dict[str, float] = {}
-    recurrence = 0.0
+    revisit: Dict[int, float] = {}                             # step -> least clocks between two of its turns, so that a sum is written before it is read back
 
     def rate(level: Level, read: float, write: float) -> float:
         busy = (read + write) / level.bytes_per_cycle if level.bytes_per_cycle else (math.inf if read + write else 0.0)
@@ -625,13 +624,14 @@ def analyse(steps: Sequence[Step], problem: Problem, machine: Machine, *, homes:
             if t.output:
                 if c == "unit":
                     # A sum can be read again only once it has come out of the adders and been written.
-                    walk = [(d, n) for d, n, _, _ in loops]
-                    back = next((j for j in range(len(walk) - 1, -1, -1) if walk[j][0] not in t.dims and walk[j][1] > 1), None)
+                    back = next(((i, j) for i in range(len(steps) - 1, -1, -1) for j in range(len(steps[i].loops) - 1, -1, -1)
+                                 if steps[i].loops[j][0] not in t.dims and steps[i].loops[j][1] > 1), None)
                     if back is not None:
-                        between = math.prod(n for _, n in walk[back + 1:]) * interval * steps[p if isinstance(p, int) else 0].sums
+                        at_step, j = back
+                        between = math.prod(n for _, n in steps[at_step].loops[j + 1:]) * steps[p if isinstance(p, int) else 0].sums
                         wait = reach_out + nets[0][2].add + machine.turnaround if nets else 1.0
-                        recurrence = max(recurrence, wait / between)
-            far[at] += reach_in + reach_out if nets else 0.0
+                        revisit[at_step] = max(revisit.get(at_step, 0.0), wait / between)
+            far[at] += (max(reach_in, reach_out) if t.output else reach_in) if nets else 0.0       # an old sum rides the same adders as the new one
 
     for i, s in enumerate(steps):
         level = machine.levels[s.level]
@@ -646,7 +646,7 @@ def analyse(steps: Sequence[Step], problem: Problem, machine: Machine, *, homes:
             raise NestError(f"nest[{i}]: {s.level!r} must hold {need:,.0f} B a copy ({', '.join(parts)}) and has {level.capacity_bytes:,.0f} B")
 
     pace = interval * exact / total_turns
-    steady, late = pace * max(1.0, recurrence), 0.0
+    steady, late = pace, 0.0
     ideal = pace
     for i in range(len(steps) - 1, -1, -1):
         s, n = steps[i], turns[i]
@@ -666,12 +666,12 @@ def analyse(steps: Sequence[Step], problem: Problem, machine: Machine, *, homes:
         beside = ("stream", "tile")
         series = most([inward[i]], ("none",)) + most([outward[i]], ("none",))
         if barrier:                                            # nothing of the next tile starts before this one has left
-            steady, late = n * (series + steady + late + far[i]), 0.0
+            steady, late = n * max(series + steady + late + far[i], revisit.get(i, 0.0)), 0.0
         else:
             pitch = max(steady, most([inward[i], outward[i]], beside))
             first, last = most([first_in[i]], ("tile",), 1), most([last_out[i]], ("tile",), 1)
             late += first + steady + last - max(steady, min(pitch, max(first, last))) + far[i]
-            steady = n * (pitch + series)
+            steady = n * max(pitch + series, revisit.get(i, 0.0))
         ideal *= n
     limits = dict(port)
     for way, side in ((" in", inward), (" out", outward)):

@@ -286,7 +286,7 @@ def machine_of(hw, unit, op: Op, problem: Problem, *, names: Sequence[str] = (),
         cell = {_STATIONARY[d]: 0 for d in (unit.dataflows or (unit.dataflow,))}
         cell = {r: partial if r == "C" else each.get(r, 0.0) for r in cell}
         levels.setdefault(PE, Level(PE, buffered * max(cell.values()), math.inf, unit.count * rows * wide, "tile" if buffered == 2 else "none", keeps=tuple(cell)))
-        nets.setdefault(ARRAY, Network(ARRAY, "line", {"y": rows, "x": wide}, enter="y", hop=1.0, add=float(unit.wave_row_cycles_by_format.get(fmt, 1)),
+        nets.setdefault(ARRAY, Network(ARRAY, "line", {"y": rows, "x": wide}, enter="y", through=True, hop=1.0, add=float(unit.wave_row_cycles_by_format.get(fmt, 1)),
                                        width={"A": each.get("A", 1.0), "B": (unit.weight_load_rows_per_cycle or 1) * each.get("B", 1.0), "C": partial}))
     elif unit.kind == "tensor_core":
         slots = max(1, round(unit.count * unit.shape[0] * unit.macs_per_pe_per_cycle[fmt]))
