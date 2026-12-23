@@ -248,3 +248,14 @@ def test_published_switch_count():
     assert (derived.switches, stated.switches) == (41, 18)
     assert stated.switches * 7.2e12 == pytest.approx(72 * 1.8e12)
     assert stated.bytes_per_s == derived.bytes_per_s and any("ASSUMPTION" in note for note in stated.notes)
+
+
+def test_measured_ring_optics():
+    from vlsr import optical_link as ol
+    now = ol.link(112)
+    with accuracy.scope({"optics": "measured_ring"}):
+        ring, mzm = ol.link(112), ol.link(112, "mzm")
+    assert ring["losses_db"]["modulator"] == pytest.approx(6.9)
+    assert ring["parts_pj_per_bit"]["laser"] / now["parts_pj_per_bit"]["laser"] == pytest.approx(10 ** 0.49)
+    assert ring["parts_pj_per_bit"]["ring_heater"] == pytest.approx(2 * now["parts_pj_per_bit"]["ring_heater"])
+    assert mzm["losses_db"] == ol.link(112, "mzm")["losses_db"]

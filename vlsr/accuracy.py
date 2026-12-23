@@ -66,6 +66,9 @@ OPTIONS: Dict[str, tuple] = {
     "switch_chips": (("published",),
                      "18 NVLink 5 switch chips for 72 GPUs, as NVIDIA states, not 41 derived from the older chip's ports. Their power "
                      "stays an assumption.", "data/rack/components.yaml"),
+    "optics": (("measured_ring",),
+               "A measured ring's loss at its bias point and heater, and the clocking and digital energy an engine built from parts "
+               "leaves out.", "vlsr/optical_link.py"),
 }
 HBM = ("hbm_timing", "hbm_row_limits", "hbm_pages", "hbm_objects", "hbm_controller_energy", "hbm_bank_groups")
 _active: ContextVar[Mapping[str, str]] = ContextVar("accuracy_options", default={})
