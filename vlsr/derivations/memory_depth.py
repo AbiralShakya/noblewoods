@@ -623,8 +623,7 @@ def derive(spice_directories=()) -> Dict[str, Any]:
         "silicon/presets/45nm_freepdk45_vtl.calibration.yaml", "silicon/links.py", "silicon/tech.py",
         "silicon/spice_gen.py", "silicon/spice_runner.py", "silicon/netlist.py",
         "examples/design/on_die_tagged_cache.yaml", "examples/design/on_die_tagged_cache.json",
-        "vlsr/backends/openram.py", "vlsr/presets/tile_derivations.py", "vlsr/design.py",
-        "vlsr/cache_tier.py", "vlsr/derivations/memory_figures.py",
+        "vlsr/backends/openram.py", "vlsr/derivations/memory_figures.py",
         "vlsr/derivations/figure_style.py", "physical/openram/intra_macro_wires.py",
         "vlsr/derivations/memory_spice_receipts.py",
     )]
@@ -641,6 +640,8 @@ def derive(spice_directories=()) -> Dict[str, Any]:
         "schema": "vlsr.derivations.memory_depth/1",
         "provenance": {"input_sha256": {p.relative_to(ROOT).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
                                        for p in inputs},
+                       # The engine's own modules by name: they change for reasons of their own, and what they do to these numbers shows in the numbers.
+                       "engine": ["vlsr/cache_tier.py", "vlsr/design.py", "vlsr/presets/tile_derivations.py"],
                        "openram_table": "data/openram/freepdk45.json",
                        "geometry": sorted(p.name for p in GEOM_DIR.glob("*.geometry.json")),
                        "spice": sorted(p.name for p in GEOM_DIR.glob("*.spice_*.json")),
