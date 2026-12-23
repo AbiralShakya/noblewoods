@@ -28,10 +28,6 @@ authors:
       name: Princeton University
 
 toc:
-  - name: Anatomy of an AI accelerator
-    subsections:
-      - name: Memory technologies
-      - name: The interconnect hierarchy
   - name: From DRAM to a multiplier
   - name: On-die wires
     subsections:
@@ -51,41 +47,11 @@ toc:
 
 On the toy chip in [Part 0](..), we simply chose $\beta = 4$ bytes per cycle and $\pi = 8$ multipliers. On a real accelerator, neither ceiling is a free parameter: both are fixed by the chip's memory, wiring, and compute arrays. In this part we derive $\beta$ and $\pi$ from first principles for our reference 45 nm accelerator, **VLSR-45**.<d-footnote>An open-kit 45 nm design (FreePDK45 and NanGate45) with eight $64 \times 64$ INT8 ($64 \times 32$ BF16) arrays, $64$ vector banks, and two HBM4 stacks on an $840\text{ mm}^2$ die. Every number here is modeled from layout, SPICE, or RTL; Part 3 tests the same analytical model against real GPUs.</d-footnote>
 
-## Anatomy of an AI accelerator
-
-An AI accelerator pairs a large **logic die** (arithmetic arrays and fast on-chip SRAM) with dense **DRAM**—typically vertical HBM stacks on a shared package. Effective bandwidth and energy are governed by two structures: the memory technologies that store weights and activations, and the interconnect hierarchy that moves them to the multipliers.
-
-### Memory technologies
-
-Every memory technology trades density against speed and energy: smaller bitcells pack more data into less area, but take more time and energy to read. In practice, AI hardware uses:
-
-- **Registers and flip-flops**: clocked storage wired directly into arithmetic cells; single-cycle access at minimal energy, typically kilobytes to a few megabytes per chip.
-- **SRAM**: 6-transistor (6T) bitcells on the logic die, used as caches or software-managed scratchpads; high bandwidth and sub-pJ/bit access, typically tens of megabytes per die.
-- **DRAM**: 1-transistor, 1-capacitor (1T1C) cells—stacked beside the die as high-bandwidth memory (HBM), bonded onto logic, or mounted on the board—offering tens of gigabytes to terabytes at higher latency and energy per bit.
-- **Flash**: nonvolatile solid-state storage; terabytes to petabytes at much lower bandwidth and microsecond-scale latency, used for checkpoints and cold offload.
-
-Different accelerators combine these memories according to their workload and packaging—SRAM-only and wafer-scale chips omit off-chip DRAM altogether, while large inference servers span from registers out to host DDR or flash. **VLSR-45** uses:
-
-| Memory | Physical medium | Capacity on VLSR-45 | Primary role |
-| :--- | :--- | :--- | :--- |
-| **Off-chip DRAM (HBM)** | Stacked 1T1C DRAM dies | Two HBM4 stacks (tens of GB) | Model weights and KV cache |
-| **On-die SRAM** | 6T bitcells on the logic die | $18\text{ MiB}$ (shared + local banks) | Active weight tiles, activations, partial sums |
-| **Registers** | Flip-flops inside compute cells | Tens of KB across all arrays | Current operands and running sums |
-
-### The interconnect hierarchy
-
-Every move between memories—or across chips—traverses a physical interconnect. As reach grows from microns to meters, wire capacitance, signal attenuation, and pin-pitch limits drive energy per bit up by orders of magnitude while bandwidth density drops:
-
-| Regime | Reach | Physical medium | Role |
-| :--- | :--- | :--- | :--- |
-| **Local on-die wires** | Microns | Lower metal layers inside a tile or array | Stream operands and partial sums between local SRAM, registers, and multipliers |
-| **Global on-die buses / NoCs** | Millimeters | Thick upper metal layers (e.g., M8/M10 on VLSR-45) | Cross the logic die between edge memory controllers, shared SRAM, and compute tiles |
-| **In-package links** | mm–cm | Fine-pitch silicon interposer or organic package traces via edge PHYs | Connect the logic die to HBM stacks or sibling chiplets across separate dies |
-| **Off-package links** | cm–meters | Board/backplane copper SerDes (NVLink, PCIe) and optical transceivers | Scale-up and scale-out links between chips and hosts across a rack (Part 3) |
-
 ## From DRAM to a multiplier
 
-Putting memory and interconnect together, every weight byte on VLSR-45 crosses five physical boundaries on its way from an HBM4 stack to a multiplier, labelled $b_1$ through $b_5$. Each boundary imposes both a bandwidth ceiling and an energy cost per bit.
+No memory is simultaneously large, fast, and cheap to read. Model weights (tens of gigabytes) therefore live off the logic die in dense **DRAM**—vertical stacks of **High-Bandwidth Memory (HBM)** seated beside the compute die on a shared **silicon interposer**, a dense wiring slab that carries thousands of short, parallel connections between dies. Once on the logic die, data crosses millimeter-scale upper-metal buses into **on-die SRAM** buffers (fast, megabyte-scale memory fabricated alongside the logic) before streaming over short local wires into the **registers** inside each multiplier cell.
+
+On VLSR-45, every weight byte crosses five physical boundaries along that path, labelled $b_1$ through $b_5$, each with its own bandwidth ceiling and energy cost per bit.
 
 <figure class="fig" data-fig="boundary-chain">
   <div class="fig-stage"></div>
