@@ -46,10 +46,33 @@ def ratios(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     return [{"request": q, **{k: by["H100", q][k] / by["A100", q][k] for k in rows[0] if k not in ("server", "request", "network in it, ms")}} for q in REQUESTS]
 
 
+# Patel et al., Table IV: medians without batching. The table's dollars are per 1,000 requests at the hourly prices above.
+MEASURED = {("A100", "coding"): (185, 52, 856, 1.37), ("H100", "coding"): (95, 31, 493, 1.37), ("A100", "conversation"): (155, 40, 4957, 7.9), ("H100", "conversation"): (84, 28, 3387, 9.4)}
+RATED_W = {"A100": 400, "H100": 700}                       # an accelerator (Table I)
+
+
+def measured() -> List[Dict[str, Any]]:
+    return [{"server": server, "request": request, "first token, ms": first, "each token, ms": each, "request, ms": time, "dollars/1000": time / 3.6e6 * SERVERS[server][1] * 1e3,
+             "Wh": wh, "kW it implies": wh * 3600 / time} for (server, request), (first, each, time, wh) in MEASURED.items()]
+
+
+def power() -> List[Dict[str, Any]]:
+    """Watts of one H100 while it reads a prompt and while it writes, over its rating, beside Fig. 8 (read off the figure, +-0.02). A step's energy over its time."""
+    out = []
+    for what, point, share in (("prompt of 1,024", ("H100", "prefill", 1024), 0.86), ("one token", ("H100", "decode", 1084), 0.44)):
+        r = step(point)
+        watts = sum(v for k, v in r["energy_j_per_step"].items() if k.startswith("chips")) / r["step_s"] / 8
+        out.append({"phase": what, "watts": watts, "of rating": watts / RATED_W["H100"], "measured": share})
+    return out
+
+
 def main(*asked: str) -> None:
     from vlsr.ideas.library.machine_published import show
     rows = answers()
     print("One request, alone on the server\n" + show(rows) + "\n\nH100 over A100\n" + show(ratios(rows)))
+    if "measured" in asked:
+        print("\nMeasured\n" + show(measured()) + "\n\nH100 over A100, measured\n" + show(ratios([{**r, "network in it, ms": 0} for r in measured()])))
+        print("\nPower of one H100\n" + show(power()))
 
 
 if __name__ == "__main__":

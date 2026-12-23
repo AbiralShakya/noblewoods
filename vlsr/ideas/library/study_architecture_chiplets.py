@@ -92,39 +92,46 @@ def best(name: str, chiplets: int, pes: int = PES, *, waits: bool = False, **net
 COUNTS = (1, 2, 4, 8, 16, 32)
 
 
-def fits(name: str, chiplets: int) -> Optional[Dict[str, Any]]:
+def _clocks(point) -> Optional[float]:
+    name, chiplets, pes, options = point
     try:
-        return best(name, chiplets)
-    except ValueError:                                     # the weights of res5a need four chiplets
+        return best(name, chiplets, pes, **options)["cycles"]
+    except ValueError:                                     # the weights do not fit on so few chiplets
         return None
 
 
-def curve(name: str) -> Dict[str, Any]:
-    clocks = {c: found["cycles"] for c in COUNTS if (found := fits(name, c))}
-    first = min(clocks)
-    return {"layer": name, **{str(c): f"{clocks[c] / clocks[first]:.3f}" if c in clocks else "-" for c in COUNTS}, "best at": min(clocks, key=clocks.get), "us on fewest": clocks[first] / CLOCK / 1e3}
-
-
-def scaling() -> List[Dict[str, Any]]:
-    """Time of each layer on 1 to 32 chiplets, over its time on the fewest that hold its weights."""
+def sweep(points) -> List[Optional[float]]:
     from concurrent.futures import ProcessPoolExecutor
     with ProcessPoolExecutor(4) as pool:
-        return list(pool.map(curve, LAYERS))
+        return list(pool.map(_clocks, points))
 
 
-def one_or_many(name: str = "res4a_branch1") -> List[Dict[str, Any]]:
+def scaling(names=("res2a_branch1", "res2a_branch2b", "res3a_branch1", "res3a_branch2a", "res4a_branch1", "res5a_branch1")) -> List[Dict[str, Any]]:
+    """Time of each layer on 1 to 32 chiplets, over its time on the fewest that hold its weights."""
+    found = iter(sweep([(name, c, PES, {}) for name in names for c in COUNTS]))
+    out = []
+    for name in names:
+        clocks = {c: v for c in COUNTS if (v := next(found)) is not None}
+        first = min(clocks)
+        out.append({"layer": name, **{str(c): f"{clocks[c] / clocks[first]:.3f}" if c in clocks else "-" for c in COUNTS}, "best at": min(clocks, key=clocks.get), "us on fewest": clocks[first] / CLOCK / 1e3})
+    return out
+
+
+def one_or_many(name: str = "res4b_branch2a", **how) -> List[Dict[str, Any]]:
     """The same number of PEs on one chiplet, and one on each of as many chiplets (Fig. 6)."""
-    one = best(name, 1, 1)["cycles"]
-    return [{"PEs": n, "one chiplet": best(name, 1, n)["cycles"] / one, "many chiplets": best(name, n, 1)["cycles"] / one} for n in (1, 2, 4, 8, 16)]
+    counts = (1, 2, 4, 8, 16)
+    found = sweep([(name, 1, n, how) for n in counts] + [(name, n, 1, how) for n in counts])
+    return [{"PEs": n, "one chiplet": found[i] / found[0], "many chiplets": found[len(counts) + i] / found[0]} for i, n in enumerate(counts)]
 
 
 def network(name: str = "res3a_branch1") -> List[Dict[str, Any]]:
     """Step time over the prototype's, with a package network of other bandwidth and latency."""
+    changes = [{}, *({"nop": f} for f in (0.25, 0.5, 2, 4)), *({"hop": f} for f in (2, 4, 8))]
+    found = iter(sweep([(name, c, PES, how) for c in (4, 8, 16, 32) for how in changes]))
     out = []
-    for chiplets in (4, 8, 16, 32):
-        base = best(name, chiplets)["cycles"]
-        out.append({"chiplets": chiplets, **{f"bandwidth x{f:g}": best(name, chiplets, nop=f)["cycles"] / base for f in (0.25, 0.5, 2, 4)},
-                    **{f"hop x{f:g}": best(name, chiplets, hop=f)["cycles"] / base for f in (2, 4, 8)}})
+    for c in (4, 8, 16, 32):
+        base = next(found)
+        out.append({"chiplets": c, **{" x".join(f"{k} {v:g}" for k, v in how.items()): next(found) / base for how in changes[1:]}})
     return out
 
 
@@ -140,12 +147,44 @@ def dollars() -> List[Dict[str, Any]]:
     return out
 
 
-TABLES = {"Time over one chiplet's, by chiplets": scaling, "The same PEs on one chiplet or many": one_or_many, "Time over the prototype's, res3a_branch1": network, "Cost of silicon": dollars}
+# ---- beside the silicon --------------------------------------------------------------
+# Read off the paper's figures, +-0.01. Fig. 7: time over one chiplet's. Fig. 6: over one PE's. Fig. 9: over adjacent chiplets', by the distance between the four in use.
+
+FIG7 = {"res2a_branch2b": {4: 0.783, 8: 0.415, 32: 0.545}, "res3a_branch1": {4: 0.419, 8: 0.257, 32: 0.269}, "res5b_branch2b": {4: 0.276, 8: 0.147, 32: 0.077}}
+FIG6 = {1: (1, 1), 2: (0.551, 0.620), 4: (0.306, 0.404), 8: (0.233, 0.440), 16: (0.247, 0.499)}
+FIG9 = (1.0, 1.36, 1.73, 2.11, 2.51)
+BOTH = ({}, {"waits": True})                               # all positions in flight, or one
+
+
+def beside_scaling() -> List[Dict[str, Any]]:
+    """Over the time on 8 chiplets, the fewest that hold res5b_branch2b's weights and where the silicon stops gaining."""
+    found = iter(sweep([(name, c, PES, how) for name in FIG7 for c in (4, 8, 32) for how in BOTH]))
+    out = []
+    for name, silicon in FIG7.items():
+        got = {c: (next(found), next(found)) for c in (4, 8, 32)}
+        for c in (4, 32):
+            out.append({"layer": name, "chiplets": c, "measured": silicon[c] / silicon[8], **{what: "-" if got[c][i] is None else f"{got[c][i] / got[8][i]:.2f}" for i, what in enumerate(("free overlap", "one position"))}})
+    return out
+
+
+def beside_pes() -> List[Dict[str, Any]]:
+    free, one = one_or_many(), one_or_many(waits=True)
+    return [{"PEs": f["PEs"], **{f"{where}, {what}": v for where, i in (("one chiplet", 0), ("many chiplets", 1)) for what, v in (("measured", FIG6[f["PEs"]][i]), ("free overlap", f[where]), ("one position", o[where]))}}
+            for f, o in zip(free, one)]
+
+
+def beside_distance() -> List[Dict[str, Any]]:
+    found = sweep([("res4a_branch1", 4, PES, {**how, "hop": d}) for how in BOTH for d in (1, 2, 3, 4, 5)])
+    return [{"hops apart": d, "measured": FIG9[i], "free overlap": found[i] / found[0], "one position": found[5 + i] / found[5]} for i, d in enumerate((1, 2, 3, 4, 5))]
+
+
+TABLES = {"Time over the fewest chiplets' that hold the weights": scaling, "The same PEs on one chiplet or many": one_or_many, "Time over the prototype's, res3a_branch1": network, "Cost of silicon": dollars}
+BESIDE = {"Fig. 7: time over 8 chiplets'": beside_scaling, "Fig. 6: time over one PE's, res4[b-f]_branch2a": beside_pes, "Fig. 9: time over adjacent chiplets', res4a_branch1 on four": beside_distance}
 
 
 def main(*asked: str) -> None:
     from vlsr.ideas.library.machine_published import show
-    for title, table in TABLES.items():
+    for title, table in (BESIDE if "measured" in asked else TABLES).items():
         print(f"\n{title}\n{show(table())}")
 
 
