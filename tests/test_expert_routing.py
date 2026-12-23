@@ -331,6 +331,7 @@ def network(topology, ports=2, dims=None, hierarchy=None, ranks=4):
         chips=ranks, interconnect=ic, collective_hierarchy=hierarchy or {})), ranks)
 
 
+@pytest.mark.usefixtures("int8_formats")
 def test_direct_neighbor_mesh_uses_each_direction_at_its_physical_rate(config):
     config["options"]["include_latency"] = True
     model = Path(config["workload"]["model"])

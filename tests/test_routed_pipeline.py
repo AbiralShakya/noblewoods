@@ -13,7 +13,7 @@ from vlsr.routed_pipeline import MeshPlacement, RoutedMeshCollective, _aggregate
 from vlsr.run import load_hw
 from vlsr.spec import Interconnect, PackageSpec
 
-pytestmark = pytest.mark.usefixtures("hotspot_default")
+pytestmark = pytest.mark.usefixtures("hotspot_default", "int8_formats")           # the byte counts below are of one-byte activations
 
 
 def test_tp3_routed_ring_forwards_through_an_active_rank():

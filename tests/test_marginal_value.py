@@ -1041,6 +1041,7 @@ def test_hierarchical_collective_preserves_time_and_certifies_both_links(tmp_pat
     assert screened["stages"][0]["constraints"]["collective_path_per_rank"] == paths
 
 
+@pytest.mark.usefixtures("int8_formats")
 def test_routed_serving_link_and_slo_under_assumed_package_boundary(tmp_path):
     model = tmp_path / "mesh.json"
     model.write_text(json.dumps({
