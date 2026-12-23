@@ -285,6 +285,11 @@ def run(model: Union[str, os.PathLike], chip: Union[str, os.PathLike, Mapping[st
 
     Raises ``ValueError`` for an argument that is wrong in itself and ``FileNotFoundError`` for a missing file or Hub
     model. A design that cannot run the point is returned as a card with ``feasible`` False."""
+    return _run(model, chip, batch, context, phase, process, offline, detail, precision, build, format, bare="checkpoint")
+
+
+def _run(model, chip, batch, context, phase="decode", process=None, offline=None, detail=False, precision=None, build=None, format=None, *, bare=None) -> Card:
+    """``run``. ``bare`` is the format of a preset or hardware file that states none: "checkpoint", or None for the design defaults ``vlsr.roofline`` prices."""
     batch, context = _count(batch), _count(context)
     if phase not in ("decode", "prefill"):
         raise ValueError("phase must be 'decode' or 'prefill'")
@@ -307,10 +312,10 @@ def run(model: Union[str, os.PathLike], chip: Union[str, os.PathLike, Mapping[st
                 raise ValueError("build: a chip spec states its own choices (choices: {sampling: gumbel_max})")
             return _run_chip_spec(model_ref, chip, data, batch, context, phase, process)
         return _run_design(model_ref, chip, data, base_dir or Path.cwd(), batch, context, phase, process, detail,
-                           precision, build, format)
+                           precision, build, format, bare)
 
 
-def _run_design(model, chip, data, root, batch, context, phase, process, detail, precision, build=None, format=None) -> Card:
+def _run_design(model, chip, data, root, batch, context, phase, process, detail, precision, build=None, format=None, bare=None) -> Card:
     config = copy.deepcopy(data if "hardware" in data else {"hardware": data})
     hardware = config["hardware"]
     if isinstance(hardware, str):                   # a design may name its hardware
@@ -328,7 +333,7 @@ def _run_design(model, chip, data, root, batch, context, phase, process, detail,
     if precision:
         workload["precision"] = {**(workload.get("precision") or {}), **precision}
     if format is None and "workload" not in data and not (build or {}).get("format_recipe") and not _own_circuits(hardware, root):
-        format = "checkpoint"               # a bare GPU, TPU or other described chip: the model as it is stored, which is what ``vlsr run --hw`` prices
+        format = bare                       # "checkpoint": a bare GPU, TPU or other described chip: the model as it is stored, which is what ``vlsr run --hw`` prices
     if format is not None:
         workload["format"] = format
     if build:
