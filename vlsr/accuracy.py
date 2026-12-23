@@ -58,10 +58,10 @@ OPTIONS: Dict[str, tuple] = {
                         "pins already pays for refresh, but a kernel limited by the arrays or the bus never saw the gap. counted: behind the 256 KiB "
                         "buffer of expert_weights. counted_512k: behind twice that, in the area, leakage and energy too. Needs expert_weights.",
                         "vlsr/hbm_accuracy.py, docs/results/array_rtl.md"),
-    "hbm_data": (("random", "h200"),
-                 "Bits that toggle. The currents our HBM energy comes from were measured with all-zero data: 2.62 pJ a bit read. random: the same source's own correction for random "
-                 "data, 1.62 times, 4.24. h200: 5.81 with the row, the memory power three H200s report while streaming random data, less idle.",
-                 "vlsr/dram_published_energy.py, docs/studies/circuits.md"),
+    "hbm_data": (("zeros", "hbm2_pattern", "h200"),
+                 "What the bits of the HBM are. Left out: random data, the static transfer plus what random data add on an H200 (0.58 pJ a bit inside the stack, 0.21 at its pins, which our link "
+                 "pays). zeros: all-zero data, which is what the currents were measured with and what this engine charged until 23 December 2026. hbm2_pattern: the source's ratio from HBM2 chips. "
+                 "h200: all that the memory power of an H200 rises by, a third of which no part explains.", "vlsr/dram_published_energy.py, docs/studies/circuits.md"),
     "hbm_standby": (("per_stack", "per_channel", "per_channel_high"),
                     "Standby of an HBM stack from the memory power three idle H200s report (35 to 45 W for six HBM3E stacks), not from a model's current. "
                     "per_stack: an HBM4 stack idles like an HBM3E one, 6.1 W and refresh. per_channel: twice the channels, twice the power, 12.2 W. "

@@ -670,8 +670,8 @@ def _overrides(spec) -> Dict[str, Any]:
 
 def _compile_preset(spec, base: Path) -> CompiledChip:
     from vlsr.spec import load_yaml
-    if spec.get("accuracy"):
-        _err("accuracy", "these corrections apply to chips built from a design base, not to a measured preset")
+    if set(spec.get("accuracy") or {}) - {"hbm_data"}:
+        _err("accuracy", "these corrections apply to chips built from a design base, not to a measured preset (which takes hbm_data alone)")
     d = load_yaml(base)
     if "extends" in d:
         # A system file that extends a preset (e.g. examples/systems/*_vllm_graph.yaml): resolve it the way the
@@ -744,6 +744,12 @@ def _compile_preset(spec, base: Path) -> CompiledChip:
     if sysd.get("chips") not in (None, "derived", 1) or sysd.get("scale_up") not in (None, "derived", "none"):
         _err("system", "chip specs v1 compile single-chip runs; the preset's system: section is kept for collectives")
     ch = _keys(spec.get("choices"), "choices", ())
+    if spec.get("accuracy"):
+        from vlsr import accuracy, dram_published_energy
+        try:
+            notes += [dram_published_energy.on_a_published_chip(d, asked) for asked in accuracy.check(spec["accuracy"]).values()]
+        except ValueError as e:
+            raise ChipSpecError(f"chip spec: {e}") from e
     over = _overrides(spec)
     for path, v in over.items():
         _set_path(d, path, v, "overrides")

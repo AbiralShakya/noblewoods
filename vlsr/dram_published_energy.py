@@ -1,5 +1,6 @@
 """Bind datasheet IDD differences to command-addressed array energy totals."""
 
+import json
 from functools import lru_cache
 
 from vlsr.accuracy import choice
@@ -22,22 +23,66 @@ def measured_hbm_standby(basis, pseudochannels):
     return each * count, f"{1e3 * each:.1f} mW x {count:g} pseudochannels, from {board:.1f} W for six idle HBM3E stacks less refresh"
 
 
-# Our HBM currents are for static data: "IDD4R/IDD4W are the currents with static data (all knobs 0)" (HBM-Power, config/HBM3E_6400MTs/power.json). Its own data-pattern model, pJ a
-# bit, fitted to 32 beat patterns on 36 HBM2 chips: a floor, and what toggling adds on the pins, the through-silicon bus and the bank-group bus; random data toggle half of each.
+# The HBM currents are for static data: "IDD4R/IDD4W are the currents with static data (all knobs 0)" (HBM-Power, config/HBM3E_6400MTs/power.json). What toggling adds is a part of its own.
+# HBM2: the source's own model, pJ a bit, fitted to 32 beat patterns on 36 HBM2 chips: a floor, and what the pins, the through-silicon bus and the bank-group bus add when every wire toggles.
+# Random data toggle half of each.
 PATTERN = {"floor": 3.1798, "pins": 1.04, "vias": 1.4875, "bank_groups": 1.41,
            "source": "Olgun et al., arXiv:2610.14244, section 5; github.com/CMU-SAFARI/HBM-Power, docs/explanation/data-pattern-model.md"}
-# Memory power of H200s streaming random data, less the same boards idle, over the bits: three boards reading (210.3 W at 4,511 GB/s, 212.2 at 4,521, 207.0 at 4,517); writes from the
-# one board's copy (one read, one write) and triad (two and one).
-H200_PJ = {"read": 5.81, "write": 4.59, "source": "HBM-Power, case_studies/hbm3e_validation/data, nvidia-smi memory power"}
+PIN_SHARE = PATTERN["pins"] / (PATTERN["pins"] + PATTERN["vias"] + PATTERN["bank_groups"])      # of what random data add to a read; a write is driven from the other end
 
 
-def toggled(direction, transfer_pj, page_pj, page_bits):
-    """accuracy.hbm_data: a transferred bit that is not always 0. random: the model's own correction. h200: what the boards draw, less the row a stream opens for every page, which the
-    engine charges by itself."""
-    if choice("hbm_data") == "h200":
-        return H200_PJ[direction] - page_pj / page_bits, f"{H200_PJ[direction]} pJ/bit measured on H200 (random data), less {page_pj:.4g} pJ of row opening over {page_bits:g} bits"
-    more = 1 + 0.5 * (PATTERN["pins"] + PATTERN["vias"] + PATTERN["bank_groups"]) / PATTERN["floor"]
-    return transfer_pj * more, f"{transfer_pj:.4g} pJ/bit with static data x {more:.4g} for random data"
+@lru_cache
+def h200():
+    """pJ a bit above idle in the memory of an H200 streaming at 4.5 TB/s, from vlsr/backends/ramulator_data/h200_hbm3e_measured.json. nvidia-smi memory power: NVIDIA does not say what it
+    includes or how exact it is. The board reading of the same tool is within 5% (Yang et al., SC 2024, arXiv:2312.02741); 5% of this one is 0.35 pJ a bit. The idle of one board wanders by 2 W, 0.05."""
+    from vlsr._resources import resource_path
+    data = json.loads(resource_path("vlsr", "backends", "ramulator_data", "h200_hbm3e_measured.json").read_text())
+    above = lambda watts, idle, rate: (watts - idle) / (rate * 8e-3)
+    boards = [above(u["read_rand_total_W"], u["idle_W"], u["read_GBps"]) for u in data["units"]]
+    idle, more = data["units"][0]["idle_W"], data["unit1_other_kernels"]
+    return {"read, random": boards[0], "read, random, three boards": sum(boards) / len(boards),
+            **{name: above(more[k]["mem_w_steady"], idle, more[k]["bw_sustained_GBps"]) for name, k in (("read, zeros", "read_const_00"), ("write, zeros", "write_const_00"), ("copy, random", "copy_rand"))}}
+
+
+def random_data(family, direction, transfer_pj, *, pins=True):
+    """pJ a bit that random data add to the static transfer. HBM3 and later: measured on HBM3E, one H200 reading random data less the same board reading zeros, which every constant offset
+    leaves. HBM2: the source's own ratio. ``pins``: with the DRAM's drivers, which only a read uses; a chip whose link already pays for that wire leaves them out. A write crosses the same
+    buses inside the stack."""
+    if family in ("hbm2", "hbm2e"):
+        read = transfer_pj * 0.5 * (PATTERN["pins"] + PATTERN["vias"] + PATTERN["bank_groups"]) / PATTERN["floor"]
+    else:
+        read = h200()["read, random"] - h200()["read, zeros"]
+    return read if pins and direction == "read" else read * (1 - PIN_SHARE)
+
+
+def on_a_published_chip(hw, asked):
+    """accuracy.hbm_data on a chip file built on a published chip, whose energies are typed in: only zeros, by taking out what the file says random data add."""
+    part = (hw.get("meta") or {}).get("hbm_random_data")
+    if asked != "zeros":
+        raise ValueError(f"accuracy.hbm_data: {asked!r}: a published chip has its own energies typed in; it takes zeros, or an override of memory.<level>.energy_pj_per_bit")
+    if not part:
+        raise ValueError(f"accuracy.hbm_data: the HBM energy of {hw.get('name')} is measured or published as a whole and does not say what random data add")
+    level = next(m for m in hw["memory"] if m["name"] == part["memory"])
+    if taken := sorted(set((hw.get("asserted") or {})) & {f"memory.{level['name']}.energy_pj_per_bit"}):
+        raise ValueError(f"accuracy.hbm_data: {taken[0]} is asserted in this file; change it there")
+    level["energy_pj_per_bit"] -= part["read_pj_per_bit"]
+    level["write_energy_pj_per_bit"] -= part["write_pj_per_bit"]
+    return f"accuracy.hbm_data: zeros: {level['name']} without what random data add, {part['read_pj_per_bit']} pJ/bit read and {part['write_pj_per_bit']} written"
+
+
+def _toggled(family, direction, transfer_pj, row_pj):
+    """The transfer of our own chips, whose link pays for the pins. accuracy.hbm_data names the other readings."""
+    asked = choice("hbm_data")
+    if asked == "zeros":
+        return transfer_pj, "all-zero data"
+    if asked == "hbm2_pattern":
+        return transfer_pj + random_data("hbm2", direction, transfer_pj, pins=False), "random data by the ratio measured on HBM2"
+    if asked == "h200":
+        board = h200()["read, random"] if direction == "read" else 2 * h200()["copy, random"] - h200()["read, random"]
+        pins = PIN_SHARE * random_data("hbm3", "read", transfer_pj) if direction == "read" else 0.0
+        return board - row_pj - pins, "all that an H200's memory power rises by, less rows and pins"
+    more = random_data(family, direction, transfer_pj, pins=False)
+    return transfer_pj + more, f"{transfer_pj:.4g} with static data + {more:.4g} for random data, pins apart"
 
 
 @lru_cache
@@ -241,9 +286,10 @@ def estimated_energy(technology, timing):
         result[direction + "_pj_per_dq_bit"] = row(
             (power[key] - transfer_background) / gbps, "pJ/DQ bit",
             f"({power[key]:g} - {transfer_background:g}) mW / {gbps:g} Gbit/s")
-        if technology.startswith("hbm") and choice("hbm_data"):
+        if technology in ("hbm2", "hbm2e", "hbm3", "hbm3e", "hbm4", "sedram"):
             item = result[direction + "_pj_per_dq_bit"]
-            item["value"], item["derivation"] = toggled(direction, item["value"], act_pj, ref_page * 8)
+            item["value"], how = _toggled(family, direction, item["value"], act_pj / (ref_page * 8))
+            item["derivation"] += f"; {how}"
     result["activation_precharge_pj_per_page"] = row(
         act_pj * page / ref_page, "pJ/opened page",
         f"({power['IDD0']:g} mW × {act_ns + pre_ns:g} ns - {active:g} mW × {act_ns:g} ns "

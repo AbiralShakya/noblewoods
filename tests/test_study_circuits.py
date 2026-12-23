@@ -66,24 +66,64 @@ def test_silicon_table():
 
 # ---- HBM ----
 
-def test_hbm_data_by_hand():
-    off, random, boards = hbm.ours(), hbm.ours("random"), hbm.ours("h200")
-    more = 1 + 0.5 * (1.04 + 1.4875 + 1.41) / 3.1798
-    for way in ("read", "write"):
-        assert random[way] - random["row"] == pytest.approx((off[way] - off["row"]) * more)
-        assert boards[way] == pytest.approx(dram.H200_PJ[way])            # a stream that opens a row for every page draws what the boards drew
-    seen = hbm.measured()
-    reads = [v for k, v in seen.items() if k.startswith("read, random")]
-    assert dram.H200_PJ["read"] == pytest.approx(sum(reads) / 3, abs=0.01)
-    writes = 2 * seen["copy, random"] - reads[0], 3 * seen["triad, random"] - 2 * reads[0]
-    assert dram.H200_PJ["write"] == pytest.approx(sum(writes) / 2, abs=0.01)
-    assert off["read"] < 0.6 * min(seen["read, all zeros"], seen["read, random"])      # the finding: even all-zero data costs the boards 1.8 times our price
+def test_hbm_energy_is_the_sum_of_its_parts():
+    """Static transfer from the currents, random data from one H200, a row from the same currents. Each by hand."""
+    p = hbm.parts()
+    static = {"read": (560.7 - 73.3) * 1.1 / 204.8, "write": (389.5 - 73.3) * 1.1 / 204.8}
+    data = (255.22 - 44.95) / (4523.3 * 8e-3) - (226.70 - 44.95) / (4519.9 * 8e-3)
+    pins = 1.04 / (1.04 + 1.4875 + 1.41)
+    for way in ("read", "write"):                                         # our link pays for the pins
+        assert p[way] == pytest.approx(static[way] + data * (1 - pins), rel=1e-6)
+        assert hbm.parts("zeros")[way] == pytest.approx(static[way], rel=1e-6)
+        assert hbm.parts("hbm2_pattern")[way] == pytest.approx(static[way] * (1 + 0.5 * (1.4875 + 1.41) / 3.1798), rel=1e-6)
+    assert p["pins of a read"] == pytest.approx(data * pins)
+    assert p["row_pj"] == pytest.approx(((106.1 - 71.2) * 45 + (106.1 - 70.5) * 26) * 0.625 * 1.1, rel=1e-6)
+    row = p["row_pj"] / 8192
+    assert hbm.parts("h200")["read"] + data * pins + row == pytest.approx(dram.h200()["read, random"])
 
 
-def test_hbm_data_reaches_the_chip():
-    plain, random = level("hbm"), level("hbm", hbm_data="random")
-    assert random.energy_pj_per_bit / plain.energy_pj_per_bit == pytest.approx(1.619, abs=0.002)
-    assert random.activation_energy_pj_per_page == plain.activation_energy_pj_per_page and random.leakage_w == plain.leakage_w
+def test_what_the_boards_draw_beyond_the_parts_is_the_same_for_any_data_and_direction():
+    """Reads of zeros and of random data agree by construction. A write of zeros and a copy of random data do not enter the parts and are tests."""
+    left = {r["point"]: r["remainder"] for r in hbm.beside_the_boards(32)}
+    assert left["read, zeros"] == pytest.approx(left["read, random"], abs=0.001) == pytest.approx(2.20, abs=0.01)
+    assert left["write, zeros"] == pytest.approx(left["read, zeros"], abs=0.1) and left["copy, random"] == pytest.approx(left["read, zeros"], abs=0.1)
+    assert 0 < min(r["remainder"] for r in hbm.beside_the_boards(3))       # not even the most rows tFAW allows explain all of it
+    assert hbm.beside_the_boards(32)[1]["sum"] == pytest.approx(hbm.SK_HYNIX["HBM3E"], rel=0.06)
+
+
+def test_random_data_are_the_default_and_zeros_an_option():
+    default, zeros = level("hbm"), level("hbm", hbm_data="zeros")
+    more = dram.random_data("hbm3", "write", 0.0)
+    assert default.energy_pj_per_bit - zeros.energy_pj_per_bit == pytest.approx(more) == pytest.approx(default.write_energy_pj_per_bit - zeros.write_energy_pj_per_bit)
+    assert zeros.energy_pj_per_bit == pytest.approx(2.61787, abs=1e-5)
+    assert default.activation_energy_pj_per_page == zeros.activation_energy_pj_per_page and default.leakage_w == zeros.leakage_w
+
+
+@pytest.mark.parametrize("name, fill, rows", [("nvidia_h100_sxm", 0.0, True), ("nvidia_b200", 1.59, True), ("amd_mi300x", 0.0, False)])
+def test_published_chips_carry_the_same_parts(name, fill, rows):
+    """The pins of a read are in these files: their PHY link is the host's end. MI300X has the row of a streamed page in the energy of a bit."""
+    from vlsr.presets import preset_path
+    from vlsr.spec import load_yaml
+    hw = load_yaml(preset_path(name))
+    part = hw["meta"]["hbm_random_data"]
+    m = next(m for m in hw["memory"] if m["name"] == part["memory"])
+    static, p = {w: hbm.parts()[f"{w}, static"] for w in ("read", "write")}, hbm.parts()
+    row = 0.0 if rows else p["row_pj"] / 8192
+    assert part["read_pj_per_bit"] == pytest.approx(dram.random_data("hbm3", "read", static["read"]), abs=1e-5) and part["write_pj_per_bit"] == pytest.approx(dram.random_data("hbm3", "write", static["write"]), abs=1e-5)
+    assert m["energy_pj_per_bit"] == pytest.approx(static["read"] + part["read_pj_per_bit"] + fill + row, abs=1e-4)
+    assert m["write_energy_pj_per_bit"] == pytest.approx(static["write"] + part["write_pj_per_bit"] + fill + row, abs=1e-4)
+    assert (m.get("activation_energy_pj_per_page") == pytest.approx(p["row_pj"], abs=0.01) and m["activation_page_bytes"] == 1024) if rows else "activation_energy_pj_per_page" not in m
+    message = dram.on_a_published_chip(hw, "zeros")
+    assert "zeros" in message and m["energy_pj_per_bit"] == pytest.approx(static["read"] + fill + row, abs=1e-4)
+    with pytest.raises(ValueError, match="takes zeros"):
+        dram.on_a_published_chip(hw, "h200")
+
+
+def test_a_measured_hbm_energy_has_no_zeros_to_take():
+    from vlsr.presets import preset_path
+    from vlsr.spec import load_yaml
+    with pytest.raises(ValueError, match="measured or published as a whole"):
+        dram.on_a_published_chip(load_yaml(preset_path("nvidia_a100_sxm4_80gb")), "zeros")
 
 
 # ---- a machine ----
