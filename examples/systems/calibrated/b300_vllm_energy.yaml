@@ -125,7 +125,7 @@ asserted:
   memory.hbm.write_energy_pj_per_bit:
     value: 4.62153
     scope: memory.hbm
-    source: "as the read, with the HBM3E device write of random data, 2.27553 (chip base), in place of the device read"
+    source: "borrowed from the B200: as the read, with the HBM3E device write of random data, 2.27553 (chip base), in place of the device read"
   memory.hbm.leakage_w:
     value: 0
     scope: memory.hbm

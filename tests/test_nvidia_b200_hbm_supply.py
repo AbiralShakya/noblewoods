@@ -39,7 +39,9 @@ def test_installed_hbm_supply():
     assert ca.bandwidth_bytes_per_s == pytest.approx(481.25e9)
     # Device energy is derived from HBM3E 6400 MT/s IDD inputs; the logic-side PHY is priced on the link.
     # plus one L2 array fill per byte (this record has no L2 tier) at the A100 shared-memory SRAM figure.
-    assert hbm.energy_pj_per_bit == pytest.approx((560.7 - 73.3) * 1.1 * 2 * 0.625 / 256 + 12.72 / 8, rel=1e-3)
+    # The third part is what random data add to a read of zeros on an H200.
+    random = (255.22 - 44.95) / (4523.3 * 8e-3) - (226.70 - 44.95) / (4519.9 * 8e-3)
+    assert hbm.energy_pj_per_bit == pytest.approx((560.7 - 73.3) * 1.1 * 2 * 0.625 / 256 + 12.72 / 8 + random, rel=1e-3)
     energy = evidence_for(hw)["fields"]["memory.hbm.energy_pj_per_bit"]
     assert energy["kind"] == "derived" and energy["value"] == hbm.energy_pj_per_bit
     assert any("HBM3E_6400MTs" in item for item in energy["inputs"])
