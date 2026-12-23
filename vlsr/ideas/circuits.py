@@ -511,7 +511,7 @@ def follow(idea: Idea, model: str, chip: Any, *, phase: str = "decode", batch: i
     return Answer(found, clock(spec), clock(edited), parts, rows)
 
 
-# How well our own blocks are known: relative, one sigma, from what they were compared with (docs/results/ideas_circuits.md, "How well the blocks of the chip are known").
+# How well our own blocks are known: relative, one sigma, from what they were compared with (docs/results/ideas_circuits.md, objection 3).
 OURS = {
     "mac:bf16": {"energy_pj": 0.3, "idle_pj": 0.2, "leakage_w": 0.5}, "mac:int8": {"energy_pj": 0.3, "idle_pj": 0.2, "leakage_w": 0.5}, "lane": {"energy_pj": 0.3, "idle_pj": 0.2, "leakage_w": 0.5},
     "sram": {"energy_pj": 0.3, "leakage_w": 0.5}, "bus": {"toggle_pj": 0.2}, "hbm_phy": {"toggle_pj": 1.0},

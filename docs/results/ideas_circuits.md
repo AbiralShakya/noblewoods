@@ -24,7 +24,7 @@ What an impossible circuit would bring: the block costs no energy, clock power o
 | INT8 cell, lane or SRAM alone | x 1.000 |
 | Both arrays and the lane together | x 1.60 to 2.01, then the bus sets it |
 
-- **The BF16 cell is the only block worth a circuit designer's year here.** It sets the clock and spends a quarter to a half of the energy.
+- **Of the blocks on this die, only the BF16 cell is worth a circuit designer's year.** It sets the clock and spends a quarter to a half of the energy.
 - **A faster cell stops paying at 4.92 ns,** 18% below today's 6.02, because the lane is next. A faster lane alone is worth nothing. Both are worth 2 times, and then the 7.25 mm bus is in the way at 2.92 ns.
 - **A better on-die wire, SRAM macro or HBM driver moves energy by at most 1 to 4%.** Low-swing buses are where much of the on-chip-link literature is; on this chip the whole bus is 2 to 3% of a decode step and under 1.1% of a training step.
 - **A hybrid bond does not matter at all.** On the stacked design (`design:hybrid_bond_3d`) a bond of no energy saves 2 parts per million of a decode step, and one at the published 20 fJ a bit costs 5.
@@ -103,7 +103,7 @@ What this says:
 - **A supply law belongs to one transistor.** The form of the law is good (ours: 0.8% rms from 0.3 to 1.1 V; theirs: 4% at a held-out point 25 mV below the fitted ones), its parameters do not travel: our low-threshold cards are 47 times too fast for a low-power 32 nm process at 0.3 V.
   This is the mistake of one_corner.md again, in volts. `supply` therefore uses the part's own law, or one you name.
 - **SRAM at low voltage is not explained.** The typical cell is 4 times too good and the slowest cell 2.5 times too bad. The periphery's share of an access and the redundancy are not in the abstract.
-- **Pitch and V^2 carry a multiply-add's energy to within 30%, and not its area.** Both published units are 3 to 5 times as fast as ours for their node, and speed costs gate width. That is why `by_pitch` moves no delay and carries 30% of error.
+- **Pitch and V^2 carry a multiply-add's energy to within 30%, and not its area.** Both published units are 3 to 5 times as fast as ours, one and two nodes on, and speed costs gate width. That is why `by_pitch` moves no delay and carries 30% of error.
 - **The energy table many architecture papers use is far below measured units.** [Horowitz's 45 nm values](https://doi.org/10.1109/ISSCC.2014.6757323) add up to 4.6 pJ for an FP32 multiply and add at 0.9 V. The 28 nm unit above, two nodes on and at the same 0.9 V, takes 16.9. Do not mix them.
 
 ## Checks that are not silicon
@@ -131,7 +131,7 @@ A threshold shift can be written two ways. As volts in front of the gate, which 
 | Pull-downs 300 nm | 7.0 sigma, 0.0004 bits | 7.5 sigma, 0.00005 bits (+- 36%) | **5.5 sigma, 13 bits** (+- 31%) |
 
 - Asked the same way, the two methods agree: the whole cell survives a little more than its static margin says, down to 4 in 10^13.
-- Asked the other way, the wider pull-down is no longer enough at 1.0 V. In these cards 50 mV in the model takes 1.6 times the current of 50 mV at the gate at full drive.
+- Asked the other way, the wider pull-down is no longer enough at 1.0 V. In these cards 50 mV in the model takes 18.5 uA of 162 at full drive, and 50 mV at the gate 11.4. By hand: the channel's field in BSIM4 is (overdrive + 2 threshold) / oxide, so the shift in the model raises it by 0.1 V in 1.2 and costs about 4% of mobility, 7 uA.
 - Which one is right depends on how the 3.5 mV um was extracted, and for our kit nobody has. Until then `accuracy.sram_cell: wide` stands on the kinder reading. A lower word line or a higher cell supply at 85 C would have to be looked at again.
 - The offsets of the latch below use the harsher one. `Mismatch(shift=...)` offers both.
 
@@ -154,7 +154,7 @@ So we sped up both arrays and the lanes together, at the same energy an operatio
 | Backward 0.6B | 1.00; 0.99 | 1.25; 0.90 | 1.64; 0.81 | 1.93; 0.77 | 1.87; 0.78 (power limit) |
 
 Down to 3.6 ns the step follows the clock. Below it 8B decode waits for the HBM. The bus that does not matter today is what stops a chip twice as fast: with the pairs, 8B forward goes on from 1.74 to 2.00 times. So a wire's value is not its energy here; it is the clock it allows
-once the logic is good enough to ask for it. The backward pass at 1.51 ns meets the chip's 160 W limit, and the engine halves the clock.
+once the logic is good enough to ask for it. The backward pass at 1.51 ns meets the chip's 160 W limit, and the engine then halves the clock (see below).
 On a chip already at 2.92 ns the energy ceilings in 0.6B decode are BF16 cell -34%, INT8 cell -10%, bus -4%, lane -3%, SRAM -2%, HBM interface -2%, and a faster SRAM is worth 4.5% in speed.
 
 **2. Leakage is taken at 25 C.** At 85 C (`robust.py hot`) the ceilings in 0.6B decode move by at most 2 points: BF16 cell -30%, INT8 cell -8%, SRAM -4%, lane -3%, bus -3%. The die's leakage grows for every block, ours and
@@ -167,7 +167,8 @@ yours, by the engine's one law of temperature. A part with another flavour's tem
 | Flip-flops sharing a clock pair | 0.951 | 0.950 to 0.952 | leakage of the SRAM, taken 50% uncertain |
 | Charge-recycling bus | 0.981 | 0.980 to 0.982 | clock energy of the BF16 cell |
 
-The speed ratios do not move at all. A ratio is far better known than either number in it, as long as the uncertain block is in both. The part's own error is not: `follow` prints it, and says so when the unedited chip is inside it.
+The errors taken: multiply-adds 30% (S1, S2), their clocks 20% (DFF_X1 differs by 17% between cards and library), leakage 50% (library against cards, one_corner.md), SRAM energy 30% (our 7.7 pJ for a 64-bit read of 4 KiB; Horowitz's table has 10 for 8 KB),
+bus 20% (S6, S7, ngspice), HBM interface 100% (S9 to S11). The speed ratios do not move at all. A ratio is far better known than either number in it, as long as the uncertain block is in both. The part's own error is not: `follow` prints it, and says so when the unedited chip is inside it.
 Not in this table: the HBM's standby, which alone moves a token's energy by -14 to +16% (one_corner.md) and with it every percentage here by a sixth of itself.
 
 **4. A smaller cell also shortens the wires inside the mesh.** Not modelled. A part's energy is what you give it. The mesh's clock tree, edge registers and block-to-block wires are in the per-cell numbers `installed` shows and stay as they were. With `die: fit` the outline, the bus, its lanes across the
@@ -186,7 +187,7 @@ Cells and lanes are not derated for random variation in delay: at 100 gates a pa
 | Skin effect and dielectric loss in `links.solve` | absent; centimetre traces above 10 Gb/s belong to `vlsr.stack.steps.interposer` and `copper` |
 | The middle rail of the charge-recycling bus | its decoupling is not priced and its imbalance is assumed small |
 | How a threshold mismatch enters a transistor | 1.4 sigma on an SRAM read, above |
-| The engine's power limit | at 1.51 ns in the backward pass it halves the clock (`throttle_factor` 0.5, 101 W on average under a limit of 160). By our arithmetic the average at full clock would sit at the limit, so a few percent should do. Not looked into |
+| The engine's power limit | a design over its limit is tried at half its clock, then a quarter, and nothing between (`select_operating_point`, vlsr/thermal.py). At 1.51 ns the backward pass falls from 160 W to 101 that way, where a few percent of clock would do. Not changed: it would move stored results |
 | Supplies of their own | the regulator's loss is not priced. At 90% efficiency the idea above loses about a tenth of what the two blocks still draw |
 | Latency of an SRAM part | only its period is used, not a separate access time |
 | A bus at 7, 5 or 3 nm | never solved. `nw7_vlsr` clocks its arrays at 2.75 ns beside a bus sized, in 45 nm wire, for 3.14. The engine does not check it, and `clock` leaves the bus out there |
@@ -200,8 +201,8 @@ Cells and lanes are not derated for random variation in delay: at 100 gates a pa
 4. **Say where it goes.** A whole block: `swap(chip, "mac:int8", part)`. A cell in it: `inside(block, old, new, count=, on_path=)`. A wire: `link(...)`, then `swap(chip, "bus", part)`.
 5. **Follow it.** `print(follow(Idea("mine", chip=lambda c: swap(c, ...)), model, chip, phase=...))` gives the step, what sets the clock before and after, and the range your part's errors make. When the unedited chip is inside that range it says so.
 
-`examples/ideas/my_full_adder.py` does all five for a full adder in SPICE. `examples/ideas/my_measured_macro.py` was then written from this section alone, for a different case: one row of measured SRAM.
-Doing that took three things this section did not say, and now they are said: a cycle time is not an access time, so its second point could not be used for a supply law and `law=` had to be given; quantities the row does not state (area, leakage) stay ours; the word width had to be assumed.
+`examples/ideas/my_full_adder.py` does all five for a full adder in SPICE. `examples/ideas/my_measured_macro.py` is a different case, one row of measured SRAM, written afterwards from the docstrings alone. The author of the verbs wrote it, so that is a weak test; nobody else has tried.
+What it ran into: a cycle time is not an access time, so the row's second point could not be used for a supply law and `law=` had to be given; quantities a row does not state (here area and leakage) stay ours; the abstract gives no word width, so 64 bits are assumed.
 The answers: an adder twice as fast changes nothing, because the INT8 cell does not set the clock and its clock energy is not in the adder. The measured macro takes 2.2 times our macro's energy a bit, if its word is 64 bits, and that is 0.5% of a step, forward or backward.
 
 ## Predictions against results
