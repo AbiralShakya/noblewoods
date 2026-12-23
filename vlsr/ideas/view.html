@@ -15,6 +15,7 @@ svg{display:block;width:100%;height:auto}svg text{font:11px ui-sans-serif,system
 <h2>Schedule</h2><div class="sub key" id="key"></div><div id="schedule"></div>
 <h2>Tensors</h2><div class="sub">● written &nbsp; ○ read &nbsp; × no longer moved &nbsp; bytes moved in this layer</div><div class="scroll" id="tensors"></div>
 <h2>Resources, whole step</h2><div class="scroll"><table id="resources"></table></div>
+<h2>Measured error of past predictions, this chip and phase</h2><div class="scroll"><table id="error"></table></div>
 <h2>Limit</h2><div class="scroll"><table id="limit"></table></div>
 <div id="assumes" class="sub" style="margin-top:18px"></div>
 </main><script id="data" type="application/json">__DATA__</script><script>
@@ -76,6 +77,10 @@ for(const n of RN){const b=D.before.resources[n]||{},a=D.after.resources[n]||{},
 tr($("limit"),["","load ÷ peak rate","= least time","busy","step","busy ÷ step"],1);
 for(const s of SIDES){const q=D[s].summary,n=q.time_bound_by,r=D[s].resources[n]||D[s].resources[String(n).replace(/^compute:/,"")];if(!r){tr($("limit"),[s+": "+n,"–","–","–",si(q.step_time_s,"s"),"–"]);continue}
   tr($("limit"),[s+": "+n,si(r.load,r.load_unit)+" ÷ "+si(r.peak_per_s,r.load_unit+"/s"),si(r.floor_s,"s"),si(r.busy_s,"s"),si(q.step_time_s,"s"),r.busy_s==null?"–":(100*r.busy_s/q.step_time_s).toFixed(1)+"%"])}
+tr($("error"),["","points","predicted ÷ measured − 1","step time, if wrong by as much",{t:"what was measured",c:"l"},{t:"record",c:"l"}],1);
+const pc=v=>(v>0?"+":"")+(100*v).toFixed(1)+"%";
+for(const s of SIDES){const m=D[s].measured;tr($("error"),m.errors?[s,m.errors.length+(m.blind?", predicted first":", not blind"),pc(m.least)+(m.most!==m.least?" to "+pc(m.most):""),m.step_time_s?(m.step_time_s[1]-m.step_time_s[0]<1e-9*m.step_time_s[1]?si(m.step_time_s[0],"s"):si(m.step_time_s[0],"s")+" to "+si(m.step_time_s[1],"s")):"–",{t:m.what,c:"src"},{t:m.record,c:"src"}]:[s,"none","not measured","–","",""])}
+tr($("error"),["after ÷ before","none","not measured","–","",""]);
 if(D.assumes.length)$("assumes").textContent="Assumes: "+D.assumes.join("; ");
 const down=(n,t,m)=>{const a=el("a",{download:n,href:URL.createObjectURL(new Blob([t],{type:m}))});a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1e3)};
 $("json").onclick=()=>down("trace.json",document.getElementById("data").textContent,"application/json");
