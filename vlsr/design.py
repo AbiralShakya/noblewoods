@@ -24,6 +24,7 @@ from vlsr.ir import FORMAT_BITS, CallShape, Parallelism
 from vlsr.mappers.base import ATTENTION_SPLIT_CHOICES, CapacityError
 from vlsr.mappers.native_plan_cache import native_plan_scope
 from vlsr.presets import HW_DIR
+from vlsr.released_formats import for_chip
 from vlsr.run import (ModelSource, _INFERENCE_FORMATS, _merge, _resolve_runtime_files, check_primary_mapper,
                              make_scenario, run_point)
 from vlsr.hardware_provenance import described_hardware
@@ -644,6 +645,10 @@ def _source_and_scenario(key, cfg, root, *, hardware=None, **options):
     def resolve():
         source = _source(cfg, root)
         scenario = _scenario_for_source(source, cfg, **options)
+        if hardware is not None:
+            source, source_note = for_chip(source, scenario, hardware)
+            if source_note:
+                source.note = source_note
         if (hardware is not None and "vector_weight_fmt" not in source.build and not source.is_fixed
                 and any(unit.vector_instructions for unit in hardware.compute)):
             model = source.model_config(training=scenario.phase in _TRAINING_PHASES)
@@ -1506,6 +1511,8 @@ def _evaluate_model_config(data, root, detail, traffic, *, require_memory_comple
     summary = {**report.summary(), "metrics_scope": scope,
                "token_kind": token_kind}
     if (note := missing_mapper_note((data.get("options") or {}).get("mapper"))):
+        summary["warnings"] = [*(summary.get("warnings") or ()), note]
+    if (note := getattr(source, "note", None)):
         summary["warnings"] = [*(summary.get("warnings") or ()), note]
     from vlsr.design_cost import cost_coverage, cost_proxy
 

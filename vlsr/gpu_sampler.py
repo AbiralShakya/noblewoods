@@ -5,6 +5,7 @@ vLLM a partial maximum over the row and a combine (greedy_argmax, or gumbel_samp
 ``sampling_implementation: gumbel_max``, with ``sampling_policy: greedy`` for temperature 0, and the default when a GPU preset decodes. Sources: docs/GPU_SAMPLER.md."""
 from __future__ import annotations
 
+import copy
 from typing import Any, Iterable, Mapping, Optional, Tuple
 
 DOMINATES = 0.2        # of the step
@@ -53,4 +54,6 @@ def serving_source(source: Any, scenario: Any, hardware: Any) -> Any:
     """``source`` with a serving stack's sampler when a GPU decodes and nobody named one, else ``source`` itself."""
     if source.is_fixed or getattr(scenario, "phase", None) != "decode" or "sampling_implementation" in (source.build or {}) or not launches_kernels(hardware):
         return source
-    return type(source)(source.ref, source.revision, {**(source.build or {}), "sampling_implementation": "gumbel_max"}, base_dir=source.base_dir)
+    out = copy.copy(source)                      # with the config already read, which may be widened for this chip (vlsr.released_formats)
+    out.build, out._options = {**(source.build or {}), "sampling_implementation": "gumbel_max"}, None
+    return out

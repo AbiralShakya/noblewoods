@@ -114,7 +114,7 @@ def test_the_server_returns_the_compared_model():
     assert body["sweep_spec"] == {"param": "workload.model", "values": ["muse_glimmer_30b", "qwen4_35b_a3b"]}
 
 
-@pytest.mark.parametrize("model, tp", [("qwen3_8b", 1), ("qwen4_35b_a3b", 2), ("deepseek_v4_1_flash", 4),
+@pytest.mark.parametrize("model, tp", [("qwen3_8b", 1), ("qwen4_35b_a3b", 2), ("deepseek_v4_1_flash", 2),
                                        ("kimi_k3_1_pro", 8)])
 def test_inferred_chips_hold_the_weights_or_fill_the_box(model, tp):
     out = ask(f"{model} on b200")

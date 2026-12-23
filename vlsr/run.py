@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple, Union
 
 from vlsr.gpu_sampler import serving_source
+from vlsr.released_formats import for_chip
 from vlsr.evaluate import (EvaluationError, Report, apply_overrides, evaluate, git_info, hardware_sources,
                                  sensitivity, tool_versions)
 from vlsr.ir import Access, FORMAT_BITS, Op, Parallelism, Precision, Scenario, Tensor, Workload, ordered_spans
@@ -531,6 +532,7 @@ class ModelSource:
         self.fixed: Optional[Workload] = None
         self.fixed_precision: Dict[str, set] = {}
         self.cfg = None
+        self.widened: Tuple[str, ...] = ()       # released formats the chip does not multiply (vlsr.released_formats)
         self._read_hub_reference()
         if base_dir is not None:
             from workloads.hf import is_hub_repo_id
@@ -592,7 +594,7 @@ class ModelSource:
     def workload(self, scenario: Optional[Scenario], *, training_local_group=None) -> Workload:
         from vlsr.fixed_plan import product_decision
 
-        key = ("model workload", self.local_path, self.revision, repr(self.build), scenario, training_local_group)
+        key = ("model workload", self.local_path, self.revision, repr(self.build), scenario, training_local_group, *self.widened)
         return product_decision(key, lambda: self._build_workload(scenario, training_local_group), immutable=True)
 
     def _build_workload(self, scenario, training_local_group):
@@ -958,12 +960,15 @@ def run(hw_ref: Union[str, Path], model: str, scenarios: Sequence[Scenario],
     reports = []
     for sc in ([None] if src.is_fixed else scenarios):
         try:
-            wl = serving_source(src, sc, hw).workload(sc)
+            chosen, widened = for_chip(src, sc, hw)
+            wl = serving_source(chosen, sc, hw).workload(sc)
             (priced, plan), bounded = answered(lambda: price_defaults(
                 _priced_run_point, declaration, overrides, wl, point_options, sens, verify, with_plan=True),
                 rate=lambda found: found[0]["report_obj"].tokens_per_s)
             rep = priced["report_obj"]
             rep.warnings.extend(lookup_bound_lines(bounded))
+            if widened:
+                rep.warnings.append(widened)
             if marginal is not None:
                 if plan.evaluations:
                     from vlsr.marginal import analyze
@@ -1121,7 +1126,7 @@ def sweep(experiment: Union[str, Path, Mapping[str, Any]], output_dir: Optional[
                     try:
                         if hw_err:
                             raise EvaluationError(hw_err)
-                        wl = serving_source(src, sc, hw).workload(sc)
+                        wl = serving_source(for_chip(src, sc, hw)[0], sc, hw).workload(sc)
                         rep, s, check = _run_verified_point(hw, wl, dict(options, provenance=False),
                                                             sens, verification)
                         rec["summary"] = rep.summary()
