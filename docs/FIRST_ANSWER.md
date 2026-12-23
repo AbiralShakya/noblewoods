@@ -40,8 +40,8 @@ sweep:
 
 | | mean error | max error |
 |---|---:|---:|
-| tok/s | 2.3 % | 4.8 % |
-| J/token | 2.9 % | 6.5 % |
+| tok/s | 2.9 % | 4.5 % |
+| J/token | 3.4 % | 6.3 % |
 
 The anchors reproduce the stored runs exactly.
 
