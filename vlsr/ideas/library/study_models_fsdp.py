@@ -26,6 +26,8 @@ from vlsr.ir import Access, Op, Tensor, Workload, format_bytes
 #: TorchTitan's ``selective_ac_option = "op"`` at commit 9dec370 (torchtitan/parallelisms/parallelize_llama.py, ``_save_list`` and ``_custom_policy``):
 #: the outputs of every second matrix product of a layer are saved, counting from the first (wq, wv, w1, w2 of wq wk wv wo w1 w3 w2), and those of
 #: scaled-dot-product attention. Named as the engine names the tensors those products write.
+PRECISION = {"weights": "bf16", "activations": "bf16", "kv_cache": "bf16", "compute": "bf16"}      # Llama 3.1 8B's checkpoint and TorchTitan's mixed precision, stated
+
 OP_POLICY = (r"\.attn_q$", r"\.attn_v$", r"\.mlp_up\.gate$", r"\.mlp_out$", r"\.attn_out$")
 
 
@@ -295,7 +297,7 @@ def _time(gpus: int):
     from vlsr.ideas import compare
     from vlsr.roofline import _enlarged_memory
     with _enlarged_memory():                      # the one-GPU step before the edit holds 219 GiB
-        found = compare(torchtitan(gpus), "llama3_1_8b", "nvidia_h100_sxm", phase="train", batch=2, context=8192, optimizer="adamw")
+        found = compare(torchtitan(gpus), "llama3_1_8b", "nvidia_h100_sxm", phase="train", batch=2, context=8192, optimizer="adamw", precision=PRECISION)
     return gpus, found.after.report["summary"]["tokens_per_s"]
 
 
@@ -305,7 +307,7 @@ if __name__ == "__main__":
     from vlsr.ir import Parallelism, Precision, Scenario
     from workloads.builders import BuildOptions, build_workload
     from workloads.hf import load_config
-    one = build_workload(load_config(bundled.model("llama3_1_8b")), Scenario("train", 2, 8192, Precision(), Parallelism(), optimizer="adamw"), BuildOptions())
+    one = build_workload(load_config(bundled.model("llama3_1_8b")), Scenario("train", 2, 8192, Precision(**PRECISION), Parallelism(), optimizer="adamw"), BuildOptions())
     for gpus in (8, 128):
         p = peak(torchtitan(gpus).step(one))
         print(f"{gpus:4d} GPUs: {p['total'] / 2**30:6.2f} GiB at {p['at']}  (" + ", ".join(f"{k} {v / 2**30:.2f}" for k, v in p.items() if k not in ("total", "at")) + ")")

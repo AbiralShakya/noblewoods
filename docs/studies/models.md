@@ -6,6 +6,9 @@ and published, asked VLSR for its answer first, and only then put the measuremen
 This file is written in the order the work was done. Hand predictions were committed before VLSR was run, and VLSR's answers before any
 measurement was read. Where I had already seen part of a published answer, that is said next to the question.
 
+Every run states its formats (`precision=`, the checkpoint's BF16), so that a change of the default format does not move these numbers. For questions 1
+and 3 stating them changes nothing, to the last digit. For question 2 it does: the first run was in INT8 without saying so, and is corrected there.
+
 ## What I had to open the source for
 
 Each item is a place where the README and the docs were not enough to get on. They are defects in the docs or in the interface.
@@ -39,6 +42,8 @@ Each item is a place where the README and the docs were not enough to get on. Th
 14. **`compare()` cannot price an optimizer step alone**: `roofline_report` has no phase `optimizer`, though `vlsr run --phase optimizer` has. The whole
     step's passes (`report["hooks"]["training"]["passes"]`) are the way round, and no page says so.
 15. **The B300 training file is one GPU** (`system.chips: 1`), so any split on it needs a chip edit back to the board's eight.
+16. **`export.capture`, and so `compare()`, on a hardware file priced a BF16 checkpoint in INT8 weights, activations and products** unless `precision` was
+    given, and the report did not say which formats it used. My first answer to question 2 was in INT8 for that reason. Every run here now states `precision`.
 
 ## Question 1. What does a GPU hold when FSDP trains an 8B model?
 
@@ -179,49 +184,56 @@ on `examples/systems/nvidia_h100_sxm_vllm_graph.yaml` (CUDA graphs, vLLM's kerne
 python -m vlsr.ideas.library.study_models_hybrid decode     # and: prefill; --tiled for the fused attention's loads beside its products
 ```
 
-| context | decode, MLA ms | hybrid ms | MLA / hybrid | the same, `tiled`: MLA ms | hybrid ms | MLA / hybrid |
-|---|---:|---:|---:|---:|---:|---:|
-| 4k | 3.12 | 3.59 | 0.87 | 3.09 | 3.58 | 0.86 |
-| 128k | 5.26 | 4.14 | 1.27 | 4.42 | 3.92 | 1.13 |
-| 256k | 7.45 | 4.71 | 1.58 | 5.78 | 4.28 | 1.35 |
-| 512k | 11.85 | 5.85 | 2.03 | 8.52 | 4.98 | 1.71 |
-| 1M | 20.66 | 8.13 | **2.54** | 13.99 | 6.40 | **2.18** |
+**Correction, made after the measurements were read.** That first run did not state the formats, and through `export.capture` a hardware file was then
+priced with INT8 weights, activations and products and a BF16 cache, not the checkpoint's BF16. Nothing in the report said so (item 16). The tables below are
+the same runs with `precision` stated as the checkpoint's (BF16, the KDA state in FP32), nothing else changed. The INT8 ratios of the first run are kept
+in the last column of each table for the record.
 
-| prompt | prefill, MLA s | hybrid s | MLA / hybrid | `tiled`: MLA / hybrid |
+| context | decode, MLA ms | hybrid ms | MLA / hybrid | `tiled`: MLA ms | hybrid ms | MLA / hybrid | first run, INT8: preset, `tiled` |
+|---|---:|---:|---:|---:|---:|---:|---|
+| 4k | 4.13 | 4.73 | 0.87 | 4.10 | 4.72 | 0.87 | 0.87, 0.86 |
+| 128k | 6.26 | 5.28 | 1.19 | 5.42 | 5.06 | 1.07 | 1.27, 1.13 |
+| 256k | 8.46 | 5.85 | 1.45 | 6.79 | 5.42 | 1.25 | 1.58, 1.35 |
+| 512k | 12.86 | 6.99 | 1.84 | 9.53 | 6.13 | 1.56 | 2.03, 1.71 |
+| 1M | 21.67 | 9.27 | **2.34** | 15.00 | 7.54 | **1.99** | 2.54, 2.18 |
+
+| prompt | prefill, MLA s | hybrid s | MLA / hybrid | first run, INT8 |
 |---|---:|---:|---:|---:|
-| 4k | 0.0433 | 0.0408 | 1.06 | 1.05 |
-| 128k | 11.34 | 3.49 | 3.25 | 3.23 |
-| 1M | 696.9 | 185.0 | **3.77** | 3.76 |
+| 4k | 0.0727 | 0.0747 | 0.97 | 1.06 |
+| 128k | 11.78 | 4.08 | 2.88 | 3.25 |
+| 512k (run after the labels were read) | 176.9 | 49.9 | 3.54 | 3.68 |
+| 1M | 700.3 | 189.6 | **3.69** | 3.77 |
 
-- **The preset's decode attention is the sum of its parts.** At 1M one MLA layer's attention takes 661 us: HBM 405, tensor cores 221, CUDA cores 25. That is
-  the open fault in `docs/results/sanity_sweep.md`. With `fusion.overlap.attention: tiled` it takes the longest of them, and MLA's 1M step falls from 20.66 to
-  13.99 ms (the published 11.48 is in between, read before; see above). The ratio falls from 2.54 to 2.18.
-- **At 4k the hybrid is slower** (0.86 to 0.87). Its 20 KDA layers have more kernels than MLA layers, and at batch 1 the step is bound by each kernel's fixed
-  start (`kernel_fixed`, 2.8 us a kernel on this description).
-- **Prefill** is bound by the CUDA cores (the softmax's exponentials) plus the tensor cores, added: 3.77 at 1M against my 3.65. `tiled` changes nothing there;
-  it overlaps loads, not the softmax with the products. One H100 would take 697 s for MLA's 1M prompt, so the paper's figure (latencies under a minute)
-  was measured on several GPUs, which it does not name. Only the ratio can be compared.
+- **The preset's decode attention is the sum of its parts.** At 1M one MLA layer's attention lasts its HBM time plus its tensor-core time plus its CUDA-core
+  time. That is the open fault in `docs/results/sanity_sweep.md`. With `fusion.overlap.attention: tiled` it lasts the longest of them, and MLA's 1M step
+  falls from 21.67 to 15.00 ms.
+- **At 4k the hybrid is slower** (0.87): its KDA projections hold more weights than MLA's, and it runs more kernels.
+- **Prefill** is bound by the CUDA cores (the softmax's exponentials) plus the tensor cores, added: 3.69 at 1M against my 3.65. `tiled` overlaps loads, not
+  the softmax with the products, and changes nothing there. One H100 would take 700 s for MLA's 1M prompt, so the paper's figure (latencies under a
+  minute) was measured on several GPUs, which it does not name. Only the ratio can be compared.
 
-**Against the measurement.** The labelled ratios of Figure 7, read after the commit above: prefill 2.3x at 512k and 2.9x at 1M; decode 1.8x at 512k and
-2.2x at 1M (the text says 2.3x). VLSR's prefill at 512k was run after reading them (`point(("mla", "prefill", 524288, False))`), with nothing changed.
+**Against the measurement.** The labelled ratios of Figure 7: prefill 2.3x at 512k and 2.9x at 1M; decode 1.8x at 512k and 2.2x at 1M (the text says 2.3x).
 
-| | measured | by hand | VLSR, preset | error | VLSR, `tiled` | error |
-|---|---:|---:|---:|---:|---:|---:|
-| decode, 512k | 1.8 | 2.12 | 2.03 | +13% | 1.71 | **-5%** |
-| decode, 1M | 2.2 (text 2.3) | 2.61 | 2.54 | +15% | 2.18 | **-1% (-5%)** |
-| prefill, 512k | 2.3 | 3.6 | 3.68 | **+60%** | 3.68 | +60% |
-| prefill, 1M | 2.9 | 3.65 | 3.77 | **+30%** | 3.76 | +30% |
-| MLA decode at 1M, ms, if Figure 1(b)'s 11.48 is batch 1 on an H100-class GPU | 11.48 | 11.5 | 20.66 | +80% | 13.99 | +22% |
+| | measured | by hand | VLSR, BF16, preset | error | VLSR, BF16, `tiled` | error | first run, INT8: preset, `tiled` |
+|---|---:|---:|---:|---:|---:|---:|---|
+| decode, 512k | 1.8 | 2.12 | 1.84 | **+2%** | 1.56 | -14% | +13%, -5% |
+| decode, 1M | 2.2 (text 2.3) | 2.61 | 2.34 | **+6% (+2%)** | 1.99 | -10% (-13%) | +15%, -1% |
+| prefill, 512k | 2.3 | 3.6 | 3.54 | **+54%** | | | +60% |
+| prefill, 1M | 2.9 | 3.65 | 3.69 | **+27%** | | | +30% |
+| MLA decode at 1M, ms, if Figure 1(b)'s 11.48 is batch 1 on one H100-class GPU | 11.48 | 11.5 | 21.67 | +89% | 15.00 | +31% | |
 
-- **Decode comes out, once attention's loads overlap its products.** The hand count of bytes is 18 to 19% high. VLSR is within 5% because it adds what bytes
-  leave out: a fixed start for each of the hybrid's extra kernels (2.8 us on this description). That also gives a result a hand count does not: below
-  about 100k tokens the hybrid is the slower model at batch 1 (0.86 at 4k). The figure has no label there, so this is not checked.
+- **The decode ratio comes out within 2 to 6% with the preset, and 10 to 14% low with the loads overlapped.** I would not read the first as the better
+  model. Its MLA step is 89% longer than the one published time, so the ratio agrees through two errors of the same sign in the numerator and the
+  denominator. The hand count of bytes alone is 18 to 19% high. What VLSR adds to it is every kernel the bytes leave out, and with them the crossover:
+  below about 100k tokens the hybrid is the slower model at batch 1. The figure has no label there, so this is not checked.
+- **The first run's "within 5%" was a result of 8-bit weights.** Weights are a larger share of the hybrid's bytes than of MLA's, so halving them raised the
+  ratio. With the checkpoint's format the preset's rule and the overlapped rule trade places.
 - **Prefill does not come out, and the miss says what is missing.** If the hybrid's time were 7/27 of MLA's attention and nothing else, the ratio would be
-  3.7 at both lengths. Measured, it is 2.3 and 2.9. Solving the two points for a hybrid made of the MLA layers plus a part linear in length: that part is
-  0.18 of MLA's 512k prefill at 512k, and twice as much at 1M, so it is linear. On one H100 that part would be about 31 s at 512k (16 s if MLA's attention
-  really runs twice as fast as the preset's sum of exponentials and products). VLSR prices everything in the hybrid that is not MLA attention at 2.6 s.
-  **The linear-time work of the hybrid, KDA's chunked prefill and the experts, is 6 to 12 times dearer in the measurement than in VLSR.** That is the
-  wrong conclusion a designer would draw from VLSR: it says the 3:1 hybrid cuts a 512k prompt to 27%; the paper measured 43%.
+  3.7 at both lengths. Measured, it is 2.3 and 2.9. Solving the two points for a hybrid made of the MLA layers plus a part linear in length: on one H100 that
+  part is about 32 s at 512k and 62 s at 1M, so it is linear (17 s at 512k if MLA's attention really runs twice as fast as the preset's sum of
+  exponentials and products). VLSR prices everything in the hybrid that is not MLA attention at 5.0 and 10.0 s. **The linear-time work of the hybrid,
+  KDA's chunked prefill and the experts, is 3 to 6 times dearer in the measurement than in VLSR.** That is the wrong conclusion a designer would draw from
+  VLSR: it says the 3:1 hybrid cuts a 512k prompt to 28% of all-MLA's; the paper measured 43%.
 - What I cannot separate: which of KDA's kernels, the experts or the serving stack carries those seconds. The recurrent depth bound of
   `docs/results/recurrent_prefill_depth.md` (chunks walked in order) gives 8,192 chunks x 1.87 us = 15 ms a layer at 512k, far too little. The paper does not
   name the GPU or how many were used, so absolute times are not compared except the one line above.
@@ -298,8 +310,8 @@ Megatron-Bridge summary, 26.02: 30,411 tokens/s a GPU at 700 TFLOP/s, so Megatro
 | question | the page | VLSR | what VLSR added |
 |---|---|---|---|
 | 1, FSDP memory | 68 GiB allocated, with one slip | 72.1 with two terms by hand | the peak where it is (the start of the backward pass, not the end of the forward), and a count I could test byte for byte. Only after I wrote four edits. Nothing as shipped. |
-| 2, hybrid decode | 2.6 at 1M, +19% | 2.18, -1% | the fixed start of each kernel, and with it the crossover: below about 100k tokens the hybrid is slower at batch 1 |
-| 2, hybrid prefill | 3.65 at 1M, +26% | 3.77, +30% | nothing: both count arithmetic, and the measured hybrid spends 6 to 12 times longer on its linear-time work |
+| 2, hybrid decode | 2.6 at 1M, +19% | 2.34, +6% (overlapped loads: 1.99, -10%) | every kernel the bytes leave out, and with them the crossover: below about 100k tokens the hybrid is slower at batch 1; the ratio agrees partly through errors that cancel |
+| 2, hybrid prefill | 3.65 at 1M, +26% | 3.69, +27% | nothing: both count arithmetic, and the measured hybrid spends 3 to 6 times longer on its linear-time work |
 | 3, Muon | 0.4 to 1.0% | 1.1% | the achieved rate on 768 x 2,048 products, and AdamW's own update; both miss a measured 3.9% |
 
 ## Ideal assumptions met, their size here, and whether a user can change them
@@ -308,7 +320,7 @@ Megatron-Bridge summary, 26.02: 30,411 tokens/s a GPU at 700 TFLOP/s, so Megatro
 |---|---|---|---|
 | a tensor lives until its last read; no allocator | 1 | 5.0 GiB of buffers that live longer; about 10 GiB of allocator reserve (not separated) | no: the step has no "free here" |
 | the step is the builder's program: gate and up packed, queries rotated in place, a fused loss | 1, 3 | 4 GiB (rope), 7.8 GiB (loss), 1.9 times the experts' Newton-Schulz FLOPs | by an edit of the step, as here; no option |
-| a fused kernel's parts in turn: loads, then products, then exponentials | 2 | MLA's 1M decode step 20.66 against 13.99 ms; prefill attention, products and exponentials added, up to 2 times | decode: `fusion.overlap.attention: tiled`; prefill: no option found |
+| a fused kernel's parts in turn: loads, then products, then exponentials | 2 | MLA's 1M decode step 21.67 against 15.00 ms; prefill attention, products and exponentials added, up to 2 times | decode: `fusion.overlap.attention: tiled`; prefill: no option found |
 | collectives beside nothing | 1, 3 | 0.12 of 2.87 s (FSDP); 0.059 of 5.2 s (the weights' all-gather) | `options.comm_overlap` |
 | no experts' all-to-all, routing or permutation in a training step on one GPU | 3 | part of a step 39% too short | no |
 | many small matrices as one product (256 experts' Newton-Schulz at once) | 3 | unknown, likely most of the 5.7 times | no |
@@ -323,19 +335,20 @@ Megatron-Bridge summary, 26.02: 30,411 tokens/s a GPU at 700 TFLOP/s, so Megatro
    and the allocator are not expressible.
 2. **The step is one program, not the user's** (1, 2, 3). Packed tensors, in-place updates, fused losses, which matrices an optimizer treats as one, which
    are run together. Each answer here needed an edit or a hand term for it.
-3. **Prefill of linear-attention hybrids** (2). The hybrid's linear-time work is 6 to 12 times cheaper in VLSR than in the measurement. This study cannot
+3. **Prefill of linear-attention hybrids** (2). The hybrid's linear-time work is 3 to 6 times cheaper in VLSR than in the measurement. This study cannot
    say which kernel holds it; `docs/results/recurrent_prefill_depth.md` already finds the recurrence kernels 42 to 56% too fast on an A100, which is not
    enough to explain it.
 4. **Expert-parallel training on one GPU's share** (3): the all-to-all and its permutations are missing, and the step is 39% short.
-5. **Small things a user trips on** (all): `compare()` with a model that does not fit, an optimizer step alone, context splits of a training step at the
-   default precision (item 7).
+5. **Small things a user trips on** (all): formats chosen for the user and not printed (item 16), `compare()` with a model that does not fit, an optimizer
+   step alone, context splits of a training step at the default precision (item 7).
 
 ## Verdict
 
-Would I use VLSR next week? **Yes, for two things.** First, decode at long context: comparing mixers by what each reads, on a chip I can edit, with each
-kernel's fixed start counted. That came within 5% of a published ratio I would otherwise have guessed at within 20%. Second, memory books: once a step is
+Would I use VLSR next week? **Yes, for two things.** First, decode at long context: comparing mixers by what each reads, on a chip I can edit, with every
+kernel counted. Its ratio came within 2 to 6% of the published one, where my count of bytes was 19% high, though its absolute MLA step is too long and I
+would check that before quoting it. Second, memory books: once a step is
 edited to be my program, `held()` and the step's own lifetimes let me check a peak byte by byte, and see which term moves when I change the policy.
 
-**What would make me close it:** prefill of a hybrid, where it is 30 to 60% too optimistic about exactly the model I would be choosing; training memory,
+**What would make me close it:** prefill of a hybrid, where it is 27 to 54% too optimistic about exactly the model I would be choosing; training memory,
 where the shipped commands disagree with each other by a factor of four and refuse a run that fits on 8 GPUs; and MoE training time, 39% short. Each is
 the kind of number I would put in a paper, and in each the shipped answer is not one I could defend.

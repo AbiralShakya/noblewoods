@@ -19,6 +19,7 @@ from vlsr.training_step import shard_optimizer
 ROOT = Path(__file__).resolve().parents[3]
 MODEL = ROOT / "docs/studies/models/qwen3_30b_a3b"
 CHIP = ROOT / "examples/systems/nvidia_b300_sxm6_pytorch_train.yaml"
+PRECISION = {"weights": "bf16", "activations": "bf16", "kv_cache": "bf16", "compute": "bf16"}      # the checkpoint's, stated
 
 
 def layerwise(ranks: int) -> Idea:
@@ -34,7 +35,7 @@ def passes(job):
     from vlsr.roofline import _enlarged_memory
     optimizer, batch, tokens, ranks = job
     with _enlarged_memory():                      # all 30.5 B parameters with their state do not fit one GPU before the split
-        found = compare(layerwise(ranks), str(MODEL), str(CHIP), phase="train", batch=batch, context=tokens, optimizer=optimizer)
+        found = compare(layerwise(ranks), str(MODEL), str(CHIP), phase="train", batch=batch, context=tokens, optimizer=optimizer, precision=PRECISION)
     return job, {k: v["time_s"] for k, v in found.after.report["hooks"]["training"]["passes"].items()}
 
 

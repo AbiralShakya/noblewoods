@@ -5,7 +5,7 @@ from collections import defaultdict
 import pytest
 
 from vlsr.ir import Parallelism, Precision, Scenario
-from vlsr.ideas.library.study_models_fsdp import OP_POLICY, eager_loss, fsdp, halves, out_of_place, peak, selective
+from vlsr.ideas.library.study_models_fsdp import OP_POLICY, PRECISION, eager_loss, fsdp, halves, out_of_place, peak, selective
 from vlsr.training_step import recompute_layers
 from workloads.builders import BuildOptions, build_workload
 from workloads.hf import load_config
@@ -13,7 +13,7 @@ from workloads.hf import load_config
 
 def step(model="smollm2_135m", batch=1, tokens=1024, optimizer="adamw"):
     from vlsr import bundled
-    return build_workload(load_config(bundled.model(model)), Scenario("train", batch, tokens, Precision(), Parallelism(), optimizer=optimizer),
+    return build_workload(load_config(bundled.model(model)), Scenario("train", batch, tokens, Precision(**PRECISION), Parallelism(), optimizer=optimizer),
                           BuildOptions(muon_ns_iterations=5 if optimizer == "muon" else None))
 
 

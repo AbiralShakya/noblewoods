@@ -19,6 +19,8 @@ from vlsr.ideas import Idea
 ROOT = Path(__file__).resolve().parents[3]
 MODELS = {"hybrid": ROOT / "docs/studies/models/kimi_linear_48b", "mla": ROOT / "docs/studies/models/kimi_mla_48b"}
 CHIP = ROOT / "examples/systems/nvidia_h100_sxm_vllm_graph.yaml"
+# Stated, so that a change of the default format does not move these numbers: both checkpoints are bf16, and KDA keeps its state in FP32 as the config says.
+PRECISION = {"weights": "bf16", "activations": "bf16", "kv_cache": "bf16", "compute": "bf16", "state": "fp32"}
 CONTEXTS = {"decode": (4096, 131072, 262144, 524288, 1048576), "prefill": (4096, 131072, 1048576)}
 TILED = Idea("fused attention loads a later block while it computes an earlier one",
              chip=lambda c: {**c, "fusion": {**(c.get("fusion") or {}), "overlap": {**((c.get("fusion") or {}).get("overlap") or {}), "attention": "tiled"}}},
@@ -39,7 +41,8 @@ def point(job):
     from vlsr.roofline import _enlarged_memory
     name, phase, context, tiled = job
     with _enlarged_memory():
-        report, result = export.capture(str(MODELS[name]), chip(tiled), phase=phase, batch=1, context=context, build={"sampling_implementation": "gumbel_max"})
+        report, result = export.capture(str(MODELS[name]), chip(tiled), phase=phase, batch=1, context=context, precision=PRECISION,
+                                         build={"sampling_implementation": "gumbel_max"})
     ops = result["report"]["ops"]
     attention = sum(o["time_s"] for o in ops if o["name"].split(".", 1)[-1] == "attention")
     return {"model": name, "phase": phase, "context": context, "tiled": tiled, "step_s": report["summary"]["step_time_s"], "attention_s": attention,
