@@ -220,3 +220,31 @@ def test_long_package_wire_is_a_line():
                     flight = mm * math.sqrt(float(tech.interposer.rdl["dielectric"])) / 0.2998
                     assert (d.delay_ps > flight) == (name == "solved")      # Elmore's edge arrives faster than light does
     assert rate["elmore", 15] > 8 and rate["solved", 15] <= 3 and rate["solved", 2] > 8
+
+
+# ---------------------------------------------------------------- rack, optics, heat
+
+def test_nvlink5_latency_scored_on_the_points_left_out():
+    data = json.loads((REPO / "data/rack/gb200_allreduce.json").read_text())
+
+    def errors(curve):
+        out = []
+        for g, times in data["all_reduce_us"][curve].items():
+            for size, us in zip(data["bytes"], times):
+                if (g, size) not in (("2", 128), ("64", 128)):             # the two it was fitted on
+                    out.append(abs(rack.flat("all_reduce", size, int(g), rack.levels("nvl72", int(g))[0], curve)["seconds"] * 1e6 / us - 1))
+        return statistics.median(out)
+    ring, tree = errors("ring"), errors("tree")
+    with accuracy.scope({"nvlink5_latency": "fitted"}):
+        assert rack.nvlink5_terms() == pytest.approx((2.894, 2.313), abs=0.001)
+        assert ring > 1.3 and errors("ring") < 0.15
+        assert errors("tree") > tree > 0.5                                 # the tree form is wrong on this machine either way
+
+
+def test_published_switch_count():
+    derived = rack.levels("nvl72", 72)[0]
+    with accuracy.scope({"switch_chips": "published"}):
+        stated = rack.levels("nvl72", 72)[0]
+    assert (derived.switches, stated.switches) == (41, 18)
+    assert stated.switches * 7.2e12 == pytest.approx(72 * 1.8e12)
+    assert stated.bytes_per_s == derived.bytes_per_s and any("ASSUMPTION" in note for note in stated.notes)

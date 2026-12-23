@@ -71,6 +71,8 @@ from typing import Any, Dict, List, Optional, Tuple
 import yaml
 
 from vlsr._resources import resource_path
+from vlsr import accuracy
+from vlsr.accuracy import choice
 from vlsr.roofline import PHASES, TRAINING_PHASES
 
 ROOT = resource_path()          # the source checkout, or vlsr/_data in an installed wheel
@@ -180,6 +182,8 @@ def scaleup_level(topology: str, gpus: int, port_fraction: float = 1.0) -> Level
         raise ValueError(f"port_fraction: a share of the full port, above 0 and at most 1 (got {port_fraction:g})")
     comps = components()
     dom = comps["domains"][topology]
+    if choice("switch_chips") and "published_switches" in dom:
+        dom = {**dom, **dom["published_switches"]}
     copper = copper_pj_per_bit()
     if dom["kind"] == "direct_measured":
         if gpus > dom["max_gpus"]:
@@ -282,9 +286,27 @@ def levels(topology: str, gpus: int, port_fraction: float = 1.0) -> List[Level]:
     return [up, scaleout_level(domains, size)]
 
 
-def _terms(kind: str) -> Tuple[float, float, float]:
+def _terms(kind: str, level: Optional["Level"] = None) -> Tuple[float, float, float]:
     t = measured_terms()["terms"][kind]
-    return float(t["latency_us"]) * US, float(t["latency_per_peer_us"]) * US, float(t["bandwidth_efficiency"])
+    a0, a1, eta = float(t["latency_us"]) * US, float(t["latency_per_peer_us"]) * US, float(t["bandwidth_efficiency"])
+    if level is not None and level.name == "nvl72" and choice("nvlink5_latency"):
+        first, each = nvlink5_terms()
+        ring = measured_terms()["terms"]["all_reduce"]
+        a0, a1 = a0 * first / float(ring["latency_us"]), a1 * each / float(ring["latency_per_peer_us"])
+    return a0, a1, eta
+
+
+@lru_cache(maxsize=None)
+def nvlink5_terms() -> Tuple[float, float]:
+    """(us, us per peer) of a ring all-reduce on NVLink 5, from two measurements: the smallest message at the fewest and the most GPUs
+    of Shen et al.'s Fig. 11 (GB200 NVL72). Every other point is left to score it (tests/test_engine_fixes.py)."""
+    data = json.loads((ROOT / "data" / "rack" / "gb200_allreduce.json").read_text())
+    size, ring = data["bytes"][0], data["all_reduce_us"]["ring"]
+    groups = sorted(map(int, ring))
+    eta = float(measured_terms()["terms"]["all_reduce"]["bandwidth_efficiency"])
+    points = [(g - 1, ring[str(g)][0] - 2 * (g - 1) / g * size / (eta * 900e9) / US) for g in (groups[0], groups[-1])]
+    each = (points[1][1] - points[0][1]) / (points[1][0] - points[0][0])
+    return points[0][1] - each * points[0][0], each
 
 
 def measured_peers() -> int:
@@ -313,7 +335,7 @@ def flat(kind: str, size: float, g: int, level: Level, algorithm: str = "ring") 
     if g < 2:
         return {"seconds": 0.0, "latency_s": 0.0, "bandwidth_s": 0.0, "bytes_per_gpu": 0.0, "algorithm": algorithm,
                 "label": level.label}
-    a0, a1, eta = _terms("all_to_all" if kind == "p2p" else kind)
+    a0, a1, eta = _terms("all_to_all" if kind == "p2p" else kind, level)
     grows = True
     if kind == "p2p":
         latency, sent, grows = a0 + a1, size, False
@@ -342,11 +364,12 @@ def _hierarchical(kind: str, size: float, gpus: int, lv: List[Level], algorithm:
     out = lv[1]
     d, m = up.gpus, out.gpus
     if kind == "all_to_all":
-        a0, a1, eta = _terms(kind)
+        a0, near, eta = _terms(kind, up)
+        a1 = _terms(kind)[1]
         inside, across = size * (d - 1) / gpus, size * (gpus - d) / gpus
         t_in, t_out = inside / (eta * up.bytes_per_s), across / (eta * out.bytes_per_s)
         # The latency term grows per peer: each level holds its own peers' share. The two transfers run at once.
-        lat_in, lat_out = a0 + a1 * (d - 1), a1 * (gpus - d)
+        lat_in, lat_out = a0 + near * (d - 1), a1 * (gpus - d)
         hidden, label = min(t_in, t_out), _label(up, gpus, True)
         return {up.name: {"seconds": lat_in + t_in, "latency_s": lat_in, "bandwidth_s": t_in,
                           "overlapped_s": hidden if t_in < t_out else 0.0,
@@ -876,7 +899,7 @@ def topology_for(n: int, topology: str) -> Optional[str]:
     """The topology a point runs on, or None where it does not exist (nv4 beyond 4 GPUs)."""
     if topology == "nv4_a100" and n > components()["domains"]["nv4_a100"]["max_gpus"]:
         return None
-    if topology != "nv4_a100" and n > 1:
+    if topology in TOPOLOGIES and topology != "nv4_a100" and n > 1:
         size = components()["domains"][topology]["gpus"]
         if n > size and n % size:
             return None
@@ -952,6 +975,8 @@ def main(argv=None) -> int:
     p.add_argument("--cache", default=None, help="JSON cache of one-chip simulator results")
     p.add_argument("--no-cache", action="store_true",
                    help="neither read nor write --cache (same as VLSR_NO_CACHE=1)")
+    p.add_argument("--accuracy", action="append", default=[], metavar="OPTION=CHOICE",
+                   help="a correction from vlsr/accuracy.py for the network, such as nvlink5_latency=fitted (repeatable)")
     p.add_argument("--json-out", default=None, metavar="FILE", help="write the rows as JSON here")
     p.add_argument("--json", action="store_true",
                    help="print one JSON object on stdout and write no file unless --json-out names it")
@@ -959,11 +984,14 @@ def main(argv=None) -> int:
     pairs = [item for text in a.precision for item in text.split(",") if item]
     if any("=" not in item for item in pairs):
         p.error("--precision: give K=V[,K=V]")
+    if any("=" not in item for item in a.accuracy):
+        p.error("--accuracy: give OPTION=CHOICE")
     precision = {key.strip(): value.strip() for key, value in (item.split("=", 1) for item in pairs)}
-    rows = sweep(a.model, a.chip, topology=a.topology, strategy=a.strategy, algorithm=a.algorithm, batch=a.batch,
-                 context=a.context, phase=a.phase, gpus=[int(x) for x in a.gpus.split(",")],
-                 cache=Path(a.cache) if a.cache and not a.no_cache else None, port_fraction=a.port_fraction,
-                 precision=precision or None)
+    with accuracy.scope(dict(item.split("=", 1) for item in a.accuracy)):
+        rows = sweep(a.model, a.chip, topology=a.topology, strategy=a.strategy, algorithm=a.algorithm, batch=a.batch,
+                     context=a.context, phase=a.phase, gpus=[int(x) for x in a.gpus.split(",")],
+                     cache=Path(a.cache) if a.cache and not a.no_cache else None, port_fraction=a.port_fraction,
+                     precision=precision or None)
     print(f"{model_name(a.model)} on {Path(a.chip).stem}: {a.phase}, {a.strategy}, {a.algorithm}, {a.topology}")
     for row in rows:
         print(_fmt(row))

@@ -60,6 +60,12 @@ OPTIONS: Dict[str, tuple] = {
     "package_wires": (("solved",),
                       "Lanes on an interposer or package solved as coupled lossy lines, with time of flight, reflections and an eye that "
                       "must stay open, in place of the Elmore delay.", "vlsr/package_lines.py"),
+    "nvlink5_latency": (("fitted",),
+                        "Collective latency of the 72-GPU domain fitted on two GB200 measurements, not carried over from four A100s.",
+                        "vlsr/rack.py, data/rack/gb200_allreduce.json"),
+    "switch_chips": (("published",),
+                     "18 NVLink 5 switch chips for 72 GPUs, as NVIDIA states, not 41 derived from the older chip's ports. Their power "
+                     "stays an assumption.", "data/rack/components.yaml"),
 }
 HBM = ("hbm_timing", "hbm_row_limits", "hbm_pages", "hbm_objects", "hbm_controller_energy", "hbm_bank_groups")
 _active: ContextVar[Mapping[str, str]] = ContextVar("accuracy_options", default={})

@@ -26,6 +26,11 @@ sources:
     authors: [NVIDIA]
     venue: "nvidia.com"
     url: "https://www.nvidia.com/en-us/data-center/gb200-nvl72/"
+  gb200_superpod:
+    title: "DGX SuperPOD Reference Architecture Featuring DGX GB200, Network Fabrics"
+    authors: [NVIDIA]
+    venue: "docs.nvidia.com, 2025"
+    url: "https://docs.nvidia.com/dgx-superpod/reference-architecture-scalable-infrastructure-gb200/latest/network-fabrics.html"
   nccl_env_docs:
     title: "NCCL User Guide: Environment Variables (NCCL_ALGO, NCCL_NVLS_ENABLE)"
     authors: [NVIDIA]
@@ -58,6 +63,19 @@ switches:
       scale_from: quantum2_qm9700
       range_factor: [0.5, 1.5]
     source: hc34_nvswitch
+  nvswitch_nvlink5:                   # used only with accuracy: {switch_chips: published}
+    radix: 72                                                  # derived: 18 chips, one NVLink 5 link of 100 GB/s both ways from each of 72 GPUs
+    full_duplex_bytes_per_s: 7.2e+12
+    quote_bandwidth: "Each NVLink switch tray is equipped with 2 NVLink switch chips"   # gb200_superpod; 14.4 TB/s a tray: Lenovo GB300 NVL72 guide
+    lanes: 144                                                 # 72 links x 2 lanes a direction, at 200 Gb/s
+    lane_gbps: 200
+    in_network_reduction: true
+    power_w: null
+    power_assumption:
+      basis: "Not published. Scaled from the QM9700 typical power by SerDes lanes, as the older chip is, although these lanes run at twice the rate: 747 W x 144 / 256."
+      scale_from: quantum2_qm9700
+      range_factor: [0.5, 2.0]
+    source: gb200_superpod
   quantum2_qm9700:
     radix: 64
     port_gbps: 400
@@ -96,6 +114,11 @@ domains:
     switch: nvswitch_nvlink4
     source: hc34_nvswitch
   nvl72:
+    published_switches:                # accuracy: {switch_chips: published}; off by default
+      switches: 18
+      switch: nvswitch_nvlink5
+      quote_switches: "has one dedicated NVL5 link connectivity to each one of the 18 switch chips"   # gb200_superpod, Network Fabrics
+      source: gb200_superpod
     kind: switched
     gpus: 72
     per_gpu_full_duplex_bytes_per_s: 1.8e+12
