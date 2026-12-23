@@ -61,8 +61,8 @@ Every memory technology trades density against speed and energy: smaller bitcell
 
 - **Registers and flip-flops**: clocked storage wired directly into arithmetic cells; single-cycle access at minimal energy, typically kilobytes to a few megabytes per chip.
 - **SRAM**: 6-transistor (6T) bitcells on the logic die, used as caches or software-managed scratchpads; high bandwidth and sub-pJ/bit access, typically tens of megabytes per die.
-- **DRAM**: 1-transistor, 1-capacitor (1T1C) cells—packaged as 2.5D HBM stacks, 3D-bonded DRAM, discrete GDDR/LPDDR, or host DDR—offering tens of gigabytes to terabytes at higher latency and energy per bit.
-- **Flash (NAND / 3D NAND)**: nonvolatile storage on NVMe/SSD tiers; terabytes to petabytes at much lower bandwidth and microsecond-scale latency, used for checkpoints and cold offload.
+- **DRAM**: 1-transistor, 1-capacitor (1T1C) cells—stacked beside the die as high-bandwidth memory (HBM), bonded onto logic, or mounted on the board—offering tens of gigabytes to terabytes at higher latency and energy per bit.
+- **Flash**: nonvolatile solid-state storage; terabytes to petabytes at much lower bandwidth and microsecond-scale latency, used for checkpoints and cold offload.
 
 Different accelerators combine these memories according to their workload and packaging—SRAM-only and wafer-scale chips omit off-chip DRAM altogether, while large inference servers span from registers out to host DDR or flash. **VLSR-45** uses:
 
