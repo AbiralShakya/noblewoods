@@ -1618,7 +1618,7 @@ def _add_delivery(data, die, carrier, levels, topology, links, used, profile, ti
         link, detail = controller_route(name, host["area_mm2"], profile["array_count"], clock, peak,
                                         route_length_mm=(stacked["route_length_mm"] if stacked
                                                          else host.get("controller_length_mm")),
-                                        technology=node.wiring_technology)
+                                        technology=node.wiring_technology, **_bus_cross_section(stacked))
         if stacked:
             link["assumptions"] = {**link["assumptions"], **stacked["assumptions"]}
             detail = {**detail, "assumptions": link["assumptions"],
@@ -1626,8 +1626,9 @@ def _add_delivery(data, die, carrier, levels, topology, links, used, profile, ti
         if timing:
             link.update(transfer_clock_ghz=clock, transfer_stripes=profile["array_count"])
         if host.get("bus_clock_ratio", 1) != 1:
+            from vlsr.accuracy import choice
             from vlsr.bus_clock import option
-            bus = option(host["bus_clock_ratio"])
+            bus = option(host["bus_clock_ratio"], choice("bus_repeaters"))
             link["bus_clock"] = bus
             detail = {**detail, "capacity_bytes_per_s": detail["capacity_bytes_per_s"] * bus["ratio"],
                       "routing_capacity_bytes_per_s": detail["routing_capacity_bytes_per_s"] * bus["ratio"],

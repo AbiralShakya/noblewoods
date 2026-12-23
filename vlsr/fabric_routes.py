@@ -11,6 +11,11 @@ from silicon.links import characterize_link_detailed
 from vlsr.process_wires import endpoint_area, routing_stack
 
 
+# Track pitches of the layers that can run from the controllers into the die (accuracy.bus_cross_section): NanGate45 M8 and M10, tech LEF;
+# ASAP7 M9 drawn 0.16 um wide with 0.16 um spaces, the widest wire whose resistance the 7 nm bus study solved.
+CROSS_SECTION_UM = {"m8": (0.8,), "m8_m10": (0.8, 1.6), "asap7_m9": (0.32,)}
+
+
 @lru_cache
 def _controller_policy(technology=None):
     policy = load_yaml(HW_DIR.parent / "fabric" / "routes.yaml")["controller"]
@@ -28,7 +33,7 @@ def _characterize(technology, length_mm, clock_ghz, layer, *, placed=False):
 
 
 def controller_route(name, area_mm2, banks, clock_ghz, requested_bytes_per_s, route_length_mm=None,
-                     *, technology=None):
+                     *, technology=None, cross_section=None):
     """Size lanes against per-bank and aggregate track budgets, then price the same physical route."""
     if (type(banks) is not int or banks < 1 or not all(
             isfinite(x) and x > 0 for x in (area_mm2, clock_ghz, requested_bytes_per_s))):
@@ -45,6 +50,11 @@ def controller_route(name, area_mm2, banks, clock_ghz, requested_bytes_per_s, ro
     corridor_width_um = sqrt(area_mm2 / banks) * 1e3 * policy["maximum_track_share"]
     corridor_lanes = floor(corridor_width_um / lane.lane_pitch_um)
     metal_plane_lanes = floor(area_mm2 * policy["maximum_track_share"] / metal_track_area_per_lane_mm2)
+    if cross_section:
+        # Every lane leaves the controllers through one die side. Lanes on the other layers are priced as this layer's.
+        pitches = CROSS_SECTION_UM[cross_section]
+        crossing = sum(floor(side_mm * 1e3 * policy["maximum_track_share"] / pitch) for pitch in pitches)
+        corridor_lanes = min(corridor_lanes, crossing // banks)
     lanes_per_bank = min(ceil(requested_bytes_per_s / (banks * lane_bytes_per_s)),
                          corridor_lanes, metal_plane_lanes // banks)
     if lanes_per_bank < 1:

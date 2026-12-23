@@ -169,6 +169,22 @@ def test_controller_energy_follows_opened_rows():
     assert per_burst[1] == pytest.approx(7.69 + (415.79 - 7.69) / 32, abs=0.01)
 
 
+# ---------------------------------------------------------------- the rest of the chip
+
+def test_bus_width_and_repeaters(base):
+    from vlsr.bus_clock import option
+    lanes = {name: h.links["logic_controller_to_bank"].lanes for name, h in (
+        ("now", base), ("m8", hardware(bus_cross_section="m8")), ("both", hardware(bus_cross_section="m8_m10")))}
+    side_um = math.sqrt(840) * 1000
+    assert lanes["now"] * 0.8 > side_um                                    # 41 mm of wires through a 29 mm side
+    assert lanes["m8"] == math.floor(side_um / 2 / 0.8) // 8 * 8
+    assert lanes["both"] * 0.8 / 1.5 < side_um / 2 + 1
+    assert option(1, "coupled") == option(1)
+    assert option(2, "coupled")["energy_factor"] / option(2)["energy_factor"] == pytest.approx(1.046, abs=0.001)
+    with pytest.raises(ValueError, match="7 nm wire"):
+        hardware(bus_cross_section="asap7_m9")
+
+
 def test_glitches_and_drain(base):
     now, fixed = base.unit("mxu"), hardware(array_glitches="counted", array_drain="by_format").unit("mxu")
     assert fixed.energy_pj_per_mac["int8"] - now.energy_pj_per_mac["int8"] == pytest.approx(1.4246, abs=1e-3)

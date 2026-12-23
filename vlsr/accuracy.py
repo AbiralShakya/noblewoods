@@ -48,6 +48,12 @@ OPTIONS: Dict[str, tuple] = {
                        "Switching of the multiplier-adders before they settle, which the routed blocks' zero-delay activity leaves "
                        "out. INT8 is our measurement with cell delays; bf16 borrows the ratio of our E4M3 cell.",
                        "data/number_formats/nangate45_format_blocks.json, vlsr/array_corrections.py"),
+    "bus_repeaters": (("coupled",),
+                      "Controller-to-bank bus repeaters sized to close at the slow corner while both neighbours switch the other way.",
+                      "vlsr/bus_clock.py, vlsr/stack/steps/_wire_spice.py (ngspice)"),
+    "bus_cross_section": (("m8", "m8_m10", "asap7_m9"),
+                          "The bus must cross the die edge where the HBM controllers sit: at most half the tracks of these layers on one "
+                          "die side. asap7_m9 is for 7 nm: 0.16 um wires at 0.32 um pitch.", "vlsr/fabric_routes.py"),
 }
 HBM = ("hbm_timing", "hbm_row_limits", "hbm_pages", "hbm_objects", "hbm_controller_energy", "hbm_bank_groups")
 _active: ContextVar[Mapping[str, str]] = ContextVar("accuracy_options", default={})
