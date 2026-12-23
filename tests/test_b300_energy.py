@@ -17,9 +17,9 @@ def test_idle_is_counted_once_and_peak_compute_fits_the_limit():
     assert all(not level.leakage_w for level in hw.memory)
     assert not hw.links["hbm_phy"].leakage_w_per_lane and hw.system.interconnect.idle_w_per_port is None
     tensor = hw.unit("sm_tensor")
-    # 160 SMs x 1.9073 GHz x 4,096 MAC per clock x 0.6946 pJ
+    # 160 SMs x 1.9073 GHz x 4,096 MAC per clock x 0.6910 pJ
     peak = 160 * 1.9073486e9 * 4096 * tensor.energy_pj_per_mac["bf16"] * 1e-12
-    assert peak == pytest.approx(868, rel=0.01)
+    assert peak == pytest.approx(864, rel=0.01)
     assert 1000 < peak + 182 + 40 < 1100
 
 

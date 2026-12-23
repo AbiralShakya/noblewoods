@@ -48,8 +48,8 @@ def test_fixed_junction_at_the_reference_leaves_declared_leakage_unchanged():
     # 25 C is the lower edge of both laws' sampled domains: it must qualify, not fall outside by rounding.
     assert result["status"] == "within modeled junction limit"
     assert result["leakage_w_per_rank"][f"static:{logic}"] == pytest.approx(2.0, rel=1e-12)
-    # SRAM law at 25 C relative to its 50 C reference (OpenRAM envelope knot): 1.171037747950509.
-    assert result["leakage_w_per_rank"]["static:memory:sram"] == pytest.approx(0.5 * 1.171037747950509, rel=1e-9)
+    # SRAM law at 25 C relative to its 50 C reference: 146.96 / 181.05 uW, the 1.1 V macro. It was 1.171, from two macros whose current falls with temperature.
+    assert result["leakage_w_per_rank"]["static:memory:sram"] == pytest.approx(0.5 * 0.8117169764423209, rel=1e-9)
 
 
 @pytest.mark.parametrize("thermal, message", [

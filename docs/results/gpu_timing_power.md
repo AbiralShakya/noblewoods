@@ -40,6 +40,9 @@ Error is engine / measured - 1. "Before" is `launch` at 6dbf3b0 with the B300's 
 | B300 decode, idle as read on Dec 17 (190 W) | (used 255 W) 6.0%, 10% | 9.5%, 17%, all low |
 | The same with the 255 W read in the scored run: not a test | 6.0%, 10% | 5.8%, 13% |
 
+B300 since 23 December 2026, with random data in HBM: 2.9% median and 4.2% worst with 255 W idle, 12.4% and 17.3% with 190. It was 8.1%, 9.0% and 18.1%, 20.3% by the same count, which takes the measured
+power from the line of [b300_launch_run.md](b300_launch_run.md) and not from the points ([circuits.md](../studies/circuits.md)). The A100 does not move.
+
 A100 training clock: 893-1,142 MHz before, 1,410 after; the chip ran at 1,410.
 
 ## The two errors, separated

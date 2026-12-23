@@ -46,7 +46,7 @@ compute:
         H100 SXM module envelope per peak-rate MAC. The H100 datasheet p.2 gives up to 700 W
         configurable maximum TDP for the H100 SXM module
         (https://resources.nvidia.com/en-us-gpu-resources/h100-datasheet-24306?download=1).
-        Estimate. The measured 73.3 W bare idle (Vadari Table 5) is charged once through package.static_power_w. The reference operating point is the unit at its peak on a compute-bound 8192 × 8192 × 8192 BF16 GEMM, with the memory traffic the evaluator maps for it (A and B read from HBM3, C written back, each byte filled into L2 once), which draws 17.81 W (HBM3 device 9.28, L2 4.56, SM-to-L2 crossbar wires 2.53 with one 8-byte read request per 32-byte sector, PHY 1.43). Residual = 700 − 73.3 − 17.81 = 608.89 W. Peak MAC rates use this
+        Estimate. The measured 73.3 W bare idle (Vadari Table 5) is charged once through package.static_power_w. The reference operating point is the unit at its peak on a compute-bound 8192 × 8192 × 8192 BF16 GEMM, with the memory traffic the evaluator maps for it (A and B read from HBM3, C written back, each byte filled into L2 once), which draws 17.81 W (HBM3 device 9.28, with random data, L2 4.56, SM-to-L2 crossbar wires 2.53 with one 8-byte read request per 32-byte sector, PHY 1.43). Residual = 700 − 73.3 − 17.81 = 608.89 W (610.66 before the HBM was charged for random data). Peak MAC rates use this
         record's 132 SMs at 1.83 GHz with 2048 BF16/FP16 or 4096 FP8/INT8 dense MACs per SM-cycle:
         608.8914 x 1e12 / (132 x 1.83e9 x 2048) = 1.230792573 pJ/MAC and
         608.8914 x 1e12 / (132 x 1.83e9 x 4096) = 0.615396286 pJ/MAC. The HBM3 device, PHY, L2 and SM-to-L2 crossbar energy

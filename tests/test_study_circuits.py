@@ -77,6 +77,14 @@ def test_a_bit_line_with_its_loads_takes_as_long_as_ngspice_said():
     assert sram_bitline.pull_ns(sram_cell.READ_UA["as built"], "drawn") - sram_bitline.pull_ns(sram_cell.READ_UA["as built"]) == pytest.approx(0.21, abs=0.02)
 
 
+def test_sram_leaks_less_when_it_is_colder():
+    """The highest of the three macros whose leakage rises with temperature, each over its own 50 C: 146.96 / 181.05 uW, 1.1 V."""
+    from vlsr.thermal_leakage import at_temperature, sram_curve
+    curve, _ = sram_curve(50.0)
+    assert at_temperature(curve, 25.0) == pytest.approx(146.96 / 181.05, rel=1e-3) and at_temperature(curve, 50.0) == 1.0
+    assert at_temperature(curve, 85.0) == pytest.approx(1.5283, rel=1e-3)          # as it was above 50 C
+
+
 def test_silicon_table():
     kushida = next(r for r in silicon.ENERGY if r["id"] == "Kushida 2009")
     assert silicon.home(kushida) == pytest.approx(35 * 45 / 65 / 0.81)

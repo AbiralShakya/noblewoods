@@ -19,6 +19,8 @@ def _config(hw, model, phase, batch, context, mapper=None):
         "hardware": hw,
         "workload": {"model": model, "phase": phase, "batch": batch, "context": context,
                      "parallelism": {"tp": 4},
+                     # The references are for INT8 weights and products and a BF16 cache. Unstated, a design now gets the checkpoint's own format.
+                     "precision": {"weights": "int8", "activations": "int8", "kv_cache": "bf16", "compute": "int8"},
                      # The sampler these references were captured with. GPUs now default to a serving stack's one-pass sampler (docs/GPU_SAMPLER.md).
                      **({"build": {"sampling_implementation": "streaming"}} if phase == "decode" else {})},
         "options": {"estimate_range": False, **({"mapper": mapper} if mapper else {})},
@@ -33,6 +35,8 @@ def _config(hw, model, phase, batch, context, mapper=None):
 # 3. The A100's NVLink latency and energy are per link crossed. The preset gave the GPU-to-GPU figure (10.38 us) and the
 #    engine charged it for both links of the switch: prefill 71.9k -> 83.8k tok/s, link energy halved. Decode keeps its
 #    speed (the launches in flight hide the links).
+# 4. 2026-12-23: HBM carries random data and pays for its rows (vlsr/dram_published_energy.py), so the MI300X draws 158.85 -> 161.65 W at the same speed.
+#    The A100's HBM energy is a published total and did not move.
 # test_references_are_inside_the_datasheet checks them against NVIDIA's own limits.
 REFERENCE = {
     "a100_qwen_decode": {
@@ -69,8 +73,8 @@ REFERENCE = {
     "amd_mi300x_qwen_decode": {
         "tokens_per_s": 203.45245160019337,
         "step_time_s": 0.0049151533546772435,
-        "power_w": 158.84975087439634,
-        "tokens_per_j": 0.17192210826225363,
+        "power_w": 161.64909676064804,
+        "tokens_per_j": 0.1703106202258531,
     },
 }
 

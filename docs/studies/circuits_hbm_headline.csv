@@ -1,0 +1,71 @@
+chip,model,phase,batch,tokens_per_s_before,tokens_per_s_after,mj_per_token_before,mj_per_token_after,how
+nw45_vlsr_realistic,Qwen3-8B,decode,1,66.8471,66.8471,1009.26,1047.25,both run
+nw45_vlsr_realistic,Qwen3-8B,decode,16,263,263,232.095,237.075,both run
+nw45_vlsr_realistic,Qwen3-8B,decode,64,270.415,270.415,214.989,218.337,both run
+nw45_vlsr_realistic,Qwen3-8B,train_fwd,1,227.648,227.648,289.392,290.506,after run; before from the bits moved
+nw45_vlsr_realistic,Qwen3-8B,train_bwd,1,143.865,143.865,547.795,552.3,after run; before from the bits moved
+nw45_vlsr2,Qwen3-8B,decode,1,66,66,1081.77,1119.76,before run; after from the bits nw45_vlsr_realistic moves
+nw45_vlsr2,Qwen3-8B,decode,16,378.144,378.144,204.577,209.563,after run; before from the bits moved
+nw45_vlsr2,Qwen3-8B,decode,64,399.4,399.4,184.86,188.208,before run; after from the bits nw45_vlsr_realistic moves
+nw45_vlsr2,Qwen3-8B,train_fwd,1,322.801,322.801,248.776,250.04,after run; before from the bits moved
+nw45_vlsr2,Qwen3-8B,train_bwd,1,182.918,182.918,506.769,513.223,after run; before from the bits moved
+A100,Qwen3-8B,decode,1,132.31,132.31,1440.99,1440.99,both run
+A100,Qwen3-8B,decode,16,1591.59,1591.59,169.576,169.576,both run
+A100,Qwen3-8B,decode,64,2396.27,2396.27,116.652,116.652,both run
+A100,Qwen3-8B,prefill,1,32082.7,32082.7,10.6131,10.6131,both run
+A100,Qwen3-8B,train_fwd,1,16560.1,16560.1,19.8039,19.8039,both run
+A100,Qwen3-8B,train_bwd,1,,,,,"refused: CapacityError: tensor 'L5.attn.q_proj.grad' (gradient, 6.711e+07 B) fits in no memory level of 'nvidia_a100_sxm4_80gb' ("
+H100,Qwen3-8B,decode,1,314.226,314.226,611.699,676.678,both run
+H100,Qwen3-8B,decode,16,2370.68,2370.68,88.46,97.023,both run
+H100,Qwen3-8B,decode,64,3527.45,3527.45,62.2761,68.0184,both run
+H100,Qwen3-8B,prefill,1,83331.4,83331.4,7.51514,7.54135,both run
+H100,Qwen3-8B,train_fwd,1,42723.4,42723.4,14.2532,14.3367,both run
+H100,Qwen3-8B,train_bwd,1,,,,,"refused: CapacityError: tensor 'L31.mlp.gate_up' (weight, 2.013e+08 B) fits in no memory level of 'nvidia_h100_sxm' (rf: 3.46e+07"
+B200,Qwen3-8B,decode,1,810.346,810.346,602.405,667.114,both run
+B200,Qwen3-8B,decode,16,6160.1,6160.1,85.0831,93.6354,both run
+B200,Qwen3-8B,decode,64,9189.75,9189.75,59.2775,65.0201,both run
+B200,Qwen3-8B,prefill,1,158341,157103,6.3155,6.36527,both run
+B200,Qwen3-8B,train_fwd,1,90233.1,90233.1,10.8069,10.8905,both run
+B200,Qwen3-8B,train_bwd,1,47653.9,47653.9,20.6239,20.7785,both run
+MI300X,Qwen3-8B,decode,1,480.155,480.155,739.95,802.49,both run
+MI300X,Qwen3-8B,decode,16,3598.98,3598.98,104.401,112.816,both run
+MI300X,Qwen3-8B,decode,64,5328.13,5328.13,72.6481,78.3575,both run
+MI300X,Qwen3-8B,prefill,1,107828,107089,6.9555,7.00352,both run
+MI300X,Qwen3-8B,train_fwd,1,60742.6,60251.6,12.3472,12.4478,both run
+MI300X,Qwen3-8B,train_bwd,1,16194.7,16194.7,34.0857,34.8587,both run
+nw45_vlsr_realistic,Qwen4-35B-A3B,decode,1,118.883,118.883,502.251,518.27,after run; before from the bits moved
+nw45_vlsr_realistic,Qwen4-35B-A3B,decode,16,313.536,313.536,180.187,185.454,after run; before from the bits moved
+nw45_vlsr_realistic,Qwen4-35B-A3B,decode,64,382.571,382.571,135.809,138.903,after run; before from the bits moved
+nw45_vlsr_realistic,Qwen4-35B-A3B,prefill,1,1025.72,1025.72,53.5343,53.9503,after run; before from the bits moved
+nw45_vlsr_realistic,Qwen4-35B-A3B,train_fwd,1,,,,,"refused: CapacityError: tensor 'L1.ple.table' (embedding_table, 4.096e+10 B) fits in no memory level of 'packaging_interposer_25d"
+nw45_vlsr_realistic,Qwen4-35B-A3B,train_bwd,1,,,,,"refused: CapacityError: tensor 'L1.ple.table.grad' (gradient, 8.192e+10 B) fits in no memory level of 'packaging_interposer_25d' "
+nw45_vlsr2,Qwen4-35B-A3B,decode,1,125.9,125.9,514.72,530.74,before run; after from the bits nw45_vlsr_realistic moves
+nw45_vlsr2,Qwen4-35B-A3B,decode,16,435.269,435.269,152.516,157.798,after run; before from the bits moved
+nw45_vlsr2,Qwen4-35B-A3B,decode,64,556.9,556.9,110.76,113.855,before run; after from the bits nw45_vlsr_realistic moves
+nw45_vlsr2,Qwen4-35B-A3B,prefill,1,1320.66,1320.66,45.4882,45.8325,after run; before from the bits moved
+nw45_vlsr2,Qwen4-35B-A3B,train_fwd,1,,,,,"refused: CapacityError: tensor 'L1.ple.table' (embedding_table, 4.096e+10 B) fits in no memory level of 'packaging_interposer_25d"
+nw45_vlsr2,Qwen4-35B-A3B,train_bwd,1,,,,,"refused: CapacityError: tensor 'L1.ple.table.grad' (gradient, 8.192e+10 B) fits in no memory level of 'packaging_interposer_25d' "
+A100,Qwen4-35B-A3B,decode,1,49.1962,49.1962,1955.28,1955.28,both run
+A100,Qwen4-35B-A3B,decode,16,763.105,763.105,224.196,224.196,both run
+A100,Qwen4-35B-A3B,decode,64,2459.97,2459.97,105.469,105.469,both run
+A100,Qwen4-35B-A3B,prefill,1,21975.2,21975.2,9.12699,9.12699,both run
+A100,Qwen4-35B-A3B,train_fwd,1,,,,,"refused: CapacityError: tensor 'L5.moe.experts.down' (weight, 5.369e+08 B) fits in no memory level of 'nvidia_a100_sxm4_80gb' (sm"
+A100,Qwen4-35B-A3B,train_bwd,1,,,,,"refused: CapacityError: tensor 'L1.ple.table.grad' (gradient, 8.192e+10 B) fits in no memory level of 'nvidia_a100_sxm4_80gb' (sm"
+H100,Qwen4-35B-A3B,decode,1,423.523,423.523,340.792,368.024,both run
+H100,Qwen4-35B-A3B,decode,16,1169.33,1169.33,122.911,131.241,both run
+H100,Qwen4-35B-A3B,decode,64,1380.97,1380.97,103.984,110.418,both run
+H100,Qwen4-35B-A3B,prefill,1,93640.1,93640.1,4.66731,4.78159,both run
+H100,Qwen4-35B-A3B,train_fwd,1,,,,,"refused: CapacityError: tensor 'L5.moe.experts.down' (weight, 5.369e+08 B) fits in no memory level of 'nvidia_h100_sxm' (rf: 3.46"
+H100,Qwen4-35B-A3B,train_bwd,1,,,,,"refused: CapacityError: tensor 'L1.ple.table.grad' (gradient, 8.192e+10 B) fits in no memory level of 'nvidia_h100_sxm' (rf: 3.46"
+B200,Qwen4-35B-A3B,decode,1,1392.16,1392.16,309.825,338.755,both run
+B200,Qwen4-35B-A3B,decode,16,3413.41,3413.41,126.143,136.354,both run
+B200,Qwen4-35B-A3B,decode,64,5412.04,5412.04,85.2293,91.7205,both run
+B200,Qwen4-35B-A3B,prefill,1,187894,187894,4.13099,4.26638,both run
+B200,Qwen4-35B-A3B,train_fwd,1,105403,105403,7.36366,7.63301,both run
+B200,Qwen4-35B-A3B,train_bwd,1,,,,,"refused: CapacityError: tensor 'L15.attn.o_proj.grad' (gradient, 3.355e+07 B) fits in no memory level of 'nvidia_b200' (smem: 0/3"
+MI300X,Qwen4-35B-A3B,decode,1,841.69,841.69,363.644,388.804,both run
+MI300X,Qwen4-35B-A3B,decode,16,2883.87,2883.87,132.171,142.23,both run
+MI300X,Qwen4-35B-A3B,decode,64,4211.56,4211.56,91.528,97.9276,both run
+MI300X,Qwen4-35B-A3B,prefill,1,171297,171297,4.01279,4.10383,both run
+MI300X,Qwen4-35B-A3B,train_fwd,1,79190.1,79190.1,7.97803,8.20016,both run
+MI300X,Qwen4-35B-A3B,train_bwd,1,,,,,"refused: CapacityError: tensor 'L16.moe.experts.gate_up.grad' (gradient, 2.147e+09 B) fits in no memory level of 'amd_mi300x' (ld"
