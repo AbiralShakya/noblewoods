@@ -1,8 +1,7 @@
 """Every bundled May-Dec 2026 model on every commercial GPU preset: it runs with finite results, or says why not.
 
-A model that fits in HBM reports a positive rate and a finite energy. One that does not is refused as a memory
-limit. The one remaining gap is Qwen4 at its default FP8 on H100: its embedding rows are exactly 2,048 bytes, and
-the H100 preset discloses the delivered intake of that row size as unpublished.
+Each in the format it was released in, widened where the chip does not multiply it. A model that fits in HBM reports a
+positive rate and a finite energy. One that does not is refused as a memory limit.
 """
 import json
 import math
@@ -22,18 +21,19 @@ from vlsr.pipeline import compose_pipeline
 from vlsr.run import load_hw
 
 B200, H100, A100, MI300X = CHIPS = ("nvidia_b200", "nvidia_h100_sxm", "nvidia_a100_sxm4_80gb", "amd_mi300x")
-# Fewest chips (of 1, 2, 4, 8) whose HBM holds each model at every point below; None: more than eight.
+# Fewest chips (of 1, 2, 4, 8) whose HBM holds each model, in its released formats, at every point below; None: more than eight.
 FEWEST = {
     "muse_glimmer_30b": {B200: 1, H100: 1, A100: 1, MI300X: 1},
-    "qwen4_35b_a3b": {B200: 1, H100: 1, A100: 1, MI300X: 1},
+    "qwen4_35b_a3b": {B200: 1, H100: 2, A100: 1, MI300X: 1},          # BF16: 111 GB with its n-gram table, which an A100 may keep in host memory; no host link is stated for the H100
     "inkling_2_mini": {B200: 1, H100: 1, A100: 1, MI300X: 1},
     "nemotron_cascade3_30b_a3b": {B200: 1, H100: 1, A100: 1, MI300X: 1},
     "glm5_3_flash": {B200: 2, H100: 4, A100: 4, MI300X: 2},
-    # Eight A100s hold it with its n-gram tables in host memory (vlsr.lookup_tables); no host link is stated for the H100.
-    "deepseek_v4_1_flash": {B200: 4, H100: None, A100: 8, MI300X: 4},
-    "deepseek_v4_pro": {B200: None, H100: None, A100: None, MI300X: 8},
+    # Four A100s hold it with its n-gram tables in host memory (vlsr.lookup_tables).
+    "deepseek_v4_1_flash": {B200: 2, H100: 8, A100: 4, MI300X: 4},
+    "deepseek_v4_pro": {B200: 8, H100: None, A100: None, MI300X: 8},
     "kimi_k3_1_pro": {B200: None, H100: None, A100: None, MI300X: None},
 }
+ONE_USER_ONLY = {("kimi_k3_1_pro", MI300X, 8, "decode", 1, 4096)}          # fits here and at no other point
 POINTS = (("decode", 1, 4096), ("decode", 16, 4096), ("prefill", 1, 2048))
 BF16 = dict.fromkeys(("weights", "activations", "kv_cache", "compute"), "bf16")
 
@@ -89,7 +89,7 @@ def test_a_model_runs_or_is_refused_for_memory(results, case):
     model, chip, chips, *_ = case
     out, fewest = results[case], FEWEST[model][chip]
     assert out["ok"] is True
-    if fewest is None or chips < fewest:
+    if case not in ONE_USER_ONLY and (fewest is None or chips < fewest):
         assert out["feasible"] is False and out["infeasible_category"] == "memory", out
         assert out["error_type"] == "CapacityError" and "fits in no memory level" in out["refusal_reason"]
         assert out["infeasible_reason"].startswith("Out of memory") and out["tokens_per_s"] is None
