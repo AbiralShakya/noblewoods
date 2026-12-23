@@ -41,7 +41,8 @@ def test_the_command_line_python_and_the_workbench_agree(tmp_path):
 
     out = tmp_path / "run.json"
     assert main(["run", "--hw", A100, "--model", QWEN4, "--phase", "decode", "--batch", "16", "--seq", "4096", "--json-out", str(out)]) == 0
-    line = json.loads(out.read_text())["results"][0]["report"]
+    whole = json.loads(out.read_text())["results"][0]
+    line, running = whole["report"], whole["running_chips"]
     (read,) = line["provenance"]["lookup_tables"]["reads"]
     assert read["rows"] == 256 and read["waited_s"] == 0 and any(NOTE in warning for warning in line["warnings"])
 
@@ -51,7 +52,7 @@ def test_the_command_line_python_and_the_workbench_agree(tmp_path):
     assert card.tokens_per_s == shown["tokens_per_s"]
     assert line["tokens_per_s"] == pytest.approx(card.tokens_per_s, rel=1e-4)              # its own temperature solution, 0.0015% apart
     assert card.energy_j_per_token == shown["j_per_token"]
-    assert line["j_per_token"] == pytest.approx(card.energy_j_per_token, rel=1e-2)       # its own temperature solution: 0.45% apart, 0.07% while the old sampler filled the step
+    assert running["j_per_token"] == pytest.approx(card.energy_j_per_token, rel=1e-2)       # its own temperature solution: 0.45% apart, 0.07% while the old sampler filled the step
 
 
 def test_the_overview_row_carries_the_note(monkeypatch):

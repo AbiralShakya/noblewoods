@@ -423,7 +423,7 @@ def select_unit(hw: HardwareSpec, op: Op, fmt_fallback: Mapping[str, str],
     raise EvaluationError(
         f"op {op.name!r} computes in {fmt!r} but no matmul unit supports it: "
         f"{[(u.name, sorted(u.macs_per_pe_per_cycle)) for u in cands]} and none emulates it (ComputeUnit.emulates); "
-        f"pass fmt_fallback={{'{fmt}': '<fmt>'}} to run it in another format explicitly")
+        f"state a format it multiplies for the whole step (--format, format=, or workload.format), or for this one fmt_fallback={{'{fmt}': '<fmt>'}}")
 
 
 # ======================================================================================
@@ -9905,13 +9905,20 @@ def _unit_clock_power_w(unit):
     return unit.clock_pj_per_cycle * PJ * unit.freq_ghz * HZ_PER_GHZ * unit.count
 
 
+def _formats_said(r: Report) -> str:
+    from vlsr.format_notes import effective, said
+    return said(effective(((r.provenance or {}).get("workload_meta") or {}).get("precision") or {}, r.residency))
+
+
 def format_report(r: Report, top: int = 10) -> str:
     L: List[str] = []
     bdesc = (f"B={r.batch_system} system ({r.batch} per replica x {r.dp_replicas} replicas)"
              if r.dp_replicas > 1 or (r.batch_system and r.batch_system != r.batch) else f"B={r.batch}")
-    L.append(f"{r.hardware} | {r.workload} | {r.phase} {bdesc} S={r.seq_len} chips={r.chips}")
+    L.append(f"{r.hardware} | {r.workload} | {r.phase} {bdesc} S={r.seq_len} chips={r.chips}" + (f" | {said}" if (said := _formats_said(r)) else ""))
     metrics = r.summary()
-    energy_rate = metrics["tokens_per_j"]
+    from vlsr.running_chips import box_note, running
+    own = running({**metrics, "system_power_w": r.system_power_w})
+    energy_rate = metrics["tokens_per_j"] if own.get("installed_power_w") is None else 1 / own["j_per_token"] if own["j_per_token"] else None
     rate_text = "unavailable" if energy_rate is None else f"{energy_rate:,.2f}"
     if r.feasible is False and r.expert_routing is not None:
         L.append(f"  infeasible expert schedule   estimated step {_si(r.step_time_s, 's')}")
@@ -9927,10 +9934,12 @@ def format_report(r: Report, top: int = 10) -> str:
             L.extend(f"  {reason}" for reason in reasons if reason not in
                      {row["reason"] for row in r.thermal_detail.get("sram_temperature_failures", ())})
     else:
-        L.append(f"  tokens/s {r.tokens_per_s:,.1f}   tokens/J {rate_text}   J/token {_si(metrics['j_per_token'], 'J')}   "
+        L.append(f"  tokens/s {r.tokens_per_s:,.1f}   tokens/J {rate_text}   J/token {_si(own['j_per_token'], 'J')}   "
              f"step {_si(r.step_time_s, 's')}"
              + (("   (static power partly excluded)" if "static" in (r.energy_by_component or {}) else
                  "   (energy excludes static power)") if not r.terms.get("static_power") else ""))
+        if box := box_note(own, r.chips):
+            L.append(f"  {box}")
     td = r.thermal_detail or {}
     if r.thermal_checked and td.get("junction_temperature_upper_c") is not None:
         where = f"wafer junction upper bound {td['junction_temperature_upper_c']:.2f} C"

@@ -173,7 +173,7 @@ function Row({ r, p, baseline, best }: { r: CompareRow; p: Props; baseline: Comp
       className={cn("group border-b border-rule", hover && "bg-shell", sum && "cursor-pointer")}
     >
       <th scope="row" className="p-0 text-left font-normal">
-        <DesignCell r={r} p={p} hidden={hidden} hover={hover} onToggle={act(() => p.onToggle(r.id))} />
+        <DesignCell r={r} p={p} against={baseline && !isBase ? baseline.sum : null} hidden={hidden} hover={hover} onToggle={act(() => p.onToggle(r.id))} />
       </th>
 
       {sum && ready ? p.columns.map((c, i) => {
@@ -223,7 +223,7 @@ function Row({ r, p, baseline, best }: { r: CompareRow; p: Props; baseline: Comp
   );
 }
 
-function DesignCell({ r, p, hidden, hover, onToggle }: { r: CompareRow; p: Props; hidden: boolean; hover: boolean; onToggle: (e: MouseEvent) => void }) {
+function DesignCell({ r, p, against, hidden, hover, onToggle }: { r: CompareRow; p: Props; /** What the row is compared to, if anything. */ against: SeriesSummary | null; hidden: boolean; hover: boolean; onToggle: (e: MouseEvent) => void }) {
   const { sum } = r;
   const tall = p.rowHeight >= TALL_ROW;
   const drawH = p.rowHeight - (tall ? 16 : 8);
@@ -268,7 +268,9 @@ function DesignCell({ r, p, hidden, hover, onToggle }: { r: CompareRow; p: Props
             <span className="whitespace-nowrap">batch {sum.batch} ·</span>{" "}
             {/* One line has room for one of them. Where a design stops says more about its numbers than how many chips it takes. */}
             {(tall || !sum.beyond) && <span className="whitespace-nowrap">{systemLabel(sum.op)}</span>}
+            {sum.formats && (tall || !sum.beyond) && <span className="whitespace-nowrap">· {sum.formats}</span>}{" "}
             {sum.beyond && <span className={cn("whitespace-nowrap", tall && "basis-full")}>{limitOf(sum.beyond).badge} from {tall && "batch "}{sum.beyond.batch}</span>}
+            {against?.formats && sum.formats && against.formats !== sum.formats && <span className={cn("whitespace-nowrap text-warn", tall && "basis-full")}>{sum.formats} against {against.formats}</span>}{" "}
             {sum.caution && <span className={cn("whitespace-nowrap text-warn", tall && "basis-full")}>{sum.caution[0]}</span>}{!tall && sum.caution && " "}
             {sum.samplerNote && <span className={cn("whitespace-nowrap text-warn", tall && "basis-full")}>speed set by a slow sampler</span>}{!tall && sum.samplerNote && " "}
             {tall && sum.memNote && <span className="basis-full">{sum.memNote}</span>}
@@ -285,8 +287,8 @@ const clamped = (lines: number): CSSProperties => ({ display: "-webkit-box", Web
 function systemTitle(sum: SeriesSummary): string {
   const active = sum.op?.chips ?? 1, installed = sum.op?.installed_chips ?? active;
   return [
-    `Every number in this row is this design at batch ${sum.batch}.`,
-    active < installed && `${active} of its ${installed} installed chips ${active === 1 ? "runs" : "run"} the model; power and energy are for ${active === 1 ? "that one" : `those ${active}`}.${sum.op?.installed_power_w != null ? ` With the idle ones: ${fmtNum(sum.op.installed_power_w, 0)} W.` : ""}`,
+    `Batch ${sum.batch}${sum.formats ? `, ${sum.formats}` : ""}.`,
+    active < installed && `Power and energy: ${active} of ${installed} installed chips${sum.op?.installed_power_w != null ? ` (${fmtNum(sum.op.installed_power_w, 0)} W with the idle ones)` : ""}.`,
     sum.caution && `${sum.caution[1]}.`,
     sum.samplerNote && `${sum.samplerNote}.`,
     sum.memNote && `The model does not fit in the chip's memory: ${sum.memNote}.`,

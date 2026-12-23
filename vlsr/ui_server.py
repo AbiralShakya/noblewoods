@@ -37,7 +37,7 @@ import threading as _threading
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -210,7 +210,7 @@ FALLBACK_FRONTIER_CHIPS = [
 ]
 # Our reference chips stand for the 45 nm node by default: the fabric_* templates load one weight row per cycle and have
 # one vector bank per array, which made every 45 nm card look bound by its matrix arrays whatever its memory was.
-DEFAULT_REFERENCE_CHIPS = ("chip:nw45_final", "chip:nw45_vlsr")
+DEFAULT_REFERENCE_CHIPS = ("chip:nw45_vlsr_realistic", "chip:nw45_vlsr2")
 
 
 def default_frontier_chips() -> List[Dict[str, str]]:
@@ -569,7 +569,7 @@ def build_response(summary, resolved, filled, field_origins, sensitivity, therma
         thermal_svg=summary.get("thermal_svg"),
         memory_table=summary.get("memory_table") or [],
         raw_summary={k: summary.get(k) for k in (
-            "tokens_per_s", "j_per_token", "power_w", "system_power_w", "installed_chips", "power_on_die_w", "power_density_w_mm2", "step_time_s",
+            "tokens_per_s", "j_per_token", "power_w", "system_power_w", "installed_chips", "installed_power_w", "installed_j_per_token", "power_on_die_w", "power_density_w_mm2", "step_time_s",
             "throttle_factor", "chips", "batch", "seq_len", "phase", "time_by_component", "thermal",
             "cost_usd", "metrics_scope", "evidence_status", "warnings", "diagnostics", "memory_residency",
             "logic", "dies", "package_area_mm2", "memory", "has_floorplan", "floorplan_geometry",
@@ -754,6 +754,18 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
     async def evaluate(req: EvaluateRequest):
         return await evaluate_config(state, req)
 
+    @app.post("/api/data")
+    async def data(req: EvaluateRequest):
+        """Every table of one step as CSV and JSON, zipped: the files of ``vlsr roofline --data``."""
+        if req.thermal_mode not in E.THERMAL_MODES:
+            raise E.ConfigError(f"thermal_mode must be one of {E.THERMAL_MODES}")
+        cfg = (await asyncio.to_thread(_prepare, state, req.config_yaml))[-1]
+        try:
+            held = await _await(_track(state.engine.run(E.data_archive, cfg, req.thermal_mode, str(E.repo_root()))), state.eval_timeout)
+        except ValueError as error:         # a step that does not run has no tables
+            return _error(422, str(error))
+        return Response(held, media_type="application/zip", headers={"Content-Disposition": 'attachment; filename="vlsr-step.zip"'})
+
     @app.post("/api/sensitivity")
     async def sensitivity_endpoint(req: EvaluateRequest):
         if req.thermal_mode not in E.THERMAL_MODES:
@@ -810,8 +822,6 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
             chip_tp = int(pmeta.get("default_tp") or (req.tp if is_fabric else 1))
             if is_fabric and pmeta.get("installed_chips"):
                 chip_tp = min(int(req.tp), int(pmeta["installed_chips"]))
-            supported_fmts = pmeta.get("supported_formats") or []
-            needs_bf16 = (not is_fabric) and bool(supported_fmts) and ("int8" not in supported_fmts) and ("bf16" in supported_fmts)
             for b in batches:
                 wl: Dict[str, Any] = {
                     "model": req.model,
@@ -821,8 +831,6 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
                     # a reference chip runs as the single chip its spec states
                     **({} if cid.startswith(E.CHIP_PREFIX) else {"parallelism": {"tp": chip_tp}}),
                 }
-                if needs_bf16:
-                    wl["precision"] = {"weights": "bf16", "activations": "bf16", "kv_cache": "bf16", "compute": "bf16"}
                 cfg = {"hardware": {"extends": cid}, "workload": wl}
                 tasks.append((cid, cname, cshort, b, yaml.safe_dump(cfg, sort_keys=False)))
 
@@ -876,15 +884,9 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
                 power = h.get("power_w")
                 system_power = h.get("system_power_w")
                 area = h.get("die_area_mm2")
-                # One comparison, one scope: the chips that run the model, with their power, energy and silicon. A preset may describe a server of
-                # eight; its idle chips are reported beside the row (installed_*), not charged to it.
-                installed = h.get("installed_chips") or snap.get("chips")
-                active = h.get("chips") or snap.get("chips") or installed
+                # One scope, set by the summary: the chips that run the model. The box they sit in is reported beside the row (installed_*).
+                active = h.get("chips") or snap.get("chips") or h.get("installed_chips")
                 energy = h.get("energy_j_per_token")
-                all_power, all_energy = system_power, energy
-                if tps and power and active and installed and active < installed:
-                    system_power = power * active
-                    energy = system_power / tps
                 system_area = area * active if area and active else None
                 chain = res.get("binding_chain") or []
                 top_leg = chain[0]["label"] if chain else None
@@ -897,6 +899,7 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
                     "refusal_reason": res.get("refusal_reason"),
                     "infeasible_reason": res.get("infeasible_reason"),
                     "infeasible_category": res.get("infeasible_category"),
+                    "formats": res["precision"]["text"] if res.get("feasible") else None,
                     "memory_note": raw.get("memory_note"),
                     "sampler_note": raw.get("sampler_note"),
                     "caution": list(known_error(cid) or ()) or None,
@@ -907,8 +910,8 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
                     "tok_s_per_mm2": (tps / system_area) if (tps is not None and system_area) else None,
                     "system_area_mm2": system_area,
                     "energy_j_per_token": energy,
-                    "installed_power_w": all_power,
-                    "installed_energy_j_per_token": all_energy,
+                    "installed_power_w": h.get("installed_power_w") or system_power,
+                    "installed_energy_j_per_token": h.get("installed_j_per_token") or energy,
                     "cost_per_m_tok": h.get("cost_per_million_tokens_usd"),
                     "energy_mem_pct": round(mem_pct, 1) if eb else None,
                     "energy_compute_pct": round(comp_pct, 1) if eb else None,

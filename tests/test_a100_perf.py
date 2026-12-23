@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from vlsr.design import evaluate_config
+from vlsr.mappers.accelforge import accelforge_available
 from vlsr.ui_engine import model_path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -13,14 +14,14 @@ QWEN = str(model_path("qwen3_8b"))
 LLAMA = str(ROOT / "examples" / "models" / "Llama-3.2-1B.config.json")
 
 
-def _config(hw, model, phase, batch, context):
+def _config(hw, model, phase, batch, context, mapper=None):
     return {
         "hardware": hw,
         "workload": {"model": model, "phase": phase, "batch": batch, "context": context,
                      "parallelism": {"tp": 4},
                      # The sampler these references were captured with. GPUs now default to a serving stack's one-pass sampler (docs/GPU_SAMPLER.md).
                      **({"build": {"sampling_implementation": "streaming"}} if phase == "decode" else {})},
-        "options": {"estimate_range": False},
+        "options": {"estimate_range": False, **({"mapper": mapper} if mapper else {})},
     }
 
 
@@ -58,6 +59,13 @@ REFERENCE = {
         "power_w": 49.18707556736778,
         "tokens_per_j": 0.06189884993020093,
     },
+    # The same with the AccelForge mapper, the default where it is installed. It finds an array schedule a fifth shorter.
+    "fabric_hbm_qwen_decode_accelforge": {
+        "tokens_per_s": 12.438647717496353,
+        "step_time_s": 0.08039459133434479,
+        "power_w": 49.27117861972292,
+        "tokens_per_j": 0.06311320363116527,
+    },
     "amd_mi300x_qwen_decode": {
         "tokens_per_s": 203.45245160019337,
         "step_time_s": 0.0049151533546772435,
@@ -70,7 +78,9 @@ CASES = {
     "a100_qwen_decode": ("nvidia_a100_sxm4_80gb", QWEN, "decode", 1, 4096),
     "a100_qwen_prefill": ("nvidia_a100_sxm4_80gb", QWEN, "prefill", 1, 4096),
     "a100_llama_decode": ("nvidia_a100_sxm4_80gb", LLAMA, "decode", 1, 1024),
-    "fabric_hbm_qwen_decode": ("fabric_hbm", QWEN, "decode", 1, 4096),
+    # The mapper is named: the default is AccelForge where it is installed and the analytic one elsewhere, and only an array chip tells them apart.
+    "fabric_hbm_qwen_decode": ("fabric_hbm", QWEN, "decode", 1, 4096, "analytic"),
+    "fabric_hbm_qwen_decode_accelforge": ("fabric_hbm", QWEN, "decode", 1, 4096, "accelforge"),
     "amd_mi300x_qwen_decode": ("amd_mi300x", QWEN, "decode", 1, 4096),
 }
 
@@ -108,6 +118,8 @@ class TestA100NumericalEquivalence:
 
     @pytest.mark.parametrize("case", CASES)
     def test_reference(self, case):
+        if case.endswith("_accelforge") and not accelforge_available():
+            pytest.skip("pinned AccelForge is unavailable")
         _assert_exact_match(_run(case)[0], case)
 
     def test_references_are_inside_the_datasheet(self):

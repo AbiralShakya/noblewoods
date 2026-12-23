@@ -65,6 +65,12 @@ class Card:
     result: Dict[str, Any] = field(default_factory=dict, repr=False)
 
     @property
+    def formats(self) -> str:
+        """The number formats the step ran in, in words."""
+        from vlsr.format_notes import said
+        return said((self.result.get("workload") or {}).get("precision") or self.result.get("precision"))
+
+    @property
     def points(self) -> List[Dict[str, Any]]:
         """The card as a one-point list, in the layout of the command-line card's ``points``."""
         return [{k: v for k, v in self.to_dict().items() if k not in ("chip", "model", "result")}]
@@ -79,6 +85,8 @@ class Card:
     def __str__(self) -> str:
         head = f"{self.chip} running {Path(self.model).parent.name if self.model.endswith('config.json') else self.model}"
         head += f", {self.phase}, batch {self.batch}, context {self.context}"
+        if self.formats:
+            head += f", {self.formats}"
         if not self.feasible:
             reason = str(self.infeasible)
             return f"{head}\n  {reason if reason.startswith(UNVERIFIED) else f'infeasible: {reason}'}"
@@ -223,13 +231,6 @@ def _chip_ref(chip: Any) -> Tuple[Any, Optional[dict], Optional[Path]]:
     raise ValueError(f"chip {ref!r}: {names} ({', '.join(preset_names())}){near}")
 
 
-def _own_circuits(hardware: dict, root: Path) -> bool:
-    """A chip built from VLSR's circuits (vlsr.fabric/1), whose arrays multiply INT8 unless its design says otherwise."""
-    from vlsr.design import _hardware
-
-    return _hardware(copy.deepcopy(hardware), root).get("format") == "vlsr.fabric/1"
-
-
 def _apply_process(hardware: dict, process: Any, root: Path) -> None:
     """Select a process pack and move the compute dies to its node: a die's node selects its routed compute and wires,
     so the pack alone would put its label on the old node's numbers."""
@@ -278,8 +279,8 @@ def run(model: Union[str, os.PathLike], chip: Union[str, os.PathLike, Mapping[st
     (the default for a local or bundled model).
 
     ``format`` names the number formats of every role at once, as serving software combines them: ``"nvfp4"``, ``"fp8"``, ``"int4-awq"``, ``"bf16"``
-    (docs/NUMBER_FORMATS.md; not for chip specs). On a hardware preset or file, a format left out is the checkpoint's own, as on the command line. ``precision`` states single
-    roles instead (``{"activations": "nvfp4"}``; not for chip specs); roles it leaves out come from the checkpoint on a preset, and from the design defaults in a design. ``detail``
+    (docs/NUMBER_FORMATS.md; not for chip specs, which state their own). A format left out is the checkpoint's own, as in every other entry point. ``precision`` states single
+    roles instead (``{"activations": "nvfp4"}``); roles it leaves out come from the checkpoint. ``detail``
     adds the per-operation tables to ``card.result``. ``build`` states workload build options, for example
     ``{"sampling_implementation": "gumbel_max"}``, the sampler of a GPU serving stack (docs/GPU_SAMPLER.md; not for chip specs).
 
@@ -327,8 +328,6 @@ def _run_design(model, chip, data, root, batch, context, phase, process, detail,
     workload = {**workload, "model": model, "phase": phase, "batch": batch, "context": context}
     if precision:
         workload["precision"] = {**(workload.get("precision") or {}), **precision}
-    if format is None and "workload" not in data and not (build or {}).get("format_recipe") and not _own_circuits(hardware, root):
-        format = "checkpoint"               # a bare GPU, TPU or other described chip: the model as it is stored, which is what ``vlsr run --hw`` prices
     if format is not None:
         workload["format"] = format
     if build:
@@ -372,16 +371,17 @@ def _card(name, model, batch, context, phase, result) -> Card:
     times = res.get("time_by_component") or {}
     # energy_by_component is one mapped chip's step: times the mapped chips, over the step's tokens, J/token.
     tokens = step_tokens(res, batch, context, phase) / int(res.get("chips") or 1)
-    # j_per_token covers every installed chip, idle ones included, so the card's power does too (tokens/s x J/token, as
-    # the chip-spec path); one active chip's own power stays in result["results"]["power_w"].
-    tps, jpt = res.get("tokens_per_s"), res.get("j_per_token")
+    # The chips that run the model, whose energy energy_split itemizes. A server preset's idle chips are a note; result["results"] keeps both.
+    from vlsr.running_chips import box_note, running
+    own = running(res, result.get("workload") if isinstance(result.get("workload"), Mapping) else None)
+    tps, jpt, box = res.get("tokens_per_s"), own["j_per_token"], box_note(own, res.get("chips") or 1)
     return Card(chip=name, model=model, batch=batch, context=context, phase=phase, feasible=feasible,
                 tokens_per_s=tps, energy_j_per_token=jpt, step_time_s=res.get("step_time_s"),
                 power_w=tps * jpt if tps and jpt else None,
                 energy_split=energy_groups(res.get("energy_by_component") or {}, tokens),
                 limits=sorted(times.items(), key=lambda kv: -kv[1]),
                 infeasible=None if feasible else _why_not(res),
-                process=result.get("techpack"), notes=[*([res["lookup_tables"]["text"]] if res.get("lookup_tables") else ()),
+                process=result.get("techpack"), notes=[*([res["lookup_tables"]["text"]] if res.get("lookup_tables") else ()), *([box] if box else ()),
                                                        *(str(d) for d in result.get("diagnostics") or () if "AccelForge" in str(d))], result=result)
 
 

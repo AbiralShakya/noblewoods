@@ -1,11 +1,12 @@
 import type { ReactElement, ReactNode } from "react";
+import { Caption } from "./caption";
 
 /** Drawing parts shared by the memory and package sheets: figures with a caption, dimension lines, axes, hatching. */
 export const card = "rounded-[6px] border border-rule bg-bg p-3";
 export function Fig({ title, caption, children, right }: { title: string; caption: string; children: ReactNode; right?: ReactNode }) {
-  return <figure className={`${card} min-w-0`}><div className="mb-1 flex flex-wrap items-baseline justify-between gap-2"><h3 className="text-[12.5px] font-medium text-ink">{title}</h3>{right}</div>{children}<figcaption className="mt-2 text-[11.5px] leading-[1.45] text-ink-2">{caption}</figcaption></figure>;
+  return <figure className={`${card} min-w-0`}><div className="mb-1 flex flex-wrap items-baseline justify-between gap-2"><h3 className="text-[12.5px] font-medium text-ink">{title}</h3>{right}</div>{children}<Caption>{caption}</Caption></figure>;
 }
-export const Sheet = ({ lead, children }: { lead: string; children: ReactNode }) => <div className="flex flex-col gap-3 p-3"><p className="text-[13.5px] leading-[1.45] font-medium text-ink">{lead}</p>{children}</div>;
+export const Sheet = ({ children }: { children: ReactNode }) => <div className="flex flex-col gap-3 p-3">{children}</div>;
 
 type TP = { x: number; y: number; children: ReactNode; size?: number; fill?: string; at?: "start" | "middle" | "end"; bold?: boolean; turn?: boolean; halo?: boolean; mono?: boolean };
 /** Text in a drawing. `halo` keeps it readable across lines. */

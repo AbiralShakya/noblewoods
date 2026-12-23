@@ -203,7 +203,7 @@ describe("slash commands", () => {
     ["/compare a100 zzz", "zzz"], ["/compare h100 b200", "not characterized"], ["/compare a100 with llama 405b", "llama 405b"],
     ["/preset b20", "B200"], ["/sweep clock 1..2", "batch, context, model, phase or tp"], ["/sweep batch 0..4", "Couldn't read"],
     ["/sweep model qwen9", "qwen9"],
-    ["/export pdf", "csv, yaml, cli, link"], ["/undo", "/undo"],
+    ["/export pdf", "csv, yaml, data, cli, link"], ["/undo", "/undo"],
   ])("%s explains itself", (q, part) => {
     const c = command(q);
     expect(c?.type).toBe("error");

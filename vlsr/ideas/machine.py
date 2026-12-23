@@ -387,7 +387,8 @@ def machine(name: str, *, node: int, clock_ghz: float, parts: Sequence[Mapping[s
     used = sum(r["area_mm2"] for r in (*units, *memory))
     if area_mm2 is not None and used > area_mm2:
         big = sorted((*units, *memory), key=lambda r: -r["area_mm2"])[:3]
-        raise MachineError(f"{name}: the parts take {used:,.0f} mm2 and the die has {area_mm2:,.0f} ({', '.join(f'{r['name']} {r['area_mm2']:,.0f}' for r in big)})")
+        largest = ", ".join(f"{r['name']} {r['area_mm2']:,.0f}" for r in big)
+        raise MachineError(f"{name}: the parts take {used:,.0f} mm2 and the die has {area_mm2:,.0f} ({largest})")
     if operations not in ("in order", "dataflow"):
         raise MachineError(f"operations: 'in order' or 'dataflow', not {operations!r}")
     meta.pop("kernel_concurrency", None)

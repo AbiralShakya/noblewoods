@@ -126,6 +126,7 @@ hardware:
   process: asap7
 workload:
   model: ../../tests/fixtures/hf_configs/qwen4_35b_a3b/config.json
+  precision: {weights: int8, activations: int8, kv_cache: bf16, compute: int8}
   phase: decode
   batch: 16
   context: 4096

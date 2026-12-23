@@ -10,8 +10,9 @@ import { Delta, LinearProgress, STALE, cn } from "./ui/primitives";
 interface Props {
   result: EvaluateResponse | null;
   base?: Headline | null;
-  /** Name of the design the changes are measured from. */
+  /** Name of the design the changes are measured from, and the number formats it ran in. */
   baseName?: string | null;
+  baseFormats?: string | null;
   /** Which value of the setting being swept these numbers are for: "at batch 1". */
   at?: string | null;
   evaluating?: boolean;
@@ -70,7 +71,7 @@ function Cell({
 }
 
 /** 6-cell hairline KPI strip for the Inspect view. Fewer columns in a narrow pane; numbers wrap and are never cut off. */
-export function MetricsStrip({ result, base, baseName, at, evaluating, failed, hotspotAvailable, onVerify, verifying, verifyNote }: Props) {
+export function MetricsStrip({ result, base, baseName, baseFormats, at, evaluating, failed, hotspotAvailable, onVerify, verifying, verifyNote }: Props) {
   const h = result?.headline;
   const raw = asRec(result?.raw_summary);
   const thermal = asRec(raw.thermal);
@@ -87,19 +88,19 @@ export function MetricsStrip({ result, base, baseName, at, evaluating, failed, h
   const limitScope = findStr(thermal, ["board_limit_scope", "power_limit_scope"]);
   const scope = typeof raw.metrics_scope === "string" ? raw.metrics_scope : null;
   const chips = asNum(raw.chips);
-  const installed = h?.installed_chips ?? chips;
-  // Power is shown and compared for the installed system, the scope of energy per token. One chip's power says nothing
+  // Power is shown and compared for the chips that run the model, the scope of energy per token. One chip's power says nothing
   // about a design with another chip count, but it is what the board limit applies to, so it stays underneath.
   const power = systemPower(h);
-  const multi = installed != null && installed > 1;
+  const multi = chips != null && chips > 1;
+  const idle = chips != null && h?.installed_chips != null ? h.installed_chips - chips : 0;
   const none = infeasible || failed;
   const limit = infeasible ? limitOf(result!) : null;
   const status = failed ? "Not evaluated" : limit && <span title={limit.reason}>{limit.badge}</span>;
 
   const top = [...(result?.binding_chain ?? [])].sort((a, b) => b.share_pct - a.share_pct)[0];
   const area = h?.die_area_mm2;
-  // A chip spec fixes its number format, so no setting says which one these results are for.
-  const formats = result?.precision?.fixed ? result.precision.labels[result.precision.values.weights] ?? result.precision.values.weights.toUpperCase() : null;
+  const formats = result?.precision?.text ?? null;
+  const against = base && baseFormats && formats && baseFormats !== formats ? `vs ${baseName ?? "baseline"}: ${formats} against ${baseFormats}` : null;
 
   const showHotspot = Boolean(hotspotAvailable || h?.peak_temp_c != null);
   const powerSub = (
@@ -108,6 +109,7 @@ export function MetricsStrip({ result, base, baseName, at, evaluating, failed, h
         {none ? "" : [
           multi && h?.power_w != null ? `${fmtNum(h.power_w, 1)}\u00a0W per chip` : null,
           limitW != null ? `limit\u00a0${fmtNum(limitW, 0)}\u00a0W${limitScope && !multi ? ` ${limitScope}` : ""}` : null,
+          idle > 0 && h?.installed_power_w != null ? `${fmtNum(h.installed_power_w, 0)}\u00a0W with ${idle}\u00a0idle` : null,
         ].filter(Boolean).join(" · ") || scope || "1 chip"}
       </span>
       {showHotspot && (
@@ -134,7 +136,7 @@ export function MetricsStrip({ result, base, baseName, at, evaluating, failed, h
           unit="tok/s"
           stale={stale}
           delta={<Delta cur={h?.tokens_per_s} base={base?.tokens_per_s} better="high" />}
-          sub={status ?? at ?? (base ? `vs ${baseName ?? "baseline"}` : undefined)}
+          sub={status ?? (against ? <span className="text-warn">{against}</span> : at ?? (base ? `vs ${baseName ?? "baseline"}` : undefined))}
         />
         <Cell
           label="Energy"
@@ -145,7 +147,7 @@ export function MetricsStrip({ result, base, baseName, at, evaluating, failed, h
           sub={h?.energy_j_per_token != null && h.energy_j_per_token >= 1 ? <span className="num">{fmtNum(h.energy_j_per_token, 2)} J/tok</span> : undefined}
         />
         <Cell
-          label={multi ? `System power · ${installed} chips` : "Power"}
+          label={multi ? `Power · ${chips} chips` : "Power"}
           value={none ? "—" : power != null ? fmtNum(power, 1) : dash}
           unit="W"
           stale={stale}

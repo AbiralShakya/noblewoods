@@ -147,11 +147,11 @@ function Waves({ ctx }: { ctx: Ctx }) {
 /* ---------- The sheet ---------- */
 const PUBLISHED_SRAM: string[][] = [["Intel 45 nm product cell, 2007", "0.346 µm²", "", ""], ["TSMC N2 macro, 2025", "", "38.1 Mb/mm²", ""]];
 export function CellsSheet({ ctx, o }: { ctx: Ctx; o: Opt }): ReactElement {
-  const run = ctx.run, S = run?.summary, bus = bw(ctx, "logic_controller_to_bank"), hb = run?.boundaries.find((b) => b.name === "hbm");
+  const run = ctx.run, S = run?.summary, hb = run?.boundaries.find((b) => b.name === "hbm");
   if (o.view === "sram") {
     const r = readPath(ctx), { macro: m, cell, cacti } = ctx.data, area = cell.width_um * cell.height_um, share = (m.rows * m.columns * area) / m.area_um2, mxu = run?.compute.find((c) => c.unit === "mxu"), clock = mxu?.peak_flops_per_s ? mxu.peak_flops_per_s / (2 * 4096 * (Number(ctx.get("compute.arrays.count", 8)) || 8)) : null;
     return (
-      <Sheet lead={`One read of the 4 KiB macro discharges ${m.columns} bit lines of ${r.cbl.toFixed(0)} fF to deliver ${m.word_bits} bits. The engine charges ${r.read.toFixed(1)} pJ, from a netlist without wires. With the bit-line wires it is about ${(r.read + 3.85).toFixed(1)} pJ.`}>
+      <Sheet>
         <div className="grid grid-cols-[minmax(0,0.56fr)_minmax(0,1fr)] gap-3 @max-[600px]:grid-cols-1">
           <Fig title="Six-transistor cell, layout to scale" caption={`Bit lines and supplies run vertically on M2, the word line across on M1. Pull-down over access width is ${(205 / 135).toFixed(2)}, which holds node Q at ${(1000 * 0.129).toFixed(0)} mV during the read.`}><Layout ctx={ctx} /></Fig>
           <Fig title="Read path of one column" caption={`Widths in nm, all gates 50 nm long. The cell pulls BL down through M3 and M1 while BR stays high. ${r.mux} columns share a sense amplifier, so ${r.mux} bit-line pairs swing for each bit read.`}><Path ctx={ctx} /></Fig>
@@ -162,10 +162,9 @@ export function CellsSheet({ ctx, o }: { ctx: Ctx; o: Opt }): ReactElement {
       </Sheet>
     );
   }
-  const stacks = Number(ctx.get("memory.hbm.stacks", 2)) || 2, l = losses(ctx, gapOf(ctx), Number(o.run), Number(o.queue)), deliver = l.got * stacks * STACK, stand = (ctx.data.energy.standby_w_per_stack + ctx.data.energy.refresh_w_per_stack) * stacks, used = hb?.bytes_per_step && S ? hb.bytes_per_step / S.step_time_s : null, dyn = hb?.actual_energy_j && run ? (1000 * hb.actual_energy_j) / run.tokens_per_step : null, idle = S ? (1000 * stand) / S.tokens_per_s : null, sum = S ? 1000 * S.j_per_token : null;
-  const lead = `Two bank groups per stack ID and refresh leave ${pct(l.got)} of the HBM4 pins carrying data, ${tb(deliver)}.${bus && used ? ` The on-die bus accepts ${tb(bus)} and the step averages ${tb(used)}, so ${bus < deliver ? "this limit does not set the speed of this chip" : "the pins are close to the limit"}.` : ""}`;
+  const stacks = Number(ctx.get("memory.hbm.stacks", 2)) || 2, l = losses(ctx, gapOf(ctx), Number(o.run), Number(o.queue)), stand = (ctx.data.energy.standby_w_per_stack + ctx.data.energy.refresh_w_per_stack) * stacks, used = hb?.bytes_per_step && S ? hb.bytes_per_step / S.step_time_s : null, dyn = hb?.actual_energy_j && run ? (1000 * hb.actual_energy_j) / run.tokens_per_step : null, idle = S ? (1000 * stand) / S.tokens_per_s : null, sum = S ? 1000 * S.j_per_token : null;
   return (
-    <Sheet lead={lead}>
+    <Sheet>
       <Fig title="HBM4 at 8 Gb/s, one pseudochannel: commands and data against the clock" caption={`S is the stack ID (four dice each), G the bank group. Reads in one group must be ${ctx.all.cells.hbm4.clocks.nCCDL} clocks apart and a burst lasts 2, so two groups fill 4 of every 5 clocks. Hatching marks pins with no data. ${gapOf(ctx) === 3 ? "At a tCCDR of 3 clocks, changing the stack ID gains nothing." : "At a tCCDR of 2 clocks, a third group in another stack ID fills the empty clock."} The schedule is solved here clock by clock and holds ${pct(simulate(clocksOf(ctx), ctx.all.cells.hbm4.stack_ids, Number(o.run), Number(o.queue) / 2).share, 1)}; Ramulator 2.1 gives ${pct(l.got, 1)}.`}><Timing ctx={ctx} o={o} /></Fig>
       <Fig title={`Bandwidth of ${stacks} stack${stacks > 1 ? "s" : ""}: what the pins offer and what is left`} caption="Column spacing comes from bank-group limits, refresh from tRFC / tREFI, and the rest from row changes and a finite queue. The solid line is what the bus to the arrays takes, the dashed line what this decode step reads and writes on average."><Budget ctx={ctx} o={o} /></Fig>
       <Fig title="Share of the pins against read length and queue depth" caption="Left: 128 reads queued. Runs of 512 B to 2 KiB lose pins because two pages in one bank group can be open together. Right: an endless stream. Dots are stored Ramulator 2.1 runs, the ring is the schedule drawn above."><Shares ctx={ctx} o={o} /></Fig>

@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactElement, ReactNode } from "react";
 import { useElementWidth } from "../../util";
+import { Caption } from "./caption";
 
 /** What the circuit sheets share: plates measured in real pixels, axes, dimension lines and schematic symbols. */
 export const INK = "var(--ink)", INK2 = "var(--ink-2)", INK3 = "var(--ink-3)", RULE = "var(--rule)", EDGE = "var(--rule-strong)", BG = "var(--bg)";
@@ -15,7 +16,7 @@ export function Plate({ n, title, caption, height, draw, children }: { n: number
   return (
     <figure className={CARD}><h3 className="mb-1.5 text-[12px] font-medium text-ink"><span className="text-ink-3">Fig. {n}</span>{"  "}{title}</h3>
       <div ref={ref} className="w-full"><svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} className="block" role="img" aria-label={title} fontSize={11}>{draw(w, h)}</svg></div>
-      {children}{caption && <figcaption className="mt-1.5 text-[11.5px] leading-[1.45] text-ink-3">{caption}</figcaption>}</figure>
+      {children}{caption && <Caption>{caption}</Caption>}</figure>
   );
 }
 export const Sheet = ({ children }: { children: ReactNode }) => <div className="flex flex-col gap-3 p-3">{children}</div>;
@@ -69,6 +70,6 @@ export const Slash = ({ x, y, n, up = -7 }: { x: number; y: number; n: string; u
 /** A plain engineering table. The row flagged `on` is this chip. */
 export function Table({ head, rows, note, title }: { title: string; head: string[]; rows: Array<{ on?: boolean; cells: ReactNode[] }>; note?: ReactNode }): ReactElement {
   return <figure className={CARD}><h3 className="mb-2 text-[12px] font-medium text-ink">{title}</h3><div className="overflow-x-auto"><table className="w-full text-[12px]"><thead><tr className="text-left text-ink-3">{head.map((h, i) => <th key={i} className={`pb-1 pr-3 align-bottom font-normal last:pr-0 ${i ? "text-right" : ""}`}>{h}</th>)}</tr></thead>
-    <tbody>{rows.map((r, i) => <tr key={i} className={r.on ? "font-medium text-ink" : "text-ink-2"}>{r.cells.map((c, j) => <td key={j} className={`border-t border-rule py-1.5 pr-3 last:pr-0 ${j ? "num text-right" : ""}`}>{c}</td>)}</tr>)}</tbody></table></div>{note && <figcaption className="mt-2 text-[11.5px] leading-[1.45] text-ink-3">{note}</figcaption>}</figure>;
+    <tbody>{rows.map((r, i) => <tr key={i} className={r.on ? "font-medium text-ink" : "text-ink-2"}>{r.cells.map((c, j) => <td key={j} className={`border-t border-rule py-1.5 pr-3 last:pr-0 ${j ? "num text-right" : ""}`}>{c}</td>)}</tr>)}</tbody></table></div>{note && <Caption>{note}</Caption>}</figure>;
 }
 export const Key = ({ items }: { items: Array<[swatch: ReactNode, label: string]> }) => <ul className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-[11.5px] text-ink-2">{items.map(([s, l]) => <li key={l} className="flex items-center gap-1.5"><svg width={16} height={10}>{s}</svg>{l}</li>)}</ul>;

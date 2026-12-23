@@ -22,7 +22,7 @@ from vlsr.spec import load_yaml, parse_bytes
 from vlsr.ui_engine import (CHIP_WORKLOAD_KEYS, CONTEXTS, FORMAT_ALIASES, FORMAT_LABELS, KNOB_LABELS, LOGIC_OPTIONS,
                             MODELS, POWERS_OF_TWO, PRECISION_ROLES, diff_lines, flatten, get_path, is_chip,
                             matrix_formats, _drop_prefetch, _memory_levels, hardware_presets, model_list, preset_ids,
-                            resolve, retarget_prefetch, set_path, with_value, _PRESETS_ROOT)
+                            resolve, retarget_prefetch, set_path, with_value, _PRESETS_ROOT, model_path)
 from workloads.hub import HubReferenceError, parse_hub_reference
 
 DEFAULT_CONFIG: Dict[str, Any] = {
@@ -119,7 +119,7 @@ def default_alternatives(extends: str) -> List[str]:
     return [pid for pid in ("nvidia_b200", "amd_mi300x", "nvidia_a100_sxm4_80gb") if pid != extends and pid in ready][:2]
 
 
-DEFAULT_CHIPS = ("chip:nw45_final", "chip:nw45_vlsr")
+DEFAULT_CHIPS = ("chip:nw45_vlsr_realistic", "chip:nw45_vlsr2")
 
 # Both phases, or several models, side by side. ``ui/src/canvasPrompt.ts`` sends the same wordings here.
 _BESIDE = r"\s*(?:vs?\.?|versus|and|or|against|&|/)\s*"
@@ -946,7 +946,7 @@ class RuleCompiler:
             # Naming the design or model already in hand is not a change, so its chip count stays.
             if current is None or not self.has_current and (
                     {"hardware.extends", "workload.model"} & set(self.origins)) or self.has_current and (hardware or model):
-                weights = str(get_path(self.config, "workload.precision.weights") or "int8")
+                weights = get_path(self.config, "workload.precision.weights")
                 tp = max(_default_tp(str(extends), name, weights) for name in (self.model_hits or [str(workload.get("model"))]))
                 products = not str(extends).startswith("fabric_") and not str(before[0]).startswith(("fabric_", "chip:"))
                 if self.has_current and isinstance(current, int) and (not hardware or products):
@@ -998,12 +998,25 @@ def _size_text(size: int) -> str:
     return f"{size / 1024:g}KiB"
 
 
-_WEIGHT_BYTES = {"bf16": 2.0, "fp16": 2.0, "int4": 0.5, "nvfp4": 0.5625, "mxfp4": 0.53125}
+_WEIGHT_BYTES = {"bf16": 2.0, "fp16": 2.0, "int4": 0.5, "nvfp4": 0.5625, "mxfp4": 0.53125}      # one byte where not listed
 _MEMORY_FOR_WEIGHTS = 0.8        # the rest holds KV cache and buffers
 
 
-def _default_tp(extends: str, model: str, weights: str = "int8") -> int:
-    """Chips to infer: one or two of a product, or as many as it takes to hold the weights."""
+@functools.lru_cache(maxsize=None)
+def _released_format(model: str) -> str:
+    """The stored format of most of a checkpoint's weights: its experts', else its linear layers'."""
+    from workloads.hf import load_config
+    try:
+        cfg = load_config(str(model_path(model)))
+    except (KeyError, ValueError, OSError):
+        return "bf16"
+    held = cfg.checkpoint_formats
+    return next((fmt for part, fmt in held.items() if part.split("@")[0] == "experts"), held.get("__linear__", cfg.weight_dtype or "bf16"))
+
+
+def _default_tp(extends: str, model: str, weights: Optional[str] = None) -> int:
+    """Chips to infer: one or two of a product, or as many as it takes to hold the weights, in the released format unless one is stated."""
+    weights = weights or _released_format(model)
     installed = _installed(extends)
     if extends.startswith("fabric_"):
         return min(4, installed)

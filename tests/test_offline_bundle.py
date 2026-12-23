@@ -118,7 +118,9 @@ def bundle(tmp_path):
     git("--git-dir", str(mirror), "update-ref", "refs/heads/source", commit)
     git("--git-dir", str(mirror), "symbolic-ref", "HEAD", "refs/heads/source")
     product = make_wheel(root / "wheels", "demo-app", "1.0", [dependencies[0]["requirement"]], APP_CODE)
-    pip_wheel, = (Path(ensurepip.__file__).parent / "_bundled").glob("pip-*.whl")
+    # Debian and Ubuntu keep the wheel outside the package and tell ensurepip where.
+    wheels = getattr(ensurepip, "_WHEEL_PKG_DIR", None) or Path(ensurepip.__file__).parent / "_bundled"
+    pip_wheel, = Path(wheels).glob("pip-*.whl")
     (root / "build" / pip_wheel.name).write_bytes(pip_wheel.read_bytes())
     (root / "constraints.txt").write_text("demo-app==1.0\n")
     for script in ("install_offline.sh", "offline_bundle.py"):

@@ -45,17 +45,21 @@ def _graph(cfg, point: Mapping[str, Any], precision, **edit):
     return off_chip(wl, lookup)[0] if lookup else wl
 
 
-def run_formats(chip: Any, precision: Optional[Mapping[str, str]], training: bool) -> Dict[str, Optional[str]]:
-    """The formats a run on ``chip`` takes when it states none: the engine's defaults, not a guess."""
+def run_formats(chip: Any, precision: Optional[Mapping[str, str]], training: bool, own: Optional[str] = None) -> Dict[str, Optional[str]]:
+    """The formats a run on ``chip`` takes when it states none: the checkpoint's ``own``, or what the chip's file states."""
     from vlsr import api
-    from vlsr.design import PRECISION
     roles = ("weights", "activations", "kv_cache", "compute")
     if training:
         return {**dict.fromkeys(roles, "bf16"), **(precision or {})}
     data = api._read(chip)[0] or {}
-    if api._is_chip_spec(data) and not str(data.get("base", "")).startswith("design:"):
-        return dict.fromkeys(roles, "bf16")
-    return {**PRECISION, **((data.get("workload") or {}).get("precision") or {}), **(precision or {})}
+    if api._is_chip_spec(data):
+        from vlsr.chipspec import compile_chip
+        compiled = compile_chip(chip)
+        if compiled.kind != "design":
+            return dict.fromkeys(roles, "bf16")
+        from vlsr.design import _read_mapping
+        data = _read_mapping(compiled.base_path)
+    return {**dict.fromkeys(roles, own), **((data.get("workload") or {}).get("precision") or {}), **(precision or {})}
 
 
 def advise(model: str, chip: Any, *, phase: str, batch: int, context: int, precision=None, build=None, capacity_bytes: Optional[float] = None, reserved_bytes: float = 0.0,
@@ -66,7 +70,7 @@ def advise(model: str, chip: Any, *, phase: str, batch: int, context: int, preci
     cfg = load_config(str(model))
     training = str(phase).startswith("train")
     point = dict(phase=phase, batch=batch, context=context, build=build)
-    stated = run_formats(chip, precision, training)
+    stated = run_formats(chip, precision, training, cfg.weight_dtype)
     hw = _hardware(chip, model, batch, context)
     if capacity_bytes is None:
         from vlsr.mappers.base import level_capacity

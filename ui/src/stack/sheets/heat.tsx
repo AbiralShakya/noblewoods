@@ -86,10 +86,10 @@ function Supply({ ctx, o }: { ctx: Ctx; o: Opt }) {
 }
 
 export function HeatSheet({ ctx, o }: { ctx: Ctx; o: Opt }): ReactElement {
-  const d = DATA(ctx), b = bondOf(ctx), s = d?.materials ? solve(ctx, o, b) : null; if (!s) return <Sheet lead="Block powers come from the first run."><div className={card}><p className="text-[12px] text-ink-2">{d?.error ?? "Waiting for the engine."}</p></div></Sheet>;
-  const q = spacing(ctx, o, b), room = 85 - s.ambient, times = room / (Math.max(s.hot.t, s.hbmC) - s.ambient), all = BONDS.map((x) => [x, solve(ctx, o, x)!] as const), cool = d.coolers[o.cooler], sink = s.r.mean[s.r.nz - 1] - s.ambient;
+  const d = DATA(ctx), b = bondOf(ctx), s = d?.materials ? solve(ctx, o, b) : null; if (!s) return <Sheet><div className={card}><p className="text-[12px] text-ink-2">{d?.error ?? "Waiting for the engine."}</p></div></Sheet>;
+  const q = spacing(ctx, o, b), all = BONDS.map((x) => [x, solve(ctx, o, x)!] as const), cool = d.coolers[o.cooler], sink = s.r.mean[s.r.nz - 1] - s.ambient;
   return (
-    <Sheet lead={`${N(s.watts, 1)} W into a ${N(s.ambient)} °C coolant puts the hottest transistor at ${N(s.hot.t, 1)} °C. The same package reaches 85 °C at ${N(times, 1)} times this power, ${N(times * s.watts)} W. This die is not limited by heat at ${N(1000 * q.s.mean)} mW/mm².`}>
+    <Sheet>
       <Fig title="Temperature of the transistors, in plan and to scale" caption={`Heat sits in each block at its true area; leakage is spread over the die and HBM power over its stacks. Solved here by finite volumes; heat leaves only through the lid.`}><Map2 ctx={ctx} s={s} /></Fig>
       <Fig title="Where the temperature rises, along the hottest column" caption={`From the coolant down to the interposer. ${N(sink, 1)} K of the ${N(s.hot.t - s.ambient, 1)} K are across the sink, ${cool.r} K/W × ${N(s.watts, 1)} W and spreading. ${b === "micro" ? "All of the logic die's heat crosses the HBM stack above it." : b === "hybrid" ? "The logic die's heat crosses the bond and the SRAM die." : "Little heat flows below the transistors; the small rise there comes from the hotter HBM beside the die."}`}><Column s={s} r0={cool.r} /></Fig>
       <Fig title="Supply: static loss between pads at the hottest block" caption={`${N(1000 * q.s.peak)} mW/mm² at ${q.s.vdd} V on the 45 nm grid of metal 1, 4 and 7. Left: one net across a pad cell. Right: both nets against pad spacing, by the closed form; the ring is the solved cell. ${q.best * q.s.p.pitch_um >= 60 * q.s.p.pitch_um ? "The search stops at 60 sites." : `The widest spacing in budget is ${N(q.best * q.s.p.pitch_um)} µm.`}`}><Supply ctx={ctx} o={o} /></Fig>

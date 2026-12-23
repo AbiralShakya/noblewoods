@@ -98,7 +98,8 @@ def price(job) -> Dict[str, Any]:
     tokens = float(report["tokens_per_step"])
     # Every layer repeats the same operations, so each distinct row is priced once.
     table, count = np.unique(np.column_stack([rows, late]).round(16), axis=0, return_counts=True)
-    return {"name": name, "chip": str(chip), "batch": batch, "tokens": tokens, "step_s": float(report["step_time_s"]), "energy_j": float(report["chip_energy_j"]),
+    from vlsr.format_notes import said
+    return {"name": name, "chip": str(chip), "formats": said((result.get("workload") or {}).get("precision")), "batch": batch, "tokens": tokens, "step_s": float(report["step_time_s"]), "energy_j": float(report["chip_energy_j"]),
             "columns": columns, "table": table, "count": count, "kinds": {k: kinds[k] for k in columns}, "options": options, "own_logic": bool(hw.meta.get("fabric")),
             "energy": {k: (float(v), _energy_kind(k, kinds)) for k, v in report["energy_by_component"].items()}}
 
@@ -185,7 +186,7 @@ def compare(model: str, chip_a, chip_b, *, batches: Sequence[int] = (1,), contex
     else:
         priced = [price(p) for p in points]
     rows = [judge(a, b, draws) for a, b in zip(priced[::2], priced[1::2])]
-    return {"model": str(model), "phase": phase, "context": context, "draws": draws, "points": rows,
+    return {"model": str(model), "phase": phase, "context": context, "draws": draws, "points": rows, "formats": [p["formats"] for p in priced[:2]],
             "rule": {"clear": CLEAR, "likely": LIKELY}, "corner": _row("time", "logic_corner", {}), "machine": _row("time", "machine", {}),
             "own_logic": [p["own_logic"] for p in priced[:2]]}
 
@@ -194,6 +195,8 @@ def format_report(rep: Mapping[str, Any]) -> str:
     lines: List[str] = []
     first = rep["points"][0]
     lines.append(f"B = {first['b']} against A = {first['a']}: {rep['phase']}, context {rep['context']}. {rep['draws']:,} draws of the known errors.")
+    if rep.get("formats"):
+        lines.append(f"Formats: A {rep['formats'][0]}; B {rep['formats'][1]}.")
     lines.append(f"{'batch':>5} {'':7}{'A':>10} {'B':>10} {'B / A':>7}   {'90% of draws':>14} {'order holds':>12}  {'95% needs':>9}  verdict")
     for p in rep["points"]:
         for key, unit, scale in (("speed", "tokens_per_s", 1.0), ("energy", "j_per_token", 1e3)):

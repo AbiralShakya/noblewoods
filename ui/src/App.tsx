@@ -14,10 +14,10 @@ import {
   activeSweep, atValue, cleanLabel, currentValue, isChipSpec, isStripSetting, modelsToSweep, sweepValuesFor, sweptSetting, valueName, type Names,
 } from "./parameters";
 import { evalCache, putCache, useSweep, type PaneData } from "./results";
-import { frontierBatches, frontierKey, reconcileFrontier, type FrontierRequest, type HeldFrontier } from "./frontierState";
+import { frontierBatches, frontierKey, mergeFrontier, openRequests, reconcileFrontier, type FrontierRequest, type HeldFrontier } from "./frontierState";
 import { connectSharedUiEvents, connectUnlessHosted, type UiCommand } from "./uiEvents";
 import { processNote } from "./labels";
-import { copyText, downloadText, useLocalStorage, useMediaQuery } from "./util";
+import { copyText, downloadBlob, downloadText, useLocalStorage, useMediaQuery } from "./util";
 import { TopBar, WorkloadStrip } from "./components/TopBar";
 import { FrontierView, INITIAL_FRONTIER_VIEW, type CompareLens, type FrontierViewState, type Lead } from "./components/FrontierView";
 import { parseCanvasIntent, type MetricDef, type MetricId } from "./canvasPrompt";
@@ -31,7 +31,7 @@ import { MetricsStrip } from "./components/Kpis";
 import { BranchStrip, ErrorBanner, InfoBanner, RefusalBanner, UnmodeledBanner } from "./components/Banners";
 import { PrimaryStage, VALID_STAGE_TABS, type StageTab } from "./components/PrimaryStage";
 import { AttachModal } from "./components/AttachModal";
-import { Link2, PanelRightOpen, Pin, RotateCcw, Terminal, Undo2, X } from "lucide-react";
+import { Download, Link2, PanelRightOpen, Pin, RotateCcw, Terminal, Undo2, X } from "lucide-react";
 import { Button, LinearProgress, ResizeHandle } from "./components/ui/primitives";
 import {
   DesignPane,
@@ -250,23 +250,25 @@ export function App() {
     if (!frontierReq.chips.length || frontier.status === "current") return;
     const ctl = new AbortController();
     setFrontierFailure(null);
-    api.frontier(
-      {
-        model: frontierReq.model,
-        phase: frontierReq.phase,
-        context: frontierReq.context,
-        tp: 4,
-        batches: frontierBatches(frontierReq.batch),
-        chips: frontierReq.chips,
-        custom_chip_name: frontierReq.customChip?.name ?? null,
-        custom_chip_yaml: frontierReq.customChip?.yaml ?? null,
-      },
-      ctl.signal,
-    ).then((res) => {
-      if (!ctl.signal.aborted) setFrontierHeld({ req: frontierReq, res });
-    }).catch((err: Error) => {
-      if (!ctl.signal.aborted) setFrontierFailure({ key: wantFrontier, message: err.message });
-    });
+    for (const part of openRequests(frontierHeld, frontierReq)) {
+      api.frontier(
+        {
+          model: part.model,
+          phase: part.phase,
+          context: part.context,
+          tp: 4,
+          batches: frontierBatches(part.batch),
+          chips: part.chips,
+          custom_chip_name: part.customChip?.name ?? null,
+          custom_chip_yaml: part.customChip?.yaml ?? null,
+        },
+        ctl.signal,
+      ).then((res) => {
+        if (!ctl.signal.aborted) setFrontierHeld((held) => mergeFrontier(held, part, res));
+      }).catch((err: Error) => {
+        if (!ctl.signal.aborted) setFrontierFailure({ key: wantFrontier, message: err.message });
+      });
+    }
     return () => { ctl.abort(); };
   }, [wantFrontier, frontierNonce]);
 
@@ -660,13 +662,14 @@ export function App() {
       }
     } else {
       const format = c.format ?? (onOverview ? "csv" : "yaml");
-      if (onOverview !== (format === "csv")) return { done: false, note: onOverview ? `Open a design to export ${format}. Overview exports csv.` : "CSV exports the comparison. Here, export yaml, cli or link." };
+      if (onOverview !== (format === "csv")) return { done: false, note: onOverview ? `Open a design to export ${format}. Overview exports csv.` : "CSV exports the comparison. Here, export data, yaml, cli or link." };
       if (format === "csv") {
         if (!frontier.data?.series.length || frontier.status === "stale") return { done: false, note: "Nothing evaluated to export yet.", retry: true };
-        downloadText("vlsr-comparison.csv", pointsCsv(frontier.data.series), "text/csv");
+        exportComparison();
       } else if (format === "yaml") {
         downloadText(`${(activeTab?.title ?? "design").replace(/[^\w.-]+/g, "_")}.yaml`, effectiveYaml, "text/yaml");
-      } else if (format === "cli") await copyCli();
+      } else if (format === "data") await exportData();
+      else if (format === "cli") await copyCli();
       else await share();
       if (format === "csv" || format === "yaml") toast(`Exported ${format.toUpperCase()}`);
     }
@@ -719,6 +722,16 @@ export function App() {
     const text = !cmd.includes("config.yaml") ? `${cmd}\n` : `cat > config.yaml <<'YAML'\n${effectiveYaml.trimEnd()}\nYAML\n${cmd}\n`;
     toast((await copyText(text)) ? cmd.includes("config.yaml") ? "CLI command copied (writes config.yaml, then runs it)" : "CLI command copied" : "Copy failed");
   };
+
+  const [exporting, setExporting] = useState(false);
+  const exportData = async () => {
+    const name = (activeTab?.title ?? "step").replace(/[^\w.-]+/g, "_");
+    setExporting(true);
+    try { downloadBlob(`${name}.zip`, await api.stepData(effectiveYaml)); }
+    catch (e) { toast(`No data: ${(e as Error).message}`); }
+    finally { setExporting(false); }
+  };
+  const exportComparison = () => { if (frontier.data?.series.length) downloadText("vlsr-comparison.csv", pointsCsv(frontier.data.series), "text/csv"); };
 
   const effectiveYamlRef = useRef(effectiveYaml);
   effectiveYamlRef.current = effectiveYaml;
@@ -995,6 +1008,7 @@ export function App() {
         {onOverview ? (
           <>
             <Button variant="ghost" size="sm" onClick={undoCanvas} disabled={!canvasHistory.length} aria-label="Undo" title="Undo the last change to Overview"><Undo2 className="h-3 w-3" /> <span className="max-[1100px]:hidden">Undo</span></Button>
+            <Button variant="ghost" size="sm" onClick={exportComparison} disabled={frontier.status !== "current" || !frontier.data?.series.length} aria-label="Download CSV" title="Every design and batch as CSV"><Download className="h-3 w-3" /> <span className="max-[1100px]:hidden">CSV</span></Button>
             <Button variant="ghost" size="sm" onClick={resetCanvas} disabled={!isCanvasModified} aria-label="Reset" title="Back to the opening comparison"><RotateCcw className="h-3 w-3" /> <span className="max-[1100px]:hidden">Reset</span></Button>
           </>
         ) : (
@@ -1008,6 +1022,7 @@ export function App() {
                 <Pin className="h-3 w-3" /> <span className="max-sm:hidden">Set baseline</span>
               </Button>
             )}
+            <Button variant="ghost" size="sm" onClick={() => void exportData()} disabled={!result || result.feasible === false || exporting} aria-label="Download data" title="Every table of this step as CSV and JSON"><Download className="h-3 w-3" /> <span className="max-[1100px]:hidden">{exporting ? "Preparing…" : "Data"}</span></Button>
             <Button variant="ghost" size="sm" onClick={() => void share()} aria-label="Share" title="Copy a link to this design"><Link2 className="h-3 w-3" /> <span className="max-[1100px]:hidden">Share</span></Button>
             <Button variant="ghost" size="sm" onClick={() => void copyCli()} aria-label="Copy CLI" title="Copy the command that reproduces this design"><Terminal className="h-3 w-3" /> <span className="max-[1100px]:hidden">Copy CLI</span></Button>
             <Button variant="ghost" size="sm" onClick={resetDesign} disabled={!isEdited(doc)} aria-label="Reset" title="Undo every change to this design"><RotateCcw className="h-3 w-3" /> <span className="max-[1100px]:hidden">Reset</span></Button>
@@ -1118,6 +1133,7 @@ export function App() {
                           result={d.result}
                           base={baseline?.result.headline ?? null}
                           baseName={baseline?.name}
+                          baseFormats={baseline?.result.precision?.text}
                           at={numbersFor(d, yaml)}
                           evaluating={d.evaluating}
                           failed={d.error !== null}

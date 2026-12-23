@@ -489,8 +489,8 @@ def build_parser() -> argparse.ArgumentParser:
     r = sub.add_parser("roofline", help="one step itemized by every boundary data crosses, from the array to the rack, "
                                          "in time and in energy (floors beside what the engine charged)",
                        epilog=_EXIT_CODES)
-    r.add_argument("--data", metavar="DIR", help="write the step as tables: operations.csv (one row an operation, with the time it asks of each resource), "
-                                                 "resources.csv, background.csv and report.json")
+    r.add_argument("--data", metavar="DIR", help="write every table of the step as CSV (operations.csv has one row an operation, with the time it asks of each resource) "
+                                                 "and all of them in tables.json, with report.json")
     r.add_argument("model", help=_MODEL_HELP)
     r.add_argument("chip", help="chip spec, design or hardware YAML, or preset name")
     r.add_argument("--phase", default="decode", choices=("decode", "prefill", "train", "train_fwd", "train_bwd"),

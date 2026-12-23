@@ -81,6 +81,13 @@ export function evaluate(
   }, signal);
 }
 
+/** Every table of one step as CSV and JSON, zipped: what `vlsr roofline --data` writes. */
+export async function stepData(config_yaml: string): Promise<Blob> {
+  const res = await fetch("/api/data", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ config_yaml }) });
+  if (!res.ok) throw new Error(await detail(res));
+  return res.blob();
+}
+
 export function sensitivity(
   config_yaml: string,
   field_origins: Record<string, string>,

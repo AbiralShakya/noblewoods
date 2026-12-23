@@ -17,7 +17,7 @@ from vlsr.run import ModelSource
 from vlsr.tokenizer import verify_tokenizers
 from workloads.hf import config_from_dict
 
-pytestmark = pytest.mark.usefixtures("board_test_transport", "compact_package_mesh", "hotspot_default")
+pytestmark = pytest.mark.usefixtures("board_test_transport", "compact_package_mesh", "hotspot_default", "int8_formats")
 
 
 def test_run_discloses_and_reprices_package_assumptions(tmp_path, capsys):
