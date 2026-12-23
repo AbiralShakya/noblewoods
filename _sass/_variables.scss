@@ -19,6 +19,9 @@ $green-color-dark: #009f06 !default;
 $green-color-light: #ddffdd !default;
 $green-color-bright: #11d68b !default;
 $purple-color: #b509ac !default;
+// Princeton orange: the official #e77500 is too light for body-size links on white (3.0:1), so light pages use a darker step (4.9:1).
+$accent-light: #b85300 !default;
+$accent-dark: #f58025 !default;
 $light-purple-color: color.adjust($purple-color, $lightness: 25%);
 $pink-color: #f92080 !default;
 $pink-color-light: #ffdddd !default;
@@ -34,7 +37,7 @@ $black-color: #000000 !default;
 
 // Theme colors
 
-$code-bg-color-light: rgba($purple-color, 0.05);
+$code-bg-color-light: rgba($accent-light, 0.06);
 $code-bg-color-dark: #2c3237 !default;
 
 // Font awesome location

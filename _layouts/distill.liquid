@@ -13,8 +13,8 @@
       {{ page._styles }}
     </style>
   {% endif %}
-  <link rel="stylesheet" href="{{ '/assets/css/viz.css' | relative_url }}">
-  <script defer src="{{ '/assets/js/viz.js' | relative_url }}"></script>
+  <link rel="stylesheet" href="{{ '/assets/css/viz.css' | relative_url | bust_file_cache }}">
+  <script defer src="{{ '/assets/js/viz.js' | relative_url | bust_file_cache }}"></script>
 </head>
 
 <d-front-matter>
