@@ -263,6 +263,8 @@ def extract_hardware(text: str, lines: List[Tuple[int, str]], filename: str) -> 
         add("memory[0].technology", "Memory technology", mem_type, "extracted", _cite(hit[1], hit[0], hit[2]))
     capacity = _find(lines, _NUM + r"\s*(GB|GiB|TB)\b(?!/s)", near=r"memory|hbm|gddr|lpddr|dram|capacity",
                      avoid=r"/s|bandwidth|cache|sram|l2|l1")
+    if capacity is None:            # "144 GB HBM3E, 4.8 TB/s": size and speed on one line; the pattern itself leaves out a rate
+        capacity = _find(lines, _NUM + r"\s*(GB|GiB|TB)\b(?!/s)", near=r"hbm|gddr|lpddr|dram|memory", avoid=r"cache|sram|\bl[12]\b|per second")
     cap_text = None
     if capacity:
         index, page, line, m = capacity

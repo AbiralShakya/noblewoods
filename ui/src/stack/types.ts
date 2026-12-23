@@ -67,6 +67,21 @@ export interface Facts {
   sources?: string[];
 }
 
+/** One change to the chip or the drawing, and what the engine gave for it. */
+export interface Sweep { change: string; set?: Opt; edit?: Array<[path: string, value: unknown]>; result: string }
+/** A step's design note: notes/<id>.ts. */
+export interface Note {
+  /** What sets the limit, with its number. */
+  limit: string;
+  /** The governing equations, evaluated for this chip. null: no run yet. */
+  equations: Array<{ eq: string; value: (ctx: Ctx) => string | null }>;
+  /** What a designer does about it. */
+  consequence: string;
+  sweeps: Sweep[];
+  /** What is assumed or not modelled, and how far it could move the answer. */
+  open?: string;
+}
+
 export interface StackView {
   /** Same as the file name here and in vlsr/stack/steps. */
   id: string;

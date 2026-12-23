@@ -23,7 +23,7 @@ from vlsr._resources import resource_path
 
 MAX_SPEC = 100_000
 TIMEOUT_S = 240
-FIRST_SPEC = ("examples", "chips", "nw45_vlsr.yaml")
+FIRST_SPEC = ("examples", "chips", "nw45_vlsr_realistic.yaml")
 
 
 def finite(x):

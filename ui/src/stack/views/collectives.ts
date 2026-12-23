@@ -31,6 +31,8 @@ function time(K: any, p: Pick, S: number) {
 }
 /** Bytes one chip sends in all. */
 const sent = (p: Pick) => (p.algo === "switch" ? 1 : p.coll === "broadcast" ? 1 : ((p.coll === "all_reduce" ? 2 : 1) * (p.n - 1)) / p.n) * p.S;
+/** A torus splits the array over all its axes at once and uses each axis both ways, so no link is idle: vlsr/torus.py at_once, How to Scale Your Model part 3. */
+const allAxes = (topo: string, p: Pick, dims: number[], b: number, t: { latency: number; bytes: number }) => (/^torus/.test(topo) && p.coll !== "all_to_all" && p.coll !== "broadcast" ? { ...t, bytes: sent(p) / (b * 2 * dims.filter((d) => d > 1).length) } : t);
 const measured = (K: any, p: Pick, S: number) => (p.topo === "switch" && S <= 2 ** 25 && (p.coll === "all_reduce" || p.coll === "all_to_all") ? published(K, p.coll, S, p.n, p.algo) : null);
 const pick = (label: string, options: Array<[string | number, string]>, value: string | number, set: (v: string) => void): Control => ({ type: "select", label, options, value, set });
 const s3 = (x: number) => si(x, "s");
@@ -40,7 +42,7 @@ export const view: StackView = {
   options: { topo: "ring", n: 8, coll: "all_reduce", algo: "one", size: 16, net: "port" },
   sheet: (ctx, o) => {
     const p = chosen(o), K = ctx.data, q = schedule(p.topo, p.n, p.coll, p.algo)!, t = time(K, p, p.S), { B, a } = link(K, p), port = K.links.port.port_bytes_per_s, hop = K.links.port.hop_s;
-    return createElement(CollectiveSheet, { q, S: p.S, hop: byEngine(p) ? t.latency / q.steps.length : a, wire: byEngine(p) ? p.S / 9e11 : p.S / B, follow: 0, rows: compare(p.n, p.coll, p.S, port, hop, (topo, dims, b) => textbook(topo, p.n, dims, p.coll, algorithms(topo, p.coll)[0], p.S, b, hop)) });
+    return createElement(CollectiveSheet, { q, S: p.S, hop: byEngine(p) ? t.latency / q.steps.length : a, wire: byEngine(p) ? p.S / 9e11 : p.S / B, follow: 0, rows: compare(p.n, p.coll, p.S, port, hop, (topo, dims, b) => allAxes(topo, p, dims, b, textbook(topo, p.n, dims, p.coll, algorithms(topo, p.coll)[0], p.S, b, hop))) });
   },
   controls: (_, o, set) => {
     const p = chosen(o), sizes = [4, 8, 16, 32, 64].filter((n) => dimsOf(p.topo, n)), a100 = p.topo === "full" && p.n === 4 && p.coll !== "broadcast";

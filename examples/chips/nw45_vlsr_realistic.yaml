@@ -1,0 +1,31 @@
+# nw45_vlsr_realistic: nw45_vlsr with every fix of docs/results/engine_fixes.md on ("everything on, skewed loader"). Circuit to token opens on it.
+# One slow corner (1.92 times the typical period) for arrays, vector lanes, SRAM and bus; SRAM on the array clock; a weight loader and a bus that fit the die;
+# experts streamed, not held; HBM4 from Ramulator at the standard's stack-ID gap; glitches at SPICE's share; package lanes solved as coupled lines.
+# Decode, 16 users, 4,096 context, 25 C: Qwen3-8B 230.7 tok/s, 287 mJ per token (nw45_vlsr: 722.6, 154); Qwen4-35B-A3B 302.8, 184 (624.0, 123).
+# Modelled. No such chip exists, and the skew registers, stream buffer and bus are not laid out.
+chip: nw45_vlsr_realistic
+base: design:interposer_25d
+process: {node: nangate45}
+die: {area_mm2: derived, clock_ghz: derived}
+compute:
+  arrays:
+    count: 8
+    shape: derived
+    format: derived
+    weight_load: {rows_per_cycle: 8, mode: broadcast}
+    bus_bytes_per_cycle: 16384
+    fold: pipelined
+    accumulator: hand
+  vector: {lanes: 128, banks_per_array: 8}
+  special_units: {sfu: measured}
+memory:
+  sram: derived
+  hbm: {generation: hbm4, stacks: 2, column_spacing: jedec_hbm3, controller_slice: 2x_burst, timing: ramulator}
+floorplan: {controller_length_mm: 7.25, bus_clock_ratio: 2}
+package: {kind: interposer_25d, dies: 1, die_to_die: none}
+system: {chips: 1}
+choices: {weight_prefetch: auto, sampling: greedy}
+power: {clock_gating: arrays+vector, power_gating: race_to_idle}
+accuracy: {corner: slow, sram_clock: array, weight_load: skewed, expert_weights: streamed, array_drain: by_format, array_glitches: spice,
+           hbm_controller_energy: by_activation, bus_repeaters: coupled, bus_cross_section: m8_m10, package_wires: solved}
+thermal: {mode: fixed, junction_c: 25}
