@@ -1,0 +1,142 @@
+[
+ {
+  "case": "typical, 1 mm, x16, neighbours quiet",
+  "ps_spice": 30.778560000000006,
+  "ps_ours": 28.964337555833804,
+  "pj_spice": 0.15535135000000003,
+  "pj_ours": 0.17877190521400638
+ },
+ {
+  "case": "typical, 1 mm, x16, neighbours opposed",
+  "ps_spice": 49.953835000000005,
+  "ps_ours": 50.862619210091154,
+  "pj_spice": null,
+  "pj_ours": null
+ },
+ {
+  "case": "typical, 2 mm, x32, neighbours quiet",
+  "ps_spice": 76.61378,
+  "ps_ours": 71.40492297403388,
+  "pj_spice": 0.51295915,
+  "pj_ours": 0.6356735926285115
+ },
+ {
+  "case": "typical, 2 mm, x32, neighbours opposed",
+  "ps_spice": 120.93085,
+  "ps_ours": 123.73538317195093,
+  "pj_spice": null,
+  "pj_ours": null
+ },
+ {
+  "case": "slow, 1 mm, x16, neighbours quiet",
+  "ps_spice": 46.658385,
+  "ps_ours": 42.526388561537196,
+  "pj_spice": 0.11418264,
+  "pj_ours": 0.1214144354632753
+ },
+ {
+  "case": "slow, 1 mm, x16, neighbours opposed",
+  "ps_spice": 77.613715,
+  "ps_ours": 75.48128341941374,
+  "pj_spice": null,
+  "pj_ours": null
+ },
+ {
+  "case": "slow, 2 mm, x32, neighbours quiet",
+  "ps_spice": 91.506455,
+  "ps_ours": 85.796711793392,
+  "pj_spice": 0.27975222,
+  "pj_ours": 0.33178263725775636
+ },
+ {
+  "case": "slow, 2 mm, x32, neighbours opposed",
+  "ps_spice": 145.7431,
+  "ps_ours": 149.34703744334556,
+  "pj_spice": null,
+  "pj_ours": null
+ },
+ {
+  "case": "0.65 V, 1 mm, x16, neighbours quiet",
+  "ps_spice": 45.617985,
+  "ps_ours": 38.227873770928724,
+  "pj_spice": 0.04412297500000001,
+  "pj_ours": 0.04442320371817351
+ },
+ {
+  "case": "0.65 V, 1 mm, x16, neighbours opposed",
+  "ps_spice": 74.33968,
+  "ps_ours": 67.66496952391964,
+  "pj_spice": null,
+  "pj_ours": null
+ },
+ {
+  "case": "0.65 V, 2 mm, x32, neighbours quiet",
+  "ps_spice": 93.27629999999999,
+  "ps_ours": 81.26271062032404,
+  "pj_spice": 0.09423570000000002,
+  "pj_ours": 0.08884640743634702
+ },
+ {
+  "case": "0.65 V, 2 mm, x32, neighbours opposed",
+  "ps_spice": 148.25735,
+  "ps_ours": 141.2493818841931,
+  "pj_spice": null,
+  "pj_ours": null
+ },
+ {
+  "case": "0.55 V, 1 mm, x16, neighbours quiet",
+  "ps_spice": 58.47180000000001,
+  "ps_ours": 46.03030303313342,
+  "pj_spice": 0.03112945,
+  "pj_ours": 0.031805962425437845
+ },
+ {
+  "case": "0.55 V, 1 mm, x16, neighbours opposed",
+  "ps_spice": 94.37796,
+  "ps_ours": 81.85614474474545,
+  "pj_spice": null,
+  "pj_ours": null
+ },
+ {
+  "case": "0.55 V, 2 mm, x32, neighbours quiet",
+  "ps_spice": 111.6063,
+  "ps_ours": 89.47267561858389,
+  "pj_spice": 0.0634634,
+  "pj_ours": 0.06361192485087569
+ },
+ {
+  "case": "0.55 V, 2 mm, x32, neighbours opposed",
+  "ps_spice": 176.10325,
+  "ps_ours": 155.9266349110379,
+  "pj_spice": null,
+  "pj_ours": null
+ },
+ {
+  "case": "0.55 V slow, 1 mm, x16, neighbours quiet",
+  "ps_spice": 127.86895,
+  "ps_ours": 97.52960791253837,
+  "pj_spice": 0.0259412175,
+  "pj_ours": 0.02576282956460465
+ },
+ {
+  "case": "0.55 V slow, 1 mm, x16, neighbours opposed",
+  "ps_spice": 206.20604999999998,
+  "ps_ours": 175.62139351248112,
+  "pj_spice": null,
+  "pj_ours": null
+ },
+ {
+  "case": "0.55 V slow, 2 mm, x32, neighbours quiet",
+  "ps_spice": 187.68385,
+  "ps_ours": 142.18615661569888,
+  "pj_spice": 0.0520938,
+  "pj_ours": 0.0515256591292093
+ },
+ {
+  "case": "0.55 V slow, 2 mm, x32, neighbours opposed",
+  "ps_spice": 295.972,
+  "ps_ours": 251.17400164030252,
+  "pj_spice": null,
+  "pj_ours": null
+ }
+]

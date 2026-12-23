@@ -1,0 +1,52 @@
+{
+ "DFF_X1": {
+  "period_ns": {
+   "typical": 0.04249807,
+   "slow": 0.08444845
+  },
+  "idle_pj": 0.006947120400000001,
+  "energy_pj": 0.006807020000000001,
+  "leakage_w": 3.8539721000000004e-07,
+  "area_um2": 4.522
+ },
+ "4-bit flip-flop, one clock pair x1": {
+  "period_ns": {
+   "typical": 0.05733162,
+   "slow": 0.1148329
+  },
+  "idle_pj": 0.0036293980250000006,
+  "energy_pj": 0.006966279375,
+  "leakage_w": 3.23529525e-07,
+  "area_um2": 4.0375000000000005
+ },
+ "4-bit flip-flop, one clock pair x2": {
+  "period_ns": {
+   "typical": 0.04740673,
+   "slow": 0.09436753
+  },
+  "idle_pj": 0.004760844,
+  "energy_pj": 0.00684635875,
+  "leakage_w": 3.4496907500000003e-07,
+  "area_um2": 4.199
+ },
+ "8-bit flip-flop, one clock pair x3": {
+  "period_ns": {
+   "typical": 0.05060879,
+   "slow": 0.10087259999999999
+  },
+  "idle_pj": 0.004210518125000001,
+  "energy_pj": 0.0068797712500000005,
+  "leakage_w": 3.346578125e-07,
+  "area_um2": 4.118250000000001
+ },
+ "DFF_X1 in the library": {
+  "period_ns": {
+   "typical": 0.13603448012938552,
+   "slow": 0.47450371099935423
+  },
+  "energy_pj": 0.0033165373289441337,
+  "leakage_w": 7.9112308e-08,
+  "area_um2": 4.522,
+  "idle_pj": 0.008380113781665694
+ }
+}

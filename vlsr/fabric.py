@@ -17,6 +17,7 @@ from vlsr.evaluate import BITS_PER_BYTE, HZ_PER_GHZ, NS
 from vlsr.backends.hotspot import _ZERO_C_K
 from vlsr.default_assumptions import default_scope, use_default
 from vlsr.accuracy import choice as accuracy_choice
+from vlsr.circuit_parts import active as circuit_parts
 from vlsr.design_attachments import record_clock_boundary
 from vlsr.dram_energy import (clocked_hbm_characterization, clocked_hbm_dq_energy, close_dq_gap, dq_energy,
                                     dq_transition_characterization,
@@ -647,7 +648,7 @@ def _sram(tier, sku, node, timing, *, track_trees=None, hot_sram=None, die_area_
                          port_bits_per_cycle=banks * words_per_region * td.SRAM_WORD_BITS,
                          distribution_regions=banks, process=storage,
                          characterized_macro=hot_sram_baseline(hot_sram, td.SRAM_WORD_BITS) if hot_sram else None,
-                         charge_distribution=not total_window)
+                         charge_distribution=not total_window, macro_area_scale=parts.sram_scale() if (parts := circuit_parts()) else 1.0)
     clock = derivation["clock_ghz"]
     if track_trees is not None:
         tree = derivation["htree"]
@@ -692,6 +693,8 @@ def _sram(tier, sku, node, timing, *, track_trees=None, hot_sram=None, die_area_
                 "contributes modeled timing and geometry; its energy is outside the measured macro boundary."
             )
         hot_sram = {**hot_sram, "clock_ghz": clock, "max_freq_ghz": derivation["max_freq_ghz"]}
+    if parts:
+        parts.sram_macros[tier["name"]] = derivation
     distribution = derivation["htree"]["distribution_latency_ns"]
     if timing:
         m["latency_ns"] += distribution
@@ -895,6 +898,8 @@ def _level(tier, dies, used, timing=None, host_clock_ghz=None, wafer_grid=None, 
         if cell := accuracy_choice("sram_cell"):
             from vlsr.sram_cell import widen
             widen(m, cell)
+        if parts := circuit_parts():
+            parts.sram(m, tier["name"], hot_sram["clock_ghz"] if hot_sram else td.SRAM_CLOCK_GHZ, host_clock_ghz)
     if not rated and sku.get("source") and sku["backend"] == "openram":
         m["source"] = f"{sku['source']} {m['source']}"
     bandwidth = m["bandwidth_bytes_per_s"]
@@ -1070,6 +1075,8 @@ def _level(tier, dies, used, timing=None, host_clock_ghz=None, wafer_grid=None, 
             from vlsr import hbm_phy
             hbm_phy.add(link, phy)
             used[host]["additional_phy_mm2"] += hbm_phy.LANE_MM2 * instances * m["dram_timing"]["io_bits_per_instance"]
+        if sku["backend"] == "hbm" and (parts := circuit_parts()):
+            parts.phy_link(link, instances * m["dram_timing"]["io_bits_per_instance"], used[host])
         if dram_energy is not None:
             if route is not None:
                 dram_energy["routed_channel"] = {field: route[field]
@@ -1650,7 +1657,9 @@ def _add_delivery(data, die, carrier, levels, topology, links, used, profile, ti
                       "stacked_delivery": {k: v for k, v in stacked.items() if k != "assumptions"}}
         if timing:
             link.update(transfer_clock_ghz=clock, transfer_stripes=profile["array_count"])
-        if host.get("bus_clock_ratio", 1) != 1:
+        if (parts := circuit_parts()) and parts.part("bus") and not stacked:
+            link, detail = parts.bus_link(link, detail, clock)
+        elif host.get("bus_clock_ratio", 1) != 1:
             from vlsr.accuracy import choice
             from vlsr.bus_clock import option
             bus = option(host["bus_clock_ratio"], choice("bus_repeaters"))
@@ -1660,6 +1669,8 @@ def _add_delivery(data, die, carrier, levels, topology, links, used, profile, ti
                       "lane_rate_gbps": detail["lane_rate_gbps"] * bus["ratio"],
                       "energy_pj_per_bit": detail["energy_pj_per_bit"] * bus["energy_factor"], "bus_clock": bus}
         links[name] = link
+        if parts and not parts.part("bus"):
+            parts.bus_link(link, detail, clock)
         from vlsr import node_scaling
         if (scaling := node_scaling.active()) is not None:
             # Repeater, receiver and register cells scale as logic; the 45 nm track plan is kept (labelled).
@@ -1690,6 +1701,9 @@ def _add_delivery(data, die, carrier, levels, topology, links, used, profile, ti
         if length < 0 or (reach is not None and length > reach):
             raise ValueError(f"carrier link length {length:g} mm exceeds {decl['attachment']} reach")
         pitch_mm, fraction = _bond_geometry(medium)
+        parts = circuit_parts()
+        if parts and parts.part("bond"):
+            pitch_mm, medium = parts.bond_medium(pitch_mm, medium)
         path_peak = min(peak, compute_route["capacity_bytes_per_s"], carrier_route["capacity_bytes_per_s"])
         name = "carrier_bond"
         host_process = process_node(die["node"], f"hardware.dies.{die['name']}.node")
@@ -1713,6 +1727,8 @@ def _add_delivery(data, die, carrier, levels, topology, links, used, profile, ti
                            * bond["wires_per_bit"]}
         else:
             links[name] = _link(medium, rate, length, lanes, technology=_offdie_wiring(host_process))
+        if parts:
+            parts.bond_link(links[name], lanes, pitch_mm)
         if timing:
             bond = links[name]
             apply_phy_timing(bond, medium, length, corner=timing)
@@ -2422,7 +2438,11 @@ def _compile_fabric(data, *, serving=False, assertions=None, characterization=No
     else:
         if "profile" not in data["logic"]:
             raise ValueError("hardware.logic.profile: choose a profile or provide logic.compute rate units")
+        if parts := circuit_parts():
+            parts.tiers(data, compute, _sku, _sram_bytes)
         profile = logic_profile(data["logic"]["profile"], process=process, **logic_options)
+        if parts:
+            parts.outline(compute)
         _node_scale_profile(profile)
     configure_profile_clocks(profile, data, technology=process.wiring_technology)
     layout = catalog()["layout"]
