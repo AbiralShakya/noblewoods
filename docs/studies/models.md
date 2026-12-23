@@ -1,0 +1,117 @@
+# Three questions from a model designer
+
+I design language models and train them on many chips. Before today I had not used VLSR. I took three questions whose answers were measured
+and published, asked VLSR for its answer first, and only then put the measurement beside it.
+
+This file is written in the order the work was done. Hand predictions were committed before VLSR was run, and VLSR's answers before any
+measurement was read. Where I had already seen part of a published answer, that is said next to the question.
+
+## What I had to open the source for
+
+Each item is a place where the README and the docs were not enough to get on. They are defects in the docs or in the interface.
+
+1. **The ideas API is not in the README, the user guide or the docs index.** `vlsr.ideas` (`Idea`, `compare`) is the way to change one thing, and nothing
+   in the README points to it. I found it only because I was told where to look.
+2. **`vlsr run --phase train` without `--optimizer`** stops with `training needs scenario.optimizer in (...)`. That names an internal field rather than
+   the flag. `vlsr rack` defaults to AdamW, so the two commands differ.
+3. **The same training step has three memory answers.** Llama 3.1 8B, one H100, 8,192 tokens. `vlsr run` (2 sequences): "needs 234.6 GB", and in the
+   same message "6.643e+11 B resident per rank". `vlsr rack --strategy dp` (1 sequence a chip, 8 chips): 404.4 GB a chip. The same with `--formats chip`:
+   141.4 GB. With `--recompute layers --zero`: 107.1 GB. No page says why the counts differ.
+4. **`vlsr rack --phase train --formats released`** stops with "released and native are for inference". `--recompute` and `--zero` act only with
+   `--formats chip`, and the help text says "the same" without saying so.
+5. **Refusals say "Ask: recompute: layers" and "Ask: train_format: precision-aware-bf16".** `vlsr run` has no flag by those names, and the docs do not
+   say where to write them. They are fields of `vlsr.split_step.StepEdit`, which I found in `docs/results/training_memory.md` and then in the source.
+6. **No FSDP (ZeRO-3).** `--zero` is stage 1: only master weights and moments are sharded. The most common way to train a dense model under 100B
+   parameters cannot be described.
+7. **`split(step, context=4, how=ring)` on a training step at the default precision** fails with
+   `ValueError: 'L29.qk.bwd_d0.operand.0' is not in list`, a bare `list.index` error. It works when every role is given as bf16.
+8. **`compare()` refuses an idea whose "before" side does not fit the chip**, even when fitting is what the idea is for (recomputation, sharding).
+   The way around it, `vlsr.roofline._enlarged_memory`, is private.
+9. **`compare()` does not report memory held.** Peak memory is the first number a trainer looks at. `vlsr.training_step.held()` computes it, and I found
+   it by reading the source.
+10. **Muon on `vlsr run` needs `--muon-ns-iterations`.** `vlsr.roofline.roofline_report` defaults to 5. The two entry points differ.
+11. **`vlsr run --hw examples/systems/nvidia_b300_sxm6_pytorch_train.yaml` prints the chip as `nvidia_b200`.** The B300 file extends a B200 record.
+    The name in the output is the base preset's.
+12. **A 48B model does not run on one H100 at all** (`vlsr run` refuses at 98 GB), and nothing on the command line gives "the same chip with enough
+    memory", the comparison a cost question needs. `vlsr rack` does it for some strategies.
+
+## Question 1. What does a GPU hold when FSDP trains an 8B model?
+
+**Why it matters.** Peak memory sets the largest micro-batch and context a run can use. Choosing between FSDP, ZeRO-1 with tensor parallelism,
+selective or full recomputation starts with this number. VLSR's largest known fault is memory predicted 7 to 73% too low.
+
+**Measured, not yet read.** TorchTitan (arXiv:2410.06511 v3, Tables 1 and 2; the same rows in `docs/benchmarks/llama3_h100_202412_torchtitan.md` of
+the TorchTitan repository). Llama 3.1 8B, FSDP over 8 GPUs (Table 1) and over 128 GPUs (Table 2), H100 with 96 GB of HBM2e at 500 W, local batch 2,
+bf16 mixed precision, selective activation checkpointing, AdamW. I use the plain FSDP rows only. The rows with `torch.compile` are left out, because
+predicting what kernel fusion does is outside this study. I read the throughput column when I first opened the tables (6,258 and 5,645 tokens/s a
+GPU), so throughput is not blind. The memory column was masked and has not been read.
+
+**By hand.** TorchTitan at that commit: sequence 8,192, so 16,384 tokens a GPU. FSDP2 keeps FP32 sharded parameters, FP32 sharded gradients and two
+FP32 moments, 16 bytes a parameter over `g` GPUs. Its selective policy `op` saves the outputs of every second matrix product in a layer (the count
+restarts in each layer: `wq`, `wv`, `w1` and `w2` are kept, `wk`, `wo` and `w3` recomputed), the attention output and its log-sum-exp, and the layer
+input. The loss casts the bf16 logits to FP32 before `cross_entropy`, which keeps its FP32 log-softmax for the backward pass.
+
+| per GPU | bytes | GiB |
+|---|---|---:|
+| FP32 parameters, gradients, two moments, 8.03 B parameters / 8 | 16 x 8.03e9 / 8 | 14.96 |
+| saved per token and layer: input 8,192 B, four products 47,104 B, attention output 8,192 B, log-sum-exp 128 B; x 32 layers x 16,384 tokens | 33.3e9 | 31.0 |
+| logits: bf16 4.2 GB, the FP32 copy 8.4 GB, the FP32 log-softmax 8.4 GB, together at the end of the forward pass | 21.0e9 | 19.6 |
+| two unsharded bf16 layers, the bf16 output layer, an FP32 gradient bucket | about 2.5e9 | 2.3 |
+| **allocated, at the end of the forward pass** | | **about 68** |
+
+TorchTitan logs `max_memory_reserved`, which adds the caching allocator's spare blocks, typically 5 to 15%.
+**Prediction: Table 1, FSDP row: 72 GiB, range 64 to 80. Table 2: 14.0 GiB less**, since only the sharded state changes (16 bytes x 8.03e9 x (1/8 - 1/128)).
+The difference is the robust part; the absolute value rests on the logits and the selective policy.
+
+**What I expect of VLSR.** It cannot say this as shipped: no FSDP, no per-operation selective recomputation (item 6). I expect to have to write both.
+
+## Question 2. How much faster is a 3:1 linear-attention hybrid than all-MLA at a million tokens?
+
+**Why it matters.** Hybrids of linear attention and full attention are sold on long-context serving. A designer choosing the ratio needs to know what
+fraction of the full-attention cost is left, and why. That decides whether 3:1 is worth its quality risk against 1:1 or 7:1.
+
+**Measured.** Kimi Linear (arXiv:2510.26692 v2, Figure 7): Kimi Linear 48B-A3B (27 layers, 7 MLA and 20 KDA) against an MLA model of the same
+layers and heads, batch 1. (a) prefill time against prompt length, (b) time per output token against context length. The text gives 2.3x decode at
+1M, the figure 2.2x. Figure 1(b) gives MLA's time per output token at 1M as 11.48 ms. **I read the 1M ratios (2.9x prefill, 2.2 to 2.3x decode) and
+the 11.48 ms in a search summary before predicting**, so the 1M points are not blind. The labelled ratios at other lengths were masked and have not
+been read. The paper does not name the GPU or the number of GPUs.
+
+**By hand**, from the released config (`docs/studies/models/kimi_linear_48b/config.json`, Hub commit e1df551a). Active parameters about 3.09 B (6.2 GB
+in bf16). MLA keeps 576 numbers a token and layer, 1,152 B. The KDA state is 20 x 32 x 128 x 128 x 4 B = 41.9 MB, read and written each token.
+
+| context | all-MLA, GB read a token | hybrid | bandwidth-bound ratio |
+|---|---:|---:|---:|
+| 4k | 5.9 | 6.3 | 0.94 |
+| 128k | 9.9 | 7.3 | 1.36 |
+| 512k | 22.1 | 10.4 | 2.12 |
+| 1M | 38.4 | 14.7 | **2.61** |
+
+At 1M the MLA side is 38.4 GB / 3.35 TB/s = 11.5 ms on one H100-class GPU, close to the published 11.48 ms. If the model is split by tensor
+parallelism, every GPU holds the whole latent cache (MLA has one latent shared by all heads), the weights divide and the ratio rises to 3.6.
+**Prediction, decode: 2.6 at 1M on one GPU, at most 3.6 on any split.** The measured 2.2 to 2.3 is below both. So the hybrid loses about 0.8 ms a token
+to something that is not bytes: 27 layers x about 30 us, which looks like per-kernel fixed cost at batch 1.
+
+Prefill at 1M is arithmetic. MLA prefill (not absorbed) does 2 x 32 x (192 + 128) = 20,480 FLOPs a visible pair: 1.13e16 a layer. The hybrid has 7 of
+the 27 such layers. Linear layers add 2 x 3.09e9 x 1M = 6.2e15, and KDA's chunks 6e13. **Prediction, prefill at 1M: 3.65** if both run at one rate.
+The measured 2.9 needs the hybrid's non-attention work to run at about a third of the attention rate.
+
+## Question 3. What does Muon cost over AdamW when whole layers are spread over the data-parallel ranks?
+
+**Why it matters.** Muon's orthogonalization is cubic in a matrix's width and needs the whole matrix on one GPU. Some groups report it as a large
+share of the step at scale, which is the case made for Dion and Dion3. NVIDIA reports near parity on 8 GB300s with a layer-wise distributed
+optimizer. Which is right decides whether a team adopts it.
+
+**Measured.** NVIDIA Technical Blog, "Advancing Emerging Optimizers for Accelerated LLM Training with NVIDIA Megatron", 22 April 2026, Table 1:
+Qwen3-30B-A3B on 8 GB300, DP8 EP8, MXFP8, Megatron-Bridge 26.02, model TFLOP/s a GPU, AdamW against Muon. The setup rows of
+`docs/performance-summary-archive.md` in NVIDIA-NeMo/Megatron-Bridge, 26.02: global batch 512, micro-batch 8, 4,096 tokens. **I read the Muon column's
+split, "686 model plus 35 Muon", before predicting.** The AdamW column has not been read.
+
+**By hand.** A GPU processes 512 x 4,096 / 8 = 262,144 tokens a step. Model FLOPs a token are about 2.3e10, so 6.0e15 a GPU and a step, 8.8 s at
+686 TFLOP/s. Newton-Schulz on an `a x b` matrix (`a <= b`) costs `4 a^2 b + 2 a^3` an iteration. Five iterations, with the attention projections and
+every expert's `gate_up` (1,536 x 2,048) and `down` (768 x 2,048) as matrices: 1.04e15 FLOPs for the whole model a step, or 5.7e14 if gate and up are
+separate. Each GPU does an eighth: 7e13 to 1.3e14. At 60 to 80% of the GB300's 2.5 PFLOP/s in bf16 that is 0.04 to 0.09 s. AdamW's own update reads and
+writes about 30 bytes for each of 3.8e9 parameters a GPU, 16 ms, and Muon's elementwise part a little less. **Prediction: Muon's step is 0.4 to 1.0%
+longer; AdamW's throughput is 1.00 to 1.01 times Muon's.**
+
+**A count that does not agree.** The published split says Muon's FLOPs are 35 / 686 = 5.1% of the model's. Mine are 0.9 to 1.7%. Either Megatron
+counts Muon's work differently, or the step it describes is not the one above. I write this down before seeing the AdamW column.
