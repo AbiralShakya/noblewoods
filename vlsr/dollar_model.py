@@ -37,7 +37,7 @@ def value(key: str, scenario: str = "central", node: Optional[int] = None) -> fl
     elif "range" in row:
         rng = row["range"]
     else:
-        raise KeyError(f"{key}: no row for node {node!r}")
+        raise KeyError(f"{key}: no row for node {node!r}; it has {', '.join(map(str, row.get('by_node') or {}))} nm. State another as an override, {{{key!r}: ...}}")
     lo, c, hi = (float(x) for x in rng)
     if scenario == "central":
         return c
