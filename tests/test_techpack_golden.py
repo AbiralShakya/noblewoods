@@ -13,7 +13,9 @@ REPO = Path(__file__).resolve().parents[1]
 REFERENCE = REPO / "examples" / "design" / "packaging" / "interposer_25d.yaml"
 # sha256 of json.dumps(inspect_config(REFERENCE), sort_keys=True, default=str). Re-recorded Dec 22 2026: the compiled
 # output gained metadata fields, longer source text and the vlsr package name; no hardware value changed.
-COMPILED_SHA256 = "316291aad38f601acf5928237a5926aedcee36e2e0e981ef078a3471b029fdd3"
+# Re-recorded Dec 23 2026 (engine behaviour 8): HBM carries random data by default. Of 4,014 values eight moved: the HBM's
+# read energy, 2.6179 -> 3.1951 pJ a bit, and its write energy, 1.6983 -> 2.2755, in three places each, and the derivation of each. No time or size moved.
+COMPILED_SHA256 = "e6370cddc12ac5e63474481d0d3112fbb3fc3927a0b74086976e2027be94f04a"
 # The results of the full evaluation, recorded at ffadb4e with `vlsr design --offline --json-out` (the CLI's
 # JSON and console output were byte-identical before and after). Floats compare exactly. About 5 minutes.
 EVALUATED = Path(__file__).resolve().parent / "data" / "techpack_golden_interposer_25d.json"
