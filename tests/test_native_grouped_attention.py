@@ -27,6 +27,9 @@ def _workload(tmp_path, phase, window=None, context=19):
     return design._workload(source, design._scenario_for_source(source, cfg))
 
 
+pytestmark = pytest.mark.usefixtures("int8_formats")          # a group with its int8 to bf16 casts
+
+
 def _group(tmp_path, phase, window=None, context=19):
     workload = _workload(tmp_path, phase, window, context)
     return [op for op in workload.ops if op.fusion_group == "L0.attention"]

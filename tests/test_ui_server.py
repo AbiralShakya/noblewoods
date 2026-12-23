@@ -630,6 +630,7 @@ def test_preset_defaults_respect_2d_mesh_bounds(client):
     wl = (
         "hardware:\n  extends: fabric_sram_mesh\nworkload:\n  model: llama3_2_1b\n  phase: decode\n"
         f"  batch: 1\n  context: 1024\n  parallelism:\n    tp: {sram_mesh['default_tp']}\n    pp: {sram_mesh['default_pp']}\n"
+        "  precision: {weights: int8, activations: int8, kv_cache: bf16, compute: int8}\n"          # two-byte weights do not fit its SRAM
     )
     ev = client.post("/api/evaluate", json={"config_yaml": wl, "include_sensitivity": False, "include_floorplan": False, "include_memory_table": False})
     assert ev.status_code == 200
@@ -1047,13 +1048,22 @@ def test_precision_card_offers_what_the_hardware_supports():
     b200, fabric, chip = card("nvidia_b200"), card("fabric_hbm"), card("chip:nw45_vlsr")
     assert {"bf16", "fp16", "fp8_e4m3", "int8", "nvfp4"} <= set(b200["options"]["compute"])
     assert fabric["options"]["compute"] == ["bf16", "int8"] and "nvfp4" not in fabric["options"]["weights"]
-    assert b200["values"] == ui_engine.DEFAULT_PRECISION and chip["fixed"] and not chip["presets"]
+    assert set(b200["values"].values()) == {"bf16"} and chip["fixed"] and not chip["presets"]
 
 
-def test_default_precision_matches_the_evaluator():
-    from vlsr.design import PRECISION
+@pytest.mark.parametrize("hardware, products", [("nvidia_a100_sxm4_80gb", "bf16"), ("chip:nw45_vlsr_realistic", "int8")])
+def test_the_app_shows_the_formats_the_evaluator_priced(client, hardware, products):
+    from vlsr import bundled
+    from vlsr.roofline import roofline_report
 
-    assert ui_engine.DEFAULT_PRECISION == PRECISION
+    config = {"hardware": {"extends": hardware}, "workload": {"model": "smollm2_135m", "phase": "decode", "batch": 1, "context": 512}}
+    body = client.post("/api/evaluate", json={"config_yaml": yaml.safe_dump(config), "include_sensitivity": False,
+                                              "include_floorplan": False, "include_memory_table": False}).json()
+    assert body["feasible"], body["refusal_reason"]
+    priced = roofline_report(bundled.model("smollm2_135m"), bundled.chip(hardware.removeprefix("chip:")), batch=1, context=512)["hooks"]["precision"]
+    shown = body["precision"]["values"]
+    assert shown["compute"] == priced["compute"] == products
+    assert {role: shown[role] for role in ("activations", "kv_cache")} == {role: priced[role] for role in ("activations", "kv_cache")}
 
 
 def test_hybrid_model_prefill_states_its_chunk_length(client):

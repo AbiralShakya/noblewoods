@@ -199,8 +199,8 @@ def test_precision_option_reaches_the_network_of_both_tools(b200):
     assert _net(rep, "scale_up")["bytes_per_step"] == pytest.approx(want)
     row, = rack.sweep(LLAMA8, B200, precision=formats, gpus=[8], algorithm="switch", **kw)
     assert row["levels"]["nvl72"]["bytes_per_gpu"] == pytest.approx(want)
-    default = rack_report(b200, LLAMA8, chips=8, algorithm="in_switch")      # the presets' default: int8
-    assert _net(default, "scale_up")["bytes_per_step"] == pytest.approx(want * 8 / 4.5)
+    default = rack_report(b200, LLAMA8, chips=8, algorithm="in_switch")      # the checkpoint's own: bf16
+    assert _net(default, "scale_up")["bytes_per_step"] == pytest.approx(want * 16 / 4.5)
 
 
 def test_engine_tp8_scale_up_row_has_bytes_and_floors(b200_tp8):
