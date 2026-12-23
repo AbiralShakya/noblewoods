@@ -1,0 +1,18 @@
+{"what": "How far past answers of VLSR for a published chip were from measurements by others or by us. Only comparisons with a page in this repository. Speeds are ours over measured, so 1.5 is half as fast again as the real machine.",
+ "chips": {
+  "nvidia_a100_sxm4_80gb": [
+   {"phase": "train_fwd", "found": "whole forward passes 2 to 9% too fast, 6 points, predicted first", "record": "docs/results/a100_muon_whole_steps.md"},
+   {"phase": "train_bwd", "found": "whole backward passes 3% too fast to 1% too slow, 6 points, predicted first", "record": "docs/results/a100_muon_whole_steps.md"},
+   {"phase": "decode", "found": "2.3% median and 3.0% worst error in time, 6 held-out points", "record": "docs/results/gpu_timing_power.md"},
+   {"phase": "prefill", "found": "10% too short in time, 2 points", "record": "docs/results/gpu_timing_power.md"}],
+  "nvidia_h100_sxm": [
+   {"phase": "decode", "found": "1.74 times too fast against the best MLPerf Offline submission on Llama 3.1 8B, per accelerator, predicted first", "record": "docs/results/blind_ranking.md"}],
+  "nvidia_b200": [
+   {"phase": "decode", "found": "1.46 times too fast against the best MLPerf Offline submission on Llama 3.1 8B, per accelerator, predicted first", "record": "docs/results/blind_ranking.md"}],
+  "google_tpu_v4": [
+   {"phase": "prefill", "found": "26% mean error in time over 23 whole forward passes", "record": "docs/results/simulator_crosscheck.md"}],
+  "google_tpu_v6e": [
+   {"phase": "prefill", "found": "13% mean error in time over 8 whole forward passes", "record": "docs/results/simulator_crosscheck.md"}],
+  "cerebras_wse3": [
+   {"phase": "decode", "found": "about 200 times too fast for one user: the preset has no travel time across the wafer", "record": "docs/results/ideas_machine.md"}]
+ }}

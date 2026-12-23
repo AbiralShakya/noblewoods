@@ -4633,14 +4633,41 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return EXIT_FAILED
 
 
+def _track_record(chip: str, phase: str) -> Optional[str]:
+    """What is on record of past answers for a published chip in this phase, or that nothing is."""
+    from vlsr.api import preset_names
+
+    if chip not in preset_names() or chip.startswith("fabric_"):
+        return None
+    rows = json.loads((Path(__file__).resolve().parent / "track_record.json").read_text(encoding="utf-8"))["chips"].get(chip, [])
+    kinds = {"train": ("train_fwd", "train_bwd")}.get(phase, (phase,))
+    said = [f"{r['found']} ({r['record']})" for r in rows if r["phase"] in kinds]
+    if said:
+        return f"vlsr: past answers for {chip}, {phase}: {'; '.join(said)}."
+    other = sorted({r["phase"] for r in rows})
+    return f"vlsr: no answer for {chip} in {phase} has been compared with a measurement" + (f"; there are comparisons for {', '.join(other)}" if other else "") + "."
+
+
+def _phase_of(words: Sequence[str]) -> str:
+    for i, word in enumerate(words):
+        if word == "--phase" and i + 1 < len(words):
+            return words[i + 1]
+        if word.startswith("--phase="):
+            return word.split("=", 1)[1]
+    return "decode"
+
+
 def _say_what_is_ideal(words: Sequence[str]) -> None:
-    """One line on stderr for each chip file priced without corrections the engine has. A report on stdout stays as it is."""
+    """One line on stderr for each chip: a chip file's corrections left out, or a published chip's record against measurements. A report on stdout stays as it is."""
     from vlsr import accuracy, api, bundled
 
     for word in words:
         if word.startswith("-"):
             continue
         with contextlib.suppress(Exception):
+            if record := _track_record(word, _phase_of(words)):
+                print(record, file=sys.stderr)
+                continue
             spec, _ = api._read(bundled.chip(word))
             if spec and api._is_chip_spec(spec) and str(spec["base"]).startswith("design:") and (left := accuracy.ideal(spec)):
                 print(f"vlsr: {spec['chip']} is priced with ideal hardware in {len(left)} places the engine can correct: {', '.join(left)}. "
