@@ -94,6 +94,10 @@ OPTIONS: Dict[str, tuple] = {
     "bus_cross_section": (("m8", "m8_m10", "asap7_m9"),
                           "The bus must cross the die edge where the HBM controllers sit: at most half the tracks of these layers on one "
                           "die side. asap7_m9 is for 7 nm: 0.16 um wires at 0.32 um pitch.", "vlsr/fabric_routes.py"),
+    "clock_search": (("fine",),
+                     "A die over its power or junction limit runs at the fastest clock that meets it, to within 1/128 of the rated one. Without it the clock is halved "
+                     "until the limit is met, so a design 1% over loses half its speed. Presets with a board limit already solve their clock.",
+                     "vlsr/thermal.py, docs/studies/architecture.md"),
     "power_gate_breakeven": (("by_node",),
                              "At 7 nm, the break-even time of the array power gate solved for ASAP7 at 27 C (5.9 us), not the 45 nm one.",
                              "data/techpacks/asap7.yaml, lever.power_gate_header.sram.TT_0.7V_27C"),
