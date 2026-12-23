@@ -1,0 +1,31 @@
+{
+ "a6v96/gdn/16": {
+  "mixer_us": 57.44213523271512,
+  "by_boundary_us": {
+   "arrays": 34.01271499012292,
+   "vector": 23.429420242592194
+  },
+  "error": null,
+  "feasible": true
+ },
+ "a6v96/mamba2/16": {
+  "mixer_us": 65.01460682181009,
+  "by_boundary_us": {
+   "arrays": 32.57083749506146,
+   "vector": 32.44376932674862
+  },
+  "error": null,
+  "feasible": true
+ },
+ "a6v96/gqa/16": {
+  "mixer_us": 172.14017389736298,
+  "by_boundary_us": {
+   "arrays": 45.31055677088208,
+   "vector": 1.4921398316871541,
+   "hbm": 0.10333333333333333,
+   "sram": 125.23414396146043
+  },
+  "error": null,
+  "feasible": true
+ }
+}

@@ -1,0 +1,8 @@
+# One A100-SXM4-80GB running vLLM with the depth of a recurrent prefill: a Gated DeltaNet's state kernel walks its chunks in order. Everything else is
+# nvidia_a100_sxm4_80gb_vllm_graph.yaml. What it explains and what it does not: docs/results/recurrent_prefill_depth.md.
+extends: ../nvidia_a100_sxm4_80gb_vllm_graph.yaml
+meta:
+  recurrent_chunk_loop:
+    chunk_us: 1.87
+    chunk_tokens: 64
+    source: "Measured: chunk_gated_delta_rule_fwd_kernel_h per 64-token chunk, Qwen3.5-2B, one prompt of 8,192 tokens, Dec 21 2026 (docs/results/gpu_timing_power.md); 1.85 at 16,384. Heads of 128 x 128 and at most as many (batch x head x value-slice) programs as processors"

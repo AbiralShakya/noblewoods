@@ -1,0 +1,40 @@
+{
+ "block_sparse": {
+  "mixer_us": 4184.636551876368,
+  "core_us": 4165.146384172476,
+  "bound_us": {
+   "compute:mxu": 24.543009963647847,
+   "compute:vpu:max": 0.025104,
+   "memory:local": 4142.30108191272,
+   "compute:vpu:exp2": 17.767356000000003
+  },
+  "core": [
+   [
+    "L0.score_blocks",
+    0.9272232161171174,
+    "compute:mxu"
+   ],
+   [
+    "L0.select",
+    0.025104,
+    "compute:vpu:max"
+   ],
+   [
+    "L0.qk",
+    4132.87054095636,
+    "memory:local"
+   ],
+   [
+    "L0.softmax",
+    17.767356000000003,
+    "compute:vpu:exp2"
+   ],
+   [
+    "L0.pv",
+    13.55616,
+    "compute:mxu"
+   ]
+  ],
+  "error": null
+ }
+}

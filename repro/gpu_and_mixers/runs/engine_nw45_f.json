@@ -1,0 +1,49 @@
+{
+ "gdn_replay_matrix": {
+  "mixer_us": 1126.8056866956429,
+  "state_kernels_us": 759.1121790421455,
+  "kernels": [
+   [
+    "in_proj_qkv",
+    154.66,
+    "compute:mxu"
+   ],
+   [
+    "in_proj_z",
+    51.83,
+    "compute:mxu"
+   ],
+   [
+    "in_proj_ab",
+    6.85,
+    "compute:mxu"
+   ],
+   [
+    "conv1d",
+    84.64,
+    "compute:vpu:mul"
+   ],
+   [
+    "qk_gates",
+    0.29,
+    "compute:vpu:exp2"
+   ],
+   [
+    "gdn_recurrent",
+    758.83,
+    "compute:mxu"
+   ],
+   [
+    "gated_norm",
+    17.88,
+    "compute:vpu:mul"
+   ],
+   [
+    "out_proj",
+    51.83,
+    "compute:mxu"
+   ]
+  ],
+  "error": null
+ }
+}

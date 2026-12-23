@@ -227,6 +227,11 @@ class BuildOptions:
     # use_qk_l2norm_in_kernel); "separate_pass" is the old lowering, a standalone pass that writes q and k back in bf16
     # and the recurrent kernel re-reads them (reproduces runs before Dec 20 2026).
     gdn_qk_l2norm: str = "in_kernel"
+    # ReplaySSM (arXiv 2610.13778) for Mamba-2, Gated DeltaNet and Kimi Delta decode: keep a buffer of the last inputs, read the state each step and write it back once
+    # every this many steps. None (default): written every step. Gated DeltaNet needs gdn_fused_decode. docs/OPEN_MIXERS.md.
+    recurrent_replay_window: Optional[int] = None
+    # Where its outer products run: "vector", as the released kernels, or "matrix", as one product of the buffer's depth.
+    recurrent_replay_products: str = "vector"
     # How a training step's small operations run: None or "compiled" = one kernel per norm, activation and residual add; "eager" = the kernels
     # eager PyTorch launches for them under bf16 autocast (workloads/eager.py; dense RMSNorm decoders on one chip).
     execution_style: Optional[str] = None
@@ -1295,7 +1300,13 @@ def _gated_deltanet(b: _Builder, ls: LayerSpec, gsp: LinearAttentionSpec, x: Ten
     else:
         b.vector("qk_l2norm_gates", shape=(tok * 2 * hv, dk), vops=_vadd(l2_vops, gate_vops),
                  ins=[(qkv, qkv.bytes), (ab, ab.bytes)], outs=[(qkv, qkv.bytes)], fusion=ep("gdn"))
-    if fuse_recurrent:
+    if c.phase == "decode" and c.opt.recurrent_replay_window:
+        if not l2_in_kernel or T != 1:
+            raise ValueError("recurrent_replay_window for Gated DeltaNet needs gdn_fused_decode, gdn_qk_l2norm in_kernel and one token a step")
+        from workloads.arch_blocks import replay_gated_deltanet
+
+        replay_gated_deltanet(b, B * hv, B * hk, dk, dv, decays, state, qkv, core, l2_vops)
+    elif fuse_recurrent:
         # One row-local pass (see BuildOptions.gdn_fused_decode): same arithmetic as the five-pass lowering below
         # (decay exp per head and mul per element, three dk-long fmas per element, the delta per value column),
         # but the state is read once and written once.
@@ -2142,10 +2153,10 @@ def _forward(b: _Builder, schedule: Sequence[Tuple[int, int]], first: bool, last
         elif isinstance(a, AttentionSpec):
             _attention(b, ls, a, x, xk, xv, mo, p)
         else:
-            from workloads import arch_blocks
+            from workloads import arch_blocks, open_mixer
 
             lower = {LatentAttentionSpec: arch_blocks.latent_attention, Mamba2Spec: arch_blocks.mamba2,
-                     CompressedAttentionSpec: arch_blocks.compressed_attention}[type(a)]
+                     CompressedAttentionSpec: arch_blocks.compressed_attention, open_mixer.OpenMixerSpec: open_mixer.lower}[type(a)]
             lower(b, ls, a, x, mo)
         if ls.residual_convs:
             _residual_conv(b, "post_attn_conv", ls, mo)
@@ -3015,7 +3026,8 @@ def build_workload(cfg: ModelConfig, scenario: Scenario, options: Optional[Build
     kv_fmt = pick("kv_cache", prec.kv_cache, act, "activation format (reference cache dtype)")
     compute = pick("compute", prec.compute, cfg.weight_dtype or act, "config torch_dtype (quantized components: "
                                                                      "quantization config compute dtype)")
-    recurrent = (LinearAttentionSpec, Mamba2Spec)
+    from workloads.open_mixer import OpenMixerSpec
+    recurrent = (LinearAttentionSpec, Mamba2Spec, OpenMixerSpec)
     declared = sorted({l.mixer.state_fmt for l in cfg.layers if isinstance(l.mixer, recurrent)})
     has_conv_state = any(l.residual_convs or (l.ngram is not None and l.ngram.conv_kernel) or isinstance(l.mixer, recurrent)
                          or getattr(l.mixer, "kv_short_conv", 0) for l in cfg.layers)

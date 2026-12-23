@@ -1,0 +1,81 @@
+{
+ "base/gdn/1": {
+  "mixer_us": 17.731626586680488,
+  "by_boundary_us": {
+   "bus": 4.495265101496101,
+   "arrays": 5.180003242592194,
+   "vector": 8.056358242592195
+  },
+  "error": null,
+  "feasible": true
+ },
+ "base/gdn/16": {
+  "mixer_us": 73.12585923271511,
+  "by_boundary_us": {
+   "arrays": 26.983594990122928,
+   "vector": 46.14226424259219
+  },
+  "error": null,
+  "feasible": true
+ },
+ "base/mamba2/1": {
+  "mixer_us": 17.933403542401553,
+  "by_boundary_us": {
+   "bus": 2.9336318901206635,
+   "vector": 13.631432158435771,
+   "arrays": 1.3683394938451174
+  },
+  "error": null,
+  "feasible": true
+ },
+ "base/mamba2/16": {
+  "mixer_us": 83.40642482181009,
+  "by_boundary_us": {
+   "arrays": 24.135893495061467,
+   "vector": 59.270531326748625
+  },
+  "error": null,
+  "feasible": true
+ },
+ "base/gqa/1": {
+  "mixer_us": 26.53174280075908,
+  "by_boundary_us": {
+   "bus": 2.3725096607046483,
+   "arrays": 4.182775560836544,
+   "vector": 1.0018105792178855,
+   "sram": 18.974647
+  },
+  "error": null,
+  "feasible": true
+ },
+ "base/gqa/16": {
+  "mixer_us": 138.06402966014758,
+  "by_boundary_us": {
+   "arrays": 17.325632242592196,
+   "vector": 2.8284987780849606,
+   "bus": 100.31803011118052,
+   "sram": 17.59186852828989
+  },
+  "error": null,
+  "feasible": true
+ },
+ "base/mla/1": {
+  "mixer_us": 44.0302401331252,
+  "by_boundary_us": {
+   "arrays": 42.26827214300228,
+   "vector": 1.7619679901229253
+  },
+  "error": null,
+  "feasible": true
+ },
+ "base/mla/16": {
+  "mixer_us": 478.0027448393636,
+  "by_boundary_us": {
+   "arrays": 475.45590465037355,
+   "vector": 2.440577242592194,
+   "hbm": 0.10626294639780605
+  },
+  "error": null,
+  "feasible": true
+ }
+}

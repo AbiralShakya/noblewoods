@@ -403,9 +403,20 @@ def _add_build_flags(p: argparse.ArgumentParser) -> None:
     g.add_argument("--attention-impl", choices=("skip_masked", "dense_masked"), default=None,
                    help="skip_masked (builder default): masked tiles skipped, as FlashAttention; dense_masked: the "
                         "full masked score matrix, as the HF eager reference")
+    g.add_argument("--mixers", action="append", metavar="FILE.py", default=[],
+                   help="a Python file that registers token mixers (docs/OPEN_MIXERS.md); it is run, so load only files you trust")
     g.add_argument("--build", action="append", metavar="KEY=VALUE",
                    help="any other BuildOptions field (score_fmt, prefill_logits, pp_stage, low_precision_vector_fmt, "
                         "expert_probs=routing.json for measured routing); values parsed as YAML")
+
+
+def _load_mixers(a: argparse.Namespace) -> None:
+    """--mixers FILE.py: run the files that register token mixers, before any config is read."""
+    for path in getattr(a, "mixers", None) or ():
+        if not Path(path).is_file():
+            raise _refuse(f"--mixers {path}: no such file")
+        from workloads import open_mixer
+        open_mixer.load(path)
 
 
 def _build_options(a: argparse.Namespace) -> Dict[str, Any]:
@@ -477,6 +488,8 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--batch", type=_positive_int, default=1, help="batch size (default 1)")
     r.add_argument("--ctx", "--context", dest="ctx", type=_positive_int, default=4096,
                    help="context length (default 4096)")
+    r.add_argument("--mixers", action="append", metavar="FILE.py", default=[],
+                   help="a Python file that registers token mixers (docs/OPEN_MIXERS.md); it is run, so load only files you trust")
     r.add_argument("--build", action="append", metavar="KEY=VALUE", default=[],
                    help="workload build option, e.g. sampling_implementation=gumbel_max (not for chip specs)")
     r.add_argument("--exclude-term", action="append", default=[], help="run option exclude_terms, e.g. launch")
@@ -727,6 +740,7 @@ def _cmd_roofline(a: argparse.Namespace, reply: Optional[_Reply] = None) -> int:
     from vlsr import bundled
     from vlsr.doctor import preflight
 
+    _load_mixers(a)
     precision = _precision(a.precision)
     a.chip = bundled.chip(a.chip)
     cli_input.check_chip(a.chip)
@@ -857,6 +871,7 @@ def _cmd_run(a: argparse.Namespace, reply: Optional[_Reply] = None) -> int:
     from vlsr import bundled
     from vlsr.run import ModelSource, make_scenario, run, safe_name
 
+    _load_mixers(a)
     asked = a.model
     precision = _precision(a.precision, optimizer=True)
     verify = _verify_request(a.verify_mapper)

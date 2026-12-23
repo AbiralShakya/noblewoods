@@ -1,0 +1,418 @@
+{
+ "attn_h100": [
+  {
+   "head_dim": 64,
+   "length": 512,
+   "batch": 32,
+   "s": 0.00022222507711518131,
+   "causal_tflops": 154.6168362906722,
+   "bound": [
+    "compute:cuda_cores:exp"
+   ],
+   "terms": {
+    "compute:tensor_core": 3.47946348733234e-05,
+    "compute:cuda_cores": 0.00010062124273033365,
+    "memory:hbm": 8.606872917902432e-05,
+    "memory:rf": 8.681331651628343e-06,
+    "memory:l2": 6.839119898089172e-05,
+    "link:hbm_phy": 8.012998686567164e-05,
+    "link:l2_crossbar": 2.5644412854904656e-05,
+    "memory_completion": 8.680919951152427e-05
+   },
+   "names": [
+    "L0.attention"
+   ]
+  },
+  {
+   "head_dim": 64,
+   "length": 1024,
+   "batch": 16,
+   "s": 0.00035725397513662794,
+   "causal_tflops": 192.35468747329955,
+   "bound": [
+    "compute:cuda_cores:exp"
+   ],
+   "terms": {
+    "compute:tensor_core": 6.952356350389138e-05,
+    "compute:cuda_cores": 0.00020092121212121213,
+    "memory:hbm": 8.606872917902432e-05,
+    "memory:rf": 1.7362663303256685e-05,
+    "memory:l2": 6.839119898089172e-05,
+    "link:hbm_phy": 8.012998686567164e-05,
+    "link:l2_crossbar": 2.5644412854904656e-05,
+    "memory_completion": 8.680919951152441e-05
+   },
+   "names": [
+    "L0.attention"
+   ]
+  },
+  {
+   "head_dim": 64,
+   "length": 2048,
+   "batch": 8,
+   "s": 0.0006273435645227894,
+   "causal_tflops": 219.08083743004153,
+   "bound": [
+    "compute:cuda_cores:exp"
+   ],
+   "terms": {
+    "compute:tensor_core": 0.00013901321410829607,
+    "compute:cuda_cores": 0.0004015211509029691,
+    "memory:hbm": 8.606872917902432e-05,
+    "memory:rf": 3.472532660651337e-05,
+    "memory:l2": 6.839119898089172e-05,
+    "link:hbm_phy": 8.012998686567164e-05,
+    "link:l2_crossbar": 2.5644412854904656e-05,
+    "memory_completion": 8.680919951152425e-05
+   },
+   "names": [
+    "L0.attention"
+   ]
+  },
+  {
+   "head_dim": 64,
+   "length": 4096,
+   "batch": 4,
+   "s": 0.0011803585295380203,
+   "causal_tflops": 232.87662186131215,
+   "bound": [
+    "compute:cuda_cores:exp"
+   ],
+   "terms": {
+    "compute:tensor_core": 0.00027799251531710547,
+    "compute:cuda_cores": 0.000802721028466483,
+    "memory:hbm": 8.606872917902432e-05,
+    "memory:rf": 6.945065321302674e-05,
+    "memory:l2": 6.839119898089172e-05,
+    "link:hbm_phy": 8.012998686567164e-05,
+    "link:l2_crossbar": 2.5644412854904656e-05,
+    "memory_completion": 9.964498575443172e-05
+   },
+   "names": [
+    "L0.attention"
+   ]
+  },
+  {
+   "head_dim": 64,
+   "length": 8192,
+   "batch": 2,
+   "s": 0.0022999743006287287,
+   "causal_tflops": 239.02693770870263,
+   "bound": [
+    "compute:cuda_cores:exp"
+   ],
+   "terms": {
+    "compute:tensor_core": 0.0005559511177347243,
+    "compute:cuda_cores": 0.001605120783593511,
+    "memory:hbm": 8.606872917902432e-05,
+    "memory:rf": 0.00013890130642605348,
+    "memory:l2": 6.839119898089172e-05,
+    "link:hbm_phy": 8.012998686567164e-05,
+    "link:l2_crossbar": 2.5644412854904656e-05,
+    "memory_completion": 0.0001389023993004935
+   },
+   "names": [
+    "L0.attention"
+   ]
+  },
+  {
+   "head_dim": 64,
+   "length": 16384,
+   "batch": 1,
+   "s": 0.004599592322144075,
+   "causal_tflops": 239.04545245946247,
+   "bound": [
+    "compute:cuda_cores:exp"
+   ],
+   "terms": {
+    "compute:tensor_core": 0.0011118683225699619,
+    "compute:cuda_cores": 0.0032099202938475663,
+    "memory:hbm": 8.606872917902432e-05,
+    "memory:rf": 0.00027780261285210696,
+    "memory:l2": 6.839119898089172e-05,
+    "link:hbm_phy": 8.012998686567164e-05,
+    "link:l2_crossbar": 2.5644412854904656e-05,
+    "memory_completion": 0.0002778037057265467
+   },
+   "names": [
+    "L0.attention"
+   ]
+  },
+  {
+   "head_dim": 128,
+   "length": 512,
+   "batch": 32,
+   "s": 0.0001719144557500145,
+   "causal_tflops": 199.865323821072,
+   "bound": [
+    "memory:hbm"
+   ],
+   "terms": {
+    "compute:tensor_core": 3.47946348733234e-05,
+    "compute:cuda_cores": 5.031062136516682e-05,
+    "memory:hbm": 8.606872917902432e-05,
+    "memory:rf": 4.340665825814171e-06,
+    "memory:l2": 6.839119898089172e-05,
+    "link:hbm_phy": 8.012998686567164e-05,
+    "link:l2_crossbar": 2.5644412854904656e-05,
+    "memory_completion": 8.584572657099018e-05
+   },
+   "names": [
+    "L0.attention"
+   ]
+  },
+  {
+   "head_dim": 128,
+   "length": 1024,
+   "batch": 16,
+   "s": 0.00025679336907602176,
+   "causal_tflops": 267.60611842611917,
+   "bound": [
+    "compute:cuda_cores:exp"
+   ],
+   "terms": {
+    "compute:tensor_core": 6.952356350389138e-05,
+    "compute:cuda_cores": 0.00010046060606060606,
+    "memory:hbm": 8.606872917902432e-05,
+    "memory:rf": 8.681331651628343e-06,
+    "memory:l2": 6.839119898089172e-05,
+    "link:hbm_phy": 8.012998686567164e-05,
+    "link:l2_crossbar": 2.5644412854904656e-05,
+    "memory_completion": 8.68091995115243e-05
+   },
+   "names": [
+    "L0.attention"
+   ]
+  },
+  {
+   "head_dim": 128,
+   "length": 2048,
+   "batch": 8,
+   "s": 0.00042658298907130506,
+   "causal_tflops": 322.1857340612954,
+   "bound": [
+    "compute:cuda_cores:exp"
+   ],
+   "terms": {
+    "compute:tensor_core": 0.00013901321410829607,
+    "compute:cuda_cores": 0.00020076057545148455,
+    "memory:hbm": 8.606872917902432e-05,
+    "memory:rf": 1.7362663303256685e-05,
+    "memory:l2": 6.839119898089172e-05,
+    "link:hbm_phy": 8.012998686567164e-05,
+    "link:l2_crossbar": 2.5644412854904656e-05,
+    "memory_completion": 8.680919951152441e-05
+   },
+   "names": [
+    "L0.attention"
+   ]
+  },
+  {
+   "head_dim": 128,
+   "length": 4096,
+   "batch": 4,
+   "s": 0.0007661622290618712,
+   "causal_tflops": 358.7724590398756,
+   "bound": [
+    "compute:cuda_cores:exp"
+   ],
+   "terms": {
+    "compute:tensor_core": 0.00027799251531710547,
+    "compute:cuda_cores": 0.0004013605142332415,
+    "memory:hbm": 8.606872917902432e-05,
+    "memory:rf": 3.472532660651337e-05,
+    "memory:l2": 6.839119898089172e-05,
+    "link:hbm_phy": 8.012998686567164e-05,
+    "link:l2_crossbar": 2.5644412854904656e-05,
+    "memory_completion": 8.680919951152425e-05
+   },
+   "names": [
+    "L0.attention"
+   ]
+  },
+  {
+   "head_dim": 128,
+   "length": 8192,
+   "batch": 2,
+   "s": 0.0014581564952859114,
+   "causal_tflops": 377.0211329615929,
+   "bound": [
+    "compute:cuda_cores:exp"
+   ],
+   "terms": {
+    "compute:tensor_core": 0.0005559511177347243,
+    "compute:cuda_cores": 0.0008025603917967555,
+    "memory:hbm": 8.606872917902432e-05,
+    "memory:rf": 6.945065321302674e-05,
+    "memory:l2": 6.839119898089172e-05,
+    "link:hbm_phy": 8.012998686567164e-05,
+    "link:l2_crossbar": 2.5644412854904656e-05,
+    "memory_completion": 9.964498575443172e-05
+   },
+   "names": [
+    "L0.attention"
+   ]
+  },
+  {
+   "head_dim": 128,
+   "length": 16384,
+   "batch": 1,
+   "s": 0.0028557308687942387,
+   "causal_tflops": 385.01934471165396,
+   "bound": [
+    "compute:cuda_cores:exp"
+   ],
+   "terms": {
+    "compute:tensor_core": 0.0011118683225699619,
+    "compute:cuda_cores": 0.0016049601469237831,
+    "memory:hbm": 8.606872917902432e-05,
+    "memory:rf": 0.00013890130642605348,
+    "memory:l2": 6.839119898089172e-05,
+    "link:hbm_phy": 8.012998686567164e-05,
+    "link:l2_crossbar": 2.5644412854904656e-05,
+    "memory_completion": 0.0001389023993004935
+   },
+   "names": [
+    "L0.attention"
+   ]
+  },
+  {
+   "head_dim": 256,
+   "length": 512,
+   "batch": 32,
+   "s": 0.0001467591450674311,
+   "causal_tflops": 234.12332057544222,
+   "bound": [
+    "memory:hbm"
+   ],
+   "terms": {
+    "compute:tensor_core": 3.47946348733234e-05,
+    "compute:cuda_cores": 2.515531068258341e-05,
+    "memory:hbm": 8.606872917902432e-05,
+    "memory:rf": 2.1703329129070856e-06,
+    "memory:l2": 6.839119898089172e-05,
+    "link:hbm_phy": 8.012998686567164e-05,
+    "link:l2_crossbar": 2.5644412854904656e-05,
+    "memory_completion": 6.069041588840678e-05
+   },
+   "names": [
+    "L0.attention"
+   ]
+  },
+  {
+   "head_dim": 256,
+   "length": 1024,
+   "batch": 16,
+   "s": 0.0002065630660457187,
+   "causal_tflops": 332.6803675580139,
+   "bound": [
+    "memory_completion"
+   ],
+   "terms": {
+    "compute:tensor_core": 6.952356350389138e-05,
+    "compute:cuda_cores": 5.023030303030303e-05,
+    "memory:hbm": 8.606872917902432e-05,
+    "memory:rf": 4.340665825814171e-06,
+    "memory:l2": 6.839119898089172e-05,
+    "link:hbm_phy": 8.012998686567164e-05,
+    "link:l2_crossbar": 2.5644412854904656e-05,
+    "memory_completion": 8.680919951152427e-05
+   },
+   "names": [
+    "L0.attention"
+   ]
+  },
+  {
+   "head_dim": 256,
+   "length": 2048,
+   "batch": 8,
+   "s": 0.0003262027013455627,
+   "causal_tflops": 421.32990592988403,
+   "bound": [
+    "compute:tensor_core"
+   ],
+   "terms": {
+    "compute:tensor_core": 0.00013901321410829607,
+    "compute:cuda_cores": 0.00010038028772574228,
+    "memory:hbm": 8.606872917902432e-05,
+    "memory:rf": 8.681331651628343e-06,
+    "memory:l2": 6.839119898089172e-05,
+    "link:hbm_phy": 8.012998686567164e-05,
+    "link:l2_crossbar": 2.5644412854904656e-05,
+    "memory_completion": 8.680919951152438e-05
+   },
+   "names": [
+    "L0.attention"
+   ]
+  },
+  {
+   "head_dim": 256,
+   "length": 4096,
+   "batch": 4,
+   "s": 0.0005654819719452505,
+   "causal_tflops": 486.0949076739328,
+   "bound": [
+    "compute:tensor_core"
+   ],
+   "terms": {
+    "compute:tensor_core": 0.00027799251531710547,
+    "compute:cuda_cores": 0.00020068025711662076,
+    "memory:hbm": 8.606872917902432e-05,
+    "memory:rf": 1.7362663303256685e-05,
+    "memory:l2": 6.839119898089172e-05,
+    "link:hbm_phy": 8.012998686567164e-05,
+    "link:l2_crossbar": 2.5644412854904656e-05,
+    "memory_completion": 8.680919951152425e-05
+   },
+   "names": [
+    "L0.attention"
+   ]
+  },
+  {
+   "head_dim": 256,
+   "length": 8192,
+   "batch": 2,
+   "s": 0.0010440405131446264,
+   "causal_tflops": 526.5655948849609,
+   "bound": [
+    "compute:tensor_core"
+   ],
+   "terms": {
+    "compute:tensor_core": 0.0005559511177347243,
+    "compute:cuda_cores": 0.00040128019589837777,
+    "memory:hbm": 8.606872917902432e-05,
+    "memory:rf": 3.472532660651337e-05,
+    "memory:l2": 6.839119898089172e-05,
+    "link:hbm_phy": 8.012998686567164e-05,
+    "link:l2_crossbar": 2.5644412854904656e-05,
+    "memory_completion": 8.680919951152436e-05
+   },
+   "names": [
+    "L0.attention"
+   ]
+  },
+  {
+   "head_dim": 256,
+   "length": 16384,
+   "batch": 1,
+   "s": 0.002013993381786285,
+   "causal_tflops": 545.9360679729755,
+   "bound": [
+    "compute:tensor_core"
+   ],
+   "terms": {
+    "compute:tensor_core": 0.0011118683225699619,
+    "compute:cuda_cores": 0.0008024800734618916,
+    "memory:hbm": 8.606872917902432e-05,
+    "memory:rf": 6.945065321302674e-05,
+    "memory:l2": 6.839119898089172e-05,
+    "link:hbm_phy": 8.012998686567164e-05,
+    "link:l2_crossbar": 2.5644412854904656e-05,
+    "memory_completion": 9.96449857544315e-05
+   },
+   "names": [
+    "L0.attention"
+   ]
+  }
+ ]
+}

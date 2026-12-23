@@ -1,0 +1,66 @@
+{
+ "mamba3_r1": {
+  "mixer_us": 1260.289246566132,
+  "state_kernels_us": 878.7297988622413,
+  "kernels": [
+   [
+    "open_in_proj",
+    218.92,
+    "compute:mxu"
+   ],
+   [
+    "open_inputs",
+    39.9,
+    "compute:vpu:mul"
+   ],
+   [
+    "open_update",
+    822.71,
+    "compute:vpu"
+   ],
+   [
+    "open_gate",
+    16.12,
+    "compute:vpu:exp2"
+   ],
+   [
+    "open_out_proj",
+    162.63,
+    "memory:local"
+   ]
+  ],
+  "error": null
+ },
+ "mamba3_r4": {
+  "mixer_us": 3251.903710566132,
+  "state_kernels_us": 2841.661766862241,
+  "kernels": [
+   [
+    "open_in_proj",
+    244.63,
+    "compute:mxu"
+   ],
+   [
+    "open_inputs",
+    127.86,
+    "compute:vpu:mul"
+   ],
+   [
+    "open_update",
+    2673.58,
+    "compute:vpu"
+   ],
+   [
+    "open_gate",
+    40.22,
+    "compute:vpu:mul"
+   ],
+   [
+    "open_out_proj",
+    165.61,
+    "memory:local"
+   ]
+  ],
+  "error": null
+ }
+}

@@ -1,0 +1,81 @@
+{
+ "mamba2_replay_matrix": {
+  "mixer_us": 745.2192589365208,
+  "state_kernels_us": 423.04867744145923,
+  "kernels": [
+   [
+    "ssm_in_proj",
+    218.92,
+    "compute:mxu"
+   ],
+   [
+    "ssm_conv1d",
+    61.75,
+    "compute:vpu:mul"
+   ],
+   [
+    "ssm_step",
+    0.66,
+    "compute:vpu:exp2"
+   ],
+   [
+    "ssm_replayed",
+    260.12,
+    "compute:vpu"
+   ],
+   [
+    "ssm_flush",
+    52.12,
+    "compute:mxu"
+   ],
+   [
+    "ssm_flush_store",
+    12.87,
+    "compute:vpu:mul"
+   ],
+   [
+    "ssm_gated_norm",
+    35.53,
+    "compute:vpu:mul"
+   ],
+   [
+    "ssm_out_proj",
+    103.25,
+    "compute:mxu"
+   ]
+  ],
+  "error": null
+ },
+ "rwkv7": {
+  "mixer_us": 541.6259795224919,
+  "state_kernels_us": 270.06529211471064,
+  "kernels": [
+   [
+    "open_rkv_proj",
+    154.66,
+    "compute:mxu"
+   ],
+   [
+    "open_lora_a_proj",
+    13.27,
+    "compute:mxu"
+   ],
+   [
+    "open_lora_b_proj",
+    16.33,
+    "memory:local"
+   ],
+   [
+    "open_update",
+    270.07,
+    "compute:vpu"
+   ],
+   [
+    "open_out_proj",
+    87.3,
+    "memory:local"
+   ]
+  ],
+  "error": null
+ }
+}

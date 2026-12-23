@@ -1626,7 +1626,7 @@ def _kernel_loops(hw: HardwareSpec, wl: Workload, kernels) -> None:
     hz = tensor.freq_ghz * 1e9
     for k in kernels:
         products = [wl.ops[i] for i in k.ops if wl.ops[i].kind == "matmul"]
-        if not products or tensor.name not in k.units:
+        if not products or tensor.name not in k.units or "attention_schedule" in k.floor_s:
             continue
         first, family = products[0], {str(kind) for op in products for kind in (op.stack_kind, op.fusion_kind) if kind}
         way = "backward" if "attention_bwd" in family else "forward" if "attention" in family and first.phase == "train_fwd" else None
@@ -1660,6 +1660,75 @@ def _kernel_loops(hw: HardwareSpec, wl: Workload, kernels) -> None:
             cycles = loops.gemm_cycles(1, first.m, first.n, first.k, float(tiles["wave_cycles"]), int(tiles["sms"]),
                                        float(tiles["macs_per_sm_cycle"])) / k.library_eff.get(tensor.name, 1.0)
             k.floor_s["gemm_tiles"] = cycles / hz
+
+
+def _attention_schedule(hw: HardwareSpec, wl: Workload, kernels) -> None:
+    """Attention over whole prompts, forward and backward, timed by its published tile loop with the units overlapping as that kernel lets them (hardware meta
+    attention_schedule; vlsr/gpu_attention_schedule.py). Each unit's term becomes its busy time in that loop. Bytes and energy do not change. Absent field: no change."""
+    spec = hw.meta.get("attention_schedule")
+    tensor = next((u for u in hw.compute if u.kind == "tensor_core"), None)
+    if not spec or tensor is None:
+        return
+    from vlsr import gpu_attention_schedule as schedule
+    schedule.check(spec)
+    hz = tensor.freq_ghz * 1e9
+    for k in kernels:
+        first = next((wl.ops[i] for i in k.ops if wl.ops[i].kind == "matmul"), None)
+        if first is None or tensor.name not in k.units or not (first.m and first.n and first.k):
+            continue
+        family = {str(kind) for i in k.ops for kind in (wl.ops[i].stack_kind, wl.ops[i].fusion_kind) if kind}
+        way = "backward" if "attention_bwd" in family else "forward" if "attention" in family and first.phase in ("prefill", "train_fwd") else None
+        if way is None:
+            continue
+        # The mean number of keys a row scores, from the exact FLOPs (the IR rounds it): the length, or (length + 1) / 2 under a causal mask.
+        rows, keys = int(first.m), first.flops / (2.0 * max(first.count, 1) * first.m * first.k)
+        length = round(2 * keys - 1)
+        causal = length > 0 and abs(2 * keys - 1 - length) < 1e-6 and rows % length == 0
+        length = length if causal else round(keys)
+        loop = schedule.kernel(spec, way, int(first.k), causal)
+        if loop is None or length <= 0 or rows % length or first.compute_fmt not in ("bf16", "fp16", "fp8_e4m3", "fp8_e5m2"):
+            k.notes.append(f"attention_schedule: no {way} kernel for heads of {first.k}, {rows} rows of {keys:g} keys, {first.compute_fmt}: not applied")
+            continue
+        heads = round(first.count * rows / length)
+        out = schedule.attention_cycles(spec, loop, heads, length, causal, str(first.compute_fmt).startswith("fp8"))
+        k.floor_s["attention_schedule"] = out["cycles"] / hz
+        busy = {u: c / hz for u, c in out["busy"].items()}
+        for u in hw.compute:
+            if u.name in k.comp_cycles_s:
+                rates = u.vector_rates or {}
+                own = busy["tensor"] if u.name == tensor.name else max(busy["exponential"] if "exp" in rates else 0.0, busy["fp32"] if "fma" in rates else 0.0)
+                if own:
+                    k.library_eff[u.name] = k.comp_cycles_s[u.name] / own
+        k.overlap_units = True
+        k.scheduled_levels = frozenset(m.name for m in hw.memory if m.scope == "per_unit")          # the loop holds the processor's own copies
+        k.memory_paths = tuple(path for path in k.memory_paths if path.tier not in k.scheduled_levels)
+        k.notes.append(f"{way} attention schedule: {heads} heads of {first.k}, {length} tokens, {loop['loop']}, {loop['block_m']} x {loop['block_n']} blocks: "
+                       f"{out['cycles'] / hz * 1e6:.1f} us; busy " + ", ".join(f"{u} {s / (out['cycles'] / hz):.0%}" for u, s in busy.items()))
+
+
+CHUNK_LOOP_FIELDS = ("chunk_us", "chunk_tokens", "source")
+
+
+def _recurrent_chunk_loop(hw: HardwareSpec, wl: Workload, kernels) -> None:
+    """The depth of a chunked Gated DeltaNet prefill (hardware meta recurrent_chunk_loop {chunk_us, chunk_tokens, source}; docs/results/recurrent_prefill_depth.md).
+
+    The released state kernel walks a sequence's chunks in order, each reading the state the last one left, so however many processors are idle it takes chunks x chunk_us. The IR has
+    that kernel as two operations, the read of the state at k (chunk_state_k) and its update (chunk_state_update); the update carries what the loop takes beyond the read. Absent field: no change."""
+    spec = hw.meta.get("recurrent_chunk_loop")
+    if not spec:
+        return
+    if set(spec) != set(CHUNK_LOOP_FIELDS) or not (float(spec["chunk_us"]) > 0 and int(spec["chunk_tokens"]) > 0):
+        raise EvaluationError(f"hardware.meta.recurrent_chunk_loop: give exactly {', '.join(CHUNK_LOOP_FIELDS)}, both numbers positive")
+    tokens = int((wl.meta.get("scenario") or {}).get("seq_len") or 0)
+    single = {wl.ops[k.ops[0]].name: k for k in kernels if len(k.ops) == 1}
+    for name, k in single.items():
+        op = wl.ops[k.ops[0]]
+        read = single.get(name.removesuffix("update") + "k")
+        if not name.endswith(".chunk_state_update") or op.phase not in ("prefill", "train_fwd") or read is None or op.k != int(spec["chunk_tokens"]):
+            continue
+        loop = math.ceil(tokens / int(spec["chunk_tokens"])) * float(spec["chunk_us"]) * US
+        k.floor_s["chunk_depth"] = max(0.0, loop - sum(read.comp_cycles_s.values()) - read.fixed_s - k.fixed_s)
+        k.notes.append(f"state loop: {tokens} tokens in chunks of {spec['chunk_tokens']}, one after another at {spec['chunk_us']} us: {loop * 1e6:.1f} us with chunk_state_k")
 
 
 def _optimizer_launches(hw: HardwareSpec, wl: Workload, kernels) -> None:
@@ -2351,6 +2420,7 @@ class _Kernel:
     wafer_stitch_phases: Dict[int, MappedStitchPhase] = field(default_factory=dict)
     syncs: int = field(default_factory=int)   # host waits for the GPU after this kernel (stack entry `sync`)
     compute_eff: Optional[float] = None   # stack entry: share of the compute units' rates
+    scheduled_levels: frozenset = frozenset()   # on-processor levels whose traffic a kernel's own schedule holds (_attention_schedule)
     library_eff: Dict[str, float] = field(default_factory=dict)   # unit -> its stated matmul efficiency (_library_efficiency)
     stack_key: Optional[str] = None       # stack-profile entry that priced it
     useful_s: float = 0.0                 # ideal compute seconds at f=1 (for utilization)
@@ -2672,6 +2742,8 @@ def _kernel_terms(hw: HardwareSpec, k: _Kernel, f: float, overlap: bool,
 
     occupied = {} if flow_mode else None
     transfers = transfer_terms(k.access, occupied)
+    if k.scheduled_levels:                # its floor already holds these levels' traffic (_attention_schedule)
+        transfers = {x: v for x, v in transfers.items() if x.removeprefix("memory:") not in k.scheduled_levels}
     stream_scale = _stack_stream_scale(hw, k)
     if stream_scale:                      # the stack's fraction of the home levels' stream rates (and their links)
         transfers = {x: v * stream_scale[x] if x in stream_scale else v for x, v in transfers.items()}
@@ -6683,7 +6755,9 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
     _decode_attention_waves(hw, wl, kernels, skip_terms)
     _gemm_stream_floor(hw, wl, kernels)
     _library_efficiency(hw, wl, kernels)
+    _attention_schedule(hw, wl, kernels)
     _kernel_loops(hw, wl, kernels)
+    _recurrent_chunk_loop(hw, wl, kernels)
     from vlsr import eager_rate
     eager_rate.apply(hw, wl, kernels)
     if profile is None:
@@ -9777,6 +9851,11 @@ def format_report(r: Report, top: int = 10) -> str:
     shown = [(k, v) for k, v in sorted(r.time_by_component.items(), key=lambda kv: -kv[1]) if v / ttot >= 1e-3]
     L.append("  bound:  " + ", ".join(f"{k} {100 * v / ttot:.1f}%" for k, v in shown)
              + ("" if len(shown) == len(r.time_by_component) else " (others < 0.1%)"))
+    if r.phase == "decode":
+        from vlsr.gpu_sampler import note as sampler_note
+
+        if line := sampler_note(r.ops, r.time_by_component):
+            L.append(f"  NOTE: {line}")
     if r.clock_domains:
         from vlsr.clock_domains import format_domains
 

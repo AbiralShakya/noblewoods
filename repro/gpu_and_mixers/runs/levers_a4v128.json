@@ -1,0 +1,33 @@
+{
+ "a4v128/gdn/16": {
+  "mixer_us": 63.142108410621546,
+  "by_boundary_us": {
+   "arrays": 49.07511499012292,
+   "vector": 2.750801495061463,
+   "sram": 11.316191925437154
+  },
+  "error": null,
+  "feasible": true
+ },
+ "a4v128/mamba2/16": {
+  "mixer_us": 70.41865311000757,
+  "by_boundary_us": {
+   "arrays": 47.43240549506146,
+   "vector": 6.6376314109050405,
+   "bus": 16.348616204041072
+  },
+  "error": null,
+  "feasible": true
+ },
+ "a4v128/gqa/16": {
+  "mixer_us": 229.42223358214306,
+  "by_boundary_us": {
+   "arrays": 56.130380770882084,
+   "vector": 0.9021958316871542,
+   "hbm": 0.10333333333333333,
+   "sram": 172.28632364624048
+  },
+  "error": null,
+  "feasible": true
+ }
+}

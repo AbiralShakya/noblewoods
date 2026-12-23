@@ -1,0 +1,24 @@
+# One A100-SXM4-80GB with its attention kernel played out unit by unit (FlashAttention-2). Everything else is the preset.
+# a100_train_kernels.yaml has loops fitted to the same paper and is closer; this file is the test of transfer. Scores: docs/results/gpu_attention_schedule.md.
+extends: nvidia_a100_sxm4_80gb
+meta:
+  attention_schedule:          # vlsr/gpu_attention_schedule.py
+    sms: 108
+    tensor_macs_per_clock: 1024
+    tensor_efficiency: 1.0
+    exponentials_per_clock: 16
+    fp32_per_clock: 64
+    minmax_per_clock: 64
+    smem_bytes_per_clock: 128
+    accumulator: registers
+    order: launch
+    row_cycles: 3440
+    kernels:
+      - {pass: forward, head_dim: 64, mask: none, loop: in_order, block_m: 128, block_n: 128, slots: 3, emulated_exponentials: 0.0}
+      - {pass: forward, head_dim: 64, mask: causal, loop: in_order, block_m: 128, block_n: 128, slots: 3, emulated_exponentials: 0.0}
+      - {pass: forward, head_dim: 128, mask: none, loop: in_order, block_m: 128, block_n: 64, slots: 2, emulated_exponentials: 0.0}
+      - {pass: forward, head_dim: 128, mask: causal, loop: in_order, block_m: 128, block_n: 64, slots: 2, emulated_exponentials: 0.0}
+    source: >-
+      Processors and rates: the preset (NVIDIA A100 whitepaper; CUDA C++ Programming Guide). tensor_efficiency: no published microbenchmark at these shapes was found, so the datasheet peak. Block sizes and thread blocks a processor:
+      FlashAttention v2.0.0 launch templates, as in a100_train_kernels.yaml.
+      row_cycles is fitted once, on H100 lengths 512, 2,048 and 8,192 of the 128-wide unmasked curve (FlashAttention-3, arXiv:2407.08608, Figure 5), and used on every GPU: repro/gpu_and_mixers/schedule_score.py --fit.

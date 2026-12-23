@@ -1,0 +1,54 @@
+{
+ "a100:8192": {
+  "qk_l2norm_gates": {
+   "us": 115.4,
+   "MB": 201.3,
+   "bound": "memory:hbm"
+  },
+  "chunk_kk": {
+   "us": 79.8,
+   "MB": 134.2,
+   "bound": "memory:hbm"
+  },
+  "chunk_qk": {
+   "us": 79.8,
+   "MB": 134.2,
+   "bound": "memory:hbm"
+  },
+  "chunk_decay": {
+   "us": 41.4,
+   "MB": 67.1,
+   "bound": "memory:hbm"
+  },
+  "chunk_solve": {
+   "us": 41.4,
+   "MB": 67.1,
+   "bound": "memory:hbm"
+  },
+  "chunk_state_k": {
+   "us": 16.6,
+   "MB": 0.0,
+   "bound": "compute:sm_tensor"
+  },
+  "chunk_state_q": {
+   "us": 16.6,
+   "MB": 0.0,
+   "bound": "compute:sm_tensor"
+  },
+  "chunk_intra_av": {
+   "us": 41.4,
+   "MB": 67.1,
+   "bound": "memory:hbm"
+  },
+  "chunk_state_update": {
+   "us": 16.6,
+   "MB": 0.0,
+   "bound": "compute:sm_tensor"
+  },
+  "state_store": {
+   "us": 3.0,
+   "MB": 0.0,
+   "bound": "kernel_fixed"
+  }
+ }
+}

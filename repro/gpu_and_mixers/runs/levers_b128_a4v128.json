@@ -1,0 +1,22 @@
+{
+ "a4v128/gdn/128": {
+  "mixer_us": 469.98809059382967,
+  "by_boundary_us": {
+   "arrays": 371.95021099012297,
+   "vector": 18.11131149506146,
+   "bus": 79.92656810864524
+  },
+  "error": null,
+  "feasible": true
+ },
+ "a4v128/mamba2/128": {
+  "mixer_us": 518.9869305382952,
+  "by_boundary_us": {
+   "arrays": 373.5835734950615,
+   "vector": 14.61442741090504,
+   "bus": 130.78892963232857
+  },
+  "error": null,
+  "feasible": true
+ }
+}

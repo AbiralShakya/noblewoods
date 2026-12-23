@@ -1,0 +1,30 @@
+{
+ "hbm4/gdn/16": {
+  "mixer_us": 73.12585923271511,
+  "by_boundary_us": {
+   "arrays": 26.983594990122928,
+   "vector": 46.14226424259219
+  },
+  "error": null,
+  "feasible": true
+ },
+ "hbm4/mamba2/16": {
+  "mixer_us": 83.40642482181009,
+  "by_boundary_us": {
+   "arrays": 24.135893495061467,
+   "vector": 59.270531326748625
+  },
+  "error": null,
+  "feasible": true
+ },
+ "hbm4/gdn/1": {
+  "mixer_us": 17.731626586680488,
+  "by_boundary_us": {
+   "bus": 4.495265101496101,
+   "arrays": 5.180003242592194,
+   "vector": 8.056358242592195
+  },
+  "error": null,
+  "feasible": true
+ }
+}

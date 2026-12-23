@@ -1,0 +1,89 @@
+{
+ "ttt_mlp": {
+  "mixer_us": 562.1356619297123,
+  "core_us": 531.5175582258219,
+  "bound_us": {
+   "compute:mxu": 438.8359467475307,
+   "memory:hbm": 101.88142622582177,
+   "compute:vpu:exp2": 10.499748,
+   "memory:local": 10.918540956359926
+  },
+  "core": [
+   [
+    "L0.forward",
+    101.88142622582177,
+    "memory:hbm"
+   ],
+   [
+    "L0.backward",
+    7.129536,
+    "compute:mxu"
+   ],
+   [
+    "L0.step",
+    412.006848,
+    "compute:mxu"
+   ],
+   [
+    "L0.activations",
+    10.499748,
+    "compute:vpu:exp2"
+   ]
+  ],
+  "error": null
+ },
+ "mamba2_open": {
+  "mixer_us": 126.46194781860132,
+  "core_us": 78.47156411471066,
+  "bound_us": {
+   "compute:mxu": 27.732842747530732,
+   "compute:vpu": 78.47156411471066,
+   "memory:local": 20.257540956359925
+  },
+  "core": [
+   [
+    "L0.update",
+    78.47156411471066,
+    "compute:vpu"
+   ]
+  ],
+  "error": null
+ },
+ "mamba3_r4": {
+  "mixer_us": 245.59704465028847,
+  "core_us": 193.92834894639782,
+  "bound_us": {
+   "compute:mxu": 186.59095474753073,
+   "compute:vpu:mul": 38.28354894639781,
+   "memory:local": 20.722540956359925
+  },
+  "core": [
+   [
+    "L0.decay",
+    25.79709611471065,
+    "compute:vpu:mul"
+   ],
+   [
+    "L0.expand",
+    9.015824831687155,
+    "compute:vpu:mul"
+   ],
+   [
+    "L0.bx",
+    103.528896,
+    "compute:mxu"
+   ],
+   [
+    "L0.hc",
+    52.11590400000001,
+    "compute:mxu"
+   ],
+   [
+    "L0.gate",
+    3.470628,
+    "compute:vpu:mul"
+   ]
+  ],
+  "error": null
+ }
+}

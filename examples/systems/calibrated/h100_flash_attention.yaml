@@ -1,0 +1,26 @@
+# One H100-SXM5-80GB with its attention kernel played out unit by unit (FlashAttention-3). Everything else is the preset.
+# Scores and misses: docs/results/gpu_attention_schedule.md.
+extends: nvidia_h100_sxm
+meta:
+  attention_schedule:          # vlsr/gpu_attention_schedule.py
+    sms: 132
+    tensor_macs_per_clock: 2048
+    tensor_efficiency: 0.976
+    exponentials_per_clock: 16
+    fp32_per_clock: 128
+    minmax_per_clock: 64
+    smem_bytes_per_clock: 128
+    accumulator: registers
+    order: launch
+    row_cycles: 3440
+    kernels:
+      - {pass: forward, head_dim: 64, mask: none, loop: pingpong, block_m: 192, block_n: 192, slots: 1, emulated_exponentials: 0.0}
+      - {pass: forward, head_dim: 64, mask: causal, loop: pingpong, block_m: 192, block_n: 128, slots: 1, emulated_exponentials: 0.0}
+      - {pass: forward, head_dim: 128, mask: none, loop: pingpong, block_m: 128, block_n: 176, slots: 1, emulated_exponentials: 0.0}
+      - {pass: forward, head_dim: 128, mask: causal, loop: pingpong, block_m: 128, block_n: 128, slots: 1, emulated_exponentials: 0.0}
+      - {pass: forward, head_dim: 256, mask: none, loop: pingpong, block_m: 128, block_n: 80, slots: 1, emulated_exponentials: 0.0}
+      - {pass: forward, head_dim: 256, mask: causal, loop: pingpong, block_m: 128, block_n: 80, slots: 1, emulated_exponentials: 0.0}
+    source: >-
+      Processors and rates: the preset (NVIDIA H100 datasheet; CUDA C++ Programming Guide, Throughput of Native Arithmetic Instructions). tensor_efficiency: 965.8 of 989.5 TFLOP/s measured for wgmma at N = 128, both operand modes,
+      https://icavan.github.io/random-notes/BLACKWELL_HOPPER_MMA_SHAPE_MICROBENCHMARKS/. Shared memory: 128 B a clock, FlashAttention-4 (arXiv:2603.05451), section 2.2. Block sizes: tile_size_fwd_sm90, github.com/Dao-AILab/flash-attention hopper/tile_size.h.
+      row_cycles is fitted once, on H100 lengths 512, 2,048 and 8,192 of the 128-wide unmasked curve (FlashAttention-3, arXiv:2407.08608, Figure 5), and used on every GPU: repro/gpu_and_mixers/schedule_score.py --fit.

@@ -49,11 +49,16 @@ def _make(cls: type, stated: Mapping[str, Any], defaults: Mapping[str, Any], whe
 def _pick(table: Mapping[str, Any], stated: Any, where: str) -> Tuple[str, Any]:
     kind = stated.get("type") if isinstance(stated, Mapping) else None
     if kind not in table:
-        raise ValueError(f"{KEY}.{where}.type: one of {', '.join(table)}")
+        from workloads.open_mixer import REGISTRY
+        more = f", or an open mixer: {', '.join(REGISTRY)} (docs/OPEN_MIXERS.md)" if table is MIXERS else ""
+        raise ValueError(f"{KEY}.{where}.type: one of {', '.join(table)}{more}")
     return kind, table[kind]
 
 
 def make_mixer(stated: Mapping[str, Any]) -> Any:
+    from workloads import mixers, open_mixer  # noqa: F401  (mixers registers the open mixers that ship)
+    if isinstance(stated, Mapping) and stated.get("type") in open_mixer.REGISTRY:
+        return open_mixer.make(stated)
     kind, (cls, defaults) = _pick(MIXERS, stated, "mixer")
     stated = dict(stated)
     if kind == "dsa":

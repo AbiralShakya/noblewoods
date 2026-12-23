@@ -1,0 +1,26 @@
+# One B200 with its attention kernel played out unit by unit (FlashAttention-4). Everything else is the preset, plus the two numbers it leaves unknown.
+# Scores and misses: docs/results/gpu_attention_schedule.md.
+extends: nvidia_b200
+meta:
+  attention_schedule:          # vlsr/gpu_attention_schedule.py
+    sms: 148
+    tensor_macs_per_clock: 4096
+    tensor_efficiency: 0.9904
+    exponentials_per_clock: 16
+    fp32_per_clock: 128
+    minmax_per_clock: 128
+    smem_bytes_per_clock: 128
+    tmem_bytes_per_clock: 1024
+    accumulator: tensor_memory
+    order: longest_first
+    row_cycles: 3440
+    kernels:
+      - {pass: forward, head_dim: 128, mask: none, loop: two_tiles, block_m: 128, block_n: 128, slots: 2, emulated_exponentials: 0.1875}
+      - {pass: forward, head_dim: 128, mask: causal, loop: two_tiles, block_m: 128, block_n: 128, slots: 2, emulated_exponentials: 0.125}
+      - {pass: backward, head_dim: 128, mask: none, loop: backward_two_cta, block_m: 128, block_n: 128, slots: 1, emulated_exponentials: 0.0}
+      - {pass: backward, head_dim: 128, mask: causal, loop: backward_two_cta, block_m: 128, block_n: 128, slots: 1, emulated_exponentials: 0.0}
+    source: >-
+      Processors and rates: the preset. tensor_efficiency: 99.04% of peak measured for tcgen05.mma at M = N = 128 from shared memory (99.23% from tensor memory),
+      https://icavan.github.io/random-notes/BLACKWELL_HOPPER_MMA_SHAPE_MICROBENCHMARKS/. Tensor memory: 256 B a clock for each of four sub-partitions, arXiv:2612.19167, section 3. Exponentials, shared memory: FlashAttention-4 (arXiv:2603.05451), section 2.2.
+      Software exponentials: SM100_TUNING in flash_attn/cute/config.py with apply_exp2_convert in softmax.py: every tenth (no mask) or sixteenth (causal) group of a row's two middle quarters.
+      row_cycles is fitted once, on H100 lengths 512, 2,048 and 8,192 of the 128-wide unmasked curve (FlashAttention-3, arXiv:2407.08608, Figure 5), and used on every GPU: repro/gpu_and_mixers/schedule_score.py --fit.

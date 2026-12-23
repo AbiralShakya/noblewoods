@@ -210,6 +210,10 @@ def design_fields(base: Path) -> List[dict]:
           for name, (choices, what, source) in _accuracy().items() if name != "hbm_timing"),
         F("choices.weight_prefetch", "choice", "Cross-kernel weight prefetch from HBM into SRAM.",
           choices=["off", "auto", "on"], default="off"),
+        F("choices.recurrent_replay_window", "int", "ReplaySSM for recurrent layers in decode: read the state every step, write it back once in this many "
+          "(docs/OPEN_MIXERS.md). Not stated: written every step.", default=None),
+        F("choices.recurrent_replay_products", "choice", "With recurrent_replay_window, where its outer products run: vector (as the released kernels) or matrix.",
+          choices=[None, "vector", "matrix"], default=None),
         F("choices.gdn_qk_l2norm", "choice", "Gated DeltaNet decode with the fused recurrent update: in_kernel (default: "
           "q and k normalised inside the recurrent kernel, as FLA's use_qk_l2norm_in_kernel) or separate_pass (a "
           "standalone pass writing q, k back in bf16; reproduces runs before Dec 20 2026).",

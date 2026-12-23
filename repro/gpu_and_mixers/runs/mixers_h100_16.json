@@ -1,0 +1,47 @@
+{
+ "long_conv": {
+  "mixer_us": 31.5273111928891,
+  "core_us": 22.257662179494883,
+  "bound_us": {
+   "memory:hbm": 31.527311192889105
+  },
+  "core": [
+   [
+    "L0.taps",
+    22.257662179494883,
+    "memory:hbm"
+   ]
+  ],
+  "error": null
+ },
+ "block_sparse": {
+  "mixer_us": 35.06859187380698,
+  "core_us": 27.143766753835013,
+  "bound_us": {
+   "memory:hbm": 35.06859187380698
+  },
+  "core": [
+   [
+    "L0.open_core",
+    27.143766753835013,
+    "memory:hbm"
+   ]
+  ],
+  "error": null
+ },
+ "ttt_mlp": {
+  "mixer_us": 110.98513864166918,
+  "core_us": 99.02584184143045,
+  "bound_us": {
+   "memory:hbm": 110.98513864166918
+  },
+  "core": [
+   [
+    "L0.open_core",
+    99.02584184143045,
+    "memory:hbm"
+   ]
+  ],
+  "error": null
+ }
+}

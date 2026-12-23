@@ -1,0 +1,196 @@
+{
+ "mamba3_r1": {
+  "mixer_us": 201.99544700116365,
+  "state_kernels_us": 184.02646842719423,
+  "kernels": [
+   [
+    "open_in_proj",
+    11.99,
+    "memory:hbm"
+   ],
+   [
+    "open_core",
+    184.03,
+    "memory:hbm"
+   ],
+   [
+    "open_out_proj",
+    5.98,
+    "memory:hbm"
+   ]
+  ],
+  "error": null
+ },
+ "mamba3_r4": {
+  "mixer_us": 225.99170464557423,
+  "state_kernels_us": 207.01410815153812,
+  "kernels": [
+   [
+    "open_in_proj",
+    13.0,
+    "memory:hbm"
+   ],
+   [
+    "open_core",
+    207.01,
+    "memory:hbm"
+   ],
+   [
+    "open_out_proj",
+    5.98,
+    "memory:hbm"
+   ]
+  ],
+  "error": null
+ },
+ "mamba3_r4_matrix": {
+  "mixer_us": 205.19184313930438,
+  "state_kernels_us": 186.21424664526825,
+  "kernels": [
+   [
+    "open_in_proj",
+    13.0,
+    "memory:hbm"
+   ],
+   [
+    "open_core",
+    186.21,
+    "memory:hbm"
+   ],
+   [
+    "open_out_proj",
+    5.98,
+    "memory:hbm"
+   ]
+  ],
+  "error": null
+ },
+ "rwkv7": {
+  "mixer_us": 57.53995613415574,
+  "state_kernels_us": 43.035129787634055,
+  "kernels": [
+   [
+    "open_rkv_proj",
+    8.67,
+    "memory:hbm"
+   ],
+   [
+    "open_lora_a_proj",
+    1.27,
+    "memory:hbm"
+   ],
+   [
+    "open_lora_b_proj",
+    1.27,
+    "memory:l2"
+   ],
+   [
+    "open_update",
+    43.04,
+    "memory:hbm"
+   ],
+   [
+    "open_out_proj",
+    3.29,
+    "memory:hbm"
+   ]
+  ],
+  "error": null
+ },
+ "mamba2": {
+  "mixer_us": 200.3382378043927,
+  "state_kernels_us": 182.57938796377047,
+  "kernels": [
+   [
+    "ssm_in_proj",
+    11.78,
+    "memory:hbm"
+   ],
+   [
+    "ssm_conv1d",
+    2.88,
+    "memory:hbm"
+   ],
+   [
+    "ssm",
+    178.93,
+    "memory:hbm"
+   ],
+   [
+    "ssm_gated_norm",
+    0.77,
+    "compute:cuda_cores:exp"
+   ],
+   [
+    "ssm_out_proj",
+    5.98,
+    "memory:hbm"
+   ]
+  ],
+  "error": null
+ },
+ "mamba2_replay": {
+  "mixer_us": 120.91501464186385,
+  "state_kernels_us": 103.15616480124163,
+  "kernels": [
+   [
+    "ssm_in_proj",
+    11.78,
+    "memory:hbm"
+   ],
+   [
+    "ssm_conv1d",
+    2.88,
+    "memory:hbm"
+   ],
+   [
+    "ssm",
+    99.51,
+    "memory:hbm"
+   ],
+   [
+    "ssm_gated_norm",
+    0.77,
+    "compute:cuda_cores:exp"
+   ],
+   [
+    "ssm_out_proj",
+    5.98,
+    "memory:hbm"
+   ]
+  ],
+  "error": null
+ },
+ "mamba2_replay_matrix": {
+  "mixer_us": 119.04672017207906,
+  "state_kernels_us": 101.28787033145686,
+  "kernels": [
+   [
+    "ssm_in_proj",
+    11.78,
+    "memory:hbm"
+   ],
+   [
+    "ssm_conv1d",
+    2.88,
+    "memory:hbm"
+   ],
+   [
+    "ssm",
+    97.64,
+    "memory:hbm"
+   ],
+   [
+    "ssm_gated_norm",
+    0.77,
+    "compute:cuda_cores:exp"
+   ],
+   [
+    "ssm_out_proj",
+    5.98,
+    "memory:hbm"
+   ]
+  ],
+  "error": null
+ }
+}

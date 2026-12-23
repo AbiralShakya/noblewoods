@@ -715,6 +715,9 @@ def mixer_params(mixer: Optional[MixerSpec], layer: int, d: int) -> Dict[str, in
         return compressed_attention_params(mixer, layer, d)
     if isinstance(mixer, Mamba2Spec):
         return mamba2_params(mixer, d)
+    if getattr(mixer, "kind", None) == "open":
+        from workloads import open_mixer
+        return open_mixer.params(mixer, d)
     return attention_params(mixer, d)
 
 

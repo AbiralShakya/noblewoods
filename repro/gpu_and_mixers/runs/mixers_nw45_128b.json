@@ -1,0 +1,62 @@
+{
+ "mamba3_r1": {
+  "mixer_us": 1031.3588758186013,
+  "core_us": 649.6754281147106,
+  "bound_us": {
+   "compute:mxu": 218.92490674753074,
+   "compute:vpu": 636.7656961147106,
+   "compute:vpu:exp2": 12.909732,
+   "memory:local": 162.75854095635992
+  },
+  "core": [
+   [
+    "L0.update",
+    636.7656961147106,
+    "compute:vpu"
+   ],
+   [
+    "L0.gate",
+    12.909732,
+    "compute:vpu:exp2"
+   ]
+  ],
+  "error": null
+ },
+ "mamba3_r4": {
+  "mixer_us": 1950.5465006502886,
+  "core_us": 1540.1805569463977,
+  "bound_us": {
+   "compute:mxu": 1479.9490347475307,
+   "compute:vpu:mul": 304.8629249463978,
+   "memory:local": 165.73454095635992
+  },
+  "core": [
+   [
+    "L0.decay",
+    205.74256811471065,
+    "compute:vpu:mul"
+   ],
+   [
+    "L0.expand",
+    71.75072083168718,
+    "compute:vpu:mul"
+   ],
+   [
+    "L0.bx",
+    823.310784,
+    "compute:mxu"
+   ],
+   [
+    "L0.hc",
+    412.006848,
+    "compute:mxu"
+   ],
+   [
+    "L0.gate",
+    27.369636,
+    "compute:vpu:mul"
+   ]
+  ],
+  "error": null
+ }
+}

@@ -1,0 +1,26 @@
+[
+ {
+  "head_dim": 128,
+  "length": 32768,
+  "batch": 1,
+  "s": 0.008725523891651717,
+  "causal_tflops": 504.04383343811605,
+  "bound": [
+   "memory:smem"
+  ],
+  "terms": {
+   "compute:sm_tensor": 0.0043974668772161565,
+   "compute:sm_fp32": 0.0045446818956353646,
+   "compute:sm_sfu": 0.0029087739344256635,
+   "memory:hbm": 7.48909721427874e-05,
+   "memory:smem": 0.008725523090028399,
+   "link:hbm_phy": 6.972349506493506e-05,
+   "link:l2_crossbar": 3.092506998470713e-05,
+   "link:hbm_column_ca": 6.972349506493506e-05,
+   "memory_completion": 8.016233180724308e-10
+  },
+  "names": [
+   "L0.attention"
+  ]
+ }
+]

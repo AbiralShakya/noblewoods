@@ -1,0 +1,20 @@
+{
+ "a6v96/gdn/128": {
+  "mixer_us": 435.771994401028,
+  "by_boundary_us": {
+   "arrays": 253.45933099012294,
+   "vector": 182.31266341090506
+  },
+  "error": null,
+  "feasible": true
+ },
+ "a6v96/mamba2/128": {
+  "mixer_us": 456.5836608218101,
+  "by_boundary_us": {
+   "arrays": 251.41495749506146,
+   "vector": 205.1687033267486
+  },
+  "error": null,
+  "feasible": true
+ }
+}

@@ -1,0 +1,1138 @@
+[
+ {
+  "gpu": "A100",
+  "d": 64,
+  "causal": false,
+  "S": 512,
+  "published": 178,
+  "schedule": 157.96499171453166,
+  "time_error": 0.12683195224467747,
+  "fitted": false,
+  "share": {
+   "tensor": 0.6666666666666666,
+   "exponential": 0.3333333333333333,
+   "fp32": 0.2916666666666667,
+   "smem": 0.125
+  }
+ },
+ {
+  "gpu": "A100",
+  "d": 64,
+  "causal": false,
+  "S": 1024,
+  "published": 191,
+  "schedule": 177.36103581426,
+  "time_error": 0.07689943917571229,
+  "fitted": false,
+  "share": {
+   "tensor": 0.6666666666666666,
+   "exponential": 0.3333333333333333,
+   "fp32": 0.2916666666666667,
+   "smem": 0.125
+  }
+ },
+ {
+  "gpu": "A100",
+  "d": 64,
+  "causal": false,
+  "S": 2048,
+  "published": 193,
+  "schedule": 188.9620770981255,
+  "time_error": 0.021368959126003118,
+  "fitted": false,
+  "share": {
+   "tensor": 0.6666666666666666,
+   "exponential": 0.3333333333333333,
+   "fp32": 0.2916666666666667,
+   "smem": 0.125
+  }
+ },
+ {
+  "gpu": "A100",
+  "d": 64,
+  "causal": false,
+  "S": 4096,
+  "published": 192,
+  "schedule": 195.35095059648953,
+  "time_error": -0.017153490096964763,
+  "fitted": false,
+  "share": {
+   "tensor": 0.6666666666666666,
+   "exponential": 0.3333333333333333,
+   "fp32": 0.2916666666666667,
+   "smem": 0.125
+  }
+ },
+ {
+  "gpu": "A100",
+  "d": 64,
+  "causal": false,
+  "S": 8192,
+  "published": 192,
+  "schedule": 198.71018073151674,
+  "time_error": -0.0337686811355834,
+  "fitted": false,
+  "share": {
+   "tensor": 0.6666666666666666,
+   "exponential": 0.3333333333333333,
+   "fp32": 0.2916666666666667,
+   "smem": 0.125
+  }
+ },
+ {
+  "gpu": "A100",
+  "d": 64,
+  "causal": false,
+  "S": 16384,
+  "published": 192,
+  "schedule": 200.4334951947202,
+  "time_error": -0.042076276654892886,
+  "fitted": false,
+  "share": {
+   "tensor": 0.6666666666666666,
+   "exponential": 0.3333333333333333,
+   "fp32": 0.2916666666666667,
+   "smem": 0.125
+  }
+ },
+ {
+  "gpu": "A100",
+  "d": 64,
+  "causal": true,
+  "S": 512,
+  "published": 115,
+  "schedule": 110.63032311582025,
+  "time_error": 0.03949800345069132,
+  "fitted": false,
+  "share": {
+   "tensor": 0.6666666666666666,
+   "exponential": 0.3333333333333333,
+   "fp32": 0.2916666666666667,
+   "smem": 0.125
+  }
+ },
+ {
+  "gpu": "A100",
+  "d": 64,
+  "causal": true,
+  "S": 1024,
+  "published": 146,
+  "schedule": 141.0153425860985,
+  "time_error": 0.03534833389393821,
+  "fitted": false,
+  "share": {
+   "tensor": 0.6666666666666666,
+   "exponential": 0.3333333333333333,
+   "fp32": 0.2916666666666667,
+   "smem": 0.125
+  }
+ },
+ {
+  "gpu": "A100",
+  "d": 64,
+  "causal": true,
+  "S": 2048,
+  "published": 167,
+  "schedule": 162.4023890735998,
+  "time_error": 0.028309995638774677,
+  "fitted": false,
+  "share": {
+   "tensor": 0.6666666666666666,
+   "exponential": 0.3333333333333333,
+   "fp32": 0.2916666666666667,
+   "smem": 0.125
+  }
+ },
+ {
+  "gpu": "A100",
+  "d": 64,
+  "causal": true,
+  "S": 4096,
+  "published": 177,
+  "schedule": 173.46692696743148,
+  "time_error": 0.020367415820030432,
+  "fitted": false,
+  "share": {
+   "tensor": 0.6666666666666666,
+   "exponential": 0.3333333333333333,
+   "fp32": 0.2916666666666667,
+   "smem": 0.125
+  }
+ },
+ {
+  "gpu": "A100",
+  "d": 64,
+  "causal": true,
+  "S": 8192,
+  "published": 181,
+  "schedule": 185.02608882859764,
+  "time_error": -0.02175957376652582,
+  "fitted": false,
+  "share": {
+   "tensor": 0.6666666666666666,
+   "exponential": 0.3333333333333333,
+   "fp32": 0.2916666666666667,
+   "smem": 0.125
+  }
+ },
+ {
+  "gpu": "A100",
+  "d": 64,
+  "causal": true,
+  "S": 16384,
+  "published": 183,
+  "schedule": 187.91616830369296,
+  "time_error": -0.02616149716158478,
+  "fitted": false,
+  "share": {
+   "tensor": 0.6666666666666666,
+   "exponential": 0.3333333333333333,
+   "fp32": 0.2916666666666667,
+   "smem": 0.125
+  }
+ },
+ {
+  "gpu": "A100",
+  "d": 128,
+  "causal": false,
+  "S": 512,
+  "published": 209,
+  "schedule": 202.53859155050165,
+  "time_error": 0.03190211011162902,
+  "fitted": false,
+  "share": {
+   "tensor": 0.8,
+   "exponential": 0.2,
+   "fp32": 0.25,
+   "smem": 0.2
+  }
+ },
+ {
+  "gpu": "A100",
+  "d": 128,
+  "causal": false,
+  "S": 1024,
+  "published": 224,
+  "schedule": 218.23077071567567,
+  "time_error": 0.026436369469825305,
+  "fitted": false,
+  "share": {
+   "tensor": 0.8,
+   "exponential": 0.2,
+   "fp32": 0.25,
+   "smem": 0.2
+  }
+ },
+ {
+  "gpu": "A100",
+  "d": 128,
+  "causal": false,
+  "S": 2048,
+  "published": 227,
+  "schedule": 227.02545032277416,
+  "time_error": -0.00011210339077838416,
+  "fitted": false,
+  "share": {
+   "tensor": 0.8,
+   "exponential": 0.2,
+   "fp32": 0.25,
+   "smem": 0.2
+  }
+ },
+ {
+  "gpu": "A100",
+  "d": 128,
+  "causal": false,
+  "S": 4096,
+  "published": 222,
+  "schedule": 231.69407507833571,
+  "time_error": -0.04183997832080144,
+  "fitted": false,
+  "share": {
+   "tensor": 0.8,
+   "exponential": 0.2,
+   "fp32": 0.25,
+   "smem": 0.2
+  }
+ },
+ {
+  "gpu": "A100",
+  "d": 128,
+  "causal": false,
+  "S": 8192,
+  "published": 224,
+  "schedule": 234.10114084986714,
+  "time_error": -0.04314861864062913,
+  "fitted": false,
+  "share": {
+   "tensor": 0.8,
+   "exponential": 0.2,
+   "fp32": 0.25,
+   "smem": 0.2
+  }
+ },
+ {
+  "gpu": "A100",
+  "d": 128,
+  "causal": false,
+  "S": 16384,
+  "published": 223,
+  "schedule": 235.323526891949,
+  "time_error": -0.0523684437961337,
+  "fitted": false,
+  "share": {
+   "tensor": 0.8,
+   "exponential": 0.2,
+   "fp32": 0.25,
+   "smem": 0.2
+  }
+ },
+ {
+  "gpu": "A100",
+  "d": 128,
+  "causal": true,
+  "S": 512,
+  "published": 132,
+  "schedule": 146.10142068419782,
+  "time_error": -0.09651802575334589,
+  "fitted": false,
+  "share": {
+   "tensor": 0.8,
+   "exponential": 0.2,
+   "fp32": 0.25,
+   "smem": 0.2
+  }
+ },
+ {
+  "gpu": "A100",
+  "d": 128,
+  "causal": true,
+  "S": 1024,
+  "published": 168,
+  "schedule": 179.48737069828096,
+  "time_error": -0.06400099713751606,
+  "fitted": false,
+  "share": {
+   "tensor": 0.8,
+   "exponential": 0.2,
+   "fp32": 0.25,
+   "smem": 0.2
+  }
+ },
+ {
+  "gpu": "A100",
+  "d": 128,
+  "causal": true,
+  "S": 2048,
+  "published": 187,
+  "schedule": 197.37322210901982,
+  "time_error": -0.05255638023323206,
+  "fitted": false,
+  "share": {
+   "tensor": 0.8,
+   "exponential": 0.2,
+   "fp32": 0.25,
+   "smem": 0.2
+  }
+ },
+ {
+  "gpu": "A100",
+  "d": 128,
+  "causal": true,
+  "S": 4096,
+  "published": 198,
+  "schedule": 210.9979142845695,
+  "time_error": -0.061602098431359,
+  "fitted": false,
+  "share": {
+   "tensor": 0.8,
+   "exponential": 0.2,
+   "fp32": 0.25,
+   "smem": 0.2
+  }
+ },
+ {
+  "gpu": "A100",
+  "d": 128,
+  "causal": true,
+  "S": 8192,
+  "published": 200,
+  "schedule": 219.37706529107044,
+  "time_error": -0.08832767119644369,
+  "fitted": false,
+  "share": {
+   "tensor": 0.8,
+   "exponential": 0.2,
+   "fp32": 0.25,
+   "smem": 0.2
+  }
+ },
+ {
+  "gpu": "A100",
+  "d": 128,
+  "causal": true,
+  "S": 16384,
+  "published": 197,
+  "schedule": 223.06638779340432,
+  "time_error": -0.11685484331035123,
+  "fitted": false,
+  "share": {
+   "tensor": 0.8,
+   "exponential": 0.2,
+   "fp32": 0.25,
+   "smem": 0.2
+  }
+ },
+ {
+  "gpu": "H100",
+  "d": 64,
+  "causal": false,
+  "S": 512,
+  "published": 333,
+  "schedule": 300.55466074171994,
+  "time_error": 0.1079515425853328,
+  "fitted": false,
+  "share": {
+   "tensor": 0.50607287449393,
+   "exponential": 0.49392712550606976,
+   "fp32": 0.2675438596491211,
+   "smem": 0.28812415654520734
+  }
+ },
+ {
+  "gpu": "H100",
+  "d": 64,
+  "causal": false,
+  "S": 1024,
+  "published": 392,
+  "schedule": 333.4524012972882,
+  "time_error": 0.17558007822086097,
+  "fitted": false,
+  "share": {
+   "tensor": 0.50607287449393,
+   "exponential": 0.49392712550606976,
+   "fp32": 0.2675438596491211,
+   "smem": 0.28812415654520734
+  }
+ },
+ {
+  "gpu": "H100",
+  "d": 64,
+  "causal": false,
+  "S": 2048,
+  "published": 460,
+  "schedule": 417.61346967219794,
+  "time_error": 0.10149703830451884,
+  "fitted": false,
+  "share": {
+   "tensor": 0.50607287449393,
+   "exponential": 0.49392712550606976,
+   "fp32": 0.2675438596491211,
+   "smem": 0.28812415654520734
+  }
+ },
+ {
+  "gpu": "H100",
+  "d": 64,
+  "causal": false,
+  "S": 4096,
+  "published": 476,
+  "schedule": 431.15823181599154,
+  "time_error": 0.10400304314065822,
+  "fitted": false,
+  "share": {
+   "tensor": 0.50607287449393,
+   "exponential": 0.49392712550606976,
+   "fp32": 0.2675438596491211,
+   "smem": 0.28812415654520734
+  }
+ },
+ {
+  "gpu": "H100",
+  "d": 64,
+  "causal": false,
+  "S": 8192,
+  "published": 496,
+  "schedule": 469.6328414832136,
+  "time_error": 0.0561441964610323,
+  "fitted": false,
+  "share": {
+   "tensor": 0.50607287449393,
+   "exponential": 0.49392712550606976,
+   "fp32": 0.2675438596491211,
+   "smem": 0.28812415654520734
+  }
+ },
+ {
+  "gpu": "H100",
+  "d": 64,
+  "causal": false,
+  "S": 16384,
+  "published": 497,
+  "schedule": 473.62576141331084,
+  "time_error": 0.049351704427858634,
+  "fitted": false,
+  "share": {
+   "tensor": 0.50607287449393,
+   "exponential": 0.49392712550606976,
+   "fp32": 0.2675438596491211,
+   "smem": 0.28812415654520734
+  }
+ },
+ {
+  "gpu": "H100",
+  "d": 64,
+  "causal": true,
+  "S": 512,
+  "published": 197,
+  "schedule": 205.1739481494546,
+  "time_error": -0.03983911321675426,
+  "fitted": false,
+  "share": {
+   "tensor": 0.5060728744939169,
+   "exponential": 0.493927125506066,
+   "fp32": 0.27783400809716213,
+   "smem": 0.30870445344129127
+  }
+ },
+ {
+  "gpu": "H100",
+  "d": 64,
+  "causal": true,
+  "S": 1024,
+  "published": 265,
+  "schedule": 260.3334150994124,
+  "time_error": 0.017925416523290494,
+  "fitted": false,
+  "share": {
+   "tensor": 0.5060728744939169,
+   "exponential": 0.493927125506066,
+   "fp32": 0.27783400809716213,
+   "smem": 0.30870445344129127
+  }
+ },
+ {
+  "gpu": "H100",
+  "d": 64,
+  "causal": true,
+  "S": 2048,
+  "published": 371,
+  "schedule": 351.13198469091793,
+  "time_error": 0.05658275570244853,
+  "fitted": false,
+  "share": {
+   "tensor": 0.5060728744939169,
+   "exponential": 0.493927125506066,
+   "fp32": 0.27783400809716213,
+   "smem": 0.30870445344129127
+  }
+ },
+ {
+  "gpu": "H100",
+  "d": 64,
+  "causal": true,
+  "S": 4096,
+  "published": 420,
+  "schedule": 388.42542919557206,
+  "time_error": 0.08128862950558813,
+  "fitted": false,
+  "share": {
+   "tensor": 0.5060728744939169,
+   "exponential": 0.493927125506066,
+   "fp32": 0.27783400809716213,
+   "smem": 0.30870445344129127
+  }
+ },
+ {
+  "gpu": "H100",
+  "d": 64,
+  "causal": true,
+  "S": 8192,
+  "published": 460,
+  "schedule": 427.4127907244986,
+  "time_error": 0.07624294354940453,
+  "fitted": false,
+  "share": {
+   "tensor": 0.5060728744939169,
+   "exponential": 0.493927125506066,
+   "fp32": 0.27783400809716213,
+   "smem": 0.30870445344129127
+  }
+ },
+ {
+  "gpu": "H100",
+  "d": 64,
+  "causal": true,
+  "S": 16384,
+  "published": 473,
+  "schedule": 441.4915117500537,
+  "time_error": 0.07136827642517529,
+  "fitted": false,
+  "share": {
+   "tensor": 0.5060728744939169,
+   "exponential": 0.493927125506066,
+   "fp32": 0.27783400809716213,
+   "smem": 0.30870445344129127
+  }
+ },
+ {
+  "gpu": "H100",
+  "d": 128,
+  "causal": false,
+  "S": 512,
+  "published": 467,
+  "schedule": 481.6125291836902,
+  "time_error": -0.030340841025165433,
+  "fitted": true,
+  "share": {
+   "tensor": 0.672043010752688,
+   "exponential": 0.3279569892473121,
+   "fp32": 0.1937927663734117,
+   "smem": 0.3875855327468234
+  }
+ },
+ {
+  "gpu": "H100",
+  "d": 128,
+  "causal": false,
+  "S": 1024,
+  "published": 565,
+  "schedule": 538.3514629192534,
+  "time_error": 0.049500259433201466,
+  "fitted": false,
+  "share": {
+   "tensor": 0.672043010752688,
+   "exponential": 0.3279569892473121,
+   "fp32": 0.1937927663734117,
+   "smem": 0.3875855327468234
+  }
+ },
+ {
+  "gpu": "H100",
+  "d": 128,
+  "causal": false,
+  "S": 2048,
+  "published": 625,
+  "schedule": 572.0480492772912,
+  "time_error": 0.09256556471017907,
+  "fitted": true,
+  "share": {
+   "tensor": 0.672043010752688,
+   "exponential": 0.3279569892473121,
+   "fp32": 0.1937927663734117,
+   "smem": 0.3875855327468234
+  }
+ },
+ {
+  "gpu": "H100",
+  "d": 128,
+  "causal": false,
+  "S": 4096,
+  "published": 638,
+  "schedule": 590.5293046290285,
+  "time_error": 0.08038668868565746,
+  "fitted": false,
+  "share": {
+   "tensor": 0.672043010752688,
+   "exponential": 0.3279569892473121,
+   "fp32": 0.1937927663734117,
+   "smem": 0.3875855327468234
+  }
+ },
+ {
+  "gpu": "H100",
+  "d": 128,
+  "causal": false,
+  "S": 8192,
+  "published": 646,
+  "schedule": 612.7817723069851,
+  "time_error": 0.05420890306177961,
+  "fitted": true,
+  "share": {
+   "tensor": 0.672043010752688,
+   "exponential": 0.3279569892473121,
+   "fp32": 0.1937927663734117,
+   "smem": 0.3875855327468234
+  }
+ },
+ {
+  "gpu": "H100",
+  "d": 128,
+  "causal": false,
+  "S": 16384,
+  "published": 648,
+  "schedule": 617.960992961275,
+  "time_error": 0.04860987567318409,
+  "fitted": false,
+  "share": {
+   "tensor": 0.672043010752688,
+   "exponential": 0.3279569892473121,
+   "fp32": 0.1937927663734117,
+   "smem": 0.3875855327468234
+  }
+ },
+ {
+  "gpu": "H100",
+  "d": 128,
+  "causal": true,
+  "S": 512,
+  "published": 292,
+  "schedule": 342.8958034461293,
+  "time_error": -0.14842935648270572,
+  "fitted": false,
+  "share": {
+   "tensor": 0.6720430107526869,
+   "exponential": 0.32795698924731326,
+   "fp32": 0.20497311827957077,
+   "smem": 0.40994623655914153
+  }
+ },
+ {
+  "gpu": "H100",
+  "d": 128,
+  "causal": true,
+  "S": 1024,
+  "published": 423,
+  "schedule": 434.8175281619401,
+  "time_error": -0.02717813196697738,
+  "fitted": false,
+  "share": {
+   "tensor": 0.6720430107526869,
+   "exponential": 0.32795698924731326,
+   "fp32": 0.20497311827957077,
+   "smem": 0.40994623655914153
+  }
+ },
+ {
+  "gpu": "H100",
+  "d": 128,
+  "causal": true,
+  "S": 2048,
+  "published": 521,
+  "schedule": 504.3046264421275,
+  "time_error": 0.03310573150133167,
+  "fitted": false,
+  "share": {
+   "tensor": 0.6720430107526869,
+   "exponential": 0.32795698924731326,
+   "fp32": 0.20497311827957077,
+   "smem": 0.40994623655914153
+  }
+ },
+ {
+  "gpu": "H100",
+  "d": 128,
+  "causal": true,
+  "S": 4096,
+  "published": 579,
+  "schedule": 547.1851661137894,
+  "time_error": 0.05814271997204434,
+  "fitted": false,
+  "share": {
+   "tensor": 0.6720430107526869,
+   "exponential": 0.32795698924731326,
+   "fp32": 0.20497311827957077,
+   "smem": 0.40994623655914153
+  }
+ },
+ {
+  "gpu": "H100",
+  "d": 128,
+  "causal": true,
+  "S": 8192,
+  "published": 602,
+  "schedule": 573.6020378603868,
+  "time_error": 0.049508126305724875,
+  "fitted": false,
+  "share": {
+   "tensor": 0.6720430107526869,
+   "exponential": 0.32795698924731326,
+   "fp32": 0.20497311827957077,
+   "smem": 0.40994623655914153
+  }
+ },
+ {
+  "gpu": "H100",
+  "d": 128,
+  "causal": true,
+  "S": 16384,
+  "published": 616,
+  "schedule": 589.5131783262201,
+  "time_error": 0.04492999079169491,
+  "fitted": false,
+  "share": {
+   "tensor": 0.6720430107526869,
+   "exponential": 0.32795698924731326,
+   "fp32": 0.20497311827957077,
+   "smem": 0.40994623655914153
+  }
+ },
+ {
+  "gpu": "H100",
+  "d": 256,
+  "causal": false,
+  "S": 512,
+  "published": 482,
+  "schedule": 598.1426209547427,
+  "time_error": -0.19417212030361308,
+  "fitted": false,
+  "share": {
+   "tensor": 0.8038585209003261,
+   "exponential": 0.1961414790996801,
+   "fp32": 0.17652733118971212,
+   "smem": 0.5491961414791043
+  }
+ },
+ {
+  "gpu": "H100",
+  "d": 256,
+  "causal": false,
+  "S": 2048,
+  "published": 707,
+  "schedule": 712.2865493789782,
+  "time_error": -0.007421941890644157,
+  "fitted": false,
+  "share": {
+   "tensor": 0.8038585209003261,
+   "exponential": 0.1961414790996801,
+   "fp32": 0.17652733118971212,
+   "smem": 0.5491961414791043
+  }
+ },
+ {
+  "gpu": "H100",
+  "d": 256,
+  "causal": false,
+  "S": 4096,
+  "published": 736,
+  "schedule": 726.4406537208373,
+  "time_error": 0.013159156539766403,
+  "fitted": false,
+  "share": {
+   "tensor": 0.8038585209003261,
+   "exponential": 0.1961414790996801,
+   "fp32": 0.17652733118971212,
+   "smem": 0.5491961414791043
+  }
+ },
+ {
+  "gpu": "H100",
+  "d": 256,
+  "causal": false,
+  "S": 8192,
+  "published": 746,
+  "schedule": 740.7821933932319,
+  "time_error": 0.0070436447491635246,
+  "fitted": false,
+  "share": {
+   "tensor": 0.8038585209003261,
+   "exponential": 0.1961414790996801,
+   "fp32": 0.17652733118971212,
+   "smem": 0.5491961414791043
+  }
+ },
+ {
+  "gpu": "H100",
+  "d": 256,
+  "causal": false,
+  "S": 16384,
+  "published": 756,
+  "schedule": 748.1674304601408,
+  "time_error": 0.010469006295879435,
+  "fitted": false,
+  "share": {
+   "tensor": 0.8038585209003261,
+   "exponential": 0.1961414790996801,
+   "fp32": 0.17652733118971212,
+   "smem": 0.5491961414791043
+  }
+ },
+ {
+  "gpu": "H100",
+  "d": 256,
+  "causal": true,
+  "S": 512,
+  "published": 286,
+  "schedule": 398.31451557500975,
+  "time_error": -0.281974447787502,
+  "fitted": false,
+  "share": {
+   "tensor": 0.8038585209003261,
+   "exponential": 0.1961414790996801,
+   "fp32": 0.17652733118971212,
+   "smem": 0.5491961414791043
+  }
+ },
+ {
+  "gpu": "H100",
+  "d": 256,
+  "causal": true,
+  "S": 1024,
+  "published": 427,
+  "schedule": 504.235412111905,
+  "time_error": -0.1531733199546964,
+  "fitted": false,
+  "share": {
+   "tensor": 0.8038585209003261,
+   "exponential": 0.1961414790996801,
+   "fp32": 0.17652733118971212,
+   "smem": 0.5491961414791043
+  }
+ },
+ {
+  "gpu": "H100",
+  "d": 256,
+  "causal": true,
+  "S": 2048,
+  "published": 537,
+  "schedule": 573.6095008957835,
+  "time_error": -0.06382303786567678,
+  "fitted": false,
+  "share": {
+   "tensor": 0.8038585209003261,
+   "exponential": 0.1961414790996801,
+   "fp32": 0.17652733118971212,
+   "smem": 0.5491961414791043
+  }
+ },
+ {
+  "gpu": "H100",
+  "d": 256,
+  "causal": true,
+  "S": 4096,
+  "published": 612,
+  "schedule": 615.7168921846827,
+  "time_error": -0.006036690290393776,
+  "fitted": false,
+  "share": {
+   "tensor": 0.8038585209003261,
+   "exponential": 0.1961414790996801,
+   "fp32": 0.17652733118971212,
+   "smem": 0.5491961414791043
+  }
+ },
+ {
+  "gpu": "H100",
+  "d": 256,
+  "causal": true,
+  "S": 8192,
+  "published": 628,
+  "schedule": 643.0316335690546,
+  "time_error": -0.02337619610659547,
+  "fitted": false,
+  "share": {
+   "tensor": 0.8038585209003261,
+   "exponential": 0.1961414790996801,
+   "fp32": 0.17652733118971212,
+   "smem": 0.5491961414791043
+  }
+ },
+ {
+  "gpu": "H100",
+  "d": 256,
+  "causal": true,
+  "S": 16384,
+  "published": 642,
+  "schedule": 661.2591674940279,
+  "time_error": -0.02912499129050161,
+  "fitted": false,
+  "share": {
+   "tensor": 0.8038585209003261,
+   "exponential": 0.1961414790996801,
+   "fp32": 0.17652733118971212,
+   "smem": 0.5491961414791043
+  }
+ },
+ {
+  "gpu": "B200",
+  "d": 128,
+  "causal": false,
+  "S": 1024,
+  "published": 1355,
+  "schedule": 1511.1937155906246,
+  "time_error": -0.10335783823027545,
+  "fitted": false,
+  "share": {
+   "tensor": 0.9600384015360615,
+   "exponential": 0.7725429017160689,
+   "fp32": 0.4605544221768872,
+   "smem": 0.7131165246609866
+  }
+ },
+ {
+  "gpu": "B200",
+  "d": 128,
+  "causal": false,
+  "S": 2048,
+  "published": 1468,
+  "schedule": 1762.6766824096915,
+  "time_error": -0.1671756853371712,
+  "fitted": false,
+  "share": {
+   "tensor": 0.9600384015360615,
+   "exponential": 0.7725429017160689,
+   "fp32": 0.4605544221768872,
+   "smem": 0.7131165246609866
+  }
+ },
+ {
+  "gpu": "B200",
+  "d": 128,
+  "causal": false,
+  "S": 4096,
+  "published": 1532,
+  "schedule": 1922.6544684851187,
+  "time_error": -0.20318495854999874,
+  "fitted": false,
+  "share": {
+   "tensor": 0.9600384015360615,
+   "exponential": 0.7725429017160689,
+   "fp32": 0.4605544221768872,
+   "smem": 0.7131165246609866
+  }
+ },
+ {
+  "gpu": "B200",
+  "d": 128,
+  "causal": false,
+  "S": 8192,
+  "published": 1579,
+  "schedule": 2014.050509746901,
+  "time_error": -0.2160077454073247,
+  "fitted": false,
+  "share": {
+   "tensor": 0.9600384015360615,
+   "exponential": 0.7725429017160689,
+   "fp32": 0.4605544221768872,
+   "smem": 0.7131165246609866
+  }
+ },
+ {
+  "gpu": "B200",
+  "d": 128,
+  "causal": false,
+  "S": 16384,
+  "published": 1601,
+  "schedule": 2063.086342118659,
+  "time_error": -0.2239781887383956,
+  "fitted": false,
+  "share": {
+   "tensor": 0.9600384015360615,
+   "exponential": 0.7725429017160689,
+   "fp32": 0.4605544221768872,
+   "smem": 0.7131165246609866
+  }
+ },
+ {
+  "gpu": "B200",
+  "d": 128,
+  "causal": false,
+  "S": 32768,
+  "published": 1613,
+  "schedule": 2088.5106946444753,
+  "time_error": -0.22767931994019353,
+  "fitted": false,
+  "share": {
+   "tensor": 0.9600384015360615,
+   "exponential": 0.7725429017160689,
+   "fp32": 0.4605544221768872,
+   "smem": 0.7131165246609866
+  }
+ },
+ {
+  "gpu": "B200",
+  "d": 128,
+  "causal": true,
+  "S": 1024,
+  "published": 744,
+  "schedule": 1080.532801653304,
+  "time_error": -0.3114507964389245,
+  "fitted": false,
+  "share": {
+   "tensor": 0.9323357340978482,
+   "exponential": 0.8079621471691955,
+   "fp32": 0.4039810735845977,
+   "smem": 0.6925389832878819
+  }
+ },
+ {
+  "gpu": "B200",
+  "d": 128,
+  "causal": true,
+  "S": 2048,
+  "published": 1053,
+  "schedule": 1424.7705761114805,
+  "time_error": -0.260933642471847,
+  "fitted": false,
+  "share": {
+   "tensor": 0.9323357340978482,
+   "exponential": 0.8079621471691955,
+   "fp32": 0.4039810735845977,
+   "smem": 0.6925389832878819
+  }
+ },
+ {
+  "gpu": "B200",
+  "d": 128,
+  "causal": true,
+  "S": 4096,
+  "published": 1279,
+  "schedule": 1688.5037109297236,
+  "time_error": -0.24252461411781134,
+  "fitted": false,
+  "share": {
+   "tensor": 0.9323357340978482,
+   "exponential": 0.8079621471691955,
+   "fp32": 0.4039810735845977,
+   "smem": 0.6925389832878819
+  }
+ },
+ {
+  "gpu": "B200",
+  "d": 128,
+  "causal": true,
+  "S": 8192,
+  "published": 1426,
+  "schedule": 1860.718497889306,
+  "time_error": -0.23362937401999617,
+  "fitted": false,
+  "share": {
+   "tensor": 0.9323357340978482,
+   "exponential": 0.8079621471691955,
+   "fp32": 0.4039810735845977,
+   "smem": 0.6925389832878819
+  }
+ },
+ {
+  "gpu": "B200",
+  "d": 128,
+  "causal": true,
+  "S": 16384,
+  "published": 1526,
+  "schedule": 1962.7988390768558,
+  "time_error": -0.22253876983251686,
+  "fitted": false,
+  "share": {
+   "tensor": 0.9323357340978482,
+   "exponential": 0.8079621471691955,
+   "fp32": 0.4039810735845977,
+   "smem": 0.6925389832878819
+  }
+ },
+ {
+  "gpu": "B200",
+  "d": 128,
+  "causal": true,
+  "S": 32768,
+  "published": 1576,
+  "schedule": 2020.3736377914659,
+  "time_error": -0.21994626611601642,
+  "fitted": false,
+  "share": {
+   "tensor": 0.9323357340978482,
+   "exponential": 0.8079621471691955,
+   "fp32": 0.4039810735845977,
+   "smem": 0.6925389832878819
+  }
+ }
+]

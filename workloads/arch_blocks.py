@@ -491,6 +491,46 @@ def _row_indexer(b: _Builder, ls: LayerSpec, a: CompressedAttentionSpec, x: Tens
 # ---- Mamba-2 -------------------------------------------------------------------------
 
 
+def _replay_window(b: _Builder) -> int:
+    window, where = b.c.opt.recurrent_replay_window, b.c.opt.recurrent_replay_products
+    if type(window) is not int or window < 1 or where not in ("vector", "matrix"):
+        raise ValueError("recurrent_replay_window is a whole number of steps, at least 1, and recurrent_replay_products vector or matrix")
+    _note(b, f"ReplaySSM: the state is read every step and written once in {window}; each step stands for the average of a window, "
+             f"with {(window - 1) / 2:g} buffered inputs, outer products on the {where} units.")
+    return window
+
+
+def replay_gated_deltanet(b: _Builder, heads: int, kheads: int, dk: int, dv: int, decays: int, state: Tensor, qkv: Tensor, core: Tensor, norms) -> None:
+    """ReplaySSM's Gated DeltaNet step (its Algorithm 6). The step needs the state at two vectors, k and q, so it rebuilds it from the checkpoint and the h buffered (u, k) pairs,
+    reads both, and writes the state back when the buffer is full. ``heads`` and ``kheads`` count every user's."""
+    window, act, grp = _replay_window(b), b.c.act, b.name("gdn_recurrent")
+    h, cells = (window - 1) / 2.0, heads * dk * dv
+    row = (heads * (dv + decays) + kheads * dk) * _fb(act)
+    buffer = b.tensor(f"{b.prefix}.gdn_replay", "recurrent_state", window * row, act, shared=False)
+    matrix = b.c.opt.recurrent_replay_products == "matrix"
+    # decay and read at k and at q; the new pair adds its own part of the output (k . q) u
+    ops = _vadd(_v(exp=heads * decays, mul=cells + 2 * heads * dv, add=heads * dv, fma=(2 + (0 if matrix else h)) * cells + heads * (dk + dv)), norms)
+    if matrix and h:
+        b.matmul("replay_state", dk, dv, max(1, round(h)), heads, flops=2.0 * h * cells, ins=[(buffer, h * row)], fusion=grp, token_dim=False)
+    b.vector("state_replayed", ops, shape=(heads * dv, dk), ins=[(qkv, qkv.bytes)], outs=[(core, core.bytes)], fusion=grp,
+             rw=[(state, state.bytes, state.bytes / window), (buffer, 0.0 if matrix and h else h * row, row)])
+
+
+def _replay_mamba2(b: _Builder, groups: int, h: int, hd: int, N: int, state: Tensor, proj: Tensor, share: float, y: Tensor, grp: str) -> None:
+    """ReplaySSM's Mamba-2 step (its Algorithm 2): y = decay (S0 q) + sum over the buffer of v (k . q), and once a window the state takes the buffer in."""
+    window, act, B = _replay_window(b), b.c.act, b.c.B
+    past, inner, cells = (window - 1) / 2.0, B * h * hd, B * h * hd * N
+    row = (inner + B * groups * N + B * h) * _fb(act)
+    buffer = b.tensor(f"{b.prefix}.ssm_replay", "recurrent_state", window * row, act, shared=False)
+    matrix = b.c.opt.recurrent_replay_products == "matrix"
+    b.vector("ssm_replayed", _v(mul=2 * inner + (past + 1) * B * h, fma=cells + (past + 1) * (B * groups * N + inner) + inner), shape=(inner, N),
+             ins=[(proj, proj.bytes * share)], rw=[(state, state.bytes, 0.0), (buffer, past * row, row)], outs=[(y, y.bytes)], fusion=grp)
+    # the flush, spread over its window: the outer products of ``window`` inputs, one decay
+    if matrix:
+        b.matmul("ssm_flush", hd, N, window, max(1, round(B * h / window)), flops=2.0 * cells, fusion=grp, token_dim=False)
+    b.vector("ssm_flush_store", _v(mul=cells / window, fma=0 if matrix else cells), shape=(inner, N), rw=[(state, 0.0, state.bytes / window)], fusion=grp)
+
+
 def mamba2(b: _Builder, ls: LayerSpec, m: Mamba2Spec, x: Tensor, out: Tensor) -> None:
     """Mamba-2 mixer. Decode updates and reads the fixed-size state in one pass over it; prefill and training run the
     state-space-duality form, whose chunk products are GEMMs (Dao and Gu, 2024; mamba_ssm ssd_combined)."""
@@ -527,7 +567,11 @@ def mamba2(b: _Builder, ls: LayerSpec, m: Mamba2Spec, x: Tensor, out: Tensor) ->
     b.vector("ssm_step", _v(exp=3 * tok * h, add=2 * tok * h, mul=tok * h), shape=(tok, h), fusion=grp,
              ins=[(proj, proj.bytes * h / cols), (wv, 0.0)], outs=[(proj, proj.bytes * h / cols)])
     xbytes, bc_bytes = proj.bytes * inner / cols, proj.bytes * 2 * groups * N / cols
-    if decode:
+    if decode and c.opt.recurrent_replay_window:
+        if T != 1:
+            raise ValueError("recurrent_replay_window: one token a step")
+        _replay_mamba2(b, groups, h, hd, N, state, proj, (inner + 2 * groups * N) / cols, y, grp)
+    elif decode:
         steps = elems * T
         b.vector("ssm_update", _v(mul=steps + tok * inner, fma=2 * steps + tok * inner), shape=(B * h * hd, N),
                  ins=[(proj, xbytes + bc_bytes)], rw=[(state, state.bytes, state.bytes)], outs=[(y, y.bytes)], fusion=grp)

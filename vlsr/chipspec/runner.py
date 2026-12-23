@@ -205,6 +205,9 @@ def _mutate(d, chip, model):
         hw.setdefault("package", {})["technology"] = e["package_technology"]
     if e.get("gdn_qk_l2norm"):           # separate_pass: the GDN q/k l2norm lowering of runs before Dec 20 2026
         d["workload"].setdefault("build", {})["gdn_qk_l2norm"] = e["gdn_qk_l2norm"]
+    for name in ("recurrent_replay_window", "recurrent_replay_products"):       # ReplaySSM decode, off unless stated
+        if e.get(name):
+            d["workload"].setdefault("build", {})[name] = e[name]
     if e.get("fp32_matmul_lowering"):    # legacy_resplit: the fp32-matmul lowering of runs before Dec 20 2026
         d["workload"].setdefault("build", {})["fp32_matmul_lowering"] = e["fp32_matmul_lowering"]
     if e.get("sampling"):      # the decode step's token sampler (workloads/sampling.py), over the base's choice

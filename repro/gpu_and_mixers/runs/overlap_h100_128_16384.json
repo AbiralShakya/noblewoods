@@ -1,0 +1,25 @@
+[
+ {
+  "head_dim": 128,
+  "length": 16384,
+  "batch": 1,
+  "s": 0.0020330031940046624,
+  "causal_tflops": 540.8312348049751,
+  "bound": [
+   "compute:cuda_cores:exp"
+  ],
+  "terms": {
+   "compute:tensor_core": 0.001296221342669187,
+   "compute:cuda_cores": 0.0018710701207562987,
+   "memory:hbm": 8.606872917902432e-05,
+   "memory:rf": 0.00016193179917017934,
+   "memory:l2": 6.839119898089172e-05,
+   "link:hbm_phy": 8.012998686567164e-05,
+   "link:l2_crossbar": 2.5644412854904656e-05,
+   "memory_completion": 0.0001619330732483637
+  },
+  "names": [
+   "L0.attention"
+  ]
+ }
+]

@@ -1,0 +1,96 @@
+{
+ "gdn": {
+  "mixer_us": 794.0656964010279,
+  "state_kernels_us": 426.3721887475307,
+  "kernels": [
+   [
+    "in_proj_qkv",
+    154.66,
+    "compute:mxu"
+   ],
+   [
+    "in_proj_z",
+    51.83,
+    "compute:mxu"
+   ],
+   [
+    "in_proj_ab",
+    6.85,
+    "compute:mxu"
+   ],
+   [
+    "conv1d",
+    84.64,
+    "compute:vpu:mul"
+   ],
+   [
+    "qk_gates",
+    0.29,
+    "compute:vpu:exp2"
+   ],
+   [
+    "state_fused",
+    426.09,
+    "compute:vpu"
+   ],
+   [
+    "gated_norm",
+    17.88,
+    "compute:vpu:mul"
+   ],
+   [
+    "out_proj",
+    51.83,
+    "compute:mxu"
+   ]
+  ],
+  "error": null
+ },
+ "gdn_replay": {
+  "mixer_us": 1492.264420401028,
+  "state_kernels_us": 1124.5709127475309,
+  "kernels": [
+   [
+    "in_proj_qkv",
+    154.66,
+    "compute:mxu"
+   ],
+   [
+    "in_proj_z",
+    51.83,
+    "compute:mxu"
+   ],
+   [
+    "in_proj_ab",
+    6.85,
+    "compute:mxu"
+   ],
+   [
+    "conv1d",
+    84.64,
+    "compute:vpu:mul"
+   ],
+   [
+    "qk_gates",
+    0.29,
+    "compute:vpu:exp2"
+   ],
+   [
+    "state_replayed",
+    1124.29,
+    "compute:vpu"
+   ],
+   [
+    "gated_norm",
+    17.88,
+    "compute:vpu:mul"
+   ],
+   [
+    "out_proj",
+    51.83,
+    "compute:mxu"
+   ]
+  ],
+  "error": null
+ }
+}

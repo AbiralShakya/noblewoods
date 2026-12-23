@@ -1,0 +1,20 @@
+{
+ "vector2/gdn/16": {
+  "mixer_us": 0.0,
+  "by_boundary_us": {},
+  "error": "logic needs 851.6 mm\u00b2 for compute, SRAM, controllers and routing, only 840.0 mm\u00b2 available (logic 588.9, on-die tiers 220.5, PHY landing 0.0, controllers 42.1, additional PHY 0.0, decap 0.0 mm\u00b2)",
+  "feasible": false
+ },
+ "vector2/mamba2/16": {
+  "mixer_us": 0.0,
+  "by_boundary_us": {},
+  "error": "logic needs 851.6 mm\u00b2 for compute, SRAM, controllers and routing, only 840.0 mm\u00b2 available (logic 588.9, on-die tiers 220.5, PHY landing 0.0, controllers 42.1, additional PHY 0.0, decap 0.0 mm\u00b2)",
+  "feasible": false
+ },
+ "vector2/gdn/1": {
+  "mixer_us": 0.0,
+  "by_boundary_us": {},
+  "error": "logic needs 851.6 mm\u00b2 for compute, SRAM, controllers and routing, only 840.0 mm\u00b2 available (logic 588.9, on-die tiers 220.5, PHY landing 0.0, controllers 42.1, additional PHY 0.0, decap 0.0 mm\u00b2)",
+  "feasible": false
+ }
+}

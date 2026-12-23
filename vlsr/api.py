@@ -257,7 +257,7 @@ def _check_declaration(config: Mapping[str, Any], root: Path) -> None:
 def run(model: Union[str, os.PathLike], chip: Union[str, os.PathLike, Mapping[str, Any]], *, batch: int = 1,
         context: int = 4096, phase: str = "decode", process: Union[str, os.PathLike, None] = None,
         offline: Optional[bool] = None, detail: bool = False,
-        precision: Optional[Mapping[str, str]] = None) -> Card:
+        precision: Optional[Mapping[str, str]] = None, build: Optional[Mapping[str, Any]] = None) -> Card:
     """Evaluate ``model`` on ``chip`` at one (batch, context) point with the full simulator and return its card.
 
     ``batch`` is the number of sequences and ``context`` their length in tokens. ``phase`` is ``"decode"`` (one token
@@ -270,7 +270,8 @@ def run(model: Union[str, os.PathLike], chip: Union[str, os.PathLike, Mapping[st
     (the default for a local or bundled model).
 
     ``precision`` is merged into the workload's formats (``{"activations": "nvfp4"}``; not for chip specs). ``detail``
-    adds the per-operation tables to ``card.result``.
+    adds the per-operation tables to ``card.result``. ``build`` states workload build options, for example
+    ``{"sampling_implementation": "gumbel_max"}``, the sampler of a GPU serving stack (docs/GPU_SAMPLER.md; not for chip specs).
 
     Raises ``ValueError`` for an argument that is wrong in itself and ``FileNotFoundError`` for a missing file or Hub
     model. A design that cannot run the point is returned as a card with ``feasible`` False."""
@@ -290,12 +291,14 @@ def run(model: Union[str, os.PathLike], chip: Union[str, os.PathLike, Mapping[st
             if precision:
                 raise ValueError("precision: chip specs carry their own formats; give a design or hardware YAML, or a "
                                  "preset")
+            if build:
+                raise ValueError("build: a chip spec states its own choices (choices: {sampling: gumbel_max})")
             return _run_chip_spec(model_ref, chip, data, batch, context, phase, process)
         return _run_design(model_ref, chip, data, base_dir or Path.cwd(), batch, context, phase, process, detail,
-                           precision)
+                           precision, build)
 
 
-def _run_design(model, chip, data, root, batch, context, phase, process, detail, precision) -> Card:
+def _run_design(model, chip, data, root, batch, context, phase, process, detail, precision, build=None) -> Card:
     config = copy.deepcopy(data if "hardware" in data else {"hardware": data})
     hardware = config["hardware"]
     if isinstance(hardware, str):                   # a design may name its hardware
@@ -312,6 +315,8 @@ def _run_design(model, chip, data, root, batch, context, phase, process, detail,
     workload = {**workload, "model": model, "phase": phase, "batch": batch, "context": context}
     if precision:
         workload["precision"] = {**(workload.get("precision") or {}), **precision}
+    if build:
+        workload["build"] = {**(workload.get("build") or {}), **build}
     config["workload"] = workload
     from vlsr.design import evaluate_config
     from vlsr.mappers.base import EvaluationError

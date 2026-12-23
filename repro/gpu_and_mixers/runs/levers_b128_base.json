@@ -1,0 +1,20 @@
+{
+ "base/gdn/128": {
+  "mixer_us": 561.4520324010281,
+  "by_boundary_us": {
+   "arrays": 197.59037899012296,
+   "vector": 363.8616534109051
+  },
+  "error": null,
+  "feasible": true
+ },
+ "base/mamba2/128": {
+  "mixer_us": 596.89933082181,
+  "by_boundary_us": {
+   "arrays": 187.21147749506147,
+   "vector": 409.6878533267486
+  },
+  "error": null,
+  "feasible": true
+ }
+}

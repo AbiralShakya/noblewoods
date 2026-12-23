@@ -1,0 +1,76 @@
+{
+ "attn_b200": [
+  {
+   "head_dim": 128,
+   "length": 1024,
+   "batch": 32,
+   "s": 0.0002495332343999189,
+   "causal_tflops": 550.7841622881023,
+   "bound": [
+    "memory:smem"
+   ],
+   "terms": {
+    "compute:sm_tensor": 9.269970929497902e-05,
+    "compute:sm_fp32": 9.553692288786348e-05,
+    "compute:sm_sfu": 6.126293529339991e-05,
+    "memory:hbm": 7.48909721427874e-05,
+    "memory:smem": 0.0001832519377541667,
+    "link:hbm_phy": 6.972349506493506e-05,
+    "link:l2_crossbar": 3.092506998470713e-05,
+    "link:hbm_column_ca": 6.972349506493506e-05,
+    "memory_completion": 3.366692367647245e-08
+   },
+   "names": [
+    "L0.attention"
+   ]
+  },
+  {
+   "head_dim": 128,
+   "length": 4096,
+   "batch": 8,
+   "s": 0.0009961118776954851,
+   "causal_tflops": 551.9016751008587,
+   "bound": [
+    "memory:smem"
+   ],
+   "terms": {
+    "compute:sm_tensor": 0.0003696952692121187,
+    "compute:sm_fp32": 0.00038186807128934313,
+    "compute:sm_sfu": 0.00024451487027034687,
+    "memory:hbm": 7.48909721427874e-05,
+    "memory:smem": 0.0007330077510166668,
+    "link:hbm_phy": 6.972349506493506e-05,
+    "link:l2_crossbar": 3.092506998470713e-05,
+    "link:hbm_column_ca": 6.972349506493506e-05,
+    "memory_completion": 3.366692367641824e-08
+   },
+   "names": [
+    "L0.attention"
+   ]
+  },
+  {
+   "head_dim": 128,
+   "length": 32768,
+   "batch": 1,
+   "s": 0.008943549154259248,
+   "causal_tflops": 491.75628547974026,
+   "bound": [
+    "memory:smem"
+   ],
+   "terms": {
+    "compute:sm_tensor": 0.003318628751667363,
+    "compute:sm_fp32": 0.003429727255975485,
+    "compute:sm_sfu": 0.002195159413456818,
+    "memory:hbm": 7.48909721427874e-05,
+    "memory:smem": 0.006584875476819272,
+    "link:hbm_phy": 6.972349506493506e-05,
+    "link:l2_crossbar": 3.092506998470713e-05,
+    "link:hbm_column_ca": 6.972349506493506e-05,
+    "memory_completion": 3.37331595816337e-08
+   },
+   "names": [
+    "L0.attention"
+   ]
+  }
+ ]
+}

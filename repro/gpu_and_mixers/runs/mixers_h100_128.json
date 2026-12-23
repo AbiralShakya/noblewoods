@@ -1,0 +1,93 @@
+{
+ "mamba2_open": {
+  "mixer_us": 189.89707339679273,
+  "core_us": 172.13822355617052,
+  "bound_us": {
+   "memory:hbm": 189.89707339679273
+  },
+  "core": [
+   [
+    "L0.update",
+    172.13822355617052,
+    "memory:hbm"
+   ]
+  ],
+  "error": null
+ },
+ "mamba2_replay": {
+  "mixer_us": 115.51536676170404,
+  "core_us": 97.75651692108184,
+  "bound_us": {
+   "memory:hbm": 115.51536676170404
+  },
+  "core": [
+   [
+    "L0.open_core",
+    97.75651692108184,
+    "memory:hbm"
+   ]
+  ],
+  "error": null
+ },
+ "mamba3_r1": {
+  "mixer_us": 197.2046967087694,
+  "core_us": 179.19369238813053,
+  "bound_us": {
+   "memory:hbm": 197.2046967087694
+  },
+  "core": [
+   [
+    "L0.open_core",
+    179.19369238813053,
+    "memory:hbm"
+   ]
+  ],
+  "error": null
+ },
+ "mamba3_r4": {
+  "mixer_us": 198.11599367965226,
+  "core_us": 179.0963714389467,
+  "bound_us": {
+   "memory:hbm": 198.1159936796523
+  },
+  "core": [
+   [
+    "L0.open_core",
+    179.0963714389467,
+    "memory:hbm"
+   ]
+  ],
+  "error": null
+ },
+ "mamba3_r16": {
+  "mixer_us": 205.67943011928617,
+  "core_us": 182.62533619831382,
+  "bound_us": {
+   "memory:hbm": 205.67943011928617
+  },
+  "core": [
+   [
+    "L0.open_core",
+    182.62533619831382,
+    "memory:hbm"
+   ]
+  ],
+  "error": null
+ },
+ "rwkv7": {
+  "mixer_us": 60.22960392100024,
+  "core_us": 43.035129787634055,
+  "bound_us": {
+   "memory:hbm": 58.95683914785877,
+   "memory:l2": 1.2727647731414733
+  },
+  "core": [
+   [
+    "L0.update",
+    43.035129787634055,
+    "memory:hbm"
+   ]
+  ],
+  "error": null
+ }
+}

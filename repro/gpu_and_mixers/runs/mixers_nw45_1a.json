@@ -1,0 +1,26 @@
+{
+ "long_conv": {
+  "mixer_us": 230.12821181860133,
+  "core_us": 206.92873211471067,
+  "bound_us": {
+   "compute:mxu": 13.272938747530732,
+   "compute:vpu": 206.92873211471067,
+   "memory:local": 9.926540956359927
+  },
+  "core": [
+   [
+    "L0.taps",
+    206.92873211471067,
+    "compute:vpu"
+   ]
+  ],
+  "error": null
+ },
+ "block_sparse": {
+  "mixer_us": 0.0,
+  "core_us": 0.0,
+  "bound_us": {},
+  "core": [],
+  "error": "op 'L0.softmax': convert requires explicit source and result formats in vector_conversions"
+ }
+}

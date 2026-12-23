@@ -1,0 +1,38 @@
+{
+ "qwen3_5_2b:16": {
+  "tokens_per_s": 2991.527957338253,
+  "energy_j_per_token": 0.029793868342494596,
+  "feasible": true,
+  "error": null
+ },
+ "qwen3_5_2b:128": {
+  "tokens_per_s": 2827.7255675681854,
+  "energy_j_per_token": 0.02698768291030198,
+  "feasible": true,
+  "error": null
+ },
+ "gdn:128": {
+  "tokens_per_s": 3675.092510078968,
+  "energy_j_per_token": 0.021727546565339,
+  "feasible": true,
+  "error": null
+ },
+ "mamba2:128": {
+  "tokens_per_s": 3568.9594264364687,
+  "energy_j_per_token": 0.02018333341594403,
+  "feasible": true,
+  "error": null
+ },
+ "gqa:16": {
+  "tokens_per_s": 2669.8129264447143,
+  "energy_j_per_token": 0.043270066777679236,
+  "feasible": true,
+  "error": null
+ },
+ "llama3_2_1b:16": {
+  "tokens_per_s": 3363.0279180845823,
+  "energy_j_per_token": 0.033744013464836915,
+  "feasible": true,
+  "error": null
+ }
+}

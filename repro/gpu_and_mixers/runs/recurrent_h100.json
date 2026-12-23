@@ -1,0 +1,44 @@
+{
+ "h100": {
+  "ssm_step": {
+   "us": 1.2,
+   "MB": 2.1,
+   "bound": "memory:hbm"
+  },
+  "ssm_chunk_gram": {
+   "us": 129.1,
+   "MB": 402.7,
+   "bound": "memory:hbm"
+  },
+  "ssm_chunk_decay": {
+   "us": 86.1,
+   "MB": 268.4,
+   "bound": "memory:hbm"
+  },
+  "ssm_chunk_mix": {
+   "us": 129.1,
+   "MB": 402.7,
+   "bound": "memory:hbm"
+  },
+  "ssm_chunk_state": {
+   "us": 172.1,
+   "MB": 536.9,
+   "bound": "memory:hbm"
+  },
+  "ssm_chunk_scan": {
+   "us": 173.5,
+   "MB": 541.1,
+   "bound": "memory:hbm"
+  },
+  "ssm_chunk_readout": {
+   "us": 172.1,
+   "MB": 536.9,
+   "bound": "memory:hbm"
+  },
+  "ssm_chunk_add": {
+   "us": 129.1,
+   "MB": 402.7,
+   "bound": "memory:hbm"
+  }
+ }
+}

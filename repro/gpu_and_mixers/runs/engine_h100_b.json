@@ -1,0 +1,175 @@
+{
+ "gdn": {
+  "mixer_us": 106.94924964092309,
+  "state_kernels_us": 86.20169823389553,
+  "kernels": [
+   [
+    "in_proj_qkv",
+    8.67,
+    "memory:hbm"
+   ],
+   [
+    "in_proj_z",
+    3.29,
+    "memory:hbm"
+   ],
+   [
+    "in_proj_ab",
+    0.88,
+    "memory_completion"
+   ],
+   [
+    "conv1d",
+    4.05,
+    "memory:hbm"
+   ],
+   [
+    "qk_gates",
+    0.13,
+    "memory_completion"
+   ],
+   [
+    "state_fused",
+    86.07,
+    "memory:hbm"
+   ],
+   [
+    "gated_norm",
+    0.57,
+    "memory_completion"
+   ],
+   [
+    "out_proj",
+    3.29,
+    "memory:hbm"
+   ]
+  ],
+  "error": null
+ },
+ "gdn_replay": {
+  "mixer_us": 69.4734467007368,
+  "state_kernels_us": 48.725895293709236,
+  "kernels": [
+   [
+    "in_proj_qkv",
+    8.67,
+    "memory:hbm"
+   ],
+   [
+    "in_proj_z",
+    3.29,
+    "memory:hbm"
+   ],
+   [
+    "in_proj_ab",
+    0.88,
+    "memory_completion"
+   ],
+   [
+    "conv1d",
+    4.05,
+    "memory:hbm"
+   ],
+   [
+    "qk_gates",
+    0.13,
+    "memory_completion"
+   ],
+   [
+    "state_replayed",
+    48.59,
+    "memory:hbm"
+   ],
+   [
+    "gated_norm",
+    0.57,
+    "memory_completion"
+   ],
+   [
+    "out_proj",
+    3.29,
+    "memory:hbm"
+   ]
+  ],
+  "error": null
+ },
+ "gdn_replay_matrix": {
+  "mixer_us": 74.39119041766169,
+  "state_kernels_us": 53.643639010634125,
+  "kernels": [
+   [
+    "in_proj_qkv",
+    8.67,
+    "memory:hbm"
+   ],
+   [
+    "in_proj_z",
+    3.29,
+    "memory:hbm"
+   ],
+   [
+    "in_proj_ab",
+    0.88,
+    "memory_completion"
+   ],
+   [
+    "conv1d",
+    4.05,
+    "memory:hbm"
+   ],
+   [
+    "qk_gates",
+    0.13,
+    "memory_completion"
+   ],
+   [
+    "gdn_recurrent",
+    53.51,
+    "memory:hbm"
+   ],
+   [
+    "gated_norm",
+    0.57,
+    "memory_completion"
+   ],
+   [
+    "out_proj",
+    3.29,
+    "memory:hbm"
+   ]
+  ],
+  "error": null
+ },
+ "mamba2_replay_matrix": {
+  "mixer_us": 119.04672017207906,
+  "state_kernels_us": 0.0,
+  "kernels": [
+   [
+    "ssm_in_proj",
+    11.78,
+    "memory:hbm"
+   ],
+   [
+    "ssm_conv1d",
+    2.88,
+    "memory:hbm"
+   ],
+   [
+    "ssm",
+    97.64,
+    "memory:hbm"
+   ],
+   [
+    "ssm_gated_norm",
+    0.77,
+    "compute:cuda_cores:exp"
+   ],
+   [
+    "ssm_out_proj",
+    5.98,
+    "memory:hbm"
+   ]
+  ],
+  "error": null
+ }
+}
