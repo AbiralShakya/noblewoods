@@ -30,6 +30,7 @@ toc:
     - name: "Boundaries"
     - name: "One operation at a time"
     - name: "How loose is the bound?"
+  - name: The classic plot
   - name: The energy roofline
   - name: Batching
   - subsections:
@@ -155,6 +156,40 @@ Our step has $1{,}433$ operations. Taking the maximum for each one and grouping 
 {% details Suppose the vector units were infinitely fast. What is the best possible speedup of this step? %}
 
 Operations that wait on the vector units take $0.881$ of the $3.016$ ms. Removing this time entirely leaves $2.135$ ms, a speedup of $1.41\times$. The true speedup is smaller, because each of those operations would then wait on its second-slowest boundary.
+
+{% enddetails %}
+
+## The classic plot
+
+The roofline is usually drawn with FLOP/s against FLOP per byte. Where is that plot here?
+
+Suppose a computation performs $F$ operations and moves $V$ bytes through the memory. Its **operational intensity** is
+
+$$I = \frac{F}{V}\ \ \text{FLOP per byte.}$$
+
+If the chip performs at most $\pi$ operations per second and its memory delivers at most $\beta$ bytes per second, the computation takes at least $\max(F/\pi,\ V/\beta)$ seconds. Dividing $F$ by this time gives the highest rate that it can reach,
+
+$$P = \min(\pi,\ \beta I).$$
+
+This is the same bound as before with $k = 2$ boundaries. The two are equal when $I = \pi/\beta$, which is called the **balance** of the chip. In bf16 our chip has $10.4$ TFLOP/s and $4.096$ TB/s, so its balance is $2.5$ FLOP per byte. An A100 has $312$ TFLOP/s and $2.04$ TB/s, which gives $153$.
+
+The chip decides $\pi$ and $\beta$, and we derive $\beta$ for one boundary later in this part. The model decides $I$. Now, how does it depend on the architecture?
+
+A matrix of $W$ bytes in bf16 holds $W/2$ numbers, and each takes part in one multiplication and one addition. Therefore a weight contributes $1$ FLOP per byte for a single user. A batch of $B$ users shares the weights, but every user has their own keys and values, or their own state. If each user performs $F$ operations and moves $C$ bytes that belong to them alone, then
+
+$$I(B) = \frac{B F}{W + B C} \;\longrightarrow\; \frac{F}{C} \quad \text{as } B \to \infty.$$
+
+Notice that batching removes $W$ but not $C$. For attention over $S$ tokens, both $F$ and $C$ grow with $S$. With four query heads for each key and value head, every byte that is read is used by $4$ operations, so the intensity approaches $4$ for a long context and no batch size can raise it further. Latent attention stores fewer bytes and performs more operations on them, and approaches $30$. A recurrent mixer has a state of fixed size, so its $C$ does not depend on $S$ at all.
+
+{% include viz/classic.html %}
+
+For $16$ users and $4{,}096$ tokens, the four mixers lie between $6$ and $26$ FLOP per byte. On our chip all of them are to the right of the balance point, and the plot says that they are limited by the arrays. On the A100 all of them are to the left, and it says that they are limited by memory. The same model can be on either side, so "attention is memory-bound" is a statement about a model and a chip together.
+
+What does the plot leave out? Gated DeltaNet performs $1.34$ million elementwise operations per token, against $0.08$ million for grouped attention with $1{,}024$ tokens. These run on the vector units and appear on neither axis. In the table above they take $2.06\ \mu$s of vector time beside $2.78\ \mu$s on the arrays, which is too much to ignore. This is the reason that we keep one bound for every boundary.
+
+{% details A looped model runs the same block twice. How does its intensity change? %}
+
+If the weights do not fit on the chip, the second pass must read them again. The operations and the bytes both double, so $I$ is unchanged and the step takes twice as long. What the loop saves is storage, not traffic. If the block did fit in SRAM, the second pass would read nothing from HBM and $I$ would double.
 
 {% enddetails %}
 
