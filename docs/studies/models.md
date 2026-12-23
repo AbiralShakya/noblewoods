@@ -11,16 +11,16 @@ measurement was read. Where I had already seen part of a published answer, that 
 Each item is a place where the README and the docs were not enough to get on. They are defects in the docs or in the interface.
 
 1. **The ideas API is not in the README, the user guide or the docs index.** `vlsr.ideas` (`Idea`, `compare`) is the way to change one thing, and nothing
-   in the README points to it. I found it only because I was told where to look.
+   in the README points to it. I found it only because I was told where to look. *Fixed on this branch: a row in the README's documentation table.*
 2. **`vlsr run --phase train` without `--optimizer`** stops with `training needs scenario.optimizer in (...)`. That names an internal field rather than
-   the flag. `vlsr rack` defaults to AdamW, so the two commands differ.
+   the flag. `vlsr rack` defaults to AdamW, so the two commands differ. *Fixed on this branch: AdamW by default.*
 3. **The same training step has three memory answers.** Llama 3.1 8B, one H100, 8,192 tokens. `vlsr run` (2 sequences): "needs 234.6 GB", and in the
    same message "6.643e+11 B resident per rank". `vlsr rack --strategy dp` (1 sequence a chip, 8 chips): 404.4 GB a chip. The same with `--formats chip`:
    141.4 GB. With `--recompute layers --zero`: 107.1 GB. No page says why the counts differ.
 4. **`vlsr rack --phase train --formats released`** stops with "released and native are for inference". `--recompute` and `--zero` act only with
    `--formats chip`, and the help text says "the same" without saying so.
 5. **Refusals say "Ask: recompute: layers" and "Ask: train_format: precision-aware-bf16".** `vlsr run` has no flag by those names, and the docs do not
-   say where to write them. They are fields of `vlsr.split_step.StepEdit`, which I found in `docs/results/training_memory.md` and then in the source.
+   say where to write them. They are fields of `vlsr.split_step.StepEdit`, which I found in `docs/results/training_memory.md` and then in the source. *Fixed on this branch: the refusal says where its fields go.*
 6. **No FSDP (ZeRO-3).** `--zero` is stage 1: only master weights and moments are sharded. The most common way to train a dense model under 100B
    parameters cannot be described.
 7. **`split(step, context=4, how=ring)` on a training step at the default precision** fails with
@@ -28,17 +28,23 @@ Each item is a place where the README and the docs were not enough to get on. Th
 8. **`compare()` refuses an idea whose "before" side does not fit the chip**, even when fitting is what the idea is for (recomputation, sharding).
    The way around it, `vlsr.roofline._enlarged_memory`, is private.
 9. **`compare()` does not report memory held.** Peak memory is the first number a trainer looks at. `vlsr.training_step.held()` computes it, and I found
-   it by reading the source.
-10. **Muon on `vlsr run` needs `--muon-ns-iterations`.** `vlsr.roofline.roofline_report` defaults to 5. The two entry points differ.
-11. **`vlsr run --hw examples/systems/nvidia_b300_sxm6_pytorch_train.yaml` prints the chip as `nvidia_b200`.** The B300 file extends a B200 record.
+   it by reading the source. *Fixed on this branch: `Side.held()`.*
+10. **Muon on `vlsr run` needs `--muon-ns-iterations`.** `vlsr.roofline.roofline_report` defaults to 5. The two entry points differ. *Fixed on this branch: 5.*
+11. **`vlsr run --hw examples/systems/nvidia_b300_sxm6_pytorch_train.yaml --model qwen3_8b --phase train --batch 1 --seq 4096` prints the chip as `nvidia_b200`.** The B300 file extends a B200 record.
     The name in the output is the base preset's.
 12. **A 48B model does not run on one H100 at all** (`vlsr run` refuses at 98 GB), and nothing on the command line gives "the same chip with enough
     memory", the comparison a cost question needs. `vlsr rack` does it for some strategies.
+13. **An idea that edits a chip file whose `extends` is a file beside it** failed with "unknown hardware reference
+    'nvidia_b300_sxm6_vllm_graph_energy.yaml'": `compare()` handed the edited mapping on without its folder. *Fixed on this branch.*
+14. **`compare()` cannot price an optimizer step alone**: `roofline_report` has no phase `optimizer`, though `vlsr run --phase optimizer` has. The whole
+    step's passes (`report["hooks"]["training"]["passes"]`) are the way round, and no page says so.
+15. **The B300 training file is one GPU** (`system.chips: 1`), so any split on it needs a chip edit back to the board's eight.
 
 ## Question 1. What does a GPU hold when FSDP trains an 8B model?
 
 **Why it matters.** Peak memory sets the largest micro-batch and context a run can use. Choosing between FSDP, ZeRO-1 with tensor parallelism,
-selective or full recomputation starts with this number. VLSR's largest known fault is memory predicted 7 to 73% too low.
+selective or full recomputation starts with this number. Memory is VLSR's largest known fault (`docs/results/ideas_parallel.md`: 7 to 73% too low for
+context-parallel attention); this question is training memory on whole steps, not that data.
 
 **Measured, not yet read.** TorchTitan (arXiv:2410.06511 v3, Tables 1 and 2; the same rows in `docs/benchmarks/llama3_h100_202412_torchtitan.md` of
 the TorchTitan repository). Llama 3.1 8B, FSDP over 8 GPUs (Table 1) and over 128 GPUs (Table 2), H100 with 96 GB of HBM2e at 500 W, local batch 2,
@@ -100,10 +106,9 @@ peak(step)                                                                      
 - **Two allocations the step cannot hold.** A tensor's life ends at its last read. A saved output that no backward operation reads (`w2`'s, which the
   policy saves because it saves every second product), and a buffer a framework frees on its own schedule (FSDP2 reshards the root only after the whole
   backward pass) have no read to end at. Both are added by hand above.
-- **What the edited step gives that my page did not:** nothing in the total (67 + 5 against my 68). It did catch my one slip, in the other direction:
-  my page had the forward pass's loss peak (19.6 GiB); the start of the backward pass is higher (23.5).
+- **What the edited step gives that my page did not:** the total is close to my page's (72.1 against 68), and the step found where my page was wrong: the
+  loss peaks at the start of the backward pass (23.5 GiB), not at the end of the forward pass (19.6).
 - TorchTitan logs `max_memory_reserved`, which is the allocator's peak, not the tensors'. The edited step predicts allocated bytes.
-
 - **Time, not blind** (I had read 6,258 tokens/s). The edited step on `nvidia_h100_sxm` with 8 GPUs (`compare(Idea(..., step=...), "llama3_1_8b", "nvidia_h100_sxm",
   phase="train", batch=2, context=8192)`, enough memory): 2.87 s, **5,701 tokens/s a GPU**, of which 0.28 s is the layers run again and 0.12 s the
   all-gathers and reduce-scatters, priced as if nothing overlapped them. The preset is a 700 W H100 SXM5 with HBM3; TorchTitan's ran at 500 W with HBM2e.
@@ -115,7 +120,7 @@ peak(step)                                                                      
 |---|---:|---:|---:|
 | measured, `max_memory_reserved` | 81.9 | 67.0 | 14.9 |
 | by hand, committed first | 72 (64 to 80) | 58 | 14.0 |
-| VLSR as shipped | refused: 107 to 404 | | |
+| VLSR as shipped | refused: 107 to 404 GB | | |
 | VLSR, the edited step | 67.1 (**-18%**) | 53.1 (**-21%**) | 14.0 (-6%) |
 | VLSR, the edited step and the two terms by hand | 72.1 (**-12%**) | 58.1 (**-13%**) | 14.0 (-6%) |
 
@@ -126,7 +131,7 @@ peak(step)                                                                      
   allocated peak. FSDP2 allocates its gathered parameters and its reduce-scatter buffers on streams of their own, whose blocks the default stream does not
   reuse. The table does not separate reserved from allocated, and I did not fit the gap: an allocated peak, which TorchTitan also logs (`max_active_gib`), would
   settle it.
-- **Ranked by size, what stopped VLSR from giving this answer itself:** no FSDP (shipped counts are 1.5 to 5.6 times the measurement); no selective policy
+- **Ranked by size, what stopped VLSR from giving this answer itself:** no FSDP (the shipped counts are 1.2 to 4.6 times the measurement); no selective policy
   (full recomputation gives 44 GiB, none 100); the loss as the program writes it (the fused loss is 7.8 GiB lighter than `cross_entropy(logits.float())`);
   lifetimes that end at the last read (5.0 GiB); the allocator (about 10 GiB, not modelled).
 - **Time, not blind.** 5,701 tokens/s a GPU against 6,258 measured, -9%, on a 700 W preset of a different memory against a 500 W card.
@@ -272,12 +277,59 @@ Megatron-Bridge summary, 26.02: 30,411 tokens/s a GPU at 700 TFLOP/s, so Megatro
 - **The conclusion holds, the number does not.** Muon costs 3.9% of throughput, which NVIDIA calls near parity. VLSR and my hand count both say about 1%:
   the extra time is **5.7 times too small**. VLSR's whole step is also 39% too short (5.16 against 8.46 s), so on its own step VLSR's 1.1% is 3.4 times too small.
 - **The published split says where to look.** 35 TFLOP/s of Muon over an 8.79 s step is 3.1e14 FLOPs a GPU a step: 4.3 times VLSR's 5.7e14 / 8 = 7.1e13, and 2.4 times
-  a count with each expert's gate and up orthogonalized as one 1,536 x 2,048 matrix. Megatron Core's own defaults
-  (`megatron/core/optimizer/optimizer_config.py`: `muon_split_qkv = True`, `muon_num_ns_steps = 5`, `muon_fp32_matmul_prec = "medium"`, `muon_ns_batch_size = 1`)
-  split the attention projections and have no option to split the expert's `fc1`, so the fused shape is the likely one. That is 1.8 times the FLOPs of the
+  a count with each expert's gate and up orthogonalized as one 1,536 x 2,048 matrix. Megatron Core's own defaults (NVIDIA/Megatron-LM main, read on 23 December 2026, not the 26.02 release:
+  `megatron/core/optimizer/optimizer_config.py`, `muon_split_qkv = True`, `muon_num_ns_steps = 5`, `muon_fp32_matmul_prec = "medium"`, `muon_ns_batch_size = 1`)
+  split the attention projections, and none of its Muon options splits an expert's `fc1` (gate and up), so the fused shape is the likely one. That is 1.9 times the FLOPs of the
   experts' Newton-Schulz in VLSR's step. The rest of the factor I cannot place from the published numbers.
 - **What VLSR left out that a user can change, and what not.** The shapes are the builder's (gate and up apart): no option, and an idea would have to
   rewrite the optimizer's operations. VLSR also runs a layer's 256 expert matrices as one batched product; Megatron's default orthogonalizes one matrix at
   a time (`muon_ns_batch_size = 1`), about 1,500 matrices a GPU a step. This chip file excludes the gaps between kernels. Neither is a field a user sets.
 - **What a page of hand calculation did not give, and VLSR did:** the achieved rate of those small products and AdamW's own update. Neither mattered here:
   the miss is in what the program does, not in how fast the chip does it.
+
+## What VLSR gave that a page of hand calculation did not
+
+| question | the page | VLSR | what VLSR added |
+|---|---|---|---|
+| 1, FSDP memory | 68 GiB allocated, with one slip | 72.1 with two terms by hand | the peak where it is (the start of the backward pass, not the end of the forward), and a count I could test byte for byte. Only after I wrote four edits. Nothing as shipped. |
+| 2, hybrid decode | 2.6 at 1M, +19% | 2.18, -1% | the fixed start of each kernel, and with it the crossover: below about 100k tokens the hybrid is slower at batch 1 |
+| 2, hybrid prefill | 3.65 at 1M, +26% | 3.77, +30% | nothing: both count arithmetic, and the measured hybrid spends 6 to 12 times longer on its linear-time work |
+| 3, Muon | 0.4 to 1.0% | 1.1% | the achieved rate on 768 x 2,048 products, and AdamW's own update; both miss a measured 3.9% |
+
+## Ideal assumptions met, their size here, and whether a user can change them
+
+| assumption | where | size on the question | a user can change it |
+|---|---|---|---|
+| a tensor lives until its last read; no allocator | 1 | 5.0 GiB of buffers that live longer; about 10 GiB of allocator reserve (not separated) | no: the step has no "free here" |
+| the step is the builder's program: gate and up packed, queries rotated in place, a fused loss | 1, 3 | 4 GiB (rope), 7.8 GiB (loss), 1.9 times the experts' Newton-Schulz FLOPs | by an edit of the step, as here; no option |
+| a fused kernel's parts in turn: loads, then products, then exponentials | 2 | MLA's 1M decode step 20.66 against 13.99 ms; prefill attention, products and exponentials added, up to 2 times | decode: `fusion.overlap.attention: tiled`; prefill: no option found |
+| collectives beside nothing | 1, 3 | 0.12 of 2.87 s (FSDP); 0.059 of 5.2 s (the weights' all-gather) | `options.comm_overlap` |
+| no experts' all-to-all, routing or permutation in a training step on one GPU | 3 | part of a step 39% too short | no |
+| many small matrices as one product (256 experts' Newton-Schulz at once) | 3 | unknown, likely most of the 5.7 times | no |
+| enough memory, since the model does not fit one GPU | 2, 3 | none in time; the measured runs used several GPUs | `vlsr.roofline._enlarged_memory`, private |
+| the GPU of the measurement | 2 | unknown hardware: only ratios compared | the chip file |
+| BF16 products for an MXFP8 run | 3 | the step's matrix time up to 2 times too long, yet the step is 39% too short | no MXFP8 training step |
+
+## The gaps, ranked by how many of these questions they block
+
+1. **What a training program keeps and frees** (questions 1 and 3, and every training memory question). Sharding beyond the optimizer, a policy of what to
+   save, buffers a framework holds, and the allocator. FSDP and the selective policy are now edits (`vlsr/ideas/library/study_models_fsdp.py`); held-until
+   and the allocator are not expressible.
+2. **The step is one program, not the user's** (1, 2, 3). Packed tensors, in-place updates, fused losses, which matrices an optimizer treats as one, which
+   are run together. Each answer here needed an edit or a hand term for it.
+3. **Prefill of linear-attention hybrids** (2). The hybrid's linear-time work is 6 to 12 times cheaper in VLSR than in the measurement. This study cannot
+   say which kernel holds it; `docs/results/recurrent_prefill_depth.md` already finds the recurrence kernels 42 to 56% too fast on an A100, which is not
+   enough to explain it.
+4. **Expert-parallel training on one GPU's share** (3): the all-to-all and its permutations are missing, and the step is 39% short.
+5. **Small things a user trips on** (all): `compare()` with a model that does not fit, an optimizer step alone, context splits of a training step at the
+   default precision (item 7).
+
+## Verdict
+
+Would I use VLSR next week? **Yes, for two things.** First, decode at long context: comparing mixers by what each reads, on a chip I can edit, with each
+kernel's fixed start counted. That came within 5% of a published ratio I would otherwise have guessed at within 20%. Second, memory books: once a step is
+edited to be my program, `held()` and the step's own lifetimes let me check a peak byte by byte, and see which term moves when I change the policy.
+
+**What would make me close it:** prefill of a hybrid, where it is 30 to 60% too optimistic about exactly the model I would be choosing; training memory,
+where the shipped commands disagree with each other by a factor of four and refuse a run that fits on 8 GPUs; and MoE training time, 39% short. Each is
+the kind of number I would put in a paper, and in each the shipped answer is not one I could defend.
