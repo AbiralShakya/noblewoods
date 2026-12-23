@@ -155,7 +155,7 @@ So we sped up both arrays and the lanes together, at the same energy an operatio
 | Backward 0.6B | 1.00; 0.99 | 1.25; 0.90 | 1.64; 0.81 | 1.93; 0.77 | 1.87; 0.78 (power limit) |
 
 Down to 3.6 ns the step follows the clock. Below it 8B decode waits for the HBM. The bus that does not matter today is what stops a chip twice as fast: with the pairs, 8B forward goes on from 1.74 to 2.00 times. So a wire's value is not its energy here; it is the clock it allows
-once the logic is good enough to ask for it. The backward pass at 1.51 ns meets the chip's 160 W limit, and the engine then halves the clock (see below).
+once the logic is good enough to ask for it. The backward pass at 1.51 ns meets the chip's 160 W limit, and the engine then halved the clock (see below).
 On a chip already at 2.92 ns the energy ceilings in 0.6B decode are BF16 cell -34%, INT8 cell -10%, bus -4%, lane -3%, SRAM -2%, HBM interface -2%, and a faster SRAM is worth 4.5% in speed.
 
 **2. Leakage is taken at 25 C.** At 85 C (`robust.py hot`) the ceilings in 0.6B decode move by at most 2 points: BF16 cell -30%, INT8 cell -8%, SRAM -4%, lane -3%, bus -3%. The die's leakage grows for every block, ours and
@@ -188,7 +188,7 @@ Cells and lanes are not derated for random variation in delay: at 100 gates a pa
 | Skin effect and dielectric loss in `links.solve` | absent; centimetre traces above 10 Gb/s belong to `vlsr.stack.steps.interposer` and `copper` |
 | The middle rail of the charge-recycling bus | its decoupling is not priced and its imbalance is assumed small |
 | How a threshold mismatch enters a transistor | 1.4 sigma on an SRAM read, above |
-| The engine's power limit | a design over its limit is tried at half its clock, then a quarter, and nothing between (`select_operating_point`, vlsr/thermal.py). At 1.51 ns the backward pass falls from 160 W to 101 that way, where a few percent of clock would do. `accuracy: {clock_search: fine}` finds the clock to 1/128: 0.859, 159 W, 2.56 times the speed at 0.71 of the energy in place of 1.87 and 0.78. Off by default |
+| The engine's power limit | corrected since: these runs tried a design over its limit at half its clock, then a quarter, and nothing between. At 1.51 ns the backward pass fell from 160 W to 101 that way; with the clock the limit allows (0.844) it is 2.55 times today's speed and not 1.87 ([clock_search.md](clock_search.md)) |
 | Supplies of their own | the regulator's loss is not priced. At 90% efficiency the idea above loses about a tenth of what the two blocks still draw |
 | Latency of an SRAM part | only its period is used, not a separate access time |
 | A bus at 7, 5 or 3 nm | never solved. `nw7_vlsr` clocks its arrays at 2.75 ns beside a bus sized, in 45 nm wire, for 3.14. The engine does not check it, and `clock` leaves the bus out there |

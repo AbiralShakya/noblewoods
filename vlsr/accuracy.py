@@ -1,9 +1,10 @@
-"""Corrections to the engine, each a named option that is off unless a chip file asks for it.
+"""Corrections to the engine, each a named option.
 
     accuracy: {weight_load: skewed, array_drain: by_format}
 
 ``accuracy: corrected`` turns on every one that applies; ``{use: corrected, corner: library}`` does and then changes one.
-Leaving the section out, or leaving a name out of it, changes nothing: every stored result reproduces bit for bit.
+Leaving the section out, or leaving a name out of it, gives the engine's defaults. An option whose default has changed keeps the old behaviour under a name of its own
+(``clock_search: halving``).
 ``OPTIONS`` says what each one corrects; docs/results/engine_fixes.md gives the evidence and the effect.
 
 A choice is read once, while the hardware is compiled, and written into the record it changes (a compute unit, a DRAM timing
@@ -107,10 +108,10 @@ OPTIONS: Dict[str, tuple] = {
     "bus_cross_section": (("m8", "m8_m10", "asap7_m9"),
                           "The bus must cross the die edge where the HBM controllers sit: at most half the tracks of these layers on one "
                           "die side. asap7_m9 is for 7 nm: 0.16 um wires at 0.32 um pitch.", "vlsr/fabric_routes.py"),
-    "clock_search": (("fine",),
-                     "A die over its power or junction limit runs at the fastest clock that meets it, to within 1/128 of the rated one. Without it the clock is halved "
-                     "until the limit is met, so a design 1% over loses half its speed. Presets with a board limit already solve their clock.",
-                     "vlsr/thermal.py, docs/studies/architecture.md"),
+    "clock_search": (("fine", "halving"),
+                     "How a die over its power or junction limit finds its clock. fine, the default since engine behaviour 9: the fastest clock that meets the limit, to 1/128 of the "
+                     "rated one. halving: half the clock, then a quarter, as before; a design 1% over lost half its speed. Boards with a stated limit always solved their clock.",
+                     "vlsr/thermal.py, docs/results/clock_search.md"),
     "power_gate_breakeven": (("by_node",),
                              "At 7 nm, the break-even time of the array power gate solved for ASAP7 at 27 C (5.9 us), not the 45 nm one.",
                              "data/techpacks/asap7.yaml, lever.power_gate_header.sram.TT_0.7V_27C"),

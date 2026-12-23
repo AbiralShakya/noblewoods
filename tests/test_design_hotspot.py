@@ -352,7 +352,9 @@ def test_clock_search_rejects_a_point_with_an_uncharacterized_spatial_temperatur
         return SimpleNamespace(feasible=detail["status"] == "within modeled junction limit",
                                thermal_detail=detail, clock_domains={})
 
-    report = price_at_temperature(hw, {}, price)
+    from vlsr import accuracy
+    with accuracy.scope({"clock_search": "halving"}):           # the points of this test are the halvings; what it checks is how rejected ones are repriced
+        report = price_at_temperature(hw, {}, price)
     assert report.feasible is True
     assert report.thermal_detail["component_service_feedback"]["status"] == "converged"
     assert report.thermal_detail["clock_domain"]["factor"] == selected_rate
@@ -800,9 +802,12 @@ def test_shared_clock_search_requires_hot_dram_rail_coverage(missing_factor):
         return ("schedule", factor)
 
     factor, schedule, result = select_operating_point(run, assess, run(1.0), floor=None, policy="throttle")
-    assert tested == ([1.0] if missing_factor == 1.0 else [1.0, 0.5])
+    assert tested[:2] == ([1.0] if missing_factor == 1.0 else [1.0, 0.5])
     assert result["clock_search"]["tested_factors"] == tested
-    assert factor == (0.5 if missing_factor is None else 1.0)
+    if missing_factor is None:                                  # every clock below the rated one passes: the search ends one step under it
+        assert 1 - 1 / 128 <= factor < 1 and factor == max(tested[1:])
+    else:
+        assert len(tested) == 1 + (missing_factor == 0.5) and factor == 1.0
     assert schedule == run(factor)
     assert "clock_search_stop" not in result
     trials = result["clock_search"]["trials"]
@@ -862,7 +867,7 @@ def test_bonded_package_clock_search_scales_enabled_watts_and_idle_inventory(tmp
     result, plan = capture_product(evaluate_config, config, detail=True)
     constraints = result["constraints"]
     thermal = constraints["thermal"]
-    nominal, selected = thermal["clock_search"]["trials"]
+    nominal, *rejected, selected = thermal["clock_search"]["trials"]
     assert nominal["factor"] == 1.0
     assert nominal["board_power_w_per_rank"] == pytest.approx(nominal_w)
     assert nominal["board_limit_exceeded"] is True
@@ -878,7 +883,9 @@ def test_bonded_package_clock_search_scales_enabled_watts_and_idle_inventory(tmp
     # clock reduction installs the same lanes as the unconstrained design.
     assert constraints["clock_domains"]["mapped_crossings"] == reference["constraints"]["clock_domains"]["mapped_crossings"]
     assert any("lanes" in row for row in constraints["clock_domains"]["mapped_crossings"].values())
-    assert selected["factor"] == 0.5
+    # The fastest clock under the cap, to 1/128: the ones just above it were assessed at their own temperatures and are over.
+    assert all(row["board_limit_exceeded"] is True and row["temperature_status"] == "converged" and row["factor"] > selected["factor"] for row in rejected)
+    assert 0.5 < selected["factor"] and rejected[-1]["factor"] - selected["factor"] <= 1 / 128 * (1 + 1e-6)
     assert selected["board_limit_exceeded"] is False
     assert selected["board_power_w_per_rank"] <= limit_w
     assert selected["board_static_w_per_rank"] < standby_w

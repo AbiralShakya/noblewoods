@@ -7946,11 +7946,16 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
             require_clock_model("thermal.policy", (unit for kernel in kernels for unit in kernel.units))
             return run_at(candidate, f_off=clock_off)
 
+        def spare_solves(trials):
+            """A solver's budget covers one more trial like those so far, and as much again for what follows the search."""
+            budget = getattr(generated_thermal, "budget", None)
+            return budget is None or budget.remaining_s * trials >= 2 * budget.charged_s
+
         f, schedule, thermal_detail = select_operating_point(
             run_thermal_clock, at_point,
             (span, durs, all_terms, bounds, starts), floor=f_floor, policy=policy,
             nominal_factor=f, fixed=clocks is not None or _fixed_thermal_clock,
-            pinned=_clock_trial if clocks is None and not _fixed_thermal_clock else None)
+            pinned=_clock_trial if clocks is None and not _fixed_thermal_clock else None, power_limit=power_limit, spare=spare_solves)
         span, durs, all_terms, bounds, starts = schedule
         grid_model_solved = thermal_detail["status"] in ("within modeled junction limit", "over junction limit")
         if thermal_detail.get("sram_temperature_failures") and has_supply_grid:
@@ -8041,7 +8046,7 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                 run_thermal_clock,
                 lambda schedule, clock: at_point(schedule, clock, model),
                 run_at(clocks.clock if clocks else 1.0, f_off=clock_off), floor=f_floor, policy=policy,
-                nominal_factor=clocks.clock if clocks else 1.0, fixed=clocks is not None)
+                nominal_factor=clocks.clock if clocks else 1.0, fixed=clocks is not None, power_limit=power_limit, spare=spare_solves)
             if missing := point.get("dram_energy_missing"):
                 return {"status": UNCOVERED_CLOCK, "qualified": False, "clock_factor": trial_clock,
                         "reason": ", ".join(missing), "margin_c": None, "margin_change_c": None,
