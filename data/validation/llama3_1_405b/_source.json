@@ -1,0 +1,4 @@
+{
+  "source": "arXiv:2411.01783, table of the Llama 3 405B configuration: 126 layers, width 16,384, 128 query and 8 key-value heads; arXiv:2407.21783, table 3: feed-forward 53,248, vocabulary 128,000 and 256 special tokens",
+  "note": "written from the two papers' tables; not a copy of the released file, whose rope scaling does not change the work"
+}

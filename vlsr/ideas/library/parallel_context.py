@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from typing import List
 
-from vlsr.ideas.schedule import Attend, Attention, Cluster, Phase, Schedule, Send
+from vlsr.ideas.schedule import Attend, Attention, Cluster, Phase, Schedule, Send, Tokens
 
 
 def _shards(layer: Attention, chips: int) -> List[range]:
@@ -38,7 +38,7 @@ def all_gather(layer: Attention, machine: Cluster) -> Schedule:
     own, k = _shards(layer, machine.chips), machine.per_node
     rails = [Send(a, m * k + machine.rail(a), "kv", own[a], over="rail") for a in range(len(own)) for m in range(machine.nodes) if m != machine.node(a)]
     inside = [Send(m * k + machine.rail(a), m * k + p, "kv", own[a]) for a in range(len(own)) for m in range(machine.nodes) for p in range(k) if p != machine.rail(a)]
-    return Schedule("all-gather", layer, own, [Phase("gather", [*rails, *inside], stream=True), Phase("attend", work=_one_call(layer, own))])
+    return Schedule("all-gather", layer, own, [Phase("gather", [*rails, *inside], stream=True, collective="all_gather"), Phase("attend", work=_one_call(layer, own))])
 
 
 def ring(layer: Attention, machine: Cluster, striped: bool = False) -> Schedule:
@@ -48,12 +48,18 @@ def ring(layer: Attention, machine: Cluster, striped: bool = False) -> Schedule:
     # In order and with a window, or causal and in order, a rank stops when no earlier block is left to see.
     rounds = P if striped or layer.window is None else min(P, 1 + -(-layer.reach // len(own[0])))
     wraps = striped                                                                 # the first ranks need the last ones only when tokens are interleaved
+    return rotate("striped ring" if striped else "ring", layer, own, rounds, wraps)
+
+
+def rotate(name: str, layer: Attention, own: List[Tokens], rounds: int, wraps: bool) -> Schedule:
+    """In round ``j`` rank ``r`` attends to the keys of rank ``r - j`` and passes them on. ``wraps``: rank 0 needs the last rank's."""
+    P = len(own)
     phases = []
     for j in range(rounds):
         work = [Attend(r, own[r], own[(r - j) % P]) for r in range(P) if wraps or r >= j]
         on = [Send(r, (r + 1) % P, "kv", own[(r - j) % P]) for r in range(P) if (wraps or (r >= j and r + 1 < P))] if j + 1 < rounds else []
         phases.append(Phase(f"round {j}", on, work))
-    return Schedule("striped ring" if striped else "ring", layer, own, phases)
+    return Schedule(name, layer, own, phases)
 
 
 def all_to_all(layer: Attention, machine: Cluster) -> Schedule:
@@ -70,7 +76,7 @@ def all_to_all(layer: Attention, machine: Cluster) -> Schedule:
                                            Send(a, b, "kv", own[a], plan.kv_heads(part[b]), "nic" if machine.node(a) != machine.node(b) else None))]
     home = [Send(b, a, "out", own[a], part[b], "nic" if machine.node(a) != machine.node(b) else None) for a, b in pairs]
     everything = range(layer.tokens)
-    plan.phases = [Phase("to heads", there), Phase("attend", work=[Attend(r, everything, everything, part[r]) for r in range(P)]), Phase("to tokens", home)]
+    plan.phases = [Phase("to heads", there, collective="all_to_all"), Phase("attend", work=[Attend(r, everything, everything, part[r]) for r in range(P)]), Phase("to tokens", home, collective="all_to_all")]
     return plan
 
 

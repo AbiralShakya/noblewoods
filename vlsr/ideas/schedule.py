@@ -140,11 +140,13 @@ class Attend:
 
 @dataclass(frozen=True)
 class Phase:
-    """Sends and work that run at the same time. Both start from what the ranks held before the phase. ``stream``: a rank may pass on what reaches it during the phase, piece by piece."""
+    """Sends and work that run at the same time. Both start from what the ranks held before the phase. ``stream``: a rank may pass on what reaches it during the phase, piece by piece.
+    ``collective``: the library call that does all the sends (all_gather, reduce_scatter, all_to_all), so that a machine's measured terms for it apply where there are any."""
     name: str
     sends: Sequence[Send] = ()
     work: Sequence[Attend] = ()
     stream: bool = False
+    collective: Optional[str] = None
 
 
 def positions(tokens: Tokens) -> np.ndarray:
@@ -351,7 +353,8 @@ class Schedule:
         fetched = [s for p in self.phases for s in p.sends if s.tensor in ("q", "kv")]
         again = [] if reuse else [replace(p, name=f"{p.name} again", work=(), sends=[s for s in p.sends if s.tensor in ("q", "kv")]) for p in self.phases]
         turned = lambda s: replace(s, src=s.dst, dst=s.src, tensor=GRADIENTS[s.tensor])
-        back = [Phase(f"{p.name} back", [turned(s) for s in p.sends], p.work, p.stream) for p in reversed(self.phases)]
+        call = {"all_gather": "reduce_scatter", "reduce_scatter": "all_gather"}
+        back = [Phase(f"{p.name} back", [turned(s) for s in p.sends], p.work, p.stream, call.get(p.collective, p.collective)) for p in reversed(self.phases)]
         return Schedule(f"{self.name}, backward", self.layer, self.owners, [*(p for p in again if p.sends), *back], "backward", fetched if reuse else ())
 
     def apart(self) -> "Schedule":
@@ -475,9 +478,25 @@ def _count(tokens: Tokens) -> int:
 
 
 def _touch(a: Tokens, b: Tokens) -> bool:
-    """Whether two sets of tokens may overlap (their ranges do; strides are not compared further)."""
-    first = lambda t: [(p.start, p[-1]) for p in ((t,) if isinstance(t, range) else t) if len(p)]
-    return any(x0 <= y1 and y0 <= x1 for x0, x1 in first(a) for y0, y1 in first(b))
+    """Whether two sets of tokens share one."""
+    return any(_meet(x, y) for x in ((a,) if isinstance(a, range) else a) for y in ((b,) if isinstance(b, range) else b))
+
+
+@lru_cache(maxsize=65536)
+def _meet(x: range, y: range) -> bool:
+    if not len(x) or not len(y):
+        return False
+    low, high = max(x[0], y[0]), min(x[-1], y[-1])
+    if low > high:
+        return False
+    if x.step == y.step == 1:
+        return True
+    common = math.gcd(x.step, y.step)
+    if (x[0] - y[0]) % common:
+        return False
+    at = next(v for v in range(x[0], x[0] + x.step * (y.step // common), x.step) if (v - y[0]) % y.step == 0)      # one shared residue, then steps of the least common multiple
+    every = x.step * y.step // common
+    return at + -(-(low - at) // every) * every <= high
 
 
 def _within(a: Tokens, b: Tokens) -> bool:
