@@ -11,7 +11,8 @@ vlsr run --hw nvidia_b200 --model qwen3_8b --phase decode --batch 16 --seq 4096 
 vlsr.run("qwen3_8b", "nvidia_b200", batch=16, context=4096, format="nvfp4", build={"sampling_implementation": "gumbel_max"})
 ```
 
-In a design file: `workload: {format: nvfp4}`. Without a format, a run prices the checkpoint as it is stored.
+In a design file: `workload: {format: nvfp4}`. Without a format, a run prices the checkpoint as it is stored: BF16 for most, FP8 or NVFP4 where that is what was released. The command line, Python, `vlsr roofline`, `rack`, `compare`, the tables,
+`vlsr.ideas` and the workbench all do, and each prints the formats it used. A chip that does not multiply a released format widens it to 16 bits before each product, and says so.
 
 ## The recipes
 
@@ -45,6 +46,7 @@ NVFP4 comes out slower than bf16 (3,716 tokens/s against 4,290). No serving libr
 
 ## What changed
 
-- **Python now agrees with the command line.** `vlsr.run(model, preset)` filled unstated roles with INT8 weights, activations and products; the command line used the checkpoint's own. Python now does too, for a bare hardware preset or
-  file. **This moves results:** Qwen3-8B on an A100 preset, 16 users, 4,096 tokens, was 1,592 tokens/s in INT8 and is 1,114 in bf16. Designs, chip specs and chips built from our circuits keep their INT8 start.
+- **Python now agrees with the command line.** `vlsr.run(model, preset)` filled unstated roles with INT8 weights, activations and products; the command line used the checkpoint's own. Python now does too, and
+  since 23 December 2026 so does every other entry point. **This moves results:** Qwen3-8B on an A100 preset, 16 users, 4,096 tokens, was 1,592 tokens/s in INT8 and is 1,114 in bf16. The other GPUs, models and steps, before and after:
+  [headline_numbers.md](results/headline_numbers.md). The example designs and the chip files built on them state INT8 weights and products and a BF16 cache in their own YAML, so their numbers did not move.
 - Everything else is new and off unless named.

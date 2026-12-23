@@ -10,7 +10,8 @@ from pathlib import Path
 
 import pytest
 
-from vlsr.design import RECURRENT_DECODE_FUSION, _source_and_scenario
+from vlsr.design import _source_and_scenario
+from vlsr.gpu_sampler import RECURRENT_DECODE_FUSION
 from vlsr.ir import Scenario
 from vlsr.run import load_hw
 from workloads.builders import BuildOptions, build_workload

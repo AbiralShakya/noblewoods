@@ -13,9 +13,13 @@ REPO = Path(__file__).resolve().parents[1]
 REFERENCE = REPO / "examples" / "design" / "packaging" / "interposer_25d.yaml"
 # sha256 of json.dumps(inspect_config(REFERENCE), sort_keys=True, default=str). Re-recorded Dec 22 2026: the compiled
 # output gained metadata fields, longer source text and the vlsr package name; no hardware value changed.
-COMPILED_SHA256 = "316291aad38f601acf5928237a5926aedcee36e2e0e981ef078a3471b029fdd3"
-# The results of the full evaluation, recorded at ffadb4e with `vlsr design --offline --json-out` (the CLI's
-# JSON and console output were byte-identical before and after). Floats compare exactly. About 5 minutes.
+# Re-recorded Dec 23 2026 (engine behaviour 8): HBM carries random data by default. Of 4,014 values eight moved: the HBM's
+# read energy, 2.6179 -> 3.1951 pJ a bit, and its write energy, 1.6983 -> 2.2755, in three places each, and the derivation of each. No time or size moved.
+COMPILED_SHA256 = "e6370cddc12ac5e63474481d0d3112fbb3fc3927a0b74086976e2027be94f04a"
+# The results of the full evaluation, with HotSpot (without it there is no energy to compare). Floats compare exactly. About 2 minutes. First recorded at ffadb4e,
+# where naming the pack changed nothing. Recorded again Dec 23 2026 at engine behaviour 10: the engine had moved since and nobody runs this by default.
+# The first public release (33dea63f) already gave 8.3856 tokens/s for the 7.9453 on record. Since that release no time moved; HBM energy rose 19% (random data) and
+# SRAM leakage fell below 50 C, 10.817 -> 10.800 J a token.
 EVALUATED = Path(__file__).resolve().parent / "data" / "techpack_golden_interposer_25d.json"
 
 
@@ -42,7 +46,7 @@ def test_naming_the_default_pack_changes_nothing(tmp_path):
     assert _digest(inspect_config(str(path))) == COMPILED_SHA256
 
 
-@pytest.mark.skipif(not os.environ.get("VLSR_SLOW"), reason="full evaluation takes minutes; set VLSR_SLOW=1")
+@pytest.mark.skipif(not (os.environ.get("VLSR_SLOW") and os.environ.get("VLSR_HOTSPOT")), reason="full evaluation takes minutes; set VLSR_SLOW=1 and VLSR_HOTSPOT")
 def test_default_evaluation_is_bit_identical():
     from vlsr.design import evaluate_config
 

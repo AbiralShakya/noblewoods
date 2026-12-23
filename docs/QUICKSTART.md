@@ -2,10 +2,12 @@
 
 One model and one chip spec, through the commands that show where a step's time and energy go. Presets, the workbench
 and the MCP server are in the [README](../README.md). The [chip catalog](../examples/chips/README.md) ships with the
-package, so these commands work from any directory; `nw45_final_fast` is short for `examples/chips/nw45_final_fast.yaml`.
+package, so these commands work from any directory; `nw45_vlsr_realistic` is short for `examples/chips/nw45_vlsr_realistic.yaml`:
+a 45 nm chip of ours, modelled, with every known correction on (`accuracy: corrected`, [IDEAL.md](IDEAL.md)). `qwen4_35b_a3b`
+is a bundled model.
 
-Outputs were recorded with AccelForge installed, at engine behaviour version 6. A run with the analytic mapper or a
-later engine will differ.
+Outputs were recorded with AccelForge installed, at engine behaviour version 10. A run with the analytic mapper or a
+later engine will differ. How far the numbers are from measurements: [ERRORS.md](ERRORS.md).
 
 ## 1. Install and check the setup
 
@@ -34,20 +36,21 @@ ngspice and OpenROAD are needed only to re-characterize circuits and routed bloc
 | | Fast mode | Full physics |
 |---|---|---|
 | how | `thermal: {mode: fixed, junction_c: 25}` in the chip spec | the default |
-| example | `examples/chips/nw45_final_fast.yaml` | `examples/chips/nw45_final_general.yaml` (same chip) |
+| example | `examples/chips/nw45_vlsr_realistic.yaml` | the same file without its `thermal:` line |
 | thermal | every die held at 25 °C; leakage, SRAM and logic energy and DRAM refresh priced there | HotSpot coupled solve: junction temperatures, temperature-dependent leakage and refresh, the junction limit |
-| time per point | under a minute on a laptop | about 10 minutes |
+| time per point | 45 seconds on 4 cores | about 2 minutes |
 | needs HotSpot | no | yes |
 | use it for | exploring designs and sweeps | numbers you quote, anything near a thermal limit, stacked packages |
 
-On this chip at batch 1 the two agree to 0.3 % in J/token, because nothing throttles. On hot packages (HBM stacked on
-logic, wide I/O, four chips under one cooler) they differ, and only full physics can refuse a point.
+On this chip, Qwen4-35B-A3B at batch 1, the two give the same speed and 0.5278 against 0.5349 J a token, because nothing
+throttles. On hot packages (HBM stacked on logic, wide I/O, four chips under one cooler) they differ, and only full physics
+can refuse a point.
 
 ## 3. Run one point
 
 ```
-$ vlsr run examples/chips/qwen4_35b_a3b_config.json examples/chips/nw45_final_fast.yaml --batch 1 --context 4096 --exact
-b1 n4096: 142.88 tok/s, 0.5457 J/token
+$ vlsr run qwen4_35b_a3b nw45_vlsr_realistic --batch 1 --context 4096 --exact
+b1 n4096: 113.73 tok/s, 0.5278 J/token
 ```
 
 `--exact` runs the simulator at exactly the points asked. Without it, `vlsr run MODEL CHIP` fills a batch-by-context
@@ -56,17 +59,20 @@ grid from a few cached simulator runs and writes a design card ([FIRST_ANSWER.md
 ## 4. Roofline: where the step goes
 
 ```bash
-vlsr roofline examples/chips/qwen4_35b_a3b_config.json examples/chips/nw45_final_fast.yaml --batch 1 --ctx 4096
+vlsr roofline qwen4_35b_a3b nw45_vlsr_realistic --batch 1 --ctx 4096      # --data DIR writes every table as CSV and JSON
 ```
 
 The report has one row per boundary the data crosses, from the local SRAM out to the HBM, and one per compute unit:
 bytes, bandwidth, energy per bit, the time and energy floors, and what the engine charged. The summary names the
-boundary with the largest floor and the one that bound the most step time. Here both are the vector unit:
+boundary with the largest floor and the one that bound the most step time. Here the bus from the HBM controller has the
+largest floor, and the matrix arrays bind most of the time:
 
 ```
-floor-limited by: compute:vpu (3.658 ms: the largest whole-step bytes/bandwidth or FLOPs/peak floor)
-time-bound by: compute:vpu (4.009 ms of the step's operations are bound there, 63 % ahead of the next)
-step 6.999 ms, 545.71 mJ; gap to the floor 3.341 ms; energy floor 517.02 mJ
+decode, batch 1, context 4096, int8 weights, int8 activations, bf16 cache, int8 products
+1 chip: 113.7 tok/s, 0.5278 J/token, 60.0 W
+floor-limited by: logic_controller_to_bank (3.078 ms: the largest whole-step bytes/bandwidth or FLOPs/peak floor)
+time-bound by: compute:mxu (6.666 ms of the step's operations are bound there, 74 % ahead of the next)
+step 8.793 ms, 527.84 mJ; gap to the floor 5.715 ms; energy floor 502.84 mJ
 ```
 
 `--json` prints the report as JSON ([roofline_schema.md](roofline_schema.md)). Complete outputs for two chips are in
@@ -76,14 +82,15 @@ step 6.999 ms, 545.71 mJ; gap to the floor 3.341 ms; energy floor 517.02 mJ
 ## 5. Rack: the same model on N chips
 
 ```
-$ vlsr rack examples/chips/qwen4_35b_a3b_config.json examples/chips/nw45_final_fast.yaml --gpus 1,8,16 --batch 16 --context 4096
-qwen4_35b_a3b_config on nw45_final_fast: decode, tp, ring, dgx_h100_nvswitch
-  N=  1  step   77.460 ms (compute 77.460, comm 0.000)  206.6 tok/s  eff 100.0%      0.07 kW  0.3449 J/tok  2,899,581 tok/s/MW
-  N=  8  step   14.040 ms (compute 9.683, comm 4.358)  1,139.6 tok/s  eff 69.0%      2.08 kW  1.823 J/tok  548,676 tok/s/MW
-  N= 16  step   13.532 ms (compute 4.841, comm 8.691)  1,182.3 tok/s  eff 35.8%      5.31 kW  4.491 J/tok  222,678 tok/s/MW
+$ vlsr rack qwen4_35b_a3b nw45_vlsr_realistic --gpus 1,8,16 --batch 16 --context 4096
+qwen4_35b_a3b on nw45_vlsr_realistic: decode, tp, ring, dgx_h100_nvswitch, int8 weights, int8 activations, bf16 cache, int8 products
+  N=  1  step   52.349 ms (compute 52.349, comm 0.000)  305.6 tok/s  eff 100.0%      0.06 kW  0.1868 J/tok  5,352,759 tok/s/MW
+  N=  8  step   10.901 ms (compute 6.544, comm 4.358)  1,467.7 tok/s  eff 60.0%      1.94 kW  1.321 J/tok  756,745 tok/s/MW
+  N= 16  step   11.963 ms (compute 3.272, comm 8.691)  1,337.5 tok/s  eff 27.3%      5.01 kW  3.746 J/tok  266,978 tok/s/MW
 ```
 
-(Per-level and assumption lines omitted.) Tensor parallelism splits the attention heads, so this 16-head model stops at
+(Per-level and assumption lines omitted.) Sixteen chips are slower than eight: the exchange grows by more than the compute
+shrinks. Tensor parallelism splits the attention heads, so this 16-head model stops at
 16 chips; `--strategy ep` (expert parallel) goes further. This is one simulator run of the chip with a network model on top. The
 network terms are fitted on up to four A100s; larger counts are extrapolations, and the output labels them.
 
@@ -103,8 +110,8 @@ blocks:
       energy_pj_per_mac: {int8: 0.575, bf16: 4.0}
 ```
 
-Added to `nw45_final_fast.yaml`, it moves the batch-1 step from 545.71 to 543.07 mJ: at batch 1 most of the energy is
-clock and static power, not MACs. Values from a card are labelled "asserted (user)" in the result.
+Added to a copy of `nw45_vlsr_realistic.yaml`, it moves the batch-1 step of section 4 from 527.84 to 522.70 mJ: at batch 1
+most of the energy is clock and static power, not MACs. Values from a card are labelled "asserted (user)" in the result.
 
 ## 7. When something is wrong
 

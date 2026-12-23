@@ -14,11 +14,11 @@ No chip built from our own circuits has been compared with silicon: none exists.
 | The same, the run its two constants were fitted on, as predicted before the fit | our runs | 8 | 13% | +44% | yes | BF16 | [data](../data/validation/a100_vllm_graph.json) |
 | Prefill of 8,192 and 16,384 tokens, the same chip file | our runs | 2 | -11% | -11% | no | BF16 | [gpu_tiles](results/gpu_tiles.md) |
 | Recurrence kernels in that prefill | our runs | 2 | -56% | -57% | no | BF16 | [gpu_tiles](results/gpu_tiles.md) |
-| Forward pass, eager PyTorch, A100, Qwen3-0.6B and Llama-3.2-1B | our runs | 6 | -5.5% | -8% | yes | BF16 | [a100_muon_whole_steps](results/a100_muon_whole_steps.md) |
-| Backward pass, the same | our runs | 6 | -2.5% | -3% | yes | BF16 | [a100_muon_whole_steps](results/a100_muon_whole_steps.md) |
-| AdamW's update, the same | our runs | 6 | -4% | -4% | yes | FP32 state | [a100_muon_whole_steps](results/a100_muon_whole_steps.md) |
-| Muon's update, the same | our runs | 6 | -13% | -15% | yes | BF16 | [a100_muon_whole_steps](results/a100_muon_whole_steps.md) |
-| Whole training step in the compiled style VLSR prices when nobody asks for `execution_style: eager` | our eager runs | 16 | -49% | -56% | yes | BF16 | [eager_small_kernels](results/eager_small_kernels.md) |
+| Forward pass, eager PyTorch, A100, Qwen3-0.6B and Llama-3.2-1B, `examples/systems/calibrated/a100_train_eager.yaml` with `execution_style: eager` | our runs | 6 | -5.5% | -8% | yes | BF16 | [a100_muon_whole_steps](results/a100_muon_whole_steps.md) |
+| Backward pass, the same file and style | our runs | 6 | -2.5% | -3% | yes | BF16 | [a100_muon_whole_steps](results/a100_muon_whole_steps.md) |
+| AdamW's update, the same file and style | our runs | 6 | -4% | -4% | yes | FP32 state | [a100_muon_whole_steps](results/a100_muon_whole_steps.md) |
+| Muon's update, the same file and style | our runs | 6 | -13% | -15% | yes | BF16 | [a100_muon_whole_steps](results/a100_muon_whole_steps.md) |
+| Whole training step in the compiled style VLSR prices when nobody asks for `execution_style: eager`, as the bare A100 preset does | our eager runs | 16 | -49% | -56% | yes | BF16 | [eager_small_kernels](results/eager_small_kernels.md) |
 | Attention, matrix products and AdamW of a model never measured, SmolLM2-360M | our runs | 20 | 7% | -22% | yes | BF16 | [a100_training_blind2](results/a100_training_blind2.md) |
 | Backward attention of a head width whose loop was not modelled, SmolLM2-135M | our runs | 4 | 19% | -42% | yes | BF16 | [a100_training_blind](results/a100_training_blind.md) |
 | Decode step, Qwen3.5-2B, B300, whole step | our run | 8 | 19% | -28% | yes | BF16 | [b300_launch_run](results/b300_launch_run.md) |
@@ -35,7 +35,8 @@ No chip built from our own circuits has been compared with silicon: none exists.
 | Matrix products, A100 | LLMCompass's runs | 5 | | x 1.69 mean | no | FP16 | [simulator_crosscheck](results/simulator_crosscheck.md) |
 | Softmax; layer norm, A100 | LLMCompass's runs | 5; 5 | | x 2.12; x 1.68 mean | no | FP16 | [simulator_crosscheck](results/simulator_crosscheck.md) |
 
-The A100 rows for decode and prefill used a chip file with measured kernel start-up, not the bare preset. `vlsr run` charges the H100 preset 10.9 us for every kernel it launches, eager PyTorch's figure, and `vlsr roofline`, `vlsr.run`
+**The bare A100 preset has none of the small errors above.** Decode and prefill used a chip file with measured kernel start-up; the training passes used the calibrated file named in their row. The preset itself, `nvidia_a100_sxm4_80gb`,
+prices a compiled training step, which gave a third to a half of the time our eager runs measured, and its decode has not been compared. `vlsr run` charges the H100 preset 10.9 us for every kernel it launches, eager PyTorch's figure, and `vlsr roofline`, `vlsr.run`
 and the workbench do not: 6% on Qwen3-8B, 14 times on SmolLM2-135M ([sanity_sweep](results/sanity_sweep.md)). Which is right depends on the serving software. Not resolved.
 
 ## Servers and published throughput
@@ -151,7 +152,7 @@ so the rows cannot be scored again here, except the B300's, whose measured power
 
 ## What the table says
 
-- **Good to about 10%:** training passes and decode steps on the one GPU whose kernels were characterized; our arrays against their RTL; wires whose resistance and capacitance are known; heat.
+- **Good to about 10%:** training passes and decode steps on the one GPU whose kernels were characterized, with the calibrated files named above and not with its bare preset; our arrays against their RTL; wires whose resistance and capacitance are known; heat.
 - **Good for choosing, not for sizing:** which of two ways to divide a step, or of two GPUs under one serving stack, is faster. Absolute speeds of servers are 1.1 to 2 times too high.
 - **Not to be used without a measured input of your own:** chiplets, meshes of cores and wafers (start-up, synchronization); whole interfaces, whose circuits beyond the wire are not drawn; training memory under a sharded optimizer;
   prompts of recurrent and linear-attention models; power of a server that is not full.

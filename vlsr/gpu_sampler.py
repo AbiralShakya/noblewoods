@@ -6,7 +6,7 @@ vLLM a partial maximum over the row and a combine (greedy_argmax, or gumbel_samp
 from __future__ import annotations
 
 import copy
-from typing import Any, Iterable, Mapping, Optional, Tuple
+from typing import Any, Dict, Iterable, Mapping, Optional, Tuple
 
 DOMINATES = 0.2        # of the step
 USE = "--build sampling_implementation=gumbel_max"
@@ -51,9 +51,35 @@ def launches_kernels(hardware: Any) -> bool:
 
 
 def serving_source(source: Any, scenario: Any, hardware: Any) -> Any:
-    """``source`` with a serving stack's sampler when a GPU decodes and nobody named one, else ``source`` itself."""
-    if source.is_fixed or getattr(scenario, "phase", None) != "decode" or "sampling_implementation" in (source.build or {}) or not launches_kernels(hardware):
+    """``source`` as the chip's kernel library decodes it: a serving stack's sampler on a GPU, and a recurrent update in one kernel where the chip declares one.
+    What the caller stated is kept. ``source`` itself where nothing changes."""
+    stated = dict(source.build or {})
+    if source.is_fixed or getattr(scenario, "phase", None) != "decode":
+        return source
+    build = {**fused_recurrence(stated, hardware), **stated}
+    if launches_kernels(hardware):
+        build.setdefault("sampling_implementation", "gumbel_max")
+    if build == stated:
         return source
     out = copy.copy(source)                      # with the config already read, which may be widened for this chip (vlsr.released_formats)
-    out.build, out._options = {**(source.build or {}), "sampling_implementation": "gumbel_max"}, None
+    out.build, out._options = build, None
+    return out
+
+
+# Fusion kind of the linear-attention recurrent decode ops (workloads.builders). A hardware preset lists it in
+# fusion.patterns when its kernel library (a GPU's) or its compiler (an accelerator's, presets/fabric/execution.yaml)
+# runs the whole recurrent-state decode update as one kernel; decode is then built with
+# BuildOptions.gdn_fused_decode (state read once, written once) when one head tile fits the local SRAM.
+RECURRENT_DECODE_FUSION = "gdn_recurrent"
+
+
+def fused_recurrence(build: Any, hardware: Any) -> Dict[str, Any]:
+    """The build options that lower a recurrent decode update as one kernel, when the hardware's fusion declaration, not the model, says so and nobody stated otherwise."""
+    if "gdn_fused_decode" in build or RECURRENT_DECODE_FUSION not in (hardware.fusion.patterns or ()):
+        return {}
+    out: Dict[str, Any] = {"gdn_fused_decode": True}
+    if "recurrent_tile_capacity_bytes" not in build and hardware.memory:
+        local = hardware.memory[0]               # the tile must fit in the innermost memory level of one compute engine
+        regions = 1 if local.scope == "per_unit" else (local.addressable_regions or 1)
+        out["recurrent_tile_capacity_bytes"] = float(local.capacity_bytes) / regions
     return out
