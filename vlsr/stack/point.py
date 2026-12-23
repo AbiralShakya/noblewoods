@@ -92,7 +92,7 @@ def _own_step(q: Dict[str, Any], model: str, chip: str, training: bool) -> Dict[
     if q.get("chip") and q["phase"] == "decode":        # what a server runs on a GPU; the builder's default suits a dataflow chip (docs/GPU_SAMPLER.md)
         build = {**(build or {}), "sampling_implementation": "gumbel_max"}
     point = dict(phase=q["phase"], batch=q["batch"], context=q["context"], build=build, options=None, precision=None)
-    edit = split_step.StepEdit(formats=q.get("formats"), recompute=q.get("recompute"), lookup=q.get("lookup"), host_link=q.get("host_link"))
+    edit = split_step.StepEdit(formats=q.get("formats"), recompute=q.get("recompute"), train_format=q.get("train_format"), train_table=q.get("train_table"), lookup=q.get("lookup"), host_link=q.get("host_link"))
     report, result = split_step._simulate(model, chip, edit, point)
     split = None
     if q.get("chips", 1) > 1:
@@ -107,7 +107,7 @@ def answer(q: Dict[str, Any]) -> Dict[str, Any]:
     from vlsr import roofline, ui_engine
     vlsr.asserted.sensitivities = lambda *a, **k: {}          # one-at-a-time reruns this page does not show
 
-    own = bool(q.get("architecture") or q.get("formats") or q.get("recompute") or q.get("lookup") or q.get("strategy") in ("ep_tp", "pp_ep_tp"))
+    own = bool(q.get("architecture") or q.get("formats") or q.get("recompute") or q.get("train_format") or q.get("train_table") or q.get("lookup") or q.get("strategy") in ("ep_tp", "pp_ep_tp"))
     spec = yaml.safe_load(q["spec"]) if not q.get("chip") else {}
     if not isinstance(spec, dict):
         raise ValueError("The chip file must be a YAML mapping.")
@@ -166,7 +166,8 @@ def answer(q: Dict[str, Any]) -> Dict[str, Any]:
                 path.write_text(yaml.safe_dump(spec, sort_keys=False))
                 found = advise(str(config if config.is_file() else model), q.get("chip") or str(path), phase=q["phase"], batch=q["batch"], context=q["context"],
                                build={"optimizer": q["optimizer"]} if q.get("optimizer") else None, capacity_bytes=memory["capacity_bytes"],
-                               reserved_bytes=memory["reserved_bytes"], formats=q.get("formats"), lookup=q.get("lookup"))
+                               reserved_bytes=memory["reserved_bytes"], formats=q.get("formats"), lookup=q.get("lookup"),
+                               **{k: q.get(k) for k in ("train_format", "train_table", "recompute")})
             out["architecture"]["memory"].update(by_component=found["by_component"], options=found["options"], advice=None if found["fits"] else found["text"])
     return out
 

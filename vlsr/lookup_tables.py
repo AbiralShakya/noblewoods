@@ -165,6 +165,27 @@ def fetch_into(result: Dict[str, Any], reads: Sequence[Mapping[str, Any]], hw, p
     return result, {"place": place, "link": {**link, "row_bytes_per_s": rate(link)}, "reads": done, "waited_s": shift, "off_chip_bytes": sum(read["table_bytes"] for read in reads)}
 
 
+def move_rows(result: Dict[str, Any], moved: Sequence[Mapping[str, Any]], hw, stated=None) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+    """The priced training step whose table lives in host memory (vlsr.training_step.table_rows): the rows with their optimizer state come in before the layer reads them, and go back
+    after the update, while the next step begins. PCIe carries both ways at once, so the step waits only for rows that come in late, or for a link busier than the step is long."""
+    link = link_of(hw, stated)
+    if link is None:
+        raise ValueError(f"train_table: {hw.name} has no host link, and none is assumed. State one (host_link: {{bytes_per_s: ...}}) or use train_table: rows")
+    starts = [op["start_s"] for op in result["report"]["ops"] for name in (op.get("ops") or [op["name"]]) for m in moved if name == m["table"].replace(".table", ".gather")]
+    finish = finish_times(moved, link, "host")
+    late = sum(waits(finish, starts)) if len(starts) == len(moved) else sum(finish)
+    seconds = sum(read_seconds(m, link) for m in moved)
+    result = {**result, "report": dict(result["report"]), "results": dict(result["results"])}
+    late = max(late, seconds - float(result["results"]["step_time_s"]))
+    joules: Dict[str, float] = {}
+    for m in moved:
+        for name, value in energy(m).items():
+            joules[name] = joules.get(name, 0.0) + 2 * value
+    lengthen(result, late, joules)
+    return result, {"place": "host", "link": {**link, "row_bytes_per_s": rate(link)}, "one_way_s": seconds, "waited_s": late, "one_way_bytes": sum(m["bytes"] for m in moved),
+                    "off_chip_bytes": sum(m["off_chip_bytes"] for m in moved), "energy_j": sum(joules.values()), "tables": [dict(m) for m in moved]}
+
+
 def lengthen(result: Dict[str, Any], seconds: float, joules: Mapping[str, float]) -> None:
     """Add waiting time and energy to a result's totals. Leakage and clocks go on while the chip waits."""
     report, res = result["report"], result["results"]

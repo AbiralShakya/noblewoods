@@ -118,6 +118,8 @@ def install(app, *, hosted: bool = False) -> None:
         chip: Optional[str] = Field(None, max_length=80, pattern="^[A-Za-z0-9_]+$")
         optimizer: Optional[str] = Field(None, pattern="^(adamw|muon|sgdm|lion)$")
         recompute: Optional[str] = Field(None, pattern="^layers$")
+        train_format: Optional[str] = Field(None, pattern="^(megatron|precision-aware|precision-aware-bf16|adamw-8bit)$")
+        train_table: Optional[str] = Field(None, pattern="^(rows|host)$")
         lookup: Optional[str] = Field(None, pattern="^(host|nvme)$")
         host_link: Optional[Dict[str, float]] = None
 
@@ -133,7 +135,7 @@ def install(app, *, hosted: bool = False) -> None:
         if hosted:
             raise HTTPException(403, "This tab runs the engine on chip files you write, so it works only on your own machine.")
         body = {"spec": req.spec, "model": req.model, "phase": req.phase, "batch": req.batch, "context": req.context, **(extra or {}),
-                **{k: v for k in ("architecture", "formats", "chip", "optimizer", "recompute", "lookup", "host_link", "group", "stages") if (v := getattr(req, k, None))}}
+                **{k: v for k in ("architecture", "formats", "chip", "optimizer", "recompute", "train_format", "train_table", "lookup", "host_link", "group", "stages") if (v := getattr(req, k, None))}}
         return runner.run(body, f"{'rack' if extra else 'point'}:{req.viewer}")
 
     @app.get("/api/stack")

@@ -59,7 +59,7 @@ def run_formats(chip: Any, precision: Optional[Mapping[str, str]], training: boo
 
 
 def advise(model: str, chip: Any, *, phase: str, batch: int, context: int, precision=None, build=None, capacity_bytes: Optional[float] = None, reserved_bytes: float = 0.0,
-           formats: Optional[str] = None, lookup: Optional[str] = None) -> Dict[str, Any]:
+           formats: Optional[str] = None, lookup: Optional[str] = None, train_format: Optional[str] = None, train_table: Optional[str] = None, recompute: Optional[str] = None) -> Dict[str, Any]:
     """What the step holds, what the chip has, and each choice's new total."""
     from vlsr.lookup_tables import is_table, link_of
     from workloads.hf import load_config
@@ -71,7 +71,7 @@ def advise(model: str, chip: Any, *, phase: str, batch: int, context: int, preci
     if capacity_bytes is None:
         from vlsr.mappers.base import level_capacity
         capacity_bytes = max(level_capacity(hw, m) for m in hw.memory if m.kind != "cache")
-    now = _graph(cfg, point, stated, formats=formats, lookup=lookup)
+    now = _graph(cfg, point, stated, formats=formats, lookup=lookup, **({"train_format": train_format, "train_table": train_table, "recompute": recompute} if training else {}))
     rows = table(now)
     total = lambda wl: reserved_bytes + sum(r["bytes"] for r in table(wl) if r["place"] == "chip")
     need = total(now)
@@ -84,7 +84,19 @@ def advise(model: str, chip: Any, *, phase: str, batch: int, context: int, preci
             choices.append({"what": what, "ask": ask, "needed_bytes": size, "saves_bytes": need - size, "fits": size <= capacity_bytes, "cost": cost, "by_component": table(wl)})
 
     host = {"lookup": "host"} if has_table else {"lookup": lookup}
-    if has_table:
+    if training:
+        asked = {k: v for k, v in dict(train_format=train_format, train_table=train_table, recompute=recompute).items() if v}
+        adam = ((build or {}).get("optimizer") or "adamw") == "adamw"
+        table_part = {"train_table": "host" if link_of(hw) else "rows"} if has_table and not train_table else {}
+        for what, more, cost in (("the lookup table updated by rows and kept in host memory" if table_part.get("train_table") == "host" else "the lookup table updated by rows", table_part, ""),
+                                 ("BF16 gradients and 16-bit remainders of the master weights (Megatron's precision-aware optimizer)", {"train_format": "precision-aware"} if adam else {}, ""),
+                                 ("Megatron's precision-aware optimizer with BF16 moments as well", {"train_format": "precision-aware-bf16"} if adam else {}, "quality: check on the model; Megatron offers it, off by default"),
+                                 ("8-bit moments (bitsandbytes)", {"train_format": "adamw-8bit"} if adam else {}, "quality: the paper finds no loss on its tasks"),
+                                 ("each layer run again in the backward pass", {"recompute": "layers"}, "about one more forward pass of time"),
+                                 ("together: " + ", ".join([*(["the table by rows"] if table_part else []), *(["BF16 gradients and moments"] if adam else []), "layers run again"]), {**table_part, **({"train_format": "precision-aware-bf16"} if adam else {}), "recompute": "layers"}, "")):
+            if more and any(asked.get(k) != v for k, v in more.items()):
+                offer(what, more, _graph(cfg, point, stated, **{**asked, **more}), cost)
+    elif has_table:
         link = link_of(hw)
         offer("the lookup table in host memory, as servers keep it", {"lookup": "host"}, _graph(cfg, point, stated, formats=formats, **host),
               "the rows are read while earlier layers run" if link else "this chip has no host link: it would need one")

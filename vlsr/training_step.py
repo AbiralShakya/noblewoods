@@ -1,4 +1,4 @@
-"""What a training step keeps, and three ways to change it: run layers again, shard the optimizer over data-parallel chips, or hand Muon's matrices out.
+"""What a training step keeps, and ways to change it: run layers again, shard the optimizer over data-parallel chips, store it in fewer bytes, or update a lookup table by rows.
 
 These rewrite the workload builder's step (forward, backward, optimizer). ``vlsr.split_step.StepEdit`` applies them when asked; a default evaluation never comes here.
 
@@ -8,6 +8,9 @@ These rewrite the workload builder's step (forward, backward, optimizer). ``vlsr
   operations run again, those whose results that pass reads (PyTorch stops early in the same way: ``early_stop``).
 * **ZeRO** (Rajbhandari et al., arXiv:1910.02054, stage 1). Each of g data-parallel chips holds and updates 1/g of the master weights and moments. The gradient sum ends after its
   reduce-scatter half, and an all-gather returns the new weights in the format the products use. Muon updates whole matrices, so there a chip owns whole parameters.
+* **Recipes** (``RECIPES``): the formats in which training software keeps gradients, master weights and Adam's moments.
+* **Lookup tables** (``table_rows``): a step touches a few rows of an n-gram table. The gradient of the others is zero, so it is neither stored nor applied, as fused sparse optimizers do
+  (FBGEMM's table-batched embeddings, which TorchRec calls ``FUSED``; with the table in host memory, ``FUSED_UVM_CACHING``).
 """
 from __future__ import annotations
 
@@ -243,3 +246,137 @@ def shard_optimizer(wl: Workload, group: int) -> Workload:
     names = {op.name for op in out}
     out = [replace(op, deps=tuple(d for d in op.deps if d in names)) if op.deps else op for op in out]
     return replace(wl, ops=out, meta={**wl.meta, "collectives": collectives, "zero": group})
+
+
+# ---------------------------------------------------------------- formats of the optimizer's tensors
+
+#: What each recipe stores, by class. Read on Dec 22, 2026. ``megatron`` is what the builder makes, so it changes nothing.
+RECIPES: Dict[str, Dict[str, Any]] = {
+    "megatron": {"source": "NVIDIA/Megatron-LM, --bf16: gradients are accumulated in FP32, FP32 main parameters and moments"},
+    "precision-aware": {"gradient": "bf16", "master_weight": "remainder",
+                        "source": "Megatron-LM megatron/core/optimizer/optimizer_config.py, use_precision_aware_optimizer with store_param_remainders (its default); "
+                                  "TransformerEngine transformer_engine/pytorch/optimizers/fused_adam.py"},
+    "precision-aware-bf16": {"gradient": "bf16", "master_weight": "remainder", "optimizer_state": "bf16",
+                             "source": "the same, with exp_avg_dtype and exp_avg_sq_dtype set to bf16"},
+    "adamw-8bit": {"optimizer_state": "int8", "source": "bitsandbytes/optim/optimizer.py, Optimizer2State: one byte an element, one FP32 scale each 256 (Dettmers et al., arXiv:2110.02861)"},
+}
+BLOCK = 256                                             # bitsandbytes: elements that share a scale
+
+
+def _stored(numel: float, kind: str) -> Tuple[str, float]:
+    """(format, bytes) of a tensor kept as ``kind``."""
+    if kind == "int8":
+        return "int8", numel + 4 * numel / BLOCK
+    return "bf16", 2 * numel                            # BF16 itself, or the low 16 bits of an FP32 number whose high 16 are the BF16 weight
+
+
+def store_as(wl: Workload, recipe: str) -> Workload:
+    """``wl`` with gradients, master weights and moments in ``recipe``'s formats.
+
+    Every read widens to FP32 and every write narrows, one conversion an element. For 8-bit moments that is too few: writing one searches a table of 256 values."""
+    if recipe not in RECIPES:
+        raise ValueError(f"train_format: {', '.join(RECIPES)} (got {recipe!r})")
+    kinds = {k: v for k, v in RECIPES[recipe].items() if k != "source"}
+    if not kinds:
+        return wl
+    if any(op.name.endswith((".muon_update", ".sgdm", ".lion")) for op in wl.ops):
+        raise ValueError(f"train_format: {recipe} is defined for Adam only, as in its source")
+    changed: Dict[str, Any] = {}
+
+    def tensor(t):
+        kind = kinds.get(t.cls)
+        if kind is None or t.fmt != "fp32":
+            return t
+        if t.name not in changed:
+            fmt, size = _stored(t.bytes / 4, kind)
+            changed[t.name] = replace(t, fmt=fmt, bytes=size)
+        return changed[t.name]
+
+    out = []
+    for op in wl.ops:
+        if not any(a.tensor.cls in kinds and a.tensor.fmt == "fp32" for a in op.accesses):
+            out.append(op)
+            continue
+        accesses, casts = [], defaultdict(float)
+        rebuild = 0.0                                   # elements whose FP32 master is put together from the weight and its remainder
+        for a in op.accesses:
+            new = tensor(a.tensor)
+            if new is a.tensor:
+                accesses.append(a)
+                continue
+            scale = new.bytes / a.tensor.bytes
+            accesses.append(replace(a, tensor=new, read_bytes=a.read_bytes * scale, write_bytes=a.write_bytes * scale))
+            if op.phase == "optimizer":
+                casts[new.fmt, "fp32"] += a.read_bytes / 4
+                casts["fp32", new.fmt] += a.write_bytes / 4
+            if a.tensor.cls == "master_weight" and kinds.get("master_weight") == "remainder":
+                rebuild += a.read_bytes / 4
+        bindings = op.vector_accesses
+        if rebuild:                                     # the high half of the master is the weight itself: it is read as well as written
+            from vlsr.ir import VectorAccess
+            for i, a in enumerate(accesses):
+                if a.tensor.cls in ("weight", "embedding_table") and a.write_bytes and not a.read_bytes:
+                    accesses[i] = replace(a, read_bytes=a.write_bytes)
+                    if bindings:
+                        bindings = (*bindings, VectorAccess(i, "read", "mn"))
+        casts = {k: v for k, v in casts.items() if v}
+        extra = sum(casts.values())
+        vops = {**op.vector_ops, "convert": op.vector_ops.get("convert", 0.0) + extra} if extra else op.vector_ops
+        out.append(replace(op, accesses=tuple(accesses), vector_ops=vops, flops=op.flops + (extra if op.kind == "vector" and op.flops else 0.0), vector_accesses=bindings,
+                           vector_conversions=(*op.vector_conversions, *((a, b, n, False) for (a, b), n in casts.items()))))
+    return replace(wl, ops=out, meta={**wl.meta, "train_format": recipe})
+
+
+# ---------------------------------------------------------------- lookup tables
+
+def table_rows(wl: Workload, place: Optional[str] = None) -> Tuple[Workload, List[Dict[str, Any]]]:
+    """``wl`` with every n-gram table's gradient and update confined to the rows the step reads, and, with ``place`` ``host``, the table, its master copy and moments off the chip.
+
+    Rows are counted once a token and hash, so a row read twice is counted twice: an upper bound. The second value lists what crosses the host link: the FP32 weight and moments of the
+    rows in, before the layer reads them, and out again after the update. The chip widens nothing: the BF16 copy is made as the rows arrive."""
+    from vlsr.lookup_tables import is_table
+    if place not in (None, "host"):
+        raise ValueError(f"train_table: rows, or rows in host memory (got {place!r})")
+    touched: Dict[str, Tuple[float, float]] = {}
+    for op in wl.ops:
+        for a in op.accesses:
+            if op.phase == "train_fwd" and op.kind == "gather" and is_table(a.tensor.name) and a.read_bytes:
+                touched[a.tensor.name] = (touched.get(a.tensor.name, (0.0,))[0] + op.gather_rows, op.gather_row_bytes / format_bytes(1.0, a.tensor.fmt))
+    if not touched:
+        raise ValueError("train_table: this model has no n-gram lookup table")
+    out, moved = [], []
+    for op in wl.ops:
+        name = next((n for n in touched for a in op.accesses if a.tensor.name == n or a.tensor.name.startswith(n + ".")), None)
+        if name is None:
+            out.append(op)
+            continue
+        if op.name.endswith(".grad_zero"):
+            continue                                    # there is no dense gradient to clear
+        rows, width = touched[name]
+        numel = rows * width
+
+        def small(a, name=name, numel=numel):
+            t = a.tensor
+            if t.name != name and not t.name.startswith(name + "."):
+                return a
+            size = format_bytes(numel, t.fmt)
+            if t.cls == "gradient":
+                return replace(a, tensor=replace(t, bytes=size), read_bytes=min(a.read_bytes, size), write_bytes=min(a.write_bytes, size))
+            if place == "host":                         # a buffer of the step's rows, which lives on the chip as an activation does
+                t = replace(t, name=t.name.replace(".table", ".rows"), cls="activation", bytes=size)
+            return replace(a, tensor=t, read_bytes=min(a.read_bytes, size), write_bytes=min(a.write_bytes, size))
+        accesses = tuple(map(small, op.accesses))
+        if op.phase != "optimizer":
+            out.append(replace(op, accesses=accesses))
+            continue
+        full = next(a.tensor.bytes / format_bytes(1.0, a.tensor.fmt) for a in op.accesses if a.tensor.name == name)
+        share = numel / full
+        out.append(replace(op, name=op.name + "_rows", m=max(1, round(rows)), n=round(width), flops=op.flops * share, accesses=accesses,
+                           vector_ops={k: v * share for k, v in op.vector_ops.items()},
+                           vector_conversions=tuple((s, d, n * share, scaled) for s, d, n, scaled in op.vector_conversions)))
+        state = [a.tensor for a in op.accesses if a.tensor.cls in ("master_weight", "optimizer_state")]
+        each = sum(format_bytes(1.0, t.fmt) for t in state) * width
+        moved.append({"table": name, "rows": rows, "row_bytes": each, "bytes": rows * each, "off_chip_bytes": sum(t.bytes for t in state)})
+    names = {op.name for op in out}
+    out = [replace(op, deps=tuple(d for d in op.deps if d in names)) if op.deps else op for op in out]
+    return replace(wl, ops=out, meta={**wl.meta, "train_table": "rows" if place is None else "host"}), moved if place else []

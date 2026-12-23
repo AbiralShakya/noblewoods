@@ -95,3 +95,61 @@ def test_muon_flops_by_hand():
     d, ff = 1024, 3072
     sides = [(d, 2048), (d, 1024), (d, 1024), (d, 2048), (d, ff), (d, ff), (d, ff)]               # q, k, v, o, gate, up, down
     assert work == 28 * 5 * sum(4 * m * m * n + 2 * m ** 3 for m, n in sides)
+
+
+# ---------------------------------------------------------------- recipes and lookup tables (docs/predictions/training_memory.md)
+
+TABLE = 160_003_584 * 128                               # Qwen4-35B-A3B's n-gram table: rows x width
+
+
+def bytes_of(wl):
+    return training_step.held(wl.ops)
+
+
+@pytest.mark.parametrize("recipe, a_parameter", [(None, 18), ("megatron", 18), ("precision-aware", 14), ("precision-aware-bf16", 10), ("adamw-8bit", 10 + 2 * (1 + 4 / 256))])
+def test_bytes_a_parameter(recipe, a_parameter):
+    held = bytes_of(step("llama3_1_8b", 512, train_format=recipe))
+    parameters = 8_030_261_312                          # the 32,000 or so bytes of fixed rotary tables are activations here
+    assert sum(v for k, v in held.items() if k != "activation") == pytest.approx(a_parameter * parameters, rel=1e-3)
+
+
+def test_a_table_updated_by_rows():
+    dense, rows, host = (bytes_of(step("qwen4_35b_a3b", 2048, train_table=t)) for t in (None, "rows", "host"))
+    touched = 2048 * 16 * 128
+    assert dense["gradient"] - rows["gradient"] == pytest.approx(4 * (TABLE - touched), rel=1e-9)
+    assert rows["optimizer_state"] == dense["optimizer_state"] and rows["master_weight"] == dense["master_weight"]
+    assert dense["master_weight"] - host["master_weight"] == 4 * TABLE
+    assert dense["optimizer_state"] - host["optimizer_state"] == 8 * TABLE
+    assert dense["embedding_table"] - host["embedding_table"] == 2 * TABLE
+
+
+def test_the_optimizer_touches_only_those_rows():
+    ops = {op.name: op for op in step("qwen4_35b_a3b", 2048, train_table="host").ops}
+    assert not any(name.endswith("ple.gather.grad_zero") for name in ops)
+    update = ops["opt.L1.ple.table.adamw_rows"]
+    assert update.m == 2048 * 16 and update.n == 128
+    assert sum(a.read_bytes for a in update.accesses) == 4 * 4 * 2048 * 16 * 128         # master, two moments and the gradient in FP32
+
+
+def test_what_crosses_the_host_link():
+    edit = split_step.StepEdit(train_table="host")
+    split_step.rank_workload(load_config(str(ROOT / "data/models/qwen4_35b_a3b/config.json")), make_scenario("train", 1, 2048, BF16, None, "adamw"),
+                             BuildOptions(gdn_chunk_size=64, hybrid_training=True), edit)
+    (row,) = edit.moved
+    assert row["bytes"] == 2048 * 16 * 128 * 12 and row["off_chip_bytes"] == 12 * TABLE
+
+
+def test_a_remainder_is_read_with_its_weight():
+    """FP32 master = the BF16 weight and 16 more bits, so the update reads both: 2 + 2 + 2 + 8 bytes in and 2 + 2 + 8 out."""
+    op = next(o for o in step("qwen3_8b", 256, train_format="precision-aware").ops if o.name == "opt.L0.attn.q_proj.adamw")
+    n = 4096 * 4096
+    assert (sum(a.read_bytes for a in op.accesses), sum(a.write_bytes for a in op.accesses)) == (14 * n, 12 * n)
+
+
+def test_refusals_say_why():
+    with pytest.raises(ValueError, match="Adam only"):
+        step("qwen3_8b", 256, optimizer="muon", train_format="precision-aware")
+    with pytest.raises(ValueError, match="no n-gram lookup table"):
+        step("qwen3_8b", 256, train_table="rows")
+    with pytest.raises(ValueError, match="train_format"):
+        step("qwen3_8b", 256, train_format="fp4")

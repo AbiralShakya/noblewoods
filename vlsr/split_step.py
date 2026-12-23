@@ -341,6 +341,9 @@ class StepEdit:
     zero: bool = False                       # shard the optimizer's state over the data-parallel chips (vlsr.training_step)
     lookup: Optional[str] = None             # "host" or "nvme": n-gram tables outside the chip (vlsr.lookup_tables)
     host_link: Optional[Mapping[str, Any]] = None      # {"bytes_per_s": ...} for a chip whose host link no preset states
+    train_format: Optional[str] = None       # how training software stores gradients, master weights and moments: vlsr.training_step.RECIPES
+    train_table: Optional[str] = None        # "rows": update a lookup table by touched rows; "host": and keep it, with its optimizer state, in host memory
+    moved: List[Dict[str, Any]] = field(default_factory=list)      # rows with their state that cross the host link in a training step
     narrow_ids: bool = False                 # the chip reads no 64-bit integers: expert ids of a hash-routed layer stored in 32 bits
     # filled by the build
     reads: List[Dict[str, Any]] = field(default_factory=list)      # the table reads that leave the chip
@@ -372,7 +375,7 @@ class StepEdit:
         return name if run is None else _copied(name, self.plan.source.get(run, run), run)
 
     def key(self) -> tuple:
-        return (self.formats, tuple(sorted(self.parallelism.items())), self.stage, self.reuse, self.keep, tuple(sorted(self.build.items())), self.recompute, self.zero, self.lookup, tuple(sorted((self.host_link or {}).items())))
+        return (self.formats, tuple(sorted(self.parallelism.items())), self.stage, self.reuse, self.keep, tuple(sorted(self.build.items())), self.recompute, self.zero, self.train_format, self.train_table, self.lookup, tuple(sorted((self.host_link or {}).items())))
 
     def make(self, cfg, scenario, options, local_group=None) -> Workload:
         from workloads.builders import build_workload
@@ -425,10 +428,15 @@ def rank_workload(cfg, scenario, options, edit: StepEdit, local_group=None) -> W
                         pp_stage=edit.stage, _training_local_group=local_group)
     if edit.recompute not in (None, "layers"):
         raise ValueError(f"recompute: layers, or none (got {edit.recompute!r})")
-    if edit.recompute or edit.zero:
+    if edit.recompute or edit.zero or edit.train_format or edit.train_table:
         from vlsr import training_step
         if scenario.phase != "train":
-            raise ValueError("recompute and zero change a whole training step: ask for phase train")
+            raise ValueError("recompute, zero, train_format and train_table change a whole training step: ask for phase train")
+        if edit.train_table:
+            if edit.train_table not in ("rows", "host"):
+                raise ValueError(f"train_table: rows or host (got {edit.train_table!r})")
+            wl, edit.moved = training_step.table_rows(wl, "host" if edit.train_table == "host" else None)
+        wl = training_step.store_as(wl, edit.train_format) if edit.train_format else wl
         wl = training_step.recompute_layers(wl) if edit.recompute else wl
         wl = training_step.shard_optimizer(wl, par.dp) if edit.zero else wl
     if edit.narrow_ids:
@@ -543,6 +551,9 @@ def _simulate(model, chip, edit, point) -> Tuple[Dict[str, Any], Dict[str, Any]]
     if edit.reads:
         from vlsr.lookup_tables import fetch_into
         result, tables = fetch_into(result, edit.reads, hw, edit.lookup, edit.host_link)
+    if edit.moved:
+        from vlsr.lookup_tables import move_rows
+        result, tables = move_rows(result, edit.moved, hw, edit.host_link)
     report = roofline.report_from_result(hw, result, model=model, chip=name, phase=point["phase"], batch=point["batch"], context=point["context"])
     if process:
         from vlsr.node_scaling import provenance_lines
