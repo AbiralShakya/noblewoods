@@ -377,16 +377,17 @@ def _card(name, model, batch, context, phase, result) -> Card:
     times = res.get("time_by_component") or {}
     # energy_by_component is one mapped chip's step: times the mapped chips, over the step's tokens, J/token.
     tokens = step_tokens(res, batch, context, phase) / int(res.get("chips") or 1)
-    # j_per_token covers every installed chip, idle ones included, so the card's power does too (tokens/s x J/token, as
-    # the chip-spec path); one active chip's own power stays in result["results"]["power_w"].
-    tps, jpt = res.get("tokens_per_s"), res.get("j_per_token")
+    # The chips that run the model, whose energy energy_split itemizes. A server preset's idle chips are a note; result["results"] keeps both.
+    from vlsr.running_chips import box_note, running
+    own = running(res, result.get("workload") if isinstance(result.get("workload"), Mapping) else None)
+    tps, jpt, box = res.get("tokens_per_s"), own["j_per_token"], box_note(own, res.get("chips") or 1)
     return Card(chip=name, model=model, batch=batch, context=context, phase=phase, feasible=feasible,
                 tokens_per_s=tps, energy_j_per_token=jpt, step_time_s=res.get("step_time_s"),
                 power_w=tps * jpt if tps and jpt else None,
                 energy_split=energy_groups(res.get("energy_by_component") or {}, tokens),
                 limits=sorted(times.items(), key=lambda kv: -kv[1]),
                 infeasible=None if feasible else _why_not(res),
-                process=result.get("techpack"), notes=[*([res["lookup_tables"]["text"]] if res.get("lookup_tables") else ()),
+                process=result.get("techpack"), notes=[*([res["lookup_tables"]["text"]] if res.get("lookup_tables") else ()), *([box] if box else ()),
                                                        *(str(d) for d in result.get("diagnostics") or () if "AccelForge" in str(d))], result=result)
 
 

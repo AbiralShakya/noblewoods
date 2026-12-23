@@ -9911,7 +9911,9 @@ def format_report(r: Report, top: int = 10) -> str:
              if r.dp_replicas > 1 or (r.batch_system and r.batch_system != r.batch) else f"B={r.batch}")
     L.append(f"{r.hardware} | {r.workload} | {r.phase} {bdesc} S={r.seq_len} chips={r.chips}")
     metrics = r.summary()
-    energy_rate = metrics["tokens_per_j"]
+    from vlsr.running_chips import box_note, running
+    own = running({**metrics, "system_power_w": r.system_power_w})
+    energy_rate = metrics["tokens_per_j"] if own.get("installed_power_w") is None else 1 / own["j_per_token"] if own["j_per_token"] else None
     rate_text = "unavailable" if energy_rate is None else f"{energy_rate:,.2f}"
     if r.feasible is False and r.expert_routing is not None:
         L.append(f"  infeasible expert schedule   estimated step {_si(r.step_time_s, 's')}")
@@ -9927,10 +9929,12 @@ def format_report(r: Report, top: int = 10) -> str:
             L.extend(f"  {reason}" for reason in reasons if reason not in
                      {row["reason"] for row in r.thermal_detail.get("sram_temperature_failures", ())})
     else:
-        L.append(f"  tokens/s {r.tokens_per_s:,.1f}   tokens/J {rate_text}   J/token {_si(metrics['j_per_token'], 'J')}   "
+        L.append(f"  tokens/s {r.tokens_per_s:,.1f}   tokens/J {rate_text}   J/token {_si(own['j_per_token'], 'J')}   "
              f"step {_si(r.step_time_s, 's')}"
              + (("   (static power partly excluded)" if "static" in (r.energy_by_component or {}) else
                  "   (energy excludes static power)") if not r.terms.get("static_power") else ""))
+        if box := box_note(own, r.chips):
+            L.append(f"  {box}")
     td = r.thermal_detail or {}
     if r.thermal_checked and td.get("junction_temperature_upper_c") is not None:
         where = f"wafer junction upper bound {td['junction_temperature_upper_c']:.2f} C"
