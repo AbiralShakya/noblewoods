@@ -383,7 +383,9 @@ def _line(net: Network, role: str, child: float, along: Mapping[str, int], varie
     if not same or math.prod(same) > 1 and (net.reduce == "none" if output else not net.multicast):
         # Every stop has its own bytes. They enter along one axis, one lane a stop of the other, the farthest first, so the travel hides behind the queue.
         short = axes[net.enter] if axes.get(net.enter, 1) > 1 else min((n for n in axes.values() if n > 1), default=1)
-        return child * short / width, net.latency + net.hop + 2 * net.ramp, child * short * (short + 1) / 2 * (stops / short)
+        # Unless a stop's bytes leave faster than they pass one: then the farthest stop is the last to be served.
+        travel = max(net.hop, net.hop * short - child / width * (short - 1))
+        return child * short / width, net.latency + travel + 2 * net.ramp, child * short * (short + 1) / 2 * (stops / short)
     far = sum(n for n in same if n > 1)
     if not output:
         return child / width, net.latency + net.hop * far + 2 * net.ramp, child * stops
@@ -398,7 +400,7 @@ def _line(net: Network, role: str, child: float, along: Mapping[str, int], varie
             # Lemma 5.4 less the vector's own length, which is the busy time.
             depth += (2 * root - 2) * (2 * net.ramp + net.add) + max(2 * words, 2 * words - 2 * words / root + net.hop * p) - words
         elif net.reduce == "chain":
-            depth += (p - 1) * (2 * net.ramp + net.hop * bool(net.ramp) + net.add)
+            depth += (p - 1) * (2 * net.ramp + net.hop * bool(net.ramp or not net.through) + net.add)          # in an array the adder is the hop
         else:
             raise NestError(f"network {net.name!r}: reduce is chain, two_phase or none, not {net.reduce!r}")
     return busy, net.latency + depth, child * stops
@@ -506,6 +508,7 @@ def analyse(steps: Sequence[Step], problem: Problem, machine: Machine, *, homes:
     outward: List[Dict[Tuple[str, str], float]] = [{} for _ in steps]
     first_in: List[Dict[str, float]] = [{} for _ in steps]     # the first tile in and the last one out, clocks of each resource
     last_out: List[Dict[str, float]] = [{} for _ in steps]
+    at_end: List[List[Tuple[Tuple[str, str], float, float, float]]] = [[] for _ in steps]      # outputs that leave after many turns: resource, clocks in all, of one tile, turns
     far = [0.0] * len(steps)
     port: Dict[str, float] = {}
     revisit: Dict[int, float] = {}                             # step -> least clocks between two of its turns, so that a sum is written before it is read back
@@ -628,7 +631,10 @@ def analyse(steps: Sequence[Step], problem: Problem, machine: Machine, *, homes:
                 where = (f"{key}/{role}" if key.startswith("net:") and isinstance(machine.networks[key[4:].split("/")[0]].width, Mapping) else key), mode
                 inward[at][where] = inward[at].get(where, 0.0) + a
                 outward[at][where] = outward[at].get(where, 0.0) + b
-                if t.output:
+                stays = tiles * mine.volume(t) / child if t.output and child and c != "unit" else 1.0       # turns that add to one output tile before it leaves
+                if t.output and mode != "none" and stays > 1 + 1e-9:
+                    at_end[at].append((where, b, b * mine.volume(t) / child, stays))
+                elif t.output:
                     last_out[at][where] = last_out[at].get(where, 0.0) + b / tiles
                 elif child:
                     first_in[at][where] = first_in[at].get(where, 0.0) + a * mine.volume(t) / child
@@ -684,6 +690,13 @@ def analyse(steps: Sequence[Step], problem: Problem, machine: Machine, *, homes:
             each = most([inward[i]], ("tile",))
             used = steady * min(n, max(1.0, first / each if each else 1.0))              # the work on one tile, which may serve several turns
             late += first + used + last - max(first, used, last) + far[i]
+            if at_end[i]:
+                # The last tile leaves when all work is done, or word by word during the last turn, and nothing else hides it but what the pitch already set aside for tiles leaving.
+                rest = dict(outward[i])
+                for where, whole, _, _ in at_end[i]:
+                    rest[where] -= whole
+                saved = pitch - max(steady, most([inward[i], rest], beside))
+                late += max(max(0.0, one - stays * saved - (pitch if where[1] == "stream" else 0.0)) for where, _, one, stays in at_end[i])
             steady = n * (s.start + max(pitch + series, revisit.get(i, 0.0)))
         ideal *= n
     limits = dict(port)

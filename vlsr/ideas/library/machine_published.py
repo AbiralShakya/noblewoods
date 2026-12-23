@@ -52,7 +52,7 @@ def tpu_v1() -> Dict[str, Any]:
                               "dataflow": "weight_stationary", "fold_pipelining": "pipelined", "weight_load_rows_per_cycle": 1},
                              {"name": "activation", "kind": "vector", "count": 1, "freq_ghz": clock, "flops_per_cycle": 256}],
                  [_row("accumulators", "4MiB", 2 * 256 * 4 * clock * GB), _row("unified", "24MiB", 2 * 256 * clock * GB), _row("fifo", "256KiB", 2 * 256 * clock * GB),
-                  _row("ddr", "8GiB", 34 * GB, technology="ddr3")], {}, {"unified": ["activation"], "ddr": ["weight"]})
+                  _row("ddr", "8GiB", 34 * GB, technology="ddr3")], {"levels": {"accumulators": {"overlap": "stream"}}}, {"unified": ["activation"], "ddr": ["weight"]})      # a row leaves for the activation unit when its last sum is in
     return dataflow(chip, ".*", [
         {"level": "ddr", "for": [["G", "rest"], ["N", "rest"], ["K", "rest"]], "keep": ["B"]},
         {"level": "fifo", "keep": ["B"]},
