@@ -134,7 +134,13 @@ peak(step)                                                                      
 - **Ranked by size, what stopped VLSR from giving this answer itself:** no FSDP (the shipped counts are 1.2 to 4.6 times the measurement); no selective policy
   (full recomputation gives 44 GiB, none 100); the loss as the program writes it (the fused loss is 7.8 GiB lighter than `cross_entropy(logits.float())`);
   lifetimes that end at the last read (5.0 GiB); the allocator (about 10 GiB, not modelled).
-- **Time, not blind.** 5,701 tokens/s a GPU against 6,258 measured, -9%, on a 700 W preset of a different memory against a 500 W card.
+- **Time, not blind.** 5,701 tokens/s a GPU against 6,258 measured, -9%, on a 700 W preset of a different memory against a 500 W card. On 128 GPUs
+  (16 nodes of 8, `parallel.networked` with 50 GB/s cards and 20 us a message, a guess): 5,391 against 5,645, -4.5%. From 8 to 128 GPUs VLSR loses 5.4%,
+  the measurement 9.8%, with every collective in series with the passes.
+
+```bash
+python -m vlsr.ideas.library.study_models_fsdp           # the peaks on 8 and 128 GPUs, in 2 s; --time adds the steps, 25 s
+```
 
 ## Question 2. How much faster is a 3:1 linear-attention hybrid than all-MLA at a million tokens?
 

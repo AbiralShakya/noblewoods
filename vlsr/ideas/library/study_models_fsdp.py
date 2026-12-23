@@ -277,3 +277,40 @@ def peak(step: Workload) -> Dict[str, float]:
     out["total"] = sum(out.values())
     out["at"] = peak_activations(step.ops)["at"]
     return out
+
+
+# ---------------------------------------------------------------- question 1
+
+def torchtitan(gpus: int):
+    """TorchTitan's Llama 3.1 8B run at commit 9dec370 (arXiv:2410.06511, Tables 1 and 2) as an edit of the one-GPU step: FSDP over ``gpus``, the ``op`` policy,
+    the eager loss. 16 nodes of 8 on 400 Gb/s cards (50 GB/s) above 8 GPUs; 20 us a message is a guess."""
+    from vlsr.ideas import Idea
+    from vlsr.ideas.parallel import networked
+    nodes = max(1, gpus // 8)
+    return Idea(f"FSDP over {gpus}, selective policy op, eager loss", step=lambda s: fsdp(selective(eager_loss(out_of_place(halves(s, "mlp_up"))), OP_POLICY), gpus),
+                chip=None if nodes == 1 else (lambda c: networked(c, nodes, 50e9, 20.0)), source="arXiv:2410.06511; github.com/pytorch/torchtitan at 9dec370")
+
+
+def _time(gpus: int):
+    from vlsr.ideas import compare
+    from vlsr.roofline import _enlarged_memory
+    with _enlarged_memory():                      # the one-GPU step before the edit holds 219 GiB
+        found = compare(torchtitan(gpus), "llama3_1_8b", "nvidia_h100_sxm", phase="train", batch=2, context=8192, optimizer="adamw")
+    return gpus, found.after.report["summary"]["tokens_per_s"]
+
+
+if __name__ == "__main__":
+    import sys
+    from vlsr import bundled
+    from vlsr.ir import Parallelism, Precision, Scenario
+    from workloads.builders import BuildOptions, build_workload
+    from workloads.hf import load_config
+    one = build_workload(load_config(bundled.model("llama3_1_8b")), Scenario("train", 2, 8192, Precision(), Parallelism(), optimizer="adamw"), BuildOptions())
+    for gpus in (8, 128):
+        p = peak(torchtitan(gpus).step(one))
+        print(f"{gpus:4d} GPUs: {p['total'] / 2**30:6.2f} GiB at {p['at']}  (" + ", ".join(f"{k} {v / 2**30:.2f}" for k, v in p.items() if k not in ("total", "at")) + ")")
+    if "--time" in sys.argv:                      # about 25 s a point
+        from concurrent.futures import ProcessPoolExecutor
+        with ProcessPoolExecutor(2) as pool:
+            for gpus, rate in pool.map(_time, (8, 128)):
+                print(f"{gpus:4d} GPUs: {rate:,.0f} tokens/s a GPU, nvidia_h100_sxm, collectives in series with the passes")
