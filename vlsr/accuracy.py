@@ -2,6 +2,8 @@
 
     accuracy: {weight_load: skewed, array_drain: by_format}
 
+    python -m vlsr.accuracy          # every option: its choices, what it corrects, where the evidence is
+
 Leaving the section out, or leaving a name out of it, changes nothing: every stored result reproduces bit for bit.
 ``OPTIONS`` says what each one corrects; docs/results/engine_fixes.md gives the evidence and the effect.
 
@@ -188,3 +190,10 @@ def scope(options: Optional[Mapping[str, str]], *, hbm_stacks: int = 2):
             yield
     finally:
         _active.reset(token)
+
+
+if __name__ == "__main__":
+    import textwrap
+    for name, (choices, what, where) in OPTIONS.items():
+        print(f"{name}: {' | '.join(choices)}")
+        print(textwrap.indent(textwrap.fill(f"{what} [{where}]", 150), "    "))

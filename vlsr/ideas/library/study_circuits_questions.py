@@ -65,7 +65,7 @@ def between_dies() -> List[Dict[str, Any]]:
 
 # 3 --------------------------------------------------------------------------------------------------------------------------------------------------------------
 
-def sram_supply(high: float = 0.8, low: float = 0.5, access_ns: float = 4.5, access_pj: float = 1.0, leak_w: float = 1.0, kbit: int = 512) -> Dict[str, Dict[str, float]]:
+def sram_supply(high: float = 0.8, low: float = 0.5, access_ns: float = 4.5, access_pj: float = 2.7, leak_w: float = 370e-6, kbit: int = 512) -> Dict[str, Dict[str, float]]:
     """A 40 nm class macro moved from ``high`` to ``low`` volts by circuits.supply: with the transistor law we have, for a typical cell and for the slowest of the macro."""
     from vlsr.ideas.circuits import VTL, Part, supply
     out = {}
@@ -73,7 +73,8 @@ def sram_supply(high: float = 0.8, low: float = 0.5, access_ns: float = 4.5, acc
     for name, law in (("a typical cell", VTL), ("the slowest cell", weakest)):
         part = Part("macro", 40, "x", "the study's question", {"period_ns": {"typical": access_ns}, "energy_pj": access_pj, "leakage_w": leak_w}, volts=high, law=replace(law))
         moved = supply(part, low)
-        out[name] = {"access time": moved["period_ns"]["typical"] / access_ns, "energy of an access": moved["energy_pj"] / access_pj, "leakage": moved["leakage_w"] / leak_w}
+        out[name] = {"access time": moved["period_ns"]["typical"] / access_ns, "energy of an access": moved["energy_pj"] / access_pj, "leakage": moved["leakage_w"] / leak_w,
+                     "pJ with leakage, busy at its own speed, before": part.busy_pj(), "after": moved.busy_pj()}
     return out
 
 
