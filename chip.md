@@ -132,11 +132,15 @@ The bus takes $2.1\%$ of the energy of a token.<d-footnote>Qwen3-8B with 16 user
 
 ### Bandwidth
 
-The bus consists of $51{,}232$ such wires.<d-footnote>This is too many. At their present spacing they would take 41 mm side by side, and the die is 29 mm wide. We found this after the design was finished and are correcting it.</d-footnote> Each carries one bit per cycle at $637$ MHz, so
+How many such wires can the bus have? They must all cross the edge of the die that faces the HBM, which is $29.0$ mm long. Two metal layers run in the right direction, with room for one wire every $0.8$ µm on one and every $1.6$ µm on the other. We give the bus half of these tracks, since power and other signals need the rest:
 
-$$BW_{\text{bus}} = \frac{51{,}232 \times 637\ \text{MHz}}{8\ \text{bits per byte}} = 4.08\ \text{TB/s},$$
+$$\frac{1}{2} \times 29{,}000\ \text{µm} \times \left(\frac{1}{0.8\ \text{µm}} + \frac{1}{1.6\ \text{µm}}\right) \approx 27{,}200\ \text{wires}.$$
 
-which is the value in the figure at the start of this part.
+Our bus uses $27{,}168$. On a typical chip each could carry a bit every $1{,}569$ ps, but a design has to work on slow chips too, where the cycle is $1.92$ times longer. The bus then runs at $332$ MHz, and
+
+$$BW_{\text{bus}} = \frac{27{,}168 \times 332\ \text{MHz}}{8\ \text{bits per byte}} = 1.13\ \text{TB/s},$$
+
+which is the value in the figure at the start of this part. It is little more than a quarter of the $4.10$ TB/s at the pins of the HBM.<d-footnote>Our first design had 51,232 wires and 4.08 TB/s. Side by side they would take 41 mm, and the die is 29 mm wide. We noticed only after the design was finished.</d-footnote>
 
 The number of wires is limited by the length of the edge that they cross, while the number of multipliers is limited by the area of the die. If both sides of a square die are doubled, there is room for four times the multipliers but only twice the wires. This is the reason that bandwidth, rather than arithmetic, is usually what runs out.
 
