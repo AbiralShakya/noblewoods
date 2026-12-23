@@ -24,5 +24,5 @@ def test_the_operations_add_up_to_the_step(tmp_path):
 
 def test_python_gives_the_same_rows():
     tables = vlsr.tables("smollm2_135m", "nw45_final_fast", **POINT)
-    assert set(tables) == {"operations", "resources", "background"} and tables["operations"][0]["operation"]
-    assert len({tuple(row) for row in tables["operations"]}) == 1            # one set of columns, as a DataFrame wants
+    assert set(tables) == {"operations", "resources", "background", "traffic", "occupancy", "working_set", "mapping"} and tables["operations"][0]["operation"]
+    assert all(len({tuple(row) for row in table}) == 1 for table in tables.values())            # one set of columns, as a DataFrame wants
