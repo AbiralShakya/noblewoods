@@ -48,10 +48,10 @@ export function initialDockLayout(): DockLayout {
   };
 }
 
-/** The layout with the pinned "Circuit to token" tab after Overview. */
+/** The layout with the pinned "Circuits" tab after Overview. */
 export function withStackTab(layout: DockLayout): DockLayout {
   const [first, ...rest] = layout.groups;
-  return { ...layout, groups: [{ ...first, tabs: [first.tabs[0], { id: "stack", kind: "stack", title: "Circuit to token", pinned: true }, ...first.tabs.slice(1)] }, ...rest] };
+  return { ...layout, groups: [{ ...first, tabs: [first.tabs[0], { id: "stack", kind: "stack", title: "Circuits", pinned: true }, ...first.tabs.slice(1)] }, ...rest] };
 }
 
 /** Open or focus a design tab in the active group (or keep Compare if docked on one side). */

@@ -401,7 +401,8 @@ def test_measured_period_limits_the_selected_clock():
                 "board_limit_exceeded": False}
 
     factor, span, found = select_operating_point(lambda f: 1 / f, assess, 1, floor=None, policy="throttle")
-    assert (factor, span) == (0.5, 2)
+    allowed = 1 / 3 / 0.5                                       # a 3 ns period on a 0.5 GHz clock
+    assert allowed - 1 / 128 <= factor <= allowed and span == 1 / factor
     assert found["status"] == "within modeled junction limit"
 
 

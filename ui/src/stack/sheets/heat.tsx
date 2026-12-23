@@ -95,7 +95,7 @@ export function HeatSheet({ ctx, o }: { ctx: Ctx; o: Opt }): ReactElement {
       <Fig title="Supply: static loss between pads at the hottest block" caption={`${N(1000 * q.s.peak)} mW/mm² at ${q.s.vdd} V on the 45 nm grid of metal 1, 4 and 7. Left: one net across a pad cell. Right: both nets against pad spacing, by the closed form; the ring is the solved cell. ${q.best * q.s.p.pitch_um >= 60 * q.s.p.pitch_um ? "The search stops at 60 sites." : `The widest spacing in budget is ${N(q.best * q.s.p.pitch_um)} µm.`}`}><Supply ctx={ctx} o={o} /></Fig>
       <section className={card}><h3 className="mb-2 text-[12.5px] font-medium text-ink">The same power in each package, and published parts</h3>
         <Table head={["", "Logic, °C", "HBM, °C", "Logic, W/mm²"]} own={[BONDS.indexOf(b)]} rows={[...all.map(([x, v]) => [NAME[x], N(v.hot.t, 1), N(v.hbmC, 1), q.s.mean.toFixed(3)]), ["NVIDIA H100, 700 W board, 814 mm², 2022", "", "", "≤ 0.86"], ["imec, HBM beside a GPU, simulated, 2025", "69.1", "", ""], ["imec, HBM on a GPU, simulated, 2025", "141.7", "", ""], ["TSMC, water on silicon, measured, 2025", "", "", "1.9 carried"]]} />
-        <p className="mt-2 text-[11.5px] leading-[1.45] text-ink-2">Package choice matters at GPU power density. Here it moves the logic die by {N(Math.max(...all.map(([, v]) => v.hot.t)) - Math.min(...all.map(([, v]) => v.hot.t)), 1)} K. The H100 figure divides board power by die area, so the die itself is lower.</p></section>
+        <p className="mt-2 text-[11.5px] leading-[1.45] text-ink-2">The package moves the logic die by {N(Math.max(...all.map(([, v]) => v.hot.t)) - Math.min(...all.map(([, v]) => v.hot.t)), 1)} K. The H100 figure divides board power by die area, so the die itself is lower.</p></section>
     </Sheet>
   );
 }

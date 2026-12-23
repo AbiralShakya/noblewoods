@@ -74,7 +74,7 @@ export interface SheetProps { q: Schedule; S: number; hop: number; wire: number;
 /** Chips and collectives as an architect draws them: the wiring with its loads, the exchange against time, and the same exchange on other wirings. */
 export function CollectiveSheet({ q, S, hop, wire, rows, follow }: SheetProps) {
   const cost = q.steps.map((s) => hop + (busiest(q, s) / q.n) * wire), all = cost.reduce((a, b) => a + b, 0), wait = (hop * q.steps.length) / all, best = Math.min(...rows.map((r) => r.latency + r.bytes));
-  const say = wait > 0.8 ? `${Math.round(100 * wait)}% of this time is waiting for one step after another. Faster links would hardly help. Fewer steps would.` : wait < 0.2 ? `${Math.round(100 * (1 - wait))}% of this time is bytes on the links. Fewer steps would hardly help. More bandwidth would.` : `Waiting for steps takes ${Math.round(100 * wait)}% of this time and moving bytes takes the rest, so both matter.`;
+  const say = wait > 0.8 ? `${Math.round(100 * wait)}% of this time is waiting for one step after another.` : wait < 0.2 ? `${Math.round(100 * (1 - wait))}% of this time is bytes on the links.` : `Waiting for steps takes ${Math.round(100 * wait)}% of this time and moving bytes takes the rest, so both matter.`;
   const card = "rounded-[6px] border border-rule bg-bg p-3";
   return (
     <div className="flex flex-col gap-3 p-3">

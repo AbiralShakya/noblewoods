@@ -40,6 +40,7 @@ import {
   findTab,
   focusCompareInLayout,
   initialDockLayout,
+  withStackTab,
   openDesignInLayout,
   openDocInLayout,
   updateDocInLayout,
@@ -111,7 +112,7 @@ export function App() {
 
   // One analysis at a time, whichever design is in focus: panes side by side compare like with like.
   const [stageTab, setStageTab] = useState<StageTab>("bottleneck");
-  const [dockLayout, setDockLayout] = useState<DockLayout>(() => initialDockLayout());
+  const [dockLayout, setDockLayout] = useState<DockLayout>(() => withStackTab(initialDockLayout()));
   const [railWidth, setRailWidth] = useLocalStorage<number>("vlsr.railWidth", 300);
   const [wideRailOpen, setWideRailOpen] = useLocalStorage<boolean>("vlsr.railOpen", true);
   // On a narrow window the rail would take most of the results, so it starts closed there.

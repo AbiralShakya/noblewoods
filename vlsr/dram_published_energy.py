@@ -1,6 +1,7 @@
 """Bind datasheet IDD differences to command-addressed array energy totals."""
 
 import json
+from pathlib import Path
 from functools import lru_cache
 
 from vlsr.accuracy import choice
@@ -35,8 +36,7 @@ PIN_SHARE = PATTERN["pins"] / (PATTERN["pins"] + PATTERN["vias"] + PATTERN["bank
 def h200():
     """pJ a bit above idle in the memory of an H200 streaming at 4.5 TB/s, from vlsr/backends/ramulator_data/h200_hbm3e_measured.json. nvidia-smi memory power: NVIDIA does not say what it
     includes or how exact it is. The board reading of the same tool is within 5% (Yang et al., SC 2024, arXiv:2312.02741); 5% of this one is 0.35 pJ a bit. The idle of one board wanders by 2 W, 0.05."""
-    from vlsr._resources import resource_path
-    data = json.loads(resource_path("vlsr", "backends", "ramulator_data", "h200_hbm3e_measured.json").read_text())
+    data = json.loads((Path(__file__).resolve().parent / "backends" / "ramulator_data" / "h200_hbm3e_measured.json").read_text())        # in the package itself, installed or not
     above = lambda watts, idle, rate: (watts - idle) / (rate * 8e-3)
     boards = [above(u["read_rand_total_W"], u["idle_W"], u["read_GBps"]) for u in data["units"]]
     idle, more = data["units"][0]["idle_W"], data["unit1_other_kernels"]

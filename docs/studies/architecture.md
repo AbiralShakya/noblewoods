@@ -204,7 +204,7 @@ So output tokens belong on the A100 by price, and prompts are even. The network 
 | The compute divides by the number of chips | 3 | not separable here | `--formats` simulates each chip's own share |
 | Collectives scale from four A100s | 3 | 8.7 of 15 ms | `nvlink5_latency` for the newest links only |
 | Idle and partly busy accelerators draw little | 3 | 127 W against about 308 | The preset's `static_power_w` |
-| Power limit: half the clock or none | our own chips | 27% of speed (below) | Yes, now: `accuracy: {clock_search: fine}` |
+| Not an ideal but a fault: over its power limit a chip ran at half its clock | our own chips | up to 31% of speed (below) | Corrected: [clock_search.md](../results/clock_search.md) |
 
 ## Where I had to open the source
 
@@ -230,16 +230,8 @@ Each was a hole in the docs or the interface. Done means changed on this branch.
 
 ## The clock under a power limit
 
-`select_operating_point` tried half the clock, then a quarter. `accuracy: {clock_search: fine}` looks between the last clock that failed and the first that passed, to 1/128, and only ever returns a clock it tested.
-0.6B, one sequence of 4,096, backward, on `nw45_vlsr_realistic` with low-swing buses and faster cells, limit 160 W:
-
-| Cells' period, times today's | 0.40 | 0.34 | 0.30 | 0.25 |
-|---|---:|---:|---:|---:|
-| Tokens/s, as before | 2,287 | 2,535 | 2,674 | **1,965** |
-| with the fine search | 2,287 | 2,535 | 2,674 | **2,692** (clock 0.859, 159 W, energy a token -8.5%) |
-
-Before, a faster cell made the chip 27% slower. Nine shipped chip specs at 45 and 7 nm, decoding and training a 135M model at 25 C, run below their limit at full clock, so the option moves none of them. Off, results are the same to the last digit on the chip above.
-Presets with a board limit solve their clock another way and were never halved.
+A die over its power limit was tried at half the clock, then a quarter. Making its logic cells faster could therefore make a chip slower: 2,674 tokens/s at 0.30 of today's period and 1,861 at 0.27. It now runs at the fastest clock that meets
+the limit, to 1/128, and gets 2,680. That is the engine's default since behaviour 9, with what moved and what did not in [clock_search.md](../results/clock_search.md).
 
 ## What blocks the most questions, in order
 

@@ -34,7 +34,8 @@ mark exhausted cases in the result.
 
 By default, an over-limit estimate is infeasible. A `thermal.policy: throttle` design tests
 lower scheduled clocks within the supported clock range and keeps a point only after the
-junction and electrical checks pass at that point. `thermal.tj_max_c` accepts `"*"` as a
+junction and electrical checks pass at that point. It is the fastest such clock to 1/128 of the rated one
+([clock_search.md](../results/clock_search.md)). `thermal.tj_max_c` accepts `"*"` as a
 common budget in the generated package. Diagnostic exclusions are available through
 `options.exclude_terms`.
 
@@ -398,10 +399,12 @@ package (57 layers plus spreader and sink) with HotSpot 7.0 on idle 8-core clust
 cells) at 133 s. One package assessment, including its feedback and clock search, may charge 180
 projected solver seconds. The budget is per package assessment: the component and logic
 temperature repricing loop runs up to 6 trials plus the final pricing, so up to 7 assessments
-of 180 s each. When the clock search rejects trials (at most 8 of its 9), each rejected trial is
-repriced by its own loop of up to 6 assessments, so one evaluation takes at most 6 + 8 x 6 + 1 = 55
-assessments of 180 s each, unless the caller passes one budget for all of them (as a parameter
-sensitivity replay does). A mesh above 350,000 cells is refused before it runs. An explicit
+of 180 s each. The clock search halves the clock at most 8 times until the limits are met, then raises
+it to the fastest that still meets them: two or three more trials where the limit is power or heat, 6
+at most, and only while the budget covers another trial and as much again. Each rejected trial faster than the
+chosen clock is repriced by its own loop of up to 6 assessments, so one evaluation takes at most
+6 + 14 x 6 + 1 = 91 assessments of 180 s each, unless the caller passes one budget for all of them (as a
+parameter sensitivity replay does). A mesh above 350,000 cells is refused before it runs. An explicit
 sensitivity request has a separate budget of 3,000 projected solver seconds across the thermal
 default matrix, with up to 1,800 per replay case for leakage iteration on the finer mesh. It
 runs up to two independent replays at once and starts the finest-grid case first. A refused or
