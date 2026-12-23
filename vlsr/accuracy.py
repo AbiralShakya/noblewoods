@@ -1,0 +1,114 @@
+"""Corrections to the engine, each a named option that is off unless a chip file asks for it.
+
+    accuracy: {weight_load: skewed, array_drain: by_format}
+
+Leaving the section out, or leaving a name out of it, changes nothing: every stored result reproduces bit for bit.
+``OPTIONS`` says what each one corrects; docs/results/engine_fixes.md gives the evidence and the effect.
+
+A choice is read once, while the hardware is compiled, and written into the record it changes (a compute unit, a DRAM timing
+record, a link). Everything after that, caches included, sees it as part of the hardware.
+"""
+from __future__ import annotations
+
+from contextlib import contextmanager, nullcontext
+from contextvars import ContextVar
+from typing import Any, Dict, Mapping, Optional
+
+# name: (choices, what it corrects, where the evidence is)
+OPTIONS: Dict[str, tuple] = {
+    "weight_load": (("together", "skewed"),
+                    "How a broadcast weight load meets the activation wave. together: the drawn circuit, a row's weights "
+                    "written in all columns in one clock, which spaces tiles by columns + rows per clock. skewed: delay "
+                    "registers that keep today's spacing, with their area, energy and leakage.",
+                    "vlsr/weight_arrival.py, vlsr/derivations/weight_load_sim.py"),
+    "array_drain": (("by_format",),
+                    "Fill and drain of the matrix array in every mapper from its own format: 224 clocks for the bf16 mesh, "
+                    "whose multiplier-adder is three clocks deep, not 126.", "vlsr/mappers/systolic.py"),
+    "hbm_timing": (("ramulator", "ramulator_gap_2"),
+                   "HBM4 service from Ramulator 2.1's own HBM4 model, simulated and stored, in place of the closed form. In a chip file: "
+                   "memory.hbm.timing. ramulator has reads from different stack IDs 3 clocks apart, the standard's minimum; "
+                   "ramulator_gap_2 has 2, which a published part meets.", "vlsr/backends/ramulator_data/hbm4.json, "
+                   "physical/ramulator/hbm4_sweep.py"),
+    "hbm_row_limits": (("per_pseudochannel",),
+                       "tRRD and tFAW bind each pseudochannel on its own, as JEDEC and Ramulator have them; the row command bus "
+                       "the two share is counted instead.", "vlsr/hbm_accuracy.py, physical/ramulator/hbm4_groups.py"),
+    "hbm_pages": (("shared",),
+                  "Consecutive stripes of one object in a pseudochannel share a 1 KiB page: one activation a page, not one a "
+                  "256-byte stripe.", "vlsr/hbm_accuracy.py"),
+    "hbm_objects": (("contiguous",),
+                    "Reads of an object longer than two pages in each pseudochannel alternate bank groups like a stream, not at "
+                    "random.", "vlsr/hbm_accuracy.py"),
+    "hbm_controller_energy": (("by_activation",),
+                              "The controller energy of a gather splits into a part per burst and a part per opened row. The measured "
+                              "trace opened a row for every burst.", "vlsr/presets/fabric/controller_characterization.yaml"),
+    "hbm_bank_groups": (("stack_id_gap_2", "stack_id_gap_3"),
+                        "HBM4 with two bank groups of eight banks in each stack ID (JESD270-4A), 12 dice high. The number is tCCDR in "
+                        "clocks, the gap between reads from different stack IDs.", "vlsr/hbm_accuracy.py, docs/results/engine_fixes.md"),
+    "array_glitches": (("counted",),
+                       "Switching of the multiplier-adders before they settle, which the routed blocks' zero-delay activity leaves "
+                       "out. INT8 is our measurement with cell delays; bf16 borrows the ratio of our E4M3 cell.",
+                       "data/number_formats/nangate45_format_blocks.json, vlsr/array_corrections.py"),
+    "bus_repeaters": (("coupled",),
+                      "Controller-to-bank bus repeaters sized to close at the slow corner while both neighbours switch the other way.",
+                      "vlsr/bus_clock.py, vlsr/stack/steps/_wire_spice.py (ngspice)"),
+    "bus_cross_section": (("m8", "m8_m10", "asap7_m9"),
+                          "The bus must cross the die edge where the HBM controllers sit: at most half the tracks of these layers on one "
+                          "die side. asap7_m9 is for 7 nm: 0.16 um wires at 0.32 um pitch.", "vlsr/fabric_routes.py"),
+    "power_gate_breakeven": (("by_node",),
+                             "At 7 nm, the break-even time of the array power gate solved for ASAP7 at 27 C (5.9 us), not the 45 nm one.",
+                             "data/techpacks/asap7.yaml, lever.power_gate_header.sram.TT_0.7V_27C"),
+    "package_wires": (("solved",),
+                      "Lanes on an interposer or package solved as coupled lossy lines, with time of flight, reflections and an eye that "
+                      "must stay open, in place of the Elmore delay.", "vlsr/package_lines.py"),
+    "nvlink5_latency": (("fitted",),
+                        "Collective latency of the 72-GPU domain fitted on two GB200 measurements, not carried over from four A100s.",
+                        "vlsr/rack.py, data/rack/gb200_allreduce.json"),
+    "switch_chips": (("published",),
+                     "18 NVLink 5 switch chips for 72 GPUs, as NVIDIA states, not 41 derived from the older chip's ports. Their power "
+                     "stays an assumption.", "data/rack/components.yaml"),
+    "optics": (("measured_ring",),
+               "A measured ring's loss at its bias point and heater, and the clocking and digital energy an engine built from parts "
+               "leaves out.", "vlsr/optical_link.py"),
+    "bond_heat": (("measured",),
+                  "Heat resistance of the layer between bonded dies as measured: 8.0 mm2K/W for 50 um microbumps with underfill, 0.95 for "
+                  "a hybrid bond. The engine uses 5.0 for both.", "vlsr/bond_heat.py"),
+}
+HBM = ("hbm_timing", "hbm_row_limits", "hbm_pages", "hbm_objects", "hbm_controller_energy", "hbm_bank_groups")
+_active: ContextVar[Mapping[str, str]] = ContextVar("accuracy_options", default={})
+
+
+def check(options: Any) -> Dict[str, str]:
+    """The stated options, or ValueError naming what is allowed."""
+    if options is None:
+        return {}
+    if not isinstance(options, Mapping):
+        raise ValueError("accuracy: give a mapping of option to choice")
+    for name, value in options.items():
+        if name not in OPTIONS:
+            raise ValueError(f"accuracy.{name}: unknown option (supported: {', '.join(OPTIONS)})")
+        if value is not None and value not in OPTIONS[name][0]:
+            raise ValueError(f"accuracy.{name}: {value!r} (supported: {', '.join(OPTIONS[name][0])})")
+    return {name: value for name, value in options.items() if value is not None}
+
+
+def choice(name: str) -> Optional[str]:
+    """What the running evaluation asked for, or None for today's behaviour."""
+    return _active.get().get(name)
+
+
+@contextmanager
+def scope(options: Optional[Mapping[str, str]]):
+    token = _active.set(check(options))
+    try:
+        if any(choice(name) for name in ("weight_load", "array_drain", "array_glitches")):
+            from vlsr.array_corrections import installed
+        else:
+            installed = nullcontext
+        if choice("package_wires"):
+            from vlsr.package_lines import installed as solved_lines
+        else:
+            solved_lines = nullcontext
+        with installed(), solved_lines():
+            yield
+    finally:
+        _active.reset(token)

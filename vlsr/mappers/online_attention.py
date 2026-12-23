@@ -7,6 +7,7 @@ from itertools import groupby
 import math
 
 from vlsr.ir import FORMAT_BITS
+from vlsr.weight_arrival import load_cycles
 from vlsr.mappers import online_stripes
 from vlsr.mappers.accelforge import _local_sram
 from vlsr.mappers.attention import (
@@ -131,7 +132,7 @@ def _fold_service(unit, queries, cols, inner, rows, columns, fmt):
     """Keep one partial-sum stripe and retire it before the next output fold."""
     col_folds, red_folds = math.ceil(cols / columns), math.ceil(inner / rows)
     fill = unit.fill_drain_cycles(fmt)
-    load = math.ceil(rows / (unit.weight_load_rows_per_cycle or 1))
+    load = load_cycles(unit, rows, fmt)
     drains = col_folds * red_folds
     if unit.fold_pipelining == "none":
         cycles = col_folds * red_folds * (queries + load + fill)

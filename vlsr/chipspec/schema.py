@@ -35,6 +35,11 @@ def _thermal_modes():
     return THERMAL_MODES
 
 
+def _accuracy():
+    from vlsr.accuracy import OPTIONS
+    return OPTIONS
+
+
 def _excludable():
     from vlsr.evaluate import EXCLUDABLE_TERMS
     return list(EXCLUDABLE_TERMS)
@@ -175,6 +180,10 @@ def design_fields(base: Path) -> List[dict]:
           "per 0.5 GHz cycle) or 2x_burst (two bursts per cycle; ESTIMATE: datapath doubled, control shared, area and "
           "standby x 1.5).", choices=["litedram_1x", "2x_burst"], default="litedram_1x", status="assumption",
           source="vlsr/hbm_knobs.py, docs/results/hbm_service_rate.md"),
+        F("memory.hbm.timing", "choice", "HBM4 service: closed_form (today) or stored runs of Ramulator 2.1's own HBM4 model, with reads "
+          "from different stack IDs 3 clocks apart (ramulator, the standard's minimum) or 2 (ramulator_gap_2, which a published part "
+          "meets).", choices=["closed_form", *_accuracy()["hbm_timing"][0]], default="closed_form", status="derived",
+          source=_accuracy()["hbm_timing"][2]),
         F("floorplan.bus_clock_ratio", "choice", "Controller-to-bank bus clock as a multiple of the core clock: 1 "
           "(today, one bit per lane per core cycle), 2 (2x or DDR, +4 % energy/bit), 3 (~1 GHz, one mid-route flop, "
           "+6 %). Bandwidth = lanes x bus clock; the bus clock tree is a lower bound.", choices=[1, 2, 3], default=1,
@@ -190,6 +199,8 @@ def design_fields(base: Path) -> List[dict]:
         F("package.die_to_die", "fixed", "Set by the packaging design.", fixed=True, default="none"),
         F("system.chips", "fixed", "Chip specs compile single-chip systems.", fixed=True, default=1),
         F("system.scale_up", "fixed", "Chip specs compile single-chip systems.", fixed=True, default="none"),
+        *(F(f"accuracy.{name}", "choice", what, choices=list(choices), status="derived", source=source, default=None)
+          for name, (choices, what, source) in _accuracy().items() if name != "hbm_timing"),
         F("choices.weight_prefetch", "choice", "Cross-kernel weight prefetch from HBM into SRAM.",
           choices=["off", "auto", "on"], default="off"),
         F("choices.gdn_qk_l2norm", "choice", "Gated DeltaNet decode with the fused recurrent update: in_kernel (default: "

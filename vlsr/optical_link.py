@@ -13,6 +13,7 @@ import math
 from typing import Dict, List, Optional
 
 from vlsr import serdes_links as sl
+from vlsr.accuracy import choice
 
 
 def _src(doi, title, authors, venue, year, sentence):
@@ -90,6 +91,17 @@ ASSUMPTIONS: Dict[str, Dict[str, object]] = {
 }
 
 
+# accuracy: {optics: measured_ring}. The ring of Yuan et al. 2024 (SOURCES["ring_modulator_fj_per_bit"]): 0.9 dB lost off resonance and 6 dB more at the
+# bias it modulates at; 73 pm/mW over a 5.7 nm free spectral range is 39 mW per pi. TeraPHY's own breakdown gives what an engine built from parts leaves
+# out: C. Sun et al., IEEE VLSI Technology 2020, figure 2g, doi 10.1109/VLSITECHNOLOGY18217.2020.9265012, at 25 Gb/s a ring in 45 nm SOI.
+MEASURED_RING = {"insertion_db": 0.9 + 6.0, "heater_mw_per_pi": 39.0}
+CLOCK_AND_DIGITAL_PJ = {"clock_generation": 2.21, "digital": 0.75 + 0.34}
+
+
+def _heater_mw_per_pi() -> float:
+    return MEASURED_RING["heater_mw_per_pi"] if choice("optics") else SOURCES["ring_heater_mw_per_pi"]["value"]
+
+
 MODULATORS = ("ring", "mzm")
 LASERS = ("dfb", "comb")
 
@@ -115,7 +127,8 @@ def loss_budget(modulator: str, laser: str) -> Dict[str, float]:
     lz = SOURCES["laser_dfb" if laser == "dfb" else "laser_comb"]["value"]
     wg = SOURCES["waveguide_db_per_cm"]["value"] * a["waveguide_cm_per_pic"]
     ec = SOURCES["edge_coupler_db"]["value"]
-    mod = a["ring_insertion_db"] if modulator == "ring" else SOURCES["mzm_insertion_db"]["value"]
+    ring = MEASURED_RING["insertion_db"] if choice("optics") else a["ring_insertion_db"]
+    mod = ring if modulator == "ring" else SOURCES["mzm_insertion_db"]["value"]
     return {
         "laser_to_fiber": -10.0 * math.log10(lz["fiber_coupling"]),
         "fiber_to_tx_pic": ec, "tx_waveguide": wg, "modulator": mod, "tx_pic_to_fiber": ec,
@@ -141,7 +154,7 @@ def link(rate_gbps: float, modulator: str = "ring", laser: str = "dfb",
     p_laser_elec_mw = p_laser_mw / lz["wpe"]
     parts = {"laser": p_laser_elec_mw / rate_gbps}  # mW / (Gb/s) = pJ/b
     if modulator == "ring":
-        heater_mw = SOURCES["ring_heater_mw_per_pi"]["value"] * 2.0 * ASSUMPTIONS["heater_mean_offset_fsr"]["value"]
+        heater_mw = _heater_mw_per_pi() * 2.0 * ASSUMPTIONS["heater_mean_offset_fsr"]["value"]
         parts["ring_heater"] = heater_mw / rate_gbps
     if engine_pj_per_bit is not None:
         parts["engine_measured"] = engine_pj_per_bit
@@ -149,6 +162,8 @@ def link(rate_gbps: float, modulator: str = "ring", laser: str = "dfb",
         parts["modulator_and_driver"] = (SOURCES["ring_modulator_fj_per_bit"]["value"] * 1e-3 if modulator == "ring"
                                          else SOURCES["mzm_driver_pj_per_bit"]["value"])
         parts["tia"] = SOURCES["tia_power_112g_w"]["value"] * 1e3 / 112.0
+        if choice("optics"):
+            parts.update(CLOCK_AND_DIGITAL_PJ)
     hop = 1.1  # gangasani2025_lssc, <1.1 pJ/b per XSR link (bound)
     parts["host_xsr_hops"] = ASSUMPTIONS["host_hops"]["value"] * hop
     out = {"rate_gbps": rate_gbps, "modulator": modulator, "laser": laser, "sensitivity_dbm": p_rx_dbm,
@@ -180,7 +195,7 @@ def engine_from_parts(rate_gbps: float, modulator: str, loss_db: Optional[float]
     parts: Dict[str, float] = {}
     if modulator == "ring":
         parts["ring_modulator"] = SOURCES["ring_modulator_fj_per_bit"]["value"] * 1e-3
-        parts["ring_heater"] = SOURCES["ring_heater_mw_per_pi"]["value"] * 2.0 * ASSUMPTIONS["heater_mean_offset_fsr"]["value"] / rate_gbps
+        parts["ring_heater"] = _heater_mw_per_pi() * 2.0 * ASSUMPTIONS["heater_mean_offset_fsr"]["value"] / rate_gbps
     else:
         parts["mzm_and_driver"] = SOURCES["mzm_driver_pj_per_bit"]["value"]
     parts["tia"] = SOURCES["tia_power_112g_w"]["value"] * 1e3 / 112.0

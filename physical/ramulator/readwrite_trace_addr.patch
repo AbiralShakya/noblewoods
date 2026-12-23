@@ -1,0 +1,52 @@
+Ramulator 2.1 at 7bead6cb7c4b03e095c6d4769ae3181a8e0bf6da. ReadWriteTrace sends address vectors without a linear address, so the
+controller's write coalescing and read forwarding, which compare linear addresses, take every buffered write for the same one:
+20,000 distinct writes, 19,884 of them coalesced. Read-only traces are not affected.
+
+diff --git a/src/ramulator/frontend/impl/memory_trace/readwrite_trace.cpp b/src/ramulator/frontend/impl/memory_trace/readwrite_trace.cpp
+index d8a341b..b3dc282 100644
+--- a/src/ramulator/frontend/impl/memory_trace/readwrite_trace.cpp
++++ b/src/ramulator/frontend/impl/memory_trace/readwrite_trace.cpp
+@@ -2,6 +2,7 @@
+ #include <fmt/format.h>
+ #include <fstream>
+ #include <iostream>
++#include <map>
+ 
+ #include "ramulator/base/param.h"
+ #include "ramulator/frontend/i_frontend.h"
+@@ -17,6 +18,9 @@ class ReadWriteTrace : public IFrontEnd, public Implementation {
+   struct Trace {
+     bool is_write;
+     AddrVec_t addr_vec;
++    // The controller coalesces writes and forwards reads by linear address, which an address vector does not have.
++    // Number the distinct vectors, so that only requests to the same location match.
++    Addr_t addr;
+   };
+   std::vector<Trace> m_trace;
+ 
+@@ -38,6 +42,7 @@ class ReadWriteTrace : public IFrontEnd, public Implementation {
+   void tick() override {
+     const Trace& t = m_trace[m_curr_trace_idx];
+     Request req(t.addr_vec, t.is_write ? Request::Type::Write : Request::Type::Read);
++    req.addr = t.addr;
+     req.size_bytes = m_memory_system->get_tx_bytes();
+     bool sent = m_memory_system->send(req);
+     if (sent) {
+@@ -70,6 +75,7 @@ class ReadWriteTrace : public IFrontEnd, public Implementation {
+       throw std::runtime_error(fmt::format("Trace {} cannot be opened!", file_path_str));
+     }
+ 
++    std::map<AddrVec_t, Addr_t> numbered;
+     std::string line;
+     int line_num = 0;
+     while (std::getline(trace_file, line)) {
+@@ -100,7 +106,8 @@ class ReadWriteTrace : public IFrontEnd, public Implementation {
+         addr_vec.push_back(static_cast<int>(std::stoll(token)));
+       }
+ 
+-      m_trace.push_back({is_write, addr_vec});
++      Addr_t addr = numbered.try_emplace(addr_vec, static_cast<Addr_t>(numbered.size())).first->second;
++      m_trace.push_back({is_write, addr_vec, addr});
+     }
+ 
+     trace_file.close();

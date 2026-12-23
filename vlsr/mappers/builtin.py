@@ -7,6 +7,7 @@ import math
 from typing import Any, Dict, List, Optional, Tuple
 
 from vlsr.ir import Op
+from vlsr.weight_arrival import load_cycles
 from vlsr.mappers.base import (CALIBRATED, MATRIX_KINDS, UNVALIDATED, EvaluationError, LevelTraffic, MappingResult, declared_traffic, weight_load_pj,
                                      ideal_cycles, ideal_matrix_cycles, make_mapper, register_mapper,
                                      transfer_times, vector_cycles, _shape_note, computed_fraction,
@@ -193,7 +194,7 @@ class AnalyticMapper:
         # stationary tile intake: ceil(R / rows per cycle) cycles (ComputeUnit.weight_load_rows_per_cycle;
         # not stated = a shift chain, one row per cycle)
         rows_pc = unit.weight_load_rows_per_cycle
-        load_in = math.ceil(R / rows_pc) if rows_pc else R
+        load_in = load_cycles(unit, R, op.compute_fmt)
         n_tile = c_eff                                 # output columns one fold covers
         reduction_folds = 1
         if df == "weight_stationary":
