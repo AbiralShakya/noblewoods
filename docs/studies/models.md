@@ -125,6 +125,30 @@ python -m vlsr.ideas.library.study_models_hybrid decode     # and: prefill; --ti
   it overlaps loads, not the softmax with the products. One H100 would take 697 s for MLA's 1M prompt, so the paper's figure (latencies under a minute)
   was measured on several GPUs, which it does not name. Only the ratio can be compared.
 
+**Against the measurement.** The labelled ratios of Figure 7, read after the commit above: prefill 2.3x at 512k and 2.9x at 1M; decode 1.8x at 512k and
+2.2x at 1M (the text says 2.3x). VLSR's prefill at 512k was run after reading them (`point(("mla", "prefill", 524288, False))`), with nothing changed.
+
+| | measured | by hand | VLSR, preset | error | VLSR, `tiled` | error |
+|---|---:|---:|---:|---:|---:|---:|
+| decode, 512k | 1.8 | 2.12 | 2.03 | +13% | 1.71 | **-5%** |
+| decode, 1M | 2.2 (text 2.3) | 2.61 | 2.54 | +15% | 2.18 | **-1% (-5%)** |
+| prefill, 512k | 2.3 | 3.6 | 3.68 | **+60%** | 3.68 | +60% |
+| prefill, 1M | 2.9 | 3.65 | 3.77 | **+30%** | 3.76 | +30% |
+| MLA decode at 1M, ms, if Figure 1(b)'s 11.48 is batch 1 on an H100-class GPU | 11.48 | 11.5 | 20.66 | +80% | 13.99 | +22% |
+
+- **Decode comes out, once attention's loads overlap its products.** The hand count of bytes is 18 to 19% high. VLSR is within 5% because it adds what bytes
+  leave out: a fixed start for each of the hybrid's extra kernels (2.8 us on this description). That also gives a result a hand count does not: below
+  about 100k tokens the hybrid is the slower model at batch 1 (0.86 at 4k). The figure has no label there, so this is not checked.
+- **Prefill does not come out, and the miss says what is missing.** If the hybrid's time were 7/27 of MLA's attention and nothing else, the ratio would be
+  3.7 at both lengths. Measured, it is 2.3 and 2.9. Solving the two points for a hybrid made of the MLA layers plus a part linear in length: that part is
+  0.18 of MLA's 512k prefill at 512k, and twice as much at 1M, so it is linear. On one H100 that part would be about 31 s at 512k (16 s if MLA's attention
+  really runs twice as fast as the preset's sum of exponentials and products). VLSR prices everything in the hybrid that is not MLA attention at 2.6 s.
+  **The linear-time work of the hybrid, KDA's chunked prefill and the experts, is 6 to 12 times dearer in the measurement than in VLSR.** That is the
+  wrong conclusion a designer would draw from VLSR: it says the 3:1 hybrid cuts a 512k prompt to 27%; the paper measured 43%.
+- What I cannot separate: which of KDA's kernels, the experts or the serving stack carries those seconds. The recurrent depth bound of
+  `docs/results/recurrent_prefill_depth.md` (chunks walked in order) gives 8,192 chunks x 1.87 us = 15 ms a layer at 512k, far too little. The paper does not
+  name the GPU or how many were used, so absolute times are not compared except the one line above.
+
 ## Question 3. What does Muon cost over AdamW when whole layers are spread over the data-parallel ranks?
 
 **Why it matters.** Muon's orthogonalization is cubic in a matrix's width and needs the whole matrix on one GPU. Some groups report it as a large
