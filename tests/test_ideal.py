@@ -43,5 +43,25 @@ def test_the_command_line_says_it_once_and_only_beside_the_report(capsys):
     _say_what_is_ideal(["qwen3_0p6b", "nw45_vlsr", "--batch", "1"])
     out, err = capsys.readouterr()
     assert out == "" and err.count("ideal hardware in 13 places") == 1 and "docs/IDEAL.md" in err
-    _say_what_is_ideal(["qwen3_0p6b", "nw45_vlsr2", "nvidia_a100_sxm4_80gb"])
+    _say_what_is_ideal(["qwen3_0p6b", "nw45_vlsr2"])
     assert capsys.readouterr() == ("", "")
+
+
+def test_a_published_chip_comes_with_its_record(capsys):
+    import json
+    from pathlib import Path
+    from vlsr.api import preset_names
+    from vlsr.cli import _say_what_is_ideal
+    root = Path(__file__).resolve().parents[1]
+    chips = json.loads((root / "vlsr" / "track_record.json").read_text())["chips"]
+    for chip, rows in chips.items():
+        assert chip in preset_names()
+        for row in rows:
+            assert (root / row["record"]).is_file() and row["phase"] in ("decode", "prefill", "train_fwd", "train_bwd")
+    said = lambda *words: (_say_what_is_ideal(words), capsys.readouterr())[1]
+    assert "about 200 times too fast" in said("llama3_1_8b", "cerebras_wse3").err
+    both = said("qwen3_0p6b", "nvidia_a100_sxm4_80gb", "--phase", "train").err
+    assert "forward" in both and "backward" in both and both.count("vlsr:") == 1
+    out, err = said("qwen3_8b", "tenstorrent_wormhole_n150")
+    assert out == "" and "no answer for tenstorrent_wormhole_n150 in decode has been compared with a measurement" in err
+    assert said("qwen3_8b", "nvidia_h100_sxm", "--phase=prefill").err.endswith("there are comparisons for decode.\n")
