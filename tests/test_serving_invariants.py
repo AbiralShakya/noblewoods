@@ -902,6 +902,8 @@ def test_speculative_mapping_selects_original_and_scheduled_call_names(model):
 
     if not accelforge_available():
         pytest.skip("pinned AccelForge is unavailable")
+    if not hotspot.available():                     # each branch's junction margin is solved
+        pytest.skip("HotSpot not installed")
     draft, target = stage(model, "propose", "coupled", "decode"), stage(model, "check", "coupled", "decode")
     draft["workload"]["context"] = target["workload"]["context"] = 4
     config = {

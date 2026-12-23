@@ -425,8 +425,11 @@ def test_serial_traffic_sharing_a_staging_tier_charges_each_stream_once():
 @pytest.mark.usefixtures("characterized_test_energy")
 def test_derived_dram_and_route_service_match_same_traffic(tmp_path, monkeypatch, reprice):
     from vlsr import backends
+    from vlsr.backends import hotspot
     from vlsr.clock_domains import COMPONENT_PREFIX, bridge_component
 
+    if reprice and not hotspot.available():
+        pytest.skip("HotSpot not installed")
     monkeypatch.setattr(backends, "DEFAULT_THERMAL_MODEL", "hotspot" if reprice else None)
     monkeypatch.setenv("VLSR_DEFAULT_THERMAL_MODEL", "hotspot" if reprice else "none")
     config = _design_case(tmp_path)
