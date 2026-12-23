@@ -90,5 +90,52 @@ def llama405b():
             print(f"  {n:14s}{MEASURED[n]:11.2f}{p['step']:9.2f}{p['step'] / MEASURED[n] - 1:+8.0%}{MEASURED['8, tensor'] / MEASURED[n]:19.2f}{base / p['step']:7.2f}   {p['attention']:.2f}, {p.get('network', 0):.2f}, {p['other']:.2f}")
 
 
+# ---------------------------------------------------------------- striped over contiguous
+
+SIZES = {"1B": (2048, 5504, 22, 16), "3B": (3200, 8640, 26, 32), "7B": (4096, 11008, 32, 32)}      # width, feed-forward, layers, heads: the paper's table of hyperparameters
+SPEEDUPS = {"1B": {16384: 0.95, 32768: 1.07, 65536: 1.22, 131072: 1.35, 262144: 1.41}, "3B": {16384: 0.94, 32768: 1.09, 65536: 1.23, 131072: 1.36, 262144: 1.45},
+            "7B": {16384: 0.94, 32768: 1.07, 65536: 1.23, 131072: 1.36, 262144: 1.43}}                 # its appendix, 8 A100s, mesh 2 x 4
+TILE = 2048, 4096                                                                                      # queries by keys that its code computes or skips as one, on the A100
+
+
+def tiled(layer, w):
+    """Pairs computed when a tile is skipped only if the mask hides all of it."""
+    from vlsr.ideas.schedule import positions
+    q, k = positions(w.queries), positions(w.keys)
+    return sum(len(q[i:i + TILE[0]]) * min(len(k), TILE[1] * -(-int((k <= q[i:i + TILE[0]][-1]).sum()) // TILE[1])) for i in range(0, len(q), TILE[0]))
+
+
+def training(job):
+    from vlsr.ideas.schedule import Attention
+    from vlsr.roofline import _enlarged_memory
+    size, tokens, striped = job
+    d, ff, layers, heads = SIZES[size]
+    folder = Path(tempfile.mkdtemp()) / "config.json"
+    folder.write_text(json.dumps(dict(architectures=["LlamaForCausalLM"], model_type="llama", attention_bias=False, mlp_bias=False, hidden_act="silu", hidden_size=d, intermediate_size=ff,
+                                      num_hidden_layers=layers, num_attention_heads=heads, num_key_value_heads=heads, vocab_size=32000, max_position_embeddings=2**20, rms_norm_eps=1e-6,
+                                      rope_theta=1e4, tie_word_embeddings=False, torch_dtype="bfloat16")))
+    how = lambda layer, machine: ring(layer, machine, striped=striped)
+    with _enlarged_memory():                    # the engine keeps every activation, the paper's runs recompute them: at 262,144 tokens the 7B step would need 1.3 TB a GPU
+        p = _parts(_after(Idea("ring", step=lambda s: split(s, tensor=2, context=4, keep=False, how=how)), str(folder), {"hardware": {"extends": "nvidia_a100_sxm4_80gb"}}, phase="train", batch=1,
+                          context=tokens, precision=dict.fromkeys(("weights", "activations", "kv_cache", "compute"), "bf16")))
+    layer = Attention(tokens, heads // 2, heads // 2, d // heads)
+    work = [w for q in how(layer, Cluster(1, 4, link=Wire(1.0))).phases for w in q.work if w.rank == 3]
+    p["tiles"] = sum(tiled(layer, w) for w in work) / sum(layer.pairs(w.queries, w.keys) for w in work)
+    return job, p
+
+
+def striped():
+    jobs = [(m, s, x) for m in SIZES for s in SPEEDUPS[m] for x in (False, True)]
+    with ProcessPoolExecutor(4) as pool:
+        rows = dict(pool.map(training, jobs))
+    print("Striped over contiguous ring, training step, 2 GPUs of tensor by 4 of context, attention in bf16 (the paper: TensorFloat-32, which this engine's training step does not have)")
+    print(f"  {'model':6s}{'tokens':>8s}{'measured':>10s}{'model':>7s}{'error':>7s}{'with its tiles':>16s}{'error':>7s}   attention's share of the contiguous step")
+    for m in SIZES:
+        for s, value in SPEEDUPS[m].items():
+            a, b = rows[m, s, False], rows[m, s, True]
+            whole = lambda p: p["step"] + p["attention"] * (p["tiles"] - 1)
+            print(f"  {m:6s}{s:8d}{value:10.2f}{a['step'] / b['step']:7.2f}{a['step'] / b['step'] / value - 1:+7.0%}{whole(a) / whole(b):16.2f}{whole(a) / whole(b) / value - 1:+7.0%}   {a['attention'] / a['step']:.0%}")
+
+
 if __name__ == "__main__":
-    {"llama405b": llama405b}[sys.argv[1]]()
+    {"llama405b": llama405b, "striped": striped}[sys.argv[1]]()

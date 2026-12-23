@@ -182,3 +182,23 @@ block and receives another, 67 MB at any window. All-gather holds 1.04, 2.11 and
 - **Order of the methods, 64 GPUs and 64 heads, forward**: hybrid, direct fetch, all-gather, all-to-all, at every window. The hybrid leads the direct fetch at every window from 2k to 64k, by 1.06 to 1.49, least at
   16k (1.06 to 1.18), where Long has just taken over and moves whole blocks.
 - If the direct fetch wins anywhere, the cause is overlap or start-up time, which this model gives to neither.
+
+## A design the article names and nobody has timed: predicted by hand before it was written down as a schedule
+
+Written after the blind figures were scored. The article suggests, as future work, trading tokens for heads inside a node and fetching only the window between nodes. Inside a node, GPU `p` takes 1/8 of the heads for all
+the node's tokens. The keys it then lacks are those of the same heads, held by GPU `p` of the node before: every fetch is on a rail, and each card carries 1/8 of the window.
+
+For `u = W/n` blocks, `q`, `kv` and `out` bytes a token, a link of 351 GB/s and a card of 49 GB/s, forward:
+
+$$t = \underbrace{\tfrac78\,n\,\frac{q + kv}{351}}_{\text{to heads}} + \underbrace{\frac{u}{8}\cdot\frac{n\,kv}{49}}_{\text{rails}} + \underbrace{\tfrac78\,n\,\frac{out}{351}}_{\text{to tokens}} + 3 \times 20\ \mu s.$$
+
+The link's part does not depend on the window, and the card's part is Short's. So it should win when heads are few and the window long:
+
+| forward, TFLOP/s a GPU | 8k | 16k | 32k | 64k |
+|---|---:|---:|---:|---:|
+| 16 query heads, this design | 427 | **485** | **521** | **540** |
+| 16 query heads, best of the others | 457 (Short) | 485 (Short) | 500 (Short) | 517 (Long) |
+| 64 query heads, this design, 32k | | | 570 | |
+| 64 query heads, best of the others | | | 582 (Short) | |
+
+It cannot run with more than 8 GPUs a node, or fewer than 8 key-value heads without copies.
