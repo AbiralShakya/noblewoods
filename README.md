@@ -26,8 +26,7 @@ estimated, or asserted by you.
 pip install ".[ui,mapping]"   # Python 3.12 or newer; on 3.10 and 3.11 use ".[ui]", which maps our own chips with a simpler tiler
 vlsr doctor                   # checks the install and lists which optional backends are available
 vlsr roofline qwen3_8b nw45_vlsr_realistic --batch 16     # a first answer on one screen: 263 tokens/s on a 45 nm chip of ours, and what limits it
-vlsr run --hw nvidia_a100_sxm4_80gb --model qwen3_8b --phase decode --batch 16 --seq 4096 \
-     --build sampling_implementation=gumbel_max      # 1,114 tokens/s; on a GPU always name this sampler (docs/GPU_SAMPLER.md)
+vlsr run --hw nvidia_a100_sxm4_80gb --model qwen3_8b --phase decode --batch 16 --seq 4096     # 1,114 tokens/s
 vlsr ui                       # the workbench, at http://localhost:8000
 ```
 
@@ -111,13 +110,15 @@ docker run --rm -v "$PWD:/work" -w /work vlsr:full design my_chip.yaml
 ```python
 import vlsr
 
-card = vlsr.run("Qwen/Qwen3-8B", "nvidia_a100_sxm4_80gb", batch=16, context=4096,
-                build={"sampling_implementation": "gumbel_max"})     # a GPU's sampler; format="nvfp4" for a quantized run
+card = vlsr.run("Qwen/Qwen3-8B", "nvidia_a100_sxm4_80gb", batch=16, context=4096)     # format="nvfp4" for a quantized run
 print(card)                   # tokens/s, J/token, power, energy split, what sets the step time
 card.limits[:3]               # [(component, seconds per step), ...], largest first
 card.feasible                 # False when the point cannot run; card.infeasible says why
 card.to_dict()                # plain values for json.dumps
 card.result                   # the full report, the same JSON as --json-out
+
+ops = vlsr.tables("qwen3_8b", "nw45_vlsr_realistic", batch=16)["operations"]     # pandas.DataFrame(ops): one row an operation,
+                                                      # its time, energy, bytes, and the time it asks of each resource
 ```
 
 Bundled names need no network: `vlsr.run("muse_glimmer_30b", "nw45_final_fast")`. `vlsr.list_models()`,

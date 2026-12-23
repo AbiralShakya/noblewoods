@@ -121,14 +121,19 @@ export default function StackTab({ workload, dark }: { workload: Ctx["workload"]
   const facts = view.facts?.(ctx, o), controls = view.controls?.(ctx, o, setO) ?? [];
   const d = (a: number, b?: number | null) => (b && Math.abs(a / b - 1) > 5e-4 ? `${a > b ? "+" : "−"}${Math.abs(100 * (a / b - 1)).toFixed(1)}%` : "");
   return (
-    <div className="@container flex min-h-0 flex-1">
-      <nav aria-label="Steps from circuit to token" className="flex w-40 shrink-0 flex-col overflow-y-auto border-r border-rule bg-shell py-2 @max-[900px]:w-32">
+    <div className="@container flex min-h-0 min-w-0 flex-1">
+      {/* A narrow pane has room for one column: the step's menu, its drawing, then its note. */}
+      <div className="flex min-h-0 min-w-0 flex-1 @max-[820px]:flex-col @max-[820px]:overflow-y-auto">
+      <div className="hidden shrink-0 border-b border-rule bg-bg px-3 py-2 @max-[820px]:block">
+        <MenuSelect ariaLabel="Step" className="w-full" value={id} onChange={setId} options={VIEWS.map((v, i) => ({ value: v.id, label: `${i + 1}. ${v.title}` }))} />
+      </div>
+      <nav aria-label="Steps from circuit to token" className="flex w-40 shrink-0 flex-col overflow-y-auto border-r border-rule bg-shell py-2 @max-[820px]:hidden @max-[900px]:w-32">
         {VIEWS.map((v, i) => <div key={v.id} className="contents">{GROUPS[v.id] !== GROUPS[VIEWS[i - 1]?.id] && <h3 className="px-3 pt-3 pb-1 text-[11px] font-semibold text-ink first:pt-1">{GROUPS[v.id]}</h3>}<button type="button" aria-current={v.id === id ? "step" : undefined} onClick={() => setId(v.id)} className={cn("flex items-center gap-2 px-3 py-1.5 text-left text-[12px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/40", v.id === id ? "bg-bg font-medium text-ink" : "text-ink-2 hover:bg-hover hover:text-ink")}><span className="num w-4 shrink-0 text-[11px] text-ink-3">{i + 1}</span>{v.title}</button></div>)}
       </nav>
-      <div className="stack-stage relative min-w-0 flex-1 overflow-hidden">
-        <div className="@container absolute inset-0 overflow-auto bg-shell"><div className="border-b border-rule bg-bg px-3 py-2"><h2 className="text-[13px] font-semibold text-ink">{view.title}</h2><p className="text-[12px] text-ink-2">{view.about}</p></div>{view.sheet(ctx, o, setO)}</div>
+      <div className="stack-stage relative min-w-0 flex-1 overflow-hidden @max-[820px]:flex-none @max-[820px]:overflow-visible">
+        <div className="@container absolute inset-0 overflow-auto bg-shell @max-[820px]:static @max-[820px]:overflow-x-auto"><div className="border-b border-rule bg-bg px-3 py-2"><h2 className="text-[13px] font-semibold text-ink">{view.title}</h2><p className="text-[12px] text-ink-2">{view.about}</p></div>{view.sheet(ctx, o, setO)}</div>
       </div>
-      <aside className="flex w-[396px] shrink-0 flex-col overflow-y-auto border-l border-rule bg-bg @max-[1100px]:w-[300px]">
+      <aside className="flex w-[396px] shrink-0 flex-col overflow-y-auto border-l border-rule bg-bg @max-[1100px]:w-[300px] @max-[820px]:w-full @max-[820px]:overflow-visible @max-[820px]:border-t @max-[820px]:border-l-0">
         <Section title="This chip" right={<span aria-live="polite" className="text-[11px] text-ink-3">{busy ? "Running…" : refused ? "" : "Up to date"}</span>}>
           {refused && (/fits in no\s+memory level|does not fit|each chip needs/.test(refused) ? <div className="mb-2 text-[12.5px] leading-[1.45] text-ink-2"><p>This model does not fit in the memory of one of these chips, so there is no speed for it here. Its structure is still shown.</p><details className="mt-1 text-[11.5px] text-ink-3"><summary className="cursor-pointer">The engine's message</summary>{refused}</details></div> : <p className="mb-2 text-[12px] leading-[1.45] text-danger">{refused}</p>)}
           {run && !(refused && run.request?.model !== workload.model) ? <div className={cn("grid grid-cols-3 gap-2 transition-opacity", (busy || refused) && "opacity-45")}>{([["Speed", run.summary.tokens_per_s, "tok/s", before?.summary.tokens_per_s, 0], ["Energy", run.summary.j_per_token * 1000, "mJ/tok", before ? before.summary.j_per_token * 1000 : null, 0], ["Power", run.summary.power_w, "W", before?.summary.power_w, 0]] as const).map(([k, v, u, b]) => <div key={k}><div className="text-[11px] text-ink-3">{k}</div><div className="num text-[16px] font-medium text-ink">{v >= 10 ? Math.round(v).toLocaleString() : v.toFixed(2)} <span className="text-[11px] font-normal text-ink-3">{u}</span></div><div className="num h-4 text-[11px] text-ink-3">{d(v, b)}</div></div>)}</div> : !refused && <p className="text-[12px] text-ink-3">The first run takes about 15 seconds.</p>}
@@ -140,6 +145,7 @@ export default function StackTab({ workload, dark }: { workload: Ctx["workload"]
         {facts && <details className="border-b border-rule px-4 py-3"><summary className="cursor-pointer text-[12px] font-semibold text-ink">Numbers, equations and sources</summary><div className="mt-3"><FactsBox f={facts} /></div></details>}
         <section className="flex min-h-[260px] flex-1 flex-col px-4 py-3"><div className="mb-2 flex items-center gap-2"><h3 className="flex-1 text-[12px] font-semibold text-ink">Chip file</h3><Button size="sm" onClick={() => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type: "text/yaml" })); a.download = `${ctx.get("chip", "chip")}.yaml`; a.click(); }}>Download</Button></div>{bad && <p className="mb-2 text-[12px] text-danger">{bad}</p>}<textarea aria-label="Chip file" spellCheck={false} value={text} onChange={(e) => write(e.target.value)} className="min-h-[220px] flex-1 resize-none rounded-[5px] border border-rule bg-shell p-2.5 font-mono text-[11px] leading-5 whitespace-pre text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40" /></section>
       </aside>
+      </div>
     </div>
   );
 }

@@ -17,7 +17,9 @@ def _config(hw, model, phase, batch, context):
     return {
         "hardware": hw,
         "workload": {"model": model, "phase": phase, "batch": batch, "context": context,
-                     "parallelism": {"tp": 4}},
+                     "parallelism": {"tp": 4},
+                     # The sampler these references were captured with. GPUs now default to a serving stack's one-pass sampler (docs/GPU_SAMPLER.md).
+                     **({"build": {"sampling_implementation": "streaming"}} if phase == "decode" else {})},
         "options": {"estimate_range": False},
     }
 

@@ -116,7 +116,7 @@ it("says from which batch a design stops, and leaves the chip count to the toolt
   expect(tall.text).toContain("batch 4 · 4 of 8 chips OOM from batch 16");
   expect(compact.text).toContain("batch 4 · OOM from 16");
   expect(compact.text).not.toContain("of 8 chips");
-  expect(compact.html).toContain("4 of its 8 installed chips run the model; power and energy cover all 8. Batch 16: Out of memory: the KV cache");
+  expect(compact.html).toContain("4 of its 8 installed chips run the model; power and energy are for those 4. Batch 16: Out of memory: the KV cache");
 });
 
 it("says which part of the model a design reads from host memory", () => {

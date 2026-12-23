@@ -1,8 +1,8 @@
 """Says so when the token sampler, not the model, sets a GPU's decode step.
 
-The default sampler (``sampling_implementation: streaming``) is a tree of small reductions for a chip with little memory. A serving stack on a GPU launches one or two kernels:
+The other sampler (``sampling_implementation: streaming``), the default everywhere else, is a tree of small reductions for a chip with little memory. A serving stack on a GPU launches one or two kernels:
 vLLM a partial maximum over the row and a combine (greedy_argmax, or gumbel_sample when it draws), SGLang one argmax, or a softmax and a Gumbel draw. That is
-``sampling_implementation: gumbel_max``, with ``sampling_policy: greedy`` for temperature 0. The default is unchanged; this module only reports. Sources: docs/GPU_SAMPLER.md."""
+``sampling_implementation: gumbel_max``, with ``sampling_policy: greedy`` for temperature 0, and the default when a GPU preset decodes. Sources: docs/GPU_SAMPLER.md."""
 from __future__ import annotations
 
 from typing import Any, Iterable, Mapping, Optional, Tuple
@@ -39,3 +39,18 @@ def note(ops: Iterable[Any], time_by_component: Mapping[str, float], *, use: str
     share, mine, total = found
     return (f"the token sampler is about {share:.0%} of this step: {mine:,} of its {total:,} kernels are the default streaming sampler, made for a chip with little memory. "
             f"vLLM and SGLang launch one or two. For a GPU use {use} (docs/GPU_SAMPLER.md)")
+
+
+GPU_UNITS = frozenset({"sm_tensor", "tensor_core", "cu_matrix"})        # NVIDIA Tensor Cores, by either preset name, and AMD matrix cores
+
+
+def launches_kernels(hardware: Any) -> bool:
+    """A GPU, which runs a step as separate kernels. TPUs, array chips and our own designs compile the sampler into the step."""
+    return any(unit.name in GPU_UNITS for unit in hardware.compute)
+
+
+def serving_source(source: Any, scenario: Any, hardware: Any) -> Any:
+    """``source`` with a serving stack's sampler when a GPU decodes and nobody named one, else ``source`` itself."""
+    if source.is_fixed or getattr(scenario, "phase", None) != "decode" or "sampling_implementation" in (source.build or {}) or not launches_kernels(hardware):
+        return source
+    return type(source)(source.ref, source.revision, {**(source.build or {}), "sampling_implementation": "gumbel_max"}, base_dir=source.base_dir)

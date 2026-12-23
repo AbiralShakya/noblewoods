@@ -64,7 +64,7 @@ export function systemPower(h?: Headline | null): number | null {
   return h?.installed_chips === 1 ? h.power_w ?? null : null;
 }
 
-/** "1 of 8 chips": how many run the model, of the installed ones that power and energy cover. */
+/** "1 of 8 chips": how many run the model, which power and energy are for, of the installed ones. */
 export function systemLabel(pt: Pick<FrontierPoint, "chips" | "installed_chips"> | null): string {
   const active = pt?.chips ?? 1;
   const installed = pt?.installed_chips ?? active;

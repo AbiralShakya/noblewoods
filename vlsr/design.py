@@ -653,6 +653,11 @@ def _source_and_scenario(key, cfg, root, *, hardware=None, **options):
             if model.weight_dtype == "fp16":
                 # Store inferred FP16 gains in the characterized 16-bit format at deployment.
                 source.build["vector_weight_fmt"] = "bf16"
+        if hardware is not None and scenario.phase == "decode" and not source.is_fixed and "sampling_implementation" not in source.build:
+            from vlsr.gpu_sampler import launches_kernels
+
+            if launches_kernels(hardware):          # a serving stack's one-pass sampler, not a tree of launches (docs/GPU_SAMPLER.md)
+                source.build["sampling_implementation"] = "gumbel_max"
         routed = [unit for unit in (hardware.compute if hardware is not None else ()) if unit.vector_instructions]
         # The Gumbel-max sampler's log lowering (workloads/sampling.py) exists only in inference builds; training
         # builders refuse unknown build options (vlsr/training_design.py).

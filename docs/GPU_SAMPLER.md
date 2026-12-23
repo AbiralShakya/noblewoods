@@ -1,15 +1,14 @@
 # The token sampler on a GPU
 
-**On a GPU preset, add `--build sampling_implementation=gumbel_max`** (and `--build sampling_policy=greedy` for temperature 0). From Python, `vlsr.run(..., build={"sampling_implementation": "gumbel_max"})`.
-In a design file, `workload: {build: {sampling_implementation: gumbel_max}}`.
+**A GPU preset (A100, H100, B200, MI300X) decodes with `gumbel_max`, the one-pass sampler of a serving stack.** Add `--build sampling_policy=greedy` for temperature 0. TPUs, array chips and our own designs keep `streaming`.
 
-VLSR's default sampler, `streaming`, is a tree of small reductions. It suits a chip whose on-die memory cannot hold a row of scores. On a GPU each piece of the tree is a kernel of its own, and in the default eager
-launch mode each pays a launch. The default is unchanged, because other work depends on it. `vlsr run` prints a NOTE when the sampler takes a fifth or more of a GPU step.
+`streaming` is a tree of small reductions. It suits a chip whose on-die memory cannot hold a row of scores. On a GPU each piece of the tree is a kernel of its own, and in the eager launch mode each pays a launch.
+Until 22 December 2026 it was the default on GPUs too. `--build sampling_implementation=streaming` gives those numbers back to the last bit (`tests/test_a100_perf.py`). `vlsr run` still prints a NOTE when a sampler takes a fifth or more of a GPU step.
 
 | A100, Qwen3-8B, 16 users, 4,096 tokens, `vlsr run` | Kernels | Step | Tokens/s | Largest limit |
 |---|---:|---:|---:|---|
-| Default sampler | 6,501, of which 5,958 sample | 108 ms | 148 | launch, 87% |
-| `gumbel_max` | 544 | 14.4 ms | 1,114 | HBM, 99% |
+| `streaming`, the old default | 6,501, of which 5,958 sample | 108 ms | 148 | launch, 87% |
+| `gumbel_max`, the default now | 544 | 14.4 ms | 1,114 | HBM, 99% |
 
 ## What serving stacks launch
 

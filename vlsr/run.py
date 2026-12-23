@@ -18,6 +18,7 @@ import re
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple, Union
 
+from vlsr.gpu_sampler import serving_source
 from vlsr.evaluate import (EvaluationError, Report, apply_overrides, evaluate, git_info, hardware_sources,
                                  sensitivity, tool_versions)
 from vlsr.ir import Access, FORMAT_BITS, Op, Parallelism, Precision, Scenario, Tensor, Workload, ordered_spans
@@ -620,7 +621,9 @@ class ModelSource:
         wl.meta.setdefault("scenario", scenario_dict(scenario))
         if "parallelism" not in wl.meta:
             wl.meta["parallelism"] = dataclasses.asdict(scenario.parallelism)
-        return wl
+        from vlsr.ideas import edited
+
+        return edited(wl)                   # the step as an idea changes it: only inside vlsr.ideas.compare
 
 
 # ======================================================================================
@@ -955,7 +958,7 @@ def run(hw_ref: Union[str, Path], model: str, scenarios: Sequence[Scenario],
     reports = []
     for sc in ([None] if src.is_fixed else scenarios):
         try:
-            wl = src.workload(sc)
+            wl = serving_source(src, sc, hw).workload(sc)
             (priced, plan), bounded = answered(lambda: price_defaults(
                 _priced_run_point, declaration, overrides, wl, point_options, sens, verify, with_plan=True),
                 rate=lambda found: found[0]["report_obj"].tokens_per_s)
@@ -1118,7 +1121,7 @@ def sweep(experiment: Union[str, Path, Mapping[str, Any]], output_dir: Optional[
                     try:
                         if hw_err:
                             raise EvaluationError(hw_err)
-                        wl = src.workload(sc)
+                        wl = serving_source(src, sc, hw).workload(sc)
                         rep, s, check = _run_verified_point(hw, wl, dict(options, provenance=False),
                                                             sens, verification)
                         rec["summary"] = rep.summary()

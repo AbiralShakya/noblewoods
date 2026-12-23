@@ -57,7 +57,8 @@ def _key(kind: str, model: str, chip: Any, point: Mapping[str, Any]) -> Optional
     from vlsr.rack import cache_disabled
 
     path = Path(str(model)).expanduser()
-    if cache_disabled() or not path.is_file():
+    from vlsr.ideas import active
+    if cache_disabled() or active() or not path.is_file():
         return None
     try:
         chip_key = _chip_key(chip)

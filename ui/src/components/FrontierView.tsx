@@ -343,7 +343,7 @@ function barLabel(lens: BarLens, id: string, sum: SeriesSummary, value: number):
   return {
     main: `${fmtNum(value, 1)} W`,
     // The bar is one chip, which is what a cooling limit applies to.
-    aside: installed > 1 && sum.systemPower != null ? `${fmtNum(sum.systemPower, 0)} W for ${installed} chips` : undefined,
+    aside: installed > 1 && sum.op?.installed_power_w != null ? `${fmtNum(sum.op.installed_power_w, 0)} W for ${installed} chips` : undefined,
     more: line([sum.powerDensity != null && `${fmtNum(sum.powerDensity, 2)} W/mm² on-die`, ratio != null && `${Math.round(ratio * 100)}% of limit`]),
   };
 }

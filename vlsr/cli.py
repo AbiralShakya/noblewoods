@@ -489,6 +489,8 @@ def build_parser() -> argparse.ArgumentParser:
     r = sub.add_parser("roofline", help="one step itemized by every boundary data crosses, from the array to the rack, "
                                          "in time and in energy (floors beside what the engine charged)",
                        epilog=_EXIT_CODES)
+    r.add_argument("--data", metavar="DIR", help="write the step as tables: operations.csv (one row an operation, with the time it asks of each resource), "
+                                                 "resources.csv, background.csv and report.json")
     r.add_argument("model", help=_MODEL_HELP)
     r.add_argument("chip", help="chip spec, design or hardware YAML, or preset name")
     r.add_argument("--phase", default="decode", choices=("decode", "prefill", "train", "train_fwd", "train_bwd"),
@@ -775,6 +777,18 @@ def _cmd_roofline(a: argparse.Namespace, reply: Optional[_Reply] = None) -> int:
         return 1
     from vlsr.roofline import format_report as format_roofline, roofline_report
 
+    if a.data:
+        if a.chips > 1:
+            raise _refuse("--data writes one chip's step; leave out --chips")
+        from vlsr import export
+        rep, result = export.capture(a.model, a.chip, phase=a.phase, batch=a.batch, context=a.ctx, build=_build_options(a) or None,
+                                     options={"exclude_terms": list(a.exclude_term)} if a.exclude_term else None, precision=precision or None,
+                                     optimizer=a.optimizer)
+        for path in export.write(a.data, rep, result):
+            print(f"wrote {path}", file=sys.stderr)
+        if reply is not None:
+            reply.give(rep)
+        return 0
     rep = roofline_report(a.model, a.chip, phase=a.phase, batch=a.batch, context=a.ctx,
                           build=_build_options(a) or None,
                           options={"exclude_terms": list(a.exclude_term)} if a.exclude_term else None,

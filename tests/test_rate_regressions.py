@@ -159,6 +159,7 @@ def test_gpu_prediction_ledger_replays_compatibility_reference(tmp_path, card, a
             reference["memory"][0].pop(field)
             reference["memory"][0]["evidence"].pop(field)
     workload = {"model": str(model), "phase": "decode", "context": 77, "batch": 1,
+                "build": {"sampling_implementation": "streaming"},           # the sampler of the recorded reference
                 "precision": dict.fromkeys(("weights", "activations", "kv_cache", "compute"), "bf16")}
     options = {"mapper_options": {"coverage": "contractions"}}
     # Both cards share the same workload reads for each replay mode.

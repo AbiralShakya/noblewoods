@@ -876,9 +876,16 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
                 power = h.get("power_w")
                 system_power = h.get("system_power_w")
                 area = h.get("die_area_mm2")
-                # Same scope as system_power_w: throughput comes from the installed system, so its silicon does too.
+                # One comparison, one scope: the chips that run the model, with their power, energy and silicon. A preset may describe a server of
+                # eight; its idle chips are reported beside the row (installed_*), not charged to it.
                 installed = h.get("installed_chips") or snap.get("chips")
-                system_area = area * installed if area and installed else None
+                active = h.get("chips") or snap.get("chips") or installed
+                energy = h.get("energy_j_per_token")
+                all_power, all_energy = system_power, energy
+                if tps and power and active and installed and active < installed:
+                    system_power = power * active
+                    energy = system_power / tps
+                system_area = area * active if area and active else None
                 chain = res.get("binding_chain") or []
                 top_leg = chain[0]["label"] if chain else None
                 return {
@@ -899,13 +906,15 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
                     "tok_s_per_w": (tps / system_power) if (tps is not None and system_power and system_power > 0) else None,
                     "tok_s_per_mm2": (tps / system_area) if (tps is not None and system_area) else None,
                     "system_area_mm2": system_area,
-                    "energy_j_per_token": h.get("energy_j_per_token"),
+                    "energy_j_per_token": energy,
+                    "installed_power_w": all_power,
+                    "installed_energy_j_per_token": all_energy,
                     "cost_per_m_tok": h.get("cost_per_million_tokens_usd"),
                     "energy_mem_pct": round(mem_pct, 1) if eb else None,
                     "energy_compute_pct": round(comp_pct, 1) if eb else None,
                     "energy_static_pct": round(static_pct, 1) if eb else None,
                     "power_w": power,
-                    # Whole installed system, the scope of energy_j_per_token: energy × throughput = system_power_w.
+                    # The chips that run the model, the scope of energy_j_per_token: energy × throughput = system_power_w.
                     "system_power_w": system_power,
                     "installed_chips": h.get("installed_chips"),
                     "power_on_die_w": snap.get("power_on_die_w"),

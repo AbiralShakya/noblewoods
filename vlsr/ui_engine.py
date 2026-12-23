@@ -325,10 +325,9 @@ def _preset_meta(path: Path, category: str) -> Dict[str, Any]:
             )
             if not (has_dram_timing or has_issue_ns or has_general_rae):
                 missing_rae.append(mname or "memory")
-        if missing_rae:
-            llm_ready = False
+        if missing_rae:        # it runs: the rate nobody publishes is taken at the slow end of its range (vlsr/lookup_bound.py)
             tiers = ", ".join(dict.fromkeys(missing_rae))
-            compatibility_note = f"Calibration datasheet — {tiers.upper()} random-read gather not characterized"
+            compatibility_note = f"{tiers.upper()} random-read rate is not published; its slow end is used"
 
     return {
         "installed_chips": installed_chips,

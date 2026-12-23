@@ -18,9 +18,11 @@ from vlsr.ir import Access, Op, Parallelism, Precision, Scenario, Tensor, Worklo
 from vlsr.presets import load_preset
 from vlsr.spec import HardwareSpec, hardware_from_dict, load_hardware
 from vlsr.api import Card, list_chips, list_models, list_presets, run
+from vlsr.export import tables
 from vlsr.techpack import load_techpack, pack_names
 
 __all__ = [
+    "tables",
     "Access", "Op", "Parallelism", "Precision", "Scenario", "Tensor", "Workload",
     "HardwareSpec", "hardware_from_dict", "load_hardware", "load_preset",
     "run", "Card", "list_models", "list_chips", "list_presets", "load_techpack", "pack_names", "__version__",
