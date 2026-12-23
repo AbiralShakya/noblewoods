@@ -28,7 +28,7 @@ t_op = max_b t_b        t_b = bytes_b / BW_b
 E_token = (sum_ops sum_b bytes_b e_b + sum_u ops_u e_u + P_static t_step) / tokens
 ```
 
-On this 45 nm chip at batch 1, clock and static power are 76 % of a token's energy.
+On `nw45_vlsr` with Qwen4-35B-A3B at batch 1, clocks, leakage and HBM standby are about half of a token's energy.
 
 ## 1. Compute
 

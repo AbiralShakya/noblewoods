@@ -11,6 +11,7 @@ result (bytes by memory level, time terms and energy by component), never from m
 """
 from __future__ import annotations
 
+import re
 import copy
 from collections import defaultdict
 from contextlib import contextmanager, nullcontext
@@ -71,6 +72,8 @@ def _evidence(provenance, *sources):
         return "extrapolated"
     if provenance == "calibrated":
         return "measured-validated"
+    if provenance == "engine" and _formula(text):
+        return "derived"
     if provenance in ("assumption", "not_modelled"):
         return "assumption"
     if provenance == "spice" or any(k in text for k in _CHARACTERIZED):
@@ -78,6 +81,14 @@ def _evidence(provenance, *sources):
     if provenance in ("datasheet", "paper"):
         return "published"
     return "derived"
+
+
+_NOT_CALIBRATED = re.compile(r"\b(?:not|never|un)[ -]?(?:[\w-]+[ -])?calibrat\w*")
+
+
+def _formula(text):
+    """A closed form that says it was not calibrated, whatever tools its inputs came from."""
+    return "analytical" in text and bool(_NOT_CALIBRATED.search(text))
 
 
 def _provenance(*sources):
@@ -89,6 +100,10 @@ def _provenance(*sources):
             tags.append("not_modelled")
             continue
         low = str(s).lower()
+        if _formula(low):
+            tags.append("engine")
+            continue
+        low = _NOT_CALIBRATED.sub("", low)
         tags.append("calibrated" if "calibrat" in low or "fitted" in low or "fit on" in low else
                     "assumption" if "assum" in low else
                     "spice" if "spice" in low or "ngspice" in low else
@@ -223,6 +238,9 @@ def _memory_rows(hw, result, ops):
         pj = level.energy_pj_per_bit
         e_src = (_asserted_source(result, f"memory.{level.name}.energy_pj_per_bit") or level.source or None
                  if pj is not None else None)
+        if pj is not None and e_src == level.source and str(level.technology).lower().startswith("hbm4"):
+            # The level's source describes its pins. No HBM4 device energy has been published.
+            e_src = "Assumption: the HBM3E device energy (CMU SAFARI currents) applied to HBM4, for which none is published"
         rows.append(_with_prefetch(_boundary(
             level.name, kind, bytes_per_step=b, bandwidth=bw, bandwidth_source=level.source or None,
             pj_per_bit=pj, energy_source=e_src, charged_bytes=charged, energy_floor=e_floor,

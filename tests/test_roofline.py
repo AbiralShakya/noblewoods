@@ -194,3 +194,11 @@ def test_the_schema_names_every_phase():
     assert set(get_args(Phase)) == set(PHASES)
     guide = (Path(__file__).resolve().parents[1] / "docs" / "roofline_schema.md").read_text()
     assert "|".join(PHASES) in guide and all(f"`{phase}`" in guide for phase in PHASES)
+
+
+def test_a_label_does_not_claim_more_than_its_source():
+    from vlsr.roofline import _evidence, _provenance
+    formula = "Elmore delay; FO4 10.28 ps (spice); analytical, not SPICE-calibrated"
+    assert _provenance(formula) == "engine" and _evidence("engine", formula) == "derived"
+    assert _evidence(_provenance("calibrated on our runs"), "calibrated on our runs") == "measured-validated"
+    assert _evidence(_provenance("JEDEC JESD270-4", "Assumption: HBM3E energy applied to HBM4"), "JEDEC JESD270-4") == "assumption"
