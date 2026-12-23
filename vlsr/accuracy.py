@@ -2,8 +2,7 @@
 
     accuracy: {weight_load: skewed, array_drain: by_format}
 
-    python -m vlsr.accuracy          # every option: its choices, what it corrects, where the evidence is
-
+``accuracy: corrected`` turns on every one that applies; ``{use: corrected, corner: library}`` does and then changes one.
 Leaving the section out, or leaving a name out of it, changes nothing: every stored result reproduces bit for bit.
 ``OPTIONS`` says what each one corrects; docs/results/engine_fixes.md gives the evidence and the effect.
 
@@ -138,12 +137,43 @@ HBM = ("hbm_timing", "hbm_row_limits", "hbm_pages", "hbm_objects", "hbm_controll
 _active: ContextVar[Mapping[str, str]] = ContextVar("accuracy_options", default={})
 
 
-def check(options: Any) -> Dict[str, str]:
-    """The stated options, or ValueError naming what is allowed."""
+# ``accuracy: corrected``: every correction that has evidence and applies to one chip with a systolic array beside HBM. A chip file without them is priced
+# with ideal hardware in each of these places. By node, since a wire and a cell belong to one.
+_CORRECTED = {"corner": "slow", "sram_clock": "array", "weight_load": "skewed", "expert_weights": "streamed", "array_drain": "by_format", "array_glitches": "spice",
+              "hbm_controller_energy": "by_activation", "bus_repeaters": "coupled", "package_wires": "solved", "fused_stages": "in_series", "sum_readback": "counted",
+              "hbm_refresh_gap": "counted"}
+_CORRECTED_AT = {45: {"bus_cross_section": "m8_m10"}, 7: {"bus_cross_section": "asap7_m9", "node_sram_energy": "published", "power_gate_breakeven": "by_node"}}
+
+
+def corrected(node_nm: Any = 45) -> Dict[str, str]:
+    return {**_CORRECTED, **_CORRECTED_AT.get(node_nm, {})}
+
+
+def node_of(spec: Mapping[str, Any]) -> int:
+    """The node a chip file names: ``nangate45`` and nothing are 45, ``asap7`` is 7."""
+    import re
+    digits = re.findall(r"\d+", str((spec.get("process") or {}).get("node") or 45))
+    return int(digits[-1]) if digits else 45
+
+
+def ideal(spec: Mapping[str, Any]) -> Dict[str, str]:
+    """The corrections a chip file leaves out, each with what is ideal without it."""
+    stated = check(spec.get("accuracy"), node_nm=node_of(spec))
+    return {name: OPTIONS[name][1] for name in corrected(node_of(spec)) if name not in stated}
+
+
+def check(options: Any, node_nm: Any = 45) -> Dict[str, str]:
+    """The stated options, or ValueError naming what is allowed. ``corrected``, or ``use: corrected`` among others that then win, stands for all of ``corrected()``."""
     if options is None:
         return {}
+    if options == "corrected":
+        return corrected(node_nm)
+    if isinstance(options, Mapping) and "use" in options:
+        if options["use"] != "corrected":
+            raise ValueError(f"accuracy.use: {options['use']!r} (supported: corrected)")
+        return {**corrected(node_nm), **check({k: v for k, v in options.items() if k != "use"})}
     if not isinstance(options, Mapping):
-        raise ValueError("accuracy: give a mapping of option to choice")
+        raise ValueError("accuracy: give corrected, or a mapping of option to choice")
     for name, value in options.items():
         if name not in OPTIONS:
             raise ValueError(f"accuracy.{name}: unknown option (supported: {', '.join(OPTIONS)})")
@@ -162,7 +192,7 @@ def network_of(chip: Any) -> Dict[str, str]:
     from vlsr import api
     data, _ = api._read(chip)
     stated = (data or {}).get("accuracy") if data is not None and api._is_chip_spec(data) else None
-    return {name: value for name, value in check(stated).items() if name in NETWORK}
+    return {name: value for name, value in check(stated, node_of(data or {})).items() if name in NETWORK}
 
 
 @contextmanager
@@ -194,9 +224,3 @@ def scope(options: Optional[Mapping[str, str]], *, hbm_stacks: int = 2):
     finally:
         _active.reset(token)
 
-
-if __name__ == "__main__":
-    import textwrap
-    for name, (choices, what, where) in OPTIONS.items():
-        print(f"{name}: {' | '.join(choices)}")
-        print(textwrap.indent(textwrap.fill(f"{what} [{where}]", 150), "    "))

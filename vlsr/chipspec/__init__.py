@@ -632,9 +632,9 @@ def _compile_design(spec, base: Path) -> CompiledChip:
     elif "junction_c" in th:
         _err("thermal.junction_c", "only fixed mode takes a junction temperature")
     if spec.get("accuracy"):                         # opt-in corrections: vlsr/accuracy.py
-        from vlsr.accuracy import check
+        from vlsr.accuracy import check, node_of
         try:
-            edits["accuracy"] = {**edits.get("accuracy", {}), **check(spec["accuracy"])}
+            edits["accuracy"] = {**edits.get("accuracy", {}), **check(spec["accuracy"], node_of(spec))}
         except ValueError as e:
             raise ChipSpecError(f"chip spec: {e}") from e
     if spec.get("circuits") is not None:             # somebody's circuits in place of the base's: vlsr/circuit_parts.py

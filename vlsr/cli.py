@@ -475,7 +475,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--format", metavar="NAME", default=None, help=_FORMAT_HELP)
     p.add_argument("--precision", action="append", metavar="K=V[,K=V]",
                    help="single roles instead of --format: weights=, activations=, kv_cache=, compute=, state=, optimizer= (e.g. weights=fp8_e4m3)")
-    p.add_argument("--optimizer", default=None, help="optimizer of a training step (adamw, muon, ...)")
+    p.add_argument("--optimizer", default=None, help="optimizer of a training step: adamw (the default), muon (5 iterations unless --muon-ns-iterations), sgdm or lion")
     p.add_argument("--set", action="append", dest="overrides", metavar="PATH=VALUE",
                    help="override a hardware field, e.g. memory.hbm.bandwidth=2TB/s or system.chips=8")
     p.add_argument("--sensitivity", action="store_true", help="elasticity of tokens/J and tokens/s to every sourced constant")
@@ -952,6 +952,12 @@ def _cmd_run(a: argparse.Namespace, reply: Optional[_Reply] = None) -> int:
             raise _refuse(f"--model {a.model} needs a scenario: give {', '.join(missing)} (there is no default)")
         if a.optimizer and a.phase in ("prefill", "decode"):
             raise _refuse(f"--optimizer applies to a training phase, not to --phase {a.phase}")
+        if a.phase not in ("prefill", "decode"):
+            # The defaults of vlsr roofline and vlsr rack, which refused here before: AdamW, and Muon's five iterations.
+            from workloads.optimizers import MUON_STEPS
+            a.optimizer = a.optimizer or "adamw"
+            if a.optimizer == "muon" and build.get("muon_ns_iterations") is None:
+                build["muon_ns_iterations"] = MUON_STEPS
         scenarios = [make_scenario(a.phase, b, s, precision, parallelism, a.optimizer)
                      for b in _csv_ints(a.batch) for s in _csv_ints(a.seq)]
     out = run(a.hw, a.model, scenarios, overrides=overrides, options=_eval_options(a),
@@ -4611,6 +4617,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     as_json = "--json" in av or (prefix and any(len(word) > 2 and "--json".startswith(word) for word in av[1:]))
     try:
         code = _json_main(av) if as_json else _dispatch(av)
+        if av[:1] and av[0] in ("run", "rack", "roofline", "compare") and code == 0:
+            _say_what_is_ideal(av[1:])
         sys.stdout.flush()
         return code
     except BrokenPipeError:         # the reader of our output has gone (vlsr ... | head)
@@ -4623,6 +4631,20 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     except Exception as error:
         _report_bug(av[0], error)
         return EXIT_FAILED
+
+
+def _say_what_is_ideal(words: Sequence[str]) -> None:
+    """One line on stderr for each chip file priced without corrections the engine has. A report on stdout stays as it is."""
+    from vlsr import accuracy, api, bundled
+
+    for word in words:
+        if word.startswith("-"):
+            continue
+        with contextlib.suppress(Exception):
+            spec, _ = api._read(bundled.chip(word))
+            if spec and api._is_chip_spec(spec) and str(spec["base"]).startswith("design:") and (left := accuracy.ideal(spec)):
+                print(f"vlsr: {spec['chip']} is priced with ideal hardware in {len(left)} places the engine can correct: {', '.join(left)}. "
+                      "`accuracy: corrected` in its file turns them on; docs/IDEAL.md gives their size.", file=sys.stderr)
 
 
 def _dispatch(av: List[str], reply: Optional[_Reply] = None) -> int:
