@@ -128,7 +128,7 @@ class State:
         self.die, self.parts, self.corner, self.bus = section["die"], section["parts"], corner, bus
         self.blocks: Dict[str, Dict[str, Any]] = {}       # block -> per-copy numbers of the engine's own record, as compiled
         self.domain: Dict[str, float] = {}                # what must fit in one clock of the arrays, ns at the chip's corner
-        self.node = node_nm()
+        self.node = 45                                    # known while the chip compiles
         self.route = 1.0                                  # on-die route over the one the chip file states
         self.grown_mm2 = 0.0                              # what the parts add to (or take from) the die
         self.outline_mm2 = None
@@ -160,7 +160,8 @@ class State:
     def bus_limit_ns(self, scale=1.0):
         """Shortest array clock the installed controller-to-bank bus allows, route ``scale`` times as long. It was sized for the slow corner, whatever the arrays are clocked at."""
         ratio, coupled = self.bus
-        if ratio == 1 or "gbps" in self.parts.get("bus", {}):     # one bit a clock: sized for the clock it is given. A part: its own rate sets the bits a clock
+        # One bit a clock: sized for the clock it is given. A part: its own rate sets the bits a clock. Another node: the study is of 45 nm wires, and no other has been made.
+        if ratio == 1 or "gbps" in self.parts.get("bus", {}) or node_nm() != 45:
             return None
         from vlsr.bus_clock import option
         wire = BUS_COUPLED_NS[ratio] if coupled else 1 / option(ratio)["design_clock_ghz"] - BUS_FLOP_NS
@@ -215,7 +216,7 @@ class State:
         derivation = self.sram_macros[name]
         macro, bits = derivation["macro_pj_per_bit"], derivation["n_macros"] * derivation["macro_bits"]
         tree = derivation["fields"]["energy_pj_per_bit"] - macro["read"]
-        own = {"period_ns": derivation["macro_min_period_ns"] * corner_factor(), "energy_pj": m["energy_pj_per_bit"] - tree, "write_pj": m["write_energy_pj_per_bit"] - tree,
+        own = {"period_ns": corner_factor() / own_ghz, "energy_pj": m["energy_pj_per_bit"] - tree, "write_pj": m["write_energy_pj_per_bit"] - tree,
                "leakage_w": m["leakage_w"] / bits, "area_um2": sram_own()["area_um2"]}
         seen = self.blocks.setdefault("sram", {**own, "copies": 0.0, "wires_pj": {}})
         seen["copies"] += bits
@@ -478,7 +479,7 @@ def _bank(state, inner):
 
 def _profile(state, inner):
     def logic_profile(*args, **kwargs):
-        p = inner(*args, **kwargs)
+        p, state.node = inner(*args, **kwargs), node_nm()
         state.grown_mm2 = state.grow(p["compute"][0]["count"], p["compute"][1]["count"])
         if state.die == "fit" and state.grown_mm2 and state.outline_mm2:
             state.route = math.sqrt(max(state.outline_mm2 + state.grown_mm2, 1e-9) / state.outline_mm2)

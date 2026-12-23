@@ -1,0 +1,108 @@
+{
+ "model": "qwen3_8b",
+ "chip": "nw45_vlsr_realistic",
+ "phase": "train_bwd",
+ "batch": 1,
+ "context": 4096,
+ "ceilings": [
+  {
+   "block": "all logic",
+   "limit": "takes no time",
+   "tokens_per_s": 289.06632407606855,
+   "j_per_token": 0.43427204580032147,
+   "refused": null,
+   "speed": 2.009291916530031,
+   "energy": 0.7927642575986982
+  },
+  {
+   "block": "mac:int8",
+   "limit": "costs nothing",
+   "tokens_per_s": 143.8647723100757,
+   "j_per_token": 0.5144490227760519,
+   "refused": null,
+   "speed": 1.0,
+   "energy": 0.9391274468561029
+  },
+  {
+   "block": "mac:int8",
+   "limit": "takes no time",
+   "tokens_per_s": 143.8647723100757,
+   "j_per_token": 0.5477946837761605,
+   "refused": null,
+   "speed": 1.0,
+   "energy": 1.0
+  },
+  {
+   "block": "mac:bf16",
+   "limit": "costs nothing",
+   "tokens_per_s": 143.8647723100757,
+   "j_per_token": 0.2788805343751845,
+   "refused": null,
+   "speed": 1.0,
+   "energy": 0.5090968252060301
+  },
+  {
+   "block": "mac:bf16",
+   "limit": "takes no time",
+   "tokens_per_s": 176.0715521794558,
+   "j_per_token": 0.5061146764485024,
+   "refused": null,
+   "speed": 1.2238684241612947,
+   "energy": 0.9239130853911511
+  },
+  {
+   "block": "lane",
+   "limit": "costs nothing",
+   "tokens_per_s": 143.8647723100757,
+   "j_per_token": 0.5374572098026507,
+   "refused": null,
+   "speed": 1.0,
+   "energy": 0.9811289260745475
+  },
+  {
+   "block": "lane",
+   "limit": "takes no time",
+   "tokens_per_s": 143.8647723100757,
+   "j_per_token": 0.5477946837761605,
+   "refused": null,
+   "speed": 1.0,
+   "energy": 1.0
+  },
+  {
+   "block": "sram",
+   "limit": "costs nothing",
+   "tokens_per_s": 143.8647723100757,
+   "j_per_token": 0.531249771415289,
+   "refused": null,
+   "speed": 1.0,
+   "energy": 0.9697972381790545
+  },
+  {
+   "block": "sram",
+   "limit": "takes no time",
+   "tokens_per_s": 143.8647723100757,
+   "j_per_token": 0.5477946837761605,
+   "refused": null,
+   "speed": 1.0,
+   "energy": 1.0
+  },
+  {
+   "block": "hbm_phy",
+   "limit": "costs nothing",
+   "tokens_per_s": 143.8647723100757,
+   "j_per_token": 0.5456969797283655,
+   "refused": null,
+   "speed": 1.0,
+   "energy": 0.9961706381790078
+  },
+  {
+   "block": "bus",
+   "limit": "costs nothing",
+   "tokens_per_s": 143.8647723100757,
+   "j_per_token": 0.5426649122360239,
+   "refused": null,
+   "speed": 1.0,
+   "energy": 0.9906355945173196
+  }
+ ]
+}

@@ -60,6 +60,15 @@ def supplies():
     row("S5", "40 nm SRAM, energy at 0.81 V over 1.21 V", (0.81 / 1.21) ** 2, 11.84 / 25.03, "TCAS-I 2026, 10.1109/tcsi.2025.3649044 (abstract)")
 
 
+def macro():
+    """S13, added after the predictions: 256 kb of our OpenRAM macros, eight of them and their H-tree, against a 40 nm chip of that size, both at 1.21 V."""
+    from vlsr.presets import tile_derivations as td
+    d, source = td.sram(True, capacity_bytes=32768, port_bits_per_cycle=64), "TCAS-I 2026, 10.1109/tcsi.2025.3649044 (abstract)"
+    row("S13", "256 kb SRAM, access ns at 1.21 V", d["fields"]["latency_ns"] * VTL.delay(1.21, 1.0), 0.523, source)
+    pj = (d["macro_pj_per_bit"]["read"] + d["htree"]["distribution_pj_per_bit"]) * 1.21 ** 2
+    row("S13", "the same, pJ an access of 64 bits", 64 * pj, 25.03, source, 32 * pj, 128 * pj, "the abstract gives no word width: span is 32 to 128 bits")
+
+
 def mensink():
     """S6: 90 nm, 10 mm, everything as the paper states it: 0.20 kohm/mm, 0.28 pF/mm, 100 ohm driver, 10 fF load, 1.2 V; 311 fF in series behind 233 ohm."""
     pair, load = Line(10, 200, 280), Receiver(10)
@@ -138,7 +147,7 @@ def interposer():
 
 
 if __name__ == "__main__":
-    for case in (multiply_adds, supplies, mensink, pulses, recycled, in_package, bonds, interposer):
+    for case in (multiply_adds, supplies, macro, mensink, pulses, recycled, in_package, bonds, interposer):
         case()
     for r in ROWS:
         span = f" ({r['low']:.3g} to {r['high']:.3g})" if r["low"] is not None else ""

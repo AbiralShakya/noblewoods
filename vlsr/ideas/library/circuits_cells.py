@@ -18,12 +18,12 @@ FLOPS = {"mac:bf16": 387, "mac:int8": 92}
 
 def shared_clock_flip_flops(flops=FLOPS) -> Idea:
     """Every flip-flop of both arrays in groups of four that share one pair of clock inverters."""
-    new = carried(SHARED_CARDS, here=DFF_LIBRARY, there=DFF_CARDS)
+    new = carried(SHARED_CARDS, here=DFF_LIBRARY, there=DFF_CARDS, spread=0.1)         # one clock of DFF_X1 is 8.4 fJ in the library and 7.0 on the cards: the yardstick itself is 17% off
 
     def chip(spec):
         have = installed(spec)
         for block, count in flops.items():
-            spec = swap(spec, block, inside(have[block], DFF_LIBRARY, new, count=count, on_path=1))
+            spec = swap(spec, block, inside(have[block], DFF_LIBRARY, new, count=count, on_path=1, count_error=0.15))
         return spec
     return Idea("flip-flops that share their clock inverters", chip=chip, source="multi-bit flip-flop, cell of repro/ideas_circuits/flip_flop.py",
                 assumes=("every flip-flop of a cell can be grouped by four; no wire is added by grouping them", "setup time moves with clock-to-output"))

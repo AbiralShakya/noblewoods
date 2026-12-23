@@ -179,9 +179,9 @@ def clock(chip: Any) -> Clock:
 
 # Parts from parts ---------------------------------------------------------------------------------------------------------------------------------------------
 
-def inside(block: Part, old: Part, new: Part, *, count: float, on_path: float, name: Optional[str] = None) -> Part:
+def inside(block: Part, old: Part, new: Part, *, count: float, on_path: float, count_error: float = 0.0, name: Optional[str] = None) -> Part:
     """``block`` with ``count`` cells ``old`` exchanged for ``new``, ``on_path`` of them in series on its longest path (0.5 for half a cell's delay). By difference: what is not in the
-    cells stays. Both cells must come from the block's library and state the same quantities at the same corners."""
+    cells stays. Both cells must come from the block's library and state the same quantities at the same corners. ``count_error``: how well you know the count, relative, one sigma."""
     for cell in (old, new):
         if (cell.node, cell.library) != (block.node, block.library):
             raise PartError(f"{cell.name} is characterized in {cell.library} at {cell.node:g} nm and {block.name} in {block.library} at {block.node:g} nm: carry it over first (carried)")
@@ -207,7 +207,8 @@ def inside(block: Part, old: Part, new: Part, *, count: float, on_path: float, n
         if low <= 0:
             raise PartError(f"{block.name}: exchanging {count:g} cells leaves {low:.3g} for {key}: it cannot hold that many")
         size = lambda v: v.get("fma", max(v.values())) if isinstance(v, Mapping) else v
-        spread = math.hypot(size(a) * new.error.get(key, 0.0), size(b) * old.error.get(key, 0.0), size(was) * block.error.get(key, 0.0)) / size(values[key])
+        spread = math.hypot(size(a) * new.error.get(key, 0.0), size(b) * old.error.get(key, 0.0), size(was) * block.error.get(key, 0.0),
+                            (size(a) + size(b)) * (0.0 if key == "period_ns" else count_error)) / size(values[key])
         if spread:
             error[key] = spread
     return replace(block, name=name or f"{block.name} with {new.name}", values=values, error=error, assumes=(*block.assumes, *old.assumes, *new.assumes),
@@ -507,6 +508,41 @@ def follow(idea: Idea, model: str, chip: Any, *, phase: str = "decode", batch: i
         (row["low"], why), (row["high"], other) = seen[2 * k:2 * k + 2]
         row["why"] = why or other
     return Answer(found, clock(spec), clock(edited), parts, rows)
+
+
+# How well our own blocks are known: relative, one sigma, from what they were compared with (docs/results/ideas_circuits.md, "How well the blocks of the chip are known").
+OURS = {
+    "mac:bf16": {"energy_pj": 0.3, "idle_pj": 0.2, "leakage_w": 0.5}, "mac:int8": {"energy_pj": 0.3, "idle_pj": 0.2, "leakage_w": 0.5}, "lane": {"energy_pj": 0.3, "idle_pj": 0.2, "leakage_w": 0.5},
+    "sram": {"energy_pj": 0.3, "leakage_w": 0.5}, "bus": {"toggle_pj": 0.2}, "hbm_phy": {"toggle_pj": 1.0},
+}
+
+
+def robust(idea: Idea, model: str, chip: Any, *, phase: str = "decode", batch: int = 1, context: int = 4096, ours: Mapping[str, Mapping[str, float]] = OURS, workers: Optional[int] = None) -> Dict[str, Any]:
+    """Does the idea's gain survive our own errors? Every quantity of the blocks the idea leaves alone is moved by a sigma, in the chip before and after, and the ratio of the two is taken again.
+    ``speed`` and ``energy``: the ratio, its two ends with all moves added in squares, and the quantity that moves it most."""
+    model, chip = _resolved(model, chip)
+    before, have, record, point = _spec(chip), installed(chip), compiled(chip), dict(phase=phase, batch=batch, context=context)
+    after = idea.chip(copy.deepcopy(before))
+    touched = set((after.get("circuits") or {}).get("parts") or {})
+    parts = {b: _bus_as_it_is(p, record) if b == "bus" else p for b, p in have.items() if b in ours and b not in touched}
+    moves = [(b, q, e * sign) for b in parts for q, e in ours[b].items() for sign in (-1, 1)]
+    jobs = [(model, before, None, point), (model, after, idea.step, point)]
+    for b, q, e in moves:
+        moved = parts[b].scaled(f"{b}, {q} {e:+.0%}", source="our own error", **{q: max(1 + e, 1e-6)}, **({"coupling_pj": max(1 + e, 1e-6)} if q == "toggle_pj" and "coupling_pj" in parts[b].values else {}))
+        jobs += [(model, swap(before, b, moved), None, point), (model, swap(after, b, moved), idea.step, point)]
+    seen = runs(jobs, workers)
+    if why := next((w for _, w in seen if w), None):
+        raise ValueError(why)
+    ratio = lambda k, key: seen[k + 1][0][key] / seen[k][0][key]
+    out: Dict[str, Any] = {"idea": idea.name}
+    for name, key in (("speed", "tokens_per_s"), ("energy", "j_per_token")):
+        base, down, up, worst = ratio(0, key), 0.0, 0.0, (0.0, "")
+        for k, (b, q, e) in enumerate(moves):
+            d = ratio(2 + 2 * k, key) - base
+            down, up = down + min(d, 0.0) ** 2, up + max(d, 0.0) ** 2
+            worst = max(worst, (abs(d), f"{b} {q}"))
+        out[name] = {"ratio": base, "low": base - math.sqrt(down), "high": base + math.sqrt(up), "most_from": worst[1]}
+    return out
 
 
 def ceiling(model: str, chip: Any, *, phase: str = "decode", batch: int = 1, context: int = 4096, blocks: Optional[Sequence[str]] = None, workers: Optional[int] = None) -> List[Dict[str, Any]]:
