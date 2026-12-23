@@ -135,6 +135,7 @@ def test_command_check_covers_the_quickstart_and_catches_stale_flags():
 
 @pytest.mark.parametrize("name", ["docs/QUICKSTART.md", "docs/VLSR_MAP.md"])
 def test_rack_commands_use_chip_counts_the_model_splits_over(name):
+    from vlsr import bundled
     from vlsr.rack import _check_heads, model_shape
 
     shown = [words for words in _commands(ROOT / name) if words[0] == "rack"]
@@ -143,7 +144,8 @@ def test_rack_commands_use_chip_counts_the_model_splits_over(name):
         strategy = words[words.index("--strategy") + 1] if "--strategy" in words else "tp"
         for count in words[words.index("--gpus") + 1].split(","):
             if strategy == "tp":
-                _check_heads(model_shape(ROOT / words[1]), int(count))
+                named = ROOT / words[1]
+                _check_heads(model_shape(named if named.exists() else bundled.model(words[1])), int(count))
 
 
 SCRIPT = re.compile(r"^\s*(?:\$ )?(?:PYTHONPATH=\S+ )?(?:python3?|bash) (?:-m )?([\w./]+)", re.M)

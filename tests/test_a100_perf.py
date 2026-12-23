@@ -57,18 +57,19 @@ REFERENCE = {
         "power_w": 79.59940662255745,
         "tokens_per_j": 0.055763058007345954,
     },
+    # Power with random HBM data, the default since 23 December 2026; with hbm_data: zeros both give 49.18707556736778 and 49.27117861972292 W, as recorded before.
     "fabric_hbm_qwen_decode": {
         "tokens_per_s": 12.178493636199805,
         "step_time_s": 0.08211196145207672,
-        "power_w": 49.18707556736778,
-        "tokens_per_j": 0.06189884993020093,
+        "power_w": 49.30205002826489,
+        "tokens_per_j": 0.061754499200428116,
     },
     # The same with the AccelForge mapper, the default where it is installed. It finds an array schedule a fifth shorter.
     "fabric_hbm_qwen_decode_accelforge": {
         "tokens_per_s": 12.438647717496353,
         "step_time_s": 0.08039459133434479,
-        "power_w": 49.27117861972292,
-        "tokens_per_j": 0.06311320363116527,
+        "power_w": 49.3896615026634,
+        "tokens_per_j": 0.06296179878062934,
     },
     "amd_mi300x_qwen_decode": {
         "tokens_per_s": 203.45245160019337,
