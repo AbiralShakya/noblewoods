@@ -1,0 +1,78 @@
+# B300 vLLM description with energy, second version (Dec 21 2026). Every energy is the A100's, published or fitted on Run 3, scaled to the
+# newer process; nothing here is a B300 power measurement except the idle, read on Dec 17. The registered file
+# (nvidia_b300_sxm6_vllm_graph_energy.yaml, B200 values) gave about half the measured power in the Dec 21 run. The form of this file (energy
+# per byte carried over from the A100) was chosen after seeing that, its numbers were not: docs/results/gpu_timing_power.md.
+extends: b300_vllm_energy.yaml
+asserted:
+  package.static_power_w:
+    value: 190
+    scope: package
+    source: "Measured on Dec 17 2026: 185 and 195 W on the two idle cards (nvidia-smi, validation/gpu_blackwell/results/run_20261217_210015/env.txt). A card with a model loaded read 255 W on Dec 21: nvidia_b300_sxm6_vllm_graph_energy_v2_idle255.yaml"
+  compute.sm_tensor.energy_pj_per_mac.bf16:
+    value: 0.7644
+    scope: compute.sm_tensor
+    source: "A100: 1.40 pJ/MAC published (Yao, UCLA thesis 2026, Table 5.1) x 0.546, N7 to N4: N5 has 30% less power than N7 at the same speed (TSMC, reported at https://fuse.wikichip.org/news/6439/) and N4P is 22% better in power efficiency than N5 (TSMC, https://pr.tsmc.com/english/news/2874); 0.574 if that 22% is work per joule. 4NP is a custom N4-class process"
+  compute.sm_tensor.energy_pj_per_mac.fp16:
+    value: 0.7644
+    scope: compute.sm_tensor
+    source: "As bf16"
+  compute.sm_fp32.energy_pj_per_flop:
+    value: 7.08162
+    scope: compute.sm_fp32
+    source: "A100 vector energy, 12.97 pJ/FLOP published and each operation in proportion, x 0.546, N7 to N4: N5 has 30% less power than N7 at the same speed (TSMC, reported at https://fuse.wikichip.org/news/6439/) and N4P is 22% better in power efficiency than N5 (TSMC, https://pr.tsmc.com/english/news/2874); 0.574 if that 22% is work per joule. 4NP is a custom N4-class process"
+  compute.sm_fp32.energy_pj_per_vector_op.rotate:
+    value: 28.3383
+    scope: compute.sm_fp32
+    source: "A100 vector energy, 12.97 pJ/FLOP published and each operation in proportion, x 0.546, N7 to N4: N5 has 30% less power than N7 at the same speed (TSMC, reported at https://fuse.wikichip.org/news/6439/) and N4P is 22% better in power efficiency than N5 (TSMC, https://pr.tsmc.com/english/news/2874); 0.574 if that 22% is work per joule. 4NP is a custom N4-class process"
+  compute.sm_fp32.energy_pj_per_vector_op.convert:
+    value: 56.6767
+    scope: compute.sm_fp32
+    source: "A100 vector energy, 12.97 pJ/FLOP published and each operation in proportion, x 0.546, N7 to N4: N5 has 30% less power than N7 at the same speed (TSMC, reported at https://fuse.wikichip.org/news/6439/) and N4P is 22% better in power efficiency than N5 (TSMC, https://pr.tsmc.com/english/news/2874); 0.574 if that 22% is work per joule. 4NP is a custom N4-class process"
+  compute.sm_fp32.energy_pj_per_vector_op.compare:
+    value: 14.1692
+    scope: compute.sm_fp32
+    source: "A100 vector energy, 12.97 pJ/FLOP published and each operation in proportion, x 0.546, N7 to N4: N5 has 30% less power than N7 at the same speed (TSMC, reported at https://fuse.wikichip.org/news/6439/) and N4P is 22% better in power efficiency than N5 (TSMC, https://pr.tsmc.com/english/news/2874); 0.574 if that 22% is work per joule. 4NP is a custom N4-class process"
+  compute.sm_sfu.energy_pj_per_vector_op.div:
+    value: 56.6767
+    scope: compute.sm_sfu
+    source: "A100 vector energy, 12.97 pJ/FLOP published and each operation in proportion, x 0.546, N7 to N4: N5 has 30% less power than N7 at the same speed (TSMC, reported at https://fuse.wikichip.org/news/6439/) and N4P is 22% better in power efficiency than N5 (TSMC, https://pr.tsmc.com/english/news/2874); 0.574 if that 22% is work per joule. 4NP is a custom N4-class process"
+  compute.sm_sfu.energy_pj_per_vector_op.exp:
+    value: 56.6767
+    scope: compute.sm_sfu
+    source: "A100 vector energy, 12.97 pJ/FLOP published and each operation in proportion, x 0.546, N7 to N4: N5 has 30% less power than N7 at the same speed (TSMC, reported at https://fuse.wikichip.org/news/6439/) and N4P is 22% better in power efficiency than N5 (TSMC, https://pr.tsmc.com/english/news/2874); 0.574 if that 22% is work per joule. 4NP is a custom N4-class process"
+  compute.sm_sfu.energy_pj_per_vector_op.rsqrt:
+    value: 56.6767
+    scope: compute.sm_sfu
+    source: "A100 vector energy, 12.97 pJ/FLOP published and each operation in proportion, x 0.546, N7 to N4: N5 has 30% less power than N7 at the same speed (TSMC, reported at https://fuse.wikichip.org/news/6439/) and N4P is 22% better in power efficiency than N5 (TSMC, https://pr.tsmc.com/english/news/2874); 0.574 if that 22% is work per joule. 4NP is a custom N4-class process"
+  compute.sm_fp32.energy_pj_per_vector_op.int_add:
+    value: 7.08162
+    scope: compute.sm_fp32
+    source: &integer "An integer add, subtract, minimum, logic or shift instruction costs what an FP32 add costs, and a multiply-add what an FP32 one costs, measured on Maxwell, Pascal, Volta and Turing (Arafa et al., CF 2020, Table I, https://arxiv.org/abs/2002.07795); so this file's FP32 energy per operation is used. A compare is not in that table and is taken as a minimum (assumption)"
+  compute.sm_fp32.energy_pj_per_vector_op.int_sub:
+    value: 7.08162
+    scope: compute.sm_fp32
+    source: *integer
+  compute.sm_fp32.energy_pj_per_vector_op.int_compare:
+    value: 7.08162
+    scope: compute.sm_fp32
+    source: *integer
+  compute.sm_fp32.energy_pj_per_vector_op.int_and:
+    value: 7.08162
+    scope: compute.sm_fp32
+    source: *integer
+  compute.sm_fp32.energy_pj_per_vector_op.int_shift_left:
+    value: 7.08162
+    scope: compute.sm_fp32
+    source: *integer
+  compute.sm_fp32.energy_pj_per_vector_op.int_mul:
+    value: 7.08162
+    scope: compute.sm_fp32
+    source: *integer
+  memory.smem.energy_pj_per_bit:
+    value: 0.86814
+    scope: memory.smem
+    source: "A100: shared memory 12.72 pJ/B published (Yao, Table 5.1) x 0.546, N7 to N4: N5 has 30% less power than N7 at the same speed (TSMC, reported at https://fuse.wikichip.org/news/6439/) and N4P is 22% better in power efficiency than N5 (TSMC, https://pr.tsmc.com/english/news/2874); 0.574 if that 22% is work per joule. 4NP is a custom N4-class process"
+  memory.hbm.energy_pj_per_bit:
+    value: 12.9821
+    scope: memory.hbm
+    source: "HBM3E device 2.618 (as registered) + on-die movement 10.364 = the A100's 9.491 pJ per L2 bit, the refitted A100 constant (validation/gpu_model/calibrate.py), x 2 L2 crossings per HBM bit x 0.546, N7 to N4: N5 has 30% less power than N7 at the same speed (TSMC, reported at https://fuse.wikichip.org/news/6439/) and N4P is 22% better in power efficiency than N5 (TSMC, https://pr.tsmc.com/english/news/2874); 0.574 if that 22% is work per joule. 4NP is a custom N4-class process"

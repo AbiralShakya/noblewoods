@@ -1,0 +1,150 @@
+{
+ "key": "nw45_vlsr_wide_b1_solved",
+ "chip": "nw45_vlsr",
+ "package": "wide",
+ "batch": 1,
+ "heat": "solved",
+ "chiplets": 1,
+ "lanes": 256,
+ "feasible": false,
+ "error": "HotSpot over junction limit: logic reaches 90.36 C against its 85 C junction limit",
+ "unverified": null,
+ "nominal_tokens_per_s": null,
+ "tokens_per_s": null,
+ "energy_j_per_token": null,
+ "step_time_s": null,
+ "energy_j_per_token_by_component": null,
+ "bound_s": null,
+ "dies": [
+  {
+   "name": "logic",
+   "role": "logic",
+   "node": "freepdk45",
+   "area_mm2": 840.0
+  }
+ ],
+ "interposer_outline_mm2": null,
+ "thermal": {
+  "model": "hotspot",
+  "status": "over junction limit",
+  "fixed_junction_c": null,
+  "peak_tj_c": 90.3594737545609,
+  "peak_die": "logic",
+  "tj_c": {
+   "logic": 90.3594737545609,
+   "hbm/0/base": 88.20333535190554,
+   "hbm/1/base": 79.88384816683117,
+   "hbm/0/die/0": 86.19455056463033,
+   "hbm/1/die/0": 77.92328514117708,
+   "hbm/0/die/1": 84.01626376003168,
+   "hbm/1/die/1": 76.07881440866083,
+   "hbm/0/die/2": 81.65846951537645,
+   "hbm/1/die/2": 74.44719572267059,
+   "hbm/0/die/3": 79.12114398517389,
+   "hbm/1/die/3": 72.6653833896342,
+   "hbm/0/die/4": 76.44384980211203,
+   "hbm/1/die/4": 70.7235170974003,
+   "hbm/0/die/5": 73.6088940939722,
+   "hbm/1/die/5": 68.63167840262537,
+   "hbm/0/die/6": 70.59472550906838,
+   "hbm/1/die/6": 66.36993312571656,
+   "hbm/0/die/7": 67.42126534540364,
+   "hbm/1/die/7": 63.948289025878694,
+   "hbm/0/die/8": 64.13189743421731,
+   "hbm/1/die/8": 61.4884160178467,
+   "hbm/0/die/9": 60.71434673761854,
+   "hbm/1/die/9": 59.92669257104029,
+   "hbm/0/die/10": 57.82099828497098,
+   "hbm/1/die/10": 59.52917976796499,
+   "hbm/0/die/11": 57.56337383795085,
+   "hbm/1/die/11": 59.121686827243025
+  },
+  "margin_c": -5.359473754560895,
+  "limiting": "logic"
+ },
+ "contraction_mapper": "accelforge",
+ "engine_behaviour": {
+  "engine_behaviour": 6,
+  "lowering": {
+   "fp32_matmul_lowering": "dtype",
+   "gdn_qk_l2norm": "in_kernel"
+  },
+  "cache_tag": "-v6-l8535ede3"
+ },
+ "power_w": 107.667477337256,
+ "spec": {
+  "chip": "nw45_vlsr-wide",
+  "base": "design:interposer_25d",
+  "process": {
+   "node": "nangate45"
+  },
+  "die": {
+   "area_mm2": "derived",
+   "clock_ghz": "derived"
+  },
+  "compute": {
+   "arrays": {
+    "count": 8,
+    "shape": "derived",
+    "format": "derived",
+    "weight_load": {
+     "rows_per_cycle": 32,
+     "mode": "broadcast"
+    },
+    "fold": "pipelined",
+    "accumulator": "hand"
+   },
+   "vector": {
+    "lanes": 128,
+    "banks_per_array": 8
+   },
+   "special_units": {
+    "sfu": "measured"
+   }
+  },
+  "memory": {
+   "sram": "derived",
+   "hbm": {
+    "generation": "hbm4",
+    "stacks": 2,
+    "column_spacing": "jedec_hbm3",
+    "controller_slice": "2x_burst",
+    "bank_mapping": "nearest",
+    "wide_io": {
+     "lane_rate_gbps": 8,
+     "core_bandwidth": "8.192TB/s",
+     "source": "The largest signal fraction the logic die's area check accepts (tools/packaging_study.py probe).",
+     "assumptions": {
+      "core_bandwidth": "SMLA ~4x multi-layer access on the 2.048 TB/s HBM4 core (Lee et al., ACM TACO 12(4) 2015): an extrapolation, not a built part.",
+      "signal_fraction": "The largest value on a 0.005 grid that the die-area check accepts."
+     },
+     "lane_standby": {
+      "w_per_added_dq": 0.0011990625,
+      "source": "Micron LPDDR5 Y31M Rev A Table 9 (x16, 6400 Mb/s, WT; vlsr/presets/memory/dram_published_energy.yaml micron_y31m_lpddr5): IDD2N = 1.8 V x 1.2 mA + 1.05 V x 16 mA + 0.9 V x 0.25 mA = 19.2 mW per 16 DQ, clocked precharged standby of the whole die per DQ (an upper bound for an added pin's share)"
+     },
+     "signal_fraction": 0.1
+    }
+   }
+  },
+  "floorplan": {
+   "bus_clock_ratio": 2
+  },
+  "package": {
+   "kind": "microbump_3d",
+   "dies": 1,
+   "die_to_die": "none"
+  },
+  "system": {
+   "chips": 1
+  },
+  "choices": {
+   "weight_prefetch": "auto",
+   "sampling": "greedy"
+  },
+  "power": {
+   "clock_gating": "arrays+vector",
+   "power_gating": "race_to_idle"
+  }
+ },
+ "wall_s": 51.5
+}

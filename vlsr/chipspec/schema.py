@@ -97,14 +97,25 @@ def design_fields(base: Path) -> List[dict]:
         F("die.clock_ghz", "fixed", "Set by the routed critical path.", fixed=True, default="derived"),
         F("compute.arrays.count", "int", "Number of Gemmini systolic arrays (each the routed array block).",
           default=d["compute.arrays.count"], status="assumption", unit="arrays"),
-        F("compute.arrays.shape", "fixed", "Array mesh shape, fixed by the routed array macro of the base.",
-          fixed=True, default="derived", status="characterized", source=_rel(base)),
+        F("compute.arrays.shape", "mapping", "[rows, columns] of the int8 mesh, powers of two from 16 to 256 (bf16 has half the "
+          "columns), composed from the routed 8x8 blocks; derived is the base's routed 64x64.",
+          default="derived", status="derived", source="vlsr/array_design.py"),
+        F("compute.arrays.dataflow", "choice", "What each multiplier holds: its weight, or its running sum.",
+          choices=["derived", "weight_stationary", "output_stationary"], default="derived", status="derived",
+          source="vlsr/array_design.py"),
+        F("compute.arrays.bus_bytes_per_cycle", "int", "Hold the controller-to-bank bus at this intake; derived sizes it to the "
+          "arrays' weight ports.", default="derived", status="assumption", source="vlsr/array_design.py", unit="bytes per cycle"),
+        F("compute.arrays.weight_load.buffer", "choice", "pipelined: two weight registers, folds back to back. double: two "
+          "registers, the mesh drains every fold. single: one register, load then compute then drain.",
+          choices=["derived", "pipelined", "double", "single"], default="derived", status="derived",
+          source="vlsr/array_design.py"),
         F("compute.arrays.format", "fixed", "Operand formats, fixed by the routed array macro.", fixed=True,
           default="derived", status="characterized", source=_rel(base)),
         F("compute.arrays.weight_load.rows_per_cycle", "choice",
           "Rows of stationary weights written per cycle by the broadcast write path.",
           choices=[int(r) for r in rows], status="derived", source=src_hand, default="derived"),
-        F("compute.arrays.weight_load.mode", "choice", "Weight write path.", choices=["broadcast"],
+        F("compute.arrays.weight_load.mode", "choice", "Weight write path (shift_chain, with rows_per_cycle: 1, is Gemmini's "
+          "own).", choices=["broadcast"],
           status="derived", source=src_hand, default="broadcast"),
         F("compute.arrays.fold", "choice", "Fold pipelining of the array's output reduction.",
           choices=["derived", "pipelined"], default="derived"),

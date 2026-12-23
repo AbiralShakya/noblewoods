@@ -679,15 +679,16 @@ def rack_report(one: Mapping[str, Any], model: str, *, chips: int, topology: str
 def roofline_report(model: str, chip, *, phase: str = "decode", batch: int = 1, context: int = 4096,
                     build: Optional[Mapping[str, Any]] = None, options: Optional[Mapping[str, Any]] = None,
                     precision: Optional[Mapping[str, str]] = None, chips: int = 1, topology: str = "nvl72",
-                    strategy: str = "tp", algorithm: str = "ring") -> Dict[str, Any]:
+                    strategy: str = "tp", algorithm: str = "ring", optimizer: Optional[str] = None) -> Dict[str, Any]:
     """Evaluate one step of ``model`` on ``chip`` (a chip spec, a design or hardware YAML, or a preset name) and
     return its roofline report (vlsr.roofline_schema.RooflineReport). ``build`` and ``options`` are merged
     into the workload's build options and the run options (e.g. ``{"sampling_implementation": "gumbel_max"}``,
     ``{"exclude_terms": ["launch"]}``); ``precision`` into workload.precision (``{"weights": "bf16"}``).
     ``chips`` > 1 adds the network from vlsr.rack (``topology`` nv4_a100 | dgx_h100_nvswitch | nvl72, ``strategy``
     tp | ep | pp | dp, ``algorithm`` ring | tree | in_switch) to the one chip's step (rack_report). ``phase`` is one of
-    PHASES. A model too large for one chip runs on ``chips`` whose shares of it fit (rack.memory_per_chip)."""
-    point = dict(phase=phase, batch=batch, context=context, build=build, options=options, precision=precision)
+    PHASES. ``optimizer`` (training phases) is adamw (default), muon (five iterations unless ``build`` gives muon_ns_iterations), sgdm or lion.
+    A model too large for one chip runs on ``chips`` whose shares of it fit (rack.memory_per_chip)."""
+    point = dict(phase=phase, batch=batch, context=context, build=_with_optimizer(build, optimizer, phase), options=options, precision=precision)
     try:
         one = _one_chip_report(model, chip, **point)
     except ValueError as refused:
@@ -739,16 +740,33 @@ def _enlarged_memory():
         design._load_design_hardware = load
 
 
+TRAINING_CHOICES = ("optimizer", "muon_ns_iterations")     # the build keys a chip spec's training step also takes
+
+
+def _with_optimizer(build, optimizer, phase):
+    """``build`` with the optimizer in it, where every caller and the stored-step key already carry it. None keeps ``build``: AdamW."""
+    if optimizer is None:
+        return build
+    from workloads.optimizers import ALL, MUON_STEPS
+    if phase not in TRAINING_PHASES:
+        raise ValueError(f"optimizer: applies to {', '.join(TRAINING_PHASES)}, not to phase {phase}")
+    if optimizer not in ALL:
+        raise ValueError(f"optimizer: one of {', '.join(ALL)}")
+    return {**({"muon_ns_iterations": MUON_STEPS} if optimizer == "muon" else {}), **(build or {}), "optimizer": optimizer}
+
+
 def _training_workload(build=None):
     """The workload fields a training step needs beside the point. ``hybrid_training`` is the general backward pass (the
     same step as the dense one where both exist) and 64 the Gated DeltaNet chunk length of the reference kernels."""
-    return {"optimizer": OPTIMIZER, "build": {"hybrid_training": True, "gdn_chunk_size": 64, **(build or {})}}
+    build = dict(build or {})
+    optimizer = build.pop("optimizer", OPTIMIZER)
+    return {"optimizer": optimizer, "build": {"hybrid_training": True, "gdn_chunk_size": 64, **build}}
 
 
-def _train_chip_spec(compiled, model, phase, batch, context):
+def _train_chip_spec(compiled, model, phase, batch, context, build=None):
     """One training pass on a chip spec, in bf16 (vlsr.chipspec's runner builds inference workloads only)."""
     from vlsr.design import evaluate_config
-    workload = {"model": model, "phase": phase, "batch": batch, "context": context, **_training_workload(),
+    workload = {"model": model, "phase": phase, "batch": batch, "context": context, **_training_workload(build),
                 "precision": dict.fromkeys(("weights", "activations", "kv_cache", "compute"), "bf16")}
     if compiled.kind != "design":
         config = {"hardware": copy.deepcopy(compiled.hardware), "workload": workload, "options": {}}
@@ -781,7 +799,7 @@ def _require_feasible(name, result):
         raise ValueError(f"roofline: {name} is infeasible at this point: {'; '.join(map(str, why))}")
 
 
-def _training_passes(result):
+def _training_passes(result, optimizer=OPTIMIZER):
     """What the N-chip step needs of a training step: each pass's time and dynamic energy, and the bytes of the
     parameter gradients, all of them and those of the parameters outside the experts."""
     passes = {}
@@ -795,7 +813,7 @@ def _training_passes(result):
         row["time_s"] *= scale
     gradients = {t["tensor"]: float(t.get("logical_bytes") or t["bytes"]) for t in result["report"]["residency"]
                  if t["cls"] == "gradient"}
-    return {"optimizer": OPTIMIZER, "passes": passes, "gradient_bytes": sum(gradients.values()),
+    return {"optimizer": optimizer, "passes": passes, "gradient_bytes": sum(gradients.values()),
             "shared_gradient_bytes": sum(b for name, b in gradients.items() if ".experts." not in name)}
 
 
@@ -835,11 +853,14 @@ def _simulate_one_chip(model, chip, *, phase, batch, context, build, options, pr
         rep["hooks"]["process"] = process
         rep["assumptions"] = provenance_lines(process) + rep["assumptions"]
     if phase in TRAINING_PHASES:
-        rep["hooks"]["training"] = _training_passes(result)
-        rep["assumptions"].append(f"training: {OPTIMIZER}, one microbatch, every activation kept for the backward pass "
+        optimizer = (build or {}).get("optimizer", OPTIMIZER)
+        rep["hooks"]["training"] = _training_passes(result, optimizer)
+        rep["assumptions"].append(f"training: {optimizer}, one microbatch, every activation kept for the backward pass "
                                   "(no recomputation); tokens are the sequences' tokens")
     if enlarge:
         rep["hooks"]["memory"] = _resident(result, real, phase=phase, batch=batch, context=context)
+        if "optimizer" in (build or {}):
+            rep["hooks"]["memory"]["optimizer"] = build["optimizer"]
     return rep
 
 
@@ -853,12 +874,12 @@ def _evaluate_one(model_ref, chip, phase, batch, context, build, options, precis
     if data is not None and api._is_chip_spec(data):
         from vlsr.chipspec import compile_chip
         from vlsr.chipspec.runner import hardware_spec
-        if build or options or precision:
+        if set(build or ()) - set(TRAINING_CHOICES if training else ()) or options or precision:
             raise ValueError("roofline: chip specs carry their own options; give build/options in the spec")
         compiled = compile_chip(chip)
         if training:
             from vlsr import node_scaling
-            result = _train_chip_spec(compiled, model_ref, phase, batch, context)
+            result = _train_chip_spec(compiled, model_ref, phase, batch, context, build)
             process = node_scaling.provenance(compiled.design_edits.get("node_nm"),
                                               compiled.design_edits.get("clock_basis"))
             return hardware_spec(compiled, model_ref, batch, context), result, compiled.name, process
@@ -880,7 +901,8 @@ def _evaluate_one(model_ref, chip, phase, batch, context, build, options, precis
     if training:
         # A training step samples no token, so a serving design's sampler choice does not apply to it.
         kept = {k: v for k, v in (workload.get("build") or {}).items() if not k.startswith("sampling_")}
-        workload.update(_training_workload(kept))
+        workload.update(_training_workload({**kept, **(build or {})}))
+        build = None
     if precision:
         workload["precision"] = {**(workload.get("precision") or {}), **dict(precision)}
     if build:

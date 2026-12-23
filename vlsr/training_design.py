@@ -129,7 +129,7 @@ def validate_training_workload(source, scenario):
     if precision["kv_cache"] not in (None, act):
         raise ValueError("workload.precision.kv_cache must match activations for training")
     build = source.build
-    allowed_build = {"attention_impl", "muon_ns_iterations", "score_fmt"}
+    allowed_build = {"attention_impl", "muon_ns_iterations", "score_fmt", "execution_style"}
     if hybrid:
         allowed_build |= {"hybrid_training", "gdn_chunk_size", "sparse_table_updates", "sequence_parallel"}
     for field in sorted(set(build) - allowed_build):

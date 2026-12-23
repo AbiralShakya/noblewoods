@@ -1,0 +1,42 @@
+{
+ "vlsr": "this repository at 3a128b28, engine unchanged",
+ "date": "2026-12-22",
+ "machine": "macOS arm64 laptop",
+ "what": "GPU energy: published errors, not a run on the same inputs",
+ "theirs": {
+  "source": "Karfakis et al., TokenJoule, arXiv 2611.31509v1, Section IV-C and Table III",
+  "single_gpu_inference_energy_mape": 0.034,
+  "single_gpu_training_energy_mape": 0.044,
+  "inference_time_mape": 0.084,
+  "training_time_mape": 0.058,
+  "runs": 127,
+  "pj_per_bit": {
+   "hbm": 13.11,
+   "l2": 4.71,
+   "shared": 1.59
+  },
+  "pj_per_flop": {
+   "tensor_fp16": 0.7,
+   "vector_fp16": 12.97
+  }
+ },
+ "ours": {
+  "decode_watts_median": 0.058,
+  "decode_watts_worst": 0.064,
+  "decode_points": 6,
+  "training_forward_watts": [
+   0.1641337386018238,
+   0.016000000000000014
+  ],
+  "adamw_watts": [
+   0.33,
+   0.39
+  ],
+  "source": "docs/results/gpu_timing_power.md and gpu_kernels_2.md",
+  "pj_per_bit": {
+   "hbm": 3.5909619140625,
+   "l2": 9.49,
+   "shared": 1.59
+  }
+ }
+}

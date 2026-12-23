@@ -1,0 +1,161 @@
+# One A100-SXM4-80GB training under PyTorch, each large kernel timed by its own loop (vlsr/gpu_kernel_loops.py): FlashAttention-2 forward and
+# backward, cuBLAS tile waves and the fused AdamW's launches. Constants come from published speeds, none from our runs. Blind on a model never
+# measured (docs/results/a100_training_blind2.md): attention and AdamW within 13%, matrix products within 13% with this tile rule.
+# The energies are the published ones: the file it extends charges shared memory at 9.1 pJ/bit, fitted on decode where that memory is nearly idle; in
+# training it carries most of the bytes, and that value throttles the modelled chip to a third of its clock.
+extends: ../nvidia_a100_sxm4_80gb_pytorch_train.yaml
+name: a100_train_kernels
+compute:
+  # The share of peak inside a tile, once the rounding to whole waves (meta.gemm_tiles) is priced on its own.
+  - {name: sm_tensor, mapper: null, efficiency: {matmul: 0.96}}
+thermal:
+  # The preset's density budget is 400 W / 826 mm2. The measured card is the 500 W version (package.power_limit_w), so its budget is 500 / 826.
+  max_w_per_mm2: 0.6053268765133172
+asserted:
+  compute.sm_tensor.kernel_ramp_us:
+    value: 2.84
+    scope: compute.sm_tensor
+    source: &ramp "validation/a100_prod/results/a100_vllm_calibration/prof (vLLM 0.35, CUDA graphs): measured minus VLSR per-call time of seven small kernel types at 4k batch 1 and 4k batch 64 (14 points), mean 2.84 us; checked on 32k batch 16 (docs/predictions/a100_graph_small_kernels.md)"
+  compute.sm_fp32.kernel_ramp_us:
+    value: 2.84
+    scope: compute.sm_fp32
+    source: *ramp
+  compute.sm_sfu.kernel_ramp_us:
+    value: 2.84
+    scope: compute.sm_sfu
+    source: *ramp
+  # Energy (docs/predictions/a100_energy.md, validation/a100_energy/fit.py). Published where a source exists; the one
+  # fitted constant is labelled calibrated (Run 3 only; the held-out run is never fitted).
+  package.static_power_w:
+    value: 78.57
+    scope: package
+    source: "Published: 78.57 W per quiescent A100 SXM4 80GB GPU at 1275 MHz, Yao, UC thesis, Table 5.2 and section 5.2.2, https://escholarship.org/content/qt58j8j04k/qt58j8j04k.pdf#page=39 (the preset's existing idle basis for its compute energies)"
+  memory.hbm.energy_pj_per_bit:
+    value: 3.5909619140625
+    scope: memory.hbm
+    source: "Published, HBM2 applied to HBM2e (assumption): O'Connor et al., Fine-Grained DRAM, MICRO 2017, Table 3: pre-GSA 1.51 + post-GSA 1.17 pJ/bit data movement and I/O 0.80 pJ/bit, all at 50 % activity, plus one 909 pJ row activation per fully used 1 KB row (909/8192 pJ/bit). The I/O share is charged here, not on links.hbm_phy, whose die share is unpublished (meta.thermal_attribution.link_die_fraction). https://research.nvidia.com/sites/default/files/pubs/2017-10_Fine-Grained-DRAM%3A-Energy-Efficient/oconnor_and_chatterjee.micro2017.pdf"
+  compute.sm_tensor.energy_pj_per_mac.bf16:
+    value: 1.4
+    scope: compute.sm_tensor
+    source: "Published: BF16 Tensor Core energy 0.70 pJ/FLOP, an external microbenchmark in Yao, UCLA thesis 2026, Table 5.1, https://escholarship.org/content/qt58j8j04k/qt58j8j04k.pdf#page=38, x 2 FLOP per MAC. Replaces the preset's (400 W - idle) / peak rate, 2.06, which is the board's envelope and not a unit's energy"
+  compute.sm_tensor.energy_pj_per_mac.fp16:
+    value: 1.4
+    scope: compute.sm_tensor
+    source: "As bf16: the same datapath at the same rate"
+  compute.sm_fp32.energy_pj_per_flop:
+    value: 12.97
+    scope: compute.sm_fp32
+    source: "Published for FP16 vector work: 12.97 pJ/FLOP, Yao, UCLA thesis 2026, Table 5.1, https://escholarship.org/content/qt58j8j04k/qt58j8j04k.pdf#page=38; applied to every vector operation of the unit (assumption)"
+  compute.sm_fp32.energy_pj_per_vector_op.rotate:
+    value: 51.90171887312846
+    scope: compute.sm_fp32
+    source: "The preset's envelope value x 0.7868 = 12.97 / 16.4836, so that every vector operation keeps its share (assumption); Yao, UCLA thesis 2026, Table 5.1, https://escholarship.org/content/qt58j8j04k/qt58j8j04k.pdf#page=38"
+  compute.sm_fp32.energy_pj_per_vector_op.convert:
+    value: 103.80343774625692
+    scope: compute.sm_fp32
+    source: "The preset's envelope value x 0.7868 = 12.97 / 16.4836, so that every vector operation keeps its share (assumption); Yao, UCLA thesis 2026, Table 5.1, https://escholarship.org/content/qt58j8j04k/qt58j8j04k.pdf#page=38"
+  compute.sm_fp32.energy_pj_per_vector_op.compare:
+    value: 25.95085943656423
+    scope: compute.sm_fp32
+    source: "The preset's envelope value x 0.7868 = 12.97 / 16.4836, so that every vector operation keeps its share (assumption); Yao, UCLA thesis 2026, Table 5.1, https://escholarship.org/content/qt58j8j04k/qt58j8j04k.pdf#page=38"
+  compute.sm_sfu.energy_pj_per_vector_op.div:
+    value: 103.80343774625692
+    scope: compute.sm_sfu
+    source: "The preset's envelope value x 0.7868 = 12.97 / 16.4836, so that every vector operation keeps its share (assumption); Yao, UCLA thesis 2026, Table 5.1, https://escholarship.org/content/qt58j8j04k/qt58j8j04k.pdf#page=38"
+  compute.sm_sfu.energy_pj_per_vector_op.exp:
+    value: 103.80343774625692
+    scope: compute.sm_sfu
+    source: "The preset's envelope value x 0.7868 = 12.97 / 16.4836, so that every vector operation keeps its share (assumption); Yao, UCLA thesis 2026, Table 5.1, https://escholarship.org/content/qt58j8j04k/qt58j8j04k.pdf#page=38"
+  compute.sm_sfu.energy_pj_per_vector_op.rsqrt:
+    value: 103.80343774625692
+    scope: compute.sm_sfu
+    source: "The preset's envelope value x 0.7868 = 12.97 / 16.4836, so that every vector operation keeps its share (assumption); Yao, UCLA thesis 2026, Table 5.1, https://escholarship.org/content/qt58j8j04k/qt58j8j04k.pdf#page=38"
+  compute.sm_fp32.energy_pj_per_vector_op.int_add:
+    value: 12.97
+    scope: compute.sm_fp32
+    source: &integer "An integer add, subtract, minimum, logic or shift instruction costs what an FP32 add costs, and a multiply-add what an FP32 one costs, measured on Maxwell, Pascal, Volta and Turing (Arafa et al., CF 2020, Table I, https://arxiv.org/abs/2002.07795); so this file's FP32 energy per operation is used. A compare is not in that table and is taken as a minimum (assumption)"
+  compute.sm_fp32.energy_pj_per_vector_op.int_sub:
+    value: 12.97
+    scope: compute.sm_fp32
+    source: *integer
+  compute.sm_fp32.energy_pj_per_vector_op.int_compare:
+    value: 12.97
+    scope: compute.sm_fp32
+    source: *integer
+  compute.sm_fp32.energy_pj_per_vector_op.int_and:
+    value: 12.97
+    scope: compute.sm_fp32
+    source: *integer
+  compute.sm_fp32.energy_pj_per_vector_op.int_shift_left:
+    value: 12.97
+    scope: compute.sm_fp32
+    source: *integer
+  compute.sm_fp32.energy_pj_per_vector_op.int_mul:
+    value: 12.97
+    scope: compute.sm_fp32
+    source: *integer
+  memory.l2.energy_pj_per_bit:
+    value: 9.491
+    scope: memory.l2
+    source: "Calibrated (fitted): on-die movement per L2 bit, least squares on relative error over Run 3's 8 decode points (validation/a100_prod/results/run_20138298, NVML window energy) after idle, HBM, compute and shared memory at their published values; validation/gpu_model/calibrate.py. Absorbs SM active power that scales with bytes moved. A published microbenchmark has 4.71 for the L2 access alone (Yao, Table 5.1)"
+  memory.smem.energy_pj_per_bit:
+    value: 1.59
+    scope: memory.smem
+    source: "Published: shared memory 12.72 pJ/B, Yao, UCLA thesis 2026, Table 5.1, https://escholarship.org/content/qt58j8j04k/qt58j8j04k.pdf#page=38. Was 9.126, fitted together with the L2 on decode runs where shared memory is 2% of on-die bytes"
+meta:
+  library_efficiency: true        # the stated share of peak applies under every mapper (vlsr.evaluate._library_efficiency)
+  # A cuBLAS product runs in whole waves of tiles, one tile per SM (vlsr/gpu_kernel_loops.py).
+  gemm_tiles:
+    wave_cycles: 3000
+    macs_per_sm_cycle: 1024     # bf16 and fp16, A100 whitepaper
+    sms: 108
+    source: "Calibrated on published throughput: alternate rows of LLMCompass's two A100 sweeps (github.com/PrincetonUniversity/LLMCompass, ae/figure5/ab/real_hardware/matmul_A100.csv) with the largest tile that gives at least 160 tiles; the other rows are within 5.8%, median 2.5%. validation/gpu_model/matmul_tile_rules.py. Chosen over the tile that finishes first by a blind run: docs/results/a100_training_blind2.md"
+  # The FlashAttention-2 kernels PyTorch ships, one per direction and head width (vlsr/gpu_kernel_loops.py). blocks_per_sm is what the SM's
+  # 164 KB of shared memory holds at the kernel's kSmemSize (FlashAttention v2.0.0 launch templates: 144, 128 to 144, 64 and 48 KB).
+  attention_loops:
+    - pass: backward            # Flash_bwd_kernel_traits<128, 64, 128, 8>, seqk-parallel
+      head_dim: 128
+      block_m: 64
+      block_n: 128
+      blocks_per_sm: 1
+      loop_cycles: 8064         # five 64 x 128 x 128 products are 5,120 at peak
+      block_cycles: 30000
+      causal_block_cycles: 0
+      sms: 108
+      source: "Calibrated on published throughput: Dao, FlashAttention-2, arXiv:2307.08691, Figure 6 (backward, no mask, head dimension 128, six lengths); its causal curve is reproduced within 3.2%. validation/gpu_model/kernel_loops.py"
+    - pass: backward            # Flash_bwd_kernel_traits<64, 128, 128, 8>
+      head_dim: 64
+      block_m: 128
+      block_n: 128
+      blocks_per_sm: 1
+      loop_cycles: 9271
+      block_cycles: 16312
+      causal_block_cycles: 0
+      sms: 108
+      source: "Calibrated on published throughput: as above, head dimension 64; its causal curve is reproduced within 3.2%. validation/gpu_model/kernel_loops.py"
+    - pass: forward             # Flash_fwd_kernel_traits<128, 128, 64, 4>
+      head_dim: 128
+      block_m: 128
+      block_n: 64
+      blocks_per_sm: 2
+      loop_cycles: 2679        # two 128 x 64 x 128 products are 2,048 at peak
+      block_cycles: 1407
+      causal_block_cycles: 3500
+      sms: 108
+      source: "Calibrated on published throughput: Dao, FlashAttention-2, arXiv:2307.08691, Figure 5 (forward, no mask, head dimension 128, six lengths); the mask's cycles on causal lengths 512, 2k and 8k; causal 1k, 4k and 16k are reproduced within 6.4%. validation/gpu_model/kernel_loops.py"
+    - pass: forward             # Flash_fwd_kernel_traits<64, 128, 128, 4>
+      head_dim: 64
+      block_m: 128
+      block_n: 128
+      blocks_per_sm: 3
+      loop_cycles: 3192
+      block_cycles: 1031
+      causal_block_cycles: 1500
+      sms: 108
+      source: "Calibrated on published throughput: as above, head dimension 64; causal 1k, 4k and 16k are reproduced within 1.1%. validation/gpu_model/kernel_loops.py"
+  # torch.optim.AdamW(fused=True) packs the parameters into launches (_fused_adamw_).
+  optimizer_launch:
+    chunk_elements: 65536
+    tensors: 252
+    chunks: 2240
+    source: "PyTorch source, aten/src/ATen/native/cuda/MultiTensorApply.cuh: kChunkSize 65536, depth_to_max_tensors_fused[3] = 252 for AdamW's four lists, depth_to_max_blocks 2240"

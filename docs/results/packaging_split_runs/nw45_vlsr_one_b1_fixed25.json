@@ -1,0 +1,167 @@
+{
+ "key": "nw45_vlsr_one_b1_fixed25",
+ "chip": "nw45_vlsr",
+ "package": "one",
+ "batch": 1,
+ "heat": "fixed25",
+ "chiplets": 1,
+ "lanes": 256,
+ "feasible": true,
+ "error": null,
+ "unverified": null,
+ "nominal_tokens_per_s": null,
+ "tokens_per_s": 331.5481767257588,
+ "energy_j_per_token": 0.25982047582126466,
+ "step_time_s": 0.0030161529159219397,
+ "energy_j_per_token_by_component": {
+  "memory:sram": 0.0002718277596815068,
+  "memory:hbm": 0.08340606608365604,
+  "memory_controller:hbm": 0.01420774241736591,
+  "link:logic_controller_to_bank": 0.01437138457987474,
+  "link:hbm_attachment": 0.006270623490809966,
+  "compute:vpu": 0.00222418322424163,
+  "compute:mxu": 0.007895387340399965,
+  "memory:local": 0.0010528409438564084,
+  "clock:mxu": 0.030725972085188524,
+  "clock:vpu": 0.005846384021034915,
+  "static": 0.09284107923439053,
+  "grid_loss:logic": 0.00030242297589935487,
+  "static:grid_loss:logic": 0.00040456166486519453
+ },
+ "bound_s": {
+  "memory:hbm": 0.000685839245165021,
+  "compute:vpu:mul": 0.00045538485608062683,
+  "link:logic_controller_to_bank": 0.0006812955604890399,
+  "compute:vpu:div": 0.00018773449759981373,
+  "compute:mxu": 0.0005637804617292467,
+  "compute:vpu:exp2": 1.645230475307312e-05,
+  "compute:vpu": 0.00020567562529711744,
+  "memory_completion": 1.034869901229252e-06,
+  "compute:vpu:int_compare": 1.2190355915843578e-05,
+  "compute:vpu:int8_to_float": 1.0275274753073128e-06,
+  "compute:vpu:max": 2.3060262327151193e-06,
+  "memory:local": 0.00020343158528289893
+ },
+ "dies": [
+  {
+   "name": "logic",
+   "role": "logic",
+   "node": "freepdk45",
+   "area_mm2": 840.0
+  }
+ ],
+ "interposer_outline_mm2": 1216.717825255958,
+ "thermal": {
+  "model": "hotspot",
+  "status": "within modeled junction limit",
+  "fixed_junction_c": 25.0,
+  "peak_tj_c": 25.0,
+  "peak_die": "logic",
+  "tj_c": {
+   "logic": 25.0,
+   "hbm/0/base": 25.0,
+   "hbm/1/base": 25.0,
+   "hbm/0/die/0": 25.0,
+   "hbm/1/die/0": 25.0,
+   "hbm/0/die/1": 25.0,
+   "hbm/1/die/1": 25.0,
+   "hbm/0/die/2": 25.0,
+   "hbm/1/die/2": 25.0,
+   "hbm/0/die/3": 25.0,
+   "hbm/1/die/3": 25.0,
+   "hbm/0/die/4": 25.0,
+   "hbm/1/die/4": 25.0,
+   "hbm/0/die/5": 25.0,
+   "hbm/1/die/5": 25.0,
+   "hbm/0/die/6": 25.0,
+   "hbm/1/die/6": 25.0,
+   "hbm/0/die/7": 25.0,
+   "hbm/1/die/7": 25.0,
+   "hbm/0/die/8": 25.0,
+   "hbm/1/die/8": 25.0,
+   "hbm/0/die/9": 25.0,
+   "hbm/1/die/9": 25.0,
+   "hbm/0/die/10": 25.0,
+   "hbm/1/die/10": 25.0,
+   "hbm/0/die/11": 25.0,
+   "hbm/1/die/11": 25.0
+  },
+  "margin_c": 60.0,
+  "limiting": "logic"
+ },
+ "contraction_mapper": "accelforge",
+ "engine_behaviour": {
+  "engine_behaviour": 6,
+  "lowering": {
+   "fp32_matmul_lowering": "dtype",
+   "gdn_qk_l2norm": "in_kernel"
+  },
+  "cache_tag": "-v6-l8535ede3"
+ },
+ "power_w": 86.1430050345594,
+ "spec": {
+  "chip": "nw45_vlsr-one",
+  "base": "design:interposer_25d",
+  "process": {
+   "node": "nangate45"
+  },
+  "die": {
+   "area_mm2": "derived",
+   "clock_ghz": "derived"
+  },
+  "compute": {
+   "arrays": {
+    "count": 8,
+    "shape": "derived",
+    "format": "derived",
+    "weight_load": {
+     "rows_per_cycle": 32,
+     "mode": "broadcast"
+    },
+    "fold": "pipelined",
+    "accumulator": "hand"
+   },
+   "vector": {
+    "lanes": 128,
+    "banks_per_array": 8
+   },
+   "special_units": {
+    "sfu": "measured"
+   }
+  },
+  "memory": {
+   "sram": "derived",
+   "hbm": {
+    "generation": "hbm4",
+    "stacks": 2,
+    "column_spacing": "jedec_hbm3",
+    "controller_slice": "2x_burst"
+   }
+  },
+  "floorplan": {
+   "controller_length_mm": 7.25,
+   "bus_clock_ratio": 2
+  },
+  "package": {
+   "kind": "interposer_25d",
+   "dies": 1,
+   "die_to_die": "none"
+  },
+  "system": {
+   "chips": 1
+  },
+  "choices": {
+   "weight_prefetch": "auto",
+   "sampling": "greedy"
+  },
+  "power": {
+   "clock_gating": "arrays+vector",
+   "power_gating": "race_to_idle"
+  },
+  "thermal": {
+   "mode": "fixed",
+   "junction_c": 25
+  }
+ },
+ "wall_s": 41.5
+}

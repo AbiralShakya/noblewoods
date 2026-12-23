@@ -1577,6 +1577,100 @@ def plan_residency(hw: HardwareSpec, wl: Workload, priority: Optional[Sequence[s
 # Collectives
 # ======================================================================================
 
+def _library_efficiency(hw: HardwareSpec, wl: Workload, kernels) -> None:
+    """The sustained share of a matrix unit's peak that its GEMM library reaches (ComputeUnit.efficiency, key
+    ``matmul.<format>`` or ``matmul``), on the unit's own time only: bytes still stream at the memory rate and energy still
+    counts operations. The calibrated mapper already divides by it, on the whole kernel. A kernel of attention products is
+    another library (FlashAttention) and is left out, as in _gemm_stream_floor; that floor is built on the datasheet peak,
+    so a weight-streaming decode GEMM is not charged twice. Limit: on a unit that states both an efficiency and an input port
+    (operand_ingress_bytes_per_s), port-bound time is divided too, which is too slow. No shipped chip states both.
+
+    Opt-in: hardware meta ``library_efficiency: true``. Without it the stated efficiency stays with the calibrated mapper."""
+    if hw.meta.get("library_efficiency") is not True:
+        return
+    from vlsr.mappers.builtin import CalibratedMapper
+    units = {u.name: u for u in hw.compute if u.kind in MATRIX_KINDS and u.efficiency}
+    for k in kernels:
+        products = [wl.ops[i] for i in k.ops if wl.ops[i].kind == "matmul"]
+        named = [name for name in k.units if name in units]
+        if not products or not named or "calibrated" in k.mappers or any(
+                str(op.stack_kind or op.fusion_kind or "").startswith("attention") for op in products):
+            continue
+        for name in named:
+            key = CalibratedMapper.efficiency_key(products[0], units[name])
+            if key is None or key == "default":
+                continue
+            eta = float(units[name].efficiency[key])
+            if not 0 < eta <= 1:
+                raise EvaluationError(f"compute.{name}.efficiency[{key!r}]: a share of the unit's peak, in (0, 1]")
+            k.library_eff[name] = eta
+            k.notes.append(f"library efficiency {key} = {eta:g} on {name}: its tensor time / {eta:g}")
+
+
+def _kernel_loops(hw: HardwareSpec, wl: Workload, kernels) -> None:
+    """GPU kernels timed by their own loops (vlsr/gpu_kernel_loops.py): FlashAttention, whose loop is the kernel's whole compute time (hardware
+    meta attention_loops), and the whole-tile waves of a GEMM, a floor (gemm_tiles; its tiles run at the unit's stated efficiency)."""
+    from vlsr import gpu_kernel_loops as loops
+    entries, tiles = hw.meta.get("attention_loops"), hw.meta.get("gemm_tiles")
+    tensor = next((u for u in hw.compute if u.kind == "tensor_core"), None)
+    if not (entries or tiles) or tensor is None:
+        return
+    specs = loops.attention_specs(entries or ())
+    if tiles:
+        loops.check("gemm_tiles", tiles, loops.GEMM_FIELDS)
+    hz = tensor.freq_ghz * 1e9
+    for k in kernels:
+        products = [wl.ops[i] for i in k.ops if wl.ops[i].kind == "matmul"]
+        if not products or tensor.name not in k.units:
+            continue
+        first, family = products[0], {str(kind) for op in products for kind in (op.stack_kind, op.fusion_kind) if kind}
+        way = "backward" if "attention_bwd" in family else "forward" if "attention" in family and first.phase == "train_fwd" else None
+        if specs and way:
+            spec = specs.get((way, int(first.k or 0)))
+            if spec is None or not (first.m and first.n):
+                k.notes.append(f"attention_loops has no {way} kernel for heads of {first.k}: not applied to this kernel")
+                continue
+            # Rows are a query group's heads times the length. The IR gives the mean key count: the length, or under a causal mask (L + 1) / 2
+            # rounded up. A window mask fits neither.
+            rows, keys = int(first.m), int(first.n)
+            causal = rows % keys != 0
+            length = 2 * keys - 2 if causal else keys
+            if length <= 0 or rows % length:
+                k.notes.append("attention_loops: neither a full nor a causal mask: not applied to this kernel")
+                continue
+            heads = round(first.count * first.m / length)
+            seconds = loops.attention_makespan(heads, length, spec["block_m"], spec["block_n"], spec["loop_cycles"], spec["block_cycles"], spec["sms"],
+                                               causal, way == "forward", spec["blocks_per_sm"], spec["causal_block_cycles"]) / hz
+            k.floor_s["attention_blocks"] = seconds
+            # The published speeds hold the softmax too: units that sum to more than the loop are scaled to it.
+            busy = sum(k.comp_cycles_s.values())
+            if busy > seconds and not k.includes_memory_time:
+                k.library_eff.update(dict.fromkeys(k.comp_cycles_s, busy / seconds))
+            k.notes.append(f"{way} attention: {heads} heads of {first.k}, {spec['block_m']} x {spec['block_n']} blocks on {spec['sms']} SMs: "
+                           f"{seconds * 1e6:.1f} us")
+        elif (tiles and len(products) == 1 and not any(f.startswith("attention") for f in family) and first.compute_fmt in ("bf16", "fp16")
+              and "calibrated" not in k.mappers and first.n and first.k and max(first.count, 1) == 1 and (first.m or 0) >= loops.SMALLEST_ROWS):
+            # One product at a time: the sweeps and the blind runs hold no batched one, and the batched ones here (a recurrence's 64-token
+            # chunks) run flash-linear-attention's own kernels, not cuBLAS.
+            cycles = loops.gemm_cycles(1, first.m, first.n, first.k, float(tiles["wave_cycles"]), int(tiles["sms"]),
+                                       float(tiles["macs_per_sm_cycle"])) / k.library_eff.get(tensor.name, 1.0)
+            k.floor_s["gemm_tiles"] = cycles / hz
+
+
+def _optimizer_launches(hw: HardwareSpec, wl: Workload, kernels) -> None:
+    """A fused optimizer launches a few kernels over all parameters, not one a tensor (hardware meta optimizer_launch): each AdamW op keeps
+    its bytes and arithmetic and carries only the launches that begin at it."""
+    spec = hw.meta.get("optimizer_launch")
+    if not spec:
+        return
+    from vlsr import gpu_kernel_loops as loops
+    loops.check("optimizer_launch", spec, loops.OPTIMIZER_FIELDS)
+    steps = [k for k in kernels if len(k.ops) == 1 and wl.ops[k.ops[0]].phase == "optimizer" and wl.ops[k.ops[0]].name.endswith((".adamw", ".sgdm", ".lion"))]
+    elements = [float((wl.ops[k.ops[0]].m or 1) * (wl.ops[k.ops[0]].n or 1)) for k in steps]
+    for k, begun in zip(steps, loops.optimizer_launches(elements, int(spec["chunk_elements"]), int(spec["tensors"]), int(spec["chunks"]))):
+        k.extra_kernels = begun - 1.0
+
+
 GEMM_STREAM_FIELDS = ("eta_stream", "beta_tensor", "level", "source")
 
 
@@ -1642,6 +1736,15 @@ def _decode_attention_waves(hw: HardwareSpec, wl: Workload, kernels, skip_terms)
                                                              if a.tensor.cls == "kv_cache")
     seen = set()
     for k in kernels:
+        # A prompt (opt-in, `prompt: true` in the same entry): every block of the causal triangle costs the kernel's loop time on its SM.
+        first = None if spec.get("prompt") is not True else next((wl.ops[i] for i in k.ops if wl.ops[i].kind == "matmul" and wl.ops[i].phase == "prefill"
+                      and (wl.ops[i].stack_kind or wl.ops[i].fusion_kind) == "attention"), None)
+        if first is not None and tensor.name in k.units and first.m and first.n and first.k:
+            blocks = gda.prompt_blocks(rows=first.count, q_rows=first.m, keys=first.n, head_dim=first.k, flops=first.flops,
+                                       block_m=int(spec["block_m"]), block_n=int(spec["block_n"]))
+            k.floor_s["attention_blocks"] = blocks * float(spec["block_loop_cycles"]) / (sms * tensor.freq_ghz * 1e9)
+            k.notes.append(f"prompt attention: {blocks:,.0f} blocks x {spec['block_loop_cycles']:g} cycles over {sms} SMs: "
+                           f"floor {k.floor_s['attention_blocks'] * 1e6:.1f} us")
         for i in k.ops:
             op = wl.ops[i]
             layer = op.name.rsplit(".", 1)[0]
@@ -2243,6 +2346,7 @@ class _Kernel:
     wafer_stitch_phases: Dict[int, MappedStitchPhase] = field(default_factory=dict)
     syncs: int = field(default_factory=int)   # host waits for the GPU after this kernel (stack entry `sync`)
     compute_eff: Optional[float] = None   # stack entry: share of the compute units' rates
+    library_eff: Dict[str, float] = field(default_factory=dict)   # unit -> its stated matmul efficiency (_library_efficiency)
     stack_key: Optional[str] = None       # stack-profile entry that priced it
     useful_s: float = 0.0                 # ideal compute seconds at f=1 (for utilization)
     energy: Dict[str, float] = field(default_factory=dict)
@@ -2475,9 +2579,9 @@ def _kernel_terms(hw: HardwareSpec, k: _Kernel, f: float, overlap: bool,
             if k.includes_memory_time and u in k.comp_only_s:
                 # the mapper's cycles hold memory stalls: only its compute part follows the compute
                 # clock and the stack's compute efficiency; the stalls follow the memory system
-                terms[f"compute:{u}"] = max(k.comp_only_s[u] / f / ceff, s / f_mem)
+                terms[f"compute:{u}"] = max(k.comp_only_s[u] / f / ceff / k.library_eff.get(u, 1.0), s / f_mem)
             else:
-                terms[f"compute:{u}"] = s / f / ceff
+                terms[f"compute:{u}"] = s / f / ceff / k.library_eff.get(u, 1.0)
     for unit, ingress in k.operand_ingress.items():
         if ingress["seconds"] > 0:
             terms[f"logic_ingress:{unit}"] = ingress["seconds"] / f
@@ -6548,6 +6652,7 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
     # Opt-in: launched kernels per op from the real stack's structure (hardware meta kernel_counts)
     from vlsr import kernel_counts as _kcounts
     _kcounts.apply(hw, wl, kernels)
+    _optimizer_launches(hw, wl, kernels)
     # GPU-side floor of each kernel: n_kernels x the largest min_kernel_us of its units
     min_us = {u.name: u.min_kernel_us for u in hw.compute if u.min_kernel_us is not None}
     no_floor = []
@@ -6572,6 +6677,10 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                     k.fixed_s += max(vals) * US * k.n_kernels
     _decode_attention_waves(hw, wl, kernels, skip_terms)
     _gemm_stream_floor(hw, wl, kernels)
+    _library_efficiency(hw, wl, kernels)
+    _kernel_loops(hw, wl, kernels)
+    from vlsr import eager_rate
+    eager_rate.apply(hw, wl, kernels)
     if profile is None:
         excludes.append("software stack: one kernel and the compulsory bytes per IR op (no stack profile)")
     if not include_latency:

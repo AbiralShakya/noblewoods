@@ -523,8 +523,8 @@ def _scenario(cfg, *, defaults=None, speculative=False, allow_training=False, fi
             raise ValueError("workload.phase must be decode, prefill, train, train_fwd, train_bwd, or optimizer")
         raise ValueError("workload.phase must be decode or prefill")
     optimizer = base.get("optimizer")
-    if training and not fixed and optimizer not in ("adamw", "muon"):
-        raise ValueError("workload.optimizer must be adamw or muon for training")
+    if training and not fixed and optimizer not in ("adamw", "muon", "sgdm", "lion"):
+        raise ValueError("workload.optimizer must be adamw, muon, sgdm or lion for training")
     if "optimizer" in base and (not training or fixed):
         raise ValueError("workload.optimizer requires a training model configuration")
     defaults = _design_defaults()

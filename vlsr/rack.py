@@ -600,7 +600,7 @@ def _tensor_bytes(shape: Dict[str, Any], memory: Dict[str, Any], batch: int, **p
     from vlsr.roofline import OPTIMIZER
     source = ModelSource(shape["config"], build=memory["build"])
     graph = source.workload(make_scenario(memory["phase"], batch, memory["context"], None, parallelism,
-                                          OPTIMIZER if memory["phase"] in TRAINING_PHASES else None))
+                                          memory.get("optimizer", OPTIMIZER) if memory["phase"] in TRAINING_PHASES else None))
     out: Dict[str, float] = {}
     for tensor in graph.tensors().values():
         out[tensor.cls] = out.get(tensor.cls, 0.0) + tensor.bytes

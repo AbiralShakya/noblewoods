@@ -1,0 +1,648 @@
+{
+ "vlsr": "this repository at 3a128b28, engine unchanged",
+ "date": "2026-12-22",
+ "machine": "macOS arm64 laptop",
+ "what": "Whole forward pass, bf16, all logits, eager full-mask attention, one TPU",
+ "measured": "SCALE-Sim repository, scalesim/latency_model/calibration/e2e_device_truth_tpuv4.csv and _tpuv6e.csv, device_ms (torch.compile, openxla). GPT-2 rows left out: the engine does not read GPT-2",
+ "theirs": "SCALE-Sim v3 5d56644a6170931508621eafc68a1c8e641821b0, scale.py -b, configs/tpuv4.cfg and tpuv6e.cfg, tuned_us total. Batch 1 only, and its constants were fitted on these batch 1 rows",
+ "ours": "presets google_tpu_v4 and google_tpu_v6e. They refuse to run as shipped (unpublished vmem bandwidth, embedding reads and, for v6e, energies). Filled in: vmem 60 TB/s so that it never binds, missing energies 0 (time only). The embedding read and the sampler are left out. No TPU timing was used to set anything",
+ "matmuls": [
+  {
+   "gen": "tpuv4",
+   "m": 1024,
+   "n": 1024,
+   "k": 1024,
+   "measured_fit_us": 13.128508678400001,
+   "ours_us": 8.069426590475857,
+   "scalesim_ideal_us": 10.712380952380952,
+   "bound": "compute:mxu"
+  },
+  {
+   "gen": "tpuv4",
+   "m": 1024,
+   "n": 4096,
+   "k": 1024,
+   "measured_fit_us": 46.0343347136,
+   "ours_us": 31.475140876190142,
+   "scalesim_ideal_us": 42.84952380952381,
+   "bound": "compute:mxu"
+  },
+  {
+   "gen": "tpuv4",
+   "m": 2048,
+   "n": 2048,
+   "k": 2048,
+   "measured_fit_us": 77.988403808,
+   "ours_us": 62.682759923809186,
+   "scalesim_ideal_us": 74.05714285714286,
+   "bound": "compute:mxu"
+  },
+  {
+   "gen": "tpuv4",
+   "m": 4096,
+   "n": 1024,
+   "k": 4096,
+   "measured_fit_us": 141.8965419968,
+   "ours_us": 125.09799801904727,
+   "scalesim_ideal_us": 136.47238095238095,
+   "bound": "compute:mxu"
+  },
+  {
+   "gen": "tpuv4",
+   "m": 4096,
+   "n": 4096,
+   "k": 1024,
+   "measured_fit_us": 141.8965419968,
+   "ours_us": 125.09799801904727,
+   "scalesim_ideal_us": 136.47238095238095,
+   "bound": "compute:mxu"
+  },
+  {
+   "gen": "tpuv4",
+   "m": 8192,
+   "n": 2048,
+   "k": 2048,
+   "measured_fit_us": 269.7128183744,
+   "ours_us": 249.9284742095235,
+   "scalesim_ideal_us": 261.30285714285714,
+   "bound": "compute:mxu"
+  },
+  {
+   "gen": "tpuv4",
+   "m": 8192,
+   "n": 8192,
+   "k": 1024,
+   "measured_fit_us": 537.2657367488,
+   "ours_us": 499.58942659047585,
+   "scalesim_ideal_us": 522.6057142857143,
+   "bound": "compute:mxu"
+  },
+  {
+   "gen": "tpuv4",
+   "m": 128,
+   "n": 2304,
+   "k": 768,
+   "measured_fit_us": 2.4087650774850276,
+   "ours_us": 3.6260695208787874,
+   "scalesim_ideal_us": 6.557142857142857,
+   "bound": "memory:hbm"
+  },
+  {
+   "gen": "tpuv4",
+   "m": 512,
+   "n": 4864,
+   "k": 896,
+   "measured_fit_us": 15.768143754738857,
+   "ours_us": 16.846569447618712,
+   "scalesim_ideal_us": 28.31,
+   "bound": "compute:mxu"
+  },
+  {
+   "gen": "tpuv4",
+   "m": 1024,
+   "n": 896,
+   "k": 4864,
+   "measured_fit_us": 47.748179819600004,
+   "ours_us": 33.425617066666334,
+   "scalesim_ideal_us": 44.52333333333333,
+   "bound": "compute:mxu"
+  },
+  {
+   "gen": "tpuv6e",
+   "m": 1024,
+   "n": 1024,
+   "k": 1024,
+   "measured_fit_us": 6.23289330432,
+   "ours_us": 2.630577984700842,
+   "scalesim_ideal_us": 3.2119779821879146,
+   "bound": "compute:mxu"
+  },
+  {
+   "gen": "tpuv6e",
+   "m": 1024,
+   "n": 4096,
+   "k": 1024,
+   "measured_fit_us": 17.746273217280002,
+   "ours_us": 9.648498583051676,
+   "scalesim_ideal_us": 12.847911928751659,
+   "bound": "compute:mxu"
+  },
+  {
+   "gen": "tpuv6e",
+   "m": 2048,
+   "n": 2048,
+   "k": 2048,
+   "measured_fit_us": 28.9266440384,
+   "ours_us": 19.005726047519452,
+   "scalesim_ideal_us": 22.205139393219437,
+   "bound": "compute:mxu"
+  },
+  {
+   "gen": "tpuv6e",
+   "m": 4096,
+   "n": 1024,
+   "k": 4096,
+   "measured_fit_us": 51.28738568064,
+   "ours_us": 37.72018097645501,
+   "scalesim_ideal_us": 40.919594322155,
+   "bound": "compute:mxu"
+  },
+  {
+   "gen": "tpuv6e",
+   "m": 4096,
+   "n": 4096,
+   "k": 1024,
+   "measured_fit_us": 51.28738568064,
+   "ours_us": 37.72018097645501,
+   "scalesim_ideal_us": 40.919594322155,
+   "bound": "compute:mxu"
+  },
+  {
+   "gen": "tpuv6e",
+   "m": 8192,
+   "n": 2048,
+   "k": 2048,
+   "measured_fit_us": 96.00886896512,
+   "ours_us": 75.14909083432613,
+   "scalesim_ideal_us": 78.34850418002611,
+   "bound": "compute:mxu"
+  },
+  {
+   "gen": "tpuv6e",
+   "m": 8192,
+   "n": 8192,
+   "k": 1024,
+   "measured_fit_us": 189.62263793024002,
+   "ours_us": 150.00691055006837,
+   "scalesim_ideal_us": 156.69700836005222,
+   "bound": "compute:mxu"
+  },
+  {
+   "gen": "tpuv6e",
+   "m": 128,
+   "n": 2304,
+   "k": 768,
+   "measured_fit_us": 2.1820546041113964,
+   "ours_us": 2.427558957896036,
+   "scalesim_ideal_us": 1.9660800504413043,
+   "bound": "memory:hbm"
+  },
+  {
+   "gen": "tpuv6e",
+   "m": 512,
+   "n": 4864,
+   "k": 896,
+   "measured_fit_us": 7.523625659035503,
+   "ours_us": 6.139538283876259,
+   "scalesim_ideal_us": 8.488411407319244,
+   "bound": "compute:mxu"
+  },
+  {
+   "gen": "tpuv6e",
+   "m": 1024,
+   "n": 896,
+   "k": 4864,
+   "measured_fit_us": 18.34592842108,
+   "ours_us": 11.402978732639385,
+   "scalesim_ideal_us": 13.34978348846852,
+   "bound": "compute:mxu"
+  }
+ ],
+ "matmul_measured": "SCALE-Sim's fitted formula for one matmul (linear_model/tpu.py), fitted by its authors to measured kernels with 12 to 14% error. It is linear in SCALE-Sim's own cycle count, so it leans toward SCALE-Sim",
+ "rows": [
+  {
+   "chip": "tpuv4",
+   "model": "qwen2.5-0.5b",
+   "seq": 128,
+   "batch": 1,
+   "measured_ms": 1.4624,
+   "ours_ms": 1.14914,
+   "scalesim_ms": 1.12784,
+   "what_if": {
+    "folds not pipelined": 1.93292,
+    "1.1 us kernel floor": 1.41994,
+    "both": 2.19616
+   }
+  },
+  {
+   "chip": "tpuv4",
+   "model": "qwen2.5-0.5b",
+   "seq": 128,
+   "batch": 8,
+   "measured_ms": 5.2713,
+   "ours_ms": 4.48035,
+   "scalesim_ms": null,
+   "what_if": {
+    "folds not pipelined": 5.86816,
+    "1.1 us kernel floor": 4.62843,
+    "both": 6.01625
+   }
+  },
+  {
+   "chip": "tpuv4",
+   "model": "qwen2.5-0.5b",
+   "seq": 128,
+   "batch": 32,
+   "measured_ms": 18.9832,
+   "ours_ms": 18.8976,
+   "scalesim_ms": null,
+   "what_if": {
+    "folds not pipelined": 20.3902,
+    "1.1 us kernel floor": 18.9623,
+    "both": 20.4549
+   }
+  },
+  {
+   "chip": "tpuv4",
+   "model": "qwen2.5-0.5b",
+   "seq": 256,
+   "batch": 1,
+   "measured_ms": 2.0236,
+   "ours_ms": 1.31216,
+   "scalesim_ms": 2.20735,
+   "what_if": {
+    "folds not pipelined": 2.46481,
+    "1.1 us kernel floor": 1.55525,
+    "both": 2.70205
+   }
+  },
+  {
+   "chip": "tpuv4",
+   "model": "qwen2.5-0.5b",
+   "seq": 256,
+   "batch": 8,
+   "measured_ms": 10.3345,
+   "ours_ms": 9.56933,
+   "scalesim_ms": null,
+   "what_if": {
+    "folds not pipelined": 10.9921,
+    "1.1 us kernel floor": 9.66812,
+    "both": 11.0909
+   }
+  },
+  {
+   "chip": "tpuv4",
+   "model": "qwen2.5-0.5b",
+   "seq": 256,
+   "batch": 32,
+   "measured_ms": 40.3243,
+   "ours_ms": 39.9689,
+   "scalesim_ms": null,
+   "what_if": {
+    "folds not pipelined": 41.6012,
+    "1.1 us kernel floor": 40.01,
+    "both": 41.6423
+   }
+  },
+  {
+   "chip": "tpuv4",
+   "model": "qwen2.5-0.5b",
+   "seq": 512,
+   "batch": 1,
+   "measured_ms": 3.3865,
+   "ours_ms": 2.31633,
+   "scalesim_ms": 2.8974,
+   "what_if": {
+    "folds not pipelined": 3.59992,
+    "1.1 us kernel floor": 2.52546,
+    "both": 3.80321
+   }
+  },
+  {
+   "chip": "tpuv4",
+   "model": "qwen2.5-0.5b",
+   "seq": 512,
+   "batch": 8,
+   "measured_ms": 22.1271,
+   "ours_ms": 19.9287,
+   "scalesim_ms": null,
+   "what_if": {
+    "folds not pipelined": 21.4213,
+    "1.1 us kernel floor": 19.9934,
+    "both": 21.486
+   }
+  },
+  {
+   "chip": "tpuv4",
+   "model": "qwen2.5-0.5b",
+   "seq": 512,
+   "batch": 32,
+   "measured_ms": 94.9768,
+   "ours_ms": 84.1715,
+   "scalesim_ms": null,
+   "what_if": {
+    "folds not pipelined": 86.0774,
+    "1.1 us kernel floor": 84.2009,
+    "both": 86.1068
+   }
+  },
+  {
+   "chip": "tpuv4",
+   "model": "qwen2.5-0.5b",
+   "seq": 1024,
+   "batch": 1,
+   "measured_ms": 7.0,
+   "ours_ms": 5.13287,
+   "scalesim_ms": 7.67595,
+   "what_if": {
+    "folds not pipelined": 6.52068,
+    "1.1 us kernel floor": 5.28095,
+    "both": 6.66876
+   }
+  },
+  {
+   "chip": "tpuv4",
+   "model": "qwen2.5-0.5b",
+   "seq": 1024,
+   "batch": 8,
+   "measured_ms": 62.3143,
+   "ours_ms": 43.9063,
+   "scalesim_ms": null,
+   "what_if": {
+    "folds not pipelined": 45.5386,
+    "1.1 us kernel floor": 43.9474,
+    "both": 45.5797
+   }
+  },
+  {
+   "chip": "tpuv4",
+   "model": "smollm2-135m",
+   "seq": 128,
+   "batch": 1,
+   "measured_ms": 0.9502,
+   "ours_ms": 0.346076,
+   "scalesim_ms": 0.933811,
+   "what_if": {
+    "folds not pipelined": 0.68742,
+    "1.1 us kernel floor": 0.61829,
+    "both": 0.906558
+   }
+  },
+  {
+   "chip": "tpuv4",
+   "model": "smollm2-135m",
+   "seq": 128,
+   "batch": 8,
+   "measured_ms": 2.4418,
+   "ours_ms": 1.5829,
+   "scalesim_ms": null,
+   "what_if": {
+    "folds not pipelined": 2.03125,
+    "1.1 us kernel floor": 1.69782,
+    "both": 2.14617
+   }
+  },
+  {
+   "chip": "tpuv4",
+   "model": "smollm2-135m",
+   "seq": 128,
+   "batch": 32,
+   "measured_ms": 7.4292,
+   "ours_ms": 6.95519,
+   "scalesim_ms": null,
+   "what_if": {
+    "folds not pipelined": 7.62815,
+    "1.1 us kernel floor": 6.98828,
+    "both": 7.66123
+   }
+  },
+  {
+   "chip": "tpuv4",
+   "model": "smollm2-135m",
+   "seq": 256,
+   "batch": 1,
+   "measured_ms": 1.1549,
+   "ours_ms": 0.516632,
+   "scalesim_ms": 1.37809,
+   "what_if": {
+    "folds not pipelined": 0.899416,
+    "1.1 us kernel floor": 0.733156,
+    "both": 1.09525
+   }
+  },
+  {
+   "chip": "tpuv4",
+   "model": "smollm2-135m",
+   "seq": 256,
+   "batch": 8,
+   "measured_ms": 4.4604,
+   "ours_ms": 3.18753,
+   "scalesim_ms": null,
+   "what_if": {
+    "folds not pipelined": 3.72817,
+    "1.1 us kernel floor": 3.23716,
+    "both": 3.7778
+   }
+  },
+  {
+   "chip": "tpuv4",
+   "model": "smollm2-135m",
+   "seq": 256,
+   "batch": 32,
+   "measured_ms": 16.6197,
+   "ours_ms": 15.2394,
+   "scalesim_ms": null,
+   "what_if": {
+    "folds not pipelined": 16.1743,
+    "1.1 us kernel floor": 15.2394,
+    "both": 16.1743
+   }
+  },
+  {
+   "chip": "tpuv4",
+   "model": "smollm2-135m",
+   "seq": 512,
+   "batch": 1,
+   "measured_ms": 1.7652,
+   "ours_ms": 1.00269,
+   "scalesim_ms": 1.83458,
+   "what_if": {
+    "folds not pipelined": 1.4146,
+    "1.1 us kernel floor": 1.16427,
+    "both": 1.57618
+   }
+  },
+  {
+   "chip": "tpuv4",
+   "model": "smollm2-135m",
+   "seq": 512,
+   "batch": 8,
+   "measured_ms": 10.03,
+   "ours_ms": 7.80176,
+   "scalesim_ms": null,
+   "what_if": {
+    "folds not pipelined": 8.47471,
+    "1.1 us kernel floor": 7.83484,
+    "both": 8.5078
+   }
+  },
+  {
+   "chip": "tpuv4",
+   "model": "smollm2-135m",
+   "seq": 512,
+   "batch": 32,
+   "measured_ms": 44.318,
+   "ours_ms": 34.4156,
+   "scalesim_ms": null,
+   "what_if": {
+    "folds not pipelined": 35.8744,
+    "1.1 us kernel floor": 34.4156,
+    "both": 35.8744
+   }
+  },
+  {
+   "chip": "tpuv4",
+   "model": "smollm2-135m",
+   "seq": 1024,
+   "batch": 1,
+   "measured_ms": 3.5065,
+   "ours_ms": 2.09326,
+   "scalesim_ms": 3.95062,
+   "what_if": {
+    "folds not pipelined": 2.54161,
+    "1.1 us kernel floor": 2.20818,
+    "both": 2.65653
+   }
+  },
+  {
+   "chip": "tpuv4",
+   "model": "smollm2-135m",
+   "seq": 1024,
+   "batch": 8,
+   "measured_ms": 31.192,
+   "ours_ms": 18.5407,
+   "scalesim_ms": null,
+   "what_if": {
+    "folds not pipelined": 19.4756,
+    "1.1 us kernel floor": 18.5407,
+    "both": 19.4756
+   }
+  },
+  {
+   "chip": "tpuv4",
+   "model": "smollm2-135m",
+   "seq": 1024,
+   "batch": 32,
+   "measured_ms": 130.5339,
+   "ours_ms": 84.1582,
+   "scalesim_ms": null,
+   "what_if": {
+    "folds not pipelined": 86.6647,
+    "1.1 us kernel floor": 84.1582,
+    "both": 86.6647
+   }
+  },
+  {
+   "chip": "tpuv6e",
+   "model": "qwen2.5-0.5b",
+   "seq": 128,
+   "batch": 1,
+   "measured_ms": 0.8132,
+   "ours_ms": 0.800567,
+   "scalesim_ms": 0.647153,
+   "what_if": {
+    "folds not pipelined": 1.25823,
+    "1.1 us kernel floor": 1.03179,
+    "both": 1.46845
+   }
+  },
+  {
+   "chip": "tpuv6e",
+   "model": "qwen2.5-0.5b",
+   "seq": 256,
+   "batch": 1,
+   "measured_ms": 0.9193,
+   "ours_ms": 0.96824,
+   "scalesim_ms": 0.919247,
+   "what_if": {
+    "folds not pipelined": 1.48366,
+    "1.1 us kernel floor": 1.18248,
+    "both": 1.67311
+   }
+  },
+  {
+   "chip": "tpuv6e",
+   "model": "qwen2.5-0.5b",
+   "seq": 512,
+   "batch": 1,
+   "measured_ms": 1.4214,
+   "ours_ms": 1.29683,
+   "scalesim_ms": 1.18888,
+   "what_if": {
+    "folds not pipelined": 2.0031,
+    "1.1 us kernel floor": 1.47418,
+    "both": 2.1697
+   }
+  },
+  {
+   "chip": "tpuv6e",
+   "model": "smollm2-135m",
+   "seq": 128,
+   "batch": 1,
+   "measured_ms": 0.3836,
+   "ours_ms": 0.328195,
+   "scalesim_ms": 0.530373,
+   "what_if": {
+    "folds not pipelined": 0.59278,
+    "1.1 us kernel floor": 0.563537,
+    "both": 0.779666
+   }
+  },
+  {
+   "chip": "tpuv6e",
+   "model": "smollm2-135m",
+   "seq": 256,
+   "batch": 1,
+   "measured_ms": 0.5076,
+   "ours_ms": 0.376903,
+   "scalesim_ms": 0.689889,
+   "what_if": {
+    "folds not pipelined": 0.706842,
+    "1.1 us kernel floor": 0.595301,
+    "both": 0.872054
+   }
+  },
+  {
+   "chip": "tpuv6e",
+   "model": "smollm2-135m",
+   "seq": 512,
+   "batch": 1,
+   "measured_ms": 0.7714,
+   "ours_ms": 0.591122,
+   "scalesim_ms": 0.861139,
+   "what_if": {
+    "folds not pipelined": 0.977652,
+    "1.1 us kernel floor": 0.73588,
+    "both": 1.10898
+   }
+  },
+  {
+   "chip": "tpuv6e",
+   "model": "qwen2.5-0.5b",
+   "seq": 1024,
+   "batch": 1,
+   "measured_ms": 2.9353,
+   "ours_ms": 2.6889,
+   "scalesim_ms": 2.93615,
+   "what_if": {
+    "folds not pipelined": 3.37142,
+    "1.1 us kernel floor": 2.8098,
+    "both": 3.49233
+   }
+  },
+  {
+   "chip": "tpuv6e",
+   "model": "smollm2-135m",
+   "seq": 1024,
+   "batch": 1,
+   "measured_ms": 1.819,
+   "ours_ms": 1.47393,
+   "scalesim_ms": 1.8226,
+   "what_if": {
+    "folds not pipelined": 1.7887,
+    "1.1 us kernel floor": 1.57028,
+    "both": 1.88505
+   }
+  }
+ ]
+}

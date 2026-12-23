@@ -20,6 +20,9 @@ CTAs = batch x KV heads x ceil(q rows / block_m) x splits; the SM holds as many 
 ((block_m + 2 block_n) x head_dim x element bytes each). Full waves stream KV at the level's rate R; the last wave's
 n CTAs each stream at most r = 2 block_n head_dim B / (block_loop_cycles / f), so when n r < R the last wave's bytes
 take longer: extra = B_last (1 / (n r) - 1 / R). Derivation and calibration: docs/predictions/a100_batch_gap.md.
+
+A prompt's attention (prefill) runs the same kernel with one CTA per SM, so it takes at least blocks x block_loop_cycles over the SMs
+(docs/predictions/gpu_timing_power.md).
 """
 from __future__ import annotations
 
@@ -31,7 +34,7 @@ FIELDS = ("block_m", "block_n", "split_slots_per_sm", "split_threshold", "split_
 
 
 def check(spec: Mapping[str, Any]) -> None:
-    if set(spec) != set(FIELDS):
+    if set(spec) - {"prompt"} != set(FIELDS):
         raise ValueError(f"hardware.meta.decode_attention_tiling: give exactly {sorted(FIELDS)}")
     for name in FIELDS[:9]:
         if not isinstance(spec[name], (int, float)) or isinstance(spec[name], bool) or not spec[name] > 0:
@@ -56,6 +59,14 @@ def num_splits(rows: int, slots: float, n_blocks: int, threshold: float, efficie
         if eligible(s) and eff >= efficiency * best:
             return s
     return 1
+
+
+def prompt_blocks(*, rows: float, q_rows: float, keys: float, head_dim: float, flops: float, block_m: int, block_n: int) -> float:
+    """block_m x block_n blocks a prompt's attention runs through: a causal mask skips the blocks above the diagonal and keeps whole the ones
+    on it. ``flops`` is the QK^T product's, two per unmasked score and head element."""
+    m_blocks, n_blocks = math.ceil(q_rows / block_m), math.ceil(keys / block_n)
+    kept = min(1.0, flops / (2.0 * rows * q_rows * keys * head_dim))
+    return rows * min(m_blocks * n_blocks, m_blocks * n_blocks * kept + (m_blocks / 2 if kept < 1 else 0))
 
 
 def last_wave_extra_s(spec: Mapping[str, Any], *, rows: int, q_rows: int, seqlen_k: int, head_dim: int,

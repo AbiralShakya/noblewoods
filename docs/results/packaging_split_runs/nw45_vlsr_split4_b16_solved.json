@@ -1,0 +1,195 @@
+{
+ "key": "nw45_vlsr_split4_b16_solved",
+ "chip": "nw45_vlsr",
+ "package": "split4",
+ "batch": 16,
+ "heat": "solved",
+ "chiplets": 4,
+ "lanes": 256,
+ "feasible": true,
+ "error": null,
+ "unverified": null,
+ "nominal_tokens_per_s": null,
+ "tokens_per_s": 470.65387649337816,
+ "energy_j_per_token": 0.15025905083418092,
+ "step_time_s": 0.033995258084791556,
+ "energy_j_per_token_by_component": {
+  "memory:sram": 4.711402510848333e-05,
+  "memory:hbm": 0.03412079498265624,
+  "memory_controller:hbm": 0.011623976556590223,
+  "link:logic_controller_to_bank": 0.002982266063172692,
+  "link:hbm_attachment": 0.00243385941588112,
+  "interconnect": 1.3146783323520766e-05,
+  "compute:vpu": 0.0033303818836710273,
+  "compute:mxu": 0.007883988334948001,
+  "memory:local": 0.001398898273203658,
+  "clock:mxu": 0.01697938009687026,
+  "clock:vpu": 0.004060263036768216,
+  "static": 0.06489025320823961,
+  "static:package_network": 6.52961147145281e-06,
+  "grid_loss:logic": 0.00019916358033518003,
+  "static:grid_loss:logic": 0.0002890349819412332
+ },
+ "bound_s": {
+  "memory:hbm": 0.00872034356761898,
+  "interconnect": 9.11921434132639e-05,
+  "compute:vpu:mul": 0.0034579270777006857,
+  "memory:local": 0.012136911287449653,
+  "compute:vpu:div": 0.0031209542078415547,
+  "compute:mxu": 0.0027981167203157075,
+  "compute:vpu:exp2": 1.7550604753073156e-05,
+  "compute:vpu": 0.003188792163441321,
+  "memory_completion": 0.0003973459061315955,
+  "compute:vpu:int_add": 1.2190355915843578e-05,
+  "compute:vpu:int8_to_float": 3.0398411471065186e-06,
+  "compute:vpu:float_to_bf16": 7.433041147106519e-06,
+  "compute:vpu:max": 4.346116791584358e-05
+ },
+ "dies": [
+  {
+   "name": "logic",
+   "role": "logic",
+   "node": "freepdk45",
+   "area_mm2": 210.0
+  }
+ ],
+ "interposer_outline_mm2": 1381.248309625133,
+ "thermal": {
+  "model": "hotspot",
+  "status": "within modeled junction limit",
+  "fixed_junction_c": null,
+  "peak_tj_c": 53.55000000000001,
+  "peak_die": "rank/0/hbm/0/base",
+  "tj_c": {
+   "rank/0/logic": 40.49000000000001,
+   "rank/0/hbm/0/base": 53.55000000000001,
+   "rank/1/logic": 40.52000000000004,
+   "rank/1/hbm/0/base": 53.47000000000003,
+   "rank/2/logic": 40.52000000000004,
+   "rank/2/hbm/0/base": 53.47000000000003,
+   "rank/3/logic": 40.49000000000001,
+   "rank/3/hbm/0/base": 53.55000000000001,
+   "rank/0/hbm/0/die/0": 53.01000000000005,
+   "rank/1/hbm/0/die/0": 52.93000000000001,
+   "rank/2/hbm/0/die/0": 52.93000000000001,
+   "rank/3/hbm/0/die/0": 53.01000000000005,
+   "rank/0/hbm/0/die/1": 52.370000000000005,
+   "rank/1/hbm/0/die/1": 52.29000000000002,
+   "rank/2/hbm/0/die/1": 52.29000000000002,
+   "rank/3/hbm/0/die/1": 52.370000000000005,
+   "rank/0/hbm/0/die/2": 51.629999999999995,
+   "rank/1/hbm/0/die/2": 51.55000000000001,
+   "rank/2/hbm/0/die/2": 51.55000000000001,
+   "rank/3/hbm/0/die/2": 51.629999999999995,
+   "rank/0/hbm/0/die/3": 50.78000000000003,
+   "rank/1/hbm/0/die/3": 50.700000000000045,
+   "rank/2/hbm/0/die/3": 50.700000000000045,
+   "rank/3/hbm/0/die/3": 50.78000000000003,
+   "rank/0/hbm/0/die/4": 49.82000000000005,
+   "rank/1/hbm/0/die/4": 49.74000000000001,
+   "rank/2/hbm/0/die/4": 49.74000000000001,
+   "rank/3/hbm/0/die/4": 49.82000000000005,
+   "rank/0/hbm/0/die/5": 48.76000000000005,
+   "rank/1/hbm/0/die/5": 48.68000000000001,
+   "rank/2/hbm/0/die/5": 48.68000000000001,
+   "rank/3/hbm/0/die/5": 48.76000000000005,
+   "rank/0/hbm/0/die/6": 47.60000000000002,
+   "rank/1/hbm/0/die/6": 47.52000000000004,
+   "rank/2/hbm/0/die/6": 47.52000000000004,
+   "rank/3/hbm/0/die/6": 47.60000000000002,
+   "rank/0/hbm/0/die/7": 46.360000000000014,
+   "rank/1/hbm/0/die/7": 46.27000000000004,
+   "rank/2/hbm/0/die/7": 46.27000000000004,
+   "rank/3/hbm/0/die/7": 46.360000000000014,
+   "rank/0/hbm/0/die/8": 45.01000000000005,
+   "rank/1/hbm/0/die/8": 44.93000000000001,
+   "rank/2/hbm/0/die/8": 44.93000000000001,
+   "rank/3/hbm/0/die/8": 45.01000000000005,
+   "rank/0/hbm/0/die/9": 43.56,
+   "rank/1/hbm/0/die/9": 43.48000000000002,
+   "rank/2/hbm/0/die/9": 43.48000000000002,
+   "rank/3/hbm/0/die/9": 43.56,
+   "rank/0/hbm/0/die/10": 42.0,
+   "rank/1/hbm/0/die/10": 41.920000000000016,
+   "rank/2/hbm/0/die/10": 41.920000000000016,
+   "rank/3/hbm/0/die/10": 42.0,
+   "rank/0/hbm/0/die/11": 40.34000000000003,
+   "rank/1/hbm/0/die/11": 40.26000000000005,
+   "rank/2/hbm/0/die/11": 40.26000000000005,
+   "rank/3/hbm/0/die/11": 40.34000000000003
+  },
+  "margin_c": 31.44999999999999,
+  "limiting": "rank/0/hbm/0/base"
+ },
+ "contraction_mapper": "accelforge",
+ "engine_behaviour": {
+  "engine_behaviour": 6,
+  "lowering": {
+   "fp32_matmul_lowering": "dtype",
+   "gdn_qk_l2norm": "in_kernel"
+  },
+  "cache_tag": "-v6-l8535ede3"
+ },
+ "power_w": 17.680001188330703,
+ "spec": {
+  "chip": "nw45_vlsr-split4",
+  "base": "design:interposer_25d",
+  "process": {
+   "node": "nangate45"
+  },
+  "die": {
+   "area_mm2": "derived",
+   "clock_ghz": "derived"
+  },
+  "compute": {
+   "arrays": {
+    "count": 8,
+    "shape": "derived",
+    "format": "derived",
+    "weight_load": {
+     "rows_per_cycle": 32,
+     "mode": "broadcast"
+    },
+    "fold": "pipelined",
+    "accumulator": "hand"
+   },
+   "vector": {
+    "lanes": 128,
+    "banks_per_array": 8
+   },
+   "special_units": {
+    "sfu": "measured"
+   }
+  },
+  "memory": {
+   "sram": "derived",
+   "hbm": {
+    "generation": "hbm4",
+    "stacks": 2,
+    "column_spacing": "jedec_hbm3",
+    "controller_slice": "2x_burst"
+   }
+  },
+  "floorplan": {
+   "controller_length_mm": 7.25,
+   "bus_clock_ratio": 2
+  },
+  "package": {
+   "kind": "interposer_25d",
+   "dies": 1,
+   "die_to_die": "none"
+  },
+  "system": {
+   "chips": 1
+  },
+  "choices": {
+   "weight_prefetch": "auto",
+   "sampling": "greedy"
+  },
+  "power": {
+   "clock_gating": "arrays+vector",
+   "power_gating": "race_to_idle"
+  }
+ },
+ "wall_s": 181.3
+}

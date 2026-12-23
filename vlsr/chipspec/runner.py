@@ -120,9 +120,12 @@ def _design_scope(edits: Dict[str, Any]):
             p["logic_area_estimate_mm2"] += cnt * bc["area_mm2_per_array"][str(n)]
         return p
 
+    from vlsr.mappers.online_stripes import folds
     lg.vector_bank, lg.logic_profile = vb, lp
+    from vlsr.array_design import scope as _array_design          # opt-in compute.arrays shape / dataflow / buffer
     try:
-        yield
+        with _array_design(edits.get("array_design")), folds(edits.get("attention_folds")):
+            yield
     finally:
         lg.vector_bank, lg.logic_profile = vb0, lp0
 
@@ -185,6 +188,9 @@ def _mutate(d, chip, model):
             logic["memory_power_states"] = dict(card["memory_power_states"][pw["dram_states"]])
         if pw.get("dvfs") == "array_kernels":
             logic["array_power_modes"] = dict(card["array_power_modes"], mode="dvfs", **card.get("dvfs_law", {}))
+    if e.get("array_design"):
+        from vlsr.array_design import edit_design
+        edit_design(hw, e["array_design"], int(hw["logic"]["array_count"]))
     if e.get("weight_prefetch"):
         d.setdefault("options", {})["weight_prefetch"] = {"source": "hbm", "staging": "sram"}
     if e.get("vector_circuits"):

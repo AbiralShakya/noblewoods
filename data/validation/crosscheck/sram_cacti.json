@@ -1,0 +1,158 @@
+{
+ "vlsr": "this repository at 3a128b28, engine unchanged",
+ "date": "2026-12-22",
+ "machine": "macOS arm64 laptop",
+ "what": "One-port 45 nm SRAM macros, one bank",
+ "theirs": "CACTI 7 at 1ffd8dfb10303d306ecd8d215320aea07651e878, 45 nm, 300 K, RAM mode, one bank, itrs-hp",
+ "ours": "OpenRAM on FreePDK45, extracted SPICE where basis is spice_full",
+ "measured_cell": {
+  "um2": 0.346,
+  "source": "Intel 45 nm SRAM cell, Mistry et al., IEDM 2007, abstract, https://ieeexplore.ieee.org/document/4418914/"
+ },
+ "rows": [
+  {
+   "bytes": 1024,
+   "word_bits": 32,
+   "ours": {
+    "read_pj": 2.826,
+    "basis": "spice_full",
+    "access_ns": 0.484,
+    "area_mm2": 0.01487,
+    "leakage_mw": 0.08742
+   },
+   "cacti": {
+    "read_pj": 1.298,
+    "access_ns": 0.2112,
+    "area_mm2": 0.00382,
+    "leakage_mw": 0.5799,
+    "run": "this audit"
+   }
+  },
+  {
+   "bytes": 4096,
+   "word_bits": 32,
+   "ours": {
+    "read_pj": 6.863,
+    "basis": "spice_full",
+    "access_ns": 0.65,
+    "area_mm2": 0.04871,
+    "leakage_mw": null
+   },
+   "cacti": {
+    "read_pj": 2.855,
+    "access_ns": 0.2712,
+    "area_mm2": 0.01461,
+    "leakage_mw": 2.581,
+    "run": "this audit"
+   }
+  },
+  {
+   "bytes": 8192,
+   "word_bits": 32,
+   "ours": {
+    "read_pj": 16.44,
+    "basis": "analytical_calibrated",
+    "access_ns": null,
+    "area_mm2": 0.08953,
+    "leakage_mw": null
+   },
+   "cacti": {
+    "read_pj": 4.66,
+    "access_ns": 0.2875,
+    "area_mm2": 0.02567,
+    "leakage_mw": 4.323,
+    "run": "data/cacti"
+   }
+  },
+  {
+   "bytes": 2048,
+   "word_bits": 64,
+   "ours": {
+    "read_pj": 4.886,
+    "basis": "spice_full",
+    "access_ns": null,
+    "area_mm2": 0.04448,
+    "leakage_mw": 0.164
+   },
+   "cacti": {
+    "read_pj": 2.671,
+    "access_ns": 0.2187,
+    "area_mm2": 0.00844,
+    "leakage_mw": 1.308,
+    "run": "this audit"
+   }
+  },
+  {
+   "bytes": 4096,
+   "word_bits": 64,
+   "ours": {
+    "read_pj": 7.735,
+    "basis": "spice_full",
+    "access_ns": 0.672,
+    "area_mm2": 0.04786,
+    "leakage_mw": null
+   },
+   "cacti": {
+    "read_pj": 3.318,
+    "access_ns": 0.2712,
+    "area_mm2": 0.01503,
+    "leakage_mw": 2.584,
+    "run": "this audit"
+   }
+  },
+  {
+   "bytes": 8192,
+   "word_bits": 64,
+   "ours": {
+    "read_pj": 16.54,
+    "basis": "analytical_calibrated",
+    "access_ns": null,
+    "area_mm2": 0.0899,
+    "leakage_mw": null
+   },
+   "cacti": {
+    "read_pj": 5.288,
+    "access_ns": 0.2875,
+    "area_mm2": 0.02629,
+    "leakage_mw": 4.307,
+    "run": "data/cacti"
+   }
+  },
+  {
+   "bytes": 8192,
+   "word_bits": 128,
+   "ours": {
+    "read_pj": 16.75,
+    "basis": "analytical_calibrated",
+    "access_ns": null,
+    "area_mm2": 0.1606,
+    "leakage_mw": null
+   },
+   "cacti": {
+    "read_pj": 6.542,
+    "access_ns": 0.2875,
+    "area_mm2": 0.02772,
+    "leakage_mw": 4.318,
+    "run": "data/cacti"
+   }
+  },
+  {
+   "bytes": 8192,
+   "word_bits": 256,
+   "ours": {
+    "read_pj": 17.17,
+    "basis": "analytical_calibrated",
+    "access_ns": null,
+    "area_mm2": 0.3384,
+    "leakage_mw": null
+   },
+   "cacti": {
+    "read_pj": 9.058,
+    "access_ns": 0.2875,
+    "area_mm2": 0.0308,
+    "leakage_mw": 4.346,
+    "run": "data/cacti"
+   }
+  }
+ ]
+}

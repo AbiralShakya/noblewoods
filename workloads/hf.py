@@ -1621,8 +1621,12 @@ def config_from_dict(
     if not isinstance(config, Mapping):
         raise ValueError("a model configuration must be a JSON object")
     try:
-        return _config_from_dict(config, quant_config=quant_config, name=name, provenance=provenance, strict=strict,
-                                 routed=routed)
+        cfg = _config_from_dict({k: v for k, v in config.items() if k != "vlsr_swap"} if "vlsr_swap" in config else config,
+                                quant_config=quant_config, name=name, provenance=provenance, strict=strict, routed=routed)
+        if "vlsr_swap" in config:       # opt-in: a hypothetical change of one part (workloads/architecture_swap.py)
+            from workloads.architecture_swap import swapped
+            cfg = swapped(cfg, config["vlsr_swap"])
+        return cfg
     except KeyError as exc:
         raise ValueError(f"required config field {exc.args[0]!r} is missing or not recognized") from exc
     except (TypeError, AttributeError, ArithmeticError, IndexError) as exc:

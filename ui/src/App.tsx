@@ -1,5 +1,5 @@
 import { parse as parseYaml } from "yaml";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as api from "./api";
 import type {
   Assumption, BranchAlt, CompileResponse, EvaluateResponse, ExtractResponse, FeasibilityFix, FrontierPoint, HardwarePreset, Health, ModelEntry, PresetsResponse, Settings, SweepValue,
@@ -39,7 +39,7 @@ import {
   findDesignTab,
   findTab,
   focusCompareInLayout,
-  initialDockLayout,
+  initialDockLayout, withStackTab,
   openDesignInLayout,
   openDocInLayout,
   updateDocInLayout,
@@ -49,6 +49,9 @@ import {
 } from "./components/DockWorkspace";
 
 interface Baseline { yaml: string; result: EvaluateResponse; name: string }
+
+// Its 3D library loads only when the tab is opened.
+const StackTab = lazy(() => import("./stack/StackTab"));
 
 /** Overview as it was before a change, for Undo. */
 interface CanvasSnapshot {
@@ -108,7 +111,7 @@ export function App() {
 
   // One analysis at a time, whichever design is in focus: panes side by side compare like with like.
   const [stageTab, setStageTab] = useState<StageTab>("bottleneck");
-  const [dockLayout, setDockLayout] = useState<DockLayout>(initialDockLayout);
+  const [dockLayout, setDockLayout] = useState<DockLayout>(() => withStackTab(initialDockLayout()));
   const [railWidth, setRailWidth] = useLocalStorage<number>("vlsr.railWidth", 300);
   const [wideRailOpen, setWideRailOpen] = useLocalStorage<boolean>("vlsr.railOpen", true);
   // On a narrow window the rail would take most of the results, so it starts closed there.
@@ -894,6 +897,7 @@ export function App() {
   };
   const applyYaml = (yaml: string) => { editDoc((d) => ({ ...d, baseYaml: yaml, overrides: [], yamlDraft: null })); toast("Applied"); };
 
+  const stackWorkload = useMemo(() => ({ model: fModel, phase: fPhase, batch: fBatch ?? 16, context: fContext }), [fModel, fPhase, fBatch, fContext]);
   const overviewWorkload: ShownWorkload = { model: fModel, phase: fPhase, context: fContext, batch: fBatch };
 
   /** What a click on a row of Overview opens. At peak batch, the row says which batch that is. */
@@ -1030,6 +1034,13 @@ export function App() {
             paneWorkload={(id) => paneWorkloads?.get(id) ?? null}
             renderGroupBody={(group: DockGroup) => {
               const gTab = group.tabs.find((t) => t.id === group.activeTabId) ?? group.tabs[0];
+              if (gTab?.kind === "stack") {
+                return (
+                  <Suspense fallback={<div className="grid flex-1 place-items-center text-[12px] text-ink-3">Loading…</div>}>
+                    <StackTab workload={stackWorkload} dark={settings.theme === "dark"} />
+                  </Suspense>
+                );
+              }
               if (!gTab || gTab.kind === "compare") {
                 return (
                   <FrontierView

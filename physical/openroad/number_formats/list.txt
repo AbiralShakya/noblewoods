@@ -1,0 +1,12 @@
+w32|mesh|-set FMT 0 -set W 32 -set GEM 0|FMT=0 W=32 GEM=0
+fp8|mesh|-set FMT 3 -set W 43 -set GEM 0|FMT=3 W=43 GEM=0
+g32|mesh|-set FMT 0 -set W 32 -set GEM 1|FMT=0 W=32 GEM=1
+fp4|mesh|-set FMT 2 -set W 14 -set GEM 0|FMT=2 W=14 GEM=0
+f_nvfp4|foot|-set S 13 -set MODE 1 -set FRAC 2|S=13 MODE=1 FRAC=2
+g21|mesh|-set FMT 0 -set W 21 -set GEM 1|FMT=0 W=21 GEM=1
+nvfp4|mesh|-set FMT 2 -set W 13 -set GEM 0|FMT=2 W=13 GEM=0
+f_mxfp4|foot|-set S 14 -set MODE 0 -set FRAC 2|S=14 MODE=0 FRAC=2
+i4i8|mesh|-set FMT 1 -set W 17 -set GEM 0|FMT=1 W=17 GEM=0
+f_mxfp8|foot|-set S 42 -set MODE 0 -set FRAC 18|S=42 MODE=0 FRAC=18
+w21|mesh|-set FMT 0 -set W 21 -set GEM 0|FMT=0 W=21 GEM=0
+g27|mesh|-set FMT 0 -set W 27 -set GEM 1|FMT=0 W=27 GEM=1

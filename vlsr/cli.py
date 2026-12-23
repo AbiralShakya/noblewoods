@@ -472,6 +472,8 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("chip", help="chip spec, design or hardware YAML, or preset name")
     r.add_argument("--phase", default="decode", choices=("decode", "prefill", "train", "train_fwd", "train_bwd"),
                    help="train: forward, backward and the optimizer; train_fwd, train_bwd: one pass of it")
+    r.add_argument("--optimizer", default=None, choices=("adamw", "muon", "sgdm", "lion"),
+                   help="optimizer of a training step (default adamw; muon runs 5 iterations, --build muon_ns_iterations=N for another count)")
     r.add_argument("--batch", type=_positive_int, default=1, help="batch size (default 1)")
     r.add_argument("--ctx", "--context", dest="ctx", type=_positive_int, default=4096,
                    help="context length (default 4096)")
@@ -740,7 +742,7 @@ def _cmd_roofline(a: argparse.Namespace, reply: Optional[_Reply] = None) -> int:
                           build=_build_options(a) or None,
                           options={"exclude_terms": list(a.exclude_term)} if a.exclude_term else None,
                           precision=precision or None, chips=a.chips,
-                          topology=a.topology, strategy=a.strategy, algorithm=a.algorithm)
+                          topology=a.topology, strategy=a.strategy, algorithm=a.algorithm, optimizer=a.optimizer)
     if reply is not None:
         reply.give(rep)
     else:

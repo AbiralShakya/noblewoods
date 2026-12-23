@@ -1,0 +1,10 @@
+{
+ "nw45_vlsr": {
+  "fraction": 0.1,
+  "next_refused": "ValueError: logic needs 844.0 mm\u00b2 for compute, SRAM, controllers and routing, only 840.0 mm\u00b2 available (logic 520.5, on-die tiers 220.5, PHY landing 0.0, controllers 102.9, additional PHY 0.0, decap 0.0 mm\u00b2)"
+ },
+ "nw7_vlsr": {
+  "fraction": null,
+  "next_refused": "ValueError: logic: hbm needs 156.20 mm\u00b2 overlap, only 62.88 mm\u00b2 usable bond face with 0.1 mm edge keep-out"
+ }
+}

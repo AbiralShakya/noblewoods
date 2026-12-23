@@ -1,0 +1,125 @@
+{
+ "key": "nw45_vlsr_stack_b1_solved",
+ "chip": "nw45_vlsr",
+ "package": "stack",
+ "batch": 1,
+ "heat": "solved",
+ "chiplets": 1,
+ "lanes": 256,
+ "feasible": false,
+ "error": "Step energy unavailable. Missing HotSpot: qualification budget exhausted: the next 245,760-cell solve is projected at 139 s and 2.65 s of projected solver time remain; Board power limit package.power_limit_w unchecked; HotSpot: qualification budget exhausted: the next 245,760-cell solve is projected at 139 s and 2.65 s of projected solver time remain",
+ "unverified": [
+  "Step energy unavailable. Missing HotSpot: qualification budget exhausted: the next 245,760-cell solve is projected at 139 s and 2.65 s of projected solver time remain",
+  "Board power limit package.power_limit_w unchecked",
+  "HotSpot: qualification budget exhausted: the next 245,760-cell solve is projected at 139 s and 2.65 s of projected solver time remain"
+ ],
+ "nominal_tokens_per_s": 329.8115937295241,
+ "tokens_per_s": null,
+ "energy_j_per_token": null,
+ "step_time_s": 0.003032034103749828,
+ "energy_j_per_token_by_component": null,
+ "bound_s": {
+  "memory:hbm": 0.00068586267278231,
+  "compute:vpu:mul": 0.0004554640637390809,
+  "link:logic_controller_to_bank": 0.000696853641110208,
+  "compute:vpu:div": 0.0001879187125040364,
+  "compute:mxu": 0.0005638027737457129,
+  "compute:vpu:exp2": 1.645230475307312e-05,
+  "compute:vpu": 0.0002056884547065854,
+  "memory_completion": 1.034869901229252e-06,
+  "compute:vpu:int_compare": 1.2190913716255225e-05,
+  "compute:vpu:int8_to_float": 1.0275274753073128e-06,
+  "compute:vpu:max": 2.306584033126767e-06,
+  "memory:local": 0.00020343158528289893
+ },
+ "dies": [
+  {
+   "name": "logic",
+   "role": "logic",
+   "node": "freepdk45",
+   "area_mm2": 840.0
+  }
+ ],
+ "interposer_outline_mm2": null,
+ "thermal": {
+  "model": "hotspot",
+  "status": "qualification budget exhausted",
+  "fixed_junction_c": null,
+  "peak_tj_c": null,
+  "peak_die": null,
+  "tj_c": {},
+  "margin_c": null,
+  "limiting": null
+ },
+ "contraction_mapper": "accelforge",
+ "engine_behaviour": {
+  "engine_behaviour": 6,
+  "lowering": {
+   "fp32_matmul_lowering": "dtype",
+   "gdn_qk_l2norm": "in_kernel"
+  },
+  "cache_tag": "-v6-l8535ede3"
+ },
+ "power_w": null,
+ "spec": {
+  "chip": "nw45_vlsr-stack",
+  "base": "design:interposer_25d",
+  "process": {
+   "node": "nangate45"
+  },
+  "die": {
+   "area_mm2": "derived",
+   "clock_ghz": "derived"
+  },
+  "compute": {
+   "arrays": {
+    "count": 8,
+    "shape": "derived",
+    "format": "derived",
+    "weight_load": {
+     "rows_per_cycle": 32,
+     "mode": "broadcast"
+    },
+    "fold": "pipelined",
+    "accumulator": "hand"
+   },
+   "vector": {
+    "lanes": 128,
+    "banks_per_array": 8
+   },
+   "special_units": {
+    "sfu": "measured"
+   }
+  },
+  "memory": {
+   "sram": "derived",
+   "hbm": {
+    "generation": "hbm4",
+    "stacks": 2,
+    "column_spacing": "jedec_hbm3",
+    "controller_slice": "2x_burst",
+    "bank_mapping": "nearest"
+   }
+  },
+  "floorplan": {
+   "bus_clock_ratio": 2
+  },
+  "package": {
+   "kind": "microbump_3d",
+   "dies": 1,
+   "die_to_die": "none"
+  },
+  "system": {
+   "chips": 1
+  },
+  "choices": {
+   "weight_prefetch": "auto",
+   "sampling": "greedy"
+  },
+  "power": {
+   "clock_gating": "arrays+vector",
+   "power_gating": "race_to_idle"
+  }
+ },
+ "wall_s": 6842.8
+}

@@ -1,0 +1,99 @@
+{
+ "vlsr": "this repository at 3a128b28, engine unchanged",
+ "date": "2026-12-22",
+ "machine": "macOS arm64 laptop",
+ "what": "2 x 2 mm, 10 W source on a 10 x 10 x 0.5 mm silicon slab, 119 W/mK, 0.5 K/W to ambient on the far face. Degrees above ambient",
+ "exact": "Fourier series, data/hotspot/check_spreading.json",
+ "theirs": "3D-ICE 4.0 at 5ad4954746a20b5b5050d9b80358ace865955cd7",
+ "ours": "HotSpot 7.0 with the engine's patches, 100 x 100 grid, 16 sublayers, data/hotspot/check_spreading.json",
+ "rows": [
+  {
+   "source": "centred_2mm",
+   "cell_um": 200,
+   "sublayers": 4,
+   "exact_mean_c": 29.2313,
+   "exact_max_at_cell_c": 34.984,
+   "ice_mean_c": 29.613,
+   "ice_max_c": 35.041,
+   "hotspot_mean_c": 29.345,
+   "hotspot_max_c": 35.05
+  },
+  {
+   "source": "centred_2mm",
+   "cell_um": 200,
+   "sublayers": 16,
+   "exact_mean_c": 29.2313,
+   "exact_max_at_cell_c": 34.984,
+   "ice_mean_c": 29.511000000000024,
+   "ice_max_c": 34.976,
+   "hotspot_mean_c": 29.345,
+   "hotspot_max_c": 35.05
+  },
+  {
+   "source": "centred_2mm",
+   "cell_um": 100,
+   "sublayers": 4,
+   "exact_mean_c": 29.2313,
+   "exact_max_at_cell_c": 34.984,
+   "ice_mean_c": 29.430999999999983,
+   "ice_max_c": 35.081999999999994,
+   "hotspot_mean_c": 29.345,
+   "hotspot_max_c": 35.05
+  },
+  {
+   "source": "centred_2mm",
+   "cell_um": 100,
+   "sublayers": 16,
+   "exact_mean_c": 29.2313,
+   "exact_max_at_cell_c": 34.984,
+   "ice_mean_c": 29.319000000000017,
+   "ice_max_c": 35.016999999999996,
+   "hotspot_mean_c": 29.345,
+   "hotspot_max_c": 35.05
+  },
+  {
+   "source": "corner_2mm",
+   "cell_um": 200,
+   "sublayers": 4,
+   "exact_mean_c": 34.7298,
+   "exact_max_at_cell_c": 40.4804,
+   "ice_mean_c": 35.10300000000001,
+   "ice_max_c": 40.65499999999997,
+   "hotspot_mean_c": 34.87,
+   "hotspot_max_c": 40.57
+  },
+  {
+   "source": "corner_2mm",
+   "cell_um": 200,
+   "sublayers": 16,
+   "exact_mean_c": 34.7298,
+   "exact_max_at_cell_c": 40.4804,
+   "ice_mean_c": 35.00400000000002,
+   "ice_max_c": 40.59300000000002,
+   "hotspot_mean_c": 34.87,
+   "hotspot_max_c": 40.57
+  },
+  {
+   "source": "corner_2mm",
+   "cell_um": 100,
+   "sublayers": 4,
+   "exact_mean_c": 34.7298,
+   "exact_max_at_cell_c": 40.4804,
+   "ice_mean_c": 34.92500000000001,
+   "ice_max_c": 40.57600000000002,
+   "hotspot_mean_c": 34.87,
+   "hotspot_max_c": 40.57
+  },
+  {
+   "source": "corner_2mm",
+   "cell_um": 100,
+   "sublayers": 16,
+   "exact_mean_c": 34.7298,
+   "exact_max_at_cell_c": 40.4804,
+   "ice_mean_c": 34.815999999999974,
+   "ice_max_c": 40.51400000000001,
+   "hotspot_mean_c": 34.87,
+   "hotspot_max_c": 40.57
+  }
+ ]
+}

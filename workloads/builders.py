@@ -227,6 +227,9 @@ class BuildOptions:
     # use_qk_l2norm_in_kernel); "separate_pass" is the old lowering, a standalone pass that writes q and k back in bf16
     # and the recurrent kernel re-reads them (reproduces runs before Dec 20 2026).
     gdn_qk_l2norm: str = "in_kernel"
+    # How a training step's small operations run: None or "compiled" = one kernel per norm, activation and residual add; "eager" = the kernels
+    # eager PyTorch launches for them under bf16 autocast (workloads/eager.py; dense RMSNorm decoders on one chip).
+    execution_style: Optional[str] = None
     sampling_temperature: float = 1.0
     expert_routing: Optional[Mapping[str, Any]] = None
 
@@ -2921,8 +2924,11 @@ def build_workload(cfg: ModelConfig, scenario: Scenario, options: Optional[Build
     if phase_req not in ("prefill", "decode", "train", "train_fwd", "train_bwd", "optimizer"):
         raise ValueError(f"unknown phase {phase_req!r}")
     training = phase_req in ("train", "train_fwd", "train_bwd", "optimizer")
-    if training and scenario.optimizer not in ("adamw", "muon"):
-        raise ValueError(f"training needs scenario.optimizer in ('adamw', 'muon'), got {scenario.optimizer!r}")
+    from workloads import eager, optimizers
+    if training and scenario.optimizer not in optimizers.ALL:
+        raise ValueError(f"training needs scenario.optimizer in {optimizers.ALL}, got {scenario.optimizer!r}")
+    if opt.execution_style not in (None, *eager.STYLES) or (opt.execution_style == "eager" and not training):
+        raise ValueError(f"BuildOptions.execution_style must be one of {eager.STYLES}, eager for training only")
     iterations = opt.muon_ns_iterations
     if training and scenario.optimizer == "muon" and (type(iterations) is not int or iterations < 1):
         raise ValueError("optimizer='muon' needs BuildOptions.muon_ns_iterations as a positive integer")
@@ -3021,7 +3027,7 @@ def build_workload(cfg: ModelConfig, scenario: Scenario, options: Optional[Build
     state_fmt = pick("state", prec.state, state_default, state_src)
     if prec.state is None:
         state_fmt = None          # per layer from the spec (identical to the resolved value when declared once)
-    std = _OPTIMIZER_STATE_FMT.get(scenario.optimizer or "")
+    std = _OPTIMIZER_STATE_FMT.get(scenario.optimizer or "") or (optimizers.STATE_FMT if scenario.optimizer in optimizers.STEPS else None)
     opt_fmt = pick("optimizer", prec.optimizer, std[0] if (training and std) else None,
                    std[1] if (training and std) else "not used (no optimizer step)")
     if weight_mode != "checkpoint":
@@ -3115,6 +3121,8 @@ def build_workload(cfg: ModelConfig, scenario: Scenario, options: Optional[Build
     if training:
         bwd = _pipeline_backward(b, fwd) if layer_counts is not None else _backward(b, fwd)
         opt_ops = _optimizer(b, scenario.optimizer or "adamw", par.dp, par.ep, _training_local_group, pipeline=layer_counts is not None)
+        if scenario.optimizer in optimizers.STEPS:
+            opt_ops = optimizers.retarget(opt_ops, scenario.optimizer)
         if serial:
             fwd = materialize_matrix_inputs(fwd, b.tensor)
             bwd = materialize_matrix_inputs(bwd, b.tensor)
@@ -3133,6 +3141,8 @@ def build_workload(cfg: ModelConfig, scenario: Scenario, options: Optional[Build
     reported_options = vars(opt).copy()
     if opt.vector_weight_fmt is None:
         reported_options.pop("vector_weight_fmt")
+    if opt.execution_style != "eager":
+        reported_options.pop("execution_style")
     assumptions = [
         "attention K/V (and indexer keys) are read once per op: the algorithmic minimum; tiling re-reads are the "
         "evaluator's",
@@ -3221,8 +3231,9 @@ def build_workload(cfg: ModelConfig, scenario: Scenario, options: Optional[Build
     # a full training step is phase "train" (its ops carry train_fwd / train_bwd / optimizer); the phase-filtered
     # variants report their phase. tokens_per_step is system-wide (all dp replicas); the ops are this chip's share.
     wl_phase = {"train": "train", "train_bwd": "train_bwd", "optimizer": "optimizer"}.get(phase_req, phase_op)
-    return Workload(name=f"{cfg.name}:{phase_req}", phase=wl_phase,  # type: ignore[arg-type]
-                    batch=B, seq_len=S, tokens_per_step=scenario.batch * T, ops=ops, meta=meta, expert_program=tuple(b.expert_sites))
+    wl = Workload(name=f"{cfg.name}:{phase_req}", phase=wl_phase,  # type: ignore[arg-type]
+                  batch=B, seq_len=S, tokens_per_step=scenario.batch * T, ops=ops, meta=meta, expert_program=tuple(b.expert_sites))
+    return eager.expand(wl, cfg, batch=B, tokens=T) if opt.execution_style == "eager" else wl
 
 
 # --------------------------------------------------------------------------------------

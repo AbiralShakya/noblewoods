@@ -1,0 +1,26 @@
+{
+ "vlsr": "this repository at 3a128b28, engine unchanged",
+ "date": "2026-12-22",
+ "machine": "macOS arm64 laptop",
+ "what": "One hop of a five-port mesh router, 45 nm, 70-bit flits, 4-flit buffers, one virtual channel, 1.85 flits a cycle at 318.7 MHz",
+ "theirs": "DSENT in gem5 253fdb826cb6fbdffadb59d4e30994d831e18e9f, ext/dsent, Bulk45LVT, configs/router.cfg with those settings",
+ "ours": "vlsr/circuit_library.json noc.router_hop, routed on NanGate45 with delay-annotated activity",
+ "dsent_pj_per_flit": {
+  "dynamic": 3.891,
+  "leakage": 10.58
+ },
+ "ours_pj_per_flit": {
+  "ungated": 15.08,
+  "gated": 8.71,
+  "leakage_ungated": 0.61,
+  "wire_pj_per_bit_mm": 0.055
+ },
+ "measured": {
+  "pj_per_hop": 11.16,
+  "pj_per_hop_no_switching": 3.58,
+  "flit_bits": 64,
+  "node": "IBM 32 nm SOI, 1.0 V",
+  "note": "Half of the bits switching. Includes the wire across a 1.17 mm2 tile. Clock and leakage are not in it, because it is a difference between two runs.",
+  "source": "McKeown et al., HPCA 2018, Fig. 12, https://parallel.princeton.edu/papers/piton-power-hpca18.pdf"
+ }
+}

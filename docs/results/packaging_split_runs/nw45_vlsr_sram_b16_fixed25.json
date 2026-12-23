@@ -1,0 +1,102 @@
+{
+ "key": "nw45_vlsr_sram_b16_fixed25",
+ "chip": "nw45_vlsr",
+ "package": "sram",
+ "batch": 16,
+ "heat": "fixed25",
+ "chiplets": 1,
+ "lanes": 256,
+ "feasible": false,
+ "error": "tensor 'L1.gdn_state' (3.355e+07 B reserved) is pinned to 'stacked' with only 3.251e+07 B free",
+ "unverified": null,
+ "nominal_tokens_per_s": null,
+ "tokens_per_s": null,
+ "energy_j_per_token": null,
+ "step_time_s": null,
+ "energy_j_per_token_by_component": null,
+ "bound_s": null,
+ "dies": null,
+ "interposer_outline_mm2": null,
+ "thermal": null,
+ "contraction_mapper": null,
+ "engine_behaviour": {
+  "engine_behaviour": 6,
+  "lowering": {
+   "fp32_matmul_lowering": "dtype",
+   "gdn_qk_l2norm": "in_kernel"
+  },
+  "cache_tag": "-v6-l8535ede3"
+ },
+ "power_w": null,
+ "spec": {
+  "chip": "nw45_vlsr-sram",
+  "base": "design:interposer_25d",
+  "process": {
+   "node": "nangate45"
+  },
+  "die": {
+   "area_mm2": "derived",
+   "clock_ghz": "derived"
+  },
+  "compute": {
+   "arrays": {
+    "count": 8,
+    "shape": "derived",
+    "format": "derived",
+    "weight_load": {
+     "rows_per_cycle": 32,
+     "mode": "broadcast"
+    },
+    "fold": "pipelined",
+    "accumulator": "hand"
+   },
+   "vector": {
+    "lanes": 128,
+    "banks_per_array": 8
+   },
+   "special_units": {
+    "sfu": "measured"
+   }
+  },
+  "memory": {
+   "sram": "derived",
+   "hbm": {
+    "generation": "hbm4",
+    "stacks": 2,
+    "column_spacing": "jedec_hbm3",
+    "controller_slice": "2x_burst"
+   },
+   "placement": [
+    {
+     "class": "recurrent_state",
+     "level": "stacked"
+    }
+   ]
+  },
+  "floorplan": {
+   "controller_length_mm": 7.25,
+   "bus_clock_ratio": 2
+  },
+  "package": {
+   "kind": "hybrid_bond_3d",
+   "dies": 1,
+   "die_to_die": "none"
+  },
+  "system": {
+   "chips": 1
+  },
+  "choices": {
+   "weight_prefetch": "auto",
+   "sampling": "greedy"
+  },
+  "power": {
+   "clock_gating": "arrays+vector",
+   "power_gating": "race_to_idle"
+  },
+  "thermal": {
+   "mode": "fixed",
+   "junction_c": 25
+  }
+ },
+ "wall_s": 8.0
+}

@@ -1,0 +1,138 @@
+"""The workbench's "Circuit to token" tab: one chip file followed from a wire to a rack, each step drawn from engine numbers.
+
+``install(app)`` adds three routes to the workbench. ``vlsr/stack/steps/<id>.py`` holds one step's fixed data (circuit
+tables, link budgets, channel files) behind ``data()``; ``vlsr/stack/point.py`` is the one engine run every step shares.
+The matching drawing is ``ui/src/stack/views/<id>.ts``. Nothing here changes an engine result.
+"""
+
+import asyncio
+import hashlib
+import importlib
+import json
+import math
+import os
+import pkgutil
+import re
+import subprocess
+import sys
+import threading
+from collections import OrderedDict
+from typing import Any, Dict, List, Optional
+
+from vlsr._resources import resource_path
+
+MAX_SPEC = 100_000
+TIMEOUT_S = 240
+FIRST_SPEC = ("examples", "chips", "nw45_vlsr.yaml")
+
+
+def finite(x):
+    """JSON has no infinity: null says there is no number."""
+    if isinstance(x, float) and not math.isfinite(x):
+        return None
+    if isinstance(x, dict):
+        return {str(k): finite(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [finite(v) for v in x]
+    return x
+
+
+def step_names() -> List[str]:
+    from vlsr.stack import steps
+    return sorted(m.name for m in pkgutil.iter_modules(steps.__path__) if not m.name.startswith("_"))
+
+
+_fixed: Dict[str, Any] = {}
+
+
+def fixed_data() -> Dict[str, Any]:
+    """Every step's own data, read once. A step whose data cannot be read says why, and the others still work."""
+    if not _fixed:
+        out: Dict[str, Any] = {"spec": re.sub(r"\A(#.*\n)+", "", resource_path(*FIRST_SPEC).read_text()), "steps": {}}
+        for name in step_names():
+            try:
+                out["steps"][name] = importlib.import_module(f"vlsr.stack.steps.{name}").data()
+            except Exception as error:
+                out["steps"][name] = {"error": f"{type(error).__name__}: {error}"[:400]}
+        _fixed.update(finite(out))
+    return _fixed
+
+
+class Runner:
+    """Engine runs in processes of their own: a run holds its process for seconds, and a newer edit stops an older run."""
+
+    def __init__(self):
+        self.lock, self.live, self.kept = threading.Lock(), {}, OrderedDict()
+
+    def run(self, request: Dict[str, Any], viewer: str) -> Dict[str, Any]:
+        key = hashlib.sha256(json.dumps(request, sort_keys=True).encode()).hexdigest()
+        with self.lock:
+            if key in self.kept:
+                self.kept.move_to_end(key)
+                return self.kept[key]
+            old = self.live.pop(viewer, None)
+            if old:
+                old.kill()
+            child = subprocess.Popen([sys.executable, "-m", "vlsr.stack.point"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                     stderr=subprocess.PIPE, text=True, env={**os.environ, "HF_HUB_OFFLINE": "1"})
+            self.live[viewer] = child
+        try:
+            out, err = child.communicate(json.dumps(request), timeout=TIMEOUT_S)
+        except subprocess.TimeoutExpired:
+            child.kill()
+            child.communicate()
+            return {"ok": False, "reason": f"The engine took longer than {TIMEOUT_S} seconds on this chip."}
+        finally:
+            with self.lock:
+                if self.live.get(viewer) is child:
+                    del self.live[viewer]
+        if child.returncode and child.returncode < 0:
+            return {"superseded": True}
+        try:
+            answer = json.loads(out.strip().splitlines()[-1])
+        except (IndexError, ValueError):
+            return {"ok": False, "reason": (err.strip().splitlines() or ["the engine stopped without an answer"])[-1][:600]}
+        with self.lock:
+            self.kept[key] = answer
+            while len(self.kept) > 60:
+                self.kept.popitem(last=False)
+        return answer
+
+
+def install(app, *, hosted: bool = False) -> None:
+    from fastapi import HTTPException
+    from pydantic import BaseModel, Field
+
+    runner = Runner()
+
+    class PointRequest(BaseModel):
+        spec: str = Field(max_length=MAX_SPEC)
+        model: str = Field(max_length=200)
+        phase: str = "decode"
+        batch: int = Field(ge=1, le=256)
+        context: int = Field(ge=64, le=131072)
+        viewer: str = Field("one", max_length=60)
+
+    class RackRequest(PointRequest):
+        chips: int = Field(ge=1, le=4096)
+        strategy: str = "tp"
+        topology: str = "nvl72"
+        algorithm: str = "ring"
+
+    def ask(req, extra: Optional[Dict[str, Any]] = None):
+        if hosted:
+            raise HTTPException(403, "This tab runs the engine on chip files you write, so it works only on your own machine.")
+        body = {"spec": req.spec, "model": req.model, "phase": req.phase, "batch": req.batch, "context": req.context, **(extra or {})}
+        return runner.run(body, f"{'rack' if extra else 'point'}:{req.viewer}")
+
+    @app.get("/api/stack")
+    async def stack():
+        return await asyncio.to_thread(fixed_data)
+
+    @app.post("/api/stack/point")
+    async def point(req: PointRequest):
+        return await asyncio.to_thread(ask, req)
+
+    @app.post("/api/stack/rack")
+    async def rack(req: RackRequest):
+        return await asyncio.to_thread(ask, req, {"chips": req.chips, "strategy": req.strategy, "topology": req.topology, "algorithm": req.algorithm})

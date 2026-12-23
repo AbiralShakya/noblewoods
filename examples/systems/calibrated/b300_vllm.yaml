@@ -1,0 +1,78 @@
+# One B300 SXM6 (Blackwell Ultra, the measured node) running vLLM with CUDA graphs: the B300 description
+# (vlsr/chipspec/bases/b300_class_base.yaml, = repro/inputs/b300_lessons.yaml) unchanged, plus vLLM's kernel
+# structure carried over from the A100 vLLM description. Nothing here is fitted on a B300 vLLM run (none exists yet):
+# every added value is either the B300's own measurement or a labelled transfer from the A100.
+# Held-out predictions: validation/b300_prod/predict_heldout (docs/predictions/b300_vllm_heldout.md).
+extends: ../../../vlsr/chipspec/bases/b300_class_base.yaml
+compute:
+  # ASSUMPTION (transfer): the A100's sustained cuBLAS share of peak, fitted on half of LLMCompass's A100 sweeps (vlsr/presets/hw/real/
+  # nvidia_a100_sxm4_80gb.yaml). The Dec 17 B300 kernels hold no compute-bound product to measure it on.
+  - name: sm_tensor
+    efficiency: {matmul: 0.879}
+asserted:
+  # A launched kernel costs a fixed time ON TOP of its data, as on the A100. The base file's minimum (5.7 us for a cuBLAS GEMV, 3 us for an
+  # elementwise kernel) read two kernels as one floor; it is switched off here (docs/predictions/gpu_timing_power.md).
+  compute.sm_tensor.kernel_ramp_us:
+    value: 2.774
+    scope: compute.sm_tensor
+    source: &ramp "validation/gpu_model/calibrate.py on validation/gpu_blackwell run_20261217_210015 (Dec 17 2026, CUDA-graph timed): 2.77 us per launched kernel, 12 rows with almost no data, spread 0.23 us; the small cuBLAS products that take 5.5 us are two kernels, a product and a reduce. The A100, fitted separately, has 2.84"
+  compute.sm_tensor.min_kernel_us:
+    value: 0.0
+    scope: compute.sm_tensor
+    source: &nofloor "Replaced by kernel_ramp_us above: the measured floor was the added cost of one or two kernels"
+  compute.sm_fp32.kernel_ramp_us:
+    value: 2.774
+    scope: compute.sm_fp32
+    source: *ramp
+  compute.sm_fp32.min_kernel_us:
+    value: 0.0
+    scope: compute.sm_fp32
+    source: *nofloor
+  compute.sm_sfu.kernel_ramp_us:
+    value: 2.774
+    scope: compute.sm_sfu
+    source: *ramp
+  compute.sm_sfu.min_kernel_us:
+    value: 0.0
+    scope: compute.sm_sfu
+    source: *nofloor
+  memory.hbm.stream_efficiency:
+    value: 0.858
+    scope: memory.hbm
+    source: "lm_head on the B300 (1.02 GB, Dec 17 2026) with the per-kernel cost taken off: 6.86 of 8.0 TB/s; the base file's 0.84 assumed no fixed cost. validation/gpu_model/calibrate.py"
+fusion:
+  # vLLM runs the same Triton packed recurrent decode kernel on any CUDA GPU (vllm/model_executor/layers/fla/ops/
+  # fused_recurrent.py at 3e49479c; docs/predictions/gpu_fused_recurrent_state.md).
+  # attention: the kind the model builder gives a layer's select, QK, softmax and PV; attn: hand-written IR graphs
+  patterns: [attn, attention, attention_bwd, gdn_recurrent]
+  overlap: {attn: true, attention: tiled, attention_bwd: tiled, gdn_recurrent: true}
+meta:
+  library_efficiency: true        # the stated share of peak applies under every mapper (vlsr.evaluate._library_efficiency)
+  # A product that streams its weights hides only part of its tensor time (the A100 file has the same term). Both numbers from lm_head at batch
+  # 1 and 16 on Dec 17: 0.845 of the tensor time at 2,500 TFLOP/s shows; 0.760 in the units of this file's datasheet row (2,250,
+  # the B200's). The stream rate is memory.hbm.stream_efficiency, measured on a product already.
+  gemm_stream:
+    eta_stream: 1.0
+    beta_tensor: 0.760
+    level: hbm
+    source: "validation/gpu_model/calibrate.py: lm_head at batch 1 and 16, validation/gpu_blackwell run_20261217_210015 (two rows, two unknowns: no spread)"
+  # TRANSFER from the A100 vLLM description: the per-step runner kernels with no IR op (79), each at the B300's
+  # measured elementwise floor (3.0 us) instead of the A100's 3.523 us.
+  framework_kernels:
+    kernels_per_step: 79
+    kernel_us: 3.0
+    source: "ASSUMPTION (transfer): kernel count from the A100 vLLM fit (validation/a100_framework/fit.py, 79 per step); per-kernel time = B300 measured elementwise in-graph floor 3.0 us (validation/gpu_blackwell/RESULTS.md s2)"
+  # TRANSFER: vLLM's kernel granularity as profiled on the A100 (a100_vllm_calibration); the attention line assumes the
+  # Blackwell backend also runs decode attention as one kernel plus one merge/combine kernel.
+  kernel_counts:
+    source: "ASSUMPTION (transfer): vLLM 0.35 kernel names per decode step on A100 (validation/a100_prod/results/a100_vllm_calibration/prof); unverified on B300"
+    rules:
+      - {match: "attn_residual_add|mlp_residual_add", kernels: 0}
+      - {match: "qk_gates|qk_l2norm_gates", kernels: 0}
+      - {fuse: "in_proj_qkv|in_proj_z", kernels: 1}
+      - {fuse: "q_proj|k_proj|v_proj", kernels: 1}
+      - {fuse: "qk_norm|rope", kernels: 1}
+      - {fuse: "qk|softmax|pv", kernels: 2}
+      - {fuse: "sample\\..*", kernels: 2}
+system:
+  chips: 1

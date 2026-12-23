@@ -1,0 +1,1469 @@
+{
+ "ladder": [
+  {
+   "key": "nw45_vlsr_bond_b16_fixed25",
+   "tokens_per_s": 624.0257466067849,
+   "speed": 0.9999800697859916,
+   "j_per_token": 0.12333372867179387,
+   "energy": 1.001976956215677,
+   "power_w": 76.9634221162148,
+   "peak_c": 25.0,
+   "peak_die": "logic",
+   "die_mm2": [
+    840.0
+   ],
+   "usd": 1285.899138330779,
+   "logic_usd": 79.05678620689653,
+   "die_yield": 0.49593334655822263,
+   "assembly_yield": 0.970299,
+   "usd_per_mtok": 0.026219745549980657
+  },
+  {
+   "key": "nw45_vlsr_bond_b16_solved",
+   "refused": "HotSpot unqualified DRAM rail allocation: The HBM base/core allocation envelope does not meet the junction and leakage qualification."
+  },
+  {
+   "key": "nw45_vlsr_bond_b1_fixed25",
+   "tokens_per_s": 329.8115937295241,
+   "speed": 0.9947622001321661,
+   "j_per_token": 0.26086474917283925,
+   "energy": 1.0040192111429007,
+   "power_w": 86.03621867254667,
+   "peak_c": 25.0,
+   "peak_die": "logic",
+   "die_mm2": [
+    840.0
+   ],
+   "usd": 1285.899138330779,
+   "logic_usd": 79.05678620689653,
+   "die_yield": 0.49593334655822263,
+   "assembly_yield": 0.970299,
+   "usd_per_mtok": 0.050602905945409796
+  },
+  {
+   "key": "nw45_vlsr_one_b16_fixed25",
+   "tokens_per_s": 624.0381838213378,
+   "speed": 1.0,
+   "j_per_token": 0.1230903843713209,
+   "energy": 1.0,
+   "power_w": 76.81309990894948,
+   "peak_c": 25.0,
+   "peak_die": "logic",
+   "die_mm2": [
+    840.0
+   ],
+   "usd": 1353.781024652705,
+   "logic_usd": 79.05678620689653,
+   "die_yield": 0.49593334655822263,
+   "assembly_yield": 0.970299,
+   "usd_per_mtok": 0.02735951766782068
+  },
+  {
+   "key": "nw45_vlsr_one_b16_solved",
+   "tokens_per_s": 624.0381838213378,
+   "speed": 1.0,
+   "j_per_token": 0.12319650431141506,
+   "energy": 1.0,
+   "power_w": 76.87932280363307,
+   "peak_c": 55.26528129978237,
+   "peak_die": "hbm/0/base",
+   "die_mm2": [
+    840.0
+   ],
+   "usd": 1353.781024652705,
+   "logic_usd": 79.05678620689653,
+   "die_yield": 0.49593334655822263,
+   "assembly_yield": 0.970299,
+   "usd_per_mtok": 0.027363349776768527
+  },
+  {
+   "key": "nw45_vlsr_one_b1_fixed25",
+   "tokens_per_s": 331.5481767257588,
+   "speed": 1.0,
+   "j_per_token": 0.25982047582126466,
+   "energy": 1.0,
+   "power_w": 86.14300503455941,
+   "peak_c": 25.0,
+   "peak_die": "logic",
+   "die_mm2": [
+    840.0
+   ],
+   "usd": 1353.781024652705,
+   "logic_usd": 79.05678620689653,
+   "die_yield": 0.49593334655822263,
+   "assembly_yield": 0.970299,
+   "usd_per_mtok": 0.05251211793181608
+  },
+  {
+   "key": "nw45_vlsr_one_b1_solved",
+   "tokens_per_s": 331.5481767257588,
+   "speed": 1.0,
+   "j_per_token": 0.2603108712558939,
+   "energy": 1.0,
+   "power_w": 86.30559474678537,
+   "peak_c": 59.03527304250366,
+   "peak_die": "hbm/0/base",
+   "die_mm2": [
+    840.0
+   ],
+   "usd": 1353.781024652705,
+   "logic_usd": 79.05678620689653,
+   "die_yield": 0.49593334655822263,
+   "assembly_yield": 0.970299,
+   "usd_per_mtok": 0.05252982665584436
+  },
+  {
+   "key": "nw45_vlsr_onio_b16_fixed25",
+   "tokens_per_s": 621.3841345525033,
+   "speed": 0.9957469761664546,
+   "j_per_token": 0.1284748747203648,
+   "energy": 1.0437441996508905,
+   "power_w": 79.83224883985517,
+   "peak_c": 25.0,
+   "peak_die": "hbm/0/base",
+   "die_mm2": [
+    840.0,
+    840.0
+   ],
+   "usd": 1460.1655077105634,
+   "logic_usd": 158.11357241379307,
+   "die_yield": 0.49593334655822263,
+   "assembly_yield": 0.9605960100000001,
+   "usd_per_mtok": 0.02946022350314013
+  },
+  {
+   "key": "nw45_vlsr_onio_b16_solved",
+   "tokens_per_s": 621.3841345525033,
+   "speed": 0.9957469761664546,
+   "j_per_token": 0.1286047082965693,
+   "energy": 1.0438990052143318,
+   "power_w": 79.91292536424086,
+   "peak_c": 55.29903729816175,
+   "peak_die": "hbm/0/base",
+   "die_mm2": [
+    840.0,
+    840.0
+   ],
+   "usd": 1460.1655077105634,
+   "logic_usd": 158.11357241379307,
+   "die_yield": 0.49593334655822263,
+   "assembly_yield": 0.9605960100000001,
+   "usd_per_mtok": 0.029464911937836406
+  },
+  {
+   "key": "nw45_vlsr_onio_b1_fixed25",
+   "tokens_per_s": 327.91108817097876,
+   "speed": 0.9890299847500338,
+   "j_per_token": 0.27567291850654296,
+   "energy": 1.0610130615578717,
+   "power_w": 90.39620668675005,
+   "peak_c": 25.0,
+   "peak_die": "hbm/0/base",
+   "die_mm2": [
+    840.0,
+    840.0
+   ],
+   "usd": 1460.1655077105634,
+   "logic_usd": 158.11357241379307,
+   "die_yield": 0.49593334655822263,
+   "assembly_yield": 0.9605960100000001,
+   "usd_per_mtok": 0.056989813443149906
+  },
+  {
+   "key": "nw45_vlsr_onio_b1_solved",
+   "tokens_per_s": 327.91108817097876,
+   "speed": 0.9890299847500338,
+   "j_per_token": 0.2762711907177706,
+   "energy": 1.061312535219427,
+   "power_w": 90.59238677855618,
+   "peak_c": 59.01917447705614,
+   "peak_die": "hbm/0/base",
+   "die_mm2": [
+    840.0,
+    840.0
+   ],
+   "usd": 1460.1655077105634,
+   "logic_usd": 158.11357241379307,
+   "die_yield": 0.49593334655822263,
+   "assembly_yield": 0.9605960100000001,
+   "usd_per_mtok": 0.057011417717444245
+  },
+  {
+   "key": "nw45_vlsr_split2_b16_fixed25",
+   "tokens_per_s": 576.4471262122322,
+   "speed": 0.9237369461630076,
+   "j_per_token": 0.12995585189451986,
+   "energy": 1.0557758232559273,
+   "power_w": 74.91267735905845,
+   "peak_c": 25.0,
+   "peak_die": "rank/0/logic",
+   "die_mm2": [
+    420.0
+   ],
+   "usd": 1364.865469138999,
+   "logic_usd": 51.61803720930232,
+   "die_yield": 0.6830134553650707,
+   "assembly_yield": 0.96059601,
+   "usd_per_mtok": 0.02970235808972378
+  },
+  {
+   "key": "nw45_vlsr_split2_b1_fixed25",
+   "tokens_per_s": 317.52327794206235,
+   "speed": 0.9576987606380438,
+   "j_per_token": 0.27388387981510054,
+   "energy": 1.0541273891112044,
+   "power_w": 86.96450729438057,
+   "peak_c": 25.0,
+   "peak_die": "rank/0/logic",
+   "die_mm2": [
+    420.0
+   ],
+   "usd": 1364.865469138999,
+   "logic_usd": 51.61803720930232,
+   "die_yield": 0.6830134553650707,
+   "assembly_yield": 0.96059601,
+   "usd_per_mtok": 0.055293722231093044
+  },
+  {
+   "key": "nw45_vlsr_split4_b16_fixed25",
+   "tokens_per_s": 470.65387649337816,
+   "speed": 0.754206855758888,
+   "j_per_token": 0.15019910426061028,
+   "energy": 1.2202342614148625,
+   "power_w": 70.6917906660893,
+   "peak_c": 25.0,
+   "peak_die": "rank/0/logic",
+   "die_mm2": [
+    210.0
+   ],
+   "usd": 1401.5571265063684,
+   "logic_usd": 39.951235251798565,
+   "die_yield": 0.8189840502856207,
+   "assembly_yield": 0.941480149401,
+   "usd_per_mtok": 0.036878440274926864
+  },
+  {
+   "key": "nw45_vlsr_split4_b16_solved",
+   "tokens_per_s": 470.65387649337816,
+   "speed": 0.754206855758888,
+   "j_per_token": 0.15025905083418092,
+   "energy": 1.2196697599012825,
+   "power_w": 70.72000475332283,
+   "peak_c": 53.55000000000001,
+   "peak_die": "rank/0/hbm/0/base",
+   "die_mm2": [
+    210.0
+   ],
+   "usd": 1401.5571265063684,
+   "logic_usd": 39.951235251798565,
+   "die_yield": 0.8189840502856207,
+   "assembly_yield": 0.941480149401,
+   "usd_per_mtok": 0.036880605012305806
+  },
+  {
+   "key": "nw45_vlsr_split4_b1_fixed25",
+   "tokens_per_s": 275.1801500402037,
+   "speed": 0.8299854119475973,
+   "j_per_token": 0.31860194940475445,
+   "energy": 1.2262388035342013,
+   "power_w": 87.67293224030172,
+   "peak_c": 25.0,
+   "peak_die": "rank/0/logic",
+   "die_mm2": [
+    210.0
+   ],
+   "usd": 1401.5571265063684,
+   "logic_usd": 39.951235251798565,
+   "die_yield": 0.8189840502856207,
+   "assembly_yield": 0.941480149401,
+   "usd_per_mtok": 0.06530336131431831
+  },
+  {
+   "key": "nw45_vlsr_split4_b1_solved",
+   "tokens_per_s": 275.1801500402037,
+   "speed": 0.8299854119475973,
+   "j_per_token": 0.31907735946790794,
+   "energy": 1.225755028702757,
+   "power_w": 87.80375565281092,
+   "peak_c": 59.25,
+   "peak_die": "rank/0/hbm/0/base",
+   "die_mm2": [
+    210.0
+   ],
+   "usd": 1401.5571265063684,
+   "logic_usd": 39.951235251798565,
+   "die_yield": 0.8189840502856207,
+   "assembly_yield": 0.941480149401,
+   "usd_per_mtok": 0.06532052889993219
+  },
+  {
+   "key": "nw45_vlsr_split4l64_b16_fixed25",
+   "tokens_per_s": 469.98838380082725,
+   "speed": 0.7531404263162604,
+   "j_per_token": 0.1502839988678396,
+   "energy": 1.2209239546647692,
+   "power_w": 70.63173373902129,
+   "peak_c": 25.0,
+   "peak_die": "rank/0/logic",
+   "die_mm2": [
+    210.0
+   ],
+   "usd": 1401.5571265063684,
+   "logic_usd": 39.951235251798565,
+   "die_yield": 0.8189840502856207,
+   "assembly_yield": 0.941480149401,
+   "usd_per_mtok": 0.03692604487733929
+  },
+  {
+   "key": "nw45_vlsr_split4l64_b1_fixed25",
+   "tokens_per_s": 274.9525201260119,
+   "speed": 0.8292988453181566,
+   "j_per_token": 0.31868334328469405,
+   "energy": 1.2265520732242914,
+   "power_w": 87.6227883583096,
+   "peak_c": 25.0,
+   "peak_die": "rank/0/logic",
+   "die_mm2": [
+    210.0
+   ],
+   "usd": 1401.5571265063684,
+   "logic_usd": 39.951235251798565,
+   "die_yield": 0.8189840502856207,
+   "assembly_yield": 0.941480149401,
+   "usd_per_mtok": 0.06535083950157869
+  },
+  {
+   "key": "nw45_vlsr_split4siif_b16_fixed25",
+   "tokens_per_s": 470.6538872405511,
+   "speed": 0.7542068729808677,
+   "j_per_token": 0.15071138862917235,
+   "energy": 1.2243961167147588,
+   "power_w": 70.93290090974136,
+   "peak_c": 25.0,
+   "peak_die": "rank/0/logic",
+   "die_mm2": [
+    210.0
+   ],
+   "usd": 1401.5571265063684,
+   "logic_usd": 39.951235251798565,
+   "die_yield": 0.8189840502856207,
+   "assembly_yield": 0.941480149401,
+   "usd_per_mtok": 0.03689693871442901
+  },
+  {
+   "key": "nw45_vlsr_split4siif_b1_fixed25",
+   "tokens_per_s": 275.1801994645023,
+   "speed": 0.8299855610188396,
+   "j_per_token": 0.3201109544837744,
+   "energy": 1.232046679431011,
+   "power_w": 88.08819630561727,
+   "peak_c": 25.0,
+   "peak_die": "rank/0/logic",
+   "die_mm2": [
+    210.0
+   ],
+   "usd": 1401.5571265063684,
+   "logic_usd": 39.951235251798565,
+   "die_yield": 0.8189840502856207,
+   "assembly_yield": 0.941480149401,
+   "usd_per_mtok": 0.06535784350184272
+  },
+  {
+   "key": "nw45_vlsr_split8_b16_fixed25",
+   "tokens_per_s": 339.93581756220834,
+   "speed": 0.5447356049281945,
+   "j_per_token": 0.194715143822414,
+   "energy": 1.5818875277456774,
+   "power_w": 66.19065160701528,
+   "peak_c": 25.0,
+   "peak_die": "rank/0/logic",
+   "die_mm2": [
+    105.0
+   ],
+   "usd": 1497.5791753398255,
+   "logic_usd": 34.62594793814433,
+   "die_yield": 0.9027256673117394,
+   "assembly_yield": 0.9043820750088044,
+   "usd_per_mtok": 0.05356508642569092
+  },
+  {
+   "key": "nw45_vlsr_split8_b1_fixed25",
+   "tokens_per_s": 213.55700841204614,
+   "speed": 0.6441205936375591,
+   "j_per_token": 0.41200734760811075,
+   "energy": 1.5857385616195172,
+   "power_w": 87.98705659897013,
+   "peak_c": 25.0,
+   "peak_die": "rank/0/logic",
+   "die_mm2": [
+    105.0
+   ],
+   "usd": 1497.5791753398255,
+   "logic_usd": 34.62594793814433,
+   "die_yield": 0.9027256673117394,
+   "assembly_yield": 0.9043820750088044,
+   "usd_per_mtok": 0.08894947532109816
+  },
+  {
+   "key": "nw45_vlsr_sram_b16_fixed25",
+   "refused": "tensor 'L1.gdn_state' (3.355e+07 B reserved) is pinned to 'stacked' with only 3.251e+07 B free"
+  },
+  {
+   "key": "nw45_vlsr_sram_b1_fixed25",
+   "tokens_per_s": 340.1893224831315,
+   "speed": 1.026063016973006,
+   "j_per_token": 0.27977370864921464,
+   "energy": 1.0767962292613003,
+   "power_w": 95.17602839396935,
+   "peak_c": 25.0,
+   "peak_die": "hbm/0/base",
+   "die_mm2": [
+    840.0,
+    840.0
+   ],
+   "usd": 1460.1655077105634,
+   "logic_usd": 158.11357241379307,
+   "die_yield": 0.49593334655822263,
+   "assembly_yield": 0.9605960100000001,
+   "usd_per_mtok": 0.05544029505658648
+  },
+  {
+   "key": "nw45_vlsr_sram_b1_solved",
+   "tokens_per_s": 340.1893224831315,
+   "speed": 1.026063016973006,
+   "j_per_token": 0.2784411898830043,
+   "energy": 1.0696487186249233,
+   "power_w": 94.72271973769621,
+   "peak_c": 59.19643646254019,
+   "peak_die": "hbm/0/base",
+   "die_mm2": [
+    840.0,
+    840.0
+   ],
+   "usd": 1460.1655077105634,
+   "logic_usd": 158.11357241379307,
+   "die_yield": 0.49593334655822263,
+   "assembly_yield": 0.9605960100000001,
+   "usd_per_mtok": 0.05539217632336221
+  },
+  {
+   "key": "nw45_vlsr_stack_b16_fixed25",
+   "tokens_per_s": 624.0257445321987,
+   "speed": 0.9999800664615377,
+   "j_per_token": 0.12320591991063368,
+   "energy": 1.0009386235968216,
+   "power_w": 76.88366590300762,
+   "peak_c": 25.0,
+   "peak_die": "logic",
+   "die_mm2": [
+    840.0
+   ],
+   "usd": 1285.899138330779,
+   "logic_usd": 79.05678620689653,
+   "die_yield": 0.49593334655822263,
+   "assembly_yield": 0.970299,
+   "usd_per_mtok": 0.026215130305967026
+  },
+  {
+   "key": "nw45_vlsr_stack_b16_solved",
+   "refused": "HotSpot unqualified DRAM rail allocation: The HBM base/core allocation envelope does not meet the junction and leakage qualification."
+  },
+  {
+   "key": "nw45_vlsr_stack_b1_fixed25",
+   "tokens_per_s": 329.8115937295241,
+   "speed": 0.9947622001321661,
+   "j_per_token": 0.2606590214139737,
+   "energy": 1.0032274038066418,
+   "power_w": 85.96836727252081,
+   "peak_c": 25.0,
+   "peak_die": "logic",
+   "die_mm2": [
+    840.0
+   ],
+   "usd": 1285.899138330779,
+   "logic_usd": 79.05678620689653,
+   "die_yield": 0.49593334655822263,
+   "assembly_yield": 0.970299,
+   "usd_per_mtok": 0.05059547688745076
+  },
+  {
+   "key": "nw45_vlsr_stack_b1_solved",
+   "refused": "Step energy unavailable. Missing HotSpot: qualification budget exhausted: the next 245,760-cell solve is projected at 139 s and 2.65 s of projected solver time remain; Board power limit package.power_limit_w unchecked; HotSpot: qualification budget exhausted: the next 245,760-cell solve is projected at 139 s and 2.65 s of projected solver time remain"
+  },
+  {
+   "key": "nw45_vlsr_stacks4_b16_fixed25",
+   "tokens_per_s": 751.5548166140745,
+   "speed": 1.204341074150111,
+   "j_per_token": 0.14997356946724147,
+   "energy": 1.2184019916196163,
+   "power_w": 112.71335849791083,
+   "peak_c": 25.0,
+   "peak_die": "logic",
+   "die_mm2": [
+    840.0
+   ],
+   "usd": 2343.000988229857,
+   "logic_usd": 79.05678620689653,
+   "die_yield": 0.49593334655822263,
+   "assembly_yield": 0.9509900498999999,
+   "usd_per_mtok": 0.03834532225258973
+  },
+  {
+   "key": "nw45_vlsr_stacks4_b1_fixed25",
+   "tokens_per_s": 373.8495365696029,
+   "speed": 1.1275873698404735,
+   "j_per_token": 0.31997053415797666,
+   "energy": 1.231506228085312,
+   "power_w": 119.62083591088786,
+   "peak_c": 25.0,
+   "peak_die": "logic",
+   "die_mm2": [
+    840.0
+   ],
+   "usd": 2343.000988229857,
+   "logic_usd": 79.05678620689653,
+   "die_yield": 0.49593334655822263,
+   "assembly_yield": 0.9509900498999999,
+   "usd_per_mtok": 0.07775333516428826
+  },
+  {
+   "key": "nw45_vlsr_wide_b16_cool",
+   "refused": "HotSpot unqualified DRAM rail allocation: The HBM base/core allocation envelope does not meet the junction and leakage qualification."
+  },
+  {
+   "key": "nw45_vlsr_wide_b16_fixed25",
+   "tokens_per_s": 763.2564934941928,
+   "speed": 1.2230926140133649,
+   "j_per_token": 0.1314019004374691,
+   "energy": 1.067523682768552,
+   "power_w": 100.2933537663757,
+   "peak_c": 25.0,
+   "peak_die": "logic",
+   "die_mm2": [
+    840.0
+   ],
+   "usd": 1285.899138330779,
+   "logic_usd": 79.05678620689653,
+   "die_yield": 0.49593334655822263,
+   "assembly_yield": 0.970299,
+   "usd_per_mtok": 0.022540608816754324
+  },
+  {
+   "key": "nw45_vlsr_wide_b1_fixed25",
+   "tokens_per_s": 375.1116298850384,
+   "speed": 1.1313940362739898,
+   "j_per_token": 0.28420120728007187,
+   "energy": 1.0938368363068474,
+   "power_w": 106.6071780781234,
+   "peak_c": 25.0,
+   "peak_die": "logic",
+   "die_mm2": [
+    840.0
+   ],
+   "usd": 1285.899138330779,
+   "logic_usd": 79.05678620689653,
+   "die_yield": 0.49593334655822263,
+   "assembly_yield": 0.970299,
+   "usd_per_mtok": 0.04647220685559727
+  },
+  {
+   "key": "nw45_vlsr_wide_b1_solved",
+   "refused": "HotSpot over junction limit: logic reaches 90.36 C against its 85 C junction limit"
+  },
+  {
+   "key": "nw7_vlsr_one_b16_fixed25",
+   "tokens_per_s": 655.8010089087501,
+   "speed": 1.0,
+   "j_per_token": 0.07371518427651166,
+   "energy": 1.0,
+   "power_w": 48.34249222043078,
+   "peak_c": 25.0,
+   "peak_die": "logic",
+   "die_mm2": [
+    201.64
+   ],
+   "usd": 1278.3040711844299,
+   "logic_usd": 38.34146175476835,
+   "die_yield": 0.840541406924543,
+   "assembly_yield": 0.970299,
+   "usd_per_mtok": 0.023251013830511855
+  },
+  {
+   "key": "nw7_vlsr_one_b16_solved",
+   "tokens_per_s": 655.8010089087501,
+   "speed": 1.0,
+   "j_per_token": 0.07362378878690244,
+   "energy": 1.0,
+   "power_w": 48.28255496613534,
+   "peak_c": 55.44018711741313,
+   "peak_die": "hbm/0/base",
+   "die_mm2": [
+    201.64
+   ],
+   "usd": 1278.3040711844299,
+   "logic_usd": 38.34146175476835,
+   "die_yield": 0.840541406924543,
+   "assembly_yield": 0.970299,
+   "usd_per_mtok": 0.02324771343783152
+  },
+  {
+   "key": "nw7_vlsr_one_b1_fixed25",
+   "tokens_per_s": 363.33789208259327,
+   "speed": 1.0,
+   "j_per_token": 0.16712076567284181,
+   "energy": 1.0,
+   "power_w": 60.721306722799355,
+   "peak_c": 25.0,
+   "peak_die": "logic",
+   "die_mm2": [
+    201.64
+   ],
+   "usd": 1278.3040711844299,
+   "logic_usd": 38.34146175476835,
+   "die_yield": 0.840541406924543,
+   "assembly_yield": 0.970299,
+   "usd_per_mtok": 0.0431968462858591
+  },
+  {
+   "key": "nw7_vlsr_one_b1_solved",
+   "tokens_per_s": 363.33789208259327,
+   "speed": 1.0,
+   "j_per_token": 0.16693528601372173,
+   "energy": 1.0,
+   "power_w": 60.65391493443047,
+   "peak_c": 60.10019189793178,
+   "peak_die": "hbm/0/base",
+   "die_mm2": [
+    201.64
+   ],
+   "usd": 1278.3040711844299,
+   "logic_usd": 38.34146175476835,
+   "die_yield": 0.840541406924543,
+   "assembly_yield": 0.970299,
+   "usd_per_mtok": 0.04319014840927976
+  },
+  {
+   "key": "nw7_vlsr_one_b8_fixed25",
+   "tokens_per_s": 632.5860157190112,
+   "speed": 1.0,
+   "j_per_token": 0.08168474435145638,
+   "energy": 1.0,
+   "power_w": 51.6726269743138,
+   "peak_c": 25.0,
+   "peak_die": "logic",
+   "die_mm2": [
+    201.64
+   ],
+   "usd": 1278.3040711844299,
+   "logic_usd": 38.34146175476835,
+   "die_yield": 0.840541406924543,
+   "assembly_yield": 0.970299,
+   "usd_per_mtok": 0.024294392876904613
+  },
+  {
+   "key": "nw7_vlsr_onio_b16_fixed25",
+   "tokens_per_s": 616.2647438612186,
+   "speed": 0.9397130158227117,
+   "j_per_token": 0.07770173692934806,
+   "energy": 1.054080481409129,
+   "power_w": 47.88484100633647,
+   "peak_c": 25.0,
+   "peak_die": "hbm/0/base",
+   "die_mm2": [
+    80.61862184283802,
+    202.0
+   ],
+   "usd": 1315.2293742785912,
+   "logic_usd": 51.40410790124489,
+   "die_yield": 0.9312089150932963,
+   "assembly_yield": 0.9605960100000001,
+   "usd_per_mtok": 0.025348753013979156
+  },
+  {
+   "key": "nw7_vlsr_onio_b16_solved",
+   "tokens_per_s": 616.2647438612186,
+   "speed": 0.9397130158227117,
+   "j_per_token": 0.07758574236264155,
+   "energy": 1.0538134975260054,
+   "power_w": 47.81335764439579,
+   "peak_c": 55.07033540447077,
+   "peak_die": "hbm/0/base",
+   "die_mm2": [
+    80.61862184283802,
+    202.0
+   ],
+   "usd": 1315.2293742785912,
+   "logic_usd": 51.40410790124489,
+   "die_yield": 0.9312089150932963,
+   "assembly_yield": 0.9605960100000001,
+   "usd_per_mtok": 0.025344564321292527
+  },
+  {
+   "key": "nw7_vlsr_onio_b1_fixed25",
+   "tokens_per_s": 240.26564166749264,
+   "speed": 0.6612732855643801,
+   "j_per_token": 0.20407248898623007,
+   "energy": 1.221107910585603,
+   "power_w": 49.03160751295889,
+   "peak_c": 25.0,
+   "peak_die": "hbm/0/base",
+   "die_mm2": [
+    80.61862184283802,
+    202.0
+   ],
+   "usd": 1315.2293742785912,
+   "logic_usd": 51.40410790124489,
+   "die_yield": 0.9312089150932963,
+   "assembly_yield": 0.9605960100000001,
+   "usd_per_mtok": 0.06519015239713925
+  },
+  {
+   "key": "nw7_vlsr_onio_b1_solved",
+   "tokens_per_s": 240.26564166749264,
+   "speed": 0.6612732855643801,
+   "j_per_token": 0.20384337312682008,
+   "energy": 1.221092184848592,
+   "power_w": 48.97655884398155,
+   "peak_c": 55.870332632792326,
+   "peak_die": "hbm/0/base",
+   "die_mm2": [
+    80.61862184283802,
+    202.0
+   ],
+   "usd": 1315.2293742785912,
+   "logic_usd": 51.40410790124489,
+   "die_yield": 0.9312089150932963,
+   "assembly_yield": 0.9605960100000001,
+   "usd_per_mtok": 0.06518187876888279
+  },
+  {
+   "key": "nw7_vlsr_split2_b16_fixed25",
+   "tokens_per_s": 606.2634202252372,
+   "speed": 0.9244624695440111,
+   "j_per_token": 0.07821860809445029,
+   "energy": 1.0610922140687584,
+   "power_w": 47.42108086859885,
+   "peak_c": 25.0,
+   "peak_die": "rank/0/logic",
+   "die_mm2": [
+    201.64
+   ],
+   "usd": 1343.3894656478078,
+   "logic_usd": 76.6829235095367,
+   "die_yield": 0.840541406924543,
+   "assembly_yield": 0.96059601,
+   "usd_per_mtok": 0.026229922244541917
+  },
+  {
+   "key": "nw7_vlsr_split2_b1_fixed25",
+   "tokens_per_s": 348.0675690194898,
+   "speed": 0.957972115224271,
+   "j_per_token": 0.1790726033162561,
+   "energy": 1.0715161733211023,
+   "power_w": 62.329365714280684,
+   "peak_c": 25.0,
+   "peak_die": "rank/0/logic",
+   "die_mm2": [
+    201.64
+   ],
+   "usd": 1343.3894656478078,
+   "logic_usd": 76.6829235095367,
+   "die_yield": 0.840541406924543,
+   "assembly_yield": 0.96059601,
+   "usd_per_mtok": 0.047233924002370774
+  },
+  {
+   "key": "nw7_vlsr_split4_b16_fixed25",
+   "tokens_per_s": 497.0371978086574,
+   "speed": 0.7579085592376948,
+   "j_per_token": 0.09038205165081468,
+   "energy": 1.2260981579016914,
+   "power_w": 44.92324168471827,
+   "peak_c": 25.0,
+   "peak_die": "rank/0/logic",
+   "die_mm2": [
+    121.0
+   ],
+   "usd": 1406.5013859135145,
+   "logic_usd": 82.96597560211578,
+   "die_yield": 0.8993899238032584,
+   "assembly_yield": 0.941480149401,
+   "usd_per_mtok": 0.03315380563143589
+  },
+  {
+   "key": "nw7_vlsr_split4_b1_fixed25",
+   "tokens_per_s": 302.0129442244695,
+   "speed": 0.8312178575523207,
+   "j_per_token": 0.21119807540688282,
+   "energy": 1.2637452596425236,
+   "power_w": 63.784552568174206,
+   "peak_c": 25.0,
+   "peak_die": "rank/0/logic",
+   "die_mm2": [
+    121.0
+   ],
+   "usd": 1406.5013859135145,
+   "logic_usd": 82.96597560211578,
+   "die_yield": 0.8993899238032584,
+   "assembly_yield": 0.941480149401,
+   "usd_per_mtok": 0.05681802011771243
+  },
+  {
+   "key": "nw7_vlsr_split8_b16_fixed25",
+   "tokens_per_s": 360.7558928224922,
+   "speed": 0.5500996307138784,
+   "j_per_token": 0.11665943319145207,
+   "energy": 1.5825699187545001,
+   "power_w": 42.085577977148176,
+   "peak_c": 25.0,
+   "peak_die": "rank/0/logic",
+   "die_mm2": [
+    50.41
+   ],
+   "usd": 1478.1170892397313,
+   "logic_usd": 62.35934928105376,
+   "die_yield": 0.9561293559524808,
+   "assembly_yield": 0.9043820750088044,
+   "usd_per_mtok": 0.04749100069545727
+  },
+  {
+   "key": "nw7_vlsr_split8_b1_fixed25",
+   "tokens_per_s": 234.86925920940254,
+   "speed": 0.646421043131974,
+   "j_per_token": 0.2779778216129504,
+   "energy": 1.6633350170087426,
+   "power_w": 65.28844503887711,
+   "peak_c": 25.0,
+   "peak_die": "rank/0/logic",
+   "die_mm2": [
+    50.41
+   ],
+   "usd": 1478.1170892397313,
+   "logic_usd": 62.35934928105376,
+   "die_yield": 0.9561293559524808,
+   "assembly_yield": 0.9043820750088044,
+   "usd_per_mtok": 0.07651294906782038
+  },
+  {
+   "key": "nw7_vlsr_sram512_b8_fixed25",
+   "tokens_per_s": 583.0376367645322,
+   "speed": 0.9216732938710931,
+   "j_per_token": 0.0829729392812016,
+   "energy": 1.015770324556598,
+   "power_w": 48.376346433918805,
+   "peak_c": 25.0,
+   "peak_die": "hbm/0/base",
+   "die_mm2": [
+    201.64,
+    201.6
+   ],
+   "usd": 1341.5393618641888,
+   "logic_usd": 76.68165805327318,
+   "die_yield": 0.840541406924543,
+   "assembly_yield": 0.9605960100000001,
+   "usd_per_mtok": 0.027300460529096425
+  },
+  {
+   "key": "nw7_vlsr_sram512w_b8_fixed25",
+   "tokens_per_s": 606.6136518314597,
+   "speed": 0.958942557625099,
+   "j_per_token": 0.08177688934488536,
+   "energy": 1.0011280563361076,
+   "power_w": 49.6069774809181,
+   "peak_c": 25.0,
+   "peak_die": "hbm/0/base",
+   "die_mm2": [
+    201.64,
+    840.0
+   ],
+   "usd": 1712.2574551173652,
+   "logic_usd": 344.3237007892511,
+   "die_yield": 0.840541406924543,
+   "assembly_yield": 0.9605960100000001,
+   "usd_per_mtok": 0.03276783811521844
+  },
+  {
+   "key": "nw7_vlsr_sram_b16_fixed25",
+   "refused": "tensor 'L1.gdn_state' (3.355e+07 B reserved) is pinned to 'stacked' with only 3.251e+07 B free"
+  },
+  {
+   "key": "nw7_vlsr_sram_b1_fixed25",
+   "tokens_per_s": 363.78662211086015,
+   "speed": 1.0012350212792143,
+   "j_per_token": 0.16527058481387585,
+   "energy": 0.988929078612601,
+   "power_w": 60.123227783726314,
+   "peak_c": 25.0,
+   "peak_die": "hbm/0/base",
+   "die_mm2": [
+    201.64,
+    201.6
+   ],
+   "usd": 1341.5393618641888,
+   "logic_usd": 76.68165805327318,
+   "die_yield": 0.840541406924543,
+   "assembly_yield": 0.9605960100000001,
+   "usd_per_mtok": 0.044920258013555654
+  },
+  {
+   "key": "nw7_vlsr_sram_b1_solved",
+   "tokens_per_s": 363.78662211086015,
+   "speed": 1.0012350212792143,
+   "j_per_token": 0.1650315840216363,
+   "energy": 0.9885961677872649,
+   "power_w": 60.036282492835674,
+   "peak_c": 59.80029647291201,
+   "peak_die": "hbm/0/base",
+   "die_mm2": [
+    201.64,
+    201.6
+   ],
+   "usd": 1341.5393618641888,
+   "logic_usd": 76.68165805327318,
+   "die_yield": 0.840541406924543,
+   "assembly_yield": 0.9605960100000001,
+   "usd_per_mtok": 0.04491162742939144
+  },
+  {
+   "key": "nw7_vlsr_sramw_b1_fixed25",
+   "tokens_per_s": 372.33090191103884,
+   "speed": 1.0247510926451935,
+   "j_per_token": 0.16408531478089616,
+   "energy": 0.9818367820436635,
+   "power_w": 61.09403324272778,
+   "peak_c": 25.0,
+   "peak_die": "hbm/0/base",
+   "die_mm2": [
+    201.64,
+    840.0
+   ],
+   "usd": 1712.2574551173652,
+   "logic_usd": 344.3237007892511,
+   "die_yield": 0.840541406924543,
+   "assembly_yield": 0.9605960100000001,
+   "usd_per_mtok": 0.05450052140312926
+  },
+  {
+   "key": "nw7_vlsr_stack_b1_fixed25",
+   "refused": "logic: hbm needs 156.20 mm\u00b2 overlap, only 62.83 mm\u00b2 usable bond face with 0.1 mm edge keep-out"
+  },
+  {
+   "key": "nw7_vlsr_stacks4_b16_fixed25",
+   "tokens_per_s": 798.1090040981967,
+   "speed": 1.2169987439120389,
+   "j_per_token": 0.09552440468658831,
+   "energy": 1.2958579107429005,
+   "power_w": 76.23888749148611,
+   "peak_c": 25.0,
+   "peak_die": "logic",
+   "die_mm2": [
+    835.2099999999999
+   ],
+   "usd": 2574.9016343704498,
+   "logic_usd": 305.02573848504505,
+   "die_yield": 0.5282765049100376,
+   "assembly_yield": 0.9509900498999999,
+   "usd_per_mtok": 0.03752742271736937
+  },
+  {
+   "key": "nw7_vlsr_stacks4_b1_fixed25",
+   "tokens_per_s": 415.6212754500854,
+   "speed": 1.1438974147942906,
+   "j_per_token": 0.2129351361037077,
+   "energy": 1.2741393042714562,
+   "power_w": 88.50037285556053,
+   "peak_c": 25.0,
+   "peak_die": "logic",
+   "die_mm2": [
+    835.2099999999999
+   ],
+   "usd": 2574.9016343704498,
+   "logic_usd": 305.02573848504505,
+   "die_yield": 0.5282765049100376,
+   "assembly_yield": 0.9509900498999999,
+   "usd_per_mtok": 0.07312847447183017
+  }
+ ],
+ "nodes": [
+  {
+   "node": 45,
+   "batch": 1,
+   "chiplets": 2,
+   "one": {
+    "usd": 1353.781024652705,
+    "logic_usd": 79.05678620689653,
+    "die_yield": 0.49593334655822263,
+    "assembly_yield": 0.970299,
+    "usd_per_mtok": 0.05251211793181608
+   },
+   "split": {
+    "usd": 1364.865469138999,
+    "logic_usd": 51.61803720930232,
+    "die_yield": 0.6830134553650707,
+    "assembly_yield": 0.96059601,
+    "usd_per_mtok": 0.055293722231093044
+   },
+   "flip_d0": 0.3158115589618682
+  },
+  {
+   "node": 45,
+   "batch": 1,
+   "chiplets": 4,
+   "one": {
+    "usd": 1353.781024652705,
+    "logic_usd": 79.05678620689653,
+    "die_yield": 0.49593334655822263,
+    "assembly_yield": 0.970299,
+    "usd_per_mtok": 0.05251211793181608
+   },
+   "split": {
+    "usd": 1401.5571265063684,
+    "logic_usd": 39.951235251798565,
+    "die_yield": 0.8189840502856207,
+    "assembly_yield": 0.941480149401,
+    "usd_per_mtok": 0.06530336131431831
+   },
+   "flip_d0": 0.6393803918361662
+  },
+  {
+   "node": 45,
+   "batch": 1,
+   "chiplets": 8,
+   "one": {
+    "usd": 1353.781024652705,
+    "logic_usd": 79.05678620689653,
+    "die_yield": 0.49593334655822263,
+    "assembly_yield": 0.970299,
+    "usd_per_mtok": 0.05251211793181608
+   },
+   "split": {
+    "usd": 1497.5791753398255,
+    "logic_usd": 34.62594793814433,
+    "die_yield": 0.9027256673117394,
+    "assembly_yield": 0.9043820750088044,
+    "usd_per_mtok": 0.08894947532109816
+   },
+   "flip_d0": 1.1126137554645539
+  },
+  {
+   "node": 45,
+   "batch": 16,
+   "chiplets": 2,
+   "one": {
+    "usd": 1353.781024652705,
+    "logic_usd": 79.05678620689653,
+    "die_yield": 0.49593334655822263,
+    "assembly_yield": 0.970299,
+    "usd_per_mtok": 0.02735951766782068
+   },
+   "split": {
+    "usd": 1364.865469138999,
+    "logic_usd": 51.61803720930232,
+    "die_yield": 0.6830134553650707,
+    "assembly_yield": 0.96059601,
+    "usd_per_mtok": 0.02970235808972378
+   },
+   "flip_d0": 0.40989634633064265
+  },
+  {
+   "node": 45,
+   "batch": 16,
+   "chiplets": 4,
+   "one": {
+    "usd": 1353.781024652705,
+    "logic_usd": 79.05678620689653,
+    "die_yield": 0.49593334655822263,
+    "assembly_yield": 0.970299,
+    "usd_per_mtok": 0.02735951766782068
+   },
+   "split": {
+    "usd": 1401.5571265063684,
+    "logic_usd": 39.951235251798565,
+    "die_yield": 0.8189840502856207,
+    "assembly_yield": 0.941480149401,
+    "usd_per_mtok": 0.036878440274926864
+   },
+   "flip_d0": 0.7809730780124664
+  },
+  {
+   "node": 45,
+   "batch": 16,
+   "chiplets": 8,
+   "one": {
+    "usd": 1353.781024652705,
+    "logic_usd": 79.05678620689653,
+    "die_yield": 0.49593334655822263,
+    "assembly_yield": 0.970299,
+    "usd_per_mtok": 0.02735951766782068
+   },
+   "split": {
+    "usd": 1497.5791753398255,
+    "logic_usd": 34.62594793814433,
+    "die_yield": 0.9027256673117394,
+    "assembly_yield": 0.9043820750088044,
+    "usd_per_mtok": 0.05356508642569092
+   },
+   "flip_d0": 1.3251478540897366
+  },
+  {
+   "node": 7,
+   "batch": 1,
+   "chiplets": 2,
+   "one": {
+    "usd": 1603.13915564296,
+    "logic_usd": 305.98223903448275,
+    "die_yield": 0.5266251124344615,
+    "assembly_yield": 0.970299,
+    "usd_per_mtok": 0.05264021649827058
+   },
+   "split": {
+    "usd": 1508.7234614302165,
+    "logic_usd": 204.84707699224805,
+    "die_yield": 0.707353148181289,
+    "assembly_yield": 0.96059601,
+    "usd_per_mtok": 0.05225126224673896
+   },
+   "flip_d0": 0.07793558955192564
+  },
+  {
+   "node": 7,
+   "batch": 1,
+   "chiplets": 4,
+   "one": {
+    "usd": 1603.13915564296,
+    "logic_usd": 305.98223903448275,
+    "die_yield": 0.5266251124344615,
+    "assembly_yield": 0.970299,
+    "usd_per_mtok": 0.05264021649827058
+   },
+   "split": {
+    "usd": 1518.6673477264399,
+    "logic_usd": 161.09145491366905,
+    "die_yield": 0.8347731430940992,
+    "assembly_yield": 0.941480149401,
+    "usd_per_mtok": 0.060740947832836296
+   },
+   "flip_d0": 0.2348179447650909
+  },
+  {
+   "node": 7,
+   "batch": 1,
+   "chiplets": 8,
+   "one": {
+    "usd": 1603.13915564296,
+    "logic_usd": 305.98223903448275,
+    "die_yield": 0.5266251124344615,
+    "assembly_yield": 0.970299,
+    "usd_per_mtok": 0.05264021649827058
+   },
+   "split": {
+    "usd": 1600.3407815704345,
+    "logic_usd": 140.89433029725086,
+    "die_yield": 0.911799315706011,
+    "assembly_yield": 0.9043820750088044,
+    "usd_per_mtok": 0.0820096739387369
+   },
+   "flip_d0": 0.4588577902317046
+  },
+  {
+   "node": 7,
+   "batch": 16,
+   "chiplets": 2,
+   "one": {
+    "usd": 1603.13915564296,
+    "logic_usd": 305.98223903448275,
+    "die_yield": 0.5266251124344615,
+    "assembly_yield": 0.970299,
+    "usd_per_mtok": 0.028482988439459973
+   },
+   "split": {
+    "usd": 1508.7234614302165,
+    "logic_usd": 204.84707699224805,
+    "die_yield": 0.707353148181289,
+    "assembly_yield": 0.96059601,
+    "usd_per_mtok": 0.029110473284578185
+   },
+   "flip_d0": 0.1230040419101715
+  },
+  {
+   "node": 7,
+   "batch": 16,
+   "chiplets": 4,
+   "one": {
+    "usd": 1603.13915564296,
+    "logic_usd": 305.98223903448275,
+    "die_yield": 0.5266251124344615,
+    "assembly_yield": 0.970299,
+    "usd_per_mtok": 0.028482988439459973
+   },
+   "split": {
+    "usd": 1518.6673477264399,
+    "logic_usd": 161.09145491366905,
+    "die_yield": 0.8347731430940992,
+    "assembly_yield": 0.941480149401,
+    "usd_per_mtok": 0.0355374802426074
+   },
+   "flip_d0": 0.30198755383491516
+  },
+  {
+   "node": 7,
+   "batch": 16,
+   "chiplets": 8,
+   "one": {
+    "usd": 1603.13915564296,
+    "logic_usd": 305.98223903448275,
+    "die_yield": 0.5266251124344615,
+    "assembly_yield": 0.970299,
+    "usd_per_mtok": 0.028482988439459973
+   },
+   "split": {
+    "usd": 1600.3407815704345,
+    "logic_usd": 140.89433029725086,
+    "die_yield": 0.911799315706011,
+    "assembly_yield": 0.9043820750088044,
+    "usd_per_mtok": 0.05106963024578674
+   },
+   "flip_d0": 0.5602081644535064
+  },
+  {
+   "node": 5,
+   "batch": 1,
+   "chiplets": 2,
+   "one": {
+    "usd": 1896.4656126032053,
+    "logic_usd": 590.5966068965516,
+    "die_yield": 0.49593334655822263,
+    "assembly_yield": 0.970299,
+    "usd_per_mtok": 0.06116759072198749
+   },
+   "split": {
+    "usd": 1696.905956603712,
+    "logic_usd": 385.61443100775193,
+    "die_yield": 0.6830134553650707,
+    "assembly_yield": 0.96059601,
+    "usd_per_mtok": 0.05796197664329425
+   },
+   "flip_d0": 0.04232123970985412
+  },
+  {
+   "node": 5,
+   "batch": 1,
+   "chiplets": 4,
+   "one": {
+    "usd": 1896.4656126032053,
+    "logic_usd": 590.5966068965516,
+    "die_yield": 0.49593334655822263,
+    "assembly_yield": 0.970299,
+    "usd_per_mtok": 0.06116759072198749
+   },
+   "split": {
+    "usd": 1664.5713334077168,
+    "logic_usd": 298.45716115107916,
+    "die_yield": 0.8189840502856207,
+    "assembly_yield": 0.941480149401,
+    "usd_per_mtok": 0.06584383983255668
+   },
+   "flip_d0": 0.15136421084403992
+  },
+  {
+   "node": 5,
+   "batch": 1,
+   "chiplets": 8,
+   "one": {
+    "usd": 1896.4656126032053,
+    "logic_usd": 590.5966068965516,
+    "die_yield": 0.49593334655822263,
+    "assembly_yield": 0.970299,
+    "usd_per_mtok": 0.06116759072198749
+   },
+   "split": {
+    "usd": 1730.5734352919078,
+    "logic_usd": 258.67440790378004,
+    "die_yield": 0.9027256673117394,
+    "assembly_yield": 0.9043820750088044,
+    "usd_per_mtok": 0.08786658312766388
+   },
+   "flip_d0": 0.31465171694755556
+  },
+  {
+   "node": 5,
+   "batch": 16,
+   "chiplets": 2,
+   "one": {
+    "usd": 1896.4656126032053,
+    "logic_usd": 590.5966068965516,
+    "die_yield": 0.49593334655822263,
+    "assembly_yield": 0.970299,
+    "usd_per_mtok": 0.03320746756247982
+   },
+   "split": {
+    "usd": 1696.905956603712,
+    "logic_usd": 385.61443100775193,
+    "die_yield": 0.6830134553650707,
+    "assembly_yield": 0.96059601,
+    "usd_per_mtok": 0.032389104999873054
+   },
+   "flip_d0": 0.07447816252708434
+  },
+  {
+   "node": 5,
+   "batch": 16,
+   "chiplets": 4,
+   "one": {
+    "usd": 1896.4656126032053,
+    "logic_usd": 590.5966068965516,
+    "die_yield": 0.49593334655822263,
+    "assembly_yield": 0.970299,
+    "usd_per_mtok": 0.03320746756247982
+   },
+   "split": {
+    "usd": 1664.5713334077168,
+    "logic_usd": 298.45716115107916,
+    "die_yield": 0.8189840502856207,
+    "assembly_yield": 0.941480149401,
+    "usd_per_mtok": 0.03863813235413876
+   },
+   "flip_d0": 0.2018732988834381
+  },
+  {
+   "node": 5,
+   "batch": 16,
+   "chiplets": 8,
+   "one": {
+    "usd": 1896.4656126032053,
+    "logic_usd": 590.5966068965516,
+    "die_yield": 0.49593334655822263,
+    "assembly_yield": 0.970299,
+    "usd_per_mtok": 0.03320746756247982
+   },
+   "split": {
+    "usd": 1730.5734352919078,
+    "logic_usd": 258.67440790378004,
+    "die_yield": 0.9027256673117394,
+    "assembly_yield": 0.9043820750088044,
+    "usd_per_mtok": 0.05488275693291443
+   },
+   "flip_d0": 0.3924644982814789
+  },
+  {
+   "node": 3,
+   "batch": 1,
+   "chiplets": 2,
+   "one": {
+    "usd": 2004.3846539822384,
+    "logic_usd": 695.310344827586,
+    "die_yield": 0.49593334655822263,
+    "assembly_yield": 0.970299,
+    "usd_per_mtok": 0.06430493489898594
+   },
+   "split": {
+    "usd": 1768.0805861092822,
+    "logic_usd": 453.98449612403095,
+    "die_yield": 0.6830134553650707,
+    "assembly_yield": 0.96059601,
+    "usd_per_mtok": 0.06012189051313754
+   },
+   "flip_d0": 0.03506848454475403
+  },
+  {
+   "node": 3,
+   "batch": 1,
+   "chiplets": 4,
+   "one": {
+    "usd": 2004.3846539822384,
+    "logic_usd": 695.310344827586,
+    "die_yield": 0.49593334655822263,
+    "assembly_yield": 0.970299,
+    "usd_per_mtok": 0.06430493489898594
+   },
+   "split": {
+    "usd": 1720.7774463055966,
+    "logic_usd": 351.37410071942446,
+    "die_yield": 0.8189840502856207,
+    "assembly_yield": 0.941480149401,
+    "usd_per_mtok": 0.06780961014721079
+   },
+   "flip_d0": 0.1336465013027191
+  },
+  {
+   "node": 3,
+   "batch": 1,
+   "chiplets": 8,
+   "one": {
+    "usd": 2004.3846539822384,
+    "logic_usd": 695.310344827586,
+    "die_yield": 0.49593334655822263,
+    "assembly_yield": 0.970299,
+    "usd_per_mtok": 0.06430493489898594
+   },
+   "split": {
+    "usd": 1781.2858433005015,
+    "logic_usd": 304.5378006872852,
+    "die_yield": 0.9027256673117394,
+    "assembly_yield": 0.9043820750088044,
+    "usd_per_mtok": 0.09014725514017907
+   },
+   "flip_d0": 0.28345146775245655
+  },
+  {
+   "node": 3,
+   "batch": 16,
+   "chiplets": 2,
+   "one": {
+    "usd": 2004.3846539822384,
+    "logic_usd": 695.310344827586,
+    "die_yield": 0.49593334655822263,
+    "assembly_yield": 0.970299,
+    "usd_per_mtok": 0.03494567168922404
+   },
+   "split": {
+    "usd": 1768.0805861092822,
+    "logic_usd": 453.98449612403095,
+    "die_yield": 0.6830134553650707,
+    "assembly_yield": 0.96059601,
+    "usd_per_mtok": 0.033629153376350265
+   },
+   "flip_d0": 0.06440243601799012
+  },
+  {
+   "node": 3,
+   "batch": 16,
+   "chiplets": 4,
+   "one": {
+    "usd": 2004.3846539822384,
+    "logic_usd": 695.310344827586,
+    "die_yield": 0.49593334655822263,
+    "assembly_yield": 0.970299,
+    "usd_per_mtok": 0.03494567168922404
+   },
+   "split": {
+    "usd": 1720.7774463055966,
+    "logic_usd": 351.37410071942446,
+    "die_yield": 0.8189840502856207,
+    "assembly_yield": 0.941480149401,
+    "usd_per_mtok": 0.03983258637692661
+   },
+   "flip_d0": 0.1804443800449371
+  },
+  {
+   "node": 3,
+   "batch": 16,
+   "chiplets": 8,
+   "one": {
+    "usd": 2004.3846539822384,
+    "logic_usd": 695.310344827586,
+    "die_yield": 0.49593334655822263,
+    "assembly_yield": 0.970299,
+    "usd_per_mtok": 0.03494567168922404
+   },
+   "split": {
+    "usd": 1781.2858433005015,
+    "logic_usd": 304.5378006872852,
+    "die_yield": 0.9027256673117394,
+    "assembly_yield": 0.9043820750088044,
+    "usd_per_mtok": 0.056367582979380784
+   },
+   "flip_d0": 0.35604460358619683
+  }
+ ]
+}

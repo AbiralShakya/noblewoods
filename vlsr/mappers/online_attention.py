@@ -7,6 +7,7 @@ from itertools import groupby
 import math
 
 from vlsr.ir import FORMAT_BITS
+from vlsr.mappers import online_stripes
 from vlsr.mappers.accelforge import _local_sram
 from vlsr.mappers.attention import (
     PARTIAL_ATTENTION, OnlineTilePass, _blocks, _joined_tile, attention_backing_bytes, bind_attention,
@@ -246,6 +247,11 @@ def build_online_attention(ops, unit, hw, homes, local, budget, head_tile, key_t
             hi = mid - 1
     query_tile = lo if lo == queries or lo < rows else lo // rows * rows
     reservations = live(query_tile)
+    stripes = {}
+    if online_stripes.enabled(unit):        # opt-in: see that module
+        stripes, inflight = online_stripes.reserve(unit, local, budget, reservations, (
+            (qk, psums["S"], key_tile, qk.k), (pv, psums["O"], pv.n, key_tile)), query_tile * head_tile, rows, columns)
+        reservations += inflight
 
     def locate(cache):
         home_roles = []
@@ -401,7 +407,9 @@ def build_online_attention(ops, unit, hw, homes, local, budget, head_tile, key_t
                     _add_native_traffic(accesses[owner], tier, target, verb, count * groups / 8)
 
             for op, cols, inner in ((qk, n, qk.k), (pv, pv.n, n)):
-                tile_cycles, loads, drains = _fold_service(unit, m, cols, inner, rows, columns, op.compute_fmt)
+                tile_cycles, loads, drains = (
+                    online_stripes.service(unit, m, cols, inner, rows, columns, op.compute_fmt, stripes[op.name])
+                    if stripes else _fold_service(unit, m, cols, inner, rows, columns, op.compute_fmt))
                 cycles[op.name] += repeats * tile_cycles
                 edges[op.name] += repeats * drains
                 total_loads += repeats * groups * loads

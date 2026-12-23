@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
-import { Columns2, LayoutGrid, Plus, X } from "lucide-react";
+import { Columns2, Layers, LayoutGrid, Plus, X } from "lucide-react";
 import type { HardwarePreset, PresetsResponse } from "../types";
 import { designHwId, effectiveYamlOf, type DesignDoc, type PaneWorkload } from "../designDoc";
 import { activeSweep, type Names } from "../parameters";
@@ -10,7 +10,7 @@ import { IconButton, MenuSelect, ResizeHandle, cn, pressable, rovingKeys } from 
 
 export interface DockTab {
   id: string;
-  kind: "compare" | "design";
+  kind: "compare" | "design" | "stack";
   title: string;
   hwId?: string;
   pinned?: boolean;
@@ -46,6 +46,12 @@ export function initialDockLayout(): DockLayout {
     splitRatio: 0.5,
     activeGroupId: "g1",
   };
+}
+
+/** The layout with the pinned "Circuit to token" tab after Overview. */
+export function withStackTab(layout: DockLayout): DockLayout {
+  const [first, ...rest] = layout.groups;
+  return { ...layout, groups: [{ ...first, tabs: [first.tabs[0], { id: "stack", kind: "stack", title: "Circuit to token", pinned: true }, ...first.tabs.slice(1)] }, ...rest] };
 }
 
 /** Open or focus a design tab in the active group (or keep Compare if docked on one side). */
@@ -434,6 +440,7 @@ export function DockWorkspace({
                       : "bg-shell text-ink-2 hover:bg-hover/60 hover:text-ink",
                   )}
                 >
+                  {tab.kind === "stack" && <Layers className="h-3 w-3 shrink-0 text-ink-3" />}
                   {tab.kind === "compare" && <LayoutGrid className="h-3 w-3 shrink-0 text-ink-3" />}
                   <span className="truncate">{tab.title}</span>
                   <span className="-mr-1.5 flex shrink-0 items-center empty:hidden">

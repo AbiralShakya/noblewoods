@@ -1,0 +1,733 @@
+{
+ "vlsr": "this repository at 3a128b28, engine unchanged",
+ "date": "2026-12-22",
+ "machine": "macOS arm64 laptop",
+ "what": "Share of the pin rate delivered. stream = sequential reads, rw = two sequential streams with that share of reads, blockN = N contiguous bytes at random places",
+ "ramulator_version": "Ramulator 2.1 at 7bead6cb7c4b03e095c6d4769ae3181a8e0bf6da, built with FMT_CONSTEVAL empty and one missing template keyword in base/param.h. One channel (two pseudochannels), FR-FCFS, open rows, 128-entry buffers, 60,000 requests; both address mappers",
+ "dramsim3_version": "DRAMsim3 at 29817593b3389f1337235d63cac515024ab8fd6e. One pseudochannel as a 64-bit channel, open page, 128-entry queue, all-bank refresh, 100,000 cycles; three address mappings",
+ "hbm2_timing_cycles_at_1ns": {
+  "CL": 14,
+  "CWL": 4,
+  "tRCDRD": 14,
+  "tRCDWR": 14,
+  "tRP": 14,
+  "tRAS": 34,
+  "tWR": 16,
+  "tRRD_S": 4,
+  "tRRD_L": 6,
+  "tWTR_S": 6,
+  "tWTR_L": 8,
+  "tFAW": 30,
+  "tCCD_S": 2,
+  "tCCD_L": 4,
+  "tRTP_S": 6,
+  "tRTP_L": 6,
+  "tRFC": 260,
+  "tREFI": 3900
+ },
+ "ours_how": "vlsr.dram_timing.dram_bandwidth with the same timings given as overrides and no controller, so no Ramulator table is used",
+ "ramulator": {
+  "hbm2_dramsim3_timing": {
+   "stream": {
+    "MOP4CLXOR": 0.9108,
+    "RoBaRaCoCh": 0.9196
+   },
+   "rw0.75": {
+    "MOP4CLXOR": 0.7775,
+    "RoBaRaCoCh": 0.807
+   },
+   "rw0.5": {
+    "MOP4CLXOR": 0.6969,
+    "RoBaRaCoCh": 0.6467
+   },
+   "block32": {
+    "MOP4CLXOR": 0.2448,
+    "RoBaRaCoCh": 0.2454
+   },
+   "block64": {
+    "MOP4CLXOR": 0.2463,
+    "RoBaRaCoCh": 0.4887
+   },
+   "block128": {
+    "MOP4CLXOR": 0.2463,
+    "RoBaRaCoCh": 0.8331
+   },
+   "block256": {
+    "MOP4CLXOR": 0.4893,
+    "RoBaRaCoCh": 0.8798
+   },
+   "block512": {
+    "MOP4CLXOR": 0.845,
+    "RoBaRaCoCh": 0.8451
+   },
+   "block1024": {
+    "MOP4CLXOR": 0.8485,
+    "RoBaRaCoCh": 0.7744
+   },
+   "block2048": {
+    "MOP4CLXOR": 0.859,
+    "RoBaRaCoCh": 0.8617
+   },
+   "block4096": {
+    "MOP4CLXOR": 0.8575,
+    "RoBaRaCoCh": 0.8969
+   },
+   "block8192": {
+    "MOP4CLXOR": 0.8803,
+    "RoBaRaCoCh": 0.92
+   },
+   "block16384": {
+    "MOP4CLXOR": 0.8963,
+    "RoBaRaCoCh": 0.9206
+   }
+  },
+  "hbm3_6400": {
+   "stream": {
+    "MOP4CLXOR": 0.9946,
+    "RoBaRaCoCh": 0.8057
+   },
+   "rw0.75": {
+    "MOP4CLXOR": 0.8312,
+    "RoBaRaCoCh": 0.6917
+   },
+   "rw0.5": {
+    "MOP4CLXOR": 0.7438,
+    "RoBaRaCoCh": 0.4947
+   },
+   "block32": {
+    "MOP4CLXOR": 0.3104,
+    "RoBaRaCoCh": 0.3106
+   },
+   "block64": {
+    "MOP4CLXOR": 0.311,
+    "RoBaRaCoCh": 0.6038
+   },
+   "block128": {
+    "MOP4CLXOR": 0.3118,
+    "RoBaRaCoCh": 0.8177
+   },
+   "block256": {
+    "MOP4CLXOR": 0.6083,
+    "RoBaRaCoCh": 0.8216
+   },
+   "block512": {
+    "MOP4CLXOR": 0.8349,
+    "RoBaRaCoCh": 0.7769
+   },
+   "block1024": {
+    "MOP4CLXOR": 0.8441,
+    "RoBaRaCoCh": 0.6857
+   },
+   "block2048": {
+    "MOP4CLXOR": 0.8642,
+    "RoBaRaCoCh": 0.7176
+   },
+   "block4096": {
+    "MOP4CLXOR": 0.8984,
+    "RoBaRaCoCh": 0.7356
+   },
+   "block8192": {
+    "MOP4CLXOR": 0.9806,
+    "RoBaRaCoCh": 0.8089
+   },
+   "block16384": {
+    "MOP4CLXOR": 0.9921,
+    "RoBaRaCoCh": 0.8174
+   }
+  },
+  "hbm4_8000": {
+   "stream": {
+    "MOP4CLXOR": 0.781,
+    "RoBaRaCoCh": 0.6639
+   },
+   "rw0.75": {
+    "MOP4CLXOR": 0.6622,
+    "RoBaRaCoCh": 0.5217
+   },
+   "rw0.5": {
+    "MOP4CLXOR": 0.6161,
+    "RoBaRaCoCh": 0.3931
+   },
+   "block32": {
+    "MOP4CLXOR": 0.2484,
+    "RoBaRaCoCh": 0.2492
+   },
+   "block64": {
+    "MOP4CLXOR": 0.2501,
+    "RoBaRaCoCh": 0.4672
+   },
+   "block128": {
+    "MOP4CLXOR": 0.2504,
+    "RoBaRaCoCh": 0.6007
+   },
+   "block256": {
+    "MOP4CLXOR": 0.4671,
+    "RoBaRaCoCh": 0.6021
+   },
+   "block512": {
+    "MOP4CLXOR": 0.6159,
+    "RoBaRaCoCh": 0.5524
+   },
+   "block1024": {
+    "MOP4CLXOR": 0.6311,
+    "RoBaRaCoCh": 0.4863
+   },
+   "block2048": {
+    "MOP4CLXOR": 0.6463,
+    "RoBaRaCoCh": 0.5271
+   },
+   "block4096": {
+    "MOP4CLXOR": 0.6738,
+    "RoBaRaCoCh": 0.5293
+   },
+   "block8192": {
+    "MOP4CLXOR": 0.7458,
+    "RoBaRaCoCh": 0.5955
+   },
+   "block16384": {
+    "MOP4CLXOR": 0.7691,
+    "RoBaRaCoCh": 0.6379
+   }
+  },
+  "hbm4_8000_isca25": {
+   "stream": {
+    "MOP4CLXOR": 0.9504,
+    "RoBaRaCoCh": 0.8093
+   },
+   "rw0.75": {
+    "MOP4CLXOR": 0.7395,
+    "RoBaRaCoCh": 0.6159
+   },
+   "rw0.5": {
+    "MOP4CLXOR": 0.6379,
+    "RoBaRaCoCh": 0.4299
+   },
+   "block32": {
+    "MOP4CLXOR": 0.2218,
+    "RoBaRaCoCh": 0.2202
+   },
+   "block64": {
+    "MOP4CLXOR": 0.2188,
+    "RoBaRaCoCh": 0.4354
+   },
+   "block128": {
+    "MOP4CLXOR": 0.2213,
+    "RoBaRaCoCh": 0.6802
+   },
+   "block256": {
+    "MOP4CLXOR": 0.4336,
+    "RoBaRaCoCh": 0.7041
+   },
+   "block512": {
+    "MOP4CLXOR": 0.6964,
+    "RoBaRaCoCh": 0.6488
+   },
+   "block1024": {
+    "MOP4CLXOR": 0.7169,
+    "RoBaRaCoCh": 0.5575
+   },
+   "block2048": {
+    "MOP4CLXOR": 0.7308,
+    "RoBaRaCoCh": 0.5827
+   },
+   "block4096": {
+    "MOP4CLXOR": 0.7627,
+    "RoBaRaCoCh": 0.5864
+   },
+   "block8192": {
+    "MOP4CLXOR": 0.8415,
+    "RoBaRaCoCh": 0.69
+   },
+   "block16384": {
+    "MOP4CLXOR": 0.927,
+    "RoBaRaCoCh": 0.7138
+   }
+  }
+ },
+ "dramsim3": {
+  "stream": {
+   "rochracobabg": 0.917,
+   "rochrabacobg": 0.9235,
+   "rochrababgco": 0.9233
+  },
+  "rw0.75": {
+   "rochracobabg": 0.8845,
+   "rochrabacobg": 0.9,
+   "rochrababgco": 0.8991
+  },
+  "rw0.5": {
+   "rochracobabg": 0.8639,
+   "rochrabacobg": 0.8673,
+   "rochrababgco": 0.8659
+  },
+  "block32": {
+   "rochracobabg": 0.2464,
+   "rochrabacobg": 0.2464,
+   "rochrababgco": 0.2464
+  },
+  "block64": {
+   "rochracobabg": 0.2462,
+   "rochrabacobg": 0.2465,
+   "rochrababgco": 0.4918
+  },
+  "block128": {
+   "rochracobabg": 0.2457,
+   "rochrabacobg": 0.2462,
+   "rochrababgco": 0.9129
+  },
+  "block256": {
+   "rochracobabg": 0.2464,
+   "rochrabacobg": 0.4915,
+   "rochrababgco": 0.9152
+  },
+  "block512": {
+   "rochracobabg": 0.2462,
+   "rochrabacobg": 0.9078,
+   "rochrababgco": 0.918
+  },
+  "block1024": {
+   "rochracobabg": 0.4912,
+   "rochrabacobg": 0.9106,
+   "rochrababgco": 0.9099
+  },
+  "block2048": {
+   "rochracobabg": 0.8863,
+   "rochrabacobg": 0.9185,
+   "rochrababgco": 0.8915
+  },
+  "block4096": {
+   "rochracobabg": 0.913,
+   "rochrabacobg": 0.9224,
+   "rochrababgco": 0.9141
+  },
+  "block8192": {
+   "rochracobabg": 0.9181,
+   "rochrabacobg": 0.9216,
+   "rochrababgco": 0.9233
+  },
+  "block16384": {
+   "rochracobabg": 0.9163,
+   "rochrabacobg": 0.9236,
+   "rochrababgco": 0.9228
+  }
+ },
+ "ours": {
+  "hbm2_dramsim3_timing": {
+   "stream": {
+    "fraction": 0.9333,
+    "binding": "DQ burst"
+   },
+   "rw0.75": {
+    "fraction": 0.8626,
+    "binding": "DQ bus + turnaround"
+   },
+   "rw0.5": {
+    "fraction": 0.8018,
+    "binding": "DQ bus + turnaround"
+   },
+   "block32": {
+    "fraction": 0.1244,
+    "binding": "activation spacing"
+   },
+   "block64": {
+    "fraction": 0.2489,
+    "binding": "activation spacing"
+   },
+   "block128": {
+    "fraction": 0.4978,
+    "binding": "activation spacing"
+   },
+   "block256": {
+    "fraction": 0.8296,
+    "binding": "column cadence"
+   },
+   "block512": {
+    "fraction": 0.8296,
+    "binding": "column cadence"
+   },
+   "block1024": {
+    "fraction": 0.8296,
+    "binding": "column cadence"
+   },
+   "block2048": {
+    "fraction": 0.8296,
+    "binding": "column cadence"
+   },
+   "block4096": {
+    "fraction": 0.8296,
+    "binding": "column cadence"
+   },
+   "block8192": {
+    "fraction": 0.8296,
+    "binding": "column cadence"
+   },
+   "block16384": {
+    "fraction": 0.8296,
+    "binding": "column cadence"
+   }
+  },
+  "hbm4_engine_default": {
+   "stream": {
+    "fraction": 0.45,
+    "binding": "column cadence"
+   },
+   "rw0.75": {
+    "fraction": 0.41,
+    "binding": "DQ bus + turnaround"
+   },
+   "rw0.5": {
+    "fraction": 0.3765,
+    "binding": "DQ bus + turnaround"
+   },
+   "block32": {
+    "fraction": 0.045,
+    "binding": "activation spacing"
+   },
+   "block64": {
+    "fraction": 0.09,
+    "binding": "activation spacing"
+   },
+   "block128": {
+    "fraction": 0.18,
+    "binding": "activation spacing"
+   },
+   "block256": {
+    "fraction": 0.36,
+    "binding": "activation spacing"
+   },
+   "block512": {
+    "fraction": 0.4,
+    "binding": "column cadence"
+   },
+   "block1024": {
+    "fraction": 0.4,
+    "binding": "column cadence"
+   },
+   "block2048": {
+    "fraction": 0.4,
+    "binding": "column cadence"
+   },
+   "block4096": {
+    "fraction": 0.4,
+    "binding": "column cadence"
+   },
+   "block8192": {
+    "fraction": 0.4,
+    "binding": "column cadence"
+   },
+   "block16384": {
+    "fraction": 0.4,
+    "binding": "column cadence"
+   }
+  },
+  "hbm4_ramulator_timing": {
+   "stream": {
+    "fraction": 0.9,
+    "binding": "DQ burst"
+   },
+   "rw0.75": {
+    "fraction": 0.8056,
+    "binding": "DQ bus + turnaround"
+   },
+   "rw0.5": {
+    "fraction": 0.7291,
+    "binding": "DQ bus + turnaround"
+   },
+   "block32": {
+    "fraction": 0.12,
+    "binding": "activation spacing"
+   },
+   "block64": {
+    "fraction": 0.24,
+    "binding": "activation spacing"
+   },
+   "block128": {
+    "fraction": 0.48,
+    "binding": "activation spacing"
+   },
+   "block256": {
+    "fraction": 0.7579,
+    "binding": "column cadence"
+   },
+   "block512": {
+    "fraction": 0.7579,
+    "binding": "column cadence"
+   },
+   "block1024": {
+    "fraction": 0.7579,
+    "binding": "column cadence"
+   },
+   "block2048": {
+    "fraction": 0.7579,
+    "binding": "column cadence"
+   },
+   "block4096": {
+    "fraction": 0.7579,
+    "binding": "column cadence"
+   },
+   "block8192": {
+    "fraction": 0.7579,
+    "binding": "column cadence"
+   },
+   "block16384": {
+    "fraction": 0.7579,
+    "binding": "column cadence"
+   }
+  },
+  "hbm4_isca25_timing": {
+   "stream": {
+    "fraction": 0.9,
+    "binding": "DQ burst"
+   },
+   "rw0.75": {
+    "fraction": 0.7732,
+    "binding": "DQ bus + turnaround"
+   },
+   "rw0.5": {
+    "fraction": 0.6776,
+    "binding": "DQ bus + turnaround"
+   },
+   "block32": {
+    "fraction": 0.1125,
+    "binding": "activation spacing"
+   },
+   "block64": {
+    "fraction": 0.225,
+    "binding": "activation spacing"
+   },
+   "block128": {
+    "fraction": 0.45,
+    "binding": "activation spacing"
+   },
+   "block256": {
+    "fraction": 0.8,
+    "binding": "column cadence"
+   },
+   "block512": {
+    "fraction": 0.8,
+    "binding": "column cadence"
+   },
+   "block1024": {
+    "fraction": 0.8,
+    "binding": "column cadence"
+   },
+   "block2048": {
+    "fraction": 0.8,
+    "binding": "column cadence"
+   },
+   "block4096": {
+    "fraction": 0.8,
+    "binding": "column cadence"
+   },
+   "block8192": {
+    "fraction": 0.8,
+    "binding": "column cadence"
+   },
+   "block16384": {
+    "fraction": 0.8,
+    "binding": "column cadence"
+   }
+  },
+  "hbm4_ramulator_timing_with_controller": {
+   "stream": {
+    "fraction": 0.5,
+    "binding": "controller burst port"
+   },
+   "rw0.75": {
+    "fraction": 0.5,
+    "binding": "controller burst port"
+   },
+   "rw0.5": {
+    "fraction": 0.5,
+    "binding": "controller burst port"
+   },
+   "block32": {
+    "fraction": 0.12,
+    "binding": "activation spacing"
+   },
+   "block64": {
+    "fraction": 0.24,
+    "binding": "activation spacing"
+   },
+   "block128": {
+    "fraction": 0.48,
+    "binding": "activation spacing"
+   },
+   "block256": {
+    "fraction": 0.5,
+    "binding": "controller burst port"
+   },
+   "block512": {
+    "fraction": 0.5,
+    "binding": "controller burst port"
+   },
+   "block1024": {
+    "fraction": 0.5,
+    "binding": "controller burst port"
+   },
+   "block2048": {
+    "fraction": 0.5,
+    "binding": "controller burst port"
+   },
+   "block4096": {
+    "fraction": 0.5,
+    "binding": "controller burst port"
+   },
+   "block8192": {
+    "fraction": 0.5,
+    "binding": "controller burst port"
+   },
+   "block16384": {
+    "fraction": 0.5,
+    "binding": "controller burst port"
+   }
+  },
+  "hbm3_6400_engine_default": {
+   "stream": {
+    "fraction": 0.8949,
+    "binding": "DQ burst"
+   },
+   "rw0.75": {
+    "fraction": 0.7713,
+    "binding": "DQ bus + turnaround"
+   },
+   "rw0.5": {
+    "fraction": 0.6778,
+    "binding": "DQ bus + turnaround"
+   },
+   "block32": {
+    "fraction": 0.05593,
+    "binding": "activation spacing"
+   },
+   "block64": {
+    "fraction": 0.1119,
+    "binding": "activation spacing"
+   },
+   "block128": {
+    "fraction": 0.2237,
+    "binding": "activation spacing"
+   },
+   "block256": {
+    "fraction": 0.4474,
+    "binding": "activation spacing"
+   },
+   "block512": {
+    "fraction": 0.7954,
+    "binding": "column cadence"
+   },
+   "block1024": {
+    "fraction": 0.7954,
+    "binding": "column cadence"
+   },
+   "block2048": {
+    "fraction": 0.7954,
+    "binding": "column cadence"
+   },
+   "block4096": {
+    "fraction": 0.7954,
+    "binding": "column cadence"
+   },
+   "block8192": {
+    "fraction": 0.7954,
+    "binding": "column cadence"
+   },
+   "block16384": {
+    "fraction": 0.7954,
+    "binding": "column cadence"
+   }
+  }
+ },
+ "ours_expert_blocks_hbm2": [
+  {
+   "block_per_pseudochannel": 4096,
+   "blocks": 64,
+   "fraction": 0.9333333333333333,
+   "binding": "DQ burst"
+  },
+  {
+   "block_per_pseudochannel": 8192,
+   "blocks": 64,
+   "fraction": 0.9333333333333333,
+   "binding": "DQ burst"
+  },
+  {
+   "block_per_pseudochannel": 16384,
+   "blocks": 64,
+   "fraction": 0.9333333333333333,
+   "binding": "DQ burst"
+  },
+  {
+   "block_per_pseudochannel": 65536,
+   "blocks": 64,
+   "fraction": 0.9333333333333333,
+   "binding": "DQ burst"
+  }
+ ],
+ "h200_measured": {
+  "stream_read": 0.942,
+  "copy": 0.829,
+  "source": "vlsr/backends/ramulator_data/h200_hbm3e_measured.json (Olgun et al., MICRO 2026, artifact)"
+ },
+ "knob": [
+  {
+   "chip": "nw7",
+   "batch": 1,
+   "setting": "shipped",
+   "tokens_per_s": 158.00856254993573,
+   "j_per_token": 0.3981961806243932,
+   "hbm_stream_fraction": 0.44999999999999996,
+   "binding": "column cadence",
+   "bus_tb_s": 2.0407903123008286
+  },
+  {
+   "chip": "nw7",
+   "batch": 1,
+   "setting": "jedec column spacing",
+   "tokens_per_s": 158.00875673566424,
+   "j_per_token": 0.3981959633276901,
+   "hbm_stream_fraction": 0.5,
+   "binding": "controller burst port",
+   "bus_tb_s": 2.0407903123008286
+  },
+  {
+   "chip": "nw7",
+   "batch": 1,
+   "setting": "jedec + 2x controller port",
+   "tokens_per_s": 158.00875673566424,
+   "j_per_token": 0.3995809162645295,
+   "hbm_stream_fraction": 0.8999999999999999,
+   "binding": "DQ burst",
+   "bus_tb_s": 2.0407903123008286
+  },
+  {
+   "chip": "nw45_final",
+   "batch": 1,
+   "setting": "shipped",
+   "tokens_per_s": 142.3871732851034,
+   "j_per_token": 0.6868241706580351,
+   "hbm_stream_fraction": 0.44999999999999996,
+   "binding": "column cadence",
+   "bus_tb_s": 2.0407903123008286
+  },
+  {
+   "chip": "nw45_final",
+   "batch": 1,
+   "setting": "jedec column spacing",
+   "tokens_per_s": 142.54713798554474,
+   "j_per_token": 0.6863531829171956,
+   "hbm_stream_fraction": 0.5,
+   "binding": "controller burst port",
+   "bus_tb_s": 2.0407903123008286
+  },
+  {
+   "chip": "nw45_final",
+   "batch": 1,
+   "setting": "jedec + 2x controller port",
+   "tokens_per_s": 142.54713798554474,
+   "j_per_token": 0.6972830104953952,
+   "hbm_stream_fraction": 0.8999999999999999,
+   "binding": "DQ burst",
+   "bus_tb_s": 2.0407903123008286
+  }
+ ]
+}

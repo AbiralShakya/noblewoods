@@ -2016,6 +2016,18 @@ class _Task:
         self.abandoned = False
 
 
+_RETIRED: List[cf.ProcessPoolExecutor] = []       # broken pools still cleaning up
+
+
+def retire(pool: cf.ProcessPoolExecutor) -> None:
+    """Keep a broken pool until its manager thread has ended. That thread cleans up under the pool's lock, and in Python
+    3.12 dropping the last reference meanwhile takes the same lock again in the same thread: it never ends, and neither
+    does the interpreter, which joins it at exit."""
+    _RETIRED[:] = [old for old in _RETIRED if (thread := getattr(old, "_executor_manager_thread", None)) and thread.is_alive()]
+    if pool not in _RETIRED:
+        _RETIRED.append(pool)
+
+
 class Engine:
     """The worker pool and the result cache.
 
@@ -2119,6 +2131,7 @@ class Engine:
     def _discard(self, pool: cf.ProcessPoolExecutor) -> None:
         """Forget a pool that lost a worker, so that the next task starts a new one. A broken pool cleans up itself."""
         with self._lock:
+            retire(pool)
             if self._pool is pool:
                 self._pool = None
                 self._restarts += 1

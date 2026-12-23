@@ -1,0 +1,268 @@
+{
+ "key": "nw7_vlsr_split8_b16_fixed25",
+ "chip": "nw7_vlsr",
+ "package": "split8",
+ "batch": 16,
+ "heat": "fixed25",
+ "chiplets": 8,
+ "lanes": 256,
+ "feasible": true,
+ "error": null,
+ "unverified": null,
+ "nominal_tokens_per_s": null,
+ "tokens_per_s": 360.7558928224922,
+ "energy_j_per_token": 0.11665943319145207,
+ "step_time_s": 0.044351319876769706,
+ "energy_j_per_token_by_component": {
+  "memory:sram": 2.7848990448363307e-07,
+  "memory:hbm": 0.04072016412633128,
+  "memory_controller:hbm": 0.001912249052408636,
+  "link:logic_controller_to_bank": 0.0008649172616071941,
+  "link:hbm_attachment": 0.0029367241616929476,
+  "interconnect": 1.5532038971424632e-05,
+  "compute:vpu": 0.0008626228316277785,
+  "compute:mxu": 0.0013540063258209506,
+  "memory:local": 0.00018753561544282058,
+  "clock:mxu": 0.004661036440232004,
+  "clock:vpu": 0.0013219952147814932,
+  "static": 0.06178308996580807,
+  "static:package_network": 1.7037487188307908e-05,
+  "grid_loss:logic": 8.752003461123573e-06,
+  "static:grid_loss:logic": 1.349217617354831e-05
+ },
+ "bound_s": {
+  "memory:hbm": 0.008735139619483231,
+  "interconnect": 0.000124721410961543,
+  "compute:vpu:mul": 0.005295249152403309,
+  "memory:local": 0.018219778483995506,
+  "compute:vpu:div": 0.005451030910774502,
+  "compute:mxu": 0.00290849798421808,
+  "compute:vpu:exp2": 1.5911263524032427e-05,
+  "compute:vpu": 0.0027977077146038374,
+  "memory_completion": 0.0007220556382445964,
+  "compute:vpu:int_add": 1.0701595416925733e-05,
+  "compute:vpu:int8_to_float": 4.510949299154643e-06,
+  "compute:vpu:float_to_bf16": 1.1888726394128814e-05,
+  "compute:vpu:max": 5.4126427450850394e-05
+ },
+ "dies": [
+  {
+   "name": "logic",
+   "role": "logic",
+   "node": "freepdk45",
+   "area_mm2": 50.41,
+   "node_scaling": {
+    "node_nm": 7,
+    "area_45nm_mm2": 105.0,
+    "used_45nm_mm2": 99.5012679139585,
+    "used_node_mm2": 7.857448530290647,
+    "content_area_mm2": 8.291674196493114,
+    "shoreline_area_mm2": 50.41,
+    "limited_by": "shoreline",
+    "rule": "area_45 x used_node / used_45, floored by the edge ports' shoreline"
+   }
+  }
+ ],
+ "interposer_outline_mm2": 786.6231954552727,
+ "thermal": {
+  "model": "hotspot",
+  "status": "within modeled junction limit",
+  "fixed_junction_c": 25.0,
+  "peak_tj_c": 25.0,
+  "peak_die": "rank/0/logic",
+  "tj_c": {
+   "rank/0/logic": 25.0,
+   "rank/0/hbm/0/base": 25.0,
+   "rank/1/logic": 25.0,
+   "rank/1/hbm/0/base": 25.0,
+   "rank/2/logic": 25.0,
+   "rank/2/hbm/0/base": 25.0,
+   "rank/3/logic": 25.0,
+   "rank/3/hbm/0/base": 25.0,
+   "rank/4/logic": 25.0,
+   "rank/4/hbm/0/base": 25.0,
+   "rank/5/logic": 25.0,
+   "rank/5/hbm/0/base": 25.0,
+   "rank/6/logic": 25.0,
+   "rank/6/hbm/0/base": 25.0,
+   "rank/7/logic": 25.0,
+   "rank/7/hbm/0/base": 25.0,
+   "rank/0/hbm/0/die/0": 25.0,
+   "rank/1/hbm/0/die/0": 25.0,
+   "rank/2/hbm/0/die/0": 25.0,
+   "rank/3/hbm/0/die/0": 25.0,
+   "rank/4/hbm/0/die/0": 25.0,
+   "rank/5/hbm/0/die/0": 25.0,
+   "rank/6/hbm/0/die/0": 25.0,
+   "rank/7/hbm/0/die/0": 25.0,
+   "rank/0/hbm/0/die/1": 25.0,
+   "rank/1/hbm/0/die/1": 25.0,
+   "rank/2/hbm/0/die/1": 25.0,
+   "rank/3/hbm/0/die/1": 25.0,
+   "rank/4/hbm/0/die/1": 25.0,
+   "rank/5/hbm/0/die/1": 25.0,
+   "rank/6/hbm/0/die/1": 25.0,
+   "rank/7/hbm/0/die/1": 25.0,
+   "rank/0/hbm/0/die/2": 25.0,
+   "rank/1/hbm/0/die/2": 25.0,
+   "rank/2/hbm/0/die/2": 25.0,
+   "rank/3/hbm/0/die/2": 25.0,
+   "rank/4/hbm/0/die/2": 25.0,
+   "rank/5/hbm/0/die/2": 25.0,
+   "rank/6/hbm/0/die/2": 25.0,
+   "rank/7/hbm/0/die/2": 25.0,
+   "rank/0/hbm/0/die/3": 25.0,
+   "rank/1/hbm/0/die/3": 25.0,
+   "rank/2/hbm/0/die/3": 25.0,
+   "rank/3/hbm/0/die/3": 25.0,
+   "rank/4/hbm/0/die/3": 25.0,
+   "rank/5/hbm/0/die/3": 25.0,
+   "rank/6/hbm/0/die/3": 25.0,
+   "rank/7/hbm/0/die/3": 25.0,
+   "rank/0/hbm/0/die/4": 25.0,
+   "rank/1/hbm/0/die/4": 25.0,
+   "rank/2/hbm/0/die/4": 25.0,
+   "rank/3/hbm/0/die/4": 25.0,
+   "rank/4/hbm/0/die/4": 25.0,
+   "rank/5/hbm/0/die/4": 25.0,
+   "rank/6/hbm/0/die/4": 25.0,
+   "rank/7/hbm/0/die/4": 25.0,
+   "rank/0/hbm/0/die/5": 25.0,
+   "rank/1/hbm/0/die/5": 25.0,
+   "rank/2/hbm/0/die/5": 25.0,
+   "rank/3/hbm/0/die/5": 25.0,
+   "rank/4/hbm/0/die/5": 25.0,
+   "rank/5/hbm/0/die/5": 25.0,
+   "rank/6/hbm/0/die/5": 25.0,
+   "rank/7/hbm/0/die/5": 25.0,
+   "rank/0/hbm/0/die/6": 25.0,
+   "rank/1/hbm/0/die/6": 25.0,
+   "rank/2/hbm/0/die/6": 25.0,
+   "rank/3/hbm/0/die/6": 25.0,
+   "rank/4/hbm/0/die/6": 25.0,
+   "rank/5/hbm/0/die/6": 25.0,
+   "rank/6/hbm/0/die/6": 25.0,
+   "rank/7/hbm/0/die/6": 25.0,
+   "rank/0/hbm/0/die/7": 25.0,
+   "rank/1/hbm/0/die/7": 25.0,
+   "rank/2/hbm/0/die/7": 25.0,
+   "rank/3/hbm/0/die/7": 25.0,
+   "rank/4/hbm/0/die/7": 25.0,
+   "rank/5/hbm/0/die/7": 25.0,
+   "rank/6/hbm/0/die/7": 25.0,
+   "rank/7/hbm/0/die/7": 25.0,
+   "rank/0/hbm/0/die/8": 25.0,
+   "rank/1/hbm/0/die/8": 25.0,
+   "rank/2/hbm/0/die/8": 25.0,
+   "rank/3/hbm/0/die/8": 25.0,
+   "rank/4/hbm/0/die/8": 25.0,
+   "rank/5/hbm/0/die/8": 25.0,
+   "rank/6/hbm/0/die/8": 25.0,
+   "rank/7/hbm/0/die/8": 25.0,
+   "rank/0/hbm/0/die/9": 25.0,
+   "rank/1/hbm/0/die/9": 25.0,
+   "rank/2/hbm/0/die/9": 25.0,
+   "rank/3/hbm/0/die/9": 25.0,
+   "rank/4/hbm/0/die/9": 25.0,
+   "rank/5/hbm/0/die/9": 25.0,
+   "rank/6/hbm/0/die/9": 25.0,
+   "rank/7/hbm/0/die/9": 25.0,
+   "rank/0/hbm/0/die/10": 25.0,
+   "rank/1/hbm/0/die/10": 25.0,
+   "rank/2/hbm/0/die/10": 25.0,
+   "rank/3/hbm/0/die/10": 25.0,
+   "rank/4/hbm/0/die/10": 25.0,
+   "rank/5/hbm/0/die/10": 25.0,
+   "rank/6/hbm/0/die/10": 25.0,
+   "rank/7/hbm/0/die/10": 25.0,
+   "rank/0/hbm/0/die/11": 25.0,
+   "rank/1/hbm/0/die/11": 25.0,
+   "rank/2/hbm/0/die/11": 25.0,
+   "rank/3/hbm/0/die/11": 25.0,
+   "rank/4/hbm/0/die/11": 25.0,
+   "rank/5/hbm/0/die/11": 25.0,
+   "rank/6/hbm/0/die/11": 25.0,
+   "rank/7/hbm/0/die/11": 25.0
+  },
+  "margin_c": 60.0,
+  "limiting": "rank/0/logic"
+ },
+ "contraction_mapper": "accelforge",
+ "engine_behaviour": {
+  "engine_behaviour": 6,
+  "lowering": {
+   "fp32_matmul_lowering": "dtype",
+   "gdn_qk_l2norm": "in_kernel"
+  },
+  "cache_tag": "-v6-l8535ede3"
+ },
+ "power_w": 5.260697247143521,
+ "spec": {
+  "chip": "nw7_vlsr-split8",
+  "base": "design:interposer_25d",
+  "process": {
+   "node": 7
+  },
+  "clock": {
+   "basis": "asap7_signoff"
+  },
+  "die": {
+   "area_mm2": "derived",
+   "clock_ghz": "derived"
+  },
+  "compute": {
+   "arrays": {
+    "count": 8,
+    "shape": "derived",
+    "format": "derived",
+    "weight_load": {
+     "rows_per_cycle": 32,
+     "mode": "broadcast"
+    },
+    "fold": "pipelined",
+    "accumulator": "hand"
+   },
+   "vector": {
+    "lanes": 128,
+    "banks_per_array": 8
+   },
+   "special_units": {
+    "sfu": "measured"
+   }
+  },
+  "memory": {
+   "sram": "derived",
+   "hbm": {
+    "generation": "hbm4",
+    "stacks": 2,
+    "column_spacing": "jedec_hbm3",
+    "controller_slice": "2x_burst"
+   }
+  },
+  "floorplan": {
+   "controller_length_mm": 7.25,
+   "bus_clock_ratio": 2
+  },
+  "package": {
+   "kind": "interposer_25d",
+   "dies": 1,
+   "die_to_die": "none"
+  },
+  "system": {
+   "chips": 1
+  },
+  "choices": {
+   "weight_prefetch": "auto",
+   "sampling": "greedy"
+  },
+  "power": {
+   "clock_gating": "arrays+vector",
+   "power_gating": "race_to_idle"
+  },
+  "thermal": {
+   "mode": "fixed",
+   "junction_c": 25
+  }
+ },
+ "wall_s": 34.0
+}

@@ -386,7 +386,11 @@ def _compile_design(spec, base: Path) -> CompiledChip:
             _err(f"die.{k}", "derived from the process and floorplan for design bases (the clock is set by the routed "
                  "critical path); write 'derived'")
     comp = _keys(spec.get("compute"), "compute", DESIGN_COMPUTE)
-    arr = _keys(comp.get("arrays"), "compute.arrays", DESIGN_COMPUTE["arrays"])
+    from vlsr import array_design                        # opt-in: shape, dataflow, weight_load.buffer / shift_chain
+    arr, opted = array_design.parse(comp.get("arrays"), _err)
+    if opted:
+        edits["array_design"] = opted
+    arr = _keys(arr, "compute.arrays", DESIGN_COMPUTE["arrays"])
     if arr.get("count") not in DERIVED:
         edits["array_count"] = _whole(arr["count"], "compute.arrays.count", "a positive whole number of arrays")
     for k in ("shape", "format"):
@@ -518,7 +522,12 @@ def _compile_design(spec, base: Path) -> CompiledChip:
     if sysd.get("chips") not in (None, "derived", 1) or sysd.get("scale_up") not in (None, "derived", "none"):
         _err("system", "chip specs v1 compile single-chip systems; use `vlsr design` with a system: section for "
              "multi-chip runs")
-    ch = _keys(spec.get("choices"), "choices", ("weight_prefetch", "sampling", "fp32_matmul_lowering", "gdn_qk_l2norm"))
+    ch = _keys(spec.get("choices"), "choices", ("weight_prefetch", "sampling", "fp32_matmul_lowering", "gdn_qk_l2norm",
+                                                "attention_folds"))
+    if ch.get("attention_folds") is not None:       # opt-in: vlsr/mappers/online_stripes.py
+        if ch["attention_folds"] not in ("single_stripe", "overlapped"):
+            _err("choices.attention_folds", f"{ch['attention_folds']!r}", "single_stripe (default), overlapped")
+        edits["attention_folds"] = ch["attention_folds"]
     if ch.get("gdn_qk_l2norm") not in (None, "in_kernel", "separate_pass"):
         _err("choices.gdn_qk_l2norm", f"{ch['gdn_qk_l2norm']!r}",
              "in_kernel (default), separate_pass (reproduces runs before Dec 20 2026)")
