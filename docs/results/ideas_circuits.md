@@ -117,6 +117,7 @@ What this says:
 | `accuracy.sram_cell: wide`; `hbm_phy: soi32`, rebuilt as parts | energy +0.01%; +0.01% |
 | Energy saved by a cheaper INT8 cell, by operation | multiply-adds x difference, to 9 digits |
 | Repeated M8 wire against ngspice with real inverters, 20 cases (`links_spice.py`) | delay -9 to +3% at 1.1 V, -24 to -5% at 0.65 and 0.55 V. Energy -6 to +24% |
+| Three coupled lines with inductance, 1 to 15 mm of interposer at 8 and 16 Gb/s, against the closed form of `vlsr.stack.steps.interposer` (itself checked against ngspice) | arrival within 2%, worst-case eye within 4% of the swing |
 | StrongARM latch, input of one sigma of offset | wrong in 15.0% of 240 draws; 15.9% expected |
 | Importance sampling against 1,500 plain draws, near 2 sigma | 1.88 +- 0.19% against 1.33 +- 0.30%: 1.5 sigma apart |
 

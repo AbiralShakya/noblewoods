@@ -265,6 +265,21 @@ def test_mensink_2010():
     assert 0.5 * solve(pair, through, Receiver(10), 2.0, wires=2).toggle_pj == pytest.approx(0.17, rel=0.05)
 
 
+@pytest.mark.parametrize("mm, gbps", [(1, 8), (4, 8), (4, 16), (15, 8)])
+def test_three_coupled_lines_agree_with_the_closed_form(mm, gbps):
+    """An HBM-like lane between two others: the sections here against vlsr.stack.steps.interposer, which was checked against ngspice (tests/test_stack_links.py)."""
+    from vlsr.stack.steps import interposer
+    lane = {"r_drv_ohm": 40.0, "c_drv_ff": 60.0, "c_rx_ff": 5.0, "edge_ps": 0.5, "c_pad_ff": 60.0, "c_esd_ff": 0.0, "r_ohm_per_mm": 7.1, "c_ff_per_mm": 151.0, "coupling": 0.5325, "width_um": 2.0,
+            "thickness_um": 1.0, "eps_r": 3.9, "rho_ohm_m": 1.678e-8}
+    t, own, both = interposer.solve(lane, mm, skin=False)
+    eye = interposer.eye(own, both, gbps)
+    line, driver, receiver = Line(mm, 7.1, 151.0, coupling=0.5325, eps_r=3.9, near_ff=60, far_ff=60), Driver(40.0, 1.0, own_ff=60), Receiver(5.0)
+    ours, quiet = solve(line, driver, receiver, gbps), solve(line, driver, receiver, gbps, neighbours="quiet")
+    assert ours.arrival_ps == pytest.approx(interposer.crossing(t, own) - 0.25, rel=0.03)
+    assert ours.eye_mv / 1e3 == pytest.approx(eye["height"], abs=0.04)
+    assert quiet.eye_mv / 1e3 == pytest.approx(eye["height_quiet"], abs=0.04)
+
+
 def test_neighbours_and_repeaters():
     line = wire_on_die("M8", 2.0)
     d = devices()

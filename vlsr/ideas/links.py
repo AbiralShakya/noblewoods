@@ -21,7 +21,7 @@ from typing import Any, Callable, Dict, Mapping, Optional, Sequence, Tuple
 import numpy as np
 
 _BITS = 256                                      # length of the random stream that prices a bit
-_PER_BIT = 32                                    # points a bit at which the eye is looked at
+_PER_BIT = 64                                    # points a bit at which the eye is looked at
 
 
 @dataclass(frozen=True)
@@ -142,14 +142,15 @@ def _network(line: Line, driver: Driver, receiver: Receiver, sections: int):
 
 def _sections(line: Line, gbps: float) -> int:
     n = 24
-    if line.eps_r is not None:                                            # ten sections in the length a wave covers in a tenth of a bit
-        n = max(n, int(math.ceil(line.mm * math.sqrt(line.eps_r) * 3.3356 / (100.0 / gbps) * 10)))
+    if line.eps_r is not None:                                            # five sections in the length a wave covers in a tenth of a bit
+        n = max(48, int(math.ceil(line.mm * math.sqrt(line.eps_r) * 3.3356 / (100.0 / gbps) * 5)))
     return min(n, 160)
 
 
-def solve(line: Line, driver: Driver, receiver: Receiver, gbps: float, *, wires: int = 1, dfe: int = 0, neighbours: str = "worst", bits: Optional[Sequence[int]] = None) -> Seen:
+def solve(line: Line, driver: Driver, receiver: Receiver, gbps: float, *, wires: int = 1, dfe: int = 0, neighbours: str = "worst", bits: Optional[Sequence[int]] = None,
+          price: bool = True) -> Seen:
     """The link at one rate. ``wires=2``: a differential pair, both wires driven, the receiver sees the difference. ``dfe`` later bits are subtracted by the receiver.
-    ``neighbours``: worst (they switch against the wire), quiet (shielded, or twisted pairs)."""
+    ``neighbours``: worst (they switch against the wire), quiet (shielded, or twisted pairs). ``bits``: price this stream and not a random one. ``price=False``: the eye only, energies are 0."""
     if neighbours not in ("worst", "quiet"):
         raise ValueError("neighbours: worst or quiet")
     if wires not in (1, 2):
@@ -180,7 +181,8 @@ def solve(line: Line, driver: Driver, receiver: Receiver, gbps: float, *, wires:
             out[k] = x[far]
         return out
     # Long enough for the slowest mode, at least 12 bits.
-    slow = -1 / max(np.linalg.eigvals(a).real[np.linalg.eigvals(a).real < -1e-9].max(), -1e9)
+    modes = np.linalg.eigvals(a).real
+    slow = -1 / modes[modes < -1e-9].max()
     count = int(min(max(12, math.ceil(8 * slow / ui) + 4), 400))
     s = step_response(0, count * _PER_BIT)
     pulse = s - np.concatenate([np.zeros(_PER_BIT), s[:-_PER_BIT]])
@@ -204,7 +206,7 @@ def solve(line: Line, driver: Driver, receiver: Receiver, gbps: float, *, wires:
     def drawn(stream):
         """pJ drawn from the supply over a stream, by the wire's driver, after one pass to settle."""
         x, total = np.zeros(size), 0.0
-        for lap in range(2):
+        for lap in range(2 if price else 0):
             total = 0.0
             for bit in stream:
                 u = np.array([bit * driver.volts, 0.0])
@@ -261,14 +263,15 @@ def _cross(big, size, far, volts, s, level, h):
 
 def fastest(line: Line, driver: Driver, receiver: Receiver, *, most: float = 100.0, least: float = 0.01, **how) -> float:
     """The highest rate in Gb/s at which the receiver still sees what it needs, by bisection. 0 if none."""
-    if not solve(line, driver, receiver, least, **how).open:
+    works = lambda gbps: solve(line, driver, receiver, gbps, price=False, **how).open
+    if not works(least):
         return 0.0
     lo, hi = least, most
-    if solve(line, driver, receiver, hi, **how).open:
+    if works(hi):
         return hi
     while hi / lo > 1.01:
         mid = math.sqrt(lo * hi)
-        lo, hi = (mid, hi) if solve(line, driver, receiver, mid, **how).open else (lo, mid)
+        lo, hi = (mid, hi) if works(mid) else (lo, mid)
     return lo
 
 
