@@ -53,7 +53,7 @@ On the toy chip in [Part 0](..), we simply chose $\beta = 4$ bytes per cycle and
 
 ## Anatomy of an AI accelerator
 
-Effective bandwidth and energy on an AI accelerator are set by two physical structures: the memory technologies that store weights and activations, and the interconnects and packaging that carry data to the multipliers.
+Every byte a multiplier consumes has to be stored somewhere and carried there. Both the storage medium and the physical wiring between memories determine an accelerator's effective bandwidth and energy.
 
 ### Memory technologies
 
@@ -75,11 +75,11 @@ Moving data between memories—or across chips—requires physical interconnects
 | **In-package links** | $\mu\text{m}$–cm | Organic package traces, silicon interposers, or hybrid bonds | Connect the logic die to separate DRAM dies or sibling chiplets inside one package |
 | **Off-package links** | cm–meters | Board/backplane copper links (PCIe, NVLink) and optical transceivers | Scale-up and scale-out links between chips and hosts across a rack (Part 3) |
 
-Because DRAM and logic usually sit on separate dies, in-package wiring governs how much memory bandwidth can reach the compute die. Three physical mechanisms span increasing wire density and tighter pitch:
+Because DRAM and logic usually sit on separate dies, in-package wiring governs how much memory bandwidth can reach the compute die. Packaging technologies trade cost against wire pitch and density:
 
-- **Organic package traces**: copper traces routed through a laminate substrate at coarser pitch over centimeter reach; inexpensive, but limited in wire count per millimeter of die edge.
-- **Silicon interposer**: a fine-pitch silicon wiring slab linking dies placed millimeters apart side by side. This dense wiring is what enables **High-Bandwidth Memory (HBM)**—vertical stacks of DRAM dies wired across a silicon interposer to deliver thousands of parallel data pins to the logic die.
-- **Hybrid bonding**: direct copper-to-copper vertical bonding between stacked dies at micron pitch, giving even higher vertical wire density and lower energy per bit for 3D-stacked memory or logic.
+- **Organic package traces** route copper through a laminate substrate at coarse pitch over centimeter distances—inexpensive, but limited in wire count per millimeter of die edge.
+- **Microbumps and silicon interposers** place dies millimeters apart side by side on a fine-pitch silicon wiring slab, joined by dense arrays of solder microbumps. This fine-pitch wiring is what enables **High-Bandwidth Memory (HBM)**—vertical stacks of DRAM dies wired across a silicon interposer to deliver thousands of parallel data pins to the logic die.
+- **Hybrid bonding** joins stacked dies directly copper-to-copper without solder bumps at micron pitch, pushing vertical wire density higher and energy per bit lower for 3D-stacked memory or logic.
 
 ## From DRAM to a multiplier
 
