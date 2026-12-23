@@ -86,7 +86,7 @@ describe("presetYaml", () => {
     expect(readPath(chip, "workload.phase")).toBe("prefill");
     expect(readPath(presetYaml({ id: "fabric_hbm", name: "HBM" }, w), "workload.parallelism.tp")).toBe(4);
     const gpu = presetYaml({ id: "amd_mi300x", name: "MI300X", supported_formats: ["bf16", "fp32"] }, w);
-    expect(readPath(gpu, "workload.precision.weights")).toBe("bf16");
+    expect(readPath(gpu, "workload.precision")).toBeUndefined();      // unstated: the checkpoint's own
   });
 });
 

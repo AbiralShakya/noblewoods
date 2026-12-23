@@ -899,6 +899,7 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
                     "refusal_reason": res.get("refusal_reason"),
                     "infeasible_reason": res.get("infeasible_reason"),
                     "infeasible_category": res.get("infeasible_category"),
+                    "formats": res["precision"]["text"] if res.get("feasible") else None,
                     "memory_note": raw.get("memory_note"),
                     "sampler_note": raw.get("sampler_note"),
                     "caution": list(known_error(cid) or ()) or None,

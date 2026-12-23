@@ -2545,7 +2545,7 @@ def precision_card(config: Mapping[str, Any], summary: Mapping[str, Any]) -> Dic
     # A checkpoint released in several formats: "mxfp4+fp8_e4m3+bf16".
     labels = {**FORMAT_LABELS, **{fmt: " + ".join(FORMAT_LABELS.get(part, part.upper()) for part in fmt.split("+")) for fmt in values.values() if "+" in fmt}}
     if is_chip(config):
-        return {"values": values, "fixed": True, "options": {}, "presets": [], "labels": labels}
+        return {"values": values, "text": formats_label(values), "fixed": True, "options": {}, "presets": [], "labels": labels}
     compute = [f for f in FORMAT_LABELS if f in (matrix_formats(config) or ("bf16", "int8"))]
     # The characterized fabrics have no converter from block floating point.
     storage = [f for f in FORMAT_LABELS if f in compute or f == "int4" or not _is_fabric(config)]
@@ -2555,8 +2555,17 @@ def precision_card(config: Mapping[str, Any], summary: Mapping[str, Any]) -> Dic
     if "bf16" in compute:
         presets.append({"label": "INT4 weights · BF16", "values": {**dict.fromkeys(PRECISION_ROLES, "bf16"),
                                                                    "weights": "int4"}})
-    return {"values": values, "fixed": False, "presets": presets, "labels": labels,
+    return {"values": values, "text": formats_label(values), "fixed": False, "presets": presets, "labels": labels,
             "options": {"weights": [*([values["weights"]] if "+" in values["weights"] else []), *storage], "activations": compute, "kv_cache": storage, "compute": compute}}
+
+
+def formats_label(values: Mapping[str, str]) -> str:
+    """The step's number formats in a few words: "BF16", or "INT8, BF16 cache"."""
+    def name(fmt):
+        return "+".join(re.sub(r" \(E4M3\)|FP4 \((\w+)\)", r"\1", FORMAT_LABELS.get(part, part.upper())) for part in fmt.split("+"))
+
+    products, weights, cache = values["compute"], values["weights"], values["kv_cache"]
+    return ", ".join([name(products), *([f"{name(weights)} weights"] if weights != products else []), *([f"{name(cache)} cache"] if cache != products else [])])
 
 
 def headline(summary: Mapping[str, Any], thermal_mode: str) -> Dict[str, Any]:

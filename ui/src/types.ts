@@ -135,6 +135,8 @@ export type PrecisionRole = "weights" | "activations" | "kv_cache" | "compute";
 export type PrecisionValues = Record<PrecisionRole, string>;
 
 export interface PrecisionCard {
+  /** In a few words: "BF16", or "INT8, BF16 cache". */
+  text?: string;
   /** Formats in effect. */
   values: PrecisionValues;
   /** The design states its own formats and refuses others. */
@@ -377,6 +379,8 @@ export interface FrontierPoint extends Refusal {
   /** The same with a server's idle chips included, when only some of its chips run the model. */
   installed_power_w?: number | null;
   installed_energy_j_per_token?: number | null;
+  /** The number formats the step ran in: "BF16", or "INT8, BF16 cache". */
+  formats?: string | null;
   /** The chips that run the model: energy_j_per_token × throughput_tps. */
   system_power_w?: number | null;
   installed_chips?: number | null;

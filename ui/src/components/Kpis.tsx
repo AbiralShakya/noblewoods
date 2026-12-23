@@ -10,8 +10,9 @@ import { Delta, LinearProgress, STALE, cn } from "./ui/primitives";
 interface Props {
   result: EvaluateResponse | null;
   base?: Headline | null;
-  /** Name of the design the changes are measured from. */
+  /** Name of the design the changes are measured from, and the number formats it ran in. */
   baseName?: string | null;
+  baseFormats?: string | null;
   /** Which value of the setting being swept these numbers are for: "at batch 1". */
   at?: string | null;
   evaluating?: boolean;
@@ -70,7 +71,7 @@ function Cell({
 }
 
 /** 6-cell hairline KPI strip for the Inspect view. Fewer columns in a narrow pane; numbers wrap and are never cut off. */
-export function MetricsStrip({ result, base, baseName, at, evaluating, failed, hotspotAvailable, onVerify, verifying, verifyNote }: Props) {
+export function MetricsStrip({ result, base, baseName, baseFormats, at, evaluating, failed, hotspotAvailable, onVerify, verifying, verifyNote }: Props) {
   const h = result?.headline;
   const raw = asRec(result?.raw_summary);
   const thermal = asRec(raw.thermal);
@@ -98,8 +99,8 @@ export function MetricsStrip({ result, base, baseName, at, evaluating, failed, h
 
   const top = [...(result?.binding_chain ?? [])].sort((a, b) => b.share_pct - a.share_pct)[0];
   const area = h?.die_area_mm2;
-  // A chip spec fixes its number format, so no setting says which one these results are for.
-  const formats = result?.precision?.fixed ? result.precision.labels[result.precision.values.weights] ?? result.precision.values.weights.toUpperCase() : null;
+  const formats = result?.precision?.text ?? null;
+  const against = base && baseFormats && formats && baseFormats !== formats ? `vs ${baseName ?? "baseline"}: ${formats} against ${baseFormats}` : null;
 
   const showHotspot = Boolean(hotspotAvailable || h?.peak_temp_c != null);
   const powerSub = (
@@ -135,7 +136,7 @@ export function MetricsStrip({ result, base, baseName, at, evaluating, failed, h
           unit="tok/s"
           stale={stale}
           delta={<Delta cur={h?.tokens_per_s} base={base?.tokens_per_s} better="high" />}
-          sub={status ?? at ?? (base ? `vs ${baseName ?? "baseline"}` : undefined)}
+          sub={status ?? (against ? <span className="text-warn">{against}</span> : at ?? (base ? `vs ${baseName ?? "baseline"}` : undefined))}
         />
         <Cell
           label="Energy"

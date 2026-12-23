@@ -1133,6 +1133,7 @@ export function App() {
                           result={d.result}
                           base={baseline?.result.headline ?? null}
                           baseName={baseline?.name}
+                          baseFormats={baseline?.result.precision?.text}
                           at={numbersFor(d, yaml)}
                           evaluating={d.evaluating}
                           failed={d.error !== null}

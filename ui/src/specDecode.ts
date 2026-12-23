@@ -38,7 +38,7 @@ stages:
       model: JackFram/llama-68m
       revision: 9de84537b6aa98de634ad0fbb1608e9d6a019355
       context: 512
-      precision: {weights: int4}
+      precision: {weights: int4, activations: int8, kv_cache: bf16, compute: int8}
     placement:
       - {class: weight, level: sram}
       - {class: embedding_table, level: sram}
@@ -47,6 +47,7 @@ stages:
     pool: coupled
     workload:
       model: NousResearch/Llama-2-7b-hf
+      precision: {weights: int8, activations: int8, kv_cache: bf16, compute: int8}
       revision: 8efe6c9b93655b934e27bd9981e3ec13e55aee9d
       context: 512
     placement:
