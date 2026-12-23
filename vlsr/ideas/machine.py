@@ -100,12 +100,14 @@ def link(name: str, bandwidth: Union[str, float], *, pj_per_bit: float, source: 
 
 # ---- deriving a part -----------------------------------------------------------------
 
-def _scaling(node: int):
+def _scaling(node: int, unit: str = ""):
+    """The routed 7 nm blocks where they exist, and 5 and 3 nm from them. ``unit``: mxu or vpu for that block's own ratios."""
     from vlsr import node_scaling
     try:
-        return node_scaling.scaling(node)
+        plain = node_scaling.scaling(node)
     except ValueError as error:
         raise MachineError(str(error)) from None
+    return plain if node == 45 else node_scaling.chained(node).unit(unit)
 
 
 def _number(value, what, *, least=0.0) -> float:
@@ -140,7 +142,7 @@ def _clock_pj(profile, unit: int) -> float:
 def _derive_array(p, node, clock):
     from vlsr import node_scaling
     from vlsr.logic import logic_profile
-    s = _scaling(node)
+    s = _scaling(node, "mxu")
     fmt = p["format"]
     if fmt not in ("int8", "bf16"):
         raise MachineError(f"{p['name']}: the pack has int8 and bf16 meshes, not {fmt!r}")
@@ -165,7 +167,7 @@ def _derive_array(p, node, clock):
 def _derive_simd(p, node, clock):
     from vlsr import node_scaling
     from vlsr.logic import logic_profile
-    s = _scaling(node)
+    s = _scaling(node, "vpu")
     profile = logic_profile("banked_45nm", array_count=1, matrix_rows=16)
     got = node_scaling.scale_logic(copy.deepcopy(profile["compute"][1]), s)
     bank = got["vector_rates"]["fma"]
@@ -222,7 +224,7 @@ def _derive_sram(p, node, clock):
         raise MachineError(f"{name}: {wanted:g} bytes a clock at {clock:g} GHz need {active} macros at once ({WORD_BYTES} B every {1 / macro_ghz:g} ns each), "
                            f"and {size:,.0f} B have {macros:.0f}. Make it larger, slower or split it into more memories" +
                            ("" if given else f". Our macro takes {1 / macro_ghz:g} ns at every node: its timing is not scaled; give macro= a faster one with its source"))
-    with node_scaling.use(node):
+    with node_scaling.use(node, chain=True):
         how = dict(capacity_bytes=int(size), port_bits_per_cycle=active * td.SRAM_WORD_BITS, process=process_node("freepdk45", name))
         denser = given["area_um2"] * size * 8e-6 / td.sram(False, **how)["fields"]["area_mm2"] if "area_um2" in given else 1.0
         got = td.sram(True, macro_area_scale=denser, **how)

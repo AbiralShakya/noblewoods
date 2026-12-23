@@ -107,6 +107,9 @@ OPTIONS: Dict[str, tuple] = {
     "power_gate_breakeven": (("by_node",),
                              "At 7 nm, the break-even time of the array power gate solved for ASAP7 at 27 C (5.9 us), not the 45 nm one.",
                              "data/techpacks/asap7.yaml, lever.power_gate_header.sram.TT_0.7V_27C"),
+    "node_chain": (("from_7nm",),
+                   "5 and 3 nm reached from the routed 7 nm blocks and not by the rule from 45 nm all the way, which makes a 5 nm SRAM 1.6 times as large as a 7 nm one, with a "
+                   "fortieth of its leakage.", "vlsr/node_scaling.py, docs/studies/circuits.md"),
     "node_sram_energy": (("published",),
                          "SRAM energy at 7 nm from Google's table (8 KB: 10 pJ at 45 nm, 7.5 at 7 nm), not from sqrt(area) V^2, which is "
                          "about six times lower.", "vlsr/node_scaling.py"),

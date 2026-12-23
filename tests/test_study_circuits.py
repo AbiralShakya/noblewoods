@@ -96,11 +96,25 @@ def test_wires_of_a_memory_are_scaled_to_the_node_once():
     from vlsr.backends import openram
     for node in (7, 5, 3):
         bit = parts_table(small(node))[1]
-        with node_scaling.use(node) as scaling:
+        with node_scaling.use(node, chain=True) as scaling:
             macro = openram.macro("freepdk45", 512, 64, 1, "1rw")["read_pj_per_bit"]
             factor = scaling.wire(1.0)
         same_wire = openram.htree_distribution(bit["area_mm2"], 64, 2 ** 20, silicon_tech="45nm", clock_ghz=0.5, activity=0.5, vdd=1.0)["distribution_pj_per_bit"]
         assert bit["energy_pj"] - macro == pytest.approx(same_wire * factor, rel=1e-6)
+
+
+def test_nodes_below_seven_start_from_the_routed_blocks():
+    """Every factor at 5 nm is the 7 nm measurement times the rule's own ratio of 5 to 7."""
+    seven, five, rule = node_scaling.anchored(), node_scaling.chained(5), lambda n: node_scaling.scaling(n).factors
+    for k, like in (("sram_area", "sram_area"), ("sram_leakage", "leakage"), ("logic_idle", "logic_energy"), ("wire_full_swing", "wire_energy")):
+        assert five.factors[k] == pytest.approx(seven.factors[k] * rule(5)[like] / rule(7)[like])
+    assert five.unit("mxu").f("logic_energy") == pytest.approx(seven.unit("mxu").f("logic_energy") * rule(5)["logic_energy"] / rule(7)["logic_energy"])
+    area = {n: parts_table(small(n))[1]["area_mm2"] for n in (45, 7, 5, 3)}
+    assert area[45] > area[7] > area[5] > area[3]
+    with node_scaling.use(5) as plain:                                    # a chip file that does not ask gets what it always got
+        assert plain is node_scaling.scaling(5)
+    with scope({"node_chain": "from_7nm"}), node_scaling.use(5) as asked:
+        assert asked is five
 
 
 def test_units_pay_for_their_clocks():
