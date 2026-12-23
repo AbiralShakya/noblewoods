@@ -1,28 +1,29 @@
-# Writing in this book
+# Authoring Notes for Very Large Scale Rooflines
 
-Open this folder in any editor, change a chapter, and save. The page at http://127.0.0.1:8790 rebuilds and refreshes by itself.
+This site keeps the five-part *How to Scale Your Model* Distill template (`_layouts/distill.liquid`, sticky `<d-contents>`, `<d-footnote>` with Tufte sidenotes, `<d-cite>`, and light/dark themes) while adhering to a plain, first-principles prose style modeled on `hrithik.me/writings/quantum-algorithms/`.
 
-| File | Page |
-|---|---|
-| `index.md` | Introduction, the small chip |
-| `chip.md` | Part 1 |
-| `model.md` | Part 2 |
-| `system.md` | Part 3 |
-| `vlsr.md` | Walkthrough |
+## Structure
 
-The text is Markdown. Leave the block between the two `---` lines at the top alone, except for `title`, `description` and `toc`. A new `##` heading needs a line in `toc` with exactly the same words.
+- `index.md` — Part 0 (`Very Large Scale Rooflines`, permalink `/`)
+- `chip.md` — Part 1 (`The Chip`, permalink `/chip/`)
+- `model.md` — Part 2 (`The Model`, permalink `/model/`)
+- `system.md` — Part 3 (`The System`, permalink `/system/`)
+- `vlsr.md` — Part 4 (`Using VLSR`, permalink `/vlsr/`)
+- `assets/js/figures.js` and `assets/css/figures.css` — 21 interactive SVG and chart figures rendered inside `<figure class="fig" data-fig="...">`
+- `_plugins/exercise.rb` — `{% exercise %}` / `{% solution %}` / `{% endexercise %}` inline problem blocks
+- `assets/bibliography/main.bib` — 16 BibTeX entries referenced via `<d-cite>`
 
-| To write | Type |
-|---|---|
-| Inline math | `$I = F/V$` |
-| Math on its own line | `$$ I = \frac{F}{V} $$` with an empty line before and after |
-| A side note | `<d-footnote>Text.</d-footnote>` |
-| A citation | `<d-cite key="ramulator2"></d-cite>`, with the entry in `assets/bibliography/main.bib` |
-| A box that opens | `{% details Going deeper: the question %}` then the text, then `{% enddetails %}`, each on its own line |
-| A figure | `{% include viz/toy.html %}` |
+## Writing conventions
 
-Figures are drawn in `assets/js/viz.js`, one function each. Their "What this shows" and "Try it" text is in `_includes/viz/`.
+1. **Plain titles and headings.** Name the topic directly with no colons, subtitles-as-punchlines, or dramatic phrasing.
+2. **Calm prose without AI tics.** Avoid rhetorical colons, em-dash interruptions, bold takeaway sentences, and throat-clearing phrases. Use short, direct paragraphs that state a physical setup, show the algebra, and plug in verified numbers.
+3. **Inline exercises at key steps.** Place `{% exercise %}` blocks immediately before non-obvious generalizations.
+4. **Honest provenance.** Distinguish modeled numbers (`nw45_vlsr_realistic`, `nw45_vlsr2`) from silicon measurements (A100, B300, MLPerf), and keep every number aligned with `vlsr roofline` and `vlsr compare` on `nw_wt_main`.
 
-To mark something for later, write `<!-- TODO: ... -->`. It does not appear on the page.
+## Local preview
 
-If a page stops updating, the last edit has a mistake in it. The usual cause is a `{% details %}` without its `{% enddetails %}`.
+```bash
+bundle exec jekyll serve --livereload --port 8790
+```
+
+Restart the server whenever `_plugins/exercise.rb` or `_config.yml` changes.

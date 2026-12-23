@@ -13,8 +13,8 @@
       {{ page._styles }}
     </style>
   {% endif %}
-  <link rel="stylesheet" href="{{ '/assets/css/viz.css' | relative_url | bust_file_cache }}">
-  <script defer src="{{ '/assets/js/viz.js' | relative_url | bust_file_cache }}"></script>
+  <link rel="stylesheet" href="{{ '/assets/css/figures.css' | relative_url | bust_file_cache }}">
+  <script defer src="{{ '/assets/js/figures.js' | relative_url | bust_file_cache }}"></script>
 </head>
 
 <d-front-matter>
@@ -57,7 +57,7 @@
 
 <body
   class="{% if site.navbar_fixed %}fixed-top-nav{% endif %} {% unless site.footer_fixed %}sticky-bottom-footer{% endunless %}">
-  <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><marker id="vzarrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1L9 5L1 9" fill="none" stroke="context-stroke" stroke-width="1.6"/></marker></defs></svg>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><marker id="vzarrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1L9 5L1 9" fill="none" stroke="context-stroke" stroke-width="1.6"/></marker><marker id="arr" viewBox="0 0 10 10" refX="8.2" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M1.2 1.4L8.6 5L1.2 8.6" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs></svg>
   <!-- Header -->
   {% include header.liquid %}
 
@@ -70,7 +70,7 @@
       <p><span class="subtitle">{{ page.subtitle }}</span> <span class="subtitle-links">({{ page.previous_section_name
           }} | <a href="{{ page.next_section_url }}">{{ page.next_section_name }}</a>)</span></p>
       {% else %}
-      <p>Part {{ page.section_number }} of <a href="{{ site.baseurl }}">{{ site.title }}</a> (<a
+      <p>Part {{ page.section_number }} of <a href="{{ '/' | relative_url }}">{{ site.title }}</a> (<a
           href="{{ page.previous_section_url }}">{{ page.previous_section_name }}</a> | <a
           href="{{ page.next_section_url }}">{{ page.next_section_name }}</a>)</p>
       {% endif %}

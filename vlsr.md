@@ -1,64 +1,50 @@
 ---
 layout: distill
-title: "Answering a Design Question with VLSR"
-description: "VLSR carries out the calculations of the first three parts for any model and any chip that can be described. In this part we use it to decide how a chip should be improved, from installation to a recommendation."
-date: 2026-12-22
+title: "Using VLSR"
+description: "An end-to-end study diagnosing nw45_vlsr_realistic with vlsr roofline and vlsr compare, reclaiming unused shared SRAM, and designing nw45_vlsr2."
+date: 2026-12-23
 future: true
 htmlwidgets: true
 hidden: false
+permalink: /vlsr/
 
 section_number: 4
 
 previous_section_url: ../system
-previous_section_name: "Part 3: The System"
+previous_section_name: "The System"
 
 next_section_url: ".."
-next_section_name: "Part 0: Introduction"
+next_section_name: "Introduction"
 
 bibliography: main.bib
 
 authors:
   - name: Abiral Shakya
+    url: "https://github.com/AbiralShakya"
     affiliations:
       name: Princeton University
   - name: Akachukwu Egbosimba
+    affiliations:
+      name: Princeton University
 
 toc:
-  - name: The simulator
-  - name: Installation
-  - name: Describing a chip
-  - name: Reading a report
-  - name: Changing the chip
-  - name: Changing the model
-  - name: Scaling to a rack
-  - name: Predicting a training step
-  - name: Your own model and chip
-  - name: A few problems to work
+  - name: Baseline diagnosis
+  - name: Testing edits before redesign
+  - name: The redesigned chip
+  - name: Racks, training, and custom specs
 ---
 
-This part is a walkthrough of **VLSR**<d-footnote>Very-Large-Scale Roofline. The project was called Noble Woods until December 2026.</d-footnote>, an open simulator that computes the time and energy of a model on a chip. We will use it to answer the following **design problem**: the chip `nw45_vlsr_realistic` serves Qwen4-35B-A3B to $16$ users at $303$ tokens per second. Which single change improves it the most?
+We close by applying the derivations from Parts 1 through 3 to one design question. Our reference 45 nm accelerator `nw45_vlsr_realistic` serves Qwen4-35B-A3B to $16$ users ($4{,}096$ context) at $313.5\text{ tok/s}$ and $180.2\text{ mJ/token}$ inside an $840\text{ mm}^2$ reticle. Keeping the 45 nm process node and two HBM4 stacks fixed, which architectural changes produce the largest defensible gain, and how certain can we be that the gain is real?
 
-Every command below was run as written. The output has been shortened to fit, and the numbers are as printed. Some of them will change as the simulator is corrected. The steps will stay the same.
+## Baseline diagnosis
 
-## The simulator
-
-VLSR takes two inputs, a model configuration in the format of Hugging Face and a short file that describes a chip.
-
-{% include viz/flow.html %}
-
-The configuration is expanded into a list of operations with their shapes. The chip is built from circuits that we have laid out and simulated, from published figures, or from values given by the user. A mapper called AccelForge<d-cite key="accelforge"></d-cite> then decides how each matrix product is divided over the arrays. Finally, every operation is assigned the time of its slowest boundary and the energy of all of them, exactly as in [Part 3](../system).
-
-One step remains. A warmer chip leaks more current, and more leakage makes the chip warmer. VLSR can repeat the calculation until the temperature stops changing. In this walkthrough we fix the temperature at 25 °C, which reduces the time of a run from more than ten minutes to less than one.
-
-## Installation
+Install VLSR from a clone of [noblewoods](https://github.com/AbiralShakya/noblewoods) and verify which optional backends are present.
 
 ```bash
 git clone https://github.com/AbiralShakya/noblewoods && cd noblewoods
-pip install -e ".[ui]"
+pip install -e ".[ui,mapping]"
 vlsr doctor
 ```
-
-The last command checks the installation.
 
 ```text
 Python            ok        3.14.5 (CPython)
@@ -70,11 +56,7 @@ Web interface     ok        vlsr ui available
 Core evaluator ready.
 ```
 
-HotSpot is the temperature solver, which we do not need here.
-
-## Describing a chip
-
-The lines of the chip file that matter for our problem are shown below.
+Fixing the junction temperature at $25^\circ\text{C}$ (`thermal: {mode: fixed, junction_c: 25}`) skips HotSpot's thermal-leakage loop and evaluates a full model in a few seconds. The chip specification in `examples/chips/nw45_vlsr_realistic.yaml` declares the physical parameters derived in [Part 1](../chip).
 
 ```yaml
 chip: nw45_vlsr_realistic
@@ -85,21 +67,26 @@ compute:
     shape: derived
     weight_load: {rows_per_cycle: 8, mode: broadcast}
   vector: {lanes: 128, banks_per_array: 8}
+  special_units: {sfu: measured}
 memory:
   hbm: {generation: hbm4, stacks: 2, timing: ramulator}
 floorplan: {controller_length_mm: 7.25, bus_clock_ratio: 2}
 power: {clock_gating: arrays+vector, power_gating: race_to_idle}
-accuracy: {corner: slow, sram_clock: array, weight_load: skewed, expert_weights: streamed, ...}
+accuracy:
+  corner: slow
+  sram_clock: array
+  weight_load: skewed
+  expert_weights: streamed
+  array_drain: by_format
+  array_glitches: spice
+  bus_repeaters: coupled
+  bus_cross_section: m8_m10
+  package_wires: solved
+  fused_stages: in_series
 thermal: {mode: fixed, junction_c: 25}
 ```
 
-Many of these values have appeared already. The length of $7.25$ mm is the wire from Part 1, and $8$ rows per cycle is the loading rate from the same part. In the full file, a value marked `derived` is computed by the tool. The arrays are derived to be $64 \times 64$.
-
-The line `accuracy` holds the corrections from Part 3. Each of them can be removed, which returns the chip to the assumption that we made at first.
-
-## Reading a report
-
-The command `vlsr roofline` evaluates one step.
+Run `vlsr roofline` on the baseline chip and model.
 
 ```bash
 vlsr roofline examples/chips/qwen4_35b_a3b_config.json \
@@ -109,63 +96,51 @@ vlsr roofline examples/chips/qwen4_35b_a3b_config.json \
 ```text
 1 chip: 313.5 tok/s, 0.1802 J/token, 56.5 W
 floor-limited by: local (25.341 ms)
-time-bound by: compute:mxu (21.765 ms of the step's operations are bound there, 14 % ahead of the next)
+time-bound by: compute:mxu (21.765 ms, 14% ahead of next)
 step 51.031 ms, 2882.99 mJ
 
-boundary                    GB/step   TB/s  pJ/bit  floor ms  busy ms  actual mJ  evidence
-local                         8.614   0.34   0.220    25.341   25.341      15.91  characterized
-sram                          0.500   0.68   0.406     0.736    0.736       1.63  characterized
-logic_controller_to_bank     18.251   1.13   0.481    16.190   20.482      79.87  derived
-memory_controller:hbm        18.251      -       -         -        -       5.48  derived
-hbm_attachment               18.251   4.10   0.250     4.188    4.456      33.30  derived
-hbm                          18.251   4.10   2.618     4.456    6.741     408.22  assumption
+boundary                GB/step TB/s pJ/b floor  busy   mJ   evidence
+local                     8.614 0.34 0.22 25.34 25.34  15.9  characterized
+sram                      0.500 0.68 0.41  0.74  0.74   1.6  characterized
+logic_controller_to_bank 18.251 1.13 0.48 16.19 20.48  79.9  derived
+memory_controller:hbm    18.251    -    -     -     -   5.5  derived
+hbm_attachment           18.251 4.10 0.25  4.19  4.46  33.3  derived
+hbm                      18.251 4.10 2.62  4.46  6.74 408.2  assumption
 
-compute unit                  GFLOP TFLOP/s pJ/FLOP  floor ms  busy ms  actual mJ
-mxu                         112.044  10.88   0.871    10.828   30.117     202.62  characterized
-vpu                           2.017   0.34  17.589    11.076   11.076      35.48  derived
+compute unit              GFLOP TOP/s pJ  floor  busy   mJ   evidence
+mxu                     112.044 10.9 0.87 10.83 30.12 202.6  characterized
+vpu                       2.017 0.34 17.6 11.08 11.08  35.5  derived
 
-background: 41.2 W x 51.031 ms = 2100.49 mJ
+background: 41.2 W x 51.031 ms = 2100.49 mJ  (times in ms)
 ```
 
-Let us relate this to the earlier parts.
+Three findings stand out immediately from this report.
 
-* The column `floor ms` is $T_b = V_b / BW_b$. Its largest entry gives the simple roofline, which the report calls `floor-limited by`. Here it is the SRAM beside the arrays, called `local`.
-* The line `time-bound by` takes the maximum for each operation separately and groups the results. By this measure the step waits longest on the matrix arrays, called `mxu`, and almost as long on the SRAM. The two answers differ, as they often do on a balanced chip. The second one tells us what to change.
-* The column `busy ms` includes the losses of each boundary. The arrays have a floor of $10.8$ ms but are busy for $30.1$ ms. Part 1 explains why: a block of weights that serves only one token still occupies the array for $8$ cycles.
-* The last line is the energy that does not belong to any single operation. Of the $2{,}100$ mJ, $1{,}620$ mJ is standby and leakage and $480$ mJ is the clocks of the arrays and vector units.
-* The column `evidence` states where each value came from. It describes the source and not the size of the error, for which we refer to the table in [Part 3](../system).
+First, HBM is not on the critical path. Its busy time is $6.74\text{ ms}$ inside a $51.03\text{ ms}$ step, so adding HBM stacks would not increase throughput (and would not fit along the $29\text{ mm}$ edge).
 
-{% details Would more HBM bandwidth help this chip? %}
+Second, the aggregate floor and the per-operation bottleneck point to different units. The largest whole-step floor is `local` SRAM ($25.34\text{ ms}$), whereas the largest per-operation time share belongs to `compute:mxu` ($21.77\text{ ms}$, with `local` $14\%$ behind at $18.79\text{ ms}$). Meanwhile, `mxu` busy time ($30.12\text{ ms}$) is nearly $3\times$ its FLOP floor ($10.83\text{ ms}$) because of single-token expert tile refills.
 
-No. No operation of this step waits on HBM. Even if the memory were infinitely fast, every operation would still last as long as its slowest boundary, which is always another one. Two more stacks would also not fit, since their controllers need $42$ mm² of a die that is already full.
+Third, background power dominates energy. Static power ($31.68\text{ W}$) and clocks ($9.40\text{ W}$) spend $2{,}100.5\text{ mJ}$ of the $2{,}883.0\text{ mJ}$ step ($73\%$), so any speedup reduces energy directly by shortening the window over which that $41.2\text{ W}$ is drawn.
 
-{% enddetails %}
+## Testing edits before redesign
 
-## Changing the chip
+Before designing a new chip, test three targeted changes suggested by Parts 1 through 3.
 
-The report names the arrays and the SRAM beside them. Part 1 derived what connects the two: arrays of $128$ rows read their partial sums half as often. Before running anything, we predict the result. The time that waits on the SRAM should halve:
+First, reshape the arrays from eight $64 \times 64$ ($r = 8$) to four $128 \times 64$ ($r = 16$). Halving the $18.79\text{ ms}$ local-SRAM share gives an Amdahl upper bound of $51.03 - 9.40 = 41.6\text{ ms}$ ($385\text{ tok/s}$), tempered by the second ceiling (`mxu`). Running `nw45_vlsr_realistic_128.yaml` gives $44.32\text{ ms}$ ($361.0\text{ tok/s}$, $+15.1\%$) and $167.1\text{ mJ/token}$ ($-7.3\%$) with the same $32{,}768$ multipliers. Running `vlsr compare` over $4{,}000$ correlated error draws tests whether that gain survives modeling uncertainty.
 
-$$51.03 - \frac{18.79}{2} = 41.6\ \text{ms}.$$
-
-As Part 3 explains, this is an upper bound on the gain, because some of those operations will then wait on the arrays. Now we copy the chip file, set `count: 4` and `shape: [128, 64]`, let the loader write `rows_per_cycle: 16`, and run the same command.
-
-```text
-1 chip: 361.0 tok/s, 0.1671 J/token, 60.3 W
-time-bound by: compute:mxu (27.795 ms of the step's operations are bound there, 62 % ahead of the next)
-step 44.322 ms, 2673.58 mJ
+```bash
+vlsr compare qwen4_35b_a3b nw45_vlsr_realistic nw45_vlsr_realistic_128 \
+     --batch 1,16,64 --jobs 3
 ```
 
-The step takes $44.3$ ms, between the prediction and the original. (Both numbers come from the same rules, so their agreement tests our understanding and not the simulator. Part 3 has the tests against hardware.) The chip is $15\%$ faster and uses $7\%$ less energy per token, with the same number of multipliers. Most of the energy is saved simply because the step is shorter.
+| Users | `64×64` | `128×64` | Gap | 90% interval | Order holds | Verdict |
+| ---: | ---: | ---: | ---: | :---: | ---: | :--- |
+| 1 (tok/s) | 118.9 | 124.4 | $+4.6\%$ | $-6\%$ to $+16\%$ | 78% | tied |
+| **16 (tok/s)** | **313.5** | **361.0** | **$+15.1\%$** | **$+3\%$ to $+25\%$** | **98%** | **clear** |
+| **64 (tok/s)** | **382.6** | **462.2** | **$+20.8\%$** | **$+7\%$ to $+31\%$** | **100%** | **clear** |
+| 16 (mJ/tok) | 180.2 | 167.1 | $-7.3\%$ | $-16\%$ to $+5\%$ | 84% | likely |
 
-The figure compares this with two other changes.
-
-{% include viz/whatif.html %}
-
-The vector units perform only $2\%$ of the arithmetic, yet reducing them to one bank makes the chip much slower. Loading half as many rows per cycle costs $27\%$ of the speed, almost twice what the taller arrays gain.
-
-## Changing the model
-
-A bottleneck can also be removed by asking the chip to do less. The command below keeps the chip fixed and changes the number format of the model.
+Second, check number formats with `vlsr.number_formats`.
 
 ```bash
 python -m vlsr.number_formats examples/chips/qwen4_35b_a3b_config.json \
@@ -173,81 +148,50 @@ python -m vlsr.number_formats examples/chips/qwen4_35b_a3b_config.json \
 ```
 
 ```text
-INT8 weights and activations, as designed      313.5 tok/s, 180.2 mJ/token
-INT8 sums at exact width: 21 bits, 27 in SRAM  322.1 tok/s, 173.8 mJ/token (+2.7 %, -3.6 %)
-INT4 weights, widened by wiring                313.5 tok/s, 166.8 mJ/token (-0.0 %, -7.4 %)
+INT8 weights and activations (baseline)  313.5 tok/s, 180.2 mJ/tok
+INT8 exact sums (21b mesh, 27b SRAM)     322.1 tok/s, 173.8 mJ/tok (+2.7%, -3.6%)
+INT4 weights, widened by wiring          313.5 tok/s, 166.8 mJ/tok (+0.0%, -7.4%)
 ```
 
-The second row is the narrower partial sum from the exercise in Part 1. The third row stores each weight in $4$ bits. It halves the traffic from HBM and does not change the speed at all, because nothing was waiting for that traffic. It does save $7\%$ of the energy.
+Exact 21-bit and 27-bit accumulators gain $+2.7\%$ speed and $-3.6\%$ energy with bit-identical outputs. Storing INT4 weights widened by wiring adds $0.0\%$ speed (confirming HBM does not bind) and saves $7.4\%$ energy ($166.8\text{ mJ/token}$), assuming model quality holds under 4-bit weights.
 
-This result is worth remembering. On the first version of this chip, with its optimistic assumptions, the same change made the model $20\%$ faster, and we recommended it. The advice was wrong because the bottleneck was in the wrong place.
+Third, check the `sram` row of the baseline report. The $16\text{ MiB}$ shared SRAM moved only $0.500\text{ GB}$ in $0.736\text{ ms}$, while occupying $172\text{ mm}^2$ (a fifth of the die). Qwen4's recurrent state is $1\text{ GiB}$ at $16$ users and its weights stream once per step, so neither fits in $16\text{ MiB}$, whereas live inter-layer activations fit inside $2\text{ MiB}$. Shrinking shared SRAM from $16\text{ MiB}$ to $2\text{ MiB}$ costs $0.0\%$ throughput at $16$ users, lowers leakage by $2.8\%$, and frees $172\text{ mm}^2$ of silicon.
 
-There is also a condition. Changing the number format may change the quality of the model, and we have not measured this for $4$-bit weights.
+## The redesigned chip
 
-This gives the answer to our design problem. Make the arrays $128$ rows tall, and keep four copies of each partial sum in attention, as Part 1 explains. If the quality allows it, $4$-bit weights then save another $7\%$ of the energy. Before anyone builds it, an array of this height and its loader must be laid out, which we have not done.
+Spending that reclaimed die area yields our redesigned chip, `examples/chips/nw45_vlsr2.yaml`. It places five $128 \times 64$ arrays ($40{,}960$ INT8 multipliers at $r = 16$ rows/cycle), $60$ vector banks (preserving vector throughput for Gated DeltaNet), $2\text{ MiB}$ of shared SRAM, a $512\text{ KiB}$ HBM refresh buffer (`hbm_refresh_gap: counted_512k`), and up to $8$ interleaved partial-sum accumulators per output block (`sum_readback: counted`, `sums_per_block: best`), fitting in $823\text{ mm}^2$ of the $840\text{ mm}^2$ reticle.
 
-Can we do better still on the same die? The file `nw45_vlsr2.yaml` is our best attempt. It has five of the tall arrays, almost as many vector units as before, and $2$ MiB of shared SRAM in place of $16$, because the other $14$ hardly helped. It also counts two costs that this chapter leaves out, the wait for partial sums and the refresh of the HBM. For $16$ users it gives $435$ tokens per second in place of $312$, and for $64$ users $557$ in place of $381$. For a single user it gains only a little, $126$ in place of $117$.
+<figure class="fig" data-fig="design-levers">
+  <div class="fig-stage"></div>
+  <figcaption>Comparing architectural changes on Qwen4-35B-A3B ($S = 4{,}096$) inside the same $840\text{ mm}^2$ die, including two negative ablations (halving weight-load rate or cutting vector banks to $1$ per array) and the redesigned <code>nw45_vlsr2</code>.</figcaption>
+</figure>
 
-## Scaling to a rack
+On Qwen4-35B-A3B ($4{,}096$ context, $25^\circ\text{C}$), `nw45_vlsr2` delivers **$435.3\text{ tok/s}$ and $153.0\text{ mJ/token}$ at $16$ users** ($+39\%$ throughput and $-15\%$ energy over `nw45_vlsr_realistic`), **$556.9\text{ tok/s}$ at $64$ users** ($+46\%$), and **$125.9\text{ tok/s}$ at $1$ user** ($+6\%$). Turning on every full-cost circuit penalty from [Part 1](../chip) (`library_deeper`, `dot_tiles`, `wide` SRAM, `soi32` PHY, and measured HBM standby) gives **$396.6\text{ tok/s}$ and $183.5\text{ mJ/token}$ at $16$ users**, still $29\%$ faster and $8\%$ lower energy than `nw45_vlsr_realistic` evaluated at the same corner ($308.3\text{ tok/s}$, $199.2\text{ mJ/token}$).
 
-The module `arch_scale` divides a model over several chips. With `--strategy ep` it uses expert parallelism.
+{% exercise %}
+On `nw45_vlsr_realistic`, adding a fifth $128 \times 64$ array and cutting shared SRAM to $2\text{ MiB}$ boosts Qwen4-35B-A3B throughput by $+39\%$ at $16$ users, yet only $+6\%$ at $1$ user. Using the per-operation breakdown from [Part 3](../system), explain why a $25\%$ increase in multipliers barely helps a single user.
+{% solution %}
+At $1$ user, the step is held back primarily by single-token weight-load refill stalls ($R / r = 8$ cycles per weight block) and small sequential hyper-connection and vector operations. Adding a fifth array increases parallel columns, which divides work cleanly only when an operation has enough independent output blocks or tokens to keep all five arrays occupied. At $B = 16$ users, both dense projections and batched experts saturate all five arrays while the taller $128$-row columns cut SRAM traffic in half. At $B = 1$, per-tile refill latency and sequential vector work leave the extra multipliers mostly idle.
+{% endexercise %}
+
+## Racks, training, and custom specs
+
+The same model and chip files extend directly to multi-chip racks and eager GPU training steps.
 
 ```bash
-python -m vlsr.arch_scale examples/chips/qwen4_35b_a3b_config.json \
-       examples/chips/nw45_vlsr_realistic.yaml --strategy ep --gpus 1,8,64 --latency gb200
+# 64-chip expert-parallel rack with 1/8 port sizing
+vlsr roofline examples/chips/qwen4_35b_a3b_config.json \
+     examples/chips/nw45_vlsr2.yaml \
+     --batch 1024 --context 4096 --chips 64 --ep 64
+
+# Eager training step with 5-iteration Muon on an A100
+vlsr roofline qwen3_0.6b a100 --mode train --optimizer muon \
+     --batch 1 --context 4096
+
+# Launch the interactive browser workbench
+vlsr ui
 ```
 
-```text
-N=  1  step   51.03 ms
-N=  8  step   38.52 ms  chip 38.31, network 0.21  efficiency 132%  0.711 J/token  lanes busy 0.05%
-N= 64  step   38.73 ms  chip 38.27, network 0.46  efficiency 132%  0.647 J/token  lanes busy 0.06%
-```
+To evaluate a custom model or chip, pass any Hugging Face `config.json` alongside a YAML chip file declaring `process`, `compute`, `memory`, `floorplan`, `power`, `accuracy`, and `thermal` (copying `examples/chips/nw45_vlsr2.yaml` as a starting template). Whenever you compare two candidate designs, run `vlsr compare` rather than relying on a single point estimate so shared modeling errors cancel and independent circuit errors show whether the gap is real.
 
-The last value of each row is the use $u$ of the links from Part 3. Adding `--port-fraction 0.125` raises it to $0.47\%$ and lowers the energy to $0.188$ J per token. The option `--latency a100` repeats the calculation with the slower network that we fitted ourselves.
-
-## Predicting a training step
-
-The script below lists every kernel that PyTorch launches in a training step, and predicts its time on an A100.
-
-```bash
-python repro/eager_step.py data/models/llama3_2_1b --context 4096 --optimizer muon
-```
-
-```text
-train_fwd  eager        77.31 ms      46.08 ms products and attention      797 kernels
-train_bwd  eager       157.98 ms     100.25 ms products and attention     1497 kernels
-optimizer  eager       238.88 ms     197.63 ms products and attention     2610 kernels
-whole step compiled 382.2 ms, eager 474.2 ms
-```
-
-These are the predictions of the blind test in Part 3, for which we measured $81.2$, $159.7$ and $275.6$ ms.
-
-## Your own model and chip
-
-To evaluate another model, download its `config.json` and pass its path to `vlsr roofline`. The weights are not needed. If the model contains a layer that VLSR does not support, the tool stops and names it.
-
-To describe another chip, copy the most similar file in `examples/chips` and change one line at a time. The files `a100_class.yaml` and `b300_class.yaml` describe GPUs. The files that begin with `nw45`, `nw7`, `nw5` and `nw3` describe our own designs.<d-footnote>The designs at 5 and 3 nm use scaling rules that have not been compared with data from a foundry.</d-footnote>
-
-The same reports are available in a browser with `vlsr ui`, to a coding agent with `vlsr mcp`, and to other programs with the option `--json`.
-
-## A few problems to work
-
-{% details **Question 1 [one user]:** For one user, 6.29 ms of the 8.41 ms step wait on the matrix arrays, which spend it loading weights. Should we expect arrays of 128 rows to help? %}
-
-Only a little. The taller arrays also need $8$ cycles to be refilled, so a block that serves one token still wastes seven of them. The simulation gives $124$ tokens per second in place of $119$.
-
-{% enddetails %}
-
-{% details **Question 2 [a second reason]:** After the arrays are changed to 128 rows, would halving the partial sums once more, with 256 rows, give another 15%? %}
-
-No. Operations that wait on the SRAM now take only $6.9$ of the $45.8$ ms, so at most $3.4$ ms could be saved. In the simulation the chip becomes slower, at $235$ tokens per second, since a single array of $256 \times 128$ needs $16$ cycles to be refilled and leaves many cells empty at the edges of each matrix.
-
-{% enddetails %}
-
-{% details **Question 3 [comparing designs]:** We compare two array shapes on chips with the same HBM. How much does an error in the energy of HBM affect the comparison? %}
-
-Very little. Both chips read the same bytes from the same stacks, so the error is added to both and cancels in the difference. It would not cancel if one of the chips had more stacks, or if we quoted the energy of a single chip.
-
-{% enddetails %}
-
-### That's all! To return to the introduction, click [here](..).
+[Return to Part 0 (Introduction) &rarr;](..)

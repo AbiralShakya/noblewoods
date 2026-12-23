@@ -1,9 +1,9 @@
 ---
 layout: distill
 title: "Very Large Scale Rooflines"
-subtitle: "The Time and Energy of a Token, from a Wire to a Rack"
-description: "How long does a chip take to produce one token, how much energy does it use, and which part of the system is responsible? This book aims to explain how to answer these questions by hand, starting from a metal wire and from the shapes of the matrices in a model, and to say how wrong the answers are."
-date: 2026-12-22
+subtitle: "Time and Energy of a Token"
+description: "How to calculate the time and energy required to generate a token, from a single metal wire to a multi-chip rack, and how to judge which predictions hold up against real hardware."
+date: 2026-12-23
 future: true
 htmlwidgets: true
 hidden: false
@@ -12,156 +12,128 @@ permalink: /
 section_number: 0
 
 previous_section_url: ""
-previous_section_name: "Part 0: Introduction"
+previous_section_name: "Introduction"
 
 next_section_url: chip
-next_section_name: "Part 1: The Chip"
+next_section_name: "The Chip"
 
 bibliography: main.bib
 
 authors:
   - name: Abiral Shakya
+    url: "https://github.com/AbiralShakya"
     affiliations:
       name: Princeton University
   - name: Akachukwu Egbosimba
+    affiliations:
+      name: Princeton University
 
 toc:
-  - name: A small chip
-  - subsections:
-    - name: "One user"
-    - name: "More users"
-    - name: "Drawing the roofline"
-  - name: From the small chip to a real one
-  - name: Is this a simulator?
-  - name: How much of this can be trusted?
-  - name: Outline
-  - name: Notation
-  - name: Related work
+  - name: A toy chip
+  - name: The roofline
+  - name: Multiple boundaries and energy
+  - name: Relation to other simulators
+  - name: Evidence and limits
+  - name: Outline and notation
 ---
 
-A language model is limited by the hardware that runs it. When a chip produces tokens too slowly, it is tempting to look for a single cause: the memory, the multipliers or the network. In this book we will see that there are usually several, that they change when the chip or the model does, and that most of them can be predicted with a small amount of arithmetic.
+Generating a single token from a language model moves billions of bytes across DRAM pins, package traces, on-die metal buses, SRAM banks, matrix multipliers, vector lanes, and rack switches. Which of these boundaries limits throughput depends on the batch size, the context length, and the model architecture. This book explains how to derive the time and energy of a token from first principles, and how to measure how accurate those derivations are.
 
-Familiarity with matrix multiplication and the transformer is assumed. Concepts from hardware are introduced when they are needed. For running models at scale on hardware that already exists, we recommend [How to Scale Your Model](https://jax-ml.github.io/scaling-book/)<d-cite key="scalingbook"></d-cite>, whose format this book follows.
+Basic familiarity with matrix multiplication, transformers, and elementary RC circuits is assumed. For operational parallelism patterns on shipping GPUs and TPUs, see [How to Scale Your Model](https://jax-ml.github.io/scaling-book/)<d-cite key="scalingbook"></d-cite>. Every system-level calculation below is carried out by **VLSR** (*Very-Large-Scale Roofline*), an open analytical evaluator whose circuits, RTL harnesses, and pre-registered measurements live at [github.com/AbiralShakya/noblewoods](https://github.com/AbiralShakya/noblewoods).
 
-## A small chip
+## A toy chip
 
-We begin with a chip that is small enough to work out by hand. It will return in every part of the book. It has two parts. A **memory** delivers $4$ bytes per cycle, and $8$ **multipliers** each perform one multiply-and-add per cycle. The model is a single $4 \times 4$ matrix. Its $16$ weights are stored in the memory, one byte each.
+Before analyzing a 45 nm die or a 35-billion-parameter model, consider a small processor that we can trace completely by hand. It has a <span class="c-hbm">memory link</span> that delivers $4$ bytes per cycle and $8$ <span class="c-mxu">multipliers</span> that each complete one multiply-and-add (MAC) per cycle. Our model is a single $4 \times 4$ matrix of $16$ one-byte weights stored in memory.
 
-### One user
+Suppose one user sends a vector of $4$ activations to be multiplied by this matrix. Every weight must cross from memory, and every weight participates in one multiply-and-add. Memory requires $16 / 4 = 4$ cycles to deliver the $16$ bytes, while the multipliers require $16 / 8 = 2$ cycles to complete the $16$ operations. Both units can overlap in time,<d-footnote>The first weight must arrive before any multiplier can use it, adding one startup cycle. That constant overhead becomes negligible for large matrices, so we omit it here and add fill-and-drain latency in Part 1.</d-footnote> yet the step cannot finish until the slower unit finishes, so it takes $\max(4, 2) = 4$ cycles. During each cycle, only $4$ weights arrive and half of the multipliers sit idle. Doubling the number of multipliers would not shorten the step.
 
-One user sends a vector of $4$ numbers, and we want its product with the matrix. How many cycles does this take?
+Now suppose a second user arrives at the same time. Both users multiply against the same weight matrix, so each byte read from memory is used twice. Memory still takes $4$ cycles, while the multipliers now perform $32$ MACs and also take $4$ cycles. Two users finish in the same time as one. With four users, memory still takes $4$ cycles, while the multipliers need $64 / 8 = 8$ cycles and leave the memory bus idle half the time.
 
-Every weight must cross from the memory, and every weight is used in one multiply-and-add. The memory needs $16 / 4 = 4$ cycles. The multipliers need only $16 / 8 = 2$. Both can work at the same time, but the product is not finished until the slower one is, so it takes $4$ cycles.
+<figure class="fig" data-fig="toy">
+  <div class="fig-stage"></div>
+  <figcaption>A $4 \times 4$ matrix crossing a $4\text{ B/cycle}$ memory link into $8$ multipliers. Step through the cycles or vary $B$ to watch occupancy move from memory to compute.</figcaption>
+</figure>
 
-Notice what the multipliers do during these $4$ cycles. Only $4$ weights arrive in each, so only $4$ of the $8$ multipliers have anything to do. Buying more multipliers would not help at all.
+The fraction of cycles the memory link is busy is called **memory bandwidth utilization (MBU)**, and the fraction of peak arithmetic rate achieved by the multipliers is called **model FLOPs utilization (MFU)**. At $B = 1$ user, $\text{MBU} = 100\%$ and $\text{MFU} = 50\%$. At $B = 4$, they flip to $50\%$ and $100\%$. Both units reach full occupancy only at $B = 2$. An MFU of $50\%$ at $B = 1$ is not a software inefficiency, but the physical limit of this chip for a single user.
 
-### More users
+## The roofline
 
-Now, suppose that a second user sends a vector at the same time. The matrix is the same, so each weight can be read once and used twice. The memory still needs $4$ cycles. The multipliers have twice the work and also need $4$. Two users are served in the time of one.
+Adding users raised utilization because it increased the number of arithmetic operations performed per byte read from memory. We call this ratio the **arithmetic intensity** $I$, measured in operations per byte.
 
-What about four users? The memory still needs $4$ cycles, but the multipliers need $8$. The product now takes $8$ cycles and the memory waits for half of them.
+Suppose a machine has memory bandwidth $\beta$ bytes per second and peak compute rate $\pi$ operations per second. Over one second, memory can supply enough bytes for at most $\beta I$ operations, while the multipliers can execute at most $\pi$. The attainable compute rate is therefore
 
-{% include viz/toy.html %}
+$$\text{rate}(I) = \min(\beta\,I,\;\pi).$$
 
-The two percentages have names. The share of the time that the multipliers are in use is called **MFU**, and the share of the memory's bandwidth that is in use is called **MBU**. With one user they are $50\%$ and $100\%$. With four users they are $100\%$ and $50\%$. Only at two users are both units full.
+Plotting $\text{rate}(I)$ against $I$ produces a ramp of slope $\beta$ that levels off at $\pi$, known as the **roofline**<d-cite key="williams2009roofline"></d-cite>. The two segments intersect at the **ridge point**, or hardware balance,
 
-Neither number says that something is wrong. An MFU of $50\%$ here is the most that this chip can reach for one user, whatever program it runs.<d-footnote>Strictly speaking, a weight must arrive before it can be used, which adds a cycle at the start. The cycle does not grow with the size of the matrix, so we leave it out here.</d-footnote>
+$$I^\star = \frac{\pi}{\beta}.$$
 
-### Drawing the roofline
+When $I < I^\star$, the workload is memory-bound and faster memory increases throughput. When $I > I^\star$, the workload is compute-bound and extra multipliers increase throughput.
 
-The number of users did not matter by itself. It mattered because it is the number of times that each byte is used once it has arrived. We call this the **intensity** $I$, in multiply-adds per byte.
+<figure class="fig" data-fig="roofline">
+  <div class="fig-stage"></div>
+  <figcaption>The roofline of the toy chip. Changing $\beta$ tilts the slope, changing $\pi$ moves the ceiling, and their ratio fixes the ridge point $I^\star$.</figcaption>
+</figure>
 
-In one cycle the memory brings $4$ bytes, which are enough for $4I$ multiply-adds. The multipliers can perform $8$. The rate is whichever is smaller,
+A roofline separates the problem into three numbers. The hardware fixes $\beta$ and $\pi$, while the model fixes $I$. Before moving to real silicon, check how this picture behaves when a step contains more than one operation.
 
-$$\text{rate} = \min(4I,\ 8).$$
+{% exercise %}
+Give the toy chip ($\beta = 4\text{ B/cycle}$, $\pi = 8\text{ MAC/cycle}$) two dependent operations executed one after the other. The first is our $4 \times 4$ matrix with $1$ user ($16$ bytes, $16$ MACs, taking $4$ memory cycles and $2$ compute cycles). The second is a $2 \times 2$ matrix with $8$ users ($4$ bytes, $32$ MACs, taking $1$ memory cycle and $4$ compute cycles).
 
-If we draw this rate for every $I$, we obtain a sloped line that turns flat. This is the **roofline**.
+Across the step, total memory work is $4 + 1 = 5$ cycles and total compute work is $2 + 4 = 6$ cycles. Does the step take $6$ cycles or $8$ cycles?
+{% solution %}
+It takes $8$ cycles. Operation 2 depends on the output of Operation 1 and cannot start until Operation 1 finishes. Operation 1 takes $\max(4, 2) = 4$ cycles, leaving $2$ cycles of multiplier capacity unused. Those unused cycles cannot be saved for later, so Operation 2 still requires $\max(1, 4) = 4$ cycles. Pooling all work first gives $\max(5, 6) = 6$ cycles because it swaps the order of the sum and the maximum, an error we analyze in [Part 3](system).
+{% endexercise %}
 
-{% include viz/roofbuild.html %}
+## Multiple boundaries and energy
 
-The corner is where the two limits are equal, $4I = 8$, so $I = 2$. It is fixed by the chip. To the left of it a faster memory helps and more multipliers do not. To the right it is the other way around.
+A real accelerator differs from the toy chip in three ways. First, a weight does not move directly from DRAM to a multiplier. It crosses HBM pins, an interposer trace, a memory controller, an on-die metal bus, and an SRAM port. Each choke point is a **boundary** $b$ with bandwidth $BW_b$ (bytes per second) and dynamic energy $e_b$ (joules per bit). Second, a decoding step consists of over a thousand dependent operations, and different operations can stall on different boundaries. Third, energy never overlaps in time. Every bit moved and every watt of static power adds to the bill.
 
-Therefore a roofline contains three numbers. Two belong to the chip: how fast bytes arrive and how fast they can be used. One belongs to the model: how often each byte is used. The rest of this book is about where the three come from on a real chip and a real model.
+Suppose operation $i$ moves $V_{i,b}$ bytes across boundary $b$ and executes $O_{i,u}$ operations on compute unit $u$, which runs at peak rate $R_u$ and switching energy $e_u$. The step duration is the sum of the per-operation bottlenecks,
 
-## From the small chip to a real one
+$$t_{\text{step}} = \sum_i \max\!\left(\max_b \frac{V_{i,b}}{BW_b},\; \max_u \frac{O_{i,u}}{R_u}\right).$$
 
-A real chip differs from the small one in three ways.
+The step energy is the sum of data movement, arithmetic switching, and always-on background power $P_{\text{bg}}$ (DRAM standby, clock trees, and transistor leakage) integrated over the step duration<d-cite key="choi2013roofline"></d-cite>,
 
-First, there is more than one place where bytes can be held up. A weight passes through a memory, a controller, a long wire and a second memory before it reaches a multiplier. We call each of these a **boundary**. Second, a model is not one matrix but more than a thousand operations, and each of them can wait on a different boundary. Third, a chip is limited by energy as well as by time.
+$$E_{\text{step}} = \underbrace{\sum_i \sum_b 8\,V_{i,b}\,e_b}_{\text{moving bits}} + \underbrace{\sum_i \sum_u O_{i,u}\,e_u}_{\text{computing}} + \underbrace{P_{\text{bg}}\,t_{\text{step}}}_{\text{background power}}.$$
 
-Suppose operation $i$ moves $V_{i,b}$ bytes across boundary $b$, which passes at most $BW_b$ bytes per second. Everything in this book follows from two equations. The first is the time of a step:
+The math fits in two equations. The engineering work lies in obtaining accurate values for $BW_b$, $e_b$, $R_u$, $e_u$, $P_{\text{bg}}$, and $V_{i,b}$, and knowing how uncertain each value is.
 
-$$t = \sum_i \max_b \frac{V_{i,b}}{BW_b}.$$
+## Relation to other simulators
 
-Each operation lasts as long as its slowest boundary, and the operations follow one another. The second is its energy:
+Specialized simulators already exist for every layer of an accelerator, but each holds the surrounding layers fixed. Ramulator 2.0<d-cite key="ramulator2"></d-cite> models every DRAM bank command cycle by cycle, yet it does not know how many wires fit across the die edge behind the controller or whether the systolic array is busy draining a previous tile.
 
-$$E = \sum_i \sum_b 8\,V_{i,b}\,e_b + P_{\text{on}}\,t.$$
+| Tool | Question it answers | Role inside VLSR |
+| :--- | :--- | :--- |
+| Ramulator 2.0<d-cite key="ramulator2"></d-cite> | When is each DRAM command served? | Pre-simulated lookup tables and live runs for HBM2, HBM3, DDR5, and HBM4 |
+| SCALE-Sim | How many cycles does a systolic array spend on one GEMM? | Cross-check for non-overlapped tile counts (exact match in 36 of 36 cases) |
+| ASTRA-sim | How long does a multi-chip collective take? | Reference curves for ring and torus collectives and rack cross-checks |
+| HotSpot 7.0 | What steady-state temperature does each die block reach? | Coupled thermal-leakage fixed-point solver on 2.5D and 3D stacks |
+| AccelForge<d-cite key="accelforge"></d-cite> | Which loop nest and tile sizes map a GEMM onto SRAM and arrays? | Embedded contraction mapper selecting per-operation tile schedules |
+| ngspice, OpenROAD, OpenRAM, FasterCap | What are the delay, area, and energy of a wire, cell, or macro? | Ground-truth characterization in FreePDK45/NanGate45 and ASAP7 |
 
-Moving a bit across boundary $b$ costs $e_b$ joules, whether or not anything was waiting for it, and the chip draws the power $P_{\text{on}}$ for as long as it is switched on.
+VLSR connects these tools so that wire length follows from the floorplan of the arrays, bus track count follows from the die edge length, SRAM access rate follows from the array clock, and all of them are evaluated on the exact tensor shapes from a Hugging Face `config.json`. Because VLSR prices operations rather than replaying individual memory packets, queuing contention between simultaneous requests is omitted unless modeled explicitly. For related analytical frameworks, see LLMCompass<d-cite key="llmcompass"></d-cite>, TokenJoule<d-cite key="tokenjoule"></d-cite>, Omelet<d-cite key="omelet"></d-cite>, and ATLAS<d-cite key="atlas"></d-cite>.
 
-The equations are simple. The work is in the numbers that go into them. The values of $BW_b$ and $e_b$ come from the chip, and the values of $V_{i,b}$ come from the model.
+## Evidence and limits
 
-## Is this a simulator?
+Every number VLSR prints carries one of four provenance tags. Numbers tagged `characterized` come from our own ngspice, OpenROAD, OpenRAM, FasterCap, or HotSpot runs in open 45 nm (FreePDK45/NanGate45) and 7 nm (ASAP7) design kits. They are strong evidence for an isolated block, though they cannot guarantee that blocks were composed correctly. Numbers tagged `published` or `measured-validated` come from datasheets, silicon papers, or pre-registered measurements on real A100 and B300 GPUs ($19$ of $24$ blind training predictions passed within $1.15\times$, and held-out A100 vLLM decode steps matched within $2.5\%$ median and $7.2\%$ worst). Numbers tagged `derived` are closed-form combinations of the first two categories. Numbers tagged `assumption` are explicit engineering estimates where public silicon data does not exist, most notably HBM4 device currents and rack switch power scaled from earlier generations.
 
-There are excellent simulators for each part of a chip. What does this book, and the program VLSR that carries out its calculations, do differently?
+Checking the model against outside simulators, RTL, and real GPUs caught large errors that internal unit tests did not. Our initial 45 nm reference chip had a weight loader that corrupted in-flight columns, a bus wider than the die edge, and typical-corner clock timing. Fixing those mistakes cut its predicted throughput in half.
 
-Consider **Ramulator**<d-cite key="ramulator2"></d-cite>, which simulates memory. It takes a list of requests and plays out every command that the memory receives, cycle by cycle, with all of the rules about which command may follow which. The result is the time at which each request is served. It is more accurate for memory than anything in this book. But it does not know where the requests came from, how far the bytes must travel afterwards, or whether the multipliers were ready for them.
+Throughout this book we use the corrected reference chip `nw45_vlsr_realistic`, an $840\text{ mm}^2$ 45 nm accelerator with eight $64 \times 64$ INT8 ($64 \times 32$ BF16) systolic arrays, $64$ vector banks, $2\text{ MiB}$ of local SRAM, $16\text{ MiB}$ of shared SRAM, and two HBM4 stacks on a 2.5D interposer. Neither `nw45_vlsr_realistic` nor its redesign `nw45_vlsr2` has been fabricated, so every figure about them is modeled. [Part 3](system) collects every test of the same evaluator against real silicon, including the tests that failed.
 
-The same is true of the others. Each answers one question well, and takes the answers to the rest as given.
+## Outline and notation
 
-| Tool | The question it answers | How we use it |
-|:---|:---|:---|
-| Ramulator | When is each memory request served? | Stored results for HBM2, HBM3 and DDR5. We did not use it for HBM4, and our own rule turned out to be too optimistic. This is being changed |
-| SCALE-Sim | How many cycles does an array need for a matrix product? | To check our formula. The two agree in 36 of 36 cases |
-| ASTRA-sim | How long does an exchange between chips take? | Stored results for some exchanges, and as a check for racks |
-| HotSpot | How hot does each part of the chip become? | We run it |
-| AccelForge | In what order should a matrix product be computed? | We run it |
-| ngspice, OpenROAD | How does a circuit behave, and how large is it when laid out? | We run them for our own circuits |
-
-VLSR asks a question that lies between them. Given a model and a chip, which part holds back each operation, and what does one token cost? To answer it, all of the parts must be described together. The length of a wire follows from the size of the arrays, the time of a memory read must be compared with the time of that wire, and both are compared with the arithmetic of a layer whose shape comes from a configuration file.
-
-There is a price for this. We do not follow single requests, so we do not see them wait for one another. Our times are the sum of the slowest boundaries and not a replay of what the chip would do. When a question is about one part alone, the tool for that part should be used.
-
-## How much of this can be trusted?
-
-Less than the number of digits suggests. It helps to separate three kinds of evidence.
-
-* **Measured.** We ran training steps on an A100 after writing down the predictions. Of $24$ predictions, $19$ were within a factor of $1.15$. We have also compared parts of the method with published measurements of other GPUs and of racks.
-* **Solved.** The wires, the arithmetic units and the clock tree come from circuit simulation and from layouts in open design kits. This is good evidence for each circuit, and none for the way in which we have combined them.
-* **Assumed.** No chip of ours has been built. The energy of HBM4 and the power of the switches in a rack are scaled from older parts, because nobody has published them.
-
-We have found several large errors by comparing with other tools and with measurements. The largest was in our own reference chip. Its weight loader could not work as drawn, its bus did not fit along the edge of the die, and it assumed typical transistors everywhere. Corrected, it is about half as fast, and this book uses the corrected chip. [Part 3](system) lists the comparisons, including those that failed. Our own tests did not find these errors. A program can agree with itself in thousands of tests and still be wrong.
-
-## Outline
-
-* [**Part 1: Where the Two Ceilings Come From**](chip). What limits the speed of a wire, why delivering a number costs more than using it, and what low-voltage signals are good for.
-
-* [**Part 2: What a Model Asks of a Chip**](model). How often attention, recurrent layers and experts use each byte, and a rule for the chips on which latent attention is worth having.
-
-* [**Part 3: When the Chip Meets the Model**](system). Why a step takes three times longer than its roofline, where the bottleneck goes when it is removed, what changes in a rack, and how wrong the predictions have been.
-
-* [**Walkthrough: Answering a Design Question with VLSR**](vlsr). One question about one chip, from installation to a recommendation.
-
-Each part begins with a question. We suggest that you commit to an answer before reading on. The main text should be readable for an advanced undergraduate. The notes marked *Going deeper* hold the derivations and assumptions that a specialist would ask about, and each part ends with questions that we cannot answer.
-
-## Notation
+In [Part 1](chip) we derive $\beta$ and $\pi$ from wire RC physics, metal pitch, and systolic-array microarchitecture, along with the hazards uncovered by SPICE and RTL simulation. In [Part 2](model) we compute operational intensity for GQA, MLA, sparse attention, Gated DeltaNet, Mixture of Experts, quantization recipes, and the Muon optimizer. In [Part 3](system) we combine chip and model to examine per-operation rooflines, additive energy, eager GPU kernels, multi-chip racks, and blind validation. In [Part 4](vlsr) we run `vlsr roofline` and `vlsr compare` end to end to turn `nw45_vlsr_realistic` into `nw45_vlsr2`.
 
 | Symbol | Meaning |
-|:---|:---|
-| $V_b$ | Bytes that cross boundary $b$ in one step |
-| $BW_b$ | Bandwidth of boundary $b$, in bytes per second |
-| $T_b$ | Time that boundary $b$ needs for the whole step, $V_b / BW_b$ |
-| $e_b$ | Energy to move one bit across boundary $b$ |
-| $P_{\text{on}}$ | Power drawn even when nothing happens |
-| $B$ | Number of users served together |
-| $S$, $T$ | Tokens of context when decoding, and tokens per step when training |
-| $R$, $C$ | Rows and columns of a systolic array (in Part 2, $C$ is also the private bytes of a user, and in Part 3 the time of a step on one chip) |
-| $N$ | Number of chips |
+| :--- | :--- |
+| $V_{i,b}$, $BW_b$ | Bytes moved by operation $i$ across boundary $b$, and boundary peak bandwidth (B/s) |
+| $T_b$ | Aggregate boundary floor time, $\sum_i V_{i,b} / BW_b$ |
+| $e_b$, $P_{\text{bg}}$ | Dynamic energy per bit across boundary $b$, and background power (standby, clocks, leakage) |
+| $\pi$, $\beta$, $I^\star$ | Peak compute rate, peak memory bandwidth, and hardware balance $\pi / \beta$ |
+| $B$, $S$, $T$ | Batch size (concurrent users), decode context length, and training tokens per step |
+| $R$, $C$, $r$ | Systolic array rows, columns, and weight-loader rows per cycle |
+| $N$ | Number of chips in a multi-chip domain or rack |
 
-The chips called `nw45` and `nw7` are our own designs. They have not been manufactured, so all of their results are computed, as are all results for racks. Results for the A100 and B300 are measured where the text says so.
-
-## Related work
-
-The roofline model was introduced by Williams, Waterman and Patterson<d-cite key="williams2009roofline"></d-cite>, and extended to energy by Choi et al.<d-cite key="choi2013roofline"></d-cite> LLMCompass<d-cite key="llmcompass"></d-cite> models hardware for LLM inference, and TokenJoule<d-cite key="tokenjoule"></d-cite> predicts the energy of GPUs to within $3$ to $7\%$ without being fitted to the workload. The mapper that we use is AccelForge<d-cite key="accelforge"></d-cite>. Omelet<d-cite key="omelet"></d-cite> simulates the traffic between chiplets with links extracted from field solvers, and ATLAS<d-cite key="atlas"></d-cite> simulates accelerators with stacked DRAM and has been checked against a real chip, which we have not been able to do. This book adds a calculation that connects laid-out circuits to a rack of chips, and states the source of each value and the predictions that failed.
-
-### To begin with Part 1, click [here](chip).
+[Next, Part 1 (The Chip) &rarr;](chip)
