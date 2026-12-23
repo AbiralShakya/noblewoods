@@ -10,8 +10,10 @@ Units are SI. Nothing is rounded.
 from __future__ import annotations
 
 import csv
+import io
 import json
 import re
+import zipfile
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Tuple
 
@@ -69,18 +71,36 @@ def tables(model: str, chip: Any, *, batch: int = 1, context: int = 4096, phase:
     return rows(*capture(cli_input.check_model(bundled.model(str(model))), bundled.chip(chip) if isinstance(chip, str) else chip, batch=batch, context=context, phase=phase))
 
 
+def files(report: Mapping[str, Any], result: Mapping[str, Any]) -> Dict[str, str]:
+    """Name to text: a CSV for every table, ``tables.json`` with all of them, and ``report.json``, the roofline report."""
+    tables_, out = rows(report, result), {}
+    for name, table in tables_.items():
+        text = io.StringIO(newline="")
+        writer = csv.DictWriter(text, fieldnames=list(table[0]) if table else [])
+        writer.writeheader()
+        writer.writerows(table)
+        out[f"{name}.csv"] = text.getvalue()
+    out["tables.json"] = json.dumps(tables_, indent=1, default=float) + "\n"
+    out["report.json"] = json.dumps(report, indent=1, default=float) + "\n"
+    return out
+
+
 def write(folder: Any, report: Mapping[str, Any], result: Mapping[str, Any]) -> List[Path]:
-    """The tables as CSV files and the whole report as JSON."""
+    """``files`` in a folder. Returns the paths."""
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     written = []
-    for name, table in rows(report, result).items():
-        path = folder / f"{name}.csv"
-        with path.open("w", newline="", encoding="utf-8") as handle:
-            out = csv.DictWriter(handle, fieldnames=list(table[0]) if table else [])
-            out.writeheader()
-            out.writerows(table)
-        written.append(path)
-    written.append(folder / "report.json")
-    written[-1].write_text(json.dumps(report, indent=1, default=float) + "\n", encoding="utf-8")
+    for name, text in files(report, result).items():
+        written.append(folder / name)
+        with written[-1].open("w", newline="", encoding="utf-8") as handle:
+            handle.write(text)
     return written
+
+
+def archive(report: Mapping[str, Any], result: Mapping[str, Any], extra: Mapping[str, str] = {}) -> bytes:
+    """``files``, and ``extra`` ones, as a zip: what the workbench's Data button gives."""
+    held = io.BytesIO()
+    with zipfile.ZipFile(held, "w", zipfile.ZIP_DEFLATED) as out:
+        for name, text in {**files(report, result), **extra}.items():
+            out.writestr(name, text)
+    return held.getvalue()
