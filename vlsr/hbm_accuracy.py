@@ -9,7 +9,8 @@ What each one is, and the rule or number behind it:
   bank group. That is how the engine already prices a stream; a 3 MiB expert is a stream 24 KiB long in each of 128 pseudochannels.
 * ``hbm_timing``: the share of the pins' time that carries data comes from Ramulator 2.1's HBM4 model (the ``rows`` of
   vlsr/backends/ramulator_data/hbm4.json: stock row timings, 128 requests queued, our page mapping), looked up by how many bytes in a row one
-  pseudochannel reads and by the share of reads. It brings the two-group device with it. The closed form stays as the fast path.
+  pseudochannel reads and by the share of reads. It brings the two-group device with it. The closed form stays as the fast path. The stored runs are
+  8 Gb/s pins and twelve 32 Gibit dice; another pin rate, height or die is run in the installed Ramulator and kept (vlsr/hbm4_live.py).
 * ``hbm_bank_groups``: two groups of eight banks in each stack ID; tCCDS 2 clocks, tCCDL max(4 clocks, 2.5 ns); tCCDR, between stack IDs,
   tCCDS + 1 clock or tCCDS + 2: SPIRE-HBM, IEEE CAL 25(2) 2026, doi 10.1109/LCA.2026.3705360, quoting JESD270-4A. A real part meets
   tCCDR = 2 clocks up to 9.4 Gb/s: Samsung, ISSCC 2026 15.6, doi 10.1109/ISSCC49663.2026.11409139. 12 dice high: 3 stack IDs; tRFCab 450 ns
@@ -26,10 +27,11 @@ import math
 from functools import lru_cache
 
 ROW_BUS_CLOCKS = 1.5 + 0.5
-STACK_IDS, GROUPS, BANKS = 3, 2, 8              # 12 dice high, four to a stack ID
+GROUPS, BANKS = 2, 8                            # in each stack ID, four dice
 TCCD_S_CLOCKS, TCCD_L_CLOCKS, TCCD_L_NS = 2, 4, 2.5
 DICE = 12
-TRFC_NS, TREFI_NS = {24: 450.0, 32: 490.0}, 3900.0      # by Gibit a die
+TREFI_NS = 3900.0
+TRFC_NS = {24: {4: 360.0, 8: 410.0, 12: 450.0, 16: 490.0}, 32: {4: 400.0, 8: 450.0, 12: 490.0, 16: 530.0}}      # by Gibit a die, then dice
 GAPS = {"stack_id_gap_2": 2, "stack_id_gap_3": 3, "ramulator": 3, "ramulator_gap_2": 2}
 SMALLEST_RUN = 256                                      # bytes a pseudochannel; below it a lone transfer is latency, not a rate
 
@@ -41,8 +43,8 @@ def column_cadence_ns(short, long, gap, groups, stack_ids):
     return min(stay, alternate) if stack_ids > 1 else stay
 
 
-def apply(memory, choices):
-    """Write the chosen corrections into one HBM tier's compiled record."""
+def apply(memory, choices, dice=None):
+    """Write the chosen corrections into one HBM tier's compiled record. ``dice``: how many the tier states, 12 where it states none."""
     record = memory.get("dram_timing")
     if not choices or not record or not str(record["technology"]).startswith("hbm"):
         return
@@ -54,35 +56,40 @@ def apply(memory, choices):
         if record["technology"] != "hbm4":
             raise ValueError("accuracy.hbm_timing and hbm_bank_groups: the two-group organization is HBM4's")
         capacity = record["instance_capacity_bytes"] or 0
-        die_gibit = capacity * 8 / DICE / (1 << 30)
-        if die_gibit not in TRFC_NS:
-            raise ValueError(f"accuracy: two-group HBM4 is given for {DICE} dice of 24 or 32 Gibit a stack; this one holds {capacity / (1 << 30):g} GiB")
+        dice = dice or DICE
+        die_gibit = capacity * 8 / dice / (1 << 30)
+        if dice not in TRFC_NS.get(die_gibit, ()):
+            raise ValueError(f"accuracy: two-group HBM4 is given for 4, 8, 12 or 16 dice of 24 or 32 Gibit a stack; this one holds {capacity / (1 << 30):g} GiB in {dice}")
+        stack_ids = dice // 4
         clock, t = record["clock_ns"], record["timings_ns"]
         t["tCCD_S"] = TCCD_S_CLOCKS * clock
         t["tCCD_L"] = math.ceil(max(TCCD_L_CLOCKS * clock, TCCD_L_NS) / clock - 1e-9) * clock
         t["tCCD_write_S"], t["tCCD_write_L"] = t["tCCD_S"], t["tCCD_L"]
-        t["tRFC_all"], t["tREFI"] = TRFC_NS[die_gibit], TREFI_NS
+        t["tRFC_all"], t["tREFI"] = TRFC_NS[die_gibit][dice], TREFI_NS
         org = record["organization"]
-        org["bank_groups"], org["banks_per_pseudochannel"] = GROUPS * STACK_IDS, GROUPS * STACK_IDS * BANKS
+        org["bank_groups"], org["banks_per_pseudochannel"] = GROUPS * stack_ids, GROUPS * stack_ids * BANKS
         if "modeled_rows_per_bank_from_capacity" in org:
             org["modeled_rows_per_bank_from_capacity"] = record["instance_capacity_bytes"] / (
                 org["page_bytes"] * org["pseudochannels_per_instance"] * org["banks_per_pseudochannel"])
         if "tREFI_bank_command" in t:
             t["tREFI_bank_command"] = TREFI_NS / org["banks_per_pseudochannel"]
         record["column_cadence_ns"] = {
-            "read": column_cadence_ns(t["tCCD_S"], t["tCCD_L"], GAPS[kind] * clock, GROUPS, STACK_IDS),
-            "write": column_cadence_ns(t["tCCD_S"], t["tCCD_L"], t["tCCD_S"], GROUPS, STACK_IDS)}
+            "read": column_cadence_ns(t["tCCD_S"], t["tCCD_L"], GAPS[kind] * clock, GROUPS, stack_ids),
+            "write": column_cadence_ns(t["tCCD_S"], t["tCCD_L"], t["tCCD_S"], GROUPS, stack_ids)}
         memory["assumptions"]["dram_timing.bank_groups"] = (
-            f"{STACK_IDS} stack IDs of {GROUPS} bank groups of {BANKS} banks, reads from different stack IDs {GAPS[kind]} clocks apart "
+            f"{stack_ids} stack IDs of {GROUPS} bank groups of {BANKS} banks, reads from different stack IDs {GAPS[kind]} clocks apart "
             "(vlsr/hbm_accuracy.py); array timings are still this engine's budgets.")
     if "hbm_timing" in choices:
-        if not math.isclose(record["pin_rate_gbps"], 8.0) or die_gibit != 32:
-            raise ValueError("accuracy.hbm_timing: the stored runs are for 8 Gb/s pins and 32 Gibit dice; physical/ramulator/hbm4_sweep.py makes others")
+        from vlsr import hbm4_live
+        device = (round(record["pin_rate_gbps"] * 1000), dice, int(die_gibit))
+        stored = device == hbm4_live.STORED
+        found = shares(GAPS[kind]) if stored else curves(hbm4_live.rows(*device, GAPS[kind]))
         record["accuracy"]["hbm_pages"] = "shared"          # the runs open whole pages; energy counts the same openings
-        record["simulated"] = {"reads": shares(GAPS[kind])[0], "mix": shares(GAPS[kind])[1], "refresh_blocked_fraction": 490.0 / TREFI_NS}
+        record["simulated"] = {"reads": found[0], "mix": found[1], "refresh_blocked_fraction": TRFC_NS[die_gibit][dice] / TREFI_NS}
         memory["assumptions"]["dram_timing.simulated"] = (
             "Share of the pins' time that carries data: Ramulator 2.1, HBM4_8000Mbps row timings (its own guesses at vendor values), 128 requests queued "
-            "(vlsr/backends/ramulator_data/hbm4.json).")
+            + ("(vlsr/backends/ramulator_data/hbm4.json)." if stored else
+               f"(run on this computer for {device[0] / 1000:g} Gb/s and {dice} dice of {device[2]} Gibit, row timings held in ns; vlsr/hbm4_live.py)."))
 
 
 def row_bus_ns(record):
@@ -114,8 +121,12 @@ def table():
 @lru_cache(maxsize=None)
 def shares(gap, timing="ramulator", mapping="page", queue=128):
     """([bytes in a row, share] of reads, [share of reads, share relative to a read stream]) from the stored runs."""
-    rows = {r["pattern"]: r["share"] for r in table()["rows"]
-            if (r["timing"], r["tccdr"], r["mapping"], r["queue"]) == (timing, gap, mapping, queue)}
+    return curves([r for r in table()["rows"] if (r["timing"], r["tccdr"], r["mapping"], r["queue"]) == (timing, gap, mapping, queue)])
+
+
+def curves(found):
+    """The two lines of ``shares`` through one device's runs."""
+    rows = {r["pattern"]: r["share"] for r in found}
     reads = sorted((int(name[5:]), share) for name, share in rows.items() if name.startswith("runs_"))
     longest = 4 * reads[-1][0]                               # the endless stream, four experts' worth
     mix = sorted((int(name[4:]) / 100, share / rows["read"]) for name, share in rows.items() if name.startswith("mix_"))

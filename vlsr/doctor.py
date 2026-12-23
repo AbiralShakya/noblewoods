@@ -180,9 +180,9 @@ def check_ramulator() -> Check:
                     if path.name.endswith(".json"))
     if not tables:
         return Check("Ramulator tables", FAIL, "no DRAM timing tables packaged", "reinstall the package")
-    binary = shutil.which("ramulator2")
-    detail = f"{len(tables)} DRAM timing tables packaged"
-    detail += f"; ramulator2 on PATH" if binary else "; ramulator2 not on PATH (needed only to regenerate tables)"
+    from vlsr import hbm4_live
+    detail = f"{len(tables)} DRAM timing tables packaged; Ramulator itself "
+    detail += "installed for other HBM4 settings" if hbm4_live.installed() else f"not installed (only for HBM4 settings outside the tables: {hbm4_live.INSTALL})"
     return Check("Ramulator tables", OK, detail)
 
 

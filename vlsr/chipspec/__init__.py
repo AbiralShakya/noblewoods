@@ -79,6 +79,23 @@ def _keys(d: Any, path: str, allowed) -> dict:
     return dict(d)
 
 
+def _hbm_device(hbm: Mapping[str, Any], tier: Optional[Mapping[str, Any]]) -> Dict[str, Any]:
+    """memory.hbm.pin_rate_gbps, stack_dice and die_gibit: another HBM4 stack on the same package."""
+    stated = {k: hbm[k] for k in ("pin_rate_gbps", "stack_dice", "die_gibit") if hbm.get(k) not in DERIVED}
+    if not stated:
+        return {}
+    rates = (tier or {}).get("rates") or {}
+    if not str((tier or {}).get("technology", "")).startswith("hbm4") or "lane_rate_gbps" not in rates or not tier.get("stack_dice"):
+        _err(f"memory.hbm.{next(iter(stated))}", "only a base whose HBM4 tier states its rates and stack_dice takes another stack")
+    rate = stated.get("pin_rate_gbps")
+    if rate is not None and (type(rate) not in (int, float) or not 4 <= rate <= 16):
+        _err("memory.hbm.pin_rate_gbps", f"{rate!r}", "4 to 16 Gb/s (JESD270-4 starts at 8)")
+    for key, allowed in (("stack_dice", (4, 8, 12, 16)), ("die_gibit", (24, 32))):
+        if key in stated and (type(stated[key]) is not int or stated[key] not in allowed):
+            _err(f"memory.hbm.{key}", f"{stated[key]!r}", ", ".join(map(str, allowed)))
+    return {"hbm_device": stated}
+
+
 def _whole(value: Any, path: str, what: str = "a positive whole number", minimum: int = 1) -> int:
     """A whole number of at least ``minimum``: an int, an integral float (8.0) or its decimal text ("8"). A fraction
     is refused rather than truncated, and so is a boolean."""
@@ -466,7 +483,7 @@ def _compile_design(spec, base: Path) -> CompiledChip:
                  "(the design's placement: section)")
         edits["placement"] = [dict(r) for r in rules]
     hbm = _keys(mem.get("hbm"), "memory.hbm", ("generation", "stacks", "bank_mapping", "wide_io", "column_spacing",
-                                               "controller_slice", "timing"))
+                                               "controller_slice", "timing", "pin_rate_gbps", "stack_dice", "die_gibit"))
     tier = next((t for t in hw["tiers"] if t["name"] == "hbm"), None)
     if hbm:
         if tier is None:
@@ -493,6 +510,7 @@ def _compile_design(spec, base: Path) -> CompiledChip:
             if v not in allowed:
                 _err(f"memory.hbm.{key}", f"{v!r}", ", ".join(allowed))
             edits[f"hbm_{key}"] = v
+    edits.update(_hbm_device(hbm, tier))
     if hbm.get("timing") not in (None, "derived", "closed_form"):         # opt-in: HBM4 service from stored Ramulator runs
         from vlsr.accuracy import OPTIONS
         if hbm["timing"] not in OPTIONS["hbm_timing"][0]:

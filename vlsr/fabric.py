@@ -751,7 +751,7 @@ def _column_spacing(tier, m):
         m["dram_timing"] = apply_column_spacing(m["dram_timing"], kind, f"hardware.tiers.{tier['name']}.column_spacing")
         m["assumptions"]["dram_timing.column_spacing"] = m["dram_timing"]["column_spacing"]
     from vlsr import accuracy, hbm_accuracy
-    hbm_accuracy.apply(m, {name: value for name in accuracy.HBM if (value := accuracy.choice(name))})
+    hbm_accuracy.apply(m, {name: value for name in accuracy.HBM if (value := accuracy.choice(name))}, tier.get("stack_dice"))
 
 
 def _bus_cross_section(stacked):

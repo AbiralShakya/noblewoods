@@ -118,6 +118,26 @@ real decode steps, read off the engine as it prices them (`hbm_requests.py`), in
   thing was wrong: a trace that gives bank addresses has no linear address, so the controller merged 19,884 of 20,000 writes. `physical/ramulator/readwrite_trace_addr.patch` (8 lines, on commit 7bead6cb) fixes it and could be offered upstream.
 - The row timings in Ramulator's preset are its authors' guesses at vendor values.
 
+**Other speeds, heights and dies** (`vlsr/hbm4_live.py`). The table is one device. `memory.hbm.pin_rate_gbps`, `stack_dice` and `die_gibit` ask for another, which runs once in an installed Ramulator
+(`sh physical/ramulator/install.sh`), about ten seconds on a laptop, and is then kept in `~/.cache/vlsr`. Without Ramulator the chip is refused with that command; nothing falls back. Share of the pins:
+
+| Stack | Stream, gap 3 / 2 | 256 B, gap 2 | Half reads, half writes, gap 2 |
+|---|---|---|---|
+| 12 dice, 32 Gb, 6.4 Gb/s | 0.83 / 0.85 | not listed | 0.70 |
+| 8 dice, 32 Gb, 8 Gb/s | 0.68 / 0.86 | 0.79 | 0.62 |
+| 12 dice, 32 Gb, 8 Gb/s (the table) | 0.68 / 0.86 | 0.83 | 0.62 |
+| 16 dice, 32 Gb, 8 Gb/s | 0.67 / 0.84 | 0.83 | 0.62 |
+| 12 dice, 24 Gb, 8 Gb/s | not run / 0.86 | 0.84 | 0.63 |
+
+- Run live, the table's own device gives all 34 stored numbers (17 patterns, two gaps) to the last digit (`tests/test_hbm4_live.py`).
+- At a gap of 3, 6.4 Gb/s delivers 98% of what 8 Gb/s does on streams. tCCDL is max(4 clocks, 2.5 ns): four clocks at 6.4 Gb/s, which two bank groups fill, and five at 8, which they don't.
+- Row timings at another speed are the 8 Gb/s ones held in nanoseconds, as Ramulator's own 16 Gb/s preset does. That preset is its authors' guess too.
+- From one starting place in eight, a read stream and a write stream share a bank and lose up to a quarter. Live mixes are the middle of five places. The stored table has one place each; its half-and-half
+  value at gap 2, 0.624, is 2% above the mean of eight.
+- `nw45_vlsr` hardly notices: Qwen3-8B at 16 users with every correction on gives 620 tok/s at 8 Gb/s, 620 at 6.4 and 618 at 4. The on-die bus is the limit. Above 8 Gb/s the chip is refused, since its 4 mm interposer
+  lanes close at 8.
+- How DRAM energy changes with speed and height is this engine's scaling, not a measurement. No HBM4 figure is published.
+
 **Against SPIRE-HBM** (its Table I timings, stock 16-high device, gap 3). We knew its numbers, so this is a check and not a blind prediction:
 
 | | 256 B | 4 KB | 64 KB | Stream |

@@ -3,6 +3,7 @@
     RAMULATOR_PYTHON=<ramulator2>/python python physical/ramulator/hbm4_sweep.py run CASE [CASE ...]    one line of JSON a case
     python physical/ramulator/hbm4_sweep.py cases                                                       every case of the table
     python physical/ramulator/hbm4_sweep.py table RUNS.jsonl                                            write the table
+    python physical/ramulator/hbm4_sweep.py stack RATE DICE GIBIT CASE [CASE ...]                       the same at another pin rate (Mb/s), height and die
 
 Ramulator 2.1, github.com/CMU-SAFARI/ramulator2, commit 7bead6cb7c4b03e095c6d4769ae3181a8e0bf6da, with readwrite_trace_addr.patch from this folder: without it
 the controller merges every write of a trace that gives bank addresses. The HBM4 model itself is not touched: python/ramulator/dram/hbm4.py has two bank groups of eight banks in each stack ID, tCCDS 2 clocks and tCCDL max(4 clocks, 2.5 ns), as JESD270-4A. Three things are set through its
@@ -36,6 +37,22 @@ ENGINE_ROWS = dict(nRCDRD=40, nRCDWR=40, nRAS=80, nRP=40, nRC=120, nRTP=20, nWR=
 SPIRE_ROWS = dict(nRCDRD=32, nRCDWR=32, nRAS=58, nRP=32, nRC=90, nRTP=15, nWR=60, nCL=32, nCWL=28, nFAW=32, nRRDS=4, nRRDL=8, nWTRS=5, nWTRL=20)
 RUNS = (32, 64, 128, 256, 512, 1024, 2048, 8192, 24576)
 MIXES = (25, 50, 75, 90, 97, 99)
+
+
+TRFC_NS = {24: {4: 360, 8: 410, 12: 450, 16: 490}, 32: {4: 400, 8: 450, 12: 490, 16: 530}}      # by Gibit a die and dice: hbm4.py, after JESD270-4A Table 108
+IN_CLOCKS = {"rate", "tCK_ps", "nBL", "nCCDS", "nPPD"}
+
+
+def other_device(tccdr, rate, dice, gibit):
+    """The stock 8 Gb/s row timings, held in nanoseconds, at another pin rate, stack height or die size."""
+    from ramulator.dram import HBM4
+    stock = HBM4.timing_presets["HBM4_8000Mbps"]
+    ck = round(4e6 / rate)                                                                          # ps; four transfers a clock
+    rows = {name: value if name in IN_CLOCKS else math.ceil(value * stock["tCK_ps"] / ck - 1e-9) for name, value in stock.items()}
+    rows.update(rate=rate, tCK_ps=ck, nCCDL=max(4, math.ceil(2500 / ck - 1e-9)), nCCDR=tccdr, nRFC=math.ceil(TRFC_NS[gibit][dice] * 1000 / ck - 1e-9),
+                nREFI=HBM4._resolve_nREFI(ck), nRTW=HBM4._resolve_nRTW(rows, ck), nRREFD=HBM4._resolve_nRREFD(ck))      # else they stay at the preset's clock
+    return HBM4(org_preset="HBM4_32Gb_8Hi", timing_preset="HBM4_8000Mbps", sid=dice // 4, stack_height=dice, die_density=gibit * 1024,
+                channel_density=dice * gibit * 32, **rows)
 
 
 def device(timing, tccdr):
@@ -106,14 +123,15 @@ def requests(pattern, seed, count):
     return interleave([(size, write, stream()) for part in group["allocations"] for size, write in zip(part, (False, True)) if size], count)
 
 
-def run(case, count=60000):
+def run(case, count=60000, stack=None, seed=1000):
+    """One case; ``stack`` is (Mb/s a pin, dice, Gibit a die) where it is not the table's own device."""
     sys.path.insert(0, os.environ["RAMULATOR_PYTHON"])
     import ramulator
     timing, tccdr, mapping, queue, pattern = case.split(":")
-    dram = device(timing, int(tccdr))
+    dram = other_device(int(tccdr), *stack) if stack else device(timing, int(tccdr))
     org, resolved = dram.resolve()
     lines = []
-    for pair in zip(*(requests(pattern, 1000 + pc, count // 2) for pc in range(2))):
+    for pair in zip(*(requests(pattern, seed + pc, count // 2) for pc in range(2))):
         lines += [("W " if write else "R ") + ",".join(map(str, (0, pc, *place(b, org["sid"], mapping)))) for pc, (write, b) in enumerate(pair)]
     with tempfile.NamedTemporaryFile("w", suffix=".trace", delete=False) as f:
         f.write("\n".join(lines) + "\n")
@@ -128,9 +146,15 @@ def run(case, count=60000):
     s = s[0] if isinstance(s, list) else s
     served = s["num_read_reqs_served"] + s["num_write_reqs_served"]
     return {"timing": timing, "tccdr": int(tccdr), "mapping": mapping, "queue": int(queue), "pattern": pattern,
-            "share": round(served * BURST / (s["cycles"] * CK / 2) / 64, 4),           # the controller ticks on both clock edges
+            "share": round(served * BURST / (s["cycles"] * CK / 2) / 64, 4),           # the controller ticks on both clock edges; CK cancels at other rates
             "activates_per_burst": round((s["row_conflicts"] + s["row_misses"]) / served, 4),
             "clocks": {k: resolved[k] for k in ("nCCDS", "nCCDL", "nCCDR", "nRCDRD", "nRP", "nRAS", "nFAW", "nRFC", "nREFI")}}
+
+
+def run_stack(case, stack, starts=5):
+    """A mix's read and write streams share a bank from about one starting place in eight, and lose up to a quarter there: its middle run of five."""
+    runs = [run(case, stack=stack, seed=1000 + 977 * k) for k in range(starts if ":mix_" in case and stack != (8000, 12, 32) else 1)]
+    return sorted(runs, key=lambda r: r["share"])[len(runs) // 2]
 
 
 def cases():
@@ -163,6 +187,9 @@ if __name__ == "__main__":
         print("\n".join(cases()))
     elif sys.argv[1] == "table":
         write_table(sys.argv[2])
+    elif sys.argv[1] == "stack":
+        for case in sys.argv[5:]:
+            print(json.dumps(run_stack(case, tuple(map(int, sys.argv[2:5])))), flush=True)
     else:
         for case in sys.argv[2:]:
             print(json.dumps(run(case)), flush=True)

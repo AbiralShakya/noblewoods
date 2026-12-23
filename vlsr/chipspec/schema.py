@@ -161,6 +161,13 @@ def design_fields(base: Path) -> List[dict]:
           default="derived"),
         F("memory.hbm.stacks", "int", "HBM stacks on the package.", default=d["memory.hbm.stacks"],
           status="assumption", unit="stacks"),
+        F("memory.hbm.pin_rate_gbps", "float", "HBM4 data rate of one pin. With memory.hbm.timing: ramulator, a rate the stored runs do not hold "
+          "is run in the installed Ramulator, once. The package wires must carry it too, or the chip is refused.", default="derived",
+          status="assumption", unit="Gb/s", source="vlsr/hbm4_live.py"),
+        F("memory.hbm.stack_dice", "choice", "DRAM dice in an HBM4 stack: capacity, stack IDs and the length of a refresh follow.",
+          choices=["derived", 4, 8, 12, 16], default="derived", status="assumption", unit="dice", source="JESD270-4A Table 108, as Ramulator 2.1 transcribes it"),
+        F("memory.hbm.die_gibit", "choice", "Capacity of one HBM4 DRAM die.", choices=["derived", 24, 32], default="derived",
+          status="assumption", unit="Gibit", source="JESD270-4A Table 108, as Ramulator 2.1 transcribes it"),
         F("memory.hbm.bank_mapping", "choice", "Stacked HBM only: which stack each bank's data lives in "
           "(vlsr.stacked_delivery): interleaved over every stack, or nearest (bank-local delivery).",
           choices=["interleaved", "nearest"], status="assumption", source="vlsr/stacked_delivery.py",

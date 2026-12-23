@@ -21,7 +21,10 @@ Ramulator 2.1 integrates a power model (Ayna) for HBM2/HBM3/HBM4 only; DDR and L
 ## Install
 
 ```bash
-# Record of the original run, not a command to copy: the installer is not in this repository.
+# For HBM4 settings outside the stored table (memory.hbm.pin_rate_gbps, stack_dice, die_gibit): git, cmake, a C++20 compiler, Python 3.10+
+sh physical/ramulator/install.sh          # -> ~/.local/share/vlsr/ramulator2
+
+# Record of the original run for the other standards, not a command to copy: that installer is not in this repository.
 third_party/ramulator/install.sh          # -> third_party/ramulator/_install (gitignored)
 VLSR_RAMULATOR_HOME=/opt/nw-ram PYTHON=/usr/bin/python3 third_party/ramulator/install.sh
 ```

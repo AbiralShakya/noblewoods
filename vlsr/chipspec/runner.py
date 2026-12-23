@@ -150,6 +150,21 @@ def _asap7_power_gate():
                       "header area are still the 45 nm ones."}
 
 
+def _set_hbm_device(tier, device):
+    """Pin rate, height and die size of an HBM tier that states its rates (chip spec: memory.hbm). The footprint and the pins stay."""
+    from vlsr.spec import parse_bytes
+    rates = tier["rates"]
+    old_dice = tier["stack_dice"]
+    dice = device.get("stack_dice", old_dice)
+    gibit = device.get("die_gibit", round(parse_bytes(rates["capacity"]) * 8 / old_dice / (1 << 30)))
+    rate = device.get("pin_rate_gbps", rates["lane_rate_gbps"])
+    tier["stack_dice"] = dice
+    rates.update(capacity=f"{dice * gibit // 8}GiB", lane_rate_gbps=rate, bandwidth=f"{rates['data_io_bits'] * rate / 8000:.10g}TB/s")
+    rates["assumptions"] = {**(rates.get("assumptions") or {}),
+                            "capacity": f"Chip spec: {dice} dice of {gibit} Gibit in a stack.",
+                            "bandwidth": f"Chip spec: {rates['data_io_bits']} DQ signals at {rate:g} Gb/s."}
+
+
 def _mutate(d, chip, model):
     from vlsr.chipspec import _set_path
     e = chip.design_edits
@@ -162,6 +177,8 @@ def _mutate(d, chip, model):
         d["asserted"] = {**(d.get("asserted") or {}), **e["asserted"]}
     if "hbm_stacks" in e:
         next(t for t in hw["tiers"] if t["name"] == "hbm")["instances"] = e["hbm_stacks"]
+    if "hbm_device" in e:
+        _set_hbm_device(next(t for t in hw["tiers"] if t["name"] == "hbm"), e["hbm_device"])
     if "controller_length_mm" in e:
         hw["dies"][0]["controller_length_mm"] = e["controller_length_mm"]
     if "bus_clock_ratio" in e:
