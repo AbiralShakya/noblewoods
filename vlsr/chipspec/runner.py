@@ -132,6 +132,24 @@ def _design_scope(edits: Dict[str, Any]):
         lg.vector_bank, lg.logic_profile = vb0, lp0
 
 
+def _asap7_power_gate():
+    """Break-even time of the array power gate solved for ASAP7 (data/techpacks/asap7.yaml), over one 64x64 int8 array at 27 C."""
+    from vlsr._resources import resource_path
+    from vlsr.spec import load_yaml
+    stack, found = [load_yaml(resource_path("data", "techpacks", "asap7.yaml"))], None
+    while stack and found is None:
+        node = stack.pop()
+        if isinstance(node, dict):
+            if node.get("id") == "lever.power_gate_header.sram.TT_0.7V_27C":
+                found = node["value"]
+            stack.extend(node.values())
+        elif isinstance(node, list):
+            stack.extend(node)
+    return {"t_breakeven_s": found["breakeven_cycles_1ghz"] * 1e-9,
+            "source": "ASAP7 PMOS header, ngspice, 0.7 V 27 C: break-even 5,895 ns (data/techpacks/asap7.yaml). Wake time, off ratio and "
+                      "header area are still the 45 nm ones."}
+
+
 def _mutate(d, chip, model):
     from vlsr.chipspec import _set_path
     e = chip.design_edits
@@ -186,6 +204,8 @@ def _mutate(d, chip, model):
             logic["vector_clock_gating"] = dict(card["vector_clock_gating"])
         if pw.get("power_gating") == "race_to_idle":
             logic["array_power_modes"] = dict(card["array_power_modes"], mode="race_to_idle")
+            if (e.get("accuracy") or {}).get("power_gate_breakeven") and e.get("node_nm") == 7:
+                logic["array_power_modes"].update(_asap7_power_gate())
         if pw.get("dram_states"):
             logic["memory_power_states"] = dict(card["memory_power_states"][pw["dram_states"]])
         if pw.get("dvfs") == "array_kernels":

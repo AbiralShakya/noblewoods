@@ -190,3 +190,15 @@ def test_glitches_and_drain(base):
     assert fixed.energy_pj_per_mac["int8"] - now.energy_pj_per_mac["int8"] == pytest.approx(1.4246, abs=1e-3)
     assert fixed.energy_pj_per_mac["bf16"] / now.energy_pj_per_mac["bf16"] == pytest.approx(1.901, abs=1e-3)
     assert fixed.fold_drain_basis == "by_format" and fixed.fill_drain_cycles("bf16") == 224
+
+
+def test_power_gate_breaks_even_later_at_7nm():
+    spec = {**CHIP, "process": {"node": 7}}
+    modes = {}
+    for name, extra in (("now", {}), ("node", {"accuracy": {"power_gate_breakeven": "by_node"}})):
+        chip, doc = compile_chip({**spec, **extra}), {}
+        import vlsr.packaging_compare as pc
+        doc = pc._design(str(chip.base_path.with_name("interposer_25d.yaml")), "decode", "shared", None, 1)
+        runner._mutate(doc, chip, "m")
+        modes[name] = doc["hardware"]["logic"]["array_power_modes"]["t_breakeven_s"]
+    assert modes == {"now": 3.93e-07, "node": pytest.approx(5.895e-06)}

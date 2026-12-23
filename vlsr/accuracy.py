@@ -54,6 +54,9 @@ OPTIONS: Dict[str, tuple] = {
     "bus_cross_section": (("m8", "m8_m10", "asap7_m9"),
                           "The bus must cross the die edge where the HBM controllers sit: at most half the tracks of these layers on one "
                           "die side. asap7_m9 is for 7 nm: 0.16 um wires at 0.32 um pitch.", "vlsr/fabric_routes.py"),
+    "power_gate_breakeven": (("by_node",),
+                             "At 7 nm, the break-even time of the array power gate solved for ASAP7 at 27 C (5.9 us), not the 45 nm one.",
+                             "data/techpacks/asap7.yaml, lever.power_gate_header.sram.TT_0.7V_27C"),
 }
 HBM = ("hbm_timing", "hbm_row_limits", "hbm_pages", "hbm_objects", "hbm_controller_energy", "hbm_bank_groups")
 _active: ContextVar[Mapping[str, str]] = ContextVar("accuracy_options", default={})
