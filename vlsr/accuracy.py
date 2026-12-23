@@ -56,6 +56,10 @@ OPTIONS: Dict[str, tuple] = {
                         "pins already pays for refresh, but a kernel limited by the arrays or the bus never saw the gap. counted: behind the 256 KiB "
                         "buffer of expert_weights. counted_512k: behind twice that, in the area, leakage and energy too. Needs expert_weights.",
                         "vlsr/hbm_accuracy.py, docs/results/array_rtl.md"),
+    "hbm_data": (("random", "h200"),
+                 "Bits that toggle. The currents our HBM energy comes from were measured with all-zero data: 2.62 pJ a bit read. random: the same source's own correction for random "
+                 "data, 1.62 times, 4.24. h200: 5.81 with the row, the memory power three H200s report while streaming random data, less idle.",
+                 "vlsr/dram_published_energy.py, docs/studies/circuits.md"),
     "hbm_standby": (("per_stack", "per_channel", "per_channel_high"),
                     "Standby of an HBM stack from the memory power three idle H200s report (35 to 45 W for six HBM3E stacks), not from a model's current. "
                     "per_stack: an HBM4 stack idles like an HBM3E one, 6.1 W and refresh. per_channel: twice the channels, twice the power, 12.2 W. "
@@ -75,6 +79,10 @@ OPTIONS: Dict[str, tuple] = {
     "sram_clock": (("array",),
                    "On-die SRAM serves one read or write a port each array clock (318.7 MHz), not each 500 MHz clock of its own with a "
                    "crossing nobody charges.", "vlsr/fabric.py"),
+    "sram_bitline": (("drawn", "sensed"),
+                     "The macros' bit lines with their metal and the drains of the cells on them, which OpenRAM's netlist leaves out. drawn: the macro as OpenRAM lays it out, whole swing: "
+                     "16.9 pJ for a 64-bit read, not 7.7, and 2.5 ns a cycle, not 2.0. sensed: the same loads, the word line closed after 0.2 V, as other macros do: 6.7.",
+                     "vlsr/sram_bitline.py, docs/studies/circuits.md"),
     "sram_cell": (("wide", "wide_1v1"),
                   "A 6T cell that can be read in every corner. OpenRAM's cell fails about 190 of 18 MiB's bits with fast n, slow p transistors at 85 C. Both widen the "
                   "pull-downs from 205 to 300 nm, 7% more cell. wide: 1.0 V, level shifters into 1.1 V logic, spare rows for writes in the cold slow-n corner. wide_1v1: "
