@@ -8,7 +8,7 @@ import math
 
 from vlsr.ir import FORMAT_BITS
 from vlsr.weight_arrival import load_cycles
-from vlsr.mappers import online_stripes, score_buffers
+from vlsr.mappers import online_stripes, score_buffers, sum_readback
 from vlsr.mappers.accelforge import _local_sram
 from vlsr.mappers.attention import (
     PARTIAL_ATTENTION, OnlineTilePass, _blocks, _joined_tile, attention_backing_bytes, bind_attention,
@@ -254,6 +254,22 @@ def build_online_attention(ops, unit, hw, homes, local, budget, head_tile, key_t
             (qk, psums["S"], key_tile, qk.k), (pv, psums["O"], pv.n, key_tile)), query_tile * head_tile, rows, columns)
         reservations += inflight
 
+    waiting = sum_readback.counted() and unit.fold_pipelining == "pipelined"
+    turn_stripes = {}
+    if waiting:             # accuracy.sum_readback: stripes for the blocks of one key tile to take turns
+        m, load_ = query_tile * head_tile, load_cycles(unit, rows, qk.compute_fmt)
+        for op, psum, cols, inner in ((qk, psums["S"], key_tile, qk.k), (pv, psums["O"], pv.n, key_tile)):
+            stripe = math.ceil(m * min(cols, columns) * psum / (8 * budget.granule_bytes)) * budget.granule_bytes
+            held = stripes.get(op.name, 1)
+            taken, added = sum_readback.per_array(math.ceil(inner / rows), math.ceil(cols / columns), max(m, load_), rows, op.compute_fmt,
+                                                  stripe, held, budget.bytes_per_bank - size(reservations))
+            turn_stripes[op.name] = held + added
+            if added:
+                reservations += (BufferLifetime(local.name, op.name + ".turns", added * stripe, "partial sums of blocks taking turns"),)
+        # The next wave's scores fill this wave's gaps when both waves are in SRAM.
+        two_waves = (qk.count * (group // head_tile) > unit.count
+                     and 2 * size(reservations) * budget.bank_slots <= level_capacity(hw, local))
+
     def locate(cache):
         home_roles = []
         levels = {"Scratch": local.name, "Fold": local.name}
@@ -407,10 +423,20 @@ def build_online_attention(ops, unit, hw, homes, local, budget, head_tile, key_t
                     target = cache if cache and role in ("K", "V") else operands[role]
                     _add_native_traffic(accesses[owner], tier, target, verb, count * groups / 8)
 
+            filler = 0
             for op, cols, inner in ((qk, n, qk.k), (pv, pv.n, n)):
                 tile_cycles, loads, drains = (
                     online_stripes.service(unit, m, cols, inner, rows, columns, op.compute_fmt, stripes[op.name])
                     if stripes else _fold_service(unit, m, cols, inner, rows, columns, op.compute_fmt))
+                if waiting:
+                    taken = sum_readback.turns(math.ceil(inner / rows), math.ceil(cols / columns),
+                                               max(m, load_cycles(unit, rows, op.compute_fmt)), rows, op.compute_fmt,
+                                               turn_stripes[op.name], filler if op is pv and two_waves else 0)
+                    shared = filler if op is pv and two_waves else 0
+                    tile_cycles = max(tile_cycles, taken.cycles + shared - (scores_ if shared else 0))
+                    filler, scores_ = taken.cycles, tile_cycles
+                    if op is pv and taken.sums > 1:
+                        block_vector[softmax_owner]["add"] += repeats * (taken.sums - 1) * m * pv.n
                 cycles[op.name] += repeats * tile_cycles
                 edges[op.name] += repeats * drains
                 total_loads += repeats * groups * loads

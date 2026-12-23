@@ -16,6 +16,7 @@ from vlsr.evaluate import BITS_PER_BYTE, HZ_PER_GHZ, NS
 
 from vlsr.backends.hotspot import _ZERO_C_K
 from vlsr.default_assumptions import default_scope, use_default
+from vlsr.accuracy import choice as accuracy_choice
 from vlsr.design_attachments import record_clock_boundary
 from vlsr.dram_energy import (clocked_hbm_characterization, clocked_hbm_dq_energy, close_dq_gap, dq_energy,
                                     dq_transition_characterization,
@@ -891,6 +892,9 @@ def _level(tier, dies, used, timing=None, host_clock_ghz=None, wafer_grid=None, 
         m = _dram(sku)
     if not rated and sku["backend"] == "openram" and die["role"] == "logic":
         _sram_clock(m, hot_sram["clock_ghz"] if hot_sram else td.SRAM_CLOCK_GHZ, host_clock_ghz)
+        if cell := accuracy_choice("sram_cell"):
+            from vlsr.sram_cell import widen
+            widen(m, cell)
     if not rated and sku.get("source") and sku["backend"] == "openram":
         m["source"] = f"{sku['source']} {m['source']}"
     bandwidth = m["bandwidth_bytes_per_s"]
@@ -1062,6 +1066,10 @@ def _level(tier, dies, used, timing=None, host_clock_ghz=None, wafer_grid=None, 
             link, medium, technology=(m.get("dram_timing") or study_device or {}).get("technology"),
             explicit=rated or "leakage_w_per_lane" in (tier.get("endpoint_characterization") or {}) or bool(
                 assertions and f"links.{m['link']}.leakage_w_per_lane" in assertions.entries))
+        if sku["backend"] == "hbm" and link.get("energy_pj_per_bit") is not None and (phy := accuracy_choice("hbm_phy")):
+            from vlsr import hbm_phy
+            hbm_phy.add(link, phy)
+            used[host]["additional_phy_mm2"] += hbm_phy.LANE_MM2 * instances * m["dram_timing"]["io_bits_per_instance"]
         if dram_energy is not None:
             if route is not None:
                 dram_energy["routed_channel"] = {field: route[field]

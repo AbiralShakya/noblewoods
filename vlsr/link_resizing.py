@@ -27,14 +27,21 @@ def _plain(value) -> bool:
 
 def resized_link(link, miller):
     """``resize_link_miller(link, miller)``, remembered when the link names a technology and was actually resized."""
-    from silicon.links import resize_link_miller
+    from silicon.links import resize_link_miller as resize
     from silicon.tech import load_tech
+
+    def resize_link_miller(link, miller):
+        resized, design = resize(link, miller)
+        if design is not None and "hbm_phy" in link.assumptions:         # sizing starts from the wire; the interface behind it stays
+            from vlsr.hbm_phy import kept
+            resized = kept(resized, link.assumptions["hbm_phy"])
+        return resized, design
 
     name = (link.derived_from or {}).get("tech")
     if link.package_wire_budget or not isinstance(name, str) or not name or not _plain([miller, vars(link)]):
         return resize_link_miller(link, miller)      # package budgets and in-memory technologies are not in the key
     tech = load_tech(name)
-    key = resize_link_miller, id(tech), repr(miller), repr(link)
+    key = resize, id(tech), repr(miller), repr(link)
     with _lock:
         known = _sizes.get(key)
         if known is not None:

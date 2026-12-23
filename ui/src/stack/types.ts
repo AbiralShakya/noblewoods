@@ -1,4 +1,3 @@
-import type { Group } from "three";
 import type { ReactElement } from "react";
 
 /** One engine run: vlsr/stack/point.py. */
@@ -50,10 +49,6 @@ export type Control =
   | { type: "slider"; label: string; min: number; max: number; step: number; value: number; unit?: string; format?: (v: number) => string; set: (v: number) => void }
   | { type: "check"; label: string; value: boolean; set: (v: boolean) => void };
 
-export interface Label3D { title: string; sub?: string; at: [number, number, number] | (() => [number, number, number]); dx?: number; dy?: number }
-export interface Camera { target: [number, number, number]; dist: number; az: number; el: number; span: number; floor?: number }
-/** `group.userData.info = { title, rows, go }` on any mesh makes it clickable; `go` names another step. */
-export interface Scene { group: Group; labels: Label3D[]; view: Camera; tick?: (dt: number, t: number) => void; [extra: string]: any }
 
 export interface Facts {
   /** Label and value. Keep values short, with units. */
@@ -95,14 +90,8 @@ export interface StackView {
   /** Whether the chip file and result belong beside this step. */
   chip?: boolean;
   options: Opt;
-  /** The 3D drawing. A step has this or a `sheet`. */
-  build?(ctx: Ctx, o: Opt): Scene;
-  /** An engineering drawing in the plane, in place of the 3D view. */
-  sheet?(ctx: Ctx, o: Opt, set: (patch: Opt) => void): ReactElement;
+  /** The step's engineering drawing. */
+  sheet(ctx: Ctx, o: Opt, set: (patch: Opt) => void): ReactElement;
   controls?(ctx: Ctx, o: Opt, set: (patch: Opt) => void): Control[];
-  /** Controls drawn under the 3D view, such as "take apart". */
-  tools?(ctx: Ctx, o: Opt, set: (patch: Opt) => void, look: (v: Camera) => void, scene: Scene | null): Control[];
-  facts?(ctx: Ctx, o: Opt, scene: Scene | null): Facts;
-  /** A 2D plot over the corner of the drawing. The canvas is 416 wide and `height` tall, already scaled. */
-  plot?: { title(ctx: Ctx, o: Opt): string; height: number; draw(c: CanvasRenderingContext2D, w: number, h: number, ctx: Ctx, o: Opt, scene: Scene | null, css: (name: string) => string): void; note?(ctx: Ctx, o: Opt): string };
+  facts?(ctx: Ctx, o: Opt): Facts;
 }

@@ -18,5 +18,5 @@ export const note: Note = {
     { change: "Four arrays in place of eight", edit: [["compute.arrays.count", 4]], result: "194.7 tok/s and 269 mJ. Attention rises to 33.3 ms, and the arrays set the pace again." },
     { change: "One vector bank per array in place of eight", edit: [["compute.vector.banks_per_array", 1]], result: "194.8 tok/s and 310 mJ, although the vector units do 0.02% of the arithmetic. The exponentials of softmax then hold attention at 40.7 ms." },
   ],
-  open: "The engine is 2 to 8% faster than our own register-level model of one array on products with weights, mostly because it does not wait for HBM refresh (docs/results/array_rtl.md). HBM4 currents are scaled from HBM3 and no silicon of this chip exists.",
+  open: "Some costs are not in this run. Timed in one library at its slow corner, with a deeper pipeline, an SRAM cell that can be read and an interface that serializes the HBM lanes, the chip gives 308 tok/s and 199 mJ per token on Qwen4-35B-A3B at 16 users, in place of 313.5 and 180 (docs/results/one_corner.md). The engine is 2 to 8% faster than our own register-level model of one array on products with weights, mostly because it does not wait for HBM refresh (docs/results/array_rtl.md). HBM4 currents are scaled from HBM3 and no silicon of this chip exists.",
 };

@@ -7,7 +7,7 @@ import math
 
 from vlsr.ir import Access, FORMAT_BITS, SoftmaxReduction
 from vlsr.weight_arrival import load_cycles
-from vlsr.mappers import score_buffers
+from vlsr.mappers import score_buffers, sum_readback
 from vlsr.mappers.accelforge import (
     _NativeMappingRejected, _UNPRICED_ACTION, _UNPRICED_COMPONENT, _local_sram, _loop, _memory,
     _native_mapping_workers, _store,
@@ -445,12 +445,16 @@ def attention_candidates(ops, unit, hw, homes, local, budget, *, budgets=None, s
     while width < keys:
         widths.append(width)
         width *= 2
+    # The stripes that hide the waits can push the widest key tile past half the SRAM, so the next one down is tried too.
+    narrower = sum_readback.counted()
     for heads in _head_tiles(reduction.query_heads_per_kv):
         paged = bool(reduction.key_ranges)
         whole_row = not paged and attempt(build_attention, head_tile=heads)
         online_widths = sorted({min(aligned, keys), *widths}) if paged else widths
         for width in reversed(online_widths):
             if attempt(build_online_attention, heads, width):
+                if narrower and width // 2 > aligned:
+                    attempt(build_online_attention, heads, width // 2)
                 if width != aligned and aligned < keys:
                     attempt(build_online_attention, heads, aligned)
                 break
@@ -469,6 +473,11 @@ def attention_candidates(ops, unit, hw, homes, local, budget, *, budgets=None, s
     if refusals:
         return (), "; ".join(dict.fromkeys(refusals))
     raise capacity_error
+
+
+def _closing_additions(taken, panels, value_depth):
+    """Vector additions that join the separate sums of each output, over the whole kernel."""
+    return 0.0 if taken is None else float((taken.sums - 1) * value_depth * sum(p.rows * p.repetitions for p in panels))
 
 
 def build_attention(ops, unit, hw, homes, local, budget, head_tile=None):
@@ -593,6 +602,39 @@ def build_attention(ops, unit, hw, homes, local, budget, head_tile=None):
             size = max(min(extra, slots) * stripe for slots, stripe in requirements)
             live.append(BufferLifetime(local.name, buffer + "_accumulator_inflight", size,
                                        "concurrent output-column folds through retirement"))
+    # accuracy.sum_readback: a block's next fold waits for its sums. Each product's blocks take turns, with the stripes that needs.
+    waits, fills, waiting = {}, {}, sum_readback.counted() and unit.fold_pipelining == "pipelined"
+    if waiting:
+        wave_blocks = max(((head_tile * (b.query_stop - b.query_start), b.key_stop - b.key_start) for b in blocks), key=math.prod)
+        waves = math.ceil(len(blocks) * qk.count * (group // head_tile) / unit.count)
+
+        def turns_of(op, psum, filler, room):
+            m, n = wave_blocks
+            cols, inner = (n, qk.k) if op is qk else (pv.n, n)
+            stripe = math.ceil(m * min(cols, columns) * psum / (8 * budget.granule_bytes)) * budget.granule_bytes
+            taken, added = sum_readback.per_array(math.ceil(inner / rows), math.ceil(cols / columns), max(m, load), rows,
+                                                  qk.compute_fmt, stripe, stripes[op.name], room, filler=filler)
+            return taken, added * stripe
+
+        def free():
+            return budget.bytes_per_bank - sum(part.bytes_per_bank for part in live)
+
+        for op, psum, buffer in ((qk, psums[0][1], "score"), (pv, psums[1][1], "output")):
+            if math.ceil((qk.k if op is qk else wave_blocks[1]) / rows) <= 1:       # one fold: nothing to read back
+                if op is qk:
+                    clocks = math.ceil(wave_blocks[1] / columns) * max(wave_blocks[0], load)
+                    waits[op.name], fills[op.name] = sum_readback.Turns(clocks, 0, 1), 0
+                continue
+            # The next wave's scores can run between the folds of this wave's values, if both waves are in SRAM.
+            filler = waits[qk.name].cycles if op is pv and qk.name in waits else 0
+            for fill_with in dict.fromkeys((filler, 0)):
+                taken, size = turns_of(op, psum, fill_with, free())
+                held = (budget.bytes_per_bank - free() + size) * budget.bank_slots
+                if not fill_with or (waves > 1 and 2 * held <= level_capacity(hw, local)):
+                    break
+            waits[op.name], fills[op.name] = taken, fill_with
+            if size:
+                live.append(BufferLifetime(local.name, buffer + "_turns", size, "partial sums of blocks taking turns"))
     home_roles = []
     levels = {"Scratch": local.name, "Fold": local.name}
     for i, home in reversed(list(enumerate(hw.memory))):
@@ -683,6 +725,9 @@ def build_attention(ops, unit, hw, homes, local, budget, head_tile=None):
                 needed = min(col_folds, 1 + math.ceil(fill / period))
                 runs = 1 if red_folds == 1 or stripes[op.name] >= needed else math.ceil(col_folds / stripes[op.name])
                 time = col_folds * period + runs * fill
+            if op.name in waits:        # the larger of the time without waiting, drains included, and the chain of waits
+                shared = fills[op.name]
+                time = max(time, waits[op.name].cycles + shared - (cycles[qk.name] if shared else 0))
             edge_demands[op.name].append((runs, 0, groups))
             cycles[op.name] = time
             loads += groups * col_folds * red_folds
@@ -728,6 +773,8 @@ def build_attention(ops, unit, hw, homes, local, budget, head_tile=None):
                                            for cls, count in op.vector_ops.items()}
             if op is sm:
                 kwargs["issued_vector_ops"]["compare"] += predicates * issued[op.name]
+                if added := _closing_additions(waits.get(pv.name), panel_list, pv.n):
+                    kwargs["issued_vector_ops"]["add"] = kwargs["issued_vector_ops"].get("add", 0.0) + added
         edges = _wave_totals(edge_demands[op.name], unit.count)[0] if not vector else None
         members.append(MappingResult(0 if vector else bank_time, 0, accesses=access,
                                       pipeline_edges=(edges * fill, edges, unit.array_edge_basis) if edges is not None else None,

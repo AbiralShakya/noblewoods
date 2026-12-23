@@ -349,7 +349,7 @@ Everything on, 32,768 INT8 multipliers in each row, the bus held at the same wid
 - **tCCDR and the bank groups** are read from two papers and Ramulator, not from JESD270-4A itself, and Ramulator's row timings are guesses. The standard would settle the layout; only a datasheet settles 2 or 3 clocks.
 - **How many requests our HBM controller holds.** With 64 and not 128, streams at a gap of 3 fall from 0.68 to 0.57 of the pins.
 - **The skew registers, the stream buffer, the tiles' weight wiring and the wider bus are not laid out.** Registers take the arrays' own density, 50%; at 16 skewed rows the die misses by under 1%.
-- **The corner.** 1.92 or 3.5 is a choice between two transistor models. One flow, one library and one corner for every block would settle it, and it is worth more than any other item here.
+- **The corner.** Settled for the library since: [one_corner.md](one_corner.md). Every block was routed against its slow corner; the clock is 10.8 ns with today's pipelines and 6.8 with one more register in two of them.
 - **Glitches in bf16**, switch power, and clocking energy at 112 Gb/s are borrowed or assumed, as said above.
 
 ## Reproduce

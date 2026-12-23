@@ -74,11 +74,11 @@ def tasks():
 
 def table(rows):
     best, today = {}, {}
-    for r in rows:
+    for r in sorted(rows, key=lambda r: r["in_use"] == "today"):
         key = r["model"], r["users"], r["change"]
         if r["in_use"] == "today":
-            today[key] = r
-        elif r["tokens_per_s"] and r["tokens_per_s"] > best.get(key, {"tokens_per_s": 0})["tokens_per_s"]:
+            today[key] = r              # the option also tries this one: every array, the base design's regions
+        if r["tokens_per_s"] and r["tokens_per_s"] > best.get(key, {"tokens_per_s": 0})["tokens_per_s"]:
             best[key] = r
     broken = 0
     print("| Model | Users | Change | Today, tok/s | Best, tok/s | Arrays in use | Against no change |\n|---|---:|---|---:|---:|---:|---:|")
@@ -87,13 +87,13 @@ def table(rows):
             base = best.get((model, users, "as it is"))
             for name in CHANGES:
                 b, t = best.get((model, users, name)), today.get((model, users, name)) or {}
-                if not b or not base:
-                    print(f"| {model} | {users} | {name} | | not run or refused: {t.get('error')} | | |")
+                if not b or not base or "mm²" in (t.get("error") or ""):        # the die must hold every array, idle or not
+                    print(f"| {model} | {users} | {name} | {t.get('error') or 'not run'} | | | |")
                     continue
                 gain = b["tokens_per_s"] / base["tokens_per_s"] - 1
                 broken += gain < -1e-9
-                print(f"| {model} | {users} | {name} | {t.get('tokens_per_s') or 0:.2f} | {b['tokens_per_s']:.2f} | {b['in_use']} | "
-                      f"{gain:+.2%}{' **slower**' if gain < -1e-9 else ''} |")
+                print(f"| {model} | {users} | {name} | {t.get('tokens_per_s') or 0:.2f} | {b['tokens_per_s']:.2f} | {'all, base regions' if b['in_use'] == 'today' else b['in_use']} | "
+                      f"{gain:+.4%}{' **slower**' if gain < -1e-9 else ''} |")
     print(f"\n{broken} cases are slower with more hardware.")
     return broken
 

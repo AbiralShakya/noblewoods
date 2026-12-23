@@ -827,8 +827,8 @@ class PackageThermal:
         try:
             result, hot_leakage, feedback = balance(self.solve, fixed, terms, **grid_feedback)
             mesh_history.append({"grid": result["grid"], "margin_c": result["margin_c"]})
-            # Near a junction threshold, estimate discretization error on the actual converged power map.
-            if abs(result["margin_c"]) <= _MESH_SCREEN_C and any(result["power_on_stack_w"].values()):
+            # Near a junction threshold, estimate discretization error on the actual converged power map. A die held at one temperature has none.
+            if self.hw.thermal.fixed_junction_c is None and abs(result["margin_c"]) <= _MESH_SCREEN_C and any(result["power_on_stack_w"].values()):
                 for _ in range(2):
                     fine = replace(stack, grid_rows=2 * stack.grid_rows, grid_cols=2 * stack.grid_cols)
                     candidate, leakage, refined = balance(lambda p: self.solve(p, stack_override=fine), fixed, terms,
@@ -861,7 +861,7 @@ class PackageThermal:
                     upper, _, upper_feedback = balance(lambda p: self.solve(p, stack_override=stack), envelope, terms,
                                                         **rail_feedback)
                     upper_change = None
-                    if abs(upper["margin_c"]) <= _MESH_SCREEN_C:
+                    if self.hw.thermal.fixed_junction_c is None and abs(upper["margin_c"]) <= _MESH_SCREEN_C:
                         rail_grid = stack
                         for _ in range(2):
                             rail_grid = replace(rail_grid, grid_rows=2 * rail_grid.grid_rows,

@@ -1,0 +1,89 @@
+[
+ {
+  "corner": "nom",
+  "vdd": 1.0,
+  "temp_c": 25.0,
+  "period_ns": 2.0,
+  "pull_down_nm": 205,
+  "read0_v": null,
+  "read1_v": null,
+  "read_after_fall_ps": [
+   null,
+   null
+  ],
+  "read_pj": [
+   null,
+   null
+  ],
+  "seconds": 900,
+  "pass": false,
+  "error": "erence value :  1.50941e-08\n Reference value :  1.50980e-08\n Reference value :  1.51030e-08\n Reference value :  1.51131e-08\n Reference value :  1.51248e-08\n Reference value :  1.51309e-08\n Reference value :  1.51476e-08\n Reference value :  1.51813e-08\n Reference value :  1.53009e-08\nUsing SPARSE 1.3 as Direct Linear Solver\nNote: Starting dynamic gmin stepping\nNote: Dynamic gmin stepping completed\n"
+ },
+ {
+  "corner": "nom",
+  "vdd": 1.0,
+  "temp_c": 25.0,
+  "period_ns": 1.5,
+  "pull_down_nm": 205,
+  "read0_v": 3.509741e-06,
+  "read1_v": 0.9999966,
+  "read_after_fall_ps": [
+   479.55289999999997,
+   null
+  ],
+  "read_pj": [
+   1.55073,
+   1.61805
+  ],
+  "seconds": 800,
+  "pass": true
+ },
+ {
+  "corner": "ss",
+  "vdd": 0.9,
+  "temp_c": 125.0,
+  "period_ns": 4.5,
+  "pull_down_nm": 205,
+  "read0_v": 2.737586e-05,
+  "read_after_fall_ps": 1149.29,
+  "read_pj": 1.26504,
+  "seconds": 761,
+  "pass": true
+ },
+ {
+  "corner": "ss",
+  "vdd": 0.9,
+  "temp_c": 125.0,
+  "period_ns": 3.2,
+  "pull_down_nm": 205,
+  "read0_v": 5.749523e-06,
+  "read_after_fall_ps": 1156.024,
+  "read_pj": 1.2328379999999999,
+  "seconds": 913,
+  "pass": true
+ },
+ {
+  "corner": "nom",
+  "vdd": 1.0,
+  "temp_c": 25.0,
+  "period_ns": 1.4,
+  "pull_down_nm": 205,
+  "read0_v": 4.665026e-05,
+  "read_after_fall_ps": 479.39290000000005,
+  "read_pj": 1.54509,
+  "seconds": 703,
+  "pass": true
+ },
+ {
+  "corner": "ss",
+  "vdd": 0.9,
+  "temp_c": 125.0,
+  "period_ns": 3.8,
+  "pull_down_nm": 300.0,
+  "read0_v": 2.736377e-05,
+  "read_after_fall_ps": 1111.868,
+  "read_pj": 1.261233,
+  "seconds": 593,
+  "pass": true
+ }
+]

@@ -7,6 +7,7 @@ import math
 from typing import Any, Dict, List, Optional, Tuple
 
 from vlsr.ir import Op
+from vlsr.mappers import sum_readback
 from vlsr.weight_arrival import load_cycles
 from vlsr.mappers.base import (CALIBRATED, MATRIX_KINDS, UNVALIDATED, EvaluationError, LevelTraffic, MappingResult, declared_traffic, weight_load_pj,
                                      ideal_cycles, ideal_matrix_cycles, make_mapper, register_mapper,
@@ -239,6 +240,12 @@ class AnalyticMapper:
             cycles = rounds * (s + fill)
         elif mode == "pipelined":
             cycles = rounds * max(s, load) + fill
+            if df == "weight_stationary" and reduction_folds > 1 and sum_readback.counted():
+                blocks = max(1, math.ceil(total / reduction_folds / U))     # no plan here, so no count of the sums' bytes
+                taken = sum_readback.turns(reduction_folds, blocks, max(s, load), R, op.compute_fmt, 1 << 30)
+                if taken.cycles + fill > cycles:
+                    notes.append(f"waits for partial sums: {blocks} blocks an array take turns, {taken.sums} sums each")
+                cycles = max(cycles, taken.cycles + fill)
         else:
             raise EvaluationError(f"unknown fold_pipelining {mode!r} on {unit.name!r}")
         edges = 1 if mode == "pipelined" else rounds

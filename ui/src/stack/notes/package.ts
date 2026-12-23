@@ -15,5 +15,5 @@ export const note: Note = {
     { change: "A 64 MiB SRAM die hybrid bonded at 9 µm", edit: [["base", "design:hybrid_bond_3d"], ["package", { kind: "hybrid_bond_3d" }]], result: "263.0 tok/s, unchanged. 259 mJ per token (+11%) and 68.0 W: the added SRAM leaks 6.9 W and removes 0.3% of the HBM traffic." },
     { change: "Four chips on one interposer", edit: [["base", "design:interposer_4chip"], ["package", { kind: "interposer_4chip" }]], result: "923.7 tok/s (3.5 times) at 247 mJ per token (+7%) and 228 W." },
   ],
-  open: "The lane energy leaves out the PHY: clocking, serialisers and training. A whole HBM3 PHY is reported at 0.9 pJ per bit, which would add 5.6 mJ per token (2.4%). Yield and assembly cost are not in these numbers. Every package runs at 25 °C on this page; the heat step gives the temperatures.",
+  open: "The lane energy leaves out the PHY: clocking, serialisers and training. Measured interfaces take 0.5 pJ per bit in Intel 4, 1.4 in 32 nm and 5.3 in 45 nm. We found no HBM PHY built in 45 nm; at 1.4 the token here would cost 12 mJ more (5%). Yield and assembly cost are not in these numbers. Every package runs at 25 °C on this page; the heat step gives the temperatures.",
 };

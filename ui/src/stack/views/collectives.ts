@@ -14,7 +14,6 @@ const DOES: Record<Coll, string> = {
   all_to_all: "All-to-all: every chip sends a different block to every other. Expert parallel layers use it twice.",
   broadcast: "Broadcast: chip 0's array is copied to every chip.",
 };
-const name = <T,>(list: Array<[T, string]>, k: T) => list.find(([v]) => v === k)![1];
 
 /** The options as they apply: a choice the shape does not have falls back to its first. */
 function chosen(o: Opt) {
@@ -73,19 +72,5 @@ export const view: StackView = {
         ...(real ? [["Published for GB200", s3(real)], ["Ours / published", `${(sum / real).toFixed(2)}×`]] as Array<[string, string]> : [])],
       equations, notes, sources: [...K.published.map((r: any) => `${r.what}: ${r.source}. ${r.url}`), "Terms: vlsr/rack.py, fitted on our own nccl-tests runs", "Textbook forms: vlsr/backends/astrasim.py, equal to its stored ASTRA-sim 2.0 runs within 0.1%", "TPU v5e link and 1 µs a hop: J. Austin et al., How to Scale Your Model, 2025, jax-ml.github.io/scaling-book", "0.21 µs a hop: an upper bound derived from a measured H100 load, vlsr/backends/astrasim_data", "Two trees: NCCL, src/graph/trees.cc"],
     };
-  },
-  plot: {
-    title: (_, o) => `${name(COLLS, chosen(o).coll)} on ${chosen(o).n} chips: time against array size`, height: 170,
-    note: (_, o) => { const p = chosen(o); return byEngine(p) ? "Solid: this choice. Thin: the other algorithms. Dashed: published for GB200, to 32 MiB." : "Solid: this network. Thin: the other shapes with the same link numbers. All textbook."; },
-    draw: (c, w, h, ctx, o, _, css) => {
-      const K = ctx.data, p = chosen(o), L = 44, R = 8, T = 6, B = 24, xs = Array.from({ length: 21 }, (_, i) => 10 + i), lines: Array<{ y: number[]; kind: string; tag?: string }> = [], total = (q: Pick, S: number) => { const t = time(K, q, S); return t.latency + t.bytes; };
-      if (byEngine(p)) for (const algo of p.list) lines.push({ y: xs.map((x) => total({ ...p, algo }, 2 ** x)), kind: algo === p.algo ? "main" : "other", tag: ALGOS[algo] });
-      else for (const [topo] of TOPOS) { const dims = dimsOf(topo, p.n); if (topo === "switch" || !dims) continue; const list = algorithms(topo, p.coll), q: Pick = { ...p, topo, dims, algo: list.includes(p.algo) ? p.algo : list[0], net: p.net === "a100" ? "port" : p.net }; lines.push({ y: xs.map((x) => total(q, 2 ** x)), kind: topo === p.topo ? "main" : "other", tag: name(TOPOS, topo) }); }
-      if (measured(K, p, 1024)) lines.push({ y: xs.filter((x) => x <= 25).map((x) => measured(K, p, 2 ** x)!), kind: "real" });
-      const all = lines.flatMap((l) => l.y), lo = Math.floor(Math.log10(Math.min(...all))), hi = Math.ceil(Math.log10(Math.max(...all))), X = (x: number) => L + ((x - 10) / 20) * (w - L - R), Y = (t: number) => h - B - ((Math.log10(t) - lo) / (hi - lo)) * (h - B - T);
-      c.lineWidth = 1; c.fillStyle = css("--ink-3"); c.strokeStyle = css("--rule"); c.textAlign = "right"; for (let e = lo; e <= hi; e++) { c.beginPath(); c.moveTo(L, Y(10 ** e)); c.lineTo(w - R, Y(10 ** e)); c.stroke(); c.fillText(si(10 ** e, "s"), L - 6, Y(10 ** e) + 4); } c.textAlign = "center"; for (const x of [10, 15, 20, 25, 30]) c.fillText(bytesText(2 ** x), Math.min(w - 20, X(x)), h - 7);
-      for (const l of [...lines].sort((a, b) => (a.kind === "main" ? 1 : 0) - (b.kind === "main" ? 1 : 0))) { c.setLineDash(l.kind === "real" ? [4, 3] : []); c.strokeStyle = css(l.kind === "main" ? "--s1" : l.kind === "real" ? "--s2" : "--ink-3"); c.globalAlpha = l.kind === "other" ? 0.55 : 1; c.lineWidth = l.kind === "main" ? 2 : 1.25; c.beginPath(); l.y.forEach((y, i) => (i ? c.lineTo(X(xs[i]), Y(y)) : c.moveTo(X(xs[i]), Y(y)))); c.stroke(); }
-      c.setLineDash([]); c.globalAlpha = 1; c.fillStyle = css("--s1"); c.beginPath(); c.arc(X(Number(o.size)), Y(total(p, p.S)), 4, 0, 7); c.fill();
-    },
   },
 };

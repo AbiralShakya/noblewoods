@@ -102,6 +102,10 @@ def _design_scope(edits: Dict[str, Any]):
         if edits.get("accumulator_hand"):
             m["area_mm2"] += m["count"] * hand["accumulator"]["area_mm2_per_array"]
             p["logic_area_estimate_mm2"] += m["count"] * hand["accumulator"]["area_mm2_per_array"]
+        if edits.get("sums_per_block"):
+            added = m["count"] * area_mm2(m["shape"], edits["sums_per_block"])
+            m["area_mm2"] += added
+            p["logic_area_estimate_mm2"] += added
         n = edits.get("weight_load_rows")
         if n:
             clk = p["matrix"]["clock_ghz"] * 1e9; rows = m["shape"][0]
@@ -123,11 +127,12 @@ def _design_scope(edits: Dict[str, Any]):
     from vlsr.accuracy import scope as accuracy
     from vlsr.mappers.online_stripes import folds
     from vlsr.mappers.score_buffers import buffers
+    from vlsr.mappers.sum_readback import area_mm2, sums as separate_sums
     lg.vector_bank, lg.logic_profile = vb, lp
     from vlsr.array_design import scope as _array_design          # opt-in compute.arrays shape / dataflow / buffer
     try:
         with _array_design(edits.get("array_design")), folds(edits.get("attention_folds")), \
-                buffers(edits.get("score_buffers")), \
+                buffers(edits.get("score_buffers")), separate_sums(edits.get("sums_per_block")), \
                 accuracy(edits.get("accuracy"), hbm_stacks=int(edits.get("hbm_stacks", 4))):       # the base package has 4
             yield
     finally:

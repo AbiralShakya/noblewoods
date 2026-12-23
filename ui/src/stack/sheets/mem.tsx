@@ -35,7 +35,7 @@ export const line = (p: Array<[number, number]>) => p.map(([x, y], i) => `${i ? 
 
 /** A plain table: first column text, the others numbers. */
 export function Table({ head, rows, own }: { head: string[]; rows: string[][]; own?: number[] }) {
-  return <div className="overflow-x-auto"><table className="w-full text-[12px]"><thead><tr className="text-ink-3">{head.map((h, i) => <th key={h} className={`pb-1 align-bottom font-normal ${i ? "pl-3 text-right" : "text-left"}`}>{h}</th>)}</tr></thead><tbody>{rows.map((r, j) => <tr key={j} className={own?.includes(j) ? "font-medium text-ink" : "text-ink-2"}>{r.map((c, i) => <td key={i} className={`border-t border-rule py-1.5 ${i ? "num pl-3 text-right" : ""}`}>{c}</td>)}</tr>)}</tbody></table></div>;
+  return <div className="overflow-x-auto"><table className="w-full text-[12px]"><thead><tr className="text-ink-3">{head.map((h, i) => <th key={i} className={`pb-1 align-bottom font-normal ${i ? "pl-3 text-right" : "text-left"}`}>{h}</th>)}</tr></thead><tbody>{rows.map((r, j) => <tr key={j} className={own?.includes(j) ? "font-medium text-ink" : "text-ink-2"}>{r.map((c, i) => <td key={i} className={`border-t border-rule py-1.5 ${i ? "num pl-3 text-right" : ""}`}>{c}</td>)}</tr>)}</tbody></table></div>;
 }
 export const bw = (ctx: { run: { boundaries: Array<{ name: string; bandwidth_bytes_per_s: number | null }> } | null }, n: string) => ctx.run?.boundaries.find((b) => b.name === n)?.bandwidth_bytes_per_s ?? null;
 export const tb = (v: number, d = 2) => `${(v / 1e12).toFixed(d)} TB/s`;

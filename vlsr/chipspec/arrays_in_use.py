@@ -8,9 +8,10 @@ By default every step uses every array. That can make a chip slower than the sam
 * Two waves of work overlap only when both fit in that SRAM. More arrays make a wave larger.
 
 With ``best`` the chip keeps its arrays, and the step is priced with n of them in use, for n from half of them to all.
-The SRAM is wired for that n: n equal regions, with the ports and macros that do not divide evenly left idle. The fastest n
-is kept. Wiring is fixed when a chip is built, so one n serves the whole step, not one for each operation, and a chip meant
-for several models would have to settle on one.
+The SRAM is wired for that n: n equal regions, with the ports and macros that do not divide evenly left idle. The step is
+also priced with every array and the base design's regions, so the answer is never slower than without the option. The
+fastest is kept. Wiring is fixed when a chip is built, so one n serves the whole step, not one for each operation, and a
+chip meant for several models would have to settle on one.
 
 An idle array keeps its area (the chip must fit with all of them) and its whole leakage, and the part of its clock a gate
 cannot stop. A power gate would save most of that leakage; it is not credited. The bus and the clock tree are priced as
@@ -22,7 +23,7 @@ import math
 from collections import OrderedDict
 from dataclasses import replace
 
-_chosen: "OrderedDict[tuple, int]" = OrderedDict()      # the point -> arrays in use, for the report's own hardware
+_chosen: "OrderedDict[tuple, tuple]" = OrderedDict()      # the point -> (arrays in use, rewired), for a report's hardware
 
 
 def counts(installed: int):
@@ -45,9 +46,9 @@ def wire(tiers, count: int) -> None:
         tier.update(regions=count, active_banks_per_region=regions * active // count, size=f"{macros // count * count * SRAM_MACRO_KB}KiB")
 
 
-def _with(chip, count):
+def _with(chip, count, wired=True):
     edits = {k: v for k, v in chip.design_edits.items() if k != "arrays_in_use"}
-    return replace(chip, design_edits={**edits, "array_count": count, "arrays_wired": count})
+    return replace(chip, design_edits={**edits, "array_count": count, "arrays_wired": count if wired else None})
 
 
 def _key(chip, model, batch, context, phase):
@@ -83,7 +84,14 @@ def best(evaluate, chip, model, batch, context, phase, **options):
         rows[count] = row = evaluate(_with(chip, count), model, batch, context, phase, **options)
         if count == installed and not row.get("step_time_s") and "mm²" in str(row.get("error")):
             return row                  # the die does not hold the arrays that are installed
-    ran = {count: row for count, row in rows.items() if row.get("feasible") and row.get("step_time_s")}
+
+    def ok(row):
+        return bool(row.get("feasible") and row.get("step_time_s"))
+
+    base, wired = evaluate(_with(chip, installed, False), model, batch, context, phase, **options), True
+    if ok(base) and (not ok(rows[installed]) or base["step_time_s"] < rows[installed]["step_time_s"]):
+        rows[installed], wired = base, False
+    ran = {count: row for count, row in rows.items() if ok(row)}
     if not ran:
         return rows[installed]
     used = min(ran, key=lambda count: (ran[count]["step_time_s"], count))
@@ -96,7 +104,7 @@ def best(evaluate, chip, model, batch, context, phase, **options):
         row["energy_j_per_token_by_component"] = {**parts, "static:idle_arrays": extra}
     row.update(arrays_in_use=used, arrays_installed=installed, idle_arrays_w=watts, chip=chip.name, spec_hash=chip.hash,
                tokens_per_s_by_arrays={count: r.get("tokens_per_s") for count, r in rows.items()})
-    _chosen[_key(chip, model, batch, context, phase)] = used
+    _chosen[_key(chip, model, batch, context, phase)] = used, wired or used != installed
     while len(_chosen) > 64:
         _chosen.popitem(last=False)
     return row
@@ -107,6 +115,6 @@ def chosen(chip, model, batch, context, phase):
     from pathlib import Path
 
     for ref in (model, Path(str(model)).expanduser().resolve()):
-        if (count := _chosen.get(_key(chip, ref, batch, context, phase))) is not None:
-            return _with(chip, count)
+        if (found := _chosen.get(_key(chip, ref, batch, context, phase))) is not None:
+            return _with(chip, *found)
     return _with(chip, int(chip.design_edits.get("array_count", 8)))

@@ -10,6 +10,7 @@ import json
 import math
 
 from vlsr.ir import Op
+from vlsr.mappers import sum_readback
 from vlsr.weight_arrival import load_cycles
 from vlsr.mappers.base import (
     ATTENTION_SPLIT_CHOICES, BufferLifetime, CapacityError, EvaluationError, LevelTraffic, MappingResult,
@@ -439,6 +440,17 @@ class _Gemm:
         bank_input_bytes = wave_peak_sum(((p.ingress_bytes, p.repetitions) for p in panel_demands), unit.count)
         ideal = ideal_matrix_cycles(op, unit)
         cycles = max(cycles, ideal)
+        reduction_folds = math.ceil(op.k / self.rows)
+        if sum_readback.counted() and level is not None and reduction_folds > 1 and unit.fold_pipelining == "pipelined":
+            stripe = math.ceil(tile_rows * self.columns * self.psum / (8 * budget.granule_bytes)) * budget.granule_bytes
+            held = 2 if overlapped and any(b.operand == "Z" for b in live) and tile_cols > self.columns else 1
+            blocks = sum(math.ceil(p.columns / self.columns) * p.repetitions for p in panel_demands) / unit.count
+            taken, added = sum_readback.per_array(reduction_folds, blocks, max(tile_rows, load), self.rows, op.compute_fmt,
+                                                  stripe, held, workspace - live_bytes)
+            cycles = max(cycles, taken.cycles + fill)
+            if added:
+                live = (*live, BufferLifetime(level.name, "Z.turns", added * stripe, "partial sums of blocks taking turns"))
+                reserved[level.name] += added * stripe * budget.bank_slots
         accesses = {}
         for (component, role, verb), count in actions.items():
             if component not in component_levels:

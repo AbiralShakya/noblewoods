@@ -36,3 +36,15 @@ the repeated share of Qwen3-8B stays between 5 and 10%, and Qwen4's falls, becau
 
 On the measured 14 dB backplane 91% of the residual interference arrives more than 30 symbols late. The file starts at 10 MHz or above and the program holds its lowest amplitude down to zero frequency.
 Prediction: mostly real. An error at the lowest frequencies is slow, so it would show as a flat offset over hundreds of symbols; reflections of a connector 1 to 2 ns away show as separate peaks. Expect over 70% of the late power in separate peaks.
+
+## 5. The same runs after two changes of the chip file
+
+Written before any of these runs. `nw45_vlsr_realistic` gets `choices.attention_folds: overlapped` (the next key block loads while the present one works) and `accuracy.fused_stages: in_series` (a product fused with a gate or a softmax runs its own
+SRAM traffic beside the arrays). Known: Qwen3-8B on one chip goes from 230.7 to 263.0 tok/s, Qwen4-35B-A3B from 302.8 to 313.5, at 16 sequences.
+
+- **Rack steps.** Attention gets cheaper, so what does not split falls. Past 8 chips each chip still loads a whole key-value head, and overlapping saves its fill and drain, not the load. Qwen3-8B: the repeated share on 16 chips falls from 6.0% to between 3 and 5%; one chip's share on 16
+  chips from 8.21 to about 7 ms, on 32 from 6.74 to 5.5 to 6; attention still stops shrinking past 8 chips. Efficiency on 16 chips rises from 47% by 0 to 4 points, because the one-chip step falls too. Qwen4 tensor on 16 chips moves by 2 points at most: residual streams and vector work repeat, and neither
+  setting touches them. Expert parallel: the step falls by the same milliseconds as on one chip, so efficiency rises by 1 to 3 points.
+- **Mixers.** Grouped attention gains most, 10 to 25% at 4,096 tokens and more at 32,768, where the arrays bound it. Latent and sparse attention gain 5 to 20%. The recurrent mixers have no key blocks and gain only from the feed-forward gate, 2 to 10%. The order stays.
+- **Array designs.** Against the few points of the stopped sweep (Qwen4-35B-A3B: 32 x 32 246.8 tok/s, 64 x 64 302.8), 64 x 64 stays the best design or within 5% of it, and taller arrays lose more than they did on the older chip, whose loader wrote 32 rows a cycle and not 8: a block of 128 rows takes 16
+  cycles to load, as long as 16 sequences take to stream. `in_use: best` moves only designs whose array count is not a power of two; the sweep's counts all are, so it changes nothing for them.

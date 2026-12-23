@@ -1,0 +1,18 @@
+lane asked 7.5 544s -3.2689 0.0516 | 4.3597 0.0644 | 5.6570 0.0197 |  Design area 10177 um^2 60% utilization.
+bf2 asked 8.5 867s -0.2968 0.1120 | 5.3795 0.0635 | 6.3197 0.0176 |  Design area 22561 um^2 59% utilization.
+bf3 asked 6.5 891s -0.4016 0.0620 | 4.0733 0.0619 | 4.8015 0.0178 |  Design area 25643 um^2 61% utilization.
+lane8 asked 6.0 420s -5.6886 0.0497 | 2.5899 0.0636 | 3.9840 0.0190 |  Design area 13926 um^2 60% utilization.
+lane5 asked 6.0 472s -5.3657 0.0415 | 2.6647 0.0651 | 4.0371 0.0196 |  Design area 11809 um^2 60% utilization.
+flane5 asked 6.0 452s -3.6159 0.1173 | 3.1837 0.0662 | 4.3394 0.0203 |  Design area 10733 um^2 59% utilization.
+flane7 asked 5.0 548s -4.6673 0.0387 | 2.1669 0.0653 | 3.3323 0.0189 |  Design area 12469 um^2 62% utilization.
+klane4 asked 6.5 358s -0.1507 0.1142 | 4.5094 0.0667 | 5.2862 0.0196 |  Design area 11163 um^2 60% utilization.
+bf4 asked 5.0 -1.9021 0.0572 | 2.6785 0.0648 | 3.4323 0.0192 |  Design area 28797 um^2 63% utilization.
+kint8 asked 6.0 494s -0.0783 -0.0257 | 3.8198 0.0555 | 4.4711 0.0182 |  Design area 26337 um^2 60% utilization.
+kbf2 asked 7.5 954s -0.8452 0.0616 | 4.5550 0.0591 | 5.4614 0.0192 |  Design area 23306 um^2 59% utilization.
+kbf3 asked 6.0 1059s -0.7865 0.0624 | 3.7295 0.0603 | 4.4206 0.0188 |  Design area 26353 um^2 61% utilization.
+kdot asked 6.0 1033s -0.4619 0.0357 | 4.1215 0.0622 | 4.8479 0.0179 |  Design area 45950 um^2 60% utilization.
+klane5 asked 5.5 411s -1.1755 0.0469 | 3.5138 0.0614 | 4.2991 0.0176 |  Design area 12177 um^2 62% utilization.
+kbf4 asked 5.0 885s -1.8388 0.0532 | 2.7131 0.0563 | 3.4657 0.0176 |  Design area 29188 um^2 63% utilization.
+rcast asked 6.5 168s -1.4551 0.0362 | 4.1973 0.0577 | 5.1545 0.0187 |  Design area 3641 um^2 64% utilization.
+rdiv asked 6.5 305s 0.0960 0.0693 | 4.5897 0.0578 | 5.0998 0.0192 |  Design area 6496 um^2 60% utilization.
+rcasthf asked 6.0 183s -0.2125 0.1531 | 4.1612 0.0664 | 4.8951 0.0207 |  Design area 3326 um^2 62% utilization.

@@ -1,0 +1,4 @@
+w/bf2: 6.72 pJ a multiply-add without glitches, 15.60 with, idle clock 2.92 pJ a cycle, leakage 121 uW, per cell
+w/bf3: 7.16 pJ a multiply-add without glitches, 15.38 with, idle clock 4.18 pJ a cycle, leakage 138 uW, per cell
+w/kbf2: 7.02 pJ a multiply-add without glitches, 16.47 with, idle clock 2.92 pJ a cycle, leakage 126 uW, per cell
+w/kbf3: 7.35 pJ a multiply-add without glitches, 15.56 with, idle clock 4.14 pJ a cycle, leakage 142 uW, per cell

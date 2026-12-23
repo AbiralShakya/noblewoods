@@ -1,0 +1,7 @@
+# inside the ORFS image, /w = work folder: bash mc_route.sh NAME TOP "files" PERIOD_NS ["chparam args"]   (RETIMED=1 moves registers; ADDER="-extra-map +/choices/kogge-stone.v" ABCD=1500 is the fast synthesis)
+cd /w; N=$1; export TOP=$2 PERIOD=$4 OUT=/w/out/$1; mkdir -p $OUT; T=/OpenROAD-flow-scripts/tools/install; L=/OpenROAD-flow-scripts/flow/platforms/nangate45
+DU="-dont_use TAPCELL_X1 -dont_use FILLCELL_X1 -dont_use AOI211_X1 -dont_use OAI211_X1"; C=""; RETIME=""; [ -n "$RETIMED" ] && RETIME="abc -dff -D $(awk "BEGIN{print int($PERIOD*700)}") -liberty slow.lib $DU; opt_clean;"; [ -n "$5" ] && C="chparam $5 $TOP;"
+$T/yosys/bin/yosys -q -l $OUT/synth.log -p "read_verilog -sv $3; $C synth -top $TOP -noabc $ADDER; flatten; opt -full; extract_fa -fa; techmap -map $L/cells_adders.v; techmap; opt -fast -purge; $RETIME dfflibmap -liberty slow.lib $DU; abc -D ${ABCD:-$(awk "BEGIN{print int($PERIOD*830)}")} -liberty slow.lib $DU; setundef -zero; hilomap -hicell LOGIC1_X1 Z -locell LOGIC0_X1 Z; opt_clean -purge; splitnets -ports; rename -top $TOP; write_verilog -noattr -noexpr $OUT/mapped.v" || exit 1
+s=$(date +%s); $T/OpenROAD/bin/openroad -no_init -exit mc_flow.tcl > $OUT/flow.log 2>&1 || tail -3 $OUT/flow.log
+for c in slow typ fast; do LIBC=$c $T/OpenROAD/bin/openroad -no_init -exit mc_sta.tcl > $OUT/sta_$c.log 2>&1; done
+echo "$N asked $PERIOD $(( $(date +%s)-s ))s $(for c in slow typ fast; do grep 'worst slack' $OUT/sta_$c.log | awk '{printf "%s ",$NF}'; echo -n "| "; done) $(grep -i 'design area' $OUT/flow.log | tail -1)" >> mc.log

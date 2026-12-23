@@ -48,21 +48,13 @@ Prediction, written first: [attention_plans.md](../predictions/attention_plans.m
 [array_rtl.md](array_rtl.md) ran products with weights, not attention. Two of its findings carry over.
 
 - The engine is 3 to 7% fast on every product it ran. Nothing here corrects for that.
-- **A rule the engine does not check: a sum cannot be read back for R + 2 clocks.** The score product is safe, with 128 blocks of keys to take turns. The value product is not. Each of its 4 output blocks takes 64 tiles in a row on 64 rows (32 on 128 rows), 8 clocks apart, so the same sums come round after 32 clocks and need 66 (130 on 128 rows).
-
-By hand, in clocks a wave:
-
-| | Engine | Chain of read-backs, one sum a block |
-|---|---:|---:|
-| 64x64: 512 tiles of 8 | 4,096 | 63 x 66 = 4,158 |
-| 128x64: 256 tiles of 8 | 2,048 | 31 x 130 = 4,030 |
-
-With two waves in flight the next wave's scores fill the gaps, which is enough on 64 rows (1.5% over) and **not on 128, where attention's array time would double**. The way out is to keep several sums for each output block and add them at the end: 2 on 64 rows, 5 on 128, 512 bytes each. A compiler can do it. The engine neither requires it nor charges it, and it has not been run in RTL.
+- **A sum cannot be read back until it has left the array.** The value product has 4 output blocks an array and comes back to the same sums after 32 clocks. In BF16 it has to wait 194 on 64 rows and 386 on 128. The tables above leave that wait out.
+  With it, and one sum a block, 263 tokens/s become about 200 on 64x64, and 329 become about 145 on 128x64. Two sums a block bring the first back, four the second: [sum_readback.md](sum_readback.md).
 
 ## Should the default change?
 
 For it: the mapper still takes the fastest plan, no point below got slower, and the extra partial sums are charged (a few hundred bytes a bank). A chip's own compiler would use them. At 32,768 tokens the default is 15.1 tokens/s and `overlapped` 68.2, on Qwen3-8B with 16 users.
-Against it: the overlapped key-block plans replace the draining ones, so a wave that only just fits twice could lose its partner to the extra sums (not seen here; keeping both kinds on the list would rule it out). Every published number of an array chip with attention moves, and attention has not been run in RTL.
+Against it: the overlapped key-block plans replace the draining ones, so a wave that only just fits twice could lose its partner to the extra sums (not seen here; keeping both kinds on the list would rule it out). Every published number of an array chip with attention moves, and RTL has run the waves of one array, not a whole step.
 
 `score_buffers: in_place` stays an option. It helps a chip that cannot have the first, and adds 0 to 1% to one that has it.
 

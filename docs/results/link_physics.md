@@ -21,8 +21,8 @@ In the rack, an optical link goes from 5.70 to 6.30 pJ/bit. Its engine is a meas
 
 | Qwen3-8B on `nw45_vlsr_realistic`, one model a chip | Default | `modulation_amplitude` |
 |---|---|---|
-| 576 chips, NVLink domains and a leaf and spine network | 1,554.0 mJ/token | 1,558.2 (+0.3%) |
-| 64 chips, 4 x 4 x 4 torus, a quarter of the links through optical switches | 371.6 | 376.2 (+1.2%) |
+| 576 chips, NVLink domains and a leaf and spine network | 1,344 mJ/token | 1,347 (+0.3%) |
+| 64 chips, 4 x 4 x 4 torus, a quarter of the links through optical switches | 306.1 | 310.2 (+1.3%) |
 
 ## 2. Switches and copper (`switch_chips: published`, `copper_loss: by_length`)
 
@@ -34,40 +34,45 @@ The mean run is 0.4 m (1.65 pJ/bit at 200 Gb/s). Boards keep 15 dB: no length wa
 
 | Qwen3-8B, 32 chips, tensor parallel, reduction in the switch | Switch chips | Switches | Copper lanes | Rack | mJ/token |
 |---|---|---|---|---|---|
-| Default | 18 | 6.72 kW | 338 W | 8.97 kW | 1,772 |
-| `switch_chips` | 8 | 3.36 | 338 | 5.61 | 1,108 |
-| `copper_loss` | 18 | 6.72 | 318 | 8.95 | 1,768 |
-| Both | 8 | 3.36 | 419 | 5.69 | 1,124 |
+| Default | 18 | 6.72 kW | 339 W | 8.81 kW | 1,596 |
+| `switch_chips` | 8 | 3.36 | 339 | 5.45 | 987 |
+| `copper_loss` | 18 | 6.72 | 318 | 8.79 | 1,592 |
+| Both | 8 | 3.36 | 419 | 5.53 | 1,002 |
 
-Speed does not move. Against a torus of the same bandwidth (64 chips, 4 x 4 x 4, one model a chip) the options change the torus from 333 to 344 mJ/token: it has no switch chips, only lanes.
+Speed does not move. Against a torus of the same bandwidth (64 chips, 4 x 4 x 4, one model a chip) the options change the torus from 272 to 282 mJ/token: it has no switch chips, only lanes.
 
-The power of the published switch chip is still our assumption, 420 W by lane count from a switch whose lanes run at half the rate. At twice that, both options together give 1,788 mJ/token, no better than the default.
+The power of the published switch chip is still our assumption, 420 W by lane count from a switch whose lanes run at half the rate. At twice that, both options together give 1,610 mJ/token, no better than the default.
 
-Predicted: 1,120 mJ/token, found 1,124. Predicted 6.3 pJ/bit and under 2% for a rack with optics, found 6.30 and 0.3%.
+The tables are on the chip file as it stands now, with overlapped key blocks and series stages (section 3). Predicted on the file before that: 1,772 to 1,120 mJ/token, found 1,124. Predicted 6.3 pJ/bit and under 2% for a rack with optics, found 6.30 and 0.3%.
 
 ## 3. The stored rank steps
 
-`data/rack/arch_scale*.json` came from a chip file whose Qwen3-8B step is 22 ms. The same runs on `examples/chips/nw45_vlsr_realistic.yaml`, 69 ms, are in `arch_scale_steps_realistic.json` and `arch_scale_realistic.json`, each with its date, command and engine commit.
+`data/rack/arch_scale*.json` came from a chip file whose Qwen3-8B step is 22 ms. The same runs on `examples/chips/nw45_vlsr_realistic.yaml` are in `arch_scale_steps_realistic.json` and `arch_scale_realistic.json`, each with its date, command and engine commit.
 The older files stay and reproduce byte for byte. Every table: [arch_scale_tables_realistic.md](arch_scale_tables_realistic.md).
+
+The chip file changed during the evening, so the runs were made twice. *Before*: single key blocks, a fused product's SRAM traffic after its arithmetic. *Now*: `attention_folds: overlapped` and `fused_stages: in_series`.
 
 Decode, 16 sequences, 4,096 tokens, reduction in the switch, latency fitted on A100s:
 
-| | One chip | Even split | Own share, simulated | Efficiency | Older chip |
-|---|---|---|---|---|---|
-| Qwen3-8B, tensor, 8 chips | 69.34 ms | 8.67 | 10.93 | 73% | 57% |
-| Qwen3-8B, tensor, 16 | | 4.33 | 8.21 | 47% | 37% |
-| Qwen3-8B, tensor, 32 | | 2.17 | 6.74 | 28% | 22% |
-| Qwen4-35B-A3B, tensor, 16 | 52.84 | 3.30 | 13.88 | 22% | 22% |
-| Qwen4-35B-A3B, expert, 64 | | 52.84 | 40.08 | 77% | 57% |
-| Mixtral-8x7B, expert, 8 | 110.78 | 110.78 | 110.78 | 97% | 155% |
+| | One chip, now | Even split | Own share, before | Own share, now | Efficiency, before | Now | Older chip |
+|---|---|---|---|---|---|---|---|
+| Qwen3-8B, tensor, 8 chips | 60.84 ms | 7.60 | 10.93 | 9.49 | 73% | 73% | 57% |
+| Qwen3-8B, tensor, 16 | | 3.80 | 8.21 | 8.21 | 47% | 41% | 37% |
+| Qwen3-8B, tensor, 32 | | 1.90 | 6.74 | 6.27 | 28% | 26% | 22% |
+| Qwen4-35B-A3B, tensor, 16 | 51.03 | 3.19 | 13.88 | 13.01 | 22% | 23% | 22% |
+| Qwen4-35B-A3B, expert, 64 | | 51.03 | 40.08 | 38.27 | 77% | 77% | 57% |
+| Mixtral-8x7B, expert, 8 | 103.21 | 103.21 | 110.78 | 103.21 | 97% | 97% | 155% |
 
-Past 8 chips attention stops shrinking, 3.71 ms on 16 chips and 3.69 on 32: Qwen3-8B has 8 key-value heads, and beyond that chips hold copies. Expert parallelism no longer helps Mixtral on this chip: each chip reads one expert in place of eight, but
-the reads were hidden behind the arrays' SRAM already.
+**What does not split.** Qwen3-8B has 8 key-value heads. Up to 8 chips attention shrinks with the chips and gains from the overlap (4.92 to 3.47 ms on 8). Beyond that each chip still loads a whole head's keys and values and streams two query rows through them, so loading tiles sets the pace:
+3.71 ms on 16 chips and 3.69 on 32, before and now. The overlap makes one chip faster and 16 chips no faster, so efficiency on 16 falls.
+Expert parallelism does not help Mixtral on this chip: each chip reads one expert in place of eight, but the reads were already hidden behind the arrays' SRAM.
 
-Predicted for Qwen3-8B on 16 chips: above 55%. Found 47%, a miss: the network's share did fall, 27% to 11%, but the chip's own share is 1.89 times an even split and the prediction had carried only its repeated part. Predicted the repeated share of Qwen3-8B between 5 and
-10%: found 6.0%. Predicted that Qwen4's falls: it rose, 19.0% to 21.4%, a miss. The residual streams slowed with the corner as much as the products did.
+**First round, predicted and found.** Qwen3-8B on 16 chips above 55%: 47%, a miss; the network's share fell from 27% to 11%, but the chip's own share is 1.89 times an even split and the prediction had carried only its repeated part. Repeated share of Qwen3-8B between 5 and
+10%: 6.0%. Qwen4's falls: it rose from 19.0% to 21.4%, a miss.
 
-Other stored results of the older chip that Circuit to token reads: the token mixers' speeds (`vlsr/stack/steps/model.py`) and the array designs (`docs/results/arch_arrays.json`), see section 5.
+**Second round.** Repeated share of Qwen3-8B on 16 chips falls to 3 to 5%: it rose to 7.7%, a miss, and in the wrong direction. One chip's share on 16 chips about 7 ms: unchanged at 8.21, a miss. On 32 chips 5.5 to 6 ms: 6.27, a miss; the gain is in the feed-forward product and not in attention.
+Efficiency on 16 chips up by 0 to 4 points: down by 6, a miss. Attention still stops shrinking past 8 chips: found. Qwen4 tensor on 16 within 2 points: found. Expert parallel up by 1 to 3 points: 0 to 1, a near miss.
+The common error: the overlap was expected to save fill and drain on every chip. It saves time only where the plan waited for its next block; a chip that streams two rows through a tile of 64 waits for the tile itself.
 
 ## 4. Echoes later than 30 symbols on the measured backplanes
 
@@ -88,15 +93,16 @@ Predicted: mostly real, found so. Also predicted: over 70% of the late power in 
 
 ## 5. Other stored results of the older chip
 
-The token mixers of `docs/results/arch_models` on the realistic chip (`docs/results/arch_models/nw45_vlsr_realistic.json`, with its command), tokens per second, 16 sequences, against the older chip file:
+The token mixers of `docs/results/arch_models` on the realistic chip (`docs/results/arch_models/nw45_vlsr_realistic.json`, with its command), tokens per second at 16 sequences. Before and now as in section 3:
 
-| Every layer | 4,096 tokens | 32,768 | Older, 4,096 | Older, 32,768 |
-|---|---|---|---|---|
-| Grouped attention | 820 | 64 | 2,670 | 139 |
-| Latent attention | 472 | 75 | 1,131 | 179 |
-| Sparse attention | 509 | 415 | 1,314 | 946 |
-| Gated DeltaNet | 1,223 | 1,223 | 3,312 | 3,312 |
-| Kimi Delta Attention | 1,203 | 1,203 | 3,249 | 3,249 |
-| Mamba-2 | 1,499 | 1,499 | 3,418 | 3,418 |
+| Every layer | 4,096 tokens, before | Now | 32,768, before | Now | Older chip, 4,096 | 32,768 |
+|---|---|---|---|---|---|---|
+| Grouped attention | 820 | 1,032 | 64 | 243 | 2,670 | 139 |
+| Latent attention | 472 | 687 | 75 | 124 | 1,131 | 179 |
+| Sparse attention | 509 | 615 | 415 | 483 | 1,314 | 946 |
+| Gated DeltaNet | 1,223 | 1,223 | 1,223 | 1,223 | 3,312 | 3,312 |
+| Kimi Delta Attention | 1,203 | 1,203 | 1,203 | 1,203 | 3,249 | 3,249 |
+| Mamba-2 | 1,499 | 1,499 | 1,499 | 1,499 | 3,418 | 3,418 |
 
-The order of the mixers is unchanged. All are 2.2 to 3.3 times slower.
+Predicted: grouped attention gains 10 to 25% at 4,096 tokens, found 26%, and more at 32,768, found 3.8 times. Latent and sparse 5 to 20%: 45 and 21%, both above. The recurrent mixers 2 to 10%: nothing, a miss; their feed-forward gate waits on the SRAM's port either way. The order stays at 4,096 tokens; at 32,768 grouped attention passes
+latent attention. At 32,768 tokens grouped attention is faster here than on the older chip file, which had single key blocks.

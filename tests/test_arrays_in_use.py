@@ -31,7 +31,7 @@ def chip(count):
 def fake(times):
     def evaluate(part, model, batch, context, phase, **_):
         count = part.design_edits["array_count"]
-        assert "arrays_in_use" not in part.design_edits and part.design_edits["arrays_wired"] == count
+        assert "arrays_in_use" not in part.design_edits and part.design_edits["arrays_wired"] in (count, None)
         return {"feasible": True, "step_time_s": times[count], "tokens_per_s": 1 / times[count], "energy_j_per_token": 2.0,
                 "energy_j_per_token_by_component": {"static": 2.0}}
     return evaluate
@@ -52,6 +52,18 @@ def test_more_arrays_never_lose_up_to_twice_as_many(monkeypatch):
     times = {1: 8.0, 2: 5.0, 3: 5.5, 4: 3.0, 5: 3.6, 6: 3.4, 7: 3.3, 8: 3.1}
     best = [arrays_in_use.best(fake(times), chip(n), "m", 1, 1, "decode")["step_time_s"] for n in range(4, 9)]
     assert best == sorted(best, reverse=True) == [3.0] * 5
+
+
+def test_the_base_regions_are_kept_where_they_are_faster(monkeypatch):
+    monkeypatch.setattr(arrays_in_use, "_idle_watts", lambda *a: 0.0)
+
+    def evaluate(part, *point, **_):
+        time = {None: 3.9, 5: 4.0}.get(part.design_edits["arrays_wired"], 6.0)
+        return {"feasible": True, "step_time_s": time, "tokens_per_s": 1 / time}
+
+    row = arrays_in_use.best(evaluate, chip(5), "base", 1, 1, "decode")
+    assert (row["arrays_in_use"], row["step_time_s"]) == (5, 3.9)
+    assert arrays_in_use.chosen(chip(5), "base", 1, 1, "decode").design_edits["arrays_wired"] is None
 
 
 def test_off_unless_asked_for():

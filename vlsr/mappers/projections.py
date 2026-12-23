@@ -6,6 +6,7 @@ from functools import lru_cache
 import math
 
 from vlsr.ir import FORMAT_BITS
+from vlsr.mappers import sum_readback
 from vlsr.weight_arrival import load_cycles
 from vlsr.mappers.accelforge import (
     _NativeMappingRejected, _Tree, _UNPRICED_ACTION, _UNPRICED_COMPONENT, _local_sram, _loop, _memory, _run_tree,
@@ -504,6 +505,14 @@ def _build_projection(ops, units, hw, homes, local, budgets, shard_width=None, e
     total = sum(p.repetitions for p in panels)
     array_cycles = waves((p.array_cycles, p.repetitions) for p in panels)
     edge_count = waves(edge_demands)
+    if sum_readback.counted() and mat.k > rows and unit.fold_pipelining == "pipelined":
+        stripe = math.ceil(tile_m * cols * psum / (8 * budget.granule_bytes)) * budget.granule_bytes
+        blocks = sum(count * reps for count, reps in edge_demands) / unit.count
+        taken, added = sum_readback.per_array(math.ceil(mat.k / rows), blocks, max(tile_m, load), rows, mat.compute_fmt, stripe, 1,
+                                              budget.bytes_per_bank - sum(x.bytes_per_bank for x in live))
+        array_cycles = max(array_cycles, taken.cycles + fill)
+        if added:
+            live = (*live, BufferLifetime(local.name, f"{mat.name}.turns", added * stripe, "partial sums of blocks taking turns"))
     edges = (unit.fill_drain_cycles(mat.compute_fmt) * edge_count, edge_count, unit.array_edge_basis)
     actions = tuple(NativeAction(component, storage, None if role == "None" else role, verb, amount,
                                  "operations" if verb == "compute" else "bits", ops[idx].name)

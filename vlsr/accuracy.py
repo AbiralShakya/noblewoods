@@ -16,10 +16,12 @@ from typing import Any, Dict, Mapping, Optional
 
 # name: (choices, what it corrects, where the evidence is)
 OPTIONS: Dict[str, tuple] = {
-    "corner": (("slow", "slow_library"),
+    "corner": (("slow", "slow_library", "library", "library_deeper"),
                "One process corner for the whole die. Arrays, vector lanes and SRAM are clocked at typical periods while the bus is sized "
                "for the slow corner. slow: 1.92 times the period, the factor the bus was sized with (our SPICE). slow_library: 3.5 "
-               "times, the routed INT8 block in NanGate45's own slow library.", "vlsr/array_corrections.py"),
+               "times, the routed INT8 block in NanGate45's own slow library. library: each block's own period, routed against that library's slow and fast "
+               "corners. library_deeper: the same with one more register in the bf16 multiply-add and the vector lane, and their cost.",
+               "vlsr/array_corrections.py, docs/results/one_corner.md"),
     "weight_load": (("together", "skewed", "dot_tiles"),
                     "How a broadcast weight load meets the activation wave. together: the drawn circuit, a row's weights "
                     "written in all columns in one clock, which spaces tiles by columns + rows per clock. skewed: delay "
@@ -54,13 +56,29 @@ OPTIONS: Dict[str, tuple] = {
                         "pins already pays for refresh, but a kernel limited by the arrays or the bus never saw the gap. counted: behind the 256 KiB "
                         "buffer of expert_weights. counted_512k: behind twice that, in the area, leakage and energy too. Needs expert_weights.",
                         "vlsr/hbm_accuracy.py, docs/results/array_rtl.md"),
+    "hbm_standby": (("per_stack", "per_channel", "per_channel_high"),
+                    "Standby of an HBM stack from the memory power three idle H200s report (35 to 45 W for six HBM3E stacks), not from a model's current. "
+                    "per_stack: an HBM4 stack idles like an HBM3E one, 6.1 W and refresh. per_channel: twice the channels, twice the power, 12.2 W. "
+                    "per_channel_high: 14.4 W, from the hungriest board.", "vlsr/dram_published_energy.py, docs/results/one_corner.md"),
+    "hbm_phy": (("intel4", "soi32", "soi45"),
+                "The circuits that serialize, clock and sample 8 Gb/s a wire at the die edge, charged on every bit that crosses. The engine charges the wire and its driver "
+                "only. intel4: 0.5 pJ a bit, an HBM3 PHY measured at 7.2 Gb/s. soi32: 1.4, a measured 12 Gb/s parallel link in 32 nm. soi45: 5.3, a "
+                "measured 10 Gb/s silicon-interposer link in 45 nm over 4 cm, ten times our reach.", "vlsr/hbm_phy.py, docs/results/one_corner.md"),
     "expert_weights": (("streamed",),
                        "The chosen experts' weights go from HBM into the arrays while the products run. Today they are fetched whole "
                        "first, into storage the die does not have (320 MB a layer at 16 users). The buffer that puts HBM's replies "
                        "back in order is in the area, leakage and energy.", "vlsr/array_corrections.py, workloads/builders.py"),
+    "sum_readback": (("counted",),
+                     "A partial sum can be read back only after it has left the array and been written: 3 clocks a row for BF16, 1 for "
+                     "INT8, and 2 more. Folds of one block wait for it unless other blocks or separate sums fill the time.",
+                     "vlsr/mappers/sum_readback.py, docs/results/attention_rtl.md (RTL of one array)"),
     "sram_clock": (("array",),
                    "On-die SRAM serves one read or write a port each array clock (318.7 MHz), not each 500 MHz clock of its own with a "
                    "crossing nobody charges.", "vlsr/fabric.py"),
+    "sram_cell": (("wide", "wide_1v1"),
+                  "A 6T cell that can be read in every corner. OpenRAM's cell fails about 190 of 18 MiB's bits with fast n, slow p transistors at 85 C. Both widen the "
+                  "pull-downs from 205 to 300 nm, 7% more cell. wide: 1.0 V, level shifters into 1.1 V logic, spare rows for writes in the cold slow-n corner. wide_1v1: "
+                  "one 1.1 V supply, no shifters and no spares, more energy and leakage.", "vlsr/sram_cell.py, repro/circuit_corner/sram_assist.py"),
     "fused_stages": (("in_series",),
                      "A product fused with element work (a gate, a softmax): the products' own SRAM traffic runs beside the array, and the "
                      "vector lanes start when it is done. Without it every read of the kernel ends before any compute starts.",

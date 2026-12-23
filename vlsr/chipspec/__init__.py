@@ -412,6 +412,13 @@ def _compile_design(spec, base: Path) -> CompiledChip:
             _err("compute.arrays.in_use", f"{in_use!r}", "all (default), best")
         if in_use == "best":
             edits["arrays_in_use"] = in_use
+    if isinstance(installed, dict) and "sums_per_block" in installed:       # opt-in: vlsr/mappers/sum_readback.py
+        installed = dict(installed)
+        separate = installed.pop("sums_per_block")
+        if separate != "best" and (type(separate) is not int or not 1 <= separate <= 8):
+            _err("compute.arrays.sums_per_block", f"{separate!r}", "1 (default) to 8, or best")
+        if separate != 1:
+            edits["sums_per_block"] = separate
     arr, opted = array_design.parse(installed, _err)
     if opted:
         edits["array_design"] = opted

@@ -20,7 +20,7 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-BASE, ROWS = "nw45_vlsr", 32             # --chip realistic: nw45_vlsr_realistic, whose loader writes 8 rows a cycle
+BASE, ROWS, IN_USE = "nw45_vlsr", 32, None             # --chip realistic: nw45_vlsr_realistic, whose loader writes 8 rows a cycle, with as many arrays at work as are fastest
 MODELS = ("qwen4_35b_a3b", "qwen3_5_2b")
 BATCHES = (1, 16, 64)
 # name: (arrays, rows, columns, vector banks per array, lanes field). lanes x banks_per_array = 1,024 lanes in all.
@@ -43,6 +43,8 @@ def chip(count, rows, columns, banks=8, lanes=128, bus=16384, load=None, **array
     if arrays.get("dataflow") != "output_stationary":
         spec["compute"]["arrays"]["weight_load"] = load or {"rows_per_cycle": min(ROWS, rows), "mode": "broadcast"}
     spec["compute"]["vector"] = {"lanes": lanes, "banks_per_array": banks}
+    if IN_USE:
+        spec["compute"]["arrays"]["in_use"] = IN_USE
     return spec
 
 
@@ -57,8 +59,10 @@ def seven(count, rows, columns):
 
 def points(study):
     if study == "base":             # the chip file as it ships, at 25 C
-        return {BASE: {**yaml.safe_load((ROOT / f"examples/chips/{BASE}.yaml").read_text()),
-                              "thermal": {"mode": "fixed", "junction_c": 25}}}
+        spec = {**yaml.safe_load((ROOT / f"examples/chips/{BASE}.yaml").read_text()), "thermal": {"mode": "fixed", "junction_c": 25}}
+        if IN_USE:
+            spec["compute"]["arrays"]["in_use"] = IN_USE
+        return {BASE: spec}
     if study == "shape":
         return {name: chip(*s) for name, s in SHAPES.items()}
     if study == "buffer":
@@ -77,6 +81,8 @@ def boundary(term):
 def row(study, name, model, batch, result, phase="decode", context=4096):
     out = {"study": study, "design": name, "model": model, "batch": batch, "phase": phase, "context": context, "tokens_per_s": result.get("tokens_per_s"),
            "j_per_token": result.get("energy_j_per_token"), "error": result.get("error")}
+    if result.get("arrays_in_use"):
+        out["arrays_in_use"], out["arrays_installed"] = result["arrays_in_use"], result["arrays_installed"]
     if result.get("ops"):
         bound, kinds = {}, {}
         for op in result["ops"]:
@@ -115,9 +121,9 @@ def main():
     ap.add_argument("--jobs", type=int, default=3)
     ap.add_argument("--out", type=Path)
     args = ap.parse_args()
-    global BASE, ROWS
+    global BASE, ROWS, IN_USE
     if args.chip:
-        BASE, ROWS = "nw45_vlsr_realistic", 8
+        BASE, ROWS, IN_USE = "nw45_vlsr_realistic", 8, "best"
     jobs = [(s, n, m, b, c, args.phase, k) for s in args.studies for m in args.models for k in args.contexts
             for b in args.batches for n, c in points(s).items()
             if not args.designs or n in args.designs]

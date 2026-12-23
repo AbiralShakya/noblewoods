@@ -21,8 +21,24 @@ SPICE_SHARE = (273.7 - 156.2) / (439.0 - 156.2)
 CORNER = {"slow": 1.92, "slow_library": 7.41 / 2.12}
 
 
+# Slow-corner periods of blocks routed against NanGate45's slow and fast libraries together (repro/circuit_corner/mc_route.sh, docs/results/one_corner.md), ns.
+# ``library``: today's pipelines. ``library_deeper``: one more register in the bf16 multiply-add and in the vector lane's, faster adders in both, casts with one register
+# a stage (6.21 ns; CVFPU's take 7.96). The lane's divider takes 6.40.
+# sram: the 4 KiB macro's typical 1.953 ns times its access delay at slow devices, 0.9 V and 125 C over typical (sram_corner.py).
+LIBRARY_NS = {"library": {"int8": 7.41, "bf16": 8.35, "lane": 10.77}, "library_deeper": {"int8": 6.08, "bf16": 6.79, "lane": 6.65}}
+SRAM_FACTOR = {"library": 1149 / 480, "library_deeper": 1149 / 480}
+# What the deeper pipelines cost, over today's: the two routed 2 x 2 bf16 blocks and the two routed lanes. A fourth clock a row lengthens the bf16 drain by its rows.
+# The lane is a third of a lane's cells and a quarter of its clock energy; the divider and integer unit are as they were.
+# INT8 routed for the slow library is 9% larger (10% for the dot-product tile) at the same energy.
+DEEPER = {"int8": {"area": 26337 / 24213, "idle": 1.0, "mac": 1.0, "clocks_per_row": 0},
+          "bf16": {"area": 26353 / 23306, "idle": 4.14 / 2.92, "mac": 7.35 / 7.02, "clocks_per_row": 1},
+          "lane": {"area": 1.031, "idle": 1.084}}
+
+
 def corner_factor():
-    return CORNER.get(accuracy.choice("corner"), 1.0)
+    """Slow over typical period of the SRAM macros, and of every block where one factor is stated for the die."""
+    name = accuracy.choice("corner")
+    return SRAM_FACTOR[name] if name in SRAM_FACTOR else CORNER.get(name, 1.0)
 
 
 # Reads of one tensor come back from HBM out of order. Until they are in order they wait: as many bytes as the controller of each channel keeps in flight,
@@ -95,14 +111,27 @@ def installed(hbm_stacks=2):
     from vlsr.backends import openroad
     saved, slower = (logic.logic_profile, openroad.matrix_mesh, logic.vector_bank), corner_factor()
     logic.logic_profile = lambda *a, **k: _edit(saved[0](*a, **k), hbm_stacks)
-    if slower != 1:                                        # every routed period; energies stay typical
+    periods = LIBRARY_NS.get(accuracy.choice("corner"))
+    if periods or slower != 1:                             # every routed period; energies stay typical
+        deeper = DEEPER if accuracy.choice("corner") == "library_deeper" else None
+
         def mesh(*a, **k):
-            row = saved[1](*a, **k)
-            return {**row, "fmax_ghz": row["fmax_ghz"] / slower}
+            row = dict(saved[1](*a, **k))
+            row["fmax_ghz"] = 1 / periods[row["format"]] if periods else row["fmax_ghz"] / slower
+            if deeper:
+                more = deeper[row["format"]]
+                for key, by in (("area_mm2", "area"), ("area_mm2_cells", "area"), ("leakage_w", "area"), ("idle_pj_per_cycle", "idle"), ("energy_pj_per_mac", "mac")):
+                    row[key] *= more[by]
+                row["fill_drain_cycles"] += more["clocks_per_row"] * row["rows"]
+            return row
 
         def bank(*a, **k):
             row, source = saved[2](*a, **k)
-            return {**row, "certified_period_ps": row["certified_period_ps"] * slower}, source
+            row = {**row, "certified_period_ps": periods["lane"] * 1e3 if periods else row["certified_period_ps"] * slower}
+            if deeper:
+                for key, by in (("core_area_um2", "area"), ("cell_area_um2", "area"), ("leakage_w", "area"), ("idle_pj_per_cycle", "idle")):
+                    row[key] = row[key] * deeper["lane"][by]
+            return row, source
         openroad.matrix_mesh, logic.vector_bank = mesh, bank
     try:
         yield

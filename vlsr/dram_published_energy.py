@@ -2,8 +2,24 @@
 
 from functools import lru_cache
 
+from vlsr.accuracy import choice
 from vlsr.presets import HW_DIR
 from vlsr.spec import load_yaml
+
+# Memory power nvidia-smi reports on three idle H200s: six HBM3E stacks, 192 pseudochannels, refresh included. The refresh the same study's model has
+# for one pseudochannel, (258.72 - 158.18) mW for 350 ns in every 3,900 ns, is taken off, because the engine charges refresh by itself.
+MEASURED_IDLE = {"w": (44.95, 35.55, 34.75), "stacks": 6, "pseudochannels": 192, "refresh_w_per_pseudochannel": (.25872 - .15818) * 350 / 3900,
+                 "source": "Olgun et al., Ayna, MICRO 2026, arXiv:2610.14244, Figure 22; data in github.com/CMU-SAFARI/HBM-Power, case_studies/hbm3e_validation/data"}
+
+
+def measured_hbm_standby(basis, pseudochannels):
+    """accuracy.hbm_standby: watts of one stack, and how. per_stack: a stack idles like an HBM3E stack. per_channel: each pseudochannel does,
+    and HBM4 has twice as many. per_channel_high: the same from the hungriest of the three boards."""
+    m = MEASURED_IDLE
+    board = max(m["w"]) if basis == "per_channel_high" else sum(m["w"]) / len(m["w"])
+    each = board / m["pseudochannels"] - m["refresh_w_per_pseudochannel"]
+    count = m["pseudochannels"] / m["stacks"] if basis == "per_stack" else pseudochannels
+    return each * count, f"{1e3 * each:.1f} mW x {count:g} pseudochannels, from {board:.1f} W for six idle HBM3E stacks less refresh"
 
 
 @lru_cache
@@ -223,6 +239,10 @@ def estimated_energy(technology, timing):
     else:
         result["standby_w_per_instance"] = row(idle * population / 1000, "W/instance",
                                                f"{idle:g} mW × {population:g} {unit_name} / 1000")
+    if technology.startswith("hbm") and (basis := choice("hbm_standby")):
+        watts, how = measured_hbm_standby(basis, population)
+        result["standby_w_per_instance"] = {**row(watts, "W/instance", how), "document": MEASURED_IDLE["source"],
+                                            "label": f"engineering estimate for {technology.upper()} from HBM3E idle power measured on three H200"}
     result["refresh_w_per_instance"] = row(None, "W/instance",
         f"{refresh_per_page:g} pJ per reference page × {pages_per_refresh:g} installed pages "
         f"× {page:g}/{ref_page:g} × installed command rate. Assume {ref_commands} reference refresh commands per rotation.")
