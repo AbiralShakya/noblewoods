@@ -1111,7 +1111,8 @@ def with_staging(hw: HardwareSpec, acc: Mapping[str, Mapping[str, LevelTraffic]]
                     label += "@"
                 slot = tier.setdefault(label, LevelTraffic(staged=True, staging_source=source))
                 slot.read_bytes += payload
-                slot.write_bytes += payload
+                if stage.technology != "wires":            # a boundary without storage carries the byte once
+                    slot.write_bytes += payload
     return out
 
 
@@ -3873,9 +3874,18 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
 
                 rank_network = rank_transport(hw, Parallelism(tp=n_chips), (rank_sources,))
 
+    nested = ()
+    if hw.meta.get("nests"):                       # operations with a loop nest of the user's own (vlsr.ideas.memory)
+        from vlsr.ideas.memory import NestMapper, schedule
+
+        nested = NestMapper(hw, schedule(hw, wl))
+        nested.decisions = mapping_decisions
+
     def assigned_unit(op, homes=None):
         constraint = constraints.get(op.name)
         staging_enabled = "staging" not in skip_terms
+        if op.name in nested and nested.unit(op.name):
+            return select_unit(hw, op, fmt_fallback, {op.kind: nested.unit(op.name)}, homes, staging=staging_enabled)
         if constraint is None or constraint.unit is None:
             return select_unit(hw, op, fmt_fallback, unit_for, homes, staging=staging_enabled)
         unit = hw.unit(constraint.unit)
@@ -3939,7 +3949,9 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
     # ---- mappers ---------------------------------------------------------------------
     mapper_cache: Dict[str, Mapper] = {}
 
-    def mapper_for(unit: ComputeUnit, op_kind: str) -> Mapper:
+    def mapper_for(unit: ComputeUnit, op_kind: str, op_name: Optional[str] = None) -> Mapper:
+        if op_name in nested:
+            return nested
         if unit.direct_rate:
             if "ideal" not in mapper_cache:
                 mapper_cache["ideal"] = make_mapper("ideal")
@@ -4001,7 +4013,7 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
             selected = tuple(assigned_unit(op) for op in ops)
             units = tuple(unit for unit, _, _ in selected)
             matrix = [(op, unit) for op, unit in zip(ops, units) if op.kind == "matmul"]
-            mp = mapper_for(matrix[0][1], "matmul")
+            mp = mapper_for(matrix[0][1], "matmul", matrix[0][0].name)
             classify_group = getattr(mp, "group_kind", None)
             if classify_group is None:
                 continue
@@ -4011,7 +4023,7 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
             if indices != list(range(indices[0], indices[-1] + 1)):
                 group_fallbacks[group] = "joined plans require contiguous group members"
                 continue
-            if any(mapper_for(unit, op.kind) is not mp for op, unit in matrix):
+            if any(mapper_for(unit, op.kind, op.name) is not mp for op, unit in matrix):
                 group_fallbacks[group] = "group contractions use different mappers"
                 continue
             kind, reason = classify_group(ops, units)
@@ -4518,6 +4530,8 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
 
     def run_mapper(op: Op, unit: ComputeUnit, hl: Mapping[str, MemoryLevel], k: _Kernel
                    ) -> Tuple[MappingResult, Optional[str]]:
+        if op.name in nested:
+            return nested.map(op, unit, hw, hl), None
         mp = mapper_for(unit, op.kind)
         plan_candidates = getattr(mp, "plan_candidates", None)
         can_plan = plan_candidates is not None and op.kind == "matmul"
@@ -5856,7 +5870,7 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                 from vlsr.mappers.builtin import CalibratedMapper
 
                 indexed_read = CalibratedMapper.efficiency_key(op, unit) is None
-            mp = None if indexed_read else mapper_for(unit, op.kind)
+            mp = None if indexed_read else mapper_for(unit, op.kind, op.name)
             if constraint is not None:
                 if profile is not None:
                     raise constraint.error("a software stack profile fixes the execution mapping")
@@ -6095,7 +6109,7 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                                            immutable=pricing_only and op.kind != "gather" and profile is None)
                     if (not replaying and not pricing_only and profile is None
                             and (constraint is None or constraint.unit is None)
-                            and op.kind not in unit_for):
+                            and op.kind not in unit_for and op.name not in nested):
                         lowered = _lower_padded_matmul_to_vector(
                             hw, op_eff, unit, res, hl,
                             memory_backend=mem_be, staging="staging" not in skip_terms,
