@@ -10,7 +10,6 @@ mapping      how each product ran: unit, loop nest or tile, utilization, and wha
 """
 from __future__ import annotations
 
-import bisect
 import json
 import math
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
@@ -46,7 +45,7 @@ def occupancy(result: Mapping[str, Any]) -> List[Dict[str, Any]]:
     step, report = _step(result), result.get("report") or {}
     if step is None:
         return []
-    home = {r["tensor"]: (r["level"], r["bytes"], r["cls"]) for r in report.get("residency", ())}
+    home = {r["tensor"]: (r["level"], r["bytes"], r["cls"]) for r in report.get("residency", ()) if not r["is_transient"]}      # a transient streams through, tile by tile
     first: Dict[str, int] = {}
     last: Dict[str, int] = {}
     for i, op in enumerate(step.ops):
@@ -85,84 +84,64 @@ def occupancy(result: Mapping[str, Any]) -> List[Dict[str, Any]]:
     return out
 
 
-class _Stack:
-    """Bytes of the different tensors touched since a tensor was last touched (its LRU stack distance), by a Fenwick tree over the accesses."""
-
-    def __init__(self, n: int):
-        self.tree, self.at = [0.0] * (n + 1), {}
-
-    def _add(self, i, x):
-        i += 1
-        while i < len(self.tree):
-            self.tree[i] += x
-            i += i & -i
-
-    def _sum(self, i):
-        out = 0.0
-        while i > 0:
-            out += self.tree[i]
-            i -= i & -i
-        return out
-
-    def touch(self, name: str, size: float, now: int) -> Optional[float]:
-        before = self.at.get(name)
-        distance = None
-        if before is not None:
-            distance = self._sum(now) - self._sum(before[0] + 1) + size
-            self._add(before[0], -before[1])
-        self._add(now, size)
-        self.at[name] = (now, size)
-        return distance
-
-
 def working_set(step, capacities: Optional[Sequence[float]] = None, classes: Optional[Iterable[str]] = None) -> List[Dict[str, Any]]:
-    """Traffic to the next level against capacity, for a step's tensors in the order it touches them. A tensor larger than the memory goes by every time."""
+    """Traffic to the next level against capacity, for a step's tensors in the order it touches them: a memory that keeps whole tensors, throws out the one
+    not used for longest, writes back what a later operation or the next step reads, and lets a tensor larger than itself go by."""
     if step is None:
         return []
     keep = set(classes) if classes is not None else None
-    events = [(op.phase, a) for op in step.ops for a in op.accesses if (a.read_bytes or a.write_bytes) and (keep is None or a.tensor.cls in keep)]
-    stack = _Stack(len(events))
-    need: Dict[str, List[Tuple[float, float]]] = {}            # phase -> (bytes the memory must have to avoid it, bytes)
-    must: Dict[str, float] = {}
-    dirty: Dict[str, Tuple[str, float]] = {}
-    for now, (phase, a) in enumerate(events):
-        name, size = a.tensor.name, a.tensor.bytes
-        distance = stack.touch(name, size, now)
-        rows = need.setdefault(phase, [])
-        must.setdefault(phase, 0.0)
-        if a.read_bytes:
-            if distance is None:
-                must[phase] += min(a.read_bytes, size) if a.tensor.cls in STAY or name not in dirty else 0.0
-                rows.append((size, max(0.0, a.read_bytes - size)))
-            else:
-                rows.append((distance, min(a.read_bytes, size)))
-                rows.append((size, max(0.0, a.read_bytes - size)))
-                if name in dirty:                              # it was written here and had to leave before it was read again
-                    where, amount = dirty.pop(name)
-                    need[where].append((distance, amount))
-        if a.write_bytes:
-            if name in dirty and a.tensor.cls in STAY:
-                where, amount = dirty.pop(name)
-                need[where].append((distance or size, amount))
-            dirty[name] = (phase, a.write_bytes)
-    for name, (phase, amount) in dirty.items():                # what a later step reads leaves the memory once
-        cls = next(a.tensor.cls for _, a in events if a.tensor.name == name)
-        if cls in STAY or cls == "gradient":
-            must[phase] += amount
+    events = [(op.phase, a.tensor.name, a.tensor.bytes, a.read_bytes, a.write_bytes, a.tensor.cls in STAY or a.tensor.cls == "gradient")
+              for op in step.ops for a in op.accesses if (a.read_bytes or a.write_bytes) and (keep is None or a.tensor.cls in keep)]
+    later: List[bool] = []                                     # is the tensor read again after this access
+    ahead = set()
+    for _, name, _, read, _, _ in reversed(events):
+        later.append(name in ahead)
+        if read:
+            ahead.add(name)
+    later.reverse()
     if capacities is None:
-        top = max((d for rows in need.values() for d, _ in rows), default=1.0)
+        top = sum({name: size for _, name, size, _, _, _ in events}.values())
         capacities = [2.0 ** e for e in range(12, max(13, math.ceil(math.log2(max(top, 2))) + 1))]
     out = []
-    for phase, rows in need.items():
-        rows = sorted(rows)
-        reach = [d for d, _ in rows]
-        after = [0.0]
-        for _, b in reversed(rows):
-            after.append(after[-1] + b)
-        for c in capacities:
-            i = bisect.bisect_right(reach, c)
-            out.append({"phase": phase, "capacity_bytes": c, "traffic_bytes": must[phase] + after[len(rows) - i], "first_touch_bytes": must[phase]})
-    return out
+    for room in capacities:
+        inside: Dict[str, float] = {}                          # name -> bytes, oldest first
+        dirty: Dict[str, float] = {}
+        full, seen = 0.0, set()
+        moved: Dict[str, float] = {}
+        first: Dict[str, float] = {}
+        wanted: Dict[str, bool] = {}
+        for now, (phase, name, size, read, write, stays) in enumerate(events):
+            moved.setdefault(phase, 0.0)
+            first.setdefault(phase, 0.0)
+            wanted[name] = later[now] or stays
+            here = inside.pop(name, None)
+            if here is not None:
+                full -= here
+            if read:
+                if here is None:
+                    moved[phase] += read if size > room else min(read, size)
+                if name not in seen and stays:
+                    first[phase] += min(read, size)
+            seen.add(name)
+            if size > room:
+                moved[phase] += write
+                continue
+            if write:
+                dirty[name] = min(size, dirty.get(name, 0.0) + write)
+            inside[name] = size
+            full += size
+            while full > room:
+                gone = next(iter(inside))
+                full -= inside.pop(gone)
+                if gone in dirty and wanted[gone]:
+                    moved[phase] += dirty[gone]
+                dirty.pop(gone, None)
+        for name, amount in dirty.items():                     # what the next step reads leaves once
+            if wanted[name]:
+                moved[events[-1][0]] += amount
+        out += [{"phase": phase, "capacity_bytes": room, "traffic_bytes": moved[phase], "first_touch_bytes": first[phase]} for phase in moved]
+    phases = list(dict.fromkeys(e[0] for e in events))
+    return sorted(out, key=lambda r: (phases.index(r["phase"]), r["capacity_bytes"]))
 
 
 def product_curve(m: int, n: int, k: int, capacities: Sequence[float], *, a: float = 1.0, b: float = 1.0, c: float = 1.0) -> List[Dict[str, Any]]:
