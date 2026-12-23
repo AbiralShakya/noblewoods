@@ -871,6 +871,18 @@ def _stack_fusion(hw, profile):
         overlap={**dict(profile.fusion_overlap), **dict(hw.fusion.overlap or {})}))
 
 
+LIBRARY_GEMM = "library_gemm"
+
+
+def _check_format_recipe(hw: HardwareSpec, wl: Workload) -> None:
+    """A recipe on a GPU whose matrix units lack one of its formats is refused, as the library refuses it."""
+    name, tensor = wl.meta.get("format_recipe"), next((u for u in hw.compute if u.kind == "tensor_core"), None)
+    if name and tensor is not None:
+        from workloads import format_recipes
+        if reason := format_recipes.missing(format_recipes.get(name), tensor.macs_per_pe_per_cycle):
+            raise EvaluationError(f"format {name}: {reason}")
+
+
 def fused_groups(hw: HardwareSpec, wl: Workload) -> Dict[str, List[int]]:
     """Fusion groups the hardware fuses: group name -> op indices."""
     kinds = wl.fusion_group_kinds()
@@ -880,9 +892,8 @@ def fused_groups(hw: HardwareSpec, wl: Workload) -> Dict[str, List[int]]:
                 f"workload {wl.name!r} has fusion groups but hardware {hw.name!r} does not state fusion.patterns "
                 f"(e.g. [attention, gemm_epilogue, norm], or [none] for unfused)")
         return {}
-    pats = set(hw.fusion.patterns)
-    if "none" in pats:
-        return {}
+    # A library's matrix kernel that widens its weights in registers is one kernel on any GPU (workloads/format_recipes.py).
+    pats = ({LIBRARY_GEMM} if "none" in hw.fusion.patterns else {*hw.fusion.patterns, LIBRARY_GEMM})
     out = {group: [] for group, kind in kinds.items() if kind in pats}
     for i, op in enumerate(wl.ops):
         if op.fusion_group in out:
@@ -2364,6 +2375,8 @@ class _Kernel:
     cache_backing_paths: Dict[str, list] = field(default_factory=dict)
     cache_region_service_s: Dict[str, float] = field(default_factory=dict)
     mapped_boundaries: Tuple[DependencyPhase, ...] = ()
+    # accuracy.fused_stages: each member's (is it on the matrix unit, unit -> seconds, traffic), in program order.
+    stages: list = field(default_factory=list)
     attention_phases: Tuple[TilePhase, ...] = ()
     boundary_input: tuple | None = None
     mapped_vector_phases_s: Dict[int, float] = field(default_factory=dict)
@@ -2767,6 +2780,9 @@ def _kernel_terms(hw: HardwareSpec, k: _Kernel, f: float, overlap: bool,
     if k.vector_dependency_s:
         terms["vector_dependency"] = k.vector_dependency_s / f
         comp = maximum(comp, terms["vector_dependency"])
+    in_series = 0.0
+    if k.stages and k.coarse_fused_completion and not (k.ordered_memory or k.serial_service):
+        in_series = _stages_in_series(k, terms, transfer_terms)
     if k.overlap is not None:
         overlap = k.overlap
     if k.serial_service:
@@ -2848,6 +2864,8 @@ def _kernel_terms(hw: HardwareSpec, k: _Kernel, f: float, overlap: bool,
             if terms.get(f"logic_ingress:{unit}"):
                 busy[f"logic_ingress:{unit}"] = terms[f"logic_ingress:{unit}"]
         busy.update({name: seconds for name, seconds in transfers.items() if name != "placed_bank_waves"})
+        if k.stages and k.joined_service == "staged":
+            busy = _own_port_time(k, busy)
         t = joined_service_time(k.joined_service, busy, workspace=f"memory:{k.joined_workspace}",
                                 matrix=f"compute:{k.joined_matrix}", waves=k.joined_waves)
         t = maximum(t, transfers.get("placed_bank_waves", float()))
@@ -2862,9 +2880,14 @@ def _kernel_terms(hw: HardwareSpec, k: _Kernel, f: float, overlap: bool,
         streamed = {name: (carrier_elapsed[name] + add_clock_detail(fifo_extra[name]) if name in fifo_extra else seconds)
                     for name, seconds in others.items() if name != INTERCONNECT}
         t = maximum([comp, network_time, *streamed.values()])
-        causal, _ = completion(k.memory_paths, logic=f, memory=f_mem, compute_s=comp,
-                               materialized=materialized, entry_tiers=entry, stream_scale=stream_scale,
-                               coarse_fused=k.coarse_fused_completion)
+        if in_series:
+            # The first operand must arrive before the first stage, and the last result drains after the last one.
+            t = maximum(t, in_series)
+            causal, _ = completion(k.memory_paths, logic=f, memory=f_mem, compute_s=in_series, materialized=True, stream_scale=stream_scale)
+        else:
+            causal, _ = completion(k.memory_paths, logic=f, memory=f_mem, compute_s=comp,
+                                   materialized=materialized, entry_tiers=entry, stream_scale=stream_scale,
+                                   coarse_fused=k.coarse_fused_completion)
         if continuous_gt(causal, t):
             terms["memory_completion"] = causal - t
             t = causal
@@ -3057,6 +3080,44 @@ def _kernel_terms(hw: HardwareSpec, k: _Kernel, f: float, overlap: bool,
         if cls and cls[0] not in ("flop", "fma"):
             bound = f"{bound}:{cls[0]}"
     return t, terms, bound
+
+
+def _own_port_time(k: _Kernel, busy: Dict[str, float]) -> Dict[str, float]:
+    """``busy`` with the workspace port's time split between the products and the element work, by the bytes each moves (accuracy.fused_stages). The staged rule puts the whole
+    port in the element work's stage; the partial sums and the streamed operand cross it while the array multiplies."""
+    port = f"memory:{k.joined_workspace}"
+    moved = {True: 0.0, False: 0.0}
+    for matrix, _, access in k.stages:
+        moved[matrix] += sum(tr.read_bytes + tr.write_bytes for tr in access.get(k.joined_workspace, {}).values())
+    total_bytes = moved[True] + moved[False]
+    if port not in busy or not total_bytes:
+        return busy
+    return {**busy, port: busy[port] * moved[False] / total_bytes, f"{port}:products": busy[port] * moved[True] / total_bytes}
+
+
+def _stages_in_series(k: _Kernel, terms, transfer_terms) -> float:
+    """Seconds of a fused kernel whose products and element work follow one another (accuracy.fused_stages, vlsr/derivations/fused_stage_sim.py).
+
+    Members that follow each other on the same kind of unit are one stage: chained element work streams through the lanes. A stage takes the largest of its compute and of each
+    path's service for its own traffic. The members' compute is scaled to the kernel's priced terms, so clocks and stack efficiencies carry over."""
+    stages: List[Tuple[bool, Dict[str, float], Dict[str, Dict[str, LevelTraffic]]]] = []
+    for matrix, seconds, access in k.stages:
+        if not stages or stages[-1][0] != matrix:
+            stages.append((matrix, {}, {}))
+        for unit, value in seconds.items():
+            stages[-1][1][unit] = stages[-1][1].get(unit, 0.0) + value
+        _add_access(stages[-1][2], access)
+    whole: Dict[str, float] = defaultdict(float)
+    for _, seconds, _ in stages:
+        for unit, value in seconds.items():
+            whole[unit] += value
+    total_s = 0.0
+    for _, seconds, access in stages:
+        compute = sum(terms.get(f"compute:{unit}", 0.0) * value / whole[unit] for unit, value in seconds.items() if whole[unit])
+        intake = max((terms.get(f"logic_ingress:{unit}", 0.0) * value / whole[unit] for unit, value in seconds.items() if whole[unit]), default=0.0)
+        moved = transfer_terms(access, None) if access else {}
+        total_s += max(compute, intake, max(moved.values(), default=0.0))
+    return total_s
 
 
 def _kernel_conflict(hw, left, right, comm_overlap):
@@ -3346,6 +3407,7 @@ def _evaluate_at_operating_point(hw: HardwareSpec, wl: Workload, **options) -> R
 
 
 def _evaluate_selected_point(hw: HardwareSpec, wl: Workload, **options) -> Report:
+    _check_format_recipe(hw, wl)
     from vlsr.dram_temperature import evaluate_at_dram_temperature, operating_timing
 
     if _crossing_probe.get() and "_compute_assertions" not in options:
@@ -3995,6 +4057,8 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
         # installed state. Workspace belongs to the dispatched wave shape.
         internal = internal | (wl.tensors().keys() - _wafer_admission_tensors)
         staging, scratch, peer_bytes = {}, {}, {}
+    from vlsr.accuracy import choice as accuracy_choice
+    staged_kernels = accuracy_choice("fused_stages") == "in_series"
     from vlsr.split_step import current as _step_edit
     if (edit := _step_edit()) is not None and not replaying:
         pin = edit.pins(lambda *a, **k: plan_residency(*a, priority=priority, allowed_classes=allowed_classes, aliases=shard_banks,
@@ -5110,6 +5174,8 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                 acc = apply_cache(trial, op, acc, member.cache_stream, record=False,
                                   compiled=bool(member.cache_stream or op.ordered_spans))
             _add_access(trial.access, acc)
+            if staged_kernels:
+                trial.stages.append((unit.kind in MATRIX_KINDS, {}, deepcopy(acc)))
             if not joint_cache and hw.meta.get("_clock_bridges"):
                 clock_member_memory(trial, unit, acc, member_index)
             if not joint_cache and not trial.ordered_memory and not trial.wafer_backing_reads:
@@ -5448,7 +5514,9 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                 k = _Kernel(name=op.fusion_group, ops=[], units=(), fused=True)
                 k.pattern = op.fusion_kind
                 k.tiled = (hw.fusion.overlap or {}).get(k.pattern) == TILED
-                if k.pattern not in (hw.fusion.overlap or {}):
+                if k.pattern == LIBRARY_GEMM:
+                    k.overlap = (hw.fusion.overlap or {}).get(LIBRARY_GEMM, True)          # weights stream in and are widened while earlier tiles multiply
+                elif k.pattern not in (hw.fusion.overlap or {}):
                     raise EvaluationError(
                         f"{hw.name!r} fuses {k.pattern!r} kernels but does not state fusion.overlap.{k.pattern} "
                         f"(whether memory traffic and compute overlap inside one such kernel); add it to the YAML")
@@ -6282,6 +6350,13 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                 for level, commands in addressed.items():
                     k.addressed_request_order.setdefault(level, []).extend(commands)
             _add_access(k.access, acc)
+            if staged_kernels and k.fused and op.kind != "collective":
+                before = {}
+                for _, seconds, _ in k.stages:
+                    for name, value in seconds.items():
+                        before[name] = before.get(name, 0.0) + value
+                own = {name: value - before.get(name, 0.0) for name, value in k.comp_cycles_s.items() if value > before.get(name, 0.0)}
+                k.stages.append((op_eff.kind == "matmul" and unit.kind in MATRIX_KINDS, own, deepcopy(acc)))
             if k.fused and op.kind != "collective" and hw.meta.get("_clock_bridges"):
                 clock_member_memory(k, unit, acc, member_index)
         if wafer is not None and not reuse_traffic and mapped_member is None and not wafer_routed:
@@ -6332,7 +6407,7 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
             k.missing_energy.update(base_ops[index].missing_energy)
         if reuse_traffic:
             captured = captured_by_op[k.ops[0]]
-            k.access, k.units = captured.access, captured.units
+            k.access, k.units, k.stages = captured.access, captured.units, captured.stages
             k.banked_memory_accesses, k.banked_link_payloads = captured.banked_memory_accesses, captured.banked_link_payloads
             k.addressed_access = captured.addressed_access
             k.thermal_array_work = captured.thermal_array_work
@@ -9859,6 +9934,10 @@ def format_report(r: Report, top: int = 10) -> str:
     shown = [(k, v) for k, v in sorted(r.time_by_component.items(), key=lambda kv: -kv[1]) if v / ttot >= 1e-3]
     L.append("  bound:  " + ", ".join(f"{k} {100 * v / ttot:.1f}%" for k, v in shown)
              + ("" if len(shown) == len(r.time_by_component) else " (others < 0.1%)"))
+    from vlsr.format_notes import note as format_note
+
+    if line := format_note(r.ops):
+        L.append(f"  NOTE: {line}")
     if r.phase == "decode":
         from vlsr.gpu_sampler import note as sampler_note
 

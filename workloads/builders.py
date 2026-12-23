@@ -91,6 +91,7 @@ from dataclasses import dataclass, field, replace
 from typing import Any, Dict, Iterable, List, Literal, Mapping, Optional, Sequence, Tuple
 
 from vlsr.ir import FORMAT_BITS, Access, AddressSpan, Op, RotaryTable, Scenario, SoftmaxReduction, Tensor, VectorAccess, Workload
+from workloads import format_recipes
 from workloads.expert_routing import Law, PROBS, FIELD as ROUTING_FIELD, inclusion, layer_map, peak_bounds, routing_options
 from workloads.hf import (_QKV, AttentionSpec, CompressedAttentionSpec, KimiDeltaAttentionSpec, LatentAttentionSpec,
                           LayerSpec, LinearAttentionSpec, Mamba2Spec, ManifoldHyperConnectionSpec, MLPSpec, ModelConfig,
@@ -109,6 +110,7 @@ __all__ = [
 _QUANTIZED = {"nvfp4", "mxfp4", "mxfp8", "fp8_e4m3", "fp8_e5m2", "int8", "int4"}
 # Elements sharing one scale in block-scaled formats (format definitions, not tunables):
 # NVFP4: 16 (NVIDIA NVFP4, FP8-E4M3 scale per 16); MXFP8/MXFP4: 32 (OCP Microscaling v1.0, E8M0 per 32).
+LIBRARY_TILE_ROWS = 128     # rows of activations in one tile of a GPU matrix kernel (cuBLAS and CUTLASS use 64 to 256); a weight is read and widened again for the next tile
 _BLOCK_ELEMS = {"nvfp4": 16, "mxfp8": 32, "mxfp4": 32}
 _INT64_BYTES = 8                         # token ids are int64
 # _CONV_STATE: causal short-conv states hold conv_kernel_size columns per channel, as transformers' cache stores
@@ -227,6 +229,8 @@ class BuildOptions:
     # use_qk_l2norm_in_kernel); "separate_pass" is the old lowering, a standalone pass that writes q and k back in bf16
     # and the recurrent kernel re-reads them (reproduces runs before Dec 20 2026).
     gdn_qk_l2norm: str = "in_kernel"
+    # Every role's number format at once, as a serving library combines them: a name in workloads/format_recipes.py. None (default): the scenario's roles, or the checkpoint's own.
+    format_recipe: Optional[str] = None
     # ReplaySSM (arXiv 2610.13778) for Mamba-2, Gated DeltaNet and Kimi Delta decode: keep a buffer of the last inputs, read the state each step and write it back once
     # every this many steps. None (default): written every step. Gated DeltaNet needs gdn_fused_decode. docs/OPEN_MIXERS.md.
     recurrent_replay_window: Optional[int] = None
@@ -454,6 +458,8 @@ class _Builder:
         self.w: Dict[str, _WInfo] = {}
         self.collectives: Dict[str, Dict[str, Any]] = {}
         self.gradient_sync_ops: Tuple[str, ...] = ()
+        self.recipe = format_recipes.get(ctx.opt.format_recipe) if ctx.opt.format_recipe else None
+        self.quantized_inputs: Dict[Tuple[str, str], Tuple[Tensor, str, int]] = {}
         self.recompute: set = set()        # matmuls re-run in backward (flash-style score GEMMs)
         self.attention_replay: Dict[str, Tuple[Op, Op]] = {}
         self.attention_gradients: Dict[str, Tuple[Tensor, float, int]] = {}
@@ -593,14 +599,23 @@ class _Builder:
             accesses.append(Access(w, read_bytes=wr, operand_bytes=op_bytes if w_operand is not None else None))
             if w_operand is not None:
                 self.weight_operand[self.name(nm)] = w_operand
-            if w.fmt in _QUANTIZED and w.fmt != cfmt:
+            if self.recipe is not None and self.recipe.widen and weight_gemm and w.fmt in _QUANTIZED and w.fmt != cfmt:
+                # one library kernel that widens the weights in registers, once for each 128 rows of activations it is multiplied with
+                fusion = self.name(f"{nm}.library_gemm")
+                elems = op_bytes / _fb(w.fmt) * max(1, math.ceil(m / mb / LIBRARY_TILE_ROWS))
+                work = {kind: per * elems for kind, per in self.recipe.widen.items()}
+                self._emit(kind="vector", name=self.name(f"{nm}.widen"), flops=_vflops(work), vector_ops=work, fusion_group=fusion, compute_fmt=cfmt,
+                           m=_dim(elems / max(k, 1)), n=_dim(k))
+            elif w.fmt in _QUANTIZED and w.fmt != cfmt:
                 # dequantize the weight tile into the compute format (per element, per read)
                 elems = op_bytes / _fb(w.fmt)
                 self._emit(kind="vector", name=self.name(f"{nm}.dequant"), flops=elems,
                            vector_ops=_v(convert=elems), fusion_group=fusion, compute_fmt=cfmt,
                            m=_dim(elems / max(k, 1)), n=_dim(k), projection_operand="B",
                            vector_conversions=((w.fmt, cfmt, elems, w.fmt in ("int4", "int8")),))
-        if weight_gemm and cfmt in _QUANTIZED and cfmt != self.c.act:
+        if self.recipe is not None and weight_gemm and cfmt in _QUANTIZED and cfmt != self.c.act and w_operand is None:
+            ins = self._quantized_input(nm, ins, m * count, k, cfmt)
+        elif weight_gemm and cfmt in _QUANTIZED and cfmt != self.c.act:
             # on-the-fly activation quantization of the A operand (e.g. NVFP4 per-token; fine-grained FP8: dynamic
             # per-token scales over groups of block_k inputs, or one static per-tensor scale)
             qv = (_fp8_act_quant_ops(m * count, k, fp8) if fp8 is not None else _quantize_ops(m * k * count, cfmt))
@@ -629,6 +644,21 @@ class _Builder:
         if recompute:
             self.recompute.add(op.name)
         return op
+
+    def _quantized_input(self, nm: str, ins, rows: float, k: float, fmt: str):
+        """The activations of a product, quantized by a kernel of its own (recipes). Products that read the same values share one such kernel: buffers are
+        reused, so a name counts only until something writes it again."""
+        rest = [(t, b) for t, b in ins]
+        x, nbytes = rest[0]
+        key = self.prefix, x.name
+        made = self.quantized_inputs.get(key)
+        if made is None or made[1] != fmt or any(a.tensor.name == x.name and a.write_bytes for op in self.ops[made[2]:] for a in op.accesses):
+            narrow = self.act(f"{nm}_input_{fmt}", rows * k, fmt)
+            work = _quantize_ops(rows * k, fmt) if fmt in _BLOCK_ELEMS else _v(compare=rows * k, mul=rows * k, convert=rows * k, div=rows)
+            self._emit(kind="vector", name=self.name(f"{nm}.quantize_input"), flops=_vflops(work), vector_ops=work, fusion_group=self.name(f"{nm}.quantize_input"), compute_fmt="fp32",
+                       m=_dim(rows), n=_dim(k), accesses=(Access(x, read_bytes=nbytes), Access(narrow, write_bytes=narrow.bytes)))
+            made = self.quantized_inputs[key] = (narrow, fmt, len(self.ops))
+        return [(made[0], made[0].bytes), *rest[1:]]
 
     def vector(self, nm: str, vops: Dict[str, float], *, shape: Tuple[float, float], count: int = 1,
                ins: Iterable[Tuple[Tensor, float]] = (), outs: Iterable[Tuple[Tensor, float]] = (),
@@ -2934,6 +2964,13 @@ def build_workload(cfg: ModelConfig, scenario: Scenario, options: Optional[Build
     if opt.vector_weight_fmt is not None and (
             not isinstance(opt.vector_weight_fmt, str) or opt.vector_weight_fmt not in FORMAT_BITS):
         raise ValueError("workload.build.vector_weight_fmt must name a supported storage format")
+    if opt.format_recipe == format_recipes.CHECKPOINT:
+        opt = replace(opt, format_recipe=None)
+    if opt.format_recipe is not None:
+        if scenario.phase not in ("prefill", "decode"):
+            raise ValueError("format recipes cover prefill and decode; state precision roles for training")
+        cfg, opt, stated = format_recipes.apply(cfg, opt, scenario.precision)
+        scenario = replace(scenario, precision=stated)
     par = scenario.parallelism
     prec = scenario.precision
     phase_req = scenario.phase
@@ -3214,6 +3251,7 @@ def build_workload(cfg: ModelConfig, scenario: Scenario, options: Optional[Build
                      "parallelism": {"tp": par.tp, "pp": par.pp, "ep": par.ep, "dp": par.dp, "microbatches": mb}},
         "per_chip": {"sequences": B, "new_tokens_per_sequence": T, "context": S, "pp_stage": chosen},
         "precision": {k: {"value": v, "source": src} for k, (v, src) in resolved.items()},
+        **({"format_recipe": opt.format_recipe} if opt.format_recipe else {}),
         "chips": par.chips,
         "parallelism": {"tp": par.tp, "pp": par.pp, "ep": par.ep, "dp": par.dp, "microbatches": mb},
         "replicas": replicas,

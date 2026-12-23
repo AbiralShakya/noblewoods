@@ -51,3 +51,21 @@ As released, the arrays run in BF16 at half rate and the vector lanes cast 681 G
 
 An operation's price depends on its shape and bytes, not on its layer number, so 93 layers of 4 kinds need 4 prices. I expect 5 to 20 times less time where the mapper dominates, and
 identical results to the last bit for every operation in a repeated layer, except where the engine looks across layers (prefetch, kernel merging, chip temperature).
+
+# Part B, the backward pass. Written on Dec 22 2026, 10:40 PM ET, before any of its runs
+
+**Already seen.** The measured A100 training steps ([whole steps](../results/a100_muon_whole_steps.md), [training run](../results/a100_training_run.md)), and one Qwen3-8B
+training step on `nw45_vlsr` at 1,024 tokens, seen while testing the data for the view (forward 2.4, backward 3.2, AdamW 1.6 s).
+
+1. **Work.** A product with weights causes two backward products of its own size. A product of two activations causes two as well, and attention runs its scores a second time because
+   nobody keeps them. So the backward pass is 2 times the forward's matrix FLOP plus the repeated scores. I expect the workload builder to agree with PyTorch's own FLOP counter on every kind to within the
+   causal rounding (0.1%), except the index of sparse attention, where I expect it to charge a gradient through a top-k choice that has none.
+2. **What is kept.** Qwen3-8B, 1,024 tokens, BF16: 140.5 MB a layer by hand (hidden vectors before two norms 16.8, after them 16.8, queries and keys before and after their norm 21.0, values 2.1,
+   attention output 8.4, feed-forward 75.5). At 4,096 tokens 562 MB a layer, 20.2 GB for 36.
+3. **Recomputation.** Keep only each layer's input, 33.6 MB at 4,096 tokens: 1.2 GB for all layers plus one layer's 0.56 GB while it runs backward, 11 times less. It costs one more forward pass of the
+   layers. With forward : backward at 1 : 2 that is 33% on the two passes, and less on the step because the optimizer does not repeat.
+4. **Optimizer on our chips.** AdamW is division and square root on the vector lanes: 0.19 ns a parameter on `nw45_vlsr`, 0.11 s for Qwen3-0.6B. Muon's five iterations on Qwen3-0.6B are
+   5 x (4 m^2 n + 2 m^3) summed over 7 matrices a layer with m = 1,024: 11.1 TFLOP, 1.1 s on arrays that do 10.4 TFLOP/s in BF16. **Muon should cost about 10 times AdamW on our chip,** as it measured 11 times on the A100.
+5. **Many chips.** Summing Qwen3-8B's 32.8 GB of FP32 gradients over 8 chips by ring sends 57 GB a chip: 0.11 s at 900 GB/s and the fitted 60% efficiency. Sharding the optimizer's state over the 8 (ZeRO)
+   takes AdamW's time and state by 8 and adds one all-gather of 16.4 GB of new BF16 weights, about 0.03 s. It pays on any chip whose AdamW takes longer than that.
+6. **Recurrent kernels on the A100.** Chunks run in order. An order term should slow Gated DeltaNet prefill and training. I do not expect it to close a 56% gap: the review found about a quarter.

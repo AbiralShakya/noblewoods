@@ -991,6 +991,10 @@ def main(argv=None) -> int:
                         "and the dense parts by tensor over groups; pp_ep_tp: pipeline stages of such chips")
     p.add_argument("--group", type=int, default=8, help="ep_tp, pp_ep_tp: chips that share the dense parts by tensor (default %(default)s)")
     p.add_argument("--stages", type=int, default=None, help="pp_ep_tp: pipeline stages (default: chips / group)")
+    p.add_argument("--optimizer", choices=("adamw", "muon", "sgdm", "lion"), default=None,
+                   help="--phase train with each chip's own share simulated: the optimizer (default adamw)")
+    p.add_argument("--recompute", choices=("layers",), default=None, help="the same: keep each layer's input only and run it forward again before its backward pass")
+    p.add_argument("--zero", action="store_true", help="the same: shard master weights and moments over the data-parallel chips (ZeRO stage 1)")
     p.add_argument("--formats", choices=("released", "native", "chip"), default=None,
                    help="simulate each chip's own share of the model (vlsr.split_step) in the checkpoint's formats: released widens narrow "
                         "weights as the reference code does, native multiplies MXFP4 weights as they are where the chip can; chip: the chip's "
@@ -1020,7 +1024,7 @@ def main(argv=None) -> int:
     if any("=" not in item for item in a.accuracy):
         p.error("--accuracy: give OPTION=CHOICE")
     precision = {key.strip(): value.strip() for key, value in (item.split("=", 1) for item in pairs)}
-    if a.formats or a.strategy in RANK_SPLITS:
+    if a.formats or a.strategy in RANK_SPLITS or a.optimizer or a.recompute or a.zero:
         with accuracy.scope(dict(item.split("=", 1) for item in a.accuracy)):
             return _rank_splits(a, precision or None)
     with accuracy.scope(dict(item.split("=", 1) for item in a.accuracy)):
@@ -1044,13 +1048,15 @@ def main(argv=None) -> int:
 def _rank_splits(a, precision) -> int:
     """The command line's rows with every chip's own share simulated (vlsr.split_step)."""
     from vlsr import split_step
+    from vlsr.roofline import _with_optimizer
     rows = []
     for n in (int(x) for x in a.gpus.split(",")):
         stages = a.stages or max(1, n // a.group) if a.strategy == "pp_ep_tp" else 1
         try:
             rows.append(split_step.split_rack(a.model, a.chip, chips=n, split=a.strategy, group=a.group, stages=stages, topology=a.topology,
                                               algorithm=a.algorithm, batch=a.batch, context=a.context, phase=a.phase, precision=precision,
-                                              formats=None if a.formats in (None, "chip") else a.formats, port_fraction=a.port_fraction))
+                                              formats=None if a.formats in (None, "chip") else a.formats, port_fraction=a.port_fraction,
+                                              recompute=a.recompute, zero=a.zero, build=_with_optimizer(None, a.optimizer, a.phase)))
         except ValueError as refused:
             rows.append({"gpus": n, "topology": a.topology, "strategy": a.strategy, "skipped": str(refused)})
     print(f"{model_name(a.model)} on {Path(a.chip).stem}: {a.phase}, {a.strategy}, {a.algorithm}, {a.topology}, each chip's own share simulated")

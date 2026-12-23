@@ -12,6 +12,7 @@ from collections import OrderedDict, defaultdict
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from vlsr.split_step import application
+from vlsr.training_step import AGAIN, direction, leaf, peak_activations, values
 
 VERSION = 1
 
@@ -70,7 +71,7 @@ DOES: Dict[str, str] = {
     "moe.shared.act": "applies the activation and the gate", "moe.shared.down": "returns from the shared expert", "shared_add": "adds the shared expert's output",
     "shared_gate": "scores the shared expert", "shared_gate_apply": "scales the shared expert and adds it",
     # n-gram memory
-    "ple.hash": "hashes the last few tokens to table rows", "ple.gather": "reads those rows", "ple.key_proj": "makes a key from the rows", "ple.value_proj": "makes a value from the rows",
+    "ple.host_read": "fetches those rows from host memory; its time is what the layer had to wait for them", "ple.hash": "hashes the last few tokens to table rows", "ple.gather": "reads those rows", "ple.key_proj": "makes a key from the rows", "ple.value_proj": "makes a value from the rows",
     "ple.gate": "gates the value by query and key and adds it", "ple.gate_conv": "gates the value, mixes it over a few tokens and adds it",
     "post_attn_conv": "mixes the output with a few earlier tokens", "post_mlp_conv": "mixes the output with a few earlier tokens", "block_state_push": "saves the stream for later layers to read",
 }
@@ -84,28 +85,10 @@ _WHOLE = (("attn_hc.", "residual streams before attention"), ("mlp_hc.", "residu
 # What a backward operation computes. X, W, Y: input, weight and output of the forward product; dX is the gradient of the loss with respect to X.
 BACKWARD = {"dx": ("gradient of the input of {}", "dX = dY W^T"), "dw": ("gradient of the weights of {}", "dW = X^T dY"),
             "d0": ("gradient of the first factor of {}", "dA = dC B^T"), "d1": ("gradient of the second factor of {}", "dB = A^T dC"),
+            "again": ("runs {} again: recomputation dropped its result after the forward pass", None),
             "recompute": ("runs {} again, because its result was not kept", None), "accumulate": ("adds the gradient from {} to those other consumers sent", "dT = dT + part"),
             "grad_zero": ("clears the gradient table of {}", None), "scatter": ("sends the gradient of each row {} read back to where the row came from", None),
             "bwd": ("multiplies the incoming gradient by the derivative of {}", "dX = J^T dY"), "cast": ("casts an operand of the backward product of {}", None)}
-
-
-def leaf(name: str) -> str:
-    """An operation's name without its layer and pass: ``L12.p1.mlp.down`` -> ``mlp.down``."""
-    return re.sub(r"^((?:opt\.|partial\.|mb\d+\.)?)L\d+\.(?:p\d+\.)?", r"\1", name)
-
-
-def direction(name: str, phase: str) -> Tuple[str, Optional[str], Optional[str]]:
-    """(forward | backward | optimizer, the forward operation it belongs to, which part of its backward pass it is)."""
-    if phase == "optimizer":
-        return "optimizer", None, name.rsplit(".", 1)[-1]
-    if phase != "train_bwd":
-        return "forward", None, None
-    for pattern, part in ((r"^(.*?)\.(?:bwd|bwd_\w+)\.accumulate\..*$", "accumulate"), (r"^(.*?)\.bwd\w*\.operand\..*$", "cast"), (r"^(.*)\.bwd_d([xw01])$", None),
-                          (r"^(.*)\.bwd_scatter(?:_add)?$", "scatter"), (r"^(.*)\.recompute$", "recompute"), (r"^(.*)\.grad_zero$", "grad_zero"), (r"^(.*)\.bwd$", "bwd")):
-        found = re.match(pattern, name)
-        if found:
-            return "backward", found.group(1), part or "d" + found.group(2)
-    return "backward", None, None
 
 
 def does(name: str) -> str:
@@ -143,37 +126,18 @@ def _tensor(name: str, run) -> str:
 
 
 def lifetimes(ops: Sequence[Any]) -> Tuple[Dict[str, List[dict]], Dict[str, List[dict]]]:
-    """Activations the backward pass needs: ``kept[forward op]`` with the last operation that reads each, and ``released[operation]``.
-
-    The builder rewrites some tensors in place (queries normalized, then rotated). A backward operation needs the value its own forward operation
-    read, so each rewriting that a later backward operation still wants is a tensor of its own here."""
-    wrote: Dict[Tuple[str, int], Tuple[str, Any]] = {}
-    version: Dict[str, int] = {}
-    seen: Dict[Tuple[str, str], int] = {}               # the version each forward operation read, or wrote where it only writes
-    last: Dict[Tuple[str, int], str] = {}
-    for op in ops:
-        kept = [a for a in op.accesses if a.tensor.cls == "activation" and not a.tensor.transient and not a.tensor.address_index]
-        if op.phase == "train_fwd":
-            for a in kept:
-                if a.read_bytes and a.tensor.name in version:
-                    seen[op.name, a.tensor.name] = version[a.tensor.name]
-            for a in kept:
-                if a.write_bytes:
-                    version[a.tensor.name] = version.get(a.tensor.name, 0) + 1
-                    wrote[a.tensor.name, version[a.tensor.name]] = op.name, a.tensor
-                    seen.setdefault((op.name, a.tensor.name), version[a.tensor.name])
-        elif op.phase == "train_bwd":
-            forward = direction(op.name, op.phase)[1]
-            for a in kept:
-                if a.read_bytes and a.tensor.name in version:
-                    last[a.tensor.name, seen.get((forward, a.tensor.name), version[a.tensor.name])] = op.name
+    """Activations the backward pass needs: ``kept[operation that wrote it]`` with the last operation that reads each, and ``released[operation]``."""
     kept, released = defaultdict(list), defaultdict(list)
-    for key, until in last.items():
-        by, tensor = wrote[key]
-        row = {"tensor": key[0], "bytes": tensor.bytes, "format": tensor.fmt}
-        if version[key[0]] > 1:
-            row["version"] = f"as {leaf(by)} left it"
-        kept[by].append({**row, "until": until})
+    phase = {op.name: op.phase for op in ops}
+    at, version = values(ops)
+    for (name, v), (tensor, start, _, until) in at.items():
+        by = ops[start]
+        if (by.phase != "train_fwd" and not by.name.endswith(AGAIN)) or phase[until] != "train_bwd" or until == by.name:
+            continue
+        row = {"tensor": name, "bytes": tensor.bytes, "format": tensor.fmt}
+        if version[name] > 1:
+            row["version"] = f"as {leaf(by.name)} left it"
+        kept[by.name].append({**row, "until": until})
         released[until].append(row)
     return kept, released
 
@@ -362,6 +326,10 @@ def architecture(cfg, edit, result: Mapping[str, Any], report: Mapping[str, Any]
                                                            f"{memory['level']}. The numbers are those of the same chip with enough memory at the same speed: a cost of the "
                                                            "architecture, not a machine that exists.")},
            "simulated_layers": memory["layer_reuse"]}
+    if memory.get("lookup"):
+        out["lookup"] = memory["lookup"]
     if kept:
-        out["activations_kept_bytes"] = sum(row["bytes"] for rows_ in kept.values() for row in rows_)
+        out["activations_kept_bytes"] = sum(row["bytes"] for name, rows_ in kept.items() if not name.endswith(AGAIN) for row in rows_)
+        out["activations_peak"] = peak_activations(ops)
+        out["recompute"] = edit.recompute
     return out

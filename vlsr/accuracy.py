@@ -56,6 +56,10 @@ OPTIONS: Dict[str, tuple] = {
     "sram_clock": (("array",),
                    "On-die SRAM serves one read or write a port each array clock (318.7 MHz), not each 500 MHz clock of its own with a "
                    "crossing nobody charges.", "vlsr/fabric.py"),
+    "fused_stages": (("in_series",),
+                     "A product fused with element work (a gate, a softmax): the products' own SRAM traffic runs beside the array, and the "
+                     "vector lanes start when it is done. Without it every read of the kernel ends before any compute starts.",
+                     "vlsr/derivations/fused_stage_sim.py, docs/results/fused_stages.md"),
     "array_glitches": (("counted", "spice"),
                        "Switching of the multiplier-adders before they settle, which the routed blocks' zero-delay activity leaves "
                        "out. INT8 is our measurement with cell delays; bf16 borrows the ratio of our E4M3 cell. spice keeps 42% of "

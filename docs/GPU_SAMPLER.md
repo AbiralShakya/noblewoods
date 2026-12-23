@@ -23,6 +23,6 @@ Read from the source on Dec 22 2026: vLLM `main` at 874babd (`vllm/v1/worker/gpu
 VLSR's `gumbel_max` is one kernel over the row, so it leaves out one launch of vLLM's two and about four of SGLang's: 8 to 30 us a step in eager mode, less than 0.3% of the step above.
 Neither stack launches a tree. We counted kernels by reading code, not with a profiler.
 
-## Two defaults that differ
+## Two defaults that differed
 
-`vlsr run` prices a checkpoint in its own format, bf16 for Qwen3-8B. `vlsr.run` in Python starts from the design defaults, int8 weights and activations, and gives 1,592 tokens/s for the same point. Pass `precision=` to compare them.
+Python's `vlsr.run` used to start a GPU preset from INT8 and gave 1,592 tokens/s for this point. It now starts from the checkpoint's own format, as the command line does: 1,114. See [number formats](NUMBER_FORMATS.md).

@@ -711,6 +711,9 @@ def roofline_report(model: str, chip, *, phase: str = "decode", batch: int = 1, 
         one = _one_chip_report(model, chip, **point)
     except ValueError as refused:
         if int(chips) == 1 or not out_of_memory(refused):
+            if out_of_memory(refused):
+                from vlsr.memory_advice import explain
+                explain(refused, model, chip, phase=phase, batch=batch, context=context, precision=precision, build=point["build"])
             raise
         one = enlarged_report(model, chip, refused, **point)
     local = Path(str(model)).expanduser()

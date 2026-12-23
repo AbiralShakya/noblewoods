@@ -1,0 +1,34 @@
+# Reading host memory from an accelerator: links, request limits, energies, and measured reads of n-gram lookup tables. Read on 2026-12-22.
+# bytes_per_s is one direction. Every number has its source; `estimate: true` marks what no source states for that part.
+sources:
+  a100_datasheet: {title: "NVIDIA A100 Tensor Core GPU datasheet", url: "https://www.nvidia.com/content/dam/en-zz/Solutions/Data-Center/a100/pdf/nvidia-a100-datasheet-nvidia-us-2188504-web.pdf", quote: "PCIe Gen4: 64GB/s"}
+  blackwell_brief: {title: "NVIDIA Blackwell Architecture Technical Brief v2.1, Table 3", url: "https://dam-cdn.nvd.orangelogic.com/AssetLink/gl2l4l4812s5fw0p614s6i8bv6mi3vx5.pdf#page=25", quote: "PCIe Gen5 (HGX B200 column)"}
+  emogi: {title: "EMOGI: Efficient Memory-access for Out-of-memory Graph-traversal in GPUs", authors: "Min et al., PVLDB 14(2), 2020, section 3.3", url: "https://arxiv.org/pdf/2006.06890",
+          quote: "we find the PCIe round trip time (RTT) between the GPU and the FPGA is about roughly 1.0us to 1.6us. By the PCIe 3.0 specification, the maximum number of outstanding requests is 256 ... each PCIe 3.0 transaction layer packet (TLP) has at least an 18-byte of header overhead ... this approach can saturate the PCIe bandwidth at about 12.23GB/s"}
+  perlmutter: {title: "Quantifying Interconnect Energy Efficiency on Perlmutter", authors: "Zhao et al., 2026, section on pJ/bit evaluation and Table III", url: "https://escholarship.org/uc/item/67z0d2wn", quote: "NVLink and PCIe demonstrated highly stable power profiles, yielding 70.9 pJ/bit and 167.9 pJ/bit"}
+  slacktier: {title: "Placing LLM Lookup Tables by Per-Layer Prefetch Deadlines", authors: "Huang and Liu, 2026", url: "https://arxiv.org/abs/2611.13413",
+              quote: "Gathering rows from DRAM takes 20–160 µs per decode step ... T1 ≈ 0.30 ms + 3.05 µs · P1 + 0.37 µs · P14 ... W1=0.27 ms and W14=9.35 ms"}
+  vllm_engram: {title: "vLLM documentation, Engram: conditional memory via n-gram lookups", url: "https://docs.vllm.ai/en/latest/features/engram/", quote: "By default vLLM stores them in pinned host memory and serves lookups directly from the Triton kernel through unified virtual addressing (UVA), prefetching on a side CUDA stream"}
+links:                       # by the hardware preset's name
+  nvidia_a100_sxm4_80gb: {name: "PCIe 4.0 x16", bytes_per_s: 31.5e+9, source: a100_datasheet, note: "16 GT/s x 16 lanes x 128/130 / 8; the datasheet's 64 GB/s counts both directions"}
+  nvidia_b200: {name: "PCIe 5.0 x16", bytes_per_s: 63.0e+9, source: blackwell_brief, note: "32 GT/s x 16 lanes x 128/130 / 8"}
+requests:
+  payload_bytes: 128         # emogi: merged and aligned reads of one 128-byte line
+  header_bytes: 18           # emogi
+  outstanding: 256           # emogi, the 8-bit tag of PCIe 3.0. Later links allow more; no source here says how many a kernel's reads use, so this is low for them
+  round_trip_s: 1.3e-6       # emogi, middle of 1.0 to 1.6 us on a PCIe 3.0 machine
+  link_efficiency: 0.776     # emogi: 12.23 GB/s of a 15.75 GB/s link with 128-byte requests, headers included
+energy:
+  link_pj_per_bit: {value: 167.9, source: perlmutter, scope: "host to A100 over PCIe 4.0, both ends, with about 50 W the GPU spends to be awake: an upper value for a GPU that is busy anyway"}
+  # A 64-byte line from five x8 DDR5 devices (four of data, one of ECC), one row opened for each 128-byte request. Currents: vlsr/backends/ramulator_data/ddr5.json (Micron 16 Gb die D, maximum limits).
+  dram_pj_per_bit: {value: 5.7, estimate: true, scope: "DDR5 device core at its datasheet's maximum currents; without the pins, the module's register and the CPU's controller"}
+nvme:                        # slacktier's fit on one disk shared by four GPUs; pages of 4 KiB, one a row
+  base_s: 0.30e-3
+  first_page_s: 3.05e-6
+  other_page_s: 0.37e-6
+  source: slacktier
+measured:                    # slacktier: DeepSeek-V4.1-Flash, 4 x H200, 128 sessions
+  step_s: 29.41e-3
+  window_s: {1: 0.27e-3, 14: 9.35e-3}
+  nvme_read_s: {1: 2.34e-3, 14: 3.57e-3}
+  dram_gather_s: [20.0e-6, 160.0e-6]

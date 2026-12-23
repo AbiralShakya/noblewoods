@@ -575,7 +575,10 @@ class ModelSource:
         if self.fixed is not None:
             raise ValueError("an operation table has no model config")
         if self.cfg is None:
+            from vlsr.split_step import current
             from workloads.hf import HubCacheMiss, load_config
+
+            training = training and current() is None      # that check knows one head width; each family's parser checks its own
 
             try:
                 self.cfg = load_config(self.ref, revision=self.revision, base_dir=self.base_dir,

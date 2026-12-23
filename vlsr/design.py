@@ -409,6 +409,10 @@ def _source(cfg, root):
     if not isinstance(cfg["model"], str) or not cfg["model"]:
         raise ValueError("workload.model must be a model ID or a model config path")
     build = dict(_mapping(cfg.get("build", {}), "workload.build"))
+    if cfg.get("format") is not None:
+        if build.get("format_recipe") not in (None, cfg["format"]):
+            raise ValueError("workload.format and workload.build.format_recipe disagree; state one")
+        build["format_recipe"] = cfg["format"]
     if "decode_tokens" in build:
         raise ValueError("workload.build.decode_tokens is reserved for multi-token verification. "
                          "Use schedule.requests.decode_tokens for ordinary generation.")
@@ -574,7 +578,9 @@ def _scenario(cfg, *, defaults=None, speculative=False, allow_training=False, fi
             raise ValueError("workload.batch must be divisible by workload.parallelism.dp")
         if (batch // dp) % microbatches:
             raise ValueError("workload.parallelism.microbatches must divide the sequences per data-parallel rank")
-    result = make_scenario(phase, batch, context, precision if training else {**PRECISION, **precision},
+    # A named format sets every role (workloads/format_recipes.py; "checkpoint": the model's own). Without one a design starts from PRECISION.
+    named = base.get("format") or (base.get("build") or {}).get("format_recipe")
+    result = make_scenario(phase, batch, context, precision if training or named else {**PRECISION, **precision},
                          parallelism, optimizer)
     return replace(result, call=call) if call is not None else result
 
@@ -980,7 +986,7 @@ def _constraints(report, *, include_expert_routing=False):
     }
 
 
-_WORKLOAD_KEYS = ("model", "revision", "build", "phase", "context", "batch", "precision", "parallelism", "call", "optimizer",
+_WORKLOAD_KEYS = ("model", "revision", "build", "phase", "context", "batch", "precision", "format", "parallelism", "call", "optimizer",
                   "pipeline", "capacity_vocabulary_probes")
 
 

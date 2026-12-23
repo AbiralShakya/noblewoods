@@ -1,0 +1,30 @@
+# One B200 running vLLM with CUDA graphs: the preset, plus the start of each launched kernel, the stream rate a kernel
+# reaches, and how vLLM groups its kernels. Nothing here was fitted to a run on this card. Scores against published runs: docs/NUMBER_FORMATS.md.
+# Use with --exclude-terms launch (graph replay has no launch per kernel) and --build sampling_implementation=gumbel_max.
+extends: nvidia_b200
+asserted:
+  compute.sm_tensor.kernel_ramp_us:
+    value: 2.774
+    scope: compute.sm_tensor
+    source: &ramp "ASSUMPTION (transfer): 2.77 us per launched kernel, measured on a B300 (examples/systems/calibrated/b300_vllm.yaml)"
+  compute.sm_fp32.kernel_ramp_us:
+    value: 2.774
+    scope: compute.sm_fp32
+    source: *ramp
+  compute.sm_sfu.kernel_ramp_us:
+    value: 2.774
+    scope: compute.sm_sfu
+    source: *ramp
+  memory.hbm.stream_efficiency:
+    value: 0.87
+    scope: memory.hbm
+    source: "Measured on a B200: 6.7 TB/s of 7.7, arXiv:2612.19167, section 5"
+meta:
+  kernel_counts:
+    source: "ASSUMPTION (transfer): vLLM 0.35 kernel names per decode step on an A100, as nvidia_b300_sxm6_vllm_graph.yaml; q, k and v are one merged product in vLLM"
+    rules:
+      - {match: "attn_residual_add|mlp_residual_add", kernels: 0}
+      - {fuse: "(q_proj|k_proj|v_proj)(\\.library_gemm)?", kernels: 1}
+      - {fuse: "qk_norm|rope", kernels: 1}
+      - {fuse: "qk|softmax|pv", kernels: 2}
+      - {fuse: "sample\\..*", kernels: 2}

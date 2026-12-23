@@ -410,6 +410,10 @@ def _add_build_flags(p: argparse.ArgumentParser) -> None:
                         "expert_probs=routing.json for measured routing); values parsed as YAML")
 
 
+_FORMAT_HELP = ("number formats of every role, as serving software combines them: bf16, fp16, fp32, fp8, fp8-kv8, int8, nvfp4, nvfp4-kv8, nvfp4-weights, mxfp4, mxfp8, "
+                "int4-awq, int4-gptq (docs/NUMBER_FORMATS.md); default: the checkpoint's own")
+
+
 def _load_mixers(a: argparse.Namespace) -> None:
     """--mixers FILE.py: run the files that register token mixers, before any config is read."""
     for path in getattr(a, "mixers", None) or ():
@@ -424,6 +428,11 @@ def _build_options(a: argparse.Namespace) -> Dict[str, Any]:
     import yaml
 
     out: Dict[str, Any] = {}
+    if getattr(a, "format", None):
+        from workloads.format_recipes import CHECKPOINT, RECIPES
+        if a.format not in RECIPES and a.format != CHECKPOINT:
+            raise _refuse(f"--format: unknown recipe {a.format!r}; choose from {', '.join(RECIPES)}" + cli_input.did_you_mean(cli_input.similar(a.format, RECIPES, 1)))
+        out["format_recipe"] = a.format
     for key, text in _kv(getattr(a, "build", None), "build").items():
         try:
             out[key] = yaml.safe_load(text)
@@ -463,8 +472,9 @@ def build_parser() -> argparse.ArgumentParser:
         p.add_argument(f"--{k}", type=_positive_int, default=None, metavar="N", help={
             "tp": "chips the model's tensors are split over", "pp": "pipeline stages",
             "ep": "chips the experts are split over", "dp": "data-parallel replicas"}[k] + " (default 1)")
+    p.add_argument("--format", metavar="NAME", default=None, help=_FORMAT_HELP)
     p.add_argument("--precision", action="append", metavar="K=V[,K=V]",
-                   help="weights=, activations=, kv_cache=, compute=, state=, optimizer= (e.g. weights=fp8_e4m3)")
+                   help="single roles instead of --format: weights=, activations=, kv_cache=, compute=, state=, optimizer= (e.g. weights=fp8_e4m3)")
     p.add_argument("--optimizer", default=None, help="optimizer of a training step (adamw, muon, ...)")
     p.add_argument("--set", action="append", dest="overrides", metavar="PATH=VALUE",
                    help="override a hardware field, e.g. memory.hbm.bandwidth=2TB/s or system.chips=8")
@@ -493,6 +503,7 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--build", action="append", metavar="KEY=VALUE", default=[],
                    help="workload build option, e.g. sampling_implementation=gumbel_max (not for chip specs)")
     r.add_argument("--exclude-term", action="append", default=[], help="run option exclude_terms, e.g. launch")
+    r.add_argument("--format", metavar="NAME", default=None, help=_FORMAT_HELP + " (not for chip specs)")
     r.add_argument("--precision", action="append", default=[], metavar="K=V[,K=V]",
                    help="workload precision, e.g. weights=bf16 (not for chip specs)")
     _add_script_flags(r, "print the report as JSON (docs/roofline_schema.md). Exit codes: 0 ok, 2 invalid input, "
@@ -777,9 +788,12 @@ def _check_rack_options(argv: Sequence[str]) -> List[str]:
     counts.add_argument("--context", type=_positive_int)
     counts.add_argument("--port-fraction", type=_share)
     counts.add_argument("--phase", choices=rack.PHASES)
-    counts.add_argument("--topology", choices=rack.TOPOLOGIES)
+    counts.add_argument("--topology", type=rack._topology)
     counts.add_argument("--strategy", choices=rack.STRATEGIES + rack.RANK_SPLITS)
     counts.add_argument("--formats", choices=("released", "native", "chip"))
+    counts.add_argument("--optimizer", choices=("adamw", "muon", "sgdm", "lion"))
+    counts.add_argument("--recompute", choices=("layers",))
+    counts.add_argument("--zero", action="store_true")
     for option in ("--group", "--stages"):
         counts.add_argument(option, type=_positive_int)
     counts.add_argument("--algorithm", choices=rack.ALGORITHMS)

@@ -13,6 +13,9 @@ echo '{"chip": "nvidia_b200", "spec": "", "model": "kimi_k3_1_pro", "phase": "de
 | `phase` | `decode`, `prefill`, `train_fwd`, `train_bwd`, or `train`: forward, backward and optimizer in one answer. Ask for `train` to see what is kept for the backward pass: one pass alone cannot say |
 | `formats` | absent: the chip's own (INT8 on our chips, BF16 for training). `released`: each tensor as the checkpoint stores it, narrow weights widened as the reference code does. `native`: the same storage, MXFP4 weights multiplied as they are, on chips that can |
 | `optimizer` | with a training phase: `adamw` (default), `muon`, `sgdm`, `lion` |
+| `recompute` | `layers`, with `train`: keep each layer's input only and run its forward operations again before its backward pass |
+| `lookup` | `host` or `nvme`: n-gram lookup tables outside the chip, as servers keep them. The answer gains `lookup`: each read's bytes, when it arrives, when its layer needs it, and what was waited |
+| `host_link` | `{"bytes_per_s": 31.5e9}` for a chip whose host link no preset states. Without one, `lookup` is refused there and the reason says what link the step needs |
 | `chips`, `strategy`, `group`, `stages` | adds `split`: each chip's own share simulated, with its bytes and links. `ep`, `ep_tp`, `pp_ep_tp`, `tp`, `pp`, `dp` |
 
 Our chips have no circuit that widens FP8 or MXFP4 to BF16. A `released` request there is refused, and the reason names the missing conversion; leave `formats` out to run the model in INT8.
@@ -26,9 +29,12 @@ Our chips have no circuit that widens FP8 or MXFP4 to BF16. A `released` request
 | `outside_layers` | `before` (embedding), `after` (final norm, head, loss), `sampling` (totals only) |
 | `operations` | the table below. Equal rows are stored once |
 | `memory` | `needed_bytes`, `capacity_bytes`, `held_bytes` by class, `weights` by component and format, `fits`. When the model does not fit, `enlarged` is true and `note` says so. **Show the note**: the numbers are then those of the same chip with enough memory |
+| `memory.by_component` | what fills the memory, biggest first: `name`, `component`, `class`, `format`, `bytes`, `place` (`chip` or `host`) |
+| `memory.options` | choices that would shrink it, those that fit first: `what`, `ask` (the request keys), `needed_bytes`, `saves_bytes`, `fits`, `cost`, and its own `by_component`. `memory.advice` says it in words when the step does not fit |
+| `lookup` | with `lookup` asked: `link`, `reads` (`window_s`, `arrives_s`, `waited_s`, `bytes`, `energy_j`), `waited_s`, `off_chip_bytes`. The wait is an operation of the layer, `ple.host_read` |
 | `formats` | `choice`, one format a role, `stored` (share of weight bytes by format), `products` (share of FLOP by format) |
 | `simulated_layers` | which layer runs the engine priced; the others are copies |
-| `activations_kept_bytes` | training: all activations the backward pass reads |
+| `activations_kept_bytes`, `activations_peak` | training: all activations the backward pass reads, and the most alive at once (gradients of activations among them) with the operation where that is |
 
 Times over the kernels of all layers and of `outside_layers` add to `step_time_s`. Energies add to the part that kernels own: leakage and clocks are the rest of `step_energy_j`.
 

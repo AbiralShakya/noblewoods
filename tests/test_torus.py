@@ -85,3 +85,15 @@ def test_switched_rack_is_a_little_faster_and_the_torus_takes_far_less_energy():
             assert 0.96 < torus_row["tokens_per_s"] / switched["tokens_per_s"] < 1
             assert torus_row["j_per_token"] < published["j_per_token"] < switched["j_per_token"]
     assert rows[1.0, "torus 8x8"]["j_per_token"] == pytest.approx(0.0814, abs=2e-4)
+
+
+def test_the_documented_command_takes_a_torus(monkeypatch):
+    """`vlsr rack --topology torus3d:4x4x4` goes through two parsers; the first one used to refuse every torus."""
+    from vlsr import cli, rack
+    asked = {}
+    monkeypatch.setattr(rack, "sweep", lambda *a, **k: asked.update(k) or [])
+    base = ["rack", "qwen3_8b", "examples/chips/nw45_vlsr_realistic.yaml", "--gpus", "1,64", "--topology"]
+    assert cli.main([*base, "torus3d:4x4x4"]) in (0, None)
+    assert asked["topology"] == "torus3d:4x4x4"
+    with pytest.raises(SystemExit):
+        cli.main([*base, "torus9d:2"])

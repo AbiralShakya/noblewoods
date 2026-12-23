@@ -25,6 +25,23 @@ STATE_OF_THE_ART = [
     {"maker": "Marvell", "part": "113 Gb/s die-to-die transceiver, 5 nm", "year": 2025, "pj_per_bit": 1.1, "loss_db": 12, "note": "short reach", "id": "gangasani2025_lssc"},
 ]
 
+# Circuits that run at 200 Gb/s a pair, for the blocks of the drawing. Read 2026-12-22 (abstracts).
+CIRCUITS = {
+    "tx": {"pj_per_bit": 0.92, "node": "3 nm", "what": "7-bit DAC driver, nine-tap digital FFE, 28 GHz quarter-rate clock, 4:1 multiplexer in the output stage, 1 V peak to peak differential, 62 fs rms jitter",
+           "source": "M. Cusmai, N. Familia, E. Kuperberg et al., A 0.92-pJ/b PAM-4 and 0.61-pJ/b PAM-6 224-Gb/s DAC-Based Transmitter in 3-nm FinFET, IEEE JSSC, 2024", "url": "https://doi.org/10.1109/JSSC.2024.3456672"},
+    "rx": {"pj_per_bit": 1.41, "node": "5 nm", "adc_ways": 64, "adc_bits": 6, "what": "hybrid CTLE, 64-way time-interleaved 6-bit ADC, digital FFE of up to 30 taps, optional DFE; analog power only",
+           "source": "A. Khairi, Y. Krupnik, A. Laufer et al., A 1.41-pJ/b 224-Gb/s PAM4 6-bit ADC-Based SerDes Receiver With Hybrid AFE Capable of Supporting Long Reach Channels, IEEE JSSC 58(1), 2023", "url": "https://doi.org/10.1109/JSSC.2022.3211475"},
+}
+
+
+def _network(kind):
+    """The die, package and receiver the channel was run through: the two official IEEE configuration sheets, as _copper_build.py holds them."""
+    from vlsr.stack.steps._copper_build import CFG
+
+    c = CFG[kind]
+    return {"r_ohm": c["rd"], "c_die_ff": [1e15 * v for v in c["cd"]], "l_die_ph": [1e12 * v for v in c["ls"]], "c_bump_ff": 1e15 * c["cb"], "c_ball_ff": 1e15 * c["cp"], "zc_ohm": c["zc"],
+            "swing_mv": 1e3 * c["av"], "filter_ghz": c["fr"] * c["baud"] / 1e9, "zero_ghz": c["fz"] / 1e9, "pole_ghz": c["fp2"] / 1e9, "low_ghz": c["fhp"] / 1e9, "adc_bits": c["qbits"], "dfe_taps": c["ndfe"]}
+
 
 def data():
     from vlsr._resources import resource_path
@@ -49,7 +66,7 @@ def data():
             r = rows[a["id"]]
             a = {**a, "title": r["title"], "venue": r["venue"], "url": r["url"], "authors": ", ".join(r["authors"][:3]) + " et al.", "pj_per_bit": energy_pj_per_bit(r), "bound": r["energy"].get("bound") == "lt", "loss_db": r["loss"]["value_db"]}
         art.append(a)
-    return {**{k: built[k] for k in ("samples_per_symbol", "first_symbol", "last_symbol")}, "channels": channels, "state_of_the_art": art,
+    return {**{k: built[k] for k in ("samples_per_symbol", "first_symbol", "last_symbol")}, "channels": channels, "state_of_the_art": art, "network": {k: _network(k) for k in ("ck", "dj")}, "circuits": CIRCUITS,
             "fit": {"a": fit["params"]["a_pj_per_bit"], "b": fit["params"]["b_pj_per_bit_per_db"], "median_error": fit["test_median_abs_rel_err"], "worst_error": fit["test_max_abs_rel_err"],
                     "loss_range_db": [min(r["loss_db"] for r in fit["train_rows"] + fit["test_rows"]), max(r["loss_db"] for r in fit["train_rows"] + fit["test_rows"])],
                     "points": [[r["loss_db"], r["measured_pj_per_bit"]] for r in fit["train_rows"] + fit["test_rows"]]},

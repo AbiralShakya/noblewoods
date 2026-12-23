@@ -1,0 +1,26 @@
+# One H100-SXM5-80GB running vLLM with CUDA graphs: the preset, plus the start of each launched kernel, the stream rate a kernel
+# reaches, and how vLLM groups its kernels. Nothing here was fitted to a run on this card. Scores against published runs: docs/NUMBER_FORMATS.md.
+# Use with --exclude-terms launch (graph replay has no launch per kernel) and --build sampling_implementation=gumbel_max.
+extends: nvidia_h100_sxm
+asserted:
+  compute.tensor_core.kernel_ramp_us:
+    value: 2.84
+    scope: compute.tensor_core
+    source: &ramp "ASSUMPTION (transfer): 2.84 us per launched kernel, measured on an A100 (examples/systems/nvidia_a100_sxm4_80gb_vllm_graph.yaml)"
+  compute.cuda_cores.kernel_ramp_us:
+    value: 2.84
+    scope: compute.cuda_cores
+    source: *ramp
+  memory.hbm.stream_efficiency:
+    value: 0.89
+    scope: memory.hbm
+    source: "Measured on an H100: copies at 2.98 TB/s of 3.35, https://trainstation-project.github.io/blog/flat/, section 3.3"
+meta:
+  kernel_counts:
+    source: "ASSUMPTION (transfer): vLLM 0.35 kernel names per decode step on an A100, as nvidia_b300_sxm6_vllm_graph.yaml; q, k and v are one merged product in vLLM"
+    rules:
+      - {match: "attn_residual_add|mlp_residual_add", kernels: 0}
+      - {fuse: "(q_proj|k_proj|v_proj)(\\.library_gemm)?", kernels: 1}
+      - {fuse: "qk_norm|rope", kernels: 1}
+      - {fuse: "qk|softmax|pv", kernels: 2}
+      - {fuse: "sample\\..*", kernels: 2}

@@ -5,13 +5,16 @@
 ``phase`` is decode, prefill, train_fwd or train_bwd (with ``architecture``, also train: forward, backward and optimizer). With ``chips`` above 1 the answer also has ``rack`` (vlsr.rack on this
 chip's step). Dies are held at 25 C, as the page says, so no thermal solver is needed.
 
-Four more keys are optional, and without them the answer is as it always was (``vlsr.split_step``, docs/design/architecture_view.md):
+More keys are optional, and without them the answer is as it always was (``vlsr.split_step``, docs/design/architecture_view.md):
 
     "architecture": true     adds ``architecture``: every distinct layer kind, operation by operation, forward and backward. A model too large for the
                              chip is then priced as if the chip had enough memory, and ``architecture.memory`` says so
     "formats": "released"    number formats of the checkpoint, tensor by tensor, in place of the chip file's
     "chip": "nvidia_b200"    a hardware preset by name, in place of ``spec``
     "optimizer": "muon"      for the training phases: adamw (default), muon, sgdm or lion
+    "recompute": "layers"    with phase train: keep only what crosses from layer to layer, and run each layer's forward operations again before its backward pass
+    "lookup": "host"         n-gram lookup tables in host memory (or "nvme"), as servers keep them: their reads start with the step and hide behind the layers before
+    "host_link": {"bytes_per_s": 31.5e9}   for a chip whose host link no preset states; without it such a chip is refused, and the reason says what it would need
 
 With ``chips`` above 1 and ``architecture``, ``formats``, or a ``strategy`` of ep_tp or pp_ep_tp (with ``group`` and ``stages``), ``split`` holds each chip's own
 simulated share of the model.
@@ -86,8 +89,10 @@ def _own_step(q: Dict[str, Any], model: str, chip: str, training: bool) -> Dict[
     from vlsr import split_step
     from workloads.hf import load_config
     build = {"optimizer": q["optimizer"], **({"muon_ns_iterations": 5} if q["optimizer"] == "muon" else {})} if training and q.get("optimizer") else None
+    if q.get("chip") and q["phase"] == "decode":        # what a server runs on a GPU; the builder's default suits a dataflow chip (docs/GPU_SAMPLER.md)
+        build = {**(build or {}), "sampling_implementation": "gumbel_max"}
     point = dict(phase=q["phase"], batch=q["batch"], context=q["context"], build=build, options=None, precision=None)
-    edit = split_step.StepEdit(formats=q.get("formats"))
+    edit = split_step.StepEdit(formats=q.get("formats"), recompute=q.get("recompute"), lookup=q.get("lookup"), host_link=q.get("host_link"))
     report, result = split_step._simulate(model, chip, edit, point)
     split = None
     if q.get("chips", 1) > 1:
@@ -102,7 +107,7 @@ def answer(q: Dict[str, Any]) -> Dict[str, Any]:
     from vlsr import roofline, ui_engine
     vlsr.asserted.sensitivities = lambda *a, **k: {}          # one-at-a-time reruns this page does not show
 
-    own = bool(q.get("architecture") or q.get("formats") or q.get("strategy") in ("ep_tp", "pp_ep_tp"))
+    own = bool(q.get("architecture") or q.get("formats") or q.get("recompute") or q.get("lookup") or q.get("strategy") in ("ep_tp", "pp_ep_tp"))
     spec = yaml.safe_load(q["spec"]) if not q.get("chip") else {}
     if not isinstance(spec, dict):
         raise ValueError("The chip file must be a YAML mapping.")
@@ -152,7 +157,17 @@ def answer(q: Dict[str, Any]) -> Dict[str, Any]:
             out["split"] = step["split"]
         if q.get("architecture"):
             from vlsr.stack.architecture import architecture
+            from vlsr.memory_advice import advise
             out["architecture"] = architecture(step["config"], step["edit"], step["result"], one)
+            memory = one["hooks"]["split_step"]
+            config = Path(model) / "config.json"
+            with tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / "chip.yaml"
+                path.write_text(yaml.safe_dump(spec, sort_keys=False))
+                found = advise(str(config if config.is_file() else model), q.get("chip") or str(path), phase=q["phase"], batch=q["batch"], context=q["context"],
+                               build={"optimizer": q["optimizer"]} if q.get("optimizer") else None, capacity_bytes=memory["capacity_bytes"],
+                               reserved_bytes=memory["reserved_bytes"], formats=q.get("formats"), lookup=q.get("lookup"))
+            out["architecture"]["memory"].update(by_component=found["by_component"], options=found["options"], advice=None if found["fits"] else found["text"])
     return out
 
 

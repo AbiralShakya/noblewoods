@@ -1,0 +1,40 @@
+{
+ "llama8b_b200_32/bf16": {
+  "step_ms": 4.540583985758699,
+  "kernels_ms": 4.540583985758696,
+  "other": 475.6,
+  "products": 2444.4,
+  "site qkv": 331.6,
+  "attention": 1460.9,
+  "site o_proj": 250.1,
+  "site mlp.gate_up": 1211.8,
+  "site mlp.down": 650.8,
+  "head": 159.6
+ },
+ "llama8b_b200_32/fp8": {
+  "step_ms": 3.7730705216475786,
+  "kernels_ms": 3.773070521647579,
+  "other": 476.0,
+  "quantize": 274.4,
+  "products": 1402.2,
+  "site qkv": 211.0,
+  "attention": 1460.9,
+  "site o_proj": 170.0,
+  "site mlp.gate_up": 650.8,
+  "site mlp.down": 370.3,
+  "head": 159.6
+ },
+ "llama8b_b200_32/nvfp4": {
+  "step_ms": 3.3175959772412535,
+  "kernels_ms": 3.317595977241258,
+  "other": 475.6,
+  "quantize": 275.1,
+  "products": 946.4,
+  "site qkv": 159.4,
+  "attention": 1460.9,
+  "site o_proj": 134.0,
+  "site mlp.gate_up": 405.4,
+  "site mlp.down": 247.6,
+  "head": 159.6
+ }
+}

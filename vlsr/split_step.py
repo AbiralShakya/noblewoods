@@ -37,6 +37,7 @@ SPLITS = ("ep_tp", "pp_ep_tp")
 SIMPLE = ("tp", "ep", "pp", "dp")
 FORMATS = ("released", "native")
 ROLES = ("weights", "activations", "kv_cache", "state", "compute", "optimizer")
+CHUNK = 64      # tokens a chunk of a recurrent prefill or training step: the reference kernels' own (flash-linear-attention, and vlsr.roofline's training step)
 KEEP = 1        # simulated layers of each kind; tests/test_split_step.py compares the answer with every layer simulated
 
 _edit: ContextVar[Optional["StepEdit"]] = ContextVar("vlsr_step_edit", default=None)
@@ -336,8 +337,13 @@ class StepEdit:
     keep: int = KEEP
     build: Mapping[str, Any] = field(default_factory=dict)
     widen: bool = False                      # the chip has no FP8 products: widen FP8 weights to the model's own format, as the reference code does on such GPUs
+    recompute: Optional[str] = None          # "layers": keep each layer's input only and run its forward operations again (vlsr.training_step)
+    zero: bool = False                       # shard the optimizer's state over the data-parallel chips (vlsr.training_step)
+    lookup: Optional[str] = None             # "host" or "nvme": n-gram tables outside the chip (vlsr.lookup_tables)
+    host_link: Optional[Mapping[str, Any]] = None      # {"bytes_per_s": ...} for a chip whose host link no preset states
     narrow_ids: bool = False                 # the chip reads no 64-bit integers: expert ids of a hash-routed layer stored in 32 bits
     # filled by the build
+    reads: List[Dict[str, Any]] = field(default_factory=list)      # the table reads that leave the chip
     workload: Optional[Workload] = None      # the rank's whole graph, collectives included
     plan: Optional[LayerPlan] = None
     whole: Optional[Workload] = None         # the same graph without collectives, before layers are dropped
@@ -366,12 +372,15 @@ class StepEdit:
         return name if run is None else _copied(name, self.plan.source.get(run, run), run)
 
     def key(self) -> tuple:
-        return (self.formats, tuple(sorted(self.parallelism.items())), self.stage, self.reuse, self.keep, tuple(sorted(self.build.items())))
+        return (self.formats, tuple(sorted(self.parallelism.items())), self.stage, self.reuse, self.keep, tuple(sorted(self.build.items())), self.recompute, self.zero, self.lookup, tuple(sorted((self.host_link or {}).items())))
 
     def make(self, cfg, scenario, options, local_group=None) -> Workload:
         from workloads.builders import build_workload
         self.workload = rank_workload(cfg, scenario, options, self, local_group)
-        wl = replace(self.workload, ops=[op for op in self.workload.ops if op.kind != "collective"])
+        if self.lookup:
+            from vlsr.lookup_tables import off_chip
+            self.workload, self.reads = off_chip(self.workload, self.lookup)
+        wl = replace(self.workload, ops=[op for op in self.workload.ops if op.kind != "collective" and op.name not in {r["name"] for r in self.reads}])
         one = dict.fromkeys(("tp", "pp", "ep", "dp"), 1)
         meta = dict(wl.meta, chips=1, collectives={}, parallelism={**wl.meta["parallelism"], **one}, replicas=1,
                     tokens_per_step_system=None)
@@ -397,16 +406,31 @@ def rank_workload(cfg, scenario, options, edit: StepEdit, local_group=None) -> W
         precision = replace(precision, **{role: None for role in ("weights", "activations", "kv_cache", "state", "compute")})
     elif edit.formats is not None:
         raise ValueError(f"formats: {', '.join(FORMATS)}, or none for the chip's own (got {edit.formats!r})")
+    training = scenario.phase not in ("decode", "prefill")
+    if training and edit.formats is not None:
+        raise ValueError("formats: released and native are for inference; training runs in the model's floating-point format")
+    if training and precision.weights is None and cfg.checkpoint_formats:
+        precision = replace(precision, weights=cfg.weight_dtype or "bf16")
     mixed = {part for part, fmt in cfg.checkpoint_formats.items() if fmt == "mxfp4"} if edit.formats == "native" else set()
     if mixed:
         cfg = replace(cfg, checkpoint_compute_formats={**cfg.checkpoint_compute_formats, **dict.fromkeys(mixed, "mxfp8")})
     if edit.widen:
         cfg = replace(cfg, fp8_linear=None, checkpoint_compute_formats={})
     options = options or BuildOptions()
+    if options.gdn_chunk_size is None and scenario.phase != "decode":
+        options = replace(options, gdn_chunk_size=CHUNK)
     if edit.build:
         options = replace(options, **dict(edit.build))
     wl = build_workload(cfg, replace(scenario, batch=scenario.batch * par.dp, precision=precision, parallelism=par), options,
                         pp_stage=edit.stage, _training_local_group=local_group)
+    if edit.recompute not in (None, "layers"):
+        raise ValueError(f"recompute: layers, or none (got {edit.recompute!r})")
+    if edit.recompute or edit.zero:
+        from vlsr import training_step
+        if scenario.phase != "train":
+            raise ValueError("recompute and zero change a whole training step: ask for phase train")
+        wl = training_step.recompute_layers(wl) if edit.recompute else wl
+        wl = training_step.shard_optimizer(wl, par.dp) if edit.zero else wl
     if edit.narrow_ids:
         wl = replace(wl, ops=[_narrow_ids(op) for op in wl.ops])
     if not mixed:
@@ -427,8 +451,18 @@ def _narrow_ids(op: Op) -> Op:
 
 # ---------------------------------------------------------------- bytes
 
+def _on_chip(wl: Workload) -> Workload:
+    """``wl`` without the operations that fetch from outside the chip: their tables are not the chip's to hold."""
+    from vlsr.lookup_tables import FETCH
+    return replace(wl, ops=[op for op in wl.ops if not op.name.endswith(FETCH)]) if any(op.name.endswith(FETCH) for op in wl.ops) else wl
+
+
 def held_bytes(wl: Workload) -> Dict[str, float]:
-    """Bytes one rank keeps by tensor class, with the weights further split by component."""
+    """Bytes one rank keeps by tensor class. A training step's activations are those alive at once at their peak (vlsr.training_step)."""
+    wl = _on_chip(wl)
+    if wl.phase in ("train", "train_bwd"):
+        from vlsr.training_step import held
+        return held(wl.ops)
     out: Dict[str, float] = defaultdict(float)
     for tensor in wl.tensors().values():
         if not tensor.transient and not tensor.scratch:
@@ -438,7 +472,7 @@ def held_bytes(wl: Workload) -> Dict[str, float]:
 
 def weight_bytes(wl: Workload) -> List[Dict[str, Any]]:
     """The rank's parameters by component and stored format: count and bytes."""
-    tensors = wl.tensors()
+    tensors = _on_chip(wl).tensors()
     rows: Dict[Tuple[str, str], List[float]] = OrderedDict()
     for name, info in wl.meta["weights"].items():
         if name in tensors:
@@ -479,9 +513,14 @@ def priced_report(model: str, chip: Any, *, phase: str, batch: int, context: int
 
 def _simulate(model, chip, edit, point) -> Tuple[Dict[str, Any], Dict[str, Any]]:
     """(report, the simulator's whole result) of one rank."""
-    from vlsr import roofline
+    from vlsr import api, roofline
+    from workloads.hf import load_config
     if Path(str(model)).expanduser().exists():
         model = str(Path(str(model)).expanduser().resolve())
+    if point["phase"] in roofline.TRAINING_PHASES and not point.get("precision") and not api._is_chip_spec(api._read(chip)[0] or {}):
+        cfg = load_config(model)
+        if cfg.checkpoint_formats:              # a quantized release is trained in the format its other weights have
+            point = {**point, "precision": dict.fromkeys(("weights", "activations", "kv_cache", "compute"), cfg.weight_dtype or "bf16")}
     with editing(edit), roofline._enlarged_memory() as real:
         while True:
             try:
@@ -494,12 +533,16 @@ def _simulate(model, chip, edit, point) -> Tuple[Dict[str, Any], Dict[str, Any]]
                 if "int64" in str(refused) and not edit.narrow_ids:
                     edit.narrow_ids, edit.homes, edit.used = True, None, None
                     continue
-                if edit.formats not in FORMATS or edit.widen or not re.search(r"requires 'fp8\w*' matrix compute", str(refused)):
+                if edit.formats not in FORMATS or edit.widen or not re.search(r"requires 'fp8\w*' matrix compute|computes in 'fp8\w*' but no matmul unit", str(refused)):
                     raise
                 edit.widen, edit.homes, edit.used = True, None, None
     roofline._require_feasible(name, result)
     if edit.plan is not None:
         result = expand_result(result, edit.plan, hw)
+    tables = None
+    if edit.reads:
+        from vlsr.lookup_tables import fetch_into
+        result, tables = fetch_into(result, edit.reads, hw, edit.lookup, edit.host_link)
     report = roofline.report_from_result(hw, result, model=model, chip=name, phase=point["phase"], batch=point["batch"], context=point["context"])
     if process:
         from vlsr.node_scaling import provenance_lines
@@ -519,6 +562,8 @@ def _simulate(model, chip, edit, point) -> Tuple[Dict[str, Any], Dict[str, Any]]
         "needed_bytes": reserved + sum(held.values()), "weights": weight_bytes(edit.workload),
         "parallelism": dict(edit.workload.meta["parallelism"]), "layer_reuse": result["report"].get("layer_reuse"),
         "fits": reserved + sum(held.values()) <= real["capacity_bytes"]}
+    if tables:
+        report["hooks"]["split_step"]["lookup"] = tables
     return report, result
 
 
@@ -564,11 +609,14 @@ def rank_collectives(wl: Workload) -> List[Tuple[str, float, int, int, str]]:
 
 def split_rack(model: str, chip: Any, *, chips: int, split: str, group: int = 8, stages: int = 1, topology: str = "nvl72",
                algorithm: str = "ring", batch: int = 16, context: int = 4096, phase: str = "decode", formats: Optional[str] = None,
-               port_fraction: float = 1.0, build=None, options=None, precision=None) -> Dict[str, Any]:
+               port_fraction: float = 1.0, build=None, options=None, precision=None, recompute: Optional[str] = None, zero: bool = False) -> Dict[str, Any]:
     """One step on ``chips`` chips with every distinct stage's rank simulated. ``batch`` is sequences per chip, as in ``vlsr.rack``'s ep.
 
-    A pipeline keeps ``stages`` microbatches in flight, one a stage: a step is the slowest stage, and moves one microbatch on."""
+    A pipeline keeps ``stages`` microbatches in flight, one a stage: a step is the slowest stage, and moves one microbatch on. A training step with a pipeline runs
+    ``stages`` microbatches through it, fills and drains once, and updates once. ``recompute`` and ``zero``: vlsr.training_step."""
     from vlsr import rack
+    from vlsr.roofline import TRAINING_PHASES
+    training = phase in TRAINING_PHASES
     from workloads.hf import load_config
     cfg = load_config(str(model))
     par = layout(cfg, split, chips, group, stages)
@@ -576,7 +624,7 @@ def split_rack(model: str, chip: Any, *, chips: int, split: str, group: int = 8,
     ranks = []
     known: Dict[Any, Dict[str, Any]] = {}
     for stage in range(par["pp"]):
-        edit = StepEdit(formats=formats, parallelism=par, stage=stage if par["pp"] > 1 else None)
+        edit = StepEdit(formats=formats, parallelism=par, stage=stage if par["pp"] > 1 else None, recompute=recompute, zero=zero)
         report = _priced_stage(model, chip, edit, known, phase=phase, batch=batch * par["tp"], context=context, build=build, options=options,
                                precision=precision)
         ranks.append((report, edit))
@@ -585,14 +633,16 @@ def split_rack(model: str, chip: Any, *, chips: int, split: str, group: int = 8,
     for stage, (report, edit) in enumerate(ranks):
         s, memory = report["summary"], dict(report["hooks"]["split_step"])
         held = dict(memory["held_bytes"])
-        for cls in ("kv_cache", "recurrent_state"):              # every microbatch in flight keeps its cache on every stage
+        # Every microbatch in flight keeps its cache on every stage; in training the first stage keeps the activations of all of them.
+        for cls in ("kv_cache", "recurrent_state", *(("activation",) if training else ())):
             if cls in held:
                 held[cls] *= par["pp"]
         memory.update(held_bytes=held, needed_bytes=memory["reserved_bytes"] + sum(held.values()))
         network = network_time(rank_collectives(edit.workload), chips, topology, algorithm, port_fraction, lv)
         rows.append({"stage": stage, "layers": report["hooks"]["stage_layers"], "chip_s": s["step_time_s"], "network_s": network["seconds"],
                      "chip_j": s["step_energy_j"], "static_w": (report["background"]["energy_j"] or 0.0) / s["step_time_s"],
-                     "bound_by": s["time_bound_by"], "network": network, "memory": memory})
+                     "bound_by": s["time_bound_by"], "network": network, "memory": memory,
+                     "chip_phases": {k: v["time_s"] for k, v in ((report["hooks"].get("training") or {}).get("passes") or {}).items()}})
     fullest = max(rows, key=lambda r: r["memory"]["needed_bytes"])["memory"]
     if fullest["needed_bytes"] > fullest["capacity_bytes"]:
         raise ValueError(f"{split} on {chips} chips: each chip needs {fullest['needed_bytes'] / 1e9:,.1f} GB of {fullest['level']} and has "
@@ -600,11 +650,18 @@ def split_rack(model: str, chip: Any, *, chips: int, split: str, group: int = 8,
     slow = max(rows, key=lambda r: r["chip_s"] + r["network_s"])
     step = slow["chip_s"] + slow["network_s"]
     tokens = inside * batch * (1 if phase == "decode" else context)
+    if training and par["pp"] > 1:
+        # stages microbatches of forward and backward, stages - 1 more to fill and drain, then every stage updates at once
+        update = max(r["chip_phases"].get("optimizer", 0.0) + r["network"]["phases"].get("optimizer", 0.0) for r in rows)
+        passes = max(r["chip_s"] + r["network_s"] - r["chip_phases"].get("optimizer", 0.0) - r["network"]["phases"].get("optimizer", 0.0) for r in rows)
+        step, tokens = (2 * par["pp"] - 1) * passes + update, tokens * par["pp"]
     out = {"model": rack.model_name(str(model)), "chip": ranks[0][0]["chip"], "phase": phase, "gpus": chips, "topology": topology, "strategy": split,
            "algorithm": algorithm, "parallelism": par, "formats": ranks[0][0]["hooks"]["precision"], "rack_tokens_per_step": tokens, "step_s": step,
            "compute_s": slow["chip_s"], "comm_s": slow["network_s"], "tokens_per_s": tokens / step, "requests": chips * batch,
-           "seconds_per_token_of_a_request": step * par["pp"] if phase == "decode" else None, "memory_per_chip": fullest, "stages": rows}
-    out.update(_power(rows, chips, inside, lv, step, tokens))
+           "seconds_per_token_of_a_request": step * par["pp"] if phase == "decode" else None,
+           **({"phases": {name: {"chip_s": slow["chip_phases"].get(name, 0.0), "network_s": slow["network"]["phases"].get(name, 0.0)}
+                          for name in ("train_fwd", "train_bwd", "optimizer")}, "recompute": recompute, "zero": zero} if training else {}), "memory_per_chip": fullest, "stages": rows}
+    out.update(_power(rows, chips, inside, lv, step, tokens, par["pp"] if training else 1))
     out["assumptions"] = _notes(out, par, chips, batch, cfg)
     return out
 
@@ -665,14 +722,17 @@ def network_time(collectives, chips, topology, algorithm, port_fraction, lv) -> 
     return {"seconds": total, "levels": levels, "collectives": rows, "phases": dict(phases)}
 
 
-def _power(rows, chips, inside, lv, step, tokens) -> Dict[str, Any]:
-    """Joules a step: the chips' own, their static power while they wait, and the links, switches and NICs as vlsr.rack counts them."""
+def _power(rows, chips, inside, lv, step, tokens, rounds=1) -> Dict[str, Any]:
+    """Joules a step: the chips' own, their static power while they wait, and the links, switches and NICs as vlsr.rack counts them. ``rounds``: how many
+    microbatches each stage runs in the step (its passes; the update once)."""
     if any(r["chip_j"] is None for r in rows):
         return {"energy_j_per_step": None, "rack_power_w": None, "j_per_token": None}
-    energy = {"chips_compute_j": sum(r["chip_j"] for r in rows) * inside,
-              "chips_waiting_j": sum(r["static_w"] * (step - r["chip_s"]) for r in rows) * inside}
+    def busy(r):
+        return r["chip_s"] + (rounds - 1) * (r["chip_s"] - r["chip_phases"].get("optimizer", 0.0))
+    energy = {"chips_compute_j": sum(r["chip_j"] * busy(r) / r["chip_s"] for r in rows) * inside,
+              "chips_waiting_j": sum(r["static_w"] * (step - busy(r)) for r in rows) * inside}
     for level in lv:
-        bits = sum(r["network"]["levels"][level.name]["bytes_per_gpu"] for r in rows) * inside * 8
+        bits = sum(r["network"]["levels"][level.name]["bytes_per_gpu"] for r in rows) * inside * 8 * rounds
         energy[f"{level.name}_link_j"] = bits * level.link_pj_per_bit * 1e-12
         energy[f"{level.name}_switch_j"] = level.switches * level.switch_w * step
         energy[f"{level.name}_nic_j"] = level.nics * level.nic_w * step
@@ -705,7 +765,13 @@ def _notes(out, par, chips, batch, cfg) -> List[str]:
     inside = chips // par["pp"]
     if cfg.is_moe and par["ep"] < inside:
         notes.append(f"the experts do not divide over {inside} chips: dealt over {par['ep']}, {inside // par['ep']} copies")
-    if par["pp"] > 1:
+    if out.get("recompute"):
+        notes.append("recomputation: each layer keeps its input only and runs its forward operations again before its backward pass")
+    if out.get("zero"):
+        notes.append(f"ZeRO stage 1 over {par['dp']} chips: each updates its share, then the new weights are gathered")
+    if par["pp"] > 1 and "phases" in out:
+        notes.append(f"{par['pp']} microbatches a step; the pipeline fills and drains once, {par['pp'] - 1} extra stage times")
+    elif par["pp"] > 1:
         notes.append(f"{par['pp']} microbatches in flight, one a stage; the slowest stage sets the pace, the others wait")
     notes.append("the network's time is added to the chip's: no overlap of the two")
     return notes

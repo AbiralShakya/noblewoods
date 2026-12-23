@@ -1,0 +1,27 @@
+{
+ "llama70b_h100_1/fp8": {
+  "step_ms": 29.851486466119965,
+  "kernels_ms": 29.851486466120026,
+  "other": 1147.1,
+  "quantize": 769.9,
+  "products": 26619.5,
+  "site qkv": 2622.1,
+  "attention": 606.7,
+  "site o_proj": 2075.9,
+  "site mlp.gate_up.gemm_epilogue": 15343.9,
+  "site mlp.down": 6577.6,
+  "head": 708.2
+ },
+ "llama70b_h100_1/int4-gptq": {
+  "step_ms": 31.771631841001728,
+  "kernels_ms": 31.7716318410017,
+  "other": 1404.7,
+  "products": 29052.0,
+  "site qkv": 3725.8,
+  "attention": 606.7,
+  "site o_proj": 2413.5,
+  "site mlp.gate_up": 15153.8,
+  "site mlp.down": 7758.9,
+  "head": 708.2
+ }
+}

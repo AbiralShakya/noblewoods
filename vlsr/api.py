@@ -223,6 +223,13 @@ def _chip_ref(chip: Any) -> Tuple[Any, Optional[dict], Optional[Path]]:
     raise ValueError(f"chip {ref!r}: {names} ({', '.join(preset_names())}){near}")
 
 
+def _own_circuits(hardware: dict, root: Path) -> bool:
+    """A chip built from VLSR's circuits (vlsr.fabric/1), whose arrays multiply INT8 unless its design says otherwise."""
+    from vlsr.design import _hardware
+
+    return _hardware(copy.deepcopy(hardware), root).get("format") == "vlsr.fabric/1"
+
+
 def _apply_process(hardware: dict, process: Any, root: Path) -> None:
     """Select a process pack and move the compute dies to its node: a die's node selects its routed compute and wires,
     so the pack alone would put its label on the old node's numbers."""
@@ -257,7 +264,8 @@ def _check_declaration(config: Mapping[str, Any], root: Path) -> None:
 def run(model: Union[str, os.PathLike], chip: Union[str, os.PathLike, Mapping[str, Any]], *, batch: int = 1,
         context: int = 4096, phase: str = "decode", process: Union[str, os.PathLike, None] = None,
         offline: Optional[bool] = None, detail: bool = False,
-        precision: Optional[Mapping[str, str]] = None, build: Optional[Mapping[str, Any]] = None) -> Card:
+        precision: Optional[Mapping[str, str]] = None, build: Optional[Mapping[str, Any]] = None,
+        format: Optional[str] = None) -> Card:
     """Evaluate ``model`` on ``chip`` at one (batch, context) point with the full simulator and return its card.
 
     ``batch`` is the number of sequences and ``context`` their length in tokens. ``phase`` is ``"decode"`` (one token
@@ -269,7 +277,9 @@ def run(model: Union[str, os.PathLike], chip: Union[str, os.PathLike, Mapping[st
     ``offline=True`` reads Hugging Face models only from the local cache, as ``HF_HUB_OFFLINE=1`` does, for this call
     (the default for a local or bundled model).
 
-    ``precision`` is merged into the workload's formats (``{"activations": "nvfp4"}``; not for chip specs). ``detail``
+    ``format`` names the number formats of every role at once, as serving software combines them: ``"nvfp4"``, ``"fp8"``, ``"int4-awq"``, ``"bf16"``
+    (docs/NUMBER_FORMATS.md; not for chip specs). On a hardware preset or file, a format left out is the checkpoint's own, as on the command line. ``precision`` states single
+    roles instead (``{"activations": "nvfp4"}``; not for chip specs); roles it leaves out come from the checkpoint on a preset, and from the design defaults in a design. ``detail``
     adds the per-operation tables to ``card.result``. ``build`` states workload build options, for example
     ``{"sampling_implementation": "gumbel_max"}``, the sampler of a GPU serving stack (docs/GPU_SAMPLER.md; not for chip specs).
 
@@ -291,14 +301,16 @@ def run(model: Union[str, os.PathLike], chip: Union[str, os.PathLike, Mapping[st
             if precision:
                 raise ValueError("precision: chip specs carry their own formats; give a design or hardware YAML, or a "
                                  "preset")
+            if format:
+                raise ValueError("format: a chip spec states its own formats")
             if build:
                 raise ValueError("build: a chip spec states its own choices (choices: {sampling: gumbel_max})")
             return _run_chip_spec(model_ref, chip, data, batch, context, phase, process)
         return _run_design(model_ref, chip, data, base_dir or Path.cwd(), batch, context, phase, process, detail,
-                           precision, build)
+                           precision, build, format)
 
 
-def _run_design(model, chip, data, root, batch, context, phase, process, detail, precision, build=None) -> Card:
+def _run_design(model, chip, data, root, batch, context, phase, process, detail, precision, build=None, format=None) -> Card:
     config = copy.deepcopy(data if "hardware" in data else {"hardware": data})
     hardware = config["hardware"]
     if isinstance(hardware, str):                   # a design may name its hardware
@@ -315,6 +327,10 @@ def _run_design(model, chip, data, root, batch, context, phase, process, detail,
     workload = {**workload, "model": model, "phase": phase, "batch": batch, "context": context}
     if precision:
         workload["precision"] = {**(workload.get("precision") or {}), **precision}
+    if format is None and "workload" not in data and not (build or {}).get("format_recipe") and not _own_circuits(hardware, root):
+        format = "checkpoint"               # a bare GPU, TPU or other described chip: the model as it is stored, which is what ``vlsr run --hw`` prices
+    if format is not None:
+        workload["format"] = format
     if build:
         workload["build"] = {**(workload.get("build") or {}), **build}
     config["workload"] = workload
@@ -326,6 +342,10 @@ def _run_design(model, chip, data, root, batch, context, phase, process, detail,
     except ValueError as error:     # a refused or infeasible design is an answer, not a crash
         if not isinstance(error, EvaluationError):
             _check_declaration(config, root)
+        from vlsr.roofline import out_of_memory
+        if out_of_memory(error):
+            from vlsr.memory_advice import explain
+            explain(error, model, chip, phase=phase, batch=batch, context=context, precision=precision)
         return Card(chip=name, model=model, batch=batch, context=context, phase=phase, feasible=False,
                     infeasible=f"{type(error).__name__}: {error}")
     return _card(name, model, batch, context, phase, result)

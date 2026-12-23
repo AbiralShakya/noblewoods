@@ -1,0 +1,27 @@
+{
+ "qwen8b_b200_1/bf16": {
+  "step_ms": 3.4067104409556546,
+  "kernels_ms": 3.4067104409556572,
+  "other": 517.2,
+  "products": 2480.4,
+  "site qkv": 374.0,
+  "attention": 220.5,
+  "site o_proj": 281.4,
+  "site mlp.gate_up": 1183.0,
+  "site mlp.down": 642.0,
+  "head": 188.6
+ },
+ "qwen8b_b200_1/nvfp4": {
+  "step_ms": 2.217663091229473,
+  "kernels_ms": 2.2176630912294724,
+  "other": 517.0,
+  "quantize": 301.5,
+  "products": 989.9,
+  "site qkv": 179.6,
+  "attention": 220.5,
+  "site o_proj": 151.8,
+  "site mlp.gate_up": 405.4,
+  "site mlp.down": 253.2,
+  "head": 188.6
+ }
+}
