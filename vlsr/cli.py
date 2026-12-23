@@ -475,7 +475,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--format", metavar="NAME", default=None, help=_FORMAT_HELP)
     p.add_argument("--precision", action="append", metavar="K=V[,K=V]",
                    help="single roles instead of --format: weights=, activations=, kv_cache=, compute=, state=, optimizer= (e.g. weights=fp8_e4m3)")
-    p.add_argument("--optimizer", default=None, help="optimizer of a training step (adamw, muon, ...)")
+    p.add_argument("--optimizer", default=None, help="optimizer of a training step: adamw (the default), muon (5 iterations unless --muon-ns-iterations), sgdm or lion")
     p.add_argument("--set", action="append", dest="overrides", metavar="PATH=VALUE",
                    help="override a hardware field, e.g. memory.hbm.bandwidth=2TB/s or system.chips=8")
     p.add_argument("--sensitivity", action="store_true", help="elasticity of tokens/J and tokens/s to every sourced constant")
@@ -952,6 +952,12 @@ def _cmd_run(a: argparse.Namespace, reply: Optional[_Reply] = None) -> int:
             raise _refuse(f"--model {a.model} needs a scenario: give {', '.join(missing)} (there is no default)")
         if a.optimizer and a.phase in ("prefill", "decode"):
             raise _refuse(f"--optimizer applies to a training phase, not to --phase {a.phase}")
+        if a.phase not in ("prefill", "decode"):
+            # The defaults of vlsr roofline and vlsr rack, which refused here before: AdamW, and Muon's five iterations.
+            from workloads.optimizers import MUON_STEPS
+            a.optimizer = a.optimizer or "adamw"
+            if a.optimizer == "muon" and build.get("muon_ns_iterations") is None:
+                build["muon_ns_iterations"] = MUON_STEPS
         scenarios = [make_scenario(a.phase, b, s, precision, parallelism, a.optimizer)
                      for b in _csv_ints(a.batch) for s in _csv_ints(a.seq)]
     out = run(a.hw, a.model, scenarios, overrides=overrides, options=_eval_options(a),
