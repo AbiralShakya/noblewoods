@@ -3340,6 +3340,7 @@ def evaluate_wafer_layout(hw: HardwareSpec, wl: Workload, **options) -> list[Res
 
 
 _selected_report_scope: ContextVar[bool] = ContextVar("selected_report_scope", default=False)
+traffic_log: ContextVar[Optional[Dict[str, Any]]] = ContextVar("traffic_log", default=None)   # filled for vlsr.memory_views when it is a dict
 _crossing_probe: ContextVar[bool] = ContextVar("crossing_sizing_probe", default=False)
 
 
@@ -3875,7 +3876,7 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                 rank_network = rank_transport(hw, Parallelism(tp=n_chips), (rank_sources,))
 
     nested = ()
-    if hw.meta.get("nests"):                       # operations with a loop nest of the user's own (vlsr.ideas.memory)
+    if hw.meta.get("nests") or wl.meta.get("nests"):   # operations with a loop nest of the user's own (vlsr.ideas.memory)
         from vlsr.ideas.memory import NestMapper, schedule
 
         nested = NestMapper(hw, schedule(hw, wl))
@@ -4102,6 +4103,8 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                         scratch.get(m.name, 0.0) for m in hw.memory}), immutable=pricing_only)
     if edit is not None:
         used = edit.occupied(used)
+    if nested:
+        nested.used = used
     if pricing_only:
         res_records, used = list(res_records), used.copy()
     if replaying:
@@ -4633,6 +4636,9 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
         collective_system = dataclasses.replace(collective_system,
                                                 collective_hierarchy={**hierarchy, "within": within})
     kernels: List[_Kernel] = []
+    if traffic_log.get() is not None:                  # the last evaluation of the step is the one that stays
+        traffic_log.get().clear()
+        traffic_log.get()["step"] = wl
     full_read_links: set = set()
 
     owned_tiers = {level.name: level.owner for level in hw.memory if level.owner is not None}
@@ -8645,6 +8651,9 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
         # The report exposes time terms. Scheduling retains the FIFO directions
         # and carrier service in all_terms for subsequent replays.
         report_terms = dict(terms) if isinstance(terms, _ClockTerms) else terms
+        if traffic_log.get() is not None:
+            traffic_log.get().setdefault("kernels", {})[k.name] = {
+                "ops": tuple(wl.ops[i].name for i in k.ops), "access": {level: {t: (tr.read_bytes, tr.write_bytes, tr.staged) for t, tr in per.items()} for level, per in k.access.items()}}
         op_records.append(OpRecord(
             name=k.name, kind="fused" if k.fused else first.kind, phase=first.phase, layer=first.layer,
             units=sorted(set(k.units) | ({INTERCONNECT} if k.uses_network else set())), compute_fmt="/".join(fmts), flops=sum(wl.ops[i].flops for i in k.ops),

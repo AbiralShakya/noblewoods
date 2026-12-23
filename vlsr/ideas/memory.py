@@ -52,10 +52,15 @@ def row(rows: Sequence[Mapping[str, Any]], name: str, what: str) -> Mapping[str,
     raise NestError(f"no {what} {name!r}; the machine has {', '.join(r['name'] for r in rows or ()) or 'none'}")
 
 
-def dataflow(chip: Mapping[str, Any], ops: str, nest: Sequence[Mapping[str, Any]], *, unit: Optional[str] = None, kind: str = "matmul",
-             carried: Union[str, Sequence[str]] = (), dims: Optional[Mapping[str, Any]] = None, tensors: Optional[Mapping[str, str]] = None) -> Dict[str, Any]:
-    """Run the operations whose name matches ``ops`` (a regular expression, with or without the ``L3.``) by ``nest``. The last rule that matches wins.
+def dataflow(chip, ops: str, nest: Sequence[Mapping[str, Any]], *, unit: Optional[str] = None, kind: str = "matmul",
+             carried: Union[str, Sequence[str]] = (), dims: Optional[Mapping[str, Any]] = None, tensors: Optional[Mapping[str, str]] = None):
+    """Run the operations whose name matches ``ops`` (a regular expression, with or without the ``L3.``) by ``nest``. The last rule given that matches wins.
+    ``chip`` is a machine or a preset, or a step: a chip spec (``chip:``, ``base:``) has no list of memories to edit, so its nests travel with the step.
     ``carried``: inputs an earlier operation left in place, or ``"auto"``. ``dims`` and ``tensors`` replace C[M,N] = A[M,K] B[K,N], as for a convolution."""
+    rule = {"ops": ops, "nest": [dict(e) for e in nest], "kind": kind, **({"unit": unit} if unit else {}), **({"carried": carried if carried == "auto" else list(carried)} if carried else {}),
+            **({"dims": dict(dims)} if dims else {}), **({"tensors": dict(tensors)} if tensors else {})}
+    if isinstance(chip, Workload):
+        return replace(chip, meta={**chip.meta, "nests": [rule, *chip.meta.get("nests", ())]})
     hw = hardware(chip)
     names = {m["name"] for m in hw.get("memory", ())} | {PE}
     for entry in nest:
@@ -63,8 +68,6 @@ def dataflow(chip: Mapping[str, Any], ops: str, nest: Sequence[Mapping[str, Any]
             raise NestError(f"no memory {entry.get('level')!r}; the machine has {', '.join(sorted(names - {PE}))}, and {PE!r} inside a systolic unit")
     if unit is not None:
         row(hw.get("compute"), unit, "unit")
-    rule = {"ops": ops, "nest": [dict(e) for e in nest], "kind": kind, **({"unit": unit} if unit else {}), **({"carried": carried if carried == "auto" else list(carried)} if carried else {}),
-            **({"dims": dict(dims)} if dims else {}), **({"tensors": dict(tensors)} if tensors else {})}
     book = hw.setdefault("meta", {}).setdefault("nests", {})
     book["rules"] = [rule, *book.get("rules", ())]
     return with_hardware(chip, hw)
@@ -252,7 +255,7 @@ def _rate(hw, level, clock: float, memory_backend=None) -> Tuple[float, float, f
     return tuple(out)
 
 
-def machine_of(hw, unit, op: Op, problem: Problem, *, names: Sequence[str] = ()) -> Machine:
+def machine_of(hw, unit, op: Op, problem: Problem, *, names: Sequence[str] = (), used: Optional[Mapping[str, float]] = None) -> Machine:
     from vlsr.mappers.base import issue_rate, level_capacity, vector_cycles
     book = hw.meta.get("nests", {})
     clock = unit.freq_ghz * 1e9
@@ -265,7 +268,8 @@ def machine_of(hw, unit, op: Op, problem: Problem, *, names: Sequence[str] = ())
         both, read, write = _rate(hw, m, clock)
         free = said.get("workspace_bytes")
         roles = tuple(r for r, holds in _HOLDS.items() if m.holds and set(holds) & set(m.holds)) or None
-        levels[m.name] = Level(m.name, (level_capacity(hw, m) if free is None else free * copies) / copies, both / copies, int(copies), said.get("overlap", "tile"), read / copies, write / copies, keeps=roles)
+        room = max(0.0, level_capacity(hw, m) - (used or {}).get(m.name, 0.0)) if free is None else free * copies      # tiles share it with the tensors that live there
+        levels[m.name] = Level(m.name, room / copies, both / copies, int(copies), said.get("overlap", "tile"), read / copies, write / copies, keeps=roles)
     nets = networks_of(hw)
     fmt = op.compute_fmt
     interval, turnaround = 1.0, 2.0
@@ -282,7 +286,7 @@ def machine_of(hw, unit, op: Op, problem: Problem, *, names: Sequence[str] = ())
         cell = {_STATIONARY[d]: 0 for d in (unit.dataflows or (unit.dataflow,))}
         cell = {r: partial if r == "C" else each.get(r, 0.0) for r in cell}
         levels.setdefault(PE, Level(PE, buffered * max(cell.values()), math.inf, unit.count * rows * wide, "tile" if buffered == 2 else "none", keeps=tuple(cell)))
-        nets.setdefault(ARRAY, Network(ARRAY, "line", {"y": rows, "x": wide}, hop=1.0, add=float(unit.wave_row_cycles_by_format.get(fmt, 1)),
+        nets.setdefault(ARRAY, Network(ARRAY, "line", {"y": rows, "x": wide}, enter="y", hop=1.0, add=float(unit.wave_row_cycles_by_format.get(fmt, 1)),
                                        width={"A": each.get("A", 1.0), "B": (unit.weight_load_rows_per_cycle or 1) * each.get("B", 1.0), "C": partial}))
     elif unit.kind == "tensor_core":
         slots = max(1, round(unit.count * unit.shape[0] * unit.macs_per_pe_per_cycle[fmt]))
@@ -305,7 +309,7 @@ def schedule(hw, step: Workload) -> Dict[str, Dict[str, Any]]:
     book = hw.meta.get("nests") or {}
     if unknown := set(book) - {"rules", "levels", "networks", "turnaround", "at"}:
         raise NestError(f"meta.nests: unknown {', '.join(sorted(unknown))}")
-    rules = book.get("rules") or []
+    rules = [*step.meta.get("nests", ()), *(book.get("rules") or [])]
     used, out = [0] * len(rules), {}
     present: Dict[str, Tuple] = {}
     for op in step.ops:
@@ -365,7 +369,10 @@ class NestMapper:
     handles_vector = True
 
     def __init__(self, hw, rules: Mapping[str, Mapping[str, Any]], memory_backend=None):
-        self.hw, self.rules, self.decisions, self.memo = hw, rules, {}, {}
+        self.hw, self.rules, self.decisions, self.memo, self.used = hw, rules, {}, {}, {}
+
+    def __bool__(self) -> bool:
+        return bool(self.rules)
 
     def __contains__(self, name: str) -> bool:
         return name in self.rules
@@ -412,7 +419,7 @@ class NestMapper:
                tuple((r, t.index, t.element_bytes, t.sum_bytes, homes[r]) for r, t in problem.tensors.items()))
         if key not in self.memo:
             wanted = {e["level"] for e in rule["nest"]} | {h for h in homes.values() if h}
-            machine = machine_of(hw, unit, op, problem, names=wanted | {n.level for n in networks_of(hw).values() if n.level})
+            machine = machine_of(hw, unit, op, problem, used=self.used, names=wanted | {n.level for n in networks_of(hw).values() if n.level})
             for role, where in homes.items():
                 if where is None and any(problem.tensors[role].name.startswith(op.name) for _ in "x"):
                     homes[role] = next((e["level"] + (nests.REMOTE if e.get("remote") else "") for e in rule["nest"] if e.get("keep") is None or role in e["keep"]), rule["nest"][0]["level"])
@@ -456,6 +463,25 @@ class NestMapper:
         return MappingResult(cycles=found.cycles, compute_cycles=found.compute_cycles, stall_cycles=found.cycles - found.compute_cycles, utilization=found.utilization, accesses=accesses,
                              notes=notes, includes_memory_time=True, includes_staging=True, validation=UNVALIDATED, model="loop nest given by the user", extra_energy_pj=extra,
                              missing_energy=tuple(missing), mapper_name=self.name)
+
+
+def as_nest(plan: Mapping[str, Any], op: Op, unit, homes: Mapping[str, str]) -> List[Dict[str, Any]]:
+    """The engine's own plan for a weight-stationary product, as a nest to read, change and give back. ``plan``: an entry of an operation's ``tile_plans``;
+    ``homes``: tensor -> the level it lives in."""
+    if plan.get("attention_schedule") or set(plan["tile"]) != {"m", "n", "k"} or (plan.get("dataflow") or "weight_stationary") != "weight_stationary":
+        raise NestError(f"{op.name}: only a plain weight-stationary tile reads as a nest; this plan is {plan.get('dataflow') or 'attention'}")
+    rows, columns = unit.shape[0], unit.physical_columns(op.compute_fmt)
+    tile, banks = plan["tile"], plan["active_banks"]
+    sums = next((r["level"] for r in plan["lifetimes"] if r["operand"] == "Z"), homes[plan["operands"]["A"]])
+    turns = sum(r["bytes_per_bank"] for r in plan["lifetimes"] if r["operand"].startswith("Z.turns")) / max(1, sum(r["bytes_per_bank"] for r in plan["lifetimes"] if r["operand"] == "Z"))
+    weights, near = homes[plan["operands"]["B"]], homes[plan["operands"]["A"]]
+    copies = ["N", min(banks, math.ceil(op.n / tile["n"])), "units"]
+    inner = {"level": sums, "for": [["N", max(1, math.ceil(tile["n"] / columns))], ["M", tile["m"]]], "spread": [copies, ["K", min(op.k, rows), "y"], ["N", min(op.n, columns), "x"]], "via": ARRAY, "sums": 1 + round(turns)}
+    outer = {"level": weights, "for": [["G", "rest"], ["M", "rest"], ["N", "rest"], ["K", "rest"]], "keep": ["A", "B", "C"]}
+    cell = {"level": PE, "keep": ["B"]}
+    if sums == near:                                           # inputs and sums share the level: the tiles below it are the array's
+        return [outer, {**inner, "keep": ["A", "C"]}, cell]
+    return [outer, {**inner, "keep": ["C"]}, cell]
 
 
 def chosen(result: Mapping[str, Any]) -> Dict[str, Dict[str, Any]]:

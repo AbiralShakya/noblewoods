@@ -110,7 +110,7 @@ def eyeriss_layer(name: str):
     row = f"{U}*E + R" if U > 1 else "E + R"
     column = f"{U}*F + S" if U > 1 else "F + S"
     nest = [{"level": "dram", "for": [["E", "rest"], ["M", math.ceil(M / m)], ["N", math.ceil(4 / n)], ["C", "rest"]]},
-            {"level": "glb", "for": [["M", "rest"], ["N", "rest"], ["F", E]], "spread": [["R", R, "y"], ["E", e, "x"], ["M", t, "units"], ["C", r, "units"]], "via": "noc", "keep": ["A", "C"]},
+            {"level": "glb", "for": [["M", "rest"], ["N", "rest"], ["F", E]], "spread": [["R", R, "y"], ["E", e, "x"], ["M", t, "filters"], ["C", r, "channels"]], "via": "noc", "keep": ["A", "C"]},
             {"level": "spad", "for": [["M", p], ["C", q], ["S", R]]}]
     size = 2.0
     a, b, c = 4 * C * H * H * size, M * C * R * R * size, 4 * M * E * E * size
@@ -123,7 +123,7 @@ def eyeriss_table() -> List[Dict[str, Any]]:
     for name, (_, _, cells, ms, buffer_mb, dram_mb) in ALEXNET.items():
         op, nest, dims, tensors = eyeriss_layer(name)
         chip = eyeriss()
-        chip["meta"]["nests"]["networks"]["noc"]["shape"] = {"x": 55, "y": 12}      # a set wider than the array is folded over it (Fig. 5); cells are still counted
+        chip["meta"]["nests"]["networks"]["noc"]["shape"] = {"x": 27, "y": 12, "filters": 4, "channels": 2}      # sets, wherever they sit in the 12 x 14 cells (Fig. 5); the cells are counted
         chip = dataflow(chip, name, nest, dims=dims, tensors=tensors)
         report, how = run(chip, [op])
         found = how[name]

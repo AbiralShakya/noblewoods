@@ -5,7 +5,7 @@
             {"level": "pe",     "keep": ["B"]}]
 
 Levels go from the outside in. ``for`` are the loops over what the level holds, outermost first; ``spread`` are loops laid out in space below it;
-``via`` names the network of that fan-out (a spread along the axis ``"units"`` goes to whole copies of the unit, each with the network to itself); ``keep`` are the tensors the level holds (all, if left out). ``"remote": True`` is the same memory in the
+``via`` names the network of that fan-out (a spread along the axis ``"units"`` goes to whole copies of the unit: each has the network to itself and reads what it needs, shared or not); ``keep`` are the tensors the level holds (all, if left out). ``"remote": True`` is the same memory in the
 other copies: a mesh whose cores own all the storage reads A from other cores (remote, over ``via``) and B from its own. A size is a whole number, ``"rest"`` (what is
 left of the dimension), an expression over the dimensions such as ``"min(N, 360)"``, or ``"fit"`` (searched: powers of two, least time, then least bytes).
 
@@ -104,6 +104,7 @@ class Network:
     multicast: bool = True
     reduce: str = "chain"                   # chain | two_phase | none (partial sums all travel to the parent)
     latency: float = 0.0                    # clocks before the first word, whatever the distance
+    enter: Optional[str] = None             # the axis along which bytes that differ at every stop come in (default: the shorter one)
     level: Optional[str] = None             # the memory row that carries its bytes times hops
 
     def lane(self, role: str) -> float:
@@ -372,8 +373,8 @@ def _line(net: Network, role: str, child: float, along: Mapping[str, int], varie
     same = [n for a, n in along.items() if not varies[a] and n > 1]
     other = [n for a, n in along.items() if varies[a] and n > 1]
     if not same or (output and net.reduce == "none") or (not output and not net.multicast):
-        # Every stop has its own bytes. They enter along the shorter axis, one lane a stop of the other.
-        short = min(n for n in along.values() if n > 1)
+        # Every stop has its own bytes. They enter along one axis, one lane a stop of the other.
+        short = along[net.enter] if along.get(net.enter, 1) > 1 else min(n for n in along.values() if n > 1)
         lanes = stops / short
         return child * short / width, net.latency + net.hop * short + 2 * net.ramp, child * short * (short + 1) / 2 * lanes
     far = sum(same)
@@ -446,8 +447,8 @@ def analyse(steps: Sequence[Step], problem: Problem, machine: Machine, *, homes:
         advance.append(left[d])
 
     def box(t: Tensor, after: int, spread_from: Optional[int] = None) -> _Box:
-        """What one instance below step ``after`` holds; with ``spread_from``, what all instances below one of that step hold together."""
-        inside = [(d, n, step) for (i, d, n, sp, _), step in zip(order, advance) if i >= after or (sp and spread_from is not None and i >= spread_from)]
+        """What one instance below step ``after`` holds; with ``spread_from``, what the instances below one copy of that step's units hold together."""
+        inside = [(d, n, step) for (i, d, n, sp, axis), step in zip(order, advance) if i >= after or (sp and axis != UNITS and spread_from is not None and i >= spread_from)]
         extent = {d: dims[d] / math.prod(n for (i, e, n, sp, _) in order if e == d) * math.prod(n for e, n, _ in inside if e == d) for d in dims}
         rows = {}
         for c, coordinate in enumerate(t.index):
@@ -458,8 +459,8 @@ def analyse(steps: Sequence[Step], problem: Problem, machine: Machine, *, homes:
                     for (i, e, n, _, _), step in zip(order, advance):
                         if e == d and i >= after:
                             at = {x + v * step for x in at for v in range(n)}
-                    for (i, e, n, sp, _), step in zip(order, advance):
-                        if e == d and i < after and sp and spread_from is not None and i >= spread_from:
+                    for (i, e, n, sp, axis), step in zip(order, advance):
+                        if e == d and i < after and sp and axis != UNITS and spread_from is not None and i >= spread_from:
                             far = {x + v * step for x in far for v in range(n)}
                     one = {x + stride * v for x in one for v in at if v < dims[d]}
                     offsets = {x + stride * v for x in offsets for v in far if v < dims[d]}
@@ -510,6 +511,8 @@ def analyse(steps: Sequence[Step], problem: Problem, machine: Machine, *, homes:
     for role, t in tensors.items():
         keepers = [i for i, s in enumerate(steps) if s.keep is None or role in s.keep]
         home = (homes or {}).get(role)
+        if home is not None and home.removesuffix(REMOTE) not in machine.levels:
+            raise NestError(f"tensor {role!r} lives in {home!r}, which the machine does not have")
         if home is not None and home + REMOTE in names and role in steps[names.index(home + REMOTE)].keep:
             home += REMOTE
         if home is not None and home in names:
@@ -518,12 +521,13 @@ def analyse(steps: Sequence[Step], problem: Problem, machine: Machine, *, homes:
             outer_home = None
         else:
             outer_home = home                                  # lives outside the nest: each tile of the outermost keeper comes from there
+            if home is not None:                               # and never goes to a memory farther away than its home (levels are listed nearest first)
+                near = list(machine.levels)
+                keepers = [i for i in keepers if near.index(steps[i].level) < near.index(home)]
         if not keepers and outer_home is None:
             raise NestError(f"no level keeps tensor {role!r}")
         element, partial = t.element_bytes, t.sum_bytes or t.element_bytes
         chain: List[Any] = ([None] if outer_home is not None else []) + keepers + ["unit"]
-        if outer_home is not None and outer_home.removesuffix(REMOTE) not in machine.levels:
-            raise NestError(f"tensor {role!r} lives in {outer_home!r}, which the machine does not have")
         for p, c in zip(chain, chain[1:]):
             parent = outer_home if p is None else names[p]
             top = 0 if p is None else p                        # the first step whose fan-out lies between the two
@@ -539,7 +543,7 @@ def analyse(steps: Sequence[Step], problem: Problem, machine: Machine, *, homes:
             fan = [(i, steps[i]) for i in range(top, below) if space[i] > 1]
             nets = [(i, s, machine.networks[s.via]) for i, s in fan if s.via]
             combined = all(n.reduce != "none" if t.output else n.multicast for _, _, n in nets) if nets else True
-            up = union if combined else child * kids / parents
+            up = union * math.prod(n for _, s in fan for _, n, axis in s.spread if axis == UNITS) if combined else child * kids / parents
             every_one = box(t, 0).volume(t) / max(1, math.prod(n for i, d, n, sp, _ in order if sp and i < top and d in t.dims))
             first_up = min(every_one, up)                          # elements of the parent that are written for the first time
             if c != "unit":
@@ -558,9 +562,9 @@ def analyse(steps: Sequence[Step], problem: Problem, machine: Machine, *, homes:
                 read_p = again_p * partial * parents
                 read_c = child * partial * kids
                 write_c = read_p if c != "unit" else 0.0       # of several copies that add to one sum, one takes the old value
-                down_bytes, up_bytes = again_p * partial * parents / kids, child * partial
-                if c == "unit":
-                    down_bytes = again_p * partial * parents / kids if combined else 0.0
+                # An old sum goes to one of the copies that add to it; without adders on the way it stays with the parent.
+                sharers = math.prod(n for _, s in fan for d, n, axis in s.spread if d not in t.dims and axis != UNITS) if combined else 1
+                down_bytes, up_bytes = again_p * partial * parents * sharers / kids if combined or c != "unit" else 0.0, child * partial
             traffic.setdefault(parent, {}).setdefault(role, Traffic()).add(read_p, write_p)
             if c != "unit":
                 traffic[names[c]].setdefault(role, Traffic()).add(read_c, write_c)
@@ -595,7 +599,7 @@ def analyse(steps: Sequence[Step], problem: Problem, machine: Machine, *, homes:
                 into, out = down_bytes * inner, up_bytes * inner
                 one_stop = _moved(t, box(t, below, i + 1), loops) if c != "unit" else box(t, below, i + 1).volume(t)
                 every_stop = _moved(t, box(t, below, i), loops) if c != "unit" else box(t, below, i).volume(t)
-                shared = every_stop / one_stop / whole if one_stop else 0.0
+                shared = every_stop / one_stop if one_stop else 0.0
                 lane = hop_in = hop_out = lane_out = 0.0
                 if into:
                     lane, reach, hop_in = _line(net, role, into, along, varies, False, into * shared)
@@ -670,11 +674,11 @@ def analyse(steps: Sequence[Step], problem: Problem, machine: Machine, *, homes:
             steady = n * (pitch + series)
         ideal *= n
     limits = dict(port)
-    for side in (inward, outward):
+    for way, side in ((" in", inward), (" out", outward)):
         for row in side:
-            for key, v in row.items():
-                if key[0].startswith("net:"):
-                    limits[key[0]] = limits.get(key[0], 0.0) + v
+            for (key, _), v in row.items():
+                if key.startswith("net:"):
+                    limits[key + way] = limits.get(key + way, 0.0) + v
     floor = max(limits.values(), default=0.0)
     steady = max(steady, floor)
     cycles = steady + late

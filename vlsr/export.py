@@ -4,6 +4,7 @@ operations  one row for every operation of the step, in the order it runs: time,
             and ``t_<resource>_s``, the time it asks of each resource. ``time_s`` adds up to the step.
 resources   one row for every boundary and compute unit: load, peak rate, energy a bit or an operation, floor and busy time, and where the rate comes from.
 background  watts that no operation owns: leakage, standby, clocks.
+traffic, occupancy, working_set, mapping: what a memory architect asks for (vlsr/memory_views.py).
 Units are SI. Nothing is rounded.
 """
 from __future__ import annotations
@@ -29,12 +30,16 @@ def capture(model: str, chip: Any, **point: Any) -> Tuple[Dict[str, Any], Dict[s
         seen.append(out[1])
         return out
 
+    from vlsr.evaluate import traffic_log
     roofline._evaluate_one = watch
+    log: Dict[str, Any] = {}
+    token = traffic_log.set(log)
     try:
         report = roofline.roofline_report(model, chip, **point)
     finally:
+        traffic_log.reset(token)
         roofline._evaluate_one = inner
-    return report, seen[-1]
+    return report, {**seen[-1], "traffic_log": log}
 
 
 def rows(report: Mapping[str, Any], result: Mapping[str, Any]) -> Dict[str, List[Dict[str, Any]]]:
@@ -54,11 +59,12 @@ def rows(report: Mapping[str, Any], result: Mapping[str, Any]) -> Dict[str, List
                    "energy_per_unit_j": c["energy_per_op_j"], "energy_unit": "FLOP", "floor_s": c["time_floor_s"], "busy_s": c["actual_time_s"],
                    "energy_j": c["actual_energy_j"], "evidence": c.get("evidence"), "source": c.get("peak_source"), "note": c.get("note")} for c in report["compute"]]
     background = [{"part": k, "power_w": v, "energy_j": v * report["background"]["step_time_s"]} for k, v in (report["background"].get("by_component_w") or {}).items()]
-    return {"operations": operations, "resources": resources, "background": background}
+    from vlsr import memory_views
+    return {"operations": operations, "resources": resources, "background": background, **memory_views.views(result)}
 
 
 def tables(model: str, chip: Any, *, batch: int = 1, context: int = 4096, phase: str = "decode") -> Dict[str, List[Dict[str, Any]]]:
-    """``{"operations": [...], "resources": [...], "background": [...]}``, each a list of rows that ``pandas.DataFrame`` takes."""
+    """``{"operations": [...], "resources": [...], "background": [...], "traffic": [...], ...}``, each a list of rows that ``pandas.DataFrame`` takes."""
     from vlsr import bundled, cli_input
     return rows(*capture(cli_input.check_model(bundled.model(str(model))), bundled.chip(chip) if isinstance(chip, str) else chip, batch=batch, context=context, phase=phase))
 
