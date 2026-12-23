@@ -2955,7 +2955,7 @@ def build_workload(cfg: ModelConfig, scenario: Scenario, options: Optional[Build
     (:class:`BuildOptions`, every default cited); ``pp_stage`` overrides ``options.pp_stage``.
     """
     opt = options or BuildOptions()
-    undeclared = cfg.weight_dtype is None              # a config without torch_dtype: 16-bit brain floats, as released checkpoints are, and the report's precision says so
+    undeclared = cfg.weight_dtype is None and scenario.precision.activations is None      # nobody states a format, and neither does the config, which has no torch_dtype: 16-bit brain floats, as released checkpoints are, and the report's precision says so
     if undeclared:
         cfg = dataclasses.replace(cfg, weight_dtype="bf16")
     dtype_source = "assumed: the config declares no torch_dtype" if undeclared else "config torch_dtype"
