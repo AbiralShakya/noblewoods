@@ -9,6 +9,12 @@
 A line is N sections of R, L and C, with half of the coupling to a neighbour on each side. The state equations x' = A x + B u are stepped with the exact exponential, so nothing
 depends on a time step. ``link`` puts a solved line, its serializer and its clock into a Part for ``swap``.
 
+``solve`` prices what it is given: a wire, its driver, a receiver. The circuits of a whole interface (serializer, sampler, clock, deskew) are 6 to 30 times that. ``interface`` has them as others measured them:
+
+    phy = interface("ucie_a_3nm"); print(phy)                                   # 0.29 pJ a bit, what is in it and what is not
+    swap(chip, "hbm_phy", as_is(interface("hbm3_4nm").part(), "hbm_phy", "why it may stand here"))
+    machine("mine", parts=[..., interface("ucie_a_3nm").link("d2d", "1TB/s")], ...)
+
 Not in it: skin effect and dielectric loss (use vlsr.stack.steps.interposer and .copper for centimetres above 10 Gb/s), and drivers that are not a resistance. Against ngspice with
 real transistors: docs/results/ideas_circuits.md.
 """
@@ -68,6 +74,7 @@ class Seen:
     toggle_pj: float                             # for a transition
     parts_pj: Dict[str, float] = field(default_factory=dict)      # a random bit, by origin
     open: bool = True
+    covers: str = "the wire, its driver and the receiver it was given; no serializer, sampling clock, deskew or clock recovery (whole interfaces: links.INTERFACES)"
 
     @property
     def random_pj(self) -> float:
@@ -229,7 +236,7 @@ def solve(line: Line, driver: Driver, receiver: Receiver, gbps: float, *, wires:
     a_random = 0.5
     return Seen(gbps, float(arrival), eye, width, float(swing * 1e3 * wires), float(fixed * wires + receiver.pj), float(toggle),
                 {"line": float(a_random * wire), "static": float(fixed * wires), "driver gates": a_random * driver.gate_pj * wires, "receiver": receiver.pj + a_random * receiver.toggle_pj},
-                eye > need and width >= receiver.needs_ui)
+                open=eye > need and width >= receiver.needs_ui)
 
 
 def _held(a, b):
@@ -389,7 +396,9 @@ def link(name: str, line: Line, driver: Mapping[str, Driver], receiver: Mapping[
             f = min(f, 1e3 / (solve(line, driver[corner], receiver[corner], f, wires=wires, dfe=dfe, neighbours=neighbours).arrival_ps + flop_ps))
         fastest_at[corner] = f / margin
     seen = solve(line, driver["typical"], receiver["typical"], rate or min(fastest_at.values()), wires=wires, dfe=dfe, neighbours=neighbours)
-    return Part(name=name, node=node, library=library, source=source, assumes=tuple(assumes), error=dict(error or {}),
+    priced = "its wire, its driver, its receiver" + (" and the serializer it was given" if any(serializing) else "")
+    left_out = ("" if any(serializing) else "serializer, ") + "sampling clock, deskew and clock recovery"
+    return Part(name=name, node=node, library=library, source=source, assumes=(*assumes, f"the energy of {name} is {priced}; {left_out} are not in it"), error=dict(error or {}),
                 values={"fixed_pj": seen.fixed_pj + serializing[0], "toggle_pj": seen.toggle_pj + serializing[1], "coupling_pj": 2 * seen.parts_pj["line"] * line.coupling, "activity": activity, "gbps": fastest_at, "pitch_um": pitch_um, "length_mm": line.mm,
                         "area_um2": area_um2, "leakage_w": leakage_w, "latency_ns": seen.arrival_ps / 1e3, "repeated": False, **({"bits_a_clock": bits_a_clock} if bits_a_clock else {})})
 
@@ -404,3 +413,73 @@ def wire_on_die(layer: str = "M8", mm: float = 7.25, tech: str = "45nm_freepdk45
     if tracks_apart != 2:
         raise ValueError("tracks_apart: 1 (neighbours on the next track) or 2 (a grounded shield between)")
     return Line(mm, m.r_ohm_per_um * 1e3, ground + 2 * side, 0.0)          # a shield is where the neighbour was: the same capacitance, to a quiet wire
+
+
+# Whole interfaces, measured ---------------------------------------------------------------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class Interface:
+    """An interface as somebody built and measured it: pJ for each bit that crosses, at full rate."""
+    name: str
+    kind: str                                    # hbm, die to die, bond
+    pj: float
+    gbps: Optional[float]                        # a wire, one direction
+    mm: Optional[float]                          # of the channel it was measured over
+    channel: str
+    process: str
+    node: float
+    includes: str                                # as far as the source says
+    leaves_out: str
+    source: str
+    evidence: str = "measured"                   # or vendor: a number on a slide, conditions not given
+    error: float = 0.1
+
+    def __str__(self) -> str:
+        reach = f"{self.mm:g} mm of {self.channel}" if self.mm else self.channel
+        rate = f" at {self.gbps:g} Gb/s a wire" if self.gbps else ""
+        return (f"{self.name}: {self.pj:g} pJ a bit{rate}, {reach}, {self.process} ({self.evidence})\n  in it: {self.includes}\n  not in it: {self.leaves_out}\n  {self.source}")
+
+    def part(self):
+        """For ``swap(chip, "hbm_phy" | "bond", as_is(this, ...))``. The same energy whatever the data: sources give one number, mostly for random bits."""
+        from vlsr.ideas.circuits import Part
+        return Part(self.name, self.node, self.process, self.source, {"fixed_pj": self.pj, "toggle_pj": 0.0, "activity": 0.5}, {"fixed_pj": self.error},
+                    (f"in it: {self.includes}; not in it: {self.leaves_out}",))
+
+    def link(self, name: str, bandwidth, latency_ns: float = 0.0) -> Dict[str, Any]:
+        """For the parts of ``machine``."""
+        from vlsr.ideas.machine import link as wires
+        return wires(name, bandwidth, pj_per_bit=self.pj, source=f"{self.name}: {self.source}", latency_ns=latency_ns)
+
+
+_GRS = "Poulton et al., JSSC 54(1), 2019, doi 10.1109/jssc.2018.2875092, Table I"
+_HC34 = "Gomes, Meteor Lake, Hot Chips 34, 2022, slide 9"
+INTERFACES: Dict[str, Interface] = {i.name: i for i in (
+    Interface("hbm3_4nm", "hbm", 0.29, 9.0, None, "HBM3 channel", "4 nm FinFET", 4, "the host's all-digital interface, supplies of 0.66 and 0.30 V", "the DRAM's end and the controller",
+              "JSSC 2023, doi 10.1109/jssc.2023.3330485, abstract"),
+    Interface("hbm3_intel4", "hbm", 0.5, 7.2, None, "embedded bridge", "Intel 4", 4, "the host's PHY: low-swing drivers without termination, receivers, deskew, clocks on a regulator of their own",
+              "the DRAM's end and the controller", "IEEE Xplore 10900678, title and abstract"),
+    Interface("parallel_32nm", "hbm", 1.4, 12.0, 19.0, "board", "32 nm SOI", 32, "both ends of 16 lanes with their clocking", "controller", "Dickson et al., JSSC 2015, doi 10.1109/JSSC.2015.2412688"),
+    Interface("parallel_45nm", "hbm", 5.3, 10.0, 40.0, "silicon interposer", "45 nm SOI", 45, "both ends of 8 lanes, equalizers and clocking", "controller", "Dickson et al., JSSC 2012, doi 10.1109/jssc.2012.2185184"),
+    Interface("lipincon_7nm", "die to die", 0.56, 8.0, 0.5, "silicon interposer", "7 nm", 7, "a parallel interface with forwarded clock, 0.3 V swing, no termination; the abstract does not itemize", "bus protocol",
+              "Lin et al., JSSC 55(4), 2020, doi 10.1109/jssc.2019.2960207, abstract"),
+    Interface("sbd_5nm", "die to die", 0.297, 25.2, 1.2, "on-chip wire built like an interposer's", "5 nm", 5, "a PHY with forwarded clock, both directions on one wire at a time, 0.75 V; the abstract does not itemize", "bus protocol",
+              "Nishi et al., JSSC 58(4), 2023, abstract (research.nvidia.com)"),
+    Interface("ucie_a_3nm", "die to die", 0.29, 16.0, None, "silicon interposer (CoWoS)", "3 nm", 3, "the UCIe advanced package link under full traffic; the abstract does not itemize", "protocol layer",
+              "Melek et al., JSSC 2026, doi 10.1109/jssc.2026.3651425, abstract"),
+    Interface("ucie_s_3nm", "die to die", 0.52, 16.0, None, "organic substrate, 5 to 25 mm", "3 nm", 3, "the UCIe standard package link; the abstract does not itemize", "protocol layer", "Melek et al., JSSC 2026, title"),
+    Interface("ucie_32g_3nm", "die to die", 0.6, 32.0, None, "advanced package", "3 nm", 3, "a UCIe-compliant interface with clock gating", "protocol layer", "Lin et al., ISSCC 2025, 36.1, title"),
+    Interface("grs_16nm", "die to die", 1.17, 25.0, 80.0, "package and board, 8.5 dB", "16 nm", 16, "all clocks, regulators and serializer logic of both ends (section I)", "bus protocol", _GRS),
+    Interface("grs_28nm", "die to die", 0.54, 20.0, 4.5, "organic package", "28 nm", 28, "both ends, forwarded clock", "bus protocol", _GRS + ", column 12"),
+    Interface("cnrz_28nm", "die to die", 0.94, 20.83, 12.0, "organic package", "28 nm", 28, "both ends, five bits on six wires", "bus protocol", _GRS + ", column 11"),
+    Interface("emib", "die to die", 0.5, None, None, "embedded bridge, 45 to 55 um bumps", "Intel, process not given", 10, "not said", "not said", _HC34, "vendor", 0.5),
+    Interface("foveros", "bond", 0.15, None, None, "microbumps, 25 to 50 um, face to face", "Intel, process not given", 10, "not said", "not said", _HC34, "vendor", 0.5),
+    Interface("hybrid_12nm", "bond", 0.02, 2.4, None, "hybrid bond, 5.76 um", "12 nm", 12, "the 3D path of a mesh interconnect between two dies on one clock", "the mesh itself",
+              "Sinha et al., IEDM 2020, doi 10.1109/iedm13553.2020.9372120, abstract"),
+)}
+
+
+def interface(name: str) -> Interface:
+    """A measured interface by name."""
+    if name not in INTERFACES:
+        raise KeyError(f"no interface {name!r}; have " + "; ".join(f"{k}: {', '.join(i.name for i in INTERFACES.values() if i.kind == k)}" for k in ("hbm", "die to die", "bond")))
+    return INTERFACES[name]

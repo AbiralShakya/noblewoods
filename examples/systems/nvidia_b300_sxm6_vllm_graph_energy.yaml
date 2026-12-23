@@ -95,9 +95,13 @@ asserted:
     scope: memory.smem
     source: "borrowed from the B200: inside the 182 W idle"
   memory.hbm.energy_pj_per_bit:
-    value: 4.96387109375
+    value: 5.74823
     scope: memory.hbm
-    source: "borrowed from the B200: HBM3E device read 2.61787 (CMU SAFARI) + one L2 fill 1.59 (Yao) + SM-to-L2 crossbar wires 0.756 pJ/bit (engineering estimate). The B200 file has the crossbar as a link; it is folded in here so that no timing path is added"
+    source: "borrowed from the B200: HBM3E device read 3.40223, random data (static currents 2.61787, CMU SAFARI, + 0.784 measured on H200) + one L2 fill 1.59 (Yao) + SM-to-L2 crossbar wires 0.756 pJ/bit (engineering estimate). The B200 file has the crossbar as a link; it is folded in here so that no timing path is added"
+  memory.hbm.write_energy_pj_per_bit:
+    value: 4.62153
+    scope: memory.hbm
+    source: "borrowed from the B200: as the read, with the HBM3E device write of random data, 2.27553 (chip base), in place of the device read"
   memory.hbm.leakage_w:
     value: 0
     scope: memory.hbm

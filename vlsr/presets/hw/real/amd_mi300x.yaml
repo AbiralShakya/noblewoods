@@ -616,7 +616,8 @@ memory:
     # AMD ROCm SPX copy result, 4017 GB/s. https://rocm.blogs.amd.com/software-tools-optimization/compute-memory-modes/README.html
     # https://www.amd.com/content/dam/amd/en/documents/instinct-tech-docs/data-sheets/amd-instinct-mi300x-data-sheet.pdf#page=1
     # https://github.com/hibagus/SC25_AMD_CDNA3_Artifact/tree/e59ad675c954aa97d0e89b75b6a68c99db863daf/data/5_Memory/MI300X/smi/20250404_044511_gpu-latency.csv#L2-L8
-    energy_pj_per_bit: 2.61787
+    energy_pj_per_bit: 3.61172   # random data and the rows a stream opens (evidence below)
+    write_energy_pj_per_bit: 2.48501
     scope: per_chip
     location: package_25d
     # HBM data reaches the XCDs through the IOD's Infinity Cache slice for its channel, then the XCD's L2 (S1 p.10 quote
@@ -695,10 +696,19 @@ memory:
         estimate: true
         source: https://github.com/CMU-SAFARI/HBM-Power/tree/main/config/HBM3E_6400MTs/
         inputs:
+          - "H200 memory power, streaming reads of random data less reads of zeros on one board: (255.22 - 44.95) W / 4,523.3 GB/s - (226.70 - 44.95) W / 4,519.9 GB/s = 0.784 pJ/bit (vlsr/backends/ramulator_data/h200_hbm3e_measured.json). The same buses inside the stack carry a write; the 26% of it that the DRAM's own pin drivers take in a read (HBM-Power data-pattern coefficients, 1.04 of 3.94) is not in a write."
           - "CMU SAFARI HBM-Power HBM3E reference, power.json and organization.json: 560.7 mA read burst current and 73.3 mA active standby per pseudo-channel at 1.1 V; one 32-byte pseudo-channel burst occupies 2 CK."
           - "MI300X memory CK is 1.3 GHz (SC25 Table 1, https://dl.acm.org/doi/pdf/10.1145/3712285.3759768#page=3)."
-        formula: "(560.7 − 73.3) mA × (1.3 GHz / 1.6 GHz) × 1.1 V × (2 / 1.3 GHz) / (8 × 32 bits) = 2.61787 pJ/bit."
-        scope: "Estimate of incremental HBM3 device read energy above active standby. The reference model's burst current is stated at 6400 MT/s (1.6 GHz CK); the dynamic part scales with the command clock, so it is scaled to the 1.3 GHz CK and the energy per bit equals the reference figure. The GPU-side PHY and command pins are charged on their links."
+        formula: "(560.7 − 73.3) mA × (1.3 GHz / 1.6 GHz) × 1.1 V × (2 / 1.3 GHz) / (8 × 32 bits) = 2.61787 pJ/bit with static data, the state the currents were measured in, + 0.784 for random data + 0.2095 for one activation and precharge, ((106.1 - 71.2) mA x 28.125 ns + (106.1 - 70.5) mA x 16.25 ns) x 1.1 V = 1716.1 pJ, for each 1 KiB page of a stream = 3.6117 pJ/bit."
+        scope: "Estimate of incremental HBM3 device read energy above active standby, random data, the DRAM's pin drivers included, a row for each page included: this record serves indexed reads by an issue time, for which the engine has no energy of a row, so a scattered read is undercharged. The reference model's burst current is stated at 6400 MT/s (1.6 GHz CK); the dynamic part scales with the command clock, so it is scaled to the 1.3 GHz CK and the energy per bit equals the reference figure. The GPU-side PHY and command pins are charged on their links."
+      write_energy_pj_per_bit:
+        kind: derived
+        estimate: true
+        inputs:
+          - "CMU SAFARI HBM-Power HBM3E reference, power.json and timing.json (https://github.com/CMU-SAFARI/HBM-Power/tree/main/config/HBM3E_6400MTs/): IDD0 106.1, IDD2N 70.5, IDD3N 71.2 to 73.3, IDD4W 389.5 mA per pseudo-channel at 1.1 V; nRAS 45 and nRP 26 CK of 0.625 ns."
+          - "H200 memory power, streaming reads of random data less reads of zeros on one board: (255.22 - 44.95) W / 4,523.3 GB/s - (226.70 - 44.95) W / 4,519.9 GB/s = 0.784 pJ/bit (vlsr/backends/ramulator_data/h200_hbm3e_measured.json). The same buses inside the stack carry a write; the 26% of it that the DRAM's own pin drivers take in a read (HBM-Power data-pattern coefficients, 1.04 of 3.94) is not in a write."
+        formula: "(389.5 - 73.3) mA x 1.1 V x 1.25 ns / (8 x 32 bits) = 1.698 pJ/bit with static data, + 0.577 for random data + 0.2095 for one activation and precharge, ((106.1 - 71.2) mA x 28.125 ns + (106.1 - 70.5) mA x 16.25 ns) x 1.1 V = 1716.1 pJ, for each 1 KiB page of a stream = 2.4850 pJ/bit."
+        scope: "HBM device write energy above active standby. The pins are driven by the host and are charged on its PHY."
       controller_pipeline.column_burst_bytes:
         kind: derived
         source: "JEDEC JESD238A, cited by document number"
@@ -1049,6 +1059,7 @@ fusion:
   assumptions:
     overlap: "S16 (AMD's CK-Tile FlashAttention-2 write-up) prefetches K and V tiles into LDS, so memory transfers for the next tiles run while the current tile computes; it does not say how much of the memory time is hidden, and S16 shows the forward kernel only. true lets the evaluator overlap attention's memory and compute completely. Replace with an overlap fraction measured with rocprof on the FlashAttention-2 kernel the workload uses."
 meta:
+  hbm_random_data: {memory: hbm3, read_pj_per_bit: 0.78436, write_pj_per_bit: 0.57719}   # inside the two energies above; accuracy hbm_data zeros takes it out
   installed_hbm:
     stack_count: 8
     stack_count_source: "AMD CDNA 3 white paper, MI300X specifications table, p. 24. https://www.amd.com/content/dam/amd/en/documents/instinct-tech-docs/white-papers/amd-cdna-3-white-paper.pdf#page=24"

@@ -909,8 +909,10 @@ def test_hbm_reference_current_units_and_refresh_scaling():
     double = _compile_hbm_circuit(refresh_multiplier=2)
     details = [hw.meta["fabric"]["memory"]["hbm"]["dram_energy"] for hw in (base, double)]
     nominal, fast = details
-    assert nominal["read_pj_per_dq_bit"] == pytest.approx(1.1 * (631.2 - 143.8) / (32 * 6.4))
-    assert nominal["write_pj_per_dq_bit"] == pytest.approx(1.1 * (460 - 143.8) / (32 * 6.4))
+    # Zeros from the currents, and what random data add on an H200 less the 26.4% of it in the pins, which the link pays.
+    random = ((255.22 - 44.95) / (4523.3 * 8e-3) - (226.70 - 44.95) / (4519.9 * 8e-3)) * (1 - 1.04 / (1.04 + 1.4875 + 1.41))
+    assert nominal["read_pj_per_dq_bit"] == pytest.approx(1.1 * (631.2 - 143.8) / (32 * 6.4) + random)
+    assert nominal["write_pj_per_dq_bit"] == pytest.approx(1.1 * (460 - 143.8) / (32 * 6.4) + random)
     assert fast["refresh_w_per_instance"] == pytest.approx(2 * nominal["refresh_w_per_instance"])
     assert fast["standby_w_per_instance"] == nominal["standby_w_per_instance"]
     assert base.link("hbm_attachment").energy_pj_per_bit is None

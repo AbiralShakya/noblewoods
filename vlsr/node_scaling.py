@@ -365,6 +365,20 @@ def scaling(node: int) -> NodeScaling:
     return NodeScaling(node, central, bands, table()["nodes"][node]["provenance"])
 
 
+@lru_cache(maxsize=None)
+def chained(node: int) -> NodeScaling:
+    """5 and 3 nm reached from the routed 7 nm blocks: each measured 45 to 7 nm ratio times the rule's own step from 7 on. ``scaling`` applies the rule from 45 nm all the way, and so gives a
+    5 nm SRAM 1.6 times the area of the 7 nm one and a tenth of its leakage. 7 nm itself is ``anchored``. Energies at 5 nm stay a little above those at 7: the table's supplies are 0.75 and 0.70 V."""
+    seven = anchored()
+    if node == 7:
+        return seven
+    here, there, plain = _rule(node), _rule(7), scaling(node)
+    like = {"logic_idle": "logic_energy", "sram_leakage": "leakage", "wire_full_swing": "wire_energy", "wire_low_swing": "wire_energy"}
+    step = lambda k: here[like.get(k, k)] / there[like.get(k, k)]
+    return NodeScaling(node, {k: v * step(k) for k, v in seven.factors.items()}, plain.bands, "predictive, from the routed ASAP7 blocks by the node table's step from 7 nm",
+                       {unit: {k: v * step(k) for k, v in f.items()} for unit, f in seven.unit_factors.items()})
+
+
 def provenance(node: Optional[int], clock_basis: Optional[str] = None) -> Optional[dict]:
     """What a run at ``node`` used, for its output: the scaling summary with each value's basis (ASAP7-characterized,
     scaled, published) at 7 nm. None at the characterized 45 nm point."""
@@ -399,8 +413,8 @@ def active() -> Optional[NodeScaling]:
 
 @contextlib.contextmanager
 def use(node: Optional[int], band: str = "central", clock_basis: Optional[str] = None,
-        anchor: bool = True) -> Iterator[Optional[NodeScaling]]:
-    """Evaluate a block at ``node`` (None or 45: unchanged). ``band`` 'low'/'high' uses the band ends. At 7 nm the
+        anchor: bool = True, chain: bool = False) -> Iterator[Optional[NodeScaling]]:
+    """Evaluate a block at ``node`` (None or 45: unchanged). ``chain``: 5 and 3 nm from the 7 nm blocks (``chained``; accuracy.node_chain for a chip file). ``band`` 'low'/'high' uses the band ends. At 7 nm the
     central scaling is anchored on our ASAP7 characterization (``anchored``) unless ``anchor`` is False;
     ``clock_basis`` 'asap7_signoff' (7 nm only) moves the clock to the ASAP7 sign-off periods."""
     if clock_basis not in (None, "iso_45") and node != 7:
@@ -408,7 +422,10 @@ def use(node: Optional[int], band: str = "central", clock_basis: Optional[str] =
     if node in (None, 45):
         yield None
         return
+    from vlsr.accuracy import choice
     s = anchored(clock_basis or "iso_45") if int(node) == 7 and band == "central" and anchor else scaling(int(node))
+    if int(node) in (5, 3) and band == "central" and anchor and (chain or choice("node_chain")):
+        s = chained(int(node))
     if band != "central":
         i = {"low": 0, "high": 1}[band]
         s = NodeScaling(s.node, {k: v[i] for k, v in s.bands.items()}, s.bands, s.provenance)

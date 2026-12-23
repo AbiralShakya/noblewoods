@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 from statistics import NormalDist
-from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple, Union
 
 from vlsr.ideas.circuits import Law, Part, fit_law, tail
 
@@ -407,24 +407,33 @@ def _shifted(flat, shifts, as_gate=False):
 class Mismatch:
     """A deck, one measure of it, and the thresholds of its transistors as independent normal numbers. ``u`` counts sigmas.
 
-    ``shift``: ``threshold`` moves the model's threshold (delvto), which also moves the field in the channel and so the mobility, as dopants do; ``gate`` puts the same volts in front of the gate.
-    In our 45 nm cards 50 mV of the first takes 1.6 times the current of 50 mV of the second at full gate drive. Say which one a sigma was measured as."""
+    ``sigma_mv_um``: of one transistor. A published A_VT is mostly that of the difference of a matched pair, which is the square root of two larger.
+    ``shift``: ``threshold`` moves the model's threshold (delvto), which also moves the field in the channel and so the mobility, as dopants do; ``gate`` puts the same volts in front of the gate,
+    as a work function or a charge in the oxide does. A number between 0 and 1 is the dopants' share of the variance: each transistor then has both, independent of each other. In our 45 nm cards
+    50 mV of the first takes 1.6 times the current of 50 mV of the second at full gate drive; near threshold, where A_VT is measured, they are the same (docs/studies/circuits.md)."""
 
-    def __init__(self, deck: str, metric: Callable[[Mapping[str, float]], float], corner: Corner, *, sigma_mv_um: float = SIGMA_MV_UM, only: Optional[str] = None, shift: str = "threshold",
+    def __init__(self, deck: str, metric: Callable[[Mapping[str, float]], float], corner: Corner, *, sigma_mv_um: float = SIGMA_MV_UM, only: Optional[str] = None, shift: Union[str, float] = "threshold",
                  **names: Any):
-        if shift not in ("threshold", "gate"):
-            raise ValueError("shift: threshold or gate")
-        self.as_gate = shift == "gate"
+        share = {"threshold": 1.0, "gate": 0.0}.get(shift, shift)
+        if isinstance(share, (str, bool)) or not 0 <= share <= 1:
+            raise ValueError("shift: threshold, gate, or the dopants' share of the variance between 0 and 1")
         self.flat, found = transistors(fill(deck, {**names, **corner.names()}))
         found = [t for t in found if only is None or re.search(only, t[0])]
         if not found:
             raise ValueError("no transistor to vary")
-        self.names = [t[0] for t in found]
-        self.sigma_v = [sigma_mv_um * 1e-3 / math.sqrt(w * l * 1e12) for _, w, l in found]
+        self.names, self.sigma_v, self.gates = [], [], []                   # a transistor is there once, or twice where it has both kinds of shift
+        for as_gate, part in ((False, share), (True, 1 - share)):
+            if part:
+                self.names += [t[0] + (" gate" if as_gate and share else "") for t in found]
+                self.sigma_v += [math.sqrt(part) * sigma_mv_um * 1e-3 / math.sqrt(w * l * 1e12) for _, w, l in found]
+                self.gates += [as_gate] * len(found)
         self.metric, self.workers = metric, os.cpu_count() or 1
 
     def at(self, u: Sequence[float]) -> float:
-        return float(self.metric(simulate(_shifted(self.flat, {n: x * s for n, x, s in zip(self.names, u, self.sigma_v)}, self.as_gate), {})))
+        flat = self.flat
+        for as_gate in sorted(set(self.gates)):
+            flat = _shifted(flat, {n.split()[0]: x * s for n, x, s, g in zip(self.names, u, self.sigma_v, self.gates) if g == as_gate}, as_gate)
+        return float(self.metric(simulate(flat, {})))
 
     def many(self, points) -> List[float]:
         with ThreadPoolExecutor(self.workers) as pool:

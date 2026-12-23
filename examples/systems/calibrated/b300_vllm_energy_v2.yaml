@@ -73,6 +73,10 @@ asserted:
     scope: memory.smem
     source: "A100: shared memory 12.72 pJ/B published (Yao, Table 5.1) x 0.546, N7 to N4: N5 has 30% less power than N7 at the same speed (TSMC, reported at https://fuse.wikichip.org/news/6439/) and N4P is 22% better in power efficiency than N5 (TSMC, https://pr.tsmc.com/english/news/2874); 0.574 if that 22% is work per joule. 4NP is a custom N4-class process"
   memory.hbm.energy_pj_per_bit:
-    value: 12.9821
+    value: 13.76646
     scope: memory.hbm
-    source: "HBM3E device 2.618 (as registered) + on-die movement 10.364 = the A100's 9.491 pJ per L2 bit, the refitted A100 constant (validation/gpu_model/calibrate.py), x 2 L2 crossings per HBM bit x 0.546, N7 to N4: N5 has 30% less power than N7 at the same speed (TSMC, reported at https://fuse.wikichip.org/news/6439/) and N4P is 22% better in power efficiency than N5 (TSMC, https://pr.tsmc.com/english/news/2874); 0.574 if that 22% is work per joule. 4NP is a custom N4-class process"
+    source: "HBM3E device 3.402, random data (2.618 as registered, for all-zero data, + 0.784 measured on H200) + on-die movement 10.364 = the A100's 9.491 pJ per L2 bit, the refitted A100 constant (validation/gpu_model/calibrate.py), x 2 L2 crossings per HBM bit x 0.546, N7 to N4: N5 has 30% less power than N7 at the same speed (TSMC, reported at https://fuse.wikichip.org/news/6439/) and N4P is 22% better in power efficiency than N5 (TSMC, https://pr.tsmc.com/english/news/2874); 0.574 if that 22% is work per joule. 4NP is a custom N4-class process"
+  memory.hbm.write_energy_pj_per_bit:
+    value: 12.63953
+    scope: memory.hbm
+    source: "borrowed from the B200: as the read, with the HBM3E device write of random data, 2.27553 (chip base), in place of the device read"
