@@ -20,8 +20,9 @@ NOC, NOP = 68 / CLOCK, 100 / CLOCK                  # bytes a clock: a PE's port
 NOC_HOP, NOP_HOP = 10 * CLOCK, 20 * CLOCK           # clocks a hop (Table 2)
 
 # ResNet-50, one image. Name: output positions, outputs, inputs, kernel.
-LAYERS = {"res2a_branch1": (56 * 56, 256, 64, 1), "res2a_branch2b": (56 * 56, 64, 64, 3), "res3a_branch1": (28 * 28, 512, 256, 1), "res3a_branch2a": (28 * 28, 128, 256, 1),
-          "res4a_branch1": (14 * 14, 1024, 512, 1), "res5a_branch1": (7 * 7, 2048, 1024, 1)}
+LAYERS = {"res2a_branch1": (56 * 56, 256, 64, 1), "res2a_branch2b": (56 * 56, 64, 64, 3), "res3a_branch1": (28 * 28, 512, 256, 1), "res3a_branch2a": (28 * 28, 128, 256, 1), "res3b_branch2b": (28 * 28, 128, 128, 3),
+          "res4a_branch1": (14 * 14, 1024, 512, 1), "res4b_branch2a": (14 * 14, 256, 1024, 1), "res5a_branch1": (7 * 7, 2048, 1024, 1),
+          "res5b_branch2b": (7 * 7, 512, 512, 3)}
 
 
 def package(chiplets: int, across: Tuple[int, int], *, nop: float = 1.0, hop: float = 1.0, pes: Tuple[int, int] = (4, 4)) -> Dict[str, Any]:
@@ -46,21 +47,24 @@ def halves(n: int) -> List[Tuple[int, int, int]]:
     return [(k, o, n // (k * o)) for k in powers for o in powers if n % (k * o) == 0]
 
 
-def tilings(chiplets: int, pes: int = PES) -> Iterator[Tuple[Tuple[int, int, int], Tuple[int, int, int]]]:
-    return itertools.product(halves(chiplets), halves(pes))
+def tilings(chiplets: int, pes: int = PES, positions: bool = True) -> Iterator[Tuple[Tuple[int, int, int], Tuple[int, int, int]]]:
+    """``positions``: chiplets may also take different positions of the image, each with a copy of the weights."""
+    return ((outer, inner) for outer, inner in itertools.product(halves(chiplets), halves(pes)) if positions or outer[2] == inner[2] == 1)
 
 
-def nest(name: str, package_split, chip_split) -> List[Dict[str, Any]]:
+def nest(name: str, package_split, chip_split, *, waits: bool = False) -> List[Dict[str, Any]]:
     """Weights stay where they are. Inputs go down the columns of the package and of each chiplet, partial sums along the rows (the paper's Listing 2).
-    A PE takes positions in blocks that its 8 KiB of inputs and 3 KiB of 24-bit sums hold."""
+    A PE takes positions in blocks that its 8 KiB of inputs and 3 KiB of 24-bit sums hold. ``waits``: no position is sent before the sums of the one before it are back,
+    which the paper does not say; it is what the straight line of its Fig. 9 looks like."""
     m, n, k, kernel = LAYERS[name]
     mine = max(1, math.ceil(k * kernel ** 2 / (package_split[0] * chip_split[0])))        # inputs of one PE
     spread = lambda k, n, m: [["K", k, "x"], ["N", n, "y"], ["M", m, "y"]]
-    return [{"level": "global", "remote": True, "keep": ["A", "C"], "via": "nop", "spread": spread(*package_split)},
-            {"level": "global", "keep": [], "via": "noc", "spread": spread(*chip_split)},
-            {"level": "weights", "keep": ["B"], "for": [["M", "rest"]]},
+    block = 1 if waits else f"min(M, 128, {max(1, 8192 // mine)})"
+    return [{"level": "global", "remote": True, "keep": ["A", "C"], "via": "nop", "spread": spread(*package_split), **({"for": [["M", "rest"]]} if waits else {})},
+            {"level": "global", "keep": [], "via": "noc", "spread": spread(*chip_split), **({"overlap": "none"} if waits else {})},
+            {"level": "weights", "keep": ["B"], **({} if waits else {"for": [["M", "rest"]]})},
             {"level": "inputs", "keep": ["A"], "for": [["N", "rest"]]},
-            {"level": "sums", "keep": ["C"], "for": [["K", "rest"], ["M", f"min(M, 128, {max(1, 8192 // mine)})"]], "spread": [["K", 8], ["N", 8]]}]
+            {"level": "sums", "keep": ["C"], "for": [["K", "rest"], ["M", block]], "spread": [["K", 8], ["N", 8]]}]
 
 
 def layer(name: str):
@@ -68,14 +72,14 @@ def layer(name: str):
     return operation(name, m, n, k * kernel ** 2, "int8", input_bytes=m * k)              # a window's neighbours share their inputs
 
 
-def best(name: str, chiplets: int, pes: int = PES, **network: float) -> Dict[str, Any]:
+def best(name: str, chiplets: int, pes: int = PES, *, waits: bool = False, **network: float) -> Dict[str, Any]:
     """The fastest uniform tiling, as the paper's mapper looks for."""
     found: Optional[Dict[str, Any]] = None
-    for outer, inner in tilings(chiplets, pes):
+    for outer, inner in tilings(chiplets, pes, positions=not waits):
         across = outer[0], outer[1] * outer[2]
         chip = package(chiplets, across, pes=(inner[0], inner[1] * inner[2]), **network)
         try:
-            row = price(dataflow(chip, name, nest(name, outer, inner)), [layer(name)]).operations[0]
+            row = price(dataflow(chip, name, nest(name, outer, inner, waits=waits)), [layer(name)]).operations[0]
         except ValueError:                                                                 # a tile that does not fit
             continue
         if found is None or row["cycles"] < found["cycles"]:
