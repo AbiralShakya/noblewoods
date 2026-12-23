@@ -69,6 +69,9 @@ OPTIONS: Dict[str, tuple] = {
     "optics": (("measured_ring",),
                "A measured ring's loss at its bias point and heater, and the clocking and digital energy an engine built from parts "
                "leaves out.", "vlsr/optical_link.py"),
+    "bond_heat": (("measured",),
+                  "Heat resistance of the layer between bonded dies as measured: 8.0 mm2K/W for 50 um microbumps with underfill, 0.95 for "
+                  "a hybrid bond. The engine uses 5.0 for both.", "vlsr/bond_heat.py"),
 }
 HBM = ("hbm_timing", "hbm_row_limits", "hbm_pages", "hbm_objects", "hbm_controller_energy", "hbm_bank_groups")
 _active: ContextVar[Mapping[str, str]] = ContextVar("accuracy_options", default={})

@@ -259,3 +259,10 @@ def test_measured_ring_optics():
     assert ring["parts_pj_per_bit"]["laser"] / now["parts_pj_per_bit"]["laser"] == pytest.approx(10 ** 0.49)
     assert ring["parts_pj_per_bit"]["ring_heater"] == pytest.approx(2 * now["parts_pj_per_bit"]["ring_heater"])
     assert mzm["losses_db"] == ol.link(112, "mzm")["losses_db"]
+
+
+def test_bond_heat_values():
+    from vlsr.bond_heat import MEASURED, layer
+    assert layer(["interposer_25d"]) is None
+    assert layer(["hybrid_bond_3d"])["value"] == 0.95 and layer(["hybrid_bond_3d", "microbump_3d"])["value"] == 8.0
+    assert all(row["range"][0] <= row["value"] <= row["range"][1] and "doi" in row["source"] for row in MEASURED.values())

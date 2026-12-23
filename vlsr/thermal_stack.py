@@ -327,7 +327,8 @@ def stack_from_design(hw, values):
                 bond_boxes = [part for i, box in enumerate(contacts) for part in _uncovered(box, contacts[:i])]
                 # The sourced dielectric gap budget covers the contacting footprint.
                 # Parallel metal conduction needs the actual bonded pad geometry.
-                segments.append((bottom, bottom + values["bond_um"], _regions(bond_boxes, "oxide")))
+                segments.append((bottom, bottom + values["bond_um"],
+                                 _regions(bond_boxes, "bonded" if "bonded_area_k_mm2_per_w" in values else "oxide")))
                 bottom += values["bond_um"]
             else:
                 at_datum.append(die.box)
@@ -395,7 +396,11 @@ def stack_from_design(hw, values):
         cooling = hs.with_cooler(hw.package.cooler)["cooling"]
         if hw.thermal.ambient_c is not None:
             cooling = {**cooling, "ambient_c": hw.thermal.ambient_c}
-    materials = {**{key: {**row, "k_w_per_mk": values.get(f"material.{key}", row["k_w_per_mk"])}
+    bonded = {}
+    if "bonded_area_k_mm2_per_w" in values:       # accuracy.bond_heat: the same layer with its measured resistance
+        bonded = {"bonded": {**MATERIALS["oxide"], "k_w_per_mk": values["bond_um"] / values["bonded_area_k_mm2_per_w"],
+                             "source": "Measured resistance of the bond over the layer's thickness (vlsr/bond_heat.py)."}}
+    materials = {**bonded, **{key: {**row, "k_w_per_mk": values.get(f"material.{key}", row["k_w_per_mk"])}
                     for key, row in MATERIALS.items()}, "tim": {"k_w_per_mk": values["tim_um"] / values["tim_area_k_mm2_per_w"],
                                     "source": "Equivalent conductivity from the design areal resistance and thickness."}}
     stack = hs.stack_from_dict({"name": "declared package", "footprint_mm": [width, height], "grid": {"rows": rows, "cols": cols},

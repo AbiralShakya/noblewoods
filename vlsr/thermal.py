@@ -12,6 +12,8 @@ from vlsr.backends.builtin import OFF_STACK, package_static_residual_parts
 from vlsr.clock_domains import bridge_component
 from vlsr.hardware_coverage import PACKAGE_STATIC_RESIDUAL_PATH
 from vlsr.mappers.base import link_path
+from vlsr import bond_heat
+from vlsr.accuracy import choice
 from vlsr.thermal_stack import DEFAULTS, MATERIALS, explicit_package_plates, stack_from_design
 from vlsr.thermal_leakage import POWER_ACCOUNTING_TOL, balance, logic_curve, sram_curve
 from vlsr.thermal_characterization import LOGIC_ENERGY_STATUS, logic_energy_basis, logic_temperatures, point_at
@@ -190,6 +192,9 @@ class PackageThermal:
         self.values = {k: value for k, (value, _) in DEFAULTS.items()}
         self.values.update({f"material.{k}": row["k_w_per_mk"] for k, row in MATERIALS.items()})
         self.leakage_exponent = 1.0
+        if choice("bond_heat") and (bond := bond_heat.layer(link.kind for link in hardware.links.values())):
+            # Only the layer between dies this package bonds; not the bonds inside an HBM stack, nor what holds a die to an interposer.
+            self.values["bonded_area_k_mm2_per_w"] = bond["value"]
         if hardware.thermal.transient is not None and "grid_short_side" in hardware.thermal.transient:
             self.values["grid_short_side"] = hardware.thermal.transient["grid_short_side"]
         if hardware.thermal.ambient_c is not None:
