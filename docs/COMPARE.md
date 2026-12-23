@@ -6,12 +6,14 @@ vlsr compare qwen4_35b_a3b nw45_vlsr_realistic nw45_vlsr_realistic_128 --batch 1
 
 | Users | 64x64 | 128x64 | Gap | 90% of draws | Order holds | 95% needs | Verdict |
 |---|---:|---:|---:|---|---:|---:|---|
-| 1, tok/s | 118.9 | 124.4 | +4.6% | -6 to +16% | 78% | 11% | tied |
-| 16 | 313.5 | 361.0 | +15.1% | +3 to +25% | 98% | 10% | **clear** |
-| 64 | 382.6 | 462.2 | +20.8% | +7 to +31% | 100% | 11% | **clear** |
-| 1, mJ a token | 502.3 | 492.4 | -2.0% | -13 to +10% | 62% | 12% | tied |
-| 16 | 180.2 | 167.1 | -7.3% | -16 to +5% | 84% | 12% | likely |
-| 64 | 135.8 | 121.6 | -10.5% | -19 to +2% | 92% | 13% | likely |
+| 1, tok/s | 113.7 | 113.5 | -0.2% | -10 to +11% | 49% | 11% | tied |
+| 16 | 305.6 | 351.2 | +14.9% | +3 to +25% | 98% | 10% | **clear** |
+| 64 | 374.9 | 453.9 | +21.1% | +7 to +31% | 100% | 11% | **clear** |
+| 1, mJ a token | 527.8 | 536.6 | +1.7% | -10 to +13% | 57% | 12% | tied |
+| 16 | 186.8 | 173.5 | -7.1% | -16 to +4% | 85% | 11% | likely |
+| 64 | 139.7 | 124.9 | -10.6% | -19 to +2% | 93% | 12% | likely |
+
+Engine behaviour 10; both chips in INT8 with a BF16 cache, as their files state.
 
 The two chips differ in the shape of the array, the loader and the partial sums' ports. They share the vector lanes, HBM, corner and model.
 

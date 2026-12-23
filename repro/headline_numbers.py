@@ -62,8 +62,9 @@ def said(row):
         return "not run"
     if "refused" in row:
         return "does not fit" if re.search(r"fits in no|B free|does not fit|needs [\d.,]+ GB", row["refused"]) else "refused"
-    energy = "" if row["j_per_token"] is None else f", {1e3 * row['j_per_token']:,.4g} mJ"
-    return f"{row['tokens_per_s']:,.4g}{energy}"
+    four = lambda x: f"{x:,.0f}" if x >= 1000 else f"{x:.4g}"
+    energy = "" if row["j_per_token"] is None else f", {four(1e3 * row['j_per_token'])} mJ"
+    return f"{four(row['tokens_per_s'])}{energy}"
 
 
 def table(args):

@@ -1,6 +1,6 @@
 # nw45_vlsr_realistic_128: nw45_vlsr_realistic with four 128x64 arrays in place of eight 64x64, and the loader at 16 rows a clock (docs/results/engine_fixes.md, section 12).
-# Same INT8 multipliers, vector lanes, SRAM, HBM and bus. Decode, 16 users, 4,096 context, 25 C: Qwen4-35B-A3B 361.0 tok/s, 167 mJ per token; Qwen3-8B 328.5, 218.
-# In Verilog, Qwen3-8B's attention reaches this only with 4 partial sums for each output block (142.5 tok/s with one); the engine does not check it.
+# Same INT8 multipliers, vector lanes, SRAM, HBM, bus and corrections. 824 mm2 of 840 used.
+# Decode, 16 users, 4,096 context, 25 C (engine behaviour 10): Qwen4-35B-A3B 351.2 tok/s, 173 mJ per token; Qwen3-8B 326.7, 222. At one user it is no faster than nw45_vlsr_realistic.
 # Modelled. No such chip exists; neither the 128-row array nor its loader has been laid out.
 chip: nw45_vlsr_realistic_128
 base: design:interposer_25d

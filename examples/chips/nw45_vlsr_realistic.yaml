@@ -1,9 +1,12 @@
-# nw45_vlsr_realistic: nw45_vlsr with every fix of docs/results/engine_fixes.md on ("everything on, skewed loader"). The Circuits tab opens on it.
+# nw45_vlsr_realistic: nw45_vlsr with every correction VLSR has (accuracy: corrected, docs/IDEAL.md). The Circuits tab opens on it.
 # One slow corner (1.92 times the typical period) for arrays, vector lanes, SRAM and bus; SRAM on the array clock; a weight loader and a bus that fit the die;
-# experts streamed, not held; HBM4 from Ramulator at the standard's stack-ID gap; glitches at SPICE's share; package lanes solved as coupled lines.
-# Decode, 16 users, 4,096 context, 25 C: Qwen3-8B 263.0 tok/s, 232 mJ per token (nw45_vlsr: 722.6, 154); Qwen4-35B-A3B 313.5, 180 (624.0, 123).
+# experts streamed, not held; HBM4 from Ramulator at the standard's stack-ID gap, with random data and its refresh; glitches at SPICE's share; package lanes solved as coupled lines.
+# Decode, 4,096 context, 25 C, tok/s and mJ per token (python repro/headline_numbers.py; engine behaviour 10):
+#   Qwen3-8B        1 user 64.3, 1,058   16 users 261.0, 241   64 users 269.4, 222
+#   Qwen4-35B-A3B   1 user 113.7, 528    16 users 305.6, 187   64 users 374.9, 140
+# At 16 users nw45_vlsr, with ideal hardware in 14 places, gives 722.6 and 624.0 tok/s.
 # Attention works in blocks of keys that fit the local SRAM (attention_folds: overlapped), and a fused product's stages follow each other (fused_stages).
-# In Verilog, attention reaches this only with 2 partial sums for each output block (200.3 tok/s with one); the engine does not check it.
+# A partial sum waits until it can be read back, and an array holds as many sums for each output block as pay for themselves (sums_per_block). 821 mm2 of 840 used.
 # Modelled. No such chip exists, and the skew registers, stream buffer and bus are not laid out.
 chip: nw45_vlsr_realistic
 base: design:interposer_25d

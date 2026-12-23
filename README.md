@@ -125,8 +125,8 @@ print(found)                               # time, energy and bytes at every bou
 found.save("one_stack")                    # index.html with both steps drawn, a CSV of every table, trace.json
 ```
 
-With one HBM stack the 0.6-billion-parameter model decodes at 0.950 of the speed (936.6 to 890.1 tokens/s) for 0.829 of the
-energy (77.4 to 64.2 mJ a token): the arrays set the time, and the second stack's idle power goes. Two minutes on four cores.
+With one HBM stack the 0.6-billion-parameter model decodes at 0.950 of the speed (936.6 to 890.1 tokens/s) for 0.827 of the
+energy (76.8 to 63.5 mJ a token). One minute on four cores.
 
 **With Docker**
 
@@ -228,8 +228,8 @@ models need access on their Hub page and a token (`HF_TOKEN`, or `huggingface-cl
   as such; the 7 nm pack still carries some 45 nm data and lists which.
 - **GPU presets are sourced and fitted, not benchmarks.** They start from vendor specifications, with a few terms
   fitted on kernel measurements. On one A100 (Qwen3.5-2B decode under vLLM), six held-out operating points came
-  within 2.5 % median and 7.2 % worst of the measured step
-  ([data/validation/a100_vllm_graph.json](data/validation/a100_vllm_graph.json)). No accelerator design in this
+  within 2.5 % median and 7.2 % worst of the measured step, with `examples/chips/a100_vllm_graph.yaml`
+  ([data/validation/a100_vllm_graph.json](data/validation/a100_vllm_graph.json)). The bare A100 preset was not part of that check. No accelerator design in this
   repository has been checked against silicon.
 - **Estimates are labelled.** Where no measurement exists, VLSR uses a stated engineering estimate and says so in
   the report and on the assumptions card. Read the card before quoting a number.

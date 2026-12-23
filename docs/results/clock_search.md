@@ -29,7 +29,8 @@ At 0.25 the clocks tried are 1, 0.5, 0.878, **0.844** (159.8 W of 160) and 0.851
 
 ## What does not
 
-None of the headline numbers. Tokens/s; mJ a token, at 4,096 tokens, on engine behaviour 9 (`python repro/headline_numbers.py`):
+None of the headline numbers. Tokens/s; mJ a token, at 4,096 tokens, on engine behaviour 9 (`python repro/headline_numbers.py`). The published chips are in INT8 here, the default when this ran, and our chips are as their files were that
+morning; both have moved since ([headline_numbers.md](headline_numbers.md)):
 
 | Chip | Model | decode 1 | decode 16 | decode 64 | prefill 1 | forward 1 | backward 1 |
 |---|---|---:|---:|---:|---:|---:|---:|
