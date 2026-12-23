@@ -144,9 +144,10 @@ The two decode numbers agree partly through errors that cancel; the page says ho
 | Forward passes, A100; AdamW | our runs | 4; 4 | | +16%; **+39%** | no | BF16 | [simulator_crosscheck](results/simulator_crosscheck.md) |
 | Decode, B300, the file registered before the run | our run | 8 | **42%** | 53% | yes | BF16 | [b300_launch_run](results/b300_launch_run.md) |
 | The same, refitted on older runs | our run | 8 | -9.5% | -17% | no | BF16 | [gpu_timing_power](results/gpu_timing_power.md) |
+| The same with random HBM data; with the 255 W idle that run read | a line through the same points, good to 8% | 8 | -12.4%; 2.9% | -17.3%; -4.2% | no | BF16 | [circuits](studies/circuits.md) |
 
-These four were scored on 21 December 2026, before HBM energy moved from the all-zero currents of its source to random data. That raises the energy of HBM on the H100, B200, B300 and MI300X. The runs are not in the public repository,
-so the rows cannot be scored again here; the B300's error will have changed.
+The first four were scored on 21 December 2026, before HBM energy moved from the all-zero currents of its source to random data. That raises the energy of HBM on the H100, B200, B300 and MI300X. The runs are not in the public repository,
+so the rows cannot be scored again here, except the B300's, whose measured power is on record as a line. By that line the refitted file was at -18.1% and -20.3% before.
 
 ## What the table says
 

@@ -93,7 +93,7 @@ The WSE-3 preset gave 373,500 tokens/s on Llama 3.1 8B where [Cerebras publishes
 
 **Arrays.** The RTL of [array_rtl.md](array_rtl.md): dense products -1.1% and -2.5%, expert products -6.7 to -8.4%. In the second group 6 to 7% is DRAM refresh, which a nest does not have, and the rest is the loader's ramp. These are the engine's own errors, reached from the nest. The value product that waits for its sums ([attention_rtl.md](attention_rtl.md)): -2.2 to +7.5% on eight cases. SCALE-Sim v3, 37 products of full tiles in three dataflows: within 1.6%. Part tiles differ by up to 42%, because SCALE-Sim loads and crosses the whole array and a nest only the cells it uses.
 
-**Parts.** Eyeriss's 108 KB buffer from the pack is 1.29 mm2 at 45 nm; the chip's, moved from 65 nm by the square of the node, is 1.10 (+17%). Its power (Fig. 16) over its bytes is 0.52 pJ a bit in CONV1 and 0.36 in CONV5, at 65 nm and 1 V. The pack gives 0.19 to 0.21 at 45 nm, 0.27 to 0.30 if moved to 65 by length alone. So **SRAM energy may be 15 to 50% low**; the chip's figure includes its leakage and clocking.
+**Parts.** Eyeriss's 108 KB buffer from the pack is 1.29 mm2 at 45 nm; the chip's, moved from 65 nm by the square of the node, is 1.10 (+17%). Its power (Fig. 16) over its bytes is 0.52 pJ a bit in CONV1 and 0.36 in CONV5, at 65 nm and 1 V. The pack gives 0.19 to 0.21 at 45 nm, 0.27 to 0.30 if moved to 65 by length alone. So against this one chip SRAM energy is 15 to 50% low; the chip's figure includes its leakage and clocking. Against 18 chips it is 0.84 of silicon with a spread of 2.2 times, and lowest for large macros and at 28 nm and below ([circuits.md](../studies/circuits.md)).
 
 ## Where the slowest resource of an operation is the wrong model
 
