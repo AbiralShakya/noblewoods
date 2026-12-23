@@ -50,7 +50,7 @@ class Driver:
 @dataclass(frozen=True)
 class Receiver:
     ff: float
-    ohm: Optional[float] = None                  # to mid-swing: a termination, or a current-sensing input
+    ohm: Optional[float] = None                  # to ground: a termination, or a current-sensing input
     needs_mv: float = 0.0                        # eye it must see: offset, noise and hysteresis
     needs_ui: float = 0.0                        # aperture and jitter, as a share of a bit
     pj: float = 0.0                              # each bit, data or not: a clocked sense amplifier

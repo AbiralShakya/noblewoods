@@ -48,31 +48,31 @@
   },
   {
    "idea": "low-swing pairs, 2 bits a clock",
-   "clock": "6.025 ns, set by mac:bf16; then lane 4.923, mac:int8 4.328 (corner: slow)",
+   "clock": "6.025 ns, set by mac:bf16; then lane 4.923, mac:int8 4.328, bus 0.605 (corner: slow)",
    "refused": null,
    "speed": 0.9999924206591229,
-   "energy": 0.9989381328292826
+   "energy": 0.9989381328313208
   },
   {
    "idea": "low-swing pairs, 4 bits a clock",
-   "clock": "6.025 ns, set by mac:bf16; then lane 4.923, mac:int8 4.328 (corner: slow)",
+   "clock": "6.025 ns, set by mac:bf16; then lane 4.923, mac:int8 4.328, bus 1.209 (corner: slow)",
    "refused": null,
    "speed": 1.0000006756496758,
-   "energy": 0.9990608430505665
+   "energy": 0.9990608432308156
   },
   {
    "idea": "charge-recycling bus",
-   "clock": "6.025 ns, set by mac:bf16; then lane 4.923, mac:int8 4.328 (corner: slow)",
+   "clock": "6.025 ns, set by mac:bf16; then lane 4.923, mac:int8 4.328, bus 3.104 (corner: slow)",
    "refused": null,
    "speed": 1.0,
    "energy": 0.9994277486234746
   },
   {
    "idea": "charge-recycling bus",
-   "clock": "6.025 ns, set by mac:bf16; then lane 4.923, mac:int8 4.328 (corner: slow)",
+   "clock": "6.208 ns, set by bus; then mac:bf16 6.025, lane 4.923, mac:int8 4.328 (corner: slow)",
    "refused": null,
-   "speed": 1.0000030472452248,
-   "energy": 0.9995534870266821
+   "speed": 0.97053366872931,
+   "energy": 1.0161722728228813
   },
   {
    "idea": "HBM interface: intel4",

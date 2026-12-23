@@ -80,6 +80,16 @@ def test_the_slowest_block_sets_the_clock(spec, have):
     assert clock(chip).set_by == "bus" and clock(chip).period_ns == pytest.approx(2 * (1.178 + 0.282))
 
 
+def test_parts_pile_up(spec, have):
+    first = swap(spec, "mac:bf16", Part("fast", 45, "nangate45", WHY, {"period_ns": {"typical": 2.0}}))
+    there = installed(first)["mac:bf16"]
+    assert there["period_ns"] == {"typical": 2.0} and there["energy_pj"] == pytest.approx(have["mac:bf16"]["energy_pj"])
+    both = compiled(swap(first, "mac:bf16", there.scaled("fast and frugal", source=WHY, energy_pj=0.5)))["parts"]["mac:bf16"]
+    assert both["period_ns"] == {"typical": 2.0} and both["energy_pj"] == pytest.approx(0.5 * have["mac:bf16"]["energy_pj"])
+    idea = Idea("a", chip=lambda s: swap(s, "sram", have["sram"])) + Idea("b", chip=lambda s: swap(s, "lane", have["lane"]))
+    assert set(idea.chip(spec)["circuits"]["parts"]) == {"sram", "lane"}
+
+
 def test_area_is_paid_for(spec, have):
     cell = have["mac:bf16"]
     bigger = cell.scaled("bigger", source=WHY, area_um2=1.1)

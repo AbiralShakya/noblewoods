@@ -136,10 +136,6 @@ def installed(chip: Any) -> Dict[str, Part]:
     record, out = compiled(chip), {}
     corner = record["corner"]
     for block, own in record["blocks"].items():
-        if block in record["parts"]:
-            row = record["parts"][block]
-            out[block] = Part(row["name"], row["node"], row["library"], row["source"], {k: v for k, v in row.items() if k in BLOCKS[block][2]}, row["error"], tuple(row["assumes"]))
-            continue
         values = {k: own[k] for k in BLOCKS[block][2] if own.get(k) is not None}
         if "period_ns" in values:
             values["period_ns"] = {"slow": own["period_ns"]} if corner in LIBRARY_NS else {"typical": own["period_ns"] / CORNER.get(corner, 1.0)}
@@ -148,6 +144,9 @@ def installed(chip: Any) -> Dict[str, Part]:
             values["energy_pj"] = {op: pj for op, pj in values["energy_pj"].items() if pj >= 0}
         library = BLOCKS[block][1]
         out[block] = Part(f"ours, {block}", record["node"], "asap7" if record["node"] == 7 and library != "any" else library, f"{BLOCKS[block][0]}, as compiled in this chip", values)
+        if row := record["parts"].get(block):                        # a part already there: its numbers, and ours for what it does not state
+            out[block] = Part(row["name"], row["node"], row["library"], row["source"], {**values, **{k: v for k, v in row.items() if k in BLOCKS[block][2]}}, row["error"], tuple(row["assumes"]),
+                              row.get("volts"), row.get("celsius"))
     return out
 
 
@@ -169,7 +168,7 @@ class Clock:
         return f"{self.period_ns:.3f} ns, set by {self.set_by}; then " + ", ".join(f"{name} {ns:.3f}" for name, ns in self.periods_ns[1:]) + f" (corner: {self.corner})"
 
 
-NOT_TIMED = ("weight loader, accumulators, collector, controllers and the clock tree's own skew are not in the list: they were routed with their blocks or not laid out")
+NOT_TIMED = "weight loader, accumulators and controllers were not timed on their own, so they are not in the list"
 
 
 def clock(chip: Any) -> Clock:
@@ -468,7 +467,7 @@ class Answer:
     def __str__(self) -> str:
         lines = [str(self.comparison)]
         if self.before:
-            lines += [f"clock before: {self.before}", f"clock after:  {self.after}"]
+            lines += [f"clock before: {self.before}", f"clock after:  {self.after}", f"  ({NOT_TIMED})"]
         if self.errors:
             for what in ("tokens_per_s", "j_per_token"):
                 row = next(r for r in self.rows() if r["part"] == "step" and r["what"] == what)

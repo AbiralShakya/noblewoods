@@ -116,6 +116,21 @@ What this says:
 | StrongARM latch, input of one sigma of offset | wrong in 15.0% of 240 draws; 15.9% expected |
 | Importance sampling against 1,500 plain draws, near 2 sigma | 1.88 +- 0.19% against 1.33 +- 0.30%: 1.5 sigma apart |
 
+## A finding about our own SRAM
+
+One bad cell among 151 million matters, so the reader of rare failures was tried on the cell of [one_corner.md](one_corner.md), section 2: fast n, slow p, 85 C, 1.0 V, sigma = 3.5 mV um / sqrt(W L), word line on for 6 ns (`sram_read.py`).
+A threshold shift can be written two ways. As volts in front of the gate, which is what that page did; or into the transistor model (`delvto`), which also moves the field in the channel and with it the mobility, as dopants do.
+
+| Cell | Static margin, linear (one_corner.md) | Whole cell, shift at the gate | Whole cell, shift in the model |
+|---|---|---|---|
+| As built | 4.8 sigma, 190 bits in 18 MiB | 5.2 sigma, 69 bits (+- 26%) | **3.8 sigma, 30,000 bits** (+- 23%) |
+| Pull-downs 300 nm | 7.0 sigma, 0.0004 bits | 7.5 sigma, 0.00005 bits (+- 36%) | **5.5 sigma, 13 bits** (+- 31%) |
+
+- Asked the same way, the two methods agree: the whole cell survives a little more than its static margin says, down to 4 in 10^13.
+- Asked the other way, the wider pull-down is no longer enough at 1.0 V. In these cards 50 mV in the model takes 1.6 times the current of 50 mV at the gate at full drive.
+- Which one is right depends on how the 3.5 mV um was extracted, and for our kit nobody has. Until then `accuracy.sram_cell: wide` stands on the kinder reading. A lower word line or a higher cell supply at 85 C would have to be looked at again.
+- The offsets of the latch below use the harsher one. `Mismatch(shift=...)` offers both.
+
 ## What an expert will object to
 
 **1. The arrays run at 166 MHz. Any published cell beats them, so every ratio here is flattering to somebody.** True of the clock: the BF16 cell takes 3.14 ns typical, about 140 fanout-of-4 delays of its library, where the 32 nm unit takes 0.69. A faster chip changes the shares.
@@ -149,7 +164,7 @@ yours, by the engine's one law of temperature. A part with another flavour's tem
 **4. A smaller cell also shortens the wires inside the mesh.** Not modelled. A part's energy is what you give it. The mesh's clock tree, edge registers and block-to-block wires are in the per-cell numbers `installed` shows and stay as they were. With `die: fit` the outline, the bus, its lanes across the
 shorter edge and the SRAM's H-trees do follow. Wire inside the cell array is part of the 57% of the cell's energy that switches load, so a cell of half the area could save up to 10 to 15% more than shown.
 
-**5. The slowest of many.** Every latch of a 27,168-lane bus must decide: 4.95 sigma at 99% of chips. A StrongARM latch with a 2 um pair has 27.6 mV of offset in our cards (threshold mismatch of 3.5 mV um), so the bus needs 137 mV of eye and not one latch's 28. The low-swing ideas pay for that.
+**5. The slowest of many.** Every latch of a 27,168-lane bus must decide: 4.95 sigma at 99% of chips. A StrongARM latch with a 2 um pair has 27.6 mV of offset in our cards (threshold mismatch of 3.5 mV um), so the bus needs 137 mV of eye and not one latch's 28 (`comparator.py`). The low-swing ideas pay for that.
 Cells and lanes are not derated for random variation in delay: at 100 gates a path it averages to under 1%, but we did not simulate it. IR drop, aging and clock skew inside a mesh are left out for parts and for our own blocks alike.
 
 ## What is still wrong or missing
@@ -161,6 +176,7 @@ Cells and lanes are not derated for random variation in delay: at 100 gates a pa
 | Linear drivers at half the supply | wires 5 to 24% too fast |
 | Skin effect and dielectric loss in `links.solve` | absent; centimetre traces above 10 Gb/s belong to `vlsr.stack.steps.interposer` and `copper` |
 | The middle rail of the charge-recycling bus | its decoupling is not priced and its imbalance is assumed small |
+| How a threshold mismatch enters a transistor | 1.4 sigma on an SRAM read, above |
 | Supplies of their own | the regulator's loss is not priced. At 90% efficiency the idea above loses about a tenth of what the two blocks still draw |
 | Latency of an SRAM part | only its period is used, not a separate access time |
 | A bus at 7, 5 or 3 nm | never solved. `nw7_vlsr` clocks its arrays at 2.75 ns beside a bus sized, in 45 nm wire, for 3.14. The engine does not check it, and `clock` leaves the bus out there |
