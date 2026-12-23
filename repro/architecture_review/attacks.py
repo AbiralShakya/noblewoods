@@ -7,7 +7,9 @@ import sys
 from points import HERE, MODELS, REAL, ROOT, load
 
 sys.path.insert(0, str(ROOT))
-LANES, RATE = 27168, 1.127e12                            # the realistic chip's controller bus
+# bytes/s of weights: the realistic chip's controller bus carries 1.127 TB/s, a fifth of it the engine's 8-byte request for every 32-byte burst;
+# and its eight skewed loaders
+BUS, LOADERS = 1.127e12 / 1.25, 8 * 512 / (3.138e-9 * 1.92)
 PINS = 2.048e12                                          # one HBM4 stack
 
 
@@ -29,39 +31,43 @@ def step(ops, hbm=1.0, bus=1.0):
     return t
 
 
-def refresh_gap(buffer, stacks, trfc=410e-9, trefi=3.9e-6, share=0.68):
-    """Share of the time the bus stands still. A stack stops for tRFC every tREFI; two stacks take turns and cover for each other."""
-    delivered = stacks * PINS * share / (1 - trfc / trefi)
-    left = (stacks - 1) / stacks * delivered                 # what still arrives while one stack refreshes
-    short = max(0.0, RATE - left) * trfc - buffer
-    return max(0.0, short) / RATE / trefi * stacks
+def refresh_gap(rate, buffer, stacks, trfc=490.0, trefi=3900.0, share=0.68):
+    """Share of the time the arrays wait (accuracy.hbm_refresh_gap's rule). Two stacks can refresh in turn: the other alone must then carry the rate."""
+    from vlsr.hbm_accuracy import REFILL_NS, refresh_wait_s
+    if stacks == 2 and PINS * share / (1 - trfc / trefi) >= rate:
+        return 0.0
+    return refresh_wait_s({"tRFC_ns": trfc, "tREFI_ns": trefi, "refill_ns": REFILL_NS, "buffer_bytes": buffer}, rate, 1.0, 0.0)
 
 
 def one_stack():
     out = {}
     print("Qwen3-8B, tok/s and mJ a token")
-    for chip in (REAL, "nw45_vlsr"):
+    for chip in (REAL, REAL + "+tiles", "nw45_vlsr"):
         for b in (1, 16):
             two, one = load(f"{chip}:qwen3_8b:{b}"), load(f"{chip}+hbm1:qwen3_8b:{b}")
             r = {"two": [two["tokens_per_s"], 1e3 * two["energy_j_per_token"]], "one": [one["tokens_per_s"], 1e3 * one["energy_j_per_token"]]}
             out[f"{chip} b{b}"] = r
-            print(f"  {chip:22s} {b:2d} users: two stacks {r['two'][0]:6.1f}, {r['two'][1]:6.1f}; one {r['one'][0]:6.1f}, {r['one'][1]:6.1f}  "
+            print(f"  {chip:26s} {b:2d} users: two stacks {r['two'][0]:6.1f}, {r['two'][1]:6.1f}; one {r['one'][0]:6.1f}, {r['one'][1]:6.1f}  "
                   f"(speed {r['one'][0] / r['two'][0] - 1:+.1%}, energy {r['one'][1] / r['two'][1] - 1:+.1%})")
-    print("\nWhat it takes to separate them on the realistic chip, 1 / 16 users")
-    cases = [("as modelled: 128 requests queued, 0.68 of the pins", 1.0, 1.0), ("64 requests queued, 0.57", 0.68 / 0.57, 1.0), ("half reads, half writes at 64, 0.50", 0.68 / 0.50, 1.0),
-             ("two stacks on two die edges, so the bus doubles", 1.0, 0.5)]
+    print(f"\nSupply, TB/s: one stack at 0.68 of the pins {PINS * 0.68 / 1e12:.2f}, at 0.57 {PINS * 0.57 / 1e12:.2f}, at 0.50 {PINS * 0.5 / 1e12:.2f}; bus {BUS / 1e12:.2f}; eight skewed loaders {LOADERS / 1e12:.2f}")
+    print("One stack against two, change in the step, 1 / 16 users: skewed loader, then dot-product tiles")
+    cases = [("as modelled: 128 requests queued, 0.68 of the pins", 1.0, 1.0), ("64 requests queued, 0.57", 0.68 / 0.57, 1.0), ("half reads, half writes with 64 queued, 0.50", 0.68 / 0.50, 1.0),
+             ("two stacks on two die edges, so their bus doubles", 1.0, 0.5)]
     for label, hbm, bus in cases:
         row = []
-        for b in (1, 16):
-            d2, two = terms(f"{REAL}:qwen3_8b:{b}")
-            d1, one = terms(f"{REAL}+hbm1:qwen3_8b:{b}")
-            row.append((step(one, hbm, 1.0) / step(two, hbm, bus) - 1))
+        for edit in ("", "+tiles"):
+            for b in (1, 16):
+                _, two = terms(f"{REAL}{edit}:qwen3_8b:{b}")
+                _, one = terms(f"{REAL}{edit}+hbm1:qwen3_8b:{b}")
+                row.append(step(one, hbm, 1.0) / step(two, hbm, bus) - 1)
         out[label] = row
-        print(f"  {label:52s} one stack slower by {100 * row[0]:5.1f}% / {100 * row[1]:4.1f}%")
-    for kib in (0, 256, 512):
-        gaps = [refresh_gap(kib * 1024, n) for n in (1, 2)]
-        out[f"refresh {kib} KiB"] = gaps
-        print(f"  refresh gaps behind {kib:3d} KiB of buffer: the bus stands still {100 * gaps[0]:4.1f}% of the time with one stack, {100 * gaps[1]:4.1f}% with two that refresh in turn")
+        print(f"  {label:52s}" + "".join(f"{100 * x:+8.1f}%" for x in row))
+    print("Refresh: share of the time the supply stops with one stack / with two that take turns")
+    for name, rate in (("skewed loaders", LOADERS), ("the bus, with dot-product tiles", BUS)):
+        for kib in (0, 256, 512):
+            gaps = [refresh_gap(rate, kib * 1024, n) for n in (1, 2)]
+            out[f"refresh {name} {kib} KiB"] = gaps
+            print(f"  {name:34s}{kib:4d} KiB of buffer: {100 * gaps[0]:4.1f}% / {100 * gaps[1]:3.1f}%")
     weights, kv = 8.19e9, 36 * 2 * 8 * 128 * 2 * 4096
     for n in (1, 2):
         print(f"  {n} stack(s) hold {int((n * 48 * 2 ** 30 - weights) / kv)} users at 4,096 tokens in BF16")

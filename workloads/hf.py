@@ -1765,7 +1765,9 @@ def _config_from_dict(
                 for component in hf_families.FP8_KEPT_COMPONENTS:   # not FP8 linear layers in the releases
                     ck_fmts[component] = keep
                 if any(layer.ngram is not None for layer in fields["layers"]):
-                    ck_fmts["ngram_table"] = fmt8                     # DeepSeek V4.1 stores its Engram rows in FP8
+                    # DeepSeek V4.1 stores its Engram rows in FP8 with one ue8m0 scale byte for every 32 values, which is MXFP8's
+                    # layout: 264 bytes a row of 256 (vLLM's Engram documentation; arXiv:2611.13413, section 2.1).
+                    ck_fmts["ngram_table"] = "mxfp8" if qcfg.get("scale_fmt") == "ue8m0" and fmt8 == "fp8_e4m3" else fmt8
             for k in mapped:
                 ck_fmts[k] = keep
             if unmapped:

@@ -721,7 +721,9 @@ def _simulate_serving_baseline(model: str, chip: Any, point: Dict[str, Any]) -> 
     from vlsr import api
     from vlsr.roofline import enlarged_report, out_of_memory
     batch, context, phase = point["batch"], point["context"], point["phase"]
-    card = api.run(model, chip, batch=batch, context=context, phase=phase, precision=point["precision"])
+    from vlsr.lookup_tables import on_chip_only
+    with on_chip_only():                    # this module counts each chip's share of a model that does not fit
+        card = api.run(model, chip, batch=batch, context=context, phase=phase, precision=point["precision"])
     if not card.feasible and out_of_memory(card.infeasible):
         try:
             report = enlarged_report(model, chip, ValueError(card.infeasible), **point)

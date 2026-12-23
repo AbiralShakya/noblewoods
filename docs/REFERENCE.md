@@ -30,6 +30,8 @@ vlsr design --list
 vlsr design --show fabric_hbm
 ```
 
+**Lookup tables in host memory.** A decode or prefill step that a preset with a sourced host link (`data/host/host_memory.yaml`: the A100 and the B200) would refuse for lack of memory runs with the model's n-gram table in host memory, if it has one. The report charges the read and its energy and names the table in `lookup_tables` and `warnings`. A step that fits is not changed ([results](results/real_memory.md)).
+
 **Physical constraints.** `--inspect` shows installed capacity, staging and scratch reservations, die-edge and bond placement, and the route from each memory controller to the consuming banks.
 
 ```bash

@@ -8,11 +8,16 @@ Some models read a few rows of a very large table for every token (Qwen4's per-l
     reads share the link, the earliest layer's first; what a layer waited gives the later ones as much more time
 
 The last line is equation 1 of Huang and Liu (arXiv:2611.13413). Constants and their sources: ``data/host/host_memory.yaml``.
-A chip whose host link nobody states has none here: the refusal says what link the step would need. Nothing runs unless ``vlsr.split_step.StepEdit.lookup`` asks.
+A chip whose host link nobody states has none here: the refusal says what link the step would need.
+
+Two ways in. ``vlsr.split_step.StepEdit.lookup`` asks for it. And ``vlsr.run.run_point``, where ``vlsr run``, ``vlsr.run()`` and the workbench meet, falls back to it (``served``) when a
+preset with a sourced host link would refuse a decode or prefill step for lack of memory, as a server would. A step that fits never comes here.
 """
 from __future__ import annotations
 
 import math
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import replace
 from functools import lru_cache
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
@@ -56,6 +61,12 @@ def off_chip(wl: Workload, place: str) -> Tuple[Workload, List[Dict[str, Any]]]:
         reads.append({"name": name, "consumer": op.name, "table": table.name, "table_bytes": table.bytes, "format": table.fmt, "rows": op.gather_rows,
                       "row_bytes": op.gather_row_bytes, "bytes": size, "place": place})
     return replace(wl, ops=ops), reads
+
+
+def without_reads(wl: Workload) -> Workload:
+    """The part of an ``off_chip`` step the chip runs, for the simulator."""
+    gone = {op.name for op in wl.ops if op.name.endswith(FETCH)}
+    return replace(wl, ops=[replace(op, deps=tuple(d for d in op.deps if d not in gone)) if gone.intersection(op.deps) else op for op in wl.ops if op.name not in gone])
 
 
 def link_of(hw, stated: Optional[Mapping[str, Any]] = None) -> Optional[Dict[str, Any]]:
@@ -218,3 +229,92 @@ def lengthen(result: Dict[str, Any], seconds: float, joules: Mapping[str, float]
         for key, total in (("power_w", "chip_energy_j"), ("system_power_w", "system_energy_j")):
             if table.get(key) and table.get(total):
                 table[key] = table[total] / whole
+
+
+# ---------------------------------------------------------------- the fallback of every entry point
+
+_PLANNED = ("lookup tables in host memory", None)          # where a captured plan remembers it, so that replays do the same
+_on_chip_only: ContextVar[bool] = ContextVar("vlsr_lookup_tables_on_chip", default=False)
+
+
+@contextmanager
+def on_chip_only():
+    """Keep the tables in the chip's memory whatever the capacity: ``vlsr.rack`` and the split reports do their own memory accounting."""
+    token = _on_chip_only.set(True)
+    try:
+        yield
+    finally:
+        _on_chip_only.reset(token)
+
+
+def kept_on_chip() -> bool:
+    return _on_chip_only.get()
+
+
+def may_leave(hw, wl: Workload, options: Mapping[str, Any]) -> bool:
+    """Whether a step refused for lack of memory may run with its tables in host memory: a sourced host link, inference, a table, and no stated placement."""
+    from vlsr.split_step import current
+    return (not kept_on_chip() and current() is None and wl.phase in ("decode", "prefill") and not options.get("placement") and link_of(hw) is not None
+            and any(is_table(a.tensor.name) for op in wl.ops for a in op.accesses))
+
+
+def served(evaluate, hw, wl: Workload, options: Mapping[str, Any]):
+    """``evaluate(wl)``, or, when memory refuses it and the tables may leave, the same step with them in host memory: (the simulator's report, the reads or None)."""
+    from vlsr import fixed_plan
+    from vlsr.mappers.base import CapacityError
+    active = fixed_plan._active.get()
+    known = active is not None and active.plan.decisions.get(_PLANNED)
+    if not known:
+        before = len(active.plan.evaluations) if active is not None else 0
+        try:
+            return evaluate(wl), None
+        except CapacityError as refused:
+            if not may_leave(hw, wl, options):
+                raise
+            if active is not None:                  # the refused attempt is not part of the plan
+                del active.plan.evaluations[before:]
+            lighter, reads = off_chip(wl, "host")
+            try:
+                report = evaluate(without_reads(lighter))
+            except CapacityError:                   # it does not fit without the tables either: the first refusal stands
+                raise refused from None
+            if active is not None:
+                active.plan.decisions[_PLANNED] = True
+            return report, reads
+    lighter, reads = off_chip(wl, "host")
+    return evaluate(without_reads(lighter)), reads
+
+
+def size_text(done: Mapping[str, Any]) -> str:
+    n = len(done["reads"])
+    return f"n-gram table{'s' if n > 1 else ''}, {done['off_chip_bytes'] / 1e9:,.0f} GB{' a chip' if done.get('chips', 1) > 1 else ''}, in host memory"
+
+
+def charge(report, reads: Sequence[Mapping[str, Any]], hw):
+    """A copy of ``report`` with its table reads: the wait, if any, the energy, one kernel record a read, and what was done in ``provenance`` and ``warnings``."""
+    from vlsr.evaluate import OpRecord
+    result = {"report": {"ops": [{"name": op.name, "ops": op.ops, "phase": op.phase, "layer": op.layer, "start_s": op.start_s, "energy_by_component": op.energy_by_component,
+                                  "record": op} for op in report.ops], "tokens_per_step": report.tokens_per_step},
+              "results": {"step_time_s": report.step_time_s, "tokens_per_s": report.tokens_per_s, "chips": report.chips, "tokens_per_step_system": report.tokens_per_step,
+                          "energy_by_component": report.energy_by_component,
+                          **{key: getattr(report, key) for key in ("j_per_token", "tokens_per_j", "chip_energy_j", "system_energy_j", "power_w", "system_power_w")}}}
+    result, done = fetch_into(result, reads, hw, "host")
+    done["chips"] = int(report.chips or 1)          # a split model's chips each hold a share of the rows and read it over their own link
+    res, waited = result["results"], done["waited_s"]
+    ops = []
+    for row in result["report"]["ops"]:
+        if "record" in row:
+            ops.append(replace(row["record"], start_s=row["start_s"]) if waited else row["record"])
+        else:
+            ops.append(OpRecord(**{key: value for key, value in row.items() if key not in ("bytes_by_level", "bytes_by_link")}, bytes_by_level={},
+                                notes=[f"{row['bytes_by_level']['host'] / 1e6:,.3f} MB of table rows from host memory over {done['link']['name']}"]))
+    note = (f"{size_text(done)}: the step does not fit with {'them' if len(reads) > 1 else 'it'} on the chip. "
+            + "; ".join(f"layer {row['layer']} needs its rows after {read['window_s'] * 1e6:,.0f} us and they arrive after {read['arrives_s'] * 1e6:,.1f} us"
+                        + (f", so it waits {read['waited_s'] * 1e6:,.1f} us" if read["waited_s"] else "")
+                        for read, row in zip(done["reads"], [r for r in result["report"]["ops"] if "record" not in r]))
+            + f" over {done['link']['name']}")
+    grown = {key: res[key] for key in ("step_time_s", "tokens_per_s", "energy_by_component", "j_per_token", "tokens_per_j", "chip_energy_j", "system_energy_j", "power_w", "system_power_w")}
+    times = dict(report.time_by_component)
+    if waited:
+        times["link:host"] = waited
+    return replace(report, ops=ops, time_by_component=times, warnings=[*report.warnings, note], provenance={**report.provenance, "lookup_tables": {**done, "text": size_text(done)}}, **grown)

@@ -58,7 +58,7 @@ int main(int argc, char** argv) {
   auto* top = new Varray_top; top->rst = 1; top->clk = 0; top->tiles = tiles; top->P = P; top->VS = VS; top->M = M; for (int q = 0; q < 8; q++) top->stripe_valid[q] = 0;
   std::vector<double> chan(16, 0.0), phase(16, 0.0);
   std::uniform_real_distribution<double> uni(0, 1); std::exponential_distribution<double> ex(1.0);
-  const double TREFI = 3900 / 6.0249, TRFC = 410 / 6.0249;           // array clocks of 3.138 ns x 1.92
+  const double TREFI = 3900 / 6.0249, TRFC = 490 / 6.0249;           // array clocks of 3.138 ns x 1.92; twelve 32 Gb dice (vlsr/hbm_accuracy.py)
   for (auto& p : phase) p = refresh == 2 ? uni(gen) * TREFI : 0.5 * TREFI;
   std::deque<Stripe> flight; long asked = 0, sent = 0; double busfree = 0; long bad = 0, seen = 0; long now = 0;
   std::vector<long> seq(C, 0); std::vector<int> vec(C, 0);
@@ -84,7 +84,7 @@ int main(int argc, char** argv) {
       for (int p = 0; p < PARTS; p++) {
         int ch = sent++ % 16; double t = std::max(chan[ch], (double)now);
         double in = fmod(t - phase[ch] + 10 * TREFI, TREFI); if (refresh && in < TRFC) t += TRFC - in;
-        t += 256 / (193.0 * 0.755) + jitter * ex(gen); chan[ch] = t;
+        t += 256 / (193.0 * 0.778) + jitter * ex(gen); chan[ch] = t;
         flight.push_back({asked, p, t + lat});
       }
       asked++;

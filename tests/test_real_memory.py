@@ -27,7 +27,7 @@ def test_the_tables_by_hand():
     assert "ngram_table" not in {row["component"] for row in split_step.weight_bytes(wl)}
     _, reads = graph(V41, 128)
     assert [r["consumer"] for r in reads] == ["L1.ple.gather", "L14.ple.gather"]
-    assert sum(r["table_bytes"] for r in reads) == pytest.approx(203e9 * 256 / 264, rel=0.002)       # the paper's 203 GB count each row's 8 bytes of scales
+    assert sum(r["table_bytes"] for r in reads) == pytest.approx(203e9, rel=0.002)                   # the paper's figure: 256 bytes of values and 8 of scales a row
     assert all(r["rows"] == 24 * 128 for r in reads)
 
 
@@ -119,7 +119,7 @@ def test_the_refusal_names_what_fills_memory():
     assert host["fits"] and host["needed_bytes"] == pytest.approx(72.5e9, rel=0.002)
     assert {row["place"] for row in host["by_component"]} == {"chip", "host"}
     from vlsr.roofline import roofline_report
-    with pytest.raises(ValueError) as refused:
+    with lookup_tables.on_chip_only(), pytest.raises(ValueError) as refused:        # without this the step runs with the table in host memory
         roofline_report(QWEN4, A100, phase="decode", batch=16, context=4096)
     text = str(refused.value)
     assert "fits in no memory level" in text and "experts 64.4 GB (bf16), n-gram lookup table 41.0 GB (bf16)" in text and "72.5 GB, 13.4 GB free" in text

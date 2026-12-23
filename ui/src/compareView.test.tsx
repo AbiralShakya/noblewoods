@@ -119,6 +119,22 @@ it("says from which batch a design stops, and leaves the chip count to the toolt
   expect(compact.html).toContain("4 of its 8 installed chips run the model; power and energy cover all 8. Batch 16: Out of memory: the KV cache");
 });
 
+it("says which part of the model a design reads from host memory", () => {
+  const note = "n-gram table, 41 GB, in host memory";
+  const noted: CompareRow = { ...ROWS[0], sum: summarizeSeries({ id: "x", name: "x", short: "x", points: [point({ memory_note: note })] }) };
+  const [tall, compact, without] = [table({ rows: [noted], rowHeight: 90 })[0], table({ rows: [noted], rowHeight: 44 })[0], table({ rows: [ROWS[0]], rowHeight: 90 })[0]];
+  expect(tall.text).toContain(note);
+  expect(compact.html).toContain(`The model does not fit in the chip&#x27;s memory: ${note}.`);
+  expect(without.html).not.toContain("host memory");
+});
+
+it("warns when the default sampler sets a GPU's speed", () => {
+  const note = "Too slow as shown: 83% of this step is the default token sampler";
+  const slow: CompareRow = { ...ROWS[0], sum: summarizeSeries({ id: "x", name: "x", short: "x", points: [point({ sampler_note: note })] }) };
+  for (const rowHeight of [90, 44]) expect(table({ rows: [slow], rowHeight })[0].html).toContain("speed set by a slow sampler");
+  expect(table({ rows: [ROWS[0]], rowHeight: 90 })[0].html).not.toContain("slow sampler");
+});
+
 describe("a docked design that is not in focus", () => {
   const doc = newDesignDoc("hardware:\n  extends: fabric_hbm\nworkload:\n  model: qwen3_8b\n  batch: 1\n", {
     overrides: [{ path: "workload.batch", value: 4, origin: "clicked" }], fieldOrigins: { "hardware.extends": "preset" },

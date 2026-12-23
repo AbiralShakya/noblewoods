@@ -18,5 +18,5 @@ export const note: Note = {
     { change: "Four arrays in place of eight", edit: [["compute.arrays.count", 4]], result: "194.7 tok/s and 269 mJ. Attention rises to 33.3 ms, and the arrays set the pace again." },
     { change: "One vector bank per array in place of eight", edit: [["compute.vector.banks_per_array", 1]], result: "194.8 tok/s and 310 mJ, although the vector units do 0.02% of the arithmetic. The exponentials of softmax then hold attention at 40.7 ms." },
   ],
-  open: "The engine is 3 to 7% faster than our own register-level model of one array on products with weights (docs/results/array_rtl.md). HBM4 currents are scaled from HBM3 and no silicon of this chip exists.",
+  open: "The engine is 2 to 8% faster than our own register-level model of one array on products with weights, mostly because it does not wait for HBM refresh (docs/results/array_rtl.md). HBM4 currents are scaled from HBM3 and no silicon of this chip exists.",
 };

@@ -615,7 +615,7 @@ class _Builder:
                            m=_dim(elems / max(k, 1)), n=_dim(k), projection_operand="B",
                            vector_conversions=((w.fmt, cfmt, elems, w.fmt in ("int4", "int8")),))
         if self.recipe is not None and weight_gemm and cfmt in _QUANTIZED and cfmt != self.c.act and w_operand is None:
-            ins = self._quantized_input(nm, ins, m * count, k, cfmt)
+            ins = self._quantized_input(nm, ins, m * count, k, cfmt, fusion)
         elif weight_gemm and cfmt in _QUANTIZED and cfmt != self.c.act:
             # on-the-fly activation quantization of the A operand (e.g. NVFP4 per-token; fine-grained FP8: dynamic
             # per-token scales over groups of block_k inputs, or one static per-tensor scale)
@@ -646,7 +646,7 @@ class _Builder:
             self.recompute.add(op.name)
         return op
 
-    def _quantized_input(self, nm: str, ins, rows: float, k: float, fmt: str):
+    def _quantized_input(self, nm: str, ins, rows: float, k: float, fmt: str, group: Optional[str] = None):
         """The activations of a product, quantized by a kernel of its own (recipes). Products that read the same values share one such kernel: buffers are
         reused, so a name counts only until something writes it again."""
         rest = [(t, b) for t, b in ins]
@@ -654,6 +654,10 @@ class _Builder:
         key = self.prefix, x.name
         made = self.quantized_inputs.get(key)
         if made is None or made[1] != fmt or any(a.tensor.name == x.name and a.write_bytes for op in self.ops[made[2]:] for a in op.accesses):
+            # An operation fused ahead of the product (the gate on attention's output) now ends before the quantize kernel starts: it is a kernel of its own.
+            for i, op in enumerate(self.ops):
+                if group is not None and op.fusion_group == group:
+                    self.ops[i] = replace(op, fusion_group=None, fusion_kind=None)
             narrow = self.act(f"{nm}_input_{fmt}", rows * k, fmt)
             work = _quantize_ops(rows * k, fmt) if fmt in _BLOCK_ELEMS else _v(compare=rows * k, mul=rows * k, convert=rows * k, div=rows)
             self._emit(kind="vector", name=self.name(f"{nm}.quantize_input"), flops=_vflops(work), vector_ops=work, fusion_group=self.name(f"{nm}.quantize_input"), compute_fmt="fp32",

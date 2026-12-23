@@ -3,6 +3,8 @@
 Everything here is modelled; no chip has been built. Chip `nw45_vlsr`, dies held at 25 C, Qwen4-35B-A3B decode at 4,096 tokens.
 The chip today uses INT8 weights and activations, a BF16 KV cache, FP32 recurrent state, and INT32 and FP32 accumulators.
 
+The MXFP4, NVFP4 and MXFP8 rows use a coarse schedule for some kernels; [the corrected ranges](#a-mapper-fallback-that-made-narrow-formats-look-slow) are below.
+
 | choice | tok/s, batch 1 | tok/s, batch 16 | mJ/token, batch 1 | mJ/token, batch 16 | array cells, mm2 per array | model quality |
 |---|---:|---:|---:|---:|---:|---|
 | **as designed** | 331.5 | 624.0 | 259.8 | 123.1 | 11.36 | measured: perplexity 14.30 against 14.23, KL 0.028 [1] |
@@ -88,6 +90,69 @@ Batch 1 and every other choice: [rows.json](number_formats_runs/rows.json).
 **Softmax, norms, sampler.** Only FP32 lanes are routed, so cheaper formats were not priced; these are ceilings. All lane energy
 together is 4.8 mJ/token at batch 16. Norms are 1.7 % of the step at batch 16 and 11 % at batch 1. The sampler is 0.1 %.
 
+## A dense model: Qwen3-8B (added Dec 22 2026)
+
+Decode, 16 users, 4,096 tokens, dies held at 25 C. Weights are read once a step, all of them; there are no experts to select. Written after the mapper fix below. Ranges are the two whole-bit widths that bracket each block format.
+
+| Arrays and weights | nw45_vlsr, tokens/s | mJ a token | nw7_vlsr, tokens/s | mJ a token | HBM, GB a step |
+|---|---:|---:|---:|---:|---:|
+| **INT8, as designed** | 722.6 | 154.3 | 752.6 | 83.5 | 26.9 |
+| INT8, sums at exact width | +4.1% | -4.3% | +5.5% | -2.8% | 26.9 |
+| INT4 weights, widened by wiring | +0.1% | -4.3% | +0.1% | -7.3% | 23.1 |
+| NVFP4 | -0.8% | -7.9 to -9.1% | -0.7% | -6.4 to -8.3% | 23.1 to 24.1 |
+| MXFP4 | -0.8% | -9.4 to -10.6% | -0.7% | -6.9 to -8.8% | 23.1 to 24.1 |
+| MXFP8 | -0.2% | +3.5 to +4.8% | -0.2% | +1.3 to +3.2% | 26.9 to 27.9 |
+| FP8 E4M3 | 0.0% | +2.8% | 0.0% | +1.1% | 26.9 |
+| BF16 | -35.9% | +77.6% | -32.0% | +46.1% | 34.5 |
+| INT8 cache, INT8 cells | -78.0% | 2.9x | -76.2% | 2.2x | 12.4 |
+
+**Fewer weight bits buy no speed here.** On nw45_vlsr a step takes 22.1 ms. Local SRAM is the slowest part for 15.6 ms of it and the arrays for 6.1. HBM is busy for 7.3 ms and is never the slowest, so INT4 frees time that nothing was waiting for. It
+still saves the energy of the bytes: 5.8 of the 6.7 mJ. For the Qwen4 mixture above the answer was the opposite, +20%, because reading the selected experts did wait for HBM. The model decides which format is worth building.
+
+**Exact-width sums are the one change that is faster, smaller and gives identical results.** The slowest part is partial sums moving through local SRAM, and 27-bit words are fewer bytes than 32.
+
+**Area.** One array is 64.9 mm2 at 45 nm with its lanes and SRAM. The BF16 mesh for attention is 45.0 of that and the INT8 mesh 11.4. An NVFP4 mesh is 5.4, so the array shrinks by 9%: room for 8.8 arrays where there were 8. Dropping the BF16
+mesh, which needs attention in FP8 or INT8, would free seven times as much. We have not simulated that chip.
+
+**Clock.** It does not move. The arrays run at 0.319 GHz, a period of 3.14 ns. The slowest path of the block that applies NVFP4's scales is 3.12 ns, MXFP4's 2.85 and MXFP8's 3.14, which leaves no margin. The FP4 cells alone would close at 1.42 ns, so a
+faster FP4 array needs that block pipelined first, and every other part of the die to follow. There is no routed BF16 cell among the twelve; BF16 rows use the engine's own mesh. `python repro/formats/cells.py` prints area, energy and delay for all twelve.
+
+**The INT8 cache row is about our schedule, not the format.** Attention multiplies in BF16, so every cached value is cast on the vector lanes first. The mapper then finds a schedule that keeps the arrays busy 94 ms instead of 18. A cast in the read port,
+or attention in INT8, would be a different design.
+
+**Quality** is not free in any row but the first two. Published results for each format, with sources, are in [docs/NUMBER_FORMATS.md](../NUMBER_FORMATS.md). None is for these chips' own rounding.
+
+### A mapper fallback that made narrow formats look slow
+
+The first run of this table had INT4 22% slower than INT8, and NVFP4 33% slower. Fewer bytes should not cost time. The tile mapper refused a kernel that fuses a product with its activation whenever weights were stored in a different format from the cells',
+or in a fractional number of bits (4.5 for NVFP4 with its scales). The engine then used a coarse bound: all operands arrive, then all compute. INT8 and FP8 kept the real schedule, so the comparison was unfair.
+
+- INT4 by wiring now keeps the schedule. **This moves results that use `options.weight_unpack`**, the INT4 rows of the first table among them; nothing else in the repository uses it.
+- Block formats are priced at the whole bits below and above, `--block-bits floor` and `ceil`. The default, `exact`, still falls back.
+- The first table, Qwen4-35B-A3B, was run again. INT4 by wiring moves by 0.1 point (+20.4% at batch 16). Its block-format rows are the coarse ones. With the real schedule, batch 16 gives:
+
+| Qwen4-35B-A3B, nw45_vlsr, batch 16 | In the table | Whole bits above and below |
+|---|---|---|
+| NVFP4 | +12.9%, -22.8% energy | +14.4 to +20.3%, -20.7 to -26.8% |
+| MXFP4 | +14.4%, -25.2% | +14.4 to +20.3%, -21.6 to -27.7% |
+| MXFP8 | -3.4%, +4.0% | -4.6 to -0.7%, +2.9 to +9.6% |
+
+Here HBM does limit the step, so the scales' bits show, and the bracket is wide. Every run: [number_formats_runs/mapper_fix](number_formats_runs/mapper_fix).
+
+### Against the prediction
+
+Written before the runs ([prediction](../predictions/format_recipes.md)), from bytes alone.
+
+| nw45_vlsr | Predicted, speed and energy | Result | |
+|---|---|---|---|
+| INT4 by wiring | +15 to +25%, -12 to -20% | +0.1%, -4.3% | **miss** |
+| NVFP4 | +8 to +20%, -15 to -25% | -0.8%, -8 to -9% | **miss** |
+| MXFP4 | +10 to +22%, -16 to -26% | -0.8%, -9 to -11% | **miss** |
+| MXFP8 | -5 to 0%, 0 to +6% | -0.2%, +4 to +5% | right |
+| BF16 | -25 to -35%, +25 to +45% | -35.9%, +78% | speed at the edge, **energy missed** |
+
+The prediction assumed that HBM sets the step. The hand count of bytes was also low: 17.9 GB against 26.9, because attention's schedule reads the cache twice.
+
 ## The cells
 
 Twelve blocks routed on NanGate45 through one flow, with the same operands in each format; every one matches exact arithmetic at gate level.
@@ -146,6 +211,7 @@ Written first ([prediction](../predictions/number_formats.md)), against the earl
 
 ```bash
 python -m vlsr.number_formats examples/chips/qwen4_35b_a3b_config.json examples/chips/nw45_vlsr.yaml --batch 16 --choices baseline,int_exact,int4
+python -m vlsr.number_formats data/models/qwen3_8b/config.json examples/chips/nw45_vlsr.yaml --batch 16 --choices nvfp4 --block-bits ceil
 ```
 
 About a minute per choice; `--choices all` for the whole table, `--json FILE` to keep it. Circuits: `physical/openroad/number_formats`.

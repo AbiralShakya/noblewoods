@@ -79,6 +79,12 @@ def apply(memory, choices, dice=None):
         memory["assumptions"]["dram_timing.bank_groups"] = (
             f"{stack_ids} stack IDs of {GROUPS} bank groups of {BANKS} banks, reads from different stack IDs {GAPS[kind]} clocks apart "
             "(vlsr/hbm_accuracy.py); array timings are still this engine's budgets.")
+    if "hbm_refresh_gap" in choices:
+        from vlsr import accuracy, array_corrections
+        if accuracy.choice("expert_weights") != "streamed":
+            raise ValueError("accuracy.hbm_refresh_gap: the gap is measured behind the stream buffer of expert_weights: streamed; state that too")
+        record["refresh_gap"] = {"tRFC_ns": record["timings_ns"]["tRFC_all"], "tREFI_ns": record["timings_ns"]["tREFI"], "refill_ns": REFILL_NS,
+                                 "buffer_bytes": array_corrections.stream_buffer(round(memory["capacity_bytes"] / record["instance_capacity_bytes"]))["bytes"]}
     if "hbm_timing" in choices:
         from vlsr import hbm4_live
         device = (round(record["pin_rate_gbps"] * 1000), dice, int(die_gibit))
@@ -90,6 +96,20 @@ def apply(memory, choices, dice=None):
             "Share of the pins' time that carries data: Ramulator 2.1, HBM4_8000Mbps row timings (its own guesses at vendor values), 128 requests queued "
             + ("(vlsr/backends/ramulator_data/hbm4.json)." if stored else
                f"(run on this computer for {device[0] / 1000:g} Gb/s and {dice} dice of {device[2]} Gibit, row timings held in ns; vlsr/hbm4_live.py)."))
+
+
+# Bytes on their way from HBM hold a place in the buffer but cannot be used yet: 100 ns of latency and 32 KiB tiles' worth of service (the array in RTL,
+# repro/architecture_review/array_rtl.py).
+REFILL_NS = 130.0
+
+
+def refresh_wait_s(gap, read_bytes, seconds, service_s):
+    """Seconds a kernel of ``seconds`` waits for HBM's refreshes beyond what its stream buffer covers. None where HBM is the limit already: its share of the
+    pins has refresh in it."""
+    if not read_bytes or not seconds or service_s >= seconds * (1 - gap["tRFC_ns"] / gap["tREFI_ns"]):
+        return 0.0
+    covered = max(0.0, gap["buffer_bytes"] / (read_bytes / seconds) * 1e9 - gap["refill_ns"])
+    return seconds * max(0.0, gap["tRFC_ns"] - covered) / gap["tREFI_ns"]
 
 
 def row_bus_ns(record):

@@ -96,3 +96,19 @@ def test_the_note_names_widening_kernels(tmp_path):
     go = lambda precision, build: run("nvidia_b200", str(config(tmp_path)), [make_scenario("decode", 4, 512, precision)], options={"mapper": "analytic"},      # noqa: E731
                                       build={"sampling_implementation": "gumbel_max", **build})["_reports"][0]
     assert "widen weights" in note(go({"weights": "nvfp4"}, {}).ops) and note(go(None, {"format_recipe": "nvfp4"}).ops) is None
+
+
+@pytest.mark.parametrize("model", sorted(p.parent.name for p in (Path(__file__).resolve().parents[1] / "data/models").glob("*/config.json")))
+@pytest.mark.parametrize("recipe", ["fp8", "nvfp4", "int4-awq"])
+def test_no_fused_kernel_waits_for_a_kernel_that_waits_for_it(model, recipe):
+    """Qwen4 fuses the gate on attention's output with the product after it. The kernel that quantizes that product's input runs between them, so the gate has to leave."""
+    from vlsr.run import ModelSource
+    path = Path(__file__).resolve().parents[1] / "data/models" / model / "config.json"
+    try:
+        built = ModelSource(str(path), None, {"format_recipe": recipe, "sampling_implementation": "gumbel_max"}).workload(make_scenario("decode", 2, 256)).ops
+    except ValueError as refused:
+        pytest.skip(str(refused)[:80])            # a checkpoint that is already quantized
+    kernel = [o.fusion_group or o.name for o in built]
+    for i, group in enumerate(kernel):
+        if built[i].name.endswith(".quantize_input"):
+            assert not set(kernel[:i]) & set(kernel[i + 1:]), built[i].name

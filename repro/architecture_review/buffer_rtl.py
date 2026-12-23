@@ -2,7 +2,7 @@
 
 usage: python repro/architecture_review/buffer_rtl.py        about a minute (builds four rings)
 
-64x64, 76 experts of one token each, all-bank refresh of 410 ns every 3.9 us on each of the 16 pseudochannels that feed one array."""
+64x64, 76 experts of one token each, all-bank refresh of 490 ns every 3.9 us on each of the 16 pseudochannels that feed one array."""
 import json
 from concurrent.futures import ThreadPoolExecutor
 

@@ -1,0 +1,69 @@
+[
+ {
+  "choice": "mxfp4",
+  "label": "MXFP4 weights and activations, FP4 cells",
+  "batch": 16,
+  "context": 4096,
+  "tokens_per_s": 747.3347742539396,
+  "j_per_token": 0.07618491275433618,
+  "step_ms": 21.409414563871614,
+  "boundaries": {
+   "matrix arrays": {
+    "busy_ms": 15.504051699448688,
+    "binding_ms": 5.368880987783841,
+    "mj_per_token": 7.794776631907355
+   },
+   "vector lanes": {
+    "busy_ms": 3.02727537488767,
+    "binding_ms": 0.5606736149175114,
+    "mj_per_token": 0.5484838164957108
+   },
+   "local SRAM": {
+    "busy_ms": 14.911343999999994,
+    "binding_ms": 15.479758471828976,
+    "mj_per_token": 0.16102003111170396
+   },
+   "shared SRAM": {
+    "busy_ms": 4.338261718750012,
+    "binding_ms": 0.0,
+    "mj_per_token": 0.1400507641448851
+   },
+   "controller to bank wires": {
+    "busy_ms": 6.216561323892979,
+    "binding_ms": 0.0,
+    "mj_per_token": 2.1515612412505547
+   },
+   "HBM": {
+    "busy_ms": 6.287162222222246,
+    "binding_ms": 0.00010148934125587038,
+    "mj_per_token": 35.548713269095096
+   },
+   "static": {
+    "busy_ms": 0.019540097694077142,
+    "binding_ms": 0.0,
+    "mj_per_token": 29.840307000330874
+   }
+  },
+  "hbm_gb_per_step": 23.138002944,
+  "mesh": {
+   "cells": "mxfp4",
+   "mesh_area_mm2_per_array": 4.871950320422025,
+   "mesh_pj_per_mac": 0.43835041625493115,
+   "idle_pj_per_cycle": 2100.6684014443204,
+   "accumulator": "fp32",
+   "feet_per_array": 128.0,
+   "baseline": {
+    "area_mm2": 1.127205610298942,
+    "energy_pj_per_mac": 0.1723178671704861,
+    "idle_pj_per_cycle": 714.2342863105536
+   }
+  },
+  "precision": {
+   "weights": "mxfp4",
+   "activations": "mxfp4",
+   "kv_cache": "bf16",
+   "compute": "mxfp4"
+  },
+  "quality": "unverified on this model; perplexity +45 % on average over four small models (https://arxiv.org/abs/2610.26083)"
+ }
+]

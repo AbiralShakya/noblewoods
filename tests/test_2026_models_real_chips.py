@@ -29,12 +29,12 @@ FEWEST = {
     "inkling_2_mini": {B200: 1, H100: 1, A100: 1, MI300X: 1},
     "nemotron_cascade3_30b_a3b": {B200: 1, H100: 1, A100: 1, MI300X: 1},
     "glm5_3_flash": {B200: 2, H100: 4, A100: 4, MI300X: 2},
-    "deepseek_v4_1_flash": {B200: 4, H100: None, A100: None, MI300X: 4},
+    # Eight A100s hold it with its n-gram tables in host memory (vlsr.lookup_tables); no host link is stated for the H100.
+    "deepseek_v4_1_flash": {B200: 4, H100: None, A100: 8, MI300X: 4},
     "deepseek_v4_pro": {B200: None, H100: None, A100: None, MI300X: 8},
     "kimi_k3_1_pro": {B200: None, H100: None, A100: None, MI300X: None},
 }
 POINTS = (("decode", 1, 4096), ("decode", 16, 4096), ("prefill", 1, 2048))
-UNDISCLOSED = {("qwen4_35b_a3b", H100)}
 BF16 = dict.fromkeys(("weights", "activations", "kv_cache", "compute"), "bf16")
 
 
@@ -93,9 +93,7 @@ def test_a_model_runs_or_is_refused_for_memory(results, case):
         assert out["feasible"] is False and out["infeasible_category"] == "memory", out
         assert out["error_type"] == "CapacityError" and "fits in no memory level" in out["refusal_reason"]
         assert out["infeasible_reason"].startswith("Out of memory") and out["tokens_per_s"] is None
-    elif (model, chip) in UNDISCLOSED:
-        assert out["feasible"] is None and out["kind"] == "partial" and out["tokens_per_s"] is None
-    else:
+    else:          # Qwen4 on the H100 too: its unpublished lookup rate is taken at the slow end and the range is stated (tests/test_lookup_bound.py)
         assert out["feasible"] is True, out
         for metric in ("tokens_per_s", "j_per_token", "step_time_s", "power_w"):
             assert math.isfinite(out[metric]) and out[metric] > 0, (metric, out)

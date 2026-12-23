@@ -349,6 +349,10 @@ export interface FrontierPoint extends Refusal {
   chip_short: string;
   batch: number;
   feasible: boolean;
+  /** Part of the model this step kept off the chip because it did not fit: "n-gram table, 41 GB, in host memory". */
+  memory_note?: string | null;
+  /** Set when the engine's default sampler, not the GPU, sets this step's time. */
+  sampler_note?: string | null;
   throughput_tps?: number | null;
   interactivity_tps?: number | null;
   step_time_ms?: number | null;

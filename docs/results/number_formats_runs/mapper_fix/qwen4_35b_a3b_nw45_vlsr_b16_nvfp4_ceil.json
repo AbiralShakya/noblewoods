@@ -1,0 +1,70 @@
+[
+ {
+  "choice": "nvfp4",
+  "label": "NVFP4 weights and activations, FP4 cells",
+  "batch": 16,
+  "context": 4096,
+  "tokens_per_s": 713.8571418798439,
+  "j_per_token": 0.09756837758861941,
+  "step_ms": 22.413448099526214,
+  "boundaries": {
+   "matrix arrays": {
+    "busy_ms": 7.821157476000017,
+    "binding_ms": 6.531613024605361,
+    "mj_per_token": 16.443122617410086
+   },
+   "vector lanes": {
+    "busy_ms": 6.838145291531224,
+    "binding_ms": 6.160848964496831,
+    "mj_per_token": 5.00685240048084
+   },
+   "local SRAM": {
+    "busy_ms": 4.522491781250002,
+    "binding_ms": 3.926453041791693,
+    "mj_per_token": 0.5342325870746919
+   },
+   "shared SRAM": {
+    "busy_ms": 2.139000437499985,
+    "binding_ms": 0.003927677017486166,
+    "mj_per_token": 0.9108668746482593
+   },
+   "controller to bank wires": {
+    "busy_ms": 3.7982328518590696,
+    "binding_ms": 0.0,
+    "mj_per_token": 3.5681296519793393
+   },
+   "HBM": {
+    "busy_ms": 7.10322111111115,
+    "binding_ms": 5.440414386331692,
+    "mj_per_token": 28.256152667150584
+   },
+   "static": {
+    "busy_ms": 0.013022700000000003,
+    "binding_ms": 0.0,
+    "mj_per_token": 42.849020789875624
+   }
+  },
+  "hbm_gb_per_step": 12.262484436,
+  "mesh": {
+   "cells": "nvfp4",
+   "mesh_area_mm2_per_array": 5.354682391791197,
+   "mesh_pj_per_mac": 0.5828082335833547,
+   "idle_pj_per_cycle": 2481.5006355771143,
+   "accumulator": "fp32",
+   "feet_per_array": 256.0,
+   "baseline": {
+    "area_mm2": 11.35504657,
+    "energy_pj_per_mac": 1.1503291366111141,
+    "idle_pj_per_cycle": 3459.508125250256
+   }
+  },
+  "precision": {
+   "weights": "nvfp4",
+   "activations": "nvfp4",
+   "kv_cache": "bf16",
+   "compute": "nvfp4",
+   "state": "fp32"
+  },
+  "quality": "unverified on this model; Qwen3-30B-A3B keeps 95.8 to 98.9 % of BF16 over six reasoning tasks (same vLLM sweep, router and LM head left in BF16); perplexity +23 % on four small models without calibration (https://arxiv.org/abs/2610.26083)"
+ }
+]

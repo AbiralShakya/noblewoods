@@ -1,0 +1,57 @@
+[
+ {
+  "choice": "int4",
+  "label": "INT4 weights, widened by wiring into INT8 cells",
+  "batch": 16,
+  "context": 4096,
+  "tokens_per_s": 753.3533034262778,
+  "j_per_token": 0.07745124978212689,
+  "step_ms": 21.238375045588075,
+  "boundaries": {
+   "matrix arrays": {
+    "busy_ms": 15.504051699448688,
+    "binding_ms": 5.368880987783841,
+    "mj_per_token": 9.29608178254537
+   },
+   "vector lanes": {
+    "busy_ms": 2.859403416957998,
+    "binding_ms": 0.3860825135074911,
+    "mj_per_token": 0.5321293694113133
+   },
+   "local SRAM": {
+    "busy_ms": 14.925168000000006,
+    "binding_ms": 15.483310054955496,
+    "mj_per_token": 0.16117065084438073
+   },
+   "shared SRAM": {
+    "busy_ms": 4.81525371875001,
+    "binding_ms": 0.0,
+    "mj_per_token": 0.15491164940759197
+   },
+   "controller to bank wires": {
+    "busy_ms": 6.216561323892979,
+    "binding_ms": 0.0,
+    "mj_per_token": 2.1515612412505547
+   },
+   "HBM": {
+    "busy_ms": 6.287162222222246,
+    "binding_ms": 0.00010148934125587038,
+    "mj_per_token": 35.548713269095096
+   },
+   "static": {
+    "busy_ms": 0.019540097694077142,
+    "binding_ms": 0.0,
+    "mj_per_token": 29.606681819572575
+   }
+  },
+  "hbm_gb_per_step": 23.138002944,
+  "mesh": null,
+  "precision": {
+   "weights": "int4",
+   "activations": "int8",
+   "kv_cache": "bf16",
+   "compute": "int8"
+  },
+  "quality": "unverified on this model, and per-channel INT4, the scheme priced here, is the coarsest 4-bit scheme"
+ }
+]

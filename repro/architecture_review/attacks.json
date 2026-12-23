@@ -20,6 +20,26 @@
     229.82346268740275
    ]
   },
+  "nw45_vlsr_realistic+tiles b1": {
+   "two": [
+    90.84314875484277,
+    672.0528210853956
+   ],
+   "one": [
+    90.84314875484277,
+    526.8306734305665
+   ]
+  },
+  "nw45_vlsr_realistic+tiles b16": {
+   "two": [
+    264.547285369161,
+    248.22926736877466
+   ],
+   "one": [
+    264.547285369161,
+    198.28149687520354
+   ]
+  },
   "nw45_vlsr b1": {
    "two": [
     280.468244895549,
@@ -42,30 +62,50 @@
   },
   "as modelled: 128 requests queued, 0.68 of the pins": [
    0.0,
+   0.0,
+   0.0,
    0.0
   ],
   "64 requests queued, 0.57": [
    0.0,
-   0.0
-  ],
-  "half reads, half writes at 64, 0.50": [
+   0.0,
    0.0,
    0.0
   ],
-  "two stacks on two die edges, so the bus doubles": [
+  "half reads, half writes with 64 queued, 0.50": [
+   0.0,
+   0.0,
    0.0,
    0.0
   ],
-  "refresh 0 KiB": [
-   0.10512820512820513,
-   0.0
-  ],
-  "refresh 256 KiB": [
-   0.045486314927308716,
-   0.0
-  ],
-  "refresh 512 KiB": [
+  "two stacks on two die edges, so their bus doubles": [
    0.0,
+   0.0,
+   0.6248056164213802,
+   0.0
+  ],
+  "refresh skewed loaders 0 KiB": [
+   0.12564102564102564,
+   0.0
+  ],
+  "refresh skewed loaders 256 KiB": [
+   0.060103220512820514,
+   0.0
+  ],
+  "refresh skewed loaders 512 KiB": [
+   0.0,
+   0.0
+  ],
+  "refresh the bus, with dot-product tiles 0 KiB": [
+   0.12564102564102564,
+   0.0
+  ],
+  "refresh the bus, with dot-product tiles 256 KiB": [
+   0.08442199622323845,
+   0.0
+  ],
+  "refresh the bus, with dot-product tiles 512 KiB": [
+   0.009869633472117946,
    0.0
   ]
  },

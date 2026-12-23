@@ -707,8 +707,10 @@ def roofline_report(model: str, chip, *, phase: str = "decode", batch: int = 1, 
     PHASES. ``optimizer`` (training phases) is adamw (default), muon (five iterations unless ``build`` gives muon_ns_iterations), sgdm or lion.
     A model too large for one chip runs on ``chips`` whose shares of it fit (rack.memory_per_chip)."""
     point = dict(phase=phase, batch=batch, context=context, build=_with_optimizer(build, optimizer, phase), options=options, precision=precision)
+    from vlsr.lookup_tables import on_chip_only
     try:
-        one = _one_chip_report(model, chip, **point)
+        with on_chip_only() if int(chips) > 1 else nullcontext():      # a split does its own memory accounting
+            one = _one_chip_report(model, chip, **point)
     except ValueError as refused:
         if int(chips) == 1 or not out_of_memory(refused):
             if out_of_memory(refused):

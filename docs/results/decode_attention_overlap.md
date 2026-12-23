@@ -113,7 +113,8 @@ The evidence says it should, on the H100. The source describes it, the slope tes
 - Every H100 decode figure with a fused attention kernel, more with more users and longer caches, and its energy, since background power is paid for less time. Models with no attention do not move.
 - In this repository: the H100 column of docs/NUMBER_FORMATS.md, and the H100 rows of docs/results/gpu_attention_schedule.md marked "before".
 - The preset states the rule twice on some chips (`attn`, `attention`); a test requires the two to agree, so both must change.
-- Tests: ten test files that use the two presets, run with `attention: tiled` in both. One check fails, the one that requires `attn` and `attention` to agree on the MI300X. No pinned number moved.
+- Tests: 13 test files that use the two presets were run with `attention: tiled` in both. No H100 number is pinned. The MI300X has one that moves: `tests/test_a100_perf.py`, Qwen3-8B decode, 203.45 to 203.82 tokens/s. A second check requires
+  `attn` and `attention` to agree. Nothing else moved; `test_physical_floor.py` did not finish in 15 minutes, and passed up to there apart from a case that needs a model file we did not have offline.
 
 
 ## What is weak

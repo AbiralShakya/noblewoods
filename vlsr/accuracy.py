@@ -49,6 +49,11 @@ OPTIONS: Dict[str, tuple] = {
     "hbm_bank_groups": (("stack_id_gap_2", "stack_id_gap_3"),
                         "HBM4 with two bank groups of eight banks in each stack ID (JESD270-4A), 12 dice high. The number is tCCDR in "
                         "clocks, the gap between reads from different stack IDs.", "vlsr/hbm_accuracy.py, docs/results/engine_fixes.md"),
+    "hbm_refresh_gap": (("counted", "counted_512k"),
+                        "Products that stream weights from HBM wait when all channels refresh and the stream buffer runs dry. The HBM's share of its "
+                        "pins already pays for refresh, but a kernel limited by the arrays or the bus never saw the gap. counted: behind the 256 KiB "
+                        "buffer of expert_weights. counted_512k: behind twice that, in the area, leakage and energy too. Needs expert_weights.",
+                        "vlsr/hbm_accuracy.py, docs/results/array_rtl.md"),
     "expert_weights": (("streamed",),
                        "The chosen experts' weights go from HBM into the arrays while the products run. Today they are fetched whole "
                        "first, into storage the die does not have (320 MB a layer at 16 users). The buffer that puts HBM's replies "
@@ -98,7 +103,7 @@ OPTIONS: Dict[str, tuple] = {
                   "a hybrid bond. The engine uses 5.0 for both.", "vlsr/bond_heat.py"),
 }
 NETWORK = ("nvlink5_latency", "switch_chips", "copper_loss", "optics")          # read while a rack is priced, after the chip is simulated
-HBM = ("hbm_timing", "hbm_row_limits", "hbm_pages", "hbm_objects", "hbm_controller_energy", "hbm_bank_groups")
+HBM = ("hbm_timing", "hbm_row_limits", "hbm_pages", "hbm_objects", "hbm_controller_energy", "hbm_bank_groups", "hbm_refresh_gap")
 _active: ContextVar[Mapping[str, str]] = ContextVar("accuracy_options", default={})
 
 

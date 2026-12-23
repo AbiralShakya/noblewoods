@@ -381,8 +381,8 @@ def _card(name, model, batch, context, phase, result) -> Card:
                 energy_split=energy_groups(res.get("energy_by_component") or {}, tokens),
                 limits=sorted(times.items(), key=lambda kv: -kv[1]),
                 infeasible=None if feasible else _why_not(res),
-                process=result.get("techpack"), notes=[str(d) for d in result.get("diagnostics") or ()
-                                                       if "AccelForge" in str(d)], result=result)
+                process=result.get("techpack"), notes=[*([res["lookup_tables"]["text"]] if res.get("lookup_tables") else ()),
+                                                       *(str(d) for d in result.get("diagnostics") or () if "AccelForge" in str(d))], result=result)
 
 
 def _run_chip_spec(model, chip, data, batch, context, phase, process) -> Card:

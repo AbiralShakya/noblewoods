@@ -31,6 +31,15 @@ def chip(name):
         elif e == "tiles":
             spec["compute"]["arrays"]["weight_load"] = {"rows_per_cycle": 32, "mode": "broadcast"}
             spec["accuracy"]["weight_load"] = "dot_tiles"
+        elif e[0] == "v" and e[1:].isdigit():
+            spec["compute"]["vector"]["banks_per_array"] = int(e[1:]) * 8 // spec["compute"]["arrays"]["count"]      # vN: N x 8 banks on the chip
+        elif e[0] == "a" and e[1:].isdigit():
+            spec["compute"]["arrays"]["count"] = int(e[1:])
+        elif e == "att":
+            spec["choices"]["attention_folds"] = "overlapped"
+            spec["accuracy"]["fused_stages"] = "in_series"
+        elif e in ("gap", "gap512"):
+            spec["accuracy"]["hbm_refresh_gap"] = "counted_512k" if e == "gap512" else "counted"
         elif e.startswith("sram"):
             spec.setdefault("overrides", {})["hardware.tiers.sram.size"] = f"{int(e[4:])}MiB"
         else:

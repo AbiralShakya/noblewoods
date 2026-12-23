@@ -572,7 +572,8 @@ def build_response(summary, resolved, filled, field_origins, sensitivity, therma
             "throttle_factor", "chips", "batch", "seq_len", "phase", "time_by_component", "thermal",
             "cost_usd", "metrics_scope", "evidence_status", "warnings", "diagnostics", "memory_residency",
             "logic", "dies", "package_area_mm2", "memory", "has_floorplan", "floorplan_geometry",
-            "network_topology")} | {
+            "network_topology")} | ({"memory_note": summary["memory_note"]} if summary.get("memory_note") else {}) | (
+                {"sampler_note": summary["sampler_note"]} if summary.get("sampler_note") else {}) | {
             "snapshot": E.design_snapshot(summary),
             "cost_basis": "Installed hardware cost amortized over 3 years at full utilization plus "
                           "electricity at USD 0.10/kWh; an estimate for comparing designs.",
@@ -888,6 +889,8 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
                     "refusal_reason": res.get("refusal_reason"),
                     "infeasible_reason": res.get("infeasible_reason"),
                     "infeasible_category": res.get("infeasible_category"),
+                    "memory_note": raw.get("memory_note"),
+                    "sampler_note": raw.get("sampler_note"),
                     "throughput_tps": tps,
                     "interactivity_tps": (tps / b) if (tps is not None and b > 0) else None,
                     "step_time_ms": h.get("step_time_ms"),

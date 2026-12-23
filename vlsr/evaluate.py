@@ -1961,6 +1961,13 @@ class LevelUsage:
     reticle_capacity_bytes: Optional[float] = None
 
 
+def _sampler_line(report) -> Optional[str]:
+    """One line when the default sampler, not the model, sets a GPU's decode step (vlsr/gpu_sampler.py)."""
+    from vlsr.gpu_sampler import short
+
+    return short(report.ops, report.time_by_component)
+
+
 @dataclass
 class Report:
     hardware: str
@@ -2213,6 +2220,8 @@ class Report:
             "memory_completion": self.memory_completion,
             **({"hardware_cache": self.hardware_cache} if self.hardware_cache else {}),
             "warnings": self.warnings,
+            **({"lookup_tables": self.provenance["lookup_tables"]} if "lookup_tables" in self.provenance else {}),
+            **({"sampler_note": line} if self.phase == "decode" and (line := _sampler_line(self)) else {}),
             **self.expert_status(),
             **sram_temperature_status((self.thermal_detail,)),
             **({"expert_routing": self.expert_routing} if self.expert_routing is not None else {}),
@@ -2998,6 +3007,14 @@ def _kernel_terms(hw: HardwareSpec, k: _Kernel, f: float, overlap: bool,
             wafer_fifo, wafer_reservations = stitch_fifo_times(hw, k.wafer_transfers, f, f_mem, scale=clock_service)
             fifo_reservations.update(wafer_reservations)
             t += add_clock_detail(wafer_fifo)
+    for level in hw.memory:                               # accuracy.hbm_refresh_gap; no record carries it otherwise
+        gap = (level.dram_timing or {}).get("refresh_gap") if level.name in k.access else None
+        if gap and any(u.kind == "systolic" and u.name in k.comp_cycles_s for u in hw.compute):
+            from vlsr.hbm_accuracy import refresh_wait_s
+            wait = refresh_wait_s(gap, sum(tr.read_bytes for tr in k.access[level.name].values()), float(t), float(terms.get(f"memory:{level.name}", 0.0)))
+            if wait:
+                terms["hbm_refresh"] = wait
+                t += wait
     # The kernel-side fixed times (stack floors, the minimum kernel time, the stack's fixed time per
     # kernel) slow with a uniform throttle (f_off None: the whole chip's clock drops); a compute-only
     # limit (f_off set) leaves them, as it leaves the memory system.

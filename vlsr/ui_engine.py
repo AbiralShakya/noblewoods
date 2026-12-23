@@ -1283,6 +1283,10 @@ def summarize(result: Mapping[str, Any]) -> Dict[str, Any]:
         "metrics_scope": res.get("metrics_scope"),
         "evidence_status": res.get("evidence_status"),
         "warnings": [str(w) for w in (res.get("warnings") or [])][:20],
+        # A table this step reads from host memory, because the chip's own memory does not hold it (vlsr.lookup_tables).
+        **({"memory_note": res["lookup_tables"]["text"]} if res.get("lookup_tables") else {}),
+        # A GPU step that the default sampler sets (vlsr.gpu_sampler): the row must not be read as the GPU's speed.
+        **({"sampler_note": res["sampler_note"]} if res.get("sampler_note") else {}),
         "diagnostics": [str(d) for d in (result.get("diagnostics") or [])][:20],
         "memory_residency": {k: _num(v) for k, v in (res.get("residency_by_level") or {}).items()},
     }

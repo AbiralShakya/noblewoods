@@ -26,8 +26,8 @@ def corner_factor():
 
 
 # Reads of one tensor come back from HBM out of order. Until they are in order they wait: as many bytes as the controller of each channel keeps in flight,
-# 128 requests (what the stored Ramulator runs queue) of 32 bytes. Every channel refreshes at the same moment here, so a refresh stops the stream and needs
-# no buffer; channels that refresh on their own would need about 2 MB more. The buffer takes HBM's full rate in and gives it out, more ports than SRAM macros of
+# 128 requests (what the stored Ramulator runs queue) of 32 bytes. Every channel refreshes at the same moment here. The arrays then run on what the
+# buffer holds, and wait when it is empty (accuracy.hbm_refresh_gap; docs/results/array_rtl.md). The buffer takes HBM's full rate in and gives it out, more ports than SRAM macros of
 # this capacity have, so it is priced in flip-flops at the routed arrays' density. Latches would take about half.
 CHANNELS_PER_STACK, REQUESTS, REQUEST_BYTES = 32, 128, 32
 
@@ -37,6 +37,8 @@ def stream_buffer(stacks):
     from vlsr.backends import openroad
     block = next(b for b in openroad.block_library()["blocks"] if b["format"] == "int8")
     real, size = block["measured"]["real"], stacks * CHANNELS_PER_STACK * REQUESTS * REQUEST_BYTES
+    if accuracy.choice("hbm_refresh_gap") == "counted_512k":
+        size *= 2
     cells = 8 * size * block["assembly"]["edge_register_area_um2"] / 1e6
     return {"bytes": size, "cell_mm2": cells, "area_mm2": cells * block["core_area_um2"] / block["cell_area_um2"],
             "leakage_w": real["leakage_w"] * cells / (block["cell_area_um2"] / 1e6), "pj_per_byte": 2 * real["weight_shift_pj_per_write"]}

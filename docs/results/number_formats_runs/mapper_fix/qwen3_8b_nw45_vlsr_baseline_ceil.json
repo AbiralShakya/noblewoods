@@ -1,0 +1,57 @@
+[
+ {
+  "choice": "baseline",
+  "label": "INT8 weights and activations, as designed",
+  "batch": 16,
+  "context": 4096,
+  "tokens_per_s": 722.6283946436226,
+  "j_per_token": 0.15430751281474794,
+  "step_ms": 22.14139399807378,
+  "boundaries": {
+   "matrix arrays": {
+    "busy_ms": 17.672883371999998,
+    "binding_ms": 6.120203897303061,
+    "mj_per_token": 53.84820068806298
+   },
+   "vector lanes": {
+    "busy_ms": 3.2587847580000084,
+    "binding_ms": 0.43856496557686947,
+    "mj_per_token": 2.62572272534901
+   },
+   "local SRAM": {
+    "busy_ms": 14.925168000000006,
+    "binding_ms": 15.582497251277928,
+    "mj_per_token": 1.7555058786405857
+   },
+   "shared SRAM": {
+    "busy_ms": 4.81522171875001,
+    "binding_ms": 0.0,
+    "mj_per_token": 2.0445303098501455
+   },
+   "controller to bank wires": {
+    "busy_ms": 8.24515399675207,
+    "binding_ms": 0.0,
+    "mj_per_token": 7.22028756831974
+   },
+   "HBM": {
+    "busy_ms": 7.313651111111141,
+    "binding_ms": 0.00012788391584357713,
+    "mj_per_token": 41.62985725234003
+   },
+   "static": {
+    "busy_ms": 0.022273523999999986,
+    "binding_ms": 0.0,
+    "mj_per_token": 45.18340839218545
+   }
+  },
+  "hbm_gb_per_step": 26.922084352,
+  "mesh": null,
+  "precision": {
+   "weights": "int8",
+   "activations": "int8",
+   "kv_cache": "bf16",
+   "compute": "int8"
+  },
+  "quality": "measured: perplexity 14.30 against 14.23, decode KL 0.028, top-1 88 %; our B300 run, Qwen4-35B-A3B, WikiText-2 (docs/NUMERICS.md)"
+ }
+]

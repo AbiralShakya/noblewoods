@@ -38,7 +38,7 @@ def run(shape, op, refresh="together", ring=64, broken=False):
     m, k, blocks = OPS[op]
     blocks = blocks * 8 // arrays
     spacing = max(m * (2 // ports), r // lr)
-    interleave = 2 if broken else max(-(-(r + 2) // spacing), 16)      # blocks that take turns: enough that a sum is written before it is read back
+    interleave = 2 if broken else -(-(r + 2) // spacing)      # blocks that take turns: enough that a sum is written before it is read back
     out = subprocess.run([str(CACHE / f"{shape}_{ring}" / "sim"), *map(str, (m, k, blocks, 1, spacing, 2 // ports, interleave, BUS * CLOCK_S / arrays, 17, REFRESH[refresh], ports, 1, *(["drop"] if broken else [])))],
                          check=True, capture_output=True, text=True).stdout
     return {"shape": shape, "op": op, "refresh": refresh, "ring": ring, "ring_bytes": ring * lr * c, **json.loads(out)}

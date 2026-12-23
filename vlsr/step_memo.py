@@ -52,6 +52,7 @@ def _key(kind: str, model: str, chip: Any, point: Mapping[str, Any]) -> Optional
     """Everything the step depends on, or None when that cannot be told."""
     from vlsr import api, backends, design, node_scaling, package_technology, spec, techpack
     from vlsr.engine_behaviour import tag
+    from vlsr.lookup_tables import kept_on_chip
     from vlsr.presets import HW_DIR
     from vlsr.rack import cache_disabled
 
@@ -65,7 +66,7 @@ def _key(kind: str, model: str, chip: Any, point: Mapping[str, Any]) -> Optional
         return (kind, chip_key, str(path.resolve()), hashlib.sha256(path.read_bytes()).hexdigest(),
                 _stamps(path.resolve().parent.glob("*.json")),      # a quantization file beside the config
                 json.dumps(point, sort_keys=True), _stamps(HW_DIR.rglob("*.yaml")),
-                tag(), design.default_contraction_mapper(), backends.DEFAULT_THERMAL_MODEL,
+                tag(), kept_on_chip(), design.default_contraction_mapper(), backends.DEFAULT_THERMAL_MODEL,
                 repr(techpack.active()), package_technology.current(), repr(node_scaling.active()),
                 tuple(sorted((k, v) for k, v in os.environ.items() if k.startswith("VLSR_"))),
                 # vlsr.roofline and vlsr.chipspec.runner swap the loader while they evaluate a changed chip.

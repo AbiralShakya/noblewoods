@@ -1,0 +1,69 @@
+[
+ {
+  "choice": "fp8",
+  "label": "FP8 E4M3 weights and activations, FP8 cells",
+  "batch": 16,
+  "context": 4096,
+  "tokens_per_s": 752.6475008658238,
+  "j_per_token": 0.08441423115890109,
+  "step_ms": 21.258291539657098,
+  "boundaries": {
+   "matrix arrays": {
+    "busy_ms": 15.504051699448688,
+    "binding_ms": 5.368880987783841,
+    "mj_per_token": 9.959856862815695
+   },
+   "vector lanes": {
+    "busy_ms": 2.852124744331462,
+    "binding_ms": 0.38550096114609583,
+    "mj_per_token": 0.5312021670652252
+   },
+   "local SRAM": {
+    "busy_ms": 14.925168000000006,
+    "binding_ms": 15.503790054955502,
+    "mj_per_token": 0.16117065084438073
+   },
+   "shared SRAM": {
+    "busy_ms": 4.81522171875001,
+    "binding_ms": 0.0,
+    "mj_per_token": 0.1549106119052416
+   },
+   "controller to bank wires": {
+    "busy_ms": 7.23330150178505,
+    "binding_ms": 0.0,
+    "mj_per_token": 2.5544719552758544
+   },
+   "HBM": {
+    "busy_ms": 7.313651111111141,
+    "binding_ms": 0.00011953577167362662,
+    "mj_per_token": 41.41479261964284
+   },
+   "static": {
+    "busy_ms": 0.019540097694077142,
+    "binding_ms": 0.0,
+    "mj_per_token": 29.63782629135186
+   }
+  },
+  "hbm_gb_per_step": 26.922084352,
+  "mesh": {
+   "cells": "fp8_e4m3",
+   "mesh_area_mm2_per_array": 11.914649918429554,
+   "mesh_pj_per_mac": 1.3203223818851006,
+   "idle_pj_per_cycle": 4317.512876799899,
+   "accumulator": "fp32",
+   "feet_per_array": 64.0,
+   "baseline": {
+    "area_mm2": 1.127205610298942,
+    "energy_pj_per_mac": 0.1723178671704861,
+    "idle_pj_per_cycle": 714.2342863105536
+   }
+  },
+  "precision": {
+   "weights": "fp8_e4m3",
+   "activations": "fp8_e4m3",
+   "kv_cache": "bf16",
+   "compute": "fp8_e4m3"
+  },
+  "quality": "unverified on this model"
+ }
+]

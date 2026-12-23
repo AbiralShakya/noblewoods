@@ -41,3 +41,32 @@ Numbers: `blind_predictions.json`, from the engine on `origin/main` at 728e79d (
   before any run was scored: graphics Blackwell SMs do FP4 at 2,048 multiply-adds a clock, not 4,096 (NVIDIA's 4 PFLOPS counts sparsity).
 - Best result of each accelerator is the measured value, since submissions differ in tuning. H100 and L40S were submitted with vLLM only, the rest with TensorRT-LLM.
 - I expect the order right in at least 25 of 28 pairs, ratios between machines off by about x1.3, and every speed too high by 1.2 to 1.6, since the engine has no scheduler, no idle batch slots and no request arrival.
+
+## F. The area of the shared SRAM spent elsewhere
+
+Written after seeing that 14 of the 16 MiB buy under 0.6% in speed. The 172 mm2 would hold twice the vector banks (about 28 mm2). Vector lanes limit 24% of the 16-user step, so I expect 9 to 13% more tokens a second with half the SRAM area
+still empty, and energy lower by 5%.
+
+## G. The proposed chip as a whole
+
+2 MiB of shared SRAM, 128 vector banks, 512 KiB of stream buffer, 64x64 or 128x64. By the parts: 119, 337 and 420 tok/s at 1, 16 and 64 users on 64x64; 125, 399 and 500 on 128x64. In prefill I expect no gain from the lanes and a loss under 5%
+from the smaller SRAM.
+
+## H. Attention's value product and the read-back rule, in RTL
+
+Qwen3-8B, 4,096 keys, one key-value head: 4 queries, `V` is 4,096 x 128 in BF16 on a mesh of 32 columns. So 4 output blocks of 64 folds (64 rows) or 32 (128 rows), 8 clocks a tile. The score product `Q K^T` of another head is
+independent and can fill the waiting: 2 x 128 tiles on 64 rows, 128 on 128. One wave is one of each: 4,096 clocks or 2,048 with no waiting.
+
+**The distance is not R + 2 here.** That is INT8, one clock a row. A BF16 cell takes 3 (the engine's own drain is 3 x 64 + 32 = 224), so a sum is back after 3 R + 2 clocks: 194 on 64 rows and 386 on 128.
+
+| By hand, clocks a wave | 64 rows | 128 rows |
+|---|---:|---:|
+| No waiting | 4,096 | 2,048 |
+| One clock a row, 1 sum a block (the count I was given: 4,158 and 4,030) | 63 x 66 = 4,158 | 31 x 130 = 4,030 |
+| **BF16, 1 sum a block** | 63 x 194 = **12,222** | 31 x 386 = **11,966** |
+| BF16, 2 sums | 6,000 to 6,300 | 5,800 to 6,200 |
+| BF16, 5 sums | 4,096 | 2,300 to 2,500 |
+| Sums needed for none to wait, with scores filling in: distance / 64 clocks a round | 4 | 7 |
+
+- Wrong sums: none in any scheduled run. All blocks with folds behind the first wrong if the distance is ignored.
+- Final addition: no extra access to the sums' SRAM, since every first fold has a read slot it does not need. It needs one 32-bit adder a column and one running sum a query and block. In time, under 1% of a wave.

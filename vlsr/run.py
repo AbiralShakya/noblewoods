@@ -837,11 +837,15 @@ def run_point(hw: HardwareSpec, wl: Workload, options: Optional[Mapping[str, Any
     mapping_input_policy = input_policy(mapper_opts)
     schedule_search, _ = options_of(mapper_opts)
 
+    from vlsr.lookup_tables import charge, off_chip, served, without_reads
+
     def evaluate_selected(evaluator):
-        report = price_program(evaluator, hw, wl, opts, schedule_search)
-        if mapping_input_policy:
-            check_mapping_inputs(hw, wl, report, mapping_input_policy)
-        return report
+        def price(workload):
+            report = price_program(evaluator, hw, workload, opts, schedule_search)
+            if mapping_input_policy:
+                check_mapping_inputs(hw, workload, report, mapping_input_policy)
+            return report
+        return served(price, hw, wl, opts)
 
     settings = None
     if "marginal" in opts:
@@ -858,7 +862,7 @@ def run_point(hw: HardwareSpec, wl: Workload, options: Optional[Mapping[str, Any
             captures[id(report)] = plan
             return report
 
-        rep = evaluate_selected(capture)
+        rep, reads = evaluate_selected(capture)
         plan = captures[id(rep)]
         if settings is not None:
             from vlsr.marginal_steps import sweep_purchases
@@ -870,7 +874,10 @@ def run_point(hw: HardwareSpec, wl: Workload, options: Optional[Mapping[str, Any
 
             add_cache_sensitivity(plan, rep)
     else:
-        rep = evaluate_selected(evaluate)
+        rep, reads = evaluate_selected(evaluate)
+    if reads:
+        rep = charge(rep, reads, hw)
+        wl = without_reads(off_chip(wl, "host")[0])            # the step the chip ran, for the sensitivities below
     s = None
     if sens:
         opts.pop("_mapping_observer", None)
@@ -966,6 +973,11 @@ def run(hw_ref: Union[str, Path], model: str, scenarios: Sequence[Scenario],
                     expert, _ = run_point(hw, wl, {**point_options, "marginal": marginal})
                     rep.marginal_value = expert.marginal_value
         except (EvaluationError, ValueError) as e:      # e.g. the model does not fit: record, keep going
+            from vlsr.mappers.base import CapacityError
+            if isinstance(e, CapacityError) and sc is not None and not overrides:
+                from vlsr.memory_advice import explain
+                explain(e, src.ref, str(hw_ref), phase=sc.phase, batch=sc.batch, context=sc.seq_len,
+                        precision={role: getattr(sc.precision, role) for role in ("weights", "activations", "kv_cache", "compute")})
             reports.append(None)
             results.append({"scenario": scenario_dict(sc) if sc else None, "error": f"{type(e).__name__}: {e}"})
             continue

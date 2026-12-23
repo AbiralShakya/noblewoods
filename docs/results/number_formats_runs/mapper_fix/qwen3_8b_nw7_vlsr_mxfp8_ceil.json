@@ -1,0 +1,69 @@
+[
+ {
+  "choice": "mxfp8",
+  "label": "MXFP8 weights and activations, FP8 cells",
+  "batch": 16,
+  "context": 4096,
+  "tokens_per_s": 750.7977387077212,
+  "j_per_token": 0.08620629233411554,
+  "step_ms": 21.310666208903775,
+  "boundaries": {
+   "matrix arrays": {
+    "busy_ms": 15.504051699448688,
+    "binding_ms": 5.368880987783841,
+    "mj_per_token": 10.123946964631045
+   },
+   "vector lanes": {
+    "busy_ms": 2.8959234135781218,
+    "binding_ms": 0.42929412458895105,
+    "mj_per_token": 0.5362758580538385
+   },
+   "local SRAM": {
+    "busy_ms": 14.928623999999992,
+    "binding_ms": 15.512366054955505,
+    "mj_per_token": 0.16120830577755
+   },
+   "shared SRAM": {
+    "busy_ms": 4.934461718750003,
+    "binding_ms": 0.0,
+    "mj_per_token": 0.1586255738453302
+   },
+   "controller to bank wires": {
+    "busy_ms": 7.487486546258074,
+    "binding_ms": 0.0,
+    "mj_per_token": 2.6443525781429162
+   },
+   "HBM": {
+    "busy_ms": 7.570273333333364,
+    "binding_ms": 0.00012504157547584615,
+    "mj_per_token": 42.87026592212247
+   },
+   "static": {
+    "busy_ms": 0.019540097694077142,
+    "binding_ms": 0.0,
+    "mj_per_token": 29.711617131542393
+   }
+  },
+  "hbm_gb_per_step": 27.868104704,
+  "mesh": {
+   "cells": "mxfp8",
+   "mesh_area_mm2_per_array": 12.143316158429553,
+   "mesh_pj_per_mac": 1.3880220253601008,
+   "idle_pj_per_cycle": 4477.158770394778,
+   "accumulator": "fp32",
+   "feet_per_array": 128.0,
+   "baseline": {
+    "area_mm2": 1.127205610298942,
+    "energy_pj_per_mac": 0.1723178671704861,
+    "idle_pj_per_cycle": 714.2342863105536
+   }
+  },
+  "precision": {
+   "weights": "mxfp8",
+   "activations": "mxfp8",
+   "kv_cache": "bf16",
+   "compute": "mxfp8"
+  },
+  "quality": "measured: perplexity 14.31 against 14.23, decode KL 0.037, top-1 88 %; our B300 run, Qwen4-35B-A3B, WikiText-2 (docs/NUMERICS.md)"
+ }
+]

@@ -1,0 +1,57 @@
+[
+ {
+  "choice": "bf16",
+  "label": "BF16 weights and activations",
+  "batch": 16,
+  "context": 4096,
+  "tokens_per_s": 511.4625665473789,
+  "j_per_token": 0.12204572606518997,
+  "step_ms": 31.282836802716144,
+  "boundaries": {
+   "matrix arrays": {
+    "busy_ms": 27.258309649750142,
+    "binding_ms": 22.88203034919676,
+    "mj_per_token": 21.103859042441623
+   },
+   "vector lanes": {
+    "busy_ms": 2.7212077415222837,
+    "binding_ms": 0.26724909377374917,
+    "mj_per_token": 0.6004060721701875
+   },
+   "local SRAM": {
+    "busy_ms": 22.65636800000002,
+    "binding_ms": 8.129353777543612,
+    "mj_per_token": 0.24540613097107494
+   },
+   "shared SRAM": {
+    "busy_ms": 3.765045718750011,
+    "binding_ms": 0.0,
+    "mj_per_token": 0.11723106946799897
+   },
+   "controller to bank wires": {
+    "busy_ms": 9.266781857569184,
+    "binding_ms": 0.0,
+    "mj_per_token": 3.2842793267801262
+   },
+   "HBM": {
+    "busy_ms": 9.366631111111147,
+    "binding_ms": 0.004203582202091384,
+    "mj_per_token": 53.06947086391811
+   },
+   "static": {
+    "busy_ms": 0.019540097694077142,
+    "binding_ms": 0.0,
+    "mj_per_token": 43.62507355944085
+   }
+  },
+  "hbm_gb_per_step": 34.490247168,
+  "mesh": null,
+  "precision": {
+   "weights": "bf16",
+   "activations": "bf16",
+   "kv_cache": "bf16",
+   "compute": "bf16"
+  },
+  "quality": "reference"
+ }
+]
