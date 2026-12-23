@@ -190,6 +190,7 @@ exclude:
   - tools
   - LICENSE
   - README.md
+  - WRITING.md
 keep_files:
   - CNAME
   - .nojekyll
