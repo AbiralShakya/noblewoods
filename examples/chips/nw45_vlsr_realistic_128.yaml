@@ -9,6 +9,7 @@ die: {area_mm2: derived, clock_ghz: derived}
 compute:
   arrays:
     count: 4
+    sums_per_block: best
     shape: [128, 64]
     format: derived
     weight_load: {rows_per_cycle: 16, mode: broadcast}
@@ -25,6 +26,5 @@ package: {kind: interposer_25d, dies: 1, die_to_die: none}
 system: {chips: 1}
 choices: {weight_prefetch: auto, sampling: greedy, attention_folds: overlapped}
 power: {clock_gating: arrays+vector, power_gating: race_to_idle}
-accuracy: {corner: slow, sram_clock: array, weight_load: skewed, expert_weights: streamed, array_drain: by_format, array_glitches: spice,
-           hbm_controller_energy: by_activation, bus_repeaters: coupled, bus_cross_section: m8_m10, package_wires: solved, fused_stages: in_series}
+accuracy: corrected
 thermal: {mode: fixed, junction_c: 25}
