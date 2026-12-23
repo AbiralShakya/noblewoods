@@ -57,7 +57,7 @@ An AI accelerator pairs a large **logic die** (arithmetic arrays and fast on-chi
 
 ### Memory technologies
 
-No single memory technology is simultaneously dense, fast, and low-energy: tighter bitcells pack more capacity into a given area at the cost of higher access latency and energy per bit. AI systems draw from a few physical memory media along that tradeoff:
+Every memory technology trades density against speed and energy: smaller bitcells pack more data into less area, but take more time and energy to read. In practice, AI hardware uses:
 
 - **Registers and flip-flops**: clocked storage wired directly into arithmetic cells and compute pipelines; fastest and cheapest per bit to read, but the lowest density (tens of KB to a few MB per chip).
 - **SRAM**: typically 6-transistor (6T) bitcells fabricated on the logic die and organized as hardware-managed caches, software-managed scratchpads, or both; high bandwidth and sub-picojoule-per-bit access, at tens of megabytes per die.
