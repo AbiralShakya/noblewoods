@@ -452,7 +452,7 @@ class NestMapper:
         if unit.kind == "systolic" and loads:
             extra = weight_load_pj(unit, op.compute_fmt, loads, notes, missing)
         self.decisions[op.name] = {"decision": "nest", "units": [unit.name], "nest": found.nest(), "utilization": found.utilization, "lost": found.lost,
-                                   "cycles": found.cycles, "crossing": found.crossing, "held_bytes": {k: v for k, v in found.held.items() if v}, "copies_used": found.used}
+                                   "cycles": found.cycles, "steady_cycles": found.steady_cycles, "crossing": found.crossing, "held_bytes": {k: v for k, v in found.held.items() if v}, "copies_used": found.used}
         return MappingResult(cycles=found.cycles, compute_cycles=found.compute_cycles, stall_cycles=found.cycles - found.compute_cycles, utilization=found.utilization, accesses=accesses,
                              notes=notes, includes_memory_time=True, includes_staging=True, validation=UNVALIDATED, model="loop nest given by the user", extra_energy_pj=extra,
                              missing_energy=tuple(missing), mapper_name=self.name)

@@ -79,12 +79,12 @@ def index(text: str) -> Tuple[Tuple[Tuple[str, int], ...], ...]:
 @dataclass(frozen=True)
 class Level:
     """One memory, instance by instance. ``bytes_per_cycle`` is one instance's port, reads and writes together. ``overlap``: how the tiles it receives
-    overlap the work on the tile before ("stream": words cut through, "tile": double buffer, "none")."""
+    overlap the work on the tile before ("stream": words cut through, "tile": double buffer, "none": one after the other), one word or one per tensor."""
     name: str
     capacity_bytes: float
     bytes_per_cycle: float
     instances: int = 1
-    overlap: str = "tile"
+    overlap: Any = "tile"
     read_bytes_per_cycle: Optional[float] = None
     write_bytes_per_cycle: Optional[float] = None
     keeps: Optional[Tuple[str, ...]] = None # the tensors its hardware can hold, if not all
@@ -132,11 +132,12 @@ class Step:
     spread: Tuple[Tuple[str, int, str], ...] = ()
     keep: Optional[Tuple[str, ...]] = None
     via: Optional[str] = None
-    overlap: Optional[str] = None
+    overlap: Any = None
     remote: bool = False                    # the same memory in the other copies, reached over ``via``
     sums: int = 1                           # separate partial sums for one output block, added at the end
 
 
+OVERLAPS = ("stream", "tile", "none")
 FIELDS = {"level", "for", "spread", "keep", "via", "overlap", "remote", "sums"}
 _OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv, ast.FloorDiv: operator.floordiv, ast.Mod: operator.mod}
 _CALLS = {"min": min, "max": max, "ceil": math.ceil, "floor": math.floor, "round": round, "sqrt": math.sqrt}
@@ -224,8 +225,8 @@ def resolve(nest: Sequence[Mapping[str, Any]], dims: Mapping[str, int], *, fit: 
         if keep is not None and (isinstance(keep, str) or not all(isinstance(t, str) for t in keep)):
             raise NestError(f"nest[{i}].keep: give a list of tensors")
         overlap = entry.get("overlap")
-        if overlap not in (None, "stream", "tile", "none"):
-            raise NestError(f"nest[{i}].overlap: stream, tile or none, not {overlap!r}")
+        if any(o not in OVERLAPS for o in (overlap.values() if isinstance(overlap, Mapping) else () if overlap is None else (overlap,))):
+            raise NestError(f"nest[{i}].overlap: stream, tile or none, or one of them for each tensor, not {overlap!r}")
         if type(entry.get("remote", False)) is not bool or (entry.get("remote") and (keep is None or not entry.get("via"))):
             raise NestError(f"nest[{i}].remote: true or false; a remote level names the tensors it keeps and the network it is reached over")
         sums = entry.get("sums", 1)
@@ -277,7 +278,7 @@ class Analysis:
                 row["spread"] = [[d, n, a] for d, n, a in s.spread]
             for key in ("via", "overlap", "remote"):
                 if getattr(s, key):
-                    row[key] = getattr(s, key)
+                    row[key] = dict(getattr(s, key)) if isinstance(getattr(s, key), Mapping) else getattr(s, key)
             if s.keep is not None:
                 row["keep"] = list(s.keep)
             if s.sums != 1:
@@ -332,6 +333,15 @@ def _moved(tensor: Tensor, box: _Box, loops: Sequence[Tuple[str, int, int, float
     return total
 
 
+def _overlap(step: Step, level: Level, role: str) -> str:
+    said = level.overlap if step.overlap is None else step.overlap
+    if isinstance(said, Mapping):
+        said = said.get(role, "tile")
+    if said not in OVERLAPS:
+        raise NestError(f"level {step.level!r}: overlap is stream, tile or none, not {said!r}")
+    return said
+
+
 def _clocks(size: int, loops: Sequence[Tuple[int, bool]]) -> int:
     """Turns one dimension takes, with its last tile as short as it really is. ``loops``: (size, in space), outermost first."""
     if not loops:
@@ -345,17 +355,17 @@ def _clocks(size: int, loops: Sequence[Tuple[int, bool]]) -> int:
     return full * _clocks(inner, loops[1:]) + (_clocks(left, loops[1:]) if left and full < n else 0)
 
 
-def _line(net: Network, role: str, child: float, along: Mapping[str, int], varies: Mapping[str, bool], output: bool) -> Tuple[float, float, float]:
-    """(clocks a lane is busy, clocks until the last stop has the first word, bytes times hops) to deliver ``child`` bytes to every stop, or collect them."""
+def _line(net: Network, role: str, child: float, along: Mapping[str, int], varies: Mapping[str, bool], output: bool, together: float) -> Tuple[float, float, float]:
+    """(clocks a lane is busy, clocks until the last stop has the first word, bytes times hops) to deliver ``child`` bytes to every stop, or collect them. ``together``: the
+    different bytes all stops get, less than their sum when stops share some."""
     stops = math.prod(along.values())
     if stops <= 1:
         width = net.lane(role)
         return child / width, net.latency + (2 * net.ramp if net.kind == "line" else 0.0), 0.0
-    distinct = child * math.prod(n for a, n in along.items() if varies[a])
     width = net.lane(role)
     if net.kind == "bus":
         shared = net.multicast if not output else net.reduce != "none"
-        sent = distinct if shared else child * stops
+        sent = together if shared else child * stops
         return sent / width, net.latency, sent
     if net.kind != "line":
         raise NestError(f"network {net.name!r}: kind is bus or line, not {net.kind!r}")
@@ -481,8 +491,8 @@ def analyse(steps: Sequence[Step], problem: Problem, machine: Machine, *, homes:
     crossing: List[Dict[str, Any]] = []
     held: Dict[str, Dict[str, float]] = {name: {} for name in names}
     # Per step: busy clocks of each resource for tiles coming in and going out, over the whole operation, and one-time latency.
-    inward: List[Dict[str, float]] = [{} for _ in steps]
-    outward: List[Dict[str, float]] = [{} for _ in steps]
+    inward: List[Dict[Tuple[str, str], float]] = [{} for _ in steps]           # (resource, how it overlaps) -> clocks
+    outward: List[Dict[Tuple[str, str], float]] = [{} for _ in steps]
     first_in: List[Dict[str, float]] = [{} for _ in steps]     # the first tile in and the last one out, clocks of each resource
     last_out: List[Dict[str, float]] = [{} for _ in steps]
     far = [0.0] * len(steps)
@@ -583,21 +593,25 @@ def analyse(steps: Sequence[Step], problem: Problem, machine: Machine, *, homes:
                 deeper = {d: n for _, x in fan if _ > i for d, n, _a in x.spread}
                 inner = math.prod(n for d, n in deeper.items() if d in t.dims) if combined else branch
                 into, out = down_bytes * inner, up_bytes * inner
+                one_stop = _moved(t, box(t, below, i + 1), loops) if c != "unit" else box(t, below, i + 1).volume(t)
+                every_stop = _moved(t, box(t, below, i), loops) if c != "unit" else box(t, below, i).volume(t)
+                shared = every_stop / one_stop / whole if one_stop else 0.0
                 lane = hop_in = hop_out = lane_out = 0.0
                 if into:
-                    lane, reach, hop_in = _line(net, role, into, along, varies, False)
+                    lane, reach, hop_in = _line(net, role, into, along, varies, False, into * shared)
                     reach_in += reach
                 if out:
-                    lane_out, reach, hop_out = _line(net, role, out, along, varies, True)
+                    lane_out, reach, hop_out = _line(net, role, out, along, varies, True, out * shared)
                     reach_out += reach
                 old = sides.get(f"net:{net.name}", (0.0, 0.0))
                 sides[f"net:{net.name}"] = (old[0] + lane, old[1] + lane_out)
                 hops.setdefault(net.name, {})
                 hops[net.name][role] = hops[net.name].get(role, 0.0) + (hop_in + hop_out) * instances[i] * whole
+            mode = "stream" if c == "unit" else _overlap(steps[c], physical(names[c]), role)
             for key, (a, b) in sides.items():
                 if key.startswith("port:"):
                     port[key] = port.get(key, 0.0) + a + b
-                where = f"{key}/{role}" if key.startswith("net:") and isinstance(machine.networks[key[4:]].width, Mapping) else key
+                where = (f"{key}/{role}" if key.startswith("net:") and isinstance(machine.networks[key[4:]].width, Mapping) else key), mode
                 inward[at][where] = inward[at].get(where, 0.0) + a
                 outward[at][where] = outward[at].get(where, 0.0) + b
                 if t.output:
@@ -620,13 +634,12 @@ def analyse(steps: Sequence[Step], problem: Problem, machine: Machine, *, homes:
         mine = {} if s.remote else {r: b for r, b in held[names[i]].items() if (homes or {}).get(r) != s.level}
         if level.keeps is not None and (wrong := set(mine) - set(level.keeps)):
             raise NestError(f"nest[{i}]: {s.level!r} cannot hold {', '.join(sorted(wrong))}; it is built for {', '.join(level.keeps)}")
-        need = sum(mine.values())
-        spare = sum((s.sums - 1) * b for r, b in mine.items() if tensors[r].output)
-        copies = 2 if (s.overlap or level.overlap) == "tile" and need and i > 0 and math.prod(turns[:i]) > 1 else 1
-        need += spare / copies
-        if need * copies > level.capacity_bytes * (1 + 1e-9):
-            raise NestError(f"nest[{i}]: {s.level!r} must hold {need * copies:,.0f} B a copy ({', '.join(f'{r} {b:,.0f}' for r, b in mine.items())}"
-                            f"{', twice for the next tile' if copies == 2 else ''}{f', {s.sums} sums' if s.sums > 1 else ''}) and has {level.capacity_bytes:,.0f} B")
+        # A double buffer is for a tile that changes; one that stays for the whole operation is held once.
+        twice = {r for r in mine if _overlap(s, level, r) == "tile" and any(n > 1 and d in tensors[r].dims for q in steps[:i] for d, n in q.loops)}
+        need = sum(b * (1 + (r in twice)) + (s.sums - 1) * b * tensors[r].output for r, b in mine.items())
+        if need > level.capacity_bytes * (1 + 1e-9):
+            parts = [f"{r} {b:,.0f}{' twice, for the next tile' if r in twice else ''}{f' in {s.sums} sums' if tensors[r].output and s.sums > 1 else ''}" for r, b in mine.items()]
+            raise NestError(f"nest[{i}]: {s.level!r} must hold {need:,.0f} B a copy ({', '.join(parts)}) and has {level.capacity_bytes:,.0f} B")
 
     pace = interval * exact / total_turns
     steady, late = pace * max(1.0, recurrence), 0.0
@@ -634,27 +647,34 @@ def analyse(steps: Sequence[Step], problem: Problem, machine: Machine, *, homes:
     for i in range(len(steps) - 1, -1, -1):
         s, n = steps[i], turns[i]
         before = math.prod(turns[:i + 1])
-        child_overlap = (steps[i + 1].overlap or machine.levels[steps[i + 1].level].overlap) if i + 1 < len(steps) else "stream"
-        ins = {k: v / before for k, v in inward[i].items()}
-        outs = {k: v / before for k, v in outward[i].items()}
-        a, o = max(ins.values(), default=0.0), max(outs.values(), default=0.0)
-        both = max((ins.get(k, 0.0) + outs.get(k, 0.0) for k in {*ins, *outs} if not k.startswith("net:")), default=0.0)
-        if child_overlap == "stream":
-            steady, late = n * max(steady, a, o, both), late + far[i]
-        elif child_overlap == "tile":
-            pitch = max(steady, a, o, both)
-            first, last = max(first_in[i].values(), default=0.0), max(last_out[i].values(), default=0.0)
-            late += first + steady + last - max(steady, min(pitch, max(first, last))) + far[i]
-            steady = n * pitch
+        barrier = i + 1 < len(steps) and (steps[i + 1].overlap if steps[i + 1].overlap is not None else machine.levels[steps[i + 1].level].overlap) == "none"
+
+        def most(rows, modes, turns_=before):
+            """The busiest resource, over the transfers that overlap this way. A port is shared by both directions; a network has lanes each way."""
+            total: Dict[Any, float] = {}
+            for way, row in enumerate(rows):
+                for (key, mode), v in row.items():
+                    if mode in modes:
+                        key = (key, way) if key.startswith("net:") else key
+                        total[key] = total.get(key, 0.0) + v
+            return max(total.values(), default=0.0) / turns_
+
+        beside = ("stream", "tile")
+        series = most([inward[i]], ("none",)) + most([outward[i]], ("none",))
+        if barrier:                                            # nothing of the next tile starts before this one has left
+            steady, late = n * (series + steady + late + far[i]), 0.0
         else:
-            steady, late = n * (a + steady + late + o + far[i]), 0.0
+            pitch = max(steady, most([inward[i], outward[i]], beside))
+            first, last = most([first_in[i]], ("tile",), 1), most([last_out[i]], ("tile",), 1)
+            late += first + steady + last - max(steady, min(pitch, max(first, last))) + far[i]
+            steady = n * (pitch + series)
         ideal *= n
     limits = dict(port)
     for side in (inward, outward):
         for row in side:
             for key, v in row.items():
-                if key.startswith("net:"):
-                    limits[key] = limits.get(key, 0.0) + v
+                if key[0].startswith("net:"):
+                    limits[key[0]] = limits.get(key[0], 0.0) + v
     floor = max(limits.values(), default=0.0)
     steady = max(steady, floor)
     cycles = steady + late
