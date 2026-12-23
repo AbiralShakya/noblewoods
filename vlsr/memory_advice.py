@@ -155,6 +155,9 @@ def text(advice: Mapping[str, Any], model: str = "the model") -> str:
             lines.append(f"Not enough alone: {c['what']}, {gb(c['needed_bytes'])}. Ask: {_ask(c['ask'])}.")
         least = min([advice["needed_bytes"], *(c["needed_bytes"] for c in advice["options"])])
         lines.append(f"It takes at least {math.ceil(least / advice['capacity_bytes'])} of these chips to hold it (vlsr rack --strategy ep_tp or pp_ep_tp).")
+    if advice["options"]:
+        lines.append("Each Ask is a field of the workbench's architecture request and of vlsr.split_step.StepEdit in Python"
+                     + ("; vlsr rack takes recompute as --recompute layers, with --formats chip." if any("recompute" in c["ask"] for c in advice["options"]) else "."))
     return " ".join(lines)
 
 

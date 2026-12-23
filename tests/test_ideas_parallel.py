@@ -318,3 +318,26 @@ def test_an_expert_split_deals_the_experts_and_the_sequences():
     experts = lambda w: sum(op.flops for op in w.ops if op.kind == "matmul" and "moe" in op.name)
     assert (eighth.meta["chips"], eighth.batch, eighth.tokens_per_step) == (8, 2, 16)
     assert 8 * experts(eighth) == pytest.approx(experts(s), rel=1e-9)
+
+
+def test_a_training_step_in_the_default_formats_splits_too():
+    """Its score gradient is cast to bf16 before the backward product: one more operation, whose elements go with queries times keys."""
+    from vlsr import bundled, export
+    from vlsr.ideas import applied
+    from vlsr.ideas.library import parallel_context
+    seen = []
+    with applied(lambda s: seen.append(s) or s):
+        export.capture(bundled.model("smollm2_135m"), "examples/systems/nvidia_a100_sxm4_80gb_hgx4.yaml", phase="train", batch=1, context=1024)
+    whole = seen[-1]
+    casts = lambda w: [op for op in w.ops if ".qk.bwd" in op.name and op.name.endswith(".cast")]
+    assert len(casts(whole)) == 30
+    for name in ("ring", "all_gather"):                          # 9 query heads do not divide over 4 ranks, so no all-to-all here
+        how = getattr(parallel_context, name)
+        parts = [split(whole, context=4, how=how, rank=r) for r in range(4)]
+        assert sum(op.flops for part in parts for op in attention(part) if op.kind == "matmul") == pytest.approx(sum(op.flops for op in attention(whole) if op.kind == "matmul"), rel=1e-12), name
+        for part in parts:                                      # each cast writes exactly the scores its product reads
+            by = {op.name: op for op in part.ops}
+            for op in casts(part):
+                out = next(a for a in op.accesses if a.write_bytes)
+                reads = [a.read_bytes for o in by.values() if o.kind == "matmul" for a in o.accesses if a.tensor.name == out.tensor.name]
+                assert reads and all(r == out.write_bytes for r in reads), (name, op.name)

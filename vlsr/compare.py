@@ -90,7 +90,8 @@ def price(job) -> Dict[str, Any]:
         late[i] = max(0.0, o["time_s"] - rows[i].max(initial=0.0))
     from vlsr import api
     spec, _ = api._read(chip)
-    options = dict((spec or {}).get("accuracy") or {})
+    from vlsr import accuracy
+    options = accuracy.check((spec or {}).get("accuracy"), accuracy.node_of(spec or {}))
     hbm = ((spec or {}).get("memory") or {}).get("hbm") if isinstance((spec or {}).get("memory"), Mapping) else None
     if isinstance(hbm, Mapping) and str(hbm.get("timing", "")).startswith("ramulator"):
         options["hbm_timing"] = hbm["timing"]
