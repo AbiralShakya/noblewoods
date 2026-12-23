@@ -285,7 +285,7 @@ def simulate(deck: str, names: Mapping[str, Any], *, timeout: float = 60.0) -> D
             raise RuntimeError("ngspice is not installed (apt install ngspice)") from None
     out = {m[1].lower(): float(m[2]) for m in re.finditer(r"(?m)^\s*(\w+)\s*=\s*([-+0-9.eE]+)", run.stdout) if m[1].lower() in asked}
     if missing := [a for a in asked if a not in out]:
-        tail_ = " / ".join(l.strip() for l in (run.stdout + run.stderr).splitlines() if re.search("error|fail|unknown|not find", l, re.I))[:300]
+        tail_ = " / ".join(l.strip() for l in (run.stdout + run.stderr).splitlines() if re.search("error|fail|unknown|not find|exists|undefined|no such", l, re.I))[:300]
         raise RuntimeError(f"ngspice did not measure {missing[0]}: {tail_ or 'no message'}")
     return out
 

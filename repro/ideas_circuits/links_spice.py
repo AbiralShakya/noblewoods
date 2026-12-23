@@ -1,10 +1,12 @@
-"""vlsr.ideas.links against ngspice with real transistors on the same wire: repeated full swing, neighbours quiet and opposed; half supply; a low-swing pair.
+"""vlsr.ideas.links against ngspice with real transistors on the same wire: repeated full swing, neighbours quiet and opposed, typical and slow, and at 0.65 and 0.55 V. And the inverter's delay at each
+of those points, which is where the resistances of the slow corner and of half the supply come from.
 
     python repro/ideas_circuits/links_spice.py [OUT.json]      about 30 seconds
 """
 import json
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from pathlib import Path
 
 from vlsr.ideas.characterize import simulate
@@ -56,11 +58,29 @@ def repeated_deck(line, size, opposed, volts, segments=3):
     return "\n".join(out)
 
 
+INVERTER = HEAD + "Vin a 0 pulse(0 {volts} 1n 50p 50p 5n 10n)\n" + "\n".join(f"X{k} {x} {y} vdd 0 INV_X1\nXL{k} {y} z{k} vdd 0 INV_X1 m=3" for k, (x, y) in enumerate(zip("abcde", "bcdef"))) + """
+.tran 1p 12n
+.meas tran up trig v(c) val='{volts}/2' cross=1 targ v(d) val='{volts}/2' cross=1
+.meas tran dn trig v(c) val='{volts}/2' cross=2 targ v(d) val='{volts}/2' cross=2
+.end"""
+POINTS = {"typical": (1.1, 25, "nom"), "slow": (0.99, 125, "ss"), "0.65 V": (0.65, 25, "nom"), "0.55 V": (0.55, 25, "nom"), "0.55 V slow": (0.495, 125, "ss")}
+
+
+def fanout_4(point):
+    volts, celsius, process = point
+    got = simulate(INVERTER, dict(volts=volts, celsius=celsius, process=process))
+    return (got["up"] + got["dn"]) / 2 * 1e12
+
+
 def main():
     rows, jobs = [], []
-    for label, volts, celsius, process, slow in (("typical", 1.1, 25, "nom", 1.0), ("half supply", 0.65, 25, "nom", 1.0)):
-        d = devices(volts=volts, slow=slow)
-        for mm, size in ((1.0, 16), (2.0, 32), (2.0, 64)):
+    with ThreadPoolExecutor(4) as pool:
+        ps = dict(zip(POINTS, pool.map(fanout_4, POINTS.values())))
+    print("inverter, fanout 4: " + "; ".join(f"{k} {v:.1f} ps, x{v / ps['typical']:.2f}" for k, v in ps.items()) + f"; 0.55 V slow over 0.55 V typical x{ps['0.55 V slow'] / ps['0.55 V']:.2f}")
+    for label, (volts, celsius, process) in POINTS.items():
+        d = devices()
+        d = replace(d, volts=volts, ohm=d.ohm * ps[label] / ps["typical"])
+        for mm, size in ((1.0, 16), (2.0, 32)):
             line = wire_on_die("M8", mm)
             for opposed in (False, True):
                 jobs.append((label, volts, celsius, process, d, line, size, opposed))
@@ -71,7 +91,7 @@ def main():
         ours = _segment_delay(line, inverter(d, size), Receiver(d.in_ff * size), "worst" if opposed else "quiet")
         pj = repeated(line, d, size, line.mm, neighbours="quiet")["toggle_pj"] - 0.5 * size * d.in_ff / 3 * 1e-3 * volts ** 2          # without the taper, which the deck has not
         return {"case": f"{label}, {line.mm:g} mm, x{size}, neighbours {'opposed' if opposed else 'quiet'}", "ps_spice": (got["up"] + got["dn"]) / 2 * 1e12, "ps_ours": ours,
-                "pj_spice": None if opposed else -got["q"] * volts * 1e12 / 2, "pj_ours": None if opposed else pj}
+                "pj_spice": None if opposed else -got["q"] * volts * 1e12 / 2, "pj_ours": None if opposed else pj}         # at the hot slow corner the 7.8 ns window also holds leakage
     with ThreadPoolExecutor(4) as pool:
         rows = list(pool.map(one, jobs))
     for r in rows:
