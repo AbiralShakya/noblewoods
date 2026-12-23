@@ -37,6 +37,7 @@ toc:
     - name: "Partial sums"
     - name: "Loading weights"
     - name: "The best height"
+    - name: "When a sum can be used again"
     - name: "Overlapping blocks"
   - name: What we cannot answer yet
   - name: A few problems to work
