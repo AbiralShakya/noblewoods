@@ -46,7 +46,7 @@ def ratios(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     return [{"request": q, **{k: by["H100", q][k] / by["A100", q][k] for k in rows[0] if k not in ("server", "request", "network in it, ms")}} for q in REQUESTS]
 
 
-# Patel et al., Table IV: medians without batching. The table's dollars are per 1,000 requests at the hourly prices above.
+# Patel et al., Table IV: medians without batching. Dollars here are the time at the hourly prices above; the table prints a tenth of them.
 MEASURED = {("A100", "coding"): (185, 52, 856, 1.37), ("H100", "coding"): (95, 31, 493, 1.37), ("A100", "conversation"): (155, 40, 4957, 7.9), ("H100", "conversation"): (84, 28, 3387, 9.4)}
 RATED_W = {"A100": 400, "H100": 700}                       # an accelerator (Table I)
 

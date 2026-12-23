@@ -7,8 +7,9 @@ For someone with a chip, a loop nest or a microbenchmark and no language model. 
 ```python
 from vlsr.ideas import operation, price
 print(price("tenstorrent_wormhole_n150", [operation("gemm", m=2048, n=2048, k=2048, fmt="bf16")]))
-# operation                       time  of peak  waited for
-# gemm                        116.7 us     100%  compute:fpu
+# operation                       time  of peak  operands in       waited for
+# gemm                        116.7 us     100%  l1                compute:fpu
+# note: fpu states no launch time, so none is counted
 ```
 
 `m, n, k`: C[m,n] = A[m,k] B[k,n]. `found.operations` holds the rows: time, energy, bytes at every memory, what the multipliers waited for. A step of a whole model on the same chip is
@@ -24,7 +25,8 @@ print(price("tenstorrent_wormhole_n150", [operation("gemm", m=2048, n=2048, k=20
 | Time to launch an operation | 8 us on two Tenstorrent chips; presets say so when it is unknown | `launch_overhead_us` on the compute unit |
 | Operands entering the multipliers slower than the SRAM's banks can read | 1.7 times in BF16 on the n150 | a `registers` part between the SRAM and the unit, with that rate |
 | Clocks lost at every turn of a loop: a call, a handshake, an instruction's start | 5 clocks a tile on the n150 | `"start": 5` on that level of the nest |
-| Messages that wait for an answer before the next is sent | 8 to 15 times on 32 chiplets | `"overlap": "none"` on the level below: one tile in flight. Nothing between one and all can be said yet |
+| Chiplets or cores that agree before each block | 31 clocks a position between 32 chiplets, which made the answer 4 to 25 times too fast | `"start": 31` on the level that spreads over them |
+| Messages that wait for an answer before the next is sent | 5 to 240 times between the two extremes on 32 chiplets | `"overlap": "none"` on the level below: one tile in flight. Nothing between one and all can be said yet |
 | Bank conflicts, arbitration, two operations on one network | not measured | cannot be said |
 
 [The study these numbers are from](studies/architecture.md).
@@ -47,7 +49,7 @@ states `meta.node_nm`, and its energy comes on top of the preset's. Several pres
 
 ## 3. A machine from numbers in a paper
 
-`machine(...)` derives area, energy and latency from the process pack, which has 45, 7, 5 and 3 nm. For a chip in 16 or 12 nm, or one whose rates are published, write the rows yourself.
+`machine(...)` derives area, energy and latency from the process pack, which has 45, 16, 7, 5 and 3 nm (16 is checked against one chip in [the study](studies/architecture.md)). For a chip whose rates are published, write the rows yourself.
 [study_architecture_chiplets.py](../vlsr/ideas/library/study_architecture_chiplets.py) does this for a package of 36 chiplets in 40 lines: `package()` is the machine, `nest()` the schedule.
 What a row needs: `name`, `capacity`, `bandwidth` (all copies together, bytes a second), `energy_pj_per_bit` (`None` if unknown: then no energy is reported, only time), and under `meta.nests.levels` how many copies there are.
 

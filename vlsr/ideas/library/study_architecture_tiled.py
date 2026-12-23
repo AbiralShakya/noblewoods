@@ -1,7 +1,7 @@
 """How large must a matrix product be to fill a mesh of cores with their own SRAM, and what does it cost to start from DRAM?
 
     python -m vlsr.ideas.library.study_architecture_tiled            # VLSR's answer
-    python -m vlsr.ideas.library.study_architecture_tiled measured   # beside the vendor's 128 runs, 15 seconds
+    python -m vlsr.ideas.library.study_architecture_tiled measured   # beside 172 of the vendor's runs, 40 seconds
 
 Two chips people can buy, from the presets ``tenstorrent_wormhole_n150`` and ``tenstorrent_blackhole_p150``, on products of the sizes the vendor measured
 (github.com/tenstorrent/tt-metal, tech_reports/GEMM_FLOPS): both inputs and the output interleaved over the DRAM channels.

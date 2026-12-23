@@ -53,6 +53,10 @@ which sets each factor's band:
 | SRAM macro area | 2.1× high |
 | bus and hybrid-bond energy | within 7 % |
 
+**16 nm is for machines of parts only** (`vlsr.ideas.machine(node=16)`; a chip spec refuses it). It follows the same rules from a 90 nm gate pitch, 64 nm metal, a 576 nm cell, a 0.070 um2 bit cell
+and 0.80 V. Beside the blocks of a 16 nm chip ([study](studies/architecture.md)): SRAM energy 1 and 14 % low, SRAM area 13 % low to 33 % high, an array cell twice the energy and area of
+that chip's dot-product unit, a router 2.8 times too small. Leakage is held at the 7 nm value.
+
 These errors do not affect 7 nm results where the ASAP7 ratio is used directly. They are the best available indication of
 how far the 5 and 3 nm results may be off. Every input, with its source sentence and the values that are not published,
 is in [node_table.yaml](../data/process_nodes/node_table.yaml).
