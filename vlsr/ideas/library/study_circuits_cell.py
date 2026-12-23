@@ -2,6 +2,7 @@
 
     python -m vlsr.ideas.library.study_circuits_cell MODELS             # two minutes on four cores
     python -m vlsr.ideas.library.study_circuits_cell MODELS extraction  # seconds: what a measurement of threshold mismatch sees
+    python -m vlsr.ideas.library.study_circuits_cell MODELS leakage     # seconds: what the cell leaks and pulls with the kit's three kinds of transistor
 
 MODELS: tran_models of the wheel openram 1.2.48 (openram/technology/freepdk45/models/tran_models), with models_nom, models_ff and models_ss.
 
@@ -65,6 +66,35 @@ Cqb qb 0 0.1f
 """
 
 
+HOLD = """* 6T cell as built, held (word line low) or read, both bit lines at the supply
+.include {models}/models_nom/NMOS_{kind}.inc
+.include {models}/models_nom/PMOS_{kind}.inc
+.temp {celsius}
+Vdd vdd 0 1
+Vbl bl 0 1
+Vbr br 0 1
+Vwl wl 0 {word}
+Mpd1 q qb 0 0 NMOS_{kind} W=0.205u L=0.05u
+Mpu1 q qb vdd vdd PMOS_{kind} W=0.09u L=0.05u
+Mpg1 bl wl q 0 NMOS_{kind} W=0.135u L=0.05u
+Mpd2 qb q 0 0 NMOS_{kind} W=0.205u L=0.05u
+Mpu2 qb q vdd vdd PMOS_{kind} W=0.09u L=0.05u
+Mpg2 br wl qb 0 NMOS_{kind} W=0.135u L=0.05u
+.ic v(q)=0 v(qb)=1
+.tran 10p 20n
+.meas tran low find i(Vbl) at=19n
+.meas tran supply find i(Vdd) at=19n
+.meas tran other find i(Vbr) at=19n
+.end
+"""
+
+
+def held(models: Path, kind: str = "VTG", celsius: float = 25) -> Dict[str, float]:
+    """nW one cell leaks at 1.0 V and typical transistors, and the uA it pulls from a bit line. ``kind``: VTG as built, VTH the high threshold, VTL the low one."""
+    off, on = ({k: -v for k, v in simulate(HOLD, {"models": models, "kind": kind, "celsius": celsius, "word": w}).items()} for w in (0, 1))
+    return {"leaks_nw": 1e9 * (off["low"] + off["supply"] + off["other"]), "pulls_ua": 1e6 * on["low"]}
+
+
 def current(models: Path, vg: float, vd: float, *, model: float = 0.0, front: float = 0.0) -> float:
     return -simulate(SWEEP, {"models": models, "vg": vg, "vd": vd, "model": model, "front": front})["i"]
 
@@ -88,10 +118,10 @@ def extraction(models: Path, shift: float = 0.05) -> Dict[str, Dict[str, float]]
     return out
 
 
-def fails(models: Path, pull_down_um: float, sigma_mv_um: float, dopants: float, samples: int = 250) -> Dict[str, Any]:
-    """Bits of 18 MiB that lose their value while they are read: fast n, slow p, 85 C, 1.0 V, one word-line pulse of 6 ns."""
+def fails(models: Path, pull_down_um: float, sigma_mv_um: float, dopants: float, samples: int = 250, kind: str = "VTG") -> Dict[str, Any]:
+    """Bits of 18 MiB that lose their value while they are read: fast n, slow p, 85 C, 1.0 V, one word-line pulse of 6 ns. ``kind`` as in ``held``."""
     corner = Corner(1.0, 85, more={"n": "ff", "p": "ss"})
-    f = failure(CELL, lambda m: m["high"] - m["low"], corner, samples=samples, shift=dopants, sigma_mv_um=sigma_mv_um, models=models, pd=pull_down_um)
+    f = failure(CELL.replace("VTG", kind), lambda m: m["high"] - m["low"], corner, samples=samples, shift=dopants, sigma_mv_um=sigma_mv_um, models=models, pd=pull_down_um)
     return {"pull_down_nm": 1e3 * pull_down_um, "sigma": sigma_mv_um, "dopants": dopants, "sigmas": f.sigmas, "bits": f.expected(BITS), "error": f.error}
 
 
@@ -112,8 +142,14 @@ def main(folder: str, what: str = "all") -> None:
         print(f"50 mV {name}: " + "; ".join(f"{k} {v:.1%}" if "at 1 V" in k else f"{k} {v:.1f}" for k, v in seen.items()), flush=True)
     for name, (a, source) in PAIRS.items():
         print(f"{name:20s} pair {a:.2f} mV um, one transistor {a / ROOT2:.2f}   {source}")
+    if what in ("all", "leakage"):
+        for kind in ("VTG", "VTH", "VTL"):
+            print(kind, "; ".join(f"{t} C: {h['leaks_nw']:.4g} nW held, {h['pulls_ua']:.2f} uA read" for t in (25, 50, 85) for h in [held(models, kind, t)]), flush=True)
     if what == "all":
         table(models)
+        for sigma, share in ((3.5, 1.0), (PAIRS["SiON, W/L 1/0.037"][0] / ROOT2, DOPANTS)):
+            r = fails(models, 0.205, sigma, share, kind="VTH")
+            print(f"high threshold, as built, {sigma:.2f} mV um, {share:.0%} dopants: {r['sigmas']:.2f} sigma, {r['bits']:.2g} bits (+- {r['error']:.0%})", flush=True)
 
 
 if __name__ == "__main__":
