@@ -82,6 +82,7 @@ US = 1e-6
 PJ = 1e-12
 TOPOLOGIES = ("nv4_a100", "dgx_h100_nvswitch", "nvl72")
 STRATEGIES = ("tp", "ep", "pp", "dp")
+RANK_SPLITS = ("ep_tp", "pp_ep_tp")          # priced by vlsr.split_step, one simulated rank per kind of chip
 ALGORITHMS = ("ring", "tree", "switch", "auto")
 EXTRAPOLATED = "extrapolated (measured up to {} peers)"
 COLLECTIVES = ("all_reduce", "reduce_scatter", "all_gather", "all_to_all")
@@ -985,8 +986,15 @@ def main(argv=None) -> int:
     p.add_argument("--topology", default="dgx_h100_nvswitch", type=_topology,
                    help=f"network between the chips: {', '.join(TOPOLOGIES)}, or a torus such as torus2d:8x8, torus3d:4x4x4+ocs or "
                         "torus2d:16x16@v5e (vlsr/torus.py; default %(default)s)")
-    p.add_argument("--strategy", default="tp", choices=STRATEGIES,
-                   help="how the step is split: tensor, expert, pipeline or data parallel (default %(default)s)")
+    p.add_argument("--strategy", default="tp", choices=STRATEGIES + RANK_SPLITS,
+                   help="how the step is split: tensor, expert, pipeline or data parallel (default %(default)s); ep_tp: experts over all chips "
+                        "and the dense parts by tensor over groups; pp_ep_tp: pipeline stages of such chips")
+    p.add_argument("--group", type=int, default=8, help="ep_tp, pp_ep_tp: chips that share the dense parts by tensor (default %(default)s)")
+    p.add_argument("--stages", type=int, default=None, help="pp_ep_tp: pipeline stages (default: chips / group)")
+    p.add_argument("--formats", choices=("released", "native", "chip"), default=None,
+                   help="simulate each chip's own share of the model (vlsr.split_step) in the checkpoint's formats: released widens narrow "
+                        "weights as the reference code does, native multiplies MXFP4 weights as they are where the chip can; chip: the chip's "
+                        "own formats. --batch is then sequences per chip for every strategy")
     p.add_argument("--algorithm", default="ring", choices=ALGORITHMS,
                    help="collective algorithm; auto takes the fastest (default %(default)s)")
     p.add_argument("--port-fraction", type=float, default=1.0,
@@ -1012,6 +1020,9 @@ def main(argv=None) -> int:
     if any("=" not in item for item in a.accuracy):
         p.error("--accuracy: give OPTION=CHOICE")
     precision = {key.strip(): value.strip() for key, value in (item.split("=", 1) for item in pairs)}
+    if a.formats or a.strategy in RANK_SPLITS:
+        with accuracy.scope(dict(item.split("=", 1) for item in a.accuracy)):
+            return _rank_splits(a, precision or None)
     with accuracy.scope(dict(item.split("=", 1) for item in a.accuracy)):
         rows = sweep(a.model, a.chip, topology=a.topology, strategy=a.strategy, algorithm=a.algorithm, batch=a.batch,
                      context=a.context, phase=a.phase, gpus=[int(x) for x in a.gpus.split(",")],
@@ -1022,6 +1033,30 @@ def main(argv=None) -> int:
         print(_fmt(row))
     notes = next((r["assumptions"] for r in rows if "assumptions" in r), [])
     for note in notes:
+        print(f"  assumption: {note}")
+    if a.json_out:
+        from vlsr import strict_json
+
+        write_atomic(Path(a.json_out), strict_json.dumps(rows, indent=1))
+    return 0
+
+
+def _rank_splits(a, precision) -> int:
+    """The command line's rows with every chip's own share simulated (vlsr.split_step)."""
+    from vlsr import split_step
+    rows = []
+    for n in (int(x) for x in a.gpus.split(",")):
+        stages = a.stages or max(1, n // a.group) if a.strategy == "pp_ep_tp" else 1
+        try:
+            rows.append(split_step.split_rack(a.model, a.chip, chips=n, split=a.strategy, group=a.group, stages=stages, topology=a.topology,
+                                              algorithm=a.algorithm, batch=a.batch, context=a.context, phase=a.phase, precision=precision,
+                                              formats=None if a.formats in (None, "chip") else a.formats, port_fraction=a.port_fraction))
+        except ValueError as refused:
+            rows.append({"gpus": n, "topology": a.topology, "strategy": a.strategy, "skipped": str(refused)})
+    print(f"{model_name(a.model)} on {Path(a.chip).stem}: {a.phase}, {a.strategy}, {a.algorithm}, {a.topology}, each chip's own share simulated")
+    for row in rows:
+        print(_fmt(row) if "skipped" in row else split_step.format_split(row))
+    for note in next((r["assumptions"] for r in rows if "assumptions" in r), []):
         print(f"  assumption: {note}")
     if a.json_out:
         from vlsr import strict_json

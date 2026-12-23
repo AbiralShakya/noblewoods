@@ -35,6 +35,8 @@ export interface Ctx {
   workload: { model: string; phase: string; batch: number; context: number };
   /** Ask for the current chip's step over many chips (vlsr.rack). */
   rack(q: { chips: number; strategy: string; topology: string; algorithm: string }): Promise<PointResult>;
+  /** Every operation of the model with its own time and energy (docs/design/architecture_view.md). */
+  price(q: Record<string, unknown>): Promise<unknown>;
   /** Redraw this step (for data that arrives later). */
   redraw(): void;
   dark: boolean;

@@ -603,8 +603,12 @@ class ModelSource:
         cfg = self.model_config()
         if self._options is None:
             self._options = build_options(self.build, base_dir=self.base_dir)
+        from vlsr.split_step import current
+
+        edit = current()                    # one rank of a split, or released formats: only where vlsr.split_step asked
         try:
-            wl = build_workload(cfg, scenario, self._options, _training_local_group=training_local_group)
+            wl = (build_workload(cfg, scenario, self._options, _training_local_group=training_local_group) if edit is None else
+                  edit.make(cfg, scenario, self._options, training_local_group))
         except ValueError as e:
             if "BuildOptions." in str(e):
                 raise EvaluationError(build_hint(str(e))) from e

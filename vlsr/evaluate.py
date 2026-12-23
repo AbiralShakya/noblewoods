@@ -3995,12 +3995,20 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
         # installed state. Workspace belongs to the dispatched wave shape.
         internal = internal | (wl.tensors().keys() - _wafer_admission_tensors)
         staging, scratch, peer_bytes = {}, {}, {}
+    from vlsr.split_step import current as _step_edit
+    if (edit := _step_edit()) is not None and not replaying:
+        pin = edit.pins(lambda *a, **k: plan_residency(*a, priority=priority, allowed_classes=allowed_classes, aliases=shard_banks,
+                                                       comm_overlap=comm_overlap, **k),
+                        hw, wl, pin, internal, {m.name: peer_bytes.get(m.name, 0.0) + staging.get(m.name, 0.0) + scratch.get(m.name, 0.0)
+                                                for m in hw.memory})
     home, res_records, used = decide("residency", lambda: plan_residency(
         hw, wl, priority=priority, pin=pin, allowed_classes=allowed_classes, skip=internal,
         resident_copies=_pipeline_resident_copies, preferred=preferred, aliases=shard_banks, comm_overlap=comm_overlap,
         scratch_groups=groups if hw.meta.get("_clock_domains") else None,
         reserved_bytes={m.name: peer_bytes.get(m.name, 0.0) + staging.get(m.name, 0.0) +
                         scratch.get(m.name, 0.0) for m in hw.memory}), immutable=pricing_only)
+    if edit is not None:
+        used = edit.occupied(used)
     if pricing_only:
         res_records, used = list(res_records), used.copy()
     if replaying:

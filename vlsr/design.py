@@ -1093,7 +1093,8 @@ def _evaluate_config_in_scope(config, *, detail, mapper_options, marginal, confi
     result["option_overrides"] = {"mapper_options": dict(mapper_options)} if mapper_options else {}
     result["diagnostics"] = list(dict.fromkeys(str(record.message) for record in records
                                                if not _host_process_warning(record)))
-    if captured is not None and (options.get("estimate_range") is not False or any(
+    from vlsr.split_step import current as _step_edit
+    if captured is not None and _step_edit() is None and (options.get("estimate_range") is not False or any(
             entry.term.target["kind"] == "controller_scenarios" for entry in captured[1])):
         with native_plan_scope():
             estimate = estimate_range(result, *captured)

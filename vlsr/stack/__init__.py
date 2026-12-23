@@ -112,17 +112,25 @@ def install(app, *, hosted: bool = False) -> None:
         batch: int = Field(ge=1, le=256)
         context: int = Field(ge=64, le=131072)
         viewer: str = Field("one", max_length=60)
+        # Optional, and absent from the engine's request unless set (docs/design/architecture_view.md).
+        architecture: bool = False
+        formats: Optional[str] = Field(None, pattern="^(released|native)$")
+        chip: Optional[str] = Field(None, max_length=80, pattern="^[A-Za-z0-9_]+$")
+        optimizer: Optional[str] = Field(None, pattern="^(adamw|muon|sgdm|lion)$")
 
     class RackRequest(PointRequest):
         chips: int = Field(ge=1, le=4096)
         strategy: str = "tp"
         topology: str = "nvl72"
         algorithm: str = "ring"
+        group: Optional[int] = Field(None, ge=1, le=4096)
+        stages: Optional[int] = Field(None, ge=1, le=512)
 
     def ask(req, extra: Optional[Dict[str, Any]] = None):
         if hosted:
             raise HTTPException(403, "This tab runs the engine on chip files you write, so it works only on your own machine.")
-        body = {"spec": req.spec, "model": req.model, "phase": req.phase, "batch": req.batch, "context": req.context, **(extra or {})}
+        body = {"spec": req.spec, "model": req.model, "phase": req.phase, "batch": req.batch, "context": req.context, **(extra or {}),
+                **{k: v for k in ("architecture", "formats", "chip", "optimizer", "group", "stages") if (v := getattr(req, k, None))}}
         return runner.run(body, f"{'rack' if extra else 'point'}:{req.viewer}")
 
     @app.get("/api/stack")

@@ -2,8 +2,19 @@
 
     {"spec": <chip YAML>, "model": <bundled id or config.json path>, "phase": "decode", "batch": 16, "context": 4096}
 
-``phase`` is decode, prefill, train_fwd or train_bwd. With ``chips`` above 1 the answer also has ``rack`` (vlsr.rack on this
+``phase`` is decode, prefill, train_fwd or train_bwd (with ``architecture``, also train: forward, backward and optimizer). With ``chips`` above 1 the answer also has ``rack`` (vlsr.rack on this
 chip's step). Dies are held at 25 C, as the page says, so no thermal solver is needed.
+
+Four more keys are optional, and without them the answer is as it always was (``vlsr.split_step``, docs/design/architecture_view.md):
+
+    "architecture": true     adds ``architecture``: every distinct layer kind, operation by operation, forward and backward. A model too large for the
+                             chip is then priced as if the chip had enough memory, and ``architecture.memory`` says so
+    "formats": "released"    number formats of the checkpoint, tensor by tensor, in place of the chip file's
+    "chip": "nvidia_b200"    a hardware preset by name, in place of ``spec``
+    "optimizer": "muon"      for the training phases: adamw (default), muon, sgdm or lion
+
+With ``chips`` above 1 and ``architecture``, ``formats``, or a ``strategy`` of ep_tp or pp_ep_tp (with ``group`` and ``stages``), ``split`` holds each chip's own
+simulated share of the model.
 """
 from __future__ import annotations
 
@@ -70,17 +81,35 @@ def _operations(result: Dict[str, Any]) -> Dict[str, Any]:
     return {"by_name": sorted(rows.values(), key=lambda r: -r["time_s"]), "layers": list(layers.values())}
 
 
+def _own_step(q: Dict[str, Any], model: str, chip: str, training: bool) -> Dict[str, Any]:
+    """The one-chip step through ``vlsr.split_step``: (report, result, edit, rack split or None)."""
+    from vlsr import split_step
+    from workloads.hf import load_config
+    build = {"optimizer": q["optimizer"], **({"muon_ns_iterations": 5} if q["optimizer"] == "muon" else {})} if training and q.get("optimizer") else None
+    point = dict(phase=q["phase"], batch=q["batch"], context=q["context"], build=build, options=None, precision=None)
+    edit = split_step.StepEdit(formats=q.get("formats"))
+    report, result = split_step._simulate(model, chip, edit, point)
+    split = None
+    if q.get("chips", 1) > 1:
+        split = split_step.split_rack(model, chip, chips=q["chips"], split=q.get("strategy", "ep_tp"), group=q.get("group", 8), stages=q.get("stages", 1),
+                                      topology=q.get("topology", "nvl72"), algorithm=q.get("algorithm", "ring"), formats=q.get("formats"),
+                                      **{k: point[k] for k in ("phase", "batch", "context", "build")})
+    return {"report": report, "result": result, "edit": edit, "split": split, "config": load_config(model)}
+
+
 def answer(q: Dict[str, Any]) -> Dict[str, Any]:
     import vlsr.asserted
     from vlsr import roofline, ui_engine
     vlsr.asserted.sensitivities = lambda *a, **k: {}          # one-at-a-time reruns this page does not show
 
-    spec = yaml.safe_load(q["spec"])
+    own = bool(q.get("architecture") or q.get("formats") or q.get("strategy") in ("ep_tp", "pp_ep_tp"))
+    spec = yaml.safe_load(q["spec"]) if not q.get("chip") else {}
     if not isinstance(spec, dict):
         raise ValueError("The chip file must be a YAML mapping.")
-    if q["phase"] not in PHASES:
+    if q["phase"] not in PHASES + (("train",) if own else ()):
         raise ValueError(f"phase is one of {', '.join(PHASES)}")
-    spec["thermal"] = {"mode": "fixed", "junction_c": 25}
+    if not own or str(spec.get("base", "")).startswith("design:"):         # a preset's thermal model is its own
+        spec["thermal"] = {"mode": "fixed", "junction_c": 25}
     model = next((m["path"] for m in getattr(ui_engine, "MODELS", []) if isinstance(m, dict) and m.get("id") == q["model"]), None) or model_path(q["model"])
     seen, inner = [], roofline._evaluate_one
 
@@ -93,9 +122,15 @@ def answer(q: Dict[str, Any]) -> Dict[str, Any]:
     with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(sys.stderr):
         path = Path(tmp) / "chip.yaml"
         path.write_text(yaml.safe_dump(spec, sort_keys=False))
-        one = roofline.roofline_report(model, str(path), phase=q["phase"], batch=q["batch"], context=q["context"])
+        if own:
+            config = Path(model) / "config.json"
+            step = _own_step(q, str(config if config.is_file() else model), q.get("chip") or str(path), q["phase"].startswith("train"))
+            one, rack = step["report"], None
+            seen.append(step["result"])
+        else:
+            one = roofline.roofline_report(model, str(path), phase=q["phase"], batch=q["batch"], context=q["context"])
         rack = None
-        if q.get("chips", 1) > 1:
+        if not own and q.get("chips", 1) > 1:
             config = Path(model) / "config.json"             # vlsr.rack reads the file, not its folder
             rack = roofline.rack_report(one, str(config if config.is_file() else model), chips=q["chips"], topology=q["topology"], strategy=q["strategy"], algorithm=q["algorithm"])
     result = seen[-1] if seen else {}
@@ -111,6 +146,13 @@ def answer(q: Dict[str, Any]) -> Dict[str, Any]:
     if rack:
         out["rack"] = {"summary": rack["summary"], "rack": rack["rack"],
                        "network": [{k: b.get(k) for k in keep} for b in rack["boundaries"] if b["level"] in ("chip_to_chip", "scale_up", "scale_out")]}
+    if own:
+        out["formats"], out["memory"] = one["hooks"]["precision"], one["hooks"]["split_step"]
+        if step["split"]:
+            out["split"] = step["split"]
+        if q.get("architecture"):
+            from vlsr.stack.architecture import architecture
+            out["architecture"] = architecture(step["config"], step["edit"], step["result"], one)
     return out
 
 

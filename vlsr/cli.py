@@ -778,7 +778,10 @@ def _check_rack_options(argv: Sequence[str]) -> List[str]:
     counts.add_argument("--port-fraction", type=_share)
     counts.add_argument("--phase", choices=rack.PHASES)
     counts.add_argument("--topology", choices=rack.TOPOLOGIES)
-    counts.add_argument("--strategy", choices=rack.STRATEGIES)
+    counts.add_argument("--strategy", choices=rack.STRATEGIES + rack.RANK_SPLITS)
+    counts.add_argument("--formats", choices=("released", "native", "chip"))
+    for option in ("--group", "--stages"):
+        counts.add_argument(option, type=_positive_int)
     counts.add_argument("--algorithm", choices=rack.ALGORITHMS)
     counts.add_argument("--precision", action="append")
     for option in ("--cache", "--json-out"):
