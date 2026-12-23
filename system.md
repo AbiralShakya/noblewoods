@@ -308,7 +308,7 @@ Optical links that are built into the package use between $5.4$ and $5.9$ pJ per
 
 ## Switches or neighbours
 
-The switches used most of the energy in the last section. Do we need them at all? In a **torus**, each chip is wired directly to its neighbours. Google's TPUs are connected in this way, and the ports that carry the wires are called ICI ports.<d-cite key="scalingbook"></d-cite> In a 3D torus of $4 \times 4 \times 4$ chips, each chip has $6$ links, two for each axis, and the last chip of a row is connected back to the first.
+The switches used most of the energy in the last section. Could we do without them? In a **torus**, each chip is wired directly to its neighbours. Google's TPUs are connected in this way, and the ports that carry the wires are called ICI ports.<d-cite key="scalingbook"></d-cite> In a 3D torus of $4 \times 4 \times 4$ chips, each chip has $6$ links, two for each axis, and the last chip of a row is connected back to the first.
 
 A message to a chip that is not a neighbour must pass through the chips in between. How far is that? Along one ring of $k$ chips, the distance to the others is at most $k/2$, and on average $k/4$ if we include the chip itself. In a torus with $3$ axes, a message therefore crosses
 
@@ -322,18 +322,23 @@ which is $3$ times longer than through a switch. This is the pattern of expert p
 
 The sum of an array over all chips, as in training, is a different story. A chip can add what it receives from one neighbour and pass the result to the next. No byte travels further than one link, and if the array is cut into one part for each axis, every link is in use all the time. The torus then needs exactly as long as a ring with the same port, however the chips are arranged.
 
-So for experts a switch is faster. But by how much does it matter? With $16$ users per chip, the $64$ chips spend $40$ ms computing and less than $1$ ms communicating.
+So for experts a switch is faster. But by how much does it matter? With $16$ users per chip, the $64$ chips spend $40$ ms computing and less than $1$ ms communicating. The torus makes the step only $0.2\%$ longer.
 
-| 64 chips, Qwen4-35B-A3B | Step (ms) | Energy per token (J) |
+What about energy? Our first answer was that the torus wins by a wide margin, $0.14$ J per token against $0.41$ J with the $18$ switch chips of a published rack. This comparison was not fair, and it is worth seeing why. For the switches we had taken the power of a product, measured at the wall. For the torus we had counted only the links, from published circuits. But a chip in a torus must also pass on the messages of others, and we had forgotten the router that does this.
+
+We can repair the comparison in two ways. Either both sides are priced from circuits, so that a switch is only its links, or both are priced from products, so that each chip gets a router with its share of a switch.
+
+| Energy per token (J), full port | Switches | 3D torus |
 |:---|---:|---:|
-| Switches, full port | 40.5 | 0.675 |
-| Switches, one eighth of the port | 40.8 | 0.195 |
-| 3D torus, full port | 40.6 | 0.143 |
-| 3D torus, one eighth of the port | 41.1 | **0.121** |
+| As we first compared them | 0.41 | 0.14 |
+| Both from circuits | 0.17 | 0.14 |
+| Both from products | 0.41 | 0.65 |
 
-The torus triples a very small number and removes a very large one. This comparison depends on the power of the switches, which we assumed. At half that power, the switched rack with the full port would still use $0.41$ J.
+The two repairs disagree about which is better. We therefore do not know, and nobody has published the numbers that would decide it.
 
-The conclusion holds for this load. If a rack serves one enormous model that sends most of its data to distant chips, the factor $\bar{h}$ applies to a large time and no longer to a small one. It also grows with the machine, as $k/4$ for each axis, while a switch always has the same distance.<d-footnote>We have no measurement of the delay of one hop. We use 1 µs. A published gather on a TPU suggests that it may be closer to 3 µs with software, which would make the step of the torus about 2% longer.</d-footnote>
+Something else does survive. With one eighth of the port, both networks become cheap: between $0.13$ and $0.17$ J with switches, and between $0.12$ and $0.19$ J with a torus. The size of the port matters more than the choice between the two.
+
+If a rack serves one enormous model that sends most of its data to distant chips, the factor $\bar{h}$ applies to a large time and no longer to a small one. It also grows with the machine, as $k/4$ for each axis, while a switch always has the same distance.<d-footnote>We have no measurement of the delay of one hop. We use 1 µs. A published gather on a TPU suggests that it may be closer to 3 µs with software, which would make the step of the torus about 2% longer.</d-footnote>
 
 {% details Each chip of an 8 × 8 torus has 4 links with the same total bandwidth. Compare its all-to-all with that of the 4 × 4 × 4 torus. %}
 
@@ -407,9 +412,11 @@ A simulator is mostly used to compare designs, and there errors partly cancel. I
 
 For $16$ users, a design's own speed is known only within a factor of about $1.2$. Two designs that differ in one block can be told apart when their speeds differ by about $15\%$. If several blocks differ, it takes up to $23\%$, and for one user up to $30\%$. A smaller gap is a tie.
 
-By this rule, the most useful advice in this book is only just meaningful. Arrays of $128$ rows are $15\%$ faster than arrays of $64$ rows for $16$ users, and $5\%$ faster for one user, which is a tie. We trust the result more than the number suggests, because the condition $R \geq 128$ follows from counting bytes and cycles.
+The command `vlsr compare` applies this to any two designs. For $16$ users, arrays of $128$ rows are $15\%$ faster than arrays of $64$ rows, and the order holds in $98\%$ of the draws, now that the error of the arrays themselves is known from a circuit in Verilog. For one user they are $5\%$ faster, and that is a tie.
 
-There is one check on real chips. We ranked Google's TPU v6e and v4 on eight forward passes, without using any timing of a TPU. The order was right all eight times. The ratio was always too small, by a factor of about $1.6$. Two chips that differ everywhere do not share their errors, so $15\%$ is not enough for them.
+How well does the simulator rank real chips? We predicted the speed of eight accelerators on Llama-3.1-8B before reading the results that their makers submitted to MLPerf. The order was right in $25$ of $28$ pairs, and the ratio between two chips was wrong by a factor of about $1.3$. All speeds were too high, by about $1.5$ on average, because we do not model the server around the chip.
+
+That sounds good until it is compared with something simple. Multiply the peak arithmetic by the memory bandwidth of each datasheet and take the square root. This ranks $27$ of the $28$ pairs correctly. To choose between two GPUs, one does not need a simulator. We need one to ask what a chip would do that does not exist yet, or why one that does exist is slow.
 
 ## What we cannot answer yet
 
