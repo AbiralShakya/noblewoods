@@ -267,8 +267,8 @@ function DesignCell({ r, p, against, hidden, hover, onToggle }: { r: CompareRow;
           <span className={cn("text-[11px] leading-[15px] text-ink-3", tall ? "flex flex-wrap gap-x-1" : "truncate")} title={systemTitle(sum)}>
             <span className="whitespace-nowrap">batch {sum.batch} ·</span>{" "}
             {/* One line has room for one of them. Where a design stops says more about its numbers than how many chips it takes. */}
-            {(tall || !sum.beyond) && <span className="whitespace-nowrap">{systemLabel(sum.op)}</span>}
-            {sum.formats && (tall || !sum.beyond) && <span className="whitespace-nowrap">· {sum.formats}</span>}{" "}
+            {(tall || !sum.beyond) && <span className="whitespace-nowrap">{systemLabel(sum.op)}{sum.formats && " ·"}</span>}{" "}
+            {sum.formats && (tall || !sum.beyond) && <span className="whitespace-nowrap">{sum.formats}</span>}{" "}
             {sum.beyond && <span className={cn("whitespace-nowrap", tall && "basis-full")}>{limitOf(sum.beyond).badge} from {tall && "batch "}{sum.beyond.batch}</span>}
             {against?.formats && sum.formats && against.formats !== sum.formats && <span className={cn("whitespace-nowrap text-warn", tall && "basis-full")}>{sum.formats} against {against.formats}</span>}{" "}
             {sum.caution && <span className={cn("whitespace-nowrap text-warn", tall && "basis-full")}>{sum.caution[0]}</span>}{!tall && sum.caution && " "}
