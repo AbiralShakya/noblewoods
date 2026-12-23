@@ -191,10 +191,9 @@ def _derive_sram(p, node, clock):
                            f"and {size:,.0f} B have {macros:.0f}. Make it larger, slower or split it into more memories")
     with node_scaling.use(node):
         got = td.sram(True, capacity_bytes=int(size), port_bits_per_cycle=active * td.SRAM_WORD_BITS, process=process_node("freepdk45", name))
-    wire = _scaling(node).f("wire_energy") if node != 45 else 1.0
-    tree = got["htree"]
+    tree = got["htree"]                                                # its wires arrive at the node's energy (vlsr.package_wires)
     f, read, write = got["fields"], got["macro_pj_per_bit"]["read"], got["macro_pj_per_bit"]["write"]
-    travel = tree["distribution_pj_per_bit"] * wire
+    travel = tree["distribution_pj_per_bit"]
     return {"name": name, "capacity": size * count, "bandwidth": wanted * clock * 1e9 * count, "energy_pj_per_bit": read + travel, "write_energy_pj_per_bit": write + travel,
             "latency_ns": f["latency_ns"] + tree["distribution_latency_ns"], "write_latency_ns": tree["distribution_latency_ns"] + 1 / got["clock_ghz"], "area_mm2": f["area_mm2"] * count, "leakage_w": f["leakage_w"] * count,
             "technology": "sram", "stream_efficiency": 1.0, "random_access_efficiency": 1.0, "access_granularity_bytes": WORD_BYTES, "io_included": False, "location": "on_die",
