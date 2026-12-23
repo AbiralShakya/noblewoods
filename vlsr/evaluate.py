@@ -7096,11 +7096,17 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
         _rt = all_terms if reserve_ports or layouts else reserved_resource_times(all_terms)
         if _kc0.active() and _kc0._STATE.get("shared_bandwidth") in ("floor", "none"):
             _rt = None     # no whole-interval port holds (the address-layout path would otherwise hold every shared port)
+        # Opt-in (a step that states network_shares_memory): a transfer beside a kernel shares its memory port instead of excluding it.
+        _shares = comm_overlap and wl.meta.get("network_shares_memory", False)
+        if _shares and _rt is not None:
+            _rt = [{} if k.uses_network and not k.units else row for k, row in zip(kernels, _rt)]
         span_, starts_ = _schedule(hw, kernels, durs, comm_overlap, with_launch, launch_mode, sync_s, step_pre,
                                    resource_times=_rt,
                                    commands=None, visibility=visibility_schedule, serial=serial,
                                    region_capacity=capacity_by_region, finish_times=finish_times)
         from vlsr import kernel_concurrency as _kc
+        if _shares:                # and the step is never shorter than what each shared port has to move
+            span_ = max(span_, *_kc.shared_floor(all_terms, [f"memory:{m.name}" for m in hw.memory if m.scope != "per_unit"]).values(), 0.0)
         if _kc.active():
             shared_names = [f"memory:{m.name}" for m in hw.memory if m.scope != "per_unit"]
             floors = _kc.shared_floor(all_terms, shared_names)
