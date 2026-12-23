@@ -27,7 +27,9 @@ What changes in what we have said:
 2. **"64 rows is already the right height" is wrong.** 128x64 beats 64x64 by 9%, 19% and 23% at 1, 16 and 64 users ([section 12](#12-the-height-of-the-array-again)). 32x32 loses by 21% or more at 16 users and up.
 3. **The chip is no longer bound by HBM.** It waits for local SRAM, the bus and the vector lanes. "Add HBM" is not the first advice any more.
 4. **Expert reads were priced 2 to 2.5 times too slow, HBM streams perhaps too fast** (90% of the pins; 86% or 68% by Ramulator).
-5. **On 64 chips a torus takes a quarter of the switched rack's energy and loses 0.5 to 4% of its speed**, given our assumption for switch power. That comparison still uses the published chip.
+5. **Torus against switches on 64 chips: speed is within 0.5 to 4%, and which one uses less energy is not established.** An earlier version of this page said that the torus takes a quarter of the energy.
+   It priced switches as products, at the wall, and the torus as bare links without the router each chip needs. With the same kind of evidence on both sides the switched rack takes 1.19 times the torus's energy
+   (both from circuits) or 0.63 times (both from products): `repro/architecture_review/attacks.py`. A port of one eighth saves most of the network's energy with either.
 6. **Two chiplets do not pay at 5 nm and 16 users** once their links have silicon.
 
 The rows below up to section 10 change one thing at a time on the published chip, at its typical corner.
@@ -286,10 +288,9 @@ Google's own ideal for the third row is 41.7, so its links carry about 83% of th
 | Torus 4x4x4, optical switches | 59,560 | 90 | 1 | 57,912 | 75 | 1 |
 
 - **Speed: the switch wins, by 0.5 to 1.6% at full port and 1.6 to 3.5% at an eighth.** All-to-all is the switch's best case. With hops of 2.7 us it wins by 5 to 7% and 6 to 9%.
-- **Energy: the torus wins, by 2.1 to 3.8 times at full port and 1.2 to 1.4 times at an eighth.** A 4x4x4 beats an 8x8 at both.
+- **Energy: withdrawn.** The table gives the torus 2.1 to 3.8 times less at full port, but leaves out its routers while the switches are priced as whole products. See point 5 at the top.
 - **Shrinking the port narrows it.** A switched rack at an eighth takes 93 to 103 mJ, close to the torus's 81 at full port. The mistake is a full port on a switch, more than the switch itself.
-- **What this rests on:** switch power. NVIDIA publishes none. We scale a 747 W, 256-lane InfiniBand switch by lanes: 374 W a chip for the older switch, 420 W for the newer, always on whatever the load. If the real figure were half, the torus would still
-  win at full port, by 1.5 times or more.
+- **What this rests on:** switch power. NVIDIA publishes none. We scale a 747 W, 256-lane InfiniBand switch by lanes: 374 W a chip for the older switch, 420 W for the newer, always on whatever the load. The routers of the torus are not in the table at all.
 - The torus has no software overhead and the switched times do, which favours the torus. Copper is assumed to reach every link in the rack, wraparounds included.
 
 ## 11. What two reviews found

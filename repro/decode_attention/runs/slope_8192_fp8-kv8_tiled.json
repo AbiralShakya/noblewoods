@@ -1,0 +1,19 @@
+{
+ "case": "slope_8192_fp8-kv8",
+ "overlap": "tiled",
+ "batch": 1,
+ "tokens": 8192,
+ "step_ms": 4.767722865498122,
+ "attention_ms": 0.4644869789967635,
+ "attention_terms_us": {
+  "compute:cuda_cores": 0.2,
+  "compute:tensor_core": 1.11,
+  "memory:l2": 4.28,
+  "memory:hbm": 5.63,
+  "memory:rf": 0.01,
+  "link:hbm_phy": 5.01,
+  "link:l2_crossbar": 2.14,
+  "memory_completion": 0.37,
+  "kernel_fixed": 8.52
+ }
+}

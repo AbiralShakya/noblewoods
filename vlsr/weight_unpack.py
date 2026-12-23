@@ -59,6 +59,16 @@ def apply(wl, value) -> Tuple[Any, List[str]]:
                     out.append(m)
         return tuple(out)
 
-    ops = [dataclasses.replace(op, deps=resolve(op.deps)) if any(d in drop for d in op.deps) else op
-           for op in wl.ops if op.name not in drop]
+    ops, widens = [], False
+    for op in wl.ops:
+        if op.name in drop:
+            widens = True               # the builder puts a weight's widening just before the product that reads it
+            continue
+        if any(d in drop for d in op.deps):
+            op = dataclasses.replace(op, deps=resolve(op.deps))
+        if widens and op.kind == "matmul":
+            # The product now widens its own weights. Saying so on the op lets the tile mapper keep the schedule it gives
+            # INT8 weights; without it a fused kernel fell back to the coarse bound (docs/results/number_formats.md).
+            op, widens = dataclasses.replace(op, projection_operand="B"), False
+        ops.append(op)
     return dataclasses.replace(wl, ops=ops), sorted(drop)

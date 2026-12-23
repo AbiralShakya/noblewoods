@@ -1,0 +1,62 @@
+{
+ "1": {
+  "chip": "nw45_vlsr_realistic",
+  "feasible": true,
+  "infeasible": null,
+  "phase": "decode",
+  "step_s": 0.052840524959492166,
+  "tokens_per_step": 16,
+  "energy_j_per_step": 2.9362936822414927,
+  "static_w": 40.760238551979725,
+  "power_w": 55.56897257346461,
+  "activation_format": "int8",
+  "training": null,
+  "memory": null,
+  "strategy": "tp",
+  "ranks": 1,
+  "bound": {
+   "link:logic_controller_to_bank": 1.2289723421637778e-05,
+   "compute:vpu:mul": 0.002677631772162188,
+   "compute:mxu": 0.021900839051606186,
+   "compute:vpu:div": 0.0015411225088497857,
+   "memory:local": 0.020467749287546185,
+   "compute:vpu:exp2": 3.177766915307314e-05,
+   "compute:vpu": 0.006120635486275303,
+   "compute:vpu:int_add": 2.3344682395843576e-05,
+   "compute:vpu:int8_to_float": 3.311487523125423e-06,
+   "compute:vpu:float_to_bf16": 4.998476323125422e-06,
+   "compute:vpu:max": 5.682481423584358e-05
+  },
+  "hbm_bytes": 18250600154.197598
+ },
+ "64": {
+  "chip": "nw45_vlsr_realistic",
+  "feasible": true,
+  "infeasible": null,
+  "phase": "decode",
+  "step_s": 0.0400811214766922,
+  "tokens_per_step": 1024,
+  "energy_j_per_step": 1.8419560157659505,
+  "static_w": 36.82092091821914,
+  "power_w": 45.95570053689932,
+  "activation_format": "int8",
+  "training": null,
+  "memory": null,
+  "strategy": "ep",
+  "ranks": 64,
+  "bound": {
+   "link:logic_controller_to_bank": 1.2289723421637778e-05,
+   "compute:vpu:mul": 0.002677631772162188,
+   "compute:mxu": 0.0028865230732974417,
+   "compute:vpu:div": 0.0015411225088497857,
+   "memory:local": 0.02672266178305501,
+   "compute:vpu:exp2": 3.177766915307314e-05,
+   "compute:vpu": 0.006120635486275303,
+   "compute:vpu:int_add": 2.3344682395843576e-05,
+   "compute:vpu:int8_to_float": 3.311487523125423e-06,
+   "compute:vpu:float_to_bf16": 4.998476323125422e-06,
+   "compute:vpu:max": 5.682481423584358e-05
+  },
+  "hbm_bytes": 5924107475.999996
+ }
+}

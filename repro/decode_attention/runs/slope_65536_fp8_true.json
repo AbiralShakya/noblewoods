@@ -1,0 +1,19 @@
+{
+ "case": "slope_65536_fp8",
+ "overlap": "true",
+ "batch": 1,
+ "tokens": 65536,
+ "step_ms": 8.000067756753516,
+ "attention_ms": 3.6968318702521548,
+ "attention_terms_us": {
+  "compute:tensor_core": 17.64,
+  "compute:cuda_cores": 1.57,
+  "memory:l2": 68.39,
+  "memory:hbm": 90.03,
+  "memory:rf": 0.07,
+  "link:hbm_phy": 80.13,
+  "link:l2_crossbar": 34.19,
+  "memory_completion": 19.81,
+  "kernel_fixed": 5.68
+ }
+}

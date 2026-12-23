@@ -75,7 +75,7 @@ function SpaceTime({ ctx, q, r, w }: { ctx: Ctx; q: Setup; r: Priced; w: number 
 
 /** One layer's weight matrices, both sides to one scale, with the cuts and what chip 0 holds. */
 function Matrices({ q, w, h }: { q: Setup; w: number; h: number }): ReactElement {
-  const M = q.model.matrices as Array<[string, number, number, string, number]>, gap = 20, k = Math.min((w - 40 - gap * (M.length - 1)) / M.reduce((a, m) => a + m[2], 0), (h - 74) / Math.max(...M.map((m) => m[1]))), y = 40, kv = q.shape!.kv_heads, sbar = [256, 512, 1024, 2048, 4096].reduce((a, v) => (v * k <= 90 ? v : a), 256); let x = 34;
+  const M = q.model.matrices as Array<[string, number, number, string, number]>, slim = 20, k = Math.min((w - 40 - slim * (M.length - 1)) / M.reduce((a, m) => a + m[2], 0), (h - 74) / Math.max(...M.map((m) => m[1]))), y = 40, kv = q.shape!.kv_heads, gap = Math.max(slim, Math.min(96, (w - 40 - M.reduce((a, m) => a + m[2] * k, 0)) / Math.max(1, M.length - 1))), sbar = [256, 512, 1024, 2048, 4096].reduce((a, v) => (v * k <= 90 ? v : a), 256); let x = 34;
   return <g>{M.map(([name, ins, outs, kind, copies], i) => {
     const X = x, W = outs * k, H = ins * k, cut = q.cut, expert = copies > 1, whole = cut === 1 && !(q.mode === "ep" && expert), parts = kind === "kv" ? Math.min(cut, kv) : cut, show = parts * 3 < (kind === "in" ? H : W) ? parts : 0; x += W + gap;
     const mine = q.mode === "ep" && expert ? { x: X, y, w: W, h: H } : kind === "in" ? { x: X, y, w: W, h: H / parts } : { x: X, y, w: W / parts, h: H };

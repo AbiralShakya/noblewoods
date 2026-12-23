@@ -1,0 +1,15 @@
+{
+ "llama8b_b200_128/nvfp4": {
+  "step_ms": 7.342794254153742,
+  "kernels_ms": 7.3427942541537305,
+  "other": 528.3,
+  "quantize": 391.2,
+  "products": 946.1,
+  "site qkv": 159.1,
+  "attention": 5307.7,
+  "site o_proj": 134.0,
+  "site mlp.gate_up": 405.4,
+  "site mlp.down": 247.6,
+  "head": 169.4
+ }
+}

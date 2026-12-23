@@ -1,0 +1,15 @@
+{
+ "kv_b200_8192/fp8-kv8": {
+  "step_ms": 2.7263463402944446,
+  "kernels_ms": 2.7263463402944517,
+  "other": 460.1,
+  "quantize": 357.4,
+  "products": 1403.4,
+  "site qkv": 212.2,
+  "attention": 345.9,
+  "site o_proj": 170.0,
+  "site mlp.gate_up": 650.8,
+  "site mlp.down": 370.3,
+  "head": 159.6
+ }
+}

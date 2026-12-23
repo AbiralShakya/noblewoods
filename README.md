@@ -211,7 +211,7 @@ models need access on their Hub page and a token (`HF_TOKEN`, or `huggingface-cl
 | Examples | [chip catalog](examples/chips/README.md), [designs](examples/design/README.md), [serving](examples/serving/README.md) |
 | Physics and evidence | [physics reference](docs/PHYSICS.md), [layer map](docs/VLSR_MAP.md), [derivations](docs/DERIVATIONS.md), [assumptions](docs/ASSUMPTIONS.md) |
 | Number formats | [recipes such as nvfp4, fp8, int4-awq, and what they cost](docs/NUMBER_FORMATS.md) |
-| Extending | [adding a token mixer, ReplaySSM](docs/OPEN_MIXERS.md), [GPU attention as a schedule](docs/results/gpu_attention_schedule.md), [the GPU sampler](docs/GPU_SAMPLER.md) |
+| Extending | [adding a token mixer, ReplaySSM](docs/OPEN_MIXERS.md), [GPU attention as a schedule](docs/results/gpu_attention_schedule.md), [loads and compute in decode attention](docs/results/decode_attention_overlap.md), [the GPU sampler](docs/GPU_SAMPLER.md) |
 | Technology | [process nodes](docs/PROCESS_NODES.md), [process packs](docs/TECHPACKS.md), [packaging](docs/PACKAGING_TECHNOLOGIES.md), [thermal (HotSpot)](docs/backends/HOTSPOT.md) |
 | Reference | [every feature with an example run](docs/REFERENCE.md), [roofline JSON schema](docs/roofline_schema.md) |
 

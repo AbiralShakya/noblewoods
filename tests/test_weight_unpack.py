@@ -41,3 +41,23 @@ def test_off_by_default_and_rejects_float_targets():
     assert apply(w, None)[0] is w and apply(w, [])[1] == []
     with pytest.raises(ValueError):
         parse([["int4", "bf16"]])
+
+
+def test_the_product_says_it_widens_its_own_weights():
+    out, _ = apply(wl(), [["int4", "int8"]])
+    assert {o.name: o.projection_operand for o in out.ops} == {"a": None, "mm": "B", "act.quant": "A", "f.dequant": "B"}
+
+
+def test_a_fused_product_keeps_its_tile_schedule():
+    """INT4 weights widened by wiring bind to the same joined schedule as INT8 ones. Without the mark the mapper refuses the kernel, and the engine falls back to a bound that adds its phases."""
+    from vlsr.mappers.projections import bind_projection
+    from vlsr.run import ModelSource, make_scenario
+    from vlsr.ui_engine import model_path
+
+    def fused(weights, unpack):
+        built = ModelSource(str(model_path("qwen3_8b"))).workload(make_scenario("decode", 16, 4096, {"weights": weights, "activations": "int8", "kv_cache": "bf16", "compute": "int8"}))
+        ops = [o for o in apply(built, unpack)[0].ops if o.fusion_group == "L0.mlp.gate_up.gemm_epilogue"]
+        return bind_projection(ops)
+    int8, int4 = fused("int8", None), fused("int4", [["int4", "int8"]])
+    assert int8 is not None and int4 is not None
+    assert (int4.epilogue, int4.widths["B"], int8.widths["B"]) == (int8.epilogue, 4, 8)

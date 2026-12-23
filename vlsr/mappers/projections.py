@@ -88,7 +88,9 @@ def bind_projection(ops):
         elif conv.m * conv.n * conv.count != values:
             return None
         conversions.append(role)
-    if any(bound[r].tensor.fmt != mat.compute_fmt for r in ("A", "B") if r not in conversions):
+    # A matmul marked "B" widens its stored integer weights in its own load path (options.weight_unpack).
+    if any(bound[r].tensor.fmt != mat.compute_fmt for r in ("A", "B")
+           if r not in conversions and not (r == "B" == mat.projection_operand)):
         return None
     if ep:
         length = mat.n // 2 if mode == "gated_pair" else mat.n

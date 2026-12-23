@@ -1,0 +1,15 @@
+{
+ "kv_h100_8192/fp8": {
+  "step_ms": 4.941708686905607,
+  "kernels_ms": 4.941708686905596,
+  "other": 466.4,
+  "quantize": 410.2,
+  "products": 3070.7,
+  "site qkv": 418.6,
+  "attention": 638.5,
+  "site o_proj": 290.2,
+  "site mlp.gate_up.gemm_epilogue": 1621.6,
+  "site mlp.down": 740.3,
+  "head": 355.8
+ }
+}

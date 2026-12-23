@@ -1,0 +1,15 @@
+{
+ "qwen8b_b200_1/nvfp4": {
+  "step_ms": 2.3182360133704245,
+  "kernels_ms": 2.3182360133704245,
+  "other": 517.1,
+  "quantize": 402.0,
+  "products": 989.9,
+  "site qkv": 179.6,
+  "attention": 220.5,
+  "site o_proj": 151.8,
+  "site mlp.gate_up": 405.4,
+  "site mlp.down": 253.2,
+  "head": 188.6
+ }
+}

@@ -1,0 +1,21 @@
+{
+ "case": "a100_64_4096",
+ "overlap": "tiled",
+ "batch": 64,
+ "tokens": 4096,
+ "step_ms": 7.485628317555359,
+ "attention_ms": 1.9033415472646955,
+ "attention_terms_us": {
+  "compute:sm_tensor": 27.57,
+  "compute:sm_fp32": 1.51,
+  "compute:sm_sfu": 0.86,
+  "memory:l2": 148.84,
+  "memory:hbm": 307.28,
+  "memory:smem": 1.29,
+  "link:l2_crossbar": 74.4,
+  "link:hbm_phy": 263.43,
+  "link:hbm_column_ca": 263.43,
+  "memory_completion": 0.21,
+  "kernel_fixed": 9.74
+ }
+}

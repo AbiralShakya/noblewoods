@@ -1,0 +1,74 @@
+{
+ "NVIDIA H100-SXM-80GB": {
+  "memory": "HBM3, 3.35 TB/s",
+  "format": "fp8-kv8",
+  "batch": 1056,
+  "step_ms": 37.97010908787679,
+  "prefill_ms_a_request": 8.160116079802332,
+  "prefill_share": 0.6393795764327693,
+  "tokens_per_s": 10029.34087983917
+ },
+ "NVIDIA H200-SXM-141GB": {
+  "memory": "HBM3E, 4.8 TB/s",
+  "format": "fp8-kv8",
+  "batch": 1984,
+  "step_ms": 64.61276664697677,
+  "prefill_ms_a_request": 7.993054396582466,
+  "prefill_share": 0.6572359936683708,
+  "tokens_per_s": 10524.913633206439
+ },
+ "NVIDIA H200-NVL-141GB": {
+  "memory": "HBM3E, 4.8 TB/s",
+  "format": "fp8-kv8",
+  "batch": 1984,
+  "step_ms": 69.15790373623358,
+  "prefill_ms_a_request": 9.080006983268541,
+  "prefill_share": 0.6705166328881382,
+  "tokens_per_s": 9452.209581758136
+ },
+ "NVIDIA B200-SXM-180GB": {
+  "memory": "HBM3E, 7.7 TB/s",
+  "format": "nvfp4-kv8",
+  "batch": 2048,
+  "step_ms": 25.386757644831953,
+  "prefill_ms_a_request": 2.7719237613738565,
+  "prefill_share": 0.6359671070137652,
+  "tokens_per_s": 29367.254190791868
+ },
+ "NVIDIA B300-SXM-270GB": {
+  "memory": "HBM3E, 8 TB/s",
+  "format": "nvfp4-kv8",
+  "batch": 2048,
+  "step_ms": 23.809968401208373,
+  "prefill_ms_a_request": 2.3785198533447733,
+  "prefill_share": 0.6151382292425488,
+  "tokens_per_s": 33103.65193392102
+ },
+ "NVIDIA RTX PRO 6000 Blackwell Server Edition": {
+  "memory": "GDDR7, 1.6 TB/s",
+  "format": "nvfp4-kv8",
+  "batch": 1360,
+  "step_ms": 75.25237266016457,
+  "prefill_ms_a_request": 11.897677916924803,
+  "prefill_share": 0.6268450259969056,
+  "tokens_per_s": 6743.850681439743
+ },
+ "NVIDIA RTX PRO 4500 Blackwell": {
+  "memory": "GDDR7, 0.8 TB/s",
+  "format": "nvfp4-kv8",
+  "batch": 384,
+  "step_ms": 46.17645591834322,
+  "prefill_ms_a_request": 24.89616973514887,
+  "prefill_share": 0.617950033154361,
+  "tokens_per_s": 3177.0993323558023
+ },
+ "NVIDIA L40S": {
+  "memory": "GDDR6, 0.86 TB/s",
+  "format": "fp8-kv8",
+  "batch": 576,
+  "step_ms": 68.91163065744377,
+  "prefill_ms_a_request": 22.6753534859794,
+  "prefill_share": 0.5968918404349225,
+  "tokens_per_s": 3369.392041579902
+ }
+}

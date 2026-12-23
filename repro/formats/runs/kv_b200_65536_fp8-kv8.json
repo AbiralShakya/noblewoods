@@ -1,0 +1,15 @@
+{
+ "kv_b200_65536/fp8-kv8": {
+  "step_ms": 3.2858738663554505,
+  "kernels_ms": 3.2858738663554545,
+  "other": 460.1,
+  "quantize": 357.4,
+  "products": 1400.2,
+  "site qkv": 210.6,
+  "attention": 908.5,
+  "site o_proj": 168.5,
+  "site mlp.gate_up": 650.8,
+  "site mlp.down": 370.3,
+  "head": 159.6
+ }
+}

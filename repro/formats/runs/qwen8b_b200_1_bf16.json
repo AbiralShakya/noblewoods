@@ -1,0 +1,14 @@
+{
+ "qwen8b_b200_1/bf16": {
+  "step_ms": 3.4067104409556546,
+  "kernels_ms": 3.4067104409556572,
+  "other": 517.2,
+  "products": 2480.4,
+  "site qkv": 374.0,
+  "attention": 220.5,
+  "site o_proj": 281.4,
+  "site mlp.gate_up": 1183.0,
+  "site mlp.down": 642.0,
+  "head": 188.6
+ }
+}

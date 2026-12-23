@@ -1,0 +1,43 @@
+# How wrong each boundary may be, for `vlsr compare`. A factor f is one standard error: the true time (or energy) lies within
+# a division and a multiplication by f about two times in three. `kind` says where f comes from: measured (against hardware or
+# an outside simulator of the same thing), bracket (between two defensible inputs) or judgement.
+# `needs` keeps a row to chips that state that accuracy option; the first row that fits a boundary is used.
+# `own` is the part that does not cancel when two designs build that boundary differently.
+time:
+  dram:
+    - {needs: {hbm_timing: ramulator}, factor: 1.19, own: 1.05, kind: bracket,
+       source: "HBM4 stream at 0.68 of the pins with 128 requests queued, 0.57 with 64 (docs/results/engine_fixes.md, section 2). Between chips: the stored table against whole simulations, 5% at worst."}
+    - {needs: {hbm_timing: ramulator_gap_2}, factor: 1.19, own: 1.05, kind: bracket, source: "As the row above, with stack IDs 2 clocks apart (docs/results/engine_fixes.md, section 2)."}
+    - {factor: 1.5, own: 1.10, kind: bracket, source: "Closed form gives HBM4 streams 0.90 of the pins; published HBM4 simulation gives 0.58 to 0.62."}
+  bus:
+    - {needs: {bus_cross_section: any}, factor: 1.15, own: 1.10, kind: judgement,
+       source: "Lanes on metal 10 are priced as metal 8, and metal 10 also carries power (docs/results/engine_fixes.md, section 3)."}
+    - {factor: 1.4, own: 1.10, kind: bracket, source: "The bus is not checked against the die edge: 51,232 wires need 41 mm where 29 mm exist."}
+  package: 
+    - {factor: 1.05, own: 1.05, kind: judgement, source: "Lane rates solved or sourced; two default wires fail 8 Gb/s by 0.1 to 3% (docs/results/engine_fixes.md, section 6)."}
+  sram:
+    - {needs: {sram_clock: array}, factor: 1.10, own: 1.05, kind: judgement, source: "One access a port each array clock. Bank conflicts between unlike streams are not modelled."}
+    - {factor: 1.3, own: 1.10, kind: bracket, source: "500 MHz ports beside slower arrays with no crossing charged: 1.57 times slower to 1.28 times faster."}
+  arrays:
+    - {needs: {weight_load: any, expert_weights: streamed}, factor: 1.06, own: 1.05, kind: measured,
+       source: "Our own RTL of one array with its loader, sums, feeder and HBM stripes (repro/architecture_review/array_rtl.py). Taller arrays are not laid out."}
+    - {factor: 1.15, own: 1.15, kind: measured, source: "A100 matrix products held out of the fit (docs/results/simulator_crosscheck.md)."}
+  vector:
+    - {factor: 1.6, own: 1.10, kind: measured, source: "A100 softmax 2.1 times off, layer norm 1.7, GELU 1.1 (docs/results/simulator_crosscheck.md). No check on our own lanes."}
+  network:
+    - {factor: 1.5, own: 1.10, kind: measured, source: "GB200 ring all-reduce, 12% median and 64% worst with the fitted latency (docs/results/engine_fixes.md, section 7)."}
+  logic_corner:      # one draw for arrays, vector lanes and SRAM together, on chips that state process.node or a techpack
+    - {factor: 1.35, own: 1.0, kind: bracket, source: "The slow corner is 1.92 or 3.5 times the typical period, by transistor model (docs/results/engine_fixes.md, section 11): half of that gap, in logs."}
+  machine:           # one draw for each design that is a machine people can buy: what the boundaries above do not explain
+    - {factor: 1.22, own: 1.22, kind: measured,
+       source: "Eight accelerators on MLPerf llama3.1-8b Offline, predicted first: a ratio of two is off by x1.32, x1.21 among the six run with one serving stack (docs/results/blind_ranking.md). x1.22 for each gives x1.32 for the two."}
+energy:
+  dram: [{factor: 1.3, own: 1.05, kind: judgement, source: "No HBM4 energy is published; ours is scaled from HBM3."}]
+  controller: [{factor: 2.0, own: 1.10, kind: judgement, source: "A routed DDR controller stands in for an HBM one (vlsr/presets/fabric/controller_characterization.yaml)."}]
+  bus: [{factor: 1.10, own: 1.05, kind: measured, source: "Hand value 0.40 pJ a bit, ngspice 0.44."}]
+  package: [{factor: 1.5, own: 1.10, kind: bracket, source: "0.13 pJ a bit here, 0.29 published for an interposer."}]
+  sram: [{factor: 1.8, own: 1.10, kind: bracket, source: "OpenRAM reads cost 1.8 to 3.5 times CACTI's (docs/results/simulator_crosscheck.md)."}]
+  arrays: [{factor: 1.4, own: 1.10, kind: bracket, source: "Zero-delay activity to gate-level glitches doubles array energy (docs/results/engine_fixes.md, section 4)."}]
+  vector: [{factor: 1.5, own: 1.10, kind: judgement, source: "One routed FPnew bank; no measurement."}]
+  network: [{factor: 1.5, own: 1.10, kind: judgement, source: "Switch power is not published."}]
+  standby: [{factor: 1.3, own: 1.05, kind: judgement, source: "HBM standby scaled from HBM3; leakage and clocks from open libraries at one corner."}]

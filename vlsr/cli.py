@@ -517,6 +517,18 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--algorithm", default="ring", choices=("ring", "tree", "in_switch"),
                    help="collective algorithm, with --chips (default ring)")
 
+    m = sub.add_parser("compare", help="two chips on one model: is the faster (or the more frugal) one clear, likely or tied, "
+                                        "given the errors each boundary carries", epilog=_EXIT_CODES)
+    m.add_argument("model", help=_MODEL_HELP)
+    m.add_argument("chip_a", help="chip spec, design or hardware YAML, or preset name")
+    m.add_argument("chip_b", help="the chip to hold against it")
+    m.add_argument("--phase", default="decode", choices=("decode", "prefill"))
+    m.add_argument("--batch", type=_positive_ints, default="1", help="batch sizes, comma separated (default 1)")
+    m.add_argument("--ctx", "--context", dest="ctx", type=_positive_int, default=4096, help="context length (default 4096)")
+    m.add_argument("--jobs", type=_positive_int, default=2, help="points run at once (default 2)")
+    m.add_argument("--draws", type=_positive_int, default=4000, help="times the errors are drawn (default 4000)")
+    _add_script_flags(m, "print the comparison as JSON, each boundary's error and its source included. Exit codes: 0 ok, 2 invalid input")
+
     # vlsr.rack owns its options; main() hands it the arguments before this parser runs.
     sub.add_parser("rack", add_help=False, help="a model on N chips: per-level collective time and energy, scaling "
                                                 "efficiency, rack power (vlsr rack --help for its options, and "
@@ -772,6 +784,23 @@ def _cmd_roofline(a: argparse.Namespace, reply: Optional[_Reply] = None) -> int:
         reply.give(rep)
     else:
         print(format_roofline(rep))
+    return 0
+
+
+def _cmd_compare(a: argparse.Namespace, reply: Optional[_Reply] = None) -> int:
+    from vlsr import bundled, compare
+    from vlsr.doctor import preflight
+
+    a.chip_a, a.chip_b = bundled.chip(a.chip_a), bundled.chip(a.chip_b)
+    for chip in (a.chip_a, a.chip_b):
+        cli_input.check_chip(chip)
+        preflight(chip)
+    a.model = cli_input.check_model(bundled.model(a.model))
+    rep = compare.compare(a.model, a.chip_a, a.chip_b, batches=[int(n) for n in str(a.batch).split(",")], context=a.ctx, phase=a.phase, jobs=a.jobs, draws=a.draws)
+    if reply is not None:
+        reply.give(rep)
+    else:
+        print(compare.format_report(rep))
     return 0
 
 
@@ -4550,7 +4579,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     av = list(sys.argv[1:] if argv is None else argv)
     # argparse takes any unambiguous prefix of an option, so --js is --json too where no --json-out competes. A command
     # without --json refuses it, and that refusal is a JSON object too.
-    prefix = len(av) > 1 and av[0] in ("run", "design", "rack", "roofline", "sweep", "doctor")
+    prefix = len(av) > 1 and av[0] in ("run", "design", "rack", "roofline", "compare", "sweep", "doctor")
     as_json = "--json" in av or (prefix and any(len(word) > 2 and "--json".startswith(word) for word in av[1:]))
     try:
         code = _json_main(av) if as_json else _dispatch(av)
@@ -4626,6 +4655,13 @@ def _command(av: List[str], reply: Optional[_Reply] = None) -> int:
 
             try:
                 return _cmd_roofline(args, reply)
+            except SetupError as e:
+                return refused(e)
+        if args.command == "compare":
+            from vlsr.doctor import SetupError
+
+            try:
+                return _cmd_compare(args, reply)
             except SetupError as e:
                 return refused(e)
         if args.command == "sweep":

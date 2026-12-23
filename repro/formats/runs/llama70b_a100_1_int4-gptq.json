@@ -1,0 +1,14 @@
+{
+ "llama70b_a100_1/int4-gptq": {
+  "step_ms": 40.07229103530152,
+  "kernels_ms": 39.793974035301005,
+  "other": 1194.0,
+  "products": 36497.8,
+  "site qkv": 4469.1,
+  "attention": 640.0,
+  "site o_proj": 2981.2,
+  "site mlp.gate_up": 19225.5,
+  "site mlp.down": 9822.1,
+  "head": 1462.2
+ }
+}

@@ -1,0 +1,15 @@
+{
+ "llama70b_h100_1/fp8": {
+  "step_ms": 30.10792493346615,
+  "kernels_ms": 30.10792493346621,
+  "other": 1147.1,
+  "quantize": 1026.3,
+  "products": 26619.5,
+  "site qkv": 2622.1,
+  "attention": 606.7,
+  "site o_proj": 2075.9,
+  "site mlp.gate_up.gemm_epilogue": 15343.9,
+  "site mlp.down": 6577.6,
+  "head": 708.2
+ }
+}

@@ -1,0 +1,19 @@
+{
+ "case": "prompt_2048",
+ "overlap": "true",
+ "batch": 4,
+ "tokens": 2048,
+ "step_ms": 92.30336973465862,
+ "attention_ms": 10.822259288395825,
+ "attention_terms_us": {
+  "compute:cuda_cores": 208.78,
+  "compute:tensor_core": 69.51,
+  "memory:hbm": 50.64,
+  "memory:rf": 14.47,
+  "memory:l2": 38.47,
+  "link:hbm_phy": 45.07,
+  "link:l2_crossbar": 11.22,
+  "memory_completion": 51.38,
+  "kernel_fixed": 8.52
+ }
+}

@@ -1,0 +1,19 @@
+{
+ "case": "table_5000_500",
+ "overlap": "true",
+ "batch": 201,
+ "tokens": 5250,
+ "step_ms": 34.11298526631134,
+ "attention_ms": 28.791205234407492,
+ "attention_terms_us": {
+  "compute:cuda_cores": 25.43,
+  "compute:tensor_core": 140.1,
+  "memory:l2": 551.03,
+  "memory:hbm": 724.85,
+  "memory:rf": 0.91,
+  "link:hbm_phy": 645.12,
+  "link:l2_crossbar": 275.28,
+  "memory_completion": 166.35,
+  "kernel_fixed": 8.52
+ }
+}

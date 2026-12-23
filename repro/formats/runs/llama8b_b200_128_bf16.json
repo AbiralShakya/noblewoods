@@ -1,0 +1,14 @@
+{
+ "llama8b_b200_128/bf16": {
+  "step_ms": 8.449849861312876,
+  "kernels_ms": 8.449849861312872,
+  "other": 528.3,
+  "products": 2444.4,
+  "site qkv": 331.6,
+  "attention": 5307.7,
+  "site o_proj": 250.1,
+  "site mlp.gate_up": 1211.8,
+  "site mlp.down": 650.8,
+  "head": 169.4
+ }
+}

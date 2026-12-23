@@ -74,6 +74,9 @@ class Formats:
     accumulator: str = "int32"               # int32 | exact: integer cells' sums, in the mesh and in SRAM
     float_accumulator: str = "fp32"          # fp32 | fp24: SRAM word of bf16 products' sums (attention)
     unpack: str = "wiring"                   # wiring | lanes: int4 weights to int8 cells
+    block_bits: str = "exact"                # exact | floor | ceil: bits per value of a block format, its share of the
+    #                                          block's scale included. The tile mapper takes whole bits only, so exact
+    #                                          (4.5 for nvfp4) falls back to a coarse bound; floor and ceil bracket it.
 
     def __post_init__(self):
         if self.accumulator not in ("int32", "exact"):
@@ -82,6 +85,8 @@ class Formats:
             raise ValueError("float_accumulator: fp32 or fp24")
         if self.unpack not in ("wiring", "lanes"):
             raise ValueError("unpack: wiring or lanes")
+        if self.block_bits not in ("exact", "floor", "ceil"):
+            raise ValueError("block_bits: exact, floor or ceil")
         if self.cells not in ("int8", "bf16", *BLOCK):
             raise ValueError(f"compute: no routed cell for {self.cells!r}")
 
@@ -230,6 +235,9 @@ def scope(fmts: Formats):
         FORMAT_BITS["fp24"] = 24.0
         for w in range(17, 32):
             FORMAT_BITS[f"int{w}"] = float(w)
+        if fmts.block_bits != "exact":
+            for f in BLOCK:
+                FORMAT_BITS[f] = float(getattr(math, fmts.block_bits)(FORMAT_BITS[f]))
         for f, same in (("mxfp4", "int4"), ("nvfp4", "int4"), ("mxfp8", "int8"), ("fp8_e4m3", "int8")):
             vec._DIRECT_CONVERSION[f, "fp32"] = vec._DIRECT_CONVERSION[same, "fp32"]
             vec._DIRECT_CONVERSION["fp32", f] = vec._DIRECT_CONVERSION["fp32", same]
@@ -335,8 +343,10 @@ def by_boundary(r: Mapping[str, Any]) -> Dict[str, Dict[str, float]]:
     return out
 
 
-def row(name: str, chip, model, batch: int, context: int) -> Dict[str, Any]:
+def row(name: str, chip, model, batch: int, context: int, block_bits: str = "exact") -> Dict[str, Any]:
     label, fmts = CHOICES[name]
+    if fmts.cells in BLOCK:
+        fmts = dataclasses.replace(fmts, block_bits=block_bits)
     r = evaluate(chip, model, batch, context, fmts, keep_ops=True)
     if not r.get("feasible"):
         return {"choice": name, "label": label, "batch": batch, "error": str(r.get("error")), "quality": QUALITY[name]}
@@ -367,6 +377,8 @@ def main(argv=None) -> int:
     ap.add_argument("model"); ap.add_argument("chip")
     ap.add_argument("--batch", default="16", help="comma-separated"); ap.add_argument("--context", type=int, default=4096)
     ap.add_argument("--choices", default="baseline,int_exact,int4", help="comma-separated, or all (about a minute each)")
+    ap.add_argument("--block-bits", default="exact", choices=("exact", "floor", "ceil"),
+                    help="whole bits per value for nvfp4, mxfp4 and mxfp8, which the tile mapper needs: floor and ceil bracket the exact 4.5, 4.25 and 8.25")
     ap.add_argument("--json", metavar="FILE", help="also write the rows here")
     a = ap.parse_args(argv)
     names = list(CHOICES) if a.choices == "all" else a.choices.split(",")
@@ -377,7 +389,7 @@ def main(argv=None) -> int:
     spec = load_yaml(a.chip)
     spec.setdefault("thermal", {"mode": "fixed", "junction_c": 25})
     chip = compile_chip(spec)
-    rows = [row(n, chip, a.model, int(b), a.context) for b in a.batch.split(",") for n in names]
+    rows = [row(n, chip, a.model, int(b), a.context, a.block_bits) for b in a.batch.split(",") for n in names]
     print(render(rows))
     if a.json:
         Path(a.json).write_text(json.dumps(rows, indent=1) + "\n")

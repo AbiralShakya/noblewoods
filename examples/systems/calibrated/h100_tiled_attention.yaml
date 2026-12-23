@@ -1,0 +1,9 @@
+# One H100-SXM5-80GB whose fused attention kernel loads a later block of keys and values while it computes an earlier one.
+# The preset (fusion.overlap.attention: true) starts all the compute after the last byte. The A100, B200 and B300 descriptions already say tiled.
+# Off unless this file is named, or --set fusion.overlap.attention=tiled. Scores and misses: docs/results/decode_attention_overlap.md.
+extends: nvidia_h100_sxm
+fusion:
+  overlap: {attention: tiled}
+  source: >-
+    github.com/vllm-project/flash-attention at b995998b: hopper/mainloop_fwd_sm90_tma_gmma_ws.hpp (the producer warpgroup's loop loads keys and
+    values for block n - 1 while the consumer computes block n) and hopper/flash_fwd_launch_template.h (kStages = 2 buffers). Fused kernels: the preset's sources.

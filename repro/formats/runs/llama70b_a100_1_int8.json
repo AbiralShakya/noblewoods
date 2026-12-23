@@ -1,0 +1,15 @@
+{
+ "llama70b_a100_1/int8": {
+  "step_ms": 44.66928961544399,
+  "kernels_ms": 44.39097261544384,
+  "other": 1194.8,
+  "quantize": 921.0,
+  "products": 40173.0,
+  "site qkv": 4118.9,
+  "attention": 640.0,
+  "site o_proj": 3316.0,
+  "site mlp.gate_up": 21743.8,
+  "site mlp.down": 10994.3,
+  "head": 1462.2
+ }
+}
