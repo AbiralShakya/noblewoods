@@ -2,6 +2,78 @@
 
 At 4,096 tokens, for the chips that run the step, `vlsr roofline`'s speed and energy. Everything is modelled. `python repro/headline_numbers.py run FILE.json` makes a set, `table BEFORE.json AFTER.json` compares two.
 
+## The public version of 22 December against this one
+
+`vlsr roofline` with its defaults, commit 33dea63f and this version, run by the same script. Tokens a second and energy a token. A step that fits neither is left out; the prompt of Qwen3-8B on our two chips takes over 30 minutes and was not finished.
+
+| Chip | Model | Step | Public, 22 December | Now | Speed | Energy |
+|---|---|---|---:|---:|---:|---:|
+| A100 | Qwen3-8B | decode, 1 | 9.27, 9,323 mJ | 109, 2,353 mJ | x 11.8 | x 0.252 |
+| A100 | Qwen3-8B | decode, 16 | 148.3, 650.1 mJ | 1,114, 244.9 mJ | x 7.51 | x 0.377 |
+| A100 | Qwen3-8B | decode, 64 | 593.3, 216.5 mJ | 2,063, 139.5 mJ | x 3.48 | x 0.644 |
+| A100 | Qwen3-8B | prefill, 1 | 32,083, 10.61 mJ | 17,990, 18.23 mJ | x 0.561 | x 1.72 |
+| A100 | Qwen3-8B | forward, 1 | 16,560, 19.8 mJ | 16,560, 19.8 mJ | x 1 | x 1 |
+| H100 | Qwen3-8B | decode, 1 | 186.9, 770.8 mJ | 170.9, 1,279 mJ | x 0.915 | x 1.66 |
+| H100 | Qwen3-8B | decode, 16 | 1,793, 98.58 mJ | 1,699, 139 mJ | x 0.948 | x 1.41 |
+| H100 | Qwen3-8B | decode, 64 | 3,144, 64.95 mJ | 3,074, 82.01 mJ | x 0.978 | x 1.26 |
+| H100 | Qwen3-8B | prefill, 1 | 83,331, 7.515 mJ | 49,683, 12.65 mJ | x 0.596 | x 1.68 |
+| H100 | Qwen3-8B | forward, 1 | 42,723, 14.25 mJ | 42,723, 14.3 mJ | x 1 | x 1 |
+| B200 | Qwen3-8B | decode, 1 | 747.7, 621.4 mJ | 422.7, 1,280 mJ | x 0.565 | x 2.06 |
+| B200 | Qwen3-8B | decode, 16 | 5,925, 86.4 mJ | 4,290, 134.4 mJ | x 0.724 | x 1.56 |
+| B200 | Qwen3-8B | decode, 64 | 9,028, 59.82 mJ | 7,904, 77.17 mJ | x 0.875 | x 1.29 |
+| B200 | Qwen3-8B | prefill, 1 | 158,341, 6.316 mJ | 99,551, 9.766 mJ | x 0.629 | x 1.55 |
+| B200 | Qwen3-8B | forward, 1 | 90,233, 10.81 mJ | 90,233, 10.85 mJ | x 1 | x 1 |
+| B200 | Qwen3-8B | backward, 1 | 47,654, 20.62 mJ | 47,654, 20.71 mJ | x 1 | x 1 |
+| MI300X | Qwen3-8B | decode, 1 | 421.1, 780.1 mJ | 253.4, 1,544 mJ | x 0.602 | x 1.98 |
+| MI300X | Qwen3-8B | decode, 16 | 3,377, 107.1 mJ | 2,535, 162.5 mJ | x 0.751 | x 1.52 |
+| MI300X | Qwen3-8B | decode, 64 | 5,164, 73.66 mJ | 4,612, 93.37 mJ | x 0.893 | x 1.27 |
+| MI300X | Qwen3-8B | prefill, 1 | 107,828, 6.956 mJ | 65,996, 11.36 mJ | x 0.612 | x 1.63 |
+| MI300X | Qwen3-8B | forward, 1 | 60,743, 12.35 mJ | 60,252, 12.45 mJ | x 0.992 | x 1.01 |
+| MI300X | Qwen3-8B | backward, 1 | 16,195, 34.09 mJ | 16,195, 34.86 mJ | x 1 | x 1.02 |
+| `nw45_vlsr_realistic` | Qwen3-8B | decode, 1 | 66.85, 1,009 mJ | 64.26, 1,058 mJ | x 0.961 | x 1.05 |
+| `nw45_vlsr_realistic` | Qwen3-8B | decode, 16 | 263, 232.1 mJ | 261, 241.2 mJ | x 0.992 | x 1.04 |
+| `nw45_vlsr_realistic` | Qwen3-8B | decode, 64 | 270.4, 215 mJ | 269.4, 222 mJ | x 0.996 | x 1.03 |
+| `nw45_vlsr_realistic` | Qwen3-8B | forward, 1 | 227.6, 289.4 mJ | 227.6, 289.5 mJ | x 1 | x 1 |
+| `nw45_vlsr_realistic` | Qwen3-8B | backward, 1 | 143.9, 547.8 mJ | 143.9, 550.6 mJ | x 1 | x 1.01 |
+| `nw45_vlsr2` | Qwen3-8B | decode, 1 | 65.99, 1,082 mJ | 65.99, 1,119 mJ | x 1 | x 1.03 |
+| `nw45_vlsr2` | Qwen3-8B | decode, 16 | 378.1, 204.6 mJ | 378.1, 210.3 mJ | x 1 | x 1.03 |
+| `nw45_vlsr2` | Qwen3-8B | decode, 64 | 399.4, 184.9 mJ | 399.4, 189.1 mJ | x 1 | x 1.02 |
+| `nw45_vlsr2` | Qwen3-8B | forward, 1 | 322.8, 248.8 mJ | 322.8, 250.6 mJ | x 1 | x 1.01 |
+| `nw45_vlsr2` | Qwen3-8B | backward, 1 | 182.9, 506.8 mJ | 182.9, 513.7 mJ | x 1 | x 1.01 |
+| A100 | Qwen4-35B-A3B | decode, 1 | 5.427, 14,837 mJ | 46.04, 2,410 mJ | x 8.48 | x 0.162 |
+| A100 | Qwen4-35B-A3B | decode, 16 | 86.54, 1,030 mJ | 745.6, 327.6 mJ | x 8.62 | x 0.318 |
+| A100 | Qwen4-35B-A3B | decode, 64 | 346.2, 301 mJ | 1,419, 181.3 mJ | x 4.1 | x 0.602 |
+| A100 | Qwen4-35B-A3B | prefill, 1 | 21,975, 9.127 mJ | 21,975, 13.44 mJ | x 1 | x 1.47 |
+| H100 | Qwen4-35B-A3B | decode, 1 | 169.5, 600.3 mJ | does not fit |  |  |
+| H100 | Qwen4-35B-A3B | decode, 16 | 918.8, 140.3 mJ | does not fit |  |  |
+| H100 | Qwen4-35B-A3B | decode, 64 | 1,276, 108.6 mJ | does not fit |  |  |
+| H100 | Qwen4-35B-A3B | prefill, 1 | 93,640, 4.667 mJ | does not fit |  |  |
+| B200 | Qwen4-35B-A3B | decode, 1 | 831.9, 398.9 mJ | 803.2, 613.1 mJ | x 0.965 | x 1.54 |
+| B200 | Qwen4-35B-A3B | decode, 16 | 3,282, 128.6 mJ | 2,006, 226.1 mJ | x 0.611 | x 1.76 |
+| B200 | Qwen4-35B-A3B | decode, 64 | 5,153, 87.93 mJ | 3,520, 136.6 mJ | x 0.683 | x 1.55 |
+| B200 | Qwen4-35B-A3B | prefill, 1 | 187,894, 4.131 mJ | 111,178, 7.039 mJ | x 0.592 | x 1.7 |
+| B200 | Qwen4-35B-A3B | forward, 1 | 105,403, 7.364 mJ | 105,403, 7.616 mJ | x 1 | x 1.03 |
+| MI300X | Qwen4-35B-A3B | decode, 1 | 554.8, 448.1 mJ | 508.4, 709.6 mJ | x 0.916 | x 1.58 |
+| MI300X | Qwen4-35B-A3B | decode, 16 | 2,554, 138.7 mJ | 1,814, 232.6 mJ | x 0.71 | x 1.68 |
+| MI300X | Qwen4-35B-A3B | decode, 64 | 3,889, 94.64 mJ | 2,984, 143.4 mJ | x 0.767 | x 1.52 |
+| MI300X | Qwen4-35B-A3B | prefill, 1 | 171,297, 4.013 mJ | 85,290, 7.434 mJ | x 0.498 | x 1.85 |
+| MI300X | Qwen4-35B-A3B | forward, 1 | 79,190, 7.978 mJ | 79,190, 8.2 mJ | x 1 | x 1.03 |
+| `nw45_vlsr_realistic` | Qwen4-35B-A3B | decode, 1 | 118.9, 502.3 mJ | 113.7, 527.8 mJ | x 0.957 | x 1.05 |
+| `nw45_vlsr_realistic` | Qwen4-35B-A3B | decode, 16 | 313.5, 180.2 mJ | 305.6, 186.8 mJ | x 0.975 | x 1.04 |
+| `nw45_vlsr_realistic` | Qwen4-35B-A3B | decode, 64 | 382.6, 135.8 mJ | 374.9, 139.7 mJ | x 0.98 | x 1.03 |
+| `nw45_vlsr_realistic` | Qwen4-35B-A3B | prefill, 1 | 1,026, 53.53 mJ | 987.2, 55.43 mJ | x 0.962 | x 1.04 |
+| `nw45_vlsr2` | Qwen4-35B-A3B | decode, 1 | 125.9, 514.7 mJ | 125.9, 530.3 mJ | x 1 | x 1.03 |
+| `nw45_vlsr2` | Qwen4-35B-A3B | decode, 16 | 435.3, 152.5 mJ | 435.3, 157.9 mJ | x 1 | x 1.04 |
+| `nw45_vlsr2` | Qwen4-35B-A3B | decode, 64 | 556.9, 110.8 mJ | 556.9, 114 mJ | x 1 | x 1.03 |
+| `nw45_vlsr2` | Qwen4-35B-A3B | prefill, 1 | 1,321, 45.49 mJ | 1,321, 45.96 mJ | x 1 | x 1.01 |
+
+- **The A100's decode is 3.5 to 12 times as fast** because the default sampler was one that launches a kernel for every candidate token. The default is now one that a serving program would use ([GPU_SAMPLER.md](../GPU_SAMPLER.md)). The H100 gains from it too, and loses more to the next change.
+- **GPUs run BF16 and not INT8**, the format these two models were released in. That is why the B200 and MI300X are slower and why Qwen4-35B-A3B no longer fits one H100. The old default is `--precision weights=int8,activations=int8,compute=int8,kv_cache=bf16`.
+- **Memory costs more energy**: random data in place of zeros.
+- **Our chips** turn on every known correction.
+
+The rest of this page takes the changes one at a time.
+
 ## GPUs: the checkpoint's own format in place of INT8
 
 `vlsr roofline`, `compare`, `vlsr.run`, the tables and the workbench started a GPU preset from INT8 weights and products with a BF16 cache. They now price the checkpoint as it was released, BF16 for these two models, as the command line did
