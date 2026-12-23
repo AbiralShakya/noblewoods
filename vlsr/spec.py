@@ -344,6 +344,12 @@ class ComputeUnit:
     # Modes implemented by a reconfigurable systolic array. Omit for a fixed dataflow.
     dataflows: Tuple[str, ...] = ()
     output_drain_rows_per_cycle: Optional[int] = None
+    # Opt-in corrections (vlsr.accuracy), left out of a described unit that does not use them. weight_arrival: a broadcast load
+    # writes a row in all columns at once ("together") or through delay registers ("skewed", which are in the area and
+    # energy above). wave_row_cycles_by_format: clocks a partial sum takes to move down one row.
+    weight_arrival: Optional[Literal["together", "skewed"]] = field(default=None, kw_only=True)
+    wave_row_cycles_by_format: Dict[str, int] = field(default_factory=dict, kw_only=True)
+    fold_drain_basis: Optional[Literal["by_format"]] = field(default=None, kw_only=True)
     # Clocked cycles to set the mode for a kernel, including any required drain.
     dataflow_setup_cycles: Optional[int] = None
     dataflow_setup_energy_pj: Optional[float] = None
@@ -777,7 +783,7 @@ class HardwareSpec:
         for unit in data["compute"]:
             for field in ("systolic_columns_by_format", "systolic_fill_cycles_by_format",
                           "operand_ingress_bytes_per_s_by_format", "partial_sum_unit", "accumulator_add_energy_pj",
-                          "clock_pj_per_cycle",
+                          "clock_pj_per_cycle", "weight_arrival", "wave_row_cycles_by_format", "fold_drain_basis",
                           "vector_instructions", "vector_resources", "vector_resource_width"):
                 if not unit[field]:
                     del unit[field]

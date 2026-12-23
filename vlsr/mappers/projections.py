@@ -6,6 +6,7 @@ from functools import lru_cache
 import math
 
 from vlsr.ir import FORMAT_BITS
+from vlsr.weight_arrival import load_cycles
 from vlsr.mappers.accelforge import (
     _NativeMappingRejected, _Tree, _UNPRICED_ACTION, _UNPRICED_COMPONENT, _local_sram, _loop, _memory, _run_tree,
     _store, _tile_sizes,
@@ -457,7 +458,7 @@ def _build_projection(ops, units, hw, homes, local, budgets, shard_width=None, e
             cf, kf = math.ceil(n / cols) * len(halves), math.ceil(mat.k / rows)
             folds = cf * kf
             fill = unit.fill_drain_cycles(mat.compute_fmt)
-            load = math.ceil(rows / (unit.weight_load_rows_per_cycle or 1))
+            load = load_cycles(unit, rows, mat.compute_fmt)
             if unit.fold_pipelining == "none":
                 cycles = folds * (m + load + fill)
             elif unit.fold_pipelining == "double_buffered":

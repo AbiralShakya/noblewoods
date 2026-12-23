@@ -35,6 +35,11 @@ def _thermal_modes():
     return THERMAL_MODES
 
 
+def _accuracy():
+    from vlsr.accuracy import OPTIONS
+    return OPTIONS
+
+
 def _excludable():
     from vlsr.evaluate import EXCLUDABLE_TERMS
     return list(EXCLUDABLE_TERMS)
@@ -190,6 +195,8 @@ def design_fields(base: Path) -> List[dict]:
         F("package.die_to_die", "fixed", "Set by the packaging design.", fixed=True, default="none"),
         F("system.chips", "fixed", "Chip specs compile single-chip systems.", fixed=True, default=1),
         F("system.scale_up", "fixed", "Chip specs compile single-chip systems.", fixed=True, default="none"),
+        *(F(f"accuracy.{name}", "choice", what, choices=list(choices), status="derived", source=source, default=None)
+          for name, (choices, what, source) in _accuracy().items() if name != "hbm_timing"),
         F("choices.weight_prefetch", "choice", "Cross-kernel weight prefetch from HBM into SRAM.",
           choices=["off", "auto", "on"], default="off"),
         F("choices.gdn_qk_l2norm", "choice", "Gated DeltaNet decode with the fused recurrent update: in_kernel (default: "

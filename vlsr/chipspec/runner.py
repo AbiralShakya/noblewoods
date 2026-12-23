@@ -120,11 +120,13 @@ def _design_scope(edits: Dict[str, Any]):
             p["logic_area_estimate_mm2"] += cnt * bc["area_mm2_per_array"][str(n)]
         return p
 
+    from vlsr.accuracy import scope as accuracy
     from vlsr.mappers.online_stripes import folds
     lg.vector_bank, lg.logic_profile = vb, lp
     from vlsr.array_design import scope as _array_design          # opt-in compute.arrays shape / dataflow / buffer
     try:
-        with _array_design(edits.get("array_design")), folds(edits.get("attention_folds")):
+        with _array_design(edits.get("array_design")), folds(edits.get("attention_folds")), \
+                accuracy(edits.get("accuracy")):
             yield
     finally:
         lg.vector_bank, lg.logic_profile = vb0, lp0

@@ -46,7 +46,7 @@ PKG = HERE.parent
 REPO = PKG.parent
 SCHEMA_VERSION = 1
 TOP_KEYS = ("chip", "base", "process", "clock", "die", "compute", "memory", "floorplan", "package", "system",
-            "choices", "thermal", "power", "overrides", "options", "notes", "schema", "blocks")
+            "choices", "thermal", "power", "overrides", "options", "notes", "schema", "blocks", "accuracy")
 DERIVED = (None, "derived")
 BASE_KINDS = "design:<packaging example>, preset:<name>, file:<preset YAML>"
 THERMAL_MODES = ("solved", "fixed")     # thermal.mode: the HotSpot coupled solve, or every die at junction_c
@@ -583,6 +583,12 @@ def _compile_design(spec, base: Path) -> CompiledChip:
                                           above=-273.15)
     elif "junction_c" in th:
         _err("thermal.junction_c", "only fixed mode takes a junction temperature")
+    if spec.get("accuracy"):                         # opt-in corrections: vlsr/accuracy.py
+        from vlsr.accuracy import check
+        try:
+            edits["accuracy"] = {**edits.get("accuracy", {}), **check(spec["accuracy"])}
+        except ValueError as e:
+            raise ChipSpecError(f"chip spec: {e}") from e
     over = _overrides(spec)
     probe = copy.deepcopy(base_doc)
     for path, v in over.items():
@@ -606,6 +612,8 @@ def _overrides(spec) -> Dict[str, Any]:
 
 def _compile_preset(spec, base: Path) -> CompiledChip:
     from vlsr.spec import load_yaml
+    if spec.get("accuracy"):
+        _err("accuracy", "these corrections apply to chips built from a design base, not to a measured preset")
     d = load_yaml(base)
     if "extends" in d:
         # A system file that extends a preset (e.g. examples/systems/*_vllm_graph.yaml): resolve it the way the

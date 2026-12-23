@@ -6,6 +6,7 @@ from functools import lru_cache
 import math
 
 from vlsr.ir import Access, FORMAT_BITS, SoftmaxReduction
+from vlsr.weight_arrival import load_cycles
 from vlsr.mappers.accelforge import (
     _NativeMappingRejected, _UNPRICED_ACTION, _UNPRICED_COMPONENT, _local_sram, _loop, _memory,
     _native_mapping_workers, _store,
@@ -561,7 +562,7 @@ def build_attention(ops, unit, hw, homes, local, budget, head_tile=None):
     blocks = tuple(_blocks(mask, queries, keys, tile, key_tile))
     live = list(lifetimes(tile))
     fill = unit.fill_drain_cycles(qk.compute_fmt, derived=rows + physical_cols - 2)
-    load = math.ceil(rows / (unit.weight_load_rows_per_cycle or 1))
+    load = load_cycles(unit, rows, qk.compute_fmt)
     # Consecutive output-column folds have independent partial sums. Keep a
     # rotated stripe for each still in-flight fold until its results retire.
     # With fewer stripes the bank drains the group before reusing a stripe.

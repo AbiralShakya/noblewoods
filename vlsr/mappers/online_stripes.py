@@ -14,6 +14,7 @@ import math
 from contextlib import contextmanager
 from contextvars import ContextVar
 
+from vlsr.weight_arrival import load_cycles
 from vlsr.mappers.base import BufferLifetime
 
 _folds: ContextVar[str] = ContextVar("online_attention_folds", default="single_stripe")
@@ -33,8 +34,8 @@ def enabled(unit) -> bool:
     return _folds.get() == "overlapped" and unit.fold_pipelining == "pipelined"
 
 
-def _shape(unit, queries, cols, inner, rows, columns):
-    load = math.ceil(rows / (unit.weight_load_rows_per_cycle or 1))
+def _shape(unit, queries, cols, inner, rows, columns, fmt):
+    load = load_cycles(unit, rows, fmt)
     col_folds, red_folds = math.ceil(cols / columns), math.ceil(inner / rows)
     return col_folds, red_folds, red_folds * max(queries, load)
 
@@ -44,7 +45,7 @@ def reserve(unit, local, budget, reservations, products, queries, rows, columns)
     reduction length) of the score and the value product over one key block."""
     held, added = {}, []
     for op, bits, cols, inner in products:
-        col_folds, red_folds, period = _shape(unit, queries, cols, inner, rows, columns)
+        col_folds, red_folds, period = _shape(unit, queries, cols, inner, rows, columns, op.compute_fmt)
         extra = 0
         if col_folds > 1 and red_folds > 1:
             stripe = math.ceil(queries * min(cols, columns) * bits / (8 * budget.granule_bytes)) * budget.granule_bytes
@@ -59,7 +60,7 @@ def reserve(unit, local, budget, reservations, products, queries, rows, columns)
 
 def service(unit, queries, cols, inner, rows, columns, fmt, stripes):
     """(cycles, stationary loads, drains waited for) of one product over one key block."""
-    col_folds, red_folds, period = _shape(unit, queries, cols, inner, rows, columns)
+    col_folds, red_folds, period = _shape(unit, queries, cols, inner, rows, columns, fmt)
     fill = unit.fill_drain_cycles(fmt)
     needed = min(col_folds, 1 + math.ceil(fill / period))
     drains = 1 if red_folds == 1 or stripes >= needed else math.ceil(col_folds / stripes)

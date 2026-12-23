@@ -78,6 +78,8 @@ def _multi_query_attention_hardware(ops, units, hw, homes, local):
                    matrix.physical_columns(fmt), matrix.systolic_fill_cycles_by_format.get(fmt))
                   for fmt in formats),
             matrix.pipeline_fill_drain_cycles,
+            *((matrix.weight_arrival, tuple(sorted(matrix.wave_row_cycles_by_format.items())), matrix.fold_drain_basis)
+              if matrix.weight_arrival or matrix.fold_drain_basis else ()),
         ))
     except (EvaluationError, IndexError, TypeError):
         # Let the actual builder handle unsupported geometry and input types.

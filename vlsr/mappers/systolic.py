@@ -5,6 +5,7 @@ from dataclasses import dataclass, replace
 from functools import lru_cache
 import math
 
+from vlsr.weight_arrival import load_cycles
 from vlsr.mappers.accelforge import (
     ACCELFORGE_VERSION, _NativeMappingRejected, _UNPRICED_ACTION, _UNPRICED_COMPONENT,
     _bound_operands, _local_sram, _loop, _memory, _run_tree, _store, _tile_sizes,

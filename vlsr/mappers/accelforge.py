@@ -10,6 +10,7 @@ import json
 import math
 
 from vlsr.ir import Op
+from vlsr.weight_arrival import load_cycles
 from vlsr.mappers.base import (
     ATTENTION_SPLIT_CHOICES, BufferLifetime, CapacityError, EvaluationError, LevelTraffic, MappingResult,
     NativeAction, Panel, TilePlan, class_value, ideal_matrix_cycles, level_capacity, link_path, make_mapper, register_mapper, wave_peak_sum,
@@ -364,7 +365,7 @@ class _Gemm:
         panel_count, loads = 0, 0
         input_bytes = 0.0
         fill = unit.fill_drain_cycles(op.compute_fmt)
-        load = math.ceil(self.rows / (unit.weight_load_rows_per_cycle or 1))
+        load = load_cycles(unit, self.rows, op.compute_fmt)
         for m, m_repeats in _tile_sizes(op.m, tile_rows):
             for n, n_repeats in _tile_sizes(op.n, tile_cols):
                 native = _native_tile_actions(m, n, op.k, self.rows, self.columns, widths, self.psum,
