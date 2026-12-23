@@ -194,6 +194,7 @@ stages:
     pool: prompt
     workload:
       model: models/fullstack_decoder.json
+      precision: {weights: int8, activations: int8, kv_cache: bf16, compute: int8}
       phase: prefill
       parallelism: &layers {pp: 2, microbatches: 1}
       pipeline: &owners
@@ -204,6 +205,7 @@ stages:
     pool: generation
     workload:
       model: models/fullstack_decoder.json
+      precision: {weights: int8, activations: int8, kv_cache: bf16, compute: int8}
       phase: decode
       parallelism: *layers
       pipeline: *owners

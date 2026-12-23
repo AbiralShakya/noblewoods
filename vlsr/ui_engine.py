@@ -70,7 +70,7 @@ FORMAT_LABELS = {"bf16": "BF16", "fp16": "FP16", "fp8_e4m3": "FP8 (E4M3)", "int8
                  "mxfp4": "FP4 (MXFP4)", "int4": "INT4"}
 FORMAT_ALIASES = {"fp8": "fp8_e4m3", "fp4": "nvfp4"}
 PRECISION_ROLES = ("weights", "activations", "kv_cache", "compute")
-DEFAULT_PRECISION = {"weights": "int8", "activations": "int8", "kv_cache": "bf16", "compute": "int8"}
+INT8_PRECISION = {"weights": "int8", "activations": "int8", "kv_cache": "bf16", "compute": "int8"}      # an option: unstated, a step runs in the checkpoint's formats
 
 # Knobs the workbench explains. Labels are what the interface shows; paths are YAML paths in the design file.
 KNOB_LABELS = {
@@ -2540,21 +2540,23 @@ def precision_card(config: Mapping[str, Any], summary: Mapping[str, Any]) -> Dic
     """The number formats in effect, and the ones this hardware can switch to."""
     stated = get_path(config, "workload.precision")
     stated = stated if isinstance(stated, Mapping) else {}
-    values = {role: str(stated.get(role) or (summary.get("precision") or {}).get(role) or DEFAULT_PRECISION[role])
+    values = {role: str(stated.get(role) or (summary.get("precision") or {}).get(role) or "bf16")
               for role in PRECISION_ROLES}
+    # A checkpoint released in several formats: "mxfp4+fp8_e4m3+bf16".
+    labels = {**FORMAT_LABELS, **{fmt: " + ".join(FORMAT_LABELS.get(part, part.upper()) for part in fmt.split("+")) for fmt in values.values() if "+" in fmt}}
     if is_chip(config):
-        return {"values": values, "fixed": True, "options": {}, "presets": [], "labels": FORMAT_LABELS}
+        return {"values": values, "fixed": True, "options": {}, "presets": [], "labels": labels}
     compute = [f for f in FORMAT_LABELS if f in (matrix_formats(config) or ("bf16", "int8"))]
     # The characterized fabrics have no converter from block floating point.
     storage = [f for f in FORMAT_LABELS if f in compute or f == "int4" or not _is_fabric(config)]
     presets = [{"label": FORMAT_LABELS[f], "values": dict.fromkeys(PRECISION_ROLES, f)} for f in compute]
     if "int8" in compute:
-        presets.append({"label": "INT8 · BF16 KV cache", "values": dict(DEFAULT_PRECISION)})
+        presets.append({"label": "INT8 · BF16 KV cache", "values": dict(INT8_PRECISION)})
     if "bf16" in compute:
         presets.append({"label": "INT4 weights · BF16", "values": {**dict.fromkeys(PRECISION_ROLES, "bf16"),
                                                                    "weights": "int4"}})
-    return {"values": values, "fixed": False, "presets": presets, "labels": FORMAT_LABELS,
-            "options": {"weights": storage, "activations": compute, "kv_cache": storage, "compute": compute}}
+    return {"values": values, "fixed": False, "presets": presets, "labels": labels,
+            "options": {"weights": [*([values["weights"]] if "+" in values["weights"] else []), *storage], "activations": compute, "kv_cache": storage, "compute": compute}}
 
 
 def headline(summary: Mapping[str, Any], thermal_mode: str) -> Dict[str, Any]:
@@ -3091,8 +3093,9 @@ def fix_candidates(config: Mapping[str, Any], summary: Mapping[str, Any]) -> Lis
                       for n in shorter if n < context])
         if isinstance(batch, int):
             fixes.append(smaller_batch(dict.fromkeys(max(1, batch // k) for k in (4, 16) if batch > 1)))
-        if (get_path(config, "workload.precision.weights") or DEFAULT_PRECISION["weights"]) in ("bf16", "fp16"):
-            fixes.append([{"label": "INT8 weights", "patch": {"workload.precision.weights": "int8"}}])
+        if (get_path(config, "workload.precision.weights") or "bf16") in ("bf16", "fp16"):
+            narrow = {f"workload.precision.{role}": "int8" for role, fmt in INT8_PRECISION.items() if fmt == "int8"}
+            fixes.append([{"label": "INT8", "patch": narrow}] if "int8" in matrix_formats(config) else [{"label": "INT8 weights", "patch": {"workload.precision.weights": "int8"}}])
         if get_path(config, "hardware.extends") != "fabric_hbm":
             # A reference chip states no chip count, so the fabric would otherwise start as a single chip.
             sizes = dict.fromkeys([tp, 4, 16] if isinstance(tp, int) and not chip else [4, 16])
@@ -3103,6 +3106,9 @@ def fix_candidates(config: Mapping[str, Any], summary: Mapping[str, Any]) -> Lis
         if isinstance(batch, int) and batch > 1:
             fixes.append(smaller_batch([max(1, batch // 2)]))
         fixes.append(shard([tp * 2]))
+    elif category == "precision":       # a checkpoint released in a format this chip's matrix units do not multiply
+        fixes += [[{"label": FORMAT_LABELS[fmt], "patch": {f"workload.precision.{role}": fmt for role in PRECISION_ROLES}}]
+                  for fmt in ("bf16", "fp8_e4m3", "int8") if fmt in matrix_formats(config)][:2]
     elif category == "topology":
         fixes.append([{"label": "Tensor parallel 4", "patch": {"workload.parallelism.tp": 4}}])
     if chip:     # a reference chip takes only these settings (see _check_chip_config); a fabric takes its chip count too

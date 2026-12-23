@@ -822,8 +822,6 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
             chip_tp = int(pmeta.get("default_tp") or (req.tp if is_fabric else 1))
             if is_fabric and pmeta.get("installed_chips"):
                 chip_tp = min(int(req.tp), int(pmeta["installed_chips"]))
-            supported_fmts = pmeta.get("supported_formats") or []
-            needs_bf16 = (not is_fabric) and bool(supported_fmts) and ("int8" not in supported_fmts) and ("bf16" in supported_fmts)
             for b in batches:
                 wl: Dict[str, Any] = {
                     "model": req.model,
@@ -833,8 +831,6 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
                     # a reference chip runs as the single chip its spec states
                     **({} if cid.startswith(E.CHIP_PREFIX) else {"parallelism": {"tp": chip_tp}}),
                 }
-                if needs_bf16:
-                    wl["precision"] = {"weights": "bf16", "activations": "bf16", "kv_cache": "bf16", "compute": "bf16"}
                 cfg = {"hardware": {"extends": cid}, "workload": wl}
                 tasks.append((cid, cname, cshort, b, yaml.safe_dump(cfg, sort_keys=False)))
 

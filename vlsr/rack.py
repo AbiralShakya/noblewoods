@@ -635,12 +635,13 @@ def baseline_of(report: Dict[str, Any]) -> Dict[str, Any]:
     """The one-chip step rack() splits, from a one-chip roofline report (vlsr.roofline)."""
     if report["chips"] > 1:
         raise ValueError(f"{report['chip']}: its workload already runs on {report['chips']} chips; give a one-chip design")
+    from vlsr.format_notes import said
     s, background, hooks = report["summary"], report["background"]["energy_j"], report.get("hooks") or {}
     return {"chip": report["chip"], "feasible": True, "infeasible": None, "phase": report["phase"],
             "step_s": s["step_time_s"], "tokens_per_step": report["tokens_per_step"],
             "energy_j_per_step": s["step_energy_j"],
             "static_w": background / s["step_time_s"] if background is not None else None, "power_w": s["power_w"],
-            "activation_format": (hooks.get("precision") or {}).get("activations"),
+            "activation_format": (hooks.get("precision") or {}).get("activations"), "formats": said(hooks.get("precision")),
             "training": hooks.get("training"), "memory": hooks.get("memory")}
 
 
@@ -723,7 +724,7 @@ def _simulate_serving_baseline(model: str, chip: Any, point: Dict[str, Any]) -> 
     batch, context, phase = point["batch"], point["context"], point["phase"]
     from vlsr.lookup_tables import on_chip_only
     with on_chip_only():                    # this module counts each chip's share of a model that does not fit
-        card = api._run(model, chip, batch, context, phase, precision=point["precision"])      # in the formats vlsr.roofline prices, so that both start from one chip
+        card = api.run(model, chip, batch=batch, context=context, phase=phase, precision=point["precision"])
     if not card.feasible and out_of_memory(card.infeasible):
         try:
             report = enlarged_report(model, chip, ValueError(card.infeasible), **point)
@@ -742,7 +743,7 @@ def _simulate_serving_baseline(model: str, chip: Any, point: Dict[str, Any]) -> 
                                   if card.energy_j_per_token else None),
             "static_w": (sum(v for g, v in card.energy_split if g in STATIC_GROUPS) * tokens / card.step_time_s
                          if card.energy_split and card.step_time_s else None),
-            "power_w": card.power_w, "activation_format": formats.get("activations"),
+            "power_w": card.power_w, "activation_format": formats.get("activations"), "formats": card.formats,
             "recorded_mapper": result.get("contraction_mapper")}
 
 
@@ -956,7 +957,8 @@ def sweep(model: str, chip: str, *, topology: str, strategy: str, algorithm: str
                  "skipped": f"one-chip baseline infeasible: {one['infeasible']}"} for n in gpus]
     shape = model_shape(model, one.get("activation_format"))
     with accuracy.network(chip):
-        return _sweep_rows(shape, one, gpus, topology, strategy, algorithm, port_fraction)
+        rows = _sweep_rows(shape, one, gpus, topology, strategy, algorithm, port_fraction)
+    return [{**row, "formats": one["formats"]} if one.get("formats") and "skipped" not in row else row for row in rows]
 
 
 def _sweep_rows(shape, one, gpus, topology, strategy, algorithm, port_fraction) -> List[Dict[str, Any]]:
@@ -1053,7 +1055,8 @@ def main(argv=None) -> int:
                      context=a.context, phase=a.phase, gpus=[int(x) for x in a.gpus.split(",")],
                      cache=Path(a.cache) if a.cache and not a.no_cache else None, port_fraction=a.port_fraction,
                      precision=precision or None)
-    print(f"{model_name(a.model)} on {Path(a.chip).stem}: {a.phase}, {a.strategy}, {a.algorithm}, {a.topology}")
+    formats = next((r["formats"] for r in rows if r.get("formats")), "")
+    print(f"{model_name(a.model)} on {Path(a.chip).stem}: {a.phase}, {a.strategy}, {a.algorithm}, {a.topology}" + (f", {formats}" if formats else ""))
     for row in rows:
         print(_fmt(row))
     notes = next((r["assumptions"] for r in rows if "assumptions" in r), [])

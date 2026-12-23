@@ -101,6 +101,7 @@ hardware:
     power_limit_w: "The fabric_hbm reference budget, per chip rank (each rank is a whole reference die)."
 workload:
   model: ../../../tests/fixtures/hf_configs/qwen4_35b_a3b/config.json
+  precision: {weights: int8, activations: int8, kv_cache: bf16, compute: int8}
   phase: decode
   batch: 1
   context: 4096

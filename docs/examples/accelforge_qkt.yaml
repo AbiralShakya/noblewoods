@@ -3,6 +3,7 @@ hardware:
   clock_domains: {mode: shared}
 workload:
   model: ../../tests/fixtures/hf_configs/qwen3_0p6b/config.json
+  precision: {weights: int8, activations: int8, kv_cache: bf16, compute: int8}
   phase: decode
   batch: 1
   context: 4096

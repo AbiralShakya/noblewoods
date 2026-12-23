@@ -31,7 +31,6 @@ from vlsr.rate_schema import FORMAT as RATE_FORMAT
 from vlsr.safe_yaml import UniqueKeyLoader, load as load_checked
 
 
-PRECISION = {"weights": "int8", "activations": "int8", "kv_cache": "bf16", "compute": "int8"}
 _PARALLELISM = ("tp", "dp", "pp", "ep", "microbatches")
 _TRAINING_PHASES = ("train", "train_fwd", "train_bwd", "optimizer")
 # Fusion kind of the linear-attention recurrent decode ops (workloads.builders). A hardware preset lists it in
@@ -586,10 +585,8 @@ def _scenario(cfg, *, defaults=None, speculative=False, allow_training=False, fi
             raise ValueError("workload.batch must be divisible by workload.parallelism.dp")
         if (batch // dp) % microbatches:
             raise ValueError("workload.parallelism.microbatches must divide the sequences per data-parallel rank")
-    # A named format sets every role (workloads/format_recipes.py; "checkpoint": the model's own). Without one a design starts from PRECISION.
-    named = base.get("format") or (base.get("build") or {}).get("format_recipe")
-    result = make_scenario(phase, batch, context, precision if training or named else {**PRECISION, **precision},
-                         parallelism, optimizer)
+    # A role nobody states stays the checkpoint's own, here as in every other entry point; a named format sets every role (docs/NUMBER_FORMATS.md).
+    result = make_scenario(phase, batch, context, precision, parallelism, optimizer)
     return replace(result, call=call) if call is not None else result
 
 
@@ -757,8 +754,8 @@ def _loop_summary(src, report):
 def _summary(src, scenario, ranks, report=None):
     details = report.provenance.get("workload_meta", {}) if report is not None and not src.is_fixed else {}
     loop = None if src.is_fixed else _loop_summary(src, report)
-    detail = {name: entry["value"] for name, entry in details.get("precision", {}).items()
-              if entry["value"] is not None}
+    from vlsr.format_notes import effective
+    detail = effective(details.get("precision", {}), report.residency if report is not None else ())
     return {
         "model": src.ref,
         "revision": (src.model_config().provenance.get("revision") if not src.is_fixed else None),
@@ -1354,26 +1351,6 @@ def _evaluate_config(data, root, detail, *, require_memory_completion=False, att
                                       attention_execution=attention_execution)
 
 
-def _formats_of_chip(hw, cfg):
-    """The default formats, on a chip whose matrix units have no int8 (Gaudi 3, Trainium2): 8-bit floating point where it
-    has that, else bf16. Only formats the workload leaves out change, and only on a chip that could not run the default."""
-    from vlsr.evaluate import MATRIX_KINDS, _multiplies_in
-
-    units = [unit for unit in hw.compute if unit.kind in MATRIX_KINDS]
-    stated = cfg.get("precision") or {}
-    default = PRECISION["compute"]
-    named = cfg.get("format") or (cfg.get("build") or {}).get("format_recipe")      # states every role by itself
-    if (named or not units or cfg.get("phase") in _TRAINING_PHASES or not isinstance(stated, dict) or stated.get("compute")
-            or any(_multiplies_in(unit, default) or default in (unit.emulates or {}) for unit in units)):
-        return cfg, None
-    fmt = next((f for f in ("fp8_e4m3", "bf16") if any(_multiplies_in(unit, f) for unit in units)), None)
-    if fmt is None:
-        return cfg, None
-    chosen = {role: fmt for role in ("weights", "activations", "compute") if role not in stated}
-    return ({**cfg, "precision": {**chosen, **stated}},
-            f"{hw.name} multiplies in no {default}, the default format: {', '.join(chosen)} are {fmt} here")
-
-
 def _evaluate_model_config(data, root, detail, traffic, *, require_memory_completion, attention_execution):
     from vlsr.fixed_plan import product_decision, product_hardware, product_pricing, product_replays_diagnostics, product_repricing
 
@@ -1392,10 +1369,7 @@ def _evaluate_model_config(data, root, detail, traffic, *, require_memory_comple
     if "model" not in cfg:
         raise ValueError("workload.model is required; provide a model ID or a model config path")
     _keys(cfg, ["model"], set(_WORKLOAD_KEYS) - {"model"})
-    stated_cfg, (cfg, format_note) = cfg, _formats_of_chip(hw, cfg)
     source, scenario = _source_and_scenario("single call source", cfg, root, hardware=hw, allow_training=True)
-    if source.is_fixed:                 # an operation table brings its own formats
-        cfg, format_note = stated_cfg, None
     training = scenario.phase in _TRAINING_PHASES
     if not training and not source.is_fixed:
         from vlsr.clock_domains import MODEL_INFERENCE, run_time_traffic
@@ -1531,8 +1505,6 @@ def _evaluate_model_config(data, root, detail, traffic, *, require_memory_comple
                  "unverified package-network estimate" if report.feasible is None else "nominal counterfactual")
     summary = {**report.summary(), "metrics_scope": scope,
                "token_kind": token_kind}
-    if format_note:
-        summary["warnings"] = [*(summary.get("warnings") or ()), format_note]
     if (note := missing_mapper_note((data.get("options") or {}).get("mapper"))):
         summary["warnings"] = [*(summary.get("warnings") or ()), note]
     from vlsr.design_cost import cost_coverage, cost_proxy

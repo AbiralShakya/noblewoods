@@ -109,8 +109,6 @@ export function workloadBadges(panes: ShownWorkload[], modelName: (id: string) =
 export function presetYaml(preset: HardwarePreset, w: Workload): string {
   const isChip = preset.id.startsWith("chip:");
   const isFabric = !isChip && (preset.id.startsWith("fabric_") || preset.category === "fabric");
-  const formats = preset.supported_formats ?? [];
-  const needsBf16 = !isFabric && formats.includes("bf16") && !formats.includes("int8");
   const pp = preset.default_pp ?? 1;
   return stringify({
     hardware: { extends: preset.id },
@@ -121,7 +119,6 @@ export function presetYaml(preset: HardwarePreset, w: Workload): string {
       context: w.context,
       // A reference chip runs as the one chip its spec states.
       ...(isChip ? {} : { parallelism: { tp: preset.default_tp ?? (isFabric ? 4 : 1), ...(pp > 1 ? { pp } : {}) } }),
-      ...(needsBf16 ? { precision: { weights: "bf16", activations: "bf16", kv_cache: "bf16", compute: "bf16" } } : {}),
     },
   }, { lineWidth: 0 });
 }

@@ -6,5 +6,5 @@ workload:
   phase: decode
   batch: 1
   context: 128
-  precision: {weights: int8}
+  precision: {weights: int8, activations: int8, kv_cache: bf16, compute: int8}
   parallelism: {tp: 4, pp: 2}

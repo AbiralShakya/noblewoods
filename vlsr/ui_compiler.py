@@ -946,7 +946,7 @@ class RuleCompiler:
             # Naming the design or model already in hand is not a change, so its chip count stays.
             if current is None or not self.has_current and (
                     {"hardware.extends", "workload.model"} & set(self.origins)) or self.has_current and (hardware or model):
-                weights = str(get_path(self.config, "workload.precision.weights") or "int8")
+                weights = str(get_path(self.config, "workload.precision.weights") or "bf16")
                 tp = max(_default_tp(str(extends), name, weights) for name in (self.model_hits or [str(workload.get("model"))]))
                 products = not str(extends).startswith("fabric_") and not str(before[0]).startswith(("fabric_", "chip:"))
                 if self.has_current and isinstance(current, int) and (not hardware or products):
@@ -1002,7 +1002,7 @@ _WEIGHT_BYTES = {"bf16": 2.0, "fp16": 2.0, "int4": 0.5, "nvfp4": 0.5625, "mxfp4"
 _MEMORY_FOR_WEIGHTS = 0.8        # the rest holds KV cache and buffers
 
 
-def _default_tp(extends: str, model: str, weights: str = "int8") -> int:
+def _default_tp(extends: str, model: str, weights: str = "bf16") -> int:
     """Chips to infer: one or two of a product, or as many as it takes to hold the weights."""
     installed = _installed(extends)
     if extends.startswith("fabric_"):

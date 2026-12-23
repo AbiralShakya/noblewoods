@@ -2,6 +2,7 @@ hardware:
   extends: fabric_hbm
 workload:
   model: ../../tests/fixtures/hf_configs/inkling_2_mini
+  precision: {weights: int8, activations: int8, kv_cache: bf16, compute: int8}
   phase: decode
   batch: 1
   context: 4096

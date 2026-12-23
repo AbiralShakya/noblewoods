@@ -423,7 +423,7 @@ def select_unit(hw: HardwareSpec, op: Op, fmt_fallback: Mapping[str, str],
     raise EvaluationError(
         f"op {op.name!r} computes in {fmt!r} but no matmul unit supports it: "
         f"{[(u.name, sorted(u.macs_per_pe_per_cycle)) for u in cands]} and none emulates it (ComputeUnit.emulates); "
-        f"pass fmt_fallback={{'{fmt}': '<fmt>'}} to run it in another format explicitly")
+        f"state a format it multiplies for the whole step (--format, format=, or workload.format), or for this one fmt_fallback={{'{fmt}': '<fmt>'}}")
 
 
 # ======================================================================================
@@ -9905,11 +9905,16 @@ def _unit_clock_power_w(unit):
     return unit.clock_pj_per_cycle * PJ * unit.freq_ghz * HZ_PER_GHZ * unit.count
 
 
+def _formats_said(r: Report) -> str:
+    from vlsr.format_notes import effective, said
+    return said(effective(((r.provenance or {}).get("workload_meta") or {}).get("precision") or {}, r.residency))
+
+
 def format_report(r: Report, top: int = 10) -> str:
     L: List[str] = []
     bdesc = (f"B={r.batch_system} system ({r.batch} per replica x {r.dp_replicas} replicas)"
              if r.dp_replicas > 1 or (r.batch_system and r.batch_system != r.batch) else f"B={r.batch}")
-    L.append(f"{r.hardware} | {r.workload} | {r.phase} {bdesc} S={r.seq_len} chips={r.chips}")
+    L.append(f"{r.hardware} | {r.workload} | {r.phase} {bdesc} S={r.seq_len} chips={r.chips}" + (f" | {said}" if (said := _formats_said(r)) else ""))
     metrics = r.summary()
     from vlsr.running_chips import box_note, running
     own = running({**metrics, "system_power_w": r.system_power_w})

@@ -7,6 +7,7 @@ hardware:
       refresh_mode: all_bank
 workload:
   model: ../models/Llama-3.2-1B.config.json
+  precision: {weights: int8, activations: int8, kv_cache: bf16, compute: int8}
   phase: prefill
   batch: 1
   context: 512

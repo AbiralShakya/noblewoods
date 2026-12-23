@@ -16,6 +16,7 @@ stages:
     pool: prompt
     workload: &prompt_workload
       model: unsloth/Llama-3.2-3B
+      precision: {weights: int8, activations: int8, kv_cache: bf16, compute: int8}
       revision: d4446454d87d51aa42e1fb174f25acc5f8762331
       phase: prefill
       context: 512

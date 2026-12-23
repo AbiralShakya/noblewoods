@@ -961,7 +961,9 @@ def format_report(rep: Mapping[str, Any]) -> str:
         return "-" if x is None else f"{x / 1e9:.3f}"
 
     s = rep["summary"]
-    lines = [f"{rep['model']} on {rep['chip']}: {rep['phase']}, batch {rep['batch']}, context {rep['context']}",
+    from vlsr.format_notes import said
+    formats = said((rep.get("hooks") or {}).get("precision"))
+    lines = [f"{rep['model']} on {rep['chip']}: {rep['phase']}, batch {rep['batch']}, context {rep['context']}" + (f", {formats}" if formats else ""),
              f"step {ms(s['step_time_s'])} ms, {mj(s['step_energy_j'])} mJ; gap to the floor {ms(s['time_gap_s'])} ms; "
              f"energy floor {mj(s['energy_floor_j'])} mJ",
              "",
