@@ -124,7 +124,7 @@ export default function StackTab({ workload, dark }: { workload: Ctx["workload"]
       <div className="hidden shrink-0 border-b border-rule bg-bg px-3 py-2 @max-[820px]:block">
         <MenuSelect ariaLabel="Step" className="w-full" value={id} onChange={setId} options={VIEWS.map((v, i) => ({ value: v.id, label: `${i + 1}. ${v.title}` }))} />
       </div>
-      <nav aria-label="Steps from circuit to token" className="flex w-40 shrink-0 flex-col overflow-y-auto border-r border-rule bg-shell py-2 @max-[820px]:hidden @max-[900px]:w-32">
+      <nav aria-label="Circuits, from the model to the wire" className="flex w-40 shrink-0 flex-col overflow-y-auto border-r border-rule bg-shell py-2 @max-[820px]:hidden @max-[900px]:w-32">
         {VIEWS.map((v, i) => <div key={v.id} className="contents">{GROUPS[v.id] !== GROUPS[VIEWS[i - 1]?.id] && <h3 className="px-3 pt-3 pb-1 text-[11px] font-semibold text-ink first:pt-1">{GROUPS[v.id]}</h3>}<button type="button" aria-current={v.id === id ? "step" : undefined} onClick={() => setId(v.id)} className={cn("flex items-center gap-2 px-3 py-1.5 text-left text-[12px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/40", v.id === id ? "bg-bg font-medium text-ink" : "text-ink-2 hover:bg-hover hover:text-ink")}><span className="num w-4 shrink-0 text-[11px] text-ink-3">{i + 1}</span>{v.title}</button></div>)}
       </nav>
       <div className="stack-stage relative min-w-0 flex-1 overflow-hidden @max-[820px]:flex-none @max-[820px]:overflow-visible">
