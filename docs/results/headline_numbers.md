@@ -168,3 +168,38 @@ Behaviour 10 then lowered the leakage of SRAM below 50 C. Speeds are the same, a
 | `nw45_vlsr2` | qwen4_35b_a3b | 125.9; 530.3 | 435.3; 157.9 | 556.9; 114 |
 
 The chip files, the README and the quickstart quote these; `python repro/headline_numbers.py quoted FILE.json` lists every quotation that no longer matches a run.
+
+## Every bundled chip against the first public release
+
+`vlsr roofline`, decode, 16 users, 4,096 tokens, each tree with its own defaults: the public release (33dea63f) and engine behaviour 10. 55 points ran on both; 24 more are refused on both. Chips that need it were solved with HotSpot.
+
+**Our chips.** 35 of 39 have the same speed to nine digits. Their energy rose by 0.7 to 9.3%: random data in the HBM, then a little less leakage in the SRAM below 50 C. The others are the two whose files now carry every correction:
+
+| Chip | Model | Public release: tokens/s; mJ a token | Now | Speed | Energy |
+|---|---|---:|---:|---:|---:|
+| `nw45_vlsr_realistic_128` | Qwen3-8B | 328.5; 217.7 | 326.7; 222.5 | 0.995 | 1.022 |
+| `nw45_vlsr_realistic_128` | Qwen4-35B-A3B | 361; 167.1 | 351.2; 173.5 | 0.973 | 1.038 |
+| `nw45_vlsr_realistic` | Qwen3-8B | 263; 232.1 | 261; 241.2 | 0.992 | 1.039 |
+| `nw45_vlsr_realistic` | Qwen4-35B-A3B | 313.5; 180.2 | 305.6; 186.8 | 0.975 | 1.037 |
+
+**Published chips.** Three defaults moved them: the format is the checkpoint's own, BF16, where it was INT8 or FP8; a GPU decodes with a serving stack's sampler, one or two kernels in place of a tree of them ([GPU_SAMPLER.md](../GPU_SAMPLER.md));
+and HBM carries random data. The two `_class` files are eager and paid for launching every kernel of the old sampler, so they moved most.
+
+| Chip | Model | Public release: tokens/s; mJ a token | Now | Speed | Energy |
+|---|---|---:|---:|---:|---:|
+| `a100_class` | Qwen3-8B | 148.3; 704.2 | 1,114; 244.9 | 7.507 | 0.348 |
+| `a100_class` | Qwen4-35B-A3B | 86.54; 1,131 | 745.6; 327.6 | 8.615 | 0.290 |
+| `amd_mi300x` | Qwen3-8B | 3,377; 107.1 | 2,535; 162.5 | 0.751 | 1.518 |
+| `amd_mi300x` | Qwen4-35B-A3B | 2,554; 138.7 | 1,814; 232.6 | 0.710 | 1.677 |
+| `aws_trainium2` | Qwen3-8B | 1,403;  | 1,089;  | 0.776 |  |
+| `b300_class` | Qwen3-8B | 701.5;  | 3,240;  | 4.619 |  |
+| `b300_class` | Qwen4-35B-A3B | 121.5;  | 156.1;  | 1.284 |  |
+| `cerebras_wse3` | Qwen3-8B | 281,432;  | 281,442;  | 1.000 |  |
+| `google_tpu_v4` | Qwen3-8B | 720.6;  | 535;  | 0.742 |  |
+| `google_tpu_v5p` | Qwen3-8B | 1,562;  | 1,192;  | 0.763 |  |
+| `google_tpu_v6e` | Qwen3-8B | 797.1;  | 633.3;  | 0.794 |  |
+| `intel_gaudi3` | Qwen3-8B | 2,575; 124.4 | 1,935; 169.8 | 0.752 | 1.364 |
+| `nvidia_b200` | Qwen3-8B | 5,925; 86.4 | 4,290; 134.4 | 0.724 | 1.555 |
+| `nvidia_b200` | Qwen4-35B-A3B | 3,282; 128.6 | 2,006; 226.1 | 0.611 | 1.758 |
+| `nvidia_h100_sxm` | Qwen3-8B | 1,793; 98.58 | 1,699; 139 | 0.948 | 1.411 |
+| `tenstorrent_blackhole_p150` | Qwen3-8B | 473.4; 221.3 | 329.6; 297.9 | 0.696 | 1.346 |
