@@ -90,3 +90,95 @@ All-gather on 64 GPUs adds 7 blocks, 4.8 ms: **263**. With 16 query heads the sa
   about 12 to 13 ms. Striped: 2.95 instead of 5.2.
 - Striped over contiguous ring, 8 A100s, 262,144 tokens, 4 ranks of context: I expect 1.6 to 1.7 against 1.41, 1.45 and 1.43 measured, too high because the ideal rule does not see tiles that are half masked, nor JAX's costs.
 - 405B on H100, 128,000 tokens: attention `(2 - 1/P)` does not appear, because that code balances its shards. Two nodes of 8 against one: 1.9 to 2.0 times, measured 2.0.
+
+## The blind figures, predicted before reading them
+
+Run with `python repro/ideas_parallel.py predict`; every point is in [ideas_parallel_blind.json](ideas_parallel_blind.json). TFLOP/s a GPU, forward FLOPs `4 h d n W`, backward 2.5 times that. The time is the communication plus the attention;
+only the ring overlaps the two. Of the things a roofline leaves out, this has the achieved attention rate, the published NCCL bandwidth inside a node, the wire rate of a card and a guessed 20 us a phase. It has no NCCL overhead between nodes.
+
+**Which schedule stands for which program.** Theirs: Short up to a window of one block, Long above. LM-engine: the ring, fetching again in the backward pass. TorchTitan: all-gather, reusing. Transformer Engine: all-gather, fetching again, and
+all-to-all. DeepSpeed: all-to-all. MagiAttention: point-to-point or Long; I do not model its overlap, so it should beat the row it is compared with.
+
+### Figure 9: 32 GPUs, 8k tokens a GPU, the hybrid against the direct fetch
+
+| window | heads | hybrid forward | direct forward | ratio | hybrid backward | direct backward | ratio |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 2k | 16 | 382 | 321 | 1.19 | 425 | 392 | 1.08 |
+| 4k | 16 | 428 | 336 | 1.28 | 473 | 422 | 1.12 |
+| 8k | 16 | 457 | 344 | 1.33 | 496 | 434 | 1.14 |
+| 16k | 16 | 408 | 346 | 1.18 | 473 | 437 | 1.08 |
+| 32k | 16 | 472 | 347 | 1.36 | 505 | 438 | 1.15 |
+| 64k | 16 | 517 | 348 | 1.49 | 524 | 438 | 1.20 |
+| 2k | 32 | 460 | 413 | 1.11 | 460 | 440 | 1.05 |
+| 4k | 32 | 500 | 431 | 1.16 | 505 | 474 | 1.06 |
+| 8k | 32 | 524 | 442 | 1.19 | 526 | 489 | 1.08 |
+| 16k | 32 | 491 | 443 | 1.11 | 513 | 491 | 1.05 |
+| 32k | 32 | 534 | 444 | 1.20 | 531 | 492 | 1.08 |
+| 64k | 32 | 562 | 445 | 1.26 | 542 | 492 | 1.10 |
+| 2k | 64 | 513 | 482 | 1.06 | 480 | 468 | 1.02 |
+| 4k | 64 | 546 | 502 | 1.09 | 523 | 506 | 1.03 |
+| 8k | 64 | 567 | 514 | 1.10 | 542 | 522 | 1.04 |
+| 16k | 64 | 547 | 516 | 1.06 | 536 | 524 | 1.02 |
+| 32k | 64 | 572 | 516 | 1.11 | 546 | 524 | 1.04 |
+| 64k | 64 | 588 | 517 | 1.14 | 551 | 524 | 1.05 |
+
+### Figure 13: every method, forward / backward
+
+Backward is the reusing one, except for the ring and in the last column. `-`: heads do not divide over the GPUs.
+
+| GPUs | window | heads | hybrid | ring | all-gather | all-to-all | direct | all-gather, fetched again, backward |
+|---:|---|---:|---:|---:|---:|---:|---:|---:|
+| 32 | 8k | 16 | 457 / 496 | 473 / 424 | 158 / 272 | - | 344 / 434 | 180 |
+| 32 | 8k | 32 | 524 / 526 | 602 / 476 | 251 / 366 | 183 / 301 | 442 / 489 | 272 |
+| 32 | 8k | 64 | 567 / 542 | 602 / 507 | 357 / 442 | 223 / 341 | 514 / 522 | 366 |
+| 32 | 16k | 16 | 408 / 473 | 535 / 429 | 251 / 367 | - | 346 / 437 | 272 |
+| 32 | 16k | 32 | 491 / 513 | 609 / 482 | 357 / 444 | 280 / 390 | 443 / 491 | 367 |
+| 32 | 16k | 64 | 547 / 536 | 609 / 514 | 452 / 495 | 325 / 423 | 516 / 524 | 444 |
+| 32 | 32k | 16 | 472 / 505 | 573 / 432 | 357 / 444 | - | 347 / 438 | 367 |
+| 32 | 32k | 32 | 534 / 531 | 612 / 486 | 452 / 495 | 380 / 458 | 444 / 492 | 444 |
+| 32 | 32k | 64 | 572 / 546 | 612 / 518 | 521 / 526 | 421 / 480 | 516 / 524 | 495 |
+| 64 | 8k | 16 | 457 / 496 | 473 / 424 | 91 / 180 | - | 344 / 434 | 107 |
+| 64 | 8k | 32 | 524 / 526 | 602 / 476 | 158 / 273 | - | 442 / 489 | 180 |
+| 64 | 8k | 64 | 567 / 542 | 602 / 507 | 252 / 366 | 166 / 281 | 514 / 522 | 273 |
+| 64 | 16k | 16 | 408 / 473 | 535 / 429 | 158 / 273 | - | 346 / 437 | 180 |
+| 64 | 16k | 32 | 491 / 513 | 609 / 482 | 252 / 367 | - | 443 / 491 | 273 |
+| 64 | 16k | 64 | 547 / 536 | 609 / 514 | 357 / 444 | 260 / 374 | 516 / 524 | 367 |
+| 64 | 32k | 16 | 472 / 505 | 573 / 432 | 252 / 367 | - | 347 / 438 | 273 |
+| 64 | 32k | 32 | 534 / 531 | 612 / 486 | 357 / 444 | - | 444 / 492 | 367 |
+| 64 | 32k | 64 | 572 / 546 | 612 / 518 | 452 / 496 | 363 / 448 | 516 / 524 | 444 |
+| 128 | 8k | 16 | 457 / 496 | 473 / 424 | 49 / 108 | - | 344 / 434 | 60 |
+| 128 | 8k | 32 | 524 / 526 | 602 / 476 | 91 / 180 | - | 442 / 489 | 108 |
+| 128 | 8k | 64 | 567 / 542 | 602 / 507 | 158 / 273 | - | 514 / 522 | 180 |
+| 128 | 16k | 16 | 408 / 473 | 535 / 429 | 91 / 181 | - | 346 / 437 | 108 |
+| 128 | 16k | 32 | 491 / 513 | 609 / 482 | 158 / 273 | - | 443 / 491 | 181 |
+| 128 | 16k | 64 | 547 / 536 | 609 / 514 | 252 / 368 | - | 516 / 524 | 273 |
+| 128 | 32k | 16 | 472 / 505 | 573 / 432 | 158 / 273 | - | 347 / 438 | 181 |
+| 128 | 32k | 32 | 534 / 531 | 612 / 486 | 252 / 368 | - | 444 / 492 | 273 |
+| 128 | 32k | 64 | 572 / 546 | 612 / 518 | 358 / 444 | - | 516 / 524 | 368 |
+
+### Figure 11: memory
+
+I do not know what its axes are. Fetched keys and values cost 4,096 B a token: a window of 2k, 8k, 16k, 32k and 64k holds 8, 34, 67, 134 and 268 MB a layer beside the 34 MB a GPU owns, whatever the length of the sequence. The ring holds one
+block and receives another, 67 MB at any window. All-gather holds 1.04, 2.11 and 4.26 GB for 32, 64 and 128 GPUs. With queries, outputs and gradients, GB a layer, forward / backward, 64 GPUs:
+
+| heads | window | hybrid | all-gather | all-to-all | direct |
+|---:|---|---:|---:|---:|---:|
+| 16 | 8k | 0.14 / 0.25 | 2.21 / 2.55 | - | 0.13 / 0.23 |
+| 16 | 16k | 0.20 / 0.37 | 2.21 / 2.58 | - | 0.17 / 0.30 |
+| 16 | 32k | 0.27 / 0.50 | 2.21 / 2.65 | - | 0.23 / 0.44 |
+| 32 | 8k | 0.21 / 0.35 | 2.28 / 2.65 | - | 0.20 / 0.34 |
+| 32 | 16k | 0.27 / 0.47 | 2.28 / 2.68 | - | 0.23 / 0.40 |
+| 32 | 32k | 0.34 / 0.60 | 2.28 / 2.75 | - | 0.30 / 0.54 |
+| 64 | 8k | 0.34 / 0.55 | 2.42 / 2.85 | 0.83 / 1.26 | 0.34 / 0.54 |
+| 64 | 16k | 0.40 / 0.67 | 2.42 / 2.89 | 0.83 / 1.26 | 0.37 / 0.60 |
+| 64 | 32k | 0.47 / 0.81 | 2.42 / 2.95 | 0.83 / 1.26 | 0.44 / 0.74 |
+
+### Where I expect to be wrong
+
+- **The ring, too fast.** It overlaps perfectly here and merges its partial outputs for nothing. Each merge moves the outputs through memory, a few percent a round, and each round is a smaller kernel. The summary already says the authors beat it.
+- **All-gather and all-to-all, too fast, more so on 128 GPUs.** 49 GB/s is what a card does alone. NCCL's all-to-all between many nodes gets less.
+- **16 query heads, too fast for every method.** Calls last 1 to 2 ms, so 20 us a phase and whatever the host adds matter most there.
+- **The hybrid within 15%**, forward, at 64 heads. Backward I trust less: no causal backward rate is published.
+- **Order of the methods, 64 GPUs and 64 heads, forward**: hybrid, direct fetch, all-gather, all-to-all, at every window. The hybrid leads the direct fetch at every window from 2k to 64k, by 1.06 to 1.49, least at
+  16k (1.06 to 1.18), where Long has just taken over and moves whole blocks.
+- If the direct fetch wins anywhere, the cause is overlap or start-up time, which this model gives to neither.
