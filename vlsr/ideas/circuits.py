@@ -473,7 +473,9 @@ class Answer:
                 row = next(r for r in self.rows() if r["part"] == "step" and r["what"] == what)
                 lo, hi = self.between(what)
                 lines.append(f"{what}: {row['before']:.4g} before; after {row['after']:.4g}, one sigma of the parts' own errors {lo:.4g} to {hi:.4g}")
-                if lo <= row["before"] <= hi:
+                if abs(row["ratio"] - 1) < 1e-6:
+                    lines.append("  nothing changes: the step does not wait for this circuit" if what == "tokens_per_s" else "  nothing changes")
+                elif lo <= row["before"] <= hi:
                     lines.append("  the change is inside the error of the parts: this does not show that the circuit helps")
         for refused in (r for r in self.errors if not (r["low"] and r["high"])):
             lines.append(f"  {refused['block']} {refused['quantity']}: refused at one end of its error: {refused['why']}")

@@ -92,10 +92,10 @@
  {
   "block": "bus",
   "limit": "costs nothing",
-  "tokens_per_s": 1498.1311870079035,
-  "j_per_token": 0.059286434055595284,
+  "tokens_per_s": 1903.5587040440155,
+  "j_per_token": 0.054947255975163374,
   "refused": null,
-  "speed": 0.7870160157525998,
-  "energy": 1.0345608956926395
+  "speed": 1.0,
+  "energy": 0.9588413144263442
  }
 ]

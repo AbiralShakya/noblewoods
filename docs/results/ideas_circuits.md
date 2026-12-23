@@ -48,11 +48,12 @@ Speed and energy a token over the unedited chip. Each is a function of a few lin
 | INT8 cell and lane on supplies of their own | x 1.000, -5.8% | x 1.000, -8.2% | x 1.000, -4.6%, -4.3% | x 1.000, -4.5%, -4.4% |
 | Low-swing pairs, 2 bits a clock | **x 0.773, +10.4%** | x 0.990, -0.6% | x 1.000, -0.1%, -0.2% | x 1.000, -0.6%, -0.5% |
 | Low-swing pairs, 4 bits a clock | x 1.000, -1.6% | x 1.000, -1.0% | x 1.000, -0.1%, -0.2% | x 1.000, -0.5%, -0.4% |
-| Charge-recycling repeated bus | x 1.000, -1.9% | x 1.000, -1.2% | x 1.000, -0.1%, -0.2% | x 1.000, -0.6%, -0.5% |
+| Charge-recycling repeated bus, 2 bits a clock | x 1.000, -1.9% | x 1.000, -1.2% | x 1.000, -0.1%, -0.2% | x 1.000, -0.6%, -0.5% |
 | A measured 28 nm multiply-add in the lanes | x 1.000, 0.0% | 0.0% | 0.0% | 0.0% |
 | HBM interface as measured: 0.5 pJ/b | +1.4% | +1.0% | +0.1%, +0.2% | +0.4%, +0.4% |
 | the same, 1.4 pJ/b | +6.4% | +4.4% | +0.5%, +0.8% | +2.0%, +1.6% |
 | the same, 5.3 pJ/b | +27.9% | +18.9% | +2.3%, +3.4% | +8.7%, +7.2% |
+| Charge-recycling bus, 4 bits a clock | **x 0.971, -0.3%** | x 0.971, +0.5% | x 0.971, +1.6%, +1.3% | x 0.971, +0.9%, +0.8% |
 | What-if: BF16 cell, energy x 0.7 | -2.1% | -1.7% | -8.0%, -9.4% | -8.9%, -10.1% |
 | What-if: BF16 cell, delay x 0.8 | x 1.224, -8.4% | x 1.224, -9.6% | x 1.224, -10.0%, -8.9% | x 1.224, -8.4%, -7.6% |
 
@@ -64,8 +65,11 @@ Speed and energy a token over the unedited chip. Each is a function of a few lin
 4. The cell's clock energy falls from 3.63 to 2.61 pJ, the clock slows from 6.025 to 6.055 ns, and the die gets 6.6 mm2 back.
 5. In the step: 0.5% slower everywhere, 3.5 to 4.9% less energy. More in decode, where the arrays wait more and their clocks are a larger share; in training the multiply-adds dilute it.
 
-**And one that does not matter: the bus.** Twisted pairs driven through a capacitor, the circuit that agrees best with silicon below, take under half of our bus's energy at 7.25 mm. That is 1.6% of a 0.6B decode step.
-At two bits a clock they lose 23% of its speed, because pairs take two tracks and the die edge is full. Four bits a clock give the tracks back; that costs a 4:1 serializer, which is priced. In training the bus carries each weight once for 4,096 tokens, and no bus circuit shows in the third digit.
+**And one that does not matter, until it does: the bus.** Twisted pairs driven through a capacitor, the circuit that agrees best with silicon below, take under half of our bus's energy at 7.25 mm. That is 1.6% of a 0.6B decode step.
+At two bits a clock they lose 23% of its speed, because pairs take two tracks and the die edge is full. Four bits a clock give the tracks back; that costs a 4:1 serializer, which is priced. In training the bus carries each weight once for 4,096 tokens, and no bus circuit moves the energy by 1%.
+The charge-recycling bus runs its repeaters at half the supply, where the slow corner is 5.8 times slower than typical at full supply. At two bits a clock it needs 3.1 ns and has 6.0; at four it needs 6.2, and the arrays wait for it.
+
+**A smaller cell** (BF16 cell, area and leakage x 0.8, `robust.py die`) saves 72 mm2. If the die shrinks with it, 840 to 768 mm2, the bus gets 0.3 mm shorter and loses 4% of its lanes to the shorter edge. The step does not notice: -0.8% of energy, all leakage. Area is worth money here, not speed.
 
 ## Against silicon
 
@@ -134,19 +138,24 @@ A threshold shift can be written two ways. As volts in front of the gate, which 
 ## What an expert will object to
 
 **1. The arrays run at 166 MHz. Any published cell beats them, so every ratio here is flattering to somebody.** True of the clock: the BF16 cell takes 3.14 ns typical, about 140 fanout-of-4 delays of its library, where the 32 nm unit takes 0.69. A faster chip changes the shares.
-So we sped up both arrays and the lanes together, at the same energy an operation (`clock_sweep.py`):
+So we sped up both arrays and the lanes together, at the same energy an operation, with our bus and with the low-swing pairs of four bits a clock (`clock_sweep.py`). Speed; energy a token:
 
-| Clock, ns; set by | 6.02, cell | 4.82, cell | 3.61, cell | 2.92, bus | 2.92, bus, logic at 1.5 |
+| Clock wanted, ns | 6.02 | 4.82 | 3.61 | 2.89 | 1.51 |
 |---|---|---|---|---|---|
-| Decode 0.6B: speed; energy | 1.00; 1.00 | 1.25; 0.91 | 1.65; 0.82 | 1.97; 0.78 | 1.97; 0.78 |
+| **Our bus:** clock it gets | 6.02 | 4.82 | 3.61 | 2.92, bus | 2.92, bus |
+| Decode 0.6B | 1.00; 1.00 | 1.25; 0.91 | 1.65; 0.82 | 1.97; 0.78 | 1.97; 0.78 |
 | Decode 8B | 1.00; 1.00 | 1.25; 0.90 | 1.57; 0.81 | 1.60; 0.79 | 1.60; 0.79 |
-| Forward 0.6B | 1.00; 1.00 | 1.25; 0.89 | 1.62; 0.79 | 1.79; 0.76 | 1.79; 0.76 |
 | Forward 8B | 1.00; 1.00 | 1.25; 0.90 | 1.61; 0.82 | 1.74; 0.79 | 1.74; 0.79 |
 | Backward 0.6B | 1.00; 1.00 | 1.25; 0.91 | 1.64; 0.82 | 1.92; 0.78 | 1.92; 0.78 |
+| **Low-swing pairs:** clock it gets | 6.02 | 4.82 | 3.61 | 2.89 | 1.51 |
+| Decode 0.6B | 1.00; 0.98 | 1.25; 0.89 | 1.65; 0.80 | 1.99; 0.76 | **2.14**; 0.75 |
+| Decode 8B | 1.00; 0.99 | 1.25; 0.88 | 1.57; 0.80 | 1.60; 0.78 | 1.63; 0.78 |
+| Forward 8B | 1.00; 1.00 | 1.25; 0.90 | 1.61; 0.82 | 1.74; 0.79 | **2.00**; 0.75 |
+| Backward 0.6B | 1.00; 0.99 | 1.25; 0.90 | 1.64; 0.81 | 1.93; 0.77 | 1.87; 0.78 (power limit) |
 
-Down to 3.6 ns the step follows the clock. Below it 8B decode waits for the HBM. At 2.92 ns the bus must be drawn again, and logic faster than that is wasted. On a chip at the bus's clock the ceilings are:
-
-@@FAST@@
+Down to 3.6 ns the step follows the clock. Below it 8B decode waits for the HBM. The bus that does not matter today is what stops a chip twice as fast: with the pairs, 8B forward goes on from 1.74 to 2.00 times. So a wire's value is not its energy here; it is the clock it allows
+once the logic is good enough to ask for it. The backward pass at 1.51 ns meets the chip's 160 W limit, and the engine halves the clock.
+On a chip already at 2.92 ns the energy ceilings in 0.6B decode are BF16 cell -34%, INT8 cell -10%, bus -4%, lane -3%, SRAM -2%, HBM interface -2%, and a faster SRAM is worth 4.5% in speed.
 
 **2. Leakage is taken at 25 C.** At 85 C (`robust.py hot`) the ceilings in 0.6B decode move by at most 2 points: BF16 cell -30%, INT8 cell -8%, SRAM -4%, lane -3%, bus -3%. The die's leakage grows for every block, ours and
 yours, by the engine's one law of temperature. A part with another flavour's temperature slope is not told apart.
@@ -158,8 +167,8 @@ yours, by the engine's one law of temperature. A part with another flavour's tem
 | Flip-flops sharing a clock pair | 0.951 | 0.950 to 0.952 | leakage of the SRAM, taken 50% uncertain |
 | Charge-recycling bus | 0.981 | 0.980 to 0.982 | clock energy of the BF16 cell |
 
-   The speed ratios do not move at all. A ratio is far better known than either number in it, as long as the uncertain block is in both. The part's own error is not: `follow` prints it, and says so when the unedited chip is inside it.
-   Not in this table: the HBM's standby, which alone moves a token's energy by -14 to +16% (one_corner.md) and with it every percentage here by a sixth of itself.
+The speed ratios do not move at all. A ratio is far better known than either number in it, as long as the uncertain block is in both. The part's own error is not: `follow` prints it, and says so when the unedited chip is inside it.
+Not in this table: the HBM's standby, which alone moves a token's energy by -14 to +16% (one_corner.md) and with it every percentage here by a sixth of itself.
 
 **4. A smaller cell also shortens the wires inside the mesh.** Not modelled. A part's energy is what you give it. The mesh's clock tree, edge registers and block-to-block wires are in the per-cell numbers `installed` shows and stay as they were. With `die: fit` the outline, the bus, its lanes across the
 shorter edge and the SRAM's H-trees do follow. Wire inside the cell array is part of the 57% of the cell's energy that switches load, so a cell of half the area could save up to 10 to 15% more than shown.
@@ -177,6 +186,7 @@ Cells and lanes are not derated for random variation in delay: at 100 gates a pa
 | Skin effect and dielectric loss in `links.solve` | absent; centimetre traces above 10 Gb/s belong to `vlsr.stack.steps.interposer` and `copper` |
 | The middle rail of the charge-recycling bus | its decoupling is not priced and its imbalance is assumed small |
 | How a threshold mismatch enters a transistor | 1.4 sigma on an SRAM read, above |
+| The engine's power limit | at 1.51 ns in the backward pass it halves the clock (`throttle_factor` 0.5, 101 W on average under a limit of 160). By our arithmetic the average at full clock would sit at the limit, so a few percent should do. Not looked into |
 | Supplies of their own | the regulator's loss is not priced. At 90% efficiency the idea above loses about a tenth of what the two blocks still draw |
 | Latency of an SRAM part | only its period is used, not a separate access time |
 | A bus at 7, 5 or 3 nm | never solved. `nw7_vlsr` clocks its arrays at 2.75 ns beside a bus sized, in 45 nm wire, for 3.14. The engine does not check it, and `clock` leaves the bus out there |
@@ -191,7 +201,8 @@ Cells and lanes are not derated for random variation in delay: at 100 gates a pa
 5. **Follow it.** `print(follow(Idea("mine", chip=lambda c: swap(c, ...)), model, chip, phase=...))` gives the step, what sets the clock before and after, and the range your part's errors make. When the unedited chip is inside that range it says so.
 
 `examples/ideas/my_full_adder.py` does all five for a full adder in SPICE. `examples/ideas/my_measured_macro.py` was then written from this section alone, for a different case: one row of measured SRAM.
-@@STRANGER@@
+Doing that took three things this section did not say, and now they are said: a cycle time is not an access time, so its second point could not be used for a supply law and `law=` had to be given; quantities the row does not state (area, leakage) stay ours; the word width had to be assumed.
+The answers: an adder twice as fast changes nothing, because the INT8 cell does not set the clock and its clock energy is not in the adder. The measured macro takes 2.2 times our macro's energy a bit, if its word is 64 bits, and that is 0.5% of a step, forward or backward.
 
 ## Predictions against results
 
