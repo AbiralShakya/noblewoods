@@ -163,7 +163,9 @@ The first version of our chip generated $624$ tokens per second for $16$ users o
 
 Most corrections made the chip slower, but two made it faster. We had assumed that the experts of a layer are first copied into SRAM. For $16$ users that is $321$ MB, on a die with $19$ MB. When the experts are instead read while the arrays multiply, the space is not needed and the waiting overlaps. The other one concerns attention. Our schedule needed more SRAM than there was, and loaded some keys and values twice. Working through the keys in blocks that fit avoids this. It matters little here, but makes the denser Qwen3-8B $14\%$ faster.
 
-The largest correction is the one for slow transistors. Transistors differ from chip to chip, and a design must work on the slowest ones that are sold, at a low supply voltage and a high temperature. There the clock is $1.9$ times slower than for a typical chip, and nearly all of the step slows down with it.<d-footnote>The factor comes from our own circuit simulation. The slow library of the open process gives 3.5, for transistors with a higher threshold. We use the smaller factor for every block, and the choice matters more than any other in this book.</d-footnote>
+The largest correction is the one for slow transistors. Transistors differ from chip to chip, and a design must work on the slowest ones that are sold, at a low supply voltage and a high temperature. There the clock is $1.9$ times slower than for a typical chip, and nearly all of the step slows down with it.
+
+This factor deserves a closer look, because we had mixed two kinds of transistor. The $1.9$ comes from our simulation of the bus, which uses fast transistors with a low threshold. The library in which the arrays were laid out behaves like transistors with a high threshold, and there the slowest corner is $3$ to $3.5$ times slower. We then routed the slowest blocks again for that corner, with one more register in the bf16 multiplier and in the vector units. We also paid for three things that had been free: an SRAM cell that can be read in every corner, the circuit that sends $8$ Gb/s down each wire to the HBM, and the shifters between two supply voltages. For $16$ users this chip gives $308$ tokens per second in place of $314$, at $199$ mJ in place of $180$. The speed survives, since two errors nearly cancel. The energy does not.<d-footnote>It fits on the die only with a different kind of array, made of 8 × 8 tiles that each compute a dot product. The numbers in the rest of the book leave these costs out.</d-footnote>
 
 Now consider the change of design. A step takes $51.0$ ms with arrays of $64$ rows, and operations that wait on the SRAM beside the arrays account for $18.8$ ms of it. Arrays of $128$ rows read and write their partial sums half as often, so we might expect to remove half of this time:
 
@@ -402,10 +404,11 @@ The tests above support the way in which work is counted and timed. They cannot 
 | HBM2 long reads | Ramulator and DRAMsim3 | Within 1% of the pin rate |
 | HBM2 random reads of up to 128 B | The same | Half of what both give |
 | HBM4 | A published simulation | We now use Ramulator, which gives 68% of the pins; the publication gives about 60% |
-| HBM4 energy and standby power | Nothing yet | Scaled from estimates for HBM3 |
+| HBM4 standby power | Three idle H200 GPUs | Ours is 9.9 W per stack, the measurement allows 6.1 to 14.4 W |
+| HBM4 energy per bit | Nothing yet | Scaled from estimates for HBM3 |
 | Switch power, whole racks | Nothing yet | Scaled from another switch |
 
-How much does each error matter? The effect on a result is the error of a part multiplied by its share. For one user the SRAM used about $1$ of $502$ mJ, so even an error of $83\%$ changes little. Reading the HBM used $16\%$ and its standby power another $36\%$, and neither has been checked. This makes HBM4 the most valuable measurement that is still missing.
+How much does each error matter? The effect on a result is the error of a part multiplied by its share. For one user the SRAM used about $1$ of $502$ mJ, so even an error of $83\%$ changes little. Reading the HBM used $16\%$ and its standby power another $36\%$, and only the second has been compared with anything. This makes HBM4 the most valuable measurement that is still missing.
 
 ### Which differences can be trusted?
 
@@ -421,7 +424,7 @@ That sounds good until it is compared with something simple. Multiply the peak a
 
 ## What we cannot answer yet
 
-- **How large must a difference be before it means something?** If this method says that one design is $5\%$ faster than another, we do not know whether to believe it. The errors of the parts are listed above, but we have not yet pushed them through a comparison of two designs.
+- **How much power does an idle stack of HBM4 draw?** Measurements of idle GPUs allow anything between $6$ and $14$ W, and nobody has published a number for HBM4. Within this range the energy per token changes by $15\%$ in either direction, more than most of the designs in this book differ.
 - **What is lost by not simulating every cycle?** We assume that each operation lasts as long as its slowest boundary. In a real chip requests also wait for one another. A comparison with an event-driven simulation of the same operations would show how much this costs.
 - **How fast is an all-to-all exchange on a rack?** Expert parallelism depends on it, and we have found no published measurement.
 

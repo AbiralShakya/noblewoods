@@ -255,7 +255,7 @@ With one more bit for the sign, $21$ bits are enough, and the other $11$ are nev
 ## What we cannot answer yet
 
 - **What does the curve look like?** Each of our blocks has been laid out at one speed. A slower multiplier could use less energy, and a lower supply could reduce leakage. We do not know where on the curve our design sits.
-- **How much does HBM4 really use?** It is the largest single item in the energy of a token, and we scaled it from the previous generation.
+- **How much does HBM4 really use?** It is the largest single item in the energy of a token, and we scaled it from the previous generation. Part 3 gives the range that measurements allow.
 - **Which of these conclusions survive at 3 nm?** Transistors have improved faster than wires. The argument that delivery costs more than arithmetic should become stronger, but we have only checked it down to $7$ nm.
 
 ## A few problems to work

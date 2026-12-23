@@ -184,7 +184,9 @@ This result is worth remembering. On the first version of this chip, with its op
 
 There is also a condition. Changing the number format may change the quality of the model, and we have not measured this for $4$-bit weights.
 
-This gives the answer to our design problem. Make the arrays $128$ rows tall. If the quality allows it, $4$-bit weights then save another $7\%$ of the energy. Before anyone builds it, an array of this height and its loader must be laid out, which we have not done.
+This gives the answer to our design problem. Make the arrays $128$ rows tall, and keep four copies of each partial sum in attention, as Part 1 explains. If the quality allows it, $4$-bit weights then save another $7\%$ of the energy. Before anyone builds it, an array of this height and its loader must be laid out, which we have not done.
+
+Can we do better still on the same die? The file `nw45_vlsr2.yaml` is our best attempt. It has five of the tall arrays, almost as many vector units as before, and $2$ MiB of shared SRAM in place of $16$, because the other $14$ hardly helped. It also counts two costs that this chapter leaves out, the wait for partial sums and the refresh of the HBM. For $16$ users it gives $421$ tokens per second, and for $64$ users $557$ in place of $381$. For a single user it is slower than the chip that we started from.
 
 ## Scaling to a rack
 
