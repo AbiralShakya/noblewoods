@@ -239,6 +239,21 @@ def carried(part: Part, *, here: Part, there: Part, spread: float = 0.0) -> Part
                    source=f"{part.source}; carried with the yardstick {here.source} over {there.source}")
 
 
+def by_pitch(part: Part, *, node: float, library: str, gate_nm: float, metal_nm: float, volts: float, from_gate_nm: float = 190.0, from_metal_nm: float = 140.0) -> Part:
+    """Where no yardstick exists: capacitance with sqrt(gate pitch x metal pitch), energy with that and V^2, area with the product. The rule of vlsr.node_scaling, for any node. Delay and leakage
+    do not follow from pitch, so they are left out. Checked on two measured FP32 multiply-adds, it was 4% high at 28 nm and 30% low at 32 (docs/results/ideas_circuits.md); that is its error."""
+    if part.volts is None and "volts" not in part.__dict__:
+        raise PartError(f"{part.name}: give volts")
+    c = math.sqrt(gate_nm * metal_nm / (from_gate_nm * from_metal_nm))
+    v = (volts / (part.volts or 1.1)) ** 2
+    factor = {**{k: c * v for k in ("energy_pj", "write_pj", "idle_pj")}, "area_um2": c * c}
+    values = {k: _times(x, factor[k]) for k, x in part.values.items() if k in factor and x is not None}
+    values.update({k: x for k, x in part.values.items() if k == "registers"})
+    return replace(part, node=node, library=library, values=values, volts=volts, error={k: math.hypot(part.error.get(k, 0.0), 0.3) for k in values if k in factor}, law=None,
+                   assumes=(*part.assumes, f"{part.name} moved from {part.node:g} to {node:g} nm by pitch and supply: a rule, not a characterization"),
+                   source=f"{part.source}; {part.node:g} to {node:g} nm by pitch: C x {c:.3f}, V^2 x {v:.3f}")
+
+
 def as_is(part: Part, block: str, why: str, *, node: float = 45) -> Part:
     """``part`` in a chip of another library or node, unchanged, because you say it may. The reason is printed with every result."""
     if not why.strip():

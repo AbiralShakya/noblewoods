@@ -138,9 +138,13 @@ class State:
     def part(self, block):
         return self.parts.get(block)
 
+    def rate(self, block, part):
+        """Gb/s of a link. Our own bus is sized for the slow corner whatever the arrays are clocked at, so a part's slow rate is the one that counts; without it, its typical one derated."""
+        return part["gbps"]["slow"] if "slow" in part["gbps"] else self.period(block, part, "gbps", invert=True)
+
     def period(self, block, part, key="period_ns", invert=False):
-        """The part's period (or rate) at the corner the chip is clocked at: the chip's own derating of a typical number, or the slow number where the chip uses the
-        library's slow corner."""
+        """The part's period at the corner the chip is clocked at: the chip's own derating of a typical number, as for every other block, or the slow number where the chip
+        uses the library's slow corner."""
         from vlsr.array_corrections import CORNER, LIBRARY_NS
         given = part[key]
         if self.corner in LIBRARY_NS:
@@ -254,7 +258,7 @@ class State:
         elif length > part["length_mm"] * (1 + 1e-9):
             raise PartError(f"circuits: bus: {part['name']} was solved at {part['length_mm']:g} mm and the route is {length:.4g} mm. Solve it at that length (links.link), or mark a "
                             "repeated wire as repeated: true")
-        most = self.period("bus", part, "gbps", invert=True)
+        most = self.rate("bus", part)
         per_clock = math.floor(most / clock_ghz + 1e-9)
         rate = clock_ghz * per_clock if per_clock else clock_ghz / math.ceil(clock_ghz / most)
         banks = detail["lane_count"] // detail["lanes_per_bank"]
@@ -289,8 +293,7 @@ class State:
         if not part:
             return
         _belongs("hbm_phy", part)
-        if "gbps" in part and (most := self.period("hbm_phy", part, "gbps", invert=True) if "typical" in part["gbps"] and self.corner not in ("library", "library_deeper")
-                               else part["gbps"]["slow"]) < pin_gbps * (1 - 1e-9):
+        if "gbps" in part and (most := self.rate("hbm_phy", part)) < pin_gbps * (1 - 1e-9):
             raise PartError(f"circuits: hbm_phy: {part['name']} carries {most:.3g} Gb/s at the chip's corner and the memory's pins run at {pin_gbps:g}")
         if "fixed_pj" in part:
             link.update(energy_pj_per_bit=part["fixed_pj"] + part["activity"] * part["toggle_pj"], fixed_pj_per_bit=part["fixed_pj"],

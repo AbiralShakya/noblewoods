@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field, replace
-from typing import Any, Dict, Mapping, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 
@@ -225,8 +225,8 @@ def solve(line: Line, driver: Driver, receiver: Receiver, gbps: float, *, wires:
     wire = max(drawn(stream) - 2 * fixed * sum(stream), 0.0) / toggles * wires
     toggle = wire + driver.gate_pj * wires + receiver.toggle_pj
     a_random = 0.5
-    return Seen(gbps, arrival, eye, width, swing * 1e3 * wires, fixed * wires + receiver.pj, toggle,
-                {"line": a_random * wire, "static": fixed * wires, "driver gates": a_random * driver.gate_pj * wires, "receiver": receiver.pj + a_random * receiver.toggle_pj},
+    return Seen(gbps, float(arrival), eye, width, float(swing * 1e3 * wires), float(fixed * wires + receiver.pj), float(toggle),
+                {"line": float(a_random * wire), "static": float(fixed * wires), "driver gates": a_random * driver.gate_pj * wires, "receiver": receiver.pj + a_random * receiver.toggle_pj},
                 eye > need and width >= receiver.needs_ui)
 
 
@@ -281,6 +281,7 @@ class Devices:
     um2: float = 0.8                             # layout area of a unit inverter
     flop_um2: float = 4.5
     source: str = ""
+    crowbar_fj: Optional[Callable[..., float]] = field(default=None, repr=False)          # (size, input time constant ps, volts, output time constant ps): both transistors on while a slow edge passes
 
     @property
     def fo4_ps(self) -> float:
@@ -294,7 +295,8 @@ def devices(tech: str = "45nm_freepdk45_vtl", volts: Optional[float] = None, slo
     v, u, ff = volts or t.vdd_nom, t.units, t.circuit("boundary_ff")
     return Devices(t.name, t.node_nm, "freepdk45_vtl" if t.name == "45nm_freepdk45_vtl" else t.name, v, t.r_unit_at(v) * slow, u.c_in_ff, u.gamma * u.c_in_ff,
                    ff["c_clk_ff"] * 1e-3 * v ** 2, 0.5 * ff["c_data_ff"] * 1e-3 * v ** 2, (t.timing.t_cq_fo4 + t.timing.t_setup_fo4) * t.fo4_at(v) * slow,
-                   t.leak_power_uw(1.0, v) * 1e-6, ff["area_um2"] / 6 if ff.get("area_um2") else 0.8, ff.get("area_um2") or 4.5, t.source)
+                   t.leak_power_uw(1.0, v) * 1e-6, ff["area_um2"] / 6 if ff.get("area_um2") else 0.8, ff.get("area_um2") or 4.5, t.source,
+                   t.crowbar_fj)
 
 
 def inverter(d: Devices, size: float, volts: Optional[float] = None, supply: Optional[float] = None) -> Driver:
@@ -315,35 +317,35 @@ def serializer(d: Devices, ratio: int, lanes_per_clock: float = 1.0, clock_ff: f
 
 # A wire with repeaters ------------------------------------------------------------------------------------------------------------------------------------
 
-def repeated(line: Line, d: Devices, size: float, every_mm: float, *, volts: Optional[float] = None, supply: Optional[float] = None, gbps: float = 1.0, neighbours: str = "worst") -> Dict[str, float]:
-    """A line cut into equal segments, an inverter of ``size`` before each. The bits may follow each other along the wire, so the rate is that of one segment, and the delay that of all.
-    ``volts``: half the supply for two links stacked on each other (charge recycling); the supply then gives each unit of charge once for two wires."""
+def repeated(line: Line, d: Devices, size: float, every_mm: float, *, volts: Optional[float] = None, supply: Optional[float] = None, neighbours: str = "worst") -> Dict[str, float]:
+    """A line cut into equal segments, an inverter of ``size`` before each. ``delay_ps`` is the whole line's, ``segment_ps`` one piece's: bits may follow each other, so the rate is that of
+    one piece. ``toggle_pj``: wire, repeaters and their crowbar current for a transition with quiet neighbours. ``volts`` and ``supply``: a repeater between other rails than the devices' own."""
     n = max(1, math.ceil(line.mm / every_mm - 1e-9))
     piece = replace(line, mm=line.mm / n, near_ff=0.0, far_ff=0.0)
-    drive, load = inverter(d, size, volts, supply), Receiver(ff=d.in_ff * size)
-    drive = replace(drive, gate_pj=0.0)
-    first = replace(line, mm=line.mm / n, far_ff=0.0)
-    seen = solve(piece, drive, load, gbps, neighbours=neighbours)
-    against = _segment_delay(piece, drive, load, neighbours)
-    taper = 0.5 * size * d.in_ff / 3 * 1e-3 * d.volts ** 2
-    return {"segments": n, "delay_ps": n * against, "segment_ps": against, "toggle_pj": n * seen.toggle_pj + taper, "eye": seen.eye_mv / seen.swing_mv, "own_ff": n * size * (d.in_ff + d.own_ff),
-            "leak_w": n * size * d.leak_w, "um2": n * size * d.um2, "near": first.near_ff}
+    drive, load = replace(inverter(d, size, volts, supply), gate_pj=0.0), Receiver(ff=d.in_ff * size)
+    quiet, near = _segment_delay(piece, drive, load, "quiet"), _segment_delay(piece, drive, load, "quiet", far=False)
+    delay = _segment_delay(piece, drive, load, neighbours) if neighbours != "quiet" else quiet
+    v = drive.supply
+    wire = 0.5 * (piece.ff_per_mm * piece.mm + load.ff + drive.own_ff) * 1e-3 * drive.volts * v          # settled between transitions
+    crowbar = d.crowbar_fj(size, quiet / 0.69, drive.volts, near / 0.69) * 1e-3 if d.crowbar_fj else 0.0  # the edge arrives with the far end's time constant and the driver's own node leads it
+    out = {"segments": n, "delay_ps": n * delay, "segment_ps": delay, "toggle_pj": n * (wire + crowbar) + 0.5 * size * d.in_ff / 3 * 1e-3 * d.volts ** 2, "crowbar_pj": n * crowbar,
+           "leak_w": n * size * d.leak_w, "um2": n * size * d.um2}
+    return {k: float(v) for k, v in out.items()}
 
 
-def _segment_delay(line, driver, receiver, neighbours):
-    """50% to 50% with both neighbours switching the other way at the same moment, or quiet."""
-    a, b, _, far, _ = _network(line, driver, receiver, 24)
+def _segment_delay(line, driver, receiver, neighbours, far=True):
+    """50% to 50% with both neighbours switching the other way at the same moment, or quiet. ``far=False``: at the driver's own end of the line."""
+    a, b, start, end, _ = _network(line, driver, receiver, 24)
+    far = end if far else start
     rate = np.abs(np.linalg.eigvals(a).real)
-    h = 0.02 / max(rate[rate > 0].min(), 1e-12)
+    h = 0.005 / max(rate[rate > 0].min(), 1e-12)
     big = np.zeros((len(a) + 2, len(a) + 2))
     big[:len(a), :len(a)], big[:len(a), len(a):] = a, b
     m, x = _expm(big * h), np.zeros(len(a))
     settle = np.linalg.solve(a, -b)
-    own, other = settle[far]
-    sign = -1.0 if neighbours == "worst" and line.coupling > 0 else 0.0
-    if sign:
+    own = settle[far, 0]
+    if neighbours == "worst" and line.coupling > 0:
         x = settle[:, 1].copy()                                           # the neighbours start high and fall while the wire rises
-        x = settle @ np.array([0.0, 1.0])
     last, t = x[far], 0.0
     target = 0.5 * own
     for _ in range(20000):

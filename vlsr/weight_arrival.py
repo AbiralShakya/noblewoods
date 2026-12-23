@@ -48,7 +48,8 @@ def registers(fmt: str, columns: int, rows_per_clock: int, hop: int) -> Dict[str
     """Bits, area, leakage and energy per weight of one mesh's delay registers."""
     from vlsr.backends import openroad
     from vlsr.ir import FORMAT_BITS
-    block = next(b for b in openroad.block_library()["blocks"] if b["format"] == fmt and b["mac_pipeline_stages"] == hop - 1)
+    routed = [b for b in openroad.block_library()["blocks"] if b["format"] == fmt]
+    block = next((b for b in routed if b["mac_pipeline_stages"] == hop - 1), None) or max(routed, key=lambda b: b["mac_pipeline_stages"])     # a swapped cell may be deeper
     words = delay_words(columns, rows_per_clock, hop)
     bits = words * FORMAT_BITS[fmt]
     cells = bits * block["assembly"]["edge_register_area_um2"] / 1e6
