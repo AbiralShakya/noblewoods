@@ -130,6 +130,7 @@ _OPTIMIZER_STATE_FMT = {
 # Megatron vocab-parallel cross entropy all-reduces three values per token (max logit,
 # sum of exp, target logit) instead of gathering the logits.
 _VOCAB_PARALLEL_CE_VALUES = 3
+GDN_CHUNK = 64      # tokens a chunk of a recurrent prefill or training step where BuildOptions.gdn_chunk_size is left out
 
 
 @dataclass(frozen=True)
@@ -139,9 +140,9 @@ class BuildOptions:
     Every default names its source; override any of them per call.
     """
 
-    # Chunk length of the chunked gated-delta-rule kernel (prefill / training of Gated DeltaNet layers). Required
-    # for those: it sets the intra-chunk C x C work. The transformers reference ``torch_chunk_gated_delta_rule`` and
-    # flash-linear-attention's ``chunk_gated_delta_rule`` both use chunk_size=64.
+    # Chunk length of the chunked gated-delta-rule kernel (prefill / training of Gated DeltaNet layers): it sets the
+    # intra-chunk C x C work. None: GDN_CHUNK, which the transformers reference ``torch_chunk_gated_delta_rule`` and
+    # flash-linear-attention's ``chunk_gated_delta_rule`` both use (chunk_size=64); the workload's assumptions say so.
     gdn_chunk_size: Optional[int] = None
     # Gated DeltaNet decode lowering. False (default): the reference / fused-recurrent kernel's five passes over a
     # transient copy of the state (decay, kv_mem, update, readout, store). True: one row-local pass (opt-in kernel
@@ -1365,10 +1366,10 @@ def _gated_deltanet(b: _Builder, ls: LayerSpec, gsp: LinearAttentionSpec, x: Ten
                  fusion=grp)
         b.vector("state_store", {}, shape=(B * hv, dk * dv), ins=[(st_t, sbytes)], rw=[(state, 0.0, sbytes)], fusion=grp)
     else:
-        if c.opt.gdn_chunk_size is None:
-            raise ValueError("prefill/training of Gated DeltaNet layers needs BuildOptions.gdn_chunk_size (the chunk "
-                             "length of the chunked gated-delta-rule kernel; the HF reference and FLA use 64)")
-        C = int(c.opt.gdn_chunk_size)
+        C = GDN_CHUNK if c.opt.gdn_chunk_size is None else int(c.opt.gdn_chunk_size)
+        chunk_note = f"Gated DeltaNet chunk length {C}, the reference kernels' own (transformers, flash-linear-attention)"
+        if c.opt.gdn_chunk_size is None and chunk_note not in b.assumptions:
+            b.assumptions.append(chunk_note)
         nck = B * hv * math.ceil(T / C)
         grp = ep("gdn_chunk")
         tmp = b.act("gdn_chunk_tmp", nck * C * C, fmt=c.opt.score_fmt, transient=True)

@@ -12,7 +12,7 @@ later engine will differ.
 ```bash
 python3 -m venv vlsr-env && . vlsr-env/bin/activate     # Python 3.10 to 3.14
 pip install "vlsr[ui]"                                  # or: pip install vlsr, without the workbench
-pip install -e ".[ui,test]"                             # instead, from a source checkout for development
+pip install -e ".[ui,mapping,test]"                             # instead, from a source checkout for development
 vlsr --version
 vlsr doctor                                             # --json for scripts
 vlsr ui                                                 # optional: the workbench, at http://localhost:8000

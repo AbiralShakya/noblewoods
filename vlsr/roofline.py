@@ -868,6 +868,9 @@ def _simulate_one_chip(model, chip, *, phase, batch, context, build, options, pr
     if enlarge or phase in TRAINING_PHASES:
         _require_feasible(name, result)
     rep = report_from_result(hw, result, model=model_ref, chip=name, phase=phase, batch=batch, context=context)
+    if bounded := result["results"].get("bounded_inputs"):
+        from vlsr.lookup_bound import lines
+        rep["assumptions"] = [*lines(bounded), *rep["assumptions"]]
     if process:
         # Process provenance of a scaled node (consumers ignore unknown hooks keys): what each value rests on.
         from vlsr.node_scaling import provenance_lines
@@ -889,6 +892,7 @@ def _evaluate_one(model_ref, chip, phase, batch, context, build, options, precis
     """(hardware, evaluate_config result, chip name, node-scaling provenance or None) of one step on one chip."""
     from vlsr import api
     from vlsr.design import _hardware_config, _load_design_hardware, evaluate_config
+    from vlsr.lookup_bound import bounding
 
     training = phase in TRAINING_PHASES
     data, base_dir = api._read(chip)
@@ -933,8 +937,11 @@ def _evaluate_one(model_ref, chip, phase, batch, context, build, options, precis
         config["options"] = {**(config.get("options") or {}), **dict(options)}
     root = base_dir or Path.cwd()
     result = evaluate_config(config, detail="operation_times", config_dir=root)
-    hw = _load_design_hardware(_hardware_config(config, root))
     name = str(config["hardware"].get("name") or (Path(str(chip)).stem if not isinstance(chip, Mapping) else "chip"))
+    if (result.get("report") or {}).get("ops") is None:         # a partial answer carries its reason, not a step
+        raise ValueError(f"roofline: {name} gives no step at this point: {api._why_not(result.get('results') or {})}")
+    with bounding() if result["results"].get("bounded_inputs") else nullcontext():
+        hw = _load_design_hardware(_hardware_config(config, root))      # the hardware that step was priced on
     return hw, result, name, None
 
 

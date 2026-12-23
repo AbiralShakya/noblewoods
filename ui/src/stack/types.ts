@@ -10,6 +10,8 @@ export interface DieRow { name: string; role: string; area_mm2: number; count: n
 export interface PointResult {
   /** The workload this run was for. */
   request?: { model: string; phase: string; batch: number; context: number };
+  /** Something about this installation that changes the numbers. */
+  warning?: string;
   ok: boolean; reason?: string; superseded?: boolean; phase: string; tokens_per_step: number;
   summary: Record<string, number | string | null> & { step_time_s: number; tokens_per_s: number; j_per_token: number; power_w: number; step_energy_j: number };
   boundaries: Boundary[]; compute: Unit[]; levels: Array<{ name: string; capacity_bytes: number | null; used_bytes: number | null }>;

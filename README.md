@@ -40,7 +40,7 @@ with the package, so their names (`hbm_decode`, `nw45_final_fast`) and `examples
 ```bash
 pip install vlsr              # the command line and the Python API
 pip install "vlsr[ui]"        # with the browser workbench
-pip install -e ".[ui,test]"   # from a source checkout, for development
+pip install -e ".[ui,mapping,test]"   # from a source checkout; mapping needs Python 3.12+ and changes the numbers of our own chips
 ```
 
 Use a virtual environment: VLSR also installs two top-level packages, `silicon` and `workloads`.

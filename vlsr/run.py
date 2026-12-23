@@ -932,6 +932,7 @@ def run(hw_ref: Union[str, Path], model: str, scenarios: Sequence[Scenario],
     """`vlsr run`: one hardware, one model, several scenarios. Returns the JSON-able result.
     ``build``: workloads.builders.BuildOptions fields for an HF/config model."""
     from vlsr.default_assumptions import price_defaults
+    from vlsr.lookup_bound import answered, lines as lookup_bound_lines
     from vlsr.marginal import marginal_options
 
     check_primary_mapper((options or {}).get("mapper"))
@@ -948,9 +949,11 @@ def run(hw_ref: Union[str, Path], model: str, scenarios: Sequence[Scenario],
     for sc in ([None] if src.is_fixed else scenarios):
         try:
             wl = src.workload(sc)
-            priced, plan = price_defaults(_priced_run_point, declaration, overrides, wl, point_options, sens,
-                                          verify, with_plan=True)
+            (priced, plan), bounded = answered(lambda: price_defaults(
+                _priced_run_point, declaration, overrides, wl, point_options, sens, verify, with_plan=True),
+                rate=lambda found: found[0]["report_obj"].tokens_per_s)
             rep = priced["report_obj"]
+            rep.warnings.extend(lookup_bound_lines(bounded))
             if marginal is not None:
                 if plan.evaluations:
                     from vlsr.marginal import analyze

@@ -39,14 +39,15 @@ def test_tpu_v4_hbm_dma_word_evidence_and_gather(tmp_path, capsys):
         "placement": [{"class": "embedding_table", "level": "hbm"}, {"class": "activation", "level": "hbm"}],
         "options": {"mapper": "analytic"},
     }))
-    report = tmp_path / "partial.json"
+    report = tmp_path / "report.json"
     assert main(["design", str(config), "--json-out", str(report)]) == 0
     output = capsys.readouterr()
-    constraints = json.loads(report.read_text())["constraints"]
-    # The estimated HBM command spacing and controller staging price the indexed HBM read; the
-    # staging VMEM tier's undisclosed bandwidth is the remaining input.
-    assert constraints["memory_completion"]["missing"] == ["memory.vmem.bandwidth_bytes_per_s"]
-    assert constraints["unpriced_operations"] == {"lookup": ["memory.vmem.bandwidth_bytes_per_s"]}
-    assert "lookup requires unavailable service: memory.vmem.bandwidth_bytes_per_s" in output.out
+    results = json.loads(report.read_text())["results"]
+    # The estimated HBM command spacing and controller staging price the indexed HBM read; the staging VMEM tier's
+    # undisclosed bandwidth is priced at the slow end of its range (vlsr.lookup_bound).
+    bounded = {row["path"]: row for row in results["bounded_inputs"]["inputs"]}
+    assert bounded["memory.vmem.bandwidth_bytes_per_s"]["value"] == 7 * 1200e9
+    assert not any(path.startswith("memory.hbm.") for path in bounded)
+    assert results["step_time_s"] > 0
     assert "missing random-read parameters" not in output.out + output.err
     assert "Traceback" not in output.err

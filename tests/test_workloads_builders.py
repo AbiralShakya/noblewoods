@@ -305,5 +305,21 @@ class TestTraining(unittest.TestCase):
 
 
 
+def test_a_recurrent_prefill_takes_the_reference_chunk_length_and_says_so():
+    from dataclasses import replace
+
+    from vlsr.run import make_scenario
+    from workloads.builders import BuildOptions, build_workload
+    from workloads.hf import load_config
+
+    model = load_config(str(Path(__file__).resolve().parents[1] / "data/models/qwen3_5_2b/config.json"))
+    prefill = make_scenario("prefill", 1, 256, dict.fromkeys(("weights", "activations", "compute"), "bf16"))
+    default = build_workload(model, prefill, BuildOptions())
+    stated = build_workload(model, prefill, replace(BuildOptions(), gdn_chunk_size=64))
+    assert default.ops == stated.ops
+    assert build_workload(model, prefill, replace(BuildOptions(), gdn_chunk_size=32)).ops != stated.ops
+    assert sum("chunk length 64" in text for text in default.meta["assumptions"]) == 1
+
+
 if __name__ == "__main__":
     unittest.main()

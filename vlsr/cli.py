@@ -3269,6 +3269,11 @@ def _print_design_result(result):
     _print_default_assumptions(metrics.get("default_assumptions", ()),
                                file=sys.stderr if metrics["feasible"] is False else None)
     _print_asserted(metrics.get("asserted", {}))
+    if bounded := metrics.get("bounded_inputs"):
+        from vlsr.lookup_bound import lines
+
+        for text in lines(bounded):
+            print(f"  {text}")
     if metrics["feasible"] is False:
         thermal = constraints.get("thermal") or {}
         _print_infeasibility(constraints["infeasibility_reasons"] or constraints["warnings"],

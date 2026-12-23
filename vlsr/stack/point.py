@@ -148,6 +148,9 @@ def answer(q: Dict[str, Any]) -> Dict[str, Any]:
     out = {"ok": True, "request": {k: q[k] for k in ("model", "phase", "batch", "context")}, "phase": q["phase"], "tokens_per_step": one["tokens_per_step"], "summary": one["summary"], "boundaries": rows, "compute": units,
            "levels": levels, "background": one["background"], "geometry": _geometry(result, {}), "operations": _operations(result),
            "process": (one.get("hooks") or {}).get("process")}
+    from vlsr.design import missing_mapper_note
+    if (note := missing_mapper_note()):
+        out["warning"] = note
     if rack:
         out["rack"] = {"summary": rack["summary"], "rack": rack["rack"],
                        "network": [{k: b.get(k) for k in keep} for b in rack["boundaries"] if b["level"] in ("chip_to_chip", "scale_up", "scale_out")]}

@@ -1,0 +1,144 @@
+{
+ "retrieved": "2026-12-22",
+ "checkpoints": {
+  "llama3_1_8b": {
+   "params": 8030261248,
+   "bytes": 16060522496,
+   "source": "https://huggingface.co/unsloth/Meta-Llama-3.1-8B (model.safetensors.index.json, metadata.total_size)"
+  },
+  "llama3_1_70b": {
+   "params": 70553706496,
+   "bytes": 141107412992,
+   "source": "https://huggingface.co/unsloth/Meta-Llama-3.1-70B (model.safetensors.index.json, metadata.total_size)"
+  },
+  "mixtral_8x7b": {
+   "params": 46702792704,
+   "bytes": 93405585408,
+   "source": "https://huggingface.co/mistralai/Mixtral-8x7B-v0.1 (model.safetensors.index.json, metadata.total_size)"
+  },
+  "llama3_2_1b": {
+   "params": 1235814400,
+   "bytes": 2471628800,
+   "source": "https://huggingface.co/api/models/unsloth/Llama-3.2-1B (safetensors.parameters, all BF16)"
+  },
+  "qwen3_5_2b": {
+   "params": 1881825088,
+   "bytes": 3763655360,
+   "source": "https://huggingface.co/Qwen/Qwen3.5-2B at 15852e8c, tensor header, model.language_model.* (the vision tower's 662,833,152 and the draft layers' 121,656,320 bytes left out)"
+  }
+ },
+ "serving": [
+  {
+   "chip": "nvidia_h100_sxm",
+   "model": "llama3_1_8b",
+   "format": "fp8",
+   "input": 128,
+   "output": 2048,
+   "tokens_per_s": 22714,
+   "source": "https://github.com/NVIDIA/TensorRT-LLM/blob/v1.0.0/docs/source/performance/perf-overview.md",
+   "what": "Llama 3.1 8B FP8, one H100 80 GB"
+  },
+  {
+   "chip": "nvidia_h100_sxm",
+   "model": "llama3_1_8b",
+   "format": "fp8",
+   "input": 1000,
+   "output": 1000,
+   "tokens_per_s": 15220,
+   "source": "https://github.com/NVIDIA/TensorRT-LLM/blob/v1.0.0/docs/source/performance/perf-overview.md",
+   "what": "Llama 3.1 8B FP8, one H100 80 GB"
+  },
+  {
+   "chip": "nvidia_h100_sxm",
+   "model": "llama3_1_8b",
+   "format": "fp8",
+   "input": 2048,
+   "output": 128,
+   "tokens_per_s": 3450,
+   "source": "https://github.com/NVIDIA/TensorRT-LLM/blob/v1.0.0/docs/source/performance/perf-overview.md",
+   "what": "Llama 3.1 8B FP8, one H100 80 GB"
+  },
+  {
+   "chip": "nvidia_h100_sxm",
+   "model": "llama3_1_8b",
+   "format": "fp8",
+   "input": 2048,
+   "output": 2048,
+   "tokens_per_s": 9305,
+   "source": "https://github.com/NVIDIA/TensorRT-LLM/blob/v1.0.0/docs/source/performance/perf-overview.md",
+   "what": "Llama 3.1 8B FP8, one H100 80 GB"
+  },
+  {
+   "chip": "nvidia_b200",
+   "model": "llama3_1_70b",
+   "format": "nvfp4",
+   "input": 128,
+   "output": 2048,
+   "tokens_per_s": 9922,
+   "source": "https://github.com/NVIDIA/TensorRT-LLM/blob/v1.0.0/docs/source/performance/perf-overview.md",
+   "what": "Llama 3.3 70B FP4, one B200 (same architecture and size as the bundled 3.1)"
+  },
+  {
+   "chip": "nvidia_b200",
+   "model": "llama3_1_70b",
+   "format": "nvfp4",
+   "input": 1000,
+   "output": 1000,
+   "tokens_per_s": 7007,
+   "source": "https://github.com/NVIDIA/TensorRT-LLM/blob/v1.0.0/docs/source/performance/perf-overview.md",
+   "what": "Llama 3.3 70B FP4, one B200 (same architecture and size as the bundled 3.1)"
+  },
+  {
+   "chip": "nvidia_b200",
+   "model": "llama3_1_70b",
+   "format": "nvfp4",
+   "input": 2048,
+   "output": 128,
+   "tokens_per_s": 1339,
+   "source": "https://github.com/NVIDIA/TensorRT-LLM/blob/v1.0.0/docs/source/performance/perf-overview.md",
+   "what": "Llama 3.3 70B FP4, one B200 (same architecture and size as the bundled 3.1)"
+  },
+  {
+   "chip": "nvidia_b200",
+   "model": "llama3_1_70b",
+   "format": "nvfp4",
+   "input": 2048,
+   "output": 2048,
+   "tokens_per_s": 4783,
+   "source": "https://github.com/NVIDIA/TensorRT-LLM/blob/v1.0.0/docs/source/performance/perf-overview.md",
+   "what": "Llama 3.3 70B FP4, one B200 (same architecture and size as the bundled 3.1)"
+  }
+ ],
+ "training": [
+  {
+   "chip": "amd_mi300x",
+   "model": "llama3_1_8b",
+   "format": "bf16",
+   "users": 4,
+   "context": 8192,
+   "tokens_per_s": 9134,
+   "source": "https://www.amd.com/en/developer/resources/rocm-hub/ai-cloud-development/performance-results.html",
+   "what": "Llama 3.1 8B BF16 pretraining, PyTorch, 8 GPUs, per GPU"
+  },
+  {
+   "chip": "amd_mi300x",
+   "model": "llama3_1_8b",
+   "format": "fp8",
+   "users": 5,
+   "context": 8192,
+   "tokens_per_s": 12072,
+   "source": "https://www.amd.com/en/developer/resources/rocm-hub/ai-cloud-development/performance-results.html",
+   "what": "Llama 3.1 8B FP8 pretraining, PyTorch, 8 GPUs, per GPU"
+  },
+  {
+   "chip": "google_tpu_v6e",
+   "model": "llama3_1_8b",
+   "format": "bf16",
+   "users": null,
+   "context": 8192,
+   "tokens_per_s": 7207,
+   "source": "https://maxtext.readthedocs.io/en/maxtext-v0.2.2/reference/models/tiering.html",
+   "what": "Llama 3.1 8B BF16 pretraining, MaxText, 256 chips, per chip; batch not given on the page"
+  }
+ ]
+}

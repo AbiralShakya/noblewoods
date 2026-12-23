@@ -1,5 +1,6 @@
-import type { Control, Ctx, Opt, Scene, StackView } from "../types";
-import { blocks, buildPackage, heat } from "../scenes/package";
+import { createElement } from "react";
+import type { Control, Ctx, StackView } from "../types";
+import { PackageSheet, pack } from "../sheets/package";
 
 export const KINDS: Array<[string, string]> = [["interposer_25d", "2.5D, HBM beside the die"], ["microbump_3d", "3D, HBM on the die"], ["hybrid_bond_3d", "3D, SRAM die hybrid bonded"], ["interposer_4chip", "2.5D, four chips"]];
 export const WIRING: Array<[string, string]> = [["derived", "Default for this package"], ["si_interposer", "Silicon interposer, 0.5 µm"], ["si_interposer_hbm", "Silicon interposer, HBM wires"], ["rdl_interposer", "RDL interposer"], ["si_bridge", "Silicon bridge (EMIB class)"], ["organic_c4", "Organic substrate, C4"]];
@@ -29,15 +30,18 @@ export const chipControls = (ctx: Ctx): Control[] => [
   pick("Vector banks", [1, 2, 4, 8].map((n) => [n, `${n} per array`]), ctx.get("compute.vector.banks_per_array", 8), (n) => ctx.edit([["compute.vector.banks_per_array", Number(n)]])),
   pick("Bus clock", [[1, "Same as the arrays"], [2, "Twice the arrays"]], ctx.get("floorplan.bus_clock_ratio", 1), (n) => ctx.edit([["floorplan.bus_clock_ratio", Number(n)]])),
 ];
-const hottest = (ctx: Ctx) => { const b: any = blocks(chipScene(ctx).geo); return Math.max(0.01, ...["mxu", "vpu", "sram", "ctrl"].map((k) => b[k].w / b[k].a)); };
-export const legend = (ctx: Ctx, o: Opt) => (o.power ? [`Blue is 0 and red is ${(hottest(ctx) * 1000).toFixed(0)} mW/mm². Moving and computing only: clocks, leakage and standby are not placed on blocks.`] : []);
-void heat;
 
 export const view: StackView = {
-  id: "package", order: 70, title: "Package", about: "Drawn from the chip file and the engine's own areas. Select any part.", chip: true,
-  options: { vx: 2, explode: 0, power: false, flow: true },
-  build: (ctx, o) => buildPackage(chipScene(ctx), { ...o, max: hottest(ctx) }) as unknown as Scene,
-  controls: chipControls,
-  tools: (_, o, set) => [{ type: "slider", label: "Take apart", min: 0, max: 1, step: 0.02, value: o.explode, set: (explode) => set({ explode }) }, pick("Height", [[1, "True"], [2, "×2"], [5, "×5"]], o.vx, (v) => set({ vx: Number(v) })), pick("Colour by", [["part", "Part"], ["power", "Power density"]], o.power ? "power" : "part", (v) => set({ power: v === "power" })), { type: "check", label: "Data path", value: o.flow, set: (flow) => set({ flow }) }],
-  facts: (ctx, o) => ({ notes: [...legend(ctx, o), "Blocks have their true areas; where they sit inside the die is ours. Bumps are drawn sparser than they are: select them for the real count."], sources: ["Areas and outlines: this run", "Layer thickness and pitch: data/packaging/technologies.json"] }),
+  id: "package", order: 70, title: "Package", about: "The package cut open at the edge of the logic die, both axes to one scale.", chip: true,
+  options: {},
+  sheet: (ctx, o) => createElement(PackageSheet, { ctx, o }),
+  controls: (ctx) => chipControls(ctx).filter((c) => ["Package", "Wiring", "HBM stacks"].includes(c.label)),
+  facts: (ctx) => {
+    const p = pack(ctx), run = ctx.run, at = run?.boundaries.find((b) => b.name === "hbm_attachment"), N = (v: number) => v.toLocaleString("en-US", { maximumFractionDigits: 0 });
+    return {
+      rows: [["Wiring", p.name], ["Bump pitch and height", `${p.pitch} and ${p.bump} µm`], ["Bump sites", `${N(1e6 / p.pitch ** 2)} per mm²`], ["Energy of one HBM lane", at?.energy_per_bit_j ? `${(at.energy_per_bit_j * 1e12).toFixed(3)} pJ/bit` : "run to see"]],
+      notes: ["The gap of 0.6 mm between dies is assumed. Through-silicon vias are not drawn: no pitch for them is in the data.", "Lateral position of the HBM PHY inside its base die is not modelled; the engine charges a 4 mm route."],
+      sources: ["Pitches, heights and thicknesses, each marked published or assumed: data/packaging/technologies.json", "HBM stack: physical/hotspot/materials.yaml, hbm_stack; Samsung 12-high package 720 µm, TechInsights 37 µm dice, Samsung 7 µm gaps", "D. Turker Melek et al., IEEE JSSC 2026, doi.org/10.1109/JSSC.2026.3651425", "D. Kehlet (Intel), The Advanced Interface Bus, white paper, 2018, Table 2", "On-Package Memory with UCIe, 2025: 0.9 pJ/b from the authors' HBM3 implementation", "AMD, Hot Chips 33, 2021: 9 µm bond pitch of 3D V-Cache; Wuu et al., ISSCC 2022, doi.org/10.1109/ISSCC42614.2022.9731565", "UCIe-3D energy at 9 µm: Das Sharma et al., Nature Electronics, 2024"],
+    };
+  },
 };

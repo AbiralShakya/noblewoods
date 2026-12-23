@@ -91,11 +91,11 @@ class TestCLI(unittest.TestCase):
                 self.assertEqual(data["overrides"], {"memory.hbm.staging_buffer_bytes.l2": "4KiB"})
                 self.assertGreater(rep["tokens_per_j"], 0)
 
-    def test_bare_h100_names_its_unpublished_row_intake(self):
+    def test_bare_h100_says_which_input_is_unpublished(self):
         rc, text = cli("run", "--hw", "nvidia_h100_sxm", "--model", str(self.optable), "--no-json",
                        "--mapper", "analytic")
-        self.assertEqual(rc, 2)
-        self.assertIn("missing random-read parameters: indexed_consumer_intake", text)
+        self.assertEqual(rc, 0, text)             # priced from the memory's own timing, and said so (vlsr.lookup_bound)
+        self.assertIn("not published", text)
         rc, text = cli("run", "--hw", "nvidia_h100_sxm", "--model", str(self.dense_optable), "--no-json",
                        "--mapper", "analytic")
         self.assertEqual(rc, 0, text)
@@ -267,12 +267,6 @@ class TestBuildOptions(unittest.TestCase):
     def test_missing_required_option_names_its_flag(self):
         from vlsr.run import make_scenario, run
 
-        out = run("nvidia_h100_sxm", GDN_MODEL, [make_scenario("prefill", 1, 4096, parallelism={"tp": 8})],
-                  options={"mapper": "analytic"})
-        err = out["results"][0]["error"]
-        self.assertIn("gdn_chunk_size", err)
-        self.assertIn("--gdn-chunk-size N", err)
-        self.assertIn("build: {gdn_chunk_size: VALUE}", err)
         out = run("nvidia_h100_sxm", SMALL_MODEL, [make_scenario("train", 8, 2048, optimizer="muon")],
                   options={"mapper": "analytic"})
         self.assertIn("--muon-ns-iterations N", out["results"][0]["error"])

@@ -612,7 +612,9 @@ def _missing_indexed_service(hw, level, row_bytes):
     rows = hw.meta.get("unpublished_inputs", {}) if hw is not None else {}
     scoped = {path[len(prefix):] for path in (unavailable(hw) if rows else ())
               if path.startswith(prefix) and covers_indexed_row(rows[path], row_bytes)}
-    missing = sorted(scoped & {"controller_pipeline", "indexed_consumer_intake"})
+    # With the bound on (vlsr.lookup_bound) the DRAM's own timing prices the row, so an undescribed controller is no gap.
+    bounded = hw is not None and "bounded_inputs" in hw.meta
+    missing = [] if bounded else sorted(scoped & {"controller_pipeline", "indexed_consumer_intake"})
     if level.dram_timing:
         return missing
     if level.access_granularity_bytes is None:
@@ -658,7 +660,12 @@ def declared_traffic(op: Op, home_levels: Mapping[str, MemoryLevel],
                 g = lvl.access_granularity_bytes
                 if lvl.indexed_read_issue_ns is not None:
                     addressed = addressed_read_granules(op, a.tensor.name, g)
-                    if addressed is None and row % g and g % row:
+                    if addressed is None and row % g and g % row and hw is not None and "bounded_inputs" in hw.meta:
+                        from vlsr.lookup_bound import crossing
+
+                        whole = crossing(lvl.name, row, g)
+                        row, useful = whole, useful / row * whole
+                    elif addressed is None and row % g and g % row:
                         raise GatherMemoryCharacterizationError(
                             f"gather {op.name!r} at {lvl.name!r}: a packed {row:g}-byte row can cross "
                             f"{g:g}-byte granule boundaries; indexed row addresses are required",

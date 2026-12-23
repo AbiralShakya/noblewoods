@@ -56,11 +56,12 @@ def test_tpu_v6e_hbm_gather_names_unpublished_random_read_inputs(tmp_path, capsy
         "placement": [{"class": "embedding_table", "level": "hbm"}, {"class": "activation", "level": "hbm"}],
         "options": {"mapper": "analytic"},
     }))
-    report = tmp_path / "error.json"
-    assert main(["design", str(config), "--json-out", str(report)]) == 2
-    error = json.loads(report.read_text())["error"]["message"]
-    console = capsys.readouterr().err
-    assert error in console
-    assert "gather 'lookup' reads 'table' from memory level 'hbm'" in error
-    assert error.endswith("missing random-read parameters: access_granularity_bytes, random_access_efficiency")
-    assert "Traceback" not in console
+    report = tmp_path / "report.json"
+    assert main(["design", str(config), "--json-out", str(report)]) == 0
+    results = json.loads(report.read_text())["results"]
+    bounded = {row["path"]: row for row in results["bounded_inputs"]["inputs"]}
+    # The generation of the HBM is not published either, so the page is that of the slowest one.
+    assert bounded["memory.hbm.access_granularity_bytes"]["value"] == 1024
+    assert "slowest of HBM2, HBM2e and HBM3" in bounded["memory.hbm.random_access_efficiency"]["source"]
+    assert any("memory.hbm.random_access_efficiency is not published" in text for text in results["warnings"])
+    assert "Traceback" not in capsys.readouterr().err

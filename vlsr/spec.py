@@ -1478,7 +1478,9 @@ def hardware_from_dict(d: Dict[str, Any], *, serving=False, pool=None, _assertio
             if key in meta:
                 meta[key] = {**meta[key], "thermal": thermal}
         hw = dataclasses.replace(hw, meta=meta)
-    return hw
+    from vlsr.lookup_bound import fill
+
+    return fill(hw)         # the same object unless a refused step is being answered from the memory's own timing
 
 
 def _compile_hardware(d, *, serving, pool, assertions, characterization):

@@ -18,13 +18,13 @@ export function areas(ctx: Ctx): Blocks | null {
 
 /** The die cut into controller strips and one tile per array. Areas are the engine's; the arrangement is ours. */
 export function floorplan(b: Blocks, arrays: number, sides: Side[]): Plan {
-  const S = Math.sqrt(b.die), rects: Rect[] = [], rim = S * 0.008, ns = sides.filter((s) => s === "north" || s === "south"), ew = sides.filter((s) => s === "east" || s === "west"), used = sides.length ? sides : (["north", "south"] as Side[]), each = b.ctrl / used.length;
+  const S = Math.sqrt(b.die), rects: Rect[] = [], rim = Math.max(0, Math.min(S * 0.008, (S - (b.mxu + b.vpu + b.local + b.sram + b.ctrl) / S) / 5.3)), ns = sides.filter((s) => s === "north" || s === "south"), ew = sides.filter((s) => s === "east" || s === "west"), used = sides.length ? sides : (["north", "south"] as Side[]), each = b.ctrl / used.length;
   let x0 = -S / 2 + rim, x1 = -x0, y0 = x0, y1 = -x0; const L = x1 - x0, NS = sides.length ? ns : used.filter((s) => s === "north" || s === "south");
   for (const s of NS) { const h = each / L; rects.push({ key: "ctrl", array: -1, x: x0, y: s === "north" ? y0 : y1 - h, w: L, h }); if (s === "north") y0 += h + rim; else y1 -= h + rim; }
   for (const s of ew) { const H = y1 - y0, w = each / H; rects.push({ key: "ctrl", array: -1, x: s === "west" ? x0 : x1 - w, y: y0, w, h: H }); if (s === "west") x0 += w + rim; else x1 -= w + rim; }
   const W = x1 - x0, H = y1 - y0, need = (b.mxu + b.vpu + b.local + b.sram) / arrays; let cx = 1, best = Infinity;
   for (let c = 1; c <= arrays; c++) { const r = Math.ceil(arrays / c), q = Math.abs(Math.log(W / c / (H / r) / 2.1)) + (c * r - arrays) * 0.6; if (q < best) { best = q; cx = c; } }
-  const cy = Math.ceil(arrays / cx), sw = W / cx, sh = H / cy, k = Math.min(0.985, Math.sqrt(need / (sw * sh))), fitW = need / (sw * k) > sh * 0.985 ? need / (sh * 0.985) : sw * k, fitH = need / fitW, tiles: Plan["tiles"] = [];
+  const cy = Math.ceil(arrays / cx), sw = W / cx, sh = H / cy, k = Math.min(1, Math.sqrt(need / (sw * sh))), fitW = need / (sw * k) > sh ? need / sh : sw * k, fitH = need / fitW, tiles: Plan["tiles"] = [];
   for (let a = 0; a < arrays; a++) {
     const c = a % cx, r = Math.floor(a / cx), tx = x0 + c * sw + (sw - fitW) / 2, ty = y0 + r * sh + (sh - fitH) / 2, m = b.mxu / arrays, i8 = m * b.int8Share, bf = m - i8, lo = b.local / arrays, vp = b.vpu / arrays, sr = b.sram / arrays;
     tiles.push({ x: tx, y: ty, w: fitW, h: fitH });

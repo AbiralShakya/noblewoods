@@ -9,7 +9,7 @@ from functools import lru_cache
 from math import isfinite
 from numbers import Integral, Real
 from pathlib import Path, PosixPath, WindowsPath
-from typing import Any, Literal, Mapping
+from typing import Any, Literal, Mapping, Optional
 import warnings
 
 import yaml
@@ -443,6 +443,14 @@ def _default_mapper():
         warnings.warn("AccelForge is not installed (it needs Python 3.12+): contractions use the analytic mapper",
                       RuntimeWarning, stacklevel=3)
     return name
+
+
+def missing_mapper_note(stated: Optional[str] = None) -> Optional[str]:
+    """Said beside every result that the fallback mapper planned without being asked to: the difference is not small."""
+    if stated or default_contraction_mapper() == "accelforge":
+        return None
+    return ('AccelForge is not installed, so the simpler analytic mapper planned the arrays. On nw45_vlsr_realistic (Qwen3-8B, 16 users) it gives 167 tokens/s where '
+            'AccelForge gives 231. Install it with: pip install -e ".[ui,mapping]" from a checkout (Python 3.12+, pip 25.3+)')
 
 
 def mapper_option_names() -> set:
@@ -1034,8 +1042,20 @@ def evaluate_config(config: str | Path | Mapping[str, Any], *, detail: bool | Li
     pack = techpack.pack_for_config(config, config_dir)
     with window_outcome_scope(), compiled_declaration_routes(owned), techpack.use(pack), \
             package_technology.active(package_technology.for_config(config)):
-        result = _evaluate_config_in_scope(config, detail=detail, mapper_options=mapper_options, marginal=marginal,
-                                           config_dir=config_dir)
+        def evaluate_once():
+            return _evaluate_config_in_scope(config, detail=detail, mapper_options=mapper_options, marginal=marginal,
+                                             config_dir=config_dir)
+
+        if product_active():
+            result = evaluate_once()
+        else:
+            from vlsr.lookup_bound import answered, lines as lookup_bound_lines
+
+            result, bounded = answered(evaluate_once, lambda found: found.get("kind") == "partial",
+                                       lambda found: (found.get("results") or {}).get("tokens_per_s"))
+            if bounded and isinstance(result.get("results"), dict):
+                result["results"]["bounded_inputs"] = bounded
+                result["results"]["warnings"] = [*(result["results"].get("warnings") or ()), *lookup_bound_lines(bounded)]
     if pack is not None and pack.name != techpack.DEFAULT and isinstance(result, dict):
         # Only a non-default pack is reported, so default results stay byte-identical.
         result["techpack"] = pack.summary()
@@ -1329,6 +1349,26 @@ def _evaluate_config(data, root, detail, *, require_memory_completion=False, att
                                       attention_execution=attention_execution)
 
 
+def _formats_of_chip(hw, cfg):
+    """The default formats, on a chip whose matrix units have no int8 (Gaudi 3, Trainium2): 8-bit floating point where it
+    has that, else bf16. Only formats the workload leaves out change, and only on a chip that could not run the default."""
+    from vlsr.evaluate import MATRIX_KINDS, _multiplies_in
+
+    units = [unit for unit in hw.compute if unit.kind in MATRIX_KINDS]
+    stated = cfg.get("precision") or {}
+    default = PRECISION["compute"]
+    named = cfg.get("format") or (cfg.get("build") or {}).get("format_recipe")      # states every role by itself
+    if (named or not units or cfg.get("phase") in _TRAINING_PHASES or not isinstance(stated, dict) or stated.get("compute")
+            or any(_multiplies_in(unit, default) or default in (unit.emulates or {}) for unit in units)):
+        return cfg, None
+    fmt = next((f for f in ("fp8_e4m3", "bf16") if any(_multiplies_in(unit, f) for unit in units)), None)
+    if fmt is None:
+        return cfg, None
+    chosen = {role: fmt for role in ("weights", "activations", "compute") if role not in stated}
+    return ({**cfg, "precision": {**chosen, **stated}},
+            f"{hw.name} multiplies in no {default}, the default format: {', '.join(chosen)} are {fmt} here")
+
+
 def _evaluate_model_config(data, root, detail, traffic, *, require_memory_completion, attention_execution):
     from vlsr.fixed_plan import product_decision, product_hardware, product_pricing, product_replays_diagnostics, product_repricing
 
@@ -1347,7 +1387,10 @@ def _evaluate_model_config(data, root, detail, traffic, *, require_memory_comple
     if "model" not in cfg:
         raise ValueError("workload.model is required; provide a model ID or a model config path")
     _keys(cfg, ["model"], set(_WORKLOAD_KEYS) - {"model"})
+    stated_cfg, (cfg, format_note) = cfg, _formats_of_chip(hw, cfg)
     source, scenario = _source_and_scenario("single call source", cfg, root, hardware=hw, allow_training=True)
+    if source.is_fixed:                 # an operation table brings its own formats
+        cfg, format_note = stated_cfg, None
     training = scenario.phase in _TRAINING_PHASES
     if not training and not source.is_fixed:
         from vlsr.clock_domains import MODEL_INFERENCE, run_time_traffic
@@ -1483,6 +1526,10 @@ def _evaluate_model_config(data, root, detail, traffic, *, require_memory_comple
                  "unverified package-network estimate" if report.feasible is None else "nominal counterfactual")
     summary = {**report.summary(), "metrics_scope": scope,
                "token_kind": token_kind}
+    if format_note:
+        summary["warnings"] = [*(summary.get("warnings") or ()), format_note]
+    if (note := missing_mapper_note((data.get("options") or {}).get("mapper"))):
+        summary["warnings"] = [*(summary.get("warnings") or ()), note]
     from vlsr.design_cost import cost_coverage, cost_proxy
 
     latency = None if training else _single_call_latency(summary, report.phase, data.get("slo"), scenario.call,

@@ -358,6 +358,8 @@ def _why_not(res: Mapping[str, Any]) -> str:
     if res.get("feasible") is not None:
         return "infeasible"
     missing = [*(res.get("unverified_reasons") or ()), *((res.get("board_power_constraint") or {}).get("missing") or ())]
+    if res.get("metrics_scope") == "partial" or not missing:        # what no price could be given for
+        missing += (res.get("memory_completion") or {}).get("missing") or ()
     thermal = res.get("thermal_detail") or {}
     if thermal.get("status") == "unchecked" and thermal.get("reason"):
         missing.append(thermal["reason"])

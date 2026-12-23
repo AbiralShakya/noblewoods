@@ -48,6 +48,26 @@ def timing_sets():
     }
 
 
+# OpenRAM's own library cells: W in nanometres, every L is 50 nm
+DEVICES = {
+    "cell": {"pull_down": 205, "pull_up": 90, "access": 135}, "sense_amp": {"pair_n": 270, "pair_p": 540, "tail": 270, "isolate_p": 720, "out_n": 270, "out_p": 540}, "length_nm": 50, "bitline_cells": 131, "wordline_cells": 259,
+    "clk_to_dout_ns": 0.672, "min_period_ns": 1.953,
+    "source": "OpenRAM, technology/freepdk45/sp_lib/cell_1rw.sp and sense_amp.sp, github.com/VLSIDA/OpenRAM; cells on each line: data/openram/intra_macro; delay and period: SPICE of the whole macro, data/openram/freepdk45.json"}
+
+
+def hbm4_device():
+    """The two-group HBM4 this chip is priced with: clocks of 0.5 ns, and the stored shares of the pins by bytes read in a row."""
+    import json
+
+    from vlsr.backends import ramulator
+    table = json.loads(ramulator._data_root().joinpath("hbm4.json").read_text())
+    rows = [r for r in table["rows"] if r["timing"] == "ramulator" and r["mapping"] == "page" and not r["pattern"].startswith("step_")]
+    size = lambda p: 0 if p == "read" else int(p[5:])
+    reads = sorted([r["tccdr"], r["queue"], size(r["pattern"]), r["share"]] for r in rows if r["pattern"] == "read" or r["pattern"].startswith("runs_"))
+    return {"clocks": {"nBL": 2, "nCL": 20, "nRTP": 12, "nRRDS": 5, "nRRDL": 7, **table["clocks"]["ramulator:3"]}, "stack_ids": 3, "reads": reads,
+            "refresh_per_bank_ns": 280, "source": table["tool"] + "; " + table["device"]}
+
+
 def ramulator_share(organization, timing, pattern):
     from vlsr.stack.steps._memory_data import RAMULATOR as runs
     rows = [r for r in runs if r[:3] == [organization, timing, pattern]]
@@ -68,10 +88,11 @@ def data():
         # third_party runs of CACTI 7 (commit 1ffd8dfb) by this step's author: ram, 1 port, 300 K, itrs-hp, 45 nm
         "cacti": {"4096": {"read_pj_per_bit": 0.0518, "area_mm2": 0.0150}, "2097152": {"read_pj_per_bit": 1.077, "area_mm2": 8.52}, "16777216": {"read_pj_per_bit": 2.998, "area_mm2": 58.8},
                   "source": "CACTI 7, 45 nm, itrs-hp, 300 K: 4 KiB with 64-bit words, 2 MiB in 8 banks and 16 MiB in 64 banks with 512-bit words"},
-        "wave": READ_WAVE, "timing": timing_sets(), "ramulator": {"rows": runs, "expert": expert, "source": RAMULATOR},
+        "wave": READ_WAVE, "devices": DEVICES, "hbm4": hbm4_device(), "timing": timing_sets(), "ramulator": {"rows": runs, "expert": expert, "source": RAMULATOR},
         "stack": {"dies": 12, "channels": 32, "pseudochannels": 2, "channels_per_die": 8, "banks_per_pseudochannel_per_rank": 16, "outline_mm": [14.2, 11.0], "page_bytes": 1024,
                   "source": "JESD270-4A Table 4 and JESD270-4A Table 111, as transcribed by Ramulator 2.1 and this repository's HBM4 tier"},
-        "energy": {"read_pj_per_bit": 2.61787109375, "row_pj": 1716.06875, "standby_w_per_stack": 9.9264, "attachment_pj_per_bit": 0.2496,
+        "energy": {"read_pj_per_bit": 2.61787109375, "row_pj": 1716.06875, "standby_w_per_stack": 9.9264, "refresh_w_per_stack": 0.8927261538461538,   # memory.hbm.dram_energy of the compiled chip
+                   "attachment_pj_per_bit": 0.2496,
                    "source": "this engine's HBM4 estimate from the Ayna model's HBM3E currents (vlsr/backends/ramulator_data/hbm3.json)"},
         "published": PUBLISHED,
     }
