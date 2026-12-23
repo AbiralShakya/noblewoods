@@ -55,10 +55,13 @@ def test_the_page_shows_both_sides_and_no_folder(tmp_path):
 
 def test_the_error_comes_from_measurements_of_that_chip_and_phase_or_is_absent():
     from vlsr.ideas.view import measured
-    at = lambda chip, phase, chips=1: measured({"chip": chip, "phase": phase, "chips": chips, "summary": {"step_time_s": 1.0}})
+    at = lambda chip, phase, chips=1, fmt="bf16": measured({"chip": chip, "phase": phase, "chips": chips, "summary": {"step_time_s": 1.0}},
+                                                          {"report": {"ops": [{"kind": "matmul", "compute_fmt": fmt}]}})
     found = at("nvidia_a100_sxm4_80gb", "train_fwd")
     assert len(found["errors"]) == 6 and found["blind"]
     low, high = found["step_time_s"]                                     # every past forward pass was predicted too fast, so the real step is longer
     assert 1.0 < low < high and low == pytest.approx(42.8 / 42.1, abs=2e-4) and high == pytest.approx(179.6 / 165.4, abs=2e-4)
     assert at("nw45_vlsr_realistic", "decode")["step_time_s"] is None      # one array in Verilog says nothing about a whole step
     assert at("nvidia_a100_sxm4_80gb", "train_fwd", 4) == {} and at("nvidia_h100_sxm5", "train_fwd") == {} and at("nw45_vlsr_realistic", "train_bwd") == {}
+    # Measured in BF16: says nothing about a step whose weights are INT8.
+    assert at("nvidia_a100_sxm4_80gb", "prefill")["errors"] and at("nvidia_a100_sxm4_80gb", "prefill", fmt="int8") == {}

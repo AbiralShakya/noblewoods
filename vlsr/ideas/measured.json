@@ -1,5 +1,5 @@
 {
- "note": "Error is predicted time / measured time - 1. Only comparisons whose points are in the named page. A chip or phase that is not here has not been measured.",
+ "note": "Error is predicted time / measured time - 1. Only comparisons whose points are in the named page. A chip or phase that is not here has not been measured. format: the number format of the matrix products that were measured; a step in another format gets no error from it.",
  "scores": [
   {
    "chip": "nvidia_a100_sxm4_80gb",
@@ -14,7 +14,8 @@
     -0.0637
    ],
    "blind": true,
-   "record": "docs/results/a100_muon_whole_steps.md"
+   "record": "docs/results/a100_muon_whole_steps.md",
+   "format": "bf16"
   },
   {
    "chip": "nvidia_a100_sxm4_80gb",
@@ -29,7 +30,8 @@
     -0.017
    ],
    "blind": true,
-   "record": "docs/results/a100_muon_whole_steps.md"
+   "record": "docs/results/a100_muon_whole_steps.md",
+   "format": "bf16"
   },
   {
    "chip": "nvidia_a100_sxm4_80gb",
@@ -40,7 +42,8 @@
     -0.1
    ],
    "blind": false,
-   "record": "docs/results/gpu_timing_power.md"
+   "record": "docs/results/gpu_timing_power.md",
+   "format": "bf16"
   },
   {
    "chip": "nw45_vlsr_realistic",

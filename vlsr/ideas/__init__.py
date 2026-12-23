@@ -73,6 +73,12 @@ class Side:
         from vlsr.export import rows
         return rows(self.report, self.result)
 
+    def held(self) -> Dict[str, float]:
+        """Bytes the step needs by class: what stays for the whole step, and activations at their peak (``vlsr.training_step.held``). The engine's own
+        placement does not use lifetimes; this does."""
+        from vlsr.training_step import held
+        return held(self.step.ops) if self.step is not None else {}
+
 
 @dataclass
 class Comparison:
@@ -114,30 +120,45 @@ class Comparison:
         return "\n".join(lines + [f"assumes: {line}" for line in self.idea.assumes])
 
 
-def compare(idea: Idea, model: str, chip: Any, *, phase: str = "decode", batch: int = 1, context: int = 4096, **point: Any) -> Comparison:
-    """The same step with and without the idea. ``point`` goes to ``vlsr.roofline.roofline_report`` (build, options, precision, optimizer)."""
+def compare(idea: Idea, model: str, chip: Any, *, phase: str = "decode", batch: int = 1, context: int = 4096, enough_memory: bool = False, **point: Any) -> Comparison:
+    """The same step with and without the idea. ``point`` goes to ``vlsr.roofline.roofline_report`` (build, options, precision, optimizer).
+
+    ``enough_memory``: both sides run as if the largest memory were 4,096 times as large, at the same rates and power, for a step that fits only with the idea,
+    or not at all. ``Side.held()`` says what each side really needs."""
+    from contextlib import nullcontext
     import yaml
     from vlsr import api, bundled, cli_input, export
     from vlsr.evaluate import without_assertion_replays
+    from vlsr.roofline import _enlarged_memory
     model = cli_input.check_model(bundled.model(str(model)))
     chip = bundled.chip(chip) if isinstance(chip, str) else chip
 
     def run(c: Any) -> Side:
         steps: List[Workload] = []
         # How the step moves with each asserted input is not compared, and takes most of the time.
-        with applied(lambda step: steps.append(step) or step), without_assertion_replays():
+        with applied(lambda step: steps.append(step) or step), without_assertion_replays(), (_enlarged_memory() if enough_memory else nullcontext()):
             report, result = export.capture(model, c, phase=phase, batch=batch, context=context, **point)
         return Side(report, result, steps[-1] if steps else None)
 
     before = run(chip)
     if idea.chip is not None:
-        data = api._read(chip)[0]
-        data = {"hardware": {"extends": chip}} if data is None else copy.deepcopy(dict(data))
+        data, folder = api._read(chip)
+        data = {"hardware": {"extends": chip}} if data is None else _rebased(copy.deepcopy(dict(data)), folder)
         chip = idea.chip(yaml.safe_load(yaml.safe_dump(data)))
     if idea.step is None:
         return Comparison(idea, before, run(chip))
     with applied(idea.step):
         return Comparison(idea, before, run(chip))
+
+
+def _rebased(data: Dict[str, Any], folder: Any) -> Dict[str, Any]:
+    """A chip file's mapping whose ``extends`` names a file beside it, with that name made absolute: the edited mapping no longer has a folder."""
+    from pathlib import Path
+    for where in (data, data.get("hardware") if isinstance(data.get("hardware"), dict) else None):
+        ref = where and where.get("extends")
+        if folder is not None and isinstance(ref, str) and ref.endswith((".yaml", ".yml", ".json")) and not Path(ref).is_absolute() and (Path(folder) / ref).is_file():
+            where["extends"] = str((Path(folder) / ref).resolve())
+    return data
 
 
 from vlsr.ideas.verbs import each, fuse, touch        # noqa: E402

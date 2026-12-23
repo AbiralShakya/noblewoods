@@ -74,6 +74,7 @@ programs share.)
 | `vlsr roofline` | one step itemized by every boundary data crosses, in time and in energy |
 | `vlsr rack` | the same model on N chips: collectives, scaling efficiency, rack power |
 | `vlsr compare` | two chips on one model: is the gap clear, likely or tied, given each boundary's error ([how](docs/COMPARE.md)) |
+| [Ideal hardware](docs/IDEAL.md) | what a chip file assumes to be ideal, what each assumption is worth, and the one word that corrects them |
 | `vlsr sweep` | an experiment YAML over a grid of hardware, models and settings |
 | `vlsr pareto` | the Pareto front of a sweep |
 | `vlsr doctor` | an installation check, with the command that adds what is missing |
@@ -215,7 +216,8 @@ models need access on their Hub page and a token (`HF_TOKEN`, or `huggingface-cl
 | Physics and evidence | [physics reference](docs/PHYSICS.md), [layer map](docs/VLSR_MAP.md), [derivations](docs/DERIVATIONS.md), [assumptions](docs/ASSUMPTIONS.md) |
 | Known errors | [what 2,164 sanity checks found, fixed and open](docs/results/sanity_sweep.md), [costs our own chips still leave out](docs/results/one_corner.md), [eight GPUs predicted before their benchmarks were read](docs/results/blind_ranking.md), [our array against its RTL](docs/results/array_rtl.md) |
 | Number formats | [recipes such as nvfp4, fp8, int4-awq, and what they cost](docs/NUMBER_FORMATS.md) |
-| Your own machine or idea | [one operation on a chip of your own, and what its price leaves out](docs/YOUR_MACHINE.md), [machines and loop nests against published chips](docs/results/ideas_machine.md), [many chips](docs/results/ideas_parallel.md), [circuits](docs/results/ideas_circuits.md), [an architect's three questions, with the errors](docs/studies/architecture.md) |
+| Ideas: change one thing | `vlsr.ideas` (`Idea`, `compare`, `price`): [one operation on a machine of your own](docs/YOUR_MACHINE.md), [edits of a machine](docs/results/ideas_machine.md), [one step on many chips](docs/results/ideas_parallel.md), [circuits, links and packaging](docs/results/ideas_circuits.md) |
+| Used by others | [a model designer's three questions](docs/studies/models.md), [an architect's three questions](docs/studies/architecture.md), with the published answers and the errors |
 | Extending | [adding a token mixer, ReplaySSM](docs/OPEN_MIXERS.md), [GPU attention as a schedule](docs/results/gpu_attention_schedule.md), [loads and compute in decode attention](docs/results/decode_attention_overlap.md), [the GPU sampler](docs/GPU_SAMPLER.md) |
 | Technology | [process nodes](docs/PROCESS_NODES.md), [process packs](docs/TECHPACKS.md), [packaging](docs/PACKAGING_TECHNOLOGIES.md), [thermal (HotSpot)](docs/backends/HOTSPOT.md) |
 | Reference | [every feature with an example run](docs/REFERENCE.md), [roofline JSON schema](docs/roofline_schema.md) |
