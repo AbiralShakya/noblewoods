@@ -56,11 +56,11 @@ Start with one user decoding Qwen4-35B-A3B ($S = 4{,}096$, INT8 weights, $25^\ci
 | :--- | ---: | ---: | ---: |
 | <span class="c-bus">On-die bus</span> | 3.469 GB | 1.13 TB/s | **3.08** |
 | <span class="c-sram">Local SRAM</span> | 0.581 GB | 0.34 TB/s | 1.71 |
-| <span class="c-vpu">Vector units</span> | 0.126 GFLOP | 0.34 TFLOP/s (FMA) | 1.70 |
+| <span class="c-vpu">Vector units</span> | 0.126 GFLOP | 0.34 TFLOP/s (fused multiply-add) | 1.70 |
 | <span class="c-hbm">HBM4 pins</span> | 3.469 GB | 4.10 TB/s | 0.85 |
 | <span class="c-mxu">Matrix arrays</span> | 7.003 GFLOP | 10.88 TOP/s | 0.68 |
 
-The vector units perform less than $2\%$ of the arithmetic yet take more than twice the floor time of the matrix arrays, because nonlinear operations such as divisions, exponentials, and type casts execute far below the $0.34\text{ TFLOP/s}$ fused multiply-add (FMA) ceiling.<d-footnote>The routed special-function unit (SFU) accelerates reciprocal, inverse square root, $\log_2$, and $\exp_2$ to one issue per cycle in $8{,}517\ \mu\text{m}^2$ per bank using an Oberman-Siu lookup table with linear interpolation<d-cite key="oberman2005"></d-cite>. Without it, the 45 nm chip loses $10\text{–}15\%$ throughput, and a naive linear $\log_2$ flips $72\%$ of Gumbel-max sampling draws until a series expansion near $1$ is added.</d-footnote> Taking the largest floor across all five boundaries gives the aggregate roofline bound,
+The vector units perform less than $2\%$ of the arithmetic yet take more than twice the floor time of the matrix arrays, because nonlinear operations such as divisions, exponentials, and type casts execute far below the $0.34\text{ TFLOP/s}$ fused multiply-add (FMA) ceiling.<d-footnote>The routed special-function unit (SFU) accelerates reciprocal, inverse square root, $\log_2$, and $\exp_2$ to one issue per cycle in $8{,}517\ \mu\text{m}^2$ per bank using an Oberman-Siu lookup table with linear interpolation<d-cite key="oberman2005"></d-cite>. Without it, the 45 nm chip loses $10\text{–}15\%$ throughput, and a naive linear $\log_2$ flips $72\%$ of Gumbel-max token-sampling draws (which evaluate $\log_2$ near $1$) until a series expansion near $1$ is added.</d-footnote> Taking the largest floor across all five boundaries gives the aggregate roofline bound,
 
 $$t_{\text{roofline}} = \max_b T_b = 3.08\ \text{ms} \quad (325\ \text{tok/s}).$$
 
@@ -125,7 +125,7 @@ An idealized paper model of the 45 nm chip predicts $624\text{ tok/s}$ at $16$ u
 
 Along the ladder, removing artificial serialization recovers throughput in the opposite direction. Staging all $321\text{ MB}$ of a layer's routed experts into SRAM before running general matrix multiplications (GEMMs) is impossible on a die with $19\text{ MiB}$ of SRAM; streaming experts directly from HBM behind a $256\text{ KiB}$ reorder buffer eliminates that stall. Likewise, overlapping KV tiles inside local SRAM avoids reading keys twice, adding $+14\%$ on dense Qwen3-8B.<d-footnote>Similarly, in a fused GEMM-plus-activation, summing array compute and SRAM reads is overly pessimistic. Cycle-level simulation shows that the array overlaps its own partial-sum SRAM traffic and only the downstream vector stage waits in series, giving $\max(t_{\text{arr}}, t_{\text{SRAM,arr}}) + \max(t_{\text{vec}}, t_{\text{SRAM,vec}})$ and speeding Qwen3-8B prefill by $1.38\times$.</d-footnote>
 
-Now consider the last step on the ladder, replacing eight $64 \times 64$ arrays with four $128 \times 64$ arrays at $B = 16$. On the VLSR-45 baseline, the step takes $51.03\text{ ms}$, of which $18.79\text{ ms}$ sits in operations limited by local SRAM. Because $128$-row arrays halve partial-sum SRAM traffic, **Amdahl's law** predicts that halving the $18.79\text{ ms}$ SRAM share cuts step time directly to
+Now consider the last step on the ladder, replacing eight $64 \times 64$ arrays with four $128 \times 64$ arrays at $B = 16$. On the VLSR-45 baseline, the step takes $51.03\text{ ms}$, of which $18.79\text{ ms}$ sits in operations limited by local SRAM. Because $128$-row arrays halve partial-sum SRAM traffic, **Amdahl's law** (which shrinks an accelerated component's share of runtime directly by its speedup factor) predicts that halving the $18.79\text{ ms}$ SRAM share cuts step time directly to
 
 $$t_{\text{Amdahl}} = 51.03 - \frac{18.79}{2} = 41.64\ \text{ms} \quad (384\ \text{tok/s}).$$
 
@@ -145,7 +145,7 @@ The extra $192\text{ ms}$ comes from small non-GEMM kernels. Take a single root-
 
 $$\text{RMSNorm}(\mathbf{x}) = \frac{\mathbf{w} \odot \mathbf{x}}{\sqrt{\text{mean}(\mathbf{x}^2) + \epsilon}}.$$
 
-In eager PyTorch, that equation launches $6$ separate GPU kernels in the forward pass and $14$ in the backward pass. Across $28$ layers, one Qwen3-0.6B training step dispatches roughly $5{,}300$ kernels, only a few hundred of which are GEMMs or FlashAttention. Every small elementwise kernel pays a fixed **launch latency**<d-footnote>The time for the CPU to queue a command through the driver and the GPU command processor to dispatch thread blocks onto the array.</d-footnote> plus the HBM bandwidth needed to read an activation tensor, apply one operation, and write it back,
+In eager PyTorch, that equation launches $6$ separate GPU kernels in the forward pass and $14$ in the backward pass. Across $28$ layers, one Qwen3-0.6B training step dispatches roughly $5{,}300$ kernels, only a few hundred of which are GEMMs or FlashAttention. Every small elementwise kernel pays a fixed CPU-to-GPU **launch latency**<d-footnote>The time for the CPU to queue a command through the driver and the GPU command processor to dispatch thread blocks onto the array.</d-footnote> plus the HBM transfer time needed to read an activation tensor, apply one operation, and write it back,
 
 $$t_{\text{kernel}} = 2.84\ \mu\text{s} + \frac{\text{bytes read and written}}{1.60\ \text{TB/s}}.$$
 
@@ -153,12 +153,12 @@ Neither constant was fitted to our training runs. The $2.84\ \mu\text{s}$ launch
 
 <figure class="fig" data-fig="kernel-launch">
   <div class="fig-stage"></div>
-  <figcaption>Fixed launch overhead compared with HBM streaming time for one fp32 elementwise kernel ($8 T d$ bytes read and written) on an A100. Launch time dominates below $4.5\text{ MB}$ ($T \approx 550$ tokens at $d = 1{,}024$).</figcaption>
+  <figcaption>Fixed launch overhead compared with HBM streaming time for one FP32 elementwise kernel ($8 T d$ bytes read and written) on an A100. Launch time dominates below $4.5\text{ MB}$ ($T \approx 550$ tokens at $d = 1{,}024$).</figcaption>
 </figure>
 
 Launch latency accounts for only $5{,}300 \times 2.84\ \mu\text{s} = 15\text{ ms}$. The rest of the $192\text{ ms}$ is HBM bandwidth spent moving FP32 tensors, even under BF16 autocast. Because autocast leaves master weights (including the embedding table) in FP32, the embedding lookup outputs an FP32 residual stream. When layer $0$'s BF16 attention output is added onto that stream, PyTorch promotes the sum to FP32. By induction, the entire residual stream stays FP32 through every layer, doubling the traffic of every RMSNorm, residual add, and cast.
 
-Once VLSR counts the actual eager kernel graph and tracks residual-stream promotion, median error across $16$ measured A100 training steps drops from $49\%$ to $3.2\%$. On sub-billion-parameter models, small non-GEMM kernels account for $44\%$ to $68\%$ of an eager training step. Capturing launches into a **CUDA graph** trims CPU dispatch latency, while **`torch.compile`** fuses chains of elementwise operations into single kernels so intermediate tensors stay in registers rather than round-tripping through HBM. That fusion substantially shortens forward and backward passes ($235 \to 162\text{ ms}$ on Llama-3.2-1B) while barely changing Muon ($239 \to 220\text{ ms}$), whose time is already spent in unfusable GEMMs.
+Once VLSR counts the actual eager kernel graph and tracks residual-stream promotion, median error across $16$ measured A100 training steps drops from $49\%$ to $3.2\%$. On sub-billion-parameter models, small non-GEMM kernels account for $44\%$ to $68\%$ of an eager training step. Recording kernel launches into a **CUDA graph** (a replayable GPU command list) trims CPU dispatch latency, while **`torch.compile`** (PyTorch's graph compiler) fuses chains of elementwise operations into single kernels so intermediate tensors stay in registers rather than round-tripping through HBM. That fusion substantially shortens forward and backward passes ($235 \to 162\text{ ms}$ on Llama-3.2-1B) while barely changing the Muon optimizer ($239 \to 220\text{ ms}$), whose step is already spent in unfusable GEMMs.
 
 ## Multi-chip scaling
 
@@ -166,7 +166,7 @@ When a model does not fit on one chip, or needs lower latency than a single chip
 
 ### Tensor parallelism
 
-**Tensor parallelism (TP)** splits each layer's weight matrices across $N$ chips so that every chip computes a partial output for the same token. To recombine those partial sums before the next nonlinear layer, the chips run an **AllReduce** collective, which sums every chip's partial tensor and delivers the complete sum back to every chip ($L$ exchanges per step, $2$ per transformer block).
+Tensor parallelism splits each layer's weight matrices across $N$ chips so that every chip computes a partial output for the same token. To recombine those partial sums before the next nonlinear layer, the chips run an **AllReduce** collective, which sums every chip's partial tensor and delivers the complete sum back to every chip ($L$ exchanges per step, $2$ per transformer block).
 
 Suppose one chip runs a step in time $C$, and a fraction $r$ of the work cannot be sharded (layer norms, routers, residual-stream mixing) and is therefore replicated on every chip. In a **ring AllReduce**, chips pass tensor slices around a logical ring in two phases: a reduce-scatter that sums each slice onto its owning chip, followed by an all-gather that broadcasts the finished slices back around the ring. When decode payloads are only tens of kilobytes per token, serialization time $Q / BW$ is negligible compared with hop-plus-software latency, so ring AllReduce time grows linearly with $N$ as $a N$ per exchange.<d-footnote>The per-chip slope $a$ combines the reduce-scatter and all-gather hops around the ring. Tree and switch-assisted AllReduce algorithms reduce hop count at large $N$, but for small decode payloads, software and per-hop latency still dominate.</d-footnote> Per-chip step time is
 
@@ -187,7 +187,7 @@ On Qwen4-35B-A3B, the replicated fraction $r$ dominates even sooner. Sharding ac
 
 ### Expert parallelism
 
-Mixture-of-experts models scale much better under **expert parallelism (EP)**. Place $4$ of Qwen4's $256$ experts on each of $N = 64$ chips, run $16$ independent users per chip ($1{,}024$ users across the rack), and use an **All-to-All** collective to exchange tokens. Unlike AllReduce, where every chip receives the same summed tensor, All-to-All is a personalized scatter-gather: each chip sends each token to whichever chips hold its $8$ selected experts, and a second All-to-All returns the processed outputs to their originating chips.
+Mixture-of-experts models scale much better under expert parallelism. Place $4$ of Qwen4's $256$ experts on each of $N = 64$ chips, run $16$ independent users per chip ($1{,}024$ users across the rack), and use an **All-to-All** collective to exchange tokens. Unlike AllReduce, where every chip receives the same summed tensor, All-to-All is a personalized scatter-gather: each chip sends each token to whichever chips hold its $8$ selected experts, and a second All-to-All returns the processed outputs to their originating chips.
 
 Recall the occupancy curve from [Part 2](../model). A single chip serving $16$ users loaded $D(16) = 102$ distinct experts per layer at $1.25$ tokens per expert. Across $64$ chips serving $1{,}024$ users together, each chip reads only its own $4$ experts, and each expert processes $1{,}024 \times 8 / 256 = 32$ tokens. Per-chip HBM traffic drops from $18.25\text{ GB}$ to $5.9\text{ GB}$ per step, shortening compute time from $51.0\text{ ms}$ to $38.3\text{ ms}$.
 
@@ -205,7 +205,7 @@ With $16$ users per chip, each chip transmits $21\text{ MB}$ per step. Across an
 
 $$u = \frac{23\ \mu\text{s}}{38{,}730\ \mu\text{s}} = 0.06\%.$$
 
-Unlike an on-die CMOS wire, which spends $CV^2$ energy only when a bit toggles, off-package links drive high-speed **SerDes** (serializer-deserializer) transceivers that pack parallel on-die bits onto differential copper pairs or optical fibers. Those links rely on **phase-locked loops (PLLs)** to keep transmitter and receiver clocks synchronized, **retimers** to regenerate attenuated waveforms over longer boards and cables, and dedicated **packet switches** to route traffic between any pair of chips. Because these analog front-ends and switching fabrics must stay biased and locked continuously, transmitting idle alignment symbols whenever no payload is queued, they draw continuous static power $P$ regardless of utilization. If a link fabric draws power $P$ at aggregate bandwidth $BW$, the effective energy per payload bit scales as $1 / u$,
+Unlike an on-die CMOS wire, which spends $CV^2$ energy only when a bit toggles, off-package links drive high-speed **SerDes** (serializer-deserializer) transceivers that pack parallel on-die bits onto differential copper pairs or optical fibers. Those links rely on **phase-locked loops (PLLs)** to keep transmitter and receiver clocks synchronized, **retimers** to regenerate attenuated waveforms over longer boards and cables, and dedicated **packet switches** to route traffic between any pair of chips. Because these analog front-ends and switching fabrics must stay biased and locked continuously, transmitting idle alignment symbols whenever no payload is queued, they draw constant static power $P$ regardless of utilization. If a link fabric draws power $P$ at aggregate bandwidth $BW$, the effective energy per payload bit scales as $1 / u$,
 
 $$e_{\text{eff}} = \frac{P}{u \cdot BW}.$$
 
@@ -230,7 +230,7 @@ Substituting the rack numbers gives $f^\star = \sqrt{(3.0 \times 0.041)/(13.5 \t
   <figcaption>Energy per token on the $64$-chip expert-parallel rack as a function of installed port fraction $f$. Sizing the port to $1/8$ reduces rack energy from $0.647$ to $0.188\text{ J/token}$ for a $0.7\%$ latency increase.</figcaption>
 </figure>
 
-On-die wire energy is set by length, whereas powered-link energy is set by utilization. Decode pools benefit from narrow ports sized to actual traffic, leaving full-width fabrics for prefill and training pools where payloads are orders of magnitude larger. The physical link medium follows a sharp reach boundary rather than an energy crossover: passive copper is cheaper per bit ($1.3\text{–}2.2\text{ pJ/bit}$) until high-frequency attenuation limits it to $0.47\text{–}1.48\text{ m}$ at $200\text{ Gb/s}$ per lane, beyond which optical transceivers, such as pluggable modules or co-packaged silicon photonics at $5.4\text{–}6.3\text{ pJ/bit}$, take over across rack distances.<d-footnote>Across $25$ published SerDes transceivers, passive copper fits $e = 0.644 + 0.055\,\ell\text{ pJ/bit}$ against channel loss $\ell$ in dB ($29\%$ held-out median error). At $200\text{ Gb/s}$ per lane, IEEE Channel Operating Margin crosses its $3\text{ dB}$ failure threshold at $26.5\text{ dB}$, capping passive copper at $0.47\text{–}1.48\text{ m}$ depending on host loss. Optics therefore enters where copper stops reaching rather than where their energies cross.</d-footnote>
+On-die wire energy is set by length, whereas powered-link energy is set by utilization. Decode pools benefit from narrow ports sized to actual traffic, leaving full-width fabrics for prefill and training pools where payloads are orders of magnitude larger. The physical link medium follows a sharp reach boundary rather than an energy crossover. Passive copper is cheaper per bit ($1.3\text{–}2.2\text{ pJ/bit}$) until high-frequency attenuation limits it to $0.47\text{–}1.48\text{ m}$ at $200\text{ Gb/s}$ per lane; beyond that reach, optical transceivers (pluggable modules or co-packaged silicon photonics at $5.4\text{–}6.3\text{ pJ/bit}$) take over across rack distances.<d-footnote>Across $25$ published SerDes transceivers, passive copper fits $e = 0.644 + 0.055\,\ell\text{ pJ/bit}$ against channel loss $\ell$ in dB ($29\%$ held-out median error). At $200\text{ Gb/s}$ per lane, IEEE Channel Operating Margin crosses its $3\text{ dB}$ failure threshold at $26.5\text{ dB}$, capping passive copper at $0.47\text{–}1.48\text{ m}$ depending on host loss. Optics therefore enters where copper stops reaching rather than where their energies cross.</d-footnote>
 
 ### Switches and tori
 
@@ -271,21 +271,21 @@ Our largest blind test pre-registered $24$ whole-step predictions on one A100-SX
 
 Nineteen of $24$ predictions passed. All $18$ forward, backward, and AdamW points, including all $9$ points on the unseen Llama-3.2-1B, fell within $8\%$. Muon passed only $1$ of $6$, running $13\%$ to $15\%$ slower on silicon than predicted across every shape. We have not yet isolated the cause, though Muon's near-square $m \times m$ and $m \times n$ GEMMs hit tile shapes outside the region where our A100 GEMM efficiency curve was checked.
 
-Earlier blind tests had lower pass rates and surfaced modeling errors that only became visible in kernel-level traces.
+Earlier blind tests across eager training and inference under the **vLLM** serving engine had lower pass rates and surfaced modeling errors that only became visible in kernel-level traces.
 
 | Pre-registered blind test | Passed | Failure mode uncovered |
 | :--- | ---: | :--- |
 | SmolLM2-135M, A100 training | 1 / 12 | Head dimension $64$ dispatched a different FlashAttention kernel than modeled |
-| SmolLM2-360M, A100 training | 13 / 20 | GEMMs ran $12\text{–}22\%$ too fast due to wrong assumed tile quantization |
+| SmolLM2-360M, A100 training | 13 / 20 | Predicted GEMMs were $12\text{–}22\%$ too fast due to wrong assumed edge-tile rounding |
 | Qwen3.5-2B, B300 vLLM decode | 3 / 8 | $19\%$ median error; one $10\%$ passing total hid cancelling GEMM and server errors |
 | Qwen3.5-2B, A100 vLLM decode | 6 / 6 | Held-out decode steps matched within $2.5\%$ median and $7.2\%$ worst |
-| Llama-3.2-1B and Qwen3-0.6B + Muon | 19 / 24 | Eager small-kernel model passed $18/18$; Muon GEMMs ran $13\text{–}15\%$ too fast |
+| Llama-3.2-1B and Qwen3-0.6B + Muon | 19 / 24 | Eager small-kernel model passed $18/18$; Muon GEMMs were predicted $13\text{–}15\%$ too fast |
 
 The B300 vLLM test illustrates why total step time alone is weak evidence for a simulator. One configuration landed within $10\%$ overall only because GEMM time was under-predicted and server bookkeeping was over-predicted by nearly equal amounts, a cancellation visible only when comparing individual kernel groups against profiler traces. Similarly, the SmolLM2-360M miss came from **tile quantization**, where rounding matrix dimensions up to the GPU's fixed hardware tile sizes leaves partially filled edge tiles.
 
 ### Ranking shipping accelerators
 
-To test cross-architecture ranking across HBM3E, HBM3, GDDR7, and GDDR6, we pre-registered predictions for eight accelerators on MLPerf Inference v5.1/v6.0 Offline (`llama3.1-8b`, $778$ prompt tokens, $128$ generated) and compared them against published submissions.<d-footnote>MLPerf Inference Offline is the industry benchmark for maximum throughput when all prompts are supplied up front.</d-footnote>
+To test cross-architecture ranking across HBM3E, HBM3, GDDR7, and GDDR6, we pre-registered predictions for eight accelerators on the **MLPerf Inference** v5.1/v6.0 Offline benchmark (which measures maximum throughput when all prompts are supplied up front, here `llama3.1-8b` with $778$ prompt tokens and $128$ generated) and compared them against published submissions.
 
 | Accelerator | Memory | MLPerf (tok/s) | VLSR (tok/s) | Ratio | Serving stack |
 | :--- | :--- | ---: | ---: | ---: | :--- |
@@ -300,24 +300,24 @@ To test cross-architecture ranking across HBM3E, HBM3, GDDR7, and GDDR6, we pre-
 
 VLSR ordered $25$ of $28$ pairs correctly, and $15$ of $15$ within the six TensorRT-LLM submissions. All three inversions compared a vLLM submission against a TensorRT-LLM submission, reflecting roughly a $1.4\times$ software gap. Every prediction sat above hardware by $1.47\times$ on average because VLSR models kernel execution rather than host scheduling, empty batch slots, or tokenization.
 
-Ranking the same eight chips by $\sqrt{\pi \cdot \beta}$, the geometric mean of datasheet peak compute and memory bandwidth, orders $27$ of $28$ pairs correctly with a slightly smaller pairwise ratio error ($1.28\times$ vs $1.32\times$). You do not need a physics model just to sort NVIDIA's catalog; you need one for the questions two datasheet numbers cannot answer, such as which boundary limits a specific workload or how a proposed circuit change alters speed and energy on hardware that has not yet been built.
+Ranking the same eight chips by $\sqrt{\pi \cdot \beta}$, the geometric mean of datasheet peak compute and memory bandwidth, orders $27$ of $28$ pairs correctly with a slightly smaller pairwise ratio error ($1.28\times$ vs. $1.32\times$). You do not need a physics model just to sort NVIDIA's catalog; you need one for the questions two datasheet numbers cannot answer, such as which boundary limits a specific workload or how a proposed circuit change alters speed and energy on hardware that has not yet been built.
 
 ### Correlated error analysis
 
 When comparing design $B$ ($128 \times 64$ arrays) against design $A$ ($64 \times 64$ arrays), shared errors cancel. If HBM4 is $20\%$ slower than our cycle-accurate Ramulator DRAM simulator predicts, both designs use the same HBM4 stacks and move together. Only blocks built differently between $A$ and $B$ contribute independent uncertainty.
 
-To propagate those uncertainties through the nonlinear $\max_b$ inside every operation, VLSR runs $4{,}000$ Monte Carlo draws of multiplicative log-normal boundary errors applied to every operation of both chips,<d-footnote>Log-normal factors stay strictly positive and treat $1.2\times$ faster and $1.2\times$ slower symmetrically on a log scale.</d-footnote>
+To propagate those uncertainties through the nonlinear $\max_b$ inside every operation, VLSR runs $4{,}000$ **Monte Carlo** trials, repeatedly sampling random multiplicative log-normal boundary errors applied to every operation of both chips,<d-footnote>Log-normal factors stay strictly positive and treat $1.2\times$ faster and $1.2\times$ slower symmetrically on a log scale.</d-footnote>
 
 $$t = \sum_i \max_b \bigl(t_{i,b}\,\epsilon_b\bigr), \qquad \ln \epsilon_b = z_b \ln f_b + z_b'\ln g_b, \qquad z_b, z_b' \sim \mathcal{N}(0, 1).$$
 
-The factor $f_b$ is the shared standard error drawn once per trial for both chips (such as $1.19\times$ for Ramulator HBM4 and $1.35\times$ for the common process corner), while $g_b$ is the independent error drawn separately only when $A$ and $B$ implement boundary $b$ differently ($1.05\times$ for our RTL-checked arrays). Design $B$ is called **clear** if it beats $A$ in at least $95\%$ of draws, **likely** between $80\%$ and $95\%$, and **tied** below $80\%$. Absolute throughput on one chip is uncertain to roughly $\pm 20\%$, whereas between two chips differing in one block, a $15\%$ gap is already statistically clear ($10\text{–}11\%$ once array RTL constrains $g_{\text{arr}}$).
+The factor $f_b$ is the shared standard error drawn once per trial for both chips (such as $1.19\times$ for Ramulator HBM4 and $1.35\times$ for the common process corner), while $g_b$ is the independent error drawn separately only when $A$ and $B$ implement boundary $b$ differently ($1.05\times$ for our register-transfer-level (RTL)-checked arrays). Design $B$ is called **clear** if it beats $A$ in at least $95\%$ of trials, **likely** between $80\%$ and $95\%$, and **tied** below $80\%$. Absolute throughput on one chip is uncertain to roughly $\pm 20\%$, whereas between two chips differing in one block, a $15\%$ gap is already statistically clear ($10\text{–}11\%$ once array RTL constrains $g_{\text{arr}}$).
 
 To ground those shared and independent error factors, we checked each physical subsystem of VLSR against a lower-level simulator or published silicon measurement. The table below collects every verification result and remaining discrepancy.
 
 | Subsystem | Checked against | Result and known gap |
 | :--- | :--- | :--- |
-| On-die M8 bus | ngspice on FreePDK45 | Hand energy $9\%$ low; size-6 repeaters close at slow corner |
-| Special-function unit (SFU) | SDF-annotated gate simulation | Bit-exact on $454{,}364$ vectors; closes slow setup ($+2\text{ ps}$) |
+| On-die M8 bus | ngspice on FreePDK45 | Hand energy $9\%$ low; size-6 repeaters close timing at slow corner |
+| Special-function unit (SFU) | Gate-level timing simulation (SDF) | Bit-exact on $454{,}364$ vectors; meets slow-corner setup ($+2\text{ ps}$ slack) |
 | Thermal solver (HotSpot 7.0) | Exact 3D Fourier spreading solution | Matches within $1.2\text{–}1.4\%$ |
 | 45 to 7 nm wire scaling | Routed ASAP7 design kit | Within $\pm 7\%$ on wires and bonds; leakage $6\text{–}10\times$ too low |
 | On-die mesh router | Published Piton 32 nm silicon | Dynamic toggle energy $18\text{–}58\%$ too low |
