@@ -141,7 +141,7 @@ docker run --rm -v "$PWD:/work" -w /work vlsr:full design my_chip.yaml
 ```python
 import vlsr
 
-card = vlsr.run("Qwen/Qwen3-8B", "nvidia_a100_sxm4_80gb", batch=16, context=4096)     # format="nvfp4" for a quantized run
+card = vlsr.run("qwen3_8b", "nvidia_a100_sxm4_80gb", batch=16, context=4096)     # or a Hugging Face id; format="nvfp4" for a quantized run
 print(card)                   # tokens/s, J/token, power, energy split, what sets the step time
 card.limits[:3]               # [(component, seconds per step), ...], largest first
 card.feasible                 # False when the point cannot run; card.infeasible says why
