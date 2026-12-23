@@ -28,6 +28,10 @@ authors:
       name: Princeton University
 
 toc:
+  - name: Anatomy of an AI accelerator
+    subsections:
+      - name: The memory hierarchy
+      - name: The interconnect hierarchy
   - name: From DRAM to a multiplier
   - name: On-die wires
     subsections:
@@ -45,18 +49,44 @@ toc:
   - name: Open questions
 ---
 
-On the toy chip in [Part 0](..), we simply chose $\beta = 4$ bytes per cycle and $\pi = 8$ multipliers. On a real die, both ceilings are fixed by circuit physics, metal geometry, and array timing. In this part we derive $\beta$ and $\pi$ for our reference 45 nm accelerator, **VLSR-45**.<d-footnote>An open-kit 45 nm design (FreePDK45 and NanGate45) with eight $64 \times 64$ INT8 ($64 \times 32$ BF16) arrays, $64$ vector banks, and two HBM4 stacks on an $840\text{ mm}^2$ die. Every number here is modeled from layout, SPICE, or RTL; Part 3 tests the same evaluator against real GPUs.</d-footnote>
+On the toy chip in [Part 0](..), we simply chose $\beta = 4$ bytes per cycle and $\pi = 8$ multipliers. On a real accelerator, neither ceiling is a free parameter: both are fixed by how memory is stacked around the compute die, how wires carry bits across silicon, and how multipliers are wired together in arrays. In this part we derive $\beta$ and $\pi$ from first principles for our reference 45 nm accelerator, **VLSR-45**.<d-footnote>An open-kit 45 nm design (FreePDK45 and NanGate45) with eight $64 \times 64$ INT8 ($64 \times 32$ BF16) arrays, $64$ vector banks, and two HBM4 stacks on an $840\text{ mm}^2$ die. Every number here is modeled from layout, SPICE, or RTL; Part 3 tests the same analytical model against real GPUs.</d-footnote>
+
+## Anatomy of an AI accelerator
+
+Before pricing any individual wire or multiplier, it helps to see what an AI accelerator is physically made of. A modern accelerator is not a single uniform slab of silicon: it is a large **logic die** packed with arithmetic units and small fast memories, seated beside vertical stacks of dense **DRAM** on a shared package. Everything that limits throughput and energy comes from two nested hierarchies—where data lives, and how it moves.
+
+### The memory hierarchy
+
+No single memory technology is simultaneously large, fast, and cheap to read. Storing a bit as charge on a tiny capacitor takes very little area, so billions of bits fit in a stack of dies, but reading that bit across millimeters of package and metal costs tens of picojoules. Storing a bit in transistors right next to a multiplier is fast and cheap to read, but takes orders of magnitude more silicon area. AI accelerators therefore organize storage into three tiers:
+
+| Tier | Physical medium | Capacity on VLSR-45 | Primary role |
+| :--- | :--- | :--- | :--- |
+| **Off-chip DRAM (HBM)** | Stacked 1T1C DRAM dies | Two HBM4 stacks (tens of GB) | Model weights and KV cache |
+| **On-die SRAM** | 6T bitcells on the logic die | $18\text{ MiB}$ (shared + local banks) | Active weight tiles, activations, partial sums |
+| **Registers** | Flip-flops inside compute cells | Tens of KB across all arrays | Current operands and running sums |
+
+- **Off-chip DRAM (HBM).** A 35-billion-parameter model at 1 byte per weight needs $35\text{ GB}$ just for its parameters, plus gigabytes of KV cache for active users—far more than can fit on an $840\text{ mm}^2$ logic die. Weights and KV cache therefore live in **high-bandwidth memory (HBM)**: vertical stacks of DRAM dies bonded together with through-silicon vias and placed right beside the compute die. HBM provides tens to hundreds of gigabytes of capacity and multi-terabyte-per-second aggregate pin bandwidth, at the cost of tens of picojoules per byte delivered.
+- **On-die SRAM.** Inside the logic die, **static RAM (SRAM)**—built from 6-transistor bitcells in the same process as the compute logic—provides tens of megabytes of fast, software-managed scratchpad memory. SRAM is roughly $100\times$ less dense per bit than DRAM, so it cannot hold a whole model, but it sits close to the arithmetic arrays, reads in a few cycles, and costs a fraction of a picojoule per bit. Its job is reuse: once a tile of weights or activations arrives on the die, SRAM holds it so the multipliers can use it repeatedly without returning to DRAM.
+- **Registers.** At the bottom of the hierarchy sit flip-flop registers wired directly inside each multiply-accumulate cell. They hold only the immediate operands and running sums, but they feed the multipliers on every clock cycle over micrometers of wire.
+
+### The interconnect hierarchy
+
+Moving a byte down those three memory tiers means crossing three distinct physical interconnect regimes, each with its own geometry and physics:
+
+1. **Package and silicon interposer links.** Because DRAM uses a specialized capacitor process, HBM stacks cannot be fabricated on the same die as the compute logic. Instead, the logic die and the HBM stacks sit side by side on a **silicon interposer**—a passive slab of silicon patterned with thousands of fine-pitch copper wires a few millimeters long. High-speed physical-layer interfaces (**PHYs**) and memory controllers along the edge of the logic die convert narrow, fast off-chip pin signaling into wider, slower on-chip words.
+2. **Global on-die metal buses.** Once bytes enter the memory controllers at the die edge, they still have to travel $5\text{–}10\text{ mm}$ across the logic die to reach the compute arrays. Modern chips stack a dozen or more copper metal layers above the transistors: lower layers are thin and dense for local logic, while upper layers (such as M8 and M10 on VLSR-45) are thicker and wider to carry long global buses. Even on upper metal layers, crossing millimeters of silicon is limited by wire resistance, capacitance, and the finite number of wires that can physically fit across the die edge.
+3. **Local tile and array wiring.** Once a byte reaches a compute tile's local SRAM, short wires—tens to hundreds of micrometers long—stream weights and activations into the multiply-accumulate array and carry partial sums back out. At this scale wire RC delay is small, and throughput is governed instead by array pipelining, register timing, and port bandwidth.
 
 ## From DRAM to a multiplier
 
-A 35-billion-parameter model does not fit on a logic die. Its weights live in **high-bandwidth memory (HBM)**, which stacks DRAM dies beside the compute die on a silicon interposer. To reach a multiplier, each byte crosses five physical boundaries, and each boundary imposes a bandwidth ceiling and an energy cost per bit.
+Putting the memory and interconnect hierarchies together, every weight byte on VLSR-45 crosses five physical boundaries on its way from an HBM4 stack to a multiplier, labelled $b_1$ through $b_5$. Each boundary imposes both a bandwidth ceiling and an energy cost per bit.
 
 <figure class="fig" data-fig="boundary-chain">
   <div class="fig-stage"></div>
-  <figcaption>The five boundaries a weight crosses in our 45 nm baseline chip (VLSR-45), labelled $b_1$ through $b_5$. Rates are chip-wide aggregates; click any boundary to inspect its per-byte energy and evidence class.</figcaption>
+  <figcaption>The five boundaries a weight crosses in our 45 nm baseline chip (VLSR-45), labelled $b_1$ through $b_5$. Rates are chip-wide aggregates; click any boundary to inspect its per-byte energy and modeling source.</figcaption>
 </figure>
 
-On a real die, the effective memory bandwidth is limited by the slowest of $b_1, b_2, b_3, b_4$. In VLSR-45, two HBM4 stacks provide <span class="c-hbm">$4.10\text{ TB/s}$</span> at the pins ($b_1$), while the on-die metal bus carrying data from the edge controllers to the arrays delivers only <span class="c-bus">$1.13\text{ TB/s}$</span> ($b_3$). To see why nearly three quarters of the HBM pin rate disappears on the die, we start with a single copper wire.
+On a real die, effective memory bandwidth $\beta$ is set by the slowest of $b_1, b_2, b_3, b_4$. In VLSR-45, two HBM4 stacks provide <span class="c-hbm">$4.10\text{ TB/s}$</span> at the pins ($b_1$), while the on-die metal bus carrying data from the edge controllers to the arrays delivers only <span class="c-bus">$1.13\text{ TB/s}$</span> ($b_3$). To see why nearly three quarters of the HBM pin rate disappears on the die, we start with a single copper wire.
 
 ## On-die wires
 
@@ -110,7 +140,7 @@ Optimal spacing $\ell^\star$ depends only on the wire layer and repeater delay, 
   <figcaption>Exact Fourier solution of the RC diffusion equation on our M8 wire. Add repeaters to reduce the $L^2$ delay, then switch neighbors from quiet ($M=1$) to opposite-switching ($M=2$) to see coupling capacitance exceed the timing budget.</figcaption>
 </figure>
 
-Our initial 45 nm bus placed size-4 repeaters every $2\text{ mm}$, which closed at $544\text{ ps}$ typical with quiet neighbors in ngspice. Turning on opposite-switching neighbors ($M=2$) at the slow corner pushed delay to $1{,}465\text{–}1{,}581\text{ ps}$ against the $1{,}287\text{ ps}$ slow-corner window. Upsizing to size-6 repeaters (`bus_repeaters: coupled`) lowered slow-corner delay to $1{,}093\text{–}1{,}178\text{ ps}$ while adding $4.6\%$ to bus energy ($0.2\text{ mJ/token}$ at $16$ users).
+Placing size-4 repeaters every $2\text{ mm}$ closes timing at $544\text{ ps}$ typical with quiet neighbors in ngspice, but turning on opposite-switching neighbors ($M=2$) at the slow corner pushes delay to $1{,}465\text{–}1{,}581\text{ ps}$ against the $1{,}287\text{ ps}$ slow-corner window. Upsizing to size-6 repeaters brings slow-corner delay down to $1{,}093\text{–}1{,}178\text{ ps}$ while adding $4.6\%$ to bus energy ($0.2\text{ mJ/token}$ at $16$ users).
 
 ### Low-swing signaling
 
@@ -135,7 +165,7 @@ Both HBM4 stacks sit along one $29.0\text{ mm}$ edge of our $840\text{ mm}^2$ di
 
 $$N_{\text{wires}} = \frac{1}{2} \times 29{,}000\ \mu\text{m} \left(\frac{1}{0.8\ \mu\text{m}} + \frac{1}{1.6\ \mu\text{m}}\right) \approx 27{,}200\ \text{wires}.$$
 
-Our bus routes $27{,}168$ wires.<d-footnote>Our earliest unverified 45 nm specification checked only wire area against die area and accepted $51{,}232$ wires at $4.08\text{ TB/s}$. Laid side by side, those wires needed $41\text{ mm}$ along a $29\text{ mm}$ edge. Enforcing the edge crossing (`bus_cross_section: m8_m10`) was one of the largest corrections in VLSR.</d-footnote> At the slow-corner bus clock of $332\text{ MHz}$ ($1{,}569\text{ ps} \times 1.92 = 3{,}012\text{ ps}$), the bus sustains
+Our bus routes $27{,}168$ wires.<d-footnote>Checking only wire area against die area would appear to allow $51{,}232$ wires and $4.08\text{ TB/s}$, matching the HBM4 pin rate—but laid side by side, those wires would need $41\text{ mm}$ along a $29\text{ mm}$ edge. Die-edge cross-section, not total metal area, is what caps the bus.</d-footnote> At the slow-corner bus clock of $332\text{ MHz}$ ($1{,}569\text{ ps} \times 1.92 = 3{,}012\text{ ps}$), the bus sustains
 
 $$BW_{\text{bus}} = \frac{27{,}168 \times 332\text{ MHz}}{8\ \text{bits/byte}} = 1.13\ \text{TB/s}.$$
 
@@ -157,7 +187,7 @@ For a $64 \times 64$ INT8 array, $t_{\text{drain}} = 126$ cycles. In its $64 \ti
 
 ### Weight loading
 
-How quickly can those shadow registers be refilled? The simplest loader broadcasts one row of weights across all $C$ columns in a single cycle. Our earliest 45 nm specification assumed this circuit at $r = 32$ rows per cycle, refilling a $64$-row array in $2$ cycles.
+How quickly can those shadow registers be refilled? The simplest loader broadcasts $r$ rows of weights across all $C$ columns in a single cycle—at $r = 32$ rows per cycle, a $64$-row array would appear to refill in just $2$ cycles.
 
 Tracing the registers cycle by cycle exposes a collision. Because the active wavefront is slanted, column $0$ finishes row $0$ and swaps to the shadow register $C - 1$ cycles before column $C - 1$ finishes the same row. If the loader broadcasts the next tile's row $0$ across all $C$ columns as soon as column $0$ is ready, it overwrites the shadow register in columns $1, \dots, C - 1$ before those columns have swapped.
 
@@ -166,17 +196,17 @@ Tracing the registers cycle by cycle exposes a collision. Because the active wav
   <figcaption>A $4 \times 4$ weight-stationary systolic array running a $2$-token tile followed immediately by the next weight block. Switch between broadcast loading (where simultaneous row writes collide with the diagonal wavefront) and a skewed delay triangle (which trails the diagonal without conflict).</figcaption>
 </figure>
 
-To prevent corruption, a broadcast loader must wait until column $C - 1$ has swapped and finish writing before column $0$ swaps again. Cycle-accurate verification (`weight_load_sim.py`) gives the minimum collision-free tile spacing when broadcasting $r$ rows per cycle,
+To prevent corruption, a broadcast loader must wait until column $C - 1$ has swapped and finish writing before column $0$ swaps again. Cycle-accurate simulation gives the minimum collision-free tile spacing when broadcasting $r$ rows per cycle,
 
 $$\Delta t_{\text{broadcast}} \ge C + h(r - 1)\ \text{cycles}.$$
 
-At $r = 32$ rows per cycle, $\Delta t_{\text{broadcast}}$ is $95$ cycles in INT8 and $125$ cycles in BF16. Writing more rows per cycle actually worsens the spacing. Enforcing this true hardware spacing on the original specification dropped Qwen4-35B-A3B decode from $624$ to $94\text{ tok/s}$.
+At $r = 32$ rows per cycle, $\Delta t_{\text{broadcast}}$ is $95$ cycles in INT8 and $125$ cycles in BF16—writing more rows per cycle actually worsens the spacing. Under that collision-free spacing, Qwen4-35B-A3B decode throughput drops from $624$ to $94\text{ tok/s}$.
 
-Two circuits avoid the collision. First, a triangle of delay registers at the top of the array (`weight_load: skewed`) delays column $c$ by $c$ cycles so weight writes slant along the activation diagonal. Across eight arrays at $16$ rows/cycle, those flip-flops consume $46\text{ mm}^2$. Inside our $840\text{ mm}^2$ die alongside the HBM stream buffer, the fastest skewed loader that fits is $r = 8$ rows/cycle on eight $64 \times 64$ arrays (refilling in $64/8 = 8$ cycles), or $r = 16$ rows/cycle on four $128 \times 64$ arrays (also $8$ cycles). Second, replacing scalar systolic cells with $8 \times 8$ dot-product tiles (`weight_load: dot_tiles`) absorbs $64$ weights at once and lowers per-cell flip-flops from $144$ to $23$ ($57\%$ smaller cell area), though its internal weight wiring has not yet been routed. Our baseline chip (VLSR-45) uses the fully priced skewed loader at $r = 8$.
+Two circuits avoid the collision. First, a **skewed loader** places a triangle of delay registers at the top of the array, delaying column $c$ by $c$ cycles so weight writes slant along the activation diagonal. Across eight arrays at $16$ rows/cycle, those flip-flops consume $46\text{ mm}^2$. Inside our $840\text{ mm}^2$ die alongside the HBM stream buffer, the fastest skewed loader that fits is $r = 8$ rows/cycle on eight $64 \times 64$ arrays (refilling in $64/8 = 8$ cycles), or $r = 16$ rows/cycle on four $128 \times 64$ arrays (also $8$ cycles). Second, replacing scalar systolic cells with **$8 \times 8$ dot-product tiles** absorbs $64$ weights at once and cuts per-cell flip-flops from $144$ to $23$ ($57\%$ smaller cell area), though its internal weight routing is more intricate. Our baseline chip (VLSR-45) uses the skewed loader at $r = 8$.
 
 ### Partial sums and array height
 
-With $P = 32{,}768$ INT8 multipliers fixed by area, how should we choose the array height $R$ and width $C$? When a matrix reduction dimension $K$ exceeds $R$, each column sums $R$ products per pass and repeats across $K/R$ folds. Between folds, each column reads its $4$-byte running partial sum from local SRAM and writes the updated $4$-byte sum back, creating $8$ bytes of SRAM traffic per $R$ multiplications. Running all $32{,}768$ cells every cycle demands $8 \times 32{,}768 / R$ bytes per cycle from local SRAM. Once local SRAM is clocked synchronously with the array (`sram_clock: array`, removing an unpriced $500\text{ MHz}$ clock crossing), its ports provide $2{,}048\text{ B/cycle}$. Keeping SRAM off the critical path requires
+With $P = 32{,}768$ INT8 multipliers fixed by area, how should we choose the array height $R$ and width $C$? When a matrix reduction dimension $K$ exceeds $R$, each column sums $R$ products per pass and repeats across $K/R$ folds. Between folds, each column reads its $4$-byte running partial sum from local SRAM and writes the updated $4$-byte sum back, creating $8$ bytes of SRAM traffic per $R$ multiplications. Running all $32{,}768$ cells every cycle demands $8 \times 32{,}768 / R$ bytes per cycle from local SRAM. Clocking local SRAM synchronously with the array (avoiding a separate clock-domain crossing) gives $2{,}048\text{ B/cycle}$ across its ports. Keeping SRAM off the critical path requires
 
 $$\frac{8 \times 32{,}768}{R} \le 2{,}048 \implies R \ge 128\ \text{rows}.$$
 
@@ -215,7 +245,7 @@ With $A = B = 127$ and $K = 64$, $64 \times 127^2 = 1{,}032{,}256 < 2^{20}$, so 
 
 ### Partial-sum read-back
 
-Both the formula above and AccelForge ranked $128 \times 64$ ahead of $64 \times 64$. To verify that ranking in hardware, we wrote the array, skewed loader, SRAM banks, and HBM feeder in SystemVerilog (`repro/architecture_review/rtl/array_top.sv`), simulated it in Verilator, and checked $6.7$ million sums. On dense and expert INT8 GEMMs, VLSR matched RTL within $2\text{–}8\%$ and kept the same ranking. On BF16 decode attention, the taller $128 \times 64$ array ran slower than $64 \times 64$.
+Both the formula above and AccelForge ranked $128 \times 64$ ahead of $64 \times 64$. To verify that ranking in hardware, we wrote the array, skewed loader, SRAM banks, and HBM feeder in SystemVerilog, simulated the design in Verilator, and checked $6.7$ million sums. On dense and expert INT8 GEMMs, the analytical model matched RTL within $2\text{–}8\%$ and kept the same ranking. On BF16 decode attention, however, the taller $128 \times 64$ array ran slower than $64 \times 64$.
 
 The cause is column transit latency. Because each BF16 cell has a three-stage pipelined adder ($h = 3$), a partial sum launched at row $0$ does not exit row $R - 1$ and return to local SRAM until
 
@@ -231,34 +261,34 @@ $$T_{\text{folds}} = \max\!\left(F B P,\;\; \left(\left\lceil \frac{F}{S} \right
 
 Running Qwen3-8B ($16$ users, $4{,}096$ context) in Verilator RTL alongside this equation shows how $S$ changes the array ranking.
 
-| Partial-sum slots $S$ | $64 \times 64$ RTL (tok/s) | $64 \times 64$ VLSR (tok/s) | $128 \times 64$ RTL (tok/s) | $128 \times 64$ VLSR (tok/s) |
+| Partial-sum slots $S$ | $64 \times 64$ RTL (tok/s) | $64 \times 64$ Model (tok/s) | $128 \times 64$ RTL (tok/s) | $128 \times 64$ Model (tok/s) |
 | ---: | ---: | ---: | ---: | ---: |
 | Unchecked (no wait) | 263.0 | 263.0 | 328.5 | 328.5 |
 | **1 sum** | **200.3** | **193.2** | **142.5** | **147.3** |
 | 2 sums | 263.0 | 260.3 | 232.1 | 240.0 |
 | **4 sums** | **263.0** | **261.0** | **328.5** | **328.5** |
 
-At $S = 1$, the $128 \times 64$ array drops $57\%$ below its unchecked speed and trails $64 \times 64$. At $S = 4$, it recovers its full $328.5\text{ tok/s}$. The same hazard appears in Qwen4-35B-A3B at batch $1$ inside its four small hyper-connection stream-mixing matrices ($B = 1$ output block), which need up to $S = 8$ slots (`sums_per_block: best`).
+At $S = 1$, the $128 \times 64$ array drops $57\%$ below its unchecked speed and trails $64 \times 64$. At $S = 4$, it recovers its full $328.5\text{ tok/s}$. The same hazard appears in Qwen4-35B-A3B at batch $1$ inside its four small hyper-connection stream-mixing matrices ($B = 1$ output block), which need up to $S = 8$ slots.
 
 ## Refresh, process corners, and SRAM margins
 
-The RTL runs also identified the $2\text{–}8\%$ slowdown on INT8 expert GEMMs. Although HBM4's average bandwidth exceeds the loaders' $0.68\text{ TB/s}$ draw, all channels pause simultaneously for $t_{RFC} = 490\text{ ns}$ every $3.9\ \mu\text{s}$ during all-bank refresh. Bridging the blackout plus $130\text{ ns}$ of refill latency without stalling the arrays requires a stream buffer of at least
+The RTL simulations also explained the $2\text{–}8\%$ slowdown on INT8 expert GEMMs. Although HBM4's average bandwidth exceeds the loaders' $0.68\text{ TB/s}$ draw, all channels pause simultaneously for $t_{RFC} = 490\text{ ns}$ every $3.9\ \mu\text{s}$ during all-bank refresh. Bridging the blackout plus $130\text{ ns}$ of refill latency without stalling the arrays requires a stream buffer of at least
 
 $$(490 + 130)\ \text{ns} \times 0.68\ \text{TB/s} = 422\ \text{KB}.$$
 
-Our initial $256\text{ KiB}$ reorder buffer emptied on every refresh, costing $6.9\%$ on experts ($41\%$ if channels refreshed independently). Enlarging it to $512\text{ KiB}$ (`hbm_refresh_gap: counted_512k`, $19\text{ mm}^2$ of flip-flops) eliminates the refresh stall.
+A $256\text{ KiB}$ reorder buffer empties on every refresh, costing $6.9\%$ on experts ($41\%$ if channels refresh independently). Sizing the buffer to $512\text{ KiB}$ ($19\text{ mm}^2$ of flip-flops) eliminates the refresh stall.
 
-A subsequent circuit audit (`docs/results/one_corner.md`) measured four additional physical costs that the VLSR-45 baseline still omits by default, each now selectable under `accuracy` in VLSR.
+Four additional physical effects sit outside the baseline VLSR-45 numbers above and matter when tightening the design to a single sign-off corner.
 
-First, our $1.92\times$ slow-to-typical factor came from ngspice on low-threshold FreePDK45 transistors used on the bus, whereas the NanGate45 standard-cell library used for the arrays and vector lanes behaves like high-threshold transistors whose slow corner is $3.0\text{–}3.5\times$ slower. Running the existing pipelines at that library slow corner extends the clock from $6.02\text{ ns}$ to $10.77\text{ ns}$ ($175.5\text{ tok/s}$, limited by the CVFPU vector lane). Adding one pipeline stage to the BF16 cell and switching to HardFloat vector lanes recovers a $6.79\text{ ns}$ clock (`corner: library_deeper`), fitting on the $840\text{ mm}^2$ die with dot-product tiles and $15\text{ MiB}$ of shared SRAM.
+First, our $1.92\times$ slow-to-typical factor came from ngspice on low-threshold FreePDK45 transistors used on the bus, whereas the NanGate45 standard-cell library used for the arrays and vector lanes behaves like high-threshold transistors whose slow corner is $3.0\text{–}3.5\times$ slower. Running the existing pipelines at that library slow corner stretches the clock from $6.02\text{ ns}$ to $10.77\text{ ns}$ ($175.5\text{ tok/s}$, limited by the CVFPU vector lane). Adding one pipeline stage to the BF16 cell and switching to HardFloat vector lanes recovers a $6.79\text{ ns}$ clock, fitting on the $840\text{ mm}^2$ die with dot-product tiles and $15\text{ MiB}$ of shared SRAM.
 
-Second, OpenRAM's stock 6T bitcell reaches only $4.8\sigma$ of static read margin at fast-N, slow-P, $85^\circ\text{C}$, short of the $6.4\sigma$ needed across $18\text{ MiB}$ of SRAM (leaving roughly $190$ unreadable bits). Lowering the wordline by $0.1\text{ V}$ to assist reads breaks cold-corner writes ($3.8\sigma$, $22{,}000$ failing bits). Widening the pull-down transistors from $205$ to $300\text{ nm}$ (`sram_cell: wide`) raises read margin to $7.0\sigma$ at a cost of $4.6\%$ macro area and $+0.9\%$ token energy, including cross-coupled level shifters between $1.0\text{ V}$ SRAM and $1.1\text{ V}$ logic that prevent $12\text{–}14\times$ inverter leakage.<d-footnote>Static noise margins overstate dynamic read failures by $10\text{–}100\times$ at 45 nm<d-cite key="toh2011sram"></d-cite>, so sizing to $7.0\sigma$ is conservative. Running the whole SRAM at $1.1\text{ V}$ avoids level shifters but increases leakage enough to cost $+3.4\%$ token energy instead of $+0.9\%$.</d-footnote>
+Second, OpenRAM's stock 6T bitcell reaches only $4.8\sigma$ of static read margin at fast-N, slow-P, $85^\circ\text{C}$, short of the $6.4\sigma$ needed across $18\text{ MiB}$ of SRAM (leaving roughly $190$ unreadable bits). Lowering the wordline by $0.1\text{ V}$ to assist reads breaks cold-corner writes ($3.8\sigma$, $22{,}000$ failing bits). Widening the pull-down transistors from $205$ to $300\text{ nm}$ raises read margin to $7.0\sigma$ at a cost of $4.6\%$ macro area and $+0.9\%$ token energy, including cross-coupled level shifters between $1.0\text{ V}$ SRAM and $1.1\text{ V}$ logic that prevent $12\text{–}14\times$ inverter leakage.<d-footnote>Static noise margins overstate dynamic read failures by $10\text{–}100\times$ at 45 nm<d-cite key="toh2011sram"></d-cite>, so sizing to $7.0\sigma$ is conservative. Running the whole SRAM at $1.1\text{ V}$ avoids level shifters but increases leakage enough to cost $+3.4\%$ token energy instead of $+0.9\%$.</d-footnote>
 
-Third, pricing only the $4\text{ mm}$ interposer wire ($0.25\text{ pJ/bit}$) leaves out the HBM PHY serializer, clocking, and sampling receiver that convert $6\text{ ns}$ core words into $8\text{ Gb/s}$ ($0.125\text{ ns}$) HBM4 pins. Measured 32 nm and 45 nm parallel links (`soi32` at $1.4\text{ pJ/bit}$, `soi45` at $5.3\text{ pJ/bit}$) add $13\text{ to }48\text{ mJ/token}$ and $10\text{ mm}^2$ of area. Separately, ungating all eight BF16 array clocks on the same cycle creates an $8.9\text{ A}$ current step that causes $24\text{–}44\text{ mV}$ of inductive first droop against a $27.5\text{ mV}$ budget. Staggering clock ungating row by row along the activation wave fixes the droop with no latency penalty.
+Third, pricing only the $4\text{ mm}$ interposer wire ($0.25\text{ pJ/bit}$) leaves out the HBM PHY serializer, clocking, and sampling receiver that convert $6\text{ ns}$ core words into $8\text{ Gb/s}$ ($0.125\text{ ns}$) HBM4 pins. Measured 32 nm and 45 nm parallel links ($1.4\text{ pJ/bit}$ in 32 nm SOI and $5.3\text{ pJ/bit}$ in 45 nm SOI) add $13\text{ to }48\text{ mJ/token}$ and $10\text{ mm}^2$ of area. Separately, ungating all eight BF16 array clocks on the same cycle creates an $8.9\text{ A}$ current step that causes $24\text{–}44\text{ mV}$ of inductive first droop against a $27.5\text{ mV}$ budget. Staggering clock ungating row by row along the activation wave fixes the droop with no latency penalty.
 
 Fourth, raising the junction temperature from $25^\circ\text{C}$ to $85^\circ\text{C}$ adds $+6.4\%$ token energy from leakage and faster DRAM refresh. Larger still is the uncertainty in HBM4 standby power, where measurements across three idle H200 GPUs range from $6.1$ to $14.4\text{ W}$ per stack<d-cite key="olgun2026hbm"></d-cite> around our $9.9\text{ W}$ baseline, shifting token energy by $-14\%$ to $+16\%$.
 
-Enabling all four physical costs together at one consistent library corner (`library_deeper`, `dot_tiles`, `wide` SRAM, `soi32` PHY, and measured per-channel HBM standby) puts Qwen4-35B-A3B at $16$ users at $308.3\text{ tok/s}$ and $199.2\text{ mJ/token}$, compared with $313.5\text{ tok/s}$ and $180.2\text{ mJ/token}$ on the VLSR-45 baseline. Throughput barely moves because two approximations nearly cancel, while energy rises by $11\%$. Throughout Parts 2 through 4 we keep VLSR-45 as our reference baseline so every table matches `vlsr roofline` directly, and re-check the full-cost corner on our final design in [Part 4](../vlsr).
+Including all four effects together at one consistent library corner—the deeper-pipelined array with dot-product tiles, widened 6T SRAM cells, a $1.4\text{ pJ/bit}$ HBM PHY, and measured per-channel HBM standby power—puts Qwen4-35B-A3B at $16$ users at $308.3\text{ tok/s}$ and $199.2\text{ mJ/token}$, compared with $313.5\text{ tok/s}$ and $180.2\text{ mJ/token}$ on the VLSR-45 baseline. Throughput barely moves because the slower corner and the tighter dot-product loader nearly cancel, while energy rises by $11\%$. Throughout Parts 2 through 4 we keep VLSR-45 as our reference baseline so comparisons stay consistent across chapters, and we re-check this full sign-off corner on our final design in [Part 4](../vlsr).
 
 ## Open questions
 

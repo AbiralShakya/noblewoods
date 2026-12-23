@@ -58,7 +58,7 @@ Now give the toy chip an attention layer. For each past token in a user's conver
   <figcaption>Weights are shared across users, whereas KV histories are private to each user. Raising $B$ moves weights rightward on the roofline while KV history stays pinned until multiple query heads share one key ($G > 1$).</figcaption>
 </figure>
 
-Every byte read during decoding is either a **shared byte** $W$ (weights read once for the whole batch) or a **private byte** $C$ (per-user KV cache or recurrent state that grows linearly with $B$). If one user requires $F$ operations, the intensity of $B$ users is
+Every byte read during decoding belongs to either **shared bytes** $W$ (weights read once for the whole batch) or **private bytes** $C$ (per-user KV cache or recurrent state that grows linearly with $B$). If one user requires $F$ operations, the intensity of $B$ users is
 
 $$I(B) = \frac{B F}{W + B C} \;\longrightarrow\; \frac{F}{C} \quad \text{as } B \to \infty.$$
 
@@ -82,7 +82,7 @@ Head dimension $d$ cancels out. Standard multi-head attention ($G = 1$) sits at 
 
 ### Multi-head latent attention
 
-**Multi-head latent attention (MLA)**, introduced in DeepSeek-V2, raises intensity without reducing the number of distinct attention heads. Instead of caching per-head keys and values for each past token, MLA caches a single compressed **latent vector** $$\mathbf{c}_t \in \mathbb{R}^r$$ alongside a small decoupled positional key of length $r_p$. Each head $j$ reconstructs its key via a projection matrix $$W_{UK}^{(j)}$$. Computing $$\mathbf{k}_t^{(j)} = W_{UK}^{(j)} \mathbf{c}_t$$ explicitly for every past token would multiply a large matrix at every context position.
+**Multi-head latent attention (MLA)**, introduced in DeepSeek-V2, raises intensity without reducing the number of distinct attention heads. Instead of caching per-head keys and values for each past token, MLA caches a single compressed **latent vector** $\mathbf{c}_t \in \mathbb{R}^r$ alongside a small decoupled positional key of length $r_p$. Each head $j$ reconstructs its key via a projection matrix $W_{UK}^{(j)}$. Computing $\mathbf{k}_t^{(j)} = W_{UK}^{(j)} \mathbf{c}_t$ explicitly for every past token would multiply a large matrix at every context position.
 
 By matrix associativity, we can change the multiplication order inside the attention logit between query $\mathbf{q}^{(j)}$ and past token $t$,
 
@@ -98,7 +98,7 @@ I_{\text{MLA}} &= h\,\frac{2 r + r_p}{r + r_p}.
 \end{aligned}
 $$
 
-Compare a GQA layer with $h = 8, k = 2, d = 256$ ($Q_{\text{GQA}} = 2{,}048\text{ B}$, $F_{\text{GQA}} = 8{,}192\text{ FLOP}$, $I_{\text{GQA}} = 4$) against an MLA layer with $h = 16, r = 512, r_p = 64$. MLA reads $Q_{\text{MLA}} = 1{,}152\text{ B}$ and performs $F_{\text{MLA}} = 34{,}816\text{ FLOP}$, giving $I_{\text{MLA}} = 30.2\text{ FLOP/B}$. MLA reads $0.56\times$ as many bytes at the price of $4.25\times$ as many FLOPs.
+Compare a GQA layer with $h = 8, k = 2, d = 256$ (bytes $Q_{\text{GQA}} = 2{,}048\text{ B}$, compute $F_{\text{GQA}} = 8{,}192\text{ FLOP}$, $I_{\text{GQA}} = 4$) against an MLA layer with $h = 16, r = 512, r_p = 64$. MLA reads $Q_{\text{MLA}} = 1{,}152\text{ B}$ and performs $F_{\text{MLA}} = 34{,}816\text{ FLOP}$, giving $I_{\text{MLA}} = 30.2\text{ FLOP/B}$. MLA reads $0.56\times$ as many bytes at the price of $4.25\times$ as many FLOPs.
 
 ### The MLA hardware crossover
 
@@ -115,7 +115,7 @@ $$\frac{F_{\text{MLA}}}{\pi} = \frac{Q_{\text{GQA}}}{\beta} \implies \boxed{\lef
   <figcaption>Time per context token (relative to GQA's memory floor) against chip balance $\pi/\beta$. Shipping GPUs and TPUs sit far above $17$, where MLA wins, while our balanced 45 nm accelerator sits at $1.3$, where GQA wins.</figcaption>
 </figure>
 
-Every shipping GPU and TPU sits well above $17\text{ FLOP/byte}$, so MLA is faster on all of them while also reducing KV-cache memory capacity by $1.78\times$. On the 45 nm VLSR baseline (BF16 balance $1.33\text{ FLOP/byte}$), the same MLA layer runs $2.2\times$ slower in full simulation ($75$ vs $169\text{ tok/s}$ on a matched 2B model at $32\text{k}$ context, compared with $1{,}300$ vs $869\text{ tok/s}$ on an A100). If packaging advances such as 3D-stacked DRAM or wafer-scale SRAM bring hardware balance below $17\text{ FLOP/byte}$, MLA loses its latency advantage over GQA.
+Every shipping GPU and TPU sits well above $17\text{ FLOP/byte}$, so MLA is faster on all of them while also reducing KV-cache memory capacity by $1.78\times$. On VLSR-45 (BF16 balance $1.33\text{ FLOP/byte}$), the same MLA layer runs $2.2\times$ slower in full simulation ($75$ vs $169\text{ tok/s}$ on a matched 2B model at $32\text{k}$ context, compared with $1{,}300$ vs $869\text{ tok/s}$ on an A100). If packaging advances such as 3D-stacked DRAM or wafer-scale SRAM bring hardware balance below $17\text{ FLOP/byte}$, MLA loses its latency advantage over GQA.
 
 {% exercise %}
 Suppose an MLA layer shrinks its latent dimension from $r = 512$ to $r = 256$, keeping $h = 16$ and $r_p = 64$. What is the new crossover balance $(\pi/\beta)^\star$ against the same GQA layer ($Q_{\text{GQA}} = 2{,}048\text{ B}$)?
@@ -159,7 +159,7 @@ That intensity is lower than ungrouped multi-head attention. Gated DeltaNet wins
   <figcaption>Four equal-parameter token mixers (Qwen3.5-2B scale, BF16) placed on the HBM roofline. Vary $S$ and $B$, and compare the <strong>Vector units</strong> column against Arrays and HBM.</figcaption>
 </figure>
 
-The table below the roofline on VLSR-45 reveals something a single-axis roofline hides. At $B = 16$ and $S = 4{,}096$, all four mixers lie to the right of the HBM ridge point, so a two-number roofline labels them all matrix-array bound. Yet Gated DeltaNet's $1.34\text{ M}$ state updates do not run on systolic arrays. They execute on the vector units, taking $3.94\ \mu\text{s}$ compared with $5.32\ \mu\text{s}$ on the arrays, whereas GQA needs only $0.73\ \mu\text{s}$ of vector work. Two layers at the same coordinate on a standard roofline can stress completely different circuits.
+The table below the roofline on VLSR-45 reveals something a single-axis roofline hides. At $B = 16$ and $S = 4{,}096$, all four mixers lie to the right of the HBM ridge point, so a two-number roofline labels them all matrix-array bound. Yet Gated DeltaNet's $1.34\text{ MFLOP}$ of state updates do not run on systolic arrays. They execute on the vector units, taking $3.94\ \mu\text{s}$ compared with $5.32\ \mu\text{s}$ on the arrays, whereas GQA needs only $0.73\ \mu\text{s}$ of vector work. Two layers at the same coordinate on a standard roofline can stress completely different circuits.
 
 ## Sparse weights, loops, and number formats
 
@@ -173,7 +173,7 @@ At $B = 1$, $D(1) = 8$. At $B = 16$, the batch makes $128$ selections across $D(
 
 $$Q(B) = \underbrace{2.32\ \text{GB}}_{\text{dense}} + \underbrace{40 \times 3.146\ \text{MB} \cdot D(B)}_{\text{routed experts}} + \underbrace{0.168\ \text{GB} \cdot B}_{\text{private state + KV}}.$$
 
-Comparing this formula against VLSR's full operation-by-operation trace at $B = 1, 4, 16, 64$ yields $3.50$ vs $3.47\text{ GB}$ ($+1\%$), $6.84$ vs $6.84\text{ GB}$ ($0\%$), $17.84$ vs $18.25\text{ GB}$ ($-2\%$), and $41.1$ vs $46.5\text{ GB}$ ($-12\%$, where intermediate activations exceed on-die SRAM and spill to HBM).
+Comparing this formula against a full operation-by-operation simulation trace at $B = 1, 4, 16, 64$ yields $3.50$ vs $3.47\text{ GB}$ ($+1\%$), $6.84$ vs $6.84\text{ GB}$ ($0\%$), $17.84$ vs $18.25\text{ GB}$ ($-2\%$), and $41.1$ vs $46.5\text{ GB}$ ($-12\%$, where intermediate activations exceed on-die SRAM and spill to HBM).
 
 <figure class="fig" data-fig="moe-batch">
   <div class="fig-stage"></div>
@@ -186,11 +186,11 @@ A **looped** transformer such as Inkling-2-Mini applies the same layer block mul
 
 ### Number-format recipes
 
-Describing a model simply as 4-bit omits where the format conversion takes place. Every quantized layer specifies five formats, namely stored weights, inter-layer activations, the conversion step before a GEMM, the multiplier datapath, and the accumulator (`workloads/format_recipes.py`).
+Calling a model "4-bit" omits where format conversion actually happens. A quantized layer specifies five separate formats: the stored weights, the inter-layer activations, the conversion step before a matrix multiply, the multiplier datapath, and the accumulator.
 
-Passing bare `--precision weights=nvfp4` on a B200 leaves activations and products in BF16, which inserts $217$ standalone widening kernels that take $40\%$ of the step and make NVFP4 slower than BF16 ($3{,}716$ vs $4{,}290\text{ tok/s}$). Production serving stacks rely on fused recipes (`nvfp4`, `mxfp4`, `int4-awq`) that widen in registers or compute natively. On our 45 nm chip, widening INT4 weights on the vector units lowers throughput by $84\%$, whereas widening the same bits by hardwired bit shifts into INT8 multipliers (`INT4 by wiring`) takes zero cycles. Native FP4 multipliers also carry scaling overhead. In our NanGate45 layouts (`docs/results/number_formats.md`), NVFP4's per-block-of-16 scaling hardware consumes $0.27\text{ pJ/MAC}$ out of $0.58\text{ pJ/MAC}$ total and leaves no timing margin at $3.14\text{ ns}$ without extra pipelining.
+Quantizing only the stored weights to NVFP4 on a B200 while leaving activations and matrix products in BF16 inserts $217$ standalone widening kernels that consume $40\%$ of the step, making NVFP4 slower than BF16 ($3{,}716$ vs $4{,}290\text{ tok/s}$). Production serving stacks avoid this with fused recipes (such as NVFP4, MXFP4, or INT4-AWQ) that either widen in registers or compute natively in the narrow format. On VLSR-45, widening INT4 weights on the vector units lowers throughput by $84\%$, whereas widening the same bits with hardwired bit shifts into INT8 multipliers takes zero cycles. Native FP4 multipliers carry their own hardware cost: in our 45 nm NanGate layouts, NVFP4's per-block-of-16 scaling logic consumes $0.27\text{ pJ/MAC}$ out of $0.58\text{ pJ/MAC}$ total and leaves no timing margin at a $3.14\text{ ns}$ clock period without extra pipelining.
 
-Finally, halving weight precision increases speed only when HBM or the on-die bus is actually binding. On the earliest HBM-bound 45 nm specification running Qwen4, INT4 weights added $+20\%$ throughput. On the VLSR-45 baseline, which binds on arrays and local SRAM, INT4 weights add $0.0\%$ speed while cutting token energy by $7.4\%$.
+Finally, halving weight precision speeds up inference only when HBM or the on-die bus is the bottleneck. On an HBM-bound 45 nm configuration running Qwen4-35B-A3B, INT4 weights add $+20\%$ throughput. On the balanced VLSR-45 chip, which binds on the systolic arrays and local SRAM, INT4 weights add $0.0\%$ speed while cutting token energy by $7.4\%$.
 
 ## Training and Muon
 

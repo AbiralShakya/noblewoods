@@ -1,7 +1,7 @@
 ---
 layout: distill
 title: "Using VLSR"
-description: "An end-to-end study diagnosing the 45 nm VLSR baseline with vlsr roofline and vlsr compare, reclaiming unused shared SRAM, and designing the redesigned 45 nm chip."
+description: "An end-to-end walkthrough using vlsr roofline and vlsr compare to diagnose the 45 nm VLSR baseline, reclaim unused shared SRAM, and evaluate a redesigned 45 nm chip."
 date: 2026-12-23
 future: true
 htmlwidgets: true
@@ -34,7 +34,7 @@ toc:
   - name: Racks, training, and custom specs
 ---
 
-We close by applying the derivations from Parts 1 through 3 to one design question. Our reference 45 nm accelerator (VLSR-45) serves Qwen4-35B-A3B to $16$ users ($4{,}096$ context) at $313.5\text{ tok/s}$ and $180.2\text{ mJ/token}$ inside an $840\text{ mm}^2$ reticle. Keeping the 45 nm process node and two HBM4 stacks fixed, which architectural changes produce the largest defensible gain, and how certain can we be that the gain is real?
+We close by putting the derivations from Parts 1 through 3 to work on a single design question. Our reference 45 nm accelerator (VLSR-45) serves Qwen4-35B-A3B to $16$ users ($4{,}096$ context) at $313.5\text{ tok/s}$ and $180.2\text{ mJ/token}$ inside an $840\text{ mm}^2$ reticle. Keeping the 45 nm process node and two HBM4 stacks fixed, which architectural changes produce the largest defensible gain, and how certain can we be that the gain is real?
 
 ## Baseline diagnosis
 
@@ -114,7 +114,7 @@ vpu                       2.017 0.34 17.6 11.08 11.08  35.5  derived
 background: 41.2 W x 51.031 ms = 2100.49 mJ  (times in ms)
 ```
 
-Three findings stand out immediately from this report.
+Three things stand out right away.
 
 First, HBM is not on the critical path. Its busy time is $6.74\text{ ms}$ inside a $51.03\text{ ms}$ step, so adding HBM stacks would not increase throughput (and would not fit along the $29\text{ mm}$ edge).
 
@@ -124,9 +124,9 @@ Third, background power dominates energy. Static power ($31.68\text{ W}$) and cl
 
 ## Testing edits before redesign
 
-Before designing a new chip, test three targeted changes suggested by Parts 1 through 3.
+Before redesigning the chip, let's test three targeted changes suggested by Parts 1 through 3.
 
-First, reshape the arrays from eight $64 \times 64$ ($r = 8$) to four $128 \times 64$ ($r = 16$). Halving the $18.79\text{ ms}$ local-SRAM share gives an Amdahl upper bound of $51.03 - 9.40 = 41.6\text{ ms}$ ($385\text{ tok/s}$), tempered by the second ceiling (`mxu`). Running `nw45_vlsr_realistic_128.yaml` gives $44.32\text{ ms}$ ($361.0\text{ tok/s}$, $+15.1\%$) and $167.1\text{ mJ/token}$ ($-7.3\%$) with the same $32{,}768$ multipliers. Running `vlsr compare` over $4{,}000$ correlated error draws tests whether that gain survives modeling uncertainty.
+First, we can reshape the arrays from eight $64 \times 64$ ($r = 8$) to four $128 \times 64$ ($r = 16$). Halving the $18.79\text{ ms}$ local-SRAM share sets an Amdahl upper bound of $51.03 - 9.40 = 41.6\text{ ms}$ ($385\text{ tok/s}$), though the next bottleneck (`mxu`) limits how close we get. Evaluating `nw45_vlsr_realistic_128.yaml` yields $44.32\text{ ms}$ ($361.0\text{ tok/s}$, $+15.1\%$) and $167.1\text{ mJ/token}$ ($-7.3\%$) with the exact same $32{,}768$ multipliers. To test whether that gain survives modeling uncertainty, we run `vlsr compare` over $4{,}000$ correlated error draws:
 
 ```bash
 vlsr compare qwen4_35b_a3b nw45_vlsr_realistic nw45_vlsr_realistic_128 \
@@ -140,7 +140,7 @@ vlsr compare qwen4_35b_a3b nw45_vlsr_realistic nw45_vlsr_realistic_128 \
 | **64 (tok/s)** | **382.6** | **462.2** | **$+20.8\%$** | **$+7\%$ to $+31\%$** | **100%** | **clear** |
 | 16 (mJ/tok) | 180.2 | 167.1 | $-7.3\%$ | $-16\%$ to $+5\%$ | 84% | likely |
 
-Second, check number formats with `vlsr.number_formats`.
+Second, we check narrower number formats with `vlsr.number_formats`.
 
 ```bash
 python -m vlsr.number_formats examples/chips/qwen4_35b_a3b_config.json \
@@ -153,20 +153,20 @@ INT8 exact sums (21b mesh, 27b SRAM)     322.1 tok/s, 173.8 mJ/tok (+2.7%, -3.6%
 INT4 weights, widened by wiring          313.5 tok/s, 166.8 mJ/tok (+0.0%, -7.4%)
 ```
 
-Exact 21-bit and 27-bit accumulators gain $+2.7\%$ speed and $-3.6\%$ energy with bit-identical outputs. Storing INT4 weights widened by wiring adds $0.0\%$ speed (confirming HBM does not bind) and saves $7.4\%$ energy ($166.8\text{ mJ/token}$), assuming model quality holds under 4-bit weights.
+Exact 21-bit and 27-bit accumulators gain $+2.7\%$ speed and $-3.6\%$ energy with bit-identical outputs. Storing INT4 weights widened in wiring adds $0.0\%$ speed (confirming that HBM is not the bottleneck) and saves $7.4\%$ energy ($166.8\text{ mJ/token}$), assuming model quality holds at 4 bits.
 
-Third, check the `sram` row of the baseline report. The $16\text{ MiB}$ shared SRAM moved only $0.500\text{ GB}$ in $0.736\text{ ms}$, while occupying $172\text{ mm}^2$ (a fifth of the die). Qwen4's recurrent state is $1\text{ GiB}$ at $16$ users and its weights stream once per step, so neither fits in $16\text{ MiB}$, whereas live inter-layer activations fit inside $2\text{ MiB}$. Shrinking shared SRAM from $16\text{ MiB}$ to $2\text{ MiB}$ costs $0.0\%$ throughput at $16$ users, lowers leakage by $2.8\%$, and frees $172\text{ mm}^2$ of silicon.
+Third, look at the `sram` row of the baseline report. The $16\text{ MiB}$ shared SRAM moved only $0.500\text{ GB}$ in $0.736\text{ ms}$, yet it occupies $172\text{ mm}^2$—a fifth of the die. Qwen4's recurrent state is $1\text{ GiB}$ at $16$ users and its weights stream once per step, so neither fits in $16\text{ MiB}$, whereas live inter-layer activations fit easily inside $2\text{ MiB}$. Shrinking shared SRAM from $16\text{ MiB}$ to $2\text{ MiB}$ costs $0.0\%$ throughput at $16$ users, lowers leakage by $2.8\%$, and frees $172\text{ mm}^2$ of silicon.
 
 ## The redesigned chip
 
-Spending that reclaimed die area yields our redesigned chip, `examples/chips/nw45_vlsr2.yaml`. It places five $128 \times 64$ arrays ($40{,}960$ INT8 multipliers at $r = 16$ rows/cycle), $60$ vector banks (preserving vector throughput for Gated DeltaNet), $2\text{ MiB}$ of shared SRAM, a $512\text{ KiB}$ HBM refresh buffer (`hbm_refresh_gap: counted_512k`), and up to $8$ interleaved partial-sum accumulators per output block (`sum_readback: counted`, `sums_per_block: best`), fitting in $823\text{ mm}^2$ of the $840\text{ mm}^2$ reticle.
+Spending that reclaimed die area gives us our redesigned chip, `examples/chips/nw45_vlsr2.yaml`. It fits five $128 \times 64$ arrays ($40{,}960$ INT8 multipliers at $r = 16$ rows/cycle), $60$ vector banks (preserving vector throughput for Gated DeltaNet), $2\text{ MiB}$ of shared SRAM, a $512\text{ KiB}$ HBM refresh buffer, and up to $8$ interleaved partial-sum accumulators per output block inside $823\text{ mm}^2$ of the $840\text{ mm}^2$ reticle.
 
 <figure class="fig" data-fig="design-levers">
   <div class="fig-stage"></div>
   <figcaption>Comparing architectural changes on Qwen4-35B-A3B ($S = 4{,}096$) inside the same $840\text{ mm}^2$ die, including two negative ablations (halving weight-load rate or cutting vector banks to $1$ per array) and the redesigned 45 nm chip (VLSR-45 v2).</figcaption>
 </figure>
 
-On Qwen4-35B-A3B ($4{,}096$ context, $25^\circ\text{C}$), the redesigned chip (VLSR-45 v2) delivers **$435.3\text{ tok/s}$ and $153.0\text{ mJ/token}$ at $16$ users** ($+39\%$ throughput and $-15\%$ energy over the VLSR-45 baseline), **$556.9\text{ tok/s}$ at $64$ users** ($+46\%$), and **$125.9\text{ tok/s}$ at $1$ user** ($+6\%$). Turning on every full-cost circuit penalty from [Part 1](../chip) (`library_deeper`, `dot_tiles`, `wide` SRAM, `soi32` PHY, and measured HBM standby) gives **$396.6\text{ tok/s}$ and $183.5\text{ mJ/token}$ at $16$ users**, still $29\%$ faster and $8\%$ lower energy than the VLSR-45 baseline evaluated at the same corner ($308.3\text{ tok/s}$, $199.2\text{ mJ/token}$).
+On Qwen4-35B-A3B ($4{,}096$ context, $25^\circ\text{C}$), the redesigned chip (VLSR-45 v2) delivers **$435.3\text{ tok/s}$ and $153.0\text{ mJ/token}$ at $16$ users** ($+39\%$ throughput and $-15\%$ energy over the VLSR-45 baseline), **$556.9\text{ tok/s}$ at $64$ users** ($+46\%$), and **$125.9\text{ tok/s}$ at $1$ user** ($+6\%$). Even when we turn on every conservative circuit penalty from [Part 1](../chip) (deeper standard-cell libraries, dot-product tile overhead, wider SRAM banks, a 32 nm SOI PHY, and measured HBM standby power), it still reaches **$396.6\text{ tok/s}$ and $183.5\text{ mJ/token}$ at $16$ users**—$29\%$ faster and $8\%$ lower energy than the VLSR-45 baseline evaluated under the same assumptions ($308.3\text{ tok/s}$, $199.2\text{ mJ/token}$).
 
 {% exercise %}
 Starting from the VLSR-45 baseline, adding a fifth $128 \times 64$ array and cutting shared SRAM to $2\text{ MiB}$ boosts Qwen4-35B-A3B throughput by $+39\%$ at $16$ users, yet only $+6\%$ at $1$ user. Using the per-operation breakdown from [Part 3](../system), explain why a $25\%$ increase in multipliers barely helps a single user.
@@ -192,6 +192,6 @@ vlsr roofline qwen3_0.6b a100 --mode train --optimizer muon \
 vlsr ui
 ```
 
-To evaluate a custom model or chip, pass any Hugging Face `config.json` alongside a YAML chip file declaring `process`, `compute`, `memory`, `floorplan`, `power`, `accuracy`, and `thermal` (copying `examples/chips/nw45_vlsr2.yaml` as a starting template). Whenever you compare two candidate designs, run `vlsr compare` rather than relying on a single point estimate so shared modeling errors cancel and independent circuit errors show whether the gap is real.
+To evaluate a custom model or chip, pass any Hugging Face `config.json` alongside a YAML chip file declaring `process`, `compute`, `memory`, `floorplan`, `power`, `accuracy`, and `thermal` (copying `examples/chips/nw45_vlsr2.yaml` as a starting template). Whenever you compare two candidate designs, use `vlsr compare` rather than comparing two point estimates: shared modeling errors cancel out, and independent circuit uncertainties show whether the speedup is real.
 
 [Return to Part 0 (Introduction) &rarr;](..)
