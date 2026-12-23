@@ -98,17 +98,17 @@ I_{\text{MLA}} &= h\,\frac{2 r + r_p}{r + r_p}.
 \end{aligned}
 $$
 
-Compare a GQA layer with $h = 8, k = 2, d = 256$ ($V_{\text{GQA}} = 2{,}048\text{ B}$, $F_{\text{GQA}} = 8{,}192\text{ FLOP}$, $I_{\text{GQA}} = 4$) against an MLA layer with $h = 16, r = 512, r_p = 64$. MLA reads $V_{\text{MLA}} = 1{,}152\text{ B}$ and performs $F_{\text{MLA}} = 34{,}816\text{ FLOP}$, giving $I_{\text{MLA}} = 30.2\text{ FLOP/B}$. MLA reads $0.56\times$ as many bytes at the price of $4.25\times$ as many FLOPs.
+Compare a GQA layer with $h = 8, k = 2, d = 256$ ($Q_{\text{GQA}} = 2{,}048\text{ B}$, $F_{\text{GQA}} = 8{,}192\text{ FLOP}$, $I_{\text{GQA}} = 4$) against an MLA layer with $h = 16, r = 512, r_p = 64$. MLA reads $Q_{\text{MLA}} = 1{,}152\text{ B}$ and performs $F_{\text{MLA}} = 34{,}816\text{ FLOP}$, giving $I_{\text{MLA}} = 30.2\text{ FLOP/B}$. MLA reads $0.56\times$ as many bytes at the price of $4.25\times$ as many FLOPs.
 
 ### The MLA hardware crossover
 
 Whether trading extra arithmetic for fewer bytes speeds up a chip depends on the chip's compute ceiling $\pi$ and memory bandwidth $\beta$. The time per context token is
 
-$$t = \max\!\left(\frac{F}{\pi},\;\frac{V}{\beta}\right) = \frac{1}{\beta}\,\max\!\left(\frac{F}{\pi/\beta},\; V\right).$$
+$$t = \max\!\left(\frac{F}{\pi},\;\frac{Q}{\beta}\right) = \frac{1}{\beta}\,\max\!\left(\frac{F}{\pi/\beta},\; Q\right).$$
 
-The comparison between GQA and MLA depends only on the chip balance $\pi/\beta$. When $\pi/\beta$ is large, both layers are memory-bound and MLA wins by $V_{\text{GQA}} / V_{\text{MLA}} = 1.78\times$. When $\pi/\beta$ is small, both layers are compute-bound and GQA wins by $F_{\text{MLA}} / F_{\text{GQA}} = 4.25\times$. At the crossover chip, GQA is still memory-bound while MLA hits its compute ceiling,
+The comparison between GQA and MLA depends only on the chip balance $\pi/\beta$. When $\pi/\beta$ is large, both layers are memory-bound and MLA wins by $Q_{\text{GQA}} / Q_{\text{MLA}} = 1.78\times$. When $\pi/\beta$ is small, both layers are compute-bound and GQA wins by $F_{\text{MLA}} / F_{\text{GQA}} = 4.25\times$. At the crossover chip, GQA is still memory-bound while MLA hits its compute ceiling,
 
-$$\frac{F_{\text{MLA}}}{\pi} = \frac{V_{\text{GQA}}}{\beta} \implies \boxed{\left(\frac{\pi}{\beta}\right)^\star = \frac{F_{\text{MLA}}}{V_{\text{GQA}}} = \frac{34{,}816}{2{,}048} = 17\ \text{FLOP/byte}}.$$
+$$\frac{F_{\text{MLA}}}{\pi} = \frac{Q_{\text{GQA}}}{\beta} \implies \boxed{\left(\frac{\pi}{\beta}\right)^\star = \frac{F_{\text{MLA}}}{Q_{\text{GQA}}} = \frac{34{,}816}{2{,}048} = 17\ \text{FLOP/byte}}.$$
 
 <figure class="fig" data-fig="mla-crossover">
   <div class="fig-stage"></div>
@@ -118,9 +118,9 @@ $$\frac{F_{\text{MLA}}}{\pi} = \frac{V_{\text{GQA}}}{\beta} \implies \boxed{\lef
 Every shipping GPU and TPU sits well above $17\text{ FLOP/byte}$, so MLA is faster on all of them while also reducing KV-cache memory capacity by $1.78\times$. On `nw45_vlsr_realistic` (BF16 balance $1.33\text{ FLOP/byte}$), the same MLA layer runs $2.2\times$ slower in full simulation ($75$ vs $169\text{ tok/s}$ on a matched 2B model at $32\text{k}$ context, compared with $1{,}300$ vs $869\text{ tok/s}$ on an A100). If packaging advances such as 3D-stacked DRAM or wafer-scale SRAM bring hardware balance below $17\text{ FLOP/byte}$, MLA loses its latency advantage over GQA.
 
 {% exercise %}
-Suppose an MLA layer shrinks its latent dimension from $r = 512$ to $r = 256$, keeping $h = 16$ and $r_p = 64$. What is the new crossover balance $(\pi/\beta)^\star$ against the same GQA layer ($V_{\text{GQA}} = 2{,}048\text{ B}$)?
+Suppose an MLA layer shrinks its latent dimension from $r = 512$ to $r = 256$, keeping $h = 16$ and $r_p = 64$. What is the new crossover balance $(\pi/\beta)^\star$ against the same GQA layer ($Q_{\text{GQA}} = 2{,}048\text{ B}$)?
 {% solution %}
-MLA arithmetic drops to $F_{\text{MLA}} = 2 \times 16 \times (2 \cdot 256 + 64) = 18{,}432\text{ FLOP}$. Equating $F_{\text{MLA}}/\pi = V_{\text{GQA}}/\beta$ gives
+MLA arithmetic drops to $F_{\text{MLA}} = 2 \times 16 \times (2 \cdot 256 + 64) = 18{,}432\text{ FLOP}$. Equating $F_{\text{MLA}}/\pi = Q_{\text{GQA}}/\beta$ gives
 
 $$\left(\frac{\pi}{\beta}\right)^\star = \frac{18{,}432}{2{,}048} = 9\ \text{FLOP/byte}.$$
 
@@ -171,7 +171,7 @@ $$D(B) = E\!\left(1 - \left(1 - \frac{k}{E}\right)^B\right) = 256\!\left(1 - \le
 
 At $B = 1$, $D(1) = 8$. At $B = 16$, the batch makes $128$ selections across $D(16) = 102.2$ distinct experts, so each fetched expert serves only $1.25$ tokens instead of $16$. Expert weights do not amortize like dense weights until $B \gg E/k$. Summing Qwen4-35B-A3B's INT8 dense weights ($2.32\text{ GB}$), its $40$ expert layers ($3.146\text{ MB}$ per expert), and each user's private state and KV cache ($126 + 42 = 168\text{ MB}$ at $S = 4{,}096$) predicts total HBM traffic per step,
 
-$$V(B) = \underbrace{2.32\ \text{GB}}_{\text{dense}} + \underbrace{40 \times 3.146\ \text{MB} \cdot D(B)}_{\text{routed experts}} + \underbrace{0.168\ \text{GB} \cdot B}_{\text{private state + KV}}.$$
+$$Q(B) = \underbrace{2.32\ \text{GB}}_{\text{dense}} + \underbrace{40 \times 3.146\ \text{MB} \cdot D(B)}_{\text{routed experts}} + \underbrace{0.168\ \text{GB} \cdot B}_{\text{private state + KV}}.$$
 
 Comparing this formula against VLSR's full operation-by-operation trace at $B = 1, 4, 16, 64$ yields $3.50$ vs $3.47\text{ GB}$ ($+1\%$), $6.84$ vs $6.84\text{ GB}$ ($0\%$), $17.84$ vs $18.25\text{ GB}$ ($-2\%$), and $41.1$ vs $46.5\text{ GB}$ ($-12\%$, where intermediate activations exceed on-die SRAM and spill to HBM).
 

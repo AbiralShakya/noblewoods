@@ -162,7 +162,7 @@ Once VLSR counts the actual eager kernel graph and tracks residual-stream promot
 
 ### Tensor parallelism
 
-When a model does not fit on one chip, or needs lower latency than one chip can provide, we shard it across $N$ chips. Suppose one chip runs a step in time $C$, a fraction $r$ of the work cannot be sharded (layer norms, routers, residual-stream mixing) and is replicated on every chip, and **tensor parallelism (TP)** performs $L$ all-reduce exchanges per step ($2$ per transformer block). For small decode payloads, ring all-reduce time is latency-bound and grows linearly with $N$ as $a N$ per exchange.<d-footnote>The per-chip slope $a$ combines the reduce-scatter and all-gather hops around the ring. For tens of kilobytes per decode token, payload serialization time $V / BW$ is negligible compared with hop-plus-software latency $a N$.</d-footnote> Per-chip step time is
+When a model does not fit on one chip, or needs lower latency than one chip can provide, we shard it across $N$ chips. Suppose one chip runs a step in time $C$, a fraction $r$ of the work cannot be sharded (layer norms, routers, residual-stream mixing) and is replicated on every chip, and **tensor parallelism (TP)** performs $L$ all-reduce exchanges per step ($2$ per transformer block). For small decode payloads, ring all-reduce time is latency-bound and grows linearly with $N$ as $a N$ per exchange.<d-footnote>The per-chip slope $a$ combines the reduce-scatter and all-gather hops around the ring. For tens of kilobytes per decode token, payload serialization time $Q / BW$ is negligible compared with hop-plus-software latency $a N$.</d-footnote> Per-chip step time is
 
 $$t_{\text{TP}}(N) = C\!\left(r + \frac{1 - r}{N}\right) + L a N.$$
 
@@ -193,7 +193,7 @@ Running Qwen4 across $64$ expert-parallel chips increases per-token energy more 
 
 Each token visits $8$ experts in each of $40$ layers, sending a $2{,}048$-byte INT8 activation vector out and receiving $2{,}048$ bytes back,
 
-$$V_{\text{net}} = 40 \times 8 \times 2 \times 2{,}048\ \text{B} = 1.31\ \text{MB/token}.$$
+$$Q_{\text{net}} = 40 \times 8 \times 2 \times 2{,}048\ \text{B} = 1.31\ \text{MB/token}.$$
 
 With $16$ users per chip, each chip transmits $21\text{ MB}$ per step. Across an NVLink-class $900\text{ GB/s}$ unidirectional port, transmitting $21\text{ MB}$ takes $23\ \mu\text{s}$ out of a $38{,}730\ \mu\text{s}$ step, giving a link utilization of
 

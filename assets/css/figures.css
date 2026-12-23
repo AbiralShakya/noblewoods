@@ -372,3 +372,202 @@ d-article figure.fig {
 .fig-table td:first-child { text-align: left; padding-left: 0; }
 .fig-table .is-max { font-weight: 600; color: var(--ink); }
 .fig-table .sw { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 7px; vertical-align: middle; }
+
+/* Refined roofline interactive figure (Section 1) */
+.fig[data-fig="roofline"] .fig-controls {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px 20px;
+  margin: 2px 0 14px;
+  padding: 10px 14px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--bg-subtle);
+  align-items: start;
+}
+
+.rf-ctrl {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+  margin: 0;
+}
+
+.rf-ctrl-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+  line-height: 1.2;
+}
+
+.rf-ctrl-lbl {
+  color: var(--ink-muted);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.rf-ctrl-lbl i {
+  font-family: Georgia, "Times New Roman", serif;
+  font-style: italic;
+}
+
+.rf-ctrl-val {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.rf-ctrl.is-hbm .rf-ctrl-val { color: var(--c-hbm); }
+.rf-ctrl.is-mxu .rf-ctrl-val { color: var(--c-mxu); }
+
+.rf-range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--rule-strong);
+  outline: none;
+  cursor: pointer;
+  margin: 3px 0 2px;
+  --rf-accent: var(--ink);
+}
+
+.rf-ctrl.is-hbm .rf-range { --rf-accent: var(--c-hbm); }
+.rf-ctrl.is-mxu .rf-range { --rf-accent: var(--c-mxu); }
+
+.rf-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--rf-accent);
+  border: 2px solid var(--bg);
+  box-shadow: 0 0 0 1px var(--rf-accent), 0 1px 3px rgba(0, 0, 0, 0.16);
+  transition: transform 0.12s ease;
+}
+
+.rf-range::-webkit-slider-thumb:hover {
+  transform: scale(1.14);
+}
+
+.rf-range::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--rf-accent);
+  border: 2px solid var(--bg);
+  box-shadow: 0 0 0 1px var(--rf-accent), 0 1px 3px rgba(0, 0, 0, 0.16);
+  transition: transform 0.12s ease;
+}
+
+.rf-range:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--rf-accent);
+}
+
+.fig[data-fig="roofline"] svg .rf-pt {
+  cursor: pointer;
+}
+
+.fig[data-fig="roofline"] svg .rf-pt .rf-dot {
+  transition: r 0.12s ease, opacity 0.12s ease;
+}
+
+.fig[data-fig="roofline"] svg .rf-pt:hover .rf-dot {
+  opacity: 1 !important;
+}
+
+.fig[data-fig="roofline"] svg .rf-pt:hover .rf-hover-ring {
+  opacity: 0.25;
+}
+
+.rf-readout {
+  margin-top: 10px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.rf-eq {
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 14.5px;
+  line-height: 1.4;
+  color: var(--ink);
+  text-align: center;
+}
+
+.rf-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 14px;
+  font-size: 12.2px;
+  color: var(--ink-muted);
+}
+
+.rf-meta strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.rf-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1.5px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.rf-pill.is-hbm {
+  color: var(--c-hbm);
+  background: color-mix(in srgb, var(--c-hbm) 12%, transparent);
+}
+
+.rf-pill.is-mxu {
+  color: var(--c-mxu);
+  background: color-mix(in srgb, var(--c-mxu) 12%, transparent);
+}
+
+.rf-pill.is-ridge {
+  color: var(--ink);
+  background: var(--bg-subtle);
+  box-shadow: inset 0 0 0 1px var(--rule-strong);
+}
+
+.rf-reset {
+  font: inherit;
+  font-size: 11.5px;
+  color: var(--ink-muted);
+  background: transparent;
+  border: 0;
+  padding: 1px 4px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.rf-reset:hover {
+  color: var(--ink);
+}
+
+@media (max-width: 600px) {
+  .fig[data-fig="roofline"] .fig-controls {
+    grid-template-columns: 1fr;
+    gap: 10px;
+    padding: 10px 12px;
+  }
+}
