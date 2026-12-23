@@ -46,7 +46,7 @@ PKG = HERE.parent
 REPO = PKG.parent
 SCHEMA_VERSION = 1
 TOP_KEYS = ("chip", "base", "process", "clock", "die", "compute", "memory", "floorplan", "package", "system",
-            "choices", "thermal", "power", "overrides", "options", "notes", "schema", "blocks", "accuracy")
+            "choices", "thermal", "power", "overrides", "options", "notes", "schema", "blocks", "accuracy", "circuits")
 DERIVED = (None, "derived")
 BASE_KINDS = "design:<packaging example>, preset:<name>, file:<preset YAML>"
 THERMAL_MODES = ("solved", "fixed")     # thermal.mode: the HotSpot coupled solve, or every die at junction_c
@@ -637,6 +637,8 @@ def _compile_design(spec, base: Path) -> CompiledChip:
             edits["accuracy"] = {**edits.get("accuracy", {}), **check(spec["accuracy"])}
         except ValueError as e:
             raise ChipSpecError(f"chip spec: {e}") from e
+    if spec.get("circuits") is not None:             # somebody's circuits in place of the base's: vlsr/circuit_parts.py
+        edits["circuits"] = _circuits(spec["circuits"])
     over = _overrides(spec)
     probe = copy.deepcopy(base_doc)
     for path, v in over.items():
@@ -651,6 +653,14 @@ def _compile_design(spec, base: Path) -> CompiledChip:
         notes.append(f"{len(spec['blocks'])} block card(s): {len(edits['asserted'])} user-supplied numbers, asserted")
     notes.append("edits: " + json.dumps({k: v for k, v in edits.items() if k != "vector_circuits"}, default=str))
     return CompiledChip(spec, "design", base, hw, edits, notes)
+
+
+def _circuits(section) -> Dict[str, Any]:
+    from vlsr.circuit_parts import PartError, check
+    try:
+        return check(section)
+    except PartError as e:
+        raise ChipSpecError(f"chip spec: {e}") from e
 
 
 def _overrides(spec) -> Dict[str, Any]:
@@ -739,6 +749,12 @@ def _compile_preset(spec, base: Path) -> CompiledChip:
         _set_path(d, path, v, "overrides")
     if over:
         notes.append(f"{len(over)} override(s): " + ", ".join(over))
+    if spec.get("circuits") is not None:
+        from vlsr.circuit_parts import PartError, on_a_published_chip
+        try:
+            notes += on_a_published_chip(d, _circuits(spec["circuits"]))
+        except PartError as e:
+            raise ChipSpecError(f"chip spec: {e}") from e
     if spec.get("blocks"):
         from vlsr.chipspec.cards import CardError, apply_to_preset
         try:

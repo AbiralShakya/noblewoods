@@ -228,6 +228,7 @@ def design_fields(base: Path) -> List[dict]:
         F("options.exclude_terms", "list", "Evaluator cost terms left out of every run of this chip.",
           choices=_excludable(), default=[]),
         _BLOCKS_FIELD(),
+        _CIRCUITS_FIELD(),
         F("options.mapper", "choice", "Contraction mapper: the pinned AccelForge (default; a run without it stops) or "
           "the analytic mapper, only when named. Results differ; every result and anchor key records it.",
           choices=["accelforge", "analytic"], default="accelforge"),
@@ -256,6 +257,11 @@ def _BLOCKS_FIELD():
              status="assumption", default=[], unit=None)
 
 
+def _CIRCUITS_FIELD():
+    return F("circuits", "circuits", "Your own circuit in place of a block, {die, parts: {block: numbers}}: clock, area, wires and leakage follow (vlsr/circuit_parts.py, "
+             "vlsr.ideas.circuits.swap). On a preset: the energy of a multiply-add or of the HBM interface.", status="assumption", default=None, unit=None)
+
+
 def preset_fields(hw: dict, base: Path) -> List[dict]:
     d = _preset_defaults(hw)
     src = _rel(base)
@@ -280,6 +286,7 @@ def preset_fields(hw: dict, base: Path) -> List[dict]:
         F("options.exclude_terms", "list", "Evaluator cost terms left out of every run of this chip.",
           choices=_excludable(), default=[]),
         _BLOCKS_FIELD(),
+        _CIRCUITS_FIELD(),
     ]
 
 

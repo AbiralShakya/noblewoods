@@ -1,0 +1,106 @@
+{
+ "model": "qwen3_8b",
+ "chip": "nw45_vlsr_realistic",
+ "phase": "train_fwd",
+ "batch": 1,
+ "context": 4096,
+ "base": {
+  "step_time_s": 17.99267968379278,
+  "step_energy_j": 1185.347589457311,
+  "tokens_per_s": 227.6481364634943,
+  "j_per_token": 0.2893915013323513
+ },
+ "ideas": [
+  {
+   "idea": "as it is",
+   "clock": "6.025 ns, set by mac:bf16; then lane 4.923, mac:int8 4.328, bus 2.920 (corner: slow)",
+   "refused": null,
+   "speed": 1.0,
+   "energy": 1.0
+  },
+  {
+   "idea": "E1 BF16 cell, energy x 0.7",
+   "clock": "6.025 ns, set by mac:bf16; then lane 4.923, mac:int8 4.328, bus 2.920 (corner: slow)",
+   "refused": null,
+   "speed": 1.0,
+   "energy": 0.9063183367712313
+  },
+  {
+   "idea": "E2 BF16 cell, delay x 0.8",
+   "clock": "4.923 ns, set by lane; then mac:bf16 4.820, mac:int8 4.328, bus 2.920 (corner: slow)",
+   "refused": null,
+   "speed": 1.2238685369230857,
+   "energy": 0.9112832587674339
+  },
+  {
+   "idea": "flip-flops that share their clock inverters",
+   "clock": "6.055 ns, set by mac:bf16; then lane 4.923, mac:int8 4.358, bus 2.920 (corner: slow)",
+   "refused": null,
+   "speed": 0.9950280397026818,
+   "energy": 0.9586682345305813
+  },
+  {
+   "idea": "a measured 28 nm multiply-add in the vector lanes",
+   "clock": "6.025 ns, set by mac:bf16; then lane 4.923, mac:int8 4.328, bus 2.920 (corner: slow)",
+   "refused": null,
+   "speed": 1.0,
+   "energy": 1.0000000001263778
+  },
+  {
+   "idea": "low-swing pairs, 2 bits a clock",
+   "clock": "6.025 ns, set by mac:bf16; then lane 4.923, mac:int8 4.328, bus 0.605 (corner: slow)",
+   "refused": null,
+   "speed": 0.9999958643026805,
+   "energy": 0.9980619094883512
+  },
+  {
+   "idea": "low-swing pairs, 4 bits a clock",
+   "clock": "6.025 ns, set by mac:bf16; then lane 4.923, mac:int8 4.328, bus 1.209 (corner: slow)",
+   "refused": null,
+   "speed": 1.000000118461295,
+   "energy": 0.9982505141063504
+  },
+  {
+   "idea": "charge-recycling bus",
+   "clock": "6.025 ns, set by mac:bf16; then lane 4.923, mac:int8 4.328, bus 3.104 (corner: slow)",
+   "refused": null,
+   "speed": 1.0,
+   "energy": 0.9983784802291499
+  },
+  {
+   "idea": "charge-recycling bus",
+   "clock": "6.208 ns, set by bus; then mac:bf16 6.025, lane 4.923, mac:int8 4.328 (corner: slow)",
+   "refused": null,
+   "speed": 0.9705318106119928,
+   "energy": 1.0133449353589536
+  },
+  {
+   "idea": "HBM interface: intel4",
+   "clock": "6.025 ns, set by mac:bf16; then lane 4.923, mac:int8 4.328, bus 2.920 (corner: slow)",
+   "refused": null,
+   "speed": 1.0,
+   "energy": 1.0016502099088815
+  },
+  {
+   "idea": "HBM interface: soi32",
+   "clock": "6.025 ns, set by mac:bf16; then lane 4.923, mac:int8 4.328, bus 2.920 (corner: slow)",
+   "refused": null,
+   "speed": 1.0,
+   "energy": 1.0076784356976378
+  },
+  {
+   "idea": "HBM interface: soi45",
+   "clock": "6.025 ns, set by mac:bf16; then lane 4.923, mac:int8 4.328, bus 2.920 (corner: slow)",
+   "refused": null,
+   "speed": 1.0,
+   "energy": 1.0338016801666297
+  },
+  {
+   "idea": "own supplies: mac:int8, lane",
+   "clock": "6.025 ns, set by mac:bf16; then mac:int8 6.025, lane 6.024, bus 2.920 (corner: slow)",
+   "refused": null,
+   "speed": 1.0,
+   "energy": 0.9566566823888133
+  }
+ ]
+}

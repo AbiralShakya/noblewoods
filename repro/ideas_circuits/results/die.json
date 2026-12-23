@@ -1,0 +1,74 @@
+[
+ {
+  "chip": "as it is",
+  "die_mm2": 840.0,
+  "bus_lanes": 27168,
+  "bus_mm": 7.25,
+  "qwen3_0p6b decode": [
+   1.0,
+   1.0
+  ],
+  "qwen3_8b decode": [
+   1.0,
+   1.0
+  ],
+  "qwen3_0p6b train_bwd": [
+   1.0,
+   1.0
+  ]
+ },
+ {
+  "chip": "smaller cell, same die",
+  "die_mm2": 840.0,
+  "bus_lanes": 27168,
+  "bus_mm": 7.25,
+  "qwen3_0p6b decode": [
+   1.0,
+   0.9918567706313135
+  ],
+  "qwen3_8b decode": [
+   1.0,
+   0.9924592275516411
+  ],
+  "qwen3_0p6b train_bwd": [
+   1.0,
+   0.9933408221170745
+  ]
+ },
+ {
+  "chip": "smaller cell, die follows",
+  "die_mm2": 768.0573042016,
+  "bus_lanes": 25976,
+  "bus_mm": 6.932584556530728,
+  "qwen3_0p6b decode": [
+   1.0,
+   0.990695983069064
+  ],
+  "qwen3_8b decode": [
+   1.0,
+   0.9917505041835178
+  ],
+  "qwen3_0p6b train_bwd": [
+   1.0,
+   0.9931233932754838
+  ]
+ },
+ {
+  "chip": "smaller cell, die follows, low-swing pairs",
+  "die_mm2": 768.0573042016,
+  "bus_lanes": 12984,
+  "bus_mm": 6.932584556530728,
+  "qwen3_0p6b decode": [
+   1.0000266589827254,
+   0.9757759502875871
+  ],
+  "qwen3_8b decode": [
+   1.0000093059390476,
+   0.9822050204339638
+  ],
+  "qwen3_0p6b train_bwd": [
+   1.0000009056326926,
+   0.9882713651388331
+  ]
+ }
+]

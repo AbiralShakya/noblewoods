@@ -80,6 +80,6 @@ def sram(distribution: bool, *, capacity_bytes: int = SRAM_BYTES,
             "local H-tree wire lengths follow the resulting area. Macro energy, timing and leakage retain "
             "their FreePDK45 characterization. Use layout and electrical characterization for the target process.")
     return {"fields": fields, "htree": tree, "n_macros": n_macros,
-            "active": active, "macro_pj_per_bit": bare["macro_pj_per_bit"],
+            "active": active, "macro_bits": SRAM_MACRO_KB * 8192, "macro_pj_per_bit": bare["macro_pj_per_bit"],
             "macro_min_period_ns": bare["macro"]["min_period_ns"], "macro_source": bare["macro"]["source"],
             "clock_ghz": clock, "max_freq_ghz": bare["macro"]["max_freq_ghz"]}
