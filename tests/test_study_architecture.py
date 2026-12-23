@@ -166,18 +166,84 @@ def test_a_node_without_a_price_names_those_that_have_one():
         dollar_model.good_die_cost(dollar_model.Die("d", 200, 14))
 
 
-@pytest.mark.parametrize("best", (0.99, 0.86, 0.75, 0.51, 0.3, 0.13))
-def test_the_fine_clock_search_ends_just_under_the_limit(best):
+IDLE, TREE, ENERGY, FOLLOWS = 40.0, 20.0, 110.0, 0.7               # W, W at the rated clock, J a step, share of the step that follows the clock
+
+
+def _power(clock):
+    return IDLE + TREE * clock + ENERGY / (FOLLOWS / clock + 1 - FOLLOWS)
+
+
+def _exact(limit_w):
+    low, high = 1e-6, 1.0
+    for _ in range(80):
+        low, high = (low, (low + high) / 2) if _power((low + high) / 2) > limit_w else ((low + high) / 2, high)
+    return low
+
+
+def _die(limit_w=None, limit_c=None, blind=False):
+    """An assessment of that die: its junction is 0.4 C a watt over 25."""
     tested = []
 
     def assess(schedule, clock):
         tested.append(clock)
-        return {"status": "within modeled junction limit", "board_limit_exceeded": clock > best}
+        power = _power(clock)
+        margin = None if limit_c is None else limit_c - 25 - 0.4 * power
+        point = {"status": "within modeled junction limit" if margin is None or margin >= 0 else "over junction limit", "board_limit_exceeded": limit_w is not None and power > limit_w}
+        return point if blind else {**point, "board_power_w_per_rank": power, **({} if margin is None else {"margin_c": margin})}
 
-    halved, _, _ = select_operating_point(lambda c: c, assess, 1.0, floor=None, policy="throttle")
-    with accuracy.scope({"clock_search": "fine"}):
-        tested.clear()
-        fine, schedule, detail = select_operating_point(lambda c: c, assess, 1.0, floor=None, policy="throttle")
-    assert halved <= fine <= best and best - fine <= halved / 64
-    assert schedule == fine and fine in tested and detail["clock_domain"]["binding"] == ["power limit"]
-    assert halved == 2.0 ** math.floor(math.log2(best))                                 # off by default
+    return assess, tested
+
+
+SEARCH = {"floor": None, "policy": "throttle"}
+
+
+@pytest.mark.parametrize("limit_w", (169.0, 160.0, 140.0, 110.0, 80.0, 55.0, 47.0))
+def test_a_die_over_its_power_runs_at_the_clock_that_meets_it(limit_w):
+    exact = _exact(limit_w)
+    assess, tested = _die(limit_w)
+    fine, schedule, detail = select_operating_point(lambda c: c, assess, 1.0, power_limit=limit_w, **SEARCH)
+    assert exact - 1 / 128 - 1e-9 <= fine <= exact and schedule == fine and fine in tested                     # only ever a clock that was tested, and under the limit
+    assert detail["clock_domain"] == {"name": "shared", "factor": fine, "binding": ["power limit"]}
+    assert exact < detail["clock_search"]["slowest_failed_factor"] <= fine + 1 / 128 + 1e-9
+    halvings = 1 + math.ceil(-math.log2(exact))
+    assert len(tested) <= halvings + 4
+    with accuracy.scope({"clock_search": "halving"}):
+        assess, tested = _die(limit_w)
+        halved, _, _ = select_operating_point(lambda c: c, assess, 1.0, power_limit=limit_w, **SEARCH)
+    assert halved == 2.0 ** math.floor(math.log2(exact)) and len(tested) == halvings
+
+
+def test_a_hot_die_runs_at_the_clock_that_cools_it():
+    limit_c = 25 + 0.4 * 150                                    # 150 W is as much as it takes
+    assess, tested = _die(limit_c=limit_c)
+    fine, _, detail = select_operating_point(lambda c: c, assess, 1.0, **SEARCH)
+    assert _exact(150.0) - 1 / 128 - 1e-9 <= fine <= _exact(150.0)
+    assert detail["clock_domain"]["binding"] == ["thermal limit"] and len(tested) <= 6
+
+
+def test_without_a_power_to_go_by_the_gap_is_halved():
+    assess, tested = _die(160.0, blind=True)
+    fine, _, _ = select_operating_point(lambda c: c, assess, 1.0, power_limit=160.0, **SEARCH)
+    assert _exact(160.0) - 1 / 128 - 1e-9 <= fine <= _exact(160.0) and len(tested) == 2 + 6
+
+
+def test_a_die_under_its_limit_is_assessed_once():
+    assess, tested = _die(171.0)
+    assert select_operating_point(lambda c: c, assess, 1.0, power_limit=171.0, **SEARCH)[0] == 1.0 and tested == [1.0]
+
+
+def test_a_clock_whose_energy_is_unknown_ends_the_search_where_it_was():
+    assess, tested = _die(160.0)
+
+    def patchy(schedule, clock):
+        return {**assess(schedule, clock), **({"dram_energy_missing": ["memory.dram"]} if 0.5 < clock < 1 else {})}
+
+    kept, _, detail = select_operating_point(lambda c: c, patchy, 1.0, power_limit=160.0, **SEARCH)
+    assert kept == 0.5 and len(tested) == 3 and detail["clock_search"]["tested_factors"] == [1.0, 0.5]
+    assert detail["clock_search"]["slowest_failed_factor"] == 1.0                                               # and says how far off it may be
+
+
+def test_a_solver_that_cannot_afford_more_keeps_the_clock_it_verified():
+    assess, tested = _die(160.0)
+    kept, _, detail = select_operating_point(lambda c: c, assess, 1.0, power_limit=160.0, spare=lambda trials: False, **SEARCH)
+    assert kept == 0.5 and tested == [1.0, 0.5] and "clock_search_stop" not in detail

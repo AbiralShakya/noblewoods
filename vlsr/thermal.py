@@ -31,7 +31,8 @@ _SENSITIVITY_CASE_BUDGET_S = 1800  # Includes leakage iteration on the finer mes
 _SENSITIVITY_WORKERS = 2
 _MAX_SOLVER_CELLS = 350_000  # Includes passive layers, spreader and sink.
 _MAX_CLOCK_TRIALS = 9
-_FINE_CLOCK_TRIALS = 6                                          # accuracy.clock_search: fine. Halves the gap this often: 1/128 of the rated clock at worst
+_FINE_CLOCK_TRIALS = 6                                          # after a clock that passes is found
+CLOCK_RESOLUTION = 1 / 128                                      # of the rated clock
 
 
 def assessment_budget():
@@ -58,8 +59,67 @@ def qualifies(point, policy):
             and not point.get("grid_limit_failure"))
 
 
-def select_operating_point(run, assess, nominal, *, floor, policy, nominal_factor=1.0, fixed=False, pinned=None):
+def _clock_at_limit(assessed, slow, fast, power_limit):
+    """The clock at which the limits the faster point breaks are just met, by interpolation between assessed points (clock -> point), or None where they carry no number to go by.
+
+    Power and temperature rise with the clock and bend down: through two points the line, through three or more the curve of the clock over the excess (Lagrange's, on the three nearest)."""
+    over = []
+    if assessed[fast].get("board_limit_exceeded") and power_limit is not None:
+        over.append(lambda p: None if (w := p.get("board_cap_required_w_per_rank", p.get("board_power_w_per_rank"))) is None else w - power_limit)
+    if assessed[fast]["status"] == "over junction limit":
+        over.append(lambda p: None if p.get("margin_c") is None else -p["margin_c"])
+    elif assessed[fast]["status"] != "within modeled junction limit":
+        return None
+    found = []
+    for excess in over:
+        known = sorted((abs(e), e, clock) for clock, p in assessed.items() if (e := excess(p)) is not None)
+        if not {slow, fast} <= {clock for _, _, clock in known}:
+            return None
+        known = [(e, clock) for _, e, clock in known]
+        for count in (3, 2):                                     # the curve, or the line if the curve leaves the gap
+            near = known[:count] if count == 3 else [(e, c) for e, c in known if c in (slow, fast)]
+            if len({e for e, _ in near}) < count:
+                continue
+            clock = math.fsum(c * math.prod(e2 / (e2 - e) for e2, _ in near if e2 != e) for e, c in near)
+            if slow < clock < fast:
+                found.append(clock)
+                break
+    return min(found, default=None)
+
+
+def _refined(run, assess, checks, assessed, passed, failed, step, power_limit, spare, note):
+    """Close in on the fastest clock that passes, between one that did (clock, schedule, point) and a clock that did not: to within ``step``, and only ever onto a clock that was
+    tested. Three trials as a rule where the limit is one of power or heat; without a number to go by the gap is halved."""
+    from vlsr.dram_temperature import CLOCK_BUDGET_EXHAUSTED
+
+    for attempt in range(_FINE_CLOCK_TRIALS):
+        clock = passed[0]
+        gap = failed - clock
+        if gap <= step * (1 + 1e-9) or not spare(len(assessed)):
+            break
+        aim = _clock_at_limit(assessed, clock, failed, power_limit) if attempt < _FINE_CLOCK_TRIALS - 2 else None
+        if aim is None:
+            candidate = clock + gap / 2
+        else:                                                    # just under the aim; from there, one step up
+            candidate = min(max(aim - step / 2 if aim - step / 2 > clock + step / 4 else clock + step, clock + step / 2), failed - step / 2)
+        trial = run(candidate)
+        sampled = assess(trial, candidate)
+        if sampled["status"] == CLOCK_BUDGET_EXHAUSTED or sampled.get("dram_energy_missing"):
+            break                                                # not assessed: the point already found stands
+        note(candidate, sampled)
+        assessed[candidate] = sampled
+        if checks(sampled):
+            passed = candidate, trial, sampled
+        else:
+            failed = candidate
+    return passed, failed
+
+
+def select_operating_point(run, assess, nominal, *, floor, policy, nominal_factor=1.0, fixed=False, pinned=None, power_limit=None, spare=lambda trials: True):
     """Return a tested single-domain point and an explicit finite-search receipt.
+
+    The clock is halved until every limit is met, and then raised to the fastest that still meets them, to ``CLOCK_RESOLUTION`` of the rated clock.
+    ``spare(trials)``: whether a costly thermal model can afford to go on after so many trials.
 
     ``pinned`` names the clock ``factor`` to assess and carries the receipts of the trials the search
     rejected, each priced at its own solved component temperatures (``receipts`` by factor): only
@@ -122,12 +182,13 @@ def select_operating_point(run, assess, nominal, *, floor, policy, nominal_facto
             binding.add("power limit")
         if policy == "throttle" and result["status"] in lowerable:
             binding.add("thermal limit")
+        failed, assessed = factor, {factor: result}             # the slowest clock that did not pass
         sequence = (nominal_factor * 2.0 ** -i for i in range(1, _MAX_CLOCK_TRIALS))
         for candidate in dict.fromkeys(max(floor or 0.0, x) for x in sequence):
             if candidate >= nominal_factor:
                 break
             trial = run(candidate)
-            sampled = assess(trial, candidate)
+            sampled = assessed[candidate] = assess(trial, candidate)
             trials.append(trial_receipt(candidate, sampled))
             if sampled["status"] == CLOCK_BUDGET_EXHAUSTED:
                 result["clock_search_stop"] = sampled["status"]
@@ -137,25 +198,17 @@ def select_operating_point(run, assess, nominal, *, floor, policy, nominal_facto
             if checks(sampled):
                 factor, schedule, result = candidate, trial, sampled
                 break
+            failed = candidate
         if factor == nominal_factor and not trials[-1].get("dram_energy_missing"):
             result["clock_search_stop"] = result.get("clock_search_stop", "no qualified clock found within search budget")
-        elif factor < nominal_factor and choice("clock_search") == "fine":
-            failed = trials[-2]["factor"]                       # the clock before it was over a limit: look between the two, keeping only tested points
-            for _ in range(_FINE_CLOCK_TRIALS):
-                candidate = (factor + failed) / 2
-                trial = run(candidate)
-                sampled = assess(trial, candidate)
-                trials.append(trial_receipt(candidate, sampled))
-                if sampled["status"] == CLOCK_BUDGET_EXHAUSTED or sampled.get("dram_energy_missing"):
-                    trials.pop()                                # not assessed: the point already found stands
-                    break
-                if checks(sampled):
-                    factor, schedule, result = candidate, trial, sampled
-                else:
-                    failed = candidate
+        elif factor < nominal_factor and choice("clock_search") != "halving":
+            (factor, schedule, result), failed = _refined(run, assess, checks, assessed, (factor, schedule, result), failed, nominal_factor * CLOCK_RESOLUTION,
+                                                power_limit, spare, lambda clock, point: trials.append(trial_receipt(clock, point)))
     result["clock_search"] = {"tested_factors": [trial["factor"] for trial in trials], "trials": trials,
                               "declared_floor_factor": floor,
-                              "maximum_trials": _MAX_CLOCK_TRIALS}
+                              "maximum_trials": _MAX_CLOCK_TRIALS + _FINE_CLOCK_TRIALS}
+    if factor < nominal_factor:
+        result["clock_search"]["slowest_failed_factor"] = failed                    # how close the search came
     result["clock_domain"] = {"name": "shared", "factor": factor,
                               "binding": sorted(binding) if factor < nominal_factor else []}
     return factor, schedule, result
