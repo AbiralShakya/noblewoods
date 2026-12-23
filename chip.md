@@ -53,11 +53,18 @@ On the toy chip in [Part 0](..), we simply chose $\beta = 4$ bytes per cycle and
 
 ## Anatomy of an AI accelerator
 
-An AI accelerator pairs a large **logic die** (holding arithmetic arrays and fast on-chip SRAM) with vertical stacks of dense **DRAM** on a shared package. Bandwidth and energy are set by two structures on that package: the memory hierarchy that stores weights and activations, and the interconnect hierarchy that moves them to the multipliers.
+An AI accelerator pairs a large **logic die** (arithmetic arrays and fast on-chip SRAM) with dense **DRAM**—typically vertical HBM stacks on a shared package. Effective bandwidth and energy are governed by two structures: the memory hierarchy that stores weights and activations, and the interconnect hierarchy that moves them to the multipliers.
 
 ### The memory hierarchy
 
-No single memory technology is simultaneously large, fast, and cheap to read. Storing a bit as charge on a tiny capacitor takes very little area, so billions of bits fit in a stack of dies, but reading that bit across millimeters of package and metal costs tens of picojoules. Storing a bit in transistors right next to a multiplier is fast and cheap to read, but takes orders of magnitude more silicon area. Accelerators therefore trade capacity for bandwidth and energy across a hierarchy of storage tiers. The exact number of tiers depends on the architecture: GPUs typically use four (HBM → shared L2 cache → per-SM shared memory → register file), TPUs use three (HBM → on-chip VMEM scratchpad → array registers), and SRAM-only or wafer-scale chips (such as Groq or Cerebras) omit off-chip DRAM altogether. Our reference chip, **VLSR-45**, uses a three-tier hierarchy—off-chip HBM4, on-die SRAM scratchpads, and local flip-flop registers:
+No memory technology is simultaneously dense, fast, and low-energy: DRAM capacitors pack tens of gigabytes into a package at tens of picojoules per byte, whereas 6-transistor SRAM bitcells and flip-flops sit microns from the multipliers at a fraction of a picojoule per bit but cost $\sim 100\times$ more area. Accelerators therefore layer up to four storage tiers from largest/slowest to smallest/fastest:
+
+- **Host DRAM** (terabytes): CPU-attached DDR reached over PCIe, CXL, or coherent chip-to-chip links (NVLink-C2C); used for cold weights, offload, and dataset staging.
+- **Off-chip device DRAM** (tens–hundreds of GB): stacked **HBM** dies bonded beside the logic die with through-silicon vias (or discrete GDDR/LPDDR on lower-cost parts), holding active model weights and KV cache at multi-TB/s pin bandwidth.
+- **On-die SRAM** (tens of MB): fast 6T memory on the logic die—organized as hardware-managed shared caches (L2), software-managed scratchpads (shared memory / VMEM), or both—that holds active tiles so multipliers reuse data without returning to DRAM.
+- **Registers and accumulators** (tens of KB–a few MB): flip-flops wired directly into each compute unit or multiply-accumulate cell, feeding operands and holding running partial sums every clock cycle.
+
+Architectures select different subsets of these tiers: GPUs include a shared L2 cache alongside per-SM shared memory, SRAM-only and wafer-scale chips (Groq, Cerebras) omit off-chip DRAM altogether, and **VLSR-45** uses three on-package tiers:
 
 | Tier | Physical medium | Capacity on VLSR-45 | Primary role |
 | :--- | :--- | :--- | :--- |
@@ -65,17 +72,16 @@ No single memory technology is simultaneously large, fast, and cheap to read. St
 | **On-die SRAM** | 6T bitcells on the logic die | $18\text{ MiB}$ (shared + local banks) | Active weight tiles, activations, partial sums |
 | **Registers** | Flip-flops inside compute cells | Tens of KB across all arrays | Current operands and running sums |
 
-- **Off-chip DRAM (HBM).** A 35-billion-parameter model at 1 byte per weight needs $35\text{ GB}$ just for its parameters, plus gigabytes of KV cache for active users—far more than can fit on an $840\text{ mm}^2$ logic die. Weights and KV cache therefore live in **high-bandwidth memory (HBM)**: vertical stacks of DRAM dies bonded together with through-silicon vias and placed right beside the compute die. HBM provides tens to hundreds of gigabytes of capacity and multi-terabyte-per-second aggregate pin bandwidth, at the cost of tens of picojoules per byte delivered.
-- **On-die SRAM.** Inside the logic die, **static RAM (SRAM)**—built from 6-transistor bitcells in the same process as the compute logic—provides tens of megabytes of fast, software-managed scratchpad memory. SRAM is roughly $100\times$ less dense per bit than DRAM, so it cannot hold a whole model, but it sits close to the arithmetic arrays, reads in a few cycles, and costs a fraction of a picojoule per bit. Its job is reuse: once a tile of weights or activations arrives on the die, SRAM holds it so the multipliers can use it repeatedly without returning to DRAM.
-- **Registers.** At the bottom of the hierarchy sit flip-flop registers wired directly inside each multiply-accumulate cell. They hold only the immediate operands and running sums, but they feed the multipliers on every clock cycle over micrometers of wire.
-
 ### The interconnect hierarchy
 
-Moving a byte down those three memory tiers means crossing three distinct physical interconnect regimes, each with its own geometry and physics:
+Every move between tiers—or across chips—traverses a physical interconnect. As reach grows from microns to meters, wire capacitance, signal attenuation, and pin-pitch limits drive energy per bit up by orders of magnitude while bandwidth density drops:
 
-1. **Package and silicon interposer links.** Because DRAM uses a specialized capacitor process, HBM stacks cannot be fabricated on the same die as the compute logic. Instead, the logic die and the HBM stacks sit side by side on a **silicon interposer**—a passive slab of silicon patterned with thousands of fine-pitch copper wires a few millimeters long. High-speed physical-layer interfaces (**PHYs**) and memory controllers along the edge of the logic die convert narrow, fast off-chip pin signaling into wider, slower on-chip words.
-2. **Global on-die metal buses.** Once bytes enter the memory controllers at the die edge, they still have to travel $5\text{–}10\text{ mm}$ across the logic die to reach the compute arrays. Modern chips stack a dozen or more copper metal layers above the transistors: lower layers are thin and dense for local logic, while upper layers (such as M8 and M10 on VLSR-45) are thicker and wider to carry long global buses. Even on upper metal layers, crossing millimeters of silicon is limited by wire resistance, capacitance, and the finite number of wires that can physically fit across the die edge.
-3. **Local tile and array wiring.** Once a byte reaches a compute tile's local SRAM, short wires—tens to hundreds of micrometers long—stream weights and activations into the multiply-accumulate array and carry partial sums back out. At this scale wire RC delay is small, and throughput is governed instead by array pipelining, register timing, and port bandwidth.
+| Regime | Reach | Physical medium | Role |
+| :--- | :--- | :--- | :--- |
+| **Local on-die wires** | Microns | Lower metal layers inside a tile or array | Stream operands and partial sums between local SRAM, registers, and multipliers |
+| **Global on-die buses / NoCs** | Millimeters | Thick upper metal layers (e.g., M8/M10 on VLSR-45) | Cross the logic die between edge memory controllers, shared SRAM, and compute tiles |
+| **In-package links** | mm–cm | Fine-pitch silicon interposer or organic package traces via edge PHYs | Connect the logic die to HBM stacks or sibling chiplets across separate dies |
+| **Off-package links** | cm–meters | Board/backplane copper SerDes (NVLink, PCIe) and optical transceivers | Scale-up and scale-out links between chips and hosts across a rack (Part 3) |
 
 ## From DRAM to a multiplier
 
