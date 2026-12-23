@@ -177,6 +177,15 @@ class Level:
         return self.bytes_per_s * (g - 1) if self.direct else self.bytes_per_s
 
 
+@dataclass
+class TorusLevel(Level):
+    """Chips wired to their neighbours (vlsr.torus). ``switches`` counts one block of optical circuit switches where there are any."""
+    dims: Tuple[int, ...] = ()
+    wrap: bool = True
+    link_bytes_per_s: float = 0.0          # one link, one direction
+    hop_s: float = 0.0
+
+
 def scaleup_level(topology: str, gpus: int, port_fraction: float = 1.0) -> Level:
     if not 0 < port_fraction <= 1:
         raise ValueError(f"port_fraction: a share of the full port, above 0 and at most 1 (got {port_fraction:g})")
@@ -267,6 +276,9 @@ def _chip_count(gpus: Any) -> int:
 
 def levels(topology: str, gpus: int, port_fraction: float = 1.0) -> List[Level]:
     gpus = _chip_count(gpus)
+    from vlsr import torus
+    if (ring := torus.level(topology, gpus, port_fraction)) is not None:         # opt-in: torus2d, torus3d, mesh2d, mesh3d
+        return [ring]
     if topology not in TOPOLOGIES:
         raise ValueError(f"topology: one of {', '.join(TOPOLOGIES)}")
     if topology == "nv4_a100":
@@ -332,6 +344,11 @@ def flat(kind: str, size: float, g: int, level: Level, algorithm: str = "ring") 
         raise ValueError(f"collective: one of {', '.join(COLLECTIVES)}, p2p (got {kind!r})")
     if algorithm not in ALGORITHMS[:-1]:
         raise ValueError(f"algorithm: one of {', '.join(ALGORITHMS)} (got {algorithm!r})")
+    if isinstance(level, TorusLevel):
+        if g not in (1, level.gpus) and kind != "p2p":
+            raise ValueError(f"{level.name}: a collective over {g} of {level.gpus} chips has no shape of its own here")
+        from vlsr import torus
+        return torus.flat(kind, size, g, level)
     if g < 2:
         return {"seconds": 0.0, "latency_s": 0.0, "bandwidth_s": 0.0, "bytes_per_gpu": 0.0, "algorithm": algorithm,
                 "label": level.label}
@@ -948,6 +965,13 @@ def _fmt(row: Dict[str, Any]) -> str:
             f"{energy}\n         {levels_text}{passes}")
 
 
+def _topology(name: str) -> str:
+    from vlsr import torus
+    if name not in TOPOLOGIES and torus.parse(name) is None:
+        raise ValueError(name)
+    return name
+
+
 def main(argv=None) -> int:
     import argparse
 
@@ -958,8 +982,9 @@ def main(argv=None) -> int:
     p.add_argument("model", help="config.json path or bundled model name (such as qwen3_8b)")
     p.add_argument("chip", help="chip spec YAML or hardware preset name")
     p.add_argument("--gpus", default=",".join(map(str, SWEEP_GPUS)), help="comma list of chip counts (default %(default)s)")
-    p.add_argument("--topology", default="dgx_h100_nvswitch", choices=TOPOLOGIES,
-                   help="network between the chips (default %(default)s)")
+    p.add_argument("--topology", default="dgx_h100_nvswitch", type=_topology,
+                   help=f"network between the chips: {', '.join(TOPOLOGIES)}, or a torus such as torus2d:8x8, torus3d:4x4x4+ocs or "
+                        "torus2d:16x16@v5e (vlsr/torus.py; default %(default)s)")
     p.add_argument("--strategy", default="tp", choices=STRATEGIES,
                    help="how the step is split: tensor, expert, pipeline or data parallel (default %(default)s)")
     p.add_argument("--algorithm", default="ring", choices=ALGORITHMS,

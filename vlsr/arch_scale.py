@@ -169,7 +169,7 @@ def collective_times(latency: str):
 
     def flat(kind, size, g, level, algorithm="ring"):
         row = fitted(kind, size, g, level, algorithm)
-        if g < 2 or level.direct or level.name == "scale_out":
+        if g < 2 or level.direct or level.name == "scale_out" or hasattr(level, "dims"):      # a torus has no measured switch
             return row
         seconds = published_seconds(kind, size, g, algorithm)
         if seconds is None:
@@ -326,7 +326,7 @@ def main(argv=None) -> int:
     p.add_argument("--gpus", default="1,8")
     p.add_argument("--strategy", default="tp", choices=("tp", "ep"))
     p.add_argument("--algorithm", default="switch", choices=rack.ALGORITHMS)
-    p.add_argument("--topology", default="nvl72", choices=rack.TOPOLOGIES)
+    p.add_argument("--topology", default="nvl72", type=rack._topology)
     p.add_argument("--latency", default="a100", choices=LATENCIES)
     p.add_argument("--port-fraction", type=float, default=1.0)
     p.add_argument("--batch", type=int, default=16, help="per chip (tp: the whole group's)")
