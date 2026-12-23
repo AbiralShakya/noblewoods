@@ -18,8 +18,11 @@ def test_card_matches_the_simulator(card):
     res = card.result["results"]
     assert card.feasible and card.chip == "fabric_hbm" and (card.batch, card.context, card.phase) == (4, 1024, "decode")
     assert card.tokens_per_s == res["tokens_per_s"] > 0
-    assert card.energy_j_per_token == res["j_per_token"] > 0
+    # One of the preset's four chips runs the step: the card is that chip's, and the idle three are said in a note.
+    assert res["j_per_token"] > card.energy_j_per_token > 0 and math.isclose(card.power_w, res["power_w"], rel_tol=1e-12)
     assert math.isclose(sum(v for _, v in card.energy_split), sum(res["energy_by_component"].values()) / 4, rel_tol=1e-12)
+    assert math.isclose(sum(v for _, v in card.energy_split), card.energy_j_per_token, rel_tol=1e-9)
+    assert any("installs 4 chips; with the 3 idle ones" in note for note in card.notes)
     assert card.limits[0][1] == max(res["time_by_component"].values())
     assert card.process is None          # the default process pack adds nothing
 

@@ -18,7 +18,7 @@ from vlsr.mappers.accelforge import accelforge_available
 from test_floorplan import box, hardware
 from test_floorplan_regressions import design, local_hardware, op, tiny
 
-pytestmark = pytest.mark.usefixtures("board_test_transport", "hotspot_default")
+pytestmark = pytest.mark.usefixtures("board_test_transport", "hotspot_default", "int8_formats")
 
 
 def compact_hbm():

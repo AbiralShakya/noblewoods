@@ -52,7 +52,7 @@ def tiny(tmp_path):
 SIMULATION_SCOPE = "Repeated arrival, batching and idle heat loads are not solved jointly."
 
 
-pytestmark = pytest.mark.usefixtures("board_test_transport")
+pytestmark = pytest.mark.usefixtures("board_test_transport", "int8_formats")
 
 def check_assumed_boundary(record, scope, stages):
     """The joint heat of the schedule is not solved: the record states the JESD51 package boundary it assumes.

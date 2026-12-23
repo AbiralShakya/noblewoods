@@ -212,3 +212,29 @@ def characterized_test_fabric(monkeypatch):
 def characterized_test_energy(monkeypatch):
     """Supply synthetic energy and standby only, for tests whose subject is incomplete completion timing."""
     _load_through(monkeypatch, lambda hw: characterize_for_test(hw, timing=False))
+
+
+INT8 = {"weights": "int8", "activations": "int8", "kv_cache": "bf16", "compute": "int8"}
+
+
+@pytest.fixture
+def int8_formats(monkeypatch):
+    """State INT8 weights and products and a BF16 cache in every design of a test that states no format.
+
+    An unstated format is the checkpoint's own (docs/NUMBER_FORMATS.md). The tests that use this were written, and their numbers pinned, for these formats, and most of their small
+    configs declare none. The fixture writes the formats into the design; what is checked stays the same."""
+    from collections.abc import Mapping
+
+    from vlsr import design
+
+    scenario = design._scenario
+
+    def stated(cfg, *, defaults=None, fixed=False, **kwargs):
+        whole = {**(defaults or {}), **cfg}
+        precision = whole.get("precision") or {}
+        if (not fixed and whole.get("phase", "decode") in ("decode", "prefill") and isinstance(precision, Mapping) and not whole.get("format")
+                and not (isinstance(whole.get("build"), Mapping) and whole["build"].get("format_recipe"))):
+            cfg = {**cfg, "precision": {**INT8, **precision}}
+        return scenario(cfg, defaults=defaults, fixed=fixed, **kwargs)
+
+    monkeypatch.setattr(design, "_scenario", stated)
