@@ -1254,6 +1254,11 @@ def _operation_dependencies(wl: Workload, comm_overlap: bool):
         dep_ops = set()
         from vlsr import kernel_concurrency as _kc
         _dataflow = _kc.dataflow() and (rd or wr)
+        if _dataflow and op.kind == "gather" and rd and not wr:
+            # Nothing names what this fetch brings in, so the products that use it would be free to start, and end, before it.
+            raise EvaluationError(f"logic.kernel_concurrency.dependencies: dataflow cannot order {op.name!r}: it fetches {', '.join(rd)} and names no "
+                                  "output, so what uses the bytes could run before they arrive. Use program_order, or stream the weights "
+                                  "(chip file accuracy: {expert_weights: streamed})")
         if op.deps:
             for d in op.deps:
                 if d not in name_to_idx:

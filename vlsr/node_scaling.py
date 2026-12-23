@@ -34,6 +34,9 @@ import yaml
 from vlsr._resources import resource_path
 
 NODES = (45, 7, 5, 3)
+# One 64-bit read of an 8 KB SRAM, pJ: N. P. Jouppi et al., Ten Lessons From Three Generations Shaped Google's TPUv4i, ISCA 2021, Table 2, doi
+# 10.1109/ISCA52012.2021.00010. Our macros are 4 KiB. Larger ones gain more in the same table (32 KB: 20 to 8.5; 1 MB: 100 to 14), mostly in wire.
+GOOGLE_SRAM_PJ = {45: 10.0, 7: 7.5}
 CATEGORIES = ("logic_energy", "logic_area", "leakage", "sram_area", "sram_energy", "wire_energy", "bond_energy")
 
 
@@ -197,6 +200,10 @@ class NodeScaling:
     period_ratio: Dict[str, float] = field(default_factory=dict)
 
     def f(self, category: str) -> float:
+        if category == "sram_energy" and self.node != 45:
+            from vlsr.accuracy import choice
+            if choice("node_sram_energy"):              # 5 and 3 nm: the rule's own step from 7 nm on
+                return GOOGLE_SRAM_PJ[7] / GOOGLE_SRAM_PJ[45] * _rule(self.node)["sram_energy"] / _rule(7)["sram_energy"]
         if category in self.factors:
             return self.factors[category]
         return self.factors[_FALLBACK[category]]

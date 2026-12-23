@@ -41,7 +41,7 @@
   "v_min": 0.7,
   "dibl_sigma": 0.1,
   "n_vt": 0.02479,
-  "source": "Fit to our ngspice supply sweep of NanGate45 INV_X1 / DFF_X1 at 25 C, FreePDK45 VTL nominal card (physical/power/vdd_sweep.json, vdd_fit.json): FO4 delay follows V/(V - 0.40)^1.01 within 0.42 % over 0.70-1.25 V; DFF_X1 leakage follows exp(-4.03 (1.1 - V)) within 7.1 %. v_min 0.70 V is the sweep's floor. Timing at 3.138 ns is signed off only at the Liberty corners (0.95, 1.10, 1.25 V); below 0.95 V the clock follows the FO4 ratio from SPICE, not STA."
+  "source": "Fit to our ngspice supply sweep of NanGate45 INV_X1 / DFF_X1 at 25 C, FreePDK45 VTL nominal card (physical/power/vdd_sweep.json, vdd_fit.json): FO4 delay follows V/(V - 0.40)^1.01 within 0.42 % over 0.70-1.25 V; DFF_X1 leakage follows exp(-4.03 (1.1 - V)) within 7.1 %. v_min 0.70 V is the sweep's floor. Timing at 3.138 ns is closed only in the typical library (1.10 V, 25 C). Away from 1.10 V the clock follows the FO4 ratio of typical SPICE at 25 C, not STA: at 0.95 V that is 0.908, while the 0.95 V library, which is slow and at 125 C, gives 0.286 for the INT8 block."
  },
  "memory_power_states": {
   "hbm2_sim": {

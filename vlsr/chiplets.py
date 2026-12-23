@@ -42,9 +42,14 @@ def _bytes(text) -> int:
     return int(parse_bytes(text))
 
 
-def split_chip(chip, dies: int, lanes: int = LANES):
+def split_chip(chip, dies: int, lanes: int = LANES, link_area: float = 0.0):
     """The compiled ``chip`` (2.5D design base, one die) as ``dies`` equal chiplets. Returns (compiled chip, design
-    mapping); the mapping must be written to a file and set as the chip's ``base_path`` (``evaluate`` does both)."""
+    mapping); the mapping must be written to a file and set as the chip's ``base_path`` (``evaluate`` does both).
+
+    ``link_area``: silicon each chiplet adds for its die-to-die links, as a share of itself. 0 charges none, which flatters a split; Chiplet Actuary (DAC 2022,
+    arXiv:2203.12268) assumes 0.10."""
+    if type(link_area) not in (int, float) or not 0 <= link_area < 1:
+        raise ValueError("link_area: a share of the chiplet, from 0 up to 1")
     if type(dies) is not int or dies < 2:
         raise ValueError("dies: a whole number of chiplets, at least 2")
     if type(lanes) is not int or lanes < 1:
@@ -67,7 +72,7 @@ def split_chip(chip, dies: int, lanes: int = LANES):
     edits["overrides"] = {"hardware.logic.array_count": _share(arrays, dies, "compute.arrays.count")}
 
     die = hw["dies"][0]
-    die["area_mm2"] = die["area_mm2"] / dies
+    die["area_mm2"] = die["area_mm2"] / dies * (1 + link_area)
     die["source"] = note
     if "controller_length_mm" in edits:                 # the same share of a smaller die's side
         edits["controller_length_mm"] /= math.sqrt(dies)
@@ -119,12 +124,12 @@ def split_chip(chip, dies: int, lanes: int = LANES):
 
 
 def evaluate(chip, model: str, batch: int, context: int, dies: int = 1, lanes: int = LANES,
-             keep_ops: bool = False) -> Dict[str, Any]:
+             keep_ops: bool = False, link_area: float = 0.0) -> Dict[str, Any]:
     """One full-simulator point of the chip as one die (``dies=1``: exactly ``chip.evaluate``) or split."""
     if dies == 1:
         return chip.evaluate(model, batch, context, keep_ops=keep_ops)
     from vlsr.chipspec import runner
-    part, design = split_chip(chip, dies, lanes)
+    part, design = split_chip(chip, dies, lanes, link_area)
     with tempfile.TemporaryDirectory(prefix="vlsr-chiplets-") as folder:
         path = Path(folder) / "chiplets.yaml"
         path.write_text(yaml.safe_dump(design, sort_keys=False))
@@ -154,6 +159,7 @@ def main(argv=None) -> int:
     ap.add_argument("chip")
     ap.add_argument("--dies", default="1,2,4", help="chiplet counts, comma separated (default 1,2,4)")
     ap.add_argument("--lanes", type=int, default=LANES, help="die-to-die lanes per ring port at 8 Gb/s")
+    ap.add_argument("--link-area", type=float, default=0.0, help="silicon a chiplet adds for its links, as a share of itself (0.10 in Chiplet Actuary; default 0)")
     ap.add_argument("--batch", type=int, default=1)
     ap.add_argument("--context", type=int, default=4096)
     ap.add_argument("--model", default=DEFAULT_MODEL)
@@ -169,7 +175,7 @@ def main(argv=None) -> int:
         chip = compile_chip(spec)
         rows = []
         for n in counts:
-            r = evaluate(chip, a.model, a.batch, a.context, n, a.lanes)
+            r = evaluate(chip, a.model, a.batch, a.context, n, a.lanes, link_area=a.link_area)
             row = {"dies": n, "error": r.get("error")}
             if r.get("feasible"):
                 node = int(chip.design_edits.get("node_nm", 45))

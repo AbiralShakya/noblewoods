@@ -266,3 +266,65 @@ def test_bond_heat_values():
     assert layer(["interposer_25d"]) is None
     assert layer(["hybrid_bond_3d"])["value"] == 0.95 and layer(["hybrid_bond_3d", "microbump_3d"])["value"] == 8.0
     assert all(row["range"][0] <= row["value"] <= row["range"][1] and "doi" in row["source"] for row in MEASURED.values())
+
+
+# ---------------------------------------------------------------- the reviews' findings
+
+def moe(streamed=False):
+    from vlsr.ir import Scenario
+    from workloads.builders import build_workload
+    from workloads.hf import load_config
+    with accuracy.scope({"expert_weights": "streamed"} if streamed else {}):
+        return build_workload(load_config(str(REPO / "examples/chips/qwen4_35b_a3b_config.json")), Scenario(phase="decode", batch=16, seq_len=4096))
+
+
+def test_streamed_experts_are_read_once_by_the_products_that_use_them():
+    held, streamed = moe(), moe(streamed=True)
+    read = lambda graph: sum(a.read_bytes for op in graph.ops for a in op.accesses if a.tensor.cls == "weight")
+    assert any(op.name.endswith("experts.select") for op in held.ops) and not any(op.name.endswith("experts.select") for op in streamed.ops)
+    assert read(streamed) == pytest.approx(read(held))
+    products = [op for op in streamed.ops if op.name.startswith("L0.experts.gate_up")]
+    assert sum(a.read_bytes for op in products for a in op.accesses if a.tensor.cls == "weight") > 2e8      # bytes that had no owner before
+    from vlsr.array_corrections import stream_buffer
+    assert stream_buffer(2)["bytes"] == 2 * 32 * 128 * 32 and 15 < stream_buffer(2)["area_mm2"] < 25
+
+
+def test_dataflow_order_refuses_a_fetch_without_an_output():
+    from vlsr import kernel_concurrency as kc
+    from vlsr.evaluate import EvaluationError, _operation_dependencies
+    kc._STATE.update(dependencies="dataflow")
+    try:
+        with pytest.raises(EvaluationError, match="experts.select"):
+            list(_operation_dependencies(moe(), False))
+        list(_operation_dependencies(moe(streamed=True), False))
+    finally:
+        kc._STATE.clear()
+
+
+def test_one_corner_and_one_sram_clock(base):
+    sram = lambda h: next(m for m in h.memory if m.name == "local").bandwidth_bytes_per_s
+    slow, clocked = hardware(corner="slow"), hardware(sram_clock="array")
+    for unit in ("mxu", "vpu"):
+        assert base.unit(unit).freq_ghz / slow.unit(unit).freq_ghz == pytest.approx(1.92)
+    assert sram(base) / sram(slow) == pytest.approx(1.92)
+    assert sram(clocked) / sram(base) == pytest.approx(base.unit("mxu").freq_ghz / 0.5)
+    assert slow.unit("mxu").energy_pj_per_mac == base.unit("mxu").energy_pj_per_mac
+    assert base.unit("mxu").freq_ghz / hardware(corner="slow_library").unit("mxu").freq_ghz == pytest.approx(3.495, abs=0.001)
+
+
+def test_dot_product_tiles_fit_at_the_full_load_rate(base):
+    from vlsr.weight_arrival import delay_words, load_cycles, tile_delay_words
+    tiles = hardware(weight_load="dot_tiles").unit("mxu")                  # the skewed loader does not fit at 32 rows; this does
+    assert load_cycles(tiles, 64, "int8") == 2 and tiles.energy_pj_per_mac["int8"] < base.unit("mxu").energy_pj_per_mac["int8"]
+    assert tile_delay_words(32, 64) * 7 < delay_words(64, 32, 1)
+    gates, spice = (hardware(weight_load="dot_tiles", array_glitches=g).unit("mxu").energy_pj_per_mac["int8"] for g in ("counted", "spice"))
+    assert gates > spice > hardware(array_glitches="spice").unit("mxu").energy_pj_per_mac["int8"]      # it glitches more than the cell it replaces
+
+
+def test_published_sram_energy_at_7nm():
+    from vlsr import node_scaling
+    rule = {n: node_scaling.scaling(n).f("sram_energy") for n in (7, 5)}
+    with accuracy.scope({"node_sram_energy": "published"}):
+        assert node_scaling.scaling(7).f("sram_energy") == pytest.approx(0.75)
+        assert node_scaling.scaling(5).f("sram_energy") / 0.75 == pytest.approx(rule[5] / rule[7])
+    assert 0.75 / rule[7] > 5

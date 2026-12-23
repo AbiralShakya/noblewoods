@@ -126,7 +126,7 @@ def _design_scope(edits: Dict[str, Any]):
     from vlsr.array_design import scope as _array_design          # opt-in compute.arrays shape / dataflow / buffer
     try:
         with _array_design(edits.get("array_design")), folds(edits.get("attention_folds")), \
-                accuracy(edits.get("accuracy")):
+                accuracy(edits.get("accuracy"), hbm_stacks=int(edits.get("hbm_stacks", 4))):       # the base package has 4
             yield
     finally:
         lg.vector_bank, lg.logic_profile = vb0, lp0

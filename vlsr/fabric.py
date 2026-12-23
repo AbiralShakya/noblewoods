@@ -754,6 +754,21 @@ def _column_spacing(tier, m):
     hbm_accuracy.apply(m, {name: value for name in accuracy.HBM if (value := accuracy.choice(name))}, tier.get("stack_dice"))
 
 
+def _sram_clock(m, own_ghz, array_ghz):
+    """accuracy.corner: the macros' period at the die's corner. accuracy.sram_clock: one access a port each array clock."""
+    from vlsr.accuracy import choice
+    from vlsr.array_corrections import corner_factor
+    use = own_ghz / corner_factor()
+    if choice("sram_clock") and array_ghz:
+        use = min(use, array_ghz)
+    if use >= own_ghz:
+        return
+    for key in ("bandwidth_bytes_per_s", "read_ceiling_bytes_per_s", "write_ceiling_bytes_per_s", "shared_ceiling_bytes_per_s"):
+        if m.get(key) is not None:
+            m[key] *= use / own_ghz
+    m["assumptions"]["bandwidth"] = m["assumptions"].get("bandwidth", "") + f" Used at {use:.4g} GHz (accuracy.sram_clock, accuracy.corner)."
+
+
 def _bus_cross_section(stacked):
     """accuracy.bus_cross_section: the layers whose tracks on one die side carry the bus. A stacked memory lands over the die, not at an edge."""
     from vlsr import node_scaling
@@ -874,6 +889,8 @@ def _level(tier, dies, used, timing=None, host_clock_ghz=None, wafer_grid=None, 
             die_area_mm2=die["area_mm2"])
     else:
         m = _dram(sku)
+    if not rated and sku["backend"] == "openram" and die["role"] == "logic":
+        _sram_clock(m, hot_sram["clock_ghz"] if hot_sram else td.SRAM_CLOCK_GHZ, host_clock_ghz)
     if not rated and sku.get("source") and sku["backend"] == "openram":
         m["source"] = f"{sku['source']} {m['source']}"
     bandwidth = m["bandwidth_bytes_per_s"]

@@ -45,49 +45,49 @@
     "clock_factor": 0.908211454022807,
     "tokens_per_s": 127.50557458252538,
     "j_per_token": 0.4803146161967445,
-    "timing": "Liberty corner"
+    "timing": "typical SPICE at 0.95 V, 25 C"
    },
    {
     "vdd": 1.0,
     "clock_factor": 0.9419728969321686,
     "tokens_per_s": 130.9013126775576,
     "j_per_token": 0.5030399856734495,
-    "timing": "SPICE-scaled, inside the corners"
+    "timing": "typical SPICE, scaled"
    },
    {
     "vdd": 1.05,
     "clock_factor": 0.9722210480932615,
     "tokens_per_s": 133.88558622664576,
     "j_per_token": 0.53111845013906,
-    "timing": "SPICE-scaled, inside the corners"
+    "timing": "typical SPICE, scaled"
    },
    {
     "vdd": 1.1,
     "clock_factor": 1.0,
     "tokens_per_s": 136.57919555050512,
     "j_per_token": 0.5653720421631249,
-    "timing": "Liberty corner"
+    "timing": "typical library"
    },
    {
     "vdd": 1.15,
     "clock_factor": 1.0249908646090498,
     "tokens_per_s": 138.96489838499193,
     "j_per_token": 0.6071480578797394,
-    "timing": "SPICE-scaled, inside the corners"
+    "timing": "typical SPICE, scaled"
    },
    {
     "vdd": 1.2,
     "clock_factor": 1.0462989919574948,
     "tokens_per_s": 140.97154759637502,
     "j_per_token": 0.6584287185297382,
-    "timing": "SPICE-scaled, inside the corners"
+    "timing": "typical SPICE, scaled"
    },
    {
     "vdd": 1.25,
     "clock_factor": 1.0662531638528077,
     "tokens_per_s": 142.82819043062807,
     "j_per_token": 0.7221980740922695,
-    "timing": "Liberty corner"
+    "timing": "typical SPICE at 1.25 V, 25 C"
    }
   ],
   "best": {
@@ -102,14 +102,14 @@
    "clock_factor": 1.0,
    "tokens_per_s": 136.57919555050512,
    "j_per_token": 0.5653720421631249,
-   "timing": "Liberty corner"
+   "timing": "typical library"
   },
   "best_in_corners": {
    "vdd": 0.95,
    "clock_factor": 0.908211454022807,
    "tokens_per_s": 127.50557458252538,
    "j_per_token": 0.4803146161967445,
-   "timing": "Liberty corner"
+   "timing": "typical SPICE at 0.95 V, 25 C"
   }
  },
  "pw_base_b16": {
@@ -158,49 +158,49 @@
     "clock_factor": 0.908211454022807,
     "tokens_per_s": 181.4558711220026,
     "j_per_token": 0.3032211487579395,
-    "timing": "Liberty corner"
+    "timing": "typical SPICE at 0.95 V, 25 C"
    },
    {
     "vdd": 1.0,
     "clock_factor": 0.9419728969321686,
     "tokens_per_s": 187.21321145052227,
     "j_per_token": 0.31801656644352116,
-    "timing": "SPICE-scaled, inside the corners"
+    "timing": "typical SPICE, scaled"
    },
    {
     "vdd": 1.05,
     "clock_factor": 0.9722210480932615,
     "tokens_per_s": 192.32032909446943,
     "j_per_token": 0.336565241198333,
-    "timing": "SPICE-scaled, inside the corners"
+    "timing": "typical SPICE, scaled"
    },
    {
     "vdd": 1.1,
     "clock_factor": 1.0,
     "tokens_per_s": 196.96860399098523,
     "j_per_token": 0.35937097162599485,
-    "timing": "Liberty corner"
+    "timing": "typical library"
    },
    {
     "vdd": 1.15,
     "clock_factor": 1.0249908646090498,
     "tokens_per_s": 201.11646980298988,
     "j_per_token": 0.3873534837201521,
-    "timing": "SPICE-scaled, inside the corners"
+    "timing": "typical SPICE, scaled"
    },
    {
     "vdd": 1.2,
     "clock_factor": 1.0462989919574948,
     "tokens_per_s": 204.62803733656312,
     "j_per_token": 0.42190210966306374,
-    "timing": "SPICE-scaled, inside the corners"
+    "timing": "typical SPICE, scaled"
    },
    {
     "vdd": 1.25,
     "clock_factor": 1.0662531638528077,
     "tokens_per_s": 207.8957746541699,
     "j_per_token": 0.4649336772645025,
-    "timing": "Liberty corner"
+    "timing": "typical SPICE at 1.25 V, 25 C"
    }
   ],
   "best": {
@@ -215,14 +215,14 @@
    "clock_factor": 1.0,
    "tokens_per_s": 196.96860399098523,
    "j_per_token": 0.35937097162599485,
-   "timing": "Liberty corner"
+   "timing": "typical library"
   },
   "best_in_corners": {
    "vdd": 0.95,
    "clock_factor": 0.908211454022807,
    "tokens_per_s": 181.4558711220026,
    "j_per_token": 0.3032211487579395,
-   "timing": "Liberty corner"
+   "timing": "typical SPICE at 0.95 V, 25 C"
   }
  },
  "pw_all_pg_b1": {
@@ -271,49 +271,49 @@
     "clock_factor": 0.908211454022807,
     "tokens_per_s": 127.50557458252538,
     "j_per_token": 0.3708106246477952,
-    "timing": "Liberty corner"
+    "timing": "typical SPICE at 0.95 V, 25 C"
    },
    {
     "vdd": 1.0,
     "clock_factor": 0.9419728969321686,
     "tokens_per_s": 130.9013126775576,
     "j_per_token": 0.3750440816551766,
-    "timing": "SPICE-scaled, inside the corners"
+    "timing": "typical SPICE, scaled"
    },
    {
     "vdd": 1.05,
     "clock_factor": 0.9722210480932615,
     "tokens_per_s": 133.88558622664576,
     "j_per_token": 0.38168721296018715,
-    "timing": "SPICE-scaled, inside the corners"
+    "timing": "typical SPICE, scaled"
    },
    {
     "vdd": 1.1,
     "clock_factor": 1.0,
     "tokens_per_s": 136.57919555050512,
     "j_per_token": 0.39090517565816096,
-    "timing": "Liberty corner"
+    "timing": "typical library"
    },
    {
     "vdd": 1.15,
     "clock_factor": 1.0249908646090498,
     "tokens_per_s": 138.96489838499193,
     "j_per_token": 0.40322121706699554,
-    "timing": "SPICE-scaled, inside the corners"
+    "timing": "typical SPICE, scaled"
    },
    {
     "vdd": 1.2,
     "clock_factor": 1.0462989919574948,
     "tokens_per_s": 140.97154759637502,
     "j_per_token": 0.4194680354072655,
-    "timing": "SPICE-scaled, inside the corners"
+    "timing": "typical SPICE, scaled"
    },
    {
     "vdd": 1.25,
     "clock_factor": 1.0662531638528077,
     "tokens_per_s": 142.82819043062807,
     "j_per_token": 0.4406084432376084,
-    "timing": "Liberty corner"
+    "timing": "typical SPICE at 1.25 V, 25 C"
    }
   ],
   "best": {
@@ -328,14 +328,14 @@
    "clock_factor": 1.0,
    "tokens_per_s": 136.57919555050512,
    "j_per_token": 0.39090517565816096,
-   "timing": "Liberty corner"
+   "timing": "typical library"
   },
   "best_in_corners": {
    "vdd": 0.95,
    "clock_factor": 0.908211454022807,
    "tokens_per_s": 127.50557458252538,
    "j_per_token": 0.3708106246477952,
-   "timing": "Liberty corner"
+   "timing": "typical SPICE at 0.95 V, 25 C"
   }
  },
  "pw_all_pg_b16": {
@@ -384,49 +384,49 @@
     "clock_factor": 0.908211454022807,
     "tokens_per_s": 181.4558711220026,
     "j_per_token": 0.21385911871611712,
-    "timing": "Liberty corner"
+    "timing": "typical SPICE at 0.95 V, 25 C"
    },
    {
     "vdd": 1.0,
     "clock_factor": 0.9419728969321686,
     "tokens_per_s": 187.21321145052227,
     "j_per_token": 0.21407509529324414,
-    "timing": "SPICE-scaled, inside the corners"
+    "timing": "typical SPICE, scaled"
    },
    {
     "vdd": 1.05,
     "clock_factor": 0.9722210480932615,
     "tokens_per_s": 192.32032909446943,
     "j_per_token": 0.21573255531528687,
-    "timing": "SPICE-scaled, inside the corners"
+    "timing": "typical SPICE, scaled"
    },
    {
     "vdd": 1.1,
     "clock_factor": 1.0,
     "tokens_per_s": 196.96860399098523,
     "j_per_token": 0.21882565821384273,
-    "timing": "Liberty corner"
+    "timing": "typical library"
    },
    {
     "vdd": 1.15,
     "clock_factor": 1.0249908646090498,
     "tokens_per_s": 201.11646980298988,
     "j_per_token": 0.22360869440940281,
-    "timing": "SPICE-scaled, inside the corners"
+    "timing": "typical SPICE, scaled"
    },
    {
     "vdd": 1.2,
     "clock_factor": 1.0462989919574948,
     "tokens_per_s": 204.62803733656312,
     "j_per_token": 0.23052378699378526,
-    "timing": "SPICE-scaled, inside the corners"
+    "timing": "typical SPICE, scaled"
    },
    {
     "vdd": 1.25,
     "clock_factor": 1.0662531638528077,
     "tokens_per_s": 207.8957746541699,
     "j_per_token": 0.23992644617074207,
-    "timing": "Liberty corner"
+    "timing": "typical SPICE at 1.25 V, 25 C"
    }
   ],
   "best": {
@@ -434,21 +434,21 @@
    "clock_factor": 0.908211454022807,
    "tokens_per_s": 181.4558711220026,
    "j_per_token": 0.21385911871611712,
-   "timing": "Liberty corner"
+   "timing": "typical SPICE at 0.95 V, 25 C"
   },
   "nominal": {
    "vdd": 1.1,
    "clock_factor": 1.0,
    "tokens_per_s": 196.96860399098523,
    "j_per_token": 0.21882565821384273,
-   "timing": "Liberty corner"
+   "timing": "typical library"
   },
   "best_in_corners": {
    "vdd": 0.95,
    "clock_factor": 0.908211454022807,
    "tokens_per_s": 181.4558711220026,
    "j_per_token": 0.21385911871611712,
-   "timing": "Liberty corner"
+   "timing": "typical SPICE at 0.95 V, 25 C"
   }
  }
 }

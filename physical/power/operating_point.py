@@ -11,7 +11,7 @@ result (power_runs/pw_*_b*.json) is re-priced along our ngspice supply sweep (vd
   * logic and SRAM leakage (6.21 W at 25 C in the nw45 runs, minus what power gating removed) x L(V) x t(V), L the
     DFF_X1 leakage ratio; HBM standby, refresh and controller static (the rest of `static`) x t(V), no V dependence;
   * memory and link energy per token unchanged.
-Voltage range: the sweep's 0.70-1.25 V; timing is signed off only at the Liberty corners 0.95 / 1.10 / 1.25 V, so a
+Voltage range: the sweep's 0.70-1.25 V; timing is closed only in the typical library at 1.10 V, so a
 point below 0.95 V is marked extrapolated (its clock comes from SPICE FO4 scaling, not STA).
 
     python operating_point.py RUN.json [RUN.json ...] > table
@@ -45,8 +45,8 @@ def reprice(run):
         E = (dyn * r["rel"]["stage_j_per_cycle"] + clk * r["rel"]["dff_clock_j_per_cycle"] * k * t / t0
              + (leak_w * r["rel"]["dff_w"] + hbm_w) * t / tokens + other)
         rows.append({"vdd": r["vdd"], "clock_factor": k, "tokens_per_s": tokens / t, "j_per_token": E,
-                     "timing": "Liberty corner" if r["vdd"] in (0.95, 1.10, 1.25)
-                     else ("SPICE-scaled, inside the corners" if 0.95 < r["vdd"] < 1.25 else "extrapolated (below 0.95 V)")})
+                     "timing": "typical library" if r["vdd"] == 1.10 else f"typical SPICE at {r['vdd']:g} V, 25 C" if r["vdd"] in (0.95, 1.25)
+                     else ("typical SPICE, scaled" if 0.95 < r["vdd"] < 1.25 else "extrapolated (below 0.95 V)")})
     best = min(rows, key=lambda x: x["j_per_token"])
     nom = next(x for x in rows if x["vdd"] == 1.10)
     return {"t_clocked_s": t_clk, "t_memory_s": t_mem, "leak_w": leak_w, "hbm_static_w": hbm_w, "rows": rows,

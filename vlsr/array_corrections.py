@@ -1,4 +1,4 @@
-"""Opt-in corrections written into the matrix array's compiled record (vlsr/accuracy.py: weight_load, array_drain, array_glitches)."""
+"""Opt-in corrections written into the matrix array's compiled record (vlsr/accuracy.py: weight_load, array_drain, array_glitches, expert_weights)."""
 from __future__ import annotations
 
 import json
@@ -10,6 +10,36 @@ from vlsr._resources import resource_path
 
 # Format -> (block measured with and without cell delays, how its glitch energy is carried over)
 GLITCH_BLOCK = {"int8": ("g32", "added"), "bf16": ("fp8", "ratio")}
+# Of the transitions gate-level simulation adds to the 156.2 a clock the INT8 multiplier and adder need, the share SPICE keeps when partial swings count at
+# their size: (273.7 - 156.2) / (439.0 - 156.2). One weight, 8 clocks, no wires.
+SPICE_SHARE = (273.7 - 156.2) / (439.0 - 156.2)
+
+# Slow over typical period. ``slow`` is what the bus was sized with (vlsr/bus_clock.py). Our FreePDK45 low-threshold cards give 1.95 for an inverter at fanout 4,
+# 0.99 V and 125 C against 1.1 V and 25 C; 2.02 at 0.95 V. ``slow_library``: our routed INT8 block, 7.41 against 2.12 ns. NanGate45's slow library (0.95 V, 125 C) slows a
+# lone inverter 3.1 times and a full adder 3.4: its transistors are slower to begin with (22.1 ps against 11.5, typical) and have a higher threshold, so
+# they lose more. The two are different transistors, not different corners.
+CORNER = {"slow": 1.92, "slow_library": 7.41 / 2.12}
+
+
+def corner_factor():
+    return CORNER.get(accuracy.choice("corner"), 1.0)
+
+
+# Reads of one tensor come back from HBM out of order. Until they are in order they wait: as many bytes as the controller of each channel keeps in flight,
+# 128 requests (what the stored Ramulator runs queue) of 32 bytes. Every channel refreshes at the same moment here, so a refresh stops the stream and needs
+# no buffer; channels that refresh on their own would need about 2 MB more. The buffer takes HBM's full rate in and gives it out, more ports than SRAM macros of
+# this capacity have, so it is priced in flip-flops at the routed arrays' density. Latches would take about half.
+CHANNELS_PER_STACK, REQUESTS, REQUEST_BYTES = 32, 128, 32
+
+
+def stream_buffer(stacks):
+    """Bytes, area, leakage and energy per weight byte (one write, one read) of the reorder buffer."""
+    from vlsr.backends import openroad
+    block = next(b for b in openroad.block_library()["blocks"] if b["format"] == "int8")
+    real, size = block["measured"]["real"], stacks * CHANNELS_PER_STACK * REQUESTS * REQUEST_BYTES
+    cells = 8 * size * block["assembly"]["edge_register_area_um2"] / 1e6
+    return {"bytes": size, "cell_mm2": cells, "area_mm2": cells * block["core_area_um2"] / block["cell_area_um2"],
+            "leakage_w": real["leakage_w"] * cells / (block["cell_area_um2"] / 1e6), "pj_per_byte": 2 * real["weight_shift_pj_per_write"]}
 
 
 @lru_cache(maxsize=1)
@@ -23,10 +53,11 @@ def glitch_pj(fmt, pj_per_mac):
     delay is dropped, and wires could add or absorb some."""
     name, how = GLITCH_BLOCK[fmt]
     still, moving = _blocks()[name]["pj_per_mac"], _blocks()[name]["pj_per_mac_with_glitches"]
-    return moving - still if how == "added" else pj_per_mac * (moving / still - 1)
+    extra = moving - still if how == "added" else pj_per_mac * (moving / still - 1)
+    return extra * (SPICE_SHARE if accuracy.choice("array_glitches") == "spice" else 1.0)
 
 
-def _edit(p):
+def _edit(p, hbm_stacks):
     m = p["compute"][0]
     if m["kind"] != "systolic":
         return p
@@ -35,19 +66,43 @@ def _edit(p):
     if load := accuracy.choice("weight_load"):
         from vlsr.weight_arrival import edit_profile
         p = edit_profile(p, load)
+    if accuracy.choice("expert_weights"):
+        from vlsr.ir import FORMAT_BITS
+        held = stream_buffer(hbm_stacks)
+        m["area_mm2"] += held["area_mm2"]
+        p["logic_area_estimate_mm2"] += held["area_mm2"]
+        m["leakage_w"] += held["leakage_w"]
+        for field in ("stationary_write_energy_pj", "weight_load_pj_per_pe"):       # every weight from HBM passes it
+            m[field] = {f: v + held["pj_per_byte"] * FORMAT_BITS[f] / 8 for f, v in m[field].items()}
+        m["assumptions"]["stream_buffer"] = (f"Derived: {held['bytes'] // 1024} KiB of registers put HBM reads back in order for the arrays, "
+                                             f"{held['area_mm2']:.1f} mm2, not laid out (vlsr/array_corrections.py).")
     if accuracy.choice("array_glitches"):
-        m["energy_pj_per_mac"] = {f: v + (glitch_pj(f, v) if f in GLITCH_BLOCK else 0.0) for f, v in m["energy_pj_per_mac"].items()}
+        extra = {f: glitch_pj(f, v) for f, v in m["energy_pj_per_mac"].items() if f in GLITCH_BLOCK}
+        if accuracy.choice("weight_load") == "dot_tiles" and "int8" in extra:
+            from vlsr.weight_arrival import DOT_TILE       # its adder tree has no register in front of it
+            extra["int8"] = DOT_TILE["glitch_pj"] * (SPICE_SHARE if accuracy.choice("array_glitches") == "spice" else 1.0)
+        m["energy_pj_per_mac"] = {f: v + extra.get(f, 0.0) for f, v in m["energy_pj_per_mac"].items()}
         m["assumptions"]["energy_pj_per_mac"] = (m["assumptions"].get("energy_pj_per_mac", "") + " Glitches are added: measured for INT8, "
                                                  "the E4M3 cell's ratio for bf16 (vlsr/array_corrections.py).").strip()
     return p
 
 
 @contextmanager
-def installed():
+def installed(hbm_stacks=2):
     import vlsr.logic as logic
-    saved = logic.logic_profile
-    logic.logic_profile = lambda *a, **k: _edit(saved(*a, **k))
+    from vlsr.backends import openroad
+    saved, slower = (logic.logic_profile, openroad.matrix_mesh, logic.vector_bank), corner_factor()
+    logic.logic_profile = lambda *a, **k: _edit(saved[0](*a, **k), hbm_stacks)
+    if slower != 1:                                        # every routed period; energies stay typical
+        def mesh(*a, **k):
+            row = saved[1](*a, **k)
+            return {**row, "fmax_ghz": row["fmax_ghz"] / slower}
+
+        def bank(*a, **k):
+            row, source = saved[2](*a, **k)
+            return {**row, "certified_period_ps": row["certified_period_ps"] * slower}, source
+        openroad.matrix_mesh, logic.vector_bank = mesh, bank
     try:
         yield
     finally:
-        logic.logic_profile = saved
+        logic.logic_profile, openroad.matrix_mesh, logic.vector_bank = saved

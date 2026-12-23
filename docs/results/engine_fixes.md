@@ -6,27 +6,31 @@ code before in every value but the run's own wall time. Predictions, with the mi
 
 ## The answer
 
-Qwen4-35B-A3B, tok/s and mJ per token:
+Qwen4-35B-A3B on `nw45_vlsr`, tok/s and mJ per token:
 
 | | 1 user | 16 users | 64 users |
 |---|---|---|---|
-| Today | 331.5, 260 | 624.0, 123 | 778.8, 91 |
-| Everything on, stack IDs 2 clocks apart | **259.3, 313** | **600.9, 126** | **774.8, 93** |
-| Everything on, stack IDs 3 clocks apart | **259.3, 313** | **600.9, 126** | **774.8, 93** |
-| Same without the limit on the bus's width, 2 clocks | 309.0, 294 | 691.2, 120 | 857.1, 91 |
-| Same without the limit on the bus's width, 3 clocks | 303.7, 296 | 672.2, 121 | 841.0, 92 |
-| The array's loader as drawn, bus width as today | 26.1, 2,441 | 94.3, 678 | 173.6, 368 |
+| As published | 331.5, 260 | 624.0, 123 | 778.8, 91 |
+| The array's loader as drawn, nothing else changed | 26.1, 2,441 | 94.3, 678 | 173.6, 368 |
+| **Everything on, skewed loader** | **115.4, 510** | **302.8, 184** | **367.3, 139** |
+| **Everything on, dot-product tiles** | **158.2, 336** | **335.0, 152** | **390.0, 124** |
+| Everything but the slow corner, skewed loader | 220.7, 376 | 580.8, 134 | 704.9, 99 |
+| Everything but the slow corner, dot-product tiles | 301.5, 245 | 642.6, 109 | 748.6, 86 |
 
-"Everything": the skewed loader at 16 rows a clock, HBM4 from Ramulator's own model with the controller energy corrected, bf16 drain, glitches, coupled repeaters, solved package lanes, and
-a bus that fits through one die edge on metal 8 and metal 10.
+"Everything": one slow corner (1.92 times the typical period) for arrays, vector lanes and SRAM; one SRAM access a port each array clock; experts streamed, with their reorder buffer; HBM4 from Ramulator with the controller energy corrected; bf16 drain;
+glitches at the share SPICE keeps; coupled repeaters; solved package lanes; and a bus that fits one die edge on metal 8 and 10. The skewed loader runs at 8 rows a clock, the most that fits beside the buffer. Whether HBM needs 2 or 3 clocks
+between stack IDs makes no difference to any row marked "everything": the bus is slower than both.
 
-Four things follow.
+What changes in what we have said:
 
-1. **Our published 332 and 624 tok/s need hardware that was not in the design.** The loader as drawn gives 26 and 94.
-2. **Expert reads were priced too slow, by 2 to 2.5 times.** Fixing that is worth 23% at 16 users on today's memory organization.
-3. **HBM streams may be priced too fast.** With JEDEC's two bank groups Ramulator gives 86% of the pins if the part can switch stack IDs in 2 clocks, 68% if it needs 3. We assume 90%.
-4. **The bus hides the memory.** 41 mm of wires do not fit through a 29 mm edge. What fits carries 2.16 TB/s, so a faster HBM read then buys almost nothing, and the two HBM organizations end up equal.
-5. **On 64 chips a torus takes a quarter of the switched rack's energy and loses 0.5 to 4% of its speed** (section 10), given our assumption for switch power.
+1. **332 and 624 tok/s are not this chip.** They need a loader that was not drawn, a clock the die does not meet at its slow corner, storage it does not have, and wires that do not fit. About 300 to 335 at 16 users is what our own evidence supports.
+2. **"64 rows is already the right height" is wrong.** 128x64 beats 64x64 by 9%, 19% and 23% at 1, 16 and 64 users ([section 12](#12-the-height-of-the-array-again)). 32x32 loses by 21% or more at 16 users and up.
+3. **The chip is no longer bound by HBM.** It waits for local SRAM, the bus and the vector lanes. "Add HBM" is not the first advice any more.
+4. **Expert reads were priced 2 to 2.5 times too slow, HBM streams perhaps too fast** (90% of the pins; 86% or 68% by Ramulator).
+5. **On 64 chips a torus takes a quarter of the switched rack's energy and loses 0.5 to 4% of its speed**, given our assumption for switch power. That comparison still uses the published chip.
+6. **Two chiplets do not pay at 5 nm and 16 users** once their links have silicon.
+
+The rows below up to section 10 change one thing at a time on the published chip, at its typical corner.
 
 ## 1. Loading weights into the arrays
 
@@ -52,7 +56,9 @@ it is this broadcast loader.
 - At 32 rows the die needs 914 mm2 at the routed blocks' 50% density, and has 840. It would not fit even with the flip-flops packed solid.
 - At 16 rows, eight arrays grow by 46 mm2 placed. A weight passes 39 registers on the way in: 4.3 pJ in int8, 11.9 in bf16, against 0.74 and 7.3 for the write alone. That is
   4.7 mJ per token at 16 users, most of it in `compute:mxu`. Leakage adds 0.45 W. Their clock is taken as gated between loads.
-- **Build the skewed loader at 16 rows.** It keeps 92% of today's speed at 16 users and is four times the chain.
+- **Dot-product tiles** (`weight_load: dot_tiles`). The circuits review routed an 8x8 INT8 tile that takes 64 new weights at once: 23 flip-flops a cell, not 144, and 57% less cell area. Only whole tiles then need skewing. With bf16 still skewed it fits at 32 rows a clock and gives 628.4 tok/s and 118 mJ at
+  16 users, 296.8 and 275 at one (16 rows). Not priced: spreading 8 weights to each cell inside a tile, and its extra pins. It glitches more than the cell it replaces: 3.9 pJ a multiply-add at gate level, 1.6 at SPICE's share, against 1.4 and 0.6.
+- **Which to build: the tiles, if their weight wiring closes; otherwise the skewed loader at 16 rows.** The skewed loader keeps 92% of the published speed at 16 users, is four times the chain, and everything in it is priced.
 - Cheaper still, not modelled: let each 8-column slice of SRAM read its address 8 clocks after the slice before. Only the skew inside a slice then needs registers, about 9 times fewer for
   the column part. Someone should design that before laying out the registers.
 - The register count assumes the loader reads a tile's second group of rows later, between other tiles. A loader that reads tiles strictly in order needs about twice as many.
@@ -184,7 +190,8 @@ takes that as an input. Measured curves fix it (section 7). Its packet-level bac
 
 The routed blocks' energy comes from zero-delay activity, which cannot glitch. Our INT8 cell in Gemmini's shape was run both ways: 0.94 pJ a multiply-add without, 2.36 with cell delays, so 1.42 pJ of glitches
 (1.40 for the leaner cell in `mac.py`). bf16 was never run with delays: the option borrows the ratio of our E4M3 cell, 1.90. Effect: array energy doubles, 6.1 to 12.2 mJ a token at 16 users, J/token +4.9%.
-Limits: cell delays only, no wire delays; bf16 has pipeline registers that should cut glitches, so 1.90 is probably high for it.
+Limits: cell delays only, no wire delays; bf16 has pipeline registers that should cut glitches, so 1.90 is probably high for it. The circuits review then ran the same multiplier in SPICE: gate-level simulation turns partial swings into full ones, and only 42% of the
+extra survives. `array_glitches: spice` uses that: +2.0% J/token, and it is the one in "everything".
 
 ## 5. Power gating at 7 nm
 
@@ -285,11 +292,63 @@ Google's own ideal for the third row is 41.7, so its links carry about 83% of th
   win at full port, by 1.5 times or more.
 - The torus has no software overhead and the switched times do, which favours the torus. Copper is assumed to reach every link in the rack, wraparounds included.
 
+## 11. What two reviews found
+
+**One corner for the whole die** (`corner`). Which corner each of our numbers used:
+
+| Number | Corner |
+|---|---|
+| Matrix arrays, 2.254 and 3.138 ns; vector lanes | typical, 1.1 V, 25 C |
+| SRAM, 2.0 ns | typical, 1.0 V, 25 C (its shortest period there is 1.953) |
+| Controller bus | slow, 0.99 V, 125 C |
+| Special-function unit; the routed loader column | slow library |
+| Every energy | typical |
+| 7 nm blocks | typical, except the clock-gate and power-gate rows that say otherwise |
+
+With the bus's own factor, 1.92, on the rest: 624.0 to **388.6** tok/s at 16 users, 331.5 to 195.1 at one, 778.8 to 456.2 at 64. This is what the review found by another route.
+
+*Why the slow library says 3.5 and not 1.92.* Not wires, and not the block. In the library files themselves an inverter at fanout 4 slows 3.1 times, a full adder 3.4 and an XOR 3.7. Our SPICE, on the low-threshold FreePDK45 cards the bus was sized with, gives 1.95 at 0.99 V and 125 C, and 2.02 at the library's own 0.95 V, so the supply is not
+the reason either. The transistors are. NanGate45's typical inverter takes 22.1 ps where our cards take 11.5. A transistor with a higher threshold is slower to begin with and loses more when the supply and the mobility fall. So the bus and the arrays are not in the same process today, whatever corner we name. `slow_library`
+applies 3.5 to the arrays, lanes and SRAM: 219.8 tok/s at 16 users. We use 1.92 in "everything" because it is the kinder one and the bus already has it.
+
+**Expert storage** (`expert_weights: streamed`). A layer fetched 320.7 MB of experts before multiplying, into a die with 18.9 MB. The products now read their weights as they run. HBM returns requests out of order, so 256 KiB of buffer puts them back: 128 requests on each of 64 channels. It has to move HBM's full rate, more ports than SRAM macros
+of that size have, so it is priced in flip-flops: 19 mm2, 0.2 pJ a byte. That assumes all channels refresh together; if not, it needs about 2 MB more, which does not fit. With Ramulator's HBM: 848.5 tok/s at 16 users where holding them gave 743.4, and 389.9 against 358.5 at one. On today's closed form the option gives 880.7, because
+streamed weights also escape the mispriced gather.
+
+**SRAM on its own clock** (`sram_clock: array`). 500 MHz macros beside 318.7 MHz arrays, with no crossing charged. One access a port each array clock: 540.8 tok/s at 16 users, 640.1 at 64.
+
+**Concurrent kernels.** With `dependencies: dataflow` the engine let products finish before their weights arrived. It now refuses a step whose fetch names no output, and accepts the same step with streamed experts. This is the one change that is not behind an option: the setting was already opt-in, and its answers for these models were impossible.
+
+**Chiplets.** `split_chip` charged no silicon for die-to-die links. `link_area` (or `--link-area 0.10`) does; Chiplet Actuary (arXiv:2203.12268) assumes 10%. Saving in $ per token of two chiplets, 1 and 16 users: at 5 nm +5.2 and +2.5% become +2.2 and **-0.7%**; at 3 nm +6.5 and +3.8% become +3.1 and +0.2%; at 7 nm +0.7 and -2.2% become -1.1 and -4.1%.
+
+**7 nm SRAM energy** (`node_sram_energy: published`). Our rule divides SRAM energy by 11 to 13 from 45 nm; Google's table divides an 8 KB read by 1.33 (10 to 7.5 pJ for 64 bits). With it `nw7_vlsr` goes from 73.7 to 74.1 mJ a token at 16 users. The token barely moves; a study of SRAM size at 7 nm would.
+
+**A label.** `physical/power/operating_point.json` and `power_modes.json` called 0.95 V a "Liberty corner". It was typical SPICE at 25 C, which gives 0.908 of the clock; the 0.95 V library gives 0.286. The text now says so.
+
+## 12. The height of the array, again
+
+Everything on, 32,768 INT8 multipliers in each row, the bus held at the same width. Tok/s, and mJ per token at 16 users. Each shape has the fastest loader that fits.
+
+| Array | Loader | 1 user | 16 users | 64 users | mJ, 16 | Held back at 16 by |
+|---|---|---|---|---|---|---|
+| 8 of 64x64 | skewed, 8 rows | 115.4 | 302.8 | 367.3 | 184 | arrays and local SRAM |
+| **4 of 128x64** | skewed, 16 rows | **120.7** | **349.2** | **443.6** | 170 | arrays |
+| 32 of 32x32 | skewed, 8 rows | 98.6 | 239.1 | 261.0 | 198 | local SRAM |
+| 8 of 64x64 | tiles, 32 rows | 158.2 | 335.0 | 390.0 | 152 | local SRAM |
+| **4 of 128x64** | tiles, 32 rows | **171.9** | **398.2** | **481.0** | **142** | the bus |
+| 32 of 32x32 | tiles, 16 rows | 102.6 | 240.3 | 261.1 | 188 | local SRAM |
+
+- **128 rows win with either loader, by 5 to 9% at one user, 15 to 19% at 16 and 21 to 23% at 64.** A weight-stationary array rereads its partial sums every R rows, 8 / R bytes a multiply. With SRAM held to one access an array clock the ports carry 2,048 bytes a clock, not 3,213, so the array waits for them below 128 rows, not below 82.
+- The architects' review calls gaps under 15% a tie. By that rule 16 and 64 users are decided and one user is not. Without the slow corner the order at 16 users is the same: 763.6, 642.6 and 461.0 with tiles.
+- We predicted 32x32 ahead. Loading no longer decides; partial sums do.
+- 128x64 has not been laid out at this size, and neither have its loaders.
+
 ## What stays uncertain
 
 - **tCCDR and the bank groups** are read from two papers and Ramulator, not from JESD270-4A itself, and Ramulator's row timings are guesses. The standard would settle the layout; only a datasheet settles 2 or 3 clocks.
 - **How many requests our HBM controller holds.** With 64 and not 128, streams at a gap of 3 fall from 0.68 to 0.57 of the pins.
-- **The skew registers and the wider bus are not laid out.** Their area uses the arrays' density.
+- **The skew registers, the stream buffer, the tiles' weight wiring and the wider bus are not laid out.** Registers take the arrays' own density, 50%; at 16 skewed rows the die misses by under 1%.
+- **The corner.** 1.92 or 3.5 is a choice between two transistor models. One flow, one library and one corner for every block would settle it, and it is worth more than any other item here.
 - **Glitches in bf16**, switch power, and clocking energy at 112 Gb/s are borrowed or assumed, as said above.
 
 ## Reproduce
@@ -300,9 +359,9 @@ RAMULATOR_PYTHON=<ramulator2>/python python physical/ramulator/hbm4_sweep.py run
 python repro/torus_rack.py
 ```
 
-A chip file with everything on adds `weight_load: {rows_per_cycle: 16, mode: broadcast}` under `compute.arrays`, `timing: ramulator` under `memory.hbm`, and
+A chip file with everything on adds `weight_load: {rows_per_cycle: 8, mode: broadcast}` and `bus_bytes_per_cycle: 16384` under `compute.arrays` (32 rows with `dot_tiles`), `timing: ramulator` under `memory.hbm`, and
 
 ```yaml
-accuracy: {weight_load: skewed, array_drain: by_format, array_glitches: counted, hbm_controller_energy: by_activation, bus_repeaters: coupled,
-           bus_cross_section: m8_m10, package_wires: solved}
+accuracy: {corner: slow, sram_clock: array, weight_load: skewed, expert_weights: streamed, array_drain: by_format, array_glitches: spice,
+           hbm_controller_energy: by_activation, bus_repeaters: coupled, bus_cross_section: m8_m10, package_wires: solved}
 ```

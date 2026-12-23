@@ -26,6 +26,16 @@ def hardware(one, dies, tmp_path):
     return runner.hardware_spec(replace(part, base_path=path), MODEL, 1, 4096)
 
 
+def test_link_area_is_charged_when_asked_for():
+    row = {"tokens_per_s": 600.0, "energy_j_per_token": 0.1, "interposer_outline_mm2": 1200.0}
+    areas = [split_chip(chip(), 2, link_area=share)[1]["hardware"]["dies"][0]["area_mm2"] for share in (0.0, 0.10)]
+    assert areas == [420.0, pytest.approx(462.0)]
+    costs = [package_price(row, 2, 5, die_mm2=a)["usd_per_mtok"] for a in areas]
+    assert 1.02 < costs[1] / costs[0] < 1.05
+    with pytest.raises(ValueError, match="link_area"):
+        split_chip(chip(), 2, link_area=1.5)
+
+
 @pytest.mark.parametrize("dies", [2, 4, 8])
 def test_split_holds_the_same_hardware(dies, tmp_path):
     one = chip()

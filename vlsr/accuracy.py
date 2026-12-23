@@ -16,10 +16,15 @@ from typing import Any, Dict, Mapping, Optional
 
 # name: (choices, what it corrects, where the evidence is)
 OPTIONS: Dict[str, tuple] = {
-    "weight_load": (("together", "skewed"),
+    "corner": (("slow", "slow_library"),
+               "One process corner for the whole die. Arrays, vector lanes and SRAM are clocked at typical periods while the bus is sized "
+               "for the slow corner. slow: 1.92 times the period, the factor the bus was sized with (our SPICE). slow_library: 3.5 "
+               "times, the routed INT8 block in NanGate45's own slow library.", "vlsr/array_corrections.py"),
+    "weight_load": (("together", "skewed", "dot_tiles"),
                     "How a broadcast weight load meets the activation wave. together: the drawn circuit, a row's weights "
                     "written in all columns in one clock, which spaces tiles by columns + rows per clock. skewed: delay "
-                    "registers that keep today's spacing, with their area, energy and leakage.",
+                    "registers that keep today's spacing, with their area, energy and leakage. dot_tiles: INT8 in routed 8x8 dot-product "
+                    "tiles that take a new set of weights at once, bf16 skewed.",
                     "vlsr/weight_arrival.py, vlsr/derivations/weight_load_sim.py"),
     "array_drain": (("by_format",),
                     "Fill and drain of the matrix array in every mapper from its own format: 224 clocks for the bf16 mesh, "
@@ -44,9 +49,17 @@ OPTIONS: Dict[str, tuple] = {
     "hbm_bank_groups": (("stack_id_gap_2", "stack_id_gap_3"),
                         "HBM4 with two bank groups of eight banks in each stack ID (JESD270-4A), 12 dice high. The number is tCCDR in "
                         "clocks, the gap between reads from different stack IDs.", "vlsr/hbm_accuracy.py, docs/results/engine_fixes.md"),
-    "array_glitches": (("counted",),
+    "expert_weights": (("streamed",),
+                       "The chosen experts' weights go from HBM into the arrays while the products run. Today they are fetched whole "
+                       "first, into storage the die does not have (320 MB a layer at 16 users). The buffer that puts HBM's replies "
+                       "back in order is in the area, leakage and energy.", "vlsr/array_corrections.py, workloads/builders.py"),
+    "sram_clock": (("array",),
+                   "On-die SRAM serves one read or write a port each array clock (318.7 MHz), not each 500 MHz clock of its own with a "
+                   "crossing nobody charges.", "vlsr/fabric.py"),
+    "array_glitches": (("counted", "spice"),
                        "Switching of the multiplier-adders before they settle, which the routed blocks' zero-delay activity leaves "
-                       "out. INT8 is our measurement with cell delays; bf16 borrows the ratio of our E4M3 cell.",
+                       "out. INT8 is our measurement with cell delays; bf16 borrows the ratio of our E4M3 cell. spice keeps 42% of "
+                       "it: gate-level simulation turns partial swings into full ones.",
                        "data/number_formats/nangate45_format_blocks.json, vlsr/array_corrections.py"),
     "bus_repeaters": (("coupled",),
                       "Controller-to-bank bus repeaters sized to close at the slow corner while both neighbours switch the other way.",
@@ -57,6 +70,9 @@ OPTIONS: Dict[str, tuple] = {
     "power_gate_breakeven": (("by_node",),
                              "At 7 nm, the break-even time of the array power gate solved for ASAP7 at 27 C (5.9 us), not the 45 nm one.",
                              "data/techpacks/asap7.yaml, lever.power_gate_header.sram.TT_0.7V_27C"),
+    "node_sram_energy": (("published",),
+                         "SRAM energy at 7 nm from Google's table (8 KB: 10 pJ at 45 nm, 7.5 at 7 nm), not from sqrt(area) V^2, which is "
+                         "about six times lower.", "vlsr/node_scaling.py"),
     "package_wires": (("solved",),
                       "Lanes on an interposer or package solved as coupled lossy lines, with time of flight, reflections and an eye that "
                       "must stay open, in place of the Elmore delay.", "vlsr/package_lines.py"),
@@ -97,10 +113,11 @@ def choice(name: str) -> Optional[str]:
 
 
 @contextmanager
-def scope(options: Optional[Mapping[str, str]]):
+def scope(options: Optional[Mapping[str, str]], *, hbm_stacks: int = 2):
+    """``hbm_stacks`` sizes the reorder buffer of ``expert_weights``."""
     token = _active.set(check(options))
     try:
-        if any(choice(name) for name in ("weight_load", "array_drain", "array_glitches")):
+        if any(choice(name) for name in ("weight_load", "array_drain", "array_glitches", "expert_weights", "corner")):
             from vlsr.array_corrections import installed
         else:
             installed = nullcontext
@@ -108,7 +125,7 @@ def scope(options: Optional[Mapping[str, str]]):
             from vlsr.package_lines import installed as solved_lines
         else:
             solved_lines = nullcontext
-        with installed(), solved_lines():
+        with installed(**({"hbm_stacks": hbm_stacks} if installed is not nullcontext else {})), solved_lines():
             yield
     finally:
         _active.reset(token)

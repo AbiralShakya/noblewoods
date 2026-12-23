@@ -1531,7 +1531,12 @@ def _moe(b: _Builder, ls: LayerSpec, m: MLPSpec, x: Tensor, out: Tensor) -> None
     sel13, sel2 = fetched * w13.bytes / e_chip, fetched * w2.bytes / e_chip
     # the selected experts' weights are fetched by data-dependent addressing: the gather holds that traffic and
     # the grouped GEMMs below declare the same banks as their weight operand (zero-byte accesses)
-    b.gather("experts.select", fetched, per_exp, src=[(w13, sel13), (w2, sel2)], fusion=nm("experts"))
+    from vlsr.accuracy import choice
+    streamed = choice("expert_weights") == "streamed" and not c.training
+    if not streamed:
+        b.gather("experts.select", fetched, per_exp, src=[(w13, sel13), (w2, sel2)], fusion=nm("experts"))
+    # Streamed, each GEMM reads its own experts' weights as it runs, like any other weight; no kernel holds them all.
+    weights = (lambda size: {"w_reads": size}) if streamed else (lambda size: {"w_operand": size})
     # Grouped GEMMs per microbatch: the expected assignments spread over the expected touched experts as integer
     # token counts (some experts get one row more), so m * n * k * count is the FLOP count and mappers see the
     # real per-expert row counts.
@@ -1545,7 +1550,7 @@ def _moe(b: _Builder, ls: LayerSpec, m: MLPSpec, x: Tensor, out: Tensor) -> None
     n_rows = sum(rows * cnt for rows, cnt in shapes) or 1
     for suffix, (rows, cnt) in zip(("", ".rest"), shapes):
         share, rshare = cnt / inst, rows * cnt / n_rows
-        b.matmul(f"experts.gate_up{suffix}", rows, n_up * f, D, cnt * mbs, w=w13, w_operand=sel13 * share,
+        b.matmul(f"experts.gate_up{suffix}", rows, n_up * f, D, cnt * mbs, w=w13, **weights(sel13 * share),
                  component="experts", ins=[(perm, perm.bytes * rshare)], outs=[(hmid, hmid.bytes * rshare)],
                  fusion=nm("experts"), token_dim=False)
     act = b.act("moe_act", assign * f, transient=True)
@@ -1558,7 +1563,7 @@ def _moe(b: _Builder, ls: LayerSpec, m: MLPSpec, x: Tensor, out: Tensor) -> None
     eo = b.act("moe_expert_out", assign * D)
     for suffix, (rows, cnt) in zip(("", ".rest"), shapes):
         share, rshare = cnt / inst, rows * cnt / n_rows
-        b.matmul(f"experts.down{suffix}", rows, D, f, cnt * mbs, w=w2, w_operand=sel2 * share, component="experts",
+        b.matmul(f"experts.down{suffix}", rows, D, f, cnt * mbs, w=w2, **weights(sel2 * share), component="experts",
                  ins=[(act, act.bytes * rshare)], outs=[(eo, eo.bytes * rshare)], fusion=nm("experts"), token_dim=False)
     b.collective("moe.ep_combine", "all_to_all", a2a, ep_deg, "ep")
     combined = b.act("moe_latent_out", tok * D) if m.expert_dim else out

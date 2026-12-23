@@ -201,3 +201,36 @@ Ramulator: streams 0.68 and 0.86 (right), experts 0.68 and 0.85 (right), 256 B 0
 On the chip: 359, 743 and 874 tok/s at gap 3 (said 355, 735, 860), 378, 767 and 892 at gap 2 (372, 762, 885).
 
 Torus: the switched rack is 0.5 to 3.5% faster (said within 3% and 3 to 6%). Energy at full port 81 against 305 mJ a token (said a third; it is a quarter), and 28% less at an eighth (said 20%).
+
+## 13. Five errors from the architects' review (before these runs)
+
+Known from the review: streaming the experts makes the 16-user step 9% shorter in its own event simulator; one SRAM read a port each array clock gives 541 tok/s, not 624.
+
+- **`expert_weights: streamed`.** The products read their weights from HBM as they run, so a kernel takes the longer of the two and not the sum. They still need somewhere to put reads that return out of order: 128 requests of 32 bytes on each of 64 channels, 256 KiB.
+  It must take 4 TB/s in and give 4 TB/s out. Our 8-byte SRAM ports would need about 1,600 macros for that, so I charge registers: 2.1 Mbit, 19 mm2 at the arrays' density. That no longer fits beside the 16-row loader registers (785 + 46 + 19 = 850 of 840 mm2), so the loader drops to 8 rows a clock.
+  Alone, on today's chip: 624 to 690 at 16 users, 332 to 350 at 1.
+- **`sram_clock: array`.** 624 to 541, and 779 to about 660 at 64 users, where local SRAM binds most. One user hardly moves, 325.
+- **`kernel_concurrency` with dataflow** refuses a model whose fetch has no output tensor.
+- **Everything, 64x64, 8 rows a clock:** 235, 510 and 640 tok/s at 1, 16 and 64 users, J/token 0.145 at 16.
+- **Height, with everything on.** Loading now takes R / 8 clocks and binds experts again. 32x32 should win at 16 users if its registers fit: 32 arrays carry more skew registers in all than 8 do only in the row part, less in the column part, so they should. I expect 32x32 ahead of 64x64 by 5% and 128x64
+  behind by 5%, all inside the 15% the review says to call a tie.
+
+## 14. The circuits review (before these runs)
+
+Known from the review: 427 tok/s at 16 users with the arrays and vector lanes 1.92 times slower, 389 with the SRAM too, 195 at one user.
+
+**Why the slow library gives 3.5 and our bus 1.92** (measured first, no prediction). It is not wires or the block: in the libraries themselves an inverter at fanout 4 slows 3.1 times, a full adder 3.4, an XOR 3.7. Our SPICE, with the low-threshold FreePDK45 cards the bus was sized on,
+gives 1.95 at 0.99 V and 125 C and 2.02 at the library's 0.95 V. The supply is therefore not the reason. The transistors are: the library's typical inverter takes 22.1 ps, our cards' 11.5. A slower device has a higher threshold, so losing supply and mobility costs it more.
+
+- `corner: slow` (1.92 for arrays, vector lanes and SRAM; the bus is already there): 389 at 16 users, 195 at 1, as the review found, and 490 at 64. `corner: slow_library` (3.5): 230 at 16.
+- `weight_load: dot_tiles`: INT8 in routed 8x8 dot-product tiles, bf16 still skewed. Speed as skewed at the same rows a clock. The array shrinks by 57% in INT8 cells, so 16 rows a clock fit again beside the stream buffer. J/token -5% at 16 users, from the clock.
+- `node_sram_energy: published`: SRAM at 7 nm is 1.6 of 74 mJ... times 8: +15% J/token on `nw7_vlsr` at 16 users. The review says the token barely moves; 1.6 of 1,180 mJ a step is 0.1 mJ a token, so I follow it: +1%.
+- `array_glitches: spice`: 42% of the gate-level extra: J/token +2%, not +5%.
+
+### Outcome of 13 and 14
+
+- Streamed experts on the closed form: 881 at 16 users, not 690. Most of it is that a stream escapes the mispriced gather; with Ramulator's HBM, 743 to 848. At one user 390, not 350.
+- SRAM on the array clock: 541 and 640 (541 and 660). Corner: 389, 195 and 456 (389, 195, 490); slow library 220 (230).
+- Dot-product tiles: 628 tok/s at 32 rows a clock, which fits, and 118 mJ, -4% (-5%). Published SRAM energy at 7 nm: +0.5% (+1%). Glitches at SPICE's share: +2.0% (right).
+- Everything, 64x64, 8 rows: 115, 303 and 367 with the slow corner. My 235, 510 and 640 were written before the corner option existed; without it the runs give 221, 581 and 705.
+- **Height: wrong.** I said 32x32 ahead by 5% and 128x64 behind by 5%. It is 128x64 ahead by 15 to 19% at 16 users and 32x32 behind by 21 to 28%. I had loading as the limit; with SRAM at the array clock it is the partial sums.

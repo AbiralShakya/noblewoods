@@ -60,6 +60,37 @@ def registers(fmt: str, columns: int, rows_per_clock: int, hop: int) -> Dict[str
             "internal_pj_per_weight": stages * real["weight_shift_internal_pj_per_write"]}
 
 
+# Routed 8x8 INT8 dot-product tile against the Gemmini-shaped cell of the same flow, per cell: standard cells um2, idle clock
+# pJ a cycle, pJ a multiply-add at zero delay with new weights every 2 clocks, and with cell delays. Inside a tile nothing waits for a wave.
+DOT_TILE = {"side": 8, "area": 653 / 1513, "idle": 0.27 / 1.16, "energy": 0.84 / 0.94, "glitch_pj": 4.76 - 0.84}
+
+
+def tile_delay_words(rows_per_clock: int, columns: int) -> int:
+    """Weights in delay registers when whole tiles, not cells, are skewed: 8 cells share each step."""
+    s = DOT_TILE["side"]
+    return s * s * delay_words(columns // s, max(1, rows_per_clock // s), 1)
+
+
+def _dot_tiles(p, m, n):
+    """INT8 in dot-product tiles. Between tiles sums and activations still step, so whole tiles are skewed; the loader's bus is kept and priced as before.
+    Not priced: spreading 8 weights to each cell column inside a tile, and the extra pins of the tile."""
+    from vlsr.backends import openroad
+    from vlsr.ir import FORMAT_BITS
+    mesh, clock, count = p["matrix"]["meshes"]["int8"], p["matrix"]["clock_ghz"], m["count"]
+    block = next(b for b in openroad.block_library()["blocks"] if b["format"] == "int8")
+    words = tile_delay_words(n, m["systolic_columns_by_format"]["int8"])
+    cells = words * FORMAT_BITS["int8"] * block["assembly"]["edge_register_area_um2"] / 1e6
+    saved = (1 - DOT_TILE["area"]) * mesh["area_mm2"] - cells * block["core_area_um2"] / block["cell_area_um2"]
+    m["area_mm2"] -= count * saved
+    p["logic_area_estimate_mm2"] -= count * saved
+    p["compute_area_per_array_mm2"] -= saved
+    m["leakage_w"] -= count * (1 - DOT_TILE["area"]) * mesh["leakage_w"]
+    p["powered_idle_w"][m["name"]] -= count * clock / 1000 * (1 - DOT_TILE["idle"]) * mesh["idle_pj_per_cycle"]
+    m["energy_pj_per_mac"] = {**m["energy_pj_per_mac"], "int8": m["energy_pj_per_mac"]["int8"] * DOT_TILE["energy"]}
+    s = DOT_TILE["side"]
+    m["systolic_fill_cycles_by_format"] = {**m["systolic_fill_cycles_by_format"], "int8": m["shape"][0] // s + m["shape"][1] // s}
+
+
 def edit_profile(p: Dict[str, Any], weight_load: str) -> Dict[str, Any]:
     """Apply ``accuracy.weight_load`` to a compiled logic profile."""
     m = p["compute"][0]
@@ -67,15 +98,19 @@ def edit_profile(p: Dict[str, Any], weight_load: str) -> Dict[str, Any]:
         return p
     meshes, n = p["matrix"]["meshes"], m["weight_load_rows_per_cycle"]
     hops = {f: e["mac_pipeline_stages"] + e["tile_latency"] + 1 for f, e in meshes.items()}
-    m["weight_arrival"], m["wave_row_cycles_by_format"] = weight_load, hops
+    m["weight_arrival"], m["wave_row_cycles_by_format"] = ("together" if weight_load == "together" else "skewed"), hops
+    if weight_load == "dot_tiles":
+        _dot_tiles(p, m, n)
+        hops = {f: h for f, h in hops.items() if f != "int8"}
     columns = m["systolic_columns_by_format"]
+    empty = {"bits": 0, "area_mm2": 0.0, "leakage_w": 0.0, "pj_per_weight": 0.0, "internal_pj_per_weight": 0.0}
     if weight_load == "together":
         m["assumptions"]["weight_arrival"] = (
             "Derived: the loader writes a row in all columns at once, so tiles start at least "
             + ", ".join(f"{spacing(columns[f], n, h, math.ceil(m['shape'][0] / n))} clocks apart in {f}" for f, h in hops.items())
             + " (vlsr/weight_arrival.py).")
         return p
-    added = {f: registers(f, columns[f], n, h) for f, h in hops.items()}
+    added = {f: registers(f, columns[f], n, hops[f]) if f in hops else empty for f in m["stationary_write_energy_pj"]}
     area = sum(a["area_mm2"] for a in added.values())
     m["area_mm2"] += m["count"] * area
     p["logic_area_estimate_mm2"] += m["count"] * area
