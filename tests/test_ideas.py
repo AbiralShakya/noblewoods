@@ -14,8 +14,8 @@ def test_an_idea_that_changes_nothing_changes_nothing():
 
 def test_fusing_removes_exactly_the_bytes_that_no_longer_travel():
     found = compare(Idea("epilogue", step=lambda s: fuse(s, "o_proj", "attn_residual_add", "post_attn_norm")), "smollm2_135m", "nvidia_a100_sxm4_80gb", **SMALL)
-    # Per layer: the attention output written and read back, and the sum the norm no longer reads. 30 layers, 576 wide, bf16.
-    saved = 30 * 3 * 1024 * 576 * 2
+    # Per layer two reads: the attention output, and the sum the norm reads. Both are still written, since the backward pass is not in this step. 30 layers, 576 wide, bf16.
+    saved = 30 * 2 * 1024 * 576 * 2
     hbm = next(row for row in found.rows() if row["part"] == "hbm" and row["what"] == "bytes_per_step")
     assert hbm["before"] - hbm["after"] == pytest.approx(saved, rel=1e-6)
 
