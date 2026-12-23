@@ -92,9 +92,11 @@ On a real die, effective memory bandwidth $\beta$ is set by the slowest of $b_1,
 
 ### Wire energy and RC delay
 
-The controller-to-bank bus on VLSR-45 uses parallel wires routed on the eighth metal layer (M8), each of length $L = 7.25\text{ mm}$. Field extraction in FasterCap on FreePDK45 gives a series resistance of $r = 187.5\ \Omega/\text{mm}$ and a capacitance of $c = 157\text{ fF/mm}$.
+The controller-to-bank bus on VLSR-45 uses parallel wires routed on the eighth metal layer (M8), each of length $L = 7.25\text{ mm}$. Every copper wire forms a capacitor against the static metal planes and silicon substrate above and below it—its **self-capacitance**—as well as side-to-side **coupling capacitance** to the parallel signal wires beside it. With neighboring wires held quiet, field extraction in FasterCap on FreePDK45 gives a series resistance of $r = 187.5\ \Omega/\text{mm}$ and a total capacitance of $c = 157\text{ fF/mm}$.
 
-Charging a wire of capacitance $C = cL$ from $0$ to supply voltage $V = 1.1\text{ V}$ draws $C V^2$ of energy from the power rail. Half is stored on the wire and half is dissipated as heat in the pull-up transistor; discharging the wire back to $0$ dissipates the stored $\frac{1}{2} C V^2$ in the pull-down. Each transition therefore spends $\frac{1}{2} c L V^2$ on average. When consecutive bits differ with probability $\alpha = \frac{1}{2}$, the dynamic energy per bit is
+Charging a wire of capacitance $C = cL$ from $0$ to the supply rail $V = V_{DD} = 1.1\text{ V}$ requires the pull-up transistor to move a total charge $q = C V$ off the rail. Because the supply holds a fixed potential $V$, delivering that charge draws $q V = C V^2$ of energy from the power supply. As charge builds up on the wire, however, the wire's voltage rises linearly from $0$ to $V$, so the average voltage opposing the incoming charge is only $\frac{1}{2} V$ ($\int_0^V C v\,dv = \frac{1}{2} C V^2$). Half of the rail's energy—$\frac{1}{2} C V^2$—is therefore stored in the electric field around the wire, while the other half is lost as heat in the pull-up transistor's resistance. When the wire later discharges back to $0$, the supply does no work and the stored $\frac{1}{2} C V^2$ is dissipated as heat in the pull-down transistor. One full $0 \to 1 \to 0$ cycle therefore costs $C V^2$, or $\frac{1}{2} c L V^2$ per single transition on average.
+
+A wire only spends this energy when its voltage changes; holding a `0` or `1` across consecutive cycles moves no charge. In VLSI design, the fraction of bit transfers that switch a wire's state is called the **activity factor**, $\alpha$. For uncorrelated random bits, consecutive transfers differ half the time ($\alpha = 0.5$, or one full $0 \to 1 \to 0$ cycle every four bits), giving a dynamic energy per bit of
 
 $$
 \begin{aligned}
@@ -103,7 +105,7 @@ e_{\text{wire}} &= \frac{\alpha}{2}\, c L V^2 \\
 \end{aligned}
 $$
 
-Including the self-capacitance of the driving transistors brings the hand estimate to $0.40\text{ pJ/bit}$, and simulating the extracted wire in ngspice yields $0.44\text{ pJ/bit}$.<d-footnote>The $10\%$ gap between the hand estimate and ngspice comes from short-circuit current, which flows briefly from $V_{DD}$ to ground while an input transition crosses the switching threshold and both transistors conduct. Clocking the bus at twice the array rate with coupled repeaters raises the simulated cost to $0.48\text{ pJ/bit}$.</d-footnote> Wire energy grows linearly with length $L$.
+Including the driving transistors' own self-capacitance—the internal gate and drain junction capacitance that must charge and discharge alongside the wire—brings the hand estimate to $0.40\text{ pJ/bit}$, and simulating the extracted wire in ngspice yields $0.44\text{ pJ/bit}$.<d-footnote>The $10\%$ gap between the hand estimate and ngspice comes from short-circuit current, which flows briefly from $V_{DD}$ to ground while an input transition crosses the switching threshold and both transistors conduct. Clocking the bus at twice the array rate with coupled repeaters raises the simulated cost to $0.48\text{ pJ/bit}$.</d-footnote> Wire energy grows linearly with length $L$.
 
 Delay grows much faster. Charge injected at $x = 0$ must fill the near capacitance before pushing through the series resistance to reach downstream segments. Along a distributed RC line, voltage obeys the one-dimensional diffusion equation,
 
