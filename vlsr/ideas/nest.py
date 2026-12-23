@@ -8,7 +8,7 @@ Levels go from the outside in. ``for`` are the loops over what the level holds, 
 ``via`` names the network of that fan-out (a spread along the axis ``"units"`` goes to whole copies of the unit: each has the network to itself and reads what it needs, shared or not); ``keep`` are the tensors the level holds (all, if left out). ``"remote": True`` is the same memory in the
 other copies: a mesh whose cores own all the storage reads A from other cores (remote, over ``via``) and B from its own. A size is a whole number, ``"rest"`` (what is
 left of the dimension), an expression over the dimensions such as ``"min(N, 360)"``, where ``lanes`` is what one copy of the unit multiplies a clock in
-the operation's number format, or ``"fit"`` (searched: powers of two, least time, then least energy in the memories).
+the operation's number format, or ``"fit"`` (searched: powers of two; of those within 1% of the least time, the least energy in the memories).
 
 A product is C[M,N] = sum over K of A[M,K] B[K,N], ``G`` times. Any other operation states its own ``dims`` and ``tensors``; a coordinate may be a sum of
 dimensions with strides, so a convolution's input is ``"4*E + R"``.
@@ -22,7 +22,7 @@ import itertools
 import math
 import operator
 import re
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 OUTPUT = "C"
@@ -596,16 +596,15 @@ def analyse(steps: Sequence[Step], problem: Problem, machine: Machine, *, homes:
             for i, s, net in nets:
                 along: Dict[str, int] = {}
                 varies: Dict[str, bool] = {}
-                whole = 1                                      # copies of the unit, and how many of them get bytes of their own
+                whole = 1                                      # copies of the unit, each with this network to itself
                 for d, n, a in s.spread:
                     if a == UNITS:
                         whole *= n
                         continue
                     along[a] = along.get(a, 1) * n
                     varies[a] = varies.get(a, False) or (d in t.dims and n > 1)
-                branch = math.prod(space[i + 1:below]) if any(space[i + 1:below]) else 1
-                deeper = {d: n for _, x in fan if _ > i for d, n, _a in x.spread}
-                inner = math.prod(n for d, n in deeper.items() if d in t.dims) if combined else branch
+                deeper = [(d, n) for q, x in fan if q > i for d, n, _ in x.spread]
+                inner = math.prod(n for d, n in deeper if d in t.dims or not combined)          # what one stop passes on to the levels below it
                 into, out = down_bytes * inner, up_bytes * inner
                 road = "" if net.kind == "bus" else "/" + ("".join(sorted(a for a in net.shape if not varies.get(a, False) and along.get(a, 1) > 1)) or net.enter or "x")
                 one_stop = _moved(t, box(t, below, i + 1), loops) if c != "unit" else box(t, below, i + 1).volume(t)
@@ -715,19 +714,18 @@ def plan(nest: Sequence[Mapping[str, Any]], problem: Problem, machine: Machine, 
     grids = [sorted({min(2 ** e, problem.dims[d]) for e in range(math.ceil(math.log2(max(problem.dims[d], 1))) + 1)}) for d in asked]
     if (count := math.prod(map(len, grids))) > SEARCH_LIMIT:
         raise NestError(f"{unknown} 'fit' sizes give {count} nests to try; state some of them (at most {SEARCH_LIMIT})")
-    best, why = None, None
+    works, why = [], None
     for guess in itertools.product(*grids):
         try:
             found = analyse(resolve(nest, problem.dims, fit=guess, lanes=machine.lanes)[0], problem, machine, **options)
         except NestError as error:
             why = why or error
             continue
-        cost = (round(found.cycles, 6), sum((t.read_bytes + t.write_bytes) * machine.levels[level.removesuffix(REMOTE)].pj_per_byte for level, per in found.traffic.items() for t in per.values()))
-        if best is None or cost < best[0]:
-            best = cost, found
-    if best is None:
+        works.append((found.cycles, sum((t.read_bytes + t.write_bytes) * machine.levels[level.removesuffix(REMOTE)].pj_per_byte for level, per in found.traffic.items() for t in per.values()), found))
+    if not works:
         raise NestError(f"no 'fit' size works; the first refusal: {why}")
-    return best[1]
+    fastest = min(works, key=lambda w: w[0])[0]
+    return min((w for w in works if w[0] <= 1.01 * fastest), key=lambda w: w[1])[2]
 
 
 def product(m: int, n: int, k: int, g: int = 1, *, a: float = 1.0, b: float = 1.0, c: float = 1.0, sums: float = 4.0, shared: Sequence[str] = ()) -> Problem:

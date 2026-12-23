@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import copy
 import math
-from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Union
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Union
 
 from vlsr.ideas.memory import CLASSES, hardware, row, with_hardware
 from vlsr.ideas.nest import NestError

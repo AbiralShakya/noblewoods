@@ -15,7 +15,7 @@ import difflib
 import math
 import re
 from dataclasses import replace
-from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple, Union
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple, Union
 
 from vlsr.ideas import nest as nests
 from vlsr.ideas.nest import Level, Machine, NestError, Network, Problem, Tensor, index
@@ -328,7 +328,7 @@ def schedule(hw, step: Workload) -> Dict[str, Dict[str, Any]]:
             present.pop(name, None)
         if op.name in out:
             roles, problem = problem_of(op, out[op.name])
-            steps, _ = nests.resolve(rule["nest"], problem.dims)
+            steps, _ = nests.resolve(rule["nest"], problem.dims, lanes=1 << 20)
             for j, role in roles.items():
                 if not problem.tensors[role].output:
                     present[op.accesses[j].tensor.name] = _placing(steps, problem, role)
@@ -355,7 +355,7 @@ def _in_place(op: Op, rule, present) -> Tuple[str, ...]:
     if not claimed:
         return ()
     roles, problem = problem_of(op, rule)
-    steps, _ = nests.resolve(rule["nest"], problem.dims)
+    steps, _ = nests.resolve(rule["nest"], problem.dims, lanes=1 << 20)
     where = {role: op.accesses[j].tensor.name for j, role in roles.items() if not problem.tensors[role].output}
     ready = tuple(role for role, name in where.items() if present.get(name) and present[name] == _placing(steps, problem, role) and not present[name][2])
     if claimed == "auto":
@@ -415,16 +415,15 @@ class NestMapper:
         rule = self.rules[op.name]
         roles, problem = problem_of(op, rule, unit.accumulator_fmt.get(op.compute_fmt) if op.kind == "matmul" else None)
         homes = {role: home_levels[op.accesses[j].tensor.name].name for j, role in roles.items()}
-        for role in problem.tensors:                           # an operand another member of a fused kernel hands over never leaves the innermost level
+        for role in problem.tensors:                           # an operand another member of a fused kernel hands over comes from the outermost level that keeps it
             homes.setdefault(role, None)
+        outermost = lambda role: next((e["level"] + (nests.REMOTE if e.get("remote") else "") for e in rule["nest"] if e.get("keep") is None or role in e["keep"]), rule["nest"][0]["level"])
+        homes = {role: where or outermost(role) for role, where in homes.items()}
         key = (rule["id"], rule["carried"], unit.name, op.compute_fmt, op.kind, tuple(sorted(op.vector_ops.items())), tuple(problem.dims.items()),
                tuple((r, t.index, t.element_bytes, t.sum_bytes, homes[r]) for r, t in problem.tensors.items()))
         if key not in self.memo:
             wanted = {e["level"] for e in rule["nest"]} | {h for h in homes.values() if h}
             machine = machine_of(hw, unit, op, problem, used=self.used, names=wanted | {n.level for n in networks_of(hw).values() if n.level})
-            for role, where in homes.items():
-                if where is None and any(problem.tensors[role].name.startswith(op.name) for _ in "x"):
-                    homes[role] = next((e["level"] + (nests.REMOTE if e.get("remote") else "") for e in rule["nest"] if e.get("keep") is None or role in e["keep"]), rule["nest"][0]["level"])
             self.memo[key] = nests.plan(rule["nest"], problem, machine, homes=homes, carried=rule["carried"]), machine
         found, machine = self.memo[key]
         rows = {m.name for m in hw.memory}

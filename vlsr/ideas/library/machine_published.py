@@ -7,7 +7,7 @@ No constant here is fitted. Each comes from the paper or file named beside it. T
 from __future__ import annotations
 
 import math
-from typing import Any, Dict, List, Mapping, Sequence, Tuple
+from typing import Any, Dict, List, Mapping, Sequence
 
 from vlsr.ideas.memory import dataflow
 from vlsr.ir import Access, Op, Tensor, Workload

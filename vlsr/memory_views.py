@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import json
 import math
-from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence
 
 STAY = ("weight", "embedding_table", "kv_cache", "recurrent_state", "optimizer_state", "master_weight")
 
@@ -66,6 +66,8 @@ def occupancy(result: Mapping[str, Any]) -> List[Dict[str, Any]]:
             change[level][first[name]] += size
             change[level][last[name] + 1] -= size
     decisions = ((result.get("constraints") or {}).get("mapping") or {}).get("decisions") or {}
+    kernels = {op["name"]: op for op in report.get("ops", ())}
+    owner = {member: name for name, k in (result["traffic_log"].get("kernels") or {}).items() for member in k["ops"]}
     out = []
     live = dict.fromkeys(stay, 0.0)
     for i, op in enumerate(step.ops):
@@ -74,6 +76,10 @@ def occupancy(result: Mapping[str, Any]) -> List[Dict[str, Any]]:
         for level, held in (plan.get("held_bytes") or {}).items():
             if not level.endswith("(remote)"):
                 tiles[level] = sum(b for role, b in held.items() if role not in (plan.get("at_home") or {}).get(level, ())) * plan["copies_used"][level]
+        if not plan.get("held_bytes"):                         # the engine's own plan states what it reserves
+            for tile in ((kernels.get(owner.get(op.name, op.name)) or {}).get("tile_plans") or {}).values():
+                for level, size in (tile.get("reserved_bytes") or {}).items():
+                    tiles[level] = tiles.get(level, 0.0) + size
         for l in levels:
             name = l["name"]
             live[name] += change[name][i]
@@ -194,8 +200,10 @@ def mapping(result: Mapping[str, Any]) -> List[Dict[str, Any]]:
         plan = decisions.get(op.name) or {}
         lost = plan.get("lost") or {}
         blocked = max(lost, key=lost.get) if lost else None
-        text = plan.get("nest") or {k: plan[k] for k in ("dataflow", "tile", "loop_order", "active_banks", "waves", "algorithm") if plan.get(k)}
-        out.append({"operation": op.name, "layer": op.layer, "phase": op.phase, "unit": ", ".join(plan.get("units") or kernel.get("units") or ()), "chosen_by": {"nest": "user", None: "analytic model"}.get(plan.get("decision"), "search"),
+        tiles = kernel.get("tile_plans") or {}
+        tile = tiles.get(op.name) or next(iter(tiles.values()), None)     # a fused kernel has one plan for all its members
+        text = plan.get("nest") or {k: (tile or plan)[k] for k in ("dataflow", "tile", "grid", "loop_order", "active_banks", "waves", "reserved_bytes") if (tile or plan).get(k)}
+        out.append({"operation": op.name, "layer": op.layer, "phase": op.phase, "unit": ", ".join(plan.get("units") or kernel.get("units") or ()), "chosen_by": "user" if plan.get("decision") == "nest" else "search" if tile or plan else "analytic model",
                     "products": op.flops / 2, "utilization": plan.get("utilization", kernel.get("utilization")), "bound_by": kernel.get("bound_by"), "blocked_by": blocked, **{f"lost_{re_name(k)}": v for k, v in lost.items()},
                     "schedule": json.dumps(text, default=str) if text else None})
     keys = list(dict.fromkeys(k for row in out for k in row))

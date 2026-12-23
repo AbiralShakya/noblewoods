@@ -1,8 +1,8 @@
 """Machines and nests of the user's own (vlsr/ideas/machine, memory, nest): counted against a walk of every element, hand counts, RTL and published chips."""
-import copy
 import itertools
 import math
 import random
+from dataclasses import replace
 
 import pytest
 
@@ -13,7 +13,7 @@ from vlsr.ideas import nest as N
 from vlsr.ideas.library import machine_published as P
 from vlsr.ideas.library.machine_five import FIVE, WEIGHTS, two_arrays, wide
 from vlsr.ideas.library.machine_two_units import share
-from vlsr.ideas.machine import MachineError, add, dram, machine, mesh, parts_table, remove, resize, simd, sram
+from vlsr.ideas.machine import add, dram, machine, mesh, parts_table, remove, resize, simd, sram
 from vlsr.memory_views import product_curve, working_set
 
 MODEL = "data/models/smollm2_135m"
@@ -164,7 +164,7 @@ def test_a_wrong_nest_says_what_is_wrong(change, message):
 
 def test_more_multipliers_than_the_unit_has():
     with pytest.raises(N.NestError, match="multiplies 64 pairs at once; the unit can take 32"):
-        N.plan(GOOD, N.product(32, 32, 64), N.replace(BOX, slots=32))
+        N.plan(GOOD, N.product(32, 32, 64), replace(BOX, slots=32))
 
 
 def test_a_typo_in_an_operation_or_a_claim_that_does_not_hold():

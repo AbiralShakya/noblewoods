@@ -6,7 +6,7 @@
 HBM figures are stated: 3.9 pJ a bit at the DRAM and 1.6 TB/s for two HBM3 stacks (JEDEC JESD238A, 819 GB/s a stack), and 0.4 pJ a bit for the interface
 (vlsr/presets/fabric). The energy at the DRAM is Ayna's for HBM3 reads (docs/DRAM_ENERGY.md).
 """
-from vlsr.ideas.machine import EVERYTHING, array, bus, dram, link, machine, mesh, registers, simd, sram
+from vlsr.ideas.machine import EVERYTHING, array, dram, link, machine, mesh, registers, simd, sram
 from vlsr.ideas.memory import dataflow
 
 STACKS = dict(pj_per_bit=3.5, source="HBM3 reads at the DRAM without its interface, docs/DRAM_ENERGY.md")
