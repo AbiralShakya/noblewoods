@@ -183,7 +183,7 @@ Distance shapes energy in the same way. Adding the per-byte transfer costs acros
 
 We now turn to the compute ceiling $\pi$. Rather than wiring every multiplier directly to SRAM, AI accelerators arrange multipliers into a 2D grid called a **systolic array**, where operands pass rhythmically from neighbor to neighbor one cell per cycle. VLSR-45 organizes its $32{,}768$ INT8 multiply-accumulate cells into **weight-stationary** arrays, modeled after the open-source Gemmini generator, where each cell in an $R$-row by $C$-column grid pins one weight inside a local register and reuses it across many inputs. Activations enter from the left and step one column east per cycle, while running partial sums flow south down each column, accumulating one product per row.
 
-An activation reaches column $c$ exactly $c$ cycles after entering column $0$, and a partial sum reaches row $r$ exactly $h r$ cycles after leaving row $0$, where $h$ is the pipeline depth per row ($h = 1$ cycle in INT8, $h = 3$ cycles for a three-stage BF16 multiply-adder). Inputs therefore enter as a slanted diagonal wavefront. After the final activation enters cell $(0, 0)$, the last partial sum exits the bottom-right corner after
+An activation reaches column $c$ exactly $c$ cycles after entering column $0$, and a partial sum reaches row $i$ exactly $h i$ cycles after leaving row $0$, where $h$ is the pipeline depth per row ($h = 1$ cycle in INT8, $h = 3$ cycles for a three-stage BF16 multiply-adder). Inputs therefore enter as a slanted diagonal wavefront. After the final activation enters cell $(0, 0)$, the last partial sum exits the bottom-right corner after
 
 $$t_{\text{drain}} = h R + C - 2\ \text{cycles}.$$
 
@@ -206,15 +206,19 @@ $$\Delta t_{\text{broadcast}} \ge C + h(r - 1)\ \text{cycles}.$$
 
 At $r = 32$ rows per cycle, $\Delta t_{\text{broadcast}}$ is $95$ cycles in INT8 and $125$ cycles in BF16; writing more rows per cycle actually worsens the spacing. Under that collision-free spacing, Qwen4-35B-A3B decode throughput drops from $624$ to $94\text{ tok/s}$.
 
-One way to avoid the collision is a **skewed loader**, which places a triangular staircase of delay registers at the top of the array, holding column $c$ back by $c$ cycles so incoming weight writes slant along the same diagonal as the activation wavefront. Across eight arrays at $16$ rows/cycle, those flip-flops consume $46\text{ mm}^2$. Inside our $840\text{ mm}^2$ die alongside the memory buffers, the fastest skewed loader that fits is $r = 8$ rows/cycle on eight $64 \times 64$ arrays (refilling in $64/8 = 8$ cycles), or $r = 16$ rows/cycle on four $128 \times 64$ arrays (also $8$ cycles). An alternative is to replace single-multiplier systolic cells with **$8 \times 8$ dot-product tiles**, coarser units that compute $8$ simultaneous $8$-element dot products internally. Each tile absorbs $64$ weights at once and cuts per-cell flip-flops from $144$ to $23$ ($57\%$ smaller cell area), though its internal weight routing is more intricate. Our baseline chip (VLSR-45) uses the skewed loader at $r = 8$.
+One way to avoid the collision is a **skewed loader**, which places a triangular staircase of delay registers at the top of the array, holding column $c$ back by $c$ cycles so incoming weight writes slant along the same diagonal as the activation wavefront. Across eight arrays at $16$ rows/cycle, those flip-flops consume $46\text{ mm}^2$. Inside our $840\text{ mm}^2$ die alongside the memory buffers, the fastest skewed loader that fits is $r = 8$ rows/cycle on eight $64 \times 64$ arrays (refilling in $64/8 = 8$ cycles), or $r = 16$ rows/cycle on four $128 \times 64$ arrays (also $8$ cycles). Our baseline chip (VLSR-45) uses the skewed loader at $r = 8$.
+
+An alternative is to replace single-multiplier systolic cells with **$8 \times 8$ dot-product tiles**, coarser units that compute $8$ simultaneous $8$-element dot products internally. Each tile absorbs $64$ weights at once and cuts per-cell flip-flops from $144$ to $23$ ($57\%$ smaller cell area), though its internal weight routing is more intricate.
 
 ### Partial sums and array height
 
-With $P = 32{,}768$ INT8 multipliers fixed by area, how should we choose the array height $R$ and width $C$? In a matrix multiplication with inner reduction dimension $K$, each output element is a sum of $K$ products. When $K$ exceeds the array height $R$, each column can sum only $R$ products at a time and must split the accumulation across $K/R$ passes, or **folds**. Between folds, each column reads its $4$-byte running partial sum from local SRAM and writes the updated $4$-byte sum back, creating $8$ bytes of SRAM traffic per $R$ multiplications. Keeping all $32{,}768$ cells busy every cycle demands $8 \times 32{,}768 / R$ bytes per cycle from local SRAM. Clocking local SRAM at the array rate avoids the latency and synchronization hardware of a **clock-domain crossing**, giving $2{,}048\text{ B/cycle}$ across its ports. Keeping SRAM from bottlenecking the array requires
+With $32{,}768$ INT8 multipliers fixed by area, how should we choose the array height $R$ and width $C$? In a matrix multiplication with inner reduction dimension $K$, each output element is a sum of $K$ products. When $K$ exceeds the array height $R$, each column can sum only $R$ products at a time and must split the accumulation across $K/R$ passes, or **folds**. Between folds, each column reads its $4$-byte running partial sum from local SRAM and writes the updated $4$-byte sum back, creating $8$ bytes of SRAM traffic per $R$ multiplications. Keeping all $32{,}768$ cells busy every cycle therefore demands $8 \times 32{,}768 / R$ bytes per cycle from local SRAM.
+
+Clocking local SRAM at the array rate avoids the latency and synchronization hardware of a **clock-domain crossing**. Across the chip's $256$ active local-SRAM banks ($32$ per array across $8$ arrays), each with an $8$-byte ($64$-bit) port, that single clock supplies $256 \times 8 = 2{,}048\text{ B/cycle}$. Keeping SRAM from bottlenecking the arrays requires
 
 $$\frac{8 \times 32{,}768}{R} \le 2{,}048 \implies R \ge 128\ \text{rows}.$$
 
-Combining compute, weight refill, and partial-sum traffic for a weight block serving $n$ tokens gives the time the block occupies an array,
+Dividing each token's partial-sum traffic ($8 \times 32{,}768 / R$ bytes) by the $2{,}048\text{ B/cycle}$ SRAM bandwidth gives $128 / R$ cycles per token, or $128\,n / R$ cycles across $n$ tokens. Combining compute ($n$ cycles), weight refill ($R / r$ cycles), and partial-sum traffic ($128\,n / R$ cycles) gives the time a weight block occupies an array,
 
 $$t_{\text{block}} = \max\!\left(n,\; \frac{R}{r},\; \frac{128\,n}{R}\right)\ \text{cycles},$$
 
@@ -238,32 +242,28 @@ Height $R$ and loader width $r$ must change together. Doubling $R$ from $64$ to 
 *Simulated Qwen4-35B-A3B decode throughput (tokens/s, $4{,}096$ context, $25^\circ\text{C}$) at constant $32{,}768$ INT8 multipliers.* As predicted, $128 \times 64$ leads at every batch size ($+15\%$ at $16$ users, $+21\%$ at $64$ users). At $256 \times 128$, throughput drops because of the $16$-cycle reload floor and tile padding whenever a matrix dimension is not a multiple of $256$ or $128$.
 
 {% exercise %}
-Standard integer systolic arrays accumulate INT8 products in 32-bit registers. If inputs and weights are clipped to $[-127, +127]$ ($\lvert a \rvert \le A, \lvert w \rvert \le B$), what is the smallest signed width $W$ that can never overflow over a sum of $K$ products? Evaluate $W$ inside a $64$-row column ($K = 64$) and in accumulator SRAM ($K = 4{,}096$).
+Standard integer systolic arrays accumulate INT8 products in 32-bit registers. If inputs and weights are clipped to $[-127, +127]$ ($\lvert a \rvert \le a_{\max},\; \lvert w \rvert \le w_{\max}$), what is the smallest signed width $W$ that can never overflow over a sum of $K$ products? Evaluate $W$ inside a $64$-row column ($K = 64$) and in accumulator SRAM ($K = 4{,}096$).
 {% solution %}
-The largest magnitude occurs when every product hits its bound with the same sign, giving $K A B$. A signed two's-complement register of $W$ bits holds values up to $2^{W-1} - 1$, so overflow is impossible whenever $2^{W-1} - 1 \ge K A B$, or
+The largest magnitude occurs when every product hits its bound with the same sign, giving $K\, a_{\max}\, w_{\max}$. A signed two's-complement register of $W$ bits holds values up to $2^{W-1} - 1$, so overflow is impossible whenever $2^{W-1} - 1 \ge K\, a_{\max}\, w_{\max}$, or
 
-$$W = \lfloor \log_2(K A B) \rfloor + 2.$$
+$$W = \lfloor \log_2(K\, a_{\max}\, w_{\max}) \rfloor + 2.$$
 
-With $A = B = 127$ and $K = 64$, $64 \times 127^2 = 1{,}032{,}256 < 2^{20}$, so $W = 21$ bits suffice inside the array mesh and INT32 wastes $11$ bits per cell. At $K = 4{,}096$, $4{,}096 \times 127^2 = 66{,}064{,}384 < 2^{26}$, so $W = 27$ bits suffice in accumulator SRAM. Trimming those unused bits in NanGate45 standard-cell layouts reduces cell area by $23\%$, idle clock energy by $28\%$, and token energy by $3\text{–}4\%$ with bit-identical outputs.
+With $a_{\max} = w_{\max} = 127$ and $K = 64$, $64 \times 127^2 = 1{,}032{,}256 < 2^{20}$, so $W = 21$ bits suffice inside the array mesh and INT32 wastes $11$ bits per cell. At $K = 4{,}096$, $4{,}096 \times 127^2 = 66{,}064{,}384 < 2^{26}$, so $W = 27$ bits suffice in accumulator SRAM. Trimming those unused bits in NanGate45 standard-cell layouts reduces cell area by $23\%$, idle clock energy by $28\%$, and token energy by $3\text{–}4\%$ with bit-identical outputs.
 {% endexercise %}
 
 ### Partial-sum read-back
 
 Both the formula above and the AccelForge architectural model ranked $128 \times 64$ ahead of $64 \times 64$. To verify that ranking at the cycle-accurate hardware level, we implemented the array, skewed loader, SRAM banks, and HBM feeder in register-transfer-level (RTL) SystemVerilog and simulated $6.7$ million sums in the Verilator RTL simulator. On dense and expert INT8 matrix multiplies, the analytical model matched RTL within $2\text{–}8\%$ and kept the same ranking. On BF16 decode attention, however, the taller $128 \times 64$ array ran slower than $64 \times 64$.
 
-The cause is column transit latency. Because each BF16 cell has a three-stage pipelined adder ($h = 3$), a partial sum launched at row $0$ does not exit row $R - 1$ and return to local SRAM until
+The cause is column transit latency. A partial sum launched at row $0$ must step through all $R$ rows (at $h$ cycles per row) and then write back to local SRAM, taking
 
 $$D = h R + 2\ \text{cycles}.$$
 
-In INT8 ($h = 1$), $D$ is $66$ cycles on $64$ rows and $130$ on $128$. In BF16 ($h = 3$), $D$ rises to $194$ cycles on $64$ rows and $386$ cycles on $128$ rows. The next reduction fold of an output block cannot start until its running sum has written back to SRAM.
+In INT8 ($h = 1$), that round-trip is $66$ cycles on $64$ rows and $130$ on $128$. In BF16 ($h = 3$), it stretches to $194$ cycles on $64$ rows and $386$ cycles on $128$ rows. The next reduction fold of an output block cannot read its updated running sum until those $D$ cycles have elapsed.
 
-Large dense layers have dozens of independent output blocks to interleave while a sum travels down the column. Decode attention's score-by-value product has only $B = 4$ output blocks per head at $P = 8$ cycles per tile, so it returns to the same output block every $B P = 32$ cycles, long before $D = 194$ or $386$. With a single accumulator slot per output block ($S = 1$), the array stalls on every fold.
+Large dense layers have dozens of independent output blocks to interleave while a sum is in flight down the column, so by the time the array returns to a block, its sum is already waiting in SRAM. Decode attention's score-by-value product has only $m = 4$ output blocks per head at $\tau = 8$ cycles per tile, so it returns to the same output block every $m \tau = 32$ cycles, long before $D = 194$ or $386$. With a single accumulator slot per output block ($S = 1$), the array stalls on every fold waiting for the previous fold to finish its trip down the column.
 
-Allocating $S$ independent running-sum slots per output block in local SRAM removes the stall. Folds cycle round-robin across the $S$ copies, and the $S$ partial sums are added once at the end.<d-footnote>Maintaining $S$ copies uses no extra SRAM bandwidth. The first fold of each copy starts from zero instead of reading SRAM, which frees exactly $S$ read cycles to drain the completed sums of the previous block. Four BF16 sums on $128 \times 32$ columns occupy $6\text{ KB}$ per array.</d-footnote> With $F$ folds per block, $B$ interleaved blocks, tile spacing $P$, and rounded read-back latency $D' = P\lceil D/P \rceil$, the exact RTL fold time is
-
-$$T_{\text{folds}} = \max\!\left(F B P,\;\; \left(\left\lceil \frac{F}{S} \right\rceil - 1\right)D' + \big((F - 1) \bmod S + 1\big) B P\right).$$
-
-Running Qwen3-8B ($16$ users, $4{,}096$ context) in RTL simulation alongside this equation shows how $S$ changes the array ranking.
+Allocating $S$ rotating accumulator slots per output block in local SRAM hides that transit latency. Instead of waiting for fold $1$ to return, the array launches folds $1, \dots, S$ back-to-back into separate slots, cycling round-robin so no slot is reused until $S$ folds later, and adds the $S$ partial sums once at the end.<d-footnote>Maintaining $S$ copies uses no extra SRAM bandwidth. The first fold of each copy starts from zero instead of reading SRAM, which frees exactly $S$ read cycles to drain the completed sums of the previous block. Four BF16 sums on $128 \times 32$ columns occupy $6\text{ KB}$ per array.</d-footnote> Modeling this slot-reuse latency alongside our RTL simulation of Qwen3-8B ($16$ users, $4{,}096$ context) shows how $S$ restores the array ranking.<d-footnote>With $F$ folds per block, $m$ interleaved output blocks, tile spacing $\tau$, and rounded read-back latency $D' = \tau\lceil D/\tau \rceil$, the exact RTL fold time is $T_{\text{folds}} = \max\!\left(F m \tau,\;\; (\lceil F/S \rceil - 1)D' + ((F - 1) \bmod S + 1) m \tau\right)$.</d-footnote>
 
 | Partial-sum slots $S$ | $64 \times 64$ RTL (tok/s) | $64 \times 64$ Model (tok/s) | $128 \times 64$ RTL (tok/s) | $128 \times 64$ Model (tok/s) |
 | ---: | ---: | ---: | ---: | ---: |
@@ -272,7 +272,7 @@ Running Qwen3-8B ($16$ users, $4{,}096$ context) in RTL simulation alongside thi
 | 2 sums | 263.0 | 260.3 | 232.1 | 240.0 |
 | **4 sums** | **263.0** | **261.0** | **328.5** | **328.5** |
 
-At $S = 1$, the $128 \times 64$ array drops $57\%$ below its unchecked speed and trails $64 \times 64$. At $S = 4$, it recovers its full $328.5\text{ tok/s}$. The same hazard appears in Qwen4-35B-A3B at batch $1$ inside its four small hyper-connection stream-mixing matrices ($B = 1$ output block), which need up to $S = 8$ slots.
+At $S = 1$, the $128 \times 64$ array drops $57\%$ below its unchecked speed and trails $64 \times 64$. At $S = 4$, it recovers its full $328.5\text{ tok/s}$. The same hazard appears in Qwen4-35B-A3B at batch $1$ inside its four small per-layer residual-mixing matrices, which have only $m = 1$ output block and need up to $S = 8$ slots.
 
 ## Refresh, process corners, and SRAM margins
 
