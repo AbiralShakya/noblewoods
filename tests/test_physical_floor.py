@@ -417,7 +417,7 @@ EXPECTED_STATUS = {
     'rate_cerebras_wse3_attention': NOMINAL,
     'rate_groq_tsp_attention': (NOMINAL[0], NOMINAL[1], None),
     'tenstorrent_wormhole_n150_decode': NOMINAL,
-    'aws_trainium2_decode': ('unverified', 'partial', None),
+    'aws_trainium2_decode': NOMINAL,
     # Thermal is excluded by the caller, so the throughput is a labeled counterfactual.
     'hbm_decode_marginal': ('feasible', 'nominal counterfactual', 'counterfactual: thermal excluded'),
 }
@@ -482,7 +482,8 @@ def _floor_is_bounded(result, stem):
     for stage in stages:
         record = stage["constraints"]["physical_floor"]
         floor = record["seconds"]
-        if stem in {"rate_cerebras_wse3_attention", "rate_groq_tsp_attention", "tenstorrent_wormhole_n150_decode"}:
+        if stem in {"rate_cerebras_wse3_attention", "rate_groq_tsp_attention", "tenstorrent_wormhole_n150_decode",
+                    "aws_trainium2_decode"}:
             assert floor is None
             assert all(row["seconds"] is None for row in record.get("resources", {}).values())
             assert stage["seconds"] > 0
