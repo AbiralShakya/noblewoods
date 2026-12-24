@@ -6134,25 +6134,36 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                     map_unit = library_tiling(unit, k, op)
                     res, fallback = decide(("mapping", i), lambda: run_mapper(op_eff, map_unit, hl, k),
                                            immutable=pricing_only and op.kind != "gather" and profile is None)
-                    if (not replaying and not pricing_only and profile is None
+                    lowered = None
+                    if replaying:
+                        kept = _fixed_plan.plan.decisions.get(("vector lowering", i))
+                        if kept is not None:
+                            # the plan's choice of unit stands; its cycles follow the unit's present rates
+                            name, mapped = kept
+                            lane = hw.unit(name)
+                            cycles, by_class = vector_cycles(op_eff, lane)
+                            lowered = lane, replace(deepcopy(mapped), cycles=cycles, cycles_by_class=by_class)
+                    elif (not pricing_only and profile is None
                             and (constraint is None or constraint.unit is None)
                             and op.kind not in unit_for and op.name not in nested):
                         lowered = _lower_padded_matmul_to_vector(
                             hw, op_eff, unit, res, hl,
                             memory_backend=mem_be, staging="staging" not in skip_terms,
                         )
-                        if lowered is not None:
-                            unit, res = lowered
-                            f_hz = unit.timing_units_per_s
-                            ckey = f"compute:{unit.name}"
-                            if used_vector is not None:
-                                key = f"fma:{op_eff.compute_fmt}" if f"fma:{op_eff.compute_fmt}" in unit.vector_rates else "fma"
-                                used_vector[unit.name].add(key)
-                                k.vector_classes.setdefault(unit.name, set()).add(key)
-                                k.mapped_vector_units.add(unit.name)
+                        if lowered is not None and _fixed_plan is not None:
+                            _fixed_plan.capture(("vector lowering", i), (lowered[0].name, lowered[1]))
+                    if lowered is not None:
+                        unit, res = lowered
+                        f_hz = unit.timing_units_per_s
+                        ckey = f"compute:{unit.name}"
+                        if used_vector is not None:
+                            key = f"fma:{op_eff.compute_fmt}" if f"fma:{op_eff.compute_fmt}" in unit.vector_rates else "fma"
+                            used_vector[unit.name].add(key)
+                            k.vector_classes.setdefault(unit.name, set()).add(key)
+                            k.mapped_vector_units.add(unit.name)
                     if replaying and res.plan is not None and not subset:
                         reserve_workspace(unit, res.plan, k)
-                if replaying:
+                if replaying and (mapped_member is not None or lowered is None):
                     from vlsr.fixed_plan import reprice_mapping
 
                     res = reprice_mapping(_fixed_plan.plan.hardware, hw, unit, op_eff, res, mp,
