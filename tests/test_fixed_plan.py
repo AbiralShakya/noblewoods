@@ -252,12 +252,34 @@ def test_replay_refuses_spilling_captured_tensors(monkeypatch):
 
 def test_analytic_intake_reprices_cached_work():
     hw = toy_hw()
+    hw = replace(hw, compute=hw.compute[:1])   # the array alone: with a vector unit these small products move to it
     op = gemm("projection", 8, 4, 4)
     wl = wl_of([op, replace(op, name="another projection")])
     _, plan = capture_plan(hw, wl, mapper="analytic", include_latency=False)
     slowed = set_path(hw, f"compute.{hw.compute[0].name}.operand_ingress_bytes_per_s", 1000)
     result = plan.replay(slowed, view="fixed_clock")
     assert [row.time_s for row in result.ops] == pytest.approx([0.096, 0.096])
+
+
+def test_replay_keeps_a_small_product_on_the_vector_unit():
+    """A port of the array does not slow a product the plan moved off it; a slower vector unit does."""
+    from vlsr.evaluate import evaluate
+
+    hw = toy_hw()
+    wl = wl_of([gemm("projection", 8, 4, 4)])
+    base, plan = capture_plan(hw, wl, mapper="analytic", include_latency=False)
+    array, vector = hw.compute[0].name, base.ops[0].units[0]
+    assert vector != array
+    slow_port = set_path(hw, f"compute.{array}.operand_ingress_bytes_per_s", 1000)
+    slow_lanes = replace(hw, compute=[replace(u, vector_rates={k: v / 4 for k, v in u.vector_rates.items()})
+                                      if u.name == vector else u for u in hw.compute])
+    for changed in (slow_port, slow_lanes):
+        replayed = plan.replay(changed, view="fixed_clock").ops[0]
+        direct = evaluate(changed, wl, mapper="analytic", include_latency=False).ops[0]
+        assert replayed.units == direct.units == [vector]
+        assert replayed.time_s == pytest.approx(direct.time_s)
+    assert plan.replay(slow_port, view="fixed_clock").ops[0].time_s == base.ops[0].time_s
+    assert plan.replay(slow_lanes, view="fixed_clock").ops[0].time_s > base.ops[0].time_s
 
 
 def test_pricing_replay_charges_clock_energy_once():
