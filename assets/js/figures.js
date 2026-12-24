@@ -1448,18 +1448,18 @@
   FIGS["design-levers"] = function (host) {
     var D = {
       1: [
-        ["VLSR-45 (baseline)", 118.9, 502.3, C.bg],
-        ["Four 128×64 arrays", 124.4, 492.4, C.sram],
-        ["Half weight-load rate (4 rows/cyc)", 70.5, 780.6, C.neg],
-        ["1 vector bank / array (not 8)", 76.3, 626.4, C.neg],
-        ["VLSR-45 v2 (5× 128×64, 2 MiB SRAM)", 125.9, 515.0, C.mxu]
+        ["VLSR-45 (baseline)", 113.7, 527.8, C.bg],
+        ["Four 128×64 arrays", 113.5, 536.6, C.sram],
+        ["Half weight-load rate (4 rows/cyc)", 70.5, 788.8, C.neg],
+        ["1 vector bank / array (not 8)", 74.1, 648.7, C.neg],
+        ["VLSR-45 v2 (5× 128×64, 2 MiB SRAM)", 125.9, 530.3, C.mxu]
       ],
       16: [
-        ["VLSR-45 (baseline)", 313.5, 180.2, C.bg],
-        ["Four 128×64 arrays", 361.0, 167.1, C.sram],
-        ["Half weight-load rate (4 rows/cyc)", 227.9, 238.7, C.neg],
-        ["1 vector bank / array (not 8)", 122.5, 319.2, C.neg],
-        ["VLSR-45 v2 (5× 128×64, 2 MiB SRAM)", 435.3, 153.0, C.mxu]
+        ["VLSR-45 (baseline)", 305.6, 186.8, C.bg],
+        ["Four 128×64 arrays", 351.2, 173.5, C.sram],
+        ["Half weight-load rate (4 rows/cyc)", 227.9, 242.0, C.neg],
+        ["1 vector bank / array (not 8)", 121.3, 322.7, C.neg],
+        ["VLSR-45 v2 (5× 128×64, 2 MiB SRAM)", 435.3, 157.9, C.mxu]
       ]
     };
     var u = 16;
