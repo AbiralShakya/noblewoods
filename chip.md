@@ -253,7 +253,7 @@ With $a_{\max} = w_{\max} = 127$ and $K = 64$, $64 \times 127^2 = 1{,}032{,}256 
 
 ### Partial-sum read-back
 
-Both the formula above and the AccelForge architectural model ranked $128 \times 64$ ahead of $64 \times 64$. To verify that ranking at the cycle-accurate hardware level, we implemented the array, skewed loader, SRAM banks, and HBM feeder in register-transfer-level (RTL) SystemVerilog and simulated $6.7$ million sums in the Verilator RTL simulator. On dense and expert INT8 matrix multiplies, the analytical model matched RTL within $2\text{–}8\%$ and kept the same ranking. On BF16 decode attention, however, the taller $128 \times 64$ array ran slower than $64 \times 64$.
+The block-time formula above predicts that taller $128 \times 64$ arrays always beat $64 \times 64$ arrays. On dense and expert INT8 matrix multiplies, cycle-accurate hardware simulation agrees within $2\text{–}8\%$ and preserves that ranking.<d-footnote>Verified by simulating the array, skewed loader, SRAM banks, and HBM feeder in cycle-accurate SystemVerilog RTL across $6.7$ million partial sums.</d-footnote> On BF16 decode attention, however, the taller $128 \times 64$ array actually runs slower than $64 \times 64$.
 
 The cause is column transit latency. A partial sum launched at row $0$ must step through all $R$ rows (at $h$ cycles per row) and then write back to local SRAM, taking
 
@@ -276,7 +276,7 @@ At $S = 1$, the $128 \times 64$ array drops $57\%$ below its unchecked speed and
 
 ## Refresh, process corners, and SRAM margins
 
-The RTL simulations also explained the $2\text{–}8\%$ slowdown on expert INT8 matrix multiplies. Because DRAM stores each bit as charge on a leaky capacitor, all HBM4 channels must periodically pause for **all-bank refresh** to rewrite their cells, blacking out transfers for $t_{RFC} = 490\text{ ns}$ every $3.9\ \mu\text{s}$. Even though HBM4's average bandwidth exceeds the loaders' $0.68\text{ TB/s}$ draw, bridging that blackout plus $130\text{ ns}$ of refill latency without starving the arrays requires a decoupling **stream buffer** of at least
+Even when the arrays and local SRAM are balanced, off-chip DRAM introduces periodic stalls that account for the remaining $2\text{–}8\%$ slowdown on expert INT8 matrix multiplies. Because DRAM stores each bit as charge on a leaky capacitor, all HBM4 channels must periodically pause for **all-bank refresh** to rewrite their cells, blacking out transfers for $t_{RFC} = 490\text{ ns}$ every $3.9\ \mu\text{s}$. Even though HBM4's average bandwidth exceeds the loaders' $0.68\text{ TB/s}$ draw, bridging that blackout plus $130\text{ ns}$ of refill latency without starving the arrays requires a decoupling **stream buffer** of at least
 
 $$(490 + 130)\ \text{ns} \times 0.68\ \text{TB/s} = 422\ \text{KB}.$$
 
