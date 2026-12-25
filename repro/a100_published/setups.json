@@ -1,0 +1,1454 @@
+{
+ "title": "Thirty changes measured on NVIDIA A100 GPUs: setups only",
+ "collected": "2026-12-25",
+ "rule": "Changes were picked by how completely the source states the setup. Where a source sweeps a value, the ends of the sweep or a point both setups share were taken.",
+ "how_to_use": "Predict ratio_to_predict for each id: a time after over a time before. This file holds no result. The linked pages show results, so do not open them before the predictions are fixed. Titles that make a claim are shortened.",
+ "fields": {
+  "common": "what both setups share",
+  "before": "the first setup",
+  "after": "the second setup"
+ },
+ "changes": [
+  {
+   "id": "c01",
+   "kind": "batch size",
+   "source": "Hugging Face blog, post on running BLOOM-176B with PyTorch scripts, September 2022 (title shortened)",
+   "link": "https://huggingface.co/blog/bloom-inference-pytorch-scripts",
+   "place": "first throughput table (8x80GB A100), row 'ds-inference fp16', columns bs 1 and bs 128",
+   "hardware": "one node of 8 A100 80 GB, Jean Zay HPC",
+   "software": "DeepSpeed-Inference with its injected transformer kernels; the post asks for deepspeed>=0.7.3; script bloom-ds-inference.py",
+   "model": {
+    "name": "BLOOM-176B",
+    "layers": 70,
+    "hidden": 14336,
+    "heads": 112,
+    "kv_heads": 112,
+    "head_dim": 128,
+    "ffn": 57344,
+    "ffn_type": "GELU",
+    "vocab": 250880,
+    "positions": "ALiBi"
+   },
+   "common": {
+    "gpus": 8,
+    "parallel": "tensor parallel over 8",
+    "number_format": "FP16 weights, activations and cache",
+    "prompt_tokens": "a few: eight fixed sentences of 3 to 8 words, repeated to fill the batch, padded",
+    "output_tokens": 100,
+    "decoding": "greedy, KV cache on"
+   },
+   "before": {
+    "batch": 1
+   },
+   "after": {
+    "batch": 128
+   },
+   "what_changes": "only the batch size",
+   "measured": "ms per generated token = wall time of generate() / (batch x 100 new tokens), averaged over 5 calls after a warm-up; the wall time covers tokenizing, the prompt and 100 decode steps",
+   "ratio_to_predict": "ms per generated token after / before (multiply by 128 for the ratio of wall times of one call)",
+   "source_leaves_out": [
+    "exact software versions",
+    "interconnect and whether the parts are SXM",
+    "prompt length in tokens"
+   ]
+  },
+  {
+   "id": "c02",
+   "kind": "batch size",
+   "source": "NVIDIA DeepLearningExamples, PyTorch/LanguageModeling/Transformer-XL/README.md",
+   "link": "https://github.com/NVIDIA/DeepLearningExamples/tree/master/PyTorch/LanguageModeling/Transformer-XL",
+   "place": "Inference performance: NVIDIA DGX A100 (1x A100 40GB), Large model, table 'FP16, pure Python', rows batch 1 and 32, column 'Latency Avg (ms)'",
+   "hardware": "1 A100 40 GB of an NVIDIA DGX A100",
+   "software": "PyTorch, NGC container pytorch-20.06-py3, eager Python, script scripts/inference_benchmark.sh",
+   "model": {
+    "name": "Transformer-XL large (WikiText-103)",
+    "layers": 18,
+    "hidden": 1024,
+    "heads": 16,
+    "head_dim": 64,
+    "ffn": 4096,
+    "vocab": 267735,
+    "attention": "relative positions; keys and values cover the cached memory and the current segment"
+   },
+   "common": {
+    "gpus": 1,
+    "phase": "forward only",
+    "number_format": "FP16",
+    "segment_tokens": 128,
+    "memory_tokens": 1600,
+    "same_length": true,
+    "output": "adaptive softmax, cutoffs 19997, 39997, 199997, div_val 4"
+   },
+   "before": {
+    "batch": 1
+   },
+   "after": {
+    "batch": 32
+   },
+   "what_changes": "only the batch size",
+   "measured": "mean time in ms of one forward pass over a segment (batch x 128 new tokens against 1,600 cached positions), with the loss; the memory of hidden states is updated each pass",
+   "ratio_to_predict": "ms per forward pass after / before",
+   "source_leaves_out": [
+    "number of passes averaged",
+    "clocks"
+   ]
+  },
+  {
+   "id": "c03",
+   "kind": "batch size",
+   "source": "Soil & Silicon, 'Understanding GQA and MQA', Evan Carlson, 5 November 2026",
+   "link": "https://soilandsilicon.dev/posts/understanding-gqa-and-mqa/",
+   "place": "appendix table 'CUDA-Graph Decode Experiment', column MHA, mode 'CUDA graph', rows batch 1 and batch 128, context 1,000",
+   "hardware": "1 A100-SXM4-40GB (Modal)",
+   "software": "PyTorch 2.13.0+cu130, CUDA 13.0; attention written by hand with matmul and softmax, no fused attention kernel",
+   "model": {
+    "name": "GPT-2 small",
+    "layers": 12,
+    "hidden": 768,
+    "heads": 12,
+    "kv_heads": 12,
+    "head_dim": 64,
+    "ffn": 3072,
+    "ffn_type": "GELU",
+    "vocab": 50257,
+    "positions": "learned"
+   },
+   "common": {
+    "gpus": 1,
+    "number_format": "FP32 weights, activations and cache",
+    "cache": "allocated for 1,024 positions, attention reads the active ones",
+    "attention_code": "grouped: queries are reshaped so each KV head scores its group in one matmul; K and V are never copied",
+    "context_tokens": 1000,
+    "execution": "CUDA graph replay"
+   },
+   "before": {
+    "batch": 1
+   },
+   "after": {
+    "batch": 128
+   },
+   "what_changes": "only the batch size",
+   "measured": "median (p50) time in ms of one decode step that adds one token to every sequence; the step is captured once as a CUDA graph and replayed 50 times in each of 5 trials, 2 rounds",
+   "ratio_to_predict": "ms per decode step after / before",
+   "source_leaves_out": [
+    "clocks and power limit"
+   ]
+  },
+  {
+   "id": "c04",
+   "kind": "context or prompt length",
+   "source": "Qwen2.5 documentation, 'Speed Benchmark' page, repository tag v2.5",
+   "link": "https://github.com/QwenLM/Qwen2.5/blob/v2.5/docs/source/benchmark/speed_benchmark.rst",
+   "place": "table '7B (vLLM)', rows BF16 with input length 1 and 30720",
+   "hardware": "1 A100 80 GB",
+   "software": "vLLM 0.6.3, PyTorch 2.4.0, CUDA 12.1, Flash Attention 2.6.3, Transformers 4.46.0; gpu_memory_utilization=0.9, max_model_len=32768, enforce_eager=False",
+   "model": {
+    "name": "Qwen2.5-7B-Instruct",
+    "layers": 28,
+    "hidden": 3584,
+    "heads": 28,
+    "kv_heads": 4,
+    "head_dim": 128,
+    "ffn": 18944,
+    "ffn_type": "SwiGLU",
+    "vocab": 152064,
+    "positions": "RoPE"
+   },
+   "common": {
+    "gpus": 1,
+    "batch": 1,
+    "number_format": "BF16",
+    "output_tokens": 2048
+   },
+   "before": {
+    "prompt_tokens": 1
+   },
+   "after": {
+    "prompt_tokens": 30720
+   },
+   "what_changes": "only the prompt length",
+   "measured": "tokens a second = 2,048 generated tokens / wall time of one generate() call, prompt included, after warm-up calls (examples/speed-benchmark/speed_benchmark_vllm.py)",
+   "ratio_to_predict": "seconds of the whole call after / before (equals tokens a second before / after)",
+   "source_leaves_out": [
+    "whether the part is SXM or PCIe",
+    "the tokenized length of the shortest input",
+    "number of repeats"
+   ]
+  },
+  {
+   "id": "c05",
+   "kind": "context or prompt length",
+   "source": "MosaicML LLM Foundry, scripts/train/benchmarking/README.md (A100 tables unchanged since commit b2a43a1477, 19 October 2023)",
+   "link": "https://github.com/mosaicml/llm-foundry/blob/main/scripts/train/benchmarking/README.md",
+   "place": "table 'A100 80GB with 1600 Gbps node-node interconnect (RoCE)', model 7b, 8 GPUs, rows SeqLen 1024 and 65536",
+   "hardware": "one node of 8 A100 80 GB",
+   "software": "the sweep script of that commit names image mosaicml/pytorch:2.1.0_cu121-python3.10-ubuntu20.04 and code tag v0.0.4; PyTorch FSDP, FULL_SHARD, no CPU offload; the README says the models use Flash Attention and the config of that commit sets attn_impl triton",
+   "model": {
+    "before": {
+     "name": "MPT 7b",
+     "layers": 32,
+     "hidden": 4096,
+     "heads": 32,
+     "kv_heads": 32,
+     "head_dim": 128,
+     "ffn": 16384,
+     "ffn_type": "GELU",
+     "vocab": 50368,
+     "positions": "learned, one vector for each position",
+     "parameters": 6654664704
+    },
+    "after": {
+     "name": "MPT 7b",
+     "layers": 32,
+     "hidden": 4096,
+     "heads": 32,
+     "kv_heads": 32,
+     "head_dim": 128,
+     "ffn": 16384,
+     "ffn_type": "GELU",
+     "vocab": 50368,
+     "positions": "learned, one vector for each position",
+     "parameters": 6918905856
+    }
+   },
+   "common": {
+    "gpus": 8,
+    "parallel": "data parallel, parameters sharded by FSDP",
+    "phase": "training",
+    "optimizer": "AdamW (decoupled_adamw), gradient clipping by norm",
+    "number_format": "FP32 parameters with BF16 autocast (amp_bf16)",
+    "activation_checkpointing": true,
+    "gradient_accumulation": 2,
+    "tokens_per_step": 1048576
+   },
+   "before": {
+    "context": 1024,
+    "microbatch_per_gpu": 64,
+    "global_batch": 1024
+   },
+   "after": {
+    "context": 65536,
+    "microbatch_per_gpu": 1,
+    "global_batch": 16
+   },
+   "what_changes": "sequence length, with the number of sequences divided by the same factor so the tokens in a step stay the same; the table of position vectors grows with the length",
+   "measured": "tokens a second over the 8 GPUs in training: forward, backward and optimizer step, column 'Throughput (T/s)'",
+   "ratio_to_predict": "time per trained token after / before (equals tokens a second before / after; both steps hold 1,048,576 tokens, so it is also the ratio of step times)",
+   "source_leaves_out": [
+    "which image and commit the A100 rows were really run with",
+    "number of steps averaged",
+    "node type"
+   ]
+  },
+  {
+   "id": "c06",
+   "kind": "context or prompt length",
+   "source": "MInference repository (arXiv 2407.02490), experiments/README.md, section 'End-to-End Benchmark' (title shortened)",
+   "link": "https://github.com/microsoft/MInference/blob/main/experiments/README.md",
+   "place": "latency table, column 'FlashAttention-2', rows 10K and 100K",
+   "hardware": "1 A100 80 GB",
+   "software": "PyTorch, Hugging Face Transformers, CUDA 12.3, Triton 2.1.0; script experiments/benchmarks/benchmark_e2e.py",
+   "model": {
+    "name": "Llama-3-8B-Instruct-Gradient-1048k",
+    "layers": 32,
+    "hidden": 4096,
+    "heads": 32,
+    "kv_heads": 8,
+    "head_dim": 128,
+    "ffn": 14336,
+    "ffn_type": "SwiGLU",
+    "vocab": 128256,
+    "positions": "RoPE"
+   },
+   "common": {
+    "gpus": 1,
+    "batch": 1,
+    "phase": "prefill only",
+    "number_format": "BF16",
+    "kv_cache": "not kept",
+    "attention": "full causal, FlashAttention-2"
+   },
+   "before": {
+    "prompt_tokens": 10000
+   },
+   "after": {
+    "prompt_tokens": 100000
+   },
+   "what_changes": "only the prompt length",
+   "measured": "seconds of one forward pass over the whole prompt without a KV cache, mean of 10 passes",
+   "ratio_to_predict": "seconds per pass after / before",
+   "source_leaves_out": [
+    "PyTorch and Transformers versions",
+    "whether the part is SXM or PCIe",
+    "whether the logits of every position were computed: the script of July 2024 does not restrict them, the later one keeps the last only",
+    "the paper says that for long prompts attention is split by head and the feed-forward block by sequence to fit memory, without the split sizes"
+   ]
+  },
+  {
+   "id": "c07",
+   "kind": "context or prompt length",
+   "source": "LongLoRA paper, arXiv 2309.12307 (title shortened)",
+   "link": "https://arxiv.org/abs/2309.12307",
+   "place": "Table 12, row 'Full FT', columns 8192 and 32768",
+   "hardware": "8 A100",
+   "software": "PyTorch, DeepSpeed ZeRO stage 2, Flash-Attention2; gradient checkpointing on (appendix A.1); the repository's command passes bf16 and AdamW (adamw_torch)",
+   "model": {
+    "name": "Llama-2-7B",
+    "layers": 32,
+    "hidden": 4096,
+    "heads": 32,
+    "kv_heads": 32,
+    "head_dim": 128,
+    "ffn": 11008,
+    "ffn_type": "SwiGLU",
+    "vocab": 32000,
+    "positions": "RoPE"
+   },
+   "common": {
+    "gpus": 8,
+    "parallel": "data parallel",
+    "batch_per_gpu": 1,
+    "gradient_accumulation": 8,
+    "phase": "training",
+    "trained_weights": "all",
+    "attention": "full causal"
+   },
+   "before": {
+    "context": 8192
+   },
+   "after": {
+    "context": 32768
+   },
+   "what_changes": "only the sequence length",
+   "measured": "hours for 1,000 training iterations (column 'Train hours'); one iteration is 8 accumulated micro-steps of 1 sequence on each GPU, then the optimizer step",
+   "ratio_to_predict": "hours after / before (each sequence becomes 4 times longer, the number of sequences stays)",
+   "source_leaves_out": [
+    "40 GB or 80 GB parts, SXM or PCIe (the longest runs need 80 GB)",
+    "PyTorch and DeepSpeed versions",
+    "the number format is in the repository's command, not in the paper",
+    "whether data loading is in the time"
+   ]
+  },
+  {
+   "id": "c08",
+   "kind": "model size",
+   "source": "MosaicML LLM Foundry, scripts/train/benchmarking/README.md (A100 tables unchanged since commit b2a43a1477, 19 October 2023)",
+   "link": "https://github.com/mosaicml/llm-foundry/blob/main/scripts/train/benchmarking/README.md",
+   "place": "table 'A100 80GB with 1600 Gbps node-node interconnect (RoCE)', 8 GPUs, SeqLen 8192, rows 1b and 3b",
+   "hardware": "one node of 8 A100 80 GB",
+   "software": "the sweep script of that commit names image mosaicml/pytorch:2.1.0_cu121-python3.10-ubuntu20.04 and code tag v0.0.4; PyTorch FSDP, FULL_SHARD, no CPU offload; the README says the models use Flash Attention and the config of that commit sets attn_impl triton",
+   "model": {
+    "before": {
+     "name": "MPT 1b",
+     "layers": 24,
+     "hidden": 2048,
+     "heads": 16,
+     "kv_heads": 16,
+     "head_dim": 128,
+     "ffn": 8192,
+     "ffn_type": "GELU",
+     "vocab": 50368,
+     "positions": "learned, one vector for each position",
+     "parameters": 1328533504
+    },
+    "after": {
+     "name": "MPT 3b",
+     "layers": 32,
+     "hidden": 2560,
+     "heads": 20,
+     "kv_heads": 20,
+     "head_dim": 128,
+     "ffn": 10240,
+     "ffn_type": "GELU",
+     "vocab": 50368,
+     "positions": "learned, one vector for each position",
+     "parameters": 2667566080
+    }
+   },
+   "common": {
+    "gpus": 8,
+    "parallel": "data parallel, parameters sharded by FSDP",
+    "phase": "training",
+    "optimizer": "AdamW (decoupled_adamw), gradient clipping by norm",
+    "number_format": "FP32 parameters with BF16 autocast (amp_bf16)",
+    "activation_checkpointing": false,
+    "context": 8192,
+    "microbatch_per_gpu": 3
+   },
+   "before": {
+    "model": "MPT 1b",
+    "gradient_accumulation": 4,
+    "global_batch": 96
+   },
+   "after": {
+    "model": "MPT 3b",
+    "gradient_accumulation": 6,
+    "global_batch": 144
+   },
+   "what_changes": "layers, width and heads; the micro-batch is the same, and the after setup accumulates 6 micro-batches before a step where the before setup accumulates 4",
+   "measured": "tokens a second over the 8 GPUs in training: forward, backward and optimizer step, column 'Throughput (T/s)'",
+   "ratio_to_predict": "time per trained token after / before (equals tokens a second before / after)",
+   "source_leaves_out": [
+    "which image and commit the A100 rows were really run with",
+    "number of steps averaged",
+    "node type"
+   ]
+  },
+  {
+   "id": "c09",
+   "kind": "model size",
+   "source": "Hugging Face optimum-benchmark, dataset llm-perf-leaderboard, revision 94a9713e1842",
+   "link": "https://huggingface.co/datasets/optimum-benchmark/llm-perf-leaderboard",
+   "place": "file perf-df-pytorch-cuda-unquantized-1xA100.csv, config 'bfloat16-sdpa', rows 01-ai/Yi-6B and 01-ai/Yi-34B",
+   "hardware": "1 NVIDIA A100-SXM4-80GB, host AMD EPYC 7742",
+   "software": "PyTorch 2.3.0+cu121, Transformers 4.40.2, Accelerate 0.30.1, optimum-benchmark 0.2.0, eager mode (torch_compile False), attention 'sdpa'",
+   "model": {
+    "before": {
+     "name": "Yi-6B",
+     "layers": 32,
+     "hidden": 4096,
+     "heads": 32,
+     "kv_heads": 4,
+     "head_dim": 128,
+     "ffn": 11008,
+     "ffn_type": "SwiGLU",
+     "vocab": 64000,
+     "positions": "RoPE"
+    },
+    "after": {
+     "name": "Yi-34B",
+     "layers": 60,
+     "hidden": 7168,
+     "heads": 56,
+     "kv_heads": 8,
+     "head_dim": 128,
+     "ffn": 20480,
+     "ffn_type": "SwiGLU",
+     "vocab": 64000,
+     "positions": "RoPE"
+    }
+   },
+   "common": {
+    "gpus": 1,
+    "batch": 1,
+    "prompt_tokens": 256,
+    "output_tokens": 64,
+    "number_format": "BF16",
+    "weights": "random (no_weights True)"
+   },
+   "before": {
+    "model": "Yi-6B"
+   },
+   "after": {
+    "model": "Yi-34B"
+   },
+   "what_changes": "layers, width, heads, KV heads and feed-forward width of one model family",
+   "measured": "median (p50) time of one decode step, report.per_token.latency.p50, 629 steps over 10 runs after 10 warm-up runs",
+   "ratio_to_predict": "time per decode step after / before",
+   "source_leaves_out": [
+    "clocks and power limit"
+   ]
+  },
+  {
+   "id": "c10",
+   "kind": "number of KV heads",
+   "source": "Soil & Silicon, 'Understanding GQA and MQA', Evan Carlson, 5 November 2026",
+   "link": "https://soilandsilicon.dev/posts/understanding-gqa-and-mqa/",
+   "place": "appendix table 'CUDA-Graph Decode Experiment', batch 128, context 1,000, mode 'CUDA graph', columns MHA and GQA",
+   "hardware": "1 A100-SXM4-40GB (Modal)",
+   "software": "PyTorch 2.13.0+cu130, CUDA 13.0; attention written by hand with matmul and softmax, no fused attention kernel",
+   "model": {
+    "before": {
+     "name": "GPT-2 small",
+     "layers": 12,
+     "hidden": 768,
+     "heads": 12,
+     "kv_heads": 12,
+     "head_dim": 64,
+     "ffn": 3072,
+     "ffn_type": "GELU",
+     "vocab": 50257,
+     "positions": "learned"
+    },
+    "after": {
+     "name": "GPT-2 small",
+     "layers": 12,
+     "hidden": 768,
+     "heads": 12,
+     "kv_heads": 3,
+     "head_dim": 64,
+     "ffn": 3072,
+     "ffn_type": "GELU",
+     "vocab": 50257,
+     "positions": "learned"
+    }
+   },
+   "common": {
+    "gpus": 1,
+    "number_format": "FP32 weights, activations and cache",
+    "cache": "allocated for 1,024 positions, attention reads the active ones",
+    "attention_code": "grouped: queries are reshaped so each KV head scores its group in one matmul; K and V are never copied",
+    "batch": 128,
+    "context_tokens": 1000,
+    "execution": "CUDA graph replay"
+   },
+   "before": {
+    "kv_heads": 12
+   },
+   "after": {
+    "kv_heads": 3
+   },
+   "what_changes": "only the number of KV heads (the key and value projections shrink with it)",
+   "measured": "median (p50) time in ms of one decode step that adds one token to every sequence; the step is captured once as a CUDA graph and replayed 50 times in each of 5 trials, 2 rounds",
+   "ratio_to_predict": "ms per decode step after / before",
+   "source_leaves_out": [
+    "clocks and power limit"
+   ]
+  },
+  {
+   "id": "c11",
+   "kind": "number of KV heads",
+   "source": "Soil & Silicon, 'Understanding GQA and MQA', Evan Carlson, 5 November 2026",
+   "link": "https://soilandsilicon.dev/posts/understanding-gqa-and-mqa/",
+   "place": "appendix table 'CUDA-Graph Decode Experiment', batch 128, context 1,000, mode 'Eager', columns MHA and MQA",
+   "hardware": "1 A100-SXM4-40GB (Modal)",
+   "software": "PyTorch 2.13.0+cu130, CUDA 13.0; attention written by hand with matmul and softmax, no fused attention kernel",
+   "model": {
+    "before": {
+     "name": "GPT-2 small",
+     "layers": 12,
+     "hidden": 768,
+     "heads": 12,
+     "kv_heads": 12,
+     "head_dim": 64,
+     "ffn": 3072,
+     "ffn_type": "GELU",
+     "vocab": 50257,
+     "positions": "learned"
+    },
+    "after": {
+     "name": "GPT-2 small",
+     "layers": 12,
+     "hidden": 768,
+     "heads": 12,
+     "kv_heads": 1,
+     "head_dim": 64,
+     "ffn": 3072,
+     "ffn_type": "GELU",
+     "vocab": 50257,
+     "positions": "learned"
+    }
+   },
+   "common": {
+    "gpus": 1,
+    "number_format": "FP32 weights, activations and cache",
+    "cache": "allocated for 1,024 positions, attention reads the active ones",
+    "attention_code": "grouped: queries are reshaped so each KV head scores its group in one matmul; K and V are never copied",
+    "batch": 128,
+    "context_tokens": 1000,
+    "execution": "eager PyTorch"
+   },
+   "before": {
+    "kv_heads": 12
+   },
+   "after": {
+    "kv_heads": 1
+   },
+   "what_changes": "only the number of KV heads (the key and value projections shrink with it)",
+   "measured": "median (p50) time in ms of one decode step that adds one token to every sequence; 10 timed eager steps in each of 5 trials, 2 rounds",
+   "ratio_to_predict": "ms per decode step after / before",
+   "source_leaves_out": [
+    "clocks and power limit",
+    "the article's separate eager sweep covers the same setups on another allocation; this entry uses the table named here"
+   ]
+  },
+  {
+   "id": "c12",
+   "kind": "number of KV heads",
+   "source": "DISTFLASHATTN paper, arXiv 2310.03294",
+   "link": "https://arxiv.org/abs/2310.03294",
+   "place": "Table 1, method Megatron-LM, 1x8 GPUs, 16K tokens per GPU (128K in all), columns LLaMA-7B and LLaMA-GQA",
+   "hardware": "one DGX box of 8 A100 80 GB with NVLink",
+   "software": "Megatron-LM model parallelism with the FlashAttention backend, as set up by the paper's authors",
+   "model": {
+    "before": {
+     "name": "LLaMA-7B",
+     "layers": 32,
+     "hidden": 4096,
+     "heads": 32,
+     "kv_heads": 32,
+     "head_dim": 128,
+     "ffn": 11008,
+     "ffn_type": "SwiGLU",
+     "vocab": 32000,
+     "positions": "RoPE"
+    },
+    "after": {
+     "name": "LLaMA-GQA (LLaMA-7B with grouped keys and values)",
+     "layers": 32,
+     "hidden": 4096,
+     "heads": 32,
+     "kv_heads": 8,
+     "head_dim": 128,
+     "ffn": 11008,
+     "ffn_type": "SwiGLU",
+     "vocab": 32000,
+     "positions": "RoPE"
+    }
+   },
+   "common": {
+    "gpus": 8,
+    "parallel": "Megatron-LM model parallelism over 8 (Korthikanti et al., 2023), which the paper calls tensor parallelism and which partitions the sequence too",
+    "phase": "training",
+    "optimizer": "Adam",
+    "sequence_tokens": 131072
+   },
+   "before": {
+    "kv_heads": 32
+   },
+   "after": {
+    "kv_heads": 8
+   },
+   "what_changes": "only the number of KV heads; the paper says keys and values are first copied out to 32 heads before the matrix products",
+   "measured": "seconds per training iteration, mean of 10 iterations after 10 of warm-up",
+   "ratio_to_predict": "seconds per iteration after / before",
+   "source_leaves_out": [
+    "number format",
+    "batch size of Table 1 (another table of the paper states batch size 1)",
+    "whether 128K means 131,072 or 128,000",
+    "software versions",
+    "gradient checkpointing setting of the Megatron-LM runs"
+   ]
+  },
+  {
+   "id": "c13",
+   "kind": "attention window",
+   "source": "MInference repository (arXiv 2407.02490), experiments/README.md, section 'End-to-End Benchmark' (title shortened)",
+   "link": "https://github.com/microsoft/MInference/blob/main/experiments/README.md",
+   "place": "latency table, row 100K, columns 'FlashAttention-2' and 'A-Shape' (the second column was called 'StreamingLLM' until October 2024, same numbers)",
+   "hardware": "1 A100 80 GB",
+   "software": "PyTorch, Hugging Face Transformers, CUDA 12.3, Triton 2.1.0; script experiments/benchmarks/benchmark_e2e.py",
+   "model": {
+    "name": "Llama-3-8B-Instruct-Gradient-1048k",
+    "layers": 32,
+    "hidden": 4096,
+    "heads": 32,
+    "kv_heads": 8,
+    "head_dim": 128,
+    "ffn": 14336,
+    "ffn_type": "SwiGLU",
+    "vocab": 128256,
+    "positions": "RoPE"
+   },
+   "common": {
+    "gpus": 1,
+    "batch": 1,
+    "phase": "prefill only",
+    "number_format": "BF16",
+    "kv_cache": "not kept",
+    "prompt_tokens": 100000
+   },
+   "before": {
+    "attention": "full causal, FlashAttention-2"
+   },
+   "after": {
+    "attention": "every layer and head attends to the first tokens of the prompt and to a local window before each token; repository's own Triton kernel (ops/streaming_kernel.py)",
+    "window": "paper: 1k global tokens and 4k local; repository default for this option: n_init 128 and n_local 3968"
+   },
+   "what_changes": "which positions each token attends to, and with it the attention kernel (a Triton kernel in place of the FlashAttention-2 library)",
+   "measured": "seconds of one forward pass over the whole prompt without a KV cache, mean of 10 passes",
+   "ratio_to_predict": "seconds per pass after / before",
+   "source_leaves_out": [
+    "PyTorch and Transformers versions",
+    "whether the part is SXM or PCIe",
+    "whether the logits of every position were computed: the script of July 2024 does not restrict them, the later one keeps the last only",
+    "the paper says that for long prompts attention is split by head and the feed-forward block by sequence to fit memory, without the split sizes",
+    "which of the two window settings the table used: the paper and the code's default differ"
+   ]
+  },
+  {
+   "id": "c14",
+   "kind": "attention window",
+   "source": "LongLoRA paper, arXiv 2309.12307 (title shortened)",
+   "link": "https://arxiv.org/abs/2309.12307",
+   "place": "Table 12, column 32768, rows 'LoRA' and 'LongLoRA'",
+   "hardware": "8 A100",
+   "software": "PyTorch, DeepSpeed ZeRO stage 2, Flash-Attention2; gradient checkpointing on (appendix A.1); the repository's command passes bf16 and AdamW (adamw_torch)",
+   "model": {
+    "name": "Llama-2-7B",
+    "layers": 32,
+    "hidden": 4096,
+    "heads": 32,
+    "kv_heads": 32,
+    "head_dim": 128,
+    "ffn": 11008,
+    "ffn_type": "SwiGLU",
+    "vocab": 32000,
+    "positions": "RoPE"
+   },
+   "common": {
+    "gpus": 8,
+    "parallel": "data parallel",
+    "batch_per_gpu": 1,
+    "gradient_accumulation": 8,
+    "phase": "training",
+    "context": 32768
+   },
+   "before": {
+    "attention": "full causal",
+    "trained_weights": "LoRA matrices only (rank 8 in the repository)"
+   },
+   "after": {
+    "attention": "shifted groups: the sequence is cut into groups of 8,192 tokens (one quarter of the length) and attention stays inside a group; half of the heads use groups shifted by 4,096",
+    "trained_weights": "LoRA matrices, plus the embedding and normalization weights"
+   },
+   "what_changes": "attention limited to groups; the after setup also trains the embedding and normalization weights",
+   "measured": "hours for 1,000 training iterations (column 'Train hours'); one iteration is 8 accumulated micro-steps of 1 sequence on each GPU, then the optimizer step",
+   "ratio_to_predict": "hours after / before",
+   "source_leaves_out": [
+    "40 GB or 80 GB parts, SXM or PCIe (the longest runs need 80 GB)",
+    "PyTorch and DeepSpeed versions",
+    "the number format is in the repository's command, not in the paper",
+    "whether data loading is in the time",
+    "the LoRA rank is in the repository, not in the paper's table"
+   ]
+  },
+  {
+   "id": "c15",
+   "kind": "mixture of experts",
+   "source": "PyTorch gpt-fast repository, README.md and mixtral-moe/README.md",
+   "link": "https://github.com/pytorch-labs/gpt-fast",
+   "place": "main README, table 'Tensor Parallelism', Llama-2-70B, 8 GPUs; mixtral-moe README, table 'Benchmarks', row baseline(bfloat16), 8 GPU",
+   "hardware": "8 A100 80 GB, power limited to 330 W, hybrid cube mesh topology",
+   "software": "PyTorch with torch.compile on the decode step, scaled_dot_product_attention, static KV cache; version not stated",
+   "model": {
+    "before": {
+     "name": "Llama-2-70B",
+     "layers": 80,
+     "hidden": 8192,
+     "heads": 64,
+     "kv_heads": 8,
+     "head_dim": 128,
+     "ffn": 28672,
+     "ffn_type": "SwiGLU",
+     "vocab": 32000,
+     "positions": "RoPE"
+    },
+    "after": {
+     "name": "Mixtral-8x7B-v0.1",
+     "layers": 32,
+     "hidden": 4096,
+     "heads": 32,
+     "kv_heads": 8,
+     "head_dim": 128,
+     "ffn_per_expert": 14336,
+     "ffn_type": "SwiGLU",
+     "experts": 8,
+     "experts_per_token": 2,
+     "vocab": 32000,
+     "positions": "RoPE"
+    }
+   },
+   "common": {
+    "batch": 1,
+    "prompt_tokens": 5,
+    "output_tokens": "200 by the script's default",
+    "gpus": 8,
+    "parallel": "tensor parallel over 8",
+    "number_format": "BF16"
+   },
+   "before": {
+    "model": "Llama-2-70B, dense"
+   },
+   "after": {
+    "model": "Mixtral-8x7B, mixture of experts"
+   },
+   "what_changes": "the whole model: a dense one is replaced by a mixture-of-experts one of other depth and width",
+   "measured": "tokens a second for one user = new tokens / wall time of the whole generation, prompt included; generate.py defaults to 200 new tokens and averages 5 samples after a compiling run",
+   "ratio_to_predict": "time per generated token after / before (equals tokens a second before / after)",
+   "source_leaves_out": [
+    "PyTorch version",
+    "number of new tokens used for the table",
+    "date of each row"
+   ]
+  },
+  {
+   "id": "c16",
+   "kind": "mixture of experts",
+   "source": "Hugging Face optimum-benchmark, dataset llm-perf-leaderboard, revision 94a9713e1842",
+   "link": "https://huggingface.co/datasets/optimum-benchmark/llm-perf-leaderboard",
+   "place": "file perf-df-pytorch-cuda-unquantized-1xA100.csv, config 'bfloat16-sdpa', rows Qwen/Qwen1.5-1.8B and Qwen/Qwen1.5-MoE-A2.7B",
+   "hardware": "1 NVIDIA A100-SXM4-80GB, host AMD EPYC 7742",
+   "software": "PyTorch 2.3.0+cu121, Transformers 4.40.2, Accelerate 0.30.1, optimum-benchmark 0.2.0, eager mode (torch_compile False), attention 'sdpa'",
+   "model": {
+    "before": {
+     "name": "Qwen1.5-1.8B",
+     "layers": 24,
+     "hidden": 2048,
+     "heads": 16,
+     "kv_heads": 16,
+     "head_dim": 128,
+     "ffn": 5504,
+     "ffn_type": "SwiGLU",
+     "vocab": 151936,
+     "positions": "RoPE"
+    },
+    "after": {
+     "name": "Qwen1.5-MoE-A2.7B",
+     "layers": 24,
+     "hidden": 2048,
+     "heads": 16,
+     "kv_heads": 16,
+     "head_dim": 128,
+     "experts": 60,
+     "experts_per_token": 4,
+     "ffn_per_expert": 1408,
+     "shared_expert_ffn": 5632,
+     "ffn_type": "SwiGLU",
+     "vocab": 151936,
+     "positions": "RoPE"
+    }
+   },
+   "common": {
+    "gpus": 1,
+    "batch": 1,
+    "prompt_tokens": 256,
+    "output_tokens": 64,
+    "number_format": "BF16",
+    "weights": "random (no_weights True)"
+   },
+   "before": {
+    "model": "Qwen1.5-1.8B",
+    "feed_forward": "one dense block of width 5504"
+   },
+   "after": {
+    "model": "Qwen1.5-MoE-A2.7B",
+    "feed_forward": "60 experts of width 1408 with 4 used for each token, plus one shared expert of width 5632 with a gate"
+   },
+   "what_changes": "the feed-forward block of every layer; layers, width, heads and vocabulary are the same",
+   "measured": "median (p50) time of one decode step, report.per_token.latency.p50, 629 steps over 10 runs after 10 warm-up runs",
+   "ratio_to_predict": "time per decode step after / before",
+   "source_leaves_out": [
+    "clocks and power limit"
+   ]
+  },
+  {
+   "id": "c17",
+   "kind": "recurrent or hybrid layers against attention",
+   "source": "Eagle and Finch paper (RWKV-5 and RWKV-6), arXiv 2404.05892",
+   "link": "https://arxiv.org/abs/2404.05892",
+   "place": "Figure 7, 'Time vs. Sequence Length (A100 80GB)', last point (16,384 tokens), curves 'Flash Attention v2' and 'Mamba'; a plot, read from the coordinates in the PDF's drawing",
+   "hardware": "1 A100 80 GB",
+   "software": "PyTorch implementation of Flash Attention v2; the Mamba kernel",
+   "model": "one attention-like layer on its own, not a whole model",
+   "common": {
+    "gpus": 1,
+    "batch": 8,
+    "sequence_tokens": 16384
+   },
+   "before": {
+    "layer": "attention, Flash Attention v2",
+    "model_dimension": 4096,
+    "head_dim": 64
+   },
+   "after": {
+    "layer": "Mamba",
+    "model_dimension": 8192,
+    "state_dimension": 16,
+    "note": "8,192 stands for an expansion factor of 2 on a width of 4,096"
+   },
+   "what_changes": "the sequence-mixing layer",
+   "measured": "ms for one run of the kernel at that length",
+   "ratio_to_predict": "ms after / before",
+   "source_leaves_out": [
+    "whether the time is forward only or forward and backward (the text speaks of training)",
+    "number format",
+    "software versions",
+    "whether input and output projections are inside the timed part",
+    "Mamba's convolution width"
+   ]
+  },
+  {
+   "id": "c18",
+   "kind": "recurrent or hybrid layers against attention",
+   "source": "Jamba paper, arXiv 2403.19887",
+   "link": "https://arxiv.org/abs/2403.19887",
+   "place": "Figure 3a, batch size 8, bars 'Mixtral 8x7B' and 'Jamba'; a plot, read from the coordinates in the PDF's drawing",
+   "hardware": "1 A100 80 GB",
+   "software": "not stated",
+   "model": {
+    "before": {
+     "name": "Mixtral-8x7B-v0.1",
+     "layers": 32,
+     "hidden": 4096,
+     "heads": 32,
+     "kv_heads": 8,
+     "head_dim": 128,
+     "ffn_per_expert": 14336,
+     "ffn_type": "SwiGLU",
+     "experts": 8,
+     "experts_per_token": 2,
+     "vocab": 32000,
+     "positions": "RoPE"
+    },
+    "after": {
+     "name": "Jamba-v0.1",
+     "layers": 32,
+     "hidden": 4096,
+     "heads": 32,
+     "kv_heads": 8,
+     "attention_layers": "1 in every 8 (offset 4), 4 in all",
+     "mamba_layers": "the other 28",
+     "mamba": {
+      "d_state": 16,
+      "d_conv": 4,
+      "expand": 2,
+      "dt_rank": 256
+     },
+     "moe_layers": "every second layer (offset 1), 16 in all; the other 16 have one dense feed-forward block",
+     "experts": 16,
+     "experts_per_token": 2,
+     "ffn": 14336,
+     "ffn_type": "SwiGLU",
+     "vocab": 65536,
+     "config_from": "huggingface.co/ai21labs/Jamba-v0.1 config.json"
+    }
+   },
+   "common": {
+    "gpus": 1,
+    "batch": 8,
+    "context_tokens": "8K",
+    "output_tokens": 512,
+    "number_format": "INT8 quantization"
+   },
+   "before": {
+    "model": "Mixtral-8x7B"
+   },
+   "after": {
+    "model": "Jamba-v0.1"
+   },
+   "what_changes": "the whole model: 28 of 32 attention layers become Mamba layers, and the experts sit in every second layer",
+   "measured": "tokens a second over the batch; footnote 3 calls it end-to-end throughput (encoding and decoding)",
+   "ratio_to_predict": "seconds of the whole run after / before (equals tokens a second before / after)",
+   "source_leaves_out": [
+    "serving software",
+    "whether the 512 output tokens are inside the 8K",
+    "which tensors are INT8 and by which method",
+    "whether prompt tokens count in the tokens a second"
+   ]
+  },
+  {
+   "id": "c19",
+   "kind": "number format",
+   "source": "PyTorch gpt-fast repository, README.md",
+   "link": "https://github.com/pytorch-labs/gpt-fast",
+   "place": "table in 'Benchmarks', Llama-2-7B, rows Base and 8-bit",
+   "hardware": "8 A100 80 GB, power limited to 330 W, hybrid cube mesh topology; 1 of them used",
+   "software": "PyTorch with torch.compile on the decode step, scaled_dot_product_attention, static KV cache; version not stated",
+   "model": {
+    "name": "Llama-2-7B",
+    "layers": 32,
+    "hidden": 4096,
+    "heads": 32,
+    "kv_heads": 32,
+    "head_dim": 128,
+    "ffn": 11008,
+    "ffn_type": "SwiGLU",
+    "vocab": 32000,
+    "positions": "RoPE"
+   },
+   "common": {
+    "batch": 1,
+    "prompt_tokens": 5,
+    "output_tokens": "200 by the script's default",
+    "gpus": 1
+   },
+   "before": {
+    "number_format": "BF16 weights, activations and cache"
+   },
+   "after": {
+    "number_format": "INT8 weights (weight-only, one scale per channel), converted to BF16 for the matrix products; activations and cache BF16"
+   },
+   "what_changes": "only the number format of the weights",
+   "measured": "tokens a second for one user = new tokens / wall time of the whole generation, prompt included; generate.py defaults to 200 new tokens and averages 5 samples after a compiling run",
+   "ratio_to_predict": "time per generated token after / before (equals tokens a second before / after)",
+   "source_leaves_out": [
+    "PyTorch version",
+    "number of new tokens used for the table",
+    "date of each row"
+   ]
+  },
+  {
+   "id": "c20",
+   "kind": "number format",
+   "source": "Qwen2.5 documentation, 'Speed Benchmark' page, repository tag v2.5",
+   "link": "https://github.com/QwenLM/Qwen2.5/blob/v2.5/docs/source/benchmark/speed_benchmark.rst",
+   "place": "table '14B (vLLM)', input length 6144, rows BF16 and GPTQ-Int8",
+   "hardware": "1 A100 80 GB",
+   "software": "vLLM 0.6.3, PyTorch 2.4.0, CUDA 12.1, Flash Attention 2.6.3, Transformers 4.46.0; gpu_memory_utilization=0.9, max_model_len=32768, enforce_eager=False",
+   "model": {
+    "name": "Qwen2.5-14B-Instruct",
+    "layers": 48,
+    "hidden": 5120,
+    "heads": 40,
+    "kv_heads": 8,
+    "head_dim": 128,
+    "ffn": 13824,
+    "ffn_type": "SwiGLU",
+    "vocab": 152064,
+    "positions": "RoPE"
+   },
+   "common": {
+    "gpus": 1,
+    "batch": 1,
+    "prompt_tokens": 6144,
+    "output_tokens": 2048
+   },
+   "before": {
+    "number_format": "BF16"
+   },
+   "after": {
+    "number_format": "GPTQ Int8 weights; activations and cache in 16-bit floating point"
+   },
+   "what_changes": "only the number format of the weights",
+   "measured": "tokens a second = 2,048 generated tokens / wall time of one generate() call, prompt included, after warm-up calls (examples/speed-benchmark/speed_benchmark_vllm.py)",
+   "ratio_to_predict": "seconds of the whole call after / before (equals tokens a second before / after)",
+   "source_leaves_out": [
+    "whether the part is SXM or PCIe",
+    "number of repeats",
+    "GPTQ group size"
+   ]
+  },
+  {
+   "id": "c21",
+   "kind": "number format",
+   "source": "NVIDIA DeepLearningExamples, PyTorch/LanguageModeling/Transformer-XL/README.md",
+   "link": "https://github.com/NVIDIA/DeepLearningExamples/tree/master/PyTorch/LanguageModeling/Transformer-XL",
+   "place": "Training performance: NVIDIA DGX A100 (8x A100 40GB), Base model, row 1 GPU, columns 'Throughput - TF32' and 'Throughput - Mixed precision'",
+   "hardware": "1 A100 40 GB of an NVIDIA DGX A100",
+   "software": "PyTorch, NGC container pytorch-20.06-py3, script run_wt103_base.sh",
+   "model": {
+    "name": "Transformer-XL base (WikiText-103)",
+    "layers": 16,
+    "hidden": 512,
+    "heads": 8,
+    "head_dim": 64,
+    "ffn": 2048,
+    "vocab": 267735,
+    "attention": "relative positions; keys and values cover the cached memory and the current segment"
+   },
+   "common": {
+    "gpus": 1,
+    "batch": 32,
+    "phase": "training",
+    "segment_tokens": 192,
+    "memory_tokens": 192,
+    "optimizer": "LAMB (jitlamb)",
+    "output": "adaptive softmax, cutoffs 19997, 39997, 199997, div_val 1"
+   },
+   "before": {
+    "number_format": "FP32 storage, matrix products in TF32"
+   },
+   "after": {
+    "number_format": "mixed precision, Apex AMP level O2: FP16 compute, FP32 master weights"
+   },
+   "what_changes": "only the number format",
+   "measured": "tokens a second in training, mean over 500 iterations: forward, backward and optimizer step",
+   "ratio_to_predict": "time per training step after / before (equals tokens a second before / after)",
+   "source_leaves_out": [
+    "clocks"
+   ]
+  },
+  {
+   "id": "c22",
+   "kind": "number format",
+   "source": "SmoothQuant paper, arXiv 2211.10438 (title shortened)",
+   "link": "https://arxiv.org/abs/2211.10438",
+   "place": "Table 11, OPT-30B, sequence length 512, rows FP16 and SmoothQuant-O3",
+   "hardware": "1 A100 80 GB",
+   "software": "the authors' PyTorch implementation",
+   "model": {
+    "name": "OPT-30B",
+    "layers": 48,
+    "hidden": 7168,
+    "heads": 56,
+    "kv_heads": 56,
+    "head_dim": 128,
+    "ffn": 28672,
+    "ffn_type": "ReLU",
+    "vocab": 50272,
+    "positions": "learned"
+   },
+   "common": {
+    "gpus": 1,
+    "batch": 4,
+    "prompt_tokens": 512,
+    "phase": "prefill only"
+   },
+   "before": {
+    "number_format": "FP16"
+   },
+   "after": {
+    "number_format": "INT8 weights (per tensor) and INT8 activations (per tensor, static scales) in all linear layers and attention matrix products; normalization, softmax and activation functions in FP16"
+   },
+   "what_changes": "number format of weights and activations; the matrix products run on INT8 kernels",
+   "measured": "ms to process one batch of 4 prompts in one pass, the context stage (section 5.3, PyTorch implementation)",
+   "ratio_to_predict": "ms per pass after / before",
+   "source_leaves_out": [
+    "software versions",
+    "SXM or PCIe",
+    "whether a KV cache is written",
+    "number of passes averaged"
+   ]
+  },
+  {
+   "id": "c23",
+   "kind": "optimizer",
+   "source": "Sophia paper, arXiv 2305.14342",
+   "link": "https://arxiv.org/abs/2305.14342",
+   "place": "Table 1, 770M, rows AdamW and Sophia-G, column T(step)",
+   "hardware": "AWS p4d.24xlarge, 8 A100 (40 GB SXM parts in that instance)",
+   "software": "PyTorch, nanoGPT code base, distributed data parallel",
+   "model": {
+    "name": "GPT-2 Large (770M), nanoGPT code",
+    "layers": 36,
+    "hidden": 1280,
+    "heads": 20,
+    "kv_heads": 20,
+    "head_dim": 64,
+    "ffn": 5120,
+    "ffn_type": "GELU",
+    "vocab": 50257,
+    "bias": false,
+    "dropout": 0
+   },
+   "common": {
+    "gpus": 8,
+    "parallel": "data parallel",
+    "global_batch": 480,
+    "context": 1024,
+    "number_format": "BF16",
+    "phase": "training"
+   },
+   "before": {
+    "optimizer": "AdamW"
+   },
+   "after": {
+    "optimizer": "Sophia-G: two states for each weight as AdamW has; every 10 steps it also estimates a diagonal curvature with one more forward and backward pass on 240 of the 480 sequences"
+   },
+   "what_changes": "only the optimizer",
+   "measured": "mean seconds per training step of the whole batch, gradient accumulation included",
+   "ratio_to_predict": "seconds per step after / before",
+   "source_leaves_out": [
+    "micro-batch size and accumulation count",
+    "PyTorch version, torch.compile or not",
+    "whether the mean step time spreads the curvature pass over the 10 steps"
+   ]
+  },
+  {
+   "id": "c24",
+   "kind": "which weights are trained",
+   "source": "LongLoRA paper, arXiv 2309.12307 (title shortened)",
+   "link": "https://arxiv.org/abs/2309.12307",
+   "place": "Table 12, column 16384, rows 'Full FT' and 'LoRA'",
+   "hardware": "8 A100",
+   "software": "PyTorch, DeepSpeed ZeRO stage 2, Flash-Attention2; gradient checkpointing on (appendix A.1); the repository's command passes bf16 and AdamW (adamw_torch)",
+   "model": {
+    "name": "Llama-2-7B",
+    "layers": 32,
+    "hidden": 4096,
+    "heads": 32,
+    "kv_heads": 32,
+    "head_dim": 128,
+    "ffn": 11008,
+    "ffn_type": "SwiGLU",
+    "vocab": 32000,
+    "positions": "RoPE"
+   },
+   "common": {
+    "gpus": 8,
+    "parallel": "data parallel",
+    "batch_per_gpu": 1,
+    "gradient_accumulation": 8,
+    "phase": "training",
+    "context": 16384,
+    "attention": "full causal"
+   },
+   "before": {
+    "trained_weights": "all"
+   },
+   "after": {
+    "trained_weights": "LoRA matrices only (rank 8 in the repository); the base weights are frozen"
+   },
+   "what_changes": "which weights receive gradients and optimizer updates, and the extra low-rank matrix products",
+   "measured": "hours for 1,000 training iterations (column 'Train hours'); one iteration is 8 accumulated micro-steps of 1 sequence on each GPU, then the optimizer step",
+   "ratio_to_predict": "hours after / before",
+   "source_leaves_out": [
+    "40 GB or 80 GB parts, SXM or PCIe (the longest runs need 80 GB)",
+    "PyTorch and DeepSpeed versions",
+    "the number format is in the repository's command, not in the paper",
+    "whether data loading is in the time",
+    "the LoRA rank and the layers it is on are in the repository, not in the paper's table"
+   ]
+  },
+  {
+   "id": "c25",
+   "kind": "training against forward only",
+   "source": "NVIDIA DeepLearningExamples, PyTorch/LanguageModeling/BERT/README.md",
+   "link": "https://github.com/NVIDIA/DeepLearningExamples/tree/master/PyTorch/LanguageModeling/BERT",
+   "place": "Fine-tuning NVIDIA DGX A100 (8x A100 80GB), SQuAD, row 1 GPU, mixed precision; Fine-tuning inference on NVIDIA DGX A100 (1x A100 80GB), SQuAD, mixed precision",
+   "hardware": "1 A100 80 GB of an NVIDIA DGX A100",
+   "software": "PyTorch, NGC container pytorch:21.11-py3, script run_squad.sh",
+   "model": {
+    "name": "BERT-large, uncased",
+    "layers": 24,
+    "hidden": 1024,
+    "heads": 16,
+    "head_dim": 64,
+    "ffn": 4096,
+    "ffn_type": "GELU",
+    "vocab": 30522,
+    "attention": "bidirectional",
+    "head": "SQuAD start and end of span"
+   },
+   "common": {
+    "gpus": 1,
+    "batch": 32,
+    "sequence_tokens": 384
+   },
+   "before": {
+    "phase": "training",
+    "optimizer": "Adam (Apex FusedAdam)",
+    "number_format": "mixed precision, Apex AMP level O2",
+    "dropout": 0.1
+   },
+   "after": {
+    "phase": "forward only",
+    "number_format": "FP16: the script calls model.half() when prediction runs alone, and keeps the Apex O2 model when it follows training in one run"
+   },
+   "what_changes": "the backward pass, clipping and optimizer step are left out",
+   "measured": "sequences a second: training counts forward, backward, gradient clipping and optimizer; inference counts the whole prediction loop over the SQuAD development set, data loading included",
+   "ratio_to_predict": "time per sequence after / before (equals sequences a second before / after)",
+   "source_leaves_out": [
+    "the training table does not repeat the sequence length; the script fixes 384",
+    "whether prediction ran alone or after training, which sets its number format",
+    "clocks"
+   ]
+  },
+  {
+   "id": "c26",
+   "kind": "splitting one model over GPUs",
+   "source": "PyTorch gpt-fast repository, README.md",
+   "link": "https://github.com/pytorch-labs/gpt-fast",
+   "place": "table 'Tensor Parallelism', Llama-2-7B, rows 1 and 8 GPUs",
+   "hardware": "8 A100 80 GB, power limited to 330 W, hybrid cube mesh topology",
+   "software": "PyTorch with torch.compile on the decode step, scaled_dot_product_attention, static KV cache; version not stated",
+   "model": {
+    "name": "Llama-2-7B",
+    "layers": 32,
+    "hidden": 4096,
+    "heads": 32,
+    "kv_heads": 32,
+    "head_dim": 128,
+    "ffn": 11008,
+    "ffn_type": "SwiGLU",
+    "vocab": 32000,
+    "positions": "RoPE"
+   },
+   "common": {
+    "batch": 1,
+    "prompt_tokens": 5,
+    "output_tokens": "200 by the script's default",
+    "number_format": "BF16"
+   },
+   "before": {
+    "gpus": 1
+   },
+   "after": {
+    "gpus": 8,
+    "parallel": "tensor parallel over 8, one all-reduce after attention and one after the feed-forward block"
+   },
+   "what_changes": "only the number of GPUs the model is split over",
+   "measured": "tokens a second for one user = new tokens / wall time of the whole generation, prompt included; generate.py defaults to 200 new tokens and averages 5 samples after a compiling run",
+   "ratio_to_predict": "time per generated token after / before (equals tokens a second before / after)",
+   "source_leaves_out": [
+    "PyTorch version",
+    "number of new tokens used for the table",
+    "date of each row"
+   ]
+  },
+  {
+   "id": "c27",
+   "kind": "splitting one model over GPUs",
+   "source": "Hugging Face blog, post on running BLOOM-176B with PyTorch scripts, September 2022 (title shortened)",
+   "link": "https://huggingface.co/blog/bloom-inference-pytorch-scripts",
+   "place": "row 'ds-inference int8', bs 64, in the 4x80GB table (before) and in the 8x80GB table (after)",
+   "hardware": "a node of 8 A100 80 GB, Jean Zay HPC; 4 or 8 of them used",
+   "software": "DeepSpeed-Inference with its injected transformer kernels; the post asks for deepspeed>=0.7.3; script bloom-ds-inference.py",
+   "model": {
+    "name": "BLOOM-176B",
+    "layers": 70,
+    "hidden": 14336,
+    "heads": 112,
+    "kv_heads": 112,
+    "head_dim": 128,
+    "ffn": 57344,
+    "ffn_type": "GELU",
+    "vocab": 250880,
+    "positions": "ALiBi"
+   },
+   "common": {
+    "batch": 64,
+    "number_format": "INT8: --dtype int8 with the checkpoint microsoft/bloom-deepspeed-inference-int8",
+    "prompt_tokens": "a few: eight fixed sentences of 3 to 8 words, repeated to fill the batch, padded",
+    "output_tokens": 100,
+    "decoding": "greedy, KV cache on"
+   },
+   "before": {
+    "gpus": 4,
+    "parallel": "tensor parallel over 4"
+   },
+   "after": {
+    "gpus": 8,
+    "parallel": "tensor parallel over 8"
+   },
+   "what_changes": "only the number of GPUs the model is split over",
+   "measured": "ms per generated token = wall time of generate() / (batch x 100 new tokens), averaged over 5 calls after a warm-up; the wall time covers tokenizing, the prompt and 100 decode steps",
+   "ratio_to_predict": "ms per generated token after / before (the batch is the same, so it is also the ratio of wall times)",
+   "source_leaves_out": [
+    "exact software versions",
+    "interconnect and whether the parts are SXM",
+    "prompt length in tokens",
+    "the INT8 scheme: which tensors are INT8 and with what granularity"
+   ]
+  },
+  {
+   "id": "c28",
+   "kind": "splitting one model over GPUs",
+   "source": "Databricks (MosaicML) blog, 'LLM Inference Performance Engineering: Best Practices', 12 October 2023",
+   "link": "https://www.databricks.com/blog/llm-inference-performance-engineering-best-practices",
+   "place": "Table 1, row MPT-7B, columns 1xA100-40GB and 4xA100-40GB",
+   "hardware": "A100 40 GB, 1 or 4",
+   "software": "not stated for this table; the post's other measurements on this part use a TensorRT-LLM based server",
+   "model": {
+    "name": "MPT-7B",
+    "layers": 32,
+    "hidden": 4096,
+    "heads": 32,
+    "kv_heads": 32,
+    "head_dim": 128,
+    "ffn": 16384,
+    "ffn_type": "GELU",
+    "vocab": 50432,
+    "positions": "ALiBi"
+   },
+   "common": {
+    "batch": 1,
+    "prompt_tokens": 512
+   },
+   "before": {
+    "gpus": 1
+   },
+   "after": {
+    "gpus": 4,
+    "parallel": "tensor parallel over 4"
+   },
+   "what_changes": "only the number of GPUs the model is split over",
+   "measured": "time to first token in ms for one request",
+   "ratio_to_predict": "time to first token after / before",
+   "source_leaves_out": [
+    "serving software of this table",
+    "number format",
+    "SXM or PCIe, and the link between the GPUs",
+    "whether network and tokenizing are in the time"
+   ]
+  },
+  {
+   "id": "c29",
+   "kind": "PCIe against SXM part",
+   "source": "Lambda deep learning benchmark, github.com/lambdal/deeplearning-benchmark, raw logs of the v1 runs (November and December 2022)",
+   "link": "https://github.com/lambdal/deeplearning-benchmark/tree/master/pytorch/results",
+   "place": "logs PyTorch_transformerxllarge_FP16 in A100_80GB_PCIe_v1 (14-12-2022_22-53-01.txt) and A100_80GB_SXM4_v1 (19-11-2022_18-58-08.txt), line 'Training throughput'",
+   "hardware": "1 A100 80 GB",
+   "software": "PyTorch 1.13.0a0+d0d6b1f, CUDA 11.8 container; NVIDIA driver 510.47.03 before and 515.65.01 after",
+   "model": {
+    "name": "Transformer-XL large (WikiText-103)",
+    "layers": 18,
+    "hidden": 1024,
+    "heads": 16,
+    "head_dim": 64,
+    "ffn": 4096,
+    "vocab": 267735,
+    "attention": "relative positions; keys and values cover the cached memory and the current segment"
+   },
+   "common": {
+    "gpus": 1,
+    "batch": 48,
+    "phase": "training",
+    "segment_tokens": 256,
+    "memory_tokens": 256,
+    "optimizer": "Adam",
+    "number_format": "mixed precision, Apex AMP level O2",
+    "output": "plain softmax over the 267,735 words (adaptive False), tied embedding",
+    "dropout": 0.2,
+    "parameters": 519963095
+   },
+   "before": {
+    "part": "A100 80GB PCIe"
+   },
+   "after": {
+    "part": "A100-SXM4-80GB"
+   },
+   "what_changes": "the A100 part and its host; the run's arguments are identical",
+   "measured": "tokens a second in training over 400 steps: forward, backward and optimizer step",
+   "ratio_to_predict": "time per training step after / before (equals tokens a second before / after)",
+   "source_leaves_out": [
+    "host processors",
+    "clocks and power limits"
+   ]
+  },
+  {
+   "id": "c30",
+   "kind": "PCIe against SXM part",
+   "source": "Lambda deep learning benchmark, github.com/lambdal/deeplearning-benchmark, raw logs of the v1 runs (November and December 2022)",
+   "link": "https://github.com/lambdal/deeplearning-benchmark/tree/master/pytorch/results",
+   "place": "logs PyTorch_bert_large_squad_FP16 in A100_80GB_PCIe_v1 (14-12-2022_22-40-13.txt) and A100_80GB_SXM4_v1 (19-11-2022_18-45-37.txt), field training_sequences_per_second",
+   "hardware": "1 A100 80 GB",
+   "software": "PyTorch 1.13.0a0+d0d6b1f, CUDA 11.8 container; NVIDIA driver 510.47.03 before and 515.65.01 after",
+   "model": {
+    "name": "BERT-large, uncased",
+    "layers": 24,
+    "hidden": 1024,
+    "heads": 16,
+    "head_dim": 64,
+    "ffn": 4096,
+    "ffn_type": "GELU",
+    "vocab": 30522,
+    "attention": "bidirectional",
+    "head": "SQuAD start and end of span"
+   },
+   "common": {
+    "gpus": 1,
+    "batch": 112,
+    "sequence_tokens": 384,
+    "phase": "training",
+    "optimizer": "Adam (Apex FusedAdam)",
+    "number_format": "mixed precision, Apex AMP level O2",
+    "dropout": 0.1
+   },
+   "before": {
+    "part": "A100 80GB PCIe"
+   },
+   "after": {
+    "part": "A100-SXM4-80GB"
+   },
+   "what_changes": "the A100 part and its host; the run's arguments are identical",
+   "measured": "sequences a second in training = batch x 100 steps / wall time of the training loop: forward, backward, gradient clipping and optimizer step",
+   "ratio_to_predict": "time per training step after / before (equals sequences a second before / after)",
+   "source_leaves_out": [
+    "host processors",
+    "clocks and power limits"
+   ]
+  }
+ ]
+}
