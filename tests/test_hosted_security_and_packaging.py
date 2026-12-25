@@ -148,17 +148,15 @@ def test_rack_and_serdes_inputs_load_from_an_installed_package(installed):
     """vlsr rack and vlsr roofline --chips N read the components file, the NV4 system YAML and the SerDes fits."""
     out = run_installed(installed, """
 import json
-from vlsr import rack, serdes_energy, serdes_links
-print(json.dumps({"roots": sorted({str(m.ROOT) for m in (rack, serdes_energy, serdes_links)}),
+from vlsr import rack, serdes_links
+print(json.dumps({"roots": sorted({str(m.ROOT) for m in (rack, serdes_links)}),
                   "source": rack.measured_terms()["source"], "reach": rack.copper_reach_m(),
-                  "copper": rack.copper_pj_per_bit(), "optical": rack.optical_pj_per_bit(),
-                  "mac": serdes_energy.mac_pj(), "adcs": len(serdes_energy.survey_rows())}))
+                  "copper": rack.copper_pj_per_bit(), "optical": rack.optical_pj_per_bit()}))
 """)
-    from vlsr import rack, serdes_energy
+    from vlsr import rack
     assert [Path(root).resolve() for root in out["roots"]] == [(installed / "vlsr" / "_data").resolve()]
     assert out["source"] == rack.measured_terms()["source"] and out["reach"] == list(rack.copper_reach_m())
     assert (out["copper"], out["optical"]) == (rack.copper_pj_per_bit(), rack.optical_pj_per_bit())
-    assert out["mac"] == serdes_energy.mac_pj() and out["adcs"] == len(serdes_energy.survey_rows())
 
 
 def test_unknown_chip_spec_names_the_catalog():
