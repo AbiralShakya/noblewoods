@@ -518,7 +518,9 @@ def _serving_link(name, link, pools, pair, trace, *, chips=1, asserted=None):
                                        "wire activity are outside the cross-pool transfer ledger."}
     width = attachment_shoreline_mm(medium, _port_rate(lanes, rate), lanes)
     clock = link.get("transfer_clock_ghz", physical_link.get("transfer_clock_ghz"))
-    return {"pools": pair, "length_mm": length, **common}, width, clock
+    # A published link's idle power stands at both ends, whether or not a transfer is running.
+    idle = physical_link["leakage_w_per_lane"] * lanes if "published_link" in medium else 0.0
+    return {"pools": pair, "length_mm": length, **common}, width, clock, idle
 
 
 def _compile_transfers(raw, links, stages, pools, *, asserted=None):
@@ -575,10 +577,10 @@ def _compile_transfers(raw, links, stages, pools, *, asserted=None):
             physical = {trace: _serving_link(name, link, pools, pair, trace, chips=len(traces), asserted=asserted)
                         for trace in dict.fromkeys(traces)}
             physical = [physical[trace] for trace in traces]
-            path, width, clock = physical[0]
+            path, width, clock, idle = physical[0]
             if len(physical) > 1:
                 path = {**path, "chip_links": [{**row, "pins_mm": points}
-                                               for (row, _, _), points in zip(physical, pins, strict=True)]}
+                                               for (row, *_), points in zip(physical, pins, strict=True)]}
             paths[name] = path
             common = path
             trace = traces[0]
@@ -602,11 +604,12 @@ def _compile_transfers(raw, links, stages, pools, *, asserted=None):
                     adapter_inputs[pool][name] = {"bandwidth_bytes_per_s": bw,
                                                   "route_length_mm": placed[pool]["length_mm"], "placement": placed[pool],
                                                   "shoreline_mm": width, "transfer_clock_ghz": clock,
-                                                  "transfer_clock_is_protocol": "transfer_clock_ghz" not in link}
+                                                  "transfer_clock_is_protocol": "transfer_clock_ghz" not in link,
+                                                  "phy_idle_w": idle}
                     continue
                 used_pool_ports[pool].append(width)
                 adapter_inputs[pool][name] = {
-                    "bandwidth_bytes_per_s": bw, "transfer_clock_ghz": clock,
+                    "bandwidth_bytes_per_s": bw, "transfer_clock_ghz": clock, "phy_idle_w": idle,
                     "transfer_clock_is_protocol": "transfer_clock_ghz" not in link,
                     **({"route_length_mm": lengths[pool]} if pool in lengths else {}),
                 }

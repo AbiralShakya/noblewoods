@@ -236,7 +236,9 @@ def render(s: Dict[str, Any], sp: Dict[str, Any], R: Any) -> str:
       f"interposer at {f(pub['rate_gbps'])} Gb/s per pin in {pub['node']} ([{pub['doi']}]({pub['url']})). It is the only "
       "published link in the set measured on an interposer inside a package, and the closest in rate per wire to the "
       f"attachment's {f(pub['gbps_per_lane'])} Gb/s. The paper gives no figure at that lower rate or for a 45 nm process, "
-      "so a design's sensitivity report evaluates half and twice each value. "
+      "so a design's sensitivity report evaluates half and twice each value. It gives no idle power either: an idle lane "
+      f"is taken to draw {f(pub['idle']['power_share'], 2)} of its full power, the share used for UCIe in "
+      "[arXiv:2510.06513](https://arxiv.org/abs/2510.06513). "
       f"{near['name']}, listed in section 8, is closer in rate and length at {f(near['gbps_per_lane'])} Gb/s, but it is not in "
       f"that set and no latency is quoted for it; its {f(near['pj_per_bit'])} pJ/bit is inside the range.")
     w("- **Your own link:** state its energy, rate and latency with a source (`kind: serdes` in a hardware file).\n")

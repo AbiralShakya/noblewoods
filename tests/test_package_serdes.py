@@ -40,6 +40,8 @@ def test_the_link_is_the_published_one():
     link = _link(_sku("package_serdes", "attachments"), _port_rate(160, 8), 0.5, 160)
     assert link["energy_pj_per_bit"] == energy_pj_per_bit(row) == 0.29
     assert link["latency_ns"] == pytest.approx(3.5 + 0.5 / (299.792458 / 2))
+    # An idle lane draws 0.15 of 0.29 pJ/bit x 8 Gb/s = 2.32 mW.
+    assert link["leakage_w_per_lane"] == pytest.approx(0.15 * 2.32e-3)
     assert "timing_unknown" not in link and link["kind"] == "serdes"
     assert row["url"] in link["assumptions"]["energy_pj_per_bit"]
 
@@ -53,6 +55,33 @@ def test_a_serving_leg_charges_the_published_link(tmp_path):
     for shard in handoff["placed_shards"]:
         assert shard["wire_j_per_call"] == pytest.approx(shard["bytes_per_call"] * 8 * 0.29e-12)
     assert tuple(result["default_assumptions"][KEY]["sensitivity_values"]) == (1.75, 7)
+
+
+def test_the_link_stands_idle_at_both_ends_of_every_chip(tmp_path):
+    """16 lanes x 0.15 x 0.29 pJ/bit x 6.75 Gb/s = 4.698 mW an endpoint, beside the same adapter on a link without it."""
+    from vlsr.design import inspect_config
+
+    cfg = _graph(tmp_path)
+    routed = deepcopy(cfg)
+    routed["links"]["state"]["attachment"] = "hbm_interposer"
+    ours, other = (inspect_config(graph)["links"]["state"]["chip_links"] for graph in (cfg, routed))
+    assert len(ours) == 2
+    for hop, bare in zip(ours, other, strict=True):
+        for pool, adapter in hop["endpoints"].items():
+            assert adapter["idle_w"] - bare["endpoints"][pool]["idle_w"] == pytest.approx(4.698e-3)
+
+
+@pytest.mark.parametrize("example", ["package_scaleup_decode", "layer_pipeline_decode"])
+def test_designs_on_the_link_report_energy(example):
+    from pathlib import Path
+
+    from vlsr.spec import load_yaml
+
+    config = load_yaml(Path(__file__).parents[1] / "examples/design" / f"{example}.yaml")
+    config["workload"]["model"] = str(Path(__file__).parents[1] / "examples/design" / config["workload"]["model"])
+    config["options"] = {**config.get("options", {}), "estimate_range": False}
+    result = evaluate_config(config)["results"]
+    assert result["feasible"] is True and result["tokens_per_s"] > 0 and result["tokens_per_j"] > 0
 
 
 def test_a_derived_serving_link_is_refused_in_one_line(tmp_path):

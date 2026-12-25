@@ -327,6 +327,9 @@ attachments:
       energy: 0.29
       latency_ns: 3.5
       source: "D. Turker Melek et al., IEEE JSSC, 2026, https://doi.org/10.1109/JSSC.2026.3651425, abstract: a UCIe advanced-package link on a 2.5-D interposer, 0.29 pJ/bit and 3.5 ns measured from one die's link interface (FDI) to the other's, at 16 Gb/s per pin in a 3 nm process. Used per bit at this attachment's lower lane rate and on every process node, which the paper did not measure; evaluated at half and twice each value."
+      idle:
+        power_share: 0.15
+        source: "Design: the measured paper gives no idle power. An idle lane is taken to draw 0.15 of its power at full traffic, the share p used for UCIe lanes not in use by D. Das Sharma et al., On-Package Memory with Universal Chiplet Interconnect Express, https://arxiv.org/abs/2510.06513, page 6. An estimate from the standard's targets, not a measurement; charged at all times, on top of the energy per bit; evaluated at half and twice the value."
     propagation:
       effective_index: 2
       source: "Design: use the vacuum propagation velocity divided by the square root of the nominal effective relative permittivity of four."

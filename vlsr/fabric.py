@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import get_args
 
 from vlsr.clock_domains import clock_mode, configure_profile_clocks, routing_clock
-from vlsr.evaluate import BITS_PER_BYTE, HZ_PER_GHZ, NS
+from vlsr.evaluate import BITS_PER_BYTE, HZ_PER_GHZ, NS, PJ
 
 from vlsr.backends.hotspot import _ZERO_C_K
 from vlsr.default_assumptions import default_scope, use_default
@@ -358,6 +358,11 @@ def _link(medium, bandwidth, length, physical_lanes=None, *, ports=1, nodes=(td.
     else:
         latency = medium["latency_ns"]
         energy = medium["energy"]
+    if published:
+        idle = published["idle"]
+        share = use_default(f"{key}.idle.power_share", idle["power_share"], "fraction", idle["source"],
+                            sensitivity=(idle["power_share"] / 2, 2 * idle["power_share"]), bounds=(0, 1), conditional=True)
+        characterized["leakage_w_per_lane"] = share * energy * lane_rate * PJ * HZ_PER_GHZ
     if routing:
         technology = technology or td.SILICON_TECH
         pitch = routing["bump_pitch_um"]
@@ -424,7 +429,8 @@ def _link(medium, bandwidth, length, physical_lanes=None, *, ports=1, nodes=(td.
                            "Fixed endpoint latency plus route propagation at the catalog velocity. Interface scheduling and queuing are separate."),
             "energy_pj_per_bit": ((routing and characterized["link_circuits"]["routed_lane"]["source"]) or scope or
                                   "Fixed endpoint or connection proxy at its cited operating point; route-length-dependent energy is modeled on the 45 nm controller wires."),
-            "leakage_w_per_lane": ("Circuit-model leakage per active or idle installed wire."
+            "leakage_w_per_lane": (published["idle"]["source"] if published else
+                                   "Circuit-model leakage per active or idle installed wire."
                                    if "leakage_w_per_lane" in characterized else
                                    "The selected external source does not isolate endpoint idle. No independent PHY idle is charged."),
         },

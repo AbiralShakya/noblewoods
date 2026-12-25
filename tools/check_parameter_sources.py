@@ -271,7 +271,7 @@ def _expected_unit(file, key, field):
             "gbps_per_lane": "Gb/s", "energy": "pJ/bit", "load_ff": "fF", "effective_index": "dimensionless",
             "bump_pitch_um": "µm",
             "reach_mm": "mm", "reference_route_mm": "mm", "gbps_per_mm": "Gb/s/mm", "pitch_um": "µm",
-            "data_fraction": "fraction", "service_latency_ns": "ns", "latency_ns": "ns", "footprint_mm2": "mm²",
+            "data_fraction": "fraction", "power_share": "fraction", "service_latency_ns": "ns", "latency_ns": "ns", "footprint_mm2": "mm²",
             "edge_mm": "mm", "outline_budget_mm2": "mm²",
             "reticle_budget_mm2": "mm²", "aspect_ratio": "dimensionless",
             "edge_fraction": "fraction", "external_link_on_die_fraction": "fraction",
@@ -335,7 +335,9 @@ def _installed(repo):
             yield CATALOG, f"attachments.{attachment}.endpoint_budget", record["endpoint_budget"], "active budget"
         if "published_link" in record:
             yield CATALOG, f"{key}.published_link", {
-                field: value for field, value in record["published_link"].items() if field != "row"}, "active measurement"
+                field: value for field, value in record["published_link"].items()
+                if field not in {"row", "idle"}}, "active measurement"
+            yield CATALOG, f"{key}.published_link.idle", record["published_link"]["idle"], "active budget"
         if "edge_signals" in record:
             yield CATALOG, f"attachments.{attachment}.edge_signals", record["edge_signals"], "active budget"
         if "route_circuit" in record:

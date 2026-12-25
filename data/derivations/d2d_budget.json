@@ -2505,7 +2505,7 @@
    "data/derivations/pdn.json": "cacd4048121ed9267d6baa51736f393eda7c5bd299486d0d6b08a2c5b186d26d",
    "silicon/presets/45nm.yaml": "a0126ce2040901bc0b46033f6690407872d0cf87295df5dd35d7dbd50966c5b4",
    "data/pdn/nangate45_orfs_grid.yaml": "1800caae69917586d9cbc4c56cd70a37c7b9f26b33066ad94139bd7d5f6011b9",
-   "vlsr/presets/fabric/catalog.yaml": "ea95bfeaf541b2a744f6076b8147c72e38bad6810334c7a02ef57d59a5f7de0a",
+   "vlsr/presets/fabric/catalog.yaml": "1833381f0b5d46056dda1c67cfed0a9aec02e538010bfbc005d438f8b910a91e",
    "data/derivations/link_power_split.json": "6766ff8088303ac4bdebedbfd0d00041c7d94b359228738ac41169a617ebea6a",
    "silicon/links.py": "3b2cb37ca1a954f8bd99c64fe59890a75985edea4a3a2bd0411b7d227aba081f",
    "silicon/esd.py": "aca4229390eca0498d4848ce3d9ef1e2de6d907327b28ffedb7270cafad89d96",

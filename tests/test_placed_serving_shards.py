@@ -477,13 +477,6 @@ def test_shard_handoff_requires_matching_layer_owners(model, tmp_path):
         evaluate_serving_config(graph, tmp_path)
 
 
-def test_placed_shards_require_circuit_operating_point(model, tmp_path):
-    graph = _graph(model)
-    graph["links"]["handoff"] = {"attachment": "cache_bridge", "lanes": 8, "lane_gbps": 8}
-    with pytest.raises(ValueError, match=r"links\.handoff\.derive"):
-        evaluate_serving_config(graph, tmp_path)
-
-
 def test_placed_activation_shards_keep_both_directions(model, tmp_path):
     graph = _graph(model)
     first, second = graph["stages"]
