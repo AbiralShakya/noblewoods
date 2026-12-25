@@ -41,7 +41,7 @@ toc:
       - name: Die perimeter and bus bandwidth
   - name: Systolic arrays
     subsections:
-      - name: Wavefronts and fold overlap
+      - name: Wavefronts and tile overlap
       - name: Weight loading
       - name: Partial sums and array height
       - name: Partial-sum read-back
@@ -179,7 +179,7 @@ Distance shapes energy in the same way. Adding the per-byte transfer costs acros
 
 ## Systolic arrays
 
-### Wavefronts and fold overlap
+### Wavefronts and tile overlap
 
 We now turn to the compute ceiling $\pi$. Rather than wiring every multiplier directly to SRAM, AI accelerators arrange multipliers into a 2D grid called a **systolic array**, where operands pass rhythmically from neighbor to neighbor one cell per cycle. VLSR-45 organizes its $32{,}768$ INT8 multiply-accumulate cells into **weight-stationary** arrays, modeled after the open-source Gemmini generator, where each cell in an $R$-row by $C$-column grid pins one weight inside a local register and reuses it across many inputs. Activations enter from the left and step one column east per cycle, while running partial sums flow south down each column, accumulating one product per row.
 
@@ -212,7 +212,7 @@ An alternative is to replace single-multiplier systolic cells with **$8 \times 8
 
 ### Partial sums and array height
 
-With $32{,}768$ INT8 multipliers fixed by area, how should we choose the array height $R$ and width $C$? In a matrix multiplication with inner reduction dimension $K$, each output element is a sum of $K$ products. When $K$ exceeds the array height $R$, each column can sum only $R$ products at a time and must split the accumulation across $K/R$ passes, or **folds**. Between folds, each column reads its $4$-byte running partial sum from local SRAM and writes the updated $4$-byte sum back, creating $8$ bytes of SRAM traffic per $R$ multiplications. Keeping all $32{,}768$ cells busy every cycle therefore demands $8 \times 32{,}768 / R$ bytes per cycle from local SRAM.
+With $32{,}768$ INT8 multipliers fixed by area, how should we choose the array height $R$ and width $C$? In a matrix multiplication with inner reduction dimension $K$ (for example, $K = 4{,}096$ in a typical transformer projection), each output element is a dot product of $K$ terms. Because one column of the array has only $R$ rows (say $R = 64$), it can sum only $R$ products in a single pass. The array therefore slices the $K$-element dot product into $K / R$ chunks of $R$ rows (here $4{,}096 / 64 = 64$ passes) and runs them one after another; each pass over a slice of $R$ rows is called a **fold**. Between folds, each column reads its $4$-byte running partial sum from local SRAM, adds the new fold's $R$ products, and writes the updated $4$-byte sum back, creating $8$ bytes of SRAM traffic per $R$ multiplications. Keeping all $32{,}768$ cells busy every cycle therefore demands $8 \times 32{,}768 / R$ bytes per cycle from local SRAM.
 
 Clocking local SRAM at the array rate avoids the latency and synchronization hardware of a **clock-domain crossing**. Across the chip's $256$ active local-SRAM banks ($32$ per array across $8$ arrays), each with an $8$-byte ($64$-bit) port, that single clock supplies $256 \times 8 = 2{,}048\text{ B/cycle}$. Keeping SRAM from bottlenecking the arrays requires
 
