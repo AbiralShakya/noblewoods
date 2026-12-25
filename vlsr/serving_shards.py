@@ -89,7 +89,6 @@ def price_shards(path, source, target, messages, *, pace):
             "effective_bytes_per_s": chip_rate(link),
             "wire_hold_s_per_call": wire.hold_s, "wire_completion_s_per_call": wire.completion_s,
             "wire_j_per_call": wire.dynamic_j, "wire_pj_per_bit": link["energy_pj_per_bit"],
-            **({"transceiver": link["transceiver"]} if "transceiver" in link else {}),
             "source_adapter": {**asdict(first), "idle_w": link["endpoints"][source].idle_w},
             "target_adapter": {**asdict(last), "idle_w": link["endpoints"][target].idle_w},
             **({"adapter_clock_handoff": clock_model} if clock_model else {}),

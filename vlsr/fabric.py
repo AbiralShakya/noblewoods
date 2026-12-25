@@ -331,7 +331,8 @@ def _link(medium, bandwidth, length, physical_lanes=None, *, ports=1, nodes=(td.
     if lane_rate > medium["gbps_per_lane"] + math.ulp(medium["gbps_per_lane"]):
         raise ValueError(f"attachment needs {lane_rate:g} Gb/s on each of {lanes} physical lanes, "
                          f"only {medium['gbps_per_lane']:g} Gb/s per lane available")
-    budget = medium.get("endpoint_budget")
+    published = medium.get("published_link")
+    budget = medium.get("endpoint_budget") or published
     routing = medium.get("route_circuit")
     lumped = "lumped_endpoint" in medium
     if (not routing and lumped and budget and lane_rate <= 1 / characterization()["period_ns"]
@@ -339,7 +340,7 @@ def _link(medium, bandwidth, length, physical_lanes=None, *, ports=1, nodes=(td.
         budget = None
     characterized = {}
     if budget:
-        key = medium["catalog_key"] + ".endpoint_budget"
+        key = medium["catalog_key"] + (".published_link" if published else ".endpoint_budget")
 
         def endpoint(field, unit):
             nominal = budget[field]
@@ -365,8 +366,8 @@ def _link(medium, bandwidth, length, physical_lanes=None, *, ports=1, nodes=(td.
             from vlsr.package_wires import design_microbump
 
             microbump = design_microbump(technology, pitch)
-        model, detail = routed_lane(technology, medium["kind"], length, lane_rate, pitch,
-                                    routing.get("mux_ratio", int(True)), td.DATA_ACTIVITY, microbump=microbump)
+        model, detail = routed_lane(technology, medium["kind"], length, lane_rate, pitch, td.DATA_ACTIVITY,
+                                    microbump=microbump)
         energy = model.energy_pj_per_bit
         latency += model.latency_ns
         characterized.update(lane_pitch_um=model.lane_pitch_um,
@@ -415,7 +416,8 @@ def _link(medium, bandwidth, length, physical_lanes=None, *, ports=1, nodes=(td.
         "wires_per_bit": catalog()["layout"]["parallel_wires_per_bit"],
         "latency_ns": ns, "read_host_share": medium.get("host_read_share"),
         "source": medium["source"],
-        **({"timing_unknown": ("phy_and_protocol_endpoint",)} if budget else {}),
+        # A published link's latency is measured from one die's link interface to the other's, so no endpoint stage is open.
+        **({"timing_unknown": ("phy_and_protocol_endpoint",)} if budget and not published else {}),
         **characterized,
         "assumptions": {
             "latency_ns": (scope or

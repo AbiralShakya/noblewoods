@@ -29,8 +29,9 @@ EXPERT = "vlsr/presets/fabric/expert_study.yaml"
 PROVENANCE = "tools/parameter_provenance.tsv"
 LANE = "data/openroad/parallel_lane_characterization.json"
 ACTIVITY = "data/derivations/link_activity.json"
+PUBLISHED_LINKS = "data/serdes/sourced_links.json"
 HYPOTHETICAL_SCOPES = {"hypothetical", "shared", "selectable", "characterization input"}
-ACTIVE_SCOPES = {"active budget", "active standard", "active specification"}
+ACTIVE_SCOPES = {"active budget", "active standard", "active specification", "active measurement"}
 PROVENANCE_SCOPES = HYPOTHETICAL_SCOPES | ACTIVE_SCOPES | {
     "archive", "real product", "validation", "workload evidence",
 }
@@ -268,7 +269,7 @@ def _expected_unit(file, key, field):
             return "octets"
         return {
             "gbps_per_lane": "Gb/s", "energy": "pJ/bit", "load_ff": "fF", "effective_index": "dimensionless",
-            "bump_pitch_um": "µm", "mux_ratio": "line UI/input cycle",
+            "bump_pitch_um": "µm",
             "reach_mm": "mm", "reference_route_mm": "mm", "gbps_per_mm": "Gb/s/mm", "pitch_um": "µm",
             "data_fraction": "fraction", "service_latency_ns": "ns", "latency_ns": "ns", "footprint_mm2": "mm²",
             "edge_mm": "mm", "outline_budget_mm2": "mm²",
@@ -332,6 +333,9 @@ def _installed(repo):
             yield CATALOG, key, geometry, "active budget"
         if "endpoint_budget" in record:
             yield CATALOG, f"attachments.{attachment}.endpoint_budget", record["endpoint_budget"], "active budget"
+        if "published_link" in record:
+            yield CATALOG, f"{key}.published_link", {
+                field: value for field, value in record["published_link"].items() if field != "row"}, "active measurement"
         if "edge_signals" in record:
             yield CATALOG, f"attachments.{attachment}.edge_signals", record["edge_signals"], "active budget"
         if "route_circuit" in record:
@@ -483,7 +487,10 @@ def installed_parameter_findings(repo):
             source_prefix = "IEEE Std "
         if file == PHY and scope == "active standard" and not key.startswith("hbm."):
             source_prefix = "UCIe " if key == "parallel.organization" else "IEEE Std "
+        if scope == "active measurement":
+            source_prefix = ""
         source_class = ("own characterization" if file == ACTIVITY or litedram else
+                        "hardware measurement" if scope == "active measurement" else
                         "design envelope" if scope == "active budget" else "standard")
         if file == CATALOG and key.endswith(".propagation") and key.removesuffix(".propagation") in OPTICAL_PROTOCOL:
             source_prefix = "Corning SMF-28 Ultra, PI-1424-AEN"
@@ -679,7 +686,7 @@ def installed_parameter_findings(repo):
         if actual != expected:
             findings.append(f"{LANE}: characterizing input {path} differs from the recorded digest")
     return (findings + standard_timing_findings(repo) + inventory_value_findings(repo) + proxy_source_findings(repo)
-            + archived_value_findings(repo) + declaration_findings(repo))
+            + archived_value_findings(repo) + declaration_findings(repo) + published_link_findings(repo))
 
 
 def _leaf(document, key):
@@ -750,6 +757,27 @@ def proxy_source_findings(repo):
             findings.append(f"{file}:{key} takes its basis from {', '.join(named)}")
     if "memory_aliases" in catalog:
         findings.append(f"{CATALOG}:memory_aliases maps names to other entries; retire them instead")
+    return findings
+
+
+def published_link_findings(repo):
+    """An attachment priced from a published link carries that paper's own numbers and address."""
+    rows = {row["id"]: row for row in json.loads((repo / PUBLISHED_LINKS).read_text(encoding="utf-8"))["rows"]}
+    findings = []
+    for name, record in _yaml(repo, CATALOG)["attachments"].items():
+        link = record.get("published_link")
+        if link is None:
+            continue
+        row, key = rows.get(link.get("row")), f"{CATALOG}:attachments.{name}.published_link"
+        if row is None:
+            findings.append(f"{key}.row is not in {PUBLISHED_LINKS}")
+            continue
+        if link["energy"] != row["energy"]["value_pj_per_bit"]:
+            findings.append(f"{key}.energy differs from {link['row']} in {PUBLISHED_LINKS}")
+        if not any(f"{link['latency_ns']} ns" in quote for quote in row["quotes"]):
+            findings.append(f"{key}.latency_ns is not in the sentences quoted for {link['row']}")
+        if row["url"] not in link["source"]:
+            findings.append(f"{key}.source does not give the paper's address")
     return findings
 
 

@@ -29,7 +29,7 @@ def linked_heat(pools, stages, transfers, paths, options):
             or not all(path.get("endpoint_placements", {}).get(pool) for pool in pools)):
         return None
     asserted = {row["endpoint"] for row in path.get("asserted", {}).values() if row["field"] == "idle_w"}
-    if "transceiver" not in path and path.get("phy_idle_power_w") is None and not any(
+    if path.get("phy_idle_power_w") is None and not any(
             pool in asserted or ("serving_standby", pool) in path.get("range_costs", {}) for pool in pools):
         return None
     return LinkedServingHeat(pools, edge, path, options)
@@ -82,7 +82,7 @@ class LinkedServingHeat:
         standby = message_leg(self.path, 0, 0).endpoint_w
         asserted = {row["endpoint"] for row in self.path.get("asserted", {}).values() if row["field"] == "idle_w"}
         for name, pool in pools.items():
-            if (name not in asserted and "transceiver" not in self.path and self.path.get("phy_idle_power_w") is None
+            if (name not in asserted and self.path.get("phy_idle_power_w") is None
                     and ("serving_standby", name) not in self.path.get("range_costs", {})):
                 self.reasons.add(f"Link {self.link}, pool {name} has no external endpoint standby evidence.")
             if name in asserted and standby[name]:

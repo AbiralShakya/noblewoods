@@ -102,15 +102,12 @@ def _fullstack_reference(tmp_path, capsys, *, junction, qualified=False):
     assert transfer["overlap"]
     assert transfer["length_source"] == "placement"
     assert transfer["length_mm"] == pytest.approx(2)
+    link = yaml.safe_load(REFERENCE.read_text())["links"]["kv_serial"]
     shards = transfer["placed_shards"]
     assert [row["chip"] for row in shards] == [0, 1]
     assert [row["bytes_per_call"] for row in shards] == [1024, 1024]
     for shard in shards:
-        serdes = shard["transceiver"]
-        assert serdes["eye_v"] >= serdes["eye_min_v"] > 0
-        assert serdes["clock_lanes"] == 1
-        assert shard["installed_bytes_per_s"] == pytest.approx(
-            serdes["lanes"] * serdes["lane_rate_gbps"] * 1e9 / 8)
+        assert shard["installed_bytes_per_s"] == pytest.approx(link["lanes"] * link["lane_gbps"] * 1e9 / 8)
     assert transfer["bandwidth_bytes_per_s"] == fsum(row["installed_bytes_per_s"] for row in shards)
     assert 0 < transfer["propagation_s"] < transfer["latency_s"]
     assert transfer["link_energy_j_per_batch"] == pytest.approx(

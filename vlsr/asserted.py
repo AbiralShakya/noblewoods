@@ -480,9 +480,9 @@ def compile_serving_links(paths, asserted):
             scopes += (endpoint, f"pools.{endpoint}")
             allowed = {"latency_s", "idle_w", "bandwidth_bytes_per_s", "energy_pj_per_bit"}
         else:
-            allowed = {"propagation_s", "phy_latency_s", "message_service_s", "completion_delay_s"}
+            allowed = {"propagation_s", "phy_latency_s", "message_service_s", "completion_delay_s", "energy_pj_per_bit"}
             if route.get("ethernet"):
-                allowed.update(("energy_pj_per_bit", "phy_idle_power_w", "endpoint_bytes_per_s"))
+                allowed.update(("phy_idle_power_w", "endpoint_bytes_per_s"))
         if field not in allowed:
             raise ValueError(f"asserted.{path}: no supported physical field at this path")
         characterized = route.get("link_circuits", {}).get("characterized_inputs", {})
@@ -531,13 +531,6 @@ def compile_serving_links(paths, asserted):
                     }},
                 }
                 updated["timing_unknown"] = tuple(key for key in updated["timing_unknown"] if key not in resolved)
-        if (field == "phy_latency_s" and endpoint is None and not route.get("ethernet")
-                and updated.get("link_circuits", {}).get("timing_estimates")):
-            # The asserted PHY latency replaces every modeled stage, estimated ones included.
-            circuits = updated["link_circuits"]
-            updated["link_circuits"] = {**{key: row for key, row in circuits.items() if key != "timing_estimates"},
-                                        "superseded_estimates": {key: {**row, "superseded_by": path}
-                                                                 for key, row in circuits["timing_estimates"].items()}}
         updated["asserted"] = {**route.get("asserted", {}), path: {**receipt, "field": field, "endpoint": endpoint}}
         paths[name] = updated
     return paths

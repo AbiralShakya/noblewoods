@@ -554,7 +554,7 @@ def compile_transport_routes(
         "routing": "The normal route extends from the port to the bank collection point at half the square-die side. "
                    "A supplied path is bounded by the die diagonal. The allocation limits total tracks and area, "
                    "pending a detailed routed floorplan and obstruction map.",
-        "clock": "On-die transport moves parallel words at the slowest active matrix clock. SerDes conversions "
+        "clock": "On-die transport moves parallel words at the slowest active matrix clock. Serial conversions "
                  "and package propagation are priced in the external attachment.",
         "area": "Install driver, repeaters, receiver and two boundary registers for each direction. "
                 "The half-duplex interface shares conductors, and only the active direction switches. "
@@ -660,7 +660,7 @@ def _placed_adapters(die, ports, clock, layer, floorplan, overrides, technology)
         model = port.get("link_model", {})
         result[name] = EndpointRoute(
             name, host, layer, port.get("bandwidth_bytes_per_s", bandwidth), bandwidth, port["latency_ns"] * NS,
-            port["energy_pj_per_bit"], port["idle_w"] + ports[name].get("phy_leakage_w", 0.0),
+            port["energy_pj_per_bit"], port["idle_w"],
             port["area_mm2"], available,
             port["track_area_mm2"], box.area * fraction, port["lane_count"], model.get("lane_rate_gbps", float()),
             port.get("lane_pitch_um", float()), sum(row["lane_count"] * row.get("lane_pitch_um", float()) / _UM_PER_MM

@@ -319,14 +319,18 @@ attachments:
     gbps_per_lane: 8
     reference_route_mm: 0.5
     reach_mm: 2
-    route_circuit:
-      bump_pitch_um: 45
-      mux_ratio: 4
-      source: "Design: an interposer SerDes with four serializer phases and a selected 45 µm package contact pitch."
+    # Chosen from data/serdes/sourced_links.json: the only link there measured on an interposer inside a package, and the one
+    # closest in rate per wire (16 Gb/s, against 8 here). The other short-reach rows run 20 to 113 Gb/s per lane or cross an
+    # organic substrate or a board.
+    published_link:
+      row: melek2026_jssc_ap
+      energy: 0.29
+      latency_ns: 3.5
+      source: "D. Turker Melek et al., IEEE JSSC, 2026, https://doi.org/10.1109/JSSC.2026.3651425, abstract: a UCIe advanced-package link on a 2.5-D interposer, 0.29 pJ/bit and 3.5 ns measured from one die's link interface (FDI) to the other's, at 16 Gb/s per pin in a 3 nm process. Used per bit at this attachment's lower lane rate and on every process node, which the paper did not measure; evaluated at half and twice each value."
     propagation:
       effective_index: 2
       source: "Design: use the vacuum propagation velocity divided by the square root of the nominal effective relative permittivity of four."
-    source: "Design: source-synchronous short-reach serial lanes. The analytical transceiver is sized at the declared route and per-lane rate."
+    source: "Design: source-synchronous short-reach serial lanes between dies on one interposer. Lane rate, edge density, route and reach are design inputs; energy and latency come from the published link."
   scaleup_board:
     kind: serdes
     geometry: edge

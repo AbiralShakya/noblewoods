@@ -91,7 +91,7 @@ pools:
                                     source: Declared envelope for the intra-pool activation link.}
               serving/kv_serial:
                 {x_mm: 21, y_mm: 8, width_mm: 1, height_mm: 2, side: east,
-                 source: Explicit envelope for the modeled interposer transceiver and adapter.}
+                 source: Explicit envelope for the interposer link's endpoint and adapter.}
           carrier:
             width_mm: 20
             height_mm: 20
@@ -211,15 +211,11 @@ stages:
       pipeline: *owners
 links:
   kv_serial:
+    # Energy and latency are a published in-package link's (package_serdes in vlsr/presets/fabric/catalog.yaml).
+    attachment: package_serdes
     lanes: 16
-    derive:
-      kind: serdes
-      medium: interposer
-      pitch_um: 45
-      clock_ghz: 0.75
-      mux_ratio: 9
-      transceiver: {clocking: forwarded, lanes_per_clock: 16, ffe_post: auto}
-      esd: {model: cdm, target_v: 5}
+    lane_gbps: 6.75
+    transfer_clock_ghz: 0.75
 transfers:
   - {from: encode, to: emit, tensor: kv_cache, link: kv_serial, overlap: true}
 schedule:

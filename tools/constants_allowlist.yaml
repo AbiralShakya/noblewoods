@@ -5498,13 +5498,6 @@ entries:
   value: 1
   class: D
   justification: Aggregated fixed operation time enters the row once, as a unit weight.
-- file: vlsr/serving_serdes.py
-  scope: characterize_port
-  name: rel_tol
-  role: kwarg
-  value: 1.0e-12
-  class: D
-  justification: Allows floating-point roundoff when comparing the serial lane rate with the word clock times the mux ratio.
 - file: vlsr/serving_shards.py
   scope: price_shards*
   name: default
