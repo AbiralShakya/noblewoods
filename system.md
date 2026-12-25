@@ -300,24 +300,7 @@ $$t = \sum_i \max_b \bigl(t_{i,b}\,\epsilon_b\bigr), \qquad \ln \epsilon_b = z_b
 
 Here $z_b$ is drawn once per trial and shared by both chips—scaling boundary $b$ by its common uncertainty $f_b$ (such as $1.19\times$ for Ramulator HBM4 and $1.35\times$ for the shared process corner)—while $z_b'$ is drawn independently for $A$ and $B$ only on boundaries they implement differently, scaling by $g_b$ ($1.05\times$ for our register-transfer-level (RTL)-checked arrays). Design $B$ is called **clear** if it beats $A$ in at least $95\%$ of trials, **likely** between $80\%$ and $95\%$, and **tied** below $80\%$. Absolute throughput on one chip is uncertain to roughly $\pm 20\%$, whereas between two chips differing in one block, a $15\%$ gap is already statistically clear ($10\text{–}11\%$ once array RTL constrains $g_{\text{arr}}$).
 
-To ground those shared and independent error factors, we checked each physical subsystem of VLSR against a lower-level simulator or published silicon measurement.<d-footnote>Circuit checks use `ngspice` on the FreePDK45 45 nm kit and a routed ASAP7 7 nm kit; gate-level timing uses back-annotated Standard Delay Format (SDF) delays; thermal checks use HotSpot 7.0; and DRAM checks use Ramulator 2.1.</d-footnote> The table below collects every verification result and remaining discrepancy.
-
-| Subsystem | Checked against | Result and known gap |
-| :--- | :--- | :--- |
-| On-die top-metal bus | SPICE circuit simulation (45 nm) | Analytical energy $9\%$ below SPICE; size-6 repeaters close timing at slow corner |
-| Special-function unit (SFU) | Post-layout gate-level timing | Bit-exact on $454{,}364$ vectors; meets slow-corner setup ($+2\text{ ps}$ slack) |
-| Thermal solver (HotSpot 7.0) | Exact 3D Fourier spreading solution | Matches within $1.2\text{–}1.4\%$ |
-| 45 to 7 nm wire scaling | Routed 7 nm design kit | Within $\pm 7\%$ on wires and bonds; leakage $6\text{–}10\times$ too low |
-| On-die mesh router | Published Piton 32 nm silicon | Dynamic toggle energy $18\text{–}58\%$ too low |
-| OpenRAM SRAM energy | Held-out SPICE runs | Up to $44\%$ off on reads and $83\%$ off on writes |
-| Array, skewed loader, and HBM | SystemVerilog RTL ($786\text{k}$ sums) | Model $2\text{–}8\%$ fast from refresh gap; preserves $128$ vs $64$ ranking |
-| Attention read-back | SystemVerilog RTL ($6.7\text{M}$ sums) | Model $1.3\text{–}2.3\times$ fast if partial-sum read-back is omitted at $S = 1$ |
-| HBM4 streams and gathers | Ramulator 2.1 and SPIRE-HBM<d-cite key="spirehbm2026"></d-cite> | $68\%$ of pins at $128$ queued ($57\%$ at $64$); within $4\%$ of SPIRE at $64$ |
-| HBM4 standby power | Three idle H200 GPUs<d-cite key="olgun2026hbm"></d-cite> | Baseline $9.9\text{ W/stack}$; measurements span $6.1\text{–}14.4\text{ W}$ ($\pm 15\%$ J/tok) |
-| Copper and optical links | $25$ published SerDes and $3$ optical engines | Copper $29\%$ median error; bare parts cover $20\text{–}28\%$ of optical module power |
-| Cerebras WSE-3 wafer-scale model | Published Llama-3.1-8B ($1$ user) | $208\times$ too fast (omits wafer-crossing propagation latency) |
-
-Each part's contribution to total energy error equals its relative error multiplied by its share of the token bill. Because SRAM dynamic energy is $0.2\%$ of a token, an $83\%$ OpenRAM error barely moves the total. Because HBM4 dynamic and standby energy account for more than half of a token, measuring real HBM4 device currents and standby power is the highest-leverage measurement still missing.
+Each subsystem's contribution to total energy error equals its relative error multiplied by its share of total token energy. Because SRAM dynamic energy is only $0.2\%$ of a token, even a large uncertainty in SRAM read/write energy barely moves the total. Because HBM4 dynamic and standby energy account for more than half of a token, uncertainty in HBM4 device currents and standby power dominates overall energy uncertainty.
 
 ## Open questions
 
