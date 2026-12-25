@@ -28,6 +28,7 @@ authors:
       name: Princeton University
 
 toc:
+  - name: Mapping and scheduling
   - name: Per-operation rooflines
   - name: Additive energy
   - name: Shifting bottlenecks
@@ -46,7 +47,17 @@ toc:
   - name: Open questions
 ---
 
-In [Part 1](../chip) we derived the chip's physical ceilings, and in [Part 2](../model) we counted the model's bytes and operations. If an aggregate roofline were enough, pooling all work across a step and dividing by each boundary's peak rate—as if every unit could run at full speed simultaneously from start to finish—would predict step time. Below we carry out that division for Qwen4-35B-A3B on VLSR-45, see why it underestimates step time by nearly $3\times$, trace where token energy goes on one die and across a $64$-chip rack, and test the model against real silicon.
+In [Part 1](../chip) we derived the chip's physical ceilings, and in [Part 2](../model) we counted the model's bytes and operations. Putting the two together requires deciding how each operation in a step is mapped and scheduled onto the chip's compute units and memories. Once every operation has a schedule, we can compare an aggregate roofline against per-operation accounting, trace where token energy goes on one die and across a $64$-chip rack, and validate the model against real silicon.
+
+## Mapping and scheduling
+
+A decoding step is a directed graph of over a thousand operations: linear projections, attention products, normalizations, activations, and state updates. Turning that graph into concrete traffic and cycle counts involves unit assignment, fusion, and loop tiling.
+
+First, the scheduler assigns each operation to a compute unit and decides which adjacent operations **fuse** so intermediate tensors stay in registers or local SRAM rather than round-tripping through HBM. Low-precision matrix multiplications route to the systolic arrays or Tensor Cores, while nonlinear elementwise ops, casts, and FP32 state updates route to the vector units. Degenerate sub-tile matrix multiplies—tiny per-token residual or router products that would waste nearly an entire matrix tile—can also lower to vector FMA lanes when doing so avoids severe tile padding.
+
+Second, for every matrix multiplication ($M \times N \times K$), a **mapper** chooses how to tile the three nested loops to fit each level of on-chip memory, which operand stays stationary inside the array (weight-, input-, or output-stationary), and in what order tiles stream across the arrays. That schedule fixes both compute efficiency (fold counts, pipeline fill and drain, and tile padding from [Part 1](../chip)) and **reuse traffic**: whenever a matrix is too large to stay resident in local SRAM, tiling determines how many times its blocks are re-read from shared SRAM or off-chip DRAM.
+
+For fast design-space sweeps—and on accelerators with a fixed hardware dataflow—VLSR's built-in **analytical mapper** computes tile counts, array cycles, and reuse traffic directly from the array geometry and memory capacities. When searching over arbitrary loop orderings, tile sizes, and buffer assignments, VLSR delegates matrix operations to **AccelForge**, an automated mapping optimizer that searches valid tiled schedules under the chip's SRAM capacity and port constraints and returns the best-performing schedule. With every operation assigned a unit, a tiled schedule, and its exact byte traffic at each boundary, we can price the full step.
 
 ## Per-operation rooflines
 
