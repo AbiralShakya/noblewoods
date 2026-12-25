@@ -9,3 +9,5 @@ and energy a token moved by -0.2 to +2.8%: random data in the HBM, less leakage 
 sweeps; the per-operation files it also writes are not kept.
 
 The 370270fac93c96ef folders are runs of the earlier spec without those units, before the package rename changed the base file's bytes, so no current spec selects them.
+
+The v11 names are those same behaviour 10 runs: behaviour 11 (Dec 25 2026) changes only the launch of quantized matrix kernels, and this chip charges no launches.

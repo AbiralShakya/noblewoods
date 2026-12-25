@@ -6853,6 +6853,7 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
     unstated_launch = sorted({u for k in kernels if k.stack_host_s is None for u in k.units
                               if u not in stated_launch})
     any_launch = max(stated_launch.values(), default=None)
+    matrix_units = {u.name for u in hw.compute if u.kind in MATRIX_KINDS}
     path_launch = dict(hw.fusion.launch_overhead_us or {}) if "launch" not in skip_terms else {}
     dispatch_s = hw.meta.get("dispatch", {}).get("host_submit_time") if "launch" not in skip_terms else None
     for k in kernels:
@@ -6866,6 +6867,8 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
             k.launch_s = float(path_launch[k.pattern]) * US
             continue
         vals = [stated_launch[u] for u in k.units if u in stated_launch]
+        if k.pattern == LIBRARY_GEMM:             # a matrix kernel that widens or scales its own operands is launched as a matrix kernel
+            vals = [stated_launch[u] for u in k.units if u in stated_launch and u in matrix_units] or vals
         if k.uses_network and any_launch is not None:
             vals.append(any_launch)
         k.launch_s = max(vals) * US if vals else 0.0
