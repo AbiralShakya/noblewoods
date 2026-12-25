@@ -108,7 +108,7 @@ An analytical equation is only as trustworthy as the numbers plugged into it. Ac
 - **[Part 1 (The Chip)](chip)** derives the hardware terms ($BW_b$, $e_b$, $R_u$, $e_u$, and $P_{\text{bg}}$) from wire RC physics, die perimeter geometry, systolic-array microarchitecture, memory timing, and package thermal limits.
 - **[Part 2 (The Model)](model)** derives per-operation traffic $Q_{i,b}$ and arithmetic intensity for grouped-query attention, multi-head latent attention, sparse attention, recurrent layers, Mixture of Experts, quantization recipes, and the Muon optimizer.
 - **[Part 3 (The System)](system)** maps and schedules operations onto compute units and memories, combines chip and model into per-operation rooflines and additive energy, extends the equations to eager GPU kernels and multi-chip racks, and validates predictions against real hardware.
-- **[Part 4 (Using VLSR)](vlsr)** applies the full engine end to end, diagnosing a 45 nm reference accelerator, testing architectural changes quantitatively, and redesigning the chip under a fixed reticle budget.
+- **[Part 4 (Putting It Together)](vlsr)** applies the full engine end to end, diagnosing a 45 nm reference accelerator, testing architectural changes quantitatively, and redesigning the chip under a fixed reticle budget.
 
 | Symbol | Meaning |
 | :--- | :--- |

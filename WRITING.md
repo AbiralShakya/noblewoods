@@ -8,7 +8,7 @@ This site keeps the five-part *How to Scale Your Model* Distill template (`_layo
 - `chip.md` — Part 1 (`The Chip`, permalink `/chip/`)
 - `model.md` — Part 2 (`The Model`, permalink `/model/`)
 - `system.md` — Part 3 (`The System`, permalink `/system/`)
-- `vlsr.md` — Part 4 (`Using VLSR`, permalink `/vlsr/`)
+- `vlsr.md` — Part 4 (`Putting It Together`, permalink `/vlsr/`)
 - `assets/js/figures.js` and `assets/css/figures.css` — 21 interactive SVG and chart figures rendered inside `<figure class="fig" data-fig="...">`
 - `_plugins/exercise.rb` — `{% exercise %}` / `{% solution %}` / `{% endexercise %}` inline problem blocks
 - `assets/bibliography/main.bib` — 16 BibTeX entries referenced via `<d-cite>`

@@ -14,7 +14,7 @@ previous_section_url: ../model
 previous_section_name: "The Model"
 
 next_section_url: ../vlsr
-next_section_name: "Using VLSR"
+next_section_name: "Putting It Together"
 
 bibliography: main.bib
 
@@ -317,4 +317,4 @@ Each subsystem's contribution to total energy error equals its relative error mu
 
 Measured HBM standby power spans $6.1$ to $14.4\text{ W}$ per stack, moving token energy by $\pm 15\%$, which is larger than most single-die architectural changes. Comparing VLSR's per-operation step duration against a packet-level event simulation of the same $1{,}393$ operations would bound what queue-free per-operation accounting (which omits queueing contention between concurrent memory requests) leaves out. At rack scale, expert-parallel efficiency depends on $64$-chip All-to-All latency that has not yet been publicly benchmarked on GB200 hardware.
 
-[Next, Part 4 (Using VLSR) &rarr;](../vlsr)
+[Next, Part 4 (Putting It Together) &rarr;](../vlsr)
