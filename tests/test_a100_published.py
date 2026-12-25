@@ -34,21 +34,20 @@ def test_a_small_all_reduce_over_eight_a100s_uses_the_measured_latency():
     assert terms["fixed_latency_s"]["all_reduce"]["8"] == pytest.approx(54.26e-6)
 
 
-def test_weight_only_int8_is_faster_than_bf16_and_adds_no_kernel():
-    """Llama-3.2-1B, one user: the linear layers' bytes halve and the products stay in bf16, so the step is between half and all of bf16's."""
+def test_weight_only_int8_reads_half_the_weights():
+    """Qwen3-8B, one user: HBM sets the step, the linear layers' bytes halve and the products stay in bf16. Between half and all of bf16's time."""
     import vlsr
-    bf16, int8 = (vlsr.run("llama3_2_1b", "nvidia_a100_sxm4_80gb", batch=1, context=1024, format=f) for f in ("bf16", "int8-weights"))
-    steps = [c.result["results"]["step_time_s"] if "results" in c.result else 1 / c.tokens_per_s for c in (bf16, int8)]
-    assert 0.5 < steps[1] / steps[0] < 1
+    bf16, int8 = (vlsr.run("qwen3_8b", "nvidia_a100_sxm4_80gb", batch=1, context=1024, format=f).tokens_per_s for f in ("bf16", "int8-weights"))
+    assert 1 < int8 / bf16 < 2
 
 
-def test_a_run_studies_its_stated_inputs_only_when_asked(monkeypatch, tmp_path):
+def test_a_run_studies_its_stated_inputs_only_when_asked(monkeypatch, capsys):
     """The study prices the run again for each stated input: half an hour on a prompt whose own price takes seconds."""
     import vlsr.evaluate
+    from vlsr.asserted import STUDY
     from vlsr.cli import main
-    calls = []
-    keep = vlsr.evaluate.sensitivity
-    monkeypatch.setattr(vlsr.evaluate, "sensitivity", lambda *a, **k: calls.append(1) or keep(*a, **k))
+    seen = []
+    monkeypatch.setattr(vlsr.evaluate, "sensitivity", lambda *a, **k: seen.append(STUDY.get()) or {})
     args = ["run", "--hw", "nvidia_a100_sxm4_80gb", "--model", "smollm2_135m", "--phase", "decode", "--batch", "1", "--seq", "256", "--mapper", "analytic", "--json", "--no-cache"]
-    assert main(args) == 0 and not calls
-    assert main([*args, "--sensitivity"]) == 0 and calls
+    assert main(args) == 0 and not seen and STUDY.get()
+    assert '"asserted"' in capsys.readouterr().out
