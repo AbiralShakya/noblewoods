@@ -41,4 +41,4 @@ def note(ops: Iterable[Any]) -> Optional[str]:
         return None
     share = sum(op.time_s for op in mine) / (sum(op.time_s for op in ops) or 1.0)
     return (f"{len(mine)} kernels only widen weights from their stored format, {share:.0%} of the step, because the roles were stated singly and the products use a wider one. No serving library runs "
-            "it so. Name the whole combination instead: --format nvfp4, fp8, int8 or int4-awq (docs/NUMBER_FORMATS.md)")
+            "it so. Name the whole combination instead: --format nvfp4, fp8, int8, int8-weights or int4-awq (docs/NUMBER_FORMATS.md)")

@@ -28,11 +28,12 @@ In a design file: `workload: {format: nvfp4}`. Without a format, a run prices th
 | `int4-awq` | INT4 in groups of 128, zero point | fp16 | nothing: the matrix kernel widens each weight in registers, 17 instructions for 8 weights | fp16, fp32 | fp16 |
 | `int4-gptq` | the same, no zero point | fp16 | the same, 13 for 8 | fp16, fp32 | fp16 |
 | `nvfp4-weights` | NVFP4 | bf16 | widened in the matrix kernel (AWQ's count, assumed) | bf16, fp32 | bf16 |
+| `int8-weights` | INT8, a scale for each output channel | bf16 | widened in the matrix kernel (counted by hand: a conversion and a scale for each weight) | bf16, fp32 | bf16 |
 | `fp8-kv8`, `nvfp4-kv8` | as `fp8`, `nvfp4` | | | | FP8, and attention multiplies in FP8 |
 
 The output head stays in 16 bits in every recipe but `fp32`, as in the published checkpoints. Each recipe's source, mostly vLLM's own kernels, is in `workloads/format_recipes.py`.
 
-**How often it converts.** Weights: never, except INT4 and `nvfp4-weights`, which widen every weight once a step for each 128 rows of activations. Activations: four small kernels a layer (before q, k and v together, the
+**How often it converts.** Weights: never, except INT4, `int8-weights` and `nvfp4-weights`, which widen every weight once a step for each 128 rows of activations. Activations: four small kernels a layer (before q, k and v together, the
 attention output, the gate and up product, and the down product). That is about 3 us each, mostly start cost, so it matters at small batches and in small models.
 
 **Which chips.** The A100 multiplies fp16, bf16 and INT8. Hopper adds FP8. Blackwell adds NVFP4, MXFP4 and MXFP8. A recipe a GPU cannot multiply is refused.

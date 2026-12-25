@@ -54,6 +54,9 @@ _RECIPES = (
            source=f"17 instructions for 8 weights: {VLLM}csrc/quantization/awq/dequantize.cuh (1 shift, 4 lop3, 4 fp16x2) and gemm_kernels.cu (4 subtracts for the zero point, 4 for the scale). {_LM}"),
     Recipe("int4-gptq", "INT4 weights in groups of 128, symmetric, fp16 activations; widened in the matrix kernel", "int4", "fp16", "fp16", widen={**AWQ, "fma": 2.0},
            source=f"As int4-awq without the zero point: {VLLM}csrc/quantization/awq/dequantize.cuh. {_LM}"),
+    Recipe("int8-weights", "INT8 weights with a scale for each output channel, bf16 activations and products; widened in the matrix kernel", "int8", "bf16", "bf16", widen={"fma": 2.0},
+           source=f"Weight-only INT8, as GPTQ Int8 checkpoints and PyTorch's gpt-fast run it. Counted by hand, no kernel was read: a conversion and a scale for each weight, two results an "
+                  f"instruction, as int4-gptq without its bit unpacking. {_LM}"),
     Recipe("nvfp4-weights", "NVFP4 weights, bf16 activations; widened in the matrix kernel", "nvfp4", "bf16", "bf16", widen=AWQ,
            source=f"flashinfer_mm_bf16_fp4 in {VLLM}vllm/model_executor/kernels/linear/nvfp4/flashinfer.py. Its widening loop was not read: the AWQ count is used. {_LM}"),
 )
