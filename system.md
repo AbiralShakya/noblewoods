@@ -288,7 +288,7 @@ To test cross-architecture ranking across HBM3E, HBM3, GDDR7, and GDDR6, we eval
 
 VLSR ordered $25$ of $28$ pairs correctly, and $15$ of $15$ within the six TensorRT-LLM submissions. All three inversions compared a vLLM submission against a TensorRT-LLM submission, reflecting roughly a $1.4\times$ software gap. Every prediction sat above hardware by $1.47\times$ on average because VLSR models kernel execution rather than host scheduling, empty batch slots, or tokenization.
 
-Ranking the same eight chips by $\sqrt{\pi \cdot \beta}$, the geometric mean of datasheet peak compute and memory bandwidth, orders $27$ of $28$ pairs correctly with a slightly smaller pairwise ratio error ($1.28\times$ vs. $1.32\times$). You do not need a physics model just to sort NVIDIA's catalog; you need one for the questions two datasheet numbers cannot answer, such as which boundary limits a specific workload or how a proposed circuit change alters speed and energy on hardware that has not yet been built.
+Ranking the same eight chips by $\sqrt{\pi \cdot \beta}$, the geometric mean of datasheet peak compute and memory bandwidth, orders $27$ of $28$ pairs correctly with a slightly smaller pairwise ratio error ($1.28\times$ vs. $1.32\times$). Two datasheet numbers are already enough to sort NVIDIA's catalog; a physics model becomes necessary when predicting which boundary limits a specific workload or how a circuit change shifts speed and energy on hardware that has not yet been built.
 
 ### Correlated error analysis
 
