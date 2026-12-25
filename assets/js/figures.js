@@ -433,10 +433,10 @@
   // =========================================================================
   FIGS["boundary-chain"] = function (host) {
     var nodes = [
-      { id: "hbm", label: "HBM4", sub: "2 stacks", col: C.hbm, bw: "4.10 TB/s", e: "2.62 pJ/bit", share: "21.0 pJ/B (device)", ev: "assumption (scaled from HBM3E currents)", slice: "b₁" },
+      { id: "hbm", label: "HBM4", sub: "2 stacks", col: C.hbm, bw: "4.10 TB/s", e: "3.20 pJ/bit", share: "25.6 pJ/B (device, before row activations)", ev: "assumption (scaled from HBM3E currents, random data)", slice: "b₁" },
       { id: "pkg", label: "Interposer", sub: "4 mm RDL", col: C.hbm, bw: "4.10 TB/s", e: "0.25 pJ/bit", share: "2.0 pJ/B (bare lane; PHY unpaid)", ev: "characterized (FasterCap + ngspice)", slice: "b₂" },
       { id: "bus", label: "On-die bus", sub: "7.25 mm M8/M10", col: C.bus, bw: "1.13 TB/s", e: "0.48 pJ/bit", share: "3.8 pJ/B (27,168 repeated wires)", ev: "characterized / derived (ngspice)", slice: "b₃" },
-      { id: "sram", label: "Local SRAM", sub: "2 MiB", col: C.sram, bw: "0.34 TB/s", e: "0.22 pJ/bit", share: "1.8 pJ/B (0.121 cell + 0.099 wire)", ev: "characterized (OpenRAM FreePDK45)", slice: "b₄" },
+      { id: "sram", label: "Local SRAM", sub: "2 MiB", col: C.sram, bw: "0.34 TB/s", e: "0.36 pJ/bit", share: "2.9 pJ/B (0.264 cell + 0.099 wire)", ev: "characterized (OpenRAM FreePDK45)", slice: "b₄" },
       { id: "mxu", label: "Matrix array", sub: "8 × (64×64)", col: C.mxu, bw: "10.88 TOP/s", e: "2.3 pJ/MAC", share: "2.3 pJ per INT8 multiply-add", ev: "characterized (OpenROAD NanGate45)", slice: "b₅" }
     ];
     var sel = 2;
@@ -1216,13 +1216,13 @@
   // =========================================================================
   FIGS["bound-bars"] = function (host) {
     var rows = [
-      ["Matrix arrays (MXU)", 6.29, C.mxu],
-      ["Vector units (VPU)", 1.70, C.vpu],
+      ["Matrix arrays (MXU)", 6.67, C.mxu],
+      ["Vector units (VPU)", 1.71, C.vpu],
       ["Local SRAM", 0.42, C.sram],
       ["HBM", 0.001, C.hbm],
       ["On-die bus", 0.0, C.bus]
     ];
-    host.appendChild(hbars(rows, 6.6, function (v) { return v.toFixed(2) + " ms (" + Math.round((100 * v) / 8.412) + "%)"; }));
+    host.appendChild(hbars(rows, 7.0, function (v) { return v.toFixed(2) + " ms (" + Math.round((100 * v) / 8.793) + "%)"; }));
   };
 
   // =========================================================================
@@ -1231,38 +1231,38 @@
   FIGS["energy-bars"] = function (host) {
     var D = {
       1: [
-        ["Standby and leakage", 273.7, C.bg],
-        ["Clocks (MXU + VPU)", 99.8, C.bg],
-        ["HBM4 devices", 78.3, C.hbm],
+        ["Standby and leakage", 280.3, C.bg],
+        ["Clocks (MXU + VPU)", 102.0, C.bg],
+        ["HBM4 devices", 94.4, C.hbm],
         ["Arithmetic (MXU + VPU)", 26.3, C.mxu],
         ["On-die bus", 15.0, C.bus],
         ["HBM attachment", 6.3, C.hbm],
-        ["Local + shared SRAM", 1.3, C.sram],
+        ["Local + shared SRAM", 2.0, C.sram],
         ["HBM controllers + grid", 1.6, C.bg]
       ],
       16: [
-        ["Standby and leakage", 101.0, C.bg],
-        ["Clocks (MXU + VPU)", 30.0, C.bg],
-        ["HBM4 devices", 25.5, C.hbm],
+        ["Standby and leakage", 101.5, C.bg],
+        ["Clocks (MXU + VPU)", 30.2, C.bg],
+        ["HBM4 devices", 30.8, C.hbm],
         ["Arithmetic (MXU + VPU)", 14.9, C.mxu],
         ["On-die bus", 5.0, C.bus],
         ["HBM attachment", 2.1, C.hbm],
-        ["Local + shared SRAM", 1.1, C.sram],
+        ["Local + shared SRAM", 1.7, C.sram],
         ["HBM controllers + grid", 0.6, C.bg]
       ]
     };
     var u = 1;
     mount(host, function (go) {
-      return [seg("Batch size", [[1, "1 user (502 mJ/tok)"], [16, "16 users (180 mJ/tok)"]], u, function (v) { u = v; go(); })];
+      return [seg("Batch size", [[1, "1 user (528 mJ/tok)"], [16, "16 users (187 mJ/tok)"]], u, function (v) { u = v; go(); })];
     }, function () {
       var rows = D[u];
       var tot = rows.reduce(function (a, r) { return a + r[1]; }, 0);
-      return [hbars(rows, u === 1 ? 285 : 110, function (v) { return v.toFixed(1) + " mJ (" + Math.round((100 * v) / tot) + "%)"; })];
+      return [hbars(rows, u === 1 ? 292 : 110, function (v) { return v.toFixed(1) + " mJ (" + Math.round((100 * v) / tot) + "%)"; })];
     });
   };
 
   // =========================================================================
-  // 16. REALISM LADDER (624 -> 313.5 -> 361 tok/s, Qwen4-35B-A3B batch 16)
+  // 16. REALISM LADDER (624 -> 305.6 -> 351 tok/s, Qwen4-35B-A3B batch 16)
   // =========================================================================
   FIGS["realism-ladder"] = function (host) {
     var steps = [
@@ -1272,8 +1272,9 @@
       ["Ramulator HBM4 + glitches", 458, 148, "MXU (33%)", "Cycle-simulated HBM4 replaces closed-form gathers; BF16 drain and SPICE-scaled glitches counted."],
       ["Streamed experts", 581, 134, "MXU (41%)", "Experts stream directly into arrays behind a 256 KiB reorder buffer instead of staging 321 MB on a 19 MB die."],
       ["Slow corner (1.92×)", 303, 184, "MXU (41%)", "All logic clocked at the slow process corner rather than typical transistors."],
-      ["Overlapped attention folds", 314, 180, "MXU (43%)", "KV keys tiled to fit local SRAM once; fused-kernel stages run in series (VLSR-45 baseline)."],
-      ["128 × 64 arrays (redesign)", 361, 167, "MXU (63%)", "Four 128-row arrays halve partial-sum SRAM traffic with the same 32,768 multipliers."]
+      ["Overlapped attention folds", 314, 180, "MXU (43%)", "KV keys tiled to fit local SRAM once; fused-kernel stages run in series."],
+      ["Sum read-back + HBM data", 306, 187, "MXU (44%)", "Folds wait for their running sum to return from SRAM; bit lines are charged as drawn and HBM carries random data (VLSR-45 baseline)."],
+      ["128 × 64 arrays (redesign)", 351, 173, "MXU (64%)", "Four 128-row arrays halve partial-sum SRAM traffic with the same 32,768 multipliers."]
     ];
     var idx = 0;
     mount(host, function (go) {
@@ -1322,7 +1323,7 @@
   // =========================================================================
   FIGS["rack-scaling"] = function (host) {
     var a = 2.7;
-    var C0 = 60.84, r = 0.077, L = 72;
+    var C0 = 61.31, r = 0.077, L = 72;
     var tChip = function (N) { return C0 * (r + (1 - r) / N); };
     var tNet = function (N) { return (L * a * N) / 1000; };
 
