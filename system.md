@@ -31,6 +31,8 @@ toc:
   - name: Mapping and scheduling
   - name: Per-operation rooflines
   - name: Additive energy
+    subsections:
+      - name: Thermal limits
   - name: Shifting bottlenecks
   - name: Small kernels in eager training
   - name: Multi-chip scaling
@@ -51,13 +53,13 @@ In [Part 1](../chip) we derived the chip's physical ceilings, and in [Part 2](..
 
 ## Mapping and scheduling
 
-A decoding step is a directed graph of over a thousand operations: linear projections, attention products, normalizations, activations, and state updates. Turning that graph into concrete traffic and cycle counts involves unit assignment, fusion, and loop tiling.
+A decoding step is a directed graph of over a thousand operations: linear projections, attention products, normalizations, activations, and state updates. Before we can price latency and energy, the system must assign each operation to a compute unit, decide which adjacent operations share on-chip storage, and tile every matrix multiply to fit the chip's arrays and memories.
 
-First, the scheduler assigns each operation to a compute unit and decides which adjacent operations **fuse** so intermediate tensors stay in registers or local SRAM rather than round-tripping through HBM. Low-precision matrix multiplications route to the systolic arrays or Tensor Cores, while nonlinear elementwise ops, casts, and FP32 state updates route to the vector units. Degenerate sub-tile matrix multiplies—tiny per-token residual or router products that would waste nearly an entire matrix tile—can also lower to vector FMA lanes when doing so avoids severe tile padding.
+Unit assignment and **fusion** set the operation graph's traffic. Low-precision matrix multiplications route to the systolic arrays or Tensor Cores, while nonlinear elementwise ops, casts, and FP32 state updates route to the vector units. Fusing adjacent operations—such as the on-the-fly weight-widening recipes from [Part 2](../model), or pairing a matrix multiply with its following activation—keeps intermediate tensors in registers or local SRAM instead of round-tripping them through HBM. Tiny per-token matrix products, such as router gates or residual-mixing weights that would leave most of a systolic array empty, can also lower to the vector units' **fused multiply-add (FMA)** lanes when doing so avoids heavy tile padding.
 
-Second, for every matrix multiplication ($M \times N \times K$), a **mapper** chooses how to tile the three nested loops to fit each level of on-chip memory, which operand stays stationary inside the array (weight-, input-, or output-stationary), and in what order tiles stream across the arrays. That schedule fixes both compute efficiency (fold counts, pipeline fill and drain, and tile padding from [Part 1](../chip)) and **reuse traffic**: whenever a matrix is too large to stay resident in local SRAM, tiling determines how many times its blocks are re-read from shared SRAM or off-chip DRAM.
+For every matrix multiplication that runs on the arrays, a **mapper** slices the reduction and output dimensions into tiles that fit each level of on-chip memory and picks the order in which tiles stream through the hardware. On VLSR-45, the weight-stationary systolic arrays from [Part 1](../chip) pin each weight block inside the grid, so the tile schedule directly determines fold counts, pipeline fill and drain, tile padding, and **reuse traffic**—how many times a matrix too large for local SRAM must be re-read from shared SRAM or HBM. More general accelerators can also choose whether weights, inputs, or partial sums stay stationary inside the array.
 
-For fast design-space sweeps—and on accelerators with a fixed hardware dataflow—VLSR's built-in **analytical mapper** computes tile counts, array cycles, and reuse traffic directly from the array geometry and memory capacities. When searching over arbitrary loop orderings, tile sizes, and buffer assignments, VLSR delegates matrix operations to **AccelForge**, an automated mapping optimizer that searches valid tiled schedules under the chip's SRAM capacity and port constraints and returns the best-performing schedule. With every operation assigned a unit, a tiled schedule, and its exact byte traffic at each boundary, we can price the full step.
+For fast design-space sweeps—and on accelerators with a fixed hardware dataflow—VLSR's built-in **analytical mapper** computes tile counts, array cycles, and reuse traffic directly from the array geometry and memory capacities. When searching over arbitrary loop orderings, tile sizes, and buffer assignments, VLSR delegates matrix operations to **AccelForge**, an automated mapping optimizer that searches valid tiled schedules under the chip's SRAM capacity and port constraints and returns the best-performing schedule. With every operation assigned a unit, a tiled schedule, and its exact byte traffic at each boundary, we can price the full step. To see how much sequential scheduling costs in practice, we first pool all of that scheduled work into a naive aggregate roofline floor and then compare it against the full per-operation step time.
 
 ## Per-operation rooflines
 
@@ -67,11 +69,11 @@ Start with one user decoding Qwen4-35B-A3B ($S = 4{,}096$, INT8 weights, $25^\ci
 | :--- | ---: | ---: | ---: |
 | <span class="c-bus">On-die bus</span> | 3.469 GB | 1.13 TB/s | **3.08** |
 | <span class="c-sram">Local SRAM</span> | 0.581 GB | 0.34 TB/s | 1.71 |
-| <span class="c-vpu">Vector units</span> | 0.126 GFLOP | 0.34 TFLOP/s (fused multiply-add) | 1.70 |
+| <span class="c-vpu">Vector units</span> | 0.126 GFLOP | 0.34 TFLOP/s (FMA) | 1.70 |
 | <span class="c-hbm">HBM4 pins</span> | 3.469 GB | 4.10 TB/s | 0.85 |
 | <span class="c-mxu">Matrix arrays</span> | 7.003 GFLOP | 10.88 TOP/s | 0.68 |
 
-The vector units perform less than $2\%$ of the arithmetic yet take more than twice the floor time of the matrix arrays, because nonlinear operations such as divisions, exponentials, and type casts require multi-cycle or narrower pipelines and execute far below the $0.34\text{ TFLOP/s}$ fused multiply-add (FMA) ceiling.<d-footnote>The routed special-function unit (SFU) accelerates reciprocal, inverse square root, $\log_2$, and $\exp_2$ to one issue per cycle in $8{,}517\ \mu\text{m}^2$ per bank using an Oberman-Siu lookup table with linear interpolation<d-cite key="oberman2005"></d-cite>. Without it, the 45 nm chip loses $10\text{–}15\%$ throughput, and a naive linear $\log_2$ flips $72\%$ of Gumbel-max token-sampling draws (which evaluate $\log_2$ near $1$) until a series expansion near $1$ is added.</d-footnote> Taking the largest floor across all five boundaries gives the aggregate roofline bound,
+The vector units perform less than $2\%$ of the arithmetic yet take more than twice the floor time of the matrix arrays, because nonlinear operations such as divisions, exponentials, and type casts require multi-cycle or narrower pipelines and execute far below the $0.34\text{ TFLOP/s}$ FMA ceiling.<d-footnote>The routed special-function unit (SFU) accelerates reciprocal, inverse square root, $\log_2$, and $\exp_2$ to one issue per cycle in $8{,}517\ \mu\text{m}^2$ per bank using an Oberman-Siu lookup table with linear interpolation<d-cite key="oberman2005"></d-cite>. Without it, the 45 nm chip loses $10\text{–}15\%$ throughput, and a naive linear $\log_2$ flips $72\%$ of Gumbel-max token-sampling draws (which evaluate $\log_2$ near $1$) until a series expansion near $1$ is added.</d-footnote> Taking the largest floor across all five boundaries gives the aggregate roofline bound,
 
 $$t_{\text{roofline}} = \max_b T_b = 3.08\ \text{ms} \quad (325\ \text{tok/s}).$$
 
@@ -124,6 +126,14 @@ The remaining $373.5\text{ mJ}$ ($74\%$ of the total) comes from always-on backg
 </figure>
 
 The $P_{\text{bg}}\,t_{\text{step}}$ term couples speed directly to energy. Shortening $t_{\text{step}}$ reduces background energy proportionally even when dynamic byte traffic stays identical. At $B = 1$, a $20\%$ reduction in step time saves $55\text{ mJ}$ in standby energy alone, which easily outweighs a $5\%$ increase in dynamic switching energy.
+
+### Thermal limits
+
+Every joule spent inside the package leaves as heat. Dividing step energy by step duration gives the steady-state average power, $P = E_{\text{step}} / t_{\text{step}}$, distributed unevenly across the floorplan's compute arrays, SRAM banks, on-die bus, and HBM stacks. On our single-user Qwen4-35B-A3B step, $502.25\text{ mJ}$ over $8.412\text{ ms}$ corresponds to $59.7\text{ W}$ of average chip power. That heat must conduct vertically through the silicon die, the thermal interface material, the metal heat spreader, and the heat sink into ambient air or liquid cooling, raising each block's silicon **junction temperature** $T_j$ above ambient in proportion to its local power density and the thermal resistance along the path.
+
+Temperature feeds directly back into power. As $T_j$ climbs, subthreshold transistor leakage increases exponentially and DRAM cells lose charge faster, forcing shorter refresh intervals (as we saw in [Part 1](../chip), where raising temperature from $25^\circ\text{C}$ to $85^\circ\text{C}$ adds $+6.4\%$ token energy). That extra static power generates still more heat, raising $T_j$ further until conduction into the heat sink balances total power at a self-consistent steady state. If that equilibrium exceeds the silicon's junction-temperature ceiling or the board's power limit, the chip must throttle its clock or move to stronger cooling.
+
+To check steady-state thermal feasibility, VLSR optionally couples its per-block power estimates to **HotSpot**, a 3D package thermal solver that models heat conduction across the die floorplan and iterates the temperature–leakage loop until every block's $T_j$ converges. During rapid design-space sweeps—and throughout the architectural comparisons in this book—VLSR can hold $T_j$ at a fixed temperature ($25^\circ\text{C}$) so we can evaluate candidate chips in seconds before verifying their steady-state thermal headroom.
 
 ## Shifting bottlenecks
 
