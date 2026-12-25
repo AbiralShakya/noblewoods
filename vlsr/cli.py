@@ -410,7 +410,7 @@ def _add_build_flags(p: argparse.ArgumentParser) -> None:
                         "expert_probs=routing.json for measured routing); values parsed as YAML")
 
 
-_FORMAT_HELP = ("number formats of every role, as serving software combines them: bf16, fp16, fp32, fp8, fp8-kv8, int8, nvfp4, nvfp4-kv8, nvfp4-weights, mxfp4, mxfp8, "
+_FORMAT_HELP = ("number formats of every role, as serving software combines them: bf16, fp16, fp32, fp8, fp8-kv8, int8, nvfp4, nvfp4-kv8, nvfp4-weights, int8-weights, mxfp4, mxfp8, "
                 "int4-awq, int4-gptq (docs/NUMBER_FORMATS.md); default: the checkpoint's own")
 
 
@@ -478,7 +478,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--optimizer", default=None, help="optimizer of a training step: adamw (the default), muon (5 iterations unless --muon-ns-iterations), sgdm or lion")
     p.add_argument("--set", action="append", dest="overrides", metavar="PATH=VALUE",
                    help="override a hardware field, e.g. memory.hbm.bandwidth=2TB/s or system.chips=8")
-    p.add_argument("--sensitivity", action="store_true", help="elasticity of tokens/J and tokens/s to every sourced constant")
+    p.add_argument("--sensitivity", action="store_true", help="also price the run again for every stated or sourced input, to say what each is worth (a prompt can take half an hour)")
     p.add_argument("--top", type=_whole_number, default=10, help="ops to print per scenario (0 = all)")
     p.add_argument("--json-out", default=None, help="JSON path (default results/run_<hw>_<model>.json)")
     p.add_argument("--no-json", action="store_true", help="do not write the default JSON file (--json-out still writes)")
@@ -928,6 +928,13 @@ def _give_design(a: argparse.Namespace, reply: Optional[_Reply], result: dict,
 
 
 def _cmd_run(a: argparse.Namespace, reply: Optional[_Reply] = None) -> int:
+    from vlsr.asserted import studied
+
+    with studied(a.sensitivity):
+        return _run_command(a, reply)
+
+
+def _run_command(a: argparse.Namespace, reply: Optional[_Reply] = None) -> int:
     from vlsr import bundled
     from vlsr.run import ModelSource, make_scenario, run, safe_name
 

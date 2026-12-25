@@ -1,5 +1,7 @@
 """Resolve scoped assertions at the point a compiled quantity is produced."""
 
+from contextlib import contextmanager
+from contextvars import ContextVar
 from copy import deepcopy
 from dataclasses import asdict, replace
 from math import isfinite
@@ -686,8 +688,24 @@ def _compile_reference(hw, definition):
     return nominal_hardware(reference) if hw.meta.get("nominal_operation_timing") else reference
 
 
+STUDY: ContextVar[bool] = ContextVar("asserted_input_study", default=True)
+
+
+@contextmanager
+def studied(on: bool):
+    """Whether a run also prices itself again for each stated input, to say what the input is worth. A prompt on a GPU preset takes
+    one to two minutes to price and over half an hour to study, so the command line studies only when asked (``--sensitivity``)."""
+    token = STUDY.set(on)
+    try:
+        yield
+    finally:
+        STUDY.reset(token)
+
+
 def sensitivities(hw, workload, report, options, *, retained=None):
     """Replay the effect of assertions with the common evaluator."""
+    if not STUDY.get():
+        return deepcopy(hw.meta.get("asserted_inputs", {}))
     from vlsr.evaluate import evaluate, fixed_plan_signature, sensitivity
 
     rows = hw.meta.get("asserted_inputs", {})
