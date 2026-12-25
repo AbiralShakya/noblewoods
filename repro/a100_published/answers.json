@@ -1,0 +1,316 @@
+{
+ "title": "SEALED: measured values for the thirty A100 changes",
+ "collected": "2026-12-25",
+ "ratio": "time after / time before; for a rate it is the rate before / the rate after",
+ "changes": [
+  {
+   "id": "c01",
+   "before": 44.02,
+   "after": 0.69,
+   "unit": "ms per generated token",
+   "is_time": true,
+   "ratio": 0.0157,
+   "ratio_of_call_wall_time": 2.0064,
+   "quote": "| ds-inference fp16 |  44.02 |  5.70 |  3.01 |  1.68 | 1.00 | 0.69 |  oom |",
+   "reading_error": "table; the after value is rounded to 0.01 (0.7%), and the post gives 8832 ms for that whole call",
+   "full_title": "Incredibly Fast BLOOM Inference with DeepSpeed and Accelerate"
+  },
+  {
+   "id": "c02",
+   "before": 18.2,
+   "after": 143.44,
+   "unit": "ms per forward pass",
+   "is_time": true,
+   "ratio": 7.8813,
+   "quote": "| 1  | 128 | 1,600 | 7,033.0  | 18.20  | ... ; | 32 | 128 | 1,600 | 28,533.6 | 143.44 |",
+   "reading_error": "table, rounded to 0.01 ms"
+  },
+  {
+   "id": "c03",
+   "before": 1.19,
+   "after": 11.77,
+   "unit": "ms per decode step",
+   "is_time": true,
+   "ratio": 9.8908,
+   "quote": "1 1,000 CUDA graph 1.19 (1.19 to 1.30); 128 1,000 CUDA graph 11.77 (11.77 to 11.78)",
+   "reading_error": "table; the 95% interval of the before value is 1.19 to 1.30"
+  },
+  {
+   "id": "c04",
+   "before": 84.28,
+   "after": 70.33,
+   "unit": "tokens a second",
+   "is_time": false,
+   "ratio": 1.1984,
+   "quote": "| 1 | BF16 | 1 | 84.28 | ; | 30720 | BF16 | 1 | 70.33 |",
+   "reading_error": "table, rounded to 0.01"
+  },
+  {
+   "id": "c05",
+   "before": 34857,
+   "after": 8108,
+   "unit": "tokens a second",
+   "is_time": false,
+   "ratio": 4.2991,
+   "quote": "|  7b | 1024 | 8 | a100_80gb | ... | 34857 | ; |  7b | 65536 | 8 | a100_80gb | ... | 8108 |",
+   "reading_error": "table, rounded to 1 token a second"
+  },
+  {
+   "id": "c06",
+   "before": 0.9759,
+   "after": 24.88319,
+   "unit": "s per forward pass",
+   "is_time": true,
+   "ratio": 25.4977,
+   "quote": "10K 0.97590 ... ; 100K 24.88319 ...",
+   "reading_error": "table, 5 decimals; no spread given",
+   "full_title": "MInference 1.0: Accelerating Pre-filling for Long-Context LLMs via Dynamic Sparse Attention"
+  },
+  {
+   "id": "c07",
+   "before": 7.4,
+   "after": 39.8,
+   "unit": "hours for 1,000 iterations",
+   "is_time": true,
+   "ratio": 5.3784,
+   "quote": "Full FT 7.4 46.3 16.3 57.4 39.8 68.8 OOM",
+   "reading_error": "table, rounded to 0.1 h: 0.7% on the ratio",
+   "full_title": "LongLoRA: Efficient Fine-tuning of Long-Context Large Language Models"
+  },
+  {
+   "id": "c08",
+   "before": 110516,
+   "after": 61567,
+   "unit": "tokens a second",
+   "is_time": false,
+   "ratio": 1.7951,
+   "quote": "|  1b | 8192 | 8 | a100_80gb | ... | 110516 | ; |  3b | 8192 | 8 | a100_80gb | ... | 61567 |",
+   "reading_error": "table, rounded to 1 token a second"
+  },
+  {
+   "id": "c09",
+   "before": 30.0677,
+   "after": 57.0808,
+   "unit": "ms per decode step",
+   "is_time": true,
+   "ratio": 1.8984,
+   "quote": "report.per_token.latency.p50 = 0.030067712783813476 ; 0.05708083343505859 (s)",
+   "reading_error": "none; standard deviations 3.9 ms and 15.9 ms, means 30.69 ms and 59.31 ms"
+  },
+  {
+   "id": "c10",
+   "before": 11.77,
+   "after": 6.58,
+   "unit": "ms per decode step",
+   "is_time": true,
+   "ratio": 0.559,
+   "quote": "128 1,000 CUDA graph 11.77 (11.77 to 11.78) 6.58 (6.58 to 6.59) 5.48 (5.48 to 5.49)",
+   "reading_error": "table, rounded to 0.01 ms"
+  },
+  {
+   "id": "c11",
+   "before": 11.79,
+   "after": 8.92,
+   "unit": "ms per decode step",
+   "is_time": true,
+   "ratio": 0.7566,
+   "quote": "128 1,000 Eager 11.79 (11.78 to 11.79) 8.90 (8.84 to 9.00) 8.92 (8.88 to 8.97)",
+   "reading_error": "table, rounded to 0.01 ms; the separate eager sweep gives 12.83 and 12.87 for the same setups"
+  },
+  {
+   "id": "c12",
+   "before": 20.93,
+   "after": 20.53,
+   "unit": "s per iteration",
+   "is_time": true,
+   "ratio": 0.9809,
+   "quote": "1x8 16K 128K 20.93 1.0x 20.53 1.0x 25.75 1.0x",
+   "reading_error": "table, rounded to 0.01 s; no spread given"
+  },
+  {
+   "id": "c13",
+   "before": 24.88319,
+   "after": 10.86379,
+   "unit": "s per forward pass",
+   "is_time": true,
+   "ratio": 0.4366,
+   "quote": "100K 24.88319 10.86379 27.67215 13.98508 10.81580",
+   "reading_error": "table, 5 decimals; no spread given",
+   "full_title": "MInference 1.0: Accelerating Pre-filling for Long-Context LLMs via Dynamic Sparse Attention"
+  },
+  {
+   "id": "c14",
+   "before": 36.5,
+   "after": 24.6,
+   "unit": "hours for 1,000 iterations",
+   "is_time": true,
+   "ratio": 0.674,
+   "quote": "LoRA ... 36.5 46.5 ; LongLoRA ... 24.6 46.4",
+   "reading_error": "table, rounded to 0.1 h: 0.3% on the ratio",
+   "full_title": "LongLoRA: Efficient Fine-tuning of Long-Context Large Language Models"
+  },
+  {
+   "id": "c15",
+   "before": 62.5,
+   "after": 227.82,
+   "unit": "tokens a second",
+   "is_time": false,
+   "ratio": 0.2743,
+   "quote": "Llama-2-70B ... | 8 | 62.50 | 1135.29 | ; |baseline(bfloat16)| OOM | 96.67 | 155.35 | 227.82 |",
+   "reading_error": "table, rounded to 0.01"
+  },
+  {
+   "id": "c16",
+   "before": 18.5108,
+   "after": 249.2611,
+   "unit": "ms per decode step",
+   "is_time": true,
+   "ratio": 13.4657,
+   "quote": "report.per_token.latency.p50 = 0.018510847091674804 ; 0.24926106262207032 (s)",
+   "reading_error": "none; standard deviations 13.7 ms and 39.0 ms, means 19.34 ms and 255.39 ms"
+  },
+  {
+   "id": "c17",
+   "before": 778.3,
+   "after": 138.2,
+   "unit": "ms",
+   "is_time": true,
+   "ratio": 0.1776,
+   "quote": "plot; line end points at y = 153.643 and 27.283 drawing units, axis 0 at -0.002 and 800 ms at 157.916",
+   "reading_error": "plot read from vector coordinates: about 0.5 ms on each value"
+  },
+  {
+   "id": "c18",
+   "before": 640,
+   "after": 1099,
+   "unit": "tokens a second",
+   "is_time": false,
+   "ratio": 0.5829,
+   "quote": "plot; bar tops at y = 73.10 and 58.87, axis 0 at 92.99 and 500 t/s at 77.46",
+   "reading_error": "plot read from vector coordinates that are snapped to a grid of about 10 tokens a second: 1.6% and 1%"
+  },
+  {
+   "id": "c19",
+   "before": 104.9,
+   "after": 155.58,
+   "unit": "tokens a second",
+   "is_time": false,
+   "ratio": 0.6743,
+   "quote": "| Llama-2-7B | Base | 104.9 | 1397.31 | ; | 8-bit | 155.58 | 1069.20 |",
+   "reading_error": "table, rounded to 0.1"
+  },
+  {
+   "id": "c20",
+   "before": 43.83,
+   "after": 64.33,
+   "unit": "tokens a second",
+   "is_time": false,
+   "ratio": 0.6813,
+   "quote": "| 6144 | BF16 | 1 | 43.83 | ; | GPTQ-Int8 | 1 | 64.33 |",
+   "reading_error": "table, rounded to 0.01"
+  },
+  {
+   "id": "c21",
+   "before": 41527,
+   "after": 59961,
+   "unit": "tokens a second",
+   "is_time": false,
+   "ratio": 0.6926,
+   "quote": "| 1 | 32 | 41,527 | 59,961 | 1.444 | 1.000 | 1.000 |",
+   "reading_error": "table, rounded to 1 token a second"
+  },
+  {
+   "id": "c22",
+   "before": 659.9,
+   "after": 458.4,
+   "unit": "ms per forward pass",
+   "is_time": true,
+   "ratio": 0.6947,
+   "quote": "FP16 152.6 296.3 343.0 659.9 ; SmoothQuant-O3 112.1 223.1 227.6 458.4",
+   "reading_error": "table, rounded to 0.1 ms",
+   "full_title": "SmoothQuant: Accurate and Efficient Post-Training Quantization for Large Language Models"
+  },
+  {
+   "id": "c23",
+   "before": 3.25,
+   "after": 3.42,
+   "unit": "s per step",
+   "is_time": true,
+   "ratio": 1.0523,
+   "quote": "AdamW 770M 3.25s – 2550 ; Sophia-G 770M 3.42s 0.17s 2678",
+   "reading_error": "table, rounded to 0.01 s: 0.2% on the ratio"
+  },
+  {
+   "id": "c24",
+   "before": 16.3,
+   "after": 14.0,
+   "unit": "hours for 1,000 iterations",
+   "is_time": true,
+   "ratio": 0.8589,
+   "quote": "Full FT ... 16.3 57.4 ; LoRA ... 14.0 34.7",
+   "reading_error": "table, rounded to 0.1 h: 0.5% on the ratio",
+   "full_title": "LongLoRA: Efficient Fine-tuning of Long-Context Large Language Models"
+  },
+  {
+   "id": "c25",
+   "before": 110.5,
+   "after": 312,
+   "unit": "sequences a second",
+   "is_time": false,
+   "ratio": 0.3542,
+   "quote": "| 1 | 32 and 32 | 61.5 | 110.5 | ; | 1 | 32/32 | 384 | 216 | 312 |",
+   "reading_error": "table, rounded to 1 sequence a second: 0.2%"
+  },
+  {
+   "id": "c26",
+   "before": 104.9,
+   "after": 328.43,
+   "unit": "tokens a second",
+   "is_time": false,
+   "ratio": 0.3194,
+   "quote": "| Llama-2-7B | 1 | 104.9 | 1397.31 | ; | 8 | 328.43 | 704.10 |",
+   "reading_error": "table, rounded to 0.1"
+  },
+  {
+   "id": "c27",
+   "before": 2.96,
+   "after": 1.71,
+   "unit": "ms per generated token",
+   "is_time": true,
+   "ratio": 0.5777,
+   "quote": "4x: | ds-inference int8 | 156.51 | 20.11 | 10.38 | 5.50 | 2.96 | oom | ; 8x: | ds-inference int8 | 89.09 | 11.44 | 5.88 | 3.09 | 1.71 | 1.02 | 0.71 | oom |",
+   "reading_error": "table, rounded to 0.01: 0.5% on the ratio",
+   "full_title": "Incredibly Fast BLOOM Inference with DeepSpeed and Accelerate"
+  },
+  {
+   "id": "c28",
+   "before": 46,
+   "after": 26,
+   "unit": "ms",
+   "is_time": true,
+   "ratio": 0.5652,
+   "quote": "MPT-7B | 46 (1x) | 34 (0.73x) | 26 (0.56x) | -",
+   "reading_error": "table, rounded to 1 ms: 3% on the ratio"
+  },
+  {
+   "id": "c29",
+   "before": 17082.4,
+   "after": 17918.8,
+   "unit": "tokens a second",
+   "is_time": false,
+   "ratio": 0.9533,
+   "quote": "Training throughput: 17082.40 tok/s ; Training throughput: 17918.80 tok/s",
+   "reading_error": "log, rounded to 0.01"
+  },
+  {
+   "id": "c30",
+   "before": 140.438,
+   "after": 152.853,
+   "unit": "sequences a second",
+   "is_time": false,
+   "ratio": 0.9188,
+   "quote": "training_sequences_per_second : 140.43828368232644 ; training_sequences_per_second : 152.8532966587673",
+   "reading_error": "log, full precision"
+  }
+ ]
+}
