@@ -1,0 +1,5 @@
+[
+ {"model": "qwen3_8b", "chip": "nvidia_a100_sxm4_80gb", "batch": 16, "tokens_per_s": "1,114", "in": ["docs/results/headline_numbers.md"]},
+ {"model": "qwen3_8b", "chip": "examples/chips/nw45_vlsr_realistic.yaml", "batch": 16, "tokens_per_s": "261.0", "in": ["examples/chips/nw45_vlsr_realistic.yaml"], "mj_per_token": "241"},
+ {"model": "examples/chips/qwen4_35b_a3b_config.json", "chip": "examples/chips/nw45_vlsr_realistic.yaml", "batch": 16, "tokens_per_s": "305.6", "in": ["docs/results/headline_numbers.md"], "mj_per_token": "186.8"}
+]
