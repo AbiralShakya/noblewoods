@@ -149,8 +149,6 @@ In eager PyTorch, that equation launches $6$ separate GPU kernels in the forward
 
 $$t_{\text{kernel}} = 2.84\ \mu\text{s} + \frac{\text{bytes read and written}}{1.60\ \text{TB/s}}.$$
 
-Neither constant was fitted to our training runs. The $2.84\ \mu\text{s}$ launch latency came from an independent inference profile, and $1.60\text{ TB/s}$ came from a published single-activation benchmark.
-
 <figure class="fig" data-fig="kernel-launch">
   <div class="fig-stage"></div>
   <figcaption>Fixed launch overhead compared with HBM streaming time for one FP32 elementwise kernel ($8 T d$ bytes read and written) on an A100. Launch time dominates below $4.5\text{ MB}$ ($T \approx 550$ tokens at $d = 1{,}024$).</figcaption>
