@@ -46,6 +46,8 @@ toc:
       - name: Partial sums and array height
       - name: Partial-sum read-back
   - name: Refresh, process corners, and SRAM margins
+    subsections:
+      - name: Thermal limits
   - name: Open questions
 ---
 
@@ -290,7 +292,13 @@ On-die SRAM faces manufacturing variation at scale. Across $18\text{ MiB}$ (over
 
 At the edge of the die, off-chip HBM interfaces and power delivery add further overhead. Moving weights off-chip spends energy not just on the interposer wires, but in the serialization and clocking circuits at the die edge (the **HBM PHY**) that bridge the core clock to high-speed HBM4 pins, adding $13\text{ to }48\text{ mJ/token}$ and $10\text{ mm}^2$ of area.<d-footnote>Pricing only the $4\text{ mm}$ interposer wire ($0.25\text{ pJ/bit}$) omits the PHY packing $6\text{ ns}$ core words onto $8\text{ Gb/s}$ ($0.125\text{ ns}$) HBM4 pins. Measured parallel links consume $1.4\text{ pJ/bit}$ in 32 nm and $5.3\text{ pJ/bit}$ in 45 nm silicon-on-insulator (SOI) processes, yielding the $13\text{ to }48\text{ mJ/token}$ range.</d-footnote> Power delivery imposes a brief transient limit as well: waking all eight BF16 arrays on the same cycle causes a momentary supply-voltage dip across the package, which staggering their wake-up row by row along the activation wave eliminates for free.<d-footnote>Waking all eight arrays simultaneously (clock ungating) pulls an abrupt $8.9\text{ A}$ current step through package inductance, causing a $24\text{–}44\text{ mV}$ inductive first droop against a $27.5\text{ mV}$ budget.</d-footnote>
 
-Finally, real chips run hot and draw standby power even between bursts. Raising the chip's operating temperature from $25^\circ\text{C}$ to $85^\circ\text{C}$ adds $+6.4\%$ token energy from transistor leakage and faster DRAM refresh. Larger still is the uncertainty in HBM4 standby power: measurements across three idle H200 GPUs range from $6.1$ to $14.4\text{ W}$ per stack<d-cite key="olgun2026hbm"></d-cite> around our $9.9\text{ W}$ baseline, swinging total token energy by $-14\%$ to $+16\%$.
+### Thermal limits
+
+Every watt dissipated across the compute arrays, SRAM banks, on-die bus, and HBM stacks leaves the package as heat. That heat must conduct vertically through the silicon die, the thermal interface material, the metal heat spreader, and the heat sink into ambient air or liquid cooling, raising each block's silicon **junction temperature** $T_j$ above ambient in proportion to its local power density and the thermal resistance along the path.
+
+Temperature feeds directly back into static power. As $T_j$ climbs, subthreshold transistor leakage increases exponentially and DRAM cells lose charge faster, forcing shorter refresh intervals—raising temperature from $25^\circ\text{C}$ to $85^\circ\text{C}$ adds $+6.4\%$ token energy on VLSR-45. Larger still is the uncertainty in HBM4 standby power: measurements across three idle H200 GPUs range from $6.1$ to $14.4\text{ W}$ per stack<d-cite key="olgun2026hbm"></d-cite> around our $9.9\text{ W}$ baseline, swinging total token energy by $-14\%$ to $+16\%$. Because extra leakage generates still more heat, temperature climbs until conduction into the heat sink balances total power at a self-consistent steady state—or hits the silicon's junction-temperature ceiling or board power limit, forcing clock throttling or stronger cooling.
+
+To verify steady-state thermal feasibility, VLSR optionally couples its per-block power map to **HotSpot**, a 3D package thermal solver that models heat spreading across the floorplan and iterates the temperature–leakage loop until every block's $T_j$ converges. During fast design-space sweeps—and throughout the architectural comparisons in this book—we hold $T_j$ fixed at $25^\circ\text{C}$ so candidate chips evaluate in seconds, then re-enable HotSpot when checking thermal sign-off.
 
 Bringing all of these sign-off constraints together at one consistent corner puts Qwen4-35B-A3B at $16$ users at $308.3\text{ tok/s}$ and $199.2\text{ mJ/token}$, compared with $313.5\text{ tok/s}$ and $180.2\text{ mJ/token}$ on the VLSR-45 baseline.<d-footnote>This sign-off configuration combines the deeper-pipelined array with dot-product tiles, widened 6T SRAM cells, a $1.4\text{ pJ/bit}$ HBM PHY, and measured per-channel HBM standby power.</d-footnote> Throughput barely moves because the slower corner and the tighter dot-product loader nearly cancel, while energy rises by $11\%$. Throughout Parts 2 through 4 we keep VLSR-45 as our reference baseline so comparisons stay consistent across chapters, and we re-check this full sign-off corner on our final design in [Part 4](../vlsr).
 

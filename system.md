@@ -31,8 +31,6 @@ toc:
   - name: Mapping and scheduling
   - name: Per-operation rooflines
   - name: Additive energy
-    subsections:
-      - name: Thermal limits
   - name: Shifting bottlenecks
   - name: Small kernels in eager training
   - name: Multi-chip scaling
@@ -125,15 +123,7 @@ The remaining $373.5\text{ mJ}$ ($74\%$ of the total) comes from always-on backg
   <figcaption>Per-token energy breakdown of Qwen4-35B-A3B on VLSR-45 ($4{,}096$ context, $25^\circ\text{C}$). Switch between $1$ and $16$ users to see batching cut total energy from $502$ to $180\text{ mJ/token}$ by amortizing standby power and dense weights.</figcaption>
 </figure>
 
-The $P_{\text{bg}}\,t_{\text{step}}$ term couples speed directly to energy. Shortening $t_{\text{step}}$ reduces background energy proportionally even when dynamic byte traffic stays identical. At $B = 1$, a $20\%$ reduction in step time saves $55\text{ mJ}$ in standby energy alone, which easily outweighs a $5\%$ increase in dynamic switching energy.
-
-### Thermal limits
-
-Every joule spent inside the package leaves as heat. Dividing step energy by step duration gives the steady-state average power, $P = E_{\text{step}} / t_{\text{step}}$, distributed unevenly across the floorplan's compute arrays, SRAM banks, on-die bus, and HBM stacks. On our single-user Qwen4-35B-A3B step, $502.25\text{ mJ}$ over $8.412\text{ ms}$ corresponds to $59.7\text{ W}$ of average chip power. That heat must conduct vertically through the silicon die, the thermal interface material, the metal heat spreader, and the heat sink into ambient air or liquid cooling, raising each block's silicon **junction temperature** $T_j$ above ambient in proportion to its local power density and the thermal resistance along the path.
-
-Temperature feeds directly back into power. As $T_j$ climbs, subthreshold transistor leakage increases exponentially and DRAM cells lose charge faster, forcing shorter refresh intervals—raising temperature from $25^\circ\text{C}$ to $85^\circ\text{C}$ adds $+6.4\%$ token energy on VLSR-45. That extra static power generates still more heat, raising $T_j$ further until conduction into the heat sink balances total power at a self-consistent steady state. If that equilibrium exceeds the silicon's junction-temperature ceiling or the board's power limit, the chip must throttle its clock or move to stronger cooling.
-
-To check steady-state thermal feasibility, VLSR optionally couples its per-block power estimates to **HotSpot**, a 3D package thermal solver that models heat conduction across the die floorplan and iterates the temperature–leakage loop until every block's $T_j$ converges. During rapid design-space sweeps—and throughout the architectural comparisons in this book—VLSR can hold $T_j$ at a fixed temperature ($25^\circ\text{C}$) so we can evaluate candidate chips in seconds before verifying their steady-state thermal headroom.
+The $P_{\text{bg}}\,t_{\text{step}}$ term couples speed directly to energy. Shortening $t_{\text{step}}$ reduces background energy proportionally even when dynamic byte traffic stays identical. At $B = 1$, a $20\%$ reduction in step time saves $55\text{ mJ}$ in standby energy alone, which easily outweighs a $5\%$ increase in dynamic switching energy. Dividing total step energy by step duration also yields the chip's average power ($P = E_{\text{step}} / t_{\text{step}} = 59.7\text{ W}$ here), which feeds the per-block thermal balance when checking steady-state junction temperatures.
 
 ## Shifting bottlenecks
 

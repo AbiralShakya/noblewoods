@@ -56,7 +56,7 @@ Web interface     ok        vlsr ui available
 Core evaluator ready.
 ```
 
-Both external backends introduced in [Part 3](../system)—**HotSpot** (the 3D package thermal solver) and **AccelForge** (the automated mapping optimizer)—are optional when running VLSR's built-in analytical mapper at a fixed temperature. Fixing the junction temperature at $25^\circ\text{C}$ with `thermal: {mode: fixed, junction_c: 25}` skips HotSpot's thermal-leakage loop and evaluates a full model in a few seconds. The baseline chip specification in `examples/chips/nw45_vlsr_realistic.yaml` declares the physical parameters derived in [Part 1](../chip).
+Both external backends—**HotSpot** (the 3D package thermal solver from [Part 1](../chip)) and **AccelForge** (the automated mapping optimizer from [Part 3](../system))—are optional when running VLSR's built-in analytical mapper at a fixed temperature. Fixing the junction temperature at $25^\circ\text{C}$ with `thermal: {mode: fixed, junction_c: 25}` skips HotSpot's thermal-leakage loop and evaluates a full model in a few seconds. The baseline chip specification in `examples/chips/nw45_vlsr_realistic.yaml` declares the physical parameters derived in [Part 1](../chip).
 
 ```yaml
 chip: nw45_vlsr_realistic
