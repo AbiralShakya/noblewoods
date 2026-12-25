@@ -46,10 +46,10 @@ REFERENCE = {
         "tokens_per_j": 0.04063577790924603,
     },
     "a100_qwen_prefill": {
-        "tokens_per_s": 83818.68035312428,
-        "step_time_s": 0.048867388304656416,
-        "power_w": 273.9296711733287,
-        "tokens_per_j": 59.44592804450415,
+        "tokens_per_s": 89921.09188365964,
+        "step_time_s": 0.0455510483046561,
+        "power_w": 288.15281456985053,
+        "tokens_per_j": 61.30044839801763,
     },
     "a100_llama_decode": {
         "tokens_per_s": 35.280039185924636,
@@ -170,7 +170,7 @@ class TestA100TimeByComponent:
         assert "memory:hbm" in energy_components
         assert "compute:sm_tensor" in energy_components
         assert "static" in energy_components
-        assert time_components["launch"] == pytest.approx(0.02844290317661323, rel=1e-12)
+        assert time_components["launch"] == pytest.approx(0.031759243176613286, rel=1e-12)     # the same step; the network's share fell from 8.10 to 4.79 ms
 
     def test_fabric_hbm_decode_components(self):
         result = _run("fabric_hbm_qwen_decode")[0]
