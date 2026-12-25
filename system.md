@@ -269,10 +269,7 @@ On single-GPU inference under the **vLLM** serving engine (`Qwen3.5-2B` on an A1
 
 All $18$ forward, backward, and AdamW predictions—including all $9$ points on the unseen Llama-3.2-1B—fall within $8\%$ of measured silicon time. The $6$ Muon configurations expose a systematic physical gap: predicted step times run $13\%$ to $15\%$ faster than hardware across every shape, likely because Muon's near-square $m \times m$ and $m \times n$ GEMMs hit tile shapes outside the regime where the A100 GEMM efficiency curve was calibrated.
 
-Across GPU benchmarks, two broader modeling failure modes stand out:
-
-- **Tile quantization and kernel-dispatch boundaries:** Rounding matrix dimensions up to a GPU's fixed hardware tile sizes leaves partially filled edge tiles that still cost a full tile's compute time, shifting small-GEMM latency by $12\text{–}22\%$ when omitted. Similarly, attention kernels can switch implementations discontinuously across head dimensions (such as head dimension $64$ in FlashAttention), altering memory traffic and occupancy.
-- **Error cancellation in whole-step totals:** On B300 vLLM decode workloads ($19\%$ median error), individual configurations can land within $10\%$ in total step time even when under-predicted GEMM latency and over-predicted host serving overhead cancel by nearly equal amounts—a discrepancy visible only when comparing individual kernel groups against profiler traces. Whole-step agreement alone is therefore weaker validation than per-kernel-group attribution.
+Even when whole-step totals match closely, real GPUs introduce software and tiling effects that an analytical model only approximates. Fixed hardware tile sizes leave partially filled edge tiles on small GEMMs ($12\text{–}22\%$ latency shifts), and fused kernels such as FlashAttention switch implementations discontinuously at specific head dimensions (such as $d = 64$). Whole-step totals can also mask canceling errors: on B300 vLLM decode ($19\%$ median error), individual runs can land within $10\%$ overall while under-predicted GEMM time and over-predicted host overhead offset each other, so per-kernel profiler comparisons are more informative than total step time alone.
 
 ### Ranking shipping accelerators
 
