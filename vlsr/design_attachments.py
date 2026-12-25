@@ -32,7 +32,7 @@ from copy import deepcopy
 from functools import cache
 
 FIELD = "hardware.attachments"
-DERIVED_KINDS = ("interposer_25d", "hybrid_bond_3d", "microbump_3d", "serdes")
+DERIVED_KINDS = ("interposer_25d", "hybrid_bond_3d", "microbump_3d")
 AREA_KINDS = ("hybrid_bond_3d", "microbump_3d")
 _REQUIRED = ("extends", "derive", "source")
 _OPTIONAL = ("kind", "geometry", "pitch_um", "data_fraction", "gbps_per_mm", "gbps_per_lane", "reach_mm",
@@ -41,7 +41,7 @@ _OPTIONAL = ("kind", "geometry", "pitch_um", "data_fraction", "gbps_per_mm", "gb
 # these, so they are not inherited from the base record.
 _ENVELOPE = ("energy", "latency_ns", "host_read_share", "proxy_inputs", "pad_geometry", "derive", "source",
              "assumptions", "data_fraction_source", "route_circuit", "lumped_endpoint", "endpoint_budget",
-             "parallel_signaling", "edge_signals")
+             "published_link", "parallel_signaling", "edge_signals")
 _PDN_KIND = {"hybrid_bond_3d": "hybrid_bond", "microbump_3d": "microbump", "interposer_25d": "microbump"}
 
 _ACTIVE = contextvars.ContextVar("vlsr_design_attachments", default=None)
@@ -183,7 +183,7 @@ def _reference_link(technology, kind, derive, length_mm):
 def compile_attachments(raw, technology):
     """Validate the design's attachments and resolve each against its catalog base."""
     from vlsr.fabric import catalog, _sku
-    from silicon.links import validate_link_inputs
+    from silicon.links import SERDES_NOT_DERIVED, validate_link_inputs
 
     if raw is None:
         return {}
@@ -212,6 +212,8 @@ def compile_attachments(raw, technology):
         record = {key: deepcopy(value) for key, value in base.items() if key not in _ENVELOPE}
         record.update({key: deepcopy(row[key]) for key in _OPTIONAL if key in row and key != "assumptions"})
         kind = record.get("kind")
+        if kind == "serdes":
+            raise ValueError(f"{path}.kind: {SERDES_NOT_DERIVED}")
         if kind not in DERIVED_KINDS:
             raise ValueError(f"{path}.kind: a declared attachment derives one of {', '.join(DERIVED_KINDS)}")
         geometry = "area" if kind in AREA_KINDS else "edge"

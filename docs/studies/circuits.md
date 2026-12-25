@@ -371,7 +371,7 @@ Each small and general, each its own commit.
 
 ## Still wrong, by how many real questions it blocks
 
-1. **No interface circuits.** Every question about chiplets, HBM hosts or bonds ends in somebody else's number. A serializer, sampler and clock distribution drawn at one node would do.
+1. **No interface circuits.** Every question about chiplets, HBM hosts or bonds ends in somebody else's number. That is now by choice: links between chips take published energies.
 2. **HBM4 is HBM3E.** It is 12 to 18% of a token on `nw45_vlsr_realistic`, and a vendor's plan says half.
 3. **SRAM timing does not scale,** and there is no SRAM at 28 or 16 nm at all, where most published chips are. At 7 nm its energy is 2 to 8 times low.
 4. **No dot-product unit in a machine, and no zeros.**

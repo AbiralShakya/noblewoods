@@ -172,13 +172,12 @@ def _one(tech: str, q: Dict[str, Any]) -> Dict[str, Any]:
     p, d, bench = analytical_side(tech, q)
     r = simulate_bench(bench)
     a, vdd = float(p["activity"]), float(p["vdd"])
-    mux = int(p["mux_ratio"]) if q["kind"] == "serdes" else 1
-    clock = float(p["clock_ghz"]) * mux                      # the lane's own clock (SerDes: the line clock)
+    clock = float(p["clock_ghz"])
     rate_sp = link_rate_gbps(t, r.delay_ps, vdd, float(p["clock_margin_ps"]))       # measured delay, no guard
-    # Flops (SerDes shift and parallel registers, boundary flops) are not in the bench: as in characterize_link
+    # Boundary flops are not in the bench: as in characterize_link
     # (calibrate='spice'), their clock and leakage from the calibrated flop model are added to the SPICE side, so the
     # error compares the simulated driver / channel / receiver only.
-    n_ff = (2 * (2 * mux) if q["kind"] == "serdes" else 0) + (2 if p["include_boundary_ff"] else 0)
+    n_ff = 2 if p["include_boundary_ff"] else 0
     e_ff_clk = d.e_clock_pj - _analytical_rx_clock(t, d)
     p_ff = t.leak_power_uw(n_ff * t.circuit("boundary_ff")["leak_units"], vdd) if n_ff else 0.0
     e_bit_sp = 0.5 * a * r.e_dyn_cycle_pj + r.e_clk_pj + e_ff_clk + d.e_ff_pj
@@ -202,7 +201,7 @@ def delay_excess(rows: Sequence[Dict[str, Any]]) -> Dict[str, Dict[str, float]]:
     delay was at worst. The tech's timing.delay_guard must be at least this."""
     out: Dict[str, Dict[str, float]] = {}
     for r in rows:
-        fam = "full_swing" if r.get("receiver", "full_swing") in ("full_swing", "serdes") else r["receiver"]
+        fam = r.get("receiver", "full_swing")
         ex = r["delay_spice_ps"] / r["delay_an_ps"] - 1.0
         cur = out.setdefault(r["tech"], {})
         cur[fam] = max(cur.get(fam, ex), ex)

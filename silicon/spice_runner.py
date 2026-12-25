@@ -270,11 +270,9 @@ def spice_characterize_link(tech: TechSpec, kind: str, p: Dict[str, Any]):
     d_an = None if rx in ("hiraki95_cs", "zhang98_pd") else design_link(tc, kind, {**p, "corner": "TT"})
     b = link_bench(tc, kind, p, d_an)
     r = simulate_bench(b)
-    mux = int(p["mux_ratio"]) if kind == "serdes" else 1
-    line_clock = float(p["clock_ghz"]) * mux
     margin = float(p["clock_margin_ps"])
     link_rate = link_rate_gbps(tc, r.delay_ps, vdd, margin)          # measured delay: no guard band
-    lane = min(link_rate, line_clock)
+    lane = min(link_rate, float(p["clock_ghz"]))
     tb = 1000.0 / lane
     e_clk, e_ff, p_leak = r.e_clk_pj, 0.0, r.p_leak_uw
     if rx == "hiraki95_cs":
@@ -286,15 +284,13 @@ def spice_characterize_link(tech: TechSpec, kind: str, p: Dict[str, Any]):
         e_toggle = 0.5 * r.e_dyn_cycle_pj                             # one 0->1->0 cycle = two toggles
         e_wire = a * e_toggle
     if d_an is not None:
-        # Flops (SerDes registers, boundary flops) are not re-simulated: they use the calibrated flop model,
+        # Boundary flops are not re-simulated: they use the calibrated flop model,
         # exactly as in the analytical design. SPICE replaces the driver/channel/receiver part.
-        mux_ff = 2 * (2 * mux) if kind == "serdes" else 0
-        bnd_ff = 2 if p["include_boundary_ff"] else 0
+        n_ff = 2 if p["include_boundary_ff"] else 0
         e_clk += d_an.e_clock_pj - _analytical_rx_clock(tc, d_an)
         e_ff = d_an.e_ff_pj
-        n_ff = mux_ff + bnd_ff + (2 if kind == "serdes" else 0)         # + the parallel registers' data
         e_toggle += _boundary_ff(tc, vdd, 1.0, n_ff)[1] if n_ff else 0.0
-        p_leak += tc.leak_power_uw((mux_ff + bnd_ff) * tc.circuit("boundary_ff")["leak_units"], vdd)
+        p_leak += tc.leak_power_uw(n_ff * tc.circuit("boundary_ff")["leak_units"], vdd)
         cell, lane_area, lane_pitch, wires, n_rep, k, tp = (d_an.cell_area_um2, d_an.lane_area_um2, d_an.lane_pitch_um,
                                                            d_an.wires_per_bit, d_an.n_repeaters, d_an.repeater_size,
                                                            d_an.taper)
@@ -323,10 +319,6 @@ def spice_characterize_link(tech: TechSpec, kind: str, p: Dict[str, Any]):
     notes = ["SPICE switching energy covers driver+channel+receiver (in e_wire_pj)"]
     if rx == "hiraki95_cs":
         notes.append("return-to-zero signalling: drive energy per '1' bit at P(1) = 1/2, counted as fixed (e_clock_pj)")
-    if kind == "serdes":
-        from silicon.links import SERDES_CLOCK_NOTE
-
-        notes.append(SERDES_CLOCK_NOTE)
     if corner != "TT":
         notes.append(f"sized at TT, simulated at {corner}")
     d = LinkDesign(kind=kind, receiver=rx, vdd=vdd, activity=a, delay_ps=r.delay_ps, link_rate_gbps=link_rate,

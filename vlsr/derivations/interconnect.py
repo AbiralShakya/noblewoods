@@ -2,16 +2,15 @@
 
 ``python -m vlsr.derivations.interconnect all`` regenerates everything docs/INTERCONNECT.md shows:
 
-  study    analytical sweeps (silicon.links, silicon.serdes)       -> data/derivations/interconnect.json ["study"]
-  activity serialized vs parallel toggle activity, Qwen3-0.6B weights vs a random-bit control
-                                                                     -> data/derivations/interconnect.json ["activity"]
-  spice    ngspice checks (held-out link points, SerDes eye and energy, ring VCO) with stimulus / window / strobe
-           sensitivity                                               -> data/derivations/interconnect_spice.json
+  study    analytical sweeps (silicon.links)                       -> data/derivations/interconnect.json ["study"]
+  spice    ngspice checks (held-out link points) with window sensitivity
+                                                                     -> data/derivations/interconnect_spice.json
   figures  docs/figures/interconnect/*.png from the two JSON files
   doc      docs/INTERCONNECT.md from the two JSON files (every number in it is read from them)
 
 Every study point is a minimum-energy design that meets its clock (``sizing: meet_clock``), so options are compared at
-one sizing objective. Tech: the repository's default 45 nm preset (FreePDK45 VTL devices, NanGate45 metal), 1.1 V.
+one sizing objective. Links with a serializer are not derived here: their energies are published measurements
+(data/serdes/sourced_links.json). Tech: the repository's default 45 nm preset (FreePDK45 VTL devices, NanGate45 metal), 1.1 V.
 """
 
 from __future__ import annotations
@@ -22,8 +21,6 @@ import math
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
-
-import numpy as np
 
 REPO = Path(__file__).resolve().parents[2]
 JSON_PATH = REPO / "data" / "derivations" / "interconnect.json"
@@ -40,25 +37,11 @@ WIRE_CLOCKS_GHZ = (0.5, 1.0, 1.8, 3.0)
 BOND_PITCHES_UM = (1.0, 2.0, 4.0, 6.0, 10.0, 20.0)
 BUMP_PITCHES_UM = (40.0, 45.0, 50.0, 55.0)
 INTERPOSER_MM = (0.5, 1.0, 2.0, 4.0, 8.0)
-SERDES_MM = (0.5, 1.0, 2.0, 4.0, 8.0)
-SERDES_MUX = (2, 4, 6, 8, 12, 16)     # line clock = mux x 1.8 GHz: 3.6 ... 28.8 Gb/s targets
-EQ_VARIANTS = {"none": {}, "ffe": {"ffe_post": "auto"}, "ffe_dfe": {"ffe_post": "auto", "dfe_taps": 1}}
 ESD_CDM = {"model": "cdm", "target_v": 5}   # UCIe 2.0 white paper Table 1 (p. 5): 5 V CDM for UCIe-S/A die-to-die pads
 
 # Measured activity of real weights (data/derivations/link_activity.json, evaluator.by_class_fmt.weight; Qwen3-0.6B
 # per-model values) next to the random-bit control (0.5).
 ACTIVITY_SOURCE = "data/derivations/link_activity.json evaluator.by_class_fmt.weight.<fmt>.per_model['Qwen/Qwen3-0.6B']"
-
-# Qwen3-0.6B tensors read for the serialization study (pinned checkpoint of vlsr.derivations.link_activity).
-QWEN_URL = ("https://huggingface.co/Qwen/Qwen3-0.6B/resolve/c1899de289a04d12100db370d81485cdf75e47ca/"
-            "model.safetensors")
-QWEN_LAYERS = (0, 9, 18, 27)
-QWEN_KEYS = ("self_attn.q_proj", "self_attn.k_proj", "self_attn.v_proj", "self_attn.o_proj", "mlp.gate_proj",
-             "mlp.up_proj", "mlp.down_proj")
-QWEN_ELEMS = 1 << 16                  # leading whole-tile rows per tensor
-SERIAL_MUX = (2, 4, 8, 16)
-SERIAL_LANES = 256                    # parallel bus width the serializers take (16 bf16 / 32 8-bit words a beat)
-
 
 def _tech():
     from silicon.tech import load_tech
@@ -84,15 +67,13 @@ def _row(kind: str, lm: Any, d: Any, **extra: Any) -> Dict[str, Any]:
         "e_receiver_pj": d.e_receiver_pj, "e_clock_pj": d.e_clock_pj, "e_ff_pj": d.e_ff_pj,
         "c_esd_ff": d.c_esd_ff, "notes": list(d.notes),
     }
-    if kind in ("hybrid_bond_3d", "microbump_3d") or (kind == "serdes" and extra.get("medium") != "interposer"):
+    if kind in ("hybrid_bond_3d", "microbump_3d"):
         row["gbps_per_mm2"] = rate / (d.lane_area_um2 * 1e-6)
-    elif kind in ("interposer_25d", "serdes"):
+    elif kind == "interposer_25d":
         row["gbps_per_mm_edge"] = rate / (d.lane_pitch_um * 1e-3)
         row["gbps_per_mm2"] = rate / (d.lane_area_um2 * 1e-6)
     else:
         row["gbps_per_mm_edge"] = rate / (d.lane_pitch_um * 1e-3)
-    if d.transceiver:
-        row["transceiver"] = d.transceiver
     return row
 
 
@@ -212,49 +193,6 @@ def study_rate() -> List[Dict[str, Any]]:
     return rows
 
 
-def _serdes(length_mm: Optional[float], mux: int, tr: Optional[Dict[str, Any]], **kw: Any):
-    args: Dict[str, Any] = dict(mux_ratio=mux, **kw)
-    if length_mm is not None:
-        args.update(medium="interposer", pitch_um=kw.get("pitch_um", 50.0), length_mm=length_mm)
-    if tr is not None:
-        args["transceiver"] = tr
-    return _link("serdes", **args)
-
-
-def study_serdes() -> Dict[str, Any]:
-    grid = []
-    for L in SERDES_MM:
-        for m in SERDES_MUX:
-            for eq, eqs in EQ_VARIANTS.items():
-                lm, d = _serdes(L, m, {**eqs})
-                grid.append(_row("serdes", lm, d, medium="interposer", length_mm=L, mux=m, eq=eq,
-                                 clocking="forwarded", target_gbps=m * CLOCK_GHZ))
-            lm, d = _serdes(L, m, {"clocking": "cdr"})
-            grid.append(_row("serdes", lm, d, medium="interposer", length_mm=L, mux=m, eq="none", clocking="cdr",
-                             target_gbps=m * CLOCK_GHZ))
-    plain = []
-    for medium, pitch in (("hybrid_bond", 4.0), ("hybrid_bond", 10.0), ("microbump", 45.0)):
-        for m in (2, 4, 8):
-            lm, d = _link("serdes", pitch_um=pitch, mux_ratio=m, medium=medium)
-            plain.append(_row("serdes", lm, d, medium=medium, pitch_um=pitch, mux=m, transceiver_model="none"))
-            lm, d = _link("serdes", pitch_um=pitch, mux_ratio=m, medium=medium, transceiver={})
-            plain.append(_row("serdes", lm, d, medium=medium, pitch_um=pitch, mux=m, transceiver_model="forwarded"))
-    # sensitivity of one design (4 mm interposer, 8:1) to every declared transceiver input
-    base = {"length_mm": 4.0, "mux": 8}
-    sens = []
-    for key, vals in (("lanes_per_clock", (4, 16, 64)), ("rj_rms_ui", (0.005, 0.01, 0.02)),
-                      ("pll_fom_db", (-165.2, -155.0, -145.0)), ("eye_min_mv", (20.0, 40.0, 80.0)),
-                      ("loop_bw_over_ref", (0.02, 0.05, 0.1)), ("pi_steps_per_ui", (16, 64, 128))):
-        for v in vals:
-            tr = {key: v}
-            if key == "pi_steps_per_ui":
-                tr["clocking"] = "cdr"
-            lm, d = _serdes(base["length_mm"], base["mux"], tr)
-            sens.append({"setting": key, "value": v, "e_pj": lm.energy_pj_per_bit, "rate_gbps": d.lane_rate_gbps,
-                         "pll_jitter_limited": d.transceiver["pll"]["jitter_limited"]})
-    return {"grid": grid, "plain": plain, "sensitivity": sens, "sensitivity_base": base}
-
-
 def study_terminated_floor() -> Dict[str, Any]:
     """Derived floor of a terminated long-reach transmitter (PCIe class): a differential source-series-terminated
     driver, 50 ohm per leg into a 100 ohm differential termination, draws Vdd / (50 + 100 + 50 ohm) whatever the
@@ -303,14 +241,11 @@ def standards_points() -> List[Dict[str, Any]]:
          {"pitch_um": 9.0, "clock_ghz": 4.0, "include_boundary_ff": True, "esd": {"model": "cdm", "target_v": 3}}),
         ("UCIe-3D analogue: 3 um hybrid bond at 4 GT/s", "hybrid_bond_3d",
          {"pitch_um": 3.0, "clock_ghz": 4.0, "include_boundary_ff": True, "esd": {"model": "cdm", "target_v": 3}}),
-        ("UCIe-A analogue: 45 um microbump, 2 mm interposer, 16.2 Gb/s SerDes", "serdes",
-         {"pitch_um": 45.0, "mux_ratio": 9, "medium": "interposer", "length_mm": 2.0, "transceiver": {},
-          "esd": {"model": "cdm", "target_v": 5}}),
         ("UCIe-A analogue: 45 um microbump, 2 mm interposer, parallel at 1.8 GHz", "interposer_25d",
          {"length_mm": 2.0, "bump_pitch_um": 45.0, "esd": {"model": "cdm", "target_v": 5}}),
     ):
         lm, d = _link(kind, **kw)
-        r = _row(kind, lm, d, name=name, **{k: v for k, v in kw.items() if k not in ("transceiver", "esd")})
+        r = _row(kind, lm, d, name=name, **{k: v for k, v in kw.items() if k != "esd"})
         rows.append(r)
     return rows
 
@@ -326,7 +261,6 @@ def run_study() -> Dict[str, Any]:
         "lowswing": lowswing_breakeven(tech, wires),
         "vertical": study_vertical(),
         "rate": study_rate(),
-        "serdes": study_serdes(),
         "terminated_floor": study_terminated_floor(),
         "real_activity": real_activity_energy(),
         "standards": {"targets": STANDARDS, "measured": list(MEASURED), "ours": standards_points()},
@@ -354,67 +288,6 @@ def real_activity_energy() -> Dict[str, Any]:
 
 
 # ----------------------------------------------------------------------------------------------------------
-# Serialized activity on real weights vs random bits
-# ----------------------------------------------------------------------------------------------------------
-
-def serial_toggle(words: np.ndarray, word_bits: int, lanes: int, mux: int) -> Dict[str, float]:
-    """Toggle probability between consecutive UIs on the wires of an M:1 serializer of a `lanes`-wide bus.
-
-    Beat t carries words packed contiguously (bit b of word j on lane j*wb + b, the link_activity packing). Wire g
-    sends lanes g*M ... g*M + M - 1 of beat t in order, then those of beat t+1, so consecutive UIs are neighbouring
-    bit positions of one word, except at the beat boundary."""
-    k = lanes // word_bits
-    w = np.asarray(words).reshape(-1)
-    nb = w.size // k
-    w = w[: nb * k].reshape(nb, k).astype(np.uint32)
-    bits = ((w[:, :, None] >> np.arange(word_bits, dtype=np.uint32)[None, None, :]) & 1).reshape(nb, lanes)
-    wires = bits.reshape(nb, lanes // mux, mux).transpose(1, 0, 2).reshape(lanes // mux, nb * mux)
-    tog = (wires[:, 1:] != wires[:, :-1]).mean()
-    par = (bits[1:] != bits[:-1]).mean()
-    return {"serial": float(tog), "parallel": float(par)}
-
-
-def run_activity() -> Dict[str, Any]:
-    from vlsr.derivations.link_activity import WORD_BITS, _RemoteSafetensors, encode_words, weight_stream
-
-    rdr = _RemoteSafetensors(QWEN_URL)
-    tensors = []
-    for layer in QWEN_LAYERS:
-        for key in QWEN_KEYS:
-            name = f"model.layers.{layer}.{key}.weight"
-            raw, dt, shape = rdr.rows(name, max_elems=QWEN_ELEMS)
-            assert dt == "BF16"
-            tensors.append((name, raw, shape))
-    rng = np.random.default_rng(20261212)
-    out: Dict[str, Any] = {"checkpoint": QWEN_URL, "tensors": [t[0] for t in tensors],
-                           "elements_per_tensor": int(tensors[0][1].size), "order": "ws_tile",
-                           "lanes": SERIAL_LANES, "control": "i.i.d. uniform random words of the same count "
-                           "(numpy default_rng seed 20261212)", "formats": {}}
-    for fmt in ("bf16", "fp8_e4m3", "int8"):
-        wb = WORD_BITS[fmt]
-        res: Dict[str, Any] = {}
-        for m in SERIAL_MUX:
-            real, ctrl = [], []
-            for name, raw, shape in tensors:
-                x = (raw.astype(np.uint32) << 16).view(np.float32)
-                words = raw if fmt == "bf16" else encode_words(x, fmt)
-                stream = weight_stream(words, "ws_tile")
-                real.append(serial_toggle(stream, wb, SERIAL_LANES, m))
-                rnd = rng.integers(0, 1 << wb, size=stream.size, dtype=np.uint32)
-                ctrl.append(serial_toggle(rnd, wb, SERIAL_LANES, m))
-            res[str(m)] = {
-                "real_serial": float(np.mean([r["serial"] for r in real])),
-                "real_parallel": float(np.mean([r["parallel"] for r in real])),
-                "random_serial": float(np.mean([r["serial"] for r in ctrl])),
-                "random_parallel": float(np.mean([r["parallel"] for r in ctrl])),
-                "real_serial_min": float(np.min([r["serial"] for r in real])),
-                "real_serial_max": float(np.max([r["serial"] for r in real])),
-            }
-        out["formats"][fmt] = res
-    return out
-
-
-# ----------------------------------------------------------------------------------------------------------
 # ngspice checks
 # ----------------------------------------------------------------------------------------------------------
 
@@ -425,8 +298,6 @@ HELD_OUT = (                          # analytical-vs-SPICE points outside silic
     ("microbump_3d", {"pitch_um": 47.0}),
     ("interposer_25d", {"length_mm": 3.0}),
 )
-EYE_POINTS = ((1.0, 8), (2.0, 8), (4.0, 8), (6.0, 8), (4.0, 12))     # (interposer mm, mux) of the transceiver grid
-RING_POINTS = ((3, 1.0, 1.1), (5, 1.0, 1.1), (7, 2.0, 1.1), (5, 1.0, 0.65))
 
 
 def spice_held_out(tech: Any) -> List[Dict[str, Any]]:
@@ -469,150 +340,13 @@ def spice_window_sensitivity(tech: Any) -> List[Dict[str, Any]]:
     return rows
 
 
-def _eye_design(tech: Any, L: float, mux: int):
-    from silicon.links import link_channel, resolve_params
-
-    lm, d = _serdes(L, mux, {})
-    p = resolve_params(tech, "serdes", {"pitch_um": 50.0, "mux_ratio": mux, "medium": "interposer",
-                                        "length_mm": L})
-    return d, link_channel(tech, "serdes", p)
-
-
-def spice_eyes(tech: Any) -> Dict[str, Any]:
-    from vlsr.derivations.interconnect_spice import simulate_eye
-    from silicon.links import taper
-    from silicon.serdes import best_eye, rc_network, sampler_input_ff
-
-    u = tech.units
-    cs = sampler_input_ff(tech)
-    r_on = unit_triode_ohm(tech, VDD)
-    rows = []
-    for L, mux in EYE_POINTS:
-        d, ch = _eye_design(tech, L, mux)
-        k, rate = d.repeater_size, d.lane_rate_gbps
-        ui = 1000.0 / rate
-        eye_an = {}
-        for tag, R in (("r_eff", tech.r_unit_at(VDD)), ("r_on", r_on)):
-            net = rc_network(ch, R / k, u.gamma * k * u.c_in_ff, cs)
-            eye_an[tag] = best_eye(net, ui, 0.0)[0] * VDD
-        sim = simulate_eye(tech, ch, VDD, k, cs, rate)
-        tp = taper(k, u.gamma)
-        e_an = (0.5 * (1.0 + u.short_circuit_frac) * ((1.0 + u.gamma) * sum(tp) + k) * u.c_in_ff * 1e-3 * VDD ** 2
-                + 0.5 * (ch.c_total_ff + u.gamma * k * u.c_in_ff + cs) * 1e-3 * VDD ** 2)
-        rows.append({"length_mm": L, "mux": mux, "rate_gbps": rate, "k": k, "eye_an_reff_v": eye_an["r_eff"],
-                     "eye_an_ron_v": eye_an["r_on"], "eye_spice_v": sim["eye_v"], "e_toggle_an_pj": e_an,
-                     "e_toggle_spice_pj": sim["e_per_toggle_pj"], "stimulus": sim["stimulus"],
-                     "window_bits": sim["window_bits"], "main_cursor_ui": sim["phase_ui"]})
-    return {"rows": rows, "r_on_ohm": r_on, "r_eff_ohm": tech.r_unit_at(VDD)}
-
-
-def spice_eye_sensitivity(tech: Any) -> List[Dict[str, Any]]:
-    """4 mm, 8:1 design: stimulus PRBS7 vs PRBS9, window skip 30 vs 60 bits, strobe at the best phase vs +/- 0.05 UI."""
-    from vlsr.derivations.interconnect_spice import simulate_eye
-    from silicon.serdes import sampler_input_ff
-
-    d, ch = _eye_design(tech, 4.0, 8)
-    cs = sampler_input_ff(tech)
-    out = []
-    for order, skip in ((7, 30), (9, 30), (7, 60)):
-        r = simulate_eye(tech, ch, VDD, d.repeater_size, cs, d.lane_rate_gbps, order=order, skip=skip)
-        by = np.array(r["eye_by_phase_v"])
-        n_phase = len(by) // 2
-        i = int(round(r["phase_ui"] * n_phase))
-        j = max(1, int(round(0.05 * n_phase)))
-        out.append({"stimulus": r["stimulus"], "window_bits": r["window_bits"], "eye_v": r["eye_v"],
-                    "eye_strobe_minus_0p05_v": float(by[i - j]), "eye_strobe_plus_0p05_v": float(by[(i + j) % len(by)]),
-                    "e_per_toggle_pj": r["e_per_toggle_pj"]})
-    return out
-
-
-def spice_max_rate(tech: Any) -> List[Dict[str, Any]]:
-    """Highest rate with an open eye >= the sampler requirement (2 x 20 mV): ngspice vs the analytical model
-    (R_eff, the design value, and R_on, the bracket) at a fixed driver."""
-    from vlsr.derivations.interconnect_spice import simulate_eye
-    from silicon.serdes import best_eye, rc_network, sampler_input_ff
-
-    u = tech.units
-    cs = sampler_input_ff(tech)
-    need = 2.0 * tech.circuit("strongarm")["v_offset_mv"] * 1e-3
-    r_on = unit_triode_ohm(tech, VDD)
-    rows = []
-    for L, k in ((2.0, 10.0), (4.0, 20.0), (8.0, 40.0)):
-        from silicon.links import link_channel, resolve_params
-
-        p = resolve_params(tech, "serdes", {"pitch_um": 50.0, "mux_ratio": 8, "medium": "interposer", "length_mm": L})
-        ch = link_channel(tech, "serdes", p)
-
-        def bisect(ok, lo=1.0, hi=60.0, n=14):
-            for _ in range(n):
-                mid = math.sqrt(lo * hi)
-                lo, hi = (mid, hi) if ok(mid) else (lo, mid)
-            return lo
-
-        res = {"length_mm": L, "k": k}
-        for tag, R in (("an_reff", tech.r_unit_at(VDD)), ("an_ron", r_on)):
-            net = rc_network(ch, R / k, u.gamma * k * u.c_in_ff, cs)
-            res[tag + "_gbps"] = bisect(lambda r: best_eye(net, 1000.0 / r, 0.0)[0] * VDD >= need)
-        res["spice_gbps"] = bisect(lambda r: simulate_eye(tech, ch, VDD, k, cs, r)["eye_v"] >= need, n=10)
-        rows.append(res)
-    return rows
-
-
-def unit_triode_ohm(tech: Any, vdd: float) -> float:
-    """Small-signal on-resistance of the unit inverter's pull-down and pull-up at Vds -> 0 (mean of the two), from a
-    DC operating point on the tech's card (10 mV across the conducting device)."""
-    import re
-    import subprocess
-    import tempfile
-
-    from silicon.netlist import Inst, Netlist, VSrc, unit_inverter
-    from silicon.spice_runner import ngspice_binary
-
-    nl = Netlist("unit inverter triode resistance", tech, "TT")
-    nl.sub(unit_inverter(tech))
-    nl.add(VSrc("dd", "vdd", "0", vdd), VSrc("inl", "inl", "0", vdd), VSrc("inh", "inh", "0", 0.0))
-    nl.add(Inst("n", ("inl", "on", "vdd", "0"), "inv1x", (("mult", 1.0),)),
-           Inst("p", ("inh", "op", "vdd", "0"), "inv1x", (("mult", 1.0),)))
-    dv = 0.01
-    lines = [ln for ln in nl.to_ngspice().splitlines() if not ln.startswith(".tran") and ln.strip() != ".end"]
-    lines += [f"Vtn on 0 DC {dv}", f"Vtp op 0 DC {vdd - dv}", ".op", ".control", "run", "print i(Vtn) i(Vtp)",
-              ".endc", ".end"]
-    with tempfile.TemporaryDirectory(prefix="nw_ron_") as d:
-        f = Path(d) / "ron.cir"
-        f.write_text("\n".join(lines) + "\n")
-        out = subprocess.run([ngspice_binary(), "-b", str(f)], capture_output=True, text=True, timeout=120).stdout
-    i = dict(re.findall(r"i\((vt\w)\) = ([-\d.e+]+)", out.lower()))
-    return 0.5 * (dv / abs(float(i["vtn"])) + dv / abs(float(i["vtp"])))
-
-
-def spice_rings(tech: Any) -> Dict[str, Any]:
-    from vlsr.derivations.interconnect_spice import simulate_ring
-    from silicon.serdes import ring_stage_delay_ps
-
-    rows = []
-    for n, s, v in RING_POINTS:
-        r = simulate_ring(tech, v, n, s)
-        td = ring_stage_delay_ps(tech, v)
-        rows.append({"stages": n, "size": s, "vdd": v, "f_spice_ghz": r["f_ghz"], "f_hand_ghz": 1000.0 / (2 * n * td),
-                     "e_spice_fj": r["e_period_j"] * 1e15,
-                     "e_hand_fj": n * (1.0 + tech.units.gamma) * s * tech.units.c_in_ff * v ** 2})
-    sens = []
-    for kick, start, win in ((0, 10, 10), (1, 10, 10), (0, 20, 20)):
-        r = simulate_ring(tech, 1.1, 5, 1.0, kick_node=kick, start=start, window=win)
-        sens.append({"kick_node": kick, "window_edges": [start, start + win], "f_ghz": r["f_ghz"],
-                     "e_fj": r["e_period_j"] * 1e15})
-    return {"rows": rows, "sensitivity": sens}
-
-
 def run_spice() -> Dict[str, Any]:
-    from vlsr.derivations.interconnect_spice import provenance
+    from silicon.spice_runner import ngspice_version
 
     tech = _tech()
     t0 = time.time()
-    out = {"tech": TECH, "vdd": VDD, **provenance(),
-           "held_out": spice_held_out(tech), "window_sensitivity": spice_window_sensitivity(tech),
-           "eyes": spice_eyes(tech), "eye_sensitivity": spice_eye_sensitivity(tech),
-           "max_rate": spice_max_rate(tech), "rings": spice_rings(tech)}
+    out = {"tech": TECH, "vdd": VDD, "simulator": ngspice_version(),
+           "held_out": spice_held_out(tech), "window_sensitivity": spice_window_sensitivity(tech)}
     print(f"  ngspice checks: {time.time() - t0:.1f} s")
     return out
 
@@ -632,25 +366,21 @@ def _save(path: Path, data: Dict[str, Any]) -> None:
 
 def main(argv: Optional[Sequence[str]] = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("step", choices=("study", "activity", "spice", "figures", "doc", "all"))
+    ap.add_argument("step", choices=("study", "spice", "figures", "doc", "all"))
     a = ap.parse_args(argv)
-    steps = ("study", "activity", "spice", "figures", "doc") if a.step == "all" else (a.step,)
+    steps = ("study", "spice", "figures", "doc") if a.step == "all" else (a.step,)
     for step in steps:
         t = time.time()
         if step == "study":
             data = _load(JSON_PATH)
             data["study"] = run_study()
             _save(JSON_PATH, data)
-        elif step == "activity":
-            data = _load(JSON_PATH)
-            data["activity"] = run_activity()
-            _save(JSON_PATH, data)
         elif step == "spice":
             _save(SPICE_PATH, run_spice())
         elif step == "figures":
             from vlsr.derivations.interconnect_report import figures
 
-            figures(_load(JSON_PATH), _load(SPICE_PATH), FIG_DIR)
+            figures(_load(JSON_PATH), FIG_DIR)
         elif step == "doc":
             from vlsr.derivations.interconnect_report import write_doc
 

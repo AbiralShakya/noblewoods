@@ -2,7 +2,7 @@
 
 A pad that leaves the die carries electrostatic-discharge (ESD) protection, and that protection loads the link
 with its junction capacitance. `silicon.links` can add a dual-diode ESD cell, sized for a stated HBM or CDM
-target, to every pad of the four off-die link kinds: `microbump_3d`, `interposer_25d`, `serdes` and
+target, to every pad of the three off-die link kinds: `microbump_3d`, `interposer_25d` and
 `hybrid_bond_3d`. The setting is opt-in. A link without `esd` is exactly the link the tool derives without
 this feature.
 
@@ -133,7 +133,7 @@ gives 315 fF, about 2.5× more. The derived C_ESD is therefore likely high for a
 
 The ESD capacitance sits on both pads of the channel:
 
-- bond channels (`hybrid_bond_3d`, `microbump_3d`, `serdes`): the near pad after the landing stub and the far
+- bond channels (`hybrid_bond_3d`, `microbump_3d`): the near pad after the landing stub and the far
   pad;
 - `interposer_25d`: the die side of each end microbump.
 
@@ -168,19 +168,12 @@ that meets the clock), so both arms are sized fairly.
 | interposer_25d 4 mm | CDM 30 V | 24.9 | 7% | 0.223 | 1.08 | 9.10 | 1.93 | 2500 |
 | interposer_25d 4 mm | CDM 250 V | 208 | 40% | 0.340 | 1.64 | 8.47 | 3.63 | 2500 |
 | interposer_25d 4 mm | HBM 2 kV | 72.8 | 19% | 0.253 | 1.22 | 8.91 | 2.00 | 2500 |
-| serdes 4:1, 4 µm | none | 0 | 0% | 0.117 | 1.00 | 16.4 | 0.532 | 36.7 |
-| serdes 4:1, 4 µm | CDM 5 V | 4.15 | 83% | 0.120 | 1.03 | 15.0 | 0.561 | 38.3 |
-| serdes 4:1, 4 µm | CDM 30 V | 24.9 | 97% | 0.135 | 1.16 | 12.6 | 0.898 | 46.4 |
-| serdes 4:1, 4 µm | CDM 250 V | 208 | 100% | 0.258 | 2.21 | 10.2 | 3.55 | 117 |
-| serdes 4:1, 4 µm | HBM 2 kV | 72.8 | 99% | 0.167 | 1.44 | 11.2 | 1.36 | 64.7 |
 
 What the table shows:
 
 - **Bond-type links.** Their own capacitance is a few fF, so even the lowest roadmap CDM target makes the ESD
   most of the link capacitance.
 - **Interposer.** A 4 mm RDL line is about 600 fF, so its energy barely moves until package-pin CDM levels.
-- **SerDes.** The serializer's flops dominate its energy, so ESD adds little to its pJ/bit. It still costs the
-  same channel rate and I/O-cell area as the bond it uses.
 
 ## Does a hybrid bond need ESD?
 
@@ -229,7 +222,7 @@ Modelling choice:
   qualification JEP196 requires.
 - HBM is never the right target for a bonded die-to-die pad.
 
-The same reasoning covers `microbump_3d` and the die-to-die end of `serdes`. For `interposer_25d`, the ESD is a
+The same reasoning covers `microbump_3d`. For `interposer_25d`, the ESD is a
 small share of a long line's capacitance.
 
 ## Check against ngspice

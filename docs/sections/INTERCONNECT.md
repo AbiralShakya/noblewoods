@@ -2,9 +2,8 @@
 
 A die-to-die lane is a driver, a channel and a receiver. In the fine-pitch hybrid-bond examples the channel is a
 few femtofarads. The budget varies ESD cell loading and neighbour coupling at the same sizing objective. It then
-reserves pad sites for power and ground to estimate data density. The SerDes rows exercise the boundary-only
-configuration. The optional equalizer, receiver sampler and clock recovery have a separate model described in
-[Interconnect circuits](../INTERCONNECT.md).
+reserves pad sites for power and ground to estimate data density. [Interconnect circuits](../INTERCONNECT.md)
+derives each link on its own.
 
 ![Energy stack per link option](../figures/interconnect/energy_stack.svg)
 
@@ -56,7 +55,7 @@ still reaches the clock. The **max rate** column is a second sizing of the same 
 $$E_\text{bit} = E_\text{fixed} + \alpha\,E_\text{sw},\qquad
 E_\text{sw} = \tfrac12\,C_\text{sw}\,V_{dd}^2\,(1+s) + E_\text{crowbar}.$$
 
-- $E_\text{fixed}$ is clocked energy (receiver or serializer clock) paid every bit slot.
+- $E_\text{fixed}$ is clocked energy (receiver clock) paid every bit slot.
 - $\alpha$ is the toggle probability.
 - $C_\text{sw}$ is the channel at its Miller factor plus the device capacitance.
 - $s$ is the short-circuit fraction measured on the card.
@@ -67,7 +66,7 @@ E_\text{sw} = \tfrac12\,C_\text{sw}\,V_{dd}^2\,(1+s) + E_\text{crowbar}.$$
 (`vlsr.derivations.esd_links.TECH` with the technology's defaults). The module reads them; they are printed
 at the top of the generated block. The link options include the ESD study's pitches, the 9 µm field from the
 packaging and carrier designs, and the catalog's 10 µm attachment fields. The study also includes a 50 µm
-microbump, a 4 mm interposer line and a 4:1 SerDes over a 4 µm bond.
+microbump and a 4 mm interposer line.
 
 ## 2. The folded terms
 
@@ -214,8 +213,7 @@ The mixed case has no bound from these shares.
 ## 3. Budget
 
 The table keys identify a direct hybrid bond (`hybrid_bond_3d`), face-to-face microbump attachment
-(`microbump_3d`), interposer RDL and bumps (`interposer_25d`), or serialized lanes across a hybrid bond
-(`serdes` in this study).
+(`microbump_3d`), or interposer RDL and bumps (`interposer_25d`).
 
 <!-- BEGIN GENERATED: python -m vlsr.derivations.d2d_budget --write-docs -->
 Generated from `data/derivations/d2d_budget.json`. 45nm_freepdk45_vtl, Vdd 1.1 V, clock 1.8 GHz, activity 0.5, meet_clock sizing in every step. pJ/bit = fixed + activity x switching.
@@ -241,9 +239,6 @@ Generated from `data/derivations/d2d_budget.json`. 45nm_freepdk45_vtl, Vdd 1.1 V
 | hybrid_bond_3d 10 um | CoW, CDM 30 V | 0.003095 | 0.02155 | 0.02164 (m_D 2) | 0.928 / 0.0216 | 1.016 / 0.02165 | 1.000 / 1.000 | -4.28e-05 / +9.70e-06 | 6.98 |
 | microbump_3d 50 um | CoW, CDM 30 V | 0.005436 | 0.02356 | 0.02381 (m_D 2) | 0.928 / 0.02368 | 1.016 / 0.02384 | 1.000 / 1.000 | -1.36e-04 / +3.07e-05 | 4.36 |
 | interposer_25d 4 mm | CoW, CDM 30 V | 0.207 | 0.2229 | 0.2293 (m_D 2) | 0.811 / 0.2109 | 1.037 / 0.2328 | 1.000 / 1.001 | -1.84e-02 / +3.52e-03 | 1.02 |
-| serdes 4:1, 4 um | WoW, assessed (no ESD) | 0.1165 | 0.1165 | 0.1166 (m_D 2) | (0.928 / 0.1166, not applied) | (1.016 / 0.1166, not applied) | 1.000 / 1.000 | -3.16e-05 / +7.16e-06 | 1.00 |
-| serdes 4:1, 4 um | CoW, CDM 5 V | 0.1165 | 0.1198 | 0.1199 (m_D 2) | (0.928 / 0.1199, not applied) | (1.016 / 0.1199, not applied) | 1.000 / 1.000 | -3.16e-05 / +7.16e-06 | 1.03 |
-| serdes 4:1, 4 um | CoW, CDM 30 V | 0.1165 | 0.1349 | 0.135 (m_D 2) | (0.928 / 0.135, not applied) | (1.016 / 0.135, not applied) | 1.000 / 1.000 | -3.16e-05 / +7.16e-06 | 1.16 |
 
 **Delay, rate and area.** Delay is the meet-clock design's (50 % to 50 %, analytical). Max rate is the delay-optimal sizing of the same channel. Every arm meets the clock at every step unless the lane rate says otherwise.
 
@@ -266,9 +261,6 @@ Generated from `data/derivations/d2d_budget.json`. 45nm_freepdk45_vtl, Vdd 1.1 V
 | hybrid_bond_3d 10 um | CoW, CDM 30 V | 14.1 / 39 / 39.8 | 1.8 | 16.2 / 12.5 / 12.5 | 100 / 100 |
 | microbump_3d 50 um | CoW, CDM 30 V | 21 / 41.3 / 41.5 | 1.8 | 15.2 / 12.4 / 12.3 | 2.5e+03 / 2.5e+03 |
 | interposer_25d 4 mm | CoW, CDM 30 V | 147 / 155 / 158 | 1.8 | 9.2 / 9.1 / 8.54 | 2.5e+03 / 2.5e+03 |
-| serdes 4:1, 4 um | WoW, assessed (no ESD) | 13.1 / 13.1 / 14.8 | 7.2 | 16.4 / 16.4 / 16.1 | 36.7 / 36.7 |
-| serdes 4:1, 4 um | CoW, CDM 5 V | 13.1 / 21.8 / 22.7 | 7.2 | 16.4 / 15 / 14.8 | 36.7 / 38.3 |
-| serdes 4:1, 4 um | CoW, CDM 30 V | 13.1 / 38.6 / 39.2 | 7.2 | 16.4 / 12.6 / 12.5 | 36.7 / 46.4 |
 
 **(e) Power delivery and where the energy dissipates.** P/G share: static power/ground pads at the pad pitch for the reference tile's peak load (0.238 W/mm^2) and a static collapse budget of 2.5 % of Vdd. The attachment-face bound is the smaller of the available data-site density and the I/O-cell density, times lane rate. IR: the step-(c) link re-derived (meet-clock) at Vdd minus the static supply collapse; its energy is not credited (the table keeps the nominal-Vdd energy). Die split at step (b) sizing (TX die / RX die / interposer; the bond's own loss half to each die).
 
@@ -291,11 +283,8 @@ Generated from `data/derivations/d2d_budget.json`. 45nm_freepdk45_vtl, Vdd 1.1 V
 | hybrid_bond_3d 10 um | CoW, CDM 30 V | 0.889 % | checked against pdn.json | 17.8 (17.8) | 24.4 | 1.0756, 12.3 (-1.3 %), 1.8, 17.8 | 87 / 13 / 0 % |
 | microbump_3d 50 um | CoW, CDM 30 V | 22.2 % | checked against pdn.json | 0.56 (0.56) | 19.9 | 1.0801, 12.2 (-1.1 %), 1.8, 0.56 | 87 / 13 / 0 % |
 | interposer_25d 4 mm | CoW, CDM 30 V | 22.2 % | checked against pdn.json | 0.56 (0.56) | 19.9 | 1.0801, 8.46 (-0.9 %), 1.8, 0.56 | 90 / 6 / 4 % |
-| serdes 4:1, 4 um | WoW, assessed (no ESD) | 0.139 % | re-derived | 196 (196) | 26.7 | 1.0733, 15.9 (-1.4 %), 7.2, 196 | 51 / 49 / 0 % |
-| serdes 4:1, 4 um | CoW, CDM 5 V | 0.139 % | re-derived | 188 (196) | 26.7 | 1.0733, 14.6 (-1.4 %), 7.2, 188 | 51 / 49 / 0 % |
-| serdes 4:1, 4 um | CoW, CDM 30 V | 0.139 % | re-derived | 155 (196) | 26.7 | 1.0733, 12.3 (-1.4 %), 7.2, 155 | 56 / 44 / 0 % |
 
-Static IR (worst point of the pad cell, static only, first droop not included): max rate changes by -1.5 % to -0.9 %; the re-sized link keeps its nominal lane rate in 20 of 20 arms.
+Static IR (worst point of the pad cell, static only, first droop not included): max rate changes by -1.5 % to -0.9 %; the re-sized link keeps its nominal lane rate in 17 of 17 arms.
 
 **What dominates** (energy terms relative to the bare link and binding attachment-face density bound).
 
@@ -316,9 +305,6 @@ Static IR (worst point of the pad cell, static only, first droop not included): 
 - hybrid_bond_3d 10 um, CoW, CDM 30 V: energy dominated by **ESD** (ESD +596.2 %, timing at worst Miller +2.9 %, int8 data -1.4 %, bf16 data +0.3 %); density limited by **P/G pads**.
 - microbump_3d 50 um, CoW, CDM 30 V: energy dominated by **ESD** (ESD +333.4 %, timing at worst Miller +4.7 %, int8 data -2.5 %, bf16 data +0.6 %); density limited by **P/G pads**.
 - interposer_25d 4 mm, CoW, CDM 30 V: energy dominated by **int8 data** (ESD +7.7 %, timing at worst Miller +3.1 %, int8 data -8.9 %, bf16 data +1.7 %); density limited by **P/G pads**.
-- serdes 4:1, 4 um, WoW, assessed (no ESD): energy dominated by **timing at worst Miller** (ESD +0.0 %, timing at worst Miller +0.1 %); density limited by **I/O cell area**.
-- serdes 4:1, 4 um, CoW, CDM 5 V: energy dominated by **ESD** (ESD +2.8 %, timing at worst Miller +0.1 %); density limited by **I/O cell area**.
-- serdes 4:1, 4 um, CoW, CDM 30 V: energy dominated by **ESD** (ESD +15.8 %, timing at worst Miller +0.1 %); density limited by **I/O cell area**.
 
 Die split at the worst-Miller sizing (energy also at that factor) differs from the column above by at most 3.3 percentage points in any arm (`die_split` in the JSON).
 
@@ -348,13 +334,6 @@ The generated "What dominates" list states the dominant energy term and the dens
   escape and shoreline capacity. The shoreline view of the same pads is
   in [POWER_DELIVERY.md](../POWER_DELIVERY.md).
 
-**SerDes.**
-- **Energy.** Serializer clocking dominates, so ESD and timing closure are small relative terms. Miller 2 is
-  a maximum-coupling timing stress for this serialized arm. The measured
-  $m_E$ is not applied: a serialized lane carries the bits of one parallel word in time, which is not a measured
-  packing.
-- **Density.** The ESD footprint on the serializer's I/O cell lowers its density.
-
 **Static IR drop.** The worst static collapse costs a small fraction of each link's max rate. The generated
 "Static IR" line gives the range and how many arms keep their lane rate.
 
@@ -363,8 +342,7 @@ The generated "What dominates" list states the dominant energy term and the dens
 - **First droop** (L di/dt, decap resonance) and electromigration. The P/G share is the static lower bound, so
   the payload density is an upper bound ([POWER_DELIVERY.md](../POWER_DELIVERY.md), "First droop").
 - **Clock and repair lanes.** They are not deducted from the payload sites.
-- **Forwarded clock.** These study arms use the boundary-only SerDes setting. The link model
-  can include forwarded-clock or CDR circuitry through its optional transceiver configuration.
+- **Serializers and their clocks.** Every lane here carries one bit per clock cycle.
 - **Secondary ESD clamp.** There is no secondary clamp, series resistor or rail clamp, and the ESD footprint is a
   lower bound (no rings or bus).
 - **Other tensors and measured activity.** Only weights were measured, so KV-cache and activation traffic stay at

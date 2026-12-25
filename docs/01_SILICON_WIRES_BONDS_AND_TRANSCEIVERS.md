@@ -59,10 +59,8 @@
 > * Wide devices are drawn with BSIM4 fingers (`nf`) for layout fidelity; the effect is 1-2 % (13 % for a k = 252
 >   driver). The earlier claim that single-finger devices burn up to 7x the energy (commit 619f42f) does not
 >   reproduce and is withdrawn.
-> * SerDes: the 2M shift-register flops and the parallel registers are modelled; the M x f_clk clock generation
->   (PLL/DLL) and its distribution are not (declared in every SerDes LinkModel's `assumptions`), unless the link
->   opts into `transceiver`, which adds the equalized sampling receiver, forwarded-clock or CDR clocking and the PLL
->   ([INTERCONNECT.md](INTERCONNECT.md)).
+> * Links with a serializer have no circuit model here; their energies are published measurements
+>   ([INTERCONNECT.md](INTERCONNECT.md), section 6).
 > * Wire capacitance of NanGate45 metal4-metal8 is the FasterCap extraction of the NanGate45/FreePDK45 stack
 >   (`fastercap.wire_capacitance_per_mm`, validated against FreePDK45's Cadence capacitance table) at each layer's
 >   own width and spacing, with the layers above and below filled ("between", stated per layer): M6 and M8 are
@@ -149,7 +147,6 @@ Shrinking physical bond pitch $p$ down to $1\,\mu\text{m}$ does **not** yield $(
 $$p_{\text{eff}} = \max\!\big(p, \; p^*\big), \qquad p^* = \sqrt{A_{\text{I/O}}}$$
 * **Clocked Sense-Amp ($A_{\text{I/O}} \approx 25\,\mu\text{m}^2$):** Hits $p^* = \mathbf{5.0\,\mu\text{m}}$, capping logic bandwidth density around `1.9 TB/s/mm²` (`fig2` left).
 * **Full-Swing Inverter ($A_{\text{I/O}} \approx 2.25\,\mu\text{m}^2$):** Scales cleanly all the way down to $p^* = \mathbf{1.5\,\mu\text{m}}$, hitting **`~21 TB/s/mm²`** (over **`1,000×`** the `0.019 TB/s/mm²` baseline of 2D `M8`!).
-* **4:1 Time-Muxed SerDes ($A_{\text{I/O}} \approx 64\,\mu\text{m}^2$ shared over 4 bits):** Effective area per logical lane drops to $16\,\mu\text{m}^2$ ($p^*_{\text{eff}} = 4.0\,\mu\text{m}$) at `4×` wire rate—allowing coarse $10\,\mu\text{m}$ bonds to match fine $4\,\mu\text{m}$ parallel bonds in bandwidth, at a `+28 fJ/bit` mux/clock penalty.
 
 **The "Wide-and-Slow" Scaling Law (`fig2` right):** Because 3D gives $100\times\text{–}1000\times$ more lanes per $\text{mm}^2$, you can **trade unused bandwidth density for $V_{\text{DD,link}}$ reduction**. At $V_{\text{DD,link}} = 0.55\text{ V}$ (`p = 4 µm`), link energy drops to **`~1.3 fJ/bit`** while still delivering **`> 3 TB/s/mm²`** (`> 150×` 2D!).
 
@@ -166,7 +163,7 @@ In a 1D metal bus, victim wire $j$ sees 2 neighbors ($j \pm 1$). In a 2D hybrid-
 ## 6. Worked Q&As (*How to Scale Your Model* Style)
 
 > **Q1.1:** *You shrink hybrid-bond pitch from $10\,\mu\text{m}$ to $1\,\mu\text{m}$, expecting $100\times$ higher bandwidth density, but you use a clocked StrongARM sense-amp cell of area $25\,\mu\text{m}^2$. How much bandwidth density did you actually gain?*  
-> **Answer:** At $p = 10\,\mu\text{m}$, tile area per lane is $100\,\mu\text{m}^2$. Below $p^* = \sqrt{25} = 5.0\,\mu\text{m}$, you cannot place more than 1 transceiver per $25\,\mu\text{m}^2$, so shrinking pitch from $5\,\mu\text{m} \to 1\,\mu\text{m}$ yields **zero additional independent lanes** (`100 / 25 = 4×` total gain, not `100×`). You either switch to a $1.5\,\mu\text{m}$ bare inverter transceiver or share one $64\,\mu\text{m}^2$ `4:1` SerDes transceiver across 4 logical streams.
+> **Answer:** At $p = 10\,\mu\text{m}$, tile area per lane is $100\,\mu\text{m}^2$. Below $p^* = \sqrt{25} = 5.0\,\mu\text{m}$, you cannot place more than 1 transceiver per $25\,\mu\text{m}^2$, so shrinking pitch from $5\,\mu\text{m} \to 1\,\mu\text{m}$ yields **zero additional independent lanes** (`100 / 25 = 4×` total gain, not `100×`). To gain more, switch to a bare inverter driver and receiver, which fit under a $1.5\,\mu\text{m}$ pad.
 
 > **Q1.2:** *Using the SPICE-calibrated 2026 Horowitz extension table (`day2_research.json`), how many 45 nm 8-bit MACs (`0.20 pJ`) equal the energy of moving one 64-bit word across `5.0 mm` of 2D `M6` vs. a `4 µm` 3D hybrid bond at `0.65 V`?*  
 > **Answer:**

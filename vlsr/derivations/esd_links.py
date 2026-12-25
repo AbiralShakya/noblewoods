@@ -1,6 +1,6 @@
 """ESD capacitance on off-die links: energy, rate, area and bandwidth density with and without ESD.
 
-For each off-die link kind (microbump_3d, interposer_25d, serdes, hybrid_bond_3d) and each ESD target the
+For each off-die link kind (microbump_3d, interposer_25d, hybrid_bond_3d) and each ESD target the
 derivation sizes the link twice with silicon.links at the same objective, minimum energy that still meets the
 clock (``meet_clock``), and once more ``delay_optimal`` for the fastest lane the channel allows (the maximum rate).
 It reports pJ/bit at the link's activity, the lane and maximum rates, the TX driver area, the I/O cell and lane
@@ -33,7 +33,6 @@ CASES = (
     ("hybrid_bond_3d", {"pitch_um": 4.0}),
     ("microbump_3d", {"pitch_um": 50.0}),
     ("interposer_25d", {"length_mm": 4.0}),
-    ("serdes", {"pitch_um": 4.0, "mux_ratio": 4}),
 )
 # Targets swept (V): CDM 3 / 5 V (JEP196 die-to-die roadmap), 30 V (JEP196 CoW minimum), 125 / 250 V (JS-002
 # test condition / package-pin CDM level); HBM 0.5 / 1 / 2 kV.

@@ -1,7 +1,7 @@
 """Die-to-die link budget: the ESD, coupling and power-delivery results folded into one cumulative stack.
 
 For each off-die link option of the ESD study (hybrid_bond_3d over the ESD study's pitches and the fabric
-catalog's bond attachments that data/derivations/pdn.json derives, microbump_3d, interposer_25d, serdes) and each
+catalog's bond attachments that data/derivations/pdn.json derives, microbump_3d, interposer_25d) and each
 JEP196 assembly-flow ESD target that applies to it, every step is re-derived by silicon.links at the ESD study's
 technology, Vdd, clock and activity with meet-clock (minimum energy that still meets the clock) sizing:
 
@@ -52,8 +52,7 @@ SCENARIO = {name: (target, basis) for name, target, basis in esd_links.HB_SCENAR
 BOND_SCENARIOS = ("none", "cdm_5v", "cdm_30v")    # wafer-on-wafer; chip-on-wafer fine-pitch; chip-on-wafer minimum
 COARSE_SCENARIOS = ("cdm_30v",)                   # chip-on-wafer minimum (the 5 V relaxation is for <= 10 um only)
 FLOW = {"none": "WoW, assessed (no ESD)", "cdm_5v": "CoW, CDM 5 V", "cdm_30v": "CoW, CDM 30 V"}
-PDN_KIND = {"hybrid_bond_3d": "hybrid_bond", "microbump_3d": "microbump", "serdes": "hybrid_bond",
-            "interposer_25d": "microbump"}
+PDN_KIND = {"hybrid_bond_3d": "hybrid_bond", "microbump_3d": "microbump", "interposer_25d": "microbump"}
 
 
 # --------------------------------------------------------------------------------------
@@ -97,8 +96,7 @@ def arms(pdn: Mapping[str, Any]) -> List[Tuple[str, Dict[str, Any], str]]:
     for kind, geom in esd_links.CASES:
         if kind == "hybrid_bond_3d":
             continue
-        bonded_fine = kind == "serdes" and geom["pitch_um"] <= FINE_PITCH_CASE_MAX_UM
-        for s in (BOND_SCENARIOS if bonded_fine else COARSE_SCENARIOS):
+        for s in COARSE_SCENARIOS:
             out.append((kind, dict(geom), s))
     return out
 
@@ -189,7 +187,6 @@ def arm(kind: str, geom: Mapping[str, Any], scenario: str, coupling: Mapping[str
     m_d = coupling["miller_delay_worst"][topo]
     p_c = {**p_b, "miller_delay": m_d}
     c = step(kind, p_c)
-    serialized = kind == "serdes"
     d: Dict[str, Any] = {}
     for fmt in FORMATS:
         me = coupling["miller_energy"][fmt][topo]
@@ -198,10 +195,6 @@ def arm(kind: str, geom: Mapping[str, Any], scenario: str, coupling: Mapping[str
                "pj_per_bit": evaluator_energy(c, me["real"]),
                "pj_per_bit_random_control": evaluator_energy(c, me["random_control"])}
         row["pj_per_bit_real_minus_random"] = row["pj_per_bit"] - row["pj_per_bit_random_control"]
-        if serialized:
-            row["applies"] = False
-            row["reason"] = ("a serialized lane carries M bits of one parallel word in time; the measured m_E is for "
-                             "parallel word_contiguous lanes, so it is not folded into this link's total")
         d[fmt] = row
     e = pdn_share(kind, geom, pdn)
     pitch, pg = e["pad_pitch_um"], e["pg_site_fraction"]
@@ -221,8 +214,6 @@ def arm(kind: str, geom: Mapping[str, Any], scenario: str, coupling: Mapping[str
     split = {"esd_sizing_miller_link": die_split(kind, p_b),
              "worst_miller_sizing_and_energy": die_split(kind, {**p_b, "miller": m_d})}
     label = (f"{kind} {geom['pitch_um']:g} um" if "pitch_um" in geom else f"{kind} {geom['length_mm']:g} mm")
-    if kind == "serdes":
-        label = f"serdes {geom['mux_ratio']}:1, {geom['pitch_um']:g} um"
     return {"label": label, "kind": kind, **geom, "scenario": scenario, "flow": FLOW[scenario],
             "esd_target": "none" if target is None else f"{target[0]} {target[1]:g} V", "esd_basis": basis,
             "coupling_topology": topo, "miller_delay": m_d,
@@ -230,9 +221,8 @@ def arm(kind: str, geom: Mapping[str, Any], scenario: str, coupling: Mapping[str
 
 
 def final_pj(r: Mapping[str, Any], fmt: str = "int8") -> float:
-    """The stack's total: step d for ``fmt`` where the measured m_E applies, else step c."""
-    d = r["steps"]["d_data"][fmt]
-    return d["pj_per_bit"] if d.get("applies", True) else r["steps"]["c_timing"]["pj_per_bit"]
+    """The stack's total: step d for ``fmt``."""
+    return r["steps"]["d_data"][fmt]["pj_per_bit"]
 
 
 def dominant(r: Mapping[str, Any]) -> Dict[str, Any]:
@@ -241,8 +231,7 @@ def dominant(r: Mapping[str, Any]) -> Dict[str, Any]:
     terms = {"ESD": s["b_esd"]["pj_per_bit"] - s["a_bare"]["pj_per_bit"],
              "timing at worst Miller": s["c_timing"]["pj_per_bit"] - s["b_esd"]["pj_per_bit"]}
     for fmt, v in s["d_data"].items():
-        if v.get("applies", True):
-            terms[f"{fmt} data"] = v["pj_per_bit"] - s["c_timing"]["pj_per_bit"]
+        terms[f"{fmt} data"] = v["pj_per_bit"] - s["c_timing"]["pj_per_bit"]
     e = s["e_pdn"]
     return {"energy_terms_rel": {k: v / a for k, v in terms.items()},
             "energy": max(terms, key=lambda k: abs(terms[k])),
@@ -333,8 +322,8 @@ def render(res: Mapping[str, Any]) -> str:
 
         def cell(fmt: str) -> str:
             v = d[fmt]
-            txt = f"{v['m_e']:.3f} / {_f(v['pj_per_bit'], 4)}"
-            return txt if v.get("applies", True) else f"({txt}, not applied)"
+            return f"{v['m_e']:.3f} / {_f(v['pj_per_bit'], 4)}"
+
         L.append(f"| {r['label']} | {r['flow']} | {_f(a, 4)} | {_f(s['b_esd']['pj_per_bit'], 4)} | "
                  f"{_f(s['c_timing']['pj_per_bit'], 4)} (m_D {r['miller_delay']:g}) | {cell('int8')} | {cell('bf16')} | "
                  f"{d['int8']['m_e_random_control']:.3f} / {d['bf16']['m_e_random_control']:.3f} | "
@@ -421,8 +410,6 @@ def attachment_label(row: Mapping[str, Any]) -> str:
     if kind == "interposer_25d":
         return f"Interposer RDL {row['length_mm']:g} mm"
     pitch = f"{row['pitch_um']:g} µm"
-    if kind == "serdes":
-        return f"Hybrid-bond SerDes {row['mux_ratio']}:1, {pitch}"
     medium = {"hybrid_bond_3d": "Hybrid bond", "microbump_3d": "Microbump"}[kind]
     return f"{medium} {pitch}"
 
