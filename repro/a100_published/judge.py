@@ -1,6 +1,7 @@
-"""Score the blind test: python repro/a100_published/judge.py [after]      a second
+"""Score the blind tests: python repro/a100_published/judge.py [after | second]      a second
 
-Reads predictions.json (frozen before answers.json was opened) or, with ``after``, prices the same rules from steps_after.json, which is not blind."""
+Reads predictions.json (frozen before answers.json was opened) or, with ``after``, prices the same rules from steps_after.json, which is not blind.
+``second`` scores the second test, repro/a100_published_2."""
 import json
 import math
 import statistics
@@ -8,14 +9,15 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+SECOND = HERE.parent / "a100_published_2"
 
 
-def load(after=False):
+def load(after=False, folder=HERE):
     """[(id, kind, published ratio, VLSR's, the plain roofline's)], ratios of time after over before."""
-    kinds = {c["id"]: c["kind"] for c in json.loads((HERE / "setups.json").read_text())["changes"]}
-    known = json.loads((HERE / "answers.json").read_text())
-    known = {a["id"]: a["ratio"] for a in known.get("answers") or known["changes"]}
-    said = json.loads((HERE / "predictions.json").read_text())
+    kinds = {c["id"]: c["kind"] for c in json.loads((folder / "setups.json").read_text())["changes"]}
+    known = json.loads((folder / "answers.json").read_text())
+    known = {a["id"]: a.get("ratio", a.get("ratio_after_over_before_as_time")) for a in known.get("answers") or known["changes"]}
+    said = json.loads((folder / "predictions.json").read_text())
     ours = ratios(json.loads((HERE / "steps_after.json").read_text())) if after else said["vlsr"]
     return [(i, kinds[i], known[i], ours.get(i), said["roofline"].get(i)) for i in sorted(known)]
 
@@ -40,7 +42,7 @@ def score(rows, column):
 
 
 if __name__ == "__main__":
-    rows = load("after" in sys.argv[1:])
+    rows = load("after" in sys.argv[1:], SECOND if "second" in sys.argv[1:] else HERE)
     print("| | Change | Published | VLSR | Off | Plain roofline | Off |\n|---|---|---:|---:|---:|---:|---:|")
     show = lambda x, real: " | |" if x is None else f" {x:.3g} | x {math.exp(abs(math.log(x / real))):.2f} |"
     for i, kind, real, ours, plain in rows:

@@ -62,7 +62,7 @@ An empty row was not answered: Transformer-XL's attention (c02, c21, c29), a han
 - **c09, c11 and c16, eager PyTorch decoding one token at a time.** The processor that launches the kernels is the limit there, and for c16 a loop in Python over 60 experts. VLSR's eager style covers training only. Not fixed.
 - **c05, 65,536 tokens in place of 1,024 in training.** Both VLSR and the plain roofline say 2.3 times as long and it took 4.3. Not understood.
 
-With the first two changed, the same 18 give a median of x 1.25, 18 of 18 in the right direction, and VLSR is the closer on 15. **That is not a prediction: the answers were known.** It says the two faults were real. The next test needs changes nobody here has seen.
+With the first two changed, the same 18 give a median of x 1.25, 18 of 18 in the right direction, and VLSR is the closer on 15. **That is not a prediction: the answers were known.** It says the two faults were real. A [second blind test](a100_published_2.md) followed, on changes nobody here had seen.
 
 ## What to take from it
 

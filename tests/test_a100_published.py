@@ -26,6 +26,15 @@ def test_the_page_quotes_the_blind_score_first():
     assert page.index("a factor of 1.47, against 1.53") < page.index("x 1.25")
 
 
+def test_the_second_page_quotes_its_score_and_says_the_set_was_easier():
+    rows = judge.load(folder=judge.SECOND)
+    assert judge.score(rows, 3) == (pytest.approx(1.25, abs=0.005), pytest.approx(1.93, abs=0.01), 9, 17, 17)
+    assert judge.score(rows, 4) == (pytest.approx(1.28, abs=0.005), pytest.approx(6.54, abs=0.01), 8, 16, 17)
+    rules = (judge.SECOND / "RULES.md").read_text()
+    assert hashlib.sha256((judge.SECOND / "predictions.json").read_bytes()).hexdigest() in rules
+    assert "mostly an easier set" in (ROOT / "docs" / "results" / "a100_published_2.md").read_text()
+
+
 def test_a_small_all_reduce_over_eight_a100s_uses_the_measured_latency():
     """6.94 + 6.76 x 7 = 54.3 us by the fit on 2 to 4 GPUs; 2 x 7 ring steps of 10.38 us were 145."""
     from vlsr.backends.builtin import stated_collective_stack

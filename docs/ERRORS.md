@@ -4,13 +4,14 @@ One row for each comparison this repository records, the bad ones included. Erro
 fixed before the measurement was read: *yes*, *no*, or *in part*. **Format** is the number format both sides used. An entry point that is given no format prices the checkpoint's own, which is BF16 for the models below unless a row
 says otherwise ([NUMBER_FORMATS.md](NUMBER_FORMATS.md)). The page of each row has every point.
 
-No chip built from our own circuits has been compared with silicon: none exists. Whether the *change* VLSR predicts for an edit is right was tested on A100s only: [our runs](results/a100_changes.md), and [thirty published changes, predicted blind](results/a100_published.md). The ratios of other tests are marked **ratio**.
+No chip built from our own circuits has been compared with silicon: none exists. Whether the *change* VLSR predicts for an edit is right was tested on A100s only: [our runs](results/a100_changes.md), and sixty published changes, predicted blind ([first set](results/a100_published.md), [second](results/a100_published_2.md)). The ratios of other tests are marked **ratio**.
 
 ## Whole steps on GPUs
 
 | What | Against | Points | Median | Worst | First | Format | Page |
 |---|---|---:|---:|---:|---|---|---|
 | **ratio** One edit to a setup, A100: batch, prompt, model, KV heads, format, GPUs | 16 publications | 18, and 12 not answered | **47%** | **6.8 times** | yes | as published | [a100_published](results/a100_published.md) |
+| **ratio** The same, a second set after two faults were fixed | 16 other publications | 17, and 13 not answered | **25%** | **1.9 times** | yes | as published | [a100_published_2](results/a100_published_2.md) |
 | **ratio** One edit to a training step, A100 | our runs | 18 | 2% | 7% | the steps, yes | BF16 | [a100_changes](results/a100_changes.md) |
 | Decode step, Qwen3.5-2B under vLLM, A100, `examples/chips/a100_vllm_graph.yaml` | our runs | 6 | 2.5% | -7.2% | yes | BF16 | [data](../data/validation/a100_vllm_graph.json) |
 | The same, the run its two constants were fitted on, as predicted before the fit | our runs | 8 | 13% | +44% | yes | BF16 | [data](../data/validation/a100_vllm_graph.json) |

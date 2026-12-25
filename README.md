@@ -6,15 +6,16 @@ VLSR prices each operation of a forward or backward pass at every boundary its d
 
 ## Does it predict what a change does?
 
-On one A100, from runs we made: yes, within a few percent. On other people's A100 results: not much better than a plain roofline yet.
+On one A100, from runs we made: yes, within a few percent. On other people's A100 results: the direction yes, the size about as well as a plain roofline.
 
 | Test, all on A100s | Changes | VLSR, median error | Worst | Compared with |
 |---|---:|---:|---:|---|
 | Training steps we measured, predicted first ([page](docs/results/a100_changes.md)) | 18 | 2% | 7% | counting operations: 24% and 83%, on the 12 that can be counted |
 | Serving steps we measured, held out ([page](docs/results/a100_changes.md)) | 9 | 1% | 11% | |
-| **Published by others, predicted blind** ([page](docs/results/a100_published.md)) | 18 answered of 30 | **47%** | **6.8 times** | **a plain roofline: 53% and 8.7 times** |
+| **Published by others, predicted blind** ([page](docs/results/a100_published.md)) | 18 answered of 30 | **47%**, 3 in the wrong direction | **6.8 times** | a plain roofline: 53% and 8.7 times, none wrong |
+| **The same, a second set, after fixing what the first found** ([page](docs/results/a100_published_2.md)) | 17 answered of 30 | **25%**, none wrong | **1.9 times** | a plain roofline: 28% and 6.5 times, 1 wrong |
 
-The blind test found two faults, which are fixed: small messages between eight GPUs were priced nearly three times too high, and 8-bit weights had no recipe. With them fixed the same 18 changes give 25%, but the answers were known by then, so that is not a second test.
+The second set was also easier: the plain roofline, which did not change, went from 53% to 28% on it. What VLSR adds shows when a model is split over GPUs, and when start-up and small kernels count. For another batch or prompt on one GPU, a plain roofline does as well.
 
 An example of what an operation count does not show: Llama-3.2-1B has twice the parameters of Qwen3-0.6B, and one training pass takes the same time on an A100, 43.7 ms against 42.8. VLSR said 0.98 of the time, and counting operations 1.83. [Why](docs/results/a100_changes.md#why-two-models-of-different-size-take-the-same-time).
 
