@@ -1,0 +1,109 @@
+{
+ "what": "One A100-SXM4-80GB, eager PyTorch 2.14, BF16 autocast, FlashAttention-2: milliseconds of GPU kernels, measured, and VLSR's prediction written before the run",
+ "page": "docs/results/a100_muon_whole_steps.md",
+ "rounding": "0.1 ms, as on the page",
+ "points": [
+  {
+   "model": "qwen3_0p6b",
+   "batch": 1,
+   "context": 2048,
+   "measured_ms": {
+    "forward": 42.8,
+    "backward": 84.7,
+    "adamw": 9.9,
+    "muon": 109.7
+   },
+   "predicted_ms": {
+    "forward": 42.1,
+    "backward": 85.4,
+    "adamw": 9.5,
+    "muon": 95.8
+   }
+  },
+  {
+   "model": "qwen3_0p6b",
+   "batch": 1,
+   "context": 8192,
+   "measured_ms": {
+    "forward": 179.6,
+    "backward": 370.5,
+    "adamw": 9.9,
+    "muon": 112.2
+   },
+   "predicted_ms": {
+    "forward": 165.4,
+    "backward": 360.4,
+    "adamw": 9.5,
+    "muon": 95.8
+   }
+  },
+  {
+   "model": "qwen3_0p6b",
+   "batch": 2,
+   "context": 4096,
+   "measured_ms": {
+    "forward": 158.4,
+    "backward": 319.1,
+    "adamw": 9.9,
+    "muon": 111.9
+   },
+   "predicted_ms": {
+    "forward": 146.1,
+    "backward": 308.6,
+    "adamw": 9.5,
+    "muon": 95.8
+   }
+  },
+  {
+   "model": "llama3_2_1b",
+   "batch": 1,
+   "context": 2048,
+   "measured_ms": {
+    "forward": 43.7,
+    "backward": 84.5,
+    "adamw": 20.6,
+    "muon": 275.4
+   },
+   "predicted_ms": {
+    "forward": 41.4,
+    "backward": 81.9,
+    "adamw": 19.8,
+    "muon": 238.9
+   }
+  },
+  {
+   "model": "llama3_2_1b",
+   "batch": 1,
+   "context": 4096,
+   "measured_ms": {
+    "forward": 81.2,
+    "backward": 159.7,
+    "adamw": 20.7,
+    "muon": 275.6
+   },
+   "predicted_ms": {
+    "forward": 77.3,
+    "backward": 158.0,
+    "adamw": 19.8,
+    "muon": 238.9
+   }
+  },
+  {
+   "model": "llama3_2_1b",
+   "batch": 2,
+   "context": 4096,
+   "measured_ms": {
+    "forward": 150.8,
+    "backward": 294.0,
+    "adamw": 20.6,
+    "muon": 275.3
+   },
+   "predicted_ms": {
+    "forward": 141.2,
+    "backward": 289.0,
+    "adamw": 19.8,
+    "muon": 238.9
+   }
+  }
+ ]
+}
