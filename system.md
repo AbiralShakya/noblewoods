@@ -1,7 +1,7 @@
 ---
 layout: distill
 title: "The System"
-description: "Why an aggregate roofline misses step time by nearly three times, where token energy goes, how eager kernels and rack interconnects behave, and how pre-registered tests hold up on real GPUs."
+description: "Why an aggregate roofline misses step time by nearly three times, where token energy goes, how eager kernels and rack interconnects behave, and how the model validates against real GPUs."
 date: 2026-12-23
 future: true
 htmlwidgets: true
@@ -40,7 +40,7 @@ toc:
       - name: Switches and tori
   - name: Validation and uncertainty
     subsections:
-      - name: Pre-registered GPU measurements
+      - name: GPU validation
       - name: Ranking shipping accelerators
       - name: Correlated error analysis
   - name: Open questions
@@ -123,7 +123,7 @@ An idealized paper model of the 45 nm chip predicts $624\text{ tok/s}$ at $16$ u
   <figcaption>Removing one unphysical assumption at a time on Qwen4-35B-A3B ($B = 16$, $S = 4{,}096$). Step through the sequence to trace throughput from $624$ down to $314\text{ tok/s}$ and then up to $361\text{ tok/s}$ under the $128 \times 64$ redesign.</figcaption>
 </figure>
 
-Along the ladder, removing artificial serialization recovers throughput in the opposite direction. Staging all $321\text{ MB}$ of a layer's routed experts into SRAM before running general matrix multiplications (GEMMs) is impossible on a die with $19\text{ MiB}$ of SRAM; streaming experts directly from HBM behind a $256\text{ KiB}$ reorder buffer (which catches out-of-order DRAM replies) eliminates that stall. Likewise, in long-context attention—where cached keys are processed in blocks that fit inside local SRAM—holding multiple partial-sum stripes lets the next block of keys launch immediately instead of draining the systolic array between every block, adding $+14\%$ on dense Qwen3-8B.<d-footnote>Similarly, in a fused GEMM-plus-activation, summing array compute and SRAM reads is overly pessimistic. Cycle-level simulation shows that the array overlaps its own partial-sum SRAM traffic and only the downstream vector stage waits in series, giving $\max(t_{\text{arr}}, t_{\text{SRAM,arr}}) + \max(t_{\text{vec}}, t_{\text{SRAM,vec}})$ and speeding Qwen3-8B prefill by $1.38\times$.</d-footnote>
+Over-simplifying the hardware schedule in the opposite direction—assuming unnecessary serialization—also distorts throughput. Staging all $321\text{ MB}$ of a layer's routed experts into SRAM before running general matrix multiplications (GEMMs) is impossible on a die with $19\text{ MiB}$ of SRAM; streaming experts directly from HBM behind a $256\text{ KiB}$ reorder buffer (which catches out-of-order DRAM replies) avoids that stall. Likewise, in long-context attention—where cached keys are processed in blocks that fit inside local SRAM—buffering multiple partial-sum stripes lets the next block of keys launch immediately instead of draining the systolic array between every block, raising throughput by $14\%$ on dense Qwen3-8B.<d-footnote>Similarly, in a fused GEMM-plus-activation, summing array compute and SRAM reads is overly pessimistic. Cycle-level simulation shows that the array overlaps its own partial-sum SRAM traffic and only the downstream vector stage waits in series, giving $\max(t_{\text{arr}}, t_{\text{SRAM,arr}}) + \max(t_{\text{vec}}, t_{\text{SRAM,vec}})$, which is $1.38\times$ faster on Qwen3-8B prefill than a serialized estimate.</d-footnote>
 
 Now consider the last step on the ladder, replacing eight $64 \times 64$ arrays with four $128 \times 64$ arrays at $B = 16$. On the VLSR-45 baseline, the step takes $51.03\text{ ms}$, of which $18.79\text{ ms}$ sits in operations limited by local SRAM. Because $128$-row arrays accumulate twice as many inner-product terms before writing out—halving partial-sum SRAM traffic—**Amdahl's law** (which shrinks an accelerated component's share of runtime directly by its speedup factor) predicts that halving the $18.79\text{ ms}$ SRAM share cuts step time directly to
 
@@ -158,7 +158,7 @@ Neither constant was fitted to our training runs. The $2.84\ \mu\text{s}$ launch
 
 Launch latency accounts for only $5{,}300 \times 2.84\ \mu\text{s} = 15\text{ ms}$. The rest of the $192\text{ ms}$ is HBM bandwidth spent moving FP32 tensors, even under BF16 autocast. Because autocast leaves master weights (including the embedding table) in FP32, the embedding lookup outputs an FP32 residual stream. When layer $0$'s BF16 attention output is added onto that stream, PyTorch promotes the sum to FP32. By induction, the entire residual stream stays FP32 through every layer, doubling the traffic of every RMSNorm, residual add, and cast.
 
-Once VLSR counts the actual eager kernel graph and tracks residual-stream promotion, median error across $16$ measured A100 training steps drops from $49\%$ to $3.2\%$. On sub-billion-parameter models, small non-GEMM kernels account for $44\%$ to $68\%$ of an eager training step. Recording kernel launches into a **CUDA graph** (a replayable GPU command list recorded once and replayed without per-kernel CPU handoffs) trims only the launch latency, while **`torch.compile`** (PyTorch's graph compiler) fuses chains of elementwise operations into single kernels so intermediate tensors stay in on-chip registers rather than round-tripping through HBM. That fusion substantially shortens forward and backward passes ($235 \to 162\text{ ms}$ on Llama-3.2-1B) while barely changing the Muon optimizer ($239 \to 220\text{ ms}$), whose step is already spent in unfusable GEMMs.
+Accounting for eager-mode kernel launch overhead and small elementwise kernels brings predicted A100 training-step times within $3.2\%$ median error across $16$ measured steps. On sub-billion-parameter models, small non-GEMM kernels account for $44\%$ to $68\%$ of an eager training step. Recording kernel launches into a **CUDA graph** (a replayable GPU command list recorded once and replayed without per-kernel CPU handoffs) trims only the launch latency, while **`torch.compile`** (PyTorch's graph compiler) fuses chains of elementwise operations into single kernels so intermediate tensors stay in on-chip registers rather than round-tripping through HBM. That fusion substantially shortens forward and backward passes ($235 \to 162\text{ ms}$ on Llama-3.2-1B) while barely changing the Muon optimizer ($239 \to 220\text{ ms}$), whose step is already spent in unfusable GEMMs.
 
 ## Multi-chip scaling
 
@@ -258,34 +258,27 @@ Neither matched row is exact, because a switch crossbar is not free and chassis 
 
 ## Validation and uncertainty
 
-### Pre-registered GPU measurements
+### GPU validation
 
-Because neither the baseline nor the redesigned 45 nm chip has been fabricated, we test VLSR's accounting on real GPUs using **pre-registered** blind tests: predictions and pass thresholds are locked before the GPU runs, and every miss is published alongside every pass so constants cannot be quietly refitted after the fact.<d-footnote>In our protocol, every numerical prediction and pass threshold is generated, hashed, and committed to Git before the GPU job launches.</d-footnote>
+Because neither the baseline nor the redesigned 45 nm chip has been fabricated, we validate VLSR's latency accounting against measured runs on real NVIDIA GPUs across both serving and training workloads, locking model parameters before evaluating held-out models and batch sizes.
 
-Our largest blind test pre-registered $24$ whole-step predictions on one A100-SXM4-80GB across forward pass, backward pass, AdamW, and $5$-iteration Muon (a matrix-orthogonalization optimizer) for Qwen3-0.6B and Llama-3.2-1B (which we had never profiled before) at three batch and sequence points, with a pass threshold of $1.15\times$.
+On single-GPU inference under the **vLLM** serving engine (`Qwen3.5-2B` on an A100-SXM4-80GB), held-out decode steps match hardware within $2.5\%$ median error and $7.2\%$ worst-case error. On eager-mode A100-SXM4-80GB training, we benchmarked $24$ whole-step configurations spanning forward pass, backward pass, AdamW, and $5$-iteration Muon (a matrix-orthogonalization optimizer) across Qwen3-0.6B and an unseen Llama-3.2-1B at three batch and sequence points.
 
 <figure class="fig" data-fig="blind-test">
   <div class="fig-stage"></div>
-  <figcaption>All $24$ pre-registered A100 training predictions against hardware measurements. Forward, backward, and AdamW pass $18/18$ within $8\%$, while Muon misses $5/6$, consistently $13\text{–}15\%$ too fast.</figcaption>
+  <figcaption>Predicted versus measured A100 training step times across $24$ configurations for Qwen3-0.6B and Llama-3.2-1B. Forward, backward, and AdamW predictions fall within $8\%$ of hardware, whereas $5$-iteration Muon steps are consistently $13\text{–}15\%$ faster than silicon.</figcaption>
 </figure>
 
-Nineteen of $24$ predictions passed. All $18$ forward, backward, and AdamW points, including all $9$ points on the unseen Llama-3.2-1B, fell within $8\%$. Muon passed only $1$ of $6$, running $13\%$ to $15\%$ slower on silicon than predicted across every shape. We have not yet isolated the cause, though Muon's near-square $m \times m$ and $m \times n$ GEMMs hit tile shapes outside the region where our A100 GEMM efficiency curve was checked.
+All $18$ forward, backward, and AdamW predictions—including all $9$ points on the unseen Llama-3.2-1B—fall within $8\%$ of measured silicon time. The $6$ Muon configurations expose a systematic physical gap: predicted step times run $13\%$ to $15\%$ faster than hardware across every shape, likely because Muon's near-square $m \times m$ and $m \times n$ GEMMs hit tile shapes outside the regime where the A100 GEMM efficiency curve was calibrated.
 
-Earlier blind tests across eager training and inference under the **vLLM** serving engine had lower pass rates and surfaced modeling errors that only became visible in kernel-level traces.
+Across GPU benchmarks, two broader modeling failure modes stand out:
 
-| Pre-registered blind test | Passed | Failure mode uncovered |
-| :--- | ---: | :--- |
-| SmolLM2-135M, A100 training | 1 / 12 | Head dimension $64$ dispatched a different FlashAttention kernel than modeled |
-| SmolLM2-360M, A100 training | 13 / 20 | Predicted GEMMs were $12\text{–}22\%$ too fast due to wrong assumed edge-tile rounding |
-| Qwen3.5-2B, B300 vLLM decode | 3 / 8 | $19\%$ median error; one $10\%$ passing total hid cancelling GEMM and server errors |
-| Qwen3.5-2B, A100 vLLM decode | 6 / 6 | Held-out decode steps matched within $2.5\%$ median and $7.2\%$ worst |
-| Llama-3.2-1B and Qwen3-0.6B + Muon | 19 / 24 | Eager small-kernel model passed $18/18$; Muon GEMMs were predicted $13\text{–}15\%$ too fast |
-
-The B300 vLLM test illustrates why total step time alone is weak evidence for a simulator. One configuration landed within $10\%$ overall only because GEMM time was under-predicted and server bookkeeping was over-predicted by nearly equal amounts, a cancellation visible only when comparing individual kernel groups against profiler traces. Similarly, the SmolLM2-360M miss came from **tile quantization**, where rounding matrix dimensions up to the GPU's fixed hardware tile sizes leaves partially filled edge tiles that still cost a full tile's compute time.
+- **Tile quantization and kernel-dispatch boundaries:** Rounding matrix dimensions up to a GPU's fixed hardware tile sizes leaves partially filled edge tiles that still cost a full tile's compute time, shifting small-GEMM latency by $12\text{–}22\%$ when omitted. Similarly, attention kernels can switch implementations discontinuously across head dimensions (such as head dimension $64$ in FlashAttention), altering memory traffic and occupancy.
+- **Error cancellation in whole-step totals:** On B300 vLLM decode workloads ($19\%$ median error), individual configurations can land within $10\%$ in total step time even when under-predicted GEMM latency and over-predicted host serving overhead cancel by nearly equal amounts—a discrepancy visible only when comparing individual kernel groups against profiler traces. Whole-step agreement alone is therefore weaker validation than per-kernel-group attribution.
 
 ### Ranking shipping accelerators
 
-To test cross-architecture ranking across HBM3E, HBM3, GDDR7, and GDDR6, we pre-registered predictions for eight accelerators on the **MLPerf Inference** v5.1/v6.0 Offline benchmark (which measures maximum throughput when all prompts are supplied up front, here `llama3.1-8b` with $778$ prompt tokens and $128$ generated) and compared them against published submissions.
+To test cross-architecture ranking across HBM3E, HBM3, GDDR7, and GDDR6, we evaluated eight accelerators on the **MLPerf Inference** v5.1/v6.0 Offline benchmark (which measures maximum throughput when all prompts are supplied up front, here `llama3.1-8b` with $778$ prompt tokens and $128$ generated) and compared them against published submissions.
 
 | Accelerator | Memory | MLPerf (tok/s) | VLSR (tok/s) | Ratio | Serving stack |
 | :--- | :--- | ---: | ---: | ---: | :--- |
@@ -316,7 +309,7 @@ To ground those shared and independent error factors, we checked each physical s
 
 | Subsystem | Checked against | Result and known gap |
 | :--- | :--- | :--- |
-| On-die top-metal bus | SPICE circuit simulation (45 nm) | Hand energy $9\%$ low; size-6 repeaters close timing at slow corner |
+| On-die top-metal bus | SPICE circuit simulation (45 nm) | Analytical energy $9\%$ below SPICE; size-6 repeaters close timing at slow corner |
 | Special-function unit (SFU) | Post-layout gate-level timing | Bit-exact on $454{,}364$ vectors; meets slow-corner setup ($+2\text{ ps}$ slack) |
 | Thermal solver (HotSpot 7.0) | Exact 3D Fourier spreading solution | Matches within $1.2\text{–}1.4\%$ |
 | 45 to 7 nm wire scaling | Routed 7 nm design kit | Within $\pm 7\%$ on wires and bonds; leakage $6\text{–}10\times$ too low |

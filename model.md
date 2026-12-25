@@ -102,7 +102,7 @@ I_{\text{MLA}} &= h\,\frac{2 r + r_p}{r + r_p}.
 \end{aligned}
 $$
 
-Compare a matched 2B-scale GQA layer with $h = 8, k = 2, d = 256$ ($Q_{\text{GQA}} = 2{,}048\text{ B}$, $F_{\text{GQA}} = 8{,}192\text{ FLOP}$, $I_{\text{GQA}} = 4\text{ FLOP/byte}$) against an MLA layer with $h = 16, r = 512, r_p = 64$. MLA reads $Q_{\text{MLA}} = 1{,}152\text{ B}$ and performs $F_{\text{MLA}} = 34{,}816\text{ FLOP}$, giving $I_{\text{MLA}} = 30.2\text{ FLOP/byte}$. MLA reads $0.56\times$ as many bytes at the price of $4.25\times$ as many FLOPs.
+Compare a 2B-scale GQA layer with $h = 8, k = 2, d = 256$ ($Q_{\text{GQA}} = 2{,}048\text{ B}$, $F_{\text{GQA}} = 8{,}192\text{ FLOP}$, $I_{\text{GQA}} = 4\text{ FLOP/byte}$) against an equal-parameter MLA layer with $h = 16, r = 512, r_p = 64$. MLA reads $Q_{\text{MLA}} = 1{,}152\text{ B}$ and performs $F_{\text{MLA}} = 34{,}816\text{ FLOP}$, giving $I_{\text{MLA}} = 30.2\text{ FLOP/byte}$. MLA reads $0.56\times$ as many bytes at the price of $4.25\times$ as many FLOPs.
 
 ### The MLA hardware crossover
 
@@ -116,10 +116,10 @@ $$\frac{F_{\text{MLA}}}{\pi} = \frac{Q_{\text{GQA}}}{\beta} \implies \boxed{\lef
 
 <figure class="fig" data-fig="mla-crossover">
   <div class="fig-stage"></div>
-  <figcaption>Time per context token (relative to GQA's memory floor) against chip balance $\pi/\beta$. Shipping GPUs and TPUs sit far above $17$, where MLA wins, while our balanced 45 nm accelerator sits at $1.3$, where GQA wins.</figcaption>
+  <figcaption>Time per context token (relative to GQA's memory floor) against chip balance $\pi/\beta$. Shipping GPUs and TPUs sit far above $17$, where MLA wins, while the balanced 45 nm accelerator VLSR-45 sits at $1.3$, where GQA wins.</figcaption>
 </figure>
 
-Every shipping GPU and TPU sits well above $17\text{ FLOP/byte}$, so MLA is faster on all of them while also reducing KV-cache memory capacity by $1.78\times$. On VLSR-45, whose BF16 balance is $1.33\text{ FLOP/byte}$, the same MLA layer runs $2.2\times$ slower in full simulation: $75$ vs $169\text{ tok/s}$ on a matched 2B model at $32\text{k}$ context, compared with $1{,}300$ vs $869\text{ tok/s}$ on an A100. If packaging advances such as 3D-stacked DRAM or wafer-scale SRAM bring hardware balance below $17\text{ FLOP/byte}$, MLA loses its latency advantage over GQA.
+Every shipping GPU and TPU sits well above $17\text{ FLOP/byte}$, so MLA is faster on all of them while also reducing KV-cache memory capacity by $1.78\times$. On VLSR-45, whose BF16 balance is $1.33\text{ FLOP/byte}$, the same MLA layer runs $2.2\times$ slower in end-to-end simulation: $75$ vs $169\text{ tok/s}$ on an equal-parameter 2B model at $32\text{k}$ context, compared with $1{,}300$ vs $869\text{ tok/s}$ on an A100. If packaging advances such as 3D-stacked DRAM or wafer-scale SRAM bring hardware balance below $17\text{ FLOP/byte}$, MLA loses its latency advantage over GQA.
 
 {% exercise %}
 Suppose an MLA layer shrinks its latent dimension from $r = 512$ to $r = 256$, keeping $h = 16$ and $r_p = 64$. What is the new crossover balance $(\pi/\beta)^\star$ against the same GQA layer ($Q_{\text{GQA}} = 2{,}048\text{ B}$)?
@@ -152,11 +152,11 @@ M &\leftarrow \alpha M + \eta\,\mathbf{k}\bigl(\mathbf{v} - \alpha M^\top \mathb
 \end{aligned}
 $$
 
-Context length $S$ does not appear in either equation, so token $100{,}000$ costs the same as token $100$. Per head, computing $M^\top \mathbf{k}$ takes $2d^2$ FLOPs, scaling $\alpha M$ takes $d^2$, adding the rank-1 update takes $2d^2$, and computing $M^\top \mathbf{q}$ takes $2d^2$, totaling $7d^2$ FLOPs ($7.4 d^2$ including gates, norms, and a short sliding-window convolution). Unlike a read-only KV cache, the FP32 state accumulates small updates in place and must be both read and written back every step, moving $2 \times 4 d^2 = 8 d^2$ bytes. In our matched 2B-scale layer ($11$ heads), that comes to $1.44\text{ MB}$ of state traffic (rising to $1.51\text{ MB}$ with a small convolution buffer) and $1.34\text{ MFLOP}$, giving an arithmetic intensity of
+Context length $S$ does not appear in either equation, so token $100{,}000$ costs the same as token $100$. Per head, computing $M^\top \mathbf{k}$ takes $2d^2$ FLOPs, scaling $\alpha M$ takes $d^2$, adding the rank-1 update takes $2d^2$, and computing $M^\top \mathbf{q}$ takes $2d^2$, totaling $7d^2$ FLOPs ($7.4 d^2$ including gates, norms, and a short sliding-window convolution). Unlike a read-only KV cache, the FP32 state accumulates small updates in place and must be both read and written back every step, moving $2 \times 4 d^2 = 8 d^2$ bytes. At 2B scale ($11$ heads), that comes to $1.44\text{ MB}$ of state traffic (rising to $1.51\text{ MB}$ with a small convolution buffer) and $1.34\text{ MFLOP}$, giving an arithmetic intensity of
 
 $$I_{\text{GDN}} = \frac{1.34\ \text{MFLOP}}{1.51\ \text{MB}} \approx 0.9\ \text{FLOP/byte}.$$
 
-That intensity is lower than ungrouped multi-head attention. Gated DeltaNet wins at long context because its total traffic stays fixed, dropping below GQA's $2{,}048\,S$ bytes once $S > 1.51 \times 10^6 / 2{,}048 \approx 740$ tokens.<d-footnote>In our matched 2B comparison, Mamba-2 uses $36$ heads of $64 \times 128$ FP32 state, moving $2.40\text{ MB}$ for $1.54\text{ MFLOP}$ ($I \approx 0.64\text{ FLOP/byte}$). Storing Gated DeltaNet's state in BF16 would halve the crossover to roughly $385$ tokens, but round-to-nearest BF16 degrades reasoning benchmarks without stochastic rounding.</d-footnote>
+That intensity is lower than ungrouped multi-head attention. Gated DeltaNet wins at long context because its total traffic stays fixed, dropping below GQA's $2{,}048\,S$ bytes once $S > 1.51 \times 10^6 / 2{,}048 \approx 740$ tokens.<d-footnote>At the same 2B scale, Mamba-2 uses $36$ heads of $64 \times 128$ FP32 state, moving $2.40\text{ MB}$ for $1.54\text{ MFLOP}$ ($I \approx 0.64\text{ FLOP/byte}$). Storing Gated DeltaNet's state in BF16 would halve the crossover to roughly $385$ tokens, but round-to-nearest BF16 degrades reasoning benchmarks without stochastic rounding.</d-footnote>
 
 <figure class="fig" data-fig="mixers-roofline">
   <div class="fig-stage"></div>
@@ -181,7 +181,7 @@ At $B = 1$, $D(1) = 8$. At $B = 16$, the batch makes $128$ selections across $D(
 
 $$Q(B) = \underbrace{2.32\ \text{GB}}_{\text{dense}} + \underbrace{40 \times 3.146\ \text{MB} \cdot D(B)}_{\text{routed experts}} + \underbrace{0.168\ \text{GB} \cdot B}_{\text{private state + KV}}.$$
 
-Against a full operation-by-operation simulation trace, this three-term formula stays within $2\%$ from $B = 1$ to $16$ before underpredicting by $12\%$ at $B = 64$, where intermediate activations outgrow on-die SRAM and spill to HBM.<d-footnote>Formula vs. trace at $B = 1, 4, 16, 64$: $3.50$ vs $3.47\text{ GB}$ ($+1\%$), $6.84$ vs $6.84\text{ GB}$ ($0\%$), $17.84$ vs $18.25\text{ GB}$ ($-2\%$), and $41.1$ vs $46.5\text{ GB}$ ($-12\%$).</d-footnote>
+Against full-model simulation, this three-term formula stays within $2\%$ from $B = 1$ to $16$ before underpredicting by $12\%$ at $B = 64$, where intermediate activations outgrow on-die SRAM and spill to HBM.<d-footnote>Formula vs. simulation at $B = 1, 4, 16, 64$: $3.50$ vs $3.47\text{ GB}$ ($+1\%$), $6.84$ vs $6.84\text{ GB}$ ($0\%$), $17.84$ vs $18.25\text{ GB}$ ($-2\%$), and $41.1$ vs $46.5\text{ GB}$ ($-12\%$).</d-footnote>
 
 <figure class="fig" data-fig="moe-batch">
   <div class="fig-stage"></div>
@@ -200,7 +200,7 @@ Calling a model "4-bit" omits where format conversion actually happens. A quanti
 
 Quantizing only the stored weights to NVFP4 on a B200 while leaving activations and matrix products in BF16 inserts $217$ standalone **widening** kernels that unpack 4-bit weights into BF16 in memory before each matrix multiply. Those kernels consume $40\%$ of the step, making NVFP4 slower than BF16 ($3{,}716$ vs $4{,}290\text{ tok/s}$). Production serving stacks avoid this with **fused recipes** that either widen in registers on the fly or compute natively in the narrow format. On VLSR-45, widening INT4 weights on the vector units lowers throughput by $84\%$, whereas widening the same bits with hardwired bit shifts into INT8 multipliers takes zero cycles. Even native FP4 multipliers carry hidden circuit cost: in 45 nm standard-cell layouts, NVFP4's per-block-of-16 scaling logic accounts for nearly half of each MAC's energy and tightens clock timing.<d-footnote>In NanGate45 layouts, NVFP4's per-block-of-16 scaling logic consumes $0.27\text{ pJ/MAC}$ out of $0.58\text{ pJ/MAC}$ total and leaves no timing margin at a $3.14\text{ ns}$ clock period without extra pipelining.</d-footnote>
 
-Finally, halving weight precision speeds up inference only when HBM or the on-die bus is the bottleneck. On an HBM-bound 45 nm configuration running Qwen4-35B-A3B, INT4 weights add $+20\%$ throughput. On the balanced VLSR-45 chip, which is bound by the systolic arrays and local SRAM, INT4 weights add $0.0\%$ speed while cutting token energy by $7.4\%$.
+Finally, halving weight precision speeds up inference only when HBM or the on-die bus is the bottleneck. On an HBM-bound 45 nm configuration running Qwen4-35B-A3B, INT4 weights add $+20\%$ throughput. On the balanced VLSR-45 chip, which is bound by the systolic arrays and local SRAM, INT4 weights add only $+2.2\%$ speed while cutting token energy by $9.4\%$.
 
 ## Training and Muon
 
