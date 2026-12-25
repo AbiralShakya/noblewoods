@@ -112,7 +112,7 @@ The remaining $373.5\text{ mJ}$ ($74\%$ of the total) comes from always-on backg
   <figcaption>Per-token energy breakdown of Qwen4-35B-A3B on VLSR-45 ($4{,}096$ context, $25^\circ\text{C}$). Switch between $1$ and $16$ users to see batching cut total energy from $502$ to $180\text{ mJ/token}$ by amortizing standby power and dense weights.</figcaption>
 </figure>
 
-The $P_{\text{bg}}\,t_{\text{step}}$ term couples speed directly to energy. Shortening $t_{\text{step}}$ reduces background energy proportionally even when dynamic byte traffic stays identical. At $B = 1$, a $20\%$ speedup saves $55\text{ mJ}$ in standby energy alone, which easily outweighs a $5\%$ increase in dynamic switching energy.
+The $P_{\text{bg}}\,t_{\text{step}}$ term couples speed directly to energy. Shortening $t_{\text{step}}$ reduces background energy proportionally even when dynamic byte traffic stays identical. At $B = 1$, a $20\%$ reduction in step time saves $55\text{ mJ}$ in standby energy alone, which easily outweighs a $5\%$ increase in dynamic switching energy.
 
 ## Shifting bottlenecks
 
@@ -183,7 +183,7 @@ Because $N^\star$ scales with the square root of $C / (L a)$, cutting network la
   <figcaption>Tensor-parallel scaling of Qwen3-8B ($C = 60.8\text{ ms}$, $L = 72$ exchanges, $r = 7.7\%$) across $N$ VLSR-45 chips at $B = 16$, comparing fitted A100 NVLink latency ($6.8\ \mu\text{s}$) with published GB200 latency ($2.7\ \mu\text{s}$).</figcaption>
 </figure>
 
-On Qwen4-35B-A3B, the replicated fraction $r$ dominates even sooner. Sharding across $16$ chips would ideally reduce its $51.0\text{ ms}$ step to $3.2\text{ ms}$, yet simulation gives $13.0\text{ ms}$ of per-chip compute plus $0.3\text{ ms}$ of network latency. Qwen4 maintains four parallel residual streams (hyper-connections) that are replicated on every chip, capping tensor-parallel efficiency at $23\%$ even on a zero-latency interconnect.
+On Qwen4-35B-A3B, the replicated fraction $r$ dominates even sooner. Sharding across $16$ chips would ideally reduce its $51.0\text{ ms}$ step to $3.2\text{ ms}$, yet simulation gives $13.0\text{ ms}$ of per-chip compute plus $0.3\text{ ms}$ of network latency. Qwen4 maintains four parallel residual streams (hyper-connections) that are replicated on every chip, capping tensor-parallel efficiency at $24.5\%$ even on a zero-latency interconnect.
 
 ### Expert parallelism
 

@@ -60,35 +60,36 @@ HotSpot, the external thermal solver checked in [Part 3](../system), is optional
 
 ```yaml
 chip: nw45_vlsr_realistic
+base: design:interposer_25d
 process: {node: nangate45}
+die: {area_mm2: derived, clock_ghz: derived}
 compute:
   arrays:
     count: 8
+    sums_per_block: best
     shape: derived
+    format: derived
     weight_load: {rows_per_cycle: 8, mode: broadcast}
+    bus_bytes_per_cycle: 16384
+    fold: pipelined
+    accumulator: hand
   vector: {lanes: 128, banks_per_array: 8}
   special_units: {sfu: measured}
 memory:
-  hbm: {generation: hbm4, stacks: 2, timing: ramulator}
+  sram: derived
+  hbm: {generation: hbm4, stacks: 2, column_spacing: jedec_hbm3, controller_slice: 2x_burst, timing: ramulator}
 floorplan: {controller_length_mm: 7.25, bus_clock_ratio: 2}
+package: {kind: interposer_25d, dies: 1, die_to_die: none}
+system: {chips: 1}
+choices: {weight_prefetch: auto, sampling: greedy, attention_folds: overlapped}
 power: {clock_gating: arrays+vector, power_gating: race_to_idle}
-accuracy:
-  corner: slow
-  sram_clock: array
-  weight_load: skewed
-  expert_weights: streamed
-  array_drain: by_format
-  array_glitches: spice
-  bus_repeaters: coupled
-  bus_cross_section: m8_m10
-  package_wires: solved
-  fused_stages: in_series
+accuracy: corrected
 thermal: {mode: fixed, junction_c: 25}
 ```
 
 The top sections describe the baseline hardware: the 45 nm NanGate45 cell library, $8$ systolic arrays sized from the die budget to $64 \times 64$ INT8 ($64 \times 32$ BF16), $128$ vector lanes across $8$ banks per array, and a gate-characterized special-function unit. Below `compute`, the spec adds two Ramulator-timed HBM4 stacks, a $7.25\text{ mm}$ on-die bus running at twice the array clock, clock gating on the arrays and vector lanes, and race-to-idle power gating (shutting down blocks as soon as they finish).
 
-The `accuracy` block replaces an idealized roofline with the physical penalties derived in [Part 1](../chip) and [Part 3](../system): slow-corner timing and array-clocked local SRAM, collision-free skewed weight loading (overriding the base `broadcast` setting), streamed MoE experts, format-dependent drain latency and SPICE-extracted switching glitches inside the arrays, coupled M8/M10 bus repeaters and solved interposer wires, and serialized vector stages inside fused kernels.
+Setting `accuracy: corrected` replaces an idealized roofline with all $14$ physical penalties at 45 nm derived in [Part 1](../chip) and [Part 3](../system): slow-corner timing, array-clocked local SRAM with drawn bitlines, collision-free skewed weight loading (overriding the base `broadcast` setting), streamed MoE experts with HBM refresh gaps and per-activation controller energy, format-dependent drain latency, partial-sum readback waits, SPICE-extracted switching glitches inside the arrays, coupled M8/M10 bus repeaters and solved interposer wires, and serialized vector stages inside fused kernels.
 
 Run `vlsr roofline` on the baseline chip and model.
 
