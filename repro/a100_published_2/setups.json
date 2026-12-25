@@ -1,0 +1,1462 @@
+{
+ "what": "Setups of 30 published before-and-after changes on NVIDIA A100 GPUs, without results. Second collection, 25 December 2026.",
+ "how_to_read": "For each change predict the ratio after over before of the time named in compare_as. Everything in held_fixed is the same in both setups. Config values not in the source come from the model's public configuration.",
+ "changes": [
+  {
+   "id": "d01",
+   "kind": "batch size",
+   "source": "LMDeploy documentation, 'Benchmark on A100 (FP16)', v0.1.0",
+   "link": "https://github.com/InternLM/lmdeploy/blob/v0.1.0/docs/en/benchmark/a100_fp16.md",
+   "place": "Section 'Static Inference Benchmark', table llama2-7b, rows batch 1 and batch 32 with prompt_tokens 128 and output_tokens 2048, column throughput(out tok/s)",
+   "hardware": {
+    "gpu": "A100 80GB",
+    "gpus": 1,
+    "note": "taken from a server with eight of them; tensor parallel size 1"
+   },
+   "software": "LMDeploy v0.1.0a1, TurboMind engine, continuous batching, CUDA 11.8",
+   "model": {
+    "name": "Llama-2-7B",
+    "hidden": 4096,
+    "layers": 32,
+    "heads": 32,
+    "kv_heads": 32,
+    "mlp_hidden": 11008,
+    "mlp": "SwiGLU",
+    "norm": "RMSNorm",
+    "vocab": 32000,
+    "tied_embeddings": false
+   },
+   "number_format": "FP16 weights and cache",
+   "training_step": false,
+   "serving_engine_on_one_A100": true,
+   "held_fixed": {
+    "prompt_tokens": 128,
+    "output_tokens": 2048,
+    "tensor_parallel": 1
+   },
+   "before": {
+    "concurrent_requests": 1
+   },
+   "after": {
+    "concurrent_requests": 32
+   },
+   "measured": "Output tokens a second over all concurrent requests: generated tokens divided by total time, and the total time includes the prompt pass (benchmark/profile_generation.py, documented in profile_generation.md).",
+   "compare_as": "time per output token over the whole batch = 1 / (output tokens a second)",
+   "source_leaves_out": [
+    "SXM or PCIe",
+    "the share of memory given to the KV cache and the scheduler's limits (engine defaults)",
+    "sampling settings",
+    "the quantity 'batch' is the number of request threads kept in flight, not a fixed batch: new requests join as others end, ten rounds by the script's default"
+   ]
+  },
+  {
+   "id": "d02",
+   "kind": "prompt length",
+   "source": "LMDeploy documentation, 'Benchmark on A100 (FP16)', v0.1.0",
+   "link": "https://github.com/InternLM/lmdeploy/blob/v0.1.0/docs/en/benchmark/a100_fp16.md",
+   "place": "Section 'Static Inference Benchmark', table llama2-7b, rows batch 16 with output_tokens 128 and prompt_tokens 128 and 2048, column throughput(out tok/s)",
+   "hardware": {
+    "gpu": "A100 80GB",
+    "gpus": 1,
+    "note": "taken from a server with eight of them; tensor parallel size 1"
+   },
+   "software": "LMDeploy v0.1.0a1, TurboMind engine, continuous batching, CUDA 11.8",
+   "model": {
+    "name": "Llama-2-7B",
+    "hidden": 4096,
+    "layers": 32,
+    "heads": 32,
+    "kv_heads": 32,
+    "mlp_hidden": 11008,
+    "mlp": "SwiGLU",
+    "norm": "RMSNorm",
+    "vocab": 32000,
+    "tied_embeddings": false
+   },
+   "number_format": "FP16 weights and cache",
+   "training_step": false,
+   "serving_engine_on_one_A100": true,
+   "held_fixed": {
+    "concurrent_requests": 16,
+    "output_tokens": 128,
+    "tensor_parallel": 1
+   },
+   "before": {
+    "prompt_tokens": 128
+   },
+   "after": {
+    "prompt_tokens": 2048
+   },
+   "measured": "Output tokens a second over all concurrent requests: generated tokens divided by total time, and the total time includes the prompt pass (benchmark/profile_generation.py, documented in profile_generation.md).",
+   "compare_as": "time per output token over the whole batch = 1 / (output tokens a second)",
+   "source_leaves_out": [
+    "SXM or PCIe",
+    "the share of memory given to the KV cache and the scheduler's limits (engine defaults)",
+    "sampling settings",
+    "the quantity 'batch' is the number of request threads kept in flight, not a fixed batch: new requests join as others end, ten rounds by the script's default"
+   ]
+  },
+  {
+   "id": "d03",
+   "kind": "model size",
+   "source": "LMDeploy documentation, 'Benchmark on A100 (FP16)', v0.1.0",
+   "link": "https://github.com/InternLM/lmdeploy/blob/v0.1.0/docs/en/benchmark/a100_fp16.md",
+   "place": "Section 'Static Inference Benchmark', tables llama2-7b and llama2-13b, row batch 32, prompt_tokens 128, output_tokens 128, column throughput(out tok/s)",
+   "hardware": {
+    "gpu": "A100 80GB",
+    "gpus": 1,
+    "note": "taken from a server with eight of them; tensor parallel size 1"
+   },
+   "software": "LMDeploy v0.1.0a1, TurboMind engine, continuous batching, CUDA 11.8",
+   "model": "see before and after",
+   "number_format": "FP16 weights and cache",
+   "training_step": false,
+   "serving_engine_on_one_A100": true,
+   "held_fixed": {
+    "concurrent_requests": 32,
+    "prompt_tokens": 128,
+    "output_tokens": 128,
+    "tensor_parallel": 1
+   },
+   "before": {
+    "model": "Llama-2-7B",
+    "hidden": 4096,
+    "layers": 32,
+    "heads": 32,
+    "kv_heads": 32,
+    "mlp_hidden": 11008,
+    "mlp": "SwiGLU",
+    "norm": "RMSNorm",
+    "vocab": 32000,
+    "tied_embeddings": false
+   },
+   "after": {
+    "model": "Llama-2-13B",
+    "hidden": 5120,
+    "layers": 40,
+    "heads": 40,
+    "kv_heads": 40,
+    "mlp_hidden": 13824,
+    "mlp": "SwiGLU",
+    "norm": "RMSNorm",
+    "vocab": 32000,
+    "tied_embeddings": false
+   },
+   "measured": "Output tokens a second over all concurrent requests: generated tokens divided by total time, and the total time includes the prompt pass (benchmark/profile_generation.py, documented in profile_generation.md).",
+   "compare_as": "time per output token over the whole batch = 1 / (output tokens a second)",
+   "source_leaves_out": [
+    "SXM or PCIe",
+    "the share of memory given to the KV cache and the scheduler's limits (engine defaults)",
+    "sampling settings",
+    "the quantity 'batch' is the number of request threads kept in flight, not a fixed batch: new requests join as others end, ten rounds by the script's default"
+   ]
+  },
+  {
+   "id": "d04",
+   "kind": "prompt length",
+   "source": "TensorRT-LLM documentation, 'Performance of TensorRT-LLM', v0.8.0",
+   "link": "https://github.com/NVIDIA/TensorRT-LLM/blob/v0.8.0/docs/source/performance.md",
+   "place": "Section 'Low Latency', table 'A100 GPUs (FP16)', rows GPT-J 6B, input length 128 and 2048, column 1st Token Latency (ms)",
+   "hardware": {
+    "gpu": "A100",
+    "gpus": 1
+   },
+   "software": "TensorRT-LLM 0.8.0, C++ gptSessionBenchmark, static batch, fused attention for the prompt pass (--context_fmha enable)",
+   "model": {
+    "name": "GPT-J 6B",
+    "hidden": 4096,
+    "layers": 28,
+    "heads": 16,
+    "kv_heads": 16,
+    "mlp_hidden": 16384,
+    "mlp": "GELU",
+    "norm": "LayerNorm, attention and MLP in parallel",
+    "vocab": 50400
+   },
+   "number_format": "FP16",
+   "training_step": false,
+   "serving_engine_on_one_A100": true,
+   "held_fixed": {
+    "batch": 1,
+    "output_tokens": 1,
+    "tensor_parallel": 1
+   },
+   "before": {
+    "prompt_tokens": 128
+   },
+   "after": {
+    "prompt_tokens": 2048
+   },
+   "measured": "First token latency at batch 1: the time of a request that asks for a single output token, so the prompt pass plus one sampling step.",
+   "compare_as": "first token latency",
+   "source_leaves_out": [
+    "A100 memory size and board (the page's reproduction notes are for an 80 GB H100)",
+    "CUDA and driver versions",
+    "whether time outside the GPU is included"
+   ]
+  },
+  {
+   "id": "d05",
+   "kind": "model architecture",
+   "source": "TensorRT-LLM documentation, 'Performance of TensorRT-LLM', v0.8.0",
+   "link": "https://github.com/NVIDIA/TensorRT-LLM/blob/v0.8.0/docs/source/performance.md",
+   "place": "Section 'Low Latency', table 'A100 GPUs (FP16)', rows LLaMA 7B and Mistral 7B at input length 2048, column 1st Token Latency (ms)",
+   "hardware": {
+    "gpu": "A100",
+    "gpus": 1
+   },
+   "software": "TensorRT-LLM 0.8.0, C++ gptSessionBenchmark, static batch, fused attention for the prompt pass (--context_fmha enable)",
+   "model": "see before and after",
+   "number_format": "FP16",
+   "training_step": false,
+   "serving_engine_on_one_A100": true,
+   "held_fixed": {
+    "batch": 1,
+    "prompt_tokens": 2048,
+    "output_tokens": 1,
+    "tensor_parallel": 1
+   },
+   "before": {
+    "model": "LLaMA 7B (Llama-2-7B)",
+    "hidden": 4096,
+    "layers": 32,
+    "heads": 32,
+    "kv_heads": 32,
+    "mlp_hidden": 11008,
+    "mlp": "SwiGLU",
+    "norm": "RMSNorm",
+    "vocab": 32000,
+    "tied_embeddings": false
+   },
+   "after": {
+    "model": "Mistral 7B",
+    "hidden": 4096,
+    "layers": 32,
+    "heads": 32,
+    "kv_heads": 8,
+    "mlp_hidden": 14336,
+    "mlp": "SwiGLU",
+    "norm": "RMSNorm",
+    "vocab": 32000,
+    "tied_embeddings": false,
+    "sliding_window": "4,096 tokens, longer than this prompt"
+   },
+   "measured": "First token latency at batch 1: the time of a request that asks for a single output token, so the prompt pass plus one sampling step.",
+   "compare_as": "first token latency",
+   "source_leaves_out": [
+    "A100 memory size and board (the page's reproduction notes are for an 80 GB H100)",
+    "CUDA and driver versions",
+    "whether time outside the GPU is included",
+    "two parts differ at once: the number of KV heads and the MLP width"
+   ]
+  },
+  {
+   "id": "d06",
+   "kind": "prompt length",
+   "source": "Y. S. Bhadoria, vllm-inference-profiling (GitHub repository), commit 1d00b63",
+   "link": "https://github.com/YuvrajSinghBhadoria2/vllm-inference-profiling/tree/1d00b6389011e9e6e13e37711d2bcc4bd9d9273a",
+   "place": "results/prefill.csv, column ttft_ms, rows prompt_tokens 1024 and 8192",
+   "hardware": {
+    "gpu": "A100-SXM4-80GB",
+    "gpus": 1
+   },
+   "software": "vLLM 0.7.3, PyTorch 2.5.1+cu124, transformers 4.51.3, driver 550.54.14; enforce_eager=True (no CUDA graphs), gpu_memory_utilization 0.90, max_model_len 8192",
+   "model": {
+    "name": "Qwen2.5-7B-Instruct",
+    "hidden": 3584,
+    "layers": 28,
+    "heads": 28,
+    "kv_heads": 4,
+    "mlp_hidden": 18944,
+    "mlp": "SwiGLU",
+    "norm": "RMSNorm",
+    "vocab": 152064,
+    "tied_embeddings": false
+   },
+   "number_format": "BF16",
+   "training_step": false,
+   "serving_engine_on_one_A100": true,
+   "held_fixed": {
+    "batch": 1,
+    "output_tokens": 1
+   },
+   "before": {
+    "prompt_tokens": 1024
+   },
+   "after": {
+    "prompt_tokens": 8192
+   },
+   "measured": "Time to first token: wall time of one offline LLM.generate call that asks for one token (bench.py, function measure).",
+   "compare_as": "time to first token",
+   "source_leaves_out": [
+    "repeat runs"
+   ]
+  },
+  {
+   "id": "d07",
+   "kind": "batch size",
+   "source": "Y. S. Bhadoria, vllm-inference-profiling (GitHub repository), commit 1d00b63",
+   "link": "https://github.com/YuvrajSinghBhadoria2/vllm-inference-profiling/tree/1d00b6389011e9e6e13e37711d2bcc4bd9d9273a",
+   "place": "results/throughput.csv, column aggregate_tok_s, rows concurrency 1 and 32",
+   "hardware": {
+    "gpu": "A100-SXM4-80GB",
+    "gpus": 1
+   },
+   "software": "vLLM 0.7.3, PyTorch 2.5.1+cu124, transformers 4.51.3, driver 550.54.14; enforce_eager=True (no CUDA graphs), gpu_memory_utilization 0.90, max_model_len 8192",
+   "model": {
+    "name": "Qwen2.5-7B-Instruct",
+    "hidden": 3584,
+    "layers": 28,
+    "heads": 28,
+    "kv_heads": 4,
+    "mlp_hidden": 18944,
+    "mlp": "SwiGLU",
+    "norm": "RMSNorm",
+    "vocab": 152064,
+    "tied_embeddings": false
+   },
+   "number_format": "BF16",
+   "training_step": false,
+   "serving_engine_on_one_A100": true,
+   "held_fixed": {
+    "prompt_tokens": 512,
+    "output_tokens": 256
+   },
+   "before": {
+    "batch": 1
+   },
+   "after": {
+    "batch": 32
+   },
+   "measured": "Output tokens a second over the batch: all generated tokens divided by the wall time of one offline LLM.generate call, prompt passes included (bench.py, function sweep_concurrency). All prompts are given at once and are distinct.",
+   "compare_as": "time per output token over the whole batch = 1 / (output tokens a second)",
+   "source_leaves_out": [
+    "repeat runs"
+   ]
+  },
+  {
+   "id": "d08",
+   "kind": "model architecture",
+   "source": "Qwen team blog, post on Qwen1.5-MoE-A2.7B",
+   "link": "https://qwenlm.github.io/blog/qwen-moe/",
+   "place": "Table with columns Model, Throughput, TPS (the performance test under vLLM), column TPS",
+   "hardware": {
+    "gpu": "A100 80GB",
+    "gpus": 1
+   },
+   "software": "vLLM, built from source with the authors' fork for the mixture-of-experts model",
+   "model": "see before and after",
+   "number_format": "BF16 (the checkpoints' own type)",
+   "training_step": false,
+   "serving_engine_on_one_A100": true,
+   "held_fixed": {
+    "prompt_tokens": 1000,
+    "output_tokens": 1000
+   },
+   "before": {
+    "model": "Qwen1.5-7B-Chat",
+    "hidden": 4096,
+    "layers": 32,
+    "heads": 32,
+    "kv_heads": 32,
+    "mlp_hidden": 11008,
+    "mlp": "SwiGLU",
+    "norm": "RMSNorm",
+    "vocab": 151936,
+    "tied_embeddings": false
+   },
+   "after": {
+    "model": "Qwen1.5-MoE-A2.7B-Chat",
+    "hidden": 2048,
+    "layers": 24,
+    "heads": 16,
+    "kv_heads": 16,
+    "mlp": "mixture of experts in every layer: 60 experts of hidden 1408, 4 chosen for each token, plus one shared expert of hidden 5632 with a gate",
+    "norm": "RMSNorm",
+    "vocab": 151936,
+    "tied_embeddings": false
+   },
+   "measured": "TPS, tokens a second under a batch of requests. By the table's own two columns it counts prompt and output tokens together.",
+   "compare_as": "time per token = 1 / TPS",
+   "source_leaves_out": [
+    "number of requests and how many ran at once",
+    "vLLM version and memory settings",
+    "SXM or PCIe",
+    "the number format is not written, it is taken from the checkpoints"
+   ]
+  },
+  {
+   "id": "d09",
+   "kind": "number format",
+   "source": "arXiv:2411.02355 (Kurtic et al., quantized Llama-3.1 study)",
+   "link": "https://arxiv.org/abs/2411.02355",
+   "place": "Table 5, 70B, A100, # = 1, rows INT8 and INT4, column Code Completion, Lat.",
+   "hardware": {
+    "gpu": "A100",
+    "gpus": 1
+   },
+   "software": "vLLM 0.6.4.post1",
+   "model": {
+    "name": "Llama-3.1-70B-Instruct",
+    "hidden": 8192,
+    "layers": 80,
+    "heads": 64,
+    "kv_heads": 8,
+    "mlp_hidden": 28672,
+    "mlp": "SwiGLU",
+    "norm": "RMSNorm",
+    "vocab": 128256,
+    "tied_embeddings": false
+   },
+   "number_format": "see before and after",
+   "training_step": false,
+   "serving_engine_on_one_A100": true,
+   "held_fixed": {
+    "batch": 1,
+    "prompt_tokens": 256,
+    "output_tokens": 1024
+   },
+   "before": {
+    "weights": "INT8",
+    "activations": "INT8",
+    "paper_name": "W8A8-INT"
+   },
+   "after": {
+    "weights": "INT4, GPTQ, group size 128",
+    "activations": "16-bit",
+    "paper_name": "W4A16-INT"
+   },
+   "measured": "Latency in seconds of a whole request in synchronous deployment: one request at a time, prompt pass and all output tokens.",
+   "compare_as": "seconds a request",
+   "source_leaves_out": [
+    "A100 memory size (80 GB is implied, the INT8 weights are about 70 GB)",
+    "SXM or PCIe",
+    "KV cache format (16-bit is vLLM's default)"
+   ]
+  },
+  {
+   "id": "d10",
+   "kind": "splitting one model over GPUs",
+   "source": "FasterTransformer documentation, GPT guide, commit df4a753",
+   "link": "https://github.com/NVIDIA/FasterTransformer/blob/df4a7534860137e060e18d2ebf019906120ea204/docs/gpt_guide.md",
+   "place": "Section 'Performance of GPT-20B', row batch 1, input 80, output 200, columns single GPU and 4-way TP",
+   "hardware": {
+    "gpu": "A100 80GB, eight in a node on NVSwitch (memory clock 1593 MHz, GPU clock 1410 MHz)",
+    "gpus": "1 before, 4 after",
+    "cpu": "AMD EPYC 7742"
+   },
+   "software": "FasterTransformer 5.x (C++ engine, static batch); no serving front end",
+   "model": {
+    "name": "GPT-20B",
+    "hidden": 6144,
+    "layers": 44,
+    "heads": 48,
+    "kv_heads": 48,
+    "mlp_hidden": 24576,
+    "mlp": "GELU",
+    "norm": "LayerNorm",
+    "vocab": 51200
+   },
+   "number_format": "FP16",
+   "training_step": false,
+   "serving_engine_on_one_A100": false,
+   "held_fixed": {
+    "batch": 1,
+    "prompt_tokens": 80,
+    "output_tokens": 200,
+    "sampling": "top_p 0.9"
+   },
+   "before": {
+    "gpus": 1,
+    "tensor_parallel": 1,
+    "pipeline_parallel": 1
+   },
+   "after": {
+    "gpus": 4,
+    "tensor_parallel": 4,
+    "pipeline_parallel": 1
+   },
+   "measured": "Latency in ms of one whole generate call: the prompt pass and all output tokens of the batch.",
+   "compare_as": "ms a call",
+   "source_leaves_out": [
+    "CUDA version",
+    "whether the prompts in a batch differ"
+   ]
+  },
+  {
+   "id": "d11",
+   "kind": "splitting one model over GPUs",
+   "source": "FasterTransformer documentation, GPT guide, commit df4a753",
+   "link": "https://github.com/NVIDIA/FasterTransformer/blob/df4a7534860137e060e18d2ebf019906120ea204/docs/gpt_guide.md",
+   "place": "Section 'Performance of GPT-20B', row batch 64, input 200, output 200, columns single GPU and 8-way TP",
+   "hardware": {
+    "gpu": "A100 80GB, eight in a node on NVSwitch (memory clock 1593 MHz, GPU clock 1410 MHz)",
+    "gpus": "1 before, 8 after",
+    "cpu": "AMD EPYC 7742"
+   },
+   "software": "FasterTransformer 5.x (C++ engine, static batch); no serving front end",
+   "model": {
+    "name": "GPT-20B",
+    "hidden": 6144,
+    "layers": 44,
+    "heads": 48,
+    "kv_heads": 48,
+    "mlp_hidden": 24576,
+    "mlp": "GELU",
+    "norm": "LayerNorm",
+    "vocab": 51200
+   },
+   "number_format": "FP16",
+   "training_step": false,
+   "serving_engine_on_one_A100": false,
+   "held_fixed": {
+    "batch": 64,
+    "prompt_tokens": 200,
+    "output_tokens": 200,
+    "sampling": "top_p 0.9"
+   },
+   "before": {
+    "gpus": 1,
+    "tensor_parallel": 1,
+    "pipeline_parallel": 1
+   },
+   "after": {
+    "gpus": 8,
+    "tensor_parallel": 8,
+    "pipeline_parallel": 1
+   },
+   "measured": "Latency in ms of one whole generate call: the prompt pass and all output tokens of the batch.",
+   "compare_as": "ms a call",
+   "source_leaves_out": [
+    "CUDA version",
+    "whether the prompts in a batch differ"
+   ]
+  },
+  {
+   "id": "d12",
+   "kind": "model size",
+   "source": "FasterTransformer documentation, GPT guide, commit df4a753",
+   "link": "https://github.com/NVIDIA/FasterTransformer/blob/df4a7534860137e060e18d2ebf019906120ea204/docs/gpt_guide.md",
+   "place": "Sections 'Performance of GPT-89B' and 'Performance of GPT-175B', row batch 16, input 512, output 32, column FT Latency",
+   "hardware": {
+    "gpu": "A100 80GB, eight in a node on NVSwitch (memory clock 1593 MHz, GPU clock 1410 MHz)",
+    "gpus": 8,
+    "cpu": "AMD EPYC 7742"
+   },
+   "software": "FasterTransformer 5.x (C++ engine, static batch); no serving front end",
+   "model": "see before and after",
+   "number_format": "FP16",
+   "training_step": false,
+   "serving_engine_on_one_A100": false,
+   "held_fixed": {
+    "batch": 16,
+    "prompt_tokens": 512,
+    "output_tokens": 32,
+    "gpus": 8,
+    "tensor_parallel": 8,
+    "sampling": "top_p 0.9"
+   },
+   "before": {
+    "model": "GPT-89B",
+    "hidden": 12288,
+    "layers": 48,
+    "heads": 96,
+    "kv_heads": 96,
+    "mlp_hidden": 49152,
+    "mlp": "GELU",
+    "norm": "LayerNorm",
+    "vocab": 51200
+   },
+   "after": {
+    "model": "GPT-175B",
+    "hidden": 12288,
+    "layers": 96,
+    "heads": 96,
+    "kv_heads": 96,
+    "mlp_hidden": 49152,
+    "mlp": "GELU",
+    "norm": "LayerNorm",
+    "vocab": 51200
+   },
+   "measured": "Latency in ms of one whole generate call: the prompt pass and all output tokens of the batch.",
+   "compare_as": "ms a call",
+   "source_leaves_out": [
+    "CUDA version",
+    "whether the prompts in a batch differ"
+   ]
+  },
+  {
+   "id": "d13",
+   "kind": "splitting one model over GPUs",
+   "source": "arXiv:2208.07339 (Dettmers et al., LLM.int8())",
+   "link": "https://arxiv.org/abs/2208.07339",
+   "place": "Table 6, rows LLM.int8() with 8xA100 80GB and 4xA100 80GB, batch size 1",
+   "hardware": {
+    "gpu": "A100 80GB",
+    "gpus": "8 before, 4 after"
+   },
+   "software": "Hugging Face transformers with accelerate and bitsandbytes; whole layers are placed on different GPUs and run one after another",
+   "model": {
+    "name": "BLOOM-176B",
+    "hidden": 14336,
+    "layers": 70,
+    "heads": 112,
+    "kv_heads": 112,
+    "mlp_hidden": 57344,
+    "mlp": "GELU",
+    "norm": "LayerNorm",
+    "position": "ALiBi",
+    "vocab": 250880
+   },
+   "number_format": "LLM.int8(): INT8 weights in the linear layers, INT8 activations made at run time, outlier columns (threshold 6) computed in 16-bit; the rest 16-bit",
+   "training_step": false,
+   "serving_engine_on_one_A100": false,
+   "held_fixed": {
+    "batch": 1
+   },
+   "before": {
+    "gpus": 8,
+    "split": "by layers"
+   },
+   "after": {
+    "gpus": 4,
+    "split": "by layers"
+   },
+   "measured": "Milliseconds for each generated token, KV cache on.",
+   "compare_as": "ms a token",
+   "source_leaves_out": [
+    "prompt length and number of output tokens",
+    "software versions",
+    "SXM or PCIe",
+    "exactly how the layers are spread over the GPUs (accelerate's automatic placement)"
+   ]
+  },
+  {
+   "id": "d14",
+   "kind": "number format",
+   "source": "arXiv:2208.07339 (Dettmers et al., LLM.int8())",
+   "link": "https://arxiv.org/abs/2208.07339",
+   "place": "Table 6, rows bfloat16 baseline and LLM.int8(), both with 8xA100 80GB, batch size 1",
+   "hardware": {
+    "gpu": "A100 80GB",
+    "gpus": 8
+   },
+   "software": "Hugging Face transformers with accelerate and bitsandbytes; whole layers are placed on different GPUs and run one after another",
+   "model": {
+    "name": "BLOOM-176B",
+    "hidden": 14336,
+    "layers": 70,
+    "heads": 112,
+    "kv_heads": 112,
+    "mlp_hidden": 57344,
+    "mlp": "GELU",
+    "norm": "LayerNorm",
+    "position": "ALiBi",
+    "vocab": 250880
+   },
+   "number_format": "see before and after",
+   "training_step": false,
+   "serving_engine_on_one_A100": false,
+   "held_fixed": {
+    "batch": 1,
+    "gpus": 8,
+    "split": "by layers"
+   },
+   "before": {
+    "weights": "BF16",
+    "activations": "BF16"
+   },
+   "after": {
+    "weights": "INT8 in the linear layers",
+    "activations": "INT8 made at run time, outlier columns (threshold 6) computed in 16-bit"
+   },
+   "measured": "Milliseconds for each generated token, KV cache on.",
+   "compare_as": "ms a token",
+   "source_leaves_out": [
+    "prompt length and number of output tokens",
+    "software versions",
+    "SXM or PCIe",
+    "exactly how the layers are spread over the GPUs (accelerate's automatic placement)"
+   ]
+  },
+  {
+   "id": "d15",
+   "kind": "splitting one model over GPUs",
+   "source": "arXiv:2307.14995 (TransNormerLLM technical report)",
+   "link": "https://arxiv.org/abs/2307.14995",
+   "place": "Table 12, Transformer-7B, model parallel size 1 and 2, column Tokens/s",
+   "hardware": {
+    "gpu": "A100 80GB, one DGX node, NVLink",
+    "gpus": 8
+   },
+   "software": "the authors' training code; FSDP on, FlashAttention, mixed precision",
+   "model": {
+    "name": "Transformer-7B (the report's baseline)",
+    "hidden": 4096,
+    "layers": 32,
+    "heads": 32,
+    "kv_heads": 32,
+    "mlp_hidden": 11008,
+    "mlp": "SwiGLU",
+    "norm": "RMSNorm",
+    "vocab": "not given",
+    "note": "the report names LLaMA-6.7B as the equivalent of its 7B size; these are that model's values"
+   },
+   "number_format": "mixed precision (type not given)",
+   "training_step": true,
+   "serving_engine_on_one_A100": false,
+   "held_fixed": {
+    "batch": 2,
+    "context": 2048,
+    "gpus": 8
+   },
+   "before": {
+    "model_parallel": 1,
+    "data_parallel": 8
+   },
+   "after": {
+    "model_parallel": 2,
+    "data_parallel": 4
+   },
+   "measured": "Training tokens a second. It is the total of the node's eight GPUs (checked against another table of the same report), so all eight work in both setups and data parallelism fills what model parallelism leaves.",
+   "compare_as": "time per training token = 1 / (tokens a second)",
+   "source_leaves_out": [
+    "the baseline's configuration values",
+    "whether the batch of 2 is for each GPU or each copy of the model",
+    "optimizer, recomputation, software versions",
+    "how FSDP and model parallelism are combined"
+   ]
+  },
+  {
+   "id": "d16",
+   "kind": "splitting one model over GPUs",
+   "source": "arXiv:2307.14995 (TransNormerLLM technical report)",
+   "link": "https://arxiv.org/abs/2307.14995",
+   "place": "Table 12, Transformer-7B, model parallel size 1 and 8, column Tokens/s",
+   "hardware": {
+    "gpu": "A100 80GB, one DGX node, NVLink",
+    "gpus": 8
+   },
+   "software": "the authors' training code; FSDP on, FlashAttention, mixed precision",
+   "model": {
+    "name": "Transformer-7B (the report's baseline)",
+    "hidden": 4096,
+    "layers": 32,
+    "heads": 32,
+    "kv_heads": 32,
+    "mlp_hidden": 11008,
+    "mlp": "SwiGLU",
+    "norm": "RMSNorm",
+    "vocab": "not given",
+    "note": "the report names LLaMA-6.7B as the equivalent of its 7B size; these are that model's values"
+   },
+   "number_format": "mixed precision (type not given)",
+   "training_step": true,
+   "serving_engine_on_one_A100": false,
+   "held_fixed": {
+    "batch": 2,
+    "context": 2048,
+    "gpus": 8
+   },
+   "before": {
+    "model_parallel": 1,
+    "data_parallel": 8
+   },
+   "after": {
+    "model_parallel": 8,
+    "data_parallel": 1
+   },
+   "measured": "Training tokens a second. It is the total of the node's eight GPUs (checked against another table of the same report), so all eight work in both setups and data parallelism fills what model parallelism leaves.",
+   "compare_as": "time per training token = 1 / (tokens a second)",
+   "source_leaves_out": [
+    "the baseline's configuration values",
+    "whether the batch of 2 is for each GPU or each copy of the model",
+    "optimizer, recomputation, software versions",
+    "how FSDP and model parallelism are combined"
+   ]
+  },
+  {
+   "id": "d17",
+   "kind": "splitting one model over GPUs",
+   "source": "AutoGPTQ README, table 'Inference Speed'",
+   "link": "https://github.com/AutoGPTQ/AutoGPTQ/blob/main/README.md",
+   "place": "Section 'Inference Speed', rows moss-moon 16b, num_beams 1, GPU 1xA100-40G and 2xA100-40G, column fp16",
+   "hardware": {
+    "gpu": "A100 40GB",
+    "gpus": "1 before, 2 after"
+   },
+   "software": "AutoGPTQ on Hugging Face transformers and accelerate (examples/benchmark/generation_speed.py); whole layers are placed on different GPUs and run one after another",
+   "model": {
+    "name": "moss-moon-003 16B",
+    "hidden": 6144,
+    "layers": 34,
+    "heads": 24,
+    "kv_heads": 24,
+    "mlp_hidden": 24576,
+    "mlp": "GELU, attention and MLP in parallel",
+    "norm": "LayerNorm",
+    "vocab": 107008
+   },
+   "number_format": "FP16",
+   "training_step": false,
+   "serving_engine_on_one_A100": false,
+   "held_fixed": {
+    "batch": 1,
+    "beams": 1,
+    "output_tokens": 512
+   },
+   "before": {
+    "gpus": 1
+   },
+   "after": {
+    "gpus": 2,
+    "split": "by layers"
+   },
+   "measured": "Generated tokens a second: all generated tokens divided by the time of the generate calls, one prompt at a time.",
+   "compare_as": "time per output token = 1 / (tokens a second)",
+   "source_leaves_out": [
+    "prompt lengths (instruction prompts, about a hundred tokens or fewer, from the script's data file)",
+    "software versions",
+    "SXM or PCIe",
+    "how the layers are spread over the two GPUs"
+   ]
+  },
+  {
+   "id": "d18",
+   "kind": "number format",
+   "source": "Qwen (first generation) README, QwenLM/Qwen, commit 2df8e8a",
+   "link": "https://github.com/QwenLM/Qwen/blob/2df8e8ac450fa185c421a08b0090ef81826caa6e/README.md",
+   "place": "Section 'Inference Performance', table by model size and quantization, rows 7B BF16 and 7B Int4, column Speed",
+   "hardware": {
+    "gpu": "A100-SXM4-80GB",
+    "gpus": 1
+   },
+   "software": "PyTorch 2.0.1, CUDA 11.8, FlashAttention-2, Hugging Face transformers; the INT4 and INT8 models run through the AutoGPTQ library",
+   "model": {
+    "name": "Qwen-7B-Chat",
+    "hidden": 4096,
+    "layers": 32,
+    "heads": 32,
+    "kv_heads": 32,
+    "mlp_hidden": 11008,
+    "mlp": "SwiGLU",
+    "norm": "RMSNorm",
+    "vocab": 151936,
+    "tied_embeddings": false
+   },
+   "number_format": "see before and after",
+   "training_step": false,
+   "serving_engine_on_one_A100": false,
+   "held_fixed": {
+    "batch": 1,
+    "prompt_tokens": 1,
+    "output_tokens": 2048
+   },
+   "before": {
+    "weights": "BF16",
+    "activations": "BF16"
+   },
+   "after": {
+    "weights": "INT4, GPTQ, group size 128",
+    "activations": "16-bit"
+   },
+   "measured": "Tokens a second while generating 2,048 tokens from a one-token prompt, batch 1, KV cache on (the README's profile.py): tokens divided by the time of the generate call.",
+   "compare_as": "time per output token = 1 / (tokens a second)",
+   "source_leaves_out": [
+    "AutoGPTQ version and which of its kernels ran"
+   ]
+  },
+  {
+   "id": "d19",
+   "kind": "number format",
+   "source": "Qwen (first generation) README, QwenLM/Qwen, commit 2df8e8a",
+   "link": "https://github.com/QwenLM/Qwen/blob/2df8e8ac450fa185c421a08b0090ef81826caa6e/README.md",
+   "place": "Section 'Inference Performance', table by model size and quantization, rows 72B BF16 and 72B Int8 (not the rows marked vLLM), column Speed",
+   "hardware": {
+    "gpu": "A100-SXM4-80GB",
+    "gpus": 2
+   },
+   "software": "PyTorch 2.0.1, CUDA 11.8, FlashAttention-2, Hugging Face transformers; the INT4 and INT8 models run through the AutoGPTQ library",
+   "model": {
+    "name": "Qwen-72B-Chat",
+    "hidden": 8192,
+    "layers": 80,
+    "heads": 64,
+    "kv_heads": 64,
+    "mlp_hidden": 24576,
+    "mlp": "SwiGLU",
+    "norm": "RMSNorm",
+    "vocab": 152064,
+    "tied_embeddings": false
+   },
+   "number_format": "see before and after",
+   "training_step": false,
+   "serving_engine_on_one_A100": false,
+   "held_fixed": {
+    "batch": 1,
+    "prompt_tokens": 1,
+    "output_tokens": 2048,
+    "gpus": 2,
+    "split": "by layers"
+   },
+   "before": {
+    "weights": "BF16",
+    "activations": "BF16"
+   },
+   "after": {
+    "weights": "INT8, GPTQ",
+    "activations": "16-bit"
+   },
+   "measured": "Tokens a second while generating 2,048 tokens from a one-token prompt, batch 1, KV cache on (the README's profile.py): tokens divided by the time of the generate call.",
+   "compare_as": "time per output token = 1 / (tokens a second)",
+   "source_leaves_out": [
+    "AutoGPTQ version and which of its kernels ran",
+    "how the layers are spread over the two GPUs (Hugging Face placement is assumed)"
+   ]
+  },
+  {
+   "id": "d20",
+   "kind": "context length",
+   "source": "Qwen (first generation) README, QwenLM/Qwen, commit 2df8e8a",
+   "link": "https://github.com/QwenLM/Qwen/blob/2df8e8ac450fa185c421a08b0090ef81826caa6e/README.md",
+   "place": "Section 'Profiling of Memory and Speed', table row 1.8B, Full-parameter, sequence lengths 2048 and 8192",
+   "hardware": {
+    "gpu": "A100-SXM4-80GB",
+    "gpus": 1
+   },
+   "software": "PyTorch 2.0, CUDA 11.8, FlashAttention-2, the repository's finetune.py with DeepSpeed",
+   "model": {
+    "name": "Qwen-1.8B",
+    "hidden": 2048,
+    "layers": 24,
+    "heads": 16,
+    "kv_heads": 16,
+    "mlp_hidden": 5504,
+    "mlp": "SwiGLU",
+    "norm": "RMSNorm",
+    "vocab": 151936,
+    "tied_embeddings": false
+   },
+   "number_format": "BF16 mixed precision",
+   "training_step": true,
+   "serving_engine_on_one_A100": false,
+   "held_fixed": {
+    "batch": 1,
+    "gradient_accumulation": 8
+   },
+   "before": {
+    "context": 2048
+   },
+   "after": {
+    "context": 8192
+   },
+   "measured": "Seconds an iteration of full-parameter training. An iteration is one optimizer step, here eight micro-batches of one sequence (my reading of the Hugging Face Trainer's progress count).",
+   "compare_as": "seconds an iteration",
+   "source_leaves_out": [
+    "optimizer and recomputation in the measured run (the repository's script uses AdamW with DeepSpeed ZeRO 3 and turns recomputation on)",
+    "whether 'iteration' is the optimizer step"
+   ]
+  },
+  {
+   "id": "d21",
+   "kind": "number format",
+   "source": "Hugging Face optimum, tests/benchmark/README.md, v1.13.0",
+   "link": "https://github.com/huggingface/optimum/blob/v1.13.0/tests/benchmark/README.md",
+   "place": "Section 'Generation benchmark results', table 'Batch size = 1', first row (no quantization) and row gptq with kernel exllama, column Per-token latency (ms)",
+   "hardware": {
+    "gpu": "A100-SXM4-80GB",
+    "gpus": 1
+   },
+   "software": "PyTorch and Hugging Face transformers, eager; AutoGPTQ with the exllama kernels for the INT4 model",
+   "model": {
+    "name": "Llama-2-13B-chat",
+    "hidden": 5120,
+    "layers": 40,
+    "heads": 40,
+    "kv_heads": 40,
+    "mlp_hidden": 13824,
+    "mlp": "SwiGLU",
+    "norm": "RMSNorm",
+    "vocab": 32000,
+    "tied_embeddings": false
+   },
+   "number_format": "see before and after",
+   "training_step": false,
+   "serving_engine_on_one_A100": false,
+   "held_fixed": {
+    "batch": 1,
+    "prompt_tokens": 512,
+    "output_tokens": 512
+   },
+   "before": {
+    "weights": "FP16",
+    "activations": "FP16"
+   },
+   "after": {
+    "weights": "INT4, GPTQ, group size 128",
+    "activations": "FP16"
+   },
+   "measured": "Per-token latency: time of the generate call divided by the output tokens, prompt pass included.",
+   "compare_as": "ms a token",
+   "source_leaves_out": [
+    "software versions",
+    "the attention implementation"
+   ]
+  },
+  {
+   "id": "d22",
+   "kind": "batch size",
+   "source": "Hugging Face optimum, tests/benchmark/README.md, v1.13.0",
+   "link": "https://github.com/huggingface/optimum/blob/v1.13.0/tests/benchmark/README.md",
+   "place": "Section 'Prefill-only benchmark results', tables 'Batch size = 1' and 'Batch size = 16', first row (no quantization), column Per-token latency (ms)",
+   "hardware": {
+    "gpu": "A100-SXM4-80GB",
+    "gpus": 1
+   },
+   "software": "PyTorch and Hugging Face transformers, eager; AutoGPTQ with the exllama kernels for the INT4 model",
+   "model": {
+    "name": "Llama-2-13B-chat",
+    "hidden": 5120,
+    "layers": 40,
+    "heads": 40,
+    "kv_heads": 40,
+    "mlp_hidden": 13824,
+    "mlp": "SwiGLU",
+    "norm": "RMSNorm",
+    "vocab": 32000,
+    "tied_embeddings": false
+   },
+   "number_format": "FP16",
+   "training_step": false,
+   "serving_engine_on_one_A100": false,
+   "held_fixed": {
+    "prompt_tokens": 512,
+    "output_tokens": 1
+   },
+   "before": {
+    "batch": 1
+   },
+   "after": {
+    "batch": 16
+   },
+   "measured": "Time of one pass over the prompts of the batch, giving one new token for each. The column's name is per-token latency, and with one new token it equals the time of the pass.",
+   "compare_as": "ms a pass",
+   "source_leaves_out": [
+    "software versions",
+    "the attention implementation"
+   ]
+  },
+  {
+   "id": "d23",
+   "kind": "number format",
+   "source": "Hugging Face transformers issue 15026, HF Trainer on A100, comment 1004543189",
+   "link": "https://github.com/huggingface/transformers/issues/15026#issuecomment-1004543189",
+   "place": "Section 'Benchmark 4: gpt2', rows '--tf32 0' and '--bf16 --tf32 0', column Train samples per second",
+   "hardware": {
+    "gpu": "A100-SXM4-40GB",
+    "gpus": 1
+   },
+   "software": "transformers 4.16.0.dev0, PyTorch 1.10.1, CUDA 11.3, eager; examples/pytorch/language-modeling/run_clm.py",
+   "model": {
+    "name": "GPT-2 (124M)",
+    "hidden": 768,
+    "layers": 12,
+    "heads": 12,
+    "kv_heads": 12,
+    "mlp_hidden": 3072,
+    "mlp": "GELU",
+    "norm": "LayerNorm",
+    "vocab": 50257,
+    "tied_embeddings": true
+   },
+   "number_format": "see before and after",
+   "training_step": true,
+   "serving_engine_on_one_A100": false,
+   "held_fixed": {
+    "batch": 16,
+    "context": 512,
+    "gradient_accumulation": 1,
+    "optimizer": "AdamW (the Trainer's default then, adamw_hf)",
+    "steps": "one pass over the data set, at most 5,000 samples"
+   },
+   "before": {
+    "weights": "FP32",
+    "computation": "FP32, TF32 off"
+   },
+   "after": {
+    "weights": "FP32",
+    "computation": "BF16 autocast, TF32 off"
+   },
+   "measured": "Training samples a second over a whole short run of the Trainer (forward, backward, optimizer, data loading). A sample is one block of 512 tokens.",
+   "compare_as": "time per training sample = 1 / (samples a second)",
+   "source_leaves_out": [
+    "attention is the library's own eager code of that version, without a fused kernel (from the version, not stated)"
+   ]
+  },
+  {
+   "id": "d24",
+   "kind": "optimizer",
+   "source": "arXiv:2610.21555 (Akhtar et al., Muon and AdamW benchmark)",
+   "link": "https://arxiv.org/abs/2610.21555",
+   "place": "Appendix B, Table 6, row Language-small, columns Throughput AdamW and Muon",
+   "hardware": {
+    "gpu": "A100-SXM4-40GB",
+    "gpus": 1
+   },
+   "software": "PyTorch 2.5.1+cu121, CUDA 12.1, Python 3.10.12, eager, deterministic algorithms on",
+   "model": {
+    "name": "Language-small, decoder-only",
+    "hidden": 384,
+    "layers": 8,
+    "heads": 8,
+    "kv_heads": 8,
+    "mlp_hidden": 1536,
+    "mlp": "GELU",
+    "norm": "LayerNorm",
+    "vocab": 50257,
+    "tied_embeddings": true,
+    "parameters": "33.57 million",
+    "note": "vocabulary worked out from the parameter counts"
+   },
+   "number_format": "BF16 computation",
+   "training_step": true,
+   "serving_engine_on_one_A100": false,
+   "held_fixed": {
+    "batch": 8,
+    "gradient_accumulation": 2,
+    "context": 256,
+    "dropout": 0
+   },
+   "before": {
+    "optimizer": "AdamW on every parameter"
+   },
+   "after": {
+    "optimizer": "Muon on the hidden attention (query, key and value fused in one matrix) and MLP matrices, 14.16 million parameters, with momentum and five Newton-Schulz steps; AdamW on the other 19.41 million",
+    "implementation": "the reference single-device code"
+   },
+   "measured": "Training tokens a second: tokens divided by a clock that covers forward, backward, clipping, schedule and optimizer, and stops for validation and logging. Mean of five seeds.",
+   "compare_as": "time per training token = 1 / (tokens a second)",
+   "source_leaves_out": [
+    "whether the optimizers use fused or foreach kernels",
+    "the attention implementation",
+    "the number format of the Newton-Schulz products"
+   ]
+  },
+  {
+   "id": "d25",
+   "kind": "training against forward only",
+   "source": "arXiv:2205.05198 (Korthikanti et al., Megatron-LM activation recomputation)",
+   "link": "https://arxiv.org/abs/2205.05198",
+   "place": "Table 4, row 'Baseline no recompute', columns Forward (ms) and Combined (ms); configuration in Table 3",
+   "hardware": {
+    "gpu": "A100 80GB, one node of the Selene cluster, NVLink and NVSwitch",
+    "gpus": 8
+   },
+   "software": "Megatron-LM",
+   "model": {
+    "name": "one transformer layer of the 22B GPT model",
+    "hidden": 6144,
+    "layers": "1 (the full model has 48)",
+    "heads": 64,
+    "kv_heads": 64,
+    "mlp_hidden": 24576,
+    "mlp": "GELU",
+    "norm": "LayerNorm",
+    "vocab": 51200,
+    "dropout": "on"
+   },
+   "number_format": "mixed precision (type not given)",
+   "training_step": true,
+   "serving_engine_on_one_A100": false,
+   "held_fixed": {
+    "batch": 4,
+    "context": 2048,
+    "gpus": 8,
+    "tensor_parallel": 8,
+    "sequence_parallel": false,
+    "recomputation": "none"
+   },
+   "before": {
+    "run": "forward only"
+   },
+   "after": {
+    "run": "forward and backward"
+   },
+   "measured": "Milliseconds for one transformer layer.",
+   "compare_as": "ms a layer",
+   "source_leaves_out": [
+    "software versions",
+    "whether the layers are timed inside a running step or alone"
+   ]
+  },
+  {
+   "id": "d26",
+   "kind": "model architecture",
+   "source": "arXiv:2406.07522 (Samba, ICLR 2025)",
+   "link": "https://arxiv.org/abs/2406.07522",
+   "place": "Table 3, block '20B training tokens on 8xA100 GPUs', rows Llama-2 and Llama-2-SWA, column Training Speed",
+   "hardware": {
+    "gpu": "A100",
+    "gpus": 8
+   },
+   "software": "modified TinyLlama code (Lightning, data parallel), FlashAttention-2, selective-scan CUDA kernels for the Mamba layers",
+   "model": "see before and after",
+   "number_format": "mixed precision, BF16 (the code's setting, not stated)",
+   "training_step": true,
+   "serving_engine_on_one_A100": false,
+   "held_fixed": {
+    "batch_total": 512,
+    "context": 4096,
+    "gpus": 8,
+    "tensor_parallel": 1
+   },
+   "before": {
+    "model": "Llama-2 438M",
+    "hidden": 1536,
+    "layers": "24 as the paper counts them: 12 attention and 12 MLP",
+    "heads": 12,
+    "kv_heads": 12,
+    "mlp_hidden": 4096,
+    "mlp": "SwiGLU",
+    "norm": "RMSNorm",
+    "vocab": 32000,
+    "tied_embeddings": "no, by the parameter count",
+    "attention": "full, causal"
+   },
+   "after": {
+    "model": "Llama-2-SWA 438M",
+    "hidden": 1536,
+    "layers": "24 as the paper counts them: 12 attention and 12 MLP",
+    "heads": 12,
+    "kv_heads": 12,
+    "mlp_hidden": 4096,
+    "mlp": "SwiGLU",
+    "norm": "RMSNorm",
+    "vocab": 32000,
+    "tied_embeddings": "no, by the parameter count",
+    "attention": "sliding window of 2,048 tokens in every attention layer"
+   },
+   "measured": "Peak training speed in tokens a second, summed over the eight GPUs.",
+   "compare_as": "time per training token = 1 / (tokens a second)",
+   "source_leaves_out": [
+    "micro-batch on each GPU",
+    "optimizer kernels and recomputation",
+    "software versions, and SXM or PCIe",
+    "GPU memory size",
+    "the split of layers and tied embeddings are worked out from the reported parameter counts"
+   ]
+  },
+  {
+   "id": "d27",
+   "kind": "model architecture",
+   "source": "arXiv:2406.07522 (Samba, ICLR 2025)",
+   "link": "https://arxiv.org/abs/2406.07522",
+   "place": "Table 3, block '20B training tokens on 8xA100 GPUs', rows Llama-2 and SAMBA, column Training Speed",
+   "hardware": {
+    "gpu": "A100",
+    "gpus": 8
+   },
+   "software": "modified TinyLlama code (Lightning, data parallel), FlashAttention-2, selective-scan CUDA kernels for the Mamba layers",
+   "model": "see before and after",
+   "number_format": "mixed precision, BF16 (the code's setting, not stated)",
+   "training_step": true,
+   "serving_engine_on_one_A100": false,
+   "held_fixed": {
+    "batch_total": 512,
+    "context": 4096,
+    "gpus": 8,
+    "tensor_parallel": 1
+   },
+   "before": {
+    "model": "Llama-2 438M",
+    "hidden": 1536,
+    "layers": "24 as the paper counts them: 12 attention and 12 MLP",
+    "heads": 12,
+    "kv_heads": 12,
+    "mlp_hidden": 4096,
+    "mlp": "SwiGLU",
+    "norm": "RMSNorm",
+    "vocab": 32000,
+    "tied_embeddings": "no, by the parameter count",
+    "attention": "full, causal"
+   },
+   "after": {
+    "model": "Samba 421M",
+    "hidden": 1536,
+    "layers": "24 as the paper counts them: 6 Mamba, 6 sliding-window attention and 12 MLP, in the order Mamba, MLP, attention, MLP",
+    "heads": 12,
+    "kv_heads": 12,
+    "mlp_hidden": 4096,
+    "mlp": "SwiGLU",
+    "norm": "RMSNorm",
+    "vocab": 32000,
+    "mamba": "expansion 2, state 16, convolution 4",
+    "attention": "sliding window of 2,048 tokens",
+    "tied_embeddings": "yes, by the parameter count"
+   },
+   "measured": "Peak training speed in tokens a second, summed over the eight GPUs.",
+   "compare_as": "time per training token = 1 / (tokens a second)",
+   "source_leaves_out": [
+    "micro-batch on each GPU",
+    "optimizer kernels and recomputation",
+    "software versions, and SXM or PCIe",
+    "GPU memory size",
+    "the split of layers and tied embeddings are worked out from the reported parameter counts"
+   ]
+  },
+  {
+   "id": "d28",
+   "kind": "model architecture",
+   "source": "arXiv:2406.07522 (Samba, ICLR 2025)",
+   "link": "https://arxiv.org/abs/2406.07522",
+   "place": "Table 3, block '20B training tokens on 8xA100 GPUs', rows Llama-2 and Mamba, column Training Speed",
+   "hardware": {
+    "gpu": "A100",
+    "gpus": 8
+   },
+   "software": "modified TinyLlama code (Lightning, data parallel), FlashAttention-2, selective-scan CUDA kernels for the Mamba layers",
+   "model": "see before and after",
+   "number_format": "mixed precision, BF16 (the code's setting, not stated)",
+   "training_step": true,
+   "serving_engine_on_one_A100": false,
+   "held_fixed": {
+    "batch_total": 512,
+    "context": 4096,
+    "gpus": 8,
+    "tensor_parallel": 1
+   },
+   "before": {
+    "model": "Llama-2 438M",
+    "hidden": 1536,
+    "layers": "24 as the paper counts them: 12 attention and 12 MLP",
+    "heads": 12,
+    "kv_heads": 12,
+    "mlp_hidden": 4096,
+    "mlp": "SwiGLU",
+    "norm": "RMSNorm",
+    "vocab": 32000,
+    "tied_embeddings": "no, by the parameter count",
+    "attention": "full, causal"
+   },
+   "after": {
+    "model": "Mamba 432M",
+    "hidden": 1024,
+    "layers": "60 Mamba layers, no MLP",
+    "vocab": 32000,
+    "mamba": "expansion 2, state 16, convolution 4",
+    "norm": "RMSNorm",
+    "tied_embeddings": "yes, by the parameter count"
+   },
+   "measured": "Peak training speed in tokens a second, summed over the eight GPUs.",
+   "compare_as": "time per training token = 1 / (tokens a second)",
+   "source_leaves_out": [
+    "micro-batch on each GPU",
+    "optimizer kernels and recomputation",
+    "software versions, and SXM or PCIe",
+    "GPU memory size",
+    "the split of layers and tied embeddings are worked out from the reported parameter counts"
+   ]
+  },
+  {
+   "id": "d29",
+   "kind": "model size",
+   "source": "llm.c, launch scripts run_gpt2_124M.sh and run_gpt2_350M.sh, commit a0d5dbb",
+   "link": "https://github.com/karpathy/llm.c/tree/a0d5dbbda6/scripts",
+   "place": "Header comment of each script, the line that starts 'on 8X A100 80GB SXM'",
+   "hardware": {
+    "gpu": "A100 80GB (SXM4)",
+    "gpus": 8
+   },
+   "software": "llm.c at commit a0d5dbb (C and CUDA), cuDNN attention, MPI and NCCL, one process a GPU",
+   "model": "see before and after",
+   "number_format": "BF16 mixed precision",
+   "training_step": true,
+   "serving_engine_on_one_A100": false,
+   "held_fixed": {
+    "micro_batch_per_gpu": 64,
+    "context": 1024,
+    "tokens_a_step": 524288,
+    "gradient_accumulation": 1,
+    "optimizer": "AdamW, optimizer state sharded over the GPUs (-z 1)",
+    "recomputation": "off (-r 0)",
+    "data_parallel": 8
+   },
+   "before": {
+    "model": "GPT-2 124M",
+    "hidden": 768,
+    "layers": 12,
+    "heads": 12,
+    "kv_heads": 12,
+    "mlp_hidden": 3072,
+    "mlp": "GELU",
+    "norm": "LayerNorm",
+    "vocab": 50257,
+    "tied_embeddings": true
+   },
+   "after": {
+    "model": "GPT-2 350M",
+    "hidden": 1024,
+    "layers": 24,
+    "heads": 16,
+    "kv_heads": 16,
+    "mlp_hidden": 4096,
+    "mlp": "GELU",
+    "norm": "LayerNorm",
+    "vocab": 50257,
+    "tied_embeddings": true
+   },
+   "measured": "Time of one whole optimizer step.",
+   "compare_as": "time a step",
+   "source_leaves_out": [
+    "cuDNN, CUDA and driver versions"
+   ]
+  },
+  {
+   "id": "d30",
+   "kind": "A100 40GB PCIe against 80GB SXM",
+   "source": "llm.c, GitHub discussion 481",
+   "link": "https://github.com/karpathy/llm.c/discussions/481",
+   "place": "Section 'Training': the log lines of steps 80 to 83, and the paragraph 'What is going on?' below them",
+   "hardware": {
+    "gpu": "see before and after",
+    "gpus": 1
+   },
+   "software": "llm.c, late May 2024 (C and CUDA), cuDNN attention",
+   "model": {
+    "name": "GPT-2 124M",
+    "hidden": 768,
+    "layers": 12,
+    "heads": 12,
+    "kv_heads": 12,
+    "mlp_hidden": 3072,
+    "mlp": "GELU",
+    "norm": "LayerNorm",
+    "vocab": 50257,
+    "tied_embeddings": true
+   },
+   "number_format": "BF16 mixed precision",
+   "training_step": true,
+   "serving_engine_on_one_A100": false,
+   "held_fixed": {
+    "micro_batch": 64,
+    "context": 1024,
+    "tokens_a_step": 524288,
+    "gradient_accumulation": 8,
+    "optimizer": "AdamW",
+    "recomputation": "GELU outputs only (-r 1)"
+   },
+   "before": {
+    "gpu": "A100 40GB PCIe"
+   },
+   "after": {
+    "gpu": "A100 80GB SXM4"
+   },
+   "measured": "Share of the A100's peak 16-bit rate (312 TFLOP/s) that the training step reaches, printed by the program as MFU. The work is the same and the peak is the same for both boards, so the inverse is proportional to the time of a step.",
+   "compare_as": "time a step = 1 / MFU",
+   "source_leaves_out": [
+    "whether the second board ran exactly this command",
+    "software versions"
+   ]
+  }
+ ]
+}
