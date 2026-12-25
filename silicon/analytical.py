@@ -3,8 +3,7 @@
 The transition probability ``alpha_01`` counts rising edges per bit. The
 toggle probability passed to the electrical model is twice that value.
 Full-swing drivers use delay-optimal sizing by default. The lane rate is the
-channel limit, with 4:1 SerDes bounded by the serializer clock. Hiraki and
-Zhang receiver approximations are available through these entry points.
+channel limit. Hiraki and Zhang receiver approximations are available through these entry points.
 Use transistor simulation for receiver characterization outside their scope.
 """
 
@@ -19,9 +18,9 @@ from silicon.tech import TechSpec, load_tech
 
 from silicon.spice_gen import SeqCaptureTopo  # noqa: E402  (single definition)
 
-SignalingMode = Literal["full_swing", "low_swing_sa", "serdes_4to1", "hiraki95_cs", "zhang98_pd"]
+SignalingMode = Literal["full_swing", "low_swing_sa", "hiraki95_cs", "zhang98_pd"]
 
-_SIGNALING = ("full_swing", "low_swing_sa", "serdes_4to1", "hiraki95_cs", "zhang98_pd")
+_SIGNALING = ("full_swing", "low_swing_sa", "hiraki95_cs", "zhang98_pd")
 
 
 @dataclass(frozen=True)
@@ -67,8 +66,7 @@ def _point(t: TechSpec, kind: str, params: Dict[str, Any], alpha_01: float, topo
     if signaling in ("hiraki95_cs", "zhang98_pd"):
         return _legacy_fit_point(t, kind, p, alpha_01, topology, signaling, param_um)
     d: LinkDesign = design_link(t, kind, p)
-    rate = d.lane_rate_gbps if kind == "serdes" else d.link_rate_gbps
-    return LinkPoint(topology, signaling, param_um, d.vdd, d.delay_ps, rate, d.e_wire_pj,
+    return LinkPoint(topology, signaling, param_um, d.vdd, d.delay_ps, d.link_rate_gbps, d.e_wire_pj,
                      d.e_driver_pj + d.e_receiver_pj + d.e_clock_pj + d.e_ff_pj, d.e_leak_pj, d.n_repeaters,
                      d.repeater_size, d.cell_area_um2, d.wires_per_bit)
 
@@ -85,8 +83,6 @@ def eval_2d_wire_analytical(length_um: float, vdd: float = 1.0, layer_name: str 
                             max_delay_penalty: Optional[float] = None) -> LinkPoint:
     """Repeated (full swing) or unrepeated (receivers) on-chip wire of `length_um` on `layer_name`."""
     t = _spec(tech)
-    if signaling == "serdes_4to1":
-        raise ValueError("serdes_4to1 is a 3D bond scheme; it is not defined on a 2D wire")
     params: Dict[str, Any] = {"length_mm": length_um / 1000.0, "layer": layer_name, "vdd": vdd,
                               "miller": coupling_miller, **_receiver(signaling)}
     if signaling in ("full_swing", "low_swing_sa"):
@@ -103,11 +99,8 @@ def eval_3d_bond_analytical(pitch_um: float, vdd: float = 1.0, signaling: Signal
     t = _spec(tech)
     micro = pitch_um >= t.hybrid_bond.pitch_max_um
     topology = "3d_microbump" if micro else "3d_hybrid_bond"
-    base = {"pitch_um": pitch_um, "vdd": vdd, "miller": coupling_miller, "bond_scale": bond_scale}
-    if signaling == "serdes_4to1":
-        return _point(t, "serdes", {**base, "mux_ratio": 4, "medium": "microbump" if micro else "hybrid_bond",
-                                    "sizing": sizing}, alpha_01, topology, signaling, pitch_um)
-    params = {**base, **_receiver(signaling)}
+    params = {"pitch_um": pitch_um, "vdd": vdd, "miller": coupling_miller, "bond_scale": bond_scale,
+              **_receiver(signaling)}
     if signaling in ("full_swing", "low_swing_sa"):
         params["sizing"] = sizing
     return _point(t, "microbump_3d" if micro else "hybrid_bond_3d", params, alpha_01, topology, signaling, pitch_um)

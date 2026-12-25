@@ -159,17 +159,15 @@ def test_boundary_flops_add_energy_and_area():
     assert b.lane_area_um2 > a.lane_area_um2 >= 1.0
 
 
-def test_serdes_bandwidth_is_per_physical_bond_and_rate_capped():
-    t = load_tech("45nm_ptm")
-    s = characterize_link("s", t, kind="serdes", pitch_um=4.0, mux_ratio=4)
-    f = characterize_link("f", t, kind="hybrid_bond_3d", pitch_um=4.0)
-    assert s.lane_rate_gbps <= 4 * t.timing.clock_ghz + 1e-9
-    assert s.energy_pj_per_bit > f.energy_pj_per_bit                # the shift registers are paid for
-    density = lambda l: l.lane_rate_gbps / l.lane_area_um2 / l.wires_per_bit
-    assert density(s) <= 4.0 * density(f)                            # no 7.8x free lunch from per-lane area
-    assert s.lane_area_um2 >= 2 * 4 * t.circuit("boundary_ff")["area_um2"]   # 2M flops at the bond site
-    with pytest.raises(ValueError):
-        characterize_link("s", t, kind="serdes", pitch_um=4.0)        # mux_ratio is required
+def test_a_serdes_link_has_no_circuit_and_says_what_to_use():
+    from silicon.links import KINDS, validate_link_inputs
+
+    assert "serdes" not in KINDS
+    for ask in (lambda: characterize_link("s", "45nm_ptm", kind="serdes", pitch_um=4.0, mux_ratio=4),
+                lambda: validate_link_inputs({"kind": "serdes", "pitch_um": 4.0}, "links.s.derive")):
+        with pytest.raises(ValueError, match="state its energy.*or name an attachment") as error:
+            ask()
+        assert "\n" not in str(error.value)
 
 
 def test_spice_only_receivers_refuse_analytical():
@@ -205,8 +203,8 @@ def test_unknown_geometry_is_not_invented():
 
 
 @pytest.mark.parametrize("bad", [
-    dict(kind="wire_2d", length_mm=1.0, signaling="serdes_4to1"),        # unknown parameter
-    dict(kind="wire_2d", length_mm=1.0, receiver="serdes_4to1"),         # unknown receiver
+    dict(kind="wire_2d", length_mm=1.0, signaling="low_swing_sa"),       # unknown parameter
+    dict(kind="wire_2d", length_mm=1.0, receiver="serdes"),              # unknown receiver
     dict(kind="wire_2d", length_mm=1.0, layer="M99"),                    # unknown layer
     dict(kind="warp_drive", length_mm=1.0),                              # unknown kind
     dict(kind="hybrid_bond_3d"),                                         # missing pitch
@@ -343,7 +341,7 @@ def test_delay_guard_band_is_applied_to_analytical_timing():
     for tech in TECHS:
         t = load_tech(tech)
         g = t.timing.guard_frac("full_swing")
-        assert g > 0.0 and t.timing.guard_frac("strongarm") > 0.0 and t.timing.guard_frac("serdes") == g
+        assert g > 0.0 and t.timing.guard_frac("strongarm") > 0.0
         assert link_rate_gbps(t, 300.0, t.vdd_nom, guard_frac=g) < link_rate_gbps(t, 300.0, t.vdd_nom)
         for kw in (dict(kind="wire_2d", length_mm=2.0), dict(kind="hybrid_bond_3d", pitch_um=4.0)):
             _, d = characterize_link_detailed("x", tech, **kw)
@@ -406,8 +404,7 @@ def test_non_tt_corner_needs_calibrate_spice(tech, corner):
 @pytest.mark.parametrize("kw", [dict(kind="wire_2d", length_mm=2.0), dict(kind="hybrid_bond_3d", pitch_um=4.0),
                                 dict(kind="hybrid_bond_3d", pitch_um=4.0, receiver="strongarm"),
                                 dict(kind="hybrid_bond_3d", pitch_um=4.0, include_boundary_ff=True),
-                                dict(kind="interposer_25d", length_mm=4.0),
-                                dict(kind="serdes", pitch_um=4.0, mux_ratio=4)])
+                                dict(kind="interposer_25d", length_mm=4.0)])
 def test_link_energy_splits_into_fixed_and_per_toggle_parts(kw):
     res = {}
     for a in (0.0, 0.25, 1.0):
@@ -419,10 +416,8 @@ def test_link_energy_splits_into_fixed_and_per_toggle_parts(kw):
         res[a] = lm
     assert res[0.0].energy_pj_per_bit == pytest.approx(res[0.0].fixed_pj_per_bit)
     assert res[0.25].switching_pj_per_toggle == pytest.approx(res[1.0].switching_pj_per_toggle, rel=1e-9)
-    clocked = kw.get("receiver") == "strongarm" or kw.get("include_boundary_ff") or kw["kind"] == "serdes"
+    clocked = kw.get("receiver") == "strongarm" or kw.get("include_boundary_ff")
     assert (res[1.0].fixed_pj_per_bit > 0.0) == bool(clocked)
-    if kw["kind"] == "serdes":
-        assert "silicon.serdes.clock_generation" in res[1.0].assumptions
 
 
 # ----------------------------------------------------------------------------------------------------------------

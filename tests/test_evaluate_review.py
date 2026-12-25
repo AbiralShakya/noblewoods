@@ -472,15 +472,14 @@ class TestRegenerationEngineIssues(unittest.TestCase):
         with self.assertRaisesRegex(EvaluationError, r"link_bandwidth_bytes_per_s .* disagrees with links.tile_bond"):
             evaluate(hardware_from_dict(d), wl)
 
-    def test_unqualified_card_is_refused_and_serial_derivation_is_available(self):
+    def test_unqualified_card_is_refused_and_interposer_derivation_is_available(self):
         bond = {"derive": {"kind": "hybrid_bond_3d", "pitch_um": 4.0}, "lanes": 64}
         d = dict(TOY, tech="45nm_legacy", links={**TOY["links"], "package": bond})
         with self.assertRaisesRegex(ValueError, "links.package.derive: choose a device card"):
             hardware_from_dict(d)
         d["tech"] = "45nm"
         d["clock_domains"] = {"mode": "shared"}
-        bond["derive"] = {"kind": "serdes", "medium": "interposer", "length_mm": 0.5,
-                          "pitch_um": 45.0, "mux_ratio": 4}
+        bond["derive"] = {"kind": "interposer_25d", "length_mm": 0.5, "bump_pitch_um": 45.0}
         link = hardware_from_dict(d).links["package"]
         self.assertGreater(link.energy_pj_per_bit, 0)
         self.assertGreater(link.latency_ns, 0)

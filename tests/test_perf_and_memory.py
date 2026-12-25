@@ -104,12 +104,11 @@ def test_repeated_evaluations_leave_no_growing_cache_or_open_file(small_model):
 
 
 def test_caches_keyed_by_a_continuous_value_have_a_limit():
-    from vlsr import clock_htree, serdes_energy
+    from vlsr import clock_htree
     from vlsr.backends import ramulator
     from vlsr.derivations import clock_tree
 
-    for cache in (clock_htree._route, clock_tree.tree_tech, clock_tree._square_tile_tree, ramulator._pattern_cached,
-                  serdes_energy.channel_points):
+    for cache in (clock_htree._route, clock_tree.tree_tech, clock_tree._square_tile_tree, ramulator._pattern_cached):
         assert cache.cache_info().maxsize is not None, cache.__name__
 
 

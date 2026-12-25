@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import get_args
 
 from vlsr.clock_domains import clock_mode, configure_profile_clocks, routing_clock
-from vlsr.evaluate import BITS_PER_BYTE, HZ_PER_GHZ, NS
+from vlsr.evaluate import BITS_PER_BYTE, HZ_PER_GHZ, NS, PJ
 
 from vlsr.backends.hotspot import _ZERO_C_K
 from vlsr.default_assumptions import default_scope, use_default
@@ -331,7 +331,8 @@ def _link(medium, bandwidth, length, physical_lanes=None, *, ports=1, nodes=(td.
     if lane_rate > medium["gbps_per_lane"] + math.ulp(medium["gbps_per_lane"]):
         raise ValueError(f"attachment needs {lane_rate:g} Gb/s on each of {lanes} physical lanes, "
                          f"only {medium['gbps_per_lane']:g} Gb/s per lane available")
-    budget = medium.get("endpoint_budget")
+    published = medium.get("published_link")
+    budget = medium.get("endpoint_budget") or published
     routing = medium.get("route_circuit")
     lumped = "lumped_endpoint" in medium
     if (not routing and lumped and budget and lane_rate <= 1 / characterization()["period_ns"]
@@ -339,7 +340,7 @@ def _link(medium, bandwidth, length, physical_lanes=None, *, ports=1, nodes=(td.
         budget = None
     characterized = {}
     if budget:
-        key = medium["catalog_key"] + ".endpoint_budget"
+        key = medium["catalog_key"] + (".published_link" if published else ".endpoint_budget")
 
         def endpoint(field, unit):
             nominal = budget[field]
@@ -357,6 +358,11 @@ def _link(medium, bandwidth, length, physical_lanes=None, *, ports=1, nodes=(td.
     else:
         latency = medium["latency_ns"]
         energy = medium["energy"]
+    if published:
+        idle = published["idle"]
+        share = use_default(f"{key}.idle.power_share", idle["power_share"], "fraction", idle["source"],
+                            sensitivity=(idle["power_share"] / 2, 2 * idle["power_share"]), bounds=(0, 1), conditional=True)
+        characterized["leakage_w_per_lane"] = share * energy * lane_rate * PJ * HZ_PER_GHZ
     if routing:
         technology = technology or td.SILICON_TECH
         pitch = routing["bump_pitch_um"]
@@ -365,8 +371,8 @@ def _link(medium, bandwidth, length, physical_lanes=None, *, ports=1, nodes=(td.
             from vlsr.package_wires import design_microbump
 
             microbump = design_microbump(technology, pitch)
-        model, detail = routed_lane(technology, medium["kind"], length, lane_rate, pitch,
-                                    routing.get("mux_ratio", int(True)), td.DATA_ACTIVITY, microbump=microbump)
+        model, detail = routed_lane(technology, medium["kind"], length, lane_rate, pitch, td.DATA_ACTIVITY,
+                                    microbump=microbump)
         energy = model.energy_pj_per_bit
         latency += model.latency_ns
         characterized.update(lane_pitch_um=model.lane_pitch_um,
@@ -415,14 +421,16 @@ def _link(medium, bandwidth, length, physical_lanes=None, *, ports=1, nodes=(td.
         "wires_per_bit": catalog()["layout"]["parallel_wires_per_bit"],
         "latency_ns": ns, "read_host_share": medium.get("host_read_share"),
         "source": medium["source"],
-        **({"timing_unknown": ("phy_and_protocol_endpoint",)} if budget else {}),
+        # A published link's latency is measured from one die's link interface to the other's, so no endpoint stage is open.
+        **({"timing_unknown": ("phy_and_protocol_endpoint",)} if budget and not published else {}),
         **characterized,
         "assumptions": {
             "latency_ns": (scope or
                            "Fixed endpoint latency plus route propagation at the catalog velocity. Interface scheduling and queuing are separate."),
             "energy_pj_per_bit": ((routing and characterized["link_circuits"]["routed_lane"]["source"]) or scope or
                                   "Fixed endpoint or connection proxy at its cited operating point; route-length-dependent energy is modeled on the 45 nm controller wires."),
-            "leakage_w_per_lane": ("Circuit-model leakage per active or idle installed wire."
+            "leakage_w_per_lane": (published["idle"]["source"] if published else
+                                   "Circuit-model leakage per active or idle installed wire."
                                    if "leakage_w_per_lane" in characterized else
                                    "The selected external source does not isolate endpoint idle. No independent PHY idle is charged."),
         },

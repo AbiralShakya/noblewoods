@@ -1,6 +1,6 @@
 """ESD protection at an off-die pad: a dual diode sized for a stated HBM or CDM target.
 
-A link that leaves the die (``microbump_3d``, ``interposer_25d``, ``serdes``, ``hybrid_bond_3d``) may carry
+A link that leaves the die (``microbump_3d``, ``interposer_25d``, ``hybrid_bond_3d``) may carry
 ``esd: {...}`` in its ``derive`` block. Without it nothing here runs and the link is unchanged. With it each
 pad of the link (the driving die's and the receiving die's) gets a primary dual diode: a P+/N-well diode from
 the pad to VDD and an N+/P-well diode from the pad to VSS. The chain is (derivation: docs/ESD.md):

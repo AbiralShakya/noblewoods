@@ -339,7 +339,7 @@ def _inspect_config(config: str | Path | Mapping[str, Any], *, config_dir: Path 
         if "chip_links" in path:
             row.update(installed_bundle(path))
             row["adapter_templates"] = endpoints
-            for key in ("effective_bandwidth_bytes_per_s", "energy_pj_per_bit", "transceiver"):
+            for key in ("effective_bandwidth_bytes_per_s", "energy_pj_per_bit"):
                 row.pop(key, None)
             row["chip_links"] = [
                 {**{key: val for key, val in hop.items() if key not in {"pools", "endpoints"}},

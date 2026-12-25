@@ -427,104 +427,100 @@ def _clock_profile(report, context):
                 "effective_clock_ghz": report.effective_clock_ghz, "thermal_policy": report.thermal_policy}
 
 
-def _serving_link(name, link, pools, pair, placed, trace, *, asserted=None):
-    derived = isinstance(link, dict) and "derive" in link
-    if derived:
-        from vlsr.serving_serdes import characterize_port
+def _serving_link(name, link, pools, pair, trace, *, chips=1, asserted=None):
+    from vlsr.link_characterization import apply_endpoint_characterization, apply_kr4_link_default
 
-        common, width, clock = characterize_port(name, link, (pools[p] for p in pair), placed, trace)
-        length = trace
-        with_network_energy(common, link, f"links.{name}")
-        leakage = common["transceiver"]["endpoint_leakage_w"]
-    else:
-        from vlsr.link_characterization import apply_endpoint_characterization, apply_kr4_link_default
+    if isinstance(link, dict) and "derive" in link:
+        raise ValueError(f"links.{name}.derive: a serving link has no circuit model; name an attachment such as "
+                         f"package_serdes, or state the link's energy with asserted links.{name}.energy_pj_per_bit")
 
-        _keys(link, ["attachment", "lanes", "lane_gbps"],
-              ["length_mm", "endpoint_length_mm", "price_energy", "transfer_clock_ghz", "endpoint_characterization"])
-        medium = _sku(link["attachment"], "attachments")
-        if isinstance(medium.get("ethernet"), dict):
-            raise ValueError(f"link {name!r}: serving requires a placed electro-optic adapter and a MAC client "
-                             "transfer boundary; use the Ethernet attachment for hardware.system.between")
-        if medium["geometry"] != "edge" or medium["kind"] not in {"interposer_25d", "serdes", "offchip"}:
-            raise ValueError(f"link {name!r} requires a lateral or off-package network attachment")
-        on_package = medium["kind"] == "interposer_25d" or medium.get("network_scope") == "within"
-        if on_package:
-            a, b = (pools[p] for p in pair)
-            if not a.package or a.package != b.package or any(
-                    p.hardware.system.chips != 1 or p.replicas != 1 for p in (a, b)):
-                raise ValueError(f"interposer link {name!r} needs two single-chip pools in the same declared package")
-            areas = [p.hardware.capabilities.installation.get("interposer_outline_mm2") or
-                     p.hardware.package.area_mm2 for p in (a, b)]
-            if not all(p.hardware.meta["fabric"].get("floorplan") for p in (a, b)) and (
-                    sum(areas) > interposer_budget()):
-                raise ValueError(f"interposer link {name!r} exceeds the shared package outline")
-        nodes = tuple(sorted({pools[pool].hardware.tech for pool in pair}))
-        validate_electrical_process(medium.get("ethernet"), nodes, f"links.{name}.attachment")
-        lanes, rate = link["lanes"], link["lane_gbps"]
-        if (type(lanes) is not int or lanes <= 0 or type(rate) not in (int, float) or
-                not isfinite(rate) or not 0 < rate <= medium["gbps_per_lane"]):
-            raise ValueError(f"link {name!r} needs positive lane count and a rate up to "
-                             f"{medium['gbps_per_lane']:g} Gb/s per lane")
-        if trace is not None and "length_mm" in link:
-            raise ValueError(f"links.{name}.length_mm: conflicts with the shared hardware.floorplan geometry")
-        declaration = {"length_mm": trace} if trace is not None else link
-        length, reach = attachment_length(medium, declaration, f"links.{name}")
-        minimum = layout_default("interposer_device_clearance_mm", "mm") if on_package else float()
-        if length < minimum or (reach is not None and length > reach):
-            ceiling = f" and at most {reach:g} mm" if reach is not None else ""
-            raise ValueError(f"link {name!r} length must be at least {minimum:g} mm{ceiling}")
-        bw = _port_rate(lanes, rate)
-        if "route_circuit" in medium and len(nodes) != 1:
-            raise ValueError(f"links.{name}: the routed attachment requires matching endpoint technologies")
-        physical_link = _link(medium, bw, length, lanes, nodes=nodes, technology=nodes[0])
-        with_network_energy(physical_link, link, f"links.{name}")
-        ethernet = physical_link.get("ethernet")
-        if "endpoint_characterization" in link and not ethernet:
-            raise ValueError(f"links.{name}.endpoint_characterization: requires a MAC client boundary")
-        host_node = "freepdk45" if nodes == ("45nm",) else None
-        apply_endpoint_characterization(physical_link, link, f"links.{name}", host_node=host_node)
-        if ethernet:
-            from vlsr.ethernet import rates
+    _keys(link, ["attachment", "lanes", "lane_gbps"],
+          ["length_mm", "endpoint_length_mm", "price_energy", "transfer_clock_ghz", "endpoint_characterization"])
+    medium = _sku(link["attachment"], "attachments")
+    if isinstance(medium.get("ethernet"), dict):
+        raise ValueError(f"link {name!r}: serving requires a placed electro-optic adapter and a MAC client "
+                         "transfer boundary; use the Ethernet attachment for hardware.system.between")
+    if medium["geometry"] != "edge" or medium["kind"] not in {"interposer_25d", "serdes", "offchip"}:
+        raise ValueError(f"link {name!r} requires a lateral or off-package network attachment")
+    on_package = medium["kind"] == "interposer_25d" or medium.get("network_scope") == "within"
+    if on_package:
+        a, b = (pools[p] for p in pair)
+        if not a.package or a.package != b.package or any(
+                p.hardware.system.chips != chips or p.replicas != 1 for p in (a, b)):
+            raise ValueError(f"interposer link {name!r} needs two single-chip pools in the same declared package")
+        areas = [p.hardware.capabilities.installation.get("interposer_outline_mm2") or
+                 p.hardware.package.area_mm2 for p in (a, b)]
+        if not all(p.hardware.meta["fabric"].get("floorplan") for p in (a, b)) and (
+                sum(areas) > interposer_budget()):
+            raise ValueError(f"interposer link {name!r} exceeds the shared package outline")
+    nodes = tuple(sorted({pools[pool].hardware.tech for pool in pair}))
+    validate_electrical_process(medium.get("ethernet"), nodes, f"links.{name}.attachment")
+    lanes, rate = link["lanes"], link["lane_gbps"]
+    if (type(lanes) is not int or lanes <= 0 or type(rate) not in (int, float) or
+            not isfinite(rate) or not 0 < rate <= medium["gbps_per_lane"]):
+        raise ValueError(f"link {name!r} needs positive lane count and a rate up to "
+                         f"{medium['gbps_per_lane']:g} Gb/s per lane")
+    if trace is not None and "length_mm" in link:
+        raise ValueError(f"links.{name}.length_mm: conflicts with the shared hardware.floorplan geometry")
+    declaration = {"length_mm": trace} if trace is not None else link
+    length, reach = attachment_length(medium, declaration, f"links.{name}")
+    minimum = layout_default("interposer_device_clearance_mm", "mm") if on_package else float()
+    if length < minimum or (reach is not None and length > reach):
+        ceiling = f" and at most {reach:g} mm" if reach is not None else ""
+        raise ValueError(f"link {name!r} length must be at least {minimum:g} mm{ceiling}")
+    bw = _port_rate(lanes, rate)
+    if "route_circuit" in medium and len(nodes) != 1:
+        raise ValueError(f"links.{name}: the routed attachment requires matching endpoint technologies")
+    physical_link = _link(medium, bw, length, lanes, nodes=nodes, technology=nodes[0])
+    with_network_energy(physical_link, link, f"links.{name}")
+    ethernet = physical_link.get("ethernet")
+    if "endpoint_characterization" in link and not ethernet:
+        raise ValueError(f"links.{name}.endpoint_characterization: requires a MAC client boundary")
+    host_node = "freepdk45" if nodes == ("45nm",) else None
+    apply_endpoint_characterization(physical_link, link, f"links.{name}", host_node=host_node)
+    if ethernet:
+        from vlsr.ethernet import rates
 
-            link_assertions = {quantity for key, quantity in (("energy_pj_per_bit", "energy_pj_per_bit"),
-                                                               ("phy_idle_power_w", "leakage_w_per_lane"))
-                               if asserted and f"links.{name}.{key}" in asserted}
-            apply_kr4_link_default(physical_link, link["attachment"], priced=link.get("price_energy", True),
-                                   asserted=link_assertions)
-            raw, mac, payload = rates(ethernet)
-            bw = payload
-        common = {
-            "bandwidth_bytes_per_s": bw, "attachment": link["attachment"],
-            "latency_s": physical_link["latency_ns"] * NS,
-            "propagation_s": length / propagation_velocity(medium) * NS,
-            "energy_pj_per_bit": physical_link["energy_pj_per_bit"], "source": physical_link["source"],
-            "assumptions": physical_link["assumptions"],
-            "timing_unknown": physical_link.get("timing_unknown", ()),
-        }
-        if ethernet:
-            common.update(ethernet=ethernet, raw_signaling_bytes_per_s=raw, mac_bytes_per_s=mac,
-                          phy_idle_power_w=(physical_link["leakage_w_per_lane"] * lanes
-                                            if physical_link["leakage_w_per_lane"] is not None else None),
-                          endpoint_bytes_per_s=physical_link.get("endpoint_bytes_per_s"))
-            if common["phy_idle_power_w"] is not None:
-                # Installed PHY standby is charged over the service interval whatever supplied it:
-                # an assertion, an endpoint characterization or the labeled complete-link estimate.
-                common["phy_idle_source_field"] = f"links.{name}.phy_idle_power_w"
+        link_assertions = {quantity for key, quantity in (("energy_pj_per_bit", "energy_pj_per_bit"),
+                                                           ("phy_idle_power_w", "leakage_w_per_lane"))
+                           if asserted and f"links.{name}.{key}" in asserted}
+        apply_kr4_link_default(physical_link, link["attachment"], priced=link.get("price_energy", True),
+                               asserted=link_assertions)
+        raw, mac, payload = rates(ethernet)
+        bw = payload
+    common = {
+        "bandwidth_bytes_per_s": bw, "attachment": link["attachment"],
+        "latency_s": physical_link["latency_ns"] * NS,
+        "propagation_s": length / propagation_velocity(medium) * NS,
+        "energy_pj_per_bit": physical_link["energy_pj_per_bit"], "source": physical_link["source"],
+        "assumptions": physical_link["assumptions"],
+        "timing_unknown": physical_link.get("timing_unknown", ()),
+    }
+    if ethernet:
+        common.update(ethernet=ethernet, raw_signaling_bytes_per_s=raw, mac_bytes_per_s=mac,
+                      phy_idle_power_w=(physical_link["leakage_w_per_lane"] * lanes
+                                        if physical_link["leakage_w_per_lane"] is not None else None),
+                      endpoint_bytes_per_s=physical_link.get("endpoint_bytes_per_s"))
+        if common["phy_idle_power_w"] is not None:
+            # Installed PHY standby is charged over the service interval whatever supplied it:
+            # an assertion, an endpoint characterization or the labeled complete-link estimate.
+            common["phy_idle_source_field"] = f"links.{name}.phy_idle_power_w"
+        common["assumptions"] = {**common["assumptions"],
+            "serving_wire_energy": "Incremental energy across both endpoints per MAC client payload bit.",
+            "serving_phy_idle": "Watts per installed endpoint, with matching full-duplex PHYs at the two pools.",
+            "serving_endpoint_intake": "MAC client intake per direction at the slower endpoint."}
+    if circuits := physical_link.get("link_circuits"):
+        common["link_circuits"] = circuits
+        if "routed_lane" in circuits:
             common["assumptions"] = {**common["assumptions"],
-                "serving_wire_energy": "Incremental energy across both endpoints per MAC client payload bit.",
-                "serving_phy_idle": "Watts per installed endpoint, with matching full-duplex PHYs at the two pools.",
-                "serving_endpoint_intake": "MAC client intake per direction at the slower endpoint."}
-        if circuits := physical_link.get("link_circuits"):
-            common["link_circuits"] = circuits
-            if "routed_lane" in circuits:
-                common["assumptions"] = {**common["assumptions"],
-                    "serving_wire_energy": f"Cross-pool transfer energy covers active wire bits at "
-                                           f"{physical_link['activity']:g} activity. Idle power and trace-dependent "
-                                           "wire activity are outside the cross-pool transfer ledger."}
-        width = attachment_shoreline_mm(medium, _port_rate(lanes, rate), lanes)
-        clock = link.get("transfer_clock_ghz", physical_link.get("transfer_clock_ghz"))
-        leakage = 0.0
-    return {"pools": pair, "length_mm": length, **common}, width, clock, leakage
+                "serving_wire_energy": f"Cross-pool transfer energy covers active wire bits at "
+                                       f"{physical_link['activity']:g} activity. Idle power and trace-dependent "
+                                       "wire activity are outside the cross-pool transfer ledger."}
+    width = attachment_shoreline_mm(medium, _port_rate(lanes, rate), lanes)
+    clock = link.get("transfer_clock_ghz", physical_link.get("transfer_clock_ghz"))
+    # A published link's idle power stands at both ends, whether or not a transfer is running.
+    idle = physical_link["leakage_w_per_lane"] * lanes if "published_link" in medium else 0.0
+    return {"pools": pair, "length_mm": length, **common}, width, clock, idle
 
 
 def _compile_transfers(raw, links, stages, pools, *, asserted=None):
@@ -572,27 +568,19 @@ def _compile_transfers(raw, links, stages, pools, *, asserted=None):
                 fabric = pools[pool_name].hardware.meta.get("fabric", {})
                 if not any(die["role"] == "logic" for die in fabric.get("dies", ())):
                     raise ValueError(f"pools.{pool_name}.hardware: links.{name} needs physical adapter placement inventory")
-            derived = isinstance(link, dict) and "derive" in link
-            placed = {pool: placed_endpoint(pools[pool], pool, name, derive=derived) for pool in sorted(pair)}
+            placed = {pool: placed_endpoint(pools[pool], pool, name) for pool in sorted(pair)}
             pins = shared_traces(pools, placed)
             traces = [distance(*points.values()) if points else None for points in pins]
-            if len(traces) > 1:
-                if not derived:
-                    raise ValueError(f"links.{name}.derive: replicated interposer ports require a circuit operating point")
-                if any(pools[pool].replicas != 1 or pools[pool].hardware.system.chips != len(traces) for pool in pair):
-                    raise ValueError(f"links.{name}: place every chip of one replica per pool in the shared package")
-            physical = {trace: _serving_link(name, link, pools, pair, placed, trace, asserted=asserted)
+            if len(traces) > 1 and any(pools[pool].replicas != 1 or pools[pool].hardware.system.chips != len(traces)
+                                       for pool in pair):
+                raise ValueError(f"links.{name}: place every chip of one replica per pool in the shared package")
+            physical = {trace: _serving_link(name, link, pools, pair, trace, chips=len(traces), asserted=asserted)
                         for trace in dict.fromkeys(traces)}
             physical = [physical[trace] for trace in traces]
-            path, width, clock, leakage = physical[0]
+            path, width, clock, idle = physical[0]
             if len(physical) > 1:
-                if any(c != clock for _, _, c, _ in physical):
-                    raise ValueError(f"links.{name}: chip links need one adapter clock per pool")
-                width = max(w for _, w, _, _ in physical)
-                leakage = max(idle for _, _, _, idle in physical)
-                path = {**path, "adapter_phy_leakage_w_bound": leakage,
-                        "chip_links": [{**row, "pins_mm": points, "phy_leakage_w": idle}
-                                       for (row, _, _, idle), points in zip(physical, pins, strict=True)]}
+                path = {**path, "chip_links": [{**row, "pins_mm": points}
+                                               for (row, *_), points in zip(physical, pins, strict=True)]}
             paths[name] = path
             common = path
             trace = traces[0]
@@ -616,12 +604,12 @@ def _compile_transfers(raw, links, stages, pools, *, asserted=None):
                     adapter_inputs[pool][name] = {"bandwidth_bytes_per_s": bw,
                                                   "route_length_mm": placed[pool]["length_mm"], "placement": placed[pool],
                                                   "shoreline_mm": width, "transfer_clock_ghz": clock,
-                                                  "transfer_clock_is_protocol": not derived and "transfer_clock_ghz" not in link,
-                                                  **({"phy_leakage_w": leakage} if leakage else {})}
+                                                  "transfer_clock_is_protocol": "transfer_clock_ghz" not in link,
+                                                  "phy_idle_w": idle}
                     continue
                 used_pool_ports[pool].append(width)
                 adapter_inputs[pool][name] = {
-                    "bandwidth_bytes_per_s": bw, "transfer_clock_ghz": clock,
+                    "bandwidth_bytes_per_s": bw, "transfer_clock_ghz": clock, "phy_idle_w": idle,
                     "transfer_clock_is_protocol": "transfer_clock_ghz" not in link,
                     **({"route_length_mm": lengths[pool]} if pool in lengths else {}),
                 }
@@ -669,9 +657,7 @@ def _compile_transfers(raw, links, stages, pools, *, asserted=None):
                   if max((candidate for candidate in paths if key.startswith(f"links.{candidate}.")),
                          key=len, default=None) == name}
         for chip, link in enumerate(path["chip_links"]):
-            endpoints = {pool: replace(adapter, idle_w=adapter.idle_w - path["adapter_phy_leakage_w_bound"]
-                                       + link["phy_leakage_w"]) for pool, adapter in path["endpoints"].items()}
-            compiled = {name: {**link, "endpoints": endpoints}}
+            compiled = {name: {**link, "endpoints": path["endpoints"]}}
             compile_serving_links(compiled, scoped)
             path["chip_links"][chip] = compiled[name]
     compile_serving_links(paths, asserted)
@@ -1277,8 +1263,7 @@ def _transfers(rows, paths, stages, workloads, partitions, requests, *, options,
             **({"power_unverified_reasons": list(dict.fromkeys(power_unverified))} if power_unverified else {}),
             **physical,
             **({"link_circuits": circuits} if circuits else {}),
-            **{key: path[key] for key in ("length_source", "endpoint_placements", "transceiver")
-               if key in path and (key != "transceiver" or not sharded)},
+            **{key: path[key] for key in ("length_source", "endpoint_placements") if key in path},
         })
     return output
 

@@ -7,8 +7,8 @@ import math
 from typing import Any, Dict, List
 
 
-def render(s: Dict[str, Any], act: Dict[str, Any], sp: Dict[str, Any], R: Any) -> str:
-    f, pct, table, grid, wires = R._f, R._pct, R._table, R.grid, R.wires
+def render(s: Dict[str, Any], sp: Dict[str, Any], R: Any) -> str:
+    f, pct, table, wires = R._f, R._pct, R._table, R.wires
     clk = s["clock_ghz"]
     out: List[str] = []
     w = out.append
@@ -26,31 +26,18 @@ def render(s: Dict[str, Any], act: Dict[str, Any], sp: Dict[str, Any], R: Any) -
     hb = {(r["pitch_um"], r["esd"]): r for r in v["hybrid_bond_3d"]}
     mb = {(r["pitch_um"], r["esd"]): r for r in v["microbump_3d"]}
     ip = {(r["length_mm"], r["esd"]): r for r in v["interposer_25d"]}
-    sd = s["serdes"]
-    g0 = sd["grid"][0]["transceiver"]
-    ser_lim = g0["rate_limits_gbps"]["serializer"]
-    sa_lim = g0["rate_limits_gbps"]["sampler"]
-
-    def gr(L, m, eq="none", ck="forwarded"):
-        return grid(s, length_mm=L, mux=m, eq=eq, clocking=ck)[0]
-
-    b4 = gr(4.0, 8)
-    b4c = gr(4.0, 8, ck="cdr")
-    b8 = gr(8.0, 8)
-    b8f = gr(8.0, 8, "ffe")
-    plain = {(r["medium"], r["pitch_um"], r["mux"], r["transceiver_model"]): r for r in sd["plain"]}
     st = s["standards"]
     ra = s["real_activity"]
     tf = s["terminated_floor"]
 
     # ================================================================================================
-    w("# Interconnect circuits in depth: from one wire to a SerDes\n")
+    w("# Interconnect circuits in depth: from one wire to an interposer line\n")
     w("> Every number, table and figure on this page is produced by "
       "`python -m vlsr.derivations.interconnect all` (studies, ngspice checks, figures, this file) from the "
       "repository's 45 nm technology (FreePDK45 VTL devices, NanGate45 metal, "
       f"{s['vdd']:g} V; `silicon/presets/45nm_freepdk45_vtl.yaml`). Data: `data/derivations/interconnect.json`, "
-      "`data/derivations/interconnect_spice.json`. Code: `silicon/links.py` (every link), `silicon/serdes.py` "
-      "(the SerDes transceiver), `vlsr/derivations/interconnect*.py` (study, benches, figures, text).\n")
+      "`data/derivations/interconnect_spice.json`. Code: `silicon/links.py` (every link), "
+      "`vlsr/derivations/interconnect*.py` (study, benches, figures, text).\n")
 
     w("## The short version\n")
     w(f"- **Moving a bit costs charge, and charge is capacitance times voltage.** A repeated on-die M6 wire at "
@@ -64,26 +51,13 @@ def render(s: Dict[str, Any], act: Dict[str, Any], sp: Dict[str, Any], R: Any) -
       f"cell no longer fits under the pad: with CDM ESD the cell needs {f(hb[(1.0, 'cdm')]['cell_area_um2'])} µm², "
       f"so below $p^* = {f(math.sqrt(hb[(1.0, 'cdm')]['cell_area_um2']), 2)}$ µm a finer bond pitch buys no more "
       "lanes.")
-    w(f"- **A SerDes trades wires for clocks.** Over a 4 mm interposer at {f(b4['rate_gbps'])} Gb/s it costs "
-      f"{f(b4['e_pj'])} pJ/bit with a forwarded clock and {f(b4c['e_pj'])} pJ/bit with a CDR; "
-      f"{f(100 * R.components(b4)['SER/DES flops'] / b4['e_pj'], 2)} % of the first is the shift-register "
-      f"serializer and deserializer, not the channel. At 45 nm the serializer's flops, not the channel, cap the "
-      f"full-rate lane at {f(ser_lim)} Gb/s.")
-    if act:
-        bf = act["formats"]["bf16"]["8"]
-        i8 = act["formats"]["int8"]["8"]
-        w(f"- **Serialization changes the data's activity, and real weights are not random.** Qwen3-0.6B bf16 "
-          f"weights toggle {f(bf['real_parallel'])} per beat on parallel lanes but {f(bf['real_serial'])} per UI "
-          f"after an 8:1 serializer; int8 goes the other way ({f(i8['real_parallel'])} → {f(i8['real_serial'])}); "
-          f"the random-bit control is {f(bf['random_parallel'])} / {f(bf['random_serial'])} in both cases.")
+    w("- **Links with a serializer are not derived here.** Their energies are published measurements "
+      "([sourced_links.json](../data/serdes/sourced_links.json); section 6).")
     if sp:
         ho = sp["held_out"]
         w(f"- **Checked in ngspice at held-out points:** delay within "
           f"{f(100 * max(abs(r['delay_err']) for r in ho), 2)} % and switching energy within "
-          f"{f(100 * max(abs(r['e_err']) for r in ho), 2)} % for every parallel link type; the SerDes eye model "
-          f"brackets the simulated eye, and its rate limit is conservative by "
-          f"{f(100 * min(1 - r['an_reff_gbps'] / r['spice_gbps'] for r in sp['max_rate']), 2)}–"
-          f"{f(100 * max(1 - r['an_reff_gbps'] / r['spice_gbps'] for r in sp['max_rate']), 2)} %.")
+          f"{f(100 * max(abs(r['e_err']) for r in ho), 2)} % for every link type.")
     w("")
 
     # ================================================================================================
@@ -245,131 +219,34 @@ def render(s: Dict[str, Any], act: Dict[str, Any], sp: Dict[str, Any], R: Any) -
              for L in sorted({k[0] for k in ip})]))
     w("")
     w("**Where it breaks.** As a parallel synchronous lane the interposer is clock-limited at the core clock; the "
-      "only way to more bandwidth per mm of edge is more bits per wire per cycle — a SerDes.\n")
+      "only way to more bandwidth per mm of edge is more bits per wire per cycle, which needs a serializer (section 6).\n")
 
     # ================================================================================================
-    w("## 6. SerDes: serializer, channel, equalization, clocking\n")
-    w("A SerDes sends $M$ bits per core cycle on one wire at $M f_\\text{clk}$. Four things change relative to "
-      "the parallel lane — the serializer, the bits in flight, equalization and the clock — and each is a circuit "
-      "with a cost.\n")
-    w("```text\n TX die: M parallel bits ─▶ M:1 shift register ─▶ taper ─▷k (main 1−c │ post c, FIR) ─┐\n"
-      "         PLL (ring VCO) ─▶ clock spine ─▶ serializer clock ──┐  forwarded clock lane ─┼─▶\n"
-      "                                                                channel (bond / bump / interposer RDL)\n"
-      " RX die: ─▶ StrongARM sampler(s) (+ edge sampler, CDR) ─▶ 1:M shift register ─▶ M bits\n"
-      "         clock: forwarded lane ─▶ spine   or   PLL ─▶ phase interpolator (CDR)\n```\n")
-    w("**Serializer and deserializer.** An $M{:}1$ shift register at the line rate on the transmitting die and its "
-      "mirror on the receiving die: $2M$ flops clocked every UI plus the parallel registers. Its rate limit is a "
-      "flop-to-flop path, $\\text{UI} \\ge t_{cq} + t_\\text{setup}$ (both measured on the NanGate45 DFF_X1): "
-      f"**{f(ser_lim)} Gb/s** at 45 nm. The StrongARM sampler resolving into the first deserializer flop allows "
-      f"{f(sa_lim)} Gb/s.\n")
-    w("**Bits in flight, ISI and the eye.** A sampled receiver lets several bits be on the channel at once; the "
-      "price is inter-symbol interference. The driver ($R/k$), the channel's RC network and the sampler's input "
-      "capacitance form a linear RC network whose step response $s(t)$ is solved exactly (modal decomposition of "
-      "$C\\dot v = -Gv + g u$; `silicon.serdes.step_response`). One bit's pulse is $p(t) = s(t) - s(t-T)$ and its "
-      "samples every UI around the main cursor are $h_k = p(t_m + kT)$. The worst-case vertical eye, by peak "
-      "distortion analysis (Casper, Haycock and Mooney, VLSI Circuits 2002, pp. 54–57), is")
-    w("$$\\text{eye}(t_m) = h_0 - \\sum_{k \\ne 0} |h_k|,$$")
-    w("taken at its minimum over $t_m \\pm Q\\sigma_t$ (random jitter $\\sigma_t$ at the target BER, "
-      f"$Q = {f(g0['q'])}$ for $10^{{-12}}$). The sampler needs eye ≥ {f(g0['eye_min_v'] * 1000)} mV "
-      "(twice the StrongARM's worst-case offset in the tech file). The driver is the smallest whose eye opens.\n")
-    w("**Equalization.** *TX FIR:* split the driver into a main $(1-c)$ and a post-cursor $c$ segment driven by the "
-      "inverted previous bit; the pulse becomes $(1-c)p(t) - c\\,p(t-T)$. When the two segments disagree "
-      "(probability $1-a$) they short $V_{DD}$ to ground through $c(1-c)k/R$ for a UI:")
-    w("$$E_\\text{FIR} = (1-a)\\,V^2\\,\\frac{c(1-c)k}{R}\\,T,$$")
-    w("linear in $a$, so it fits the fixed + toggle contract. *DFE:* one loop-unrolled tap (two samplers at "
-      "$\\pm h_1$, the previous decision picks one) cancels $h_1$ for one extra strobe per bit.\n")
-    w("**Clocking.** *Forwarded clock* (UCIe's choice: \"a differential forwarded clock per direction\" per module of "
-      "16 or 64 lanes, UCIe 1.0 white paper p. 5): one clock lane per $N$ data lanes, toggling every UI, plus a clock "
-      "spine across the $N$ lanes on each die. *CDR* (PCIe's choice): per lane a bang-bang phase detector (Alexander, "
-      "Electronics Letters 11(22):541–542, 1975: an extra edge sampler and two XORs), a phase interpolator driving "
-      "the samplers' clock buffers, a digital loop filter, and a PLL on the receiving die too.\n")
-    w("**Clock generation: how much power does a clean clock need?** A ring-oscillator PLL. Its switching floor is "
-      "the ring itself: $N$ stages, each node charged once per period, $P = N(1+\\gamma)C_\\text{in}V^2 f$ with the "
-      "stage delay $t_d = \\ln 2\\,R C_\\text{in}(1+\\gamma)$ (the FO1 delay) and $f = 1/(2Nt_d)$. Its noise floor: "
-      "a ring's phase noise is at best $\\mathcal L(\\Delta f) = 7.33\\,\\tfrac{kT}{P}\\left(\\tfrac{f_0}{\\Delta "
-      "f}\\right)^2$ (Navid, Lee and Dutton, JSSC 40(3), 2005, eq. 25), a figure of merit "
-      "$10\\log_{10}(7.33kT/1\\,\\text{mW}) = -165.2$ dB at 300 K. Inside a loop of bandwidth $f_L$ the VCO noise "
-      "is high-passed: $S_\\phi(f) = 2A/(f^2 + f_L^2)$ with $\\mathcal L = A/\\Delta f^2$, so")
-    w("$$\\sigma_\\phi^2 = \\int_0^\\infty \\frac{2A}{f^2+f_L^2}\\,df = \\frac{\\pi A}{f_L}, \\qquad "
-      "\\sigma_t = \\frac{\\sigma_\\phi}{2\\pi f_0} \\;\\Rightarrow\\; P_\\text{min} = "
-      "\\frac{F \\cdot 1\\,\\text{mW}}{4\\pi f_L \\sigma_t^2},$$")
-    pll = b4["transceiver"]["pll"]
-    w(f"independent of $f_0$ ($F = 10^{{\\text{{FOM}}/10}}$). For the 4 mm design ($\\sigma_t$ = 1 % UI, "
-      f"$f_L = f_\\text{{ref}}/10$, a design choice inside the narrow-band, continuous-time regime of Gardner's charge-pump analysis) the jitter bound needs {f(pll['p_jitter_bound_w'] * 1e6)} µW and "
-      f"the ring's switching needs {f(pll['p_switch_min_w'] * 1e6)} µW: at the thermal bound a 45 nm ring PLL is "
-      "**switching-limited, not jitter-limited**. A real ring (measured FOM tens of dB worse) can flip that; the "
-      "sensitivity table shows where.\n")
-    w("![SerDes energy vs rate and reach](figures/interconnect/serdes_energy_vs_rate_reach.png)\n")
-    w("*Takeaway: energy per bit rises with rate (bigger driver to open the eye, more flops per bit at higher $M$) "
-      f"and with reach (more channel $C$); the 45 nm full-rate serializer stops everything at {f(ser_lim)} Gb/s.*\n")
-    w("![SerDes energy breakdown](figures/interconnect/serdes_breakdown.png)\n")
-    w(f"*Takeaway: the shift-register SER/DES and the channel's own $CV^2$ dominate; the PLL is "
-      f"{f(100 * R.components(b4)['PLLs'] / b4['e_pj'], 2)} % and the forwarded clock lane and spines "
-      f"{f(100 * R.components(b4)['clock spines + lane'] / b4['e_pj'], 2)} %. A CDR costs "
-      f"{f(b4c['e_pj'] - b4['e_pj'])} pJ/bit more than a forwarded clock here.*\n")
-    w(f"**When does equalization pay?** On these RC channels, rarely. At 8 mm and {f(b8['rate_gbps'])} Gb/s a TX FIR "
-      f"(c = {f(b8f['transceiver']['ffe_post'], 2)}) lets a size-{f(b8f['transceiver']['driver_size'], 2)} driver "
-      f"replace a size-{f(b8['transceiver']['driver_size'], 2)} one and saves "
-      f"{f(100 * (1 - b8f['e_pj'] / b8['e_pj']), 2)} % ({f(b8['e_pj'])} → {f(b8f['e_pj'])} pJ/bit), at the cost "
-      f"of latency ({f(b8['latency_ps'])} → {f(b8f['latency_ps'])} ps: the weak driver leaves several bits in "
-      "flight). A DFE never pays here: its extra strobe costs more than the driver it saves. Equalization is a "
-      "long-reach tool (section 8).\n")
-    rows = []
-    for (med, p, m, t), r in sorted(plain.items()):
-        rows.append([med, f(p), f"{m}:1", "none" if t == "none" else "forwarded clock + PLL + StrongARM",
-                     f(r["e_pj"]), f(r["rate_gbps"]), f(r["gbps_per_mm2"] / 1000)])
-    w("**Short-reach SerDes over a bond.** The plain shift-register SerDes (the model before this work; its clock "
-      "generation was declared, not modelled) next to the same lane with the transceiver:\n")
-    w(table(["medium", "pitch (µm)", "M", "clocking", "pJ/bit", "Gb/s", "Tb/s/mm²"], rows))
-    w("")
-    w("*At fine pitch a SerDes buys nothing: the pads are already denser than the I/O cells, and serializing "
-      "multiplies the flop energy per bit. It pays where pads are scarce (microbumps, shoreline).*\n")
-    w("**Sensitivity to every declared transceiver input** (4 mm interposer, 8:1):\n")
-    w(table(["input", "value", "pJ/bit", "Gb/s", "PLL jitter-limited"],
-            [[r["setting"], f"{r['value']:g}", f(r["e_pj"]),
-              f(r["rate_gbps"]), "yes" if r["pll_jitter_limited"] else "no"] for r in sd["sensitivity"]]))
-    w("")
-    w("**Per die (charge power to the die that dissipates it).** The line's $CV^2$ is drawn from the transmitter's "
-      "supply and burnt in its driver and the channel; samplers, the deserializer and (with a CDR) the receive PLL "
-      "and interpolator burn on the receiving die:\n")
-    rows = []
-    for name, r in R.breakdown_rows(s):
-        dsp = R.die_split(r)
-        rows.append([name, f(r["e_pj"]), f(dsp["tx"]), f(dsp["rx"])])
-    w(table(["design (8:1, 14.4 Gb/s)", "total pJ/bit", "TX die", "RX die"], rows))
-    w("")
-    w("**Where it breaks.** (1) The linear driver: an inverter is not a resistor. Using $R_\\text{eff}$ (the "
-      "resistance that reproduces its 50 % delay) under-predicts the eye; using its triode resistance $R_\\text{on}$ "
-      "over-predicts it. The design uses $R_\\text{eff}$ and is conservative (section 9). (2) $CV^2$ per toggle "
-      "assumes the line settles; at high rate it does not, so the switching energy is an upper bound (section 9). "
-      "(3) Not modelled: the PLL's loop filter, phase detector and charge pump, bias generation and the PLL's area; "
-      "a half- or quarter-rate serializer (mux tree), which would lift the flop limit and cut the SER/DES energy.\n")
+    w("## 6. Links with a serializer: published measurements\n")
+    w("Sending several bits per clock cycle on one wire needs a serializer, a clock at the bit rate and, on a lossy "
+      "channel, equalization. VLSR has no circuit model of these. It takes the energy of such links from published "
+      "chips, each with its paper and the sentence the number comes from "
+      "([sourced_links.json](../data/serdes/sourced_links.json)):\n")
+    w("- **Between boards and racks:** a line through published transceivers, energy against channel loss in dB "
+      "(`vlsr/serdes_links.py`, [loss_energy_fit.json](../data/serdes/loss_energy_fit.json)).")
+    pub = R.package_link()
+    near = next(m for m in st["measured"] if m["name"].startswith("TSMC LIPINCON"))
+    w(f"- **Inside a package:** the attachment `package_serdes` (`vlsr/presets/fabric/catalog.yaml`) uses "
+      f"{f(pub['energy'])} pJ/bit and {f(pub['latency_ns'])} ns, measured on a UCIe advanced-package link over an "
+      f"interposer at {f(pub['rate_gbps'])} Gb/s per pin in {pub['node']} ([{pub['doi']}]({pub['url']})). It is the only "
+      "published link in the set measured on an interposer inside a package, and the closest in rate per wire to the "
+      f"attachment's {f(pub['gbps_per_lane'])} Gb/s. The paper gives no figure at that lower rate or for a 45 nm process, "
+      "so a design's sensitivity report evaluates half and twice each value. It gives no idle power either: an idle lane "
+      f"is taken to draw {f(pub['idle']['power_share'], 2)} of its full power, the share used for UCIe in "
+      "[arXiv:2510.06513](https://arxiv.org/abs/2510.06513). "
+      f"{near['name']}, listed in section 8, is closer in rate and length at {f(near['gbps_per_lane'])} Gb/s, but it is not in "
+      f"that set and no latency is quoted for it; its {f(near['pj_per_bit'])} pJ/bit is inside the range.")
+    w("- **Your own link:** state its energy, rate and latency with a source (`kind: serdes` in a hardware file).\n")
 
     # ================================================================================================
-    w("## 7. Real data: what a serializer does to activity\n")
-    if act:
-        w("The energy contract charges $a\\cdot E_\\text{toggle}$, so the data's toggle probability matters as much as "
-          "the circuit. On parallel lanes $a$ is the probability a lane changes between consecutive beats; after an "
-          "$M{:}1$ serializer it is the probability that *neighbouring bit positions of one word* differ, since "
-          "those are now consecutive UIs on the wire. These are different statistics, and real weights make them "
-          f"differ. Measured on Qwen3-0.6B weights ({len(act['tensors'])} tensors: layers "
-          "0, 9, 18, 27 × q, k, v, o, gate, up, down; the leading "
-          f"{act['elements_per_tensor']:,} elements of each, weight-stationary tile order, a {act['lanes']}-lane bus "
-          f"packed word-contiguously), against a random-bit control of the same size ({act['control']}):\n")
-        rows = []
-        for fmt in ("bf16", "fp8_e4m3", "int8"):
-            for m in sorted(act["formats"][fmt], key=int):
-                x = act["formats"][fmt][m]
-                rows.append([fmt, f"{m}:1", f(x["real_parallel"]), f(x["real_serial"]),
-                             f"{f(x['real_serial_min'])}–{f(x['real_serial_max'])}", f(x["random_parallel"]),
-                             f(x["random_serial"]), pct(x["real_serial"] / x["real_parallel"] - 1)])
-        w(table(["format", "M", "real, parallel", "real, serialized", "serialized range over tensors",
-                 "random, parallel", "random, serialized", "serializing changes real a by"], rows))
-        w("")
-        w("![Serialized activity, real vs random](figures/interconnect/serdes_activity_real_vs_random.png)\n")
-        w("*Takeaway: bf16's slowly varying exponent bits make parallel lanes quiet; serializing interleaves them with "
-          "busy mantissa bits and gives most of that saving back. int8's sign-extended high bits do the opposite: "
-          "neighbouring bits agree, so serializing lowers activity. Random data cannot show either effect.*\n")
+    w("## 7. Real data: activity of parallel lanes\n")
+    w("The energy contract charges $a\\cdot E_\\text{toggle}$, so the data's toggle probability matters as much as "
+      "the circuit. On parallel lanes $a$ is the probability a lane changes between consecutive beats.\n")
     w(f"Energy at the measured parallel-lane activity of Qwen3-0.6B weights (`{ra['source']}`) against the "
       "random control:\n")
     w(table(["design", "random (a = 0.5)", *[f"{k} (a = {f(v)})" for k, v in ra["activity"].items()]],
@@ -394,22 +271,20 @@ def render(s: Dict[str, Any], act: Dict[str, Any], sp: Dict[str, Any], R: Any) -
              for r in st["ours"]]))
     w("")
     w("The 3D analogues include a launch and a capture flop and CDM 3 V ESD (UCIe 2.0's 3D level); the UCIe-A "
-      "analogue is this page's forwarded-clock SerDes with CDM 5 V ESD. UCIe-S (organic substrate, up to 25 mm) is "
+      "analogue is a parallel interposer line with CDM 5 V ESD at the core clock. UCIe-S (organic substrate, up to 25 mm) is "
       "outside the channels modelled here.\n")
     w(table(["published link (measured)", "pJ/bit", "Gb/s per lane", "source"],
             [[m["name"], f(m["pj_per_bit"]), f(m["gbps_per_lane"]), m["source"]] for m in st["measured"]]))
     w("")
     w("![Energy vs density map](figures/interconnect/energy_vs_density_map.png)\n")
     u3 = st["ours"][0]
-    ua = [r for r in st["ours"] if "SerDes" in r["name"]][0]
-    ua_flops = R.components(ua)["SER/DES flops"]
+    ua = [r for r in st["ours"] if r["kind"] == "interposer_25d"][0]
     lo_a, hi_a = t["ucie_a"]["gbyte_s_per_mm2"]
     w(f"*Takeaway: the 45 nm hybrid bond at UCIe-3D's operating point costs {f(u3['e_pj'])} pJ/bit (flops and ESD "
       f"included) against the standard's < {f(t['ucie_3d']['pj_per_bit'])} ceiling, at "
-      f"{f(u3['gbps_per_mm2'] / 8)} GB/s/mm². The 45 nm interposer SerDes reaches UCIe-A's density band "
-      f"({f(ua['gbps_per_mm2'] / 8)} GB/s/mm², band {f(lo_a)}–{f(hi_a)}) but at {f(ua['e_pj'])} pJ/bit misses its "
-      f"{f(t['ucie_a']['pj_per_bit'])} pJ/bit target; its full-rate shift-register SER/DES alone is "
-      f"{f(ua_flops)} pJ/bit. The long-reach SerDes papers sit one to two orders of magnitude above every "
+      f"{f(u3['gbps_per_mm2'] / 8)} GB/s/mm². The 45 nm parallel interposer line costs "
+      f"{f(ua['e_pj'])} pJ/bit against UCIe-A's {f(t['ucie_a']['pj_per_bit'])} target, but at one bit per clock cycle it "
+      f"carries {f(ua['gbps_per_mm2'] / 8)} GB/s/mm², below UCIe-A's {f(lo_a)}–{f(hi_a)}. The long-reach SerDes papers sit one to two orders of magnitude above every "
       "die-to-die link, for the reason the next paragraph derives.*\n")
     w("**Why long-reach SerDes cost 10–30 pJ/bit.** PCIe channels lose 22, 28, 36 and 32 dB at Nyquist for "
       "generations 3.0, 4.0, 5.0 and 6.0 (PCI-SIG \"Loss Target\", PCI-SIG signal-integrity webinar, Dec. 2024, "
@@ -448,66 +323,12 @@ def render(s: Dict[str, Any], act: Dict[str, Any], sp: Dict[str, Any], R: Any) -
         w(table(["bench clock (ps)", "π-sections", "delay (ps)", "energy per cycle (pJ)"],
                 [[f(r["t_clk_ps"]), r["n_pi"], f(r["delay_ps"], 5), f(r["e_cycle_pj"], 5)] for r in ws]))
         w("")
-        ey = sp["eyes"]
-        w("**SerDes eye.** Bench (`vlsr/derivations/interconnect_spice.py`): stimulus PRBS7 (x⁷+x⁶+1) at the "
-          "lane rate through the design's own source, taper and driver into the interposer ladder (8 π-sections per "
-          "distributed element) and the StrongARM input capacitance; window: bits 30–157 (the first 30 let the "
-          "pattern reach steady state); strobe: every UI at a phase swept over two UIs, eye = min(v | 1) − "
-          "max(v | 0) at the best phase. Model: the linear network with the driver as $R_\\text{eff}/k$ (design) "
-          f"or $R_\\text{{on}}/k$ (bound); $R_\\text{{eff}}$ = {f(ey['r_eff_ohm'])} Ω, $R_\\text{{on}}$ = "
-          f"{f(ey['r_on_ohm'])} Ω for the unit inverter (DC operating point, 10 mV across the device).\n")
-        w(table(["interposer", "Gb/s", "k", "eye, model R_eff (mV)", "eye, ngspice (mV)", "eye, model R_on (mV)",
-                 "CV²/2 per toggle (pJ)", "ngspice per toggle (pJ)"],
-                [[f"{f(r['length_mm'])} mm", f(r["rate_gbps"]), f(r["k"], 2), f(r["eye_an_reff_v"] * 1e3),
-                  f(r["eye_spice_v"] * 1e3), f(r["eye_an_ron_v"] * 1e3), f(r["e_toggle_an_pj"]),
-                  f(r["e_toggle_spice_pj"])] for r in ey["rows"]]))
-        w("")
-        w("![Eye check](figures/interconnect/serdes_eye_check.png)\n")
-        w("*Takeaway: the inverter drives like $R_\\text{eff}$ through the transition and like $R_\\text{on}$ near the "
-          "rails, so the two linear models bracket the simulated eye; the design uses the pessimistic one. Energy per "
-          "toggle is below $CV^2/2$ when the line does not settle within a UI.*\n")
-        w("*Stimulus, window, strobe:* the 4 mm, 8:1 design with PRBS9 instead of PRBS7, the window starting at bit "
-          "60 instead of 30, and the strobe moved ±0.05 UI from the best phase:\n")
-        w(table(["stimulus", "window (bits)", "eye (mV)", "strobe −0.05 UI (mV)", "strobe +0.05 UI (mV)",
-                 "energy per toggle (pJ)"],
-                [[r["stimulus"], f"{r['window_bits'][0]}–{r['window_bits'][1]}", f(r["eye_v"] * 1e3, 4),
-                  f(r["eye_strobe_minus_0p05_v"] * 1e3, 4), f(r["eye_strobe_plus_0p05_v"] * 1e3, 4),
-                  f(r["e_per_toggle_pj"], 4)] for r in sp["eye_sensitivity"]]))
-        w("")
-        w("**Highest rate with an open eye** (eye ≥ the sampler's 40 mV, fixed driver; bisection on the rate):\n")
-        w(table(["interposer", "k", "model R_eff (Gb/s)", "ngspice (Gb/s)", "model R_on (Gb/s)"],
-                [[f"{f(r['length_mm'])} mm", f(r["k"]), f(r["an_reff_gbps"]), f(r["spice_gbps"]),
-                  f(r["an_ron_gbps"])] for r in sp["max_rate"]]))
-        w("")
-        rg = sp["rings"]
-        w("**Ring oscillator (the PLL's VCO).** Stimulus: an initial condition on one node; window: rising edges "
-          "10–20 of node 0; frequency from the edge spacing and energy per period from the supply charge over "
-          "exactly those periods. Hand: $f = 1/(2Nt_d)$, $E = N(1+\\gamma)sC_\\text{in}V^2$.\n")
-        w(table(["stages", "size", "V", "f hand / ngspice (GHz)", "E per period hand / ngspice (fJ)"],
-                [[r["stages"], f(r["size"]), f(r["vdd"]), f"{f(r['f_hand_ghz'])} / {f(r['f_spice_ghz'])}",
-                  f"{f(r['e_hand_fj'])} / {f(r['e_spice_fj'])}"] for r in rg["rows"]]))
-        w("")
-        w(table(["kick node", "window (edges)", "f (GHz)", "E per period (fJ)"],
-                [[r["kick_node"], f"{r['window_edges'][0]}–{r['window_edges'][1]}", f(r["f_ghz"], 5),
-                  f(r["e_fj"], 5)] for r in rg["sensitivity"]]))
-        w("")
-        w("*The hand ring energy counts the full $(1+\\gamma)C_\\text{in}$ per stage at $V^2$ and is "
-          "10–20 % above ngspice (the gate's charge is smaller over a ring's partial-overdrive swing); the PLL energy "
-          "is therefore a mild upper bound.*\n")
-
     # ================================================================================================
     w("## 10. Using it\n")
-    w("```yaml\n# hardware YAML: a 16.2 Gb/s forwarded-clock SerDes over 2 mm of interposer (opt-in; without\n"
-      "# `transceiver` a SerDes link is exactly the shift-register lane it always was)\nlinks:\n"
-      "  d2d: {derive: {kind: serdes, medium: interposer, pitch_um: 45, length_mm: 2.0, mux_ratio: 9,\n"
-      "                 transceiver: {clocking: forwarded, lanes_per_clock: 16}, esd: {model: cdm, target_v: 5}}}\n```\n")
-    w("Transceiver inputs and defaults (each a declared design choice; sensitivity in section 6): "
-      "`clocking` forwarded | cdr, `lanes_per_clock` 16, `ber` 1e-12, `rj_rms_ui` 0.01, `ffe_post` 0 | weight | "
-      "auto, `dfe_taps` 0 | 1, `pll_fom_db` −165.2 (the ring bound), `loop_bw_over_ref` 0.1, `pi_steps_per_ui` 64, "
-      "`eye_min_mv` 2 × the StrongARM offset.\n")
-    w("Defaults are unchanged: `tests/test_serdes_transceiver.py` checks that every link without a transceiver "
-      "returns the identical model it returned before this work (fixture written on the base tree).\n")
-
+    w("```yaml\n# hardware YAML: a 2 mm interposer line at the core clock, sized with ESD, and a serial link with stated numbers\nlinks:\n"
+      "  d2d: {derive: {kind: interposer_25d, length_mm: 2.0, bump_pitch_um: 45, esd: {model: cdm, target_v: 5}}}\n"
+      "  serial: {kind: serdes, energy_pj_per_bit: 0.29, activity: 0.5, lanes: 64, lane_rate_gbps: 16, latency_ns: 3.5,\n"
+      "           source: \"the paper or datasheet the numbers come from\"}\n```\n")
     w("## References\n")
     refs = [
         "D. Das Sharma, *Universal Chiplet Interconnect Express (UCIe): Building an open chiplet ecosystem*, UCIe "
@@ -521,16 +342,6 @@ def render(s: Dict[str, Any], act: Dict[str, Any], sp: Dict[str, Any], R: Any) -
         "D. Das Sharma, PCI Express 6.0 at 64.0 GT/s with PAM-4 signaling, IEEE HOTI 2020, "
         "doi:10.1109/HOTI51249.2020.00016 (PCI-SIG-hosted deck, slides 7–13).",
         "H. B. Bakoglu, *Circuits, Interconnections, and Packaging for VLSI*, Addison-Wesley, 1990 (repeater optimum).",
-        "B. K. Casper, M. Haycock, R. Mooney, An accurate and efficient analysis method for multi-Gb/s chip-to-chip "
-        "signaling schemes, Symp. VLSI Circuits 2002, pp. 54–57, doi:10.1109/VLSIC.2002.1015043.",
-        "J. D. H. Alexander, Clock recovery from random binary signals, *Electronics Letters* 11(22):541–542, 1975, "
-        "doi:10.1049/el:19750415.",
-        "R. Navid, T. H. Lee, R. W. Dutton, Minimum achievable phase noise of RC oscillators, *IEEE JSSC* "
-        "40(3):630–637, 2005, eq. (25), doi:10.1109/JSSC.2005.843591.",
-        "A. A. Abidi, Phase noise and jitter in CMOS ring oscillators, *IEEE JSSC* 41(8):1803–1816, 2006, "
-        "doi:10.1109/JSSC.2006.876206.",
-        "F. M. Gardner, Charge-pump phase-lock loops, *IEEE Trans. Commun.* 28(11):1849–1858, 1980, "
-        "doi:10.1109/TCOM.1980.1094619 (linearized, narrow-band continuous-time loop model).",
         *[f"{m['name']}: {m['source']}." for m in st["measured"]],
     ]
     for i, r in enumerate(refs, 1):

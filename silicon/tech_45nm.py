@@ -20,7 +20,6 @@ IOLayoutCellKind = Literal[
     "zhang98_pd",
     "strongarm_sa",
     "hiraki95_cs",
-    "serdes_4to1",
 ]
 
 _PRESET: TechSpec = load_tech("45nm_legacy")
@@ -30,7 +29,7 @@ _U, _IP = _PRESET.units, _PRESET.interposer
 _LG = {
     "e_mac_int8_pj_nom": 0.20, "e_mac_fp4_pj_nom": 0.085, "e_mac_fp8_pj_nom": 0.16,
     "sram_eff_bit_area_um2": 0.65, "e_sram_bit_pj_nom": 0.065,
-    "io_area_inv_um2": 2.25, "io_area_inv_ff_um2": 12.25, "io_area_sense_amp_um2": 25.0, "io_area_serdes_um2": 64.0,
+    "io_area_inv_um2": 2.25, "io_area_inv_ff_um2": 12.25, "io_area_sense_amp_um2": 25.0,
     "layout_cpp_um": 0.19, "layout_m1_pitch_um": 0.13, "layout_well_tap_overhead": 1.25,
 }
 
@@ -60,7 +59,6 @@ class Tech45nm:
     io_area_inv_um2: float = _LG["io_area_inv_um2"]
     io_area_inv_ff_um2: float = _LG["io_area_inv_ff_um2"]
     io_area_sense_amp_um2: float = _LG["io_area_sense_amp_um2"]
-    io_area_serdes_um2: float = _LG["io_area_serdes_um2"]
     interposer_r_ohm_per_um: float = _IP.r_ohm_per_um
     interposer_c_ff_per_um: float = _IP.c_ff_per_um
     interposer_pitch_um: float = _IP.trace_pitch_um
@@ -288,25 +286,6 @@ def _build_io_cell_catalog() -> Dict[IOLayoutCellKind, dict]:
         + _sa_core_devs("Xcmp", clk_mult=3.0, w_tail=2.40, w_in=1.60, w_ccp=1.00, w_ccn=0.70, w_pre=0.60)
     )
 
-    serdes_devs = (
-        sum((_tg_ff_devs(f"Xff_{i}") for i in range(4)), [])
-        + sum((_inv_devs(f"Xclk_div_{i}", 1.5) for i in range(8)), [])
-        + [
-            ("Xmux_tg_0.Mn", "nmos", 0.36, 0.045, 1),
-            ("Xmux_tg_0.Mp", "pmos", 0.54, 0.045, 2),
-            ("Xmux_tg_1.Mn", "nmos", 0.36, 0.045, 1),
-            ("Xmux_tg_1.Mp", "pmos", 0.54, 0.045, 2),
-            ("Xmux_tg_2.Mn", "nmos", 0.36, 0.045, 1),
-            ("Xmux_tg_2.Mp", "pmos", 0.54, 0.045, 2),
-            ("Xmux_tg_3.Mn", "nmos", 0.36, 0.045, 1),
-            ("Xmux_tg_3.Mp", "pmos", 0.54, 0.045, 2),
-        ]
-        + sum((_inv_devs(f"Xsel_{i}", 1.0) for i in range(8)), [])
-        + _inv_devs("Xtx_hs_0", 2.0)
-        + _inv_devs("Xtx_hs_1", 6.0)
-        + _inv_devs("Xrx_hs", 3.0)
-    )
-
     return {
         "inv_driver": {
             "devs": inv_drv_devs,
@@ -410,19 +389,6 @@ def _build_io_cell_catalog() -> Dict[IOLayoutCellKind, dict]:
             "notes": (
                 "Virtuoso Hiraki95 switched-cap link (`gen_hiraki95_charge_sharing_cir`): 41T charge-pump switches + "
                 "phase buffers + clocked RX (~22.2 um2 FEOL) plus 3x12fF M3-M5 MOM pump caps (~8.0 um2 net unstacked BEOL); matches 30.0 um2."
-            ),
-        },
-        "serdes_4to1": {
-            "devs": serdes_devs,
-            "poly_cols": 145,
-            "m1_tracks": 11,
-            "routing_margin": 1.30,
-            "mom_cap_um2": 0.0,
-            "shared_lanes": 4,
-            "analytical_default": tech.io_area_serdes_um2,
-            "notes": (
-                "Virtuoso 4:1 SerDes macro (4x 20T sampler FFs + 4:1 TG mux + 4-phase divider + 6x HS driver = 144T); "
-                "64.02 um2 macro (p* = 8.00 um) gives 16.00 um2/lane (p*_lane = 4.00 um), matching Tech45nm.io_area_serdes_um2."
             ),
         },
     }

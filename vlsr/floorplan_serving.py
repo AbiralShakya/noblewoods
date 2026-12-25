@@ -55,7 +55,7 @@ def package_groups(pools):
             active.append((name, item, rect))
 
 
-def endpoint(pool, pool_name, link, *, derive=False):
+def endpoint(pool, pool_name, link):
     layout = _layout(pool)
     if layout is None:
         return None
@@ -74,8 +74,7 @@ def endpoint(pool, pool_name, link, *, derive=False):
         end = record["blocks"][target]["pins"].get("network", record["blocks"][target]["pins"]["bus"])
         paths.append({"to": target, "from_mm": start, "to_mm": end, "length_mm": distance(start, end)})
     return {"paths": paths, "length_mm": max(path["length_mm"] for path in paths), "block": key, "host": die,
-            "external_mm": block["pins"]["external"], "length_source": "placement",
-            **({"block_area_mm2": _rect(block).area} if derive else {})}
+            "external_mm": block["pins"]["external"], "length_source": "placement"}
 
 
 def shared_traces(pools, endpoints):

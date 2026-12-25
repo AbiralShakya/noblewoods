@@ -254,11 +254,7 @@ def test_placed_kv_shards_preserve_pipeline_cohort_and_respond_to_trace_length(t
     decode, = cfg["stages"]
     cfg["stages"].insert(0, {"name": "prepare", "pool": "prompt",
                              "workload": {**deepcopy(decode["workload"]), "phase": "prefill"}})
-    cfg["links"] = {"state": {"lanes": 16, "derive": {
-        "kind": "serdes", "medium": "interposer", "pitch_um": 45, "clock_ghz": 0.75, "mux_ratio": 9,
-        "transceiver": {"clocking": "forwarded", "lanes_per_clock": 16, "ffe_post": "auto"},
-        "esd": {"model": "cdm", "target_v": 5},
-    }}}
+    cfg["links"] = {"state": {"attachment": "hbm_interposer", "lanes": 16, "lane_gbps": 6.75, "transfer_clock_ghz": 0.75}}
     cfg["transfers"] = [{"from": "prepare", "to": "sample", "tensor": "kv_cache",
                          "link": "state", "overlap": True}]
     shifted = deepcopy(cfg)

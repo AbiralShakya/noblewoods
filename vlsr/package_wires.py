@@ -89,9 +89,8 @@ def design_link_technology(name, tech, kind, parameters):
         pitch = _positive_pitch(parameters.get("pitch_um"), name)
         group = kind.removesuffix("_3d")
         model = replace(original, **{group: _bond(original, group, pitch)})
-    elif kind == "interposer_25d" or (kind == "serdes" and parameters.get("medium") == "interposer"):
-        field = "pitch_um" if kind == "serdes" else "bump_pitch_um"
-        pitch = parameters.get(field) if field in parameters else _budget(
+    elif kind == "interposer_25d":
+        pitch = parameters.get("bump_pitch_um") if "bump_pitch_um" in parameters else _budget(
             "interposer", "bump_pitch_um", "µm")
         pitch = _positive_pitch(pitch, name)
         model = replace(original, interposer=_interposer(pitch), microbump=_bond(original, "microbump", pitch))

@@ -375,8 +375,8 @@ class TimingSpec:
     t_cq and t_setup are measured on the tech's flop by silicon.calibrate. The clock itself is
     ideal (no skew/jitter); a design margin is the ``clock_margin_ps`` input of characterize_link.
 
-    ``delay_guard`` is the timing guard band of the *analytical* model, per receiver family
-    (``full_swing`` also covers SerDes): an analytical link delay is multiplied by (1 + guard) before it is
+    ``delay_guard`` is the timing guard band of the *analytical* model, per receiver family:
+    an analytical link delay is multiplied by (1 + guard) before it is
     checked against the clock or turned into a lane rate. Characterize the margin
     with transistor-level simulation for the selected device and receiver. Measured
     delays do not receive this multiplier. The margin is specific to the technology and
@@ -404,13 +404,12 @@ class TimingSpec:
         return 1000.0 / self.clock_ghz
 
     def guard_frac(self, receiver: str) -> float:
-        """Analytical-delay guard band for a receiver family ("serdes" uses "full_swing")."""
-        fam = "full_swing" if receiver == "serdes" else receiver
-        if not self.delay_guard or fam not in self.delay_guard:
-            raise ValueError(f"no validated timing guard band (timing.delay_guard.{fam}) for this tech: run "
+        """Analytical-delay guard band for a receiver family."""
+        if not self.delay_guard or receiver not in self.delay_guard:
+            raise ValueError(f"no validated timing guard band (timing.delay_guard.{receiver}) for this tech: run "
                              "`python -m silicon.validation` on it and set the guard to at least the largest "
                              "SPICE-over-analytical delay excess it reports (or use calibrate='spice')")
-        return float(self.delay_guard[fam])
+        return float(self.delay_guard[receiver])
 
 
 @dataclass(frozen=True)

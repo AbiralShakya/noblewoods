@@ -9,9 +9,7 @@ from __future__ import annotations
 
 import math
 from pathlib import Path
-from typing import Any, Dict, List, Sequence
-
-import numpy as np
+from typing import Any, Dict, Sequence
 
 # Categorical palette (fixed order; validated light-mode series of the repository's chart style).
 C = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"]
@@ -51,74 +49,11 @@ def wires(s, layer="M6", rx="full_swing", clock=None):
             and (clock is None or r["clock_ghz"] == clock)]
 
 
-def grid(s, **match):
-    return [r for r in s["serdes"]["grid"] if all(r.get(k) == v for k, v in match.items())]
-
-
-def breakdown_rows(s):
-    pick = (("0.5 mm, forwarded clock", dict(length_mm=0.5, eq="none", clocking="forwarded")),
-            ("4 mm, forwarded clock", dict(length_mm=4.0, eq="none", clocking="forwarded")),
-            ("8 mm, forwarded clock", dict(length_mm=8.0, eq="none", clocking="forwarded")),
-            ("8 mm, forwarded + TX FIR", dict(length_mm=8.0, eq="ffe", clocking="forwarded")),
-            ("4 mm, CDR", dict(length_mm=4.0, eq="none", clocking="cdr")))
-    return [(name, grid(s, mux=8, **m)[0]) for name, m in pick]
-
-
-TX_PARTS = ("driver", "line", "ffe_fight", "ffe_flop", "tx_pll", "tx_clock_spine", "fwd_clock_lane")
-RX_PARTS = ("samplers", "dfe_mux", "rx_pll", "rx_clock_spine", "phase_interpolator", "bang_bang_pd", "cdr_loop_filter")
-
-
-def die_split(row: Dict[str, Any]) -> Dict[str, float]:
-    """pJ/bit dissipated on the transmitting and the receiving die (the serializer on one, the deserializer on the
-    other: half of the shift-register energy each). The line's CV^2 is drawn from the TX supply and burnt in the TX
-    driver and the channel; it is charged to the TX die."""
-    tr = row["transceiver"]
-    a = row["activity"]
-    tx = rx = 0.0
-    for part, e in tr["energy_fixed_pj"].items():
-        if part == "ser_des_flops":
-            tx += e / 2
-            rx += e / 2
-        elif part in TX_PARTS:
-            tx += e
-        else:
-            rx += e
-    for part, e in tr["energy_toggle_pj"].items():
-        if part == "ser_des_flops":
-            tx += a * e / 2
-            rx += a * e / 2
-        elif part in TX_PARTS:
-            tx += a * e
-        else:
-            rx += a * e
-    return {"tx": tx, "rx": rx}
-
-
-def components(row: Dict[str, Any]) -> Dict[str, float]:
-    """pJ/bit by circuit block at the row's activity."""
-    tr = row["transceiver"]
-    a = row["activity"]
-    out: Dict[str, float] = {}
-    for part, e in tr["energy_fixed_pj"].items():
-        out[part] = out.get(part, 0.0) + e
-    for part, e in tr["energy_toggle_pj"].items():
-        out[part] = out.get(part, 0.0) + a * e
-    group = {"driver": "TX driver", "line": "channel CV²", "ffe_fight": "TX FIR", "ffe_flop": "TX FIR",
-             "samplers": "samplers", "dfe_mux": "samplers", "ser_des_flops": "SER/DES flops",
-             "tx_pll": "PLLs", "rx_pll": "PLLs", "tx_clock_spine": "clock spines + lane",
-             "rx_clock_spine": "clock spines + lane", "fwd_clock_lane": "clock spines + lane",
-             "phase_interpolator": "CDR", "bang_bang_pd": "CDR", "cdr_loop_filter": "CDR"}
-    g: Dict[str, float] = {}
-    for k, v in out.items():
-        g[group[k]] = g.get(group[k], 0.0) + v
-    return g
-
-
 # ----------------------------------------------------------------------------------------------------------
 # Figures
 # ----------------------------------------------------------------------------------------------------------
 
-def figures(data: Dict[str, Any], spice: Dict[str, Any], out: Path) -> None:
+def figures(data: Dict[str, Any], out: Path) -> None:
     plt = _plt()
     s = data["study"]
 
@@ -186,8 +121,6 @@ def figures(data: Dict[str, Any], spice: Dict[str, Any], out: Path) -> None:
     ax.plot(*zip(*pts), "o", color=C[1], label="microbump 40–55 µm")
     pts = [(r["gbps_per_mm2"] / 8, r["e_pj"]) for r in v["interposer_25d"] if r["esd"] == "cdm"]
     ax.plot(*zip(*pts), "o", color=C[2], label="interposer 0.5–8 mm, parallel")
-    pts = [(r["gbps_per_mm2"] / 8, r["e_pj"]) for r in grid(s, eq="none", clocking="forwarded")]
-    ax.plot(*zip(*pts), "o", color=C[6], label="SerDes over interposer (forwarded clock)")
     st = s["standards"]["targets"]
     for i, key in enumerate(("ucie_s", "ucie_a", "ucie_3d")):
         t = st[key]
@@ -200,71 +133,8 @@ def figures(data: Dict[str, Any], spice: Dict[str, Any], out: Path) -> None:
     ax.set_xscale("log"), ax.set_yscale("log")
     ax.set_xlabel("bandwidth density (GB/s per mm² of pad field)"), ax.set_ylabel("energy (pJ/bit)")
     ax.set_title("Every link on one map: energy per bit against bandwidth per area")
-    ax.legend(fontsize=7, loc="lower left")
+    ax.legend(fontsize=7, loc="upper right")
     _save(fig, out, "energy_vs_density_map")
-
-    # 5. SerDes energy vs rate for each reach
-    fig, ax = plt.subplots(figsize=(6.4, 4.0))
-    for i, L in enumerate(sorted({r["length_mm"] for r in s["serdes"]["grid"]})):
-        rs = sorted((r for r in grid(s, length_mm=L, eq="none", clocking="forwarded")
-                     if abs(r["rate_gbps"] - r["target_gbps"]) < 1e-9), key=lambda r: r["rate_gbps"])
-        ax.plot([r["rate_gbps"] for r in rs], [r["e_pj"] for r in rs], "-o", color=C[i], label=f"{L:g} mm")
-    ax.axvline(s["serdes"]["grid"][0]["transceiver"]["rate_limits_gbps"]["serializer"], color=INK2, linestyle=":",
-               linewidth=1.2)
-    ax.text(s["serdes"]["grid"][0]["transceiver"]["rate_limits_gbps"]["serializer"], ax.get_ylim()[1] * 0.97,
-            " serializer flop limit", color=INK2, fontsize=8, va="top")
-    ax.set_xlabel("lane rate (Gb/s)"), ax.set_ylabel("energy (pJ/bit, random data)")
-    ax.set_title("SerDes over an interposer: pJ/bit rises with rate and with reach")
-    ax.legend(title="interposer length", fontsize=8, title_fontsize=8)
-    _save(fig, out, "serdes_energy_vs_rate_reach")
-
-    # 6. SerDes breakdown, 4 mm 8:1
-    rows = breakdown_rows(s)
-    parts = ["channel CV²", "TX driver", "TX FIR", "SER/DES flops", "samplers", "CDR", "PLLs", "clock spines + lane"]
-    fig, ax = plt.subplots(figsize=(6.8, 3.8))
-    left = np.zeros(len(rows))
-    for i, part in enumerate(parts):
-        vals = np.array([components(r).get(part, 0.0) for _, r in rows])
-        ax.barh(range(len(rows)), vals, left=left, color=C[i % len(C)], edgecolor="white", linewidth=2, label=part)
-        left += vals
-    ax.set_yticks(range(len(rows)), [n for n, _ in rows])
-    ax.invert_yaxis()
-    ax.set_xlabel("energy (pJ/bit) at 14.4 Gb/s (8:1 at 1.8 GHz), random data")
-    ax.set_title("Where a SerDes bit's energy goes")
-    ax.legend(fontsize=7, ncol=4, loc="upper center", bbox_to_anchor=(0.5, -0.22))
-    _save(fig, out, "serdes_breakdown")
-
-    # 7. eye check
-    if spice:
-        e = spice["eyes"]["rows"]
-        fig, ax = plt.subplots(figsize=(6.4, 3.8))
-        x = np.arange(len(e))
-        w = 0.26
-        ax.bar(x - w, [r["eye_an_reff_v"] * 1e3 for r in e], w, color=C[0], label="linear model, R_eff (design value)")
-        ax.bar(x, [r["eye_spice_v"] * 1e3 for r in e], w, color=INK2, label="ngspice, PRBS7")
-        ax.bar(x + w, [r["eye_an_ron_v"] * 1e3 for r in e], w, color=C[1], label="linear model, R_on (bound)")
-        ax.set_xticks(x, [f"{r['length_mm']:g} mm\n{r['rate_gbps']:.3g} Gb/s" for r in e])
-        ax.set_ylabel("worst-case eye height (mV)")
-        ax.set_title("The linear eye brackets ngspice: R_eff below, R_on above")
-        ax.legend(fontsize=8, ncol=3, loc="upper center", bbox_to_anchor=(0.5, -0.2))
-        _save(fig, out, "serdes_eye_check")
-
-    # 8. serialized activity, real vs random
-    act = data.get("activity")
-    if act:
-        fig, ax = plt.subplots(figsize=(6.4, 3.8))
-        for i, fmt in enumerate(("bf16", "fp8_e4m3", "int8")):
-            r = act["formats"][fmt]
-            ms = sorted(int(m) for m in r)
-            ax.plot(ms, [r[str(m)]["real_serial"] for m in ms], "-o", color=C[i], label=f"{fmt} serialized (Qwen3-0.6B)")
-            ax.axhline(r[str(ms[0])]["real_parallel"], color=C[i], linestyle=":", linewidth=1.2)
-        ax.axhline(0.5, color=INK2, linestyle="--", linewidth=1.2, label="random-bit control (both)")
-        ax.set_xscale("log", base=2)
-        ax.set_xticks([2, 4, 8, 16], ["2:1", "4:1", "8:1", "16:1"])
-        ax.set_xlabel("serializer ratio"), ax.set_ylabel("toggle probability per UI")
-        ax.set_title("Serializing real weights moves activity (dotted: parallel lanes)")
-        ax.legend(fontsize=8)
-        _save(fig, out, "serdes_activity_real_vs_random")
 
 
 # ----------------------------------------------------------------------------------------------------------
@@ -292,11 +162,21 @@ def _table(head: Sequence[str], rows: Sequence[Sequence[Any]]) -> str:
     return "\n".join(out)
 
 
+def package_link() -> Dict[str, Any]:
+    """The published link behind the package_serdes attachment: the catalog's record with its row of sourced_links.json."""
+    from vlsr.fabric import catalog
+    from vlsr.serdes_links import load_rows
+
+    medium = catalog()["attachments"]["package_serdes"]
+    row = next(r for r in load_rows() if r["id"] == medium["published_link"]["row"])
+    return {**row, **medium["published_link"], "gbps_per_lane": medium["gbps_per_lane"]}
+
+
 def write_doc(data: Dict[str, Any], spice: Dict[str, Any]) -> str:
     from vlsr.derivations import interconnect_text as T
 
     s = data["study"]
-    return T.render(s, data.get("activity", {}), spice, sys.modules[__name__])
+    return T.render(s, spice, sys.modules[__name__])
 
 
 import sys  # noqa: E402  (write_doc passes this module to the text template)

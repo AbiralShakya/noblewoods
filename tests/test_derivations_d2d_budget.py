@@ -86,8 +86,6 @@ def test_random_control_is_unity_and_difference_published(res):
             assert v["m_e_random_control"] == pytest.approx(1.0, abs=2e-3)
             assert v["pj_per_bit_real_minus_random"] == pytest.approx(
                 v["pj_per_bit"] - v["pj_per_bit_random_control"], abs=2 * REL * v["pj_per_bit"])
-        if r["kind"] == "serdes":
-            assert all(v["applies"] is False for v in r["steps"]["d_data"].values())
 
 
 def test_esd_never_lowers_energy_or_raises_rate(res):

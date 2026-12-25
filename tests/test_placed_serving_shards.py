@@ -46,7 +46,7 @@ def _pool(positions):
                     "array/0": block(6, 3, 8, 11),
                     "sram/local/0/0": block(14, 3, 7, 10),
                     "collective/within/0": block(7, 19, 2, 1, side="north", source="Collective port envelope."),
-                    "serving/handoff": block(21, 14, 1, 2, side="east", source="Serving transceiver envelope."),
+                    "serving/handoff": block(21, 14, 1, 2, side="east", source="Serving link envelope."),
                 }}},
                 "package": {
                     "frame": "assembly", "width_mm": 48, "height_mm": 41,
@@ -64,11 +64,9 @@ def _graph(model):
     return {
         "pools": {"prompt": prompt, "decode": decode},
         "stages": [stage(model, "ingest", "prompt", "prefill", tp=2), stage(model, "emit", "decode", "decode", tp=2)],
-        "links": {"handoff": {"lanes": 16, "derive": {
-            "kind": "serdes", "medium": "interposer", "pitch_um": 45, "clock_ghz": 0.75, "mux_ratio": 9,
-            "transceiver": {"clocking": "forwarded", "lanes_per_clock": 16, "ffe_post": "auto"},
-            "esd": {"model": "cdm", "target_v": 5},
-        }}},
+        # A routed interposer lane: its energy and delay follow the length of the trace.
+        "links": {"handoff": {"attachment": "hbm_interposer", "lanes": 16, "lane_gbps": 6.75,
+                              "transfer_clock_ghz": 0.75}},
         "transfers": [{"from": "ingest", "to": "emit", "tensor": "kv_cache", "link": "handoff", "overlap": True}],
         "schedule": {"policy": "pipeline", "requests": {"decode_tokens": 2}},
         "options": {"estimate_range": False},
@@ -476,13 +474,6 @@ def test_shard_handoff_requires_matching_layer_owners(model, tmp_path):
     partitions = graph["stages"][1]["workload"]["pipeline"]["stages"]
     partitions[0]["ranks"], partitions[1]["ranks"] = [1], [0]
     with pytest.raises(ValueError, match="KV tensors need the same shard owners"):
-        evaluate_serving_config(graph, tmp_path)
-
-
-def test_placed_shards_require_circuit_operating_point(model, tmp_path):
-    graph = _graph(model)
-    graph["links"]["handoff"] = {"attachment": "cache_bridge", "lanes": 8, "lane_gbps": 8}
-    with pytest.raises(ValueError, match=r"links\.handoff\.derive"):
         evaluate_serving_config(graph, tmp_path)
 
 

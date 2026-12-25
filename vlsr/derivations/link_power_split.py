@@ -329,7 +329,7 @@ def link_sites(tech: Any, kind: str, params: Mapping[str, Any], n_sub: int = N_S
             x = seg0 + seg_len * 0.5 * (el["x0"] + el["x1"]) if w == "route" else 0.0
             sites.append(_site(w, x, el["f"] * e_total, what=f"{what}: channel resistance"))
 
-    if d.receiver in ("full_swing", "serdes"):
+    if d.receiver == "full_swing":
         fs = ts.circuit("full_swing")
         des = full_swing_design(ts, ch, vdd, d.n_repeaters, d.repeater_size, fs["rx_mult"], fs["rx_load_ff"],
                                 r_scale)
@@ -381,22 +381,11 @@ def link_sites(tech: Any, kind: str, params: Mapping[str, Any], n_sub: int = N_S
     else:
         raise ValueError(f"receiver {d.receiver!r}: no site model")
 
-    # flops: launch on the TX die, capture on the RX die (serializer / deserializer likewise)
-    def ff(nff: int, what: str, leak_units: Optional[float] = None) -> None:
-        e_clk, e_dat, lu, _ = _boundary_ff(ts, vdd, 1.0, nff)
-        lu = lu if leak_units is None else leak_units
+    if p["include_boundary_ff"]:            # launch flop on the TX die, capture flop on the RX die
+        e_clk, e_dat, leak_units, _ = _boundary_ff(ts, vdd, 1.0, 2)
         for w in ("tx", "rx"):
             sites.append(_site(w, 0.0 if w == "tx" else 1.0, 0.5 * e_dat, 0.5 * e_clk,
-                               0.5 * ts.leak_power_uw(lu, vdd), what=what))
-
-    if kind == "serdes":
-        mux = int(p["mux_ratio"])
-        # as silicon.links.design_link counts them: 2 x (2M) flops of leakage, the parallel registers none
-        ff(2 * mux, f"{mux}:1 serializer / deserializer shift registers",
-           leak_units=2 * (2 * mux) * ts.circuit("boundary_ff")["leak_units"])
-        ff(2, "parallel registers", leak_units=0.0)
-    if p["include_boundary_ff"]:
-        ff(2, "launch / capture flops")
+                               0.5 * ts.leak_power_uw(leak_units, vdd), what="launch / capture flops"))
 
     tot_t = sum(s["e_toggle_pj"] for s in sites)
     tot_f = sum(s["e_fixed_pj"] for s in sites)

@@ -225,7 +225,7 @@ reports the effect on its headline metrics.
 | First beat and controller | `memory.<tier>.latency_ns`, `memory.<tier>.write_latency_ns`, `memory.<tier>.dram_timing.timings_ns.<timing>`, `memory.<tier>.controller_pipeline` and its numeric fields |
 | Installed read window | `memory.<tier>.read_window.slots`, `memory.<tier>.read_window.round_trip_s` |
 | Device visibility | `handoff.visibility_s`, `execution.dependent_issue_s` |
-| External serving wire | `links.<link>.propagation_s`, `links.<link>.phy_latency_s`, `links.<link>.message_service_s`, `links.<link>.completion_delay_s` |
+| External serving wire | `links.<link>.propagation_s`, `links.<link>.phy_latency_s`, `links.<link>.message_service_s`, `links.<link>.completion_delay_s`, `links.<link>.energy_pj_per_bit` |
 | Serving endpoints | `links.<link>.endpoints.<pool>.latency_s`, `links.<link>.endpoints.<pool>.idle_w`, `links.<link>.endpoints.<pool>.bandwidth_bytes_per_s`, `links.<link>.endpoints.<pool>.energy_pj_per_bit` |
 
 In serving graphs, prefix a hardware assertion path with

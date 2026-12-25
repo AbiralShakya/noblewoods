@@ -565,7 +565,7 @@ def compile_transport_routes(
     routes = {}
     for name, port in ports.items():
         if set(port) - {"bandwidth_bytes_per_s", "route_length_mm", "placement", "shoreline_mm", "transfer_clock_ghz",
-                        "transfer_clock_is_protocol"} or "bandwidth_bytes_per_s" not in port:
+                        "transfer_clock_is_protocol", "phy_idle_w"} or "bandwidth_bytes_per_s" not in port:
             raise ValueError(f"pool {label}, link {name}: state the adapter's bandwidth and optional route length")
         bandwidth = port["bandwidth_bytes_per_s"]
         length = port.get("route_length_mm", side / 2)
@@ -582,7 +582,8 @@ def compile_transport_routes(
             name=name, host=die["name"], layer=layer, bandwidth_bytes_per_s=lanes * one_lane_rate,
             requested_bytes_per_s=bandwidth, latency_s=lane.latency_ns * NS,
 
-            energy_pj_per_bit=lane.energy_pj_per_bit, idle_w=directions * lanes * lane.leakage_w_per_lane,
+            energy_pj_per_bit=lane.energy_pj_per_bit,
+            idle_w=directions * lanes * lane.leakage_w_per_lane + port.get("phy_idle_w", 0.0),
             area_mm2=directions * lanes * (circuit.cell_area_um2 + endpoints) / _UM_PER_MM**2,
             available_cell_area_mm2=available_cell_area,
             track_area_mm2=lanes * lane.lane_area_um2 / _UM_PER_MM**2, track_budget_mm2=track_budget,
@@ -660,7 +661,7 @@ def _placed_adapters(die, ports, clock, layer, floorplan, overrides, technology)
         model = port.get("link_model", {})
         result[name] = EndpointRoute(
             name, host, layer, port.get("bandwidth_bytes_per_s", bandwidth), bandwidth, port["latency_ns"] * NS,
-            port["energy_pj_per_bit"], port["idle_w"] + ports[name].get("phy_leakage_w", 0.0),
+            port["energy_pj_per_bit"], port["idle_w"] + ports[name].get("phy_idle_w", 0.0),
             port["area_mm2"], available,
             port["track_area_mm2"], box.area * fraction, port["lane_count"], model.get("lane_rate_gbps", float()),
             port.get("lane_pitch_um", float()), sum(row["lane_count"] * row.get("lane_pitch_um", float()) / _UM_PER_MM

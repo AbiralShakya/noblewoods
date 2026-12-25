@@ -1,4 +1,4 @@
-"""Layer 1 (IEEE channels) and layer 3 (layered energy) checks against hand derivations and the contributors' own
+"""IEEE channel checks against hand derivations and the contributors' own
 published losses. Each test states its derivation and tolerance."""
 
 from __future__ import annotations
@@ -11,7 +11,6 @@ import numpy as np
 import pytest
 
 from vlsr import serdes_channels as sc
-from vlsr import serdes_energy as se
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -105,18 +104,6 @@ def test_required_sndr_of_an_ideal_channel_pam4():
     assert v == pytest.approx(19.965, abs=0.01)
 
 
-def test_enob_from_sndr():
-    """ENOB = (SNDR - 1.76) / 6.02: an ideal N-bit quantizer's full-scale sine SNDR is 6.02 N + 1.76 dB.
-    SNDR 37.88 dB -> 6.0 bits; the energy model's quantizer term is FOM_W * 2^ENOB per conversion."""
-    row = {"id": "x", "rate_gbps": 112.0, "modulation": "PAM-4", "loss": {"value_db": 30.0}, "node_nm": 7,
-           "title": "DSP-based", "quotes": ["BER 1e-6"]}
-    p = se.predict(row)
-    sndr = p["sndr_req"]["sndr_db"] + se.SOURCES["adc_noise_share_db"]["value"]
-    assert p["enob"] == pytest.approx((sndr - 1.76) / 6.02, abs=1e-9)
-    fom = se.walden_fom_fj(7)["median_fj"]
-    assert p["parts_pj_per_bit"]["quantizer"] == pytest.approx(fom * 1e-3 * 2 ** p["enob"] / 2, rel=1e-9)
-
-
 def test_dfe_removes_the_first_post_cursor_without_noise():
     """h = [1, 0.5]: a 1-tap DFE cancels the 0.5 post cursor exactly, leaving the ideal-channel case: the error is
     sigma_n^2 / (1 + 0 ...) -> with a single FFE tap the MMSE gain is w = sa2 / (sa2 + sigma^2) and the normalized
@@ -139,20 +126,6 @@ def test_com_ctle_dc_and_high_frequency_gain():
     assert 20 * math.log10(abs(h(0.0))) == pytest.approx(-15.0, abs=0.01)
     v = 20 * math.log10(abs(h(0.6 * 42.5e9)))
     assert v == pytest.approx(-5.321, abs=0.01)
-
-
-def test_tx_driver_energy_from_com_swing():
-    """CML driver: differential peak A_v = I * (R_d / 2) -> I = 0.385 / 23.125 = 16.649 mA; at 0.9 V that is 14.98 mW.
-    At 106.25 Gb/s PAM-4 (53.125 GBd, 2 b/symbol) the energy is 14.98 mW / 106.25 Gb/s = 0.1410 pJ/b. Tolerance 1e-3."""
-    row = {"id": "x", "rate_gbps": 106.25, "modulation": "PAM-4", "loss": {"value_db": 20.0}, "node_nm": 7,
-           "title": "x", "quotes": []}
-    assert se.predict(row)["parts_pj_per_bit"]["tx_driver"] == pytest.approx(0.1410, abs=1e-3)
-
-
-def test_mac_energy_is_the_routed_asap7_mesh_value():
-    """0.322 pJ/MAC = active_dynamic_pj_per_cycle 5.15508 / 16 useful MACs per cycle of the routed 4x4 Gemmini INT8 mesh
-    (first real-operand activity entry). Tolerance 1e-6."""
-    assert se.mac_pj() == pytest.approx(5.15508 / 16, rel=1e-6)
 
 
 # --- stored data --------------------------------------------------------------------------------------------------
@@ -178,9 +151,3 @@ def test_every_channel_names_its_archive_and_hash():
         a = d["archives"][row["archive"]]
         assert a["url"].startswith("https://www.ieee802.org/3/") and len(a["sha256"]) == 64
         assert len(row["file_sha256"]) == 64
-
-
-def test_survey_extract_keeps_only_high_speed_rows():
-    d = json.loads((ROOT / "data" / "serdes" / "adc_survey_highspeed.json").read_text())
-    assert d["rows"] and all(r["fsnyq_hz"] >= 10e9 for r in d["rows"])
-    assert "github.com/bmurmann/ADC-survey" in d["source"]

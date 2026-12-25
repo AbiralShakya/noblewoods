@@ -799,8 +799,7 @@ def link_bench(tech: Any, kind: str, params: Dict[str, Any], design: Optional[Li
     p = resolve_params(t, kind, dict(params))
     ch = link_channel(t, kind, p)
     vdd = float(p["vdd"])
-    mux = int(p["mux_ratio"]) if kind == "serdes" else 1
-    T = 1000.0 / (float(p["clock_ghz"]) * mux)
+    T = 1000.0 / float(p["clock_ghz"])
     rx = p["receiver"]
     corner = p["corner"]
     mode = spice_neighbor_mode(p)
@@ -809,7 +808,7 @@ def link_bench(tech: Any, kind: str, params: Dict[str, Any], design: Optional[Li
         return (hiraki95_bench(t, ch, vdd, corner, T, est_delay_ps=est) if rx == "hiraki95_cs"
                 else zhang98_bench(t, ch, vdd, corner, T, est_delay_ps=est))
     d = design or design_link(t, kind, {**p, "corner": "TT"})
-    if rx in ("full_swing", "serdes"):
+    if rx == "full_swing":
         fs = t.circuit("full_swing")
         # the corner's drive model only sets the settle-time estimate of the bench windows (checked by simulation)
         fd = full_swing_design(t, ch, vdd, d.n_repeaters, d.repeater_size, fs["rx_mult"], fs["rx_load_ff"],

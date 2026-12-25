@@ -20,12 +20,11 @@ Kinds and their parameters (defaults in brackets; every resolved value is record
   interposer_25d   length_mm, bump_pitch_um [tech interposer]
   hybrid_bond_3d   pitch_um, bond_scale [tech link_defaults: 1 = as modelled]
   microbump_3d     pitch_um, bond_scale
-  serdes           pitch_um, mux_ratio (M:1 shift-register serializer), medium ["hybrid_bond" | "microbump" |
-                   "interposer" (then pitch_um is the bump pitch and length_mm the RDL length)],
-                   transceiver [absent: the plain shift-register lane] (opt-in: an equalized StrongARM sampling
-                   receiver with forwarded-clock or CDR clocking and its PLL, silicon.serdes; docs/INTERCONNECT.md)
 
-ESD (opt-in, interposer_25d / hybrid_bond_3d / microbump_3d / serdes): esd {model: hbm | cdm | none, target_v,
+A link with a serializer (kind ``serdes``) has no circuit model here. State its energy, rate and latency with a source,
+or name a catalog attachment such as ``package_serdes`` (published links: data/serdes/sourced_links.json).
+
+ESD (opt-in, interposer_25d / hybrid_bond_3d / microbump_3d): esd {model: hbm | cdm | none, target_v,
 cdm_die, it2_ma_per_um, ipeak_ma / c_esd_ff as asserted {value, source, scope}}: a dual diode on each pad sized for the
 target, its junction capacitance from the device card (silicon.esd; derivation docs/ESD.md). Without `esd` the link
 is exactly as without this feature.
@@ -46,7 +45,7 @@ live in silicon/analytical.py with their fit range and error); with this API the
 Energy accounting per bit at toggle probability ``a``:
   dynamic  a/2 * C_switched * V^2 * (1 + short-circuit fraction measured on the card) + slow-edge crowbar
            low-swing wires: a/2 * C * Vdd * Vswing (the swing rail is an LDO from Vdd)
-  clocked  receiver / serializer / flop clock energy per bit slot, NOT scaled by a
+  clocked  receiver / flop clock energy per bit slot, NOT scaled by a
   leakage  P_leak per lane (W), charged by the evaluator over the time the lane exists (busy or idle)
 LinkModel carries the split (vlsr.spec contract): ``energy_pj_per_bit = fixed_pj_per_bit +
 activity * switching_pj_per_toggle`` (fixed = clocked energy, switching = dynamic energy per data toggle;
@@ -66,7 +65,9 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from silicon.tech import ELMORE, Corner, TechSpec, load_tech
 
-KINDS = ("wire_2d", "interposer_25d", "hybrid_bond_3d", "microbump_3d", "serdes")
+KINDS = ("wire_2d", "interposer_25d", "hybrid_bond_3d", "microbump_3d")
+SERDES_NOT_DERIVED = ("a serdes link has no circuit model: state its energy, lane rate and latency with a source, or name "
+                      "an attachment such as package_serdes")
 RECEIVERS = ("full_swing", "strongarm", "hiraki95_cs", "zhang98_pd")
 SPICE_ONLY_RECEIVERS = ("hiraki95_cs", "zhang98_pd")
 SIZINGS = ("meet_clock", "delay_optimal", "energy_optimal")
@@ -75,18 +76,6 @@ SIZINGS = ("meet_clock", "delay_optimal", "energy_optimal")
 # the grid is widened automatically when the optimum lands on its upper edge.
 SIZE_GRID_POINTS = 48
 _SIZING_DELAY_TOLERANCE_PS = 1e-9
-
-# What the SerDes model leaves out (declared on every SerDes LinkModel under `assumptions`).
-SERDES_CLOCK_NOTE = ("SerDes clock generation is not modelled: the M x f_clk line clock (PLL/DLL or clock "
-                     "multiplier), its distribution to the shift registers and any clock forwarding or CDR across the "
-                     "bond are not in the energy, area or timing; only the 2M shift-register flops and the parallel "
-                     "registers are. No published 45 nm design gives that cost for this serializer; add it from a "
-                     "SPICE or measured PLL/DLL when one is chosen.")
-
-TRANSCEIVER_NOTE = ("SerDes transceiver (silicon.serdes): ring-VCO PLL sized to the jitter budget at the ring "
-                    "oscillator figure-of-merit bound, clock spines, forwarded clock lane or bang-bang CDR with a "
-                    "phase interpolator, StrongARM samplers, 2-tap TX FIR and 1-tap DFE are modelled; the PLL loop "
-                    "filter, phase detector and charge pump, bias generation and the PLL's area are not.")
 
 # Channel element (shared by the analytical model and the SPICE ladder builder):
 #   ("C", c_gnd_ff, c_coup_ff)          lumped node capacitance (coupling part goes to neighbours)
@@ -429,11 +418,11 @@ class LinkDesign:
     activity: float
     delay_ps: float
     link_rate_gbps: float           # what the channel + circuits could run at
-    lane_rate_gbps: float           # min(link, clock * mux)
+    lane_rate_gbps: float           # min(link, clock)
     e_wire_pj: float
     e_driver_pj: float
     e_receiver_pj: float
-    e_clock_pj: float               # clocked receiver / serializer, per bit, not activity-scaled
+    e_clock_pj: float               # clocked receiver, per bit, not activity-scaled
     e_ff_pj: float
     e_leak_pj: float
     p_leak_uw: float
@@ -458,7 +447,6 @@ class LinkDesign:
     c_channel_ff: float = 0.0       # channel capacitance with quiet neighbours, ESD included
     c_ground_ff: Optional[float] = None
     c_coupling_ff: Optional[float] = None
-    transceiver: Optional[Dict[str, Any]] = None    # SerDes transceiver breakdown (silicon.serdes), when opted in
     passive_channel: Optional[Channel] = None
 
     @property
@@ -661,10 +649,9 @@ _PER_KIND = {
     "interposer_25d": {"length_mm", "bump_pitch_um", "rdl_resistivity_ohm_m", "esd"},
     "hybrid_bond_3d": {"pitch_um", "bond_scale", "esd"},
     "microbump_3d": {"pitch_um", "bond_scale", "esd"},
-    "serdes": {"pitch_um", "mux_ratio", "medium", "bond_scale", "esd", "length_mm", "transceiver"},
 }
 _REQUIRED = {"wire_2d": ("length_mm",), "interposer_25d": ("length_mm",), "hybrid_bond_3d": ("pitch_um",),
-             "microbump_3d": ("pitch_um",), "serdes": ("pitch_um", "mux_ratio")}
+             "microbump_3d": ("pitch_um",)}
 _PASSTHROUGH = {"lanes", "source"}          # LinkModel fields a YAML may set beside `derive:`
 
 
@@ -674,13 +661,15 @@ def validate_link_inputs(record, path, *, deferred=()):
 
     row = mapping(record, path)
     kind = row.get("kind")
+    if kind == "serdes":
+        raise ValueError(f"{path}.kind: {SERDES_NOT_DERIVED}")
     if not isinstance(kind, str) or kind not in _PER_KIND:
         raise ValueError(f"{path}.kind: choose a derivable link kind from {KINDS}")
     required = tuple(key for key in _REQUIRED[kind] if key not in deferred)
     _shape(row, path, ("kind", *required), _COMMON | _PER_KIND[kind])
     for key, value in row.items():
         field = f"{path}.{key}"
-        if key in {"kind", "receiver", "corner", "sizing", "layer", "medium"}:
+        if key in {"kind", "receiver", "corner", "sizing", "layer"}:
             text(value, field)
         elif key == "calibrate":
             if value not in (None, "spice"):
@@ -689,22 +678,20 @@ def validate_link_inputs(record, path, *, deferred=()):
             from silicon.esd import validate_esd
 
             validate_esd(value, field)
-        elif key == "transceiver":
-            if not isinstance(value, dict):
-                raise ValueError(f"{field}: expected a mapping of transceiver settings (silicon.serdes)")
         elif key == "include_boundary_ff":
             if type(value) is not bool:
                 raise ValueError(f"{field}: expected a Boolean")
         else:
             nonnegative = {"activity", "miller", "miller_delay", "clock_margin_ps", "max_delay_penalty"}
-            _number(value, field, positive=key not in nonnegative, integer=key == "mux_ratio")
-            if (value < 0 or (key == "activity" and value > 1) or (key in ("miller", "miller_delay") and value > 2)
-                    or (key == "mux_ratio" and value < 2)):
+            _number(value, field, positive=key not in nonnegative)
+            if value < 0 or (key == "activity" and value > 1) or (key in ("miller", "miller_delay") and value > 2):
                 raise ValueError(f"{field}: value is outside the link characterization domain")
 
 
 def resolve_params(tech: TechSpec, kind: str, params: Dict[str, Any], max_activity: float = 1.0) -> Dict[str, Any]:
     """Validate and fill defaults. Unknown or misplaced parameters raise."""
+    if kind == "serdes":
+        raise ValueError(SERDES_NOT_DERIVED)
     if kind not in KINDS:
         raise ValueError(f"unknown link kind {kind!r}; derivable kinds: {KINDS}")
     allowed = _COMMON | _PER_KIND[kind]
@@ -723,29 +710,9 @@ def resolve_params(tech: TechSpec, kind: str, params: Dict[str, Any], max_activi
     p.setdefault("corner", "TT")
     p.setdefault("calibrate", None)
     p.setdefault("miller", tech.link_defaults["miller"])
-    if kind == "serdes":
-        if p.get("receiver", "serdes") != "serdes":
-            raise ValueError("serdes links have their own sampler; do not set `receiver`")
-        p["receiver"] = "serdes"
-        p.setdefault("medium", "hybrid_bond")
-        p.setdefault("bond_scale", tech.link_defaults["bond_scale"])
-        if p["medium"] not in ("hybrid_bond", "microbump", "interposer"):
-            raise ValueError(f"serdes medium must be 'hybrid_bond', 'microbump' or 'interposer', got {p['medium']!r}")
-        if (p["medium"] == "interposer") != ("length_mm" in p):
-            raise ValueError("serdes: length_mm is the interposer RDL length; give it with medium 'interposer' only")
-        if "transceiver" in p:
-            from silicon.serdes import resolve_transceiver
-
-            p["transceiver"] = resolve_transceiver(tech, p["transceiver"])
-            if p["calibrate"] == "spice":
-                raise ValueError("transceiver: analytical only; its ngspice check is the eye bench of "
-                                 "vlsr.derivations.interconnect")
-        if int(p["mux_ratio"]) < 2:
-            raise ValueError("serdes mux_ratio must be >= 2")
-    else:
-        p.setdefault("receiver", "full_swing")
-        if p["receiver"] not in RECEIVERS:
-            raise ValueError(f"unknown receiver {p['receiver']!r}; choose from {RECEIVERS}")
+    p.setdefault("receiver", "full_swing")
+    if p["receiver"] not in RECEIVERS:
+        raise ValueError(f"unknown receiver {p['receiver']!r}; choose from {RECEIVERS}")
     if p["receiver"] in SPICE_ONLY_RECEIVERS:
         if p["calibrate"] != "spice":
             raise ValueError(f"receiver {p['receiver']!r} has no validated analytical model (its legacy curve fit is "
@@ -816,7 +783,7 @@ def spice_neighbor_mode(p: Dict[str, Any]) -> str:
         raise ValueError(f"calibrate='spice' supports miller 0 (neighbours switch the same way), 1 (quiet) or 2 "
                          f"(opposite), got {m}; an expected value such as 1.0 for random neighbours is simulated "
                          "as quiet neighbours")
-    if m != 1.0 and p.get("receiver", "full_swing") not in ("full_swing", "serdes"):
+    if m != 1.0 and p.get("receiver", "full_swing") != "full_swing":
         raise ValueError(f"calibrate='spice' with receiver {p['receiver']!r} simulates quiet neighbours only "
                          f"(miller 1); miller={m} is not supported for it")
     return _NEIGHBOR_MODES[int(m)]
@@ -843,13 +810,9 @@ def link_channel(tech: TechSpec, kind: str, p: Dict[str, Any], esd_scale: float 
         return interposer_channel(tech, p["length_mm"] * 1000.0, m, p["corner"],
                                   bump_pitch_um=p.get("bump_pitch_um"), c_esd_ff=c_esd,
                                   rdl_resistivity_ohm_m=p.get("rdl_resistivity_ohm_m"))
-    bkind = p.get("medium", "hybrid_bond") if kind == "serdes" else kind
-    if bkind == "interposer":
-        return interposer_channel(tech, p["length_mm"] * 1000.0, m, p["corner"], bump_pitch_um=p["pitch_um"],
-                                  c_esd_ff=c_esd)
     if c_esd:
-        return bond_channel(tech, bkind, p["pitch_um"], m, p["bond_scale"], p["corner"], c_esd_ff=c_esd)
-    return bond_channel(tech, bkind, p["pitch_um"], m, p["bond_scale"], p["corner"])
+        return bond_channel(tech, kind, p["pitch_um"], m, p["bond_scale"], p["corner"], c_esd_ff=c_esd)
+    return bond_channel(tech, kind, p["pitch_um"], m, p["bond_scale"], p["corner"])
 
 
 def check_analytical_corner(tech: TechSpec, corner: str) -> None:
@@ -871,8 +834,6 @@ def design_link(tech: TechSpec, kind: str, p: Dict[str, Any], *, compact_sizing=
     r_scale = _device_r_scale(tech, corner, vdd)          # identity at TT (the only corner allowed here)
     clock = float(p["clock_ghz"])
     margin = float(p["clock_margin_ps"])
-    mux = int(p["mux_ratio"]) if kind == "serdes" else 1
-    line_clock = clock * mux
     guard = tech.timing.guard_frac(rx)
     notes: List[str] = []
     # Sizing and delay at miller_delay when given (else miller); the channel's coupling energy is moved to `miller`
@@ -895,25 +856,20 @@ def design_link(tech: TechSpec, kind: str, p: Dict[str, Any], *, compact_sizing=
     elif kind == "interposer_25d":
         ip = tech.interposer
         lane_pitch = max(ip.trace_pitch_um / ip.rdl_layers, p["bump_pitch_um"] ** 2 / ip.shoreline_depth_um)
-    elif kind == "serdes" and p.get("medium") == "interposer":
-        ip = tech.interposer
-        lane_pitch = max(ip.trace_pitch_um / ip.rdl_layers, p["pitch_um"] ** 2 / ip.shoreline_depth_um)
     else:
         lane_pitch = p["pitch_um"]
-    if kind == "serdes" and "transceiver" in p:
-        return _transceiver_design(tech, kind, p, ch, esd, lane_pitch, m_d, m_e)
 
     def rate(delay: float) -> float:
         return link_rate_gbps(tech, delay, vdd, margin, guard)
 
     def t_bit_ps(delay: float) -> float:
-        return 1000.0 / min(rate(delay), line_clock)
+        return 1000.0 / min(rate(delay), clock)
 
     def meets_clock(delay: float) -> bool:
-        return rate(delay) >= line_clock
+        return rate(delay) >= clock
 
     sizing, pen = p.get("sizing"), p.get("max_delay_penalty")
-    if rx in ("full_swing", "serdes"):
+    if rx == "full_swing":
         r = _full_swing(tech, ch, vdd, a, sizing, pen, r_scale, t_bit_ps, meets_clock, compact=compact_sizing,
                         installed=installed)
     elif rx == "strongarm":
@@ -932,25 +888,12 @@ def design_link(tech: TechSpec, kind: str, p: Dict[str, Any], *, compact_sizing=
         notes.append("no sizing meets the tech's max-transition rule on this channel; slow edges add short-circuit "
                      "energy the analytical model does not include (use calibrate='spice')")
     link_rate = rate(delay)
-    lane_rate = min(link_rate, line_clock)
+    lane_rate = min(link_rate, clock)
     e_clk = r["e_clk"]
     e_toggle = r["e_toggle"]
     cell = max(r["tx_area"], r["rx_area"])
     leak_units = r["leak_units"]
     e_ff = 0.0
-    if kind == "serdes":
-        # M:1 shift-register serializer at M*f_clk plus an M-bit parallel register at f_clk, and the
-        # mirror deserializer. Per bit: 2M flops clocked each UI (ser + des shift registers) and
-        # 2 flops' worth of parallel-register clocking (2M flops clocked once per M bits).
-        ff_clk, ff_dat, ff_leak, ff_area = _boundary_ff(tech, vdd, a, 2 * mux)
-        par_clk, par_dat, _, _ = _boundary_ff(tech, vdd, a, 2)
-        e_clk += ff_clk + par_clk
-        e_ff += ff_dat + par_dat
-        e_toggle += _boundary_ff(tech, vdd, 1.0, 2 * mux)[1] + _boundary_ff(tech, vdd, 1.0, 2)[1]
-        leak_units += 2 * (2 * mux) * tech.circuit("boundary_ff")["leak_units"]
-        cell += 2 * mux * ff_area                       # one die holds the serializer, the other the deserializer
-        notes.append(f"{mux}:1 shift-register SerDes; lane = one physical bond at {lane_rate:.2f} Gb/s")
-        notes.append(SERDES_CLOCK_NOTE)
     if p["include_boundary_ff"]:
         ff_clk, ff_dat, ff_leak, ff_area = _boundary_ff(tech, vdd, a, 2)
         e_clk += ff_clk
@@ -965,7 +908,7 @@ def design_link(tech: TechSpec, kind: str, p: Dict[str, Any], *, compact_sizing=
     t_bit = 1000.0 / lane_rate
     p_leak = tech.leak_power_uw(leak_units, vdd)
     e_leak = p_leak * t_bit * 1e-6                      # uW * ps -> pJ
-    if kind in ("hybrid_bond_3d", "microbump_3d", "serdes"):
+    if kind in ("hybrid_bond_3d", "microbump_3d"):
         lane_area = max(p["pitch_um"] ** 2, cell)       # per physical bond: bond site or I/O cell
         lane_pitch = math.sqrt(lane_area)
     elif kind == "interposer_25d":
@@ -988,22 +931,12 @@ def design_link(tech: TechSpec, kind: str, p: Dict[str, Any], *, compact_sizing=
     )
 
 
-def _transceiver_design(tech: TechSpec, kind: str, p: Dict[str, Any], ch: Channel, esd: Any, lane_pitch: float,
-                        m_d: float, m_e: float) -> LinkDesign:
-    """A SerDes lane with the opt-in transceiver (silicon.serdes)."""
-    from silicon.serdes import transceiver_link_fields
-
-    return LinkDesign(**transceiver_link_fields(tech, kind, p, ch, esd, lane_pitch, m_d, m_e))
-
-
 def _source(tech: TechSpec, kind: str, p: Dict[str, Any], d: LinkDesign) -> str:
     sizing = f", {p['sizing']} sizing" if "sizing" in p else ""
     model = {
         "full_swing": "Elmore/alpha-power full-swing driver chain" + (" + repeaters" if kind == "wire_2d" else ""),
         "strongarm": "low-swing driver + StrongARM (resolve/clock energy fitted to SPICE by silicon.calibrate)",
         "hiraki95_cs": "switched-cap driver + comparator", "zhang98_pd": "dual-rail pseudo-differential",
-        "serdes": ("M:1 SerDes, equalized StrongARM receiver, PLL and " + p["transceiver"]["clocking"] + " clocking"
-                   if "transceiver" in p else "M:1 shift-register SerDes over one bond"),
     }[d.receiver]
     if d.spice:
         s = d.spice
@@ -1024,12 +957,12 @@ def tech_assumptions_used(tech: TechSpec, kind: str, p: Dict[str, Any]) -> Dict[
     records = []
     if kind == "wire_2d":
         records.append(f"metal.{p['layer']}")
-    elif kind == "interposer_25d" or p.get("medium") == "interposer":
+    elif kind == "interposer_25d":
         records.append("interposer")
         if tech.interposer.bump_c_ff is None:               # its end bumps are the microbump model
             records.append("vertical.microbump")
     else:
-        vk = "microbump" if (kind == "microbump_3d" or p.get("medium") == "microbump") else "hybrid_bond"
+        vk = "microbump" if kind == "microbump_3d" else "hybrid_bond"
         records.append(f"vertical.{vk}")
         if tech.bond_model(vk).stub_len_over_pitch:         # a landing-metal stub is part of the channel
             records.append(f"metal.{tech.bond_model(vk).landing_layer}")
@@ -1087,10 +1020,6 @@ def characterize_link_detailed(name: str, tech: Any, kind: str, *, compact_sizin
     extra: Dict[str, Any] = {"lane_pitch_um": d.lane_pitch_um} if "lane_pitch_um" in fields_ else {}
     if "assumptions" in fields_:
         extra["assumptions"] = tech_assumptions_used(ts, kind, p)
-        if kind == "serdes" and "transceiver" in p:
-            extra["assumptions"]["silicon.serdes.transceiver"] = TRANSCEIVER_NOTE
-        elif kind == "serdes":
-            extra["assumptions"]["silicon.serdes.clock_generation"] = SERDES_CLOCK_NOTE
         if d.c_esd_ff:
             extra["assumptions"]["silicon.esd"] = esd_statement(ts, kind, p, d, compact_sizing)
     # Contract (vlsr.spec.LinkModel): energy_pj_per_bit = fixed + activity * switching; leakage per lane.

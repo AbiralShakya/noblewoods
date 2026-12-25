@@ -11,7 +11,7 @@ from silicon.tech import load_tech
 
 TECH = "45nm"
 OFF_DIE = (("hybrid_bond_3d", {"pitch_um": 4.0}), ("microbump_3d", {"pitch_um": 50.0}),
-           ("interposer_25d", {"length_mm": 4.0}), ("serdes", {"pitch_um": 4.0, "mux_ratio": 4}))
+           ("interposer_25d", {"length_mm": 4.0}))
 
 
 @pytest.fixture(scope="module")

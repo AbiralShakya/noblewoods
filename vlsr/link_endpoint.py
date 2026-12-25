@@ -77,22 +77,20 @@ def parallel_payload_capacity(medium, signal_budget):
     return modules * lanes + max(0, remaining - (signal_lanes - lanes))
 
 
-def routed_lane(technology, kind, length_mm, lane_rate, bump_pitch_um, mux_ratio, activity, *, microbump=None):
+def routed_lane(technology, kind, length_mm, lane_rate, bump_pitch_um, activity, *, microbump=None):
     """Size a lane at the physical route and its declared payload clock (cached per active package technology, whose
     geometry silicon.tech.load_tech applies)."""
     from vlsr.package_technology import current
 
-    return _routed_lane(technology, kind, length_mm, lane_rate, bump_pitch_um, mux_ratio, activity,
+    return _routed_lane(technology, kind, length_mm, lane_rate, bump_pitch_um, activity,
                         microbump=microbump, package=current())
 
 
 @lru_cache
-def _routed_lane(technology, kind, length_mm, lane_rate, bump_pitch_um, mux_ratio, activity, *, microbump=None,
-                 package=None):
+def _routed_lane(technology, kind, length_mm, lane_rate, bump_pitch_um, activity, *, microbump=None, package=None):
     from silicon.links import characterize_link_detailed
 
-    geometry = ({"medium": "interposer", "pitch_um": bump_pitch_um, "mux_ratio": mux_ratio}
-                if kind == "serdes" else {"bump_pitch_um": bump_pitch_um})
+    geometry = {"bump_pitch_um": bump_pitch_um}
     if microbump is not None:
         from dataclasses import replace
 
@@ -101,7 +99,7 @@ def _routed_lane(technology, kind, length_mm, lane_rate, bump_pitch_um, mux_rati
         technology = replace(load_tech(technology), microbump=microbump)
         geometry["source"] = f"Conditional microbump budget. {microbump.source}"
     return characterize_link_detailed("fabric_lane", technology, kind, length_mm=length_mm,
-                                      clock_ghz=lane_rate / mux_ratio, activity=activity, **geometry)
+                                      clock_ghz=lane_rate, activity=activity, **geometry)
 
 
 def parallel_circuits(medium, payload_lanes, activity, *, ports):
