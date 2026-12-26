@@ -1,5 +1,5 @@
 #!/bin/sh
-# Container entrypoint. Arguments are a vlsr command (`ui`, `design my_chip.yaml`, `mcp`, `doctor`, ...) or any
+# Container entrypoint. Arguments are a vlsr command (`ui`, `design my_design.yaml`, `mcp`, `doctor`, ...) or any
 # program in the image (`bash`, `python`). With no arguments, or `ui`, the workbench listens on $HOST:$PORT
 # (0.0.0.0:8000 by default) and does not try to open a browser inside the container.
 set -e

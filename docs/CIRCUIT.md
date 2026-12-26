@@ -1,6 +1,6 @@
 # What does your circuit do for a real model?
 
-You designed one block of a chip. This says what a whole step of a language model gains from it, and the most that any circuit in its place could gain. No Python is needed. One circuit takes about half a minute on a laptop, and the first table one to two minutes.
+You designed one block of a chip. This says what a whole step of a language model gains from it, and the most that any circuit in its place could gain. No Python is needed. One circuit takes about half a minute on a laptop with 8 cores or more, and the first table one to two minutes. On 4 cores expect twice that.
 
 ## 1. See what each block is worth
 

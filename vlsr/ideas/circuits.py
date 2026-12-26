@@ -432,17 +432,18 @@ def _run_job(k):
         return None, f"{type(e).__name__}: {e}"
 
 
-def runs(jobs: Sequence[Tuple[str, Any, Any, Mapping[str, Any]]], workers: Optional[int] = None) -> List[Tuple[Optional[Dict[str, Any]], Optional[str]]]:
-    """Steps on several chips at once: (summary, None) or (None, why it was refused), in order."""
+def runs(jobs: Sequence[Tuple[str, Any, Any, Mapping[str, Any]]], workers: Optional[int] = None, told=None) -> List[Tuple[Optional[Dict[str, Any]], Optional[str]]]:
+    """Steps on several chips at once: (summary, None) or (None, why it was refused), in order. ``told(done, all)`` is called as they finish."""
     import multiprocessing
     global _jobs
+    told = told or (lambda done, all: None)
     _jobs = list(jobs)
     n = min(len(_jobs), workers or os.cpu_count() or 1)
     try:
         if n <= 1:
-            return [_run_job(k) for k in range(len(_jobs))]
+            return [(_run_job(k), told(k + 1, len(_jobs)))[0] for k in range(len(_jobs))]
         with multiprocessing.get_context("fork").Pool(n) as pool:
-            return pool.map(_run_job, range(len(_jobs)), chunksize=1)
+            return [(x, told(k + 1, len(_jobs)))[0] for k, x in enumerate(pool.imap(_run_job, range(len(_jobs)), chunksize=1))]
     finally:
         _jobs = []
 

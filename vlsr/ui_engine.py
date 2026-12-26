@@ -2036,6 +2036,15 @@ def retire(pool: cf.ProcessPoolExecutor) -> None:
         _RETIRED.append(pool)
 
 
+def _workers_that_fit() -> int:
+    """A worker grows to about 2 GB in use, and the server, the browser and the system want 3."""
+    try:
+        memory = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
+    except (AttributeError, OSError, ValueError):
+        return 12
+    return max(1, int((memory / 2**30 - 3) / 2))
+
+
 class Engine:
     """The worker pool and the result cache.
 
@@ -2047,9 +2056,10 @@ class Engine:
     MAX_ATTEMPTS = 2        # runs of a task whose worker dies
     FAILING_AFTER = 3       # pools lost in a row, with nothing finishing in between, before health reports a failure
     TASK_SLOTS = 4096
+    STOP_S = 3.0            # what a worker gets to finish when the server stops
 
     def __init__(self, workers: Optional[int] = None, cache_size: int = 256):
-        self.workers = workers or int(os.environ.get("VLSR_WORKERS") or max(1, min(12, (os.cpu_count() or 2) - 1)))
+        self.workers = workers or int(os.environ.get("VLSR_WORKERS") or max(1, min(12, (os.cpu_count() or 2) - 1, _workers_that_fit())))
         self.cache_size = cache_size
         self._cache: "OrderedDict[str, Dict[str, Any]]" = OrderedDict()
         self._inflight: Dict[str, _Task] = {}
@@ -2078,8 +2088,20 @@ class Engine:
         # Wait outside the lock: evaluations that finish meanwhile need it to store their results.
         with self._lock:
             pool, self._pool = self._pool, None
-        if pool is not None:
-            pool.shutdown(wait=True, cancel_futures=True)
+        if pool is None:
+            return
+        for slot in range(self.TASK_SLOTS):         # work under way stops at its next check
+            self._abandoned[slot] = 1
+        pool.stopped = True
+        workers = list((getattr(pool, "_processes", None) or {}).values())
+        pool.shutdown(wait=False, cancel_futures=True)
+        end = time.monotonic() + self.STOP_S
+        for worker in workers:
+            worker.join(max(0.0, end - time.monotonic()))
+        for worker in workers:
+            if worker.is_alive():
+                worker.terminate()
+        pool.shutdown(wait=True)
 
     def health(self) -> Dict[str, Any]:
         """The worker pool's state: ``idle`` (not started), ``ok``, ``recovering`` (a worker died; the pool is being
@@ -2164,7 +2186,9 @@ class Engine:
             self._resolve(task, error=EvaluationStopped("the evaluation was stopped before it ran"))
             return
         error = inner.exception()
-        if isinstance(error, BrokenProcessPool):
+        if isinstance(error, BrokenProcessPool) and getattr(pool, "stopped", False):
+            error = EvaluationStopped("the server is stopping")
+        elif isinstance(error, BrokenProcessPool):
             self._discard(pool)
             if task.attempts < self.MAX_ATTEMPTS and not task.abandoned:
                 self._dispatch(task)

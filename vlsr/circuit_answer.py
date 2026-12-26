@@ -8,6 +8,7 @@ A value is a factor (``x0.5``), a change (``-30%``) or a number in the block's o
 from __future__ import annotations
 
 import json
+import sys
 import math
 import re
 from pathlib import Path
@@ -104,6 +105,12 @@ def _planner() -> Optional[str]:
     return missing_mapper_note() or None
 
 
+def _told(done: int, all: int) -> None:
+    """How far it is, for somebody at a terminal."""
+    if sys.stderr.isatty():
+        print(f"\r  {done} of {all} steps simulated" if done < all else "\r" + " " * 40 + "\r", end="", file=sys.stderr, flush=True)
+
+
 def _ratio(new, old, key):
     return None if not (new and old) else new[key] / old[key]
 
@@ -119,7 +126,7 @@ def ceilings(chip: Any = CHIP, model: str = MODEL, steps: Optional[Sequence[str]
         for block in have:
             for what, edited in _limits(spec, have, block):
                 jobs.append((model_path, edited, None, point)); keys.append((title, block, what))
-    seen = dict(zip(keys, runs(jobs, workers)))
+    seen = dict(zip(keys, runs(jobs, workers, _told)))
     rows = []
     for block, own in have.items():
         row = {"block": block, "is": BLOCKS[block][0], "values": dict(own.values), "steps": {}}
@@ -147,7 +154,7 @@ def answer(block: str, given: Mapping[str, str], *, chip: Any = CHIP, model: str
     for title, point in _steps(steps):
         for what, c in [("before", spec), ("after", edited), *_limits(plain, have, block), *ends]:
             jobs.append((model_path, c, None, point)); keys.append((title, what))
-    seen = dict(zip(keys, runs(jobs, workers)))
+    seen = dict(zip(keys, runs(jobs, workers, _told)))
     rows = []
     for title, _ in _steps(steps):
         (base, why), (after, refused) = seen[title, "before"], seen[title, "after"]

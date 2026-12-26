@@ -29,7 +29,7 @@ export function run(q: Inverter, w: Wire): Solved {
 export function busOf(ctx: Ctx, w: WireSetup) {
   const b = ctx.run?.boundaries.find((x) => x.name === "logic_controller_to_bank"), die = ctx.run?.geometry.dies.find((d) => d.role === "logic"); if (!b?.bandwidth_bytes_per_s || !b.energy_per_bit_j) return null;
   const rate = 1e3 / w.period, lanes = Math.round((b.bandwidth_bytes_per_s * 8) / (rate * 1e9)); const layers = ctx.get<string>("accuracy.bus_cross_section", ""), per = layers === "m8_m10" ? 1 / 0.8 + 1 / 1.6 : layers === "asap7_m9" ? 1 / 0.32 : 1 / 0.8, room = die ? Math.floor(Math.sqrt(die.area_mm2) * 1000 * 0.5 * per) : null;
-  return { room, tb: b.bandwidth_bytes_per_s / 1e12, rate, lanes, edge: die ? Math.sqrt(die.area_mm2) : null, fj: b.energy_per_bit_j * 1e15, mj: ((b.actual_energy_j ?? 0) * 1e3) / ctx.run!.tokens_per_step, busy: (b.actual_time_s ?? 0) / ctx.run!.summary.step_time_s };
+  return { room, tb: b.bandwidth_bytes_per_s / 1e12, rate, lanes, edge: die ? Math.sqrt(die.area_mm2) : null, fj: b.energy_per_bit_j * 1e15, mj: ((b.actual_energy_j ?? 0) * 1e3) / ctx.run!.tokens_per_step, run: b.bytes_per_step ? ((b.actual_energy_j ?? 0) * 1e15) / (8 * b.bytes_per_step) : 0, busy: (b.actual_time_s ?? 0) / ctx.run!.summary.step_time_s };
 }
 
 /** The metal stack cut across the chosen wire. One scale in both directions. */
@@ -108,7 +108,7 @@ export function energy(ctx: Ctx, w: WireSetup) {
 export function WireSheet({ ctx, o, w }: { ctx: Ctx; o: Opt; w: WireSetup }) {
   const slow = o.when === "slow", b = busOf(ctx, w), e = energy(ctx, w), s = run(w.ss, w.slow), layers = ctx.get<string>("accuracy.bus_cross_section", ""), where = layers === "m8_m10" ? "metal 8 and metal 10" : layers === "m8" ? "metal 8" : "metal 8";
   return <Sheet>
-    {b && <p className="text-[13px] text-ink">{`${n0(b.lanes)} wires on ${where} ${b.edge ? `cross the ${s3(b.edge)} mm die edge where the HBM controllers sit` : "form the bus"}, each at ${n0(b.rate * 1000)} Mb/s: ${s3(b.tb)} TB/s. A bit costs ${n0(b.fj)} fJ over ${s3(w.full)} mm, ${s3(b.mj)} mJ per token.`}{b.room && b.lanes > 1.02 * b.room ? <span className="text-warn">{` Half the tracks at that edge hold only ${n0(b.room)}, so the run counts wires that do not fit.`}</span> : null}</p>}
+    {b && <p className="text-[13px] text-ink">{`${n0(b.lanes)} wires on ${where} ${b.edge ? `cross the ${s3(b.edge)} mm die edge where the HBM controllers sit` : "form the bus"}, each at ${n0(b.rate * 1000)} Mb/s: ${s3(b.tb)} TB/s. A bit of random data costs ${n0(b.fj)} fJ over ${s3(w.full)} mm. The run charges ${n0(b.run)} fJ for each bit HBM delivers, ${s3(b.mj)} mJ per token.`}{b.room && b.lanes > 1.02 * b.room ? <span className="text-warn">{` Half the tracks at that edge hold only ${n0(b.room)}, so the run counts wires that do not fit.`}</span> : null}</p>}
     <Pair cols="grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]"><Stack w={w} /><Lane w={w} slow={slow} /></Pair>
     <Pair cols="grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]"><Reach w={w} slow={slow} />
       <Table title="Moving a bit on a die" head={["", "fJ per bit per mm", "ps per mm"]} rows={[

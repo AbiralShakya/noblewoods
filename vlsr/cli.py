@@ -743,8 +743,7 @@ def _cmd_ui(a: argparse.Namespace) -> int:
         raise ValueError(f"--port must be between 1 and 65535, got {a.port}")
     import socket
 
-    import uvicorn
-
+    from vlsr import ui_server
     from vlsr.ui_server import announced
 
     try:        # before a browser opens on whatever else serves this port
@@ -764,7 +763,7 @@ def _cmd_ui(a: argparse.Namespace) -> int:
         threading.Timer(1.0, webbrowser.open, args=(url,)).start()
     print(f"Serving the VLSR interface at {url} (Ctrl+C to stop)", file=sys.stderr)
     with announced(a.port):         # so that the CLI, the MCP server and vlsr cache find it
-        uvicorn.run("vlsr.ui_server:app", host=a.host, port=a.port, log_level="info")
+        ui_server.serve(ui_server.app, host=a.host, port=a.port)
     return 0
 
 

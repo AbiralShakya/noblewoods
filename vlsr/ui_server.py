@@ -642,6 +642,7 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
         if warm:
             state.engine.warm()
         yield
+        app.state.stack_runner.stop()
         state.engine.shutdown()
 
     app = FastAPI(title="VLSR Workbench", version=distribution_version(), lifespan=lifespan,
@@ -765,6 +766,8 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
                 while True:
                     try:
                         payload = await asyncio.wait_for(q.get(), timeout=15)
+                        if payload is None:         # the server is stopping
+                            return
                         yield f"event: ui_command\ndata: {payload}\n\n"
                     except asyncio.TimeoutError:
                         yield ": ping\n\n"
@@ -1489,6 +1492,30 @@ def _discoverable(url: str):
             signal.signal(signal.SIGTERM, previous if previous is not None else signal.SIG_DFL)
 
 
+def serve(application, *, host: str, port: int) -> None:
+    """Run the server until Ctrl+C or a signal. An open page holds its event stream and an evaluation its request: both end first, so that the server can."""
+    import uvicorn
+
+    class Server(uvicorn.Server):
+        def handle_exit(self, sig, frame):
+            for reader in list(_sse_subscribers):
+                try:
+                    reader.put_nowait(None)
+                except asyncio.QueueFull:
+                    pass
+            _threading.Thread(target=self.stop_work, daemon=True).start()
+            super().handle_exit(sig, frame)
+
+        def stop_work(self):
+            state = self.config.loaded_app_state
+            state.stack_runner.stop()
+            state.vlsr.engine.shutdown()
+
+    config = uvicorn.Config(application, host=host, port=port, log_level="info", timeout_graceful_shutdown=8)
+    config.loaded_app_state = application.state
+    Server(config).run()
+
+
 def _switched_on(variable: str) -> bool:
     return os.environ.get(variable, "").strip().lower() not in ("", "0", "false", "no")
 
@@ -1522,7 +1549,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         threading.Timer(1.5, lambda: webbrowser.open(url)).start()
     print(f"VLSR workbench at {url}")
     with announced(args.port, hosted=args.hosted):
-        uvicorn.run(application, host=args.host, port=args.port, log_level="info")
+        serve(application, host=args.host, port=args.port)
     return 0
 
 

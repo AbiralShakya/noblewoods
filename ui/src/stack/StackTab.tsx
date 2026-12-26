@@ -49,6 +49,9 @@ function NoteBox({ n, ctx, active, go }: { n: Note; ctx: Ctx; active: string | n
   );
 }
 
+/** A change of a page's list that is in the chip file, and what the page's drawing showed before it. */
+type Applied = { id: string; change: Sweep; opts: Opt };
+
 /** The walk from a wire to a token. Every step reads one chip file and one engine run. */
 export default function StackTab({ workload, dark }: { workload: Ctx["workload"]; dark: boolean }) {
   const [fixed, setFixed] = useState<{ spec: string; steps: Record<string, any>; corrected: Record<string, Record<string, string>> } | null>(null);
@@ -58,19 +61,19 @@ export default function StackTab({ workload, dark }: { workload: Ctx["workload"]
   const [id, setId] = useState(() => VIEWS.find((v) => `#stack-${v.id}` === location.hash)?.id ?? VIEWS[0].id);
   const [opts, setOpts] = useState<Record<string, Opt>>(() => Object.fromEntries(VIEWS.map((v) => [v.id, { ...v.options }])));
   const [run, setRun] = useState<PointResult | null>(null);
-  const [before, setBefore] = useState<PointResult | null>(null);
+  const [ours, setOurs] = useState<Record<string, PointResult>>({});        // the chip file as it came, one run for each workload
   const [refused, setRefused] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [, setNonce] = useState(0);
-  const [tried, setTried] = useState<{ id: string; ask: string; opts: Opt; text: string } | null>(null);
+  const [applied, setApplied] = useState<Applied[]>([]), [waited, setWaited] = useState(0);
   const shown = useRef(""), viewer = useRef(Math.random().toString(36).slice(2));
-  const doc = useRef<Document | null>(null);
+  const doc = useRef<Document | null>(null), base = useRef("");
   const view = VIEWS.find((v) => v.id === id) ?? VIEWS[0];
 
   useEffect(() => { let on = true; fetch("/api/stack").then((r) => (r.ok ? r.json() : Promise.reject(new Error(`${r.status} ${r.statusText}`)))).then((d) => { if (on) { doc.current = parseDocument(d.spec); setText(d.spec); setFixed(d); } }, (e) => on && setFailed(e.message)); return () => { on = false; }; }, []);
 
-  const write = useCallback((t: string) => {
-    setText(t); const d = parseDocument(t);
+  const write = useCallback((t: string, applied: Applied[] = []) => {
+    setApplied(applied); setText(t); const d = parseDocument(t);
     if (d.errors.length || typeof d.toJS() !== "object" || d.toJS() === null) { setBad((d.errors[0]?.message ?? "This is not a chip file").split("\n")[0]); return; }
     doc.current = d; setBad(null);
   }, []);
@@ -93,34 +96,49 @@ export default function StackTab({ workload, dark }: { workload: Ctx["workload"]
     const wait = setTimeout(() => {
       fetch("/api/stack/point", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ spec: doc.current!.toString(), ...workload, viewer: viewer.current }) })
         .then(async (r) => (r.ok ? r.json() : { ok: false, reason: (await r.json().catch(() => null))?.error ?? `${r.status} ${r.statusText}` }), () => ({ ok: false, reason: "The VLSR server can't be reached." }))
-        .then((x: PointResult) => { if (!on || x.superseded) return; setBusy(false); if (x.ok) { setRefused(null); setRun((old) => { setBefore(old); return x; }); } else setRefused(x.reason ?? "The engine gave no reason."); });
+        .then((x: PointResult) => { if (!on || x.superseded) return; setBusy(false); if (x.ok) { setRefused(null); setRun(x); } else setRefused(x.reason ?? "The engine gave no reason."); });
     }, 600);
     return () => { on = false; clearTimeout(wait); };
   }, [fixed, text, bad, workload.model, workload.phase, workload.batch, workload.context]);
+
+  // The same workload on the chip file as it came, to compare with. The server keeps it, so it is run once.
+  const same = !!fixed && text === fixed.spec, load = JSON.stringify([workload.model, workload.phase, workload.batch, workload.context]);
+  const now = run?.request && JSON.stringify([run.request.model, run.request.phase, run.request.batch, run.request.context]) === load;
+  useEffect(() => {
+    if (!fixed || same || busy || refused || ours[load]) return; let on = true;
+    fetch("/api/stack/point", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ spec: fixed.spec, ...workload, viewer: `${viewer.current}-ours` }) })
+      .then((r) => (r.ok ? r.json() : null), () => null).then((x: PointResult | null) => { if (on && x?.ok) setOurs((all) => ({ ...all, [load]: x })); });
+    return () => { on = false; };
+  }, [fixed, same, busy, refused, load, ours]);
+  useEffect(() => { if (!busy) { setWaited(0); return; } const from = Date.now(), t = setInterval(() => setWaited(Math.round((Date.now() - from) / 1000)), 1000); return () => clearInterval(t); }, [busy, load, text]);
 
   useEffect(() => { (window as any).stack = { go: (to: string) => { if (VIEWS.some((v) => v.id === to)) setId(to); } }; }, []);
   const o = opts[id];
   const setO = useCallback((patch: Opt) => setOpts((all) => ({ ...all, [id]: { ...all[id], ...patch } })), [id]);
   useEffect(() => {
-    if (!ctx || shown.current === id) return; if (tried && tried.id !== id) attempt(null); shown.current = id; history.replaceState(null, "", `#stack-${id}`);
+    if (!ctx || shown.current === id) return; shown.current = id; history.replaceState(null, "", `#stack-${id}`);
   }, [ctx, id]);
 
-  // A sweep changes the drawing or the chip file, and "Revert" returns both to what they were.
+  // The chip file is the one that came plus the changes in force, in order. One page has one change in force at a time. An edit by hand
+  // keeps what the changes did and ends their Revert buttons: from there "Back to the first chip" is the way back.
   const attempt = (t: Sweep | null) => {
-    const from = tried ?? { id, ask: "", opts: opts[id], text };
-    if (tried && (!t || tried.id === id)) { setOpts((all) => ({ ...all, [tried.id]: tried.opts })); if (tried.text !== text) write(tried.text); }
-    if (!t || !ctx) { setTried(null); return; }
-    const kept = tried?.id === id ? from : { id, ask: "", opts: opts[id], text };
-    setOpts((all) => ({ ...all, [id]: { ...kept.opts, ...t.set } }));
-    if (t.edit) { const d = parseDocument(kept.text); for (const [p, v] of t.edit) setPath(d, p, v); write(d.toString({ lineWidth: 0 })); }
-    setTried({ ...kept, ask: t.change });
+    if (!fixed || !ctx) return;
+    const mine = applied.find((a) => a.id === id), rest = applied.filter((a) => a.id !== id), was = mine?.opts ?? opts[id];
+    const next = t ? [...rest, { id, change: t, opts: was }] : rest;
+    setOpts((all) => ({ ...all, [id]: { ...was, ...(t?.set ?? {}) } }));
+    if (!t?.edit && !mine?.change.edit) { setApplied(next); return; }
+    const from = applied.some((a) => a.change.edit) ? base.current : text; base.current = from;
+    const d = parseDocument(from); for (const a of next) for (const [p, v] of a.change.edit ?? []) setPath(d, p, v);
+    write(next.some((a) => a.change.edit) ? d.toString({ lineWidth: 0 }) : from, next);
   };
+  const back = () => { setOpts((all) => ({ ...all, ...Object.fromEntries(applied.map((a) => [a.id, a.opts])) })); write(fixed!.spec); };
 
   if (failed) return <div role="alert" className="grid flex-1 place-items-center text-[12px] text-ink-2">This view could not load: {failed}</div>;
-  if (!ctx) return <div className="grid flex-1 place-items-center text-[12px] text-ink-3">Loading…</div>;
+  if (!ctx) return <div className="grid flex-1 place-items-center text-[12px] text-ink-3">Loading. The first time takes about 20 seconds.</div>;
   const facts = view.facts?.(ctx, o), controls = view.controls?.(ctx, o, setO) ?? [];
   // The picture is of another workload than the one chosen: say so, and do not draw it at full strength.
   const q = run?.request, old = busy && !!q && (q.model !== workload.model || q.phase !== workload.phase || q.batch !== workload.batch || q.context !== workload.context);
+  const before = !same && now && !busy ? ours[load] : null, edits = applied.filter((a) => a.change.edit);
   const d = (a: number, b?: number | null) => (b && Math.abs(a / b - 1) > 5e-4 ? `${a > b ? "+" : "−"}${Math.abs(100 * (a / b - 1)).toFixed(1)}%` : "");
   return (
     <div className="@container flex min-h-0 min-w-0 flex-1">
@@ -134,20 +152,21 @@ export default function StackTab({ workload, dark }: { workload: Ctx["workload"]
       </nav>
       <div className="stack-stage relative min-w-0 flex-1 overflow-hidden @max-[820px]:flex-none @max-[820px]:overflow-visible">
         <div className="@container absolute inset-0 overflow-auto bg-shell @max-[820px]:static @max-[820px]:overflow-x-auto"><div className="border-b border-rule bg-bg px-3 py-2"><h2 className="text-[13px] font-semibold text-ink" title={view.about}>{view.title}</h2></div>
-          {old && <p role="status" className="border-b border-rule bg-bg px-3 py-2 text-[12px] text-ink-2">{`Running ${workload.phase === "prefill" ? "prefill. It can take a minute" : "this workload"}. The page shows the last run until then.`}</p>}
+          {old && <p role="status" className="border-b border-rule bg-bg px-3 py-2 text-[12px] text-ink-2">{`Running ${workload.phase === "prefill" ? "prefill" : "this workload"}, ${waited} s. ${workload.phase === "prefill" ? "The first prompt of a model on a chip takes about half a minute on a fast laptop and several minutes on four cores. " : ""}The page shows the last run until then.`}</p>}
           <div className={cn("transition-opacity", old && "opacity-45")}>{view.sheet(ctx, o, setO)}</div></div>
       </div>
       <aside className="flex w-[396px] shrink-0 flex-col overflow-y-auto border-l border-rule bg-bg @max-[1100px]:w-[300px] @max-[820px]:w-full @max-[820px]:overflow-visible @max-[820px]:border-t @max-[820px]:border-l-0">
-        <Section title="This chip" right={<span aria-live="polite" className="text-[11px] text-ink-3">{busy ? "Running…" : refused ? "" : "Up to date"}</span>}>
+        <Section title="This chip" right={<span aria-live="polite" className="text-[11px] text-ink-3">{busy ? (waited > 2 ? `Running, ${waited} s` : "Running…") : refused ? "" : "Up to date"}</span>}>
           {refused && (/fits in no\s+memory level|does not fit|each chip needs/.test(refused) ? <div className="mb-2 text-[12.5px] leading-[1.45] text-ink-2"><p>Does not fit in one chip's memory</p><details className="mt-1 text-[11.5px] text-ink-3"><summary className="cursor-pointer">The engine's message</summary>{refused}</details></div> : <p className="mb-2 text-[12px] leading-[1.45] text-danger">{refused}</p>)}
           {run && !(refused && run.request?.model !== workload.model) ? <div className={cn("grid grid-cols-3 gap-2 transition-opacity", (busy || refused) && "opacity-45")}>{([["Speed", run.summary.tokens_per_s, "tok/s", before?.summary.tokens_per_s, 0], ["Energy", run.summary.j_per_token * 1000, "mJ/tok", before ? before.summary.j_per_token * 1000 : null, 0], ["Power", run.summary.power_w, "W", before?.summary.power_w, 0]] as const).map(([k, v, u, b]) => <div key={k}><div className="text-[11px] text-ink-3">{k}</div><div className="num text-[16px] font-medium text-ink">{v >= 10 ? Math.round(v).toLocaleString() : v.toFixed(2)} <span className="text-[11px] font-normal text-ink-3">{u}</span></div><div className="num h-4 text-[11px] text-ink-3">{d(v, b)}</div></div>)}</div> : null}
+          {!same && <div className="mt-2 flex items-start gap-3 border-t border-rule pt-2 text-[12px] leading-[1.45] text-ink-2"><p className="min-w-0 flex-1">{edits.length ? `Changed: ${edits.map((a) => a.change.change).join("; ")}.` : "The chip file is edited."}{before ? " The percentages compare it with the first chip." : ""}</p><Button size="sm" onClick={back}>Back to the first chip</Button></div>}
           {run?.warning && <p className="mt-2 text-[12px] leading-[1.45] text-warn">{run.warning}</p>}
         </Section>
         {WORTH[id] && <Section title="This part">
           <KV rows={[...(WORTH[id].part ? [[`Energy of a token, ${WORTH[id].part.toLowerCase().replace("hbm", "HBM").replace("sram", "SRAM")}`, shareOf(run, WORTH[id].part) ?? "waiting for the run"] as [string, string]] : [])]} />
           <p className={cn("text-[12px] leading-[1.45] text-ink-2", WORTH[id].part && "mt-1.5")}>{WORTH[id].checked}</p>
         </Section>}
-        {NOTES[id] && <NoteBox n={NOTES[id]} ctx={ctx} active={tried?.id === id ? tried.ask : null} go={attempt} />}
+        {NOTES[id] && <NoteBox n={NOTES[id]} ctx={ctx} active={applied.find((a) => a.id === id)?.change.change ?? null} go={attempt} />}
         {facts?.warning && <p className="border-b border-rule px-4 py-3 text-[12.5px] leading-[1.45] text-warn">{facts.warning}</p>}
         {controls.length > 0 && <Section title="Parameters"><div className="flex flex-col gap-2.5">{controls.map((c) => <ControlRow key={c.label} c={c} />)}</div></Section>}
         {facts && <details className="border-b border-rule px-4 py-3"><summary className="cursor-pointer text-[12px] font-semibold text-ink">Numbers, equations and sources</summary><div className="mt-3"><FactsBox f={facts} /></div></details>}

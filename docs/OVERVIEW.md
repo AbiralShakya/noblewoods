@@ -109,7 +109,7 @@ energy (76.8 to 63.5 mJ a token). One minute on four cores.
 ```bash
 docker build --target full -t vlsr:full .
 docker run --rm -p 127.0.0.1:8000:8000 vlsr:full ui                  # workbench with full thermal verification (HotSpot)
-docker run --rm -v "$PWD:/work" -w /work vlsr:full design my_chip.yaml
+docker run --rm -v "$PWD:/work" -w /work vlsr:full design my_design.yaml
 ```
 
 **From Python**

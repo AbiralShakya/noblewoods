@@ -415,7 +415,9 @@ export function App() {
   // ---------- evaluate the focused design on every change ----------
   // Same tab, same starting point: only then may the previous numbers stay up, dimmed, while new ones are computed.
   const scope = `${docId}\n${designTab?.hwId ?? ""}\n${doc.source}`;
-  const wantsEval = Boolean(designTab && effectiveYaml.trim());
+  // A prompt's tiles take every core for a while. With the design out of sight, the open Circuits page gets them first and this waits.
+  const inSight = dockLayout.groups.some((g) => g.activeTabId === designTab?.id);
+  const wantsEval = Boolean(designTab && effectiveYaml.trim() && (inSight || fPhase !== "prefill"));
   const answer = wantsEval ? evalCache.get(effectiveYaml)?.res ?? null : null;
   const evalError = evalFailure?.yaml === effectiveYaml ? evalFailure.message : null;
   const result = answer ?? (wantsEval && !evalError && evalHeld?.scope === scope ? evalHeld.res : null);

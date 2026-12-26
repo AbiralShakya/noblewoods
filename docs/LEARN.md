@@ -57,12 +57,12 @@ vlsr roofline $C/gqa/config.json nw45_vlsr_realistic --batch 16 --context 32768
 vlsr roofline $C/mla/config.json nw45_vlsr_realistic --batch 16 --context 32768
 ```
 
-Two models of the same size. Latent attention (`mla`) reads about half the bytes of grouped-query attention (`gqa`) and does four times the arithmetic.
+Two models of the same size. Latent attention (`mla`) reads 18 GB a step from the A100's memory where grouped-query attention (`gqa`) reads 29, and does three times the arithmetic, 496 GFLOP against 160. (Its attention alone does four times. The rest of the two models is the same.)
 
 | Tokens/s | grouped-query | latent |
 |---|---:|---:|
 | A100, short of memory bandwidth | 945 | **1,521** |
-| our chip, short of arithmetic | **241** | 124 |
+| our chip, short of arithmetic and of the SRAM that feeds it | **241** | 124 |
 
 **No layer is efficient by itself. It is efficient on a chip.** The two cross at 17 operations for each byte the memory delivers.
 

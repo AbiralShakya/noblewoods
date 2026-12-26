@@ -23,6 +23,7 @@ from vlsr._resources import resource_path
 
 MAX_SPEC = 100_000
 TIMEOUT_S = 240
+PREFILL_TIMEOUT_S = 1800         # the first prompt of a model on a chip is counted tile by tile, and on few cores that takes minutes
 FIRST_SPEC = ("examples", "chips", "nw45_vlsr_realistic.yaml")
 
 
@@ -42,6 +43,11 @@ def step_names() -> List[str]:
     return sorted(m.name for m in pkgutil.iter_modules(steps.__path__) if not m.name.startswith("_"))
 
 
+def opening_spec() -> str:
+    """The chip file the tab opens on, without its heading comment."""
+    return re.sub(r"\A(#.*\n)+", "", resource_path(*FIRST_SPEC).read_text())
+
+
 _fixed: Dict[str, Any] = {}
 
 
@@ -49,7 +55,7 @@ def fixed_data() -> Dict[str, Any]:
     """Every step's own data, read once. A step whose data cannot be read says why, and the others still work."""
     if not _fixed:
         from vlsr.accuracy import corrected
-        out: Dict[str, Any] = {"spec": re.sub(r"\A(#.*\n)+", "", resource_path(*FIRST_SPEC).read_text()), "steps": {},
+        out: Dict[str, Any] = {"spec": opening_spec(), "steps": {},
                                "corrected": {"45": corrected(45), "7": corrected(7), "other": corrected(None)}}
         for name in step_names():
             try:
@@ -66,6 +72,11 @@ class Runner:
     def __init__(self):
         self.lock, self.live, self.kept = threading.Lock(), {}, OrderedDict()
 
+    def stop(self) -> None:
+        with self.lock:
+            for child in self.live.values():
+                child.kill()
+
     def run(self, request: Dict[str, Any], viewer: str, program: str = "vlsr.stack.point") -> Dict[str, Any]:
         key = hashlib.sha256(json.dumps([program, request], sort_keys=True).encode()).hexdigest()
         with self.lock:
@@ -75,15 +86,21 @@ class Runner:
             old = self.live.pop(viewer, None)
             if old:
                 old.kill()
+            from vlsr.stack import answers
+            found = answers.find(request) if program == "vlsr.stack.point" else None
+            if found is not None:
+                self.kept[key] = found
+                return found
             child = subprocess.Popen([sys.executable, "-m", program], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                      stderr=subprocess.PIPE, text=True, env={**os.environ, "HF_HUB_OFFLINE": "1"})
             self.live[viewer] = child
         try:
-            out, err = child.communicate(json.dumps(request), timeout=TIMEOUT_S)
+            limit = PREFILL_TIMEOUT_S if request.get("phase") == "prefill" else TIMEOUT_S
+            out, err = child.communicate(json.dumps(request), timeout=limit)
         except subprocess.TimeoutExpired:
             child.kill()
             child.communicate()
-            return {"ok": False, "reason": f"The engine took longer than {TIMEOUT_S} seconds on this chip."}
+            return {"ok": False, "reason": f"The engine took longer than {limit} seconds on this chip."}
         finally:
             with self.lock:
                 if self.live.get(viewer) is child:
@@ -106,6 +123,7 @@ def install(app, *, hosted: bool = False) -> None:
     from pydantic import BaseModel, Field
 
     runner = Runner()
+    app.state.stack_runner = runner
 
     class PointRequest(BaseModel):
         spec: str = Field(max_length=MAX_SPEC)
