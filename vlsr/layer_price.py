@@ -1,8 +1,9 @@
 """A traced layer (vlsr/layer_trace.py) as operations the engine prices.
 
 ``fused``: products with stored weights are kernels of their own, and everything between two of them is one kernel, in which a tensor from outside moves once and
-what is made and used inside never leaves the chip. That is the best a hand-written kernel does, and the convention of workloads/open_mixer.py. PyTorch run as
-written launches a kernel for each call and is slower; this file does not price that yet."""
+what is made and used inside never leaves the chip. That is the best a hand-written kernel does, and the convention of workloads/open_mixer.py.
+
+``eager``: PyTorch run as written. Every call that is not a view is a kernel, which reads its operands from memory and writes its result there."""
 from __future__ import annotations
 
 from collections import Counter, defaultdict
@@ -14,10 +15,12 @@ from vlsr.layer_trace import Kernel, Trace
 CLASS = {"weight": "weight", "buffer": "weight", "state": "kv_cache"}
 
 
-def _aliases(t: Trace) -> Dict[int, int]:
+def _aliases(t: Trace, eager: bool = False) -> Dict[int, int]:
     """A copy that changes no value stands for its source: a kernel written for the layer indexes the source. A copy into state is real."""
     alias: Dict[int, int] = {}
     root = lambda i: root(alias[i]) if i in alias else i
+    if eager:
+        return alias
     for k in t.kernels:
         if k.name in ("copy", "repeat", "repeat_interleave") and not k.ops and len(k.reads) == 1 and k.writes[0][0] not in t.kept and k.writes[0][0] not in t.role:
             alias[k.writes[0][0]] = root(k.reads[0][0])
@@ -26,8 +29,10 @@ def _aliases(t: Trace) -> Dict[int, int]:
     return alias
 
 
-def groups(t: Trace, phase: str) -> List[List[Kernel]]:
+def groups(t: Trace, phase: str, eager: bool = False) -> List[List[Kernel]]:
     """The kernels of one phase as they would be launched, in order. Two calls share a kernel when data ties them together and no product with weights lies between."""
+    if eager:
+        return [[k] for k in t.kernels if k.phase == phase]
     alias = _aliases(t)
     root = lambda i: alias.get(i, i)
     level: Dict[int, int] = defaultdict(int)
@@ -69,9 +74,9 @@ def groups(t: Trace, phase: str) -> List[List[Kernel]]:
     return [[t.kernels[n] for n in sorted(ns)] for _, ns in sorted(out.items())]
 
 
-def moved(t: Trace, phase: str) -> List[Tuple[List[Kernel], Dict[int, float], Dict[int, float]]]:
+def moved(t: Trace, phase: str, eager: bool = False) -> List[Tuple[List[Kernel], Dict[int, float], Dict[int, float]]]:
     """For each launched kernel: its calls, and the bytes it reads and writes of every tensor from outside it, each byte once."""
-    alias, launched = _aliases(t), groups(t, phase)
+    alias, launched = _aliases(t, eager), groups(t, phase, eager)
     root = lambda i: alias.get(i, i)
     users = Counter()
     for g in launched:
@@ -90,16 +95,16 @@ def moved(t: Trace, phase: str) -> List[Tuple[List[Kernel], Dict[int, float], Di
                 made[root(i)] += b
         inside = {root(i) for k in g for i, _ in k.reads}
         for i, b in made.items():
-            if i in t.kept or i in later or users[i] > (i in inside) or t.role.get(i) in ("state", "weight gradient"):
+            if eager or i in t.kept or i in later or users[i] > (i in inside) or t.role.get(i) in ("state", "weight gradient"):
                 wrote[i] = min(b, t.size[i])
         out.append((g, {i: min(b, t.size[i]) for i, b in read.items() if b}, dict(wrote)))
     return out
 
 
-def counts(t: Trace, phase: str = "forward") -> Dict[str, float]:
+def counts(t: Trace, phase: str = "forward", eager: bool = False) -> Dict[str, float]:
     """Operations and bytes of one phase, by what holds the bytes."""
     out = Counter()
-    for g, read, wrote in moved(t, phase):
+    for g, read, wrote in moved(t, phase, eager):
         for k in g:
             out["products"] += sum(p[4] for p in k.products)
             out["elements"] += k.operations - sum(p[4] for p in k.products)
@@ -109,13 +114,13 @@ def counts(t: Trace, phase: str = "forward") -> Dict[str, float]:
                 out[("weights" if role in ("weight", "buffer", "weight gradient") else "state" if role == "state" else "values") + " " + way] += b
     out["operations"] = out["products"] + out["elements"]
     out["bytes"] = sum(v for k, v in out.items() if k.endswith((" read", " written")))
-    out["kernels"] = len(moved(t, phase))
+    out["kernels"] = len(groups(t, phase, eager))
     out["weights kept"] = sum(t.size[i] for i, r in t.role.items() if r == "weight")
     out["state kept"] = sum(t.size[i] for i, r in t.role.items() if r == "state")
     return dict(out)
 
 
-def operations(t: Trace, phase: str, step: str) -> List[Op]:
+def operations(t: Trace, phase: str, step: str, eager: bool = False) -> List[Op]:
     """The launched kernels as engine operations. ``step``: decode, train_fwd or train_bwd."""
     ops: List[Op] = []
 
@@ -123,9 +128,9 @@ def operations(t: Trace, phase: str, step: str) -> List[Op]:
         role = t.role.get(i)
         cls = "gradient" if role == "weight gradient" else CLASS.get(role, "activation")
         return Tensor(f"{t.label.get(i, 'value')}#{i}", cls, t.size[i], t.fmt[i], shared_across_batch=cls in ("weight", "gradient"))
-    for n, (g, read, wrote) in enumerate(moved(t, phase)):
+    for n, (g, read, wrote) in enumerate(moved(t, phase, eager)):
         read, wrote = dict(read), dict(wrote)
-        alias = _aliases(t)
+        alias = _aliases(t, eager)
         flash = any(k.name.startswith("attention") for k in g)
         group = None if len(g) == 1 and not flash else f"K{n}.{('attention_bwd' if phase == 'backward' else 'attention') if flash else 'open_core'}"
 

@@ -15,7 +15,7 @@ from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
 
 from vlsr.layer_trace import LayerError, build, trace
 
-CHIP = "examples/systems/calibrated/a100_train_kernels.yaml"
+CHIP, EAGER_CHIP = "examples/systems/calibrated/a100_train_kernels.yaml", "examples/systems/calibrated/a100_train_eager.yaml"
 SHIPPED = {"gqa": ("examples/layers/attention.py", "GQA"), "mla": ("examples/layers/attention.py", "MLA")}
 WIDTH = ("width", "d_model", "dim", "hidden_size", "embed_dim", "d")
 STEPS = {"decode": "One new token", "train_fwd": "Forward pass", "train_bwd": "Backward pass"}
@@ -62,8 +62,8 @@ def load(spec: str, width: int, given: Mapping[str, Any]) -> Tuple[str, Callable
 class Layer:
     """A layer with what its steps cost, each traced and priced once."""
 
-    def __init__(self, name: str, make: Callable[[], Any], width: int):
-        self.name, self.width, self.seen = name, width, {}
+    def __init__(self, name: str, make: Callable[[], Any], width: int, eager: bool = False):
+        self.name, self.width, self.eager, self.seen = name, width, eager, {}
         try:
             self.built = build(make)
         except LayerError:
@@ -87,22 +87,23 @@ class Layer:
         key = step, batch, length
         if key not in self.seen:
             t = self.trace(*key)
-            self.seen[key] = {**counts(t, "backward" if step == "train_bwd" else "forward"), "unknown": dict(t.unknown), "trace": t}
+            self.seen[key] = {**counts(t, "backward" if step == "train_bwd" else "forward", self.eager), "unknown": dict(t.unknown), "trace": t}
         row = self.seen[key]
         if time and "time_s" not in row:
-            row.update(_time(operations(row["trace"], "backward" if step == "train_bwd" else "forward", step), step, batch))
+            row.update(_time(operations(row["trace"], "backward" if step == "train_bwd" else "forward", step, self.eager), step, batch, self.eager))
         return row
 
 
-def _hardware():
+def _hardware(eager: bool = False):
     from dataclasses import replace
     from vlsr._resources import resource_path
     from vlsr.spec import load_hardware
-    if not hasattr(_hardware, "kept"):
-        hw = load_hardware(str(resource_path(*CHIP.split("/"))))
+    kept = _hardware.__dict__.setdefault("kept", {})
+    if eager not in kept:
+        hw = load_hardware(str(resource_path(*(EAGER_CHIP if eager else CHIP).split("/"))))
         # One kernel for all that lies between two products, whose loads and arithmetic overlap as the file says they do in its attention kernel (assumed).
-        _hardware.kept = replace(hw, fusion=replace(hw.fusion, patterns=(*hw.fusion.patterns, "open_core"), overlap={**hw.fusion.overlap, "open_core": hw.fusion.overlap.get("attention", True)}))
-    return _hardware.kept
+        kept[eager] = replace(hw, fusion=replace(hw.fusion, patterns=(*hw.fusion.patterns, "open_core"), overlap={**hw.fusion.overlap, "open_core": hw.fusion.overlap.get("attention", True)}))
+    return kept[eager]
 
 
 def balance() -> float:
@@ -112,11 +113,13 @@ def balance() -> float:
     return 2 * unit.peak_macs_per_s("bf16") / max(hw.memory, key=lambda m: m.capacity_bytes).bandwidth_bytes_per_s
 
 
-def _time(ops: List[Any], step: str, batch: int) -> Dict[str, Any]:
+def _time(ops: List[Any], step: str, batch: int, eager: bool = False, hw: Any = None) -> Dict[str, Any]:
+    """Eager kernels carry the launch time the A100 file states for a PyTorch call from the host, one after the other. Written kernels carry none."""
     from vlsr.evaluate import evaluate, without_assertion_replays
     from vlsr.ir import Workload
     with without_assertion_replays():
-        report = evaluate(_hardware(), Workload("layer", step, batch, 1, 1, ops), mapper="analytic", exclude_terms=("thermal", "launch"))
+        report = evaluate(hw or _hardware(eager), Workload("layer", step, batch, 1, 1, ops, meta={"eager_kernels": {o.name: "layer" for o in ops if o.kind == "vector"}} if eager else {}),
+                          mapper="analytic", exclude_terms=("thermal",) if eager else ("thermal", "launch"))
     slowest = max(report.ops, key=lambda o: o.time_s)
     waits = {"memory:hbm": "HBM", "memory:": "caches", "compute:sm_tensor": "matrix", "gemm_tiles": "matrix", "compute:": "vector"}
     bound = next((v for k, v in waits.items() if str(slowest.bound_by).startswith(k)), "HBM" if slowest.bound_by == "memory_completion" else str(slowest.bound_by))
