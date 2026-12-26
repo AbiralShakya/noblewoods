@@ -287,13 +287,21 @@ def test_crossover_and_its_short_form():
 
 
 def test_known_gap_between_ideal_and_simulated_split():
-    """docs/results/link_physics.md, section 3: on the realistic chip Qwen4 on 16 chips is at 74% with an ideal split, 23 to 24% when each chip's share is simulated."""
+    """docs/results/link_physics.md, section 3: on the realistic chip Qwen4 on 16 chips is at 75% with an ideal split, 23 to 25% when each chip's share is simulated."""
     d = parallel.data()
     assert d["simulated_at"]["chip"].endswith("nw45_vlsr_realistic.yaml") and d["simulated_at"]["command"] and d["simulated_at"]["date"]
-    assert d["ranks"]["qwen3_8b"]["one"] == pytest.approx(0.06084, abs=1e-5) and set(d["ranks"]["qwen3_8b"]["tp"]) == {2, 4, 8, 16, 32}
+    assert d["ranks"]["qwen3_8b"]["one"] == pytest.approx(0.06131, abs=1e-5) and set(d["ranks"]["qwen3_8b"]["tp"]) == {2, 4, 8, 16, 32}
     rows = [r for r in d["simulated"] if (r["model"], r["strategy"], r["gpus"]) == ("qwen4_35b_a3b", "tp", 16)]
     eff = {(r["compute"], r["latency"]): round(100 * r["scaling_efficiency"]) for r in rows}
-    assert eff == {("ideal", "a100"): 74, ("rank graph", "a100"): 23, ("rank graph", "gb200"): 24}
+    assert eff == {("ideal", "a100"): 75, ("rank graph", "a100"): 23, ("rank graph", "gb200"): 25}
+
+
+@pytest.mark.parametrize("model", ["qwen3_8b", "qwen4_35b_a3b"])
+def test_the_rack_and_the_bundle_start_from_one_chip(model):
+    """An efficiency divides by the one-chip step. On 26 December an old 51.03 ms stood beside a new 52.35, and the same case read 132% and 135%."""
+    held = json.loads((ROOT / f"bundles/nw45_vlsr_realistic.{model}.b16/bundle.json").read_text())
+    step = next(q["value"] for q in held["quantities"] if q["quantity"] == "step_time_s")
+    assert parallel.data()["ranks"][model]["one"] == pytest.approx(step, rel=1e-9)
 
 
 # ---------------------------------------------------------------- published figures

@@ -47,6 +47,20 @@ The tables are on the chip file as it stands now, with overlapped key blocks and
 
 ## 3. The stored rank steps
 
+<!-- bundles: dated, the runs of 22 December, kept with their predictions -->
+**The runs of this section are of 22 December and have been replaced.** Since then a partial sum waits until it can be read back and the arrays wait for the HBM's refresh, so one chip takes 52.35 ms and not 51.03 (Qwen4-35B-A3B), and 61.31 and not 60.84 (Qwen3-8B).
+Pages then set the new one-chip step beside the old rank steps, and one case read 132% in one place and 135% in another. All steps now come from one engine. A100 latency, then GB200 latency:
+
+| 26 December | One chip | Own share | Efficiency |
+|---|---:|---:|---:|
+| Qwen3-8B, tensor, 16 chips | 61.31 ms | 8.21 | 42%, 45% |
+| Qwen4-35B-A3B, tensor, 16 | 52.35 | 13.05 | 23%, 25% |
+| Qwen4-35B-A3B, expert, 8 | 52.35 | 38.83 | 123%, 134% |
+| Qwen4-35B-A3B, expert, 64 | 52.35 | 38.46 | 79%, 135% |
+
+The last row turns on how the all-to-all is modelled, and neither way is a measurement at this size. Predicted 131% for the expert rows, found 134 and 135: I expected every chip to lose the same 1.3 ms, but most of it is in expert products, and a chip in a large group reads few experts
+([prediction](../predictions/evidence_bundles.md)). What follows is the page as it was.
+
 `data/rack/arch_scale*.json` came from a chip file whose Qwen3-8B step is 22 ms. The same runs on `examples/chips/nw45_vlsr_realistic.yaml` are in `arch_scale_steps_realistic.json` and `arch_scale_realistic.json`, each with its date, command and engine commit.
 The older files stay and reproduce byte for byte. Every table: [arch_scale_tables_realistic.md](arch_scale_tables_realistic.md).
 

@@ -57,6 +57,7 @@ programs share.)
 | `vlsr run` | one model on one chip: throughput, energy, power, and what binds |
 | `vlsr design` | a full system-and-workload YAML, with every assumption printed (a long report); `--inspect` shows the derived hardware, `--list` the presets |
 | `vlsr roofline` | one step itemized by every boundary data crosses, in time and in energy |
+| `vlsr bundle` | a named experiment as a folder: exact inputs with hashes, engine, mapper of every operation, both energies, area, timing, sources; `--check` runs it again ([BUNDLES.md](BUNDLES.md)) |
 | `vlsr rack` | the same model on N chips: collectives, scaling efficiency, rack power |
 | `vlsr circuit` | a circuit of yours in place of one of ours, followed to a whole step, and the most any circuit there could do; `--rtl` takes the Verilog of a multiply-add, checks it, lays it out and measures it ([guide](CIRCUIT.md)) |
 | `vlsr follow` | one change, a circuit or an assumed gain, followed to the clock, one chip and hundreds of chips: what is left of it and what took the rest ([guide](FOLLOW.md)) |

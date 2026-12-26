@@ -8,19 +8,22 @@ no rack was measured: **every result here is modelled.** Prediction, committed f
 All tables: [arch_scale_tables.md](arch_scale_tables.md). The prediction was made on an earlier base (its one-chip steps are the same here); every number below is from
 this one.
 
+Made again on 26 December 2026 with one engine for every step: no time moved, and energy a token rose by up to 5%, because HBM is now charged for random data. **The all-to-all of every expert row is modelled from
+an all-reduce curve, and the switch's power is scaled from another product**; the tables page says how.
+
 Efficiency is tokens per second over N times one chip's. The range is the error of our collectives on held-out A100 runs (measured time is
 0.81 to 1.77 times the fit). It does not cover moving those numbers to another chip.
 
 | model | split | `vlsr rack` today | each chip's real work, A100 latency | same, GB200 published latency | J/token: 1 chip, full port, 1/8 port |
 |---|---|---:|---:|---:|---:|
-| Qwen3-8B, dense | tensor, 16 | 58% | 37% (31 to 39) | 45% (42 to 46) | 0.154, 0.909, 0.384 |
-| Qwen3.5-2B, dense hybrid | tensor, 8 | 50% | 36% (28 to 39) | 51% (47 to 52) | 0.030, 0.208, 0.080 |
-| Mixtral-8x7B | tensor, 16 | 82% | 69% (62 to 71) | 77% (74 to 77) | 0.371, 1.612, 0.693 |
-| Mixtral-8x7B | expert, 8 | 96% | 155% (147 to 158) | 167% (166 to 167) | 0.371, 0.807, 0.326 |
-| Qwen4-35B-A3B | tensor, 16 | 59% | 22% (20 to 23) | 25% (24 to 25) | 0.123, 1.815, 0.708 |
-| Qwen4, one residual stream | tensor, 16 | 58% | 27% (23 to 28) | 31% (30 to 32) | 0.117, 1.357, 0.525 |
-| Qwen4, all attention | tensor, 16 | 63% | 18% (17 to 19) | 20% (20 to 20) | 0.140, 2.653, 1.021 |
-| Qwen4-35B-A3B | expert, 64 | 48% | 57% (38 to 65) | 150% (147 to 151) | 0.123, 0.305, 0.103 |
+| Qwen3-8B, dense | tensor, 16 | 58% | 37% (31 to 39) | 45% (42 to 46) | 0.161, 0.915, 0.390 |
+| Qwen3.5-2B, dense hybrid | tensor, 8 | 50% | 36% (28 to 39) | 51% (47 to 52) | 0.031, 0.209, 0.081 |
+| Mixtral-8x7B | tensor, 16 | 82% | 69% (62 to 71) | 77% (74 to 77) | 0.387, 1.627, 0.708 |
+| Mixtral-8x7B | expert, 8 | 96% | 155% (147 to 158) | 167% (166 to 167) | 0.387, 0.813, 0.332 |
+| Qwen4-35B-A3B | tensor, 16 | 59% | 22% (20 to 23) | 25% (24 to 25) | 0.127, 1.821, 0.713 |
+| Qwen4, one residual stream | tensor, 16 | 58% | 27% (23 to 28) | 31% (30 to 32) | 0.121, 1.361, 0.529 |
+| Qwen4, all attention | tensor, 16 | 63% | 18% (17 to 19) | 20% (20 to 20) | 0.144, 2.661, 1.030 |
+| Qwen4-35B-A3B | expert, 64 | 48% | 57% (38 to 65) | 150% (147 to 151) | 0.127, 0.306, 0.104 |
 
 ## What is surprising
 
@@ -81,11 +84,11 @@ Qwen4, 64 chips, expert parallel, GB200 latency. Lanes and switches stay powered
 
 | port | switches | lanes busy | step | switches J/token | total J/token |
 |---|---:|---:|---:|---:|---:|
-| full | 36 | 0.13% | 17.10 ms | 0.225 | 0.305 |
-| 1/8 | 5 | 1.06% | +1.7% | 0.032 | 0.103 |
-| 1/16 | 3 | 2.07% | +3.6% | 0.019 | 0.091 |
+| full | 36 | 0.13% | 17.10 ms | 0.225 | 0.306 |
+| 1/8 | 5 | 1.06% | +1.7% | 0.032 | 0.104 |
+| 1/16 | 3 | 2.07% | +3.6% | 0.019 | 0.092 |
 
-With a small port the 64-chip group uses less energy per token than one chip alone (0.123). Tensor parallelism never does.
+With a small port the 64-chip group uses less energy per token than one chip alone (0.127). Tensor parallelism never does.
 
 ## Copper and optics
 
