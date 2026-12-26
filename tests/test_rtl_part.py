@@ -18,7 +18,7 @@ PORTS = dict(ports="a=x,w=coeff,c=acc_in,y=acc_out,clk=clock", tie="reset=0")
 
 def seen(**changed):
     """Our own cell's numbers, as the flow would return them for a design of the same circuit."""
-    return {**r.ours(changed.get("zeros", 0.0)), "zeros": 0.0, "top": "mine", "files": ["mine.v"], "seconds": 60, **changed}
+    return {**r.ours(changed.get("block", "mac:int8"), changed.get("zeros", 0.0)), "zeros": 0.0, "block": "mac:int8", "clock_ns": r.PERIOD_NS, "top": "mine", "files": ["mine.v"], "seconds": 60, **changed}
 
 
 def outputs(a, w, c, registers=0, wrong=None):

@@ -12,6 +12,7 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import json
+import math
 import os
 import re
 import shutil
@@ -29,8 +30,12 @@ from vlsr._resources import resource_path
 from vlsr.circuit_parts import PartError
 
 # block: role -> (direction, bits)
-PORTS = {"mac:int8": {"a": ("input", 8), "w": ("input", 8), "c": ("input", 32), "y": ("output", 32), "clk": ("input", 1)}}
-CONTRACT = {"mac:int8": "y = c + a * w: a and w signed 8 bits, c and y signed 32 bits, wrapping. clk only if it has registers: any number up to 8, a new operation every clock, a, w and c given in the same one"}
+PORTS = {"mac:int8": {"a": ("input", 8), "w": ("input", 8), "c": ("input", 32), "y": ("output", 32), "clk": ("input", 1)},
+         "mac:bf16": {"a": ("input", 16), "w": ("input", 16), "c": ("input", 32), "y": ("output", 32), "clk": ("input", 1)}}
+_CLOCKED = "clk only if it has registers: any number up to 8, a new operation every clock, a, w and c given in the same one"
+CONTRACT = {"mac:int8": "y = c + a * w: a and w signed 8 bits, c and y signed 32 bits, wrapping. " + _CLOCKED,
+            "mac:bf16": "y = c + a * w rounded once to nearest, ties to even: a and w BF16, c and y FP32, as IEEE bits. " + _CLOCKED}
+CHECKED = {"mac:int8": "All 65,536 products are exact", "mac:bf16": "65,536 results are right to the last bit: every product of two significands, at four alignments of the sum. Subnormals, infinities and NaNs were not tried"}
 PERIOD_NS, MOST_REGISTERS = 3.138, 8
 YOSYS = "/OpenROAD-flow-scripts/tools/install/yosys/bin/yosys"
 LIB = "/OpenROAD-flow-scripts/flow/platforms/nangate45/lib/NangateOpenCellLibrary_typical.lib"
@@ -69,8 +74,8 @@ def _docker(work: Path, script: str, log: str, **env: str) -> None:
     ran = subprocess.run(["docker", "run", "--rm", *(x for k, v in env.items() for x in ("-e", f"{k}={v}")), "-v", f"{work}:/w", image(), "bash", "-c", f"cd /w; ({script}) > /w/{log} 2>&1{end}"], capture_output=True, text=True)
     if ran.returncode:
         said = (work / log).read_text().strip().splitlines() if (work / log).is_file() else []
-        why = next((line for line in said if "ERROR" in line), said[-1] if said else ran.stderr.strip()[-300:])
-        raise PartError(f"{why.replace('/w/src/', '')} (whole log: {work / log})")
+        why = next((line for mark in (" error: ", "ERROR") for line in said if mark in line), said[-1] if said else ran.stderr.strip()[-300:])
+        raise PartError(f"{why.replace('/w/', '').replace('src/', '')} (whole log: {work / log})")
 
 
 def _connect(ports: Mapping[str, Mapping[str, Any]], block: str, top: str, names: Mapping[str, str], ties: Mapping[str, str]) -> str:
@@ -83,17 +88,20 @@ def _connect(ports: Mapping[str, Mapping[str, Any]], block: str, top: str, names
     named = {role: names.get(role, role) for role in want}
     if named["clk"] not in ports and "clk" not in names:
         named.pop("clk")
+    wide = set()
     for role, name in named.items():
         direction, bits = want[role]
         if name not in ports:
             raise PartError(f"no port {name!r} for {role}: name yours with --ports {role}=NAME. {say}")
-        if ports[name]["direction"] != direction or len(ports[name]["bits"]) != bits:
+        if role in "aw" and bits == 16 and ports[name]["direction"] == direction and len(ports[name]["bits"]) == 32:
+            wide.add(role)                                          # an FP32 port: BF16 is its upper half
+        elif ports[name]["direction"] != direction or len(ports[name]["bits"]) != bits:
             raise PartError(f"port {name} must be an {direction} of {bits} bit{'s' * (bits > 1)}. {say}")
     if wrong := sorted(t for t in ties if t not in ports or ports[t]["direction"] != "input" or t in named.values()):
         raise PartError(f"--tie {wrong[0]}: not a free input. {say}")
     if loose := [n for n, p in ports.items() if p["direction"] == "input" and n not in named.values() and n not in ties]:
         raise PartError(f"nothing drives input {loose[0]}: hold it with --tie {loose[0]}=0 or =1. {say}")
-    pins = [f".{name}({role})" for role, name in named.items()] + [f".{n}({v})" for n, v in ties.items()]
+    pins = [f".{name}({{{role}, 16'b0}})" if role in wide else f".{name}({role})" for role, name in named.items()] + [f".{n}({v})" for n, v in ties.items()]
     decl = ", ".join(f"{d} {'' if b == 1 else f'[{b - 1}:0] '}{role}" for role, (d, b) in want.items())
     return f"module vlsr_yours ({decl});\n  {top} yours ({', '.join(pins)});\nendmodule\n"
 
@@ -103,13 +111,19 @@ def read(work: Path, files: Sequence[Path], block: str, top: Optional[str], port
     (work / "src").mkdir(parents=True, exist_ok=True)
     for f in files:
         shutil.copy(f, work / "src")
+        for header in (h for h in Path(f).resolve().parent.iterdir() if h.suffix in (".vh", ".svh", ".vi", ".h")):       # what `include may name
+            shutil.copy(header, work / "src")
     names = " ".join(f"src/{Path(f).name}" for f in files)
     if re.search(r"[^\w./ -]", names) or (top and not re.fullmatch(r"\w+", top)):
         raise PartError("file and module names may hold letters, digits, _, - and .")
-    sv = "-sv " if any(str(f).endswith(".sv") for f in files) else ""
-    chparam = "".join(f" -chparam {k} {v}" for k, v in params.items())
-    start = f"read_verilog {sv}-Isrc {names}; hierarchy -check {f'-top {top}{chparam}' if top else '-auto-top'}; proc"
-    _docker(work, f"{YOSYS} -q -p '{start}; write_json ports.json'", "read.log")
+    sv = any(Path(f).suffix == ".sv" for f in files)                # SystemVerilog goes through the slang reader, which knows packages and structs
+    given = "".join(f" -G {k}={v}" if sv else f" -chparam {k} {v}" for k, v in params.items())
+
+    def load(extra: str, name: str, chosen: str = "") -> str:
+        if sv:
+            return f"plugin -i slang; read_slang --std latest -Isrc{f' --top {name}' if name else ''}{chosen} {names}{extra}; hierarchy -check {f'-top {name}' if name else '-auto-top'}; proc"
+        return f"read_verilog -Isrc {names}{extra}; hierarchy -check {f'-top {name}{chosen}' if name else '-auto-top'}; proc"
+    _docker(work, f"{YOSYS} -p '{load('', top or '', given)}; write_json ports.json'", "read.log")
     modules = json.loads((work / "ports.json").read_text())["modules"]
     found = next(n for n, m in modules.items() if int(str(m["attributes"].get("top", "0")), 2))
     if re.search(r"[^\w]", found) and not top:
@@ -122,7 +136,7 @@ def read(work: Path, files: Sequence[Path], block: str, top: Optional[str], port
         (work / "wrap.v").write_text(text)
     # Written as c + a * w, Yosys would build a multiplier as wide as the sum: each product goes into a module of its own first (number_formats/README.md). Nothing else is touched before
     # synth.sh; the flat copy is for the check and the questions below.
-    _docker(work, f"{YOSYS} -q -p 'read_verilog {sv}-Isrc {names}; read_verilog wrap.v; hierarchy -check -top vlsr_yours; proc; wreduce; design -save read; setattr -set submod \"product\" t:$mul; submod; "
+    _docker(work, f"{YOSYS} -p '{load(' wrap.v', 'vlsr_yours')}; wreduce; design -save read; setattr -set submod \"product\" t:$mul; submod; "
                   f"write_rtlil yours.il; design -load read; flatten; opt -full; opt_clean -purge; check -assert; write_json flat.json; write_verilog -noattr yours.v'", "flat.log")
     flat = json.loads((work / "flat.json").read_text())["modules"]["vlsr_yours"]
     kinds = [c["type"] for c in flat["cells"].values()]
@@ -133,65 +147,138 @@ def read(work: Path, files: Sequence[Path], block: str, top: Optional[str], port
 
 
 _TB = """`timescale 1ps/1ps
-module tb; reg clk=0; reg [47:0] v[0:%(n)d]; reg [47:0] x=0; wire [31:0] y; integer t, f;
- vlsr_yours u (.a(x[7:0]), .w(x[15:8]), .c(x[47:16]), .y(y), .clk(clk));
+module tb; reg clk=0; reg [%(all)d:0] v[0:%(n)d]; reg [%(all)d:0] x=0; wire [31:0] y; integer t, f;
+ vlsr_yours u (.a(x[%(b)d-1:0]), .w(x[2*%(b)d-1:%(b)d]), .c(x[2*%(b)d+31:2*%(b)d]), .y(y), .clk(clk));
  initial begin $readmemh("check_in.hex", v); f = $fopen("check_out.hex");
   for (t=0; t<%(n)d; t=t+1) begin x = v[t]; #500; $fwrite(f, "%%h\\n", y); clk=1; #500; clk=0; end
   $fclose(f); $finish; end
 endmodule
 """
+WORD = 0xFFFFFFFF
 
 
-def operations() -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+class Int8:
     """Every pair of INT8 values once, in an order without a pattern, each with a random sum to add to."""
-    rng = np.random.default_rng(2)
-    pair = rng.permutation(1 << 16)
-    c = rng.integers(-(1 << 31), 1 << 31, size=pair.size)
-    c[::4] >>= 12                                                   # sums of the size a model's are
-    return (pair & 255).astype(np.int64) - 128, (pair >> 8).astype(np.int64) - 128, c
+
+    def __init__(self):
+        rng = np.random.default_rng(2)
+        pair = rng.permutation(1 << 16)
+        self.c = rng.integers(-(1 << 31), 1 << 31, size=pair.size)
+        self.c[::4] >>= 12                                          # sums of the size a model's are
+        self.a, self.w = (pair & 255).astype(np.int64) - 128, (pair >> 8).astype(np.int64) - 128
+        self.inputs = self.a & 255, self.w & 255, self.c & WORD
+        self.right = (self.c + self.a * self.w) & WORD
+
+    def guesses(self):
+        a, w, c = self.a, self.w, self.c
+        ua, uw = a & 255, w & 255
+        return {"it reads a and w as unsigned": c + ua * uw, "it reads a as unsigned": c + ua * w, "it reads w as unsigned": c + a * uw, "it never adds c": a * w, "it subtracts the product": c - a * w,
+                "it gives a + w + c": a + w + c}
+
+    def show(self, v):
+        return str(int(v) - (1 << 32) if v >> 31 else int(v))
+
+    def example(self, i):
+        return f"a = {self.a[i]}, w = {self.w[i]}, c = {self.c[i]}"
 
 
-def verdict(got: Sequence[Optional[int]], a: np.ndarray, w: np.ndarray, c: np.ndarray) -> int:
+def _f32(x):
+    """FP64 to the bits of FP32."""
+    with np.errstate(over="ignore", under="ignore"):
+        return np.asarray(x, dtype=np.float64).astype(np.float32).view(np.uint32).astype(np.int64)
+
+
+def _sum(p, c):
+    """p + c in FP64, rounded to odd, so that rounding it once more to FP32 is right (Boldo and Melquiond, IEEE Trans. Computers 57(4), 2008): FP64 has more than two bits more than FP32."""
+    s = p + c
+    z = s - p
+    lost = (p - (s - z)) + (c - z)                                  # exact (Knuth's two-sum)
+    even = (s.view(np.int64) & 1) == 0
+    return np.where((lost != 0) & even, np.nextafter(s, np.where(lost > 0, np.inf, -np.inf)), s)
+
+
+class Bf16:
+    """Every product of two BF16 significands (128 x 128), each at four alignments of the sum: far below, near, near with the opposite sign so that it cancels, and far above."""
+
+    def __init__(self):
+        rng = np.random.default_rng(2)
+        n = 1 << 16
+        at = rng.permutation(n)
+        kind = at >> 14
+        ea, ew = rng.integers(97, 158, (2, n))
+        sa, sw = rng.integers(0, 2, (2, n))
+        a, w = sa << 15 | ea << 7 | (at & 127), sw << 15 | ew << 7 | (at >> 7 & 127)
+        self.a, self.w = (np.asarray(v << 16, dtype=np.uint32).view(np.float32).astype(np.float64) for v in (a, w))
+        p = self.a * self.w                                         # exact: 16 bits
+        gap = np.choose(kind, [rng.integers(-40, -3, n), rng.integers(-3, 4, n), rng.integers(-1, 2, n), rng.integers(4, 40, n)])
+        size = np.ldexp(1 + rng.integers(0, 1 << 23, n) / (1 << 23), np.frexp(p)[1] - 1 + gap)
+        near = p * (1 + rng.integers(-64, 65, n) * 2.0 ** -23)      # all but the last bits cancel
+        c = np.where(kind == 2, -np.where(rng.random(n) < 0.5, near, np.copysign(size, p)), np.copysign(size, rng.random(n) - 0.5))
+        c[::97] = 0.0
+        self.c = c.astype(np.float32).astype(np.float64)
+        self.p, self.inputs, self.right = p, (a, w, _f32(self.c)), _f32(_sum(p, self.c))
+
+    def guesses(self):
+        odd = _sum(self.p, self.c)
+        near = odd.astype(np.float32)
+        cut = np.where(np.abs(near.astype(np.float64)) > np.abs(odd), np.nextafter(near, np.float32(0)), near).view(np.uint32).astype(np.int64)
+        return {"it cuts the result off where it should round it": cut, "it never adds c": _f32(self.p), "it subtracts the product": _f32(_sum(-self.p, self.c)),
+                "it rounds the product to BF16 before it adds": _f32(_sum(((_f32(self.p) + 0x7FFF + (_f32(self.p) >> 16 & 1)) >> 16 << 16).astype(np.uint32).view(np.float32).astype(np.float64), self.c))}
+
+    def show(self, v):
+        return f"{np.uint32(int(v)).view(np.float32):.9g} (0x{int(v):08x})"
+
+    def example(self, i):
+        return "a = %s, w = %s, c = %s" % tuple(f"{x[i]:.9g} (0x{int(code[i]):0{k}x})" for x, code, k in zip((self.a, self.w, self.c), self.inputs, (4, 4, 8)))
+
+
+@lru_cache(maxsize=None)
+def operations(block: str):
+    """The operands a design is checked with, and the exact results."""
+    return {"mac:int8": Int8, "mac:bf16": Bf16}[block]()
+
+
+def verdict(block: str, got: Sequence[Optional[int]]) -> int:
     """How many registers the design has, when every output is right. ``got``: what it gave each clock, None for unknown bits. Otherwise an error that shows one wrong result."""
-    word = lambda v: np.asarray(v) & 0xFFFFFFFF
-    out = np.array([-1 if g is None else g for g in got], dtype=np.int64)
-    n, right = len(a), word(c + a * w)
+    ops = operations(block)
+    out, right = np.array([-1 if g is None else g for g in got], dtype=np.int64), ops.right
+    if block == "mac:bf16":                                         # a zero may have either sign
+        out, right = np.where(out == 1 << 31, 0, out), np.where(right == 1 << 31, 0, right)
+    n = len(right)
     hits = [int((out[k:] == right[:n - k]).sum()) for k in range(MOST_REGISTERS + 1)]
     k = int(np.argmax(hits))
     if hits[k] == n - k:
         return k
-    ua, uw = a & 255, w & 255
-    guesses = {"it reads a and w as unsigned": c + ua * uw, "it reads a as unsigned": c + ua * w, "it reads w as unsigned": c + a * uw, "it never adds c": a * w,
-               "it subtracts the product": c - a * w, "it gives a + w + c": a + w + c}
-    share = {why: max(int((out[j:] == word(v)[:n - j]).sum()) / (n - j) for j in range(MOST_REGISTERS + 1)) for why, v in guesses.items()}
+    share = {why: max(int((out[j:] == (np.asarray(v) & WORD)[:n - j]).sum()) / (n - j) for j in range(MOST_REGISTERS + 1)) for why, v in ops.guesses().items()}
     why = max(share, key=share.get)
     if hits[k] < 0.01 * n:
-        signed = f"none of its outputs is right with 0 to {MOST_REGISTERS} registers"
-        k = 0
+        found, k = f"none of its outputs is right with 0 to {MOST_REGISTERS} registers", 0
     else:
-        signed = f"{hits[k]:,} of {n - k:,} results are right"
-    at = next(i for i in range(max(n - k - 1, 0)) if i >= MOST_REGISTERS and out[i + k] != right[i])
-    show = lambda v: "unknown (x)" if v < 0 else str(int(v) - (1 << 32) if v >> 31 else int(v))
-    return_ = f"it computes the wrong thing, so it was not measured: {signed}. a = {a[at]}, w = {w[at]}, c = {c[at]} must give {show(right[at])} and gave {show(out[at + k])}"
-    raise PartError(return_ + (f". It looks as if {why}" if share[why] > 0.99 else ""))
+        found = f"{hits[k]:,} of {n - k:,} results are right"
+    at = next((i for i in range(MOST_REGISTERS, n - k) if out[i + k] != right[i]), 0)
+    show = lambda v: "unknown (x)" if v < 0 else ops.show(v)
+    raise PartError(f"it computes the wrong thing, so it was not measured: {found}. {ops.example(at)} must give {show(right[at])} and gave {show(out[at + k])}" + (f". It looks as if {why}" if share[why] > 0.98 else ""))
 
 
-def check(work: Path) -> int:
-    """All 65,536 pairs of operands through the design, one a clock. The number of registers from inputs to output."""
-    a, w, c = operations()
-    more = MOST_REGISTERS + 1
-    rows = [f"{(int(z) & 0xFFFFFFFF) << 16 | (int(y) & 255) << 8 | int(x) & 255:012x}" for x, y, z in zip(a, w, c)]
+def check(work: Path, block: str) -> int:
+    """65,536 operations through the design, one a clock. The number of registers from inputs to output."""
+    bits, more = PORTS[block]["a"][1], MOST_REGISTERS + 1
+    a, w, c = (np.asarray(v).tolist() for v in operations(block).inputs)
+    rows = [f"{z << 2 * bits | y << bits | x:x}" for x, y, z in zip(a, w, c)]
     (work / "check_in.hex").write_text("\n".join(rows + rows[:more + 1]) + "\n")
-    (work / "check.v").write_text(_TB % {"n": len(rows) + more})
+    (work / "check.v").write_text(_TB % {"n": len(rows) + more, "b": bits, "all": 2 * bits + 31})
     for command in (["iverilog", "-g2012", "-s", "tb", "-o", "check.vvp", "check.v", "yours.v"], ["vvp", "-n", "check.vvp"]):
         ran = subprocess.run(command, cwd=work, capture_output=True, text=True)
         if ran.returncode:
             raise PartError(f"Icarus Verilog: {(ran.stderr or ran.stdout).strip().splitlines()[0]}")
     got = [int(line, 16) if re.fullmatch(r"[0-9a-f]+", line) else None for line in (work / "check_out.hex").read_text().split()]
-    return verdict(got[:len(rows)], a, w, c)
+    return verdict(block, got[:len(rows)])
 
 
+# block: cells of ours the design is laid out in, and the parameters synth.sh sets
+MESH = {"mac:int8": ("format_mesh", 16, "-set FMT 0 -set W 32 -set GEM 1"), "mac:bf16": ("bf16_mesh", 4, "-set STAGES 2")}
 _FLOW = ("synth.sh", "flow.tcl", "gls.sh", "zd.sh", "power.tcl", "block.sdc", "tb_mesh.v", "vectors.py", "format_mesh.v", "yours_cell.v")
+_BF16 = ("tb_bf16.v", "bf16_vectors.py", "bf16_power.sh", "bf16_power.tcl", "bf16_mesh.v")
 
 
 def _scripts() -> Path:
@@ -210,37 +297,80 @@ def _tail(path: Path) -> str:
     return (path.read_text().strip().splitlines() or ["no output"])[-1] if path.is_file() else "no output"
 
 
-def route(work: Path, registers: int, registered_output: bool) -> None:
-    """A 4 x 4 mesh of our cell with the design in place of our multiply-add, synthesized, placed and routed by the scripts of number_formats."""
-    here = _scripts()
-    for name in _FLOW[:-2]:
-        shutil.copy(here / name, work)
-    mesh = (here / "format_mesh.v").read_text()
-    cell = (here / "yours_cell.v").read_text().replace("ADDS_REGISTER = 1", f"ADDS_REGISTER = {int(not registered_output)}")
-    (work / "format_mesh.v").write_text(cell + mesh[mesh.index("module format_mesh"):])
-    _docker(work, f"cp {LIB} typ.lib && bash synth.sh yours format_mesh '-set FMT 0 -set W 32 -set GEM 1'", "route.log", YOURS="/w/yours.il")
-
-
-def simulate(work: Path, stages: int, zeros: float) -> None:
-    """The routed gates on the operands of vectors.py, with cell delays and without, and the power of both."""
-    models = subprocess.run([sys.executable, str(resource_path("physical", "openroad", "sim", "lib2verilog.py")), "typ.lib", "cells.v", "--specify", "--skip-unsupported"], cwd=work, capture_output=True, text=True)
-    if models.returncode:
-        raise PartError(f"cell models: {models.stderr.strip().splitlines()[-1]}")
+def _models(work: Path) -> None:
+    """Simulation models of the library's cells, from its Liberty file."""
+    ran = subprocess.run([sys.executable, str(resource_path("physical", "openroad", "sim", "lib2verilog.py")), "typ.lib", "cells.v", "--specify", "--skip-unsupported"], cwd=work, capture_output=True, text=True)
+    if ran.returncode:
+        raise PartError(f"cell models: {ran.stderr.strip().splitlines()[-1]}")
     if "module TAPCELL_X1 " not in (work / "cells.v").read_text():
         with open(work / "cells.v", "a") as f:
             f.write("module TAPCELL_X1 (); endmodule\n")
+
+
+def route(work: Path, block: str, registered_output: bool, clock_ns: float) -> int:
+    """A small mesh of our cell with the design in place of our multiply-add, synthesized, placed and routed by the scripts of number_formats. Peak memory, bytes."""
+    here, bench = _scripts(), resource_path("repro", "circuit_corner")
+    for name in _FLOW[:-2]:
+        shutil.copy(here / name, work)
+    for name in _BF16[:-1]:
+        shutil.copy(bench / name, work)
+    (work / "block.sdc").write_text((here / "block.sdc").read_text().replace("-period 3.138", f"-period {clock_ns:g}"))
+    top, _, params = MESH[block]
+    mesh = (here / "format_mesh.v" if block == "mac:int8" else bench / "bf16_mesh.v").read_text()
+    cell = (here / "yours_cell.v").read_text().replace("ADDS_REGISTER = 1", f"ADDS_REGISTER = {int(not registered_output)}")
+    if block == "mac:bf16":                                         # the same cell, 16 bits wide, under the name that mesh gives it
+        cell += """module bf16_pe #(parameter STAGES=2) (input clk, input [15:0] a_i, output [15:0] a_o, input [31:0] b_i, output [31:0] b_o, input [31:0] d_i, output [31:0] d_o, input [7:0] ctl_i, output [7:0] ctl_o);
+  pe #(.AB(16), .WB(16)) cell_ (.clk(clk), .a_i(a_i), .a_o(a_o), .b_i(b_i), .b_o(b_o), .d_i(d_i), .d_o(d_o), .ctl_i(ctl_i), .ctl_o(ctl_o));
+endmodule
+
+"""
+    (work / f"{top}.v").write_text(cell + mesh[mesh.index(f"module {top}"):])
+    threads = min(os.cpu_count() or 1, 8)                           # the router gives the same layout with any number
+    _docker(work, f"cp {LIB} typ.lib && bash synth.sh yours {top} '{params}' && (cat /sys/fs/cgroup/memory.peak > peak || true)", "route.log", YOURS="/w/yours.il", THREADS=str(threads), ABC_D=str(round(2600 * clock_ns / PERIOD_NS)))
+    said = (work / "peak").read_text().strip() if (work / "peak").is_file() else ""
+    return int(said) if said.isdigit() else 0
+
+
+def simulate(work: Path, block: str, stages: int, zeros: float, clock_ns: float) -> Dict[str, Any]:
+    """The routed gates with cell delays and without, their switching, and the power of both."""
+    _models(work)
     env = {**os.environ, "ORFS": image(), "DATA": f"zeros:{zeros}" if zeros else "gauss", "PATH": f"{Path(sys.executable).parent}{os.pathsep}{os.environ['PATH']}"}
-    for command in ([sys.executable, "vectors.py", "mesh", "vec/yours", "0", "32", "1", str(stages)], ["bash", "gls.sh", "yours", "mesh", "FMT=0", "W=32", "GEM=1", f"START={max(8, 4 * stages + 4)}"], ["bash", "zd.sh", "yours"]):
+    out, collect = work / "out/yours", _collect()
+    cells = MESH[block][1]
+    if block == "mac:int8":
+        drawn = collect.layout(out, cells)
+        if (needs := clock_ns - drawn["setup_slack_ns"]) > clock_ns:        # too slow for the clock it was laid out for: simulated at one it makes
+            clock_ns = math.ceil(needs * 10 + 1) / 10
+            (work / "block.sdc").write_text((_scripts() / "block.sdc").read_text().replace("-period 3.138", f"-period {clock_ns:g}"))
+        steps = [[sys.executable, "vectors.py", "mesh", "vec/yours", "0", "32", "1", str(stages)], ["bash", "gls.sh", "yours", "mesh", "FMT=0", "W=32", "GEM=1", f"P={round(1000 * clock_ns)}", f"START={max(8, 4 * stages + 4)}"],
+                 ["bash", "zd.sh", "yours"]]
+    else:
+        shutil.copy(work / "block.sdc", out)
+        steps = [[sys.executable, "bf16_vectors.py", f"vec/bf{stages - 1}", str(stages - 1)], ["bash", "bf16_power.sh", "yours", str(stages - 1)]]
+    for command in steps:
         ran = subprocess.run(command, cwd=work, env=env, capture_output=True, text=True)
+        (work / f"{Path(command[1]).stem}.log").write_text(ran.stdout + ran.stderr)
         if ran.returncode:
-            raise PartError(f"{command[1]}: {(ran.stderr.strip() or ran.stdout.strip() or _tail(work / 'out/yours/power.log')).splitlines()[-1]} (files: {work})")
+            raise PartError(f"{command[1]}: {(ran.stderr.strip() or ran.stdout.strip() or _tail(out / 'power.log')).splitlines()[-1]} (files: {work})")
+    if block == "mac:int8":
+        return collect.block(out, "", cells, clock_ns)
+    seen = [tuple(map(int, m)) for m in re.findall(r"checked (\d+) vectors, (\d+) mismatches", (work / "bf16_power.log").read_text())]
+    power = (work / "w/yours/power.txt").read_text()
+    (still, leak), (moving, _), (idle, _) = (collect.power(power, k) for k in ("z/act", "g/act", "z/idle"))
+    per = 12e3 / cells                                              # W to pJ a cell: bf16_power.sh simulates a clock of 12 ns
+    return {**collect.layout(out, cells), "units": cells, "pj_per_mac": (still - idle) * per, "pj_per_mac_with_glitches": (moving - idle) * per, "idle_pj_per_cycle": (idle - leak) * per, "leakage_w": leak / cells,
+            "gate_level_vectors": min(n for n, _ in seen), "gate_level_mismatches": max(bad for _, bad in seen)}
 
 
 def measure(block: str, files: Sequence[Any], top: Optional[str] = None, *, ports: Optional[str] = None, tie: Optional[str] = None, param: Optional[str] = None, zeros: float = 0.0,
-            work: Any = None, say: Callable[[str], None] = lambda line: None) -> Dict[str, Any]:
+            clock_ns: float = PERIOD_NS, work: Any = None, say: Callable[[str], None] = lambda line: None) -> Dict[str, Any]:
     """Everything above, in order. ``work`` keeps the netlist, the layout and the logs, and the same question asked again is answered from there."""
     if block not in PORTS:
         raise PartError(f"--rtl measures {', '.join(PORTS)}; {block} has no port contract yet")
+    if zeros and block != "mac:int8":
+        raise PartError("--zeros is for mac:int8: our BF16 cell has not been measured with zeros, so there is nothing to compare with")
+    if not 1.0 <= clock_ns <= 20:
+        raise PartError(f"--clock {clock_ns:g}: between 1 and 20 ns; our cells were laid out at {PERIOD_NS}")
     if zeros and zeros not in ZEROS:
         raise PartError(f"--zeros {zeros:g}: our own cell was measured with {', '.join(f'{z:g}' for z in ZEROS)}, so only these can be compared")
     if need := missing():
@@ -248,7 +378,7 @@ def measure(block: str, files: Sequence[Any], top: Optional[str] = None, *, port
     begun = time.monotonic()
     if gone := next((f for f in files if not Path(f).is_file()), None):
         raise PartError(f"no such file: {gone}")
-    asked = hashlib.sha256(json.dumps([block, [Path(f).read_text() for f in files], top, ports, tie, param, zeros, [(_scripts() / n).read_text() for n in _FLOW]]).encode()).hexdigest()
+    asked = hashlib.sha256(json.dumps([block, [Path(f).read_text() for f in files], top, ports, tie, param, zeros, clock_ns, [(_scripts() / n).read_text() for n in _FLOW], [(resource_path("repro", "circuit_corner") / n).read_text() for n in _BF16]]).encode()).hexdigest()
     if work and (Path(work) / "measured.json").is_file() and (kept := json.loads((Path(work) / "measured.json").read_text())).get("asked") == asked:
         say(f"         already measured, in {work}")
         return kept
@@ -257,17 +387,18 @@ def measure(block: str, files: Sequence[Any], top: Optional[str] = None, *, port
     tell = lambda line: say(f"{time.monotonic() - begun:5.0f} s  {line}")
     tell("reading the design with Yosys")
     design = read(folder, [Path(f) for f in files], block, top, _pairs(ports, "--ports"), _pairs(tie, "--tie"), _pairs(param, "--param"))
-    tell("checking all 65,536 products against exact results")
-    registers = check(folder)
+    tell("checking 65,536 operations against exact results")
+    registers = check(folder, block)
     stages = max(registers, 1) if design["registered_output"] else registers + 1           # clocks a sum takes through the cell
-    tell(f"correct, {registers} register{'s' * (registers != 1)} deep; placing and routing 16 of them in our cell (the longest step, a few minutes)")
-    route(folder, registers, design["registered_output"])
-    tell("simulating the routed gates, with and without cell delays")
-    simulate(folder, stages, zeros)
-    row = _collect().block(folder / "out/yours", f"{design['top']}, given as Verilog, in our Gemmini-shaped cell", 16)
-    row.update(top=design["top"], registers=stages - 1, period_ns=PERIOD_NS - row["setup_slack_ns"], zeros=zeros, asked=asked, seconds=round(time.monotonic() - begun), files=[Path(f).name for f in files])
+    cells = MESH[block][1]
+    tell(f"correct, {registers} register{'s' * (registers != 1)} deep; placing and routing {cells} of them in our cell (the longest step: about {'3' if block == 'mac:int8' else '6'} minutes on 4 cores)")
+    peak = route(folder, block, design["registered_output"], clock_ns)
+    tell("simulating the routed gates, with cell delays and without")
+    row = simulate(folder, block, stages, zeros, clock_ns)
+    row.update(what=f"{design['top']}, given as Verilog, in our Gemmini-shaped cell", block=block, top=design["top"], registers=stages - 1, clock_ns=clock_ns, period_ns=clock_ns - row["setup_slack_ns"], zeros=zeros,
+               asked=asked, seconds=round(time.monotonic() - begun), peak_memory_bytes=peak, files=[Path(f).name for f in files])
     if row["gate_level_mismatches"]:
-        raise PartError(f"the routed gates gave {row['gate_level_mismatches']} wrong sums in {row['gate_level_vectors']}" + (f": it needs {row['period_ns']:.2f} ns and ran at {PERIOD_NS}" if row["setup_slack_ns"] < 0 else "") + f". Files: {folder}")
+        raise PartError(f"the routed gates gave {row['gate_level_mismatches']} wrong sums in {row['gate_level_vectors']}" + f". Files: {folder}")
     if row["drc_violations"]:
         raise PartError(f"the router left {row['drc_violations']} rule violations, so its wires are not real. Files: {folder}")
     (folder / "measured.json").write_text(json.dumps(row, indent=1) + "\n")
@@ -278,25 +409,43 @@ def measure(block: str, files: Sequence[Any], top: Optional[str] = None, *, port
 
 # Into the chip ------------------------------------------------------------------------------------------------------------------------------------------------
 
-def ours(zeros: float = 0.0) -> Dict[str, float]:
-    """Our cell g32, measured the same way."""
+@lru_cache(maxsize=1)
+def _bf16() -> Dict[str, Any]:
+    return json.loads(resource_path("data", "number_formats", "nangate45_bf16_block.json").read_text())["cell"]
+
+
+def ours(block: str = "mac:int8", zeros: float = 0.0) -> Dict[str, Any]:
+    """Our own cell, measured by the same scripts: g32, or the BF16 cell."""
     from vlsr.array_corrections import _blocks, _zeros
+    if block == "mac:bf16":
+        return dict(_bf16())
     row = dict(_blocks()["g32"])
     if zeros:
         row.update(_zeros()[ZEROS[zeros]])
     return {**row, "period_ns": PERIOD_NS - row["setup_slack_ns"], "registers": 0}
 
 
-def carried(own: Any, seen: Mapping[str, Any], share: float, yours_share: Optional[float] = None) -> Dict[str, Any]:
-    """What the chip's block takes with the design in it. ``own``: the chip's block. The chip's cell sits in a larger mesh than the 4 x 4 one measured here, so switching, clock, leakage, area and
-    period move by the ratio of the two measured cells, as other number formats do (vlsr/number_formats.py); glitches are added at ``share`` of what gate-level simulation shows, as the engine does."""
-    ref = ours(seen["zeros"])
-    extra = lambda row: row["pj_per_mac_with_glitches"] - row["pj_per_mac"]
-    still = own["energy_pj"] - share * extra(ref)
+def _extra(row: Mapping[str, Any]) -> float:
+    return row["pj_per_mac_with_glitches"] - row["pj_per_mac"]
+
+
+def carried(block: str, own: Any, seen: Mapping[str, Any], share: float, yours_share: Optional[float] = None) -> Dict[str, Any]:
+    """What the chip's block takes with the design in it. ``own``: the chip's block. The chip's cell sits in a larger mesh than the one measured here and comes from another synthesis, so switching,
+    glitches, clock, leakage, area and period each move by the ratio of the two cells measured here, as other number formats do (vlsr/number_formats.py). ``share``: how much of the glitches of
+    gate-level simulation the chip counts, for ours and, unless ``yours_share`` says otherwise, for yours."""
+    from vlsr.array_corrections import GLITCH_BLOCK, _blocks
+    ref = ours(block, seen["zeros"])
+    name, how = GLITCH_BLOCK[block.removeprefix("mac:")]            # how the engine put glitches into its own number
+    if how == "added":
+        glitches = share * _extra(ref)
+    else:
+        rate = share * _extra(_blocks()[name]) / _blocks()[name]["pj_per_mac"]
+        glitches = own["energy_pj"] * rate / (1 + rate)
     ratio = lambda key: seen[key] / ref[key]
-    return {"energy_pj": still * ratio("pj_per_mac") + (share if yours_share is None else yours_share) * extra(seen), "idle_pj": own["idle_pj"] * ratio("idle_pj_per_cycle"),
+    kept = 1.0 if yours_share is None or not share else yours_share / share
+    return {"energy_pj": (own["energy_pj"] - glitches) * ratio("pj_per_mac") + glitches * kept * _extra(seen) / _extra(ref), "idle_pj": own["idle_pj"] * ratio("idle_pj_per_cycle"),
             "leakage_w": own["leakage_w"] * ratio("leakage_w"), "area_um2": own["area_um2"] * ratio("area_um2"),
-            "period_ns": {corner: ns * ratio("period_ns") for corner, ns in own["period_ns"].items()}, "registers": own["registers"] + seen["registers"]}
+            "period_ns": {corner: ns * ratio("period_ns") for corner, ns in own["period_ns"].items()}, "registers": own["registers"] + seen["registers"] - ref["registers"]}
 
 
 def answer(block: str, seen: Mapping[str, Any], *, chip: Any = None, name: Optional[str] = None, **how: Any) -> Dict[str, Any]:
@@ -312,18 +461,18 @@ def answer(block: str, seen: Mapping[str, Any], *, chip: Any = None, name: Optio
         spec["accuracy"] = {**({"use": given} if isinstance(given, str) else given), "int8_zeros": ZEROS[seen["zeros"]]}
     share = {"spice": SPICE_SHARE, "counted": 1.0}.get(accuracy.check(spec.get("accuracy")).get("array_glitches"), 0.0)
     name = name or seen["top"]
-    source = f"{', '.join(seen['files'])}, routed on NanGate45 at {PERIOD_NS} ns by vlsr circuit --rtl"
-    make = lambda own, s=None: own.but(name, source=source, **carried(own, seen, share, s))
+    source = f"{', '.join(seen['files'])}, routed on NanGate45 at {seen['clock_ns']:g} ns by vlsr circuit --rtl"
+    make = lambda own, s=None: own.but(name, source=source, **carried(block, own, seen, share, s))
     found = c.answer(block, {}, chip=spec, name=name, source=source, make=make, ends=(lambda own: make(own, 0.0), lambda own: make(own, 1.0)), **how)
-    return {**found, "chip": chip if isinstance(chip, str) else found["chip"], "measured": dict(seen), "measured_ours": ours(seen["zeros"]), "glitch_share": share}
+    return {**found, "chip": chip if isinstance(chip, str) else found["chip"], "measured": dict(seen), "measured_ours": ours(block, seen["zeros"]), "glitch_share": share}
 
 
 def table(seen: Mapping[str, Any]) -> List[str]:
-    ref = ours(seen["zeros"])
+    ref = ours(seen["block"], seen["zeros"])
     rows = [("energy, no glitches", "pj_per_mac", 1, "pJ"), ("energy, all glitches", "pj_per_mac_with_glitches", 1, "pJ"), ("clock, a cycle", "idle_pj_per_cycle", 1, "pJ"), ("leakage", "leakage_w", 1e6, "uW"),
             ("area", "area_um2", 1, "um2"), ("shortest period", "period_ns", 1, "ns")]
     zeros = f", {seen['zeros']:.0%} of the activations zero" if seen["zeros"] else ""
-    head = f"  Measured in 16 routed cells, NanGate45, 1.1 V, 25 C{zeros}"
+    head = f"  Measured in {seen['units']} routed cells, NanGate45, 1.1 V, 25 C{zeros}"
     lines = [head, f"  {'':24s}{'yours':>9s}{'ours':>9s}{'ratio':>8s}"]
     lines += [f"  {what:24s}{seen[key] * by:9.4g}{ref[key] * by:9.4g}{seen[key] / ref[key]:8.3f}  {unit}" for what, key, by, unit in rows]
     return lines
@@ -333,9 +482,11 @@ def text(found: Mapping[str, Any]) -> str:
     from vlsr import circuit_answer as c
     seen = found["measured"]
     slack = seen["setup_slack_ns"]
-    limits = [f"  All 65,536 products are exact, and {seen['gate_level_vectors']} sums of the routed gates. {seen['registers']} registers inside the cell. Took {seen['seconds'] / 60:.1f} minutes.",
-              "  The same circuit written three ways came out up to 3% from ours in energy, so read nothing into less.",
-              f"  Range: none or all of its glitches count; the answer takes {found['glitch_share']:.0%}, what SPICE kept of them in our own cell, which yours may not share.",
-              "  Operands are Gaussian, not captured. Wires add no delay to the glitches. Ratios to our cell in a 4 x 4 mesh are assumed to hold in the chip's.",
-              *([f"  It was asked for {PERIOD_NS} ns and missed by {-slack:.2f}."] if slack < 0 else ["  It was asked for 3.138 ns, not for its best: the shortest period is what this layout reaches."])]
+    memory = f", {seen['peak_memory_bytes'] / 2 ** 30:.1f} GB at most" if seen.get("peak_memory_bytes") else ""
+    asked = f"{seen['clock_ns']:g} ns"
+    limits = [f"  {CHECKED[seen['block']]}; so are {seen['gate_level_vectors']} sums of the routed gates. {seen['registers']} registers inside the cell. Took {seen['seconds'] / 60:.1f} minutes{memory}.",
+              "  The same INT8 circuit written three ways came out up to 3% from ours in energy, so read nothing into less.",
+              f"  Range: none or all of its glitches count; the answer takes {found['glitch_share']:.0%}, what SPICE kept of them in our own INT8 cell, which yours may not share.",
+              "  Operands are Gaussian, not captured. Wires add no delay to the glitches. Ratios to our cell in a small mesh are assumed to hold in the chip's.",
+              f"  It was asked for {asked} and missed by {-slack:.2f}." if slack < 0 else f"  It was asked for {asked}, not for its best: the shortest period is what this layout reaches. --clock asks for another."]
     return "\n".join([*table(seen), "", c.text(found), *limits])

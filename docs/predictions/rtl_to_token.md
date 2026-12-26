@@ -70,3 +70,27 @@ tests/fixtures/rtl/three_registers.v: operands, product and sum each registered.
 The chip's own cell is Gemmini's in an 8 x 8 block, from another synthesis: 7.95 pJ, 3.63 pJ of clock, 10,185 um2. So a design is compared with our cell measured **here**, and the chip's
 numbers move by the ratio, as for INT8. That needs our cell measured once in this flow and stored; if it misses the table above, I say so and do not adjust it.
 In the chip, our own cell then changes nothing by construction. The test is the table.
+
+## 4. Designs nobody here wrote (26 December, 1:50 AM, before any layout of them)
+
+Fetched at these commits, not copied into this repository. Seen before writing this: the source, and that Yosys reads it and the 65,536 operations are right or not. No layout.
+
+| Design | Licence | Commit | Given as | The check said |
+|---|---|---|---|---|
+| zeroasiccorp/logikbench `muladds` | MIT | 58539b8 | `mac:int8`, DW=8, OW=32 | right, no registers |
+| omar1405/bfloat16-arithmetic `fp_fma` | MIT | 0340ba5 | `mac:bf16`, its FP32 form (FRAC_W=23, LATENCY=3) with BF16 in the upper halves | right, three registers |
+| zeroasiccorp/logikbench `fmadd32` | MIT | 58539b8 | `mac:bf16`, the same way | right, no registers |
+| zeroasiccorp/logikbench `muladd` | MIT | 58539b8 | `mac:int8` | **refused**: unsigned |
+| zeroasiccorp/logikbench `macs` | MIT | 58539b8 | `mac:int8` | **refused**: it adds to itself, no sum comes in |
+| Eijz-Lucas/flex-fma `fma_top` | Apache-2.0 | 443ae4e | `mac:bf16` | **refused**: it names a package its repository does not have |
+
+Predictions, over our own cell measured in the same flow:
+
+| | `muladds` | `fp_fma`, 3 registers | `fmadd32`, none |
+|---|---|---|---|
+| energy, no glitches | 0.97 to 1.03: the same circuit as ours | 1.0 to 1.4: a 77-bit sum and a second path | 0.9 to 1.3 |
+| glitch energy | 0.95 to 1.05 | 1.0 to 1.6 | 1.5 to 2.5: nothing stops them from the multiplier to the rounding |
+| clock energy | 0.98 to 1.02 | 0.9 to 1.2 | 0.5 to 0.75: no registers inside |
+| area | 0.98 to 1.02 | 1.1 to 1.5 | 0.8 to 1.2 |
+| shortest period | 2.0 to 2.2 ns | 3.1 to 3.8 ns | 6 to 9 ns |
+| the chip, forward pass | same | slower or the same | 0.4 to 0.6 of the speed |

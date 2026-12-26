@@ -19,23 +19,29 @@ def power(text, state):
     return float(t[4]), float(t[3])
 
 
-def block(d, what, n, period_ns=PERIOD_NS, op="pj_per_mac"):
-    """One block of ``n`` cells, from the folder ``d`` that synth.sh, gls.sh and zd.sh wrote."""
-    flow, pw = (d / "flow.log").read_text(), (d / "power.log").read_text()
+def layout(d, n):
+    """Area, slack and rule violations of a routed block of ``n`` cells, from the folder ``d`` that synth.sh wrote. Per cell."""
+    flow = (d / "flow.log").read_text()
     slack = [float(x) for x in re.findall(r"RESULT \w+\nworst slack m\w\w (\S+)", flow)]
-    zd = (d / "zd/power.log").read_text()
-    checked = re.search(r"checked (\d+) vectors, (\d+) mismatches", (d / "gls_act.log").read_text())
-    (act, leak), (idle, _) = power(pw, "act"), power(pw, "idle")
     cells = dict((k.strip(), float(a)) for k, a in re.findall(r"^  (\S.*?)\s{2,}\d+\s+([\d.]+)$", flow, re.M))
     placed = sum(v for k, v in cells.items() if k not in ("Fill cell", "Total"))
+    return {"area_um2": placed / n, "sequential_um2": cells["Sequential cell"] / n, "setup_slack_ns": slack[0], "hold_slack_ns": slack[1],
+            "drc_violations": len(re.findall("violation type", (d / "drc.rpt").read_text())), "routed_netlist_sha256": hashlib.sha256((d / "routed.v").read_bytes()).hexdigest()}
+
+
+def block(d, what, n, period_ns=PERIOD_NS, op="pj_per_mac"):
+    """The same with what gls.sh and zd.sh measured."""
+    drawn, pw, zd = layout(d, n), (d / "power.log").read_text(), (d / "zd/power.log").read_text()
+    checked = re.search(r"checked (\d+) vectors, (\d+) mismatches", (d / "gls_act.log").read_text())
+    (act, leak), (idle, _) = power(pw, "act"), power(pw, "idle")
     return {
-        "what": what, "units": n, "area_um2": placed / n, "sequential_um2": cells["Sequential cell"] / n,
+        "what": what, "units": n, "area_um2": drawn["area_um2"], "sequential_um2": drawn["sequential_um2"],
         op: (power(zd, "act")[0] - power(zd, "idle")[0]) * period_ns * 1e3 / n,
         op + "_with_glitches": (act - idle) * period_ns * 1e3 / n,
         "idle_pj_per_cycle": (idle - leak) * period_ns * 1e3 / n, "leakage_w": leak / n,
-        "setup_slack_ns": slack[0], "hold_slack_ns": slack[1], "drc_violations": len(re.findall("violation type", (d / "drc.rpt").read_text())),
+        "setup_slack_ns": drawn["setup_slack_ns"], "hold_slack_ns": drawn["hold_slack_ns"], "drc_violations": drawn["drc_violations"],
         "gate_level_vectors": int(checked[1]), "gate_level_mismatches": int(checked[2]),
-        "routed_netlist_sha256": hashlib.sha256((d / "routed.v").read_bytes()).hexdigest()}
+        "routed_netlist_sha256": drawn["routed_netlist_sha256"]}
 
 
 def main(out):

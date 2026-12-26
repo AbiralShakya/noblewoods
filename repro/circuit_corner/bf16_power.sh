@@ -14,7 +14,7 @@ PY
 iverilog -g2012 -gspecify -DGLS -P tb.STAGES=$s -s tb -o $O/gls.vvp tb_bf16.v $O/wrap.v out/$n/routed.v cells.v || exit 1
 vvp -n $O/gls.vvp +dir=vec/bf$s +vcd=$O/z/act.vcd | grep checked & vvp -n $O/gls.vvp +dir=vec/bf$s +idle +vcd=$O/z/idle.vcd > /dev/null & wait
 vvp -n $O/gls.vvp +dir=vec/bf$s +sdf=$O/ps.sdf +vcd=$O/g/act.vcd | grep checked; cp $O/z/idle.vcd $O/g/
-docker run --rm -v $PWD:/w openroad/orfs bash -c "for m in z g; do OUT=/w/out/$n V=/w/$O/\$m /OpenROAD-flow-scripts/tools/install/OpenROAD/bin/openroad -no_init -exit /w/bf16_power.tcl; done" 2>&1 | grep -E "POWER|^Total|^Sequential|^Clock|^Comb" > $O/power.txt
+docker run --rm -v $PWD:/w ${ORFS:-openroad/orfs} bash -c "for m in z g; do OUT=/w/out/$n V=/w/$O/\$m /OpenROAD-flow-scripts/tools/install/OpenROAD/bin/openroad -no_init -exit /w/bf16_power.tcl; done" 2>&1 | grep -E "POWER|^Total|^Sequential|^Clock|^Comb" > $O/power.txt
 python3 - $O <<'PY'
 import re, sys
 t = [l.split() for l in open(sys.argv[1] + '/power.txt')]; r = {}; k = None

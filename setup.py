@@ -69,6 +69,8 @@ RESOURCE_PATTERNS = (
     "physical/openroad/number_formats/vectors.py",
     "physical/openroad/number_formats/list.txt",
     "physical/openroad/sim/lib2verilog.py",
+    "repro/circuit_corner/bf16_*",
+    "repro/circuit_corner/tb_bf16.v",
     "data/openroad/openroad_clock_rules.json",
     "data/fastercap/beol_nangate45.json",
     "data/fastercap/hybrid_bond.json",
