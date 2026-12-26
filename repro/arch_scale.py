@@ -76,6 +76,25 @@ def table(title, head, rows):
         print("| " + " | ".join(str(c) for c in row) + " |")
 
 
+def heading(made):
+    """What every reader of these tables needs first."""
+    other = "arch_scale_tables.md" if REALISTIC else "arch_scale_tables_realistic.md"
+    print(f"""# Scaling tables on `{Path(CHIP).stem}`
+
+**Two things here are not measured, and the results lean on both.**
+
+- **The all-to-all is modelled from an all-reduce curve.** No all-to-all on this network has been published. Under *GB200 latency*, sending S bytes to N chips costs what the published
+  all-reduce of S / N bytes costs. Under *A100 latency* it is our fit to runs on 2 to 4 GPUs, carried to more. Every `ep` row rests on one of these.
+- **The switch's power is scaled from another product.** NVIDIA does not publish it for this switch. We take the 747 W of a Quantum-2 InfiniBand switch (QM9700) by its number of lanes: 374 W a chip, and it could be half
+  or one and a half times that. Every joule a token with a network in it rests on this.
+
+Everything is an estimate: no rack ran this and the chip does not exist. **Every row comes from one engine and one chip file**, one chip and rank alike: made {made['date']} by `{made['command']}`,
+engine behaviour {made['engine_behaviour']}, commit {made['engine_commit']}, {made['mapper']}. Efficiency is tokens a second over N times those of one chip in the same column of the same table. Above 100% means that N chips hold N
+batches and each reads fewer experts for more tokens; it is a bigger batch, not a better network.
+
+Reading: {"[link_physics.md](link_physics.md), section 3" if REALISTIC else "[arch_scale.md](arch_scale.md)"}. The other chip: [{other}]({other}).""")
+
+
 def ms(s):
     return f"{s * 1e3:.2f}"
 
@@ -97,6 +116,7 @@ def main():
         simulate()
     steps, out = json.loads(STEPS.read_text()), {}
     out["made"] = steps.pop("made")
+    heading(out["made"])
     shapes = {m: rack.model_shape(str(ROOT / path), steps[m]["activation_format"]) for m, (_, path) in MODELS.items()}
 
     def run(m, s, n, **kw):
