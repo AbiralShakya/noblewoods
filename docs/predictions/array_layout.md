@@ -55,3 +55,14 @@ The slice of A holds one macro for two columns and that of C two. The chip alrea
 | C6 | C against B | a multiplier takes 15% less cell area at 8 columns, and its bus wire is half | L3, L4 |
 
 What would overturn C: a period over 5% longer than A's, or lanes that do not route in the width of the columns.
+
+### The write-back distance
+
+The RTL study of design C writes a sum 67 clocks after it is read (one 64-bit register for each pair of columns, bank by the lowest bit of the token number). This RTL now has that form (X = 0, R + 3 clocks) beside the first one (X = 1, R + 5, a register on each side of the macros). Both are free of conflicts.
+
+| | Quantity | X = 0 | X = 1 | Why |
+|---|---|---|---|---|
+| C7 | Period, slow library, 64 rows | 6.8 to 7.5 ns, set by the SRAM read | 6.2 to 6.4, set by the cell | Read data leave the macro half a clock and 1.61 ns after the edge and then climb 2.5 mm of column: T/2 > 1.6 + 1.5 + 0.3 |
+| C8 | The same, 128 rows | 8 to 10 ns | 6.2 to 6.6 | 5 mm of column |
+
+So I expect the two extra registers (128 bits for each pair of columns, 4,096 an array) to be worth their place in all three designs.

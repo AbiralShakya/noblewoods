@@ -2,20 +2,23 @@
 // Runs a program of tiles through the slice and compares every finished sum with the exact product. B output blocks take turns; each has F folds, then its sums are read out.
 // +vcd=FILE dumps clocks FROM to FROM + LEN, inside the steady part. LOADX=0 keeps the weights still (loader off), VEC=0 the vectors (array off).
 module tb;
-  parameter R = 64, C = 8, LR = 8, A = 1, B = 10, F = 3, M = 2, P = 8, VS = 1, PER = 7000, LEN = 32, LOADX = 1, VEC = 1, SKIP = 0;
+  parameter R = 64, C = 8, LR = 8, A = 1, B = 10, F = 3, M = 2, P = 8, VS = 1, PER = 7000, LEN = 32, LOADX = 1, VEC = 1, XR = 1;
   localparam G = R/LR, T = B*(F+1), T0 = P + 12, END = T0 + T*P + R + C + 20;
   reg clk = 0; reg [R*8-1:0] act = 0; reg v = 0, s = 0, wr = 0, first = 0, bank = 0; reg [8:0] addr = 0; reg [LR*C*8-1:0] wdat = 0; reg wv = 0; reg [2:0] wg = 0;
   wire [C*32-1:0] drain; wire [C/2-1:0] drain_v; wire clash;
 `ifdef GLS
   slice_wrap u (.clk(clk), .act(act), .v(v), .s(s), .wr(wr), .first(first), .bank(bank), .addr(addr), .wdat(wdat), .wv(wv), .wg(wg), .drain(drain), .drain_v(drain_v), .clash(clash));
 `else
-  slice #(.R(R), .C(C), .LR(LR), .A(A)) u (.clk(clk), .act(act), .v(v), .s(s), .wr(wr), .first(first), .bank(bank), .addr(addr), .wdat(wdat), .wv(wv), .wg(wg), .drain(drain), .drain_v(drain_v), .clash(clash));
+  slice #(.R(R), .C(C), .LR(LR), .A(A), .X(XR)) u (.clk(clk), .act(act), .v(v), .s(s), .wr(wr), .first(first), .bank(bank), .addr(addr), .wdat(wdat), .wv(wv), .wg(wg), .drain(drain), .drain_v(drain_v), .clash(clash));
 `endif
   reg signed [7:0] W [0:T*R*C-1]; reg signed [7:0] X [0:T*M*R-1]; reg signed [31:0] E [0:B*M*C-1];
   integer k, m, r, c, g, i, n, t, seed, bad = 0, seen = 0, clashes = 0, x; integer dk [0:C/2-1]; integer dm [0:C/2-1];
   function integer gauss(input integer sd); begin gauss = $dist_normal(seed, 0, sd); if (gauss > 127) gauss = 127; if (gauss < -127) gauss = -127; end endfunction
   reg [1023:0] f; integer from;
   initial begin
+`ifdef GLS
+    if ($value$plusargs("sdf=%s", f)) $sdf_annotate(f, u.u);
+`endif
     seed = 7;
     for (n = 0; n < T*R*C; n = n + 1) W[n] = gauss(32);
     for (n = 0; n < T*M*R; n = n + 1) X[n] = gauss(32);
@@ -24,7 +27,9 @@ module tb;
       E[((k % B)*M + m)*C + c] = E[((k % B)*M + m)*C + c] + X[(k*M + m)*R + r] * W[(k*R + r)*C + c];
     for (n = 0; n < C/2; n = n + 1) begin dk[n] = 0; dm[n] = 0; end
     from = T0 + (B*F)*P - LEN - 1;                                         // ends with the last real tile
-    if ($value$plusargs("vcd=%s", f)) begin #((from)*PER - 1); $dumpfile(f); $dumpvars(0, u); #(LEN*PER); $dumpoff; $dumpflush; $finish(0); end
+`ifdef GLS
+    if ($value$plusargs("vcd=%s", f)) begin #((from)*PER - 1); $dumpfile(f); $dumpvars(1, u.u); #(LEN*PER); $dumpoff; $dumpflush; $finish(0); end
+`endif
   end
   always begin #(PER/2) clk = 1; #(PER - PER/2) clk = 0; end
   initial t = 0;
@@ -37,11 +42,11 @@ module tb;
       k = n / P; m = (n % P)/VS; v = VEC; s = m == 0; wr = k < B*F; first = k < B || k >= B*F;
       addr = (k % B)*((M+A-1)/A) + m/A; bank = A == 2 && m % 2;
     end
-    n = t - 3 - T0; if (VEC && n >= 0 && n < B*F*P && (n % P) % VS == 0 && (n % P)/VS < M) begin
+    n = t - 2 - XR - T0; if (VEC && n >= 0 && n < B*F*P && (n % P) % VS == 0 && (n % P)/VS < M) begin
       k = n / P; m = (n % P)/VS; for (r = 0; r < R; r = r + 1) act[r*8 +: 8] = X[(k*M + m)*R + r];
     end
     for (g = 0; g < G; g = g + 1) begin
-      n = t - (T0 - P + 2 + g*(LR+1)); if (LOADX && n >= 0 && n % P == 0 && n/P < B*F)
+      n = t - (T0 - P + 1 + XR + g*(LR+1)); if (LOADX && n >= 0 && n % P == 0 && n/P < B*F)
         for (i = 0; i < LR; i = i + 1) for (c = 0; c < C; c = c + 1) wdat[(i*C + c)*8 +: 8] = W[((n/P)*R + g*LR + i)*C + c];
       n = n + 1; if (LOADX && n >= 0 && n % P == 0 && n/P < B*F) begin if (wv) bad = bad + 1; wv = 1; wg = g; end
     end
