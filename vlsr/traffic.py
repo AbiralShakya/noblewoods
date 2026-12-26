@@ -45,6 +45,7 @@ class Server:
     host_request_s: float = 0.0     # and for each request in the step
     idle_w: float = 0.0
     prompt_first: bool = False      # vLLM before chunked prefill: whole prompts in steps of their own, before any decoding
+    mixed: float = 1.0              # how often a step that also reads prompts goes over the caches of those that generate, against once in a step that only generates
     receives: bool = False          # a decoding chip: prompts come read, with their first token made, and only need room
 
 
@@ -181,6 +182,9 @@ def serve(arrive: Sequence[float], prompt: Sequence[int], output: Sequence[int],
         # What the step costs.
         decoding = generating > 0 and not (server.prompt_first and pieces)
         base, joule = steps.decode(generating, held / generating) if decoding else steps.start()
+        if decoding and pieces and server.mixed > 1:
+            bare, less = steps.decode(generating, 0)
+            base, joule = base + (server.mixed - 1) * max(0.0, base - bare), joule + (server.mixed - 1) * max(0.0, joule - less)
         costs = [steps.piece(a, b) for _, a, b in pieces]
         read = sum(c[0] for c in costs)
         host = server.host_s + server.host_request_s * (generating + len(reading))

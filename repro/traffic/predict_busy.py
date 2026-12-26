@@ -35,14 +35,14 @@ def average(rows):
     return None if rows[0] is None else sum(rows) / len(rows)
 
 
-def run(setup, board):
+def run(setup, board, mixed=1.0):
     file, by = BOARDS[board]
     CHIP = str(HERE / file)
     model, n = bundled.model(setup["model"]), setup["requests"]
     longest = setup["prompt"] + setup["answer"]
     held = memory(model, CHIP)
     steps = Reads(engine_steps(model, CHIP, 256, longest, longest), by)
-    server = traffic.Server(slots=256, tokens=setup["tokens"], memory_tokens=(0.9 * held["capacity"] - held["weights"]) / held["token"], request_tokens=8)
+    server = traffic.Server(slots=256, tokens=setup["tokens"], memory_tokens=(0.9 * held["capacity"] - held["weights"]) / held["token"], request_tokens=8, mixed=mixed)
     rows = []
     for seed in range(DRAWS if setup.get("rate") not in (None, "all") else 1):
         arrive, prompt, output = traffic.draw([(setup["prompt"], setup["answer"])], n, seed)

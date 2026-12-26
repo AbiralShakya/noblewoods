@@ -72,7 +72,7 @@ def _priced(model: str, chip: str, points: Sequence[Tuple[str, int, int]], worke
                 kept[name(*point)] = got
                 path.parent.mkdir(parents=True, exist_ok=True)
                 part = path.with_suffix(f".{os.getpid()}")
-                part.write_text(json.dumps(kept, indent=0))
+                part.write_text(json.dumps({**(json.loads(path.read_text()) if path.is_file() else {}), **kept}, indent=0))      # another run may have added some
                 part.replace(path)
     return {p: tuple(kept[name(*p)]) for p in points}
 
