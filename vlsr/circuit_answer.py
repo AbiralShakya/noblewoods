@@ -138,9 +138,9 @@ def ceilings(chip: Any = CHIP, model: str = MODEL, steps: Optional[Sequence[str]
 
 
 def answer(block: str, given: Mapping[str, str], *, chip: Any = CHIP, model: str = MODEL, steps: Optional[Sequence[str]] = None, name: str = "your circuit", source: str = "as you stated it",
-           error: float = 0.0, workers: Optional[int] = 6, make: Any = None, ends: Sequence[Any] = ()) -> Dict[str, Any]:
+           error: float = 0.0, workers: Optional[int] = 6, make: Any = None, ends: Sequence[Any] = (), fit: Any = None) -> Dict[str, Any]:
     """The step with your circuit over the step without it, the block's limits, and where the clock comes from. ``make`` and ``ends``: functions from our block to yours, and to the least
-    and the most it may be, for a circuit that was measured (vlsr/rtl_part.py)."""
+    and the most it may be, for a circuit that was measured (vlsr/rtl_part.py). ``fit``: what else changes in the chip to make room for yours, from a chip file to a chip file."""
     from vlsr.ideas.circuits import _resolved, _spec, clock, installed, runs, swap
     if block not in BLOCKS:
         raise PartError(f"unknown block {block!r}; one of {', '.join(BLOCKS)}")
@@ -151,6 +151,8 @@ def answer(block: str, given: Mapping[str, str], *, chip: Any = CHIP, model: str
     plain = spec
     spec, have, mine, edited = put(spec, have, block, given, make, name=name, source=source, error=error)
     ends = [(sign, swap(spec, block, end(have[block]))) for sign, end in zip((-1, 1), ends)] if ends else [(sign, swap(spec, block, mine.scaled(f"{name}, all of it {sign * error:+.0%}", source="its own error", **{q: max(1 + sign * error, FREE) for q in mine.error}))) for sign in (-1, 1)] if error else []
+    if fit:
+        edited, ends = fit(edited), [(sign, fit(c)) for sign, c in ends]
     jobs, keys = [], []
     for title, point in _steps(steps):
         for what, c in [("before", spec), ("after", edited), *_limits(plain, have, block), *ends]:

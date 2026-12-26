@@ -9,6 +9,7 @@ Needs Docker (image openroad/orfs) and Icarus Verilog; nothing else in VLSR does
 """
 from __future__ import annotations
 
+import copy
 import hashlib
 import importlib.util
 import json
@@ -534,6 +535,25 @@ def _in_the_lane(own: Any, seen: Mapping[str, Any], ref: Mapping[str, Any], shar
     return out
 
 
+def _with_arrays(chip: Mapping[str, Any], count: int) -> Dict[str, Any]:
+    chip = copy.deepcopy(dict(chip))
+    chip["compute"]["arrays"]["count"] = count
+    return chip
+
+
+def _that_fit(chip: Mapping[str, Any]) -> Optional[int]:
+    """How many arrays the die holds with the design in them. None when all of them do, or when the chip file does not count arrays."""
+    from vlsr.ideas.circuits import compiled
+    count = ((chip.get("compute") or {}).get("arrays") or {}).get("count") if isinstance(chip.get("compute"), Mapping) else None
+    for n in range(count if type(count) is int else 1, 0, -1):
+        try:
+            compiled(chip if n == count or type(count) is not int else _with_arrays(chip, n))
+            return None if n == count or type(count) is not int else n
+        except ValueError as e:
+            if "available" not in str(e) or n == 1:
+                raise
+
+
 def answer(block: str, seen: Mapping[str, Any], *, chip: Any = None, name: Optional[str] = None, **how: Any) -> Dict[str, Any]:
     """The answer of ``vlsr circuit`` for a measured design, with the energy if none and if all of its glitches were real."""
     from vlsr import accuracy
@@ -549,15 +569,17 @@ def answer(block: str, seen: Mapping[str, Any], *, chip: Any = None, name: Optio
     name = name or seen["top"]
     source = f"{', '.join(seen['files'])}, routed on NanGate45 at {seen['clock_ns']:g} ns by vlsr circuit --rtl"
     make = lambda own, s=None: own.but(name, source=source, **carried(block, own, seen, share, s))
-    found = c.answer(block, {}, chip=spec, name=name, source=source, make=make, ends=(lambda own: make(own, 0.0), lambda own: make(own, 1.0)), **how)
-    return {**found, "chip": chip if isinstance(chip, str) else found["chip"], "measured": dict(seen), "measured_ours": ours(block, seen["zeros"]), "glitch_share": share, "range_is": "none to all of its glitches" if block != "lane" else "none to all of the glitches of both"}
+    from vlsr.ideas.circuits import installed, swap
+    fewer = _that_fit(swap(spec, block, make(installed(spec)[block])))
+    found = c.answer(block, {}, chip=spec, name=name, source=source, make=make, ends=(lambda own: make(own, 0.0), lambda own: make(own, 1.0)), fit=(lambda chip: _with_arrays(chip, fewer)) if fewer else None, **how)
+    return {**found, "chip": chip if isinstance(chip, str) else found["chip"], "measured": dict(seen), "measured_ours": ours(block, seen["zeros"]), "glitch_share": share, "arrays": fewer and {"before": spec["compute"]["arrays"]["count"], "after": fewer}, "range_is": "none to all of its glitches" if block != "lane" else "none to all of the glitches of both"}
 
 
 def table(seen: Mapping[str, Any], share: Optional[float] = None) -> List[str]:
     from vlsr.array_corrections import SPICE_SHARE
     ref, share = ours(seen["block"], seen["zeros"]), (SPICE_SHARE if seen["block"] != "lane" else 0.0) if share is None else share
     at = lambda s: lambda row: row["pj_per_mac"] + s * _extra(row)
-    rows = [("energy, no glitches", at(0), "pJ"), ("energy, all glitches", at(1), "pJ"), (f"energy, {share:.0%} of them", at(share), "pJ   " + (f"{share:.0%} is what SPICE kept in our own INT8 cell. It was not measured on yours" if share else "the chip's lanes are charged none")),
+    rows = [("energy, no glitches", at(0), "pJ"), ("energy, all glitches", at(1), "pJ"), (f"energy, {share:.0%} of them" if share else "energy, as charged", at(share), "pJ   " + (f"{share:.0%} is what SPICE kept in our own INT8 cell. It was not measured on yours" if share else "the chip's lanes are charged none")),
             ("clock, a cycle", lambda row: row["idle_pj_per_cycle"], "pJ"), ("leakage", lambda row: 1e6 * row["leakage_w"], "uW"), ("area", lambda row: row["area_um2"], "um2"), ("shortest period", lambda row: row["period_ns"], "ns")]
     zeros = f", {seen['zeros']:.0%} of the activations zero" if seen["zeros"] else ""
     head = f"  Measured in {seen['units']} routed cells, NanGate45, 1.1 V, 25 C{zeros}"
@@ -572,8 +594,9 @@ def text(found: Mapping[str, Any]) -> str:
     slack = seen["setup_slack_ns"]
     memory = f", {seen['peak_memory_bytes'] / 2 ** 30:.1f} GB at most" if seen.get("peak_memory_bytes") else ""
     asked = f"{seen['clock_ns']:g} ns"
-    limits = [f"  {CHECKED[seen['block']]}; so are {seen['gate_level_vectors']} sums of the routed gates. {seen['registers']} registers inside the cell. Took {seen['seconds'] / 60:.1f} minutes{memory}.",
+    limits = [f"  {CHECKED[seen['block']]}.", f"  The routed gates gave {seen['gate_level_vectors']} of {seen['gate_level_vectors']} right. {seen['registers']} registers inside the cell. Took {seen['seconds'] / 60:.1f} minutes{memory}.",
               "  The same INT8 circuit written three ways came out up to 3% from ours in energy, so read nothing into less.",
               "  Operands are Gaussian, not captured. Wires add no delay to the glitches. " + ("Ratios to our cell in a small mesh are assumed to hold in the chip's." if seen["block"] != "lane" else "The rest of the lane is kept as it is."),
               f"  It was asked for {asked} and missed by {-slack:.2f}." if slack < 0 else f"  It was asked for {asked}, not for its best: the shortest period is what this layout reaches. --clock asks for another."]
-    return "\n".join([*table(seen, found["glitch_share"]), "", c.text(found), *limits])
+    room = [f"  With yours the die holds {found['arrays']['after']} arrays, not {found['arrays']['before']}. That is counted below.", ""] if found.get("arrays") else []
+    return "\n".join([*table(seen, found["glitch_share"]), "", *room, c.text(found), *limits])

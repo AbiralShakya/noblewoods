@@ -71,6 +71,18 @@ def test_one_wrong_product_in_65536_is_enough():
         r.verdict("mac:int8", outputs("mac:int8", 0, y))
 
 
+def test_a_lane_s_multiply_add_is_exchanged_by_difference():
+    from vlsr import bundled
+    from vlsr.ideas.circuits import installed
+    own, ref = installed(bundled.chip("nw45_vlsr_realistic"))["lane"], r.ours("lane")
+    same = r.carried("lane", own, seen(block="lane"), 0.0)
+    assert same["energy_pj"] == pytest.approx(own["energy_pj"]) and same["idle_pj"] == pytest.approx(own["idle_pj"]) and same["registers"] == own["registers"]
+    less = r.carried("lane", own, seen(block="lane", pj_per_mac=ref["pj_per_mac"] - 5, area_um2=ref["area_um2"] - 1000, period_ns=0.1), 0.0)
+    assert less["energy_pj"]["fma"] == pytest.approx(own["energy_pj"]["fma"] - 5) and less["energy_pj"]["int_add"] == own["energy_pj"]["int_add"]
+    assert less["energy_pj"]["add"] / own["energy_pj"]["add"] == pytest.approx(less["energy_pj"]["fma"] / own["energy_pj"]["fma"])
+    assert less["area_um2"] == pytest.approx(own["area_um2"] - 1000) and less["period_ns"]["typical"] == pytest.approx(own["period_ns"]["typical"] * 7.96 / 10.77)       # the casts come next
+
+
 @pytest.mark.parametrize("block", ["mac:int8", "mac:bf16"])
 def test_ours_put_back_as_measured_is_ours(block):
     from vlsr import bundled
@@ -89,15 +101,15 @@ def test_ours_put_back_as_measured_is_ours(block):
     assert (own["energy_pj"] - none) / (every - none) == pytest.approx(SPICE_SHARE, rel=1e-9)
 
 
-@pytest.mark.parametrize("block, zeros, phase", [("mac:int8", 0.0, "generating"), ("mac:int8", 0.5, "generating"), ("mac:bf16", 0.0, "forward")])
+@pytest.mark.parametrize("block, zeros, phase", [("mac:int8", 0.0, "generating"), ("mac:int8", 0.5, "generating"), ("mac:bf16", 0.0, "forward"), ("lane", 0.0, "forward")])
 def test_the_answer_for_our_own_cell_is_no_change(block, zeros, phase):
     found = r.answer(block, seen(block=block, zeros=zeros), model="qwen3_0p6b", steps=[phase])
     row = found["steps"][0]
     assert row["energy"] == pytest.approx(1, abs=2e-4) and row["speed"] == pytest.approx(1, abs=1e-9)
-    assert row["energy_range"][0] < row["energy"] < row["energy_range"][1]
+    assert block == "lane" or row["energy_range"][0] < row["energy"] < row["energy_range"][1]
     shown = r.text(found)
-    assert "assumed to hold" in shown and "Gaussian, not captured" in shown and "right to the last bit" in shown.replace("products are exact", "right to the last bit")
-    assert "energy, no glitches" in shown and "energy, all glitches" in shown and "42% is what SPICE kept in our own INT8 cell" in shown and "none to all of its glitches" in shown
+    assert found["arrays"] is None and ("assumed to hold" in shown or block == "lane") and "Gaussian, not captured" in shown and "right to the last bit" in shown.replace("products are exact", "right to the last bit")
+    assert "energy, no glitches" in shown and "energy, all glitches" in shown and ("42% is what SPICE kept in our own INT8 cell" in shown or "lanes are charged none" in shown) and "none to all of" in shown
 
 
 def test_what_was_there_does_not_move():
@@ -115,7 +127,7 @@ def test_without_the_tools_one_line_says_what_to_install(monkeypatch, capsys):
     assert "docker pull openroad/orfs" in err and "Icarus Verilog" in err and "\n" not in err
 
 
-@pytest.mark.parametrize("args, says", [(["sram", "--rtl", "x.v"], "no port contract"), (["mac:int8", "--rtl", "nothing.v"], "no such file" if r.missing() is None else "needs"), (["mac:int8", "--rtl", "x.v", "--energy", "x0.5"], "leave out --energy"), (["mac:int8", "--top", "m"], "goes with --rtl"),
+@pytest.mark.parametrize("args, says", [(["sram", "--rtl", "x.v"], "no port contract"), (["mac:int8", "--include", "x"], "goes with --rtl"), (["mac:int8", "--rtl", "nothing.v"], "no such file" if r.missing() is None else "needs"), (["mac:int8", "--rtl", "x.v", "--energy", "x0.5"], "leave out --energy"), (["mac:int8", "--top", "m"], "goes with --rtl"),
                                         (["mac:int8", "--rtl", "x.v", "--zeros", "0.4"], "our own cell was measured with"), (["mac:bf16", "--rtl", "x.v", "--zeros", "0.5"], "--zeros is for mac:int8"),
                                         (["mac:int8", "--rtl", "x.v", "--clock", "0.1"], "between 1 and 20 ns")])
 def test_a_mistake_gets_one_plain_line(args, says, capsys):
@@ -124,12 +136,18 @@ def test_a_mistake_gets_one_plain_line(args, says, capsys):
     assert says in err and "\n" not in err
 
 
-def test_a_design_that_does_not_fit_the_chip_still_shows_what_was_measured(monkeypatch, capsys):
+def test_a_design_too_large_for_eight_arrays_is_followed_with_the_seven_that_fit():
     """Three registers a cell: 29% more area, and this chip has 18 mm2 to spare."""
-    monkeypatch.setattr(r, "measure", lambda *a, **k: seen(area_um2=1954.0))
+    found = r.answer("mac:int8", seen(area_um2=1954.0), model="qwen3_0p6b", steps=["generating"])
+    assert found["arrays"] == {"before": 8, "after": 7} and "the die holds 7 arrays, not 8" in r.text(found)
+    assert found["steps"][0]["speed"] < 1
+
+
+def test_a_design_that_fits_in_no_number_still_shows_what_was_measured(monkeypatch, capsys):
+    monkeypatch.setattr(r, "measure", lambda *a, **k: seen(area_um2=1.5e6))
     assert main(["circuit", "mac:int8", "--rtl", "x.v", "--model", "qwen3_0p6b", "--step", "generating"]) == 2
     out, err = capsys.readouterr()
-    assert "Measured in 16 routed cells" in out and "1954" in out and "only 840.0 mm² available" in err
+    assert "Measured in 16 routed cells" in out and "1.5e+06" in out and "only 840.0 mm² available" in err
 
 
 def test_the_same_question_is_answered_from_the_folder(monkeypatch, tmp_path):
@@ -160,6 +178,38 @@ def test_a_wrong_multiplier_is_refused_before_layout(capsys, tmp_path):
 def test_ports_that_do_not_fit_are_named(how, says, tmp_path):
     with pytest.raises(PartError, match=says):
         r.measure("mac:int8", [RTL / "one_line.v"], "one_line", work=tmp_path, **how)
+
+
+ACCUMULATOR = """module acc (input clk, input signed [7:0] a, input signed [7:0] w, input signed [31:0] c, output reg signed [31:0] y);
+  reg signed [31:0] s; always @(posedge clk) begin s <= s + a * w; y <= s + c; end
+endmodule
+"""
+SYSTEM_VERILOG = """package widths; localparam int W = 8; typedef struct packed { logic signed [W-1:0] a, w; } pair_t; endpackage
+module with_a_package import widths::*; #(parameter int DELAY = 1) (input logic clk, rst_n, input logic signed [W-1:0] a, w, input logic signed [31:0] c, output logic signed [31:0] y);
+  pair_t p [DELAY]; logic signed [31:0] s [DELAY];
+  always_ff @(posedge clk or negedge rst_n)
+    if (!rst_n) for (int i = 0; i < DELAY; i++) begin p[i] <= '0; s[i] <= '0; end
+    else begin p[0] <= '{a: a, w: w}; s[0] <= c; for (int i = 1; i < DELAY; i++) begin p[i] <= p[i-1]; s[i] <= s[i-1]; end end
+  assign y = s[DELAY-1] + p[DELAY-1].a * p[DELAY-1].w;
+endmodule
+"""
+
+
+@tools
+def test_an_accumulator_is_refused_for_what_it_is(tmp_path):
+    (tmp_path / "acc.v").write_text(ACCUMULATOR)
+    with pytest.raises(PartError, match="depends on its own past"):
+        r.measure("mac:int8", [tmp_path / "acc.v"], work=tmp_path / "w")
+
+
+@tools
+def test_systemverilog_with_a_package_parameters_and_an_asynchronous_reset(tmp_path):
+    (tmp_path / "p.sv").write_text(SYSTEM_VERILOG)
+    design = r.read(tmp_path / "w", [tmp_path / "p.sv"], "mac:int8", "with_a_package", {}, {"rst_n": "1"}, {"DELAY": "3"})
+    assert not design["registered_output"] and r.check(tmp_path / "w", "mac:int8") == 3
+    (tmp_path / "p.sv").write_text(SYSTEM_VERILOG.replace("endmodule", "assign z = 1; endmodul"))
+    with pytest.raises(PartError, match="p.sv:.*error"):
+        r.read(tmp_path / "w", [tmp_path / "p.sv"], "mac:int8", "with_a_package", {}, {"rst_n": "1"}, {})
 
 
 @tools

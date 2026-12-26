@@ -177,3 +177,17 @@ Two of others go in against it: `fp_fma` with four registers (LATENCY=4) and `fm
 
 The engine charges lanes no glitches. At the 42% SPICE kept in the INT8 cell this unit alone would add 16 pJ to the 24.8 of a multiply-add in a lane. Whether 42% holds for a multiplier this deep is not known.
 A lane is 2 to 3% of a step's energy at most, so the totals move little. Nothing is changed here.
+
+### 4, what came back: `fp_fma` with three registers as a BF16 cell (2:25 AM)
+
+| over ours | predicted | measured |
+|---|---|---|
+| energy, no glitches | 1.0 to 1.4 | **0.84, missed**: it takes less |
+| glitch energy | 1.0 to 1.6 | 1.07 |
+| clock energy | 0.9 to 1.2 | **1.32, missed** |
+| area | 1.1 to 1.5 | 1.30 |
+| shortest period | 3.1 to 3.8 ns | 3.17 |
+| the chip, forward pass | slower or the same | 0.91 of the speed, 6.2% more energy (-2.9% to +19% with none or all of its glitches) |
+
+All 292 routed sums right. An operation takes 8% less, and the chip is still worse off: with cells 30% larger the die holds six arrays, not eight.
+The command used to stop there with an error. It now takes the arrays that fit and says so.
