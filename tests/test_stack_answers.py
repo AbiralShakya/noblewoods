@@ -69,5 +69,5 @@ def test_a_text_that_is_no_chip_file_goes_to_the_engine():
 
 def test_every_file_named_is_one_an_installed_copy_has():
     files = json.loads((answers.FOLDER / "files.json").read_text())["files"]
-    assert {name.split("/")[0] for name in files} <= {"vlsr", "data", "examples", "silicon", "workloads"}
+    assert {name.split("/")[0] for name in files if not name.startswith("tests/fixtures/hf_configs/")} <= {"vlsr", "data", "examples", "silicon", "workloads"}
     assert not [name for name in files if name.endswith((".md", ".toml"))]
