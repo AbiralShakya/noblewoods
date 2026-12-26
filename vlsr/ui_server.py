@@ -42,7 +42,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from vlsr.known_errors import known_error
+from vlsr import overview
 from vlsr import model_import, ui_engine as E
 from vlsr._resources import distribution_version
 from vlsr.ui_compiler import compile_prompt, llm_configured, llm_json, provider_for
@@ -922,71 +922,7 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
                         thermal_mode="fast",
                     ),
                 )
-                h = res.get("headline") or {}
-                raw = res.get("raw_summary") or {}
-                snap = raw.get("snapshot") or {}
-                eb = res.get("energy_breakdown") or []
-                def share(*kinds):
-                    return sum(r["share_pct"] for r in eb if r["kind"] in kinds)
-
-                mem_pct, comp_pct, static_pct = share("memory"), share("compute"), share("static", "idle")
-                tps = h.get("tokens_per_s")
-                power = h.get("power_w")
-                system_power = h.get("system_power_w")
-                area = h.get("die_area_mm2")
-                # One scope, set by the summary: the chips that run the model. The box they sit in is reported beside the row (installed_*).
-                active = h.get("chips") or snap.get("chips") or h.get("installed_chips")
-                energy = h.get("energy_j_per_token")
-                system_area = area * active if area and active else None
-                chain = res.get("binding_chain") or []
-                top_leg = chain[0]["label"] if chain else None
-                return {
-                    "chip_id": cid,
-                    "chip_name": cname,
-                    "chip_short": cshort,
-                    "batch": b,
-                    "feasible": bool(res.get("feasible", False)),
-                    "refusal_reason": res.get("refusal_reason"),
-                    "infeasible_reason": res.get("infeasible_reason"),
-                    "infeasible_category": res.get("infeasible_category"),
-                    "formats": res["precision"]["text"] if res.get("feasible") else None,
-                    "memory_note": raw.get("memory_note"),
-                    "sampler_note": raw.get("sampler_note"),
-                    "caution": list(known_error(cid) or ()) or None,
-                    "throughput_tps": tps,
-                    "interactivity_tps": (tps / b) if (tps is not None and b > 0) else None,
-                    "step_time_ms": h.get("step_time_ms"),
-                    "tok_s_per_w": (tps / system_power) if (tps is not None and system_power and system_power > 0) else None,
-                    "tok_s_per_mm2": (tps / system_area) if (tps is not None and system_area) else None,
-                    "system_area_mm2": system_area,
-                    "energy_j_per_token": energy,
-                    "installed_power_w": h.get("installed_power_w") or system_power,
-                    "installed_energy_j_per_token": h.get("installed_j_per_token") or energy,
-                    "cost_per_m_tok": h.get("cost_per_million_tokens_usd"),
-                    "energy_mem_pct": round(mem_pct, 1) if eb else None,
-                    "energy_compute_pct": round(comp_pct, 1) if eb else None,
-                    "energy_static_pct": round(static_pct, 1) if eb else None,
-                    "power_w": power,
-                    # The chips that run the model, the scope of energy_j_per_token: energy × throughput = system_power_w.
-                    "system_power_w": system_power,
-                    "installed_chips": h.get("installed_chips"),
-                    "power_on_die_w": snap.get("power_on_die_w"),
-                    "power_density_w_mm2": snap.get("power_density_w_mm2"),
-                    "max_w_per_mm2": snap.get("max_w_per_mm2"),
-                    "cooling_limit_c": snap.get("cooling_limit_c"),
-                    "thermal_status": h.get("thermal_status"),
-                    "thermal_label": h.get("thermal_label"),
-                    "throttle_factor": snap.get("throttle_factor"),
-                    "freq_ghz": snap.get("freq_ghz"),
-                    "chips": snap.get("chips"),
-                    "memory_bw_gb_s": snap.get("memory_bw_gb_s"),
-                    "memory_cap_gb": snap.get("memory_cap_gb"),
-                    "memory_tech": snap.get("memory_tech"),
-                    "area_breakdown": snap.get("area_breakdown"),
-                    "die_area_mm2": area,
-                    "binding_label": top_leg,
-                    "config_yaml": cyaml,
-                }
+                return overview.point_of(res, cid, cname, cshort, b, cyaml)
             except Exception as exc:
                 return {
                     "chip_id": cid,
@@ -1041,7 +977,11 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
         by_design: Dict[str, List[tuple]] = {}
         for task in tasks:
             by_design.setdefault(task[0], []).append(task)
-        evaluated = await asyncio.gather(*(_eval_chip(rows) for rows in by_design.values()))
+        async def _known_or_eval(cid, rows):
+            kept = await asyncio.to_thread(overview.find, cid, req.model, req.phase, int(req.context), batches, int(req.tp)) if cid != "__custom" else None
+            return kept if kept is not None else await _eval_chip(rows)
+
+        evaluated = await asyncio.gather(*(_known_or_eval(cid, rows) for cid, rows in by_design.items()))
         results = [*(row for points in evaluated for row in points), *(custom_error or [])]
         by_chip: Dict[str, Dict[str, Any]] = {}
         for row in results:

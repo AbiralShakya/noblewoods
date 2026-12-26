@@ -65,8 +65,16 @@ def current() -> bool:
         made = json.loads((FOLDER / "files.json").read_text())
     except (OSError, ValueError):
         return False
-    return made["mapper"] == _mapper() and all(found == was or (found is None and INSTALLED and name.startswith("data/openram/runs/"))
-                                              for name, was in made["files"].items() for found in [_hash(_place(name))])
+    return made["mapper"] == _mapper() and unchanged(made["files"])
+
+
+def unchanged(files: Dict[str, str]) -> bool:
+    return all(found == was or (found is None and INSTALLED and name.startswith("data/openram/runs/")) for name, was in files.items() for found in [_hash(_place(name))])
+
+
+def other_settings() -> bool:
+    """Whether a VLSR_ variable is set that a result may depend on."""
+    return any(k.startswith("VLSR_") and k not in HARMLESS and v for k, v in os.environ.items())
 
 
 def find(request: Dict[str, Any]) -> Optional[Dict[str, Any]]:
@@ -74,7 +82,7 @@ def find(request: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         path = FOLDER / _name(request)
     except Exception:               # not a chip file: the engine says what is wrong with it
         return None
-    if not path.is_file() or any(k.startswith("VLSR_") and k not in HARMLESS and v for k, v in os.environ.items()) or not current():
+    if not path.is_file() or other_settings() or not current():
         return None
     try:
         return json.loads(gzip.decompress(path.read_bytes()))
@@ -88,26 +96,36 @@ def requests() -> List[Dict[str, Any]]:
     return [{"spec": opening_spec(), "model": m, "phase": phase, "batch": BATCH, "context": context} for m in models for phase, context in POINTS]
 
 
-def _traced(request: Dict[str, Any]) -> Dict[str, Any]:
-    """The answer, and the files of VLSR read on the way. Runs in a process of its own."""
-    seen = set()
+def watch() -> set:
+    """Every file this process opens from now on."""
+    seen: set = set()
 
     def hook(event, arguments):
         if event == "open" and isinstance(arguments[0], (str, bytes, os.PathLike)):
             seen.add(os.path.realpath(os.fsdecode(arguments[0])))
 
     sys.addaudithook(hook)
+    return seen
+
+
+def files(seen: set) -> Dict[str, Optional[str]]:
+    """Those of them that are VLSR's, and the modules it loaded, each with its hash."""
+    root, out = PACKAGE.parent, {}
+    for path in map(Path, seen | {os.path.realpath(m.__file__) for m in list(sys.modules.values()) if getattr(m, "__file__", None)}):
+        if path.is_file() and path.is_relative_to(root) and "__pycache__" not in path.parts and path.suffix != ".pyc" and path.name != "answers.py":
+            out[path.relative_to(root).as_posix()] = _hash(path)
+    return out
+
+
+def _traced(request: Dict[str, Any]) -> Dict[str, Any]:
+    """The answer, and the files of VLSR read on the way. Runs in a process of its own."""
+    seen = watch()
     from vlsr.stack import finite, point
     try:
         out = finite(point.answer(request))
     except Exception as error:
         return {"refused": str(error)[:200]}
-    seen |= {os.path.realpath(m.__file__) for m in list(sys.modules.values()) if getattr(m, "__file__", None)}
-    root, files = PACKAGE.parent, {}
-    for path in map(Path, seen):
-        if path.is_file() and path.is_relative_to(root) and "__pycache__" not in path.parts and path.suffix != ".pyc" and path.name != "answers.py":
-            files[path.relative_to(root).as_posix()] = _hash(path)
-    return {"answer": json.loads(json.dumps(out, default=str)), "files": files}
+    return {"answer": json.loads(json.dumps(out, default=str)), "files": files(seen)}
 
 
 def build(models: Iterable[str] = (), workers: int = 4) -> int:
