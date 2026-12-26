@@ -519,6 +519,18 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--algorithm", default="ring", choices=("ring", "tree", "in_switch"),
                    help="collective algorithm, with --chips (default ring)")
 
+    bu = sub.add_parser("bundle", help="run a named experiment and keep everything it rests on in a folder: inputs with their hashes, engine and mapper, every operation, area, sources, "
+                                         "and the command that makes it again", epilog=_EXIT_CODES + " With --check, 1 when the numbers are not the same")
+    bu.add_argument("what", nargs="*", metavar="NAME | MODEL CHIP", help="an experiment of --list, or a model and a chip as for vlsr roofline")
+    bu.add_argument("--list", action="store_true", dest="names", help="the named experiments")
+    bu.add_argument("--out", metavar="FOLDER", help="where it goes (default: bundles/NAME)")
+    bu.add_argument("--check", metavar="FOLDER", nargs="+", help="run these bundles again from the chip and model files inside them, and compare every number")
+    bu.add_argument("--phase", default="decode", choices=("decode", "prefill", "train", "train_fwd", "train_bwd"))
+    bu.add_argument("--batch", type=_positive_int, default=1, help="users (default 1)")
+    bu.add_argument("--ctx", "--context", dest="ctx", type=_positive_int, default=4096, help="context length (default 4096)")
+    bu.add_argument("--against", metavar="CHIP", help="the chip whose pace is `the same traffic`; without it only the energy of a chip that never idles is given")
+    _add_script_flags(bu, "print bundle.json, or with --check what differs, as JSON")
+
     m = sub.add_parser("compare", help="two chips on one model: is the faster (or the more frugal) one clear, likely or tied, "
                                         "given the errors each boundary carries", epilog=_EXIT_CODES)
     m.add_argument("model", help=_MODEL_HELP)
@@ -886,6 +898,50 @@ def _cmd_roofline(a: argparse.Namespace, reply: Optional[_Reply] = None) -> int:
         reply.give(rep)
     else:
         print(format_roofline(rep))
+    return 0
+
+
+def _cmd_bundle(a: argparse.Namespace, reply: Optional[_Reply] = None) -> int:
+    from vlsr import bundle, bundled
+    from vlsr.doctor import preflight
+
+    if a.names:
+        if reply is not None:
+            reply.give({"experiments": bundle.experiments()})
+        else:
+            print("\n".join(bundle.experiments()))
+        return 0
+    if a.check:
+        if a.what:
+            raise _refuse("--check takes folders; leave out " + " ".join(a.what))
+        found = []
+        for folder in a.check:
+            found.append(bundle.check(folder))
+            if reply is None:
+                print(bundle.check_text(found[-1]), flush=True)
+        same = all(row["same"] for row in found)
+        if reply is not None:
+            reply.give({"same": same, "bundles": found}, None if same else {"status": "different", "exit_code": 1, "refusal_reason": "a bundle does not come out again"})
+        return 0 if same else 1
+    if len(a.what) == 1:
+        if a.what[0] not in bundle.experiments():
+            raise ValueError(f"{a.what[0]!r} is no named experiment: vlsr bundle --list shows them; or give MODEL CHIP")
+        name, point = a.what[0], bundle.experiments()[a.what[0]]
+    elif len(a.what) == 2:
+        name, point = None, {"model": a.what[0], "chip": a.what[1], "phase": a.phase, "batch": a.batch, "context": a.ctx, "reference": a.against}
+    else:
+        raise ValueError("say what to run: a name of vlsr bundle --list, or MODEL CHIP")
+    for chip in filter(None, (point["chip"], point.get("reference"))):
+        cli_input.check_chip(bundled.chip(chip))
+        preflight(bundled.chip(chip))
+    files = bundle.make(point, name=name)
+    folder = a.out or str(Path("bundles") / (name or f"{Path(point['chip']).stem}.{Path(point['model']).stem}.{point['phase']}.b{point['batch']}"))
+    bundle.write(folder, files)
+    if reply is not None:
+        reply.give({**json.loads(files["bundle.json"]), "folder": folder})
+    else:
+        print(files["README.md"])
+        print(f"Written to {folder}")
     return 0
 
 
@@ -4775,6 +4831,19 @@ def _cmd_batch(a: argparse.Namespace) -> int:
 
 # ---------------------------------------------------------------- entry point
 
+# Commands whose answer comes from the engine. Where AccelForge is missing each says who planned it; roofline, bundle, circuit and design say so in their own report.
+_ENGINE_ANSWERS = ("run", "roofline", "bundle", "compare", "circuit", "follow", "rack", "layer", "memory", "traffic", "sweep", "pareto", "design")
+_SAY_IT_THEMSELVES = ("roofline", "bundle", "circuit", "design")
+
+
+def _who_planned(argv: Sequence[str], as_json: bool) -> Optional[str]:
+    command = next((word for word in argv if not word.startswith("-")), None)
+    if command not in _ENGINE_ANSWERS or not as_json and command in _SAY_IT_THEMSELVES or "--help" in argv or "-h" in argv:
+        return None
+    from vlsr.design import missing_mapper_note
+    return missing_mapper_note()
+
+
 def _json_main(argv: Sequence[str]) -> int:
     """Run a command and print its answer, or why there is none, as one JSON object."""
     reply, printed = _Reply(), io.StringIO()
@@ -4799,7 +4868,8 @@ def _json_main(argv: Sequence[str]) -> int:
         reply.status = _failure(error)
     status = reply.status or _ANSWERED
     # First, so that a reader finds them at the top, and again, so that no field of the document hides them.
-    print(_strict_json({"command": command, **status, **reply.document, "command": command, **status}, indent=1))
+    planner = {"mapper_warning": note} if reply.document and (note := _who_planned(argv, True)) else {}
+    print(_strict_json({"command": command, **status, **planner, **reply.document, "command": command, **status}, indent=1))
     return status["exit_code"]
 
 
@@ -4810,10 +4880,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     av = list(sys.argv[1:] if argv is None else argv)
     # argparse takes any unambiguous prefix of an option, so --js is --json too where no --json-out competes. A command
     # without --json refuses it, and that refusal is a JSON object too.
-    prefix = len(av) > 1 and av[0] in ("run", "design", "rack", "roofline", "compare", "circuit", "follow", "layer", "memory", "traffic", "sweep", "doctor")
+    prefix = len(av) > 1 and av[0] in ("run", "design", "rack", "roofline", "bundle", "compare", "circuit", "follow", "layer", "memory", "traffic", "sweep", "doctor")
     as_json = "--json" in av or (prefix and any(len(word) > 2 and "--json".startswith(word) for word in av[1:]))
     try:
         code = _json_main(av) if as_json else _dispatch(av)
+        if not as_json and code == 0 and (note := _who_planned(av, False)):
+            print(f"\n{note}")
         if av[:1] and av[0] in ("run", "rack", "roofline", "compare") and code == 0:
             _say_what_is_ideal(av[1:])
         sys.stdout.flush()
@@ -4929,6 +5001,13 @@ def _command(av: List[str], reply: Optional[_Reply] = None) -> int:
 
             try:
                 return _cmd_roofline(args, reply)
+            except SetupError as e:
+                return refused(e)
+        if args.command == "bundle":
+            from vlsr.doctor import SetupError
+
+            try:
+                return _cmd_bundle(args, reply)
             except SetupError as e:
                 return refused(e)
         if args.command == "compare":

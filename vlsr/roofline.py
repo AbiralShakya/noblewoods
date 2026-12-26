@@ -507,6 +507,18 @@ def _top(d):
     return v[0][0], v[0][1], margin
 
 
+def _planned_by(result, ops):
+    """Which mapper planned how many seconds of the step, and the warning that goes with a missing AccelForge."""
+    from vlsr.design import missing_mapper_note
+    seconds: Dict[str, float] = {}
+    for op in ops:
+        name = op.get("mapper") or ("analytic" if op.get("units") else "none")
+        seconds[name] = seconds.get(name, 0.0) + (op.get("time_s") or 0.0)
+    default = result.get("contraction_mapper")
+    note = missing_mapper_note()
+    return {"default_for_arrays": default, "seconds_planned_by": seconds, **({"warning": note} if note else {})}
+
+
 def report_from_result(hw, result: Mapping[str, Any], *, model: str, chip: str, phase: str, batch: int,
                        context: int) -> Dict[str, Any]:
     """Build the roofline report from a HardwareSpec and an evaluate_config result with operation times."""
@@ -575,7 +587,7 @@ def report_from_result(hw, result: Mapping[str, Any], *, model: str, chip: str, 
                         "binding_boundary": binding, "energy_floor_j": e_floor,
                         "time_gap_s": step - t_floor,
                         "energy_gap_j": _sub(step_energy, e_floor), "energy_unattributed_j": unattributed},
-            "hooks": {"precision": dict(precision)} if precision else {},
+            "hooks": {**({"precision": dict(precision)} if precision else {}), "mapper": _planned_by(result, ops)},
             "assumptions": assumptions}
 
 
@@ -997,6 +1009,8 @@ def format_report(rep: Mapping[str, Any]) -> str:
         mg = s.get("time_bound_margin")
         lines.insert(at + 1, f"time-bound by: {s['time_bound_by']} ({ms(s['time_bound_s'])} ms of the step's operations are "
                              f"bound there" + (f", {100 * mg:.0f} % ahead of the next" if mg is not None else "") + ")")
+    if warned := ((rep.get("hooks") or {}).get("mapper") or {}).get("warning"):
+        lines.insert(1, warned)
     for r in rep["boundaries"]:
         if not r["present"]:
             lines.append(f"{r['level']:<14}{r['name']:<34}{'(none)':>9}  {r['note']}")

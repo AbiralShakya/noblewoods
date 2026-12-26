@@ -40,9 +40,19 @@ sequences' tokens, batch × context.
 `schema_version, model, chip, phase, batch, context, chips, tokens_per_step, boundaries[], compute[], background,
 summary, hooks, assumptions[]`, plus `rack` when `chips` > 1.
 
-`hooks` is an open dict. It is empty for most chips; a chip at a scaled process node adds `hooks.process`, the basis of
+`hooks` is an open dict. `hooks.mapper` says who planned the step: `default_for_arrays`, `seconds_planned_by` (seconds of the step for each mapper) and, where
+AccelForge is not installed, a `warning`. A chip at a scaled process node adds `hooks.process`, the basis of
 each scaled value, and a training phase adds `hooks.training`: the optimizer, the time and dynamic energy of each pass,
 and the gradient bytes.
+
+## The folders: `--data DIR` and `vlsr bundle`
+
+`vlsr roofline --data DIR` writes this report as `report.json` beside the step's tables (`vlsr/export.py`). `operations.csv` has one row an operation: `time_s`, `energy_j`, `flops`,
+`bound_by`; `planned_by`, `why_not_default` and `tile`; `bytes_<boundary>` at every memory and link; `t_<boundary>_s`, the time each would need alone.
+
+`vlsr bundle` keeps the same files and adds `bundle.json` (`schema: vlsr.bundle/1`): the experiment, SHA-256 of the chip file, the model configuration and the engine's source, the mappers,
+the quantities each with a `kind` (floor, estimate, simulation, layout, measurement), energy busy and at the same traffic, area, timing, and what is not modelled. `sources.csv` lists the physical
+inputs. See [BUNDLES.md](BUNDLES.md).
 
 ## `boundaries[]`: one row per boundary, innermost first
 

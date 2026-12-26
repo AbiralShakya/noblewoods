@@ -98,7 +98,7 @@ def test_one_chip_is_todays_report_with_an_evidence_column():
     for row in one["boundaries"] + one["compute"] + [one["background"]]:
         assert row["evidence"] in EVIDENCE
     assert one["summary"]["binding_boundary"] == one["summary"]["binding_floor"] == "dram"
-    assert one["hooks"] == {} and not any("rack-scale" in r["note"] for r in one["boundaries"])
+    assert set(one["hooks"]) == {"mapper"} and not any("rack-scale" in r["note"] for r in one["boundaries"])
 
 
 @pytest.mark.parametrize("chips,strategy,algorithm", [(8, "tp", "in_switch"), (16, "tp", "ring"), (72, "ep", "ring")])
