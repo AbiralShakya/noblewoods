@@ -191,3 +191,12 @@ A lane is 2 to 3% of a step's energy at most, so the totals move little. Nothing
 
 All 292 routed sums right. An operation takes 8% less, and the chip is still worse off: with cells 30% larger the die holds six arrays, not eight.
 The command used to stop there with an error. It now takes the arrays that fit and says so.
+
+## 6. A faster BF16 cell: `--clock` (2:20 AM, before the run)
+
+The BF16 cell sets this chip's clock, so what a designer wants to know is what a shorter one buys. Our own `bf16_mac` with three registers inside, laid out for 2.5 ns. For the slow library a third register
+took the typical period from 2.95 to 2.27 ns, 13% more cells, 42% more clock energy and 5% more energy.
+
+- It makes 2.5 ns, within 0.1.
+- Over our two-register cell: energy 1.0 to 1.15 without glitches, 0.85 to 1.05 with all; clock 1.35 to 1.5; area 1.1 to 1.25.
+- In the chip: with cells that much larger the die holds seven arrays, or six. The clock is then set by the lane, 4.92 ns. Forward pass 1.0 to 1.1 times the speed, energy 0 to +8%.

@@ -58,7 +58,7 @@ programs share.)
 | `vlsr design` | a full system-and-workload YAML, with every assumption printed (a long report); `--inspect` shows the derived hardware, `--list` the presets |
 | `vlsr roofline` | one step itemized by every boundary data crosses, in time and in energy |
 | `vlsr rack` | the same model on N chips: collectives, scaling efficiency, rack power |
-| `vlsr circuit` | a circuit of yours in place of one of ours, followed to a whole step, and the most any circuit there could do ([guide](CIRCUIT.md)) |
+| `vlsr circuit` | a circuit of yours in place of one of ours, followed to a whole step, and the most any circuit there could do; `--rtl` takes the Verilog of a multiply-add, checks it, lays it out and measures it ([guide](CIRCUIT.md)) |
 | `vlsr layer` | counts what a layer you wrote in PyTorch does, and says on which chips, contexts and numbers of users it wins against another one ([guide](LAYER.md)) |
 | `vlsr memory` | where the KV cache should live: HBM, the server's memory, CXL memory, LPDDR or flash, with speed, pauses, energy and capacity ([page](results/memory_tiers.md)) |
 | `vlsr traffic` | requests that arrive at random, with real lengths, on one chip, several, or separate chips for reading and generating: time to first token and per token at the median, 95% and 99%, the highest rate within your limits, and why the slow ones were slow ([guide](TRAFFIC.md)) |
