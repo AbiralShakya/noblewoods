@@ -142,9 +142,9 @@ def test_the_command_says_what_it_was_checked_against(priced, capsys):
     from vlsr.cli import main
     assert main(["traffic", "llama3_1_8b", "--lengths", "500:100", "--requests", "500"]) == 0
     out = capsys.readouterr().out
-    for word in ("Time to first token", "99%", "J a token", "Highest rate", "The slowest 1% to their first token", "3 to 10 times too fast", "has not been checked"):
-        assert word in out
-    assert max(map(len, out.splitlines())) < 230 and len(out.splitlines()) < 40
+    for word in ("Time to first token", "99%", "J a token", "Highest rate", "The slowest 1% to their first token", "1.21 a second measured", "63% too high", "not for steps of a few milliseconds"):
+        assert word in " ".join(out.split()) or word in out
+    assert max(map(len, out.splitlines())) < 230 and len(out.splitlines()) < 45
 
 
 def test_the_command_in_json_and_its_mistakes(priced, capsys):

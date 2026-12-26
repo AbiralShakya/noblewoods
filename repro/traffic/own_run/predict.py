@@ -18,7 +18,7 @@ if __name__ == "__main__":
     rows = [(p, o) for p, o in traffic.lengths("azure-conv")[0] if p + o <= 8000]          # run.sh gives the server 8,192 tokens a request
     drawn = traffic.draw(rows, REQUESTS, SEED)
     held, steps = memory(model, chip), engine_steps(model, chip, 256, 14089, 14089, say=print)
-    server = traffic.Server(memory_tokens=(0.9 * held["capacity"] - held["weights"]) / held["token"], request_tokens=8, idle_w=idle_watts(model, chip), mixed=traffic.mixed_reads(model, chip))
+    server = traffic.Server(memory_tokens=(0.9 * held["capacity"] - held["weights"]) / held["token"], request_tokens=8, idle_w=idle_watts(model, chip), mixed=traffic.mixed_reads(model, chip), ahead=True)
     best = traffic.highest_rate(rows, REQUESTS, SEED, steps, server, LIMIT)
     out = {"highest_rate": best, "limit": LIMIT, "rates": {}, "users": {}}
     for share in SHARES:
@@ -28,7 +28,7 @@ if __name__ == "__main__":
         count = max(10, 4 * n)
         out["users"][str(n)] = {k: v for k, v in traffic.measure(([0.0] * count, [FIXED[0]] * count, [FIXED[1]] * count), None, steps, server, skip=0.0, at_once=n).items() if k in KEEP}
     with open(HERE / "requests.csv", "w", newline="") as f:
-        w = csv.writer(f)
+        w = csv.writer(f, lineterminator="\n")
         w.writerow(["arrival", "prompt", "output"])
         w.writerows((f"{t:.6f}", p, o) for t, p, o in zip(*drawn))
     (HERE / "predictions.json").write_text(json.dumps(out, indent=1) + "\n")

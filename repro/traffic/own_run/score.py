@@ -6,6 +6,7 @@ from pathlib import Path
 from vlsr.latency import _summarize
 
 HERE = Path(__file__).resolve().parent
+LIMIT = {"first_token_s": 2.0, "per_token_s": 0.1}           # as in predict.py
 
 
 def read(path):
@@ -16,7 +17,8 @@ def read(path):
     tokens = sum(r["output"] for r in rows)
     return {"first_token_s": cut([r["tokens_at"][0] - r["sent"] for r in rows]), "per_token_s": cut([(r["tokens_at"][-1] - r["tokens_at"][0]) / (r["output"] - 1) for r in rows if r["output"] > 1]),
             "between_tokens_s": cut([b - a for r in rows for a, b in zip(r["tokens_at"], r["tokens_at"][1:])]), "tokens_per_s": tokens / run["seconds"], "requests_per_s": len(rows) / run["seconds"],
-            "j_per_token": run["joules"] and run["joules"] / tokens}
+            "j_per_token": run["joules"] and run["joules"] / tokens,
+            "met": sum(r["tokens_at"][0] - r["sent"] <= LIMIT["first_token_s"] and (r["tokens_at"][-1] - r["tokens_at"][0]) / max(1, r["output"] - 1) <= LIMIT["per_token_s"] for r in rows) / len(rows)}
 
 
 if __name__ == "__main__":
@@ -38,5 +40,5 @@ if __name__ == "__main__":
                 if was[what]:
                     print(f"  {what:19s}  measured {was[what]:10.3g}      VLSR {told[what]:10.3g}      {told[what] / was[what] - 1:+5.0%}")
             if kind == "rates":
-                (good if all(was[k]["p99"] <= said["limit"][k] for k in said["limit"]) else bad).append(float(name))
+                (good if was["met"] >= 0.99 else bad).append(float(name))
     print(f"\nHighest rate: VLSR {said['highest_rate']:.2f}; measured, {max(good, default=0):g} met the limits and {min(bad, default=float('inf')):g} did not")

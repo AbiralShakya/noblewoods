@@ -30,7 +30,7 @@ WHY = {"running": "steps already running or planned when it arrived", "slots": "
        "decode": "generating", "alone": "what it would take alone", "crowd": "others generating in the same steps", "prompts": "other requests' prompts read between its tokens", "evicted": "put out of memory and read again",
        "moved": "moving its cache to the decoding chip", "place": "waiting for the decoding chip to take it"}
 LONG = 50
-STEP_ERROR = 1.25       # median error of a published A100 change, docs/results/a100_published_2.md
+STEP_ERROR = 1.25       # the most a busy A100 took over what VLSR now says, docs/results/traffic.md
 
 
 @dataclass(frozen=True)
@@ -505,7 +505,7 @@ def answer(model: str, chip: str, *, source: str = "azure-conv", rate: Optional[
         rate = rate or rates[0] or 0.01
         found = [{"read": x.read, "write": x.write, "highest_rate": best, "seen": measure(drawn, rate, steps, server, shape=x)} for x, best in zip(shapes, rates)]
         return {"model": str(name), "chip": Path(chip).stem, "chips": sum(ways[0]), "source": source, "credit": credit, "mean_prompt": sum(drawn[1]) / requests, "mean_answer": sum(drawn[2]) / requests, "limit": limit, "share": share,
-                "server": vars(server).copy(), "rate": rate, "link_bytes_per_s": token["link"], "moved_bytes": held["token"] * sum(drawn[1]) / requests, "shapes": found, "limits": LIMITS}
+                "server": vars(server).copy(), "rate": rate, "link_bytes_per_s": token["link"], "moved_bytes": held["token"] * sum(drawn[1]) / requests, "shapes": found, "limits": _limits(chip, True)}
     shape = Shape(steps, server, chips=chips) if chips > 1 else None
     slow = Slower(steps, STEP_ERROR)
     best, again, slower, hosted = _searches([(rows, requests, k, table, one, limit, share, 0.01, shape and replace(shape, steps=table, server=one)) for k, table, one in
@@ -514,12 +514,25 @@ def answer(model: str, chip: str, *, source: str = "azure-conv", rate: Optional[
     return {"model": str(name), "chip": Path(chip).stem, "source": source, "credit": credit, "mean_prompt": sum(drawn[1]) / requests, "mean_answer": sum(drawn[2]) / requests, "limit": limit, "share": share, "chips": chips, "server": vars(server).copy(),
             "seen": measure(drawn, rate, steps, server, shape=shape), "highest_rate": best, "highest_rate_other_draw": again,
             "slower": {"by": STEP_ERROR, "seen": measure(drawn, rate, slow, server, shape=shape and replace(shape, steps=slow)), "highest_rate": slower},
-            "host": {"source": why, "seen_as": f"the host of vLLM {other}" if other else "no host time", "highest_rate": hosted, "seen": measure(drawn, rate, steps, unlike, shape=shape and replace(shape, server=unlike))}, "limits": LIMITS}
+            "host": {"source": why, "seen_as": f"the host of vLLM {other}" if other else "no host time", "highest_rate": hosted, "seen": measure(drawn, rate, steps, unlike, shape=shape and replace(shape, server=unlike))}, "limits": _limits(chip)}
 
 
-LIMITS = ("Checked on one A100 against two published vLLM runs, predicted first (docs/results/traffic.md). Llama-2-7B at 1 request a second: medians 1% and 4% off, the 99% 12% and 21% too fast.",
-          "Llama-3.2-1B at 60 a second: 3 to 10 times too fast. Its steps take 3 ms and the host sets the pace; do not use this where a step takes a few ms, unless you measured --host-ms.",
-          "A busy server with a large model has not been checked. Not in here: the web server, splitting text into tokens, shared prompts, requests that are cancelled.")
+# (what, whether it holds for this chip, shapes)
+CHECKED = ("Checked on A100s under vLLM, each run published by others and predicted before it was opened (docs/results/traffic.md). The highest rate itself: 1.21 a second measured for a 33B model in 4 bits, 0.85 to 1.38 "
+           "predicted. The most that 16 to 64 users get out of an 8B model: within 6%. On a PCIe board the first try was 63% too high; two faults were fixed, and it is now 17 to 24% too high.")
+UNCHECKED = "No server on this chip has been compared: the steps are the engine's, and the highest rate is worked out."
+SPLIT_UNCHECKED = "No server with separate chips has been compared."
+LIMITS = ("First tokens at the median came out up to 50% too low on busy servers, and a 1B model several times too fast, because the host sets the pace there: not for steps of a few milliseconds.",
+          "Not in here: the web server, splitting text into tokens, prompts that share a beginning, requests that are cancelled.")
+
+
+def _limits(chip: str, split: bool = False) -> List[str]:
+    known = any(n in Path(chip).stem.lower() for n in ("a100", "a800"))
+    return [CHECKED if known else UNCHECKED, *([SPLIT_UNCHECKED] if split else []), *LIMITS]
+
+
+def _wrapped(lines: Sequence[str]) -> List[str]:
+    return [out for line in lines for out in textwrap.wrap(line, 170, initial_indent="  ", subsequent_indent="    ")]
 
 
 def _time(s: Optional[float]) -> str:
@@ -541,7 +554,7 @@ def shapes_text(found: Dict[str, Any]) -> str:
     pool, best = shapes[0], max(shapes[1:], key=lambda x: x["highest_rate"])
     ratio = best["highest_rate"] / pool["highest_rate"] if pool["highest_rate"] else inf
     verdict = "wins" if ratio > 1.03 else "loses" if ratio < 0.97 else "changes nothing"
-    lines += ["", f"  Highest rate: with {found['share']:.0%} of requests getting their first token within {_time(limit['first_token_s'])} and the rest within {_time(limit['per_token_s'])} a token. Worked out, with no measurement behind it yet.",
+    lines += ["", f"  Highest rate: with {found['share']:.0%} of requests getting their first token within {_time(limit['first_token_s'])} and the rest within {_time(limit['per_token_s'])} a token.",
               f"  Parting them {verdict} here: {best['highest_rate']:.3g} requests a second ({name(best)}) against {pool['highest_rate']:.3g} together."]
     for x in shapes[1:]:
         s = x["seen"]
@@ -551,7 +564,7 @@ def shapes_text(found: Dict[str, Any]) -> str:
     lines += [f"  A cache of {found['moved_bytes'] / 1e6:,.0f} MB moves for each request, {_time(found['moved_bytes'] / found['link_bytes_per_s'])} at {found['link_bytes_per_s'] / 1e9:.3g} GB a second"
               + (", measured between A100 machines with a 200 Gb/s port a GPU (derived from Splitwise, ISCA 2024, figure 14)." if found["link_bytes_per_s"] == LINK_BYTES_PER_S else ", as you stated."),
               "  Requests go round the chips in turn, not to the one with the least to do. The cache moves once the whole prompt is read."]
-    return "\n".join([*lines, "", *("  " + line for line in found["limits"])])
+    return "\n".join([*lines, "", *_wrapped(found["limits"])])
 
 
 def text(found: Dict[str, Any]) -> str:
@@ -565,12 +578,12 @@ def text(found: Dict[str, Any]) -> str:
              f"  {seen['tokens_per_s']:,.0f} tokens a second and {seen['j_per_token']:.3g} J a token, idle time included. The chip is busy {seen['busy']:.0%} of the time, with {seen['in_the_batch']:.1f} requests in the batch.", ""]
     limits = f"{found['share']:.0%} of requests getting their first token within {_time(limit['first_token_s'])} and the rest within {_time(limit['per_token_s'])} a token"
     a, b = sorted((found["highest_rate"], found["highest_rate_other_draw"]))
-    lines += [f"  Highest rate with {limits}:", "    (worked out, with no measurement behind it yet)", f"    {found['highest_rate']:.3g} requests a second" + (f" ({a:.3g} to {b:.3g} over two draws of the same traffic)" if a else ": a request alone misses it")]
-    lines += [f"    {slower['highest_rate']:.3g} if every step takes {slower['by']:.2f} times as long as we say, our median error on other people's A100s;",
+    lines += [f"  Highest rate with {limits}:", f"    {found['highest_rate']:.3g} requests a second" + (f" ({a:.3g} to {b:.3g} over two draws of the same traffic)" if a else ": a request alone misses it")]
+    lines += [f"    {slower['highest_rate']:.3g} if every step takes {slower['by']:.2f} times as long as we say, as on the worst busy A100 compared;",
               f"    at the rate above the 99% then become {_time(slower['seen']['first_token_s']['p99'])} and {_time(slower['seen']['per_token_s']['p99'])}", ""]
     server, host = found["server"], found["host"]
     takes = " and ".join([f"{1e3 * server['host_s']:.3g} ms"] * bool(server["host_s"] or not server["host_request_s"]) + [f"{1e3 * server['host_request_s']:.3g} ms a request"] * bool(server["host_request_s"]))
-    lines += [*textwrap.wrap(f"Host between two steps, the GPU waiting: {takes}. {host['source'][0].upper() + host['source'][1:]}.", 190, initial_indent="  ", subsequent_indent="    "),
+    lines += [*textwrap.wrap(f"Host between two steps, the GPU waiting: {takes}. {host['source'] if host['source'].startswith('vLLM') else host['source'][0].upper() + host['source'][1:]}.", 170, initial_indent="  ", subsequent_indent="    "),
               f"    With {host['seen_as']}: {host['highest_rate']:.3g} requests a second; at the rate above, 99% within {_time(host['seen']['first_token_s']['p99'])} and {_time(host['seen']['per_token_s']['p99'])} a token.", ""]
     for title, why in (("The slowest 1% to their first token", seen["why_first"]), ("The slowest 1% per token", seen["why_per_token"])):
         if why:
@@ -578,4 +591,4 @@ def text(found: Dict[str, Any]) -> str:
             lines += [f"    {share:>4.0%}  {WHY[k]}" for k, share in why["shares"].items()]
     if seen["evictions"]:
         lines.append(f"  {seen['evictions']:,} times a request was put out of memory and read again.")
-    return "\n".join([*lines, "", *("  " + line for line in found["limits"])])
+    return "\n".join([*lines, "", *_wrapped(found["limits"])])

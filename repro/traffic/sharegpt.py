@@ -34,7 +34,7 @@ for prompt, reply in talks:
         rows.append((n, m))
 now = 0.0
 with open(a.out, "w", newline="") as f:
-    w = csv.writer(f)
+    w = csv.writer(f, lineterminator="\n")
     w.writerow(["arrival", "prompt", "output"])          # arrival: at one request a second; divide by the rate
     for n, m in rows:
         w.writerow([f"{now:.6f}", n, m])

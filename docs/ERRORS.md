@@ -19,8 +19,12 @@ No chip built from our own circuits has been compared with silicon: none exists.
 | The same, the run its two constants were fitted on, as predicted before the fit | our runs | 8 | 13% | +44% | yes | BF16 | [data](../data/validation/a100_vllm_graph.json) |
 | Prefill of 8,192 and 16,384 tokens, the same chip file | our runs | 2 | -11% | -11% | no | BF16 | [gpu_tiles](results/gpu_tiles.md) |
 | Recurrence kernels in that prefill | our runs | 2 | -56% | -57% | no | BF16 | [gpu_tiles](results/gpu_tiles.md) |
-| A server under traffic, `vlsr traffic`: Llama-2-7B under vLLM 0.5.4, 40 GB A100, 1 request a second; first token and time per token, median and 99% | a vLLM issue | 4 | 8% | -21% | yes, decode scaled by hand to the board's memory | FP16 | [traffic](results/traffic.md) |
-| The same, Llama-3.2-1B under vLLM V1 of January 2025, 60 a second: the host sets the pace | a vLLM pull request | 4 | -84% | **-90%** | yes | BF16 | [traffic](results/traffic.md) |
+| **Highest request rate** within 2 s and 100 ms a token, `vlsr traffic`, a 33B model in 4 bits, A100 PCIe, vLLM 0.34 | a published search | 1 | +14%, or -30% with our own power limit | | yes, as a range | INT4 weights | [traffic](results/traffic.md) |
+| The most 16 to 64 users get out of Llama-3.1-8B, 40 GB A100, vLLM 0.23 | a blog, read from its plots | 3 | 4% | +6% | yes | BF16 | [traffic](results/traffic.md) |
+| **The most a busy 8B server does**, A100 PCIe, vLLM of September and December 2026, first try; +20%, +17%, +24%, -4%, +20% after two faults were fixed | a vLLM pull request | 5 | +39% | **+63%** | yes | BF16 | [traffic](results/traffic.md) |
+| Reading only, generating only, a burst of unstated lengths, A100 SXM, vLLM of 2026 | two vLLM pull requests | 4 | 8% | **-29%** | yes | BF16 | [traffic](results/traffic.md) |
+| A quiet server, Llama-2-7B, 40 GB A100, vLLM 0.5.4: first token and time per token, median and 99% | a vLLM issue | 4 | 8% | -21% | yes, decoding scaled by hand to the board | FP16 | [traffic](results/traffic.md) |
+| Llama-3.2-1B at 60 a second, no host time; its host sets the pace | a vLLM pull request | 4 | -84% | **-90%** | yes | BF16 | [traffic](results/traffic.md) |
 | Forward pass, eager PyTorch, A100, Qwen3-0.6B and Llama-3.2-1B, `examples/systems/calibrated/a100_train_eager.yaml` with `execution_style: eager` | our runs | 6 | -5.5% | -8% | yes | BF16 | [a100_muon_whole_steps](results/a100_muon_whole_steps.md) |
 | Backward pass, the same file and style | our runs | 6 | -2.5% | -3% | yes | BF16 | [a100_muon_whole_steps](results/a100_muon_whole_steps.md) |
 | AdamW's update, the same file and style | our runs | 6 | -4% | -4% | yes | FP32 state | [a100_muon_whole_steps](results/a100_muon_whole_steps.md) |

@@ -61,6 +61,7 @@ programs share.)
 | `vlsr circuit` | a circuit of yours in place of one of ours, followed to a whole step, and the most any circuit there could do ([guide](CIRCUIT.md)) |
 | `vlsr layer` | counts what a layer you wrote in PyTorch does, and says on which chips, contexts and numbers of users it wins against another one ([guide](LAYER.md)) |
 | `vlsr traffic` | requests that arrive at random on one chip with continuous batching: time to first token and per token at the median, 95% and 99%, the highest rate within your limits, and why the slow ones were slow ([two published runs](results/traffic.md)) |
+| `vlsr traffic` | requests that arrive at random, with real lengths, on one chip, several, or separate chips for reading and generating: time to first token and per token at the median, 95% and 99%, the highest rate within your limits, and why the slow ones were slow ([guide](TRAFFIC.md)) |
 | `vlsr compare` | two chips on one model: is the gap clear, likely or tied, given each boundary's error ([how](COMPARE.md)) |
 | [Ideal hardware](IDEAL.md) | what a chip file assumes to be ideal, what each assumption is worth, and the one word that corrects them |
 | `vlsr sweep` | an experiment YAML over a grid of hardware, models and settings |
