@@ -1,11 +1,11 @@
 `timescale 1ps/1ps
 // Runs a program of tiles through the slice and compares every finished sum with the exact product. B output blocks take turns; each has F folds, then its sums are read out.
-// +vcd=FILE dumps clocks FROM to FROM + LEN, inside the steady part. LOADX=0 keeps the weights still (loader off), VEC=0 the vectors (array off).
+// +vcd=FILE dumps clocks FROM to FROM + LEN, inside the steady part. +VSTOP=k feeds no vectors from tile k on, +LSTOP=k no weights, so that the array comes to rest from work and not from unknowns.
 module tb;
   parameter R = 64, C = 8, LR = 8, A = 1, XR = 1, PER = 7000;
   localparam G = R/LR, TM = 72, MM = 16, BM = 24;             // most tiles, vectors a tile and blocks
   // the program, as +B=.. and so on: one build serves every run
-  integer B = 10, F = 3, M = 2, P = 8, VS = 1, LEN = 32, LOADX = 1, VEC = 1, T, T0, END;
+  integer B = 10, F = 3, M = 2, P = 8, VS = 1, LEN = 32, VSTOP = 1000, LSTOP = 1000, T, T0, END;
   reg clk = 0; reg [R*8-1:0] act = 0; reg v = 0, s = 0, wr = 0, first = 0, bank = 0; reg [8:0] addr = 0; reg [LR*C*8-1:0] wdat = 0; reg wv = 0; reg [2:0] wg = 0;
   wire [C*32-1:0] drain; wire [C/2-1:0] drain_v; wire clash;
 `ifdef GLS
@@ -22,7 +22,7 @@ module tb;
     if ($value$plusargs("sdf=%s", f)) $sdf_annotate(f, u.u);
 `endif
     x = $value$plusargs("B=%d", B); x = $value$plusargs("F=%d", F); x = $value$plusargs("M=%d", M); x = $value$plusargs("P=%d", P); x = $value$plusargs("VS=%d", VS);
-    x = $value$plusargs("LEN=%d", LEN); x = $value$plusargs("LOADX=%d", LOADX); x = $value$plusargs("VEC=%d", VEC);
+    x = $value$plusargs("LEN=%d", LEN); x = $value$plusargs("VSTOP=%d", VSTOP); x = $value$plusargs("LSTOP=%d", LSTOP);
     T = B*(F+1); T0 = P + 12; END = T0 + T*P + R + C + 20; if (T > TM || M > MM || B > BM) $fatal(1, "program too long");
     seed = 7;
     for (n = 0; n < T*R*C; n = n + 1) W[n] = gauss(32);
@@ -44,16 +44,16 @@ module tb;
     v = 0; s = 0; wr = 0; first = 0; wv = 0;
     // ctl of vector m, tile k is taken at edge T0 + k P + m VS
     n = t - T0; if (n >= 0 && n < T*P && (n % P) % VS == 0 && (n % P)/VS < M) begin
-      k = n / P; m = (n % P)/VS; v = VEC; s = m == 0; wr = k < B*F; first = k < B || k >= B*F;
+      k = n / P; m = (n % P)/VS; v = k < VSTOP; s = m == 0; wr = k < B*F; first = k < B || k >= B*F;
       addr = (k % B)*((M+A-1)/A) + m/A; bank = A == 2 && m % 2;
     end
-    n = t - 2 - XR - T0; if (VEC && n >= 0 && n < B*F*P && (n % P) % VS == 0 && (n % P)/VS < M) begin
+    n = t - 2 - XR - T0; if (n >= 0 && n < B*F*P && n/P < VSTOP && (n % P) % VS == 0 && (n % P)/VS < M) begin
       k = n / P; m = (n % P)/VS; for (r = 0; r < R; r = r + 1) act[r*8 +: 8] = X[(k*M + m)*R + r];
     end
     for (g = 0; g < G; g = g + 1) begin
-      n = t - (T0 - P + 1 + XR + g*(LR+1)); if (LOADX && n >= 0 && n % P == 0 && n/P < B*F)
+      n = t - (T0 - P + 1 + XR + g*(LR+1)); if (n >= 0 && n % P == 0 && n/P < B*F && n/P < LSTOP)
         for (i = 0; i < LR; i = i + 1) for (c = 0; c < C; c = c + 1) wdat[(i*C + c)*8 +: 8] = W[((n/P)*R + g*LR + i)*C + c];
-      n = n + 1; if (LOADX && n >= 0 && n % P == 0 && n/P < B*F) begin if (wv) bad = bad + 1; wv = 1; wg = g; end
+      n = n + 1; if (n >= 0 && n % P == 0 && n/P < B*F && n/P < LSTOP) begin if (wv) bad = bad + 1; wv = 1; wg = g; end
     end
     if (t == END) begin $display("checked %0d sums, %0d wrong, %0d clashes, %0d clocks", seen, bad, clashes, t); $finish(0); end
   end
