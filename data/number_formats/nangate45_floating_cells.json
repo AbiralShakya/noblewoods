@@ -45,5 +45,10 @@
    "gate_level_mismatches": 0,
    "routed_netlist_sha256": "3a7ba1ab23d241562bcd526cf5538fecf3eeeebaa7d2b4b0977aad0e0442dad5"
   }
+ },
+ "spice_glitch_share": {
+  "mac:int8": 0.452178213759832,
+  "mac:bf16": 0.6742273375236936,
+  "lane": 0.0
  }
 }

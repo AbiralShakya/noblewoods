@@ -8,6 +8,7 @@ gate-level run as sources with an edge of 30 ps. A net counts with its capacitan
 Limits: the transistors are faster than the library's (docs/results/one_corner.md); wires have no resistance and do not couple; the netlists have no junction areas, so 0.11 um of drain and source is assumed."""
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -17,7 +18,7 @@ from pathlib import Path
 
 import numpy as np
 
-REPO = Path(__file__).resolve().parents[2]
+REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO / "physical/openroad/sim"))
 from lib2verilog import _attr, _groups, _strip_comments  # noqa: E402
 
@@ -87,9 +88,10 @@ def stretches(gates, lib, stages):
     register = lambda i: lib[gates[i][0]][2]
     inputs = lambda i: [net for p, net in gates[i][1].items() if p in lib[gates[i][0]][0]]
     ends, out = [], []
-    columns = 1 + max(int(m[1]) for n in driver if (m := re.fullmatch(r"q\[(\d+)\]", n))) // 32
+    port = "q" if "q[0]" in driver else "y"                          # a mesh, or a lane
+    columns = 1 + max(int(m[1]) for n in driver if (m := re.fullmatch(port + r"\[(\d+)\]", n))) // 32
     for bit in range(32 * columns - 32, 32 * columns):              # the sums of the last column, whose inputs all come from registers, back through any output buffer
-        i = driver[f"q[{bit}]"]
+        i = driver[f"{port}[{bit}]"]
         while not register(i):
             i = driver[inputs(i)[0]]
         ends.append(i)
@@ -191,7 +193,7 @@ if __name__ == "__main__":
     SMALL, REUSE = a.small * VDD, a.reuse
     work, out = a.work, a.work / "out/yours"
     (work / "spice").mkdir(exist_ok=True)
-    cdl = subprocess.run(["docker", "run", "--rm", "openroad/orfs", "cat", CDL], capture_output=True, text=True, check=True).stdout
+    cdl = subprocess.run(["docker", "run", "--rm", os.environ.get("ORFS", "openroad/orfs"), "cat", CDL], capture_output=True, text=True, check=True).stdout
     area = lambda m: f"{m[0]} AD={float(m[1]) * 0.11:.5f}P AS={float(m[1]) * 0.11:.5f}P PD={2 * float(m[1]) + 0.22:.4f}U PS={2 * float(m[1]) + 0.22:.4f}U"
     (work / "spice/cells.sp").write_text(re.sub(r"W=([\d.]+)U L=[\d.]+U", area, cdl))
     SUBCKT = {m[1]: m[2].split() for m in re.finditer(r"^\.SUBCKT (\S+) (.*)$", cdl, re.M)}

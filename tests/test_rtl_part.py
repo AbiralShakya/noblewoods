@@ -71,6 +71,16 @@ def test_one_wrong_product_in_65536_is_enough():
         r.verdict("mac:int8", outputs("mac:int8", 0, y))
 
 
+def test_glitches_that_went_through_spice_are_charged_as_spice_kept_them():
+    """Half as many kept as in our own cell: half as many charged. As many: no change, though SPICE kept 67% of ours and the chip is charged 42%."""
+    ref = r._floating()["spice_glitch_share"]["mac:bf16"]
+    assert r._charged("mac:bf16", seen(block="mac:bf16"), 0.42) == 0.42 == pytest.approx(r._charged("mac:bf16", seen(block="mac:bf16", spice_glitch_share=ref), 0.42))
+    assert r._charged("mac:bf16", seen(block="mac:bf16", spice_glitch_share=ref / 2), 0.42) == pytest.approx(0.21)
+    shown = "\n".join(r.table(seen(block="mac:bf16", spice_glitch_share=ref / 2), 0.42))
+    assert "21% of yours, 42% of ours: SPICE kept 34% of yours and 67% of ours" in shown
+    assert "simulated" not in shown and "Not measured on yours: --spice does that" in "\n".join(r.table(seen(block="mac:bf16"), 0.42))
+
+
 def test_a_lane_s_multiply_add_is_exchanged_by_difference():
     from vlsr import bundled
     from vlsr.ideas.circuits import installed
@@ -109,7 +119,7 @@ def test_the_answer_for_our_own_cell_is_no_change(block, zeros, phase):
     assert block == "lane" or row["energy_range"][0] < row["energy"] < row["energy_range"][1]
     shown = r.text(found)
     assert found["arrays"] is None and ("assumed to hold" in shown or block == "lane") and "Gaussian, not captured" in shown and "right to the last bit" in shown.replace("products are exact", "right to the last bit")
-    assert "energy, no glitches" in shown and "energy, all glitches" in shown and ("42% is what SPICE kept in our own INT8 cell" in shown or "lanes are charged none" in shown) and "none to all of" in shown
+    assert "energy, no glitches" in shown and "energy, all glitches" in shown and ("42% of them, the share SPICE kept in our own INT8 cell. Not measured on yours" in shown or "lanes are charged none" in shown) and "none to all of" in shown
 
 
 def test_what_was_there_does_not_move():
@@ -129,7 +139,7 @@ def test_without_the_tools_one_line_says_what_to_install(monkeypatch, capsys):
 
 @pytest.mark.parametrize("args, says", [(["sram", "--rtl", "x.v"], "no port contract"), (["mac:int8", "--include", "x"], "goes with --rtl"), (["mac:int8", "--rtl", "nothing.v"], "no such file" if r.missing() is None else "needs"), (["mac:int8", "--rtl", "x.v", "--energy", "x0.5"], "leave out --energy"), (["mac:int8", "--top", "m"], "goes with --rtl"),
                                         (["mac:int8", "--rtl", "x.v", "--zeros", "0.4"], "our own cell was measured with"), (["mac:bf16", "--rtl", "x.v", "--zeros", "0.5"], "--zeros is for mac:int8"),
-                                        (["mac:int8", "--rtl", "x.v", "--clock", "0.1"], "between 1 and 20 ns")])
+                                        (["mac:int8", "--rtl", "x.v", "--clock", "0.1"], "between 1 and 20 ns"), (["lane", "--rtl", "x.v", "--spice"], "charged no glitches")])
 def test_a_mistake_gets_one_plain_line(args, says, capsys):
     assert main(["circuit", *args]) == 2
     err = capsys.readouterr().err.strip()

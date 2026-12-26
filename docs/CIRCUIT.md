@@ -77,15 +77,17 @@ Registers inside are allowed, up to eight, with a new operation every clock and 
 ```bash
 docker pull openroad/orfs                 # Yosys, OpenROAD and the NanGate45 library; or set VLSR_ORFS_IMAGE to an image you have
 sudo apt install iverilog                 # version 12 or newer; on a Mac: brew install icarus-verilog
+sudo apt install ngspice                  # only for --spice
 ```
 
-Tried with the image of 25 December 2026 (`openroad/orfs@sha256:4910de467a12...`, OpenROAD 26Q4-4490, Yosys 0.68) and Icarus 12.0 on Linux. Not tried on a Mac or on Windows. On four cores an INT8 or lane design takes 3 to 6 minutes and a BF16 one 7 to 9, then 1 to 3 for the answer. One that is much slower than the clock takes up to 25, since the tool keeps trying to speed it up. The screen says how long it took and the memory it used; progress goes to stderr.
+Tried with the image of 25 December 2026 (`openroad/orfs@sha256:4910de467a12...`, OpenROAD 26Q4-4490, Yosys 0.68) Icarus 12.0 and ngspice 42 on Linux. Not tried on a Mac or on Windows. On four cores an INT8 or lane design takes 3 to 6 minutes and a BF16 one 7 to 9, then 1 to 3 for the answer. One that is much slower than the clock takes up to 25, since the tool keeps trying to speed it up. The screen says how long it took and the memory it used; progress goes to stderr.
 
 `--work FOLDER` keeps the netlist, the layout and the logs, and answers the same question again without a new layout, for another `--model` or `--chip` too. `--zeros 0.5` makes half of the INT8 activations zero, in your cell and in the chip.
 
 **How far to trust it.**
 
-- **Glitches.** Gate-level simulation shows too many. The chip is charged 42% of them, the share SPICE kept in our own INT8 cell. Nobody measured it on yours, or on our BF16 cell, so the answer always shows the energy with none and with all of them. Lanes are charged none, yours and ours.
+- **Glitches.** Gate-level simulation counts pulses that never get to the supply as whole ones. The chip is charged 42% of ours, the share SPICE kept in our INT8 multiplier, and yours are charged the same until you ask. The answer always shows the energy with none and with all of them. Lanes are charged none.
+- **`--spice` measures it on yours**: one routed cell as transistors, for 8 clocks, 2 to 15 minutes more. It kept 45% in our INT8 cell, 67% in our BF16 cell and 66% in CVFPU's. Yours are then charged by how it compares with ours. The 67% also means that the chip's own BF16 energy, at 42%, is probably low.
 - **Scatter.** Our INT8 circuit written three ways came out up to 3% from the stored one. Read nothing into less.
 - **Our own cells, given this way.** INT8: 2.368 pJ with all glitches and 0.925 with none, against 2.362 and 0.938 stored. BF16: within 3% of the stored block in that block's own flow, and 7 to 9% under it in this one, which sizes gates for the typical library only. So your BF16 cell is compared with ours as laid out here.
 - **Size.** When cells grow, the die may no longer hold every array. The answer then takes the number that fits, and says so. The growth is taken as a ratio to our cell. Our BF16 cell is 5,491 um2 here and 10,185 in the chip, so 600 um2 more here counts as 1,110 there.

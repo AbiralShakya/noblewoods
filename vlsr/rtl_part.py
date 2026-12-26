@@ -52,7 +52,7 @@ def image() -> str:
     return os.environ.get("VLSR_ORFS_IMAGE", "openroad/orfs:latest")
 
 
-def missing() -> Optional[str]:
+def missing(spice: bool = False) -> Optional[str]:
     """What to install, in one line, or None."""
     need = []
     if not shutil.which("docker"):
@@ -61,6 +61,8 @@ def missing() -> Optional[str]:
         need.append(f"the OpenROAD image (4 GB): docker pull {image()}" if "o such image" in ran.stderr else f"a Docker that answers ({(ran.stderr.strip().splitlines() or ['no reason given'])[-1]})")
     if not (shutil.which("iverilog") and shutil.which("vvp")):
         need.append("Icarus Verilog 12 or newer: apt install iverilog, or brew install icarus-verilog")
+    if spice and not shutil.which("ngspice"):
+        need.append("ngspice, for --spice: apt install ngspice, or brew install ngspice")
     return "--rtl needs " + "; and ".join(need) if need else None
 
 
@@ -434,8 +436,20 @@ def simulate(work: Path, block: str, stages: int, zeros: float, clock_ns: float)
             "gate_level_vectors": min(n for n, _ in seen), "gate_level_mismatches": max(bad for _, bad in seen)}
 
 
+def _spice_share(work: Path, row: Dict[str, Any]) -> None:
+    """What part of the glitches is left when one of the routed cells is simulated as transistors: number_formats/glitch_share.py."""
+    ran = subprocess.run([sys.executable, str(_scripts() / "glitch_share.py"), str(work), str(row["registers"] + 1), "--jobs", str(min(os.cpu_count() or 1, 4))], env={**os.environ, "ORFS": image()}, capture_output=True, text=True)
+    if ran.returncode:
+        raise PartError(f"SPICE: {(ran.stderr.strip().splitlines() or ['no reason given'])[-1]}. Files: {work}")
+    found = json.loads((work / "glitch_share.json").read_text())
+    if wrong := sum(part["settled_values_that_differ"] for part in found["stretches_from_the_last"]):
+        raise PartError(f"SPICE: {wrong} nets did not settle to the value of the gates, so its glitches are not counted. Files: {work}")
+    row["spice_glitch_share"] = found["share"]
+    (work / "measured.json").write_text(json.dumps(row, indent=1) + "\n")
+
+
 def measure(block: str, files: Sequence[Any], top: Optional[str] = None, *, ports: Optional[str] = None, tie: Optional[str] = None, param: Optional[str] = None, include: Sequence[Any] = (), zeros: float = 0.0,
-            clock_ns: float = PERIOD_NS, work: Any = None, say: Callable[[str], None] = lambda line: None) -> Dict[str, Any]:
+            clock_ns: float = PERIOD_NS, spice: bool = False, work: Any = None, say: Callable[[str], None] = lambda line: None) -> Dict[str, Any]:
     """Everything above, in order. ``work`` keeps the netlist, the layout and the logs, and the same question asked again is answered from there."""
     if block not in PORTS:
         raise PartError(f"--rtl measures {', '.join(PORTS)}; {block} has no port contract yet")
@@ -445,7 +459,9 @@ def measure(block: str, files: Sequence[Any], top: Optional[str] = None, *, port
         raise PartError(f"--clock {clock_ns:g}: between 1 and 20 ns; our cells were laid out at {PERIOD_NS}")
     if zeros and zeros not in ZEROS:
         raise PartError(f"--zeros {zeros:g}: our own cell was measured with {', '.join(f'{z:g}' for z in ZEROS)}, so only these can be compared")
-    if need := missing():
+    if spice and block == "lane":
+        raise PartError("--spice changes nothing for a lane: the chip's lanes are charged no glitches, ours or yours")
+    if need := missing(spice):
         raise PartError(need)
     begun = time.monotonic()
     if gone := next((f for f in files if not Path(f).is_file()), None):
@@ -453,6 +469,9 @@ def measure(block: str, files: Sequence[Any], top: Optional[str] = None, *, port
     asked = hashlib.sha256(json.dumps([block, [Path(f).read_text() for f in files], top, ports, tie, param, [str(d) for d in include], zeros, clock_ns, [(_scripts() / n).read_text() for n in _FLOW], [(resource_path("repro", "circuit_corner") / n).read_text() for n in _BF16]]).encode()).hexdigest()
     if work and (Path(work) / "measured.json").is_file() and (kept := json.loads((Path(work) / "measured.json").read_text())).get("asked") == asked:
         say(f"         already measured, in {work}")
+        if spice and "spice_glitch_share" not in kept:
+            say("         simulating one cell as transistors, to see how many glitches are real (2 to 15 minutes)")
+            _spice_share(Path(work).resolve(), kept)
         return kept
     folder = Path(work).resolve() if work else Path(tempfile.mkdtemp(prefix="vlsr-rtl-"))
     folder.mkdir(parents=True, exist_ok=True)
@@ -474,6 +493,9 @@ def measure(block: str, files: Sequence[Any], top: Optional[str] = None, *, port
     if row["drc_violations"]:
         raise PartError(f"the router left {row['drc_violations']} rule violations, so its wires are not real. Files: {folder}")
     (folder / "measured.json").write_text(json.dumps(row, indent=1) + "\n")
+    if spice:
+        tell("simulating one cell as transistors, to see how many glitches are real (2 to 15 minutes)")
+        _spice_share(folder, row)
     if not work:
         shutil.rmtree(folder, ignore_errors=True)
     return row
@@ -483,14 +505,20 @@ def measure(block: str, files: Sequence[Any], top: Optional[str] = None, *, port
 
 @lru_cache(maxsize=1)
 def _floating() -> Dict[str, Any]:
-    return json.loads(resource_path("data", "number_formats", "nangate45_floating_cells.json").read_text())["cells"]
+    return json.loads(resource_path("data", "number_formats", "nangate45_floating_cells.json").read_text())
+
+
+def _charged(block: str, seen: Mapping[str, Any], share: float) -> float:
+    """The share of its glitches a design is charged. The chip counts ``share`` of ours, whatever the block; a design whose glitches went through SPICE is charged more or less by as much as SPICE
+    kept more or less of its glitches than of ours."""
+    return share * seen["spice_glitch_share"] / _floating()["spice_glitch_share"][block] if "spice_glitch_share" in seen else share
 
 
 def ours(block: str = "mac:int8", zeros: float = 0.0) -> Dict[str, Any]:
     """Our own cell, measured by the same scripts: g32, the BF16 cell, or the multiply-add of the vector lane."""
     from vlsr.array_corrections import _blocks, _zeros
     if block != "mac:int8":
-        return dict(_floating()[block])
+        return dict(_floating()["cells"][block])
     row = dict(_blocks()["g32"])
     if zeros:
         row.update(_zeros()[ZEROS[zeros]])
@@ -572,23 +600,28 @@ def answer(block: str, seen: Mapping[str, Any], *, chip: Any = None, name: Optio
     share = {"spice": SPICE_SHARE, "counted": 1.0}.get(accuracy.check(spec.get("accuracy")).get("array_glitches"), 0.0) if block != "lane" else 0.0
     name = name or seen["top"]
     source = f"{', '.join(seen['files'])}, routed on NanGate45 at {seen['clock_ns']:g} ns by vlsr circuit --rtl"
-    make = lambda own, s=None: own.but(name, source=source, **carried(block, own, seen, share, s))
+    mine = _charged(block, seen, share)
+    make = lambda own, s=mine: own.but(name, source=source, **carried(block, own, seen, share, s))
     from vlsr.ideas.circuits import installed, swap
     fewer = _that_fit(swap(spec, block, make(installed(spec)[block])))
     found = c.answer(block, {}, chip=spec, name=name, source=source, make=make, ends=(lambda own: make(own, 0.0), lambda own: make(own, 1.0)), fit=(lambda chip: _with_arrays(chip, fewer)) if fewer else None, **how)
-    return {**found, "chip": chip if isinstance(chip, str) else found["chip"], "measured": dict(seen), "measured_ours": ours(block, seen["zeros"]), "glitch_share": share, "arrays": fewer and {"before": spec["compute"]["arrays"]["count"], "after": fewer}, "range_is": "none to all of its glitches" if block != "lane" else "none to all of the glitches of both"}
+    return {**found, "chip": chip if isinstance(chip, str) else found["chip"], "measured": dict(seen), "measured_ours": ours(block, seen["zeros"]), "glitch_share": share, "glitch_share_of_yours": mine, "arrays": fewer and {"before": spec["compute"]["arrays"]["count"], "after": fewer}, "range_is": "none to all of its glitches" if block != "lane" else "none to all of the glitches of both"}
 
 
 def table(seen: Mapping[str, Any], share: Optional[float] = None) -> List[str]:
     from vlsr.array_corrections import SPICE_SHARE
     ref, share = ours(seen["block"], seen["zeros"]), (SPICE_SHARE if seen["block"] != "lane" else 0.0) if share is None else share
     at = lambda s: lambda row: row["pj_per_mac"] + s * _extra(row)
-    rows = [("energy, no glitches", at(0), "pJ"), ("energy, all glitches", at(1), "pJ"), (f"energy, {share:.0%} of them" if share else "energy, as charged", at(share), "pJ   " + (f"{share:.0%} is what SPICE kept in our own INT8 cell. It was not measured on yours" if share else "the chip's lanes are charged none")),
-            ("clock, a cycle", lambda row: row["idle_pj_per_cycle"], "pJ"), ("leakage", lambda row: 1e6 * row["leakage_w"], "uW"), ("area", lambda row: row["area_um2"], "um2"), ("shortest period", lambda row: row["period_ns"], "ns")]
+    mine, theirs = _charged(seen["block"], seen, share), _floating()["spice_glitch_share"][seen["block"]]
+    how = ("pJ   the chip's lanes are charged none" if not share else
+           f"pJ   {mine:.0%} of yours, {share:.0%} of ours: SPICE kept {seen['spice_glitch_share']:.0%} of yours and {theirs:.0%} of ours" if "spice_glitch_share" in seen else
+           f"pJ   {share:.0%} of them, the share SPICE kept in our own INT8 cell. Not measured on yours: --spice does that")
+    rows = [("energy, no glitches", at(0), at(0), "pJ"), ("energy, all glitches", at(1), at(1), "pJ"), ("energy, as charged", at(mine), at(share), how),
+            ("clock, a cycle", *(2 * [lambda row: row["idle_pj_per_cycle"]]), "pJ"), ("leakage", *(2 * [lambda row: 1e6 * row["leakage_w"]]), "uW"), ("area", *(2 * [lambda row: row["area_um2"]]), "um2"), ("shortest period", *(2 * [lambda row: row["period_ns"]]), "ns")]
     zeros = f", {seen['zeros']:.0%} of the activations zero" if seen["zeros"] else ""
     head = f"  Measured in {seen['units']} routed cells, NanGate45, 1.1 V, 25 C{zeros}"
     lines = [head, f"  {'':24s}{'yours':>9s}{'ours':>9s}{'ratio':>8s}"]
-    lines += [f"  {what:24s}{of(seen):9.4g}{of(ref):9.4g}{of(seen) / of(ref):8.3f}  {unit}" for what, of, unit in rows]
+    lines += [f"  {what:24s}{yours(seen):9.4g}{our(ref):9.4g}{yours(seen) / our(ref):8.3f}  {unit}" for what, yours, our, unit in rows]
     return lines
 
 
@@ -601,6 +634,7 @@ def text(found: Mapping[str, Any]) -> str:
     limits = [f"  {CHECKED[seen['block']]}.", f"  The routed gates gave {seen['gate_level_vectors']} of {seen['gate_level_vectors']} right. {seen['registers']} registers inside the cell, before the one that holds the {'result' if seen['block'] == 'lane' else 'sum'}. Took {seen['seconds'] / 60:.1f} minutes{memory}.",
               "  The same INT8 circuit written three ways came out up to 3% from ours in energy, so read nothing into less.",
               "  Operands are Gaussian, not captured. Wires add no delay to the glitches. " + ("Ratios to our cell in a small mesh are assumed to hold in the chip's." if seen["block"] != "lane" else "The rest of the lane is kept as it is."),
+              *([f"  SPICE kept {_floating()['spice_glitch_share']['mac:bf16']:.0%} of the glitches of our BF16 cell, and the chip is charged {found['glitch_share']:.0%}: its own BF16 energy is probably low."] if seen["block"] == "mac:bf16" and found["glitch_share"] else []),
               f"  It was asked for {asked} and missed by {-slack:.2f}." if slack < 0 else f"  It was asked for {asked}, not for its best: the shortest period is what this layout reaches. --clock asks for another."]
     room = [f"  With yours the die holds {found['arrays']['after']} arrays, not {found['arrays']['before']}. That is counted below.", ""] if found.get("arrays") else []
     return "\n".join([*table(seen, found["glitch_share"]), "", *room, c.text(found), *limits])

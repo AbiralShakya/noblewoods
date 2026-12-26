@@ -67,6 +67,7 @@ RESOURCE_PATTERNS = (
     "physical/openroad/number_formats/*_cell.v",
     "physical/openroad/number_formats/tb_lane.v",
     "physical/openroad/number_formats/collect.py",
+    "physical/openroad/number_formats/glitch_share.py",
     "physical/openroad/number_formats/vectors.py",
     "physical/openroad/number_formats/list.txt",
     "physical/openroad/sim/lib2verilog.py",

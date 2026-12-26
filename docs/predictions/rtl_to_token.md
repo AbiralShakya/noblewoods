@@ -254,7 +254,7 @@ and at most 1.2.
 
 ## 7. How much of the glitches is real, on other circuits than the INT8 multiplier (3:35 AM, before any of it is run)
 
-The 42% decides the sign of several answers above and comes from one multiplier, one weight and 8 clocks. repro/rtl_to_token/glitch_share.py asks the same of a routed cell: the logic of one cell between its
+The 42% decides the sign of several answers above and comes from one multiplier, one weight and 8 clocks. physical/openroad/number_formats/glitch_share.py asks the same of a routed cell: the logic of one cell between its
 registers, as transistors (NanGate45 cells, FreePDK45 low-threshold cards), with the wires' capacitance, driven for 8 clocks by the register outputs of the gate-level run. Each net counts
 with its capacitance. Settled: transitions a clock needs. Gate level: all it made with cell delays. SPICE: how far the voltage moved, over the supply. The share is (SPICE - settled) / (gate level - settled).
 
