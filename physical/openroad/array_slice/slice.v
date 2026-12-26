@@ -1,0 +1,153 @@
+// A slice of a weight-stationary INT8 array with everything that feeds it, in synthesizable form: R rows, C columns (even), LR rows of weights a clock.
+// The clock-level original is repro/architecture_review/rtl/array_top.sv; this has registers where that has rings, and an SRAM where that has a memory.
+//
+// Clocks, counted at registers. ctl (the read of vector m of tile k) is held after edge 0:
+//   macro read of column pair p    edge 2p + 1,   captured 2p + 2,   at the top of column c at c + 3
+//   cell (r, c) adds               edge r + c + 4 (weight swap at a tile's first vector)
+//   sums back in the macro         edge 2p + R + 6, so a sum can be read again R + 5 clocks after it was read
+//   weights of group g             enter at edge (k - 1) P + 3 + g (LR + 1), lane i and column c take c + i registers more, then the bus down column c
+// A = 1: one macro for two columns, a read or a write a clock. A = 2: two macros, even and odd vectors, one reads while the other writes.
+
+module smul (input signed [7:0] a, input signed [7:0] b, output signed [15:0] p);   // apart, so that synthesis does not build it 32 bits wide
+  assign p = a * b;
+endmodule
+
+module icg (input clk, input en, output g);
+`ifdef SYNTH
+  (* keep *) CLKGATE_X1 u (.CK(clk), .E(en), .GCK(g));
+`else
+  reg q; always @(clk or en) if (!clk) q = en;
+  assign g = clk & q;
+`endif
+endmodule
+
+module cell_ws (input clk, input signed [7:0] a_i, input v_i, input s_i, input signed [31:0] b_i, input [7:0] w_i, input we_i,
+                output reg signed [7:0] a_o, output reg v_o, output reg s_o, output reg signed [31:0] b_o, output reg we_o);
+  reg signed [7:0] use_w, shadow;
+  wire cv, cs, cw;
+  icg gv (.clk(clk), .en(v_i), .g(cv)); icg gs (.clk(clk), .en(s_i), .g(cs)); icg gw (.clk(clk), .en(we_i), .g(cw));
+  wire signed [7:0] w = s_i ? shadow : use_w;
+  wire signed [15:0] p;
+  smul m (.a(a_i), .b(w), .p(p));
+  always @(posedge clk) begin v_o <= v_i; s_o <= s_i; we_o <= we_i; end
+  always @(posedge cv) begin a_o <= a_i; b_o <= b_i + p; end
+  always @(posedge cs) use_w <= shadow;
+  always @(posedge cw) shadow <= w_i;
+endmodule
+
+// N-bit register behind one clock gate
+module greg #(parameter N = 8) (input clk, input en, input [N-1:0] d, output reg [N-1:0] q);
+  wire g; icg u (.clk(clk), .en(en), .g(g));
+  always @(posedge g) q <= d;
+endmodule
+
+// Activation skew: row r waits r + 1 clocks. Stage k of eight rows shares a gate.
+module feeder #(parameter R = 64) (input clk, input [R*8-1:0] act, input [R-1:0] vh, output [R*8-1:0] a);
+  genvar q, k, r;
+  generate for (q = 0; q < R/8; q = q + 1) begin : g_q
+    for (k = 0; k < 8*q + 8; k = k + 1) begin : g_k
+      localparam LO = k > 8*q ? k : 8*q;                     // rows of this group that reach stage k
+      localparam N = 8*q + 8 - LO;
+      wire [N*8-1:0] d, z;
+      greg #(N*8) u (.clk(clk), .en(vh[k]), .d(d), .q(z));
+      for (r = LO; r < 8*q + 8; r = r + 1) begin : g_r
+        if (k == 0) assign d[(r-LO)*8 +: 8] = act[r*8 +: 8];
+        else begin : g_p
+          localparam PLO = k - 1 > 8*q ? k - 1 : 8*q;
+          assign d[(r-LO)*8 +: 8] = g_q[q].g_k[k-1].z[(r-PLO)*8 +: 8];
+        end
+        if (k == r) assign a[r*8 +: 8] = z[(r-LO)*8 +: 8];
+      end
+    end
+  end endgenerate
+endmodule
+
+// Weight skew of one column: lane i waits COL + i + 1 clocks. Stages 0 to COL hold every lane and share gates; lane i has i more.
+module wskew #(parameter LR = 8, COL = 0) (input clk, input [LR*8-1:0] d, input [COL+LR-1:0] wv, output [LR*8-1:0] q);
+  genvar k, i;
+  generate for (k = 0; k < COL + LR; k = k + 1) begin : g_k
+    localparam LO = k > COL ? k - COL : 0;
+    localparam N = LR - LO;
+    wire [N*8-1:0] x, z;
+    greg #(N*8) u (.clk(clk), .en(wv[k]), .d(x), .q(z));
+    if (k == 0) assign x = d;
+    else begin : g_p localparam PLO = k - 1 > COL ? k - 1 - COL : 0; assign x = g_k[k-1].z[(LO-PLO)*8 +: N*8]; end
+    if (k >= COL) assign q[(k-COL)*8 +: 8] = z[7:0];        // lane k - COL leaves here
+  end endgenerate
+endmodule
+
+module slice #(parameter R = 64, C = 8, LR = 8, A = 1) (clk, act, v, s, wr, first, addr, bank, wdat, wv, wg, drain, drain_v, clash);
+  localparam P = C/2, G = R/LR;
+  input clk;
+  input [R*8-1:0] act;                                       // one vector, registered at edge 3
+  input v, s, wr, first, bank; input [8:0] addr;             // ctl, registered at edge 0. wr: a real tile, computed and written back
+  input [LR*C*8-1:0] wdat; input wv; input [2:0] wg;         // weights, wv and wg one clock ahead of wdat
+  output [C*32-1:0] drain; output [P-1:0] drain_v; output clash;
+  genvar r, c, p, a, i;
+
+  // ---- control
+  reg [13:0] ctl [0:2*P-2];                                  // {v, s, wr, first, bank, addr}
+  integer n;
+  always @(posedge clk) begin ctl[0] <= {v, s, wr, first, bank, addr}; for (n = 1; n < 2*P-1; n = n + 1) ctl[n] <= ctl[n-1]; end
+  reg [10:0] line [0:R+3]; reg [10:0] wctl [0:2*P-2];         // write control: {real, bank, addr} R + 5 clocks later
+  always @(posedge clk) begin
+    line[0] <= {ctl[0][13] & ctl[0][11], ctl[0][9:0]};
+    for (n = 1; n < R+4; n = n + 1) line[n] <= line[n-1];
+    wctl[0] <= line[R+3]; for (n = 1; n < 2*P-1; n = n + 1) wctl[n] <= wctl[n-1];
+  end
+  assign clash = ctl[0][13] & wctl[0][10] & (A == 1 || ctl[0][9] == wctl[0][9]);
+  reg [R:0] vh, sh; reg v1, s1;                              // travels with the rows
+  always @(posedge clk) begin v1 <= ctl[0][13] & ctl[0][11]; s1 <= ctl[0][13] & ctl[0][11] & ctl[0][12]; vh <= {vh[R-1:0], v1}; sh <= {sh[R-1:0], s1}; end
+
+  // ---- activations
+  wire [R*8-1:0] ain;
+  feeder #(R) feed (.clk(clk), .act(act), .vh(vh[R-1:0]), .a(ain));
+
+  // ---- weights: skew, bus, and a write enable that walks along each row
+  reg [C+LR-2:0] wvh; reg [2:0] gh [0:LR-1];
+  always @(posedge clk) begin wvh <= {wvh[C+LR-3:0], wv}; gh[0] <= wg; for (n = 1; n < LR; n = n + 1) gh[n] <= gh[n-1]; end
+  wire [LR*8-1:0] wbus [0:C-1];
+  reg [R-1:0] we0;
+  generate
+    for (c = 0; c < C; c = c + 1) begin : g_ws
+      wire [LR*8-1:0] col;
+      for (i = 0; i < LR; i = i + 1) begin : g_l assign col[i*8 +: 8] = wdat[(i*C + c)*8 +: 8]; end
+      wskew #(.LR(LR), .COL(c)) load (.clk(clk), .d(col), .wv(wvh[c+LR-1:0]), .q(wbus[c]));
+    end
+    for (r = 0; r < R; r = r + 1) begin : g_we
+      always @(posedge clk) we0[r] <= wvh[r % LR] & (gh[r % LR] == r / LR);
+    end
+  endgenerate
+
+  // ---- mesh
+  wire [7:0] ah [0:R-1][0:C]; wire vhz [0:R-1][0:C]; wire shz [0:R-1][0:C]; wire wez [0:R-1][0:C]; wire [31:0] bv [0:R][0:C-1];
+  generate for (r = 0; r < R; r = r + 1) begin : g_r
+    assign ah[r][0] = ain[r*8 +: 8]; assign vhz[r][0] = vh[r+1]; assign shz[r][0] = sh[r+1]; assign wez[r][0] = we0[r];
+    for (c = 0; c < C; c = c + 1) begin : g_c
+      cell_ws pe (.clk(clk), .a_i(ah[r][c]), .v_i(vhz[r][c]), .s_i(shz[r][c]), .b_i(bv[r][c]), .w_i(wbus[c][(r % LR)*8 +: 8]), .we_i(wez[r][c]),
+                  .a_o(ah[r][c+1]), .v_o(vhz[r][c+1]), .s_o(shz[r][c+1]), .b_o(bv[r+1][c]), .we_o(wez[r][c+1]));
+    end
+  end endgenerate
+
+  // ---- sums
+  generate for (p = 0; p < P; p = p + 1) begin : g_s
+    wire rd = ctl[2*p][13], rbank = ctl[2*p][9], we = wctl[2*p][10], wbank = wctl[2*p][9];
+    wire [8:0] ra = ctl[2*p][8:0], wa = wctl[2*p][8:0];
+    wire [63:0] dout [0:A-1]; wire [63:0] sel; wire [63:0] cap, wd; wire [31:0] low, top0, top1; reg r1, f1, b1, r2, f2, r3, f3;
+    for (a = 0; a < A; a = a + 1) begin : g_a
+      wire hr = rd & (A == 1 || rbank == a), hw = we & (A == 1 || wbank == a);
+      sram_512x64 mem (.clk0(clk), .csb0(~(hr | hw)), .web0(~hw), .addr0(hw ? wa : ra), .din0(wd), .dout0(dout[a]));
+    end
+    assign sel = A == 1 ? dout[0] : (b1 ? dout[A-1] : dout[0]);
+    always @(posedge clk) begin r1 <= rd; f1 <= ctl[2*p][10]; b1 <= rbank; r2 <= r1; f2 <= f1; r3 <= r2; f3 <= f2; end
+    greg #(64) u_cap (.clk(clk), .en(r1), .d(sel), .q(cap));
+    greg #(32) u_top0 (.clk(clk), .en(r2), .d(cap[31:0] & {32{~f2}}), .q(top0));     // the return wire up the column ends here
+    greg #(32) u_hold (.clk(clk), .en(r2), .d(cap[63:32]), .q(low));
+    greg #(32) u_top1 (.clk(clk), .en(r3), .d(low & {32{~f3}}), .q(top1));
+    assign bv[0][2*p] = top0; assign bv[0][2*p+1] = top1;
+    assign drain[p*64 +: 64] = cap; assign drain_v[p] = r2 & f2;
+    wire [31:0] even;                                       // the even column waits a clock for the odd one
+    greg #(32) u_even (.clk(clk), .en(vhz[R-1][2*p+1]), .d(bv[R][2*p]), .q(even));
+    greg #(64) u_wd (.clk(clk), .en(vhz[R-1][2*p+2]), .d({bv[R][2*p+1], even}), .q(wd));
+  end endgenerate
+endmodule
