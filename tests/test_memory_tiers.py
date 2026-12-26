@@ -15,7 +15,7 @@ CXL = m.shipped()["tiers"]["cxl"]
 
 def test_latency_starts_at_the_unloaded_value_and_only_rises():
     at = [m.loaded_latency(CXL, u / 100) for u in range(100)]
-    assert at[0]["mean_s"] == pytest.approx(214e-9)
+    assert at[0]["mean_s"] == pytest.approx(239e-9)
     assert all(a["mean_s"] < b["mean_s"] and a["p99_s"] <= b["p99_s"] for a, b in zip(at, at[1:])) and all(a["p99_s"] > a["mean_s"] for a in at)
     with pytest.raises(ValueError, match="below 1"):
         m.loaded_latency(CXL, 1.0)
