@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import catalog from "../../data/models/catalog.json";
-import { buildIndex, ghost, parseCommand, parseWorkload, resolveModel } from "./ask";
+import { outOfReach, buildIndex, ghost, parseCommand, parseWorkload, resolveModel } from "./ask";
 import { parseCanvasIntent, type CanvasState } from "./canvasPrompt";
 import { modelFacts, modelGroups } from "./presetGroups";
 import type { HardwarePreset, ModelEntry } from "./types";
@@ -281,5 +281,16 @@ describe("model menu", () => {
     for (const m of MODELS) for (const q of [m.id, m.name, ...(m.aliases ?? [])]) {
       expect(options.find((o) => o.value === m.id)?.keywords?.toLowerCase()).toContain(q.toLowerCase());
     }
+  });
+});
+
+describe("what the bar does not do", () => {
+  const index = buildIndex([{ id: "chip:b200", name: "NVIDIA B200", aliases: ["B200"] }, { id: "fabric_sram_mesh", name: "SRAM mesh", aliases: ["SRAM mesh"] }] as never, [{ id: "qwen3_8b", name: "Qwen3-8B" }] as never);
+  it("says so for a question, and for a change to a part of a chip", () => {
+    for (const q of ["what if sram used half the energy", "sram at half energy", "30% less multiplier energy", "fewer hbm stacks"]) expect(outOfReach(q, index), q).toMatch(/Replace a block/);
+    for (const q of ["how much energy does hbm take", "why is prefill slow", "which chip is best", "what is hbm"]) expect(outOfReach(q, index), q).toMatch(/doesn't answer questions/);
+  });
+  it("lets everything it can do through", () => {
+    for (const q of ["compare A100 vs MI300X", "how fast is qwen3 8b", "batch 1 to 64", "double the batch", "sram mesh with 4 chips", "is the b200 faster?", "/sweep batch 1..64"]) expect(outOfReach(q, index), q).toBeNull();
   });
 });

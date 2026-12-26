@@ -79,7 +79,7 @@ function SettingsDialog({
       open
       onOpenChange={(o) => !o && onClose()}
       title="Settings"
-      description="Bring your own key for Ask VLSR. Keys are stored only in this browser."
+      description="Bring your own key and a language model reads what you type in the bar at the top. Keys are stored only in this browser."
       width="w-[min(92vw,440px)]"
     >
       <div className="flex flex-col gap-3 text-[12px]">

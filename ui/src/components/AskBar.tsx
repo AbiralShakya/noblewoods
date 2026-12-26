@@ -142,7 +142,7 @@ export const AskBar = forwardRef<AskHandle, Props>(function AskBar({ index, star
             <input
               ref={input}
               role="combobox"
-              aria-label="Ask VLSR"
+              aria-label="Compare or change"
               aria-autocomplete="both"
               aria-expanded={rows.length > 0}
               aria-controls="ask-menu"
@@ -155,7 +155,7 @@ export const AskBar = forwardRef<AskHandle, Props>(function AskBar({ index, star
               onKeyDown={onKeyDown}
               onFocus={() => { setFocused(true); setDismissed(false); measure(); }}
               onBlur={() => { setFocused(false); setHighlight(-1); }}
-              placeholder="Ask VLSR — compare chips, sweep batch, plot metrics… or type /"
+              placeholder="Compare chips, change the model or run a sweep: A100 vs MI300X. Type / for commands"
               className="h-full w-full bg-transparent px-2.5 text-[12px] text-ink placeholder:text-ink-3 outline-none"
             />
             {shown && (

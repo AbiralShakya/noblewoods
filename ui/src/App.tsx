@@ -21,7 +21,7 @@ import { copyText, downloadBlob, downloadText, useLocalStorage, useMediaQuery } 
 import { TopBar, WorkloadStrip } from "./components/TopBar";
 import { FrontierView, INITIAL_FRONTIER_VIEW, type CompareLens, type FrontierViewState, type Lead } from "./components/FrontierView";
 import { parseCanvasIntent, type MetricDef, type MetricId } from "./canvasPrompt";
-import { buildIndex, designsStarting, modelLabel, parseCommand, type AskCommand } from "./ask";
+import { outOfReach, buildIndex, designsStarting, modelLabel, parseCommand, type AskCommand } from "./ask";
 import { findHubRef, modelForRef, shortHubId } from "./hub";
 import { modelFacts } from "./presetGroups";
 import { pointsCsv, summarizeSeries } from "./frontierSummary";
@@ -515,6 +515,8 @@ export function App() {
     }
     const command = parseCommand(q, askIndex, models);
     if (command) return runCommand(command);
+    const beyond = outOfReach(q, askIndex);
+    if (beyond) return { done: false, note: beyond };
 
     const designs = presets?.hardware_presets ?? [];
     const canvas = { chips: fChips, model: fModel, phase: fPhase, context: fContext, batch: fBatch, lens: fLens, yMetric, pinnedMetrics };

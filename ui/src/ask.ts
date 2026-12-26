@@ -135,6 +135,23 @@ export function unknownModelMessage(name: string, models: ModelEntry[]): string 
   return kin.length ? `“${name}” doesn't name a bundled model. Bundled: ${kin.join(", ")}.` : `“${name}” is not bundled. Pick one from the Model menu.`;
 }
 
+// ---------- what this bar does not do ----------
+
+const QUESTION = /^\s*(?:what|what's|whats|why|how|which|when|where|who|does|do|did|is|are|can|could|should|would|will|explain|tell|describe|summari[sz]e)\b|\?\s*$/i;
+const PART = /\b(?:sram|hbm|bus|clock|leakage|multiplier|multiply[- ]?add(?:er)?s?|mac|cell|lane|adder|wires?|register|phy|bump|bond|interposer|voltage|supply)s?\b/i;
+const CHANGE = /\b(?:half|halve[ds]?|twice|double[ds]?|less|lower|fewer|more|cheaper|faster|slower|better|free|\d+(?:\.\d+)?\s*(?:%|x|times|percent)|cut|reduce[ds]?|save[ds]?|improve[ds]?|replace[ds]?|swap(?:ped)?)\b|\d\s*%/i;
+
+/**
+ * Why a prompt is not carried out, or null. The bar compares designs, changes the workload and runs sweeps. It reads names and numbers, not sentences: a question once
+ * opened whatever design had one of its words in its name.
+ */
+export function outOfReach(text: string, index: AskEntry[]): string | null {
+  if (text.startsWith("/") || findHubRef(text)) return null;
+  if (PART.test(text) && CHANGE.test(text) && !index.some((e) => e.kind === "design" && mentions(text, e))) return "To change part of a chip, open Circuits, Replace a block, or run: vlsr circuit";
+  if (QUESTION.test(text) && !index.some((e) => mentions(text, e))) return "This bar doesn't answer questions. It compares chips, changes the model and runs sweeps: A100 vs MI300X, or batch 1 to 64. Type / for commands.";
+  return null;
+}
+
 // ---------- completion ----------
 
 export interface AskEntry { kind: "design" | "model"; id: string; text: string; keys: string[]; note?: string }
