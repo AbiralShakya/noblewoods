@@ -548,7 +548,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_script_flags(ci, "print the answer as one JSON object")
 
     la = sub.add_parser("layer", help="count what a layer you wrote in PyTorch does, and say on which chips, contexts and numbers of users it wins against another one", epilog=_EXIT_CODES)
-    la.add_argument("layer", help="FILE.py:CLASS, a torch.nn.Module with forward(x); state(batch, context) and step(x, state) for generating. The file is run as code. Or gqa or mla")
+    la.add_argument("layer", help="FILE.py:CLASS, a torch.nn.Module with forward(x); state(batch, context) and step(x, state) for generating. The file is run as code. Or gqa, mla, gdn or mamba2")
     la.add_argument("--against", default="gqa", help="the layer it is compared with, given the same way (default gqa, grouped-query attention)")
     la.add_argument("--set", action="append", default=[], metavar="NAME=VALUE", help="an argument of your layer's constructor; may be repeated")
     la.add_argument("--op", action="append", default=[], metavar="CALL=N", help="operations for each output element of a PyTorch call that is reported as not counted; may be repeated")

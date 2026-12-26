@@ -203,6 +203,8 @@ def _modes():
                 dims = args[1]
                 length = math.prod((outs[0] if base == "_fft_c2r" else ins[0]).shape[d] for d in dims)
                 self.add("fft", ins, outs, ops={"add": FFT[base] * max(ins[0].numel(), outs[0].numel()) * math.log2(max(length, 2))})
+            elif base in ("linalg_vector_norm", "norm"):            # squares, their sum, a root for each row
+                self.add(base, ins, outs, ops={"mul": float(ins[0].numel()), "reduce": float(ins[0].numel()), "rsqrt": n})
             elif base in _REDUCTIONS:
                 self.add(base, ins, outs, ops=_steps((_REDUCTIONS[base],), float(ins[0].numel())))
             else:

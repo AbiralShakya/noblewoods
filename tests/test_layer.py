@@ -62,6 +62,60 @@ def test_the_builder_counts_the_same_products(pair, name, ours):
         assert got[shape] == theirs[op].flops * (2 if op == "k_proj" or (name, op) == ("gqa", "o_proj") else 1), op
 
 
+def study(name, phase, context):
+    """The mixer study's own count of one layer (tests/test_arch_models.py has its hand counts), without the norms and the feed-forward block around it."""
+    from test_arch_models import layer0
+    ops, _ = layer0(name, phase, context)
+    return {n: o for n, o in ops.items() if not any(w in n for w in ("mlp", "input_norm", "post_attn", "residual"))}
+
+
+def bytes_of(ops, cls, way):
+    return sum(getattr(a, f"{way}_bytes") for o in ops.values() for a in o.accesses if a.tensor.cls == cls)
+
+
+def test_gated_deltanet_makes_a_token_with_the_counts_of_the_study():
+    row, theirs = la.Layer(*la.load("gdn", 2048, {}), 2048).count("decode", 4096), study("gdn", "decode", 4096)
+    cells, values = 11 * 128 * 128, 11 * 128
+    assert row["weights kept"] == row["weights read"] == bytes_of(theirs, "weight", "read") == 28960044
+    # Decay, S^T k, the outer product and its addition, S^T q: 1 + 2 + 2 + 2 operations a cell. By hand and in both counts.
+    assert sum(o.flops for n, o in theirs.items() if n == "state_fused") == pytest.approx(7 * cells, rel=0.02)
+    # Ours is 5,665 operations more, 0.02%: the conversions between BF16 and FP32, which the study leaves out (6 of 1,408 values and 2 of 11), 11 additions of the norm's epsilon,
+    # less the study's second scaling of q and k (3 multiplies a value where F.normalize has a square and a division).
+    assert row["operations"] - sum(o.flops for o in theirs.values()) == (6 * values + 2 * 11) + 11 - 2 * values == 5665
+    assert row["shared operations"] == 2 * 11                            # the exponential and the sign of a weight, for all users together
+    state, columns = 4 * cells, 2 * 3 * values                           # an FP32 state, and a BF16 row of the convolution's inputs
+    assert row["state kept"] == row["state written"] == state + 4 * columns == bytes_of(theirs, "recurrent_state", "write")
+    assert row["state read"] == state + 3 * columns == bytes_of(theirs, "recurrent_state", "read") - columns          # the oldest of the 4 rows is dropped unread
+
+
+def test_mamba2_makes_a_token_with_the_counts_of_the_study():
+    row, theirs = la.Layer(*la.load("mamba2", 2048, {}), 2048).count("decode", 4096), study("mamba2", "decode", 4096)
+    inner = 36 * 64
+    cells = inner * 128
+    assert row["weights kept"] == row["weights read"] == bytes_of(theirs, "weight", "read") == 29538008
+    assert theirs["ssm_update"].flops == 5 * cells + 3 * inner           # decay, input times B, the addition, S C at 2; the step size, D x and its addition
+    # Ours is 9,545 more, 0.03%: conversions (4 of 2,304 values, B and C, 2 of 36) and one epsilon.
+    assert row["operations"] - sum(o.flops for o in theirs.values()) == 4 * inner + 2 * 128 + 2 * 36 + 1 == 9545
+    assert row["shared operations"] == 2 * 36
+    state, columns = 4 * cells, 2 * (inner + 256)
+    assert row["state kept"] == row["state written"] == state + 4 * columns == bytes_of(theirs, "recurrent_state", "write")
+    assert row["state read"] == state + 3 * columns == bytes_of(theirs, "recurrent_state", "read") - columns
+
+
+@pytest.mark.parametrize("name, core, loop, chunk", [
+    # By hand, operations a token in the recurrence. The chunk kernels: Gated DeltaNet in chunks of 64, products K K^T and Q K^T, a triangular solve, two reads of the state, one inside the
+    # chunk, one update. Mamba-2 in chunks of 128: B C^T for the layer, its product with x, the state of the chunk and its readout, and element work on both.
+    ("gdn", "chunk_", 7 * 11 * 128 * 128, 11 * (4 * 64 * 128 + 63 * 256 + 2 * 64 * 128 + 6 * 128 * 128 + 3 * 64)),
+    ("mamba2", "ssm_chunk", 5 * 36 * 64 * 128, 2 * 128 * 128 + 36 * 2 * 64 * (128 + 128 + 128) + 36 * 3 * 129 / 2 + 36 * (1 + 2 * 64 * 128) / 128 + 36 * (1 + 4 * 64))])
+def test_the_forward_pass_of_the_study_is_a_chunk_kernel_and_ours_the_loop(name, core, loop, chunk):
+    n = 4096
+    row, theirs = la.Layer(*la.load(name, 2048, {}), 2048).count("train_fwd", n), study(name, "prefill", n)
+    kernel = sum(o.flops for k, o in theirs.items() if k.startswith(core))
+    assert kernel == pytest.approx(n * chunk, rel=1e-9) and kernel > n * loop
+    around = sum(o.flops for o in theirs.values()) - kernel
+    assert row["operations"] == pytest.approx(around + n * loop, rel=2e-3)                     # and the 0.02 to 0.1% of the tests above
+
+
 def test_passes_over_many_tokens(pair):
     n = 1024
     row = pair["gqa"].count("train_fwd", n)
@@ -238,7 +292,7 @@ def test_a_loop_over_tokens_is_carried_on_exactly(mine):
     for step in ("train_fwd", "train_bwd"):
         direct = cells._count(step, 136)
         assert cells.count(step, 136) == pytest.approx(direct, rel=1e-12) and direct["calls"] > 136 * 5
-    assert any("loops over its tokens" in n for n in cells.notes)
+    assert cells.loops["train_fwd"] == 5
     row = cells.count("decode", 1024)
     assert row["shared operations"] == 3 * 64 * 4                        # the sigmoid of a weight, once for all the users
     assert row["state read"] == row["state written"] == row["state kept"] == 64 * 4 * 2

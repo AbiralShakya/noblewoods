@@ -29,10 +29,7 @@ def seconds(layer: Any, step: str, batch: int, length: int) -> float:
     """A pass that loops over its tokens is timed at 24 and 48 of them, and a line drawn through the two."""
     phase = "backward" if step == "train_bwd" else "forward"
     once = lambda n: run(operations(layer.trace(step, batch, n), phase, step), step, batch)
-    if step != "decode" and length > 128 and any("loops over its tokens" in note and STEP[step] in note for note in layer.notes):
+    if step in layer.loops and length > 64:
         few, more = once(24), once(48)
         return few + (more - few) / 24 * (length - 24)
     return once(length)
-
-
-STEP = {"train_fwd": "forward pass", "train_bwd": "backward pass"}

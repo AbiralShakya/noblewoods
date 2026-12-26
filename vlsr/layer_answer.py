@@ -2,7 +2,7 @@
 
     vlsr layer my_layer.py:MyMixer                                       against grouped-query attention
     vlsr layer my_layer.py:MyMixer --against other.py:Other --context 32768 --users 16
-    vlsr layer mla --against gqa                                         the two that ship, in examples/layers
+    vlsr layer mla --against gqa                                         gqa, mla, gdn and mamba2 ship, in examples/layers
 
 A layer is a ``torch.nn.Module`` whose ``forward(x)`` takes [batch, tokens, width]. For generating it also has ``state(batch, context)``, what is kept for each user, and
 ``step(x, state)``, one new token. Everything printed is a count. A chip enters with two published numbers only, its peak rate of BF16 products and the rate of its memory:
@@ -21,7 +21,8 @@ from typing import Any, Callable, Dict, List, Mapping, NamedTuple, Optional, Seq
 
 from vlsr.layer_trace import LayerError, build, needs_torch, trace
 
-SHIPPED = {"gqa": ("examples/layers/attention.py", "GQA"), "mla": ("examples/layers/attention.py", "MLA")}
+SHIPPED = {"gqa": ("examples/layers/attention.py", "GQA"), "mla": ("examples/layers/attention.py", "MLA"), "gdn": ("examples/layers/recurrent.py", "GatedDeltaNet"),
+           "mamba2": ("examples/layers/recurrent.py", "Mamba2")}
 WIDTH = ("width", "d_model", "dim", "hidden_size", "embed_dim", "n_embd", "d")
 STEPS = {"decode": "one new token", "train_fwd": "forward pass", "train_bwd": "backward pass"}
 SHORTEST, LONGEST, MOST = 256, 131072, 1024            # where a turning point is looked for: context from, context to, users to
@@ -121,6 +122,7 @@ class Layer:
         self.seen: Dict[Any, Dict[str, float]] = {}
         self.unknown: Dict[str, str] = {}
         self.notes: List[str] = []
+        self.loops: Dict[str, float] = {}               # calls for each token, of the passes that loop over them
         try:
             self.built = build(make)
         except LayerError:
@@ -149,38 +151,42 @@ class Layer:
         from vlsr.layer_price import counts
         return counts(self.trace(step, 1, length), "backward" if step == "train_bwd" else "forward")
 
+    def _loop(self, length: int) -> Optional[Dict[str, Dict[str, float]]]:
+        """Both passes of a layer that loops over its tokens, or None. Such a pass makes more calls the longer it is: it is counted at 8, 16 and 24 tokens and carried on to ``length`` as a
+        polynomial of the second degree, once that polynomial has given the counts at 32 tokens, and the forward pass's at 64, exactly."""
+        from vlsr.layer_price import counts
+        if self._count("train_fwd", 8)["calls"] == self._count("train_fwd", 16)["calls"]:
+            return None
+        both = {n: self.trace("train_bwd", 1, n) for n in (8, 16, 24, 32)}
+        out = {}
+        for step, phase in (("train_fwd", "forward"), ("train_bwd", "backward")):
+            seen = {n: counts(t, phase) for n, t in both.items()}
+            if step == "train_fwd":
+                seen[64] = self._count(step, 64)
+            keys = set().union(*seen.values())
+
+            def at(key: str, n: int) -> float:
+                a, b, c = (seen[m].get(key, 0.0) for m in (8, 16, 24))
+                u = n / 8 - 1
+                return a + (b - a) * u + (c - 2 * b + a) * u * (u - 1) / 2
+            if any(not math.isclose(at(k, n), seen[n].get(k, 0.0), rel_tol=1e-9, abs_tol=1e-6) for k in keys for n in seen):
+                raise LayerError(f"{self.name} makes a number of calls that is not regular in the number of tokens. Give --tokens 64 or less, which is followed call by call")
+            out[step] = {k: at(k, length) for k in keys}
+            self.loops[step] = (seen[16]["calls"] - seen[8]["calls"]) / 8
+        return out
+
     def count(self, step: str, length: int) -> Dict[str, float]:
-        """One user, or one sequence. ``shared operations`` are those one step does once for all its users, such as a sigmoid of a weight: two users tell them apart. A pass that loops over its tokens makes more calls the longer it is: it is counted at 32, 64 and 96 tokens, checked at 128 and
-        carried on to ``length``, exactly, as a polynomial of the second degree."""
-        if (step, length) in self.seen:
-            return self.seen[step, length]
-        if step == "decode" or length <= 128:
-            got = self._count(step, length)
+        """One user, or one sequence. ``shared operations`` are those one step does once for all its users, such as a sigmoid of a weight: two users tell them apart."""
+        if (step, length) not in self.seen:
+            loop = self._loop(length) if step != "decode" and length > 64 else None
+            for name, row in (loop or {step: self._count(step, length)}).items():
+                self.seen[name, length] = row
             if step == "decode":
                 from vlsr.layer_price import counts
-                both = counts(self.trace(step, 2, length))["operations"]
-                got["shared operations"] = 2 * got["operations"] - both
-                got["operations"] = both - got["operations"]
-        else:
-            short = [self._count(step, n) for n in (32, 64)]
-            if short[0]["calls"] == short[1]["calls"]:
-                got = self._count(step, length)
-            else:
-                short += [self._count(step, n) for n in (96, 128)]
-                keys = set().union(*short)
-
-                def at(key: str, n: int) -> float:
-                    a, b, c = (x.get(key, 0.0) for x in short[:3])
-                    u = n / 32 - 1
-                    return a + (b - a) * u + (c - 2 * b + a) * u * (u - 1) / 2
-                if any(abs(at(k, 128) - short[3].get(k, 0.0)) > 1e-9 * abs(short[3].get(k, 0.0)) for k in keys):
-                    raise LayerError(f"{self.name} makes a number of calls that is not regular in the number of tokens. Give --tokens 128 or less, which is followed call by call")
-                got = {k: at(k, length) for k in keys}
-                each = (short[1]["calls"] - short[0]["calls"]) / 32
-                note = f"{self.name} loops over its tokens: {each:.0f} calls for each one in the {STEPS[step]}. Counted at 32 to 128 tokens and carried on to {length:,}."
-                self.notes.append(note)
-        self.seen[step, length] = got
-        return got
+                one, two = self.seen[step, length], counts(self.trace(step, 2, length))["operations"]
+                one["shared operations"] = 2 * one["operations"] - two
+                one["operations"] = two - one["operations"]
+        return self.seen[step, length]
 
     def kept(self, context: int) -> float:
         """Bytes of state one user holds."""
@@ -294,6 +300,10 @@ def answer(layer: str, against: str = "gqa", *, width: int = 2048, given: Option
             row["users"] = _turns(lambda u: winner(*load_at(context, u), chip.balance), crowd)
         out["chips"].append(row)
     out["not_counted"] = {x.name: dict(x.unknown) for x in pair if x.unknown}
+    for x in pair:
+        if x.loops:
+            x.notes.append(f"{x.name} loops over its tokens: " + " and ".join(f"{n:.0f} calls for each in the {STEPS[step]}" for step, n in x.loops.items())
+                           + f". Counted at 8 to 64 tokens and carried on to {tokens:,}. A kernel that works in chunks does other sums")
     out["notes"] = [n for x in pair for n in dict.fromkeys(x.notes)] + [f"{x.name} has no state(batch, context) and step(x, state), so generating is not counted" for x in pair if not x.generates]
     if time:
         from vlsr.layer_time import seconds
@@ -351,7 +361,7 @@ def text(found: Mapping[str, Any]) -> str:
         elif s["same_at"]:
             lines += [f"  Here {name[s['wins_above']]} wins on a chip with more than {s['same_at']:.1f} operations a byte.", ""]
         elif s["wins_above"]:
-            lines += [f"  Here {name[s['wins_above']]} does no more operations and moves no more bytes: it costs less on any chip" + (", if what is not counted is small." if partly else "."), ""]
+            lines += [f"  At this point {name[s['wins_above']]} does no more operations and moves no more bytes, so by this count it costs less on any chip" + (", if what is not counted is small." if partly else "."), ""]
 
         def path(turns):
             return ", ".join(name[w] if i == 0 else f"{name[w]} from {n:,}" for i, (n, w) in enumerate(turns)) if len(turns) > 1 else f"{name[turns[0][1]]} throughout"

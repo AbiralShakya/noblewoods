@@ -5,7 +5,7 @@ weights nor a GPU. It counts. It does not time, unless you ask.
 
 ```bash
 pip install torch --index-url https://download.pytorch.org/whl/cpu
-vlsr layer mla --against gqa                                 # the two that ship: examples/layers/attention.py
+vlsr layer mla --against gqa                                 # four layers ship: gqa, mla, gdn and mamba2 (examples/layers)
 vlsr layer my_layer.py:MyMixer --set heads=16 --users 16 --context 32768
 ```
 
@@ -29,7 +29,7 @@ The layer runs on tensors that have a shape and no contents, and every call that
   yourself are counted in full, because that is what the code does. A Fourier transform is 5 n log2 n, half for real values.
 - **The backward pass of attention** makes the scores again and then four more products, as FlashAttention does: 2.5 times the forward's. Other backward passes are what autograd calls.
 - **Bytes.** The weights, the state and the gradients of weights, each byte once a step however often the code reads it: the least any kernel could move. Weights, and work that depends on weights alone, are shared by the users.
-- **A loop over tokens** is counted at 32, 64 and 96 tokens, checked at 128, and carried on to your length as a polynomial. If the check fails it says so and stops.
+- **A loop over tokens** is counted at 8, 16 and 24 tokens, checked at 32 and 64, and carried on to your length as a polynomial. If the check fails it says so and stops.
 - **A call without a count** is named under NOT COUNTED with its line. Give it one with `--op NAME=N`, operations for each output element.
 
 It also says when `step` never writes its state, when `forward` never uses a weight, and on which line of your file a mistake is.
@@ -53,6 +53,10 @@ a byte. For each token of context MLA does 16 x (576 + 512) x 2 = 34,816 operati
 
 - **It compares cost and says nothing about quality.** A layer that does almost nothing wins on every chip.
 - **The counts are exact for what is counted.** GQA and MLA give the products, weights and state of our hand counts, and the same products as VLSR's own builder, which was written separately (`tests/test_layer.py`).
+- **Gated DeltaNet and Mamba-2** give the weights and the state of VLSR's builder to the byte, and its operations for one token to 0.02% and 0.03%. The rest is accounted for, call by call: the code converts between
+  BF16 and FP32 and adds an epsilon, which the builder leaves out, and the builder scales q and k of Gated DeltaNet twice. The builder also reads the oldest of the four rows of the short convolution, which the code drops unread.
+- **Their forward pass is the loop of the equations**, 7 operations a cell of Gated DeltaNet's state and 5 of Mamba-2's. Kernels work in chunks and do more: 10 a cell with chunks of 64, and 6 with chunks of 128. That adds 1.8% and
+  1.1% to the whole pass, because the projections are the most of it.
 - **Who wins is a count too.** It leaves out the values passed between calls, caches, launches, and how much of its peak a chip reaches. For the forward and backward pass the values between calls are the larger part of the bytes, so
   only the operations decide there. A layer whose operations are not matrix products runs them on slower units than the peak in the table, and the screen says so.
 - **Times (`--time`) are rough**: eager PyTorch on one A100. Two layers nobody here had modelled were predicted before their published timings were opened ([page](predictions/layer_ssm_bench.md)). A state-space loop over tokens
