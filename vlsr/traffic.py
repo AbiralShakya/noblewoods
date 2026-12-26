@@ -318,6 +318,12 @@ def highest_rate(rows, requests: int, seed: int, steps, server: Server, limit: D
     return low
 
 
+def _searches(jobs):
+    import multiprocessing
+    with multiprocessing.get_context("spawn").Pool(len(jobs)) as pool:
+        return pool.starmap(highest_rate, jobs)
+
+
 def answer(model: str, chip: str, *, source: str = "azure-conv", rate: Optional[float] = None, first_token: float = 2.0, per_token: float = 0.1, requests: int = 4000, seed: int = 0, slots: int = 256,
            tokens: int = 2048, prompt_first: bool = False, host_ms: float = 0.0, memory_share: float = 0.9, say=None) -> Dict[str, Any]:
     """One chip under this traffic. Without a ``rate``: at the highest one that meets the limits."""
@@ -335,20 +341,17 @@ def answer(model: str, chip: str, *, source: str = "azure-conv", rate: Optional[
     steps = engine_steps(model, chip, slots, max(p + o for p, o in rows), max(p + o for p, o in rows), say=say)
     limit = {"first_token_s": first_token, "per_token_s": per_token}
     drawn = draw(rows, requests, seed)
-    best = highest_rate(rows, requests, seed, steps, server, limit)
-    if rate is None:
-        rate = best
-        if not best:
-            rate = 0.01
     slow = Slower(steps, STEP_ERROR)
+    best, other, slower = _searches([(rows, requests, seed, steps, server, limit), (rows, requests, seed + 1, steps, server, limit), (rows, requests, seed, slow, server, limit)])
+    rate = rate or best or 0.01
     return {"model": str(name), "chip": Path(chip).stem, "source": source, "credit": credit, "mean_prompt": sum(drawn[1]) / requests, "mean_answer": sum(drawn[2]) / requests, "limit": limit, "server": vars(server).copy(),
-            "seen": measure(drawn, rate, steps, server), "highest_rate": best, "highest_rate_other_draw": highest_rate(rows, requests, seed + 1, steps, server, limit),
-            "slower": {"by": STEP_ERROR, "seen": measure(drawn, rate, slow, server), "highest_rate": highest_rate(rows, requests, seed, slow, server, limit)}, "limits": LIMITS}
+            "seen": measure(drawn, rate, steps, server), "highest_rate": best, "highest_rate_other_draw": other,
+            "slower": {"by": STEP_ERROR, "seen": measure(drawn, rate, slow, server), "highest_rate": slower}, "limits": LIMITS}
 
 
-LIMITS = ("Step times are the engine's, straight lines between a few priced steps. Within 8% for decoding on one A100 under vLLM 0.35, 11% too fast for long prompts; on other people's A100 results off by 1.25 times at the median.",
-          "The time of the web server, of splitting text into tokens and of sending answers is not in here, nor of the host between steps unless you give --host-ms. On small models that can be most of the time.",
-          "No two requests share a prompt; nobody cancels; the answer's length is known only to the server's clock, not to its scheduler.")
+LIMITS = ("Checked on one A100 against two published vLLM runs, predicted first (docs/results/traffic.md). Llama-2-7B at 1 request a second: medians 1% and 4% off, the 99% 12% and 21% too fast.",
+          "Llama-3.2-1B at 60 a second: 3 to 10 times too fast. Its steps take 3 ms and the host sets the pace; do not use this where a step takes a few ms, unless you measured --host-ms.",
+          "A busy server with a large model has not been checked. Not in here: the web server, splitting text into tokens, shared prompts, requests that are cancelled.")
 
 
 def _time(s: Optional[float]) -> str:

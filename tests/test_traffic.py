@@ -39,3 +39,80 @@ def test_every_wait_is_lindley_s(load, exponential):
         assert got.first_s[k] - arrive[k] == pytest.approx(w + prompt[k] / 1000, abs=1e-6)
         if k + 1 < len(arrive):
             w = max(0.0, w + prompt[k] / 1000 - (arrive[k + 1] - arrive[k]))
+
+
+@pytest.mark.parametrize("load, exponential", [(0.3, True), (0.9, True), (0.3, False), (0.9, False)])
+def test_the_mean_wait_is_the_formula_s(load, exponential):
+    """M/M/1 waits r/(1-r) service times at the mean and M/D/1 half of that. The recursion above gives every wait of ``serve``, so it is run here for 40 million
+    requests, as many as 1% takes at a load of 0.9. For M/M/1 the time in the system is exponential, so its 99% is known too."""
+    np = pytest.importorskip("numpy")
+    waits, times = [], []
+    for seed in range(8):
+        r = np.random.default_rng(seed)
+        service = r.exponential(1.0, 5_000_000) if exponential else np.ones(5_000_000)
+        steps = np.concatenate(([0.0], np.cumsum(service[:-1] - r.exponential(1 / load, service.size - 1))))
+        wait = steps - np.minimum.accumulate(steps)
+        waits.append(wait.mean())
+        times.append(np.quantile(wait + service, 0.99))
+    formula = load / (1 - load) * (1 if exponential else 0.5)
+    assert np.mean(waits) == pytest.approx(formula, rel=0.01)
+    if exponential:
+        assert np.mean(times) == pytest.approx(log(100) / (1 - load), rel=0.01)
+
+
+class Plain:
+    """Decoding takes 10 ms and 0.1 ms a request, a prompt token 0.05 ms, a prompt step without decoding 8 ms."""
+
+    decode = staticmethod(lambda batch, context: (0.010 + 1e-4 * batch, 1.0))
+    piece = staticmethod(lambda a, b: (5e-5 * (b - a), 0.1))
+    start = staticmethod(lambda: (0.008, 0.5))
+
+
+def test_one_request_alone_by_hand():
+    """1,000 prompt tokens in steps of 400: three steps of 8 ms and 50 ms of reading; then 9 tokens at 10.1 ms."""
+    got = t.serve([0.0], [1000], [10], Plain, t.Server(tokens=400, idle_w=50))
+    assert got.first_s[0] == pytest.approx(0.074) and got.last_s[0] == pytest.approx(0.074 + 9 * 0.0101)
+    assert got.joules == pytest.approx(3 * 0.5 + 3 * 0.1 + 9) and got.steps == 12
+
+
+@pytest.mark.parametrize("server", [t.Server(), t.Server(slots=8), t.Server(tokens=300), t.Server(memory_tokens=3000, request_tokens=8), t.Server(prompt_first=True), t.Server(host_s=0.002, memory_tokens=4000)])
+def test_every_second_of_every_request_has_a_cause(server):
+    r = random.Random(3)
+    arrive = sorted(r.uniform(0, 8) for _ in range(300))
+    prompt, output = [r.randrange(1, 900) for _ in arrive], [r.randrange(1, 200) for _ in arrive]
+    got = t.serve(arrive, prompt, output, Plain, server)
+    for k in range(300):
+        assert sum(got.wait[k].values()) == pytest.approx(got.first_s[k] - arrive[k], abs=1e-9)
+        assert sum(got.after[k].values()) == pytest.approx(got.last_s[k] - got.first_s[k], abs=1e-9)
+        assert got.last_s[k] - got.first_s[k] >= 0.0101 * (output[k] - 1) - 1e-9
+    assert (got.evictions > 0) == (server.memory_tokens < 1e9)
+
+
+def test_a_request_too_long_for_the_memory_is_refused():
+    with pytest.raises(ValueError, match="does not fit"):
+        t.serve([0.0], [100], [500], Plain, t.Server(memory_tokens=300))
+
+
+def test_the_highest_rate_meets_the_limits_and_a_little_more_does_not():
+    rows, limit = [(200, 50)], {"first_token_s": 0.2, "per_token_s": 0.05}
+    rate = t.highest_rate(rows, 1000, 0, Plain, t.Server(), limit)
+    drawn = t.draw(rows, 1000, 0)
+    assert t.meets(t.measure(drawn, rate, Plain, t.Server()), limit) and not t.meets(t.measure(drawn, 1.05 * rate, Plain, t.Server()), limit)
+    assert t.highest_rate(rows, 200, 0, Plain, t.Server(), {"first_token_s": 0.01, "per_token_s": 1}) == 0
+
+
+def test_lengths_come_from_a_file_of_yours(tmp_path):
+    (tmp_path / "mine.csv").write_text("prompt,output\n10,20\n30,0\n5,6\n")
+    assert t.lengths(str(tmp_path / "mine.csv"))[0] == [(10, 20), (5, 6)] and t.lengths("512:128")[0] == [(512, 128)]
+    (tmp_path / "bad.csv").write_text("a,b\n1,2\n")
+    for source, says in ((str(tmp_path / "bad.csv"), "name a column"), ("nothing", "azure-conv"), ("0:5", "azure-conv")):
+        with pytest.raises(ValueError, match=says):
+            t.lengths(source)
+
+
+def test_steps_between_the_priced_ones():
+    from vlsr.traffic_prices import Steps
+    s = Steps({(1, 0): (1.0, 1.0), (3, 0): (2.0, 2.0), (1, 1600): (2.0, 1.0), (3, 1600): (4.0, 2.0)}, {1: (0.5, 1.0), 101: (1.5, 2.0), 1101: (21.5, 3.0)})
+    assert s.decode(2, 800)[0] == pytest.approx(2.25, abs=0.01) and s.start() == (0.5, 1.0)
+    assert s.piece(0, 101)[0] == pytest.approx(1.0) and s.piece(601, 1101)[0] == pytest.approx(10.0)       # behind 600 tokens of its prompt
+    assert s.piece(0, 601)[0] + s.piece(601, 1101)[0] == pytest.approx(s.piece(0, 1101)[0])
