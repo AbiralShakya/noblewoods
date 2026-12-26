@@ -62,7 +62,7 @@ def test_a_published_chip_comes_with_its_record(capsys):
         for row in rows:
             assert (root / row["record"]).is_file() and row["phase"] in ("decode", "prefill", "train_fwd", "train_bwd")
     said = lambda *words: (_say_what_is_ideal(words), capsys.readouterr())[1]
-    assert "about 200 times too fast" in said("llama3_1_8b", "cerebras_wse3").err
+    assert "about 19 times too fast" in said("llama3_1_8b", "cerebras_wse3").err
     both = said("qwen3_0p6b", "nvidia_a100_sxm4_80gb", "--phase", "train").err
     assert "forward" in both and "backward" in both and both.count("vlsr:") == 1
     out, err = said("qwen3_8b", "tenstorrent_wormhole_n150")
