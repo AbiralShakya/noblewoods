@@ -51,7 +51,7 @@ from vlsr.user_state import discovery_file as _discovery_file, live_server as _l
 from workloads.hub import HubReferenceError, parse_hub_reference
 
 STATIC_DIR = Path(__file__).resolve().parent / "ui_static"
-DOCKER_COMMAND = "docker build --target full -t vlsr:full . && docker run --rm -p 8000:8000 vlsr:full ui"
+DOCKER_COMMAND = "docker build --target full -t vlsr:full . && docker run --rm -p 127.0.0.1:8000:8000 vlsr:full ui"
 CLI_NAME = "vlsr"
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 MULTIPART_OVERHEAD_BYTES = 64 * 1024
@@ -587,6 +587,50 @@ def build_response(summary, resolved, filled, field_origins, sensitivity, therma
 # App
 # ----------------------------------------------------------------------------------------------------------------
 
+def _hostname(authority: str) -> str:
+    from urllib.parse import urlsplit
+    try:
+        return (urlsplit(f"//{authority}").hostname or "").lower()
+    except ValueError:
+        return ""
+
+
+def _is_address(name: str) -> bool:
+    from ipaddress import ip_address
+    try:
+        ip_address(name)
+        return True
+    except ValueError:
+        return False
+
+
+class _OwnPagesOnly:
+    """On your own machine the workbench answers its own page and programs, not other web sites open in the same browser.
+
+    A site can point a name of its own at 127.0.0.1 and then read and write here as if it were this page, so a request must name this machine: localhost, an IP address, or a
+    name in VLSR_ALLOWED_HOSTS (comma separated, for a proxy). And a site can send a request without reading the answer, so one that a browser says comes from another
+    origin is refused too."""
+
+    def __init__(self, app, origins=frozenset()):
+        self.app, self.origins = app, origins
+        self.names = {"localhost", "testserver"} | {n.strip().lower() for n in os.environ.get("VLSR_ALLOWED_HOSTS", "").split(",") if n.strip()}
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        headers = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope["headers"]}
+        host, origin = headers.get("host", ""), headers.get("origin")
+        name = _hostname(host)
+        why = None
+        if not (name in self.names or _is_address(name)):
+            why = f"this workbench does not answer to the name {name[:80] or 'given'}: open it as localhost, or name it in VLSR_ALLOWED_HOSTS"
+        elif origin and origin not in self.origins and origin.split("://", 1)[-1].lower() != host.lower():
+            why = "the request comes from another web site"
+        if why:
+            return await _error(403, why)(scope, receive, send)
+        return await self.app(scope, receive, send)
+
+
 def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = None,
                presets_dir: Optional[Path] = None, static_dir: Optional[Path] = None,
                warm: bool = False) -> FastAPI:
@@ -624,6 +668,9 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
         finally:
             _WORK.reset(token)
             work.close()
+
+    if not hosted:
+        app.add_middleware(_OwnPagesOnly, origins=frozenset(origins))
 
     app.add_middleware(_BodyLimit, limit_for=lambda path: (
         MAX_UPLOAD_BYTES + MULTIPART_OVERHEAD_BYTES if path == "/api/extract-doc" else state.max_json_bytes),
@@ -1462,7 +1509,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     try:
         import uvicorn
     except ImportError:
-        print("the workbench needs the ui extra: pip install 'vlsr[ui]'")
+        print("the workbench needs the ui extra: pip install '.[ui]'")
         return 2
     if args.hosted:
         os.environ["VLSR_HOSTED"] = "1"

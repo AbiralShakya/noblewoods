@@ -19,7 +19,7 @@ or, with nothing installed but Docker:
 
 ```bash
 docker build --target full -t vlsr:full .
-docker run --rm -p 8000:8000 vlsr:full ui
+docker run --rm -p 127.0.0.1:8000:8000 vlsr:full ui
 ```
 
 ### Asking a question
@@ -251,7 +251,7 @@ The `Dockerfile` has two targets:
 
 ```bash
 docker build --target full -t vlsr:full .
-docker run --rm -p 8000:8000 vlsr:full                                  # workbench
+docker run --rm -p 127.0.0.1:8000:8000 vlsr:full                                  # workbench
 docker run --rm -v "$PWD:/work" -w /work vlsr:full design my_chip.yaml  # any vlsr command
 docker run --rm vlsr:full doctor
 ```

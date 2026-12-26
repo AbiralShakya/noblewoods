@@ -5,8 +5,8 @@
 #   docker build --target hosted -t vlsr:hosted .   # web workbench, power-density thermal screen, offline model catalog
 #   docker build --target full   -t vlsr:full   .   # adds the pinned HotSpot 7.0 build for junction temperatures
 #
-#   docker run --rm -p 8000:8000 vlsr:full                      # workbench on http://localhost:8000
-#   docker run --rm -p 8000:8000 vlsr:full ui                   # the same, explicitly
+#   docker run --rm -p 127.0.0.1:8000:8000 vlsr:full                      # workbench on http://localhost:8000
+#   docker run --rm -p 127.0.0.1:8000:8000 vlsr:full ui                   # the same, explicitly
 #   docker run --rm -v "$PWD:/work" -w /work vlsr:full design my_chip.yaml
 #   docker run --rm -i vlsr:full mcp                            # MCP server on stdio
 #
