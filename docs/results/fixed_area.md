@@ -510,8 +510,12 @@ Within 5% in 15 of 21; median 2.3% off, worst 8%.
 
 ```bash
 export OMP_NUM_THREADS=1
-for s in designs path others regions; do python repro/fixed_area/run.py --workers 4 --set $s; done      # about 40 minutes on 4 cores; resumes
-python repro/fixed_area/run.py --set limits --batch 16 --phase decode --mapper accelforge; python repro/fixed_area/run.py --set corner --batch 16 --phase decode
+R="python repro/fixed_area/run.py --workers 4"                  # resumes; about 40 minutes in all on 4 cores
+for s in designs path others; do $R --set $s; done
+$R --set regions --phase decode --batch 16
+$R --set limits --phase decode --batch 16 --mapper accelforge --models qwen4_35b_a3b qwen3_8b
+$R --set corner --phase decode --batch 16 --models qwen4_35b_a3b
+$R --set odd --phase prefill --mapper accelforge --models qwen4_35b_a3b
 python repro/fixed_area/ports_rtl.py             # 30 seconds; verilator 5
 python repro/fixed_area/report.py --write        # every table on this page
 ```
