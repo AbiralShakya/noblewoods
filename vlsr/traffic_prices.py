@@ -15,7 +15,7 @@ from bisect import bisect_right
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
-BATCHES = (1, 8, 32, 64, 128, 256)
+BATCHES = (1, 8, 32, 64, 128, 256, 512, 1024)
 CONTEXTS = (256, 2048, 8192, 16384, 32768, 131072)
 PROMPTS = (1, 128, 512, 2048, 4096, 8192, 16384, 32768, 131072)
 
@@ -67,7 +67,7 @@ def _priced(model: str, chip: str, points: Sequence[Tuple[str, int, int]], worke
         if say:
             say(f"pricing {len(todo)} steps of {model} on {chip}; kept for next time")
         todo.sort(key=lambda p: (p[0] != "prefill", -p[2]))       # long prompts take longest
-        with multiprocessing.get_context("spawn").Pool(min(len(todo), workers or os.cpu_count() or 1)) as pool:
+        with multiprocessing.get_context("fork").Pool(min(len(todo), workers or os.cpu_count() or 1)) as pool:
             for point, got in zip(todo, pool.imap(_one, [(model, chip, *p) for p in todo], chunksize=1)):
                 kept[name(*point)] = got
                 path.parent.mkdir(parents=True, exist_ok=True)

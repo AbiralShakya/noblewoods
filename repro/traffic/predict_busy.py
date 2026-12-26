@@ -1,15 +1,32 @@
-"""What VLSR says for the busy servers of busy.json. Reads no measurement.  python repro/traffic/predict_busy.py
+"""What VLSR says for the busy servers of busy.json. Reads no measurement.  python repro/traffic/predict_busy.py [name ...]
 
 Arrivals are drawn five times and the results averaged; the last arrival is at requests / rate, as vllm bench serve scales them."""
 import json
+import sys
 from pathlib import Path
 
 from vlsr import bundled, traffic
 from vlsr.traffic_prices import engine_steps, memory
 
 HERE = Path(__file__).resolve().parent
-CHIP = str(HERE / "a100_pcie_80gb.yaml")
+# The board: at NVIDIA's own 90% of the SXM module when it reads prompts, which is what its 300 W limit holds back (the prediction); or with VLSR's own power limit.
+BOARDS = {"nvidia 90%": ("a100_pcie_80gb_unthrottled.yaml", 1 / 0.9), "vlsr 300 W": ("a100_pcie_80gb.yaml", 1.0)}
 DRAWS = 5
+
+
+class Reads:
+    """Reading prompts ``by`` times as long."""
+
+    def __init__(self, steps, by):
+        self.decode, self._steps, self._by = steps.decode, steps, by
+
+    def piece(self, a, b):
+        s, j = self._steps.piece(a, b)
+        return self._by * s, j
+
+    def start(self):
+        s, j = self._steps.start()
+        return self._by * s, j
 
 
 def average(rows):
@@ -18,11 +35,13 @@ def average(rows):
     return None if rows[0] is None else sum(rows) / len(rows)
 
 
-def run(setup):
+def run(setup, board):
+    file, by = BOARDS[board]
+    CHIP = str(HERE / file)
     model, n = bundled.model(setup["model"]), setup["requests"]
     longest = setup["prompt"] + setup["answer"]
     held = memory(model, CHIP)
-    steps = engine_steps(model, CHIP, 256, longest, longest)
+    steps = Reads(engine_steps(model, CHIP, 256, longest, longest), by)
     server = traffic.Server(slots=256, tokens=setup["tokens"], memory_tokens=(0.9 * held["capacity"] - held["weights"]) / held["token"], request_tokens=8)
     rows = []
     for seed in range(DRAWS if setup.get("rate") not in (None, "all") else 1):
@@ -39,8 +58,13 @@ def run(setup):
 
 
 if __name__ == "__main__":
-    found = {name: run(setup) for name, setup in json.loads((HERE / "busy.json").read_text()).items()}
-    (HERE / "busy_predictions.json").write_text(json.dumps(found, indent=1) + "\n")
-    for name, f in found.items():
-        ms = lambda k: " ".join(f"{1e3 * f[k][q]:.1f}" for q in ("mean", "p50", "p99"))
-        print(f"{name:14s} first {ms('first_token_s')} | per token {ms('per_token_s')} | gaps {ms('between_tokens_s')} ms | {f['requests_per_s']:.3f} req/s {f['tokens_per_s']:.0f} out/s {f['all_tokens_per_s']:.0f} all/s | {f['in_the_batch']:.0f} in the batch")
+    file = HERE / "busy_predictions.json"
+    setups, found = json.loads((HERE / "busy.json").read_text()), {}
+    for name in sys.argv[1:] or setups:
+        for board in BOARDS:
+            f = found.setdefault(name, {})[board] = run(setups[name], board)
+            ms = lambda k: " ".join(f"{1e3 * f[k][q]:.1f}" for q in ("mean", "p50", "p99"))
+            print(f"{name:13s}{board:11s} first {ms('first_token_s')} | per token {ms('per_token_s')} | gaps {ms('between_tokens_s')} ms | {f['requests_per_s']:.3f} req/s {f['tokens_per_s']:.0f} out/s "
+                  f"{f['all_tokens_per_s']:.0f} all/s | {f['in_the_batch']:.0f} in the batch", flush=True)
+    found = {**(json.loads(file.read_text()) if file.is_file() else {}), **found}
+    file.write_text(json.dumps(found, indent=1) + "\n")

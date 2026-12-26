@@ -27,7 +27,8 @@ WHY_FIRST = ("running", "slots", "memory", "tokens", "own", "shared", "host")
 WHY_AFTER = ("decode", "prompts", "host", "evicted")
 WHY = {"running": "the step already running when it arrived", "slots": "every place in the batch taken", "memory": "no room in memory for its cache",
        "tokens": "other prompts ahead of it", "own": "reading its own prompt", "shared": "other requests in the steps that read it", "host": "the host between steps",
-       "decode": "generating", "alone": "what it would take alone", "crowd": "others generating in the same steps", "prompts": "other requests' prompts read between its tokens", "evicted": "put out of memory and read again"}
+       "decode": "generating", "alone": "what it would take alone", "crowd": "others generating in the same steps", "prompts": "other requests' prompts read between its tokens", "evicted": "put out of memory and read again",
+       "moved": "moving its cache to the decoding chip", "place": "waiting for the decoding chip to take it"}
 LONG = 50
 STEP_ERROR = 1.25       # median error of a published A100 change, docs/results/a100_published_2.md
 
@@ -44,6 +45,7 @@ class Server:
     host_request_s: float = 0.0     # and for each request in the step
     idle_w: float = 0.0
     prompt_first: bool = False      # vLLM before chunked prefill: whole prompts in steps of their own, before any decoding
+    receives: bool = False          # a decoding chip: prompts come read, with their first token made, and only need room
 
 
 # What the host of a vLLM version takes between two steps while the GPU waits: seconds, seconds a request, prompts first, and where it comes from.
@@ -71,6 +73,7 @@ class Served:
     mean_running: float
     evictions: int
     gaps: List[Tuple[float, int]]       # (seconds between two tokens of a request, how often)
+    busy_by: Optional[Dict[str, float]] = None          # seconds a chip of each kind works, where there are two kinds
 
 
 def serve(arrive: Sequence[float], prompt: Sequence[int], output: Sequence[int], steps: Any, server: Server, at_once: Optional[int] = None) -> Served:
@@ -160,6 +163,15 @@ def serve(arrive: Sequence[float], prompt: Sequence[int], output: Sequence[int],
             if not made[r]:
                 for k, v in blocked.items():
                     wait[r][k] = v - snap[r][k]
+            if server.receives and not made[r]:
+                first[r], made[r], since[r], snap[r] = now, 1, tick, spent
+                heappush(ends, (tick + output[r] - 1, r, stamp[r]))
+                latest.append((r, stamp[r]))
+                fresh.append(now)
+                generating += 1
+                held += need + 1
+                budget -= 1
+                continue
             row = [r, 0, need]
             take = need if server.prompt_first else min(budget, need)
             reading.append(row)
@@ -286,6 +298,61 @@ class Slower:
         return tuple(self.by * v for v in self.steps.start())
 
 
+# Splitwise, ISCA 2024, figure 14: 42.5 ms to move the cache of 2,048 tokens between two machines of eight A100s with a 200 Gb/s port each. Read as BLOOM-176B, 4.01 MB a token, that is 193 GB/s, 24 a GPU
+# and 97% of the ports; the same reading gives 98% of the 400 Gb/s ports of the H100 machines. The paper does not name the model of the figure.
+LINK_BYTES_PER_S = 24e9
+
+
+@dataclass(frozen=True)
+class Shape:
+    """How many chips, and what each does. ``read`` chips only read prompts and ``write`` chips only generate; without them all ``chips`` do both.
+    Requests go round the chips of a kind in turn, whatever they already have to do."""
+
+    steps: Any
+    server: Server
+    chips: int = 1
+    read: int = 0
+    write: int = 0
+    token_bytes: float = 0.0            # one token's cache, moved from a reading to a decoding chip
+    link: float = LINK_BYTES_PER_S      # each reading chip's own
+
+    def __call__(self, arrive, prompt, output) -> Served:
+        n = len(arrive)
+        if not self.read:
+            return self._merge(n, [(range(c, n, self.chips), serve(*([v[k] for k in range(c, n, self.chips)] for v in (arrive, prompt, output)), self.steps, self.server)) for c in range(min(self.chips, n))], self.chips)
+        halves = [(range(c, n, self.read), serve(*([v[k] for k in range(c, n, self.read)] for v in (arrive, prompt, [1] * n)), self.steps, self.server)) for c in range(min(self.read, n))]
+        front = self._merge(n, halves, self.read)
+        there = [0.0] * n
+        for own, _ in halves:                                      # one cache at a time leaves a chip
+            free = 0.0
+            for k in sorted(own, key=front.last_s.__getitem__):
+                free = there[k] = max(free, front.last_s[k]) + prompt[k] * self.token_bytes / self.link
+        going = sorted((k for k in range(n) if output[k] > 1), key=there.__getitem__)
+        parts = [going[c::self.write] for c in range(self.write)]
+        back = self._merge(n, [(own, serve(*([v[k] for k in own] for v in (there, prompt, output)), self.steps, replace(self.server, receives=True))) for own in parts if own], self.write)
+        for k in going:
+            back.after[k].update(moved=there[k] - front.last_s[k], place=back.first_s[k] - there[k])
+        end = max(front.end_s, back.end_s)
+        idle = self.server.idle_w * (self.read * (end - front.end_s) + self.write * (end - back.end_s))
+        return Served(front.first_s, [back.last_s[k] if output[k] > 1 else front.last_s[k] for k in range(n)], front.wait, back.after, end, (front.busy_s * self.read + back.busy_s * self.write) / (self.read + self.write),
+                      front.joules + back.joules + idle, front.steps + back.steps, front.mean_running * front.end_s / end + back.mean_running * back.end_s / end, back.evictions, back.gaps, {"reading": front.busy_s, "generating": back.busy_s})
+
+    def _merge(self, n, runs, chips) -> Served:
+        """Several chips as one: ``busy_s`` is the mean of a chip."""
+        if chips == 1:
+            own, got = runs[0]
+            if own == range(n):
+                return got
+        first, last, wait, after = [0.0] * n, [0.0] * n, [{}] * n, [dict.fromkeys(WHY_AFTER, 0.0) for _ in range(n)]
+        end = max((got.end_s for _, got in runs), default=0.0)
+        for own, got in runs:
+            for i, k in enumerate(own):
+                first[k], last[k], wait[k], after[k] = got.first_s[i], got.last_s[i], got.wait[i], got.after[i]
+        total = lambda what: sum(getattr(got, what) for _, got in runs)
+        return Served(first, last, wait, after, end, total("busy_s") / chips, total("joules") + self.server.idle_w * sum(end - got.end_s for _, got in runs) + self.server.idle_w * end * (chips - len(runs)),
+                      total("steps"), sum(got.mean_running * got.end_s for _, got in runs) / end if end else 0.0, total("evictions"), [g for _, got in runs for g in got.gaps])
+
+
 def _weighted(pairs: Sequence[Tuple[float, int]]) -> Dict[str, Optional[float]]:
     pairs, total = sorted(pairs), sum(n for _, n in pairs)
     out: Dict[str, Optional[float]] = {"mean": sum(v * n for v, n in pairs) / total if total else None, "p50": None, "p95": None, "p99": None}
@@ -298,11 +365,11 @@ def _weighted(pairs: Sequence[Tuple[float, int]]) -> Dict[str, Optional[float]]:
     return out
 
 
-def measure(requests, rate: Optional[float], steps, server: Server, *, skip: float = 0.1, at_once: Optional[int] = None) -> Dict[str, Any]:
+def measure(requests, rate: Optional[float], steps, server: Server, *, shape: Optional[Shape] = None, skip: float = 0.1, at_once: Optional[int] = None) -> Dict[str, Any]:
     """What the requests saw at ``rate`` a second, the first ``skip`` of them left out while the server fills. Or with ``at_once`` users, each sending the next request when the last is answered."""
     arrive, prompt, output = requests
     arrive = [x / (rate or 1.0) for x in arrive]
-    got = serve(arrive, prompt, output, steps, server, at_once)
+    got = shape(arrive, prompt, output) if shape else serve(arrive, prompt, output, steps, server, at_once)
     seen = range(int(skip * len(arrive)), len(arrive))
     first = {k: got.first_s[k] - arrive[k] for k in seen}
     token = {k: (got.last_s[k] - got.first_s[k]) / (output[k] - 1) for k in seen if output[k] > 1}
@@ -310,11 +377,11 @@ def measure(requests, rate: Optional[float], steps, server: Server, *, skip: flo
 
     def later(k):
         n, a = output[k] - 1, got.after[k]
-        return {"alone": min(alone(k), a["decode"] / n), "crowd": max(0.0, a["decode"] / n - alone(k)), "prompts": a["prompts"] / n, "host": a["host"] / n, "evicted": a["evicted"] / n}
+        return {"alone": min(alone(k), a["decode"] / n), "crowd": max(0.0, a["decode"] / n - alone(k)), "prompts": a["prompts"] / n, "host": a["host"] / n, "evicted": a["evicted"] / n, "moved": a.get("moved", 0.0) / n, "place": a.get("place", 0.0) / n}
 
     cut = lambda s: {q: getattr(s, f"{q}_s") for q in ("mean", "p50", "p95", "p99")}
     return {"rate": rate, "requests": len(arrive), "first_token_s": cut(_summarize(list(first.values()))), "per_token_s": cut(_summarize(list(token.values()))), "between_tokens_s": _weighted(got.gaps), "requests_per_s": len(arrive) / got.end_s,
-            "tokens_per_s": sum(output) / got.end_s, "j_per_token": got.joules / sum(output), "busy": got.busy_s / got.end_s, "in_the_batch": got.mean_running, "evictions": got.evictions, "steps": got.steps,
+            "tokens_per_s": sum(output) / got.end_s, "j_per_token": got.joules / sum(output), "busy": got.busy_s / got.end_s, "busy_by": got.busy_by and {k: v / got.end_s for k, v in got.busy_by.items()}, "in_the_batch": got.mean_running, "evictions": got.evictions, "steps": got.steps,
             "why_first": _why(first, lambda k: got.wait[k]), "why_per_token": _why(token, later) if token else None}
 
 
@@ -331,7 +398,7 @@ def meets(seen: Dict[str, Any], limit: Dict[str, Optional[float]], at: str = "p9
     return all(seen[what][at] is None or limit[what] is None or seen[what][at] <= limit[what] for what in ("first_token_s", "per_token_s"))
 
 
-def highest_rate(rows, requests: int, seed: int, steps, server: Server, limit: Dict[str, Optional[float]], at: str = "p99", close: float = 0.01) -> float:
+def highest_rate(rows, requests: int, seed: int, steps, server: Server, limit: Dict[str, Optional[float]], at: str = "p99", close: float = 0.01, shape: Optional[Shape] = None) -> float:
     """The most requests a second that still meet ``limit``, to ``close``; 0 when a request alone does not.
     A server that falls behind shows it only after a while, so requests come for at least ``LONG`` times the longest first token allowed."""
     drawn: List[Any] = [draw(rows, requests, seed)]
@@ -340,7 +407,7 @@ def highest_rate(rows, requests: int, seed: int, steps, server: Server, limit: D
         n = max(requests, ceil(LONG * (limit["first_token_s"] or 1.0) * rate))
         if n > len(drawn[0][0]):
             drawn[0] = draw(rows, n, seed)
-        return meets(measure([v[:n] for v in drawn[0]], rate, steps, server), limit, at)
+        return meets(measure([v[:n] for v in drawn[0]], rate, steps, server, shape=shape), limit, at)
 
     low, high = 0.0, 1.0
     if good(high):
@@ -360,15 +427,31 @@ def highest_rate(rows, requests: int, seed: int, steps, server: Server, limit: D
     return low
 
 
+def _ways(split: str, chips: int) -> List[Tuple[int, int]]:
+    if split == "all":
+        if chips < 2:
+            raise ValueError("--split all: give --chips, two or more, to part")
+        return [(p, chips - p) for p in range(1, chips)]
+    p, _, d = split.partition(":")
+    if not (p.isdigit() and d.isdigit() and int(p) and int(d)):
+        raise ValueError(f"split {split!r}: give two numbers such as 1:3, or all")
+    if chips not in (1, int(p) + int(d)):
+        raise ValueError(f"split {split} is {int(p) + int(d)} chips, not {chips}")
+    return [(int(p), int(d))]
+
+
 def _searches(jobs):
     import multiprocessing
-    with multiprocessing.get_context("spawn").Pool(len(jobs)) as pool:
+    import os
+    with multiprocessing.get_context("fork").Pool(min(len(jobs), os.cpu_count() or 1)) as pool:
         return pool.starmap(highest_rate, jobs)
 
 
 def answer(model: str, chip: str, *, source: str = "azure-conv", rate: Optional[float] = None, first_token: float = 2.0, per_token: float = 0.1, requests: int = 4000, seed: int = 0, slots: int = 256,
-           tokens: int = 2048, prompt_first: Optional[bool] = None, vllm: str = "0.35", host_ms: Optional[float] = None, memory_share: float = 0.9, say=None) -> Dict[str, Any]:
-    """One chip under this traffic. Without a ``rate``: at the highest one that meets the limits."""
+           tokens: int = 2048, prompt_first: Optional[bool] = None, vllm: str = "0.35", host_ms: Optional[float] = None, memory_share: float = 0.9, chips: int = 1, split: Optional[str] = None, link: Optional[float] = None,
+           say=None) -> Dict[str, Any]:
+    """This traffic on ``chips`` that each do everything. Without a ``rate``: at the highest one that meets the limits. With ``split`` ("1:3", or "all" for every way to part them):
+    beside as many chips of which some only read prompts and the others only generate."""
     from vlsr import bundled, cli_input
     from vlsr.traffic_prices import engine_steps, idle_watts, memory
     name = model
@@ -392,13 +475,24 @@ def answer(model: str, chip: str, *, source: str = "azure-conv", rate: Optional[
     steps = engine_steps(model, chip, slots, max(p + o for p, o in rows), max(p + o for p, o in rows), say=say)
     limit = {"first_token_s": first_token, "per_token_s": per_token}
     drawn = draw(rows, requests, seed)
+    token = {"token_bytes": held["token"], "link": link * 1e9 if link else LINK_BYTES_PER_S}
+    if split:
+        ways = _ways(split, chips)
+        shapes = [Shape(steps, server, chips=sum(ways[0]))] + [Shape(steps, server, read=p, write=d, **token) for p, d in ways]
+        rates = _searches([(rows, requests, seed, steps, server, limit, "p99", 0.01, shape) for shape in shapes])
+        rate = rate or rates[0] or 0.01
+        found = [{"read": x.read, "write": x.write, "highest_rate": best, "seen": measure(drawn, rate, steps, server, shape=x)} for x, best in zip(shapes, rates)]
+        return {"model": str(name), "chip": Path(chip).stem, "chips": sum(ways[0]), "source": source, "credit": credit, "mean_prompt": sum(drawn[1]) / requests, "mean_answer": sum(drawn[2]) / requests, "limit": limit,
+                "server": vars(server).copy(), "rate": rate, "link_bytes_per_s": token["link"], "moved_bytes": held["token"] * sum(drawn[1]) / requests, "shapes": found, "limits": LIMITS}
+    shape = Shape(steps, server, chips=chips) if chips > 1 else None
     slow = Slower(steps, STEP_ERROR)
-    best, again, slower, hosted = _searches([(rows, requests, seed, steps, server, limit), (rows, requests, seed + 1, steps, server, limit), (rows, requests, seed, slow, server, limit), (rows, requests, seed, steps, unlike, limit)])
+    best, again, slower, hosted = _searches([(rows, requests, k, table, one, limit, "p99", 0.01, shape and replace(shape, steps=table, server=one)) for k, table, one in
+                                                 ((seed, steps, server), (seed + 1, steps, server), (seed, slow, server), (seed, steps, unlike))])
     rate = rate or best or 0.01
-    return {"model": str(name), "chip": Path(chip).stem, "source": source, "credit": credit, "mean_prompt": sum(drawn[1]) / requests, "mean_answer": sum(drawn[2]) / requests, "limit": limit, "server": vars(server).copy(),
-            "seen": measure(drawn, rate, steps, server), "highest_rate": best, "highest_rate_other_draw": again,
-            "slower": {"by": STEP_ERROR, "seen": measure(drawn, rate, slow, server), "highest_rate": slower},
-            "host": {"source": why, "seen_as": f"the host of vLLM {other}" if other else "no host time", "highest_rate": hosted, "seen": measure(drawn, rate, steps, unlike)}, "limits": LIMITS}
+    return {"model": str(name), "chip": Path(chip).stem, "source": source, "credit": credit, "mean_prompt": sum(drawn[1]) / requests, "mean_answer": sum(drawn[2]) / requests, "limit": limit, "chips": chips, "server": vars(server).copy(),
+            "seen": measure(drawn, rate, steps, server, shape=shape), "highest_rate": best, "highest_rate_other_draw": again,
+            "slower": {"by": STEP_ERROR, "seen": measure(drawn, rate, slow, server, shape=shape and replace(shape, steps=slow)), "highest_rate": slower},
+            "host": {"source": why, "seen_as": f"the host of vLLM {other}" if other else "no host time", "highest_rate": hosted, "seen": measure(drawn, rate, steps, unlike, shape=shape and replace(shape, server=unlike))}, "limits": LIMITS}
 
 
 LIMITS = ("Checked on one A100 against two published vLLM runs, predicted first (docs/results/traffic.md). Llama-2-7B at 1 request a second: medians 1% and 4% off, the 99% 12% and 21% too fast.",
@@ -410,11 +504,41 @@ def _time(s: Optional[float]) -> str:
     return "-" if s is None else f"{s:.2f} s" if s >= 1 else f"{1e3 * s:.0f} ms" if s >= 0.01 else f"{1e3 * s:.1f} ms"
 
 
+def shapes_text(found: Dict[str, Any]) -> str:
+    """The same chips together and parted, a line each."""
+    n, limit, shapes = found["chips"], found["limit"], found["shapes"]
+    name = lambda x: f"{x['read']} read, {x['write']} generate" if x["read"] else f"{n} that do both"
+    lines = [f"{found['model']} on {n} {found['chip']}, {found['rate']:.3g} requests a second at random",
+             f"  Lengths: {found['source']} ({found['credit']}); prompts of {found['mean_prompt']:,.0f} tokens and answers of {found['mean_answer']:,.0f} at the mean", "",
+             f"  {'':22s}{'first token':>18s}{'per token':>18s}{'gap':>10s}{'J a':>9s}{'busy':>17s}{'highest':>10s}", f"  {'':22s}{'median':>9s}{'99%':>9s}{'median':>9s}{'99%':>9s}{'99%':>10s}{'token':>9s}{'':>17s}{'rate':>10s}"]
+    for x in shapes:
+        s = x["seen"]
+        busy = f"{s['busy_by']['reading']:.0%} and {s['busy_by']['generating']:.0%}" if s["busy_by"] else f"{s['busy']:.0%}"
+        lines.append(f"  {name(x):22s}{_time(s['first_token_s']['p50']):>9s}{_time(s['first_token_s']['p99']):>9s}{_time(s['per_token_s']['p50']):>9s}{_time(s['per_token_s']['p99']):>9s}"
+                     f"{_time(s['between_tokens_s']['p99']):>10s}{s['j_per_token']:>9.3g}{busy:>17s}{x['highest_rate']:>10.3g}")
+    pool, best = shapes[0], max(shapes[1:], key=lambda x: x["highest_rate"])
+    ratio = best["highest_rate"] / pool["highest_rate"] if pool["highest_rate"] else inf
+    verdict = "wins" if ratio > 1.03 else "loses" if ratio < 0.97 else "changes nothing"
+    lines += ["", f"  Highest rate: with 99% of first tokens within {_time(limit['first_token_s'])} and 99% of requests within {_time(limit['per_token_s'])} a token. Worked out, with no measurement behind it yet.",
+              f"  Parting them {verdict} here: {best['highest_rate']:.3g} requests a second ({name(best)}) against {pool['highest_rate']:.3g} together."]
+    for x in shapes[1:]:
+        s = x["seen"]
+        short = [kind for kind, what in (("reading", "first_token_s"), ("generating", "per_token_s")) if (s[what]["p99"] or 0) > limit[what]]
+        if short:
+            lines.append(f"    {name(x)}: too few {' and '.join(short)} chips for this rate.")
+    lines += [f"  A cache of {found['moved_bytes'] / 1e6:,.0f} MB moves for each request, {_time(found['moved_bytes'] / found['link_bytes_per_s'])} at {found['link_bytes_per_s'] / 1e9:.3g} GB a second"
+              + (", measured between A100 machines with a 200 Gb/s port a GPU (derived from Splitwise, ISCA 2024, figure 14)." if found["link_bytes_per_s"] == LINK_BYTES_PER_S else ", as you stated."),
+              "  Requests go round the chips in turn, not to the one with the least to do. The cache moves once the whole prompt is read."]
+    return "\n".join([*lines, "", *("  " + line for line in found["limits"])])
+
+
 def text(found: Dict[str, Any]) -> str:
+    if "shapes" in found:
+        return shapes_text(found)
     seen, slower, limit = found["seen"], found["slower"], found["limit"]
     head = f"  {'':26s}{'median':>10s}{'95%':>10s}{'99%':>10s}"
     row = lambda name, v: f"  {name:26s}" + "".join(f"{_time(v[q]):>10s}" for q in ("p50", "p95", "p99"))
-    lines = [f"{found['model']} on one {found['chip']}, {seen['rate']:.3g} requests a second at random", f"  Lengths: {found['source']} ({found['credit']}); {seen['requests']:,} requests, "
+    lines = [f"{found['model']} on {'one' if found['chips'] == 1 else found['chips']} {found['chip']}, {seen['rate']:.3g} requests a second at random", f"  Lengths: {found['source']} ({found['credit']}); {seen['requests']:,} requests, "
              f"prompts of {found['mean_prompt']:,.0f} tokens and answers of {found['mean_answer']:,.0f} at the mean", "", head, row("Time to first token", seen["first_token_s"]), row("Time per token after it", seen["per_token_s"]), row("Gap between two tokens", seen["between_tokens_s"]), "",
              f"  {seen['tokens_per_s']:,.0f} tokens a second and {seen['j_per_token']:.3g} J a token, idle time included. The chip is busy {seen['busy']:.0%} of the time, with {seen['in_the_batch']:.1f} requests in the batch.", ""]
     limits = f"99% of first tokens within {_time(limit['first_token_s'])} and 99% of requests within {_time(limit['per_token_s'])} a token"

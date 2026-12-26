@@ -1,15 +1,82 @@
 {
- "overload": {"what": "Qwen3-8B, A100 80 GB PCIe, vLLM main of December 2026 (32f238dfd7), vllm bench serve: random 1,024 in, 512 out, 800 requests at 8 a second",
-  "source": "https://github.com/vllm-project/vllm/pull/58013#issuecomment-7558405584, the block for main", "model": "qwen3_8b", "prompt": 1024, "answer": 512, "requests": 800, "rate": 8, "tokens": 2048},
- "users64": {"what": "the same server: random 2,048 in, 256 out, 640 requests from 64 users at once",
-  "source": "the same comment, the block for main", "model": "qwen3_8b", "prompt": 2048, "answer": 256, "requests": 640, "at_once": 64, "tokens": 2048},
- "llama2": {"what": "Llama-3.1-8B, A800 80 GB PCIe, vLLM main of September 2026 (3df4ae153), vllm bench serve: random 1,024 in, 256 out, 600 requests at 2 a second, mean of 2 runs",
-  "source": "https://github.com/vllm-project/vllm/pull/58013, table 5, column main", "model": "llama3_1_8b", "prompt": 1024, "answer": 256, "requests": 600, "rate": 2, "tokens": 2048},
- "llama4": {"what": "the same at 4 a second", "source": "the same", "model": "llama3_1_8b", "prompt": 1024, "answer": 256, "requests": 600, "rate": 4, "tokens": 2048},
- "llama6": {"what": "the same at 6 a second", "source": "the same", "model": "llama3_1_8b", "prompt": 1024, "answer": 256, "requests": 600, "rate": 6, "tokens": 2048},
- "offline1024": {"what": "Llama-3.1-8B, the same board, vllm bench throughput: random 1,024 in, 256 out, 1,000 requests all at once",
-  "source": "the same pull request, table 3, column main, all tokens a second", "model": "llama3_1_8b", "prompt": 1024, "answer": 256, "requests": 1000, "rate": "all", "tokens": 8192},
- "offline4096": {"what": "the same with 4,096 in, 512 out", "source": "the same", "model": "llama3_1_8b", "prompt": 4096, "answer": 512, "requests": 1000, "rate": "all", "tokens": 8192},
- "offline1024q": {"what": "Qwen3-8B with 1,024 in, 256 out", "source": "the same", "model": "qwen3_8b", "prompt": 1024, "answer": 256, "requests": 1000, "rate": "all", "tokens": 8192},
- "offline4096q": {"what": "Qwen3-8B with 4,096 in, 512 out", "source": "the same", "model": "qwen3_8b", "prompt": 4096, "answer": 512, "requests": 1000, "rate": "all", "tokens": 8192}
+ "overload": {
+  "what": "Qwen3-8B, A100 80 GB PCIe, vLLM main of December 2026 (32f238dfd7), vllm bench serve: random 1,024 in, 512 out, 800 requests at 8 a second",
+  "source": "https://github.com/vllm-project/vllm/pull/58013#issuecomment-7558405584, the block for main",
+  "model": "qwen3_8b",
+  "prompt": 1024,
+  "answer": 512,
+  "requests": 800,
+  "rate": 8,
+  "tokens": 2048
+ },
+ "users64": {
+  "what": "the same server: random 2,048 in, 256 out, 640 requests from 64 users at once",
+  "source": "the same comment, the block for main",
+  "model": "qwen3_8b",
+  "prompt": 2048,
+  "answer": 256,
+  "requests": 640,
+  "at_once": 64,
+  "tokens": 2048
+ },
+ "llama2": {
+  "what": "Llama-3.1-8B, A800 80 GB PCIe, vLLM main of September 2026 (3df4ae153), vllm bench serve: random 1,024 in, 256 out, 600 requests at 2 a second, mean of 2 runs",
+  "source": "https://github.com/vllm-project/vllm/pull/58013, table 5, column main",
+  "model": "llama3_1_8b",
+  "prompt": 1024,
+  "answer": 256,
+  "requests": 600,
+  "rate": 2,
+  "tokens": 2048
+ },
+ "llama4": {
+  "what": "the same at 4 a second",
+  "source": "the same",
+  "model": "llama3_1_8b",
+  "prompt": 1024,
+  "answer": 256,
+  "requests": 600,
+  "rate": 4,
+  "tokens": 2048
+ },
+ "llama6": {
+  "what": "the same at 6 a second",
+  "source": "the same",
+  "model": "llama3_1_8b",
+  "prompt": 1024,
+  "answer": 256,
+  "requests": 600,
+  "rate": 6,
+  "tokens": 2048
+ },
+ "offline1024": {
+  "what": "Llama-3.1-8B, the same board, vllm bench throughput: random 1,024 in, 256 out, 1,000 requests all at once",
+  "source": "the same pull request, table 3, column main, all tokens a second",
+  "model": "llama3_1_8b",
+  "prompt": 1024,
+  "answer": 256,
+  "requests": 1000,
+  "rate": "all",
+  "tokens": 8192
+ },
+ "offline4096": {
+  "what": "the same with 4,096 in, 512 out",
+  "source": "the same",
+  "model": "llama3_1_8b",
+  "prompt": 4096,
+  "answer": 512,
+  "requests": 1000,
+  "rate": "all",
+  "tokens": 8192
+ },
+ "offline1024q": {
+  "what": "Qwen3-8B with 1,024 in, 256 out",
+  "source": "the same",
+  "model": "qwen3_8b",
+  "prompt": 1024,
+  "answer": 256,
+  "requests": 1000,
+  "rate": "all",
+  "tokens": 8192
+ }
 }

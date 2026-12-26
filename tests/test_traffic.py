@@ -178,3 +178,37 @@ def test_gaps_between_tokens_add_up_to_the_time_after_the_first():
         got = t.serve(arrive, [r.randrange(1, 900) for _ in arrive], output, Plain, server)
         assert sum(n for _, n in got.gaps) == sum(output) - 200
         assert sum(v * n for v, n in got.gaps) == pytest.approx(sum(got.last_s) - sum(got.first_s))
+
+
+def test_two_queues_in_a_row():
+    """A reading chip and a decoding chip that serve one request at a time, with times drawn from exponentials, are M/M/1 behind M/M/1 (Jackson): each has the time in the system of its own."""
+    r = random.Random(11)
+    n, clock, arrive = 30_000, 0.0, []
+    for _ in range(n):
+        clock += r.expovariate(0.5)
+        arrive.append(clock)
+    prompt, output = ([max(1, round(1000 * r.expovariate(1))) for _ in arrive], [1 + max(1, round(50 * r.expovariate(1))) for _ in arrive])
+
+    class Each(Reading):
+        decode = staticmethod(lambda batch, context: (0.02, 0.0))
+
+    got = t.Shape(Each, ONE, read=1, write=1)(arrive, prompt, output)
+    first = sum(got.first_s[k] - arrive[k] for k in range(n)) / n
+    then = sum(got.last_s[k] - got.first_s[k] for k in range(n)) / n
+    assert first == pytest.approx(2, rel=0.05) and then == pytest.approx(2, rel=0.05)
+
+
+@pytest.mark.parametrize("shape", [dict(chips=3), dict(read=1, write=2, token_bytes=1e5), dict(read=2, write=1, token_bytes=1e6)])
+def test_a_fleet_keeps_every_request_and_every_second(shape):
+    r = random.Random(4)
+    arrive = sorted(r.uniform(0, 5) for _ in range(300))
+    prompt, output = [r.randrange(1, 900) for _ in arrive], [r.randrange(1, 100) for _ in arrive]
+    got = t.Shape(Plain, t.Server(memory_tokens=20000, idle_w=10), **shape)(arrive, prompt, output)
+    for k in range(300):
+        assert sum(got.wait[k].values()) == pytest.approx(got.first_s[k] - arrive[k], abs=1e-9)
+        assert sum(got.after[k].values()) == pytest.approx(got.last_s[k] - got.first_s[k], abs=1e-9)
+        assert got.last_s[k] - got.first_s[k] >= 0.0101 * (output[k] - 1) - 1e-9
+        assert got.after[k]["decode"] <= (0.010 + 1e-4 * 256) * (output[k] - 1) + 1e-9          # its own tokens and no other request's
+    one = t.Shape(Plain, t.Server(memory_tokens=20000, idle_w=10))(arrive, prompt, output)
+    alone = t.serve(arrive, prompt, output, Plain, t.Server(memory_tokens=20000, idle_w=10))
+    assert vars(one) == vars(alone)

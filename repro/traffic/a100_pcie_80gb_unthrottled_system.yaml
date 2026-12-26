@@ -1,0 +1,5 @@
+# The A100 PCIe 80 GB board without its power limit: only the memory's 1,935 GB/s differs from the SXM file. predict_busy.py makes the reading of prompts 1/0.9 times as long instead,
+# after NVIDIA's own figure for the 250 W PCIe board of the same chip against the SXM4 module, "Delivered Performance of Top Apps: 90%" (A100 datasheet, November 2020). The 300 W board should do no worse.
+extends: ../../examples/systems/nvidia_a100_sxm4_80gb_vllm_graph.yaml
+memory:
+  - {name: hbm, bandwidth: 1935GB/s, shared_ceiling_bytes_per_s: 1935000000000}

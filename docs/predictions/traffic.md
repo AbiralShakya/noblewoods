@@ -31,3 +31,49 @@ Two things are set by hand, before the run is opened. Decode steps are 1.311 tim
 The 8 ms: vLLM's own profile before version 0.6.0 gives the GPU 38% of the time and the host the rest, for Llama 3 8B on an H100 at 13 ms a token (vLLM blog, 5 September 2024, "Performance Diagnosis" and the paragraph on the API server): 0.62 x 13 = 8.1 ms.
 
 **What I expect.** The truth between the two rows for the time per token, nearer the first, since a 7B step on an A100 is long and the profile was taken under load; first tokens slower than the first row, because the web server and the splitting of text come before the engine sees a request.
+
+## Busy servers with an 8B model: vLLM of September and December 2026 on PCIe A100s
+
+Written 26 December 2026, 1:47 Pacific, before any measured number was opened. Setups: `repro/traffic/busy.json`. Script: `repro/traffic/predict_busy.py`. All numbers: `repro/traffic/busy_predictions.json`.
+
+**What the predictor had seen.** This time every number of a result was replaced by `<n>`, digit count included. The setups were read with their results masked. Two things got through: the peak number of requests at once (574, and 70 for the 64 users), and the source's own words that 8 requests a second "is above what one A100 sustains". The arm called `main` is scored; the other arm of that pull request changes an attention kernel and is shown beside it.
+
+**Set by hand, from published figures.** The board is the PCIe one, with 1,935 GB/s of memory in place of 2,039 and 300 W in place of 400. VLSR's own power limit slows a step in proportion to the power it lacks, which is too much, because a chip gives up voltage along with its clock. So the prediction uses NVIDIA's own figure instead: the PCIe board delivers 90% of the SXM module (A100 datasheet, November 2020), applied to the reading of prompts. The row with VLSR's own limit is kept beside it. Host time between steps: none, the default for this vLLM.
+
+| Run | Quantity | **Prediction** | With VLSR's own power limit |
+|---|---|---:|---:|
+| Qwen3-8B, 1,024 in, 512 out, 800 requests at 8 a second | requests a second | **6.04** | 4.14 |
+| | first token, median | **4.74 s** | 26.8 s |
+| | first token, 99% | **16.3 s** | 74.5 s |
+| | per token, median | **73.9 ms** | 113.8 ms |
+| | per token, 99% | **77.6 ms** | 116.4 ms |
+| The same, 2,048 in, 256 out, 64 users at once | requests a second | **4.33** | 3.11 |
+| | first token, median | **295 ms** | 423 ms |
+| | first token, 99% | **8.40 s** | 11.9 s |
+| | per token, median | **56.5 ms** | 78.8 ms |
+| Llama-3.1-8B, 1,024 in, 256 out, 2 a second | per token, median | **14.9 ms** | 16.6 ms |
+| | gap, 99% | **69 ms** | 100 ms |
+| 4 a second | first token, median | **80 ms** | 118 ms |
+| | per token, median | **18.6 ms** | 26.6 ms |
+| | gap, 99% | **71 ms** | 155 ms |
+| 6 a second | first token, median | **86 ms** | 223 ms |
+| | per token, median | **24.5 ms** | 63.0 ms |
+| | gap, 99% | **126 ms** | 199 ms |
+| Llama-3.1-8B, 1,000 requests at once, 1,024 in, 256 out | all tokens a second | **12,899** | 8,509 |
+| 4,096 in, 512 out | all tokens a second | **8,046** | 5,742 |
+| Qwen3-8B, 1,024 in, 256 out | all tokens a second | **12,363** | 8,166 |
+
+**The rule for the screen, fixed now.** The highest rate counts as supported if the requests a second of the first run and the three totals of the last are each within 20%. Otherwise the screen keeps saying that nothing measured stands behind it, or says by how much it was off.
+
+**What I expect.** Too fast by 10 to 30%. `main` runs a step that both reads and generates as one attention call that wastes work on every generating request, which VLSR does not know; the pull request was written for that. Tails off by more than medians.
+
+## The host's time between steps, and the 1B model
+
+The 3 to 10 times miss above was blamed on the host. The time published for vLLM V1 at that date, 0.78 ms and 0.0184 ms a request (derived from two statements, `VLLM` in `vlsr/traffic.py`), was not taken from any run scored here. v12298 was already open when it was chosen, so its row below explains and predicts nothing. **v12287 is a prediction**: the same model and month, 400 users at once, 8,192 tokens a step ([source](https://github.com/vllm-project/vllm/pull/12287), the block headed Before). Its masked results had shown digit counts: first tokens in the hundreds of milliseconds, 99% in the thousands, tens of milliseconds a token. Its requests are those of v12298, 2% short of the tokens it prints.
+
+| | First token, median | 99% | Per token, median | 99% | Tokens a second |
+|---|---:|---:|---:|---:|---:|
+| v12298, no host time | 5.4 ms | 13.2 ms | 3.10 ms | 3.92 ms | 12,015 |
+| v12298, with it | 9.3 ms | 18.7 ms | 5.65 ms | 6.98 ms | 11,895 |
+| v12287, no host time | 9.9 ms | 393 ms | 9.5 ms | 19.6 ms | 38,782 |
+| **v12287, with it** | **18.1 ms** | **432 ms** | **17.7 ms** | **27.4 ms** | **21,399** |
