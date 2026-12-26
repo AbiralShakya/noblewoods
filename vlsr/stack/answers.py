@@ -18,6 +18,8 @@ from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from vlsr._resources import RESOURCE_ROOT, resource_path
 
+INSTALLED = RESOURCE_ROOT.name == "_data"       # a wheel leaves out raw records that a checkout reads only to check a table against them
+
 FOLDER = Path(__file__).resolve().parent / "answers"
 PACKAGE = Path(__file__).resolve().parent.parent
 BATCH = 16
@@ -28,7 +30,7 @@ _hashes: Dict[Path, Tuple[Tuple[int, int], str]] = {}
 
 
 def _place(name: str) -> Path:
-    return PACKAGE.parent / name if name.startswith("vlsr/") else RESOURCE_ROOT / name
+    return PACKAGE.parent / name if name.startswith(("vlsr/", "silicon/", "workloads/")) else RESOURCE_ROOT / name
 
 
 def _hash(path: Path) -> Optional[str]:
@@ -63,7 +65,8 @@ def current() -> bool:
         made = json.loads((FOLDER / "files.json").read_text())
     except (OSError, ValueError):
         return False
-    return made["mapper"] == _mapper() and all(_hash(_place(name)) == was for name, was in made["files"].items())
+    return made["mapper"] == _mapper() and all(found == was or (found is None and INSTALLED and name.startswith("data/openram/runs/"))
+                                              for name, was in made["files"].items() for found in [_hash(_place(name))])
 
 
 def find(request: Dict[str, Any]) -> Optional[Dict[str, Any]]:

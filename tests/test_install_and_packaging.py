@@ -438,6 +438,17 @@ def test_circuit_to_token_and_our_own_chips_work_from_the_wheel(site, home):
             assert done.returncode == 0, (argv, done.stderr[-2000:])
 
 
+def test_an_installed_copy_uses_the_finished_answers(site):
+    """They are tied to the files they were made from, and a wheel keeps those elsewhere and leaves some raw records out."""
+    from vlsr.stack import answers
+    if not answers.current():
+        pytest.skip("made by another engine or mapper. Before a release: python -m vlsr.stack.answers build")
+    ask = "from vlsr.stack import answers as a; print(a.INSTALLED, a.current(), sum(a.find(r) is not None for r in a.requests()))"
+    done = subprocess.run([sys.executable, "-c", ask], capture_output=True, text=True, timeout=120, cwd=site.parent,
+                          env={**{k: v for k, v in os.environ.items() if not k.startswith("VLSR_")}, "PYTHONPATH": str(site)})
+    assert done.stdout.split()[:2] == ["True", "True"] and int(done.stdout.split()[2]) > 40, done.stdout + done.stderr[-1000:]
+
+
 def test_no_data_path_leads_into_the_package():
     """resource_path() is the packaged data folder. A file inside the package is found from __file__; asked of resource_path it exists only in a checkout."""
     wrong = [str(path.relative_to(ROOT)) for folder in ("vlsr", "workloads", "silicon") for path in (ROOT / folder).rglob("*.py")
