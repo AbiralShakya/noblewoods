@@ -176,7 +176,7 @@ def cases():
 def write(name, rows):
     OUT.mkdir(exist_ok=True)
     with open(OUT / f"{name}.csv", "w", newline="") as f:
-        table = csv.DictWriter(f, FIELDS)
+        table = csv.DictWriter(f, FIELDS, lineterminator="\n")
         table.writeheader()
         table.writerows(rows)
 
