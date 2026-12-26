@@ -4,9 +4,9 @@ set R $::env(R); set C $::env(C); set A $::env(A); set util $::env(UTIL); set st
 set ::env(TAP_CELL_NAME) TAPCELL_X1; set ::env(MIN_ROUTING_LAYER) metal2; set ::env(MIN_CLK_ROUTING_LAYER) metal4; set ::env(MAX_ROUTING_LAYER) metal7
 proc note {what} { puts "STAGE $what [clock format [clock seconds] -format %H:%M:%S]" }
 proc libs {} { foreach c {slow fast} { define_scene $c -liberty [list /w/$c.lib /w/sram_$c.lib] } }
-proc both {what} { foreach c {slow fast} { puts "$what $c"; report_worst_slack -max -digits 4 -scenes $c; report_worst_slack -min -digits 4 -scenes $c }; report_tns -max -digits 3; report_tns -min -digits 3 }
+proc both {what} { puts "$what: setup at slow, hold at fast"; report_worst_slack -max -digits 4; report_worst_slack -min -digits 4; report_tns -max -digits 3; report_tns -min -digits 3 }
 proc constrain {p} {
-  create_clock -name clk -period $p [get_ports clk]; set_clock_uncertainty 0.05 [get_clocks clk]
+  create_clock -name clk -period $p [get_ports clk]; set_clock_uncertainty -setup 0.05 [get_clocks clk]; set_clock_uncertainty -hold 0.02 [get_clocks clk]
   set in [all_inputs -no_clocks]
   set_input_delay [expr .1*$p] -clock clk $in; set_output_delay [expr .1*$p] -clock clk [all_outputs]
   set_driving_cell -lib_cell BUF_X2 -pin Z $in; set_load 6.4 [all_outputs]
@@ -46,7 +46,7 @@ if {$stage != "route"} {
   estimate_parasitics -placement; repair_design; detailed_placement; note detail_place; write_db $OUT/placed.odb
   clock_tree_synthesis -root_buf CLKBUF_X3 -buf_list {CLKBUF_X1 CLKBUF_X2 CLKBUF_X3} -sink_clustering_enable; note cts
   set_propagated_clock [all_clocks]; estimate_parasitics -placement; both BEFORE_REPAIR
-  repair_timing -setup -repair_tns 0; note setup; repair_timing -hold -hold_margin 0.02; note hold
+  repair_timing -setup -repair_tns 0; note setup; repair_timing -hold; note hold
   detailed_placement; check_placement; estimate_parasitics -placement; both PLACED; report_design_area; write_db $OUT/cts.odb; write_sdc -no_timestamp $OUT/cts.sdc; note cts_done
 }
 if {$stage != "place"} {

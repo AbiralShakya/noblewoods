@@ -3,9 +3,9 @@
 //
 // Clocks, counted at registers. ctl (the read of vector m of tile k) is held after edge 0:
 //   macro read of column pair p    edge 2p + 1,   captured 2p + 2,   at the top of column c at c + 3
-//   cell (r, c) adds               edge r + c + 4 (weight swap at a tile's first vector)
+//   cell (r, c) adds               edge r + c + 4; the swap bit runs a clock ahead, so a new weight is in place for a tile's first vector
 //   sums back in the macro         edge 2p + R + 6, so a sum can be read again R + 5 clocks after it was read
-//   weights of group g             enter at edge (k - 1) P + 3 + g (LR + 1), lane i and column c take c + i registers more, then the bus down column c
+//   weights of group g             enter at edge (k - 1) P + 2 + g (LR + 1), lane i and column c take c + i registers more, then the bus down column c
 // A = 1: one macro for two columns, a read or a write a clock. A = 2: two macros, even and odd vectors, one reads while the other writes.
 
 module smul (input signed [7:0] a, input signed [7:0] b, output signed [15:0] p);   // apart, so that synthesis does not build it 32 bits wide
@@ -26,9 +26,8 @@ module cell_ws (input clk, input signed [7:0] a_i, input v_i, input s_i, input s
   reg signed [7:0] use_w, shadow;
   wire cv, cs, cw;
   icg gv (.clk(clk), .en(v_i), .g(cv)); icg gs (.clk(clk), .en(s_i), .g(cs)); icg gw (.clk(clk), .en(we_i), .g(cw));
-  wire signed [7:0] w = s_i ? shadow : use_w;
   wire signed [15:0] p;
-  smul m (.a(a_i), .b(w), .p(p));
+  smul m (.a(a_i), .b(use_w), .p(p));
   always @(posedge clk) begin v_o <= v_i; s_o <= s_i; we_o <= we_i; end
   always @(posedge cv) begin a_o <= a_i; b_o <= b_i + p; end
   always @(posedge cs) use_w <= shadow;
@@ -122,7 +121,7 @@ module slice #(parameter R = 64, C = 8, LR = 8, A = 1) (clk, act, v, s, wr, firs
   // ---- mesh
   wire [7:0] ah [0:R-1][0:C]; wire vhz [0:R-1][0:C]; wire shz [0:R-1][0:C]; wire wez [0:R-1][0:C]; wire [31:0] bv [0:R][0:C-1];
   generate for (r = 0; r < R; r = r + 1) begin : g_r
-    assign ah[r][0] = ain[r*8 +: 8]; assign vhz[r][0] = vh[r+1]; assign shz[r][0] = sh[r+1]; assign wez[r][0] = we0[r];
+    assign ah[r][0] = ain[r*8 +: 8]; assign vhz[r][0] = vh[r+1]; assign shz[r][0] = sh[r]; assign wez[r][0] = we0[r];
     for (c = 0; c < C; c = c + 1) begin : g_c
       cell_ws pe (.clk(clk), .a_i(ah[r][c]), .v_i(vhz[r][c]), .s_i(shz[r][c]), .b_i(bv[r][c]), .w_i(wbus[c][(r % LR)*8 +: 8]), .we_i(wez[r][c]),
                   .a_o(ah[r][c+1]), .v_o(vhz[r][c+1]), .s_o(shz[r][c+1]), .b_o(bv[r+1][c]), .we_o(wez[r][c+1]));

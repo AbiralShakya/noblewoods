@@ -41,7 +41,7 @@ module tb;
       k = n / P; m = (n % P)/VS; for (r = 0; r < R; r = r + 1) act[r*8 +: 8] = X[(k*M + m)*R + r];
     end
     for (g = 0; g < G; g = g + 1) begin
-      n = t - (T0 - P + 3 + g*(LR+1)); if (LOADX && n >= 0 && n % P == 0 && n/P < B*F)
+      n = t - (T0 - P + 2 + g*(LR+1)); if (LOADX && n >= 0 && n % P == 0 && n/P < B*F)
         for (i = 0; i < LR; i = i + 1) for (c = 0; c < C; c = c + 1) wdat[(i*C + c)*8 +: 8] = W[((n/P)*R + g*LR + i)*C + c];
       n = n + 1; if (LOADX && n >= 0 && n % P == 0 && n/P < B*F) begin if (wv) bad = bad + 1; wv = 1; wg = g; end
     end
