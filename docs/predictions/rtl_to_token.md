@@ -232,3 +232,17 @@ I had expected both public units to take more than HardFloat's before glitches, 
 
 Energy without glitches 1.09 of ours, glitch energy 0.81, period 0.99, as predicted. Clock energy 1.39 and area 1.25: **both missed**, I said at most 1.3 and 1.2. In the chip +0.13% to +0.17% of a step's energy: a
 lane's multiply-add matters little there.
+
+### 4, `chiplab`, and 5, `fmadd32` in a lane (2:50 AM)
+
+| over ours | chiplab predicted | measured | `fmadd32` in a lane, predicted | measured |
+|---|---|---|---|---|
+| energy, no glitches | 0.8 to 1.2 | 1.09 | 0.9 to 1.3 | 1.23 |
+| glitch energy | 1.5 to 2.5 | **5.4, missed** | 1.3 to 2.2 | 1.64 |
+| clock energy | 0.5 to 0.7 | **0.45, missed** | 0.4 to 0.6 | 0.41 |
+| area | 0.7 to 1.0 | **1.19, missed** | 0.8 to 1.1 | **1.37, missed** |
+| shortest period | 5 to 8 ns | **9.5, missed** | 2 to 3 times ours | 2.06 times |
+
+chiplab in the chip: forward pass at 0.32 of the speed and 2.4 times the energy (1.9 to 3.0 with none or all of its glitches). Without a register between the multiplier and the rounding, seven eighths of what
+it switches is glitches, so for a design like this one the 42% decides the answer, and nobody has measured it there.
+The areas are above what I said because the tool enlarges gates for a clock neither design can make.

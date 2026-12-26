@@ -463,7 +463,7 @@ def measure(block: str, files: Sequence[Any], top: Optional[str] = None, *, port
     registers = check(folder, block)
     stages = max(registers, 1) if design["registered_output"] else registers + 1           # clocks a sum takes through the cell
     cells = MESH[block][1]
-    tell(f"correct, {registers} register{'s' * (registers != 1)} deep; placing and routing {cells} of them in our cell (the longest step: about {MINUTES[block]} minutes on 4 cores)")
+    tell(f"correct, {registers} register{'s' * (registers != 1)} deep; placing and routing {cells} of them in our cell (the longest step: about {MINUTES[block]} minutes on 4 cores, up to 25 if it is much slower than {clock_ns:g} ns)")
     peak = route(folder, block, design["registered_output"], clock_ns)
     tell("simulating the routed gates, with cell delays and without")
     row = simulate(folder, block, stages, zeros, clock_ns)
