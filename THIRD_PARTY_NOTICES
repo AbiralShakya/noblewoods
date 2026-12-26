@@ -1,10 +1,29 @@
 VLSR authors license their code under MIT.
 
-Model architecture dimensions in examples/models are factual parameters that
-identify Llama 3.2 1B and Llama 3.1 8B. Sources for these named models are
-https://huggingface.co/meta-llama/Llama-3.2-1B and
-https://huggingface.co/meta-llama/Meta-Llama-3.1-8B. The examples distribute
-dimension tables and use model metadata by reference.
+Built with Llama. The files named below for Llama models are copies of the
+config.json files Meta publishes with them. Llama 3, Llama 3.1 and Llama 3.2
+are licensed under their Community Licenses, Copyright (c) Meta Platforms,
+Inc. All Rights Reserved. The texts are in licenses/models. Files:
+data/models/llama3_1_8b, llama3_1_70b, llama3_2_1b and examples/models/Llama-*
+(Llama-3-8B-Gradient-1048k is Gradient's extension of Llama 3, under the
+Llama 3 license).
+
+The other configuration files under data/models, examples/models,
+data/eager_trace and tests/fixtures/hf_configs are copies as well, each from
+the Hugging Face repository and commit named beside it. No weights are
+distributed. Licenses: data/models/NOTICE. Kimi K3.1 Pro (Copyright (c) 2026
+Moonshot AI) and Nemotron-Labs-Cascade-3 (NVIDIA, OpenMDW-1.1) ask for their
+terms to be passed on: licenses/models. SmolLM2 (Hugging Face) is under the
+Apache License 2.0.
+
+The workbench in vlsr/ui_static bundles JavaScript packages (React, Radix UI,
+Lucide, Recharts, yaml and others) and the fonts Inter and JetBrains Mono
+(SIL Open Font License 1.1). Their licenses are in
+licenses/web/THIRD-PARTY.txt, written by scripts/web_licenses.py.
+
+Measurements published with LLMCompass
+(https://github.com/PrincetonUniversity/LLMCompass, BSD 3-Clause, Copyright
+(c) 2024 Princeton University) are used for comparison: licenses/LLMCompass.txt.
 
 Silicon and memory technology inputs are numerical parameters with sources
 in docs/PHYSICS.md and the technology catalogs. The source tools and model

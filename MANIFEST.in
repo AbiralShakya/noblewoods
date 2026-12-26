@@ -1,3 +1,4 @@
 # setuptools adds tests/test*.py to an sdist by itself, without conftest.py, the helpers or the data they read, so none
 # of them could run. The model configs under tests/fixtures are runtime data (setup.py) and stay.
 recursive-exclude tests *.py
+recursive-include licenses *.txt

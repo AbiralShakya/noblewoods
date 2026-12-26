@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+message: If you use VLSR, please cite it as below.
+title: "VLSR: Very-Large-Scale Roofline"
+type: software
+authors:
+  - family-names: Shakya
+    given-names: Abiral
+    affiliation: Princeton University
+  - family-names: Egbosimba
+    given-names: Akachukwu
+    affiliation: Princeton University
+version: 0.3.0
+date-released: 2026-12-26
+license: MIT
+repository-code: https://github.com/AbiralShakya/noblewoods
+url: https://abiralshakya.github.io/noblewoods/
