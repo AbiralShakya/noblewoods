@@ -525,7 +525,7 @@ def build_parser() -> argparse.ArgumentParser:
     bu.add_argument("--list", action="store_true", dest="names", help="the named experiments")
     bu.add_argument("--out", metavar="FOLDER", help="where it goes (default: bundles/NAME)")
     bu.add_argument("--check", metavar="FOLDER", nargs="+", help="run these bundles again from the chip and model files inside them, and compare every number")
-    bu.add_argument("--phase", default="decode", choices=("decode", "prefill", "train", "train_fwd", "train_bwd"))
+    bu.add_argument("--phase", default="decode", choices=("decode", "prefill", "train", "train_fwd", "train_bwd"), help="the step (default decode)")
     bu.add_argument("--batch", type=_positive_int, default=1, help="users (default 1)")
     bu.add_argument("--ctx", "--context", dest="ctx", type=_positive_int, default=4096, help="context length (default 4096)")
     bu.add_argument("--against", metavar="CHIP", help="the chip whose pace is `the same traffic`; without it only the energy of a chip that never idles is given")

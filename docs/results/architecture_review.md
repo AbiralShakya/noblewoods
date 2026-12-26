@@ -1,5 +1,8 @@
 # Four questions to the realistic chip
 
+<!-- bundles: dated, a record of December 2026 -->
+*A record, kept as it was: these results come from the chip file named below. Today's: [bundles](../../bundles/README.md).*
+
 Dec 22 2026. Follow-up to a review of the engine. The realistic chip here is the file as it stood at 0b36ee4, before overlapped attention folds and fused stages in series; with those, Qwen3-8B at 16 users is 263.0 tok/s, with one HBM stack or two. All chip results are modelled; `nw45_vlsr_realistic` has not been built. Companion pages: [one array in RTL](array_rtl.md), [attention's read-back in RTL](attention_rtl.md), [comparing designs](../COMPARE.md),
 [eight accelerators against MLPerf](blind_ranking.md). Predictions, committed before each run: [PREDICTIONS.md](../../repro/architecture_review/PREDICTIONS.md).
 

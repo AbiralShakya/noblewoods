@@ -68,7 +68,7 @@ def test_pages_are_held_against_their_bundle(tmp_path):
     pages = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(pages)
     held = {("nw45_vlsr_realistic", "qwen3_8b", 16): {"tokens_per_s": 260.96, "j_per_token": 0.2412, "same_traffic": None, "bundle": "a"},
-            ("nw45_vlsr_realistic_128", "qwen3_8b", 16): {"tokens_per_s": 326.7, "j_per_token": 0.2220, "same_traffic": 0.2413, "bundle": "b"}}
+            ("nw45_vlsr_realistic_128", "qwen3_8b", 16): {"tokens_per_s": 326.7, "j_per_token": 0.2220, "same_traffic": [0.2413], "bundle": "b"}}
     page = tmp_path / "page.md"
     page.write_text("""# Qwen3-8B
 

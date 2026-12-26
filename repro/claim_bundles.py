@@ -35,8 +35,8 @@ def table():
     lines = ["# Bundles", "", "One folder an experiment, made by `python repro/claim_bundles.py`. What is in one: [docs/BUNDLES.md](../docs/BUNDLES.md). Run one again and compare every number: "
              "`vlsr bundle --check bundles/NAME`.", "",
              "Generating text at 4,096 tokens of context, INT8 with a BF16 cache, 25 C. Speed and energy are estimates, the floor is a floor. *Same traffic*: both chips get a batch at the pace of the "
-             "slower one, and the one that waits pays leakage and memory standby. *Not AccelForge*: the share of the step that the analytic mapper planned although AccelForge is installed.", "",
-             "| Model | Users | Chip | tokens/s | Over `nw45_vlsr_realistic` | Floor, share of the step | mJ a token, never idle | Same traffic | `nw45_vlsr_realistic` then | Not AccelForge |",
+             "slower one, and the one that waits pays leakage and memory standby. The last column is the share of the step that the analytic mapper planned although AccelForge is installed: work of the arrays, and work of the vector lanes.", "",
+             "| Model | Users | Chip | tokens/s | Over `nw45_vlsr_realistic` | Floor, share of the step | mJ a token, never idle | Same traffic | `nw45_vlsr_realistic` then | Share of the step not planned by AccelForge |",
              "|---|---:|---|---:|---:|---:|---:|---:|---:|---:|"]
     for (chip, model, users), b in by.items():
         base = by.get((b["experiment"]["reference"], model, users))
@@ -45,7 +45,7 @@ def table():
         ratio = "" if base is None else f"{value(b, 'tokens_per_s') / value(base, 'tokens_per_s'):.3f}"
         other = sum(r["share_of_time"] for r in b["mapper"]["used"] if r["mapper"] != "accelforge" and r["work"] == "arrays")
         lines.append(f"| {model} | {users} | [`{chip}`]({b['name']}/README.md) | {value(b, 'tokens_per_s'):,.1f} | {ratio} | {value(b, 'time_floor_s') / value(b, 'step_time_s'):.0%} | {mj(e['busy_j_per_token'])} | "
-                     f"{mj(e.get('same_traffic_j_per_token'))} | {mj(e.get('reference_same_traffic_j_per_token'))} | {other:.0%} of arrays' work, {sum(r['share_of_time'] for r in b['mapper']['used'] if r['work'] == 'vector'):.0%} vector |")
+                     f"{mj(e.get('same_traffic_j_per_token'))} | {mj(e.get('reference_same_traffic_j_per_token'))} | {other:.0%} arrays, {sum(r['share_of_time'] for r in b['mapper']['used'] if r['work'] == 'vector'):.0%} vector |")
     engines = {(b["engine"]["behaviour"], b["engine"]["source_sha256"][:12], str(b["mapper"]["default_for_arrays"])) for b in held.values()}
     lines += ["", "Engine: " + "; ".join(f"behaviour {a}, source {s}, {m}" for a, s, m in sorted(engines)) + (". **More than one engine: make them all again.**" if len(engines) > 1 else ".")]
     (FOLDER / "README.md").write_text("\n".join(lines) + "\n")

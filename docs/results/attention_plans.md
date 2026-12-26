@@ -1,5 +1,8 @@
 # Attention on our arrays: the best plan was not on the list
 
+<!-- bundles: dated, a record of December 2026 -->
+*A record, kept as it was: these results were made before the wait for a partial sum. Qwen3-8B with 16 users gave 263.0 tokens/s on 64x64 then and gives 261.0 now, and 328.5 and 326.7 on 128x64. Today's: [bundles](../../bundles/README.md).*
+
 Prediction, written first: [attention_plans.md](../predictions/attention_plans.md). Everything is modelled, at 45 nm and 25 C.
 
 **By hand.** Qwen3-8B, 16 users, 4,096 tokens: a layer has 65,536 tiles of 64 x 32. With 8 rows loaded a cycle a tile takes 8 cycles, so 8 arrays need 65,536 cycles: 395 us at 166 MHz. The engine took 876 us.

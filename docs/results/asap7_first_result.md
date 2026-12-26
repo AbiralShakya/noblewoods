@@ -1,5 +1,8 @@
 # The final 45 nm chip spec at 7 nm (ASAP7 predictive): first result
 
+<!-- bundles: dated, a record of December 2026 -->
+*A record, kept as it was: these results come from two early design files, not from today's chips. Today's: [bundles](../../bundles/README.md).*
+
 Specs: `examples/process_packs/final_45nm.yaml` and `examples/process_packs/final_7nm.yaml` (Qwen4-35B-A3B decode, batch 16,
 4,096-token context, two HBM4 stacks). The 7 nm run uses **ASAP7 predictive numbers** (ASU/Arm r1p7, no foundry
 data) for the compute banks, their clock and the on-die wires; it carries from 45 nm, and reports in the result's

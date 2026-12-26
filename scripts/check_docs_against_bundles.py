@@ -1,6 +1,7 @@
 """Which numbers in README.md and docs/ disagree with the bundle of the same case?
 
-usage: python scripts/check_docs_against_bundles.py [FILE ...] [--all] [--json]      seconds; reads bundles/, runs nothing. Exit 1 when a number disagrees
+usage: python scripts/check_docs_against_bundles.py [FILE ...] [--all] [--json]      seconds; reads bundles/, runs nothing. Exit 1 when a number disagrees.
+docs/predictions/ is left out: a prediction stays as it was written.
 
 A number is judged when the text around it names one chip, one model, one number of users and one unit that a bundle holds: speed, energy a token, step time or power. Each is looked for in
 the cell or sentence first, then the column, the row, the caption, the headings and the top of the page; the nearest place that names one decides, and a place that names two decides nothing.
@@ -25,7 +26,7 @@ MODELS = (("qwen4_35b_a3b", r"qwen4[-_ ]35b[-_]a3b"), ("qwen3_8b", r"qwen3[-_ ]8
 # words that make it another case than the bundle's
 CHANGED = re.compile(r"\b(before|public|was|were|without|one sum|\d sums?|no wait|sums? (a|for each|per) block|counted\w*|instead|if |with (a|an|the|one|two|its|all|both)\b|analytic|half|twice|"
                      r"skewed|corner|tiles?|stored|older?|would|costs?|limit|ideal|most|gate|prefill|forward|backward|training|train_\w+|prompt|RTL|today|nw45_vlsr\b(?!_)|nw7\w*|A100|H100|B200|MI300X|"
-                     r"\d+ chips|rank|tensor|expert parallel|rack|zeros|high_threshold|yours|your|swap|85 C|hot|draws|loop|streams?|TPU|wide|assist|standby|delta|saves?|less|more|faster|slower)\b", re.I)
+                     r"full physics|HotSpot|7 nm|ASAP7|moves?|(?:tp|ep|pp|dp) \d+|\d+ chips|rank|tensor|expert parallel|rack|zeros|high_threshold|yours|your|swap|85 C|hot|draws|loop|streams?|TPU|wide|assist|standby|delta|saves?|less|more|faster|slower)\b", re.I)
 SPEED, ENERGY, STEP, WATTS = "tokens_per_s", "j_per_token", "step_time_s", "power_w"
 UNITS = ((SPEED, 1.0, r"tok/s|tokens/s|tokens a second|tokens per second"), (ENERGY, 1e3, r"mJ(?: a token| per token|/tok(?:en)?)?"), (ENERGY, 1.0, r"J a token|J/token|J per token"),
          (STEP, 1e3, r"ms(?: a step)?"), (WATTS, 1.0, r"W"))
@@ -36,14 +37,18 @@ MARK = re.compile(r"<!--\s*bundles:\s*dated,\s*(.+?)\s*-->")
 
 def held():
     """(chip, model, users) -> {quantity: value}, from every bundle of a decode step."""
-    out = {}
+    out, paired = {}, {}
     for path in sorted(FOLDER.glob("*/bundle.json")):
         b = json.loads(path.read_text(encoding="utf-8"))
         e = b["experiment"]
         if e["phase"] == "decode" and e["context"] == 4096:
             values = {q["quantity"]: q["value"] for q in b["quantities"]}
-            values["same_traffic"] = values.pop("j_per_token_same_traffic", None)
             out[e["chip"], e["model"], e["batch"]] = {**values, "bundle": b["name"]}
+            for chip, field in ((e["chip"], "same_traffic_j_per_token"), (e["reference"], "reference_same_traffic_j_per_token")):       # what a chip takes depends on whom it waits for
+                paired.setdefault((chip, e["model"], e["batch"]), []).append(b["energy"].get(field))
+    for case, values in paired.items():
+        if case in out:
+            out[case]["same_traffic"] = [v for v in dict.fromkeys(values) if v is not None]
     return out
 
 
@@ -89,7 +94,7 @@ def quotes(path):
         elif m := MARK.search(line):
             reason = m.group(1)
         elif not code and line.lstrip().startswith("|") and i + 1 < len(lines) and re.match(r"\s*\|[\s:|-]+\|?\s*$", lines[i + 1]):
-            head, i, carried = cells(line), i + 2, {}
+            head, i, carried, going_on = cells(line), i + 2, {}, ""
             while i < len(lines) and lines[i].lstrip().startswith("|"):
                 row = cells(lines[i])
                 labels = []
@@ -100,26 +105,32 @@ def quotes(path):
                         carried[j] = cell
                         labels.append(f"{cell} users" if re.fullmatch(r"users?|batch", head[j] if j < len(head) else "", re.I) and re.match(r"\d+$", cell) else
                                       re.sub(r"^(\d+)(?=, )", r"\1 users", cell) if re.match(r"users?$", head[j] if j < len(head) else "", re.I) else cell)
+                if (stated := re.match(r"\d+, (.+)", row[0])):            # "1, tok/s" over "16" and "64": the unit goes on
+                    going_on = stated.group(1)
+                elif going_on and re.fullmatch(r"\d+", row[0]):
+                    labels.append(going_on)
                 first = " ".join(labels)
                 for j, cell in enumerate(row):
                     column = head[j] if j < len(head) else ""
-                    for n in re.finditer(NUMBER, cell):
+                    for k, n in enumerate(re.finditer(NUMBER, cell)):
                         after = cell[n.end():]
                         unit = next(((q, s) for q, s, p in UNITS if re.match(rf"\s*(?:{p})(?![\w/])", after)), None)
                         if unit is None:                    # the unit may stand in the column or the row's label
-                            unit = next(((q, s) for where in (column, first) for q, s, p in UNITS if re.search(rf"(?<![\w/])(?:{p})(?![\w/])", where)), None)
-                            if unit and "(" in cell[:n.start()]:
+                            unit = next(((q, s) for where in (column, first, re.split(r"(?<=[.:]) ", caption)[-1]) for q, s, p in UNITS if re.search(rf"(?<![\w/])(?:{p})(?![\w/])", where)), None)
+                            if ";" in cell and k < 2:           # speed; energy
+                                unit = ((SPEED, 1.0), (ENERGY, 1e3))[k] if unit else None
+                            elif unit and "(" in cell[:n.start()]:
                                 unit = (ENERGY, 1e3) if unit[0] == SPEED and re.search(r"\(mJ|mJ a token\)", f"{column} {caption}") else None
                         if unit and not (column in head[:1] and column.lower() in ("users", "batch")):
                             yield i + 1, n.group(0), *unit, [cell, column, first, caption, *[headings[k] for k in sorted(headings, reverse=True)], top], f"{cell} {column} {first}", caption, reason
                 i += 1
             continue
-        elif not code and line.strip():
-            for sentence in re.split(r"(?<=[.;:])\s+(?=[A-Z`*])", line):
+        elif line.strip():
+            for sentence in [line] if code else re.split(r"(?<=[.;:])\s+(?=[A-Z`*])", line):
                 for q, s, p in UNITS:
                     for n in re.finditer(NUMBER + rf"\s*(?:{p})(?![\w/])", sentence):
                         yield i + 1, n.group(1) + (n.group(2) or ""), q, s, [sentence, line, *[headings[k] for k in sorted(headings, reverse=True)], top], sentence, "", reason
-            caption = line
+            caption = caption if code else line
         i += 1
 
 
@@ -133,11 +144,11 @@ def judge(path, bundles):
         if quantity == ENERGY and re.search(r"same traffic", close, re.I):
             quantity = "same_traffic"
         value = bundles[case].get(quantity)
-        if value is None:
+        if not value:
             yield {**row, "verdict": "not judged"}
             continue
-        value, digits = value * scale, len(shown.partition(".")[2])
-        written = float(shown.replace(",", ""))
+        digits, written = len(shown.partition(".")[2]), float(shown.replace(",", ""))
+        value = min((v * scale for v in (value if isinstance(value, list) else [value])), key=lambda v: abs(v - written))
         row.update(bundle=bundles[case]["bundle"], bundle_says=f"{value:,.{max(digits, 1 if value < 1000 else 0)}f}", off=written / value - 1)
         if abs(written - value) <= 0.5000001 * 10 ** -digits:
             yield {**row, "verdict": "agrees"}
@@ -160,7 +171,7 @@ def main(argv=None):
     bundles = held()
     if not bundles:
         sys.exit("no bundles: python repro/claim_bundles.py makes them")
-    files = [Path(f).resolve() for f in a.files] or [ROOT / "README.md", ROOT / "USER_GUIDE.md", *sorted((ROOT / "docs").rglob("*.md"))]
+    files = [Path(f).resolve() for f in a.files] or [ROOT / "README.md", ROOT / "USER_GUIDE.md", *(f for f in sorted((ROOT / "docs").rglob("*.md")) if f.parent.name != "predictions")]
     found = [row for path in files for row in judge(path, bundles)]
     if a.json:
         print(json.dumps(found, indent=1))
