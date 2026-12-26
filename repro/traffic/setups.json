@@ -1,0 +1,10 @@
+{
+ "v12298": {
+  "source": "https://github.com/vllm-project/vllm/pull/12298, 22 January 2025, the block headed Before",
+  "gpu": "one A100, memory size not stated",
+  "server": "vLLM V1 of January 2025: VLLM_USE_V1=1 vllm serve meta-llama/Llama-3.2-1B-Instruct --max-num-batched-tokens 2048 --no-enable-prefix-caching",
+  "client": "benchmark_serving.py, ShareGPT, --ignore-eos --num-prompts 6000 --request-rate 60, seed 0 (its default)",
+  "model": "llama3_2_1b", "rate": 60, "requests": 6000, "seed": 0, "slots": 1024, "tokens": 2048,
+  "printed_prompt_tokens": 1322102, "printed_answer_tokens": 1205048
+ }
+}
