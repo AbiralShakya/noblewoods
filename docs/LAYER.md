@@ -51,6 +51,7 @@ a byte. For each token of context MLA does 16 x (576 + 512) x 2 = 34,816 operati
 
 ## How far to trust it
 
+- **It compares cost and says nothing about quality.** A layer that does almost nothing wins on every chip.
 - **The counts are exact for what is counted.** GQA and MLA give the products, weights and state of our hand counts, and the same products as VLSR's own builder, which was written separately (`tests/test_layer.py`).
 - **Who wins is a count too.** It leaves out the values passed between calls, caches, launches, and how much of its peak a chip reaches. For the forward and backward pass the values between calls are the larger part of the bytes, so
   only the operations decide there. A layer whose operations are not matrix products runs them on slower units than the peak in the table, and the screen says so.

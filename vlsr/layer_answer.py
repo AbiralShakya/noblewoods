@@ -48,7 +48,7 @@ CHIPS = (
     Chip("NVIDIA H100 SXM", 989.4e12, 3.35e12, "NVIDIA H100 datasheet: 1,979 TFLOPS BF16 with sparsity, half of it dense, 3.35 TB/s"),
     Chip("Google TPU v6e", 918e12, 1.638e12, "Google Cloud TPU v6e documentation: 918 TFLOPs, 1,638 GB/s"),
 )
-EXACT = ("Counts, not times: operations, and the bytes that have to move if each moves once. A chip is its peak rate and its memory's rate and nothing else. Left out: values passed "
+EXACT = ("Cost, not quality: nothing here says how well a model with either layer learns. Counts, not times: operations, and the bytes that have to move if each moves once. A chip is its peak rate and its memory's rate and nothing else. Left out: values passed "
          "between calls, caches, launches, and how much of its peak a chip reaches. How it counts, and where the chips' numbers come from: docs/LAYER.md.")
 ROUGH = ("ROUGH, do not choose a layer on these. Every call is a kernel launched from Python. Two layers were predicted this way before their published A100 times were opened: a loop over "
          "tokens came within 1.33 times, and plain attention was 1.6 to 2 times too fast.")
@@ -351,7 +351,7 @@ def text(found: Mapping[str, Any]) -> str:
         elif s["same_at"]:
             lines += [f"  Here {name[s['wins_above']]} wins on a chip with more than {s['same_at']:.1f} operations a byte.", ""]
         elif s["wins_above"]:
-            lines += [f"  Here {name[s['wins_above']]} does no more operations and moves no more bytes: it wins on any chip" + (", if what is not counted is small." if partly else "."), ""]
+            lines += [f"  Here {name[s['wins_above']]} does no more operations and moves no more bytes: it costs less on any chip" + (", if what is not counted is small." if partly else "."), ""]
 
         def path(turns):
             return ", ".join(name[w] if i == 0 else f"{name[w]} from {n:,}" for i, (n, w) in enumerate(turns)) if len(turns) > 1 else f"{name[turns[0][1]]} throughout"

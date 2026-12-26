@@ -1,6 +1,6 @@
 # VLSR: Very-Large-Scale Roofline
 
-[**Learn it in half an hour**](docs/LEARN.md) · [**The book**](https://abiralshakya.github.io/noblewoods/) · [**Put your circuit in**](docs/CIRCUIT.md) · [**How wrong it is**](docs/ERRORS.md)
+[**Learn it in half an hour**](docs/LEARN.md) · [**The book**](https://abiralshakya.github.io/noblewoods/) · [**Put your circuit in**](docs/CIRCUIT.md) · [**Put your layer in**](docs/LAYER.md) · [**How wrong it is**](docs/ERRORS.md)
 
 **You designed one block of a chip. What does it do for a real language model?**
 
@@ -47,6 +47,7 @@ vlsr doctor                   # checks the install
 vlsr ui                       # the app: where a token's time and energy go, part by part
 vlsr circuit                  # what each block of a 45 nm chip of ours is worth, on Qwen3-8B
 vlsr circuit sram --energy x0.5
+vlsr layer mla --against gqa  # two attention layers in PyTorch: which chips each one is for (needs torch)
 vlsr roofline qwen3_8b nw45_vlsr_realistic --batch 16     # one screen: 261 tokens/s on a 45 nm chip of ours, and what limits it
 python repro/eager_step.py data/models/qwen3_0p6b --context 2048      # a training step on an A100, by kind of kernel
 ```

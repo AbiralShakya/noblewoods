@@ -66,6 +66,13 @@ Two models of the same size. Latent attention (`mla`) reads about half the bytes
 
 **No layer is efficient by itself. It is efficient on a chip.** The two cross at 17 operations for each byte the memory delivers.
 
+Where does yours cross? Write it in PyTorch and count it, with no weights and no GPU ([guide](LAYER.md)):
+
+```bash
+pip install torch --index-url https://download.pytorch.org/whl/cpu
+vlsr layer mla --against gqa               # the 17, and which chips lie on which side of it
+```
+
 ## 6. Why does a model with twice the parameters train as fast?
 
 ```bash
@@ -86,6 +93,7 @@ vlsr rack qwen3_8b nw45_vlsr_realistic --gpus 8 --strategy tp --batch 16 --conte
 ## Then put in your own
 
 - **A circuit:** [CIRCUIT.md](CIRCUIT.md)
+- **A layer, in PyTorch:** [LAYER.md](LAYER.md)
 - **A chip:** copy `examples/chips/nw45_vlsr_realistic.yaml`, change a line, and give its path in place of the name.
 - **A model:** the path of its `config.json`, or its name on Hugging Face.
 - **Anything else, in Python:** the example in the [README](../README.md#try-it).
