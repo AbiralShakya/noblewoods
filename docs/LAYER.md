@@ -1,44 +1,57 @@
-# Your layer against another one
+# On which chips does your layer win?
 
-`vlsr layer` reads a layer you wrote in PyTorch, counts what it does, prices it on an A100, and says where the faster of two layers changes. It needs PyTorch, and neither weights nor a GPU.
+`vlsr layer` reads a layer you wrote in PyTorch, counts its operations and the bytes of weights and state it moves, and says on which chips, contexts and numbers of users it beats another layer. It needs PyTorch, and neither
+weights nor a GPU. It counts. It does not time, unless you ask.
 
 ```bash
 pip install torch --index-url https://download.pytorch.org/whl/cpu
 vlsr layer mla --against gqa                                 # the two that ship: examples/layers/attention.py
-vlsr layer my_layer.py:MyMixer --set heads=16 --batch 16 --context 32768
+vlsr layer my_layer.py:MyMixer --set heads=16 --users 16 --context 32768
 ```
 
 ## What the layer looks like
 
 ```python
 class MyMixer(torch.nn.Module):
-    def __init__(self, width): ...
-    def forward(self, x): ...                    # x is [batch, tokens, width]
+    def __init__(self, width): ...               # or d_model, dim, hidden_size; other arguments with --set
+    def forward(self, x): ...                    # x is [batch, tokens, width], and so is what it returns
     def state(self, batch, context): ...         # what is kept for each user with `context` tokens, the new one included
-    def step(self, x, state): ...                # one new token: write it into the state, then read what the step needs
+    def step(self, x, state): ...                # one new token: write it into the state and return the output, or return (output, new state)
 ```
 
-Without `state` and `step` you get the forward and backward pass only.
+Without `state` and `step` you get the forward and backward pass only. The file is run as code, and may import what lies beside it.
 
 ## What is counted
 
-The layer runs on tensors with a shape and no contents, and every call that would start a kernel is recorded below autograd.
+The layer runs on tensors that have a shape and no contents, and every call that would start a kernel is recorded below autograd.
 
-- A multiply-add is 2 operations. A view costs nothing. An expanded dimension is read once.
-- `scaled_dot_product_attention` is one kernel, and with `is_causal=True` it skips the masked half. Scores you compute and mask yourself are counted in full, because that is what the code does.
-- Products with stored weights are kernels of their own. Everything between two of them is one kernel: what comes from outside moves once, and what is made and used inside stays on the chip. This is the best a hand-written kernel does, so it favours a layer nobody has written kernels for.
-- `torch.cat((cache, new))` copies the whole cache for every token, and is charged for it. Write the new row into the cache instead.
-- A call without a count is named under NOT COUNTED. Its bytes are in and its operations are not.
+- **Operations.** A multiply-add is 2, and every other element operation 1, the softmax's five a score included. A view is 0. `scaled_dot_product_attention` with `is_causal=True` skips the masked half. Scores you compute and mask
+  yourself are counted in full, because that is what the code does. A Fourier transform is 5 n log2 n, half for real values.
+- **Bytes.** The weights, the state and the gradients of weights, each byte once a step however often the code reads it: the least any kernel could move. Weights, and work that depends on weights alone, are shared by the users.
+- **A loop over tokens** is counted at 32, 64 and 96 tokens, checked at 128, and carried on to your length as a polynomial. If the check fails it says so and stops.
+- **A call without a count** is named under NOT COUNTED with its line. Give it one with `--op NAME=N`, operations for each output element.
 
-## Where it turns
+It also says when `step` never writes its state, when `forward` never uses a weight, and on which line of your file a mistake is.
 
-The chip line uses two limits only: operations over a peak rate and bytes over a memory rate. Per token of context, MLA does 16 x (576 + 512) x 2 = 34,816 operations on 1,152 bytes and GQA 8,192 on 2,048. MLA is the
-faster one where 34,816 operations take less time than 2,048 bytes: above 17 operations a byte. The context and batch lines come from the whole priced step, small kernels and weights included.
+## Who wins
+
+A chip is two numbers, a peak rate and a memory rate. The time of a token is taken as the longer of operations over the one and bytes over the other. A layer with more operations and fewer bytes wins on chips with many operations
+a byte. For each token of context MLA does 16 x (576 + 512) x 2 = 34,816 operations on 1,152 bytes and GQA 8,192 on 2,048. They are equal where 34,816 operations take as long as 2,048 bytes: 17 operations a byte.
+
+| Chip | BF16 products | Memory | FLOP/B | From |
+|---|---:|---:|---:|---|
+| VLSR's 45 nm chip (a design) | 5.4 TFLOP/s | 1.13 TB/s | 4.8 | examples/chips/nw45_vlsr_realistic.yaml, as vlsr roofline prints it: the arrays' BF16 peak, half their INT8 one, over the on-die bus that every byte from HBM crosses. Its HBM alone brings 4.10 TB/s: 1.3 FLOP/B |
+| NVIDIA A100 SXM 80 GB | 311.9 TFLOP/s | 2.04 TB/s | 153 | NVIDIA A100 datasheet: 312 TFLOPS BF16, 2,039 GB/s |
+| Google TPU v5p | 459.0 TFLOP/s | 2.77 TB/s | 166 | Google Cloud TPU v5p documentation: 459 TFLOPs, 2,765 GB/s |
+| AMD MI300X | 1,307.4 TFLOP/s | 5.32 TB/s | 246 | AMD Instinct MI300X data sheet: 1,307 TFLOPS BF16, 5.3 TB/s |
+| NVIDIA B200 SXM | 2,250.0 TFLOP/s | 7.70 TB/s | 292 | NVIDIA HGX B200: 2.25 PFLOPS dense BF16 and 7.7 TB/s a GPU |
+| NVIDIA H100 SXM | 989.4 TFLOP/s | 3.35 TB/s | 295 | NVIDIA H100 datasheet: 1,979 TFLOPS BF16 with sparsity, half of it dense, 3.35 TB/s |
+| Google TPU v6e | 918.0 TFLOP/s | 1.64 TB/s | 560 | Google Cloud TPU v6e documentation: 918 TFLOPs, 1,638 GB/s |
 
 ## How far to trust it
 
-- **Counts.** GQA and MLA give the products, weights and state of our hand counts exactly, and the same products as VLSR's own builder, which was written separately (`tests/test_layer.py`).
-- **Times are rough.** Two layers nobody here had modelled were predicted for an A100 before their published timings were opened ([page](predictions/layer_ssm_bench.md)). A state-space loop over tokens came within
-  1.12 times at the median and 1.33 at worst over 24 points. A one-head attention without a mask was 1.6 to 2 times too fast on all 12, and we do not know why. Both ran as plain PyTorch (`--eager`). Layers with kernels of
-  their own, which is what the command prices by default, have not been timed; the A100 file came within 13% of measured attention and products in a standard model ([page](results/a100_training_blind2.md)).
-- **Not there yet.** Other chips, energy, layers that loop over many tokens (every turn is traced, which is slow).
+- **The counts are exact for what is counted.** GQA and MLA give the products, weights and state of our hand counts, and the same products as VLSR's own builder, which was written separately (`tests/test_layer.py`).
+- **Who wins is a count too.** It leaves out the values passed between calls, caches, launches, and how much of its peak a chip reaches. For the forward and backward pass the values between calls are the larger part of the bytes, so
+  only the operations decide there. A layer whose operations are not matrix products runs them on slower units than the peak in the table, and the screen says so.
+- **Times (`--time`) are rough**: eager PyTorch on one A100. Two layers nobody here had modelled were predicted before their published timings were opened ([page](predictions/layer_ssm_bench.md)). A state-space loop over tokens
+  came within 1.12 times at the median and 1.33 at worst. A one-head attention without a mask was 1.6 to 2 times too fast, and we do not know why.

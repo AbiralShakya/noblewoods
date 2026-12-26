@@ -547,15 +547,16 @@ def build_parser() -> argparse.ArgumentParser:
     ci.add_argument("--save", metavar="FOLDER", help="write the answer as JSON, CSV and text")
     _add_script_flags(ci, "print the answer as one JSON object")
 
-    la = sub.add_parser("layer", help="a layer you wrote in PyTorch against another one: operations, bytes, time on an A100, and where the faster one changes", epilog=_EXIT_CODES)
-    la.add_argument("layer", help="FILE.py:CLASS, a torch.nn.Module with forward(x); state(batch, context) and step(x, state) for decoding. The file is run as code. Or gqa or mla")
+    la = sub.add_parser("layer", help="count what a layer you wrote in PyTorch does, and say on which chips, contexts and numbers of users it wins against another one", epilog=_EXIT_CODES)
+    la.add_argument("layer", help="FILE.py:CLASS, a torch.nn.Module with forward(x); state(batch, context) and step(x, state) for generating. The file is run as code. Or gqa or mla")
     la.add_argument("--against", default="gqa", help="the layer it is compared with, given the same way (default gqa, grouped-query attention)")
     la.add_argument("--set", action="append", default=[], metavar="NAME=VALUE", help="an argument of your layer's constructor; may be repeated")
+    la.add_argument("--op", action="append", default=[], metavar="CALL=N", help="operations for each output element of a PyTorch call that is reported as not counted; may be repeated")
     la.add_argument("--width", type=_positive_int, default=2048, help="width of the model (default 2048)")
-    la.add_argument("--batch", type=_positive_int, default=16, help="users decoded together (default 16)")
+    la.add_argument("--users", "--batch", dest="users", type=_positive_int, default=16, help="users served together (default 16)")
     la.add_argument("--ctx", "--context", dest="ctx", type=_positive_int, default=32768, help="tokens each user has when a new one is made (default 32768)")
     la.add_argument("--tokens", type=_positive_int, default=4096, help="tokens of the forward and backward pass (default 4096)")
-    la.add_argument("--eager", action="store_true", help="price PyTorch as written, a kernel for every call, in place of kernels written for the layer")
+    la.add_argument("--time", action="store_true", help="add times on an A100. Rough: plain attention came out 1.6 to 2 times too fast")
     _add_script_flags(la, "print the answer as one JSON object")
 
     # vlsr.rack owns its options; main() hands it the arguments before this parser runs.
@@ -871,16 +872,21 @@ def _cmd_layer(a: argparse.Namespace, reply: Optional[_Reply] = None) -> int:
 
     from vlsr import layer_answer as la
 
-    given = {}
-    for item in a.set:
-        name, eq, value = item.partition("=")
-        if not eq:
-            raise ValueError(f"--set {item}: give NAME=VALUE")
-        try:
-            given[name] = ast.literal_eval(value)
-        except (ValueError, SyntaxError):
-            given[name] = value
-    found = la.answer(a.layer, a.against, width=a.width, given=given, batch=a.batch, context=a.ctx, tokens=a.tokens, eager=a.eager)
+    def pairs(items, option):
+        out = {}
+        for item in items:
+            name, eq, value = item.partition("=")
+            if not eq or not name:
+                raise ValueError(f"{option} {item}: give {'NAME=VALUE' if option == '--set' else 'CALL=N'}")
+            try:
+                out[name] = ast.literal_eval(value)
+            except (ValueError, SyntaxError):
+                out[name] = value
+        return out
+    counts = {k.removeprefix("aten::"): v for k, v in pairs(a.op, "--op").items()}
+    if bad := [k for k, v in counts.items() if isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0]:
+        raise ValueError(f"--op {bad[0]}: a number of operations, 0 or more")
+    found = la.answer(a.layer, a.against, width=a.width, given=pairs(a.set, "--set"), users=a.users, context=a.ctx, tokens=a.tokens, operations=counts, time=a.time)
     if reply is not None:
         reply.give(found)
     else:

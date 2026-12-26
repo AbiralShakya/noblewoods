@@ -37,3 +37,4 @@ counted and pulls the other way. Attention at 512 and 1,024 tokens is all launch
 - The loops are a test of two launch times and of the count of calls, 11 and 15 a token, and of nothing else. I expected them too slow, by up to two times; they were not.
 - The attention is wrong, and I do not know why yet. Launches cannot explain it: the engine lets them overlap with the work, and added in full they would still give only 0.31 ms at 4,096 tokens. Nothing was changed after seeing this.
 - So for a layer whose time is in its kernels, the only one here that is, this command was off by almost two times.
+- `--eager` in the text above is `vlsr layer --time` since: the command counts, and times only when asked.

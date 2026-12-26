@@ -1,33 +1,61 @@
-"""``vlsr layer``: a layer written in PyTorch, on an A100, against another one: which is faster, and where that turns.
+"""``vlsr layer``: count what a layer written in PyTorch does, and say on which chips it wins against another one.
 
-    vlsr layer my_layer.py:MyMixer                              against grouped-query attention
-    vlsr layer my_layer.py:MyMixer --against other.py:Other --context 32768 --batch 16
-    vlsr layer mla --against gqa                                the two that ship, in examples/layers
+    vlsr layer my_layer.py:MyMixer                                       against grouped-query attention
+    vlsr layer my_layer.py:MyMixer --against other.py:Other --context 32768 --users 16
+    vlsr layer mla --against gqa                                         the two that ship, in examples/layers
 
-A layer is a ``torch.nn.Module`` whose ``forward(x)`` takes [batch, tokens, width]. For decoding it also has ``state(batch, context)``, what is kept for each user,
-and ``step(x, state)``, one new token. ``answer`` is the same in Python."""
+A layer is a ``torch.nn.Module`` whose ``forward(x)`` takes [batch, tokens, width]. For generating it also has ``state(batch, context)``, what is kept for each user, and
+``step(x, state)``, one new token. Everything printed is a count. A chip enters with two published numbers only, its peak rate of BF16 products and the rate of its memory:
+the two limits of a plain roofline. ``--time`` adds times on one A100, which are rough. ``answer`` is the same in Python."""
 from __future__ import annotations
 
 import inspect
+import linecache
+import math
+import logging
 import runpy
+import sys
+import textwrap
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
+from typing import Any, Callable, Dict, List, Mapping, NamedTuple, Optional, Sequence, Tuple
 
 from vlsr.layer_trace import LayerError, build, trace
 
-CHIP, EAGER_CHIP = "examples/systems/calibrated/a100_train_kernels.yaml", "examples/systems/calibrated/a100_train_eager.yaml"
 SHIPPED = {"gqa": ("examples/layers/attention.py", "GQA"), "mla": ("examples/layers/attention.py", "MLA")}
-WIDTH = ("width", "d_model", "dim", "hidden_size", "embed_dim", "d")
-STEPS = {"decode": "One new token", "train_fwd": "Forward pass", "train_bwd": "Backward pass"}
-LONGEST, MOST = 131072, 1024            # how far a turning point in context and in batch is looked for
-WRITTEN = "Each layer is priced as if somebody had written its kernels well: what lies between two products with weights is one kernel. --eager prices PyTorch as you wrote it."
-AS_IS = "PyTorch as written: every call is a kernel, launched one at a time from Python."
-LIMITS = ("Not counted: the rest of the model, whether the model fits. Rough: predicted blind for two layers on an A100, a loop over tokens came within 1.33 times and a plain attention",
-          "was 1.6 to 2 times too fast. Operations and bytes were checked by hand. (docs/LAYER.md)")
+WIDTH = ("width", "d_model", "dim", "hidden_size", "embed_dim", "n_embd", "d")
+STEPS = {"decode": "one new token", "train_fwd": "forward pass", "train_bwd": "backward pass"}
+SHORTEST, LONGEST, MOST = 256, 131072, 1024            # where a turning point is looked for: context from, context to, users to
 
 
-def load(spec: str, width: int, given: Mapping[str, Any]) -> Tuple[str, Callable[[], Any]]:
-    """``file.py:Class`` (or a function that makes the layer) as (name, make)."""
+class Chip(NamedTuple):
+    name: str
+    flops: float                # dense BF16, a second
+    bytes: float                # of its memory, a second
+    source: str
+
+    @property
+    def balance(self) -> float:
+        return self.flops / self.bytes
+
+
+# The numbers of our own chip files, which tests/test_layer.py holds them to.
+CHIPS = (
+    Chip("VLSR's 45 nm chip (a design)", 5.4387e12, 1.1273e12, "examples/chips/nw45_vlsr_realistic.yaml, as vlsr roofline prints it: the arrays' BF16 peak, half their INT8 one, over the on-die bus that every byte from HBM crosses. Its HBM alone brings 4.10 TB/s: 1.3 FLOP/B"),
+    Chip("NVIDIA A100 SXM 80 GB", 311.87e12, 2.039e12, "NVIDIA A100 datasheet: 312 TFLOPS BF16, 2,039 GB/s"),
+    Chip("Google TPU v5p", 459e12, 2.765e12, "Google Cloud TPU v5p documentation: 459 TFLOPs, 2,765 GB/s"),
+    Chip("AMD MI300X", 1307.4e12, 5.3248e12, "AMD Instinct MI300X data sheet: 1,307 TFLOPS BF16, 5.3 TB/s"),
+    Chip("NVIDIA B200 SXM", 2250e12, 7.7e12, "NVIDIA HGX B200: 2.25 PFLOPS dense BF16 and 7.7 TB/s a GPU"),
+    Chip("NVIDIA H100 SXM", 989.4e12, 3.35e12, "NVIDIA H100 datasheet: 1,979 TFLOPS BF16 with sparsity, half of it dense, 3.35 TB/s"),
+    Chip("Google TPU v6e", 918e12, 1.638e12, "Google Cloud TPU v6e documentation: 918 TFLOPs, 1,638 GB/s"),
+)
+EXACT = ("Counts, not times: operations, and the bytes that have to move if each moves once. A chip is its peak rate and its memory's rate and nothing else. Left out: values passed "
+         "between calls, caches, launches, and how much of its peak a chip reaches. How it counts, and where the chips' numbers come from: docs/LAYER.md.")
+ROUGH = ("ROUGH, do not choose a layer on these. Every call is a kernel launched from Python. Two layers were predicted this way before their published A100 times were opened: a loop over "
+         "tokens came within 1.33 times, and plain attention was 1.6 to 2 times too fast.")
+
+
+def load(spec: str, width: int, given: Mapping[str, Any]) -> Tuple[str, Callable[[], Any], str]:
+    """``file.py:Class`` (or a function that makes the layer) as (name, make, file)."""
     from vlsr._resources import resource_path
     if spec in SHIPPED:
         path, name = SHIPPED[spec]
@@ -36,159 +64,239 @@ def load(spec: str, width: int, given: Mapping[str, Any]) -> Tuple[str, Callable
         path, _, name = spec.rpartition(":")
         if not path or not name:
             raise LayerError(f"{spec!r}: give FILE.py:CLASS, or one of {', '.join(SHIPPED)}")
-        path = Path(path).expanduser()
+        path = Path(path).expanduser().resolve()
     if not path.is_file():
         raise LayerError(f"{path}: no such file")
+    file = str(path)
+    sys.path.insert(0, str(path.parent))                        # the file may import what lies beside it
     try:
-        found = runpy.run_path(str(path), run_name="vlsr_layer").get(name)
+        scope = runpy.run_path(file, run_name="vlsr_layer")
     except Exception as error:
-        raise LayerError(f"{path} does not run: {type(error).__name__}: {error}") from error
+        raise LayerError(f"{path.name} does not run: {_why(error, file)}") from error
+    finally:
+        sys.path.remove(str(path.parent))
+    found = scope.get(name)
     if not callable(found):
-        raise LayerError(f"{path} has no class or function {name}")
+        import torch
+        there = [k for k, v in scope.items() if isinstance(v, type) and issubclass(v, torch.nn.Module) and v.__module__ == "vlsr_layer"]
+        raise LayerError(f"{path.name} has no {name}" + (f"; it has {', '.join(there)}" if there else ""))
     takes = inspect.signature(found).parameters
     args = dict(given)
-    if any(p.kind is p.VAR_KEYWORD for p in takes.values()):
-        unknown = []
-    else:
-        unknown = sorted(set(args) - set(takes))
+    named = {k: p for k, p in takes.items() if p.kind in (p.POSITIONAL_OR_KEYWORD, p.KEYWORD_ONLY)}
+    unknown = sorted(set(args) - set(named)) if not any(p.kind is p.VAR_KEYWORD for p in takes.values()) else []
     if unknown:
-        raise LayerError(f"{name} takes no {', '.join(unknown)}; it takes {', '.join(takes)}")
-    for w in WIDTH:
-        if w in takes and w not in args:
-            args[w] = width
-            break
-    return name, lambda: found(**args)
+        raise LayerError(f"{name} takes no {', '.join(unknown)}; it takes {', '.join(named)}")
+    wide = next((w for w in WIDTH if w in named), None)
+    if wide and wide not in args:
+        args[wide] = width
+    missing = [k for k, p in named.items() if p.default is p.empty and k not in args]
+    if missing:
+        raise LayerError(f"{name} needs {', '.join(missing)}: add " + " ".join(f"--set {k}=VALUE" for k in missing))
+    return name, lambda: found(**args), file
+
+
+def _why(error: BaseException, file: str) -> str:
+    """What went wrong, and the line of the layer's own file it went wrong on."""
+    line = None
+    trail = error.__traceback__
+    while trail is not None:
+        if trail.tb_frame.f_code.co_filename == file:
+            line = trail.tb_lineno
+        trail = trail.tb_next
+    if isinstance(error, SyntaxError):
+        line = error.lineno
+    kind = type(error).__name__
+    if "DataDependent" in kind or "DynamicOutputShape" in kind:
+        said = "the code looks at a value (an if, .item(), nonzero, a mask as an index). Tensors here have a shape and no contents, so make that choice from shapes"
+    else:
+        said = f"{kind}: {(str(error).strip().splitlines() or [''])[0]}"
+    return f"{said}\n    {Path(file).name}:{line}:  {linecache.getline(file, line).strip()}" if line else said
 
 
 class Layer:
-    """A layer with what its steps cost, each traced and priced once."""
+    """A layer with the counts of its steps, each traced once."""
 
-    def __init__(self, name: str, make: Callable[[], Any], width: int, eager: bool = False):
-        self.name, self.width, self.eager, self.seen = name, width, eager, {}
+    def __init__(self, name: str, make: Callable[[], Any], file: str, width: int, given: Optional[Mapping[str, float]] = None):
+        self.name, self.file, self.width, self.given = name, file, width, dict(given or {})
+        self.seen: Dict[Any, Dict[str, float]] = {}
+        self.unknown: Dict[str, str] = {}
+        self.notes: List[str] = []
         try:
             self.built = build(make)
         except LayerError:
             raise
         except Exception as error:
-            raise LayerError(f"{name} could not be built: {type(error).__name__}: {error}") from error
-        self.decodes = all(callable(getattr(self.built[1], f, None)) for f in ("step", "state"))
+            raise LayerError(f"{name} could not be made: {_why(error, file)}") from error
+        self.generates = all(callable(getattr(self.built[1], f, None)) for f in ("step", "state"))
 
     def trace(self, step: str, batch: int, length: int):
+        log = logging.getLogger("torch._subclasses.fake_tensor")            # it prints a page before the exception that says the same
+        level = log.level
+        log.setLevel(logging.CRITICAL + 1)
         try:
-            if step == "decode":
-                return trace(self.built, self.width, batch, 1, context=length)
-            return trace(self.built, self.width, batch, length, gradient=step == "train_bwd")
-        except LayerError:
-            raise
+            t = trace(self.built, self.width, batch, 1 if step == "decode" else length, context=length if step == "decode" else None, gradient=step == "train_bwd", given=self.given, file=self.file)
+        except LayerError as error:
+            raise LayerError(f"{self.name}: {error}") from error
         except Exception as error:
-            raise LayerError(f"{self.name}, {STEPS[step].lower()} of {batch} x {length}: {type(error).__name__}: {str(error).splitlines()[0] if str(error) else ''}") from error
+            raise LayerError(f"{self.name}, {STEPS[step]} with x of [{batch}, {1 if step == 'decode' else length}, {self.width}]: {_why(error, self.file)}") from error
+        finally:
+            log.setLevel(level)
+        for call in t.unknown:
+            self.unknown.setdefault(call, t.where[call])
+        return t
 
-    def at(self, step: str, batch: int, length: int, time: bool = True) -> Dict[str, Any]:
-        from vlsr.layer_price import counts, operations
-        key = step, batch, length
-        if key not in self.seen:
-            t = self.trace(*key)
-            self.seen[key] = {**counts(t, "backward" if step == "train_bwd" else "forward", self.eager), "unknown": dict(t.unknown), "trace": t}
-        row = self.seen[key]
-        if time and "time_s" not in row:
-            row.update(_time(operations(row["trace"], "backward" if step == "train_bwd" else "forward", step, self.eager), step, batch, self.eager))
-        return row
+    def _count(self, step: str, length: int) -> Dict[str, float]:
+        from vlsr.layer_price import counts
+        return counts(self.trace(step, 1, length), "backward" if step == "train_bwd" else "forward")
+
+    def count(self, step: str, length: int) -> Dict[str, float]:
+        """One user, or one sequence. ``shared operations`` are those one step does once for all its users, such as a sigmoid of a weight: two users tell them apart. A pass that loops over its tokens makes more calls the longer it is: it is counted at 32, 64 and 96 tokens, checked at 128 and
+        carried on to ``length``, exactly, as a polynomial of the second degree."""
+        if (step, length) in self.seen:
+            return self.seen[step, length]
+        if step == "decode" or length <= 128:
+            got = self._count(step, length)
+            if step == "decode":
+                from vlsr.layer_price import counts
+                both = counts(self.trace(step, 2, length))["operations"]
+                got["shared operations"] = 2 * got["operations"] - both
+                got["operations"] = both - got["operations"]
+        else:
+            short = [self._count(step, n) for n in (32, 64)]
+            if short[0]["calls"] == short[1]["calls"]:
+                got = self._count(step, length)
+            else:
+                short += [self._count(step, n) for n in (96, 128)]
+                keys = set().union(*short)
+
+                def at(key: str, n: int) -> float:
+                    a, b, c = (x.get(key, 0.0) for x in short[:3])
+                    u = n / 32 - 1
+                    return a + (b - a) * u + (c - 2 * b + a) * u * (u - 1) / 2
+                if any(abs(at(k, 128) - short[3].get(k, 0.0)) > 1e-9 * abs(short[3].get(k, 0.0)) for k in keys):
+                    raise LayerError(f"{self.name} makes a number of calls that is not regular in the number of tokens. Give --tokens 128 or less, which is followed call by call")
+                got = {k: at(k, length) for k in keys}
+                each = (short[1]["calls"] - short[0]["calls"]) / 32
+                note = f"{self.name} loops over its tokens: {each:.0f} calls for each one in the {STEPS[step]}. Counted at 32 to 128 tokens and carried on to {length:,}."
+                self.notes.append(note)
+        self.seen[step, length] = got
+        return got
+
+    def kept(self, context: int) -> float:
+        """Bytes of state one user holds."""
+        return self.count("decode", context)["state kept"]
+
+    def check(self, context: int) -> None:
+        """Mistakes that PyTorch lets pass."""
+        t = self.trace("train_fwd", 1, 16)
+        read = {i for k in t.kernels for i, _ in k.reads}
+        if idle := [t.label[i] for i, role in t.role.items() if role == "weight" and i not in read]:
+            self.notes.append(f"{self.name}: forward never uses {', '.join(idle)}")
+        if self.generates:
+            row = self.count("decode", context)
+            if not row.get("state written"):
+                self.notes.append(f"{self.name}: step writes nothing into its state, so the next token cannot see this one. Write into the tensors of state, or return (output, new state)")
+            elif not row.get("state read"):
+                self.notes.append(f"{self.name}: step never reads its state")
 
 
-def _hardware(eager: bool = False):
-    from dataclasses import replace
-    from vlsr._resources import resource_path
-    from vlsr.spec import load_hardware
-    kept = _hardware.__dict__.setdefault("kept", {})
-    if eager not in kept:
-        hw = load_hardware(str(resource_path(*(EAGER_CHIP if eager else CHIP).split("/"))))
-        # One kernel for all that lies between two products, whose loads and arithmetic overlap as the file says they do in its attention kernel (assumed).
-        kept[eager] = replace(hw, fusion=replace(hw.fusion, patterns=(*hw.fusion.patterns, "open_core"), overlap={**hw.fusion.overlap, "open_core": hw.fusion.overlap.get("attention", True)}))
-    return kept[eager]
+def moved(row: Mapping[str, float], users: int = 1) -> Tuple[float, float]:
+    """(operations, bytes) a user has to wait for: its own, and its share of what is done once for all, such as reading the weights."""
+    return row["operations"] + row.get("shared operations", 0) / users, (row.get("weights read", 0) + row.get("gradients written", 0)) / users + row.get("state read", 0) + row.get("state written", 0)
 
 
-def balance() -> float:
-    """Operations the A100's matrix units can do for each byte its memory can deliver."""
-    hw = _hardware()
-    unit = next(u for u in hw.compute if "matmul" in u.executes and "bf16" in u.macs_per_pe_per_cycle)
-    return 2 * unit.peak_macs_per_s("bf16") / max(hw.memory, key=lambda m: m.capacity_bytes).bandwidth_bytes_per_s
-
-
-def _time(ops: List[Any], step: str, batch: int, eager: bool = False, hw: Any = None) -> Dict[str, Any]:
-    """Eager kernels carry the launch time the A100 file states for a PyTorch call from the host, one after the other. Written kernels carry none."""
-    from vlsr.evaluate import evaluate, without_assertion_replays
-    from vlsr.ir import Workload
-    with without_assertion_replays():
-        report = evaluate(hw or _hardware(eager), Workload("layer", step, batch, 1, 1, ops, meta={"eager_kernels": {o.name: "layer" for o in ops if o.kind == "vector"}} if eager else {}),
-                          mapper="analytic", exclude_terms=("thermal",) if eager else ("thermal", "launch"))
-    slowest = max(report.ops, key=lambda o: o.time_s)
-    waits = {"memory:hbm": "HBM", "memory:": "caches", "compute:sm_tensor": "matrix", "gemm_tiles": "matrix", "compute:": "vector"}
-    bound = next((v for k, v in waits.items() if str(slowest.bound_by).startswith(k)), "HBM" if slowest.bound_by == "memory_completion" else str(slowest.bound_by))
-    return {"time_s": report.step_time_s, "bound": bound}
-
-
-def crossover(a: Mapping[str, float], b: Mapping[str, float]) -> Tuple[Optional[float], Optional[str]]:
-    """Two limits only, operations over a peak rate and bytes over a memory rate. The machine balance, in operations a byte, at which ``a`` and ``b`` take the
-    same time, and which is faster above it. (None, "a" or "b") when one is never slower."""
-    (fa, ba), (fb, bb) = ((x["operations"], x["bytes"]) for x in (a, b))
-    if (fa <= fb and ba <= bb) or (fb <= fa and bb <= ba):
-        return None, "a" if (fa, ba) <= (fb, bb) and ba <= bb else "b"
+def crossover(a: Tuple[float, float], b: Tuple[float, float]) -> Tuple[Optional[float], Optional[str]]:
+    """(operations, bytes) of each. The chip, in operations a byte, on which the two take the same time under two limits, and which wins above it. (None, "a" or "b") when one never loses."""
+    (fa, ba), (fb, bb) = a, b
+    if a == b:
+        return None, None
+    if fa <= fb and ba <= bb:
+        return None, "a"
+    if fb <= fa and bb <= ba:
+        return None, "b"
     return (fa / bb, "a") if fa > fb else (fb / ba, "b")          # the one with more operations and fewer bytes wins above
 
 
-def growth(layer: Layer, batch: int, length: int) -> Dict[str, float]:
-    """Operations and bytes a user adds for one more token of context, while decoding."""
-    small, large = (layer.at("decode", batch, n, time=False) for n in (length, 2 * length))
-    return {k: (large[k] - small[k]) / (batch * length) for k in ("operations", "bytes")}
+def winner(a: Tuple[float, float], b: Tuple[float, float], balance: float) -> Optional[str]:
+    """Which has the shorter of max(operations / peak, bytes / memory rate), or None when neither."""
+    x, y = (max(f / balance, n) for f, n in (a, b))
+    return None if math.isclose(x, y, rel_tol=1e-9) else "a" if x < y else "b"
 
 
-def turning(a: Layer, b: Layer, step: str, along: str, batch: int, length: int) -> Dict[str, Any]:
-    """Where the faster of the two changes, looked for in powers of two and then halved down to 2%. The search ends where the state of one layer no longer fits."""
-    from vlsr.roofline import out_of_memory
-
-    def gap(n: int) -> float:
-        point = (step, batch, n) if along == "context" else (step, n, length)
-        return a.at(*point)["time_s"] / b.at(*point)["time_s"]
-    grid, seen = [2 ** i for i in range(8, LONGEST.bit_length())] if along == "context" else [2 ** i for i in range(0, MOST.bit_length())], []
-    for n in grid:
-        try:
-            seen.append((n, gap(n)))
-        except ValueError as refused:
-            if not seen or not out_of_memory(refused):
-                raise
-            break
-    turns = []
-    for (lo, x), (hi, y) in zip(seen, seen[1:]):
-        if (x < 1) != (y < 1):
-            first = "a" if x < 1 else "b"
-            while hi - lo > max(1, 0.02 * lo):
+def _turns(who: Callable[[int], Optional[str]], grid: Sequence[int]) -> List[Tuple[int, Optional[str]]]:
+    """[(from, winner)]: the first number of the grid, then every point after it where the winner changes, to the unit."""
+    out = [(grid[0], who(grid[0]))]
+    for lo, hi in zip(grid, grid[1:]):
+        if who(hi) != out[-1][1]:
+            top = who(hi)
+            while hi - lo > 1:
                 mid = (lo + hi) // 2
-                lo, hi = (mid, hi) if (gap(mid) < 1) == (x < 1) else (lo, mid)
-            turns.append({"at": hi, "before": first, "after": "b" if first == "a" else "a"})
-    return {"along": along, "turns": turns, "always": None if turns else ("a" if seen[0][1] < 1 else "b"), "from": seen[0][0], "to": seen[-1][0]}
+                lo, hi = (lo, mid) if who(mid) == top else (mid, hi)
+            out.append((hi, top))
+    return out
 
 
-def answer(layer: str, against: str = "gqa", *, width: int = 2048, given: Optional[Mapping[str, Any]] = None, batch: int = 16, context: int = 32768, tokens: int = 4096, eager: bool = False) -> Dict[str, Any]:
-    pair = [Layer(*load(layer, width, given or {}), width, eager), Layer(*load(against, width, {}), width, eager)]
+def _between(layer: Layer) -> Callable[[int], Tuple[float, ...]]:
+    """(operations, bytes of state, bytes of weights, shared operations) of one new token at any context: traced at the powers of two and half way, and read off the line between them where the three agree."""
+    def exact(n: int) -> Tuple[float, ...]:
+        row = layer.count("decode", n)
+        return row["operations"], row.get("state read", 0) + row.get("state written", 0), row.get("weights read", 0), row["shared operations"]
+
+    def at(n: int) -> Tuple[float, ...]:
+        lo = 2 ** int(math.log2(n))
+        if n == lo:
+            return exact(n)
+        a, m, b = exact(lo), exact(lo + lo // 2), exact(2 * lo)
+        if any(not math.isclose(2 * y, x + z, rel_tol=1e-12) for x, y, z in zip(a, m, b)):
+            return exact(n)
+        return tuple(x + (z - x) * (n - lo) / lo for x, z in zip(a, b))
+    return at
+
+
+def answer(layer: str, against: str = "gqa", *, width: int = 2048, given: Optional[Mapping[str, Any]] = None, users: int = 16, context: int = 32768, tokens: int = 4096,
+           operations: Optional[Mapping[str, float]] = None, time: bool = False) -> Dict[str, Any]:
+    pair = [Layer(*load(layer, width, given or {}), width, operations), Layer(*load(against, width, {}), width, operations)]
     if pair[0].name == pair[1].name:
-        pair[0].name, pair[1].name = "yours", pair[1].name
+        pair[0].name = f"your {pair[0].name}"
     a, b = pair
-    points = {"decode": (batch, context), "train_fwd": (1, tokens), "train_bwd": (1, tokens)}
-    decodes = a.decodes and b.decodes
-    out: Dict[str, Any] = {"layer": a.name, "against": b.name, "chip": "A100 SXM4 80 GB", "balance": balance(), "width": width, "batch": batch, "context": context, "tokens": tokens, "steps": {},
-                           "no_step": [x.name for x in pair if not x.decodes], "eager": eager, "limits": [AS_IS if eager else WRITTEN, *LIMITS]}
-    for step, point in points.items():
-        if step == "decode" and not decodes:
-            continue
-        rows = [{k: v for k, v in x.at(step, *point).items() if k != "trace"} for x in pair]
-        level, above = crossover(*rows)
-        out["steps"][step] = {"a": rows[0], "b": rows[1], "balance_at_equal_time": level, "faster_above": above, "speed": rows[1]["time_s"] / rows[0]["time_s"]}
-    out["unknown"] = {x.name: {k: v for step in out["steps"] for k, v in x.at(step, *points[step])["unknown"].items()} for x in pair}
-    if decodes:
-        each = growth(a, batch, context), growth(b, batch, context)
-        level, above = crossover(*each) if any(x["bytes"] or x["operations"] for x in each) else (None, None)
-        out["per_token_of_context"] = {"a": each[0], "b": each[1], "balance_at_equal_time": level, "faster_above": above}
-        out["turns"] = [turning(a, b, "decode", "context", batch, context), turning(a, b, "decode", "batch", batch, context)]
+    generates = a.generates and b.generates
+    for x in pair:
+        x.check(context)
+    out: Dict[str, Any] = {"layer": a.name, "against": b.name, "width": width, "users": users, "context": context, "tokens": tokens, "steps": {}, "chips": [], "says": EXACT}
+    points = {**({"decode": context} if generates else {}), "train_fwd": tokens, "train_bwd": tokens}
+    for step, length in points.items():
+        rows = []
+        for x in pair:
+            row = dict(x.count(step, length))
+            if step == "train_fwd" and x.generates:             # what a forward pass leaves for generating
+                row["state written"] = x.kept(tokens)
+            f, n = moved(row, users if step == "decode" else 1)
+            row["operations a byte"] = f / n if n else None
+            rows.append(row)
+        load_ = [moved(r, users if step == "decode" else 1) for r in rows]
+        level, above = crossover(*load_)
+        out["steps"][step] = {"a": rows[0], "b": rows[1], "same_at": level, "wins_above": above}
+    if generates:
+        at = [_between(x) for x in pair]
+        load_at = lambda n, u: [(f + c / u, s + w / u) for f, s, w, c in (g(n) for g in at)]
+        contexts, crowd = [2 ** i for i in range(int(math.log2(SHORTEST)), int(math.log2(LONGEST)) + 1)], [2 ** i for i in range(int(math.log2(MOST)) + 1)]
+        slope = [[(y - x) / LONGEST * 2 for x, y in zip(g(LONGEST // 2)[:2], g(LONGEST)[:2])] for g in at]
+        level, above = crossover(*(tuple(s) for s in slope))
+        out["per_token_of_context"] = {"a": dict(zip(("operations", "bytes"), slope[0])), "b": dict(zip(("operations", "bytes"), slope[1])), "same_at": level, "wins_above": above}
+    for chip in sorted(CHIPS, key=lambda c: c.balance):
+        row: Dict[str, Any] = {"chip": chip.name, "operations_a_byte": chip.balance, "source": chip.source}
+        for step, s in out["steps"].items():
+            n = users if step == "decode" else 1
+            row[step] = winner(*(moved(s[k], n) for k in "ab"), chip.balance)
+        if generates:
+            row["context"] = _turns(lambda n: winner(*load_at(n, users), chip.balance), contexts)
+            row["users"] = _turns(lambda u: winner(*load_at(context, u), chip.balance), crowd)
+        out["chips"].append(row)
+    out["not_counted"] = {x.name: dict(x.unknown) for x in pair if x.unknown}
+    out["notes"] = [n for x in pair for n in dict.fromkeys(x.notes)] + [f"{x.name} has no state(batch, context) and step(x, state), so generating is not counted" for x in pair if not x.generates]
+    if time:
+        from vlsr.layer_time import seconds
+        out["times"] = {"chip": "NVIDIA A100 SXM 80 GB", "says": ROUGH, "steps": {step: {k: seconds(x, step, users if step == "decode" else 1, n) for k, x in zip("ab", pair)} for step, n in points.items()}}
     return out
 
 
@@ -199,45 +307,77 @@ def _n(v: float, unit: str = "") -> str:
     return f"{v:.3g} {unit}".strip()
 
 
+def _r(v: Optional[float]) -> str:
+    return "-" if v is None else f"{v:,.0f}" if v >= 10 else f"{v:.1f}"
+
+
 def text(found: Mapping[str, Any]) -> str:
-    a, b, batch = found["layer"], found["against"], found["batch"]
-    name = {"a": a, "b": b}
-    lines = [f"{a} against {b}: one layer, {found['width']:,} wide, BF16, on an {found['chip']}", "", f"  {'':42s}{a[:14]:>15s}{b[:14]:>15s}"]
-    row = lambda what, x, y: lines.append(f"  {what:42s}{x:>15s}{y:>15s}")
-    for step, s in found["steps"].items():
-        x, y, users = s["a"], s["b"], batch if step == "decode" else 1
+    a, b, users, context, tokens, steps = (found[k] for k in ("layer", "against", "users", "context", "tokens", "steps"))
+    name = {"a": a, "b": b, None: "either"}
+    lines = [f"{a} against {b}: one layer, {found['width']:,} wide, BF16. Counted, not timed.", "", f"  {'':50s}{a[:16]:>17s}{b[:16]:>17s}"]
+    row = lambda what, x, y: lines.append(f"  {what:50s}{x:>17s}{y:>17s}")
+    both = lambda s, f: [f(s[k]) for k in "ab"]
+    get = lambda *keys: lambda r: _n(sum(r.get(k, 0) for k in keys), "B")
+    any_step = next(iter(steps.values()))
+    row("weights", *both(any_step, get("weights kept")))
+    for step, s in steps.items():
         if step == "decode":
-            lines.append(f"  {STEPS[step]}, {batch} users, {found['context']:,} tokens of context")
+            lines.append(f"  One new token for one of {users} users, {context:,} tokens of context")
+            row("  operations", *both(s, lambda r: _n(r["operations"] + r["shared operations"] / users, "FLOP")))
+            row("  state it keeps", *both(s, get("state kept")))
+            row("  state read, and written", *both(s, lambda r: f"{_n(r.get('state read', 0), 'B')}, {_n(r.get('state written', 0), 'B')}"))
+        elif step == "train_fwd":
+            lines.append(f"  Forward pass over {tokens:,} tokens")
+            row("  operations", *both(s, lambda r: _n(r["operations"], "FLOP")))
+            if "decode" in steps:
+                row("  state it leaves", *both(s, get("state written")))
         else:
-            lines.append(f"  {STEPS[step]}, {found['tokens']:,} tokens")
-        row("  operations" + (" a user" if users > 1 else ""), *(_n(r["operations"] / users, "FLOP") for r in (x, y)))
-        row("  bytes of weights" + (", read once for all" if users > 1 else ""), *(_n(r.get("weights read", 0) + r.get("weights written", 0), "B") for r in (x, y)))
-        if step == "decode":
-            row("  bytes of state a user: read", *(_n(r.get("state read", 0) / users, "B") for r in (x, y)))
-            row("                          written", *(_n(r.get("state written", 0) / users, "B") for r in (x, y)))
+            lines.append(f"  Backward pass over {tokens:,} tokens")
+            row("  operations", *both(s, lambda r: _n(r["operations"], "FLOP")))
+            row("  gradients of weights written", *both(s, get("gradients written")))
+        row("  operations a byte" + (", weights shared by the users" if step == "decode" and users > 1 else ""), *both(s, lambda r: _r(r["operations a byte"])))
+    lines.append("")
+    partly = found["not_counted"]
+    if partly:
+        lines += [f"  NOT COUNTED: {'; '.join(f'{c} in {who} ({at})' for who, calls in partly.items() for c, at in calls.items())}.",
+                  f"    Those operations are missing from every number here, so {' and '.join(partly)} may lose where it is said to win.",
+                  f"    If you know them, for each output element: --op {next(iter(next(iter(partly.values()))))}=N", ""]
+    if "decode" in steps:
+        s, per = steps["decode"], found["per_token_of_context"]
+        if per["same_at"]:
+            lines += [f"  With a long context {name[per['wins_above']]} wins on a chip with more than {per['same_at']:.1f} operations a byte. Each token of context adds:",
+                      "    " + "; ".join(f"{name[k]} {_n(per[k]['operations'], 'FLOP')} on {_n(per[k]['bytes'], 'B')}" for k in "ab"), ""]
+        elif s["same_at"]:
+            lines += [f"  Here {name[s['wins_above']]} wins on a chip with more than {s['same_at']:.1f} operations a byte.", ""]
+        elif s["wins_above"]:
+            lines += [f"  Here {name[s['wins_above']]} does no more operations and moves no more bytes: it wins on any chip" + (", if what is not counted is small." if partly else "."), ""]
+
+        def path(turns):
+            return ", ".join(name[w] if i == 0 else f"{name[w]} from {n:,}" for i, (n, w) in enumerate(turns)) if len(turns) > 1 else f"{name[turns[0][1]]} throughout"
+        cells = [(c["chip"], _r(c["operations_a_byte"]), name[c["decode"]], path(c["context"]), path(c["users"])) for c in found["chips"]]
+        head = ("one new token", "FLOP/B", "favours", f"by context, {users} users", f"by users, {context:,} tokens")
+        size = [max(len(r[i]) for r in (head, *cells)) for i in range(5)]
+        for r in (head, *cells):
+            lines.append("  " + f"{r[0]:{size[0]}s}  {r[1]:>{size[1]}s}  " + "  ".join(f"{r[i]:{size[i]}s}" for i in (2, 3, 4)).rstrip())
+        lines.append(f"  FLOP/B: peak rate of BF16 products over the rate of the memory. Looked at from {SHORTEST:,} to {LONGEST:,} tokens and from 1 to {MOST:,} users.")
+    for step in ("train_fwd", "train_bwd"):
+        wins = {c[step] for c in found["chips"]}
+        what = f"  {STEPS[step].capitalize()}: "
+        low = min(steps[step][k]["operations a byte"] or 0 for k in "ab")
+        if len(wins) == 1:
+            why = " Both do more operations a byte than any chip here, so fewer operations win." if low > max(c["operations_a_byte"] for c in found["chips"]) else ""
+            lines.append(f"{what}{name[wins.pop()]} on every chip.{why}")
         else:
-            row("  bytes of values between kernels", *(_n(r.get("values read", 0) + r.get("values written", 0), "B") for r in (x, y)))
-        row("  time", *(f"{r['time_s'] * 1e6:,.0f} us" for r in (x, y)))
-        row("  its slowest kernel waits for", *(r["bound"] for r in (x, y)))
-        speed = s["speed"]
-        lines.append(f"    {a if speed >= 1 else b} is {max(speed, 1 / speed):.2f} times as fast" + (", with operations missing from the count (below)" if x["unknown"] or y["unknown"] else ""))
-    lines += ["", "  Where it turns"]
-    per = found.get("per_token_of_context")
-    if per and per["balance_at_equal_time"]:
-        up = name[per["faster_above"]]
-        lines += [f"    Chip: with a long context {up} wins above {per['balance_at_equal_time']:.0f} FLOP a byte. This A100 has {found['balance']:.0f}.",
-                  f"      each token of context: {a} {_n(per['a']['operations'], 'FLOP')} and {_n(per['a']['bytes'], 'B')}; {b} {_n(per['b']['operations'], 'FLOP')} and {_n(per['b']['bytes'], 'B')}"]
-    elif per and per["faster_above"]:
-        lines.append(f"    Chip: with a long context {name[per['faster_above']]} does no more operations and moves no more bytes, so it wins on any chip.")
-    for t in found.get("turns", ()):
-        what = f"Context, {batch} users" if t["along"] == "context" else f"Users, {found['context']:,} tokens"
-        if t["turns"]:
-            lines.append(f"    {what}: " + "; ".join(f"{name[u['before']]} below {u['at']:,}, {name[u['after']]} from there" for u in t["turns"]))
-        else:
-            lines.append(f"    {what}: {name[t['always']]} everywhere from {t['from']:,} to {t['to']:,}")
-    if found["no_step"]:
-        lines.append(f"    No decoding: {' and '.join(found['no_step'])} has no state(batch, context) and step(x, state)")
-    for who, calls in found["unknown"].items():
-        if calls:
-            lines.append(f"  NOT COUNTED in {who}: {', '.join(f'{k} ({n} calls)' for k, n in calls.items())}. Its bytes are in, its operations are not: the time is a lower bound.")
-    return "\n".join([*lines, "", *(f"  {line}" for line in found["limits"])])
+            lines.append(what + "; ".join(f"{name[w]} on {', '.join(c['chip'] for c in found['chips'] if c[step] == w)}" for w in sorted(wins, key=str)))
+    slow = [(name[k], 1 - r["in products"] / r["operations"]) for k, r in ((k, steps[max(steps, key=lambda s: s == "decode")][k]) for k in "ab") if r["operations"] and r.get("in products", 0) < 0.9 * r["operations"]]
+    lines += [f"  {who}: {share:.0%} of the operations are not matrix products. A chip does those more slowly than its peak, so {who} is worse than this table says." for who, share in slow]
+    wrap = lambda words: textwrap.wrap(words, 108, initial_indent="  ", subsequent_indent="    ")
+    for n in found["notes"]:
+        lines += wrap(f"Note: {n}")
+    if "times" in found:
+        t = found["times"]
+        lines += ["", f"  Times on one {t['chip']}, eager PyTorch"]
+        for step, s in t["steps"].items():
+            row(f"  {STEPS[step]}" + (f", {users} users together" if step == "decode" else ""), *(f"{s[k] * 1e6:,.0f} us" for k in "ab"))
+        lines += wrap(t["says"])
+    return "\n".join([*lines, "", *wrap(found["says"])])

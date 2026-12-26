@@ -9,6 +9,7 @@ Scores you compute and mask yourself are counted in full, because that is what t
 from __future__ import annotations
 
 import math
+import sys
 from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Sequence, Tuple
@@ -27,6 +28,8 @@ PRODUCTS = {"mm", "bmm", "addmm", "baddbmm", "mv", "addmv", "dot"}
 GRADIENTS = {"silu_backward": ("exp", "add", "div", "add", "mul", "add", "mul", "mul"), "sigmoid_backward": ("add", "mul", "mul"), "tanh_backward": ("mul", "add", "mul"),
              "threshold_backward": ("compare",), "softplus_backward": ("exp", "add", "div", "mul"), "_softmax_backward_data": ("mul", "reduce", "add", "mul"),
              "gelu_backward": ("mul", "mul", "fma", "mul", "exp", "add", "add", "div", "add", "mul", "mul", "add", "mul", "mul")}
+# The usual count of a fast Fourier transform, 5 n log2 n operations for n complex values and half for real ones (fftw.org/speed, "mflops").
+FFT = {"_fft_c2c": 5.0, "_fft_r2c": 2.5, "_fft_c2r": 2.5}
 NORMS = {"native_layer_norm": _LN_STEPS, "native_group_norm": _LN_STEPS}
 
 
@@ -34,12 +37,26 @@ class LayerError(ValueError):
     pass
 
 
+@dataclass(frozen=True)
+class View:
+    """Which elements of a tensor a call touches."""
+
+    offset: int
+    shape: Tuple[int, ...]
+    stride: Tuple[int, ...]
+
+    @property
+    def elements(self) -> int:
+        """An expanded dimension (stride 0) holds one element however long it says it is."""
+        return math.prod(n if s else min(n, 1) for n, s in zip(self.shape, self.stride))
+
+
 @dataclass
 class Kernel:
     name: str                                   # the ATen call, or attention / attention_backward
     phase: str
-    reads: List[Tuple[int, float]]              # (tensor, bytes)
-    writes: List[Tuple[int, float]]
+    reads: List[Tuple[int, View]]               # (tensor, what of it)
+    writes: List[Tuple[int, View]]
     ops: Dict[str, float] = field(default_factory=dict)      # element operations by kind
     products: List[Tuple[int, int, int, int, float]] = field(default_factory=list)      # (m, n, k, count, FLOP)
     fmt: str = "fp32"
@@ -54,29 +71,27 @@ class Kernel:
 class Trace:
     kernels: List[Kernel]
     size: Dict[int, float]                      # bytes of each tensor
-    role: Dict[int, str]                        # weight, buffer, state, input; the rest are intermediate values
+    element: Dict[int, int]                     # bytes of one element
+    role: Dict[int, str]                        # weight, buffer, state, new state, weight gradient, input; the rest are intermediate values
     label: Dict[int, str]
     fmt: Dict[int, str]
-    kept: frozenset                             # tensors alive after the last kernel: outputs and state
-    unknown: Counter
-
-    def total(self, role: str, way: str) -> float:
-        """Bytes of the tensors of one role that the kernels read or write, each tensor at most once a kernel."""
-        return sum(b for k in self.kernels for t, b in getattr(k, way) if self.role.get(t) == role)
-
-
-def _real(t: Any) -> int:
-    """Elements a tensor really has: an expanded dimension (stride 0) holds one."""
-    return math.prod(n if s else min(n, 1) for n, s in zip(t.shape, t.stride()))
-
-
-def _bytes(t: Any) -> float:
-    return float(_real(t) * t.element_size())
+    unknown: Counter                            # calls without a count, by name
+    where: Dict[str, str]                       # the line of the layer's file that made each of them
 
 
 def _fmt(t: Any) -> str:
-    name = str(t.dtype)[6:]
+    name = {"complex64": "float32", "complex32": "float16"}.get(str(t.dtype)[6:], str(t.dtype)[6:])
     return _DTYPE_FMT.get(name) or ("int64" if _INT_DTYPE_BYTES.get(name) == 8 else "int32" if _INT_DTYPE_BYTES.get(name) == 4 else "int8")
+
+
+def line_of(file: Optional[str]) -> Optional[str]:
+    """``file.py:12`` of the innermost frame that runs the layer's own file."""
+    frame = sys._getframe(1)
+    while frame is not None:
+        if file and frame.f_code.co_filename == file:
+            return f"{file.rpartition('/')[2]}:{frame.f_lineno}"
+        frame = frame.f_back
+    return None
 
 
 def _modes():
@@ -92,10 +107,10 @@ def _modes():
     tensors = lambda x: [t for t in tree_flatten(x)[0] if isinstance(t, torch.Tensor)]
 
     class Record(TorchDispatchMode):
-        def __init__(self):
+        def __init__(self, given, file):
             super().__init__()
-            self.kernels, self.unknown, self.phase, self.quiet, self.alive = [], Counter(), "forward", False, []
-            self.size, self.role, self.label, self.fmt, self.ids = {}, {}, {}, {}, {}
+            self.kernels, self.unknown, self.phase, self.quiet, self.alive, self.where = [], Counter(), "forward", False, [], {}
+            self.size, self.element, self.role, self.label, self.fmt, self.ids, self.given, self.file = {}, {}, {}, {}, {}, {}, given, file
 
         def key(self, t: Any) -> int:
             """The tensor's storage, by the order it was first seen. Storages are held, so that an address is not used twice."""
@@ -103,7 +118,7 @@ def _modes():
             if s._cdata not in self.ids:
                 self.ids[s._cdata] = i = len(self.ids)
                 self.alive.append(s)
-                self.size[i], self.fmt[i] = float(s.nbytes()), _fmt(t)
+                self.size[i], self.element[i], self.fmt[i] = float(s.nbytes()), t.element_size(), _fmt(t)
             return self.ids[s._cdata]
 
         def name(self, t: Any, role: str, label: str) -> None:
@@ -115,7 +130,7 @@ def _modes():
             row = int(lead.shape[-1]) if lead is not None and lead.dim() else 1
             what.setdefault("rows", ((lead.numel() if lead is not None else 1) // max(row, 1), row))
             what.setdefault("fmt", next((_fmt(t) for t in (*writes, *reads) if t.is_floating_point()), "fp32"))
-            pack = lambda ts: [(t, b) if isinstance(t, int) else (self.key(t), _bytes(t)) for t, b in ((x if isinstance(x, tuple) else (x, None)) for x in ts)]
+            pack = lambda ts: [x if isinstance(x, tuple) else (self.key(x), View(x.storage_offset(), tuple(x.shape), tuple(x.stride()))) for x in ts]
             self.kernels.append(Kernel(name, self.phase, pack(reads), pack(writes), **what))
 
         def attention(self, q: Any, k: Any, v: Any, like: Sequence[Any], causal: bool, gradient: Optional[Any] = None, mask: Optional[Any] = None):
@@ -145,7 +160,9 @@ def _modes():
             overwrites = into and base in ("copy", "zero", "fill", "index_put", "_index_put_impl", "index_copy", "scatter", "slice_scatter", "index_add", "scatter_add")
             if overwrites:
                 ins = [t for t in ins if all(t is not o for o in into)]
-            if base in PRODUCTS:
+            if base in self.given or name in self.given:
+                self.add(base, ins, outs, ops={"add": n * self.given.get(base, self.given.get(name))})
+            elif base in PRODUCTS:
                 self.product(base, args, ins, outs)
             elif base in ("convolution", "_convolution", "convolution_overrideable"):
                 x, w = args[0], args[1]
@@ -160,10 +177,10 @@ def _modes():
             elif base in MOVE:
                 moved = {"convert": n} if base == "_to_copy" and ins and ins[0].dtype != outs[0].dtype and outs[0].is_floating_point() else {}
                 if base in ("index", "index_select", "gather", "embedding"):       # what the indices choose is read, not the whole source
-                    self.add(base, [(self.key(args[0]), n * args[0].element_size()), *ins[1:]], outs)
+                    self.add(base, [(self.key(args[0]), View(0, (int(n),), (1,))), *ins[1:]], outs)
                 elif base in ("index_put", "_index_put_impl", "index_copy", "scatter", "slice_scatter") and into:
                     values = max((t for t in ins if t.is_floating_point()), key=lambda t: t.numel(), default=outs[0])
-                    self.add(base, ins, [(self.key(outs[0]), float(values.numel() * outs[0].element_size()))])
+                    self.add(base, ins, [(self.key(outs[0]), View(0, (values.numel(),), (1,)))])
                 else:
                     self.add("copy" if base in ("clone", "contiguous", "copy", "_to_copy") else base, ins, outs, ops=moved)
             elif base in ADD_INTO:
@@ -175,11 +192,17 @@ def _modes():
             elif base in NORMS:
                 self.add(base, ins, outs[:1], ops=_vmerge(_steps(NORMS[base], float(outs[0].numel())), {"rsqrt": float(max(outs[1].numel(), 1))}))
             elif base in _ELEMENTWISE_STEPS:
-                self.add(base, ins, outs, ops=_steps(_ELEMENTWISE_STEPS[base], n))
+                many = 1 if not outs[0].is_complex() else 6 if base == "mul" else 2         # a complex product is 4 multiplies and 2 adds
+                self.add(base, ins, outs, ops=_steps(_ELEMENTWISE_STEPS[base], n * many))
+            elif base in FFT:
+                dims = args[1]
+                length = math.prod((outs[0] if base == "_fft_c2r" else ins[0]).shape[d] for d in dims)
+                self.add("fft", ins, outs, ops={"add": FFT[base] * max(ins[0].numel(), outs[0].numel()) * math.log2(max(length, 2))})
             elif base in _REDUCTIONS:
                 self.add(base, ins, outs, ops=_steps((_REDUCTIONS[base],), float(ins[0].numel())))
             else:
-                self.unknown[f"aten::{name}"] += 1
+                self.unknown[base] += 1
+                self.where.setdefault(base, line_of(self.file) or "the backward pass")
                 self.add(base, ins, outs)
             return result
 
@@ -253,12 +276,13 @@ def build(make: Any, dtype: str = "bf16") -> Any:
     return fake, layer, kind
 
 
-def trace(built: Any, width: int, batch: int, tokens: int, context: Optional[int] = None, gradient: bool = False) -> Trace:
+def trace(built: Any, width: int, batch: int, tokens: int, context: Optional[int] = None, gradient: bool = False, given: Optional[Dict[str, float]] = None, file: Optional[str] = None) -> Trace:
     """``context=None``: ``layer(x)`` on ``tokens`` tokens, and its backward pass when ``gradient``. A ``context``: ``layer.step(x, state)`` on one new token,
-    with ``state = layer.state(batch, context)``, which holds ``context`` tokens counting the new one."""
+    with ``state = layer.state(batch, context)``, which holds ``context`` tokens counting the new one; a step may return its output, or its output and a new state.
+    ``given``: operations for each output element of calls this file has no count for. ``file``: the layer's own file, to say which line made such a call."""
     fake, layer, kind = built
     torch, Record, Calls, tensors = _modes()
-    record = Record()
+    record = Record(given or {}, file)
     with fake:
         x = torch.empty(batch, 1 if context is not None else tokens, width, dtype=kind, requires_grad=gradient)
         state = layer.state(batch, context) if context is not None else None
@@ -269,11 +293,14 @@ def trace(built: Any, width: int, batch: int, tokens: int, context: Optional[int
         for i, t in enumerate(tensors(state)):
             record.name(t, "state", f"state {i}")
         record.name(x, "input", "x")
-        known = set(record.role)
         with record, Calls(record), torch.set_grad_enabled(gradient):
             out = layer.step(x, state) if context is not None else layer(x)
+            y = out[0] if isinstance(out, (tuple, list)) else out
+            want = (batch, x.shape[1], width)
+            if not isinstance(y, torch.Tensor) or tuple(y.shape) != want:
+                got = f"a tensor of {list(y.shape)}" if isinstance(y, torch.Tensor) else type(y).__name__
+                raise LayerError(f"{'step' if context is not None else 'forward'} returns {got}, where x was {list(want)}: it has to return one of the same shape")
             if gradient:
-                y = tensors(out)[0]
                 g = record.blank(y.shape, y)
                 record.name(g, "input", "gradient")
                 record.phase = "backward"
@@ -281,7 +308,9 @@ def trace(built: Any, width: int, batch: int, tokens: int, context: Optional[int
         for name, p in layer.named_parameters():
             if p.grad is not None:
                 record.name(p.grad, "weight gradient", f"{name} gradient")
-        ends = tensors(out) + ([x.grad] if gradient and x.grad is not None else []) + [p.grad for p in layer.parameters() if p.grad is not None]
-        kept = frozenset(record.key(t) for t in ends) | {i for i in known if record.role[i] == "state"}
+        if context is not None and isinstance(out, (tuple, list)):
+            for t in tensors(list(out[1:])):
+                if record.role.get(record.key(t)) is None:
+                    record.name(t, "new state", "new state")
         layer.zero_grad(set_to_none=True)
-    return Trace(record.kernels, record.size, record.role, record.label, record.fmt, kept, record.unknown)
+    return Trace(record.kernels, record.size, record.element, record.role, record.label, record.fmt, record.unknown, record.where)

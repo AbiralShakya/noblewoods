@@ -21,7 +21,7 @@ class Attention(nn.Module):
         x = x[0]
         q, k, v = x @ self.q, x @ self.k, x @ self.v
         scores = q @ k.T / (k.shape[-1] ** 0.5)
-        return (torch.softmax(scores, dim=-1) @ v) @ self.o
+        return ((torch.softmax(scores, dim=-1) @ v) @ self.o)[None]
 
 
 class Recurrent(nn.Module):
@@ -47,7 +47,7 @@ class Recurrent(nn.Module):
             y[k] = self.C @ s + self.D @ u[k]
             A, B = self.discretize(delta[k])
             s = A @ s + B @ u[k]
-        return y
+        return y[None]
 
 
 class Scan(Recurrent):
@@ -71,26 +71,26 @@ class Scan(Recurrent):
         for k in range(n):
             y[k] = self.C @ s[k] + self.D @ u[k]
         A[-1] @ s[-1] + Bu[-1]
-        return y
+        return y[None]
 
 
 def machine():
     """The A100 file for eager PyTorch with the 40 GB part's memory: 1,555 GB/s in place of 2,039 (NVIDIA A100 datasheet)."""
     from dataclasses import replace
-    from vlsr.layer_answer import _hardware
-    hw = _hardware(True)
+    from vlsr.layer_time import hardware
+    hw = hardware()
     return replace(hw, memory=[replace(m, bandwidth_bytes_per_s=1555e9, capacity_bytes=40 * 2**30) if m.name == "hbm" else m for m in hw.memory])
 
 
 def milliseconds(make, tokens, hw):
-    from vlsr.layer_answer import _time
     from vlsr.layer_price import operations
+    from vlsr.layer_time import run
     from vlsr.layer_trace import build, trace
     with torch.no_grad():
         t = trace(build(make), 256, 1, tokens)
     assert not t.unknown, t.unknown
-    ops = operations(t, "forward", "train_fwd", True)
-    return _time(ops, "train_fwd", 1, True, hw)["time_s"] * 1e3, len(ops)
+    ops = operations(t, "forward", "train_fwd")
+    return run(ops, "train_fwd", 1, hw) * 1e3, len(ops)
 
 
 def predictions():
