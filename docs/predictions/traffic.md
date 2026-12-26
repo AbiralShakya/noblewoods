@@ -143,3 +143,19 @@ This source measured what `vlsr traffic` answers: the highest Poisson rate at wh
 | At 0.75 a second: per token, 99% | 39.9 ms | 80.3 ms | **39.9 to 80.3 ms** |
 
 **The rule, fixed now.** The highest rate is supported if the measured capacity lies in the range or within 10% of an end of it.
+
+## The same model in BF16, where memory sets the limit
+
+Written 26 December 2026, 2:21 Pacific, before this trial's numbers were opened. The first trial with the default settings and BF16 weights. Its cache holds 70,656 tokens, 46 requests of this size, so the queue is for memory.
+
+**What the predictor had seen**: the capacity, 1.13 a second, from the name of a later plan. So only the times below are blind, not the highest rate. **One change**, from the 4-bit trial: its ledger gives the chip's mean clock under load, 1,202 MHz of 1,410 at the 300 W limit, so prompts are read at 0.85 of the SXM module's speed in place of 0.90, and VLSR's own power limit, which was far too slow there, is dropped.
+
+| | **Prediction** |
+|---|---:|
+| Highest rate (seen: 1.13) | 1.07 a second |
+| At 0.5 a second: first token, median and 99% | **383 and 874 ms** |
+| per token, median and 99% | **58.1 and 61.8 ms** |
+| At 0.75 a second: first token, median and 99% | **399 and 978 ms** |
+| per token, median and 99% | **65.6 and 72.2 ms** |
+| At 1.125 a second: first token, median and 99% | **519 and 9,704 ms** |
+| per token, median and 99% | **83.1 and 96.0 ms** |
