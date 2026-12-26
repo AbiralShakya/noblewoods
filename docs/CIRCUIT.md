@@ -100,7 +100,7 @@ Tried with the image of 25 December 2026 (`openroad/orfs@sha256:4910de467a12...`
 | CVFPU `fpnew_fma_multi`, 2 | `mac:bf16` | 0.97 | 1.13 | 1.11 | 1.00 | 7 arrays fit, not 8. Forward pass 0.96 of the speed, 1.9% more energy |
 | bfloat16-arithmetic `fp_fma`, 3 | `mac:bf16` | 0.92 | 1.32 | 1.30 | 1.00 | 6 arrays. 0.91 of the speed, 6.2% more |
 | bf16-fp32-ops, 0 | `mac:bf16` | 2.61 | 0.45 | 1.19 | 3.02 | 7 arrays. 0.32 of the speed, 2.4 times the energy |
-@@FM
+| logikbench `fmadd32`, 0 | `mac:bf16` | 1.48 | 0.48 | 1.54 | 1.91 | 5 arrays. 0.43 of the speed, 1.75 times the energy |
 | bfloat16-arithmetic `fp_fma`, 4 | `lane` | 1.09 | 1.39 | 1.25 | 0.99 | 0.2% more energy |
 | logikbench `fmadd32`, 0 | `lane` | 1.23 | 0.41 | 1.37 | 2.06 | 0.59 of the speed: the lane then sets the clock |
 | *our BF16 cell with a third register, asked for 2.5 ns* | `mac:bf16` | 0.98 | 1.41 | 1.10 | 0.79 | 7 arrays. **1.18 times the speed, 2.9% less energy**; generating, 1.06 times and 3.5% more |

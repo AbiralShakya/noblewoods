@@ -246,3 +246,8 @@ lane's multiply-add matters little there.
 chiplab in the chip: forward pass at 0.32 of the speed and 2.4 times the energy (1.9 to 3.0 with none or all of its glitches). Without a register between the multiplier and the rounding, seven eighths of what
 it switches is glitches, so for a design like this one the 42% decides the answer, and nobody has measured it there.
 The areas are above what I said because the tool enlarges gates for a clock neither design can make.
+
+### 4, `fmadd32` as a BF16 cell (3:08 AM)
+
+Energy without glitches 1.19 of ours, glitch energy 2.02, period 1.91 times ours (6.05 ns), forward pass at 0.43 of the speed: as predicted. Clock energy 0.48 and area 1.54: **both missed**, I said at least 0.5
+and at most 1.2.
