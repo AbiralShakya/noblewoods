@@ -49,6 +49,7 @@ vlsr doctor                   # checks the install
 vlsr ui                       # the app: where a token's time and energy go, part by part
 vlsr circuit                  # what each block of a 45 nm chip of ours is worth, on Qwen3-8B
 vlsr circuit sram --energy x0.5
+vlsr bundle nw45_vlsr_realistic_128.qwen4_35b_a3b.b16     # one claim of ours with everything it rests on; --check FOLDER runs it again
 vlsr follow attention --faster 20% --chip nvidia_b200     # a gain, followed to 8, 32 and 576 chips: what is left of it
 vlsr traffic                  # requests arriving at random: the slowest 1%, and the most one GPU can take
 vlsr memory                   # where the KV cache should live: HBM, server memory, CXL or flash
@@ -72,7 +73,7 @@ print(found)                               # time, energy and bytes at every bou
 found.save("one_stack")                    # index.html with both steps drawn, a CSV of every table, trace.json
 ```
 
-On Python 3.10 and 3.11 use `".[ui]"`: our own chips are then mapped with a simpler tiler, and their numbers differ. [Everything else VLSR does](docs/OVERVIEW.md): the other commands, the workbench, Docker, the bundled models, how to uninstall.
+On Python 3.10 and 3.11 use `".[ui]"`: our own chips are then mapped with a simpler tiler, and their numbers differ. Every answer then says so. The runs behind our main claims are in [bundles/](bundles/README.md), each with its inputs, its mapper and a check ([how](docs/BUNDLES.md)). [Everything else VLSR does](docs/OVERVIEW.md): the other commands, the workbench, Docker, the bundled models, how to uninstall.
 
 ## What to rely on
 

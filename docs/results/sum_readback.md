@@ -1,5 +1,8 @@
 # Waiting for a sum: a BF16 array needs more than one
 
+<!-- bundles: dated, a record of December 2026 -->
+*A record, kept as it was: these results were made when the wait was an option. It is now in the chip files, with as many sums as pay for themselves. Today's: [bundles](../../bundles/README.md).*
+
 Run on 22 December 2026. Prediction, written first: [sum_readback.md](../predictions/sum_readback.md). Modelled, at 45 nm and 25 C; the rule comes from [RTL of one array](attention_rtl.md), nothing is built.
 
 **With one sum for each output block, Qwen3-8B with 16 users runs at 193 tokens/s and not 263 on 64x64 arrays, and at 147 and not 329 on 128x64. Four sums bring both back to within 1%.**

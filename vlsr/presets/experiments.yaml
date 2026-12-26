@@ -1,0 +1,9 @@
+# The experiments `vlsr bundle NAME` knows. Every chip runs every model at every number of users: 18 in all, named CHIP.MODEL.bUSERS.
+# `reference` is the chip whose pace sets "the same traffic" for the others.
+claims:
+  reference: nw45_vlsr_realistic
+  chips: [nw45_vlsr_realistic, nw45_vlsr_realistic_128, nw45_vlsr2]
+  models: [qwen4_35b_a3b, qwen3_8b]
+  users: [1, 16, 64]
+  phase: decode
+  context: 4096

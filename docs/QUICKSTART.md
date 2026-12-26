@@ -42,7 +42,7 @@ ngspice and OpenROAD are needed only to re-characterize circuits and routed bloc
 | needs HotSpot | no | yes |
 | use it for | exploring designs and sweeps | numbers you quote, anything near a thermal limit, stacked packages |
 
-On this chip, Qwen4-35B-A3B at batch 1, the two give the same speed and 0.5278 against 0.5349 J a token, because nothing
+On this chip, Qwen4-35B-A3B at batch 1, fast mode takes 0.5278 J a token. Full physics takes 0.5349 at the same speed, because nothing
 throttles. On hot packages (HBM stacked on logic, wide I/O, four chips under one cooler) they differ, and only full physics
 can refuse a point.
 

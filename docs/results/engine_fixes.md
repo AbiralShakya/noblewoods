@@ -1,5 +1,8 @@
 # Engine fixes: what was wrong, what each fix changes (Dec 22, 2026)
 
+<!-- bundles: dated, a record of December 2026 -->
+*A record, kept as it was: these results come from the engine as each fix went in. Today's: [bundles](../../bundles/README.md).*
+
 Everything here is modelled; no such chip exists. The chip is `nw45_vlsr`, die held at 25 C, decode at 4,096 context, unless a line says otherwise. Every fix is
 an option that is off by default (`accuracy:` in a chip file, `vlsr/accuracy.py`); with none stated, seven reports are identical to those of the
 code before in every value but the run's own wall time. Predictions, with the misses: [engine_fixes.md](../predictions/engine_fixes.md).

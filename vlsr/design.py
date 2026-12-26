@@ -444,8 +444,8 @@ def missing_mapper_note(stated: Optional[str] = None) -> Optional[str]:
     """Said beside every result that the fallback mapper planned without being asked to: the difference is not small."""
     if stated or default_contraction_mapper() == "accelforge":
         return None
-    return ('AccelForge is not installed, so the simpler analytic mapper planned the arrays. On nw45_vlsr_realistic (Qwen3-8B, 16 users) it gives 226 tokens/s where '
-            'AccelForge gives 261. Install it with: pip install -e ".[ui,mapping]" from a checkout (Python 3.12+, pip 25.3+)')
+    return ('The analytic mapper made this result, because AccelForge is not installed. On nw45_vlsr_realistic it gives 226 tokens/s where AccelForge gives 261 (Qwen3-8B, 16 users), '
+            'and 693 where AccelForge gives 604 (SmolLM2-135M, 1 user). The GPUs that ship with VLSR come out the same either way. Install it with: pip install -e ".[ui,mapping]" from a checkout (Python 3.12+, pip 25.3+)')
 
 
 def mapper_option_names() -> set:

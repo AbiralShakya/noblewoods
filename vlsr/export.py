@@ -1,6 +1,7 @@
 """A step's data as plain tables, for a notebook or a spreadsheet: ``vlsr roofline MODEL CHIP --data DIR`` or ``vlsr.tables(MODEL, CHIP)``.
 
 operations  one row for every operation of the step, in the order it runs: time, energy, FLOPs, bytes from HBM, what it waited for,
+            the mapper that planned it and why it was not the default one, its tile, ``bytes_<boundary>`` at every memory and link,
             and ``t_<resource>_s``, the time it asks of each resource. ``time_s`` adds up to the step.
 resources   one row for every boundary and compute unit: load, peak rate, energy a bit or an operation, floor and busy time, and where the rate comes from.
 background  watts that no operation owns: leakage, standby, clocks.
@@ -44,15 +45,54 @@ def capture(model: str, chip: Any, **point: Any) -> Tuple[Dict[str, Any], Dict[s
     return report, {**seen[-1], "traffic_log": log}
 
 
+FELL_BACK = ": analytical fallback ("
+
+
+def planning(result: Mapping[str, Any]) -> Dict[str, Tuple[str, str, str]]:
+    """Operation -> (mapper that planned it, why it was not the default one, its tile). A fused kernel carries its members' reasons."""
+    declined: Dict[str, str] = {}
+    for line in (((result.get("constraints") or {}).get("mapping") or {}).get("fallback_messages") or ()):
+        name, found, why = line.partition(FELL_BACK)
+        if found:
+            declined[name] = why.rstrip(")")
+    default = result.get("contraction_mapper")
+    default = default.get("*") if isinstance(default, Mapping) else default
+    out = {}
+    for op in (result.get("report") or {}).get("ops") or []:
+        used = op.get("mapper") or ("analytic" if op.get("units") else "")
+        why = ""
+        if used and used != default:
+            why = "; ".join(dict.fromkeys(declined[name] for name in (op["name"], *(op.get("ops") or ())) if name in declined))
+        plans = op.get("tile_plans") or {}
+        if plans:
+            tile = "; ".join(dict.fromkeys(" x ".join(f"{k}={v}" for k, v in plan["tile"].items()) for plan in plans.values() if plan.get("tile")))
+        else:                                   # the analytic mapper states its folds in words
+            tile = "; ".join(dict.fromkeys(note for note in op.get("notes") or () if "output tiles across" in note))
+        out[op["name"]] = (used, why, tile)
+    return out
+
+
+def _bytes_at_each(op: Mapping[str, Any]) -> Dict[str, float]:
+    out = {f"bytes_{re.sub(r'[^A-Za-z0-9]+', '_', k)}": v for k, v in (op.get("bytes_by_level") or {}).items()}
+    for link, ways in (op.get("bytes_by_link") or {}).items():
+        out[f"bytes_{re.sub(r'[^A-Za-z0-9]+', '_', link)}"] = sum(ways.values()) if isinstance(ways, Mapping) else ways
+    return out
+
+
 def rows(report: Mapping[str, Any], result: Mapping[str, Any]) -> Dict[str, List[Dict[str, Any]]]:
     ops = (result.get("report") or {}).get("ops") or []
     terms = sorted({term for op in ops for term in (op.get("terms_s") or {})})
+    planned = planning(result)
+    at = {op["name"]: _bytes_at_each(op) for op in ops}
+    boundaries = sorted({k for held in at.values() for k in held})
     operations = []
     for op in ops:
         layer = re.match(r"^L(\d+)\.", op["name"])
         operations.append({"operation": op["name"], "layer": int(layer.group(1)) if layer else None, "kind": op.get("kind"), "time_s": op.get("time_s"),
                            "energy_j": op.get("energy_j"), "flops": op.get("flops"), "hbm_bytes": (op.get("bytes_by_level") or {}).get("hbm"),
-                           "bound_by": op.get("bound_by"), **{f"t_{re.sub(r'[^A-Za-z0-9]+', '_', t)}_s": (op.get("terms_s") or {}).get(t) for t in terms}})
+                           "bound_by": op.get("bound_by"),
+                           "planned_by": planned[op["name"]][0], "why_not_default": planned[op["name"]][1], "tile": planned[op["name"]][2],
+                           **{k: at[op["name"]].get(k) for k in boundaries}, **{f"t_{re.sub(r'[^A-Za-z0-9]+', '_', t)}_s": (op.get("terms_s") or {}).get(t) for t in terms}})
     # Time of the step that no operation holds, such as an A100's kernel launches: a row of its own, so that time_s still adds up.
     outside = report["summary"]["step_time_s"] - sum(op["time_s"] or 0.0 for op in operations)
     if operations and abs(outside) > 1e-9 * report["summary"]["step_time_s"]:

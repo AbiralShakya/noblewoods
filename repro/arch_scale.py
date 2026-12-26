@@ -1,7 +1,7 @@
 """How architectures scale from 1 to 72 chips and beyond a rack: every table of docs/results/arch_scale.md.
 
 usage: python repro/arch_scale.py                                  tables from the stored rank steps (seconds)
-       python repro/arch_scale.py --simulate                       rerun the rank steps first (about 30 minutes on 4 cores)
+       python repro/arch_scale.py --simulate [--workers N]         rerun the rank steps first (about 30 minutes on 4 cores)
        python repro/arch_scale.py --chip realistic [--simulate]    the same on examples/chips/nw45_vlsr_realistic.yaml, decode only (about an hour)
 
 Rank steps: data/rack/arch_scale_steps.json. Tables: data/rack/arch_scale.json and stdout. The realistic chip's files end in _realistic and
@@ -20,7 +20,8 @@ REALISTIC = "--chip" in sys.argv[1:] and sys.argv[sys.argv.index("--chip") + 1:]
 END = "_realistic" if REALISTIC else ""
 STEPS, OUT = ROOT / f"data/rack/arch_scale_steps{END}.json", ROOT / f"data/rack/arch_scale{END}.json"
 CHIP = "examples/chips/nw45_vlsr_realistic.yaml" if REALISTIC else "repro/inputs/nw45_vlsr_fast.yaml"
-COMMAND = "python repro/arch_scale.py --chip realistic --simulate"
+COMMAND = "python repro/arch_scale.py --chip realistic --simulate" if REALISTIC else "python repro/arch_scale.py --simulate"
+WORKERS = int(sys.argv[sys.argv.index("--workers") + 1]) if "--workers" in sys.argv[1:] else 4
 MODELS = {"qwen3_8b": ("Qwen3-8B (dense, GQA)", "data/models/qwen3_8b/config.json"),
           "qwen3_5_2b": ("Qwen3.5-2B (dense, GDN hybrid)", "data/models/qwen3_5_2b/config.json"),
           "mixtral": ("Mixtral-8x7B (8 experts, GQA)", "data/models/mixtral_8x7b/config.json"),
@@ -48,7 +49,10 @@ def made():
     import datetime
     import subprocess
     commit = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
-    return {"date": datetime.date.today().isoformat(), "command": COMMAND, "chip": CHIP, "engine_commit": commit}
+    from vlsr.design import default_contraction_mapper
+    from vlsr.engine_behaviour import ENGINE_BEHAVIOUR
+    return {"date": datetime.date.today().isoformat(), "command": COMMAND, "chip": CHIP, "engine_commit": commit, "engine_behaviour": ENGINE_BEHAVIOUR,
+            "mapper": default_contraction_mapper()}
 
 
 def simulate():
@@ -57,8 +61,8 @@ def simulate():
     jobs += [("qwen4_b128", MODELS["qwen4"][1], CHIP, "tp", 1, 128, "decode")]
     if not REALISTIC:                                # training runs on GPUs, whichever of our chips decodes
         jobs += [(f"train/{m}", path, chip, "tp", 1, 1, "train") for m, (_, path, chip) in TRAIN.items()]
-    steps = {"made": made()} if REALISTIC else {}
-    with ProcessPoolExecutor(4) as pool:
+    steps = {"made": made()}                          # one engine for every step below: a ratio of two engines is not an efficiency
+    with ProcessPoolExecutor(WORKERS) as pool:
         for done in as_completed([pool.submit(_simulate, job) for job in jobs]):
             key, step = done.result()
             steps[key] = step
@@ -70,6 +74,25 @@ def table(title, head, rows):
     print(f"\n### {title}\n\n| " + " | ".join(head) + " |\n|" + "---|" * len(head))
     for row in rows:
         print("| " + " | ".join(str(c) for c in row) + " |")
+
+
+def heading(made):
+    """What every reader of these tables needs first."""
+    other = "arch_scale_tables.md" if REALISTIC else "arch_scale_tables_realistic.md"
+    print(f"""# Scaling tables on `{Path(CHIP).stem}`
+
+**Two things here are not measured, and the results lean on both.**
+
+- **The all-to-all is modelled from an all-reduce curve.** We have found no published all-to-all on this network. Under *GB200 latency*, sending S bytes to N chips costs what the published
+  all-reduce of S / N bytes costs. Under *A100 latency* it is our fit to runs on 2 to 4 GPUs, carried to more. Every `ep` row rests on one of these.
+- **The switch's power is scaled from another product.** NVIDIA does not publish it for this switch. We take the 747 W of a Quantum-2 InfiniBand switch (QM9700) by its number of lanes: 374 W a chip, and it could be half
+  or one and a half times that. Every joule a token with a network in it rests on this.
+
+Everything is an estimate: no rack ran this, and our chip does not exist. **Every row comes from one engine and one chip file**, one chip and rank alike: made {made['date']} by `{made['command']}`,
+engine behaviour {made['engine_behaviour']}, commit {made['engine_commit']}, {made['mapper']}. Efficiency is tokens a second over N times those of one chip in the same column of the same table. Above 100% means that N chips hold N
+batches and each reads fewer experts for more tokens; it is a bigger batch, not a better network.
+
+Reading: {"[link_physics.md](link_physics.md), section 3" if REALISTIC else "[arch_scale.md](arch_scale.md)"}. The other chip: [{other}]({other}).""")
 
 
 def ms(s):
@@ -92,8 +115,8 @@ def main():
     if "--simulate" in sys.argv[1:]:
         simulate()
     steps, out = json.loads(STEPS.read_text()), {}
-    if REALISTIC:
-        out["made"] = steps.pop("made")
+    out["made"] = steps.pop("made")
+    heading(out["made"])
     shapes = {m: rack.model_shape(str(ROOT / path), steps[m]["activation_format"]) for m, (_, path) in MODELS.items()}
 
     def run(m, s, n, **kw):

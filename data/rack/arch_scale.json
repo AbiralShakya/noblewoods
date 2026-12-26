@@ -1,4 +1,12 @@
 {
+ "made": {
+  "chip": "repro/inputs/nw45_vlsr_fast.yaml",
+  "command": "python repro/arch_scale.py --simulate",
+  "date": "2026-12-26",
+  "engine_behaviour": 11,
+  "engine_commit": "fbea939",
+  "mapper": "accelforge"
+ },
  "scaling": [
   {
    "model": "qwen3_8b",
@@ -53,20 +61,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 2.468920205035967,
-    "chips_waiting_j": 0.44679831098817024,
+    "chips_compute_j": 2.5798509220054764,
+    "chips_waiting_j": 0.44198645039500684,
     "nvl72_link_j": 0.0008878246993077502,
     "nvl72_lanes_idle_j": 0.3181505304184665,
     "nvl72_switch_j": 7.027024973238993,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 2727.1679931924396,
-   "j_per_token": 0.6413613652738066,
-   "tokens_per_s_per_mw": 1559183.409142653,
+   "rack_power_w": 2755.3701078906997,
+   "j_per_token": 0.6479937937973281,
+   "tokens_per_s_per_mw": 1543224.6567360924,
    "switch_power_pro_rata": {
-    "rack_power_w": 2540.4179931924396,
-    "j_per_token": 0.5974424591910629,
-    "tokens_per_s_per_mw": 1673801.3588019845
+    "rack_power_w": 2568.6201078906993,
+    "j_per_token": 0.6040748877145844,
+    "tokens_per_s_per_mw": 1655423.889218987
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -137,20 +145,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 2.8069475958920016,
-    "chips_waiting_j": 0.40702038696072235,
+    "chips_compute_j": 2.9127296306497614,
+    "chips_waiting_j": 0.40221315314945555,
     "nvl72_link_j": 0.0008878246993077502,
     "nvl72_lanes_idle_j": 0.4089665683867893,
     "nvl72_switch_j": 9.030093706106047,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 2616.9372159714853,
-   "j_per_token": 0.7908697551278042,
-   "tokens_per_s_per_mw": 1264430.702421286,
+   "rack_power_w": 2637.8196615921843,
+   "j_per_token": 0.7971806801869601,
+   "tokens_per_s_per_mw": 1254420.7666516372,
    "switch_power_pro_rata": {
-    "rack_power_w": 2430.1872159714853,
-    "j_per_token": 0.7344316694646414,
-    "tokens_per_s_per_mw": 1361597.0573939744
+    "rack_power_w": 2451.0696615921843,
+    "j_per_token": 0.7407425945237973,
+    "tokens_per_s_per_mw": 1349996.6214888345
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -221,20 +229,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 2.8069475958920016,
-    "chips_waiting_j": 0.08740485014677073,
+    "chips_compute_j": 2.9127296306497614,
+    "chips_waiting_j": 0.08637252949563143,
     "nvl72_link_j": 0.0008878246993077502,
     "nvl72_lanes_idle_j": 0.34280343679855035,
     "nvl72_switch_j": 7.570777674292402,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 2666.2352005274465,
-   "j_per_token": 0.6755513363643145,
-   "tokens_per_s_per_mw": 1480272.4029557914,
+   "rack_power_w": 2692.0740376337544,
+   "j_per_token": 0.6820981934959783,
+   "tokens_per_s_per_mw": 1466064.5777034976,
    "switch_power_pro_rata": {
-    "rack_power_w": 2479.4852005274465,
-    "j_per_token": 0.6282339758999871,
-    "tokens_per_s_per_mw": 1591763.639601684
+    "rack_power_w": 2505.324037633755,
+    "j_per_token": 0.6347808330316509,
+    "tokens_per_s_per_mw": 1575346.8724380007
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -305,20 +313,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 2.468920205035967,
-    "chips_waiting_j": 0.8935966219763405,
+    "chips_compute_j": 2.5798509220054764,
+    "chips_waiting_j": 0.8839729007900137,
     "nvl72_link_j": 0.0017756493986155004,
     "nvl72_lanes_idle_j": 0.40196329623290966,
     "nvl72_switch_j": 7.996876456547373,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 4944.651727869543,
-   "j_per_token": 0.7351957643244503,
-   "tokens_per_s_per_mw": 1360181.9386417037,
+   "rack_power_w": 4987.236288000687,
+   "j_per_token": 0.7415274515608993,
+   "tokens_per_s_per_mw": 1348567.7406750373,
    "switch_power_pro_rata": {
-    "rack_power_w": 4944.651727869543,
-    "j_per_token": 0.7351957643244503,
-    "tokens_per_s_per_mw": 1360181.9386417037
+    "rack_power_w": 4987.236288000687,
+    "j_per_token": 0.7415274515608993,
+    "tokens_per_s_per_mw": 1348567.7406750373
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -390,20 +398,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 3.431575595200007,
-    "chips_waiting_j": 0.78252884560281,
+    "chips_compute_j": 3.530735753729674,
+    "chips_waiting_j": 0.772921509443111,
     "nvl72_link_j": 0.0017756493986155004,
     "nvl72_lanes_idle_j": 0.6346002679654185,
     "nvl72_switch_j": 12.614883023998871,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 4654.012161465076,
-   "j_per_token": 1.0915852113853577,
-   "tokens_per_s_per_mw": 916098.8895506153,
+   "rack_power_w": 4677.875388085882,
+   "j_per_token": 1.0971822627834806,
+   "tokens_per_s_per_mw": 911425.5980251308,
    "switch_power_pro_rata": {
-    "rack_power_w": 4654.012161465076,
-    "j_per_token": 1.0915852113853577,
-    "tokens_per_s_per_mw": 916098.8895506153
+    "rack_power_w": 4677.875388085882,
+    "j_per_token": 1.0971822627834806,
+    "tokens_per_s_per_mw": 911425.5980251308
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -474,20 +482,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 3.431575595200007,
-    "chips_waiting_j": 0.24900671195493476,
+    "chips_compute_j": 3.530735753729674,
+    "chips_waiting_j": 0.24594958351651974,
     "nvl72_link_j": 0.0017756493986155004,
     "nvl72_lanes_idle_j": 0.5197091608559736,
     "nvl72_switch_j": 10.334214206734309,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 4728.343025758784,
-   "j_per_token": 0.90851758275899,
-   "tokens_per_s_per_mw": 1100694.1626415153,
+   "rack_power_w": 4759.60329665981,
+   "j_per_token": 0.9145240221396933,
+   "tokens_per_s_per_mw": 1093464.989208616,
    "switch_power_pro_rata": {
-    "rack_power_w": 4728.343025758784,
-    "j_per_token": 0.90851758275899,
-    "tokens_per_s_per_mw": 1100694.1626415153
+    "rack_power_w": 4759.60329665981,
+    "j_per_token": 0.9145240221396933,
+    "tokens_per_s_per_mw": 1093464.989208616
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -558,20 +566,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 2.468920205035967,
-    "chips_waiting_j": 1.787193243952681,
+    "chips_compute_j": 2.5798509220054764,
+    "chips_waiting_j": 1.7679458015800273,
     "nvl72_link_j": 0.003551298797231001,
     "nvl72_lanes_idle_j": 0.5695888278617957,
     "nvl72_switch_j": 11.341984417811931,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 9585.556550341547,
-   "j_per_token": 1.0107023745912254,
-   "tokens_per_s_per_mw": 989410.9533525597,
+   "rack_power_w": 9639.902124485228,
+   "j_per_token": 1.016432579253529,
+   "tokens_per_s_per_mw": 983833.0848607814,
    "switch_power_pro_rata": {
-    "rack_power_w": 9585.556550341547,
-    "j_per_token": 1.0107023745912254,
-    "tokens_per_s_per_mw": 989410.9533525597
+    "rack_power_w": 9639.902124485228,
+    "j_per_token": 1.016432579253529,
+    "tokens_per_s_per_mw": 983833.0848607814
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -643,20 +651,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 5.292345215512565,
-    "chips_waiting_j": 1.545917102074879,
+    "chips_compute_j": 5.468767083591559,
+    "chips_waiting_j": 1.526707284657683,
     "nvl72_link_j": 0.003551298797231001,
     "nvl72_lanes_idle_j": 1.063455245231735,
     "nvl72_switch_j": 21.145578153894846,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 9236.39179141138,
-   "j_per_token": 1.8156779384694535,
-   "tokens_per_s_per_mw": 550758.4681251134,
+   "rack_power_w": 9286.375604050932,
+   "j_per_token": 1.8255036916358158,
+   "tokens_per_s_per_mw": 547794.0168414067,
    "switch_power_pro_rata": {
-    "rack_power_w": 9236.39179141138,
-    "j_per_token": 1.8156779384694535,
-    "tokens_per_s_per_mw": 550758.4681251134
+    "rack_power_w": 9286.375604050932,
+    "j_per_token": 1.8255036916358158,
+    "tokens_per_s_per_mw": 547794.0168414067
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -727,20 +735,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 5.292345215512565,
-    "chips_waiting_j": 0.6971701782339568,
+    "chips_compute_j": 5.468767083591559,
+    "chips_waiting_j": 0.6885070281759018,
     "nvl72_link_j": 0.003551298797231001,
     "nvl72_lanes_idle_j": 0.8784192007792867,
     "nvl72_switch_j": 17.47248327936573,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 9366.985913288441,
-   "j_per_token": 1.521498073293048,
-   "tokens_per_s_per_mw": 657246.9709643826,
+   "rack_power_w": 9431.535516411353,
+   "j_per_token": 1.5319829931693567,
+   "tokens_per_s_per_mw": 652748.7605663338,
    "switch_power_pro_rata": {
-    "rack_power_w": 9366.985913288441,
-    "j_per_token": 1.521498073293048,
-    "tokens_per_s_per_mw": 657246.9709643826
+    "rack_power_w": 9431.535516411353,
+    "j_per_token": 1.5319829931693567,
+    "tokens_per_s_per_mw": 652748.7605663338
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -811,20 +819,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 0.47670189347991354,
-    "chips_waiting_j": 0.2774696884502189,
+    "chips_compute_j": 0.4925405414462069,
+    "chips_waiting_j": 0.27427922704114105,
     "nvl72_link_j": 0.0002959415664359167,
     "nvl72_lanes_idle_j": 0.11238317138161283,
     "nvl72_switch_j": 2.482024292039846,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 2519.7271671058306,
-   "j_per_token": 0.2093046866823767,
-   "tokens_per_s_per_mw": 4777723.881154732,
+   "rack_power_w": 2529.243789675301,
+   "j_per_token": 0.21009519834220267,
+   "tokens_per_s_per_mw": 4759747.047484645,
    "switch_power_pro_rata": {
-    "rack_power_w": 2332.9771671058306,
-    "j_per_token": 0.19379203485712765,
-    "tokens_per_s_per_mw": 5160170.802361644
+    "rack_power_w": 2342.493789675301,
+    "j_per_token": 0.19458254651695361,
+    "tokens_per_s_per_mw": 5139207.076380161
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -896,20 +904,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 0.7151209627989535,
-    "chips_waiting_j": 0.2575046698745558,
+    "chips_compute_j": 0.73494284458505,
+    "chips_waiting_j": 0.25431699293067944,
     "nvl72_link_j": 0.0002959415664359167,
     "nvl72_lanes_idle_j": 0.1572489467649301,
     "nvl72_switch_j": 3.471598753298618,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 2475.4600777512596,
-   "j_per_token": 0.2876105796439683,
-   "tokens_per_s_per_mw": 3476923.558368037,
+   "rack_power_w": 2484.4082252044554,
+   "j_per_token": 0.28865021744660707,
+   "tokens_per_s_per_mw": 3464400.646727295,
    "switch_power_pro_rata": {
-    "rack_power_w": 2288.7100777512596,
-    "j_per_token": 0.26591308743585196,
-    "tokens_per_s_per_mw": 3760627.239684985
+    "rack_power_w": 2297.6582252044554,
+    "j_per_token": 0.26695272523849073,
+    "tokens_per_s_per_mw": 3745981.611937537
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -980,20 +988,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 0.7151209627989535,
-    "chips_waiting_j": 0.0461842089151511,
+    "chips_compute_j": 0.73494284458505,
+    "chips_waiting_j": 0.04561248981583645,
     "nvl72_link_j": 0.0002959415664359167,
     "nvl72_lanes_idle_j": 0.11135433052707523,
     "nvl72_switch_j": 2.4593318360274035,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 2530.380977438198,
-   "j_per_token": 0.2082679549896887,
-   "tokens_per_s_per_mw": 4801506.789892423,
+   "rack_power_w": 2544.998638337361,
+   "j_per_token": 0.20947109015761256,
+   "tokens_per_s_per_mw": 4773928.465486903,
    "switch_power_pro_rata": {
-    "rack_power_w": 2343.6309774381975,
-    "j_per_token": 0.19289713101451741,
-    "tokens_per_s_per_mw": 5184110.2806487065
+    "rack_power_w": 2358.2486383373607,
+    "j_per_token": 0.19410026618244128,
+    "tokens_per_s_per_mw": 5151976.448399442
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -1064,20 +1072,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 5.943346825582278,
-    "chips_waiting_j": 0.2980923555011049,
+    "chips_compute_j": 6.19607541875278,
+    "chips_waiting_j": 0.29381771603877166,
     "nvl72_link_j": 0.000789177510495778,
     "nvl72_lanes_idle_j": 0.7695042873198582,
     "nvl72_switch_j": 16.981145628412555,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 2638.6146822941414,
-   "j_per_token": 1.4995548921453932,
-   "tokens_per_s_per_mw": 666864.551099769,
+   "rack_power_w": 2665.9383840456694,
+   "j_per_token": 1.515083264252154,
+   "tokens_per_s_per_mw": 660029.7314310317,
    "switch_power_pro_rata": {
-    "rack_power_w": 2451.8646822941414,
-    "j_per_token": 1.3934227319678147,
-    "tokens_per_s_per_mw": 717657.3031701467
+    "rack_power_w": 2479.18838404567,
+    "j_per_token": 1.4089511040745755,
+    "tokens_per_s_per_mw": 709747.8380250945
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -1148,20 +1156,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 6.2510757994997395,
-    "chips_waiting_j": 0.29925007024404754,
+    "chips_compute_j": 6.499795674603236,
+    "chips_waiting_j": 0.29497653079240377,
     "nvl72_link_j": 0.000789177510495778,
     "nvl72_lanes_idle_j": 0.8408328896764476,
     "nvl72_switch_j": 18.554393001188586,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 2611.499697070868,
-   "j_per_token": 1.6216463086324573,
-   "tokens_per_s_per_mw": 616657.2788879623,
+   "rack_power_w": 2636.1032252919526,
+   "j_per_token": 1.6369242046106982,
+   "tokens_per_s_per_mw": 610901.8347846015,
    "switch_power_pro_rata": {
-    "rack_power_w": 2424.7496970708676,
-    "j_per_token": 1.5056813523750285,
-    "tokens_per_s_per_mw": 664151.1488620233
+    "rack_power_w": 2449.353225291952,
+    "j_per_token": 1.5209592483532695,
+    "tokens_per_s_per_mw": 657479.8115614814
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -1232,20 +1240,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 6.2510757994997395,
-    "chips_waiting_j": 0.06426191017457719,
+    "chips_compute_j": 6.499795674603236,
+    "chips_waiting_j": 0.06334419674465191,
     "nvl72_link_j": 0.000789177510495778,
     "nvl72_lanes_idle_j": 0.7820212171535686,
     "nvl72_switch_j": 17.257223195132013,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 2635.6300424155825,
-   "j_per_token": 1.5222107062168997,
-   "tokens_per_s_per_mw": 656939.2764850978,
+   "rack_power_w": 2662.446091074902,
+   "j_per_token": 1.537698341321498,
+   "tokens_per_s_per_mw": 650322.6108318488,
    "switch_power_pro_rata": {
-    "rack_power_w": 2448.880042415583,
-    "j_per_token": 1.4143530612473247,
-    "tokens_per_s_per_mw": 707037.0386288804
+    "rack_power_w": 2475.6960910749017,
+    "j_per_token": 1.4298406963519228,
+    "tokens_per_s_per_mw": 699378.6108839867
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -1316,20 +1324,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 5.943346825582278,
-    "chips_waiting_j": 0.5961847110022098,
+    "chips_compute_j": 6.19607541875278,
+    "chips_waiting_j": 0.5876354320775433,
     "nvl72_link_j": 0.001578355020991556,
     "nvl72_lanes_idle_j": 0.8440045235993631,
     "nvl72_switch_j": 16.769745715022218,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 4841.848153667766,
-   "j_per_token": 1.5096787581391913,
-   "tokens_per_s_per_mw": 662392.5749823665,
+   "rack_power_w": 4890.793962315425,
+   "j_per_token": 1.5249399652795559,
+   "tokens_per_s_per_mw": 655763.520380081,
    "switch_power_pro_rata": {
-    "rack_power_w": 4841.848153667766,
-    "j_per_token": 1.5096787581391913,
-    "tokens_per_s_per_mw": 662392.5749823665
+    "rack_power_w": 4890.793962315425,
+    "j_per_token": 1.5249399652795559,
+    "tokens_per_s_per_mw": 655763.520380081
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -1401,20 +1409,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 6.692890583251412,
-    "chips_waiting_j": 0.6060799356482823,
+    "chips_compute_j": 6.937652713656804,
+    "chips_waiting_j": 0.5975350972377053,
     "nvl72_link_j": 0.001578355020991556,
     "nvl72_lanes_idle_j": 1.0081755119585971,
     "nvl72_switch_j": 20.028654635568497,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 4755.99091970128,
-   "j_per_token": 1.7710861888404863,
-   "tokens_per_s_per_mw": 564625.2600810414,
+   "rack_power_w": 4795.636339800064,
+   "j_per_token": 1.785849769590162,
+   "tokens_per_s_per_mw": 559957.515479867,
    "switch_power_pro_rata": {
-    "rack_power_w": 4755.99091970128,
-    "j_per_token": 1.7710861888404863,
-    "tokens_per_s_per_mw": 564625.2600810414
+    "rack_power_w": 4795.636339800064,
+    "j_per_token": 1.785849769590162,
+    "tokens_per_s_per_mw": 559957.515479867
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -1485,20 +1493,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 6.692890583251412,
-    "chips_waiting_j": 0.1928593083893025,
+    "chips_compute_j": 6.937652713656804,
+    "chips_waiting_j": 0.19014027492649774,
     "nvl72_link_j": 0.001578355020991556,
     "nvl72_lanes_idle_j": 0.9060500834168682,
     "nvl72_switch_j": 18.001393464666663,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 4816.8007414664735,
-   "j_per_token": 1.6121732371715773,
-   "tokens_per_s_per_mw": 620280.7346897881,
+   "rack_power_w": 4861.998790826903,
+   "j_per_token": 1.627300930730489,
+   "tokens_per_s_per_mw": 614514.4890632514,
    "switch_power_pro_rata": {
-    "rack_power_w": 4816.8007414664735,
-    "j_per_token": 1.6121732371715773,
-    "tokens_per_s_per_mw": 620280.7346897881
+    "rack_power_w": 4861.998790826903,
+    "j_per_token": 1.627300930730489,
+    "tokens_per_s_per_mw": 614514.4890632514
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -1569,20 +1577,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 47.546774604658225,
-    "chips_waiting_j": 1.0201495243973575,
+    "chips_compute_j": 49.56860335002224,
+    "chips_waiting_j": 1.005520597039798,
     "nvl72_link_j": 0.0013810606433676113,
     "nvl72_lanes_idle_j": 5.815651436864496,
     "nvl72_switch_j": 128.28717256082984,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 2659.1772735165678,
-   "j_per_token": 1.42711819677651,
-   "tokens_per_s_per_mw": 700712.8086928893,
+   "rack_power_w": 2688.3964509705697,
+   "j_per_token": 1.4427994453546855,
+   "tokens_per_s_per_mw": 693097.022749526,
    "switch_power_pro_rata": {
-    "rack_power_w": 2472.427273516568,
-    "j_per_token": 1.326893843213362,
-    "tokens_per_s_per_mw": 753639.7919959313
+    "rack_power_w": 2501.6464509705697,
+    "j_per_token": 1.3425750917915371,
+    "tokens_per_s_per_mw": 744837.2952201848
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -1654,20 +1662,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 26.40984381871589,
-    "chips_waiting_j": 1.2165727129626076,
+    "chips_compute_j": 27.118638947701772,
+    "chips_waiting_j": 1.2019509717634544,
     "nvl72_link_j": 0.0013810606433676113,
     "nvl72_lanes_idle_j": 3.5757960881379294,
     "nvl72_switch_j": 78.88417816083003,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 2606.2122811807903,
-   "j_per_token": 0.8600607175100767,
-   "tokens_per_s_per_mw": 1162708.6084050618,
+   "rack_power_w": 2622.6461064663713,
+   "j_per_token": 0.8654839471021606,
+   "tokens_per_s_per_mw": 1155422.9322776352,
    "switch_power_pro_rata": {
-    "rack_power_w": 2419.4622811807903,
-    "j_per_token": 0.7984324533219282,
-    "tokens_per_s_per_mw": 1252454.1003305132
+    "rack_power_w": 2435.8961064663713,
+    "j_per_token": 0.8038556829140121,
+    "tokens_per_s_per_mw": 1244004.391901487
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -1738,20 +1746,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 26.40984381871589,
-    "chips_waiting_j": 0.06653910890244873,
+    "chips_compute_j": 27.118638947701772,
+    "chips_waiting_j": 0.06573938882026423,
     "nvl72_link_j": 0.0013810606433676113,
     "nvl72_lanes_idle_j": 3.33350509920322,
     "nvl72_switch_j": 73.54012753884805,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 2624.536285957369,
-   "j_per_token": 0.8074327861430701,
-   "tokens_per_s_per_mw": 1238493.1813046401,
+   "rack_power_w": 2642.5153331847373,
+   "j_per_token": 0.8129640002751303,
+   "tokens_per_s_per_mw": 1230066.7676078787,
    "switch_power_pro_rata": {
-    "rack_power_w": 2437.786285957369,
-    "j_per_token": 0.7499795615033451,
-    "tokens_per_s_per_mw": 1333369.6694287045
+    "rack_power_w": 2455.7653331847373,
+    "j_per_token": 0.7555107756354053,
+    "tokens_per_s_per_mw": 1323607.8587482392
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -1822,20 +1830,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 1.9694461499411344,
-    "chips_waiting_j": 0.36393933282092844,
+    "chips_compute_j": 2.0382432119571825,
+    "chips_waiting_j": 0.35862365539389446,
     "nvl72_link_j": 0.0004932359440598613,
     "nvl72_lanes_idle_j": 0.36432176130216065,
     "nvl72_switch_j": 8.041041404722666,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 2494.146368647726,
-   "j_per_token": 0.6712026177956844,
-   "tokens_per_s_per_mw": 1489863.0808147448,
+   "rack_power_w": 2508.8896686449575,
+   "j_per_token": 0.6751702043324977,
+   "tokens_per_s_per_mw": 1481108.0133321981,
    "switch_power_pro_rata": {
-    "rack_power_w": 2307.396368647726,
-    "j_per_token": 0.6209461090161676,
-    "tokens_per_s_per_mw": 1610445.7141770462
+    "rack_power_w": 2322.139668644957,
+    "j_per_token": 0.624913695552981,
+    "tokens_per_s_per_mw": 1600220.9698974642
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -1907,20 +1915,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 3.7788369711901306,
-    "chips_waiting_j": 0.38051910309412834,
+    "chips_compute_j": 3.866445125649292,
+    "chips_waiting_j": 0.3752071764011294,
     "nvl72_link_j": 0.0004932359440598613,
     "nvl72_lanes_idle_j": 0.6939226793344115,
     "nvl72_switch_j": 15.31082885641667,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 2459.526680953302,
-   "j_per_token": 1.2602875528737125,
-   "tokens_per_s_per_mw": 793469.7107178407,
+   "rack_power_w": 2469.5645572038025,
+   "j_per_token": 1.2654310671090976,
+   "tokens_per_s_per_mw": 790244.5466938945,
    "switch_power_pro_rata": {
-    "rack_power_w": 2272.776680953302,
-    "j_per_token": 1.1645948725211084,
-    "tokens_per_s_per_mw": 858667.6994680611
+    "rack_power_w": 2282.8145572038025,
+    "j_per_token": 1.1697383867564934,
+    "tokens_per_s_per_mw": 854892.0094627722
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -1991,20 +1999,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 3.7788369711901306,
-    "chips_waiting_j": 0.06824720406844025,
+    "chips_compute_j": 3.866445125649292,
+    "chips_waiting_j": 0.06729449461951668,
     "nvl72_link_j": 0.0004932359440598613,
     "nvl72_lanes_idle_j": 0.6174316522713201,
     "nvl72_switch_j": 13.623717327631313,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 2479.5506045090824,
-   "j_per_token": 1.130545399444079,
-   "tokens_per_s_per_mw": 884528.8305022762,
+   "rack_power_w": 2491.4290837570625,
+   "j_per_token": 1.1359613647572189,
+   "tokens_per_s_per_mw": 880311.6294485272,
    "switch_power_pro_rata": {
-    "rack_power_w": 2292.800604509082,
-    "j_per_token": 1.0453971661463832,
-    "tokens_per_s_per_mw": 956574.2402825432
+    "rack_power_w": 2304.6790837570625,
+    "j_per_token": 1.050813131459523,
+    "tokens_per_s_per_mw": 951643.988889874
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -2075,20 +2083,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 1.9694461499411344,
-    "chips_waiting_j": 0.7278786656418569,
+    "chips_compute_j": 2.0382432119571825,
+    "chips_waiting_j": 0.7172473107877889,
     "nvl72_link_j": 0.0009864718881197226,
     "nvl72_lanes_idle_j": 0.4572833285802607,
     "nvl72_switch_j": 9.08718492015722,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 4528.806640621677,
-   "j_per_token": 0.765173721013037,
-   "tokens_per_s_per_mw": 1306892.7650521887,
+   "rack_power_w": 4550.323097736055,
+   "j_per_token": 0.7688090777106608,
+   "tokens_per_s_per_mw": 1300713.049562023,
    "switch_power_pro_rata": {
-    "rack_power_w": 4528.806640621677,
-    "j_per_token": 0.765173721013037,
-    "tokens_per_s_per_mw": 1306892.7650521887
+    "rack_power_w": 4550.323097736055,
+    "j_per_token": 0.7688090777106608,
+    "tokens_per_s_per_mw": 1300713.049562023
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -2160,20 +2168,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 6.119410538872337,
-    "chips_waiting_j": 0.7863574668208072,
+    "chips_compute_j": 6.21283501501192,
+    "chips_waiting_j": 0.775737263847036,
     "nvl72_link_j": 0.0009864718881197226,
     "nvl72_lanes_idle_j": 1.231139823848862,
     "nvl72_switch_j": 24.448777494206407,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 4480.391596961843,
-   "j_per_token": 2.0366669872272833,
-   "tokens_per_s_per_mw": 490998.2860582422,
+   "rack_power_w": 4491.77648376499,
+   "j_per_token": 2.0418422543001467,
+   "tokens_per_s_per_mw": 489753.79850915854,
    "switch_power_pro_rata": {
-    "rack_power_w": 4480.391596961843,
-    "j_per_token": 2.0366669872272833,
-    "tokens_per_s_per_mw": 490998.2860582422
+    "rack_power_w": 4491.77648376499,
+    "j_per_token": 2.0418422543001467,
+    "tokens_per_s_per_mw": 489753.79850915854
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -2244,20 +2252,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 6.119410538872337,
-    "chips_waiting_j": 0.1907522158375,
+    "chips_compute_j": 6.21283501501192,
+    "chips_waiting_j": 0.18817599912262456,
     "nvl72_link_j": 0.0009864718881197226,
     "nvl72_lanes_idle_j": 1.0899437726584356,
     "nvl72_switch_j": 21.64593714239276,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 4510.850751290699,
-   "j_per_token": 1.815439383853072,
-   "tokens_per_s_per_mw": 550830.8395720759,
+   "rack_power_w": 4524.959007359597,
+   "j_per_token": 1.8211174000671162,
+   "tokens_per_s_per_mw": 549113.4179285452,
    "switch_power_pro_rata": {
-    "rack_power_w": 4510.850751290699,
-    "j_per_token": 1.815439383853072,
-    "tokens_per_s_per_mw": 550830.8395720759
+    "rack_power_w": 4524.959007359597,
+    "j_per_token": 1.8211174000671162,
+    "tokens_per_s_per_mw": 549113.4179285452
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -2328,20 +2336,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 15.755569199529075,
-    "chips_waiting_j": 1.2570508489933991,
+    "chips_compute_j": 16.30594569565746,
+    "chips_waiting_j": 1.2386904349902335,
     "nvl72_link_j": 0.003452651608419029,
     "nvl72_lanes_idle_j": 2.491097423439729,
     "nvl72_switch_j": 54.98254956245342,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 2530.0673144601733,
-   "j_per_token": 0.5819509350470629,
-   "tokens_per_s_per_mw": 1718357.9229392065,
+   "rack_power_w": 2548.137411996125,
+   "j_per_token": 0.5861073106886661,
+   "tokens_per_s_per_mw": 1706172.2004883664,
    "switch_power_pro_rata": {
-    "rack_power_w": 2343.3173144601733,
-    "j_per_token": 0.5389958182013961,
-    "tokens_per_s_per_mw": 1855301.9638203378
+    "rack_power_w": 2361.3874119961247,
+    "j_per_token": 0.5431521938429993,
+    "tokens_per_s_per_mw": 1841104.59524178
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -2413,20 +2421,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 10.563726203970136,
-    "chips_waiting_j": 1.3303677335664932,
+    "chips_compute_j": 10.81851459441671,
+    "chips_waiting_j": 1.3120147958630104,
     "nvl72_link_j": 0.003452651608419029,
     "nvl72_lanes_idle_j": 1.9277837371551467,
     "nvl72_switch_j": 42.55791557669964,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 2474.174552418666,
-   "j_per_token": 0.44049410861718624,
-   "tokens_per_s_per_mw": 2270177.9216508325,
+   "rack_power_w": 2484.5496660024583,
+   "j_per_token": 0.4423412605917416,
+   "tokens_per_s_per_mw": 2260697.9929076727,
    "switch_power_pro_rata": {
-    "rack_power_w": 2287.424552418666,
-    "j_per_token": 0.40724573707288964,
-    "tokens_per_s_per_mw": 2455519.8715831325
+    "rack_power_w": 2297.7996660024583,
+    "j_per_token": 0.409092889047445,
+    "tokens_per_s_per_mw": 2444432.6136503047
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -2497,20 +2505,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 10.563726203970136,
-    "chips_waiting_j": 0.0740909285260736,
+    "chips_compute_j": 10.81851459441671,
+    "chips_waiting_j": 0.07306881549572608,
     "nvl72_link_j": 0.003452651608419029,
     "nvl72_lanes_idle_j": 1.6237711664088346,
     "nvl72_switch_j": 35.85251322174468,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 2506.3663420446615,
-   "j_per_token": 0.37591839197076676,
-   "tokens_per_s_per_mw": 2660151.8344379514,
+   "rack_power_w": 2519.5846210574528,
+   "j_per_token": 0.377900941013081,
+   "tokens_per_s_per_mw": 2646196.1098037725,
    "switch_power_pro_rata": {
-    "rack_power_w": 2319.616342044662,
-    "j_per_token": 0.34790861601627876,
-    "tokens_per_s_per_mw": 2874318.007557507
+    "rack_power_w": 2332.8346210574528,
+    "j_per_token": 0.349891165058593,
+    "tokens_per_s_per_mw": 2858031.5819993326
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -2581,20 +2589,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 31.51113839905815,
-    "chips_waiting_j": 4.822099154408662,
+    "chips_compute_j": 32.61189139131492,
+    "chips_waiting_j": 4.751667845356882,
     "nvl72_link_j": 0.007398539160897918,
     "nvl72_lanes_idle_j": 5.573047445382738,
     "nvl72_switch_j": 110.7023220037675,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 4634.218084524254,
-   "j_per_token": 0.5961562716475701,
-   "tokens_per_s_per_mw": 1677412.5301682143,
+   "rack_power_w": 4665.504025734915,
+   "j_per_token": 0.6001809657225896,
+   "tokens_per_s_per_mw": 1666164.1356720587,
    "switch_power_pro_rata": {
-    "rack_power_w": 4634.218084524254,
-    "j_per_token": 0.5961562716475701,
-    "tokens_per_s_per_mw": 1677412.5301682143
+    "rack_power_w": 4665.504025734915,
+    "j_per_token": 0.6001809657225896,
+    "tokens_per_s_per_mw": 1666164.1356720587
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -2666,20 +2674,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 19.002578245583482,
-    "chips_waiting_j": 5.214915878269539,
+    "chips_compute_j": 19.381244454345943,
+    "chips_waiting_j": 5.144523339167254,
     "nvl72_link_j": 0.007398539160897918,
     "nvl72_lanes_idle_j": 4.222966385301366,
     "nvl72_switch_j": 83.90226887542627,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 4501.248417684562,
-   "j_per_token": 0.43886768720211544,
-   "tokens_per_s_per_mw": 2278591.0860178266,
+   "rack_power_w": 4513.599239115879,
+   "j_per_token": 0.4400718812242255,
+   "tokens_per_s_per_mw": 2272356.0460580294,
    "switch_power_pro_rata": {
-    "rack_power_w": 4501.248417684562,
-    "j_per_token": 0.43886768720211544,
-    "tokens_per_s_per_mw": 2278591.0860178266
+    "rack_power_w": 4513.599239115879,
+    "j_per_token": 0.4400718812242255,
+    "tokens_per_s_per_mw": 2272356.0460580294
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -2750,20 +2758,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 19.002578245583482,
-    "chips_waiting_j": 0.17058508040553882,
+    "chips_compute_j": 19.381244454345943,
+    "chips_waiting_j": 0.16828247050290351,
     "nvl72_link_j": 0.007398539160897918,
     "nvl72_lanes_idle_j": 3.028380315820189,
     "nvl72_switch_j": 60.188900045156004,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 4601.850946525386,
-   "j_per_token": 0.32186657119580514,
-   "tokens_per_s_per_mw": 3106877.474988409,
+   "rack_power_w": 4622.8705404474895,
+   "j_per_token": 0.32333674150385133,
+   "tokens_per_s_per_mw": 3092750.9052913766,
    "switch_power_pro_rata": {
-    "rack_power_w": 4601.850946525386,
-    "j_per_token": 0.32186657119580514,
-    "tokens_per_s_per_mw": 3106877.474988409
+    "rack_power_w": 4622.8705404474895,
+    "j_per_token": 0.32333674150385133,
+    "tokens_per_s_per_mw": 3092750.9052913766
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -2834,20 +2842,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 63.0222767981163,
-    "chips_waiting_j": 18.870983048187092,
+    "chips_compute_j": 65.22378278262984,
+    "chips_waiting_j": 18.59535453109975,
     "nvl72_link_j": 0.015290314265855698,
     "nvl72_lanes_idle_j": 13.50891206857561,
     "nvl72_switch_j": 268.3131127988864,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 9113.832083735579,
-   "j_per_token": 0.7104112793516235,
-   "tokens_per_s_per_mw": 1407635.3079763565,
+   "rack_power_w": 9162.087922141847,
+   "j_per_token": 0.7141727587801903,
+   "tokens_per_s_per_mw": 1400221.427806913,
    "switch_power_pro_rata": {
-    "rack_power_w": 9113.832083735579,
-    "j_per_token": 0.7104112793516235,
-    "tokens_per_s_per_mw": 1407635.3079763565
+    "rack_power_w": 9162.087922141847,
+    "j_per_token": 0.7141727587801903,
+    "tokens_per_s_per_mw": 1400221.427806913
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -2919,20 +2927,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 35.82474173567872,
-    "chips_waiting_j": 20.6763039428884,
+    "chips_compute_j": 36.4466271686192,
+    "chips_waiting_j": 20.400850034033354,
     "nvl72_link_j": 0.015290314265855698,
     "nvl72_lanes_idle_j": 10.577527536795055,
     "nvl72_switch_j": 210.12307998220393,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 8869.703943935585,
-   "j_per_token": 0.5414393427965468,
-   "tokens_per_s_per_mw": 1846928.9557625728,
+   "rack_power_w": 8880.788205296229,
+   "j_per_token": 0.5421159668670261,
+   "tokens_per_s_per_mw": 1844623.7726203825,
    "switch_power_pro_rata": {
-    "rack_power_w": 8869.703943935585,
-    "j_per_token": 0.5414393427965468,
-    "tokens_per_s_per_mw": 1846928.9557625728
+    "rack_power_w": 8880.788205296229,
+    "j_per_token": 0.5421159668670261,
+    "tokens_per_s_per_mw": 1844623.7726203825
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -3003,20 +3011,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 35.82474173567872,
-    "chips_waiting_j": 0.4682868672255127,
+    "chips_compute_j": 36.4466271686192,
+    "chips_waiting_j": 0.46204825473466093,
     "nvl72_link_j": 0.015290314265855698,
     "nvl72_lanes_idle_j": 5.853957328731071,
     "nvl72_switch_j": 116.35690825031205,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 9159.099303974359,
-   "j_per_token": 0.3096077822191664,
-   "tokens_per_s_per_mw": 3229892.9724321854,
+   "rack_power_w": 9194.670836736117,
+   "j_per_token": 0.3108102174153571,
+   "tokens_per_s_per_mw": 3217397.4469559705,
    "switch_power_pro_rata": {
-    "rack_power_w": 9159.099303974359,
-    "j_per_token": 0.3096077822191664,
-    "tokens_per_s_per_mw": 3229892.9724321854
+    "rack_power_w": 9194.670836736117,
+    "j_per_token": 0.3108102174153571,
+    "tokens_per_s_per_mw": 3217397.4469559705
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -3087,20 +3095,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 126.0445535962326,
-    "chips_waiting_j": 74.64389996753557,
+    "chips_compute_j": 130.44756556525968,
+    "chips_waiting_j": 73.5536553626238,
     "nvl72_link_j": 0.031073864475771255,
     "nvl72_lanes_idle_j": 36.468499632188745,
     "nvl72_switch_j": 724.2336383891242,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 17849.593043466222,
-   "j_per_token": 0.9388883451655828,
-   "tokens_per_s_per_mw": 1065089.3742041707,
+   "rack_power_w": 17911.09732553322,
+   "j_per_token": 0.9421234695446017,
+   "tokens_per_s_per_mw": 1061432.0015649055,
    "switch_power_pro_rata": {
-    "rack_power_w": 17849.593043466222,
-    "j_per_token": 0.9388883451655828,
-    "tokens_per_s_per_mw": 1065089.3742041707
+    "rack_power_w": 17911.09732553322,
+    "j_per_token": 0.9421234695446017,
+    "tokens_per_s_per_mw": 1061432.0015649055
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -3172,20 +3180,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 69.46836010136852,
-    "chips_waiting_j": 82.34748763168916,
+    "chips_compute_j": 70.57659335777454,
+    "chips_waiting_j": 81.25798178681532,
     "nvl72_link_j": 0.031073864475771255,
     "nvl72_lanes_idle_j": 30.374562345529075,
     "nvl72_switch_j": 603.2647218757592,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 17507.484095207907,
-   "j_per_token": 0.767076372869943,
-   "tokens_per_s_per_mw": 1303651.1556973075,
+   "rack_power_w": 17507.901505287315,
+   "j_per_token": 0.7670946613577675,
+   "tokens_per_s_per_mw": 1303620.075037398,
    "switch_power_pro_rata": {
-    "rack_power_w": 17507.484095207907,
-    "j_per_token": 0.767076372869943,
-    "tokens_per_s_per_mw": 1303651.1556973075
+    "rack_power_w": 17507.901505287315,
+    "j_per_token": 0.7670946613577675,
+    "tokens_per_s_per_mw": 1303620.075037398
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -3256,20 +3264,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 69.46836010136852,
-    "chips_waiting_j": 1.3444997961965517,
+    "chips_compute_j": 70.57659335777454,
+    "chips_waiting_j": 1.3267112706626638,
     "nvl72_link_j": 0.031073864475771255,
     "nvl72_lanes_idle_j": 11.569704069492703,
     "nvl72_switch_j": 229.97513522062403,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 18264.493848127207,
-   "j_per_token": 0.3050671611837476,
-   "tokens_per_s_per_mw": 3277966.7143448503,
+   "rack_power_w": 18328.249087741442,
+   "j_per_token": 0.30613204861623994,
+   "tokens_per_s_per_mw": 3266564.231089627,
    "switch_power_pro_rata": {
-    "rack_power_w": 18264.493848127207,
-    "j_per_token": 0.3050671611837476,
-    "tokens_per_s_per_mw": 3277966.7143448503
+    "rack_power_w": 18328.249087741442,
+    "j_per_token": 0.30613204861623994,
+    "tokens_per_s_per_mw": 3266564.231089627
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -3340,20 +3348,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 2.236341089603398,
-    "chips_waiting_j": 0.3542695253820504,
+    "chips_compute_j": 2.301198830734845,
+    "chips_waiting_j": 0.34895361821935605,
     "nvl72_link_j": 0.0004932359440598613,
     "nvl72_lanes_idle_j": 0.4152671291789343,
     "nvl72_switch_j": 9.164709379689485,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 2480.1105665494374,
-   "j_per_token": 0.7606925224873705,
-   "tokens_per_s_per_mw": 1314591.5996783085,
+   "rack_power_w": 2492.243452637792,
+   "j_per_token": 0.7644138871104176,
+   "tokens_per_s_per_mw": 1308191.827571485,
    "switch_power_pro_rata": {
-    "rack_power_w": 2293.3605665494374,
-    "j_per_token": 0.7034130888643112,
-    "tokens_per_s_per_mw": 1421639.7389115125
+    "rack_power_w": 2305.4934526377915,
+    "j_per_token": 0.7071344534873583,
+    "tokens_per_s_per_mw": 1414158.2199372747
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -3425,20 +3433,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 5.130498567480722,
-    "chips_waiting_j": 0.36108263521313483,
+    "chips_compute_j": 5.225117480393023,
+    "chips_waiting_j": 0.3557707440152736,
     "nvl72_link_j": 0.0004932359440598613,
     "nvl72_lanes_idle_j": 0.9615757326521853,
     "nvl72_switch_j": 21.21427360418508,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 2435.6171045378924,
-   "j_per_token": 1.729245235967199,
-   "tokens_per_s_per_mw": 578286.9770005071,
+   "rack_power_w": 2443.478833209989,
+   "j_per_token": 1.7348269248243515,
+   "tokens_per_s_per_mw": 576426.3775772608,
    "switch_power_pro_rata": {
-    "rack_power_w": 2248.8671045378924,
-    "j_per_token": 1.5966560259410423,
-    "tokens_per_s_per_mw": 626308.9756045713
+    "rack_power_w": 2256.728833209989,
+    "j_per_token": 1.6022377147981948,
+    "tokens_per_s_per_mw": 624127.113451422
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -3509,20 +3517,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 5.130498567480722,
-    "chips_waiting_j": 0.0647612172176941,
+    "chips_compute_j": 5.225117480393023,
+    "chips_waiting_j": 0.06380851413492636,
     "nvl72_link_j": 0.0004932359440598613,
     "nvl72_lanes_idle_j": 0.8850847055890939,
     "nvl72_switch_j": 19.527162075399723,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 2449.0470988507686,
-   "j_per_token": 1.6004999876019559,
-   "tokens_per_s_per_mw": 624804.7533560493,
+   "rack_power_w": 2458.0049620661825,
+   "j_per_token": 1.6063541257163017,
+   "tokens_per_s_per_mw": 622527.7378075537,
    "switch_power_pro_rata": {
-    "rack_power_w": 2262.2970988507686,
-    "j_per_token": 1.4784552246307077,
-    "tokens_per_s_per_mw": 676381.6606280942
+    "rack_power_w": 2271.2549620661825,
+    "j_per_token": 1.4843093627450534,
+    "tokens_per_s_per_mw": 673714.0013390599
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -3593,20 +3601,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 2.236341089603398,
-    "chips_waiting_j": 0.7085390507641008,
+    "chips_compute_j": 2.301198830734845,
+    "chips_waiting_j": 0.6979072364387121,
     "nvl72_link_j": 0.0009864718881197226,
     "nvl72_lanes_idle_j": 0.5082286964570344,
     "nvl72_switch_j": 10.09848609762736,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 4511.270497081297,
-   "j_per_token": 0.8470363378962508,
-   "tokens_per_s_per_mw": 1180586.8948711914,
+   "rack_power_w": 4529.320772260801,
+   "j_per_token": 0.8504254583216294,
+   "tokens_per_s_per_mw": 1175882.013190863,
    "switch_power_pro_rata": {
-    "rack_power_w": 4511.270497081297,
-    "j_per_token": 0.8470363378962508,
-    "tokens_per_s_per_mw": 1180586.8948711914
+    "rack_power_w": 4529.320772260801,
+    "j_per_token": 0.8504254583216294,
+    "tokens_per_s_per_mw": 1175882.013190863
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -3678,20 +3686,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 8.817763551109609,
-    "chips_waiting_j": 0.7293721789010745,
+    "chips_compute_j": 8.9498125790983,
+    "chips_waiting_j": 0.7187505234465756,
     "nvl72_link_j": 0.0009864718881197226,
     "nvl72_lanes_idle_j": 1.7449821992991568,
     "nvl72_switch_j": 34.64890796698777,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 4457.112320041819,
-   "j_per_token": 2.871375773011608,
-   "tokens_per_s_per_mw": 348265.1101952992,
+   "rack_power_w": 4468.892723428921,
+   "j_per_token": 2.878964983794995,
+   "tokens_per_s_per_mw": 347347.05202347395,
    "switch_power_pro_rata": {
-    "rack_power_w": 4457.112320041819,
-    "j_per_token": 2.871375773011608,
-    "tokens_per_s_per_mw": 348265.1101952992
+    "rack_power_w": 4468.892723428921,
+    "j_per_token": 2.878964983794995,
+    "tokens_per_s_per_mw": 347347.05202347395
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -3762,20 +3770,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 8.817763551109609,
-    "chips_waiting_j": 0.1769288970550461,
+    "chips_compute_j": 8.9498125790983,
+    "chips_waiting_j": 0.174352328001789,
     "nvl72_link_j": 0.0009864718881197226,
     "nvl72_lanes_idle_j": 1.6037861481087305,
     "nvl72_switch_j": 31.846067615174125,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 4480.322652051638,
-   "j_per_token": 2.6528457927084768,
-   "tokens_per_s_per_mw": 376953.686018451,
+   "rack_power_w": 4493.989070021061,
+   "j_per_token": 2.6609378213919417,
+   "tokens_per_s_per_mw": 375807.3533175977,
    "switch_power_pro_rata": {
-    "rack_power_w": 4480.322652051638,
-    "j_per_token": 2.6528457927084768,
-    "tokens_per_s_per_mw": 376953.686018451
+    "rack_power_w": 4493.989070021061,
+    "j_per_token": 2.6609378213919417,
+    "tokens_per_s_per_mw": 375807.3533175977
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -3846,20 +3854,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 143.12582973461747,
-    "chips_waiting_j": 72.66062398145772,
+    "chips_compute_j": 147.2767251670301,
+    "chips_waiting_j": 71.57033225779811,
     "nvl72_link_j": 0.031073864475771255,
     "nvl72_lanes_idle_j": 39.72900317630225,
     "nvl72_switch_j": 788.9569137472129,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 17801.21711348814,
-   "j_per_token": 1.020022895023502,
-   "tokens_per_s_per_mw": 980370.1513748468,
+   "rack_power_w": 17853.378235028267,
+   "j_per_token": 1.023011765832831,
+   "tokens_per_s_per_mw": 977505.8639583709,
    "switch_power_pro_rata": {
-    "rack_power_w": 17801.21711348814,
-    "j_per_token": 1.020022895023502,
-    "tokens_per_s_per_mw": 980370.1513748468
+    "rack_power_w": 17853.378235028267,
+    "j_per_token": 1.023011765832831,
+    "tokens_per_s_per_mw": 977505.8639583709
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -3931,20 +3939,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 86.55892646287803,
-    "chips_waiting_j": 77.79867353092835,
+    "chips_compute_j": 87.41487860369739,
+    "chips_waiting_j": 76.70893545391561,
     "nvl72_link_j": 0.031073864475771255,
     "nvl72_lanes_idle_j": 33.63795810260086,
     "nvl72_switch_j": 668.0454096835387,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 17431.75613985189,
-   "j_per_token": 0.8457734781683806,
-   "tokens_per_s_per_mw": 1182349.6785044794,
+   "rack_power_w": 17427.05064281158,
+   "j_per_token": 0.8455451715900667,
+   "tokens_per_s_per_mw": 1182668.926036769,
    "switch_power_pro_rata": {
-    "rack_power_w": 17431.75613985189,
-    "j_per_token": 0.8457734781683806,
-    "tokens_per_s_per_mw": 1182349.6785044794
+    "rack_power_w": 17427.05064281158,
+    "j_per_token": 0.8455451715900667,
+    "tokens_per_s_per_mw": 1182668.926036769
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -4015,20 +4023,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 86.55892646287803,
-    "chips_waiting_j": 1.2702306253049875,
+    "chips_compute_j": 87.41487860369739,
+    "chips_waiting_j": 1.2524383080820947,
     "nvl72_link_j": 0.031073864475771255,
     "nvl72_lanes_idle_j": 14.833099826564496,
     "nvl72_switch_j": 294.75582302840354,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 18130.604739850645,
-   "j_per_token": 0.3881339392652606,
-   "tokens_per_s_per_mw": 2576430.1928684846,
+   "rack_power_w": 18168.83942804879,
+   "j_per_token": 0.3889524547179915,
+   "tokens_per_s_per_mw": 2571008.327290404,
    "switch_power_pro_rata": {
-    "rack_power_w": 18130.604739850645,
-    "j_per_token": 0.3881339392652606,
-    "tokens_per_s_per_mw": 2576430.1928684846
+    "rack_power_w": 18168.83942804879,
+    "j_per_token": 0.3889524547179915,
+    "tokens_per_s_per_mw": 2571008.327290404
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -4099,20 +4107,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 1.8745856757670565,
-    "chips_waiting_j": 0.35876707536351354,
+    "chips_compute_j": 1.9425241494383647,
+    "chips_waiting_j": 0.3534510299536412,
     "nvl72_link_j": 0.0004932359440598613,
     "nvl72_lanes_idle_j": 0.3488358198792205,
     "nvl72_switch_j": 7.699478331093293,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 2493.926631400292,
-   "j_per_token": 0.6426350086279464,
-   "tokens_per_s_per_mw": 1556093.2513388016,
+   "rack_power_w": 2509.115632492217,
+   "j_per_token": 0.6465489103942862,
+   "tokens_per_s_per_mw": 1546673.3976709791,
    "switch_power_pro_rata": {
-    "rack_power_w": 2307.176631400292,
-    "j_per_token": 0.5945132690586133,
-    "tokens_per_s_per_mw": 1682048.2435715147
+    "rack_power_w": 2322.3656324922176,
+    "j_per_token": 0.5984271708249531,
+    "tokens_per_s_per_mw": 1671047.1194372145
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -4184,20 +4192,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 2.98210369683291,
-    "chips_waiting_j": 0.364761323074739,
+    "chips_compute_j": 3.0512699116022506,
+    "chips_waiting_j": 0.35944915522717874,
     "nvl72_link_j": 0.0004932359440598613,
     "nvl72_lanes_idle_j": 0.5765184406009924,
     "nvl72_switch_j": 12.721321925988814,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 2443.5281654106348,
-   "j_per_token": 1.0403249139025947,
-   "tokens_per_s_per_mw": 961238.1541923063,
+   "rack_power_w": 2452.90198939844,
+   "j_per_token": 1.044315791835206,
+   "tokens_per_s_per_mw": 957564.7594514218,
    "switch_power_pro_rata": {
-    "rack_power_w": 2256.7781654106348,
-    "j_per_token": 0.9608166518651646,
-    "tokens_per_s_per_mw": 1040781.2958474144
+    "rack_power_w": 2266.1519893984396,
+    "j_per_token": 0.9648075297977758,
+    "tokens_per_s_per_mw": 1036476.1562439306
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -4268,20 +4276,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 2.98210369683291,
-    "chips_waiting_j": 0.06542100054829048,
+    "chips_compute_j": 3.0512699116022506,
+    "chips_waiting_j": 0.06446824784759737,
     "nvl72_link_j": 0.0004932359440598613,
     "nvl72_lanes_idle_j": 0.500027413537901,
     "nvl72_switch_j": 11.034210397203456,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 2467.993777692173,
-   "j_per_token": 0.9113909840041635,
-   "tokens_per_s_per_mw": 1097223.9330331488,
+   "rack_power_w": 2479.538658189058,
+   "j_per_token": 0.915654325383454,
+   "tokens_per_s_per_mw": 1092115.192686087,
    "switch_power_pro_rata": {
-    "rack_power_w": 2281.243777692173,
-    "j_per_token": 0.8424271690216419,
-    "tokens_per_s_per_mw": 1187046.2358916511
+    "rack_power_w": 2292.788658189058,
+    "j_per_token": 0.8466905104009325,
+    "tokens_per_s_per_mw": 1181069.1010655959
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -4352,20 +4360,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 1.8745856757670565,
-    "chips_waiting_j": 0.7175341507270271,
+    "chips_compute_j": 1.9425241494383647,
+    "chips_waiting_j": 0.7069020599072824,
     "nvl72_link_j": 0.0009864718881197226,
     "nvl72_lanes_idle_j": 0.44179738715732064,
     "nvl72_switch_j": 8.779778153890787,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 4523.468851618436,
-   "j_per_token": 0.7384176149643944,
-   "tokens_per_s_per_mw": 1354247.216933224,
+   "rack_power_w": 4545.409657249175,
+   "j_per_token": 0.7419992638926172,
+   "tokens_per_s_per_mw": 1347710.2318860535,
    "switch_power_pro_rata": {
-    "rack_power_w": 4523.468851618436,
-    "j_per_token": 0.7384176149643944,
-    "tokens_per_s_per_mw": 1354247.216933224
+    "rack_power_w": 4545.409657249175,
+    "j_per_token": 0.7419992638926172,
+    "tokens_per_s_per_mw": 1347710.2318860535
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -4437,20 +4445,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 4.441147217457209,
-    "chips_waiting_j": 0.7446391537275363,
+    "chips_compute_j": 4.514975867318823,
+    "chips_waiting_j": 0.7340182951865446,
     "nvl72_link_j": 0.0009864718881197226,
     "nvl72_lanes_idle_j": 0.9600549252840357,
     "nvl72_switch_j": 19.067552693237452,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 4445.1504230907385,
-   "j_per_token": 1.575898778849647,
-   "tokens_per_s_per_mw": 634558.5220454109,
+   "rack_power_w": 4456.293593582651,
+   "j_per_token": 1.5798492658071859,
+   "tokens_per_s_per_mw": 632971.7787912342,
    "switch_power_pro_rata": {
-    "rack_power_w": 4445.1504230907385,
-    "j_per_token": 1.575898778849647,
-    "tokens_per_s_per_mw": 634558.5220454109
+    "rack_power_w": 4456.293593582651,
+    "j_per_token": 1.5798492658071859,
+    "tokens_per_s_per_mw": 632971.7787912342
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -4521,20 +4529,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 4.441147217457209,
-    "chips_waiting_j": 0.18063231363104273,
+    "chips_compute_j": 4.514975867318823,
+    "chips_waiting_j": 0.17805593789065385,
     "nvl72_link_j": 0.0009864718881197226,
     "nvl72_lanes_idle_j": 0.8188588740936095,
     "nvl72_switch_j": 16.26471234142381,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 4486.144668795259,
-   "j_per_token": 1.3566460761558619,
-   "tokens_per_s_per_mw": 737111.9244553155,
+   "rack_power_w": 4500.87069126837,
+   "j_per_token": 1.3610993432884384,
+   "tokens_per_s_per_mw": 734700.2295835244,
    "switch_power_pro_rata": {
-    "rack_power_w": 4486.144668795259,
-    "j_per_token": 1.3566460761558619,
-    "tokens_per_s_per_mw": 737111.9244553155
+    "rack_power_w": 4500.87069126837,
+    "j_per_token": 1.3610993432884384,
+    "tokens_per_s_per_mw": 734700.2295835244
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -4605,20 +4613,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 119.97348324909161,
-    "chips_waiting_j": 73.58307077585384,
+    "chips_compute_j": 124.32154556405534,
+    "chips_waiting_j": 72.49275069771974,
     "nvl72_link_j": 0.031073864475771255,
     "nvl72_lanes_idle_j": 35.47739938112057,
     "nvl72_switch_j": 704.5596053480723,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 17817.536961955255,
-   "j_per_token": 0.9117428052916153,
-   "tokens_per_s_per_mw": 1096800.5387003368,
+   "rack_power_w": 17879.70856785476,
+   "j_per_token": 0.9149241941947692,
+   "tokens_per_s_per_mw": 1092986.7264906098,
    "switch_power_pro_rata": {
-    "rack_power_w": 17817.536961955255,
-    "j_per_token": 0.9117428052916153,
-    "tokens_per_s_per_mw": 1096800.5387003368
+    "rack_power_w": 17879.70856785476,
+    "j_per_token": 0.9149241941947692,
+    "tokens_per_s_per_mw": 1092986.7264906098
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -4690,20 +4698,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 63.40198839962355,
-    "chips_waiting_j": 81.39588156003542,
+    "chips_compute_j": 64.45518971248006,
+    "chips_waiting_j": 80.30632696251273,
     "nvl72_link_j": 0.031073864475771255,
     "nvl72_lanes_idle_j": 29.384908200939915,
     "nvl72_switch_j": 583.6193950595501,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 17459.710774793795,
-   "j_per_token": 0.7400715303560789,
-   "tokens_per_s_per_mw": 1351220.7387829914,
+   "rack_power_w": 17458.873231919522,
+   "j_per_token": 0.7400360291015221,
+   "tokens_per_s_per_mw": 1351285.559993748,
    "switch_power_pro_rata": {
-    "rack_power_w": 17459.710774793795,
-    "j_per_token": 0.7400715303560789,
-    "tokens_per_s_per_mw": 1351220.7387829914
+    "rack_power_w": 17458.873231919522,
+    "j_per_token": 0.7400360291015221,
+    "tokens_per_s_per_mw": 1351285.559993748
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -4774,20 +4782,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 63.40198839962355,
-    "chips_waiting_j": 1.3289627809676197,
+    "chips_compute_j": 64.45518971248006,
+    "chips_waiting_j": 1.311173459441913,
     "nvl72_link_j": 0.031073864475771255,
     "nvl72_lanes_idle_j": 10.580049924903552,
     "nvl72_switch_j": 210.32980840441508,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 18262.48106719313,
-   "j_per_token": 0.2789764486077984,
-   "tokens_per_s_per_mw": 3584531.9739009906,
+   "rack_power_w": 18328.673062236765,
+   "j_per_token": 0.2799875931305824,
+   "tokens_per_s_per_mw": 3571586.8293264466,
    "switch_power_pro_rata": {
-    "rack_power_w": 18262.48106719313,
-    "j_per_token": 0.2789764486077984,
-    "tokens_per_s_per_mw": 3584531.9739009906
+    "rack_power_w": 18328.673062236765,
+    "j_per_token": 0.2799875931305824,
+    "tokens_per_s_per_mw": 3571586.8293264466
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -5212,20 +5220,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 3.7788369711901306,
-    "chips_waiting_j": 1.5033746278266826,
+    "chips_compute_j": 3.866445125649292,
+    "chips_waiting_j": 1.4823879920699108,
     "nvl72_link_j": 0.0008631629021047572,
     "nvl72_lanes_idle_j": 0.9687812679593014,
     "nvl72_switch_j": 21.37728090300569,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 2413.6565102115487,
-   "j_per_token": 1.7268210583052443,
-   "tokens_per_s_per_mw": 579098.7984484222,
+   "rack_power_w": 2419.4765060632767,
+   "j_per_token": 1.7309849032241438,
+   "tokens_per_s_per_mw": 577705.7894250802,
    "switch_power_pro_rata": {
-    "rack_power_w": 2226.9065102115487,
-    "j_per_token": 1.5932130526614587,
-    "tokens_per_s_per_mw": 627662.444975267
+    "rack_power_w": 2232.7265060632767,
+    "j_per_token": 1.5973768975803582,
+    "tokens_per_s_per_mw": 626026.3319913788
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -5296,20 +5304,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 3.7788369711901306,
-    "chips_waiting_j": 0.6399972815883228,
+    "chips_compute_j": 3.866445125649292,
+    "chips_waiting_j": 0.6310631213428256,
     "nvl72_link_j": 0.0008631629021047572,
     "nvl72_lanes_idle_j": 0.7572969167806328,
     "nvl72_switch_j": 16.712711727631312,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 2445.9840349927777,
-   "j_per_token": 1.3681066287557815,
-   "tokens_per_s_per_mw": 730937.1791506087,
+   "rack_power_w": 2454.7751687470386,
+   "j_per_token": 1.3730237533941354,
+   "tokens_per_s_per_mw": 728319.5192566662,
    "switch_power_pro_rata": {
-    "rack_power_w": 2259.2340349927777,
-    "j_per_token": 1.2636521804580858,
-    "tokens_per_s_per_mw": 791357.0011310317
+    "rack_power_w": 2268.0251687470386,
+    "j_per_token": 1.2685693050964397,
+    "tokens_per_s_per_mw": 788289.6078145116
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -5380,20 +5388,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 3.7788369711901306,
-    "chips_waiting_j": 0.7556418895727832,
+    "chips_compute_j": 3.866445125649292,
+    "chips_waiting_j": 0.7450933670651577,
     "nvl72_link_j": 0.0008631629021047572,
     "nvl72_lanes_idle_j": 0.785624072911682,
     "nvl72_switch_j": 17.337504903005687,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 2440.644996408006,
-   "j_per_token": 1.4161544374738992,
-   "tokens_per_s_per_mw": 706137.6736450968,
+   "rack_power_w": 2448.9454331475827,
+   "j_per_token": 1.4209706644708702,
+   "tokens_per_s_per_mw": 703744.2960670635,
    "switch_power_pro_rata": {
-    "rack_power_w": 2253.894996408006,
-    "j_per_token": 1.3077950318301137,
-    "tokens_per_s_per_mw": 764645.8165547634
+    "rack_power_w": 2262.1954331475827,
+    "j_per_token": 1.3126112588270846,
+    "tokens_per_s_per_mw": 761840.1817561537
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -5464,20 +5472,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 3.7788369711901306,
-    "chips_waiting_j": 0.6575568336885902,
+    "chips_compute_j": 3.866445125649292,
+    "chips_waiting_j": 0.6483775476326933,
     "nvl72_link_j": 0.0008631629021047572,
     "nvl72_lanes_idle_j": 0.7615981304956934,
     "nvl72_switch_j": 16.80758072763131,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 2445.1477919912786,
-   "j_per_token": 1.3754022391192393,
-   "tokens_per_s_per_mw": 727060.0349177604,
+   "rack_power_w": 2453.862068847454,
+   "j_per_token": 1.3803040433944433,
+   "tokens_per_s_per_mw": 724478.0632104794,
    "switch_power_pro_rata": {
-    "rack_power_w": 2258.3977919912786,
-    "j_per_token": 1.2703548595715437,
-    "tokens_per_s_per_mw": 787181.6228870671
+    "rack_power_w": 2267.112068847454,
+    "j_per_token": 1.2752566638467477,
+    "tokens_per_s_per_mw": 784155.8710099583
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -5548,20 +5556,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 3.7788369711901306,
-    "chips_waiting_j": 0.38051910309412834,
+    "chips_compute_j": 3.866445125649292,
+    "chips_waiting_j": 0.3752071764011294,
     "nvl72_link_j": 0.0004932359440598613,
     "nvl72_lanes_idle_j": 0.6939226793344115,
     "nvl72_switch_j": 15.31082885641667,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 2459.526680953302,
-   "j_per_token": 1.2602875528737125,
-   "tokens_per_s_per_mw": 793469.7107178407,
+   "rack_power_w": 2469.5645572038025,
+   "j_per_token": 1.2654310671090976,
+   "tokens_per_s_per_mw": 790244.5466938945,
    "switch_power_pro_rata": {
-    "rack_power_w": 2272.776680953302,
-    "j_per_token": 1.1645948725211084,
-    "tokens_per_s_per_mw": 858667.6994680611
+    "rack_power_w": 2282.8145572038025,
+    "j_per_token": 1.1697383867564934,
+    "tokens_per_s_per_mw": 854892.0094627722
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -5632,20 +5640,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 3.7788369711901306,
-    "chips_waiting_j": 0.06824720406844025,
+    "chips_compute_j": 3.866445125649292,
+    "chips_waiting_j": 0.06729449461951668,
     "nvl72_link_j": 0.0004932359440598613,
     "nvl72_lanes_idle_j": 0.6174316522713201,
     "nvl72_switch_j": 13.623717327631313,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 2479.5506045090824,
-   "j_per_token": 1.130545399444079,
-   "tokens_per_s_per_mw": 884528.8305022762,
+   "rack_power_w": 2491.4290837570625,
+   "j_per_token": 1.1359613647572189,
+   "tokens_per_s_per_mw": 880311.6294485272,
    "switch_power_pro_rata": {
-    "rack_power_w": 2292.800604509082,
-    "j_per_token": 1.0453971661463832,
-    "tokens_per_s_per_mw": 956574.2402825432
+    "rack_power_w": 2304.6790837570625,
+    "j_per_token": 1.050813131459523,
+    "tokens_per_s_per_mw": 951643.988889874
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -5716,20 +5724,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 6.119410538872337,
-    "chips_waiting_j": 6.197651981717703,
+    "chips_compute_j": 6.21283501501192,
+    "chips_waiting_j": 6.113949181421618,
     "nvl72_link_j": 0.0018496347902244796,
     "nvl72_lanes_idle_j": 2.513526713306939,
     "nvl72_switch_j": 49.913621192043344,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 4360.410559209036,
-   "j_per_token": 4.046628753795659,
-   "tokens_per_s_per_mw": 247119.2839377765,
+   "rack_power_w": 4361.065278553526,
+   "j_per_token": 4.047236358535878,
+   "tokens_per_s_per_mw": 247082.18433819333,
    "switch_power_pro_rata": {
-    "rack_power_w": 4360.410559209036,
-    "j_per_token": 4.046628753795659,
-    "tokens_per_s_per_mw": 247119.2839377765
+    "rack_power_w": 4361.065278553526,
+    "j_per_token": 4.047236358535878,
+    "tokens_per_s_per_mw": 247082.18433819333
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -5800,20 +5808,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 6.119410538872337,
-    "chips_waiting_j": 2.532124231204201,
+    "chips_compute_j": 6.21283501501192,
+    "chips_waiting_j": 2.4979264592940362,
     "nvl72_link_j": 0.0018496347902244796,
     "nvl72_lanes_idle_j": 1.6445651938324617,
     "nvl72_switch_j": 32.664127382392756,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 4421.272917573397,
-   "j_per_token": 2.685129811318249,
-   "tokens_per_s_per_mw": 372421.47317602334,
+   "rack_power_w": 4427.368000535095,
+   "j_per_token": 2.6888314803325875,
+   "tokens_per_s_per_mw": 371908.76680613233,
    "switch_power_pro_rata": {
-    "rack_power_w": 4421.272917573397,
-    "j_per_token": 2.685129811318249,
-    "tokens_per_s_per_mw": 372421.47317602334
+    "rack_power_w": 4427.368000535095,
+    "j_per_token": 2.6888314803325875,
+    "tokens_per_s_per_mw": 371908.76680613233
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -5884,20 +5892,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 6.119410538872337,
-    "chips_waiting_j": 1.9483006426893932,
+    "chips_compute_j": 6.21283501501192,
+    "chips_waiting_j": 1.921987739013481,
     "nvl72_link_j": 0.0018496347902244796,
     "nvl72_lanes_idle_j": 1.506162140545033,
     "nvl72_switch_j": 29.916729992043347,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 4437.446225679416,
-   "j_per_token": 2.468278309308771,
-   "tokens_per_s_per_mw": 405140.69917830505,
+   "rack_power_w": 4444.987008074305,
+   "j_per_token": 2.4724727825877504,
+   "tokens_per_s_per_mw": 404453.3905660937,
    "switch_power_pro_rata": {
-    "rack_power_w": 4437.446225679416,
-    "j_per_token": 2.468278309308771,
-    "tokens_per_s_per_mw": 405140.69917830505
+    "rack_power_w": 4444.987008074305,
+    "j_per_token": 2.4724727825877504,
+    "tokens_per_s_per_mw": 404453.3905660937
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -5968,20 +5976,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 6.119410538872337,
-    "chips_waiting_j": 2.621157170771255,
+    "chips_compute_j": 6.21283501501192,
+    "chips_waiting_j": 2.5857569585849443,
     "nvl72_link_j": 0.0018496347902244796,
     "nvl72_lanes_idle_j": 1.665671622078334,
     "nvl72_switch_j": 33.08310474239276,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 4419.042553317206,
-   "j_per_token": 2.7181996068065573,
-   "tokens_per_s_per_mw": 367890.56899866066,
+   "rack_power_w": 4424.938268510737,
+   "j_per_token": 2.7218261233036367,
+   "tokens_per_s_per_mw": 367400.39763680514,
    "switch_power_pro_rata": {
-    "rack_power_w": 4419.042553317206,
-    "j_per_token": 2.7181996068065573,
-    "tokens_per_s_per_mw": 367890.56899866066
+    "rack_power_w": 4424.938268510737,
+    "j_per_token": 2.7218261233036367,
+    "tokens_per_s_per_mw": 367400.39763680514
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -6052,20 +6060,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 6.119410538872337,
-    "chips_waiting_j": 0.7863574668208072,
+    "chips_compute_j": 6.21283501501192,
+    "chips_waiting_j": 0.775737263847036,
     "nvl72_link_j": 0.0009864718881197226,
     "nvl72_lanes_idle_j": 1.231139823848862,
     "nvl72_switch_j": 24.448777494206407,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 4480.391596961843,
-   "j_per_token": 2.0366669872272833,
-   "tokens_per_s_per_mw": 490998.2860582422,
+   "rack_power_w": 4491.77648376499,
+   "j_per_token": 2.0418422543001467,
+   "tokens_per_s_per_mw": 489753.79850915854,
    "switch_power_pro_rata": {
-    "rack_power_w": 4480.391596961843,
-    "j_per_token": 2.0366669872272833,
-    "tokens_per_s_per_mw": 490998.2860582422
+    "rack_power_w": 4491.77648376499,
+    "j_per_token": 2.0418422543001467,
+    "tokens_per_s_per_mw": 489753.79850915854
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -6136,20 +6144,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 6.119410538872337,
-    "chips_waiting_j": 0.1907522158375,
+    "chips_compute_j": 6.21283501501192,
+    "chips_waiting_j": 0.18817599912262456,
     "nvl72_link_j": 0.0009864718881197226,
     "nvl72_lanes_idle_j": 1.0899437726584356,
     "nvl72_switch_j": 21.64593714239276,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 4510.850751290699,
-   "j_per_token": 1.815439383853072,
-   "tokens_per_s_per_mw": 550830.8395720759,
+   "rack_power_w": 4524.959007359597,
+   "j_per_token": 1.8211174000671162,
+   "tokens_per_s_per_mw": 549113.4179285452,
    "switch_power_pro_rata": {
-    "rack_power_w": 4510.850751290699,
-    "j_per_token": 1.815439383853072,
-    "tokens_per_s_per_mw": 550830.8395720759
+    "rack_power_w": 4524.959007359597,
+    "j_per_token": 1.8211174000671162,
+    "tokens_per_s_per_mw": 549113.4179285452
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -6220,20 +6228,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 5.292345215512565,
-    "chips_waiting_j": 24.242099138864504,
+    "chips_compute_j": 5.468767083591559,
+    "chips_waiting_j": 23.9408628709934,
     "nvl72_link_j": 0.006880641419635064,
     "nvl72_lanes_idle_j": 6.0098046759986055,
     "nvl72_switch_j": 119.3671181312659,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 8725.312265934448,
-   "j_per_token": 9.682390487691325,
-   "tokens_per_s_per_mw": 103280.27993409718,
+   "rack_power_w": 8718.282463900694,
+   "j_per_token": 9.674589587704318,
+   "tokens_per_s_per_mw": 103363.55779587026,
    "switch_power_pro_rata": {
-    "rack_power_w": 8725.312265934448,
-    "j_per_token": 9.682390487691325,
-    "tokens_per_s_per_mw": 103280.27993409718
+    "rack_power_w": 8718.282463900694,
+    "j_per_token": 9.674589587704318,
+    "tokens_per_s_per_mw": 103363.55779587026
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -6304,20 +6312,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 5.292345215512565,
-    "chips_waiting_j": 9.918876020473135,
+    "chips_compute_j": 5.468767083591559,
+    "chips_waiting_j": 9.795622453330788,
     "nvl72_link_j": 0.006880641419635064,
     "nvl72_lanes_idle_j": 2.88718652541578,
     "nvl72_switch_j": 57.380964255365726,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 8844.293280999265,
-   "j_per_token": 4.717890791136678,
-   "tokens_per_s_per_mw": 211959.1241659646,
+   "rack_power_w": 8850.522707287857,
+   "j_per_token": 4.721213809945218,
+   "tokens_per_s_per_mw": 211809.93707455148,
    "switch_power_pro_rata": {
-    "rack_power_w": 8844.293280999265,
-    "j_per_token": 4.717890791136678,
-    "tokens_per_s_per_mw": 211959.1241659646
+    "rack_power_w": 8850.522707287857,
+    "j_per_token": 4.721213809945218,
+    "tokens_per_s_per_mw": 211809.93707455148
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -6388,20 +6396,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 5.292345215512565,
-    "chips_waiting_j": 4.58308573819063,
+    "chips_compute_j": 5.468767083591559,
+    "chips_waiting_j": 4.526135569181029,
     "nvl72_link_j": 0.006880641419635064,
     "nvl72_lanes_idle_j": 1.723926311884312,
     "nvl72_switch_j": 34.28943557126589,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 8998.591188622426,
-   "j_per_token": 2.8684795923920645,
-   "tokens_per_s_per_mw": 348616.73851619987,
+   "rack_power_w": 9022.01555299186,
+   "j_per_token": 2.8759465735839016,
+   "tokens_per_s_per_mw": 347711.60534941225,
    "switch_power_pro_rata": {
-    "rack_power_w": 8998.591188622426,
-    "j_per_token": 2.8684795923920645,
-    "tokens_per_s_per_mw": 348616.73851619987
+    "rack_power_w": 9022.01555299186,
+    "j_per_token": 2.8759465735839016,
+    "tokens_per_s_per_mw": 347711.60534941225
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -6472,20 +6480,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 5.292345215512565,
-    "chips_waiting_j": 10.113721271633663,
+    "chips_compute_j": 5.468767083591559,
+    "chips_waiting_j": 9.988046525700822,
     "nvl72_link_j": 0.006880641419635064,
     "nvl72_lanes_idle_j": 2.929664905651825,
     "nvl72_switch_j": 58.22418980736573,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 8840.975039481702,
-   "j_per_token": 4.785425115098964,
-   "tokens_per_s_per_mw": 208967.8504935334,
+   "rack_power_w": 8846.834681381699,
+   "j_per_token": 4.7885968102330985,
+   "tokens_per_s_per_mw": 208829.4420325862,
    "switch_power_pro_rata": {
-    "rack_power_w": 8840.975039481702,
-    "j_per_token": 4.785425115098964,
-    "tokens_per_s_per_mw": 208967.8504935334
+    "rack_power_w": 8846.834681381699,
+    "j_per_token": 4.7885968102330985,
+    "tokens_per_s_per_mw": 208829.4420325862
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -6556,20 +6564,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 5.292345215512565,
-    "chips_waiting_j": 1.545917102074879,
+    "chips_compute_j": 5.468767083591559,
+    "chips_waiting_j": 1.526707284657683,
     "nvl72_link_j": 0.003551298797231001,
     "nvl72_lanes_idle_j": 1.063455245231735,
     "nvl72_switch_j": 21.145578153894846,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 9236.39179141138,
-   "j_per_token": 1.8156779384694535,
-   "tokens_per_s_per_mw": 550758.4681251134,
+   "rack_power_w": 9286.375604050932,
+   "j_per_token": 1.8255036916358158,
+   "tokens_per_s_per_mw": 547794.0168414067,
    "switch_power_pro_rata": {
-    "rack_power_w": 9236.39179141138,
-    "j_per_token": 1.8156779384694535,
-    "tokens_per_s_per_mw": 550758.4681251134
+    "rack_power_w": 9286.375604050932,
+    "j_per_token": 1.8255036916358158,
+    "tokens_per_s_per_mw": 547794.0168414067
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -6640,20 +6648,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 5.292345215512565,
-    "chips_waiting_j": 0.6971701782339568,
+    "chips_compute_j": 5.468767083591559,
+    "chips_waiting_j": 0.6885070281759018,
     "nvl72_link_j": 0.003551298797231001,
     "nvl72_lanes_idle_j": 0.8784192007792867,
     "nvl72_switch_j": 17.47248327936573,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 9366.985913288441,
-   "j_per_token": 1.521498073293048,
-   "tokens_per_s_per_mw": 657246.9709643826,
+   "rack_power_w": 9431.535516411353,
+   "j_per_token": 1.5319829931693567,
+   "tokens_per_s_per_mw": 652748.7605663338,
    "switch_power_pro_rata": {
-    "rack_power_w": 9366.985913288441,
-    "j_per_token": 1.521498073293048,
-    "tokens_per_s_per_mw": 657246.9709643826
+    "rack_power_w": 9431.535516411353,
+    "j_per_token": 1.5319829931693567,
+    "tokens_per_s_per_mw": 652748.7605663338
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -6726,20 +6734,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 3.7788369711901306,
-    "chips_waiting_j": 0.06824720406844025,
+    "chips_compute_j": 3.866445125649292,
+    "chips_waiting_j": 0.06729449461951668,
     "nvl72_link_j": 0.0004932359440598613,
     "nvl72_lanes_idle_j": 0.6174316522713201,
     "nvl72_switch_j": 13.623717327631313,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 2479.5506045090824,
-   "j_per_token": 1.130545399444079,
-   "tokens_per_s_per_mw": 884528.8305022762,
+   "rack_power_w": 2491.4290837570625,
+   "j_per_token": 1.1359613647572189,
+   "tokens_per_s_per_mw": 880311.6294485272,
    "switch_power_pro_rata": {
-    "rack_power_w": 2292.800604509082,
-    "j_per_token": 1.0453971661463832,
-    "tokens_per_s_per_mw": 956574.2402825432
+    "rack_power_w": 2304.6790837570625,
+    "j_per_token": 1.050813131459523,
+    "tokens_per_s_per_mw": 951643.988889874
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -6811,20 +6819,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 3.7788369711901306,
-    "chips_waiting_j": 0.069922427204047,
+    "chips_compute_j": 3.866445125649292,
+    "chips_waiting_j": 0.06894633216838572,
     "nvl72_link_j": 0.0004932359440598613,
     "nvl72_lanes_idle_j": 0.30879769017130065,
     "nvl72_switch_j": 8.179660833850003,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 1690.0951804422184,
-   "j_per_token": 0.7711069473974713,
-   "tokens_per_s_per_mw": 1296836.9736196196,
+   "rack_power_w": 1701.96257012448,
+   "j_per_token": 0.77652145111144,
+   "tokens_per_s_per_mw": 1287794.430622224,
    "switch_power_pro_rata": {
-    "rack_power_w": 1409.9701804422184,
-    "j_per_token": 0.6432997468685651,
-    "tokens_per_s_per_mw": 1554485.2999985926
+    "rack_power_w": 1421.8375701244797,
+    "j_per_token": 0.6487142505825336,
+    "tokens_per_s_per_mw": 1541510.76394887
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -6896,20 +6904,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 3.7788369711901306,
-    "chips_waiting_j": 0.07327287347526053,
+    "chips_compute_j": 3.866445125649292,
+    "chips_waiting_j": 0.07225000726612386,
     "nvl72_link_j": 0.0004932359440598613,
     "nvl72_lanes_idle_j": 0.15448070912129086,
     "nvl72_switch_j": 5.460347805594954,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 1295.1869832287575,
-   "j_per_token": 0.591714474707856,
-   "tokens_per_s_per_mw": 1690004.2887977762,
+   "rack_power_w": 1307.0322378948604,
+   "j_per_token": 0.5971260552234825,
+   "tokens_per_s_per_mw": 1674688.269339941,
    "switch_power_pro_rata": {
-    "rack_power_w": 968.3744832287575,
-    "j_per_token": 0.442408089398619,
-    "tokens_per_s_per_mw": 2260356.498813879
+    "rack_power_w": 980.2197378948604,
+    "j_per_token": 0.4478196699142455,
+    "tokens_per_s_per_mw": 2233041.7067019264
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -6981,20 +6989,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 3.7788369711901306,
-    "chips_waiting_j": 0.07997376601768756,
+    "chips_compute_j": 3.866445125649292,
+    "chips_waiting_j": 0.07885735746160011,
     "nvl72_link_j": 0.0004932359440598613,
     "nvl72_lanes_idle_j": 0.08594097821498776,
     "nvl72_switch_j": 2.7374144858257634,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 911.7995512610565,
-   "j_per_token": 0.4176662148245393,
-   "tokens_per_s_per_mw": 2394256.38106759,
+   "rack_power_w": 923.6007115391476,
+   "j_per_token": 0.42307194894348144,
+   "tokens_per_s_per_mw": 2363664.1533366963,
    "switch_power_pro_rata": {
-    "rack_power_w": 771.7370512610565,
-    "j_per_token": 0.35350806281299796,
-    "tokens_per_s_per_mw": 2828789.793484822
+    "rack_power_w": 783.5382115391476,
+    "j_per_token": 0.3589137969319401,
+    "tokens_per_s_per_mw": 2786184.338825034
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -7066,20 +7074,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 3.7788369711901306,
-    "chips_waiting_j": 0.09337555110254163,
+    "chips_compute_j": 3.866445125649292,
+    "chips_waiting_j": 0.09207205785255258,
     "nvl72_link_j": 0.0004932359440598613,
     "nvl72_lanes_idle_j": 0.05173950376905471,
     "nvl72_switch_j": 2.751895651882336,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 906.1438538309209,
-   "j_per_token": 0.4172713071180077,
-   "tokens_per_s_per_mw": 2396522.3175941785,
+   "rack_power_w": 917.8575214402202,
+   "j_per_token": 0.42266534844358095,
+   "tokens_per_s_per_mw": 2365937.9783140277,
    "switch_power_pro_rata": {
-    "rack_power_w": 672.7063538309209,
-    "j_per_token": 0.30977538321635395,
-    "tokens_per_s_per_mw": 3228145.4698470277
+    "rack_power_w": 684.4200214402202,
+    "j_per_token": 0.3151694245419272,
+    "tokens_per_s_per_mw": 3172896.6141097527
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -7150,20 +7158,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 6.119410538872337,
-    "chips_waiting_j": 0.1907522158375,
+    "chips_compute_j": 6.21283501501192,
+    "chips_waiting_j": 0.18817599912262456,
     "nvl72_link_j": 0.0009864718881197226,
     "nvl72_lanes_idle_j": 1.0899437726584356,
     "nvl72_switch_j": 21.64593714239276,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 4510.850751290699,
-   "j_per_token": 1.815439383853072,
-   "tokens_per_s_per_mw": 550830.8395720759,
+   "rack_power_w": 4524.959007359597,
+   "j_per_token": 1.8211174000671162,
+   "tokens_per_s_per_mw": 549113.4179285452,
    "switch_power_pro_rata": {
-    "rack_power_w": 4510.850751290699,
-    "j_per_token": 1.815439383853072,
-    "tokens_per_s_per_mw": 550830.8395720759
+    "rack_power_w": 4524.959007359597,
+    "j_per_token": 1.8211174000671162,
+    "tokens_per_s_per_mw": 549113.4179285452
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -7235,20 +7243,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 6.119410538872337,
-    "chips_waiting_j": 0.1942141293408267,
+    "chips_compute_j": 6.21283501501192,
+    "chips_waiting_j": 0.19159115752329853,
     "nvl72_link_j": 0.0009864718881197226,
     "nvl72_lanes_idle_j": 0.545135614400499,
     "nvl72_switch_j": 12.034571363448004,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 2931.9813742964707,
-   "j_per_token": 1.1808948823718617,
-   "tokens_per_s_per_mw": 846815.423563756,
+   "rack_power_w": 2946.071764739164,
+   "j_per_token": 1.1865699763919901,
+   "tokens_per_s_per_mw": 842765.2982091334,
    "switch_power_pro_rata": {
-    "rack_power_w": 2745.23137429647,
-    "j_per_token": 1.1056788113503115,
-    "tokens_per_s_per_mw": 904421.7812031226
+    "rack_power_w": 2759.321764739164,
+    "j_per_token": 1.1113539053704402,
+    "tokens_per_s_per_mw": 899803.3796144143
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -7320,20 +7328,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 6.119410538872337,
-    "chips_waiting_j": 0.2011379563474802,
+    "chips_compute_j": 6.21283501501192,
+    "chips_waiting_j": 0.1984214743246465,
     "nvl72_link_j": 0.0009864718881197226,
     "nvl72_lanes_idle_j": 0.27273153527153055,
     "nvl72_switch_j": 7.231603692611231,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 2142.2478625751646,
-   "j_per_token": 0.8641168871869187,
-   "tokens_per_s_per_mw": 1157250.847458196,
+   "rack_power_w": 2156.302602260591,
+   "j_per_token": 0.8697861368192155,
+   "tokens_per_s_per_mw": 1149707.9082646372,
    "switch_power_pro_rata": {
-    "rack_power_w": 1862.1228625751646,
-    "j_per_token": 0.7511230794898682,
-    "tokens_per_s_per_mw": 1331339.7328692905
+    "rack_power_w": 1876.1776022605907,
+    "j_per_token": 0.756792329122165,
+    "tokens_per_s_per_mw": 1321366.4588275382
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -7405,20 +7413,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 6.119410538872337,
-    "chips_waiting_j": 0.21498561036078717,
+    "chips_compute_j": 6.21283501501192,
+    "chips_waiting_j": 0.21208210792734242,
     "nvl72_link_j": 0.0009864718881197226,
     "nvl72_lanes_idle_j": 0.15175424366828041,
     "nvl72_switch_j": 4.83555029446406,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 1749.13852465676,
-   "j_per_token": 0.707667947453349,
-   "tokens_per_s_per_mw": 1413092.1198263287,
+   "rack_power_w": 1763.1222831207963,
+   "j_per_token": 0.7133255083099826,
+   "tokens_per_s_per_mw": 1401884.5370736974,
    "switch_power_pro_rata": {
-    "rack_power_w": 1469.01352465676,
-    "j_per_token": 0.5943347374268476,
-    "tokens_per_s_per_mw": 1682553.5124018942
+    "rack_power_w": 1482.9972831207963,
+    "j_per_token": 0.5999922982834812,
+    "tokens_per_s_per_mw": 1666688.0605982798
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -7490,20 +7498,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 6.119410538872337,
-    "chips_waiting_j": 0.242680918387401,
+    "chips_compute_j": 6.21283501501192,
+    "chips_waiting_j": 0.23940337513273421,
     "nvl72_link_j": 0.0009864718881197226,
     "nvl72_lanes_idle_j": 0.09140237988109234,
     "nvl72_switch_j": 2.4322563132886024,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 1364.6572157306034,
-   "j_per_token": 0.5554210388948471,
-   "tokens_per_s_per_mw": 1800435.9395347303,
+   "rack_power_w": 1378.500279575709,
+   "j_per_token": 0.5610552222001542,
+   "tokens_per_s_per_mw": 1782355.7475831744,
    "switch_power_pro_rata": {
-    "rack_power_w": 1271.2822157306032,
-    "j_per_token": 0.5174170339997126,
-    "tokens_per_s_per_mw": 1932676.9980297082
+    "rack_power_w": 1285.125279575709,
+    "j_per_token": 0.5230512173050198,
+    "tokens_per_s_per_mw": 1911858.6610933077
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -7574,20 +7582,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 69.46836010136852,
-    "chips_waiting_j": 1.3444997961965517,
+    "chips_compute_j": 70.57659335777454,
+    "chips_waiting_j": 1.3267112706626638,
     "nvl72_link_j": 0.031073864475771255,
     "nvl72_lanes_idle_j": 11.569704069492703,
     "nvl72_switch_j": 229.97513522062403,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 18264.493848127207,
-   "j_per_token": 0.3050671611837476,
-   "tokens_per_s_per_mw": 3277966.7143448503,
+   "rack_power_w": 18328.249087741442,
+   "j_per_token": 0.30613204861623994,
+   "tokens_per_s_per_mw": 3266564.231089627,
    "switch_power_pro_rata": {
-    "rack_power_w": 18264.493848127207,
-    "j_per_token": 0.3050671611837476,
-    "tokens_per_s_per_mw": 3277966.7143448503
+    "rack_power_w": 18328.249087741442,
+    "j_per_token": 0.30613204861623994,
+    "tokens_per_s_per_mw": 3266564.231089627
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -7659,20 +7667,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 69.46836010136852,
-    "chips_waiting_j": 1.4650875657052718,
+    "chips_compute_j": 70.57659335777454,
+    "chips_waiting_j": 1.445703592836212,
     "nvl72_link_j": 0.031073864475771255,
     "nvl72_lanes_idle_j": 5.791080804877755,
     "nvl72_switch_j": 115.26542253787957,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 11199.866549794835,
-   "j_per_token": 0.1875205321038153,
-   "tokens_per_s_per_mw": 5332749.372993347,
+   "rack_power_w": 11263.37504672342,
+   "j_per_token": 0.18858386148226938,
+   "tokens_per_s_per_mw": 5302680.686141427,
    "switch_power_pro_rata": {
-    "rack_power_w": 11199.866549794835,
-    "j_per_token": 0.1875205321038153,
-    "tokens_per_s_per_mw": 5332749.372993347
+    "rack_power_w": 11263.37504672342,
+    "j_per_token": 0.18858386148226938,
+    "tokens_per_s_per_mw": 5302680.686141427
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -7744,20 +7752,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 69.46836010136852,
-    "chips_waiting_j": 1.706263104722711,
+    "chips_compute_j": 70.57659335777454,
+    "chips_waiting_j": 1.6836882371833084,
     "nvl72_link_j": 0.031073864475771255,
     "nvl72_lanes_idle_j": 2.9017691725702828,
     "nvl72_switch_j": 57.910566196507354,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 7663.17176972499,
-   "j_per_token": 0.12892385980434046,
-   "tokens_per_s_per_mw": 7756516.144627041,
+   "rack_power_w": 7726.19033289689,
+   "j_per_token": 0.12998407307471802,
+   "tokens_per_s_per_mw": 7693250.229396764,
    "switch_power_pro_rata": {
-    "rack_power_w": 7663.17176972499,
-    "j_per_token": 0.12892385980434046,
-    "tokens_per_s_per_mw": 7756516.144627041
+    "rack_power_w": 7726.19033289689,
+    "j_per_token": 0.12998407307471802,
+    "tokens_per_s_per_mw": 7693250.229396764
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -7829,20 +7837,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 69.46836010136852,
-    "chips_waiting_j": 2.1886141827575902,
+    "chips_compute_j": 70.57659335777454,
+    "chips_waiting_j": 2.1596575258775013,
     "nvl72_link_j": 0.031073864475771255,
     "nvl72_lanes_idle_j": 1.6207411662670383,
     "nvl72_switch_j": 32.481264473134715,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 6082.365593017515,
-   "j_per_token": 0.1033105994023473,
-   "tokens_per_s_per_mw": 9679548.911583213,
+   "rack_power_w": 6144.418258832965,
+   "j_per_token": 0.10436458045657185,
+   "tokens_per_s_per_mw": 9581794.854396217,
    "switch_power_pro_rata": {
-    "rack_power_w": 6082.365593017515,
-    "j_per_token": 0.1033105994023473,
-    "tokens_per_s_per_mw": 9679548.911583213
+    "rack_power_w": 6144.418258832965,
+    "j_per_token": 0.10436458045657185,
+    "tokens_per_s_per_mw": 9581794.854396217
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -7914,20 +7922,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 69.46836010136852,
-    "chips_waiting_j": 3.153316338827348,
+    "chips_compute_j": 70.57659335777454,
+    "chips_waiting_j": 3.111596103265887,
     "nvl72_link_j": 0.031073864475771255,
     "nvl72_lanes_idle_j": 0.9848929085321985,
     "nvl72_switch_j": 19.859231920637587,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 5275.292065983681,
-   "j_per_token": 0.09130554212289202,
-   "tokens_per_s_per_mw": 10952237.692801356,
+   "rack_power_w": 5335.4669934245785,
+   "j_per_token": 0.09234705874481053,
+   "tokens_per_s_per_mw": 10828715.214020776,
    "switch_power_pro_rata": {
-    "rack_power_w": 5275.292065983681,
-    "j_per_token": 0.09130554212289202,
-    "tokens_per_s_per_mw": 10952237.692801356
+    "rack_power_w": 5335.4669934245785,
+    "j_per_token": 0.09234705874481053,
+    "tokens_per_s_per_mw": 10828715.214020776
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -7998,20 +8006,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 5.292345215512565,
-    "chips_waiting_j": 0.6971701782339568,
+    "chips_compute_j": 5.468767083591559,
+    "chips_waiting_j": 0.6885070281759018,
     "nvl72_link_j": 0.003551298797231001,
     "nvl72_lanes_idle_j": 0.8784192007792867,
     "nvl72_switch_j": 17.47248327936573,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 9366.985913288441,
-   "j_per_token": 1.521498073293048,
-   "tokens_per_s_per_mw": 657246.9709643826,
+   "rack_power_w": 9431.535516411353,
+   "j_per_token": 1.5319829931693567,
+   "tokens_per_s_per_mw": 652748.7605663338,
    "switch_power_pro_rata": {
-    "rack_power_w": 9366.985913288441,
-    "j_per_token": 1.521498073293048,
-    "tokens_per_s_per_mw": 657246.9709643826
+    "rack_power_w": 9431.535516411353,
+    "j_per_token": 1.5319829931693567,
+    "tokens_per_s_per_mw": 652748.7605663338
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -8083,20 +8091,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 5.292345215512565,
-    "chips_waiting_j": 0.7107222166468415,
+    "chips_compute_j": 5.468767083591559,
+    "chips_waiting_j": 0.7018906667546733,
     "nvl72_link_j": 0.003551298797231001,
     "nvl72_lanes_idle_j": 0.4397990214462553,
     "nvl72_switch_j": 8.765566000947421,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 5833.631665241031,
-   "j_per_token": 0.9507489845843946,
-   "tokens_per_s_per_mw": 1051802.3329124404,
+   "rack_power_w": 5897.900744331204,
+   "j_per_token": 0.9612233794710713,
+   "tokens_per_s_per_mw": 1040340.9044734911,
    "switch_power_pro_rata": {
-    "rack_power_w": 5833.631665241031,
-    "j_per_token": 0.9507489845843946,
-    "tokens_per_s_per_mw": 1051802.3329124404
+    "rack_power_w": 5897.900744331204,
+    "j_per_token": 0.9612233794710713,
+    "tokens_per_s_per_mw": 1040340.9044734911
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -8168,20 +8176,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 5.292345215512565,
-    "chips_waiting_j": 0.7378262934726112,
+    "chips_compute_j": 5.468767083591559,
+    "chips_waiting_j": 0.7286579439122163,
     "nvl72_link_j": 0.003551298797231001,
     "nvl72_lanes_idle_j": 0.2204889317797396,
     "nvl72_switch_j": 4.902341513042522,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 4249.982002234796,
-   "j_per_token": 0.6972845782877918,
-   "tokens_per_s_per_mw": 1434134.6863794655,
+   "rack_power_w": 4313.6956266329535,
+   "j_per_token": 0.7077379231952042,
+   "tokens_per_s_per_mw": 1412952.4040273672,
    "switch_power_pro_rata": {
-    "rack_power_w": 4063.2320022347963,
-    "j_per_token": 0.666644943831276,
-    "tokens_per_s_per_mw": 1500048.877972281
+    "rack_power_w": 4126.9456266329535,
+    "j_per_token": 0.6770982887386885,
+    "tokens_per_s_per_mw": 1476890.4553913714
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -8253,20 +8261,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 5.292345215512565,
-    "chips_waiting_j": 0.7920344471241502,
+    "chips_compute_j": 5.468767083591559,
+    "chips_waiting_j": 0.7821924982273021,
     "nvl72_link_j": 0.003551298797231001,
     "nvl72_lanes_idle_j": 0.12334605765149259,
     "nvl72_switch_j": 2.980504056178259,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 3455.586874134079,
-   "j_per_token": 0.5744863172039811,
-   "tokens_per_s_per_mw": 1740685.4959870751,
+   "rack_power_w": 3518.2114490131785,
+   "j_per_token": 0.5848975621528653,
+   "tokens_per_s_per_mw": 1709701.090767491,
    "switch_power_pro_rata": {
-    "rack_power_w": 3268.836874134079,
-    "j_per_token": 0.5434393999521243,
-    "tokens_per_s_per_mw": 1840131.5769303765
+    "rack_power_w": 3331.461449013178,
+    "j_per_token": 0.5538506449010083,
+    "tokens_per_s_per_mw": 1805540.9146968375
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -8338,20 +8346,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 5.292345215512565,
-    "chips_waiting_j": 0.9004507544272284,
+    "chips_compute_j": 5.468767083591559,
+    "chips_waiting_j": 0.8892616068574738,
     "nvl72_link_j": 0.003551298797231001,
     "nvl72_lanes_idle_j": 0.07526703583934231,
     "nvl72_switch_j": 2.0391349019225,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 3044.4918830047086,
-   "j_per_token": 0.5194218254061792,
-   "tokens_per_s_per_mw": 1925217.5228062794,
+   "rack_power_w": 3105.021886244824,
+   "j_per_token": 0.5297488704380067,
+   "tokens_per_s_per_mw": 1887686.8943074492,
    "switch_power_pro_rata": {
-    "rack_power_w": 2857.7418830047086,
-    "j_per_token": 0.4875603425636401,
-    "tokens_per_s_per_mw": 2051028.1757985114
+    "rack_power_w": 2918.271886244824,
+    "j_per_token": 0.4978873875954676,
+    "tokens_per_s_per_mw": 2008486.3061694945
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -8702,20 +8710,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 10.563726203970136,
-    "chips_waiting_j": 0.08694449294927782,
+    "chips_compute_j": 10.81851459441671,
+    "chips_waiting_j": 0.08574506002370527,
     "dgx_h100_nvswitch_link_j": 0.003452651608419029,
     "dgx_h100_nvswitch_lanes_idle_j": 0.8125776687745736,
     "dgx_h100_nvswitch_switch_j": 28.736895501359715,
     "dgx_h100_nvswitch_nic_j": 0.0
    },
-   "rack_power_w": 2090.1413375024877,
-   "j_per_token": 0.31409059780204784,
-   "tokens_per_s_per_mw": 3183794.761759278,
+   "rack_power_w": 2103.3251521048146,
+   "j_per_token": 0.31607176153268063,
+   "tokens_per_s_per_mw": 3163838.4750059485,
    "switch_power_pro_rata": {
-    "rack_power_w": 1436.5163375024877,
-    "j_per_token": 0.21586878700638476,
-    "tokens_per_s_per_mw": 4632443.688908221
+    "rack_power_w": 1449.7001521048146,
+    "j_per_token": 0.21784995073701754,
+    "tokens_per_s_per_mw": 4590315.474558783
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -8817,8 +8825,8 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 69.46836010136852,
-    "chips_waiting_j": 84.15630417431996,
+    "chips_compute_j": 70.57659335777454,
+    "chips_waiting_j": 83.04286661941855,
     "dgx_h100_nvswitch_link_j": 0.003452651608419029,
     "dgx_h100_nvswitch_lanes_idle_j": 15.403281856834484,
     "dgx_h100_nvswitch_switch_j": 543.6447730691433,
@@ -8828,13 +8836,13 @@
     "scale_out_switch_j": 33.977798316821456,
     "scale_out_nic_j": 72.48596974255244
    },
-   "rack_power_w": 18300.66623314748,
-   "j_per_token": 0.8129083342920506,
-   "tokens_per_s_per_mw": 1230150.9995845775,
+   "rack_power_w": 18300.551816935465,
+   "j_per_token": 0.8129032519693012,
+   "tokens_per_s_per_mw": 1230158.6905667395,
    "switch_power_pro_rata": {
-    "rack_power_w": 13071.66623314748,
-    "j_per_token": 0.580638228610654,
-    "tokens_per_s_per_mw": 1722242.7851379872
+    "rack_power_w": 13071.551816935465,
+    "j_per_token": 0.5806331462879046,
+    "tokens_per_s_per_mw": 1722257.860050163
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -8936,8 +8944,8 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 136.7553028696363,
-    "chips_waiting_j": 332.5901690256512,
+    "chips_compute_j": 138.83623794008008,
+    "chips_waiting_j": 328.2053588555213,
     "dgx_h100_nvswitch_link_j": 0.003452651608419029,
     "dgx_h100_nvswitch_lanes_idle_j": 49.625600934868984,
     "dgx_h100_nvswitch_switch_j": 1751.3549325512593,
@@ -8947,13 +8955,13 @@
     "scale_out_switch_j": 328.37904985336115,
     "scale_out_nic_j": 233.51399100683457
    },
-   "rack_power_w": 39824.29260215867,
-   "j_per_token": 1.424694368378364,
-   "tokens_per_s_per_mw": 701904.9293626635,
+   "rack_power_w": 39792.84733120912,
+   "j_per_token": 1.4235694293648453,
+   "tokens_per_s_per_mw": 702459.5916239719,
    "switch_power_pro_rata": {
-    "rack_power_w": 29366.292602158665,
-    "j_per_token": 1.0505645915272037,
-    "tokens_per_s_per_mw": 951869.1264344841
+    "rack_power_w": 29334.847331209126,
+    "j_per_token": 1.0494396525136853,
+    "tokens_per_s_per_mw": 952889.4754498134
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -9055,8 +9063,8 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 271.329806516152,
-    "chips_waiting_j": 1321.4383031171556,
+    "chips_compute_j": 275.356132880461,
+    "chips_waiting_j": 1304.0478808926011,
     "dgx_h100_nvswitch_link_j": 0.003452651608419029,
     "dgx_h100_nvswitch_lanes_idle_j": 174.7732140057957,
     "dgx_h100_nvswitch_switch_j": 6167.830724155493,
@@ -9066,13 +9074,13 @@
     "scale_out_switch_j": 1156.468260779155,
     "scale_out_nic_j": 822.377429887399
    },
-   "rack_power_w": 79182.33032294399,
-   "j_per_token": 2.494021546064237,
-   "tokens_per_s_per_mw": 400958.84559541167,
+   "rack_power_w": 79078.74273705512,
+   "j_per_token": 2.490758827348357,
+   "tokens_per_s_per_mw": 401484.07345587626,
    "switch_power_pro_rata": {
-    "rack_power_w": 58266.330322944,
-    "j_per_token": 1.83522615011257,
-    "tokens_per_s_per_mw": 544891.9741791287
+    "rack_power_w": 58162.74273705511,
+    "j_per_token": 1.83196343139669,
+    "tokens_per_s_per_mw": 545862.4243594205
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -9144,20 +9152,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 141.80012279576167,
+    "chips_compute_j": 146.75351126091715,
     "chips_waiting_j": 0.0,
     "nvl72_link_j": 0.0,
     "nvl72_lanes_idle_j": 19.53793396973236,
     "nvl72_switch_j": 392.62982034148746,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 21606.069245325176,
-   "j_per_token": 0.4808748933220326,
-   "tokens_per_s_per_mw": 2079542.961978511,
+   "rack_power_w": 21799.263216672498,
+   "j_per_token": 0.4851747096980355,
+   "tokens_per_s_per_mw": 2061113.2031642436,
    "switch_power_pro_rata": {
-    "rack_power_w": 21419.319245325176,
-    "j_per_token": 0.4767184970192983,
-    "tokens_per_s_per_mw": 2097674.007307332
+    "rack_power_w": 21612.513216672498,
+    "j_per_token": 0.4810183133953012,
+    "tokens_per_s_per_mw": 2078922.926949351
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -9259,7 +9267,7 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 283.60024559152333,
+    "chips_compute_j": 293.5070225218343,
     "chips_waiting_j": 0.0,
     "nvl72_link_j": 0.0,
     "nvl72_lanes_idle_j": 39.07586793946472,
@@ -9270,13 +9278,13 @@
     "scale_out_switch_j": 153.2213933039951,
     "scale_out_nic_j": 91.93283598239705
    },
-   "rack_power_w": 54160.3602149023,
-   "j_per_token": 0.6027092930441088,
-   "tokens_per_s_per_mw": 1659174.6826223496,
+   "rack_power_w": 54546.74815759694,
+   "j_per_token": 0.6070091094201118,
+   "tokens_per_s_per_mw": 1647421.734667739,
    "switch_power_pro_rata": {
-    "rack_power_w": 53226.6102149023,
-    "j_per_token": 0.5923183022872732,
-    "tokens_per_s_per_mw": 1688281.4462062696
+    "rack_power_w": 53612.998157596936,
+    "j_per_token": 0.5966181186632762,
+    "tokens_per_s_per_mw": 1676114.031267608
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -9348,20 +9356,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 15.755569199529075,
-    "chips_waiting_j": 0.0032891627929662205,
+    "chips_compute_j": 16.30594569565746,
+    "chips_waiting_j": 0.003241121466196483,
     "nvl72_link_j": 0.0001972943776239445,
     "nvl72_lanes_idle_j": 2.1716252896191204,
     "nvl72_switch_j": 47.900265322698466,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 2566.56808326973,
-   "j_per_token": 0.5143042677266972,
-   "tokens_per_s_per_mw": 1944374.29893427,
+   "rack_power_w": 2588.0238806941966,
+   "j_per_token": 0.5186037087798349,
+   "tokens_per_s_per_mw": 1928254.6250060361,
    "switch_power_pro_rata": {
-    "rack_power_w": 2379.81808326973,
-    "j_per_token": 0.47688218544333905,
-    "tokens_per_s_per_mw": 2096953.9868014539
+    "rack_power_w": 2401.273880694196,
+    "j_per_token": 0.48118162649647667,
+    "tokens_per_s_per_mw": 2078217.3402610633
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",
@@ -9434,20 +9442,20 @@
     }
    },
    "energy_j_per_step": {
-    "chips_compute_j": 63.0222767981163,
-    "chips_waiting_j": 0.05262660468745953,
+    "chips_compute_j": 65.22378278262984,
+    "chips_waiting_j": 0.05185794345914373,
     "nvl72_link_j": 0.003156710041983112,
     "nvl72_lanes_idle_j": 8.695426007596108,
     "nvl72_switch_j": 172.64161824587447,
     "nvl72_nic_j": 0.0
    },
-   "rack_power_w": 9517.998981650599,
-   "j_per_token": 0.47737325071546155,
-   "tokens_per_s_per_mw": 2094796.8879723637,
+   "rack_power_w": 9603.699968323319,
+   "j_per_token": 0.48167156580000303,
+   "tokens_per_s_per_mw": 2076103.4509876266,
    "switch_power_pro_rata": {
-    "rack_power_w": 9517.998981650599,
-    "j_per_token": 0.47737325071546155,
-    "tokens_per_s_per_mw": 2094796.8879723637
+    "rack_power_w": 9603.699968323319,
+    "j_per_token": 0.48167156580000303,
+    "tokens_per_s_per_mw": 2076103.4509876266
    },
    "assumptions": [
     "network buffers in int8 (1 bytes per activation)",

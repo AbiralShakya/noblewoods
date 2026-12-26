@@ -1,5 +1,8 @@
 # One corner, and four costs that were missing (Dec 22, 2026)
 
+<!-- bundles: dated, a record of December 2026 -->
+*A record, kept as it was: these results were made before the wait for a partial sum. The realistic chip gave 313.5 tok/s and 180.2 mJ then and gives 305.6 and 186.8 now, so every row here starts from too good a baseline and none has been run again. Today's: [bundles](../../bundles/README.md).*
+
 Everything here is modelled or simulated; no chip exists. It closes what the circuit review left open. New engine behaviour is an option under `accuracy:`, off by default. Predictions, written first:
 [predictions.md](../../repro/circuit_corner/predictions.md). Scripts: `repro/circuit_corner/`. "Realistic chip" is `examples/chips/nw45_vlsr_realistic.yaml`, Qwen4-35B-A3B, 4,096 context, 25 C, 313.5 tok/s and 180.2 mJ a token at 16 users.
 
