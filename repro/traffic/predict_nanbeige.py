@@ -9,7 +9,8 @@ from vlsr import traffic
 from vlsr.traffic_prices import engine_steps
 
 HERE = Path(__file__).resolve().parent
-BOARDS = {"nvidia 90%": ("a100_pcie_80gb_unthrottled.yaml", 1 / 0.9), "vlsr 300 W": ("a100_pcie_80gb.yaml", 1.0)}
+BOARDS = {"nvidia 90%": ("a100_pcie_80gb_unthrottled.yaml", 1 / 0.9), "vlsr 300 W": ("a100_pcie_80gb.yaml", 1.0),
+          "its clock": ("a100_pcie_80gb_unthrottled.yaml", 1410 / 1202)}         # the mean clock of the 4-bit run under load, at 300 W; for runs opened after it
 SETUP = json.loads((HERE / "nanbeige.json").read_text())
 
 
@@ -40,7 +41,7 @@ def run(variant, board):
 if __name__ == "__main__":
     file = HERE / "nanbeige_predictions.json"
     for variant in [a for a in sys.argv[1:] if a in SETUP["variants"]] or SETUP["variants"]:
-        for board in [b for b in BOARDS if b in sys.argv] or BOARDS:
+        for board in [b for b in BOARDS if b in sys.argv] or list(BOARDS)[:2]:
             found = json.loads(file.read_text()) if file.is_file() else {}
             f = found[f"{variant}, {board}"] = run(variant, board)
             file.write_text(json.dumps(found, indent=1) + "\n")
