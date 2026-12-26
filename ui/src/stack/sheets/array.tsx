@@ -131,11 +131,11 @@ function Busy({ p }: { p: Plan }) {
     draw={(w, h) => {
       const x = log(1, 1024, 50, w - 14, 2), y = lin(0, 1, h - 42, 34, 4), pts = (k: number): Pt[] => Array.from({ length: 121 }, (_, i) => { const m = 2 ** (i / 12); return [x(m), y(busyAt(p, m, k))]; }), X = Math.min(1024, p.M), knee = p.load;
       return <><Axes x={x} y={y} xl="M, rows of A streamed per tile (batch size in decode)" yl="Multiply-adds done / peak" fx={(v) => (w > 420 || Math.log2(v) % 2 === 0 ? n0(v) : "")} fy={(v) => `${Math.round(100 * v)}%`} />
-        {!p.os && <><Ln d={curve(Array.from({ length: 61 }, (_, i) => { const m = 2 ** ((i / 60) * Math.log2(Math.max(1.01, knee))); return [x(m), y(m / knee)] as Pt; }))} c={LOADC} dash="5 3" w={1.3} /><Lead x={x(Math.max(1.1, knee * 0.42))} y={y(0.42)} tx={x(1.2)} ty={y(0.66)}>{`loader, M / ${p.load}`}</Lead></>}
+        {!p.os && <><Ln d={curve(Array.from({ length: 61 }, (_, i) => { const m = 2 ** ((i / 60) * Math.log2(Math.max(1.01, knee))); return [x(m), y(m / knee)] as Pt; }))} c={LOADC} dash="5 3" w={1.3} /><T x={x(Math.max(1.05, knee * 0.8)) - 8} y={y(0.8)} a={x(Math.max(1.05, knee * 0.8)) > 150 ? "end" : "start"} c={LOADC} halo>{`loader, M / ${p.load}`}</T></>}
         {roof < 1 && <><Ln d={`M${x.r[0]} ${y(roof)}H${x.r[1]}`} c="var(--s2)" dash="5 3" w={1.3} /><T x={x.r[1]} y={y(roof) - 6} a="end" s={10.5} halo>{`sum port, ${n0(p.port)} B / (8 B × ${p.C} columns)`}</T></>}
-        {p.R < 256 && !p.os && <><Ln d={curve(pts(2))} c={INK3} w={1.4} /><Lead x={x(24)} y={y(busyAt(p, 24, 2))} tx={x(34)} ty={y(0.13)}>{`${2 * p.R} rows, half as many arrays`}</Lead></>}
+        {p.R < 256 && !p.os && <><Ln d={curve(pts(2))} c={INK3} w={1.4} /><T x={x(1024)} y={y(busyAt(p, 1024, 2) * 0.7)} a="end" halo>{`${2 * p.R} rows, half as many arrays`}</T></>}
         <Ln d={curve(pts(1))} c="var(--s1)" w={2.2} />
-        <circle cx={x(X)} cy={y(now)} r={4} fill="var(--s1)" stroke={BG} strokeWidth={1.5} /><Lead x={x(X)} y={y(now)} tx={x(X) + 16} ty={y(now) + (now < 0.3 ? -46 : 34)}>{`this operation: M = ${n0(p.M)}, ${(100 * now).toFixed(0)}%`}</Lead></>;
+        <circle cx={x(X)} cy={y(now)} r={4} fill="var(--s1)" stroke={BG} strokeWidth={1.5} /><T x={x(X) + 2} y={y(now) + (now < 0.3 ? -12 : 21)} c={INK} b halo>{`this operation: M = ${n0(p.M)}, ${(100 * now).toFixed(0)}%`}</T></>;
     }} />;
 }
 

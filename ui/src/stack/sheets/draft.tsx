@@ -34,7 +34,7 @@ export function Axes({ b, X, Y, xt, yt, xl, yl, grid = true }: { b: Box; X: (v: 
   </g>;
 }
 export function Key({ x, y, items, gap = 16 }: { x: number; y: number; items: Array<[color: string, text: string, kind?: "line" | "dash" | "box" | "dot"]>; gap?: number }): ReactElement {
-  let at = x; return <g>{items.map(([c, t, k = "line"]) => { const p = at; at += 18 + t.length * 5.8 + gap; return <g key={t}>{k === "box" ? <rect x={p} y={y - 8} width={12} height={9} fill={c} /> : k === "dot" ? <circle cx={p + 6} cy={y - 4} r={3.4} fill={c} /> : <path d={`M${p} ${y - 4}h14`} stroke={c} strokeWidth={1.8} strokeDasharray={k === "dash" ? "4 3" : undefined} />}<text x={p + 18} y={y}>{t}</text></g>; })}</g>;
+  let at = x; return <g>{items.map(([c, t, k = "line"]) => { const p = at; at += 18 + t.length * 6.5 + gap; return <g key={t}>{k === "box" ? <rect x={p} y={y - 8} width={12} height={9} fill={c} /> : k === "dot" ? <circle cx={p + 6} cy={y - 4} r={3.4} fill={c} /> : <path d={`M${p} ${y - 4}h14`} stroke={c} strokeWidth={1.8} strokeDasharray={k === "dash" ? "4 3" : undefined} />}<text x={p + 18} y={y}>{t}</text></g>; })}</g>;
 }
 /** A dimension line between two points on a row or a column, with its measure. */
 export function Dim({ x1, y1, x2, y2, text, side = 1, color = "var(--ink-2)" }: { x1: number; y1: number; x2: number; y2: number; text: string; side?: 1 | -1; color?: string }): ReactElement {

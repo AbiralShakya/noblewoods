@@ -7,7 +7,7 @@ const cites = (ctx: Ctx, k: string) => ctx.data.published[k].map((p: any) => `${
 const RUNS: Array<[number, string]> = [[128, "128 B"], [256, "256 B"], [512, "512 B"], [1024, "1 KiB, one page"], [2048, "2 KiB"], [8192, "8 KiB"], [24576, "24 KiB, a 3 MiB expert"], [0, "Endless stream"]];
 
 export const view: StackView = {
-  id: "cells", order: 50, title: "SRAM, DRAM and HBM", about: "One HBM4 pseudochannel against the clock, and the read path of the SRAM macro.", chip: true,
+  id: "cells", order: 50, title: "SRAM and HBM", about: "One HBM4 pseudochannel against the clock, and the read path of the SRAM macro.", chip: true,
   options: { view: "hbm", window: "cross", run: 0, queue: 128 },
   sheet: (ctx, o) => createElement(CellsSheet, { ctx, o }),
   controls: (ctx, o, set) => [

@@ -37,7 +37,7 @@ const pick = (label: string, options: Array<[string | number, string]>, value: s
 const s3 = (x: number) => si(x, "s");
 
 export const view: StackView = {
-  id: "collectives", order: 90, title: "Chips and collectives", about: "Chips exchanging one array. Everything is computed from the exchange's own schedule, and the time axis is to scale.",
+  id: "collectives", order: 90, title: "Collectives", about: "Chips exchanging one array. Everything is computed from the exchange's own schedule, and the time axis is to scale.",
   options: { topo: "ring", n: 8, coll: "all_reduce", algo: "one", size: 16, net: "port" },
   sheet: (ctx, o) => {
     const p = chosen(o), K = ctx.data, q = schedule(p.topo, p.n, p.coll, p.algo)!, t = time(K, p, p.S), { B, a } = link(K, p), port = K.links.port.port_bytes_per_s, hop = K.links.port.hop_s;

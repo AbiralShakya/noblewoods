@@ -1,7 +1,7 @@
 import type { ReactElement } from "react";
 import type { Ctx, Opt } from "../types";
 import { lineDelay, solve, type Inverter, type Solved, type Wire } from "../scenes/wireSolve";
-import { Axes, BG, Box, Cap, Dim, Gnd, INK, INK2, INK3, Inv, Lead, Ln, Pair, Plate, type Pt, RULE, Res, Sheet, T, Table, curve, lin, n0, s3 } from "./circuitkit";
+import { Axes, BG, Box, Cap, Dim, Gnd, INK, INK2, INK3, Inv, Ln, Pair, Plate, type Pt, RULE, Res, Sheet, T, Table, curve, lin, n0, s3 } from "./circuitkit";
 
 export interface Route { id: string; label: string; layer: string; width: number; space: number; r: number; cg: number; cc: number; source: string }
 /** Slow over typical period when the chip file names one corner for the whole die (vlsr/array_corrections.py CORNER). */
@@ -92,9 +92,11 @@ function Reach({ w, slow }: { w: WireSetup; slow: boolean }) {
     draw={(W, H) => { const x = lin(0, 15, 50, W - 14, 5), Y = lin(0, y / 1000, H - 40, 26, 5), P = (v: number[]): Pt[] => [[x(0), Y(0)] as Pt, ...v.map((d, i) => [x(at[i]), Y(Math.min(d, y * 1.4) / 1000)] as Pt)], id = "reach"; return <><defs><clipPath id={id}><rect x={50} y={26} width={W - 64} height={H - 66} /></clipPath></defs><Axes x={x} y={Y} xl="Length, mm" yl="Delay to half swing, ns" />
       <g clipPath={`url(#${id})`}><Ln d={curve(P(hand))} c={INK3} dash="3 3" w={1.3} /><Ln d={curve(P(bare))} c="var(--s2)" w={1.8} />{rep && <Ln d={curve(P(rep))} c="var(--s1)" w={2.2} />}</g>
       <Ln d={`M50 ${Y(w.budget / 1000)}H${W - 14}`} c="var(--danger)" w={1.3} /><T x={W - 16} y={Y(w.budget / 1000) - 5} a="end" s={10.5} c="var(--danger)" halo>{`allowed, ${n0(w.budget)} ps`}</T>
-      {(() => { const i = bare.findIndex((d) => d > y * 0.8), a = i < 0 ? 14 : Math.max(1, i), j = hand.findIndex((d) => d > y * 0.42), b = j < 0 ? 14 : Math.max(1, j); return <><Lead x={x(at[a])} y={Y(Math.min(bare[a], y * 0.97) / 1000)} tx={Math.max(60, x(at[a]) - 92)} ty={Y((y * 0.93) / 1000)} a={x(at[a]) > 230 ? "end" : "start"}>one driver</Lead><Lead x={x(at[b])} y={Y(Math.min(hand[b], y * 0.97) / 1000)} tx={Math.min(W - 130, x(at[b]) + 26)} ty={Y((y * 0.09) / 1000)}>0.38 r c L², wire alone</Lead></>; })()}
-      {rep && <Lead x={x(12)} y={Y(Math.min(rep[11], y) / 1000)} tx={x(11.2)} ty={Y((Math.min(rep[11], y) * 0.66) / 1000)} a="middle">{`repeated, ${w.k}× every ${s3(seg)} mm`}</Lead>}
-      {Number.isFinite(now) && <><circle cx={x(w.mm)} cy={Y(now / 1000)} r={4} fill="var(--s1)" stroke={BG} strokeWidth={1.5} /><Lead x={x(w.mm)} y={Y(now / 1000)} tx={x(w.mm) + 14} ty={Y((now * 0.55) / 1000)} c={INK}>{`this bus, ${s3(w.mm)} mm, ${n0(now)} ps`}</Lead></>}</>; }} />;
+      {/* Each line is named where it leaves the plot, so no pointer crosses another line. */}
+      {(() => { const end = (d: number[]) => { const i = d.findIndex((v) => v > y * 0.97), k = i < 0 ? d.length - 1 : i, u = i > 0 ? (y * 0.97 - d[i - 1]) / (d[i] - d[i - 1]) : 1; return { x: i > 0 ? x(at[i - 1] + u * (at[i] - at[i - 1])) : x(at[k]), y: Y(Math.min(d[k], y * 0.97) / 1000) }; }, b = end(bare), h = end(hand), left = b.x <= h.x ? b : h, right = left === b ? h : b, names = left === b ? ["one driver", "wire alone"] : ["wire alone", "one driver"];
+        return <><T x={left.x - 7} y={left.y + 13} a="end" halo>{names[0]}</T><T x={right.x + 8} y={right.y + 13} halo>{names[1]}</T></>; })()}
+      {rep && <T x={x(14.6)} y={Y(Math.min(rep[8], y) / 1000) + 24} a="end" c="var(--s1)" halo>{`${w.k}× repeater every ${s3(seg)} mm`}</T>}
+      {Number.isFinite(now) && <><circle cx={x(w.mm)} cy={Y(now / 1000)} r={4.5} fill="var(--s1)" stroke={BG} strokeWidth={1.5} /><T x={x(w.mm) + 9} y={Y(now / 1000) + 17} c={INK} b halo>{`this bus: ${s3(w.mm)} mm, ${n0(now)} ps`}</T></>}</>; }} />;
 }
 
 /** Energy of one bit over the whole route in this step's own solver: wire, repeaters and the clocked ends. */

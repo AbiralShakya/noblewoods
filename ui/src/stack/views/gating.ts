@@ -5,7 +5,7 @@ import { FLAVOURS, GatingSheet, fit, idle, law, modeOf, offOf, swing, voltage, w
 const time = (ns: number) => (ns >= 1000 ? `${(ns / 1000).toFixed(1)} µs` : `${ns.toFixed(0)} ns`);
 
 export const view: StackView = {
-  id: "gating", order: 16, title: "Leakage, power gating and voltage", chip: true, about: "What the chip burns while it waits: the leakage of one transistor, a power gate and its break-even, and energy against supply voltage.",
+  id: "gating", order: 16, title: "Leakage and voltage", chip: true, about: "What the chip burns while it waits: the leakage of one transistor, a power gate and its break-even, and energy against supply voltage.",
   options: { node: 45, flavour: "VTL", temp: 25, idle: 1000, depth: 300, busy: 0.1 },
   sheet: (ctx, o) => createElement(GatingSheet, { ctx, o }),
   controls: (ctx, o, set) => [

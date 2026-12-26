@@ -6,7 +6,7 @@ const ps = (x: number) => `${x.toFixed(1)} ps`;
 const GATE: Array<[string, string]> = [["off", "Never stopped"], ["arrays", "Idle matrix arrays"], ["vector", "Idle vector banks"], ["arrays+vector", "Both"]];
 
 export const view: StackView = {
-  id: "clock", order: 14, title: "Clocks, latches and timing", chip: true, about: "The cells that hold a bit between cycles, solved around one clock edge, and the tree that has to bring that edge to every block.",
+  id: "clock", order: 14, title: "Clocks", chip: true, about: "The cells that hold a bit between cycles, solved around one clock edge, and the tree that has to bring that edge to every block.",
   options: { view: "flop", node: 45, corner: "typical", edge: 4 },
   sheet: (ctx, o) => createElement(ClockSheet, { ctx, o }),
   controls: (ctx, o, set) => {

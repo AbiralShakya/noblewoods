@@ -8,7 +8,7 @@ Each page also says what its part takes of a token's energy and how far our numb
 
 ## Model
 
-### Model, layer by layer
+### Layer by layer
 
 **Limit.** Two kinds of work with opposite demands. Mixing tokens reads the cache or state of every user, so its cost follows context length and arithmetic format. The feed-forward half reads weights, so its cost follows how many tokens share each read.
 
@@ -52,7 +52,7 @@ bus energy per token
 
 **Not modelled.** The repeaters close 1,569 ps at the slow corner, but the chip file slows the array clock 1.92 times for that corner and the bus follows it to 3,012 ps. The bus is derated twice, so its bandwidth could be 1.9 times higher. The sweep at three times the clock shows that this workload would not go faster. Metal 10 lanes are priced as metal 8, and the clock tree of a bus spread over the die is not counted.
 
-### Low-swing drivers and receivers
+### Low-swing links
 
 **Limit.** The clocked receiver sets the floor. A StrongARM of 2.5 times minimum size, its strobe buffer and its hold latch use 113 fJ on every clock whether or not the bit changes, so at 50% activity the solved 300 mV link needs 2.8 mm of 45 nm wire before it uses less energy than a repeated full-swing one. The formula for L* leaves out the repeaters' steps and gives 2.5 mm.
 
@@ -74,7 +74,7 @@ bus energy per token
 
 **Not modelled.** Threshold mismatch is assumed at 2.0 mV·µm, since the design kit gives none. At 3.0 the margin falls to 5.1 σ and some receivers of the bus would fail. The low rail is a linear regulator, which spends the full 1.1 V on every charge. A switched regulator would cut the wire term by up to 3.7 times and the formula's break-even from 2.5 to 2.0 mm.
 
-### Clocks, latches and timing
+### Clocks
 
 **Limit.** Timing is not limited by the storage cells. At the slow corner a flip-flop, skew and jitter take 292 ps of the 6,025 ps array cycle. Power is: every weight, activation and sum register is clocked while its array counts as busy, and that is 10.5 W, 17% of the chip.
 
@@ -96,7 +96,7 @@ clock energy per token
 
 **Not modelled.** No chip-level clock tree is charged to the run. The tree the open tools built spreads arrivals over 67 ns, 21 typical cycles, and takes 0.85 W at the typical clock. A usable one needs a mesh, or a clock per block with crossings between them, whose power and delay are not modelled. The gated-to-running ratio was measured on one cluster of 98 flip-flops and is applied to every cell.
 
-### Leakage, power gating and voltage
+### Leakage and voltage
 
 **Limit.** Leakage and standby take 32.1 of the chip's 61.0 W for the whole step, and most of that is HBM standby, refresh and controllers. On the logic die the arrays wait for 31% of the step, and a power gate can use only pauses longer than its break-even: 327 ns for the switch alone, 393 ns with the slow, staggered wake the engine charges.
 
@@ -185,7 +185,7 @@ re-read factor = HBM bytes / (weights + KV cache)
 
 **Not modelled.** Bandwidth does not grow with capacity here: a 4 MiB local SRAM has twice the macros and the same port width. SRAM read energy leaves out wires inside a macro, about 50% more. The shared-SRAM result was measured for decoding at 16 users, and at 64 users with 128-row arrays. Prefill and training were not measured and hold more activations.
 
-### SRAM, DRAM and HBM
+### SRAM and HBM
 
 **Limit.** HBM4 keeps two bank groups per stack ID, reads in one group must be 2.5 ns apart, and all-bank refresh blocks 490 ns of every 3,900 ns. With 3 clocks between stack IDs that leaves 68% of the pins carrying data. It does not limit this chip: the bus to the arrays accepts 1.13 TB/s of the 2.78 TB/s delivered.
 
@@ -208,7 +208,7 @@ C_BL = I_cell Δt / ΔV,   E = N_col C_BL ΔV V_DD
 
 ## Packaging
 
-### Wires in the package
+### Package wires
 
 **Limit.** Bumps, not wires, set the edge: 50 µm bumps in a field 1.2 mm deep give 373 signals per mm, and the two wiring layers could hold 500. One HBM4 stack takes 5.5 mm. The lane itself closes at 8.25 Gb/s over 4 mm, 3% above what HBM4 needs.
 
@@ -271,7 +271,7 @@ L_PHY = 2,048 × 8 Gb/s / density
 
 **Not modelled.** Placement is drawn, not routed, and a die 97.6% full of blocks leaves little for routing channels, clock and power. The 70% usable edge and the 50% track share are assumptions. Metal 10 also carries power. HBM on two sides would double the edge and is not modelled. A third or fourth stack is refused: four need 880 mm².
 
-### Heat and power delivery
+### Heat and supply
 
 **Limit.** Heat does not limit this die. 66 W over a 100 mm copper sink into 45 °C air puts the hottest transistor at 51 °C and HBM at 60 °C, against 85 °C allowed. At 42 mW/mm² it runs about 20 times below the power density of a data-centre GPU.
 
@@ -293,7 +293,7 @@ L_PHY = 2,048 × 8 Gb/s / density
 
 ## Many chips
 
-### Chips and collectives
+### Collectives
 
 **Limit.** For small arrays, hop latency: a 64 KiB all-reduce over a ring of 8 chips spends 2.88 of its 3.13 µs on 14 hops. For large arrays, the busiest link. The two are equal at 722 KiB on this ring.
 
@@ -357,7 +357,7 @@ FLOP per byte = Σ FLOP / Σ HBM bytes
 
 **Not modelled.** The hand count for keys and values is 65,536 array cycles a layer. The engine's plan takes 79,872, because it drains the array 64 times between blocks of keys. These runs assume that a partial sum can be read back at once. It cannot: a BF16 sum needs 194 clocks on 64 rows. With one sum for each output block the step gives 193 tok/s in place of 263 (accuracy.sum_readback), and with as many copies as it needs, 261.
 
-### One token
+### One step on the clock
 
 **Limit.** SRAM at the arrays limits the step: its port is busy for 44.3 ms of 60.8 ms. Attention takes 24.8 ms of it at 1.6 TFLOP/s, 29% of the arrays' 5.4 TFLOP/s in its number format, because each score moves about 103 bytes through that port.
 

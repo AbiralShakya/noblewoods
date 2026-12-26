@@ -227,3 +227,9 @@
     background-clip: padding-box;
   }
 }
+
+/* The drawings of the Circuits tab. Blue is what does work, orange is what sets the pace or the thing under discussion, greys and pale blues are everything else. */
+.stack-stage { --s1: #1f6fd6; --s2: #d4551c; --s3: #7aa9e6; --s4: #a67a1a; --s5: #7a8593; --s6: #345f96; --s7: #9aa5b3; }
+[data-theme="dark"] .stack-stage { --s1: #5b9cf0; --s2: #f68a52; --s3: #a3c5f4; --s4: #d3ae5c; --s5: #8994a3; --s6: #4d7db8; --s7: #b4bdc9; }
+/* Drawn at 600 units: near their own size, so type is the same on every page. */
+.stack-stage svg[viewBox^="0 0 600 "] { max-width: 680px; margin-inline: auto; }

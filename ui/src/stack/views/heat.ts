@@ -6,7 +6,7 @@ const N = (v: number, d = 1) => v.toLocaleString("en-US", { minimumFractionDigit
 const sel = (label: string, options: Array<[string | number, string]>, value: string | number, set: (v: string) => void): Control => ({ type: "select", label, options, value, set });
 
 export const view: StackView = {
-  id: "heat", order: 78, title: "Heat and power delivery", about: "Temperature in plan and through the stack, and the supply lost between pads, both solved here from this run's power.", chip: true,
+  id: "heat", order: 78, title: "Heat and supply", about: "Temperature in plan and through the stack, and the supply lost between pads, both solved here from this run's power.", chip: true,
   options: { cooler: "air", bond: "file", order: "over", sites: 0 },
   sheet: (ctx, o) => createElement(HeatSheet, { ctx, o }),
   controls: (ctx, o, set) => {

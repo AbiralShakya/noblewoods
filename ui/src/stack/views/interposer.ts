@@ -6,7 +6,7 @@ import { WIRING } from "./package";
 const NEAR: Array<[string, string]> = [["random", "Own random data"], ["quiet", "Held still (shielded)"], ["opposite", "Always opposite"], ["same", "Always the same"]];
 
 export const view: StackView = {
-  id: "interposer", order: 65, title: "Wires in the package", about: "The lanes between the logic die and HBM: cross-section, signal at the receiver, and what the die edge carries.",
+  id: "interposer", order: 65, title: "Package wires", about: "The lanes between the logic die and HBM: cross-section, signal at the receiver, and what the die edge carries.",
   options: { mm: 4, rate: 8, near: "random" },
   sheet: (ctx, o) => createElement(InterposerSheet, { ctx, o }),
   controls: (ctx, o, set) => {

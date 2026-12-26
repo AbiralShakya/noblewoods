@@ -5,7 +5,7 @@ import { TokenSheet, energyParts, lower, state } from "../sheets/token";
 const ms = (v: number) => `${(v * 1e3).toPrecision(4)} ms`, pct = (v: number | null) => (v == null ? "not known" : `${(100 * v).toFixed(1)}%`);
 
 export const view: StackView = {
-  id: "token", order: 120, title: "One token", about: "One step of this run on a time axis: every operation, every resource it uses, and where one token's energy goes.", chip: true,
+  id: "token", order: 120, title: "One step on the clock", about: "One step of this run on a time axis: every operation and every resource it uses.", chip: true,
   options: { layer: 1, hbm: null, array: null },
   sheet: (ctx, o) => createElement(TokenSheet, { ctx, o }),
   controls(ctx, o, set) {

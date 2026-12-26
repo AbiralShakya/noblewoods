@@ -5,7 +5,7 @@ import { LENGTHS, LowSwingSheet, breakEven, crossing, margins, onBus, price } fr
 const f1 = (x: number) => (x >= 100 ? x.toFixed(0) : x >= 10 ? x.toFixed(1) : x.toFixed(2));
 
 export const view: StackView = {
-  id: "lowswing", order: 12, title: "Low-swing drivers and receivers", chip: true, about: "A 300 mV link beside a repeated full-swing wire: the transistors, the solved node voltages, and the length at which the clocked receiver pays for itself.",
+  id: "lowswing", order: 12, title: "Low-swing links", chip: true, about: "A 300 mV link beside a repeated full-swing wire: the transistors, the solved node voltages, and the length at which the clocked receiver pays for itself.",
   options: { node: 45, length: 7.25, swing: 0.3, size: 2.5, activity: 0.5 },
   sheet: (ctx, o) => createElement(LowSwingSheet, { ctx, o }),
   controls: (ctx, o, set) => {
