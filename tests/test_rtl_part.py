@@ -122,6 +122,15 @@ def test_the_answer_for_our_own_cell_is_no_change(block, zeros, phase):
     assert "energy, no glitches" in shown and "energy, all glitches" in shown and ("42% of them, the share SPICE kept in our own INT8 cell. Not measured on yours" in shown or "lanes are charged none" in shown) and "none to all of" in shown
 
 
+def test_an_installed_copy_carries_every_file_the_flow_reads():
+    import ast
+    root = Path(__file__).resolve().parents[1]
+    listed = next(ast.literal_eval(n.value) for n in ast.parse((root / "setup.py").read_text()).body if isinstance(n, ast.Assign) and n.targets[0].id == "RESOURCE_PATTERNS")
+    packed = {str(p.relative_to(root)) for pattern in listed for p in root.glob(pattern)}
+    flow = [f"physical/openroad/number_formats/{n}" for n in (*r._FLOW, "collect.py", "glitch_share.py")] + [f"repro/circuit_corner/{n}" for n in r._BF16]
+    assert not {*flow, "physical/openroad/sim/lib2verilog.py", "silicon/cards/freepdk45/NMOS_VTL_nom.inc", "silicon/cards/freepdk45/PMOS_VTL_nom.inc"} - packed
+
+
 def test_what_was_there_does_not_move():
     """The command without --rtl, to the last digit it gave before --rtl existed (main at 1379b91)."""
     from vlsr import circuit_answer as c
