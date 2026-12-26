@@ -1031,6 +1031,9 @@ def main(argv=None) -> int:
                    help="simulate each chip's own share of the model (vlsr.split_step) in the checkpoint's formats: released widens narrow "
                         "weights as the reference code does, native multiplies MXFP4 weights as they are where the chip can; chip: the chip's "
                         "own formats. --batch is then sequences per chip for every strategy")
+    p.add_argument("--expert-tokens", choices=("distribution", "busiest_rank"), default=None,
+                   help="simulate each chip's own share with the binomial number of tokens an expert gets, or with the tokens of the chip that gets the most, which the "
+                        "others wait for, in place of the rounded average (docs/EXPERT_ROUTING.md)")
     p.add_argument("--algorithm", default="ring", choices=ALGORITHMS,
                    help="collective algorithm; auto takes the fastest (default %(default)s)")
     p.add_argument("--port-fraction", type=float, default=1.0,
@@ -1056,7 +1059,7 @@ def main(argv=None) -> int:
     if any("=" not in item for item in a.accuracy):
         p.error("--accuracy: give OPTION=CHOICE")
     precision = {key.strip(): value.strip() for key, value in (item.split("=", 1) for item in pairs)}
-    if a.formats or a.strategy in RANK_SPLITS or a.optimizer or a.recompute or a.zero:
+    if a.formats or a.strategy in RANK_SPLITS or a.optimizer or a.recompute or a.zero or a.expert_tokens:
         with accuracy.scope(dict(item.split("=", 1) for item in a.accuracy)):
             return _rank_splits(a, precision or None)
     with accuracy.scope(dict(item.split("=", 1) for item in a.accuracy)):
@@ -1089,7 +1092,7 @@ def _rank_splits(a, precision) -> int:
             rows.append(split_step.split_rack(a.model, a.chip, chips=n, split=a.strategy, group=a.group, stages=stages, topology=a.topology,
                                               algorithm=a.algorithm, batch=a.batch, context=a.context, phase=a.phase, precision=precision,
                                               formats=None if a.formats in (None, "chip") else a.formats, port_fraction=a.port_fraction,
-                                              recompute=a.recompute, zero=a.zero, build=_with_optimizer(None, a.optimizer, a.phase)))
+                                              recompute=a.recompute, zero=a.zero, expert_tokens=a.expert_tokens, build=_with_optimizer(None, a.optimizer, a.phase)))
         except ValueError as refused:
             rows.append({"gpus": n, "topology": a.topology, "strategy": a.strategy, "skipped": str(refused)})
     print(f"{model_name(a.model)} on {Path(a.chip).stem}: {a.phase}, {a.strategy}, {a.algorithm}, {a.topology}, each chip's own share simulated")

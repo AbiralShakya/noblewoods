@@ -8,6 +8,24 @@ A model call can use either inclusion marginals or a joint top-k routing law. Bo
 
 With independent tokens, an expert with inclusion probability `q` is touched by a microbatch of `N` tokens with probability `1 - (1 - q)^N`. The marginal path maps a representative rank using rounded mean expert rows. Rank means and bounds are reported separately. For `R` expert ranks with `E/R` experts each, the lower bound on the mean peak is the larger of the largest rank mean and `ceil(Nk/R)`. Rounded vectors whose mass differs from top-k use `ceil(Nk/R)` alone. The upper bound is `min(Nk, N * min(k, E/R))`. The default uses uniform marginals and the same representative-rank map.
 
+### How many tokens each expert gets
+
+The rounded mean gives every touched expert the same number of tokens, give or take one. The number is binomial, and an array spends at least its loading time on a tile, so the time of an expert is a maximum and the mean is not enough: E[max(M, c)] is not max(E[M], c). `expert_tokens` chooses, off by default:
+
+| Value | Tokens of each touched expert |
+|---|---|
+| `mean`, or left out | the mean, rounded up or down |
+| `distribution` | the binomial number for `N` tokens and inclusion probability `q`, summed over the experts, as whole experts with the same tokens and the same number of touched experts |
+| `busiest_rank` | the same on one chip. Where experts are dealt over chips, the tokens of the chip that gets the most in a layer, from seeded draws: the others wait for it |
+
+It works with uniform routing and with `expert_probs`. Give it as `accuracy: {expert_tokens: distribution}` in a chip file, as `workload.build.expert_tokens` in a design, or as `vlsr rack --expert-tokens busiest_rank`. It does not go with `expert_routing`, which already draws the token counts of every rank.
+
+- Every token count becomes an operation of its own, with its own fill and drain of the arrays. A real schedule would run them on without a gap. This makes a step up to 0.6% too long at 128 users.
+- `busiest_rank` with uniform probabilities draws distinct top-k subsets. With other marginals it draws each expert's count on its own, since the marginals do not say which experts go together.
+- The busiest chip's energy is higher than the average chip's. `vlsr rack` multiplies it by the number of chips and says so.
+
+Results, with measured routing: [expert_tokens.md](results/expert_tokens.md).
+
 ## Joint law
 
 Use `expert_routing` in place of `expert_probs`.
