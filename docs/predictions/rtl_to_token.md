@@ -275,3 +275,8 @@ with its capacitance. Settled: transitions a clock needs. Gate level: all it mad
 
 Every net settles to the gate-level value in every clock. The smallest move that counts was 2% of the supply; from 0.5% to 50% the INT8 share goes from 0.47 to 0.41 and the BF16 one from 0.71 to 0.61, so
 the difference between them does not come from that.
+
+Eight other clocks of the same runs gave 0.36 for the INT8 cell and 0.64 for the BF16 one, against 0.45 and 0.67. So one run of 8 clocks is good to about 0.05 to 0.1, the INT8 mean of 0.41 is the 42% the engine uses,
+and the BF16 cell is well above it. The command compares a design with ours on the same clocks and operands.
+
+`--spice` on CVFPU from an installed wheel, 11 minutes: charged 41% where ours is charged 42%, forward pass +1.7% energy in place of +1.9%.
