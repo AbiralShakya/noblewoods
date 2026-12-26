@@ -50,6 +50,7 @@ The same is in the app, `vlsr ui`, under Circuits: pick a block and drag its ene
 
 - **The chip is ours and has not been built.** It is `examples/chips/nw45_vlsr_realistic.yaml`: 45 nm, open cells, eight arrays, two HBM4 stacks. A block that matters little there can matter more on another chip. `--chip` takes your own.
 - **The energy of a multiply-add** is within 30% of two published units at 32 and 28 nm. An SRAM read is 0.84 of 18 published chips on average, and any one of them is off by a factor of two either way.
+- **A whole chip.** With our INT8 cell and SRAM in it, Google's first TPU comes out 24 to 34% above its measured power, and the arithmetic alone 2.5 to 2.8 times too high ([page](results/tpu_v1_power.md)). Read the `mac:int8` row as an upper limit. No whole chip has checked the BF16 row.
 - **Wires set by their capacitance** are right to about 20%. **Interfaces are not:** what we draw is 6 to 13 times cheaper than whole published ones, so give `hbm_phy` a measured number.
 - **HBM read energy** may be up to 38% low. That makes every row above look a little larger than it is.
 - The array was checked against its RTL: 2 to 8% too fast.

@@ -102,3 +102,15 @@ def test_the_workbench_gives_the_command_s_answer():
             assert client.post("/api/stack/circuit", json={**body, "block": "adder"}).status_code == 422
             step = got.json()["steps"][0]
     assert step["energy"] == pytest.approx(c.answer("bus", {"energy": "x0.5"}, **SMALL)["steps"][0]["energy"], rel=1e-9)
+
+
+def test_tpu_v1_power_is_as_the_page_says():
+    """docs/results/tpu_v1_power.md: the total is high by a quarter to a third, and the work by 2.5 to 2.8 times. A better cell should change this test and the page together."""
+    import importlib.util
+    from pathlib import Path
+    spec = importlib.util.spec_from_file_location("tpu_v1_power", Path(__file__).resolve().parents[1] / "repro" / "tpu_v1_power.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    off = module.table()["off"]
+    assert [round(r["total"], 2) for r in off] == [1.24, 1.34] and [round(r["idle"], 2) for r in off] == [0.68, 0.73]
+    assert [round(r["work"], 1) for r in off] == [2.5, 2.8] and [round(r["work_by_slope"], 1) for r in off] == [5.7, 6.2]
