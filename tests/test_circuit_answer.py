@@ -114,3 +114,10 @@ def test_tpu_v1_power_is_as_the_page_says():
     off = module.table()["off"]
     assert [round(r["total"], 2) for r in off] == [1.24, 1.34] and [round(r["idle"], 2) for r in off] == [0.68, 0.73]
     assert [round(r["work"], 1) for r in off] == [2.5, 2.8] and [round(r["work_by_slope"], 1) for r in off] == [5.7, 6.2]
+
+
+def test_an_install_without_the_planner_says_so():
+    """Without AccelForge the same SRAM saves 0.57% of a decode step, not 0.71: the answer has to say why."""
+    found = {"block": "sram", "is": "", "name": "n", "chip": "c", "model": "m", "ours": {}, "yours": {}, "steps": [], "error": 0, "clock_before": {"ns": 1.0, "set_by": "sram"},
+             "clock_after": {"ns": 1.0, "set_by": "sram"}, "note": c.MODELLED, "warning": "AccelForge is not installed"}
+    assert "AccelForge is not installed" in c.text(found) and "AccelForge" not in c.text({**found, "warning": None})

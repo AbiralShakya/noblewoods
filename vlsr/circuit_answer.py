@@ -100,6 +100,12 @@ def put(spec, have, block, given, **about):
     return spec, have, mine, swap(spec, block, mine)
 
 
+def _planner() -> Optional[str]:
+    """What a missing AccelForge changes, or None."""
+    from vlsr.design import missing_mapper_note
+    return missing_mapper_note() or None
+
+
 def _ratio(new, old, key):
     return None if not (new and old) else new[key] / old[key]
 
@@ -123,7 +129,7 @@ def ceilings(chip: Any = CHIP, model: str = MODEL, steps: Optional[Sequence[str]
             base, (free, why), (instant, _) = seen[title, None, "before"][0], seen[title, block, "free"], seen.get((title, block, "instant"), (None, None))
             row["steps"][title] = {"energy": _ratio(free, base, "j_per_token"), "speed": _ratio(instant, base, "tokens_per_s"), "refused": why}
         rows.append(row)
-    return {"chip": chip if isinstance(chip, str) else str(spec.get("name", "your chip")) if isinstance(spec.get("name", "your chip"), str) else "your chip", "model": str(model), "clock": str(clock(spec)), "blocks": rows, "note": MODELLED}
+    return {"chip": chip if isinstance(chip, str) else str(spec.get("name", "your chip")) if isinstance(spec.get("name", "your chip"), str) else "your chip", "model": str(model), "clock": str(clock(spec)), "blocks": rows, "note": MODELLED, "warning": _planner()}
 
 
 def answer(block: str, given: Mapping[str, str], *, chip: Any = CHIP, model: str = MODEL, steps: Optional[Sequence[str]] = None, name: str = "your circuit", source: str = "as you stated it",
@@ -158,7 +164,7 @@ def answer(block: str, given: Mapping[str, str], *, chip: Any = CHIP, model: str
     return {"block": block, "is": BLOCKS[block][0], "name": name, "source": source, "chip": chip if isinstance(chip, str) else str(spec.get("name", "your chip")) if isinstance(spec.get("name", "your chip"), str) else "your chip", "model": str(model),
             "ours": {q: have[block][q] for q in mine.error or [q for q in mine.values if mine.values[q] != have[block].values.get(q)]},
             "yours": {q: mine[q] for q in mine.values if mine.values[q] != have[block].values.get(q)}, "steps": rows, "error": error,
-            "clock_before": {"ns": old.period_ns, "set_by": old.set_by}, "clock_after": {"ns": new.period_ns, "set_by": new.set_by}, "note": MODELLED}
+            "clock_before": {"ns": old.period_ns, "set_by": old.set_by}, "clock_after": {"ns": new.period_ns, "set_by": new.set_by}, "note": MODELLED, "warning": _planner()}
 
 
 def _pc(ratio: Optional[float]) -> str:
@@ -190,7 +196,7 @@ def text(found: Mapping[str, Any]) -> str:
         most = f"energy {_pc(r['least_energy'])}" + ("" if r["most_speed"] is None else f", speed {_x(r['most_speed'])}")
         lines.append(f"  {r['step']:28s}{_x(r['speed']):>9s}{_pc(r['energy']):>10s}   {most}" + ("" if not r["energy_range"] else f"   (yours, at +-{found['error']:.0%}: {_pc(r['energy_range'][0])} to {_pc(r['energy_range'][-1])})"))
     a, b = found["clock_before"], found["clock_after"]
-    lines += ["", f"  The clock is {a['ns']:.3f} ns, set by {a['set_by']}" + ("." if abs(a["ns"] / b["ns"] - 1) < 1e-6 else f". With yours it is {b['ns']:.3f} ns, set by {b['set_by']}."), "  " + found["note"]]
+    lines += ["", f"  The clock is {a['ns']:.3f} ns, set by {a['set_by']}" + ("." if abs(a["ns"] / b["ns"] - 1) < 1e-6 else f". With yours it is {b['ns']:.3f} ns, set by {b['set_by']}."), "  " + found["note"], *(["  " + found["warning"]] if found.get("warning") else [])]
     return "\n".join(lines)
 
 
@@ -201,7 +207,7 @@ def ceilings_text(found: Mapping[str, Any]) -> str:
     order = sorted(found["blocks"], key=lambda r: min(s["energy"] or 1 for s in r["steps"].values()))
     for r in order:
         lines.append(f"  {r['block']:10s}" + "".join(f"{_pc(s['energy']):>18s}{_x(s['speed']):>12s}" for s in r["steps"].values()))
-    lines += ["", "  Yours cannot do better than its row. Put one in:  vlsr circuit " + order[0]["block"] + " --energy x0.7", f"  Clock: {found['clock']}", "  " + found["note"], ""]
+    lines += ["", "  Yours cannot do better than its row. Put one in:  vlsr circuit " + order[0]["block"] + " --energy x0.7", f"  Clock: {found['clock']}", "  " + found["note"], *(["  " + found["warning"]] if found.get("warning") else []), ""]
     for r in found["blocks"]:
         lines.append(f"  {r['block']}: {r['is']}")
         lines.append("    " + "; ".join(f"{q} {_plain(v)}" for q, v in r["values"].items()))
