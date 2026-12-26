@@ -1,6 +1,7 @@
 """Measured router choices of Qwen4-35B-A3B, read from a public trace and set beside the binomial law.
 
-The trace: https://github.com/ArtyomITA/qwen4-expert-xray at commit 3c99d09 (CC BY 4.0), 8 chosen experts a token in each of 40 layers, recorded with
+The trace: "An X-ray of Qwen4-35B-A3B: the experts that write your code" by Adrian Ciprian Iancu, https://github.com/ArtyomITA/qwen4-expert-xray at commit 3c99d09
+(CC BY 4.0, https://creativecommons.org/licenses/by/4.0/), 8 chosen experts a token in each of 40 layers, recorded with
 llama.cpp on a 3-bit file of the model; 24 prompts (code with and without reasoning, chat, mathematics) of up to 700 generated tokens. Nothing of it is stored here
 but counts made from it.
 
@@ -19,6 +20,8 @@ sys.path[:0] = [str(HERE.parents[1])]
 LAYERS, EXPERTS, TOP = 40, 256, 8
 TASKS = ("coding", "code", "chat", "math")
 USERS = (1, 16, 64, 128)
+CREDIT = ("Counts made from \"An X-ray of Qwen4-35B-A3B: the experts that write your code\" by Adrian Ciprian Iancu, "
+          "https://github.com/ArtyomITA/qwen4-expert-xray (3c99d09), CC BY 4.0, https://creativecommons.org/licenses/by/4.0/. Changed: choices added up by layer and expert.")
 
 
 def read(path):
@@ -95,7 +98,7 @@ def main(folder):
     (HERE / "traces.json").write_text(json.dumps(found, indent=1) + "\n")
     pool = pools["all four"]
     picks = {str(layer): np.bincount(pool[:, layer].ravel(), minlength=EXPERTS).tolist() for layer in range(LAYERS)}
-    (HERE / "picks.json").write_text(json.dumps({"tokens": len(pool), "picks_by_layer_and_expert": picks}) + "\n")
+    (HERE / "picks.json").write_text(json.dumps({"credit": CREDIT, "tokens": len(pool), "picks_by_layer_and_expert": picks}) + "\n")
 
 
 if __name__ == "__main__":

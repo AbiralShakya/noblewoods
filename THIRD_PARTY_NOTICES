@@ -65,9 +65,14 @@ third_party/hotspot/patches holds VLSR modifications to HotSpot source
 files, distributed under HotSpot's license terms, which are reproduced in
 third_party/hotspot/LICENSE.
 
-repro/expert_tokens/picks.json holds counts made from the router traces in
-https://github.com/ArtyomITA/qwen4-expert-xray (commit
-3c99d09db3688e0e61df9a99da1ac5c3cf25e074), whose data are licensed under
-CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Changed: the
-choices of 16,530 tokens were added up by layer and expert. The traces
-themselves are not distributed here.
+repro/expert_tokens/picks.json and the measured columns of
+docs/results/expert_tokens.md are made from the data of
+  Title:   An X-ray of Qwen4-35B-A3B: the experts that write your code
+  Author:  Adrian Ciprian Iancu. Copyright (c) 2026 Adrian Ciprian Iancu
+  Source:  https://github.com/ArtyomITA/qwen4-expert-xray, commit
+           3c99d09db3688e0e61df9a99da1ac5c3cf25e074, data/traces/
+  Licence: Creative Commons Attribution 4.0 International (CC BY 4.0),
+           https://creativecommons.org/licenses/by/4.0/
+  Changes: the router choices of 16,530 generated tokens were added up by
+           layer and expert, and statistics were computed from them. The
+           traces themselves are not distributed here.

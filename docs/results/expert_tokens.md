@@ -44,7 +44,9 @@ The binomial column is the audit's, found again to five digits. The tests compar
 
 ## Measured routing
 
-A public trace of this very model has the 8 experts chosen in each of 40 layers for 16,530 generated tokens: [qwen4-expert-xray](https://github.com/ArtyomITA/qwen4-expert-xray), commit 3c99d09, CC BY 4.0. It was recorded with llama.cpp on a 3-bit file of the model, from 24 prompts in English and Italian. We keep only counts (`repro/expert_tokens/picks.json`).
+A public trace of this very model has the 8 experts chosen in each of 40 layers for 16,530 generated tokens. It was recorded with llama.cpp on a 3-bit file of the model, from 24 prompts in English and Italian.
+
+> Data: Adrian Ciprian Iancu, *[An X-ray of Qwen4-35B-A3B: the experts that write your code](https://github.com/ArtyomITA/qwen4-expert-xray)*, commit 3c99d09, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changes: we added up the choices by layer and expert (`repro/expert_tokens/picks.json`) and computed the statistics on this page. The traces are not copied here.
 
 Taller over 64 rows on expert products alone, all tokens in a batch from the named work:
 
