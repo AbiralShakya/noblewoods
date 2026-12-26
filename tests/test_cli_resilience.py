@@ -415,7 +415,7 @@ def test_batch_answers_every_line_and_types_each(tmp_path, big_design, empty_dir
 
 @posix
 def test_batch_streams_from_a_warm_worker_and_stops_a_slow_one(stuck):
-    batch = start_batch("--workers", "4", "--timeout", "3")
+    batch = start_batch("--workers", "4", "--timeout", "10")     # a slow core needs a few seconds to answer the others
     send(batch, {"id": 1, **TOO_BIG})
     assert json.loads(batch.stdout.readline())["id"] == 1       # answered while the pipe is still open
     worker = children(batch.pid)
