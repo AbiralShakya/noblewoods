@@ -367,7 +367,7 @@ def send(batch, *requests):
 
 
 def children(pid):
-    rows = subprocess.run(["ps", "-axo", "pid=,ppid=,command="], capture_output=True, text=True, check=True).stdout
+    rows = subprocess.run(["ps", "-axwwo", "pid=,ppid=,command="], capture_output=True, text=True, check=True).stdout
     return [int(row.split()[0]) for row in rows.splitlines()
             if row.split()[1] == str(pid) and "spawn_main" in row]
 
