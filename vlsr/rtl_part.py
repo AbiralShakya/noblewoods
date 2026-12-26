@@ -9,6 +9,7 @@ Needs Docker (image openroad/orfs) and Icarus Verilog; nothing else in VLSR does
 """
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 import os
@@ -101,8 +102,6 @@ def read(work: Path, files: Sequence[Path], block: str, top: Optional[str], port
     """The design through Yosys: its ports joined to the contract's, with every multiplier in a module of its own (yours.il), and flat as Verilog (yours.v)."""
     (work / "src").mkdir(parents=True, exist_ok=True)
     for f in files:
-        if not Path(f).is_file():
-            raise PartError(f"no such file: {f}")
         shutil.copy(f, work / "src")
     names = " ".join(f"src/{Path(f).name}" for f in files)
     if re.search(r"[^\w./ -]", names) or (top and not re.fullmatch(r"\w+", top)):
@@ -192,6 +191,9 @@ def check(work: Path) -> int:
     return verdict(got[:len(rows)], a, w, c)
 
 
+_FLOW = ("synth.sh", "flow.tcl", "gls.sh", "zd.sh", "power.tcl", "block.sdc", "tb_mesh.v", "vectors.py", "format_mesh.v", "yours_cell.v")
+
+
 def _scripts() -> Path:
     return resource_path("physical", "openroad", "number_formats")
 
@@ -211,7 +213,7 @@ def _tail(path: Path) -> str:
 def route(work: Path, registers: int, registered_output: bool) -> None:
     """A 4 x 4 mesh of our cell with the design in place of our multiply-add, synthesized, placed and routed by the scripts of number_formats."""
     here = _scripts()
-    for name in ("synth.sh", "flow.tcl", "gls.sh", "zd.sh", "power.tcl", "block.sdc", "tb_mesh.v", "vectors.py"):
+    for name in _FLOW[:-2]:
         shutil.copy(here / name, work)
     mesh = (here / "format_mesh.v").read_text()
     cell = (here / "yours_cell.v").read_text().replace("ADDS_REGISTER = 1", f"ADDS_REGISTER = {int(not registered_output)}")
@@ -236,7 +238,7 @@ def simulate(work: Path, stages: int, zeros: float) -> None:
 
 def measure(block: str, files: Sequence[Any], top: Optional[str] = None, *, ports: Optional[str] = None, tie: Optional[str] = None, param: Optional[str] = None, zeros: float = 0.0,
             work: Any = None, say: Callable[[str], None] = lambda line: None) -> Dict[str, Any]:
-    """Everything above, in order. ``work`` keeps the netlist, the layout and the logs."""
+    """Everything above, in order. ``work`` keeps the netlist, the layout and the logs, and the same question asked again is answered from there."""
     if block not in PORTS:
         raise PartError(f"--rtl measures {', '.join(PORTS)}; {block} has no port contract yet")
     if zeros and zeros not in ZEROS:
@@ -244,6 +246,12 @@ def measure(block: str, files: Sequence[Any], top: Optional[str] = None, *, port
     if need := missing():
         raise PartError(need)
     begun = time.monotonic()
+    if gone := next((f for f in files if not Path(f).is_file()), None):
+        raise PartError(f"no such file: {gone}")
+    asked = hashlib.sha256(json.dumps([block, [Path(f).read_text() for f in files], top, ports, tie, param, zeros, [(_scripts() / n).read_text() for n in _FLOW]]).encode()).hexdigest()
+    if work and (Path(work) / "measured.json").is_file() and (kept := json.loads((Path(work) / "measured.json").read_text())).get("asked") == asked:
+        say(f"         already measured, in {work}")
+        return kept
     folder = Path(work).resolve() if work else Path(tempfile.mkdtemp(prefix="vlsr-rtl-"))
     folder.mkdir(parents=True, exist_ok=True)
     tell = lambda line: say(f"{time.monotonic() - begun:5.0f} s  {line}")
@@ -257,7 +265,7 @@ def measure(block: str, files: Sequence[Any], top: Optional[str] = None, *, port
     tell("simulating the routed gates, with and without cell delays")
     simulate(folder, stages, zeros)
     row = _collect().block(folder / "out/yours", f"{design['top']}, given as Verilog, in our Gemmini-shaped cell", 16)
-    row.update(top=design["top"], registers=stages - 1, period_ns=PERIOD_NS - row["setup_slack_ns"], zeros=zeros, seconds=round(time.monotonic() - begun), files=[Path(f).name for f in files])
+    row.update(top=design["top"], registers=stages - 1, period_ns=PERIOD_NS - row["setup_slack_ns"], zeros=zeros, asked=asked, seconds=round(time.monotonic() - begun), files=[Path(f).name for f in files])
     if row["gate_level_mismatches"]:
         raise PartError(f"the routed gates gave {row['gate_level_mismatches']} wrong sums in {row['gate_level_vectors']}" + (f": it needs {row['period_ns']:.2f} ns and ran at {PERIOD_NS}" if row["setup_slack_ns"] < 0 else "") + f". Files: {folder}")
     if row["drc_violations"]:
@@ -310,7 +318,7 @@ def answer(block: str, seen: Mapping[str, Any], *, chip: Any = None, name: Optio
     return {**found, "chip": chip if isinstance(chip, str) else found["chip"], "measured": dict(seen), "measured_ours": ours(seen["zeros"]), "glitch_share": share}
 
 
-def table(seen: Mapping[str, Any], share: float) -> List[str]:
+def table(seen: Mapping[str, Any]) -> List[str]:
     ref = ours(seen["zeros"])
     rows = [("energy, no glitches", "pj_per_mac", 1, "pJ"), ("energy, all glitches", "pj_per_mac_with_glitches", 1, "pJ"), ("clock, a cycle", "idle_pj_per_cycle", 1, "pJ"), ("leakage", "leakage_w", 1e6, "uW"),
             ("area", "area_um2", 1, "um2"), ("shortest period", "period_ns", 1, "ns")]
@@ -330,4 +338,4 @@ def text(found: Mapping[str, Any]) -> str:
               f"  Range: none or all of its glitches count; the answer takes {found['glitch_share']:.0%}, what SPICE kept of them in our own cell, which yours may not share.",
               "  Operands are Gaussian, not captured. Wires add no delay to the glitches. Ratios to our cell in a 4 x 4 mesh are assumed to hold in the chip's.",
               *([f"  It was asked for {PERIOD_NS} ns and missed by {-slack:.2f}."] if slack < 0 else ["  It was asked for 3.138 ns, not for its best: the shortest period is what this layout reaches."])]
-    return "\n".join([*table(seen, found["glitch_share"]), "", c.text(found), *limits])
+    return "\n".join([*table(seen), "", c.text(found), *limits])

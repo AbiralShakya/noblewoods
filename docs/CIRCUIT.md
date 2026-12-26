@@ -60,7 +60,7 @@ For now `mac:int8` only. The module must compute `y = c + a * w`, with `a` and `
 3. The routed gates run on 392 sums of Gaussian operands, with cell delays and without. `--zeros 0.5` makes half of the activations zero, in your cell and in the chip you are compared with.
 4. The measured numbers go into the chip as ratios to our own cell, which went through the same scripts, and the answer is the one above.
 
-It takes about six minutes on four cores and needs Docker with the image `openroad/orfs` (4 GB) and Icarus Verilog. `--work FOLDER` keeps the netlist, the layout and the logs.
+It takes six to nine minutes on four cores, and the answer a few more. It needs Docker with the image `openroad/orfs` (4 GB) and Icarus Verilog. `--work FOLDER` keeps the netlist, the layout and the logs.
 
 Our own multiply-add, given this way, came back at 2.368 pJ with glitches and 0.925 without, against 2.362 and 0.938 stored ([predictions and misses](predictions/rtl_to_token.md)). Two layouts of the same circuit differ by about 2%, so a difference below that says nothing.
 What it does not know: how many of your glitches are real. SPICE kept 42% of them in our cell and the same share is taken for yours; the answer shows the range from none to all.

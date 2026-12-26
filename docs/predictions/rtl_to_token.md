@@ -40,3 +40,15 @@ tests/fixtures/rtl/three_registers.v: operands, product and sum each registered.
 - The adder no longer sees the multiplier settle, so its share of the glitches goes: 25 to 50% less glitch energy. Without glitches, 1.0 to 1.25 times ours, for the registers' data.
 - Shortest period 1.4 to 1.7 ns: the 32-bit ripple adder or the multiplier alone.
 - In the chip, generating: energy between -1% and +4%. The arrays' idle clock is gated in part, so I cannot say the sign with confidence; I expect a loss.
+
+### What came back (1:22 AM)
+
+| | predicted | measured, over ours |
+|---|---|---|
+| all routed sums right | yes | yes, 384 of 384 |
+| clock energy | 1.55 to 1.70 | **1.82, missed**, for 1.67 times the flip-flops; I have not looked into why |
+| leakage, area | 1.25 to 1.4 | 1.29, 1.29 |
+| glitch energy | 25 to 50% less | 32% less |
+| energy without glitches | 1.0 to 1.25 | 1.19 |
+| shortest period | 1.4 to 1.7 ns | **1.28 ns, missed** |
+| the chip, generating | -1% to +4% energy | **refused**: the arrays would need 850 mm2 of 840. I had not thought of area |

@@ -894,7 +894,12 @@ def _cmd_circuit(a: argparse.Namespace, reply: Optional[_Reply] = None) -> int:
         if given or a.error:
             raise ValueError("--rtl measures the numbers: leave out --" + (next(iter(given)).replace("_", "-") if given else "error"))
         seen = rtl_part.measure(a.block or "mac:int8", a.rtl, a.top, ports=a.ports, tie=a.tie, param=a.param, zeros=a.zeros, work=a.work, say=lambda line: print(line, file=sys.stderr, flush=True))
-        found, show = rtl_part.answer(a.block or "mac:int8", seen, chip=a.chip, model=a.model, steps=a.step, name=None if a.name == "your circuit" else a.name), rtl_part.text
+        try:
+            found, show = rtl_part.answer(a.block or "mac:int8", seen, chip=a.chip, model=a.model, steps=a.step, name=None if a.name == "your circuit" else a.name), rtl_part.text
+        except _INPUT_ERRORS as e:                       # minutes of layout are not lost to a chip it does not fit
+            if reply is None:
+                print("\n".join(rtl_part.table(seen)), flush=True)
+            raise ValueError(f"measured, but not followed to a token on {a.chip}: {e}") from None
         if a.save:
             c.save(found, a.save)
     elif stray := next((o for o in ("top", "ports", "tie", "param", "zeros", "work") if getattr(a, o)), None):

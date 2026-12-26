@@ -88,12 +88,35 @@ def test_without_the_tools_one_line_says_what_to_install(monkeypatch, capsys):
     assert "docker pull openroad/orfs" in err and "Icarus Verilog" in err and "\n" not in err
 
 
-@pytest.mark.parametrize("args, says", [(["sram", "--rtl", "x.v"], "no port contract"), (["mac:int8", "--rtl", "x.v", "--energy", "x0.5"], "leave out --energy"), (["mac:int8", "--top", "m"], "goes with --rtl"),
+@pytest.mark.parametrize("args, says", [(["sram", "--rtl", "x.v"], "no port contract"), (["mac:int8", "--rtl", "nothing.v"], "no such file" if r.missing() is None else "needs"), (["mac:int8", "--rtl", "x.v", "--energy", "x0.5"], "leave out --energy"), (["mac:int8", "--top", "m"], "goes with --rtl"),
                                         (["mac:int8", "--rtl", "x.v", "--zeros", "0.4"], "our own cell was measured with")])
 def test_a_mistake_gets_one_plain_line(args, says, capsys):
     assert main(["circuit", *args]) == 2
     err = capsys.readouterr().err.strip()
     assert says in err and "\n" not in err
+
+
+def test_a_design_that_does_not_fit_the_chip_still_shows_what_was_measured(monkeypatch, capsys):
+    """Three registers a cell: 29% more area, and this chip has 18 mm2 to spare."""
+    monkeypatch.setattr(r, "measure", lambda *a, **k: seen(area_um2=1954.0))
+    assert main(["circuit", "mac:int8", "--rtl", "x.v", "--model", "qwen3_0p6b", "--step", "generating"]) == 2
+    out, err = capsys.readouterr()
+    assert "Measured in 16 routed cells" in out and "1954" in out and "only 840.0 mm² available" in err
+
+
+def test_the_same_question_is_answered_from_the_folder(monkeypatch, tmp_path):
+    monkeypatch.setattr(r, "missing", lambda: None)
+    monkeypatch.setattr(r, "read", lambda *a: (_ for _ in ()).throw(PartError("read again")))
+    with pytest.raises(PartError, match="read again"):
+        r.measure("mac:int8", [RTL / "ours_int8.v"], work=tmp_path)
+    keys = []
+    monkeypatch.setattr(r.hashlib, "sha256", lambda b, sha=r.hashlib.sha256: keys.append(sha(b).hexdigest()) or sha(b))
+    with pytest.raises(PartError):
+        r.measure("mac:int8", [RTL / "ours_int8.v"], work=tmp_path)
+    (tmp_path / "measured.json").write_text(json.dumps({"asked": keys[0], "pj_per_mac": 1}))
+    assert r.measure("mac:int8", [RTL / "ours_int8.v"], work=tmp_path)["pj_per_mac"] == 1
+    with pytest.raises(PartError, match="read again"):
+        r.measure("mac:int8", [RTL / "ours_int8.v"], zeros=0.5, work=tmp_path)
 
 
 @tools
