@@ -140,3 +140,29 @@ def test_nothing_else_moves():
     before = one()
     la.Layer(*la.load("mla", 2048, {}), 2048).at("decode", 16, 4096)
     assert one() == before and "open_core" not in __import__("vlsr.spec", fromlist=["x"]).load_hardware(la.CHIP).fusion.patterns
+
+
+@pytest.mark.parametrize("name", ["gqa", "mla"])
+@pytest.mark.parametrize("step", ["decode", "train_fwd", "train_bwd"])
+def test_putting_calls_in_one_kernel_loses_no_operation(pair, name, step):
+    t = pair[name].trace(step, 1, 256)
+    for phase in {"decode": ("forward",), "train_fwd": ("forward",), "train_bwd": ("forward", "backward")}[step]:
+        assert counts(t, phase)["operations"] == counts(t, phase, eager=True)["operations"] == sum(k.operations for k in t.kernels if k.phase == phase)
+
+
+def test_eager_launches_every_call(pair):
+    slow = la.Layer(*la.load("gqa", 2048, {}), 2048, eager=True)
+    x, y = slow.at("train_fwd", 1, 1024), pair["gqa"].at("train_fwd", 1, 1024)
+    assert x["products"] == y["products"] and x["kernels"] == 20 and y["kernels"] == 5 and x["time_s"] > y["time_s"] and x["bytes"] > y["bytes"]
+
+
+def test_the_blind_predictions_are_what_the_page_says():
+    """docs/predictions/layer_ssm_bench.md. Committed before the measurements were opened: predictions.json does not change."""
+    import importlib.util
+    import statistics
+    from pathlib import Path
+    spec = importlib.util.spec_from_file_location("score", Path(__file__).resolve().parents[1] / "repro/layer_blind/score.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    off = {m: [max(r[-1], 1 / r[-1]) for r in rows] for m, rows in module.table().items()}
+    assert {m: (round(statistics.median(v), 2), round(max(v), 2)) for m, v in off.items()} == {"ssm_recurrent": (1.12, 1.18), "ssm_scan": (1.01, 1.33), "attention": (1.79, 1.99)}

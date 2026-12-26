@@ -1,0 +1,221 @@
+{
+"source": "github.com/Continum-Computing/ssm-bench (Apache-2.0), commit 90a333d42b1eb4ab0f8564dd8615d92eeb17dd5a, profiling/results/a100-modal-2026-10-10/benchmark_results.json, latency_stats.median_ms, rounded to 0.1 us",
+"rows": [
+{
+"model": "ssm_recurrent",
+"state": 64,
+"tokens": 512,
+"median_ms": 83.3536
+},
+{
+"model": "ssm_scan",
+"state": 64,
+"tokens": 512,
+"median_ms": 105.0266
+},
+{
+"model": "attention",
+"state": 64,
+"tokens": 512,
+"median_ms": 0.1382
+},
+{
+"model": "ssm_recurrent",
+"state": 128,
+"tokens": 512,
+"median_ms": 80.4782
+},
+{
+"model": "ssm_scan",
+"state": 128,
+"tokens": 512,
+"median_ms": 112.3471
+},
+{
+"model": "attention",
+"state": 128,
+"tokens": 512,
+"median_ms": 0.1382
+},
+{
+"model": "ssm_recurrent",
+"state": 256,
+"tokens": 512,
+"median_ms": 86.7072
+},
+{
+"model": "ssm_scan",
+"state": 256,
+"tokens": 512,
+"median_ms": 147.8062
+},
+{
+"model": "attention",
+"state": 256,
+"tokens": 512,
+"median_ms": 0.171
+},
+{
+"model": "ssm_recurrent",
+"state": 64,
+"tokens": 1024,
+"median_ms": 180.0765
+},
+{
+"model": "ssm_scan",
+"state": 64,
+"tokens": 1024,
+"median_ms": 227.6628
+},
+{
+"model": "attention",
+"state": 64,
+"tokens": 1024,
+"median_ms": 0.1423
+},
+{
+"model": "ssm_recurrent",
+"state": 128,
+"tokens": 1024,
+"median_ms": 174.0196
+},
+{
+"model": "ssm_scan",
+"state": 128,
+"tokens": 1024,
+"median_ms": 223.2883
+},
+{
+"model": "attention",
+"state": 128,
+"tokens": 1024,
+"median_ms": 0.1434
+},
+{
+"model": "ssm_recurrent",
+"state": 256,
+"tokens": 1024,
+"median_ms": 172.1457
+},
+{
+"model": "ssm_scan",
+"state": 256,
+"tokens": 1024,
+"median_ms": 224.6595
+},
+{
+"model": "attention",
+"state": 256,
+"tokens": 1024,
+"median_ms": 0.1413
+},
+{
+"model": "ssm_recurrent",
+"state": 64,
+"tokens": 2048,
+"median_ms": 359.8162
+},
+{
+"model": "ssm_scan",
+"state": 64,
+"tokens": 2048,
+"median_ms": 450.4945
+},
+{
+"model": "attention",
+"state": 64,
+"tokens": 2048,
+"median_ms": 0.1812
+},
+{
+"model": "ssm_recurrent",
+"state": 128,
+"tokens": 2048,
+"median_ms": 347.0786
+},
+{
+"model": "ssm_scan",
+"state": 128,
+"tokens": 2048,
+"median_ms": 444.7529
+},
+{
+"model": "attention",
+"state": 128,
+"tokens": 2048,
+"median_ms": 0.1812
+},
+{
+"model": "ssm_recurrent",
+"state": 256,
+"tokens": 2048,
+"median_ms": 323.4591
+},
+{
+"model": "ssm_scan",
+"state": 256,
+"tokens": 2048,
+"median_ms": 413.2147
+},
+{
+"model": "attention",
+"state": 256,
+"tokens": 2048,
+"median_ms": 0.1792
+},
+{
+"model": "ssm_recurrent",
+"state": 64,
+"tokens": 4096,
+"median_ms": 654.1097
+},
+{
+"model": "ssm_scan",
+"state": 64,
+"tokens": 4096,
+"median_ms": 890.6619
+},
+{
+"model": "attention",
+"state": 64,
+"tokens": 4096,
+"median_ms": 0.4454
+},
+{
+"model": "ssm_recurrent",
+"state": 128,
+"tokens": 4096,
+"median_ms": 632.3691
+},
+{
+"model": "ssm_scan",
+"state": 128,
+"tokens": 4096,
+"median_ms": 882.5201
+},
+{
+"model": "attention",
+"state": 128,
+"tokens": 4096,
+"median_ms": 0.4403
+},
+{
+"model": "ssm_recurrent",
+"state": 256,
+"tokens": 4096,
+"median_ms": 684.7734
+},
+{
+"model": "ssm_scan",
+"state": 256,
+"tokens": 4096,
+"median_ms": 883.3229
+},
+{
+"model": "attention",
+"state": 256,
+"tokens": 4096,
+"median_ms": 0.4434
+}
+]
+}

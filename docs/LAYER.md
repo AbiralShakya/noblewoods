@@ -38,5 +38,7 @@ faster one where 34,816 operations take less time than 2,048 bytes: above 17 ope
 ## How far to trust it
 
 - **Counts.** GQA and MLA give the products, weights and state of our hand counts exactly, and the same products as VLSR's own builder, which was written separately (`tests/test_layer.py`).
-- **Times.** The A100 file came within 13% of measured attention and matrix products in a standard model ([page](results/a100_training_blind2.md)). No layer given to this command has been timed.
-- **Not there yet.** Other chips, energy, layers that loop over tokens (each turn is traced, which is slow), PyTorch run as written without a hand-made kernel.
+- **Times are rough.** Two layers nobody here had modelled were predicted for an A100 before their published timings were opened ([page](predictions/layer_ssm_bench.md)). A state-space loop over tokens came within
+  1.12 times at the median and 1.33 at worst over 24 points. A one-head attention without a mask was 1.6 to 2 times too fast on all 12, and we do not know why. Both ran as plain PyTorch (`--eager`). Layers with kernels of
+  their own, which is what the command prices by default, have not been timed; the A100 file came within 13% of measured attention and products in a standard model ([page](results/a100_training_blind2.md)).
+- **Not there yet.** Other chips, energy, layers that loop over many tokens (every turn is traced, which is slow).

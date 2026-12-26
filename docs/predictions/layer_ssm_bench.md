@@ -23,3 +23,17 @@ makes a 34 MB matrix of scores and passes over it four times, about 170 MB at 1.
 
 **Expected misses.** The launch times were fitted on calls timed one by one, so back to back they are probably too long: the loops should come out too slow, by up to two times. Python's own time for indexing is not
 counted and pulls the other way. Attention at 512 and 1,024 tokens is all launches and has the same weakness. I trust the order, that the loops grow in proportion to tokens, and that the state size does not matter.
+
+## What was measured (opened after the commit above)
+
+`python repro/layer_blind/score.py` prints all 36 points.
+
+| Layer | Points | Off at the median | Worst | |
+|---|---:|---:|---:|---|
+| Recurrence, a Python loop | 12 | x 1.12 | x 1.18 | too fast on every point |
+| The same in four loops | 12 | x 1.01 | x 1.33 | 147.8 ms at 512 tokens, state 256, where the other two states took 105 and 112 |
+| **Attention, one head, no mask** | 12 | **x 1.79** | **x 1.99** | too fast on every point: 0.44 ms measured at 4,096 tokens, 0.23 predicted |
+
+- The loops are a test of two launch times and of the count of calls, 11 and 15 a token, and of nothing else. I expected them too slow, by up to two times; they were not.
+- The attention is wrong, and I do not know why yet. Launches cannot explain it: the engine lets them overlap with the work, and added in full they would still give only 0.31 ms at 4,096 tokens. Nothing was changed after seeing this.
+- So for a layer whose time is in its kernels, the only one here that is, this command was off by almost two times.

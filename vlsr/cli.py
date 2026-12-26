@@ -555,6 +555,7 @@ def build_parser() -> argparse.ArgumentParser:
     la.add_argument("--batch", type=_positive_int, default=16, help="users decoded together (default 16)")
     la.add_argument("--ctx", "--context", dest="ctx", type=_positive_int, default=32768, help="tokens each user has when a new one is made (default 32768)")
     la.add_argument("--tokens", type=_positive_int, default=4096, help="tokens of the forward and backward pass (default 4096)")
+    la.add_argument("--eager", action="store_true", help="price PyTorch as written, a kernel for every call, in place of kernels written for the layer")
     _add_script_flags(la, "print the answer as one JSON object")
 
     # vlsr.rack owns its options; main() hands it the arguments before this parser runs.
@@ -879,7 +880,7 @@ def _cmd_layer(a: argparse.Namespace, reply: Optional[_Reply] = None) -> int:
             given[name] = ast.literal_eval(value)
         except (ValueError, SyntaxError):
             given[name] = value
-    found = la.answer(a.layer, a.against, width=a.width, given=given, batch=a.batch, context=a.ctx, tokens=a.tokens)
+    found = la.answer(a.layer, a.against, width=a.width, given=given, batch=a.batch, context=a.ctx, tokens=a.tokens, eager=a.eager)
     if reply is not None:
         reply.give(found)
     else:

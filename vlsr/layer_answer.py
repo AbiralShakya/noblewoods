@@ -20,9 +20,10 @@ SHIPPED = {"gqa": ("examples/layers/attention.py", "GQA"), "mla": ("examples/lay
 WIDTH = ("width", "d_model", "dim", "hidden_size", "embed_dim", "d")
 STEPS = {"decode": "One new token", "train_fwd": "Forward pass", "train_bwd": "Backward pass"}
 LONGEST, MOST = 131072, 1024            # how far a turning point in context and in batch is looked for
-LIMITS = ("Each layer is priced as if somebody had written its kernels well: what lies between two products with weights is one kernel. PyTorch as you wrote it is slower.",
-          "Not counted: gaps between kernels, the rest of the model, whether the model fits. The counts were checked by hand. The times were not: this chip file came within 13% of",
-          "measured attention and products in a standard model, and no layer given to this command has been timed (docs/LAYER.md).")
+WRITTEN = "Each layer is priced as if somebody had written its kernels well: what lies between two products with weights is one kernel. --eager prices PyTorch as you wrote it."
+AS_IS = "PyTorch as written: every call is a kernel, launched one at a time from Python."
+LIMITS = ("Not counted: the rest of the model, whether the model fits. Rough: predicted blind for two layers on an A100, a loop over tokens came within 1.33 times and a plain attention",
+          "was 1.6 to 2 times too fast. Operations and bytes were checked by hand. (docs/LAYER.md)")
 
 
 def load(spec: str, width: int, given: Mapping[str, Any]) -> Tuple[str, Callable[[], Any]]:
@@ -167,15 +168,15 @@ def turning(a: Layer, b: Layer, step: str, along: str, batch: int, length: int) 
     return {"along": along, "turns": turns, "always": None if turns else ("a" if seen[0][1] < 1 else "b"), "from": seen[0][0], "to": seen[-1][0]}
 
 
-def answer(layer: str, against: str = "gqa", *, width: int = 2048, given: Optional[Mapping[str, Any]] = None, batch: int = 16, context: int = 32768, tokens: int = 4096) -> Dict[str, Any]:
-    pair = [Layer(*load(layer, width, given or {}), width), Layer(*load(against, width, {}), width)]
+def answer(layer: str, against: str = "gqa", *, width: int = 2048, given: Optional[Mapping[str, Any]] = None, batch: int = 16, context: int = 32768, tokens: int = 4096, eager: bool = False) -> Dict[str, Any]:
+    pair = [Layer(*load(layer, width, given or {}), width, eager), Layer(*load(against, width, {}), width, eager)]
     if pair[0].name == pair[1].name:
         pair[0].name, pair[1].name = "yours", pair[1].name
     a, b = pair
     points = {"decode": (batch, context), "train_fwd": (1, tokens), "train_bwd": (1, tokens)}
     decodes = a.decodes and b.decodes
     out: Dict[str, Any] = {"layer": a.name, "against": b.name, "chip": "A100 SXM4 80 GB", "balance": balance(), "width": width, "batch": batch, "context": context, "tokens": tokens, "steps": {},
-                           "no_step": [x.name for x in pair if not x.decodes], "limits": list(LIMITS)}
+                           "no_step": [x.name for x in pair if not x.decodes], "eager": eager, "limits": [AS_IS if eager else WRITTEN, *LIMITS]}
     for step, point in points.items():
         if step == "decode" and not decodes:
             continue

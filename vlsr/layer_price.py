@@ -12,6 +12,7 @@ from typing import Dict, List, Tuple
 from vlsr.ir import FORMAT_BITS, Access, Op, Tensor
 from vlsr.layer_trace import Kernel, Trace
 
+COPIES = ("copy", "repeat", "repeat_interleave")
 CLASS = {"weight": "weight", "buffer": "weight", "state": "kv_cache"}
 
 
@@ -22,7 +23,7 @@ def _aliases(t: Trace, eager: bool = False) -> Dict[int, int]:
     if eager:
         return alias
     for k in t.kernels:
-        if k.name in ("copy", "repeat", "repeat_interleave") and not k.ops and len(k.reads) == 1 and k.writes[0][0] not in t.kept and k.writes[0][0] not in t.role:
+        if k.name in COPIES and not k.ops and len(k.reads) == 1 and k.writes[0][0] not in t.kept and k.writes[0][0] not in t.role:
             alias[k.writes[0][0]] = root(k.reads[0][0])
         elif k.name == "copy" and not k.ops and t.role.get(k.writes[0][0]) == "weight gradient":      # the product writes the gradient where it stays
             alias[k.reads[0][0]] = k.writes[0][0]
@@ -44,7 +45,7 @@ def groups(t: Trace, phase: str, eager: bool = False) -> List[List[Kernel]]:
         return i
     alone, members, owner = {}, {}, {}
     for n, k in enumerate(t.kernels):
-        if k.phase != phase or any(w in alias for w, _ in k.writes):
+        if k.phase != phase or (k.name in COPIES and not k.ops and k.reads and root(k.reads[0][0]) == root(k.writes[0][0])):          # a copy that stands for its source
             continue
         reads, writes = [root(i) for i, _ in k.reads], [root(i) for i, _ in k.writes]
         stored = k.name in ("product", "convolution_backward") and any(t.role.get(i) == "weight" for i in reads) or any(t.role.get(i) == "weight gradient" for i in writes) and k.name == "product"
