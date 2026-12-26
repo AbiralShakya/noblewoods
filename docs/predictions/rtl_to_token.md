@@ -71,6 +71,21 @@ The chip's own cell is Gemmini's in an 8 x 8 block, from another synthesis: 7.95
 numbers move by the ratio, as for INT8. That needs our cell measured once in this flow and stored; if it misses the table above, I say so and do not adjust it.
 In the chip, our own cell then changes nothing by construction. The test is the table.
 
+Both came back as predicted, so it is the flow, not the way in (2:05 AM):
+
+| per cell | no glitches | all glitches | clock | leakage | period |
+|---|---:|---:|---:|---:|---:|
+| the original source, this flow | 6.43 pJ | 14.70 | 2.93 | 116 uW | 3.13 ns |
+| through the command, this flow | 6.51 (+1.2%) | 14.94 (+1.6%) | 2.93 | 116 | 3.16 |
+| kbf2, stored | 7.02 | 16.47 | 2.92 | 126 | 2.95 |
+| through the command, kbf2's flow | 6.92 (-1.4%) | 16.04 (-2.6%) | 2.92 | 125 | 2.93 |
+
+**In the stored block's own flow it comes back at the stored value within 3%.** Laid out for the typical library alone, the same circuit takes 7 to 9% less, because its gates are not sized for the slow
+corner. Designs are therefore compared with the second row (data/number_formats/nangate45_bf16_block.json), never with kbf2.
+
+One thing this shows about the engine: our BF16 cell has 1.3 times its settled energy in glitches (kbf2 1.35, here 1.29). The engine borrows 0.90 from the E4M3 cell. At the same 42% share its
+10.99 pJ would be 12.3. Nothing is changed here.
+
 ## 4. Designs nobody here wrote (26 December, 1:50 AM, before any layout of them)
 
 Fetched at these commits, not copied into this repository. Seen before writing this: the source, and that Yosys reads it and the 65,536 operations are right or not. No layout.
@@ -112,11 +127,13 @@ Two runs tell them apart, predicted before either:
 - The original `bf16_mesh.v`, untouched, through this flow: within 3% of the 6.51 and 14.94 above.
 - What this command makes of the design, through the stored block's own flow (`mc_route.sh`, slow and fast libraries, 7.5 ns): within 3% of 7.02 and 16.47, clock within 2% of 2.92.
 
+`muladds` came back first (1:57 AM): 0.994, glitches 1.040, clock 0.993, area 1.000, 2.11 ns, and no change in the chip. As predicted.
+
 Two more, 1:58 AM, again before any layout. Each needed a few lines of our own around it (repro/rtl_to_token), since its ports are arrays and enumerations or it comes in three pieces.
 
 | Design | Licence | Commit | The check said |
 |---|---|---|---|
-| openhwgroup/cvfpu `fpnew_fma_multi`, BF16 x BF16 + FP32, two registers (with pulp-platform/common_cells 1.40.0) | Solderpad 0.51 (its leading-zero anticipator is CORE-V Wally's, Apache-2.0 with Solderpad 2.1) | e02e0ad | running |
+| openhwgroup/cvfpu `fpnew_fma_multi`, BF16 x BF16 + FP32, two registers (with pulp-platform/common_cells 1.40.0) | Solderpad 0.51 (its leading-zero anticipator is CORE-V Wally's, Apache-2.0 with Solderpad 2.1) | e02e0ad | right, two registers |
 | chiplab-research/bf16-fp32-ops, multiplier, then adder | Apache-2.0 | 446a3e4 | right, no registers |
 
 | over our own cell | CVFPU | chiplab |

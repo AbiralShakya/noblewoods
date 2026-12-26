@@ -51,8 +51,8 @@ def missing() -> Optional[str]:
     need = []
     if not shutil.which("docker"):
         need.append("Docker, then: docker pull openroad/orfs")
-    elif subprocess.run(["docker", "image", "inspect", image()], capture_output=True).returncode:
-        need.append(f"the OpenROAD image (4 GB): docker pull {image()}")
+    elif (ran := subprocess.run(["docker", "image", "inspect", image()], capture_output=True, text=True)).returncode:
+        need.append(f"the OpenROAD image (4 GB): docker pull {image()}" if "o such image" in ran.stderr else f"a Docker that answers ({(ran.stderr.strip().splitlines() or ['no reason given'])[-1]})")
     if not (shutil.which("iverilog") and shutil.which("vvp")):
         need.append("Icarus Verilog 12 or newer: apt install iverilog, or brew install icarus-verilog")
     return "--rtl needs " + "; and ".join(need) if need else None

@@ -86,7 +86,7 @@ Tried with the image of 25 December 2026 (`openroad/orfs@sha256:4910de467a12...`
 
 - **Glitches.** Gate-level simulation shows too many. The chip is charged 42% of them, the share SPICE kept in our own INT8 cell. Nobody measured it on yours, or on our BF16 cell, so the answer always shows the energy with none and with all of them.
 - **Scatter.** Our INT8 circuit written three ways came out up to 3% from the stored one. Read nothing into less.
-@@BF16
+- **Our own cells, given this way.** INT8: 2.368 pJ with all glitches and 0.925 with none, against 2.362 and 0.938 stored. BF16: within 3% of the stored block in that block's own flow, and 7 to 9% under it in this one, which sizes gates for the typical library only. So your BF16 cell is compared with ours as laid out here.
 - The operands are Gaussian, not a model's. Wires add no delay to the glitches. Leakage and energy are typical, 25 C.
 - Predictions, misses and the designs of others that were tried: [rtl_to_token.md](predictions/rtl_to_token.md).
 
