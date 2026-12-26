@@ -37,10 +37,17 @@ module cell_ws (input clk, input signed [7:0] a_i, input v_i, input s_i, input s
   always @(posedge cw) shadow <= w_i;
 endmodule
 
-// N-bit register behind one clock gate
+// N-bit register behind clock gates of at most GATE_MAX flip-flops each. The tool does not buffer behind a gate, so in a tall block a large one is late.
+`ifndef GATE_MAX
+`define GATE_MAX 4096
+`endif
 module greg #(parameter N = 8) (input clk, input en, input [N-1:0] d, output reg [N-1:0] q);
-  wire g; icg u (.clk(clk), .en(en), .g(g));
-  always @(posedge g) q <= d;
+  genvar n;
+  generate for (n = 0; n < N; n = n + `GATE_MAX) begin : g_n
+    localparam H = n + `GATE_MAX > N ? N : n + `GATE_MAX;
+    wire g; icg u (.clk(clk), .en(en), .g(g));
+    always @(posedge g) q[H-1:n] <= d[H-1:n];
+  end endgenerate
 endmodule
 
 // Activation skew: row r waits r + 1 clocks. Stage k of eight rows shares a gate.

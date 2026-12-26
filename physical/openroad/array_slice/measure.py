@@ -41,12 +41,16 @@ def ends(k, seen=None):
     return r
 
 
+def part(i):
+    """What an instance belongs to; a repeater, to the part that drives it."""
+    g = owner(i)
+    return "repeaters, " + (source(drives[i])[0] if i in drives else g) if g == "control" and repeater(i) else g
+
+
 area, count, flops, gates, wire = (defaultdict(float) for _ in range(5)); macros = 0.0
 for i, (m, a, block) in insts.items():
     if block: macros += a; continue
-    g = owner(i)
-    if g == "control" and repeater(i):
-        g = source(drives[i])[0] if i in drives else g; area["repeaters, " + g] += a; count["repeaters, " + g] += 1; continue
+    g = part(i)
     area[g] += a; count[g] += 1
     if m.startswith("DFF"): flops[g] += 1
     if m.startswith("CLKGATE"): gates[g] += 1
@@ -64,4 +68,5 @@ for k, (name, kind, length, d, sinks) in enumerate(nets):
 show = lambda d, n=1: {k: round(v, n) for k, v in sorted(d.items())}
 r = {"core_um": core, "core_mm2": core[0] * core[1] / 1e6, "macro_mm2": macros / 1e6, "cells_um2": round(sum(v for k, v in area.items() if k not in ("fill", "tap")), 1), "area_um2": show(area), "instances": show(count, 0),
      "flip_flops": show(flops, 0), "clock_gates": show(gates, 0), "wire_mm": {k: round(v / 1000, 2) for k, v in sorted(wire.items())}, "wire_mm_all": round(sum(wire.values()) / 1000, 1)}
+json.dump({i: part(i) for i, x in insts.items() if not x[0].startswith(("FILL", "TAP"))}, open(f"{out}/parts.json", "w"))
 json.dump(r, open(f"{out}/measure_{stage}.json", "w"), indent=1); print(json.dumps(r, indent=1))
