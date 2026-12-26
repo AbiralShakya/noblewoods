@@ -60,7 +60,6 @@ programs share.)
 | `vlsr rack` | the same model on N chips: collectives, scaling efficiency, rack power |
 | `vlsr circuit` | a circuit of yours in place of one of ours, followed to a whole step, and the most any circuit there could do ([guide](CIRCUIT.md)) |
 | `vlsr layer` | counts what a layer you wrote in PyTorch does, and says on which chips, contexts and numbers of users it wins against another one ([guide](LAYER.md)) |
-| `vlsr memory` | where the KV cache should live: HBM, the server's memory or CXL memory, with speed, pauses, energy and capacity ([page](results/memory_tiers.md)) |
 | `vlsr memory` | where the KV cache should live: HBM, the server's memory, CXL memory, LPDDR or flash, with speed, pauses, energy and capacity ([page](results/memory_tiers.md)) |
 | `vlsr compare` | two chips on one model: is the gap clear, likely or tied, given each boundary's error ([how](COMPARE.md)) |
 | [Ideal hardware](IDEAL.md) | what a chip file assumes to be ideal, what each assumption is worth, and the one word that corrects them |

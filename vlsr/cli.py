@@ -559,9 +559,8 @@ def build_parser() -> argparse.ArgumentParser:
     la.add_argument("--time", action="store_true", help="add times on an A100. Rough: from half to 1.35 times what was measured")
     _add_script_flags(la, "print the answer as one JSON object")
 
-    me = sub.add_parser("memory", help="where the KV cache should live: the chip's own memory, the server's DRAM or CXL memory, with speed, pauses, energy and capacity for each", epilog=_EXIT_CODES)
-
     me = sub.add_parser("memory", help="where the KV cache should live: the chip's own memory, the server's DRAM, CXL memory, LPDDR or flash, with speed, pauses, energy and capacity for each", epilog=_EXIT_CODES)
+
     me.add_argument("--chip", default="nvidia_a100_sxm4_80gb", help="a preset with a known host link, or any chip with a link stated in --tiers (default nvidia_a100_sxm4_80gb)")
     me.add_argument("--model", default="qwen3_8b", help=_MODEL_HELP)
     me.add_argument("--context", type=_positive_ints, default="8192,32768,131072", help="cached tokens a user, comma separated (default 8192,32768,131072)")
