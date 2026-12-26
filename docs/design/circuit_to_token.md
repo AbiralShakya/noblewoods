@@ -4,6 +4,8 @@ What limits each page of the workbench's Circuits tab, what a designer does abou
 try; the text is here. Chip: `examples/chips/nw45_vlsr_realistic.yaml` with Qwen3-8B, decode, 16 users, 4,096 tokens, unless a note says otherwise. Results are the engine's as of 22 December 2026, before the read-back wait of partial sums
 ([sum_readback.md](../results/sum_readback.md)). Everything is modelled.
 
+Each page also says what its part takes of a token's energy and how far our number for it was from something real (`ui/src/stack/worth.ts`, from [ERRORS.md](../ERRORS.md)). A page is here because this chip's answer uses it: racks, optical links, hybrid bonds and the inside of a SerDes were taken out on 25 December 2026, since nothing on this chip depends on them. Racks and links are still in the engine, at published energies ([OVERVIEW.md](../OVERVIEW.md)).
+
 ## Model
 
 ### Model, layer by layer
@@ -206,26 +208,6 @@ C_BL = I_cell Δt / ΔV,   E = N_col C_BL ΔV V_DD
 
 ## Packaging
 
-### Bumps and bonds
-
-**Limit.** Contact density, which goes as 1 / pitch²: 59 per mm² for C4 bumps, 772 for 36 µm microbumps, 12,346 for a 9 µm hybrid bond. It decides how much bandwidth can enter through the face of a die and how slowly each wire may run.
-
-```text
-C = 2 (C_pad + C_ESD)
-E = C V² / 4, random data, 1.1 V
-area = BW / (rate × ½ × density), 1 Gb/s each
-```
-
-**Consequence.** At 1 Gb/s per contact, this chip's memory bandwidth takes 10% of the die through microbumps and 0.6% through hybrid bonds. C4 bumps would need more than the whole die, so HBM sits beside the logic on an interposer and runs 2,048 pins at 8 Gb/s. Stacked SRAM and DRAM use hybrid bonds and run at the core clock without serialisers.
-
-| Change | Result |
-|---|---|
-| Hybrid bond pitch 9 to 3 µm | 12,346 to 111,111 contacts per mm²; landing area for 4.1 TB/s 5.3 to 0.59 mm² |
-| 5 V ESD rating on the microbump, from 30 V | Load 58.9 to 17.4 fF, energy 17.8 to 5.3 fJ per bit |
-| Heat flux 0.5 to 1.5 W/mm² | Drop across the joint: microbump 4.0 to 12 K, hybrid 0.48 to 1.4 K |
-
-**Not modelled.** Clocking, receivers and repair are not in these energies. ESD load above 5 V is scaled in proportion from one cell. The microbump's heat was measured at 50 µm pitch and is applied to all pitches. No bond yield is modelled.
-
 ### Wires in the package
 
 **Limit.** Bumps, not wires, set the edge: 50 µm bumps in a field 1.2 mm deep give 373 signals per mm, and the two wiring layers could hold 500. One HBM4 stack takes 5.5 mm. The lane itself closes at 8.25 Gb/s over 4 mm, 3% above what HBM4 needs.
@@ -309,52 +291,6 @@ L_PHY = 2,048 × 8 Gb/s / density
 
 **Not modelled.** The engine holds every die at 25 °C on this page, below the 45 °C coolant, so it understates leakage. Held at 50 °C the chip keeps 263.0 tok/s and takes 235 mJ per token (+1.2%), 61.8 W. This solver runs 3 to 6 °C above HotSpot on a test pair. A finer lattice would allow 315 µm pad spacing (27.2 mV). Load steps, package inductance and electromigration are not in the supply loss.
 
-## Links
-
-### Copper SerDes
-
-**Limit.** Loss sets the limit. At 106.25 GBd a 1 m cable with 8 dB boards loses 30.8 dB at Nyquist, which leaves 4.1 mV between a level and its threshold against 0.91 mV rms of error and a margin of 2.1 dB where 3 dB is needed.
-
-```text
-margin = 20 log₁₀(A_s / N_i), N_i exceeded at a rate of 2 × 10⁻⁴
-A_s = 0.95 h₀ / 3
-e = 0.644 + 0.0551 L
-P_port = 8 B e, whether or not data is sent
-```
-
-**Consequence.** Loss is taken out of the boards before more equaliser is added: 4 dB boards with 1.5 m of the same cable lose 26.6 dB, reach 2.8 dB of margin and save 0.23 pJ/bit. A port sized for bursts costs its full power all the time, so its bandwidth is set by the traffic of the step and not by the chip's edge.
-
-| Change | Result |
-|---|---|
-| 4 dB boards and 1.5 m of cable, 26.6 dB | Margin 2.8 dB against 2.1 dB. Energy 2.11 pJ/bit against 2.34. |
-| 10 dB boards, 34.5 dB | Margin 0.7 dB. Receiver noise rises to 41% of the error variance and the level spacing falls to 3.16 mV. |
-| 33 mm package traces in place of 12 mm | Margin −0.4 dB. The main cursor falls from 12.9 to 8.2 mV. |
-| Decision feedback off | Signal over residual ISI falls from 19.8 dB to −5.7 dB, because the FFE leaves a first postcursor of 0.82. |
-
-**Not modelled.** Sequence detection is not modelled; with it the official code gives 4.0 dB on this channel. The energy fit covers 5 to 28 nm parts and misses held-out transceivers by 29% in the median and 48% at worst, so the 16.8 W port is uncertain by about 8 W. The link's area and its place on the die edge are not modelled.
-
-### Optical link
-
-**Limit.** Conversion sets the energy, not distance. 50 m of fibre loses 0.02 dB of the 13.9 dB budget, and 2.2 of the 2.97 pJ/bit are the two electrical hops between each chip and its optical engine.
-
-```text
-P_laser (dBm) = sensitivity + Σ loss
-e_laser = P_laser / (η R)
-OMA = |T(λ, 0 V) − T(λ, 1.6 V)| P
-ΔT for one dip width = FWHM / (dλ/dT)
-```
-
-**Consequence.** Light is used where copper does not reach, beyond about 1.5 m at 200 Gb/s a pair, and the engine is put beside the chip to shorten the electrical hop. At 900 GB/s each way the published co-packaged figure of 6.25 pJ/bit is 45 W against 15 W for copper at its reach.
-
-| Change | Result |
-|---|---|
-| 2 km of fibre in place of 50 m | The loss rises by 0.8 dB to 14.7 dB and the total to 3.00 pJ/bit from 2.97. |
-| Ring loss from its measured levels, 9.2 dB in place of 2 dB | Each laser must give 19.6 mW in place of 3.8. The total rises to 3.67 pJ/bit. |
-| Mach-Zehnder modulator | 3.64 pJ/bit. The driver takes 0.78 pJ/bit and no heater is needed. |
-| 10 K of warming with the heater off | The dip moves 0.59 nm, 1.7 times its width. The gap between levels falls from 0.15 of the laser to 0.02. |
-
-**Not modelled.** The receiver's −8.2 dBm is a modulation amplitude and the default budget compares it with unmodulated laser power, so the laser is under-priced by about 5 times for the measured ring. The option accuracy.optics: modulation_amplitude corrects it: an optical link of the rack goes from 5.70 to 6.30 pJ/bit and a token on 576 chips costs 0.3% more. Reading the ring paper's operating point the other way gives 8.0 dB in place of 9.2. Clock recovery, serialisers, control and power conversion are missing, which is why the parts explain 20 to 28% of three published links. The heater figure assumes half a free spectral range of tuning on average.
-
 ## Many chips
 
 ### Chips and collectives
@@ -397,29 +333,6 @@ pipeline: T = C + N t_send, tokens × N
 | 8 chips, pipeline | 2,100 tok/s and 61.0 ms a token. 32 KiB cross the network for each token against 2.25 MiB. |
 
 **Not modelled.** The equations and the table's plain rows split the work evenly. The rows marked simulated, and the points, are one chip's own share run through the engine on this chip at 16 sequences and 4,096 tokens; for other workloads only the even split is shown. The latency was fitted on 2 to 4 A100s and is extrapolated to more.
-
-### Rack
-
-**Limit.** Installed network power sets the energy, not traffic. At 32 chips split by tensor, the switches and copper lanes draw 7.06 kW against 1.75 kW for the chips, and each 900 GB/s port carries data for 0.2% of the step.
-
-```text
-t_step = t_chip / N + 2 L (a₀ + a₁ + S / (η B))
-port busy = bytes sent / (B t_step)
-E_token = P_rack t_step / tokens
-I = P / 50 V
-```
-
-**Consequence.** The port is sized for the exchange, not for the edge of the die. 64 KiB takes 0.12 µs at 900 GB/s behind 13.7 µs of latency, so one eighth of the port costs 2.1% of the speed and cuts the energy of a token from 1,596 to 538 mJ. Lower latency is worth more than bandwidth.
-
-| Change | Result |
-|---|---|
-| One eighth of the port, 113 GB/s | 5,410 tok/s against 5,524, and 538 mJ per token against 1,596. Switch chips fall from 18 to 3. |
-| Latency published for GB200 | 6,809 tok/s and 1,308 mJ per token. The 72 exchanges take 0.45 ms against 1.00 ms. |
-| Eight chips | 1,861 tok/s and 1,303 mJ per token. The exchanges are 12% of the step against 34%. |
-| 18 switch chips a rack as published, and copper at the loss of 0.8 m of cable | 1,002 mJ per token against 1,596 at the same speed. 8 switch chips serve the 32 chips in place of 18, and the lanes go from 339 to 419 W at 200 Gb/s. |
-| Half the assumed switch power | 987 mJ per token at the same 5,524 tok/s. The network draws 3.70 kW. |
-
-**Not modelled.** Switch power is assumed, 374 W a chip by lane count from a 747 W InfiniBand switch, and moves the result most. The published switch chips draw 420 W on the same rule although their lanes run twice as fast; at twice that power they save nothing. Without the options the network is built from 3.2 TB/s switch chips and 100 Gb/s pairs, and copper is priced at an assumed 15 dB. Latency beyond 4 chips is extrapolated. The work is split evenly here; with each chip's own share simulated, 32 chips give 2,202 tok/s (see Splitting a model). Host processors, pumps and power conversion are left out.
 
 ## Whole step
 

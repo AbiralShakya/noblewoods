@@ -2,7 +2,7 @@
 
     accuracy: {weight_load: skewed, array_drain: by_format}
 
-``accuracy: corrected`` turns on every one that applies; ``{use: corrected, corner: library}`` does and then changes one.
+``accuracy: corrected`` turns on every one that applies; ``{use: corrected, corner: library}`` does and then changes one, and ``{use: corrected, corner: null}`` leaves one out.
 Leaving the section out, or leaving a name out of it, gives the engine's defaults. An option whose default has changed keeps the old behaviour under a name of its own
 (``clock_search: halving``).
 ``OPTIONS`` says what each one corrects; docs/results/engine_fixes.md gives the evidence and the effect.
@@ -187,7 +187,8 @@ def check(options: Any, node_nm: Any = 45) -> Dict[str, str]:
     if isinstance(options, Mapping) and "use" in options:
         if options["use"] != "corrected":
             raise ValueError(f"accuracy.use: {options['use']!r} (supported: corrected)")
-        return {**corrected(node_nm), **check({k: v for k, v in options.items() if k != "use"})}
+        own = check({k: v for k, v in options.items() if k != "use"})
+        return {**{k: v for k, v in corrected(node_nm).items() if options.get(k, v) is not None}, **own}          # null takes one correction out
     if not isinstance(options, Mapping):
         raise ValueError("accuracy: give corrected, or a mapping of option to choice")
     for name, value in options.items():

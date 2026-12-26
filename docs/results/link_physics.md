@@ -74,24 +74,7 @@ Expert parallelism does not help Mixtral on this chip: each chip reads one exper
 Efficiency on 16 chips up by 0 to 4 points: down by 6, a miss. Attention still stops shrinking past 8 chips: found. Qwen4 tensor on 16 within 2 points: found. Expert parallel up by 1 to 3 points: 0 to 1, a near miss.
 The common error: the overlap was expected to save fill and drain on every chip. It saves time only where the plan waited for its next block; a chip that streams two rows through a tile of 64 waits for the tile itself.
 
-## 4. Echoes later than 30 symbols on the measured backplanes
-
-81 to 94% of the residual interference on the two measured 802.3ck boards arrives more than 30 symbols late. It is real. `python repro/late_echoes.py CHANNELS`, stored in `data/serdes/late_echoes.json`:
-
-| Board, package | Residual | Filled as a line | As conductor loss | Finer grid | Later than 30 symbols | Of that, slower than 0.6 ns |
-|---|---|---|---|---|---|---|
-| Short, 12 mm | 3.314 mV | 3.315 | 3.315 | 3.314 | 91% | 0.4% |
-| Short, 31 mm | 2.093 | 2.094 | 2.095 | 2.093 | 81% | 1.3% |
-| Long, 12 mm | 2.143 | 2.144 | 2.145 | 2.142 | 94% | 2.5% |
-| Long, 31 mm | 1.306 | 1.308 | 1.310 | 1.306 | 83% | 3.1% |
-
-The files start at 10 MHz. How the gap to zero is filled moves the result by 0.3% at most, and an error there would be a slow offset, which is not what arrives. The late part is a set of sharp peaks at the same symbols on both boards: 49, 53, 54, 67, 74.
-Those are 0.92 to 1.39 ns. The bare boards, without packages, reflect at 0.99, 1.27, 1.39 and 1.43 ns round trip from either end: a structure 0.5 to 0.7 ns inside each end, common to boards of different length, so most likely the daughter card's connector.
-The signal bounces between it and the package. The receiver's feedback taps in the stored run reach 25 symbols and cannot remove it. A better match at the package or the connector would; more taps near the main one would not.
-
-Predicted: mostly real, found so. Also predicted: over 70% of the late power in separate peaks. The eight largest samples hold 50 to 62%: each reflection is spread over several symbols and there are more than eight.
-
-## 5. Other stored results of the older chip
+## 4. Other stored results of the older chip
 
 The token mixers of `docs/results/arch_models` on the realistic chip (`docs/results/arch_models/nw45_vlsr_realistic.json`, with its command), tokens per second at 16 sequences. Before and now as in section 3:
 
@@ -107,7 +90,7 @@ The token mixers of `docs/results/arch_models` on the realistic chip (`docs/resu
 Predicted: grouped attention gains 10 to 25% at 4,096 tokens, found 26%, and more at 32,768, found 3.8 times. Latent and sparse 5 to 20%: 45 and 21%, both above. The recurrent mixers 2 to 10%: nothing, a miss; their feed-forward gate waits on the SRAM's port either way. The order stays at 4,096 tokens; at 32,768 grouped attention passes
 latent attention. At 32,768 tokens grouped attention is faster here than on the older chip file, which had single key blocks.
 
-## 6. Array designs on the realistic chip
+## 5. Array designs on the realistic chip
 
 42 points: Qwen4-35B-A3B and Qwen3.5-2B, decoding, 16 sequences, 4,096 tokens of context, die at 25 C. Every design has 32,768 int8 multipliers and, unless the row says otherwise, a loader that writes 8 rows a clock. `compute.arrays.in_use: best` on every point. A last pair of designs, added after the first shapes were known,
 has 128 rows and a loader of 16. Tokens per second, mJ per token in brackets:

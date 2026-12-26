@@ -3,6 +3,8 @@ import { Document, parseDocument } from "yaml";
 import { Button, MenuSelect, cn } from "../components/ui/primitives";
 import type { Control, Ctx, Facts, Note, Opt, PointResult, StackView, Sweep } from "./types";
 import { GROUPS, NOTES } from "./notes";
+import { WORTH, shareOf } from "./worth";
+import { setPath, stated } from "./chipfile";
 
 const VIEWS = Object.values(import.meta.glob<{ view: StackView }>("./views/*.ts", { eager: true })).map((m) => m.view).sort((a, b) => a.order - b.order);
 
@@ -49,7 +51,7 @@ function NoteBox({ n, ctx, active, go }: { n: Note; ctx: Ctx; active: string | n
 
 /** The walk from a wire to a token. Every step reads one chip file and one engine run. */
 export default function StackTab({ workload, dark }: { workload: Ctx["workload"]; dark: boolean }) {
-  const [fixed, setFixed] = useState<{ spec: string; steps: Record<string, any> } | null>(null);
+  const [fixed, setFixed] = useState<{ spec: string; steps: Record<string, any>; corrected: Record<string, Record<string, string>> } | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [text, setText] = useState("");
   const [bad, setBad] = useState<string | null>(null);
@@ -74,11 +76,11 @@ export default function StackTab({ workload, dark }: { workload: Ctx["workload"]
   }, []);
   const ctx: Ctx | null = useMemo(() => {
     if (!fixed || !doc.current) return null;
-    const spec = (doc.current.toJS() ?? {}) as Record<string, unknown>;
+    const spec = stated((doc.current.toJS() ?? {}) as Record<string, unknown>, fixed.corrected);
     const get = <V,>(path: string, otherwise: V): V => { let x: any = spec; for (const k of path.split(".")) x = x?.[k]; return x === undefined || x === null || (typeof x === "object" && typeof otherwise !== "object") ? otherwise : (x as V); };
     return {
       spec, get, run, data: fixed.steps[id], all: fixed.steps, workload, dark, redraw: () => setNonce((n) => n + 1),
-      edit: (changes) => { const d = parseDocument(doc.current!.toString()); for (const [p, v] of changes) { const k = p.split("."); if (v === undefined) d.deleteIn(k); else d.setIn(k, typeof v === "object" ? d.createNode(v, { flow: true }) : v); } write(d.toString({ lineWidth: 0 })); },
+      edit: (changes) => { const d = parseDocument(doc.current!.toString()); for (const [p, v] of changes) setPath(d, p, v); write(d.toString({ lineWidth: 0 })); },
       rack: (q) => fetch("/api/stack/rack", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ spec: doc.current!.toString(), ...workload, ...q, viewer: viewer.current }) }).then((r) => r.json()),
       circuit: (q) => fetch("/api/stack/circuit", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ spec: doc.current!.toString(), ...workload, ...q, viewer: viewer.current }) }).then(async (r) => (r.ok ? r.json() : { ok: false, reason: (await r.json().catch(() => null))?.error ?? `${r.status} ${r.statusText}` }), () => ({ ok: false, reason: "The VLSR server can't be reached." })),
       price: (q) => fetch("/api/stack/point", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ spec: doc.current!.toString(), ...q, viewer: `${viewer.current}-ops` }) }).then(async (r) => (r.ok ? r.json() : { ok: false, reason: (await r.json().catch(() => null))?.error ?? `${r.status} ${r.statusText}` }), () => ({ ok: false, reason: "The VLSR server can't be reached." })),
@@ -110,7 +112,7 @@ export default function StackTab({ workload, dark }: { workload: Ctx["workload"]
     if (!t || !ctx) { setTried(null); return; }
     const kept = tried?.id === id ? from : { id, ask: "", opts: opts[id], text };
     setOpts((all) => ({ ...all, [id]: { ...kept.opts, ...t.set } }));
-    if (t.edit) { const d = parseDocument(kept.text); for (const [p, v] of t.edit) { const k = p.split("."); d.setIn(k, typeof v === "object" ? d.createNode(v, { flow: true }) : v); } write(d.toString({ lineWidth: 0 })); }
+    if (t.edit) { const d = parseDocument(kept.text); for (const [p, v] of t.edit) setPath(d, p, v); write(d.toString({ lineWidth: 0 })); }
     setTried({ ...kept, ask: t.change });
   };
 
@@ -137,6 +139,10 @@ export default function StackTab({ workload, dark }: { workload: Ctx["workload"]
           {run && !(refused && run.request?.model !== workload.model) ? <div className={cn("grid grid-cols-3 gap-2 transition-opacity", (busy || refused) && "opacity-45")}>{([["Speed", run.summary.tokens_per_s, "tok/s", before?.summary.tokens_per_s, 0], ["Energy", run.summary.j_per_token * 1000, "mJ/tok", before ? before.summary.j_per_token * 1000 : null, 0], ["Power", run.summary.power_w, "W", before?.summary.power_w, 0]] as const).map(([k, v, u, b]) => <div key={k}><div className="text-[11px] text-ink-3">{k}</div><div className="num text-[16px] font-medium text-ink">{v >= 10 ? Math.round(v).toLocaleString() : v.toFixed(2)} <span className="text-[11px] font-normal text-ink-3">{u}</span></div><div className="num h-4 text-[11px] text-ink-3">{d(v, b)}</div></div>)}</div> : null}
           {run?.warning && <p className="mt-2 text-[12px] leading-[1.45] text-warn">{run.warning}</p>}
         </Section>
+        {WORTH[id] && <Section title="This part">
+          <KV rows={[...(WORTH[id].part ? [[`Energy of a token, ${WORTH[id].part.toLowerCase().replace("hbm", "HBM").replace("sram", "SRAM")}`, shareOf(run, WORTH[id].part) ?? "waiting for the run"] as [string, string]] : [])]} />
+          <p className={cn("text-[12px] leading-[1.45] text-ink-2", WORTH[id].part && "mt-1.5")}>{WORTH[id].checked}</p>
+        </Section>}
         {NOTES[id] && <NoteBox n={NOTES[id]} ctx={ctx} active={tried?.id === id ? tried.ask : null} go={attempt} />}
         {facts?.warning && <p className="border-b border-rule px-4 py-3 text-[12.5px] leading-[1.45] text-warn">{facts.warning}</p>}
         {controls.length > 0 && <Section title="Parameters"><div className="flex flex-col gap-2.5">{controls.map((c) => <ControlRow key={c.label} c={c} />)}</div></Section>}

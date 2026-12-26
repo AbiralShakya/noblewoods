@@ -11,8 +11,6 @@ export const note: Note = {
     { eq: "FLOP per byte = Σ FLOP / Σ HBM bytes", value: (ctx) => { const F = flopsPerToken({ ...ctx, data: ctx.all.model }, "decode", ctx.workload.context), r = ctx.run, B = r?.boundaries.find((b) => b.name === "hbm")?.bytes_per_step; return F && r && B ? `${(F / 1e9).toFixed(1)} GFLOP / ${(B / r.tokens_per_step / 1e9).toFixed(2)} GB = ${((F * r.tokens_per_step) / B).toFixed(1)}` : null; } },
   ],
   sweeps: [
-    { change: "One HBM stack and a 16-row loader", edit: [["memory.hbm.stacks", 1], ["compute.arrays.weight_load.rows_per_cycle", 16]] },
-    { change: "Four arrays in place of eight", edit: [["compute.arrays.count", 4]] },
     { change: "Training step in place of decoding", set: { show: "train" } },
   ],
 };

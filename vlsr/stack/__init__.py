@@ -48,7 +48,9 @@ _fixed: Dict[str, Any] = {}
 def fixed_data() -> Dict[str, Any]:
     """Every step's own data, read once. A step whose data cannot be read says why, and the others still work."""
     if not _fixed:
-        out: Dict[str, Any] = {"spec": re.sub(r"\A(#.*\n)+", "", resource_path(*FIRST_SPEC).read_text()), "steps": {}}
+        from vlsr.accuracy import corrected
+        out: Dict[str, Any] = {"spec": re.sub(r"\A(#.*\n)+", "", resource_path(*FIRST_SPEC).read_text()), "steps": {},
+                               "corrected": {"45": corrected(45), "7": corrected(7), "other": corrected(None)}}
         for name in step_names():
             try:
                 out["steps"][name] = importlib.import_module(f"vlsr.stack.steps.{name}").data()

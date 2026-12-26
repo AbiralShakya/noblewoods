@@ -136,3 +136,12 @@ def test_an_install_without_the_planner_says_so():
     found = {"block": "sram", "is": "", "name": "n", "chip": "c", "model": "m", "ours": {}, "yours": {}, "steps": [], "error": 0, "clock_before": {"ns": 1.0, "set_by": "sram"},
              "clock_after": {"ns": 1.0, "set_by": "sram"}, "note": c.MODELLED, "warning": "AccelForge is not installed"}
     assert "AccelForge is not installed" in c.text(found) and "AccelForge" not in c.text({**found, "warning": None})
+
+
+def test_null_takes_one_correction_out_of_corrected():
+    from vlsr import accuracy
+    everything = accuracy.corrected(45)
+    assert accuracy.check({"use": "corrected", "sram_clock": None}) == {k: v for k, v in everything.items() if k != "sram_clock"}
+    assert accuracy.check({"use": "corrected", "corner": "library"}) == {**everything, "corner": "library"}
+    with pytest.raises(ValueError):
+        accuracy.check({"use": "corrected", "sram_clok": None})

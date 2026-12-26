@@ -11,9 +11,9 @@ export const note: Note = {
     { eq: "E = α/2 × (C_wire + C_pads) V²", value: (ctx) => { const { hbm: l } = at(ctx), c = 4 * l.c_ff_per_mm + 2 * (l.c_pad_ff + l.c_esd_ff); return `¼ × ${c.toFixed(0)} fF × ${(l.vdd * l.vdd).toFixed(2)} V² = ${((c * l.vdd * l.vdd) / 4000).toFixed(3)} pJ/bit, with driver and receiver ${l.energy_pj.toFixed(3)}`; } },
   ],
   sweeps: [
-    { change: "0.5 µm silicon lines", edit: [["package.technology", "si_interposer"]] },
-    { change: "3 µm lines, as published for HBM routing", edit: [["package.technology", "si_interposer_hbm"]] },
-    { change: "Organic substrate, C4 bumps", edit: [["package.technology", "organic_c4"]] },
+    { change: "0.5 µm silicon lines: refused, they close at 6.2 Gb/s and HBM4 needs 8", edit: [["package.technology", "si_interposer"]] },
+    { change: "3 µm lines, as published for HBM routing: refused, just under 8 Gb/s", edit: [["package.technology", "si_interposer_hbm"]] },
+    { change: "Organic substrate, C4 bumps: refused, HBM needs 35 mm of die edge", edit: [["package.technology", "organic_c4"]] },
     { change: "Neighbours switching the other way, drawn only", set: { near: "opposite" } },
   ],
 };

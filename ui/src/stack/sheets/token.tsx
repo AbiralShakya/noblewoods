@@ -33,11 +33,12 @@ export function state(ctx: Ctx, o: Opt) {
 }
 export type State = NonNullable<ReturnType<typeof state>>;
 /** Where one token's energy goes, in joules, largest first. */
-export function energyParts(s: State): Array<[name: string, joules: number, still: boolean]> {
-  const r = s.run, n = s.tokens, b = (k: string) => (row(r, k)?.actual_energy_j ?? 0) / n, u = (k: string) => (unit(r, k)?.actual_energy_j ?? 0) / n, w = Object.entries((r.background.by_component_w ?? {}) as Record<string, number>), of = (f: (k: string) => boolean) => (w.filter(([k]) => f(k)).reduce((a, [, v]) => a + v, 0) * s.step) / n;
+export function partsOf(r: PointResult, step = r.summary.step_time_s): Array<[name: string, joules: number, still: boolean]> {
+  const n = r.tokens_per_step, b = (k: string) => (row(r, k)?.actual_energy_j ?? 0) / n, u = (k: string) => (unit(r, k)?.actual_energy_j ?? 0) / n, w = Object.entries((r.background.by_component_w ?? {}) as Record<string, number>), of = (f: (k: string) => boolean) => (w.filter(([k]) => f(k)).reduce((a, [, v]) => a + v, 0) * step) / n;
   const list: Array<[string, number, boolean]> = [["Leakage and HBM standby", of((k) => k === "static"), true], ["Clocks", of((k) => k.startsWith("clock:")), true], ["Matrix arrays", u("mxu"), false], ["HBM devices", b("hbm"), false], ["On-die bus", b("logic_controller_to_bank"), false], ["Wires to HBM", b("hbm_attachment"), false], ["SRAM", b("local") + b("sram"), false], ["Vector units", u("vpu"), false], ["HBM controllers", b("memory_controller:hbm"), false], ["Power grid", of((k) => k.includes("grid_loss")), true]];
   return list.filter(([, v]) => v > 0).sort((p, q) => q[1] - p[1]);
 }
+export const energyParts = (s: State) => partsOf(s.run, s.step);
 /** A resource's name inside a sentence: acronyms keep their capitals. */
 export const lower = (n: string) => (/^[A-Z]{2}/.test(n) ? n : n[0].toLowerCase() + n.slice(1));
 const attention = (o: Op) => o.name === "attention" || o.name.startsWith("indexer_scores");

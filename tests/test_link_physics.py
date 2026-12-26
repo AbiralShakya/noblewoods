@@ -81,15 +81,3 @@ def test_the_rack_of_a_chip_file_reads_its_network_options(tmp_path):
     with accuracy.scope({"copper_loss": "by_length"}), accuracy.network(ROOT / "examples/chips/nw45_vlsr_realistic.yaml"):
         assert accuracy.choice("copper_loss") == "by_length"                                                 # the command line's own choice is kept
     assert accuracy.choice("switch_chips") is None
-
-
-def test_late_echoes_are_the_boards_own_reflections():
-    """data/serdes/late_echoes.json (repro/late_echoes.py): what fills 0 to 10 MHz hardly matters, and the late peaks sit where the bare boards reflect."""
-    d = json.loads((ROOT / "data/serdes/late_echoes.json").read_text())
-    stored = {(n, x["tx_mm"][0]): x["sigma_mv"]["isi"] for n in d["reflections_ns"] for x in json.loads((ROOT / "vlsr/stack/steps/_copper.json").read_text())["channels"][n]["cases"]}
-    for r in d["rows"]:
-        assert r["isi_mv"]["hold"] == pytest.approx(stored[r["channel"], r["package_mm"]], abs=2e-3)
-        assert all(v == pytest.approx(r["isi_mv"]["hold"], rel=4e-3) for v in r["isi_mv"].values())
-        assert r["late_share"] > 0.8 and r["slow_share_of_late"] < 0.04
-        near = [min(abs(ns - t) for end in d["reflections_ns"][r["channel"]].values() for t in end) for k, ns, _ in r["largest"] if k in (53, 54, 67, 74)]
-        assert len(near) >= 3 and max(near) < 0.04
