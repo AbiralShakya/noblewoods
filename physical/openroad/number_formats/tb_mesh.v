@@ -1,5 +1,5 @@
 `timescale 1ps/1ps
-module tb; parameter FMT=0,W=32,GEM=0,N=400; localparam AB=(FMT==2)?4:8, WB=(FMT==1||FMT==2)?4:8, DW=GEM?W:WB, R=4,C=4, P=3138;
+module tb; parameter FMT=0,W=32,GEM=0,N=400,P=3138,START=8; localparam AB=(FMT==2)?4:8, WB=(FMT==1||FMT==2)?4:8, DW=GEM?W:WB, R=4,C=4;
  reg clk=0; always #(P/2) clk=~clk;
  reg [R*AB-1:0] a=0; reg [C*W-1:0] b=0; reg [C*DW-1:0] d=0; reg [C*8-1:0] ctl=0; wire [C*W-1:0] q; wire [C*DW-1:0] dq; wire [C*8-1:0] ctlq; wire [R*AB-1:0] aq;
 `ifdef GLS
@@ -22,7 +22,7 @@ module tb; parameter FMT=0,W=32,GEM=0,N=400; localparam AB=(FMT==2)?4:8, WB=(FMT
    a = idle?0:av[t]; b = idle?0:bv[t];
    if(t==20 && $test$plusargs("vcd")) $dumpvars(0,u);
    if(t==N && $test$plusargs("vcd")) $dumpoff;
-   @(posedge clk); #(P/2-50); if(!idle && t>=8 && t<N) begin n=n+1; if(q!==qv[t]) bad=bad+1; end @(negedge clk);
+   @(posedge clk); #(P/2-50); if(!idle && t>=START && t<N) begin n=n+1; if(q!==qv[t]) bad=bad+1; end @(negedge clk);
   end
   $display("checked %0d vectors, %0d mismatches",n,bad); $finish; end
 endmodule

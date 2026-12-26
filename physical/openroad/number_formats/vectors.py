@@ -24,7 +24,7 @@ def shape(a,K):
     if kind=='zeros': return np.where(np.random.default_rng(7).random(a.shape)<float(z),0.0,a)
     if kind=='relu': return np.maximum(a-np.quantile(a,float(z)),0.0)
     return a
-def mesh(out, fmt, W, gem, seed=0):
+def mesh(out, fmt, W, gem, S=1, seed=0):            # S: clocks a sum takes from one row to the next
     rng=np.random.default_rng(seed); os.makedirs(out,exist_ok=True)
     AB=4 if fmt==2 else 8; WB=4 if fmt in(1,2) else 8; DW=W if gem else WB
     K=(16 if W==13 else 32) if fmt==2 else 64                                           # rows summed by one accumulator
@@ -35,10 +35,10 @@ def mesh(out, fmt, W, gem, seed=0):
     A=[[0]*R for _ in range(T)]; B=[[0]*C for _ in range(T)]; Q=[[0]*C for _ in range(T)]
     for t in range(T):
         for r in range(R):
-            if t-r>=0: A[t][r]=ac[t-r][top+r]
+            if t-r*S>=0: A[t][r]=ac[t-r*S][top+r]
         for c in range(C):
             if t-c>=0: B[t][c]=int(sum(int(av[t-c][k])*int(wv[k][c]) for k in range(top)))
-            v=t-c-(R-1)
+            v=t-c-(R*S-1)
             if v>=0: Q[t][c]=int(sum(int(av[v][k])*int(wv[k][c]) for k in range(K)))
     open(out+'/a.hex','w').write("\n".join(hx(x,AB) for x in A)); open(out+'/b.hex','w').write("\n".join(hx(x,W) for x in B)); open(out+'/q.hex','w').write("\n".join(hx(x,W) for x in Q))
     # a chain hop takes two cycles and the load control one, so the last R of 2R load cycles carry rows R-1..0
@@ -63,5 +63,5 @@ def foot(out, S, mode, lsb, seed=1, n=3000):
     open(out+'/i.hex','w').write("\n".join(I)); open(out+'/o.hex','w').write("\n".join(O))
 if __name__=='__main__':
     k=sys.argv[1]
-    if k=='mesh': mesh(sys.argv[2],*map(int,sys.argv[3:6]))
+    if k=='mesh': mesh(sys.argv[2],*map(int,sys.argv[3:7]))
     else: foot(sys.argv[2],*map(int,sys.argv[3:6]))

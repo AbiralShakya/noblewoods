@@ -24,5 +24,5 @@ P=""; for a in "$@"; do P="$P -P tb.$a"; done
 iverilog -g2012 -gspecify -DGLS -s tb $P -o $O/gls.vvp tb_$k.v $O/wrap.v $O/routed.v cells.v 2> $O/iv.log || { head -3 $O/iv.log; exit 1; }
 vvp -n $O/gls.vvp +dir=vec/$n +sdf=$O/ps.sdf +vcd=$O/act.vcd > $O/gls_act.log 2>&1 & vvp -n $O/gls.vvp +dir=vec/$n +sdf=$O/ps.sdf +vcd=$O/idle.vcd +idle > $O/gls_idle.log 2>&1 & wait
 echo "$n $(grep checked $O/gls_act.log)"
-docker run --rm -e OUT=/w/$O -v $PWD:/w openroad/orfs:latest /OpenROAD-flow-scripts/tools/install/OpenROAD/bin/openroad -no_init -exit /w/power.tcl > $O/power.log 2>&1
+docker run --rm -e OUT=/w/$O -v $PWD:/w ${ORFS:-openroad/orfs:latest} /OpenROAD-flow-scripts/tools/install/OpenROAD/bin/openroad -no_init -exit /w/power.tcl > $O/power.log 2>&1
 grep -E "POWER|^Total|^Clock|nnotated" $O/power.log

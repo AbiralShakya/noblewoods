@@ -88,14 +88,14 @@ def _limits(spec, have, block):
     return [("limit", swap(spec, block, own.scaled(f"{block} that costs nothing and takes no time", source="a limit, not a circuit", **least)))]
 
 
-def put(spec, have, block, given, **about):
-    """(the chip with our block, our blocks, yours, the chip with yours)."""
+def put(spec, have, block, given, make=None, **about):
+    """(the chip with our block, our blocks, yours, the chip with yours). ``make``: builds yours from ours, in place of ``given``."""
     from vlsr.ideas.circuits import _bus_as_it_is, compiled, swap
     if block == "bus":              # with the rate and pitch it runs at
         have = {**have, "bus": _bus_as_it_is(have["bus"], compiled(spec))}
     # Ours goes in the same way as yours. Stating a block as a part moves a step's energy by 0.03% for the bus, 0.007% for the HBM interface and nothing for the others; both sides carry it.
     spec = swap(spec, block, have[block])
-    mine = part(have[block], block, given, **about)
+    mine = make(have[block]) if make else part(have[block], block, given, **about)
     return spec, have, mine, swap(spec, block, mine)
 
 
@@ -138,8 +138,9 @@ def ceilings(chip: Any = CHIP, model: str = MODEL, steps: Optional[Sequence[str]
 
 
 def answer(block: str, given: Mapping[str, str], *, chip: Any = CHIP, model: str = MODEL, steps: Optional[Sequence[str]] = None, name: str = "your circuit", source: str = "as you stated it",
-           error: float = 0.0, workers: Optional[int] = 6) -> Dict[str, Any]:
-    """The step with your circuit over the step without it, the block's limits, and where the clock comes from."""
+           error: float = 0.0, workers: Optional[int] = 6, make: Any = None, ends: Sequence[Any] = ()) -> Dict[str, Any]:
+    """The step with your circuit over the step without it, the block's limits, and where the clock comes from. ``make`` and ``ends``: functions from our block to yours, and to the least
+    and the most it may be, for a circuit that was measured (vlsr/rtl_part.py)."""
     from vlsr.ideas.circuits import _resolved, _spec, clock, installed, runs, swap
     if block not in BLOCKS:
         raise PartError(f"unknown block {block!r}; one of {', '.join(BLOCKS)}")
@@ -148,8 +149,8 @@ def answer(block: str, given: Mapping[str, str], *, chip: Any = CHIP, model: str
     if block not in have:
         raise PartError(f"{chip} has no {block}; it has {', '.join(have)}")
     plain = spec
-    spec, have, mine, edited = put(spec, have, block, given, name=name, source=source, error=error)
-    ends = [(sign, swap(spec, block, mine.scaled(f"{name}, all of it {sign * error:+.0%}", source="its own error", **{q: max(1 + sign * error, FREE) for q in mine.error}))) for sign in (-1, 1)] if error else []
+    spec, have, mine, edited = put(spec, have, block, given, make, name=name, source=source, error=error)
+    ends = [(sign, swap(spec, block, end(have[block]))) for sign, end in zip((-1, 1), ends)] if ends else [(sign, swap(spec, block, mine.scaled(f"{name}, all of it {sign * error:+.0%}", source="its own error", **{q: max(1 + sign * error, FREE) for q in mine.error}))) for sign in (-1, 1)] if error else []
     jobs, keys = [], []
     for title, point in _steps(steps):
         for what, c in [("before", spec), ("after", edited), *_limits(plain, have, block), *ends]:
@@ -199,7 +200,8 @@ def text(found: Mapping[str, Any]) -> str:
             lines.append(f"  {r['step']:28s}refused: {r['refused']}")
             continue
         most = f"energy {_pc(r['least_energy'])}" + ("" if r["most_speed"] is None else f", speed {_x(r['most_speed'])}")
-        lines.append(f"  {r['step']:28s}{_x(r['speed']):>9s}{_pc(r['energy']):>10s}   {most}" + ("" if not r["energy_range"] else f"   (yours, at +-{found['error']:.0%}: {_pc(r['energy_range'][0])} to {_pc(r['energy_range'][-1])})"))
+        reach = "" if not r["energy_range"] else f"   (yours{', at +-' + format(found['error'], '.0%') if found['error'] else ''}: {_pc(r['energy_range'][0])} to {_pc(r['energy_range'][-1])})"
+        lines.append(f"  {r['step']:28s}{_x(r['speed']):>9s}{_pc(r['energy']):>10s}   {most}{reach}")
     a, b = found["clock_before"], found["clock_after"]
     lines += ["", f"  The clock is {a['ns']:.3f} ns, set by {a['set_by']}" + ("." if abs(a["ns"] / b["ns"] - 1) < 1e-6 else f". With yours it is {b['ns']:.3f} ns, set by {b['set_by']}."), "  " + found["note"], *(["  " + found["warning"]] if found.get("warning") else [])]
     return "\n".join(lines)

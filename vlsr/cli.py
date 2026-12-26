@@ -541,6 +541,14 @@ def build_parser() -> argparse.ArgumentParser:
     ci.add_argument("--error", type=_share, default=0.0, metavar="SHARE", help="how well you know your numbers, one sigma: 0.2 for 20%%; carried to the answer")
     ci.add_argument("--name", default="your circuit", help="what to call it in the answer")
     ci.add_argument("--source", default="as you stated it", help="where your numbers come from; kept with the answer")
+    rtl = ci.add_argument_group("your Verilog, in place of our mac:int8", "synthesized, placed, routed and simulated on NanGate45 before the answer; needs Docker (openroad/orfs) and Icarus Verilog")
+    rtl.add_argument("--rtl", nargs="+", metavar="FILE", help="the design. It must compute y = c + a * w: a, w signed 8 bits, c, y signed 32; registers inside are found by themselves")
+    rtl.add_argument("--top", metavar="MODULE", help="its top module")
+    rtl.add_argument("--ports", metavar="a=X,w=Y,...", help="your names for the ports a, w, c, y and clk")
+    rtl.add_argument("--tie", metavar="rst=0,...", help="inputs to hold at a value")
+    rtl.add_argument("--param", metavar="W=32,...", help="parameters of the top module")
+    rtl.add_argument("--zeros", type=float, default=0.0, metavar="SHARE", help="share of the activations that are zero: 0.25, 0.5 or 0.75 (default 0)")
+    rtl.add_argument("--work", metavar="FOLDER", help="keep the netlist, the layout and the logs")
     ci.add_argument("--chip", default="nw45_vlsr_realistic", help="a chip spec of ours or your own (default nw45_vlsr_realistic, 45 nm)")
     ci.add_argument("--model", default="qwen3_8b", help=_MODEL_HELP)
     ci.add_argument("--step", action="append", choices=("generating", "forward", "backward"), help="only this step; may be repeated (default all three)")
@@ -880,7 +888,18 @@ def _cmd_circuit(a: argparse.Namespace, reply: Optional[_Reply] = None) -> int:
     from vlsr import circuit_answer as c
 
     given = {o: getattr(a, o) for o in c.OPTIONS if getattr(a, o) is not None}
-    if a.block is None:
+    if a.rtl:
+        from vlsr import rtl_part
+
+        if given or a.error:
+            raise ValueError("--rtl measures the numbers: leave out --" + (next(iter(given)).replace("_", "-") if given else "error"))
+        seen = rtl_part.measure(a.block or "mac:int8", a.rtl, a.top, ports=a.ports, tie=a.tie, param=a.param, zeros=a.zeros, work=a.work, say=lambda line: print(line, file=sys.stderr, flush=True))
+        found, show = rtl_part.answer(a.block or "mac:int8", seen, chip=a.chip, model=a.model, steps=a.step, name=None if a.name == "your circuit" else a.name), rtl_part.text
+        if a.save:
+            c.save(found, a.save)
+    elif stray := next((o for o in ("top", "ports", "tie", "param", "zeros", "work") if getattr(a, o)), None):
+        raise ValueError(f"--{stray} goes with --rtl FILE.v")
+    elif a.block is None:
         if given:
             raise ValueError("say which block these values are for: " + ", ".join(c.BLOCKS))
         found, show = c.ceilings(a.chip, a.model, a.step), c.ceilings_text

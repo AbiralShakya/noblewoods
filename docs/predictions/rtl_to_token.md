@@ -16,3 +16,10 @@ Yosys, checks it, puts it back in the same cell and routes it again.
 
 The same function written on one line, `y = c + a * w`, in one module: the README of the flow warns that Yosys then builds a 32-bit multiplier. The command moves
 every multiplier into a module of its own first. Prediction: within 2% of the above. Without that step I expect 1.5 to 2 times the energy.
+
+### What came back (first run, 1:03 AM)
+
+0.926 pJ without glitches (-1.3%) and 2.410 with (+2.0%); clock 1.154 (-0.5%), leakage -0.3%, area -0.1%, period 2.13 (+0.5%). **Both energy predictions were missed**: I said 0.5% and 1.5%.
+The mapped netlists have the same 1,232 full adders and 2,304 flip-flops, but `abc` chose other gates around them (661 XNOR2 against 605): Yosys had simplified the design once before the shared
+flow saw it. That is taken out, since the design should meet the flow as it was written. This is not a fit: `abc` still sees other net names than it did for g32, so expect a scatter of about 2%
+between two layouts of one circuit, and read no difference below that.

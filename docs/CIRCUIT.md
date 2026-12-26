@@ -46,7 +46,26 @@ The same is in the app, `vlsr ui`, under Circuits: pick a block and drag its ene
 
 `--model` takes any model VLSR reads, `--step` one of the three steps, `--save FOLDER` keeps the answer as JSON, CSV and text with your source beside it.
 
-## 3. How far to trust it
+## 3. Or give the Verilog
+
+```bash
+vlsr circuit mac:int8 --rtl my_mac.v --top my_mac
+vlsr circuit mac:int8 --rtl my_mac.v --top my_mac --ports a=x,w=coeff,c=acc_in,y=acc_out,clk=clock --tie reset=0
+```
+
+For now `mac:int8` only. The module must compute `y = c + a * w`, with `a` and `w` signed 8 bits and `c` and `y` signed 32. Registers inside are allowed, up to eight; the command finds how many. Memories and latches are refused.
+
+1. Yosys reads it, and all 65,536 products are checked. A design that gets one wrong is refused, with an example.
+2. It takes the place of our multiply-add in 16 of our cells, which are synthesized, placed and routed on NanGate45 at 3.138 ns.
+3. The routed gates run on 392 sums of Gaussian operands, with cell delays and without. `--zeros 0.5` makes half of the activations zero, in your cell and in the chip you are compared with.
+4. The measured numbers go into the chip as ratios to our own cell, which went through the same scripts, and the answer is the one above.
+
+It takes about six minutes on four cores and needs Docker with the image `openroad/orfs` (4 GB) and Icarus Verilog. `--work FOLDER` keeps the netlist, the layout and the logs.
+
+Our own multiply-add, given this way, came back at @@ pJ with glitches and @@ without, against 2.362 and 0.938 stored ([predictions and misses](predictions/rtl_to_token.md)). Two layouts of the same circuit differ by about 2%, so a difference below that says nothing.
+What it does not know: how many of your glitches are real. SPICE kept 42% of them in our cell and the same share is taken for yours; the answer shows the range from none to all.
+
+## 4. How far to trust it
 
 - **The chip is ours and has not been built.** It is `examples/chips/nw45_vlsr_realistic.yaml`: 45 nm, open cells, eight arrays, two HBM4 stacks. A block that matters little there can matter more on another chip. `--chip` takes your own.
 - **The BF16 cell** is within 14% of four published chips at 22 to 7 nm, clock included, and 6 to 7 times above two at 65 nm, which we cannot explain ([page](results/bf16_and_hbm_standby.md)). The FP32 lane is within 30% of two published units.
