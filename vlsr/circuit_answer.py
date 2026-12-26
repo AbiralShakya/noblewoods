@@ -24,7 +24,8 @@ OPTIONS = {"energy": (("energy_pj",), ("fixed_pj", "toggle_pj", "coupling_pj"), 
            "period": (("period_ns",), (), "ns, typical"), "leakage": (("leakage_w",), ("leakage_w",), "W"), "area": (("area_um2",), ("area_um2",), "um2")}
 LINKS = ("bus", "hbm_phy", "bond")
 FREE = 1e-6
-MODELLED = "Everything is modelled. This chip has not been built, and our own cells are known to about 30% of their energy."
+MODELLED = ("Everything is modelled, and this chip has not been built. Our floating-point cells are within about 30% of published ones in energy; "
+            "our INT8 cell takes 1.2 to 2.8 times what three real chips do, so its savings are upper limits.")
 
 
 def value(text: str) -> Tuple[str, float]:

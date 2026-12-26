@@ -16,7 +16,7 @@
 
 **The total is 24 to 34% high and the split is wrong.** We give the arithmetic 2.5 to 2.8 times what this chip spends on work. It may be worse. The paper also says that at a tenth of the load the chip draws 88% of full power. A straight line through those two points leaves 5.3 W for the work, and ours is then about 6 times too high.
 
-**Two other chips lean the same way.** Our INT8 multiply-add is 106% above Simba's at 16 nm ([architecture](../studies/architecture.md)), and our systolic cells do 20 to 44% fewer operations a joule than NVIDIA's chip at 5 nm ([circuits](../studies/circuits.md)). So our INT8 cell takes too much energy, by something between a quarter and two and a half times.
+**Two other chips lean the same way.** Our INT8 multiply-add is 106% above Simba's at 16 nm ([architecture](../studies/architecture.md)), and our systolic cells do 20 to 44% fewer operations a joule than NVIDIA's chip at 5 nm ([circuits](../studies/circuits.md)). So our INT8 cell takes too much energy, by 1.2 to 2.8 times.
 
 **Why, as far as is known**
 
