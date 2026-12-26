@@ -314,7 +314,8 @@ def table(seen: Mapping[str, Any], share: float) -> List[str]:
     ref = ours(seen["zeros"])
     rows = [("energy, no glitches", "pj_per_mac", 1, "pJ"), ("energy, all glitches", "pj_per_mac_with_glitches", 1, "pJ"), ("clock, a cycle", "idle_pj_per_cycle", 1, "pJ"), ("leakage", "leakage_w", 1e6, "uW"),
             ("area", "area_um2", 1, "um2"), ("shortest period", "period_ns", 1, "ns")]
-    head = f"  Measured in 16 routed cells, NanGate45, 1.1 V, 25 C{f', {seen['zeros']:.0%} of the activations zero' if seen['zeros'] else ''}"
+    zeros = f", {seen['zeros']:.0%} of the activations zero" if seen["zeros"] else ""
+    head = f"  Measured in 16 routed cells, NanGate45, 1.1 V, 25 C{zeros}"
     lines = [head, f"  {'':24s}{'yours':>9s}{'ours':>9s}{'ratio':>8s}"]
     lines += [f"  {what:24s}{seen[key] * by:9.4g}{ref[key] * by:9.4g}{seen[key] / ref[key]:8.3f}  {unit}" for what, key, by, unit in rows]
     return lines
