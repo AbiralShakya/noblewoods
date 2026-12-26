@@ -88,6 +88,7 @@ RESOURCE_PATTERNS = (
     "examples/**/*.json",
     "examples/**/*.md",
     "examples/**/*.yaml",
+    "examples/layers/*.py",
     # Preserve the relative paths used by examples to reach these inputs.
     "data/models/NOTICE",
     "data/models/*.json",

@@ -547,6 +547,16 @@ def build_parser() -> argparse.ArgumentParser:
     ci.add_argument("--save", metavar="FOLDER", help="write the answer as JSON, CSV and text")
     _add_script_flags(ci, "print the answer as one JSON object")
 
+    la = sub.add_parser("layer", help="a layer you wrote in PyTorch against another one: operations, bytes, time on an A100, and where the faster one changes", epilog=_EXIT_CODES)
+    la.add_argument("layer", help="FILE.py:CLASS, a torch.nn.Module with forward(x); state(batch, context) and step(x, state) for decoding. The file is run as code. Or gqa or mla")
+    la.add_argument("--against", default="gqa", help="the layer it is compared with, given the same way (default gqa, grouped-query attention)")
+    la.add_argument("--set", action="append", default=[], metavar="NAME=VALUE", help="an argument of your layer's constructor; may be repeated")
+    la.add_argument("--width", type=_positive_int, default=2048, help="width of the model (default 2048)")
+    la.add_argument("--batch", type=_positive_int, default=16, help="users decoded together (default 16)")
+    la.add_argument("--ctx", "--context", dest="ctx", type=_positive_int, default=32768, help="tokens each user has when a new one is made (default 32768)")
+    la.add_argument("--tokens", type=_positive_int, default=4096, help="tokens of the forward and backward pass (default 4096)")
+    _add_script_flags(la, "print the answer as one JSON object")
+
     # vlsr.rack owns its options; main() hands it the arguments before this parser runs.
     sub.add_parser("rack", add_help=False, help="a model on N chips: per-level collective time and energy, scaling "
                                                 "efficiency, rack power (vlsr rack --help for its options, and "
@@ -852,6 +862,28 @@ def _cmd_circuit(a: argparse.Namespace, reply: Optional[_Reply] = None) -> int:
         print(show(found))
         if a.block and a.save:
             print(f"  Saved in {a.save}")
+    return 0
+
+
+def _cmd_layer(a: argparse.Namespace, reply: Optional[_Reply] = None) -> int:
+    import ast
+
+    from vlsr import layer_answer as la
+
+    given = {}
+    for item in a.set:
+        name, eq, value = item.partition("=")
+        if not eq:
+            raise ValueError(f"--set {item}: give NAME=VALUE")
+        try:
+            given[name] = ast.literal_eval(value)
+        except (ValueError, SyntaxError):
+            given[name] = value
+    found = la.answer(a.layer, a.against, width=a.width, given=given, batch=a.batch, context=a.ctx, tokens=a.tokens)
+    if reply is not None:
+        reply.give(found)
+    else:
+        print(la.text(found))
     return 0
 
 
@@ -4657,7 +4689,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     av = list(sys.argv[1:] if argv is None else argv)
     # argparse takes any unambiguous prefix of an option, so --js is --json too where no --json-out competes. A command
     # without --json refuses it, and that refusal is a JSON object too.
-    prefix = len(av) > 1 and av[0] in ("run", "design", "rack", "roofline", "compare", "circuit", "sweep", "doctor")
+    prefix = len(av) > 1 and av[0] in ("run", "design", "rack", "roofline", "compare", "circuit", "layer", "sweep", "doctor")
     as_json = "--json" in av or (prefix and any(len(word) > 2 and "--json".startswith(word) for word in av[1:]))
     try:
         code = _json_main(av) if as_json else _dispatch(av)
@@ -4792,6 +4824,8 @@ def _command(av: List[str], reply: Optional[_Reply] = None) -> int:
                 return _cmd_circuit(args, reply)
             except SetupError as e:
                 return refused(e)
+        if args.command == "layer":
+            return _cmd_layer(args, reply)
         if args.command == "sweep":
             return _cmd_sweep(args, reply)
         if args.command == "pareto":

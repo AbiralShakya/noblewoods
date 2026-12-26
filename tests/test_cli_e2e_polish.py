@@ -21,7 +21,7 @@ LLAMA70 = str(ROOT / "data/models/llama3_1_70b/config.json")
 B200, A100 = "nvidia_b200", "nvidia_a100_sxm4_80gb"
 FAST_CHIP = str(ROOT / "examples/chips/nw45_final_fast.yaml")
 DESIGN = str(ROOT / "examples/design/hbm_decode.yaml")
-COMMANDS = ("run", "roofline", "rack", "sweep", "pareto", "calibrate", "design", "batch", "doctor", "cache", "compare", "circuit", "ui", "mcp")
+COMMANDS = ("run", "roofline", "rack", "sweep", "pareto", "calibrate", "design", "batch", "doctor", "cache", "compare", "circuit", "layer", "ui", "mcp")
 RUN = ("run", "--hw", B200, "--model", SMOL, "--phase", "decode", "--batch", "1", "--seq", "8")
 BF16 = "weights=bf16,activations=bf16,kv_cache=bf16,compute=bf16"
 # 141 GB of weights on an 80 GB GPU, refused before the simulation.
@@ -136,7 +136,7 @@ def test_unknown_command_suggests_one(capsys):
 def test_unknown_option_is_refused_by_its_own_command(command, refuse):
     needed = {"run": RUN[1:], "roofline": (SMOL, B200), "rack": (SMOL, B200), "compare": (SMOL, B200, B200), "sweep": ("x.yaml",),
               "pareto": ("x.json",), "calibrate": ("--hw", B200, "--model", SMOL, "--trace", "t", "--map", "m"),
-              "cache": ("info",)}
+              "cache": ("info",), "layer": ("gqa",)}
     assert "--not-an-option" in refuse(command, *needed.get(command, ()), "--not-an-option")
 
 
