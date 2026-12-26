@@ -1,0 +1,210 @@
+"""``vlsr circuit``: what a circuit of yours does to a whole step of a model, and the most any circuit in its place could do.
+
+    vlsr circuit                                       the blocks you can replace, with our own numbers, and what the best imaginable circuit in each would bring
+    vlsr circuit sram --energy x0.5                    half the energy of our SRAM
+    vlsr circuit mac:bf16 --energy 7.1 --period 2.6 --error 15% --source "my SPICE, run 12"
+
+A value is a factor (``x0.5``), a change (``-30%``) or a number in the block's own unit. What is not given stays ours. ``answer`` and ``ceilings`` are the same in Python."""
+from __future__ import annotations
+
+import json
+import math
+import re
+from pathlib import Path
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+
+from vlsr.circuit_parts import BLOCKS, PartError
+
+CHIP, MODEL = "nw45_vlsr_realistic", "qwen3_8b"
+STEPS = (("Generating text, 16 users", dict(phase="decode", batch=16, context=4096)), ("Forward pass", dict(phase="train_fwd", batch=1, context=4096)),
+         ("Backward pass", dict(phase="train_bwd", batch=1, context=4096)))
+SHORT = {"decode": "generating", "train_fwd": "forward", "train_bwd": "backward"}
+# option: (quantities of a cell or macro, quantities of a wire or interface, unit)
+OPTIONS = {"energy": (("energy_pj",), ("fixed_pj", "toggle_pj", "coupling_pj"), "pJ"), "write_energy": (("write_pj",), (), "pJ"), "idle_energy": (("idle_pj",), (), "pJ a clock"),
+           "period": (("period_ns",), (), "ns, typical"), "leakage": (("leakage_w",), ("leakage_w",), "W"), "area": (("area_um2",), ("area_um2",), "um2")}
+LINKS = ("bus", "hbm_phy", "bond")
+FREE = 1e-6
+MODELLED = "Everything is modelled. This chip has not been built, and our own cells are known to about 30% of their energy."
+
+
+def value(text: str) -> Tuple[str, float]:
+    """``x0.5`` and ``-30%`` are factors, ``7.1`` is a number: ("factor" or "number", value)."""
+    word = str(text).strip().lower().replace("×", "x")
+    if m := re.fullmatch(r"x\s*([0-9.]+(?:e[+-]?\d+)?)", word):
+        kind, number = "factor", float(m[1])
+    elif m := re.fullmatch(r"([+-]\s*[0-9.]+)\s*%", word):
+        kind, number = "factor", 1 + float(m[1].replace(" ", "")) / 100
+    else:
+        try:
+            kind, number = "number", float(word)
+        except ValueError:
+            raise PartError(f"{text!r}: give a factor (x0.5), a change (-30%) or a number") from None
+    if not math.isfinite(number) or number < 0:
+        raise PartError(f"{text!r}: must not be negative")
+    return kind, max(number, FREE) if kind == "factor" else number
+
+
+def part(own: Any, block: str, given: Mapping[str, str], *, name: str = "your circuit", source: str = "as you stated it", error: float = 0.0):
+    """Our block with the values of ``given`` (option: text) in place of ours."""
+    new, changed = {}, []
+    for option, text in given.items():
+        kind, number = value(text)
+        cells, links, _ = OPTIONS[option]
+        if option == "energy" and kind == "factor" and "write_energy" not in given:
+            cells = (*cells, "write_pj")                       # "half the energy" of a memory is half to read and half to write
+        names = [q for q in (links if block in LINKS else cells) if own.values.get(q) is not None]
+        if not names:
+            raise PartError(f"{block} has no {option.replace('_', ' ')}; it takes {', '.join(sorted(o for o, (c, l, _) in OPTIONS.items() if any(q in own.values for q in (l if block in LINKS else c))))}")
+        if kind == "number" and len(names) > 1:
+            raise PartError(f"{block}: its energy has several parts ({', '.join(names)}); give a factor, such as x0.5")
+        for q in names:
+            old = own[q]
+            if kind == "factor":
+                new[q] = {k: v * number for k, v in old.items()} if isinstance(old, Mapping) else old * number
+            else:
+                new[q] = {"typical": number} if q == "period_ns" else number
+            changed.append(q)
+    if not new:
+        raise PartError(f"{block}: say what is different, such as --energy x0.5")
+    return own.but(name, source=source, error={q: error for q in changed} if error else {}, **new)
+
+
+def _steps(names: Optional[Sequence[str]]) -> List[Tuple[str, Dict[str, Any]]]:
+    return [(title, point) for title, point in STEPS if not names or SHORT[point["phase"]] in names]
+
+
+def _limits(spec, have, block):
+    """[(what, chip)] of a block that costs nothing, and one that takes no time."""
+    from vlsr.ideas.circuits import _bus_as_it_is, compiled, swap
+    if block == "bus":
+        return [("free", swap(spec, "bus", _bus_as_it_is(have["bus"], compiled(spec), 0.0)))]
+    own = have[block]
+    costs = {q: FREE for q in ("energy_pj", "write_pj", "idle_pj", "leakage_w", "fixed_pj", "toggle_pj", "coupling_pj") if own.values.get(q) is not None}
+    out = [("free", swap(spec, block, own.scaled(f"{block} that costs nothing", source="a limit, not a circuit", **costs)))]
+    if "period_ns" in own.values:
+        out.append(("instant", swap(spec, block, own.scaled(f"{block} that takes no time", source="a limit, not a circuit", period_ns=FREE))))
+    return out
+
+
+def _ratio(new, old, key):
+    return None if not (new and old) else new[key] / old[key]
+
+
+def ceilings(chip: Any = CHIP, model: str = MODEL, steps: Optional[Sequence[str]] = None, workers: Optional[int] = 6) -> Dict[str, Any]:
+    """Our blocks as they are, and for each step what no circuit in that place can beat."""
+    from vlsr.ideas.circuits import _resolved, _spec, clock, installed, runs
+    model_path, where = _resolved(model, chip)
+    spec, have = _spec(where), installed(where)
+    jobs, keys = [], []
+    for title, point in _steps(steps):
+        jobs.append((model_path, spec, None, point)); keys.append((title, None, "before"))
+        for block in have:
+            for what, edited in _limits(spec, have, block):
+                jobs.append((model_path, edited, None, point)); keys.append((title, block, what))
+    seen = dict(zip(keys, runs(jobs, workers)))
+    rows = []
+    for block, own in have.items():
+        row = {"block": block, "is": BLOCKS[block][0], "values": dict(own.values), "steps": {}}
+        for title, _ in _steps(steps):
+            base, (free, why), (instant, _) = seen[title, None, "before"][0], seen[title, block, "free"], seen.get((title, block, "instant"), (None, None))
+            row["steps"][title] = {"energy": _ratio(free, base, "j_per_token"), "speed": _ratio(instant, base, "tokens_per_s"), "refused": why}
+        rows.append(row)
+    return {"chip": str(chip), "model": str(model), "clock": str(clock(spec)), "blocks": rows, "note": MODELLED}
+
+
+def answer(block: str, given: Mapping[str, str], *, chip: Any = CHIP, model: str = MODEL, steps: Optional[Sequence[str]] = None, name: str = "your circuit", source: str = "as you stated it",
+           error: float = 0.0, workers: Optional[int] = 6) -> Dict[str, Any]:
+    """The step with your circuit over the step without it, the block's limits, and where the clock comes from."""
+    from vlsr.ideas.circuits import _resolved, _spec, clock, installed, runs, swap
+    if block not in BLOCKS:
+        raise PartError(f"unknown block {block!r}; one of {', '.join(BLOCKS)}")
+    model_path, where = _resolved(model, chip)
+    spec, have = _spec(where), installed(where)
+    if block not in have:
+        raise PartError(f"{chip} has no {block}; it has {', '.join(have)}")
+    mine = part(have[block], block, given, name=name, source=source, error=error)
+    edited = swap(spec, block, mine)
+    ends = [(sign, swap(spec, block, mine.scaled(f"{name}, all of it {sign * error:+.0%}", source="its own error", **{q: max(1 + sign * error, FREE) for q in mine.error}))) for sign in (-1, 1)] if error else []
+    jobs, keys = [], []
+    for title, point in _steps(steps):
+        for what, c in [("before", spec), ("after", edited), *_limits(spec, have, block), *ends]:
+            jobs.append((model_path, c, None, point)); keys.append((title, what))
+    seen = dict(zip(keys, runs(jobs, workers)))
+    rows = []
+    for title, _ in _steps(steps):
+        (base, why), (after, refused) = seen[title, "before"], seen[title, "after"]
+        if base is None:
+            raise PartError(f"{title}: {why}")
+        at = [_ratio(seen[title, s][0], base, "j_per_token") for s, _ in ends]
+        rows.append({"step": title, "refused": refused, "speed": _ratio(after, base, "tokens_per_s"), "energy": _ratio(after, base, "j_per_token"),
+                     "energy_range": sorted(x for x in at if x is not None) or None, "least_energy": _ratio(seen[title, "free"][0], base, "j_per_token"),
+                     "most_speed": _ratio(seen.get((title, "instant"), (None, None))[0], base, "tokens_per_s"),
+                     "before": {k: base[k] for k in ("tokens_per_s", "j_per_token")}, "after": after and {k: after[k] for k in ("tokens_per_s", "j_per_token")}})
+    old, new = clock(spec), clock(edited)
+    return {"block": block, "is": BLOCKS[block][0], "name": name, "source": source, "chip": str(chip), "model": str(model),
+            "ours": {q: have[block][q] for q in mine.error or [q for q in mine.values if mine.values[q] != have[block].values.get(q)]},
+            "yours": {q: mine[q] for q in mine.values if mine.values[q] != have[block].values.get(q)}, "steps": rows, "error": error,
+            "clock_before": {"ns": old.period_ns, "set_by": old.set_by}, "clock_after": {"ns": new.period_ns, "set_by": new.set_by}, "note": MODELLED}
+
+
+def _pc(ratio: Optional[float]) -> str:
+    if ratio is None:
+        return "-"
+    change = 100 * (ratio - 1)
+    return "0" if abs(change) < 0.005 else f"{change:+.2f}%" if abs(change) < 1 else f"{change:+.1f}%"
+
+
+def _x(ratio: Optional[float]) -> str:
+    return "-" if ratio is None else "same" if abs(ratio - 1) < 5e-4 else f"x {ratio:.3f}"
+
+
+def _plain(v: Any) -> str:
+    if isinstance(v, Mapping):
+        return ", ".join(f"{k} {_plain(x)}" for k, x in list(v.items())[:3]) + (", ..." if len(v) > 3 else "")
+    return f"{v:.3g}" if isinstance(v, float) else str(v)
+
+
+def text(found: Mapping[str, Any]) -> str:
+    head = f"{found['name']} in place of our {found['block']}, on {found['chip']} running {found['model']}"
+    lines = [head, f"  {found['block']}: {found['is']}"]
+    lines += [f"  {q}: ours {_plain(found['ours'].get(q))}, yours {_plain(v)}" for q, v in found["yours"].items()]
+    lines += ["", f"  {'':28s}{'speed':>9s}{'energy':>10s}   {'the most this block could do':s}"]
+    for r in found["steps"]:
+        if r["refused"]:
+            lines.append(f"  {r['step']:28s}refused: {r['refused']}")
+            continue
+        most = f"energy {_pc(r['least_energy'])}" + ("" if r["most_speed"] is None else f", speed {_x(r['most_speed'])}")
+        lines.append(f"  {r['step']:28s}{_x(r['speed']):>9s}{_pc(r['energy']):>10s}   {most}" + ("" if not r["energy_range"] else f"   (yours, at +-{found['error']:.0%}: {_pc(r['energy_range'][0])} to {_pc(r['energy_range'][-1])})"))
+    a, b = found["clock_before"], found["clock_after"]
+    lines += ["", f"  The clock is {a['ns']:.3f} ns, set by {a['set_by']}" + ("." if abs(a["ns"] / b["ns"] - 1) < 1e-6 else f". With yours it is {b['ns']:.3f} ns, set by {b['set_by']}."), "  " + found["note"]]
+    return "\n".join(lines)
+
+
+def ceilings_text(found: Mapping[str, Any]) -> str:
+    titles = list(found["blocks"][0]["steps"])
+    lines = [f"The blocks of {found['chip']}, running {found['model']}: the most a circuit in each place could do", "",
+             f"  {'':10s}" + "".join(f"{t:>30s}" for t in titles), f"  {'block':10s}" + f"{'energy if free':>18s}{'if instant':>12s}" * len(titles)]
+    order = sorted(found["blocks"], key=lambda r: min(s["energy"] or 1 for s in r["steps"].values()))
+    for r in order:
+        lines.append(f"  {r['block']:10s}" + "".join(f"{_pc(s['energy']):>18s}{_x(s['speed']):>12s}" for s in r["steps"].values()))
+    lines += ["", "  Yours cannot do better than its row. Put one in:  vlsr circuit " + order[0]["block"] + " --energy x0.7", f"  Clock: {found['clock']}", "  " + found["note"], ""]
+    for r in found["blocks"]:
+        lines.append(f"  {r['block']}: {r['is']}")
+        lines.append("    " + "; ".join(f"{q} {_plain(v)}" for q, v in r["values"].items()))
+    return "\n".join(lines)
+
+
+def save(found: Mapping[str, Any], folder: Any) -> Path:
+    """``answer.json``, ``answer.csv`` and ``answer.txt`` in a folder of your own."""
+    import csv
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "answer.json").write_text(json.dumps(found, indent=1) + "\n")
+    (folder / "answer.txt").write_text(text(found) + "\n")
+    with open(folder / "answer.csv", "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["step", "speed_ratio", "energy_ratio", "energy_ratio_if_block_free", "speed_ratio_if_block_instant", "tokens_per_s_before", "tokens_per_s_after", "j_per_token_before", "j_per_token_after"])
+        for r in found["steps"]:
+            after = r["after"] or {}
+            w.writerow([r["step"], r["speed"], r["energy"], r["least_energy"], r["most_speed"], r["before"]["tokens_per_s"], after.get("tokens_per_s"), r["before"]["j_per_token"], after.get("j_per_token")])
+    return folder

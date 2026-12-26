@@ -531,6 +531,20 @@ def build_parser() -> argparse.ArgumentParser:
     m.add_argument("--draws", type=_positive_int, default=4000, help="times the errors are drawn (default 4000)")
     _add_script_flags(m, "print the comparison as JSON, each boundary's error and its source included. Exit codes: 0 ok, 2 invalid input")
 
+    ci = sub.add_parser("circuit", help="what a circuit of yours does to a whole step of a model: put it in place of one of our blocks. Without a block: the blocks, and the "
+                                        "most a circuit in each could do", epilog="values: a factor (x0.5), a change (-30%%) or a number in the block's unit; what is not given stays ours. " + _EXIT_CODES)
+    ci.add_argument("block", nargs="?", help="mac:int8, mac:bf16, lane, sram, bus, hbm_phy or bond")
+    for option, what in (("energy", "energy of one use"), ("write-energy", "energy to write one bit, for sram"), ("idle-energy", "clock energy of a clock without work"), ("period", "shortest clock period, typical corner, ns"),
+                         ("leakage", "leakage power, W"), ("area", "area, um2")):
+        ci.add_argument(f"--{option}", dest=option.replace("-", "_"), metavar="VALUE", help=what)
+    ci.add_argument("--error", type=_share, default=0.0, metavar="SHARE", help="how well you know your numbers, one sigma: 0.2 for 20%%; carried to the answer")
+    ci.add_argument("--name", default="your circuit"), ci.add_argument("--source", default="as you stated it", help="where your numbers come from; kept with the answer")
+    ci.add_argument("--chip", default="nw45_vlsr_realistic", help="a chip spec of ours or your own (default nw45_vlsr_realistic, 45 nm)")
+    ci.add_argument("--model", default="qwen3_8b", help=_MODEL_HELP)
+    ci.add_argument("--step", action="append", choices=("generating", "forward", "backward"), help="only this step; may be repeated (default all three)")
+    ci.add_argument("--save", metavar="FOLDER", help="write the answer as JSON, CSV and text")
+    _add_script_flags(ci, "print the answer as one JSON object")
+
     # vlsr.rack owns its options; main() hands it the arguments before this parser runs.
     sub.add_parser("rack", add_help=False, help="a model on N chips: per-level collective time and energy, scaling "
                                                 "efficiency, rack power (vlsr rack --help for its options, and "
@@ -815,6 +829,27 @@ def _cmd_compare(a: argparse.Namespace, reply: Optional[_Reply] = None) -> int:
         reply.give(rep)
     else:
         print(compare.format_report(rep))
+    return 0
+
+
+def _cmd_circuit(a: argparse.Namespace, reply: Optional[_Reply] = None) -> int:
+    from vlsr import circuit_answer as c
+
+    given = {o: getattr(a, o) for o in c.OPTIONS if getattr(a, o) is not None}
+    if a.block is None:
+        if given:
+            raise ValueError("say which block these values are for: " + ", ".join(c.BLOCKS))
+        found, show = c.ceilings(a.chip, a.model, a.step), c.ceilings_text
+    else:
+        found, show = c.answer(a.block, given, chip=a.chip, model=a.model, steps=a.step, name=a.name, source=a.source, error=a.error), c.text
+        if a.save:
+            c.save(found, a.save)
+    if reply is not None:
+        reply.give(found)
+    else:
+        print(show(found))
+        if a.block and a.save:
+            print(f"  Saved in {a.save}")
     return 0
 
 
@@ -4620,7 +4655,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     av = list(sys.argv[1:] if argv is None else argv)
     # argparse takes any unambiguous prefix of an option, so --js is --json too where no --json-out competes. A command
     # without --json refuses it, and that refusal is a JSON object too.
-    prefix = len(av) > 1 and av[0] in ("run", "design", "rack", "roofline", "compare", "sweep", "doctor")
+    prefix = len(av) > 1 and av[0] in ("run", "design", "rack", "roofline", "compare", "circuit", "sweep", "doctor")
     as_json = "--json" in av or (prefix and any(len(word) > 2 and "--json".startswith(word) for word in av[1:]))
     try:
         code = _json_main(av) if as_json else _dispatch(av)
@@ -4746,6 +4781,13 @@ def _command(av: List[str], reply: Optional[_Reply] = None) -> int:
 
             try:
                 return _cmd_compare(args, reply)
+            except SetupError as e:
+                return refused(e)
+        if args.command == "circuit":
+            from vlsr.doctor import SetupError
+
+            try:
+                return _cmd_circuit(args, reply)
             except SetupError as e:
                 return refused(e)
         if args.command == "sweep":
