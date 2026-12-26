@@ -15,6 +15,7 @@ No chip built from our own circuits has been compared with silicon: none exists.
 | **ratio** One edit to a training step, A100 | our runs | 18 | 2% | 7% | the steps, yes | BF16 | [a100_changes](results/a100_changes.md) |
 | `vlsr layer --time`: one-head attention, 512 to 4,096 tokens, A100 | ssm-bench | 12, of 4 sizes | **-44%** | **-50%** | yes | BF16 | [layer_ssm_bench](predictions/layer_ssm_bench.md) |
 | `vlsr layer --time`: a state-space loop over tokens, all launches, A100 | ssm-bench | 24 | 6% | -25% | yes | BF16 | [layer_ssm_bench](predictions/layer_ssm_bench.md) |
+| The same command after two launches and a softmax were mended: attention written out by hand, A100 | fxmarty's benchmark | 135 | -17% | -48% | no | FP16 | [layer_attention_miss](results/layer_attention_miss.md) |
 | Decode step, Qwen3.5-2B under vLLM, A100, `examples/chips/a100_vllm_graph.yaml` | our runs | 6 | 2.5% | -7.2% | yes | BF16 | [data](../data/validation/a100_vllm_graph.json) |
 | The same, the run its two constants were fitted on, as predicted before the fit | our runs | 8 | 13% | +44% | yes | BF16 | [data](../data/validation/a100_vllm_graph.json) |
 | Prefill of 8,192 and 16,384 tokens, the same chip file | our runs | 2 | -11% | -11% | no | BF16 | [gpu_tiles](results/gpu_tiles.md) |

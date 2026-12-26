@@ -556,7 +556,7 @@ def build_parser() -> argparse.ArgumentParser:
     la.add_argument("--users", "--batch", dest="users", type=_positive_int, default=16, help="users served together (default 16)")
     la.add_argument("--ctx", "--context", dest="ctx", type=_positive_int, default=32768, help="tokens each user has when a new one is made (default 32768)")
     la.add_argument("--tokens", type=_positive_int, default=4096, help="tokens of the forward and backward pass (default 4096)")
-    la.add_argument("--time", action="store_true", help="add times on an A100. Rough: plain attention came out 1.6 to 2 times too fast")
+    la.add_argument("--time", action="store_true", help="add times on an A100. Rough: from half to 1.35 times what was measured")
     _add_script_flags(la, "print the answer as one JSON object")
 
     # vlsr.rack owns its options; main() hands it the arguments before this parser runs.

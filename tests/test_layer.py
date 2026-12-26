@@ -332,7 +332,7 @@ def test_without_pytorch_it_says_how_to_get_it(monkeypatch, capsys):
 def test_times_only_when_asked_and_marked_rough(capsys):
     assert main(["layer", "mla", "--time", "--tokens", "256"]) == 0
     said = " ".join(capsys.readouterr().out.split())
-    assert "ROUGH, do not choose a layer on these" in said and "plain attention was 1.6 to 2 times too fast" in said
+    assert "ROUGH, do not choose a layer on these" in said and "1.6 to 2 times too fast" in said
 
 
 def test_the_blind_predictions_are_what_the_page_says():
@@ -345,6 +345,17 @@ def test_the_blind_predictions_are_what_the_page_says():
     spec.loader.exec_module(module)
     off = {m: [max(r[-1], 1 / r[-1]) for r in rows] for m, rows in module.table().items()}
     assert {m: (round(statistics.median(v), 2), round(max(v), 2)) for m, v in off.items()} == {"ssm_recurrent": (1.12, 1.18), "ssm_scan": (1.01, 1.33), "attention": (1.79, 1.99)}
+
+
+def test_the_softmax_kernel_against_published_timings():
+    """docs/results/layer_attention_miss.md. LLMCompass's A100, less the 13.1 us of its smallest call. The kernel is counted from PyTorch's source and fitted to nothing."""
+    from vlsr.ir import Access, Op, Tensor
+    from vlsr.layer_time import run
+    launch = 16.9
+    for length, measured in ((1024, 14.3), (2048, 37.0), (4096, 68.9), (8192, 141.9), (16384, 264.2)):
+        n = 4096.0 * length
+        op = Op("a.softmax", "vector", "train_fwd", 5 * n, "fp32", (Access(Tensor("heap", "activation", 4 * n, "fp16", shared_across_batch=False), 2 * n, 2 * n),), m=4096, n=length, vector_ops={"exp": n})
+        assert 0.65 < (run([op], "train_fwd", 1) * 1e6 - launch) / measured < 1.25, length
 
 
 def test_nothing_else_moves():

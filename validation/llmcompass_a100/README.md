@@ -37,9 +37,10 @@ Dec 18, 2026, overnight.
 * **VLSR is optimistic on large matmuls by 7-18 %.** It prices them at the full 312 TFLOP/s fp16
   tensor-core peak (M = 1024: 0.99 ms). cuBLAS reaches about 83 % of that (1.20 ms). A delivered-efficiency term
   per library would close it. That is the same structural gap the H200 calibration found.
-* **The M = 8192 row is a measurement anomaly:** 61.1 ms against 4.5 ms at M = 4096. LLMCompass's simulator
-  reproduces it (60.7 ms), so its search lands on the same pathological tiling. VLSR predicts the regular
-  7.9 ms.
+* **The M = 8192 row is our mistake, not an anomaly** (corrected Dec 26). Each of LLMCompass's files holds two sweeps and our
+  scripts keyed both by one number, so the last point of the second sweep, 8,192 x 32,768 x 32,768 at 61.1 ms, took the
+  place of 8,192 x 12,288 x 12,288, which took 8.6 ms where VLSR says 7.9. The softmax and layernorm rows at N = 4096 have the
+  same fault: they are 32,768 x 4,096. All were held out of the fit, so no constant depends on them.
 * **Decode is where VLSR loses, for two reasons:**
   * **No per-kernel floor on the A100.** Its decode layernorm, GELU and softmax are 0.1-0.6 µs against 17-48 µs
     measured, and LLMCompass carries the floor. Applying the B300 lesson here (a measured `min_kernel_us` on the

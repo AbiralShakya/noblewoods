@@ -1,0 +1,194 @@
+[
+ {
+  "model": "attention",
+  "tokens": 512,
+  "ms": 0.1656,
+  "kernels": 8
+ },
+ {
+  "model": "attention",
+  "tokens": 1024,
+  "ms": 0.1656,
+  "kernels": 8
+ },
+ {
+  "model": "attention",
+  "tokens": 2048,
+  "ms": 0.1686,
+  "kernels": 8
+ },
+ {
+  "model": "attention",
+  "tokens": 4096,
+  "ms": 0.3364,
+  "kernels": 8
+ },
+ {
+  "model": "ssm_recurrent",
+  "state": 64,
+  "tokens": 512,
+  "ms": 103.69,
+  "kernels": 5638
+ },
+ {
+  "model": "ssm_recurrent",
+  "state": 64,
+  "tokens": 1024,
+  "ms": 207.26,
+  "kernels": 11270
+ },
+ {
+  "model": "ssm_recurrent",
+  "state": 64,
+  "tokens": 2048,
+  "ms": 414.42,
+  "kernels": 22534
+ },
+ {
+  "model": "ssm_recurrent",
+  "state": 64,
+  "tokens": 4096,
+  "ms": 828.73,
+  "kernels": 45062
+ },
+ {
+  "model": "ssm_recurrent",
+  "state": 128,
+  "tokens": 512,
+  "ms": 103.69,
+  "kernels": 5638
+ },
+ {
+  "model": "ssm_recurrent",
+  "state": 128,
+  "tokens": 1024,
+  "ms": 207.26,
+  "kernels": 11270
+ },
+ {
+  "model": "ssm_recurrent",
+  "state": 128,
+  "tokens": 2048,
+  "ms": 414.42,
+  "kernels": 22534
+ },
+ {
+  "model": "ssm_recurrent",
+  "state": 128,
+  "tokens": 4096,
+  "ms": 828.73,
+  "kernels": 45062
+ },
+ {
+  "model": "ssm_recurrent",
+  "state": 256,
+  "tokens": 512,
+  "ms": 103.69,
+  "kernels": 5638
+ },
+ {
+  "model": "ssm_recurrent",
+  "state": 256,
+  "tokens": 1024,
+  "ms": 207.28,
+  "kernels": 11270
+ },
+ {
+  "model": "ssm_recurrent",
+  "state": 256,
+  "tokens": 2048,
+  "ms": 414.45,
+  "kernels": 22534
+ },
+ {
+  "model": "ssm_recurrent",
+  "state": 256,
+  "tokens": 4096,
+  "ms": 828.78,
+  "kernels": 45062
+ },
+ {
+  "model": "ssm_scan",
+  "state": 64,
+  "tokens": 512,
+  "ms": 138.37,
+  "kernels": 7690
+ },
+ {
+  "model": "ssm_scan",
+  "state": 64,
+  "tokens": 1024,
+  "ms": 276.56,
+  "kernels": 15370
+ },
+ {
+  "model": "ssm_scan",
+  "state": 64,
+  "tokens": 2048,
+  "ms": 552.94,
+  "kernels": 30730
+ },
+ {
+  "model": "ssm_scan",
+  "state": 64,
+  "tokens": 4096,
+  "ms": 1105.7,
+  "kernels": 61450
+ },
+ {
+  "model": "ssm_scan",
+  "state": 128,
+  "tokens": 512,
+  "ms": 138.37,
+  "kernels": 7690
+ },
+ {
+  "model": "ssm_scan",
+  "state": 128,
+  "tokens": 1024,
+  "ms": 276.55,
+  "kernels": 15370
+ },
+ {
+  "model": "ssm_scan",
+  "state": 128,
+  "tokens": 2048,
+  "ms": 552.93,
+  "kernels": 30730
+ },
+ {
+  "model": "ssm_scan",
+  "state": 128,
+  "tokens": 4096,
+  "ms": 1105.69,
+  "kernels": 61450
+ },
+ {
+  "model": "ssm_scan",
+  "state": 256,
+  "tokens": 512,
+  "ms": 138.37,
+  "kernels": 7690
+ },
+ {
+  "model": "ssm_scan",
+  "state": 256,
+  "tokens": 1024,
+  "ms": 276.55,
+  "kernels": 15370
+ },
+ {
+  "model": "ssm_scan",
+  "state": 256,
+  "tokens": 2048,
+  "ms": 552.93,
+  "kernels": 30730
+ },
+ {
+  "model": "ssm_scan",
+  "state": 256,
+  "tokens": 4096,
+  "ms": 1105.69,
+  "kernels": 61450
+ }
+]

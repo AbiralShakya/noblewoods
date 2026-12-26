@@ -51,8 +51,8 @@ CHIPS = (
 )
 EXACT = ("Cost, not quality: nothing here says how well a model with either layer learns. Counts, not times: operations, and the bytes that have to move if each moves once. A chip is its peak rate and its memory's rate and nothing else. Left out: values passed "
          "between calls, caches, launches, and how much of its peak a chip reaches. How it counts, and where the chips' numbers come from: docs/LAYER.md.")
-ROUGH = ("ROUGH, do not choose a layer on these. Every call is a kernel launched from Python. Two layers were predicted this way before their published A100 times were opened: a loop over "
-         "tokens came within 1.33 times, and plain attention was 1.6 to 2 times too fast.")
+ROUGH = ("ROUGH, do not choose a layer on these. Every call is a kernel launched from Python. Plain attention, predicted before its published A100 times were opened, came out 1.6 to 2 times too "
+         "fast. Half of that is now found, and on 171 published points the times lie between half of what was measured and 1.35 times it (docs/results/layer_attention_miss.md).")
 
 
 def load(spec: str, width: int, given: Mapping[str, Any]) -> Tuple[str, Callable[[], Any], str]:

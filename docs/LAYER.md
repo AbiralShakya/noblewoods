@@ -59,5 +59,6 @@ a byte. For each token of context MLA does 16 x (576 + 512) x 2 = 34,816 operati
   1.1% to the whole pass, because the projections are the most of it.
 - **Who wins is a count too.** It leaves out the values passed between calls, caches, launches, and how much of its peak a chip reaches. For the forward and backward pass the values between calls are the larger part of the bytes, so
   only the operations decide there. A layer whose operations are not matrix products runs them on slower units than the peak in the table, and the screen says so.
-- **Times (`--time`) are rough**: eager PyTorch on one A100. Two layers nobody here had modelled were predicted before their published timings were opened ([page](predictions/layer_ssm_bench.md)). A state-space loop over tokens
-  came within 6% at the median and 1.33 times at worst. A one-head attention without a mask was 1.6 to 2 times too fast, and we do not know why.
+- **Times (`--time`) are rough**: eager PyTorch on one A100. Three layers nobody here had modelled were predicted before their published timings were opened ([page](predictions/layer_ssm_bench.md)): plain attention came out 1.6 to 2 times
+  too fast, two loops over tokens within 1.33 times. [Half of the miss is explained](results/layer_attention_miss.md) and mended. Now 171 published points lie between 0.52 and 1.34 of what was measured. Matrix products with a narrow inner
+  side and a large result, such as the scores of attention written out by hand, are the ones that come out too fast. `scaled_dot_product_attention` is priced as FlashAttention and is not one of them.

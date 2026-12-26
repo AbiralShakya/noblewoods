@@ -68,9 +68,14 @@ def counts(t: Trace, phase: str = "forward") -> Dict[str, float]:
 def operations(t: Trace, phase: str, step: str) -> List[Op]:
     """The calls of one phase as engine operations. ``step``: decode, train_fwd or train_bwd."""
     ops: List[Op] = []
+    # Values come from one heap a format, PyTorch's caching allocator (workloads/eager.py): the engine would keep a small tensor of its own in the last-level cache, and nothing keeps it there.
+    values = [i for k in t.kernels if k.phase == phase for i, _ in k.writes if t.role.get(i) not in CLASS]
+    heap = {f: max(sum(t.size[i] for i in values if t.fmt[i] == f), max(t.size[i] for i in t.size if t.fmt[i] == f)) for f in set(t.fmt.values())}
 
     def tensor(i: int) -> Tensor:
         cls = CLASS.get(t.role.get(i), "activation")
+        if cls == "activation":
+            return Tensor(f"heap.{t.fmt[i]}", cls, heap[t.fmt[i]], t.fmt[i], shared_across_batch=False)
         return Tensor(f"{t.label.get(i, 'value')}#{i}", cls, t.size[i], t.fmt[i], shared_across_batch=cls in ("weight", "gradient"))
     for n, k in enumerate(k for k in t.kernels if k.phase == phase):
         read, wrote = Counter(), Counter()
@@ -83,12 +88,12 @@ def operations(t: Trace, phase: str, step: str) -> List[Op]:
 
         def access(ins, outs=()):
             """The bytes of these tensors, charged to the first part of the call that asks for them."""
-            rows: Dict[int, List[float]] = {}
+            rows: Dict[Tensor, List[float]] = {}
             for i in ins:
-                rows.setdefault(i, [0.0, 0.0])[0] += read.pop(i, 0.0)
+                rows.setdefault(tensor(i), [0.0, 0.0])[0] += read.pop(i, 0.0)
             for i in outs:
-                rows.setdefault(i, [0.0, 0.0])[1] += wrote.pop(i, 0.0)
-            return tuple(Access(tensor(i), r, w) for i, (r, w) in rows.items() if r or w)
+                rows.setdefault(tensor(i), [0.0, 0.0])[1] += wrote.pop(i, 0.0)
+            return tuple(Access(x, r, w) for x, (r, w) in rows.items() if r or w)
         ins, outs = [i for i, _ in k.reads], [i for i, _ in k.writes]
         flash = k.name.startswith("attention")
         group = f"K{n}.{'attention_bwd' if phase == 'backward' else 'attention'}" if flash else None
