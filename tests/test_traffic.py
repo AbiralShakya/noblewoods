@@ -253,3 +253,12 @@ def test_the_measurement_script_reads_its_own_files(tmp_path):
     assert seen["first_token_s"]["p99"] == pytest.approx(0.5) and seen["per_token_s"]["p50"] == pytest.approx(0.15) and seen["between_tokens_s"]["p99"] == pytest.approx(0.2)
     assert seen["tokens_per_s"] == 1.0 and seen["j_per_token"] == 7.5
     assert subprocess.run(["bash", "-n", str(folder / "run.sh")]).returncode == 0
+
+
+def test_an_answer_the_host_would_set_is_refused_in_words(priced, capsys, monkeypatch):
+    from vlsr import traffic_prices as p
+    from vlsr.cli import main
+    monkeypatch.setattr(p, "engine_steps", lambda *a, **k: p.Steps({(1, 0): (0.002, 1.0), (256, 0): (0.004, 3.0)}, {1: (0.002, 1.0), 2048: (0.02, 50.0)}))
+    args = ["traffic", "llama3_1_8b", "--lengths", "500:100", "--requests", "300", "--rate", "5", "--first-token", "0.1"]
+    assert main(args) == 0 and "DO NOT USE THIS ANSWER" in capsys.readouterr().out
+    assert main([*args, "--host-ms", "1"]) == 0 and "DO NOT USE" not in capsys.readouterr().out

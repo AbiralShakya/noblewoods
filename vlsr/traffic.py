@@ -30,6 +30,7 @@ WHY = {"running": "steps already running or planned when it arrived", "slots": "
        "decode": "generating", "alone": "what it would take alone", "crowd": "others generating in the same steps", "prompts": "other requests' prompts read between its tokens", "evicted": "put out of memory and read again",
        "moved": "moving its cache to the decoding chip", "place": "waiting for the decoding chip to take it"}
 LONG = 50
+FAST = 5e-3             # a time per token below which the host, and not the chip, sets the pace: the 1B model of docs/results/traffic.md has 3 ms on the chip and took 9 to 30
 STEP_ERROR = 1.25       # the most a busy A100 took over what VLSR now says, docs/results/traffic.md
 
 
@@ -576,6 +577,8 @@ def text(found: Dict[str, Any]) -> str:
     lines = [f"{found['model']} on {'one' if found['chips'] == 1 else found['chips']} {found['chip']}, {seen['rate']:.3g} requests a second at random", f"  Lengths: {found['source']} ({found['credit']}); {seen['requests']:,} requests, "
              f"prompts of {found['mean_prompt']:,.0f} tokens and answers of {found['mean_answer']:,.0f} at the mean", "", head, row("Time to first token", seen["first_token_s"]), row("Time per token after it", seen["per_token_s"]), row("Gap between two tokens", seen["between_tokens_s"]), "",
              f"  {seen['tokens_per_s']:,.0f} tokens a second and {seen['j_per_token']:.3g} J a token, idle time included. The chip is busy {seen['busy']:.0%} of the time, with {seen['in_the_batch']:.1f} requests in the batch.", ""]
+    if (seen["per_token_s"]["p50"] or 1.0) < FAST and found["host"]["source"] != "as you stated it":
+        lines += [f"  DO NOT USE THIS ANSWER: a token takes {_time(seen['per_token_s']['p50'])}, and below {_time(FAST)} the host sets the pace. A 1B model on an A100 took 3 to 10 times what this says.", ""]
     limits = f"{found['share']:.0%} of requests getting their first token within {_time(limit['first_token_s'])} and the rest within {_time(limit['per_token_s'])} a token"
     a, b = sorted((found["highest_rate"], found["highest_rate_other_draw"]))
     lines += [f"  Highest rate with {limits}:", f"    {found['highest_rate']:.3g} requests a second" + (f" ({a:.3g} to {b:.3g} over two draws of the same traffic)" if a else ": a request alone misses it")]
