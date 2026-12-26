@@ -18,7 +18,7 @@ A change is one edit with a published time before and after: a longer prompt, a 
 
 The blind has a weakness. The predictor was a language model, which may have met some of these papers in training. So VLSR's number was taken as it came, with no adjustment by hand.
 
-`python repro/a100_published/judge.py` prints the table.
+`python repro/a100_published/judge.py` prints the table. `python repro/a100_published/score_anywhere.py` works the predictions out again from the stored steps and checks them against the committed ones.
 
 | | Change | Published | VLSR | Off | Plain roofline | Off |
 |---|---|---:|---:|---:|---:|---:|
