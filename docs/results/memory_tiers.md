@@ -190,6 +190,18 @@ This checks the rows in which every token reads its cache over the link. It is o
 
 This checks the rows in which every token reads its cache over the link.
 
+## Copying from CXL memory to a GPU, predicted first
+
+[Prediction](../predictions/memory_tiers_cxl_copy.md), committed before the figure was opened, though the paper's words "on par" had been read. Measured: Tang et al., 2024, Figure 1(a), an H100 and a real CXL card.
+
+| Copies of 4 MB and more | Predicted | Measured |
+|---|---:|---:|
+| From the host's DDR5 | 50 GB/s | 27 GB/s |
+| From CXL memory | 46.8 GB/s | 27 GB/s |
+| CXL over host | 0.94 | 1.00 |
+
+The rates are 1.7 to 1.9 times too high. That H100 gets half of what the link of vLLM's H100 gives, and the paper does not say why. So measure your link and state it with `--tiers`: it decides every row. At 27 GB/s the command gives both memories the same rate, as measured. This is the case of the A100, where it says that CXL memory is as good as the host's.
+
 ## Memories under load, predicted first
 
 [Prediction](../predictions/memory_tiers_mess.md), committed before the curves were opened. Measured: the Mess benchmark's published curves, read-only traffic. `python repro/loaded_latency_mess.py`
@@ -247,7 +259,7 @@ Over all seven memories: 30 points from half the peak to 80% of it are within 15
 
 ## What is not checked, and what is missing
 
-- Turns as a whole, a model on CXL memory or flash, and every energy.
+- Turns as a whole, a model served from CXL memory or flash, and every energy.
 - A copy may use 90% of a DRAM's peak rate. Assumed. It sets nothing on an A100.
 - Picked tokens are read in place, 128 bytes a request with 18 of header, from the measurements that `vlsr/lookup_tables.py` uses.
 - All 80 GiB of HBM count as usable. Serving software keeps some of it, so fewer users fit.

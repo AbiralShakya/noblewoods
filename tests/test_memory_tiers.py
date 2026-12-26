@@ -138,6 +138,27 @@ def test_a_sparse_cache_is_read_in_place_and_128k_only_changes_what_is_kept():
     assert speed[131072] == pytest.approx(speed[8192], rel=0.02)
 
 
+def test_a_layer_without_a_cache_gives_the_next_load_its_time():
+    """Qwen3.5-2B keeps a cache in one layer of four; the others only lengthen the time in which it can arrive."""
+    from vlsr.ideas.circuits import _resolved
+    own = m.step(*_resolved("qwen3_5_2b", m.CHIP), 4, 4096)
+    assert len(own["layers"]) == 6 and own["state_bytes"] > 0 and not own["sparse"]
+    assert sum(r["seconds"] for r in own["layers"]) > 0.7 * own["seconds"] and own["outside_s"] >= 0
+
+
+def test_copies_from_cxl_memory_are_as_the_page_says():
+    host, cxl = (m.shipped()["tiers"][k] for k in ("host", "cxl"))
+    rates = lambda link: [m.reach(t, link)["bytes_per_s"] / 1e9 for t in (host, cxl)]
+    assert rates(m.link_of("nvidia_h100_sxm")) == pytest.approx([50, 46.8]) and rates({"name": "theirs", "bytes_per_s": 27e9}) == pytest.approx([27, 27])
+
+
+def test_a_link_nobody_measured_says_so():
+    link = m.link_of("nvidia_b200")
+    assert link["basis"] == "derived" and m.link_of(m.CHIP)["basis"] == "measured" and m.link_of("nw45_vlsr_realistic") is None
+    found = {"model": "m", "chip": "nvidia_b200", "users": 1, "contexts": [], "tiers": {"host": m.shipped()["tiers"]["host"]}, "link": link, "reach": {"host": m.reach(m.shipped()["tiers"]["host"], link)}}
+    assert "not measured" in m.text(found)
+
+
 def test_an_h100_beside_a_grace_reads_its_lpddr_and_says_that_nobody_states_the_energy():
     found = m.answer(chip="nvidia_h100_sxm", contexts=[32768], users=16, tiers=ROOT / "examples" / "memory_tiers" / "h100_beside_grace.yaml", workers=1)
     rows = {r["placement"]: r for r in found["contexts"][0]["rows"]}

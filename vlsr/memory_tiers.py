@@ -30,8 +30,9 @@ LIMITS = ("In turns: the users that fit run while the next one's cache arrives, 
           "Checked, each predicted first (docs/results/memory_tiers.md):",
           "  loading a cache under vLLM, H100: the first token took 9 to 27% longer than this from 10K tokens up; loads in a row, 2% faster",
           "  every token over the link, RTX 4090: 23 to 26% longer from 100K tokens up, 60 to 68% at 10 to 20K",
+          "  copies to an H100 from CXL memory: as fast as from the host, as here, but both at half the rate of another H100. Measure your link, it decides every row",
           "  latency under load, seven memories: within 15% up to 80% of the peak rate, up to 93% too high above. It hardly moves this table",
-          "Not checked: turns as a whole, a model on CXL memory or flash, the time of a new prompt, and every energy. CXL and PCIe energies are upper values.")
+          "Not checked: turns as a whole, a model served from CXL memory or flash, the time of a new prompt, and every energy. CXL and PCIe energies are upper values.")
 CHIP, MODEL, CONTEXTS, USERS = "nvidia_a100_sxm4_80gb", "qwen3_8b", (8192, 32768, 131072), 16
 MOST_USED = 0.9                  # of a memory's peak rate, that a copy is given. Above it the latency has no limit; assumed
 
@@ -107,9 +108,12 @@ def _longer(model: str, context: int, folder: str) -> str:
     """The model's config with room for ``context`` tokens. Rotary positions stretch (YaRN) without another byte or operation, so only the limit changes."""
     import json
     from workloads.hf import load_config
-    if load_config(model).max_position_embeddings >= context:
+    limit = load_config(model).max_position_embeddings
+    if limit >= context:
         return model
     source = Path(model) / "config.json" if Path(model).is_dir() else Path(model)
+    if not source.is_file():
+        raise ValueError(f"memory: {model} is made for {limit:,} tokens. For more, give the path of its config.json")
     config = json.loads(source.read_text(encoding="utf-8"))
     (config.get("text_config") or config)["max_position_embeddings"] = context
     path = Path(folder) / source.parent.name / "config.json"
@@ -150,7 +154,16 @@ def step(model: str, chip: Any, users: int, context: int) -> Dict[str, Any]:
     for op in result["report"]["ops"]:
         busy[op["layer"]] = busy.get(op["layer"], 0.0) + op["time_s"]
     scale = whole["step_time_s"] / sum(busy.values())                    # the gaps between kernels, spread evenly
-    layers = [{"seconds": busy[layer] * scale, **row} for layer, row in reads.items()]
+    if not reads:
+        raise ValueError(f"memory: a step of {Path(model).parent.name or model} reads no KV cache, so there is none to place")
+    layers: List[Dict[str, float]] = []
+    order = sorted(k for k in busy if k is not None)
+    first = order.index(min(reads))
+    for layer in (*order[first:], *order[:first]):                       # a layer without a cache lengthens the one before it, round to the next step: the next cache arrives meanwhile
+        if layer in reads:
+            layers.append({"seconds": busy[layer] * scale, **reads[layer]})
+        else:
+            layers[-1]["seconds"] += busy[layer] * scale
     memory = {b["name"]: b for b in report["boundaries"]}[held["level"]]        # bytes that arrive are written here first: seconds and joules of one, as this step's own bytes have
     beside = sum(b["actual_energy_j"] or 0.0 for b in report["boundaries"] if b["level"] == "die_edge")
     landing_s, landing_j = memory["actual_time_s"] / memory["bytes_per_step"], (memory["actual_energy_j"] + beside) / memory["bytes_per_step"]
@@ -347,7 +360,8 @@ def text(found: Mapping[str, Any]) -> str:
             continue
         seen, size = found["reach"][key], number(tier, "capacity_bytes")
         cost = f"; ${size / 1e9 * number(tier, 'usd_per_gb'):,.0f} of DRAM" if "usd_per_gb" in tier else ""
-        lines.append(f"  {key}: {tier.get('what', 'as stated')}, {size / 1e9:,.0f} GB{cost}; {seen['bytes_per_s'] / 1e9:.1f} GB/s to the chip, set by {seen['set_by']}")
+        lines.append(f"  {key}: {tier.get('what', 'as stated')}, {size / 1e9:,.0f} GB{cost}; {seen['bytes_per_s'] / 1e9:.1f} GB/s to the chip, set by {seen['set_by']}"
+                     + (" (scaled from PCIe 3.0, not measured)" if seen["set_by"] == found["link"]["name"] and found["link"].get("basis") == "derived" else ""))
     if any(at["tables_in_host"] for at in found["contexts"]):
         lines.append("  The model's n-gram tables are in host memory, as servers do: they do not fit beside the weights.")
     for at in found["contexts"]:

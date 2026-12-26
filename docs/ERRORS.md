@@ -148,7 +148,8 @@ The two decode numbers agree partly through errors that cancel; the page says ho
 | HBM energy, reads of zeros; writes | H200, Olgun 2026 | 1; 1 | | **-44%; -54%** | no | `python -m vlsr.ideas.library.study_circuits_hbm` |
 | First token when the cache is loaded from host memory, Llama-3.1-8B, 10K to 100K tokens, vLLM; the link's rate is an input | vLLM blog, H100 | 10 | 11% too fast | -22% | yes | [memory_tiers](results/memory_tiers.md) |
 | Prompts a second when every cache is loaded from host memory | the same | 1 | | -2% | yes | the same |
-| Seconds a token with the whole KV cache in host memory, Llama-3-8B, 10K to 400K tokens; the link's rate is an input | HeadInfer, RTX 4090 | 6 | 22% too fast | -41% | yes | [memory_tiers](results/memory_tiers.md) |
+| Copies from host and from CXL memory to an H100, 4 MB and more; **ratio** of the two | Tang et al., NeurIPS workshop 2024 | 2; 1 | 1.7 to 1.9 times too fast; -6% | | in part | [memory_tiers](results/memory_tiers.md) |
+| Seconds a token with the whole KV cache in host memory, Llama-3-8B, 10K to 400K tokens; the link's rate is an input | HeadInfer, RTX 4090 | 6 | 23% too fast | -41% | yes | [memory_tiers](results/memory_tiers.md) |
 | Latency under load of LPDDR5X, DDR5, HBM2e, HBM3, from half to 80% of the peak rate; above 80%. Unloaded latency and peak are inputs | Mess benchmark | 25; 20 | 2%; 25% | +5%; **+93%** | yes | [memory_tiers](results/memory_tiers.md) |
 | CXL memory, latency under load, from half the peak rate up; unloaded latency and peak are inputs | 3 devices, ASPLOS 2025 | 9 | 7% | +45% | yes | [memory_tiers](results/memory_tiers.md) |
 | HBM read energy, random data, whole pages; the most rows its rules allow | H200, Olgun 2026 | 1; 1 | | -38%; -3% | no | `python -m vlsr.ideas.library.study_circuits_hbm` |
