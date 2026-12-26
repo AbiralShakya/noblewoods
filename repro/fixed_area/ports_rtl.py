@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "repro/architecture_review"), str(ROOT)]
 import array_rtl as rtl                                                     # noqa: E402
 
-rtl.SHAPES["64x64, 2 accesses"] = (64, 64, 8, 2, 8)
+rtl.SHAPES["64x64_a2"] = (64, 64, 8, 2, 8)
 
 
 def main():
