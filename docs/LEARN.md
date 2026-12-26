@@ -4,7 +4,7 @@ Nine questions, each answered by one command you run yourself. They go from a ci
 
 Install first, in a clone of this repository with Python 3.12 or newer: `pip install ".[ui,mapping]"`. The first command that needs a new plan takes the longest; most take 5 to 30 seconds.
 
-"Our chip" is `nw45_vlsr_realistic`: 45 nm, eight arrays of 64 x 64 multipliers, two HBM4 stacks. It has not been built, and every number for it is modelled. [How far to trust them](CIRCUIT.md#3-how-far-to-trust-it).
+"Our chip" is `nw45_vlsr_realistic`: 45 nm, eight arrays of 64 x 64 multipliers, two HBM4 stacks. It has not been built, and every number for it is modelled. [How far to trust them](CIRCUIT.md#4-how-far-to-trust-it).
 
 ## 1. Where does one token's energy go?
 
