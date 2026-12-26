@@ -103,3 +103,17 @@ Written 26 December 2026, 2:00 Pacific, before its measured numbers were opened.
 | | per token, mean | **82.9 ms** |
 
 **What I expect.** Reading 10% too fast, as our own long prompts were. Generating within 10%. The burst: far too slow at the first token if the digits were seen right, because 200 requests in ten seconds test the first seconds of a queue, or the lengths are not the defaults.
+
+## One to 64 users of a 40 GB A100
+
+Written 26 December 2026, 2:07 Pacific, before the source's table was opened. Setup: `repro/traffic/users.json`; script and numbers: `predict_users.py`, `users_predictions.json`. The code is the one of the third set. The board is taken as the SXM one, 1,555 GB/s and 400 W; the source says only "40GB".
+
+**What the predictor had seen**: the source's summary, in a search result. One user gets about 75 tokens a second, 8 users 6.6 times that, and beyond 8 the time per token climbs. So the first four rows are not blind. Nothing was seen of 16 to 64 users.
+
+| Users | Requests a second | Answer tokens a second | First token, median | 99% | Per token, median |
+|---:|---:|---:|---:|---:|---:|
+| 16 | **5.32** | **681** | **68 ms** | **828 ms** | **23.0 ms** |
+| 32 | **7.57** | **969** | **128 ms** | **1,694 ms** | **31.8 ms** |
+| 64 | **9.22** | **1,180** | **143 ms** | **3,407 ms** | **53.0 ms** |
+
+**What I expect.** 10 to 25% too fast at 64 users, as on the PCIe board once both changes are in; first tokens too low by more, since the web server is not in VLSR.

@@ -1,0 +1,4 @@
+# The 40 GB A100 on its SXM4 module: 1,555 GB/s in place of 2,039 and half the memory. NVIDIA A100 datasheet, November 2020, column "40GB".
+extends: ../../examples/systems/nvidia_a100_sxm4_80gb_vllm_graph.yaml
+memory:
+  - {name: hbm, bandwidth: 1555GB/s, shared_ceiling_bytes_per_s: 1555000000000, capacity: 40GiB}
