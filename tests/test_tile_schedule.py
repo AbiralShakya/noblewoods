@@ -56,3 +56,12 @@ def test_replay(name):
 def test_two_accesses_a_clock(bank, wrong):
     found = sum_ports.case("short", 1, 0, bank, blocks=5, folds=2)
     assert bool(found["wrong"]) == bool(found["conflicts"]) == wrong
+
+
+@rtl
+@pytest.mark.skipif(shutil.which("iverilog") is None, reason="needs Icarus Verilog")
+@pytest.mark.parametrize("extra, bank", [(0, "token bit 1"), (1, "token bit 0")])
+def test_two_simulators_agree(extra, bank):
+    found = [sum_ports.case("short", 1, extra, bank, blocks=5, folds=2, simulator=s) for s in ("verilator", "icarus")]
+    assert [f["wrong"] for f in found] == [0, 0]
+    assert all(found[0][k] == found[1][k] for k in ("clocks", "conflicts", "checked"))

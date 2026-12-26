@@ -1,8 +1,10 @@
 """Can every sum macro be busy in every clock? One dense product on one 64 x 64 array, by how the sums lie in single-port macros.
 
-usage: python repro/tile_schedule/sum_ports.py        about a minute; needs verilator 5 and g++. Writes sum_ports.json"""
+usage: python repro/tile_schedule/sum_ports.py        about a minute; needs verilator 5 and g++. Writes sum_ports.json
+       python repro/tile_schedule/sum_ports.py both   every layout on a short product in Verilator and in Icarus 12: clocks, conflicts and wrong sums must be equal"""
 import json
 import math
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -89,6 +91,17 @@ CASES = [("one access a clock, today", 1, 1, "token bit 0", dict(spacing=32, ste
          ("18 tokens, 18 clocks a tile", 1, 1, "token bit 0", dict(tokens=18, spacing=18, blocks=5, folds=8)), ("18 tokens, 18 clocks a tile", 1, 0, "token bit 1", dict(tokens=18, spacing=18, blocks=5, folds=8))]
 
 
+def both():
+    """Every case at 5 blocks and 2 folds in the two simulators."""
+    def one(c):
+        options = {**c[4], "blocks": 5, "folds": 2}
+        return c[0], c[2], [{k: f[k] for k in ("clocks", "conflicts", "checked", "wrong")} for f in (case(*c[:4], **options, simulator=s) for s in ("verilator", "icarus"))]
+
+    with ThreadPoolExecutor(3) as pool:
+        for name, extra, (a, b) in pool.map(one, CASES):
+            print(f"{'same' if a == b else 'DIFFERENT'}  {name}, {extra} added registers: {a}" + ("" if a == b else f" and {b}"), flush=True)
+
+
 def main():
     with ThreadPoolExecutor(3) as pool:
         found = list(pool.map(lambda c: case(*c[:4], **c[4]), CASES))
@@ -99,4 +112,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    both() if sys.argv[1:] == ["both"] else main()

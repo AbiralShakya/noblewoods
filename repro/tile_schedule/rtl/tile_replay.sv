@@ -92,23 +92,23 @@ module tile_replay #(parameter R = 64, C = 64, LR = 8, NB = 2, ORG = 1, XW = 0, 
     assign word = q[int'(sel)];
     if (ORG == 0) begin
       assign top[u] = z ? 0 : word; assign outv[u] = was && z && go; assign out[u*32 +: 32] = word;
-      logic [31:0] d [0:XW]; assign d[0] = bottom[u*32 +: 32]; assign din = d[XW];
-      for (genvar x = 0; x < XW; x++) always_ff @(posedge clk) if (go) d[x+1] <= d[x];
+      wire [31:0] d [0:XW]; assign d[0] = bottom[u*32 +: 32]; assign din = d[XW];
+      for (genvar x = 0; x < XW; x++) begin : late_write logic [$bits(din)-1:0] held; always_ff @(posedge clk) if (go) held <= d[x]; assign d[x+1] = held; end
     end else if (ORG == 1) begin
       logic [31:0] late, first; logic latez, latev;                                                        // the two holding registers of a pair
       always_ff @(posedge clk) if (rst) begin latev <= 0; latez <= 1; end else if (go) begin late <= word[63:32]; latez <= z; latev <= was; first <= bottom[2*u*32 +: 32]; end
       assign top[2*u] = z ? 0 : word[31:0]; assign top[2*u+1] = latez ? 0 : late;
       assign outv[2*u] = was && z && go; assign outv[2*u+1] = latev && latez && go;
       assign out[2*u*32 +: 32] = word[31:0]; assign out[(2*u+1)*32 +: 32] = late;
-      logic [63:0] d [0:XW]; assign d[0] = {bottom[(2*u+1)*32 +: 32], first}; assign din = d[XW];
-      for (genvar x = 0; x < XW; x++) always_ff @(posedge clk) if (go) d[x+1] <= d[x];
+      wire [63:0] d [0:XW]; assign d[0] = {bottom[(2*u+1)*32 +: 32], first}; assign din = d[XW];
+      for (genvar x = 0; x < XW; x++) begin : late_write logic [$bits(din)-1:0] held; always_ff @(posedge clk) if (go) held <= d[x]; assign d[x+1] = held; end
     end else begin
       logic [31:0] late, first; logic latez, latev;
       always_ff @(posedge clk) if (rst) begin latev <= 0; latez <= 1; end else if (go) begin late <= word[63:32]; latez <= z; latev <= was; first <= bottom[u*32 +: 32]; end
       assign top[u] = was ? (z ? 0 : word[31:0]) : (latez ? 0 : late);
       assign outv[u] = go && ((was && z) || (latev && latez)); assign out[u*32 +: 32] = was ? word[31:0] : late;
-      logic [63:0] d [0:XW]; assign d[0] = {bottom[u*32 +: 32], first}; assign din = d[XW];
-      for (genvar x = 0; x < XW; x++) always_ff @(posedge clk) if (go) d[x+1] <= d[x];
+      wire [63:0] d [0:XW]; assign d[0] = {bottom[u*32 +: 32], first}; assign din = d[XW];
+      for (genvar x = 0; x < XW; x++) begin : late_write logic [$bits(din)-1:0] held; always_ff @(posedge clk) if (go) held <= d[x]; assign d[x+1] = held; end
     end
   end endgenerate
 endmodule

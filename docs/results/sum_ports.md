@@ -50,6 +50,19 @@ The array waits as a whole, and columns are skewed, so a conflict in half of the
 
 So an odd number of tokens costs one clock a tile at most (6% at 17).
 
+## A second simulator
+
+Icarus Verilog 12 agrees with Verilator 5 to the clock. Four of the full cases were run in it on another computer:
+
+| Case | Clocks | Conflicts, all macros | Wrong sums |
+|---|---:|---:|---:|
+| one access a clock, today | 16,681 | 0 | 0 |
+| two, lowest token bit, L = 66 | 8,440 | 262,144 | 16,384 |
+| the same, the array waits | 16,694 | 262,144 | 0 |
+| two, lowest token bit, L = 67 | 8,441 | 0 | 0 |
+
+`sum_ports.py both` runs all 14 cases on a short product (5 blocks, 2 folds) in the two: same clocks, conflicts and wrong sums in each.
+
 ## Against the prediction
 
 - Right: a full-rate schedule exists, by the second bit or one more register; the lowest bit at L = 66 fails in every clock; waiting makes it as slow as half the ports. Predicted 1.95 times as fast, found 1.98.
@@ -60,10 +73,10 @@ So an odd number of tokens costs one clock a tile at most (6% at 17).
 
 - **No layout.** Twice the words a clock need twice the wires between macros and array. That area, their energy and their delay are not here.
 - INT8 only. BF16 has L = 3 x 64 + 3 = 195 with the added register, odd, so the same rule applies. Not run.
-- Local SRAM carries only sums in this product. Expert products also read activations from it (12% of the bytes of `experts.gate_up`), but at one or two tokens they do not fill the ports. A product that does both at full rate was not run.
+- Local SRAM carries only sums in this product. Expert products also read their activations from it, 11% of the bytes of `experts.gate_up`. At one or two tokens they do not fill the ports. From about 8 tokens on, sums alone fill two accesses a clock, and the activations need clocks of their own. That was not run.
 - The table drives the array directly: no HBM, no refresh. A late weight group stops everything together and does not change which accesses meet.
-- Three short cases gave the same clocks, conflicts and sums in Icarus as in Verilator.
 
 ```bash
 python repro/tile_schedule/sum_ports.py      # under a minute after the first build; needs verilator 5 and g++
+python repro/tile_schedule/sum_ports.py both     # Verilator against Icarus, three minutes
 ```

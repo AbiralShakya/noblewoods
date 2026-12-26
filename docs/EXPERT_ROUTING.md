@@ -20,7 +20,7 @@ The rounded mean gives every touched expert the same number of tokens, give or t
 
 It works with uniform routing and with `expert_probs`. Give it as `accuracy: {expert_tokens: distribution}` in a chip file, as `workload.build.expert_tokens` in a design, or as `vlsr rack --expert-tokens busiest_rank`. It does not go with `expert_routing`, which already draws the token counts of every rank.
 
-- Every token count becomes an operation of its own, with its own fill and drain of the arrays. A real schedule would run them on without a gap. This makes a step up to 0.6% too long at 128 users.
+- Every token count becomes an operation of its own, with its own fill and drain of the arrays. A real schedule would run them on without a gap. This makes a step up to 1% too long at 128 users.
 - `busiest_rank` with uniform probabilities draws distinct top-k subsets. With other marginals it draws each expert's count on its own, since the marginals do not say which experts go together.
 - The busiest chip's energy is higher than the average chip's. `vlsr rack` multiplies it by the number of chips and says so.
 
