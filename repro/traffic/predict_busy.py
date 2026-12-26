@@ -20,13 +20,8 @@ class Reads:
     def __init__(self, steps, by):
         self.decode, self._steps, self._by = steps.decode, steps, by
 
-    def piece(self, a, b):
-        s, j = self._steps.piece(a, b)
-        return self._by * s, j
-
-    def start(self):
-        s, j = self._steps.start()
-        return self._by * s, j
+    def read(self, generating, pieces):
+        return [(self._by * s, j) for s, j in self._steps.read(generating, pieces)]
 
 
 def average(rows):

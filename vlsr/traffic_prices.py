@@ -2,10 +2,11 @@
 
 A step generates for some requests and reads prompt tokens for others. Its time is
 
-    decode(requests, their mean context) + the sum over prompt pieces of [prefill(end of the piece) - prefill(start of the piece)]
+    decode(requests, their mean context) + work(requests + prompt tokens) - work(requests) + q x the sum over the prompt pieces of (end^2 - start^2)
 
-where prefill(0) is the prefill of one token. So the weights are read, and each kernel started, once a step, and a piece that starts
-behind other tokens of its prompt pays for attending to them. Without anything to generate, prefill(0) is paid once instead of decode."""
+``work(n)`` is what one pass over n tokens takes without looking back: the weights are read and each kernel started once, and arithmetic takes over as n grows. ``q`` is what a token pays for each
+one before it, from the prices of two long prompts. A piece that starts behind other tokens of its prompt so pays for attending to them, and prompts side by side do not attend to each other.
+For one prompt and nothing to generate this is the engine's own price of that prompt."""
 from __future__ import annotations
 
 import hashlib
@@ -18,6 +19,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 BATCHES = (1, 8, 32, 64, 128, 256, 512, 1024)
 CONTEXTS = (256, 2048, 8192, 16384, 32768, 131072)
 PROMPTS = (1, 128, 512, 2048, 4096, 8192, 16384, 32768, 131072)
+LOOKING_BACK = (2048, 4096)          # the two prompts q comes from: long enough for arithmetic to set the time
 
 
 def upto(grid: Sequence[int], most: int) -> Tuple[int, ...]:
@@ -92,7 +94,9 @@ class Steps:
         self.batches, self.contexts = sorted({b for b, _ in decode}), sorted({c for _, c in decode})
         self.lengths = sorted(prefill)
         self._d = [[[decode[b, c][q] for c in self.contexts] for b in self.batches] for q in (0, 1)]
-        self._p = [[prefill[n][q] for n in self.lengths] for q in (0, 1)]
+        n, m = LOOKING_BACK if all(k in prefill for k in LOOKING_BACK) else (0, 0)
+        self.q = [max(0.0, (prefill[m][q] - m / n * prefill[n][q]) / (m * m - m * n)) if n else 0.0 for q in (0, 1)]
+        self._w = [[prefill[k][q] - self.q[q] * k * k for k in self.lengths] for q in (0, 1)]
         self._seen: Dict[Any, Tuple[float, float]] = {}
 
     def decode(self, batch: int, context: float) -> Tuple[float, float]:
@@ -102,20 +106,21 @@ class Steps:
             self._seen[key] = tuple(_line(self.batches, [_line(self.contexts, row, c) for row in t], batch) for t in self._d)
         return self._seen[key]
 
-    def piece(self, start: int, end: int) -> Tuple[float, float]:
-        """Prompt tokens ``start`` to ``end`` of one request, in a step that already runs."""
-        key = "p", start, end
-        if key not in self._seen:
-            self._seen[key] = tuple(max(0.0, _line(self.lengths, t, end) - _line(self.lengths, t, max(start, 1))) for t in self._p)
-        return self._seen[key]
+    def work(self, tokens: int) -> Tuple[float, float]:
+        if ("w", tokens) not in self._seen:
+            self._seen["w", tokens] = tuple(_line(self.lengths, w, tokens) for w in self._w)
+        return self._seen["w", tokens]
 
-    def start(self) -> Tuple[float, float]:
-        return self._p[0][0], self._p[1][0]
+    def read(self, generating: int, pieces: Sequence[Tuple[int, int]]) -> List[Tuple[float, float]]:
+        """(seconds, joules) each piece of a prompt, tokens (start, end), adds to a step in which ``generating`` requests get a token."""
+        total = sum(b - a for a, b in pieces)
+        whole, bare = self.work(generating + total), self.work(generating) if generating else (0.0, 0.0)
+        return [tuple(max(0.0, whole[k] - bare[k]) * (b - a) / total + self.q[k] * (b * b - a * a) for k in (0, 1)) for a, b in pieces]
 
 
 def engine_steps(model: str, chip: str, batch: int, context: int, prompt: int, **how) -> Steps:
     """The steps of ``model`` on one ``chip``, up to this many requests, tokens held by one and tokens of a prompt."""
-    batches, contexts, prompts = upto(BATCHES, batch), upto(CONTEXTS, context), upto(PROMPTS, prompt)
+    batches, contexts, prompts = upto(BATCHES, batch), upto(CONTEXTS, context), upto(PROMPTS, max(prompt, LOOKING_BACK[1]))
     held = memory(model, chip)
     fits = lambda b, c: b == 1 or held["weights"] + b * (held["request"] + c * held["token"]) < 0.97 * held["capacity"]
     batches = tuple(b for b in batches if fits(b, contexts[0]))

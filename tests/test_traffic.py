@@ -11,8 +11,7 @@ class Reading:
     """A server that only reads prompts, at one second a thousand tokens."""
 
     decode = staticmethod(lambda batch, context: (1e9, 0.0))
-    piece = staticmethod(lambda a, b: ((b - a) / 1000, 0.0))
-    start = staticmethod(lambda: (0.0, 0.0))
+    read = staticmethod(lambda generating, pieces: [((b - a) / 1000, 0.0) for a, b in pieces])
 
 
 ONE = t.Server(slots=1, tokens=10**9)
@@ -64,8 +63,7 @@ class Plain:
     """Decoding takes 10 ms and 0.1 ms a request, a prompt token 0.05 ms, a prompt step without decoding 8 ms."""
 
     decode = staticmethod(lambda batch, context: (0.010 + 1e-4 * batch, 1.0))
-    piece = staticmethod(lambda a, b: (5e-5 * (b - a), 0.1))
-    start = staticmethod(lambda: (0.008, 0.5))
+    read = staticmethod(lambda generating, pieces: [(5e-5 * (b - a) + (0 if generating else 0.008 / len(pieces)), 0.1 + (0 if generating else 0.5 / len(pieces))) for a, b in pieces])
 
 
 def test_one_request_alone_by_hand():
@@ -111,18 +109,23 @@ def test_lengths_come_from_a_file_of_yours(tmp_path):
 
 
 def test_steps_between_the_priced_ones():
+    """One pass over n tokens takes 10 ms to read the weights or 0.05 ms a token, the longer; and a token pays 1 ns for each one before it."""
     from vlsr.traffic_prices import Steps
-    s = Steps({(1, 0): (1.0, 1.0), (3, 0): (2.0, 2.0), (1, 1600): (2.0, 1.0), (3, 1600): (4.0, 2.0)}, {1: (0.5, 1.0), 101: (1.5, 2.0), 1101: (21.5, 3.0)})
-    assert s.decode(2, 800)[0] == pytest.approx(2.25, abs=0.01) and s.start() == (0.5, 1.0)
-    assert s.piece(0, 101)[0] == pytest.approx(1.0) and s.piece(601, 1101)[0] == pytest.approx(10.0)       # behind 600 tokens of its prompt
-    assert s.piece(0, 601)[0] + s.piece(601, 1101)[0] == pytest.approx(s.piece(0, 1101)[0])
+    price = lambda n: (max(0.010, 5e-5 * n) + 1e-9 * n * n, 1.0 + 1e-9 * n * n)
+    s = Steps({(1, 0): (1.0, 1.0), (3, 0): (2.0, 2.0), (1, 1600): (2.0, 1.0), (3, 1600): (4.0, 2.0)}, {n: price(n) for n in (1, 200, 2048, 4096)})
+    assert s.decode(2, 800)[0] == pytest.approx(2.25, abs=0.01)
+    one = lambda generating, *pieces: sum(x for x, _ in s.read(generating, pieces))
+    assert one(0, (0, 2048)) == pytest.approx(price(2048)[0]) and one(0, (0, 3000)) == pytest.approx(price(3000)[0])
+    assert one(0, *[(0, 128)] * 16) == pytest.approx(5e-5 * 2048 + 16 * 1e-9 * 128**2)          # side by side: all of the arithmetic, and no looking at each other
+    assert one(0, (0, 1000)) + one(0, (1000, 2000)) == pytest.approx(price(2000)[0]) and one(1, (0, 100)) < 1e-4      # room beside the weights
+
 
 
 @pytest.fixture
 def priced(monkeypatch):
     """A chip whose steps are given, so that the command runs without the engine."""
     from vlsr import traffic_prices as p
-    steps = p.Steps({(1, 0): (0.010, 1.0), (256, 0): (0.030, 3.0), (1, 4096): (0.011, 1.1), (256, 4096): (0.060, 6.0)}, {1: (0.010, 1.0), 2048: (0.120, 50.0)})
+    steps = p.Steps({(1, 0): (0.010, 1.0), (256, 0): (0.030, 3.0), (1, 4096): (0.011, 1.1), (256, 4096): (0.060, 6.0)}, {1: (0.010, 1.0), 200: (0.012, 5.0), 2048: (0.120, 50.0)})
     monkeypatch.setattr(p, "engine_steps", lambda *a, **k: steps)
     monkeypatch.setattr(p, "idle_watts", lambda *a: 80.0)
     monkeypatch.setattr(p, "memory", lambda *a: {"capacity": 80e9, "weights": 16e9, "request": 0.0, "token": 131072.0})
@@ -212,3 +215,20 @@ def test_a_fleet_keeps_every_request_and_every_second(shape):
     one = t.Shape(Plain, t.Server(memory_tokens=20000, idle_w=10))(arrive, prompt, output)
     alone = t.serve(arrive, prompt, output, Plain, t.Server(memory_tokens=20000, idle_w=10))
     assert vars(one) == vars(alone)
+
+
+def test_the_measurement_script_reads_its_own_files(tmp_path):
+    """repro/traffic/own_run: the client's file gives the quantities VLSR predicts, by the same definitions."""
+    import importlib.util
+    import json
+    import subprocess
+    from pathlib import Path
+    folder = Path(__file__).resolve().parents[1] / "repro" / "traffic" / "own_run"
+    spec = importlib.util.spec_from_file_location("own_score", folder / "score.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    (tmp_path / "rate_2.json").write_text(json.dumps({"seconds": 4.0, "joules": 30.0, "requests": [{"sent": 1.0, "prompt": 5, "output": 3, "tokens_at": [1.5, 1.7, 1.8]}, {"sent": 2.0, "prompt": 5, "output": 1, "tokens_at": [2.2]}]}))
+    seen = module.read(tmp_path / "rate_2.json")
+    assert seen["first_token_s"]["p99"] == pytest.approx(0.5) and seen["per_token_s"]["p50"] == pytest.approx(0.15) and seen["between_tokens_s"]["p99"] == pytest.approx(0.2)
+    assert seen["tokens_per_s"] == 1.0 and seen["j_per_token"] == 7.5
+    assert subprocess.run(["bash", "-n", str(folder / "run.sh")]).returncode == 0

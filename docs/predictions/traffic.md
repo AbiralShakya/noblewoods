@@ -77,3 +77,29 @@ The 3 to 10 times miss above was blamed on the host. The time published for vLLM
 | v12298, with it | 9.3 ms | 18.7 ms | 5.65 ms | 6.98 ms | 11,895 |
 | v12287, no host time | 9.9 ms | 393 ms | 9.5 ms | 19.6 ms | 38,782 |
 | **v12287, with it** | **18.1 ms** | **432 ms** | **17.7 ms** | **27.4 ms** | **21,399** |
+
+## A third set, on the SXM board, with nothing set by hand
+
+Written 26 December 2026, 2:00 Pacific, before its measured numbers were opened. Setups: `repro/traffic/later.json`. Script and numbers: `predict_later.py`, `later_predictions.json`.
+
+**What changed in VLSR since the busy servers were opened**, from things outside the runs scored here:
+
+- **Prompts side by side.** The time of several prompts in one step was the sum of what each adds to an empty pass, so each of them used the slack beside the reading of the weights, and 128-token prompts were read at three times the chip's peak arithmetic. Now the slack is used once a step. This was found on the first draft of the numbers below, before anything was opened.
+- **A step that reads and generates** goes over the cache of each generating request once a query head and not once a group of heads, on an A100 under FlashAttention-2. The mechanism is in the pull request of the busy servers; its size was checked against the kernel timings there (3.9 times, 4 heads a group) and against step times another user measured on an SXM board (5.6 times, 7 heads a group). Neither is a serving result.
+
+**What the predictor had seen.** For the first two sources, no number of a result. For `burst`, the digit counts of the first mask: a first token of 100 to 999 ms at the mean, 10 or more requests a second, 10 to 99 ms a token. Its lengths are not stated and are taken as the benchmark's defaults of that month.
+
+| Run, one A100-SXM4-80GB | Quantity | Prediction |
+|---|---|---:|
+| Qwen3-8B, 1,024 prompts of 128 tokens, one token each, 128 users | prompt tokens a second | **18,423** |
+| Qwen3-8B, 64 prompts of 128 tokens at once, 1,024 out | answer tokens a second | **3,795** |
+| the same with 128 | answer tokens a second | **5,728** |
+| Llama-3.1-8B, 32 prompts of 256 tokens, 512 out | seconds for all | **7.33** |
+| the same with 64 | | **8.67** |
+| the same with 128 | | **11.56** |
+| Llama-3.1-8B, 200 requests at 20 a second, 1,024 in, 128 out | requests a second | **10.5** |
+| | first token, mean | **2,388 ms** |
+| | first token, 99% | **5,991 ms** |
+| | per token, mean | **82.9 ms** |
+
+**What I expect.** Reading 10% too fast, as our own long prompts were. Generating within 10%. The burst: far too slow at the first token if the digits were seen right, because 200 requests in ten seconds test the first seconds of a queue, or the lengths are not the defaults.

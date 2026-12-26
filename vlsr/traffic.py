@@ -181,11 +181,11 @@ def serve(arrive: Sequence[float], prompt: Sequence[int], output: Sequence[int],
             budget -= take
         # What the step costs.
         decoding = generating > 0 and not (server.prompt_first and pieces)
-        base, joule = steps.decode(generating, held / generating) if decoding else steps.start()
+        base, joule = steps.decode(generating, held / generating) if decoding else (0.0, 0.0)
         if decoding and pieces and server.mixed > 1:
             bare, less = steps.decode(generating, 0)
             base, joule = base + (server.mixed - 1) * max(0.0, base - bare), joule + (server.mixed - 1) * max(0.0, joule - less)
-        costs = [steps.piece(a, b) for _, a, b in pieces]
+        costs = steps.read(generating if decoding else 0, [(a, b) for _, a, b in pieces]) if pieces else []
         read = sum(c[0] for c in costs)
         host = server.host_s + server.host_request_s * (generating + len(reading))
         length = base + read + host
@@ -295,11 +295,8 @@ class Slower:
     def decode(self, batch, context):
         return tuple(self.by * v for v in self.steps.decode(batch, context))
 
-    def piece(self, a, b):
-        return tuple(self.by * v for v in self.steps.piece(a, b))
-
-    def start(self):
-        return tuple(self.by * v for v in self.steps.start())
+    def read(self, generating, pieces):
+        return [tuple(self.by * v for v in piece) for piece in self.steps.read(generating, pieces)]
 
 
 # Splitwise, ISCA 2024, figure 14: 42.5 ms to move the cache of 2,048 tokens between two machines of eight A100s with a 200 Gb/s port each. Read as BLOOM-176B, 4.01 MB a token, that is 193 GB/s, 24 a GPU
@@ -431,6 +428,19 @@ def highest_rate(rows, requests: int, seed: int, steps, server: Server, limit: D
     return low
 
 
+MIXED = ("In a step that reads and generates, FlashAttention-2, vLLM's kernel on an A100, goes over each cache once a query head and not once a group of heads. Measured: 5.6 times the attention time "
+         "with 7 query heads a group (vLLM pull request 58013, comment 7047433969) and 3.9 times with 4 (its table 1).")
+
+
+def mixed_reads(model: str, chip: str) -> float:
+    """Query heads for each cache head on an A100, and 1 elsewhere: later chips have kernels that split the work by tiles."""
+    from workloads.hf import AttentionSpec, load_config
+    if not any(n in Path(chip).stem.lower() for n in ("a100", "a800")):
+        return 1.0
+    ratios = [m.n_heads / m.n_kv_heads for layer in load_config(str(model)).layers if isinstance(m := layer.mixer, AttentionSpec) and m.n_kv_heads]
+    return max(ratios, default=1.0)
+
+
 def _ways(split: str, chips: int) -> List[Tuple[int, int]]:
     if split == "all":
         if chips < 2:
@@ -472,7 +482,8 @@ def answer(model: str, chip: str, *, source: str = "azure-conv", rate: Optional[
     if host_ms is not None:
         host_s, host_request_s, why = host_ms / 1e3, 0.0, "as you stated it"
     server = Server(slots=slots, tokens=tokens, memory_tokens=cache / held["token"] if held["token"] else inf, request_tokens=extra, host_s=host_s, host_request_s=host_request_s,
-                    idle_w=idle_watts(model, chip), prompt_first=before if prompt_first is None else prompt_first)
+                    idle_w=idle_watts(model, chip), prompt_first=before if prompt_first is None else prompt_first,
+                    mixed=mixed_reads(model, chip))
     # The same server with the host of early 2025, or without a host when it has one.
     other = "0.7" if not (host_s or host_request_s) else None
     unlike = replace(server, host_s=VLLM[other][0] if other else 0.0, host_request_s=VLLM[other][1] if other else 0.0)

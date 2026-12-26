@@ -14,7 +14,7 @@ class Memory:
     """Decoding ``by`` times as long: a decode step of a 7B model waits on memory, and the 40 GB A100 has 1,555 GB/s of it where the 80 GB one has 2,039."""
 
     def __init__(self, steps, by):
-        self.steps, self.by, self.piece, self.start = steps, by, steps.piece, steps.start
+        self.steps, self.by, self.read = steps, by, steps.read
 
     def decode(self, batch, context):
         s, j = self.steps.decode(batch, context)
