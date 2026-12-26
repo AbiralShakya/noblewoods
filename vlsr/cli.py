@@ -565,8 +565,9 @@ def build_parser() -> argparse.ArgumentParser:
     tr.add_argument("chip", nargs="?", default="a100_vllm_graph", help="chip spec, or preset name (default a100_vllm_graph, one A100 under vLLM)")
     tr.add_argument("--lengths", default="azure-conv", metavar="WHAT", help="azure-conv or azure-code (fetched once), a CSV of yours with columns prompt and output, or 512:128 for every request")
     tr.add_argument("--rate", type=_positive_seconds, metavar="R", help="requests a second (default: the highest that meets the limits)")
-    tr.add_argument("--first-token", type=_positive_seconds, default=2.0, metavar="SECONDS", help="limit on the time to the first token, for 99%% of requests (default 2)")
-    tr.add_argument("--per-token", type=_positive_seconds, default=0.1, metavar="SECONDS", help="limit on the mean time per token after it, for 99%% of requests (default 0.1)")
+    tr.add_argument("--first-token", type=_positive_seconds, default=2.0, metavar="SECONDS", help="limit on the time to the first token (default 2)")
+    tr.add_argument("--per-token", type=_positive_seconds, default=0.1, metavar="SECONDS", help="limit on a request's mean time per token after it (default 0.1)")
+    tr.add_argument("--share", type=_share, default=0.99, help="share of the requests that must meet both limits (default 0.99)")
     tr.add_argument("--requests", type=_positive_int, default=4000, help="requests to simulate (default 4000)")
     tr.add_argument("--seed", type=_whole_number, default=0, help="another draw of the traffic")
     tr.add_argument("--slots", type=_positive_int, default=256, help="most requests in a batch: vLLM's max_num_seqs (default 256, vLLM's on an A100)")
@@ -920,7 +921,7 @@ def _cmd_traffic(a: argparse.Namespace, reply: Optional[_Reply] = None) -> int:
 
     if a.host_ms is not None and not 0 <= a.host_ms < 1e6:
         raise ValueError("--host-ms: give a time in milliseconds, 0 or more")
-    found = traffic.answer(a.model, a.chip, source=a.lengths, rate=a.rate, first_token=a.first_token, per_token=a.per_token, requests=a.requests, seed=a.seed, slots=a.slots, tokens=a.step_tokens,
+    found = traffic.answer(a.model, a.chip, source=a.lengths, rate=a.rate, first_token=a.first_token, per_token=a.per_token, share=a.share, requests=a.requests, seed=a.seed, slots=a.slots, tokens=a.step_tokens,
                            vllm=a.vllm, host_ms=a.host_ms, memory_share=a.memory_share, chips=a.chips, split=a.split, link=a.link, say=lambda line: print(line, file=sys.stderr))
     if reply is not None:
         reply.give(found)

@@ -31,34 +31,50 @@ def _one(job):
     from vlsr.api import run
     from vlsr.asserted import studied
     from vlsr.ideas.circuits import _without_ranges
-    model, chip, phase, batch, context = job
+    model, chip, phase, batch, context, fmt = job
     with studied(False), _without_ranges():
-        card = run(model, chip, batch=batch, context=context, phase=phase)
+        card = run(model, chip, batch=batch, context=context, phase=phase, **({"format": fmt} if fmt else {}))
     if not card.step_time_s or not card.energy_j_per_token:
         raise ValueError(f"{phase}, batch {batch}, context {context}: {card.infeasible or 'the engine gives no time or no energy'}")
     return card.step_time_s, card.power_w * card.step_time_s
 
 
-def _store(model: str, chip: str) -> Path:
+def _files(chip: str) -> List[Path]:
+    """The chip's file and every file and preset it rests on, so that an edit of any of them is a new chip."""
+    import yaml
+    from vlsr.presets import HW_DIR
+    presets = {p.stem: p for p in sorted(HW_DIR.rglob("*.yaml"))}
+    found, to_read = [], [Path(chip) if Path(chip).is_file() else presets.get(chip)]
+    while to_read:
+        path = to_read.pop()
+        if path is None or path in found:
+            continue
+        found.append(path)
+        said = yaml.safe_load(path.read_text()) or {}
+        hardware = said.get("hardware")
+        for ref in (said.get("base"), said.get("extends"), hardware.get("extends") if isinstance(hardware, dict) else hardware):
+            if isinstance(ref, str):
+                near = path.parent / ref.removeprefix("file:")
+                to_read.append(near.resolve() if near.is_file() else presets.get(ref.removeprefix("preset:")))
+    return found
+
+
+def _store(model: str, chip: str, fmt: Optional[str] = None) -> Path:
     from vlsr.engine_behaviour import tag
     from vlsr.user_state import cache_dir
     h = hashlib.sha256(Path(model).read_bytes() if Path(model).is_file() else model.encode())
-    folder = Path(chip)
-    h.update(folder.read_bytes() if folder.is_file() else chip.encode())
-    if folder.is_file():                       # the files a chip file rests on
-        import yaml
-        base = str((yaml.safe_load(folder.read_text()) or {}).get("base", ""))
-        if base.startswith("file:") and (f := (folder.parent / base[5:])).is_file():
-            h.update(f.read_bytes())
+    for path in _files(chip):
+        h.update(path.read_bytes())
+    h.update(f"{'' if Path(chip).is_file() else chip}|{fmt or ''}".encode())
     return cache_dir() / "traffic" / f"{h.hexdigest()[:16]}{tag()}.json"
 
 
-def _priced(model: str, chip: str, points: Sequence[Tuple[str, int, int]], workers: Optional[int] = None, say=None) -> Dict[Tuple[str, int, int], Tuple[float, float]]:
+def _priced(model: str, chip: str, points: Sequence[Tuple[str, int, int]], workers: Optional[int] = None, say=None, fmt: Optional[str] = None) -> Dict[Tuple[str, int, int], Tuple[float, float]]:
     """(seconds, joules) of each (phase, batch, context), from the store or from the engine."""
     import multiprocessing
     from vlsr._resources import resource_path
     from vlsr.rack import cache_disabled
-    path = _store(model, chip)
+    path = _store(model, chip, fmt)
     kept = {}
     if not cache_disabled():
         for file in (resource_path("data", "traffic", path.name), path):       # what ships with VLSR, then what this machine priced
@@ -70,7 +86,7 @@ def _priced(model: str, chip: str, points: Sequence[Tuple[str, int, int]], worke
             say(f"pricing {len(todo)} steps of {model} on {chip}; kept for next time")
         todo.sort(key=lambda p: (p[0] != "prefill", -p[2]))       # long prompts take longest
         with multiprocessing.get_context("fork").Pool(min(len(todo), workers or os.cpu_count() or 1)) as pool:
-            for point, got in zip(todo, pool.imap(_one, [(model, chip, *p) for p in todo], chunksize=1)):
+            for point, got in zip(todo, pool.imap(_one, [(model, chip, *p, fmt) for p in todo], chunksize=1)):
                 kept[name(*point)] = got
                 path.parent.mkdir(parents=True, exist_ok=True)
                 part = path.with_suffix(f".{os.getpid()}")
@@ -118,11 +134,11 @@ class Steps:
         return [tuple(max(0.0, whole[k] - bare[k]) * (b - a) / total + self.q[k] * (b * b - a * a) for k in (0, 1)) for a, b in pieces]
 
 
-def engine_steps(model: str, chip: str, batch: int, context: int, prompt: int, **how) -> Steps:
-    """The steps of ``model`` on one ``chip``, up to this many requests, tokens held by one and tokens of a prompt."""
+def engine_steps(model: str, chip: str, batch: int, context: int, prompt: int, room: Optional[float] = None, **how) -> Steps:
+    """The steps of ``model`` on one ``chip``, up to this many requests, tokens held by one and tokens of a prompt. ``room``: the tokens its cache holds, when known."""
     batches, contexts, prompts = upto(BATCHES, batch), upto(CONTEXTS, context), upto(PROMPTS, max(prompt, LOOKING_BACK[1]))
-    held = memory(model, chip)
-    fits = lambda b, c: b == 1 or held["weights"] + b * (held["request"] + c * held["token"]) < 0.97 * held["capacity"]
+    held = memory(model, chip) if room is None else None
+    fits = lambda b, c: b == 1 or (b * c < room if room is not None else held["weights"] + b * (held["request"] + c * held["token"]) < 0.97 * held["capacity"])
     batches = tuple(b for b in batches if fits(b, contexts[0]))
     got = _priced(model, chip, [("decode", b, c) for b in batches for c in contexts if fits(b, c)] + [("prefill", 1, n) for n in prompts], **how)
     decode = {}

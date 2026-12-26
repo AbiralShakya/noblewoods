@@ -94,9 +94,16 @@ def test_a_request_too_long_for_the_memory_is_refused():
 def test_the_highest_rate_meets_the_limits_and_a_little_more_does_not():
     rows, limit = [(200, 50)], {"first_token_s": 0.2, "per_token_s": 0.05}
     rate = t.highest_rate(rows, 1000, 0, Plain, t.Server(), limit)
-    drawn = t.draw(rows, 1000, 0)
-    assert t.meets(t.measure(drawn, rate, Plain, t.Server()), limit) and not t.meets(t.measure(drawn, 1.05 * rate, Plain, t.Server()), limit)
+    met = lambda x: t.measure(t.draw(rows, 1000, 0), x, Plain, t.Server(), limit=limit)["met"]
+    assert met(rate) >= 0.99 > met(1.05 * rate) and t.highest_rate(rows, 1000, 0, Plain, t.Server(), limit, 0.5) > rate
     assert t.highest_rate(rows, 200, 0, Plain, t.Server(), {"first_token_s": 0.01, "per_token_s": 1}) == 0
+
+
+def test_a_server_that_plans_ahead_takes_a_newcomer_one_step_later():
+    """Two requests of ten tokens at 10.1 to 10.2 ms a step; the second comes in the middle of the third step."""
+    arrive = [0.0, 0.0083 + 2.5 * 0.0101]
+    at = lambda ahead: t.serve(arrive, [6, 6], [10, 10], Plain, t.Server(ahead=ahead)).wait[1]["running"]
+    assert at(False) == pytest.approx(0.5 * 0.0101) and at(True) == pytest.approx(1.5 * 0.0101)
 
 
 def test_lengths_come_from_a_file_of_yours(tmp_path):
