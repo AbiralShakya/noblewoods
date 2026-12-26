@@ -1,0 +1,100 @@
+# Prediction: how to split 840 mm2 between multipliers, local SRAM ports and weight loading
+
+Written on 26 December 2026, 2:04 PM Pacific, before any of the changed designs below was priced by me.
+
+**What I had seen.** The whole ledger of the published 64x64 chip (`nw45_vlsr_realistic`) at every point, with both mappers. From an outside audit and from this repository's own pages: the 128x64 chip (351.2 tokens/s on Qwen4-35B-A3B at 16 users, 326.7 on Qwen3-8B), the same with the old loader (252.0), the five-array chip (435.3), and 2 MiB of shared SRAM with 64x64 arrays under the analytic mapper (no change in speed). So "tall", "tall, old loader" and part of "less shared" are checks, not predictions. Everything else is a prediction.
+
+**What is fixed.** One 840 mm2 die at 45 nm, two HBM4 stacks, 6.02 ns, 4,096 tokens of context, 25 C, INT8 with a BF16 cache, the corrections of `accuracy: corrected`.
+
+## The rule
+
+A tile of $R$ rows and $C$ columns that serves $M$ tokens holds one of $A$ arrays for
+
+$$t = \max\left(M,\ \frac{R}{r},\ \frac{8\,C M A}{P}\right)\ \text{clocks},$$
+
+with $r$ rows of weights loaded a clock and $P$ bytes a clock from the local SRAM. The last term is $128 M/R$ for 32,768 multipliers and 2,048 bytes a clock. `repro/fixed_area/predict.py` applies it to each operation of the priced baseline and to nothing else.
+
+## What it says before any run
+
+1. **The tall array is not needed for the gain. Ports are.** The local SRAM has 512 macros of 4 KiB and uses 256 a clock. Using all 512 gives a 64-row array the same third term, $64M/R = M$, as 128 rows. In this engine that costs no area. At 16 users of Qwen4-35B-A3B: ports alone 1.17, the tall array with its faster loader 1.12 by the rule (1.149 is known). **I expect ports alone to match or beat the published headline on Qwen4-35B-A3B at 16 and 64 users.**
+2. The two together add almost nothing over either: both remove the same term.
+3. The old loader on 128 rows loses at every user count on Qwen4-35B-A3B and at one user everywhere, because experts and single users wait $R/r = 16$ clocks where they waited 8.
+4. A faster loader on the old arrays (16 rows, paid for with 1 MiB of shared SRAM) gains about 1.3 at one user and 1.10 at 16 on Qwen4-35B-A3B. That is the expert term. It should gain nothing on Qwen3-8B above one user.
+5. More arrays with the old ports gain nothing on the dense models at 16 and 64 users. More SRAM capacity with the old arrays gains nothing anywhere.
+6. The best split of those listed is ten to eleven 64-row arrays or five 128-row ones, all ports in use, and half as many vector lanes again, with 2 MiB of shared SRAM: about 1.47 to 1.49 at 16 users of Qwen4-35B-A3B.
+7. Energy at the same traffic moves by less than 3% for ports, loader and shape. More arrays cost up to 3%, from their leakage. Less shared SRAM saves about 2% (1.3 W of leakage out of about 57).
+
+## Every design, times as fast as the baseline (first row: tokens/s, a known simulation)
+
+| Name | Arrays | Rows loaded a clock | Local ports, bytes a clock | Local, shared SRAM, MiB | Vector lanes |
+|---|---|---:|---:|---|---:|
+| base | 8 of 64x64 | 8 | 2,048 | 2, 16 | 1 |
+| ports | 8 of 64x64 | 8 | **4,096** | 2, 16 | 1 |
+| loader | 8 of 64x64 | **16** | 2,048 | 2, **15** (to fit) | 1 |
+| tall, old loader | **4 of 128x64** | 8 | 2,048 | 2, 16 | 1 |
+| tall | 4 of 128x64 | **16** | 2,048 | 2, 16 | 1 |
+| tall + ports | 4 of 128x64 | 16 | **4,096** | 2, 16 | 1 |
+| less shared | 8 of 64x64 | 8 | 2,048 | 2, **2** | 1 |
+| more local | 8 of 64x64 | 8 | 2,048 | **4**, **14** (to fit) | 1 |
+| more local + its ports | 8 of 64x64 | 8 | **8,192** | 4, 14 | 1 |
+| more arrays | **11 of 64x64** | 8 | 2,048 | 2, 2 | 1 |
+| more arrays + ports | 11 of 64x64 | 8 | **4,096** | 2, 2 | 1 |
+| more lanes | 8 of 64x64 | 8 | 2,048 | 2, 2 | **2** |
+| five tall | **5 of 128x64** | 16 | 2,040 | 2, 2 | 1 |
+| ports + lanes | 8 of 64x64 | 8 | 4,096 | 2, 2 | 2 |
+| ports + 10 arrays + 1.5 lanes | 10 of 64x64 | 8 | 4,096 | 2, 2 | 1.5 |
+| five tall + ports + 1.5 lanes | 5 of 128x64 | 16 | 4,080 | 2, 2 | 1.5 |
+
+### Mapper: accelforge
+
+| Design | Qwen3-8B, 1 | Qwen3-8B, 16 | Qwen3-8B, 64 | Qwen4-35B-A3B, 1 | Qwen4-35B-A3B, 16 | Qwen4-35B-A3B, 64 | Muse, 1 | Muse, 16 | Muse, 64 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| base | 64.3 tok/s | 261.0 tok/s | 269.4 tok/s | 113.7 tok/s | 305.6 tok/s | 374.9 tok/s | 20.8 tok/s | 102.8 tok/s | 103.4 tok/s |
+| ports | 1.023 | 1.248 | 1.284 | 1.019 | 1.169 | 1.242 | 1.007 | 1.515 | 1.554 |
+| loader | 1.360 | 1.000 | 1.000 | 1.315 | 1.101 | 1.062 | 1.363 | 1.000 | 1.000 |
+| tall, old loader | 0.539 | 0.887 | 0.907 | 0.579 | 0.791 | 0.908 | 0.526 | 1.431 | 1.482 |
+| tall | 1.009 | 1.245 | 1.302 | 1.004 | 1.115 | 1.168 | 1.003 | 1.431 | 1.482 |
+| tall + ports | 1.023 | 1.260 | 1.319 | 1.021 | 1.175 | 1.252 | 1.007 | 1.574 | 1.639 |
+| less shared | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 |
+| more local | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 |
+| more local + its ports | 1.023 | 1.248 | 1.284 | 1.027 | 1.205 | 1.293 | 1.007 | 1.540 | 1.581 |
+| more arrays | 1.273 | 1.000 | 1.000 | 1.241 | 1.111 | 1.070 | 1.306 | 1.001 | 1.000 |
+| more arrays + ports | 1.344 | 1.450 | 1.471 | 1.271 | 1.378 | 1.395 | 1.328 | 1.565 | 1.570 |
+| more lanes | 1.002 | 1.007 | 1.007 | 1.093 | 1.110 | 1.137 | 1.003 | 1.012 | 1.012 |
+| five tall | 1.205 | 1.349 | 1.382 | 1.174 | 1.267 | 1.275 | 1.220 | 1.577 | 1.597 |
+| ports + lanes | 1.025 | 1.258 | 1.295 | 1.116 | 1.322 | 1.460 | 1.010 | 1.544 | 1.585 |
+| ports + 10 arrays + 1.5 lanes | 1.249 | 1.409 | 1.427 | 1.286 | 1.468 | 1.531 | 1.236 | 1.584 | 1.589 |
+| five tall + ports + 1.5 lanes | 1.249 | 1.557 | 1.645 | 1.289 | 1.487 | 1.597 | 1.236 | 1.924 | 2.004 |
+
+### Mapper: analytic
+
+| Design | Qwen3-8B, 1 | Qwen3-8B, 16 | Qwen3-8B, 64 | Qwen4-35B-A3B, 1 | Qwen4-35B-A3B, 16 | Qwen4-35B-A3B, 64 | Muse, 1 | Muse, 16 | Muse, 64 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| base | 72.5 tok/s | 225.9 tok/s | 226.3 tok/s | 113.5 tok/s | 300.5 tok/s | 367.0 tok/s | 22.8 tok/s | 83.0 tok/s | 83.1 tok/s |
+| ports | 1.000 | 1.538 | 1.539 | 1.019 | 1.208 | 1.272 | 1.000 | 1.861 | 1.866 |
+| loader | 1.307 | 1.053 | 1.052 | 1.323 | 1.099 | 1.059 | 1.301 | 1.000 | 1.000 |
+| tall, old loader | 0.529 | 1.173 | 1.175 | 0.581 | 0.814 | 0.930 | 0.521 | 1.750 | 1.756 |
+| tall | 1.000 | 1.538 | 1.539 | 1.004 | 1.152 | 1.196 | 1.000 | 1.830 | 1.833 |
+| tall + ports | 1.000 | 1.620 | 1.627 | 1.021 | 1.227 | 1.300 | 1.000 | 2.036 | 2.045 |
+| less shared | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 |
+| more local | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 |
+| more local + its ports | 1.000 | 1.620 | 1.627 | 1.027 | 1.258 | 1.344 | 1.000 | 2.036 | 2.045 |
+| more arrays | 1.295 | 1.053 | 1.052 | 1.239 | 1.107 | 1.068 | 1.295 | 1.000 | 1.000 |
+| more arrays + ports | 1.295 | 1.668 | 1.667 | 1.269 | 1.386 | 1.407 | 1.295 | 1.899 | 1.903 |
+| more lanes | 1.003 | 1.006 | 1.005 | 1.093 | 1.108 | 1.134 | 1.003 | 1.010 | 1.010 |
+| five tall | 1.217 | 1.640 | 1.641 | 1.173 | 1.276 | 1.291 | 1.223 | 1.834 | 1.837 |
+| ports + lanes | 1.003 | 1.551 | 1.552 | 1.116 | 1.370 | 1.496 | 1.003 | 1.896 | 1.900 |
+| ports + 10 arrays + 1.5 lanes | 1.219 | 1.650 | 1.651 | 1.285 | 1.475 | 1.547 | 1.228 | 1.913 | 1.917 |
+| five tall + ports + 1.5 lanes | 1.219 | 1.962 | 1.969 | 1.288 | 1.552 | 1.659 | 1.228 | 2.525 | 2.537 |
+
+## The audit's two scripts
+
+- Stress (array, SRAM, lane and bus times of the tall chip made longer): speed keeps its order in 99, 95, 83, 58 and 29% of draws at 0, 5, 10, 15 and 20%, within one point of the audit's. The energy shares will not reproduce, because the comparison now shares the errors of parts both chips have.
+- A100 rescoring: the same to every digit, since it reads stored files.
+
+## Where the rule is weakest
+
+- Attention. Only 18.5% of its local SRAM traffic is taken to be partial sums, a share read off the known 128x64 ledger of one model at one user count.
+- It knows nothing of capacity. More sums or more arrays can stop two waves from overlapping in the local SRAM; the engine will show that, the rule will not.
+- Eleven arrays share eight regions of SRAM. The rule treats the ports as one pool.
+- Using all 512 macros leaves none idle to absorb two requests for the same macro. Neither the rule nor the engine charges that.
