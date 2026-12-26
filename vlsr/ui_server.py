@@ -1508,12 +1508,16 @@ def serve(application, *, host: str, port: int) -> None:
 
         def stop_work(self):
             state = self.config.loaded_app_state
-            state.stack_runner.stop()
-            state.vlsr.engine.shutdown()
+            if hasattr(state, "vlsr"):
+                state.stack_runner.stop()
+                state.vlsr.engine.shutdown()
 
     config = uvicorn.Config(application, host=host, port=port, log_level="info", timeout_graceful_shutdown=8)
     config.loaded_app_state = application.state
-    Server(config).run()
+    try:
+        Server(config).run()
+    except KeyboardInterrupt:       # uvicorn raises Ctrl+C again once it has stopped
+        pass
 
 
 def _switched_on(variable: str) -> bool:

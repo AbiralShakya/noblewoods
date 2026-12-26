@@ -110,23 +110,23 @@ def test_ui_without_the_extra_prints_the_install_hint(monkeypatch):
     assert 'pip install ".[ui]"' in err and "fastapi" in err
 
 
-def test_ui_launches_uvicorn_on_the_app(monkeypatch, tmp_path):
+def test_ui_serves_the_app(monkeypatch, tmp_path):
     pytest.importorskip("uvicorn")
     monkeypatch.setenv("HOME", str(tmp_path))       # the server announces itself in ~/.vlsr
-    import uvicorn
+    from vlsr import ui_server
 
     real = importlib.util.find_spec
     monkeypatch.setattr(importlib.util, "find_spec",
                         lambda name, *a, **k: object() if name == "vlsr.ui_server" else real(name, *a, **k))
     calls = []
-    monkeypatch.setattr(uvicorn, "run", lambda app, **kw: calls.append((app, kw)))
+    monkeypatch.setattr(ui_server, "serve", lambda app, **kw: calls.append((app, kw)))
     opened = []
     import webbrowser
 
     monkeypatch.setattr(webbrowser, "open", lambda url: opened.append(url))
     rc, _, err = run_cli("ui", "--port", "8123", "--no-browser")
     assert rc == 0 and not opened
-    assert calls == [("vlsr.ui_server:app", {"host": "127.0.0.1", "port": 8123, "log_level": "info"})]
+    assert calls == [(ui_server.app, {"host": "127.0.0.1", "port": 8123})]
     assert "http://127.0.0.1:8123/" in err
 
 

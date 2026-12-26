@@ -1170,6 +1170,40 @@ def test_discovery_file_is_removed_when_the_server_is_stopped(serve, tmp_path, n
 
 
 @pytest.mark.skipif(__import__("os").name != "posix", reason="POSIX signals")
+def test_ctrl_c_ends_the_real_server_with_a_page_open(tmp_path):
+    """An open page holds its event stream for as long as it is open, and the server must not wait for it."""
+    import os
+    import signal
+    import socket
+    import subprocess
+    import sys
+    import time
+
+    with socket.socket() as free:
+        free.bind(("127.0.0.1", 0))
+        port = free.getsockname()[1]
+    env = {**os.environ, "HOME": str(tmp_path), "VLSR_WORKERS": "1", "VLSR_NO_DISCOVERY": "1"}
+    process = subprocess.Popen([sys.executable, "-m", "vlsr", "ui", "--port", str(port), "--no-browser"], env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                               preexec_fn=lambda: signal.signal(signal.SIGINT, signal.default_int_handler))
+    try:
+        end = time.monotonic() + 90
+        while True:
+            try:
+                page = socket.create_connection(("127.0.0.1", port), timeout=5)
+                break
+            except OSError:
+                assert time.monotonic() < end and process.poll() is None
+                time.sleep(0.2)
+        page.sendall(f"GET /api/ui/events HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n".encode())
+        assert b"200" in page.recv(200)
+        process.send_signal(signal.SIGINT)
+        assert process.wait(30) == 0
+        assert "Traceback" not in process.stdout.read()
+    finally:
+        process.kill()
+
+
+@pytest.mark.skipif(__import__("os").name != "posix", reason="POSIX signals")
 def test_a_second_server_leaves_a_live_one_discoverable(serve, tmp_path):
     path = tmp_path / ".vlsr" / "ui_server.json"
     first, port = serve()
