@@ -128,6 +128,7 @@ The two decode numbers agree partly through errors that cancel; the page says ho
 | BF16 multiply-add with its clock, energy, moved to 45 nm | FPnew, Intel and two IBM chips, 22 to 7 nm | 4 | 10% | -14% to +8% | no | [bf16_and_hbm_standby](results/bf16_and_hbm_standby.md) |
 | The same | LNPU and TSUNAMI, 65 nm | 2 | | **6.2 and 7.0 times** | no | the same |
 | The same | RedMulE, 22 nm, post-layout | 1 | | +61% | no | the same |
+| **Energy of our BF16 multiply-add, with the glitches SPICE keeps in it (67%) in place of the 42% of our INT8 cell** | our SPICE | 2 runs of 8 clocks | | **-18%** | yes | [bf16_and_hbm_standby](results/bf16_and_hbm_standby.md) |
 | HBM4 standby and refresh, against an idle HBM3E stack | three H200s, Olgun 2026 | 3 | **+69%** | +44 to +86% | no | the same |
 | FP32 multiply-add, energy: 32 nm; 28 nm | Kaul 2012; FPMax | 2 | | -30%; +4% | yes | [ideas_circuits](results/ideas_circuits.md) |
 | Their area | the same | 2 | | **-87%**; -47% | yes | [ideas_circuits](results/ideas_circuits.md) |

@@ -16,6 +16,7 @@ Our cell takes 10.99 pJ for a multiply-add with an FP32 sum and 3.63 pJ of clock
 | LNPU, 65 nm, 1.1 V (Lee et al., ISSCC 2019) | silicon, whole chip | 2.45 | 2.1 | **7.0 times** |
 | TSUNAMI, 65 nm | silicon, whole chip | 2.74 | 2.4 | **6.2 times** |
 
+- **Our figure is probably low.** On 26 December 2026 SPICE kept 67% of our BF16 cell's glitches, where the engine charges the 42% of our INT8 cell. If 67% holds, the cell takes 13.3 pJ and not 11.0 (17.0 and not 14.6 with its clock), and a token takes 1.2% more energy generating, 6.7% forward and 7.2% backward. Against the four silicon chips ours is then 0 to 25% high, in place of 14% low to 8% high. It rests on one routed cell and 16 clocks (64% and 67%), so the engine still charges 42% ([how it was measured](../predictions/rtl_to_token.md)).
 - **Four silicon chips at 22 to 7 nm are within 14%. Two at 65 nm take a sixth to a seventh of ours, and we do not know why.** Their data and the width of their sums were not checked.
 - A whole chip's figure includes its SRAM and control, so against its multiply-adds alone ours is higher than shown.
 - Intel, IBM at 7 nm, LNPU and TSUNAMI were read in the comparison table of the RedMulE paper, not in the originals.
