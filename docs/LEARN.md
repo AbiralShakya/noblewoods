@@ -1,0 +1,93 @@
+# Learn it in half an hour
+
+Seven questions, each answered by one command you run yourself. They go from a circuit to a rack. The [book](https://abiralshakya.github.io/noblewoods/) derives what is behind each one.
+
+Install first, in a clone of this repository with Python 3.12 or newer: `pip install ".[ui,mapping]"`. The first command that needs a new plan takes the longest; most take 5 to 30 seconds.
+
+"Our chip" is `nw45_vlsr_realistic`: 45 nm, eight arrays of 64 x 64 multipliers, two HBM4 stacks. It has not been built, and every number for it is modelled. [How far to trust them](CIRCUIT.md#3-how-far-to-trust-it).
+
+## 1. Where does one token's energy go?
+
+```bash
+vlsr ui          # then open Circuits
+```
+
+![The first page of the Circuits tab: one token's energy and time, part by part](images/where_a_token_goes.png)
+
+Each line is a count times an energy: 1.08 GB from HBM at 3.4 pJ a bit is 29 mJ. Of the 241 mJ, 68% is drawn whether or not anything moves. **So a faster chip is also a more efficient one: it stands by for less time.** Select a line to see the circuit behind it.
+
+## 2. Which circuit is worth improving?
+
+```bash
+vlsr circuit
+```
+
+The most a perfect circuit in each place could save. The BF16 multiplier comes first, up to 23% of the energy when generating and 49% in a backward pass. SRAM is under 4%. Then try one:
+
+```bash
+vlsr circuit mac:bf16 --energy -30% --period x0.8
+```
+
+22% faster, and no more however fast the multiplier gets: the vector lane sets the clock from there. **A block is worth improving only until the next one is in the way.**
+
+## 3. What does a second user cost?
+
+```bash
+vlsr roofline qwen3_8b nw45_vlsr_realistic --batch 1
+vlsr roofline qwen3_8b nw45_vlsr_realistic --batch 16
+```
+
+One user: 64 tokens/s at 1.06 J each. Sixteen: 261 tokens/s at 0.24 J each. The weights are read once for all of them, so sharing them pays. But it is 4 times the speed and not 16, because each user's own history has to be read as well. The line `time-bound by` moves from the arrays to the SRAM beside them.
+
+## 4. Taller arrays with the same multipliers: better or not?
+
+```bash
+vlsr compare qwen4_35b_a3b nw45_vlsr_realistic nw45_vlsr_realistic_128 --batch 1,16
+```
+
+About a minute. For 16 users 15% faster, and the verdict is `clear`. For one user it is `tied`. The command draws the known errors 4,000 times and counts how often the order holds. **A difference smaller than what you know is not a result.** Every error and its source is in the table.
+
+## 5. Can the same attention win on one chip and lose on another?
+
+```bash
+C=docs/results/arch_models/configs
+vlsr roofline $C/gqa/config.json nvidia_a100_sxm4_80gb --batch 16 --context 32768
+vlsr roofline $C/mla/config.json nvidia_a100_sxm4_80gb --batch 16 --context 32768
+vlsr roofline $C/gqa/config.json nw45_vlsr_realistic --batch 16 --context 32768
+vlsr roofline $C/mla/config.json nw45_vlsr_realistic --batch 16 --context 32768
+```
+
+Two models of the same size. Latent attention (`mla`) reads about half the bytes of grouped-query attention (`gqa`) and does four times the arithmetic.
+
+| Tokens/s | grouped-query | latent |
+|---|---:|---:|
+| A100, short of memory bandwidth | 945 | **1,521** |
+| our chip, short of arithmetic | **241** | 124 |
+
+**No layer is efficient by itself. It is efficient on a chip.** The two cross at 17 operations for each byte the memory delivers.
+
+## 6. Why does a model with twice the parameters train as fast?
+
+```bash
+python repro/eager_step.py data/models/qwen3_0p6b --context 2048
+python repro/eager_step.py data/models/llama3_2_1b --context 2048
+```
+
+Qwen3-0.6B has half the parameters of Llama-3.2-1B, and a training step on an A100 is 137 ms against 143. PyTorch sends thousands of small kernels to the GPU one at a time, and Qwen has more of them. We measured the forward passes: 42.8 and 43.7 ms. [How](results/a100_changes.md#why-two-models-of-different-size-take-the-same-time).
+
+## 7. What do eight chips give you?
+
+```bash
+vlsr rack qwen3_8b nw45_vlsr_realistic --gpus 8 --strategy tp --batch 16 --context 4096
+```
+
+5.3 times the speed of one, at 6 times the energy a token: 1.44 J against 0.24. A third of the step is waiting for the network, whose links and switches draw power whether they carry anything or not. This one is `model-only`: our network times were measured on up to 4 GPUs.
+
+## Then put in your own
+
+- **A circuit:** [CIRCUIT.md](CIRCUIT.md)
+- **A chip:** copy `examples/chips/nw45_vlsr_realistic.yaml`, change a line, and give its path in place of the name.
+- **A model:** the path of its `config.json`, or its name on Hugging Face.
+- **Anything else, in Python:** the example in the [README](../README.md#try-it).
+
+[Every comparison with real hardware](ERRORS.md), the bad ones included.

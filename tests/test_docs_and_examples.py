@@ -244,9 +244,13 @@ PRIVATE = re.compile("|".join([r"/Users/", "aegbo" + "simba", "ae" + "5750", r"\
                                r"\bad" + r"roit\b", "wsl" + "3070", "noble" + r"[ _-]?woods", r"\bECE" + r" ?462\b"]), re.I)
 
 
+# Where the project is published: its own address may be written.
+PUBLIC = re.compile(r"https://(?:abiralshakya\.github\.io|github\.com/AbiralShakya)/noble" + r"woods[\w./#-]*")
+
+
 def test_docs_and_examples_hold_no_private_strings():
     files = [ROOT / name for name in ("README.md", "USER_GUIDE.md", "LICENSE", "THIRD_PARTY_NOTICES")]
     files += [p for folder in ("docs", "examples") for p in (ROOT / folder).rglob("*") if p.suffix in TEXT_SUFFIXES]
     leaks = [f"{_id(path)}:{number}" for path in files
-             for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1) if PRIVATE.search(line)]
+             for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1) if PRIVATE.search(PUBLIC.sub("", line))]
     assert leaks == []

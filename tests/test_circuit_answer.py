@@ -152,3 +152,13 @@ def test_a_change_in_percent_is_a_value_on_every_python():
     from vlsr.cli import build_parser
     args = build_parser().parse_args(["circuit", "mac:bf16", "--energy", "-30%", "--period", "-2.5%", "--area", "-.5%"])
     assert (args.energy, args.period, args.area) == ("-30%", "-2.5%", "-.5%")
+
+
+def test_bf16_against_published_chips_is_as_the_page_says():
+    import importlib.util
+    from pathlib import Path
+    spec = importlib.util.spec_from_file_location("bf16_published", Path(__file__).resolve().parents[1] / "repro" / "bf16_published.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    ours, rows = module.table()
+    assert round(ours, 1) == 14.6 and [round(row[-1], 2) for row in rows[:5]] == [0.99, 0.86, 1.08, 0.89, 1.61] and [round(row[-1], 1) for row in rows[5:]] == [7.0, 6.2]

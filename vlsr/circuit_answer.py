@@ -24,7 +24,7 @@ OPTIONS = {"energy": (("energy_pj",), ("fixed_pj", "toggle_pj", "coupling_pj"), 
            "period": (("period_ns",), (), "ns, typical"), "leakage": (("leakage_w",), ("leakage_w",), "W"), "area": (("area_um2",), ("area_um2",), "um2")}
 LINKS = ("bus", "hbm_phy", "bond")
 FREE = 1e-6
-MODELLED = ("Everything is modelled, and this chip has not been built. Our floating-point cells are within about 30% of published ones in energy; "
+MODELLED = ("Everything is modelled, and this chip has not been built. Our BF16 cell is within 14% of four published chips in energy, and 6 to 7 times above two at 65 nm; "
             "our INT8 cell takes 1.2 to 2.1 times what two NVIDIA chips spend, so its savings are upper limits.")
 
 

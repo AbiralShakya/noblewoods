@@ -1,6 +1,6 @@
 # What does your circuit do for a real model?
 
-You designed one block of a chip. This says what a whole step of a language model gains from it, and the most that any circuit in its place could gain. It takes about half a minute and no Python.
+You designed one block of a chip. This says what a whole step of a language model gains from it, and the most that any circuit in its place could gain. It takes half a minute to a minute and a half, and no Python.
 
 ## 1. See what each block is worth
 
@@ -49,8 +49,10 @@ The same is in the app, `vlsr ui`, under Circuits: pick a block and drag its ene
 ## 3. How far to trust it
 
 - **The chip is ours and has not been built.** It is `examples/chips/nw45_vlsr_realistic.yaml`: 45 nm, open cells, eight arrays, two HBM4 stacks. A block that matters little there can matter more on another chip. `--chip` takes your own.
-- **The energy of a multiply-add** is within 30% of two published units at 32 and 28 nm. An SRAM read, as this chip draws it, is 1.6 times the average of 18 published chips, and any one of them is off by a factor of two either way. So the `sram` row is an upper limit too.
-- **A whole chip.** With our INT8 cell and SRAM in it, and half of its data zero, Google's first TPU comes out at 37 to 40 W where 40 were measured, but with a third too little idle power and half too much for the arithmetic ([page](results/tpu_v1_power.md)). Two NVIDIA chips also spend less on an INT8 multiply-add than ours does. Read the `mac:int8` row as an upper limit. No whole chip has checked the BF16 row.
+- **The BF16 cell** is within 14% of four published chips at 22 to 7 nm, clock included, and 6 to 7 times above two at 65 nm, which we cannot explain ([page](results/bf16_and_hbm_standby.md)). The FP32 lane is within 30% of two published units.
+- **HBM standby** is 10.8 W a stack and stands for 34% of a token's energy. No HBM4 figure is published; an idle HBM3E stack measures 6.4 W. This moves energy a token between 12% less and 14% more, and speed not at all. Less standby makes every row above look larger.
+- **SRAM.** An SRAM read, as this chip draws it, is 1.6 times the average of 18 published chips, and any one of them is off by a factor of two either way. So the `sram` row is an upper limit too.
+- **A whole chip.** With our INT8 cell and SRAM in it, and half of its data zero, Google's first TPU comes out at 37 to 40 W where 40 were measured, but with a third too little idle power and half too much for the arithmetic ([page](results/tpu_v1_power.md)). Two NVIDIA chips also spend less on an INT8 multiply-add than ours does. Read the `mac:int8` row as an upper limit.
 - **Wires set by their capacitance** are right to about 20%. **Interfaces are not:** what we draw is 6 to 13 times cheaper than whole published ones, so give `hbm_phy` a measured number.
 - **HBM read energy** may be up to 38% low. That makes every row above look a little larger than it is.
 - The array was checked against its RTL: 2 to 8% too fast.
