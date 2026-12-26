@@ -559,6 +559,14 @@ def build_parser() -> argparse.ArgumentParser:
     la.add_argument("--time", action="store_true", help="add times on an A100. Rough: from half to 1.35 times what was measured")
     _add_script_flags(la, "print the answer as one JSON object")
 
+    me = sub.add_parser("memory", help="where the KV cache should live: the chip's own memory, the server's DRAM or CXL memory, with speed, pauses, energy and capacity for each", epilog=_EXIT_CODES)
+    me.add_argument("--chip", default="nvidia_a100_sxm4_80gb", help="a preset with a known host link, or any chip with a link stated in --tiers (default nvidia_a100_sxm4_80gb)")
+    me.add_argument("--model", default="qwen3_8b", help=_MODEL_HELP)
+    me.add_argument("--context", type=_positive_ints, default="8192,32768", help="cached tokens a user, comma separated (default 8192,32768)")
+    me.add_argument("--users", type=_positive_int, default=16, help="users generating at once (default 16)")
+    me.add_argument("--tiers", metavar="FILE", help="your own memories and host link, in the form of data/host/memory_tiers.yaml")
+    _add_script_flags(me, "print the answer as one JSON object")
+
     # vlsr.rack owns its options; main() hands it the arguments before this parser runs.
     sub.add_parser("rack", add_help=False, help="a model on N chips: per-level collective time and energy, scaling "
                                                 "efficiency, rack power (vlsr rack --help for its options, and "
@@ -890,6 +898,17 @@ def _cmd_layer(a: argparse.Namespace, reply: Optional[_Reply] = None) -> int:
         reply.give(found)
     else:
         print(la.text(found))
+    return 0
+
+
+def _cmd_memory(a: argparse.Namespace, reply: Optional[_Reply] = None) -> int:
+    from vlsr import memory_tiers
+
+    found = memory_tiers.answer(a.chip, a.model, [int(n) for n in str(a.context).split(",")], a.users, a.tiers)
+    if reply is not None:
+        reply.give(found)
+    else:
+        print(memory_tiers.text(found))
     return 0
 
 
@@ -4695,7 +4714,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     av = list(sys.argv[1:] if argv is None else argv)
     # argparse takes any unambiguous prefix of an option, so --js is --json too where no --json-out competes. A command
     # without --json refuses it, and that refusal is a JSON object too.
-    prefix = len(av) > 1 and av[0] in ("run", "design", "rack", "roofline", "compare", "circuit", "layer", "sweep", "doctor")
+    prefix = len(av) > 1 and av[0] in ("run", "design", "rack", "roofline", "compare", "circuit", "layer", "memory", "sweep", "doctor")
     as_json = "--json" in av or (prefix and any(len(word) > 2 and "--json".startswith(word) for word in av[1:]))
     try:
         code = _json_main(av) if as_json else _dispatch(av)
@@ -4832,6 +4851,13 @@ def _command(av: List[str], reply: Optional[_Reply] = None) -> int:
                 return refused(e)
         if args.command == "layer":
             return _cmd_layer(args, reply)
+        if args.command == "memory":
+            from vlsr.doctor import SetupError
+
+            try:
+                return _cmd_memory(args, reply)
+            except SetupError as e:
+                return refused(e)
         if args.command == "sweep":
             return _cmd_sweep(args, reply)
         if args.command == "pareto":

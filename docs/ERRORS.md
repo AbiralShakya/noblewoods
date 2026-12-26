@@ -146,6 +146,7 @@ The two decode numbers agree partly through errors that cancel; the page says ho
 | The same with half the activations zero, `accuracy.int8_zeros: half_relu`; its zeros are not published | ISCA 2017 | 1 chip | | -1 to -9%; -27 to -32%; x 1.5 to 1.6 | no | the same |
 | Energy of an INT8 multiply-add with half zeros, over none | Keller 2022 | 1 ratio | | 0.54 to 0.77 for 0.63 | in part | the same |
 | HBM energy, reads of zeros; writes | H200, Olgun 2026 | 1; 1 | | **-44%; -54%** | no | `python -m vlsr.ideas.library.study_circuits_hbm` |
+| CXL memory, latency under load, from half the peak rate up; unloaded latency and peak are inputs | 3 devices, ASPLOS 2025 | 9 | 7% | +45% | yes | [memory_tiers](results/memory_tiers.md) |
 | HBM read energy, random data, whole pages; the most rows its rules allow | H200, Olgun 2026 | 1; 1 | | -38%; -3% | no | `python -m vlsr.ideas.library.study_circuits_hbm` |
 | HBM2 streams, share of the pins | DRAMsim3, Ramulator | 2 | +1% | | no | [simulator_crosscheck](results/simulator_crosscheck.md) |
 | HBM2 random reads of 32 to 128 bytes | DRAMsim3, Ramulator | 3 | half the rate | | no | [simulator_crosscheck](results/simulator_crosscheck.md) |

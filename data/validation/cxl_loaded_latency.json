@@ -1,0 +1,8 @@
+{"source": "Liu et al., Systematic CXL Memory Characterization and Performance Analysis at Scale, ASPLOS 2025, Figure 3a, https://doi.org/10.1145/3676641.3715987",
+ "how": "the vertices of the vector curves in the authors' PDF, axes read from the tick labels; about 2% in rate and 3 ns in latency. Opened on 2026-12-26 after docs/predictions/memory_tiers.md was committed",
+ "devices": {
+  "CXL-A": {"latency_ns": 214, "peak_gb_s": 24, "channels": 2, "refresh": "ddr4", "points": [[1.09, 216], [2.06, 218], [3.49, 221], [4.84, 223], [6.64, 226], [9.53, 231], [12.28, 237], [15.74, 249], [21.89, 349]]},
+  "CXL-B": {"latency_ns": 271, "peak_gb_s": 22, "channels": 2, "refresh": "ddr5", "points": [[1.09, 215], [2.05, 216], [3.44, 218], [4.82, 220], [6.61, 224], [9.5, 229], [12.22, 235], [15.65, 248], [21.81, 345]],
+            "note": "the figure draws CXL-B on top of CXL-A, starting at 215 ns, where the table of the same paper says 271. One of the two is wrong, so these points are not scored"},
+  "CXL-C": {"latency_ns": 394, "peak_gb_s": 18, "channels": 2, "refresh": "ddr4", "points": [[0.95, 425], [1.9, 428], [3.31, 431], [4.69, 440], [6.47, 457], [9.37, 485], [12.05, 519], [15.41, 579]]},
+  "CXL-D": {"latency_ns": 239, "peak_gb_s": 52, "channels": 4, "refresh": "ddr5", "points": [[0.57, 234], [1.11, 236], [1.87, 237], [2.6, 238], [3.56, 239], [5.1, 240], [6.54, 241], [8.3, 242], [11.45, 245], [15.32, 249], [18.45, 252], [23.1, 257], [30.07, 266], [43.42, 302], [49.26, 348]]}}}
