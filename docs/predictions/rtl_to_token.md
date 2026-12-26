@@ -270,6 +270,8 @@ with its capacitance. Settled: transitions a clock needs. Gate level: all it mad
 |---|---|---|
 | our INT8 cell | 0.32 to 0.52 | **0.45**: the 42% holds for the whole cell with its wires |
 | our BF16 cell | 0.30 to 0.50 | **0.67, missed**: far more of its glitches are real |
+| CVFPU as a BF16 cell | 0.30 to 0.50 | **0.66, missed**, and the same as ours |
+| the lane's FP32 multiply-add | none made | 0.26: of its 38.5 pJ of glitches about 10 are real |
 
 Every net settles to the gate-level value in every clock. The smallest move that counts was 2% of the supply; from 0.5% to 50% the INT8 share goes from 0.47 to 0.41 and the BF16 one from 0.71 to 0.61, so
 the difference between them does not come from that.

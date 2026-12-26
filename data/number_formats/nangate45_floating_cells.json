@@ -1,5 +1,5 @@
 {
- "about": "Our floating-point multiply-adds through the flow of vlsr circuit --rtl, so that a design given as Verilog is compared with them at the same library, clock and scripts. NanGate45 typical, 1.1 V, 25 C, laid out for 3.138 ns. Energy above the idle clock; *_with_glitches with cell delays, no wire delays. mac:bf16: per cell of a routed 2 x 2 mesh; the same circuit laid out for the slow and fast libraries is kbf2 (repro/circuit_corner/results/bf16_energy.txt): 7.02 pJ, 16.47 with glitches. lane: the FP32 multiply-add of the vector lane alone, between its operand and result registers.",
+ "about": "Our floating-point multiply-adds through the flow of vlsr circuit --rtl, so that a design given as Verilog is compared with them at the same library, clock and scripts. NanGate45 typical, 1.1 V, 25 C, laid out for 3.138 ns. Energy above the idle clock; *_with_glitches with cell delays, no wire delays. mac:bf16: per cell of a routed 2 x 2 mesh; the same circuit laid out for the slow and fast libraries is kbf2 (repro/circuit_corner/results/bf16_energy.txt): 7.02 pJ, 16.47 with glitches. lane: the FP32 multiply-add of the vector lane alone, between its operand and result registers. spice_glitch_share: what part of the glitches of gate-level simulation is left in ngspice on one routed cell for 8 clocks (physical/openroad/number_formats/glitch_share.py); INT8: the cell of tests/fixtures/rtl/ours_int8.v.",
  "flow": {
   "mac:bf16": "vlsr circuit mac:bf16 --rtl with bf16_mac of repro/circuit_corner/bf16_mesh.v (STAGES 2) and Berkeley HardFloat 1 (HardFloat-1.zip, sha256 6b3757c9fbfa2230c6a2b84605e39372cb589dd7500e979c4f0b8ecc8a03b14b, BSD); image openroad/orfs@sha256:4910de467a12326a2d78e0d8b8960fd75ffe5515f94bb51903cbeabf6c30da1b, OpenROAD 26Q4-4490-g51b519df38, Yosys 0.68, Icarus 12",
   "lane": "vlsr circuit lane --rtl with CVFPU fpnew_fma, three registers (openhwgroup/cvfpu e02e0ad, pulp-platform/common_cells 1.40.0, Solderpad 0.51), through repro/rtl_to_token/cvfpu_fp32.sv; the same image and tools"
@@ -49,6 +49,6 @@
  "spice_glitch_share": {
   "mac:int8": 0.452178213759832,
   "mac:bf16": 0.6742273375236936,
-  "lane": 0.0
+  "lane": 0.2595930812103019
  }
 }

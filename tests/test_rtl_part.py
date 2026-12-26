@@ -161,7 +161,7 @@ def test_a_design_that_fits_in_no_number_still_shows_what_was_measured(monkeypat
 
 
 def test_the_same_question_is_answered_from_the_folder(monkeypatch, tmp_path):
-    monkeypatch.setattr(r, "missing", lambda: None)
+    monkeypatch.setattr(r, "missing", lambda spice=False: None)
     monkeypatch.setattr(r, "read", lambda *a: (_ for _ in ()).throw(PartError("read again")))
     with pytest.raises(PartError, match="read again"):
         r.measure("mac:int8", [RTL / "ours_int8.v"], work=tmp_path)
