@@ -547,6 +547,7 @@ def build_parser() -> argparse.ArgumentParser:
     rtl.add_argument("--ports", metavar="a=X,w=Y,...", help="your names for the ports a, w, c, y and clk")
     rtl.add_argument("--tie", metavar="rst=0,...", help="inputs to hold at a value")
     rtl.add_argument("--param", metavar="W=32,...", help="parameters of the top module")
+    rtl.add_argument("--include", action="append", metavar="FOLDER", help="where `include files are, if not beside the design; may be repeated")
     rtl.add_argument("--zeros", type=float, default=0.0, metavar="SHARE", help="share of the activations that are zero: 0.25, 0.5 or 0.75 (default 0)")
     rtl.add_argument("--clock", type=float, metavar="NS", help="clock to lay it out for, typical corner (default 3.138, as ours were)")
     rtl.add_argument("--work", metavar="FOLDER", help="keep the netlist, the layout and the logs")
@@ -894,7 +895,7 @@ def _cmd_circuit(a: argparse.Namespace, reply: Optional[_Reply] = None) -> int:
 
         if given or a.error:
             raise ValueError("--rtl measures the numbers: leave out --" + (next(iter(given)).replace("_", "-") if given else "error"))
-        seen = rtl_part.measure(a.block or "mac:int8", a.rtl, a.top, ports=a.ports, tie=a.tie, param=a.param, zeros=a.zeros, clock_ns=a.clock or rtl_part.PERIOD_NS, work=a.work, say=lambda line: print(line, file=sys.stderr, flush=True))
+        seen = rtl_part.measure(a.block or "mac:int8", a.rtl, a.top, ports=a.ports, tie=a.tie, param=a.param, include=a.include or (), zeros=a.zeros, clock_ns=a.clock or rtl_part.PERIOD_NS, work=a.work, say=lambda line: print(line, file=sys.stderr, flush=True))
         try:
             found, show = rtl_part.answer(a.block or "mac:int8", seen, chip=a.chip, model=a.model, steps=a.step, name=None if a.name == "your circuit" else a.name), rtl_part.text
         except _INPUT_ERRORS as e:                       # minutes of layout are not lost to a chip it does not fit
@@ -903,7 +904,7 @@ def _cmd_circuit(a: argparse.Namespace, reply: Optional[_Reply] = None) -> int:
             raise ValueError(f"measured, but not followed to a token on {a.chip}: {e}") from None
         if a.save:
             c.save(found, a.save)
-    elif stray := next((o for o in ("top", "ports", "tie", "param", "zeros", "clock", "work") if getattr(a, o)), None):
+    elif stray := next((o for o in ("top", "ports", "tie", "param", "include", "zeros", "clock", "work") if getattr(a, o)), None):
         raise ValueError(f"--{stray} goes with --rtl FILE.v")
     elif a.block is None:
         if given:

@@ -50,20 +50,45 @@ The same is in the app, `vlsr ui`, under Circuits: pick a block and drag its ene
 
 ```bash
 vlsr circuit mac:int8 --rtl my_mac.v --top my_mac
-vlsr circuit mac:int8 --rtl my_mac.v --top my_mac --ports a=x,w=coeff,c=acc_in,y=acc_out,clk=clock --tie reset=0
+vlsr circuit mac:bf16 --rtl fma.sv round.sv --top fma --ports a=x,w=y,c=addend,y=result,clk=clock --tie rst=0,valid=1 --param LATENCY=3
 ```
 
-For now `mac:int8` only. The module must compute `y = c + a * w`, with `a` and `w` signed 8 bits and `c` and `y` signed 32. Registers inside are allowed, up to eight; the command finds how many. Memories and latches are refused.
+The design is checked, laid out in our cell on NanGate45, simulated as gates, and its measured numbers go into the chip.
 
-1. Yosys reads it, and all 65,536 products are checked. A design that gets one wrong is refused, with an example.
-2. It takes the place of our multiply-add in 16 of our cells, which are synthesized, placed and routed on NanGate45 at 3.138 ns.
-3. The routed gates run on 392 sums of Gaussian operands, with cell delays and without. `--zeros 0.5` makes half of the activations zero, in your cell and in the chip you are compared with.
-4. The measured numbers go into the chip as ratios to our own cell, which went through the same scripts, and the answer is the one above.
+**What it must do.** One operation: `y = c + a * w`.
 
-It takes six to nine minutes on four cores, and the answer a few more. It needs Docker with the image `openroad/orfs` (4 GB) and Icarus Verilog. `--work FOLDER` keeps the netlist, the layout and the logs.
+| Block | `a`, `w` | `c`, `y` | Result |
+|---|---|---|---|
+| `mac:int8` | signed 8 bits | signed 32 bits | exact, wrapping |
+| `mac:bf16` | BF16, or FP32 ports whose upper half gets the BF16 | FP32, IEEE bits | rounded once, to nearest, ties to even |
 
-Our own multiply-add, given this way, came back at 2.368 pJ with glitches and 0.925 without, against 2.362 and 0.938 stored ([predictions and misses](predictions/rtl_to_token.md)). The same circuit written another way comes out up to 3% from ours, so a difference below that says nothing.
-What it does not know: how many of your glitches are real. SPICE kept 42% of them in our cell and the same share is taken for yours; the answer shows the range from none to all.
+Registers inside are allowed, up to eight, with a new operation every clock and `a`, `w` and `c` given in the same one. The command finds how many there are. A unit that adds to its own register does not fit: our arrays pass the sum from cell to cell. Memories and latches are refused.
+
+**What happens.**
+
+1. Yosys reads it, SystemVerilog through its slang reader. 65,536 operations are checked against exact results: every pair of INT8 values, or every pair of BF16 significands at four alignments. **One wrong result and it is refused**, with that result.
+2. 16 INT8 cells or 4 BF16 cells with your design inside are synthesized, placed and routed for a clock of 3.138 ns, or the one `--clock` gives.
+3. The routed gates run on Gaussian operands, with cell delays and without, and every sum is checked again.
+4. The chip's numbers move by the ratio of your cell to ours, which went through the same scripts.
+
+**What you need.** Docker and Icarus Verilog, about 1 GB of memory and 5 GB of disk. No other part of VLSR uses them.
+
+```bash
+docker pull openroad/orfs                 # Yosys, OpenROAD and the NanGate45 library; or set VLSR_ORFS_IMAGE to an image you have
+sudo apt install iverilog                 # version 12 or newer; on a Mac: brew install icarus-verilog
+```
+
+Tried with the image of 25 December 2026 (`openroad/orfs@sha256:4910de467a12...`, OpenROAD 26Q4-4490, Yosys 0.68) and Icarus 12.0 on Linux. Not tried on a Mac or on Windows. @@TIME
+
+`--work FOLDER` keeps the netlist, the layout and the logs, and answers the same question again without a new layout, for another `--model` or `--chip` too. `--zeros 0.5` makes half of the INT8 activations zero, in your cell and in the chip.
+
+**How far to trust it.**
+
+- **Glitches.** Gate-level simulation shows too many. The chip is charged 42% of them, the share SPICE kept in our own INT8 cell. Nobody measured it on yours, or on our BF16 cell, so the answer always shows the energy with none and with all of them.
+- **Scatter.** Our INT8 circuit written three ways came out up to 3% from the stored one. Read nothing into less.
+@@BF16
+- The operands are Gaussian, not a model's. Wires add no delay to the glitches. Leakage and energy are typical, 25 C.
+- Predictions, misses and the designs of others that were tried: [rtl_to_token.md](predictions/rtl_to_token.md).
 
 ## 4. How far to trust it
 

@@ -106,13 +106,19 @@ def _connect(ports: Mapping[str, Mapping[str, Any]], block: str, top: str, names
     return f"module vlsr_yours ({decl});\n  {top} yours ({', '.join(pins)});\nendmodule\n"
 
 
-def read(work: Path, files: Sequence[Path], block: str, top: Optional[str], ports: Mapping[str, str], ties: Mapping[str, str], params: Mapping[str, str]) -> Dict[str, Any]:
-    """The design through Yosys: its ports joined to the contract's, with every multiplier in a module of its own (yours.il), and flat as Verilog (yours.v)."""
+def read(work: Path, files: Sequence[Path], block: str, top: Optional[str], ports: Mapping[str, str], ties: Mapping[str, str], params: Mapping[str, str], include: Sequence[Path] = ()) -> Dict[str, Any]:
+    """The design through Yosys: its ports joined to the contract's, with every multiplier in a module of its own (yours.il), and flat, as AND gates, inverters and flip-flops (bits.json)."""
     (work / "src").mkdir(parents=True, exist_ok=True)
     for f in files:
         shutil.copy(f, work / "src")
         for header in (h for h in Path(f).resolve().parent.iterdir() if h.suffix in (".vh", ".svh", ".vi", ".h")):       # what `include may name
             shutil.copy(header, work / "src")
+    for folder in include:
+        if not folder.is_dir():
+            raise PartError(f"--include {folder}: no such folder")
+        for header in (h for h in folder.rglob("*") if h.suffix in (".vh", ".svh", ".vi", ".h")):
+            (work / "src" / header.relative_to(folder)).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(header, work / "src" / header.relative_to(folder))
     names = " ".join(f"src/{Path(f).name}" for f in files)
     if re.search(r"[^\w./ -]", names) or (top and not re.fullmatch(r"\w+", top)):
         raise PartError("file and module names may hold letters, digits, _, - and .")
@@ -137,7 +143,7 @@ def read(work: Path, files: Sequence[Path], block: str, top: Optional[str], port
     # Written as c + a * w, Yosys would build a multiplier as wide as the sum: each product goes into a module of its own first (number_formats/README.md). Nothing else is touched before
     # synth.sh; the flat copy is for the check and the questions below.
     _docker(work, f"{YOSYS} -p '{load(' wrap.v', 'vlsr_yours')}; wreduce; design -save read; setattr -set submod \"product\" t:$mul; submod; "
-                  f"write_rtlil yours.il; design -load read; flatten; opt -full; opt_clean -purge; check -assert; write_json flat.json; write_verilog -noattr yours.v'", "flat.log")
+                  f"write_rtlil yours.il; design -load read; flatten; opt -full; opt_clean -purge; check -assert; write_json flat.json; techmap; opt -fast; dfflegalize -cell $_DFF_P_ x; aigmap; opt_clean -purge; write_json bits.json'", "flat.log")
     flat = json.loads((work / "flat.json").read_text())["modules"]["vlsr_yours"]
     kinds = [c["type"] for c in flat["cells"].values()]
     if bad := [k for k in kinds if "mem" in k or "latch" in k]:
@@ -146,14 +152,6 @@ def read(work: Path, files: Sequence[Path], block: str, top: Optional[str], port
     return {"top": top, "registered_output": all(b in from_registers for b in flat["ports"]["y"]["bits"] if isinstance(b, int)), "multipliers": kinds.count("$mul")}
 
 
-_TB = """`timescale 1ps/1ps
-module tb; reg clk=0; reg [%(all)d:0] v[0:%(n)d]; reg [%(all)d:0] x=0; wire [31:0] y; integer t, f;
- vlsr_yours u (.a(x[%(b)d-1:0]), .w(x[2*%(b)d-1:%(b)d]), .c(x[2*%(b)d+31:2*%(b)d]), .y(y), .clk(clk)); integer from, to; reg [255:0] out;
- initial begin $readmemh("check_in.hex", v); if (!$value$plusargs("from=%%d", from) || !$value$plusargs("to=%%d", to) || !$value$plusargs("out=%%s", out)) $finish; f = $fopen(out);
-  for (t=from; t<to; t=t+1) begin x = v[t]; #500; $fwrite(f, "%%h\\n", y); clk=1; #500; clk=0; end
-  $fclose(f); $finish; end
-endmodule
-"""
 WORD = 0xFFFFFFFF
 
 
@@ -238,10 +236,10 @@ def operations(block: str):
     return {"mac:int8": Int8, "mac:bf16": Bf16}[block]()
 
 
-def verdict(block: str, got: Sequence[Optional[int]]) -> int:
-    """How many registers the design has, when every output is right. ``got``: what it gave each clock, None for unknown bits. Otherwise an error that shows one wrong result."""
+def verdict(block: str, got: Sequence[int]) -> int:
+    """How many registers the design has, when every output is right. ``got``: what it gave each clock. Otherwise an error that shows one wrong result."""
     ops = operations(block)
-    out, right = np.array([-1 if g is None else g for g in got], dtype=np.int64), ops.right
+    out, right = np.array(got, dtype=np.int64), ops.right
     if block == "mac:bf16":                                         # a zero may have either sign
         out, right = np.where(out == 1 << 31, 0, out), np.where(right == 1 << 31, 0, right)
     n = len(right)
@@ -256,29 +254,59 @@ def verdict(block: str, got: Sequence[Optional[int]]) -> int:
     else:
         found = f"{hits[k]:,} of {n - k:,} results are right"
     at = next((i for i in range(MOST_REGISTERS, n - k) if out[i + k] != right[i]), 0)
-    show = lambda v: "unknown (x)" if v < 0 else ops.show(v)
-    raise PartError(f"it computes the wrong thing, so it was not measured: {found}. {ops.example(at)} must give {show(right[at])} and gave {show(out[at + k])}" + (f". It looks as if {why}" if share[why] > 0.98 else ""))
+    raise PartError(f"it computes the wrong thing, so it was not measured: {found}. {ops.example(at)} must give {ops.show(right[at])} and gave {ops.show(out[at + k])}" + (f". It looks as if {why}" if share[why] > 0.98 else ""))
+
+
+def _planes(values: np.ndarray, bits: int) -> List[np.ndarray]:
+    """Bit k of every value, 64 operations to a word."""
+    return [np.packbits((values >> k & 1).astype(np.uint8), bitorder="little").view(np.uint64) for k in range(bits)]
 
 
 def check(work: Path, block: str) -> int:
-    """65,536 operations through the design, one a clock. The number of registers from inputs to output."""
-    bits = PORTS[block]["a"][1]
-    a, w, c = (np.asarray(v).tolist() for v in operations(block).inputs)
-    rows = [f"{z << 2 * bits | y << bits | x:x}" for x, y, z in zip(a, w, c)]
-    (work / "check_in.hex").write_text("\n".join(rows) + "\n")
-    (work / "check.v").write_text(_TB % {"n": len(rows) - 1, "b": bits, "all": 2 * bits + 31})
-    ran = subprocess.run(["iverilog", "-g2012", "-s", "tb", "-o", "check.vvp", "check.v", "yours.v"], cwd=work, capture_output=True, text=True)
-    if ran.returncode:
-        raise PartError(f"Icarus Verilog: {(ran.stderr or ran.stdout).strip().splitlines()[0]}")
-    # four stretches at once, each begun early enough to fill the registers
-    step, got = len(rows) // 4, []
-    parts = [(k * step, max(k * step - MOST_REGISTERS - 1, 0), (k + 1) * step) for k in range(4)]
-    running = [subprocess.Popen(["vvp", "-n", "check.vvp", f"+from={begin}", f"+to={end}", f"+out=check_{k}.hex"], cwd=work, stdout=subprocess.DEVNULL) for k, (_, begin, end) in enumerate(parts)]
-    if any([p.wait() for p in running]):
-        raise PartError(f"Icarus Verilog: the design could not be simulated. Files: {work}")
-    for k, (first, begin, _) in enumerate(parts):
-        lines = (work / f"check_{k}.hex").read_text().split()[first - begin:]
-        got += [int(line, 16) if re.fullmatch(r"[0-9a-f]+", line) else None for line in lines]
+    """65,536 operations through the design, one a clock. The number of registers from inputs to output.
+
+    Every signal is a row of 65,536 bits, one for each clock, and a flip-flop is that row a clock later, so a design is worked through once, gate by gate. That holds as long as no register
+    depends on its own past; one that does (an accumulator, a state machine) cannot meet the contract, where a result depends on one operation."""
+    net = json.loads((work / "bits.json").read_text())["modules"]["vlsr_yours"]
+    width, ports = PORTS[block]["a"][1], {name: p["bits"] for name, p in net["ports"].items()}
+    none, every = np.zeros(1024, dtype=np.uint64), np.full(1024, ~np.uint64(0))
+    row: Dict[Any, np.ndarray] = {"0": none, "1": every, "x": none, "z": none}            # an undriven bit becomes 0 in synthesis too (setundef -zero)
+    for role, values in zip("awc", operations(block).inputs):
+        row.update(zip(ports[role], _planes(np.asarray(values, dtype=np.int64), 32 if role == "c" else width)))
+    gates = {}
+    for cell in net["cells"].values():
+        pins = {k: v[0] for k, v in cell["connections"].items()}
+        flop = cell["type"] == "$_DFF_P_"
+        if not flop and cell["type"] not in ("$_AND_", "$_NOT_"):
+            raise PartError(f"it holds a {cell['type'].strip('$_')} cell, which this check cannot follow")
+        if flop and pins["C"] != ports["clk"][0]:
+            raise PartError("it holds a register clocked by something other than the rising edge of clk")
+        gates[pins["Q" if flop else "Y"]] = cell["type"], [pins[k] for k in "ABD" if k in pins]
+    open_, todo = set(), [b for b in ports["y"] if b not in row]
+    while todo:
+        out = todo[-1]
+        if out in row:
+            todo.pop()
+            continue
+        if out not in gates:
+            raise PartError("an output bit is driven by nothing")
+        kind, ins = gates[out]
+        if need := [b for b in ins if b not in row]:
+            open_.add(out)
+            if any(b in open_ for b in need):
+                raise PartError("a register in it depends on its own past, as in an accumulator or a state machine. Here every result must depend on one a, w and c only: the arrays pass the sum from cell to cell")
+            todo += need
+            continue
+        open_.discard(out)
+        todo.pop()
+        if kind == "$_AND_":
+            row[out] = row[ins[0]] & row[ins[1]]
+        elif kind == "$_NOT_":
+            row[out] = ~row[ins[0]]
+        else:                                                       # a clock later
+            v = row[ins[0]]
+            row[out] = v << np.uint64(1) | np.concatenate((np.zeros(1, dtype=np.uint64), v[:-1] >> np.uint64(63)))
+    got = sum(np.unpackbits(row[b].view(np.uint8), bitorder="little").astype(np.int64) << k for k, b in enumerate(ports["y"]))
     return verdict(block, got)
 
 
@@ -369,7 +397,7 @@ def simulate(work: Path, block: str, stages: int, zeros: float, clock_ns: float)
             "gate_level_vectors": min(n for n, _ in seen), "gate_level_mismatches": max(bad for _, bad in seen)}
 
 
-def measure(block: str, files: Sequence[Any], top: Optional[str] = None, *, ports: Optional[str] = None, tie: Optional[str] = None, param: Optional[str] = None, zeros: float = 0.0,
+def measure(block: str, files: Sequence[Any], top: Optional[str] = None, *, ports: Optional[str] = None, tie: Optional[str] = None, param: Optional[str] = None, include: Sequence[Any] = (), zeros: float = 0.0,
             clock_ns: float = PERIOD_NS, work: Any = None, say: Callable[[str], None] = lambda line: None) -> Dict[str, Any]:
     """Everything above, in order. ``work`` keeps the netlist, the layout and the logs, and the same question asked again is answered from there."""
     if block not in PORTS:
@@ -385,7 +413,7 @@ def measure(block: str, files: Sequence[Any], top: Optional[str] = None, *, port
     begun = time.monotonic()
     if gone := next((f for f in files if not Path(f).is_file()), None):
         raise PartError(f"no such file: {gone}")
-    asked = hashlib.sha256(json.dumps([block, [Path(f).read_text() for f in files], top, ports, tie, param, zeros, clock_ns, [(_scripts() / n).read_text() for n in _FLOW], [(resource_path("repro", "circuit_corner") / n).read_text() for n in _BF16]]).encode()).hexdigest()
+    asked = hashlib.sha256(json.dumps([block, [Path(f).read_text() for f in files], top, ports, tie, param, [str(d) for d in include], zeros, clock_ns, [(_scripts() / n).read_text() for n in _FLOW], [(resource_path("repro", "circuit_corner") / n).read_text() for n in _BF16]]).encode()).hexdigest()
     if work and (Path(work) / "measured.json").is_file() and (kept := json.loads((Path(work) / "measured.json").read_text())).get("asked") == asked:
         say(f"         already measured, in {work}")
         return kept
@@ -393,7 +421,7 @@ def measure(block: str, files: Sequence[Any], top: Optional[str] = None, *, port
     folder.mkdir(parents=True, exist_ok=True)
     tell = lambda line: say(f"{time.monotonic() - begun:5.0f} s  {line}")
     tell("reading the design with Yosys")
-    design = read(folder, [Path(f) for f in files], block, top, _pairs(ports, "--ports"), _pairs(tie, "--tie"), _pairs(param, "--param"))
+    design = read(folder, [Path(f) for f in files], block, top, _pairs(ports, "--ports"), _pairs(tie, "--tie"), _pairs(param, "--param"), [Path(d) for d in include])
     tell("checking 65,536 operations against exact results")
     registers = check(folder, block)
     stages = max(registers, 1) if design["registered_output"] else registers + 1           # clocks a sum takes through the cell

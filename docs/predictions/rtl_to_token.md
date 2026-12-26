@@ -111,3 +111,18 @@ Two runs tell them apart, predicted before either:
 
 - The original `bf16_mesh.v`, untouched, through this flow: within 3% of the 6.51 and 14.94 above.
 - What this command makes of the design, through the stored block's own flow (`mc_route.sh`, slow and fast libraries, 7.5 ns): within 3% of 7.02 and 16.47, clock within 2% of 2.92.
+
+Two more, 1:58 AM, again before any layout. Each needed a few lines of our own around it (repro/rtl_to_token), since its ports are arrays and enumerations or it comes in three pieces.
+
+| Design | Licence | Commit | The check said |
+|---|---|---|---|
+| openhwgroup/cvfpu `fpnew_fma_multi`, BF16 x BF16 + FP32, two registers (with pulp-platform/common_cells 1.40.0) | Solderpad 0.51 (its leading-zero anticipator is CORE-V Wally's, Apache-2.0 with Solderpad 2.1) | e02e0ad | running |
+| chiplab-research/bf16-fp32-ops, multiplier, then adder | Apache-2.0 | 446a3e4 | right, no registers |
+
+| over our own cell | CVFPU | chiplab |
+|---|---|---|
+| energy, no glitches | 1.0 to 1.3 | 0.8 to 1.2 |
+| glitch energy | 1.0 to 1.5 | 1.5 to 2.5 |
+| clock energy | 1.2 to 1.35: about 366 flip-flops a cell against 290 | 0.5 to 0.7 |
+| area | 1.2 to 1.5 | 0.7 to 1.0 |
+| shortest period | 3.1 to 3.6 ns | 5 to 8 ns |
