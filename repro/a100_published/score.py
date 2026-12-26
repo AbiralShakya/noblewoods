@@ -1,10 +1,9 @@
 """Predicted ratios (after / before, as time) by the rules in RULES.md, for VLSR and for a plain two-limit roofline. Written before the answers were opened."""
-import json,re,sys
-B="/tmp/a1bad-tests/blind"
-def ms(k):
-    try: s=open(f"{B}/out/{k}.json").read()
-    except Exception: return None
-    m=re.search(r'"step_time_s": ([0-9.e-]+)',s); return float(m[1]) if m else None
+import json
+from pathlib import Path
+B=Path(__file__).resolve().parent
+STEPS=json.loads((B/"steps.json").read_text())      # seconds of each step, as VLSR gave them before the answers were opened
+def ms(k): return STEPS.get(k)
 def S(*p):                                   # sum of (weight, job)
     v=[(w,ms(k)) for w,k in p]; return None if any(x is None for _,x in v) else sum(w*x for w,x in v)
 def pair(a,b): return None if a is None or b is None else a/b
@@ -20,7 +19,7 @@ V={
 # per generated or trained token
 if V["c01"]: V["c01"]/=128
 if V["c08"]: V["c08"]/=1.5
-def cfg(n): return json.load(open(f"{B}/cfg/{n}.json"))
+def cfg(n): return json.load(open(B/"cfg"/f"{n}.json"))
 def roof(n,phase,b,s,gpus=1,peak=312e12,wb=2,cb=2,new=1):
     """The larger of operations at peak and bytes at 2.039 TB/s. ``wb``, ``cb``: bytes of a weight, of a cached number."""
     c=cfg(n); L,h,H,K,f,v=(c[k] for k in ("num_hidden_layers","hidden_size","num_attention_heads","num_key_value_heads","intermediate_size","vocab_size")); d=128 if h//H>=128 else h//H
@@ -42,6 +41,8 @@ P={"c01":call("bloom",128,10,100,gpus=8)/call("bloom",1,10,100,gpus=8)/128,"c03"
 "c12":r("llama7g","train",1,131072)/r("llama7","train",1,131072),"c15":r("mixtral","decode",1,105)/r("llama70","decode",1,105),"c16":r("q15moe","decode",1,288)/r("q15","decode",1,288),
 "c19":r("llama7","decode",1,105,wb=1)/r("llama7","decode",1,105),"c20":call("qwen14",1,6144,2048,wb=1)/call("qwen14",1,6144,2048),"c22":r("opt30","prefill",4,512,peak=624e12,wb=1)/r("opt30","prefill",4,512),
 "c26":1/8,"c27":1/2,"c28":1/4}
-json.dump({"vlsr":V,"roofline":P},open(B+"/predictions.json","w"),indent=1)
 if __name__=="__main__":
     for k in P: print(k,"VLSR",None if V[k] is None else round(V[k],4),"roofline",round(P[k],4))
+    stored=json.loads((B/"predictions.json").read_text())
+    assert all(abs(stored[w][k]/v-1)<1e-6 for w,x in (("vlsr",V),("roofline",P)) for k,v in x.items() if v is not None), "not the predictions that were committed"
+    print("as committed")
