@@ -81,10 +81,10 @@ Both came back as predicted, so it is the flow, not the way in (2:05 AM):
 | through the command, kbf2's flow | 6.92 (-1.4%) | 16.04 (-2.6%) | 2.92 | 125 | 2.93 |
 
 **In the stored block's own flow it comes back at the stored value within 3%.** Laid out for the typical library alone, the same circuit takes 7 to 9% less, because its gates are not sized for the slow
-corner. Designs are therefore compared with the second row (data/number_formats/nangate45_bf16_block.json), never with kbf2.
+corner. Designs are therefore compared with the second row (data/number_formats/nangate45_floating_cells.json), never with kbf2.
 
-One thing this shows about the engine: our BF16 cell has 1.3 times its settled energy in glitches (kbf2 1.35, here 1.29). The engine borrows 0.90 from the E4M3 cell. At the same 42% share its
-10.99 pJ would be 12.3. Nothing is changed here.
+It also repeats what one_corner.md found: our BF16 cell has 1.3 times its settled energy in glitches (kbf2 1.35, here 1.29), and the engine borrows 0.90 from the E4M3 cell. At the same 42% share its 10.99 pJ
+would be about 12.3. Nothing is changed here.
 
 ## 4. Designs nobody here wrote (26 December, 1:50 AM, before any layout of them)
 
@@ -143,3 +143,24 @@ Two more, 1:58 AM, again before any layout. Each needed a few lines of our own a
 | clock energy | 1.2 to 1.35: about 366 flip-flops a cell against 290 | 0.5 to 0.7 |
 | area | 1.2 to 1.5 | 0.7 to 1.0 |
 | shortest period | 3.1 to 3.6 ns | 5 to 8 ns |
+
+## 5. The multiply-add of the vector lane (2:15 AM, before any layout of it)
+
+`vlsr circuit lane --rtl`: all four ports FP32. The lane has more in it than a multiply-add, so a design is exchanged for ours by difference. Ours is CVFPU's `fpnew_fma` with three registers, commit e02e0ad, the one the lane
+was built with, between an operand register and, where it has none of its own at the output, a result register. It has not been laid out on its own at this library and clock. What is known: the whole lane,
+24.8 pJ for this operation, 15.8 pJ of clock, 33,444 um2, 2.56 ns; and the same unit laid out for the slow library, 10,177 um2 (with cells sized for it) and 3.14 ns.
+
+- Energy without glitches 16 to 24 pJ: less than the lane's 24.8, which includes its operand and result paths.
+- With all glitches 1.8 to 2.8 times that.
+- Clock 3.5 to 5 pJ; area 8,800 to 10,000 um2; leakage 170 to 230 uW; period 2.9 to 3.2 ns.
+- Our own unit then changes nothing in the chip, by construction.
+
+Two of others go in against it: `fp_fma` with four registers (LATENCY=4) and `fmadd32` with none.
+
+| over ours | `fp_fma`, 4 registers | `fmadd32`, none |
+|---|---|---|
+| energy, no glitches | 0.8 to 1.1 | 0.9 to 1.3 |
+| glitch energy | 0.7 to 1.1 | 1.3 to 2.2 |
+| clock energy | 0.9 to 1.3 | 0.4 to 0.6 |
+| area | 0.9 to 1.2 | 0.8 to 1.1 |
+| period | 0.9 to 1.2 | 2 to 3 |
