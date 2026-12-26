@@ -1083,6 +1083,7 @@ def _check_rack_options(argv: Sequence[str]) -> List[str]:
     counts.add_argument("--optimizer", choices=("adamw", "muon", "sgdm", "lion"))
     counts.add_argument("--recompute", choices=("layers",))
     counts.add_argument("--zero", action="store_true")
+    counts.add_argument("--expert-tokens", choices=("distribution", "busiest_rank"))
     for option in ("--group", "--stages"):
         counts.add_argument(option, type=_positive_int)
     counts.add_argument("--algorithm", choices=rack.ALGORITHMS)

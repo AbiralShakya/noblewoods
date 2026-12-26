@@ -627,11 +627,13 @@ def split_rack(model: str, chip: Any, **point) -> Dict[str, Any]:
 
 def _split_rack(model: str, chip: Any, *, chips: int, split: str, group: int = 8, stages: int = 1, topology: str = "nvl72",
                algorithm: str = "ring", batch: int = 16, context: int = 4096, phase: str = "decode", formats: Optional[str] = None,
-               port_fraction: float = 1.0, build=None, options=None, precision=None, recompute: Optional[str] = None, zero: bool = False) -> Dict[str, Any]:
+               port_fraction: float = 1.0, build=None, options=None, precision=None, recompute: Optional[str] = None, zero: bool = False,
+               expert_tokens: Optional[str] = None) -> Dict[str, Any]:
     """One step on ``chips`` chips with every distinct stage's rank simulated. ``batch`` is sequences per chip, as in ``vlsr.rack``'s ep.
 
     A pipeline keeps ``stages`` microbatches in flight, one a stage: a step is the slowest stage, and moves one microbatch on. A training step with a pipeline runs
-    ``stages`` microbatches through it, fills and drains once, and updates once. ``recompute`` and ``zero``: vlsr.training_step."""
+    ``stages`` microbatches through it, fills and drains once, and updates once. ``recompute`` and ``zero``: vlsr.training_step.
+    ``expert_tokens``: distribution or busiest_rank (workloads.expert_routing) in place of the average number of tokens an expert gets."""
     from vlsr import rack
     from vlsr.roofline import TRAINING_PHASES
     training = phase in TRAINING_PHASES
@@ -642,7 +644,8 @@ def _split_rack(model: str, chip: Any, *, chips: int, split: str, group: int = 8
     ranks = []
     known: Dict[Any, Dict[str, Any]] = {}
     for stage in range(par["pp"]):
-        edit = StepEdit(formats=formats, parallelism=par, stage=stage if par["pp"] > 1 else None, recompute=recompute, zero=zero)
+        edit = StepEdit(formats=formats, parallelism=par, stage=stage if par["pp"] > 1 else None, recompute=recompute, zero=zero,
+                        build={"expert_tokens": expert_tokens} if expert_tokens else {})
         report = _priced_stage(model, chip, edit, known, phase=phase, batch=batch * par["tp"], context=context, build=build, options=options,
                                precision=precision)
         ranks.append((report, edit))
@@ -680,6 +683,10 @@ def _split_rack(model: str, chip: Any, *, chips: int, split: str, group: int = 8
            **({"phases": {name: {"chip_s": slow["chip_phases"].get(name, 0.0), "network_s": slow["network"]["phases"].get(name, 0.0)}
                           for name in ("train_fwd", "train_bwd", "optimizer")}, "recompute": recompute, "zero": zero} if training else {}), "memory_per_chip": fullest, "stages": rows}
     out.update(_power(rows, chips, inside, lv, step, tokens, par["pp"] if training else 1))
+    if expert_tokens:
+        out["expert_tokens"] = expert_tokens
+        shapes = ranks[0][1].workload.meta.get("moe_gemms") or {}
+        out["busiest_rank"] = next((row["busiest_rank"] for row in shapes.values() if "busiest_rank" in row), None)
     out["assumptions"] = _notes(out, par, chips, batch, cfg)
     return out
 
@@ -781,6 +788,9 @@ def _notes(out, par, chips, batch, cfg) -> List[str]:
              f"each chip's own share of the model is simulated ({par['pp']} stage(s), tensor groups of {par['tp']}, experts over {par['ep']} chips); "
              "no share of a one-chip step is assumed", f"{batch} sequences a chip, {chips * batch} in all; uniform routing"]
     inside = chips // par["pp"]
+    if peak := out.get("busiest_rank"):
+        notes.append(f"every layer waits for the chip with the most tokens for its experts: {peak['assignments']:.1f} +- {peak['standard_error']:.1f} (token, expert) pairs over "
+                     f"{peak['samples']} draws, where the average is {peak['average']:.1f}. The energy is that chip's times all chips, so it is high by the work the others do not have")
     if cfg.is_moe and par["ep"] < inside:
         notes.append(f"the experts do not divide over {inside} chips: dealt over {par['ep']}, {inside // par['ep']} copies")
     if out.get("recompute"):

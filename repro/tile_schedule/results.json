@@ -1,0 +1,238 @@
+{
+ "expert_64_read_too_early": {
+  "what": "8 blocks take turns: a sum is asked for 2 clocks before it is there",
+  "rules_broken": 8,
+  "first_broken": "clock 72: reads bank 0 word 0 before the sum it needs is written (readable from clock 74)",
+  "clocks": 265,
+  "conflicts": 0,
+  "checked": 512,
+  "wrong": 512,
+  "first_wrong": {
+   "block": 0,
+   "token": 0,
+   "column": 0,
+   "got": 25178,
+   "exact": -27672
+  }
+ },
+ "expert_64_one_more_block": {
+  "what": "9 blocks take turns: no stall",
+  "rules_broken": 0,
+  "first_broken": null,
+  "clocks": 287,
+  "conflicts": 0,
+  "checked": 576,
+  "wrong": 0
+ },
+ "expert_64_stall": {
+  "what": "8 blocks, each later fold 8 clocks late, the loader's steps unchanged",
+  "rules_broken": 0,
+  "first_broken": null,
+  "clocks": 273,
+  "conflicts": 0,
+  "checked": 512,
+  "wrong": 0
+ },
+ "expert_64_shortest_stall": {
+  "what": "8 blocks, each later fold 2 clocks late, weight groups by their last possible clock",
+  "rules_broken": 0,
+  "first_broken": null,
+  "clocks": 267,
+  "conflicts": 0,
+  "checked": 512,
+  "wrong": 0
+ },
+ "expert_128_read_too_early": {
+  "what": "16 blocks take turns: a sum is asked for 2 clocks before it is there",
+  "rules_broken": 16,
+  "first_broken": "clock 136: reads bank 0 word 0 before the sum it needs is written (readable from clock 138)",
+  "clocks": 456,
+  "conflicts": 0,
+  "checked": 1024,
+  "wrong": 1024,
+  "first_wrong": {
+   "block": 0,
+   "token": 0,
+   "column": 0,
+   "got": -30458,
+   "exact": 95055
+  }
+ },
+ "expert_128_one_more_block": {
+  "what": "17 blocks take turns: no stall",
+  "rules_broken": 0,
+  "first_broken": null,
+  "clocks": 478,
+  "conflicts": 0,
+  "checked": 1088,
+  "wrong": 0
+ },
+ "expert_128_stall": {
+  "what": "16 blocks, each later fold 8 clocks late, the loader's steps unchanged",
+  "rules_broken": 0,
+  "first_broken": null,
+  "clocks": 464,
+  "conflicts": 0,
+  "checked": 1024,
+  "wrong": 0
+ },
+ "expert_128_shortest_stall": {
+  "what": "16 blocks, each later fold 2 clocks late, weight groups by their last possible clock",
+  "rules_broken": 0,
+  "first_broken": null,
+  "clocks": 458,
+  "conflicts": 0,
+  "checked": 1024,
+  "wrong": 0
+ },
+ "dense_64_read_too_early": {
+  "what": "2 blocks take turns: a sum is asked for 2 clocks before it is there",
+  "rules_broken": 32,
+  "first_broken": "clock 96: reads bank 0 word 0 before the sum it needs is written (readable from clock 98)",
+  "clocks": 295,
+  "conflicts": 0,
+  "checked": 2048,
+  "wrong": 2048,
+  "first_wrong": {
+   "block": 0,
+   "token": 0,
+   "column": 0,
+   "got": -96209,
+   "exact": -145102
+  }
+ },
+ "dense_64_one_more_block": {
+  "what": "3 blocks take turns: no stall",
+  "rules_broken": 0,
+  "first_broken": null,
+  "clocks": 389,
+  "conflicts": 0,
+  "checked": 3072,
+  "wrong": 0
+ },
+ "dense_64_stall": {
+  "what": "2 blocks, each later fold 2 clocks late, the loader's steps unchanged",
+  "rules_broken": 0,
+  "first_broken": null,
+  "clocks": 297,
+  "conflicts": 0,
+  "checked": 2048,
+  "wrong": 0
+ },
+ "dense_64_shortest_stall": {
+  "what": "2 blocks, each later fold 2 clocks late, weight groups by their last possible clock",
+  "rules_broken": 0,
+  "first_broken": null,
+  "clocks": 297,
+  "conflicts": 0,
+  "checked": 2048,
+  "wrong": 0
+ },
+ "dense_128_read_too_early": {
+  "what": "8 blocks take turns: a sum is asked for 2 clocks before it is there",
+  "rules_broken": 128,
+  "first_broken": "clock 144: reads bank 0 word 0 before the sum it needs is written (readable from clock 146)",
+  "clocks": 471,
+  "conflicts": 0,
+  "checked": 8192,
+  "wrong": 8192,
+  "first_wrong": {
+   "block": 0,
+   "token": 0,
+   "column": 0,
+   "got": -21378,
+   "exact": -47857
+  }
+ },
+ "dense_128_one_more_block": {
+  "what": "9 blocks take turns: no stall",
+  "rules_broken": 0,
+  "first_broken": null,
+  "clocks": 517,
+  "conflicts": 0,
+  "checked": 9216,
+  "wrong": 0
+ },
+ "dense_128_stall": {
+  "what": "8 blocks, each later fold 8 clocks late, the loader's steps unchanged",
+  "rules_broken": 0,
+  "first_broken": null,
+  "clocks": 479,
+  "conflicts": 0,
+  "checked": 8192,
+  "wrong": 0
+ },
+ "dense_128_shortest_stall": {
+  "what": "8 blocks, each later fold 2 clocks late, weight groups by their last possible clock",
+  "rules_broken": 0,
+  "first_broken": null,
+  "clocks": 473,
+  "conflicts": 0,
+  "checked": 8192,
+  "wrong": 0
+ },
+ "expert_64_groups_together": {
+  "what": "weight groups 8 clocks apart: eight tiles want the bus in the same clock",
+  "rules_broken": 23,
+  "first_broken": "clock 8: weight groups 1;0 of tiles 0.0;1.0 ask for the bus at once",
+  "clocks": 287,
+  "conflicts": 0,
+  "checked": 576,
+  "wrong": 576,
+  "first_wrong": {
+   "block": 0,
+   "token": 0,
+   "column": 0,
+   "got": -4614,
+   "exact": 58041
+  }
+ },
+ "expert_64_groups_at_once": {
+  "what": "weight groups 1 clock apart: weights overwritten before the tile before has used them",
+  "rules_broken": 119,
+  "first_broken": "clock 9: group 1 of tile 1.0 overwrites weights the tile before has not taken over (not before clock 16)",
+  "clocks": 287,
+  "conflicts": 0,
+  "checked": 576,
+  "wrong": 576,
+  "first_wrong": {
+   "block": 0,
+   "token": 0,
+   "column": 0,
+   "got": 30642,
+   "exact": 58041
+  }
+ },
+ "expert_128_groups_together": {
+  "what": "weight groups 16 clocks apart: eight tiles want the bus in the same clock",
+  "rules_broken": 44,
+  "first_broken": "clock 16: weight groups 1;0 of tiles 0.0;2.0 ask for the bus at once",
+  "clocks": 478,
+  "conflicts": 0,
+  "checked": 1088,
+  "wrong": 1088,
+  "first_wrong": {
+   "block": 0,
+   "token": 0,
+   "column": 0,
+   "got": -46703,
+   "exact": -188009
+  }
+ },
+ "expert_128_groups_at_once": {
+  "what": "weight groups 1 clock apart: weights overwritten before the tile before has used them",
+  "rules_broken": 231,
+  "first_broken": "clock 9: group 1 of tile 1.0 overwrites weights the tile before has not taken over (not before clock 24)",
+  "clocks": 478,
+  "conflicts": 0,
+  "checked": 1088,
+  "wrong": 1088,
+  "first_wrong": {
+   "block": 0,
+   "token": 0,
+   "column": 0,
+   "got": -11751,
+   "exact": -188009
+  }
+ }
+}

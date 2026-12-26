@@ -74,6 +74,11 @@ OPTIONS: Dict[str, tuple] = {
                        "The chosen experts' weights go from HBM into the arrays while the products run. Today they are fetched whole "
                        "first, into storage the die does not have (320 MB a layer at 16 users). The buffer that puts HBM's replies "
                        "back in order is in the area, leakage and energy.", "vlsr/array_corrections.py, workloads/builders.py"),
+    "expert_tokens": (("distribution", "busiest_rank"),
+                      "How many tokens each touched expert gets. Left out: all the rounded average. An array takes at least its loading time for a tile, so the time of an "
+                      "expert is a maximum and the average is not enough. distribution: the binomial number that independent tokens give. busiest_rank: the same on one chip; where "
+                      "experts are dealt over chips, the chip with the most tokens, which the others wait for.",
+                      "workloads/expert_routing.py, docs/results/expert_tokens.md"),
     "sum_readback": (("counted",),
                      "A partial sum can be read back only after it has left the array and been written: 3 clocks a row for BF16, 1 for "
                      "INT8, and 2 more. Folds of one block wait for it unless other blocks or separate sums fill the time.",

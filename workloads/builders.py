@@ -93,7 +93,8 @@ from typing import Any, Dict, Iterable, List, Literal, Mapping, Optional, Sequen
 
 from vlsr.ir import FORMAT_BITS, Access, AddressSpan, Op, RotaryTable, Scenario, SoftmaxReduction, Tensor, VectorAccess, Workload
 from workloads import format_recipes
-from workloads.expert_routing import Law, PROBS, FIELD as ROUTING_FIELD, inclusion, layer_map, peak_bounds, routing_options
+from workloads.expert_routing import (Law, PROBS, FIELD as ROUTING_FIELD, TOKENS, TOKENS_FIELD, busiest_rank, inclusion, layer_map, peak_bounds,
+                                      routing_options, token_histogram, whole_experts, whole_rank)
 from workloads.hf import (_QKV, AttentionSpec, CompressedAttentionSpec, KimiDeltaAttentionSpec, LatentAttentionSpec,
                           LayerSpec, LinearAttentionSpec, Mamba2Spec, ManifoldHyperConnectionSpec, MLPSpec, ModelConfig,
                           kda_decay_params)
@@ -243,6 +244,10 @@ class BuildOptions:
     execution_style: Optional[str] = None
     sampling_temperature: float = 1.0
     expert_routing: Optional[Mapping[str, Any]] = None
+    # Tokens an expert gets where ``expert_routing`` is left out. "mean" (the default): every touched expert the rounded average.
+    # "distribution": the binomial number that independent tokens give, as whole experts. "busiest_rank": under expert parallelism the
+    # rank with the most tokens, which the others wait for. A chip file asks with accuracy: {expert_tokens: ...}.
+    expert_tokens: Optional[str] = None
 
 
 def _dim(x: float) -> int:
@@ -1549,6 +1554,18 @@ def _moe(b: _Builder, ls: LayerSpec, m: MLPSpec, x: Tensor, out: Tensor) -> None
     mbs = c.mb
     tok_mb = group_tokens / mbs
     uniq_mb = float(sum(1.0 - (1.0 - qe) ** tok_mb for qe in q_chip))
+    # Tokens each expert gets: today's rounded average, the binomial number, or the busiest rank's own.
+    from vlsr.accuracy import choice
+    counted = c.opt.expert_tokens or choice("expert_tokens") or "mean"
+    shapes, peak = None, None
+    if counted == "busiest_rank" and ep_deg > 1:
+        peak = busiest_rank(tuple(full), k, tok_mb, ep_deg)
+        shapes = whole_rank(peak["tokens_by_expert"])
+        uniq_mb = float(sum(count for _, count in shapes))
+    elif counted != "mean":
+        shapes = whole_experts(token_histogram(q_chip, tok_mb), uniq_mb, assign / mbs)
+    # The pairs the experts here compute. The dispatch and combine kernels work on the tokens this chip owns, which stay the average.
+    served = assign if peak is None else mbs * sum(rows * count for rows, count in shapes)
     b.unique_experts[b.prefix] = uniq_mb
     routed = x
     if m.expert_dim:
@@ -1556,8 +1573,8 @@ def _moe(b: _Builder, ls: LayerSpec, m: MLPSpec, x: Tensor, out: Tensor) -> None
         wld = b.weight("moe.latent_down", "moe_latent", D * d, D * d, matrices=[(D, d, 1)])
         b.matmul("latent_down", tok, D, d, w=wld, component="moe_latent", ins=[(x, x.bytes)],
                  outs=[(routed, routed.bytes)], fusion=nm("latent_down.gemm_epilogue"))
-    perm = b.act("moe_permuted", assign * D)
-    b.gather("moe_permute", assign, D * _fb(c.act), src=[(routed, routed.bytes)], outs=[(perm, perm.bytes)],
+    perm = b.act("moe_permuted", served * D)
+    b.gather("moe_permute", assign, D * _fb(c.act), src=[(routed, routed.bytes)], outs=[(perm, perm.bytes * (assign / served))],
              fusion=nm("moe_dispatch"))
     # dispatch: the group's tokens are split evenly over its ep members (sequence-parallel inside a TP group),
     # each sends top_k copies of its tokens: send buffer = group_tokens / ep * k * d
@@ -1578,7 +1595,6 @@ def _moe(b: _Builder, ls: LayerSpec, m: MLPSpec, x: Tensor, out: Tensor) -> None
     sel13, sel2 = fetched * w13.bytes / e_chip, fetched * w2.bytes / e_chip
     # the selected experts' weights are fetched by data-dependent addressing: the gather holds that traffic and
     # the grouped GEMMs below declare the same banks as their weight operand (zero-byte accesses)
-    from vlsr.accuracy import choice
     streamed = choice("expert_weights") == "streamed" and not c.training
     if not streamed:
         b.gather("experts.select", fetched, per_exp, src=[(w13, sel13), (w2, sel2)], fusion=nm("experts"))
@@ -1587,34 +1603,37 @@ def _moe(b: _Builder, ls: LayerSpec, m: MLPSpec, x: Tensor, out: Tensor) -> None
     # Grouped GEMMs per microbatch: the expected assignments spread over the expected touched experts as integer
     # token counts (some experts get one row more), so m * n * k * count is the FLOP count and mappers see the
     # real per-expert row counts.
-    shapes = _expert_rows(assign / mbs, uniq_mb)
-    b.moe_shapes[b.prefix] = {"assignments_per_microbatch": assign / mbs, "unique_experts_per_microbatch": uniq_mb,
-                              "microbatches": mbs, "gemms_per_microbatch": [list(t) for t in shapes]}
-    hmid = b.act("moe_up", assign * n_up * f, transient=True)
+    if shapes is None:
+        shapes = _expert_rows(assign / mbs, uniq_mb)
+    b.moe_shapes[b.prefix] = {"assignments_per_microbatch": served / mbs, "unique_experts_per_microbatch": uniq_mb,
+                              "microbatches": mbs, "gemms_per_microbatch": [list(t) for t in shapes],
+                              **({"expert_tokens": counted} if counted != "mean" else {}), **({"busiest_rank": {**peak, "average": assign / mbs}} if peak else {})}
+    suffixes = ("", ".rest") if counted == "mean" else ("", *(f".tokens_{rows}" for rows, _ in shapes[1:]))
+    hmid = b.act("moe_up", served * n_up * f, transient=True)
     # each grouped GEMM reads the weights of its `cnt` experts (share of the gathered slices by GEMM count) and the
     # activations of its rows * cnt assignments (share of the permuted rows by row count)
     inst = sum(cnt for _, cnt in shapes) or 1
     n_rows = sum(rows * cnt for rows, cnt in shapes) or 1
-    for suffix, (rows, cnt) in zip(("", ".rest"), shapes):
+    for suffix, (rows, cnt) in zip(suffixes, shapes):
         share, rshare = cnt / inst, rows * cnt / n_rows
         b.matmul(f"experts.gate_up{suffix}", rows, n_up * f, D, cnt * mbs, w=w13, **weights(sel13 * share),
                  component="experts", ins=[(perm, perm.bytes * rshare)], outs=[(hmid, hmid.bytes * rshare)],
                  fusion=nm("experts"), token_dim=False)
-    act = b.act("moe_act", assign * f, transient=True)
-    vops = _vadd(_act(m.activation, assign * f), _v(mul=assign * f if m.gated else 0))
+    act = b.act("moe_act", served * f, transient=True)
+    vops = _vadd(_act(m.activation, served * f), _v(mul=served * f if m.gated else 0))
     if m.act_clamp:
-        vops = _vadd(vops, _v(compare=_CLAMP_COMPARES * assign * f))
+        vops = _vadd(vops, _v(compare=_CLAMP_COMPARES * served * f))
     if m.act_softcap:
-        vops = _vadd(vops, _tanh(2 * assign * f), _v(mul=4 * assign * f))
-    b.vector("experts.act", vops, shape=(assign, f), ins=[(hmid, hmid.bytes)], outs=[(act, act.bytes)], fusion=nm("experts"))
-    eo = b.act("moe_expert_out", assign * D)
-    for suffix, (rows, cnt) in zip(("", ".rest"), shapes):
+        vops = _vadd(vops, _tanh(2 * served * f), _v(mul=4 * served * f))
+    b.vector("experts.act", vops, shape=(served, f), ins=[(hmid, hmid.bytes)], outs=[(act, act.bytes)], fusion=nm("experts"))
+    eo = b.act("moe_expert_out", served * D)
+    for suffix, (rows, cnt) in zip(suffixes, shapes):
         share, rshare = cnt / inst, rows * cnt / n_rows
         b.matmul(f"experts.down{suffix}", rows, D, f, cnt * mbs, w=w2, **weights(sel2 * share), component="experts",
                  ins=[(act, act.bytes * rshare)], outs=[(eo, eo.bytes * rshare)], fusion=nm("experts"), token_dim=False)
     b.collective("moe.ep_combine", "all_to_all", a2a, ep_deg, "ep")
     combined = b.act("moe_latent_out", tok * D) if m.expert_dim else out
-    b.vector("moe_combine", _v(mul=assign * D, add=assign * D), shape=(assign, D), ins=[(eo, eo.bytes)],
+    b.vector("moe_combine", _v(mul=assign * D, add=assign * D), shape=(assign, D), ins=[(eo, eo.bytes * (assign / served))],
              outs=[(combined, combined.bytes)], fusion=nm("moe_combine"))
     if m.expert_dim:
         # the combined latent is completed over tp before its (replicated) norm and up-projection, so the TP-sharded
@@ -3007,6 +3026,11 @@ def build_workload(cfg: ModelConfig, scenario: Scenario, options: Optional[Build
             raise ValueError(f"workload.model.num_experts_per_tok: physical layer {layer} needs an integer "
                              f"from 1 to {spec.n_experts} (got {spec.top_k})")
     laws = routing_options(opt.expert_routing)
+    if opt.expert_tokens is not None:
+        if opt.expert_tokens not in TOKENS:
+            raise ValueError(f"{TOKENS_FIELD}: choose {', '.join(TOKENS)}")
+        if laws is not None:
+            raise ValueError(f"{TOKENS_FIELD}: expert_routing already draws every rank's token counts; leave one of the two out")
     try:
         _, span = _ep_layout(par.tp, par.ep)
     except NotImplementedError as exc:

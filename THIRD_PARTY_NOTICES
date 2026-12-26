@@ -64,3 +64,10 @@ third_party/hotspot/install.sh; it is not distributed here.
 third_party/hotspot/patches holds VLSR modifications to HotSpot source
 files, distributed under HotSpot's license terms, which are reproduced in
 third_party/hotspot/LICENSE.
+
+repro/expert_tokens/picks.json holds counts made from the router traces in
+https://github.com/ArtyomITA/qwen4-expert-xray (commit
+3c99d09db3688e0e61df9a99da1ac5c3cf25e074), whose data are licensed under
+CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Changed: the
+choices of 16,530 tokens were added up by layer and expert. The traces
+themselves are not distributed here.

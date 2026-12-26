@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from functools import cached_property
 from itertools import combinations, product
+from functools import lru_cache
 import math
 import random
 from typing import Mapping
@@ -402,3 +403,102 @@ def routing_options(raw):
     if not error:
         raise ValueError(f"{FIELD}.relative_se: expected a positive relative standard error target")
     return Routing(law, layers, raw.get("default"), seed, minimum, maximum, error)
+
+
+# ---------------------------------------------------------------- how many tokens each expert gets, on the marginal path
+
+TOKENS = ("mean", "distribution", "busiest_rank")
+TOKENS_FIELD = "workload.build.expert_tokens"
+RANK_DRAWS = 200_000        # tokens drawn for the busiest rank, over all samples
+RANK_SAMPLES = (64, 1024)   # and the fewest and the most samples
+
+
+def token_histogram(probabilities, tokens):
+    """Expected number of experts that get m tokens, for m = 1 .. ``tokens``. Tokens are independent, so an expert with inclusion
+    probability q gets a binomial number: sum over experts of C(N, m) q^m (1 - q)^(N - m)."""
+    tokens = int(round(tokens))
+    found = [0.0] * (tokens + 1)
+    for q, experts in Counter(probabilities).items():
+        if q >= 1:
+            found[tokens] += experts
+        elif q > 0:
+            log_q, log_rest, whole = math.log(q), math.log1p(-q), math.lgamma(tokens + 1)
+            for m in range(tokens + 1):
+                found[m] += experts * math.exp(whole - math.lgamma(m + 1) - math.lgamma(tokens - m + 1) + m * log_q + (tokens - m) * log_rest)
+    return {m: count for m, count in enumerate(found) if m and count}
+
+
+def whole_experts(histogram, experts, assignments):
+    """A histogram of whole experts as close to ``histogram`` as whole experts allow: ``experts`` of them with ``assignments`` tokens together.
+
+    Expert i of n gets the (i + 1/2) / n quantile. What the rounding leaves of the token count is then made up one token at a time, by
+    the experts whose quantile is nearest to the step. Returns (tokens, experts) pairs, most tokens first."""
+    total = math.fsum(histogram.values())
+    n = min(max(int(round(experts)), 1), max(int(round(assignments)), 1))
+    if not total or assignments <= 0:
+        return []
+    counts, below = sorted(histogram.items()), []
+    seen = 0.0
+    for m, count in counts:
+        seen += count / total
+        below.append((m, seen))
+    rows, at = [], 0
+    for i in range(n):
+        while at < len(below) - 1 and below[at][1] < (i + 0.5) / n:
+            at += 1
+        rows.append(below[at][0])
+    missing = int(round(assignments)) - sum(rows)
+    while missing:
+        up = missing > 0
+        # The expert at the edge of its run moves: the last with m tokens to m + 1, or the first with m to m - 1. Each run's edge is off by this much.
+        best = None
+        for i in range(n):
+            edge = (i == n - 1 or rows[i + 1] > rows[i]) if up else (rows[i] > 1 and (i == 0 or rows[i - 1] < rows[i]))
+            if edge:
+                share = next(s for m, s in below if m >= rows[i] - (0 if up else 1))
+                off = abs(share - (i + (0 if up else 1)) / n)
+                if best is None or off < best[0]:
+                    best = off, i
+        rows[best[1]] += 1 if up else -1
+        missing += -1 if up else 1
+        rows.sort()
+    return sorted(Counter(rows).items(), reverse=True)
+
+
+@lru_cache(maxsize=256)
+def busiest_rank(probabilities, top_k, tokens, ranks, seed=0):
+    """The rank with the most (token, expert) pairs, over seeded draws of ``tokens`` tokens on ``ranks`` equal ranges of experts.
+
+    Uniform probabilities draw distinct top-k subsets. Other marginals leave the joint law open, and each expert's count is then drawn on
+    its own. Returns the mean of the peak, its standard error, its 95% quantile and the mean number of tokens of the busiest rank's
+    experts, most first."""
+    import numpy as np
+
+    experts, tokens = len(probabilities), int(round(tokens))
+    rng, samples = np.random.default_rng(seed), max(RANK_SAMPLES[0], min(RANK_SAMPLES[1], RANK_DRAWS // max(tokens, 1)))
+    uniform = len(set(probabilities)) == 1
+    peaks, shapes = [], np.zeros(experts // ranks)
+    for _ in range(samples):
+        if uniform:
+            chosen = rng.random((tokens, experts)).argpartition(top_k - 1, axis=1)[:, :top_k] if top_k < experts else np.tile(np.arange(experts), (tokens, 1))
+            counts = np.bincount(chosen.ravel(), minlength=experts)
+        else:
+            counts = rng.binomial(tokens, probabilities)
+        by_rank = counts.reshape(ranks, -1)
+        load = by_rank.sum(axis=1)
+        top = int(load.argmax())
+        peaks.append(int(load[top]))
+        shapes += np.sort(by_rank[top])[::-1]
+    peaks = np.asarray(peaks, float)
+    return {"assignments": float(peaks.mean()), "standard_error": float(peaks.std(ddof=1) / math.sqrt(samples)), "samples": samples,
+            "q95": float(np.quantile(peaks, 0.95)), "tokens_by_expert": tuple(float(x) for x in shapes / samples),
+            "law": "uniform_subsets" if uniform else "independent experts"}
+
+
+def whole_rank(tokens_by_expert):
+    """Mean token counts of a rank's experts as whole counts with the same total, largest remainder first."""
+    rows = [math.floor(x) for x in tokens_by_expert]
+    left = int(round(math.fsum(tokens_by_expert))) - sum(rows)
+    for i in sorted(range(len(rows)), key=lambda i: rows[i] - tokens_by_expert[i])[:left]:
+        rows[i] += 1
+    return sorted(Counter(n for n in rows if n).items(), reverse=True)

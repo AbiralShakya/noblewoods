@@ -1,0 +1,254 @@
+{
+ "all four": {
+  "tokens": 16530,
+  "share_of_busiest_tenth": 0.3268027828191168,
+  "busiest_over_average": 5.285226860254083,
+  "users": {
+   "1": {
+    "distinct_drawn": 8.0,
+    "distinct_binomial": 7.999999999999998,
+    "distinct_uniform": 8.0,
+    "cost4_drawn": 32.0,
+    "cost4_binomial": 31.999999999999993,
+    "cost4_uniform": 32.0,
+    "cost8_drawn": 64.0,
+    "cost8_binomial": 63.999999999999986,
+    "cost8_uniform": 64.0,
+    "taller_drawn": 1.0,
+    "taller_binomial": 1.0,
+    "taller_uniform": 1.0
+   },
+   "16": {
+    "distinct_drawn": 86.22325,
+    "distinct_binomial": 86.15782721926678,
+    "distinct_uniform": 101.96216232138948,
+    "cost4_drawn": 345.82375,
+    "cost4_binomial": 345.5744959538457,
+    "cost4_uniform": 407.8751326866447,
+    "cost8_drawn": 689.791,
+    "cost8_binomial": 689.2639401182253,
+    "cost8_uniform": 815.6972986408565,
+    "taller_drawn": 1.0026913949297687,
+    "taller_binomial": 1.0027348765541728,
+    "taller_uniform": 1.0000649342991832
+   },
+   "64": {
+    "distinct_drawn": 167.096,
+    "distinct_binomial": 167.103065075488,
+    "distinct_uniform": 222.4424876855104,
+    "cost4_drawn": 768.36275,
+    "cost4_binomial": 768.1077278190317,
+    "cost4_uniform": 907.5665967727045,
+    "cost8_drawn": 1353.3875,
+    "cost8_binomial": 1353.0736430546408,
+    "cost8_uniform": 1779.5908704202197,
+    "taller_drawn": 1.1354660065945636,
+    "taller_binomial": 1.135352435193379,
+    "taller_uniform": 1.0199721878303392
+   },
+   "128": {
+    "distinct_drawn": 198.24575,
+    "distinct_binomial": 198.37520851688407,
+    "distinct_uniform": 251.60114596587061,
+    "cost4_drawn": 1220.92325,
+    "cost4_binomial": 1221.1670358920178,
+    "cost4_uniform": 1203.3053879490133,
+    "cost8_drawn": 1754.98375,
+    "cost8_binomial": 1756.1291131900252,
+    "cost8_uniform": 2020.48406905805,
+    "taller_drawn": 1.3913784101989548,
+    "taller_binomial": 1.390748580750713,
+    "taller_uniform": 1.1911060387721784
+   }
+  }
+ },
+ "code only": {
+  "tokens": 8257,
+  "share_of_busiest_tenth": 0.44376703100399667,
+  "busiest_over_average": 8.889427152718905,
+  "users": {
+   "1": {
+    "distinct_drawn": 8.0,
+    "distinct_binomial": 8.0,
+    "distinct_uniform": 8.0,
+    "cost4_drawn": 32.0,
+    "cost4_binomial": 32.0,
+    "cost4_uniform": 32.0,
+    "cost8_drawn": 64.0,
+    "cost8_binomial": 64.0,
+    "cost8_uniform": 64.0,
+    "taller_drawn": 1.0,
+    "taller_binomial": 1.0,
+    "taller_uniform": 1.0
+   },
+   "16": {
+    "distinct_drawn": 76.39225,
+    "distinct_binomial": 76.59261099925597,
+    "distinct_uniform": 101.96216232138948,
+    "cost4_drawn": 309.9675,
+    "cost4_binomial": 310.590120635758,
+    "cost4_uniform": 407.8751326866447,
+    "cost8_drawn": 611.22625,
+    "cost8_binomial": 612.817251086694,
+    "cost8_uniform": 815.6972986408565,
+    "taller_drawn": 1.0142479973659506,
+    "taller_binomial": 1.0136467930202555,
+    "taller_uniform": 1.0000649342991832
+   },
+   "64": {
+    "distinct_drawn": 146.02925,
+    "distinct_binomial": 145.95455024677722,
+    "distinct_uniform": 222.4424876855104,
+    "cost4_drawn": 736.204,
+    "cost4_binomial": 736.7873447604977,
+    "cost4_uniform": 907.5665967727045,
+    "cost8_drawn": 1222.758,
+    "cost8_binomial": 1223.2915350774024,
+    "cost8_uniform": 1779.5908704202197,
+    "taller_drawn": 1.2041695903850147,
+    "taller_binomial": 1.2045981250313782,
+    "taller_uniform": 1.0199721878303392
+   },
+   "128": {
+    "distinct_drawn": 177.40625,
+    "distinct_binomial": 177.15039434131978,
+    "distinct_uniform": 251.60114596587061,
+    "cost4_drawn": 1222.2915,
+    "cost4_binomial": 1221.4660226375636,
+    "cost4_uniform": 1203.3053879490133,
+    "cost8_drawn": 1703.18275,
+    "cost8_binomial": 1700.813048799806,
+    "cost8_uniform": 2020.48406905805,
+    "taller_drawn": 1.4353028176218907,
+    "taller_binomial": 1.4363319043201157,
+    "taller_uniform": 1.1911060387721784
+   }
+  }
+ },
+ "chat only": {
+  "tokens": 4079,
+  "share_of_busiest_tenth": 0.4954906227016426,
+  "busiest_over_average": 9.708261828879628,
+  "users": {
+   "1": {
+    "distinct_drawn": 8.0,
+    "distinct_binomial": 8.0,
+    "distinct_uniform": 8.0,
+    "cost4_drawn": 32.0,
+    "cost4_binomial": 32.0,
+    "cost4_uniform": 32.0,
+    "cost8_drawn": 64.0,
+    "cost8_binomial": 64.0,
+    "cost8_uniform": 64.0,
+    "taller_drawn": 1.0,
+    "taller_binomial": 1.0,
+    "taller_uniform": 1.0
+   },
+   "16": {
+    "distinct_drawn": 69.8225,
+    "distinct_binomial": 69.54346788684593,
+    "distinct_uniform": 101.96216232138948,
+    "cost4_drawn": 284.6665,
+    "cost4_binomial": 283.6514152775154,
+    "cost4_uniform": 407.8751326866447,
+    "cost8_drawn": 558.68325,
+    "cost8_binomial": 556.4603061121518,
+    "cost8_uniform": 815.6972986408565,
+    "taller_drawn": 1.0190622324904137,
+    "taller_binomial": 1.0194848119870994,
+    "taller_uniform": 1.0000649342991832
+   },
+   "64": {
+    "distinct_drawn": 121.477,
+    "distinct_binomial": 121.2692150091757,
+    "distinct_uniform": 222.4424876855104,
+    "cost4_drawn": 673.78,
+    "cost4_binomial": 673.3108660422987,
+    "cost4_uniform": 907.5665967727045,
+    "cost8_drawn": 1043.7665,
+    "cost8_binomial": 1042.5473439585724,
+    "cost8_uniform": 1779.5908704202197,
+    "taller_drawn": 1.2910550396089546,
+    "taller_binomial": 1.2916648245166966,
+    "taller_uniform": 1.0199721878303392
+   },
+   "128": {
+    "distinct_drawn": 144.64425,
+    "distinct_binomial": 144.1444287544284,
+    "distinct_uniform": 251.60114596587061,
+    "cost4_drawn": 1169.57875,
+    "cost4_binomial": 1167.9488413346248,
+    "cost4_uniform": 1203.3053879490133,
+    "cost8_drawn": 1514.19475,
+    "cost8_binomial": 1510.0415791904966,
+    "cost8_uniform": 2020.48406905805,
+    "taller_drawn": 1.5448194494136238,
+    "taller_binomial": 1.5469095122012986,
+    "taller_uniform": 1.1911060387721784
+   }
+  }
+ },
+ "mathematics only": {
+  "tokens": 4194,
+  "share_of_busiest_tenth": 0.6364300190748688,
+  "busiest_over_average": 17.061325703385787,
+  "users": {
+   "1": {
+    "distinct_drawn": 8.0,
+    "distinct_binomial": 8.0,
+    "distinct_uniform": 8.0,
+    "cost4_drawn": 32.0,
+    "cost4_binomial": 32.0,
+    "cost4_uniform": 32.0,
+    "cost8_drawn": 64.0,
+    "cost8_binomial": 64.0,
+    "cost8_uniform": 64.0,
+    "taller_drawn": 1.0,
+    "taller_binomial": 1.0,
+    "taller_uniform": 1.0
+   },
+   "16": {
+    "distinct_drawn": 60.36925,
+    "distinct_binomial": 60.231858463246716,
+    "distinct_uniform": 101.96216232138948,
+    "cost4_drawn": 260.4155,
+    "cost4_binomial": 259.9778045446118,
+    "cost4_uniform": 407.8751326866447,
+    "cost8_drawn": 485.67925,
+    "cost8_binomial": 484.61541678642755,
+    "cost8_uniform": 815.6972986408565,
+    "taller_drawn": 1.072376470685128,
+    "taller_binomial": 1.0729242014980522,
+    "taller_uniform": 1.0000649342991832
+   },
+   "64": {
+    "distinct_drawn": 116.54525,
+    "distinct_binomial": 116.40586806343944,
+    "distinct_uniform": 222.4424876855104,
+    "cost4_drawn": 703.139,
+    "cost4_binomial": 702.3317084285884,
+    "cost4_uniform": 907.5665967727045,
+    "cost8_drawn": 1082.14275,
+    "cost8_binomial": 1080.77951297131,
+    "cost8_uniform": 1779.5908704202197,
+    "taller_drawn": 1.2995309537489395,
+    "taller_binomial": 1.2996762059223679,
+    "taller_uniform": 1.0199721878303392
+   },
+   "128": {
+    "distinct_drawn": 145.92575,
+    "distinct_binomial": 145.33195802001,
+    "distinct_uniform": 251.60114596587061,
+    "cost4_drawn": 1209.7465,
+    "cost4_binomial": 1208.0655038634327,
+    "cost4_uniform": 1203.3053879490133,
+    "cost8_drawn": 1626.817,
+    "cost8_binomial": 1622.855121672664,
+    "cost8_uniform": 2020.48406905805,
+    "taller_drawn": 1.4872557884506985,
+    "taller_binomial": 1.4888149752003605,
+    "taller_uniform": 1.1911060387721784
+   }
+  }
+ }
+}
