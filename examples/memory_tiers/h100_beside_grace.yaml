@@ -1,0 +1,5 @@
+# An H100 with a Grace CPU's LPDDR5X behind NVLink-C2C, as in a GH200:  vlsr memory --chip nvidia_h100_sxm --tiers examples/memory_tiers/h100_beside_grace.yaml
+# The GPU is the 80 GB SXM part; a GH200's has 96 GB or more, so more users fit there. Nobody publishes the link's energy as a number, so the energy column is empty.
+link: {name: NVLink-C2C, kind: nvlink_c2c, bytes_per_s: 375.0e+9, source: "Schieffer et al., ICPP 2024, section 2, arXiv:2407.07850: 375 GB/s host to device, Comm|Scope"}
+tiers:
+  lpddr: {}                 # its numbers: data/host/memory_tiers.yaml

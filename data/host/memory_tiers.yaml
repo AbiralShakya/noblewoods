@@ -9,19 +9,28 @@ sources:
   micron_ddr5: {title: "Micron 16 Gb DDR5 die D, IDD limits", note: "vlsr/backends/ramulator_data/ddr5.json; IDD2N x 1.1 V + IPP2N x 1.8 V = 66.5 mW for each 2 GB"}
   nvbandwidth_a100: {title: "nvbandwidth issue 53: eight A100-SXM4-80GB, two Xeon 8358, PCIe 4.0", url: "https://github.com/NVIDIA/nvbandwidth/issues/53", method: "nvbandwidth 0.8, pinned memory, copy engines, each GPU alone",
                      quote: "Unidirectional: 24.81 GB/s in, 25.89 out. Both ways at once: 11.7 in, 24.3 out"}
-  repo_prices: {title: "vlsr/presets/fabric/cost.yaml, memory_per_gb.ddr", note: "low, middle and high purchase prices, assumed there too"}
+  cfm_december_2026: {title: "GMT Eight, 26 December 2026, quoting CFM's December prices", url: "https://www.gmt8press.com/flash/detail/1601532", quote: "32GB/64GB/96GB DDR5 RDIMM prices to $1030/1800/$3025"}
+  cz120: {title: "Micron CZ120 CXL 2.0 memory expansion module, 128 GB, as listed by QS Compute", url: "https://qscompute.com/products/dram/micron-cz120-cxl-memory-module/", quote: "up to 36 GB/s of read/write bandwidth at 27W / 31W typical power",
+          note: "the rate is Micron's (MLC, two reads to one write); the power is on the reseller's page only"}
+  micron_9550: {title: "Micron 9550 SSD Series Technical Product Specification, Rev. A 02/2025, Tables 1, 3 and 4, 9550 PRO 7680 GB", url: "https://assets.micron.com/adobe/assets/urn:aaid:aem:8c1e2b9b-d81a-45f0-9a9f-8edcd6c23ec9/renditions/original/as/9550-nvme-ssd-tech-prod-spec.pdf",
+                quote: "Sequential read 14,000 MB/s; random read 3300 KIOPS at a queue depth of 512; read latency TYP 60 us, 99% 72 us; 128K sequential read 15 W; idle 5 W; 58,300 TB written, 128K sequential"}
+  mess_grace: {title: "Mess-Results, NVIDIA Grace, NEON_NATIVE, read-only curve (Barcelona Supercomputing Center; Mess, MICRO 2024)", url: "https://github.com/bsc-mem/Mess-Results", note: "data/validation/loaded_latency_mess.json"}
+  schieffer: {title: "Harnessing Integrated CPU-GPU System Memory for HPC: a first look into Grace Hopper, section 2", authors: "Schieffer et al., ICPP 2024", url: "https://arxiv.org/abs/2407.07850", quote: "375 GB/s for host-to-device (H2D) transfers and 297 GB/s for device-to-host; 480 GB of LPDDR5X"}
+  micron_y31m: {title: "Micron LPDDR5 Y31M Rev A, Table 9, x16, 8 Gb, current limits", note: "vlsr/presets/memory/dram_published_energy.yaml. Read: (IDD4R - IDD2N) x V on VDD1 and VDD2H, IDD4R x V on VDDQ, over 102.4 Gb/s = 4.2 pJ a bit. Standby: IDD2N x V = 19 mW for each GB"}
+  jedec_lpddr5: {title: "JEDEC JESD209-5, 16 Gb: tRFCab 280 ns, tREFI 3.906 us"}
 links:                        # a copy of a large block between host memory and the accelerator, by the hardware preset's name. A preset that is not here gets the scaled rate of host_memory.yaml
-  nvidia_a100_sxm4_80gb: {name: "PCIe 4.0 x16", bytes_per_s: 24.8e+9, out_bytes_per_s: 25.9e+9, both_ways_in_bytes_per_s: 11.7e+9, both_ways_out_bytes_per_s: 24.3e+9, basis: measured, source: nvbandwidth_a100}
+  nvidia_a100_sxm4_80gb: {name: "PCIe 4.0 x16", kind: pcie, bytes_per_s: 24.8e+9, out_bytes_per_s: 25.9e+9, both_ways_in_bytes_per_s: 11.7e+9, both_ways_out_bytes_per_s: 24.3e+9, basis: measured, source: nvbandwidth_a100}
 refresh:                      # the memory answers nobody for `busy_s`, every `every_s`
   ddr5: {busy_s: 295.0e-9, every_s: 3.9e-6, basis: published, source: jedec_ddr5}
   ddr4: {busy_s: 550.0e-9, every_s: 7.8e-6, basis: published, source: jedec_ddr4}
+  lpddr5: {busy_s: 280.0e-9, every_s: 3.906e-6, basis: published, source: jedec_lpddr5}
 cxl_link:                     # what coherent attach costs, CXL 1.1 and 2.0 with 68-byte flits
   flit_efficiency: {value: 0.939, basis: published, source: cxl_intro}
   read_slot_efficiency: {value: 0.8889, basis: published, source: cxl_intro, note: "one header slot for two lines of four data slots"}
   adder_s: {value: 57.0e-9, basis: published, source: cxl_intro, note: "two ports and the flight time, there and back; a real device adds more, see tiers.cxl.latency_s"}
-tiers:
+tiers:                        # `needs`: the kind of link that reaches it, pcie when nothing is said
   host:
-    what: "the server's own DDR5"
+    what: "DDR5 of a Xeon server, eight channels a socket"
     capacity_bytes: {value: 512.0e+9, basis: assumed, note: "a purchase, not a property: give yours with --tiers"}
     read_bytes_per_s: {value: 218.0e+9, basis: measured, source: melody}
     latency_s: {value: 114.0e-9, basis: measured, source: melody}
@@ -30,17 +39,40 @@ tiers:
     refresh: ddr5
     read_pj_per_bit: {value: 5.7, basis: derived, source: micron_ddr5, note: "device core at its datasheet's maximum; no pins, no controller (data/host/host_memory.yaml)"}
     standby_w_per_gb: {value: 0.033, basis: derived, source: micron_ddr5}
-    usd_per_gb: {value: [2, 4, 8], basis: assumed, source: repo_prices}
+    usd_per_gb: {value: 28.1, basis: published, source: cfm_december_2026, note: "64 GB DDR5 RDIMM, $1800"}
   cxl:
-    what: "a CXL 1.1 expander on x16 with four DDR5 channels (CXL-D)"
+    what: "a CXL 1.1 expander, x16, four DDR5 channels (CXL-D)"
     capacity_bytes: {value: 768.0e+9, basis: published, source: melody}
     read_bytes_per_s: {value: 52.0e+9, basis: measured, source: melody}
     latency_s: {value: 239.0e-9, basis: measured, source: melody}
     granule_bytes: 64
     channels: {value: 4, basis: published, source: melody}
     refresh: ddr5
-    lanes: 16
-    lane_gt_per_s: 32
-    read_pj_per_bit: {value: 5.7, basis: assumed, source: micron_ddr5, note: "the DDR5 figure; the expander's controller and its link are in no source found yet, so its energy is a lower limit"}
-    standby_w_per_gb: {value: 0.033, basis: assumed, source: micron_ddr5, note: "the DRAM only: the expander's controller is missing"}
-    usd_per_gb: {value: [2, 4, 8], basis: assumed, source: repo_prices, note: "the DRAM only: the expander is missing"}
+    read_pj_per_bit: {value: 93.8, basis: derived, source: cz120, note: "another expander: 27 W at 36 GB/s, controller, link and DRAM together, and what it draws when idle too: an upper value"}
+    standby_w_per_gb: {value: 0.033, basis: derived, source: micron_ddr5, note: "the DRAM only: no source for an idle controller"}
+    usd_per_gb: {value: 28.1, basis: published, source: cfm_december_2026, note: "its DIMMs; the expander is not in it"}
+  flash:
+    what: "one PCIe 5.0 SSD, 7.68 TB (Micron 9550 PRO)"
+    capacity_bytes: {value: 7.68e+12, basis: published, source: micron_9550}
+    read_bytes_per_s: {value: 14.0e+9, basis: published, source: micron_9550}
+    most_used: 1.0            # its rate is given with the queue that reaches it
+    latency_s: {value: 60.0e-6, basis: published, source: micron_9550}
+    latency_p99_s: {value: 72.0e-6, basis: published, source: micron_9550, note: "one read at a time; nothing is published for a busy drive"}
+    latency_full_s: {value: 155.0e-6, basis: derived, source: micron_9550, note: "512 reads on their way over 3.3 million a second (Little's law)"}
+    picks_per_s: {value: 3.3e+6, basis: published, source: micron_9550}
+    granule_bytes: 4096
+    read_pj_per_bit: {value: 89.0, basis: derived, source: micron_9550, note: "(15 W - 5 W idle) at 14 GB/s"}
+    standby_w: {value: 5.0, basis: published, source: micron_9550}
+    lifetime_write_bytes: {value: 58.3e+15, basis: published, source: micron_9550}
+  lpddr:
+    what: "LPDDR5X beside an NVIDIA Grace"
+    needs: nvlink_c2c
+    why: "it is soldered beside a Grace CPU, which reaches a GPU by NVLink-C2C"
+    capacity_bytes: {value: 480.0e+9, basis: published, source: schieffer}
+    read_bytes_per_s: {value: 483.4e+9, basis: measured, source: mess_grace}
+    latency_s: {value: 169.9e-9, basis: measured, source: mess_grace}
+    granule_bytes: 64
+    channels: {value: 32, basis: derived, source: mess_grace, note: "16 bits each at 8,532 MT/s; 546 GB/s in all, as NVIDIA states"}
+    refresh: lpddr5
+    read_pj_per_bit: {value: 4.2, basis: derived, source: micron_y31m, note: "LPDDR5 at 6400 MT/s, the device with its pins; no controller"}
+    standby_w_per_gb: {value: 0.019, basis: derived, source: micron_y31m}

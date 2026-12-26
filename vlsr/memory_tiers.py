@@ -24,9 +24,8 @@ from vlsr._resources import resource_path
 
 LIMITS = ("In turns: the users that fit run while the next one's cache arrives, and the others wait. In the other rows every token reads its cache over the link.",
           "Checked, predicted first. A served model with its cache in host memory took 23 to 26% longer a token than this says at 100K tokens and more, and 60 to 68% at 10 to 20K:",
-          "its software reached 20 GB/s of a 25 GB/s link. CXL latency under load: 7% off at the median, 45% too high near the peak. It hardly moves this table; the link does.",
-          "Not checked: in turns, a whole model on CXL memory, and every energy. Too low: the energy of CXL, whose controller and link are missing.",
-          "Not here yet: the time to compute a new prompt, writes, flash, LPDDR, cost.")
+          "its software reached 20 GB/s of a 25 GB/s link. Latency under load of seven memories, LPDDR5X, DDR5, HBM and CXL: within 15% up to 80% of the peak rate, up to 93% too high above.",
+          "Not checked: in turns, a whole model on CXL memory or flash, the time of a new prompt, and every energy. CXL and PCIe energies are upper values.")
 CHIP, MODEL, CONTEXTS, USERS = "nvidia_a100_sxm4_80gb", "qwen3_8b", (8192, 32768, 131072), 16
 MOST_USED = 0.9                  # of a memory's peak rate, that a copy is given. Above it the latency has no limit; assumed
 
@@ -34,6 +33,12 @@ MOST_USED = 0.9                  # of a memory's peak rate, that a copy is given
 @lru_cache(maxsize=None)
 def shipped() -> Dict[str, Any]:
     return yaml.safe_load(resource_path("data", "host", "memory_tiers.yaml").read_text(encoding="utf-8"))
+
+
+def prompt_time(model: str, chip: str, context: int) -> Optional[Dict[str, float]]:
+    """The recorded pass of one new prompt, or None when nobody ran it."""
+    rows = yaml.safe_load(resource_path("data", "host", "memory_prompt_times.yaml").read_text(encoding="utf-8"))["rows"]
+    return next((r for r in rows if (r["model"], r["chip"], r["context"]) == (model, chip, context)), None)
 
 
 def number(row: Mapping[str, Any], name: str) -> float:
@@ -48,6 +53,9 @@ def loaded_latency(tier: Mapping[str, Any], used: float, refresh: Optional[Mappi
 
     One channel is a queue with one server. Lines take ``s`` each and arrive at random; a refresh is a rare, long job that goes first (Cobham's priority queue).
     The tail is that of a queue near saturation, exponential, and never less than a whole refresh."""
+    if "latency_full_s" in tier:                 # a drive: many chips behind one queue, two published points and a straight line between them
+        more = used * (number(tier, "latency_full_s") - number(tier, "latency_s"))
+        return {"mean_s": number(tier, "latency_s") + more, "p99_s": number(tier, "latency_p99_s") + more, "used": used}
     if not 0 <= used < 1:
         raise ValueError(f"loaded latency: a share of the peak rate from 0 to below 1 (got {used:g}); at the peak the queue grows until the senders stop")
     pause = refresh or shipped()["refresh"][tier["refresh"]]
@@ -73,14 +81,18 @@ def reach(tier: Mapping[str, Any], link: Mapping[str, Any]) -> Dict[str, float]:
     from vlsr.lookup_tables import constants
     ask = constants()["requests"]
     wire = link["bytes_per_s"]
-    own = number(tier, "read_bytes_per_s")
-    rate = min(wire, own * MOST_USED)
+    own, most = number(tier, "read_bytes_per_s"), tier.get("most_used", MOST_USED)
+    rate = min(wire, own * most)
     host = number(shipped()["tiers"]["host"], "latency_s")               # the round trip was measured to the host, so what is farther than its DRAM adds to it
     load = loaded_latency(tier, rate / own)
-    first = ask["round_trip_s"] + load["mean_s"] - host
+    trip = link.get("round_trip_s", ask["round_trip_s"])
+    first = trip + load["mean_s"] - host
     line, framed = ask["payload_bytes"], ask["payload_bytes"] + ask["header_bytes"]                 # picked tokens are read in place, a line at a time, with its header
-    return {"bytes_per_s": rate, "set_by": link["name"] if wire < own * MOST_USED else "the memory", "used": rate / own, "picks_per_s": min(rate, ask["outstanding"] * framed / first) * line / framed,
-            "first_byte_s": first, "first_byte_p99_s": ask["round_trip_s"] + load["p99_s"] - host}
+    picks = min(rate, ask["outstanding"] * framed / first if tier["granule_bytes"] < line and link.get("kind", "pcie") == "pcie" else rate) * line / framed
+    if "picks_per_s" in tier:
+        picks = min(picks, number(tier, "picks_per_s") * tier["granule_bytes"])
+    return {"bytes_per_s": rate, "set_by": link["name"] if wire < own * most else "the memory", "used": rate / own, "picks_per_s": picks,
+            "first_byte_s": first, "first_byte_p99_s": trip + load["p99_s"] - host}
 
 
 # ---------------------------------------------------------------- the chip's own step
@@ -133,10 +145,13 @@ def step(model: str, chip: Any, users: int, context: int) -> Dict[str, Any]:
         busy[op["layer"]] = busy.get(op["layer"], 0.0) + op["time_s"]
     scale = whole["step_time_s"] / sum(busy.values())                    # the gaps between kernels, spread evenly
     layers = [{"seconds": busy[layer] * scale, **row} for layer, row in reads.items()]
+    memory = {b["name"]: b for b in report["boundaries"]}[held["level"]]        # bytes that arrive are written here first: seconds and joules of one, as this step's own bytes have
+    beside = sum(b["actual_energy_j"] or 0.0 for b in report["boundaries"] if b["level"] == "die_edge")
+    landing_s, landing_j = memory["actual_time_s"] / memory["bytes_per_step"], (memory["actual_energy_j"] + beside) / memory["bytes_per_step"]
     cache, state = held["held_bytes"].get("kv_cache", 0.0), held["held_bytes"].get("recurrent_state", 0.0)
     sparse = any(row["picked"] for row in layers)
     return {"seconds": whole["step_time_s"], "joules": whole["step_energy_j"], "idle_w": report["background"]["static_power_w"], "layers": layers, "outside_s": whole["step_time_s"] - sum(r["seconds"] for r in layers),
-            "sparse": sparse, "cache_bytes": cache, "state_bytes": state, "stays_bytes": state + (sum(index.values()) if sparse else 0.0), "read_bytes": sum(r["whole"] + r["picked"] for r in layers),
+            "sparse": sparse, "landing_s": landing_s, "landing_j": landing_j, "cache_bytes": cache, "state_bytes": state, "stays_bytes": state + (sum(index.values()) if sparse else 0.0), "read_bytes": sum(r["whole"] + r["picked"] for r in layers),
             "capacity_bytes": held["capacity_bytes"], "other_bytes": held["needed_bytes"] - cache - state, "tables_in_host": edit.lookup == "host"}
 
 
@@ -145,16 +160,15 @@ def step(model: str, chip: Any, users: int, context: int) -> Dict[str, Any]:
 def streamed(own: Mapping[str, Any], seen: Mapping[str, float], share: float) -> Dict[str, float]:
     """A step that reads ``share`` of the cache from the tier.
 
-    A cache read whole is known in advance: the next layer's part arrives while this layer runs, and each layer takes the longer of the two.
+    A cache read whole is known in advance: the next layer's part arrives while this layer runs, and each layer takes the longer of the two. What arrives is written to the chip's memory first.
     Tokens a sparse layer picks are known only after its index was read: the layer waits for them, and the index stays in the chip's memory."""
     layers = own["layers"]
     if own.get("sparse"):
         wait = lambda first: sum(first + row["picked"] * share / seen["picks_per_s"] for row in layers)
         return {"seconds": own["outside_s"] + sum(r["seconds"] for r in layers) + wait(seen["first_byte_s"]), "worst_s": own["outside_s"] + sum(r["seconds"] for r in layers) + wait(seen["first_byte_p99_s"]),
                 "crossed": sum(r["picked"] for r in layers) * share}
-    parts = [row["whole"] * share / seen["bytes_per_s"] for row in layers]
-    ahead = parts[1:] + parts[:1]
-    each = lambda first: own["outside_s"] + sum(max(row["seconds"], part + first) for row, part in zip(layers, ahead))
+    ahead = [row["whole"] * share for row in (*layers[1:], *layers[:1])]
+    each = lambda first: own["outside_s"] + sum(max(row["seconds"] + size * own.get("landing_s", 0.0), size / seen["bytes_per_s"] + first) for row, size in zip(layers, ahead))
     return {"seconds": each(seen["first_byte_s"]), "worst_s": each(seen["first_byte_p99_s"]), "crossed": sum(r["whole"] for r in layers) * share}
 
 
@@ -165,12 +179,33 @@ def in_turns(fit: int, users: int, one_bytes: float, bytes_per_s: float) -> Dict
 
 
 def _joules_per_byte(tier, link) -> float:
+    """Of a byte read from the tier and sent over the link. Not a number when nobody states the link's energy."""
     from vlsr.lookup_tables import constants
-    return 8e-12 * (constants()["energy"]["link_pj_per_bit"]["value"] + number(tier, "read_pj_per_bit"))
+    wire = link.get("pj_per_bit", constants()["energy"]["link_pj_per_bit"]["value"] if link.get("kind", "pcie") == "pcie" else math.nan)
+    return 8e-12 * (wire + number(tier, "read_pj_per_bit"))
+
+
+def _standby(tier) -> float:
+    return number(tier, "standby_w") if "standby_w" in tier else number(tier, "standby_w_per_gb") * number(tier, "capacity_bytes") / 1e9
+
+
+def unreachable(key: str, tier: Mapping[str, Any], chip: str, link: Mapping[str, Any]) -> Optional[str]:
+    """Why this chip cannot use the tier, or None."""
+    if tier.get("refused"):
+        return tier["refused"]
+    needs, has = tier.get("needs", "pcie"), link.get("kind", "pcie")
+    return None if needs == has else f"{tier.get('why', f'it needs a link of the kind {needs}')}; {chip} has {link['name']}"
 
 
 def _row(name, tier=None, *, refused=None, **values):
     return {"placement": name, "tier": tier, "refused": refused, **values}
+
+
+def _best(rows: List[Mapping[str, Any]]) -> Optional[str]:
+    """The fastest placement; of those within 2% of it, the one with the shortest pause."""
+    fine = [r for r in rows if not r["refused"]]
+    top = max((r["tokens_per_s"] for r in fine), default=0.0)
+    return min((r for r in fine if r["tokens_per_s"] >= 0.98 * top), key=lambda r: round(r["pause_s"], 9), default={}).get("placement")
 
 
 def _gb(size: float) -> str:
@@ -195,13 +230,13 @@ def placements(model: str, chip: Any, users: int, context: int, tiers: Mapping[s
     staging = max(r["picked"] for r in own["layers"]) if own["sparse"] else 2 * max(r["whole"] for r in own["layers"])      # what one layer picked, or two layers' caches: one in use, one arriving
     here = left - staging - users * stays                                # for the part that could move
     for key, tier in tiers.items():
-        if "refused" in tier:
+        if tier.get("refused"):
             rows.append(_row(key, key, refused=tier["refused"]))
             continue
         seen, room = reach(tier, link), number(tier, "capacity_bytes")
         loads[key] = one / seen["bytes_per_s"]
         per_byte = _joules_per_byte(tier, link)
-        standby = number(tier, "standby_w_per_gb") * room / 1e9
+        standby = _standby(tier)
         spill = 1 - max(0.0, here) / (moves * users)
         kinds = [(f"{key}, index in HBM" if own["sparse"] else key, 1.0)] + ([(f"HBM {1 - spill:.0%} + {key} {spill:.0%}", spill)] if 0 < spill < 1 and fit < users else [])
         for name, share in kinds:
@@ -212,7 +247,8 @@ def placements(model: str, chip: Any, users: int, context: int, tiers: Mapping[s
                 rows.append(_row(name, key, refused=f"{_gb(moves * users * share)} do not fit in {_gb(room)}"))
                 continue
             took = streamed(own, seen, share)
-            joules = own["joules"] + own["idle_w"] * (took["seconds"] - own["seconds"]) + took["crossed"] * per_byte + standby * took["seconds"]
+            landed = 0.0 if own["sparse"] else own["landing_j"]
+            joules = own["joules"] + own["idle_w"] * (took["seconds"] - own["seconds"]) + took["crossed"] * (per_byte + landed) + standby * took["seconds"]
             most = (room + left - staging) / one if share < 1 else room / moves
             rows.append(_row(name, key, tokens_per_s=users / took["seconds"], user_tokens_per_s=1 / took["seconds"], pause_s=took["worst_s"], j_per_token=joules / users,
                              users=int(min(most, (left - staging) / stays if stays else most))))
@@ -225,12 +261,13 @@ def placements(model: str, chip: Any, users: int, context: int, tiers: Mapping[s
             else:
                 turn = in_turns(fit, users, one, seen["bytes_per_s"])
                 few = step(model, chip, turn["active"], context)
-                speed = turn["active"] / few["seconds"]
-                rows.append(_row(name, key, tokens_per_s=speed, user_tokens_per_s=speed / users, pause_s=turn["pause_s"], j_per_token=few["joules"] / turn["active"] + (seen["bytes_per_s"] * per_byte + standby) / speed,
+                flow = seen["bytes_per_s"]
+                speed = turn["active"] / few["seconds"] * (1 - flow * few["landing_s"])           # the loads take that share of the chip's memory
+                rows.append(_row(name, key, tokens_per_s=speed, user_tokens_per_s=speed / users, pause_s=turn["pause_s"], j_per_token=few["joules"] / turn["active"] + (flow * (per_byte + few["landing_j"]) + standby + few["idle_w"] * flow * few["landing_s"]) / speed,
                                  users=int(room // one), turn=turn))
     return {"model": str(model), "context": context, "users": users, "cache_bytes_a_user": one, "read_bytes_a_token": own["read_bytes"] / users, "sparse": own["sparse"], "tables_in_host": own["tables_in_host"], "left_bytes": left,
             "step": {k: v for k, v in own.items() if k != "layers"}, "load_s": loads, "rows": rows,
-            "best": max((r for r in rows if not r["refused"]), key=lambda r: (round(r["tokens_per_s"], 6), -r["pause_s"]), default={}).get("placement")}
+            "best": _best(rows)}
 
 
 # ---------------------------------------------------------------- the command
@@ -251,7 +288,9 @@ def answer(chip: Any = CHIP, model: str = MODEL, contexts=CONTEXTS, users: int =
     chosen = {}
     for key, row in (stated.get("tiers") or shipped()["tiers"]).items():
         chosen[key] = row = {**shipped()["tiers"].get(key, {}), **row}
-        lacks = [] if "refused" in row else [n for n in ("capacity_bytes", "read_bytes_per_s", "latency_s", "granule_bytes", "channels", "refresh", "read_pj_per_bit", "standby_w_per_gb") if n not in row]
+        lacks = [] if "refused" in row else [n for n in ("capacity_bytes", "read_bytes_per_s", "latency_s", "granule_bytes", "channels", "refresh", "read_pj_per_bit") if n not in row and not (n in ("refresh", "channels") and "latency_full_s" in row)]
+        if "standby_w" not in row and "standby_w_per_gb" not in row:
+            lacks.append("standby_w_per_gb")
         if lacks:
             raise ValueError(f"memory: tier {key!r} does not say {', '.join(lacks)}; none is assumed")
     link = stated.get("link") or link_of(str(chip))
@@ -259,13 +298,14 @@ def answer(chip: Any = CHIP, model: str = MODEL, contexts=CONTEXTS, users: int =
         raise ValueError(f"memory: nobody states a host link for {chip}, and none is assumed. State one in a --tiers file, link: {{name: ..., bytes_per_s: ...}}. With a link here: {', '.join(constants()['links'])}")
     link = {"name": "the stated link", **link}
     model_path, where = _resolved(model, chip)
+    chosen = {key: {**row, **({"refused": no} if (no := unreachable(key, row, str(chip), link)) else {})} for key, row in chosen.items()}
     jobs = [(model_path, where, users, context, chosen, link) for context in contexts]
     if len(jobs) == 1 or workers < 2:
         found = [_job(job) for job in jobs]
     else:
         with multiprocessing.get_context("fork").Pool(min(workers, len(jobs))) as pool:
             found = pool.map(_job, jobs, chunksize=1)
-    return {"chip": str(chip), "model": str(model), "users": users, "link": link, "tiers": chosen, "reach": {k: reach(t, link) for k, t in chosen.items() if "refused" not in t}, "contexts": found}
+    return {"chip": str(chip), "model": str(model), "users": users, "link": link, "tiers": chosen, "reach": {k: reach(t, link) for k, t in chosen.items() if "refused" not in t}, "contexts": [{**at, "new_prompt": prompt_time(str(model), str(chip), at["context"])} for at in found]}
 
 
 def _seconds(t: float) -> str:
@@ -293,9 +333,13 @@ def _twins(found: Mapping[str, Any], at: Mapping[str, Any]) -> Dict[str, Any]:
 
 def text(found: Mapping[str, Any]) -> str:
     lines = [f"Where should the KV cache of {found['model']} live? {found['chip']}, {found['users']} users generating at once"]
-    for key, seen in found["reach"].items():
-        tier = found["tiers"][key]
-        lines.append(f"  {key}: {tier.get('what', 'as stated')}, {number(tier, 'capacity_bytes') / 1e9:,.0f} GB; {seen['bytes_per_s'] / 1e9:.1f} GB/s to the chip, set by {seen['set_by']}")
+    for key, tier in found["tiers"].items():
+        if key not in found["reach"]:
+            lines.append(f"  {key}: cannot: {tier['refused']}")
+            continue
+        seen, size = found["reach"][key], number(tier, "capacity_bytes")
+        cost = f"; ${size / 1e9 * number(tier, 'usd_per_gb'):,.0f} of DRAM" if "usd_per_gb" in tier else ""
+        lines.append(f"  {key}: {tier.get('what', 'as stated')}, {size / 1e9:,.0f} GB{cost}; {seen['bytes_per_s'] / 1e9:.1f} GB/s to the chip, set by {seen['set_by']}")
     if any(at["tables_in_host"] for at in found["contexts"]):
         lines.append("  The model's n-gram tables are in host memory, as servers do: they do not fit beside the weights.")
     for at in found["contexts"]:
@@ -303,13 +347,18 @@ def text(found: Mapping[str, Any]) -> str:
                   f"    {'':24s}{'tokens/s':>9s}{'each user':>11s}{'longest pause':>15s}{'J a token':>11s}{'users it holds':>16s}"]
         same = _twins(found, at)
         for r in at["rows"]:
-            if r["tier"] in same:
+            if r["tier"] in same or r["tier"] and r["tier"] not in found["reach"]:
                 continue
             if r["refused"]:
                 lines.append(f"    {r['placement']:24s}  cannot: {r['refused']}")
             else:
-                lines.append(f"  {'>' if r['placement'] == at['best'] else ' '} {r['placement']:24s}{r['tokens_per_s']:>9,.0f}{r['user_tokens_per_s']:>11,.1f}{_seconds(r['pause_s']):>15s}{r['j_per_token']:>11.2f}{r['users']:>16,d}")
+                lines.append(f"  {'>' if r['placement'] == at['best'] else ' '} {r['placement']:24s}{r['tokens_per_s']:>9,.0f}{r['user_tokens_per_s']:>11,.1f}{_seconds(r['pause_s']):>15s}{'-' if math.isnan(r['j_per_token']) else format(r['j_per_token'], '.2f'):>11s}{r['users']:>16,d}")
         for key, (other, more) in same.items():
-            lines.append(f"    {key:24s}  as {other}, to 1% in speed and pause: {found['reach'][key]['set_by']} sets both. Energy {more:+.0%}, or more: its controller is not counted")
-        lines.append("    Loading the cache of a user who comes back: " + ", ".join(f"{_seconds(t)} from {k}" for k, t in at["load_s"].items() if k not in same))
+            lines.append(f"    {key:24s}  as {other}, to 1% in speed and pause: {found['reach'][key]['set_by']} sets both. Energy {more:+.0%}")
+        new = at.get("new_prompt")
+        lines.append("    First token: " + (f"{_seconds(new['seconds'])} for a new prompt, simulated; " if new else "") + "for a user who comes back, the time to load the cache: " + ", ".join(f"{_seconds(t)} from {k}" for k, t in at["load_s"].items() if k not in same))
+        for key in at["load_s"]:
+            if new and "lifetime_write_bytes" in found["tiers"][key]:
+                flow = at["cache_bytes_a_user"] / new["seconds"]
+                lines.append(f"    Wear: a chip that computes prompts without a break and keeps every cache writes {flow / 1e9:.1f} GB/s to {key}, which lasts {number(found['tiers'][key], 'lifetime_write_bytes') / flow / 31.6e6:.1f} years")
     return "\n".join(lines + ["", *("  " + line for line in LIMITS)])

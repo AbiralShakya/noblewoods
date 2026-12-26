@@ -1,0 +1,6 @@
+# One prompt alone: seconds and joules of its whole pass, from the simulator. Each takes minutes to simulate, so `vlsr memory` reads them here (python repro/memory_prompt_times.py MODEL CHIP CONTEXT).
+# The pass is one compiled step of the bare preset. That preset's prompts have not been compared with a measurement (docs/ERRORS.md).
+rows:
+  - {model: qwen3_8b, chip: nvidia_a100_sxm4_80gb, context: 8192, seconds: 0.5643, joules: 174.4}
+  - {model: qwen3_8b, chip: nvidia_a100_sxm4_80gb, context: 32768, seconds: 3.3131, joules: 1217.3}
+  - {model: qwen4_35b_a3b, chip: nvidia_a100_sxm4_80gb, context: 8192, seconds: 0.3958, joules: 106.8}

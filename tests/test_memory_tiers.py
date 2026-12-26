@@ -31,6 +31,30 @@ def test_the_measured_cxl_devices_are_as_far_off_as_the_page_and_the_command_say
     assert (min(errors), max(errors)) == (pytest.approx(-0.144, abs=5e-3), pytest.approx(0.447, abs=5e-3))
 
 
+def test_the_other_memories_are_as_far_off_as_the_page_and_the_command_say():
+    spec = importlib.util.spec_from_file_location("mess", ROOT / "repro" / "loaded_latency_mess.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    rows = list(module.rows())
+    low, high = [r["error"] for r in rows if r["used"] <= 0.8], [r["error"] for r in rows if r["used"] > 0.8]
+    assert len(low) == 25 and max(map(abs, low)) < 0.05 and max(high) == pytest.approx(0.935, abs=5e-3) and statistics.median(high) > 0.15
+    assert {r["system"] for r in rows} == set(module.SYSTEMS)
+
+
+def test_a_drive_answers_between_its_two_published_points():
+    flash = m.shipped()["tiers"]["flash"]
+    idle, full = m.loaded_latency(flash, 0), m.loaded_latency(flash, 1)
+    assert (idle["mean_s"], idle["p99_s"], full["mean_s"]) == (pytest.approx(60e-6), pytest.approx(72e-6), pytest.approx(155e-6))
+    seen = m.reach(flash, m.link_of(m.CHIP))
+    assert seen["bytes_per_s"] == 14e9 and seen["set_by"] == "the memory" and seen["picks_per_s"] <= 3.3e6 * 4096
+
+
+def test_bytes_that_arrive_take_their_time_in_the_chip_s_memory():
+    own = {"layers": [dict(seconds=1.0, whole=10.0, picked=0.0)] * 2, "outside_s": 0.0, "landing_s": 0.05}
+    seen = {"bytes_per_s": 100.0, "first_byte_s": 0.0, "first_byte_p99_s": 0.0}
+    assert m.streamed(own, seen, 1.0)["seconds"] == pytest.approx(3.0) and m.streamed(own, seen, 0.5)["seconds"] == pytest.approx(2.5)
+
+
 def test_the_served_model_is_as_far_off_as_the_page_and_the_command_say():
     spec = importlib.util.spec_from_file_location("kv", ROOT / "repro" / "kv_in_host_memory.py")
     module = importlib.util.module_from_spec(spec)
@@ -85,6 +109,8 @@ def test_a_crowd_is_refused_in_hbm_and_served_in_turns(crowded):
     assert rows["HBM in turns, host"]["pause_s"] == pytest.approx(0.5845, abs=1e-4) and rows["HBM in turns, host"]["pause_s"] == pytest.approx(3 * cache / 24.8e9)
     split = next(r for name, r in rows.items() if name.startswith("HBM 8") and "host" in name)
     assert rows["host"]["tokens_per_s"] < split["tokens_per_s"] < rows["HBM in turns, host"]["tokens_per_s"]
+    assert rows["HBM in turns, host"]["tokens_per_s"] == pytest.approx(290.36 * (1 - 0.01419), rel=1e-3)          # the loads take 1.4% of HBM's time
+    assert "lpddr" not in rows["HBM"]["placement"] and "soldered beside a Grace" in m.text(crowded) and "lasts 1.3 years" in m.text(crowded)
     assert "as host" in m.text(crowded) and m.text(crowded).count("in turns, cxl") == 0
 
 
@@ -96,6 +122,13 @@ def test_a_sparse_cache_is_read_in_place_and_128k_only_changes_what_is_kept():
     assert long["cache_bytes_a_user"] - short["cache_bytes_a_user"] == pytest.approx(21120 * grown) and long["read_bytes_a_token"] - short["read_bytes_a_token"] == pytest.approx(640 * grown)
     speed = {c: next(r["tokens_per_s"] for r in at[c]["rows"] if r["placement"] == "host, index in HBM") for c in at}
     assert speed[131072] == pytest.approx(speed[8192], rel=0.02)
+
+
+def test_an_h100_beside_a_grace_reads_its_lpddr_and_says_that_nobody_states_the_energy():
+    found = m.answer(chip="nvidia_h100_sxm", contexts=[32768], users=16, tiers=ROOT / "examples" / "memory_tiers" / "h100_beside_grace.yaml", workers=1)
+    rows = {r["placement"]: r for r in found["contexts"][0]["rows"]}
+    split = next(r for name, r in rows.items() if name.startswith("HBM 8"))
+    assert list(found["reach"]) == ["lpddr"] and split["tokens_per_s"] > rows["HBM in turns, lpddr"]["tokens_per_s"] > rows["lpddr"]["tokens_per_s"] and split["j_per_token"] != split["j_per_token"]
 
 
 def test_a_longer_context_than_the_config_changes_nothing_but_the_limit(tmp_path):
@@ -123,7 +156,7 @@ def test_without_a_tier_the_answer_is_the_simulator_s_own_step():
 def test_the_command_answers_in_json(capsys):
     assert main(["memory", "--model", "qwen3_0p6b", "--context", "4096", "--users", "2", "--json"]) == 0
     found = json.loads(capsys.readouterr().out)
-    assert [r["placement"] for r in found["contexts"][0]["rows"]] == ["HBM", "host", "cxl"] and found["contexts"][0]["best"] == "HBM"
+    assert [r["placement"] for r in found["contexts"][0]["rows"]] == ["HBM", "host", "cxl", "flash", "lpddr"] and found["contexts"][0]["best"] == "HBM"
 
 
 @pytest.mark.parametrize("args, says", [(["--chip", "nw45_vlsr_realistic"], "nobody states a host link"), (["--model", "llama3_1_70b", "--context", "4096"], "Moving the cache does not help"),
