@@ -48,6 +48,7 @@ RESOURCE_PATTERNS = (
     "data/packaging/*",
     "data/serdes/*",
     "data/rack/*",
+    "data/traffic/*.json",
     "data/techpacks/*.yaml",
     "data/openram/freepdk45.json",
     "data/openram/temperature_leakage.json",

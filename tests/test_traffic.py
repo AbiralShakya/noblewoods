@@ -116,3 +116,46 @@ def test_steps_between_the_priced_ones():
     assert s.decode(2, 800)[0] == pytest.approx(2.25, abs=0.01) and s.start() == (0.5, 1.0)
     assert s.piece(0, 101)[0] == pytest.approx(1.0) and s.piece(601, 1101)[0] == pytest.approx(10.0)       # behind 600 tokens of its prompt
     assert s.piece(0, 601)[0] + s.piece(601, 1101)[0] == pytest.approx(s.piece(0, 1101)[0])
+
+
+@pytest.fixture
+def priced(monkeypatch):
+    """A chip whose steps are given, so that the command runs without the engine."""
+    from vlsr import traffic_prices as p
+    steps = p.Steps({(1, 0): (0.010, 1.0), (256, 0): (0.030, 3.0), (1, 4096): (0.011, 1.1), (256, 4096): (0.060, 6.0)}, {1: (0.010, 1.0), 2048: (0.120, 50.0)})
+    monkeypatch.setattr(p, "engine_steps", lambda *a, **k: steps)
+    monkeypatch.setattr(p, "idle_watts", lambda *a: 80.0)
+    monkeypatch.setattr(p, "memory", lambda *a: {"capacity": 80e9, "weights": 16e9, "request": 0.0, "token": 131072.0})
+
+
+def test_the_command_says_what_it_was_checked_against(priced, capsys):
+    from vlsr.cli import main
+    assert main(["traffic", "llama3_1_8b", "--lengths", "500:100", "--requests", "500"]) == 0
+    out = capsys.readouterr().out
+    for word in ("Time to first token", "99%", "J a token", "Highest rate", "The slowest 1% to their first token", "3 to 10 times too fast", "has not been checked"):
+        assert word in out
+    assert max(map(len, out.splitlines())) < 230 and len(out.splitlines()) < 40
+
+
+def test_the_command_in_json_and_its_mistakes(priced, capsys):
+    import json
+    from vlsr.cli import main
+    assert main(["traffic", "llama3_1_8b", "--lengths", "500:100", "--requests", "300", "--rate", "2", "--json"]) == 0
+    found = json.loads(capsys.readouterr().out)
+    seen = found["seen"]
+    assert seen["rate"] == 2 and seen["first_token_s"]["p50"] <= seen["first_token_s"]["p95"] <= seen["first_token_s"]["p99"]
+    assert found["slower"]["highest_rate"] < found["highest_rate"] and sum(seen["why_first"]["shares"].values()) == pytest.approx(1, abs=0.03)
+    for args, says in ((["--lengths", "nowhere.csv"], "give azure-conv"), (["--host-ms", "-1"], "--host-ms")):
+        assert main(["traffic", "llama3_1_8b", *args]) == 2
+        assert says in capsys.readouterr().err
+
+
+def test_the_steps_that_ship_are_the_engine_s():
+    """data/traffic holds the default's steps, so that the first run does not take minutes. One of them, priced again; and pricing for traffic leaves the engine's answer as it is."""
+    import json
+    from vlsr import bundled
+    from vlsr._resources import resource_path
+    from vlsr.traffic_prices import _one, _store
+    model, chip = bundled.model("llama3_1_8b"), bundled.chip("a100_vllm_graph")
+    shipped = json.loads(resource_path("data", "traffic", _store(model, chip).name).read_text())
+    assert _one((model, chip, "decode", 8, 256)) == pytest.approx(shipped["decode-8-256"], rel=1e-12)

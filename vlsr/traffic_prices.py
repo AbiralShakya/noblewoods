@@ -16,8 +16,8 @@ from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 BATCHES = (1, 8, 32, 64, 128, 256)
-CONTEXTS = (256, 2048, 8192, 32768)
-PROMPTS = (1, 128, 512, 2048, 8192, 32768)
+CONTEXTS = (256, 2048, 8192, 16384, 32768, 131072)
+PROMPTS = (1, 128, 512, 2048, 4096, 8192, 16384, 32768, 131072)
 
 
 def upto(grid: Sequence[int], most: int) -> Tuple[int, ...]:
@@ -54,9 +54,13 @@ def _store(model: str, chip: str) -> Path:
 def _priced(model: str, chip: str, points: Sequence[Tuple[str, int, int]], workers: Optional[int] = None, say=None) -> Dict[Tuple[str, int, int], Tuple[float, float]]:
     """(seconds, joules) of each (phase, batch, context), from the store or from the engine."""
     import multiprocessing
+    from vlsr._resources import resource_path
     from vlsr.rack import cache_disabled
     path = _store(model, chip)
-    kept = json.loads(path.read_text()) if path.is_file() and not cache_disabled() else {}
+    kept = {}
+    if not cache_disabled():
+        for file in (resource_path("data", "traffic", path.name), path):       # what ships with VLSR, then what this machine priced
+            kept.update(json.loads(file.read_text()) if file.is_file() else {})
     name = "{}-{}-{}".format
     todo = [p for p in points if name(*p) not in kept]
     if todo:
