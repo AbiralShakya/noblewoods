@@ -1,0 +1,6 @@
+# The A100 PCIe 80 GB board: the SXM file with this board's two differences. NVIDIA A100 datasheet, page 3, column "80GB PCIe": GPU memory bandwidth 1,935 GB/s, max TDP 300 W.
+extends: ../../examples/systems/nvidia_a100_sxm4_80gb_vllm_graph.yaml
+memory:
+  - {name: hbm, bandwidth: 1935GB/s, shared_ceiling_bytes_per_s: 1935000000000}
+package:
+  power_limit_w: 300

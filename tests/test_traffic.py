@@ -159,3 +159,22 @@ def test_the_steps_that_ship_are_the_engine_s():
     model, chip = bundled.model("llama3_1_8b"), bundled.chip("a100_vllm_graph")
     shipped = json.loads(resource_path("data", "traffic", _store(model, chip).name).read_text())
     assert _one((model, chip, "decode", 8, 256)) == pytest.approx(shipped["decode-8-256"], rel=1e-12)
+
+
+def test_users_who_wait_for_their_answer():
+    """Ten at once, one at a time on the server, a second each: the first waits 1 s, the tenth 10, and from then on everyone 10."""
+    n = 100
+    arrive = [0.0] * n
+    got = t.serve(arrive, [1000] * n, [1] * n, Reading, ONE, at_once=10)
+    waits = [got.first_s[k] - arrive[k] for k in range(n)]
+    assert waits[:10] == pytest.approx(range(1, 11)) and waits[10:] == pytest.approx([10] * 90) and got.end_s == pytest.approx(n)
+
+
+def test_gaps_between_tokens_add_up_to_the_time_after_the_first():
+    r = random.Random(5)
+    arrive = sorted(r.uniform(0, 5) for _ in range(200))
+    output = [r.randrange(1, 80) for _ in arrive]
+    for server in (t.Server(), t.Server(prompt_first=True, host_request_s=1e-4)):
+        got = t.serve(arrive, [r.randrange(1, 900) for _ in arrive], output, Plain, server)
+        assert sum(n for _, n in got.gaps) == sum(output) - 200
+        assert sum(v * n for v, n in got.gaps) == pytest.approx(sum(got.last_s) - sum(got.first_s))

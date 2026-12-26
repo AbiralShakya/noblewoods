@@ -571,8 +571,9 @@ def build_parser() -> argparse.ArgumentParser:
     tr.add_argument("--seed", type=_whole_number, default=0, help="another draw of the traffic")
     tr.add_argument("--slots", type=_positive_int, default=256, help="most requests in a batch: vLLM's max_num_seqs (default 256, vLLM's on an A100)")
     tr.add_argument("--step-tokens", type=_positive_int, default=2048, help="most tokens in a step: vLLM's max_num_batched_tokens (default 2048, vLLM's on an A100)")
-    tr.add_argument("--prompt-first", action="store_true", help="read whole prompts in steps of their own before generating, as vLLM did before chunked prefill")
-    tr.add_argument("--host-ms", type=float, default=0.0, metavar="MS", help="time the host takes between steps, the chip waiting (default 0: measure yours)")
+    tr.add_argument("--vllm", default="0.35", choices=("0.35", "0.7", "0.5"), help="whose time between two steps on the host: 0.35 (default) plans ahead and takes none, 0.7 is early 2025, 0.5 is 2024 "
+                                                                                    "and reads whole prompts before it generates")
+    tr.add_argument("--host-ms", type=float, metavar="MS", help="your own time between two steps on the host, in place of that")
     tr.add_argument("--memory-share", type=_share, default=0.9, help="share of the memory the server may fill: vLLM's gpu_memory_utilization (default 0.9)")
     _add_script_flags(tr, "print the answer as one JSON object")
 
@@ -914,10 +915,10 @@ def _cmd_layer(a: argparse.Namespace, reply: Optional[_Reply] = None) -> int:
 def _cmd_traffic(a: argparse.Namespace, reply: Optional[_Reply] = None) -> int:
     from vlsr import traffic
 
-    if not 0 <= a.host_ms < 1e6:
+    if a.host_ms is not None and not 0 <= a.host_ms < 1e6:
         raise ValueError("--host-ms: give a time in milliseconds, 0 or more")
     found = traffic.answer(a.model, a.chip, source=a.lengths, rate=a.rate, first_token=a.first_token, per_token=a.per_token, requests=a.requests, seed=a.seed, slots=a.slots, tokens=a.step_tokens,
-                           prompt_first=a.prompt_first, host_ms=a.host_ms, memory_share=a.memory_share, say=lambda line: print(line, file=sys.stderr))
+                           vllm=a.vllm, host_ms=a.host_ms, memory_share=a.memory_share, say=lambda line: print(line, file=sys.stderr))
     if reply is not None:
         reply.give(found)
     else:

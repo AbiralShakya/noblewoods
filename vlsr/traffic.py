@@ -9,8 +9,9 @@ from __future__ import annotations
 import csv
 import hashlib
 import random
+import textwrap
 from collections import deque
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from heapq import heappop, heappush
 from math import ceil, inf
 from pathlib import Path
@@ -40,8 +41,19 @@ class Server:
     memory_tokens: float = inf      # tokens the cache holds
     request_tokens: float = 0       # tokens' worth a request holds whatever its length: half a block, recurrent state
     host_s: float = 0.0             # the host's time between two steps, with the chip waiting
+    host_request_s: float = 0.0     # and for each request in the step
     idle_w: float = 0.0
     prompt_first: bool = False      # vLLM before chunked prefill: whole prompts in steps of their own, before any decoding
+
+
+# What the host of a vLLM version takes between two steps while the GPU waits: seconds, seconds a request, prompts first, and where it comes from.
+VLLM = {
+    "0.35": (0.0, 0.0, False, "vLLM 0.35 plans the next step while the GPU runs this one (default since pull request 27614, December 2025), and its measured steps at 8 and 32 requests "
+                              "leave no time over (data/validation/a100_vllm_graph.json)"),
+    "0.7": (0.78e-3, 0.0184e-3, False, "derived from two published statements on vLLM V1 of November 2024 and January 2025: 5 to 6 ms between steps at 256 requests (issue 10634), and pull request 12094, "
+                                       "where a fifth of the gap was 1 to 2% of an 18.3 ms step at 32 requests, so 1.4 ms"),
+    "0.5": (0.0, 0.070e-3, True, "derived: 17.2 to 18.8 ms a step on A100s under ShareGPT with up to 256 requests in a batch (WukLab, 10 September 2024, figures 2 and 3, read from the bars)"),
+}
 
 
 @dataclass
@@ -58,12 +70,16 @@ class Served:
     steps: int
     mean_running: float
     evictions: int
+    gaps: List[Tuple[float, int]]       # (seconds between two tokens of a request, how often)
 
 
-def serve(arrive: Sequence[float], prompt: Sequence[int], output: Sequence[int], steps: Any, server: Server) -> Served:
+def serve(arrive: Sequence[float], prompt: Sequence[int], output: Sequence[int], steps: Any, server: Server, at_once: Optional[int] = None) -> Served:
     """Every request to its last token. A step takes one token for each request that generates, then pieces of prompts in order of arrival
-    until ``server.tokens`` are used. Nobody overtakes. When the cache is full the request that came last gives its place up and is read again."""
+    until ``server.tokens`` are used. Nobody overtakes. When the cache is full the request that came last gives its place up and is read again.
+    With ``at_once`` the times in ``arrive`` are not used: that many users each send their next request when the last one is answered. ``arrive`` is filled in."""
     n = len(arrive)
+    if at_once:
+        arrive[:] = [0.0] * min(n, at_once) + [inf] * (n - at_once)
     first, last = [0.0] * n, [0.0] * n
     wait, after = [dict.fromkeys(WHY_FIRST, 0.0) for _ in range(n)], [dict.fromkeys(WHY_AFTER, 0.0) for _ in range(n)]
     waiting: deque = deque()                # not admitted yet
@@ -76,7 +92,17 @@ def serve(arrive: Sequence[float], prompt: Sequence[int], output: Sequence[int],
     spent = (0.0, 0.0, 0.0)                 # seconds so far of decoding, of prompts and of the host
     generating = held = tick = i = count = evictions = done = 0     # held: tokens in the cache of those that generate
     reserved = now = busy = joules = area = 0.0                     # reserved: tokens of the prompts being read, whole
-    room, extra, host = server.memory_tokens, server.request_tokens, server.host_s
+    room, extra = server.memory_tokens, server.request_tokens
+    gaps: List[Tuple[float, int]] = []
+    fresh: List[float] = []                 # when those that made their first token since the last decoding did so
+    decoded = 0.0                           # end of the last step that decoded
+
+    def finished(r):
+        nonlocal done
+        last[r] = now
+        done += 1
+        if at_once and at_once + done <= n:
+            arrive[at_once + done - 1] = now
 
     def leaves(r):
         nonlocal generating
@@ -145,6 +171,7 @@ def serve(arrive: Sequence[float], prompt: Sequence[int], output: Sequence[int],
         base, joule = steps.decode(generating, held / generating) if decoding else steps.start()
         costs = [steps.piece(a, b) for _, a, b in pieces]
         read = sum(c[0] for c in costs)
+        host = server.host_s + server.host_request_s * (generating + len(reading))
         length = base + read + host
         joules += joule + sum(c[1] for c in costs) + host * server.idle_w
         busy += base + read
@@ -158,13 +185,16 @@ def serve(arrive: Sequence[float], prompt: Sequence[int], output: Sequence[int],
         if decoding:
             tick += 1
             held += generating
+            gaps += [(now - t, 1) for t in fresh]
+            if generating > len(fresh):
+                gaps.append((now - decoded, generating - len(fresh)))
+            fresh, decoded = [], now
             while ends and ends[0][0] <= tick:
                 _, r, mark = heappop(ends)
                 if stamp[r] == mark:
                     held -= prompt[r] + output[r]
                     leaves(r)
-                    last[r] = now
-                    done += 1
+                    finished(r)
         for (row, a, b), (own, _) in zip(pieces, costs):
             r, row[1] = row[0], b
             if not made[r]:
@@ -181,15 +211,15 @@ def serve(arrive: Sequence[float], prompt: Sequence[int], output: Sequence[int],
                 after[r]["evicted"] += now - snap[r]
             made[r] += 1
             if made[r] == output[r]:
-                last[r] = now
-                done += 1
+                finished(r)
                 continue
+            fresh.append(now)
             since[r], snap[r] = tick, spent
             heappush(ends, (tick + output[r] - made[r], r, stamp[r]))
             latest.append((r, stamp[r]))
             generating += 1
             held += prompt[r] + made[r]
-    return Served(first, last, wait, after, now, busy, joules, count, area / now if now else 0.0, evictions)
+    return Served(first, last, wait, after, now, busy, joules, count, area / now if now else 0.0, evictions, gaps)
 
 
 def lengths(source: str) -> Tuple[List[Tuple[int, int]], str]:
@@ -256,11 +286,23 @@ class Slower:
         return tuple(self.by * v for v in self.steps.start())
 
 
-def measure(requests, rate: float, steps, server: Server, *, skip: float = 0.1) -> Dict[str, Any]:
-    """What the requests saw at ``rate`` a second, the first ``skip`` of them left out while the server fills."""
+def _weighted(pairs: Sequence[Tuple[float, int]]) -> Dict[str, Optional[float]]:
+    pairs, total = sorted(pairs), sum(n for _, n in pairs)
+    out: Dict[str, Optional[float]] = {"mean": sum(v * n for v, n in pairs) / total if total else None, "p50": None, "p95": None, "p99": None}
+    seen = 0
+    for v, n in pairs:
+        seen += n
+        for q, share in (("p50", 0.5), ("p95", 0.95), ("p99", 0.99)):
+            if out[q] is None and seen >= share * total:
+                out[q] = v
+    return out
+
+
+def measure(requests, rate: Optional[float], steps, server: Server, *, skip: float = 0.1, at_once: Optional[int] = None) -> Dict[str, Any]:
+    """What the requests saw at ``rate`` a second, the first ``skip`` of them left out while the server fills. Or with ``at_once`` users, each sending the next request when the last is answered."""
     arrive, prompt, output = requests
-    arrive = [x / rate for x in arrive]
-    got = serve(arrive, prompt, output, steps, server)
+    arrive = [x / (rate or 1.0) for x in arrive]
+    got = serve(arrive, prompt, output, steps, server, at_once)
     seen = range(int(skip * len(arrive)), len(arrive))
     first = {k: got.first_s[k] - arrive[k] for k in seen}
     token = {k: (got.last_s[k] - got.first_s[k]) / (output[k] - 1) for k in seen if output[k] > 1}
@@ -271,7 +313,7 @@ def measure(requests, rate: float, steps, server: Server, *, skip: float = 0.1) 
         return {"alone": min(alone(k), a["decode"] / n), "crowd": max(0.0, a["decode"] / n - alone(k)), "prompts": a["prompts"] / n, "host": a["host"] / n, "evicted": a["evicted"] / n}
 
     cut = lambda s: {q: getattr(s, f"{q}_s") for q in ("mean", "p50", "p95", "p99")}
-    return {"rate": rate, "requests": len(arrive), "first_token_s": cut(_summarize(list(first.values()))), "per_token_s": cut(_summarize(list(token.values()))),
+    return {"rate": rate, "requests": len(arrive), "first_token_s": cut(_summarize(list(first.values()))), "per_token_s": cut(_summarize(list(token.values()))), "between_tokens_s": _weighted(got.gaps), "requests_per_s": len(arrive) / got.end_s,
             "tokens_per_s": sum(output) / got.end_s, "j_per_token": got.joules / sum(output), "busy": got.busy_s / got.end_s, "in_the_batch": got.mean_running, "evictions": got.evictions, "steps": got.steps,
             "why_first": _why(first, lambda k: got.wait[k]), "why_per_token": _why(token, later) if token else None}
 
@@ -325,7 +367,7 @@ def _searches(jobs):
 
 
 def answer(model: str, chip: str, *, source: str = "azure-conv", rate: Optional[float] = None, first_token: float = 2.0, per_token: float = 0.1, requests: int = 4000, seed: int = 0, slots: int = 256,
-           tokens: int = 2048, prompt_first: bool = False, host_ms: float = 0.0, memory_share: float = 0.9, say=None) -> Dict[str, Any]:
+           tokens: int = 2048, prompt_first: Optional[bool] = None, vllm: str = "0.35", host_ms: Optional[float] = None, memory_share: float = 0.9, say=None) -> Dict[str, Any]:
     """One chip under this traffic. Without a ``rate``: at the highest one that meets the limits."""
     from vlsr import bundled, cli_input
     from vlsr.traffic_prices import engine_steps, idle_watts, memory
@@ -337,16 +379,26 @@ def answer(model: str, chip: str, *, source: str = "azure-conv", rate: Optional[
     if cache <= 0:
         raise ValueError(f"the weights take {held['weights'] / 1e9:.0f} GB of the chip's {held['capacity'] / 1e9:.0f} GB")
     extra = held["request"] / held["token"] + 8 if held["token"] else 0.0     # half a block of 16 tokens
-    server = Server(slots, tokens, cache / held["token"] if held["token"] else inf, extra, host_ms / 1e3, idle_watts(model, chip), prompt_first)
+    if vllm not in VLLM:
+        raise ValueError(f"vllm {vllm!r}: one of {', '.join(VLLM)}")
+    host_s, host_request_s, before, why = VLLM[vllm]
+    if host_ms is not None:
+        host_s, host_request_s, why = host_ms / 1e3, 0.0, "as you stated it"
+    server = Server(slots=slots, tokens=tokens, memory_tokens=cache / held["token"] if held["token"] else inf, request_tokens=extra, host_s=host_s, host_request_s=host_request_s,
+                    idle_w=idle_watts(model, chip), prompt_first=before if prompt_first is None else prompt_first)
+    # The same server with the host of early 2025, or without a host when it has one.
+    other = "0.7" if not (host_s or host_request_s) else None
+    unlike = replace(server, host_s=VLLM[other][0] if other else 0.0, host_request_s=VLLM[other][1] if other else 0.0)
     steps = engine_steps(model, chip, slots, max(p + o for p, o in rows), max(p + o for p, o in rows), say=say)
     limit = {"first_token_s": first_token, "per_token_s": per_token}
     drawn = draw(rows, requests, seed)
     slow = Slower(steps, STEP_ERROR)
-    best, other, slower = _searches([(rows, requests, seed, steps, server, limit), (rows, requests, seed + 1, steps, server, limit), (rows, requests, seed, slow, server, limit)])
+    best, again, slower, hosted = _searches([(rows, requests, seed, steps, server, limit), (rows, requests, seed + 1, steps, server, limit), (rows, requests, seed, slow, server, limit), (rows, requests, seed, steps, unlike, limit)])
     rate = rate or best or 0.01
     return {"model": str(name), "chip": Path(chip).stem, "source": source, "credit": credit, "mean_prompt": sum(drawn[1]) / requests, "mean_answer": sum(drawn[2]) / requests, "limit": limit, "server": vars(server).copy(),
-            "seen": measure(drawn, rate, steps, server), "highest_rate": best, "highest_rate_other_draw": other,
-            "slower": {"by": STEP_ERROR, "seen": measure(drawn, rate, slow, server), "highest_rate": slower}, "limits": LIMITS}
+            "seen": measure(drawn, rate, steps, server), "highest_rate": best, "highest_rate_other_draw": again,
+            "slower": {"by": STEP_ERROR, "seen": measure(drawn, rate, slow, server), "highest_rate": slower},
+            "host": {"source": why, "seen_as": f"the host of vLLM {other}" if other else "no host time", "highest_rate": hosted, "seen": measure(drawn, rate, steps, unlike)}, "limits": LIMITS}
 
 
 LIMITS = ("Checked on one A100 against two published vLLM runs, predicted first (docs/results/traffic.md). Llama-2-7B at 1 request a second: medians 1% and 4% off, the 99% 12% and 21% too fast.",
@@ -363,13 +415,17 @@ def text(found: Dict[str, Any]) -> str:
     head = f"  {'':26s}{'median':>10s}{'95%':>10s}{'99%':>10s}"
     row = lambda name, v: f"  {name:26s}" + "".join(f"{_time(v[q]):>10s}" for q in ("p50", "p95", "p99"))
     lines = [f"{found['model']} on one {found['chip']}, {seen['rate']:.3g} requests a second at random", f"  Lengths: {found['source']} ({found['credit']}); {seen['requests']:,} requests, "
-             f"prompts of {found['mean_prompt']:,.0f} tokens and answers of {found['mean_answer']:,.0f} at the mean", "", head, row("Time to first token", seen["first_token_s"]), row("Time per token after it", seen["per_token_s"]), "",
+             f"prompts of {found['mean_prompt']:,.0f} tokens and answers of {found['mean_answer']:,.0f} at the mean", "", head, row("Time to first token", seen["first_token_s"]), row("Time per token after it", seen["per_token_s"]), row("Gap between two tokens", seen["between_tokens_s"]), "",
              f"  {seen['tokens_per_s']:,.0f} tokens a second and {seen['j_per_token']:.3g} J a token, idle time included. The chip is busy {seen['busy']:.0%} of the time, with {seen['in_the_batch']:.1f} requests in the batch.", ""]
     limits = f"99% of first tokens within {_time(limit['first_token_s'])} and 99% of requests within {_time(limit['per_token_s'])} a token"
     a, b = sorted((found["highest_rate"], found["highest_rate_other_draw"]))
-    lines += [f"  Highest rate with {limits}:", f"    {found['highest_rate']:.3g} requests a second" + (f" ({a:.3g} to {b:.3g} over two draws of the same traffic)" if a else ": a request alone misses it")]
+    lines += [f"  Highest rate with {limits}:", "    (worked out, with no measurement behind it yet)", f"    {found['highest_rate']:.3g} requests a second" + (f" ({a:.3g} to {b:.3g} over two draws of the same traffic)" if a else ": a request alone misses it")]
     lines += [f"    {slower['highest_rate']:.3g} if every step takes {slower['by']:.2f} times as long as we say, our median error on other people's A100s;",
               f"    at the rate above the 99% then become {_time(slower['seen']['first_token_s']['p99'])} and {_time(slower['seen']['per_token_s']['p99'])}", ""]
+    server, host = found["server"], found["host"]
+    takes = " and ".join([f"{1e3 * server['host_s']:.3g} ms"] * bool(server["host_s"] or not server["host_request_s"]) + [f"{1e3 * server['host_request_s']:.3g} ms a request"] * bool(server["host_request_s"]))
+    lines += [*textwrap.wrap(f"Host between two steps, the GPU waiting: {takes}. {host['source'][0].upper() + host['source'][1:]}.", 190, initial_indent="  ", subsequent_indent="    "),
+              f"    With {host['seen_as']}: {host['highest_rate']:.3g} requests a second; at the rate above, 99% within {_time(host['seen']['first_token_s']['p99'])} and {_time(host['seen']['per_token_s']['p99'])} a token.", ""]
     for title, why in (("The slowest 1% to their first token", seen["why_first"]), ("The slowest 1% per token", seen["why_per_token"])):
         if why:
             lines.append(f"  {title}: {_time(why['mean_s'])} at the mean, of which")

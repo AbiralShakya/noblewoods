@@ -1,0 +1,9 @@
+chip: a100_pcie_vllm_graph
+base: file:a100_pcie_80gb_system.yaml
+process: {node: derived}
+die: {clock_ghz: derived}
+compute: {arrays: {count: derived}}
+memory: {hbm: {bandwidth: derived, capacity: derived}}
+system: {chips: 1}
+options: {exclude_terms: [launch]}
+overrides: {}
