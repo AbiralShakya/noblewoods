@@ -269,6 +269,12 @@ def test_what_is_not_counted_is_on_the_screen(mine, capsys):
     assert json.loads(capsys.readouterr().out)["not_counted"] == {}
 
 
+def test_without_pytorch_it_says_how_to_get_it(monkeypatch, capsys):
+    import sys
+    monkeypatch.setitem(sys.modules, "torch", None)
+    assert main(["layer", "mla"]) == 2 and "pip install torch" in capsys.readouterr().err
+
+
 def test_times_only_when_asked_and_marked_rough(capsys):
     assert main(["layer", "mla", "--time", "--tokens", "256"]) == 0
     said = " ".join(capsys.readouterr().out.split())

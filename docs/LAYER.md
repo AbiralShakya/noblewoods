@@ -27,6 +27,7 @@ The layer runs on tensors that have a shape and no contents, and every call that
 
 - **Operations.** A multiply-add is 2, and every other element operation 1, the softmax's five a score included. A view is 0. `scaled_dot_product_attention` with `is_causal=True` skips the masked half. Scores you compute and mask
   yourself are counted in full, because that is what the code does. A Fourier transform is 5 n log2 n, half for real values.
+- **The backward pass of attention** makes the scores again and then four more products, as FlashAttention does: 2.5 times the forward's. Other backward passes are what autograd calls.
 - **Bytes.** The weights, the state and the gradients of weights, each byte once a step however often the code reads it: the least any kernel could move. Weights, and work that depends on weights alone, are shared by the users.
 - **A loop over tokens** is counted at 32, 64 and 96 tokens, checked at 128, and carried on to your length as a polynomial. If the check fails it says so and stops.
 - **A call without a count** is named under NOT COUNTED with its line. Give it one with `--op NAME=N`, operations for each output element.
@@ -54,4 +55,4 @@ a byte. For each token of context MLA does 16 x (576 + 512) x 2 = 34,816 operati
 - **Who wins is a count too.** It leaves out the values passed between calls, caches, launches, and how much of its peak a chip reaches. For the forward and backward pass the values between calls are the larger part of the bytes, so
   only the operations decide there. A layer whose operations are not matrix products runs them on slower units than the peak in the table, and the screen says so.
 - **Times (`--time`) are rough**: eager PyTorch on one A100. Two layers nobody here had modelled were predicted before their published timings were opened ([page](predictions/layer_ssm_bench.md)). A state-space loop over tokens
-  came within 1.12 times at the median and 1.33 at worst. A one-head attention without a mask was 1.6 to 2 times too fast, and we do not know why.
+  came within 6% at the median and 1.33 times at worst. A one-head attention without a mask was 1.6 to 2 times too fast, and we do not know why.

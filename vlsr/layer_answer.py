@@ -19,7 +19,7 @@ import textwrap
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Mapping, NamedTuple, Optional, Sequence, Tuple
 
-from vlsr.layer_trace import LayerError, build, trace
+from vlsr.layer_trace import LayerError, build, needs_torch, trace
 
 SHIPPED = {"gqa": ("examples/layers/attention.py", "GQA"), "mla": ("examples/layers/attention.py", "MLA")}
 WIDTH = ("width", "d_model", "dim", "hidden_size", "embed_dim", "n_embd", "d")
@@ -255,6 +255,7 @@ def _between(layer: Layer) -> Callable[[int], Tuple[float, ...]]:
 
 def answer(layer: str, against: str = "gqa", *, width: int = 2048, given: Optional[Mapping[str, Any]] = None, users: int = 16, context: int = 32768, tokens: int = 4096,
            operations: Optional[Mapping[str, float]] = None, time: bool = False) -> Dict[str, Any]:
+    needs_torch()
     pair = [Layer(*load(layer, width, given or {}), width, operations), Layer(*load(against, width, {}), width, operations)]
     if pair[0].name == pair[1].name:
         pair[0].name = f"your {pair[0].name}"
@@ -365,7 +366,7 @@ def text(found: Mapping[str, Any]) -> str:
         what = f"  {STEPS[step].capitalize()}: "
         low = min(steps[step][k]["operations a byte"] or 0 for k in "ab")
         if len(wins) == 1:
-            why = " Both do more operations a byte than any chip here, so fewer operations win." if low > max(c["operations_a_byte"] for c in found["chips"]) else ""
+            why = " It does fewer operations, and by this count neither waits for bytes; the values passed between calls are left out." if low > max(c["operations_a_byte"] for c in found["chips"]) else ""
             lines.append(f"{what}{name[wins.pop()]} on every chip.{why}")
         else:
             lines.append(what + "; ".join(f"{name[w]} on {', '.join(c['chip'] for c in found['chips'] if c[step] == w)}" for w in sorted(wins, key=str)))

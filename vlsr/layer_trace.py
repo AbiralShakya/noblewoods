@@ -94,12 +94,17 @@ def line_of(file: Optional[str]) -> Optional[str]:
     return None
 
 
-def _modes():
-    """The two modes, built on first use so that VLSR imports without PyTorch."""
+def needs_torch():
     try:
         import torch
     except ImportError:
         raise LayerError("vlsr layer runs your layer in PyTorch, which is not installed: pip install torch --index-url https://download.pytorch.org/whl/cpu") from None
+    return torch
+
+
+def _modes():
+    """The two modes, built on first use so that VLSR imports without PyTorch."""
+    torch = needs_torch()
     from torch.overrides import TorchFunctionMode
     from torch.utils._python_dispatch import TorchDispatchMode
     from torch.utils._pytree import tree_flatten
