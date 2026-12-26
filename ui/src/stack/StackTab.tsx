@@ -119,6 +119,8 @@ export default function StackTab({ workload, dark }: { workload: Ctx["workload"]
   if (failed) return <div role="alert" className="grid flex-1 place-items-center text-[12px] text-ink-2">This view could not load: {failed}</div>;
   if (!ctx) return <div className="grid flex-1 place-items-center text-[12px] text-ink-3">Loading…</div>;
   const facts = view.facts?.(ctx, o), controls = view.controls?.(ctx, o, setO) ?? [];
+  // The picture is of another workload than the one chosen: say so, and do not draw it at full strength.
+  const q = run?.request, old = busy && !!q && (q.model !== workload.model || q.phase !== workload.phase || q.batch !== workload.batch || q.context !== workload.context);
   const d = (a: number, b?: number | null) => (b && Math.abs(a / b - 1) > 5e-4 ? `${a > b ? "+" : "−"}${Math.abs(100 * (a / b - 1)).toFixed(1)}%` : "");
   return (
     <div className="@container flex min-h-0 min-w-0 flex-1">
@@ -131,7 +133,9 @@ export default function StackTab({ workload, dark }: { workload: Ctx["workload"]
         {VIEWS.map((v, i) => <div key={v.id} className="contents">{GROUPS[v.id] !== GROUPS[VIEWS[i - 1]?.id] && <h3 className="px-3 pt-3 pb-1 text-[11px] font-semibold text-ink first:pt-1">{GROUPS[v.id]}</h3>}<button type="button" aria-current={v.id === id ? "step" : undefined} onClick={() => setId(v.id)} className={cn("flex items-center gap-2 px-3 py-1.5 text-left text-[12px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/40", v.id === id ? "bg-bg font-medium text-ink" : "text-ink-2 hover:bg-hover hover:text-ink")}><span className="num w-4 shrink-0 text-[11px] text-ink-3">{i + 1}</span>{v.title}</button></div>)}
       </nav>
       <div className="stack-stage relative min-w-0 flex-1 overflow-hidden @max-[820px]:flex-none @max-[820px]:overflow-visible">
-        <div className="@container absolute inset-0 overflow-auto bg-shell @max-[820px]:static @max-[820px]:overflow-x-auto"><div className="border-b border-rule bg-bg px-3 py-2"><h2 className="text-[13px] font-semibold text-ink" title={view.about}>{view.title}</h2></div>{view.sheet(ctx, o, setO)}</div>
+        <div className="@container absolute inset-0 overflow-auto bg-shell @max-[820px]:static @max-[820px]:overflow-x-auto"><div className="border-b border-rule bg-bg px-3 py-2"><h2 className="text-[13px] font-semibold text-ink" title={view.about}>{view.title}</h2></div>
+          {old && <p role="status" className="border-b border-rule bg-bg px-3 py-2 text-[12px] text-ink-2">{`Running ${workload.phase === "prefill" ? "prefill. It can take a minute" : "this workload"}. The page shows the last run until then.`}</p>}
+          <div className={cn("transition-opacity", old && "opacity-45")}>{view.sheet(ctx, o, setO)}</div></div>
       </div>
       <aside className="flex w-[396px] shrink-0 flex-col overflow-y-auto border-l border-rule bg-bg @max-[1100px]:w-[300px] @max-[820px]:w-full @max-[820px]:overflow-visible @max-[820px]:border-t @max-[820px]:border-l-0">
         <Section title="This chip" right={<span aria-live="polite" className="text-[11px] text-ink-3">{busy ? "Running…" : refused ? "" : "Up to date"}</span>}>

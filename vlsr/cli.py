@@ -533,6 +533,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     ci = sub.add_parser("circuit", help="what a circuit of yours does to a whole step of a model: put it in place of one of our blocks. Without a block: the blocks, and the "
                                         "most a circuit in each could do", epilog="values: a factor (x0.5), a change (-30%%) or a number in the block's unit; what is not given stays ours. " + _EXIT_CODES)
+    ci._negative_number_matcher = re.compile(r"^-(\d+\.?\d*|\.\d+)%?$")          # -30% is a value: before Python 3.14 argparse takes it for an option
     ci.add_argument("block", nargs="?", help="mac:int8, mac:bf16, lane, sram, bus, hbm_phy or bond")
     for option, what in (("energy", "energy of one use"), ("write-energy", "energy to write one bit, for sram"), ("idle-energy", "clock energy of a clock without work"), ("period", "shortest clock period, typical corner, ns"),
                          ("leakage", "leakage power, W"), ("area", "area, um2")):

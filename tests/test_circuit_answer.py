@@ -145,3 +145,10 @@ def test_null_takes_one_correction_out_of_corrected():
     assert accuracy.check({"use": "corrected", "corner": "library"}) == {**everything, "corner": "library"}
     with pytest.raises(ValueError):
         accuracy.check({"use": "corrected", "sram_clok": None})
+
+
+def test_a_change_in_percent_is_a_value_on_every_python():
+    """Before 3.14 argparse read -30% as an option and refused the first example of the README."""
+    from vlsr.cli import build_parser
+    args = build_parser().parse_args(["circuit", "mac:bf16", "--energy", "-30%", "--period", "-2.5%", "--area", "-.5%"])
+    assert (args.energy, args.period, args.area) == ("-30%", "-2.5%", "-.5%")
