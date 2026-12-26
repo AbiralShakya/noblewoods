@@ -72,8 +72,7 @@ Icarus Verilog 12 agrees with Verilator 5 to the clock. Four of the full cases w
 ## What this does not show
 
 - **No layout.** Twice the words a clock need twice the wires between macros and array. That area, their energy and their delay are not here.
-- INT8 only. BF16 has L = 3 x 64 + 3 = 195 with the added register, odd, so the same rule applies. Not run.
-- Local SRAM carries only sums in this product. Expert products also read their activations from it, 11% of the bytes of `experts.gate_up`. At one or two tokens they do not fill the ports. From about 8 tokens on, sums alone fill two accesses a clock, and the activations need clocks of their own. That was not run.
+- BF16, and products that also read their activations from local SRAM, are in [full_rate.md](full_rate.md). BF16 follows the rule. Activations at full rate cost 2.3% more clocks.
 - The table drives the array directly: no HBM, no refresh. A late weight group stops everything together and does not change which accesses meet.
 
 ```bash
