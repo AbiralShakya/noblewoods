@@ -98,3 +98,17 @@ with $r$ rows of weights loaded a clock and $P$ bytes a clock from the local SRA
 - It knows nothing of capacity. More sums or more arrays can stop two waves from overlapping in the local SRAM; the engine will show that, the rule will not.
 - Eleven arrays share eight regions of SRAM. The rule treats the ports as one pool.
 - Using all 512 macros leaves none idle to absorb two requests for the same macro. Neither the rule nor the engine charges that.
+
+---
+
+# Added before the RTL run (the engine's decode results at 16 users were known by then)
+
+`repro/architecture_review/rtl` holds one array with its loader, feeder and sums, and takes the accesses a column of sums makes a clock as a parameter: 1 on the 64x64 chip, 2 on the 128x64 one. **64 rows, 8 rows loaded a clock and 2 accesses has not been run before.** It is the "ports" design.
+
+| Clocks for one of eight arrays, 16 users, refresh together | 64x64, 1 access (known) | 64x64, 2 accesses, predicted | 128x64, 2 accesses, one of four (known) |
+|---|---:|---:|---:|
+| Dense product, 2,048 x 8,192, 16 tokens | 16,700 | 8,500, between 8,350 and 8,700 | 8,604 |
+| Expert products together | 84,765 | the same within 0.5% | 85,134 |
+
+- No wrong sum, and no clash of a read and a write at one macro: tiles start 16 clocks apart, five blocks take turns, and each column's two macros serve one read and one write a clock.
+- If a clash shows, the ports design needs more macros than are installed, and the finding falls.
