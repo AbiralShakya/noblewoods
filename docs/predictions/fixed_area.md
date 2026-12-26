@@ -264,3 +264,12 @@ The path:
 | full, old lanes | 2.023 | 1.585 | 2.123 |
 
 **One region an array.** Eleven 64x64 arrays on eight regions lost to eight arrays on the dense models with AccelForge (0.77 at 16 users). An array reaches one region's ports, so with eleven arrays some share. I expect that cutting the SRAM into as many regions as arrays removes the loss: at least 0.98 with the old ports, and with all the ports at least 1.35 on Qwen3-8B at 16 users.
+
+---
+
+# Added before its run: another process corner
+
+The three chips once more with `corner: library_deeper`, dot-product tiles, the wide SRAM cell, the HBM interface and per-channel standby ([one_corner.md](../results/one_corner.md)), 15 MiB of shared SRAM so that they fit. Qwen4-35B-A3B, 16 users.
+
+- The clock is 6.8 ns for all three, so the ratios move little. Ports over the base: 1.17 to 1.22. Tall over the base: 1.12 to 1.17. Ports stay ahead of tall.
+- If the order turned round here, the finding would rest on one choice of corner.

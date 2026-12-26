@@ -105,7 +105,14 @@ REGIONS = {
     "more arrays + ports, a region each": dict(arrays=11, shared=2, ports=512, regions=11),
     "ports + 10 arrays + 1.5 lanes, a region each": dict(arrays=10, ports=512, vector=12, shared=2, regions=10),
 }
-SETS = {"designs": DESIGNS, "path": PATH, "others": OTHERS, "limits": LIMITS, "regions": REGIONS}
+# The same three chips timed in one library with every cost of docs/results/one_corner.md paid. Tiles, or the 64x64 chip does not fit.
+_CORNER = dict(corner="library_deeper", weight_load="dot_tiles", sram_cell="wide", hbm_phy="soi32", hbm_standby="per_channel")
+CORNER = {
+    "library corner: base": dict(shared=15, **_CORNER),
+    "library corner: ports": dict(shared=15, ports=512, **_CORNER),
+    "library corner: tall": dict(rows=128, arrays=4, load=16, shared=15, **_CORNER),
+}
+SETS = {"designs": DESIGNS, "path": PATH, "others": OTHERS, "limits": LIMITS, "regions": REGIONS, "corner": CORNER}
 
 
 def main():
