@@ -126,7 +126,8 @@ def answer(q: Dict[str, Any]) -> Dict[str, Any]:
         return out
 
     roofline._evaluate_one = watch
-    with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(sys.stderr):
+    from vlsr.ideas.circuits import _without_ranges          # the page shows no range, and the replays for one take as long as the step
+    with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(sys.stderr), _without_ranges():
         path = Path(tmp) / "chip.yaml"
         path.write_text(yaml.safe_dump(spec, sort_keys=False))
         if own:

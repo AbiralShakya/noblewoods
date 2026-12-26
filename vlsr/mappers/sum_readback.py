@@ -38,6 +38,11 @@ def sums(choice):
         _sums.reset(token)
 
 
+def stated():
+    """The separate sums a block may use here: a number, or ``best``."""
+    return _sums.get()
+
+
 def counted() -> bool:
     from vlsr.accuracy import choice
 

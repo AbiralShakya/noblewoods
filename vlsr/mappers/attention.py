@@ -445,12 +445,14 @@ def attention_candidates(ops, unit, hw, homes, local, budget, *, budgets=None, s
     while width < keys:
         widths.append(width)
         width *= 2
-    # The tiles of the attempts below, counted side by side. The widths between the widest and the narrowest are only tried when a wider one does not fit.
-    likely = sorted({min(aligned, keys), *widths[-2:]}) if not reduction.key_ranges else sorted({min(aligned, keys), *widths})
-    tile_store.prepare(_joined_tile, [
-        partial(builder, ops, unit, hw, homes, local, budget, *arguments)
-        for heads in _head_tiles(reduction.query_heads_per_kv)
-        for builder, arguments in ((build_attention, (heads,)), *((build_online_attention, (heads, width)) for width in likely))])
+    # The tiles of the attempts below, counted side by side. The widths between the widest and the narrowest are only tried when a wider one does not fit. The search
+    # over separate sums asks for the same tiles each time, so only its first turn lists them.
+    if sum_readback.stated() in ("best", 1):
+        likely = sorted({min(aligned, keys), *(widths if reduction.key_ranges else widths[-2:])})
+        tile_store.prepare(_joined_tile, [
+            partial(builder, ops, unit, hw, homes, local, budget, *arguments)
+            for heads in _head_tiles(reduction.query_heads_per_kv)
+            for builder, arguments in ((build_attention, (heads,)), *((build_online_attention, (heads, width)) for width in likely))])
     # The stripes that hide the waits can push the widest key tile past half the SRAM, so the next one down is tried too.
     narrower = sum_readback.counted()
     for heads in _head_tiles(reduction.query_heads_per_kv):
