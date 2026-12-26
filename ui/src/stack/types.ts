@@ -20,6 +20,12 @@ export interface PointResult {
   rack?: { summary: PointResult["summary"]; rack: Record<string, unknown>; network: Boundary[] };
 }
 
+export interface CircuitAnswer {
+  ok: boolean; reason?: string; superseded?: boolean;
+  steps: Array<{ refused: string | null; speed: number | null; energy: number | null; least_energy: number | null; most_speed: number | null; before: { tokens_per_s: number; j_per_token: number }; after: { tokens_per_s: number; j_per_token: number } | null }>;
+  clock_before: { ns: number; set_by: string }; clock_after: { ns: number; set_by: string };
+}
+
 /** What a step can read, and how it changes the chip file. */
 export interface Ctx {
   /** The parsed chip file. `get` reads a dotted path with a default. */
@@ -38,6 +44,8 @@ export interface Ctx {
   rack(q: { chips: number; strategy: string; topology: string; algorithm: string }): Promise<PointResult>;
   /** Every operation of the model with its own time and energy (docs/design/architecture_view.md). */
   price(q: Record<string, unknown>): Promise<unknown>;
+  /** The step on screen with a circuit of yours in one block: vlsr/stack/circuit.py. Times ours. */
+  circuit(q: { block: string; energy: number; period?: number }): Promise<CircuitAnswer>;
   /** Redraw this step (for data that arrives later). */
   redraw(): void;
   dark: boolean;

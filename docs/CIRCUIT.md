@@ -42,6 +42,8 @@ A value is a factor (`x0.5`), a change (`-30%`) or a number in the block's unit,
 
 So this cell is worth having, and making it faster still is not: the vector lane sets the clock from there. Half the energy in the SRAM, to read and to write, saves 0.5 to 0.7% of a step.
 
+The same is in the app, `vlsr ui`, under Circuits: pick a block and drag its energy and period, for the model and chip file on screen.
+
 `--model` takes any model VLSR reads, `--step` one of the three steps, `--save FOLDER` keeps the answer as JSON, CSV and text with your source beside it.
 
 ## 3. How far to trust it

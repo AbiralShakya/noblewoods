@@ -50,7 +50,7 @@ def part(own: Any, block: str, given: Mapping[str, str], *, name: str = "your ci
     for option, text in given.items():
         kind, number = value(text)
         cells, links, _ = OPTIONS[option]
-        if option == "energy" and kind == "factor" and "write_energy" not in given:
+        if block == "sram" and option == "energy" and kind == "factor" and "write_energy" not in given:
             cells = (*cells, "write_pj")                       # "half the energy" of a memory is half to read and half to write
         names = [q for q in (links if block in LINKS else cells) if own.values.get(q) is not None]
         if not names:
@@ -69,7 +69,10 @@ def part(own: Any, block: str, given: Mapping[str, str], *, name: str = "your ci
     return own.but(name, source=source, error={q: error for q in changed} if error else {}, **new)
 
 
-def _steps(names: Optional[Sequence[str]]) -> List[Tuple[str, Dict[str, Any]]]:
+def _steps(names: Optional[Sequence[Any]]) -> List[Tuple[str, Dict[str, Any]]]:
+    """The named steps, all three, or points of your own as (title, {phase, batch, context})."""
+    if names and not isinstance(names[0], str):
+        return [(str(title), dict(point)) for title, point in names]
     return [(title, point) for title, point in STEPS if not names or SHORT[point["phase"]] in names]
 
 
@@ -84,6 +87,17 @@ def _limits(spec, have, block):
     if "period_ns" in own.values:
         out.append(("instant", swap(spec, block, own.scaled(f"{block} that takes no time", source="a limit, not a circuit", period_ns=FREE))))
     return out
+
+
+def put(spec, have, block, given, **about):
+    """(the chip with our block, our blocks, yours, the chip with yours)."""
+    from vlsr.ideas.circuits import _bus_as_it_is, compiled, swap
+    if block == "bus":              # with the rate and pitch it runs at
+        have = {**have, "bus": _bus_as_it_is(have["bus"], compiled(spec))}
+    # Ours goes in the same way as yours. Stating a block as a part moves a step's energy by 0.03% for the bus, 0.007% for the HBM interface and nothing for the others; both sides carry it.
+    spec = swap(spec, block, have[block])
+    mine = part(have[block], block, given, **about)
+    return spec, have, mine, swap(spec, block, mine)
 
 
 def _ratio(new, old, key):
@@ -109,7 +123,7 @@ def ceilings(chip: Any = CHIP, model: str = MODEL, steps: Optional[Sequence[str]
             base, (free, why), (instant, _) = seen[title, None, "before"][0], seen[title, block, "free"], seen.get((title, block, "instant"), (None, None))
             row["steps"][title] = {"energy": _ratio(free, base, "j_per_token"), "speed": _ratio(instant, base, "tokens_per_s"), "refused": why}
         rows.append(row)
-    return {"chip": str(chip), "model": str(model), "clock": str(clock(spec)), "blocks": rows, "note": MODELLED}
+    return {"chip": chip if isinstance(chip, str) else str(spec.get("name", "your chip")) if isinstance(spec.get("name", "your chip"), str) else "your chip", "model": str(model), "clock": str(clock(spec)), "blocks": rows, "note": MODELLED}
 
 
 def answer(block: str, given: Mapping[str, str], *, chip: Any = CHIP, model: str = MODEL, steps: Optional[Sequence[str]] = None, name: str = "your circuit", source: str = "as you stated it",
@@ -122,12 +136,12 @@ def answer(block: str, given: Mapping[str, str], *, chip: Any = CHIP, model: str
     spec, have = _spec(where), installed(where)
     if block not in have:
         raise PartError(f"{chip} has no {block}; it has {', '.join(have)}")
-    mine = part(have[block], block, given, name=name, source=source, error=error)
-    edited = swap(spec, block, mine)
+    plain = spec
+    spec, have, mine, edited = put(spec, have, block, given, name=name, source=source, error=error)
     ends = [(sign, swap(spec, block, mine.scaled(f"{name}, all of it {sign * error:+.0%}", source="its own error", **{q: max(1 + sign * error, FREE) for q in mine.error}))) for sign in (-1, 1)] if error else []
     jobs, keys = [], []
     for title, point in _steps(steps):
-        for what, c in [("before", spec), ("after", edited), *_limits(spec, have, block), *ends]:
+        for what, c in [("before", spec), ("after", edited), *_limits(plain, have, block), *ends]:
             jobs.append((model_path, c, None, point)); keys.append((title, what))
     seen = dict(zip(keys, runs(jobs, workers)))
     rows = []
@@ -141,7 +155,7 @@ def answer(block: str, given: Mapping[str, str], *, chip: Any = CHIP, model: str
                      "most_speed": _ratio(seen.get((title, "instant"), (None, None))[0], base, "tokens_per_s"),
                      "before": {k: base[k] for k in ("tokens_per_s", "j_per_token")}, "after": after and {k: after[k] for k in ("tokens_per_s", "j_per_token")}})
     old, new = clock(spec), clock(edited)
-    return {"block": block, "is": BLOCKS[block][0], "name": name, "source": source, "chip": str(chip), "model": str(model),
+    return {"block": block, "is": BLOCKS[block][0], "name": name, "source": source, "chip": chip if isinstance(chip, str) else str(spec.get("name", "your chip")) if isinstance(spec.get("name", "your chip"), str) else "your chip", "model": str(model),
             "ours": {q: have[block][q] for q in mine.error or [q for q in mine.values if mine.values[q] != have[block].values.get(q)]},
             "yours": {q: mine[q] for q in mine.values if mine.values[q] != have[block].values.get(q)}, "steps": rows, "error": error,
             "clock_before": {"ns": old.period_ns, "set_by": old.set_by}, "clock_after": {"ns": new.period_ns, "set_by": new.set_by}, "note": MODELLED}

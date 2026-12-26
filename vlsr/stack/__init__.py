@@ -1,6 +1,6 @@
 """The workbench's Circuits tab: one chip file followed from a wire to a rack, each step drawn from engine numbers.
 
-``install(app)`` adds three routes to the workbench. ``vlsr/stack/steps/<id>.py`` holds one step's fixed data (circuit
+``install(app)`` adds four routes to the workbench. ``vlsr/stack/steps/<id>.py`` holds one step's fixed data (circuit
 tables, link budgets, channel files) behind ``data()``; ``vlsr/stack/point.py`` is the one engine run every step shares.
 The matching drawing is ``ui/src/stack/views/<id>.ts``. Nothing here changes an engine result.
 """
@@ -64,8 +64,8 @@ class Runner:
     def __init__(self):
         self.lock, self.live, self.kept = threading.Lock(), {}, OrderedDict()
 
-    def run(self, request: Dict[str, Any], viewer: str) -> Dict[str, Any]:
-        key = hashlib.sha256(json.dumps(request, sort_keys=True).encode()).hexdigest()
+    def run(self, request: Dict[str, Any], viewer: str, program: str = "vlsr.stack.point") -> Dict[str, Any]:
+        key = hashlib.sha256(json.dumps([program, request], sort_keys=True).encode()).hexdigest()
         with self.lock:
             if key in self.kept:
                 self.kept.move_to_end(key)
@@ -73,7 +73,7 @@ class Runner:
             old = self.live.pop(viewer, None)
             if old:
                 old.kill()
-            child = subprocess.Popen([sys.executable, "-m", "vlsr.stack.point"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            child = subprocess.Popen([sys.executable, "-m", program], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                      stderr=subprocess.PIPE, text=True, env={**os.environ, "HF_HUB_OFFLINE": "1"})
             self.live[viewer] = child
         try:
@@ -145,6 +145,24 @@ def install(app, *, hosted: bool = False) -> None:
     @app.post("/api/stack/point")
     async def point(req: PointRequest):
         return await asyncio.to_thread(ask, req)
+
+    class CircuitRequest(BaseModel):
+        spec: str = Field(max_length=MAX_SPEC)
+        model: str = Field(max_length=200)
+        phase: str = "decode"
+        batch: int = Field(ge=1, le=256)
+        context: int = Field(ge=64, le=131072)
+        viewer: str = Field("one", max_length=60)
+        block: str = Field(pattern="^(mac:bf16|mac:int8|sram|lane|bus|hbm_phy)$")
+        energy: float = Field(1.0, ge=0, le=100)            # times ours
+        period: Optional[float] = Field(None, gt=0, le=100)
+
+    @app.post("/api/stack/circuit")
+    async def circuit(req: CircuitRequest):
+        if hosted:
+            raise HTTPException(403, "This tab runs the engine on chip files you write, so it works only on your own machine.")
+        body = req.model_dump(exclude={"viewer"}, exclude_none=True)
+        return await asyncio.to_thread(runner.run, body, f"circuit:{req.viewer}", "vlsr.stack.circuit")
 
     @app.post("/api/stack/rack")
     async def rack(req: RackRequest):

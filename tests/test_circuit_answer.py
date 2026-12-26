@@ -47,6 +47,28 @@ def test_a_faster_multiplier_stops_at_the_next_block():
     assert found["steps"][0]["speed"] == pytest.approx(found["steps"][0]["most_speed"], abs=1e-6)
 
 
+def test_every_block_takes_a_factor_and_ours_put_back_changes_nothing():
+    from vlsr.ideas.circuits import _resolved, _spec, installed, runs
+    model, where = _resolved("qwen3_0p6b", c.CHIP)
+    spec, have, point = _spec(where), installed(where), c.STEPS[0][1]
+    blocks = ["mac:bf16", "mac:int8", "sram", "lane", "bus", "hbm_phy"]
+    pairs = [c.put(spec, have, b, {"energy": "x0.5"}) for b in blocks]
+    (plain, _), *seen = runs([(model, chip, None, point) for chip in [spec, *(p[0] for p in pairs), *(p[-1] for p in pairs)]], 6)
+    for block, (ours, why), (half, refused) in zip(blocks, seen[:6], seen[6:]):
+        assert ours and half, (block, why, refused)
+        assert ours["j_per_token"] == pytest.approx(plain["j_per_token"], rel=4e-4 if block in ("bus", "hbm_phy") else 1e-6), block
+        assert 0.8 < half["j_per_token"] / ours["j_per_token"] < 0.9999, block
+        assert ours["tokens_per_s"] == pytest.approx(plain["tokens_per_s"], rel=1e-9) == pytest.approx(half["tokens_per_s"], rel=1e-9), block
+
+
+def test_a_multiplier_s_energy_is_that_of_a_multiply_add():
+    from vlsr import bundled
+    from vlsr.ideas.circuits import installed
+    own = installed(bundled.chip(c.CHIP))["mac:bf16"]
+    mine = c.part(own, "mac:bf16", {"energy": "-30%"})
+    assert mine["energy_pj"] == pytest.approx(0.7 * own["energy_pj"]) and mine["write_pj"] == own["write_pj"] and mine["idle_pj"] == own["idle_pj"]
+
+
 def test_the_command_answers_in_json_and_saves(capsys, tmp_path):
     args = ["circuit", "sram", "--energy", "x0.5", "--model", "qwen3_0p6b", "--step", "generating", "--error", "0.2"]
     assert main([*args, "--save", str(tmp_path / "a"), "--json"]) == 0
@@ -61,3 +83,22 @@ def test_a_mistake_gets_one_plain_line(args, says, capsys):
     assert main(["circuit", *args]) == 2
     err = capsys.readouterr().err.strip()
     assert says in err and "\n" not in err
+
+
+def test_the_workbench_gives_the_command_s_answer():
+    """The form on the Circuits tab, for the bus: the block that has to be stated whole before a part of it can change."""
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from vlsr.stack import fixed_data, install
+    for hosted, status in ((False, 200), (True, 403)):
+        app = FastAPI()
+        install(app, hosted=hosted)
+        with TestClient(app) as client:
+            body = {"spec": fixed_data()["spec"], "model": "qwen3_0p6b", "phase": "decode", "batch": 16, "context": 4096, "block": "bus", "energy": 0.5}
+            got = client.post("/api/stack/circuit", json=body)
+            assert got.status_code == status
+            if hosted:
+                continue
+            assert client.post("/api/stack/circuit", json={**body, "block": "adder"}).status_code == 422
+            step = got.json()["steps"][0]
+    assert step["energy"] == pytest.approx(c.answer("bus", {"energy": "x0.5"}, **SMALL)["steps"][0]["energy"], rel=1e-9)
