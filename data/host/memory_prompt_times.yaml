@@ -3,4 +3,7 @@
 rows:
   - {model: qwen3_8b, chip: nvidia_a100_sxm4_80gb, context: 8192, seconds: 0.5643, joules: 174.4}
   - {model: qwen3_8b, chip: nvidia_a100_sxm4_80gb, context: 32768, seconds: 3.3131, joules: 1217.3}
+  - {model: qwen3_8b, chip: nvidia_a100_sxm4_80gb, context: 131072, seconds: 33.8098, joules: 13523.7}
   - {model: qwen4_35b_a3b, chip: nvidia_a100_sxm4_80gb, context: 8192, seconds: 0.3958, joules: 106.8}
+  - {model: qwen4_35b_a3b, chip: nvidia_a100_sxm4_80gb, context: 32768, seconds: 1.2438, joules: 420.0}
+  - {model: qwen4_35b_a3b, chip: nvidia_a100_sxm4_80gb, context: 131072, seconds: 7.2703, joules: 2477.5}

@@ -33,3 +33,10 @@ if __name__ == "__main__":
         print(f"| {k}K | {k * 1024 * KV_A_TOKEN / 1e9:.2f} GB | {p['load_s'] * 1e3:.1f} ms | {p['step_s'] * 1e3:.1f} ms | {total * 1e3:.0f} ms |" + (f" {real:.0f} ms | {total * 1e3 / real - 1:+.0%} |" if real else ""))
     real = seen.get("tokens_per_s_all_hits")
     print(f"\nEvery prompt of 512 tokens found in host memory: {tokens_per_s():,.0f} tokens/s predicted" + (f", {real:,.0f} measured, {tokens_per_s() / real - 1:+.0%}." if real else "."))
+    if by := seen.get("tokens_per_s_by_hit_percent"):
+        # not a prediction: what the measured curve says about loads and work at the same time
+        work, load = 1 / by["0"], 1 / by["100"]
+        print("\n| Prompts found | Measured, tokens/s | If loading and computing took turns | If they ran at once |\n|---:|---:|---:|---:|")
+        for percent, real in by.items():
+            a = int(percent) / 100
+            print(f"| {percent}% | {real:,} | {1 / ((1 - a) * work + a * load):,.0f} | {1 / max((1 - a) * work, a * load):,.0f} |")

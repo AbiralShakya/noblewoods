@@ -9,6 +9,7 @@ sources:
   micron_ddr5: {title: "Micron 16 Gb DDR5 die D, IDD limits", note: "vlsr/backends/ramulator_data/ddr5.json; IDD2N x 1.1 V + IPP2N x 1.8 V = 66.5 mW for each 2 GB"}
   nvbandwidth_a100: {title: "nvbandwidth issue 53: eight A100-SXM4-80GB, two Xeon 8358, PCIe 4.0", url: "https://github.com/NVIDIA/nvbandwidth/issues/53", method: "nvbandwidth 0.8, pinned memory, copy engines, each GPU alone",
                      quote: "Unidirectional: 24.81 GB/s in, 25.89 out. Both ways at once: 11.7 in, 24.3 out"}
+  vllm_offloading: {title: "vLLM blog, 8 January 2026, Inside vLLM's New KV Offloading Connector", url: "https://vllm.ai/blog/2026-01-08-kv-offloading-connector", quote: "for single-direction both can get up to about 50GB/s", note: "one H100, blocks of 2 MB"}
   cfm_december_2026: {title: "GMT Eight, 26 December 2026, quoting CFM's December prices", url: "https://www.gmt8press.com/flash/detail/1601532", quote: "32GB/64GB/96GB DDR5 RDIMM prices to $1030/1800/$3025"}
   cz120: {title: "Micron CZ120 CXL 2.0 memory expansion module, 128 GB, as listed by QS Compute", url: "https://qscompute.com/products/dram/micron-cz120-cxl-memory-module/", quote: "up to 36 GB/s of read/write bandwidth at 27W / 31W typical power",
           note: "the rate is Micron's (MLC, two reads to one write); the power is on the reseller's page only"}
@@ -20,6 +21,7 @@ sources:
   jedec_lpddr5: {title: "JEDEC JESD209-5, 16 Gb: tRFCab 280 ns, tREFI 3.906 us"}
 links:                        # a copy of a large block between host memory and the accelerator, by the hardware preset's name. A preset that is not here gets the scaled rate of host_memory.yaml
   nvidia_a100_sxm4_80gb: {name: "PCIe 4.0 x16", kind: pcie, bytes_per_s: 24.8e+9, out_bytes_per_s: 25.9e+9, both_ways_in_bytes_per_s: 11.7e+9, both_ways_out_bytes_per_s: 24.3e+9, basis: measured, source: nvbandwidth_a100}
+  nvidia_h100_sxm: {name: "PCIe 5.0 x16", kind: pcie, bytes_per_s: 50.0e+9, basis: measured, source: vllm_offloading}
 refresh:                      # the memory answers nobody for `busy_s`, every `every_s`
   ddr5: {busy_s: 295.0e-9, every_s: 3.9e-6, basis: published, source: jedec_ddr5}
   ddr4: {busy_s: 550.0e-9, every_s: 7.8e-6, basis: published, source: jedec_ddr4}

@@ -1,0 +1,5 @@
+{"source": "vLLM blog, 8 January 2026, Inside vLLM's New KV Offloading Connector, Figures 1 and 2, https://vllm.ai/blog/2026-01-08-kv-offloading-connector",
+ "how": "dots of the published pictures, read by colour: 5 ms and 500 tokens/s either way. Llama-3.1-8B, one H100, PCIe 5.0, vLLM commit 2a1776b7. Opened on 2026-12-26 after docs/predictions/memory_tiers_load.md was committed",
+ "first_token_ms": {"1K": 14, "10K": 42, "20K": 70, "30K": 99, "40K": 127, "50K": 155, "60K": 192, "70K": 221, "80K": 249, "90K": 277, "100K": 315},
+ "tokens_per_s_all_hits": 389100,
+ "tokens_per_s_by_hit_percent": {"0": 42100, "10": 46200, "20": 51500, "30": 56300, "40": 64100, "50": 73800, "60": 89200, "70": 116300, "80": 158500, "90": 217700, "100": 389100}}

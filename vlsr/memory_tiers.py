@@ -1,4 +1,4 @@
-"""``vlsr memory``: where the KV cache should live: the chip's own memory, the server's DRAM, or CXL memory.
+"""``vlsr memory``: where the KV cache should live: the chip's own memory, the server's DRAM, CXL memory, LPDDR or flash.
 
     vlsr memory                                    Qwen3-8B on an A100, 16 users, 8k, 32k and 128k of context
     vlsr memory --users 4 --context 131072
@@ -10,6 +10,9 @@ The chip's step comes from the simulator, with nothing of it changed. What a tie
                      s the time of one line on one channel, r and T the length and the period of a refresh, both from the DRAM standard
     streamed         every cached byte crosses the link for every token; the next layer's part comes while this layer computes
     taking turns     only the users that fit are active; one place is always being filled with the next user's cache
+    a sparse layer   reads its index in the chip's memory, then waits for the tokens it picked
+
+docs/results/memory_tiers.md has the comparisons with measurements and one row worked by hand.
 """
 from __future__ import annotations
 
@@ -23,9 +26,12 @@ import yaml
 from vlsr._resources import resource_path
 
 LIMITS = ("In turns: the users that fit run while the next one's cache arrives, and the others wait. In the other rows every token reads its cache over the link.",
-          "Checked, predicted first. A served model with its cache in host memory took 23 to 26% longer a token than this says at 100K tokens and more, and 60 to 68% at 10 to 20K:",
-          "its software reached 20 GB/s of a 25 GB/s link. Latency under load of seven memories, LPDDR5X, DDR5, HBM and CXL: within 15% up to 80% of the peak rate, up to 93% too high above.",
-          "Not checked: in turns, a whole model on CXL memory or flash, the time of a new prompt, and every energy. CXL and PCIe energies are upper values.")
+          "If loads stop the work: vLLM measured prompts that way, loading and computing one after the other. The line then takes as long to run as to load.",
+          "Checked, each predicted first (docs/results/memory_tiers.md):",
+          "  loading a cache under vLLM, H100: the first token took 9 to 27% longer than this from 10K tokens up; loads in a row, 2% faster",
+          "  every token over the link, RTX 4090: 23 to 26% longer from 100K tokens up, 60 to 68% at 10 to 20K",
+          "  latency under load, seven memories: within 15% up to 80% of the peak rate, up to 93% too high above. It hardly moves this table",
+          "Not checked: turns as a whole, a model on CXL memory or flash, the time of a new prompt, and every energy. CXL and PCIe energies are upper values.")
 CHIP, MODEL, CONTEXTS, USERS = "nvidia_a100_sxm4_80gb", "qwen3_8b", (8192, 32768, 131072), 16
 MOST_USED = 0.9                  # of a memory's peak rate, that a copy is given. Above it the latency has no limit; assumed
 
@@ -263,7 +269,9 @@ def placements(model: str, chip: Any, users: int, context: int, tiers: Mapping[s
                 few = step(model, chip, turn["active"], context)
                 flow = seen["bytes_per_s"]
                 speed = turn["active"] / few["seconds"] * (1 - flow * few["landing_s"])           # the loads take that share of the chip's memory
-                rows.append(_row(name, key, tokens_per_s=speed, user_tokens_per_s=speed / users, pause_s=turn["pause_s"], j_per_token=few["joules"] / turn["active"] + (flow * (per_byte + few["landing_j"]) + standby + few["idle_w"] * flow * few["landing_s"]) / speed,
+                free, work = turn["active"] / few["seconds"], few["joules"] / turn["active"]
+                stall = {"tokens_per_s": free / 2, "pause_s": 2 * turn["pause_s"] - turn["load_s"], "j_per_token": work + (one * (per_byte + few["landing_j"]) + (few["idle_w"] + 2 * standby) * turn["load_s"]) / (free * turn["load_s"])}
+                rows.append(_row(name, key, stall=stall, tokens_per_s=speed, user_tokens_per_s=speed / users, pause_s=turn["pause_s"], j_per_token=few["joules"] / turn["active"] + (flow * (per_byte + few["landing_j"]) + standby + few["idle_w"] * flow * few["landing_s"]) / speed,
                                  users=int(room // one), turn=turn))
     return {"model": str(model), "context": context, "users": users, "cache_bytes_a_user": one, "read_bytes_a_token": own["read_bytes"] / users, "sparse": own["sparse"], "tables_in_host": own["tables_in_host"], "left_bytes": left,
             "step": {k: v for k, v in own.items() if k != "layers"}, "load_s": loads, "rows": rows,
@@ -295,7 +303,7 @@ def answer(chip: Any = CHIP, model: str = MODEL, contexts=CONTEXTS, users: int =
             raise ValueError(f"memory: tier {key!r} does not say {', '.join(lacks)}; none is assumed")
     link = stated.get("link") or link_of(str(chip))
     if link is None:
-        raise ValueError(f"memory: nobody states a host link for {chip}, and none is assumed. State one in a --tiers file, link: {{name: ..., bytes_per_s: ...}}. With a link here: {', '.join(constants()['links'])}")
+        raise ValueError(f"memory: nobody states a host link for {chip}, and none is assumed. State one in a --tiers file, as examples/memory_tiers/nw45_with_pcie4.yaml does. With a link here: " + ", ".join(dict.fromkeys([*shipped()["links"], *constants()["links"]])))
     link = {"name": "the stated link", **link}
     model_path, where = _resolved(model, chip)
     chosen = {key: {**row, **({"refused": no} if (no := unreachable(key, row, str(chip), link)) else {})} for key, row in chosen.items()}
@@ -353,6 +361,9 @@ def text(found: Mapping[str, Any]) -> str:
                 lines.append(f"    {r['placement']:24s}  cannot: {r['refused']}")
             else:
                 lines.append(f"  {'>' if r['placement'] == at['best'] else ' '} {r['placement']:24s}{r['tokens_per_s']:>9,.0f}{r['user_tokens_per_s']:>11,.1f}{_seconds(r['pause_s']):>15s}{'-' if math.isnan(r['j_per_token']) else format(r['j_per_token'], '.2f'):>11s}{r['users']:>16,d}")
+            if "stall" in r:
+                x = r["stall"]
+                lines.append(f"      {'if loads stop the work':22s}{x['tokens_per_s']:>9,.0f}{x['tokens_per_s'] / at['users']:>11,.1f}{_seconds(x['pause_s']):>15s}{'-' if math.isnan(x['j_per_token']) else format(x['j_per_token'], '.2f'):>11s}")
         for key, (other, more) in same.items():
             lines.append(f"    {key:24s}  as {other}, to 1% in speed and pause: {found['reach'][key]['set_by']} sets both. Energy {more:+.0%}")
         new = at.get("new_prompt")

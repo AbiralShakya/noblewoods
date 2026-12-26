@@ -41,6 +41,18 @@ def test_the_other_memories_are_as_far_off_as_the_page_and_the_command_say():
     assert {r["system"] for r in rows} == set(module.SYSTEMS)
 
 
+def test_loads_under_vllm_are_as_far_off_as_the_page_and_the_command_say():
+    spec = importlib.util.spec_from_file_location("load", ROOT / "repro" / "kv_loaded_from_host.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    seen = json.loads((ROOT / "data" / "validation" / "kv_loaded_from_host.json").read_text())
+    longer = {k: seen["first_token_ms"][f"{k}K"] / (1e3 * sum(module.first_token(k).values())) - 1 for k in (10, 50, 100)}
+    assert (longer[10], longer[50], longer[100]) == (pytest.approx(0.275, abs=5e-3), pytest.approx(0.088, abs=5e-3), pytest.approx(0.128, abs=5e-3))
+    assert module.tokens_per_s() / seen["tokens_per_s_all_hits"] - 1 == pytest.approx(-0.018, abs=2e-3)
+    by = {int(k) / 100: v for k, v in seen["tokens_per_s_by_hit_percent"].items()}
+    assert all(1 / ((1 - a) / by[0] + a / by[1]) / v == pytest.approx(1, abs=0.075) for a, v in by.items())          # loading and computing in turn
+
+
 def test_a_drive_answers_between_its_two_published_points():
     flash = m.shipped()["tiers"]["flash"]
     idle, full = m.loaded_latency(flash, 0), m.loaded_latency(flash, 1)
@@ -110,6 +122,8 @@ def test_a_crowd_is_refused_in_hbm_and_served_in_turns(crowded):
     split = next(r for name, r in rows.items() if name.startswith("HBM 8") and "host" in name)
     assert rows["host"]["tokens_per_s"] < split["tokens_per_s"] < rows["HBM in turns, host"]["tokens_per_s"]
     assert rows["HBM in turns, host"]["tokens_per_s"] == pytest.approx(290.36 * (1 - 0.01419), rel=1e-3)          # the loads take 1.4% of HBM's time
+    stall = rows["HBM in turns, host"]["stall"]
+    assert stall["tokens_per_s"] == pytest.approx(290.36 / 2, rel=1e-3) and stall["pause_s"] == pytest.approx(5 * cache / 24.8e9)          # two changes of a load and as much work, and one load
     assert "lpddr" not in rows["HBM"]["placement"] and "soldered beside a Grace" in m.text(crowded) and "lasts 1.3 years" in m.text(crowded)
     assert "as host" in m.text(crowded) and m.text(crowded).count("in turns, cxl") == 0
 

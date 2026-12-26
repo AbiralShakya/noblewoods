@@ -1,0 +1,3 @@
+# Our 45 nm chip with a PCIe 4.0 x16 port it does not have:  vlsr memory --chip nw45_vlsr_realistic --tiers examples/memory_tiers/nw45_with_pcie4.yaml
+# The rate is the one measured on A100s. The port's area and standby power are in no number of the answer, and its energy is that of an A100's link.
+link: {name: "PCIe 4.0 x16 (added)", bytes_per_s: 24.8e+9, source: "NVIDIA/nvbandwidth issue 53, eight A100-SXM4-80GB"}
