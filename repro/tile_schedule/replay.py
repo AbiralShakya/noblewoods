@@ -3,6 +3,7 @@
 A schedule is a list with one row a clock. ``run`` turns it into the table rtl/tile_replay.sv plays, plays it, and compares every sum that
 leaves with the exact product. Needs Verilator 5 and g++; ``simulator="icarus"`` uses Icarus Verilog 12 instead.
 """
+import fcntl
 import hashlib
 import json
 import math
@@ -43,7 +44,9 @@ def _hex(rows, path):
 
 
 def build(simulator, params):
-    with ONE_BUILD:                     # the C++ compiler takes a gigabyte or so for a 128-row array
+    CACHE.mkdir(parents=True, exist_ok=True)
+    with ONE_BUILD, open(CACHE / "lock", "w") as lock:          # one compiler at a time, over threads and processes
+        fcntl.flock(lock, fcntl.LOCK_EX)
         return _build(simulator, params)
 
 
@@ -56,7 +59,7 @@ def _build(simulator, params):
     if not binary.exists():
         out.mkdir(parents=True, exist_ok=True)
         if simulator == "verilator":
-            command = ["verilator", "--binary", "--timing", "-j", "1", "-O3", "--unroll-count", "9", "--output-split", "3000", "--output-split-cfuncs", "300", "-MAKEFLAGS", "OPT_FAST=-O1 OPT_SLOW=-O0", "-Wno-fatal", "-Wno-lint", "-Wno-style", "-Wno-MULTIDRIVEN", "--top-module", "tb", 
+            command = ["verilator", "--binary", "--timing", "-j", "1", "-O3", "--unroll-count", "9", "--output-split", "3000", "--output-split-cfuncs", "300", "-MAKEFLAGS", "OPT_FAST=-O1 OPT_SLOW=-O0", "-Wno-fatal", "-Wno-lint", "-Wno-style", "-Wno-MULTIDRIVEN", "--top-module", "tb",
                        *(f"-G{k}={v}" for k, v in params.items()), *map(str, sources), "--Mdir", str(out / "obj"), "-o", str(binary)]
         else:
             command = ["iverilog", "-g2012", "-o", str(binary), "-s", "tb", *(f"-Ptb.{k}={v}" for k, v in params.items()), *map(str, sources)]
@@ -66,11 +69,14 @@ def _build(simulator, params):
     return binary
 
 
-def run(rows, w, x, *, columns=64, load_rows=8, banks=2, org=1, extra=0, wait=False, simulator="verilator", drains=()):
+def run(rows, w, x, *, columns=64, load_rows=8, banks=2, org=1, extra=0, wait=False, simulator="verilator", drains=(), hop=1, filling=None):
     """Play ``rows``: dicts with weight (group, block, fold), vector (block, fold, token, opens), read (bank, address, first), write (bank, address), each or None.
+    With ``filling``, {(pair, bank, address): 8 bytes}, activations come from the macros: activations (bank, address, buffer, words) reads them and vector has a buffer as fifth entry.
     ``drains``: for each first read in order, the (block, token or tokens) it takes out, or None. Returns clocks, conflicts and wrong and checked sums."""
     blocks, folds, r, c = w.shape
-    tokens = x.shape[1]
+    owner = np.zeros(blocks, dtype=int) if x.ndim == 3 else np.arange(blocks) * len(x) // blocks         # x may be [expert, fold, token, row]: blocks are dealt out evenly
+    x = x[None] if x.ndim == 3 else x
+    tokens = x.shape[2]
     groups = r // load_rows
     beat = lambda b, f, g: (b * folds + f) * groups + g
     table = []
@@ -80,25 +86,34 @@ def run(rows, w, x, *, columns=64, load_rows=8, banks=2, org=1, extra=0, wait=Fa
             g, b, f = row["weight"]
             word |= 1 | g << 1 | beat(b, f, g) << 9
         if row.get("vector"):
-            b, f, m, opens = row["vector"]
-            word |= (1 | opens << 1 | (f * tokens + m) << 2) << 32
+            b, f, m, opens, *more = row["vector"]
+            buffer_of = more[0] if more else 0
+            word |= (1 | opens << 1 | ((int(owner[b]) * folds + f) * tokens + m) << 2) << 32
         if row.get("read"):
             bank, address, first = row["read"]
             word |= (1 | first << 1 | bank << 2 | address << 6) << 64
         if row.get("write"):
             bank, address = row["write"]
             word |= (1 | bank << 1 | address << 5) << 96
-        table.append(f"{word:032x}")
+        if row.get("activations"):
+            bank, address, buffer, words = row["activations"]
+            word |= (1 | bank << 1 | address << 5 | buffer << 14 | words << 15) << 128
+        if filling and row.get("vector"):
+            word |= (buffer_of << 0 | m << 1) << 160
+        table.append(f"{word:048x}")
     # Powers of two from 1,024 on, so that few sizes are compiled.
     size = 1 << math.ceil(math.log2(max(len(table), 1024)))
-    beats, vectors = blocks * folds * groups, folds * tokens
-    params = dict(R=r, C=c, LR=load_rows, NB=banks, ORG=org, XW=extra, ARB=int(wait), T=size, NW=1 << math.ceil(math.log2(max(beats, 1024))), NA=1 << math.ceil(math.log2(max(vectors, 64))))
+    beats, vectors = blocks * folds * groups, len(x) * folds * tokens
+    params = dict(R=r, C=c, LR=load_rows, NB=banks, ORG=org, XW=extra, ARB=int(wait), T=size, NW=1 << math.ceil(math.log2(max(beats, 1024))), NA=1 << math.ceil(math.log2(max(vectors, 64))), HOP=hop, ACT=int(bool(filling)), NP=1 << math.ceil(math.log2(max(len(filling or ()), 1))))
     binary = build(simulator, params)
     with tempfile.TemporaryDirectory() as folder:
         folder = Path(folder)
-        _hex(table + ["0" * 32] * (size - len(table)), folder / "table.hex")
+        _hex(table + ["0" * 48] * (size - len(table)), folder / "table.hex")
         packed = w.reshape(beats, load_rows * c).astype(np.uint8)[:, ::-1]
         _hex([row.tobytes().hex() for row in packed], folder / "weights.hex")
+        if filling:
+            lines = [f"{1 << 19 | u << 13 | bank << 9 | address:05x}{bytes(data)[::-1].hex():0>16}" for (u, bank, address), data in filling.items()]
+            _hex(lines + ["0" * 21] * (params["NP"] - len(lines)), folder / "filling.hex")
         _hex([row.tobytes().hex() for row in x.reshape(vectors, r).astype(np.uint8)[:, ::-1]], folder / "vectors.hex")
         done = subprocess.run([str(binary), f"+dir={folder}"] if simulator == "verilator" else ["vvp", "-n", str(binary), f"+dir={folder}"], capture_output=True, text=True)
         line = next((l for l in done.stdout.splitlines() if l.startswith("{")), None)
@@ -109,7 +124,11 @@ def run(rows, w, x, *, columns=64, load_rows=8, banks=2, org=1, extra=0, wait=Fa
         for text in (folder / "sums.txt").read_text().splitlines():
             column, value = text.split()
             got[int(column)].append(value)
-    exact = np.einsum("bfrc,fmr->bmc", w.astype(np.int64), x.astype(np.int64))
+    exact = np.einsum("bfrc,bfmr->bmc", w.astype(np.int64), x[owner].astype(np.int64), optimize=True)
+    if hop == 3:                # every sum on the way must be an integer that FP32 holds, or a BF16 cell would round where these cells do not
+        for b in range(blocks):
+            steps = w[b].reshape(folds * r, 1, c).astype(np.int32) * x[owner[b]].transpose(0, 2, 1).reshape(folds * r, tokens, 1)
+            assert np.abs(np.cumsum(steps, axis=0)).max() < 1 << 24, "a BF16 cell's FP32 sums would round"
     # Each first read gives one sum a column, or two where a word holds two vectors.
     out = [None if d is None else (d[0], m) for d in drains for m in ((None,) if d is None and org != 2 else (None, None) if d is None else d[1])]
     wrong = checked = 0

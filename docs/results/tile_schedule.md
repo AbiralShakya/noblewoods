@@ -65,4 +65,4 @@ Kinds: `expert_64`, `expert_128`, `dense_64`, `dense_128`. A better schedule is 
 - One array, INT8, two folds of random operands. The control is a table, not a circuit, and nothing is laid out.
 - 32-bit sum macros here. With two sums in a 64-bit word a sum comes back one or two clocks later, and each stall grows by as much.
 - No HBM and no refresh. A weight group that arrives late stops the whole array, and that is measured in [array_rtl.md](array_rtl.md).
-- BF16 follows the same rules with 3 clocks a row. Not run.
+- BF16 follows the same rules with 3 clocks a row: [full_rate.md](full_rate.md).
