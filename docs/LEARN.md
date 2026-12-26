@@ -1,6 +1,6 @@
 # Learn it in half an hour
 
-Seven questions, each answered by one command you run yourself. They go from a circuit to a rack. The [book](https://abiralshakya.github.io/noblewoods/) derives what is behind each one.
+Eight questions, each answered by one command you run yourself. They go from a circuit to a rack. The [book](https://abiralshakya.github.io/noblewoods/) derives what is behind each one.
 
 Install first, in a clone of this repository with Python 3.12 or newer: `pip install ".[ui,mapping]"`. The first command that needs a new plan takes the longest; most take 5 to 30 seconds.
 
@@ -104,7 +104,7 @@ At 32,768 tokens one user's cache is 36 layers x 2 x 1,024 values x 2 bytes x 32
 | 13 users run from HBM while the next one's cache loads | 286 | 0.58 s |
 | the same, if the chip cannot load and compute at once | 145 | 0.97 s |
 
-Loading 4.8 GB at 24.8 GB/s takes 195 ms, and a user waits for three such loads. **A cache in slow memory is fine to keep and too slow to read for every token.** CXL memory gives the same figures as the server's DRAM, because both arrive over the same PCIe link. We predicted three published systems first: loading under vLLM took 9 to 27% longer than we said, and reading the cache for every token 23 to 68% longer. [What was checked and what was not](results/memory_tiers.md).
+Loading 4.8 GB at 24.8 GB/s takes 195 ms, and a user waits for three such loads. **A cache in slow memory is fine to keep and too slow to read for every token.** CXL memory gives the same figures as the server's DRAM, because both arrive over the same PCIe link. We predicted two published systems first: loading under vLLM took 9 to 27% longer than we said, and reading the cache for every token 23 to 68% longer. [What was checked and what was not](results/memory_tiers.md).
 
 ## Then put in your own
 
