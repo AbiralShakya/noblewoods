@@ -46,6 +46,8 @@ export interface Ctx {
   price(q: Record<string, unknown>): Promise<unknown>;
   /** The step on screen with a circuit of yours in one block: vlsr/stack/circuit.py. Times ours. */
   circuit(q: { block: string; energy: number; period?: number }): Promise<CircuitAnswer>;
+  /** One change followed to one chip and to many: vlsr/stack/follow.py. */
+  follow(q: Record<string, unknown>): Promise<any>;
   /** Redraw this step (for data that arrives later). */
   redraw(): void;
   dark: boolean;

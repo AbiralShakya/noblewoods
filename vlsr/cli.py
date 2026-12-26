@@ -570,6 +570,25 @@ def build_parser() -> argparse.ArgumentParser:
     la.add_argument("--time", action="store_true", help="add times on an A100. Rough: from half to 1.35 times what was measured")
     _add_script_flags(la, "print the answer as one JSON object")
 
+    fo = sub.add_parser("follow", help="one change, followed from the circuit or the operation to one chip and to hundreds: what is left of it, and what took the rest. "
+                                        "Without a change: the most each part of the step could give", epilog=_EXIT_CODES)
+    fo.add_argument("what", nargs="?", help="a circuit (mac:bf16, mac:int8, lane, sram, bus, hbm_phy), a part of the step (attention, recurrence, feed-forward, experts, norms and sums, embedding, optimizer), one operation by name, or network")
+    fo.add_argument("--faster", metavar="GAIN", help="an assumed gain for a part or the network: 20%%, or 1.5x")
+    for option, said in (("energy", "energy of one use"), ("write-energy", "energy to write one bit, for sram"), ("idle-energy", "clock energy of a clock without work"), ("period", "shortest clock period, typical corner, ns"),
+                         ("leakage", "leakage power, W"), ("area", "area, um2")):
+        fo.add_argument(f"--{option}", metavar="VALUE", help=f"for a circuit: {said}; x0.8, -30%% or a number")
+    fo._negative_number_matcher = re.compile(r"^-(\d+\.?\d*|\.\d+)%?$")          # as for circuit
+    fo.add_argument("--source", help="where your number comes from; kept with the answer")
+    fo.add_argument("--model", default="qwen3_8b", help=_MODEL_HELP)
+    fo.add_argument("--chip", default="nw45_vlsr_realistic", help="a preset or a chip file (default nw45_vlsr_realistic; circuits go into our own designs only)")
+    fo.add_argument("--phase", default="forward", choices=("generating", "prompt", "forward", "backward", "training"), help="which step (default forward)")
+    fo.add_argument("--batch", type=_positive_int, help="sequences on one chip (default 16 generating, else 1)")
+    fo.add_argument("--ctx", "--context", dest="ctx", type=_positive_int, default=4096, help="tokens of each (default 4096)")
+    fo.add_argument("--chips", type=_positive_ints, default="8,32,576", help="numbers of chips, comma separated (default 8,32,576)")
+    fo.add_argument("--split", default="tp,dp", help="how the model is split over them, comma separated: tp by tensor, dp by data, pp by layers, ep by experts (default tp,dp)")
+    fo.add_argument("--topology", default="nvl72", help="the network between them, as in vlsr rack (default nvl72)")
+    _add_script_flags(fo, "print the answer as one JSON object")
+
     me = sub.add_parser("memory", help="where the KV cache should live: the chip's own memory, the server's DRAM, CXL memory, LPDDR or flash, with speed, pauses, energy and capacity for each", epilog=_EXIT_CODES)
 
     me.add_argument("--chip", default="nvidia_a100_sxm4_80gb", help="a preset with a known host link, or any chip with a link stated in --tiers (default nvidia_a100_sxm4_80gb)")
@@ -948,6 +967,19 @@ def _cmd_layer(a: argparse.Namespace, reply: Optional[_Reply] = None) -> int:
         reply.give(found)
     else:
         print(la.text(found))
+    return 0
+
+
+def _cmd_follow(a: argparse.Namespace, reply: Optional[_Reply] = None) -> int:
+    from vlsr import circuit_answer, follow
+
+    given = {o: getattr(a, o) for o in circuit_answer.OPTIONS if getattr(a, o, None) is not None}
+    found = follow.answer(a.what, given, faster=a.faster, model=a.model, chip=a.chip, phase=a.phase, batch=a.batch, context=a.ctx, chips=[int(n) for n in str(a.chips).split(",")],
+                          splits=[s.strip() for s in a.split.split(",") if s.strip()], topology=a.topology, source=a.source)
+    if reply is not None:
+        reply.give(found)
+    else:
+        print(follow.text(found))
     return 0
 
 
@@ -4778,7 +4810,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     av = list(sys.argv[1:] if argv is None else argv)
     # argparse takes any unambiguous prefix of an option, so --js is --json too where no --json-out competes. A command
     # without --json refuses it, and that refusal is a JSON object too.
-    prefix = len(av) > 1 and av[0] in ("run", "design", "rack", "roofline", "compare", "circuit", "layer", "memory", "traffic", "sweep", "doctor")
+    prefix = len(av) > 1 and av[0] in ("run", "design", "rack", "roofline", "compare", "circuit", "follow", "layer", "memory", "traffic", "sweep", "doctor")
     as_json = "--json" in av or (prefix and any(len(word) > 2 and "--json".startswith(word) for word in av[1:]))
     try:
         code = _json_main(av) if as_json else _dispatch(av)
@@ -4915,6 +4947,8 @@ def _command(av: List[str], reply: Optional[_Reply] = None) -> int:
                 return refused(e)
         if args.command == "layer":
             return _cmd_layer(args, reply)
+        if args.command == "follow":
+            return _cmd_follow(args, reply)
         if args.command == "memory":
             from vlsr.doctor import SetupError
 

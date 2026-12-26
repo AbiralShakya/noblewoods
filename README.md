@@ -1,6 +1,6 @@
 # VLSR: Very-Large-Scale Roofline
 
-[**Learn it in half an hour**](docs/LEARN.md) · [**The book**](https://abiralshakya.github.io/noblewoods/) · [**Put your circuit in**](docs/CIRCUIT.md) · [**Put your layer in**](docs/LAYER.md) · [**How wrong it is**](docs/ERRORS.md)
+[**Learn it in half an hour**](docs/LEARN.md) · [**The book**](https://abiralshakya.github.io/noblewoods/) · [**Follow a change to 576 chips**](docs/FOLLOW.md) · [**Put your circuit in**](docs/CIRCUIT.md) · [**Put your layer in**](docs/LAYER.md) · [**How wrong it is**](docs/ERRORS.md)
 
 **You designed one block of a chip. What does it do for a real language model?**
 
@@ -49,6 +49,7 @@ vlsr doctor                   # checks the install
 vlsr ui                       # the app: where a token's time and energy go, part by part
 vlsr circuit                  # what each block of a 45 nm chip of ours is worth, on Qwen3-8B
 vlsr circuit sram --energy x0.5
+vlsr follow attention --faster 20% --chip nvidia_b200     # a gain, followed to 8, 32 and 576 chips: what is left of it
 vlsr traffic                  # requests arriving at random: the slowest 1%, and the most one GPU can take
 vlsr memory                   # where the KV cache should live: HBM, server memory, CXL or flash
 vlsr layer mla --against gqa  # two attention layers in PyTorch: which chips each one is for (needs torch)

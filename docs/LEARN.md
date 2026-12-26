@@ -1,6 +1,6 @@
 # Learn it in half an hour
 
-Nine questions, each answered by one command you run yourself. They go from a circuit to a rack. The [book](https://abiralshakya.github.io/noblewoods/) derives what is behind each one.
+Ten questions, each answered by one command you run yourself. They go from a circuit to a rack. The [book](https://abiralshakya.github.io/noblewoods/) derives what is behind each one.
 
 Install first, in a clone of this repository with Python 3.12 or newer: `pip install ".[ui,mapping]"`. The first command that needs a new plan takes the longest; most take 5 to 30 seconds.
 
@@ -115,6 +115,16 @@ vlsr traffic                     # Llama-3.1-8B on an A100, the lengths of real 
 6.5 a second, if 99% of requests are to get their first token within 2 seconds and the rest at 10 a second or faster. At that rate the median token takes 32 ms and the slowest 1% take 100. **61% of what the slowest wait for is other people's prompts,** read by the same chip between their tokens. An average hides all of this.
 
 That is the answer to trust least on this page. On one published server our first try was 63% too high; two faults were found and fixed, and it is still 17 to 24% too high there. A published search for the highest rate of a 33B model found 1.21 requests a second where we had predicted 0.85 to 1.38. [Every comparison](results/traffic.md).
+
+## 10. What is left of a gain at the other end?
+
+```bash
+vlsr follow attention --faster 20% --chip nvidia_b200 --batch 4
+```
+
+Suppose somebody makes attention 20% faster. On one B200 a forward pass gets 1.07 times as fast, because attention is 41% of it. On 8 chips that split the model by tensor 1.03 is left, and on 32 it is 1.007: the network takes 90% of that step and did not get faster. Split by data, 576 chips keep all of the 1.07. **What a gain is worth depends on how the model is split.** Making the network twice as fast is worth 1.82x on those 32 chips and nothing on one.
+
+A circuit goes the same way: `vlsr follow mac:bf16 --period x0.8 --energy -30%`. [Guide](FOLLOW.md).
 
 ## Then put in your own
 

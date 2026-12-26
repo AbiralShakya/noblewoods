@@ -184,6 +184,27 @@ def install(app, *, hosted: bool = False) -> None:
         body = req.model_dump(exclude={"viewer"}, exclude_none=True)
         return await asyncio.to_thread(runner.run, body, f"circuit:{req.viewer}", "vlsr.stack.circuit")
 
+    class FollowRequest(BaseModel):
+        spec: str = Field(max_length=MAX_SPEC)
+        chip: Optional[str] = Field(None, max_length=80, pattern="^[A-Za-z0-9_]*$")      # a preset in place of ``spec``
+        model: str = Field(max_length=200)
+        step: str = Field("forward", pattern="^(generating|prompt|forward|backward|training)$")
+        batch: Optional[int] = Field(None, ge=1, le=256)
+        context: int = Field(4096, ge=64, le=131072)
+        what: str = Field(max_length=60)
+        faster: float = Field(1.2, gt=1, le=1000)
+        energy: Optional[float] = Field(None, ge=0, le=100)
+        period: Optional[float] = Field(None, gt=0, le=100)
+        chips: List[int] = Field([8, 32, 576], min_length=1, max_length=6)
+        splits: List[str] = Field(["tp", "dp"], min_length=1, max_length=4)
+        viewer: str = Field("one", max_length=60)
+
+    @app.post("/api/stack/follow")
+    async def follow(req: FollowRequest):
+        if hosted:
+            raise HTTPException(403, "This tab runs the engine on chip files you write, so it works only on your own machine.")
+        return await asyncio.to_thread(runner.run, req.model_dump(exclude={"viewer"}, exclude_none=True), f"follow:{req.viewer}", "vlsr.stack.follow")
+
     @app.post("/api/stack/rack")
     async def rack(req: RackRequest):
         return await asyncio.to_thread(ask, req, {"chips": req.chips, "strategy": req.strategy, "topology": req.topology, "algorithm": req.algorithm})

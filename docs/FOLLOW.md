@@ -1,0 +1,64 @@
+# What is left of a gain at the other end?
+
+`vlsr follow` takes one change and follows it from the circuit to the clock, one chip and hundreds of chips. In the app: Circuits, Follow a change.
+
+## 1. Where to look
+
+```bash
+vlsr follow --chip nvidia_b200 --batch 4
+```
+
+A forward pass of Qwen3-8B, 4 sequences of 4,096 tokens on each NVIDIA B200, or 4 in all where the model is split by tensor. How much faster the whole step gets if one part takes no time at all:
+
+| Part | Share | 1 chip | 8, by tensor | 32, by tensor | 576, by data |
+|---|---:|---:|---:|---:|---:|
+| Feed-forward | 51% | 2.03x | 1.24x | 1.05x | 2.03x |
+| Attention | 41% | 1.71x | 1.19x | 1.04x | 1.71x |
+| Network | | none | 2.63x | 10.3x | none |
+| The step | | 175.2 ms | 57.6 ms | 56.4 ms | 175.2 ms |
+
+**Nothing done to a part can give more than its row.** Split by tensor, 32 chips are hardly faster than 8, and from there on only the network matters. Split by data, every chip runs its own sequences and the network does not touch a forward pass.
+
+## 2. An assumed gain
+
+```bash
+vlsr follow attention --faster 20% --chip nvidia_b200 --batch 4
+vlsr follow network --faster 2x --chip nvidia_b200 --batch 4
+```
+
+| | 1 chip | 8, by tensor | 32, by tensor |
+|---|---:|---:|---:|
+| Attention 1.2 times as fast | 1.07x | 1.03x | 1.007x |
+| The network 2 times as fast | none | 1.45x | 1.82x |
+
+The gain is yours to assume. The answer is what it would be worth, not how to get it. The operations do the same work, so only the power the chip draws anyway is saved: 1.3% of the energy on one chip here.
+
+A part is `attention`, `recurrence`, `feed-forward`, `experts`, `norms and sums`, `embedding`, `optimizer`, `network`, or one operation by its name.
+
+## 3. A circuit
+
+```bash
+vlsr follow mac:bf16 --period x0.8 --energy -30%
+```
+
+The chip is simulated again with the circuit in it. Our 45 nm chip, a forward pass of 4,096 tokens:
+
+| | Before | After | Faster | Energy |
+|---|---:|---:|---:|---:|
+| Clock of the chip | 6.02 ns | 4.92 ns | 1.22x | |
+| One chip | 17.99 s | 14.70 s | 1.22x | -18.1% |
+| 32 chips, by tensor | 586.8 ms | 484.0 ms | 1.21x | -17.5% |
+
+A period 0.8 times as long would be 1.25x. The clock stops at 1.22x because the vector lane sets it from there. Circuits go into our own designs only: which block sets the clock of a published chip is not published. The blocks and values are those of [CIRCUIT.md](CIRCUIT.md).
+
+## The rest of the command
+
+`--phase` generating, prompt, forward (default), backward or training. `--chips 8,72,576`. `--split tp,dp,pp,ep`: by tensor, data, layers or experts. `--topology`: the network between the chips, as in `vlsr rack`. `--json` for the numbers.
+
+The first question about a step simulates one chip, 5 seconds to a few minutes. That step is kept in `~/.cache/vlsr/follow` until a file it rests on changes, and every further question about it takes under a second.
+
+## How far to trust it
+
+- **One chip** is as good as VLSR is for that chip and step, and the last lines of the answer say what is known: [every comparison](ERRORS.md). The A100 preset prices a compiled training step; ordinary PyTorch takes two to three times as long.
+- **Many chips** are modelled. Our network times were measured on up to 4 GPUs. A step is split ideally, and failures, slow machines, storage and data loading are not in it.
+- **The parts add up**: the engine runs the operations of a step one after another, so the shares are shares of the time. A gain in one part never moves work to another.
