@@ -280,7 +280,7 @@ v5p links that leave a 4x4x4 cube are optical, through 48 circuit switches of at
 Google's own ideal for the third row is 41.7, so its links carry about 83% of their nominal 50 GB/s in payload. Trainium's all-to-all is a software result far below its links. **Hop latency stays a rule of thumb:** 1 us. We found no measurement of one hop; the 8 us over
 3 hops above says it could be nearly 3 with software.
 
-**Qwen4-35B-A3B, one expert set over 64 of our chips, 900 GB/s a chip each way on all three.** Chip steps are the stored ones of today's engine; switched times are published GB200 ones.
+**Qwen4-35B-A3B, one expert set over 64 of our chips, 900 GB/s a chip each way on all three.** Chip steps are the stored ones of the engine of December 22; made again on December 26, the torus rows cost 1 mJ more and the order is the same. Switched times are published GB200 ones.
 
 | | Full port: tok/s | mJ/token | of it switches | One eighth: tok/s | mJ/token | of it switches |
 |---|---|---|---|---|---|---|

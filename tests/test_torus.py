@@ -84,7 +84,8 @@ def test_switched_rack_is_a_little_faster_and_the_torus_takes_far_less_energy():
             torus_row = rows[port, name]
             assert 0.96 < torus_row["tokens_per_s"] / switched["tokens_per_s"] < 1
             assert torus_row["j_per_token"] < published["j_per_token"] < switched["j_per_token"]
-    assert rows[1.0, "torus 8x8"]["j_per_token"] == pytest.approx(0.0814, abs=2e-4)
+    # 0.0814 until the stored chip steps were made again by one engine: 305.6 tokens/s and 186.8 mJ a token, was 313.5 and 180.2
+    assert rows[1.0, "torus 8x8"]["j_per_token"] == pytest.approx(0.0825, abs=2e-4)
 
 
 def test_the_documented_command_takes_a_torus(monkeypatch):
