@@ -16,9 +16,9 @@ CONTEXTS = {"1K": 1e3, "10K": 1e4, "20K": 2e4, "40K": 4e4, "100K": 1e5, "200K": 
 
 def predicted(tokens: float) -> dict:
     cache = tokens * KV_A_TOKEN
-    own = {"layers": [((LAYER_WEIGHTS + cache) / GDDR, cache)] * LAYERS, "outside_s": HEAD_WEIGHTS / GDDR}
+    own = {"layers": [{"seconds": (LAYER_WEIGHTS + cache) / GDDR, "whole": cache, "picked": 0.0}] * LAYERS, "outside_s": HEAD_WEIGHTS / GDDR}
     link = {"bytes_per_s": LINK, "first_byte_s": 1.3e-6, "first_byte_p99_s": 1.3e-6}
-    return {"in_gpu_s": own["outside_s"] + sum(t for t, _ in own["layers"]), "in_host_s": streamed(own, link, 1.0)["seconds"], "one_after_the_other_s": own["outside_s"] + sum(t + b / LINK for t, b in own["layers"])}
+    return {"in_gpu_s": own["outside_s"] + sum(r["seconds"] for r in own["layers"]), "in_host_s": streamed(own, link, 1.0)["seconds"], "one_after_the_other_s": own["outside_s"] + sum(r["seconds"] + r["whole"] / LINK for r in own["layers"])}
 
 
 if __name__ == "__main__":

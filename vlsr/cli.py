@@ -562,7 +562,7 @@ def build_parser() -> argparse.ArgumentParser:
     me = sub.add_parser("memory", help="where the KV cache should live: the chip's own memory, the server's DRAM or CXL memory, with speed, pauses, energy and capacity for each", epilog=_EXIT_CODES)
     me.add_argument("--chip", default="nvidia_a100_sxm4_80gb", help="a preset with a known host link, or any chip with a link stated in --tiers (default nvidia_a100_sxm4_80gb)")
     me.add_argument("--model", default="qwen3_8b", help=_MODEL_HELP)
-    me.add_argument("--context", type=_positive_ints, default="8192,32768", help="cached tokens a user, comma separated (default 8192,32768)")
+    me.add_argument("--context", type=_positive_ints, default="8192,32768,131072", help="cached tokens a user, comma separated (default 8192,32768,131072)")
     me.add_argument("--users", type=_positive_int, default=16, help="users generating at once (default 16)")
     me.add_argument("--tiers", metavar="FILE", help="your own memories and host link, in the form of data/host/memory_tiers.yaml")
     _add_script_flags(me, "print the answer as one JSON object")

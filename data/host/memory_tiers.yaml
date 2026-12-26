@@ -7,7 +7,11 @@ sources:
   jedec_ddr5: {title: "JEDEC JESD79-5, 16 Gb: tRFC1 295 ns, tREFI 3.9 us"}
   jedec_ddr4: {title: "JEDEC JESD79-4, 16 Gb: tRFC1 550 ns, tREFI 7.8 us"}
   micron_ddr5: {title: "Micron 16 Gb DDR5 die D, IDD limits", note: "vlsr/backends/ramulator_data/ddr5.json; IDD2N x 1.1 V + IPP2N x 1.8 V = 66.5 mW for each 2 GB"}
+  nvbandwidth_a100: {title: "nvbandwidth issue 53: eight A100-SXM4-80GB, two Xeon 8358, PCIe 4.0", url: "https://github.com/NVIDIA/nvbandwidth/issues/53", method: "nvbandwidth 0.8, pinned memory, copy engines, each GPU alone",
+                     quote: "Unidirectional: 24.81 GB/s in, 25.89 out. Both ways at once: 11.7 in, 24.3 out"}
   repo_prices: {title: "vlsr/presets/fabric/cost.yaml, memory_per_gb.ddr", note: "low, middle and high purchase prices, assumed there too"}
+links:                        # a copy of a large block between host memory and the accelerator, by the hardware preset's name. A preset that is not here gets the scaled rate of host_memory.yaml
+  nvidia_a100_sxm4_80gb: {name: "PCIe 4.0 x16", bytes_per_s: 24.8e+9, out_bytes_per_s: 25.9e+9, both_ways_in_bytes_per_s: 11.7e+9, both_ways_out_bytes_per_s: 24.3e+9, basis: measured, source: nvbandwidth_a100}
 refresh:                      # the memory answers nobody for `busy_s`, every `every_s`
   ddr5: {busy_s: 295.0e-9, every_s: 3.9e-6, basis: published, source: jedec_ddr5}
   ddr4: {busy_s: 550.0e-9, every_s: 7.8e-6, basis: published, source: jedec_ddr4}
@@ -18,7 +22,7 @@ cxl_link:                     # what coherent attach costs, CXL 1.1 and 2.0 with
 tiers:
   host:
     what: "the server's own DDR5"
-    capacity_bytes: {value: 256.0e+9, basis: published, source: melody, note: "their two-socket SPR server; give yours with --tiers"}
+    capacity_bytes: {value: 512.0e+9, basis: assumed, note: "a purchase, not a property: give yours with --tiers"}
     read_bytes_per_s: {value: 218.0e+9, basis: measured, source: melody}
     latency_s: {value: 114.0e-9, basis: measured, source: melody}
     granule_bytes: 64
@@ -28,14 +32,14 @@ tiers:
     standby_w_per_gb: {value: 0.033, basis: derived, source: micron_ddr5}
     usd_per_gb: {value: [2, 4, 8], basis: assumed, source: repo_prices}
   cxl:
-    what: "a CXL 1.1 expander on x8 with two DDR4 channels (CXL-A)"
-    capacity_bytes: {value: 128.0e+9, basis: published, source: melody}
-    read_bytes_per_s: {value: 24.0e+9, basis: measured, source: melody}
-    latency_s: {value: 214.0e-9, basis: measured, source: melody}
+    what: "a CXL 1.1 expander on x16 with four DDR5 channels (CXL-D)"
+    capacity_bytes: {value: 768.0e+9, basis: published, source: melody}
+    read_bytes_per_s: {value: 52.0e+9, basis: measured, source: melody}
+    latency_s: {value: 239.0e-9, basis: measured, source: melody}
     granule_bytes: 64
-    channels: {value: 2, basis: published, source: melody}
-    refresh: ddr4
-    lanes: 8
+    channels: {value: 4, basis: published, source: melody}
+    refresh: ddr5
+    lanes: 16
     lane_gt_per_s: 32
     read_pj_per_bit: {value: 5.7, basis: assumed, source: micron_ddr5, note: "the DDR5 figure; the expander's controller and its link are in no source found yet, so its energy is a lower limit"}
     standby_w_per_gb: {value: 0.033, basis: assumed, source: micron_ddr5, note: "the DRAM only: the expander's controller is missing"}

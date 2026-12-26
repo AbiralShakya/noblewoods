@@ -1,0 +1,6 @@
+{"source": "Luo et al., HeadInfer: Memory-Efficient LLM Inference by Head-wise Offloading, Table 7, https://arxiv.org/abs/2502.12574",
+ "how": "seconds a generated token of Llama-3-8B, BF16, one user, on an RTX 4090 with the whole KV cache in host memory. Opened on 2026-12-26 after docs/predictions/memory_tiers_serving.md was committed",
+ "seconds_a_token": {
+  "Layer-offload": {"1K": 0.03, "10K": 0.09, "20K": 0.17, "40K": 0.28, "100K": 0.66, "200K": 1.3, "400K": 2.58},
+  "HeadInfer adaptive": {"1K": 0.03, "10K": 0.09, "20K": 0.17, "40K": 0.28, "100K": 0.66, "200K": 1.73, "400K": 3.03, "1M": 6.41, "2M": 13.7, "4M": 27.2}},
+ "cache_in_gpu_memory": {"1K": 0.03, "10K": 0.03, "20K": 0.03, "40K": 0.04}}

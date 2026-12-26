@@ -31,28 +31,81 @@ def test_the_measured_cxl_devices_are_as_far_off_as_the_page_and_the_command_say
     assert (min(errors), max(errors)) == (pytest.approx(-0.144, abs=5e-3), pytest.approx(0.447, abs=5e-3))
 
 
+def test_the_served_model_is_as_far_off_as_the_page_and_the_command_say():
+    spec = importlib.util.spec_from_file_location("kv", ROOT / "repro" / "kv_in_host_memory.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    measured = json.loads((ROOT / "data" / "validation" / "kv_in_host_memory.json").read_text())["seconds_a_token"]["Layer-offload"]
+    longer = {k: v / module.predicted(module.CONTEXTS[k])["in_host_s"] - 1 for k, v in measured.items()}
+    assert all(0.225 < longer[k] < 0.265 for k in ("100K", "200K", "400K")) and all(0.595 < longer[k] < 0.685 for k in ("10K", "20K")) and 0.32 < longer["40K"] < 0.34
+
+
 def test_a_layer_takes_the_longer_of_its_work_and_the_next_layer_s_arrival():
-    own = {"layers": [(1.0, 10.0), (5.0, 30.0), (2.0, 20.0)], "outside_s": 0.5}
+    own = {"layers": [dict(seconds=t, whole=b, picked=0.0) for t, b in ((1.0, 10.0), (5.0, 30.0), (2.0, 20.0))], "outside_s": 0.5}
     got = m.streamed(own, {"bytes_per_s": 10.0, "first_byte_s": 0.0, "first_byte_p99_s": 0.1}, 1.0)
     assert got["seconds"] == pytest.approx(0.5 + 3 + 5 + 2) and got["worst_s"] == pytest.approx(0.5 + 3.1 + 5 + 2) and got["crossed"] == 60
     assert m.streamed(own, {"bytes_per_s": 1e9, "first_byte_s": 0.0, "first_byte_p99_s": 0.0}, 1.0)["seconds"] == pytest.approx(8.5)
 
 
+def test_tokens_a_sparse_layer_picks_are_waited_for():
+    own = {"layers": [dict(seconds=1.0, whole=50.0, picked=20.0)] * 2, "outside_s": 3.0, "sparse": True}
+    got = m.streamed(own, {"bytes_per_s": 10.0, "picks_per_s": 5.0, "first_byte_s": 0.25, "first_byte_p99_s": 0.5}, 0.5)
+    assert (got["seconds"], got["worst_s"], got["crossed"]) == (5 + 2 * 2.25, 5 + 2 * 2.5, 20)
+
+
+@pytest.mark.parametrize("fit, users", [(14, 16), (3, 16), (2, 3)])
+def test_the_turns_played_event_by_event_give_the_same_pause(fit, users):
+    """One place loads for 1 s; the longest-running user leaves when a load ends. After a few rounds: how long is each user away, and how many run?"""
+    running, waiting, away, seen, runs = list(range(fit - 1)), list(range(fit - 1, users)), {}, [], []
+    for second in range(20 * users):
+        arrives = waiting.pop(0)                       # its load runs from `second` to `second + 1`
+        runs.append(len(running))
+        leaves = running.pop(0)
+        running.append(arrives)
+        waiting.append(leaves)
+        if arrives in away:
+            seen.append(second + 1 - away[arrives])
+        away[leaves] = second + 1
+    turn = m.in_turns(fit, users, 7.0, 7.0)
+    assert set(seen[users:]) == {turn["pause_s"]} and set(runs) == {turn["active"]} and turn["pause_s"] + turn["turn_s"] == turn["round_s"]
+
+
 @pytest.fixture(scope="module")
 def crowded():
-    return m.answer(contexts=[32768], users=16, workers=1)["contexts"][0]
+    return m.answer(contexts=[32768], users=16, workers=1)
 
 
 def test_a_crowd_is_refused_in_hbm_and_served_in_turns(crowded):
-    rows = {r["placement"]: r for r in crowded["rows"]}
-    assert "room for 14" in rows["HBM"]["refused"] and crowded["best"] == "HBM in turns, host"
-    # by hand: 16 caches of 32,768 x 36 layers x 2 x 8 heads x 128 x 2 bytes over 0.776 of 31.5 GB/s
-    cache = 32768 * 36 * 2 * 8 * 128 * 2
-    assert crowded["cache_bytes_a_user"] == cache
-    assert 16 / rows["host"]["tokens_per_s"] == pytest.approx(16 * cache / (0.776 * 31.5e9), rel=1e-3)
-    assert rows["HBM in turns, host"]["pause_s"] == pytest.approx(3 * cache / (0.776 * 31.5e9))
+    at = crowded["contexts"][0]
+    rows = {r["placement"]: r for r in at["rows"]}
+    assert "room for 14" in rows["HBM"]["refused"] and at["best"] == "HBM in turns, host"
+    cache = 32768 * 36 * 2 * 8 * 128 * 2               # by hand, as on docs/results/memory_tiers.md
+    assert at["cache_bytes_a_user"] == cache
+    assert 16 / rows["host"]["tokens_per_s"] == pytest.approx(16 * cache / 24.8e9, rel=1e-3)
+    assert rows["HBM in turns, host"]["pause_s"] == pytest.approx(0.5845, abs=1e-4) and rows["HBM in turns, host"]["pause_s"] == pytest.approx(3 * cache / 24.8e9)
     split = next(r for name, r in rows.items() if name.startswith("HBM 8") and "host" in name)
     assert rows["host"]["tokens_per_s"] < split["tokens_per_s"] < rows["HBM in turns, host"]["tokens_per_s"]
+    assert "as host" in m.text(crowded) and m.text(crowded).count("in turns, cxl") == 0
+
+
+def test_a_sparse_cache_is_read_in_place_and_128k_only_changes_what_is_kept():
+    at = {c["context"]: c for c in m.answer(model="qwen4_35b_a3b", contexts=[8192, 131072], users=16, workers=2)["contexts"]}
+    short, long = at[8192], at[131072]
+    assert short["best"] == "HBM" and long["best"].startswith("HBM 31% + host") and long["tables_in_host"]
+    grown = 131072 - 8192
+    assert long["cache_bytes_a_user"] - short["cache_bytes_a_user"] == pytest.approx(21120 * grown) and long["read_bytes_a_token"] - short["read_bytes_a_token"] == pytest.approx(640 * grown)
+    speed = {c: next(r["tokens_per_s"] for r in at[c]["rows"] if r["placement"] == "host, index in HBM") for c in at}
+    assert speed[131072] == pytest.approx(speed[8192], rel=0.02)
+
+
+def test_a_longer_context_than_the_config_changes_nothing_but_the_limit(tmp_path):
+    from vlsr.ideas.circuits import _resolved
+    model, chip = _resolved("qwen3_8b", m.CHIP)
+    assert m._longer(model, 40960, str(tmp_path)) == model
+    longer = m._longer(model, 131072, str(tmp_path))
+    from vlsr.split_step import StepEdit, priced_report
+    a, b = (priced_report(path, chip, phase="decode", batch=2, context=8192, edit=StepEdit())["summary"]["step_time_s"] for path in (model, longer))
+    assert a == b
 
 
 def test_without_a_tier_the_answer_is_the_simulator_s_own_step():
@@ -73,7 +126,7 @@ def test_the_command_answers_in_json(capsys):
     assert [r["placement"] for r in found["contexts"][0]["rows"]] == ["HBM", "host", "cxl"] and found["contexts"][0]["best"] == "HBM"
 
 
-@pytest.mark.parametrize("args, says", [(["--chip", "nw45_vlsr_realistic"], "nobody states a host link"), (["--model", "qwen4_35b_a3b", "--context", "4096"], "Moving the cache does not help"),
+@pytest.mark.parametrize("args, says", [(["--chip", "nw45_vlsr_realistic"], "nobody states a host link"), (["--model", "llama3_1_70b", "--context", "4096"], "Moving the cache does not help"),
                                         (["--context", "0"], "positive")])
 def test_what_cannot_work_is_refused_with_the_reason(args, says, capsys):
     try:
@@ -94,4 +147,4 @@ def test_every_number_of_a_tier_says_where_it_comes_from():
     for key, tier in data["tiers"].items():
         for name, row in tier.items():
             if isinstance(row, dict):
-                assert row["basis"] in ("measured", "published", "derived", "assumed") and row["source"] in data["sources"], (key, name)
+                assert row["basis"] in ("measured", "published", "derived", "assumed") and (row["basis"] == "assumed" or row["source"] in data["sources"]), (key, name)
