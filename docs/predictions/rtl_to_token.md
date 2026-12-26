@@ -227,3 +227,8 @@ Generating: 1.058 times the speed at 3.5% more energy. So with the lane as it is
 
 292 of 292 routed sums right. The die then holds seven arrays. Forward pass 0.960 of the speed at 1.9% more energy (-8.2% to +16.1%), generating 0.866 at 9.4% more.
 I had expected both public units to take more than HardFloat's before glitches, and both take 15% less. HardFloat decodes and encodes its own number format in every cell here; I have not checked that this is why.
+
+### 5, `fp_fma` with four registers in a lane (2:33 AM)
+
+Energy without glitches 1.09 of ours, glitch energy 0.81, period 0.99, as predicted. Clock energy 1.39 and area 1.25: **both missed**, I said at most 1.3 and 1.2. In the chip +0.13% to +0.17% of a step's energy: a
+lane's multiply-add matters little there.

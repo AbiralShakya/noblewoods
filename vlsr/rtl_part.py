@@ -598,7 +598,7 @@ def text(found: Mapping[str, Any]) -> str:
     slack = seen["setup_slack_ns"]
     memory = f", {seen['peak_memory_bytes'] / 2 ** 30:.1f} GB at most" if seen.get("peak_memory_bytes") else ""
     asked = f"{seen['clock_ns']:g} ns"
-    limits = [f"  {CHECKED[seen['block']]}.", f"  The routed gates gave {seen['gate_level_vectors']} of {seen['gate_level_vectors']} right. {seen['registers']} registers inside the cell. Took {seen['seconds'] / 60:.1f} minutes{memory}.",
+    limits = [f"  {CHECKED[seen['block']]}.", f"  The routed gates gave {seen['gate_level_vectors']} of {seen['gate_level_vectors']} right. {seen['registers']} registers inside the cell, before the one that holds the {'result' if seen['block'] == 'lane' else 'sum'}. Took {seen['seconds'] / 60:.1f} minutes{memory}.",
               "  The same INT8 circuit written three ways came out up to 3% from ours in energy, so read nothing into less.",
               "  Operands are Gaussian, not captured. Wires add no delay to the glitches. " + ("Ratios to our cell in a small mesh are assumed to hold in the chip's." if seen["block"] != "lane" else "The rest of the lane is kept as it is."),
               f"  It was asked for {asked} and missed by {-slack:.2f}." if slack < 0 else f"  It was asked for {asked}, not for its best: the shortest period is what this layout reaches. --clock asks for another."]
