@@ -236,6 +236,7 @@ DECODE = [(m, "decode", b) for m in (HYBRID, DENSE, MUSE) for b in (1, 16, 64)]
 AT16 = [(m, "decode", 16) for m in (HYBRID, DENSE, MUSE)]
 FORWARD = [(m, "prefill", 1) for m in (HYBRID, DENSE, MUSE)]
 CONTROLS = [n for n in predict.DESIGNS if n != "base"]
+ODD = (("16 MiB", "base"), ("15", "old loader, 15 MiB shared"), ("15, 16 rows", "loader"), ("14, 16 rows", "16 rows, 14 MiB shared"), ("8, 16 rows", "16 rows, 8 MiB shared"), ("2", "less shared"))
 KEY = ["ports", "loader", "tall, old loader", "tall", "tall + ports", "five tall + ports + 1.5 lanes"]
 
 
@@ -250,8 +251,11 @@ def blocks():
         "steps_dense": lambda: steps_table(path[:6], DENSE, 16),
         "ledger": lambda: ledger_table(["base", "ports", "tall", "tall, old loader", *path[2:6], *others], HYBRID, 16),
         "energy": lambda: energy_table(["ports", "loader", "tall, old loader", "tall", "less shared", "more arrays + ports, a region each", *path[1:6], *others], AT16),
-        "forward": lambda: speed_table(["ports", "loader", "tall, old loader", "tall", "tall + ports", "more lanes", "five tall + ports + 1.5 lanes"], FORWARD),
+        "forward": lambda: speed_table(["ports", "loader", "tall, old loader", "tall", "tall + ports", "more lanes", "less shared", "five tall + ports + 1.5 lanes", *path[1:6], *others], FORWARD),
+        "odd": lambda: [f"| Shared SRAM | {' | '.join(x for x, _ in ODD)} |", "|---|" + "---:|" * len(ODD),
+                        "| tokens/s | " + " | ".join(f"{speed(r):.0f}" if (r := get(n, HYBRID, "prefill", 1)) else "-" for _, n in ODD) + " |"],
         "against_tall": lambda: speed_table(["ports", "tall + ports", "3 loader, 16 rows", "4 lanes x2.5"], DECODE, against="tall"),
+        "against_best": lambda: speed_table(["3 loader, 16 rows", "6 its ports too", *others, "five tall + ports + 1.5 lanes", "more arrays + ports, a region each"], DECODE, against="4 lanes x2.5"),
         "breakeven": lambda: [f"The ports design is as fast as the 128x64 chip with **{100 * breakeven():.0f}% of the added ports on Qwen4-35B-A3B and {100 * breakeven(model=DENSE):.0f}% on Qwen3-8B**, straight between the rows."],
         "wires": wires,
         "limits": limits_table, "sums": sums_table, "rtl": rtl_table,
@@ -268,7 +272,7 @@ def main():
     if "--write" in sys.argv:
         text = PAGE.read_text()
         for k, v in made.items():
-            text, n = re.subn(rf"(<!-- table:{k} -->\n).*?(\n<!-- end -->)", lambda m: m[1] + v + m[2], text, flags=re.S)
+            text, n = re.subn(rf"(<!-- table:{k} -->\n).*?(\n<!-- end -->)", lambda m: m[1] + "\n" + v.strip() + "\n" + m[2], text, flags=re.S)
             if n != 1:
                 print(f"no marker for {k}")
         PAGE.write_text(text)

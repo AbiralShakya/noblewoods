@@ -112,7 +112,13 @@ CORNER = {
     "library corner: ports": dict(shared=15, ports=512, **_CORNER),
     "library corner: tall": dict(rows=128, arrays=4, load=16, shared=15, **_CORNER),
 }
-SETS = {"designs": DESIGNS, "path": PATH, "others": OTHERS, "limits": LIMITS, "regions": REGIONS, "corner": CORNER}
+# Why the "loader" chip loses on a prompt with AccelForge: its loader, or its 15 MiB? One of the two at a time.
+ODD = {
+    "old loader, 15 MiB shared": dict(shared=15),
+    "16 rows, 14 MiB shared": dict(load=16, shared=14),
+    "16 rows, 8 MiB shared": dict(load=16, shared=8),
+}
+SETS = {"designs": DESIGNS, "path": PATH, "others": OTHERS, "limits": LIMITS, "regions": REGIONS, "corner": CORNER, "odd": ODD}
 
 
 def main():
