@@ -1,5 +1,5 @@
 # Route one format block on NanGate45, typical corner, at the chip clock (3.138 ns), then sign-off STA, SDF.
-set P /OpenROAD-flow-scripts/flow/platforms/nangate45; set OUT $::env(OUT); set top $::env(TOP); set_thread_count 1
+set P /OpenROAD-flow-scripts/flow/platforms/nangate45; set OUT $::env(OUT); set top $::env(TOP); set_thread_count [expr {[info exists ::env(THREADS)] ? $::env(THREADS) : 1}]
 set ::env(TAP_CELL_NAME) TAPCELL_X1; set ::env(MIN_ROUTING_LAYER) metal2; set ::env(MIN_CLK_ROUTING_LAYER) metal4; set ::env(MAX_ROUTING_LAYER) metal7
 read_lef $P/lef/NangateOpenCellLibrary.tech.lef; read_lef $P/lef/NangateOpenCellLibrary.macro.mod.lef
 read_liberty $P/lib/NangateOpenCellLibrary_typical.lib

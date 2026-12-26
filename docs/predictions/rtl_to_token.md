@@ -52,3 +52,21 @@ tests/fixtures/rtl/three_registers.v: operands, product and sum each registered.
 | energy without glitches | 1.0 to 1.25 | 1.19 |
 | shortest period | 1.4 to 1.7 ns | **1.28 ns, missed** |
 | the chip, generating | -1% to +4% energy | **refused**: the arrays would need 850 mm2 of 840. I had not thought of area |
+
+## 3. Our own BF16 multiply-add (26 December, 1:45 AM, before any run of it here)
+
+`bf16_mac` with two registers inside (repro/circuit_corner/bf16_mesh.v, on Berkeley HardFloat 1) goes in as a user's Verilog would. The stored block of the same circuit, kbf2
+(repro/circuit_corner/results), was routed against the slow and fast libraries at 7.5 ns. This flow routes at the typical library and 3.138 ns, so it is the same netlist source and another layout.
+
+| per cell | stored, kbf2 | predicted here |
+|---|---:|---:|
+| energy, no glitches | 7.02 pJ | 6.95, within 5% of the stored |
+| energy, all glitches | 16.47 | 16.3, within 10% |
+| clock | 2.92 | 2.9, within 5% |
+| leakage | 126 uW | 118: less upsizing without the slow corner; within 15% |
+| area, placed cells | 5,826 um2 | 5,650, within 8% |
+| shortest period, typical | 2.95 ns | 3.0 to 3.14: the tool stops once 3.138 is met |
+
+The chip's own cell is Gemmini's in an 8 x 8 block, from another synthesis: 7.95 pJ, 3.63 pJ of clock, 10,185 um2. So a design is compared with our cell measured **here**, and the chip's
+numbers move by the ratio, as for INT8. That needs our cell measured once in this flow and stored; if it misses the table above, I say so and do not adjust it.
+In the chip, our own cell then changes nothing by construction. The test is the table.
