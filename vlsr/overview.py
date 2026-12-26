@@ -147,9 +147,9 @@ def build(models: List[str] = (), workers: int = 4) -> int:
     from concurrent.futures import ThreadPoolExecutor
 
     from vlsr import ui_engine
-    from vlsr._resources import resource_path
 
-    every = sorted(p.parent.name for p in resource_path("data", "models").glob("*/config.json"))
+    every = sorted(m["id"] for m in ui_engine.MODELS)
+    old = json.loads((FOLDER / "files.json").read_text())["files"] if models and current() else None          # some models only: the others stay
     chips = [p["id"] for p in ui_engine.all_presets() if p["status"] != "template" and p["llm_ready"]]
     jobs = [(c, m) for m in every if not models or m in models for c in chips]
     env = {**{k: v for k, v in os.environ.items() if not k.startswith("VLSR_")}, "HF_HUB_OFFLINE": "1", "VLSR_TILE_WORKERS": "1"}
@@ -168,15 +168,16 @@ def build(models: List[str] = (), workers: int = 4) -> int:
     (FOLDER / "files.json").unlink(missing_ok=True)         # nothing is used while they are made
     with ThreadPoolExecutor(workers) as pool:
         found = [(job, f) for job, f in pool.map(one, jobs) if f]
-    files: Dict[str, str] = {}
+    files: Dict[str, str] = dict(old or {})
     by_model: Dict[str, Dict[str, Any]] = {}
     for (chip, model), f in found:
         by_model.setdefault(model, {})[chip] = f["points"]
         for name, was in f["files"].items():
             if files.setdefault(name, was) != was:
                 raise SystemExit(f"{name} changed while the rows were made: build them again")
-    for old in FOLDER.glob("*.json.gz"):
-        old.unlink()
+    if old is None:
+        for path in FOLDER.glob("*.json.gz"):
+            path.unlink()
     for model, rows in by_model.items():
         (FOLDER / f"{model}.json.gz").write_bytes(gzip.compress(json.dumps(rows, separators=(",", ":")).encode(), mtime=0))
     (FOLDER / "files.json").write_text(json.dumps({"mapper": kept._mapper(), "point_of": _own_text(), "files": dict(sorted(files.items()))}, indent=1) + "\n")
