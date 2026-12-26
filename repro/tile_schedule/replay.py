@@ -9,12 +9,15 @@ import math
 import os
 import subprocess
 import tempfile
+from threading import Lock
 from pathlib import Path
 
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
 CACHE = Path(os.environ.get("VLSR_RTL_BUILD", Path(tempfile.gettempdir()) / "vlsr_tile_replay"))
+
+ONE_BUILD = Lock()
 
 
 def operands(blocks, folds, tokens, rows, columns, seed=7):
@@ -40,6 +43,11 @@ def _hex(rows, path):
 
 
 def build(simulator, params):
+    with ONE_BUILD:                     # the C++ compiler takes a gigabyte or so for a 128-row array
+        return _build(simulator, params)
+
+
+def _build(simulator, params):
     name = simulator + "_" + "_".join(f"{k}{v}" for k, v in params.items())
     sources = [HERE / "rtl/tile_replay.sv", HERE / "rtl/tb.sv"]
     stamp = hashlib.sha256(b"".join(s.read_bytes() for s in sources)).hexdigest()[:12]
@@ -48,7 +56,7 @@ def build(simulator, params):
     if not binary.exists():
         out.mkdir(parents=True, exist_ok=True)
         if simulator == "verilator":
-            command = ["verilator", "--binary", "--timing", "-j", "2", "-O3", "--unroll-count", "9", "-Wno-fatal", "-Wno-lint", "-Wno-style", "-Wno-MULTIDRIVEN", "--top-module", "tb", "-CFLAGS", "-O2",
+            command = ["verilator", "--binary", "--timing", "-j", "1", "-O3", "--unroll-count", "9", "--output-split", "3000", "--output-split-cfuncs", "300", "-MAKEFLAGS", "OPT_FAST=-O1 OPT_SLOW=-O0", "-Wno-fatal", "-Wno-lint", "-Wno-style", "-Wno-MULTIDRIVEN", "--top-module", "tb", 
                        *(f"-G{k}={v}" for k, v in params.items()), *map(str, sources), "--Mdir", str(out / "obj"), "-o", str(binary)]
         else:
             command = ["iverilog", "-g2012", "-o", str(binary), "-s", "tb", *(f"-Ptb.{k}={v}" for k, v in params.items()), *map(str, sources)]
@@ -81,10 +89,10 @@ def run(rows, w, x, *, columns=64, load_rows=8, banks=2, org=1, extra=0, wait=Fa
             bank, address = row["write"]
             word |= (1 | bank << 1 | address << 5) << 96
         table.append(f"{word:032x}")
-    # A power of two of rows, so that few sizes are compiled.
-    size = 1 << math.ceil(math.log2(max(len(table), 256)))
+    # Powers of two from 1,024 on, so that few sizes are compiled.
+    size = 1 << math.ceil(math.log2(max(len(table), 1024)))
     beats, vectors = blocks * folds * groups, folds * tokens
-    params = dict(R=r, C=c, LR=load_rows, NB=banks, ORG=org, XW=extra, ARB=int(wait), T=size, NW=1 << math.ceil(math.log2(max(beats, 2))), NA=1 << math.ceil(math.log2(max(vectors, 2))))
+    params = dict(R=r, C=c, LR=load_rows, NB=banks, ORG=org, XW=extra, ARB=int(wait), T=size, NW=1 << math.ceil(math.log2(max(beats, 1024))), NA=1 << math.ceil(math.log2(max(vectors, 64))))
     binary = build(simulator, params)
     with tempfile.TemporaryDirectory() as folder:
         folder = Path(folder)
