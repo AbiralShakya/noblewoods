@@ -61,15 +61,16 @@ The design is checked, laid out in our cell on NanGate45, simulated as gates, an
 |---|---|---|---|
 | `mac:int8` | signed 8 bits | signed 32 bits | exact, wrapping |
 | `mac:bf16` | BF16, or FP32 ports whose upper half gets the BF16 | FP32, IEEE bits | rounded once, to nearest, ties to even |
+| `lane` | FP32 | FP32 | the same: the multiply-add of a vector lane, and only that part of it |
 
 Registers inside are allowed, up to eight, with a new operation every clock and `a`, `w` and `c` given in the same one. The command finds how many there are. A unit that adds to its own register does not fit: our arrays pass the sum from cell to cell. Memories and latches are refused.
 
 **What happens.**
 
-1. Yosys reads it, SystemVerilog through its slang reader. 65,536 operations are checked against exact results: every pair of INT8 values, or every pair of BF16 significands at four alignments. **One wrong result and it is refused**, with that result.
-2. 16 INT8 cells or 4 BF16 cells with your design inside are synthesized, placed and routed for a clock of 3.138 ns, or the one `--clock` gives.
+1. Yosys reads it, SystemVerilog through its slang reader. 65,536 operations are checked against exact results: every pair of INT8 values, every pair of BF16 significands at four alignments, or random FP32 ones. **One wrong result and it is refused**, with that result.
+2. 16 INT8 cells, 4 BF16 cells or one lane's multiply-add, with your design inside, are synthesized, placed and routed for a clock of 3.138 ns, or the one `--clock` gives.
 3. The routed gates run on Gaussian operands, with cell delays and without, and every sum is checked again.
-4. The chip's numbers move by the ratio of your cell to ours, which went through the same scripts.
+4. The chip's numbers move by the ratio of your cell to ours, which went through the same scripts. In a lane the multiply-add is exchanged by difference, and the rest stays.
 
 **What you need.** Docker and Icarus Verilog, about 1 GB of memory and 5 GB of disk. No other part of VLSR uses them.
 
@@ -84,7 +85,7 @@ Tried with the image of 25 December 2026 (`openroad/orfs@sha256:4910de467a12...`
 
 **How far to trust it.**
 
-- **Glitches.** Gate-level simulation shows too many. The chip is charged 42% of them, the share SPICE kept in our own INT8 cell. Nobody measured it on yours, or on our BF16 cell, so the answer always shows the energy with none and with all of them.
+- **Glitches.** Gate-level simulation shows too many. The chip is charged 42% of them, the share SPICE kept in our own INT8 cell. Nobody measured it on yours, or on our BF16 cell, so the answer always shows the energy with none and with all of them. Lanes are charged none, yours and ours.
 - **Scatter.** Our INT8 circuit written three ways came out up to 3% from the stored one. Read nothing into less.
 - **Our own cells, given this way.** INT8: 2.368 pJ with all glitches and 0.925 with none, against 2.362 and 0.938 stored. BF16: within 3% of the stored block in that block's own flow, and 7 to 9% under it in this one, which sizes gates for the typical library only. So your BF16 cell is compared with ours as laid out here.
 - The operands are Gaussian, not a model's. Wires add no delay to the glitches. Leakage and energy are typical, 25 C.

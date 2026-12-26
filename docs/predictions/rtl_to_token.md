@@ -164,3 +164,16 @@ Two of others go in against it: `fp_fma` with four registers (LATENCY=4) and `fm
 | clock energy | 0.9 to 1.3 | 0.4 to 0.6 |
 | area | 0.9 to 1.2 | 0.8 to 1.1 |
 | period | 0.9 to 1.2 | 2 to 3 |
+
+### 5, our own unit, what came back (2:20 AM)
+
+| | predicted | measured |
+|---|---|---|
+| energy, no glitches | 16 to 24 pJ | **11.1, missed**: more than half of the lane's 24.8 is outside its multiply-add, or in other operands |
+| with all glitches, over that | 1.8 to 2.8 | **4.5, missed**: 38.5 pJ of glitches. I have not looked into where they arise |
+| clock | 3.5 to 5 pJ | 3.85 |
+| area, leakage | 8,800 to 10,000 um2, 170 to 230 uW | 8,832, 180 |
+| period | 2.9 to 3.2 ns | 3.16 |
+
+The engine charges lanes no glitches. At the 42% SPICE kept in the INT8 cell this unit alone would add 16 pJ to the 24.8 of a multiply-add in a lane. Whether 42% holds for a multiplier this deep is not known.
+A lane is 2 to 3% of a step's energy at most, so the totals move little. Nothing is changed here.

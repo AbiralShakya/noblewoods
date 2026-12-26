@@ -1,7 +1,13 @@
 {
- "about": "Our BF16 cell through the flow of vlsr circuit --rtl, so that a design given as Verilog is compared with it at the same library, clock and scripts. Per cell of a routed 2 x 2 mesh, NanGate45 typical, 1.1 V, 25 C, laid out for 3.138 ns. Energy above the idle clock; *_with_glitches with cell delays, no wire delays. Only its ratios to other designs are used. The same circuit laid out for the slow and fast libraries is kbf2 (repro/circuit_corner/results/bf16_energy.txt): 7.02 pJ, 16.47 with glitches.",
- "flow": "vlsr circuit mac:bf16 --rtl with bf16_mac of repro/circuit_corner/bf16_mesh.v (STAGES 2) and Berkeley HardFloat 1 (HardFloat-1.zip, sha256 6b3757c9fbfa2230c6a2b84605e39372cb589dd7500e979c4f0b8ecc8a03b14b, BSD); image openroad/orfs@sha256:4910de467a12326a2d78e0d8b8960fd75ffe5515f94bb51903cbeabf6c30da1b, OpenROAD 26Q4-4490-g51b519df38, Yosys 0.68, Icarus 12",
- "operands": "repro/circuit_corner/bf16_vectors.py: Gaussian weights and activations, sums with small and zero ones among them",
+ "about": "Our floating-point multiply-adds through the flow of vlsr circuit --rtl, so that a design given as Verilog is compared with them at the same library, clock and scripts. NanGate45 typical, 1.1 V, 25 C, laid out for 3.138 ns. Energy above the idle clock; *_with_glitches with cell delays, no wire delays. mac:bf16: per cell of a routed 2 x 2 mesh; the same circuit laid out for the slow and fast libraries is kbf2 (repro/circuit_corner/results/bf16_energy.txt): 7.02 pJ, 16.47 with glitches. lane: the FP32 multiply-add of the vector lane alone, between its operand and result registers.",
+ "flow": {
+  "mac:bf16": "vlsr circuit mac:bf16 --rtl with bf16_mac of repro/circuit_corner/bf16_mesh.v (STAGES 2) and Berkeley HardFloat 1 (HardFloat-1.zip, sha256 6b3757c9fbfa2230c6a2b84605e39372cb589dd7500e979c4f0b8ecc8a03b14b, BSD); image openroad/orfs@sha256:4910de467a12326a2d78e0d8b8960fd75ffe5515f94bb51903cbeabf6c30da1b, OpenROAD 26Q4-4490-g51b519df38, Yosys 0.68, Icarus 12",
+  "lane": "vlsr circuit lane --rtl with CVFPU fpnew_fma, three registers (openhwgroup/cvfpu e02e0ad, pulp-platform/common_cells 1.40.0, Solderpad 0.51), through repro/rtl_to_token/cvfpu_fp32.sv; the same image and tools"
+ },
+ "operands": {
+  "mac:bf16": "repro/circuit_corner/bf16_vectors.py: Gaussian weights and activations, sums with small and zero ones among them",
+  "lane": "vlsr/rtl_part.py: Gaussian operands, sums six times as wide"
+ },
  "cells": {
   "mac:bf16": {
    "what": "BF16 x BF16 added to an FP32 sum, two registers inside, Gemmini-shaped cell",
@@ -20,6 +26,24 @@
    "gate_level_vectors": 292,
    "gate_level_mismatches": 0,
    "routed_netlist_sha256": "9ba096304cea38c1f15cae47cd180a88a5d5e446b04b5589e6d1d527be7f58b2"
+  },
+  "lane": {
+   "what": "FP32 multiply-add, CVFPU, three registers",
+   "units": 1,
+   "area_um2": 8832.26,
+   "sequential_um2": 1572.86,
+   "pj_per_mac": 11.148706800000001,
+   "pj_per_mac_with_glitches": 49.6765302,
+   "idle_pj_per_cycle": 3.8509524899999996,
+   "leakage_w": 0.0001804307,
+   "setup_slack_ns": -0.0208,
+   "hold_slack_ns": 0.0211,
+   "period_ns": 3.1588,
+   "registers": 2,
+   "drc_violations": 0,
+   "gate_level_vectors": 397,
+   "gate_level_mismatches": 0,
+   "routed_netlist_sha256": "3a7ba1ab23d241562bcd526cf5538fecf3eeeebaa7d2b4b0977aad0e0442dad5"
   }
  }
 }
