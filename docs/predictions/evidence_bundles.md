@@ -31,3 +31,21 @@ The stored steps of `nw45_vlsr_realistic` were made on 22 December, one chip at 
 6. **135% was never a result.** It is the new one-chip step over the old rank step: 52.35 / (38.27 + 0.46).
 7. Qwen3-8B, one chip: 60.84 to 61.3 ms. Its tensor-parallel ranks lose 0 to 10%.
 8. The older chip (`nw45_vlsr_fast`, first table): times within 1% of the stored ones, energy a token 2 to 6% higher, from HBM charged for random data.
+
+## What came out
+
+Added after the runs; nothing above was changed.
+
+| | Predicted | Found |
+|---|---|---|
+| 1 | every quoted speed and energy again | yes, all 18, to the digits in the chip files |
+| 2 | 20 to 40% of the Qwen4-35B-A3B step not planned by AccelForge | **miss**. 52 to 58% of the step at 16 users is array work the analytic mapper planned: the expert products and attention. The vector lanes are 19 to 23% more. With one user it is 9 to 10% and 13 to 17% |
+| 2 | under 10% for Qwen3-8B | yes, 1 to 2%, all vector |
+| 3 | `--check` the same to the last digit; with the other mapper it fails | yes, all 18 on one computer; without AccelForge it fails and names the mapper |
+| 4 | no disagreement in README.md, CIRCUIT.md, COMPARE.md | yes, among the 21 numbers there that could be placed; 8 could not |
+| 5 | 40 to 80 in docs/results/ | about right in size, wrong in place. 14 flagged outright, 147 on 6 pages that record an older engine, now marked. `design/circuit_to_token.md` was the largest and I had not named it |
+| 6 | 135% was never a result | **miss**. With one engine 8 chips give 134% and 16 to 64 give 135%. One chip slowed by 1.32 ms, but 1.13 of it is in expert products, which wait for the refresh of the memory. A chip of 64 reads few experts and slowed by 0.19 |
+| 7 | Qwen3-8B, one chip 61.3 ms, ranks 0 to 10% slower | 61.31 ms, 0 to 1.2% |
+| 8 | older chip: times within 1%, energy 2 to 6% higher | times the same, energy 1.0 to 4.5% higher |
+
+Not predicted: at the same traffic **neither larger chip saves energy on Qwen3-8B**. With 16 users the 128-row chip takes 247.8 mJ a token and `nw45_vlsr2` 249.5, against 241.2.

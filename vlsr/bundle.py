@@ -348,8 +348,9 @@ def check(folder: Any) -> Dict[str, Any]:
         fresh = make(point, name=held["name"], chip_file=chip, model_file=str(model) if model else None, reference_pace=held["energy"].get("reference_pace"))
     now = json.loads(fresh["bundle.json"])
     differ = []
-    pairs = [("report.json", dict(_numbers(json.loads((folder / "report.json").read_text(encoding="utf-8")))), dict(_numbers(json.loads(fresh["report.json"])))),
-             ("bundle.json", dict(_numbers({k: held[k] for k in ("quantities", "energy", "area", "timing")})), dict(_numbers({k: now[k] for k in ("quantities", "energy", "area", "timing")})))]
+    said = lambda m: {**{q["quantity"]: q["value"] for q in m["quantities"]}, **{k: m[k] for k in ("energy", "area", "timing")}}
+    pairs = [("bundle.json", dict(_numbers(said(held))), dict(_numbers(said(now)))),               # the headline first
+             ("report.json", dict(_numbers(json.loads((folder / "report.json").read_text(encoding="utf-8")))), dict(_numbers(json.loads(fresh["report.json"]))))]
     for file, was, found in pairs:
         differ += [{"where": f"{file}: {key}", "held": was.get(key), "now": found.get(key)} for key in dict.fromkeys([*was, *found])
                    if key not in was or key not in found or _apart(was[key], found[key]) > SAME]
