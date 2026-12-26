@@ -58,6 +58,7 @@ programs share.)
 | `vlsr design` | a full system-and-workload YAML, with every assumption printed (a long report); `--inspect` shows the derived hardware, `--list` the presets |
 | `vlsr roofline` | one step itemized by every boundary data crosses, in time and in energy |
 | `vlsr rack` | the same model on N chips: collectives, scaling efficiency, rack power |
+| `vlsr circuit` | a circuit of yours in place of one of ours, followed to a whole step, and the most any circuit there could do ([guide](CIRCUIT.md)) |
 | `vlsr compare` | two chips on one model: is the gap clear, likely or tied, given each boundary's error ([how](COMPARE.md)) |
 | [Ideal hardware](IDEAL.md) | what a chip file assumes to be ideal, what each assumption is worth, and the one word that corrects them |
 | `vlsr sweep` | an experiment YAML over a grid of hardware, models and settings |

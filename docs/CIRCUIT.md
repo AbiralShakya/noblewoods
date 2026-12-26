@@ -1,0 +1,55 @@
+# What does your circuit do for a real model?
+
+You designed one block of a chip. This says what a whole step of a language model gains from it, and the most that any circuit in its place could gain. It takes about half a minute and no Python.
+
+## 1. See what each block is worth
+
+```bash
+vlsr circuit
+```
+
+Our 45 nm chip running Qwen3-8B. If a block used no energy at all, or took no time at all:
+
+| Block | Generating text, 16 users | Forward pass | Backward pass |
+|---|---:|---:|---:|
+| `mac:bf16`, a BF16 multiply-add cell | -23.0%, x 1.216 | -45.2%, x 1.224 | -48.8%, x 1.224 |
+| `mac:int8`, an INT8 cell | -12.8% | -5.7% | -6.1% |
+| `sram`, one bit of SRAM | -3.6% | -3.1% | -2.8% |
+| `lane`, an FP32 vector lane | -2.4% | -2.3% | -1.9% |
+| `bus`, a wire from the memory controllers to the SRAM | -2.1% | -0.5% | -0.9% |
+| `hbm_phy`, a lane of the HBM interface | -0.9% | -0.2% | -0.4% |
+
+Energy a token, then speed where it changes. **No circuit can beat its row.** The rest of the energy is standby and leakage, the HBM itself and idle clocks.
+
+## 2. Put yours in
+
+```bash
+vlsr circuit sram --energy x0.5
+vlsr circuit mac:bf16 --energy -30% --period x0.8
+vlsr circuit mac:bf16 --energy 7.1 --period 2.6 --error 0.15 --name "my cell" --source "my SPICE, run 12"
+```
+
+A value is a factor (`x0.5`), a change (`-30%`) or a number in the block's unit, which the first command prints. What you leave out stays ours. `--error` is how well you know your own numbers, and is carried to the answer. The second command prints:
+
+```text
+                                  speed    energy   the most this block could do
+  Generating text, 16 users     x 1.216    -10.6%   energy -23.0%, speed x 1.216
+  Forward pass                  x 1.224    -18.1%   energy -45.2%, speed x 1.224
+  Backward pass                 x 1.224    -17.5%   energy -48.8%, speed x 1.224
+
+  The clock is 6.025 ns, set by mac:bf16. With yours it is 4.923 ns, set by lane.
+```
+
+So this cell is worth having, and making it faster still is not: the vector lane sets the clock from there. Half the energy in the SRAM, to read and to write, saves 0.5 to 0.7% of a step.
+
+`--model` takes any model VLSR reads, `--step` one of the three steps, `--save FOLDER` keeps the answer as JSON, CSV and text with your source beside it.
+
+## 3. How far to trust it
+
+- **The chip is ours and has not been built.** It is `examples/chips/nw45_vlsr_realistic.yaml`: 45 nm, open cells, eight arrays, two HBM4 stacks. A block that matters little there can matter more on another chip. `--chip` takes your own.
+- **The energy of a multiply-add** is within 30% of two published units at 32 and 28 nm. An SRAM read is 0.84 of 18 published chips on average, and any one of them is off by a factor of two either way.
+- **Wires set by their capacitance** are right to about 20%. **Interfaces are not:** what we draw is 6 to 13 times cheaper than whole published ones, so give `hbm_phy` a measured number.
+- **HBM read energy** may be up to 38% low. That makes every row above look a little larger than it is.
+- The array was checked against its RTL: 2 to 8% too fast.
+
+The comparisons are in [ideas_circuits.md](results/ideas_circuits.md) and [studies/circuits.md](studies/circuits.md). To start from a SPICE deck, a Liberty file, a Monte Carlo spread or a chip of your own, use the same functions in Python: `vlsr.ideas.circuits` and `vlsr.ideas.characterize`.

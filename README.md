@@ -1,10 +1,23 @@
 # VLSR: Very-Large-Scale Roofline
 
-**Change one thing, and see what it does to a whole step of a language model:** its time, its energy, and which part sets them. The thing can be a circuit, a chip, a number format or a model.
+**You designed one block of a chip. What does it do for a real language model?**
 
-VLSR prices each operation of a forward or backward pass at every boundary its data crosses, and says where each number comes from. It is a roofline worked out operation by operation, for early decisions. It is not cycle-accurate.
+```text
+$ vlsr circuit sram --energy x0.5                       $ vlsr circuit mac:bf16 --energy -30% --period x0.8
 
-## Does it predict what a change does?
+                 speed    energy                                         speed    energy
+  Generating      same    -0.71%                          Generating   x 1.216    -10.6%
+  Forward pass    same    -0.53%                          Forward      x 1.224    -18.1%
+  Backward pass   same    -0.55%                          Backward     x 1.224    -17.5%
+```
+
+On our 45 nm chip running Qwen3-8B, an SRAM that takes half the energy saves under one percent. A better multiplier saves up to 18% and runs 22% faster, and then the vector lane is in the way. `vlsr circuit` alone ranks every block by the most that any circuit in its place could save, so you can look before you spend a year on one. [Guide, and how far to trust it](docs/CIRCUIT.md).
+
+VLSR prices each operation of a forward or backward pass at every boundary its data crosses, and says where each number comes from. The thing you change can also be a chip, a number format or a model. It is a roofline worked out operation by operation, for early decisions. It is not cycle-accurate, and our chip has not been built.
+
+## How it does against real hardware
+
+Nobody has built our chip, so the tests are on a GPU. Does VLSR predict what a change does?
 
 On one A100, from runs we made: yes, within a few percent. On other people's A100 results: the direction yes, the size about as well as a plain roofline.
 
@@ -25,11 +38,13 @@ An example of what an operation count does not show: Llama-3.2-1B has twice the 
 # in a clone of this repository, Python 3.12 or newer
 pip install ".[ui,mapping]"
 vlsr doctor                   # checks the install
+vlsr circuit                  # what each block of a 45 nm chip of ours is worth, on Qwen3-8B
+vlsr circuit sram --energy x0.5
 vlsr roofline qwen3_8b nw45_vlsr_realistic --batch 16     # one screen: 261 tokens/s on a 45 nm chip of ours, and what limits it
 python repro/eager_step.py data/models/qwen3_0p6b --context 2048      # a training step on an A100, by kind of kernel
 ```
 
-Change one thing and compare, in Python:
+Change anything else and compare, in Python:
 
 ```python
 from vlsr.ideas import Idea, compare
