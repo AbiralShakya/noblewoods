@@ -124,13 +124,158 @@ def missed_table(names, points, mapper=None):
     return lines
 
 
+def area_table(names):
+    """Where the 840 mm2 go. The loader and its delay registers are inside the arrays' figure and are shown apart."""
+    lines = ["| mm2 | Arrays | of which loader | Lanes | Local SRAM | Shared SRAM | HBM controllers | Used of 840 | Local ports, bytes a clock |", "|---|" + "---:|" * 8]
+    every = {k: v for s in predict.SETS.values() for k, v in s.items()}
+    none = study.area(study.design(load=4))["mxu"] / 8                         # for scale only: the narrowest loader priced here
+    for n in names:
+        d = every[n]
+        a = study.area(study.design(**d))
+        if a.get("error"):
+            lines.append(f"| {n} | does not fit: {a['used']} | | | | | | | |")
+            continue
+        from vlsr.array_design import loader_area_mm2
+        from vlsr.weight_arrival import registers
+        shape, load = (d.get("rows", 64), d.get("columns", 64)), d.get("load", 8)
+        each = loader_area_mm2(shape, load) + sum(registers(f, shape[1] // (2 if f == "bf16" else 1), load, 3 if f == "bf16" else 1)["area_mm2"] for f in ("int8", "bf16"))
+        lines.append(f"| {n} | {a['mxu']:.0f} | {each * d.get('arrays', 8):.0f} | {a['vpu']:.0f} | {a['local']:.0f} | {a['sram']:.0f} | {a['controller']:.0f} | {a['used']:.0f} | {a['local_bytes_per_clock']:,.0f} |")
+    return lines
+
+
+def steps_table(names, model, batch, mapper=None):
+    """What each single change took off the step, by kind of operation: ms, positive is faster."""
+    keys = [k for k, _ in KINDS]
+    lines = ["| ms saved by | " + " | ".join(keys) + " | in all | tokens/s after |", "|---|" + "---:|" * (len(keys) + 2)]
+    before = get("base", model, "decode", batch, mapper)
+    for n in names:
+        r = get(n, model, "decode", batch, mapper)
+        if not r:
+            continue
+        a, b = ledger(before), ledger(r)
+        lines.append(f"| {n} | " + " | ".join(f"{a.get(k, 0) - b.get(k, 0):.2f}" for k in keys) + f" | {1e3 * (before['step_s'] - r['step_s']):.2f} | {speed(r):.1f} |")
+        before = r
+    return lines
+
+
+def stress(a, b, factors=(1, 1.05, 1.10, 1.15, 1.20), only=("arrays", "sram", "vector", "bus")):
+    """Share of the comparison's draws in which b stays faster and takes less energy, with its on-die times made longer (the audit's check.py)."""
+    import numpy as np
+    from vlsr import compare as c
+    (x, y), _ = c._draws(a, b, c.DRAWS, c.SEED)
+    sa, _ = c._again(a, *x)
+    out = []
+    for f in factors:
+        scale = np.array([f if b["kinds"][k][0] in only else 1.0 for k in b["columns"]])
+        out.append(float(np.mean(sa > c._again(b, y[0] * scale[:, None], *y[1:])[0])))
+    return out
+
+
+def stress_table(pairs, model="qwen4_35b_a3b", batch=16, mapper=None):
+    lines = ["| Speed keeps its order in, % of draws | 0% longer | 5% | 10% | 15% | 20% |", "|---|" + "---:|" * 5]
+    for a, b in pairs:
+        x, y = get(a, model, "decode", batch, mapper), get(b, model, "decode", batch, mapper)
+        if x and y:
+            lines.append(f"| {b} over {a}, {mapper or 'accelforge'} | " + " | ".join(f"{100 * v:.0f}" for v in stress(x, y)) + " |")
+    return lines
+
+
+def breakeven(against="tall", model="qwen4_35b_a3b", batch=16):
+    """The share of the added 256 ports at which the ports design is only as fast as the tall one, straight between priced points."""
+    names = ("base", "ports, a quarter", "ports, half", "ports, three quarters", "ports")
+    found = [(i / 4, get(n, model, "decode", batch)) for i, n in enumerate(names)]
+    goal = get(against, model, "decode", batch)
+    if goal is None or any(r is None for _, r in found):
+        return None
+    goal = speed(goal)
+    for (x0, a), (x1, b) in zip(found, found[1:]):
+        if speed(a) < goal <= speed(b):
+            return x0 + (x1 - x0) * (goal - speed(a)) / (speed(b) - speed(a))
+    return None
+
+
+def limits_table():
+    lines = ["| Local ports, bytes a clock | " + " | ".join(f"{SHORT[m]}, 16" for m in ("qwen4_35b_a3b", "qwen3_8b")) + " |", "|---|---:|---:|"]
+    for n, p in (("base", 2048), ("ports, a quarter", 2560), ("ports, half", 3072), ("ports, three quarters", 3584), ("ports", 4096), ("tall", 2048)):
+        lines.append(f"| {p:,}{' (128x64)' if n == 'tall' else ''} | " + " | ".join(f"{speed(r):.1f}" if (r := get(n, m, 'decode', 16)) else "-" for m in ("qwen4_35b_a3b", "qwen3_8b")) + " |")
+    return lines
+
+
+def sums_table():
+    lines = ["| Sums a block | " + " | ".join(f"{SHORT[m]}: {n}" for m in ("qwen4_35b_a3b", "qwen3_8b") for n in ("base", "ports", "tall")) + " |", "|---|" + "---:|" * 6]
+    for label, tail in (("1", ", 1 sum"), ("2", ", 2 sums"), ("as many as pay, up to 8", "")):
+        lines.append(f"| {label} | " + " | ".join(f"{speed(r):.1f}" if (r := get(n + tail, m, "decode", 16)) else "-" for m in ("qwen4_35b_a3b", "qwen3_8b") for n in ("base", "ports", "tall")) + " |")
+    return lines
+
+
+def rtl_table():
+    found = json.loads((Path(__file__).parent / "ports_rtl.json").read_text())["clocks"]
+    lines = ["| RTL, clocks for one array's share | Dense, 2,048 x 8,192, 16 tokens | Expert products |", "|---|---:|---:|"]
+    for key, label in (("64x64", "64x64, one access a column of sums (base)"), ("64x64_a2", "64x64, two accesses (ports)"), ("128x64", "128x64, two accesses, half as many arrays (tall)")):
+        c = found[f"{key}|together"]
+        lines.append(f"| {label} | {c['dense']:,} | {c['experts']:,} |")
+    return lines
+
+
+def wires():
+    """By hand: metal-6 tracks for the ports the engine adds for nothing. It takes the wires to run over the macros (vlsr/backends/openram.py: distribution_area_mm2 = 0)."""
+    from vlsr.presets import tile_derivations as td
+    pitch = 0.28                                                     # um, metal6 of data/techpacks/freepdk45.yaml
+    lines = ["| Local SRAM | Ports added | Wires added | Length, mm | Tracks, mm2 | Tracks of one metal layer over the SRAM, all ports |", "|---|---:|---:|---:|---:|---:|"]
+    for mib, ports in ((2, 512), (4, 1024)):
+        tree = td.sram(True, capacity_bytes=mib << 20, port_bits_per_cycle=ports * 64, distribution_regions=8)
+        area, h = tree["fields"]["area_mm2"], tree["htree"]
+        each = 64 + h["addr_bits"]
+        track = lambda n: n * each * pitch * 1e-3 * h["length_mm"]
+        lines.append(f"| {mib} MiB, {ports} ports | {ports - 256} | {(ports - 256) * each:,} | {h['length_mm']:.2f} | {track(ports - 256):.0f} | {100 * track(ports) / area:.0f}% |")
+    return lines
+
+
+HYBRID, DENSE, MUSE = "qwen4_35b_a3b", "qwen3_8b", "muse_glimmer_30b"
+DECODE = [(m, "decode", b) for m in (HYBRID, DENSE, MUSE) for b in (1, 16, 64)]
+AT16 = [(m, "decode", 16) for m in (HYBRID, DENSE, MUSE)]
+FORWARD = [(m, "prefill", 1) for m in (HYBRID, DENSE, MUSE)]
+CONTROLS = [n for n in predict.DESIGNS if n != "base"]
+KEY = ["ports", "loader", "tall, old loader", "tall", "tall + ports", "five tall + ports + 1.5 lanes"]
+
+
+def blocks():
+    path, others = list(predict.PATH), list(predict.OTHERS)
+    return {
+        "areas": lambda: area_table(["base", "ports", "tall", "loader", *path[1:6], *others, "five tall + ports + 1.5 lanes"]),
+        "controls": lambda: speed_table(CONTROLS + list(predict.REGIONS), AT16),
+        "users": lambda: speed_table(KEY + path[:6] + others, DECODE),
+        "path": lambda: speed_table(path + others, AT16),
+        "steps": lambda: steps_table(path[:6], HYBRID, 16),
+        "steps_dense": lambda: steps_table(path[:6], DENSE, 16),
+        "ledger": lambda: ledger_table(["base", "ports", "tall", "tall, old loader", *path[2:6], *others], HYBRID, 16),
+        "energy": lambda: energy_table(["ports", "loader", "tall, old loader", "tall", "less shared", "more arrays + ports, a region each", *path[1:6], *others], AT16),
+        "forward": lambda: speed_table(["ports", "loader", "tall, old loader", "tall", "tall + ports", "more lanes", "five tall + ports + 1.5 lanes"], FORWARD),
+        "against_tall": lambda: speed_table(["ports", "tall + ports", "3 loader, 16 rows", "4 lanes x2.5"], DECODE, against="tall"),
+        "breakeven": lambda: [f"The ports design is as fast as the 128x64 chip with **{100 * breakeven():.0f}% of the added ports on Qwen4-35B-A3B and {100 * breakeven(model=DENSE):.0f}% on Qwen3-8B**, straight between the rows."],
+        "wires": wires,
+        "limits": limits_table, "sums": sums_table, "rtl": rtl_table,
+        "stress": lambda: stress_table([("base", "tall"), ("base", "ports"), ("tall", "ports"), ("base", path[3]), ("tall", path[3])]),
+        "corner": lambda: speed_table(list(predict.CORNER)[1:], AT16[:1], against="library corner: base"),
+        "misses16": lambda: missed_table(CONTROLS + path + others + list(predict.REGIONS), AT16),
+        "misses1_64": lambda: missed_table(KEY + path[:6] + others, [p for p in DECODE if p[2] != 16]),
+        "misses_forward": lambda: missed_table(["ports", "loader", "tall, old loader", "tall", "tall + ports", "more lanes", "five tall + ports + 1.5 lanes"], FORWARD, "analytic"),
+    }
+
+
+def main():
+    made = {k: "\n".join(f()) for k, f in blocks().items() if len(sys.argv) < 2 or sys.argv[1].startswith("--") or k in sys.argv[1:]}
+    if "--write" in sys.argv:
+        text = PAGE.read_text()
+        for k, v in made.items():
+            text, n = re.subn(rf"(<!-- table:{k} -->\n).*?(\n<!-- end -->)", lambda m: m[1] + v + m[2], text, flags=re.S)
+            if n != 1:
+                print(f"no marker for {k}")
+        PAGE.write_text(text)
+        return
+    for k, v in made.items():
+        print(f"\n## {k}\n{v}")
+
+
 if __name__ == "__main__":
-    P16 = [(m, "decode", 16) for m in ("qwen4_35b_a3b", "qwen3_8b", "muse_glimmer_30b")]
-    print("\n".join(speed_table(predict.DESIGNS, P16)))
-    print()
-    print("\n".join(energy_table(predict.DESIGNS, P16)))
-    print()
-    print("\n".join(missed_table([n for n in predict.DESIGNS if n != "base"], P16)))
-    for m in SHORT:
-        print("\n" + m)
-        print("\n".join(ledger_table(predict.DESIGNS, m, 16)))
+    main()
