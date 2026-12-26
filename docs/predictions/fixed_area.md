@@ -184,3 +184,83 @@ Known by then, at 16 users: ports alone beats the tall array on all three models
 - Break-even with the tall array (1.149 on Qwen4-35B-A3B, 16 users): at about 60% of the added ports.
 - **Sums a block.** The rule ignores the wait for a sum, so this is by hand from D = 3R + 2. With one sum the ports are worth little on Qwen3-8B, since a BF16 fold waits 194 clocks: about 200 tokens/s, against 147 for the tall array. With two sums ports reach 98% of their best and the tall array 75%. So the 64-row array needs half as many sums.
 - The three single removals from "full": the ports cost most on the dense models, the lanes on the hybrid one, the loader at one user.
+
+---
+
+# Added at 2:14 PM Pacific: the forward pass, and one region of SRAM an array
+
+**The forward pass** is prefill of one 4,096-token prompt. A training forward pass of Qwen4-35B-A3B and of Muse Glimmer does not fit in two stacks (137 and 105 GB of 103). With AccelForge the dense models take minutes and gigabytes a point there, so only Qwen4-35B-A3B is run with both mappers. Every tile serves thousands of tokens, so the loader is worth nothing and the ports are worth less with AccelForge, which keeps most sums in the shared SRAM.
+
+### Mapper: accelforge
+
+| Design | Qwen4-35B-A3B, prefill |
+|---|---:|
+| base | 987.2 tok/s |
+| ports | 1.054 |
+| loader | 1.000 |
+| tall, old loader | 1.039 |
+| tall | 1.039 |
+| tall + ports | 1.056 |
+| less shared | 1.000 |
+| more local | 1.000 |
+| more local + its ports | 1.056 |
+| more arrays | 1.098 |
+| more arrays + ports | 1.188 |
+| more lanes | 1.137 |
+| five tall | 1.192 |
+| ports + lanes | 1.208 |
+| ports + 10 arrays + 1.5 lanes | 1.282 |
+| five tall + ports + 1.5 lanes | 1.372 |
+
+### Mapper: analytic
+
+| Design | Qwen3-8B, prefill | Qwen4-35B-A3B, prefill | Muse, prefill |
+|---|---:|---:|---:|
+| base | 297.4 tok/s | 650.3 tok/s | 89.9 tok/s |
+| ports | 1.862 | 1.530 | 1.925 |
+| loader | 1.000 | 1.000 | 1.000 |
+| tall, old loader | 1.762 | 1.509 | 1.873 |
+| tall | 1.762 | 1.509 | 1.873 |
+| tall + ports | 2.023 | 1.585 | 2.123 |
+| less shared | 1.000 | 1.000 | 1.000 |
+| more local | 1.000 | 1.000 | 1.000 |
+| more local + its ports | 2.023 | 1.585 | 2.123 |
+| more arrays | 1.000 | 1.018 | 1.000 |
+| more arrays + ports | 1.908 | 1.639 | 1.941 |
+| more lanes | 1.007 | 1.086 | 1.006 |
+| five tall | 1.762 | 1.571 | 1.877 |
+| ports + lanes | 1.886 | 1.742 | 1.946 |
+
+The path:
+
+### Mapper: accelforge
+
+| Design | Qwen4-35B-A3B, prefill |
+|---|---:|
+| base | 987.2 tok/s |
+| 1 ports | 1.054 |
+| 2 shared SRAM to 2 MiB | 1.054 |
+| 3 loader, 16 rows | 1.054 |
+| 4 lanes x2.5 | 1.244 |
+| 5 local SRAM to 4 MiB | 1.244 |
+| 6 its ports too | 1.246 |
+| full, old ports | 1.169 |
+| full, old loader | 1.246 |
+| full, old lanes | 1.056 |
+
+### Mapper: analytic
+
+| Design | Qwen3-8B, prefill | Qwen4-35B-A3B, prefill | Muse, prefill |
+|---|---:|---:|---:|
+| base | 297.4 tok/s | 650.3 tok/s | 89.9 tok/s |
+| 1 ports | 1.862 | 1.530 | 1.925 |
+| 2 shared SRAM to 2 MiB | 1.862 | 1.530 | 1.925 |
+| 3 loader, 16 rows | 1.862 | 1.530 | 1.925 |
+| 4 lanes x2.5 | 1.891 | 1.791 | 1.951 |
+| 5 local SRAM to 4 MiB | 1.891 | 1.791 | 1.951 |
+| 6 its ports too | 2.057 | 1.867 | 2.155 |
+| full, old ports | 1.008 | 1.105 | 1.007 |
+| full, old loader | 2.057 | 1.867 | 2.155 |
+| full, old lanes | 2.023 | 1.585 | 2.123 |
+
+**One region an array.** Eleven 64x64 arrays on eight regions lost to eight arrays on the dense models with AccelForge (0.77 at 16 users). An array reaches one region's ports, so with eleven arrays some share. I expect that cutting the SRAM into as many regions as arrays removes the loss: at least 0.98 with the old ports, and with all the ports at least 1.35 on Qwen3-8B at 16 users.

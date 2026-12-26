@@ -99,13 +99,21 @@ LIMITS = {
     "ports, a quarter": dict(ports=320), "ports, half": dict(ports=384), "ports, three quarters": dict(ports=448),
     **{f"{n}, {k} sum{'s' * (k > 1)}": {**DESIGNS[n], "sums": k} for n in ("base", "ports", "tall") for k in (1, 2)},
 }
-SETS = {"designs": DESIGNS, "path": PATH, "others": OTHERS, "limits": LIMITS}
+# Eleven arrays on eight regions lose to eight. One region an array instead (added after that miss).
+REGIONS = {
+    "more arrays, a region each": dict(arrays=11, shared=2, regions=11),
+    "more arrays + ports, a region each": dict(arrays=11, shared=2, ports=512, regions=11),
+    "ports + 10 arrays + 1.5 lanes, a region each": dict(arrays=10, ports=512, vector=12, shared=2, regions=10),
+}
+SETS = {"designs": DESIGNS, "path": PATH, "others": OTHERS, "limits": LIMITS, "regions": REGIONS}
 
 
 def main():
     for mapper in (None, "analytic"):
         print(f"\n### Mapper: {mapper or 'accelforge'}\n")
-        heads = [(m, p, b) for m in study.MODELS for p, b in study.POINTS if p == "decode" or not os.environ.get("DECODE_ONLY")]
+        heads = [(m, p, b) for m in study.MODELS for p, b in study.POINTS if p == os.environ.get("ONLY", p)]
+        if mapper is None and os.environ.get("ONLY") == "prefill":          # the dense models take minutes and gigabytes with AccelForge
+            heads = [h for h in heads if h[0] == "qwen4_35b_a3b"]
         print("| Design | " + " | ".join(f"{study.MODELS[m].split(' ')[0]}, {'prefill' if p == 'prefill' else b}" for m, p, b in heads) + " |\n|---|" + "---:|" * len(heads))
         base = {h: study.point((study.design(mapper=mapper), *h)) for h in heads}
         for name, d in {'base': {}, **SETS[sys.argv[1] if len(sys.argv) > 1 else 'designs']}.items():

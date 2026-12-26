@@ -27,7 +27,7 @@ DIE = 840.0
 CACHE = Path(os.environ.get("FIXED_AREA_CACHE") or Path.home() / ".cache/vlsr/fixed_area")
 
 
-def design(rows=64, columns=64, arrays=8, load=8, ports=256, sums="best", local=2, shared=16, vector=8, mapper=None, **accuracy):
+def design(rows=64, columns=64, arrays=8, load=8, ports=256, sums="best", local=2, shared=16, vector=8, regions=None, mapper=None, **accuracy):
     """A chip file. ``ports``: 8-byte accesses a clock of the whole local SRAM (its 4 KiB macros have one each). ``local``, ``shared``: MiB.
     ``vector``: vector lanes, in eighths of the published chip's (the die's lanes follow banks_per_array and not the number of arrays: vlsr/chipspec/runner.py)."""
     s = copy.deepcopy(BASE)
@@ -39,7 +39,7 @@ def design(rows=64, columns=64, arrays=8, load=8, ports=256, sums="best", local=
     s["compute"]["vector"]["banks_per_array"] = vector
     o = {}
     # An array reaches the ports of one region, so there is one region an array up to 8 (vlsr/array_design.py). What does not divide evenly stays idle.
-    regions = min(8, arrays)
+    regions = regions or min(8, arrays)
     macros = int(local * 256) // regions * regions
     if ports != 256 or regions != 8:
         o["hardware.tiers.local.regions"], o["hardware.tiers.local.active_banks_per_region"] = regions, min(ports // regions, macros // regions)
