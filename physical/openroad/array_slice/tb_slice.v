@@ -1,5 +1,6 @@
 `timescale 1ps/1ps
 // Runs a program of tiles through the slice and compares every finished sum with the exact product. B output blocks take turns; each has F folds, then its sums are read out.
+// (No $dumpoff at the end: it writes an unknown for every net, which a power tool counts as a transition.)
 // +vcd=FILE dumps clocks FROM to FROM + LEN, inside the steady part. +VSTOP=k feeds no vectors from tile k on, +LSTOP=k no weights, so that the array comes to rest from work and not from unknowns.
 module tb;
   parameter R = 64, C = 8, LR = 8, A = 1, XR = 1, PER = 7000;
@@ -33,7 +34,7 @@ module tb;
     for (n = 0; n < C/2; n = n + 1) begin dk[n] = 0; dm[n] = 0; end
     from = T0 + (B*F)*P - LEN - 1;                                         // ends with the last real tile
 `ifdef GLS
-    if ($value$plusargs("vcd=%s", f)) begin #((from)*PER - 1); $dumpfile(f); $dumpvars(1, u.u); #(LEN*PER); $dumpoff; $dumpflush; $finish(0); end
+    if ($value$plusargs("vcd=%s", f)) begin #((from)*PER - 1); $dumpfile(f); $dumpvars(1, u.u); #(LEN*PER); $dumpflush; $finish(0); end
 `endif
   end
   always begin #(PER/2) clk = 1; #(PER - PER/2) clk = 0; end
