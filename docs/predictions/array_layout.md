@@ -36,3 +36,22 @@ clock gates for each cell's weight, shadow weight and data; clock tree; power gr
 What would overturn the headline: a 128-row period more than 10% longer than the 64-row one, a 128-row block that does not route at a utilization where the 64-row one does, or arrays that no longer fit four to the die.
 
 The read-back distance of this RTL is R + 5 clocks and not the engine's R + 2: a register before the macro, one after it, and one so that two columns share a 64-bit macro. The same for both shapes.
+
+## Added before any layout of design C (26 December 2026)
+
+A study of fixed area says that the gain credited to 128 rows may be a gain of sum ports: 64x64 arrays with twice the macros in use a clock simulate at 365.6 tokens/s against 351.2 for 128x64 and 305.6 for today's. The engine charges nothing for the added lanes. So there are three designs, laid out in this order: **A**, 64 rows, one macro for two columns; **C**, 64 rows, two macros, 8 rows loaded a clock; **B**, 128 rows, two macros, 16 rows a clock.
+
+Known when this was written: cell area after synthesis of A and B at 4 columns (315,000 and 788,000 um2, macros apart), and that a multiply-add with the swap mux in front of it missed 6 ns by 1.3 before repair. The mux is gone since.
+
+The slice of A holds one macro for two columns and that of C two. The chip already has both, and lets one of them rest. So a macro's own area is not a cost of C on the chip; its wires, multiplexers and clock are.
+
+| | Quantity | C against A | Why |
+|---|---|---|---|
+| C1 | Period, slow library | within 2% | The cell sets it. A read leaves the macro half a clock and 1.6 ns after the edge, and is caught beside the macros |
+| C2 | Cells, macros apart | +1% or less | 64 multiplexers, 9 more for the address and two gates for each two columns |
+| C3 | Added wire | 64 read lanes for each two columns, as long as one macro and its channel, 0.25 mm. The write lanes are shared and the lanes to the array do not double: A already has one lane for reads and one for writes, each used every other clock. Over the chip 2,048 pairs of lanes, under 1 mm2 of metal 6 and not 10 |
+| C4 | Violations, overflow | none | |
+| C5 | Energy a multiply-add at full use | 10 to 20% lower than A at its half use | The idle clock is spread over twice the products |
+| C6 | C against B | a multiplier takes 15% less cell area at 8 columns, and its bus wire is half | L3, L4 |
+
+What would overturn C: a period over 5% longer than A's, or lanes that do not route in the width of the columns.
