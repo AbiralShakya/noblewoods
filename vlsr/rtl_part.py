@@ -135,7 +135,11 @@ def read(work: Path, files: Sequence[Path], block: str, top: Optional[str], port
         if sv:
             return f"plugin -i slang; read_slang --std latest -Isrc{f' --top {name}' if name else ''}{chosen} {names}{extra}; hierarchy -check {f'-top {name}' if name else '-auto-top'}; proc"
         return f"read_verilog -Isrc {names}{extra}; hierarchy -check {f'-top {name}{chosen}' if name else '-auto-top'}; proc"
-    _docker(work, f"{YOSYS} -p '{load('', top or '', given)}; write_json ports.json'", "read.log")
+
+    def yosys(name: str, commands: str) -> None:                    # through a file, so that nothing of a design's names or values reaches a shell
+        (work / f"{name}.ys").write_text(commands + "\n")
+        _docker(work, f"{YOSYS} {name}.ys", f"{name}.log")
+    yosys("read", f"{load('', top or '', given)}; write_json ports.json")
     modules = json.loads((work / "ports.json").read_text())["modules"]
     found = next(n for n, m in modules.items() if int(str(m["attributes"].get("top", "0")), 2))
     if re.search(r"[^\w]", found) and not top:
@@ -148,8 +152,8 @@ def read(work: Path, files: Sequence[Path], block: str, top: Optional[str], port
         (work / "wrap.v").write_text(text)
     # Written as c + a * w, Yosys would build a multiplier as wide as the sum: each product goes into a module of its own first (number_formats/README.md). Nothing else is touched before
     # synth.sh; the flat copy is for the check and the questions below.
-    _docker(work, f"{YOSYS} -p '{load(' wrap.v', 'vlsr_yours')}; wreduce; design -save read; setattr -set submod \"product\" t:$mul; submod; "
-                  f"write_rtlil yours.il; design -load read; flatten; opt -full; opt_clean -purge; check -assert; write_json flat.json; techmap; opt -fast; dfflegalize -cell $_DFF_P_ x; aigmap; opt_clean -purge; write_json bits.json'", "flat.log")
+    yosys("flat", f"{load(' wrap.v', 'vlsr_yours')}; wreduce; design -save read; setattr -set submod \"product\" t:$mul; submod; write_rtlil yours.il; design -load read; flatten; opt -full; opt_clean -purge; "
+                  "check -assert; write_json flat.json; techmap; opt -fast; dfflegalize -cell $_DFF_P_ x; aigmap; opt_clean -purge; write_json bits.json")
     flat = json.loads((work / "flat.json").read_text())["modules"]["vlsr_yours"]
     kinds = [c["type"] for c in flat["cells"].values()]
     if bad := [k for k in kinds if "mem" in k or "latch" in k]:
