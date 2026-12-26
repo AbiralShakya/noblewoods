@@ -251,3 +251,15 @@ The areas are above what I said because the tool enlarges gates for a clock neit
 
 Energy without glitches 1.19 of ours, glitch energy 2.02, period 1.91 times ours (6.05 ns), forward pass at 0.43 of the speed: as predicted. Clock energy 0.48 and area 1.54: **both missed**, I said at least 0.5
 and at most 1.2.
+
+## 7. How much of the glitches is real, on other circuits than the INT8 multiplier (3:35 AM, before any of it is run)
+
+The 42% decides the sign of several answers above and comes from one multiplier, one weight and 8 clocks. repro/rtl_to_token/glitch_share.py asks the same of a routed cell: the logic of one cell between its
+registers, as transistors (NanGate45 cells, FreePDK45 low-threshold cards), with the wires' capacitance, driven for 8 clocks by the register outputs of the gate-level run. Each net counts
+with its capacitance. Settled: transitions a clock needs. Gate level: all it made with cell delays. SPICE: how far the voltage moved, over the supply. The share is (SPICE - settled) / (gate level - settled).
+
+- Our INT8 cell, given as Verilog: 0.42, between 0.32 and 0.52. The same circuit as before, now the whole cell and with wires.
+- Our BF16 cell: 0.30 to 0.50. No reason to expect another number: the same cells, and a multiplier of the same size.
+- CVFPU as a BF16 cell: 0.30 to 0.50.
+- bf16-fp32-ops, no registers: 0.25 to 0.45, lower, because trains of narrow pulses through deep logic are what gate level gets most wrong.
+- In every net and clock the settled voltage agrees with the gate level value.
