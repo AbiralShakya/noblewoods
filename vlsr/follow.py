@@ -80,7 +80,7 @@ def _simulate(model: str, chip: Any, phase: str, batch: int, context: int) -> Di
     from vlsr.ideas.circuits import _without_ranges
     from vlsr.stack.point import _operations
     step_memo.clear()                       # a remembered step has the report but not its operations
-    seen, inner = [], roofline._evaluate_one
+    seen, inner, reports, of = [], roofline._evaluate_one, [], rack.baseline_of
 
     def watch(*a, **k):
         out = inner(*a, **k)
@@ -93,15 +93,16 @@ def _simulate(model: str, chip: Any, phase: str, batch: int, context: int) -> Di
             import yaml
             target = str(Path(tmp) / "chip.yaml")
             Path(target).write_text(yaml.safe_dump({k: v for k, v in chip.items() if k != "_source"}, sort_keys=False))
-        roofline._evaluate_one = watch
+        roofline._evaluate_one, rack.baseline_of = watch, lambda report: (reports.append(report), of(report))[1]
         try:
             one = rack._training_baseline(model, target, dict(phase=phase, batch=batch, context=context, build=None, options=None, precision=None))
         finally:
-            roofline._evaluate_one = inner
+            roofline._evaluate_one, rack.baseline_of = inner, of
     if not one["feasible"]:
         raise FollowError(one["infeasible"])
     rows = _operations(seen[-1])["by_name"] if seen else []
-    return json.loads(json.dumps({"one": one, "operations": [{k: r[k] for k in ("name", "count", "time_s", "energy_j", "bound_by")} for r in rows]}, default=str))
+    from vlsr.same_traffic import idle_w
+    return json.loads(json.dumps({"one": one, "idle_w": idle_w(reports[-1]["background"].get("by_component_w")) if reports else None, "operations": [{k: r[k] for k in ("name", "count", "time_s", "energy_j", "bound_by")} for r in rows]}, default=str))
 
 
 def _job(arguments):
@@ -251,7 +252,7 @@ def answer(what: Optional[str] = None, given: Optional[Mapping[str, str]] = None
             after, share, names = _with_gain(before, what, times)
             change.update(share=share, operations=names)
             rows = _rows(path, where, before, chips, splits, topology), _rows(path, where, after, chips, splits, topology)
-    return {**base, "kind": "change", "change": change, "levels": _levels(*rows, chips, splits), "limits": [_limit(before), _limit(after)], "trust": _trust(chip, phase, rows[0])}
+    return {**base, "kind": "change", "change": change, "levels": _levels(*rows, chips, splits, before.get("idle_w"), after.get("idle_w")), "limits": [_limit(before), _limit(after)], "trust": _trust(chip, phase, rows[0])}
 
 
 def _limit(found: Mapping[str, Any]) -> Dict[str, Any]:
@@ -263,7 +264,17 @@ def _limit(found: Mapping[str, Any]) -> Dict[str, Any]:
     return {"resource": top, "share": by.get(top, 0.0) / whole if top else None}
 
 
-def _levels(before, after, chips, splits) -> List[Dict[str, Any]]:
+def _same_traffic(a, b, idle_a: Optional[float], idle_b: Optional[float]) -> Optional[float]:
+    """Energy of the whole rack for the same work at the same times: the faster one waits with its chips idle and its switches, network cards and lanes on."""
+    from vlsr.same_traffic import ratio
+    if idle_a is None or idle_b is None or not a["j_per_token"] or not b["j_per_token"]:
+        return None
+    network = sum(v for k, v in a["energy_j_per_step"].items() if not k.endswith("link_j") and not k.startswith("chips_")) / a["step_s"]
+    tokens, n = a["rack_tokens_per_step"], a["gpus"]
+    return ratio(a["j_per_token"] * tokens, a["step_s"], n * idle_a + network, b["j_per_token"] * tokens, b["step_s"], n * idle_b + network)
+
+
+def _levels(before, after, chips, splits, idle_a=None, idle_b=None) -> List[Dict[str, Any]]:
     out = []
     for n in chips:
         for split in splits if n > 1 else splits[:1]:
@@ -274,6 +285,7 @@ def _levels(before, after, chips, splits) -> List[Dict[str, Any]]:
             out.append({"chips": n, "split": split, **{f"{k}_{side}": r[k] for side, r in (("before", a), ("after", b)) for k in ("step_s", "j_per_token", "tokens_per_s", "rack_power_w")},
                         "network_share": a["comm_s"] / a["step_s"], "waiting_share": a["bubble_s"] / a["step_s"], "faster": a["step_s"] / b["step_s"],
                         "energy": b["j_per_token"] / a["j_per_token"] if a["j_per_token"] and b["j_per_token"] else None,
+                        "energy_same_traffic": _same_traffic(a, b, idle_a, idle_b),
                         "chips_energy_share": sum(a["energy_j_per_step"][k] for k in ("chips_compute_j", "chips_waiting_j")) / sum(a["energy_j_per_step"].values()) if a["energy_j_per_step"] else None})
     return out
 
@@ -332,22 +344,23 @@ def text(found: Mapping[str, Any]) -> str:
     c, lines = found["change"], []
     if c["kind"] == "circuit":
         said = ", ".join(f"{k.replace('_', ' ')} {v}" for k, v in c["given"].items())
-        lines += [f"{c['what']}, {said} ({c['source']})", head, "", f"  {'':<34}{'before':>12}{'after':>12}{'faster':>9}{'energy':>9}"]
+        lines += [f"{c['what']}, {said} ({c['source']})", head, "", f"  {'':<34}{'before':>12}{'after':>12}{'faster':>9}{'energy':>9}{'same traffic':>14}"]
         k = c["clock"]
         lines.append(f"  {'clock of the chip':<34}{k['before_ns']:>9.2f} ns{k['after_ns']:>9.2f} ns{_x(k['before_ns'] / k['after_ns']):>9}")
     else:
         share = f", {100 * c['share']:.0f}% of one chip's step" if "share" in c else ""
-        lines += [f"{c['what']} {c['times']:.4g} times as fast ({c['source']}){share}", head, "", f"  {'':<34}{'before':>12}{'after':>12}{'faster':>9}{'energy':>9}"]
+        lines += [f"{c['what']} {c['times']:.4g} times as fast ({c['source']}){share}", head, "", f"  {'':<34}{'before':>12}{'after':>12}{'faster':>9}{'energy':>9}{'same traffic':>14}"]
     for r in found["levels"]:
         title = "one chip" if r["chips"] == 1 else f"{r['chips']} chips, split {SPLITS[r['split']]}"
         if "skipped" in r:
             lines.append(f"  {title:<34}cannot: {r['skipped']}")
             continue
         why = "" if r["chips"] == 1 else f"   network {100 * r['network_share']:.0f}% of the step" + (f", chips {100 * r['chips_energy_share']:.0f}% of the energy" if r["chips_energy_share"] else "")
-        lines.append(f"  {title:<34}{_time(r['step_s_before']):>12}{_time(r['step_s_after']):>12}{_x(r['faster']):>9}{_pc(r['energy']):>9}{why}")
+        lines.append(f"  {title:<34}{_time(r['step_s_before']):>12}{_time(r['step_s_after']):>12}{_x(r['faster']):>9}{_pc(r['energy']):>9}{_pc(r['energy_same_traffic']):>14}{why}")
     if why := _why(found):
         lines += ["", *why]
     lines += _trust_text(found)
+    lines.append("  Energy is a token's on chips that are never idle. Same traffic: both get the same work at the same times, and the faster one waits with leakage, memory standby and network on.")
     if c["kind"] == "assumed":
         lines.append("  The gain is assumed. This says what it would be worth, not how to get it. The work stays the same, so only standing power is saved.")
     return "\n".join(lines)

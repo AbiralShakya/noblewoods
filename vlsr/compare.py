@@ -75,6 +75,12 @@ def _energy_kind(name: str, kinds: Mapping[str, Tuple[str, str]]) -> str:
     return kinds.get(name, ("network", ""))[0]
 
 
+def _energy_built(name: str, kinds: Mapping[str, Tuple[str, str]]) -> str:
+    """How the parts behind an energy are built: the same text for two designs means the same parts, and then one unknown error, not two."""
+    own = kinds.get(name) or kinds.get(name.replace("memory_controller:", "memory:")) or kinds.get(name.replace("clock:", "compute:")) or kinds.get(name.replace("static:", "", 1))
+    return repr(own) if own else repr(sorted((k, v) for k, v in kinds.items()))         # leakage and the supply grid are the whole chip's
+
+
 def price(job) -> Dict[str, Any]:
     """One design at one point: each operation's seconds by boundary, the step's joules by component, and how it is built."""
     from vlsr import roofline
@@ -101,7 +107,8 @@ def price(job) -> Dict[str, Any]:
     from vlsr.format_notes import said
     return {"name": name, "chip": str(chip), "formats": said((result.get("workload") or {}).get("precision")), "batch": batch, "tokens": tokens, "step_s": float(report["step_time_s"]), "energy_j": float(report["chip_energy_j"]),
             "columns": columns, "table": table, "count": count, "kinds": {k: kinds[k] for k in columns}, "options": options, "own_logic": bool(hw.meta.get("fabric")),
-            "energy": {k: (float(v), _energy_kind(k, kinds)) for k, v in report["energy_by_component"].items()}}
+            "energy": {k: (float(v), _energy_kind(k, kinds), _energy_built(k, kinds)) for k, v in report["energy_by_component"].items()},
+            "idle_w": sum(float(v) for k, v in report["energy_by_component"].items() if k == "static" or k.startswith("static:")) / float(report["step_time_s"])}
 
 
 def _draws(a, b, draws, seed):
@@ -116,6 +123,7 @@ def _draws(a, b, draws, seed):
     corner, out = _row("time", "logic_corner", {}), []
     names = sorted({*a["columns"], *b["columns"]})
     differs = {k: a["kinds"].get(k, (None, None))[1] != b["kinds"].get(k, (None, None))[1] for k in names}
+    built = [{k: v[2] if len(v) > 2 else None for k, v in d["energy"].items()} for d in (a, b)]
     for side, d in enumerate((a, b)):
         columns = []
         for k in d["columns"]:
@@ -128,9 +136,12 @@ def _draws(a, b, draws, seed):
                 log = log + z("corner") * math.log(corner["factor"])
             columns.append(np.exp(log))
         energy = {}
-        for k, (_, kind) in d["energy"].items():
+        for k, (_, kind, *_rest) in d["energy"].items():
             row = _row("energy", kind, d["options"])
-            energy[k] = np.exp(z("energy", kind) * math.log(row["factor"]) + z("energy", kind, side) * math.log(row["own"]))
+            log = z("energy", kind) * math.log(row["factor"])
+            if built[0].get(k) != built[1].get(k):          # a part both designs share is wrong by the same factor in both
+                log = log + z("energy", kind, side) * math.log(row["own"])
+            energy[k] = np.exp(log)
         machine = np.zeros(draws)
         if not d["own_logic"] and any(differs.values()):
             machine = z("machine", side) * math.log(_row("time", "machine", {})["factor"])
@@ -147,7 +158,7 @@ def _again(d, time_errors, energy_errors, machine):
         seconds[i:i + 200] = count @ ((rows[:, :, None] * part[None]).max(axis=1) + late[:, None])
     nominal = count @ (rows.max(axis=1) + late)
     seconds *= machine * d["step_s"] / nominal
-    joules = sum(v * energy_errors[k] * (seconds / d["step_s"] if kind == "standby" else 1.0) for k, (v, kind) in d["energy"].items())
+    joules = sum(v * energy_errors[k] * (seconds / d["step_s"] if kind == "standby" else 1.0) for k, (v, kind, *_rest) in d["energy"].items())
     return seconds, joules
 
 
@@ -160,9 +171,17 @@ def judge(a: Dict[str, Any], b: Dict[str, Any], draws: int = DRAWS, seed: int = 
     (first, second), differs = _draws(a, b, draws, seed)
     sa, ja = _again(a, *first)
     sb, jb = _again(b, *second)
+    # The same work at the same times: the chip that ends first waits, with its leakage and memory standby on (vlsr.same_traffic).
+    waits = a.get("idle_w") is not None and b.get("idle_w") is not None
+    if waits:
+        def idle(d, errors):
+            return sum(v * errors[1][k] for k, (v, kind, *_rest) in d["energy"].items() if k == "static" or k.startswith("static:")) / d["step_s"]
+        ka, kb, period = ja + idle(a, first) * (np.maximum(sa, sb) - sa), jb + idle(b, second) * (np.maximum(sa, sb) - sb), max(a["step_s"], b["step_s"])
+        na, nb = a["energy_j"] + a["idle_w"] * (period - a["step_s"]), b["energy_j"] + b["idle_w"] * (period - b["step_s"])
     out: Dict[str, Any] = {"batch": a["batch"], "a": a["name"], "b": b["name"], "built_differently": differs}
     for key, unit, x, y, nx, ny in (("speed", "tokens_per_s", a["tokens"] / sa, b["tokens"] / sb, a["tokens"] / a["step_s"], b["tokens"] / b["step_s"]),
-                                    ("energy", "j_per_token", ja / a["tokens"], jb / b["tokens"], a["energy_j"] / a["tokens"], b["energy_j"] / b["tokens"])):
+                                    ("energy", "j_per_token", ja / a["tokens"], jb / b["tokens"], a["energy_j"] / a["tokens"], b["energy_j"] / b["tokens"]),
+                                    *((("energy_same_traffic", "j_per_token", ka / a["tokens"], kb / b["tokens"], na / a["tokens"], nb / b["tokens"]),) if waits else ())):
         logs = np.log(y / x)
         gap = math.log(ny / nx)
         better = gap > 0 if key == "speed" else gap < 0
@@ -199,12 +218,16 @@ def format_report(rep: Mapping[str, Any]) -> str:
         lines.append(f"Formats: A {rep['formats'][0]}; B {rep['formats'][1]}.")
     lines.append(f"{'batch':>5} {'':7}{'A':>10} {'B':>10} {'B / A':>7}   {'90% of draws':>14} {'order holds':>12}  {'95% needs':>9}  verdict")
     for p in rep["points"]:
-        for key, unit, scale in (("speed", "tokens_per_s", 1.0), ("energy", "j_per_token", 1e3)):
+        for key, unit, scale, said in (("speed", "tokens_per_s", 1.0, "tok/s"), ("energy", "j_per_token", 1e3, "mJ/tok"), ("energy_same_traffic", "j_per_token", 1e3, "  same")):
+            if key not in p:
+                continue
             x = p[key]
             lo, hi = x["b_over_a_90"]
-            lines.append(f"{p['batch'] if key == 'speed' else '':>5} {'tok/s' if key == 'speed' else 'mJ/tok':7}{x[f'a_{unit}'] * scale:10.1f} {x[f'b_{unit}'] * scale:10.1f} "
+            lines.append(f"{p['batch'] if key == 'speed' else '':>5} {said:7}{x[f'a_{unit}'] * scale:10.1f} {x[f'b_{unit}'] * scale:10.1f} "
                          f"{x['b_over_a']:7.3f}   {lo:6.2f} to {hi:4.2f} {100 * x['share_of_draws']:11.0f}%  {100 * x['needs_gap']:8.0f}%  "
                          f"{x['verdict']}" + (f": {x['better']}" if x["verdict"] != "tied" else ""))
+    if "energy_same_traffic" in first:
+        lines.append("mJ/tok: a chip that is never idle. same: both get the same work at the same times, and the faster one waits with its leakage and memory standby on.")
     alone = max(p["speed"]["alone"] for p in rep["points"])
     lines.append(f"One design's own speed is known to within x{alone:.2f} (one standard error). Clear: the order holds in 95 of 100 draws; likely: 80; tied: fewer.")
     lines.append("")

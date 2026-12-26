@@ -10,7 +10,7 @@ QWEN = str(model("qwen3_8b"))
 QWEN = QWEN if QWEN.endswith(".json") else QWEN + "/config.json"
 STEP = {"one": {"chip": "x", "feasible": True, "infeasible": None, "phase": "train_fwd", "step_s": 0.1, "tokens_per_step": 4096, "energy_j_per_step": 50.0, "static_w": 100.0, "power_w": 500.0,
                 "activation_format": "bf16", "formats": None, "training": None, "memory": None},
-        "operations": [{"name": "attention", "count": 36, "time_s": 0.04, "energy_j": 20.0, "bound_by": "memory:hbm"}, {"name": "mlp.down", "count": 36, "time_s": 0.05, "energy_j": 25.0, "bound_by": "compute:mxu"},
+        "idle_w": 100.0, "operations": [{"name": "attention", "count": 36, "time_s": 0.04, "energy_j": 20.0, "bound_by": "memory:hbm"}, {"name": "mlp.down", "count": 36, "time_s": 0.05, "energy_j": 25.0, "bound_by": "compute:mxu"},
                        {"name": "attn_residual_add", "count": 36, "time_s": 0.01, "energy_j": 5.0, "bound_by": "compute:vpu"}]}
 
 
@@ -29,6 +29,7 @@ def test_an_assumed_gain_shortens_its_operations_and_saves_standing_power_only(o
     assert found["change"]["share"] == pytest.approx(0.4)
     assert alone["step_s_after"] == pytest.approx(0.08) and alone["faster"] == pytest.approx(1.25)
     assert alone["j_per_token_after"] == pytest.approx((50.0 - 100.0 * 0.02) / 4096)
+    assert alone["energy_same_traffic"] == pytest.approx(1), "the time it saves it spends waiting"
 
 
 def test_on_many_chips_the_network_keeps_its_time(one):

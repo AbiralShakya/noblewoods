@@ -112,7 +112,7 @@ def files(seen: set) -> Dict[str, Optional[str]]:
     """Those of them that are VLSR's, and the modules it loaded, each with its hash."""
     root, out = PACKAGE.parent, {}
     for path in map(Path, seen | {os.path.realpath(m.__file__) for m in list(sys.modules.values()) if getattr(m, "__file__", None)}):
-        if path.is_file() and path.is_relative_to(root) and "__pycache__" not in path.parts and path.suffix != ".pyc" and path.name != "answers.py":
+        if path.is_file() and path.is_relative_to(root) and "__pycache__" not in path.parts and path.suffix != ".pyc" and path.name != "answers.py" and not any(part.endswith(".egg-info") for part in path.parts):
             out[path.relative_to(root).as_posix()] = _hash(path)
     return out
 

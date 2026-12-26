@@ -164,7 +164,7 @@ def answer(block: str, given: Mapping[str, str], *, chip: Any = CHIP, model: str
         if base is None:
             raise PartError(f"{title}: {why}")
         at = [_ratio(seen[title, s][0], base, "j_per_token") for s, _ in ends]
-        rows.append({"step": title, "refused": refused, "speed": _ratio(after, base, "tokens_per_s"), "energy": _ratio(after, base, "j_per_token"),
+        rows.append({"step": title, "refused": refused, "speed": _ratio(after, base, "tokens_per_s"), "energy": _ratio(after, base, "j_per_token"), "energy_same_traffic": _same(base, after),
                      "energy_range": sorted(x for x in at if x is not None) or None, "least_energy": _ratio(seen[title, "limit"][0], base, "j_per_token"),
                      "most_speed": _ratio(seen[title, "limit"][0], base, "tokens_per_s") if "period_ns" in have[block].values else None,
                      "before": {k: base[k] for k in ("tokens_per_s", "j_per_token")}, "after": after and {k: after[k] for k in ("tokens_per_s", "j_per_token")}})
@@ -173,6 +173,11 @@ def answer(block: str, given: Mapping[str, str], *, chip: Any = CHIP, model: str
             "ours": {q: have[block][q] for q in mine.error or [q for q in mine.values if mine.values[q] != have[block].values.get(q)]},
             "yours": {q: mine[q] for q in mine.values if mine.values[q] != have[block].values.get(q)}, "steps": rows, "error": error,
             "clock_before": {"ns": old.period_ns, "set_by": old.set_by}, "clock_after": {"ns": new.period_ns, "set_by": new.set_by}, "note": MODELLED, "warning": _planner()}
+
+
+def _same(base, after) -> Optional[float]:
+    from vlsr.same_traffic import ratio
+    return after and ratio(base["step_energy_j"], base["step_time_s"], base.get("idle_w"), after["step_energy_j"], after["step_time_s"], after.get("idle_w"))
 
 
 def _pc(ratio: Optional[float]) -> str:
@@ -196,7 +201,7 @@ def text(found: Mapping[str, Any]) -> str:
     head = f"{found['name']} in place of our {found['block']}, on {found['chip']} running {found['model']}"
     lines = [head, f"  {found['block']}: {found['is']}"]
     lines += [f"  {q}: ours {_plain(found['ours'].get(q))}, yours {_plain(v)}" for q, v in found["yours"].items()]
-    lines += ["", f"  {'':28s}{'speed':>9s}{'energy':>10s}   {'the most this block could do':s}"]
+    lines += ["", f"  {'':28s}{'speed':>9s}{'energy':>10s}{'same traffic':>14s}   {'the most this block could do':s}"]
     for r in found["steps"]:
         if r["refused"]:
             lines.append(f"  {r['step']:28s}refused: {r['refused']}")
@@ -204,8 +209,10 @@ def text(found: Mapping[str, Any]) -> str:
         most = f"energy {_pc(r['least_energy'])}" + ("" if r["most_speed"] is None else f", speed {_x(r['most_speed'])}")
         how = found.get("range_is") or f"yours, at +-{found['error']:.0%}"
         reach = "" if not r["energy_range"] else f"   ({how}: {_pc(r['energy_range'][0])} to {_pc(r['energy_range'][-1])})"
-        lines.append(f"  {r['step']:28s}{_x(r['speed']):>9s}{_pc(r['energy']):>10s}   {most}{reach}")
+        lines.append(f"  {r['step']:28s}{_x(r['speed']):>9s}{_pc(r['energy']):>10s}{_pc(r.get('energy_same_traffic')):>14s}   {most}{reach}")
     a, b = found["clock_before"], found["clock_after"]
+    if any(r["speed"] and r["speed"] > 1.0005 for r in found["steps"]):
+        lines += ["", f"  Energy: a token of a chip that is never idle. Same traffic: both chips get the same work at the same times, and the faster one waits with its leakage and memory standby on."]
     lines += ["", f"  The clock is {a['ns']:.3f} ns, set by {a['set_by']}" + ("." if abs(a["ns"] / b["ns"] - 1) < 1e-6 else f". With yours it is {b['ns']:.3f} ns, set by {b['set_by']}."), "  " + found["note"], *(["  " + found["warning"]] if found.get("warning") else [])]
     return "\n".join(lines)
 

@@ -20,7 +20,7 @@ from vlsr.stack import answers as kept
 FOLDER = Path(__file__).resolve().parent / "overview_answers"
 PHASE, CONTEXT, BATCHES, TP = "decode", 4096, [1, 4, 16, 64], 4
 # The server and this file hand the rows on. What a row says comes from the engine, ui_engine and point_of below, whose text is hashed on its own.
-CARRIERS = ("vlsr/ui_server.py", "vlsr/overview.py", "vlsr/stack/answers.py")
+CARRIERS = ("vlsr/ui_server.py", "vlsr/stack/__init__.py", "vlsr/overview.py", "vlsr/stack/answers.py")
 _read: Dict[str, Any] = {}
 
 

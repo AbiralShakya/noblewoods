@@ -22,7 +22,7 @@ export interface PointResult {
 
 export interface CircuitAnswer {
   ok: boolean; reason?: string; superseded?: boolean;
-  steps: Array<{ refused: string | null; speed: number | null; energy: number | null; least_energy: number | null; most_speed: number | null; before: { tokens_per_s: number; j_per_token: number }; after: { tokens_per_s: number; j_per_token: number } | null }>;
+  steps: Array<{ refused: string | null; speed: number | null; energy: number | null; least_energy: number | null; energy_same_traffic?: number | null; most_speed: number | null; before: { tokens_per_s: number; j_per_token: number }; after: { tokens_per_s: number; j_per_token: number } | null }>;
   clock_before: { ns: number; set_by: string }; clock_after: { ns: number; set_by: string };
 }
 

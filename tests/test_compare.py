@@ -66,3 +66,21 @@ def test_report_names_both_and_every_source():
     text = compare.format_report(rep)
     assert "clear: b" in text and "memory:hbm" in text and "RTL" in text or "A100 matrix products" in text
     assert math.isfinite(rep["points"][0]["speed"]["needs_gap"])
+
+
+@pytest.mark.parametrize("chip", ["nw45_vlsr_realistic", "nw45_vlsr2"])
+def test_a_design_against_itself_is_exactly_one(chip):
+    """Whatever the model gets wrong, it gets wrong the same way twice."""
+    from vlsr import bundled
+    priced = compare.price((str(bundled.model("smollm2_135m")), str(bundled.chip(chip)), "decode", 4, 512))
+    found = compare.judge(priced, priced)
+    for key in ("speed", "energy", "energy_same_traffic"):
+        assert found[key]["b_over_a_90"] == [1.0, 1.0] and found[key]["verdict"] == "tied"
+
+
+def test_the_same_traffic_charges_the_faster_chip_for_waiting():
+    from vlsr.same_traffic import idle_w, ratio
+    assert idle_w({"static": 30.0, "static:grid_loss:logic": 1.0, "clock:mxu": 8.0, "grid_loss:logic": 0.5}) == 31.0
+    assert ratio(3.0, 0.050, 30.0, 2.5, 0.030, 30.0) == pytest.approx((2.5 + 30.0 * 0.020) / 3.0)          # finishing sooner saved 0.5 J, waiting costs 0.6
+    assert ratio(3.0, 0.050, 30.0, 3.0 - 30.0 * 0.020, 0.030, 30.0) == pytest.approx(1.0)                  # a gain that saves standing power only saves nothing
+    assert ratio(3.0, 0.050, None, 2.5, 0.030, 30.0) is None

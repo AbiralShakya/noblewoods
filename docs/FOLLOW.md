@@ -12,8 +12,8 @@ A forward pass of Qwen3-8B, 4 sequences of 4,096 tokens on each NVIDIA B200, or 
 
 | Part | Share | 1 chip | 8, by tensor | 32, by tensor | 576, by data |
 |---|---:|---:|---:|---:|---:|
-| Feed-forward | 51% | 2.03x | 1.24x | 1.05x | 2.03x |
-| Attention | 41% | 1.71x | 1.19x | 1.04x | 1.71x |
+| Feed-forward | 49% | 1.98x | 1.23x | 1.05x | 1.98x |
+| Attention | 39% | 1.65x | 1.18x | 1.04x | 1.65x |
 | Network | | none | 2.63x | 10.3x | none |
 | The step | | 175.2 ms | 57.6 ms | 56.4 ms | 175.2 ms |
 
@@ -28,10 +28,10 @@ vlsr follow network --faster 2x --chip nvidia_b200 --batch 4
 
 | | 1 chip | 8, by tensor | 32, by tensor |
 |---|---:|---:|---:|
-| Attention 1.2 times as fast | 1.07x | 1.03x | 1.007x |
+| Attention 1.2 times as fast | 1.07x | 1.03x | 1.006x |
 | The network 2 times as fast | none | 1.45x | 1.82x |
 
-The gain is yours to assume. The answer is what it would be worth, not how to get it. The operations do the same work, so only the power the chip draws anyway is saved: 1.3% of the energy on one chip here.
+The gain is yours to assume. The answer is what it would be worth, not how to get it. The operations do the same work, so nothing is saved but standing power, 1.2% on one chip here, and that only while the chip has other work to go to. **At the same traffic an assumed gain saves no energy at all.**
 
 A part is `attention`, `recurrence`, `feed-forward`, `experts`, `norms and sums`, `embedding`, `optimizer`, `network`, or one operation by its name.
 
@@ -43,11 +43,13 @@ vlsr follow mac:bf16 --period x0.8 --energy -30%
 
 The chip is simulated again with the circuit in it. Our 45 nm chip, a forward pass of 4,096 tokens:
 
-| | Before | After | Faster | Energy |
-|---|---:|---:|---:|---:|
-| Clock of the chip | 6.02 ns | 4.92 ns | 1.22x | |
-| One chip | 17.99 s | 14.70 s | 1.22x | -18.1% |
-| 32 chips, by tensor | 586.8 ms | 484.0 ms | 1.21x | -17.5% |
+| | Before | After | Faster | Energy, never idle | Energy, same traffic |
+|---|---:|---:|---:|---:|---:|
+| Clock of the chip | 6.02 ns | 4.92 ns | 1.22x | | |
+| One chip | 17.99 s | 14.70 s | 1.22x | -18.1% | -9.3% |
+| 32 chips, by tensor | 586.8 ms | 484.0 ms | 1.21x | -17.5% | -2.0% |
+
+**Half of the saving is a chip that finishes sooner.** It is real if the chip then has other work or sleeps. If both chips get the same work at the same times, the faster one waits with its leakage and memory standby on, and only the cheaper multiplications are left: 9.3%. In the rack the network's power, which nobody saves, makes it 2.0%.
 
 A period 0.8 times as long would be 1.25x. The clock stops at 1.22x because the vector lane sets it from there. Circuits go into our own designs only: which block sets the clock of a published chip is not published. The blocks and values are those of [CIRCUIT.md](CIRCUIT.md).
 
