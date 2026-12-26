@@ -200,3 +200,30 @@ took the typical period from 2.95 to 2.27 ns, 13% more cells, 42% more clock ene
 - It makes 2.5 ns, within 0.1.
 - Over our two-register cell: energy 1.0 to 1.15 without glitches, 0.85 to 1.05 with all; clock 1.35 to 1.5; area 1.1 to 1.25.
 - In the chip: with cells that much larger the die holds seven arrays, or six. The clock is then set by the lane, 4.92 ns. Forward pass 1.0 to 1.1 times the speed, energy 0 to +8%.
+
+### 6, what came back (2:29 AM)
+
+| over our two-register cell | predicted | measured |
+|---|---|---|
+| makes 2.5 ns | within 0.1 | 2.506 |
+| energy, no glitches, and with all | 1.0 to 1.15, 0.85 to 1.05 | 1.01, 0.96 |
+| clock energy | 1.35 to 1.5 | 1.41 |
+| area | 1.1 to 1.25 | 1.098 |
+| arrays, clock | seven or six, set by the lane | seven, 4.92 ns, set by the lane |
+| forward pass, speed | 1.0 to 1.1 | **1.175, missed** |
+| forward pass, energy | 0 to +8% | **-2.9%, missed** (-10.8% to +8.1% with none or all of its glitches) |
+
+Generating: 1.058 times the speed at 3.5% more energy. So with the lane as it is, a third register pays in training and not when generating.
+
+### 4, CVFPU (2:21 AM)
+
+| over ours | predicted | measured |
+|---|---|---|
+| energy, no glitches | 1.0 to 1.3 | **0.85, missed** |
+| glitch energy | 1.0 to 1.5 | 1.19 |
+| clock energy | 1.2 to 1.35 | **1.13, missed** |
+| area | 1.2 to 1.5 | **1.11, missed** |
+| shortest period | 3.1 to 3.6 ns | 3.16 |
+
+292 of 292 routed sums right. The die then holds seven arrays. Forward pass 0.960 of the speed at 1.9% more energy (-8.2% to +16.1%), generating 0.866 at 9.4% more.
+I had expected both public units to take more than HardFloat's before glitches, and both take 15% less. HardFloat decodes and encodes its own number format in every cell here; I have not checked that this is why.
