@@ -21,7 +21,7 @@ LLAMA70 = str(ROOT / "data/models/llama3_1_70b/config.json")
 B200, A100 = "nvidia_b200", "nvidia_a100_sxm4_80gb"
 FAST_CHIP = str(ROOT / "examples/chips/nw45_final_fast.yaml")
 DESIGN = str(ROOT / "examples/design/hbm_decode.yaml")
-COMMANDS = ("run", "roofline", "rack", "sweep", "pareto", "calibrate", "design", "batch", "doctor", "cache", "compare", "ui", "mcp")
+COMMANDS = ("run", "roofline", "rack", "sweep", "pareto", "calibrate", "design", "batch", "doctor", "cache", "compare", "circuit", "ui", "mcp")
 RUN = ("run", "--hw", B200, "--model", SMOL, "--phase", "decode", "--batch", "1", "--seq", "8")
 BF16 = "weights=bf16,activations=bf16,kv_cache=bf16,compute=bf16"
 # 141 GB of weights on an 80 GB GPU, refused before the simulation.
@@ -381,7 +381,7 @@ def test_batch_refuses_bad_lines_alone(tmp_path, work):
     done = vlsr("batch", "--input", str(requests), "--workers", "1", cwd=work)
     answers = sorted(map(strict, done.stdout.splitlines()), key=lambda answer: answer["index"])
     assert done.returncode == 2 and [answer["exit_code"] for answer in answers] == [2] * 6
-    for answer, reason in zip(answers, ("utf-8", "recursion", "did you mean qwen3_8b", "model must be a string",
+    for answer, reason in zip(answers, ("utf-8", "not a JSON request", "did you mean qwen3_8b", "model must be a string",
                                         "did you mean nvidia_b200", "No such file")):
         assert reason in answer["refusal_reason"]
     assert "Traceback" not in done.stderr and not list(work.iterdir())

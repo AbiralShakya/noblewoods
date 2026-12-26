@@ -538,7 +538,8 @@ def build_parser() -> argparse.ArgumentParser:
                          ("leakage", "leakage power, W"), ("area", "area, um2")):
         ci.add_argument(f"--{option}", dest=option.replace("-", "_"), metavar="VALUE", help=what)
     ci.add_argument("--error", type=_share, default=0.0, metavar="SHARE", help="how well you know your numbers, one sigma: 0.2 for 20%%; carried to the answer")
-    ci.add_argument("--name", default="your circuit"), ci.add_argument("--source", default="as you stated it", help="where your numbers come from; kept with the answer")
+    ci.add_argument("--name", default="your circuit", help="what to call it in the answer")
+    ci.add_argument("--source", default="as you stated it", help="where your numbers come from; kept with the answer")
     ci.add_argument("--chip", default="nw45_vlsr_realistic", help="a chip spec of ours or your own (default nw45_vlsr_realistic, 45 nm)")
     ci.add_argument("--model", default="qwen3_8b", help=_MODEL_HELP)
     ci.add_argument("--step", action="append", choices=("generating", "forward", "backward"), help="only this step; may be repeated (default all three)")
