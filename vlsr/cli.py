@@ -550,7 +550,7 @@ def build_parser() -> argparse.ArgumentParser:
     rtl.add_argument("--include", action="append", metavar="FOLDER", help="where `include files are, if not beside the design; may be repeated")
     rtl.add_argument("--zeros", type=float, default=0.0, metavar="SHARE", help="share of the activations that are zero: 0.25, 0.5 or 0.75 (default 0)")
     rtl.add_argument("--clock", type=float, metavar="NS", help="clock to lay it out for, typical corner (default 3.138, as ours were)")
-    rtl.add_argument("--spice", action="store_true", help="simulate one cell as transistors as well, to see how many of its glitches are real; needs ngspice, 2 to 15 minutes")
+    rtl.add_argument("--spice", action="store_true", help="simulate one cell as transistors as well, to see how many of its glitches are real; needs ngspice, 2 to 15 minutes and up to an hour without registers inside")
     rtl.add_argument("--work", metavar="FOLDER", help="keep the netlist, the layout and the logs")
     ci.add_argument("--chip", default="nw45_vlsr_realistic", help="a chip spec of ours or your own (default nw45_vlsr_realistic, 45 nm)")
     ci.add_argument("--model", default="qwen3_8b", help=_MODEL_HELP)

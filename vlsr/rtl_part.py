@@ -470,7 +470,7 @@ def measure(block: str, files: Sequence[Any], top: Optional[str] = None, *, port
     if work and (Path(work) / "measured.json").is_file() and (kept := json.loads((Path(work) / "measured.json").read_text())).get("asked") == asked:
         say(f"         already measured, in {work}")
         if spice and "spice_glitch_share" not in kept:
-            say("         simulating one cell as transistors, to see how many glitches are real (2 to 15 minutes)")
+            say("         simulating one cell as transistors, to see how many glitches are real (2 to 15 minutes, up to an hour without registers inside)")
             _spice_share(Path(work).resolve(), kept)
         return kept
     folder = Path(work).resolve() if work else Path(tempfile.mkdtemp(prefix="vlsr-rtl-"))
@@ -494,7 +494,7 @@ def measure(block: str, files: Sequence[Any], top: Optional[str] = None, *, port
         raise PartError(f"the router left {row['drc_violations']} rule violations, so its wires are not real. Files: {folder}")
     (folder / "measured.json").write_text(json.dumps(row, indent=1) + "\n")
     if spice:
-        tell("simulating one cell as transistors, to see how many glitches are real (2 to 15 minutes)")
+        tell("simulating one cell as transistors, to see how many glitches are real (2 to 15 minutes, up to an hour without registers inside)")
         _spice_share(folder, row)
     if not work:
         shutil.rmtree(folder, ignore_errors=True)

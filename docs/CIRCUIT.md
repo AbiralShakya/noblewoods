@@ -87,10 +87,11 @@ Tried with the image of 25 December 2026 (`openroad/orfs@sha256:4910de467a12...`
 **How far to trust it.**
 
 - **Glitches.** Gate-level simulation counts pulses that never get to the supply as whole ones. The chip is charged 42% of ours, the share SPICE kept in our INT8 multiplier, and yours are charged the same until you ask. The answer always shows the energy with none and with all of them. Lanes are charged none.
-- **`--spice` measures it on yours**: one routed cell as transistors, for 8 clocks, 2 to 15 minutes more. It kept 45% in our INT8 cell, 67% in our BF16 cell, 66% in CVFPU's and 26% in the FP32 multiply-add of a lane. Eight other clocks gave 36% and 64% for our two, so take it as within 5 points or so. Yours are then charged by how it compares with ours on the same operands. The 67% also means that the chip's own BF16 energy, at 42%, is probably low.
+- **`--spice` measures it on yours**: one routed cell as transistors, for 8 clocks, 2 to 15 minutes more, up to an hour for a design without registers. It kept 45% in our INT8 cell, 67% in our BF16 cell, 66% in CVFPU's and 26% in the FP32 multiply-add of a lane. Eight other clocks gave 36% and 64% for our two, so take it as within 5 points or so. Yours are then charged by how it compares with ours on the same operands. The 67% also means that the chip's own BF16 energy, at 42%, is probably low.
 - **Scatter.** Our INT8 circuit written three ways came out up to 3% from the stored one. Read nothing into less.
 - **Our own cells, given this way.** INT8: 2.368 pJ with all glitches and 0.925 with none, against 2.362 and 0.938 stored. BF16: within 3% of the stored block in that block's own flow, and 7 to 9% under it in this one, which sizes gates for the typical library only. So your BF16 cell is compared with ours as laid out here.
 - **Size.** When cells grow, the die may no longer hold every array. The answer then takes the number that fits, and says so. The growth is taken as a ratio to our cell. Our BF16 cell is 5,491 um2 here and 10,185 in the chip, so 600 um2 more here counts as 1,110 there.
+- In the small mesh the outer cells get their operands from the edge half a clock late, so they settle twice. Yours and ours alike, and it was not taken out.
 - The operands are Gaussian, not a model's. Wires add no delay to the glitches. Leakage and energy are typical, 25 C.
 - Predictions and misses: [rtl_to_token.md](predictions/rtl_to_token.md).
 
