@@ -1,0 +1,42 @@
+# Memory outside the accelerator's package where a KV cache can live. Read by vlsr/memory_tiers.py. Read on 2026-12-26.
+# `basis` of every number: measured, published, derived or assumed. Rates are bytes a second in one direction, latencies are from the CPU core, unloaded.
+sources:
+  melody: {title: "Dissecting CXL Memory Performance at Scale (SupMario; later Melody, ASPLOS 2025), Table 1", authors: "Liu et al., 2024", url: "https://arxiv.org/abs/2409.14317", method: "Intel Memory Latency Checker"}
+  cxl_intro: {title: "An Introduction to the Compute Express Link (CXL) Interconnect, sections 6.1 and 6.3", authors: "Das Sharma, Blankenship, Berger, ACM Computing Surveys 56(11), 2024", url: "https://arxiv.org/abs/2306.11227",
+              quote: "Data efficiency is 0.939 for the link efficiency x 8/9 for the slot efficiency x 64 GB/s raw bandwidth = 53.5 GB/s; 57 nanoseconds for a memory access across a CXL link"}
+  jedec_ddr5: {title: "JEDEC JESD79-5, 16 Gb: tRFC1 295 ns, tREFI 3.9 us"}
+  jedec_ddr4: {title: "JEDEC JESD79-4, 16 Gb: tRFC1 550 ns, tREFI 7.8 us"}
+  micron_ddr5: {title: "Micron 16 Gb DDR5 die D, IDD limits", note: "vlsr/backends/ramulator_data/ddr5.json; IDD2N x 1.1 V + IPP2N x 1.8 V = 66.5 mW for each 2 GB"}
+  repo_prices: {title: "vlsr/presets/fabric/cost.yaml, memory_per_gb.ddr", note: "low, middle and high purchase prices, assumed there too"}
+refresh:                      # the memory answers nobody for `busy_s`, every `every_s`
+  ddr5: {busy_s: 295.0e-9, every_s: 3.9e-6, basis: published, source: jedec_ddr5}
+  ddr4: {busy_s: 550.0e-9, every_s: 7.8e-6, basis: published, source: jedec_ddr4}
+cxl_link:                     # what coherent attach costs, CXL 1.1 and 2.0 with 68-byte flits
+  flit_efficiency: {value: 0.939, basis: published, source: cxl_intro}
+  read_slot_efficiency: {value: 0.8889, basis: published, source: cxl_intro, note: "one header slot for two lines of four data slots"}
+  adder_s: {value: 57.0e-9, basis: published, source: cxl_intro, note: "two ports and the flight time, there and back; a real device adds more, see tiers.cxl.latency_s"}
+tiers:
+  host:
+    what: "the server's own DDR5"
+    capacity_bytes: {value: 256.0e+9, basis: published, source: melody, note: "their two-socket SPR server; give yours with --tiers"}
+    read_bytes_per_s: {value: 218.0e+9, basis: measured, source: melody}
+    latency_s: {value: 114.0e-9, basis: measured, source: melody}
+    granule_bytes: 64
+    channels: {value: 8, basis: published, source: melody, note: "16 DIMMs on two sockets"}
+    refresh: ddr5
+    read_pj_per_bit: {value: 5.7, basis: derived, source: micron_ddr5, note: "device core at its datasheet's maximum; no pins, no controller (data/host/host_memory.yaml)"}
+    standby_w_per_gb: {value: 0.033, basis: derived, source: micron_ddr5}
+    usd_per_gb: {value: [2, 4, 8], basis: assumed, source: repo_prices}
+  cxl:
+    what: "a CXL 1.1 expander on x8 with two DDR4 channels (CXL-A)"
+    capacity_bytes: {value: 128.0e+9, basis: published, source: melody}
+    read_bytes_per_s: {value: 24.0e+9, basis: measured, source: melody}
+    latency_s: {value: 214.0e-9, basis: measured, source: melody}
+    granule_bytes: 64
+    channels: {value: 2, basis: published, source: melody}
+    refresh: ddr4
+    lanes: 8
+    lane_gt_per_s: 32
+    read_pj_per_bit: {value: 5.7, basis: assumed, source: micron_ddr5, note: "the DDR5 figure; the expander's controller and its link are in no source found yet, so its energy is a lower limit"}
+    standby_w_per_gb: {value: 0.033, basis: assumed, source: micron_ddr5, note: "the DRAM only: the expander's controller is missing"}
+    usd_per_gb: {value: [2, 4, 8], basis: assumed, source: repo_prices, note: "the DRAM only: the expander is missing"}
