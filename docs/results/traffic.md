@@ -25,4 +25,13 @@ The host times tried beside the prediction did not help: 1 ms left the 1B model 
 
 ## The queue itself
 
-The scheduler was held against queues whose answer is known, with one request served at a time: every wait of 20,000 equals Lindley's recursion to a microsecond, and that recursion over 40 million requests gives the mean wait of M/M/1 and M/D/1 at loads of 0.3 and 0.9, and the 99% of M/M/1, within 1% of the formula. `tests/test_traffic.py`.
+One request served at a time, against the formula for the mean wait, in service times (`python repro/traffic/queues.py`):
+
+| Queue | Load | Requests | VLSR | Formula | Error |
+|---|---:|---:|---:|---:|---:|
+| M/D/1 | 0.3 | 800,000 | 0.2150 | 0.2143 | +0.3% |
+| M/M/1 | 0.3 | 800,000 | 0.4302 | 0.4286 | +0.4% |
+| M/D/1 | 0.9 | 3,200,000 | 4.479 | 4.500 | -0.5% |
+| M/M/1 | 0.9 | 3,200,000 | 8.981 | 9.000 | -0.2% |
+
+`tests/test_traffic.py` checks the same in seconds: every wait of 20,000 requests equals Lindley's recursion to a microsecond, and that recursion over 40 million gives the formula, and the 99% of M/M/1, within 1%. These queues say nothing of batching, which has no such formula; there the test is that every second of every request is accounted for.
