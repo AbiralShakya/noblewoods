@@ -1,4 +1,4 @@
-# Floorplan to routed and extracted, setup at the slow library and hold at the fast one. env: N name, R, C, A, PERIOD ns, UTIL (standard cells), THREADS; STAGE place | route (default both)
+# Floorplan to routed and extracted, setup at the slow library and hold at the fast one. env: N name, R, C, A, PERIOD ns, UTIL (standard cells), THREADS; STAGE place | repair (from the clock tree on, then stop) | route (default both). NEARER um: move clock pins that hang on a farther leaf
 set P /OpenROAD-flow-scripts/flow/platforms/nangate45; set OUT /w/out/$::env(N); set_thread_count $::env(THREADS)
 set R $::env(R); set C $::env(C); set A $::env(A); set util $::env(UTIL); set stage [expr {[info exists ::env(STAGE)] ? $::env(STAGE) : "both"}]
 set ::env(TAP_CELL_NAME) TAPCELL_X1; set ::env(MIN_ROUTING_LAYER) metal2; set ::env(MIN_CLK_ROUTING_LAYER) metal4; set ::env(MAX_ROUTING_LAYER) metal7
@@ -13,7 +13,9 @@ proc constrain {p} {
   # The neighbours' clock tree is not here, so edge pins are timed against an ideal clock: no hold there, and nothing is claimed from the output pins
   set_false_path -hold -from $in; set_false_path -to [all_outputs]
 }
-if {$stage != "route"} {
+source /s/nearer.tcl
+if {$stage == "repair"} { read_db $OUT/cts_raw.odb; foreach c {slow fast} { read_liberty /w/$c.lib; read_liberty /w/sram_$c.lib }; libs; read_sdc $OUT/block.sdc; source $P/setRC.tcl; set_dont_use {TAPCELL_X1 FILLCELL_X1 AOI211_X1 OAI211_X1} }
+if {$stage == "place" || $stage == "both"} {
   read_lef $P/lef/NangateOpenCellLibrary.tech.lef; read_lef $P/lef/NangateOpenCellLibrary.macro.mod.lef; read_lef /w/sram.lef
   foreach c {slow fast} { read_liberty /w/$c.lib; read_liberty /w/sram_$c.lib }
   read_verilog $OUT/mapped.v; link_design slice; libs; constrain $::env(PERIOD); write_sdc -no_timestamp $OUT/block.sdc
@@ -45,11 +47,14 @@ if {$stage != "route"} {
   global_placement -timing_driven -density [expr $util + 0.06]; note global_place_2
   estimate_parasitics -placement; repair_design; detailed_placement; note detail_place; write_db $OUT/placed.odb
   clock_tree_synthesis -root_buf CLKBUF_X3 -buf_list {CLKBUF_X1 CLKBUF_X2 CLKBUF_X3} -sink_clustering_enable; note cts; write_db $OUT/cts_raw.odb
+}
+if {$stage != "route"} {
+  if {[info exists ::env(NEARER)] && $::env(NEARER) > 0} { nearer $::env(NEARER) }
   set_propagated_clock [all_clocks]; estimate_parasitics -placement; both BEFORE_REPAIR
   repair_timing -setup -repair_tns 100; note setup; repair_timing -hold; note hold
   detailed_placement; check_placement; estimate_parasitics -placement; both PLACED; report_design_area; write_db $OUT/cts.odb; write_sdc -no_timestamp $OUT/cts.sdc; note cts_done
 }
-if {$stage != "place"} {
+if {$stage == "route" || $stage == "both"} {
   if {$stage == "route"} { read_db $OUT/cts.odb; foreach c {slow fast} { read_liberty /w/$c.lib; read_liberty /w/sram_$c.lib }; libs; read_sdc $OUT/cts.sdc; source $P/setRC.tcl }
   source $P/fastroute.tcl; global_route -congestion_report_file $OUT/congestion.rpt -congestion_iterations 50 -verbose; note grt; write_db $OUT/grt.odb
   repair_antennas; detailed_route -output_drc $OUT/drc.rpt -droute_end_iter 40 -verbose 1; note drt
