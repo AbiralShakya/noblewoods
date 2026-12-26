@@ -152,7 +152,7 @@ export default function StackTab({ workload, dark }: { workload: Ctx["workload"]
       </nav>
       <div className="stack-stage relative min-w-0 flex-1 overflow-hidden @max-[820px]:flex-none @max-[820px]:overflow-visible">
         <div className="@container absolute inset-0 overflow-auto bg-shell @max-[820px]:static @max-[820px]:overflow-x-auto"><div className="border-b border-rule bg-bg px-3 py-2"><h2 className="text-[13px] font-semibold text-ink" title={view.about}>{view.title}</h2></div>
-          {old && <p role="status" className="border-b border-rule bg-bg px-3 py-2 text-[12px] text-ink-2">{`Running ${workload.phase === "prefill" ? "prefill" : "this workload"}, ${waited} s. ${workload.phase === "prefill" ? "The first prompt of a model on a chip takes about half a minute on a fast laptop and several minutes on four cores. " : ""}The page shows the last run until then.`}</p>}
+          {old && <p role="status" className="border-b border-rule bg-bg px-3 py-2 text-[12px] text-ink-2">{`Running ${workload.phase === "prefill" ? "prefill" : "this workload"}, ${waited} s. ${workload.phase === "prefill" ? "A prompt on a changed chip takes from half a minute on a fast laptop to several minutes on four cores. " : ""}The page shows the last run until then.`}</p>}
           <div className={cn("transition-opacity", old && "opacity-45")}>{view.sheet(ctx, o, setO)}</div></div>
       </div>
       <aside className="flex w-[396px] shrink-0 flex-col overflow-y-auto border-l border-rule bg-bg @max-[1100px]:w-[300px] @max-[820px]:w-full @max-[820px]:overflow-visible @max-[820px]:border-t @max-[820px]:border-l-0">
