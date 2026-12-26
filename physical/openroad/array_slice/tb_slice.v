@@ -2,8 +2,10 @@
 // Runs a program of tiles through the slice and compares every finished sum with the exact product. B output blocks take turns; each has F folds, then its sums are read out.
 // +vcd=FILE dumps clocks FROM to FROM + LEN, inside the steady part. LOADX=0 keeps the weights still (loader off), VEC=0 the vectors (array off).
 module tb;
-  parameter R = 64, C = 8, LR = 8, A = 1, B = 10, F = 3, M = 2, P = 8, VS = 1, PER = 7000, LEN = 32, LOADX = 1, VEC = 1, XR = 1;
-  localparam G = R/LR, T = B*(F+1), T0 = P + 12, END = T0 + T*P + R + C + 20;
+  parameter R = 64, C = 8, LR = 8, A = 1, XR = 1, PER = 7000;
+  localparam G = R/LR, TM = 72, MM = 16, BM = 24;             // most tiles, vectors a tile and blocks
+  // the program, as +B=.. and so on: one build serves every run
+  integer B = 10, F = 3, M = 2, P = 8, VS = 1, LEN = 32, LOADX = 1, VEC = 1, T, T0, END;
   reg clk = 0; reg [R*8-1:0] act = 0; reg v = 0, s = 0, wr = 0, first = 0, bank = 0; reg [8:0] addr = 0; reg [LR*C*8-1:0] wdat = 0; reg wv = 0; reg [2:0] wg = 0;
   wire [C*32-1:0] drain; wire [C/2-1:0] drain_v; wire clash;
 `ifdef GLS
@@ -11,7 +13,7 @@ module tb;
 `else
   slice #(.R(R), .C(C), .LR(LR), .A(A), .X(XR)) u (.clk(clk), .act(act), .v(v), .s(s), .wr(wr), .first(first), .bank(bank), .addr(addr), .wdat(wdat), .wv(wv), .wg(wg), .drain(drain), .drain_v(drain_v), .clash(clash));
 `endif
-  reg signed [7:0] W [0:T*R*C-1]; reg signed [7:0] X [0:T*M*R-1]; reg signed [31:0] E [0:B*M*C-1];
+  reg signed [7:0] W [0:TM*R*C-1]; reg signed [7:0] X [0:TM*MM*R-1]; reg signed [31:0] E [0:BM*MM*C-1];
   integer k, m, r, c, g, i, n, t, seed, bad = 0, seen = 0, clashes = 0, x; integer dk [0:C/2-1]; integer dm [0:C/2-1];
   function integer gauss(input integer sd); begin gauss = $dist_normal(seed, 0, sd); if (gauss > 127) gauss = 127; if (gauss < -127) gauss = -127; end endfunction
   reg [1023:0] f; integer from;
@@ -19,6 +21,9 @@ module tb;
 `ifdef GLS
     if ($value$plusargs("sdf=%s", f)) $sdf_annotate(f, u.u);
 `endif
+    x = $value$plusargs("B=%d", B); x = $value$plusargs("F=%d", F); x = $value$plusargs("M=%d", M); x = $value$plusargs("P=%d", P); x = $value$plusargs("VS=%d", VS);
+    x = $value$plusargs("LEN=%d", LEN); x = $value$plusargs("LOADX=%d", LOADX); x = $value$plusargs("VEC=%d", VEC);
+    T = B*(F+1); T0 = P + 12; END = T0 + T*P + R + C + 20; if (T > TM || M > MM || B > BM) $fatal(1, "program too long");
     seed = 7;
     for (n = 0; n < T*R*C; n = n + 1) W[n] = gauss(32);
     for (n = 0; n < T*M*R; n = n + 1) X[n] = gauss(32);
