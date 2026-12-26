@@ -123,7 +123,7 @@ The remaining $382.3\text{ mJ}$ ($72\%$ of the total) comes from always-on backg
   <figcaption>Per-token energy breakdown of Qwen4-35B-A3B on VLSR-45 ($4{,}096$ context, $25^\circ\text{C}$). Switch between $1$ and $16$ users to see batching cut total energy from $528$ to $187\text{ mJ/token}$ by amortizing standby power and dense weights.</figcaption>
 </figure>
 
-The $P_{\text{bg}}\,t_{\text{step}}$ term couples speed directly to energy. Shortening $t_{\text{step}}$ reduces background energy proportionally even when dynamic byte traffic stays identical. At $B = 1$, a $20\%$ reduction in step time saves $56\text{ mJ}$ in standby energy alone, which easily outweighs a $5\%$ increase in dynamic switching energy. Dividing total step energy by step duration also yields the chip's average power ($P = E_{\text{step}} / t_{\text{step}} = 60.0\text{ W}$ here), which feeds the per-block thermal balance when checking steady-state junction temperatures.
+The $P_{\text{bg}}\,t_{\text{step}}$ term couples speed directly to energy. Shortening $t_{\text{step}}$ reduces background energy proportionally even when dynamic byte traffic stays identical. At $B = 1$, a $20\%$ reduction in step time saves $56\text{ mJ}$ in standby energy alone, which easily outweighs a $5\%$ increase in dynamic switching energy, provided the chip then has other work or can sleep. If it waits for the next request instead, it pays that standby energy while waiting and saves nothing ([Part 4](../vlsr)). Dividing total step energy by step duration also yields the chip's average power ($P = E_{\text{step}} / t_{\text{step}} = 60.0\text{ W}$ here), which feeds the per-block thermal balance when checking steady-state junction temperatures.
 
 ## Shifting bottlenecks
 
@@ -333,7 +333,7 @@ The subsystems have also been checked one at a time against silicon or a lower-l
 | SRAM macro fit | Held-out SPICE runs | Up to $44\%$ off on reads and $83\%$ on writes |
 | On-die mesh router | Piton, 32 nm silicon | Switching energy $18\text{–}58\%$ too low |
 | Chiplet package | Simba, $8$ measured points | $2\text{–}25\times$ too fast, and right about the best chiplet count for $1$ of $3$ layer types |
-| Wafer-scale chip | Cerebras WSE-3, one user | $208\times$ too fast, because latency across the wafer is not modeled |
+| Wafer-scale chip | Cerebras WSE-3, one user | $19\times$ too fast, and $208\times$ before travel across the wafer was priced |
 
 The last two mean VLSR should not be used for chiplets, meshes of cores, or wafers without measured inputs. Each subsystem's contribution to total energy error equals its relative error multiplied by its share of total token energy. Because SRAM dynamic energy is under $1\%$ of a token, even a large uncertainty in SRAM read/write energy barely moves the total. Because HBM4 dynamic and standby energy account for more than half of a token, uncertainty in HBM4 device currents and standby power dominates overall energy uncertainty.
 

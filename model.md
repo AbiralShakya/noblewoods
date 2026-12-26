@@ -116,10 +116,10 @@ $$\frac{F_{\text{MLA}}}{\pi} = \frac{Q_{\text{GQA}}}{\beta} \implies \boxed{\lef
 
 <figure class="fig" data-fig="mla-crossover">
   <div class="fig-stage"></div>
-  <figcaption>Time per context token (relative to GQA's memory floor) against chip balance $\pi/\beta$. Shipping GPUs and TPUs sit far above $17$, where MLA wins, while the balanced 45 nm accelerator VLSR-45 sits at $1.3$, where GQA wins.</figcaption>
+  <figcaption>Time per context token (relative to GQA's memory floor) against chip balance $\pi/\beta$. Shipping GPUs and TPUs sit far above $17$, where MLA wins, while the 45 nm accelerator VLSR-45 sits at $4.8$, where GQA wins.</figcaption>
 </figure>
 
-Every shipping GPU and TPU sits well above $17\text{ FLOP/byte}$, so MLA is faster on all of them while also reducing KV-cache memory capacity by $1.78\times$. On VLSR-45, whose BF16 balance is $1.33\text{ FLOP/byte}$, the same MLA layer runs $2.2\times$ slower in end-to-end simulation: $75$ vs $169\text{ tok/s}$ on an equal-parameter 2B model at $32\text{k}$ context, compared with $1{,}300$ vs $869\text{ tok/s}$ on an A100. If packaging advances such as 3D-stacked DRAM or wafer-scale SRAM bring hardware balance below $17\text{ FLOP/byte}$, MLA loses its latency advantage over GQA.
+The GPUs and TPUs we carry sit well above $17\text{ FLOP/byte}$, between $153$ and $560$, so by this count MLA waits less on all of them, while also reducing KV-cache memory capacity by $1.78\times$. The count assumes that both kernels reach the same share of their peaks, which measured kernels need not. On VLSR-45, whose BF16 balance is $4.8\text{ FLOP/byte}$ through its on-die bus ($1.3$ at the HBM pins), the same MLA model runs $1.9\times$ slower in end-to-end simulation: $124$ vs $241\text{ tok/s}$ on an equal-parameter 2B model at $32\text{k}$ context and $16$ users, compared with $1{,}300$ vs $869\text{ tok/s}$ on an A100. If packaging advances such as 3D-stacked DRAM or wafer-scale SRAM bring hardware balance below $17\text{ FLOP/byte}$, MLA loses its latency advantage over GQA.
 
 {% exercise %}
 Suppose an MLA layer shrinks its latent dimension from $r = 512$ to $r = 256$, keeping $h = 16$ and $r_p = 64$. What is the new crossover balance $(\pi/\beta)^\star$ against the same GQA layer ($Q_{\text{GQA}} = 2{,}048\text{ B}$)?

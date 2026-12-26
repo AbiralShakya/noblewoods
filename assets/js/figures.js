@@ -914,7 +914,7 @@
   FIGS["mla-crossover"] = function (host) {
     var Q = [2048, 1152], F = [8192, 34816];
     var CHIPS = [
-      ["VLSR-45", 5.44 / 4.096, 1.33],
+      ["VLSR-45", 5.44 / 1.127, 4.8],
       ["A100", 312 / 2.039, 153],
       ["TPU v5e", 197 / 0.82, 240],
       ["H100", 989 / 3.35, 295]
@@ -928,7 +928,7 @@
       }, function (v) { logBal = v; go(); });
 
       var presets = seg("Jump to", [
-        [Math.log10(1.33), "VLSR-45 (1.3)"],
+        [Math.log10(4.8), "VLSR-45 (4.8)"],
         [Math.log10(17), "Crossover (17)"],
         [Math.log10(153), "A100 (153)"],
         [Math.log10(295), "H100 (295)"]
