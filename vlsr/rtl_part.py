@@ -316,7 +316,7 @@ def table(seen: Mapping[str, Any], share: float) -> List[str]:
             ("area", "area_um2", 1, "um2"), ("shortest period", "period_ns", 1, "ns")]
     head = f"  Measured in 16 routed cells, NanGate45, 1.1 V, 25 C{f', {seen['zeros']:.0%} of the activations zero' if seen['zeros'] else ''}"
     lines = [head, f"  {'':24s}{'yours':>9s}{'ours':>9s}{'ratio':>8s}"]
-    lines += [f"  {what:24s}{seen[key] * by:9.3g}{ref[key] * by:9.3g}{seen[key] / ref[key]:8.2f}  {unit}".replace("e+03", "e3") for what, key, by, unit in rows]
+    lines += [f"  {what:24s}{seen[key] * by:9.4g}{ref[key] * by:9.4g}{seen[key] / ref[key]:8.3f}  {unit}" for what, key, by, unit in rows]
     return lines
 
 

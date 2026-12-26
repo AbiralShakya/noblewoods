@@ -23,3 +23,20 @@ every multiplier into a module of its own first. Prediction: within 2% of the ab
 The mapped netlists have the same 1,232 full adders and 2,304 flip-flops, but `abc` chose other gates around them (661 XNOR2 against 605): Yosys had simplified the design once before the shared
 flow saw it. That is taken out, since the design should meet the flow as it was written. This is not a fit: `abc` still sees other net names than it did for g32, so expect a scatter of about 2%
 between two layouts of one circuit, and read no difference below that.
+
+### Second run, with that simplification taken out (1:10 AM)
+
+0.925 pJ without glitches (-1.4%), 2.368 with (+0.2%), clock 1.152 (-0.7%), leakage -0.4%, area -0.1%, period 2.10 (-0.9%). Within the 2% asked for, and still outside my 0.5% without glitches.
+The one-line version with its own output register, from before the change: 0.929 and 2.424, clock 1.156, within 1% of the first run as predicted, and 2.6% above the stored cell with glitches.
+
+Control: g32 itself, run again by its own scripts on this machine, gives the stored netlist to the byte and every number to the last digit. So the flow repeats exactly, and the 1 to 3% above
+are what the same circuit written another way comes to.
+
+## 2. The same function in three clocks (1:14 AM, before the run)
+
+tests/fixtures/rtl/three_registers.v: operands, product and sum each registered. It tests that the mesh is fed and read correctly when a sum takes three clocks a row; every routed sum must match.
+
+- 96 more flip-flops on 144: clock energy 1.55 to 1.70 times ours, leakage and area 1.25 to 1.4 times.
+- The adder no longer sees the multiplier settle, so its share of the glitches goes: 25 to 50% less glitch energy. Without glitches, 1.0 to 1.25 times ours, for the registers' data.
+- Shortest period 1.4 to 1.7 ns: the 32-bit ripple adder or the multiplier alone.
+- In the chip, generating: energy between -1% and +4%. The arrays' idle clock is gated in part, so I cannot say the sign with confidence; I expect a loss.
