@@ -66,3 +66,13 @@ The RTL study of design C writes a sum 67 clocks after it is read (one 64-bit re
 | C8 | The same, 128 rows | 8 to 10 ns | 6.2 to 6.6 | 5 mm of column |
 
 So I expect the two extra registers (128 bits for each pair of columns, 4,096 an array) to be worth their place in all three designs.
+
+### After C failed to route, before the next runs (26 December 2026)
+
+Seen by now: A routes at 60% utilization, 8 columns, without violations: 6.32 ns slow. C, placed the same way, closes 6.26 ns before routing and then fails global routing: 316 tracks over, 206 on metal 4 and 102 on metal 6, all on one line across the block, at the foot of the macro nearest the mesh. C3 and C4 are misses: the placer sets the multiplexers up by the mesh, so the read lanes do double past seven macros. B, 4 columns, closes 6.21 ns before routing once 123 clock pins are moved off far leaves.
+
+| | Quantity | Prediction |
+|---|---|---|
+| C9 | C, 60 um wider at the same area (the channel beside the macros 210 um and not 150) | routes, under 20 violations before the last pass, 6.2 to 6.5 ns |
+| C10 | C, 4 columns | fails too, or routes with metal 4 over 60% full: its channel is 70 um |
+| L12 | B, 4 columns, routed | 6.2 to 6.5 ns slow, no violations, hold under 20 |

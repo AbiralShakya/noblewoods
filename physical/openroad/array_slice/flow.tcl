@@ -1,4 +1,4 @@
-# Floorplan to routed and extracted, setup at the slow library and hold at the fast one. env: N name, R, C, A, PERIOD ns, UTIL (standard cells), THREADS; STAGE place | repair (from the clock tree on, then stop) | route (default both). NEARER um: move clock pins that hang on a farther leaf
+# Floorplan to routed and extracted, setup at the slow library and hold at the fast one. env: N name, R, C, A, PERIOD ns, UTIL (standard cells), THREADS, WIDER; STAGE place | repair (from the clock tree on, then stop) | route (default both). NEARER um: move clock pins that hang on a farther leaf
 set P /OpenROAD-flow-scripts/flow/platforms/nangate45; set OUT /w/out/$::env(N); set_thread_count $::env(THREADS)
 set R $::env(R); set C $::env(C); set A $::env(A); set util $::env(UTIL); set stage [expr {[info exists ::env(STAGE)] ? $::env(STAGE) : "both"}]
 set ::env(TAP_CELL_NAME) TAPCELL_X1; set ::env(MIN_ROUTING_LAYER) metal2; set ::env(MIN_CLK_ROUTING_LAYER) metal4; set ::env(MAX_ROUTING_LAYER) metal7
@@ -26,6 +26,7 @@ if {$stage == "place" || $stage == "both"} {
   set mw 205.96; set mh 232.4; set gapx 14.0; set gapy 21.0; set n [llength $macros]
   set tri [expr $R*($R+1)/2*8*4.6/$util]; set pitch [expr sqrt(($cells/$util - $tri)/($R*$C))]
   set width [expr max($C*$pitch + $tri/($R*$pitch), $mw + 70)]
+  if {[info exists ::env(WIDER)]} { set width [expr $width + $::env(WIDER)] }                 ;# um, at the same utilization: a wider channel beside the macros and a lower block
   set across [expr max(1, int(($width - 60)/($mw + $gapx)))]; set down [expr int(ceil(double($n)/$across))]
   set height [expr ($cells/$util + $n*($mw + $gapx)*($mh + $gapy))/$width]
   set width [expr ceil($width/5.6)*5.6]; set height [expr ceil($height/5.6)*5.6]
