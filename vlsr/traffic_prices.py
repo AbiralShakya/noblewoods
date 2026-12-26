@@ -39,6 +39,10 @@ def _one(job):
     return card.step_time_s, card.power_w * card.step_time_s
 
 
+def _named(job):
+    return job[0], _one(job[1])
+
+
 def _files(chip: str) -> List[Path]:
     """The chip's file and every file and preset it rests on, so that an edit of any of them is a new chip."""
     import yaml
@@ -86,7 +90,7 @@ def _priced(model: str, chip: str, points: Sequence[Tuple[str, int, int]], worke
             say(f"pricing {len(todo)} steps of {model} on {chip}; kept for next time")
         todo.sort(key=lambda p: (p[0] != "prefill", -p[2]))       # long prompts take longest
         with multiprocessing.get_context("fork").Pool(min(len(todo), workers or os.cpu_count() or 1)) as pool:
-            for point, got in zip(todo, pool.imap(_one, [(model, chip, *p, fmt) for p in todo], chunksize=1)):
+            for point, got in pool.imap_unordered(_named, [(p, (model, chip, *p, fmt)) for p in todo]):         # kept as they come: a run cut short loses only what it was at
                 kept[name(*point)] = got
                 path.parent.mkdir(parents=True, exist_ok=True)
                 part = path.with_suffix(f".{os.getpid()}")
