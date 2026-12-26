@@ -78,16 +78,13 @@ def _steps(names: Optional[Sequence[Any]]) -> List[Tuple[str, Dict[str, Any]]]:
 
 
 def _limits(spec, have, block):
-    """[(what, chip)] of a block that costs nothing, and one that takes no time."""
+    """[(what, chip)] of a block that costs nothing and takes no time. Both at once: a step that ends sooner also stands by for less, so either alone is not the limit."""
     from vlsr.ideas.circuits import _bus_as_it_is, compiled, swap
     if block == "bus":
-        return [("free", swap(spec, "bus", _bus_as_it_is(have["bus"], compiled(spec), 0.0)))]
+        return [("limit", swap(spec, "bus", _bus_as_it_is(have["bus"], compiled(spec), 0.0)))]
     own = have[block]
-    costs = {q: FREE for q in ("energy_pj", "write_pj", "idle_pj", "leakage_w", "fixed_pj", "toggle_pj", "coupling_pj") if own.values.get(q) is not None}
-    out = [("free", swap(spec, block, own.scaled(f"{block} that costs nothing", source="a limit, not a circuit", **costs)))]
-    if "period_ns" in own.values:
-        out.append(("instant", swap(spec, block, own.scaled(f"{block} that takes no time", source="a limit, not a circuit", period_ns=FREE))))
-    return out
+    least = {q: FREE for q in ("energy_pj", "write_pj", "idle_pj", "leakage_w", "fixed_pj", "toggle_pj", "coupling_pj", "period_ns") if own.values.get(q) is not None}
+    return [("limit", swap(spec, block, own.scaled(f"{block} that costs nothing and takes no time", source="a limit, not a circuit", **least)))]
 
 
 def put(spec, have, block, given, **about):
@@ -127,8 +124,8 @@ def ceilings(chip: Any = CHIP, model: str = MODEL, steps: Optional[Sequence[str]
     for block, own in have.items():
         row = {"block": block, "is": BLOCKS[block][0], "values": dict(own.values), "steps": {}}
         for title, _ in _steps(steps):
-            base, (free, why), (instant, _) = seen[title, None, "before"][0], seen[title, block, "free"], seen.get((title, block, "instant"), (None, None))
-            row["steps"][title] = {"energy": _ratio(free, base, "j_per_token"), "speed": _ratio(instant, base, "tokens_per_s"), "refused": why}
+            base, (best, why) = seen[title, None, "before"][0], seen[title, block, "limit"]
+            row["steps"][title] = {"energy": _ratio(best, base, "j_per_token"), "speed": _ratio(best, base, "tokens_per_s") if "period_ns" in own.values else None, "refused": why}
         rows.append(row)
     return {"chip": chip if isinstance(chip, str) else str(spec.get("name", "your chip")) if isinstance(spec.get("name", "your chip"), str) else "your chip", "model": str(model), "clock": str(clock(spec)), "blocks": rows, "note": MODELLED, "warning": _planner()}
 
@@ -158,8 +155,8 @@ def answer(block: str, given: Mapping[str, str], *, chip: Any = CHIP, model: str
             raise PartError(f"{title}: {why}")
         at = [_ratio(seen[title, s][0], base, "j_per_token") for s, _ in ends]
         rows.append({"step": title, "refused": refused, "speed": _ratio(after, base, "tokens_per_s"), "energy": _ratio(after, base, "j_per_token"),
-                     "energy_range": sorted(x for x in at if x is not None) or None, "least_energy": _ratio(seen[title, "free"][0], base, "j_per_token"),
-                     "most_speed": _ratio(seen.get((title, "instant"), (None, None))[0], base, "tokens_per_s"),
+                     "energy_range": sorted(x for x in at if x is not None) or None, "least_energy": _ratio(seen[title, "limit"][0], base, "j_per_token"),
+                     "most_speed": _ratio(seen[title, "limit"][0], base, "tokens_per_s") if "period_ns" in have[block].values else None,
                      "before": {k: base[k] for k in ("tokens_per_s", "j_per_token")}, "after": after and {k: after[k] for k in ("tokens_per_s", "j_per_token")}})
     old, new = clock(spec), clock(edited)
     return {"block": block, "is": BLOCKS[block][0], "name": name, "source": source, "chip": chip if isinstance(chip, str) else str(spec.get("name", "your chip")) if isinstance(spec.get("name", "your chip"), str) else "your chip", "model": str(model),
@@ -203,8 +200,8 @@ def text(found: Mapping[str, Any]) -> str:
 
 def ceilings_text(found: Mapping[str, Any]) -> str:
     titles = list(found["blocks"][0]["steps"])
-    lines = [f"The blocks of {found['chip']}, running {found['model']}: the most a circuit in each place could do", "",
-             f"  {'':10s}" + "".join(f"{t:>30s}" for t in titles), f"  {'block':10s}" + f"{'energy if free':>18s}{'if instant':>12s}" * len(titles)]
+    lines = [f"The blocks of {found['chip']}, running {found['model']}: the most a circuit in each place could do: one that costs nothing and takes no time", "",
+             f"  {'':10s}" + "".join(f"{t:>30s}" for t in titles), f"  {'block':10s}" + f"{'energy':>18s}{'speed':>12s}" * len(titles)]
     order = sorted(found["blocks"], key=lambda r: min(s["energy"] or 1 for s in r["steps"].values()))
     for r in order:
         lines.append(f"  {r['block']:10s}" + "".join(f"{_pc(s['energy']):>18s}{_x(s['speed']):>12s}" for s in r["steps"].values()))
@@ -224,7 +221,7 @@ def save(found: Mapping[str, Any], folder: Any) -> Path:
     (folder / "answer.txt").write_text(text(found) + "\n")
     with open(folder / "answer.csv", "w", newline="") as f:
         w = csv.writer(f)
-        w.writerow(["step", "speed_ratio", "energy_ratio", "energy_ratio_if_block_free", "speed_ratio_if_block_instant", "tokens_per_s_before", "tokens_per_s_after", "j_per_token_before", "j_per_token_after"])
+        w.writerow(["step", "speed_ratio", "energy_ratio", "energy_ratio_at_the_limit", "speed_ratio_at_the_limit", "tokens_per_s_before", "tokens_per_s_after", "j_per_token_before", "j_per_token_after"])
         for r in found["steps"]:
             after = r["after"] or {}
             w.writerow([r["step"], r["speed"], r["energy"], r["least_energy"], r["most_speed"], r["before"]["tokens_per_s"], after.get("tokens_per_s"), r["before"]["j_per_token"], after.get("j_per_token")])

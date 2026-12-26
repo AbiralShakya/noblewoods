@@ -22,7 +22,7 @@ Each line is a count times an energy: 1.08 GB from HBM at 3.4 pJ a bit is 29 mJ.
 vlsr circuit
 ```
 
-The most a perfect circuit in each place could save. The BF16 multiplier comes first, up to 23% of the energy when generating and 49% in a backward pass. SRAM is under 4%. Then try one:
+The most a perfect circuit in each place could save. The BF16 multiplier comes first, up to 31% of the energy when generating and 56% in a backward pass. SRAM is under 4%. Then try one:
 
 ```bash
 vlsr circuit mac:bf16 --energy -30% --period x0.8

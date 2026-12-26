@@ -47,10 +47,10 @@ and the workbench do not: 6% on Qwen3-8B, 14 times on SmolLM2-135M ([sanity_swee
 | What | Against | Points | Median | Worst | First | Format | Page |
 |---|---|---:|---:|---:|---|---|---|
 | Llama 3.1 8B Offline, tokens/s an accelerator, eight NVIDIA parts | MLPerf 5.1 and 6.0 | 8 | +44% | +105% | yes | FP8, NVFP4 | [blind_ranking](results/blind_ranking.md) |
-| **ratio** Which of two of them is faster | the same | 28 pairs | 25 right | | yes | FP8, NVFP4 | [blind_ranking](results/blind_ranking.md) |
+| **ratio** Which of two of them is faster; the geometric mean of peak rate and bandwidth gets 27 right | the same | 28 pairs | 25 right | | yes | FP8, NVFP4 | [blind_ranking](results/blind_ranking.md) |
 | Llama 3.1 8B on an H100, users derived | NVIDIA, TensorRT-LLM | 10 | 6% | +31% | yes | FP8, FP8 cache | [decode_attention_overlap](results/decode_attention_overlap.md) |
 | Llama 8B and 70B on H100, B200, MI300X, with prompts | NVIDIA, InferenceX copy | 9 | 21% | +40%, -35% | yes | FP8, NVFP4 | [sanity_sweep](results/sanity_sweep.md) |
-| One user of Llama 3.1 8B on the WSE-3 preset | Cerebras | 1 | | **208 times too fast** | no | BF16 | [sanity_sweep](results/sanity_sweep.md) |
+| One user of Llama 3.1 8B on the WSE-3 preset; before travel across the wafer was priced, 208 times | Cerebras | 1 | | **19 times too fast** | no | BF16 | [sanity_sweep](results/sanity_sweep.md) |
 | Llama 2 70B on eight A100s and eight H100s, first token and each token | Splitwise | 8 | | 1.4 to 2.8 times too fast | yes | BF16 | [architecture](studies/architecture.md) |
 | **ratio** H100 over A100: first token; each token | Splitwise | 2; 2 | -5%; +24% | -6%; +33% | yes | BF16 | [architecture](studies/architecture.md) |
 | Power of an H100 on a prompt; while generating, share of its rating | Splitwise | 1; 1 | | 0.46 for 0.86; 0.18 for 0.44 | yes | BF16 | [architecture](studies/architecture.md) |
@@ -60,6 +60,7 @@ and the workbench do not: 6% on Qwen3-8B, 14 times on SmolLM2-135M ([sanity_swee
 | What | Against | Points | Median | Worst | First | Format | Page |
 |---|---|---:|---:|---:|---|---|---|
 | Sliding-window attention on 32 to 128 H100s, eight programs, speed | learningmachine.ai | 162 | 13% | +54% | yes | BF16 | [ideas_parallel](results/ideas_parallel.md) |
+| The article's other figure (its Figure 9): point to point; its hybrid, one point its author marks as unstable | the same | 18; 18 | 4%; 9% | +33%; **+79%**, next +24% | yes | BF16 | [ideas_parallel](results/ideas_parallel.md) |
 | **ratio** The faster of two programs, more than 30% apart; 10 to 30% | the same | 105; 82 pairs | 105 right; 58 right | | yes | BF16 | [ideas_parallel](results/ideas_parallel.md) |
 | The same, peak memory | the same | 162 | medians by program 7 to 73% too low | -73% as a median | yes | BF16 | [ideas_parallel](results/ideas_parallel.md) |
 | Llama 3 405B, first token of 128,000 tokens, 8 to 32 H100s | Llama 3 paper | 5 | -21% | -23% | no | FP8 | [ideas_parallel](results/ideas_parallel.md) |
@@ -141,9 +142,11 @@ The two decode numbers agree partly through errors that cancel; the page says ho
 | TPU v1's measured power, our cells at 28 nm, no zeros in the data: total; idle; work | ISCA 2017 | 1 chip | | +24 to +34%; -27 to -32%; **x 2.5 to 2.8** | no | [tpu_v1_power](results/tpu_v1_power.md) |
 | The same with half the activations zero, `accuracy.int8_zeros: half_relu`; its zeros are not published | ISCA 2017 | 1 chip | | -1 to -9%; -27 to -32%; x 1.5 to 1.6 | no | the same |
 | Energy of an INT8 multiply-add with half zeros, over none | Keller 2022 | 1 ratio | | 0.54 to 0.77 for 0.63 | in part | the same |
+| HBM energy, reads of zeros; writes | H200, Olgun 2026 | 1; 1 | | **-44%; -54%** | no | `python -m vlsr.ideas.library.study_circuits_hbm` |
 | HBM read energy, random data, whole pages; the most rows its rules allow | H200, Olgun 2026 | 1; 1 | | -38%; -3% | no | `python -m vlsr.ideas.library.study_circuits_hbm` |
 | HBM2 streams, share of the pins | DRAMsim3, Ramulator | 2 | +1% | | no | [simulator_crosscheck](results/simulator_crosscheck.md) |
 | HBM2 random reads of 32 to 128 bytes | DRAMsim3, Ramulator | 3 | half the rate | | no | [simulator_crosscheck](results/simulator_crosscheck.md) |
+| Temperature of two 50 W test dies, the workbench's solver | HotSpot | 2 | | 3 to 6 °C too hot | no | the Heat page of the workbench |
 | Steady temperature of a block on a slab | exact series | 2 | | 0.4% | no | [simulator_crosscheck](results/simulator_crosscheck.md) |
 | Cost of four small dies over one large one | AMD | 1 | | 0.586 for under 0.60 | yes | [architecture](studies/architecture.md) |
 

@@ -27,7 +27,7 @@ export function CircuitSheet({ ctx, o }: { ctx: Ctx; o: Opt }) {
             { on: true, cells: ["Speed", rate(s.before.tokens_per_s), rate(s.after?.tokens_per_s), change(s.speed), change(s.most_speed)] },
             { cells: ["Clock period", `${got.clock_before.ns.toFixed(2)} ns`, `${got.clock_after.ns.toFixed(2)} ns`, change(got.clock_after.ns / got.clock_before.ns), ""] },
             { cells: ["Clock set by", NAME[got.clock_before.set_by] ?? got.clock_before.set_by, NAME[got.clock_after.set_by] ?? got.clock_after.set_by, "", ""] },
-          ]} note="The last column is a block that uses no energy, or takes no time. Modelled: this chip has not been built. Our BF16 cell is within 14% of four published chips in energy, and 6 to 7 times above two at 65 nm; our INT8 cell takes 1.2 to 2.1 times what two NVIDIA chips spend." />
+          ]} note="The last column is a block that uses no energy and takes no time. Modelled: this chip has not been built. Our BF16 cell is within 14% of four published chips in energy, and 6 to 7 times above two at 65 nm; our INT8 cell takes 1.2 to 2.1 times what two NVIDIA chips spend." />
         </div>}
     </div>
   );

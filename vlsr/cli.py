@@ -681,7 +681,7 @@ Evaluate one model on one hardware. There are two forms:
       (vlsr run MODEL CHIP --help for its options)"""
 
 
-_UI_HINT = 'the web interface needs the ui extra: pip install "vlsr[ui]"'
+_UI_HINT = 'the web interface needs the ui extra: pip install ".[ui]"'
 
 
 def _cmd_cache(a: argparse.Namespace, reply: Optional[_Reply] = None) -> int:
@@ -760,7 +760,7 @@ def _cmd_mcp(a: argparse.Namespace) -> int:
     import importlib.util
 
     if importlib.util.find_spec("mcp") is None:
-        print(f"{_prog()} mcp: the MCP server needs the mcp extra: pip install \"vlsr[mcp]\"", file=sys.stderr)
+        print(f"{_prog()} mcp: the MCP server needs the mcp extra: pip install \".[mcp]\"", file=sys.stderr)
         return EXIT_INVALID
     from vlsr.mcp_server import main as serve
 

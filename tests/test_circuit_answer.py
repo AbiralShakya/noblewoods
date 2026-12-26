@@ -162,3 +162,9 @@ def test_bf16_against_published_chips_is_as_the_page_says():
     spec.loader.exec_module(module)
     ours, rows = module.table()
     assert round(ours, 1) == 14.6 and [round(row[-1], 2) for row in rows[:5]] == [0.99, 0.86, 1.08, 0.89, 1.61] and [round(row[-1], 1) for row in rows[5:]] == [7.0, 6.2]
+
+
+def test_no_circuit_beats_its_row():
+    """A multiplier that costs nothing and takes no time: the limit has to count the standby a faster step saves as well."""
+    row = c.answer("mac:bf16", {"energy": "x0", "write_energy": "x0", "idle_energy": "x0", "leakage": "x0", "period": "x0.001"}, **SMALL)["steps"][0]
+    assert row["least_energy"] <= row["energy"] + 1e-6 and row["most_speed"] >= row["speed"] - 1e-9

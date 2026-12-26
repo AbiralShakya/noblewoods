@@ -13,7 +13,7 @@ $ vlsr circuit sram --energy x0.5                       $ vlsr circuit mac:bf16 
   Backward pass   same    -0.55%                          Backward     x 1.224    -17.5%
 ```
 
-On our 45 nm chip running Qwen3-8B, an SRAM that takes half the energy saves under one percent. A better multiplier saves up to 18% and runs 22% faster, and then the vector lane is in the way. `vlsr circuit` alone ranks every block by the most that any circuit in its place could save, so you can look before you spend a year on one. [Guide, and how far to trust it](docs/CIRCUIT.md).
+On our 45 nm chip running Qwen3-8B, an SRAM that takes half the energy to read and write saves under one percent. The better multiplier saves up to 18% and runs 22% faster, and then the vector lane is in the way. `vlsr circuit` alone ranks every block by the most that any circuit in its place could save, so you can look before you spend a year on one. [Guide, and how far to trust it](docs/CIRCUIT.md).
 
 [![One token of Qwen3-8B on our 45 nm chip, part by part: a count, an energy, how much that adds up to, and how far our number was from real hardware](docs/images/where_a_token_goes.png)](docs/LEARN.md)
 
@@ -30,11 +30,11 @@ On one A100, from runs we made: yes, within a few percent. On other people's A10
 | Test, all on A100s | Changes | VLSR, median error | Worst | Compared with |
 |---|---:|---:|---:|---|
 | Training steps we measured, predicted first ([page](docs/results/a100_changes.md)) | 18 | 2% | 7% | counting operations: 24% and 83%, on the 12 that can be counted |
-| Serving steps we measured, held out ([page](docs/results/a100_changes.md)) | 9 | 1% | 11% | |
+| Serving steps we measured, held out ([page](docs/results/a100_changes.md)) | 9 | 1% | 11% | our own first attempt, before two constants were fitted on this GPU: 23% and 96% |
 | **Published by others, predicted blind** ([page](docs/results/a100_published.md)) | 18 answered of 30 | **47%**, 3 in the wrong direction | **6.8 times** | a plain roofline: 53% and 8.7 times, none wrong |
 | **The same, a second set, after fixing what the first found** ([page](docs/results/a100_published_2.md)) | 17 answered of 30 | **25%**, none wrong | **1.9 times** | a plain roofline: 28% and 6.5 times, 1 wrong |
 
-The second set was also easier: the plain roofline, which did not change, went from 53% to 28% on it. What VLSR adds shows when a model is split over GPUs, and when start-up and small kernels count. For another batch or prompt on one GPU, a plain roofline does as well.
+The second set was also easier: the plain roofline, which did not change, went from 53% to 28% on it. Leaving out the changes that split a model over GPUs, the two are level over both sets, 1.33 times against 1.31. So for another batch or prompt on one GPU, use a plain roofline.
 
 An example of what an operation count does not show: Llama-3.2-1B has twice the parameters of Qwen3-0.6B, and one training pass takes the same time on an A100, 43.7 ms against 42.8. VLSR said 0.98 of the time, and counting operations 1.83. [Why](docs/results/a100_changes.md#why-two-models-of-different-size-take-the-same-time).
 
@@ -75,8 +75,8 @@ On Python 3.10 and 3.11 use `".[ui]"`: our own chips are then mapped with a simp
 | **Checked** | a training step or a vLLM decode step on one A100, with the calibrated files; our 45 nm array against its RTL | within 8% for forward, backward and AdamW; 13 to 15% too fast for Muon; the array 2 to 8% too fast |
 | **Rough** | which of two GPUs or two ways of splitting a model is faster; what a circuit is worth on a 45 nm chip of ours, which nobody has built | the direction is mostly right, the size often is not |
 | **Experimental** | racks, optics, packaging, 7 nm and below, thermal limits, serving fleets | parts are checked, whole answers are not |
-| **Do not use** without a measured input of your own | chiplets, meshes of cores, wafers; eager PyTorch decoding; memory of a sharded training run | chiplets up to 25 times too fast and a wafer 208 times; a change in eager decoding off by 6.8 times; memory 18 to 21% too low |
+| **Do not use** without a measured input of your own | chiplets, meshes of cores, wafers; eager PyTorch decoding; memory of a sharded training run | chiplets up to 25 times too fast and a wafer 19 times; a change in eager decoding off by 6.8 times; memory refused as shipped, or 18 to 21% too low after four edits by hand |
 
-HBM read energy is up to 38% below an H200's, and we do not know why. HBM standby, a third of a token's energy on our chip, is 69% above an idle HBM3E stack, and nobody has published an HBM4 one: energy a token could be 12% less or 14% more. Our BF16 multiply-add is within 14% of four published chips and 6 to 7 times above two older ones ([page](docs/results/bf16_and_hbm_standby.md)). Our INT8 multiply-add takes 1.2 to 2.1 times what two NVIDIA chips spend on theirs. With it and half of its data zero, Google's first TPU comes out at 37 to 40 W where 40 were measured, the arithmetic 1.5 times too high and idle a third too low ([page](docs/results/tpu_v1_power.md)). [Every comparison we have made](docs/ERRORS.md), the bad ones included.
+HBM energy is below an H200's by up to 38% for reads of random data, 44% for reads of zeros and 54% for writes, and we do not know why. HBM standby, a third of a token's energy on our chip, is 69% above an idle HBM3E stack, and nobody has published an HBM4 one: energy a token could be 12% less or 14% more. Our BF16 multiply-add is within 14% of four published chips and 6 to 7 times above two older ones ([page](docs/results/bf16_and_hbm_standby.md)). Our INT8 multiply-add takes 1.2 to 2.1 times what two NVIDIA chips spend on theirs. With it, and assuming that half of its data was zero, which Google does not say, its first TPU comes out at 37 to 40 W where 40 were measured: the arithmetic at least 1.5 times too high and idle a third too low. With no zeros it is 49 to 54 W ([page](docs/results/tpu_v1_power.md)). [Every comparison we have made](docs/ERRORS.md), the bad ones included.
 
 MIT License. See [LICENSE](LICENSE) and [third-party notices](THIRD_PARTY_NOTICES).

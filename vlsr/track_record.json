@@ -54,7 +54,7 @@
   "cerebras_wse3": [
    {
     "phase": "decode",
-    "found": "about 200 times too fast for one user: the preset has no travel time across the wafer",
+    "found": "about 19 times too fast for one user: the preset has no travel time across the wafer",
     "record": "docs/results/ideas_machine.md"
    }
   ]

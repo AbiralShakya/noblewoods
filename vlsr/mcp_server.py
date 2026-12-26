@@ -18,7 +18,7 @@ infeasible design is a successful evaluation with ``"feasible": false``, its rea
 
 Answers are sized for a model's context (``MAX_ANSWER_BYTES``), name no local directory, and nothing is written to the
 working directory. The tool functions are plain Python and are usable without the ``mcp`` package; only :func:`main`
-and :func:`build_server` need it (``pip install "vlsr[mcp]"``).
+and :func:`build_server` need it (``pip install ".[mcp]"``).
 """
 
 from __future__ import annotations
@@ -48,7 +48,7 @@ MAX_CONFIG_BYTES = 256 * 1024       # several times the largest packaged preset
 MAX_ANSWER_BYTES = 120_000          # the most any tool answers with; the default answers are far smaller
 MAX_PRESET_BYTES = 16_000           # a longer preset is shown without its sourcing notes unless asked for in full
 MAX_ROOFLINE_CHIPS = 100_000
-INSTALL_HINT = 'the MCP server needs the mcp extra: pip install "vlsr[mcp]"'
+INSTALL_HINT = 'the MCP server needs the mcp extra: pip install ".[mcp]"'
 
 # MCP → browser-UI bridge (best-effort, never fails a tool call)
 

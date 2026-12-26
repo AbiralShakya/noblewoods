@@ -168,9 +168,9 @@ def check_accelforge() -> Check:
     installed = _version("accelforge")
     if installed:
         return Check("AccelForge", OPTIONAL, f"{installed} installed, but not the pinned commit; analytic mapper used",
-                     'pip install "vlsr[mapping]" (Python 3.12+)')
+                     'pip install ".[mapping]" (Python 3.12+)')
     return Check("AccelForge", OPTIONAL, "not installed; analytic mapper used",
-                 'pip install "vlsr[mapping]" (Python 3.12+)')
+                 'pip install ".[mapping]" (Python 3.12+)')
 
 
 def check_ramulator() -> Check:
@@ -215,7 +215,7 @@ def missing_ui_modules() -> List[str]:
 def check_web_interface() -> Check:
     if missing := missing_ui_modules():
         return Check("Web interface", OPTIONAL, f"vlsr ui unavailable (missing {', '.join(missing)})",
-                     'pip install "vlsr[ui]"')
+                     'pip install ".[ui]"')
     return Check("Web interface", OK, "vlsr ui available")
 
 
@@ -224,7 +224,7 @@ def _extra(name: str, modules: Sequence[str], extra: str, purpose: str) -> Calla
         missing = [module for module in modules if importlib.util.find_spec(module) is None]
         if missing:
             return Check(name, OPTIONAL, f"{purpose} unavailable (missing {', '.join(missing)})",
-                         f'pip install "vlsr[{extra}]"')
+                         f'pip install ".[{extra}]"')
         return Check(name, OK, f"{purpose} available")
     return check
 
@@ -296,7 +296,7 @@ def preflight(chip: Union[str, Path, Mapping[str, Any]]) -> None:
         if not is_available("accelforge"):
             raise SetupError(
                 "options.mapper: accelforge needs the pinned AccelForge, which is not installed in this environment. "
-                'Install it on Python 3.12+ (pip install "vlsr[mapping]", or the lock environment: python -m pip '
+                'Install it on Python 3.12+ (pip install ".[mapping]", or the lock environment: python -m pip '
                 "install --build-constraint constraints-accelforge-build.txt -r requirements-lock.txt), or name the "
                 "analytic mapper (options.mapper: analytic), whose results differ")
     solved = (_is_chip_spec(data) and str(data["base"]).startswith("design:")

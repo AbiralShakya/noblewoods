@@ -424,7 +424,7 @@ DEFAULT_PREFERENCE: Dict[str, Tuple[str, ...]] = {
 MISSING_DEFAULT_HINT: Dict[str, str] = {
     "timeloop": ("set $VLSR_TIMELOOP_BIN to your Timeloop mapper executable, or opt out "
                  "explicitly with --mapper analytic (evaluate(..., mapper='analytic'))"),
-    "accelforge": ('install the mapping extra on Python 3.12+ (pip install "vlsr[mapping]"), or opt out '
+    "accelforge": ('install the mapping extra on Python 3.12+ (pip install ".[mapping]"), or opt out '
                    "explicitly with --mapper analytic"),
 }
 

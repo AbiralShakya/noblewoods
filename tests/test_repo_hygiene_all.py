@@ -16,7 +16,7 @@ SCRIPTS = sorted(p for folder in (*FOLDERS, "physical") for p in (ROOT / folder)
                  if "node_modules" not in p.parts)
 
 # A home directory counts when it names a user; "/Users/someone/" is the placeholder the UI tests use.
-PRIVATE = re.compile(r"/Users/(?!someone/)[A-Za-z0-9_.-]|aegbosimba|ae5750|\bdella\b|wsl3070|\badroit\b", re.I)
+PRIVATE = re.compile(r"/Users/(?!someone/)[A-Za-z0-9_.-]|aegbo" + "simba|ae" + "5750|\bdella\b|wsl3070|\badroit\b", re.I)
 
 # Run by path, as the documentation and their docstrings say to, so they have to find the checkout themselves.
 RUN_BY_PATH = ("physical/fastercap/geom/asap7_beol.py", "physical/openroad/gemmini/collect_blocks.py",

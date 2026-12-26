@@ -10,7 +10,7 @@
 
 **What zeros do.** Our cell had only been measured with operands that have few zeros, as language models have. A convolutional network with ReLU is full of them, and a multiplier given a zero hardly switches. So the routed cell was laid out and simulated again with other activations (`physical/openroad/number_formats/zeros.sh`). The old case came back within 0.2%.
 
-| Activations | Energy of a multiply-add, over none zero | Written down before the run |
+| Activations | Energy of a multiply-add, over none zero | Expected (noted before the run, but committed with it) |
 |---|---:|---:|
 | a quarter, a half, three quarters zero at random | 0.93, 0.77, 0.53 | 0.85, 0.62, 0.38 |
 | half cut to zero by a ReLU, the rest positive | **0.54** | 0.55 |

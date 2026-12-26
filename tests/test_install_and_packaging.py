@@ -88,7 +88,7 @@ def test_doctor_explains_what_is_optional(monkeypatch, capsys):
     assert main(["doctor"]) == 0
     text = capsys.readouterr().out
     assert text.rstrip().endswith("Core evaluator ready.") and "optional item(s) not installed" in text
-    assert 'pip install "vlsr[ui]"' in text and 'pip install "vlsr[mcp]"' in text and "Traceback" not in text
+    assert 'pip install ".[ui]"' in text and 'pip install ".[mcp]"' in text and "Traceback" not in text
 
 
 def hide(monkeypatch, *names):
@@ -107,7 +107,7 @@ def test_a_missing_extra_is_a_sentence_and_exit_2(command, hidden, extra, monkey
         monkeypatch.setattr(uvicorn, "run", lambda *a, **k: pytest.fail("started a server without its modules"))
     assert main([command, *(["--no-browser"] if command == "ui" else [])]) == 2
     out, err = capsys.readouterr()
-    assert out == "" and f'pip install "vlsr[{extra}]"' in err and len(err.splitlines()) == 1
+    assert out == "" and f'pip install ".[{extra}]"' in err and len(err.splitlines()) == 1
 
 
 # ---------------------------------------------------------------- bundled names

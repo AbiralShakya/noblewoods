@@ -65,7 +65,7 @@ def test_ui_static_assets_ship_when_present():
 def test_accelforge_hint_names_the_mapping_extra():
     from vlsr.mappers.base import MISSING_DEFAULT_HINT
 
-    assert "vlsr[mapping]" in MISSING_DEFAULT_HINT["accelforge"]
+    assert '.[mapping]' in MISSING_DEFAULT_HINT["accelforge"]
 
 
 # Command line
@@ -107,7 +107,7 @@ def test_ui_without_the_extra_prints_the_install_hint(monkeypatch):
     _hide_modules(monkeypatch, "fastapi")
     rc, out, err = run_cli("ui", "--no-browser")
     assert rc == 2 and out == ""
-    assert 'pip install "vlsr[ui]"' in err and "fastapi" in err
+    assert 'pip install ".[ui]"' in err and "fastapi" in err
 
 
 def test_ui_launches_uvicorn_on_the_app(monkeypatch, tmp_path):
@@ -150,7 +150,7 @@ def test_mcp_without_the_extra_prints_the_install_hint(monkeypatch):
     _hide_modules(monkeypatch, "mcp")
     rc, out, err = run_cli("mcp")
     assert rc == 2 and out == ""
-    assert 'pip install "vlsr[mcp]"' in err
+    assert 'pip install ".[mcp]"' in err
 
 
 # Doctor
@@ -178,7 +178,7 @@ def test_doctor_reports_every_check_as_json():
 def test_doctor_table_shows_hints_for_missing_tools(monkeypatch):
     _hide_modules(monkeypatch, "mcp")
     rc, out, _ = run_cli("doctor")
-    assert "MCP server" in out and 'pip install "vlsr[mcp]"' in out
+    assert "MCP server" in out and 'pip install ".[mcp]"' in out
     assert out.strip().splitlines()[-1] in ("Core evaluator ready.",
                                             "1 check(s) failed: the core evaluator cannot run.")
 
@@ -207,7 +207,7 @@ def test_doctor_reports_accelforge_fallback(monkeypatch):
     monkeypatch.setattr(doctor, "_version", lambda name: None)
     check = doctor.check_accelforge()
     assert check.status == doctor.OPTIONAL and "analytic mapper" in check.detail
-    assert "vlsr[mapping]" in check.hint
+    assert '.[mapping]' in check.hint
 
 
 # MCP tools
