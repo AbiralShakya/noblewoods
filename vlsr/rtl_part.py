@@ -148,9 +148,9 @@ def read(work: Path, files: Sequence[Path], block: str, top: Optional[str], port
 
 _TB = """`timescale 1ps/1ps
 module tb; reg clk=0; reg [%(all)d:0] v[0:%(n)d]; reg [%(all)d:0] x=0; wire [31:0] y; integer t, f;
- vlsr_yours u (.a(x[%(b)d-1:0]), .w(x[2*%(b)d-1:%(b)d]), .c(x[2*%(b)d+31:2*%(b)d]), .y(y), .clk(clk));
- initial begin $readmemh("check_in.hex", v); f = $fopen("check_out.hex");
-  for (t=0; t<%(n)d; t=t+1) begin x = v[t]; #500; $fwrite(f, "%%h\\n", y); clk=1; #500; clk=0; end
+ vlsr_yours u (.a(x[%(b)d-1:0]), .w(x[2*%(b)d-1:%(b)d]), .c(x[2*%(b)d+31:2*%(b)d]), .y(y), .clk(clk)); integer from, to; reg [255:0] out;
+ initial begin $readmemh("check_in.hex", v); if (!$value$plusargs("from=%%d", from) || !$value$plusargs("to=%%d", to) || !$value$plusargs("out=%%s", out)) $finish; f = $fopen(out);
+  for (t=from; t<to; t=t+1) begin x = v[t]; #500; $fwrite(f, "%%h\\n", y); clk=1; #500; clk=0; end
   $fclose(f); $finish; end
 endmodule
 """
@@ -262,17 +262,24 @@ def verdict(block: str, got: Sequence[Optional[int]]) -> int:
 
 def check(work: Path, block: str) -> int:
     """65,536 operations through the design, one a clock. The number of registers from inputs to output."""
-    bits, more = PORTS[block]["a"][1], MOST_REGISTERS + 1
+    bits = PORTS[block]["a"][1]
     a, w, c = (np.asarray(v).tolist() for v in operations(block).inputs)
     rows = [f"{z << 2 * bits | y << bits | x:x}" for x, y, z in zip(a, w, c)]
-    (work / "check_in.hex").write_text("\n".join(rows + rows[:more + 1]) + "\n")
-    (work / "check.v").write_text(_TB % {"n": len(rows) + more, "b": bits, "all": 2 * bits + 31})
-    for command in (["iverilog", "-g2012", "-s", "tb", "-o", "check.vvp", "check.v", "yours.v"], ["vvp", "-n", "check.vvp"]):
-        ran = subprocess.run(command, cwd=work, capture_output=True, text=True)
-        if ran.returncode:
-            raise PartError(f"Icarus Verilog: {(ran.stderr or ran.stdout).strip().splitlines()[0]}")
-    got = [int(line, 16) if re.fullmatch(r"[0-9a-f]+", line) else None for line in (work / "check_out.hex").read_text().split()]
-    return verdict(block, got[:len(rows)])
+    (work / "check_in.hex").write_text("\n".join(rows) + "\n")
+    (work / "check.v").write_text(_TB % {"n": len(rows) - 1, "b": bits, "all": 2 * bits + 31})
+    ran = subprocess.run(["iverilog", "-g2012", "-s", "tb", "-o", "check.vvp", "check.v", "yours.v"], cwd=work, capture_output=True, text=True)
+    if ran.returncode:
+        raise PartError(f"Icarus Verilog: {(ran.stderr or ran.stdout).strip().splitlines()[0]}")
+    # four stretches at once, each begun early enough to fill the registers
+    step, got = len(rows) // 4, []
+    parts = [(k * step, max(k * step - MOST_REGISTERS - 1, 0), (k + 1) * step) for k in range(4)]
+    running = [subprocess.Popen(["vvp", "-n", "check.vvp", f"+from={begin}", f"+to={end}", f"+out=check_{k}.hex"], cwd=work, stdout=subprocess.DEVNULL) for k, (_, begin, end) in enumerate(parts)]
+    if any([p.wait() for p in running]):
+        raise PartError(f"Icarus Verilog: the design could not be simulated. Files: {work}")
+    for k, (first, begin, _) in enumerate(parts):
+        lines = (work / f"check_{k}.hex").read_text().split()[first - begin:]
+        got += [int(line, 16) if re.fullmatch(r"[0-9a-f]+", line) else None for line in lines]
+    return verdict(block, got)
 
 
 # block: cells of ours the design is laid out in, and the parameters synth.sh sets
@@ -464,17 +471,19 @@ def answer(block: str, seen: Mapping[str, Any], *, chip: Any = None, name: Optio
     source = f"{', '.join(seen['files'])}, routed on NanGate45 at {seen['clock_ns']:g} ns by vlsr circuit --rtl"
     make = lambda own, s=None: own.but(name, source=source, **carried(block, own, seen, share, s))
     found = c.answer(block, {}, chip=spec, name=name, source=source, make=make, ends=(lambda own: make(own, 0.0), lambda own: make(own, 1.0)), **how)
-    return {**found, "chip": chip if isinstance(chip, str) else found["chip"], "measured": dict(seen), "measured_ours": ours(block, seen["zeros"]), "glitch_share": share}
+    return {**found, "chip": chip if isinstance(chip, str) else found["chip"], "measured": dict(seen), "measured_ours": ours(block, seen["zeros"]), "glitch_share": share, "range_is": "none to all of its glitches"}
 
 
-def table(seen: Mapping[str, Any]) -> List[str]:
-    ref = ours(seen["block"], seen["zeros"])
-    rows = [("energy, no glitches", "pj_per_mac", 1, "pJ"), ("energy, all glitches", "pj_per_mac_with_glitches", 1, "pJ"), ("clock, a cycle", "idle_pj_per_cycle", 1, "pJ"), ("leakage", "leakage_w", 1e6, "uW"),
-            ("area", "area_um2", 1, "um2"), ("shortest period", "period_ns", 1, "ns")]
+def table(seen: Mapping[str, Any], share: Optional[float] = None) -> List[str]:
+    from vlsr.array_corrections import SPICE_SHARE
+    ref, share = ours(seen["block"], seen["zeros"]), SPICE_SHARE if share is None else share
+    at = lambda s: lambda row: row["pj_per_mac"] + s * _extra(row)
+    rows = [("energy, no glitches", at(0), "pJ"), ("energy, all glitches", at(1), "pJ"), (f"energy, {share:.0%} of them", at(share), f"pJ   {share:.0%} is what SPICE kept in our own INT8 cell. It was not measured on yours"),
+            ("clock, a cycle", lambda row: row["idle_pj_per_cycle"], "pJ"), ("leakage", lambda row: 1e6 * row["leakage_w"], "uW"), ("area", lambda row: row["area_um2"], "um2"), ("shortest period", lambda row: row["period_ns"], "ns")]
     zeros = f", {seen['zeros']:.0%} of the activations zero" if seen["zeros"] else ""
     head = f"  Measured in {seen['units']} routed cells, NanGate45, 1.1 V, 25 C{zeros}"
     lines = [head, f"  {'':24s}{'yours':>9s}{'ours':>9s}{'ratio':>8s}"]
-    lines += [f"  {what:24s}{seen[key] * by:9.4g}{ref[key] * by:9.4g}{seen[key] / ref[key]:8.3f}  {unit}" for what, key, by, unit in rows]
+    lines += [f"  {what:24s}{of(seen):9.4g}{of(ref):9.4g}{of(seen) / of(ref):8.3f}  {unit}" for what, of, unit in rows]
     return lines
 
 
@@ -486,7 +495,6 @@ def text(found: Mapping[str, Any]) -> str:
     asked = f"{seen['clock_ns']:g} ns"
     limits = [f"  {CHECKED[seen['block']]}; so are {seen['gate_level_vectors']} sums of the routed gates. {seen['registers']} registers inside the cell. Took {seen['seconds'] / 60:.1f} minutes{memory}.",
               "  The same INT8 circuit written three ways came out up to 3% from ours in energy, so read nothing into less.",
-              f"  Range: none or all of its glitches count; the answer takes {found['glitch_share']:.0%}, what SPICE kept of them in our own INT8 cell, which yours may not share.",
               "  Operands are Gaussian, not captured. Wires add no delay to the glitches. Ratios to our cell in a small mesh are assumed to hold in the chip's.",
               f"  It was asked for {asked} and missed by {-slack:.2f}." if slack < 0 else f"  It was asked for {asked}, not for its best: the shortest period is what this layout reaches. --clock asks for another."]
-    return "\n".join([*table(seen), "", c.text(found), *limits])
+    return "\n".join([*table(seen, found["glitch_share"]), "", c.text(found), *limits])

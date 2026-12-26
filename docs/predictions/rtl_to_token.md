@@ -94,3 +94,20 @@ Predictions, over our own cell measured in the same flow:
 | area | 0.98 to 1.02 | 1.1 to 1.5 | 0.8 to 1.2 |
 | shortest period | 2.0 to 2.2 ns | 3.1 to 3.8 ns | 6 to 9 ns |
 | the chip, forward pass | same | slower or the same | 0.4 to 0.6 of the speed |
+
+### 3, what came back (1:48 AM)
+
+| per cell | stored, kbf2 | here | |
+|---|---:|---:|---|
+| energy, no glitches | 7.02 pJ | 6.51, -7.3% | **missed**: I said within 5% |
+| energy, all glitches | 16.47 | 14.94, -9.3% | within the 10% |
+| clock | 2.92 | 2.93, +0.2% | within the 5% |
+| leakage | 126 uW | 116, -8% | within the 15% |
+| area | 5,826 um2 | 5,491, -5.8% | |
+| shortest period, typical | 2.95 ns | 3.16 | **missed**: 0.02 ns over the 3.138 asked for |
+
+292 routed sums right. It did not come back at the stored value. Either the way in changes the circuit, or the two flows differ, one sizing gates for the slow library and one for the typical.
+Two runs tell them apart, predicted before either:
+
+- The original `bf16_mesh.v`, untouched, through this flow: within 3% of the 6.51 and 14.94 above.
+- What this command makes of the design, through the stored block's own flow (`mc_route.sh`, slow and fast libraries, 7.5 ns): within 3% of 7.02 and 16.47, clock within 2% of 2.92.

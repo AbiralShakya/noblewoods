@@ -200,7 +200,8 @@ def text(found: Mapping[str, Any]) -> str:
             lines.append(f"  {r['step']:28s}refused: {r['refused']}")
             continue
         most = f"energy {_pc(r['least_energy'])}" + ("" if r["most_speed"] is None else f", speed {_x(r['most_speed'])}")
-        reach = "" if not r["energy_range"] else f"   (yours{', at +-' + format(found['error'], '.0%') if found['error'] else ''}: {_pc(r['energy_range'][0])} to {_pc(r['energy_range'][-1])})"
+        how = found.get("range_is") or f"yours, at +-{found['error']:.0%}"
+        reach = "" if not r["energy_range"] else f"   ({how}: {_pc(r['energy_range'][0])} to {_pc(r['energy_range'][-1])})"
         lines.append(f"  {r['step']:28s}{_x(r['speed']):>9s}{_pc(r['energy']):>10s}   {most}{reach}")
     a, b = found["clock_before"], found["clock_after"]
     lines += ["", f"  The clock is {a['ns']:.3f} ns, set by {a['set_by']}" + ("." if abs(a["ns"] / b["ns"] - 1) < 1e-6 else f". With yours it is {b['ns']:.3f} ns, set by {b['set_by']}."), "  " + found["note"], *(["  " + found["warning"]] if found.get("warning") else [])]
