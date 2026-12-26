@@ -1,0 +1,46 @@
+{
+ "v12298": {
+  "source": "https://github.com/vllm-project/vllm/pull/12298, 22 January 2025, the block headed Before",
+  "gpu": "one A100, memory size not stated",
+  "server": "vLLM V1 of January 2025: VLLM_USE_V1=1 vllm serve meta-llama/Llama-3.2-1B-Instruct --max-num-batched-tokens 2048 --no-enable-prefix-caching",
+  "client": "benchmark_serving.py, ShareGPT, --ignore-eos --num-prompts 6000 --request-rate 60, seed 0 (its default)",
+  "model": "llama3_2_1b",
+  "rate": 60,
+  "requests": 6000,
+  "seed": 0,
+  "slots": 1024,
+  "tokens": 2048,
+  "printed": {
+   "prompt": 1322102,
+   "answer": 1205048
+  },
+  "prompt_first": false,
+  "decode_scale": 1.0,
+  "hosts_ms": [
+   0,
+   1
+  ]
+ },
+ "v8918": {
+  "source": "https://github.com/vllm-project/vllm/issues/8918, 27 September 2024, the block headed On v0.5.4",
+  "gpu": "NVIDIA A100-SXM4-40GB (AWS), one",
+  "server": "vLLM 0.5.4: vllm serve meta-llama/Llama-2-7b-chat-hf --swap-space 16, FP16, defaults",
+  "client": "benchmark_serving.py, ShareGPT, --request-rate 1 --num-prompts 30 --seed 10; answers may stop early",
+  "model": "llama2_7b.json",
+  "rate": 1,
+  "requests": 30,
+  "seed": 10,
+  "slots": 256,
+  "tokens": 4096,
+  "prompt_first": true,
+  "decode_scale": 1.311,
+  "hosts_ms": [
+   0,
+   8
+  ],
+  "printed": {
+   "prompt": 9643,
+   "answer": 4572
+  }
+ }
+}

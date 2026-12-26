@@ -568,6 +568,28 @@ def build_parser() -> argparse.ArgumentParser:
     me.add_argument("--tiers", metavar="FILE", help="your own memories and host link, in the form of data/host/memory_tiers.yaml")
     _add_script_flags(me, "print the answer as one JSON object")
 
+    tr = sub.add_parser("traffic", help="requests that arrive at random on one chip with continuous batching: time to first token and per token at the median, 95% and 99%, "
+                                        "the highest rate within your limits, and why the slow ones were slow".replace("%", "%%"), epilog=_EXIT_CODES)
+    tr.add_argument("model", nargs="?", default="llama3_1_8b", help=_MODEL_HELP)
+    tr.add_argument("chip", nargs="?", default="a100_vllm_graph", help="chip spec, or preset name (default a100_vllm_graph, one A100 under vLLM)")
+    tr.add_argument("--lengths", default="azure-conv", metavar="WHAT", help="azure-conv or azure-code (fetched once), a CSV of yours with columns prompt and output, or 512:128 for every request")
+    tr.add_argument("--rate", type=_positive_seconds, metavar="R", help="requests a second (default: the highest that meets the limits)")
+    tr.add_argument("--first-token", type=_positive_seconds, default=2.0, metavar="SECONDS", help="limit on the time to the first token (default 2)")
+    tr.add_argument("--per-token", type=_positive_seconds, default=0.1, metavar="SECONDS", help="limit on a request's mean time per token after it (default 0.1)")
+    tr.add_argument("--share", type=_share, default=0.99, help="share of the requests that must meet both limits (default 0.99)")
+    tr.add_argument("--requests", type=_positive_int, default=4000, help="requests to simulate (default 4000)")
+    tr.add_argument("--seed", type=_whole_number, default=0, help="another draw of the traffic")
+    tr.add_argument("--slots", type=_positive_int, default=256, help="most requests in a batch: vLLM's max_num_seqs (default 256, vLLM's on an A100)")
+    tr.add_argument("--step-tokens", type=_positive_int, default=2048, help="most tokens in a step: vLLM's max_num_batched_tokens (default 2048, vLLM's on an A100)")
+    tr.add_argument("--vllm", default="0.35", choices=("0.35", "0.7", "0.5"), help="whose time between two steps on the host: 0.35 (default) plans ahead and takes none, 0.7 is early 2025, 0.5 is 2024 "
+                                                                                    "and reads whole prompts before it generates")
+    tr.add_argument("--host-ms", type=float, metavar="MS", help="your own time between two steps on the host, in place of that")
+    tr.add_argument("--chips", type=_positive_int, default=1, help="chips that serve, each doing everything; requests go round them in turn (default 1)")
+    tr.add_argument("--split", metavar="P:D", help="P chips that only read prompts and D that only generate, beside as many that do both")
+    tr.add_argument("--link", type=_positive_seconds, metavar="GB/S", help="what each reading chip sends its caches over, GB a second (default 24: measured on A100s with a 200 Gb/s port each)")
+    tr.add_argument("--memory-share", type=_share, default=0.9, help="share of the memory the server may fill: vLLM's gpu_memory_utilization (default 0.9)")
+    _add_script_flags(tr, "print the answer as one JSON object")
+
     # vlsr.rack owns its options; main() hands it the arguments before this parser runs.
     sub.add_parser("rack", add_help=False, help="a model on N chips: per-level collective time and energy, scaling "
                                                 "efficiency, rack power (vlsr rack --help for its options, and "
@@ -910,6 +932,20 @@ def _cmd_memory(a: argparse.Namespace, reply: Optional[_Reply] = None) -> int:
         reply.give(found)
     else:
         print(memory_tiers.text(found))
+    return 0
+
+
+def _cmd_traffic(a: argparse.Namespace, reply: Optional[_Reply] = None) -> int:
+    from vlsr import traffic
+
+    if a.host_ms is not None and not 0 <= a.host_ms < 1e6:
+        raise ValueError("--host-ms: give a time in milliseconds, 0 or more")
+    found = traffic.answer(a.model, a.chip, source=a.lengths, rate=a.rate, first_token=a.first_token, per_token=a.per_token, share=a.share, requests=a.requests, seed=a.seed, slots=a.slots, tokens=a.step_tokens,
+                           vllm=a.vllm, host_ms=a.host_ms, memory_share=a.memory_share, chips=a.chips, split=a.split, link=a.link, say=lambda line: print(line, file=sys.stderr))
+    if reply is not None:
+        reply.give(found)
+    else:
+        print(traffic.text(found))
     return 0
 
 
@@ -4715,7 +4751,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     av = list(sys.argv[1:] if argv is None else argv)
     # argparse takes any unambiguous prefix of an option, so --js is --json too where no --json-out competes. A command
     # without --json refuses it, and that refusal is a JSON object too.
-    prefix = len(av) > 1 and av[0] in ("run", "design", "rack", "roofline", "compare", "circuit", "layer", "memory", "sweep", "doctor")
+    prefix = len(av) > 1 and av[0] in ("run", "design", "rack", "roofline", "compare", "circuit", "layer", "memory", "traffic", "sweep", "doctor")
     as_json = "--json" in av or (prefix and any(len(word) > 2 and "--json".startswith(word) for word in av[1:]))
     try:
         code = _json_main(av) if as_json else _dispatch(av)
@@ -4843,11 +4879,11 @@ def _command(av: List[str], reply: Optional[_Reply] = None) -> int:
                 return _cmd_compare(args, reply)
             except SetupError as e:
                 return refused(e)
-        if args.command == "circuit":
+        if args.command in ("circuit", "traffic"):
             from vlsr.doctor import SetupError
 
             try:
-                return _cmd_circuit(args, reply)
+                return (_cmd_circuit if args.command == "circuit" else _cmd_traffic)(args, reply)
             except SetupError as e:
                 return refused(e)
         if args.command == "layer":

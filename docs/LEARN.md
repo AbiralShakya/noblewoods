@@ -1,6 +1,6 @@
 # Learn it in half an hour
 
-Eight questions, each answered by one command you run yourself. They go from a circuit to a rack. The [book](https://abiralshakya.github.io/noblewoods/) derives what is behind each one.
+Nine questions, each answered by one command you run yourself. They go from a circuit to a rack. The [book](https://abiralshakya.github.io/noblewoods/) derives what is behind each one.
 
 Install first, in a clone of this repository with Python 3.12 or newer: `pip install ".[ui,mapping]"`. The first command that needs a new plan takes the longest; most take 5 to 30 seconds.
 
@@ -105,6 +105,16 @@ At 32,768 tokens one user's cache is 36 layers x 2 x 1,024 values x 2 bytes x 32
 | the same, if the chip cannot load and compute at once | 145 | 0.97 s |
 
 Loading 4.8 GB at 24.8 GB/s takes 195 ms, and a user waits for three such loads. **A cache in slow memory is fine to keep and too slow to read for every token.** CXL memory gives the same figures as the server's DRAM, because both arrive over the same PCIe link. We predicted two published systems first: loading under vLLM took 9 to 27% longer than we said, and reading the cache for every token 23 to 68% longer. [What was checked and what was not](results/memory_tiers.md).
+
+## 9. How many requests can one GPU take before people notice?
+
+```bash
+vlsr traffic                     # Llama-3.1-8B on an A100, the lengths of real conversations, arriving at random
+```
+
+6.5 a second, if 99% of requests are to get their first token within 2 seconds and the rest at 10 a second or faster. At that rate the median token takes 32 ms and the slowest 1% take 100. **61% of what the slowest wait for is other people's prompts,** read by the same chip between their tokens. An average hides all of this.
+
+That is the answer to trust least on this page. On one published server our first try was 63% too high; two faults were found and fixed, and it is still 17 to 24% too high there. A published search for the highest rate of a 33B model found 1.21 requests a second where we had predicted 0.85 to 1.38. [Every comparison](results/traffic.md).
 
 ## Then put in your own
 

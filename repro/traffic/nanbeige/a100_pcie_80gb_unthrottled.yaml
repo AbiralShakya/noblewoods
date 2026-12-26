@@ -1,0 +1,3 @@
+# a100_pcie_80gb_unthrottled.yaml as a design file, which takes --format
+hardware: {extends: ../a100_pcie_80gb_unthrottled_system.yaml}
+options: {exclude_terms: [launch]}

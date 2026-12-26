@@ -47,6 +47,7 @@ vlsr doctor                   # checks the install
 vlsr ui                       # the app: where a token's time and energy go, part by part
 vlsr circuit                  # what each block of a 45 nm chip of ours is worth, on Qwen3-8B
 vlsr circuit sram --energy x0.5
+vlsr traffic                  # requests arriving at random: the slowest 1%, and the most one GPU can take
 vlsr memory                   # where the KV cache should live: HBM, server memory, CXL or flash
 vlsr layer mla --against gqa  # two attention layers in PyTorch: which chips each one is for (needs torch)
 vlsr roofline qwen3_8b nw45_vlsr_realistic --batch 16     # one screen: 261 tokens/s on a 45 nm chip of ours, and what limits it

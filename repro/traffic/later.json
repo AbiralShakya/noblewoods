@@ -1,0 +1,12 @@
+{
+ "read128": {"what": "Qwen3-8B, A100-SXM4-80GB, vLLM main of December 2026: 1,024 prompts of 128 tokens for one token each, 128 users at once, prompt tokens a second",
+  "source": "https://github.com/vllm-project/vllm/pull/77712, table under End-to-End Paired A/B, column off", "model": "qwen3_8b", "prompt": 128, "answer": 1, "requests": 1024, "at_once": 128, "slots": 128, "tokens": 8192},
+ "write64": {"what": "the same server: 64 prompts of 128 tokens at once, 1,024 out, answer tokens a second", "source": "the same", "model": "qwen3_8b", "prompt": 128, "answer": 1024, "requests": 64, "at_once": 64, "slots": 128, "tokens": 8192},
+ "write128": {"what": "the same with 128 at once", "source": "the same", "model": "qwen3_8b", "prompt": 128, "answer": 1024, "requests": 128, "at_once": 128, "slots": 128, "tokens": 8192},
+ "batch32": {"what": "Llama-3.1-8B, A100-SXM4-80GB, vllm bench latency: 32 prompts of 256 tokens, 512 out, seconds for all, vLLM main of November 2026",
+  "source": "https://github.com/vllm-project/vllm/pull/68185, raw end-to-end results, off", "model": "llama3_1_8b", "prompt": 256, "answer": 512, "requests": 32, "at_once": 32, "slots": 256, "tokens": 8192},
+ "batch64": {"what": "the same with 64", "source": "the same", "model": "llama3_1_8b", "prompt": 256, "answer": 512, "requests": 64, "at_once": 64, "slots": 256, "tokens": 8192},
+ "batch128": {"what": "the same with 128", "source": "the same", "model": "llama3_1_8b", "prompt": 256, "answer": 512, "requests": 128, "at_once": 128, "slots": 256, "tokens": 8192},
+ "burst": {"what": "Llama-3.1-8B, A100-SXM4-80GB, vLLM main of February 2026, vllm bench serve --request-rate 20 --num-prompts 200, its default lengths of 1,024 in and 128 out",
+  "source": "https://github.com/vllm-project/vllm/pull/34789, table 1, column Main", "model": "llama3_1_8b", "prompt": 1024, "answer": 128, "requests": 200, "rate": 20, "slots": 256, "tokens": 2048}
+}

@@ -1,0 +1,5 @@
+{
+ "source": "https://johnmusgrave.com/p/vllm-throughput-latency-sweep-on, 25 May 2026, the table",
+ "what": "Llama-3.1-8B BF16, one A100 40 GB at Lambda, vLLM 0.23.0 with its defaults, vllm bench serve: random 1,024 in, 128 out, --ignore-eos, --max-concurrency C --num-prompts 20 C",
+ "model": "llama3_1_8b", "prompt": 1024, "answer": 128, "users": [1, 2, 4, 8, 16, 32, 64]
+}
