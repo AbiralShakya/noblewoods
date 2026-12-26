@@ -134,7 +134,9 @@ The two decode numbers agree partly through errors that cancel; the page says ho
 | SerDes energy against channel loss | published links, held out | 6 | 29% | 48% | no | [PHYSICS](PHYSICS.md) |
 | Router, energy of a toggled bit | Piton | 1 range | | -18 to -58% | no | [PHYSICS](PHYSICS.md) |
 | 16 nm: SRAM energy; multiply-add energy; router area | Simba's chip | 1 each | | -14%, -1%; **+106%; -64%** | yes | [architecture](studies/architecture.md) |
-| TPU v1's measured power, our cells at 28 nm: total; idle; work | ISCA 2017 | 1 chip | | +24 to +34%; -27 to -32%; **x 2.5 to 2.8** | no | [tpu_v1_power](results/tpu_v1_power.md) |
+| TPU v1's measured power, our cells at 28 nm, no zeros in the data: total; idle; work | ISCA 2017 | 1 chip | | +24 to +34%; -27 to -32%; **x 2.5 to 2.8** | no | [tpu_v1_power](results/tpu_v1_power.md) |
+| The same with half the activations zero, `accuracy.int8_zeros: half_relu`; its zeros are not published | ISCA 2017 | 1 chip | | -1 to -9%; -27 to -32%; x 1.5 to 1.6 | no | the same |
+| Energy of an INT8 multiply-add with half zeros, over none | Keller 2022 | 1 ratio | | 0.54 to 0.77 for 0.63 | in part | the same |
 | HBM read energy, random data, whole pages; the most rows its rules allow | H200, Olgun 2026 | 1; 1 | | -38%; -3% | no | `python -m vlsr.ideas.library.study_circuits_hbm` |
 | HBM2 streams, share of the pins | DRAMsim3, Ramulator | 2 | +1% | | no | [simulator_crosscheck](results/simulator_crosscheck.md) |
 | HBM2 random reads of 32 to 128 bytes | DRAMsim3, Ramulator | 3 | half the rate | | no | [simulator_crosscheck](results/simulator_crosscheck.md) |

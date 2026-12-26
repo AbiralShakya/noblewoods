@@ -1,0 +1,50 @@
+{
+ "about": "INT8 multiply-add above clocked idle, by the activations it is given: NanGate45, 1.1 V, 25 C, 3.138 ns, the routed 4 x 4 blocks g32 and w21 of nangate45_format_blocks.json laid out and simulated again, 25 December 2026. *_zeros: that share of Gaussian activations is set to zero at random. *_relu: the lowest share is cut to zero and the rest is positive, as a ReLU leaves it. Weights stay Gaussian. All 392 vectors of every run match.",
+ "flow": "physical/openroad/number_formats/zeros.sh; OpenROAD d623365, Yosys 0.68, Icarus 13.0. The no_zeros rows repeat the stored blocks (2.362 and 2.007 pJ with glitches) within 0.2%.",
+ "cells": {
+  "g32": {
+   "no_zeros": {
+    "pj_per_mac": 0.9378,
+    "pj_per_mac_with_glitches": 2.3665
+   },
+   "quarter_zeros": {
+    "pj_per_mac": 0.8826,
+    "pj_per_mac_with_glitches": 2.1802
+   },
+   "half_zeros": {
+    "pj_per_mac": 0.7541,
+    "pj_per_mac_with_glitches": 1.7589
+   },
+   "three_quarters_zeros": {
+    "pj_per_mac": 0.563,
+    "pj_per_mac_with_glitches": 1.1578
+   },
+   "half_relu": {
+    "pj_per_mac": 0.5813,
+    "pj_per_mac_with_glitches": 1.1819
+   },
+   "three_quarters_relu": {
+    "pj_per_mac": 0.469,
+    "pj_per_mac_with_glitches": 0.7999
+   }
+  },
+  "w21": {
+   "no_zeros": {
+    "pj_per_mac": 0.7584,
+    "pj_per_mac_with_glitches": 2.0084
+   },
+   "half_zeros": {
+    "pj_per_mac": 0.5945,
+    "pj_per_mac_with_glitches": 1.4517
+   },
+   "half_relu": {
+    "pj_per_mac": 0.4648,
+    "pj_per_mac_with_glitches": 0.9906
+   },
+   "three_quarters_relu": {
+    "pj_per_mac": 0.3492,
+    "pj_per_mac_with_glitches": 0.6337
+   }
+  }
+ }
+}

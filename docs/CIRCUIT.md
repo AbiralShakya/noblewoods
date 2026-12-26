@@ -49,8 +49,8 @@ The same is in the app, `vlsr ui`, under Circuits: pick a block and drag its ene
 ## 3. How far to trust it
 
 - **The chip is ours and has not been built.** It is `examples/chips/nw45_vlsr_realistic.yaml`: 45 nm, open cells, eight arrays, two HBM4 stacks. A block that matters little there can matter more on another chip. `--chip` takes your own.
-- **The energy of a multiply-add** is within 30% of two published units at 32 and 28 nm. An SRAM read is 0.84 of 18 published chips on average, and any one of them is off by a factor of two either way.
-- **A whole chip.** With our INT8 cell and SRAM in it, Google's first TPU comes out 24 to 34% above its measured power, and the arithmetic alone 2.5 to 2.8 times too high ([page](results/tpu_v1_power.md)). Read the `mac:int8` row as an upper limit. No whole chip has checked the BF16 row.
+- **The energy of a multiply-add** is within 30% of two published units at 32 and 28 nm. An SRAM read, as this chip draws it, is 1.6 times the average of 18 published chips, and any one of them is off by a factor of two either way. So the `sram` row is an upper limit too.
+- **A whole chip.** With our INT8 cell and SRAM in it, and half of its data zero, Google's first TPU comes out at 37 to 40 W where 40 were measured, but with a third too little idle power and half too much for the arithmetic ([page](results/tpu_v1_power.md)). Two NVIDIA chips also spend less on an INT8 multiply-add than ours does. Read the `mac:int8` row as an upper limit. No whole chip has checked the BF16 row.
 - **Wires set by their capacitance** are right to about 20%. **Interfaces are not:** what we draw is 6 to 13 times cheaper than whole published ones, so give `hbm_phy` a measured number.
 - **HBM read energy** may be up to 38% low. That makes every row above look a little larger than it is.
 - The array was checked against its RTL: 2 to 8% too fast.

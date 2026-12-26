@@ -13,7 +13,20 @@ CNN0_TOPS = 86.0                      # a multiply and an add each count
 GATE_NM, WIRE_NM, VOLTS = 117, 90, (0.86, 0.90)
 
 
-def predict(volts: float):
+DATA = (None, "half_relu", "three_quarters_relu")          # CNN0's zeros are not published: none, half and three quarters of the activations
+
+
+def cell_pj(cell, data):
+    """Our INT8 multiply-add at 45 nm: the routed cell's switching and the glitches the chip adds, each by what zeros do to it."""
+    from vlsr import accuracy
+    from vlsr.array_corrections import glitch_pj, zeros_factor
+    with accuracy.scope({"array_glitches": "spice"}):
+        glitches = glitch_pj("int8", 0.0)
+    still, moving = zeros_factor(data) if data else (1.0, 1.0)
+    return (cell["energy_pj"] - glitches) * still + glitches * moving
+
+
+def predict(volts: float, data=None):
     from vlsr import bundled
     from vlsr.ideas.circuits import installed
     from vlsr.node_scaling import _cell
@@ -26,18 +39,18 @@ def predict(volts: float):
     bits = CLOCK_GHZ * 1e9 * 8 * (256 + 1024)
     watts = {"clock of the cells": CELLS * CLOCK_GHZ * 1e9 * cell["idle_pj"] * move * 1e-12,
              "leakage, as at 45 nm": CELLS * cell["leakage_w"] + SRAM_MIB * 2 ** 23 * sram["leakage_w"],
-             "multiply-adds": macs * cell["energy_pj"] * move * 1e-12,
+             "multiply-adds": macs * cell_pj(cell, data) * move * 1e-12,
              "SRAM reads and writes": bits * (sram["energy_pj"] + sram["write_pj"]) * move * 1e-12}
     idle = watts["clock of the cells"] + watts["leakage, as at 45 nm"]
     work = watts["multiply-adds"] + watts["SRAM reads and writes"]
-    return {"volts": volts, "energy_factor": move, "pj_per_multiply_add": cell["energy_pj"] * move, "watts": watts, "idle_w": idle, "work_w": work, "total_w": idle + work}
+    return {"volts": volts, "zeros": data or "none", "energy_factor": move, "pj_per_multiply_add": cell_pj(cell, data) * move, "watts": watts, "idle_w": idle, "work_w": work, "total_w": idle + work}
 
 
 def table():
-    rows = [predict(v) for v in VOLTS]
+    rows = [predict(v, d) for d in DATA for v in VOLTS]
     slope = (1 - TENTH) * BUSY_W / 0.9          # watts from no load to full load, by the line from 10% to 100%
     return {"ours": rows, "measured": {"idle_w": IDLE_W, "work_w": BUSY_W - IDLE_W, "work_w_by_slope": slope, "total_w": BUSY_W},
-            "off": [{"idle": r["idle_w"] / IDLE_W, "work": r["work_w"] / (BUSY_W - IDLE_W), "work_by_slope": r["work_w"] / slope, "total": r["total_w"] / BUSY_W} for r in rows]}
+            "off": [{"zeros": r["zeros"], "volts": r["volts"], "idle": r["idle_w"] / IDLE_W, "work": r["work_w"] / (BUSY_W - IDLE_W), "work_by_slope": r["work_w"] / slope, "total": r["total_w"] / BUSY_W} for r in rows]}
 
 
 if __name__ == "__main__":

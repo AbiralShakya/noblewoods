@@ -97,6 +97,9 @@ OPTIONS: Dict[str, tuple] = {
                      "A product fused with element work (a gate, a softmax): the products' own SRAM traffic runs beside the array, and the "
                      "vector lanes start when it is done. Without it every read of the kernel ends before any compute starts.",
                      "vlsr/derivations/fused_stage_sim.py, docs/results/fused_stages.md"),
+    "int8_zeros": (("quarter_zeros", "half_zeros", "three_quarters_zeros", "half_relu", "three_quarters_relu"),
+                   "The activations have no zeros, as in most language models. The INT8 cell was simulated again with a share of them zero, at random or cut as a ReLU cuts them.",
+                   "data/number_formats/int8_zeros.json, docs/results/tpu_v1_power.md"),
     "array_glitches": (("counted", "spice"),
                        "Switching of the multiplier-adders before they settle, which the routed blocks' zero-delay activity leaves "
                        "out. INT8 is our measurement with cell delays; bf16 borrows the ratio of our E4M3 cell. spice keeps 42% of "
@@ -224,7 +227,7 @@ def scope(options: Optional[Mapping[str, str]], *, hbm_stacks: int = 2):
     """``hbm_stacks`` sizes the reorder buffer of ``expert_weights``."""
     token = _active.set(check(options))
     try:
-        if any(choice(name) for name in ("weight_load", "array_drain", "array_glitches", "expert_weights", "corner")):
+        if any(choice(name) for name in ("weight_load", "array_drain", "array_glitches", "int8_zeros", "expert_weights", "corner")):
             from vlsr.array_corrections import installed
         else:
             installed = nullcontext

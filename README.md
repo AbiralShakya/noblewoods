@@ -70,6 +70,6 @@ On Python 3.10 and 3.11 use `".[ui]"`: our own chips are then mapped with a simp
 | **Experimental** | racks, optics, packaging, 7 nm and below, thermal limits, serving fleets | parts are checked, whole answers are not |
 | **Do not use** without a measured input of your own | chiplets, meshes of cores, wafers; eager PyTorch decoding; memory of a sharded training run | chiplets up to 25 times too fast and a wafer 208 times; a change in eager decoding off by 6.8 times; memory 18 to 21% too low |
 
-HBM read energy is up to 38% below an H200's, and we do not know why. Our INT8 multiply-add takes too much energy: with it, Google's first TPU comes out 24 to 34% above its measured power, and its arithmetic alone 2.5 to 2.8 times ([page](docs/results/tpu_v1_power.md)). [Every comparison we have made](docs/ERRORS.md), the bad ones included.
+HBM read energy is up to 38% below an H200's, and we do not know why. Our INT8 multiply-add takes 1.2 to 2.1 times what two NVIDIA chips spend on theirs. With it and half of its data zero, Google's first TPU comes out at 37 to 40 W where 40 were measured, the arithmetic 1.5 times too high and idle a third too low ([page](docs/results/tpu_v1_power.md)). [Every comparison we have made](docs/ERRORS.md), the bad ones included.
 
 MIT License. See [LICENSE](LICENSE) and [third-party notices](THIRD_PARTY_NOTICES).

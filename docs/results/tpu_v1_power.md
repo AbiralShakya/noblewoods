@@ -1,6 +1,6 @@
 # TPU v1: a whole chip's power, idle and at work
 
-25 December 2026. Script: `python repro/tpu_v1_power.py`. **Not a blind test:** Google's numbers were read before ours were worked out. Nothing was adjusted afterwards.
+25 December 2026. Script: `python repro/tpu_v1_power.py`. **Not a blind test:** Google's numbers were read before ours were worked out. The first comparison had no zeros in the data and was 2.5 to 2.8 times too high for the work. Nothing was fitted to the chip.
 
 **Question.** `vlsr circuit` says how much of a step a better multiplier or a better SRAM could save. That depends on how a chip's energy divides between them. Parts of ours have been compared with silicon one at a time. Does the whole add up to a real chip?
 
@@ -8,22 +8,34 @@
 
 **Ours.** The INT8 cell and the SRAM bit of `nw45_vlsr_realistic`, moved from 45 to 28 nm by the rule every other node uses: pitches of 117 and 90 nm, and 0.86 to 0.90 V, because the chip's voltage is not published. The work is CNN0 at its published 86 TOPS.
 
-| Watts | Ours | Measured | Ours over measured |
-|---|---:|---:|---:|
-| Idle: clock of the cells 14.9 to 16.3, leakage 4.2 | 19.1 to 20.5 | 28 | 0.68 to 0.73 |
-| Work: multiply-adds 28.8 to 31.6, SRAM 1.5 to 1.7 | 30.3 to 33.2 | 12 | **2.5 to 2.8** |
-| Total | 49.4 to 53.7 | 40 | 1.24 to 1.34 |
+**What zeros do.** Our cell had only been measured with operands that have few zeros, as language models have. A convolutional network with ReLU is full of them, and a multiplier given a zero hardly switches. So the routed cell was laid out and simulated again with other activations (`physical/openroad/number_formats/zeros.sh`). The old case came back within 0.2%.
 
-**The total is 24 to 34% high and the split is wrong.** We give the arithmetic 2.5 to 2.8 times what this chip spends on work. It may be worse. The paper also says that at a tenth of the load the chip draws 88% of full power. A straight line through those two points leaves 5.3 W for the work, and ours is then about 6 times too high.
+| Activations | Energy of a multiply-add, over none zero | Written down before the run |
+|---|---:|---:|
+| a quarter, a half, three quarters zero at random | 0.93, 0.77, 0.53 | 0.85, 0.62, 0.38 |
+| half cut to zero by a ReLU, the rest positive | **0.54** | 0.55 |
+| three quarters cut by a ReLU | 0.40 | |
 
-**Two other chips lean the same way.** Our INT8 multiply-add is 106% above Simba's at 16 nm ([architecture](../studies/architecture.md)), and our systolic cells do 20 to 44% fewer operations a joule than NVIDIA's chip at 5 nm ([circuits](../studies/circuits.md)). So our INT8 cell takes too much energy, by 1.2 to 2.8 times.
+NVIDIA's 5 nm chip shows the same: half zeros take its energy to 0.63 ([Keller et al.](../studies/circuits.md)). A leaner cell with a 21-bit sum gives 0.53 for the ReLU case.
 
-**Why, as far as is known**
+**The chip.** CNN0's zeros are not published, so all three cases are here.
 
-- *Zeros.* Our cell was measured with operands that have few zeros. A convolutional network has many. NVIDIA's 5 nm chip does 12 operations a joule with none and 19 with half ([Keller et al.](../studies/circuits.md)), so half zeros would take ours to about 18 W. That is not enough by itself, and CNN0's zeros are not published.
-- *The cell.* Ours is synthesized from an open library. Google's was not described.
-- *Idle.* Ours leaves out the DRAM and PCIe interfaces, the control and the clock outside the array, so it should be low. Leakage is left as at 45 nm.
+| Watts | Measured | No zeros | Half, ReLU | Three quarters, ReLU |
+|---|---:|---:|---:|---:|
+| Idle: clock of the cells 14.9 to 16.3, leakage 4.2 | 28 | 19.1 to 20.5 | the same | the same |
+| Work: multiply-adds, and 1.5 to 1.7 for SRAM | 12 | 30.3 to 33.2 | 17.4 to 19.1 | 13.3 to 14.6 |
+| Total | 40 | 49.4 to 53.7 | 36.5 to 39.6 | 32.4 to 35.1 |
+| Work, ours over measured | | **2.5 to 2.8** | **1.5 to 1.6** | 1.1 to 1.2 |
 
-**What it means for `vlsr circuit`.** The saving from a better INT8 multiplier is probably overstated, and most for data with many zeros. Read its row as an upper limit. This says nothing about the BF16 cell, which no published whole chip has checked.
+**What it says**
 
-**What would settle it.** A chip with its power measured block by block, or the cell's energy measured again with a network's own zeros.
+- With half zeros the total is within 1 to 9% of the chip, but not for a good reason: idle is a third too low and work half too high.
+- Idle leaves out the DRAM and PCIe interfaces, the control and the clock outside the array, so it should be low. Leakage is left as at 45 nm.
+- Work may be further off. The paper also says that at a tenth of the load the chip draws 88% of full power. A straight line through those two points leaves 5.3 W for the work, and ours with half zeros is then 3.3 to 3.6 times too high.
+- **Two other chips lean the same way.** Our INT8 multiply-add is 106% above Simba's at 16 nm ([architecture](../studies/architecture.md)), and our systolic cells do 20 to 44% fewer operations a joule than NVIDIA's chip at 5 nm with no zeros ([circuits](../studies/circuits.md)). Both of those use dot products, which need fewer registers than our systolic cell.
+
+**In the engine.** `accuracy: {use: corrected, int8_zeros: half_relu}` prices INT8 for a network with zeros; `quarter_zeros`, `half_zeros`, `three_quarters_zeros` and `three_quarters_relu` are the others. The default stays at no zeros, which is right for most language models. With it, Qwen3-8B at 16 users would take 2.5% less energy.
+
+**What it means for `vlsr circuit`.** For language models, the saving from a better INT8 multiplier is still an upper limit, by the two NVIDIA chips. No whole chip has checked the BF16 cell.
+
+**What would settle it.** A chip with its power measured block by block.

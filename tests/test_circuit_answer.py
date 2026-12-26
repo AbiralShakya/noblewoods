@@ -105,15 +105,30 @@ def test_the_workbench_gives_the_command_s_answer():
 
 
 def test_tpu_v1_power_is_as_the_page_says():
-    """docs/results/tpu_v1_power.md: the total is high by a quarter to a third, and the work by 2.5 to 2.8 times. A better cell should change this test and the page together."""
+    """docs/results/tpu_v1_power.md, by the zeros in the data. A better cell should change this test and the page together."""
     import importlib.util
     from pathlib import Path
     spec = importlib.util.spec_from_file_location("tpu_v1_power", Path(__file__).resolve().parents[1] / "repro" / "tpu_v1_power.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     off = module.table()["off"]
-    assert [round(r["total"], 2) for r in off] == [1.24, 1.34] and [round(r["idle"], 2) for r in off] == [0.68, 0.73]
-    assert [round(r["work"], 1) for r in off] == [2.5, 2.8] and [round(r["work_by_slope"], 1) for r in off] == [5.7, 6.2]
+    assert [round(r["total"], 2) for r in off] == [1.24, 1.34, 0.91, 0.99, 0.81, 0.88] and [round(r["idle"], 2) for r in off] == [0.68, 0.73] * 3
+    assert [round(r["work"], 1) for r in off] == [2.5, 2.8, 1.5, 1.6, 1.1, 1.2] and [round(r["work_by_slope"], 1) for r in off[2:4]] == [3.3, 3.6]
+
+
+def test_zeros_in_the_data_make_an_int8_multiply_add_cheaper_and_nothing_else():
+    from vlsr.array_corrections import zeros_factor
+    assert zeros_factor("no_zeros") == (1.0, 1.0)
+    for less, more in (("quarter_zeros", "half_zeros"), ("half_zeros", "three_quarters_zeros"), ("half_zeros", "half_relu"), ("half_relu", "three_quarters_relu")):
+        assert all(0 < b < a < 1 for a, b in zip(zeros_factor(less), zeros_factor(more)))
+    from vlsr import accuracy
+    from vlsr.ideas.circuits import _spec, installed
+    from vlsr import bundled
+    spec = _spec(bundled.chip(c.CHIP))
+    plain, zeros = installed(spec), installed({**spec, "accuracy": {"use": "corrected", "int8_zeros": "half_relu"}})
+    assert zeros["mac:int8"]["energy_pj"] == pytest.approx(0.55 * plain["mac:int8"]["energy_pj"], rel=0.02)
+    assert zeros["mac:int8"]["idle_pj"] == plain["mac:int8"]["idle_pj"] and dict(zeros["mac:bf16"].values) == dict(plain["mac:bf16"].values)
+    assert accuracy.choice("int8_zeros") is None
 
 
 def test_an_install_without_the_planner_says_so():

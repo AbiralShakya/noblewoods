@@ -75,6 +75,18 @@ def glitch_pj(fmt, pj_per_mac):
     return extra * (SPICE_SHARE if accuracy.choice("array_glitches") == "spice" else 1.0)
 
 
+@lru_cache(maxsize=1)
+def _zeros():
+    return json.loads(resource_path("data", "number_formats", "int8_zeros.json").read_text())["cells"]["g32"]
+
+
+def zeros_factor(data):
+    """(switching, glitches) of an INT8 multiply-add with these activations over one without zeros, both from the cell the glitches were measured on."""
+    now, was = _zeros()[data], _zeros()["no_zeros"]
+    still, moving = "pj_per_mac", "pj_per_mac_with_glitches"
+    return now[still] / was[still], (now[moving] - now[still]) / (was[moving] - was[still])
+
+
 def _edit(p, hbm_stacks):
     m = p["compute"][0]
     if m["kind"] != "systolic":
@@ -94,11 +106,15 @@ def _edit(p, hbm_stacks):
             m[field] = {f: v + held["pj_per_byte"] * FORMAT_BITS[f] / 8 for f, v in m[field].items()}
         m["assumptions"]["stream_buffer"] = (f"Derived: {held['bytes'] // 1024} KiB of registers put HBM reads back in order for the arrays, "
                                              f"{held['area_mm2']:.1f} mm2, not laid out (vlsr/array_corrections.py).")
+    if data := accuracy.choice("int8_zeros"):
+        m["energy_pj_per_mac"] = {f: v * (zeros_factor(data)[0] if f == "int8" else 1.0) for f, v in m["energy_pj_per_mac"].items()}
     if accuracy.choice("array_glitches"):
         extra = {f: glitch_pj(f, v) for f, v in m["energy_pj_per_mac"].items() if f in GLITCH_BLOCK}
         if accuracy.choice("weight_load") == "dot_tiles" and "int8" in extra:
             from vlsr.weight_arrival import DOT_TILE       # its adder tree has no register in front of it
             extra["int8"] = DOT_TILE["glitch_pj"] * (SPICE_SHARE if accuracy.choice("array_glitches") == "spice" else 1.0)
+        if data := accuracy.choice("int8_zeros"):
+            extra["int8"] = extra.get("int8", 0.0) * zeros_factor(data)[1]
         m["energy_pj_per_mac"] = {f: v + extra.get(f, 0.0) for f, v in m["energy_pj_per_mac"].items()}
         m["assumptions"]["energy_pj_per_mac"] = (m["assumptions"].get("energy_pj_per_mac", "") + " Glitches are added: measured for INT8, "
                                                  "the E4M3 cell's ratio for bf16 (vlsr/array_corrections.py).").strip()

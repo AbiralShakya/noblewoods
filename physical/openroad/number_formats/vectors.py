@@ -18,11 +18,17 @@ def codes(fmt, w, a, block):
     # block scale: a power of two that puts the block maximum just inside the element range (OCP MX)
     p=lambda m: 2.0**np.ceil(np.log2(m/top))
     return f(w,p(np.abs(w).max())), f(a,p(np.abs(a).max()))
+def shape(a,K):
+    # DATA: 'gauss' as before; 'zeros:0.5' a share of the activations is zero; 'relu:0.5' the lowest share is cut to zero and the rest is positive
+    kind,_,z=os.environ.get('DATA','gauss').partition(':')
+    if kind=='zeros': return np.where(np.random.default_rng(7).random(a.shape)<float(z),0.0,a)
+    if kind=='relu': return np.maximum(a-np.quantile(a,float(z)),0.0)
+    return a
 def mesh(out, fmt, W, gem, seed=0):
     rng=np.random.default_rng(seed); os.makedirs(out,exist_ok=True)
     AB=4 if fmt==2 else 8; WB=4 if fmt in(1,2) else 8; DW=W if gem else WB
     K=(16 if W==13 else 32) if fmt==2 else 64                                           # rows summed by one accumulator
-    w=rng.standard_normal((K,C)); a=rng.standard_normal((N+60,K))      # a full block, of which this mesh is the last 4 rows
+    w=rng.standard_normal((K,C)); a=shape(rng.standard_normal((N+60,K)),K)      # a full block, of which this mesh is the last 4 rows
     (wc,wv),(ac,av)=codes(fmt,w,a,K)
     hx=lambda vals,bits: "%x"%sum((int(v)&((1<<bits)-1))<<(i*bits) for i,v in enumerate(vals))
     top=K-R; T=N+41

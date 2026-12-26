@@ -21,3 +21,4 @@ against FP8 as it is.
 - `format_mesh.v`: INT8, INT4 x INT8, FP4 (E2M1) and FP8 (E4M3) cells with an exact W-bit sum.
 - `block_foot.v`: block sum x two block scales, rounded to fp32, added to the running sum.
 - `list.txt`: the twelve blocks. The result is `data/number_formats/nangate45_format_blocks.json`.
+- `zeros.sh`: a routed INT8 block again with a share of its activations zero. The result is `data/number_formats/int8_zeros.json`.
