@@ -5,8 +5,7 @@ import { ACTIONS_W, bestValue, type CompareColumn } from "../compareTable";
 import { systemLabel, type SeriesSummary } from "../frontierSummary";
 import { limitOf } from "../feasibility";
 import { LimitBadge } from "./Banners";
-import { TraceSwatch, seriesColor } from "./EdaWaveformPlot";
-import { MiniHardware3D, drawsBinding } from "./HardwareStage3D";
+import { TraceSwatch } from "./EdaWaveformPlot";
 import { Delta, IconButton, MenuSelect, cn } from "./ui/primitives";
 
 export interface CompareRow {
@@ -20,8 +19,19 @@ export interface CompareRow {
   removable: boolean;
 }
 
+/** What a design is, whatever the workload. */
+export interface About {
+  status?: "built" | "design" | "template";
+  facts?: string | null;
+  /** How far past answers for it were from measurements in this phase; null: nobody compared. */
+  record?: string | null;
+}
+
+const STATUS: Record<NonNullable<About["status"]>, string> = { built: "", design: "our design, not built", template: "template, not a chip" };
+
 interface Props {
   rows: CompareRow[];
+  about?: Map<string, About>;
   /** The numbers there is room for. */
   columns: CompareColumn[];
   rowHeight: number;
@@ -173,7 +183,7 @@ function Row({ r, p, baseline, best }: { r: CompareRow; p: Props; baseline: Comp
       className={cn("group border-b border-rule", hover && "bg-shell", sum && "cursor-pointer")}
     >
       <th scope="row" className="p-0 text-left font-normal">
-        <DesignCell r={r} p={p} against={baseline && !isBase ? baseline.sum : null} hidden={hidden} hover={hover} onToggle={act(() => p.onToggle(r.id))} />
+        <DesignCell r={r} p={p} against={baseline && !isBase ? baseline.sum : null} hidden={hidden} onToggle={act(() => p.onToggle(r.id))} />
       </th>
 
       {sum && ready ? p.columns.map((c, i) => {
@@ -223,59 +233,56 @@ function Row({ r, p, baseline, best }: { r: CompareRow; p: Props; baseline: Comp
   );
 }
 
-function DesignCell({ r, p, against, hidden, hover, onToggle }: { r: CompareRow; p: Props; /** What the row is compared to, if anything. */ against: SeriesSummary | null; hidden: boolean; hover: boolean; onToggle: (e: MouseEvent) => void }) {
+function DesignCell({ r, p, against, hidden, onToggle }: { r: CompareRow; p: Props; /** What the row is compared to, if anything. */ against: SeriesSummary | null; hidden: boolean; onToggle: (e: MouseEvent) => void }) {
   const { sum } = r;
-  const tall = p.rowHeight >= TALL_ROW;
-  const drawH = p.rowHeight - (tall ? 16 : 8);
-  const drawW = Math.round(Math.min(drawH * 1.25, p.nameWidth * 0.38));
+  const tall = p.rowHeight >= TALL_ROW, about = p.about?.get(r.id);
   // On one line a cut-off name loses its telling end ("AMD Instinct MI…"), so the short one takes over.
-  const textW = p.nameWidth - drawW - 60;
-  const name = (tall || r.name.length * 6.7 <= textW ? r.name : r.short).replace(/(\d) nm\b/, "$1\u00a0nm");
-  const clip = tall ? "line-clamp-2" : "truncate";
-  const inDrawing = drawsBinding(r.id, r.name, sum?.binding);
+  const name = (tall || r.name.length * 6.7 <= p.nameWidth - 60 ? r.name : r.short).replace(/(\d) nm\b/, "$1\u00a0nm");
+  const small = "text-[11px] leading-[15px] text-ink-3", clip = tall ? "line-clamp-2" : "truncate", status = about?.status && STATUS[about.status];
+  const record = about && about.record !== undefined ? (about.record ? (about.status === "design" ? about.record : `Against measurements: ${about.record}`) : "Never compared with a measurement") : null;
 
   return (
-    <div className="flex items-center gap-2 pr-1 pl-1.5" style={{ height: p.rowHeight - 1 }}>
+    <div className="flex items-start gap-2 py-2 pr-1 pl-1.5" style={{ maxHeight: tall ? undefined : p.rowHeight - 1 }}>
       <button
         type="button"
         onClick={onToggle}
         aria-pressed={!hidden}
         aria-label={`Show ${r.short} on the chart`}
         title={hidden ? "Show on the chart" : "Hide from the chart"}
-        className="group/key grid h-7 w-6 shrink-0 place-items-center rounded hover:bg-hover"
+        className="group/key -mt-1 grid h-7 w-6 shrink-0 place-items-center rounded hover:bg-hover"
       >
         {hidden ? <EyeOff className="h-3.5 w-3.5 text-ink-3" /> : <TraceSwatch idx={r.idx} size={10} />}
       </button>
-      <span className={cn("shrink-0 transition-opacity", hidden && "opacity-45")} style={{ width: drawW, height: drawH }}>
-        <MiniHardware3D chipId={r.id} chipName={r.name} binding={sum?.binding} tint={seriesColor(r.idx)} focus={hover} />
-      </span>
-      <span className={cn("flex min-w-0 flex-1 flex-col", tall ? "gap-1" : "gap-0", hidden && "opacity-45")}>
-        <span className="flex min-w-0 items-baseline gap-1.5">
+      <span className={cn("flex min-w-0 flex-1 flex-col gap-0.5", hidden && "opacity-45")}>
+        <span className="flex min-w-0 flex-wrap items-baseline gap-x-1.5">
           {sum ? (
             <button type="button" title={`Inspect ${r.name}`} className={cn("min-w-0 rounded text-left text-[12.5px] leading-[17px] font-medium text-ink group-hover:text-accent", clip)}>{name}</button>
           ) : (
             <span className={cn("min-w-0 text-[12.5px] leading-[17px] font-medium text-ink", clip)} title={r.name}>{name}</span>
           )}
+          {status && tall && <span className={cn(small, "whitespace-nowrap")}>{status}</span>}
         </span>
+        {about?.facts && tall && <span className={cn(small, "line-clamp-2")} title={about.facts}>{about.facts}</span>}
         {sum?.binding && (
-          <span className="flex min-w-0 items-baseline gap-1.5 text-[11.5px] leading-[15px] text-ink-2" title={`Bound by ${sum.binding}: the largest part of the step time`}>
-            {inDrawing && <span className="h-2 w-2 shrink-0 rounded-[2px]" style={{ background: seriesColor(r.idx) }} aria-hidden />}
-            <span className="sr-only">Bound by </span><span className={cn("min-w-0", clip)}>{sum.binding}</span>
+          <span className={cn("text-[11.5px] leading-[15px] text-ink-2", clip)} title={`${sum.binding}: the largest part of the step time`}>
+            <span className="text-ink-3">Limited by </span>{sum.binding}
           </span>
         )}
         {sum?.op && (
-          <span className={cn("text-[11px] leading-[15px] text-ink-3", tall ? "flex flex-wrap gap-x-1" : "truncate")} title={systemTitle(sum)}>
+          <span className={cn(small, tall ? "flex flex-wrap gap-x-1" : "truncate")} title={systemTitle(sum)}>
             <span className="whitespace-nowrap">batch {sum.batch} ·</span>{" "}
             {/* One line has room for one of them. Where a design stops says more about its numbers than how many chips it takes. */}
             {(tall || !sum.beyond) && <span className="whitespace-nowrap">{systemLabel(sum.op)}{sum.formats && " ·"}</span>}{" "}
-            {sum.formats && (tall || !sum.beyond) && <span className="whitespace-nowrap">{sum.formats}</span>}{" "}
+            {sum.formats && (tall || !sum.beyond) && <span>{sum.formats}</span>}{" "}
             {sum.beyond && <span className={cn("whitespace-nowrap", tall && "basis-full")}>{limitOf(sum.beyond).badge} from {tall && "batch "}{sum.beyond.batch}</span>}
-            {against?.formats && sum.formats && against.formats !== sum.formats && <span className={cn("whitespace-nowrap text-warn", tall && "basis-full")}>{sum.formats} against {against.formats}</span>}{" "}
+            {sum.formatNote && <span className={cn("text-warn", tall ? "basis-full" : "whitespace-nowrap")} title={sum.formatNote}>{tall ? `Not in the model's own format. ${sum.formatNote}` : "not the model's own format"}</span>}{!tall && sum.formatNote && " "}
+            {against?.formats && sum.formats && against.formats !== sum.formats && <span className={cn("text-warn", tall ? "basis-full" : "whitespace-nowrap")}>{sum.formats} against {against.formats}</span>}{" "}
             {sum.caution && <span className={cn("whitespace-nowrap text-warn", tall && "basis-full")}>{sum.caution[0]}</span>}{!tall && sum.caution && " "}
             {sum.samplerNote && <span className={cn("whitespace-nowrap text-warn", tall && "basis-full")}>speed set by a slow sampler</span>}{!tall && sum.samplerNote && " "}
             {tall && sum.memNote && <span className="basis-full">{sum.memNote}</span>}
           </span>
         )}
+        {record && tall && !sum?.caution && <span className={cn(small, "line-clamp-2")} title={record}>{record}</span>}
       </span>
     </div>
   );

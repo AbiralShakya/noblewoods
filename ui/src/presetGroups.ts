@@ -29,15 +29,15 @@ export function modelGroups(models: ModelEntry[]): MenuGroup[] {
   ].filter((g) => g.options.length > 0);
 }
 
-/** Hardware presets under one heading per kind, so no row has to repeat what it is. */
-export function presetGroups(presets: HardwarePreset[]): MenuGroup[] {
+/** Built chips, our own designs, and templates to edit. `templates` off leaves the last out: nothing was ever compared with them, so they do not belong in a comparison. */
+export function presetGroups(presets: HardwarePreset[], templates = true): MenuGroup[] {
   const kind = (h: HardwarePreset) =>
-    h.llm_ready === false ? "Datasheet only" : h.kind === "chip" ? "Reference chips" : h.id.startsWith("fabric_") ? "Exploratory fabrics (45 nm)" : "Commercial accelerators";
-  return ["Reference chips", "Exploratory fabrics (45 nm)", "Commercial accelerators", "Datasheet only"]
+    h.llm_ready === false ? "Datasheet only" : h.status === "design" || h.kind === "chip" ? "Our designs, not built" : h.id.startsWith("fabric_") ? "Templates to edit, not compared with anything" : "Built chips";
+  return ["Built chips", "Our designs, not built", ...(templates ? ["Templates to edit, not compared with anything"] : []), "Datasheet only"]
     .map((label) => ({
       label,
       options: presets.filter((h) => kind(h) === label).map((h) => ({
-        value: h.id, label: h.name, disabled: h.llm_ready === false, sub: h.llm_ready === false ? h.compatibility_note ?? undefined : undefined,
+        value: h.id, label: h.name, disabled: h.llm_ready === false, sub: h.llm_ready === false ? h.compatibility_note ?? undefined : h.facts ?? undefined,
       })),
     }))
     .filter((g) => g.options.length > 0);

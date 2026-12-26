@@ -92,7 +92,7 @@ def test_a_model_runs_or_is_refused_for_memory(results, case):
     if case not in ONE_USER_ONLY and (fewest is None or chips < fewest):
         assert out["feasible"] is False and out["infeasible_category"] == "memory", out
         assert out["error_type"] == "CapacityError" and "fits in no memory level" in out["refusal_reason"]
-        assert out["infeasible_reason"].startswith("Out of memory") and out["tokens_per_s"] is None
+        assert out["infeasible_reason"].startswith("Does not fit") and out["tokens_per_s"] is None
     else:          # Qwen4 on the H100 too: its unpublished lookup rate is taken at the slow end and the range is stated (tests/test_lookup_bound.py)
         assert out["feasible"] is True, out
         for metric in ("tokens_per_s", "j_per_token", "step_time_s", "power_w"):

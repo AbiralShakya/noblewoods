@@ -426,7 +426,13 @@ const CHIP_ALIASES: Array<[RegExp, string]> = [
   [/\bmi300x?\b/i, "amd_mi300x"],
   [/\ba100\b/i, "nvidia_a100_sxm4_80gb"],
   [/\bh100\b|\bhopper\b/i, "nvidia_h100_sxm"],
-  [/\btpu(?:[- ]?v5e?)?\b|\bv5e\b/i, "google_tpu_v5e"],
+  [/\b(?:tpu[- ]?)?v6e?\b|\btrillium\b/i, "google_tpu_v6e"],
+  [/\b(?:tpu[- ]?)?v5p\b/i, "google_tpu_v5p"],
+  [/\btpu[- ]?v?4\b/i, "google_tpu_v4"],
+  [/\btpu(?:[- ]?v?5e?)?\b(?![- ]?v?\d)|\bv5e\b/i, "google_tpu_v5e"],
+  [/\btrainium[- ]?2?\b/i, "aws_trainium2"],
+  [/\b(?:our|vlsr'?s?|your)\s+(?:own\s+)?(?:45\s*nm\s+)?chip\b|\b45\s*nm\b/i, "chip:nw45_vlsr_realistic"],
+  [/\b7\s*nm\b|\basap[- ]?7\b/i, "chip:nw7_vlsr_realistic"],
   [/\bb200\b|\bblackwell\b/i, "nvidia_b200"],
   [/\bcerebras\b|\bwse[- ]?3?\b/i, "cerebras_wse3"],
   [/\bgaudi[- ]?3?\b/i, "intel_gaudi3"],
@@ -597,8 +603,10 @@ export function parseCanvasIntent(
   if (workload.errors.length) return { handled: true, error: `Nothing changed: ${workload.errors.join("; ")}.` };
 
   const isRemove = /\b(remove|drop|hide|without|exclude)\b/i.test(q);
-  const isOnly = /\b(only|just)\b/i.test(q) && matchedChips.length >= 1;
-  const asksToAdd = /\b(add|throw in|include|also|compare|vs\.?|versus|against|plus)\b/i.test(q);
+  // "A100 vs H100" is a comparison of those two. "Add", "also" and "with" keep what is there.
+  const isOnly = (/\b(only|just)\b/i.test(q) && matchedChips.length >= 1)
+    || (matchedChips.length >= 2 && /\b(?:vs\.?|versus|against|compare)\b/i.test(q) && !/\b(?:add|throw in|include|also|plus|with)\b/i.test(q));
+  const asksToAdd = /\b(add|throw in|include|also|compare|vs\.?|versus|against|plus)\b/i.test(q) || (/^(?:make|show|try|use|give|open|i want|let's see)\b/i.test(q) && matchedChips.every((c) => c.startsWith("chip:")) && matchedChips.length > 0);
   const isAdd = asksToAdd || /\bwith\b/i.test(q);
   const runsOn = matchedChips.length > 0 && !isRemove && !isOnly && !asksToAdd;
   if (runsOn) {

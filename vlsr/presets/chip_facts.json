@@ -1,0 +1,16 @@
+{
+ "amd_mi300x": "TSMC 5 nm + TSMC 6 nm · 192 GB of HBM3, 5.32 TB/s · 1,307 TFLOP/s in BF16",
+ "aws_trainium2": "96 GB of HBM3, 2.9 TB/s · 629 TFLOP/s in BF16",
+ "cerebras_wse3": "TSMC 5 nm · 44.2 GB of SRAM",
+ "google_tpu_v4": "7 nm · 32 GB of HBM2, 1.2 TB/s · 275 TFLOP/s in BF16",
+ "google_tpu_v5e": "16 GB of HBM2E, 0.819 TB/s · 197 TFLOP/s in BF16",
+ "google_tpu_v5p": "95 GB of HBM2E, 2.77 TB/s · 459 TFLOP/s in BF16",
+ "google_tpu_v6e": "32 GB of HBM, 1.64 TB/s · 918 TFLOP/s in BF16",
+ "groq_tsp": "14 nm · 220 MB of SRAM · 184 TFLOP/s in FP16",
+ "intel_gaudi3": "TSMC 5 nm · 128 GB of HBM2E, 3.7 TB/s · 1,835 TFLOP/s in BF16",
+ "nvidia_a100_sxm4_80gb": "TSMC 7 nm · 80 GB of HBM2E, 2.04 TB/s · 312 TFLOP/s in BF16",
+ "nvidia_b200": "TSMC 4NP · 180 GB of HBM3E, 7.7 TB/s · 2,250 TFLOP/s in BF16",
+ "nvidia_h100_sxm": "80 GB of HBM3, 3.35 TB/s · 989 TFLOP/s in BF16",
+ "tenstorrent_blackhole_p150": "6 nm · 32 GB of GDDR6, 0.512 TB/s · 332 TFLOP/s in BF16",
+ "tenstorrent_wormhole_n150": "12 nm · 12 GB of GDDR6, 0.288 TB/s · 148 TFLOP/s in BF16"
+}

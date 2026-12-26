@@ -18,6 +18,12 @@ export interface HardwarePreset {
   name: string;
   category?: string;
   summary?: string;
+  /** Sold or used by its maker; a design of ours that was never built; or a template to edit, which nothing was compared with. */
+  status?: "built" | "design" | "template";
+  /** Process, memory and peak rate in one line, read from the preset. */
+  facts?: string | null;
+  /** For each phase, how far past answers for it were from measurements. */
+  record?: Record<string, string>;
   installed_chips?: number;
   default_tp?: number;
   default_pp?: number;
@@ -400,6 +406,8 @@ export interface FrontierPoint extends Refusal {
   die_area_mm2?: number | null;
   binding_label?: string | null;
   config_yaml: string;
+  /** Why it does not run in the format the model was released in. `formats` says what it runs in. */
+  format_note?: string | null;
 }
 
 export interface FrontierSeries {

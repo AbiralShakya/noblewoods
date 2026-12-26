@@ -221,9 +221,9 @@ def test_missing_sections_are_structured_errors():
 
 
 @pytest.mark.parametrize("text, category, says", [
-    (edited(FABRIC, workload__batch=10**12), "memory", "Out of memory"),
-    (edited(CHIP, workload__batch=10**9), "memory", "Out of memory"),
-    (edited(FABRIC, hardware__extends="fabric_sram_mesh", workload__parallelism={"tp": 1}), "memory", "Out of memory"),
+    (edited(FABRIC, workload__batch=10**12), "memory", "Does not fit"),
+    (edited(CHIP, workload__batch=10**9), "memory", "Does not fit"),
+    (edited(FABRIC, hardware__extends="fabric_sram_mesh", workload__parallelism={"tp": 1}), "memory", "Does not fit"),
     (edited(FABRIC, workload__parallelism={"tp": 3}), "topology", "does not divide the model's 32 attention heads"),
     (edited(FABRIC, workload__parallelism={"tp": 512}), "topology", "Needs 512 chips, but the hardware has 4"),
     (edited(B200, workload__precision=dict.fromkeys(ui_engine.PRECISION_ROLES, "nvfp4"),

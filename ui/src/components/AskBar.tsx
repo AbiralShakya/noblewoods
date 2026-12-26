@@ -155,7 +155,7 @@ export const AskBar = forwardRef<AskHandle, Props>(function AskBar({ index, star
               onKeyDown={onKeyDown}
               onFocus={() => { setFocused(true); setDismissed(false); measure(); }}
               onBlur={() => { setFocused(false); setHighlight(-1); }}
-              placeholder="Compare chips, change the model or run a sweep: A100 vs MI300X. Type / for commands"
+              placeholder="A100 vs H100 · add TPU v6e · Qwen4 at 16K · sweep batch 1 to 64 on A100"
               className="h-full w-full bg-transparent px-2.5 text-[12px] text-ink placeholder:text-ink-3 outline-none"
             />
             {shown && (

@@ -374,6 +374,16 @@ def hardware_presets() -> List[Dict[str, Any]]:
     return copy.deepcopy(rows)
 
 
+def _what_it_is(name: str, category: str) -> Dict[str, Any]:
+    """Whether it was built, its main figures (scripts/chip_facts.py reads them from the preset), and how far past answers for it were from measurements."""
+    here = Path(__file__).resolve().parent
+    if category == "fabric":
+        return {"status": "template", "facts": None, "record": {}}
+    facts = json.loads((here / "presets" / "chip_facts.json").read_text(encoding="utf-8")).get(name)
+    past = json.loads((here / "track_record.json").read_text(encoding="utf-8"))["chips"].get(name, [])
+    return {"status": "built", "facts": facts, "record": {r["phase"]: r.get("short") or r["found"] for r in past}}
+
+
 def clear_hardware_presets_cache() -> None:
     with _PRESETS_LOCK:
         _PRESETS_CACHE["signature"] = None
@@ -388,7 +398,7 @@ def _load_hardware_presets(paths: Sequence[Path]) -> List[Dict[str, Any]]:
         category = "fabric" if name.startswith("fabric_") else "real"
         meta = _preset_meta(path, category)
         rows.append({"id": name, "name": _PRESET_NAMES.get(name, name.replace("_", " ")), "category": category,
-                     "aliases": _PRESET_ALIASES.get(name, []), "summary": _summary_of(path), **meta})
+                     "aliases": _PRESET_ALIASES.get(name, []), "summary": _summary_of(path), **meta, **_what_it_is(name, category)})
     rows.sort(key=lambda r: (r["category"] != "fabric", r["id"] != "fabric_hbm", not r["llm_ready"], r["name"]))
     return rows
 
@@ -400,10 +410,16 @@ CHIP_PREFIX = "chip:"
 CHIP_WORKLOAD_KEYS = ("model", "phase", "batch", "context")
 CHIP_SPECS: Tuple[Dict[str, Any], ...] = (
     {"spec": "nw45_vlsr_realistic", "name": "nw45_vlsr_realistic (45 nm)", "short": "nw45_vlsr_realistic",
-     "summary": "45 nm: eight 64x64 arrays, 8 weight rows loaded a clock, 64 vector banks, 16 MiB of shared SRAM, two HBM4 stacks; one slow corner for logic and SRAM."},
+     "summary": "45 nm: eight 64x64 arrays, 8 weight rows loaded a clock, 64 vector banks, 16 MiB of shared SRAM, two HBM4 stacks; one slow corner for logic and SRAM.",
+     "facts": "45 nm · 8 arrays of 64 × 64 · 16 MB of shared SRAM · 2 HBM4 stacks, 4.1 TB/s"},
     {"spec": "nw45_vlsr2", "name": "nw45_vlsr2 (45 nm)", "short": "nw45_vlsr2",
-     "summary": "45 nm: five 128x64 arrays, 16 weight rows loaded a clock, 60 vector banks, 2 MiB of shared SRAM, two HBM4 stacks; the same corrections as nw45_vlsr_realistic."},
-    {"spec": "nw7_vlsr", "name": "nw7_vlsr (7 nm, predictive)", "short": "nw7_vlsr",
+     "summary": "45 nm: five 128x64 arrays, 16 weight rows loaded a clock, 60 vector banks, 2 MiB of shared SRAM, two HBM4 stacks; the same corrections as nw45_vlsr_realistic.",
+     "facts": "45 nm · 5 arrays of 128 × 64 · 2 MB of shared SRAM · 2 HBM4 stacks, 4.1 TB/s"},
+    {"spec": "nw7_vlsr_realistic", "name": "nw7_vlsr_realistic (7 nm)", "short": "nw7_vlsr_realistic",
+     "summary": "nw45_vlsr_realistic on ASAP7, an open predictive 7 nm kit: the same eight arrays, SRAM and HBM4 and the same corrections.",
+     "facts": "7 nm, ASAP7 · 8 arrays of 64 × 64 · 16 MB of shared SRAM · 2 HBM4 stacks, 4.1 TB/s",
+     "record": "Only its parts were compared. ASAP7 is a predictive kit, not a foundry's"},
+    {"spec": "nw7_vlsr", "name": "nw7_vlsr (7 nm, predictive)", "short": "nw7_vlsr", "replaced_by": "nw7_vlsr_realistic",
      "summary": "nw45_vlsr on the predictive 7 nm library, two HBM4 stacks; without the corrections of nw45_vlsr_realistic."},
     # Replaced by the first two. Not listed; a saved configuration or a prompt that names one still runs.
     {"spec": "nw45_vlsr", "name": "nw45_vlsr (45 nm)", "short": "nw45_vlsr", "replaced_by": "nw45_vlsr_realistic",
@@ -475,7 +491,8 @@ def chip_presets() -> List[Dict[str, Any]]:
             continue
         problem = _chip_problem(path)
         rows.append({"id": CHIP_PREFIX + chip["spec"], "name": chip["name"], "short": chip["short"],
-                     "aliases": [chip["spec"]], "category": "fabric", "kind": "chip", "summary": chip["summary"], "installed_chips": 1,
+                     "aliases": [chip["spec"]], "category": "fabric", "kind": "chip", "summary": chip["summary"], "status": "design", "facts": chip["facts"],
+                     "record": dict.fromkeys(("decode", "prefill"), chip.get("record", "Only its parts were compared, with published circuits")), "installed_chips": 1,
                      "default_tp": 1, "default_pp": 1, "supported_formats": [], "llm_ready": problem is None,
                      "compatibility_note": f"Unavailable: {problem}" if problem else None})
     with _PRESETS_LOCK:
@@ -557,7 +574,7 @@ _CATEGORY_BY_ERROR = {"CapacityError": "memory", "BufferCapacityError": "memory"
 # Tried in order. A reason can name several subjects ("static power alone exceeds the thermal budget", "logic needs N mm²
 # for compute, SRAM ..."), so each pattern matches what was exceeded, not every word that appears.
 _CATEGORY_PATTERNS = tuple((category, re.compile(pattern, re.I)) for category, pattern in (
-    ("unavailable", r"missing random-read parameters|lacks characterization|\bnot installed\b|binary not found|"
+    ("unavailable", r"missing random-read parameters|states a positive vector_rates|lacks characterization|\bnot installed\b|binary not found|"
                     r"not available here|\bunavailable\b|\bunchecked\b|not in the local cache|timed out|"
                     r"worker stopped unexpectedly|evaluation was stopped"),
     ("memory", r"fits in no (?:memory|placement) level|out of memory|needs [\d.,e+]+ [KMGT]?B\b|\bB free\b|"
@@ -565,7 +582,7 @@ _CATEGORY_PATTERNS = tuple((category, re.compile(pattern, re.I)) for category, p
     ("configuration", r"must be (?:an? )?(?:\w+ )?(?:positive|finite|mapping|list|string|number|integer|one of)\b|\bunknown (?:setting|field|hardware|workload)|"
                       r"\bmissing (?:setting|')|does not exist|not a setting|requests \d+ tokens|HTTP Error 40\d|"
                       r"is required|has no memory level|not valid YAML|needs a hardware section"),
-    ("precision", r"no matmul unit supports|computes in '|\bconverter\b|unsupported format"),
+    ("precision", r"no matmul unit supports|computes in '|\bconverter\b|unsupported format|no characterized conversion"),
     ("power", r"\bboard (?:power|limit)|power limit|\bdraws [\d.,e+]+ W\b"),
     ("thermal", r"\bthermal\b|\bjunction\b|\btemperature\b|W/mm|\bcooling\b"),
     ("timing", r"Gb/s per lane|\btiming\b"),
@@ -601,11 +618,14 @@ def _short_memory_reason(text: str) -> Optional[str]:
         return None
     name, cls, size = tensor.groups()
     what = f"{_TENSOR_CLASSES.get(cls, (cls or 'tensor').replace('_', ' '))} {name} ({_bytes_text(float(size))})"
-    levels = [(float(free), level) for level, free in re.findall(r"(\w+): ([\d.e+]+)/[\d.e+]+ B free", text)]
+    levels = [(float(total), float(free), level) for level, free, total in re.findall(r"(\w+): ([\d.e+]+)/([\d.e+]+) B free", text)]
     if levels:
-        free, level = max(levels)
-        return f"Out of memory: {what} fits in no memory level; the most room is {_bytes_text(free)} in {level}"
-    return f"Out of memory: {what} fits in no memory level"
+        total, free, level = max(levels)
+        level = next((kind.upper() for kind in ("hbm", "gddr", "lpddr", "sram", "dram") if kind in level.lower()), level)
+        if float(size) > total:
+            return f"Does not fit: {what} alone is more than the chip's {_bytes_text(total)} of {level}"
+        return f"Does not fit in the chip's {_bytes_text(total)} of {level}: {_bytes_text(free)} were left when {what} came"
+    return f"Does not fit in the chip's memory: no room for {what}"
 
 
 def infeasible_reason(reason: Any, category: Optional[str] = None) -> Optional[str]:
@@ -624,7 +644,11 @@ def infeasible_reason(reason: Any, category: Optional[str] = None) -> Optional[s
     if m := re.search(r"(?:requires|needs|runs on) (\d+) (?:ranks|chips) but .*?(?:installs |system\.chips=)(\d+)", text):
         return f"Needs {m[1]} chips, but the hardware has {m[2]}"
     if m := re.search(r"computes in '(\w+)' but no matmul unit supports it", text):
-        return f"No matrix unit on this hardware computes in {FORMAT_LABELS.get(m[1], m[1])}"
+        return f"Part of this model computes in {FORMAT_LABELS.get(m[1], m[1].upper())}, and no matrix unit of this chip does"
+    if m := re.search(r"needs '(\w+)' element-ops but no vector unit on '[^']*' states a positive", text):
+        return f"The chip's file states no rate for {m[1].replace('int_', 'integer ').replace('_', ' ')}, which this model needs"
+    if m := re.search(r"no characterized conversion from (\w+) to (\w+)", text):
+        return f"The weights are {FORMAT_LABELS.get(m[1], m[1].upper())}, and this chip has no unit that turns them into {FORMAT_LABELS.get(m[2], m[2].upper())}"
     if m := re.search(r"workload\.context requests (\d+) tokens, but .* supports (\d+)", text):
         return f"Context of {int(m[1]):,} tokens exceeds the model's {int(m[2]):,}"
     if m := re.search(r"from memory level '(\w+)' .*missing random-read parameters: (.+)", text):

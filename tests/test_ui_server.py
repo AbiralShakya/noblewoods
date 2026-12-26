@@ -1255,8 +1255,8 @@ KV_REFUSAL = ("tensor 'L0.kv' (kv_cache, 2.6e+14 B) fits in no memory level "
 
 
 @pytest.mark.parametrize("reason, error_type, category, short", [
-    (KV_REFUSAL, "CapacityError", "memory", "Out of memory: KV cache L0.kv (260 TB) fits in no memory level; the most "
-                                            "room is 51.5 GB in hbm"),
+    (KV_REFUSAL, "CapacityError", "memory", "Does not fit: KV cache L0.kv (260 TB) alone is more than the chip's 51.5 GB "
+                                            "of HBM"),
     (KV_REFUSAL, None, "memory", None),
     ("static power alone exceeds the thermal budget (0.6 W/mm2 against 0.5)", None, "thermal", None),
     ("logic needs 900 mm2 but the die has 800 mm2 available", None, "geometry", None),
@@ -1271,7 +1271,7 @@ def test_infeasible_reasons_are_categorized(reason, error_type, category, short)
     assert out["infeasible_category"] == category and category in ui_engine.INFEASIBLE_CATEGORIES
     assert short is None or out["infeasible_reason"] == short
     assert 0 < len(out["infeasible_reason"]) <= 200
-    assert ("Out of memory" in out["infeasible_reason"]) is (category == "memory")
+    assert ("Does not fit" in out["infeasible_reason"]) is (category == "memory")
 
 
 def test_a_design_that_runs_has_no_infeasible_reason(client, warmed):
@@ -1288,7 +1288,7 @@ def test_a_design_that_runs_has_no_infeasible_reason(client, warmed):
 def test_the_evaluate_payload_says_which_limit_was_hit(client, text, category):
     body = client.post("/api/evaluate", json={"config_yaml": text, "include_sensitivity": False}).json()
     assert body["ok"] and body["feasible"] is False and body["infeasible_category"] == category
-    assert body["refusal_reason"] and ("Out of memory" in body["infeasible_reason"]) is (category == "memory")
+    assert body["refusal_reason"] and ("Does not fit" in body["infeasible_reason"]) is (category == "memory")
 
 
 def test_sweeps_and_frontiers_say_which_limit_was_hit(client):
@@ -1434,7 +1434,7 @@ def test_a_model_sweep_says_why_a_model_does_not_run(client):
     assert [p["value"] for p in body["points"]] == values
     assert runs["feasible"] and runs["tokens_per_s"] > 0 and runs["energy_mj_per_token"] > 0 and runs["binding_label"]
     assert not any(p["feasible"] for p in (too_big, unknown, elsewhere))
-    assert too_big["infeasible_category"] == "memory" and "Out of memory" in too_big["infeasible_reason"]
+    assert too_big["infeasible_category"] == "memory" and "Does not fit" in too_big["infeasible_reason"]
     # A name nobody knows and an address that is not a model leave the other models standing.
     assert unknown["infeasible_category"] == elsewhere["infeasible_category"] == "configuration"
     assert "'nope' does not exist" in unknown["infeasible_reason"] and "/" not in unknown["infeasible_reason"]

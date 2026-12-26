@@ -52,6 +52,8 @@ import {
 interface Baseline { yaml: string; result: EvaluateResponse; name: string }
 
 // Its 3D library loads only when the tab is opened.
+/** What the bar offers before anything is typed. Each does what it says (src/ask.test.ts). */
+export const EXAMPLES = ["A100 vs H100 vs B200", "45 nm vs 7 nm", "Qwen4 at 16K", "add TPU v6e", "sweep batch 1 to 64 on A100"].map((prompt) => ({ title: prompt, prompt }));
 const StackTab = lazy(() => import("./stack/StackTab"));
 
 /** Overview as it was before a change, for Undo. */
@@ -857,7 +859,7 @@ export function App() {
   };
 
   const askIndex = useMemo(() => buildIndex(presets?.hardware_presets ?? [], presets?.models ?? []), [presets]);
-  const starters = useMemo(() => presets?.starter_scenes.map((s) => ({ title: s.title, prompt: s.prompt })) ?? [], [presets]);
+  const starters = EXAMPLES;
 
   // While a change is being evaluated the server's card still describes the previous formats.
   const precision = useMemo(() => {

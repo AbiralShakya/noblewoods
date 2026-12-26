@@ -130,9 +130,9 @@ export function leadDesign<R extends { id: string; sum: SeriesSummary | null }>(
 }
 
 export const HEAD_H = 36, FOOT_H = 40, ACTIONS_W = 30;
-/** Three lines of text at least; at most what the drawing beside the name can use. */
-const ROW_MIN = 56, ROW_MAX = 132;
-const NAME_MIN = 226, NAME_IDEAL = 290;
+/** Three lines of text at least; at most the six a design's description takes. */
+const ROW_MIN = 56, ROW_MAX = 124;
+const NAME_MIN = 226, NAME_IDEAL = 330;
 /** Narrower than this the chart goes above the designs, where both have the full width. */
 export const SIDE_BY_SIDE_MIN = 900;
 const CHART_MIN = 340;

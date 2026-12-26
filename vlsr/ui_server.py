@@ -999,12 +999,28 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
                     "config_yaml": cyaml,
                 }
 
+        def _another_format(rows):
+            """The same rows in INT8, or else BF16, for a chip that cannot take the format the model was released in. None where the rows already state one."""
+            configs = [yaml.safe_load(row[4]) for row in rows]
+            if any("precision" in c["workload"] or E.is_chip(c) for c in configs):
+                return None
+            formats = E.matrix_formats(configs[0])
+            wanted = E.INT8_PRECISION if "int8" in formats else dict.fromkeys(E.PRECISION_ROLES, "bf16") if "bf16" in formats else None
+            if wanted is None:
+                return None
+            for c in configs:
+                c["workload"]["precision"] = dict(wanted)
+            return [(*row[:4], yaml.safe_dump(c, sort_keys=False)) for row, c in zip(rows, configs)]
+
         async def _eval_chip(rows):
             """Every batch on one design. An accelerator sold as a node (8 GPUs, say) that is too small for the model
             alone runs it on the fewest of its installed chips that hold it."""
             points = await asyncio.gather(*(_eval_one(*t) for t in rows))
             pmeta = preset_map.get(rows[0][0]) or {}
             installed = min(int(pmeta.get("installed_chips") or 1), E.MAX_NODE_TP)
+            if all(p.get("infeasible_category") == "precision" for p in points) and (other := _another_format(rows)):
+                why = points[0]["infeasible_reason"]
+                return [{**p, "format_note": why} for p in await _eval_chip(other)]
             if pmeta.get("category") != "real" or not all(E.refused_for_capacity(p) for p in points):
                 return points
 
