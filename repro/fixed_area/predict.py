@@ -74,6 +74,33 @@ DESIGNS = {
     "five tall + ports + 1.5 lanes": dict(rows=128, arrays=5, load=16, shared=2, ports=512, vector=12),
 }
 
+# From the published chip to the split the rule ranks first for the hybrid model among 64x64 arrays, one change at a time, then the last design with each change taken back.
+FULL = dict(ports=1024, load=16, vector=20, local=4, shared=2)
+PATH = {
+    "1 ports": dict(ports=512),
+    "2 shared SRAM to 2 MiB": dict(ports=512, shared=2),
+    "3 loader, 16 rows": dict(ports=512, shared=2, load=16),
+    "4 lanes x2.5": dict(ports=512, shared=2, load=16, vector=20),
+    "5 local SRAM to 4 MiB": dict(ports=512, shared=2, load=16, vector=20, local=4),
+    "6 its ports too": FULL,
+    "full, old ports": {**FULL, "ports": 256},
+    "full, old loader": {**FULL, "load": 8},
+    "full, old lanes": {**FULL, "vector": 8},
+}
+# The rule's first choice for other mixes of work.
+OTHERS = {
+    "8 of 128x32, 32 rows, lanes x2.5": dict(rows=128, columns=32, arrays=8, load=32, ports=1024, local=4, shared=2, vector=20),
+    "8 of 128x32, 32 rows, lanes x1.5": dict(rows=128, columns=32, arrays=8, load=32, ports=1024, local=4, shared=2, vector=12),
+    "5 of 128x64, 32 rows, lanes x0.75": dict(rows=128, columns=64, arrays=5, load=32, ports=512, shared=2, vector=6),
+    "10 of 128x32, 16 rows": dict(rows=128, columns=32, arrays=10, load=16, ports=1024, local=4, shared=2),
+}
+# Where the ports stop being worth it: a share of the added ports lost to wiring or to conflicts. And how many separate sums each shape needs.
+LIMITS = {
+    "ports, a quarter": dict(ports=320), "ports, half": dict(ports=384), "ports, three quarters": dict(ports=448),
+    **{f"{n}, {k} sum{'s' * (k > 1)}": {**DESIGNS[n], "sums": k} for n in ("base", "ports", "tall") for k in (1, 2)},
+}
+SETS = {"designs": DESIGNS, "path": PATH, "others": OTHERS, "limits": LIMITS}
+
 
 def main():
     for mapper in (None, "analytic"):
@@ -81,7 +108,7 @@ def main():
         heads = [(m, p, b) for m in study.MODELS for p, b in study.POINTS if p == "decode" or not os.environ.get("DECODE_ONLY")]
         print("| Design | " + " | ".join(f"{study.MODELS[m].split(' ')[0]}, {'prefill' if p == 'prefill' else b}" for m, p, b in heads) + " |\n|---|" + "---:|" * len(heads))
         base = {h: study.point((study.design(mapper=mapper), *h)) for h in heads}
-        for name, d in DESIGNS.items():
+        for name, d in {'base': {}, **SETS[sys.argv[1] if len(sys.argv) > 1 else 'designs']}.items():
             cells = []
             for m, p, b in heads:
                 r = base[m, p, b]

@@ -112,3 +112,75 @@ with $r$ rows of weights loaded a clock and $P$ bytes a clock from the local SRA
 
 - No wrong sum, and no clash of a read and a write at one macro: tiles start 16 clocks apart, five blocks take turns, and each column's two macros serve one read and one write a clock.
 - If a clash shows, the ports design needs more macros than are installed, and the finding falls.
+
+---
+
+# Added at 2:13 PM Pacific, before any of these was priced (the first table's 16-user results were known)
+
+Known by then, at 16 users: ports alone beats the tall array on all three models with both mappers; eleven 64x64 arrays on eight regions of SRAM lose to eight on Qwen3-8B with AccelForge (202 against 261), which the rule did not see; the RTL agrees with "ports".
+
+`repro/fixed_area/grid.py` ranks about 2,000 splits that fit the die by the rule alone. Three sets follow from it: a path of single changes from the published chip to the best split with 64x64 arrays, the rule's first choices for other mixes of work, and the limits of the ports.
+
+**Path.** Each row adds one change to the row above; "full" is the last, and the three rows after it take one change back.
+
+| Design | Qwen3-8B, 1 | Qwen3-8B, 16 | Qwen3-8B, 64 | Qwen4-35B-A3B, 1 | Qwen4-35B-A3B, 16 | Qwen4-35B-A3B, 64 | Muse, 1 | Muse, 16 | Muse, 64 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| base | 64.3 tok/s | 261.0 tok/s | 269.4 tok/s | 113.7 tok/s | 305.6 tok/s | 374.9 tok/s | 20.8 tok/s | 102.8 tok/s | 103.4 tok/s |
+| 1 ports | 1.023 | 1.248 | 1.284 | 1.019 | 1.169 | 1.242 | 1.007 | 1.515 | 1.554 |
+| 2 shared SRAM to 2 MiB | 1.023 | 1.248 | 1.284 | 1.019 | 1.169 | 1.242 | 1.007 | 1.515 | 1.554 |
+| 3 loader, 16 rows | 1.450 | 1.522 | 1.588 | 1.349 | 1.309 | 1.343 | 1.389 | 1.515 | 1.554 |
+| 4 lanes x2.5 | 1.456 | 1.540 | 1.608 | 1.574 | 1.551 | 1.667 | 1.395 | 1.550 | 1.591 |
+| 5 local SRAM to 4 MiB | 1.456 | 1.540 | 1.608 | 1.574 | 1.551 | 1.667 | 1.395 | 1.550 | 1.591 |
+| 6 its ports too | 1.465 | 1.574 | 1.647 | 1.598 | 1.616 | 1.760 | 1.400 | 1.642 | 1.690 |
+| full, old ports | 1.365 | 1.008 | 1.008 | 1.529 | 1.268 | 1.254 | 1.369 | 1.015 | 1.015 |
+| full, old loader | 1.026 | 1.260 | 1.297 | 1.146 | 1.407 | 1.590 | 1.010 | 1.576 | 1.619 |
+| full, old lanes | 1.459 | 1.555 | 1.626 | 1.365 | 1.355 | 1.403 | 1.394 | 1.603 | 1.649 |
+
+### Mapper: analytic
+
+| Design | Qwen3-8B, 1 | Qwen3-8B, 16 | Qwen3-8B, 64 | Qwen4-35B-A3B, 1 | Qwen4-35B-A3B, 16 | Qwen4-35B-A3B, 64 | Muse, 1 | Muse, 16 | Muse, 64 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| base | 72.5 tok/s | 225.9 tok/s | 226.3 tok/s | 113.5 tok/s | 300.5 tok/s | 367.0 tok/s | 22.8 tok/s | 83.0 tok/s | 83.1 tok/s |
+| 1 ports | 1.000 | 1.538 | 1.539 | 1.019 | 1.208 | 1.272 | 1.000 | 1.861 | 1.866 |
+| 2 shared SRAM to 2 MiB | 1.000 | 1.538 | 1.539 | 1.019 | 1.208 | 1.272 | 1.000 | 1.861 | 1.866 |
+| 3 loader, 16 rows | 1.307 | 1.668 | 1.667 | 1.357 | 1.356 | 1.374 | 1.301 | 1.897 | 1.900 |
+| 4 lanes x2.5 | 1.312 | 1.687 | 1.686 | 1.584 | 1.611 | 1.705 | 1.317 | 1.941 | 1.944 |
+| 5 local SRAM to 4 MiB | 1.312 | 1.687 | 1.686 | 1.584 | 1.611 | 1.705 | 1.317 | 1.941 | 1.944 |
+| 6 its ports too | 1.312 | 1.786 | 1.791 | 1.608 | 1.701 | 1.836 | 1.317 | 2.163 | 2.172 |
+| full, old ports | 1.312 | 1.061 | 1.060 | 1.538 | 1.261 | 1.245 | 1.307 | 1.012 | 1.012 |
+| full, old loader | 1.003 | 1.638 | 1.644 | 1.146 | 1.475 | 1.659 | 1.004 | 2.086 | 2.095 |
+| full, old lanes | 1.307 | 1.765 | 1.770 | 1.373 | 1.419 | 1.458 | 1.301 | 2.081 | 2.088 |
+
+**Other splits.**
+
+| Design | Qwen3-8B, 1 | Qwen3-8B, 16 | Qwen3-8B, 64 | Qwen4-35B-A3B, 1 | Qwen4-35B-A3B, 16 | Qwen4-35B-A3B, 64 | Muse, 1 | Muse, 16 | Muse, 64 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| base | 64.3 tok/s | 261.0 tok/s | 269.4 tok/s | 113.7 tok/s | 305.6 tok/s | 374.9 tok/s | 20.8 tok/s | 102.8 tok/s | 103.4 tok/s |
+| 8 of 128x32, 32 rows, lanes x2.5 | 1.465 | 1.594 | 1.704 | 1.600 | 1.622 | 1.769 | 1.400 | 1.694 | 1.768 |
+| 8 of 128x32, 32 rows, lanes x1.5 | 1.462 | 1.585 | 1.694 | 1.488 | 1.494 | 1.588 | 1.398 | 1.675 | 1.748 |
+| 5 of 128x64, 32 rows, lanes x0.75 | 1.454 | 1.788 | 1.916 | 1.265 | 1.270 | 1.290 | 1.385 | 1.865 | 1.940 |
+| 10 of 128x32, 16 rows | 1.247 | 1.546 | 1.633 | 1.208 | 1.397 | 1.474 | 1.233 | 1.944 | 2.026 |
+
+### Mapper: analytic
+
+| Design | Qwen3-8B, 1 | Qwen3-8B, 16 | Qwen3-8B, 64 | Qwen4-35B-A3B, 1 | Qwen4-35B-A3B, 16 | Qwen4-35B-A3B, 64 | Muse, 1 | Muse, 16 | Muse, 64 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| base | 72.5 tok/s | 225.9 tok/s | 226.3 tok/s | 113.5 tok/s | 300.5 tok/s | 367.0 tok/s | 22.8 tok/s | 83.0 tok/s | 83.1 tok/s |
+| 8 of 128x32, 32 rows, lanes x2.5 | 1.312 | 1.786 | 1.791 | 1.610 | 1.708 | 1.846 | 1.317 | 2.163 | 2.172 |
+| 8 of 128x32, 32 rows, lanes x1.5 | 1.310 | 1.777 | 1.782 | 1.497 | 1.569 | 1.654 | 1.312 | 2.139 | 2.147 |
+| 5 of 128x64, 32 rows, lanes x0.75 | 1.280 | 1.973 | 1.978 | 1.285 | 1.320 | 1.334 | 1.291 | 2.420 | 2.430 |
+| 10 of 128x32, 16 rows | 1.217 | 1.947 | 1.955 | 1.207 | 1.456 | 1.530 | 1.223 | 2.483 | 2.495 |
+
+**How many of the ports must work.** 16 users only.
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| base | 64.3 tok/s | 261.0 tok/s | 269.4 tok/s | 113.7 tok/s | 305.6 tok/s | 374.9 tok/s | 20.8 tok/s | 102.8 tok/s | 103.4 tok/s |
+| ports, a quarter | 1.019 | 1.129 | 1.134 | 1.008 | 1.073 | 1.091 | 1.006 | 1.168 | 1.169 |
+| ports, half | 1.023 | 1.192 | 1.199 | 1.013 | 1.128 | 1.159 | 1.007 | 1.315 | 1.317 |
+| ports, three quarters | 1.023 | 1.241 | 1.251 | 1.016 | 1.157 | 1.211 | 1.007 | 1.445 | 1.448 |
+| base, 1 sum | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 |
+| base, 2 sums | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 |
+| ports, 1 sum | 1.023 | 1.248 | 1.284 | 1.019 | 1.169 | 1.242 | 1.007 | 1.515 | 1.554 |
+
+- Break-even with the tall array (1.149 on Qwen4-35B-A3B, 16 users): at about 60% of the added ports.
+- **Sums a block.** The rule ignores the wait for a sum, so this is by hand from D = 3R + 2. With one sum the ports are worth little on Qwen3-8B, since a BF16 fold waits 194 clocks: about 200 tokens/s, against 147 for the tall array. With two sums ports reach 98% of their best and the tall array 75%. So the 64-row array needs half as many sums.
+- The three single removals from "full": the ports cost most on the dense models, the lanes on the hybrid one, the loader at one user.

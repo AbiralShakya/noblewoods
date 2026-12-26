@@ -7,7 +7,7 @@ import time
 from concurrent.futures import ProcessPoolExecutor, as_completed
 
 import study
-from predict import DESIGNS
+from predict import SETS
 
 
 def go(job):
@@ -21,9 +21,12 @@ if __name__ == "__main__":
     p.add_argument("--phase", nargs="*", default=["decode", "prefill"])
     p.add_argument("--batch", nargs="*", type=int, default=[1, 16, 64])
     p.add_argument("--mapper", nargs="*", default=["accelforge", "analytic"])
-    p.add_argument("--designs", nargs="*", default=list(DESIGNS))
+    p.add_argument("--set", default="designs", choices=list(SETS))
+    p.add_argument("--designs", nargs="*")
     p.add_argument("--models", nargs="*", default=list(study.MODELS))
     a = p.parse_args()
+    DESIGNS = SETS[a.set]
+    a.designs = a.designs or list(DESIGNS)
     jobs = [(f"{n}|{mp}", study.design(**DESIGNS[n], mapper=None if mp == "accelforge" else mp), m, ph, b)
             for ph, b in study.POINTS if ph in a.phase and b in a.batch for n in a.designs for mp in a.mapper for m in a.models]
     print(len(jobs), "points", flush=True)
