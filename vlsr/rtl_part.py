@@ -334,7 +334,7 @@ def text(found: Mapping[str, Any]) -> str:
     seen = found["measured"]
     slack = seen["setup_slack_ns"]
     limits = [f"  All 65,536 products are exact, and {seen['gate_level_vectors']} sums of the routed gates. {seen['registers']} registers inside the cell. Took {seen['seconds'] / 60:.1f} minutes.",
-              "  Two layouts of one circuit came out 2% apart in energy, so read nothing into less.",
+              "  The same circuit written three ways came out up to 3% from ours in energy, so read nothing into less.",
               f"  Range: none or all of its glitches count; the answer takes {found['glitch_share']:.0%}, what SPICE kept of them in our own cell, which yours may not share.",
               "  Operands are Gaussian, not captured. Wires add no delay to the glitches. Ratios to our cell in a 4 x 4 mesh are assumed to hold in the chip's.",
               *([f"  It was asked for {PERIOD_NS} ns and missed by {-slack:.2f}."] if slack < 0 else ["  It was asked for 3.138 ns, not for its best: the shortest period is what this layout reaches."])]

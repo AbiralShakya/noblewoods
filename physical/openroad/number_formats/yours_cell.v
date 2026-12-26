@@ -20,4 +20,3 @@ module pe #(parameter FMT=0, W=32, GEM=1, AB=8, WB=8, DW=32) (
     d_o <= prop ? c2 : c1;
   end
 endmodule
-

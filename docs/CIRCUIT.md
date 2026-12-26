@@ -62,7 +62,7 @@ For now `mac:int8` only. The module must compute `y = c + a * w`, with `a` and `
 
 It takes six to nine minutes on four cores, and the answer a few more. It needs Docker with the image `openroad/orfs` (4 GB) and Icarus Verilog. `--work FOLDER` keeps the netlist, the layout and the logs.
 
-Our own multiply-add, given this way, came back at 2.368 pJ with glitches and 0.925 without, against 2.362 and 0.938 stored ([predictions and misses](predictions/rtl_to_token.md)). Two layouts of the same circuit differ by about 2%, so a difference below that says nothing.
+Our own multiply-add, given this way, came back at 2.368 pJ with glitches and 0.925 without, against 2.362 and 0.938 stored ([predictions and misses](predictions/rtl_to_token.md)). The same circuit written another way comes out up to 3% from ours, so a difference below that says nothing.
 What it does not know: how many of your glitches are real. SPICE kept 42% of them in our cell and the same share is taken for yours; the answer shows the range from none to all.
 
 ## 4. How far to trust it
