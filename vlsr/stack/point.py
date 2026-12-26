@@ -116,7 +116,8 @@ def answer(q: Dict[str, Any]) -> Dict[str, Any]:
         raise ValueError(f"phase is one of {', '.join(PHASES)}")
     if not own or str(spec.get("base", "")).startswith("design:"):         # a preset's thermal model is its own
         spec["thermal"] = {"mode": "fixed", "junction_c": 25}
-    model = next((m["path"] for m in getattr(ui_engine, "MODELS", []) if isinstance(m, dict) and m.get("id") == q["model"]), None) or model_path(q["model"])
+    listed = next((m["path"] for m in getattr(ui_engine, "MODELS", []) if isinstance(m, dict) and m.get("id") == q["model"]), None)
+    model = str(ui_engine.repo_root() / listed) if listed else model_path(q["model"])           # listed from the repository's root, wherever the app was started
     seen, inner = [], roofline._evaluate_one
 
     def watch(*a, **k):

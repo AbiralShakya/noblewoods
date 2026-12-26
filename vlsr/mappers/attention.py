@@ -2,12 +2,12 @@
 
 from collections import defaultdict
 from dataclasses import dataclass, replace
-from functools import lru_cache
+from functools import partial
 import math
 
 from vlsr.ir import Access, FORMAT_BITS, SoftmaxReduction
 from vlsr.weight_arrival import load_cycles
-from vlsr.mappers import score_buffers, sum_readback
+from vlsr.mappers import score_buffers, sum_readback, tile_store
 from vlsr.mappers.accelforge import (
     _NativeMappingRejected, _UNPRICED_ACTION, _UNPRICED_COMPONENT, _local_sram, _loop, _memory,
     _native_mapping_workers, _store,
@@ -204,8 +204,8 @@ class OnlineTilePass:
 
 
 # A long causal prefill can use several hundred signatures across its whole-row
-# and online candidates. Retain their action ledgers across repeated layers.
-@lru_cache(maxsize=1024)
+# and online candidates. Retain their action ledgers across repeated layers and runs.
+@tile_store.stored
 def _joined_tile(m, keys, depth, value_width, rows, columns, home_roles, widths, convert, psums, capacity, masked,
                  online=None):
     """One bank's folded systolic and vector branches share one native mapping."""
@@ -445,6 +445,12 @@ def attention_candidates(ops, unit, hw, homes, local, budget, *, budgets=None, s
     while width < keys:
         widths.append(width)
         width *= 2
+    # The tiles of the attempts below, counted side by side. The widths between the widest and the narrowest are only tried when a wider one does not fit.
+    likely = sorted({min(aligned, keys), *widths[-2:]}) if not reduction.key_ranges else sorted({min(aligned, keys), *widths})
+    tile_store.prepare(_joined_tile, [
+        partial(builder, ops, unit, hw, homes, local, budget, *arguments)
+        for heads in _head_tiles(reduction.query_heads_per_kv)
+        for builder, arguments in ((build_attention, (heads,)), *((build_online_attention, (heads, width)) for width in likely))])
     # The stripes that hide the waits can push the widest key tile past half the SRAM, so the next one down is tried too.
     narrower = sum_readback.counted()
     for heads in _head_tiles(reduction.query_heads_per_kv):

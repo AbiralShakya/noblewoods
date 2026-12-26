@@ -67,6 +67,7 @@ def entries() -> List[Entry]:
         Entry("calibration (old)", CACHE, cache / "silicon_calibration.json", "fitted transistor calibrations"),
         Entry("cards", CACHE, cache / "cards", "downloaded transistor model cards"),
         Entry("ramulator hbm4", CACHE, cache / "ramulator_hbm4", "Ramulator runs of HBM4 settings outside the stored table"),
+        Entry("attention tiles", CACHE, cache / "attention_tiles", "attention tiles AccelForge has counted"),
         Entry("timeloop", CACHE, cache / "timeloop", "Timeloop mapper results"),
         Entry("workbench", CACHE, discovery_file(), "address of the running vlsr ui"),
         Entry("presets", SAVED, state / "presets", "presets saved from the workbench"),
