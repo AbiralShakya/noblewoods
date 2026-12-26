@@ -90,10 +90,27 @@ vlsr rack qwen3_8b nw45_vlsr_realistic --gpus 8 --strategy tp --batch 16 --conte
 
 5.3 times the speed of one, at 6 times the energy a token: 1.44 J against 0.24. A third of the step is waiting for the network, whose links and switches draw power whether they carry anything or not. This one is `model-only`: our network times were measured on up to 4 GPUs.
 
+## 8. Where should the KV cache live when it no longer fits?
+
+```bash
+vlsr memory                      # Qwen3-8B on an A100: HBM, the server's DRAM, CXL memory, flash
+```
+
+At 32,768 tokens one user's cache is 36 layers x 2 x 1,024 values x 2 bytes x 32,768 = 4.8 GB, and generating one token reads all of it. HBM has room for 14 users beside the weights. For 16:
+
+| The caches | Tokens/s | Longest pause |
+|---|---:|---:|
+| all in server memory, read over PCIe for every token | 5 | 3.1 s |
+| 13 users run from HBM while the next one's cache loads | 286 | 0.58 s |
+| the same, if the chip cannot load and compute at once | 145 | 0.97 s |
+
+Loading 4.8 GB at 24.8 GB/s takes 195 ms, and a user waits for three such loads. **A cache in slow memory is fine to keep and too slow to read for every token.** CXL memory gives the same figures as the server's DRAM, because both arrive over the same PCIe link. We predicted three published systems first: loading under vLLM took 9 to 27% longer than we said, and reading the cache for every token 23 to 68% longer. [What was checked and what was not](results/memory_tiers.md).
+
 ## Then put in your own
 
 - **A circuit:** [CIRCUIT.md](CIRCUIT.md)
 - **A layer, in PyTorch:** [LAYER.md](LAYER.md)
+- **A memory:** its rate, latency and energy in a file, with `vlsr memory --tiers` ([page](results/memory_tiers.md))
 - **A chip:** copy `examples/chips/nw45_vlsr_realistic.yaml`, change a line, and give its path in place of the name.
 - **A model:** the path of its `config.json`, or its name on Hugging Face.
 - **Anything else, in Python:** the example in the [README](../README.md#try-it).
