@@ -161,14 +161,28 @@ def test_the_command_in_json_and_its_mistakes(priced, capsys):
 
 
 def test_the_steps_that_ship_are_the_engine_s():
-    """data/traffic holds the default's steps, so that the first run does not take minutes. One of them, priced again; and pricing for traffic leaves the engine's answer as it is."""
+    """data/traffic holds the default's steps, so that the first run does not take minutes: one of them, priced again. And pricing for traffic leaves the engine as it was."""
     import json
-    from vlsr import bundled
+    from vlsr import asserted, bundled, estimate_range
     from vlsr._resources import resource_path
     from vlsr.traffic_prices import _one, _store
     model, chip = bundled.model("llama3_1_8b"), bundled.chip("a100_vllm_graph")
     shipped = json.loads(resource_path("data", "traffic", _store(model, chip).name).read_text())
-    assert _one((model, chip, "decode", 8, 256)) == pytest.approx(shipped["decode-8-256"], rel=1e-12)
+    before = asserted.STUDY.get(), estimate_range.estimate_range
+    assert _one((model, chip, "decode", 8, 256, None)) == pytest.approx(shipped["decode-8-256"], rel=1e-12)
+    assert (asserted.STUDY.get(), estimate_range.estimate_range) == before
+
+
+def test_what_an_a100_does_in_a_step_that_reads_and_generates():
+    """The two measured ratios, and none on other chips. The step is longer by the repeated reading of the caches and nothing else."""
+    from vlsr import bundled
+    from vlsr.traffic_prices import Steps
+    assert t.repeated(4) == pytest.approx(3.9) and t.repeated(7) == pytest.approx(5.6) and t.repeated(1) == 1
+    assert t.mixed_reads(bundled.model("llama3_1_8b"), "a100_vllm_graph") == pytest.approx(3.9) and t.mixed_reads(bundled.model("llama3_1_8b"), "nvidia_h100_sxm") == 1
+    steps = Steps({(1, 8): (0.010, 1.0), (1, 1608): (0.012, 1.0), (2, 8): (0.010, 1.0), (2, 1608): (0.014, 1.0)}, {1: (0.010, 1.0), 2048: (0.100, 1.0), 4096: (0.200, 1.0)})
+    last = lambda mixed: t.serve([0.0, 0.020], [1600, 100], [3, 1], steps, t.Server(mixed=mixed)).first_s[1]
+    assert last(3) - last(1) == pytest.approx(2 * (0.012 - 0.010), rel=0.02)
+
 
 
 def test_users_who_wait_for_their_answer():
