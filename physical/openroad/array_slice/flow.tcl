@@ -42,11 +42,11 @@ if {$stage != "route"} {
   source $P/tapcell.tcl; source $P/global_connect.tcl; add_global_connection -net {VDD} -inst_pattern {.*} -pin_pattern {VDD} -power; add_global_connection -net {VSS} -inst_pattern {.*} -pin_pattern {VSS} -ground
   global_connect; source $P/grid_strategy-M1-M4-M7.tcl; pdngen
   global_placement -skip_io -density [expr $util + 0.06]; place_pins -hor_layers metal5 -ver_layers metal6; note global_place
-  global_placement -density [expr $util + 0.06]; note global_place_2
+  global_placement -timing_driven -density [expr $util + 0.06]; note global_place_2
   estimate_parasitics -placement; repair_design; detailed_placement; note detail_place; write_db $OUT/placed.odb
   clock_tree_synthesis -root_buf CLKBUF_X3 -buf_list {CLKBUF_X1 CLKBUF_X2 CLKBUF_X3} -sink_clustering_enable; note cts
   set_propagated_clock [all_clocks]; estimate_parasitics -placement; both BEFORE_REPAIR
-  repair_timing -setup -repair_tns 0; note setup; repair_timing -hold; note hold
+  repair_timing -setup -repair_tns 100; note setup; repair_timing -hold; note hold
   detailed_placement; check_placement; estimate_parasitics -placement; both PLACED; report_design_area; write_db $OUT/cts.odb; write_sdc -no_timestamp $OUT/cts.sdc; note cts_done
 }
 if {$stage != "place"} {
