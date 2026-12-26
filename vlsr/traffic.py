@@ -434,13 +434,18 @@ MIXED = ("In a step that reads and generates, FlashAttention-2, vLLM's kernel on
          "with 7 query heads a group (vLLM pull request 58013, comment 7047433969) and 3.9 times with 4 (its table 1).")
 
 
+def repeated(heads_a_group: float) -> float:
+    """The two measurements of MIXED, a line between and past them, and below 4 heads a group in proportion."""
+    return max(1.0, 3.9 / 4 * heads_a_group if heads_a_group <= 4 else 3.9 + (heads_a_group - 4) * (5.6 - 3.9) / 3)
+
+
 def mixed_reads(model: str, chip: str) -> float:
-    """Query heads for each cache head on an A100, and 1 elsewhere: later chips have kernels that split the work by tiles."""
+    """How often a step that also reads goes over a cache on an A100, and 1 elsewhere: later chips have kernels that split the work by tiles."""
     from workloads.hf import AttentionSpec, load_config
     if not any(n in Path(chip).stem.lower() for n in ("a100", "a800")):
         return 1.0
     ratios = [m.n_heads / m.n_kv_heads for layer in load_config(str(model)).layers if isinstance(m := layer.mixer, AttentionSpec) and m.n_kv_heads]
-    return max(ratios, default=1.0)
+    return repeated(max(ratios, default=1.0))
 
 
 def _ways(split: str, chips: int) -> List[Tuple[int, int]]:

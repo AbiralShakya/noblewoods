@@ -117,3 +117,29 @@ Written 26 December 2026, 2:07 Pacific, before the source's table was opened. Se
 | 64 | **9.22** | **1,180** | **143 ms** | **3,407 ms** | **53.0 ms** |
 
 **What I expect.** 10 to 25% too fast at 64 users, as on the PCIe board once both changes are in; first tokens too low by more, since the web server is not in VLSR.
+
+## The highest rate itself: a 33B model in 4 bits, by the source's own search
+
+Written 26 December 2026, 2:18 Pacific, before the measured numbers were opened. Setup: `repro/traffic/nanbeige.json`; script and numbers: `predict_nanbeige.py`, `nanbeige_predictions.json`.
+
+This source measured what `vlsr traffic` answers: the highest Poisson rate at which 90% of requests get their first token within 2 s and the rest within 100 ms a token, Nanbeige4.3-33B on one A100 80 GB PCIe under vLLM 0.34, 1,024 tokens in and 512 out. VLSR walks the same rates in the same order.
+
+**What the predictor had seen.** The table of trials was queried for its settings only. The names of some plans hold the capacities they start from: 1.13 a second for BF16 and 2.4 to 2.8 for an INT8 variant with tuned settings. Nothing of the 4-bit variant with default settings was seen. The 273,408 tokens its cache holds are what its server printed at the start.
+
+**Since the last predictions**: a server that plans ahead takes a newcomer one step later (vLLM pull request 19970), and the repeated reading of caches is 3.9 times for 4 heads a group and 5.6 for 7, as measured, in place of 4 and 7.
+
+**The board.** On the PCIe board 90% of the SXM module was 17 to 23% too fast and VLSR's own power limit 11 to 16% too slow. So the prediction is the range between them.
+
+| | At 90% of the SXM module | With VLSR's power limit | **Prediction** |
+|---|---:|---:|---:|
+| Highest rate, requests a second | 1.38 | 0.85 | **0.85 to 1.38** |
+| At 0.5 a second: first token, median | 387 ms | 558 ms | **387 to 558 ms** |
+| At 0.5 a second: first token, 99% | 1,021 ms | 1,660 ms | **1,021 to 1,660 ms** |
+| At 0.5 a second: per token, median | 26.2 ms | 46.0 ms | **26.2 to 46.0 ms** |
+| At 0.5 a second: per token, 99% | 31.4 ms | 53.7 ms | **31.4 to 53.7 ms** |
+| At 0.75 a second: first token, median | 398 ms | 602 ms | **398 to 602 ms** |
+| At 0.75 a second: first token, 99% | 1,185 ms | 2,033 ms | **1,185 to 2,033 ms** |
+| At 0.75 a second: per token, median | 31.0 ms | 64.2 ms | **31.0 to 64.2 ms** |
+| At 0.75 a second: per token, 99% | 39.9 ms | 80.3 ms | **39.9 to 80.3 ms** |
+
+**The rule, fixed now.** The highest rate is supported if the measured capacity lies in the range or within 10% of an end of it.

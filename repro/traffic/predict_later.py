@@ -10,10 +10,10 @@ from vlsr.traffic_prices import engine_steps, memory
 HERE, CHIP = Path(__file__).resolve().parent, bundled.chip("a100_vllm_graph")
 
 
-def run(setup):
+def run(setup, **now):
     model, n, size = bundled.model(setup["model"]), setup["requests"], (setup["prompt"], setup["answer"])
     held, steps = memory(model, CHIP), engine_steps(model, CHIP, 256, 1152, 1152)
-    server = traffic.Server(slots=setup["slots"], tokens=setup["tokens"], memory_tokens=(0.9 * held["capacity"] - held["weights"]) / held["token"], request_tokens=8, mixed=traffic.mixed_reads(model, CHIP))
+    server = traffic.Server(slots=setup["slots"], tokens=setup["tokens"], memory_tokens=(0.9 * held["capacity"] - held["weights"]) / held["token"], request_tokens=8, mixed=traffic.mixed_reads(model, CHIP), **now)
     rows = []
     for seed in range(DRAWS if "rate" in setup else 1):
         arrive, prompt, output = traffic.draw([size], n, seed)

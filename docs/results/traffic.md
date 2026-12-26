@@ -1,27 +1,27 @@
-# `vlsr traffic` against two published runs of vLLM
+# `vlsr traffic` against published servers
 
-**With a 7B model on one A100 at a light load, VLSR's medians were 1% and 4% off and its 99% figures 12% and 21% too fast. With a 1B model at 60 requests a second it was 3 to 10 times too fast.** Both were predicted and [committed](../predictions/traffic.md) before the measured numbers were opened. `python repro/traffic/score.py` prints the table.
+Every run here is a published one, on one A100 under vLLM. VLSR's numbers were [committed](../predictions/traffic.md) before the measured ones were opened. Two columns: what was predicted, and what VLSR gives now, after the faults the earlier runs found were fixed. Only the first is a test. The scripts are in [`repro/traffic`](../../repro/traffic/README.md).
 
-| | Measured | VLSR | Error |
-|---|---:|---:|---:|
-| **Llama-2-7B, 40 GB A100, vLLM 0.5.4, 1 request a second** ([source](https://github.com/vllm-project/vllm/issues/8918)) | | | |
-| First token, median | 27.0 ms | 26.8 ms | -1% |
-| First token, 99% | 78.9 ms | 62.1 ms | -21% |
-| Per token, median | 13.8 ms | 14.4 ms | +4% |
-| Per token, 99% | 17.9 ms | 15.7 ms | -12% |
-| **Llama-3.2-1B, A100, vLLM V1 of January 2025, 60 a second** ([source](https://github.com/vllm-project/vllm/pull/12298)) | | | |
-| First token, median | 47.9 ms | 5.4 ms | -89% |
-| First token, 99% | 128.5 ms | 13.2 ms | -90% |
-| Per token, median | 8.55 ms | 3.10 ms | -64% |
-| Per token, 99% | 17.9 ms | 3.9 ms | -78% |
+@@SUMMARY@@
 
-The host times tried beside the prediction did not help: 1 ms left the 1B model 2 to 8 times too fast, and 8 ms, taken from vLLM's own profile on an H100, made the 7B model 63% too slow per token. No default is changed by this.
+## The most a server does
 
-## What it means
+| Run | Quantity | Measured | Predicted | Error | Now |
+|---|---|---:|---:|---:|---:|
+@@CAPACITY@@
 
-- **A 7B step is GPU work, a 1B step is not.** VLSR prices the 1B step at about 3 ms. The server took 8.6 ms a token. The rest is outside the GPU model, or in GPU work this older vLLM did without CUDA graphs. The source does not say which.
-- **The 7B run is easy.** Thirty requests, two or three at a time, so there is no queue to get wrong, and its 99% is the slowest of thirty. Its decode steps were scaled by hand to the 40 GB board's memory, 1.311 times, before the run was opened.
-- **A busy server with a large model is not checked yet.** That is where the highest rate comes from, so take that number as a calculation.
+## Times
+
+| Run | Quantity | Measured | Predicted | Error | Now |
+|---|---|---:|---:|---:|---:|
+@@TIMES@@
+
+## What the misses were
+
+- **The PCIe board: 63% too high.** The first prediction of a busy server failed the rule written down with it. Three things were wrong. VLSR did not know that vLLM's attention kernel on an A100 goes over each cache once a query head, and not once a group of heads, in a step that also reads prompts. It let every prompt in a step use the slack beside the reading of the weights, where there is one such slack a step. And the board's 300 W were taken at NVIDIA's own 90% of the SXM module; VLSR's own power limit, which slows a step in proportion, errs to the other side. The first two are fixed. The third is not: with 90% the rates are now 17 to 23% too high, with VLSR's limit 11 to 16% too low.
+- **The burst: the wrong way.** 200 requests in ten seconds were served faster than VLSR says a chip can read their prompts. The source does not state the lengths; they were taken as the benchmark's defaults. Either they were shorter or a cache held them. The miss stands.
+- **The 1B model: the host.** Its step takes 3 ms on the GPU, and the server took 8.6 to 30 ms a token. The time published for that month's vLLM, 0.8 ms and 0.018 ms a request, closes about half of the gap; at 400 users the tokens a second are still 1.7 times too high. The rest is unexplained. Do not use this where a step takes a few milliseconds.
+- **First tokens at the median are low**, by 40% on the busy servers even now. The web server and the splitting of text are not in VLSR, and a real client's requests come in clumps.
 
 ## The queue itself
 
@@ -34,4 +34,8 @@ One request served at a time, against the formula for the mean wait, in service 
 | M/D/1 | 0.9 | 3,200,000 | 4.479 | 4.500 | -0.5% |
 | M/M/1 | 0.9 | 3,200,000 | 8.981 | 9.000 | -0.2% |
 
-`tests/test_traffic.py` checks the same in seconds: every wait of 20,000 requests equals Lindley's recursion to a microsecond, and that recursion over 40 million gives the formula, and the 99% of M/M/1, within 1%. These queues say nothing of batching, which has no such formula; there the test is that every second of every request is accounted for.
+A reading chip and a decoding chip that serve one at a time are two M/M/1 queues in a row, and each has the time in the system of its own (Jackson), within 5% over 30,000 requests. `tests/test_traffic.py` checks these in seconds, and that every second of every request has a cause.
+
+## Separate chips
+
+@@SPLIT@@

@@ -28,3 +28,4 @@ node_modules
 *.raw
 repro/out/*
 !repro/out/SUMMARY.md
+repro/traffic/after.lock

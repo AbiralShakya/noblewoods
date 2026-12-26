@@ -1,0 +1,6 @@
+{
+ "source": "https://github.com/johnsonshi/a100-inference-hillclimb, results/ledger.sqlite, plan t2s, engine vllm, first finished trial of the variant; harness/plans.py and bench_driver.py for the method",
+ "what": "Nanbeige4.3-33B on one A100 80 GB PCIe, vLLM 0.34: the highest Poisson rate at which 90% of requests get their first token within 2 s and the rest within 100 ms a token. 1,024 tokens in, 512 out, 120 s of arrivals a rate. From 0.5 a second up by 1.5 times until it fails, then four halvings",
+ "slots": 256, "tokens": 2048, "prompt": 1024, "answer": 512, "seconds": 120, "least": 60, "share": 0.9, "limit": {"first_token_s": 2.0, "per_token_s": 0.1},
+ "variants": {"int4": {"format": "int4-awq", "cache_tokens": 273408, "most": 256}, "bf16": {"format": null, "cache_tokens": 70656, "most": 64}}
+}
