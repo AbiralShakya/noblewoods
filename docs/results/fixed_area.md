@@ -3,17 +3,15 @@
 **Every figure here is a simulation by this repository's engine, except the RTL clocks and one hand estimate of wires, both marked.** No such chip exists and none of these splits has been laid out.
 The predictions were committed first: [fixed_area.md](../predictions/fixed_area.md). What is fixed: one 840 mm2 die at 45 nm, two HBM4 stacks, the corrections of `nw45_vlsr_realistic`, 4,096 tokens of context, 25 C.
 
-**Can it be wired? Global routing says yes, detailed routing is not finished (Dec 26, 4:35 PM).** Slices of the 64x64 INT8 array, 8 columns, 60% cell use, slow-corner period before routing:
+**Can it be wired? A slice of it routes in full, and is not electrically clean yet (Dec 26, 4:50 PM).** Slices of the 64x64 INT8 array, 8 columns, 60% cell use, slow library:
 
-| Slice | Tracks over | Period |
-|---|---:|---:|
-| Today's ports, 8 rows loaded (routed in full: 6.32 ns with extracted wires) | 0 | 6.24 ns |
-| Twice the ports, macros in one stack | **316** | 6.26 ns |
-| Twice the ports, channel 60 um wider and multiplexers at the macros' foot | 0 | 6.23 ns |
-| Twice the ports, macros on two sides | 0 | 6.27 ns |
-| **Twice the ports and 16 rows loaded**, macros facing each other, 130 um wider | 0 | 6.22 ns |
+| Slice | Route violations | Period, extracted wires | Cells over their capacitance or slew limit |
+|---|---:|---:|---:|
+| Today's ports, 8 rows loaded | 0 | 6.32 ns | 225, up to 2.5 times the limit |
+| Twice the ports, macros in one stack | fails, 316 tracks over | | |
+| **Twice the ports and 16 rows loaded**, macros facing each other, 130 um wider | **0** | **6.32 ns** | **424, up to 6.7 times** |
 
-Two other shapes of the last one were not clean or not finished at the stop. No period with extracted wires exists for any slice with twice the ports, no slice was made in BF16, and none is 64 columns wide. Until then read every gain below that uses all 512 ports as a hypothesis. Pages: [array_layout.md](array_layout.md).
+A cell past its limit is timed by extrapolation, so the two equal periods are not a fair comparison until both slices are repaired under the same rules. That is under way. No slice was made in BF16 and none is 64 columns wide. Read every gain below that uses all 512 ports as a hypothesis. Pages: [array_layout.md](array_layout.md), [array_layout_d.md](array_layout_d.md).
 The layout also showed registers that the engine leaves out: they add 8 mm2 to the base and to the best split, 829 and 788 mm2, and change no speed.
 **Its refresh buffer is too small.** The best split needs 640 to 768 KiB where it has 256; that is 28 to 38 mm2 more, an estimate, and still fits: [hbm_replay.md](hbm_replay.md).
 
