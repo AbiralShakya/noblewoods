@@ -158,7 +158,8 @@ def slice_line(ports):
 def standing(job):
     """What a study does not keep. (1) What the chip draws when it waits with nothing to do. ``idle_w`` is the mean leakage DURING the step, so it falls with every pause in which the engine switches
     the arrays off, and it charges a chip that waits as if its arrays stayed on. Here: all leakage, standby and refresh, and the arrays' share of it, which the engine switches off in a pause.
-    (2) The joules of the INT8 products, multipliers, weights and the arrays' clock, by the engine, and by the routed slices: 88 of 8 columns make eleven arrays."""
+    (2) The joules of the INT8 products, multipliers, weights and the arrays' clock, by the engine, and by the routed slices: 88 of 8 columns make eleven arrays.
+    A feed-forward product fused with its activation function is marked bf16/int8 and is an INT8 product: repro/the_chip/layout_energy.py leaves it out."""
     import tempfile
     from vlsr import export
     from vlsr.study import _files, _installed
@@ -175,7 +176,7 @@ def standing(job):
         each, tile = slice_line(int(ports))
         for o in r["ops"]:
             busy = o["terms_s"].get("compute:mxu", 0.0)
-            if o["compute_fmt"] != "int8" or not o["mapper"] or not busy:
+            if "int8" not in o["compute_fmt"] or not o["mapper"] or not busy:
                 continue
             macs, expert, read = o["flops"] / 2, ".experts." in o["name"], (o["bytes_by_link"].get("hbm_attachment") or {}).get("read_bytes", 0)
             vectors = max(1.0, macs / read) if expert and read else s.users
@@ -285,7 +286,7 @@ def table_scale(r):
         eq = said[m][f"{way} {n}" if u == 16 else f"tp, 16 users a chip {n}"]
         a, b = 1e3 * v["32"]["s"], 1e3 * v["64"]["s"]
         with_ = lambda k: f"{(a + eq['network_ms'][k]) / (b + eq['network_ms'][k]):.2f} ({eq['network_ms'][k]:.1f} ms)"
-        waits = lambda x: ", ".join(f"{WAITS.get(k, k)} {100 * q:.0f}%" for k, q in list(x["waits"].items())[:2])
+        waits = lambda x: ", ".join(f"{WAITS.get(k, WAITS.get(f"memory:{k}", WAITS.get(f"link:{k}", k)))} {100 * q:.0f}%" for k, q in sorted(x["waits"].items(), key=lambda kv: -kv[1])[:2])
         out.append(f"| | {n}, {'tensors cut' if way == 'tp' else 'experts dealt out'}{', 16 users a chip' if u != 16 else ''} | {eq['ratio']:.2f} | {a:.1f}, {b:.1f} | **{v['ratio']:.2f}** | {with_('a100_ring')} | {with_('gb200_ring')} | {waits(v['32'])} | {waits(v['64'])} |")
     return out
 
