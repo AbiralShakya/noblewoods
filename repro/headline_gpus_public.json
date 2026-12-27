@@ -1,0 +1,90 @@
+{
+ "amd_mi300x|qwen3_8b|train_fwd|1|4096": {
+  "formats": {
+   "activations": "bf16",
+   "compute": "bf16",
+   "kv_cache": "bf16",
+   "optimizer": "fp32",
+   "weights": "checkpoint"
+  },
+  "j_per_token": 0.012347188374692938,
+  "power_w": 750.00000075,
+  "step_s": 0.06743211137622425,
+  "tokens_per_s": 60742.57377389788
+ },
+ "nvidia_a100_sxm4_80gb|qwen3_8b|train_fwd|1|4096": {
+  "formats": {
+   "activations": "bf16",
+   "compute": "bf16",
+   "kv_cache": "bf16",
+   "optimizer": "fp32",
+   "weights": "checkpoint"
+  },
+  "j_per_token": 0.01980388697364524,
+  "power_w": 327.95438306292715,
+  "step_s": 0.24734147562371933,
+  "tokens_per_s": 16560.101736561344
+ },
+ "nvidia_b200|qwen3_8b|decode|16|4096": {
+  "formats": {
+   "activations": "int8",
+   "compute": "int8",
+   "kv_cache": "bf16",
+   "weights": "int8"
+  },
+  "j_per_token": 0.08640260699645236,
+  "power_w": 511.9707206507786,
+  "step_s": 0.0027002358849466663,
+  "tokens_per_s": 5925.4082538481725
+ },
+ "nvidia_b200|qwen3_8b|decode|1|4096": {
+  "formats": {
+   "activations": "int8",
+   "compute": "int8",
+   "kv_cache": "bf16",
+   "weights": "int8"
+  },
+  "j_per_token": 0.6213673474937882,
+  "power_w": 464.6050341406448,
+  "step_s": 0.0013374098467165735,
+  "tokens_per_s": 747.7139505552944
+ },
+ "nvidia_b200|qwen3_8b|decode|64|4096": {
+  "formats": {
+   "activations": "int8",
+   "compute": "int8",
+   "kv_cache": "bf16",
+   "weights": "int8"
+  },
+  "j_per_token": 0.059820489154829015,
+  "power_w": 540.084427724503,
+  "step_s": 0.00708872744589107,
+  "tokens_per_s": 9028.418780171487
+ },
+ "nvidia_b200|qwen3_8b|train_fwd|1|4096": {
+  "formats": {
+   "activations": "bf16",
+   "compute": "bf16",
+   "kv_cache": "bf16",
+   "optimizer": "fp32",
+   "weights": "checkpoint"
+  },
+  "j_per_token": 0.010806866801045143,
+  "power_w": 975.1373627391035,
+  "step_s": 0.04539352926929528,
+  "tokens_per_s": 90233.12498353334
+ },
+ "nvidia_h100_sxm|qwen3_8b|train_fwd|1|4096": {
+  "formats": {
+   "activations": "bf16",
+   "compute": "bf16",
+   "kv_cache": "bf16",
+   "optimizer": "fp32",
+   "weights": "checkpoint"
+  },
+  "j_per_token": 0.014253172854874641,
+  "power_w": 608.9446394807641,
+  "step_s": 0.09587241963957008,
+  "tokens_per_s": 42723.4445046741
+ }
+}

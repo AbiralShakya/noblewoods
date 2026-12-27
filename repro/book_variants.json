@@ -1,0 +1,66 @@
+{
+ "1 of 256x128, 16 rows|1": {
+  "mj_per_token": 881.37361520202,
+  "tokens_per_s": 64.39494652769442
+ },
+ "1 of 256x128, 16 rows|16": {
+  "mj_per_token": 241.1732424204482,
+  "tokens_per_s": 243.2514671972449
+ },
+ "16 of 64x32|1": {
+  "mj_per_token": 558.2298752087919,
+  "tokens_per_s": 101.32910613610711
+ },
+ "16 of 64x32|16": {
+  "mj_per_token": 186.95794363874165,
+  "tokens_per_s": 299.78056575701555
+ },
+ "2 MiB of shared SRAM|1": {
+  "mj_per_token": 519.2146887067231,
+  "tokens_per_s": 113.75000422930476
+ },
+ "2 MiB of shared SRAM|16": {
+  "mj_per_token": 183.30122288061236,
+  "tokens_per_s": 305.6745722924387
+ },
+ "32 of 32x32|1": {
+  "mj_per_token": 528.395997335293,
+  "tokens_per_s": 97.65918020589962
+ },
+ "32 of 32x32|16": {
+  "mj_per_token": 205.2688169205522,
+  "tokens_per_s": 237.09624922015325
+ },
+ "base, analytic mapper|1": {
+  "mj_per_token": 527.8698061755001,
+  "tokens_per_s": 113.54128250044846
+ },
+ "base, analytic mapper|16": {
+  "mj_per_token": 186.77288870489414,
+  "tokens_per_s": 300.45393634562987
+ },
+ "half the loader|1": {
+  "mj_per_token": 788.7987301775407,
+  "tokens_per_s": 70.4750928059062
+ },
+ "half the loader|16": {
+  "mj_per_token": 242.03610232257094,
+  "tokens_per_s": 227.86153632715192
+ },
+ "one vector bank an array|1": {
+  "mj_per_token": 648.715358027458,
+  "tokens_per_s": 74.1485829575377
+ },
+ "one vector bank an array|16": {
+  "mj_per_token": 322.7267408267896,
+  "tokens_per_s": 121.28082758128659
+ },
+ "v2, analytic mapper|1": {
+  "mj_per_token": 499.6388357405498,
+  "tokens_per_s": 137.45315982141025
+ },
+ "v2, analytic mapper|16": {
+  "mj_per_token": 157.64646375945486,
+  "tokens_per_s": 430.83963430566814
+ }
+}

@@ -1,0 +1,146 @@
+{
+ "amd_mi300x|qwen3_8b|decode|16|4096": {
+  "formats": {
+   "activations": "int8",
+   "compute": "int8",
+   "kv_cache": "bf16",
+   "weights": "int8"
+  },
+  "j_per_token": 0.11281620543092458,
+  "power_w": 406.0228081069111,
+  "step_s": 0.004445709085435165,
+  "tokens_per_s": 3598.9759321900956
+ },
+ "amd_mi300x|qwen3_8b|decode|1|4096": {
+  "formats": {
+   "activations": "int8",
+   "compute": "int8",
+   "kv_cache": "bf16",
+   "weights": "int8"
+  },
+  "j_per_token": 0.8024900796929857,
+  "power_w": 385.3199188522756,
+  "step_s": 0.0020826592149279606,
+  "tokens_per_s": 480.1553671538097
+ },
+ "amd_mi300x|qwen3_8b|decode|64|4096": {
+  "formats": {
+   "activations": "int8",
+   "compute": "int8",
+   "kv_cache": "bf16",
+   "weights": "int8"
+  },
+  "j_per_token": 0.07835749795900143,
+  "power_w": 417.4991030574154,
+  "step_s": 0.01201171411543472,
+  "tokens_per_s": 5328.132137091223
+ },
+ "nvidia_a100_sxm4_80gb|qwen3_8b|decode|16|4096": {
+  "formats": {
+   "activations": "int8",
+   "compute": "int8",
+   "kv_cache": "bf16",
+   "weights": "int8"
+  },
+  "j_per_token": 0.1695760359054877,
+  "power_w": 269.8955244333572,
+  "step_s": 0.010052840187639913,
+  "tokens_per_s": 1591.5900085303447
+ },
+ "nvidia_a100_sxm4_80gb|qwen3_8b|decode|1|4096": {
+  "formats": {
+   "activations": "int8",
+   "compute": "int8",
+   "kv_cache": "bf16",
+   "weights": "int8"
+  },
+  "j_per_token": 1.4409899581063854,
+  "power_w": 190.65687160340028,
+  "step_s": 0.007558027916790207,
+  "tokens_per_s": 132.30964624760034
+ },
+ "nvidia_a100_sxm4_80gb|qwen3_8b|decode|64|4096": {
+  "formats": {
+   "activations": "int8",
+   "compute": "int8",
+   "kv_cache": "bf16",
+   "weights": "int8"
+  },
+  "j_per_token": 0.11665173138873197,
+  "power_w": 279.5286566571009,
+  "step_s": 0.026708212668288493,
+  "tokens_per_s": 2396.2666762792865
+ },
+ "nvidia_b200|qwen3_8b|decode|16|4096": {
+  "formats": {
+   "activations": "int8",
+   "compute": "int8",
+   "kv_cache": "bf16",
+   "weights": "int8"
+  },
+  "j_per_token": 0.09360555430992881,
+  "power_w": 576.6194894577286,
+  "step_s": 0.002597360818253534,
+  "tokens_per_s": 6160.0990850236985
+ },
+ "nvidia_b200|qwen3_8b|decode|1|4096": {
+  "formats": {
+   "activations": "int8",
+   "compute": "int8",
+   "kv_cache": "bf16",
+   "weights": "int8"
+  },
+  "j_per_token": 0.6670807109593022,
+  "power_w": 540.5662679290571,
+  "step_s": 0.0012340405802880189,
+  "tokens_per_s": 810.3461231125843
+ },
+ "nvidia_b200|qwen3_8b|decode|64|4096": {
+  "formats": {
+   "activations": "int8",
+   "compute": "int8",
+   "kv_cache": "bf16",
+   "weights": "int8"
+  },
+  "j_per_token": 0.06499033886282479,
+  "power_w": 597.244996233303,
+  "step_s": 0.00696428051043227,
+  "tokens_per_s": 9189.750456508758
+ },
+ "nvidia_h100_sxm|qwen3_8b|decode|16|4096": {
+  "formats": {
+   "activations": "int8",
+   "compute": "int8",
+   "kv_cache": "bf16",
+   "weights": "int8"
+  },
+  "j_per_token": 0.09699756414721245,
+  "power_w": 229.95056820138524,
+  "step_s": 0.006749107160266847,
+  "tokens_per_s": 2370.6839467885097
+ },
+ "nvidia_h100_sxm|qwen3_8b|decode|1|4096": {
+  "formats": {
+   "activations": "int8",
+   "compute": "int8",
+   "kv_cache": "bf16",
+   "weights": "int8"
+  },
+  "j_per_token": 0.6766525741204339,
+  "power_w": 212.62198989284536,
+  "step_s": 0.0031824204752360988,
+  "tokens_per_s": 314.22623370527793
+ },
+ "nvidia_h100_sxm|qwen3_8b|decode|64|4096": {
+  "formats": {
+   "activations": "int8",
+   "compute": "int8",
+   "kv_cache": "bf16",
+   "weights": "int8"
+  },
+  "j_per_token": 0.06799293398358208,
+  "power_w": 239.84190183973024,
+  "step_s": 0.01814340088854487,
+  "tokens_per_s": 3527.453336513522
+ }
+}

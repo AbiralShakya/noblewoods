@@ -1,5 +1,13 @@
 # How architectures scale from 1 to 72 chips, and beyond a rack
 
+**These are estimates, and they do not support choosing a network.** No rack was measured, and neither of the two inputs that decide the result was measured either:
+
+- **The time of an all-to-all comes from an all-reduce curve.** Nobody we know of has published an all-to-all on this network. We take the published time of an all-reduce and assume an exchange costs the same for its share of the bytes. Every row split by experts rests on that.
+- **The power of the switches is scaled from another product**, an InfiniBand switch, by its number of lanes. It could be half as much or one and a half times. Every joule a token with a network in it rests on that.
+
+With one choice of latency the expert split of Qwen4-35B-A3B over 64 chips keeps 57% of the speed, with the other 150%. A result that turns on an assumption we did not measure cannot rank one network over another, or a switch against a torus.
+What the page can support is the part inside each chip: which work divides when a model is split, and which does not.
+
 `vlsr/arch_scale.py` adds two opt-ins beside `vlsr rack`, which is unchanged: each chip's own share of the model, simulated, instead of an ideal split;
 and collective times published for a GB200 NVL72.
 

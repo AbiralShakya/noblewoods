@@ -2,6 +2,8 @@
 
 At 4,096 tokens, for the chips that run the step, `vlsr roofline`'s speed and energy. Everything is modelled. `python repro/headline_numbers.py run FILE.json` makes a set, `table BEFORE.json AFTER.json` compares two.
 
+What was run again on 27 December 2026 and is held against this page: the three chips of ours from the [bundles](../../bundles/README.md), and the GPU rows found in `repro/headline_gpus.json` (today), `headline_gpus_int8.json` (INT8) and `headline_gpus_public.json` (the release of 22 December). The other rows are a record: their runs were not kept. So are the energies of the H100 and B200 in the INT8 table below, which are up to 0.06% above today's for the reason given under it.
+
 ## The public version of 22 December against this one
 
 `vlsr roofline` with its defaults, commit 33dea63f and this version, run by the same script. Tokens a second and energy a token. A step that fits neither is left out; the prompt of Qwen3-8B on our two chips takes over 30 minutes and was not finished.
@@ -122,7 +124,7 @@ The rest of this page takes the changes one at a time.
 ## Our chips: every known correction on
 
 `nw45_vlsr_realistic` and `nw45_vlsr_realistic_128` now count the wait for a partial sum to be read back, choose the number of sums that pays, count HBM's refresh, and pay for SRAM bit lines as drawn
-(`accuracy: corrected`, [IDEAL.md](../IDEAL.md)). `nw45_vlsr2` had the first two; it rode out the refresh in a 512 KiB buffer, which is gone. INT8 weights and products and a BF16 cache, as the files state, before and after. Engine behaviour 8.
+(`accuracy: corrected`, [IDEAL.md](../IDEAL.md)). `nw45_vlsr2` had the first two, and it rides out the refresh in a buffer of 512 KiB (`hbm_refresh_gap: counted_512k` in its file). INT8 weights and products and a BF16 cache, as the files state, before and after. Engine behaviour 8.
 
 | Chip | Model | Step | Before: tokens/s, energy a token | After | Speed | Energy |
 |---|---|---|---:|---:|---:|---:|

@@ -1,6 +1,6 @@
 # Scaling tables on `nw45_vlsr_fast`
 
-**Two things here are not measured, and the results lean on both.**
+**These are estimates, and they do not support choosing a network.** Two inputs decide the result and neither was measured:
 
 - **The all-to-all is modelled from an all-reduce curve.** We have found no published all-to-all on this network. Under *GB200 latency*, sending S bytes to N chips costs what the published
   all-reduce of S / N bytes costs. Under *A100 latency* it is our fit to runs on 2 to 4 GPUs, carried to more. Every `ep` row rests on one of these.

@@ -1,0 +1,60 @@
+{
+ "kind": "measurement against prediction",
+ "training": {
+  "changes": 18,
+  "median_percent": 2.023143033992847,
+  "worst_percent": 7.161655474608564
+ },
+ "training, counting operations": {
+  "changes": 12,
+  "median_percent": 24.341075085150578,
+  "worst_percent": 83.0521151427326
+ },
+ "serving, held out": {
+  "changes": 9,
+  "median_percent": 0.8898871282642107,
+  "worst_percent": 10.676900196017613
+ },
+ "serving, first attempt": {
+  "changes": 16,
+  "median_percent": 23.364860427273438,
+  "worst_percent": 95.50914469663303
+ },
+ "another model, forward": {
+  "measured": 1.0210280373831777,
+  "vlsr": 0.9833729216152018,
+  "count": 1.8261987874334007
+ },
+ "published, vlsr": {
+  "changes": 30,
+  "answered": 18,
+  "median_percent": 47.19857621397834,
+  "worst_times": 6.834684518090003,
+  "within_1.25": 6,
+  "wrong_way": 3
+ },
+ "published, roofline": {
+  "changes": 30,
+  "answered": 18,
+  "median_percent": 52.77224870532198,
+  "worst_times": 8.706360194174758,
+  "within_1.25": 5,
+  "wrong_way": 0
+ },
+ "published, second set, vlsr": {
+  "changes": 30,
+  "answered": 17,
+  "median_percent": 24.645561732719166,
+  "worst_times": 1.9331010857393423,
+  "within_1.25": 9,
+  "wrong_way": 0
+ },
+ "published, second set, roofline": {
+  "changes": 30,
+  "answered": 17,
+  "median_percent": 27.542886295516865,
+  "worst_times": 6.5408,
+  "within_1.25": 8,
+  "wrong_way": 1
+ }
+}
