@@ -41,7 +41,7 @@ Attention runs in BF16 and the norms in the lanes, and the die has one clock: th
 
 <!-- end -->
 
-At 6.02 ns the replays give the clocks published in [hbm_replay.md](hbm_replay.md) again, and the last row there agrees with complete chips priced in one piece, 312 and 510 ([the_chip.md](the_chip.md)).
+At 6.02 ns the replays give the clocks published in [hbm_replay.md](hbm_replay.md) again, and the last row there agrees with a separate run of both chips priced in one piece with these buffers, 312 and 510.
 
 ## What the loop found that the parts did not
 
