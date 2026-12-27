@@ -217,6 +217,23 @@ def frozen():
         yield "eight accelerators, too fast by 1.2 to 1.6", 1.2 <= m["ours"] / m["best"] <= 1.6
 
 
+def not_priced():
+    """Held-out times of whole servers. Their range is not worked out: they get the widest a step on a machine for sale can have, so these counts are upper bounds."""
+    widest = by_factor("vector", "machine")
+    # Splitwise (ISCA 2024) as docs/studies/architecture.md prints it: ms measured, ms predicted; first token and each token, two loads, eight A100s and eight H100s.
+    for was, ours in ((185, 135), (95, 66), (155, 94), (84, 48), (52, 18.7), (31, 15.0), (40, 18.7), (28, 15.0)):
+        yield "Llama 2 70B on eight A100s or H100s", was / ours, widest
+    later = load("repro/traffic/score_later.py")
+    for name, _, was, ours in later.table():
+        if name not in "1 2 4 8".split():                       # those rows were known in outline
+            yield "one A100 server under vLLM of 2026", was / ours, widest
+    busy = load("repro/traffic/score_busy.py")
+    said = read("repro/traffic/busy_predictions.json")
+    for name, arms in busy.MEASURED.items():
+        for _, was, ours in busy.pairs(arms["main"], said[name]["nvidia 90%"]):
+            yield "busy PCIe A100 servers", was / ours, widest
+
+
 def seen_first():
     """TPU v1's power (docs/results/tpu_v1_power.md, middle of its ranges): read before ours was worked out, nothing fitted."""
     f = lambda k: 1.645 * math.log(c._row("energy", k, {})["factor"])
@@ -269,7 +286,7 @@ if __name__ == "__main__":
         g = 1.22 if some is None else floor_needed(some) if some else None
         if g:
             print(f"  With x{g:.2f} a side ({name}) a gap has to be over {math.expm1(1.645 * math.sqrt(2) * math.log(g)):.0%} for 95 of 100 scenarios to keep the order, before any other error.")
-    for title, rows in (("Stored with the prediction", [(n, ok) for n, ok in frozen()]), ("Seen before ours was worked out, so apart", [(n, needs(e, r) <= 1) for n, e, r in seen_first()]), ("Used to size the errors, so no test", [(n, needs(e, r) <= 1) for n, e, r in sized_from()])):
+    for title, rows in (("Stored with the prediction", [(n, ok) for n, ok in frozen()]), ("Held out, whole servers, at the widest range (an upper bound)", [(n, needs(e, r) <= 1) for n, e, r in not_priced()]), ("Seen before ours was worked out, so apart", [(n, needs(e, r) <= 1) for n, e, r in seen_first()]), ("Used to size the errors, so no test", [(n, needs(e, r) <= 1) for n, e, r in sized_from()])):
         print(f"\n{title}:")
         for name in dict.fromkeys(n for n, _ in rows):
             some = [ok for n, ok in rows if n == name]

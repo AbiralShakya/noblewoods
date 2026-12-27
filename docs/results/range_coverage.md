@@ -1,6 +1,6 @@
 # Do the 90% ranges hold 90% of measurements? (Dec 26 2026)
 
-**For a change of setup, no: 90% ranges held 10 of 35 held-out speed ratios (29%, 90% interval 16% to 44%). For absolute times they held 124 of 133 (93%, 88% to 96%), leaving out one large set that would drown the rest. For energy there are 6 points of one GPU and one model.**
+**For a change of setup, no: 90% ranges held 10 of 35 held-out speed ratios (29%, 90% interval 16% to 44%). For absolute times they held 124 of 133 (93%, 88% to 96%), leaving out one large set that would drown the rest, but on whole servers at most 48 of 58 (83%). For energy there are 6 points of one GPU and one model.**
 Ranges are simulation; measured values are measurements by others or our own A100 runs. Predictions, written first: [range_coverage.md](../predictions/range_coverage.md).
 
     python repro/range_coverage/score.py            every number here, about 10 s; --points lists each point
@@ -30,6 +30,8 @@ No prediction was stored with a 90% range. So each range is today's: the predict
 
 "Widen by" multiplies the width of every range, in logs, until 90% of the points are inside; under 1 means the ranges are wider than they need to be. Points of one source are not independent, so the binomial intervals are too narrow.
 The 19 changes of our own are not in the headline: they share steps, and the engine was built around that software. The 165 collective times are left out of the headline: one run, one GPU board, and a range of x 2.10 where errors are under x 1.30.
+
+**Whole servers do worse.** Three more held-out sets were not priced for this page. At the widest range a GPU step can have, x 2.32 either way, they give an upper bound: Llama 2 70B on eight A100s or H100s, 7 of 8; one A100 under vLLM of 2026, 22 of 27; busy PCIe A100 servers, 19 of 23. A server has queues and host work, and no error row covers them.
 
 ## Why ratios fail and times do not
 
@@ -85,7 +87,8 @@ I did not foresee that shared errors cancel to nothing. 6 of the 25 published ch
 
 ## Limits
 
+- [ERRORS.md](../ERRORS.md) lists more held-out misses that have no range here: wafers, chiplets, Tenstorrent cards and TPU v1's speed, many of them off by 2 or more. The share for absolute times is one for GPUs and TPUs only, and would be lower with them.
 - The width is today's and the predicted value is older. Engine fixes since then moved some steps; the published changes over several GPUs are the ones most affected.
 - `vlsr compare` compares chips, not setups. Applying its rule to two setups on one chip is our extension. It is the same formula, and the case where nothing is built differently.
 - Kernel groups and collectives use the range of a time that waits on one boundary throughout, the narrowest they can have.
-- All the ratios are of one kind of GPU, the A100, and all of language models. No ratio of two different chips is held out: the eight accelerators are the only such data, and they set the error.
+- All the ratios are of one kind of GPU, the A100, and all of language models. Only d30 sets two boards against each other, both A100s, and it is inside. The eight accelerators set the error and cannot test it. Four ratios of an H100 over an A100, predicted first ([architecture](../studies/architecture.md)), are off by 1.33 at most; the machines' x 1.22 alone gives x 1.59, so all four are inside. The two energy ratios of the same test are off by 1.6 and 2.0. They are not in the table, because their setups are not stored as commands.
