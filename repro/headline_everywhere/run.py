@@ -295,6 +295,10 @@ def points_of(r, m):
     return {(v["asked"]["users"], v["asked"]["context"]): v for v in r.values() if v["asked"].get("work") == "generate" and v["asked"]["model"] == m and not v["asked"].get("mapper") and "ratio" in v}
 
 
+# The second prediction, fitted to the first 38 points: 5% from so many users on, or from so many cached tokens over all users. Qwen4-35B-A3B reads selected tokens only, and keeps the first equation.
+DENSE, CACHED = 6, {"qwen3_8b": 10_000, "muse_glimmer_30b": 50_000}
+
+
 def table_map(r):
     said, out, right, all_ = json.loads((HERE / "predictions.json").read_text())["map"], [], 0, 0
     seen = {m: points_of(r, m) for m in MODELS}
@@ -315,7 +319,9 @@ def table_map(r):
                 else:
                     row.append("" if eq.get("fits") else "no room")
             out.append(f"| {name if not i else ''} | {c:,} | " + " | ".join(row) + " |")
-    return out + ["", f"The equation is on the right side of 5% at {right} of {all_} points (! marks the others).", *[f"- {x}" for x in missed]]
+    rule = [(v["ratio"] >= PAYS) == (u >= DENSE or u * c >= CACHED[m]) for m in CACHED for (u, c), v in seen[m].items()]
+    print("missed by the first equation:", *missed, sep="\n  ")
+    return out + ["", f"The first equation is on the right side of 5% at {right} of {all_} points (! marks the others). The second rule, on the two models it is for, at {sum(rule)} of {len(rule)}."]
 
 
 def table_verdict(r):
@@ -346,18 +352,20 @@ def draw(r):
     out = []
     text = lambda x, y, s, size=12, fill=ink, anchor="middle", more="": out.append(f'<text x="{x:.1f}" y="{y:.1f}" font-size="{size}" fill="{fill}" text-anchor="{anchor}" {more}>{s}</text>')
     contexts = sorted({int(k.split(",")[1]) for k in said["qwen3_8b"]})
-    x_of = lambda x0, c: x0 + 22 + (PW - 44) * math.log(c / 1024) / math.log(64)
+    x_of = lambda x0, c: x0 + 14 + (PW - 54) * math.log(c / 1024) / math.log(64)
     y_of = lambda u: TOP + PH - 16 - (PH - 34) * math.log(u) / math.log(128)
     text(LEFT, 22, "Twice the partial-sum ports: how many times as fast, by users and context", 15, anchor="start", more='font-weight="600"')
     x = LEFT
     for i, (_, fill, name) in enumerate(STEPS):
         out.append(f'<circle cx="{x + 7}" cy="46" r="7" fill="{fill}" stroke="#6842a8" stroke-width="1.2"/>')
         text(x + 20, 50, name, 12, soft, "start")
-        x += 104 if i else 98
+        x += 102 if i else 96
     out.append(f'<path d="M{x + 6} 46h30" stroke="{ink}" stroke-width="2"/>')
-    text(x + 42, 50, "1.05 by the equation, written first", 12, soft, "start")
-    out.append(f'<rect x="{x + 262}" y="39" width="22" height="14" fill="#eef1f4"/>')
-    text(x + 290, 50, "no room in 103 GB", 12, soft, "start")
+    text(x + 42, 50, "1.05, first equation", 12, soft, "start")
+    out.append(f'<path d="M{x + 168} 46h30" stroke="{ink}" stroke-width="1.6" stroke-dasharray="5 4"/>')
+    text(x + 204, 50, "second, with attention", 12, soft, "start")
+    out.append(f'<rect x="{x + 340}" y="39" width="22" height="14" fill="#eef1f4"/>')
+    text(x + 368, 50, "no room", 12, soft, "start")
     for i, (m, name) in enumerate(MODELS.items()):
         x0 = LEFT + i * (PW + GAP)
         out.append(f'<rect x="{x0}" y="{TOP}" width="{PW}" height="{PH}" fill="#ffffff" stroke="{line}"/>')
@@ -380,10 +388,13 @@ def draw(r):
             text(x_of(x0, c), TOP + PH + 17, f"{c:,}", 11, soft)
         line_ = edge(said, m, contexts)
         out.append('<path d="' + " ".join(f"{'L' if n else 'M'}{x_of(x0, c):.1f} {y_of(u):.1f}" for n, (c, u) in enumerate(line_)) + f'" fill="none" stroke="{ink}" stroke-width="2"/>')
+        if m in CACHED:
+            ends = [(1024, DENSE), (CACHED[m] / DENSE, DENSE), (min(65536, CACHED[m]), max(1, CACHED[m] / 65536))]
+            out.append('<path d="' + " ".join(f"{'L' if n else 'M'}{x_of(x0, c):.1f} {y_of(u):.1f}" for n, (c, u) in enumerate(ends)) + f'" fill="none" stroke="{ink}" stroke-width="1.6" stroke-dasharray="5 4"/>')
         for (u, c), v in sorted(points_of(r, m).items()):
             fill = next(f for top, f, _ in STEPS if v["ratio"] < top)
             out.append(f'<circle cx="{x_of(x0, c):.1f}" cy="{y_of(u):.1f}" r="7" fill="{fill}" stroke="#6842a8" stroke-width="1.2"><title>{name}, {u} users, {c:,} tokens: {v["ratio"]:.3f}</title></circle>')
-            text(x_of(x0, c) + 11, y_of(u) + 4, f"{v['ratio']:.2f}", 10, ink, "start")
+            text(x_of(x0, c) + 11, y_of(u) + 4, f"{v['ratio']:.2f}", 10, ink, "start", 'stroke="#ffffff" stroke-width="3" paint-order="stroke"')
     text(LEFT + (3 * PW + 2 * GAP) / 2, TOP + PH + 38, "Context, tokens a user", 12)
     text(18, TOP + PH / 2, "Users at once", 12, more=f'transform="rotate(-90 18 {TOP + PH / 2})"')
     H = TOP + PH + 52
