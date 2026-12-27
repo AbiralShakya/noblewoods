@@ -2,6 +2,8 @@
 
 `vlsr` reads their `config.json` now. None needed a new kind of operation. Hand counts, committed before the importer was written: [five_families.md](../predictions/five_families.md). Tests: `tests/test_five_families.py`.
 
+**Energies "at the same traffic" on this page are from before 27 December 2026 and charge the chip that waits up to 4% too much**, since they leave its arrays on ([what was wrong](../ERRORS.md#a-chip-that-waits-mended)). Speeds and "never idle" energies stand.
+
 ## What each says that VLSR did not read
 
 | | Only another name | Something VLSR has, in another place | New, and small |

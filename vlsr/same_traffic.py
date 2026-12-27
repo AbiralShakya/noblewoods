@@ -27,6 +27,17 @@ def waiting_w(static_j: float, step_s: float, modes: Optional[Mapping[str, Any]]
     return (static_j + modes["leak_saved_j"]) / step_s - modes["waiting_saves_w"]
 
 
+def standing_j(energy: Mapping[str, float]) -> float:
+    return sum(float(v) for k, v in energy.items() if k == "static" or k.startswith("static:"))
+
+
+def of_result(report: Mapping[str, Any]) -> float:
+    """The same from an engine result's own ``report``: joules a step by component, and the options it ran with."""
+    static, step = standing_j(report["energy_by_component"]), float(report["step_time_s"])
+    off = waiting_w(static, step, ((report.get("options") or {}).get("array_clock_gating") or {}).get("power_modes"))
+    return static / step if off is None else off
+
+
 def of_report(report: Mapping[str, Any]) -> Optional[float]:
     """Watts of the chip of a roofline report while it waits for its next batch."""
     background = report.get("background") or {}

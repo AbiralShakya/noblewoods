@@ -11,6 +11,8 @@ That order is kept in 99 of 100 assumed scenarios if each chip may be wrong by x
 
 Areas are **estimates from slices of 8 INT8 columns (routed) or 4 BF16 columns (synthesis only)**, 60% cell use. Speeds are simulations with both mappers, or the spreadsheet of [what_vlsr_adds.md](what_vlsr_adds.md) where it says "screen" (analytical estimate). No such chip exists. Predictions, committed first: [array_area.md](../predictions/array_area.md).
 
+**Energies "at the same traffic" on this page are from before 27 December 2026 and charge the chip that waits up to 4% too much**, since they leave its arrays on ([what was wrong](../ERRORS.md#a-chip-that-waits-mended)). Speeds and "never idle" energies stand.
+
 ## Why the two areas differ
 
 <!-- table:areas -->

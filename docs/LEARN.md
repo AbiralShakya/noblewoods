@@ -124,7 +124,7 @@ vlsr follow attention --faster 20% --chip nvidia_b200 --batch 4
 
 Suppose somebody makes attention 20% faster. On one B200 a forward pass gets 1.07 times as fast, because attention is 39% of it. On 8 chips that split the model by tensor 1.03 is left, and on 32 it is 1.006: the network takes 90% of that step and did not get faster. Split by data, 576 chips keep all of the 1.07. **What a gain is worth depends on how the model is split.** Making the network twice as fast is worth 1.82x on those 32 chips and nothing on one.
 
-And the energy? None is saved, unless the chips have other work to go to. A chip that finishes sooner and then waits still pays for its leakage and its memory. That is why our second 45 nm chip, 42% faster than the first on Qwen4-35B-A3B, takes 15% less energy a token when both are always busy and 1% **more** when both serve the same traffic:
+And the energy? Almost none is saved, unless the chips have other work to go to. A chip that finishes sooner and then waits still pays for its leakage and its memory. That is why our second 45 nm chip, 42% faster than the first on Qwen4-35B-A3B, takes 15% less energy a token when both are always busy and only 1% less when both serve the same traffic:
 
 ```bash
 vlsr compare qwen4_35b_a3b nw45_vlsr_realistic nw45_vlsr2 --batch 16

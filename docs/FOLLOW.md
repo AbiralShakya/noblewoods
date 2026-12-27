@@ -46,10 +46,10 @@ The chip is simulated again with the circuit in it. Our 45 nm chip, a forward pa
 | | Before | After | Faster | Energy, never idle | Energy, same traffic |
 |---|---:|---:|---:|---:|---:|
 | Clock of the chip | 6.02 ns | 4.92 ns | 1.22x | | |
-| One chip | 17.99 s | 14.70 s | 1.22x | -18.1% | -9.3% |
-| 32 chips, by tensor | 586.8 ms | 484.0 ms | 1.21x | -17.5% | -2.0% |
+| One chip | 17.99 s | 14.70 s | 1.22x | -18.1% | -10.2% |
+| 32 chips, by tensor | 586.8 ms | 484.0 ms | 1.21x | -17.5% | -2.2% |
 
-**Half of the saving is a chip that finishes sooner.** It is real if the chip then has other work or sleeps. If both chips get the same work at the same times, the faster one waits with its leakage and memory standby on, and only the cheaper multiplications are left: 9.3%. In the rack the network's power, which nobody saves, makes it 2.0%.
+**Half of the saving is a chip that finishes sooner.** It is real if the chip then has other work or sleeps. If both chips get the same work at the same times, the faster one waits with its leakage and memory standby on, and only the cheaper multiplications are left: 10.2%. In the rack the network's power, which nobody saves, makes it 2.2%.
 
 A period 0.8 times as long would be 1.25x. The clock stops at 1.22x because the vector lane sets it from there. Circuits go into our own designs only: which block sets the clock of a published chip is not published. The blocks and values are those of [CIRCUIT.md](CIRCUIT.md).
 

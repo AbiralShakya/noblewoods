@@ -163,3 +163,12 @@ def test_a_waiting_chip_has_its_arrays_off_if_it_can_switch_them_off():
     background = {"by_component_w": {"static": 31.6, "clock:mxu": 8.0}, "waiting_w": 28.0}
     assert of_report({"background": background}) == 28.0
     assert of_report({"background": {**background, "waiting_w": None}}) == 31.6
+
+
+def test_compare_and_bundle_charge_a_waiting_chip_alike():
+    """Two routes to the same watts: ``vlsr compare`` reads the engine's result, ``vlsr bundle`` the roofline report. They disagreed on 27 December 2026."""
+    from vlsr.same_traffic import of_result, waiting_w
+    modes = {"leak_saved_j": 0.07, "waiting_saves_w": 5.77}
+    report = {"energy_by_component": {"static": 1.158, "static:grid_loss:logic": 0.003, "clock:mxu": 0.4}, "step_time_s": 0.0368, "options": {"array_clock_gating": {"power_modes": modes}}}
+    assert of_result(report) == pytest.approx(waiting_w(1.161, 0.0368, modes)) and of_result(report) < 1.161 / 0.0368
+    assert of_result({**report, "options": {}}) == pytest.approx(1.161 / 0.0368)

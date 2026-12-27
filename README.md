@@ -8,7 +8,7 @@
 
 ![A tile waits for its partial sums with 32 ports and not with 64; the speeds of three models on both chips](docs/images/partial_sums.svg)
 
-Each multiplier of a matrix unit adds to a running sum that lives in SRAM. With 32 ports an array, moving those sums takes twice as long as multiplying, so half of the time the multipliers wait. Give the best plain chip of our search 64 ports and nothing else, on the same 835 mm2 at 45 nm: 1.16 times the tokens per second on Qwen4-35B-A3B, 1.36 on Qwen3-8B, 1.60 on Muse Glimmer.
+Each multiplier of a matrix unit adds to a running sum that lives in SRAM. With 32 ports an array, moving those sums takes twice as long as multiplying, so in a dense layer the multipliers wait half of the time. Give the best plain chip of our search 64 ports and nothing else, on the same 835 mm2 at 45 nm: 1.16 times the tokens per second on Qwen4-35B-A3B, 1.36 on Qwen3-8B, 1.60 on Muse Glimmer.
 
 At 7 and 5 nm the wires from the memory take over on a die with room for many arrays. There the ports save silicon: for the two dense models, half of the arrays do the same work on about half of the area.
 
@@ -16,7 +16,7 @@ At 7 and 5 nm the wires from the memory take over on a die with room for many ar
 python examples/partial_sums.py      # about two minutes: the equation by hand, then both chips
 ```
 
-**Where it stops:** 16 users. With one user the ports are worth nothing. Nobody has built these chips; the speeds are simulations, on open process kits and not a foundry's, and 5 nm is the weakest. [45 nm](docs/results/fair_baseline.md) · [7 and 5 nm](docs/results/ports_by_node.md) · [what we checked in RTL](docs/results/sum_ports.md) · [how wrong the simulator is](docs/ERRORS.md)
+**Where it stops:** those speeds are for 16 users. The gain holds from 8 users on, at every context we ran; one user at 4,096 tokens gains 1 to 2%, and a training step is not settled. It fades when tensors are cut over many chips, 1.07 to 1.11 times at 64, and at the same traffic it saves next to no energy ([every case](docs/results/headline_everywhere.md)). Nobody has built these chips; the speeds are simulations, on open process kits and not a foundry's, and 5 nm is the weakest. [45 nm](docs/results/fair_baseline.md) · [7 and 5 nm](docs/results/ports_by_node.md) · [what we checked in RTL](docs/results/sum_ports.md) · [how wrong the simulator is](docs/ERRORS.md)
 
 ## What is your block worth?
 
@@ -26,14 +26,14 @@ python examples/partial_sums.py      # about two minutes: the equation by hand, 
 $ vlsr circuit sram --energy x0.5            $ vlsr circuit mac:bf16 --energy -30% --period x0.8
 
                  speed    energy                              speed    energy   same traffic
-  Generating      same    -0.71%               Generating   x 1.216    -10.6%          -1.6%
-  Forward pass    same    -0.53%               Forward      x 1.224    -18.1%          -9.3%
-  Backward pass   same    -0.55%               Backward     x 1.224    -17.5%         -10.0%
+  Generating      same    -0.71%               Generating   x 1.216    -10.6%          -2.6%
+  Forward pass    same    -0.53%               Forward      x 1.224    -18.1%         -10.2%
+  Backward pass   same    -0.55%               Backward     x 1.224    -17.5%         -10.9%
 ```
 
 Have Verilog instead of a number? `vlsr circuit mac:bf16 --rtl fma.sv` checks it against exact results, lays it out in our cell with OpenROAD, and carries what it measured to tokens. Two public BF16 units take less energy an operation than ours and make the chip slower, because six or seven arrays then fit where ours fits eight ([guide](docs/CIRCUIT.md#3-or-give-the-verilog)). Our own BF16 block is itself drawn about twice as large as it needs to be ([why](docs/results/array_area.md)), so that count of arrays is on the low side for both.
 
-On our 45 nm chip running Qwen3-8B, an SRAM that takes half the energy to read and write saves under one percent. The better multiplier runs 22% faster, and then the vector lane is in the way. It saves up to 18% of the energy if the chip always has other work, and up to 10% if both chips serve the same traffic, because a chip that finishes sooner and waits still leaks. `vlsr circuit` alone ranks every block by the most that any circuit in its place could save, so you can look before you spend a year on one. [Guide, and how far to trust it](docs/CIRCUIT.md).
+On our 45 nm chip running Qwen3-8B, an SRAM that takes half the energy to read and write saves under one percent. The better multiplier runs 22% faster, and then the vector lane is in the way. It saves up to 18% of the energy if the chip always has other work, and up to 11% if both chips serve the same traffic, because a chip that finishes sooner and waits still leaks. `vlsr circuit` alone ranks every block by the most that any circuit in its place could save, so you can look before you spend a year on one. [Guide, and how far to trust it](docs/CIRCUIT.md).
 
 [![One token of Qwen3-8B on our 45 nm chip, part by part: a count, an energy, how much that adds up to, and how far our number was from real hardware](docs/images/where_a_token_goes.png)](docs/LEARN.md)
 

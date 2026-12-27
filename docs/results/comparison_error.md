@@ -8,6 +8,8 @@ These are simulations of chips nobody has built, 16 users of Qwen4-35B-A3B. No m
     python repro/comparison_error/side_error.py      its size and the held-out tests, 15 s; --points lists each point
     python repro/comparison_error/ring_times.py      the network's row against published ring times, 1 s
 
+**Energies "at the same traffic" on this page are from before 27 December 2026 and charge the chip that waits up to 4% too much**, since they leave its arrays on ([what was wrong](../ERRORS.md#a-chip-that-waits-mended)). Speeds and "never idle" energies stand.
+
 ## Its size, on one held-out set and tested on the other
 
 The points are published changes of a setup on A100s: batch, prompt, model, format, number of GPUs. Each was predicted before its answer was read. In brackets, the share inside and its 90% binomial interval.

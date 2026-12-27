@@ -9,6 +9,8 @@ Decode, 16 users, 4,096 tokens, INT8 weights, 45 nm, 25 C, the engine's publishe
 
 ![Tokens a second for each mm2 against die size](die_size.svg)
 
+**Energies "at the same traffic" on this page are from before 27 December 2026 and charge the chip that waits up to 4% too much**, since they leave its arrays on ([what was wrong](../ERRORS.md#a-chip-that-waits-mended)). Speeds and "never idle" energies stand.
+
 ## 1. The reason
 
 | | mm2 | Source |

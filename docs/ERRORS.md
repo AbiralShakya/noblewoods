@@ -190,6 +190,10 @@ so the rows cannot be scored again here, except the B300's, whose measured power
 - **Not to be used without a measured input of your own:** chiplets, meshes of cores and wafers (start-up, synchronization); whole interfaces, whose circuits beyond the wire are not drawn; training memory under a sharded optimizer;
   prompts of recurrent and linear-attention models; power of a server that is not full.
 
+## A chip that waits: mended
+
+At the same traffic the faster of two chips waits for its next batch. Until 27 December 2026 its wait was charged at the mean leakage during a step, in which the arrays are on part of the time, though these designs switch their arrays off in every pause. On `nw45_vlsr2` that was 31.6 W and not 27.8. It had the second design 1% above the first in energy at the same traffic; it is 1% below. Every such comparison leaned against the faster chip, by up to 4%. Speeds, and energies of a chip that never idles, did not change. `vlsr.same_traffic` is now the one place that works it out.
+
 ## Wires at the die's edge: mended behind an option
 
 Found December 27, 2026, by [two_sides.md](results/two_sides.md) and [split_by_node.md](results/split_by_node.md), and mended the same day: [edge_wires.md](results/edge_wires.md). `accuracy: {use: corrected, bus_edge: stacks}` turns it on. The default is still the old count, so stored results stand.

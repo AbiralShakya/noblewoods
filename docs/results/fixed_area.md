@@ -44,6 +44,8 @@ In the first floorplan the doubled ports failed, by 316 tracks: they need the wi
 The layout also showed registers that the engine leaves out: they add 8 mm2 to the base and to the best split, 829 and 788 mm2, and change no speed.
 **Its refresh buffer is too small.** The best split needs 640 to 768 KiB where it has 256; that is 28 to 38 mm2 more, an estimate, and still fits: [hbm_replay.md](hbm_replay.md).
 
+**Energies "at the same traffic" on this page are from before 27 December 2026 and charge the chip that waits up to 4% too much**, since they leave its arrays on ([what was wrong](../ERRORS.md#a-chip-that-waits-mended)). Speeds and "never idle" energies stand.
+
 ## The answer
 
 **No chip here was ever built, so no one can say how large the model's error on each is. The counts below are given for three sizes of an error that each side has of its own and that never cancels ([comparison_error.md](comparison_error.md)). They are shares of assumed scenarios, not chances.** At x1.29, the size that machines for sale needed, the best split over the base keeps its order in 88 of 100. Until the evening of 26 December this page gave one verdict without that error; the best split over the base read 100 of 100 and now reads 92 at the largest size.

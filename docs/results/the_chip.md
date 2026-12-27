@@ -37,6 +37,8 @@ The wider bus's silicon is under 1 mm2 in the engine and about 2 by hand; the 1 
 **What still hangs over D.** Its 8-column INT8 slice is clean now: 0 route, load, slew and hold violations at the slow and typical libraries, routed gates exact, and so is A's by the same flow ([array_layout_d.md](array_layout_d.md), [array_layout.md](array_layout.md)). At the fast library 22 paths miss hold in D, by 26 ps at worst, and 2 in A.
 At 16 columns D is 1.1% slower than A with 11 hold misses left, and the signal that starts its loader would miss the clock from about 26 columns ([array_width.md](array_width.md)). What is left: that signal, BF16, the full 64 columns, and the SRAM macros' pins, which are assumed.
 
+**Energies "at the same traffic" on this page are from before 27 December 2026 and charge the chip that waits up to 4% too much**, since they leave its arrays on ([what was wrong](../ERRORS.md#a-chip-that-waits-mended)). Speeds and "never idle" energies stand.
+
 ## Both chips complete
 
 The mark is the largest error of its own each side may have while 95 of 100 assumed scenarios keep the order: none, x1.22; `b`, x1.10; `a`, x1.04; `=`, not even that. Energy is D over A, by the engine.

@@ -37,6 +37,8 @@ A gap under 14% between two of our own designs is not settled by the engine at i
 
 **Where it turns.** Macro over taller array, more than 3%: from 3 users on, and from about 1,560 tokens of context on. Both turns are shallow: the ratio stays between 1.00 and 1.05, so where exactly they lie means little. Energy at the same traffic: within 0.3%.
 
+**Energies "at the same traffic" on this page are from before 27 December 2026 and charge the chip that waits up to 4% too much**, since they leave its arrays on ([what was wrong](../ERRORS.md#a-chip-that-waits-mended)). Speeds and "never idle" energies stand.
+
 ## Found on the way: 64 users slower than 16
 
 Qwen3.5-2B on the base chip makes 1,266 tokens/s with 16 users and 1,032 with 64. Four steps of 16 users would take 50.6 ms and one of 64 takes 62.0. At 64 users the state of the recurrent layers' convolution fills the shared SRAM (16.7 of 16.8 MB; 7.6 at 16 users), and the partial sums of the dense products, which AccelForge had kept there, fall back to the local SRAM with half the ports: `lm_head` takes 7.1 times as long for 4 times the users.

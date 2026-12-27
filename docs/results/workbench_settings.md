@@ -53,6 +53,8 @@ Above 1 is better. `=`: moved by less than 0.05%. The workbench runs the command
 - The clock energy of a cell without work moves the engine only; the spreadsheet has no such term.
 - **In energy the estimate can point the other way:** 16 weight rows loaded a clock save 6% at the same traffic by the engine and cost 1% by the estimate.
 
+**Energies "at the same traffic" on this page are from before 27 December 2026 and charge the chip that waits up to 4% too much**, since they leave its arrays on ([what was wrong](../ERRORS.md#a-chip-that-waits-mended)). Speeds and "never idle" energies stand.
+
 ## All sum ports, by the step
 
 `nw45_vlsr_realistic` with 512 sum ports in place of 256. One sequence.

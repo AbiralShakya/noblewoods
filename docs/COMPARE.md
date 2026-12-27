@@ -15,8 +15,8 @@ Of 100 assumed scenarios, how many keep the order, when each side also has an er
 | 16 | 186.8 | 173.5 | -7.1% | 75 | 64 | 57 | 17, 34, 79% |
 | 64 | 139.7 | 124.9 | -10.6% | 84 | 71 | 60 | 17, 35, 80% |
 | 1, mJ a token, same traffic | 528.3 | 536.6 | +1.6% | 58 | 54 | 53 | 13, 27, 61% |
-| 16 | 186.8 | 186.8 | 0.0% | 49 | 49 | 49 | 13, 27, 61% |
-| 64 | 139.7 | 139.3 | -0.3% | 50 | 50 | 49 | 13, 27, 61% |
+| 16 | 186.8 | 185.6 | -0.7% | 49 | 49 | 49 | 13, 27, 61% |
+| 64 | 139.7 | 138.1 | -1.1% | 50 | 50 | 49 | 13, 27, 61% |
 
 **No size is known to be right for these two chips: neither was built.** At 16 users the tall array's 14.9% is kept in 94 of 100 scenarios at the smallest size and 67 at the largest, so this command does not settle it. Until 26 December 2026 it gave one number, 98, and called the gap clear.
 
@@ -24,9 +24,9 @@ Of 100 assumed scenarios, how many keep the order, when each side also has an er
 
 **Never idle:** joules of a step over its tokens. A chip that finishes sooner pays leakage and memory standby for less long, and that looks like a saving. It is one if the chip then has other work, or if whole machines are switched off.
 
-**Same traffic:** both chips get the same batch every $T$ seconds, $T$ the slower step. The faster one waits, and pays its idle power while it does: $E(T) = E_{step} + P_{idle}\,(T - t_{step})$. $P_{idle}$ is leakage of the logic and standby and refresh of the memory, with the clocks stopped.
+**Same traffic:** both chips get the same batch every $T$ seconds, $T$ the slower step. The faster one waits, and pays its idle power while it does: $E(T) = E_{step} + P_{idle}\,(T - t_{step})$. $P_{idle}$ is leakage of the logic and standby and refresh of the memory, with the clocks stopped and, on a chip that can switch its arrays off, with the arrays off.
 
-For our second design (`nw45_vlsr2`, 16 users) the two disagree. It is 42% faster and takes 157.9 mJ against 186.8 when never idle, and 188.7 against 186.8 at the same traffic. It breaks even where the waiting chip draws 29.7 W, and it draws 31.6, of which the two HBM stacks are 21.6. Logic that is switched off while it waits, or memory in self-refresh, would bring the saving back in part. An outside review found this on 26 December 2026; before that these pages gave only the first figure.
+For our second design (`nw45_vlsr2`, 16 users) most of the saving goes. It is 42% faster and takes 157.9 mJ against 186.8 when never idle, and 185.0 against 186.8 at the same traffic. It breaks even where the waiting chip draws 29.7 W, and it draws 27.8, of which the two HBM stacks are 21.6. Memory in self-refresh would bring more of the saving back. An outside review found this on 26 December 2026; before that these pages gave only the first figure. Until 27 December they charged the wait as if the arrays stayed on, 31.6 W, and had the second design 1% above the first.
 
 Engine behaviour 10; both chips in INT8 with a BF16 cache, as their files state.
 

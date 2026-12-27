@@ -274,7 +274,7 @@
      },
      "energy": 0.8938742773731372,
      "energy_range": null,
-     "energy_same_traffic": 0.9835306443657326,
+     "energy_same_traffic": 0.9743057219631885,
      "least_energy": 0.6872503828990812,
      "most_speed": 1.2160562405981241,
      "refused": null,
@@ -292,7 +292,7 @@
      },
      "energy": 0.8192329612232705,
      "energy_range": null,
-     "energy_same_traffic": 0.9068161823539531,
+     "energy_same_traffic": 0.8983102555633254,
      "least_energy": 0.46646858522623114,
      "most_speed": 1.2238685369230857,
      "refused": null,
@@ -310,7 +310,7 @@
      },
      "energy": 0.825184042171194,
      "energy_range": null,
-     "energy_same_traffic": 0.9000795476651571,
+     "energy_same_traffic": 0.8909727873427763,
      "least_energy": 0.44393399704116404,
      "most_speed": 1.2238684241614959,
      "refused": null,
@@ -1645,37 +1645,37 @@
      },
      "energy_same_traffic": {
       "a_j_per_token": 0.18681952991929576,
-      "b_j_per_token": 0.18866419778018878,
-      "b_over_a": 1.0098740632828371,
-      "better": "nw45_vlsr_realistic",
+      "b_j_per_token": 0.18498062021279096,
+      "b_over_a": 0.9901567587323489,
+      "better": "nw45_vlsr2",
       "sizes": [
        {
         "b_over_a_90": [
-         0.8998733036016971,
-         1.1485226584833075
+         0.8834822654146101,
+         1.1299328450379078
         ],
-        "needs_gap": 0.1325678259094173,
-        "share_of_draws": 0.58425,
+        "needs_gap": 0.13460739228054594,
+        "share_of_draws": 0.5055,
         "side": 1.04,
         "verdict": "tied"
        },
        {
         "b_over_a_90": [
-         0.8079048199189144,
-         1.296745200269293
+         0.7899930778151651,
+         1.2755419416803149
         ],
-        "needs_gap": 0.27083009510570943,
-        "share_of_draws": 0.548,
+        "needs_gap": 0.2745875045898544,
+        "share_of_draws": 0.49075,
         "side": 1.1,
         "verdict": "tied"
        },
        {
         "b_over_a_90": [
-         0.6407933327876945,
-         1.6447197567989846
+         0.6277771449550451,
+         1.6249818134443559
         ],
-        "needs_gap": 0.6103599676530673,
-        "share_of_draws": 0.53325,
+        "needs_gap": 0.6187796294752002,
+        "share_of_draws": 0.4935,
         "side": 1.22,
         "verdict": "tied"
        }
@@ -2341,7 +2341,7 @@
      "chips": 1,
      "chips_energy_share": 1.0,
      "energy": 0.8192329612232705,
-     "energy_same_traffic": 0.9068161823539531,
+     "energy_same_traffic": 0.8983102555633254,
      "faster": 1.2238685369230857,
      "j_per_token_after": 0.2371571405981416,
      "j_per_token_before": 0.28948681489087175,
@@ -2359,7 +2359,7 @@
      "chips": 8,
      "chips_energy_share": 0.21230567398127756,
      "energy": 0.8184783019217778,
-     "energy_same_traffic": 0.9803104471320792,
+     "energy_same_traffic": 0.9785106816531479,
      "faster": 1.2224298926507575,
      "j_per_token_after": 1.1198031417462322,
      "j_per_token_before": 1.3681525082790185,
@@ -2377,7 +2377,7 @@
      "chips": 8,
      "chips_energy_share": 0.2126375796504482,
      "energy": 0.8175387628028831,
-     "energy_same_traffic": 0.9801856185531559,
+     "energy_same_traffic": 0.9783769388677129,
      "faster": 1.2238685369230857,
      "j_per_token_after": 1.113005014836434,
      "j_per_token_before": 1.3614094713020854,
@@ -2395,7 +2395,7 @@
      "chips": 32,
      "chips_energy_share": 0.2272064676805818,
      "energy": 0.8250151741778866,
-     "energy_same_traffic": 0.9796941361555614,
+     "energy_same_traffic": 0.9778141619211109,
      "faster": 1.2125000352957824,
      "j_per_token_after": 1.0805888143434306,
      "j_per_token_before": 1.3097805327280418,
@@ -2413,7 +2413,7 @@
      "chips": 32,
      "chips_energy_share": 0.22995833863897971,
      "energy": 0.8175760325553627,
-     "energy_same_traffic": 0.9785716041060774,
+     "energy_same_traffic": 0.9766155953127198,
      "faster": 1.2238685369230857,
      "j_per_token_after": 1.0292189576440476,
      "j_per_token_before": 1.2588663520714856,
@@ -2436,7 +2436,7 @@
      "chips": 576,
      "chips_energy_share": 0.1839732232780406,
      "energy": 0.8174770845896074,
-     "energy_same_traffic": 0.9828566727103036,
+     "energy_same_traffic": 0.9812918099416649,
      "faster": 1.2238685369230857,
      "j_per_token_after": 1.286322179105768,
      "j_per_token_before": 1.5735268955600532,

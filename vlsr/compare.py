@@ -112,10 +112,11 @@ def price(job) -> Dict[str, Any]:
     # Every layer repeats the same operations, so each distinct row is priced once.
     table, count = np.unique(np.column_stack([rows, late]).round(16), axis=0, return_counts=True)
     from vlsr.format_notes import said
+    from vlsr.same_traffic import of_result
     return {"name": name, "chip": str(chip), "formats": said((result.get("workload") or {}).get("precision")), "batch": batch, "tokens": tokens, "step_s": float(report["step_time_s"]), "energy_j": float(report["chip_energy_j"]),
             "columns": columns, "table": table, "count": count, "kinds": {k: kinds[k] for k in columns}, "options": options, "own_logic": bool(hw.meta.get("fabric")),
             "energy": {k: (float(v), _energy_kind(k, kinds), _energy_built(k, kinds)) for k, v in report["energy_by_component"].items()},
-            "idle_w": sum(float(v) for k, v in report["energy_by_component"].items() if k == "static" or k.startswith("static:")) / float(report["step_time_s"])}
+            "idle_w": of_result(report)}
 
 
 def side_sizes(own_logic: bool) -> List[float]:
@@ -214,8 +215,9 @@ def judge(a: Dict[str, Any], b: Dict[str, Any], draws: int = DRAWS, seed: int = 
         ja, jb = _joules(a, first[1], sa), _joules(b, second[1], sb)
         logs = {"speed": np.log((b["tokens"] / sb) / (a["tokens"] / sa)), "energy": np.log((jb / b["tokens"]) / (ja / a["tokens"]))}
         if waits:
-            def idle(d, errors):
-                return sum(v * errors[1][k] for k, (v, kind, *_rest) in d["energy"].items() if k == "static" or k.startswith("static:")) / d["step_s"]
+            def idle(d, errors):               # each part of the standing power with its own error, at the level of a chip that waits
+                parts = {k: v for k, (v, *_rest) in d["energy"].items() if k == "static" or k.startswith("static:")}
+                return sum(v * errors[1][k] for k, v in parts.items()) * (d["idle_w"] / sum(parts.values()) if sum(parts.values()) else 0.0)
             ka, kb = ja + idle(a, first) * (np.maximum(sa, sb) - sa), jb + idle(b, second) * (np.maximum(sa, sb) - sb)
             logs["energy_same_traffic"] = np.log((kb / b["tokens"]) / (ka / a["tokens"]))
         found.append(logs)

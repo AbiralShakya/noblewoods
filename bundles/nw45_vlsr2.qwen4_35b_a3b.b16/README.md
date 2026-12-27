@@ -8,10 +8,10 @@ decode, 4,096 tokens of context. Everything is computed; no such chip exists.
 | step_time_s | 0.03676 | s | estimate | sum over operations of the slowest boundary each waits for (operations.csv) |
 | time_floor_s | 0.01623 | s | floor | bytes over bandwidth or operations over peak, at logic_controller_to_bank |
 | j_per_token | 0.1579 | J | estimate | the chip never idle: step energy over its tokens |
-| j_per_token_same_traffic | 0.1887 | J | estimate | one batch every `same_traffic_period_s`; the chip waits with leakage and memory standby on |
+| j_per_token_same_traffic | 0.185 | J | estimate | one batch every `same_traffic_period_s`; the chip waits with leakage and memory standby on |
 | energy_floor_j | 2.378 | J | floor | bytes and operations at their energies, and standing power for the step as timed |
 | power_w | 68.73 | W | estimate | step energy over step time |
-| idle_w | 31.58 | W | estimate | leakage, memory standby and refresh, clocks stopped |
+| idle_w | 27.8 | W | estimate | leakage, memory standby and refresh, clocks stopped |
 | used_mm2.logic | 823.4 | mm2 | estimate | a sum of routed blocks and SRAM macros; the chip as a whole was not placed or routed |
 | clock_ns | 6.025 | ns | estimate | periods of routed blocks at the typical corner times one factor for the slow one; weight loader, accumulators and controllers were not timed on their own, so they are not in the list; the chip as a whole was not timed |
 
@@ -58,4 +58,4 @@ vlsr bundle nw45_vlsr2.qwen4_35b_a3b.b16
 vlsr bundle --check nw45_vlsr2.qwen4_35b_a3b.b16
 ```
 
-Engine behaviour 11, source aaca1db7a1d9. Chip file 2e23cf313943, model 14f1a7430d1a.
+Engine behaviour 11, source 63dd9b7b5e9d. Chip file 2e23cf313943, model 14f1a7430d1a.
