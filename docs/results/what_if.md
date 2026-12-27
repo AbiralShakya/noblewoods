@@ -62,4 +62,4 @@ The lanes' misses have one cause: I took all of their time away and forgot the b
 
 ## What it does not say
 
-It gives a limit for one part at a time under the present plan. It says nothing of what a part costs, and two parts together give more than the product of each. HBM bandwidth is not the limit **of this chip and model**; a chip with more arrays, or one without experts' small tiles, may differ.
+It gives a limit for one part at a time under the present plan. It says nothing of what a part costs, and two parts freed together can give more than the product of the two. HBM bandwidth is not the limit **of this chip and model**; a chip with more arrays, or one without experts' small tiles, may differ.
