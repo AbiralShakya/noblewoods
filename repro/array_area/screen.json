@@ -1,0 +1,3965 @@
+{
+ "label": "analytical estimate: the fitted spreadsheet of repro/what_vlsr_adds",
+ "heads": {
+  "qwen4_35b_a3b|16|int8": {
+   "D": 518.6,
+   "splits": 7088,
+   "best": {
+    "today's": [
+     {
+      "tokens_per_s": 525.7,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 16,
+       "load": 16,
+       "ports": 1024,
+       "vector": 16,
+       "local": 4.0,
+       "shared": 2
+      },
+      "used": [
+       816.9,
+       679.8,
+       542.7
+      ]
+     },
+     {
+      "tokens_per_s": 524.0,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 15,
+       "load": 16,
+       "ports": 960,
+       "vector": 20,
+       "local": 4.0,
+       "shared": 2
+      },
+      "used": [
+       819.4,
+       690.8,
+       562.3
+      ]
+     },
+     {
+      "tokens_per_s": 523.8,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 14,
+       "load": 16,
+       "ports": 896,
+       "vector": 24,
+       "local": 3.5,
+       "shared": 2
+      },
+      "used": [
+       815.7,
+       695.7,
+       575.7
+      ]
+     },
+     {
+      "tokens_per_s": 523.2,
+      "design": {
+       "rows": 64,
+       "columns": 64,
+       "arrays": 8,
+       "load": 16,
+       "ports": 1024,
+       "vector": 16,
+       "local": 4.0,
+       "shared": 2
+      },
+      "used": [
+       815.8,
+       682.5,
+       549.3
+      ]
+     },
+     {
+      "tokens_per_s": 523.1,
+      "design": {
+       "rows": 128,
+       "columns": 32,
+       "arrays": 8,
+       "load": 32,
+       "ports": 512,
+       "vector": 16,
+       "local": 2,
+       "shared": 2
+      },
+      "used": [
+       824.0,
+       686.4,
+       548.9
+      ]
+     },
+     {
+      "tokens_per_s": 521.3,
+      "design": {
+       "rows": 64,
+       "columns": 64,
+       "arrays": 7,
+       "load": 16,
+       "ports": 896,
+       "vector": 24,
+       "local": 3.5,
+       "shared": 2
+      },
+      "used": [
+       814.7,
+       698.1,
+       581.5
+      ]
+     },
+     {
+      "tokens_per_s": 521.0,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 16,
+       "load": 16,
+       "ports": 512,
+       "vector": 20,
+       "local": 2,
+       "shared": 2
+      },
+      "used": [
+       826.6,
+       689.5,
+       552.4
+      ]
+     },
+     {
+      "tokens_per_s": 520.7,
+      "design": {
+       "rows": 128,
+       "columns": 64,
+       "arrays": 4,
+       "load": 32,
+       "ports": 512,
+       "vector": 16,
+       "local": 2,
+       "shared": 2
+      },
+      "used": [
+       815.5,
+       681.9,
+       548.4
+      ]
+     },
+     {
+      "tokens_per_s": 519.7,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 13,
+       "load": 16,
+       "ports": 832,
+       "vector": 28,
+       "local": 3.5,
+       "shared": 2
+      },
+      "used": [
+       818.1,
+       706.7,
+       595.3
+      ]
+     },
+     {
+      "tokens_per_s": 518.6,
+      "design": {
+       "rows": 64,
+       "columns": 64,
+       "arrays": 8,
+       "load": 16,
+       "ports": 512,
+       "vector": 20,
+       "local": 2,
+       "shared": 2
+      },
+      "used": [
+       825.5,
+       692.2,
+       559.0
+      ]
+     },
+     {
+      "tokens_per_s": 517.0,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 13,
+       "load": 16,
+       "ports": 832,
+       "vector": 24,
+       "local": 3.5,
+       "shared": 2
+      },
+      "used": [
+       783.9,
+       672.5,
+       561.1
+      ]
+     },
+     {
+      "tokens_per_s": 516.1,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 14,
+       "load": 16,
+       "ports": 896,
+       "vector": 20,
+       "local": 3.5,
+       "shared": 2
+      },
+      "used": [
+       781.5,
+       661.5,
+       541.5
+      ]
+     }
+    ],
+    "halfway": [
+     {
+      "tokens_per_s": 583.9,
+      "design": {
+       "rows": 128,
+       "columns": 32,
+       "arrays": 11,
+       "load": 16,
+       "ports": 704,
+       "vector": 20,
+       "local": 3.0,
+       "shared": 2
+      },
+      "used": [
+       1024.5,
+       837.8,
+       651.1
+      ]
+     },
+     {
+      "tokens_per_s": 577.3,
+      "design": {
+       "rows": 64,
+       "columns": 64,
+       "arrays": 11,
+       "load": 8,
+       "ports": 1408,
+       "vector": 20,
+       "local": 5.5,
+       "shared": 2
+      },
+      "used": [
+       1020.2,
+       837.9,
+       655.7
+      ]
+     },
+     {
+      "tokens_per_s": 569.8,
+      "design": {
+       "rows": 128,
+       "columns": 64,
+       "arrays": 6,
+       "load": 16,
+       "ports": 768,
+       "vector": 16,
+       "local": 3.0,
+       "shared": 2
+      },
+      "used": [
+       1029.8,
+       832.4,
+       635.0
+      ]
+     },
+     {
+      "tokens_per_s": 569.7,
+      "design": {
+       "rows": 128,
+       "columns": 32,
+       "arrays": 10,
+       "load": 32,
+       "ports": 640,
+       "vector": 20,
+       "local": 2.5,
+       "shared": 2
+      },
+      "used": [
+       999.3,
+       827.4,
+       655.4
+      ]
+     },
+     {
+      "tokens_per_s": 568.2,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 19,
+       "load": 16,
+       "ports": 1216,
+       "vector": 24,
+       "local": 5.0,
+       "shared": 2
+      },
+      "used": [
+       992.9,
+       830.1,
+       667.2
+      ]
+     },
+     {
+      "tokens_per_s": 566.8,
+      "design": {
+       "rows": 128,
+       "columns": 64,
+       "arrays": 5,
+       "load": 32,
+       "ports": 640,
+       "vector": 20,
+       "local": 2.5,
+       "shared": 2
+      },
+      "used": [
+       988.6,
+       821.7,
+       654.8
+      ]
+     },
+     {
+      "tokens_per_s": 565.2,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 20,
+       "load": 16,
+       "ports": 1280,
+       "vector": 20,
+       "local": 5.0,
+       "shared": 2
+      },
+      "used": [
+       990.5,
+       819.1,
+       647.7
+      ]
+     },
+     {
+      "tokens_per_s": 564.5,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 23,
+       "load": 8,
+       "ports": 736,
+       "vector": 20,
+       "local": 3.0,
+       "shared": 2
+      },
+      "used": [
+       1031.5,
+       835.1,
+       638.6
+      ]
+     },
+     {
+      "tokens_per_s": 564.0,
+      "design": {
+       "rows": 128,
+       "columns": 32,
+       "arrays": 11,
+       "load": 16,
+       "ports": 704,
+       "vector": 16,
+       "local": 3.0,
+       "shared": 2
+      },
+      "used": [
+       990.3,
+       803.6,
+       616.9
+      ]
+     },
+     {
+      "tokens_per_s": 563.8,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 18,
+       "load": 16,
+       "ports": 1152,
+       "vector": 28,
+       "local": 4.5,
+       "shared": 2
+      },
+      "used": [
+       989.2,
+       835.0,
+       680.7
+      ]
+     },
+     {
+      "tokens_per_s": 563.2,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 21,
+       "load": 8,
+       "ports": 1344,
+       "vector": 20,
+       "local": 5.5,
+       "shared": 2
+      },
+      "used": [
+       1001.1,
+       821.8,
+       642.5
+      ]
+     },
+     {
+      "tokens_per_s": 562.4,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 23,
+       "load": 8,
+       "ports": 1472,
+       "vector": 16,
+       "local": 6.0,
+       "shared": 2
+      },
+      "used": [
+       1034.0,
+       837.6,
+       641.2
+      ]
+     }
+    ],
+    "the slices'": [
+     {
+      "tokens_per_s": 639.1,
+      "design": {
+       "rows": 128,
+       "columns": 64,
+       "arrays": 8,
+       "load": 16,
+       "ports": 1024,
+       "vector": 24,
+       "local": 4.0,
+       "shared": 2
+      },
+      "used": [
+       1355.0,
+       1091.8,
+       828.5
+      ]
+     },
+     {
+      "tokens_per_s": 631.3,
+      "design": {
+       "rows": 128,
+       "columns": 32,
+       "arrays": 16,
+       "load": 16,
+       "ports": 1024,
+       "vector": 20,
+       "local": 4.0,
+       "shared": 2
+      },
+      "used": [
+       1352.2,
+       1080.6,
+       809.0
+      ]
+     },
+     {
+      "tokens_per_s": 628.6,
+      "design": {
+       "rows": 128,
+       "columns": 32,
+       "arrays": 15,
+       "load": 16,
+       "ports": 960,
+       "vector": 24,
+       "local": 4.0,
+       "shared": 2
+      },
+      "used": [
+       1323.3,
+       1068.7,
+       814.1
+      ]
+     },
+     {
+      "tokens_per_s": 627.8,
+      "design": {
+       "rows": 128,
+       "columns": 64,
+       "arrays": 8,
+       "load": 16,
+       "ports": 1024,
+       "vector": 20,
+       "local": 4.0,
+       "shared": 2
+      },
+      "used": [
+       1320.8,
+       1057.6,
+       794.3
+      ]
+     },
+     {
+      "tokens_per_s": 626.0,
+      "design": {
+       "rows": 128,
+       "columns": 32,
+       "arrays": 14,
+       "load": 16,
+       "ports": 896,
+       "vector": 28,
+       "local": 3.5,
+       "shared": 2
+      },
+      "used": [
+       1288.3,
+       1050.7,
+       813.0
+      ]
+     },
+     {
+      "tokens_per_s": 625.5,
+      "design": {
+       "rows": 128,
+       "columns": 64,
+       "arrays": 7,
+       "load": 16,
+       "ports": 896,
+       "vector": 32,
+       "local": 3.5,
+       "shared": 2
+      },
+      "used": [
+       1295.1,
+       1064.7,
+       834.4
+      ]
+     },
+     {
+      "tokens_per_s": 623.0,
+      "design": {
+       "rows": 128,
+       "columns": 32,
+       "arrays": 13,
+       "load": 16,
+       "ports": 832,
+       "vector": 32,
+       "local": 3.5,
+       "shared": 2
+      },
+      "used": [
+       1259.4,
+       1038.8,
+       818.1
+      ]
+     },
+     {
+      "tokens_per_s": 622.5,
+      "design": {
+       "rows": 128,
+       "columns": 64,
+       "arrays": 7,
+       "load": 16,
+       "ports": 896,
+       "vector": 28,
+       "local": 3.5,
+       "shared": 2
+      },
+      "used": [
+       1260.9,
+       1030.5,
+       800.1
+      ]
+     },
+     {
+      "tokens_per_s": 622.4,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 32,
+       "load": 8,
+       "ports": 1024,
+       "vector": 28,
+       "local": 4.0,
+       "shared": 2
+      },
+      "used": [
+       1386.4,
+       1113.1,
+       839.9
+      ]
+     },
+     {
+      "tokens_per_s": 622.0,
+      "design": {
+       "rows": 128,
+       "columns": 32,
+       "arrays": 14,
+       "load": 16,
+       "ports": 896,
+       "vector": 24,
+       "local": 3.5,
+       "shared": 2
+      },
+      "used": [
+       1254.1,
+       1016.5,
+       778.8
+      ]
+     },
+     {
+      "tokens_per_s": 622.0,
+      "design": {
+       "rows": 128,
+       "columns": 32,
+       "arrays": 14,
+       "load": 32,
+       "ports": 896,
+       "vector": 24,
+       "local": 3.5,
+       "shared": 2
+      },
+      "used": [
+       1315.7,
+       1075.0,
+       834.3
+      ]
+     },
+     {
+      "tokens_per_s": 620.0,
+      "design": {
+       "rows": 128,
+       "columns": 32,
+       "arrays": 13,
+       "load": 16,
+       "ports": 832,
+       "vector": 28,
+       "local": 3.5,
+       "shared": 2
+      },
+      "used": [
+       1225.2,
+       1004.5,
+       783.9
+      ]
+     }
+    ]
+   }
+  },
+  "qwen4_35b_a3b|1|int8": {
+   "D": 172.0,
+   "splits": 7088,
+   "best": {
+    "today's": [
+     {
+      "tokens_per_s": 179.4,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 12,
+       "load": 32,
+       "ports": 768,
+       "vector": 28,
+       "local": 3.0,
+       "shared": 2
+      },
+      "used": [
+       833.1,
+       727.6,
+       622.1
+      ]
+     },
+     {
+      "tokens_per_s": 179.3,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 11,
+       "load": 32,
+       "ports": 704,
+       "vector": 32,
+       "local": 3.0,
+       "shared": 2
+      },
+      "used": [
+       831.1,
+       734.4,
+       637.7
+      ]
+     },
+     {
+      "tokens_per_s": 179.0,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 11,
+       "load": 32,
+       "ports": 704,
+       "vector": 28,
+       "local": 3.0,
+       "shared": 2
+      },
+      "used": [
+       796.9,
+       700.2,
+       603.5
+      ]
+     },
+     {
+      "tokens_per_s": 179.0,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 12,
+       "load": 32,
+       "ports": 768,
+       "vector": 24,
+       "local": 3.0,
+       "shared": 2
+      },
+      "used": [
+       798.9,
+       693.4,
+       587.9
+      ]
+     },
+     {
+      "tokens_per_s": 178.9,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 13,
+       "load": 16,
+       "ports": 832,
+       "vector": 28,
+       "local": 3.5,
+       "shared": 2
+      },
+      "used": [
+       818.1,
+       706.7,
+       595.3
+      ]
+     },
+     {
+      "tokens_per_s": 178.9,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 10,
+       "load": 32,
+       "ports": 640,
+       "vector": 32,
+       "local": 2.5,
+       "shared": 2
+      },
+      "used": [
+       788.8,
+       700.9,
+       613.0
+      ]
+     },
+     {
+      "tokens_per_s": 178.9,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 12,
+       "load": 16,
+       "ports": 768,
+       "vector": 32,
+       "local": 3.0,
+       "shared": 2
+      },
+      "used": [
+       814.4,
+       711.6,
+       608.7
+      ]
+     },
+     {
+      "tokens_per_s": 178.8,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 14,
+       "load": 16,
+       "ports": 896,
+       "vector": 24,
+       "local": 3.5,
+       "shared": 2
+      },
+      "used": [
+       815.7,
+       695.7,
+       575.7
+      ]
+     },
+     {
+      "tokens_per_s": 178.7,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 9,
+       "load": 32,
+       "ports": 576,
+       "vector": 40,
+       "local": 2.5,
+       "shared": 2
+      },
+      "used": [
+       821.0,
+       741.9,
+       662.8
+      ]
+     },
+     {
+      "tokens_per_s": 178.7,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 11,
+       "load": 32,
+       "ports": 704,
+       "vector": 24,
+       "local": 3.0,
+       "shared": 2
+      },
+      "used": [
+       762.7,
+       666.0,
+       569.3
+      ]
+     },
+     {
+      "tokens_per_s": 178.6,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 10,
+       "load": 32,
+       "ports": 640,
+       "vector": 28,
+       "local": 2.5,
+       "shared": 2
+      },
+      "used": [
+       754.6,
+       666.7,
+       578.8
+      ]
+     },
+     {
+      "tokens_per_s": 178.6,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 12,
+       "load": 16,
+       "ports": 768,
+       "vector": 28,
+       "local": 3.0,
+       "shared": 2
+      },
+      "used": [
+       780.2,
+       677.4,
+       574.5
+      ]
+     }
+    ],
+    "halfway": [
+     {
+      "tokens_per_s": 180.1,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 14,
+       "load": 32,
+       "ports": 896,
+       "vector": 32,
+       "local": 3.5,
+       "shared": 2
+      },
+      "used": [
+       945.8,
+       822.7,
+       699.6
+      ]
+     },
+     {
+      "tokens_per_s": 179.9,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 12,
+       "load": 32,
+       "ports": 768,
+       "vector": 40,
+       "local": 3.0,
+       "shared": 2
+      },
+      "used": [
+       935.7,
+       830.2,
+       724.7
+      ]
+     },
+     {
+      "tokens_per_s": 179.9,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 13,
+       "load": 32,
+       "ports": 832,
+       "vector": 32,
+       "local": 3.5,
+       "shared": 2
+      },
+      "used": [
+       909.6,
+       795.3,
+       681.0
+      ]
+     },
+     {
+      "tokens_per_s": 179.9,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 15,
+       "load": 32,
+       "ports": 960,
+       "vector": 28,
+       "local": 4.0,
+       "shared": 2
+      },
+      "used": [
+       953.8,
+       822.0,
+       690.1
+      ]
+     },
+     {
+      "tokens_per_s": 179.8,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 14,
+       "load": 32,
+       "ports": 896,
+       "vector": 28,
+       "local": 3.5,
+       "shared": 2
+      },
+      "used": [
+       911.5,
+       788.5,
+       665.4
+      ]
+     },
+     {
+      "tokens_per_s": 179.8,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 16,
+       "load": 32,
+       "ports": 1024,
+       "vector": 24,
+       "local": 4.0,
+       "shared": 2
+      },
+      "used": [
+       955.8,
+       815.2,
+       674.5
+      ]
+     },
+     {
+      "tokens_per_s": 179.7,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 14,
+       "load": 16,
+       "ports": 896,
+       "vector": 40,
+       "local": 3.5,
+       "shared": 2
+      },
+      "used": [
+       952.5,
+       832.5,
+       712.6
+      ]
+     },
+     {
+      "tokens_per_s": 179.7,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 16,
+       "load": 16,
+       "ports": 1024,
+       "vector": 32,
+       "local": 4.0,
+       "shared": 2
+      },
+      "used": [
+       953.8,
+       816.6,
+       679.5
+      ]
+     },
+     {
+      "tokens_per_s": 179.7,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 13,
+       "load": 32,
+       "ports": 832,
+       "vector": 28,
+       "local": 3.5,
+       "shared": 2
+      },
+      "used": [
+       875.4,
+       761.1,
+       646.8
+      ]
+     },
+     {
+      "tokens_per_s": 179.6,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 11,
+       "load": 32,
+       "ports": 704,
+       "vector": 40,
+       "local": 3.0,
+       "shared": 2
+      },
+      "used": [
+       899.5,
+       802.8,
+       706.1
+      ]
+     },
+     {
+      "tokens_per_s": 179.6,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 18,
+       "load": 16,
+       "ports": 1152,
+       "vector": 28,
+       "local": 4.5,
+       "shared": 2
+      },
+      "used": [
+       989.2,
+       835.0,
+       680.7
+      ]
+     },
+     {
+      "tokens_per_s": 179.6,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 12,
+       "load": 32,
+       "ports": 768,
+       "vector": 32,
+       "local": 3.0,
+       "shared": 2
+      },
+      "used": [
+       867.3,
+       761.8,
+       656.3
+      ]
+     }
+    ],
+    "the slices'": [
+     {
+      "tokens_per_s": 180.8,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 17,
+       "load": 32,
+       "ports": 1088,
+       "vector": 40,
+       "local": 4.5,
+       "shared": 2
+      },
+      "used": [
+       1135.0,
+       985.5,
+       836.1
+      ]
+     },
+     {
+      "tokens_per_s": 180.7,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 16,
+       "load": 32,
+       "ports": 1024,
+       "vector": 40,
+       "local": 4.0,
+       "shared": 2
+      },
+      "used": [
+       1092.7,
+       952.0,
+       811.3
+      ]
+     },
+     {
+      "tokens_per_s": 180.7,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 20,
+       "load": 32,
+       "ports": 1280,
+       "vector": 32,
+       "local": 5.0,
+       "shared": 2
+      },
+      "used": [
+       1181.2,
+       1005.4,
+       829.5
+      ]
+     },
+     {
+      "tokens_per_s": 180.6,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 19,
+       "load": 32,
+       "ports": 1216,
+       "vector": 32,
+       "local": 5.0,
+       "shared": 2
+      },
+      "used": [
+       1145.0,
+       978.0,
+       811.0
+      ]
+     },
+     {
+      "tokens_per_s": 180.5,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 22,
+       "load": 32,
+       "ports": 1408,
+       "vector": 28,
+       "local": 5.5,
+       "shared": 2
+      },
+      "used": [
+       1225.5,
+       1032.1,
+       838.7
+      ]
+     },
+     {
+      "tokens_per_s": 180.5,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 18,
+       "load": 32,
+       "ports": 1152,
+       "vector": 32,
+       "local": 4.5,
+       "shared": 2
+      },
+      "used": [
+       1102.7,
+       944.5,
+       786.2
+      ]
+     },
+     {
+      "tokens_per_s": 180.5,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 15,
+       "load": 32,
+       "ports": 960,
+       "vector": 40,
+       "local": 4.0,
+       "shared": 2
+      },
+      "used": [
+       1056.5,
+       924.6,
+       792.7
+      ]
+     },
+     {
+      "tokens_per_s": 180.5,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 21,
+       "load": 32,
+       "ports": 1344,
+       "vector": 28,
+       "local": 5.5,
+       "shared": 2
+      },
+      "used": [
+       1189.3,
+       1004.7,
+       820.1
+      ]
+     },
+     {
+      "tokens_per_s": 180.4,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 17,
+       "load": 32,
+       "ports": 1088,
+       "vector": 32,
+       "local": 4.5,
+       "shared": 2
+      },
+      "used": [
+       1066.5,
+       917.1,
+       767.6
+      ]
+     },
+     {
+      "tokens_per_s": 180.4,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 14,
+       "load": 32,
+       "ports": 896,
+       "vector": 40,
+       "local": 3.5,
+       "shared": 2
+      },
+      "used": [
+       1014.2,
+       891.1,
+       768.0
+      ]
+     },
+     {
+      "tokens_per_s": 180.4,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 20,
+       "load": 32,
+       "ports": 1280,
+       "vector": 28,
+       "local": 5.0,
+       "shared": 2
+      },
+      "used": [
+       1147.0,
+       971.2,
+       795.3
+      ]
+     },
+     {
+      "tokens_per_s": 180.4,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 21,
+       "load": 16,
+       "ports": 1344,
+       "vector": 40,
+       "local": 5.5,
+       "shared": 2
+      },
+      "used": [
+       1199.4,
+       1019.5,
+       839.5
+      ]
+     }
+    ]
+   }
+  },
+  "qwen4_35b_a3b|64|int8": {
+   "D": 672.7,
+   "splits": 7088,
+   "best": {
+    "today's": [
+     {
+      "tokens_per_s": 684.7,
+      "design": {
+       "rows": 128,
+       "columns": 32,
+       "arrays": 8,
+       "load": 32,
+       "ports": 512,
+       "vector": 16,
+       "local": 2,
+       "shared": 2
+      },
+      "used": [
+       824.0,
+       686.4,
+       548.9
+      ]
+     },
+     {
+      "tokens_per_s": 683.6,
+      "design": {
+       "rows": 128,
+       "columns": 64,
+       "arrays": 4,
+       "load": 32,
+       "ports": 512,
+       "vector": 16,
+       "local": 2,
+       "shared": 2
+      },
+      "used": [
+       815.5,
+       681.9,
+       548.4
+      ]
+     },
+     {
+      "tokens_per_s": 681.6,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 16,
+       "load": 16,
+       "ports": 1024,
+       "vector": 16,
+       "local": 4.0,
+       "shared": 2
+      },
+      "used": [
+       816.9,
+       679.8,
+       542.7
+      ]
+     },
+     {
+      "tokens_per_s": 680.6,
+      "design": {
+       "rows": 64,
+       "columns": 64,
+       "arrays": 8,
+       "load": 16,
+       "ports": 1024,
+       "vector": 16,
+       "local": 4.0,
+       "shared": 2
+      },
+      "used": [
+       815.8,
+       682.5,
+       549.3
+      ]
+     },
+     {
+      "tokens_per_s": 678.8,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 15,
+       "load": 16,
+       "ports": 960,
+       "vector": 20,
+       "local": 4.0,
+       "shared": 2
+      },
+      "used": [
+       819.4,
+       690.8,
+       562.3
+      ]
+     },
+     {
+      "tokens_per_s": 678.5,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 14,
+       "load": 16,
+       "ports": 896,
+       "vector": 24,
+       "local": 3.5,
+       "shared": 2
+      },
+      "used": [
+       815.7,
+       695.7,
+       575.7
+      ]
+     },
+     {
+      "tokens_per_s": 677.4,
+      "design": {
+       "rows": 64,
+       "columns": 64,
+       "arrays": 7,
+       "load": 16,
+       "ports": 896,
+       "vector": 24,
+       "local": 3.5,
+       "shared": 2
+      },
+      "used": [
+       814.7,
+       698.1,
+       581.5
+      ]
+     },
+     {
+      "tokens_per_s": 673.7,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 16,
+       "load": 16,
+       "ports": 512,
+       "vector": 20,
+       "local": 2,
+       "shared": 2
+      },
+      "used": [
+       826.6,
+       689.5,
+       552.4
+      ]
+     },
+     {
+      "tokens_per_s": 672.7,
+      "design": {
+       "rows": 64,
+       "columns": 64,
+       "arrays": 8,
+       "load": 16,
+       "ports": 512,
+       "vector": 20,
+       "local": 2,
+       "shared": 2
+      },
+      "used": [
+       825.5,
+       692.2,
+       559.0
+      ]
+     },
+     {
+      "tokens_per_s": 671.6,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 13,
+       "load": 16,
+       "ports": 832,
+       "vector": 28,
+       "local": 3.5,
+       "shared": 2
+      },
+      "used": [
+       818.1,
+       706.7,
+       595.3
+      ]
+     },
+     {
+      "tokens_per_s": 667.6,
+      "design": {
+       "rows": 128,
+       "columns": 32,
+       "arrays": 7,
+       "load": 32,
+       "ports": 448,
+       "vector": 24,
+       "local": 2,
+       "shared": 2
+      },
+      "used": [
+       824.9,
+       704.6,
+       584.2
+      ]
+     },
+     {
+      "tokens_per_s": 667.0,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 13,
+       "load": 16,
+       "ports": 832,
+       "vector": 24,
+       "local": 3.5,
+       "shared": 2
+      },
+      "used": [
+       783.9,
+       672.5,
+       561.1
+      ]
+     }
+    ],
+    "halfway": [
+     {
+      "tokens_per_s": 792.6,
+      "design": {
+       "rows": 128,
+       "columns": 32,
+       "arrays": 11,
+       "load": 16,
+       "ports": 704,
+       "vector": 20,
+       "local": 3.0,
+       "shared": 2
+      },
+      "used": [
+       1024.5,
+       837.8,
+       651.1
+      ]
+     },
+     {
+      "tokens_per_s": 775.0,
+      "design": {
+       "rows": 64,
+       "columns": 64,
+       "arrays": 11,
+       "load": 8,
+       "ports": 1408,
+       "vector": 20,
+       "local": 5.5,
+       "shared": 2
+      },
+      "used": [
+       1020.2,
+       837.9,
+       655.7
+      ]
+     },
+     {
+      "tokens_per_s": 771.0,
+      "design": {
+       "rows": 128,
+       "columns": 64,
+       "arrays": 5,
+       "load": 16,
+       "ports": 640,
+       "vector": 28,
+       "local": 2.5,
+       "shared": 2
+      },
+      "used": [
+       1004.1,
+       839.6,
+       675.0
+      ]
+     },
+     {
+      "tokens_per_s": 771.0,
+      "design": {
+       "rows": 128,
+       "columns": 64,
+       "arrays": 6,
+       "load": 16,
+       "ports": 768,
+       "vector": 16,
+       "local": 3.0,
+       "shared": 2
+      },
+      "used": [
+       1029.8,
+       832.4,
+       635.0
+      ]
+     },
+     {
+      "tokens_per_s": 766.7,
+      "design": {
+       "rows": 128,
+       "columns": 32,
+       "arrays": 10,
+       "load": 32,
+       "ports": 640,
+       "vector": 20,
+       "local": 2.5,
+       "shared": 2
+      },
+      "used": [
+       999.3,
+       827.4,
+       655.4
+      ]
+     },
+     {
+      "tokens_per_s": 766.2,
+      "design": {
+       "rows": 128,
+       "columns": 32,
+       "arrays": 10,
+       "load": 16,
+       "ports": 640,
+       "vector": 24,
+       "local": 2.5,
+       "shared": 2
+      },
+      "used": [
+       989.5,
+       819.7,
+       650.0
+      ]
+     },
+     {
+      "tokens_per_s": 765.3,
+      "design": {
+       "rows": 128,
+       "columns": 64,
+       "arrays": 5,
+       "load": 32,
+       "ports": 640,
+       "vector": 20,
+       "local": 2.5,
+       "shared": 2
+      },
+      "used": [
+       988.6,
+       821.7,
+       654.8
+      ]
+     },
+     {
+      "tokens_per_s": 764.9,
+      "design": {
+       "rows": 128,
+       "columns": 64,
+       "arrays": 5,
+       "load": 16,
+       "ports": 640,
+       "vector": 24,
+       "local": 2.5,
+       "shared": 2
+      },
+      "used": [
+       969.9,
+       805.3,
+       640.8
+      ]
+     },
+     {
+      "tokens_per_s": 756.4,
+      "design": {
+       "rows": 128,
+       "columns": 32,
+       "arrays": 11,
+       "load": 16,
+       "ports": 704,
+       "vector": 16,
+       "local": 3.0,
+       "shared": 2
+      },
+      "used": [
+       990.3,
+       803.6,
+       616.9
+      ]
+     },
+     {
+      "tokens_per_s": 754.7,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 19,
+       "load": 16,
+       "ports": 1216,
+       "vector": 24,
+       "local": 5.0,
+       "shared": 2
+      },
+      "used": [
+       992.9,
+       830.1,
+       667.2
+      ]
+     },
+     {
+      "tokens_per_s": 753.2,
+      "design": {
+       "rows": 128,
+       "columns": 32,
+       "arrays": 9,
+       "load": 32,
+       "ports": 576,
+       "vector": 24,
+       "local": 2.5,
+       "shared": 2
+      },
+      "used": [
+       966.0,
+       811.3,
+       656.5
+      ]
+     },
+     {
+      "tokens_per_s": 750.4,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 21,
+       "load": 8,
+       "ports": 1344,
+       "vector": 20,
+       "local": 5.5,
+       "shared": 2
+      },
+      "used": [
+       1001.1,
+       821.8,
+       642.5
+      ]
+     }
+    ],
+    "the slices'": [
+     {
+      "tokens_per_s": 903.5,
+      "design": {
+       "rows": 128,
+       "columns": 64,
+       "arrays": 8,
+       "load": 16,
+       "ports": 1024,
+       "vector": 24,
+       "local": 4.0,
+       "shared": 2
+      },
+      "used": [
+       1355.0,
+       1091.8,
+       828.5
+      ]
+     },
+     {
+      "tokens_per_s": 882.7,
+      "design": {
+       "rows": 128,
+       "columns": 32,
+       "arrays": 16,
+       "load": 16,
+       "ports": 1024,
+       "vector": 20,
+       "local": 4.0,
+       "shared": 2
+      },
+      "used": [
+       1352.2,
+       1080.6,
+       809.0
+      ]
+     },
+     {
+      "tokens_per_s": 880.9,
+      "design": {
+       "rows": 128,
+       "columns": 64,
+       "arrays": 8,
+       "load": 16,
+       "ports": 1024,
+       "vector": 20,
+       "local": 4.0,
+       "shared": 2
+      },
+      "used": [
+       1320.8,
+       1057.6,
+       794.3
+      ]
+     },
+     {
+      "tokens_per_s": 877.3,
+      "design": {
+       "rows": 128,
+       "columns": 32,
+       "arrays": 15,
+       "load": 16,
+       "ports": 960,
+       "vector": 24,
+       "local": 4.0,
+       "shared": 2
+      },
+      "used": [
+       1323.3,
+       1068.7,
+       814.1
+      ]
+     },
+     {
+      "tokens_per_s": 876.4,
+      "design": {
+       "rows": 128,
+       "columns": 64,
+       "arrays": 7,
+       "load": 16,
+       "ports": 896,
+       "vector": 32,
+       "local": 3.5,
+       "shared": 2
+      },
+      "used": [
+       1295.1,
+       1064.7,
+       834.4
+      ]
+     },
+     {
+      "tokens_per_s": 872.2,
+      "design": {
+       "rows": 128,
+       "columns": 32,
+       "arrays": 14,
+       "load": 16,
+       "ports": 896,
+       "vector": 28,
+       "local": 3.5,
+       "shared": 2
+      },
+      "used": [
+       1288.3,
+       1050.7,
+       813.0
+      ]
+     },
+     {
+      "tokens_per_s": 870.5,
+      "design": {
+       "rows": 128,
+       "columns": 64,
+       "arrays": 7,
+       "load": 16,
+       "ports": 896,
+       "vector": 28,
+       "local": 3.5,
+       "shared": 2
+      },
+      "used": [
+       1260.9,
+       1030.5,
+       800.1
+      ]
+     },
+     {
+      "tokens_per_s": 866.5,
+      "design": {
+       "rows": 128,
+       "columns": 32,
+       "arrays": 13,
+       "load": 16,
+       "ports": 832,
+       "vector": 32,
+       "local": 3.5,
+       "shared": 2
+      },
+      "used": [
+       1259.4,
+       1038.8,
+       818.1
+      ]
+     },
+     {
+      "tokens_per_s": 864.4,
+      "design": {
+       "rows": 128,
+       "columns": 32,
+       "arrays": 14,
+       "load": 16,
+       "ports": 896,
+       "vector": 24,
+       "local": 3.5,
+       "shared": 2
+      },
+      "used": [
+       1254.1,
+       1016.5,
+       778.8
+      ]
+     },
+     {
+      "tokens_per_s": 864.4,
+      "design": {
+       "rows": 128,
+       "columns": 32,
+       "arrays": 14,
+       "load": 32,
+       "ports": 896,
+       "vector": 24,
+       "local": 3.5,
+       "shared": 2
+      },
+      "used": [
+       1315.7,
+       1075.0,
+       834.3
+      ]
+     },
+     {
+      "tokens_per_s": 862.8,
+      "design": {
+       "rows": 128,
+       "columns": 64,
+       "arrays": 7,
+       "load": 16,
+       "ports": 896,
+       "vector": 24,
+       "local": 3.5,
+       "shared": 2
+      },
+      "used": [
+       1226.7,
+       996.3,
+       765.9
+      ]
+     },
+     {
+      "tokens_per_s": 862.8,
+      "design": {
+       "rows": 128,
+       "columns": 64,
+       "arrays": 7,
+       "load": 32,
+       "ports": 896,
+       "vector": 24,
+       "local": 3.5,
+       "shared": 2
+      },
+      "used": [
+       1300.8,
+       1067.1,
+       833.4
+      ]
+     }
+    ]
+   }
+  },
+  "qwen3_8b|16|int8": {
+   "D": 440.1,
+   "splits": 7088,
+   "best": {
+    "today's": [
+     {
+      "tokens_per_s": 440.7,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 16,
+       "load": 16,
+       "ports": 512,
+       "vector": 20,
+       "local": 2,
+       "shared": 2
+      },
+      "used": [
+       826.6,
+       689.5,
+       552.4
+      ]
+     },
+     {
+      "tokens_per_s": 440.1,
+      "design": {
+       "rows": 64,
+       "columns": 64,
+       "arrays": 8,
+       "load": 16,
+       "ports": 512,
+       "vector": 20,
+       "local": 2,
+       "shared": 2
+      },
+      "used": [
+       825.5,
+       692.2,
+       559.0
+      ]
+     },
+     {
+      "tokens_per_s": 438.2,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 17,
+       "load": 16,
+       "ports": 544,
+       "vector": 16,
+       "local": 2.5,
+       "shared": 2
+      },
+      "used": [
+       830.3,
+       684.6,
+       538.9
+      ]
+     },
+     {
+      "tokens_per_s": 436.6,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 19,
+       "load": 8,
+       "ports": 608,
+       "vector": 12,
+       "local": 2.5,
+       "shared": 2
+      },
+      "used": [
+       835.0,
+       672.8,
+       510.5
+      ]
+     },
+     {
+      "tokens_per_s": 432.2,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 18,
+       "load": 16,
+       "ports": 576,
+       "vector": 12,
+       "local": 2.5,
+       "shared": 2
+      },
+      "used": [
+       827.9,
+       673.6,
+       519.4
+      ]
+     },
+     {
+      "tokens_per_s": 432.0,
+      "design": {
+       "rows": 32,
+       "columns": 64,
+       "arrays": 16,
+       "load": 8,
+       "ports": 1024,
+       "vector": 16,
+       "local": 4.0,
+       "shared": 2
+      },
+      "used": [
+       808.8,
+       673.1,
+       537.4
+      ]
+     },
+     {
+      "tokens_per_s": 431.7,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 16,
+       "load": 16,
+       "ports": 512,
+       "vector": 16,
+       "local": 2,
+       "shared": 2
+      },
+      "used": [
+       792.4,
+       655.3,
+       518.2
+      ]
+     },
+     {
+      "tokens_per_s": 431.7,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 16,
+       "load": 16,
+       "ports": 1024,
+       "vector": 16,
+       "local": 4.0,
+       "shared": 2
+      },
+      "used": [
+       816.9,
+       679.8,
+       542.7
+      ]
+     },
+     {
+      "tokens_per_s": 431.6,
+      "design": {
+       "rows": 64,
+       "columns": 64,
+       "arrays": 9,
+       "load": 16,
+       "ports": 576,
+       "vector": 12,
+       "local": 2.5,
+       "shared": 2
+      },
+      "used": [
+       826.6,
+       676.7,
+       526.7
+      ]
+     },
+     {
+      "tokens_per_s": 431.1,
+      "design": {
+       "rows": 64,
+       "columns": 64,
+       "arrays": 8,
+       "load": 16,
+       "ports": 512,
+       "vector": 16,
+       "local": 2,
+       "shared": 2
+      },
+      "used": [
+       791.3,
+       658.0,
+       524.7
+      ]
+     },
+     {
+      "tokens_per_s": 431.1,
+      "design": {
+       "rows": 64,
+       "columns": 64,
+       "arrays": 8,
+       "load": 16,
+       "ports": 1024,
+       "vector": 16,
+       "local": 4.0,
+       "shared": 2
+      },
+      "used": [
+       815.8,
+       682.5,
+       549.3
+      ]
+     },
+     {
+      "tokens_per_s": 429.7,
+      "design": {
+       "rows": 128,
+       "columns": 32,
+       "arrays": 8,
+       "load": 32,
+       "ports": 256,
+       "vector": 16,
+       "local": 2,
+       "shared": 2
+      },
+      "used": [
+       824.0,
+       686.4,
+       548.9
+      ]
+     }
+    ],
+    "halfway": [
+     {
+      "tokens_per_s": 532.1,
+      "design": {
+       "rows": 128,
+       "columns": 32,
+       "arrays": 12,
+       "load": 16,
+       "ports": 384,
+       "vector": 16,
+       "local": 2,
+       "shared": 2
+      },
+      "used": [
+       1041.1,
+       837.4,
+       633.7
+      ]
+     },
+     {
+      "tokens_per_s": 531.2,
+      "design": {
+       "rows": 128,
+       "columns": 64,
+       "arrays": 6,
+       "load": 16,
+       "ports": 384,
+       "vector": 16,
+       "local": 2,
+       "shared": 2
+      },
+      "used": [
+       1017.6,
+       820.1,
+       622.7
+      ]
+     },
+     {
+      "tokens_per_s": 531.2,
+      "design": {
+       "rows": 128,
+       "columns": 64,
+       "arrays": 6,
+       "load": 16,
+       "ports": 768,
+       "vector": 16,
+       "local": 3.0,
+       "shared": 2
+      },
+      "used": [
+       1029.8,
+       832.4,
+       635.0
+      ]
+     },
+     {
+      "tokens_per_s": 528.0,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 26,
+       "load": 8,
+       "ports": 832,
+       "vector": 12,
+       "local": 3.5,
+       "shared": 2
+      },
+      "used": [
+       1060.6,
+       838.6,
+       616.5
+      ]
+     },
+     {
+      "tokens_per_s": 527.2,
+      "design": {
+       "rows": 64,
+       "columns": 64,
+       "arrays": 13,
+       "load": 8,
+       "ports": 832,
+       "vector": 12,
+       "local": 3.5,
+       "shared": 2
+      },
+      "used": [
+       1047.1,
+       831.7,
+       616.3
+      ]
+     },
+     {
+      "tokens_per_s": 526.0,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 23,
+       "load": 8,
+       "ports": 736,
+       "vector": 20,
+       "local": 3.0,
+       "shared": 2
+      },
+      "used": [
+       1031.5,
+       835.1,
+       638.6
+      ]
+     },
+     {
+      "tokens_per_s": 522.2,
+      "design": {
+       "rows": 128,
+       "columns": 32,
+       "arrays": 11,
+       "load": 16,
+       "ports": 352,
+       "vector": 20,
+       "local": 2,
+       "shared": 2
+      },
+      "used": [
+       1012.2,
+       825.5,
+       638.8
+      ]
+     },
+     {
+      "tokens_per_s": 522.2,
+      "design": {
+       "rows": 128,
+       "columns": 32,
+       "arrays": 11,
+       "load": 16,
+       "ports": 704,
+       "vector": 20,
+       "local": 3.0,
+       "shared": 2
+      },
+      "used": [
+       1024.5,
+       837.8,
+       651.1
+      ]
+     },
+     {
+      "tokens_per_s": 521.5,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 24,
+       "load": 8,
+       "ports": 768,
+       "vector": 16,
+       "local": 3.0,
+       "shared": 2
+      },
+      "used": [
+       1027.7,
+       822.8,
+       617.8
+      ]
+     },
+     {
+      "tokens_per_s": 521.2,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 22,
+       "load": 8,
+       "ports": 704,
+       "vector": 20,
+       "local": 3.0,
+       "shared": 2
+      },
+      "used": [
+       1001.0,
+       813.1,
+       625.3
+      ]
+     },
+     {
+      "tokens_per_s": 520.7,
+      "design": {
+       "rows": 64,
+       "columns": 64,
+       "arrays": 12,
+       "load": 8,
+       "ports": 768,
+       "vector": 16,
+       "local": 3.0,
+       "shared": 2
+      },
+      "used": [
+       1015.3,
+       816.4,
+       617.6
+      ]
+     },
+     {
+      "tokens_per_s": 520.4,
+      "design": {
+       "rows": 64,
+       "columns": 64,
+       "arrays": 11,
+       "load": 8,
+       "ports": 704,
+       "vector": 20,
+       "local": 3.0,
+       "shared": 2
+      },
+      "used": [
+       989.6,
+       807.3,
+       625.0
+      ]
+     }
+    ],
+    "the slices'": [
+     {
+      "tokens_per_s": 658.2,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 32,
+       "load": 8,
+       "ports": 1024,
+       "vector": 28,
+       "local": 4.0,
+       "shared": 2
+      },
+      "used": [
+       1386.4,
+       1113.1,
+       839.9
+      ]
+     },
+     {
+      "tokens_per_s": 656.9,
+      "design": {
+       "rows": 64,
+       "columns": 64,
+       "arrays": 16,
+       "load": 8,
+       "ports": 1024,
+       "vector": 28,
+       "local": 4.0,
+       "shared": 2
+      },
+      "used": [
+       1369.8,
+       1104.7,
+       839.6
+      ]
+     },
+     {
+      "tokens_per_s": 654.7,
+      "design": {
+       "rows": 64,
+       "columns": 64,
+       "arrays": 17,
+       "load": 8,
+       "ports": 1088,
+       "vector": 24,
+       "local": 4.5,
+       "shared": 2
+      },
+      "used": [
+       1401.6,
+       1119.9,
+       838.2
+      ]
+     },
+     {
+      "tokens_per_s": 652.5,
+      "design": {
+       "rows": 128,
+       "columns": 64,
+       "arrays": 8,
+       "load": 16,
+       "ports": 512,
+       "vector": 28,
+       "local": 2,
+       "shared": 2
+      },
+      "used": [
+       1364.7,
+       1101.5,
+       838.2
+      ]
+     },
+     {
+      "tokens_per_s": 648.6,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 32,
+       "load": 8,
+       "ports": 1024,
+       "vector": 24,
+       "local": 4.0,
+       "shared": 2
+      },
+      "used": [
+       1352.2,
+       1078.9,
+       805.7
+      ]
+     },
+     {
+      "tokens_per_s": 648.5,
+      "design": {
+       "rows": 64,
+       "columns": 64,
+       "arrays": 18,
+       "load": 8,
+       "ports": 1152,
+       "vector": 20,
+       "local": 4.5,
+       "shared": 2
+      },
+      "used": [
+       1427.4,
+       1129.1,
+       830.8
+      ]
+     },
+     {
+      "tokens_per_s": 647.3,
+      "design": {
+       "rows": 64,
+       "columns": 64,
+       "arrays": 16,
+       "load": 8,
+       "ports": 1024,
+       "vector": 24,
+       "local": 4.0,
+       "shared": 2
+      },
+      "used": [
+       1335.6,
+       1070.5,
+       805.3
+      ]
+     },
+     {
+      "tokens_per_s": 647.0,
+      "design": {
+       "rows": 128,
+       "columns": 64,
+       "arrays": 9,
+       "load": 16,
+       "ports": 576,
+       "vector": 20,
+       "local": 2.5,
+       "shared": 2
+      },
+      "used": [
+       1424.7,
+       1128.5,
+       832.4
+      ]
+     },
+     {
+      "tokens_per_s": 644.3,
+      "design": {
+       "rows": 128,
+       "columns": 32,
+       "arrays": 16,
+       "load": 16,
+       "ports": 512,
+       "vector": 24,
+       "local": 2,
+       "shared": 2
+      },
+      "used": [
+       1361.9,
+       1090.3,
+       818.7
+      ]
+     },
+     {
+      "tokens_per_s": 643.1,
+      "design": {
+       "rows": 128,
+       "columns": 64,
+       "arrays": 8,
+       "load": 16,
+       "ports": 512,
+       "vector": 24,
+       "local": 2,
+       "shared": 2
+      },
+      "used": [
+       1330.5,
+       1067.3,
+       804.0
+      ]
+     },
+     {
+      "tokens_per_s": 643.1,
+      "design": {
+       "rows": 128,
+       "columns": 64,
+       "arrays": 8,
+       "load": 16,
+       "ports": 1024,
+       "vector": 24,
+       "local": 4.0,
+       "shared": 2
+      },
+      "used": [
+       1355.0,
+       1091.8,
+       828.5
+      ]
+     },
+     {
+      "tokens_per_s": 641.4,
+      "design": {
+       "rows": 64,
+       "columns": 64,
+       "arrays": 17,
+       "load": 8,
+       "ports": 1088,
+       "vector": 20,
+       "local": 4.5,
+       "shared": 2
+      },
+      "used": [
+       1367.4,
+       1085.7,
+       804.0
+      ]
+     }
+    ]
+   }
+  },
+  "qwen4_35b_a3b|16|bf16": {
+   "D": 302.5,
+   "splits": 7088,
+   "best": {
+    "today's": [
+     {
+      "tokens_per_s": 304.5,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 16,
+       "load": 16,
+       "ports": 1024,
+       "vector": 16,
+       "local": 4.0,
+       "shared": 2
+      },
+      "used": [
+       816.9,
+       679.8,
+       542.7
+      ]
+     },
+     {
+      "tokens_per_s": 304.1,
+      "design": {
+       "rows": 64,
+       "columns": 64,
+       "arrays": 8,
+       "load": 16,
+       "ports": 1024,
+       "vector": 16,
+       "local": 4.0,
+       "shared": 2
+      },
+      "used": [
+       815.8,
+       682.5,
+       549.3
+      ]
+     },
+     {
+      "tokens_per_s": 302.9,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 16,
+       "load": 16,
+       "ports": 512,
+       "vector": 20,
+       "local": 2,
+       "shared": 2
+      },
+      "used": [
+       826.6,
+       689.5,
+       552.4
+      ]
+     },
+     {
+      "tokens_per_s": 302.5,
+      "design": {
+       "rows": 64,
+       "columns": 64,
+       "arrays": 8,
+       "load": 16,
+       "ports": 512,
+       "vector": 20,
+       "local": 2,
+       "shared": 2
+      },
+      "used": [
+       825.5,
+       692.2,
+       559.0
+      ]
+     },
+     {
+      "tokens_per_s": 300.2,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 17,
+       "load": 16,
+       "ports": 544,
+       "vector": 16,
+       "local": 2.5,
+       "shared": 2
+      },
+      "used": [
+       830.3,
+       684.6,
+       538.9
+      ]
+     },
+     {
+      "tokens_per_s": 298.6,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 15,
+       "load": 16,
+       "ports": 960,
+       "vector": 20,
+       "local": 4.0,
+       "shared": 2
+      },
+      "used": [
+       819.4,
+       690.8,
+       562.3
+      ]
+     },
+     {
+      "tokens_per_s": 298.1,
+      "design": {
+       "rows": 32,
+       "columns": 64,
+       "arrays": 16,
+       "load": 8,
+       "ports": 1024,
+       "vector": 16,
+       "local": 4.0,
+       "shared": 2
+      },
+      "used": [
+       808.8,
+       673.1,
+       537.4
+      ]
+     },
+     {
+      "tokens_per_s": 297.8,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 17,
+       "load": 16,
+       "ports": 1088,
+       "vector": 12,
+       "local": 4.5,
+       "shared": 2
+      },
+      "used": [
+       820.6,
+       674.9,
+       529.2
+      ]
+     },
+     {
+      "tokens_per_s": 297.5,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 16,
+       "load": 16,
+       "ports": 512,
+       "vector": 16,
+       "local": 2,
+       "shared": 2
+      },
+      "used": [
+       792.4,
+       655.3,
+       518.2
+      ]
+     },
+     {
+      "tokens_per_s": 297.1,
+      "design": {
+       "rows": 64,
+       "columns": 64,
+       "arrays": 8,
+       "load": 16,
+       "ports": 512,
+       "vector": 16,
+       "local": 2,
+       "shared": 2
+      },
+      "used": [
+       791.3,
+       658.0,
+       524.7
+      ]
+     },
+     {
+      "tokens_per_s": 295.5,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 14,
+       "load": 16,
+       "ports": 896,
+       "vector": 24,
+       "local": 3.5,
+       "shared": 2
+      },
+      "used": [
+       815.7,
+       695.7,
+       575.7
+      ]
+     },
+     {
+      "tokens_per_s": 295.5,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 16,
+       "load": 16,
+       "ports": 1024,
+       "vector": 12,
+       "local": 4.0,
+       "shared": 2
+      },
+      "used": [
+       782.7,
+       645.6,
+       508.5
+      ]
+     }
+    ],
+    "halfway": [
+     {
+      "tokens_per_s": 332.5,
+      "design": {
+       "rows": 64,
+       "columns": 64,
+       "arrays": 11,
+       "load": 8,
+       "ports": 1408,
+       "vector": 20,
+       "local": 5.5,
+       "shared": 2
+      },
+      "used": [
+       1020.2,
+       837.9,
+       655.7
+      ]
+     },
+     {
+      "tokens_per_s": 329.1,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 23,
+       "load": 8,
+       "ports": 736,
+       "vector": 20,
+       "local": 3.0,
+       "shared": 2
+      },
+      "used": [
+       1031.5,
+       835.1,
+       638.6
+      ]
+     },
+     {
+      "tokens_per_s": 328.4,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 23,
+       "load": 8,
+       "ports": 1472,
+       "vector": 16,
+       "local": 6.0,
+       "shared": 2
+      },
+      "used": [
+       1034.0,
+       837.6,
+       641.2
+      ]
+     },
+     {
+      "tokens_per_s": 326.9,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 22,
+       "load": 8,
+       "ports": 704,
+       "vector": 20,
+       "local": 3.0,
+       "shared": 2
+      },
+      "used": [
+       1001.0,
+       813.1,
+       625.3
+      ]
+     },
+     {
+      "tokens_per_s": 326.4,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 22,
+       "load": 8,
+       "ports": 1408,
+       "vector": 16,
+       "local": 5.5,
+       "shared": 2
+      },
+      "used": [
+       997.4,
+       809.5,
+       621.7
+      ]
+     },
+     {
+      "tokens_per_s": 326.4,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 22,
+       "load": 16,
+       "ports": 1408,
+       "vector": 16,
+       "local": 5.5,
+       "shared": 2
+      },
+      "used": [
+       1025.9,
+       837.4,
+       648.9
+      ]
+     },
+     {
+      "tokens_per_s": 326.4,
+      "design": {
+       "rows": 64,
+       "columns": 64,
+       "arrays": 11,
+       "load": 8,
+       "ports": 704,
+       "vector": 20,
+       "local": 3.0,
+       "shared": 2
+      },
+      "used": [
+       989.6,
+       807.3,
+       625.0
+      ]
+     },
+     {
+      "tokens_per_s": 326.0,
+      "design": {
+       "rows": 64,
+       "columns": 64,
+       "arrays": 11,
+       "load": 8,
+       "ports": 1408,
+       "vector": 16,
+       "local": 5.5,
+       "shared": 2
+      },
+      "used": [
+       986.0,
+       803.7,
+       621.4
+      ]
+     },
+     {
+      "tokens_per_s": 325.4,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 24,
+       "load": 8,
+       "ports": 768,
+       "vector": 16,
+       "local": 3.0,
+       "shared": 2
+      },
+      "used": [
+       1027.7,
+       822.8,
+       617.8
+      ]
+     },
+     {
+      "tokens_per_s": 325.4,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 20,
+       "load": 16,
+       "ports": 1280,
+       "vector": 20,
+       "local": 5.0,
+       "shared": 2
+      },
+      "used": [
+       990.5,
+       819.1,
+       647.7
+      ]
+     },
+     {
+      "tokens_per_s": 325.3,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 19,
+       "load": 16,
+       "ports": 1216,
+       "vector": 24,
+       "local": 5.0,
+       "shared": 2
+      },
+      "used": [
+       992.9,
+       830.1,
+       667.2
+      ]
+     },
+     {
+      "tokens_per_s": 324.9,
+      "design": {
+       "rows": 64,
+       "columns": 64,
+       "arrays": 12,
+       "load": 8,
+       "ports": 768,
+       "vector": 16,
+       "local": 3.0,
+       "shared": 2
+      },
+      "used": [
+       1015.3,
+       816.4,
+       617.6
+      ]
+     }
+    ],
+    "the slices'": [
+     {
+      "tokens_per_s": 357.9,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 32,
+       "load": 8,
+       "ports": 1024,
+       "vector": 28,
+       "local": 4.0,
+       "shared": 2
+      },
+      "used": [
+       1386.4,
+       1113.1,
+       839.9
+      ]
+     },
+     {
+      "tokens_per_s": 357.3,
+      "design": {
+       "rows": 64,
+       "columns": 64,
+       "arrays": 16,
+       "load": 8,
+       "ports": 1024,
+       "vector": 28,
+       "local": 4.0,
+       "shared": 2
+      },
+      "used": [
+       1369.8,
+       1104.7,
+       839.6
+      ]
+     },
+     {
+      "tokens_per_s": 357.2,
+      "design": {
+       "rows": 64,
+       "columns": 64,
+       "arrays": 17,
+       "load": 8,
+       "ports": 1088,
+       "vector": 24,
+       "local": 4.5,
+       "shared": 2
+      },
+      "used": [
+       1401.6,
+       1119.9,
+       838.2
+      ]
+     },
+     {
+      "tokens_per_s": 356.9,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 32,
+       "load": 8,
+       "ports": 2048,
+       "vector": 20,
+       "local": 8.0,
+       "shared": 2
+      },
+      "used": [
+       1367.0,
+       1093.7,
+       820.5
+      ]
+     },
+     {
+      "tokens_per_s": 356.5,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 32,
+       "load": 8,
+       "ports": 1024,
+       "vector": 24,
+       "local": 4.0,
+       "shared": 2
+      },
+      "used": [
+       1352.2,
+       1078.9,
+       805.7
+      ]
+     },
+     {
+      "tokens_per_s": 356.3,
+      "design": {
+       "rows": 64,
+       "columns": 64,
+       "arrays": 16,
+       "load": 8,
+       "ports": 2048,
+       "vector": 20,
+       "local": 8.0,
+       "shared": 2
+      },
+      "used": [
+       1350.4,
+       1085.3,
+       820.1
+      ]
+     },
+     {
+      "tokens_per_s": 356.0,
+      "design": {
+       "rows": 64,
+       "columns": 64,
+       "arrays": 18,
+       "load": 8,
+       "ports": 1152,
+       "vector": 20,
+       "local": 4.5,
+       "shared": 2
+      },
+      "used": [
+       1427.4,
+       1129.1,
+       830.8
+      ]
+     },
+     {
+      "tokens_per_s": 356.0,
+      "design": {
+       "rows": 64,
+       "columns": 64,
+       "arrays": 16,
+       "load": 8,
+       "ports": 1024,
+       "vector": 24,
+       "local": 4.0,
+       "shared": 2
+      },
+      "used": [
+       1335.6,
+       1070.5,
+       805.3
+      ]
+     },
+     {
+      "tokens_per_s": 353.6,
+      "design": {
+       "rows": 64,
+       "columns": 64,
+       "arrays": 17,
+       "load": 8,
+       "ports": 1088,
+       "vector": 20,
+       "local": 4.5,
+       "shared": 2
+      },
+      "used": [
+       1367.4,
+       1085.7,
+       804.0
+      ]
+     },
+     {
+      "tokens_per_s": 353.0,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 32,
+       "load": 8,
+       "ports": 1024,
+       "vector": 20,
+       "local": 4.0,
+       "shared": 2
+      },
+      "used": [
+       1318.0,
+       1044.7,
+       771.5
+      ]
+     },
+     {
+      "tokens_per_s": 353.0,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 32,
+       "load": 16,
+       "ports": 1024,
+       "vector": 20,
+       "local": 4.0,
+       "shared": 2
+      },
+      "used": [
+       1359.5,
+       1085.2,
+       811.0
+      ]
+     },
+     {
+      "tokens_per_s": 352.9,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 30,
+       "load": 8,
+       "ports": 1920,
+       "vector": 24,
+       "local": 7.5,
+       "shared": 2
+      },
+      "used": [
+       1334.1,
+       1077.9,
+       821.8
+      ]
+     }
+    ]
+   }
+  },
+  "qwen3_8b|16|bf16": {
+   "D": 272.3,
+   "splits": 7088,
+   "best": {
+    "today's": [
+     {
+      "tokens_per_s": 287.0,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 20,
+       "load": 8,
+       "ports": 320,
+       "vector": 8,
+       "local": 2,
+       "shared": 2
+      },
+      "used": [
+       825.1,
+       654.4,
+       483.6
+      ]
+     },
+     {
+      "tokens_per_s": 287.0,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 20,
+       "load": 8,
+       "ports": 640,
+       "vector": 8,
+       "local": 2.5,
+       "shared": 2
+      },
+      "used": [
+       831.3,
+       660.5,
+       489.7
+      ]
+     },
+     {
+      "tokens_per_s": 286.8,
+      "design": {
+       "rows": 64,
+       "columns": 64,
+       "arrays": 10,
+       "load": 8,
+       "ports": 320,
+       "vector": 8,
+       "local": 2,
+       "shared": 2
+      },
+      "used": [
+       814.8,
+       649.1,
+       483.4
+      ]
+     },
+     {
+      "tokens_per_s": 286.8,
+      "design": {
+       "rows": 64,
+       "columns": 64,
+       "arrays": 10,
+       "load": 8,
+       "ports": 640,
+       "vector": 8,
+       "local": 2.5,
+       "shared": 2
+      },
+      "used": [
+       820.9,
+       655.2,
+       489.5
+      ]
+     },
+     {
+      "tokens_per_s": 286.6,
+      "design": {
+       "rows": 128,
+       "columns": 64,
+       "arrays": 5,
+       "load": 16,
+       "ports": 160,
+       "vector": 8,
+       "local": 2,
+       "shared": 2
+      },
+      "used": [
+       826.9,
+       662.4,
+       497.8
+      ]
+     },
+     {
+      "tokens_per_s": 286.6,
+      "design": {
+       "rows": 128,
+       "columns": 64,
+       "arrays": 5,
+       "load": 16,
+       "ports": 320,
+       "vector": 8,
+       "local": 2,
+       "shared": 2
+      },
+      "used": [
+       826.9,
+       662.4,
+       497.8
+      ]
+     },
+     {
+      "tokens_per_s": 286.6,
+      "design": {
+       "rows": 128,
+       "columns": 64,
+       "arrays": 5,
+       "load": 16,
+       "ports": 640,
+       "vector": 8,
+       "local": 2.5,
+       "shared": 2
+      },
+      "used": [
+       833.0,
+       668.5,
+       504.0
+      ]
+     },
+     {
+      "tokens_per_s": 286.3,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 19,
+       "load": 8,
+       "ports": 304,
+       "vector": 12,
+       "local": 2,
+       "shared": 2
+      },
+      "used": [
+       828.9,
+       666.6,
+       504.4
+      ]
+     },
+     {
+      "tokens_per_s": 286.3,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 19,
+       "load": 8,
+       "ports": 608,
+       "vector": 12,
+       "local": 2.5,
+       "shared": 2
+      },
+      "used": [
+       835.0,
+       672.8,
+       510.5
+      ]
+     },
+     {
+      "tokens_per_s": 281.3,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 21,
+       "load": 8,
+       "ports": 336,
+       "vector": 6,
+       "local": 2,
+       "shared": 2
+      },
+      "used": [
+       838.5,
+       659.2,
+       479.9
+      ]
+     },
+     {
+      "tokens_per_s": 280.6,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 18,
+       "load": 16,
+       "ports": 288,
+       "vector": 12,
+       "local": 2,
+       "shared": 2
+      },
+      "used": [
+       821.8,
+       667.5,
+       513.2
+      ]
+     },
+     {
+      "tokens_per_s": 280.6,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 18,
+       "load": 16,
+       "ports": 576,
+       "vector": 12,
+       "local": 2.5,
+       "shared": 2
+      },
+      "used": [
+       827.9,
+       673.6,
+       519.4
+      ]
+     }
+    ],
+    "halfway": [
+     {
+      "tokens_per_s": 361.6,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 26,
+       "load": 8,
+       "ports": 416,
+       "vector": 12,
+       "local": 2,
+       "shared": 2
+      },
+      "used": [
+       1042.2,
+       820.2,
+       598.2
+      ]
+     },
+     {
+      "tokens_per_s": 361.6,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 26,
+       "load": 8,
+       "ports": 832,
+       "vector": 12,
+       "local": 3.5,
+       "shared": 2
+      },
+      "used": [
+       1060.6,
+       838.6,
+       616.5
+      ]
+     },
+     {
+      "tokens_per_s": 361.4,
+      "design": {
+       "rows": 64,
+       "columns": 64,
+       "arrays": 13,
+       "load": 8,
+       "ports": 416,
+       "vector": 12,
+       "local": 2,
+       "shared": 2
+      },
+      "used": [
+       1028.7,
+       813.3,
+       597.9
+      ]
+     },
+     {
+      "tokens_per_s": 361.4,
+      "design": {
+       "rows": 64,
+       "columns": 64,
+       "arrays": 13,
+       "load": 8,
+       "ports": 832,
+       "vector": 12,
+       "local": 3.5,
+       "shared": 2
+      },
+      "used": [
+       1047.1,
+       831.7,
+       616.3
+      ]
+     },
+     {
+      "tokens_per_s": 360.0,
+      "design": {
+       "rows": 64,
+       "columns": 64,
+       "arrays": 12,
+       "load": 8,
+       "ports": 384,
+       "vector": 20,
+       "local": 2,
+       "shared": 2
+      },
+      "used": [
+       1037.2,
+       838.4,
+       639.5
+      ]
+     },
+     {
+      "tokens_per_s": 358.6,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 25,
+       "load": 8,
+       "ports": 400,
+       "vector": 16,
+       "local": 2,
+       "shared": 2
+      },
+      "used": [
+       1045.9,
+       832.5,
+       619.0
+      ]
+     },
+     {
+      "tokens_per_s": 354.2,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 24,
+       "load": 8,
+       "ports": 384,
+       "vector": 16,
+       "local": 2,
+       "shared": 2
+      },
+      "used": [
+       1015.5,
+       810.5,
+       605.6
+      ]
+     },
+     {
+      "tokens_per_s": 354.2,
+      "design": {
+       "rows": 64,
+       "columns": 32,
+       "arrays": 24,
+       "load": 8,
+       "ports": 768,
+       "vector": 16,
+       "local": 3.0,
+       "shared": 2
+      },
+      "used": [
+       1027.7,
+       822.8,
+       617.8
+      ]
+     },
+     {
+      "tokens_per_s": 354.0,
+      "design": {
+       "rows": 64,
+       "columns": 64,
+       "arrays": 12,
+       "load": 8,
+       "ports": 384,
+       "vector": 16,
+       "local": 2,
+       "shared": 2
+      },
+      "used": [
+       1003.0,
+       804.2,
+       605.3
+      ]
+     },
+     {
+      "tokens_per_s": 354.0,
+      "design": {
+       "rows": 64,
+       "columns": 64,
+       "arrays": 12,
+       "load": 8,
+       "ports": 768,
+       "vector": 16,
+       "local": 3.0,
+       "shared": 2
+      },
+      "used": [
+       1015.3,
+       816.4,
+       617.6
+      ]
+     },
+     {
+      "tokens_per_s": 351.6,
+      "design": {
+       "rows": 128,
+       "columns": 32,
+       "arrays": 12,
+       "load": 16,
+       "ports": 192,
+       "vector": 16,
+       "local": 2,
+       "shared": 2
+      },
+      "used": [
+       1041.1,
+       837.4,
+       633.7
+      ]
+     },
+     {
+      "tokens_per_s": 351.6,
+      "design": {
+       "rows": 128,
+       "columns": 32,
+       "arrays": 12,
+       "load": 16,
+       "ports": 384,
+       "vector": 16,
+       "local": 2,
+       "shared": 2
+      },
+      "used": [
+       1041.1,
+       837.4,
+       633.7
+      ]
+     }
+    ],
+    "the slices'": [
+     {
+      "tokens_per_s": 479.3,
+      "design": {
+       "rows": 128,
+       "columns": 64,
+       "arrays": 11,
+       "load": 8,
+       "ports": 352,
+       "vector": 12,
+       "local": 2,
+       "shared": 2
+      },
+      "used": [
+       1556.3,
+       1194.8,
+       833.3
+      ]
+     },
+     {
+      "tokens_per_s": 477.0,
+      "design": {
+       "rows": 64,
+       "columns": 64,
+       "arrays": 19,
+       "load": 8,
+       "ports": 608,
+       "vector": 20,
+       "local": 2.5,
+       "shared": 2
+      },
+      "used": [
+       1462.8,
+       1147.9,
+       833.1
+      ]
+     },
+     {
+      "tokens_per_s": 473.6,
+      "design": {
+       "rows": 64,
+       "columns": 64,
+       "arrays": 20,
+       "load": 8,
+       "ports": 640,
+       "vector": 16,
+       "local": 2.5,
+       "shared": 2
+      },
+      "used": [
+       1488.5,
+       1157.1,
+       825.6
+      ]
+     },
+     {
+      "tokens_per_s": 467.9,
+      "design": {
+       "rows": 128,
+       "columns": 64,
+       "arrays": 10,
+       "load": 8,
+       "ports": 320,
+       "vector": 16,
+       "local": 2,
+       "shared": 2
+      },
+      "used": [
+       1471.7,
+       1143.1,
+       814.4
+      ]
+     },
+     {
+      "tokens_per_s": 467.9,
+      "design": {
+       "rows": 128,
+       "columns": 64,
+       "arrays": 10,
+       "load": 8,
+       "ports": 640,
+       "vector": 16,
+       "local": 2.5,
+       "shared": 2
+      },
+      "used": [
+       1477.9,
+       1149.2,
+       820.6
+      ]
+     },
+     {
+      "tokens_per_s": 466.5,
+      "design": {
+       "rows": 64,
+       "columns": 64,
+       "arrays": 19,
+       "load": 8,
+       "ports": 608,
+       "vector": 16,
+       "local": 2.5,
+       "shared": 2
+      },
+      "used": [
+       1428.6,
+       1113.7,
+       798.9
+      ]
+     },
+     {
+      "tokens_per_s": 466.5,
+      "design": {
+       "rows": 64,
+       "columns": 64,
+       "arrays": 19,
+       "load": 8,
+       "ports": 1216,
+       "vector": 16,
+       "local": 5.0,
+       "shared": 2
+      },
+      "used": [
+       1459.2,
+       1144.3,
+       829.5
+      ]
+     },
+     {
+      "tokens_per_s": 464.7,
+      "design": {
+       "rows": 128,
+       "columns": 32,
+       "arrays": 21,
+       "load": 8,
+       "ports": 336,
+       "vector": 12,
+       "local": 2,
+       "shared": 2
+      },
+      "used": [
+       1547.4,
+       1191.1,
+       834.8
+      ]
+     },
+     {
+      "tokens_per_s": 463.8,
+      "design": {
+       "rows": 128,
+       "columns": 32,
+       "arrays": 19,
+       "load": 16,
+       "ports": 304,
+       "vector": 16,
+       "local": 2,
+       "shared": 2
+      },
+      "used": [
+       1482.7,
+       1160.2,
+       837.7
+      ]
+     },
+     {
+      "tokens_per_s": 463.3,
+      "design": {
+       "rows": 64,
+       "columns": 64,
+       "arrays": 21,
+       "load": 8,
+       "ports": 672,
+       "vector": 12,
+       "local": 3.0,
+       "shared": 2
+      },
+      "used": [
+       1520.3,
+       1172.3,
+       824.3
+      ]
+     },
+     {
+      "tokens_per_s": 461.3,
+      "design": {
+       "rows": 128,
+       "columns": 32,
+       "arrays": 20,
+       "load": 16,
+       "ports": 320,
+       "vector": 12,
+       "local": 2,
+       "shared": 2
+      },
+      "used": [
+       1511.6,
+       1172.1,
+       832.7
+      ]
+     },
+     {
+      "tokens_per_s": 461.3,
+      "design": {
+       "rows": 128,
+       "columns": 32,
+       "arrays": 20,
+       "load": 16,
+       "ports": 640,
+       "vector": 12,
+       "local": 2.5,
+       "shared": 2
+      },
+      "used": [
+       1517.7,
+       1178.2,
+       838.8
+      ]
+     }
+    ]
+   }
+  }
+ }
+}

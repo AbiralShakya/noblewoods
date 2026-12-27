@@ -3,7 +3,7 @@
     OMP_NUM_THREADS=1 python repro/placement/placement_grid.py run [--workers 12] [--only TEXT]      prices what grid.json lacks
     python repro/placement/placement_grid.py                                                         prints the tables
 
-One run gives both: the engine prices both orders and says what the slower one takes. Everything is a simulation."""
+One run gives both: with ``memory.placement_order: faster`` the engine prices both orders and says what the slower one takes. Everything is a simulation."""
 import argparse
 import json
 import sys
@@ -46,6 +46,7 @@ def price(job):
     try:
         spec = chip(name)
         spec["compute"]["arrays"]["sums_in"] = home
+        spec["memory"] = {**(spec.get("memory") or {}), "placement_order": "faster"}
         if mapper == "analytic":
             spec["options"] = {**(spec.get("options") or {}), "mapper": "analytic"}
         r = runner.evaluate(compile_chip(spec), str(ROOT / f"data/models/{model}/config.json"), users, 4096, phase, keep_result=True, options={"estimate_range": False})

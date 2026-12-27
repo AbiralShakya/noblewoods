@@ -194,7 +194,7 @@ READ = {
     "compute.arrays.weight_load.rows_per_cycle": ANY, "compute.arrays.weight_load.mode": ("broadcast",), "compute.arrays.weight_load.buffer": ("pipelined",),
     "compute.vector.lanes": ANY, "compute.vector.banks_per_array": ANY, "compute.vector.dividers": ANY, "compute.special_units.sfu": ("measured",),
     "memory.sram": ANY, "memory.hbm.generation": ANY, "memory.hbm.stacks": ANY, "memory.hbm.controller_slice": ANY, "memory.hbm.pin_rate_gbps": ANY, "memory.hbm.stack_dice": ANY,
-    "memory.hbm.die_gibit": ANY, "memory.hbm.column_spacing": ("jedec_hbm3",), "memory.hbm.timing": ("ramulator",),          # the sheet has one stream rate, of that model
+    "memory.hbm.die_gibit": ANY, "memory.hbm.column_spacing": ("jedec_hbm3",), "memory.placement_order": ("state_first",), "memory.hbm.timing": ("ramulator",),          # the sheet has one stream rate, of that model
     "floorplan.controller_length_mm": ANY, "floorplan.bus_clock_ratio": ANY, "package.kind": ("interposer_25d",), "package.dies": ANY, "package.die_to_die": ANY, "system.chips": ANY,
     "system.scale_up": ANY, "choices.weight_prefetch": ("auto", "on"), "choices.sampling": ANY, "choices.attention_folds": ("overlapped",), "choices.gdn_qk_l2norm": ANY,
     "choices.score_buffers": ("separate",), "choices.fp32_matmul_lowering": ("dtype",), "choices.recurrent_replay_window": ANY, "choices.recurrent_replay_products": ANY,

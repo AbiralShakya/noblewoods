@@ -73,6 +73,16 @@ Also in the repository (not in this folder):
   hybrid-bonded SRAM, microbump-stacked HBM, four chiplets, four whole chips).
 * `examples/systems/*.yaml`: multi-GPU systems (for example `nvidia_a100_sxm4_80gb_hgx4.yaml`, four A100s).
 
+## What the SRAM on the die is filled with first
+
+By default a chip's SRAM takes recurrent state and caches first, then working buffers; partial sums get what is left. Two fields under `memory:` change that, and neither is on in a file here:
+
+* `placement: [{class: recurrent_state, level: hbm}, {class: kv_cache, level: hbm}]` keeps state and caches in the HBM. A run takes as long as before. Name only a class the model has; another is refused.
+* `placement_order: faster` prices a step both ways and keeps the faster. A run takes up to three times as long.
+
+On `nw45_vlsr_realistic` with Qwen4-35B-A3B at 16 users both give 337.6 tokens/s where the default gives 305.6 (simulation). `compute: {arrays: {sums_in: beside}}` keeps partial sums in the SRAM beside their arrays, as in our RTL.
+[What each moves, and what is not checked](../../docs/results/placement.md).
+
 Model configs used in the examples: `qwen4_35b_a3b_config.json` and `qwen3_8b_config.json` here, more in
 `tests/fixtures/hf_configs/`.
 

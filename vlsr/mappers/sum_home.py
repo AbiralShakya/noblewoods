@@ -6,7 +6,9 @@ A weight-stationary array reads and writes a 4-byte sum a column and clock. ``be
     sums_in: {memory: shared, clocks: 4, pj_per_bit: 0.2, bytes_per_clock: 512}
 
 ``clocks``: added to the wait before a sum can be read back (docs/results/attention_rtl.md); ``pj_per_bit``: wires, beyond the SRAM's own energy; ``bytes_per_clock``: what one array's path carries,
-read and written together (left out: as much as the SRAM's ports give). The same rule holds for every design. The analytic mapper keeps sums beside the arrays always."""
+read and written together (left out: as much as the SRAM's ports give). The analytic mapper keeps sums beside the arrays always.
+
+A chip file that does not state it is priced as before: AccelForge takes whichever SRAM is faster, and the way to the shared one costs nothing. Every published number of ours is priced so."""
 from __future__ import annotations
 
 from contextlib import contextmanager
@@ -23,8 +25,6 @@ class SumHome:
     bytes_per_clock: Optional[float] = None
 
 
-# What a chip file that says nothing gets. The one place to change it.
-DEFAULT = SumHome("beside")
 _home: ContextVar[Optional[SumHome]] = ContextVar("sums_in", default=None)
 NEVER_BUILT = "no RTL or layout here has that path"
 
@@ -59,26 +59,28 @@ def scope(home: Optional[SumHome]):
         _home.reset(token)
 
 
-def stated() -> SumHome:
-    return _home.get() or DEFAULT
+def stated() -> Optional[SumHome]:
+    """What the chip file says, or None."""
+    return _home.get()
 
 
 def allowed(hw, levels):
     """Of the memories that could hold sums, nearest first, those that may. A published chip keeps what its mapper finds."""
     from vlsr.hardware_coverage import reserves_scratch
-    return list(levels)[:1] if reserves_scratch(hw) and stated().memory == "beside" else list(levels)
+    home = stated()
+    return list(levels)[:1] if home and home.memory == "beside" and reserves_scratch(hw) else list(levels)
 
 
 def path(hw, level) -> Optional[SumHome]:
     """The stated path when ``level`` is not the SRAM beside the arrays."""
     from vlsr.hardware_coverage import reserves_scratch
-    return stated() if level is not None and reserves_scratch(hw) and level.name != hw.memory[0].name else None
+    return stated() if stated() and level is not None and reserves_scratch(hw) and level.name != hw.memory[0].name else None
 
 
 def account(hw, report) -> None:
-    """Say in the report where the sums are and when their ports are what a product waits for."""
+    """Say in the report where the sums are and when their ports are what a product waits for, when the chip file states where they may be."""
     from vlsr.hardware_coverage import reserves_scratch
-    if not reserves_scratch(hw) or not report.step_time_s:
+    if stated() is None or not reserves_scratch(hw) or not report.step_time_s:
         return
     home, near = stated(), hw.memory[0].name
     where = {}
