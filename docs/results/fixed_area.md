@@ -3,6 +3,10 @@
 **Every figure here is a simulation by this repository's engine, except the RTL clocks and one hand estimate of wires, both marked.** No such chip exists and none of these splits has been laid out.
 The predictions were committed first: [fixed_area.md](../predictions/fixed_area.md). What is fixed: one 840 mm2 die at 45 nm, two HBM4 stacks, the corrections of `nw45_vlsr_realistic`, 4,096 tokens of context, 25 C.
 
+**Not settled: whether the ports can be wired (Dec 26, 4 PM).** The first layout of a slice of the 64x64 array with twice the sum ports, 8 columns wide at 60% cell use, failed global routing by 316 tracks. All of the overflow lies at the foot of the SRAM macro nearest the multipliers, where the added read lanes pass the other macros.
+The same slice with today's ports routed cleanly at 6.32 ns, slow library, extracted wires. One failed floorplan does not rule the ports out, and wider channels are being tried. The 16-row loader on top of them has not been laid out at all. Until one routes, read every gain below that uses all 512 ports as an upper bound.
+The layout also showed registers that the engine leaves out: they add 8 mm2 to the base and to the best split, 829 and 788 mm2, and change no speed.
+
 ## The answer
 
 The headline was: eight 64x64 arrays loaded 8 rows a clock become four 128x64 arrays loaded 16, and Qwen4-35B-A3B at 16 users runs 1.149 times as fast.
