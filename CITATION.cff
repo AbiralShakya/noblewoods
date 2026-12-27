@@ -9,8 +9,8 @@ authors:
   - family-names: Egbosimba
     given-names: Akachukwu
     affiliation: Princeton University
-version: 0.3.0
-date-released: 2026-12-26
+version: 1.0.0
+date-released: 2026-12-27
 license: MIT
 repository-code: https://github.com/AbiralShakya/noblewoods
 url: https://abiralshakya.github.io/noblewoods/
