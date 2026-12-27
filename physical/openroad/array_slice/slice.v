@@ -37,6 +37,15 @@ module cell_ws (input clk, input signed [7:0] a_i, input v_i, input s_i, input s
   always @(posedge cw) shadow <= w_i;
 endmodule
 
+// Bank select: one multiplexer a bit, a module of its own so that the floorplan can set it beside the macros
+module bank_mux #(parameter N = 64) (input [N-1:0] a, input [N-1:0] b, input s, output [N-1:0] y);
+`ifdef SYNTH
+  genvar i; generate for (i = 0; i < N; i = i + 1) begin : g_b (* keep *) MUX2_X2 m (.A(a[i]), .B(b[i]), .S(s), .Z(y[i])); end endgenerate
+`else
+  assign y = s ? b : a;
+`endif
+endmodule
+
 // N-bit register behind clock gates of at most GATE_MAX flip-flops each. The tool does not buffer behind a gate, so in a tall block a large one is late.
 `ifndef GATE_MAX
 `define GATE_MAX 4096
@@ -147,7 +156,7 @@ module slice #(parameter R = 64, C = 8, LR = 8, A = 1, X = 1) (clk, act, v, s, w
       wire hr = rd & (A == 1 || rbank == a), hw = we & (A == 1 || wbank == a);
       sram_512x64 mem (.clk0(clk), .csb0(~(hr | hw)), .web0(~hw), .addr0(hw ? wa : ra), .din0(wd), .dout0(dout[a]));
     end
-    assign sel = A == 1 ? dout[0] : (b1 ? dout[A-1] : dout[0]);
+    if (A == 1) begin : g_m assign sel = dout[0]; end else begin : g_m bank_mux #(64) mux (.a(dout[0]), .b(dout[A-1]), .s(b1), .y(sel)); end
     always @(posedge clk) begin r1 <= rd; f1 <= ctl[2*p][10]; b1 <= rbank; r2 <= r1; f2 <= f1; r3 <= r2; f3 <= f2; end
     wire [63:0] rdata; wire rv, rf, rv2, rf2;                // read data as it starts up the columns
     if (X) begin : g_x                                      // caught beside the macros first, since it leaves them half a clock late

@@ -76,3 +76,26 @@ Seen by now: A routes at 60% utilization, 8 columns, without violations: 6.32 ns
 | C9 | C, 60 um wider at the same area (the channel beside the macros 210 um and not 150) | routes, under 20 violations before the last pass, 6.2 to 6.5 ns |
 | C10 | C, 4 columns | fails too, or routes with metal 4 over 60% full: its channel is 70 um |
 | L12 | B, 4 columns, routed | 6.2 to 6.5 ns slow, no violations, hold under 20 |
+
+## Floorplans for C, and design D (26 December 2026, before any of them was placed)
+
+**D**: 64 rows, two sum accesses, 16 rows of weights loaded a clock. The fixed-area study gives it 491 tokens/s against 305.6, in simulation, with no layout behind it.
+
+Known now: A's vertical layers are 52% (metal 4) and 50% (metal 6) full at 60% cells, C's 53 and 55%. A's weight bus is 2.32 mm a multiplier, 64 wires a column.
+
+Three floorplans, all 8 columns, 60% cells, the same area for the same design, asked for 6.2 ns at the slow library:
+
+- **wide**: macros in one stack below the mesh, the block 60 um wider and lower, so that the channel beside them is 210 um.
+- **foot**: the first floorplan, with each pair's bank multiplexers fixed beside its two macros, so that one lane and not two climbs past the others.
+- **split**: bank 0 below the mesh and bank 1 above it. Each stack is as deep as A's. A write lane then climbs the columns beside the read lane.
+
+| | Quantity | Prediction |
+|---|---|---|
+| C11 | C, wide | routes; 6.2 to 6.5 ns |
+| C12 | C, foot | routes; 6.2 to 6.5 ns; the same tracks as A within 5% |
+| C13 | C, split | routes; the climbing lanes add 0.6 mm of wire a pair of columns for each bit, 5% of all wire |
+| D1 | D at 60%, any of the three | **does not route**: 64 more wires a column fill half of what metal 4 and 6 have left, about 75% full on average and over 100% in places |
+| D2 | D, the cell use at which it routes | 50%, so 20% more core for the mesh and its feeding |
+| D3 | D, period | 6.3 to 6.6 ns, set by the cell; the bus at 3.2 to 3.6 |
+| D4 | D, bus wire a multiplier | 4.6 mm; the loader takes 38 to 42% of all wire |
+| D5 | D, cells apart from C's | the loader's skew registers double: +4% |
