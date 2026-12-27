@@ -106,6 +106,9 @@ def _edit(p, hbm_stacks):
             m[field] = {f: v + held["pj_per_byte"] * FORMAT_BITS[f] / 8 for f, v in m[field].items()}
         m["assumptions"]["stream_buffer"] = (f"Derived: {held['bytes'] // 1024} KiB of registers put HBM reads back in order for the arrays, "
                                              f"{held['area_mm2']:.1f} mm2, not laid out (vlsr/array_corrections.py).")
+    if accuracy.choice("array_feeding"):
+        from vlsr.array_feeding import edit_profile as feed
+        p = feed(p)
     if data := accuracy.choice("int8_zeros"):
         m["energy_pj_per_mac"] = {f: v * (zeros_factor(data)[0] if f == "int8" else 1.0) for f, v in m["energy_pj_per_mac"].items()}
     if accuracy.choice("array_glitches"):
@@ -128,12 +131,16 @@ def installed(hbm_stacks=2):
     saved, slower = (logic.logic_profile, openroad.matrix_mesh, logic.vector_bank), corner_factor()
     logic.logic_profile = lambda *a, **k: _edit(saved[0](*a, **k), hbm_stacks)
     periods = LIBRARY_NS.get(accuracy.choice("corner"))
-    if periods or slower != 1:                             # every routed period; energies stay typical
+    feeding = accuracy.choice("array_feeding")
+    if periods or slower != 1 or feeding:                  # every routed period; energies stay typical
         deeper = DEEPER if accuracy.choice("corner") == "library_deeper" else None
 
         def mesh(*a, **k):
             row = dict(saved[1](*a, **k))
             row["fmax_ghz"] = 1 / periods[row["format"]] if periods else row["fmax_ghz"] / slower
+            if feeding:
+                from vlsr.array_feeding import period_ratio
+                row["fmax_ghz"] /= period_ratio(row["rows"])
             if deeper:
                 more = deeper[row["format"]]
                 for key, by in (("area_mm2", "area"), ("area_mm2_cells", "area"), ("leakage_w", "area"), ("idle_pj_per_cycle", "idle"), ("energy_pj_per_mac", "mac")):

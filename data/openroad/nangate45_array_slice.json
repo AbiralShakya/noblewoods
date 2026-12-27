@@ -1,0 +1,13 @@
+{
+ "schema": 1,
+ "source": "physical/openroad/array_slice, slice A (64 rows, 8 columns), routed and extracted on NanGate45, 26 December 2026; docs/results/array_layout.md",
+ "provisional": "period_ratio_128_rows is 1 until the 128-row slice is routed; everything else is measured on the 64-row slice",
+ "fit": {
+  "utilization": 0.6,
+  "um2_a_skew_bit": 4.852,
+  "um2_a_column_pair_of_sums": 1003.5,
+  "leakage_w_a_um2": 1.85e-8,
+  "pj_a_skew_bit": 0.0115,
+  "period_ratio_128_rows": 1.0
+ }
+}
