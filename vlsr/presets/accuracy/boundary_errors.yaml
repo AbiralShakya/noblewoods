@@ -2,7 +2,7 @@
 # a division and a multiplication by f about two times in three. `kind` says where f comes from: measured (against hardware or
 # an outside simulator of the same thing), bracket (between two defensible inputs) or judgement.
 # `needs` keeps a row to chips that state that accuracy option; the first row that fits a boundary is used.
-# `own` is the part that does not cancel when two designs build that boundary differently.
+# `own` is the part that does not cancel when two designs build that boundary differently. `comparison` holds the part that never cancels.
 time:
   dram:
     - {needs: {hbm_timing: ramulator}, factor: 1.19, own: 1.05, kind: bracket,
@@ -25,12 +25,22 @@ time:
   vector:
     - {factor: 1.6, own: 1.10, kind: measured, source: "A100 softmax 2.1 times off, layer norm 1.7, GELU 1.1 (docs/results/simulator_crosscheck.md). No check on our own lanes."}
   network:
-    - {factor: 1.5, own: 1.10, kind: measured, source: "GB200 ring all-reduce, 12% median and 64% worst with the fitted latency (docs/results/engine_fixes.md, section 7)."}
+    - {needs: {nvlink5_latency: any}, factor: 1.5, own: 1.10, kind: measured, source: "GB200 ring all-reduce, 12% median and 64% worst with the fitted latency (docs/results/engine_fixes.md, section 7)."}
+    - {factor: 2.4, own: 1.10, kind: measured,
+       source: "The default latency on the same GB200 rings of 2 to 64 GPUs: the median miss. On 50 published ring times of 2 to 8 GPUs that did not set it, all 50 are inside its 90% range and the typical error is x1.43 (docs/results/comparison_error.md): too wide for one box."}
   logic_corner:      # one draw for arrays, vector lanes and SRAM together, on chips that state process.node or a techpack
     - {factor: 1.35, own: 1.0, kind: bracket, source: "The slow corner is 1.92 or 3.5 times the typical period, by transistor model (docs/results/engine_fixes.md, section 11): half of that gap, in logs."}
   machine:           # one draw for each design that is a machine people can buy: what the boundaries above do not explain
     - {factor: 1.22, own: 1.22, kind: measured,
        source: "Eight accelerators on MLPerf llama3.1-8b Offline, predicted first: a ratio of two is off by x1.32, x1.21 among the six run with one serving stack (docs/results/blind_ranking.md). x1.22 for each gives x1.32 for the two."}
+comparison:          # one more draw for each side of every comparison, whatever the two share: it never cancels. On seconds, and one of the same size on joules
+  side:              # both chips are for sale
+    - {factor: 1.29, own: 1.29, kind: measured,
+       source: "35 published changes of a setup on A100s, predicted first: the smallest error that puts 90% of them inside their 90% range. The first 18 alone ask for x1.61, which holds 17 of 17 of the others; the 17 ask for x1.23, which holds 13 of 18 (docs/results/comparison_error.md). For joules it is an assumption: no change of energy was held out."}
+  side_unbuilt:      # a chip of our own: no measurement, so the verdict is given at each of these sizes
+    - {factor: 1.04, own: 1.04, kind: judgement, source: "What 19 changes of our own A100 runs need, with the software the engine was built around (docs/results/range_coverage.md). No measurement of our chips."}
+    - {factor: 1.10, own: 1.10, kind: judgement, source: "Between the other two. No measurement of our chips."}
+    - {factor: 1.22, own: 1.22, kind: judgement, source: "What eight machines for sale show, each against its public benchmark (docs/results/blind_ranking.md). No measurement of our chips."}
 energy:
   dram: [{factor: 1.3, own: 1.05, kind: judgement, source: "No HBM4 energy is published; ours is scaled from HBM3."}]
   controller: [{factor: 2.0, own: 1.10, kind: judgement, source: "A routed DDR controller stands in for an HBM one (vlsr/presets/fabric/controller_characterization.yaml)."}]

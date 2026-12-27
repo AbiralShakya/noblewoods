@@ -49,3 +49,13 @@ def test_the_table_of_clocks(parts, design, dense, expert):
         array = by["compute:mxu"] * max(tokens, 8) * size
         sums = by["memory:local"] * 128 * tokens / 64 * size
         assert max(array, sums) == pytest.approx(want)
+
+
+def test_a_mark_says_up_to_which_error_95_of_100_scenarios_keep_the_order(parts):
+    """And equal numbers get no mark but the word same."""
+    report = __import__("report")
+    sys.modules.pop("report", None)
+    made = lambda *shares: {"verdict": "depends", "sizes": [{"share_of_draws": s, "verdict": "clear" if s >= 0.95 else "tied"} for s in shares]}
+    assert [report.mark(made(*x)) for x in ((0.99, 0.97, 0.95), (0.99, 0.95, 0.9), (0.96, 0.9, 0.7), (0.949, 0.8, 0.6))] == ["", "b", "a", "="]
+    assert report.out_of_100(made(0.949, 0.8, 0.6)) == "94 | 80 | 60"
+    assert report.mark({"verdict": "same", "sizes": []}) == " same"

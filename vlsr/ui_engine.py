@@ -501,8 +501,9 @@ def chip_presets() -> List[Dict[str, Any]]:
 
 
 def all_presets() -> List[Dict[str, Any]]:
-    """The reference chips, then every preset under ``presets/hw``."""
-    return chip_presets() + hardware_presets()
+    """The reference chips, then every preset under ``presets/hw``, each with the sizes of the error a comparison gives it (vlsr.compare)."""
+    from vlsr.compare import side_sizes
+    return [{**p, "side_errors": side_sizes(p["status"] != "built")} for p in chip_presets() + hardware_presets()]
 
 
 def preset_ids() -> set:
