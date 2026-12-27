@@ -86,6 +86,8 @@ A step that would draw more than the cap is stretched until it draws the cap, an
 | 65 | 0.32 | 0.48 | 0.58 | **0.64** |
 | 70 | 0.32 | 0.48 | 0.59 | **0.68** |
 
+Over three draws the 128x64 chip leads D every time at 45, 50 and 55 W (at 50 W: 0.28, 0.24, 0.23 against 0.24, 0.18, 0.15), and D leads it every time at 60 and 65 W.
+
 At 45 W speed no longer counts, only joules that move and static watts. For a prompt of 4,096 tokens D moves 92 J and the 128x64 chip 87; while reading, D leaks and stands by at 32.5 W and the other at 31.6. So D has 12.5 W left to work with against 13.4, and needs 7.3 s for the prompt alone against 6.5. With a limit of 10 s that small gap becomes a third of the rate.
 At 40 W no chip meets the limits.
 
@@ -102,7 +104,7 @@ Requests a second at the stated limits, analytic mapper. Qwen3-8B was priced wit
 | the same, cap of 65 W | 0.19 | 0.40 | 0.49 | 0.55 |
 | Qwen3-8B | 0 | 0.09 | 0.11 | 0.16 |
 | the same, three draws | 0 | 0.04 to 0.09 | 0.04 to 0.11 | 0.06 to 0.16 |
-| the same, 20 s to the first token | 0.07 | 0.17 | 0.19 | 0.21 |
+| the same, 20 s to the first token | 0.07 | 0.17 | 0.19 | 0.23 |
 | the same, no 4,096-token prompts | 0.19 | 0.43 | 0.45 | 0.51 |
 | the same, cap of 55 W | 0 | 0.09 | 0.10 | 0.08 |
 
@@ -140,7 +142,7 @@ Below about a third of a request a second the split does not matter to the bill;
 ## To run it again
 
 ```
-python repro/chip_choice/run.py                    # about a minute for each model and mapper, from the stored prices
+python repro/chip_choice/run.py                    # one to two minutes for each model and mapper, from the stored prices
 python repro/chip_choice/price.py accelforge       # the prices again, about ten minutes
 ```
 

@@ -155,7 +155,7 @@ def main():
                 limits = {c: {k: max((rates[mapper, model, c, t, space][k], t) for t in STEP_TOKENS) for k in rates[mapper, model, c, 512, space]} for c in NAMES}
                 top = {c: limits[c][STATED] for c in NAMES}
                 guess = {c: top[c][0] or 0.03 for c in NAMES}
-                extra = [("mixed", None, 1, 0.0), ("mixed", None, 2, 0.0), ("chat", None, 0, 0.0), ("documents", None, 0, 0.0)] + [("mixed", w, 0, 0.0) for w in CAPS] + [("mixed", None, 0, p) for p in PACES]
+                extra = [("mixed", None, 1, 0.0), ("mixed", None, 2, 0.0), ("chat", None, 0, 0.0), ("documents", None, 0, 0.0)] + [("mixed", w, 0, 0.0) for w in CAPS] + [("mixed", w, s, 0.0) for w in CAPS[1:6] for s in (1, 2)] + [("mixed", None, 0, p) for p in PACES]
                 name = lambda c, e: (mapper, model, c, e[0], top[c][1] or 2048, e[1], e[2], e[3], guess[c] * (0.7 if e[1] and e[1] < 50 or e[0] == "documents" else 1), space)
                 more = dict(pool.imap_unordered(best, [name(c, e) for e in extra for c in NAMES]))
                 more = {c: {e: more[name(c, e)] for e in extra} for c in NAMES}
@@ -165,6 +165,7 @@ def main():
                 fleet = dict(pool.imap_unordered(at, [(mapper, model, c, round(guess[c] * x, 5), top[c][1] or 2048, 0.0, space) for c in NAMES for x in LOADS]))
             res = {"fleet": {c: {str(x): fleet[mapper, model, c, round(guess[c] * x, 5), top[c][1] or 2048, 0.0, space] | {"rate": guess[c] * x} for x in LOADS} for c in NAMES}, "idle_w": {c: idle(held, model, c) for c in NAMES}, "limits": limits, "draws": {c: [top[c][0], *(more[c]["mixed", None, s, 0.0] for s in (1, 2))] for c in NAMES},
                    "mixes": {c: {"mixed": top[c][0], **{m: more[c][m, None, 0, 0.0] for m in ("chat", "documents")}} for c in NAMES}, "caps": {c: {str(w): more[c]["mixed", w, 0, 0.0] for w in CAPS} for c in NAMES},
+                   "cap_draws": {c: {str(w): [more[c]["mixed", w, s, 0.0] for s in (0, 1, 2)] for w in CAPS[1:6]} for c in NAMES},
                    "paced": {c: {str(p): more[c]["mixed", None, 0, p] for p in PACES} for c in NAMES},
                    "offered": {c: {str(r): {str(p): runs[mapper, model, c, r, top[c][1] or 2048, p, space] for p in (0.0, *PACES)} for r in offered} for c in NAMES}}
             out = json.loads((HERE / "results.json").read_text()) if (HERE / "results.json").exists() else {}          # read late: another run may have added its part
@@ -190,6 +191,8 @@ def show(mapper, model, r):
     head("Highest rate under a cap, W")
     for w in CAPS:
         row(str(w), [f"{r['caps'][c][str(w)]:.3f}" for c in NAMES])
+    for w in CAPS[1:6]:
+        row(f"{w}, three draws", [", ".join(f"{x:.2f}" for x in r["cap_draws"][c][str(w)]) for c in NAMES])
     if all(r["draws"][c][0] for c in NAMES):
         head(f"A fleet with a peak of {PEAK} requests/s")
         chips = {c: PEAK / r["draws"][c][0] for c in NAMES}
