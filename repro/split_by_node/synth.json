@@ -262,5 +262,93 @@
   "cells_on_path": 255,
   "cells": 3334,
   "registers": 96
+ },
+ {
+  "library": "asap7 four, simulated, wires in cells",
+  "block": "int8_mac",
+  "asked": "fast",
+  "area_um2": 88.938,
+  "register_um2": 23.328000000000003,
+  "delay_ps": 1346.5427498883887,
+  "cells_on_path": 70,
+  "cells": 1300,
+  "registers": 80
+ },
+ {
+  "library": "asap7 four, simulated, wires in cells",
+  "block": "int8_mac",
+  "asked": "small",
+  "area_um2": 85.49712,
+  "register_um2": 23.328000000000003,
+  "delay_ps": 1529.4844156420445,
+  "cells_on_path": 80,
+  "cells": 1235,
+  "registers": 80
+ },
+ {
+  "library": "asap7 four, simulated, wires in cells",
+  "block": "bf16_mac",
+  "asked": "fast",
+  "area_um2": 209.12094,
+  "register_um2": 27.9936,
+  "delay_ps": 4505.278434921979,
+  "cells_on_path": 202,
+  "cells": 3393,
+  "registers": 96
+ },
+ {
+  "library": "asap7 four, simulated, wires in cells",
+  "block": "bf16_mac",
+  "asked": "small",
+  "area_um2": 205.97166,
+  "register_um2": 27.9936,
+  "delay_ps": 5778.257192140324,
+  "cells_on_path": 246,
+  "cells": 3340,
+  "registers": 96
+ },
+ {
+  "library": "asap5 four, simulated, wires in cells",
+  "block": "int8_mac",
+  "asked": "fast",
+  "area_um2": 33.16587,
+  "register_um2": 7.733600000000001,
+  "delay_ps": 580.4416604712538,
+  "cells_on_path": 69,
+  "cells": 1333,
+  "registers": 80
+ },
+ {
+  "library": "asap5 four, simulated, wires in cells",
+  "block": "int8_mac",
+  "asked": "small",
+  "area_um2": 30.86788,
+  "register_um2": 7.733600000000001,
+  "delay_ps": 656.1000957709681,
+  "cells_on_path": 78,
+  "cells": 1236,
+  "registers": 80
+ },
+ {
+  "library": "asap5 four, simulated, wires in cells",
+  "block": "bf16_mac",
+  "asked": "fast",
+  "area_um2": 78.89246,
+  "register_um2": 9.28032,
+  "delay_ps": 2064.4160539027903,
+  "cells_on_path": 201,
+  "cells": 3466,
+  "registers": 96
+ },
+ {
+  "library": "asap5 four, simulated, wires in cells",
+  "block": "bf16_mac",
+  "asked": "small",
+  "area_um2": 75.88055,
+  "register_um2": 9.28032,
+  "delay_ps": 2466.529624711636,
+  "cells_on_path": 257,
+  "cells": 3337,
+  "registers": 96
  }
 ]

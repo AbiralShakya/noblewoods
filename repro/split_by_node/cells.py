@@ -2,7 +2,8 @@
 
     python repro/split_by_node/cells.py --kits DIR --ngspice ngspice --osdi bsimcmg110.osdi --out DIR
 
-ASAP5 is released with four cell layouts and no cell library, so its timing has to be made. The same bench runs on ASAP7, whose published library says how far the bench is off. Schematics only: no wires inside a cell.
+ASAP5 is released with four cell layouts and no cell library, so its timing has to be made. The same bench runs on ASAP7, whose published library says how far the bench is off. Twice each: the schematic alone, and
+with the wires inside a cell as lumped capacitance, fitted on ASAP7's published library and shrunk by the cell's height for ASAP5 (an estimate).
 A "fin" of ASAP5 is two stacked wires and the model counts wires, so nfin is doubled; 12 nm drawn (the card adds 4) is the one length at which the transistor gives the on-currents of the paper's Tables 8 and 9:
 43.8 and 35.4 uA a fin against 42.9 and 37.2. ASAP7's gives 35.9 and 31.9 at its drawn 20 nm.
 DIR holds asap7/cards/7nm_TT.pm (asap7_pdk_r1p7), asap5/src (The-OpenROAD-Project/asap5, commit 97962f34) and, for the check, ASAP7's Liberty files. Fins and widths of ASAP5's cells are read off its layouts."""
@@ -21,6 +22,7 @@ LOADS = (0.36, 1.44, 5.76, 23.0)               # fF
 # (N fins, P fins) and the cell's area. ASAP7: its CDL and LEF. ASAP5: layout.oa and its thumbnail; gate pitch 44 nm, height 6.5 x 26 nm.
 KITS = {"asap7": {"length": 20, "cells": {"INV": (3, 3, 0.162 * 0.27), "NAND2": (3, 2, 0.216 * 0.27), "NOR2": (1, 2, 0.216 * 0.27), "DFF": (0, 0, 1.08 * 0.27)}},
         "asap5": {"length": 12, "wires": 2, "cells": {"INV": (2, 2, 0.088 * 0.169), "NAND2": (2, 2, 0.132 * 0.169), "NOR2": (1, 2, 0.132 * 0.169), "DFF": (0, 0, 0.572 * 0.169)}}}
+SHRINK = {"asap7": 1.0, "asap5": 0.169 / 0.27}         # a cell's wires, by its height: an estimate, since ASAP5 comes without extracted cells
 PINS = {"INV": ("A",), "NAND2": ("A", "B"), "NOR2": ("A", "B")}
 
 
@@ -80,12 +82,26 @@ def one(job):
     raise RuntimeError(f"{kit} {cell} {pin} {s} ps {load} fF: {sorted(got)}\n{out.stderr[-600:]}")
 
 
-def measure(kit, cell, pin, model, ngspice, osdi):
-    """{(slew, load): {rise, fall, rise_slew, fall_slew in ps}} and the pin's capacitance in fF, at the second load."""
+def measure(kit, cell, pin, model, ngspice, osdi, wires=(0.0, 0.0)):
+    """{(slew, load): {rise, fall, rise_slew, fall_slew in ps}} and the pin's capacitance in fF, at the second load. ``wires``: fF added at the pin and at the output."""
     at = [(s, c) for s in SLEWS for c in LOADS]
     with ThreadPoolExecutor(2) as pool:
-        got = dict(zip(at, pool.map(one, [(kit, cell, pin, model, ngspice, osdi, s, c) for s, c in at])))
-    return got, sum(got[(s, LOADS[1])]["pin"] for s in SLEWS) / len(SLEWS)
+        got = dict(zip(at, pool.map(one, [(kit, cell, pin, model, ngspice, osdi, s, c + wires[1]) for s, c in at])))
+    return got, wires[0] + sum(got[(s, LOADS[1])]["pin"] for s in SLEWS) / len(SLEWS)
+
+
+def missing(found, published):
+    """{(cell, pin): (fF at the pin, fF at the output)} that the wires inside ASAP7's cells add: the published pin less the simulated one, and the load that makes the simulated delay the published one."""
+    import synth
+    out = {}
+    for c, name in zip(("INV", "NAND2", "NOR2"), synth.FOUR["asap7"]):
+        caps, arcs = next(r for r in (synth.timing_of(str(f), name) for f in published) if r)
+        for q in PINS[c]:
+            t, cap = found[c][q]
+            mean = lambda at: (t[at]["rise"] + t[at]["fall"]) / 2
+            real = [sum(synth.look(got[e][0], 20.0, 1.44) for e in "rf") / 2 for source, _, _, got in arcs if source == q]
+            out[(c, q)] = (max(caps[q] - cap, 0.0), max((sum(real) / len(real) - mean((20.0, 1.44))) / ((mean((20.0, 5.76)) - mean((20.0, 1.44))) / 4.32), 0.0))
+    return out
 
 
 def liberty(kit, found, flop):
@@ -118,13 +134,19 @@ def main():
     ap.add_argument("--ngspice", default="ngspice")
     a = ap.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
+    added = {}
     for kit in KITS:
         model = cards(a.kits, kit)
-        found = {c: {q: measure(kit, c, q, model, a.ngspice, a.osdi.resolve()) for q in PINS[c]} for c in PINS}
-        (a.out / f"{kit}_four.lib").write_text(liberty(kit, found, found["INV"]["A"][1]))
-        for c in PINS:
-            t, cap = found[c]["A"]
-            print(f"{kit} {c}: pin {cap:.3f} fF; at 20 ps and 1.44 fF rise {t[(20.0, 1.44)]['rise']:.2f} fall {t[(20.0, 1.44)]['fall']:.2f} ps; area {KITS[kit]['cells'][c][2]:.5f} um2")
+        for wired in (False, True):
+            at = {k: tuple(v * SHRINK[kit] for v in w) for k, w in added.items()} if wired else {}
+            found = {c: {q: measure(kit, c, q, model, a.ngspice, a.osdi.resolve(), at.get((c, q), (0.0, 0.0))) for q in PINS[c]} for c in PINS}
+            if kit == "asap7" and not wired:
+                added = missing(found, sorted((a.kits / "asap7").glob("*_RVT_TT_nldm_*.lib")))
+                print("fF at the pin and at the output that ASAP7's published cells have over the schematic:", {" ".join(k): tuple(round(x, 2) for x in v) for k, v in added.items()})
+            (a.out / f"{kit}_four{'_wired' if wired else ''}.lib").write_text(liberty(kit, found, found["INV"]["A"][1]))
+            for c in PINS:
+                t, cap = found[c]["A"]
+                print(f"{kit}{', wires in the cell' if wired else ''} {c}: pin {cap:.3f} fF; at 20 ps and 1.44 fF rise {t[(20.0, 1.44)]['rise']:.2f} fall {t[(20.0, 1.44)]['fall']:.2f} ps; area {KITS[kit]['cells'][c][2]:.5f} um2")
 
 
 if __name__ == "__main__":

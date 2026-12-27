@@ -46,7 +46,7 @@ def design(arrays=8, ports=32, load=8, lanes=1, node=7, bus_ratio=2, shared=16, 
         s["accuracy"] = {"use": "corrected", "node_chain": "from_7nm"}
     a = s["compute"]["arrays"]
     a["count"], a["weight_load"]["rows_per_cycle"] = arrays, load
-    s["compute"]["vector"]["banks_per_array"] = lanes * arrays          # an eighth of the published die's lanes for each step (repro/fixed_area/study.py)
+    s["compute"]["vector"]["banks_per_array"] = int(lanes * arrays)     # an eighth of the published die's lanes for each step (repro/fixed_area/study.py)
     macros = int(local * 256)                                            # 4 KiB each, one 8-byte port each
     # The engine lets an array use the ports of one region only, so each array has a region of its own. With 8 regions for more arrays, several share one and starve.
     regions = regions or arrays
@@ -93,7 +93,8 @@ def on_die(mm2, sides=1):
         fabric_routes.controller_route, fabric._node_die_area = route, outline
 
 
-# ASAP5 against ASAP7, from synth.json: logic area as synthesized; the period with the wires inside a cell estimated (cells.py --wires), the slower of the two ends.
+# ASAP5 against ASAP7: logic area as synthesized (synth.json, 0.36 to 0.38). Its synthesized delay is 0.43 to 0.46 with the wires inside the cells and none between them; 0.67 leaves room for those
+# (an assumption, stated in the predictions). It also keeps a bus at twice the arrays' clock at 0.565 GHz, under the 0.637 at which the bus closes.
 ASAP5_AREA, ASAP5_PERIOD = 0.366, 0.67
 
 
@@ -203,7 +204,111 @@ def sweep_jobs(models=MODELS, dies=DIES):
 
 
 def keep(rows, name):
+    """Without the operations' own terms, which stay in the cache: they are most of a megabyte."""
+    rows = [{k: v for k, v in r.items() if k not in ("by_name", "budget")} for r in rows]
     (HERE / name).write_text(json.dumps(sorted(rows, key=lambda r: json.dumps([r[k] for k in ("model", "die", "arrays")] + [str(sorted((k, str(v)) for k, v in r.items() if k in KNOBS))])), indent=0) + "\n")
+
+
+def spend_jobs(best=None):
+    """The best chips of the sweep, plain and rebalanced: a faster bus, a wider one, both, the rest of the die as SRAM, state and caches in HBM, and eight regions of SRAM."""
+    best = best or best_of(json.loads((HERE / "sweep.json").read_text()))
+    jobs = []
+    for (m, die), (plain, split) in best.items():
+        r = dict(arrays=split, **KINDS["rebalanced"])
+        spare = max(int((die - next(x["used_mm2"] for x in json.loads((HERE / "sweep.json").read_text()) if (x["model"], x["die"], x["arrays"], x["ports"]) == (m, die, split, 64))) / 0.33), 0)
+        jobs += [({**r, "bus_ratio": 3}, die, m), ({**r, "sides": 2}, die, m), ({**r, "sides": 2, "bus_ratio": 3}, die, m), ({**r, "state_out": True}, die, m),
+                 (dict(arrays=plain, **KINDS["plain"], state_out=True), die, m), (dict(arrays=plain, **KINDS["plain"], regions=8), die, m), ({**r, "regions": 8}, die, m)]
+        if spare > 32:
+            jobs.append(({**r, "shared": 16 + spare}, die, m))
+    return jobs
+
+
+def node_jobs():
+    """45 nm on its own 840 mm2 die, sums beside the arrays (2 MiB shared), and 5 nm with ASAP5's area on the smallest and the largest die."""
+    jobs = []
+    for m in MODELS:
+        old = dict(node=45, shared=2, state_out=True)
+        jobs += [(dict(arrays=a, **KINDS["plain"], **old), None, m) for a in (8, 9, 10)] + [(dict(arrays=8, ports=64, load=16, lanes=2.5, **old), None, m)]
+        jobs += [(dict(arrays=a, **KINDS[k], node=5, kit="asap5"), die, m) for die in (201.64, 840.0) for k, counts in (("plain", (24, 32, 48, 64)), ("rebalanced", (16, 24, 32, 64))) for a in counts]
+    return jobs
+
+
+def best_of(rows):
+    """{(model, die): (arrays of the fastest plain chip, of the fastest rebalanced one)}"""
+    out = {}
+    for m in MODELS:
+        for die in DIES:
+            top = lambda p: max((r for r in rows if r["model"] == m and r["die"] == die and r["ports"] == p and "tokens_per_s" in r), key=lambda r: r["tokens_per_s"])["arrays"]
+            out[(m, die)] = (top(32), top(64))
+    return out
+
+
+NAMES = {"compute:mxu": "loading and multiplying", "memory:local": "sums at the local SRAM", "memory:sram": "shared SRAM", "link:logic_controller_to_bank": "the bus", "memory:hbm": "HBM", "link:hbm_attachment": "HBM's wires",
+         "compute:vpu": "vector lanes"}
+
+
+def share(r):
+    """What a step waits for, largest first: [(name, part of the step)]."""
+    return [(NAMES.get(k, k), v / r["step_ms"]) for k, v in sorted(r["waits_ms"].items(), key=lambda kv: -kv[1])]
+
+
+def tables():
+    """{name: Markdown} from the stored rows."""
+    get = lambda n: [r for r in json.loads((HERE / f"{n}.json").read_text()) if "tokens_per_s" in r]
+    sweep, spend, nodes = get("sweep"), get("spend"), get("nodes")
+    synth = {(r["library"], r["block"], r["asked"]): r for r in json.loads((HERE / "synth.json").read_text())}
+    top = lambda rows: max(rows, key=lambda r: r["tokens_per_s"])
+    said = lambda r: ", ".join(f"{n} {100 * p:.0f}%" for n, p in share(r)[:2])
+    out = {}
+    t = ["| Model | Die, mm2 | Best plain: arrays, tokens/s, mm2 used | Best rebalanced | Ratio | The rebalanced one waits for |", "|---|---:|---:|---:|---:|---|"]
+    for m in MODELS:
+        for die in DIES:
+            a, b = (top([r for r in sweep if (r["model"], r["die"], r["ports"]) == (m, die, p)]) for p in (32, 64))
+            t.append(f"| {MODELS[m]} | {die:.0f} | {a['arrays']}, {a['tokens_per_s']:.0f}, {a['used_mm2']:.0f} | {b['arrays']}, {b['tokens_per_s']:.0f}, {b['used_mm2']:.0f} | {b['tokens_per_s'] / a['tokens_per_s']:.2f} | {said(b)} |")
+    out["best"] = t
+    t = ["| First count tried at which the bus is the largest wait | " + " | ".join(f"{d:.0f} mm2" for d in DIES) + " |", "|---|" + "---:|" * len(DIES)]
+    for m in MODELS:
+        for p, n in ((32, "plain"), (64, "rebalanced")):
+            row = []
+            for die in DIES:
+                over = [r["arrays"] for r in sorted(sweep, key=lambda r: r["arrays"]) if (r["model"], r["die"], r["ports"]) == (m, die, p) and share(r)[0][0] == "the bus"]
+                row.append(str(over[0]) if over else "never")
+            t.append(f"| {MODELS[m]}, {n} | " + " | ".join(row) + " |")
+    out["takeover"] = t
+    like = lambda r, **k: all(r.get(q, d) == k.get(q, d) for q, d in (("bus_ratio", 2), ("sides", 1), ("state_out", False), ("regions", None), ("shared", 16)))
+    shows = (("Bus at 3 times the arrays' clock", dict(bus_ratio=3)), ("Bus from two sides", dict(sides=2)), ("Both", dict(sides=2, bus_ratio=3)), ("The rest of the die as SRAM", None), ("State and caches in HBM", dict(state_out=True)),
+             ("Eight SRAM regions", dict(regions=8)))
+    t = ["| Added to the best rebalanced chip | " + " | ".join(f"{MODELS[m].split(' ')[0]}, {die:.0f}" for m in MODELS for die in DIES) + " |", "|---|" + "---:|" * 9]
+    for n, k in shows:
+        row = []
+        for m in MODELS:
+            for die in DIES:
+                b = top([r for r in sweep if (r["model"], r["die"], r["ports"]) == (m, die, 64)])
+                r = [r for r in spend if (r["model"], r["die"], r["ports"]) == (m, die, 64) and (r.get("shared", 16) > 16 if k is None else like(r, **k))]
+                row.append(f"{r[0]['tokens_per_s'] / b['tokens_per_s']:.2f}" + (f" ({r[0]['shared']} MiB)" if k is None else "") if r else "-")
+        t.append(f"| {n} | " + " | ".join(row) + " |")
+    out["spend"] = t
+    t = ["| Model | Node, die mm2 | Best plain: arrays, tokens/s, mm2 used | Best rebalanced | Ratio | Plain waits for | Rebalanced waits for |", "|---|---|---:|---:|---:|---|---|"]
+    for m in MODELS:
+        for n, die, rows in ((45, "840", [r for r in nodes if r["node"] == 45]), (7, "202", [r for r in sweep if r["die"] == DIES[0]]), (5, "202", [r for r in nodes if r["node"] == 5 and r["die"] == DIES[0]]),
+                             (7, "840", [r for r in sweep if r["die"] == 840.0]), (5, "840", [r for r in nodes if r["node"] == 5 and r["die"] == 840.0])):
+            a, b = (top([r for r in rows if r["model"] == m and r["ports"] == p]) for p in (32, 64))
+            t.append(f"| {MODELS[m]} | {n} nm, {die} | {a['arrays']}, {a['tokens_per_s']:.0f}, {a['used_mm2']:.0f} | {b['arrays']}, {b['tokens_per_s']:.0f}, {b['used_mm2']:.0f} | {b['tokens_per_s'] / a['tokens_per_s']:.2f} | {said(a)} | {said(b)} |")
+    out["nodes"] = t
+    four, S, W = " four", " four, simulated", " four, simulated, wires in cells"
+    t = ["| Step, the same four cells unless said | INT8 area | BF16 area | INT8 delay | BF16 delay |", "|---|---:|---:|---:|---:|"]
+    for n, a, b in (("45 to 7 nm, whole libraries", "asap7 library", "nangate45 library"), ("45 to 7 nm", "asap7" + four, "nangate45" + four), ("7 to 5 nm, no wires inside the cells", "asap5" + S, "asap7" + S),
+                    ("7 to 5 nm, wires inside the cells estimated", "asap5" + W, "asap7" + W), ("*Check: ASAP7 as simulated over ASAP7 as published*", "asap7" + W, "asap7" + four)):
+        t.append(f"| {n} | " + " | ".join(f"{synth[(a, c, 'fast')][k] / synth[(b, c, 'fast')][k]:.3f}" for k in ("area_um2", "delay_ps") for c in ("int8_mac", "bf16_mac")) + " |")
+    out["synth"] = t
+    return {k: "\n".join(v) for k, v in out.items()}
+
+
+def fill_page(page=ROOT / "docs/results/split_by_node.md"):
+    text = page.read_text()
+    for k, v in tables().items():
+        text = re.sub(rf"(<!-- table:{k} -->\n).*?(\n<!-- end -->)", lambda m: m[1] + "\n" + v + "\n" + m[2], text, flags=re.S)
+    page.write_text(text)
 
 
 KNOBS = ("arrays", "ports", "load", "lanes", "node", "bus_ratio", "shared", "local", "state_out", "stacks", "regions", "sides", "kit")
@@ -213,3 +318,10 @@ if __name__ == "__main__":
     what = sys.argv[1] if sys.argv[1:] else "tables"
     if what == "sweep":
         keep(run(sweep_jobs()), "sweep.json")
+    if what in ("sweep", "spend"):
+        keep(run(spend_jobs()), "spend.json")
+    if what in ("sweep", "nodes"):
+        keep(run(node_jobs()), "nodes.json")
+    if what == "tables":
+        fill_page()
+        print("\n\n".join(f"{k}\n{v}" for k, v in tables().items()))

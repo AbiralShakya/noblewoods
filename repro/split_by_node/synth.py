@@ -210,12 +210,13 @@ def main():
     kinds = [("nangate45 library", [a.nangate], a.nangate.parents[1] / "cells_adders.v", ("TAPCELL*", "FILLCELL*", "AOI211_X1", "OAI211_X1"), "INV_X1", 3.0),
              ("asap7 library", seven, a.kits / "asap7/cells_adders_R.v", ("*x1p*", "*xp*", "SDF*", "ICG*", "DFFASRHQN*"), "INVx1_ASAP7_75t_R", 1.0),
              ("nangate45 four", [ng], None, (), "INV_X1", 3.0), ("asap7 four", [a7], None, (), "INVx1_ASAP7_75t_R", 1.0), ("asap7 four, simulated", [a.four / "asap7_four.lib"], None, (), "INV", 1.0),
-             ("asap5 four, simulated", [a.four / "asap5_four.lib"], None, (), "INV", 1.0)]
+             ("asap5 four, simulated", [a.four / "asap5_four.lib"], None, (), "INV", 1.0), ("asap7 four, simulated, wires in cells", [a.four / "asap7_four_wired.lib"], None, (), "INV", 1.0),
+             ("asap5 four, simulated, wires in cells", [a.four / "asap5_four_wired.lib"], None, (), "INV", 1.0)]
     jobs = [(n, l, top, fa, dn, d, c, t) for n, l, fa, dn, d, c in kinds if all(Path(x).exists() for x in l) for top in ("int8_mac", "bf16_mac") for t in (1, 100000)]
     with ThreadPoolExecutor(2) as pool:
         rows = list(pool.map(synth, jobs))
     for r in rows:
-        print(f"{r['library']:24s}{r['block']:10s}{r['asked']:6s}{r['area_um2']:10.3f} um2, registers {r['register_um2']:8.3f}{r['delay_ps']:9.1f} ps over {r['cells_on_path']} cells, {r['cells']} in all")
+        print(f"{r['library']:40s}{r['block']:10s}{r['asked']:6s}{r['area_um2']:10.3f} um2, registers {r['register_um2']:8.3f}{r['delay_ps']:9.1f} ps over {r['cells_on_path']} cells, {r['cells']} in all")
     (HERE / "synth.json").write_text(json.dumps(rows, indent=1) + "\n")
 
 
