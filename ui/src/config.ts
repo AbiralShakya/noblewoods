@@ -182,7 +182,10 @@ export function fmtBw(gbps?: number | null): string {
 /** Capacity in GB of 10^9 bytes, as the server states it, in the unit that suits its size. */
 export function fmtCap(gb?: number | null): string {
   if (gb == null || !Number.isFinite(gb)) return "—";
-  const [v, unit] = gb >= 1000 ? [gb / 1000, "TB"] : gb >= 1 ? [gb, "GB"] : gb >= 1e-3 ? [gb * 1e3, "MB"] : [gb * 1e6, "KB"];
+  // SRAM and DRAM are made in powers of two: stacks sold as 192 GB hold 192 GiB, which is 206 decimal GB. Flash is sold in decimal TB.
+  if (gb >= 1e3) return `${fmtNum(gb / 1e3, gb >= 1e5 ? 0 : 1)} TB`;
+  const b = gb * 1e9;
+  const [v, unit] = b >= 2 ** 30 ? [b / 2 ** 30, "GiB"] : b >= 2 ** 20 ? [b / 2 ** 20, "MiB"] : [b / 2 ** 10, "KiB"];
   return `${fmtNum(v, v >= 100 ? 0 : 1)} ${unit}`;
 }
 

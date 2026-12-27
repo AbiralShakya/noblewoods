@@ -231,11 +231,11 @@ describe("sorting by what the bars draw", () => {
   });
 });
 
-it("names what stops a setting one step further, OOM only for memory", () => {
+it("names what stops a setting one step further, Too large only for memory", () => {
   const badge = (impact_label: string, impact_category?: string) => impactBadge({ path: "p", label: "p", value: 4, impact_label, impact_category })?.text;
-  expect(badge("batch 1→2: becomes infeasible: out of memory", "memory")).toBe("2: OOM");
-  expect(badge("TP 4→8: becomes infeasible", "topology")).toBe("8: Topology");
-  expect(badge("clock 1→2: becomes infeasible", "thermal")).toBe("2: Thermal");
+  expect(badge("batch 1→2: becomes infeasible: out of memory", "memory")).toBe("2: Too large");
+  expect(badge("TP 4→8: becomes infeasible", "topology")).toBe("8: Cannot be split");
+  expect(badge("clock 1→2: becomes infeasible", "thermal")).toBe("2: Too hot");
   expect(badge("arrays 4→8: becomes infeasible", "geometry")).toBe("8: Infeasible");
   expect(badge("becomes infeasible", "power")).toBe("Infeasible");
   expect(badge("TP 4→8: not evaluated", "unavailable")).toBeUndefined();

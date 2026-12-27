@@ -1,3 +1,4 @@
+import { partName } from "../labels";
 import { useId, useLayoutEffect, useRef, useState, type FocusEvent, type MouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ArrowDown, ArrowUp, X } from "lucide-react";
@@ -97,7 +98,7 @@ export function CategorySweep({ sweep, title, current, nameOf, factsOf, ranked, 
             return [m.label, <>{v == null ? "not reported" : fmtNum(v, m.digits)}{was != null && v != null && <span className="ml-2"><Delta cur={v} base={was} better={m.better} /></span>}</>];
           }),
           ...(step != null ? [["Step", `${fmtSmall(step, 2)} ms`] as [string, ReactNode]] : []),
-          ...(pt.binding_label ? [["Bound by", <span className="font-sans">{pt.binding_label}</span>] as [string, ReactNode]] : []),
+          ...(pt.binding_label ? [["Limited by", <span className="font-sans">{partName(pt.binding_label)}</span>] as [string, ReactNode]] : []),
         ]}
         note={
           <>
@@ -174,7 +175,7 @@ export function CategorySweep({ sweep, title, current, nameOf, factsOf, ranked, 
                     <span className="min-w-0 text-[12.5px] leading-[17px] font-medium [overflow-wrap:anywhere] text-ink">{name}</span>
                     {own && <span className="text-[11px] leading-[17px] text-accent">current</span>}
                   </span>
-                  {pt.binding_label && <span className="mt-0.5 block text-[11.5px] leading-[15px] text-ink-2">Bound by {pt.binding_label}</span>}
+                  {pt.binding_label && <span className="mt-0.5 block text-[11.5px] leading-[15px] text-ink-2">Limited by {partName(pt.binding_label)}</span>}
                   {/* The line its answer will have, so that rows do not move apart one by one as the answers arrive. */}
                   {pt.pending && <span className="mt-0.5 block text-[11.5px] leading-[15px]" aria-hidden>&nbsp;</span>}
                   {pt.pending && phases && <span className="mt-0.5 block text-[11px] leading-[15px]" aria-hidden>&nbsp;</span>}

@@ -61,8 +61,8 @@ describe("what a tab puts first", () => {
     const registers = { tier: "mxu stationary registers (int8)", technology: "flip-flop", location: "on_die", capacity_gb: 0.0000328, bandwidth_gb_s: 5221 };
     const sram = { tier: "sram", technology: "sram", location: "on_die", capacity_gb: 0.0168, bandwidth_gb_s: 2048 };
     const hbm = { tier: "hbm", technology: "hbm4_declared", location: "package_25d", capacity_gb: 103.08, bandwidth_gb_s: 4096 };
-    expect(lensTop("memory", result({ memory_table: [registers, sram, hbm] }))).toEqual({ role: "memory", row: { label: "hbm", note: "103 GB · 4.1 TB/s" } });
-    expect(lensTop("memory", result({ memory_table: [registers, sram] }))).toMatchObject({ role: "sram", row: { label: "sram" } });
+    expect(lensTop("memory", result({ memory_table: [registers, sram, hbm] }))).toEqual({ role: "memory", row: { label: "HBM", note: "96 GiB · 4.1 TB/s" } });
+    expect(lensTop("memory", result({ memory_table: [registers, sram] }))).toMatchObject({ role: "sram", row: { label: "Shared SRAM" } });
     // The registers are part of the arrays they feed, and MI300X's bonded cache is not one of its HBM stacks.
     const cache = { tier: "infinity_cache", technology: "sram", location: "stacked_3d", capacity_gb: 0.268, bandwidth_gb_s: 17_200 };
     expect([registers, sram, cache, hbm].map((r) => tierFocus(r).role)).toEqual(["mxu", "sram", "sram", "memory"]);

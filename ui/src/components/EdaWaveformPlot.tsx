@@ -1,3 +1,4 @@
+import { partName } from "../labels";
 import { useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import type { FrontierPoint, FrontierSeries, SweepResponse, SweepValue } from "../types";
 import { fmtNum } from "../config";
@@ -411,7 +412,7 @@ export function EdaScalingPlot({
               [phase === "prefill" ? "Per request" : "Per user", `${fmtNum(cursor.x, 1)} tok/s`],
               ...(metric.id === "throughput_tps" ? [] : [["Throughput", `${fmtNum(cursor.pt.throughput_tps, 1)} tok/s`] as [string, ReactNode]]),
               ...(cursor.pt.energy_j_per_token != null && metric.id !== "energy_j_per_token" ? [["Energy", `${fmtNum(cursor.pt.energy_j_per_token * 1000, 1)} mJ/tok`] as [string, ReactNode]] : []),
-              ...(cursor.pt.binding_label ? [["Bound by", <span className="font-sans">{cursor.pt.binding_label}</span>] as [string, ReactNode]] : []),
+              ...(cursor.pt.binding_label ? [["Limited by", <span className="font-sans">{partName(cursor.pt.binding_label)}</span>] as [string, ReactNode]] : []),
             ]}
             note={onEdge(cursor) ? "On the Pareto frontier" : undefined}
           />
@@ -484,7 +485,7 @@ export function EdaSweepPlot({
         limit: feasible ? null : limitOf(pt),
         /** Why there is no point here, for a value that is not ruled out. */
         blank: pt.pending ? "Evaluating…" : "No value reported",
-        binding: pt.binding_label ?? "",
+        binding: pt.binding_label ? partName(pt.binding_label) : "",
         compare: cmp.get(String(pt.value)) ?? null,
       };
     });

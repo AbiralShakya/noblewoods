@@ -3,6 +3,7 @@ import { Flame } from "lucide-react";
 import type { EvaluateResponse, Headline } from "../types";
 import { fmtNum, fmtSmall } from "../config";
 import { limitOf } from "../feasibility";
+import { formatWords, partName } from "../labels";
 import { systemPower } from "../frontierSummary";
 import { asNum, asRec, fmtShare } from "../parts";
 import { Delta, LinearProgress, STALE, cn } from "./ui/primitives";
@@ -99,8 +100,8 @@ export function MetricsStrip({ result, base, baseName, baseFormats, at, evaluati
 
   const top = [...(result?.binding_chain ?? [])].sort((a, b) => b.share_pct - a.share_pct)[0];
   const area = h?.die_area_mm2;
-  const formats = result?.precision?.text ?? null;
-  const against = base && baseFormats && formats && baseFormats !== formats ? `vs ${baseName ?? "baseline"}: ${formats} against ${baseFormats}` : null;
+  const formats = result?.precision?.text ? formatWords(result.precision.text) : null;
+  const against = base && baseFormats && formats && formatWords(baseFormats) !== formats ? `vs ${baseName ?? "baseline"}: ${formats} against ${formatWords(baseFormats)}` : null;
 
   const showHotspot = Boolean(hotspotAvailable || h?.peak_temp_c != null);
   const powerSub = (
@@ -155,7 +156,7 @@ export function MetricsStrip({ result, base, baseName, baseFormats, at, evaluati
           sub={powerSub}
         />
         <Cell
-          label="Step"
+          label="Time of one step"
           value={none ? "—" : stepMs != null ? fmtSmall(stepMs, 2) : dash}
           unit="ms"
           stale={stale}
@@ -170,8 +171,8 @@ export function MetricsStrip({ result, base, baseName, baseFormats, at, evaluati
           sub={area == null && !empty && !none ? "Preset omits die area" : multi && area != null ? "one chip" : undefined}
         />
         <Cell
-          label="Time-bound by"
-          value={top ? <span className="inline-block font-sans text-[14px] leading-[18px]">{top.label}</span> : empty ? dash : "—"}
+          label="Limited by"
+          value={top ? <span className="inline-block font-sans text-[14px] leading-[18px]">{partName(top.label)}</span> : empty ? dash : "—"}
           stale={stale}
           sub={top ? <span className="num">{fmtShare(top.share_pct, top.time_ms)} of step</span> : undefined}
         />

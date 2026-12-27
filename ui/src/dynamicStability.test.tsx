@@ -38,19 +38,12 @@ describe("a canvas", () => {
       expect(text.match(/canvas\.(width|height)\s*=[^=]/g), path).toBeNull();
     }
   });
-
-  it("is drawn before the paint that first shows it, and in the same task that wiped it", () => {
-    const stage = source("HardwareStage3D.tsx");
-    // An effect after the paint leaves a new canvas blank for a frame.
-    for (const [, body] of stage.matchAll(/\n {2}useEffect\(\(\) => \{([\s\S]*?)\n {2}\}, \[/g)) expect(body).not.toMatch(/getContext|\bcanvas\b/);
-    expect(stage).toMatch(/if \(fitCanvas\(canvas, [^;]*\)\) paint\?\.\(\);/);
-  });
 });
 
 it("draws a resized chart in the frame of the resize", () => {
   // Every size that React draws from goes through this one hook, which does not leave the redraw for the next frame.
   expect(source("util.ts")).toMatch(/new ResizeObserver\(\(\) => \{[^}]*flushSync\(measure\);/);
-  for (const [path, text] of Object.entries(sources)) if (!/\/(util\.ts|HardwareStage3D\.tsx)$/.test(path)) expect(text, path).not.toContain("new ResizeObserver");
+  for (const [path, text] of Object.entries(sources)) if (!/\/util\.ts$/.test(path)) expect(text, path).not.toContain("new ResizeObserver");
 });
 
 describe("the part under the pointer", () => {
@@ -91,20 +84,9 @@ describe("the part under the pointer", () => {
     p.over("sram"); vi.advanceTimersByTime(70);
     expect(marked).toEqual(["mxu", "sram"]);
   });
-
-  it("is none on the controls that lie over the drawing", () => {
-    expect(source("HardwareStage3D.tsx")).toMatch(/controlsRef\.current\?\.contains\(e\.target as Node\)\) \{ pointer\.leave\(\); return; \}/);
-  });
 });
 
 describe("the layout around a change", () => {
-  it("keeps the readouts of the thermal drawing in place while a part is pointed at", () => {
-    // The drawing is fitted under them: removing one moved every part by 15px, out from under the pointer.
-    const stage = source("HardwareStage3D.tsx");
-    expect(stage).not.toMatch(/!hoverRole &&/);
-    expect(stage.match(/hoverRole && "invisible"/g)).toHaveLength(2);
-  });
-
   it("dims the headline numbers during an evaluation, and changes nothing else about them", () => {
     const h = { tokens_per_s: 4000, power_w: 50, system_power_w: 50, energy_mj_per_token: 12 };
     const strip = (evaluating: boolean) => renderToStaticMarkup(
@@ -128,7 +110,7 @@ describe("the layout around a change", () => {
     const app = source("App.tsx");
     expect(app).not.toMatch(/isEdited\(doc\) && <Button/);
     expect(app).toMatch(/onClick=\{resetDesign\} disabled=\{!isEdited\(doc\)\}/);
-    expect(app).toMatch(/\{onOverview \? \(\s*<>\s*<Button[^>]*onClick=\{undoCanvas\} disabled/);
+    expect(app).toMatch(/<Button[^>]*onClick=\{undoCanvas\} disabled/);
   });
 
   it("keeps the names and the numbers of Overview where they are when a lens is picked", () => {
@@ -136,7 +118,7 @@ describe("the layout around a change", () => {
       const html = renderToStaticMarkup(
         <FrontierView
           data={null} loading={false} stale={false} error={null} onRetry={none} view={INITIAL_FRONTIER_VIEW} onView={none}
-          scrollRef={{ current: 0 }} slotsRef={{ current: new Map() }} leadRef={{ current: null }} phase="decode" batch={null} presets={[]}
+          scrollRef={{ current: 0 }} slotsRef={{ current: new Map() }} leadRef={{ current: null }} phase="decode" batch={null} presets={[]} model="qwen3_8b" context={4096} modelName={String}
           activeChips={["a", "b"]} nameOf={String} onAddChip={none} onRemoveChip={none} lens={lens} onChangeLens={none} yMetric="tok_s_per_w"
           onChangeYMetric={none} pinnedMetrics={[]} customMetrics={[]} onPinMetric={none} onUnpinMetric={none} onAddFormula={none} onInspectChip={none}
         />,

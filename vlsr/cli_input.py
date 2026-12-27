@@ -211,8 +211,32 @@ _CHOICES = re.compile(r"\b(?:choose from|registered|slots|known|profiles|have|av
 _QUOTED = re.compile(r"'([^'\s]+)'")
 
 
+# A refusal that is right but does not say what to do next, and what to do next.
+_SPLITS = "other ways to split it are dp (every chip runs its own sequences), pp (by layers) and, for a model with experts, ep"
+_WAYS = (
+    (r"\btp: \d+ chips > (\d+) attention heads", lambda m: f"Split by tensor (tp) this model goes to {m[1]} chips at most; {_SPLITS}."),
+    (r"\bpp: \d+ stages > (\d+) layers", lambda m: f"Split by layers (pp) this model goes to {m[1]} chips at most; dp and tp are other ways to split it."),
+    (r"each chip needs [\d.,]+ GB of \w+ and has [\d.,]+ GB", lambda m: "Fewer sequences (--batch) or a shorter --context need less memory."),
+    (r"logic needs ([\d.]+) mm² for compute, SRAM, controllers and routing, only ([\d.]+) mm² available", lambda m:
+     f"It is {float(m[1]) - float(m[2]):.1f} mm² too large: take less shared SRAM (overrides: {{hardware.tiers.sram.size: 8MiB}}), fewer vector banks (compute.vector.banks_per_array) or fewer arrays "
+     "(compute.arrays.count). What each takes: examples/chips/README.md, Change the arrays, the ports or the SRAM."),
+    (r"macro accesses per cycle requested but only \d+ macros", lambda m: "The ports of a tier are its regions x active_banks_per_region, and there is one a macro: ask for fewer, or make the tier larger (hardware.tiers.local.size)."),
+    (r"overrides\.hardware\.tiers\.\w+\.ports: 'ports' does not exist", lambda m: "The ports of a tier are its regions x active_banks_per_region, 8 bytes each."),
+    (r"workload\.precision\.weights must specify floating-point weights for a quantized model", lambda m: "A quantized checkpoint is trained in BF16: add --precision weights=bf16 to vlsr roofline or vlsr rack."),
+    (r"model_type '[^']*' is not supported; supported families", lambda m:
+     "A model of another family cannot be priced from its config.json. A layer of it can: write it in PyTorch and give it to vlsr layer (docs/LAYER.md)."),
+)
+
+
+def ways_on(message: str) -> List[str]:
+    """What somebody can do about a refusal that states a limit and stops there."""
+    return [say(found) for pattern, say in _WAYS if (found := re.search(pattern, message))]
+
+
 def with_hint(message: str) -> str:
-    """``message`` with the closest valid name, when it refuses a name and does not already suggest one."""
+    """``message`` with the way on after a limit, or with the closest valid name when it refuses a name and does not already suggest one."""
+    if ways := [way for way in ways_on(message) if way not in message]:
+        return ". ".join([message.rstrip(". "), " ".join(ways)])
     if "did you mean" in message:
         return message
     if found := re.search(r"unknown hardware reference '([^']*)'", message):

@@ -18,7 +18,7 @@ The main ones. All of them are in [ERRORS.md](ERRORS.md).
 | Chiplets, and meshes of cores | published silicon | **wrong conclusion**, up to 25 times too fast, unless you give it measured start-up and synchronization costs ([page](studies/architecture.md)) |
 | Whole die-to-die interfaces solved from circuits | published silicon | **84 to 92% too cheap**; use a measured interface ([page](results/ideas_circuits.md)) |
 
-A chip file of your own is priced with ideal hardware until it says `accuracy: corrected`, which about halves the speed of our 45 nm chip ([IDEAL.md](IDEAL.md)).
+To write a chip file, change one of ours: [arrays, ports, SRAM](../examples/chips/README.md#change-the-arrays-the-ports-or-the-sram). A chip file of your own is priced with ideal hardware until it says `accuracy: corrected`, which about halves the speed of our 45 nm chip ([IDEAL.md](IDEAL.md)).
 
 ## Install
 
@@ -194,7 +194,7 @@ workbench lists them, and the Docker images cache their Hub configs: with `HF_HU
 | Qwen3-0.6B | `qwen3_0p6b` | `Qwen/Qwen3-0.6B` | dense | 0.60 B |
 | SmolLM2-135M | `smollm2_135m` | `HuggingFaceTB/SmolLM2-135M` | dense | 0.13 B |
 
-Any other model of a supported family works when online. Give its Hub id, `org/repo@revision` or its huggingface.co link
+Any other model of a supported family works when online: Llama, Mistral, Mixtral, Qwen2 to Qwen4, DeepSeek V2 to V4.1, Kimi K2 to K3.1, Kimi Linear, GLM-5.3, Muse Glimmer, Nemotron-H, Inkling 2, Gemma 4, gpt-oss, Phi-3 and Phi-4, OLMo 2, Falcon-H1, Granite 4 ([how the last five were checked](results/five_families.md)). Others are refused, with the field that stopped them. Give its Hub id, `org/repo@revision` or its huggingface.co link
 to `--model`, or paste it into the workbench's model menu or prompt; the config is cached after the first run. Gated
 models need access on their Hub page and a token (`HF_TOKEN`, or `huggingface-cli login`). Pin a commit with
 `workload.revision` for results that cannot drift.

@@ -53,9 +53,25 @@ The chip is simulated again with the circuit in it. Our 45 nm chip, a forward pa
 
 A period 0.8 times as long would be 1.25x. The clock stops at 1.22x because the vector lane sets it from there. Circuits go into our own designs only: which block sets the clock of a published chip is not published. The blocks and values are those of [CIRCUIT.md](CIRCUIT.md).
 
+## 4. A forward and a backward pass on a rack
+
+`vlsr follow` says what a gain is worth; `vlsr rack` prices the passes themselves. There the passes are called `train_fwd`, `train_bwd` and `train` (both and the optimizer), and the split is `--strategy`.
+
+```bash
+vlsr rack qwen3_8b nvidia_b200 --gpus 72 --topology nvl72 --strategy dp --batch 4 --phase train_fwd
+vlsr rack qwen3_8b nvidia_b200 --gpus 72 --topology nvl72 --strategy dp --batch 4 --phase train_bwd
+vlsr rack qwen3_8b nvidia_b200 --gpus 72 --topology nvl72 --strategy dp --batch 4 --phase train --recompute layers --zero
+```
+
+Simulated, Qwen3-8B on 72 B200s, every chip with 4 sequences of 4,096 tokens of its own: forward 175 ms; backward 450 ms, 120 of them the exchange of the gradients; a whole step 777 ms with each layer computed twice and the optimizer's state spread over the chips.
+
+- **By tensor (`tp`, the default) `--batch` is the whole rack's; for the others it is one chip's.** By tensor a model goes to as many chips as it has attention heads: 32 here.
+- **Memory decides what runs.** 16 sequences a chip need 452 GB in the backward pass, and a B200 has 193. The count keeps weights in BF16 and gradients, master weights and moments in FP32. It is above what frameworks that shard the state need ([ERRORS.md](ERRORS.md)).
+- No answer for a B200 in training has been compared with a measurement.
+
 ## The rest of the command
 
-`--phase` generating, prompt, forward (default), backward or training. `--chips 8,72,576`. `--split tp,dp,pp,ep`: by tensor, data, layers or experts. `--topology`: the network between the chips, as in `vlsr rack`. `--json` for the numbers.
+`--phase` generating, prompt, forward (default), backward or training. `--chips 8,72,576`. `--split tp,dp,pp,ep`: by tensor, data, layers or experts. By tensor Qwen3-8B stops at its 32 heads; 64 chips of it are split by data. The answer says how far a split goes. `--topology`: the network between the chips, as in `vlsr rack`. `--json` for the numbers.
 
 The first question about a step simulates one chip, 5 seconds to a few minutes. That step is kept in `~/.cache/vlsr/follow` until a file it rests on changes, and every further question about it takes under a second.
 

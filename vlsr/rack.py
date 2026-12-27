@@ -650,13 +650,27 @@ def baseline_of(report: Dict[str, Any]) -> Dict[str, Any]:
 PARAMETER_CLASSES = ("weight", "embedding_table", "gradient", "master_weight", "optimizer_state")
 
 
-def _tensor_bytes(shape: Dict[str, Any], memory: Dict[str, Any], batch: int, **parallelism: int) -> Dict[str, float]:
-    """Bytes one chip's tensors take by class, from the simulator's own model graph."""
+def _graph(shape: Dict[str, Any], memory: Dict[str, Any], phase: str, batch: int, parallelism: Dict[str, int]):
     from vlsr.run import ModelSource, make_scenario
     from vlsr.roofline import OPTIMIZER
     source = ModelSource(shape["config"], build=memory["build"])
-    graph = source.workload(make_scenario(memory["phase"], batch, memory["context"], None, parallelism,
-                                          memory.get("optimizer", OPTIMIZER) if memory["phase"] in TRAINING_PHASES else None))
+    return source.workload(make_scenario(phase, batch, memory["context"], None, parallelism,
+                                         memory.get("optimizer", OPTIMIZER) if phase in TRAINING_PHASES else None))
+
+
+def _at_the_peak(shape: Dict[str, Any], memory: Dict[str, Any]) -> Dict[str, float]:
+    """``memory``'s bytes by class. A backward pass frees each saved activation after its last use, so its activations and their gradients count at the most that is alive at once
+    (vlsr.training_step.held, on the whole step: a backward pass alone does not write what the forward pass saved), not all together as the one-chip run places them."""
+    held = dict(memory["resident_bytes"])
+    if held.get("activation") and memory["phase"] in ("train", "train_bwd"):
+        from vlsr.training_step import held as alive
+        held["activation"] = min(held["activation"], alive(_graph(shape, memory, "train", memory["batch"], {}).ops)["activation"])
+    return held
+
+
+def _tensor_bytes(shape: Dict[str, Any], memory: Dict[str, Any], batch: int, **parallelism: int) -> Dict[str, float]:
+    """Bytes one chip's tensors take by class, from the simulator's own model graph."""
+    graph = _graph(shape, memory, memory["phase"], batch, parallelism)
     out: Dict[str, float] = {}
     for tensor in graph.tensors().values():
         out[tensor.cls] = out.get(tensor.cls, 0.0) + tensor.bytes
@@ -670,7 +684,7 @@ def memory_per_chip(shape: Dict[str, Any], memory: Dict[str, Any], strategy: str
     tp: each class shrinks as it does in the simulator's graph of one rank (replicated activations and KV heads stay).
     ep: the parameters shrink so; each chip keeps its own requests. pp: the parameters of the longest stage; the caches
     and activations stay whole (n microbatches in flight, each 1/n of the layers). dp: everything on every chip."""
-    held = memory["resident_bytes"]
+    held = _at_the_peak(shape, memory)
     share = dict.fromkeys(held, 1.0)
     if n > 1 and strategy in ("tp", "ep"):
         batch = memory["batch"]
@@ -913,7 +927,10 @@ def rack(shape: Dict[str, Any], one: Dict[str, Any], gpus: int, topology: str, s
     rack_w = total / step if complete else None
     pro_rata = total + sum(row["switch_j_pro_rata"] - row["switch_j"] for row in per_level.values())
     notes = plan["notes"] + ["compute split ideally (network-only efficiency)"]
-    if held:
+    if held and held["one_chip_bytes"] <= held["capacity_bytes"]:
+        notes.append(f"each chip holds {held['needed_bytes'] / 1e9:,.1f} of {held['capacity_bytes'] / 1e9:,.1f} GB of {held['level']} at the peak of the step; the one-chip run places "
+                     "all activations and all their gradients at once and does not fit, so the step behind the split is that of the same chip with enough memory")
+    elif held:
         notes.append(f"the model needs {held['one_chip_bytes'] / 1e9:,.1f} GB and one chip has "
                      f"{held['capacity_bytes'] / 1e9:,.1f} GB of {held['level']}: the one-chip step behind the split and the "
                      f"efficiency is that of the same chip with enough memory; each of the {gpus} chips holds "

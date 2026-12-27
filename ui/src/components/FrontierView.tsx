@@ -1,20 +1,23 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from "react";
 import { Plus } from "lucide-react";
-import type { FrontierPoint, FrontierResponse, HardwarePreset } from "../types";
+import type { KnownResult, ChipFormat, FrontierPoint, FrontierResponse, HardwarePreset } from "../types";
 import { ON_DIE_MAIN_MEMORY, memoryName } from "../archClassifier";
 import { fmtBw, fmtCap, fmtNum } from "../config";
 import { METRIC_CATALOG, metricById, type MetricDef, type MetricId } from "../canvasPrompt";
 import { FOOT_H, HEAD_H, ACTIONS_W, SIDE_BY_SIDE_MIN, assignSlots, columnRoom, compareColumns, leadDesign, listWidth, listsMetric, rowHeight, sortDesigns, visibleColumns } from "../compareTable";
-import { summarizeSeries, type SeriesSummary } from "../frontierSummary";
+import { frontierBatches } from "../frontierState";
+import { storedSeries, summarizeSeries, type SeriesSummary } from "../frontierSummary";
 import { AREA_PARTS, MIN_BAR, activeSort, areaParts, barColumn, barScale, regionGap, totalArea, type BarLens, type BarScale } from "../lensBars";
+import { chipOf, formatOf, inFormat, qualityOf } from "../chipFormats";
 import { presetGroups } from "../presetGroups";
 import { useElementSize } from "../util";
 import { ErrorBanner } from "./Banners";
-import { CompareTable, SortButton, type CompareRow } from "./CompareTable";
+import { Downloads } from "./Downloads";
+import { CompareTable, SortButton, type About, type CompareRow } from "./CompareTable";
 import { EdaScalingPlot, seriesColor } from "./EdaWaveformPlot";
 import { MetricPicker } from "./MetricPicker";
 import type { StageTab } from "./PrimaryStage";
-import { BusyPane, LinearProgress, MenuSelect, ResizeHandle, STALE, UnderlineTabs, cn } from "./ui/primitives";
+import { BusyPane, Elapsed, LinearProgress, MenuSelect, ResizeHandle, UnderlineTabs, cn } from "./ui/primitives";
 
 export type CompareLens = "performance" | BarLens;
 
@@ -55,13 +58,21 @@ interface Props {
   /** The design that stands for the comparison where only one can: its baseline, else its top row. */
   leadRef: MutableRefObject<Lead | null>;
   phase: string;
+  context: number;
+  /** Past runs kept in the repository. */
+  knownResults?: KnownResult[];
   /** List every design at this batch instead of the one where its throughput peaks. */
   batch: number | null;
   presets: HardwarePreset[];
+  /** Number formats a design of ours can be shown in. */
+  chipFormats?: ChipFormat[];
+  /** The model on screen, for what is known of its quality in a format. */
+  model: string;
+  modelName: (id: string) => string;
   activeChips: string[];
   /** Name of a design that has no result yet. */
   nameOf: (id: string) => string;
-  onAddChip: (id: string) => void;
+  onAddChip: (id: string, after?: string) => void;
   onRemoveChip: (id: string) => void;
   lens: CompareLens;
   onChangeLens: (l: CompareLens) => void;
@@ -74,6 +85,8 @@ interface Props {
   /** Keep a formula the user wrote, then plot it or add it as a column. */
   onAddFormula: (m: MetricDef, use: "plot" | "column") => void;
   onInspectChip: (pt: FrontierPoint, targetTab?: StageTab) => void;
+  /** Every design at every batch, unrounded. */
+  onExportData?: () => void;
 }
 
 /** `draws` are the table columns a lens shows as bars, so their numbers move to the bars instead of appearing twice. */
@@ -93,7 +106,7 @@ export function FrontierView(p: Props) {
   const { hidden, refId, sortAsc } = p.view;
   const [hoverChip, setHoverChip] = useState<string | null>(null);
   const [paneRef, pane] = useElementSize<HTMLDivElement>({ width: 1200, height: 700 });
-  const scrollerRef = useRef<HTMLDivElement>(null);
+  const scrollerRef = useRef<HTMLDivElement>(null), bodyRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (scrollerRef.current) scrollerRef.current.scrollTop = p.scrollRef.current;
   }, []);
@@ -101,8 +114,13 @@ export function FrontierView(p: Props) {
   const lens = LENSES.find((l) => l.id === p.lens) ?? LENSES[0];
   const barLens = lens.id === "performance" ? null : lens.id;
   // Numbers on screen are read under the workload they were computed for.
-  const phase = p.data?.phase ?? p.phase;
-  const series = p.data?.series ?? [];
+  const phase = p.stale ? p.phase : p.data?.phase ?? p.phase;
+  const live = p.data?.series ?? [];
+  // Until the engine has answered, a design shows a past run of the same point where the repository keeps one. Another workload's numbers never stand in for it.
+  const series = useMemo(() => {
+    const got = p.stale ? [] : live, have = new Set(got.map((s) => s.id));
+    return [...got, ...(p.loading ? p.activeChips.filter((id) => !have.has(id)).flatMap((id) => storedSeries(p.knownResults, id, p.nameOf(id), p.presets.find((h) => h.id === id)?.short ?? p.nameOf(id), { model: p.model, phase: p.phase, context: p.context, batch: p.batch }) ?? []) : [])];
+  }, [live, p.stale, p.loading, p.activeChips, p.knownResults, p.presets, p.model, p.phase, p.context, p.batch]);
 
   const ids = [...new Set([...p.activeChips, ...series.map((s) => s.id)])].join("\n");
   const slots = useMemo(() => (p.slotsRef.current = assignSlots(p.slotsRef.current, ids.split("\n"))), [ids]);
@@ -142,7 +160,7 @@ export function FrontierView(p: Props) {
     ...p.activeChips.filter((id) => !series.some((s) => s.id === id))
       .map((id) => ({ id, name: p.nameOf(id), short: p.nameOf(id), idx: colorIndex(id), sum: null, removable: removable(id) })),
   ];
-  p.leadRef.current = leadDesign(rows.filter((r) => r.id !== "__custom"), refId);
+  p.leadRef.current = leadDesign(rows.filter((r) => r.id !== "__custom" && !formatOf(r.id)), refId);
   const scale = barLens ? barScale(rows.flatMap((r) => (r.sum?.feasible && !hidden.has(r.id) ? BAR_VALUE[barLens](r.sum) ?? [] : []))) : null;
   const barRoom = pane.width - tableW - 32;
   const batchOf = new Map(evaluated.map(({ s, sum }) => [s.id, sum.batch]));
@@ -156,19 +174,39 @@ export function FrontierView(p: Props) {
     () => presetGroups(p.presets.filter((h) => h.llm_ready !== false && !p.activeChips.includes(h.id)), false),
     [p.presets, p.activeChips],
   );
-  const about = useMemo(() => new Map(p.presets.map((h) => [h.id, { status: h.status, facts: h.facts, record: h.record && (h.record[phase] ?? null), sides: h.side_errors }])), [p.presets, phase]);
-  const inactive = p.stale && `pointer-events-none opacity-50 ${STALE}`;
+  // Numbers on screen are read under the model they were computed for, as they are under its phase.
+  const model = p.stale ? p.model : p.data?.model ?? p.model;
+  const about = useMemo(() => {
+    const presets = new Map(p.presets.map((h) => [h.id, h]));
+    return new Map(ids.split("\n").flatMap((id) => {
+      const h = presets.get(chipOf(id));
+      if (!h) return [];
+      const formats = h.kind === "chip" && p.chipFormats?.length ? p.chipFormats : null;
+      return [[id, {
+        status: h.status, facts: h.facts, record: h.record && (h.record[phase] ?? null), sides: h.side_errors, proposal: h.proposal,
+        quality: formats && qualityOf(formats.find((f) => f.id === formatOf(id)), model, p.modelName),
+        formats: formats?.map((f) => ({ value: f.id, label: f.label, sub: `Quality: ${qualityOf(f, model, p.modelName)?.short}` })),
+      } satisfies About] as const];
+    }));
+  }, [p.presets, p.chipFormats, p.modelName, model, phase, ids]);
+  const showFormat = (id: string, format: string) => {
+    const next = inFormat(id, format), from = chipOf(id);
+    if (next === id) return;
+    if (!p.activeChips.includes(next)) p.onAddChip(next, id);
+    // What the format changes is the difference to the chip as its file states it.
+    if (refId == null && p.activeChips.includes(from)) p.onView({ refId: from });
+  };
 
   const tabs = (
     <UnderlineTabs<CompareLens> ariaLabel="Compare lens" className={cn("h-9 px-4", !sideBySide && "border-b")} value={p.lens} onChange={p.onChangeLens} tabs={LENSES}
       // Beside the table these tabs are level with its header, and so head the column of bars.
-      right={sideBySide && bar && <SortButton column={bar} sortKey={sortKey} sortAsc={sortAsc} onSort={sortBy} />}
+      right={<>{sideBySide && bar && <SortButton column={bar} sortKey={sortKey} sortAsc={sortAsc} onSort={sortBy} />}{evaluated.length > 0 && <Downloads page={bodyRef} name={() => `vlsr_${lens.label}`} data={p.onExportData ? { label: "Every design and batch", sub: "CSV, unrounded", save: p.onExportData } : null} />}</>}
     />
   );
   const chart = barLens ? null : !series.length ? (
     // Before there is a result, or without one, nothing can be said about any design. A failure has its banner.
     <div className="grid h-full place-items-center">
-      {p.loading && <BusyPane title="Evaluating designs" subtitle="Batches 1 · 4 · 16 · 64 on each chip…" />}
+      {p.loading && <BusyPane title={<Elapsed>{`Running the engine on ${rows.length} ${rows.length === 1 ? "design" : "designs"}`}</Elapsed>} subtitle={`Batches ${frontierBatches(p.batch).join(", ")} on each. A row appears as soon as its design is done; ours take up to two minutes`} />}
     </div>
   ) : (
     <EdaScalingPlot
@@ -176,7 +214,7 @@ export function FrontierView(p: Props) {
       hidden={hidden}
       hoverChip={hoverChip}
       onHoverChip={setHoverChip}
-      onInspectChip={(pt) => p.onInspectChip(pt, "bottleneck")}
+      onInspectChip={(pt) => { if (!formatOf(pt.chip_id)) p.onInspectChip(pt, "bottleneck"); }}
       metric={metricById(p.yMetric, p.customMetrics)}
       phase={phase}
       colorIndex={colorIndex}
@@ -202,7 +240,7 @@ export function FrontierView(p: Props) {
       {p.error && <ErrorBanner message={p.error} onRetry={p.onRetry} />}
       {!sideBySide && tabs}
 
-      <div className="relative flex min-h-0 flex-1">
+      <div ref={bodyRef} className="relative flex min-h-0 flex-1">
         <div
           ref={scrollerRef}
           onScroll={(e) => { p.scrollRef.current = e.currentTarget.scrollTop; }}
@@ -212,7 +250,7 @@ export function FrontierView(p: Props) {
         >
           {!sideBySide && chart && (
             <>
-              <div style={{ height: plotH }} className={cn("transition-opacity", inactive)}>{chart}</div>
+              <div style={{ height: plotH }} >{chart}</div>
               <ResizeHandle
                 direction="vertical"
                 ariaLabel="Resize the chart"
@@ -222,7 +260,7 @@ export function FrontierView(p: Props) {
               />
             </>
           )}
-          <div className={cn("transition-opacity", inactive)}>
+          <div >
             <CompareTable
               rows={rows}
               about={about}
@@ -248,7 +286,9 @@ export function FrontierView(p: Props) {
               })}
               onBaseline={(id) => p.onView({ refId: id })}
               onRemove={p.onRemoveChip}
+              onFormat={showFormat}
               onInspect={(r) => {
+                if (formatOf(r.id) || r.sum?.op?.stored) return;
                 if (r.sum?.op) p.onInspectChip(r.sum.op, lens.inspectTab);
                 // Of the analyses, only a sweep has something to show for a design that cannot run: which settings would.
                 else if (r.sum?.refused) p.onInspectChip(r.sum.refused, "sweep");
@@ -291,7 +331,7 @@ export function FrontierView(p: Props) {
             {/* The lens tabs head the figure, level with the table's own header. */}
             <div className="absolute top-0 right-0 z-[3] bg-bg" style={{ left: tableW + 1 }}>{tabs}</div>
             {chart && (
-              <div className={cn("absolute right-0 bottom-0 transition-opacity", inactive)} style={{ left: tableW + 1, top: HEAD_H }}>{chart}</div>
+              <div className={"absolute right-0 bottom-0"} style={{ left: tableW + 1, top: HEAD_H }}>{chart}</div>
             )}
             <div className="absolute inset-y-0 z-10 flex" style={{ left: tableW }}>
               <ResizeHandle
@@ -338,7 +378,7 @@ function barLabel(lens: BarLens, id: string, sum: SeriesSummary, value: number):
       main: fmtBw(value),
       more: line([sum.memCap != null && fmtCap(sum.memCap), sum.memTech != null && memoryName(sum.memTech)], " "),
       // Where the model runs from SRAM, the bar alone would say the design has next to no bandwidth.
-      also: onDie && `Runs from on-die SRAM: ${fmtCap(onDie.capacity_gb)}, ${fmtBw(onDie.bandwidth_gb_s)}`,
+      also: onDie && `Runs from on-die SRAM: ${fmtNum(onDie.capacity_gb, 1)} GB, ${fmtBw(onDie.bandwidth_gb_s)}`,
     };
   }
   const ratio = limitRatio(sum), installed = sum.op?.installed_chips ?? 1;

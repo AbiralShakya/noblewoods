@@ -41,6 +41,33 @@ few terms fitted on measurements (the file header names them).
 | `a100_vllm_graph.yaml` | One A100 serving with vLLM and CUDA graphs (measured per-kernel ramp; the held-out A100 check's configuration). | published + fitted |
 | `b300_class.yaml` | A B300-class GPU: the B200 preset with B300 corrections and the per-kernel lessons measured on one B300. | published + fitted |
 
+## Change the arrays, the ports or the SRAM
+
+Copy a file of this folder, change it, and give its path where a chip is asked for:
+
+```bash
+cp examples/chips/nw45_vlsr_realistic.yaml my_chip.yaml       # then edit; `chip:` is the name the reports print
+vlsr compare qwen4_35b_a3b nw45_vlsr_realistic my_chip.yaml --batch 16
+```
+
+| What | Field | Takes | Area on this 840 mm2 die, analytical estimate |
+|---|---|---|---|
+| Weight rows loaded a clock | `compute.arrays.weight_load.rows_per_cycle` | a power of two up to 32 | 8 to 16 rows: 28 mm2 |
+| Ports of the local SRAM, which holds the partial sums | `overrides:` `hardware.tiers.local.regions` x `hardware.tiers.local.active_banks_per_region`, 8 bytes each. 8 x 32 here, 2,048 bytes a clock | at most one a macro of 4 KiB, 512 in 2 MiB | nothing. [In layout](../../docs/results/fixed_area.md) the array needs a wider block and 9.7% more cells, the faster loader's included |
+| Size of the local or the shared SRAM | `overrides:` `hardware.tiers.local.size`, `hardware.tiers.sram.size` | such as `2MiB` | 12 mm2 a MiB |
+| Vector lanes | `compute.vector.banks_per_array` | whole numbers; 8 here | 8.5 mm2 for one more in every array |
+| Arrays | `compute.arrays.count`; `compute.arrays.shape`, such as `[128, 64]` | | 61 mm2 for one of 64 x 64 |
+
+Twice the ports and twice the loader, for example. Alone they are 8.9 mm2 over the die, so half of the shared SRAM goes:
+
+```yaml
+    weight_load: {rows_per_cycle: 16, mode: broadcast}        # was 8
+overrides: {hardware.tiers.local.regions: 8, hardware.tiers.local.active_banks_per_region: 64, hardware.tiers.sram.size: 8MiB}
+```
+
+Simulated: 410.0 tokens/s where `nw45_vlsr_realistic` gives 305.6, Qwen4-35B-A3B, 16 users, 4,096 tokens. No such chip exists, and `vlsr compare` says in how many of 100 assumed scenarios the order holds.
+A field that does not exist is refused with the ones that do. Every field: `python -c "import vlsr.chipspec; help(vlsr.chipspec)"`.
+
 Also in the repository (not in this folder):
 * `examples/design/packaging/*.yaml`: the packaging designs a chip spec's `package.kind` selects (2.5D interposer,
   hybrid-bonded SRAM, microbump-stacked HBM, four chiplets, four whole chips).

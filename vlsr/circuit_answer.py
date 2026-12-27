@@ -210,8 +210,12 @@ def text(found: Mapping[str, Any]) -> str:
         how = found.get("range_is") or f"yours, at +-{found['error']:.0%}"
         reach = "" if not r["energy_range"] else f"   ({how}: {_pc(r['energy_range'][0])} to {_pc(r['energy_range'][-1])})"
         lines.append(f"  {r['step']:28s}{_x(r['speed']):>9s}{_pc(r['energy']):>10s}{_pc(r.get('energy_same_traffic')):>14s}   {most}{reach}")
+    ran = [r for r in found["steps"] if not r["refused"] and r["before"].get("tokens_per_s") and (r["after"] or {}).get("tokens_per_s")]
+    if ran:
+        lines += ["", f"  {'':28s}{'tokens/s, ours':>16s}{'yours':>9s}{'mJ a token, ours':>19s}{'yours':>9s}"]
+        lines += [f"  {r['step']:28s}{r['before']['tokens_per_s']:>16,.1f}{r['after']['tokens_per_s']:>9,.1f}{1e3 * r['before']['j_per_token']:>19,.1f}{1e3 * r['after']['j_per_token']:>9,.1f}" for r in ran]
     a, b = found["clock_before"], found["clock_after"]
-    if any(r["speed"] and r["speed"] > 1.0005 for r in found["steps"]):
+    if any(r["speed"] and abs(r["speed"] - 1) > 5e-4 for r in found["steps"]):
         lines += ["", f"  Energy: a token of a chip that is never idle. Same traffic: both chips get the same work at the same times, and the faster one waits with its leakage and memory standby on."]
     lines += ["", f"  The clock is {a['ns']:.3f} ns, set by {a['set_by']}" + ("." if abs(a["ns"] / b["ns"] - 1) < 1e-6 else f". With yours it is {b['ns']:.3f} ns, set by {b['set_by']}."), "  " + found["note"], *(["  " + found["warning"]] if found.get("warning") else [])]
     return "\n".join(lines)

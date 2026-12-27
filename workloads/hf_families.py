@@ -568,6 +568,140 @@ def _parse_gemma4(t: _KeyTracker) -> Dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------------------------------------------------
+# Phi-3 and Phi-4 (Microsoft), OLMo 2 (Ai2), gpt-oss (OpenAI)
+# ---------------------------------------------------------------------------------------------------------------------
+
+_PHI3_KNOWN = {"original_max_position_embeddings", "full_attn_mod", "interpolate_factor", "embedding_dropout"}
+
+
+def _parse_phi3(t: _KeyTracker) -> Dict[str, Any]:
+    """Phi-3 and Phi-4 (transformers/models/phi3): a Llama decoder whose checkpoint keeps q, k and v in one matrix and the
+    MLP's gate and up in another. A window, where the config has one below its longest context, holds on every layer."""
+    d, n_layers, heads = (_positive(t, key) for key in ("hidden_size", "num_hidden_layers", "num_attention_heads"))
+    _refuse(t, attention_bias="the reference's projections have none", mlp_bias="the reference's MLP has none", lm_head_bias="a bias on the output head")
+    hd = _positive(t, "head_dim", d // heads)
+    window = _positive(t, "sliding_window") if t.get("sliding_window") else None
+    if window and window >= (t.get("max_position_embeddings") or 0) > 0:
+        window = None
+    attention = AttentionSpec(kind="sliding" if window else "full", n_heads=heads, n_kv_heads=_positive(t, "num_key_value_heads", heads), head_dim=hd, window=window,
+                              rotary_dim=int(hd * float(t.get("partial_rotary_factor", 1.0))))
+    mlp = MLPSpec("dense", _positive(t, "intermediate_size"), activation=_activation(t))
+    return _common(t, d, [LayerSpec(index=i, mixer=attention, mlp=mlp, n_hidden_norms=len(_LLAMA_LAYER_NORMS)) for i in range(n_layers)])
+
+
+_OLMO2_NORMS = ("post_attention_layernorm", "post_feedforward_layernorm")
+
+
+def _parse_olmo2(t: _KeyTracker) -> Dict[str, Any]:
+    """OLMo 2 (transformers/models/olmo2): Llama's operations with the norms behind the attention and the MLP instead of
+    before them, and an RMS norm of q and of k over all heads of a token at once."""
+    d, n_layers, heads = (_positive(t, key) for key in ("hidden_size", "num_hidden_layers", "num_attention_heads"))
+    hd, bias = _positive(t, "head_dim", d // heads), bool(t.get("attention_bias", False))
+    attention = AttentionSpec(kind="full", n_heads=heads, n_kv_heads=_positive(t, "num_key_value_heads", heads), head_dim=hd, q_bias=bias, k_bias=bias, v_bias=bias, o_bias=bias,
+                              qk_norm=True, qk_norm_full=True, rotary_dim=hd)
+    mlp = MLPSpec("dense", _positive(t, "intermediate_size"), activation=_activation(t))
+    return _common(t, d, [LayerSpec(index=i, mixer=attention, mlp=mlp, n_hidden_norms=len(_OLMO2_NORMS), input_norms=False, post_norms=True) for i in range(n_layers)])
+
+
+_GPT_OSS_KNOWN = {"experts_per_token", "initial_context_length", "swiglu_limit"}
+
+
+def _parse_gpt_oss(t: _KeyTracker) -> Dict[str, Any]:
+    """gpt-oss (transformers/models/gpt_oss): windowed and full attention in turn, biases on every projection, one learned
+    sink logit a head, and routed SwiGLU experts with biases, a bounded gate and no shared expert."""
+    d, n_layers, heads = (_positive(t, key) for key in ("hidden_size", "num_hidden_layers", "num_attention_heads"))
+    hd, bias = _positive(t, "head_dim", d // heads), bool(t.get("attention_bias", True))
+    types = _per_layer(t, "layer_types", n_layers, ["full_attention" if i % 2 else "sliding_attention" for i in range(n_layers)])
+    if bad := set(types[:n_layers]) - {"sliding_attention", "full_attention"}:
+        raise NotImplementedError(f"{t.section}layer_types: {sorted(bad)} is not modelled for gpt-oss")
+    experts = _positive(t, "num_local_experts")
+    moe = MLPSpec("moe", _positive(t, "intermediate_size"), bias=True, n_experts=experts, top_k=_expert_top_k(t, experts), router_bias=True, activation=_activation(t),
+                  router_score="softmax", act_clamp=True)
+    window = _positive(t, "sliding_window") if "sliding_attention" in types else None
+    kinds = {kind: AttentionSpec(kind=short, n_heads=heads, n_kv_heads=_positive(t, "num_key_value_heads", heads), head_dim=hd, window=window if short == "sliding" else None,
+                                 q_bias=bias, k_bias=bias, v_bias=bias, o_bias=bias, rotary_dim=hd, sink_logits=True)
+             for kind, short in (("sliding_attention", "sliding"), ("full_attention", "full"))}
+    fields = _common(t, d, [LayerSpec(index=i, mixer=kinds[kind], mlp=moe, n_hidden_norms=len(_LLAMA_LAYER_NORMS)) for i, kind in enumerate(types[:n_layers])])
+    if fields["weight_dtype"] is None:
+        fields.update(weight_dtype="bf16", _notes=["the config states no torch_dtype; the tensors that are not quantized are BF16 in the released gpt-oss files"])
+    return fields
+
+
+def mxfp4_formats(qc: Mapping[str, Any]) -> Tuple[Dict[str, str], List[str]]:
+    """Weight formats of transformers' ``quant_method: mxfp4``, which gpt-oss is released in: the experts, and nothing else."""
+    kept = {str(name).replace("model.", "", 1).replace("layers.*.", "") for name in qc.get("modules_to_not_convert") or ()}
+    if missing := sorted({"self_attn", "mlp.router", "embed_tokens", "lm_head"} - kept):
+        raise NotImplementedError(f"quantization_config.modules_to_not_convert: MXFP4 weights in {', '.join(missing)} are not modelled; the releases convert the experts only")
+    return {"experts": "mxfp4"}, ["MXFP4 checkpoint: expert weights in MXFP4, widened to the model dtype for the GEMM (no activation quantization)"]
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Mamba-2 with attention: Granite 4 (IBM), Falcon-H1 (TII)
+# ---------------------------------------------------------------------------------------------------------------------
+
+_BAMBA_KNOWN = {"mamba_expand", "mamba_d_head", "num_logits_to_keep", "time_step_min", "time_step_max", "time_step_floor"}
+_GRANITE_KNOWN = _BAMBA_KNOWN | {"attention_multiplier", "embedding_multiplier", "logits_scaling", "residual_multiplier", "intermediate_size", "num_experts_per_tok"}
+_FALCON_KNOWN = _BAMBA_KNOWN | {"attention_in_multiplier", "attention_out_multiplier", "embedding_multiplier", "key_multiplier", "lm_head_multiplier", "mlp_multipliers",
+                                "ssm_in_multiplier", "ssm_multipliers", "ssm_out_multiplier", "mamba_norm_before_gate", "mamba_use_mlp", "mlp_expansion_factor"}
+
+
+def _bamba_mixer(t: _KeyTracker, d: int, inner: Optional[int] = None) -> Mamba2Spec:
+    """The Mamba-2 mixer of transformers' Bamba, which Granite 4 and Falcon-H1 share, by its ``mamba_*`` keys."""
+    inner = inner or _positive(t, "mamba_expand", 2) * d
+    heads = _positive(t, "mamba_n_heads", 128)
+    head = t.get("mamba_d_head", "auto")
+    head = inner // heads if head in ("auto", None) else head
+    if type(head) is not int or head * heads != inner:
+        raise ValueError(f"{t.section}mamba_d_head: {head!r} x mamba_n_heads {heads} is not the mixer's width {inner}")
+    _refuse(t, mamba_proj_bias="biased Mamba-2 projections", projectors_bias="biased Mamba-2 projections")
+    state = t.get("mamba_ssm_dtype", "float32")          # as for Nemotron-H: the reference recurrence computes in float32
+    return Mamba2Spec(n_heads=heads, head_dim=head, state_size=_positive(t, "mamba_d_state", 256), n_groups=_positive(t, "mamba_n_groups", 1), conv_kernel=_positive(t, "mamba_d_conv", 4),
+                      chunk_size=_positive(t, "mamba_chunk_size", 256), state_fmt=_fmt_from_dtype(state) or "", conv_bias=bool(t.get("mamba_conv_bias", True)),
+                      out_norm=bool(t.get("mamba_rms_norm", True)))
+
+
+def _parse_granite_hybrid(t: _KeyTracker) -> Dict[str, Any]:
+    """Granite 4 (transformers/models/granitemoehybrid): a Mamba-2 or an attention mixer in each layer, then routed experts
+    beside one dense SwiGLU MLP, or that MLP alone where the config has no experts. Its scalar multipliers are not counted."""
+    d, n_layers, heads = (_positive(t, key) for key in ("hidden_size", "num_hidden_layers", "num_attention_heads"))
+    if (norm := t.get("normalization_function", "rmsnorm")) != "rmsnorm":
+        raise NotImplementedError(f"{t.section}normalization_function={norm!r} is not modelled")
+    if (positions := t.get("position_embedding_type")) not in (None, "nope", "rope"):
+        raise NotImplementedError(f"{t.section}position_embedding_type={positions!r} is not modelled")
+    types = _per_layer(t, "layer_types", n_layers, ["mamba"] * n_layers)
+    if bad := set(types[:n_layers]) - {"mamba", "attention"}:
+        raise NotImplementedError(f"{t.section}layer_types: {sorted(bad)} is not modelled for Granite 4")
+    hd, bias, act = _positive(t, "head_dim", d // heads), bool(t.get("attention_bias", False)), _activation(t)
+    attention = AttentionSpec(kind="full", n_heads=heads, n_kv_heads=_positive(t, "num_key_value_heads", heads), head_dim=hd, q_bias=bias, k_bias=bias, v_bias=bias, o_bias=bias,
+                              rotary_dim=hd if positions == "rope" else 0)
+    mixers = {"attention": attention, "mamba": _bamba_mixer(t, d) if "mamba" in types else None}
+    if "mamba" not in types:
+        for key in list(t.data):
+            if key.startswith("mamba_"):
+                t.get(key)
+    shared, experts = _positive(t, "shared_intermediate_size"), _count(t, "num_local_experts")
+    mlp = (MLPSpec("moe", _positive(t, "intermediate_size"), n_experts=experts, top_k=_expert_top_k(t, experts), n_shared_experts=1, shared_intermediate=shared, activation=act)
+           if experts else MLPSpec("dense", shared, activation=act))
+    return _common(t, d, [LayerSpec(index=i, mixer=mixers[kind], mlp=mlp, n_hidden_norms=len(_LLAMA_LAYER_NORMS)) for i, kind in enumerate(types[:n_layers])],
+                   tie_word_embeddings=bool(t.get("tie_word_embeddings", True)))
+
+
+def _parse_falcon_h1(t: _KeyTracker) -> Dict[str, Any]:
+    """Falcon-H1 (transformers/models/falcon_h1): Mamba-2 and attention read one normed input and their outputs are added,
+    then a SwiGLU MLP. Its scalar multipliers are not counted."""
+    d, n_layers, heads = (_positive(t, key) for key in ("hidden_size", "num_hidden_layers", "num_attention_heads"))
+    _refuse(t, mlp_bias="biased Falcon-H1 MLPs")
+    hd, bias = _positive(t, "head_dim", d // heads), bool(t.get("attention_bias", False))
+    attention = AttentionSpec(kind="full", n_heads=heads, n_kv_heads=_positive(t, "num_key_value_heads", heads), head_dim=hd, q_bias=bias, k_bias=bias, v_bias=bias, o_bias=bias, rotary_dim=hd)
+    mamba = _bamba_mixer(t, d, _count(t, "mamba_d_ssm") or None)
+    chosen = t.get("attn_layer_indices")
+    chosen = set(range(n_layers)) if chosen is None else set(chosen)
+    mlp = MLPSpec("dense", _positive(t, "intermediate_size"), activation=_activation(t))
+    return _common(t, d, [LayerSpec(index=i, mixer=attention if i in chosen else mamba, beside=mamba if i in chosen else None, mlp=mlp, n_hidden_norms=len(_LLAMA_LAYER_NORMS))
+                          for i in range(n_layers)])
+
+
+# ---------------------------------------------------------------------------------------------------------------------
 # Quantized checkpoints
 # ---------------------------------------------------------------------------------------------------------------------
 
@@ -660,6 +794,11 @@ FAMILIES: Dict[str, Family] = {
     "glm5_next": Family(_parse_glm5_next, _GLM_KNOWN, _GLM_WRAPPER),
     "nemotron_h": Family(_parse_nemotron_h, _NEMOTRON_KNOWN),
     "gemma4": Family(_parse_gemma4, _GEMMA4_KNOWN, _GEMMA4_WRAPPER),
+    "phi3": Family(_parse_phi3, _PHI3_KNOWN),
+    "olmo2": Family(_parse_olmo2, set()),
+    "gpt_oss": Family(_parse_gpt_oss, _GPT_OSS_KNOWN),
+    "granitemoehybrid": Family(_parse_granite_hybrid, _GRANITE_KNOWN),
+    "falcon_h1": Family(_parse_falcon_h1, _FALCON_KNOWN),
     **{name: Family(lambda t, name=name: _parse_deepseek_latent(t, name), _DEEPSEEK_KNOWN)
        for name in ("deepseek_v2", "deepseek_v3", "deepseek_v32", "glm_moe_dsa")},
     **{name: Family(lambda t, name=name: _parse_deepseek_v4(t, name), _V4_KNOWN)

@@ -47,7 +47,7 @@ const table = (over: Partial<Parameters<typeof CompareTable>[0]> = {}) => {
 describe("a row of the comparison", () => {
   it("says what the design is, what limits it and the point its numbers are for, each once", () => {
     const [mi300x, vlsr] = table();
-    for (const said of ["AMD Instinct MI300X", "HBM3 pin rate", "batch 64", "1 of 8 chips", "5,164", "80.7", "259", "1,339", "880", "5.32", "206"]) {
+    for (const said of ["AMD Instinct MI300X", "HBM3 pin rate", "batch 64", "1 of 8 chips", "5,164", "80.7", "259", "1,339", "880", "5.32", "192"]) {
       expect(mi300x.text.split(said).length - 1, said).toBe(1);
     }
     expect(vlsr.text).toContain("SRAM bandwidth");
@@ -76,12 +76,12 @@ describe("a row of the comparison", () => {
 
   it("says why it has no numbers, and opens once it has been evaluated", () => {
     const [, , refused, added] = table({ rows: [...ROWS, REFUSED, ADDED], busy: true });
-    expect(refused.text).toContain("OOM Out of memory: weights w (16 GB) fits in no memory level; the most room is 230 MB in sram");
+    expect(refused.text).toContain("Too large Out of memory: weights w (16 GB) fits in no memory level; the most room is 230 MB in sram");
     expect(refused.html).toContain('title="Out of memory: weights w (16 GB)');
     expect(added.text).toContain("Evaluating…");
     expect(table({ rows: [ADDED] })[0].text).toContain("Not evaluated");
-    expect(refused.html).toContain('title="Inspect Groq TSP"');
-    expect(added.html).not.toContain("Inspect");
+    expect(refused.html).toContain('title="Open Groq TSP"');
+    expect(added.html).not.toContain("title=\"Open");
     // Nothing can be compared to a design without numbers.
     expect(refused.html).not.toContain("Compare the others");
   });
@@ -103,7 +103,7 @@ it("cuts a long reason to the lines its row has room for, and keeps all of it in
 it("gives the reason the room of the drawing under a lens, where the numbers may be down to two columns", () => {
   const [drawn, refused] = table({ rows: [ROWS[0], REFUSED], lens: () => <i>drawing</i> });
   expect([drawn.text.includes("drawing"), refused.text.includes("drawing")]).toEqual([true, false]);
-  expect(refused.text).toMatch(/OOM Out of memory: weights w \(16 GB\)[^<]*in sram$/);
+  expect(refused.text).toMatch(/Too large Out of memory: weights w \(16 GB\)[^<]*in sram$/);
   expect(refused.text.match(/Out of memory/g)).toHaveLength(1);
   expect(refused.html.split("<td")[1], "the badge stays under the numbers").not.toContain("-webkit-line-clamp");
 });
@@ -113,8 +113,8 @@ it("says from which batch a design stops, and leaves the chip count to the toolt
   const refused = { feasible: false, infeasible_category: "memory", infeasible_reason: "Out of memory: the KV cache" };
   const short: CompareRow = { ...ROWS[0], sum: summarizeSeries({ id: "x", name: "x", short: "x", points: [at(1, {}), at(4, {}), at(16, refused), at(64, refused)] }) };
   const [tall, compact] = [90, 44].map((rowHeight) => table({ rows: [short], rowHeight })[0]);
-  expect(tall.text).toContain("batch 4 · 4 of 8 chips OOM from batch 16");
-  expect(compact.text).toContain("batch 4 · OOM from 16");
+  expect(tall.text).toContain("batch 4 · 4 of 8 chips Too large from batch 16");
+  expect(compact.text).toContain("batch 4 · Too large from 16");
   expect(compact.text).not.toContain("of 8 chips");
   expect(compact.html).toContain("Power and energy: 4 of 8 installed chips. Batch 16: Out of memory: the KV cache");
 });

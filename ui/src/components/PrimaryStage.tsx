@@ -5,17 +5,18 @@ import { computeDieCount, memoryName } from "../archClassifier";
 import { coerce, editText, fmtBw, fmtCap, fmtNum, fmtSmall, formatValue, yamlProblem } from "../config";
 import { cleanReason, limitOf } from "../feasibility";
 import { hubLookup } from "../hub";
-import { operandIngressLabel } from "../labels";
+import { memoryLevelName, operandIngressLabel, partName } from "../labels";
 import { SWEEP_METRICS, cleanLabel, currentValue, isCategorical, isChipSpec, sweepMenu, valueName, type Names, type SweepMetric } from "../parameters";
 import { modelFacts, modelGroups } from "../presetGroups";
 import { asNum, asRec, bindingRole, dieArea, fmtShare, lensTop, samePart, segmentDetail, tierFocus, type Focus, type StageLens } from "../parts";
 import { thermalSolver, thermalStatus } from "../thermal";
 import { copyText, useElementSize, useMediaQuery } from "../util";
-import { Bar, BusyPane, Button, Delta, EmptyNote, IconButton, MenuSelect, ResizeHandle, STALE, Segmented, UiPopover, UnderlineTabs, cn, pressable } from "./ui/primitives";
+import { Bar, BusyPane, Button, Elapsed, Delta, EmptyNote, IconButton, MenuSelect, ResizeHandle, STALE, Segmented, UiPopover, UnderlineTabs, cn, pressable } from "./ui/primitives";
 import { LimitBadge } from "./Banners";
+import { Downloads } from "./Downloads";
 import { CategorySweep } from "./CategorySweep";
 import { EdaSweepPlot } from "./EdaWaveformPlot";
-import { HardwareStage3D, INITIAL_STAGE_VIEW, type StageMotion, type StageView } from "./HardwareStage3D";
+import { PackagePlan } from "./PackagePlan";
 
 export type StageTab =
   | "sweep" | "bottleneck" | "energy" | "package" | "floorplan" | "thermal" | "memory" | "provenance" | "extraction" | "yaml";
@@ -37,7 +38,7 @@ const TABS: Array<{ id: TabId; label: string; lens?: StageLens; beside?: boolean
   { id: "sweep", label: "Sweep", lens: "bottleneck", beside: true },
   { id: "provenance", label: "Sources" },
   { id: "extraction", label: "Extraction" },
-  { id: "yaml", label: "Chip Config" },
+  { id: "yaml", label: "Chip file" },
 ];
 
 interface Props {
@@ -84,6 +85,8 @@ interface Props {
   verifyNote?: string | null;
   onVerify?: () => void;
   toast: (msg: string) => void;
+  /** Every table of the step, unrounded. */
+  onExportData?: () => void;
 }
 
 /** From this width the drawing stands beside the numbers it explains. In a narrower pane it goes above them. */
@@ -99,7 +102,7 @@ export function PrimaryStage(p: Props) {
   const visibleTabs = TABS.filter((t) => t.id !== "extraction" || p.extraction !== null || active === "extraction");
   const { lens: tabLens, beside: besideOnly } = TABS.find((t) => t.id === active)!;
   // Tabs that are not about a part of the chip leave the drawing as it is.
-  const lensRef = useRef<StageLens>("bottleneck");
+  const lensRef = useRef<StageLens>("bottleneck"), bodyRef = useRef<HTMLDivElement>(null);
   if (tabLens) lensRef.current = tabLens;
   const lens = lensRef.current;
 
@@ -115,10 +118,6 @@ export function PrimaryStage(p: Props) {
   const [stageHeight, setStageHeight] = useState<number | null>(null);
   // Above the numbers, the drawing takes a third of the window so that the numbers keep the larger share.
   const stageH = stageHeight ?? Math.round(Math.max(200, Math.min(320, window.innerHeight / 3)));
-  // Kept here because a narrow pane unmounts the drawing on tabs that do not need it.
-  const [stageView, setStageView] = useState<StageView>(INITIAL_STAGE_VIEW);
-  const stageMotionRef = useRef<StageMotion | null>(null);
-
   const showStage = beside || (drawable && tabLens != null && !besideOnly);
   // In a narrow window the page scrolls and this pane is as tall as what is in it, so its height says nothing.
   const room = useMediaQuery("(max-width: 900px)") ? null : pane.height - TABS_H;
@@ -141,17 +140,9 @@ export function PrimaryStage(p: Props) {
   // While a change is evaluated, what is on screen is from before it. A sweep keeps its own numbers, and says so itself.
   const dimmed = p.evaluating && p.result ? `opacity-60 ${STALE}` : undefined;
   const stage = busyFirst ? (
-    <div className="grid h-full place-items-center"><BusyPane title={`Evaluating ${p.hardwareLabel || "design"}`} subtitle="Solving roofline and package layout…" /></div>
+    <div className="grid h-full place-items-center"><BusyPane title={<Elapsed>{`Running the engine on ${p.hardwareLabel || "this design"}`}</Elapsed>} subtitle="Timing every operation of one step on this chip. Up to two minutes for our own designs" /></div>
   ) : (
-    <HardwareStage3D
-      lens={lens}
-      result={p.result}
-      view={stageView}
-      onView={(patch) => setStageView((v) => ({ ...v, ...patch }))}
-      motionRef={stageMotionRef}
-      focus={focus}
-      onPoint={setPointed}
-    />
+    <PackagePlan lens={lens} result={p.result} focus={focus} onPoint={setPointed} />
   );
 
   return (
@@ -162,9 +153,13 @@ export function PrimaryStage(p: Props) {
         value={active}
         onChange={(t) => p.setTab(t)}
         tabs={visibleTabs}
+        right={drawable && p.result && active !== "yaml" && active !== "extraction" ? (
+          <Downloads page={bodyRef} name={() => `${p.hardwareLabel ?? "design"}_${visibleTabs.find((t) => t.id === active)!.label}`}
+            data={p.onExportData ? { label: "All numbers of this step", sub: "ZIP: every table as CSV and JSON, unrounded", save: p.onExportData } : null} />
+        ) : undefined}
       />
 
-      <div className="flex min-h-0 flex-1 narrow:flex-none">
+      <div ref={bodyRef} className="flex min-h-0 flex-1 narrow:flex-none">
         {beside && (
           <>
             <div style={{ width: stageW }} className={cn("shrink-0 overflow-hidden bg-bg transition-opacity duration-150 narrow:min-h-[320px]", dimmed)}>{stage}</div>
@@ -340,7 +335,7 @@ function SweepView({ p, room, onPoint }: {
       <div className="px-4 py-3">
         <div className="flex min-h-9 items-center pb-2 text-[12px]">{title}</div>
         {p.sweepError ? <div className="rounded-md bg-danger-soft px-3 py-2 text-[12px] text-danger" role="alert">{cleanReason(p.sweepError)}</div>
-          : <div className="grid h-[300px] place-items-center">{p.failed ? <EmptyNote>Not evaluated. The message above says why.</EmptyNote> : <BusyPane title="Running sweep" subtitle="Evaluating operating points…" />}</div>}
+          : <div className="grid h-[300px] place-items-center">{p.failed ? <EmptyNote>Not evaluated. The message above says why.</EmptyNote> : <BusyPane title={<Elapsed>Running the engine for each value</Elapsed>} subtitle="A value appears as soon as it is done" />}</div>}
       </div>
     );
   }
@@ -432,7 +427,7 @@ function SweepTable({ sweep, metric, current, cursor, onCursor, onUse, nameOf }:
 }) {
   const base = new Map((sweep.compare_points ?? []).filter((c) => c.feasible !== false && !c.pending).map((c) => [String(c.value), c]));
   return (
-    <Table head={<><Th>{cleanLabel(sweep.param, sweep.param_label ?? sweep.param)}</Th>{SWEEP_METRICS.map((m) => <Th key={m.id} right className={cn(m.id === metric && "text-ink")}>{m.label}</Th>)}<Th className="w-[34%]">Bound by</Th></>}>
+    <Table head={<><Th>{cleanLabel(sweep.param, sweep.param_label ?? sweep.param)}</Th>{SWEEP_METRICS.map((m) => <Th key={m.id} right className={cn(m.id === metric && "text-ink")}>{m.label}</Th>)}<Th className="w-[34%]">Limited by</Th></>}>
       {sweep.points.map((pt, i) => {
         const limit = pt.feasible === false ? limitOf(pt) : null;
         const use = onUse && i !== current ? () => onUse(i) : undefined;
@@ -462,7 +457,7 @@ function SweepTable({ sweep, metric, current, cursor, onCursor, onUse, nameOf }:
                     {fmtNum(pt[m.id], m.digits)}
                   </Td>
                 ))}
-                <Td className="font-normal text-ink-2">{pt.binding_label ?? "—"}</Td>
+                <Td className="font-normal text-ink-2">{pt.binding_label ? partName(pt.binding_label) : "—"}</Td>
               </>
             )}
           </tr>
@@ -506,7 +501,7 @@ function Breakdown({ head, of, rows, foot, lit, selected, onSelect, onPoint }: {
             aria-selected={onSelect ? picked : undefined}
             className={cn(pick && "cursor-pointer", picked ? "bg-accent-soft" : "hover:bg-shell")}
           >
-            <Td className={cn("max-w-0 truncate", on && "font-medium")}>{r.label}</Td>
+            <Td className={cn("max-w-0 truncate", on && "font-medium")}>{partName(r.label)}</Td>
             <Td><Bar of={r.pct / max} on={on} /></Td>
             <Td right mono>{fmtShare(r.pct, r.amount)}</Td>
             {r.cells}
@@ -622,7 +617,7 @@ function MemoryTable({ rows, lit, onPoint }: { rows: MemoryRow[]; lit: Focus | n
         const on = isLit(row, lit);
         return (
           <tr key={`${r.tier}-${i}`} className="hover:bg-shell" {...pointAt(row, onPoint)}>
-            <Td className={cn("@[600px]:whitespace-nowrap", on && "font-medium")}>{r.tier}</Td>
+            <Td className={cn("@[600px]:whitespace-nowrap", on && "font-medium")} title={`${r.tier} in the chip file`}>{memoryLevelName(r.tier)}</Td>
             <Td className="text-ink-2 @[600px]:whitespace-nowrap">{r.technology != null ? memoryName(String(r.technology)) : "—"}</Td>
             <Td right mono>{fmtCap(r.capacity_gb)}</Td>
             <Td right mono>{fmtBw(r.bandwidth_gb_s)}</Td>

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 import * as RadixPopover from "@radix-ui/react-popover";
@@ -67,7 +67,14 @@ export function LinearProgress({ active, className }: { active: boolean; classNa
 }
 
 /** Quiet centered loading state for empty panes. */
-export function BusyPane({ title, subtitle, className }: { title: string; subtitle?: string; className?: string }) {
+/** A wait with its length in seconds, once it is long enough to count. */
+export function Elapsed({ children }: { children: ReactNode }) {
+  const [s, setS] = useState(0);
+  useEffect(() => { const from = Date.now(), t = setInterval(() => setS(Math.round((Date.now() - from) / 1000)), 1000); return () => clearInterval(t); }, []);
+  return <>{children}{s >= 2 && <span className="num" aria-hidden>{typeof children === "string" && !children.endsWith("…") ? ", " : " "}{s} s</span>}</>;
+}
+
+export function BusyPane({ title, subtitle, className }: { title: ReactNode; subtitle?: string; className?: string }) {
   return (
     <div className={cn("vlsr-late flex w-[280px] max-w-full flex-col gap-2 text-left", className)} role="status" aria-live="polite">
       <div className="text-[12px] font-medium text-ink">{title}</div>
