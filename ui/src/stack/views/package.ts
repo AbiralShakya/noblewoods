@@ -1,5 +1,6 @@
 import { createElement } from "react";
 import type { Control, Ctx, StackView } from "../types";
+import { asap5 } from "../sheets/kit";
 import { PackageSheet, pack } from "../sheets/package";
 
 export const KINDS: Array<[string, string]> = [["interposer_25d", "2.5D, HBM beside the die"], ["microbump_3d", "3D, HBM on the die"], ["hybrid_bond_3d", "3D, SRAM die hybrid bonded"], ["interposer_4chip", "2.5D, four chips"]];
@@ -22,7 +23,7 @@ export function chipScene(ctx: Ctx) {
 const setKind = (ctx: Ctx, k: string) => ctx.edit([["base", `design:${k}`], ["package", k === "interposer_25d" ? { kind: k, dies: 1, die_to_die: "none" } : { kind: k }], ["floorplan.controller_length_mm", k === "microbump_3d" ? undefined : 7.25]]);
 const pick = (label: string, options: Array<[string | number, string]>, value: string | number, set: (v: string) => void): Control => ({ type: "select", label, options, value, set });
 export const chipControls = (ctx: Ctx): Control[] => [
-  pick("Process", [["nangate45", "45 nm"], [7, "7 nm, predictive"], [5, "5 nm, scaling rules"], [3, "3 nm, scaling rules"]], ctx.get<string | number>("process.node", "nangate45"), (v) => ctx.edit([["process.node", v === "nangate45" ? v : Number(v)]])),
+  pick("Process", [["nangate45", "45 nm"], [7, "7 nm, predictive"], [5, asap5(ctx) ? "5 nm, ASAP5, an estimate" : "5 nm, scaling rules"], [3, "3 nm, scaling rules"]], ctx.get<string | number>("process.node", "nangate45"), (v) => ctx.edit([["process.node", v === "nangate45" ? v : Number(v)]])),
   pick("Package", KINDS, chipScene(ctx).kind, (k) => setKind(ctx, k)),
   pick("Wiring", WIRING, chipScene(ctx).tech, (k) => ctx.edit([["package.technology", k === "derived" ? undefined : k]])),
   pick("HBM stacks", [1, 2, 3, 4].map((n) => [n, String(n)]), chipScene(ctx).stacks, (n) => ctx.edit([["memory.hbm.stacks", Number(n)]])),

@@ -2,6 +2,7 @@ import type { ReactElement } from "react";
 import type { Ctx, OpRow } from "../types";
 import { chip } from "../scenes/chip";
 import { Arrow, Axes, BG, Box, Dim, EDGE, INK, INK2, INK3, Key, Lead, Ln, Pair, Plate, type Pt, RULE, Sheet, Slash, T, Table, curve, lin, log, n0, s3 } from "./circuitkit";
+import { nodeName } from "./kit";
 
 type Size = { m: number; k: number; n: number; copies: number; fmt: string };
 export interface Picked { id: string; size: Size; row: OpRow | null }
@@ -147,7 +148,7 @@ export function ArraySheet({ ctx, op, p }: { ctx: Ctx; op: Picked; p: Plan }) {
     <SpaceTime p={p} />
     <Pair><Edges p={p} mm2={Number.isFinite(mm2) ? mm2 : p.R * p.C * 0.00355} /><Busy p={p} /></Pair>
     <Table title="The same quantities on built machines" head={["", "Arrays", "Clock", "Clocks to load a tile", "Fill and drain", "Peak"]} rows={[
-      { on: true, cells: [`This chip, 45 nm`, `${p.count} of ${p.R} × ${p.C}`, p.hz ? `${n0(p.hz / 1e6)} MHz` : "–", p.os ? "–" : n0(p.load), n0(p.fill), peak ? `${s3(peak)} TMAC/s` : "–"] },
+      { on: true, cells: [`This chip, ${nodeName(ctx)}`, `${p.count} of ${p.R} × ${p.C}`, p.hz ? `${n0(p.hz / 1e6)} MHz` : "–", p.os ? "–" : n0(p.load), n0(p.fill), peak ? `${s3(peak)} TMAC/s` : "–"] },
       ...d.published.map((x: any) => { const [a, , k] = x.size.split(/ of | x /), rows = Number(x.size.split(" of ")[1].split(" x ")[0]); return { cells: [`${x.maker} ${x.part}, ${x.year}, ${x.node}`, `${a} of ${rows} × ${k}`, `${n0(x.mhz)} MHz`, x.part === "TPU v1" ? "256" : "not published", n0(2 * rows - 2), `${s3((Number(a) * rows * Number(k) * x.mhz) / 1e6)} TMAC/s`] }; })]}
       note={<>{cost && use ? `On this chip and workload the arrays do ${(100 * use).toFixed(0)}% of their peak multiply-adds over the step. The multiply-adds and weight writes take ${s3(cost[0])} mJ per token, and the arrays' clock tree and registers another ${s3(cost[1])} mJ. ${r?.geometry.mxu_mm2 ? `The arrays fill ${n0(r.geometry.mxu_mm2)} mm² of the ${n0(r.geometry.dies[0].area_mm2)} mm² die. ` : ""}` : ""}Fill for the TPUs is rows + columns − 2, our arithmetic. NVIDIA publishes no pipeline depth for a tensor core, and describes no systolic array.</>} />
   </Sheet>;

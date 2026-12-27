@@ -2,22 +2,24 @@ import type { ReactElement } from "react";
 import type { Ctx, Opt } from "../types";
 import { lineDelay, solve, type Inverter, type Solved, type Wire } from "../scenes/wireSolve";
 import { Axes, BG, Box, Cap, Dim, Gnd, INK, INK2, INK3, Inv, Ln, Pair, Plate, type Pt, RULE, Res, Sheet, T, Table, curve, lin, n0, s3 } from "./circuitkit";
+import { asap5, busLayers, busSides, kitOf, nodeOf } from "./kit";
 
 export interface Route { id: string; label: string; layer: string; width: number; space: number; r: number; cg: number; cc: number; source: string }
 /** Slow over typical period when the chip file names one corner for the whole die (vlsr/array_corrections.py CORNER). */
 const CORNER: Record<string, number> = { slow: 1.92, slow_library: 7.41 / 2.12 };
 export const SWING = 0.3;
-export const nodeOf = (ctx: Ctx) => { const v = String(ctx.get<string | number>("process.node", "nangate45")); return ["7", "5", "3"].includes(v) ? v : "45"; };
+export { nodeOf };
 
 /** The wire on screen: from the chip file where the engine has a setting, from this step's controls elsewhere. */
 export function setup(ctx: Ctx, o: Opt) {
-  const key = nodeOf(ctx), node = ctx.data.nodes[key], route: Route = node.routes.find((r: Route) => r.id === o.layer) ?? node.routes[0];
+  const borrowed = asap5(ctx), key = borrowed ? "7" : nodeOf(ctx), node = ctx.data.nodes[key],      // a chip on ASAP5 has 7 nm's wires in the engine too
+    route: Route = node.routes.find((r: Route) => r.id === o.layer) ?? node.routes[0];
   const ratio = Number(ctx.get("floorplan.bus_clock_ratio", 1)) || 1, bus = ctx.data.ratios[String(ratio)] ?? ctx.data.ratios["1"], full = Number(ctx.get("floorplan.controller_length_mm", 7.25)) || 7.25, coupled = ctx.get<string>("accuracy.bus_repeaters", "") === "coupled" && ratio > 1;
   const stages: number = bus.stages, mm = full / stages, chip = node.default ?? { k: coupled ? 6 : bus.k, spacing: bus.spacing }, low = o.swing === "low";
   const k: number = o.repeaters === "own" || o.repeaters === "none" ? o.k : chip.k, spacing: number = o.repeaters === "own" ? o.spacing : chip.spacing, n = low || o.repeaters === "none" ? 1 : Math.max(1, Math.round(mm / spacing));
-  const quiet = route.cg + 2 * route.cc, against = route.cg + 4 * route.cc, swing = low ? SWING : undefined, slower = CORNER[ctx.get<string>("accuracy.corner", "")] ?? 1, design: number = ctx.data.period_ps / ratio, period = design * slower;
+  const quiet = route.cg + 2 * route.cc, against = route.cg + 4 * route.cc, swing = low ? SWING : undefined, slower = CORNER[ctx.get<string>("accuracy.corner", "")] ?? 1, design: number = (ctx.data.period_ps * kitOf({ ...ctx, all: { ...ctx.all, wire: ctx.data } }).clock) / ratio, period = design * slower;
   const tt: Inverter = ctx.data.inverter[node.tt], ss: Inverter = ctx.data.inverter[node.ss], typical: Wire = { r: route.r, c: quiet, mm, n, k, swing }, slow: Wire = { ...typical, r: route.r * node.rhot, c: against };
-  return { key, node, route, ratio, bus, full, stages, mm, k, n, quiet, against, low, design, period, budget: period - node.overhead_ps, designBudget: design - node.overhead_ps, tt, ss, typical, slow };
+  return { key, borrowed, node, route, ratio, bus, full, stages, mm, k, n, quiet, against, low, design, period, budget: period - node.overhead_ps, designBudget: design - node.overhead_ps, tt, ss, typical, slow };
 }
 export type WireSetup = ReturnType<typeof setup>;
 const kept = new Map<string, Solved>();
@@ -28,8 +30,8 @@ export function run(q: Inverter, w: Wire): Solved {
 /** Lanes, die edge and energy of the bus in the last run. */
 export function busOf(ctx: Ctx, w: WireSetup) {
   const b = ctx.run?.boundaries.find((x) => x.name === "logic_controller_to_bank"), die = ctx.run?.geometry.dies.find((d) => d.role === "logic"); if (!b?.bandwidth_bytes_per_s || !b.energy_per_bit_j) return null;
-  const rate = 1e3 / w.period, lanes = Math.round((b.bandwidth_bytes_per_s * 8) / (rate * 1e9)); const layers = ctx.get<string>("accuracy.bus_cross_section", ""), per = layers === "m8_m10" ? 1 / 0.8 + 1 / 1.6 : layers === "asap7_m9" ? 1 / 0.32 : 1 / 0.8, room = die ? Math.floor(Math.sqrt(die.area_mm2) * 1000 * 0.5 * per) : null;
-  return { room, tb: b.bandwidth_bytes_per_s / 1e12, rate, lanes, edge: die ? Math.sqrt(die.area_mm2) : null, fj: b.energy_per_bit_j * 1e15, mj: ((b.actual_energy_j ?? 0) * 1e3) / ctx.run!.tokens_per_step, run: b.bytes_per_step ? ((b.actual_energy_j ?? 0) * 1e15) / (8 * b.bytes_per_step) : 0, busy: (b.actual_time_s ?? 0) / ctx.run!.summary.step_time_s };
+  const rate = 1e3 / w.period, lanes = Math.round((b.bandwidth_bytes_per_s * 8) / (rate * 1e9)); const sides = busSides(ctx), room = die ? Math.floor(sides * Math.sqrt(die.area_mm2) * 1000 * 0.5 * busLayers(ctx).per) : null;
+  return { room, tb: b.bandwidth_bytes_per_s / 1e12, rate, lanes, sides, edge: die ? sides * Math.sqrt(die.area_mm2) : null, fj: b.energy_per_bit_j * 1e15, mj: ((b.actual_energy_j ?? 0) * 1e3) / ctx.run!.tokens_per_step, run: b.bytes_per_step ? ((b.actual_energy_j ?? 0) * 1e15) / (8 * b.bytes_per_step) : 0, busy: (b.actual_time_s ?? 0) / ctx.run!.summary.step_time_s };
 }
 
 /** The metal stack cut across the chosen wire. One scale in both directions. */
@@ -106,9 +108,10 @@ export function energy(ctx: Ctx, w: WireSetup) {
 }
 
 export function WireSheet({ ctx, o, w }: { ctx: Ctx; o: Opt; w: WireSetup }) {
-  const slow = o.when === "slow", b = busOf(ctx, w), e = energy(ctx, w), s = run(w.ss, w.slow), layers = ctx.get<string>("accuracy.bus_cross_section", ""), where = layers === "m8_m10" ? "metal 8 and metal 10" : layers === "m8" ? "metal 8" : "metal 8";
+  const slow = o.when === "slow", b = busOf(ctx, w), e = energy(ctx, w), s = run(w.ss, w.slow), where = busLayers(ctx).name;
   return <Sheet>
-    {b && <p className="text-[13px] text-ink">{`${n0(b.lanes)} wires on ${where} ${b.edge ? `cross the ${s3(b.edge)} mm die edge where the HBM controllers sit` : "form the bus"}, each at ${n0(b.rate * 1000)} Mb/s: ${s3(b.tb)} TB/s. A bit of random data costs ${n0(b.fj)} fJ over ${s3(w.full)} mm. The run charges ${n0(b.run)} fJ for each bit HBM delivers, ${s3(b.mj)} mJ per token.`}{b.room && b.lanes > 1.02 * b.room ? <span className="text-warn">{` Half the tracks at that edge hold only ${n0(b.room)}, so the run counts wires that do not fit.`}</span> : null}</p>}
+    {b && <p className="text-[13px] text-ink">{`${n0(b.lanes)} wires on ${where} ${b.edge ? b.sides > 1 ? `start under the HBM on ${b.sides} sides of the die, ${s3(b.edge)} mm together` : `cross the ${s3(b.edge)} mm die edge where the HBM controllers sit` : "form the bus"}, each at ${n0(b.rate * 1000)} Mb/s: ${s3(b.tb)} TB/s. A bit of random data costs ${n0(b.fj)} fJ over ${s3(w.full)} mm. The run charges ${n0(b.run)} fJ for each bit HBM delivers, ${s3(b.mj)} mJ per token.`}{b.room && b.lanes > 1.02 * b.room ? <span className="text-warn">{` Half the tracks at that edge hold only ${n0(b.room)}, so the run counts wires that do not fit.`}</span> : null}</p>}
+    {w.borrowed && <p className="text-[13px] text-ink-2">No wire of ASAP5 was solved. The chip borrows 7 nm's, and those are drawn; only its clock, its lanes and the energy the engine charges are the 5 nm chip's.</p>}
     <Pair cols="grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]"><Stack w={w} /><Lane w={w} slow={slow} /></Pair>
     <Pair cols="grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]"><Reach w={w} slow={slow} />
       <Table title="Moving a bit on a die" head={["", "fJ per bit per mm", "ps per mm"]} rows={[

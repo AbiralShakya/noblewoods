@@ -50,7 +50,7 @@ def estimated(model, phase, users, context, **split):
     try:
         a, b = (estimate.estimate(knobs.plain(s.chip), model, phase, users, context, **split) for s in pair(model))
     except ValueError as error:
-        return {"refused": str(error)[:160]}
+        return {"refused": str(error).replace(f"{ROOT}/", "")[:160]}
     nets = {k: v["seconds"] for k, v in a["networks"].items()}
     return {"ratio": a["chip_s"] / b["chip_s"], "ms": [1e3 * a["chip_s"], 1e3 * b["chip_s"]], "fits": a["memory"]["fits"], "network_ms": {k: 1e3 * v for k, v in nets.items()}}
 

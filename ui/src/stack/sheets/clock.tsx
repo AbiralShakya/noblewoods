@@ -3,13 +3,14 @@ import { useElementWidth } from "../../util";
 import type { Ctx, Opt } from "../types";
 import { bytes, unpack } from "../scenes/vlsi";
 import { Axes, BG, CARD, Dim, INK, INK2, INK3, Inv, Ln, Pair, Plate, type Pt, RULE, Sheet, T, Table, curve, lin, n0, s3 } from "./circuitkit";
+import { asap5, kitOf, nodeName } from "./kit";
 
 const CORNER: Record<string, number> = { slow: 1.92, slow_library: 7.41 / 2.12 };
 export const flopOf = (d: any, node: number, corner: string) => d.flops.find((f: any) => f.node === node && f.corner === corner);
 export const worst = (f: any) => ({ c2q: Math.max(f.rise.c2q_ps, f.fall.c2q_ps), setup: Math.max(f.rise.setup_ps, f.fall.setup_ps), hold: Math.max(f.rise.hold_ps, f.fall.hold_ps) });
 /** The cycle at the slow corner: what the clock takes and what is left for logic, ps. */
 export function budget(ctx: Ctx, d = ctx.data) {
-  const slower = CORNER[ctx.get<string>("accuracy.corner", "")] ?? 1, node = String(ctx.get<string | number>("process.node", "nangate45")) === "nangate45" ? 45 : 7, period = d.period_ns * 1000 * slower, s = worst(flopOf(d, node, "slow"));
+  const slower = CORNER[ctx.get<string>("accuracy.corner", "")] ?? 1, node = String(ctx.get<string | number>("process.node", "nangate45")) === "nangate45" ? 45 : 7, period = d.period_ns * 1000 * slower * kitOf(ctx).clock, s = worst(flopOf(d, node, "slow"));
   return { node, period, ...s, skew: d.skew_ps as number, jitter: d.jitter_ps as number, left: period - s.c2q - s.setup - d.skew_ps - d.jitter_ps };
 }
 /** Clock power of the last run, and the busy share and gate numbers behind it. */
@@ -85,7 +86,7 @@ export function ClockSheet({ ctx, o }: { ctx: Ctx; o: Opt }) {
     {p && <p className="text-[13px] text-ink">{`The clock of the arrays and vector lanes takes ${s3(p.arrays + p.vector)} W, ${(100 * p.share).toFixed(0)}% of the chip, or ${s3(p.mj(p.arrays + p.vector))} mJ per token.`}{p.on ? <span className="text-ink-2">{` Gates let it through while an array is busy, ${(100 * p.busy).toFixed(0)}% of the step, although only ${(100 * p.used).toFixed(0)}% of the multiplier slots do work.`}</span> : <span className="text-warn"> Clock gating is off for the arrays, so they are clocked on every cycle.</span>}</p>}
     <Cell view={view} node={opt.node} />
     <Pair cols="grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]"><Edge d={d} o={opt} /><Tree d={d} dark={ctx.dark} /></Pair>
-    <Pair><Table title={`One array cycle at the slow corner, ${b.node} nm`} head={["", "ps", "Share"]} rows={[{ on: true, cells: ["Period", n0(b.period), "100%"] }, { cells: ["Clock to output, flip-flop", s3(b.c2q), pc(b.c2q)] }, { cells: ["Setup", s3(b.setup), pc(b.setup)] }, { cells: ["Skew allowed, a balanced tree", n0(b.skew), pc(b.skew)] }, { cells: ["Jitter, assumed", n0(b.jitter), pc(b.jitter)] }, { cells: ["Left for logic and wire", n0(b.left), pc(b.left)] }]} note="Flip-flops are bare transistors without the cell's own wiring, so a laid-out one is slower. Skew is 5% of the 3,138 ps typical period." />
+    <Pair><Table title={`One array cycle at the slow corner${b.node === 45 ? ", 45 nm" : `, ${nodeName(ctx)}`}`} head={["", "ps", "Share"]} rows={[{ on: true, cells: ["Period", n0(b.period), "100%"] }, { cells: ["Clock to output, flip-flop", s3(b.c2q), pc(b.c2q)] }, { cells: ["Setup", s3(b.setup), pc(b.setup)] }, { cells: ["Skew allowed, a balanced tree", n0(b.skew), pc(b.skew)] }, { cells: ["Jitter, assumed", n0(b.jitter), pc(b.jitter)] }, { cells: ["Left for logic and wire", n0(b.left), pc(b.left)] }]} note={`${asap5(ctx) ? "ASAP5's flip-flop was not simulated: these are 7 nm's. " : ""}Flip-flops are bare transistors without the cell's own wiring, so a laid-out one is slower. Skew is 5% of the 3,138 ps typical period at 45 nm.`} />
       <Table title="Clock power, this chip and published" head={["", "Clock"]} rows={[...(p ? [{ on: true, cells: ["This run, arrays and vector lanes", `${(100 * p.share).toFixed(0)}% of power`] }, { cells: ["Arrays with no gates", `${s3(p.full)} W`] }, { cells: ["Arrays if only working cells were clocked, the engine's formula", `${s3(p.ideal)} W`] }] : []), { cells: ["Eyeriss, JSSC 2017, 65 nm, two AlexNet layers, no DRAM", "33 to 45% of power"] }, { cells: ["IBM z13, VLSI 2015, 22 nm: saved by a resonant mesh", "8% of power"] }, { cells: ["NVIDIA, ASYNC 2019, 16 nm: 19 local clocks, same voltage", "+10% speed"] }]} note={`One clock gate over 98 flip-flops: ${n0(d.gate_fj["45"][0])} fJ a cycle running and ${n0(d.gate_fj["45"][1])} stopped at 45 nm, ${n0(d.gate_fj["7"][0])} and ${s3(d.gate_fj["7"][1])} at 7 nm, ngspice.`} /></Pair>
   </Sheet>;
 }
