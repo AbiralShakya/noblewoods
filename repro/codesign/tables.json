@@ -1,0 +1,134 @@
+{
+ "machines": [
+  "| Machine | Arrays | Rows loaded | Ports, bytes a clock | Lanes | Bus | mm2 |",
+  "|---|---|---:|---:|---:|---:|---:|",
+  "| D | 8 of 64x64 | 16 | 4,096 | x2.5 | x1 | 559 |",
+  "| E | 8 of 128x64 | 16 | 8,192 | x3 | x1 | 829 |",
+  "| ports | 16 of 64x64 | 8 | 16,384 | x2.5 | x1.5 | 839 |",
+  "| balanced | 16 of 128x32 | 16 | 8,192 | x2.5 | x1.5 | 828 |",
+  "| balanced, wide arrays | 8 of 128x64 | 16 | 8,192 | x2.5 | x1.5 | 813 |",
+  "| lanes | 11 of 128x32 | 32 | 5,632 | x4 | x1.5 | 816 |",
+  "| multipliers | 10 of 128x64 | 16 | 5,120 | x1.5 | x1.5 | 839 |",
+  "| multipliers, 64 rows | 19 of 64x64 | 8 | 9,728 | x2 | x1 | 829 |",
+  "| prompt | 8 of 128x64 | 8 | 8,192 | x3.5 | x1.5 | 817 |"
+ ],
+ "corners": [
+  "| 16 users, experts | Best machine | tokens/s, AccelForge / analytic | What binds (analytic) | Runner-up, behind | D, behind |",
+  "|---|---|---:|---|---|---:|",
+  "| grouped, 4k | balanced, wide arrays | 627 / 680 | multipliers 91%, lanes 9% | balanced, 2% | 61% |",
+  "| latent, 4k | multipliers | 464 / 463 | multipliers 58%, bus 28% | balanced, wide arrays, 5% | 72% |",
+  "| hybrid, 4k | balanced, wide arrays | 748 / 750 | multipliers 70%, lanes 23% | balanced, 3% | 48% |",
+  "| recurrent, 4k | lanes | 773 / 786 | bus 47%, multipliers 32% | balanced, wide arrays, 0% | 43% |",
+  "| grouped, 32k | ports | 222 / 232 | multipliers 96%, lanes 4% | balanced, wide arrays, 8% | 89% |",
+  "| latent, 32k | multipliers, 64 rows | 105 / 105 | multipliers 88%, bus 9% | multipliers, 0% | 93% |",
+  "| hybrid, 32k | balanced, wide arrays | 733 / 734 | multipliers 69%, lanes 23% | balanced, 3% | 48% |",
+  "| recurrent, 32k | lanes | 773 / 786 | bus 47%, multipliers 32% | balanced, wide arrays, 0% | 43% |"
+ ],
+ "corners_long": [
+  "| 16 users, experts | Best machine | tokens/s, AccelForge / analytic | What binds (analytic) | Runner-up, behind | D, behind |",
+  "|---|---|---:|---|---|---:|",
+  "| grouped, 128k* | ports | 69 / 73 | multipliers 99% | balanced, wide arrays, 13% | 101% |",
+  "| latent, 128k* | multipliers, 64 rows | 30 / 30 | multipliers 97% | multipliers, 3% | 104% |",
+  "| hybrid, 128k | balanced, wide arrays | 683 / 681 | multipliers 63%, lanes 21% | balanced, 3% | 48% |",
+  "| recurrent, 128k | lanes | 773 / 786 | bus 47%, multipliers 32% | balanced, wide arrays, 0% | 43% |"
+ ],
+ "users": [
+  "| 4k of context, experts | 1 user: best, tokens/s | 16 users: best, tokens/s | 64 users: best, tokens/s |",
+  "|---|---|---|---|",
+  "| all attention, grouped keys | balanced, wide arrays, 146 | balanced, wide arrays, 653 | balanced, wide arrays, 855 |",
+  "| all attention, latent keys | balanced, wide arrays, 134 | multipliers, 463 | multipliers, 559 |",
+  "| hybrid, as it is | balanced, wide arrays, 172 | balanced, wide arrays, 749 | balanced, wide arrays, 1024 |",
+  "| all recurrent | lanes, 181 | lanes, 780 | lanes, 1088 |"
+ ],
+ "matrix": [
+  "| Time lost by this model | on its own best | on the machine for grouped | for latent | for hybrid | for recurrent |",
+  "|---|---|---:|---:|---:|---:|",
+  "| grouped, 4k | balanced, wide arrays | 0 | 9% | 0% | 17% |",
+  "| latent, 4k | multipliers | 5% | 0 | 5% | 28% |",
+  "| hybrid, 4k | balanced, wide arrays | 0% | 15% | 0 | 4% |",
+  "| recurrent, 4k | lanes | 0% | 14% | 0% | 0 |",
+  "| grouped, 32k | ports | 0 | 28% | 8% | 42% |",
+  "| latent, 32k | multipliers, 64 rows | 6% | 0 | 10% | 47% |",
+  "| hybrid, 32k | balanced, wide arrays | 6% | 36% | 0 | 4% |",
+  "| recurrent, 32k | lanes | 8% | 37% | 0% | 0 |"
+ ],
+ "matrix_all": [
+  "| Time lost by this model | on its own best | on the machine for grouped | for latent | for hybrid | for recurrent |",
+  "|---|---|---:|---:|---:|---:|",
+  "| grouped, 4k | balanced, wide arrays | 0 | 9% | 0% | 17% |",
+  "| latent, 4k | multipliers | 5% | 0 | 5% | 28% |",
+  "| hybrid, 4k | balanced, wide arrays | 0% | 15% | 0 | 4% |",
+  "| recurrent, 4k | lanes | 0% | 14% | 0% | 0 |",
+  "| grouped, 32k | ports | 0 | 28% | 8% | 42% |",
+  "| latent, 32k | multipliers, 64 rows | 6% | 0 | 10% | 47% |",
+  "| hybrid, 32k | balanced, wide arrays | 6% | 36% | 0 | 4% |",
+  "| recurrent, 32k | lanes | 8% | 37% | 0% | 0 |",
+  "| grouped, dense thin, 32k | ports | 0 | 24% | 44% | 44% |",
+  "| latent, dense thin, 32k | multipliers, 64 rows | 10% | 0 | 11% | 11% |",
+  "| hybrid, dense thin, 32k | prompt | 10% | 22% | 0 | 0% |",
+  "| recurrent, dense thin, 32k | prompt | 23% | 32% | 0% | 0 |",
+  "| grouped, prompt of 32k | prompt | 0 | 5% | 0% | 0% |",
+  "| latent, prompt of 32k | prompt, latent | 6% | 0 | 6% | 6% |",
+  "| hybrid, prompt of 32k | prompt | 0% | 19% | 0 | 0% |",
+  "| recurrent, prompt of 32k | prompt | 0% | 20% | 0% | 0 |"
+ ],
+ "check": [
+  "| Equation over engine, time: median, range | AccelForge | analytic |",
+  "|---|---:|---:|",
+  "| grouped | 0.90, 0.58 to 1.09 | 1.04, 0.62 to 1.80 |",
+  "| latent | 1.01, 0.61 to 1.36 | 1.02, 0.65 to 1.36 |",
+  "| hybrid | 0.92, 0.65 to 1.00 | 0.94, 0.70 to 0.99 |",
+  "| recurrent | 0.92, 0.67 to 0.98 | 0.93, 0.72 to 0.99 |"
+ ],
+ "today": [
+  "| Today's array area, 16 users, ms | grouped, 4k | latent, 4k | hybrid, 4k | recurrent, 4k | grouped, 32k | latent, 32k | hybrid, 32k | recurrent, 32k |",
+  "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
+  "| D, 825 mm2 | 39.4 | 59.5 | 31.5 | 29.4 | 133.2 | 294.0 | 32.2 | 29.4 |",
+  "| today, 835 mm2 | 33.4 | 55.6 | 26.6 | 25.8 | 118.3 | 293.6 | 27.1 | 25.8 |",
+  "| today, latent, 829 mm2 | 41.6 | 59.3 | 34.8 | 33.1 | 132.2 | 274.7 | 35.6 | 33.1 |"
+ ],
+ "price": [
+  "| ms a step, 16 users, experts | bandwidth at today's price | 3 times cheaper | 10 times cheaper | faster by |",
+  "|---|---:|---:|---:|---:|",
+  "| grouped, 4k | 24.5 | 20.9 | 20.9 | **1.17** |",
+  "| latent, 4k | 36.0 | 31.3 | 30.8 | **1.17** |",
+  "| hybrid, 4k | 20.2 | 17.2 | 16.5 | **1.22** |",
+  "| recurrent, 4k | 18.6 | 16.0 | 15.6 | **1.19** |",
+  "| grouped, 32k | 75.0 | 69.1 | 69.1 | **1.09** |",
+  "| latent, 32k | 158.0 | 136.4 | 136.4 | **1.16** |",
+  "| hybrid, 32k | 20.6 | 17.6 | 16.7 | **1.23** |",
+  "| recurrent, 32k | 18.6 | 16.0 | 15.6 | **1.19** |"
+ ],
+ "balance": [
+  "| Step over the recurrent model's: grouped, latent (equation) | 4k, bandwidth x1 cheaper | 4k, bandwidth x10 cheaper | 32k, bandwidth x1 cheaper | 32k, bandwidth x10 cheaper |",
+  "|---|---:|---:|---:|---:|",
+  "| die x1 | **1.38**, 2.02 | **1.34**, 2.06 | **4.87**, 9.71 | **4.62**, 9.75 |",
+  "| die x4 | **1.22**, 1.40 | **1.31**, 2.03 | **4.00**, 5.36 | **4.40**, 9.23 |",
+  "| die x16 | 1.18, **1.11** | **1.34**, 1.85 | 3.35, **2.97** | **4.60**, 8.23 |",
+  "| die x32 | 1.16, **1.07** | **1.29**, 1.55 | 3.34, **2.57** | **4.25**, 5.81 |"
+ ],
+ "scale": [
+  "| 64 chips, 16 users each | Best machine | ms, AccelForge / analytic | What binds (analytic) | Runner-up, behind | Its best on one chip, ms | Network, ms: two estimates |",
+  "|---|---|---:|---|---|---:|---:|",
+  "| grouped, 4k | balanced, wide arrays | 17.5 / 15.5 | multipliers 86%, lanes 14% | E, 1% | 24.5 | 28.2, 0.5 |",
+  "| latent, 4k | multipliers, 64 rows | 27.1 / 27.0 | multipliers 85%, lanes 12% | prompt, 0% | 34.6 | 28.2, 0.5 |",
+  "| hybrid, 4k | prompt | 12.5 / 12.5 | multipliers 55%, lanes 31% | E, 4% | 21.4 | 28.2, 0.5 |",
+  "| recurrent, 4k | prompt | 11.2 / 11.2 | multipliers 60%, lanes 40% | E, 7% | 20.5 | 28.2, 0.5 |",
+  "| grouped, 32k | ports | 64.0 / 61.0 | multipliers 95%, lanes 5% | balanced, wide arrays, 9% | 70.5 | 28.2, 0.5 |",
+  "| latent, 32k | multipliers, 64 rows | 139.4 / 139.3 | multipliers 97% | ports, 10% | 152.1 | 28.2, 0.5 |",
+  "| hybrid, 32k | prompt | 13.4 / 13.3 | multipliers 58%, lanes 29% | E, 3% | 21.8 | 28.2, 0.5 |",
+  "| recurrent, 32k | prompt | 11.2 / 11.2 | multipliers 60%, lanes 40% | E, 7% | 20.5 | 28.2, 0.5 |"
+ ],
+ "scale_matrix": [
+  "| 64 chips: time lost | on its own best | on the machine for grouped | for latent | for hybrid | for recurrent | on one chip's best |",
+  "|---|---|---:|---:|---:|---:|---:|",
+  "| grouped, 4k | balanced, wide arrays | 0 | 18% | 15% | 15% | 0% |",
+  "| latent, 4k | multipliers, 64 rows | 4% | 0 | 0% | 0% | 4% |",
+  "| hybrid, 4k | prompt | 7% | 30% | 0 | 0% | 7% |",
+  "| recurrent, 4k | prompt | 12% | 37% | 0% | 0 | 19% |",
+  "| grouped, 32k | ports | 0 | 25% | 43% | 43% | 0% |",
+  "| latent, 32k | multipliers, 64 rows | 10% | 0 | 10% | 10% | 0% |",
+  "| hybrid, 32k | prompt | 13% | 27% | 0 | 0% | 3% |",
+  "| recurrent, 32k | prompt | 26% | 37% | 0% | 0 | 19% |"
+ ]
+}
