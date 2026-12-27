@@ -40,3 +40,18 @@ which is 24,000 tokens at 5 users and 70,000 from 8 users on, more than its memo
 **What would make the headline wrong:** a context or a number of users of 8 or more where the engine finds under 5%; more energy at the same traffic by over 2%; or a slower chip anywhere.
 
 All rack numbers will be estimates: the network's times come from an A100 fit and from published GB200 figures, and no such rack exists.
+
+## A second prediction, after 38 points of the map (Dec 27, 2026, 9:54 AM Pacific)
+
+The equation above was on the wrong side of 5% at 8 of the first 38 points, always too low, and always at 3 to 5 users on the two models that read their whole cache. What it left out: **attention passes its keys, values and scores through the same ports, at any number of users.** Read from the engine's runs at 3 users and 32,768 tokens, Qwen3-8B's attention takes 0.437 us for each user and token of context with 32 ports and 0.362 with 64; Muse Glimmer's global layers 0.158 and 0.122. And the dense products can keep their sums in the shared SRAM, which makes 1.43M clocks of a tile and not 2M, so they gain from 6 users on and not from 5.
+
+So there are two ways to 5%: **enough users** (M of 6 or more), or **enough cached tokens over all users**, about 10,000 on Qwen3-8B and 50,000 on Muse Glimmer. Fitted to those points, so only points not yet run test it:
+
+| Not yet run | First equation | Now predicted |
+|---|---:|---:|
+| Qwen3-8B, 1 user, 16,384; 32,768 | 1.00; 1.00 | 1.07; 1.11 |
+| Qwen3-8B, 2 and 3 users, 4,096 | 1.00; 1.00 | 1.04; 1.06 |
+| Muse Glimmer, 1 user, 32,768; 65,536 | 1.00; 1.00 | 1.03; 1.05 |
+| Qwen4-35B-A3B, 1 user, 65,536: its attention reads selected tokens only | 1.02 | 1.01 to 1.02 |
+
+If one user at 32,768 tokens on Qwen3-8B stays under 1.05, this is wrong.
