@@ -1,6 +1,6 @@
 # The best split of a fixed budget, asked in one call
 
-26 December 2026. Qwen4-35B-A3B, 4,096 tokens, AccelForge. Speeds and watts are simulations, areas estimates; the search runs on an analytical estimate. No chip exists. Prediction, partly after the fact and marked so: [best_split.md](../predictions/best_split.md).
+26 December 2026. Qwen4-35B-A3B, 4,096 tokens, AccelForge, from `nw45_vlsr_realistic`. Speeds and watts are simulations, areas estimates; the search runs on an analytical estimate. No chip exists. Prediction, partly after the fact and marked so: [best_split.md](../predictions/best_split.md).
 
 ```python
 base.best("area", over=["arrays", "array.rows", "array.columns", "array.load_rows", "array.ports", "lanes"], among=[{"users": 16}, {"users": 1}, {"users": 64}])

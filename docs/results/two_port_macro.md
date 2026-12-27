@@ -5,7 +5,7 @@ Prediction, committed first: [two_port_macro.md](../predictions/two_port_macro.m
 
 **On the hybrid model the two are a tie by the engine's own error (4%), at any context from 2,048 tokens on. On the dense model and on Qwen3.5-2B the macro is 9 to 24% ahead with few users, and with 16 users away from 4,096 tokens on Qwen3-8B; at 64 users nothing is left of it.**
 
-Times as fast as the base; 828 mm2 for the macro, 824 for four 128x64 arrays loaded 16 rows a clock, of 840. AccelForge.
+Times as fast as the base, `nw45_vlsr_realistic`; 828 mm2 for the macro, 824 for four 128x64 arrays loaded 16 rows a clock, of 840. AccelForge.
 
 | Model | Users | Context | Base, tokens/s | Macro | Taller | Macro over taller |
 |---|---:|---:|---:|---:|---:|---:|
