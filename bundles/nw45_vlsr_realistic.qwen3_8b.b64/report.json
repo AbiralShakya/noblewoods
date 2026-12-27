@@ -236,6 +236,7 @@
   }
  ],
  "background": {
+  "waiting_w": 28.471221842425464,
   "static_power_w": 42.90408477289835,
   "static_power_source": "engine (static, clock and delivery-loss energy over the step)",
   "step_time_s": 0.23760442079753738,

@@ -2,7 +2,7 @@
 
 **At 45 nm twice the partial-sum ports make the same die up to 1.60 times as fast. At 7 and 5 nm they are worth 1.05 to 1.13 on a chip with room for enough arrays, because the wires from the memory then limit it. There they save silicon: for the two dense models, 32 arrays with 64 ports each are as fast as the best plain chip, which needs 64 arrays, on about half the area.**
 
-**7 nm is ASAP7 and 5 nm is ASAP5, open predictive kits and not a foundry's process.** 5 nm is the weaker of the two: ASAP5 has no cell library, its logic area is scaled from 7 nm, its wires are 7 nm's, and its clock is that of 45 nm ([what that is worth](split_by_node.md#5-nm-is-the-engines-scaling-right)). Speeds are simulations by this repository's engine. No chip exists.
+**7 nm is ASAP7 and 5 nm is ASAP5, open predictive kits and not a foundry's process.** 5 nm is the weaker of the two: ASAP5 has no cell library, so its logic is 0.366 of the area at 7 nm, from our synthesis with four cells; its clock period is taken as 0.67 of 7 nm's, an assumption, where the same synthesis says 0.43 to 0.46 before the wires between cells; and its wires are 7 nm's ([how](split_by_node.md#5-nm-is-the-engines-scaling-right)). Speeds are simulations by this repository's engine. No chip exists.
 
 Decode, 16 users, 4,096 tokens, INT8 weights, two HBM4 stacks, wires counted from the stacks. Arrays of 64x64, 8 rows of weights loaded a clock, 16 vector lanes for each array. Only the ports change. Predictions, written first: [ports_by_node.md](../predictions/ports_by_node.md). `python repro/ports_by_node/run.py run`, about 10 minutes on 2 workers.
 

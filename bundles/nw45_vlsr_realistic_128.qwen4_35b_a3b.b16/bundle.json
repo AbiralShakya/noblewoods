@@ -35,14 +35,14 @@
    "fp32_matmul_lowering": "dtype",
    "gdn_qk_l2norm": "in_kernel"
   },
-  "source_sha256": "aaca1db7a1d90290754b8a2a5497346f6929aac9bc3e37dc077c69733026b8a9",
-  "source_files": 517,
+  "source_sha256": "63dd9b7b5e9d0a4b40031c022c80473c0c27f521835b55220c18b9c877f54bbb",
+  "source_files": 530,
   "commit": null
  },
  "tools": {
-  "python": "3.12.3",
+  "python": "3.14.5",
   "numpy": "2.5.5",
-  "yaml": "6.0.5"
+  "yaml": "6.0.4"
  },
  "mapper": {
   "default_for_arrays": "accelforge",
@@ -159,7 +159,7 @@
   },
   {
    "quantity": "j_per_token_same_traffic",
-   "value": 0.18677849838348018,
+   "value": 0.18555958224475932,
    "unit": "J",
    "kind": "estimate",
    "basis": "one batch every `same_traffic_period_s`; the chip waits with leakage and memory standby on"
@@ -180,7 +180,7 @@
   },
   {
    "quantity": "idle_w",
-   "value": 31.34568216173221,
+   "value": 28.471433013406596,
    "unit": "W",
    "kind": "estimate",
    "basis": "leakage, memory standby and refresh, clocks stopped"
@@ -235,16 +235,16 @@
  },
  "energy": {
   "busy_j_per_token": 0.17348537176346962,
-  "idle_w": 31.34568216173221,
+  "idle_w": 28.471433013406596,
   "reference": "nw45_vlsr_realistic",
   "reference_pace": {
    "step_s": 0.05234921771731903,
    "step_j": 2.989112478708732,
-   "idle_w": 31.08648940295405,
+   "idle_w": 28.471221842425457,
    "tokens": 16
   },
   "same_traffic_period_s": 0.05234921771731903,
-  "same_traffic_j_per_token": 0.18677849838348018,
+  "same_traffic_j_per_token": 0.18555958224475932,
   "reference_same_traffic_j_per_token": 0.18681952991929576
  },
  "area": [
@@ -406,13 +406,13 @@
   }
  },
  "files": {
-  "README.md": "13c4cd90f5c333d61055476b800f7bfb952b3eed598ab006965ff1b1c0d6a3de",
+  "README.md": "6ba47e2be30e63dfcf1a3398c673adffe17b943b93d9e27f258b06cf25d1eb50",
   "background.csv": "43ebacd87d481f89fa8a477751ca5c54c11203622296ffcd655a909acea6b525",
   "chip.yaml": "cf2692957914af9bf8b5091b3d90d2277a6ce04e85ddfc4c1f87134e8de321e5",
   "mapping.csv": "2c3ef50b4597e061a578f4ddfc3fc07b5d33326af57475f15c0e09acb93604ba",
   "model.json": "14f1a7430d1af641c545ad54bff3c0541994dc5a8061cd58245ff6f484a0b1ba",
   "operations.csv": "41b953ec15163bb253a6d2473fc5a037cc7a03251d4c877c910caf1ea4984dcf",
-  "report.json": "40d80cbad6a47f5f742f1f853b3299a6b6b422b82074a1840dbcbf182df242a7",
+  "report.json": "55b15b67d787faa558f3300d5fecbc833cf73adf9fcf4919e9248024dcb29c2f",
   "resources.csv": "19f9ade441af256ed14c62a1aa942d9566b937c14746d2f9ddf8d4b4c318815c",
   "sources.csv": "86dea3776f3076a4ce3ee2f008d4e4481be5b4c23e0eaacbafb95e2e1175fa65"
  }

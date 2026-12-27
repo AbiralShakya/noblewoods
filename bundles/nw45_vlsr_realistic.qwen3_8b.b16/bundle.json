@@ -34,14 +34,14 @@
    "fp32_matmul_lowering": "dtype",
    "gdn_qk_l2norm": "in_kernel"
   },
-  "source_sha256": "aaca1db7a1d90290754b8a2a5497346f6929aac9bc3e37dc077c69733026b8a9",
-  "source_files": 517,
+  "source_sha256": "63dd9b7b5e9d0a4b40031c022c80473c0c27f521835b55220c18b9c877f54bbb",
+  "source_files": 530,
   "commit": null
  },
  "tools": {
-  "python": "3.12.3",
+  "python": "3.14.5",
   "numpy": "2.5.5",
-  "yaml": "6.0.5"
+  "yaml": "6.0.4"
  },
  "mapper": {
   "default_for_arrays": "accelforge",
@@ -149,7 +149,7 @@
   },
   {
    "quantity": "idle_w",
-   "value": 31.758594346753057,
+   "value": 28.471221842425464,
    "unit": "W",
    "kind": "estimate",
    "basis": "leakage, memory standby and refresh, clocks stopped"
@@ -204,12 +204,12 @@
  },
  "energy": {
   "busy_j_per_token": 0.24115646717717232,
-  "idle_w": 31.758594346753057,
+  "idle_w": 28.471221842425464,
   "reference": "nw45_vlsr_realistic",
   "reference_pace": {
    "step_s": 0.06131196179464861,
    "step_j": 3.858503474834757,
-   "idle_w": 31.758594346753057,
+   "idle_w": 28.471221842425464,
    "tokens": 16
   },
   "same_traffic_period_s": 0.06131196179464861,
@@ -373,13 +373,13 @@
   }
  },
  "files": {
-  "README.md": "47b4f819999a364fdbc42a1204390fb348c9c8c39f222b36f846f2ae534f0ecf",
+  "README.md": "64943df64b7187976601262b6f08d1ed9e9b4d99ebbe1cdc391f6e5225d725db",
   "background.csv": "4868159799fae5b783482414cf7e019c740a260000f7f08d5d6a4d627e9a81fd",
   "chip.yaml": "565bc7f8b48625e2b4f4bfc3d106b1d4aff2abf661686f51e8d0a564a7a7912e",
   "mapping.csv": "38810148e3e037f786b154ed717819d3f21bf3a3546d491f4917ae59fcec2238",
   "model.json": "f7c4eadfbbf522470667b797a3c89be2524832d2d599797248dc304fff447c30",
   "operations.csv": "eba281a29571af0a7770c29133505125d92eb0e55be96e7fe378b7c10fb3db91",
-  "report.json": "7d3f9db8ae7f59af3b390412ab830ee64f2b0844c9036347afdc91d4a3fb8744",
+  "report.json": "ec433aca9b106f299818d67c4d5b492761fa15821a4cdba6b8427611b54c7892",
   "resources.csv": "f4c22669f512a473d27f555638decd5674bbe59729ac532e93f240b1195d4642",
   "sources.csv": "db2ff4f46cd54c7c42bf11562bcfc14491583fe5c64ca38ba9633601a216d07b"
  }

@@ -11,7 +11,7 @@ decode, 4,096 tokens of context. Everything is computed; no such chip exists.
 | j_per_token_same_traffic | 0.1397 | J | estimate | one batch every `same_traffic_period_s`; the chip waits with leakage and memory standby on |
 | energy_floor_j | 8.648 | J | floor | bytes and operations at their energies, and standing power for the step as timed |
 | power_w | 52.39 | W | estimate | step energy over step time |
-| idle_w | 30.65 | W | estimate | leakage, memory standby and refresh, clocks stopped |
+| idle_w | 28.47 | W | estimate | leakage, memory standby and refresh, clocks stopped |
 | used_mm2.logic | 821 | mm2 | estimate | a sum of routed blocks and SRAM macros; the chip as a whole was not placed or routed |
 | clock_ns | 6.025 | ns | estimate | periods of routed blocks at the typical corner times one factor for the slow one; weight loader, accumulators and controllers were not timed on their own, so they are not in the list; the chip as a whole was not timed |
 
@@ -58,4 +58,4 @@ vlsr bundle nw45_vlsr_realistic.qwen4_35b_a3b.b64
 vlsr bundle --check nw45_vlsr_realistic.qwen4_35b_a3b.b64
 ```
 
-Engine behaviour 11, source aaca1db7a1d9. Chip file 565bc7f8b486, model 14f1a7430d1a.
+Engine behaviour 11, source 63dd9b7b5e9d. Chip file 565bc7f8b486, model 14f1a7430d1a.
