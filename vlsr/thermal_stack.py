@@ -6,6 +6,7 @@ from itertools import combinations
 import math
 
 from vlsr.backends import hotspot as hs
+from vlsr.bus_edge import sides_of
 from vlsr.floorplan import EPS, Rect, PlacedDie
 from vlsr.presets import HW_DIR
 from vlsr.spec import load_yaml
@@ -110,9 +111,8 @@ def _ring_slots(fabric, logic, gap, placed):
     length = ring["length_mm"]
     if length < gap:
         raise hs.StackError("the ring route is shorter than the package die clearance")
-    side = math.sqrt(logic["area_mm2"])
     outline = placed.get("dies", {}).get(logic["name"])
-    width, height = (outline["width_mm"], outline["height_mm"]) if outline else (side, side)
+    width, height = (outline["width_mm"], outline["height_mm"]) if outline else sides_of(logic)
     return ((0, 0), (width + length, 0), (width + length, height + length), (0, height + length))
 
 
@@ -179,14 +179,13 @@ def _package_dies(hw, values):
         x_next = x
         for host in hosts:
             name = host["name"]
-            side = math.sqrt(host["area_mm2"])
             z = int(host["role"] == "io")
             row = declared.get("dies", {}).get(name)
             if row:
                 place = PlacedDie(_box(row), row["orientation"], tuple(row["origin_mm"]), row["layer"])
             else:
                 outline = placed.get("dies", {}).get(name)
-                w, h = (outline["width_mm"], outline["height_mm"]) if outline else (side, side)
+                w, h = (outline["width_mm"], outline["height_mm"]) if outline else sides_of(host)
                 place = PlacedDie(Rect(x, y, w, h), "N", (x, y), z)
             host_places[name] = place
             blocks = _host_blocks(hw, host, place.rect, placed=place, declared=placed.get("dies", {}).get(name))

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from functools import lru_cache
-from math import ceil, floor, isfinite, sqrt
+from math import ceil, floor, hypot, isfinite, sqrt
 
 from vlsr.presets import HW_DIR
 from vlsr.spec import load_yaml
@@ -33,15 +33,18 @@ def _characterize(technology, length_mm, clock_ghz, layer, *, placed=False):
 
 
 def controller_route(name, area_mm2, banks, clock_ghz, requested_bytes_per_s, route_length_mm=None,
-                     *, technology=None, cross_section=None):
-    """Size lanes against per-bank and aggregate track budgets, then price the same physical route."""
+                     *, technology=None, cross_section=None, side_mm=None, edge_mm=None):
+    """Size lanes against per-bank and aggregate track budgets, then price the same physical route.
+
+    ``side_mm``: the side the controllers sit on, where the die is no square. ``edge_mm``: the mm of edge the bus starts along, one number a side (vlsr/bus_edge.py); the budgets
+    inside the die are then those of the cross-section's own metals and as many tracks sideways."""
     if (type(banks) is not int or banks < 1 or not all(
             isfinite(x) and x > 0 for x in (area_mm2, clock_ghz, requested_bytes_per_s))):
         raise ValueError(f"{name}: give positive die area, controller clock, bank count and payload rate")
-    side_mm = sqrt(area_mm2)
+    side_mm = side_mm or sqrt(area_mm2)
     length_mm = side_mm / 2 if route_length_mm is None else route_length_mm
-    if not isfinite(length_mm) or not 0 < length_mm <= side_mm * sqrt(2):
-        raise ValueError(f"{name}: route must be longer than zero and within the {side_mm * sqrt(2):g} mm die diagonal")
+    if not isfinite(length_mm) or not 0 < length_mm <= hypot(side_mm, area_mm2 / side_mm) * (1 + 1e-12):
+        raise ValueError(f"{name}: route must be longer than zero and within the {hypot(side_mm, area_mm2 / side_mm):g} mm die diagonal")
     policy = _controller_policy(technology)
     lane, circuit = _characterize(policy["technology"], length_mm, clock_ghz, policy["layer"])
     area_per_lane_um2 = endpoint_area(policy["technology"], repeater_area_um2=circuit.cell_area_um2)
@@ -53,7 +56,11 @@ def controller_route(name, area_mm2, banks, clock_ghz, requested_bytes_per_s, ro
     if cross_section:
         # Every lane leaves the controllers through one die side. Lanes on the other layers are priced as this layer's.
         pitches = CROSS_SECTION_UM[cross_section]
-        crossing = sum(floor(side_mm * 1e3 * policy["maximum_track_share"] / pitch) for pitch in pitches)
+        if edge_mm:
+            tracks = sum(1e3 / pitch for pitch in pitches)                               # a mm, up; the pair below has as many sideways at both nodes
+            corridor_lanes = floor(sqrt(area_mm2 / banks) * tracks * policy["maximum_track_share"])
+            metal_plane_lanes = floor(area_mm2 * 2 * tracks * policy["maximum_track_share"] / length_mm)
+        crossing = sum(floor(mm * 1e3 * policy["maximum_track_share"] / pitch) for mm in edge_mm or (side_mm,) for pitch in pitches)
         corridor_lanes = min(corridor_lanes, crossing // banks)
     lanes_per_bank = min(ceil(requested_bytes_per_s / (banks * lane_bytes_per_s)),
                          corridor_lanes, metal_plane_lanes // banks)
@@ -84,6 +91,7 @@ def controller_route(name, area_mm2, banks, clock_ghz, requested_bytes_per_s, ro
         "track_area_mm2": lanes * metal_track_area_per_lane_mm2,
         "track_budget_mm2": area_mm2 * policy["maximum_track_share"],
         "route_length_mm": length_mm,
+        **({"edge_mm": list(edge_mm)} if edge_mm else {}),
         "lane_count": lanes, "lanes_per_bank": lanes_per_bank, "clock_ghz": clock_ghz,
         "lane_rate_gbps": lane.lane_rate_gbps, "lane_pitch_um": lane.lane_pitch_um,
         "energy_pj_per_bit": lane.energy_pj_per_bit, "idle_w": lanes * lane.leakage_w_per_lane,

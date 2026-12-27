@@ -123,6 +123,10 @@ OPTIONS: Dict[str, tuple] = {
     "bus_cross_section": (("m8", "m8_m10", "asap7_m9"),
                           "The bus must cross the die edge where the HBM controllers sit: at most half the tracks of these layers on one "
                           "die side. asap7_m9 is for 7 nm: 0.16 um wires at 0.32 um pitch.", "vlsr/fabric_routes.py"),
+    "bus_edge": (("outline", "stacks"),
+                 "Where the bus starts at the die's edge. Left out: along one whole side, at a scaled node of the 45 nm die before it shrank. outline: one whole side of the die as it is. "
+                 "stacks: under the memory stacks and out of the ends of their controllers, on each side that carries one. Needs bus_cross_section. Not in corrected, whose stored results are older.",
+                 "vlsr/bus_edge.py, docs/results/edge_wires.md"),
     "clock_search": (("fine", "halving"),
                      "How a die over its power or junction limit finds its clock. fine, the default since engine behaviour 9: the fastest clock that meets the limit, to 1/128 of the "
                      "rated one. halving: half the clock, then a quarter, as before; a design 1% over lost half its speed. Boards with a stated limit always solved their clock.",

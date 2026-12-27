@@ -475,6 +475,9 @@ layout:
   reticle_field:
     aspect_ratio: 1.25
     source: "Design: round-number budget with a 5:4 rectangular aspect ratio at the catalog reticle area."
+  scanner_field:
+    mm: [26, 33]
+    source: "Maximum exposure field of 26 mm x 33 mm, https://www.asml.com/en/products/euv-lithography-systems/twinscan-nxe-3600d. Checked where a die states its outline_mm; a square die is held to reticle_budget_mm2 only."
   edge_fraction: 0.7
   external_link_on_die_fraction: 0.5
   interposer_device_clearance_mm: 0.5

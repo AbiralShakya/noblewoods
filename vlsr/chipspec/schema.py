@@ -184,6 +184,8 @@ def design_fields(base: Path) -> List[dict]:
           status="assumption", source="vlsr/working_room.py, docs/results/placement.md"),
         F("floorplan.controller_length_mm", "float", "Length of the HBM controller edge on the die.",
           default=d["floorplan.controller_length_mm"], status="assumption", unit="mm"),
+        F("floorplan.outline_mm", "list", "Width and height of the die at its own node, in mm; memory stands on the sides of that width. It must fit a scanner's field, 26 x 33 mm. Left out: a square "
+          "of the design's area, at a scaled node after it has shrunk.", choices=[], default=None, status="assumption", unit="mm", source="vlsr/bus_edge.py, docs/results/edge_wires.md"),
         F("memory.hbm.column_spacing", "choice", "HBM tCCD_S: design_budget (today, 4 command clocks) or jedec_hbm3 "
           "(2 clocks, JESD238A HBM3 value applied to HBM4; HBM4's is not in our sources).",
           choices=["design_budget", "jedec_hbm3"], default="design_budget", status="assumption",

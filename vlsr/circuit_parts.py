@@ -202,6 +202,8 @@ class State:
         """die: fit. The outline takes what the parts add, at an unchanged amount of free area, and the route to the banks grows with its side."""
         if self.die != "fit":
             return
+        if die.get("outline_mm"):
+            raise PartError("circuits.die: fit moves the outline and the chip states one (floorplan.outline_mm); use fixed")
         die["area_mm2"] = self.outline_mm2 + self.grown_mm2
         if die["area_mm2"] <= 0:
             raise PartError("circuits: the parts take more area away than the die has")

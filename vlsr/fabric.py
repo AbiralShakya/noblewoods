@@ -491,16 +491,19 @@ def _port_geometry(used, medium, host, bandwidth, count, owner, *, lanes=None, e
     return {}
 
 
-def _layout_edges(name, width, fraction, ports, clearance):
-    """Pack each endpoint on one square-die side. Outside devices occupy a second rail."""
+def _layout_edges(name, width, fraction, ports, clearance, height=None, stack=None):
+    """Pack each endpoint on one die side, square unless ``height`` is given. Outside devices occupy a second rail. ``stack``: width of a memory stack
+    where the bus is counted from the stacks (accuracy.bus_edge): as many stand on a side as fit by it, and the side across is taken second."""
+    sides = {side: [] for side in (("north", "south", "east", "west") if stack else ("north", "east", "south", "west"))}
+    length = {side: width if height is None or side in ("north", "south") else height for side in sides}
     available = width * fraction
-    sides = {side: [] for side in ("north", "east", "south", "west")}
     for port in sorted(ports, key=lambda p: -max(p["mm"], math.sqrt(p["outside_area_mm2"]))):
         outline = math.sqrt(port["outside_area_mm2"])
         rail = outline + clearance if outline else float()
-        chosen = next((side for side in sides.values()
-                       if sum(p["mm"] for p in side) + port["mm"] <= available
-                       and sum(p["rail_mm"] for p in side) + rail <= width), None)
+        chosen = next((side for at, side in sides.items()
+                       if sum(p["mm"] for p in side) + port["mm"] <= length[at] * fraction
+                       and ((len(side) + 1) * (stack + clearance) <= length[at] + clearance + 1e-9 if stack and outline else
+                            sum(p["rail_mm"] for p in side) + rail <= length[at])), None)
         if chosen is None:
             required = sum(p["mm"] for p in ports)
             raise ValueError(f"{name}: {port['owner']} occupies {port['mm']:.2f} mm contiguous edge and "
@@ -584,6 +587,11 @@ def _node_die_area(die, resources, profile, edge_fraction, clearance):
     if outlines:
         columns = math.ceil(len(outlines) / 2)
         width = max(width, columns * max(outlines) + (columns - 1) * clearance)
+    if die.get("outline_mm"):                              # stated at the node itself: nothing to shrink
+        if die["outline_mm"][0] < width:
+            raise ValueError(f"hardware.dies.{die['name']}.outline_mm: the memory beside it needs a side of {width:g} mm, this one is {die['outline_mm'][0]:g}")
+        die["node_scaling"] = {"node_nm": scaling.node, "used_node_mm2": used_node, "limited_by": "outline_mm", "rule": "the stated outline at this node"}
+        return
     area = max(content, width ** 2)
     die["area_mm2"] = area
     die["node_scaling"] = {"node_nm": scaling.node, "area_45nm_mm2": area_45, "used_45nm_mm2": used_45,
@@ -593,9 +601,9 @@ def _node_die_area(die, resources, profile, edge_fraction, clearance):
                            "rule": "area_45 x used_node / used_45, floored by the edge ports' shoreline"}
 
 
-def _layout_bonds(name, area, fraction, windows, keepout):
-    """Pack overlap windows on a square face with an explicit peripheral keep-out."""
-    side = min(math.sqrt(area * fraction), math.sqrt(area) - keepout - keepout)
+def _layout_bonds(name, area, fraction, windows, keepout, short=None):
+    """Pack overlap windows on a square face with an explicit peripheral keep-out. ``short``: the shorter side of a die that is no square."""
+    side = min(math.sqrt(area * fraction), (short or math.sqrt(area)) - keepout - keepout)
     x = y = row = float()
     for window in sorted(windows, key=lambda w: -w["area_mm2"]):
         width = math.sqrt(window["area_mm2"])
@@ -610,12 +618,13 @@ def _layout_bonds(name, area, fraction, windows, keepout):
 
 def _outline_area(dies, edge_sides, ranks):
     """Construct adjacent rank boxes with outside-device rails on their allocated sides."""
-    logic_side = max(math.sqrt(d["area_mm2"]) for d in dies.values())
+    from vlsr.bus_edge import sides_of
+    width, height = (max(row) for row in zip(*map(sides_of, dies.values())))
     rail = defaultdict(float)
     for sides in edge_sides.values():
         for side, ports in sides.items():
             rail[side] = max(rail[side], *(p["rail_mm"] for p in ports), float())
-    return ranks * (logic_side + rail["east"] + rail["west"]) * (logic_side + rail["north"] + rail["south"])
+    return ranks * (width + rail["east"] + rail["west"]) * (height + rail["north"] + rail["south"])
 
 
 def _sram_bytes(tier, sku):
@@ -781,7 +790,7 @@ def _sram_clock(m, own_ghz, array_ghz, macro_ghz=None):
     m["assumptions"]["bandwidth"] = m["assumptions"].get("bandwidth", "") + f" Used at {use:.4g} GHz (accuracy.sram_clock, accuracy.corner)."
 
 
-def _bus_cross_section(stacked):
+def _bus_cross_section(stacked, host, tiers):
     """accuracy.bus_cross_section: the layers whose tracks on one die side carry the bus. A stacked memory lands over the die, not at an edge."""
     from vlsr import node_scaling
     from vlsr.accuracy import choice
@@ -791,7 +800,8 @@ def _bus_cross_section(stacked):
     scaling = node_scaling.active()
     if layers == "asap7_m9" and (scaling is None or scaling.node != 7):
         raise ValueError("accuracy.bus_cross_section: asap7_m9 is a 7 nm wire; use m8 or m8_m10")
-    return {"cross_section": layers}
+    from vlsr.bus_edge import edge
+    return {"cross_section": layers, **(edge(host, tiers) if choice("bus_edge") else {})}
 
 
 def _tier_fields(tier):
@@ -1517,7 +1527,7 @@ def _validate_dies(data):
     for die in dies.values():
         _keys(die, ["name", "area_mm2", "node", "role"],
               ["count", "edge_fraction", "bond_fraction", "controller_length_mm", "bus_clock_ratio", "source",
-               "assumptions"])
+               "assumptions", "outline_mm"])
         if _count(die.get("count", limits["dies_per_record"]), "physical die count") != limits["dies_per_record"]:
             raise ValueError(f"{die['name']}: one connected physical die per die record; declare chips_per_package to scale out")
         die["count"] = limits["dies_per_record"]
@@ -1525,6 +1535,10 @@ def _validate_dies(data):
         if not isinstance(die["role"], str) or die["role"] not in {"logic", "io"}:
             raise ValueError(f"hardware.dies.{die['name']}.role: unsupported die role {die['role']!r}")
         die["area_mm2"] = _positive(die["area_mm2"], "physical die area")
+        if die.get("outline_mm") is not None:
+            from vlsr.bus_edge import checked_outline
+            die["outline_mm"] = list(checked_outline(die["outline_mm"], f"hardware.dies.{die['name']}.outline_mm", die["area_mm2"]))
+            die["area_mm2"] = die["outline_mm"][0] * die["outline_mm"][1]
         if die.get("controller_length_mm") is not None:
             _positive(die["controller_length_mm"], f"hardware.dies.{die['name']}.controller_length_mm")
     compute = [die for die in dies.values() if die["role"] == "logic"]
@@ -1668,10 +1682,11 @@ def _add_delivery(data, die, carrier, levels, topology, links, used, profile, ti
         node = process_node(host["node"], f"hardware.dies.{host['name']}.node")
         stacked = None if "controller_length_mm" in host else _stacked_delivery(host, nonlocal_levels, topology,
                                                                                   profile["array_count"])
-        link, detail = controller_route(name, host["area_mm2"], profile["array_count"], clock, peak,
+        section = _bus_cross_section(stacked, host, topology.values())
+        link, detail = controller_route(name, section.pop("area_mm2", host["area_mm2"]), profile["array_count"], clock, peak,
                                         route_length_mm=(stacked["route_length_mm"] if stacked
                                                          else host.get("controller_length_mm")),
-                                        technology=node.wiring_technology, **_bus_cross_section(stacked))
+                                        technology=node.wiring_technology, side_mm=(host.get("outline_mm") or [None])[0], **section)
         if stacked:
             link["assumptions"] = {**link["assumptions"], **stacked["assumptions"]}
             detail = {**detail, "assumptions": link["assumptions"],
@@ -2371,6 +2386,11 @@ def _offdie_wiring(process):
     return active_techpack().attachment_technology or process.wiring_technology
 
 def _compile_fabric(data, *, serving=False, assertions=None, characterization=None):
+    from vlsr.bus_edge import settle
+    return settle(lambda: _compile_fabric_once(data, serving=serving, assertions=assertions, characterization=characterization))
+
+
+def _compile_fabric_once(data, *, serving=False, assertions=None, characterization=None):
     _keys(data, ["format", "name", "logic", "dies", "tiers", "system", "source"],
           ["power_limit_w", "power_limit_scope", "thermal", "cooling", "carrier_link", "classification", "assumptions",
            "proxy_inputs", "timing_pipeline", "floorplan", "fusion_patterns", "_catalog_floorplan_lengths", "clock_domains",
@@ -2476,7 +2496,7 @@ def _compile_fabric(data, *, serving=False, assertions=None, characterization=No
     for die in dies.values():
         uses_wafer = stitch is not None and die["role"] == "logic"
         outline_limit = wafer_budget_mm2(die) if uses_wafer else layout_default("reticle_budget_mm2", "mm²")
-        if die["area_mm2"] > outline_limit:
+        if die["area_mm2"] > outline_limit and not die.get("outline_mm"):               # a stated outline was held to the scanner's field
             raise ValueError(f"{die['name']} requests {die['area_mm2']:g} mm², above the {outline_limit:g} mm² "
                              "outline limit for this die class")
     wafer_grid = None
@@ -2761,15 +2781,20 @@ def _compile_fabric(data, *, serving=False, assertions=None, characterization=No
             _node_die_area(die, resources, profile, edge_fraction,
                            layout_default("interposer_device_clearance_mm", "mm") if resources["edge_ports"] else 0.0)
         width = wafer_grid["outer_straight_edge_mm"] if wafer_grid else math.sqrt(die["area_mm2"])
+        height = None
+        from vlsr.bus_edge import stack_beside
+        if die.get("outline_mm") and not wafer_grid:
+            width, height = die["outline_mm"]
         if placement:
             edges, bond, edge_available = floorplan_fabric.budget(placement, die, resources)
         else:
             clearance = (layout_default("interposer_device_clearance_mm", "mm") if resources["edge_ports"] else float())
-            edges = _layout_edges(die["name"], width, edge_fraction, resources["edge_ports"], clearance)
+            edges = _layout_edges(die["name"], width, edge_fraction, resources["edge_ports"], clearance,
+                                  height, stack=stack_beside(die, topology.values()))
             keepout = layout_default("bond_edge_keepout_mm", "mm")
             bond = _layout_bonds(die["name"], die["area_mm2"], bond_fraction, resources["bond_windows"],
-                                 keepout)
-            edge_available = sum(width * edge_fraction for _ in edges)
+                                 keepout, min(width, height or width))
+            edge_available = sum((width if height is None or at in ("north", "south") else height) * edge_fraction for at in edges)
         edge_sides[die["name"]] = edges
         if resources["on_die_mm2"] > die["area_mm2"]:
             raise ValueError(f"{die['name']}: SRAM consumes more area than the die: {resources['on_die_mm2']:.1f} mm² "
