@@ -19,7 +19,7 @@ MODELS = {"qwen4_35b_a3b": "Qwen4-35B-A3B", "qwen3_8b": "Qwen3-8B"}
 MIXES = {"mixed": [(512, 256)] * 12 + [(1024, 512)] * 5 + [(4096, 128)] * 3, "chat": [(512, 256)] * 12 + [(1024, 512)] * 5, "documents": [(4096, 128)]}
 FIRST, PER = (5, 10, 20, 40), (0.05, 0.1, 0.2, 0.4)
 LIMITS, STATED = [(f, p) for f in FIRST for p in PER], "10s|0.2s"
-STEP_TOKENS = (512, 2048)
+STEP_TOKENS = (512, 2048, 4096)
 PACES = (0.05, 0.1)
 PEAK = 10
 LOADS = (0.98, 0.25)          # a fleet sized for its peak: each chip near its highest rate, then the same chips at a quarter of the load
@@ -142,7 +142,6 @@ def room(model):
 
 
 def main():
-    out = json.loads((HERE / "results.json").read_text()) if (HERE / "results.json").exists() else {}
     only = [a for a in sys.argv[1:] if a in MODELS] or list(MODELS)
     for mapper in [a for a in sys.argv[1:] if a not in MODELS] or ["accelforge", "analytic"]:
         held = prices(mapper)
@@ -168,6 +167,7 @@ def main():
                    "mixes": {c: {"mixed": top[c][0], **{m: more[c][m, None, 0, 0.0] for m in ("chat", "documents")}} for c in NAMES}, "caps": {c: {str(w): more[c]["mixed", w, 0, 0.0] for w in CAPS} for c in NAMES},
                    "paced": {c: {str(p): more[c]["mixed", None, 0, p] for p in PACES} for c in NAMES},
                    "offered": {c: {str(r): {str(p): runs[mapper, model, c, r, top[c][1] or 2048, p, space] for p in (0.0, *PACES)} for r in offered} for c in NAMES}}
+            out = json.loads((HERE / "results.json").read_text()) if (HERE / "results.json").exists() else {}          # read late: another run may have added its part
             out.setdefault(mapper, {})[model] = res
             (HERE / "results.json").write_text(json.dumps(out, indent=1) + "\n")
             show(mapper, model, res)
