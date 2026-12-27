@@ -1,4 +1,5 @@
 """The weight streams of docs/results/hbm_replay.md: every byte once, spread over the channels, and the stored runs in a sensible order. No Ramulator needed."""
+import importlib.util
 import json
 import sys
 from pathlib import Path
@@ -6,8 +7,10 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "repro/hbm_replay"))
-import run as replay  # noqa: E402
+_spec = importlib.util.spec_from_file_location("hbm_replay_run", ROOT / "repro/hbm_replay/run.py")      # by path: several studies have a run.py
+replay = importlib.util.module_from_spec(_spec)
+sys.modules[_spec.name] = replay
+_spec.loader.exec_module(replay)
 
 
 @pytest.mark.parametrize("chip", ["base", "D"])

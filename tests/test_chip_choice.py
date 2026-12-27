@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def parts():
     paths = [str(ROOT / "repro" / d) for d in ("chip_choice", "fixed_area")]
     sys.path[:0] = paths
+    kept = {name: sys.modules.pop(name) for name in ("run", "study") if name in sys.modules}      # another study's, already loaded
     try:
         yield __import__("run"), __import__("study")
     finally:
@@ -19,6 +20,7 @@ def parts():
             sys.path.remove(p)
         for name in ("run", "study"):
             sys.modules.pop(name, None)
+        sys.modules.update(kept)
 
 
 def test_d_is_the_split_of_the_fixed_area_study(parts):
