@@ -10,6 +10,8 @@ import os
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import replace
 
+from pathlib import Path
+
 import pytest
 
 from vlsr import ui_engine
@@ -183,12 +185,14 @@ def read(hw, row_bytes, level="hbm", spans=(), rows=1, table_bytes=1 << 24):
     return declared_traffic(op, {"table": next(m for m in hw.memory if m.name == level)}, hw)[level]["table"]
 
 
-def test_h100_random_reads_are_derived_from_hbm3_timing():
+def test_h100_random_reads_are_derived_from_hbm3_replays():
     hw = load_hw(H100)
     hbm = next(level for level in hw.memory if level.name == "hbm")
-    # One 2 CK burst at the installed clock per 71 CK row cycle of the 1.6 GHz HBM3 reference.
-    burst_ns, row_cycle_ns = 2 / hbm.controller_pipeline["clock_ghz"], (45 + 26) * 0.625
-    assert hbm.random_access_efficiency == pytest.approx(burst_ns / row_cycle_ns, rel=1e-4)
+    # Whole rows of 2,048 bytes at random addresses over the rate of a stream, both replayed in Ramulator's HBM3, times the record's stream (docs/results/for_sale.md).
+    runs = json.loads((Path(__file__).resolve().parents[1] / "vlsr/backends/ramulator_data/hbm3.json").read_text())["results"]
+    stream = next(r for r in runs if r["pattern"] == {"kind": "stream_read"})["bandwidth_fraction"]
+    rows = next(r for r in runs if r["pattern"].get("kind") != "stream_read" and 2048 in r["pattern"].values() and r["writes_served"] == 0)["useful_bandwidth_fraction"]
+    assert hbm.random_access_efficiency == pytest.approx(rows / stream * 0.931, rel=2e-3)
     assert hbm.staging_buffer_bytes["l2"] == pytest.approx(hbm.bandwidth_bytes_per_s * 353e-9)
     assert read(hw, 128).random and read(hw, 1024).random
     assert not read(hw, 2304).random and not read(hw, 3 << 20).random
