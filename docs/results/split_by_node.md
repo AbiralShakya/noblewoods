@@ -8,6 +8,8 @@ Bringing the bus in from a second side of the die is worth 1.20 to 1.61, for alm
 **Corrected the same day: the second side is there on 202 mm2 and not on 840.** A stack's wires start under its 12.8 mm, not along the whole side. On 202 mm2 the gains of 1.23 to 1.49 stand. On 400 mm2 two sides give 1.44 times the wires counted here for one and 1.23 times the speed, not 1.45. On 840 mm2 they give 1.04 times the wires of
 two stacks on one side, so the 1.31 to 1.61 there need four stacks. The rows "two sides" below at 400 and 840 mm2 are what that many wires would give, not what two stacks can bring in: [two_sides.md](two_sides.md).
 
+**So for the 202 mm2 chip read the rows with two sides, since its two stacks fit no other way:** rebalanced over plain 1.12 on Qwen4-35B-A3B (757 to 851 tokens/s), 1.23 on Qwen3-8B (710 to 872) and 1.45 on Muse Glimmer (296 to 431), about what it is at 45 nm. The 1.09, 1.12 and 1.25 of the first table there rest on half the wires.
+
 Decode, 16 users, 4,096 tokens, INT8 weights, two HBM4 stacks everywhere. Predictions, written first: [split_by_node.md](../predictions/split_by_node.md).
 `python repro/split_by_node/run.py tables` makes the tables from the stored runs; `sweep` runs them again, about 35 minutes on two workers, and resumes.
 

@@ -2,6 +2,8 @@
 
 **Because a scanner prints at most 26 x 33 mm, 858 mm2, and the large accelerators sit just under it. The repository took the round number and never gave the reason.** It hides three things. A square die of 840 mm2 cannot be printed. The rebalanced chip starts to wait for its edge at about 330 mm2, so its last 500 mm2 give less than its first. And for each wafer, four dies of 210 give more tokens than one of 840 at nearly any defect density, while for each dollar of package one large die wins.
 
+**Corrected the same day ([two_sides.md](two_sides.md)).** The engine, and so this page, counts bus wires along the whole side of the die. They start under the memory stacks, 12.8 mm wide each. So two sides give an 840 mm2 die 1.20 times the wires and not 2, and the split 1.08 times the speed and not 1.22: **840 is not shown to be the best size again.** And two stacks do not fit one side of a die under 681 mm2, so smaller dies have two sides already and more wires than counted here: by hand the rebalanced chip starts to wait for its edge near **590 mm2, not at 331 to 355**. The plain chips and the yields are untouched.
+
 Decode, 16 users, 4,096 tokens, INT8 weights, 45 nm, 25 C, the engine's published clock of 6.02 ns. Speeds and energies are **simulations** by this engine; yields and prices are **estimates**; no chip exists. Predictions, written first, in two parts: [die_size.md](../predictions/die_size.md).
 `python repro/die_size/run.py one`, `run.py two`, `four.py`, then `report.py`: about ten minutes with two workers, and it resumes.
 
