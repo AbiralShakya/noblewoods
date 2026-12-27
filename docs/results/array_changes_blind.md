@@ -122,7 +122,7 @@ The second table is the set with memory.
 ## Checks
 
 - Every one of the finished sums is right in all 47 scheduled cases and all 14 with memory. In seven controls the tiles follow each other as (b) assumes, without waiting: every sum is wrong but one of 16,384, which is right by chance.
-- Icarus: pending
+- Icarus Verilog 12 gives the same clocks and sums as Verilator 5 in the four cases that finished there, three of them with waits. Two more were stopped for time (`run.py icarus` finishes them, over five minutes).
 - None of the 39 is in array_rtl, tile_schedule, sum_ports or full_rate. INT8, 128 rows, 16 loaded, 16 tokens, x2 is there at x1, and 128 rows cannot use the second set. In the second set three starts are not new in kind.
 
 ## Against the prediction
