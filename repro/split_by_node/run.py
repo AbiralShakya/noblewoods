@@ -266,18 +266,26 @@ def share(r):
     return [(NAMES.get(k, k), v / r["step_ms"]) for k, v in sorted(r["waits_ms"].items(), key=lambda kv: -kv[1])]
 
 
+def now():
+    """The chips priced again with the bus counted from the two stacks (repro/edge_wires/run.py nodes): 7 nm on all dies, 5 nm on the smallest. The 840 mm2 die there is 26.0 x 32.3 mm."""
+    rows = [r for r in json.loads((ROOT / "repro/edge_wires/nodes.json").read_text()) if "tokens_per_s" in r]
+    return [{**r, "node": r.get("node", 7), "die": min(DIES, key=lambda d: abs(d - r["die"]))} for r in rows]
+
+
 def tables():
-    """{name: Markdown} from the stored rows."""
+    """{name: Markdown} from the stored rows. What ``spend`` and ``wide`` add is over one whole side of wires, as first run; the rest is on the wires two stacks bring in."""
     get = lambda n: [r for r in json.loads((HERE / f"{n}.json").read_text()) if "tokens_per_s" in r]
     sweep, spend, nodes = get("sweep"), get("spend"), get("nodes")
     synth = {(r["library"], r["block"], r["asked"]): r for r in json.loads((HERE / "synth.json").read_text())}
     top = lambda rows: max(rows, key=lambda r: r["tokens_per_s"])
     said = lambda r: ", ".join(f"{n} {100 * p:.0f}%" for n, p in share(r)[:2])
+    again = now()
+    seven = [r for r in again if r["node"] == 7]
     out = {}
     t = ["| Model | Die, mm2 | Best plain: arrays, tokens/s, mm2 used | Best rebalanced | Ratio | The rebalanced one waits for |", "|---|---:|---:|---:|---:|---|"]
     for m in MODELS:
         for die in DIES:
-            a, b = (top([r for r in sweep if (r["model"], r["die"], r["ports"]) == (m, die, p)]) for p in (32, 64))
+            a, b = (top([r for r in seven if (r["model"], r["die"], r["ports"]) == (m, die, p)]) for p in (32, 64))
             t.append(f"| {MODELS[m]} | {die:.0f} | {a['arrays']}, {a['tokens_per_s']:.0f}, {a['used_mm2']:.0f} | {b['arrays']}, {b['tokens_per_s']:.0f}, {b['used_mm2']:.0f} | {b['tokens_per_s'] / a['tokens_per_s']:.2f} | {said(b)} |")
     out["best"] = t
     t = ["| First count tried at which the bus is the largest wait | " + " | ".join(f"{d:.0f} mm2" for d in DIES) + " |", "|---|" + "---:|" * len(DIES)]
@@ -285,7 +293,7 @@ def tables():
         for p, n in ((32, "plain"), (64, "rebalanced")):
             row = []
             for die in DIES:
-                over = [r["arrays"] for r in sorted(sweep, key=lambda r: r["arrays"]) if (r["model"], r["die"], r["ports"]) == (m, die, p) and share(r)[0][0] == "the bus"]
+                over = [r["arrays"] for r in sorted(seven, key=lambda r: r["arrays"]) if (r["model"], r["die"], r["ports"]) == (m, die, p) and share(r)[0][0] == "the bus"]
                 row.append(str(over[0]) if over else "never")
             t.append(f"| {MODELS[m]}, {n} | " + " | ".join(row) + " |")
     out["takeover"] = t
@@ -304,8 +312,8 @@ def tables():
     out["spend"] = t
     t = ["| Model | Node, die mm2 | Best plain: arrays, tokens/s, mm2 used | Best rebalanced | Ratio | Plain waits for | Rebalanced waits for |", "|---|---|---:|---:|---:|---|---|"]
     for m in MODELS:
-        for n, die, rows in ((45, "840", [r for r in nodes if r["node"] == 45]), (7, "202", [r for r in sweep if r["die"] == DIES[0]]), (5, "202", [r for r in nodes if r["node"] == 5 and r["die"] == DIES[0]]),
-                             (7, "840", [r for r in sweep if r["die"] == 840.0]), (5, "840", [r for r in nodes if r["node"] == 5 and r["die"] == 840.0])):
+        for n, die, rows in ((45, "840", [r for r in nodes if r["node"] == 45]), (7, "202", [r for r in seven if r["die"] == DIES[0]]), (5, "202", [r for r in again if r["node"] == 5]),
+                             (7, "840", [r for r in seven if r["die"] == 840.0]), (5, "840", [r for r in nodes if r["node"] == 5 and r["die"] == 840.0])):
             a, b = (top([r for r in rows if r["model"] == m and r["ports"] == p]) for p in (32, 64))
             t.append(f"| {MODELS[m]} | {n} nm, {die} | {a['arrays']}, {a['tokens_per_s']:.0f}, {a['used_mm2']:.0f} | {b['arrays']}, {b['tokens_per_s']:.0f}, {b['used_mm2']:.0f} | {b['tokens_per_s'] / a['tokens_per_s']:.2f} | {said(a)} | {said(b)} |")
     out["nodes"] = t

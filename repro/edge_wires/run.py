@@ -132,9 +132,10 @@ def node(job):
 
 def node_jobs():
     kinds = {"plain": dict(ports=32, load=8, lanes=1), "rebalanced": dict(ports=64, load=16, lanes=2)}
-    counts = {(14.2, 14.2): {"plain": (20, 24, 28), "rebalanced": (12, 16, 20, 23)}, (20.0, 20.0): {"plain": (32, 40, 48, 56), "rebalanced": (24, 32, 48)}, tuple(TALL): {"plain": (32, 48, 64), "rebalanced": (32, 48, 64)}}
+    counts = {(14.2, 14.2): {"plain": (8, 12, 16, 20, 24, 28), "rebalanced": (4, 8, 12, 16, 20, 23)}, (20.0, 20.0): {"plain": (16, 24, 32, 40, 48, 56), "rebalanced": (8, 12, 16, 24, 32, 48)},
+              tuple(TALL): {"plain": (16, 32, 48, 64, 96, 120), "rebalanced": (8, 16, 32, 48, 64, 96)}}
     out = [(dict(arrays=a, **kinds[k]), list(o), m) for o, by in counts.items() for m in MODELS for k, some in by.items() for a in some]
-    return out + [(dict(arrays=a, **kinds[k], node=5, kit="asap5", sides=2), [14.2, 14.2], m) for m in MODELS for k, some in (("plain", (32, 48, 64)), ("rebalanced", (16, 24, 32))) for a in some]
+    return out + [(dict(arrays=a, **kinds[k], node=5, kit="asap5", sides=2), [14.2, 14.2], m) for m in MODELS for k, some in (("plain", (32, 48, 64)), ("rebalanced", (16, 24, 32, 48, 64))) for a in some]
 
 
 STUDIES = {"published": (published, published_jobs), "sizes": (size, size_jobs), "nodes": (node, node_jobs)}

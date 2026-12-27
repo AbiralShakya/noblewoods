@@ -2,39 +2,37 @@
 
 **ASAP7 and ASAP5 are open predictive kits, not a foundry's process, and no such chip exists.** Speeds are simulations by this repository's engine, areas and delays of single blocks are synthesis without wires between cells, and hand estimates are marked.
 
-**Yes. At 45 nm the split decides; at 7 and at 5 nm the wires at the die's edge do.** On the same die the rebalanced chip is 1.33 to 1.36 times a plain one at 45 nm, 1.06 to 1.25 at 7 nm and 1.06 to 1.14 at 5 nm. The spare area is worth little as more arrays or as SRAM.
-Bringing the bus in from a second side of the die is worth 1.20 to 1.61, for almost no area. With those wires in place the split is worth 1.12 to 1.45 again. **So: wires first, then the split.**
+**Yes, by the size of the die. At 45 nm the split decides. At 7 and 5 nm two memory stacks bring in the same wires whatever the die, and a large die waits for them.** On the same die the rebalanced chip is 1.33 to 1.36 times a plain one at 45 nm. At 7 nm it is 1.13 to 1.45 times on 202 mm2, 1.11 to 1.20 on 400 and 1.06 to 1.12 on 840; at 5 nm 1.10 to 1.14.
+**The large die buys little:** four times the silicon gives 1.02 times the speed on Qwen4-35B-A3B, 1.31 on Qwen3-8B and 1.36 on Muse Glimmer, each at its best at 7 nm. More stacks, or a faster bus, come before more area.
 
-**Corrected the same day: the second side is there on 202 mm2 and not on 840.** A stack's wires start under its 12.8 mm, not along the whole side. On 202 mm2 the gains of 1.23 to 1.49 stand. On 400 mm2 two sides give 1.44 times the wires counted here for one and 1.23 times the speed, not 1.45. On 840 mm2 they give 1.04 times the wires of
-two stacks on one side, so the 1.31 to 1.61 there need four stacks. The rows "two sides" below at 400 and 840 mm2 are what that many wires would give, not what two stacks can bring in: [two_sides.md](two_sides.md).
-
-**So for the 202 mm2 chip read the rows with two sides, since its two stacks fit no other way:** rebalanced over plain 1.12 on Qwen4-35B-A3B (757 to 851 tokens/s), 1.23 on Qwen3-8B (710 to 872) and 1.45 on Muse Glimmer (296 to 431), about what it is at 45 nm. The 1.09, 1.12 and 1.25 of the first table there rest on half the wires.
+**Corrected the same day.** The first run counted the bus along one whole side of the die. A stack's wires start under its 12.8 mm, and two stacks stand on two sides of a small die. The tables marked "now" are priced again with the engine's own count, `accuracy.bus_edge: stacks` ([edge_wires.md](edge_wires.md)): twice the wires on 202 mm2, 1.44 times on 400 and 0.99 on 840. The first run had the split at 1.09 to 1.25 on 202 mm2, on half the wires.
+Two tables further down are still the first run's: they ask what more wires than two stacks bring in would be worth.
 
 Decode, 16 users, 4,096 tokens, INT8 weights, two HBM4 stacks everywhere. Predictions, written first: [split_by_node.md](../predictions/split_by_node.md).
-`python repro/split_by_node/run.py tables` makes the tables from the stored runs; `sweep` runs them again, about 35 minutes on two workers, and resumes.
+`python repro/split_by_node/run.py tables` makes the tables from the stored runs. `python repro/edge_wires/run.py nodes` runs the tables marked "now" again and `repro/split_by_node/run.py sweep` the others; both resume.
 
-## The table
+## The table, now
 
-"Plain" is more arrays of 64x64 as published, each with its 32 sum ports, an 8-row loader and 16 lanes. "Rebalanced" has 64 ports, 16 rows and 32 lanes for each array (40 at 45 nm). Each is the fastest count tried that fits.
+"Plain" is more arrays of 64x64 as published, each with its 32 sum ports, an 8-row loader and 16 lanes. "Rebalanced" has 64 ports, 16 rows and 32 lanes for each array (40 at 45 nm). Each is the fastest count tried that fits. The 840 mm2 die at 7 nm is 26.0 x 32.3 mm, with a stack on each of two sides; at 5 nm its rows are the first run's, with 1% more wires.
 
 <!-- table:nodes -->
 
 | Model | Node, die mm2 | Best plain: arrays, tokens/s, mm2 used | Best rebalanced | Ratio | Plain waits for | Rebalanced waits for |
 |---|---|---:|---:|---:|---|---|
 | Qwen4-35B-A3B | 45 nm, 840 | 10, 370, 790 | 8, 492, 780 | 1.33 | loading and multiplying 44%, sums at the local SRAM 35% | the bus 47%, loading and multiplying 28% |
-| Qwen4-35B-A3B | 7 nm, 202 | 24, 514, 173 | 16, 558, 138 | 1.09 | the bus 66%, sums at the local SRAM 20% | the bus 67%, loading and multiplying 16% |
-| Qwen4-35B-A3B | 5 nm, 202 | 32, 749, 87 | 16, 811, 53 | 1.08 | the bus 71%, sums at the local SRAM 15% | the bus 69%, sums at the local SRAM 13% |
-| Qwen4-35B-A3B | 7 nm, 840 | 32, 781, 227 | 32, 875, 266 | 1.12 | the bus 42%, vector lanes 24% | the bus 53%, loading and multiplying 21% |
+| Qwen4-35B-A3B | 7 nm, 202 | 28, 757, 200 | 23, 858, 194 | 1.13 | the bus 41%, sums at the local SRAM 24% | the bus 53%, loading and multiplying 26% |
+| Qwen4-35B-A3B | 5 nm, 202 | 32, 1177, 87 | 32, 1343, 101 | 1.14 | the bus 38%, sums at the local SRAM 26% | the bus 46%, vector lanes 18% |
+| Qwen4-35B-A3B | 7 nm, 840 | 32, 778, 227 | 32, 871, 266 | 1.12 | the bus 42%, vector lanes 24% | the bus 53%, loading and multiplying 20% |
 | Qwen4-35B-A3B | 5 nm, 840 | 32, 1187, 87 | 32, 1357, 101 | 1.14 | the bus 38%, sums at the local SRAM 26% | the bus 46%, vector lanes 19% |
 | Qwen3-8B | 45 nm, 840 | 10, 298, 790 | 8, 396, 780 | 1.33 | sums at the local SRAM 74%, shared SRAM 24% | loading and multiplying 99%, vector lanes 1% |
-| Qwen3-8B | 7 nm, 202 | 28, 536, 200 | 23, 602, 194 | 1.12 | the bus 57%, sums at the local SRAM 42% | the bus 97%, loading and multiplying 3% |
-| Qwen3-8B | 5 nm, 202 | 64, 881, 167 | 32, 933, 101 | 1.06 | the bus 97%, shared SRAM 2% | the bus 97%, shared SRAM 2% |
-| Qwen3-8B | 7 nm, 840 | 64, 1071, 443 | 64, 1153, 520 | 1.08 | the bus 54%, sums at the local SRAM 43% | the bus 95%, shared SRAM 3% |
+| Qwen3-8B | 7 nm, 202 | 28, 710, 200 | 23, 872, 194 | 1.23 | sums at the local SRAM 99%, vector lanes 1% | loading and multiplying 51%, the bus 48% |
+| Qwen3-8B | 5 nm, 202 | 64, 1503, 167 | 64, 1693, 196 | 1.13 | the bus 53%, sums at the local SRAM 44% | the bus 96%, shared SRAM 3% |
+| Qwen3-8B | 7 nm, 840 | 64, 1066, 443 | 64, 1145, 520 | 1.07 | the bus 54%, sums at the local SRAM 43% | the bus 95%, shared SRAM 3% |
 | Qwen3-8B | 5 nm, 840 | 64, 1517, 167 | 64, 1722, 196 | 1.13 | the bus 52%, sums at the local SRAM 44% | the bus 96%, shared SRAM 3% |
 | Muse Glimmer 30B | 45 nm, 840 | 10, 118, 790 | 8, 160, 780 | 1.36 | sums at the local SRAM 70%, shared SRAM 27% | loading and multiplying 94%, sums at the local SRAM 5% |
-| Muse Glimmer 30B | 7 nm, 202 | 28, 279, 200 | 23, 350, 194 | 1.25 | sums at the local SRAM 95%, the bus 3% | the bus 84%, sums at the local SRAM 14% |
-| Muse Glimmer 30B | 5 nm, 202 | 32, 459, 87 | 32, 513, 101 | 1.12 | sums at the local SRAM 75%, the bus 23% | the bus 99%, vector lanes 1% |
-| Muse Glimmer 30B | 7 nm, 840 | 64, 556, 443 | 64, 590, 520 | 1.06 | sums at the local SRAM 60%, the bus 36% | the bus 97%, vector lanes 2% |
+| Muse Glimmer 30B | 7 nm, 202 | 28, 296, 200 | 23, 431, 194 | 1.45 | sums at the local SRAM 96%, vector lanes 2% | loading and multiplying 80%, sums at the local SRAM 18% |
+| Muse Glimmer 30B | 5 nm, 202 | 64, 777, 167 | 64, 857, 196 | 1.10 | sums at the local SRAM 61%, the bus 37% | the bus 97%, vector lanes 2% |
+| Muse Glimmer 30B | 7 nm, 840 | 64, 554, 443 | 64, 585, 520 | 1.06 | sums at the local SRAM 56%, the bus 41% | the bus 97%, vector lanes 2% |
 | Muse Glimmer 30B | 5 nm, 840 | 64, 783, 167 | 64, 876, 196 | 1.12 | sums at the local SRAM 61%, the bus 35% | the bus 97%, vector lanes 2% |
 
 <!-- end -->
@@ -44,8 +42,8 @@ What to spend on:
 | | What binds | Spend area on |
 |---|---|---|
 | 45 nm, 840 mm2 | The array's own three terms: loading for experts, sums for dense products | Sum ports, the loader and lanes, as in [fixed_area.md](fixed_area.md). Not more arrays |
-| 7 nm | The bus, from 8 to 48 rebalanced arrays on, by model and die. Muse Glimmer on 202 mm2: sums, then area | First 16 to 32 rebalanced arrays, 140 to 270 mm2 (64 for a dense model on 840). Then wires, not area: a second side, or a faster bus. With them ports, loader and lanes pay again. SRAM last |
-| 5 nm | The same bus, sooner in area: the same 16 to 32 arrays take 53 to 101 mm2 | The same. The rest of the die has no good use in this machine: by hand, several small dies have more edge for the same silicon than a large one |
+| 7 nm | The bus, from 12 to 48 rebalanced arrays on, by model and die. On 202 mm2 the two dense models run out of area first | First 23 to 32 rebalanced arrays, 194 to 266 mm2 (up to 64 for a dense model on 840, for 6% more). Then wires, not area: more stacks, or a faster bus. SRAM last |
+| 5 nm | The same bus: 32 arrays take 101 mm2 | The same, on the smallest die that holds the stacks: 840 mm2 gives 1.01 to 1.02 times what 202 does |
 
 ## Why: the equation
 
@@ -56,53 +54,53 @@ $$t = \max\left(M,\ \frac{64}{r},\ \frac{64\,M}{p},\ \frac{4096\,A}{B_{bus}},\ \
 The first three terms are what the split of [fixed_area.md](fixed_area.md) buys. The last two grow with the number of arrays, and no logic makes them smaller. At 45 nm eight or ten arrays fill 840 mm2 and the first three bind. At 7 nm an array with its lanes
 takes 6.7 mm2 and not 71, so a chip runs into the bus.
 
-The bus is half the tracks of one die side at a 0.32 um pitch. It is short of HBM's 2.78 TB/s on every die here: 0.84 TB/s at 202 mm2, 1.18 at 400 and 1.71 at 840.
+The bus is half the tracks, at a 0.32 um pitch, of the edge its stacks cover: two times 14.2 to 14.4 mm. That is 1.68 to 1.70 TB/s **on every die here**, short of HBM's 2.78.
 
-| Bus takes over at, by hand | 202 mm2 | 400 mm2 | 840 mm2 | HBM would, any die |
-|---|---:|---:|---:|---:|
-| Experts, one or two tokens a tile: plain, rebalanced | 9, 4 | 12, 6 | 18, 9 | 29, 14 |
-| Dense, 16 tokens a tile: plain, rebalanced | 35, 17 | 49, 24 | 71, 35 | 115, 57 |
+| By hand | The bus takes over at | HBM would |
+|---|---:|---:|
+| Experts, one or two tokens a tile: plain, rebalanced | 18, 9 | 29, 14 |
+| Dense, 16 tokens a tile: plain, rebalanced | 70, 35 | 115, 57 |
 
-Whole models, simulated:
+Whole models, simulated, now:
 
 <!-- table:takeover -->
 
 | First count tried at which the bus is the largest wait | 202 mm2 | 400 mm2 | 840 mm2 |
 |---|---:|---:|---:|
-| Qwen4-35B-A3B, plain | 12 | 16 | 32 |
-| Qwen4-35B-A3B, rebalanced | 8 | 8 | 16 |
-| Qwen3-8B, plain | 24 | 32 | 48 |
-| Qwen3-8B, rebalanced | 16 | 24 | 32 |
-| Muse Glimmer 30B, plain | never | 56 | 96 |
-| Muse Glimmer 30B, rebalanced | 20 | 32 | 48 |
+| Qwen4-35B-A3B, plain | 20 | 24 | 32 |
+| Qwen4-35B-A3B, rebalanced | 12 | 12 | 16 |
+| Qwen3-8B, plain | never | 40 | 48 |
+| Qwen3-8B, rebalanced | never | 24 | 32 |
+| Muse Glimmer 30B, plain | never | never | 96 |
+| Muse Glimmer 30B, rebalanced | never | 48 | 48 |
 
 <!-- end -->
 
-A model lies between or above the two rows by hand because its attention, recurrent state and dense products wait for other things.
+The dies differ by their shared parts only in what fits: a full 202 mm2 holds 28 plain or 23 rebalanced arrays. A model lies between or above the two rows by hand because its attention, recurrent state and dense products wait for other things.
 
-## 7 nm: plain against rebalanced on the same die
+## 7 nm: plain against rebalanced on the same die, now
 
 <!-- table:best -->
 
 | Model | Die, mm2 | Best plain: arrays, tokens/s, mm2 used | Best rebalanced | Ratio | The rebalanced one waits for |
 |---|---:|---:|---:|---:|---|
-| Qwen4-35B-A3B | 202 | 24, 514, 173 | 16, 558, 138 | 1.09 | the bus 67%, loading and multiplying 16% |
-| Qwen4-35B-A3B | 400 | 32, 645, 227 | 24, 700, 202 | 1.09 | the bus 62%, loading and multiplying 18% |
-| Qwen4-35B-A3B | 840 | 32, 781, 227 | 32, 875, 266 | 1.12 | the bus 53%, loading and multiplying 21% |
-| Qwen3-8B | 202 | 28, 536, 200 | 23, 602, 194 | 1.12 | the bus 97%, loading and multiplying 3% |
-| Qwen3-8B | 400 | 48, 735, 335 | 32, 857, 265 | 1.17 | the bus 96%, loading and multiplying 3% |
-| Qwen3-8B | 840 | 64, 1071, 443 | 64, 1153, 520 | 1.08 | the bus 95%, shared SRAM 3% |
-| Muse Glimmer 30B | 202 | 28, 279, 200 | 23, 350, 194 | 1.25 | the bus 84%, sums at the local SRAM 14% |
-| Muse Glimmer 30B | 400 | 56, 417, 389 | 32, 473, 265 | 1.13 | the bus 88%, sums at the local SRAM 10% |
-| Muse Glimmer 30B | 840 | 64, 556, 443 | 64, 590, 520 | 1.06 | the bus 97%, vector lanes 2% |
+| Qwen4-35B-A3B | 202 | 28, 757, 200 | 23, 858, 194 | 1.13 | the bus 53%, loading and multiplying 26% |
+| Qwen4-35B-A3B | 400 | 40, 784, 281 | 32, 871, 266 | 1.11 | the bus 53%, loading and multiplying 20% |
+| Qwen4-35B-A3B | 840 | 32, 778, 227 | 32, 871, 266 | 1.12 | the bus 53%, loading and multiplying 20% |
+| Qwen3-8B | 202 | 28, 710, 200 | 23, 872, 194 | 1.23 | loading and multiplying 51%, the bus 48% |
+| Qwen3-8B | 400 | 48, 899, 335 | 32, 1080, 266 | 1.20 | the bus 52%, loading and multiplying 47% |
+| Qwen3-8B | 840 | 64, 1066, 443 | 64, 1145, 520 | 1.07 | the bus 95%, shared SRAM 3% |
+| Muse Glimmer 30B | 202 | 28, 296, 200 | 23, 431, 194 | 1.45 | loading and multiplying 80%, sums at the local SRAM 18% |
+| Muse Glimmer 30B | 400 | 56, 493, 389 | 48, 570, 393 | 1.16 | the bus 82%, sums at the local SRAM 12% |
+| Muse Glimmer 30B | 840 | 64, 554, 443 | 64, 585, 520 | 1.06 | the bus 97%, vector lanes 2% |
 
 <!-- end -->
 
-Past the best count a chip gets slower, not only no faster: 120 plain arrays give 538 tokens/s on Qwen4-35B-A3B where 32 give 781. The engine gives every array a part of each operation, and parts that small are padded and moved more often. A real chip would leave arrays idle.
+Past the best count a chip gets slower, not only no faster: 120 plain arrays give 535 tokens/s on Qwen4-35B-A3B where 32 give 778. The engine gives every array a part of each operation, and parts that small are padded and moved more often. A real chip would leave arrays idle.
 
 ## 7 nm: what the spare area is worth
 
-Times as fast as the best rebalanced chip on that die. Columns are the model and the die in mm2.
+**The first run, over one whole side of wires.** On 202 mm2 "two sides" is what two stacks bring in, and so is already in the tables above. On 400 and 840 mm2 it takes more: four stacks at 840. Times as fast as the best rebalanced chip on that die with one side. Columns are the model and the die in mm2.
 
 <!-- table:spend -->
 
@@ -118,12 +116,12 @@ Times as fast as the best rebalanced chip on that die. Columns are the model and
 
 <!-- end -->
 
-- **Wires win.** The bus from two sides needs no area to speak of (its repeaters are under 0.1 mm2) and helps every model on every die. The 202 mm2 die with two sides gives 833 tokens/s on Qwen4-35B-A3B, close to the 875 of an 840 mm2 die with one.
+- **Wires win.** The bus from two sides needs no area to speak of (its repeaters are under 0.1 mm2) and helps every model on every die. The 202 mm2 die with its two stacks gives 858 tokens/s on Qwen4-35B-A3B, an 840 mm2 die with two stacks 871.
 - **HBM takes over at 840 mm2** once the bus has two sides (3.4 against 2.8 TB/s), and at 400 mm2 once it is also clocked faster. "Both" adds nothing to two sides at 840 mm2 for that reason. Muse Glimmer then waits for multiplying.
 - **SRAM needs ports, and then gives 1.01 to 1.10.** With the 512 ports of the published chip it makes the chip slower, since the state waits there. With 4,096, 554 mm2 of SRAM hold all of Qwen4-35B-A3B's recurrent state (1 GB) and give 1.10. The experts, which are most of the traffic, need 30 GiB, some 9,800 mm2.
 - State and caches kept out of the shared SRAM gain 2 to 3% on the hybrid model, for plain and rebalanced chips alike. The tables above do not include it at 7 and 5 nm.
 
-**With two sides of wires, does the split pay again?**
+**With twice the wires of a whole side, does the split pay again?** The first run once more: the 202 mm2 column is the real chip, the others need more stacks.
 
 <!-- table:wide -->
 
@@ -189,24 +187,25 @@ Bit cells: 0.027 um2 at 7 nm ([Wu et al., IEDM 2016](https://ieeexplore.ieee.org
 From 7 to 5 nm an array costs half as much SRAM as before. In the same 16-array chip SRAM goes from 4.6 to 9.4% of the silicon used. It does not change the split: neither is scarce while the bus binds.
 The step from 45 to 7 nm flatters SRAM: it compares OpenRAM's macro, which is loosely packed, with ASAP7's bank.
 
-## Two things found in the engine
+## Two things found in the engine, mended when asked
 
-1. **A shrunk die keeps the bus of the die before it shrank.** `vlsr/fabric.py` sizes the bus on the 840 mm2 outline (line 1671) and shrinks the die afterwards (line 2761), so `nw7_vlsr_realistic` has 45,280 wires where its 14.2 mm side has room for 22,180. Its published 346.8 tokens/s stand,
-because eight arrays do not need them; a chip with more arrays on that die comes out too fast. These runs give the bus the die it is on. Proposed: call `_node_die_area` before the route is sized.
-2. **The wire plane is held to 45 nm's 0.8 um pitch while the die edge uses 0.32.** With the first corrected, this alone would leave the 202 mm2 die 0.66 TB/s and not 0.84. Proposed: one pitch for both.
+1. **A shrunk die kept the bus of the die before it shrank:** 45,280 wires for `nw7_vlsr_realistic`, where one side of its 14.2 mm has room for 22,180 and its two stacks bring in 44,370. Its published 346.8 tokens/s stand with either: eight arrays do not need them. A chip with more arrays than two stacks can feed came out too fast.
+2. **The wire plane was held to 45 nm's 0.8 um pitch while the die edge used 0.32.** With the first corrected, this alone would have left the 202 mm2 die 0.66 TB/s.
 
-`repro/split_by_node/run.py` makes both corrections from outside; nothing under `vlsr/` was changed.
+Both are in `accuracy.bus_edge`, which is not the default ([edge_wires.md](edge_wires.md)). The first run made the corrections from outside.
 
 A trap avoided: the engine lets an array use the ports of one SRAM region, so with more arrays than regions several starve. Here every array has its own region. The eight-region layout was run as well for the best chips.
 
 ## Where it turns round
 
-- **More wires.** With two sides of bus at 840 mm2 HBM binds, and more HBM stacks are the next thing to buy. Not run.
+- **More wires.** With twice a whole side of bus at 840 mm2 HBM binds, and more HBM stacks are the next thing to buy. Not run.
 - **Fewer users.** All of this is at 16 users. With one, every tile serves one token, so by hand the bus binds at even fewer arrays. Not run.
 - **A model that fits on the die.** Its weights then never cross the bus and the three first terms bind again. At 0.32 mm2 a MiB, 840 mm2 hold 2.6 GiB: none of these models.
 - **45 nm.** The hybrid model's rebalanced chip already waits for the bus for 47% of its step there.
 
 ## Against the predictions
+
+As first run. The predictions for the new count are in [edge_wires.md](edge_wires.md).
 
 | | Predicted | Found |
 |---|---|---|
@@ -235,4 +234,4 @@ I also wrote that an array with its share takes 1.5 mm2 at 7 nm. It takes 6.7 (t
 - One free number was fitted at 5 nm: the drawn channel length at which ASAP5's transistor gives the currents of its own paper (43.8 and 35.4 uA a fin against 42.9 and 37.2). Its cards are for version 107 of the transistor model and ran in version 110.
 - SRAM periods stay at 45 nm's scaling in the engine at every node.
 - BF16 arrays are drawn about twice too large in the engine at every node. At their real size more plain arrays would fit on the 202 mm2 die.
-- Two sides of bus wires are a count of tracks, not a floorplan.
+- The bus wires are a count of tracks, not a floorplan.
