@@ -424,6 +424,10 @@ CHIP_SPECS: Tuple[Dict[str, Any], ...] = (
      "summary": "nw45_vlsr_realistic on ASAP7, an open predictive 7 nm kit: the same eight arrays, SRAM and HBM4 and the same corrections.",
      "facts": "7 nm, ASAP7 · 8 arrays of 64 × 64 · 16 MiB of shared SRAM · 2 HBM4 stacks, 4.1 TB/s",
      "record": "Only its parts were compared. ASAP7 is a predictive kit, not a foundry's"},
+    {"spec": "nw5_vlsr_realistic", "name": "Baseline chip, 5 nm", "short": "Baseline 5 nm",
+     "summary": "nw45_vlsr_realistic at 5 nm, an estimate on ASAP5, an open predictive kit without a cell library: the same eight arrays, SRAM and HBM4 and the same corrections.",
+     "facts": "5 nm, ASAP5, an estimate · 8 arrays of 64 × 64 · 16 MiB of shared SRAM · 2 HBM4 stacks, 4.1 TB/s",
+     "record": "An estimate on an open predictive kit, compared with nothing. Its clock is an assumption: 0.67 of the period at 7 nm"},
     {"spec": "nw7_vlsr", "name": "nw7_vlsr (7 nm, predictive)", "short": "nw7_vlsr", "replaced_by": "nw7_vlsr_realistic",
      "summary": "nw45_vlsr on the predictive 7 nm library, two HBM4 stacks; without the corrections of nw45_vlsr_realistic."},
     # Replaced by the first two. Not listed; a saved configuration or a prompt that names one still runs.

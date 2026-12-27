@@ -251,11 +251,12 @@ def logic_profile(name: str, *, array_count: int | None = None,
                  for fmt in formats}
     from vlsr import node_scaling
     signoff = node_scaling.active()
-    signoff = signoff.period_ratio if signoff is not None and signoff.clock_basis == "asap7_signoff" else None
+    kit = "ASAP7 sign-off" if signoff is None or signoff.node == 7 else "ASAP5 estimated"
+    signoff = signoff.period_ratio or None if signoff is not None else None
     if signoff:
-        # 7 nm, clock basis asap7_signoff: each block's 45 nm ceiling over its routed ASAP7 sign-off period ratio.
+        # clock basis asap7_signoff or asap5_estimate: each block's 45 nm ceiling over its period ratio.
         estimates = {fmt: {**mesh, "fmax_ghz": mesh["fmax_ghz"] / signoff[fmt],
-                           "fmax_basis": f"45 nm {1 / mesh['fmax_ghz']:.4g} ns x ASAP7 sign-off ratio {signoff[fmt]:.4g}"}
+                           "fmax_basis": f"45 nm {1 / mesh['fmax_ghz']:.4g} ns x {kit} ratio {signoff[fmt]:.4g}"}
                      for fmt, mesh in estimates.items()}
     matrix_clock = min(mesh["fmax_ghz"] for mesh in estimates.values())
     bank, vector_source = vector_bank(vector_lanes, vector_dividers, vector_pipeline_registers, vector_arithmetic)

@@ -149,7 +149,7 @@ export function outOfReach(text: string, index: AskEntry[]): string | null {
   if (text.startsWith("/") || findHubRef(text)) return null;
   if (PART.test(text) && CHANGE.test(text) && !index.some((e) => e.kind === "design" && mentions(text, e))) return "To change part of a chip, open Circuits, Replace a block, or run: vlsr circuit";
   if (/\bspeculative\b/i.test(text) && !/\bfabric\b/i.test(text)) return "The app has no speculative decoding for a real chip. It compares chips, changes the model and runs sweeps: A100 vs H100, Qwen4 at 16K.";
-  if (/\b(?:[2-6]\s*nm|asap[- ]?5)\b/i.test(text) && !index.some((e) => e.kind === "design" && mentions(text, e))) return "Our designs are at 45 nm (NanGate45) and 7 nm (ASAP7). Nothing here is laid out at 5 or 3 nm. Try: 45 nm vs 7 nm.";
+  if (/\b(?:[2346]\s*nm|asap[- ]?3)\b/i.test(text) && !index.some((e) => e.kind === "design" && mentions(text, e))) return "Our designs are at 45 nm (NanGate45), 7 nm (ASAP7) and 5 nm (an estimate on ASAP5). Try: 45 nm vs 5 nm.";
   if (QUESTION.test(text) && !index.some((e) => mentions(text, e))) return "This bar doesn't answer questions. It compares chips, changes the model and runs sweeps: A100 vs MI300X, or batch 1 to 64. Type / for commands.";
   return null;
 }

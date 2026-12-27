@@ -127,7 +127,7 @@ print(json.dumps({"root": str(RESOURCE_ROOT), "count": count, "broken": broken,
     assert Path(out["root"]).resolve() == (installed / "vlsr" / "_data").resolve()
     assert out["count"] == specs and out["broken"] == [] and out["status"] == "ok"
     assert out["ratio"] == 2
-    assert out["chips"] == {"chip:nw45_vlsr_realistic": None, "chip:nw45_vlsr2": None, "chip:nw45_vlsr3": None, "chip:nw7_vlsr_realistic": None}
+    assert out["chips"] == {"chip:nw45_vlsr_realistic": None, "chip:nw45_vlsr2": None, "chip:nw45_vlsr3": None, "chip:nw7_vlsr_realistic": None, "chip:nw5_vlsr_realistic": None}
 
 
 def test_a_reference_chip_evaluates_from_an_installed_package(installed):

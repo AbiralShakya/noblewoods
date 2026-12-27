@@ -950,7 +950,7 @@ def _evaluate_one(model_ref, chip, phase, batch, context, build, options, precis
             from vlsr import node_scaling
             result = _train_chip_spec(compiled, model_ref, phase, batch, context, build)
             process = node_scaling.provenance(compiled.design_edits.get("node_nm"),
-                                              compiled.design_edits.get("clock_basis"))
+                                              compiled.design_edits.get("clock_basis"), (compiled.design_edits.get("accuracy") or {}).get("node_chain"))
             return hardware_spec(compiled, model_ref, batch, context), result, compiled.name, process
         row = compiled.evaluate(model_ref, batch, context, phase=phase, keep_result=True)
         if not row.get("result") or not row.get("feasible"):

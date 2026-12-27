@@ -122,7 +122,7 @@ OPTIONS: Dict[str, tuple] = {
                       "vlsr/bus_clock.py, vlsr/stack/steps/_wire_spice.py (ngspice)"),
     "bus_cross_section": (("m8", "m8_m10", "asap7_m9"),
                           "The bus must cross the die edge where the HBM controllers sit: at most half the tracks of these layers on one "
-                          "die side. asap7_m9 is for 7 nm: 0.16 um wires at 0.32 um pitch.", "vlsr/fabric_routes.py"),
+                          "die side. asap7_m9 is for 7 nm: 0.16 um wires at 0.32 um pitch; with bus_edge a 5 nm chip may borrow it.", "vlsr/fabric_routes.py"),
     "bus_edge": (("outline", "stacks"),
                  "Where the bus starts at the die's edge. Left out: along one whole side, at a scaled node of the 45 nm die before it shrank. outline: one whole side of the die as it is. "
                  "stacks: under the memory stacks and out of the ends of their controllers, on each side that carries one. Needs bus_cross_section. Not in corrected, whose stored results are older.",
@@ -134,9 +134,9 @@ OPTIONS: Dict[str, tuple] = {
     "power_gate_breakeven": (("by_node",),
                              "At 7 nm, the break-even time of the array power gate solved for ASAP7 at 27 C (5.9 us), not the 45 nm one.",
                              "data/techpacks/asap7.yaml, lever.power_gate_header.sram.TT_0.7V_27C"),
-    "node_chain": (("from_7nm",),
+    "node_chain": (("from_7nm", "asap5"),
                    "5 and 3 nm reached from the routed 7 nm blocks and not by the rule from 45 nm all the way, which makes a 5 nm SRAM 1.6 times as large as a 7 nm one, with a "
-                   "tenth of its leakage.", "vlsr/node_scaling.py, docs/studies/circuits.md"),
+                   "tenth of its leakage. asap5: the same at 5 nm with ASAP5's logic area, 0.366 of ASAP7's by our own synthesis and not 0.54 as published.", "vlsr/node_scaling.py, docs/studies/circuits.md"),
     "node_sram_energy": (("published",),
                          "SRAM energy at 7 nm from Google's table (8 KB: 10 pJ at 45 nm, 7.5 at 7 nm), not from sqrt(area) V^2, which is "
                          "about six times lower.", "vlsr/node_scaling.py"),

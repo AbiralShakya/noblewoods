@@ -94,4 +94,13 @@ describe("parseCanvasIntent: SRAM aliases and unmatched concepts", () => {
     const presets = [...PRESETS, { id: "chip:nw45_vlsr", name: "nw45_vlsr (45 nm)", kind: "chip" }];
     expect(parseCanvasIntent("add nw45_vlsr", presets, MODELS, DEFAULT_CANVAS).netAddChips).toEqual(["chip:nw45_vlsr"]);
   });
+
+  it("finds the chip of a node by the node or its kit", () => {
+    const nodes = ["45", "7", "5"].map((n) => ({ id: `chip:nw${n}_vlsr_realistic`, name: `Baseline chip, ${n} nm`, kind: "chip" }));
+    const added = (q: string) => parseCanvasIntent(q, [...PRESETS, ...nodes], MODELS, { ...DEFAULT_CANVAS, chips: [] }).netAddChips;
+    expect(added("add 5 nm")).toEqual(["chip:nw5_vlsr_realistic"]);
+    expect(added("add asap5")).toEqual(["chip:nw5_vlsr_realistic"]);
+    expect(added("add 7 nm")).toEqual(["chip:nw7_vlsr_realistic"]);
+    expect(added("add 45 nm")).toEqual(["chip:nw45_vlsr_realistic"]);
+  });
 });

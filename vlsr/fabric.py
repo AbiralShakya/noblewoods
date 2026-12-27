@@ -790,6 +790,11 @@ def _sram_clock(m, own_ghz, array_ghz, macro_ghz=None):
     m["assumptions"]["bandwidth"] = m["assumptions"].get("bandwidth", "") + f" Used at {use:.4g} GHz (accuracy.sram_clock, accuracy.corner)."
 
 
+def node_scaling_at():
+    from vlsr import node_scaling
+    return node_scaling.active().node if node_scaling.active() else 45
+
+
 def _bus_cross_section(stacked, host, tiers):
     """accuracy.bus_cross_section: the layers whose tracks on one die side carry the bus. A stacked memory lands over the die, not at an edge."""
     from vlsr import node_scaling
@@ -798,8 +803,8 @@ def _bus_cross_section(stacked, host, tiers):
     if not layers or stacked:
         return {}
     scaling = node_scaling.active()
-    if layers == "asap7_m9" and (scaling is None or scaling.node != 7):
-        raise ValueError("accuracy.bus_cross_section: asap7_m9 is a 7 nm wire; use m8 or m8_m10")
+    if layers == "asap7_m9" and (scaling is None or scaling.node != 7) and not (scaling and scaling.node == 5 and choice("bus_edge") == "stacks"):
+        raise ValueError("accuracy.bus_cross_section: asap7_m9 is a 7 nm wire; use m8 or m8_m10" + (", or let this chip borrow it with bus_edge: stacks" if scaling and scaling.node == 5 else ""))
     from vlsr.bus_edge import edge
     return {"cross_section": layers, **(edge(host, tiers) if choice("bus_edge") else {})}
 
@@ -1687,6 +1692,10 @@ def _add_delivery(data, die, carrier, levels, topology, links, used, profile, ti
                                         route_length_mm=(stacked["route_length_mm"] if stacked
                                                          else host.get("controller_length_mm")),
                                         technology=node.wiring_technology, side_mm=(host.get("outline_mm") or [None])[0], **section)
+        if section.get("cross_section") == "asap7_m9" and node_scaling_at() == 5:
+            link["assumptions"] = {**link["assumptions"], "bus_cross_section": "Borrowed: tracks at the die's edge are ASAP7's M9 and M8 at 0.32 um, on a 5 nm die. No 5 nm wire was simulated here; "
+                                   "delay is the 45 nm track plan's and energy the node table's step from ASAP7's bus."}
+            detail = {**detail, "assumptions": link["assumptions"]}
         if stacked:
             link["assumptions"] = {**link["assumptions"], **stacked["assumptions"]}
             detail = {**detail, "assumptions": link["assumptions"],
