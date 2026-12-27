@@ -196,8 +196,14 @@ def energy():
     go([(f"{m} | waiting | {u} users", dict(model=m, users=u)) for m in MODELS for u in (16, 1, 64)], standing)
 
 
+DEPTH = 4                                                       # one group of layers of each model: every kind it has, in the checkpoint's mix
+
+
 def work():
-    go([point(m, 1, 4096, w) for w in ("prompt", "forward", "backward") for m in MODELS] + [point("qwen3_8b", 1, 4096, "train")] + [point("qwen3_8b", 1, 4096, w, mapper="analytic") for w in ("prompt", "forward", "backward")], priced)
+    """Prompts and training passes of the first DEPTH layers. A whole pass takes the engine a quarter of an hour, a training step of the whole model does not fit two stacks, and layers of a kind take the same time:
+    the one prompt that was also run whole has the same ratio to three digits."""
+    ways = [("prompt", None), ("forward", None), ("backward", None), ("train", None), ("forward", "analytic"), ("backward", "analytic")]
+    go([point(m, 1, 4096, w, **({"mapper": k} if k else {}), layers=DEPTH) for w, k in ways for m in MODELS], priced)
 
 
 def scale():
@@ -248,21 +254,15 @@ def table_energy(r):
 
 def table_work(r):
     said = json.loads((HERE / "predictions.json").read_text())["work"]
-    out = ["| | Work | Equation | Engine: 32 ports, 64, times as fast | Dense products | Attention | Kept in, of 100 | mJ a token, never idle |", "|---|---|---:|---:|---:|---:|---:|---:|"]
+    out = ["| | Work | Equation | Engine, AccelForge | Dense products alone | Attention alone | Engine, analytic mapper | Order kept, of 100 | Energy, never idle |", "|---|---|---:|---:|---:|---:|---:|---:|---:|"]
     for m, name in MODELS.items():
         for w, eq in (("prompt", "prompt"), ("forward", "train_fwd"), ("backward", "train_bwd"), ("train", None)):
-            for mapper in (None, "analytic"):
-                v = r.get(point(m, 1, 4096, w, **({"mapper": mapper} if mapper else {}))[0])
-                if not v:
-                    continue
-                label = {"train": "forward, backward and optimizer"}.get(w, w) + (", analytic mapper" if mapper else "")
-                equation = f"{said[m][eq]['ratio']:.2f}" if eq else "-"
-                if "refused" in v:
-                    out.append(f"| {name} | {label} | {equation} | does not fit | | | | |")
-                    continue
-                a, b = v["32"], v["64"]
-                part = lambda k: f"{a['ms'][k][0] / b['ms'][k][0]:.2f}" if k in a["ms"] and b["ms"][k][0] else "-"
-                out.append(f"| {name} | {label} | {equation} | {a['s']:,.2f} s, {b['s']:,.2f}: **{v['ratio']:.2f}** | {part('dense')} | {part('attention')} | {kept_of(v, 'speed') if abs(v['ratio'] - 1) > 1e-9 else 'level'} | {1e3 * a['j'] / a['tokens']:,.1f}, {1e3 * b['j'] / b['tokens']:,.1f} |")
+            v, other = (r.get(point(m, 1, 4096, w, **more, layers=DEPTH)[0]) for more in ({}, {"mapper": "analytic"}))
+            if not v or "refused" in v:
+                continue
+            part = lambda k: f"{v['32']['ms'][k][0] / v['64']['ms'][k][0]:.2f}" if v["64"]["ms"].get(k, [0])[0] else "-"
+            out.append(f"| {name if w == 'prompt' else ''} | {'forward, backward, optimizer' if w == 'train' else w} | {format(said[m][eq]['ratio'], '.2f') if eq else '-'} | **{v['ratio']:.2f}** | {part('dense')} | {part('attention')} | "
+                       f"{format(other['ratio'], '.2f') if other and 'ratio' in other else '-'} | {kept_of(v, 'speed')} | {v['verdict']['energy']['ratio']:.2f} |")
     return out
 
 
