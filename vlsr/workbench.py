@@ -767,9 +767,10 @@ def _too_much(state: Mapping[str, Any], text: str) -> Refused:
         if (most := re.search(r"supports (\d+)", text)) and int(most[1]) < state["context"]:
             return Refused(f"This model takes at most {int(most[1]):,} tokens of context, not {state['context']:,}", [{"label": f"{int(most[1]):,} tokens", "context": int(most[1]), "set": {}}])
         return Refused(text[:600], _undone(state))
+    what = "user" if state["phase"] in ("decode", "prefill") else "sequence"
     fix, stacks = [], {**values(base_file(state["chip"])), **state["set"]}["hbm.stacks"]
-    tries = [*({"label": f"{n} HBM4 stacks", "set": {"hbm.stacks": n}} for n in range(stacks + 1, 5)), *({"label": f"{n} users", "users": n, "set": {}} for n in (64, 16, 4, 1) if n < state["users"]),
-             *({"label": f"{n:,} tokens of context", "context": n, "set": {}} for n in (16384, 4096, 1024) if n < state["context"]), {"label": "Qwen3-8B", "model": "qwen3_8b", "set": {}}]
+    tries = [*({"label": f"{n} HBM4 stacks", "set": {"hbm.stacks": n}} for n in range(stacks + 1, 5)), *({"label": f"{n} {what}{'s' * (n > 1)}", "users": n, "set": {}} for n in (64, 16, 4, 1) if n < state["users"]),
+             *({"label": f"{n:,} tokens of context", "context": n, "set": {}} for n in (16384, 4096, 1024) if n < state["context"]), *([{"label": "A smaller model: Qwen3-8B", "model": "qwen3_8b", "set": {}}] if state["model"] != "qwen3_8b" else [])]
     for t in tries:
         tried = {**state, **{k: v for k, v in t.items() if k not in ("label", "set")}, "set": {**state["set"], **t["set"]}}
         try:
