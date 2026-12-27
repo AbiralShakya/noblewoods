@@ -12,8 +12,11 @@ record, a link). Everything after that, caches included, sees it as part of the 
 """
 from __future__ import annotations
 
+import os
 from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
+from functools import wraps
+from threading import RLock
 from typing import Any, Dict, Mapping, Optional
 
 # name: (choices, what it corrects, where the evidence is)
@@ -155,6 +158,21 @@ OPTIONS: Dict[str, tuple] = {
 }
 NETWORK = ("nvlink5_latency", "switch_chips", "copper_loss", "optics")          # read while a rack is priced, after the chip is simulated
 HBM = ("hbm_timing", "hbm_row_limits", "hbm_pages", "hbm_objects", "hbm_controller_energy", "hbm_bank_groups", "hbm_refresh_gap")
+# One evaluation at a time in a process: a chip's corrections replace functions of the engine while it runs, and a second thread would correct them again. Run several in processes.
+TURN = RLock()
+if hasattr(os, "register_at_fork"):
+    os.register_at_fork(after_in_child=TURN._at_fork_reinit)          # a child forked while another thread had its turn starts free
+
+
+def alone(function):
+    """The function, holding this process's turn."""
+    @wraps(function)
+    def held(*args, **kwargs):
+        with TURN:
+            return function(*args, **kwargs)
+    return held
+
+
 _active: ContextVar[Mapping[str, str]] = ContextVar("accuracy_options", default={})
 
 
@@ -235,17 +253,18 @@ def network(chip: Any):
 @contextmanager
 def scope(options: Optional[Mapping[str, str]], *, hbm_stacks: int = 2):
     """``hbm_stacks`` sizes the reorder buffer of ``expert_weights``."""
-    token = _active.set(check(options))
-    try:
-        if any(choice(name) for name in ("weight_load", "array_drain", "array_glitches", "int8_zeros", "expert_weights", "corner")):
-            from vlsr.array_corrections import installed
-        else:
-            installed = nullcontext
-        if choice("package_wires"):
-            from vlsr.package_lines import installed as solved_lines
-        else:
-            solved_lines = nullcontext
-        with installed(**({"hbm_stacks": hbm_stacks} if installed is not nullcontext else {})), solved_lines():
-            yield
-    finally:
-        _active.reset(token)
+    with TURN:
+        token = _active.set(check(options))
+        try:
+            if any(choice(name) for name in ("weight_load", "array_drain", "array_glitches", "int8_zeros", "expert_weights", "corner")):
+                from vlsr.array_corrections import installed
+            else:
+                installed = nullcontext
+            if choice("package_wires"):
+                from vlsr.package_lines import installed as solved_lines
+            else:
+                solved_lines = nullcontext
+            with installed(**({"hbm_stacks": hbm_stacks} if installed is not nullcontext else {})), solved_lines():
+                yield
+        finally:
+            _active.reset(token)

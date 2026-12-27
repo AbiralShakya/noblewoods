@@ -40,6 +40,7 @@ from typing import Any, Dict, List, Mapping, Optional
 import yaml
 
 from vlsr._resources import resource_path
+from vlsr.accuracy import alone
 
 HERE = Path(__file__).resolve().parent
 PKG = HERE.parent
@@ -324,6 +325,7 @@ class CompiledChip:
 
 # ---------------------------------------------------------------- compilers
 
+@alone
 def compile_chip(path_or_spec) -> CompiledChip:
     spec = load_spec(path_or_spec)
     kind = str(spec["base"]).partition(":")[0]

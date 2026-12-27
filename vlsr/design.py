@@ -1035,7 +1035,8 @@ def evaluate_config(config: str | Path | Mapping[str, Any], *, detail: bool | Li
     from vlsr import package_technology, techpack
 
     pack = techpack.pack_for_config(config, config_dir)
-    with window_outcome_scope(), compiled_declaration_routes(owned), techpack.use(pack), \
+    from vlsr.accuracy import TURN
+    with TURN, window_outcome_scope(), compiled_declaration_routes(owned), techpack.use(pack), \
             package_technology.active(package_technology.for_config(config)):
         def evaluate_once():
             return _evaluate_config_in_scope(config, detail=detail, mapper_options=mapper_options, marginal=marginal,

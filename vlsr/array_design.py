@@ -298,8 +298,10 @@ def scope(design):
         yield
         return
     import vlsr.logic as logic
+    from vlsr.accuracy import TURN
     from vlsr.backends import openroad
     from vlsr.mappers import systolic
+    TURN.acquire()
     saved = logic.logic_profile, openroad.matrix_mesh, systolic._panel
     openroad.matrix_mesh = lambda fmt, rows, cols, **_: adjust_mesh(
         mesh(fmt, (rows, cols * (2 if fmt == "bf16" else 1))), design)
@@ -309,6 +311,7 @@ def scope(design):
         yield
     finally:
         logic.logic_profile, openroad.matrix_mesh, systolic._panel = saved
+        TURN.release()
 
 
 # ------------------------------------------------------------------ the check on the scaling

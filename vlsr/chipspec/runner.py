@@ -262,6 +262,7 @@ def _mutate(d, chip, model):
 _CONTEXT: Dict[str, Any] = {}
 
 
+@alone
 def design_document(chip, model, batch: int, context: int, phase: str = "decode") -> Dict[str, Any]:
     """The design mapping a design-base chip's point is evaluated on: its packaging design with the comparison's
     shared clock, then the spec's design edits (stacks, controller route, arrays, vector banks, HBM knobs,
@@ -333,6 +334,7 @@ def _dies(hardware):
     return None
 
 
+@alone
 def evaluate(chip, model, batch: int, context: int, phase: str = "decode", keep_ops: bool = False,
              exclude_terms=(), keep_result: bool = False, options=None) -> Dict[str, Any]:
     if chip.design_edits.get("arrays_in_use") == "best":
@@ -464,6 +466,7 @@ class _ResidencyPassed(BaseException):
     """Raised (and caught here) once the simulator's own residency planner has placed every tensor."""
 
 
+@alone
 def residency_fits(chip, model, batch: int, context: int, phase: str = "decode"):
     """Capacity check by the simulator's residency planner, stopped as soon as it succeeds (seconds, not minutes).
     Returns (True, None) or (False, reason)."""
@@ -485,6 +488,7 @@ def residency_fits(chip, model, batch: int, context: int, phase: str = "decode")
     return False, row.get("error")
 
 
+@alone
 def hardware_spec(chip, model, batch: int, context: int, phase: str = "decode"):
     """The HardwareSpec an evaluation of this point builds (its rates, energies per bit and sources), for reports
     that need the declared constants beside the result (vlsr.roofline)."""
