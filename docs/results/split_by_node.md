@@ -5,6 +5,9 @@
 **Yes. At 45 nm the split decides; at 7 and at 5 nm the wires at the die's edge do.** On the same die the rebalanced chip is 1.33 to 1.36 times a plain one at 45 nm, 1.06 to 1.25 at 7 nm and 1.06 to 1.14 at 5 nm. The spare area is worth little as more arrays or as SRAM.
 Bringing the bus in from a second side of the die is worth 1.20 to 1.61, for almost no area. With those wires in place the split is worth 1.12 to 1.45 again. **So: wires first, then the split.**
 
+**Corrected the same day: the second side is there on 202 mm2 and not on 840.** A stack's wires start under its 12.8 mm, not along the whole side. On 202 mm2 the gains of 1.23 to 1.49 stand. On 400 mm2 two sides give 1.44 times the wires counted here for one and 1.23 times the speed, not 1.45. On 840 mm2 they give 1.04 times the wires of
+two stacks on one side, so the 1.31 to 1.61 there need four stacks. The rows "two sides" below at 400 and 840 mm2 are what that many wires would give, not what two stacks can bring in: [two_sides.md](two_sides.md).
+
 Decode, 16 users, 4,096 tokens, INT8 weights, two HBM4 stacks everywhere. Predictions, written first: [split_by_node.md](../predictions/split_by_node.md).
 `python repro/split_by_node/run.py tables` makes the tables from the stored runs; `sweep` runs them again, about 35 minutes on two workers, and resumes.
 

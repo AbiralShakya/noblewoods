@@ -1,0 +1,107 @@
+{
+ "45 nm, 29.0 x 29.0, one side": {
+  "wires": 27187.5,
+  "mean_mm": 17.571455664943375,
+  "middle_share": 0.18090909090909088,
+  "longest_mm": 34.83854166666667,
+  "over_engine": 1.0
+ },
+ "45 nm, 29.0 x 29.0, two sides": {
+  "wires": 32495.99999999998,
+  "mean_mm": 14.186794482213486,
+  "middle_share": 0.21623252664576795,
+  "longest_mm": 26.678125,
+  "over_engine": 1.1952551724137925
+ },
+ "45 nm, 32.3 x 26.0, one side": {
+  "wires": 28716.74999999998,
+  "mean_mm": 17.189228577213147,
+  "middle_share": 0.17156230790880936,
+  "longest_mm": 34.48854166666666,
+  "over_engine": 0.9483343653250769
+ },
+ "45 nm, 32.3 x 26.0, two sides": {
+  "wires": 32495.99999999999,
+  "mean_mm": 14.039151707698615,
+  "middle_share": 0.19414065859836757,
+  "longest_mm": 26.328125,
+  "over_engine": 1.0731393188854488
+ },
+ "45 nm, 26.0 x 32.3, two sides": {
+  "wires": 32495.999999999975,
+  "mean_mm": 14.517228670712406,
+  "middle_share": 0.24118243356643354,
+  "longest_mm": 27.378124999999997,
+  "over_engine": 1.3331692307692298
+ },
+ "7 nm, 202, two sides": {
+  "wires": 44374.99999999999,
+  "mean_mm": 5.873375000000007,
+  "middle_share": 0.4974999999999999,
+  "longest_mm": 10.957421874999998,
+  "over_engine": 1.9999999999999998
+ },
+ "7 nm, 400, two sides": {
+  "wires": 44907.5,
+  "mean_mm": 9.564439999999987,
+  "middle_share": 0.35746369999999994,
+  "longest_mm": 18.207421875,
+  "over_engine": 1.43704
+ },
+ "7 nm, 840, one side": {
+  "wires": 43235.0,
+  "mean_mm": 18.435073478517776,
+  "middle_share": 0.23734524137931035,
+  "longest_mm": 36.6962890625,
+  "over_engine": 0.954151724137931
+ },
+ "7 nm, 840, two sides": {
+  "wires": 44907.50000000001,
+  "mean_mm": 15.218514285714209,
+  "middle_share": 0.24652668965517244,
+  "longest_mm": 29.457421875,
+  "over_engine": 0.9910620689655174
+ },
+ "45 nm, 29.0 x 29.0, two sides, metal 5": {
+  "wires": 48678.857142857116,
+  "mean_mm": 14.262108987491787,
+  "middle_share": 0.3239153210927004,
+  "longest_mm": 26.678125,
+  "over_engine": 1.7904866995073883
+ },
+ "45 nm, 32.3 x 26.0, two sides, metal 5": {
+  "wires": 48678.857142857116,
+  "mean_mm": 14.09575274336313,
+  "middle_share": 0.2908218053154276,
+  "longest_mm": 26.328125,
+  "over_engine": 1.607557717823971
+ },
+ "45 nm, 29.0 x 29.0, two sides, each half its own stack": {
+  "wires": 29787.999999999993,
+  "mean_mm": 8.286986622076288,
+  "middle_share": 0.0,
+  "longest_mm": 18.521875,
+  "over_engine": 1.0956505747126435
+ },
+ "7 nm, 202, two sides, each half its own stack": {
+  "wires": 44375.0,
+  "mean_mm": 2.7159749999999976,
+  "middle_share": 0.0,
+  "longest_mm": 4.642578125,
+  "over_engine": 2.0
+ },
+ "45 nm, 29.0 x 29.0, four stacks": {
+  "wires": 54375.00000000035,
+  "mean_mm": 16.786512457913485,
+  "middle_share": 0.36181818181818426,
+  "longest_mm": 33.328125,
+  "over_engine": 2.000000000000013
+ },
+ "7 nm, 840, four stacks": {
+  "wires": 86470.00000000001,
+  "mean_mm": 18.18653514841592,
+  "middle_share": 0.47469048275862075,
+  "longest_mm": 36.107421875,
+  "over_engine": 1.9083034482758623
+ }
+}

@@ -1,0 +1,122 @@
+{
+ "halves": {
+  "even use, placed at random": {
+   "distinct": 101.943875,
+   "fuller_over_mean": 1.0617458258510364
+  },
+  "even use, placed by use": {
+   "distinct": 101.960625,
+   "fuller_over_mean": 1.0615680871788205
+  },
+  "measured use, placed at random": {
+   "distinct": 86.6378125,
+   "fuller_over_mean": 1.0712721018448137
+  },
+  "measured use, placed by use": {
+   "distinct": 86.6329375,
+   "fuller_over_mean": 1.0593303667167582
+  }
+ },
+ "wire": {
+  "45 nm, 29.0 x 29.0, one side": {
+   "reach_mm": 16.804859932088284,
+   "longest_mm": 34.83854166666667,
+   "clocks": 3,
+   "pj_bit": 1.0305820680697355
+  },
+  "45 nm, 29.0 x 29.0, two sides": {
+   "reach_mm": 16.804859932088284,
+   "longest_mm": 26.678125,
+   "clocks": 2,
+   "pj_bit": 0.8290292207595654
+  },
+  "45 nm, 32.3 x 26.0, one side": {
+   "reach_mm": 16.804859932088284,
+   "longest_mm": 34.48854166666666,
+   "clocks": 3,
+   "pj_bit": 1.0086339560405342
+  },
+  "45 nm, 32.3 x 26.0, two sides": {
+   "reach_mm": 16.804859932088284,
+   "longest_mm": 26.328125,
+   "clocks": 2,
+   "pj_bit": 0.8205513282726741
+  },
+  "45 nm, 26.0 x 32.3, two sides": {
+   "reach_mm": 16.804859932088284,
+   "longest_mm": 27.378124999999997,
+   "clocks": 2,
+   "pj_bit": 0.8480032987887268
+  },
+  "7 nm, 202, two sides": {
+   "reach_mm": 12.496274237288137,
+   "longest_mm": 10.957421874999998,
+   "clocks": 1,
+   "pj_bit": 0.17105867494824037
+  },
+  "7 nm, 400, two sides": {
+   "reach_mm": 12.496274237288137,
+   "longest_mm": 18.207421875,
+   "clocks": 2,
+   "pj_bit": 0.27498928364389197
+  },
+  "7 nm, 840, one side": {
+   "reach_mm": 12.496274237288137,
+   "longest_mm": 36.6962890625,
+   "clocks": 3,
+   "pj_bit": 0.5276028143019497
+  },
+  "7 nm, 840, two sides": {
+   "reach_mm": 12.496274237288137,
+   "longest_mm": 29.457421875,
+   "clocks": 3,
+   "pj_bit": 0.4370330316474394
+  },
+  "45 nm, 29.0 x 29.0, two sides, metal 5": {
+   "reach_mm": 16.804859932088284,
+   "longest_mm": 26.678125,
+   "clocks": 2,
+   "pj_bit": 0.8333539043111371
+  },
+  "45 nm, 32.3 x 26.0, two sides, metal 5": {
+   "reach_mm": 16.804859932088284,
+   "longest_mm": 26.328125,
+   "clocks": 2,
+   "pj_bit": 0.8238014534250034
+  },
+  "45 nm, 29.0 x 29.0, two sides, each half its own stack": {
+   "reach_mm": 16.804859932088284,
+   "longest_mm": 18.521875,
+   "clocks": 2,
+   "pj_bit": 0.49025248823127077
+  },
+  "7 nm, 202, two sides, each half its own stack": {
+   "reach_mm": 12.496274237288137,
+   "longest_mm": 4.642578125,
+   "clocks": 1,
+   "pj_bit": 0.08215465838509309
+  },
+  "45 nm, 29.0 x 29.0, four stacks": {
+   "reach_mm": 16.804859932088284,
+   "longest_mm": 33.328125,
+   "clocks": 2,
+   "pj_bit": 0.9783093299057364
+  },
+  "7 nm, 840, four stacks": {
+   "reach_mm": 12.496274237288137,
+   "longest_mm": 36.107421875,
+   "clocks": 3,
+   "pj_bit": 0.5206046335785849
+  }
+ },
+ "power": {
+  "45 nm": {
+   "w_mm2": 0.17,
+   "mv": 0.0521590909090909
+  },
+  "7 nm": {
+   "w_mm2": 0.35,
+   "mv": 2.025
+  }
+ }
+}
