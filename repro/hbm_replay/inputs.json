@@ -1,0 +1,180 @@
+{
+ "base": {
+  "clock_ghz": 0.16597620565115787,
+  "load": 8,
+  "step_s": 0.053252755462635235,
+  "ops": {
+   "L0.in_proj_qkv": {
+    "time_s": 0.00010787740907385992,
+    "terms_s": {
+     "compute:mxu": 5.011561728e-05,
+     "memory:hbm": 6.108264315248607e-06,
+     "memory:sram": 4.819968e-08,
+     "memory:local": 0.00010787088383999999,
+     "link:hbm_attachment": 4.128e-06,
+     "link:logic_controller_to_bank": 1.8748483301766786e-05,
+     "memory_completion": 6.525233859930942e-09
+    },
+    "hbm_read_bytes": 16777216.0,
+    "macs": 268435456.0,
+    "note": "128 independent output tiles across 8 arrays, 32 K folds per tile (split_reduction disabled)"
+   },
+   "L0.experts.gate_up": {
+    "time_s": 8.585054613209515e-05,
+    "terms_s": {
+     "compute:mxu": 8.096341248e-05,
+     "memory:hbm": 1.9676887806740406e-05,
+     "memory:local": 4.354841088e-05,
+     "link:hbm_attachment": 1.33460625e-05,
+     "link:logic_controller_to_bank": 6.061492723017832e-05,
+     "memory_completion": 8.751326442996859e-08,
+     "hbm_refresh": 4.799620387665182e-06
+    },
+    "hbm_read_bytes": 54612224.0,
+    "macs": 109051904.0,
+    "note": "416 independent output tiles across 8 arrays, 32 K folds per tile (split_reduction disabled)"
+   },
+   "L0.experts.gate_up.rest": {
+    "time_s": 0.0002493617009610387,
+    "terms_s": {
+     "compute:mxu": 0.00023520238848,
+     "memory:hbm": 5.73621216041816e-05,
+     "memory:local": 6.364767743999999e-05,
+     "link:hbm_attachment": 3.89545703125e-05,
+     "link:logic_controller_to_bank": 0.00017692321603646037,
+     "memory_completion": 8.751326442996859e-08,
+     "hbm_refresh": 1.407179921660874e-05
+    },
+    "hbm_read_bytes": 159480096.0,
+    "macs": 159383552.0,
+    "note": "1216 independent output tiles across 8 arrays, 32 K folds per tile (split_reduction disabled)"
+   },
+   "L0.experts.down": {
+    "time_s": 4.332697099814665e-05,
+    "terms_s": {
+     "compute:mxu": 4.0861278719999995e-05,
+     "memory:hbm": 9.884465465325873e-06,
+     "memory:local": 1.99727424e-05,
+     "link:hbm_attachment": 6.68603125e-06,
+     "link:logic_controller_to_bank": 3.036650680378174e-05,
+     "memory_completion": 8.751326442996181e-08,
+     "hbm_refresh": 2.3781790137166957e-06
+    },
+    "hbm_read_bytes": 27279488.0,
+    "macs": 54525952.0,
+    "note": "832 independent output tiles across 8 arrays, 8 K folds per tile (split_reduction disabled)"
+   },
+   "L0.experts.down.rest": {
+    "time_s": 0.0001250816284883676,
+    "terms_s": {
+     "compute:mxu": 0.00011798076672,
+     "memory:hbm": 2.87483605890375e-05,
+     "memory:local": 2.91909312e-05,
+     "link:hbm_attachment": 1.94962890625e-05,
+     "link:logic_controller_to_bank": 8.854790545766481e-05,
+     "memory_completion": 8.751326442996859e-08,
+     "hbm_refresh": 7.013348503937644e-06
+    },
+    "hbm_read_bytes": 79701152.0,
+    "macs": 79691776.0,
+    "note": "2432 independent output tiles across 8 arrays, 8 K folds per tile (split_reduction disabled)"
+   }
+  },
+  "bus_bytes_per_clock": 5430.950333833778,
+  "experts_s_all_layers": 0.020144833863185923,
+  "refresh_s_all_layers": 0.0011305178848771305,
+  "products_s_all": 0.014756473649027432
+ },
+ "D": {
+  "clock_ghz": 0.16597620565115787,
+  "load": 16,
+  "step_s": 0.03294032997167265,
+  "ops": {
+   "L0.in_proj_qkv": {
+    "time_s": 5.394197892135992e-05,
+    "terms_s": {
+     "compute:mxu": 5.011561728e-05,
+     "memory:hbm": 6.108264315248607e-06,
+     "memory:sram": 4.819968e-08,
+     "memory:local": 5.3935441919999995e-05,
+     "link:hbm_attachment": 4.128e-06,
+     "link:logic_controller_to_bank": 1.8748483301766786e-05,
+     "memory_completion": 6.537001359923494e-09
+    },
+    "hbm_read_bytes": 16777216.0,
+    "macs": 268435456.0,
+    "note": "128 independent output tiles across 8 arrays, 32 K folds per tile (split_reduction disabled)"
+   },
+   "L0.experts.gate_up": {
+    "time_s": 6.575278225091642e-05,
+    "terms_s": {
+     "compute:mxu": 4.0861278719999995e-05,
+     "memory:hbm": 1.9676288848352222e-05,
+     "memory:local": 2.177420544e-05,
+     "link:hbm_attachment": 1.3345656249979057e-05,
+     "link:logic_controller_to_bank": 6.061308213051265e-05,
+     "memory_completion": 2.5380601652767677e-08,
+     "hbm_refresh": 5.114319518751003e-06,
+     "memory:sram": 2.44764e-09
+    },
+    "hbm_read_bytes": 54612224.0,
+    "macs": 109051904.0,
+    "note": "416 independent output tiles across 8 arrays, 32 K folds per tile (split_reduction disabled)"
+   },
+   "L0.experts.gate_up.rest": {
+    "time_s": 0.00019185662368169045,
+    "terms_s": {
+     "compute:mxu": 0.00011798076672,
+     "memory:hbm": 5.73621216041816e-05,
+     "memory:local": 3.1823838719999997e-05,
+     "link:hbm_attachment": 3.89545703125e-05,
+     "link:logic_controller_to_bank": 0.00017692321603646037,
+     "hbm_refresh": 1.493340764523008e-05
+    },
+    "hbm_read_bytes": 159480096.0,
+    "macs": 159383552.0,
+    "note": "1216 independent output tiles across 8 arrays, 32 K folds per tile (split_reduction disabled)"
+   },
+   "L0.experts.down": {
+    "time_s": 3.2920050581038825e-05,
+    "terms_s": {
+     "compute:mxu": 2.0810211839999998e-05,
+     "memory:hbm": 9.8838648752072e-06,
+     "memory:local": 9.9863712e-06,
+     "link:hbm_attachment": 6.685624999979098e-06,
+     "link:logic_controller_to_bank": 3.0364661704116108e-05,
+     "hbm_refresh": 2.5553888769227137e-06,
+     "memory:sram": 2.44764e-09
+    },
+    "hbm_read_bytes": 27279488.0,
+    "macs": 54525952.0,
+    "note": "832 independent output tiles across 8 arrays, 8 K folds per tile (split_reduction disabled)"
+   },
+   "L0.experts.down.rest": {
+    "time_s": 9.601222517324398e-05,
+    "terms_s": {
+     "compute:mxu": 5.936995584e-05,
+     "memory:hbm": 2.87483605890375e-05,
+     "memory:local": 1.45954656e-05,
+     "link:hbm_attachment": 1.94962890625e-05,
+     "link:logic_controller_to_bank": 8.854790545766481e-05,
+     "hbm_refresh": 7.4643197155791735e-06
+    },
+    "hbm_read_bytes": 79701152.0,
+    "macs": 79691776.0,
+    "note": "2432 independent output tiles across 8 arrays, 8 K folds per tile (split_reduction disabled)"
+   }
+  },
+  "bus_bytes_per_clock": 5430.950333833778,
+  "experts_s_all_layers": 0.015461667267475587,
+  "refresh_s_all_layers": 0.0012026974302593188,
+  "products_s_all": 0.008147484707177011
+ },
+ "stream_buffer": {
+  "bytes": 262144,
+  "cell_mm2": 9.483321344,
+  "area_mm2": 18.825365100055517,
+  "leakage_w": 0.18703286372454678,
+  "pj_per_byte": 0.21898913093749994
+ }
+}

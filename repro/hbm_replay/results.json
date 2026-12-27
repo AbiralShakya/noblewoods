@@ -1,0 +1,549 @@
+{
+ "label": "simulation: Ramulator 2.1 HBM4, tiles that wait",
+ "device_clocks": {
+  "rate": 8000,
+  "nBL": 2,
+  "nCCDS": 2,
+  "nCCDL": 5,
+  "nCL": 20,
+  "nCWL": 10,
+  "nRAS": 57,
+  "nRP": 33,
+  "nRCDRD": 39,
+  "nRCDWR": 19,
+  "nRRDL": 7,
+  "nRRDS": 5,
+  "nFAW": 30,
+  "nRTP": 12,
+  "nWR": 42,
+  "nWTRL": 13,
+  "nWTRS": 9,
+  "nPPD": 2,
+  "tCK_ps": 500,
+  "nRC": 90,
+  "nCCDR": 3,
+  "nRTW": 18,
+  "nRFC": 980,
+  "nRFCpb": 560,
+  "nRFMab": 980,
+  "nRFMpb": 560,
+  "nREFI": 7800,
+  "nREFIpb": 162,
+  "nRREFD": 16
+ },
+ "runs": [
+  {
+   "name": "base|experts|128|bus|together|spread|xor|8",
+   "clocks": 7008,
+   "chunks": 6144,
+   "rounds": 768,
+   "bytes": 25165824,
+   "clocks_without_weights": 864,
+   "ideal_clocks": 6144.0
+  },
+  {
+   "name": "base|experts|256|bus|together|spread|xor|8",
+   "clocks": 6696,
+   "chunks": 6144,
+   "rounds": 768,
+   "bytes": 25165824,
+   "clocks_without_weights": 552,
+   "ideal_clocks": 6144.0
+  },
+  {
+   "name": "base|experts|384|bus|together|spread|xor|8",
+   "clocks": 6355,
+   "chunks": 6144,
+   "rounds": 768,
+   "bytes": 25165824,
+   "clocks_without_weights": 211,
+   "ideal_clocks": 6144.0
+  },
+  {
+   "name": "base|experts|512|bus|together|spread|xor|8",
+   "clocks": 6167,
+   "chunks": 6144,
+   "rounds": 768,
+   "bytes": 25165824,
+   "clocks_without_weights": 23,
+   "ideal_clocks": 6144.0
+  },
+  {
+   "name": "base|experts|768|bus|together|spread|xor|8",
+   "clocks": 6167,
+   "chunks": 6144,
+   "rounds": 768,
+   "bytes": 25165824,
+   "clocks_without_weights": 23,
+   "ideal_clocks": 6144.0
+  },
+  {
+   "name": "base|experts|128|bus|together|spread|page|8",
+   "clocks": 7040,
+   "chunks": 6144,
+   "rounds": 768,
+   "bytes": 25165824,
+   "clocks_without_weights": 896,
+   "ideal_clocks": 6144.0
+  },
+  {
+   "name": "base|experts|256|bus|together|spread|page|8",
+   "clocks": 6723,
+   "chunks": 6144,
+   "rounds": 768,
+   "bytes": 25165824,
+   "clocks_without_weights": 579,
+   "ideal_clocks": 6144.0
+  },
+  {
+   "name": "base|experts|512|bus|together|spread|page|8",
+   "clocks": 6171,
+   "chunks": 6144,
+   "rounds": 768,
+   "bytes": 25165824,
+   "clocks_without_weights": 27,
+   "ideal_clocks": 6144.0
+  },
+  {
+   "name": "base|experts|768|bus|together|spread|page|8",
+   "clocks": 6171,
+   "chunks": 6144,
+   "rounds": 768,
+   "bytes": 25165824,
+   "clocks_without_weights": 27,
+   "ideal_clocks": 6144.0
+  },
+  {
+   "name": "base|experts|256|bus|together|in_step|page|8",
+   "clocks": 7110,
+   "chunks": 6144,
+   "rounds": 768,
+   "bytes": 25165824,
+   "clocks_without_weights": 966,
+   "ideal_clocks": 6144.0
+  },
+  {
+   "name": "base|experts|512|bus|together|in_step|page|8",
+   "clocks": 6543,
+   "chunks": 6144,
+   "rounds": 768,
+   "bytes": 25165824,
+   "clocks_without_weights": 399,
+   "ideal_clocks": 6144.0
+  },
+  {
+   "name": "base|experts|1024|bus|together|in_step|page|8",
+   "clocks": 6219,
+   "chunks": 6144,
+   "rounds": 768,
+   "bytes": 25165824,
+   "clocks_without_weights": 75,
+   "ideal_clocks": 6144.0
+  },
+  {
+   "name": "base|experts|256|bus|apart|spread|xor|8",
+   "clocks": 10032,
+   "chunks": 6144,
+   "rounds": 768,
+   "bytes": 25165824,
+   "clocks_without_weights": 3888,
+   "ideal_clocks": 6144.0
+  },
+  {
+   "name": "base|experts|512|bus|apart|spread|xor|8",
+   "clocks": 6247,
+   "chunks": 6144,
+   "rounds": 768,
+   "bytes": 25165824,
+   "clocks_without_weights": 103,
+   "ideal_clocks": 6144.0
+  },
+  {
+   "name": "base|experts|1024|bus|apart|spread|xor|8",
+   "clocks": 6247,
+   "chunks": 6144,
+   "rounds": 768,
+   "bytes": 25165824,
+   "clocks_without_weights": 103,
+   "ideal_clocks": 6144.0
+  },
+  {
+   "name": "base|dense|64|bus|together|spread|xor|half",
+   "clocks": 8771,
+   "chunks": 2048,
+   "rounds": 256,
+   "bytes": 8388608,
+   "clocks_without_weights": 582,
+   "ideal_clocks": 8192.0
+  },
+  {
+   "name": "base|dense|128|bus|together|spread|xor|half",
+   "clocks": 8208,
+   "chunks": 2048,
+   "rounds": 256,
+   "bytes": 8388608,
+   "clocks_without_weights": 19,
+   "ideal_clocks": 8192.0
+  },
+  {
+   "name": "base|dense|256|bus|together|spread|xor|half",
+   "clocks": 8208,
+   "chunks": 2048,
+   "rounds": 256,
+   "bytes": 8388608,
+   "clocks_without_weights": 19,
+   "ideal_clocks": 8192.0
+  },
+  {
+   "name": "D|experts|256|bus|together|spread|xor|8",
+   "clocks": 5143,
+   "chunks": 3072,
+   "rounds": 768,
+   "bytes": 25165824,
+   "clocks_without_weights": 537,
+   "ideal_clocks": 3072.0
+  },
+  {
+   "name": "D|experts|384|bus|together|spread|xor|8",
+   "clocks": 4982,
+   "chunks": 3072,
+   "rounds": 768,
+   "bytes": 25165824,
+   "clocks_without_weights": 367,
+   "ideal_clocks": 3072.0
+  },
+  {
+   "name": "D|experts|512|bus|together|spread|xor|8",
+   "clocks": 4807,
+   "chunks": 3072,
+   "rounds": 768,
+   "bytes": 25165824,
+   "clocks_without_weights": 200,
+   "ideal_clocks": 3072.0
+  },
+  {
+   "name": "D|experts|640|bus|together|spread|xor|8",
+   "clocks": 4658,
+   "chunks": 3072,
+   "rounds": 768,
+   "bytes": 25165824,
+   "clocks_without_weights": 26,
+   "ideal_clocks": 3072.0
+  },
+  {
+   "name": "D|experts|768|bus|together|spread|xor|8",
+   "clocks": 4658,
+   "chunks": 3072,
+   "rounds": 768,
+   "bytes": 25165824,
+   "clocks_without_weights": 26,
+   "ideal_clocks": 3072.0
+  },
+  {
+   "name": "D|experts|1024|bus|together|spread|xor|8",
+   "clocks": 4658,
+   "chunks": 3072,
+   "rounds": 768,
+   "bytes": 25165824,
+   "clocks_without_weights": 26,
+   "ideal_clocks": 3072.0
+  },
+  {
+   "name": "D|experts|2048|bus|together|spread|xor|8",
+   "clocks": 4658,
+   "chunks": 3072,
+   "rounds": 768,
+   "bytes": 25165824,
+   "clocks_without_weights": 26,
+   "ideal_clocks": 3072.0
+  },
+  {
+   "name": "D|experts|256|bus|together|spread|page|8",
+   "clocks": 5338,
+   "chunks": 3072,
+   "rounds": 768,
+   "bytes": 25165824,
+   "clocks_without_weights": 755,
+   "ideal_clocks": 3072.0
+  },
+  {
+   "name": "D|experts|512|bus|together|spread|page|8",
+   "clocks": 4962,
+   "chunks": 3072,
+   "rounds": 768,
+   "bytes": 25165824,
+   "clocks_without_weights": 385,
+   "ideal_clocks": 3072.0
+  },
+  {
+   "name": "D|experts|640|bus|together|spread|page|8",
+   "clocks": 4794,
+   "chunks": 3072,
+   "rounds": 768,
+   "bytes": 25165824,
+   "clocks_without_weights": 213,
+   "ideal_clocks": 3072.0
+  },
+  {
+   "name": "D|experts|768|bus|together|spread|page|8",
+   "clocks": 4672,
+   "chunks": 3072,
+   "rounds": 768,
+   "bytes": 25165824,
+   "clocks_without_weights": 47,
+   "ideal_clocks": 3072.0
+  },
+  {
+   "name": "D|experts|1024|bus|together|spread|page|8",
+   "clocks": 4672,
+   "chunks": 3072,
+   "rounds": 768,
+   "bytes": 25165824,
+   "clocks_without_weights": 47,
+   "ideal_clocks": 3072.0
+  },
+  {
+   "name": "D|experts|2048|bus|together|spread|page|8",
+   "clocks": 4672,
+   "chunks": 3072,
+   "rounds": 768,
+   "bytes": 25165824,
+   "clocks_without_weights": 47,
+   "ideal_clocks": 3072.0
+  },
+  {
+   "name": "D|experts|256|bus|together|in_step|page|8",
+   "clocks": 6694,
+   "chunks": 3072,
+   "rounds": 768,
+   "bytes": 25165824,
+   "clocks_without_weights": 3238,
+   "ideal_clocks": 3072.0
+  },
+  {
+   "name": "D|experts|512|bus|together|in_step|page|8",
+   "clocks": 5208,
+   "chunks": 3072,
+   "rounds": 768,
+   "bytes": 25165824,
+   "clocks_without_weights": 640,
+   "ideal_clocks": 3072.0
+  },
+  {
+   "name": "D|experts|1024|bus|together|in_step|page|8",
+   "clocks": 4708,
+   "chunks": 3072,
+   "rounds": 768,
+   "bytes": 25165824,
+   "clocks_without_weights": 75,
+   "ideal_clocks": 3072.0
+  },
+  {
+   "name": "D|experts|256|bus|apart|spread|xor|8",
+   "clocks": 10203,
+   "chunks": 3072,
+   "rounds": 768,
+   "bytes": 25165824,
+   "clocks_without_weights": 6054,
+   "ideal_clocks": 3072.0
+  },
+  {
+   "name": "D|experts|512|bus|apart|spread|xor|8",
+   "clocks": 5551,
+   "chunks": 3072,
+   "rounds": 768,
+   "bytes": 25165824,
+   "clocks_without_weights": 1149,
+   "ideal_clocks": 3072.0
+  },
+  {
+   "name": "D|experts|1024|bus|apart|spread|xor|8",
+   "clocks": 4742,
+   "chunks": 3072,
+   "rounds": 768,
+   "bytes": 25165824,
+   "clocks_without_weights": 112,
+   "ideal_clocks": 3072.0
+  },
+  {
+   "name": "D|dense|64|bus|together|spread|xor|half",
+   "clocks": 4642,
+   "chunks": 1024,
+   "rounds": 256,
+   "bytes": 8388608,
+   "clocks_without_weights": 549,
+   "ideal_clocks": 4096.0
+  },
+  {
+   "name": "D|dense|128|bus|together|spread|xor|half",
+   "clocks": 4372,
+   "chunks": 1024,
+   "rounds": 256,
+   "bytes": 8388608,
+   "clocks_without_weights": 279,
+   "ideal_clocks": 4096.0
+  },
+  {
+   "name": "D|dense|256|bus|together|spread|xor|half",
+   "clocks": 4112,
+   "chunks": 1024,
+   "rounds": 256,
+   "bytes": 8388608,
+   "clocks_without_weights": 19,
+   "ideal_clocks": 4096.0
+  },
+  {
+   "name": "D|experts|256|loader|together|spread|xor|8",
+   "clocks": 3634,
+   "chunks": 3072,
+   "rounds": 768,
+   "bytes": 25165824,
+   "clocks_without_weights": 472,
+   "ideal_clocks": 3072.0
+  },
+  {
+   "name": "D|experts|512|loader|together|spread|xor|8",
+   "clocks": 3470,
+   "chunks": 3072,
+   "rounds": 768,
+   "bytes": 25165824,
+   "clocks_without_weights": 312,
+   "ideal_clocks": 3072.0
+  },
+  {
+   "name": "D|experts|768|loader|together|spread|xor|8",
+   "clocks": 3284,
+   "chunks": 3072,
+   "rounds": 768,
+   "bytes": 25165824,
+   "clocks_without_weights": 122,
+   "ideal_clocks": 3072.0
+  },
+  {
+   "name": "D|experts|1024|loader|together|spread|xor|8",
+   "clocks": 3193,
+   "chunks": 3072,
+   "rounds": 768,
+   "bytes": 25165824,
+   "clocks_without_weights": 27,
+   "ideal_clocks": 3072.0
+  },
+  {
+   "name": "D|experts|1536|loader|together|spread|xor|8",
+   "clocks": 3193,
+   "chunks": 3072,
+   "rounds": 768,
+   "bytes": 25165824,
+   "clocks_without_weights": 27,
+   "ideal_clocks": 3072.0
+  },
+  {
+   "name": "base|experts|256|bus|together|spread|xor|8,wires_0_ns",
+   "clocks": 6591,
+   "chunks": 6144,
+   "rounds": 768,
+   "bytes": 25165824,
+   "clocks_without_weights": 447,
+   "ideal_clocks": 6144.0
+  },
+  {
+   "name": "base|experts|512|bus|together|spread|xor|8,wires_0_ns",
+   "clocks": 6157,
+   "chunks": 6144,
+   "rounds": 768,
+   "bytes": 25165824,
+   "clocks_without_weights": 13,
+   "ideal_clocks": 6144.0
+  },
+  {
+   "name": "D|experts|256|bus|together|spread|xor|8,wires_0_ns",
+   "clocks": 5069,
+   "chunks": 3072,
+   "rounds": 768,
+   "bytes": 25165824,
+   "clocks_without_weights": 458,
+   "ideal_clocks": 3072.0
+  },
+  {
+   "name": "D|experts|640|bus|together|spread|xor|8,wires_0_ns",
+   "clocks": 4648,
+   "chunks": 3072,
+   "rounds": 768,
+   "bytes": 25165824,
+   "clocks_without_weights": 16,
+   "ideal_clocks": 3072.0
+  },
+  {
+   "name": "base|experts|256|bus|together|spread|xor|8,wires_120_ns",
+   "clocks": 6801,
+   "chunks": 6144,
+   "rounds": 768,
+   "bytes": 25165824,
+   "clocks_without_weights": 657,
+   "ideal_clocks": 6144.0
+  },
+  {
+   "name": "base|experts|512|bus|together|spread|xor|8,wires_120_ns",
+   "clocks": 6177,
+   "chunks": 6144,
+   "rounds": 768,
+   "bytes": 25165824,
+   "clocks_without_weights": 33,
+   "ideal_clocks": 6144.0
+  },
+  {
+   "name": "D|experts|256|bus|together|spread|xor|8,wires_120_ns",
+   "clocks": 5301,
+   "chunks": 3072,
+   "rounds": 768,
+   "bytes": 25165824,
+   "clocks_without_weights": 693,
+   "ideal_clocks": 3072.0
+  },
+  {
+   "name": "D|experts|640|bus|together|spread|xor|8,wires_120_ns",
+   "clocks": 4722,
+   "chunks": 3072,
+   "rounds": 768,
+   "bytes": 25165824,
+   "clocks_without_weights": 118,
+   "ideal_clocks": 3072.0
+  },
+  {
+   "name": "base|experts|256|bus|together|spread|xor|102",
+   "clocks": 86601,
+   "chunks": 79872,
+   "rounds": 9984,
+   "bytes": 320864256,
+   "clocks_without_weights": 6729,
+   "ideal_clocks": 79872.0
+  },
+  {
+   "name": "D|experts|256|bus|together|spread|xor|102",
+   "clocks": 66157,
+   "chunks": 39936,
+   "rounds": 9984,
+   "bytes": 320864256,
+   "clocks_without_weights": 7318,
+   "ideal_clocks": 39936.0
+  },
+  {
+   "name": "base|experts|512|bus|together|spread|xor|102",
+   "clocks": 79894,
+   "chunks": 79872,
+   "rounds": 9984,
+   "bytes": 320864256,
+   "clocks_without_weights": 22,
+   "ideal_clocks": 79872.0
+  },
+  {
+   "name": "D|experts|1024|bus|together|spread|xor|102",
+   "clocks": 59104,
+   "chunks": 39936,
+   "rounds": 9984,
+   "bytes": 320864256,
+   "clocks_without_weights": 25,
+   "ideal_clocks": 39936.0
+  }
+ ]
+}
