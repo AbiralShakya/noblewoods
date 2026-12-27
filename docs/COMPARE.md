@@ -14,9 +14,9 @@ Of 100 assumed scenarios, how many keep the order, when each side also has an er
 | 1, mJ a token, never idle | 527.8 | 536.6 | +1.7% | 56 | 53 | 52 | 17, 35, 80% |
 | 16 | 186.8 | 173.5 | -7.1% | 75 | 64 | 57 | 17, 34, 79% |
 | 64 | 139.7 | 124.9 | -10.6% | 84 | 71 | 60 | 17, 35, 80% |
-| 1, mJ a token, same traffic | 528.3 | 536.6 | +1.6% | 58 | 54 | 53 | 13, 27, 61% |
-| 16 | 186.8 | 185.6 | -0.7% | 49 | 49 | 49 | 13, 27, 61% |
-| 64 | 139.7 | 138.1 | -1.1% | 50 | 50 | 49 | 13, 27, 61% |
+| 1, mJ a token, same traffic | 528.3 | 536.6 | +1.6% | 58 | 54 | 52 | 14, 28, 62% |
+| 16 | 186.8 | 185.6 | -0.7% | 52 | 50 | 50 | 13, 27, 62% |
+| 64 | 139.7 | 138.1 | -1.1% | 54 | 51 | 50 | 14, 27, 61% |
 
 **No size is known to be right for these two chips: neither was built.** At 16 users the tall array's 14.9% is kept in 94 of 100 scenarios at the smallest size and 67 at the largest, so this command does not settle it. Until 26 December 2026 it gave one number, 98, and called the gap clear.
 

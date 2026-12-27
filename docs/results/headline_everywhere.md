@@ -57,6 +57,8 @@ Decode, 4,096 tokens. Two numbers are 32 and 64 ports, then their ratio.
 
 The slices are 8 columns of INT8, routed, typical library, with every glitch counted ([array_layout.md](array_layout.md), "C through the common flow"). The two-port one still had 14 loads and 5 slews over their limits. One and 64 users lie outside the two points that were measured, 2 and 16 vectors a tile.
 
+Both chips have eleven arrays instead of the published chip's eight.
+
 <!-- table:energy -->
 
 | | Users | Speed | mJ a token, never idle | Same traffic, arrays off while it waits | The same, INT8 products as the slices were laid out | Same traffic, as `against` printed it |
@@ -110,6 +112,8 @@ One sequence of 4,096 tokens. Four layers were run, one of each group, and repea
 - **With more users as well, it does not shrink:** at 8 chips with 16 users each, 1.46.
 - **Deal the experts out, and it grows:** 1.16, 1.23, 1.34. An expert on n chips serves n/2 tokens, and from about 8 chips on its tiles wait for sums and no longer for weights. It stops at 16 chips, where lanes and multipliers bind. The slower network takes it back to 1.16 at 64 chips, the faster leaves 1.34.
 - **`against` cannot show this.** It divides the one-chip step evenly, so it prints 1.16 at 8 chips and 1.09 at 64 for the same experts: the wrong direction.
+
+Both chips have eleven arrays instead of the published chip's eight.
 
 <!-- table:scale -->
 

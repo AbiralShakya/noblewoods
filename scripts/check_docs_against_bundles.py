@@ -140,7 +140,7 @@ def quotes(path):
                 for q, s, p in UNITS:
                     for n in re.finditer(NUMBER + rf"\s*(?:{p})(?![\w/])", sentence):
                         yield i + 1, n.group(1) + (n.group(2) or ""), q, s, [sentence, line, *[headings[k] for k in sorted(headings, reverse=True)], top], sentence, "", reason
-            caption = caption if code else line
+            caption = caption if code or line.startswith("<!--") else line          # a marker is no caption: the line above it is
         i += 1
 
 
