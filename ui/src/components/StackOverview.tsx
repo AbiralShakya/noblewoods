@@ -26,6 +26,12 @@ type StackState = Partial<Thread>;
 export interface StackChip { id: string; name: string; facts?: string | null; proposal?: string | null }
 interface Column { answer: StackAnswer | null; error: string | null; running: boolean; estimated: number | null }
 
+/** What the sentence's own words for a limit mean, in the order it says them. */
+export const wordsOf = (a: StackAnswer): Array<[string, string]> => {
+  const said = new Map((a.rows ?? []).filter((r) => r.limit && r.limit_says && a.sentence?.includes(r.limit)).map((r) => [r.limit!, r.limit_says!]));
+  return [...said].sort(([x], [y]) => a.sentence!.indexOf(x) - a.sentence!.indexOf(y));
+};
+
 const speed = (a: StackAnswer | null) => a?.rows?.find((r) => r.chosen)?.numbers.find((n) => n.name === "speed")?.value ?? null;
 
 /** A chip's answer: the estimate at once, then the engine's. An answer for anything but what is on screen is dropped. */
@@ -96,11 +102,12 @@ export function StackOverview({ thread, chips, beside, onBeside, onFix, onClear,
           {a?.ok && <Downloads page={page} name={() => `${thread.chip}_${thread.model.split("/").slice(-2)[0]}_stack`} />}
         </span>
       </div>
-      {a?.ok && <p className="mt-2 max-w-[1100px] text-[13.5px] leading-[1.45] text-ink">{a.sentence}{next ? ` ${next}` : ""}</p>}
+      {a?.ok && <p className="mt-2 max-w-[1100px] text-[13.5px] leading-[1.45] text-ink">{a.sentence}{next ? ` ${next}` : ""} <button type="button" onClick={() => onOpen(a.rows?.find((r) => r.limits_token)?.page ?? "array")} className="text-accent hover:underline">Change it in Circuits</button></p>}
+      {a?.ok && wordsOf(a).length > 0 && <dl aria-label="What these words mean" className="mt-1 max-w-[1100px] text-[12px] leading-[1.45] text-ink-3">{wordsOf(a).map(([word, means]) => <div key={word}><dt className="inline font-medium text-ink-2">{word.charAt(0).toUpperCase() + word.slice(1)}:</dt> <dd className="inline">{means}</dd></div>)}</dl>}
       {a?.ok && [a.note, a.split_note].filter(Boolean).map((n) => <p key={n} className="mt-1 text-[12px] text-warn">{n}.</p>)}
       {one.error && <p role="alert" className="mt-3 flex items-center gap-3 text-[12.5px] text-danger">The server did not answer: {one.error}. <Button size="sm" onClick={() => setTries((n) => n + 1)}>Try again</Button></p>}
       {a && !a.ok && !one.running && (
-        <div role="alert" className="mt-3 text-[12.5px] text-ink"><p>{a.reason}</p>
+        <div role="alert" className="mt-3 text-[12.5px] text-ink"><p>{a.reason}{a.reason && !/[.?!]$/.test(a.reason) ? "." : ""}{a.fix?.length ? " This would run:" : ""}</p>
           <div className="mt-2 flex flex-wrap gap-2">{(a.fix ?? []).map((f, i) => <Button key={i} size="sm" onClick={() => onFix(f)}>{String(f.label)}</Button>)}</div></div>
       )}
       {a?.rows && (

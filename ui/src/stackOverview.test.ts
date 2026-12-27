@@ -1,5 +1,7 @@
 import { expect, it } from "vitest";
-import { num, place, sayTime } from "./components/StackOverview";
+import { compared } from "./components/OverviewPage";
+import { num, place, sayTime, wordsOf } from "./components/StackOverview";
+import type { StackRow } from "./stackOverview";
 
 it("writes a level's numbers as they are read", () => {
   const n = (value: number, unit: string) => num({ name: "x", value, unit, kind: "estimate" });
@@ -10,4 +12,15 @@ it("writes a level's numbers as they are read", () => {
 it("puts every time on one scale, a thousandfold a mark", () => {
   expect(place(1e-3) - place(1e-6)).toBeCloseTo(place(1) - place(1e-3));
   expect([place(1e-9), place(1e9)]).toEqual([0, 1]);
+});
+
+it("explains the limits its sentence names, in that order, and no others", () => {
+  const row = (limit: string, limit_says: string) => ({ limit, limit_says } as StackRow);
+  const rows = [row("sum ports", "B."), row("weight loader", "A."), row("weight loader", "A."), row("vector lanes", "C.")];
+  expect(wordsOf({ ok: true, rows, sentence: "The step waits for the weight loader in 39% of its time and for the sum ports in 35%." })).toEqual([["weight loader", "A."], ["sum ports", "B."]]);
+});
+
+it("says what the comparison of chips is of, whatever step the page is about", () => {
+  expect(compared("decode")).toEqual({ says: "generating", other: false });
+  expect(["train_bwd", "forward", "backward", "training"].every((p) => compared(p).other && compared(p).says.startsWith("generating"))).toBe(true);
 });
