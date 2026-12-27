@@ -80,6 +80,9 @@ and the workbench do not: 6% on Qwen3-8B, 14 times on SmolLM2-135M ([sanity_swee
 | Collectives on 4 A100s, four kinds, sizes held out of the fit | nccl-tests | 165 | 7 to 10%, by kind | | no | bytes | [simulator_crosscheck](results/simulator_crosscheck.md) |
 | Ring all-reduce on GB200 NVL72, 2 to 64 GPUs, default latency | GB200 paper | 112 | **+141%** | | yes | bytes | [engine_fixes](results/engine_fixes.md) |
 | The same with `accuracy.nvlink5_latency` | GB200 paper | 112 | 12% | 64% | no | bytes | [engine_fixes](results/engine_fixes.md) |
+| Ring all-reduce on a DGX A100, 2 to 8 GPUs, 128 bytes, two protocols, default latency | an nccl-tests issue | 14 | +62% | **+158%** | yes | bytes | [comparison_error](results/comparison_error.md) |
+| All-reduce on 2, 4 and 6 of eight H100s, 256 MiB to 8 GiB, ring asked for, default latency | a public benchmark | 18 | +31% | +36% | yes | bytes | [comparison_error](results/comparison_error.md) |
+| The same on four of them, 1 KiB to 128 MiB, NCCL's own choice of algorithm | the same | 18 | +16% | +25% | yes | bytes | [comparison_error](results/comparison_error.md) |
 
 ## Model design
 
@@ -125,6 +128,7 @@ The two decode numbers agree partly through errors that cancel; the page says ho
 
 | What | Against | Points | Median | Worst | First | Page |
 |---|---|---:|---:|---:|---|---|
+| **Area of our 45 nm array, INT8 and BF16 meshes together**: the engine's stored blocks | our own later slices: INT8 routed, BF16 from synthesis | 2 designs | **+117%** | +124% | no | [array_area](results/array_area.md) |
 | BF16 multiply-add with its clock, energy, moved to 45 nm | FPnew, Intel and two IBM chips, 22 to 7 nm | 4 | 10% | -14% to +8% | no | [bf16_and_hbm_standby](results/bf16_and_hbm_standby.md) |
 | The same | LNPU and TSUNAMI, 65 nm | 2 | | **6.2 and 7.0 times** | no | the same |
 | The same | RedMulE, 22 nm, post-layout | 1 | | +61% | no | the same |

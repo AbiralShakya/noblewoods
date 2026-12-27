@@ -463,30 +463,80 @@
      ],
      "energy": {
       "a_j_per_token": 0.5278429137035469,
-      "alone": 1.3335664709094541,
       "b_j_per_token": 0.5366229865820891,
       "b_over_a": 1.0166338746824086,
-      "b_over_a_90": [
-       0.9042641710206824,
-       1.1298078029745884
-      ],
       "better": "nw45_vlsr_realistic",
-      "needs_gap": 0.11850280262244155,
-      "share_of_draws": 0.58825,
+      "sizes": [
+       {
+        "b_over_a_90": [
+         0.8670133704002585,
+         1.1825569680860515
+        ],
+        "needs_gap": 0.17144096143372464,
+        "share_of_draws": 0.5595,
+        "side": 1.04,
+        "verdict": "tied"
+       },
+       {
+        "b_over_a_90": [
+         0.7552749557173632,
+         1.3664609442165216
+        ],
+        "needs_gap": 0.3468521120788368,
+        "share_of_draws": 0.53425,
+        "side": 1.1,
+        "verdict": "tied"
+       },
+       {
+        "b_over_a_90": [
+         0.5659638625248465,
+         1.84994703825591
+        ],
+        "needs_gap": 0.8025290408472763,
+        "share_of_draws": 0.51975,
+        "side": 1.22,
+        "verdict": "tied"
+       }
+      ],
       "verdict": "tied"
      },
      "energy_same_traffic": {
       "a_j_per_token": 0.5283455907478437,
-      "alone": 1.3323325607757286,
       "b_j_per_token": 0.5366229865820891,
       "b_over_a": 1.0156666318016,
-      "b_over_a_90": [
-       0.9333919945552867,
-       1.1043170603349666
-      ],
       "better": "nw45_vlsr_realistic",
-      "needs_gap": 0.08957010913227309,
-      "share_of_draws": 0.62175,
+      "sizes": [
+       {
+        "b_over_a_90": [
+         0.8981806263786781,
+         1.1500562349323002
+        ],
+        "needs_gap": 0.13413444374550923,
+        "share_of_draws": 0.577,
+        "side": 1.04,
+        "verdict": "tied"
+       },
+       {
+        "b_over_a_90": [
+         0.8039543675041364,
+         1.2964206067951165
+        ],
+        "needs_gap": 0.2727022564146693,
+        "share_of_draws": 0.54225,
+        "side": 1.1,
+        "verdict": "tied"
+       },
+       {
+        "b_over_a_90": [
+         0.6367592531620838,
+         1.642930207714819
+        ],
+        "needs_gap": 0.613188266453205,
+        "share_of_draws": 0.5275,
+        "side": 1.22,
+        "verdict": "tied"
+       }
+      ],
       "verdict": "tied"
      },
      "errors": [
@@ -619,7 +669,7 @@
        "found": "measured",
        "kind": "vector",
        "own": 1.1,
-       "share_of_step": 0.12505184842372546,
+       "share_of_step": 0.1250518484237255,
        "source": "A100 softmax 2.1 times off, layer norm 1.7, GELU 1.1 (docs/results/simulator_crosscheck.md). No check on our own lanes."
       },
       {
@@ -713,17 +763,46 @@
      ],
      "speed": {
       "a_tokens_per_s": 113.72747299192814,
-      "alone": 1.3259717703412355,
       "b_over_a": 0.9982127184888042,
-      "b_over_a_90": [
-       0.9057080391348409,
-       1.1178624627013551
-      ],
       "b_tokens_per_s": 113.52420998213465,
       "better": "nw45_vlsr_realistic",
-      "needs_gap": 0.11109826971196637,
-      "share_of_draws": 0.4895,
+      "sizes": [
+       {
+        "b_over_a_90": [
+         0.8756067596238726,
+         1.150505489415943
+        ],
+        "needs_gap": 0.1482910143077958,
+        "share_of_draws": 0.49375,
+        "side": 1.04,
+        "verdict": "tied"
+       },
+       {
+        "b_over_a_90": [
+         0.7814254848179917,
+         1.281378825043386
+        ],
+        "needs_gap": 0.27782745111059653,
+        "share_of_draws": 0.495,
+        "side": 1.1,
+        "verdict": "tied"
+       },
+       {
+        "b_over_a_90": [
+         0.6179889957409685,
+         1.6174764644374822
+        ],
+        "needs_gap": 0.6103504970045585,
+        "share_of_draws": 0.49925,
+        "side": 1.22,
+        "verdict": "tied"
+       }
+      ],
       "verdict": "tied"
+     },
+     "speed_known_to": {
+      "a": 1.3259717703412355,
+      "b": 1.3156549449129584
      }
     },
     {
@@ -742,30 +821,80 @@
      ],
      "energy": {
       "a_j_per_token": 0.18681952991929576,
-      "alone": 1.330189180162555,
       "b_j_per_token": 0.17348537176346962,
       "b_over_a": 0.9286254592248124,
-      "b_over_a_90": [
-       0.8399207528484883,
-       1.0356337523456949
-      ],
       "better": "nw45_vlsr_realistic_128",
-      "needs_gap": 0.11200171808132153,
-      "share_of_draws": 0.85975,
-      "verdict": "likely"
+      "sizes": [
+       {
+        "b_over_a_90": [
+         0.8046254492177748,
+         1.0878289622214796
+        ],
+        "needs_gap": 0.1658868895694326,
+        "share_of_draws": 0.75225,
+        "side": 1.04,
+        "verdict": "tied"
+       },
+       {
+        "b_over_a_90": [
+         0.7012563579841576,
+         1.2619329615341728
+        ],
+        "needs_gap": 0.3398572944894694,
+        "share_of_draws": 0.6365,
+        "side": 1.1,
+        "verdict": "tied"
+       },
+       {
+        "b_over_a_90": [
+         0.5258950847341888,
+         1.685674202522546
+        ],
+        "needs_gap": 0.7872553216420131,
+        "share_of_draws": 0.566,
+        "side": 1.22,
+        "verdict": "tied"
+       }
+      ],
+      "verdict": "tied"
      },
      "energy_same_traffic": {
       "a_j_per_token": 0.18681952991929576,
-      "alone": 1.3301120468679841,
       "b_j_per_token": 0.18677849838348018,
       "b_over_a": 0.9997803680598419,
-      "b_over_a_90": [
-       0.9217455413884096,
-       1.0863045300333978
-      ],
       "better": "nw45_vlsr_realistic_128",
-      "needs_gap": 0.08713292434420825,
-      "share_of_draws": 0.4795,
+      "sizes": [
+       {
+        "b_over_a_90": [
+         0.8866490126698594,
+         1.1320766506499598
+        ],
+        "needs_gap": 0.1319501312463701,
+        "share_of_draws": 0.48625,
+        "side": 1.04,
+        "verdict": "tied"
+       },
+       {
+        "b_over_a_90": [
+         0.7948635480596155,
+         1.2767999093983
+        ],
+        "needs_gap": 0.270144170848844,
+        "share_of_draws": 0.49025,
+        "side": 1.1,
+        "verdict": "tied"
+       },
+       {
+        "b_over_a_90": [
+         0.629910153465342,
+         1.6219044805962186
+        ],
+        "needs_gap": 0.608744901269,
+        "share_of_draws": 0.48775,
+        "side": 1.22,
+        "verdict": "tied"
+       }
+      ],
       "verdict": "tied"
      },
      "errors": [
@@ -887,7 +1016,7 @@
        "found": "measured",
        "kind": "arrays",
        "own": 1.05,
-       "share_of_step": 0.6022948458446084,
+       "share_of_step": 0.6022948458446085,
        "source": "Our own RTL of one array with its loader, sums, feeder and HBM stripes (repro/architecture_review/array_rtl.py). Taller arrays are not laid out."
       },
       {
@@ -992,17 +1121,46 @@
      ],
      "speed": {
       "a_tokens_per_s": 305.6397153133889,
-      "alone": 1.3387097909033328,
       "b_over_a": 1.1489184101167629,
-      "b_over_a_90": [
-       1.030301027433383,
-       1.2539131089553361
-      ],
       "b_tokens_per_s": 351.15509578639876,
       "better": "nw45_vlsr_realistic_128",
-      "needs_gap": 0.10226618672827809,
-      "share_of_draws": 0.9805,
-      "verdict": "clear"
+      "sizes": [
+       {
+        "b_over_a_90": [
+         0.9943446551130726,
+         1.2941633383941127
+        ],
+        "needs_gap": 0.14225374403232072,
+        "share_of_draws": 0.94325,
+        "side": 1.04,
+        "verdict": "likely"
+       },
+       {
+        "b_over_a_90": [
+         0.8905714751234866,
+         1.4456812622514406
+        ],
+        "needs_gap": 0.27478938739113645,
+        "share_of_draws": 0.8085,
+        "side": 1.1,
+        "verdict": "likely"
+       },
+       {
+        "b_over_a_90": [
+         0.7018738447692843,
+         1.821728178181613
+        ],
+        "needs_gap": 0.6092250524464644,
+        "share_of_draws": 0.67325,
+        "side": 1.22,
+        "verdict": "tied"
+       }
+      ],
+      "verdict": "depends"
+     },
+     "speed_known_to": {
+      "a": 1.3387097909033328,
+      "b": 1.337600422632268
      }
     },
     {
@@ -1021,30 +1179,80 @@
      ],
      "energy": {
       "a_j_per_token": 0.13974856745471154,
-      "alone": 1.354087334510164,
       "b_j_per_token": 0.12492734329002654,
       "b_over_a": 0.8939436415368757,
-      "b_over_a_90": [
-       0.8071172992439306,
-       1.0100405403254662
-      ],
       "better": "nw45_vlsr_realistic_128",
-      "needs_gap": 0.12075743989079338,
-      "share_of_draws": 0.93425,
-      "verdict": "likely"
+      "sizes": [
+       {
+        "b_over_a_90": [
+         0.7724141470809748,
+         1.059128977262003
+        ],
+        "needs_gap": 0.17329319629464432,
+        "share_of_draws": 0.84475,
+        "side": 1.04,
+        "verdict": "likely"
+       },
+       {
+        "b_over_a_90": [
+         0.676596552811352,
+         1.227338026002428
+        ],
+        "needs_gap": 0.3477190393316224,
+        "share_of_draws": 0.706,
+        "side": 1.1,
+        "verdict": "tied"
+       },
+       {
+        "b_over_a_90": [
+         0.5039215154097373,
+         1.6522106365852676
+        ],
+        "needs_gap": 0.801918348096989,
+        "share_of_draws": 0.60475,
+        "side": 1.22,
+        "verdict": "tied"
+       }
+      ],
+      "verdict": "depends"
      },
      "energy_same_traffic": {
       "a_j_per_token": 0.13974856745471154,
-      "alone": 1.3540995175682928,
       "b_j_per_token": 0.13929431773458018,
       "b_over_a": 0.9967495214555343,
-      "b_over_a_90": [
-       0.915826773937272,
-       1.0873074017117768
-      ],
       "better": "nw45_vlsr_realistic_128",
-      "needs_gap": 0.0910214814398376,
-      "share_of_draws": 0.498,
+      "sizes": [
+       {
+        "b_over_a_90": [
+         0.882073244910369,
+         1.1320585156557945
+        ],
+        "needs_gap": 0.1344346343854494,
+        "share_of_draws": 0.50025,
+        "side": 1.04,
+        "verdict": "tied"
+       },
+       {
+        "b_over_a_90": [
+         0.7928420043143612,
+         1.2724088867372958
+        ],
+        "needs_gap": 0.27106932992999805,
+        "share_of_draws": 0.49775,
+        "side": 1.1,
+        "verdict": "tied"
+       },
+       {
+        "b_over_a_90": [
+         0.6291953163783847,
+         1.6190351480217269
+        ],
+        "needs_gap": 0.6083266373421593,
+        "share_of_draws": 0.4915,
+        "side": 1.22,
+        "verdict": "tied"
+       }
+      ],
       "verdict": "tied"
      },
      "errors": [
@@ -1067,7 +1275,7 @@
        "found": "measured",
        "kind": "vector",
        "own": 1.1,
-       "share_of_step": 0.24083084073834612,
+       "share_of_step": 0.2408308407383461,
        "source": "A100 softmax 2.1 times off, layer norm 1.7, GELU 1.1 (docs/results/simulator_crosscheck.md). No check on our own lanes."
       },
       {
@@ -1177,7 +1385,7 @@
        "found": "measured",
        "kind": "vector",
        "own": 1.1,
-       "share_of_step": 0.2915829861634711,
+       "share_of_step": 0.29158298616347106,
        "source": "A100 softmax 2.1 times off, layer norm 1.7, GELU 1.1 (docs/results/simulator_crosscheck.md). No check on our own lanes."
       },
       {
@@ -1271,17 +1479,46 @@
      ],
      "speed": {
       "a_tokens_per_s": 374.9101063389609,
-      "alone": 1.35924669201436,
       "b_over_a": 1.21073773304751,
-      "b_over_a_90": [
-       1.0727691230262657,
-       1.3194111896308927
-      ],
       "b_tokens_per_s": 453.9178122454344,
       "better": "nw45_vlsr_realistic_128",
-      "needs_gap": 0.1091952996473784,
-      "share_of_draws": 0.99575,
-      "verdict": "clear"
+      "sizes": [
+       {
+        "b_over_a_90": [
+         1.0384583292662963,
+         1.365876116214833
+        ],
+        "needs_gap": 0.1477069244247385,
+        "share_of_draws": 0.97775,
+        "side": 1.04,
+        "verdict": "clear"
+       },
+       {
+        "b_over_a_90": [
+         0.9302148444421355,
+         1.5177946777460791
+        ],
+        "needs_gap": 0.27827287409171714,
+        "share_of_draws": 0.88475,
+        "side": 1.1,
+        "verdict": "likely"
+       },
+       {
+        "b_over_a_90": [
+         0.7321759078167773,
+         1.9136091112205833
+        ],
+        "needs_gap": 0.6116105657757549,
+        "share_of_draws": 0.73075,
+        "side": 1.22,
+        "verdict": "tied"
+       }
+      ],
+      "verdict": "depends"
+     },
+     "speed_known_to": {
+      "a": 1.35924669201436,
+      "b": 1.363193879354585
      }
     }
    ],
@@ -1289,6 +1526,36 @@
    "rule": {
     "clear": 0.95,
     "likely": 0.8
+   },
+   "side": {
+    "side": [
+     {
+      "factor": 1.29,
+      "kind": "measured",
+      "own": 1.29,
+      "source": "35 published changes of a setup on A100s, predicted first: the smallest error that puts 90% of them inside their 90% range. The first 18 alone ask for x1.61, which holds 17 of 17 of the others; the 17 ask for x1.23, which holds 13 of 18 (docs/results/comparison_error.md). For joules it is an assumption: no change of energy was held out."
+     }
+    ],
+    "side_unbuilt": [
+     {
+      "factor": 1.04,
+      "kind": "judgement",
+      "own": 1.04,
+      "source": "What 19 changes of our own A100 runs need, with the software the engine was built around (docs/results/range_coverage.md). No measurement of our chips."
+     },
+     {
+      "factor": 1.1,
+      "kind": "judgement",
+      "own": 1.1,
+      "source": "Between the other two. No measurement of our chips."
+     },
+     {
+      "factor": 1.22,
+      "kind": "judgement",
+      "own": 1.22,
+      "source": "What eight machines for sale show, each against its public benchmark (docs/results/blind_ranking.md). No measurement of our chips."
+     }
+    ]
    },
    "status": "ok"
   },
@@ -1339,30 +1606,80 @@
      ],
      "energy": {
       "a_j_per_token": 0.18681952991929576,
-      "alone": 1.330189180162555,
       "b_j_per_token": 0.15789153492580293,
       "b_over_a": 0.8451554020824833,
-      "b_over_a_90": [
-       0.766968121046127,
-       0.975277394580411
-      ],
       "better": "nw45_vlsr2",
-      "needs_gap": 0.12887860549624602,
-      "share_of_draws": 0.97525,
-      "verdict": "clear"
+      "sizes": [
+       {
+        "b_over_a_90": [
+         0.7351946646119293,
+         1.019410992690157
+        ],
+        "needs_gap": 0.17918333941114156,
+        "share_of_draws": 0.925,
+        "side": 1.04,
+        "verdict": "likely"
+       },
+       {
+        "b_over_a_90": [
+         0.6460150076639865,
+         1.1664399456612913
+        ],
+        "needs_gap": 0.3475372279555837,
+        "share_of_draws": 0.78625,
+        "side": 1.1,
+        "verdict": "tied"
+       },
+       {
+        "b_over_a_90": [
+         0.48624699534122884,
+         1.5650474428076244
+        ],
+        "needs_gap": 0.7894633064048775,
+        "share_of_draws": 0.64475,
+        "side": 1.22,
+        "verdict": "tied"
+       }
+      ],
+      "verdict": "depends"
      },
      "energy_same_traffic": {
       "a_j_per_token": 0.18681952991929576,
-      "alone": 1.3301817139314684,
       "b_j_per_token": 0.18866419778018878,
       "b_over_a": 1.0098740632828371,
-      "b_over_a_90": [
-       0.9345331016726872,
-       1.1043466783697078
-      ],
       "better": "nw45_vlsr_realistic",
-      "needs_gap": 0.08786319078831173,
-      "share_of_draws": 0.6305,
+      "sizes": [
+       {
+        "b_over_a_90": [
+         0.8998733036016971,
+         1.1485226584833075
+        ],
+        "needs_gap": 0.1325678259094173,
+        "share_of_draws": 0.58425,
+        "side": 1.04,
+        "verdict": "tied"
+       },
+       {
+        "b_over_a_90": [
+         0.8079048199189144,
+         1.296745200269293
+        ],
+        "needs_gap": 0.27083009510570943,
+        "share_of_draws": 0.548,
+        "side": 1.1,
+        "verdict": "tied"
+       },
+       {
+        "b_over_a_90": [
+         0.6407933327876945,
+         1.6447197567989846
+        ],
+        "needs_gap": 0.6103599676530673,
+        "share_of_draws": 0.53325,
+        "side": 1.22,
+        "verdict": "tied"
+       }
+      ],
       "verdict": "tied"
      },
      "errors": [
@@ -1495,7 +1812,7 @@
        "found": "measured",
        "kind": "vector",
        "own": 1.1,
-       "share_of_step": 0.19074706524204013,
+       "share_of_step": 0.1907470652420401,
        "source": "A100 softmax 2.1 times off, layer norm 1.7, GELU 1.1 (docs/results/simulator_crosscheck.md). No check on our own lanes."
       },
       {
@@ -1589,17 +1906,46 @@
      ],
      "speed": {
       "a_tokens_per_s": 305.6397153133889,
-      "alone": 1.3387097909033328,
       "b_over_a": 1.4241229385417098,
-      "b_over_a_90": [
-       1.1980918925222035,
-       1.5207208042391887
-      ],
       "b_tokens_per_s": 435.268529507155,
       "better": "nw45_vlsr2",
-      "needs_gap": 0.12584311809745896,
-      "share_of_draws": 0.99975,
-      "verdict": "clear"
+      "sizes": [
+       {
+        "b_over_a_90": [
+         1.1684010074623217,
+         1.5780060609087077
+        ],
+        "needs_gap": 0.16250292762273633,
+        "share_of_draws": 0.9985,
+        "side": 1.04,
+        "verdict": "clear"
+       },
+       {
+        "b_over_a_90": [
+         1.0569313244170815,
+         1.7565061522990888
+        ],
+        "needs_gap": 0.28917535063274047,
+        "share_of_draws": 0.9755,
+        "side": 1.1,
+        "verdict": "clear"
+       },
+       {
+        "b_over_a_90": [
+         0.8442448390522083,
+         2.2049455455379294
+        ],
+        "needs_gap": 0.6204579279541238,
+        "share_of_draws": 0.85725,
+        "side": 1.22,
+        "verdict": "likely"
+       }
+      ],
+      "verdict": "depends"
+     },
+     "speed_known_to": {
+      "a": 1.3387097909033328,
+      "b": 1.300417912252004
      }
     }
    ],
@@ -1607,6 +1953,36 @@
    "rule": {
     "clear": 0.95,
     "likely": 0.8
+   },
+   "side": {
+    "side": [
+     {
+      "factor": 1.29,
+      "kind": "measured",
+      "own": 1.29,
+      "source": "35 published changes of a setup on A100s, predicted first: the smallest error that puts 90% of them inside their 90% range. The first 18 alone ask for x1.61, which holds 17 of 17 of the others; the 17 ask for x1.23, which holds 13 of 18 (docs/results/comparison_error.md). For joules it is an assumption: no change of energy was held out."
+     }
+    ],
+    "side_unbuilt": [
+     {
+      "factor": 1.04,
+      "kind": "judgement",
+      "own": 1.04,
+      "source": "What 19 changes of our own A100 runs need, with the software the engine was built around (docs/results/range_coverage.md). No measurement of our chips."
+     },
+     {
+      "factor": 1.1,
+      "kind": "judgement",
+      "own": 1.1,
+      "source": "Between the other two. No measurement of our chips."
+     },
+     {
+      "factor": 1.22,
+      "kind": "judgement",
+      "own": 1.22,
+      "source": "What eight machines for sale show, each against its public benchmark (docs/results/blind_ranking.md). No measurement of our chips."
+     }
+    ]
    },
    "status": "ok"
   },

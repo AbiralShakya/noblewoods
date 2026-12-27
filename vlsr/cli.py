@@ -531,8 +531,8 @@ def build_parser() -> argparse.ArgumentParser:
     bu.add_argument("--against", metavar="CHIP", help="the chip whose pace is `the same traffic`; without it only the energy of a chip that never idles is given")
     _add_script_flags(bu, "print bundle.json, or with --check what differs, as JSON")
 
-    m = sub.add_parser("compare", help="two chips on one model: is the faster (or the more frugal) one clear, likely or tied, "
-                                        "given the errors each boundary carries", epilog=_EXIT_CODES)
+    m = sub.add_parser("compare", help="two chips on one model: in how many of 100 assumed scenarios the faster (or the more frugal) one stays ahead, "
+                                        "given the errors each boundary and each side carries", epilog=_EXIT_CODES)
     m.add_argument("model", help=_MODEL_HELP)
     m.add_argument("chip_a", help="chip spec, design or hardware YAML, or preset name")
     m.add_argument("chip_b", help="the chip to hold against it")

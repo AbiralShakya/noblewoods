@@ -33,7 +33,7 @@ Llama-2-70B results had turned up in a search. Nothing was fitted to them.
 - **Every speed is too high, by 1.47 on average.** The engine prices kernels. It has no scheduler, no empty batch slots and no tokenizer.
 - **Two datasheet numbers rank these machines as well as the engine does.** The engine's use is what they cannot give: which operation waits on what. On this evidence it is not a better ranking tool for GPUs.
 - **All three wrong pairs set a vLLM submission against a TensorRT-LLM one.** Software is worth about 1.4 times here, more than most hardware gaps. With one stack the order is right throughout.
-- **For a choice between two bought machines, a predicted gap under about 36% is not evidence** (one stack), or 58% (different stacks). `vlsr compare` now carries this error.
+- **For a choice between two bought machines, a predicted gap under about 36% is not evidence** (one stack), or 58% (different stacks). `vlsr compare` carries a larger one of the same kind, x1.29 a side, sized on [published changes](comparison_error.md): 95 of 100 scenarios then need a gap of 81% before any other error.
 
 ## How each was predicted
 
