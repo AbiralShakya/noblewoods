@@ -15,7 +15,7 @@ Qwen4-35B-A3B, decode, 4,096 tokens, INT8 weights, partial sums beside the array
 | mended | 6.79 | 333.5 | 553.9 | 1.66 |
 | Die used, mm2, today and mended | | 649, 707 | 746, 805 | |
 
-- **What it costs.** 57 to 60 mm2: a BF16 cell 13% larger, an INT8 cell 9%, a lane 3%. A sum in BF16 comes back a quarter later, which takes 1 to 3% of what the clock gives.
+- **What it costs.** 57 to 60 mm2: a BF16 cell 13% larger, an INT8 cell 9%, a lane 3%. A BF16 row takes 4 clocks and not 3, so its sums come back a third later. The gain is 1 to 3% under the 1.59 of the clock alone.
 - **The split as published does not fit when mended.** With 2.5 times the lanes it needs 840.3 of 840 mm2. With twice the lanes it takes 805 and gives up 3% of its speed. The engine draws its arrays about twice too large, so at their real size it would fit: not run here.
 - **The baseline has 2 MiB of shared SRAM here**, not 16. It loses no speed by it, and the mended cells would not fit otherwise.
 - **[closed_loop.md](closed_loop.md) is confirmed.** It put the two chips at 174.6 and 279.5 at 10.77 ns by stretching the published step; the engine, asked for that clock, says 174.9 and 282.4.
