@@ -514,9 +514,11 @@ def installed(section, accuracy_options=None, bus_ratio=1):
         yield None
         return
     import vlsr.logic as logic
+    from vlsr.accuracy import TURN
     from vlsr.backends import openroad
     options = accuracy_options or {}
     state = State(section, options.get("corner"), (bus_ratio or 1, options.get("bus_repeaters") == "coupled"))
+    TURN.acquire()
     saved = openroad.matrix_mesh, logic.vector_bank, logic.logic_profile
     openroad.matrix_mesh, logic.vector_bank, logic.logic_profile = _mesh(state, saved[0]), _bank(state, saved[1]), _profile(state, saved[2])
     token = _active.set(state)
@@ -527,6 +529,7 @@ def installed(section, accuracy_options=None, bus_ratio=1):
             _last.set(state)
         _active.reset(token)
         openroad.matrix_mesh, logic.vector_bank, logic.logic_profile = saved
+        TURN.release()
 
 
 def active() -> Optional[State]:
