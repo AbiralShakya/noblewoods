@@ -384,6 +384,8 @@ KNOBS: Tuple[Knob, ...] = (
     Knob("shared_sram.ports", "ports of the shared SRAM", "lanes_memory", "accesses of 8 bytes a clock", "chip", "overrides: hardware.tiers.sram.active_banks_per_region", "How many of its macros are read or written in a clock.", _ports("sram"), _want("shared_ports"), 1, 16384),
     Knob("lanes", "vector lanes", "lanes_memory", "lanes", "chip", _BPA, "Lanes for norms, softmax and the recurrent state's update.", lambda c: LANES_A_BANK * _at(c, _BPA, 1), lambda c, v: _set(c, _BPA, v // LANES_A_BANK),
          LANES_A_BANK, 128 * LANES_A_BANK, LANES_A_BANK),
+    Knob("plan.epilogue", "a product and the activation function after it", "array", "", "chip", "choices.epilogue",
+         "fused: one kernel, as the published numbers have it. faster: priced fused and apart, each pair kept in its faster form; a run takes up to three times as long.", choices=("fused", "faster"), **_plain("choices.epilogue", "fused")),
     Knob("hbm.stacks", "HBM stacks", "lanes_memory", "stacks", "chip", "memory.hbm.stacks", "Each brings 2.05 TB/s at 8 Gb/s a pin, its capacity and its standby power.", low=1, high=8, **_plain("memory.hbm.stacks", 4)),
     Knob("hbm.dice", "DRAM dice in a stack", "lanes_memory", "dice", "chip", "memory.hbm.stack_dice", "Capacity at the same bandwidth.", choices=(4, 8, 12, 16), **_plain("memory.hbm.stack_dice", 12)),
     Knob("clock", "clock of arrays, lanes and SRAM", "circuit", "GHz", "chip", "the die table (a machine of your own tables)", "Moves along the power curve given with replace('power curve', ...). In our designs the clock follows from the circuits.", lambda c: None, None, 0.01, 10, None),

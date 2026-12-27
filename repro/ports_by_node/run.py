@@ -23,11 +23,26 @@ def jobs():
     return [(name, a, ports, model) for name, (_, _, counts) in DIES.items() for model in edge.MODELS for a in counts for ports in (32, 64)]
 
 
+def priced(knobs, outline, model):
+    """``edge.node`` with each product planned with its activation function or apart, whichever is faster (vlsr/epilogue.py)."""
+    def make():
+        study = edge.load("split_by_node_run", ROOT / "repro/split_by_node/run.py")
+        inner, five = study.design, knobs.get("node") == 5
+
+        def design(**k):
+            spec = inner(**k) if five else edge.with_edge(inner(**k), outline=outline)
+            spec.setdefault("choices", {})["epilogue"] = "faster"
+            return spec
+        study.design = design
+        return study.point((knobs, 201.64 if five else None, model))
+    return edge.kept(["node", "epilogue faster", knobs, outline, model], make)
+
+
 def one(job):
     name, arrays, ports, model = job
     outline, more, _ = DIES[name]
     try:
-        r = edge.node((dict(arrays=arrays, ports=ports, load=8, lanes=1, **more), list(outline), model))
+        r = priced(dict(arrays=arrays, ports=ports, load=8, lanes=1, **more), list(outline), model)
         return {"die": name, "arrays": arrays, "ports": ports, "model": model, **{k: r.get(k) for k in ("tokens_per_s", "mj_per_token", "used_mm2", "refused", "bound_ms")}}
     except Exception as error:            # a chip that does not fit is an answer
         return {"die": name, "arrays": arrays, "ports": ports, "model": model, "refused": f"{type(error).__name__}: {error}"[:200]}

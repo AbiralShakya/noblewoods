@@ -1,0 +1,511 @@
+[
+ {
+  "model": "muse_glimmer_30b",
+  "work": "backward",
+  "epilogue": "faster",
+  "sums": "any",
+  "ports": 32,
+  "step_s": 8.253408367263132,
+  "step_j": 852.0976022748793,
+  "waits_s": {
+   "compute:vpu": 0.7725693984670133,
+   "compute:mxu": 7.430088099964048,
+   "memory:local": 0.04478652027782453,
+   "link:logic_controller_to_bank": 0.0059643485542468485
+  },
+  "hbm_bytes": 3138873244672.0
+ },
+ {
+  "model": "muse_glimmer_30b",
+  "work": "backward",
+  "epilogue": "faster",
+  "sums": "any",
+  "ports": 64,
+  "step_s": 8.239426034130206,
+  "step_j": 851.6003684019859,
+  "waits_s": {
+   "compute:vpu": 0.7725693984670133,
+   "compute:mxu": 7.460892287108947,
+   "link:logic_controller_to_bank": 0.0059643485542468485
+  },
+  "hbm_bytes": 3135400360960.0
+ },
+ {
+  "model": "muse_glimmer_30b",
+  "work": "backward",
+  "epilogue": "faster",
+  "sums": "beside",
+  "ports": 32,
+  "step_s": 8.253564869831713,
+  "step_j": 852.5684708018513,
+  "waits_s": {
+   "compute:vpu": 0.7725693984670133,
+   "compute:mxu": 7.430244602532627,
+   "memory:local": 0.04478652027782453,
+   "link:logic_controller_to_bank": 0.0059643485542468485
+  },
+  "hbm_bytes": 3140416748544.0
+ },
+ {
+  "model": "muse_glimmer_30b",
+  "work": "backward",
+  "epilogue": "faster",
+  "sums": "beside",
+  "ports": 64,
+  "step_s": 8.239582536698787,
+  "step_j": 852.0704161078429,
+  "waits_s": {
+   "compute:vpu": 0.7725693984670133,
+   "compute:mxu": 7.461048789677526,
+   "link:logic_controller_to_bank": 0.0059643485542468485
+  },
+  "hbm_bytes": 3136943864832.0
+ },
+ {
+  "model": "muse_glimmer_30b",
+  "work": "backward",
+  "epilogue": "fused",
+  "sums": "any",
+  "ports": 32,
+  "step_s": 8.253408367263132,
+  "step_j": 852.0976022748793,
+  "waits_s": {
+   "compute:vpu": 0.7725693984670133,
+   "compute:mxu": 7.430088099964048,
+   "memory:local": 0.04478652027782453,
+   "link:logic_controller_to_bank": 0.0059643485542468485
+  },
+  "hbm_bytes": 3138873244672.0
+ },
+ {
+  "model": "muse_glimmer_30b",
+  "work": "backward",
+  "epilogue": "fused",
+  "sums": "any",
+  "ports": 64,
+  "step_s": 8.239426034130206,
+  "step_j": 851.6003684019859,
+  "waits_s": {
+   "compute:vpu": 0.7725693984670133,
+   "compute:mxu": 7.460892287108947,
+   "link:logic_controller_to_bank": 0.0059643485542468485
+  },
+  "hbm_bytes": 3135400360960.0
+ },
+ {
+  "model": "muse_glimmer_30b",
+  "work": "forward",
+  "epilogue": "faster",
+  "sums": "any",
+  "ports": 32,
+  "step_s": 4.125765675296871,
+  "step_j": 415.2669268583598,
+  "waits_s": {
+   "link:logic_controller_to_bank": 0.00012091154941550239,
+   "compute:vpu": 0.527367145708519,
+   "compute:mxu": 3.5982776180389364
+  },
+  "hbm_bytes": 1275385312256.0
+ },
+ {
+  "model": "muse_glimmer_30b",
+  "work": "forward",
+  "epilogue": "faster",
+  "sums": "any",
+  "ports": 64,
+  "step_s": 4.108231715881995,
+  "step_j": 396.78206030617156,
+  "waits_s": {
+   "link:logic_controller_to_bank": 0.00012091154941550239,
+   "compute:vpu": 0.3102751507272547,
+   "compute:mxu": 3.7978356536053246
+  },
+  "hbm_bytes": 761714209792.0
+ },
+ {
+  "model": "muse_glimmer_30b",
+  "work": "forward",
+  "epilogue": "faster",
+  "sums": "beside",
+  "ports": 32,
+  "step_s": 4.125765675296871,
+  "step_j": 415.4653572205204,
+  "waits_s": {
+   "link:logic_controller_to_bank": 0.00012091154941550239,
+   "compute:vpu": 0.527367145708519,
+   "compute:mxu": 3.5982776180389364
+  },
+  "hbm_bytes": 1275385312256.0
+ },
+ {
+  "model": "muse_glimmer_30b",
+  "work": "forward",
+  "epilogue": "faster",
+  "sums": "beside",
+  "ports": 64,
+  "step_s": 4.108231715881995,
+  "step_j": 396.89913413604785,
+  "waits_s": {
+   "link:logic_controller_to_bank": 0.00012091154941550239,
+   "compute:vpu": 0.3102751507272547,
+   "compute:mxu": 3.7978356536053246
+  },
+  "hbm_bytes": 761714209792.0
+ },
+ {
+  "model": "muse_glimmer_30b",
+  "work": "forward",
+  "epilogue": "fused",
+  "sums": "any",
+  "ports": 32,
+  "step_s": 5.475095639629309,
+  "step_j": 419.3315904661101,
+  "waits_s": {
+   "link:logic_controller_to_bank": 0.00012091154941550239,
+   "compute:vpu": 0.29332007815791983,
+   "compute:mxu": 0.8387934566288062,
+   "memory:local": 4.342861193293168
+  },
+  "hbm_bytes": 314060338176.0
+ },
+ {
+  "model": "muse_glimmer_30b",
+  "work": "forward",
+  "epilogue": "fused",
+  "sums": "any",
+  "ports": 64,
+  "step_s": 4.115571206450313,
+  "step_j": 381.49447915259174,
+  "waits_s": {
+   "link:logic_controller_to_bank": 0.00012091154941550239,
+   "compute:vpu": 0.27587123312891626,
+   "compute:mxu": 3.8395790617719814
+  },
+  "hbm_bytes": 314060338176.0
+ },
+ {
+  "model": "qwen3_8b",
+  "work": "backward",
+  "epilogue": "faster",
+  "sums": "any",
+  "ports": 32,
+  "step_s": 3.6866444884497325,
+  "step_j": 377.5941213480929,
+  "waits_s": {
+   "compute:vpu": 0.3713303181647985,
+   "compute:mxu": 3.25754413522194,
+   "memory:local": 0.055009987894639074,
+   "link:logic_controller_to_bank": 0.0027600471683545263
+  },
+  "hbm_bytes": 1394581139456.0
+ },
+ {
+  "model": "qwen3_8b",
+  "work": "backward",
+  "epilogue": "faster",
+  "sums": "any",
+  "ports": 64,
+  "step_s": 3.6695460197140712,
+  "step_j": 376.8777090298038,
+  "waits_s": {
+   "compute:vpu": 0.3713303181647985,
+   "compute:mxu": 3.2954556543809184,
+   "link:logic_controller_to_bank": 0.0027600471683545263
+  },
+  "hbm_bytes": 1386729402368.0
+ },
+ {
+  "model": "qwen3_8b",
+  "work": "backward",
+  "epilogue": "faster",
+  "sums": "beside",
+  "ports": 32,
+  "step_s": 3.6866444884497325,
+  "step_j": 377.76277287214947,
+  "waits_s": {
+   "compute:vpu": 0.3713303181647985,
+   "compute:mxu": 3.25754413522194,
+   "memory:local": 0.055009987894639074,
+   "link:logic_controller_to_bank": 0.0027600471683545263
+  },
+  "hbm_bytes": 1394581139456.0
+ },
+ {
+  "model": "qwen3_8b",
+  "work": "backward",
+  "epilogue": "faster",
+  "sums": "beside",
+  "ports": 64,
+  "step_s": 3.6695460197140712,
+  "step_j": 377.044335008787,
+  "waits_s": {
+   "compute:vpu": 0.3713303181647985,
+   "compute:mxu": 3.2954556543809184,
+   "link:logic_controller_to_bank": 0.0027600471683545263
+  },
+  "hbm_bytes": 1386729402368.0
+ },
+ {
+  "model": "qwen3_8b",
+  "work": "backward",
+  "epilogue": "fused",
+  "sums": "any",
+  "ports": 32,
+  "step_s": 3.6866444884497325,
+  "step_j": 377.5941213480929,
+  "waits_s": {
+   "compute:vpu": 0.3713303181647985,
+   "compute:mxu": 3.25754413522194,
+   "memory:local": 0.055009987894639074,
+   "link:logic_controller_to_bank": 0.0027600471683545263
+  },
+  "hbm_bytes": 1394581139456.0
+ },
+ {
+  "model": "qwen3_8b",
+  "work": "backward",
+  "epilogue": "fused",
+  "sums": "any",
+  "ports": 64,
+  "step_s": 3.6695460197140712,
+  "step_j": 376.8777090298038,
+  "waits_s": {
+   "compute:vpu": 0.3713303181647985,
+   "compute:mxu": 3.2954556543809184,
+   "link:logic_controller_to_bank": 0.0027600471683545263
+  },
+  "hbm_bytes": 1386729402368.0
+ },
+ {
+  "model": "qwen3_8b",
+  "work": "forward",
+  "epilogue": "faster",
+  "sums": "any",
+  "ports": 32,
+  "step_s": 1.9085681136672643,
+  "step_j": 184.5705542470084,
+  "waits_s": {
+   "link:logic_controller_to_bank": 7.440710733261686e-05,
+   "compute:vpu": 0.3771698817188836,
+   "compute:mxu": 1.531323824841048
+  },
+  "hbm_bytes": 545272178688.0
+ },
+ {
+  "model": "qwen3_8b",
+  "work": "forward",
+  "epilogue": "faster",
+  "sums": "any",
+  "ports": 64,
+  "step_s": 1.8842686043019699,
+  "step_j": 183.89484107244192,
+  "waits_s": {
+   "link:logic_controller_to_bank": 7.440710733261686e-05,
+   "compute:vpu": 0.3528703723535891,
+   "compute:mxu": 1.531323824841048
+  },
+  "hbm_bytes": 545272178688.0
+ },
+ {
+  "model": "qwen3_8b",
+  "work": "forward",
+  "epilogue": "faster",
+  "sums": "beside",
+  "ports": 32,
+  "step_s": 1.9085681136672643,
+  "step_j": 184.65485505933665,
+  "waits_s": {
+   "link:logic_controller_to_bank": 7.440710733261686e-05,
+   "compute:vpu": 0.3771698817188836,
+   "compute:mxu": 1.531323824841048
+  },
+  "hbm_bytes": 545272178688.0
+ },
+ {
+  "model": "qwen3_8b",
+  "work": "forward",
+  "epilogue": "faster",
+  "sums": "beside",
+  "ports": 64,
+  "step_s": 1.8842686043019699,
+  "step_j": 183.97914748968378,
+  "waits_s": {
+   "link:logic_controller_to_bank": 7.440710733261686e-05,
+   "compute:vpu": 0.3528703723535891,
+   "compute:mxu": 1.531323824841048
+  },
+  "hbm_bytes": 545272178688.0
+ },
+ {
+  "model": "qwen3_8b",
+  "work": "forward",
+  "epilogue": "fused",
+  "sums": "any",
+  "ports": 32,
+  "step_s": 2.451397987108562,
+  "step_j": 185.98837208972438,
+  "waits_s": {
+   "link:logic_controller_to_bank": 7.440710733261686e-05,
+   "compute:vpu": 0.3301064889034538,
+   "compute:mxu": 0.40783433378720624,
+   "memory:local": 1.713382757310569
+  },
+  "hbm_bytes": 153896429568.0
+ },
+ {
+  "model": "qwen3_8b",
+  "work": "forward",
+  "epilogue": "fused",
+  "sums": "any",
+  "ports": 64,
+  "step_s": 1.8853237159938567,
+  "step_j": 170.23132163420115,
+  "waits_s": {
+   "link:logic_controller_to_bank": 7.440710733261686e-05,
+   "compute:vpu": 0.30580697953815933,
+   "compute:mxu": 1.5794423293483644
+  },
+  "hbm_bytes": 153896429568.0
+ },
+ {
+  "model": "qwen4_35b_a3b",
+  "work": "backward",
+  "epilogue": "faster",
+  "sums": "any",
+  "ports": 32,
+  "refused": "CapacityError: qwen4_35b_a3b needs 161.0 GB and the chip has 103.1 GB. It holds gradients 99.7 GB, n-gram lookup table 41.0 GB (bf16), activations 11.5 GB, experts 6.4 GB (bf16), everything else 2.4 G"
+ },
+ {
+  "model": "qwen4_35b_a3b",
+  "work": "backward",
+  "epilogue": "faster",
+  "sums": "any",
+  "ports": 64,
+  "refused": "CapacityError: qwen4_35b_a3b needs 161.0 GB and the chip has 103.1 GB. It holds gradients 99.7 GB, n-gram lookup table 41.0 GB (bf16), activations 11.5 GB, experts 6.4 GB (bf16), everything else 2.4 G"
+ },
+ {
+  "model": "qwen4_35b_a3b",
+  "work": "backward",
+  "epilogue": "faster",
+  "sums": "beside",
+  "ports": 32,
+  "refused": "CapacityError: qwen4_35b_a3b needs 161.0 GB and the chip has 103.1 GB. It holds gradients 99.7 GB, n-gram lookup table 41.0 GB (bf16), activations 11.5 GB, experts 6.4 GB (bf16), everything else 2.4 G"
+ },
+ {
+  "model": "qwen4_35b_a3b",
+  "work": "backward",
+  "epilogue": "faster",
+  "sums": "beside",
+  "ports": 64,
+  "refused": "CapacityError: qwen4_35b_a3b needs 161.0 GB and the chip has 103.1 GB. It holds gradients 99.7 GB, n-gram lookup table 41.0 GB (bf16), activations 11.5 GB, experts 6.4 GB (bf16), everything else 2.4 G"
+ },
+ {
+  "model": "qwen4_35b_a3b",
+  "work": "backward",
+  "epilogue": "fused",
+  "sums": "any",
+  "ports": 32,
+  "refused": "CapacityError: qwen4_35b_a3b needs 161.0 GB and the chip has 103.1 GB. It holds gradients 99.7 GB, n-gram lookup table 41.0 GB (bf16), activations 11.5 GB, experts 6.4 GB (bf16), everything else 2.4 G"
+ },
+ {
+  "model": "qwen4_35b_a3b",
+  "work": "backward",
+  "epilogue": "fused",
+  "sums": "any",
+  "ports": 64,
+  "refused": "CapacityError: qwen4_35b_a3b needs 161.0 GB and the chip has 103.1 GB. It holds gradients 99.7 GB, n-gram lookup table 41.0 GB (bf16), activations 11.5 GB, experts 6.4 GB (bf16), everything else 2.4 G"
+ },
+ {
+  "model": "qwen4_35b_a3b",
+  "work": "forward",
+  "epilogue": "faster",
+  "sums": "any",
+  "ports": 32,
+  "step_s": 1.133243928632027,
+  "step_j": 106.3374786079332,
+  "waits_s": {
+   "link:logic_controller_to_bank": 0.007961868426213667,
+   "compute:vpu": 0.14538442903037518,
+   "compute:mxu": 0.7955011888408082,
+   "memory:local": 0.18439644233462987
+  },
+  "hbm_bytes": 300203806292.0
+ },
+ {
+  "model": "qwen4_35b_a3b",
+  "work": "forward",
+  "epilogue": "faster",
+  "sums": "any",
+  "ports": 64,
+  "step_s": 1.0826535582998162,
+  "step_j": 104.63391960942302,
+  "waits_s": {
+   "link:logic_controller_to_bank": 0.007961868426213667,
+   "compute:vpu": 0.14464285374992591,
+   "compute:mxu": 0.9300488361236765
+  },
+  "hbm_bytes": 291196538452.0
+ },
+ {
+  "model": "qwen4_35b_a3b",
+  "work": "forward",
+  "epilogue": "faster",
+  "sums": "beside",
+  "ports": 32,
+  "step_s": 1.133243928632027,
+  "step_j": 106.3374786079332,
+  "waits_s": {
+   "link:logic_controller_to_bank": 0.007961868426213667,
+   "compute:vpu": 0.14538442903037518,
+   "compute:mxu": 0.7955011888408082,
+   "memory:local": 0.18439644233462987
+  },
+  "hbm_bytes": 300203806292.0
+ },
+ {
+  "model": "qwen4_35b_a3b",
+  "work": "forward",
+  "epilogue": "faster",
+  "sums": "beside",
+  "ports": 64,
+  "step_s": 1.0826535582998162,
+  "step_j": 104.63391960942302,
+  "waits_s": {
+   "link:logic_controller_to_bank": 0.007961868426213667,
+   "compute:vpu": 0.14464285374992591,
+   "compute:mxu": 0.9300488361236765
+  },
+  "hbm_bytes": 291196538452.0
+ },
+ {
+  "model": "qwen4_35b_a3b",
+  "work": "forward",
+  "epilogue": "fused",
+  "sums": "any",
+  "ports": 32,
+  "step_s": 1.4059979771257978,
+  "step_j": 106.9326548514724,
+  "waits_s": {
+   "link:logic_controller_to_bank": 0.007961868426213667,
+   "compute:vpu": 0.09355890797454387,
+   "compute:mxu": 0.22085174914098085,
+   "memory:local": 1.0836254515840593
+  },
+  "hbm_bytes": 98874068564.0
+ },
+ {
+  "model": "qwen4_35b_a3b",
+  "work": "forward",
+  "epilogue": "fused",
+  "sums": "any",
+  "ports": 64,
+  "step_s": 1.0866979869401185,
+  "step_j": 97.85962689823617,
+  "waits_s": {
+   "link:logic_controller_to_bank": 0.007961868426213667,
+   "compute:vpu": 0.09355890797454387,
+   "compute:mxu": 0.9851772105393609
+  },
+  "hbm_bytes": 93004140116.0
+ }
+]

@@ -25,12 +25,13 @@ def main():
     ask = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ask.add_argument("--users", type=int, default=16)
     ask.add_argument("--model", action="append", choices=MODELS)
+    ask.add_argument("--fused", action="store_true", help="keep each product in one kernel with its activation function: a slower plan for the chip with 32 ports, and a larger gain")
     a = ask.parse_args()
     before, after = tile(a.users, 32), tile(a.users, 64)
     print(f"One tile of a dense product, {a.users} users, by hand: {before:g} clocks with 32 ports, {after:g} with 64. At most {before / after:.2f} times as fast.\n")
     print(f"{'The whole step, simulated':28s}{'32 ports':>12s}{'64 ports':>12s}{'times':>8s}")
     for model in a.model or MODELS:
-        plain = vlsr.study("nw45_vlsr_realistic", model, users=a.users, context=4096).change(chip=CHIP)
+        plain = vlsr.study("nw45_vlsr_realistic", model, users=a.users, context=4096).change(chip={**CHIP, "plan.epilogue": "fused" if a.fused else "faster"})
         x, y = plain.run(), plain.change(chip={"array.ports": 64}).run()
         print(f"{MODELS[model]:28s}{x.tokens_per_s:12.1f}{y.tokens_per_s:12.1f}{y.tokens_per_s / x.tokens_per_s:8.2f}   tokens/s, on {x.used_mm2:.0f} and {y.used_mm2:.0f} mm2", flush=True)
 
