@@ -14,7 +14,7 @@
 | Period, typical | 1.87 ns the logic, 1.95 the SRAM macro's own cycle | | |
 
 - **A is set by its multiply-add**, not by feeding. The weight bus needs 3.19 ns of the slow clock, the climb of the sums into the cells 3.90, the SRAM read as half a clock 3.58.
-- **C routes, globally, in two of four floorplans** (next section). Its ports cost wire and a floorplan that suits them, hardly any area.
+- **C routes, globally, in two of five floorplans** (next section). Its ports cost wire and a floorplan that suits them, hardly any area.
 - **B needed help.** The clock-tree tool hung 123 clock pins on buffers up to 3.7 mm away, which cost 1.6 ns of hold. Moved to the nearest leaf, it closes before routing. B also has clock gates of at most 32 flip-flops; A and C do not.
 
 ## C's floorplans
