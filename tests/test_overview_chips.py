@@ -52,3 +52,31 @@ def test_a_refusal_is_a_sentence_about_the_chip(client):
         point = ask(client, model, chip)
         assert not point["feasible"] and said in point["infeasible_reason"], point["infeasible_reason"]
         assert "'" not in point["infeasible_reason"].replace("chip's", "").replace("model's", "")
+
+
+def test_the_rows_that_ship_are_the_chips_own_results():
+    """Batches evaluated at once in one process used to be corrected several times and then refused, now one, now another chip."""
+    import gzip
+    seen = 0
+    for where in sorted((ROOT / "bundles").glob("nw45_*.b*")):
+        chip, model, batch = where.name.split(".")
+        rows = json.loads(gzip.decompress((ROOT / f"vlsr/overview_answers/{model}.json.gz").read_bytes())).get(f"chip:{chip}")
+        if rows:
+            row = next((r for r in rows if r["batch"] == int(batch[1:])), None)
+            assert row["feasible"], f"{where.name}: {row['refusal_reason']}"
+            told = next(q["value"] for q in json.loads((where / "bundle.json").read_text())["quantities"] if q["quantity"] == "tokens_per_s")
+            assert row["throughput_tps"] == pytest.approx(told, rel=1e-6)
+            seen += 1
+    assert seen >= 9
+
+
+@pytest.mark.parametrize("chip", ["chip:nw45_vlsr_realistic", "chip:nw45_vlsr2"])
+def test_the_rows_that_ship_are_what_a_running_app_answers(client, monkeypatch, chip):
+    """The rows are made in one process; the app evaluates in worker processes. Both must say the same."""
+    import gzip
+
+    from vlsr import overview
+    kept = json.loads(gzip.decompress((ROOT / "vlsr/overview_answers/smollm2_135m.json.gz").read_bytes()))[chip]
+    monkeypatch.setattr(overview, "find", lambda *a, **k: None)
+    asked = {"model": "smollm2_135m", "phase": overview.PHASE, "context": overview.CONTEXT, "batches": overview.BATCHES, "chips": [chip], "tp": overview.TP}
+    assert client.post("/api/frontier", json=asked).json()["series"][0]["points"] == kept
