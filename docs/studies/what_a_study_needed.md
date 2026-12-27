@@ -15,4 +15,5 @@
 | Give it to somebody | `vlsr bundle` holds one run, not a change or whose numbers it stands on | `save`, `open_study` |
 | Describe a machine without our 45 nm numbers | `vlsr.ideas.machine` derives every part from our process pack | `vlsr.study_machine.tables`: five tables, each number asked for |
 
-**Still not possible:** an LPDDR chip of ours to start from; knobs of a published chip; the best split of a fixed area in one call; replacing a cell, a link, the memory, a kernel's time or a power curve; BF16 products on a machine of tables; an extra clock of SRAM access on such a machine; the network by a measured one.
+**Possible since:** the best split of a fixed area in one call (`best`); a cell, a link, the memory, a kernel's time or a power curve of one's own (`replace`); more clocks for an access to the SRAM of a machine of tables (`local_sram.clocks`).
+**Still not possible:** an LPDDR chip of ours to start from; knobs of a published chip; BF16 products on a machine of tables; the network by a measured one.

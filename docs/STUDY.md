@@ -16,11 +16,12 @@ The first answer takes 10 to 60 seconds, and then it is kept until the engine ch
 |---|---|
 | `study(chip, model, users, context, work)` | `chip`: a name, a file or its contents. `model`: a name, a config.json, its contents, or a Hugging Face id. `work`: generate, prompt, forward, backward, train |
 | `change(chip={}, model={}, scale={}, users=, context=, work=)` | by the names of `vlsr/knobs.py`; `values()` says what this study has |
-| `replace("sram", {...})` | your macro in place of ours. `replace("mapper", "analytic")` |
+| `replace("sram", {...})` | your macro in place of ours. Also `"array"`, `"cell"`, `"link"`, `"memory"`, `"kernel time"`, `"power curve"`: each asks for its numbers by name. `replace("mapper", "analytic")` |
 | `run()` | `tokens_per_s`, `j_per_token`, `watts`, `used_mm2`, `operations`, `tensors`, `sources` |
 | `against(base)` | circuit, tile, kinds of layer, chip, 8 and 64 chips: before, after, limit, next limit, kind of number |
 | `why(base)` | `moved`, `unmoved`, `crossed` (tensors in another memory), `off_chip`, `limits` |
 | `turns_at(knob, base, between=(a, b))` | where faster turns into the same or slower: sought on the estimate, bracketed by the engine. Within 3% counts as the same |
+| `best("area", over=[...], among=[...])` | the best designs on this die: a frontier. `best("watts", most=65, over=[...])` under a limit of power. Searched on the estimate; those given back were run by the engine. Minutes: [an example](results/best_split.md) |
 
 What each number is: tiles, clocks, areas and every rack are estimates; layers and the chip are simulations. No chip of ours exists. A gap under 14% between two of our designs is not settled by the engine: [COMPARE.md](COMPARE.md).
 
