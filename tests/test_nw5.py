@@ -81,7 +81,7 @@ def test_what_is_refused():
 def test_thirty_two_arrays_give_the_stored_row():
     """repro/ports_by_node ran it with the patches from outside. SRAM energy there is by the rule, not Google's."""
     from vlsr.roofline import roofline_report
-    row = next(r for r in json.loads((ROOT / "repro/ports_by_node/points.json").read_text()) if (r["die"][:4], r["model"], r["arrays"], r["ports"]) == ("5 nm", "qwen3_8b", 32, 64))
+    row = next(r for r in json.loads((ROOT / "repro/ports_by_node/points_fused.json").read_text()) if (r["die"][:4], r["model"], r["arrays"], r["ports"]) == ("5 nm", "qwen3_8b", 32, 64))
     s = spec(node_sram_energy=None)
     s["compute"]["arrays"]["count"] = s["compute"]["vector"]["banks_per_array"] = 32
     s["overrides"] = {"hardware.tiers.local.size": "8MiB", "hardware.tiers.local.regions": 32, "hardware.tiers.local.active_banks_per_region": 64,
