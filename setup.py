@@ -43,6 +43,7 @@ RESOURCE_PATTERNS = (
     "data/openroad/nangate45_pulp_fifo_power_split.json",
     "data/openroad/nangate45_*handoff.json",
     "data/openroad/nangate45_clock_gate.json",
+    "data/openroad/nangate45_array_slice.json",
     "data/process_nodes/*.json",
     "data/process_nodes/*.yaml",
     "data/packaging/*",
