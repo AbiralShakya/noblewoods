@@ -14,7 +14,7 @@ from workloads.hf import load_config
 
 ROOT = Path(__file__).resolve().parents[1]
 QWEN4 = str(ROOT / "data/models/qwen4_35b_a3b/config.json")
-A100, NO_LINK = "nvidia_a100_sxm4_80gb", "nvidia_h100_sxm"
+A100, NO_LINK = "nvidia_a100_sxm4_80gb", "google_tpu_v5p"          # 95 GB, and no source for its link to the host
 BF16 = dict.fromkeys(("weights", "activations", "kv_cache", "compute"), "bf16")
 NOTE = "n-gram table, 41 GB, in host memory"
 
