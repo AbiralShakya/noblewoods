@@ -1122,12 +1122,13 @@ def _attention(b: _Builder, ls: LayerSpec, a: AttentionSpec, x: Tensor, xk: Tens
                      fusion=ep("indexer"), conversions=tuple(
                          (fmt, "fp32", points, False) for fmt, points in
                          ((iq.fmt, tok * ixh * ix.head_dim), (ik_fmt, ik_read)) if fmt != "fp32"))
-        b.matmul("indexer_scores", ixh * T, max(1, _dim(g_sum / max(T, 1))), ix.head_dim, B * ix.n_kv_heads,
-                 flops=2.0 * B * ixh * ix.head_dim * g_sum,
-                 ins=[(iq, iq.bytes * ixh * ix.head_dim / ix_out), (icache, ik_read * _fb(ik_fmt))],
-                 outs=[(sc_t, sc_t.bytes)], fusion=ep("indexer"), token_dim=False, cfmt="fp32")
-        b.vector("indexer_topk", shape=(B * T, g_sum / max(T, 1)), vops=_v(compare=B * g_sum * (ixh + 1), add=B * g_sum * ixh),
-                 ins=[(sc_t, sc_t.bytes)], fusion=ep("indexer"))
+        if g_sum > 0:      # fewer tokens than one compressed group: no key to score yet
+            b.matmul("indexer_scores", ixh * T, max(1, _dim(g_sum / max(T, 1))), ix.head_dim, B * ix.n_kv_heads,
+                     flops=2.0 * B * ixh * ix.head_dim * g_sum,
+                     ins=[(iq, iq.bytes * ixh * ix.head_dim / ix_out), (icache, ik_read * _fb(ik_fmt))],
+                     outs=[(sc_t, sc_t.bytes)], fusion=ep("indexer"), token_dim=False, cfmt="fp32")
+            b.vector("indexer_topk", shape=(B * T, g_sum / max(T, 1)), vops=_v(compare=B * g_sum * (ixh + 1), add=B * g_sum * ixh),
+                     ins=[(sc_t, sc_t.bytes)], fusion=ep("indexer"))
         if a.kind == "sparse_indexed" and not dense:
             sel = b.act("attn_selected_kv", B * T * n_keys * kv_bytes_tok / _fb(c.kv), fmt=c.kv, transient=True) \
                 if c.phase == "decode" else None

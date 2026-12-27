@@ -262,3 +262,17 @@ def test_an_answer_the_host_would_set_is_refused_in_words(priced, capsys, monkey
     args = ["traffic", "llama3_1_8b", "--lengths", "500:100", "--requests", "300", "--rate", "5", "--first-token", "0.1"]
     assert main(args) == 0 and "DO NOT USE THIS ANSWER" in capsys.readouterr().out
     assert main([*args, "--host-ms", "1"]) == 0 and "DO NOT USE" not in capsys.readouterr().out
+
+
+def test_a_prompt_shorter_than_one_compressed_group_can_be_priced():
+    """Qwen4's sparse attention scores groups of four tokens. A prompt of one to three has none, and pricing traffic starts with a prompt of one."""
+    import json
+    import subprocess
+    import sys
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    ask = {"spec": (root / "examples/chips/nw45_vlsr_realistic.yaml").read_text(), "model": "qwen4_35b_a3b", "phase": "prefill", "batch": 1, "context": 1}
+    got = subprocess.run([sys.executable, "-m", "vlsr.stack.point"], input=json.dumps(ask), capture_output=True, text=True, cwd=root)
+    answer = json.loads(got.stdout.splitlines()[-1])
+    assert "summary" in answer, answer.get("error")
+    assert not [row for row in answer["operations"]["by_name"] if "indexer_scores" in row["name"]]
