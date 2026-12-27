@@ -20,7 +20,7 @@ One agent played all five on a laptop without Docker, with a fresh clone of 80f9
 | 5. The app cold: what limits a chip, a change, what is left at 64 | yes: 39% weight loader, 35% sum ports; twice the ports is 1.20 times on one chip and 1.12 on 64 | 0.2 | "Weight loader" and "sum ports" explained only inside a row | mended: a line each under the sentence |
 | | | | Nothing said where to change something | mended: a link |
 
-`vlsr` alone said "the following arguments are required"; it now names five commands to begin with. Nothing was cut off at 1440 or 1100 px, light or dark, in the two pages looked at.
+`vlsr` alone said "the following arguments are required"; it now names five commands to begin with. Cut off, at 1440 and 1100 px alike: the notes on quality and on the proposed chip in the comparison, mended; in Circuits at 1100 px the name of the split in its menu, not mended. Light and dark were both looked at.
 
 ## What they got
 
@@ -56,7 +56,7 @@ From 8 heads to 1 is 1.05 times on ours: attention then waits for the ports of t
 | Job 4 | 64 chips unclear | **worse: a wrong number** |
 | Job 5 | what is left at 64 not found without help | **found, two clicks** |
 | Python 3.14 | a dependency has no wheel | **installs** |
-| 1100 px | something cut off | **nothing found** |
+| 1100 px | something cut off | three texts |
 
 ## Not mended
 
@@ -73,4 +73,5 @@ Elsewhere:
 - A model too large for training on one chip, `work="train"`, lists formats to ask for in words that `vlsr.study` has no knob for.
 - `run().sources` is a raw list, not a table.
 - "Compare chips" has no training passes at all.
+- Circuits at 1100 px: the menu "How the model is split" cuts off the split's name.
 - The layout of a Verilog design was not run: no Docker here. SystemVerilog without the slang plug-in is read by Yosys' own reader, which knows less.

@@ -318,12 +318,12 @@ function DesignCell({ r, p, against, hidden, onToggle }: { r: CompareRow; p: Pro
                 />
               </span>
             )}
-            {about.quality && tall && <span className={cn("min-w-0 line-clamp-2", !about.quality.known && "text-warn")}>Quality: {about.quality.short}</span>}
+            {about.quality && tall && <span className={cn("min-w-0", !about.quality.known && "text-warn")}>Quality: {about.quality.short}</span>}
           </span>
         )}
         {changed && tall && <span className={cn(small, "line-clamp-2")} title={changed}>{changed}</span>}
         {kept && <span className={cn(small, "line-clamp-3")} title="Upper bounds: the errors of the parts are left out, and they only lower it. vlsr compare counts them all.">{kept}</span>}
-        {about?.proposal && tall && <span className={cn(small, "line-clamp-4")} title={about.proposal}>{about.proposal}</span>}
+        {about?.proposal && tall && <span className={small} title={about.proposal}>{about.proposal}</span>}
         {record && about?.status !== "design" && tall && !sum?.caution && <span className={cn(small, "line-clamp-2")} title={record}>{record}</span>}
       </span>
     </div>
