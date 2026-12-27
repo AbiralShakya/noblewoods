@@ -312,7 +312,7 @@ point the platform's health check at `/api/health`.
 AccelForge, Ramulator, ngspice) and whether a language model is configured:
 
 ```json
-{"ok": true, "version": "0.3.0", "hosted": true,
+{"ok": true, "version": "1.0.0", "hosted": true,
  "backends": {"core": true, "hotspot": false, "accelforge": false, "ramulator": true, "ngspice": false},
  "llm_configured": false}
 ```

@@ -109,10 +109,11 @@ def watch() -> set:
 
 
 def files(seen: set) -> Dict[str, Optional[str]]:
-    """Those of them that are VLSR's, and the modules it loaded, each with its hash."""
+    """Those of them that are VLSR's, and the modules it loaded, each with its hash. pyproject.toml is read for the version alone, and a wheel has none: with it in the list, no
+    installed copy ever used a stored answer (until 27 December 2026)."""
     root, out = PACKAGE.parent, {}
     for path in map(Path, seen | {os.path.realpath(m.__file__) for m in list(sys.modules.values()) if getattr(m, "__file__", None)}):
-        if path.is_file() and path.is_relative_to(root) and "__pycache__" not in path.parts and path.suffix != ".pyc" and path.name != "answers.py" and not any(part.endswith(".egg-info") for part in path.parts):
+        if path.is_file() and path.is_relative_to(root) and "__pycache__" not in path.parts and path.suffix != ".pyc" and path.name not in ("answers.py", "pyproject.toml") and not any(part.endswith(".egg-info") for part in path.parts):
             out[path.relative_to(root).as_posix()] = _hash(path)
     return out
 

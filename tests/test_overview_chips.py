@@ -80,3 +80,13 @@ def test_the_rows_that_ship_are_what_a_running_app_answers(client, monkeypatch, 
     monkeypatch.setattr(overview, "find", lambda *a, **k: None)
     asked = {"model": "smollm2_135m", "phase": overview.PHASE, "context": overview.CONTEXT, "batches": overview.BATCHES, "chips": [chip], "tp": overview.TP}
     assert client.post("/api/frontier", json=asked).json()["series"][0]["points"] == kept
+
+
+def test_an_installed_copy_has_every_file_the_stored_rows_name():
+    """A wheel has no pyproject.toml. While the rows named it, no installed copy used them, and the app priced every chip again."""
+    import json
+    from vlsr import overview
+    from vlsr.stack import answers
+    for folder in (overview.FOLDER, answers.FOLDER):
+        named = json.loads((folder / "files.json").read_text())["files"]
+        assert "pyproject.toml" not in named and all(name.startswith(("vlsr/", "data/", "workloads/", "silicon/", "examples/", "docs/", "physical/", "repro/")) for name in named), sorted(n for n in named if "/" not in n)

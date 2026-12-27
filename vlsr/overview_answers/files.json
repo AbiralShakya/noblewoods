@@ -92,7 +92,6 @@
   "examples/chips/nw7_vlsr_realistic.yaml": "0bfd91cb72c08a09bfdbc1ce232df80db2dae5beb722454f7893284b124efc9c",
   "examples/design/packaging/interposer_25d.yaml": "8e0d9133f9cd41eba03442ab7797900af69926bb9c7cced3aefa1e70b8dc3f35",
   "examples/models/Llama-3.2-1B.config.json": "b44e03ed175bcd06d3edac73c5a98a4ca6798ff06dada704da19ad19341e4510",
-  "pyproject.toml": "64ba868c9939556a63cda994642bd70106ba3afa132f1f399bec9a64496193f2",
   "silicon/__init__.py": "ab2221782291f6b4af620b3403b245791142d932c97587270b491cb1b94e71dc",
   "silicon/cards/freepdk45/NMOS_VTL_nom.inc": "e5a86b413e3c58c0d4f1fc6e3e0388e49d0ad040ba72f4593d2364a177786ad6",
   "silicon/cards/freepdk45/PMOS_VTL_nom.inc": "97fc614d8e96884ed31ea9c25509919edecd80fec06270ec17b661e6dfdbb8eb",

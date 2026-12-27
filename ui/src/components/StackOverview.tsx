@@ -2,7 +2,7 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import { fmtNum } from "../config";
 import { fetchStack, fetchStackHelp, type StackAnswer, type StackNumber, type StackRow } from "../stackOverview";
 import { FIRST, type Thread } from "../thread";
-import { useKnobs } from "../workbench/data";
+import { FIRST_CHIPS, useKnobs } from "../workbench/data";
 import first from "../workbench/first.json";
 import { Downloads } from "./Downloads";
 import { Button, Elapsed, MenuSelect, cn, pressable } from "./ui/primitives";
@@ -103,7 +103,7 @@ export function StackOverview({ thread, chips, beside, onBeside, onFix, onClear,
   const now = speed(a), off = a?.kind === "simulation" && one.estimated && now ? now / one.estimated - 1 : null;
   const options = chips.map((c) => ({ value: c.id, label: c.name, sub: [c.proposal ? "Proposal, not built" : "Our design, not built", c.facts].filter(Boolean).join(". ") }));
   const knobName = new Map(useKnobs(thread.chip, thread.model).knobs?.levels.flatMap((l) => l.knobs.map((k) => [k.id, k.name.charAt(0).toLowerCase() + k.name.slice(1)] as const)) ?? []);
-  const nameOf = (id: string) => chips.find((c) => c.id === id)?.name ?? id;
+  const nameOf = (id: string) => chips.find((c) => c.id === id)?.name ?? FIRST_CHIPS.find((c) => c.value === id)?.label ?? id;
 
   return (
     <section ref={page} aria-label="The whole stack for one chip and one model" className="@container bg-bg px-4 pt-3 pb-4">

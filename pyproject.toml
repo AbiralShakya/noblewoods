@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 license-files = ["LICENSE", "THIRD_PARTY_NOTICES", "silicon/cards/freepdk45/NOTICE", "silicon/cards/freepdk45/LICENSE-FreePDK45-Apache-2.0.txt", "silicon/cards/freepdk45/LICENSE-NanGate45-Apache-2.0.txt", "physical/openroad/gemmini/LICENSE.*", "licenses/*.txt", "licenses/models/*.txt", "licenses/web/*.txt"]
 name = "vlsr"
-version = "0.3.0"
+version = "1.0.0"
 description = "An open time-and-energy model for AI silicon, from rooflines down to the circuits"
 readme = "README.md"
 requires-python = ">=3.10"
