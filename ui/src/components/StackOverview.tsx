@@ -26,6 +26,22 @@ type StackState = Partial<Thread>;
 export interface StackChip { id: string; name: string; facts?: string | null; proposal?: string | null }
 interface Column { answer: StackAnswer | null; error: string | null; running: boolean; estimated: number | null }
 
+/** Why a number of chips has no answer, without the engine's short name of the split. */
+export const inWords = (refused: string) => refused.replace(/^(tp|ep|pp|dp)( on \d+ chips)?: /, "").replace(/ of hbm\b/, " of HBM").replace(/^each/, "Each");
+
+/** What to try then: fewer sequences where memory runs out, else a copy of the model on each chip. */
+export const ways = (t: Pick<Thread, "split" | "users" | "phase">, refused: string): Array<[string, Partial<Thread>]> => {
+  const fewer = Math.max(1, Math.floor(t.users / 4)), of = t.phase === "decode" ? "user" : "sequence";
+  if (/needs [\d.,]+ GB/.test(refused)) return t.users > 1 ? [[`Try ${fewer} ${of}${fewer > 1 ? "s" : ""}`, { users: fewer }]] : [];
+  return t.split !== "dp" ? [["Put a copy on each chip", { split: "dp" }]] : [];
+};
+
+/** What the sentence's own words for a limit mean, in the order it says them. */
+export const wordsOf = (a: StackAnswer): Array<[string, string]> => {
+  const said = new Map((a.rows ?? []).filter((r) => r.limit && r.limit_says && a.sentence?.includes(r.limit)).map((r) => [r.limit!, r.limit_says!]));
+  return [...said].sort(([x], [y]) => a.sentence!.indexOf(x) - a.sentence!.indexOf(y));
+};
+
 const speed = (a: StackAnswer | null) => a?.rows?.find((r) => r.chosen)?.numbers.find((n) => n.name === "speed")?.value ?? null;
 
 /** A chip's answer: the estimate at once, then the engine's. An answer for anything but what is on screen is dropped. */
@@ -96,11 +112,12 @@ export function StackOverview({ thread, chips, beside, onBeside, onFix, onClear,
           {a?.ok && <Downloads page={page} name={() => `${thread.chip}_${thread.model.split("/").slice(-2)[0]}_stack`} />}
         </span>
       </div>
-      {a?.ok && <p className="mt-2 max-w-[1100px] text-[13.5px] leading-[1.45] text-ink">{a.sentence}{next ? ` ${next}` : ""}</p>}
+      {a?.ok && <p className="mt-2 max-w-[1100px] text-[13.5px] leading-[1.45] text-ink">{a.sentence}{next ? ` ${next}` : ""} <button type="button" onClick={() => onOpen(a.rows?.find((r) => r.limits_token)?.page ?? "array")} className="text-accent hover:underline">Change it in Circuits</button></p>}
+      {a?.ok && wordsOf(a).length > 0 && <dl aria-label="What these words mean" className="mt-1 max-w-[1100px] text-[12px] leading-[1.45] text-ink-3">{wordsOf(a).map(([word, means]) => <div key={word}><dt className="inline font-medium text-ink-2">{word.charAt(0).toUpperCase() + word.slice(1)}:</dt> <dd className="inline">{means}</dd></div>)}</dl>}
       {a?.ok && [a.note, a.split_note].filter(Boolean).map((n) => <p key={n} className="mt-1 text-[12px] text-warn">{n}.</p>)}
       {one.error && <p role="alert" className="mt-3 flex items-center gap-3 text-[12.5px] text-danger">The server did not answer: {one.error}. <Button size="sm" onClick={() => setTries((n) => n + 1)}>Try again</Button></p>}
       {a && !a.ok && !one.running && (
-        <div role="alert" className="mt-3 text-[12.5px] text-ink"><p>{a.reason}</p>
+        <div role="alert" className="mt-3 text-[12.5px] text-ink"><p>{a.reason}{a.reason && !/[.?!]$/.test(a.reason) ? "." : ""}{a.fix?.length ? " This would run:" : ""}</p>
           <div className="mt-2 flex flex-wrap gap-2">{(a.fix ?? []).map((f, i) => <Button key={i} size="sm" onClick={() => onFix(f)}>{String(f.label)}</Button>)}</div></div>
       )}
       {a?.rows && (
@@ -122,7 +139,7 @@ export function StackOverview({ thread, chips, beside, onBeside, onFix, onClear,
                       <Fragment key={id}>
                         <tr onClick={toggle} {...pressable(toggle)} aria-expanded={on} title={r.what} className={cn("cursor-pointer border-t border-rule align-baseline hover:bg-shell", r.limits_token && "bg-accent-soft")}>
                           <td className="py-1.5 pr-3"><span className={cn("text-ink", (r.limits_token || r.chosen) && "font-medium")}>{r.name}</span>{r.limits_token && <span className="ml-2 text-[11px] text-accent">largest part of the token</span>}</td>
-                          <td className="py-1.5 pr-3 text-ink-2">{r.refused ? r.refused : numbersOf(r).slice(0, level === "die" ? 7 : 3).map((n, i) => <span key={n.name} title={KIND[n.kind]}>{i > 0 && ", "}{n.name === n.unit ? "" : `${n.name} `}<span className="num text-ink">{num(n)}</span></span>)}</td>
+                          <td className="py-1.5 pr-3 text-ink-2">{r.refused ? <>{inWords(r.refused)}{level === "scale" && ways(thread, r.refused).map(([label, fix]) => <button key={label} type="button" onClick={(e) => { e.stopPropagation(); onFix(fix); }} onKeyDown={(e) => e.stopPropagation()} className="ml-2 text-accent hover:underline">{label}</button>)}</> : numbersOf(r).slice(0, level === "die" ? 7 : 3).map((n, i) => <span key={n.name} title={KIND[n.kind]}>{i > 0 && ", "}{n.name === n.unit ? "" : `${n.name} `}<span className="num text-ink">{num(n)}</span></span>)}</td>
                           <td className="num py-1.5 pr-3 text-right text-ink">{r.time_ms ? sayTime(r.time_ms) : ""}</td>
                           {beside && <td className="num py-1.5 pr-3 text-right text-ink-2">{there?.time_ms ? <>{sayTime(there.time_ms)}{r.time_ms && alike ? <span className="ml-1.5 text-[11px]">{Math.abs(r.time_ms / there.time_ms - 1) < 0.005 ? "same" : `${(r.time_ms / there.time_ms).toFixed(2)}×`}</span> : null}</> : ""}</td>}
                           <td className="py-1.5 pl-3"><span className="relative block h-3">{TICKS.map(([ms]) => <i key={ms} className="absolute inset-y-[-8px] w-px bg-rule" style={{ left: `${100 * place(ms)}%` }} />)}

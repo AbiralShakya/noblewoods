@@ -72,6 +72,7 @@ vlsr circuit                  # what each block of a 45 nm chip of ours is worth
 vlsr circuit sram --energy x0.5
 vlsr bundle nw45_vlsr_realistic_128.qwen4_35b_a3b.b16     # one claim of ours with everything it rests on; --check FOLDER runs it again
 vlsr follow attention --faster 20% --chip nvidia_b200     # a gain, followed to 8, 32 and 576 chips: what is left of it
+vlsr rack qwen3_8b nvidia_h100_sxm --gpus 1,64 --batch 1 --strategy dp --phase backward     # one pass on 1 and 64 chips
 vlsr traffic                  # requests arriving at random: the slowest 1%, and the most one GPU can take
 vlsr memory                   # where the KV cache should live: HBM, server memory, CXL or flash
 vlsr layer mla --against gqa  # two attention layers in PyTorch: which chips each one is for (needs torch)

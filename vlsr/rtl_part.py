@@ -52,6 +52,10 @@ def image() -> str:
     return os.environ.get("VLSR_ORFS_IMAGE", "openroad/orfs:latest")
 
 
+def _by_hand(block: str) -> str:
+    return f"Numbers of your own need no layout: vlsr circuit {block} --energy PJ --period NS --area UM2"
+
+
 def missing(spice: bool = False) -> Optional[str]:
     """What to install, in one line, or None."""
     need = []
@@ -86,6 +90,30 @@ def _docker(work: Path, script: str, log: str, **env: str) -> None:
         raise PartError(f"{why.replace('/w/', '').replace('src/', '')} (whole log: {work / log})")
 
 
+def _own_yosys(work: Path, name: str) -> None:
+    ran = subprocess.run(["yosys", f"{name}.ys"], cwd=work, capture_output=True, text=True)
+    (work / f"{name}.log").write_text(ran.stdout + ran.stderr)
+    if ran.returncode:
+        said = (ran.stdout + ran.stderr).strip().splitlines()
+        raise PartError(next((line for line in said if "ERROR" in line), said[-1] if said else "Yosys stopped without a word").replace("src/", ""))
+
+
+@lru_cache(maxsize=1)
+def _own_slang() -> bool:
+    """Whether the Yosys on this computer reads all of SystemVerilog. Without it, its own reader takes the simpler files."""
+    return not subprocess.run(["yosys", "-p", "plugin -i slang"], capture_output=True).returncode
+
+
+def _checked_only(block: str, need: str, tell: Callable[[str], None], *design: Any) -> None:
+    """Without Docker: no layout, so no numbers, but whether the design computes the right thing is known in seconds. Always ends in an error, which says what is left to do."""
+    with tempfile.TemporaryDirectory(prefix="vlsr-rtl-") as folder:
+        tell("no Docker, so no layout; reading the design with the Yosys on this computer")
+        found = read(Path(folder), *design, own=True)
+        tell("checking 65,536 operations against exact results")
+        registers = check(Path(folder), block)
+    raise PartError(f"{found['top']} computes the right thing ({registers} register{'s' * (registers != 1)} deep, 65,536 operations). Its energy, clock and area need a layout: {need}. {_by_hand(block)}")
+
+
 def _connect(ports: Mapping[str, Mapping[str, Any]], block: str, top: str, names: Mapping[str, str], ties: Mapping[str, str]) -> str:
     """The wrapper that gives the module the contract's port names, or what is wrong with its ports."""
     want = PORTS[block]
@@ -100,7 +128,8 @@ def _connect(ports: Mapping[str, Mapping[str, Any]], block: str, top: str, names
     for role, name in named.items():
         direction, bits = want[role]
         if name not in ports:
-            raise PartError(f"no port {name!r} for {role}: name yours with --ports {role}=NAME. {say}")
+            alone = "A multiplier alone is not enough: put it in a module of your own that adds c to its product. " if role == "c" else ""
+            raise PartError(f"no port {name!r} for {role}: name yours with --ports {role}=NAME. {alone}{say}")
         if role in "aw" and bits == 16 and ports[name]["direction"] == direction and len(ports[name]["bits"]) == 32:
             wide.add(role)                                          # an FP32 port: BF16 is its upper half
         elif ports[name]["direction"] != direction or len(ports[name]["bits"]) != bits:
@@ -114,8 +143,8 @@ def _connect(ports: Mapping[str, Mapping[str, Any]], block: str, top: str, names
     return f"module vlsr_yours ({decl});\n  {top} yours ({', '.join(pins)});\nendmodule\n"
 
 
-def read(work: Path, files: Sequence[Path], block: str, top: Optional[str], ports: Mapping[str, str], ties: Mapping[str, str], params: Mapping[str, str], include: Sequence[Path] = ()) -> Dict[str, Any]:
-    """The design through Yosys: its ports joined to the contract's, with every multiplier in a module of its own (yours.il), and flat, as AND gates, inverters and flip-flops (bits.json)."""
+def read(work: Path, files: Sequence[Path], block: str, top: Optional[str], ports: Mapping[str, str], ties: Mapping[str, str], params: Mapping[str, str], include: Sequence[Path] = (), own: bool = False) -> Dict[str, Any]:
+    """The design through Yosys: its ports joined to the contract's, with every multiplier in a module of its own (yours.il), and flat, as AND gates, inverters and flip-flops (bits.json). ``own``: with the Yosys on this computer in place of the image's."""
     (work / "src").mkdir(parents=True, exist_ok=True)
     for f in files:
         shutil.copy(f, work / "src")
@@ -131,16 +160,17 @@ def read(work: Path, files: Sequence[Path], block: str, top: Optional[str], port
     if re.search(r"[^\w./ -]", names) or (top and not re.fullmatch(r"\w+", top)):
         raise PartError("file and module names may hold letters, digits, _, - and .")
     sv = any(Path(f).suffix == ".sv" for f in files)                # SystemVerilog goes through the slang reader, which knows packages and structs
-    given = "".join(f" -G {k}={v}" if sv else f" -chparam {k} {v}" for k, v in params.items())
+    slang = sv and not (own and not _own_slang())
+    given = "".join(f" -G {k}={v}" if slang else f" -chparam {k} {v}" for k, v in params.items())
 
     def load(extra: str, name: str, chosen: str = "") -> str:
-        if sv:
+        if slang:
             return f"plugin -i slang; read_slang --std latest -Isrc{f' --top {name}' if name else ''}{chosen} {names}{extra}; hierarchy -check {f'-top {name}' if name else '-auto-top'}; proc"
-        return f"read_verilog -Isrc {names}{extra}; hierarchy -check {f'-top {name}{chosen}' if name else '-auto-top'}; proc"
+        return f"read_verilog {'-sv ' if sv else ''}-Isrc {names}{extra}; hierarchy -check {f'-top {name}{chosen}' if name else '-auto-top'}; proc"
 
     def yosys(name: str, commands: str) -> None:                    # through a file, so that nothing of a design's names or values reaches a shell
         (work / f"{name}.ys").write_text(commands + "\n")
-        _docker(work, f"{YOSYS} {name}.ys", f"{name}.log")
+        _own_yosys(work, name) if own else _docker(work, f"{YOSYS} {name}.ys", f"{name}.log")
     yosys("read", f"{load('', top or '', given)}; write_json ports.json")
     modules = json.loads((work / "ports.json").read_text())["modules"]
     found = next(n for n, m in modules.items() if int(str(m["attributes"].get("top", "0")), 2))
@@ -461,11 +491,14 @@ def measure(block: str, files: Sequence[Any], top: Optional[str] = None, *, port
         raise PartError(f"--zeros {zeros:g}: our own cell was measured with {', '.join(f'{z:g}' for z in ZEROS)}, so only these can be compared")
     if spice and block == "lane":
         raise PartError("--spice changes nothing for a lane: the chip's lanes are charged no glitches, ours or yours")
-    if need := missing(spice):
-        raise PartError(need)
-    begun = time.monotonic()
     if gone := next((f for f in files if not Path(f).is_file()), None):
         raise PartError(f"no such file: {gone}")
+    begun = time.monotonic()
+    tell = lambda line: say(f"{time.monotonic() - begun:5.0f} s  {line}")
+    if need := missing(spice):
+        if not shutil.which("docker") and shutil.which("yosys"):
+            _checked_only(block, need, tell, [Path(f) for f in files], block, top, _pairs(ports, "--ports"), _pairs(tie, "--tie"), _pairs(param, "--param"), [Path(d) for d in include])
+        raise PartError(f"{need}. {_by_hand(block)}")
     asked = hashlib.sha256(json.dumps([block, [Path(f).read_text() for f in files], top, ports, tie, param, [str(d) for d in include], zeros, clock_ns, [(_scripts() / n).read_text() for n in _FLOW], [(resource_path("repro", "circuit_corner") / n).read_text() for n in _BF16]]).encode()).hexdigest()
     if work and (Path(work) / "measured.json").is_file() and (kept := json.loads((Path(work) / "measured.json").read_text())).get("asked") == asked:
         say(f"         already measured, in {work}")
@@ -475,7 +508,6 @@ def measure(block: str, files: Sequence[Any], top: Optional[str] = None, *, port
         return kept
     folder = Path(work).resolve() if work else Path(tempfile.mkdtemp(prefix="vlsr-rtl-"))
     folder.mkdir(parents=True, exist_ok=True)
-    tell = lambda line: say(f"{time.monotonic() - begun:5.0f} s  {line}")
     tell("reading the design with Yosys")
     design = read(folder, [Path(f) for f in files], block, top, _pairs(ports, "--ports"), _pairs(tie, "--tie"), _pairs(param, "--param"), [Path(d) for d in include])
     tell("checking 65,536 operations against exact results")

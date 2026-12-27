@@ -28,6 +28,7 @@ from vlsr import knobs, study_machine, study_parts
 
 WORK = {"generate": "decode", "prompt": "prefill", "forward": "train_fwd", "backward": "train_bwd", "train": "train"}
 SCALES = (8, 64)
+SPLITS = {"tp": "every matrix cut (tp)", "ep": "experts dealt out (ep)", "pp": "layers in stages (pp)", "dp": "a copy on each (dp)"}
 TOPOLOGY = "nvl72"
 SAME = 0.01                                     # an operation that takes this much longer or shorter has moved
 VERSION = 3                                     # of what ``_simulate`` keeps
@@ -128,15 +129,17 @@ class Study:
 
     # Running it
     def run(self) -> "Result":
-        """The engine's answer. Seconds to a minute the first time."""
-        return run_all([self])[0]
+        """The engine's answer. Seconds to a minute the first time. With ``scale={"chips": 64}`` it is that of all 64: one chip simulated, the rest estimated from it."""
+        one = run_all([self])[0]
+        return _all_chips(one) if self.scale.get("chips", 1) > 1 else one
 
     def against(self, base: "Study") -> "Rows":
         """Every level side by side, ``base`` before and this study after. A ratio above 1 is better."""
         before, after = run_all([base, self])
         kept = settled(before, after)
         said = "the same number on both sides" if kept is None else "the order of the two speeds is kept in " + ", ".join(f"{n} of 100 at x{size:.2f}" for size, n in kept.items()) + " (assumed error of each side; 95 is clear)"
-        return Rows(_levels(before, after), f"{self!r}\n  against {base!r}\n  {said}", kept)
+        said = "one chip: " * (max(s.scale.get("chips", 1) for s in (base, self)) > 1) + said
+        return Rows(_levels(before, after), f"{self!r}\n  against {base!r}\n  {said}", kept, [*_no_split(before, after), *([f"Many chips: the step of one chip split ideally, on the network {TOPOLOGY}. vlsr rack has others, and its own default is another: --topology."] if isinstance(self.model, Mapping) else [])])
 
     def why(self, base: "Study") -> "Why":
         """What moved, what did not, which tensors live elsewhere now, and which limits gave way to which."""
@@ -160,7 +163,7 @@ class Study:
     def save(self, folder: Any) -> Path:
         """A folder anyone can run again: the chip file, the model's config, the study, the engine's answer, every operation, tensor and source."""
         from vlsr import bundle
-        r, state = self.run(), {**self._state(), "changes": self.changes, "names": list(self.names), "start": self.start}
+        r, state = run_all([self])[0], {**self._state(), "changes": self.changes, "names": list(self.names), "start": self.start}
         import yaml
         files = {"study.json": json.dumps({k: v for k, v in state.items() if k not in ("chip", "model")}, indent=1) + "\n", "model.json": json.dumps(self.model, indent=1) + "\n",
                  "chip.yaml": yaml.safe_dump(json.loads(json.dumps(self.chip if isinstance(self.chip, Mapping) else {"hardware": {"extends": self.chip}})), sort_keys=False),
@@ -259,6 +262,9 @@ class Result:
     watts: Optional[float] = None
     used_mm2: Optional[float] = None
     kind: str = "simulation"
+    chips: int = 1
+    split: Optional[str] = None                 # how the chips share the model: tp, ep, pp or dp
+    network: Optional[str] = None               # between the chips, by its name in ``vlsr rack --topology``
 
     @property
     def operations(self) -> List[Dict[str, Any]]:
@@ -540,9 +546,9 @@ class Row:
 class Rows(list):
     """Rows, printed as a table. ``row("chip.tokens_per_s")`` finds one."""
 
-    def __init__(self, rows: Iterable[Row], title: str = "", settled: Optional[Mapping[float, int]] = None):
+    def __init__(self, rows: Iterable[Row], title: str = "", settled: Optional[Mapping[float, int]] = None, notes: Sequence[str] = ()):
         super().__init__(rows)
-        self.title, self.settled = title, settled
+        self.title, self.settled, self.notes = title, settled, list(notes)
 
     def row(self, name: str) -> Row:
         found = next((r for r in self if r.id == name), None)
@@ -557,7 +563,7 @@ class Rows(list):
             limit = r.limit_before or "" if r.limit_before == r.limit_after else f"{r.limit_before} -> {r.limit_after}"
             then = f"{r.runner_up}, {r.runner_up_ratio:.2f}x on" if r.runner_up else ""
             lines.append(f"{r.name:40s}{num(r.before):>10s}{num(r.after):>10s} {r.unit:12s}{r.ratio:7.3f}x  {limit:44s}{then:32s}{r.kind}")
-        return "\n".join(lines)
+        return "\n".join(lines + [""] * bool(self.notes) + self.notes)
 
 
 def _tile(found: Mapping[str, Any], s: Study, expert: bool) -> Optional[Dict[str, float]]:
@@ -659,31 +665,67 @@ def _next(terms: Mapping[str, float]) -> Tuple[Optional[str], Optional[float]]:
     return (order[1][0], order[0][1] / order[1][1]) if len(order) > 1 and order[1][1] else (None, None)
 
 
+def _counts(*sides: Result) -> List[int]:
+    return sorted({*SCALES, *(n for r in sides if (n := r.study.scale.get("chips", 1)) > 1)})
+
+
 def _many(before: Result, after: Result) -> List[Row]:
-    """8 and 64 chips, and as many as the study names: the one-chip step split ideally, with the network of ``vlsr.rack``. Both sides are split the way that is fastest for the first."""
+    """8 and 64 chips, and as many as either study names: the one-chip step split ideally, with the network of ``vlsr.rack``. Both sides are split the way that is fastest for the first,
+    unless the split is what was changed: then each has its own. Where the number of chips was changed, the first row sets the two against each other."""
     out = []
-    asked = after.study.scale.get("chips")
-    for n in sorted({*SCALES, *([asked] if asked and asked > 1 else [])}):
-        told = after.study.scale.get("split", "best")
-        x = _rack(before, n, ("tp", "ep", "pp") if told == "best" else (told,))
-        y = _rack(after, n, (x["strategy"],)) if x else None
+    was, now = (r.study.scale.get("split", "best") for r in (before, after))
+    waits = lambda r: "network" if r["comm_s"] > r["compute_s"] else "the chip"
+    then = lambda y: ("the chip" if waits(y) == "network" else "network", y["step_s"] / min(y["comm_s"] or y["step_s"], y["compute_s"]))
+    few, many = (r.study.scale.get("chips", 1) for r in (before, after))
+    if few != many:
+        x, y = ((_rack(r, n, _splits(told))[0] if n > 1 else {"tokens_per_s": r.tokens_per_s, "comm_s": 0.0, "compute_s": r.step_s}) for r, n, told in ((before, few, was), (after, many, now)))
+        if x and y:
+            out.append(Row("scale.changed", "scale", f"{few} -> {many} chips" + f", {SPLITS[y['strategy']]}" * (many > 1), "tokens/s", "higher", x["tokens_per_s"], y["tokens_per_s"], "estimate", waits(x), waits(y), *(then(y) if many > 1 else ())))
+    for n in _counts(before, after):
+        x, _ = _rack(before, n, _splits(was))
+        y, _ = _rack(after, n, _splits(now) if was != now else (x["strategy"],)) if x else (None, None)
         if y:
-            waits = lambda r: "network" if r["comm_s"] > r["compute_s"] else "the chip"
-            out.append(Row(f"scale.{n}", "scale", f"{n} chips, split by {x['strategy']}", "tokens/s", "higher", x["tokens_per_s"], y["tokens_per_s"], "estimate", waits(x), waits(y),
-                           "the chip" if waits(y) == "network" else "network", y["step_s"] / min(y["comm_s"] or y["step_s"], y["compute_s"])))
+            how = SPLITS[x["strategy"]] if x["strategy"] == y["strategy"] else f"{x['strategy']} -> {y['strategy']}"
+            out.append(Row(f"scale.{n}", "scale", f"{n} chips, {how}", "tokens/s", "higher", x["tokens_per_s"], y["tokens_per_s"], "estimate", waits(x), waits(y), *then(y)))
     return out
 
 
-def _rack(r: Result, chips: int, splits: Sequence[str]) -> Optional[Dict[str, Any]]:
+def _splits(told: str) -> Tuple[str, ...]:
+    return ("tp", "ep", "pp") if told == "best" else (told,)
+
+
+def _no_split(before: Result, after: Result) -> List[str]:
+    """A line for each number of chips that a study cannot be split over, with what would do."""
+    out = []
+    for n in _counts(before, after):
+        for r in (before, after):
+            told = r.study.scale.get("split", "best")
+            row, why = _rack(r, n, _splits(told))
+            if row is None and why:
+                out.append(f"No row for {n} chips: {why}." + (' A copy on each chip, with users of its own: scale={"split": "dp"}.' if told != "dp" else ""))
+                break
+    return out
+
+
+def _all_chips(one: Result) -> Result:
+    chips, told = one.study.scale["chips"], one.study.scale.get("split", "best")
+    row, why = _rack(one, chips, _splits(told))
+    if row is None:
+        raise StudyError(f"{one.study.names[1]} over {chips} chips: {why or 'this model is known by name only, so it cannot be split'}.", [one.study.change(scale={"split": "dp"})] if why and told != "dp" else ())
+    return replace(one, tokens_per_s=row["tokens_per_s"], step_s=row["step_s"], j_per_token=row["j_per_token"], watts=row["rack_power_w"], kind="estimate", chips=chips, split=row["strategy"], network=TOPOLOGY)
+
+
+def _rack(r: Result, chips: int, splits: Sequence[str]) -> Tuple[Optional[Dict[str, Any]], str]:
+    """(the fastest of these splits, "") or (None, why none of them can be made)."""
     from vlsr import accuracy, rack
     if not isinstance(r.study.model, Mapping):
-        return None
+        return None, ""
     with tempfile.TemporaryDirectory() as tmp:
         chip, model = _files(r.study, Path(tmp))
         shape = rack.model_shape(model, r.raw["one"].get("activation_format"))
         with accuracy.network(chip):
-            rows = [row for split in splits for row in rack._sweep_rows(shape, r.raw["one"], [chips], TOPOLOGY, split, "ring", 1.0) if "skipped" not in row]
-    return max(rows, key=lambda row: row["tokens_per_s"], default=None)
+            rows = [row for split in splits for row in rack._sweep_rows(shape, r.raw["one"], [chips], TOPOLOGY, split, "ring", 1.0)]
+    return max((row for row in rows if "skipped" not in row), key=lambda row: row["tokens_per_s"], default=None), "; ".join(dict.fromkeys(row["skipped"] for row in rows if "skipped" in row))
 
 
 # ---- why ----------------------------------------------------------------------------------------------------------------------------------------------------

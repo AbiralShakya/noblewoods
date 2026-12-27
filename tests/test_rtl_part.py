@@ -143,10 +143,20 @@ def test_without_the_tools_one_line_says_what_to_install(monkeypatch, capsys):
     monkeypatch.setattr(r.shutil, "which", lambda name: None)
     assert main(["circuit", "mac:int8", "--rtl", str(RTL / "ours_int8.v")]) == 2
     err = capsys.readouterr().err.strip()
-    assert "docker pull openroad/orfs" in err and "Icarus Verilog" in err and "\n" not in err
+    assert "docker pull openroad/orfs" in err and "Icarus Verilog" in err and "vlsr circuit mac:int8 --energy PJ --period NS --area UM2" in err and "\n" not in err
 
 
-@pytest.mark.parametrize("args, says", [(["sram", "--rtl", "x.v"], "no port contract"), (["mac:int8", "--include", "x"], "goes with --rtl"), (["mac:int8", "--rtl", "nothing.v"], "no such file" if r.missing() is None else "needs"), (["mac:int8", "--rtl", "x.v", "--energy", "x0.5"], "leave out --energy"), (["mac:int8", "--top", "m"], "goes with --rtl"),
+@pytest.mark.skipif(not r.shutil.which("yosys"), reason="no Yosys on this computer")
+@pytest.mark.parametrize("design, how, says", [("ours_int8.v", [], "computes the right thing"), ("unsigned_by_mistake.v", [], "computes the wrong thing"), ("one_line.v", [], "--ports a=NAME")])
+def test_without_docker_a_design_is_still_checked(design, how, says, monkeypatch, capsys):
+    which = r.shutil.which
+    monkeypatch.setattr(r.shutil, "which", lambda name: None if name == "docker" else which(name))
+    assert main(["circuit", "mac:int8", "--rtl", str(RTL / design), *how]) == 2
+    err = capsys.readouterr().err
+    assert says in err and ("docker pull" in err) == (says == "computes the right thing")
+
+
+@pytest.mark.parametrize("args, says", [(["sram", "--rtl", "x.v"], "no port contract"), (["mac:int8", "--include", "x"], "goes with --rtl"), (["mac:int8", "--rtl", "nothing.v"], "no such file"), (["mac:int8", "--rtl", "x.v", "--energy", "x0.5"], "leave out --energy"), (["mac:int8", "--top", "m"], "goes with --rtl"),
                                         (["mac:int8", "--rtl", "x.v", "--zeros", "0.4"], "our own cell was measured with"), (["mac:bf16", "--rtl", "x.v", "--zeros", "0.5"], "--zeros is for mac:int8"),
                                         (["mac:int8", "--rtl", "x.v", "--clock", "0.1"], "between 1 and 20 ns"), (["lane", "--rtl", "x.v", "--spice"], "charged no glitches")])
 def test_a_mistake_gets_one_plain_line(args, says, capsys):
