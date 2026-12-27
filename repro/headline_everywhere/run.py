@@ -148,9 +148,17 @@ def go(jobs, work):
             print(name, f"{found['ratio']:.3f}" if "ratio" in found else found["refused"][:140], flush=True)
 
 
+def slice_line(ports):
+    """(a, b): with every glitch, a multiply-add of the slice takes a + b / vectors pJ, through its two measured points (as repro/the_chip/layout_energy.py does)."""
+    s = SLICE[ports]
+    b = (s["at2"] - s["at16"]) / (1 / 2 - 1 / 16)
+    return s["at16"] - b / 16, b
+
+
 def standing(job):
-    """What the chip draws when it waits with nothing to do. ``idle_w`` of a study is the mean leakage DURING the step, so it falls with every pause in which the engine switches the arrays off,
-    and it charges a chip that waits as if its arrays stayed on. Here: all leakage, standby and refresh, and the same with the arrays switched off as the engine does in a pause."""
+    """What a study does not keep. (1) What the chip draws when it waits with nothing to do. ``idle_w`` is the mean leakage DURING the step, so it falls with every pause in which the engine switches
+    the arrays off, and it charges a chip that waits as if its arrays stayed on. Here: all leakage, standby and refresh, and the arrays' share of it, which the engine switches off in a pause.
+    (2) The joules of the INT8 products, multipliers, weights and the arrays' clock, by the engine, and by the routed slices: 88 of 8 columns make eleven arrays."""
     import tempfile
     from vlsr import export
     from vlsr.study import _files, _installed
@@ -160,9 +168,21 @@ def standing(job):
         with tempfile.TemporaryDirectory() as tmp, _installed(s) as machines:
             chip, model = _files(s, Path(tmp))
             _, found = export.capture(model, chip, phase="decode", batch=s.users, context=s.context)
-        modes = found["report"]["options"]["array_clock_gating"]["power_modes"]
-        arrays = next(u.leakage_w for u in machines[-1].compute if u.name == "mxu")
-        out[ports] = {"all_on_w": modes["static_old_j"] / modes["span_s"], "arrays_w": arrays, "off_share_of_step": modes["power_gated_s"] / modes["span_s"]}
+        r, hw = found["report"], machines[-1]
+        modes, unit = r["options"]["array_clock_gating"]["power_modes"], next(u for u in hw.compute if u.name == "mxu")
+        hz, clock_j = unit.freq_ghz * 1e9, hw.meta["compute_powered_idle_w"]["mxu"] / (unit.freq_ghz * 1e9)
+        engine, slices, macs_ = 0.0, 0.0, 0.0
+        each, tile = slice_line(int(ports))
+        for o in r["ops"]:
+            busy = o["terms_s"].get("compute:mxu", 0.0)
+            if o["compute_fmt"] != "int8" or not o["mapper"] or not busy:
+                continue
+            macs, expert, read = o["flops"] / 2, ".experts." in o["name"], (o["bytes_by_link"].get("hbm_attachment") or {}).get("read_bytes", 0)
+            vectors = max(1.0, macs / read) if expert and read else s.users
+            engine += 1e-12 * macs * (unit.energy_pj_per_mac["int8"] + unit.stationary_write_energy_pj["int8"] / vectors) + clock_j * busy * hz
+            slices += 1e-12 * (macs * (each + tile / vectors) + SLICE[int(ports)]["rest"] * 88 * (max(0.0, o["time_s"] - busy) * hz if expert else 0.0))
+            macs_ += macs
+        out[ports] = {"all_on_w": modes["static_old_j"] / modes["span_s"], "arrays_w": unit.leakage_w, "off_share_of_step": modes["power_gated_s"] / modes["span_s"], "engine_int8_j": engine, "slices_int8_j": slices, "int8_macs": macs_}
     return name, out
 
 
@@ -172,7 +192,7 @@ def point(model, users=16, context=4096, work="generate", **more):
 
 def energy():
     go([point(m, u) for m in MODELS for u in (16, 1, 64)], priced)
-    go([(f"{m} | waiting", dict(model=m)) for m in MODELS], standing)
+    go([(f"{m} | waiting | {u} users", dict(model=m, users=u)) for m in MODELS for u in (16, 1, 64)], standing)
 
 
 def work():
@@ -185,8 +205,201 @@ def scale():
 
 
 def map_(models):
+    """The corners first, then closer to the line the equation draws; the rest of the grid where there is time (USERS by CONTEXTS)."""
     said = json.loads((HERE / "predictions.json").read_text())["map"]
-    go([point(m, u, c) for m in models or MODELS for c in (4096, 16384, 1024, 32768, 65536) for u in (4, 5, 8, 6, 16, 1, 2, 32, 64, 128) if said[m][f"{u},{c}"].get("fits")], priced)
+    first = [(u, c) for c in (16384, 32768, 65536, 1024) for u in (5, 8, 3, 64)] + [(u, 4096) for u in (3, 2, 8, 5)] + [(u, c) for c in (16384, 32768, 65536, 1024) for u in (16, 4, 1)] + [(4, 4096), (128, 1024), (128, 4096), (32, 16384)]
+    go([point(m, u, c) for u, c in first for m in models or MODELS if said[m][f"{u},{c}"].get("fits")], priced)
+
+
+# ---- the page's tables and its figure -----------------------------------------------------------------------------------------------------------------------
+
+PAGE = ROOT / "docs/results/headline_everywhere.md"
+SVG = ROOT / "docs/results/headline_everywhere.svg"
+KEEPS = ("1.04", "1.10", "1.22")
+
+
+def kept_of(v, key):
+    return ", ".join("-" if v["verdict"][key][s][0] is None else str(v["verdict"][key][s][0]) for s in KEEPS)
+
+
+def both_energies(r, m, u):
+    """Millijoules a token, 32 and 64 ports, by four accounts. Same traffic: both make their tokens at the slower one's pace."""
+    v, w = r[point(m, u)[0]], r[f"{m} | waiting | {u} users"]
+    a, b = v["32"], v["64"]
+    pace, out = max(a["s"], b["s"]), {}
+    off = {p: w[p]["all_on_w"] - w[p]["arrays_w"] for p in ("32", "64")}
+    swap = {p: w[p]["slices_int8_j"] - w[p]["engine_int8_j"] for p in ("32", "64")}
+    for name, of in (("busy", lambda x, p: x["j"]), ("idle_w", lambda x, p: x["j"] + x["idle_w"] * (pace - x["s"])), ("off", lambda x, p: x["j"] + off[p] * (pace - x["s"])),
+                     ("slices, busy", lambda x, p: x["j"] + swap[p]), ("slices, off", lambda x, p: x["j"] + swap[p] + off[p] * (pace - x["s"]))):
+        out[name] = [1e3 * of(x, p) / x["tokens"] for x, p in ((a, "32"), (b, "64"))]
+    return out
+
+
+def table_energy(r):
+    out = ["| | Users | Speed | mJ a token, never idle | Same traffic, arrays off while it waits | The same, INT8 products as the slices were laid out | Same traffic, as `against` prints it |", "|---|---:|---:|---:|---:|---:|---:|"]
+    for m, name in MODELS.items():
+        for u in (1, 16, 64):
+            e = both_energies(r, m, u)
+            said = lambda k: f"{e[k][0]:,.1f}, {e[k][1]:,.1f}: {e[k][1] / e[k][0]:.3f}"
+            out.append(f"| {name if u == 1 else ''} | {u} | {r[point(m, u)[0]]['ratio']:.2f} | {said('busy')} | {said('off')} | {said('slices, off')} | {e['idle_w'][1] / e['idle_w'][0]:.3f} |")
+    return out
+
+
+def table_work(r):
+    said = json.loads((HERE / "predictions.json").read_text())["work"]
+    out = ["| | Work | Equation | Engine: 32 ports, 64, times as fast | Dense products | Attention | Kept in, of 100 | mJ a token, never idle |", "|---|---|---:|---:|---:|---:|---:|---:|"]
+    for m, name in MODELS.items():
+        for w, eq in (("prompt", "prompt"), ("forward", "train_fwd"), ("backward", "train_bwd"), ("train", None)):
+            for mapper in (None, "analytic"):
+                v = r.get(point(m, 1, 4096, w, **({"mapper": mapper} if mapper else {}))[0])
+                if not v:
+                    continue
+                label = {"train": "forward, backward and optimizer"}.get(w, w) + (", analytic mapper" if mapper else "")
+                equation = f"{said[m][eq]['ratio']:.2f}" if eq else "-"
+                if "refused" in v:
+                    out.append(f"| {name} | {label} | {equation} | does not fit | | | | |")
+                    continue
+                a, b = v["32"], v["64"]
+                part = lambda k: f"{a['ms'][k][0] / b['ms'][k][0]:.2f}" if k in a["ms"] and b["ms"][k][0] else "-"
+                out.append(f"| {name} | {label} | {equation} | {a['s']:,.2f} s, {b['s']:,.2f}: **{v['ratio']:.2f}** | {part('dense')} | {part('attention')} | {kept_of(v, 'speed') if abs(v['ratio'] - 1) > 1e-9 else 'level'} | {1e3 * a['j'] / a['tokens']:,.1f}, {1e3 * b['j'] / b['tokens']:,.1f} |")
+    return out
+
+
+WAITS = {"compute:mxu": "multipliers", "compute:vpu": "lanes", "memory:local": "sum ports", "memory:sram": "shared SRAM", "link:logic_controller_to_bank": "bus"}
+
+
+def table_scale(r):
+    said = json.loads((HERE / "predictions.json").read_text())["scale"]
+    out = ["| | Chips | Equation | One chip's share, ms: 32 ports, 64 | Chips alone | With the A100 fit | With GB200's published times | 32 ports wait for | 64 ports wait for |", "|---|---|---:|---:|---:|---:|---:|---|---|"]
+    order = [(m, way, n, u) for m in MODELS for way, u in (("tp", 16), ("ep", 16), ("tp", 128)) for n in (1, 2, 8, 16, 64)]
+    for m, way, n, u in order:
+        if n == 1:
+            if (way, u) != ("tp", 16):
+                continue
+            v = r[point(m, 16)[0]]
+            out.append(f"| {MODELS[m]} | 1 | {said[m]['tp 1']['ratio']:.2f} | {1e3 * v['32']['s']:.1f}, {1e3 * v['64']['s']:.1f} | **{v['ratio']:.2f}** | | | | |")
+            continue
+        v = r.get(f"{m} | {way} {n} | {u} users")
+        if not v:
+            continue
+        eq = said[m][f"{way} {n}" if u == 16 else f"tp, 16 users a chip {n}"]
+        a, b = 1e3 * v["32"]["s"], 1e3 * v["64"]["s"]
+        with_ = lambda k: f"{(a + eq['network_ms'][k]) / (b + eq['network_ms'][k]):.2f} ({eq['network_ms'][k]:.1f} ms)"
+        waits = lambda x: ", ".join(f"{WAITS.get(k, k)} {100 * q:.0f}%" for k, q in list(x["waits"].items())[:2])
+        out.append(f"| | {n}, {'tensors cut' if way == 'tp' else 'experts dealt out'}{', 16 users a chip' if u != 16 else ''} | {eq['ratio']:.2f} | {a:.1f}, {b:.1f} | **{v['ratio']:.2f}** | {with_('a100_ring')} | {with_('gb200_ring')} | {waits(v['32'])} | {waits(v['64'])} |")
+    return out
+
+
+def points_of(r, m):
+    return {(v["asked"]["users"], v["asked"]["context"]): v for v in r.values() if v["asked"].get("work") == "generate" and v["asked"]["model"] == m and not v["asked"].get("mapper") and "ratio" in v}
+
+
+def table_map(r):
+    said, out, right, all_ = json.loads((HERE / "predictions.json").read_text())["map"], [], 0, 0
+    seen = {m: points_of(r, m) for m in MODELS}
+    users = sorted({u for p in seen.values() for u, _ in p})
+    out += ["| Engine, then the equation | Context | " + " | ".join(f"{u}" for u in users) + " |", "|---|---:|" + "---:|" * len(users)]
+    missed = []
+    for m, name in MODELS.items():
+        for i, c in enumerate(sorted({c for _, c in seen[m]})):
+            row = []
+            for u in users:
+                eq, v = said[m].get(f"{u},{c}", {}), seen[m].get((u, c))
+                if v:
+                    same = (v["ratio"] >= PAYS) == (eq["ratio"] >= PAYS)
+                    all_, right = all_ + 1, right + same
+                    if not same:
+                        missed.append(f"{name}, {u} users, {c:,}: {v['ratio']:.3f} against {eq['ratio']:.3f}")
+                    row.append(f"{v['ratio']:.2f}, {eq['ratio']:.2f}" + ("" if same else " (!)"))
+                else:
+                    row.append("" if eq.get("fits") else "no room")
+            out.append(f"| {name if not i else ''} | {c:,} | " + " | ".join(row) + " |")
+    return out + ["", f"The equation is on the right side of 5% at {right} of {all_} points (! marks the others).", *[f"- {x}" for x in missed]]
+
+
+def table_verdict(r):
+    out = ["| 64 ports over 32 | Users | Speed | kept | Energy, never idle | kept | Energy, same traffic | kept |", "|---|---:|---:|---:|---:|---:|---:|---:|"]
+    for m, name in MODELS.items():
+        for u in (1, 16, 64):
+            v = r[point(m, u)[0]]
+            out.append(f"| {name if u == 1 else ''} | {u} | {v['ratio']:.3f} | {kept_of(v, 'speed')} | {v['verdict']['energy']['ratio']:.3f} | {kept_of(v, 'energy')} | {v['verdict']['energy_same_traffic']['ratio']:.3f} | {kept_of(v, 'energy_same_traffic')} |")
+    return out
+
+
+def edge(said, m, contexts):
+    """[(context, users at which the equation crosses 5%)], between whole numbers of users along a straight line."""
+    out = []
+    for c in contexts:
+        row = sorted((int(k.split(",")[0]), v["ratio"]) for k, v in said[m].items() if k.endswith(f",{c}") and v.get("fits"))
+        out += [(c, u0 + (PAYS - r0) / (r1 - r0) * (u1 - u0)) for (u0, r0), (u1, r1) in zip(row, row[1:]) if r0 < PAYS <= r1][:1]
+    return out
+
+
+STEPS = ((1.05, "#ffffff", "under 1.05"), (1.2, "#dcd3eb", "1.05 to 1.2"), (1.5, "#a88fd0", "1.2 to 1.5"), (99, "#5b3799", "1.5 and more"))
+
+
+def draw(r):
+    said = json.loads((HERE / "predictions.json").read_text())["map"]
+    W, PW, PH, TOP, LEFT, GAP = 1000, 270, 330, 92, 62, 32
+    ink, soft, line = "#1f2328", "#59636e", "#d0d7de"
+    out = []
+    text = lambda x, y, s, size=12, fill=ink, anchor="middle", more="": out.append(f'<text x="{x:.1f}" y="{y:.1f}" font-size="{size}" fill="{fill}" text-anchor="{anchor}" {more}>{s}</text>')
+    contexts = sorted({int(k.split(",")[1]) for k in said["qwen3_8b"]})
+    x_of = lambda x0, c: x0 + 22 + (PW - 44) * math.log(c / 1024) / math.log(64)
+    y_of = lambda u: TOP + PH - 16 - (PH - 34) * math.log(u) / math.log(128)
+    text(LEFT, 22, "Twice the partial-sum ports: how many times as fast, by users and context", 15, anchor="start", more='font-weight="600"')
+    x = LEFT
+    for i, (_, fill, name) in enumerate(STEPS):
+        out.append(f'<circle cx="{x + 7}" cy="46" r="7" fill="{fill}" stroke="#6842a8" stroke-width="1.2"/>')
+        text(x + 20, 50, name, 12, soft, "start")
+        x += 104 if i else 98
+    out.append(f'<path d="M{x + 6} 46h30" stroke="{ink}" stroke-width="2"/>')
+    text(x + 42, 50, "1.05 by the equation, written first", 12, soft, "start")
+    out.append(f'<rect x="{x + 262}" y="39" width="22" height="14" fill="#eef1f4"/>')
+    text(x + 290, 50, "no room in 103 GB", 12, soft, "start")
+    for i, (m, name) in enumerate(MODELS.items()):
+        x0 = LEFT + i * (PW + GAP)
+        out.append(f'<rect x="{x0}" y="{TOP}" width="{PW}" height="{PH}" fill="#ffffff" stroke="{line}"/>')
+        text(x0, TOP - 9, name, 13, anchor="start", more='font-weight="600"')
+        full = []                                                   # the most users that fit, context by context
+        for c in contexts:
+            fit = [int(k.split(",")[0]) for k, v in said[m].items() if k.endswith(f",{c}") and v.get("fits")]
+            full.append((c, max(fit, default=0)))
+        for (c, most), nxt in zip(full, [*full[1:], None]):
+            if most < 128:
+                left = (x_of(x0, c) + x_of(x0, contexts[contexts.index(c) - 1])) / 2
+                right = (x_of(x0, c) + x_of(x0, nxt[0])) / 2 if nxt else x0 + PW - 0.5
+                bottom = TOP + PH - 0.5 if not most else y_of(most * 1.18)
+                out.append(f'<rect x="{left:.1f}" y="{TOP + 0.5}" width="{right - left + 0.3:.1f}" height="{bottom - TOP - 0.5:.1f}" fill="#eef1f4"/>')
+        for u in (1, 2, 4, 8, 16, 32, 64, 128):
+            out.append(f'<path d="M{x0} {y_of(u):.1f}h{PW}" stroke="{line}" stroke-width="0.6"/>')
+            if not i:
+                text(x0 - 8, y_of(u) + 4, u, 11, soft, "end")
+        for c in (1024, 4096, 16384, 65536):
+            text(x_of(x0, c), TOP + PH + 17, f"{c:,}", 11, soft)
+        line_ = edge(said, m, contexts)
+        out.append('<path d="' + " ".join(f"{'L' if n else 'M'}{x_of(x0, c):.1f} {y_of(u):.1f}" for n, (c, u) in enumerate(line_)) + f'" fill="none" stroke="{ink}" stroke-width="2"/>')
+        for (u, c), v in sorted(points_of(r, m).items()):
+            fill = next(f for top, f, _ in STEPS if v["ratio"] < top)
+            out.append(f'<circle cx="{x_of(x0, c):.1f}" cy="{y_of(u):.1f}" r="7" fill="{fill}" stroke="#6842a8" stroke-width="1.2"><title>{name}, {u} users, {c:,} tokens: {v["ratio"]:.3f}</title></circle>')
+            text(x_of(x0, c) + 11, y_of(u) + 4, f"{v['ratio']:.2f}", 10, ink, "start")
+    text(LEFT + (3 * PW + 2 * GAP) / 2, TOP + PH + 38, "Context, tokens a user", 12)
+    text(18, TOP + PH / 2, "Users at once", 12, more=f'transform="rotate(-90 18 {TOP + PH / 2})"')
+    H = TOP + PH + 52
+    SVG.write_text(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" font-family="Inter, Helvetica, Arial, sans-serif" role="img" aria-label="Speed of a chip with 64 sum ports an array over one with 32, by users and context, three models"><rect width="{W}" height="{H}" fill="#ffffff"/>' + "".join(out) + "</svg>\n")
+
+
+def tables():
+    """Prints each table, writes it into the page where the page has its marks, and draws the figure."""
+    import re
+    r, page = held(), PAGE.read_text() if PAGE.exists() else ""
+    for name, make in (("energy", table_energy), ("work", table_work), ("scale", table_scale), ("map", table_map), ("verdict", table_verdict)):
+        rows = "\n".join(make(r))
+        print(f"\n{name}\n{rows}")
+        page = re.sub(rf"(<!-- table:{name} -->\n).*?(\n<!-- end -->)", lambda m: f"{m[1]}\n{rows}\n{m[2]}", page, flags=re.S)
+    if page:
+        PAGE.write_text(page)
+    draw(r)
 
 
 if __name__ == "__main__":
@@ -194,4 +407,4 @@ if __name__ == "__main__":
     if what == "map":
         map_(more)
     else:
-        {"predict": predict, "energy": energy, "work": work, "scale": scale}[what]()
+        {"predict": predict, "energy": energy, "work": work, "scale": scale, "tables": tables}[what]()
