@@ -255,7 +255,6 @@ STORED_RUNS_TO_COME = {
     "test_what_vlsr_adds.py::test_the_page_quotes_the_stored_scores": "repro/what_vlsr_adds/engine.json",
 }
 _HERE = Path(__file__).resolve().parents[1]
-collect_ignore = [] if (_HERE / "repro/array_width/width_records.json").exists() else ["test_width_of_slices.py"]
 
 
 def pytest_collection_modifyitems(items):

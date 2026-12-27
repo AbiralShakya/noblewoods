@@ -6,6 +6,8 @@ from pathlib import Path
 
 import pytest
 
+pytest.importorskip("scipy", reason="repro/two_sides finds how many wires fit with scipy's linprog; pip install -e '.[test]' brings it")
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "repro/two_sides"))
 import wires as w  # noqa: E402

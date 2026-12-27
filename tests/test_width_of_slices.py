@@ -1,6 +1,11 @@
 """Slices of 4, 8 and 16 columns: the counted registers, the rule for the core's width, and the fit's arithmetic."""
 import importlib.util, json, pathlib, subprocess, sys
 import pytest
+
+from pathlib import Path
+
+if not (Path(__file__).resolve().parents[1] / "repro/array_width/width_records.json").exists():
+    pytest.skip("its stored runs, repro/array_width/width_records.json, are not in the repository yet", allow_module_level=True)
 HERE = pathlib.Path(__file__).resolve().parents[1] / "repro" / "array_width"
 spec = importlib.util.spec_from_file_location("width_forms", HERE / "width_forms.py"); forms = importlib.util.module_from_spec(spec); spec.loader.exec_module(forms)
 records = json.loads((HERE / "width_records.json").read_text())

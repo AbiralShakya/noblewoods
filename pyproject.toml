@@ -36,7 +36,7 @@ mcp = ["mcp>=1.23"]     # earlier releases do not import beside the current pyda
 all = ["vlsr[mapping,ui,mcp]"]
 docs = ["jinja2>=3.1", "markdown-it-py>=3", "mdit-py-plugins>=0.4", "mdurl>=0.1"]
 notebook = ["jupyter>=1.0", "matplotlib>=3.9"]
-test = ["pytest>=8"]
+test = ["pytest>=8", "scipy>=1.14"]
 
 [project.scripts]
 vlsr = "vlsr.cli:main"
