@@ -132,9 +132,9 @@ describe("models and phases side by side", () => {
 
   it("says of each one what it reaches, what limits it, or why it cannot run", () => {
     const said = text(show(sweep(POINTS)));
-    expect(said).toContain("Qwen3-8B current Bound by HBM4 pin rate 235 453 106");
-    expect(said).toContain("Qwen4-35B Bound by HBM4 pin rate 328 — 85.4");
-    expect(said).toContain("Muse-Glimmer OOM Out of memory: weights fit in no memory level");
+    expect(said).toContain("Qwen3-8B current Limited by HBM4 pin rate 235 453 106");
+    expect(said).toContain("Qwen4-35B Limited by HBM4 pin rate 328 — 85.4");
+    expect(said).toContain("Muse-Glimmer Too large Out of memory: weights fit in no memory level");
     expect(said).toContain("Old-1B Evaluating…");
     expect(said).not.toContain("long form");
   });
@@ -145,7 +145,7 @@ describe("models and phases side by side", () => {
     const phases = sweep([runs("decode", 421, 3057, 1288, { step_time_ms: 2.37 }), runs("prefill", 107828, 15.8, 1709, { step_time_ms: 38 })], { param: "workload.phase" });
     const html = show(phases, { current: "decode", ranked: false });
     expect(bold(html)).toBe(0);
-    expect(text(html)).toContain("Decode current Bound by HBM4 pin rate 2.37 ms per output token");
+    expect(text(html)).toContain("Decode current Limited by HBM4 pin rate 2.37 ms per output token");
     expect(text(html)).toContain("38 ms to first token");
     expect(html).not.toContain("Sort by");
   });
@@ -169,7 +169,7 @@ describe("a baseline in a sweep", () => {
   );
   it("says that it is on its way, or what keeps it from running", () => {
     expect(baselineGap([runs(1, 1, 1, 1), { value: 2, pending: true }])).toEqual({ note: "evaluating…" });
-    expect(baselineGap([refused(1, "topology", "Needs 2 chips"), refused(2, "topology", "Needs 4 chips")])).toEqual({ note: "Topology", title: "Needs 2 chips" });
+    expect(baselineGap([refused(1, "topology", "Needs 2 chips"), refused(2, "topology", "Needs 4 chips")])).toEqual({ note: "Cannot be split", title: "Needs 2 chips" });
     expect(baselineGap([refused(1, "topology", "a"), refused(2, "memory", "b")])?.note).toBe("Infeasible");
     expect(baselineGap([runs(1, 1, 1, 1), refused(2, "memory", "b")])).toBeNull();
     expect(baselineGap([])).toBeNull();

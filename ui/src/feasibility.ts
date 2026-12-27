@@ -5,7 +5,7 @@ import type { InfeasibleCategory, Refusal, SweepPoint } from "./types";
  * Three categories say by themselves what to change. The rest are "Infeasible", with the reason beside it. A design the
  * server had no data or solver for was never evaluated, so nothing is known against it.
  */
-const BADGES: Record<string, string> = { memory: "OOM", thermal: "Thermal", topology: "Topology", unavailable: "Not evaluated" };
+const BADGES: Record<string, string> = { memory: "Too large", thermal: "Too hot", topology: "Cannot be split", unavailable: "Not evaluated" };
 
 export const limitBadge = (category?: InfeasibleCategory | null) => BADGES[category ?? ""] ?? "Infeasible";
 

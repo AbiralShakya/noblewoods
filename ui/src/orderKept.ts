@@ -23,5 +23,13 @@ export function orderKept(a: number | null | undefined, b: number | null | undef
   });
 }
 
+/** The two verdicts of a row as one line: speed, then energy, at the same sizes. */
+export function orderLine(speed: OrderKept[] | null, energy: OrderKept[] | null): string | null {
+  const any = speed ?? energy;
+  if (!any) return null;
+  const said = [speed && `speed ${speed.map((k) => k.atMost).join(", ")}`, energy && `energy ${energy.map((k) => k.atMost).join(", ")}`].filter(Boolean).join("; ");
+  return `Order kept in at most, of 100 scenarios: ${said} (own error ${any.map((k) => `x${k.side.toFixed(2)}`).join(", ")} a side)`;
+}
+
 export const orderText = (kept: OrderKept[]) =>
   `Order kept in at most ${kept.map((k) => k.atMost).join(", ")} of 100 scenarios at ${kept.map((k) => `x${k.side.toFixed(2)}`).join(", ")} a side`;

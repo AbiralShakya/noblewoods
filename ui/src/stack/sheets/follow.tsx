@@ -8,16 +8,20 @@ const energy = (r: number | null) => (r == null ? "" : Math.abs(r - 1) < 5e-4 ? 
 const SPLIT: Record<string, string> = { tp: "by tensor", dp: "by data", ep: "by experts", pp: "by layers" };
 const SHORT: Record<string, string> = { tp: "tensor", dp: "data", ep: "experts", pp: "layers" };
 
+/** The step and the sequences on screen, unless this page was given others. */
+export const stepOf = (phase: string) => ({ decode: "generating", prefill: "prompt", train_fwd: "forward", train_bwd: "backward", train: "training" })[phase] ?? "forward";
+export const batchOf = (step: string, w: Ctx["workload"]) => ((step || stepOf(w.phase)) === "generating" ? w.batch : 1);
+
 /** What is left of one change at every size, and the most each part of the step could give there. */
 export function FollowSheet({ ctx, o }: { ctx: Ctx; o: Opt }) {
   const [got, setGot] = useState<any>(null), [busy, setBusy] = useState(true), w = ctx.workload, spec = JSON.stringify(ctx.spec);
   const circuit = ctx.data.circuits.some(([id]: [string]) => id === o.what);
   useEffect(() => {
     let on = true; setBusy(true);
-    const ask = { what: o.what, step: o.step, batch: o.batch, ...(o.chip ? { chip: o.chip } : {}), ...(circuit ? { energy: o.energy, ...(ctx.data.timed.includes(o.what) ? { period: o.period } : {}) } : { faster: 1 + o.faster / 100 }) };
+    const ask = { what: o.what, step: o.step || stepOf(w.phase), batch: o.batch || batchOf(o.step, w), ...(o.chip ? { chip: o.chip } : {}), ...(circuit ? { energy: o.energy, ...(ctx.data.timed.includes(o.what) ? { period: o.period } : {}) } : { faster: 1 + o.faster / 100 }) };
     const wait = setTimeout(() => ctx.follow(ask).then((x) => { if (on && !x.superseded) { setGot(x); setBusy(false); } }), 400);
     return () => { on = false; clearTimeout(wait); };
-  }, [o.what, o.faster, o.energy, o.period, o.step, o.chip, o.batch, w.model, w.context, o.chip ? "" : spec]);
+  }, [o.what, o.faster, o.energy, o.period, o.step, o.chip, o.batch, w.model, w.phase, w.batch, w.context, o.chip ? "" : spec]);
   if (got && !got.ok) return <p role="alert" className="p-3 text-[12.5px] leading-[1.5] text-warn">{got.reason}</p>;
   if (!got) return <p className="p-3 text-[12px] text-ink-3">Simulating one chip, 5 to 60 seconds the first time. Later changes to the same step take under a second.</p>;
   const rows = got.levels.filter((r: any) => !r.skipped), refused = got.levels.filter((r: any) => r.skipped), clock = got.change.clock;

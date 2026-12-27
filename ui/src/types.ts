@@ -16,6 +16,7 @@ export interface Health {
 export interface HardwarePreset {
   id: string;
   name: string;
+  short?: string;
   category?: string;
   summary?: string;
   /** Sold or used by its maker; a design of ours that was never built; or a template to edit, which nothing was compared with. */
@@ -24,6 +25,8 @@ export interface HardwarePreset {
   facts?: string | null;
   /** For each phase, how far past answers for it were from measurements. */
   record?: Record<string, string>;
+  /** Set for a proposed design: the condition its results hold under. */
+  proposal?: string | null;
   /** Standard errors, as factors, that a comparison gives this chip alone: one where it was measured, several where nothing was. */
   side_errors?: number[];
   installed_chips?: number;
@@ -76,7 +79,22 @@ export interface StarterScene {
   sweep_values?: SweepValue[] | null;
 }
 
+/** A number format our designs can be shown in, and what is known of a model's quality in it. The first one is the chip files' own. */
+export interface ChipFormat {
+  id: string;
+  label: string;
+  quality: { status: "measured" | "reference" | "unverified"; text: string; /** The model the text is about. */ model: string };
+}
+
+/** A past engine run kept in the repository, shown until the app's own run is done. */
+export interface KnownResult {
+  chip: string; model: string; phase: string; context: number; batch: number;
+  tokens_per_s: number; j_per_token: number; power_w: number; die_area_mm2: number | null; formats: string;
+}
+
 export interface PresetsResponse {
+  known_results?: KnownResult[];
+  chip_formats?: ChipFormat[];
   hardware_presets: HardwarePreset[];
   /** Designs the comparison opens with on this engine. */
   default_compare_chips?: string[];
@@ -410,6 +428,12 @@ export interface FrontierPoint extends Refusal {
   config_yaml: string;
   /** Why it does not run in the format the model was released in. `formats` says what it runs in. */
   format_note?: string | null;
+  /** From a past run: the app is running this point again. */
+  stored?: boolean;
+  /** In another number format than the chip file's: the array area it adds, over the whole chip. */
+  format_array_mm2?: number | null;
+  /** The same step with a block format's fractional bits rounded down; the point itself has them rounded up. */
+  format_other?: { tokens_per_s: number; j_per_token: number } | null;
 }
 
 export interface FrontierSeries {

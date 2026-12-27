@@ -99,7 +99,7 @@
   --color-ok: var(--ok);
   --color-ok-soft: var(--ok-soft);
 
-  /* Legacy aliases still used by HardwareStage3D (owned elsewhere). */
+  /* Legacy aliases of the same colors. */
   --color-canvas: var(--shell);
   --color-canvas-subtle: var(--hover);
   --color-surface: var(--raised);

@@ -76,7 +76,7 @@ function SpaceTime({ p }: { p: Plan }) {
         <Dim x1={x(0)} y1={top - 10} x2={x(p.len)} y2={top - 10} label={`${p.os ? "K" : "M"} = ${n0(p.len)}`} out={wideM < 62 ? "end" : undefined} c={INK2} />
         <Dim x1={x(0)} y1={top - 34} x2={x(p.T)} y2={top - 34} label={`tile to tile, T = ${s3(p.T)} clocks`} out={wideT < 160 ? "end" : undefined} />
         <Ln d={`M${x(0)} ${top - 38}V${top}M${x(p.T)} ${top - 38}V${top}`} c={EDGE} />
-        <Dim x1={x(0)} y1={top + HR + 12} x2={x(t0 + (p.C - 1) * p.hc)} y2={top + HR + 12} label={`fill and drain, ${n0(p.fill)} clocks`} side={15} out={w - 64 - x(t0 + (p.C - 1) * p.hc) > 160 ? "end" : w - 64 - x(0) > 520 ? undefined : "end"} />
+        <Dim x1={x(0)} y1={top + HR + 12} x2={x(t0 + (p.C - 1) * p.hc)} y2={top + HR + 12} label={`fill and drain, ${n0(p.fill)} clocks`} side={15} out={w - 64 - x(t0 + (p.C - 1) * p.hc) > 160 ? "end" : x(t0 + (p.C - 1) * p.hc) - x(0) > 370 ? undefined : "end"} />
         {(() => { const r = p.R * 0.6, a = x(starts(p, 0, r, far) + p.len * 0.5); return a < w - 74 && p.T > 11 ? <Lead x={a} y={y(r)} tx={Math.min(w - 210, a + 34)} ty={y(p.R * 0.42)}>{`tile 0, column ${far}`}</Lead> : null; })()}
         {(() => { const r = p.R * 0.36, a = x(starts(p, 0, r, 0)); return <T x={Math.max(L + 6, a - 12)} y={y(r) + 16} a={a - 12 > L + 110 ? "end" : "start"} halo>{a - 12 > L + 110 ? "tile 0, column 0" : ""}</T>; })()}
         {/* who is busy */}

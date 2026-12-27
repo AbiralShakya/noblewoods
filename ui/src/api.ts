@@ -38,6 +38,8 @@ export async function getPresets(): Promise<PresetsResponse> {
   return {
     hardware_presets: p.hardware_presets ?? [],
     default_compare_chips: p.default_compare_chips,
+    chip_formats: p.chip_formats,
+    known_results: p.known_results,
     local_presets: p.local_presets ?? [],
     models: p.models ?? [],
     starter_scenes: p.starter_scenes ?? [],
@@ -147,6 +149,9 @@ export async function saveLocalPreset(body: { name: string; kind: string; yaml: 
   return post("/api/local-presets", body);
 }
 
+/** A model's config.json given as text, added to the models as an import from Hugging Face is. */
+export const importConfig = (text: string, name: string): Promise<{ model: ModelEntry }> => post("/api/import-config", { text, name });
+
 /** Streams Tier-2 verification events from the SSE endpoint. */
 export async function verify(
   config_yaml: string,
@@ -187,6 +192,24 @@ export async function verify(
   }
 }
 
+/**
+ * A browser opens six connections to a server. Each chip of a comparison holds one for as long as the engine runs, so two at a time: the
+ * rest stay free for what somebody is waiting for on the same page.
+ */
+const AT_ONCE = 2;
+let running = 0;
+const waiting: Array<() => void> = [];
+export async function inTurn<T>(ask: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+  // A place is handed on, not given back and taken again. One that is given up while it waits has none to hand on.
+  if (running >= AT_ONCE) await new Promise<void>((go, no) => {
+    waiting.push(go);
+    signal?.addEventListener("abort", () => { const at = waiting.indexOf(go); if (at >= 0) { waiting.splice(at, 1); no(signal.reason); } }, { once: true });
+  });
+  else running++;
+  try { signal?.throwIfAborted(); return await ask(); }
+  finally { const next = waiting.shift(); if (next) next(); else running--; }
+}
+
 export function frontier(
   body: {
     model: string;
@@ -200,5 +223,5 @@ export function frontier(
   },
   signal?: AbortSignal,
 ): Promise<FrontierResponse> {
-  return post<FrontierResponse>("/api/frontier", body, signal);
+  return inTurn(() => post<FrontierResponse>("/api/frontier", body, signal), signal);
 }

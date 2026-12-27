@@ -34,8 +34,8 @@ export function baseColumns(phase = "decode"): CompareColumn[] {
     { id: "energy", label: "Energy", unit: "mJ/tok", title: "Per token, for the chips that run the model", width: 62, rank: 3, value: (s) => s.energyMj, format: (v) => fmtNum(v, 1), better: "low" },
     { id: "power", label: "Power", unit: "W", title: "The chips that run the model", width: 58, rank: 4, value: (s) => s.systemPower, format: (v) => fmtNum(v, 1), better: "low" },
     { id: "area", label: "Die area", unit: "mm²", title: "Compute silicon of one chip", width: 62, rank: 5, value: (s) => s.area, format: (v) => fmtNum(v, 0), better: null },
-    { id: "memBw", label: "Memory", unit: "TB/s", title: "Memory bandwidth of one chip: off its compute die, or its SRAM where there is no other", width: 62, rank: 6, value: (s) => (s.memBw != null ? s.memBw / 1000 : null), format: (v) => fmtNum(v, 2), better: null },
-    { id: "memCap", label: "Capacity", unit: "GB", title: "Memory capacity of one chip", width: 64, rank: 7, value: (s) => s.memCap, format: (v) => fmtNum(v, 1), better: null },
+    { id: "memBw", label: "Bandwidth", unit: "TB/s", title: "Memory bandwidth of one chip: off its compute die, or its SRAM where there is no other", width: 76, rank: 6, value: (s) => (s.memBw != null ? s.memBw / 1000 : null), format: (v) => fmtNum(v, 2), better: null },
+    { id: "memCap", label: "Capacity", unit: "GiB", title: "Memory capacity of one chip", width: 64, rank: 7, value: (s) => (s.memCap != null ? (s.memCap * 1e9) / 2 ** 30 : null), format: (v) => fmtNum(v, 1), better: null },
   ];
 }
 
@@ -131,7 +131,7 @@ export function leadDesign<R extends { id: string; sum: SeriesSummary | null }>(
 
 export const HEAD_H = 36, FOOT_H = 40, ACTIONS_W = 30;
 /** Three lines of text at least; at most the six a design's description takes. */
-const ROW_MIN = 56, ROW_MAX = 124;
+const ROW_MIN = 56, ROW_MAX = 150;
 const NAME_MIN = 226, NAME_IDEAL = 330;
 /** Narrower than this the chart goes above the designs, where both have the full width. */
 export const SIDE_BY_SIDE_MIN = 900;

@@ -1,4 +1,5 @@
 import { parse as parseYaml } from "yaml";
+import { FIRST, goTo, useHash, useThread, type Phase } from "./thread";
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as api from "./api";
 import type {
@@ -23,6 +24,7 @@ import { FrontierView, INITIAL_FRONTIER_VIEW, type CompareLens, type FrontierVie
 import { parseCanvasIntent, type MetricDef, type MetricId } from "./canvasPrompt";
 import { outOfReach, buildIndex, designsStarting, modelLabel, parseCommand, type AskCommand } from "./ask";
 import { findHubRef, modelForRef, shortHubId } from "./hub";
+import { chipOf, formatName, formatOf, qualityOf } from "./chipFormats";
 import { modelFacts } from "./presetGroups";
 import { pointsCsv, summarizeSeries } from "./frontierSummary";
 import { AskBar, type AskHandle, type AskOutcome } from "./components/AskBar";
@@ -30,7 +32,9 @@ import { ControlsCard } from "./components/LeftRail";
 import { MetricsStrip } from "./components/Kpis";
 import { BranchStrip, ErrorBanner, InfoBanner, RefusalBanner, UnmodeledBanner } from "./components/Banners";
 import { PrimaryStage, VALID_STAGE_TABS, type StageTab } from "./components/PrimaryStage";
+import { attachedKind } from "./attached";
 import { AttachModal } from "./components/AttachModal";
+import { OverviewPage } from "./components/OverviewPage";
 import { Download, Link2, PanelRightOpen, Pin, RotateCcw, Terminal, Undo2, X } from "lucide-react";
 import { Button, LinearProgress, ResizeHandle } from "./components/ui/primitives";
 import {
@@ -54,7 +58,7 @@ interface Baseline { yaml: string; result: EvaluateResponse; name: string }
 // Its 3D library loads only when the tab is opened.
 /** What the bar offers before anything is typed. Each does what it says (src/ask.test.ts). */
 export const EXAMPLES = ["A100 vs H100 vs B200", "45 nm vs 7 nm", "Qwen4 at 16K", "add TPU v6e", "sweep batch 1 to 64 on A100"].map((prompt) => ({ title: prompt, prompt }));
-const StackTab = lazy(() => import("./stack/StackTab"));
+const Workbench = lazy(() => import("./workbench/Workbench"));
 
 /** Overview as it was before a change, for Undo. */
 interface CanvasSnapshot {
@@ -82,6 +86,9 @@ function mergePatch(yaml: string, patch: Record<string, unknown> | undefined): s
 
 /** Opening designs for a server that names none. */
 const FALLBACK_CHIPS = ["fabric_hbm", "fabric_direct_dram", "fabric_hbm_hybrid_cache", "fabric_edge", "amd_mi300x"];
+
+/** The Circuits tab is the workbench or one of its pages. A link to a changed design opens there too. */
+const isCircuits = (hash: string) => hash === "#circuits" || hash.startsWith("#stack-") || (!hash && new URLSearchParams(window.location.search).has("set"));
 
 export function App() {
   const [settings, setSettings] = useLocalStorage<Settings>("vlsr.settings", DEFAULT_SETTINGS);
@@ -122,6 +129,12 @@ export function App() {
   const [narrowRailOpen, setNarrowRailOpen] = useState(false);
   const railOpen = narrow ? narrowRailOpen : wideRailOpen;
   const setRailOpen = narrow ? setNarrowRailOpen : setWideRailOpen;
+  // The address says which page is open, so that links, reload, Back and Forward go there.
+  const hash = useHash();
+  useEffect(() => {
+    if (isCircuits(hash)) setDockLayout((prev) => { const at = prev.groups.find((g) => g.tabs.some((t) => t.id === "stack")); return at ? { ...prev, activeGroupId: at.id, groups: prev.groups.map((g) => (g.id === at.id ? { ...g, activeTabId: "stack" } : g)) } : prev; });
+    else if (hash === "#overview" || !hash) setDockLayout((prev) => focusCompareInLayout(prev));
+  }, [hash]);
   const activeGroup = dockLayout.groups.find((g) => g.id === dockLayout.activeGroupId) ?? dockLayout.groups[0];
   const activeTab = activeGroup?.tabs.find((t) => t.id === activeGroup.activeTabId) ?? activeGroup?.tabs[0];
   const view: "compare" | "single" = activeTab?.kind === "design" ? "single" : "compare";
@@ -139,7 +152,7 @@ export function App() {
   const { baseYaml, overrides, fieldOrigins } = doc;
 
   const titleFor = useCallback(
-    (hwId: string) => presetsRef.current?.hardware_presets.find((h) => h.id === hwId)?.name ?? (hwId === "custom" ? "Custom design" : hwId),
+    (hwId: string) => formatName(presetsRef.current?.hardware_presets.find((h) => h.id === chipOf(hwId))?.name ?? (hwId === "custom" ? "Custom design" : chipOf(hwId)), hwId, presetsRef.current?.chip_formats),
     [],
   );
 
@@ -151,10 +164,16 @@ export function App() {
 
   const showOverview = useCallback(() => setDockLayout((prev) => focusCompareInLayout(prev)), []);
 
-  const [fModel, setFModel] = useState("qwen3_8b");
-  const [fPhase, setFPhase] = useState("decode");
-  const [fContext, setFContext] = useState(4096);
-  const [fBatch, setFBatch] = useState<number | null>(null);
+  // Model, step, context and users are the design's own (thread.ts): what Overview compares is what every other page is about.
+  const [thread, setThread] = useThread();
+  const fModel = thread.model, fPhase = thread.phase === "prefill" ? "prefill" : "decode", fContext = thread.context;
+  /** Overview lists each chip at its own best batch, not at the design's number of users. */
+  const [atPeak, setAtPeak] = useState(false);
+  const fBatch = atPeak ? null : thread.users;
+  const setFModel = (model: string) => setThread({ model });
+  const setFPhase = (phase: string) => setThread({ phase: phase as Phase });
+  const setFContext = (context: number) => setThread({ context });
+  const setFBatch = (batch: number | null) => { setAtPeak(batch == null); if (batch != null) setThread({ users: batch }); };
   const [fChips, setFChips] = useState<string[]>([]);
   const [fLens, setFLens] = useState<CompareLens>("performance");
   const [yMetric, setYMetric] = useState<MetricId>("tok_s_per_w");
@@ -189,10 +208,8 @@ export function App() {
       if (!h.length) return h;
       const prev = h[h.length - 1];
       setFChips(prev.chips);
-      setFModel(prev.model);
-      setFPhase(prev.phase);
-      setFContext(prev.context);
-      setFBatch(prev.batch);
+      setAtPeak(prev.batch == null);
+      setThread({ model: prev.model, phase: prev.phase as Phase, context: prev.context, ...(prev.batch != null ? { users: prev.batch } : {}) });
       setFLens(prev.lens);
       setYMetric(prev.yMetric);
       setPinnedMetrics(prev.pinnedMetrics);
@@ -208,10 +225,8 @@ export function App() {
   const resetCanvas = useCallback(() => {
     pushCanvasSnapshot({ customMetrics, customChip, view: frontierView });
     setFChips(defaultChips);
-    setFModel("qwen3_8b");
-    setFPhase("decode");
-    setFContext(4096);
-    setFBatch(null);
+    setAtPeak(false);
+    setThread({ model: FIRST.model, phase: FIRST.phase, context: FIRST.context, users: FIRST.users });
     setFLens("performance");
     setYMetric("tok_s_per_w");
     setPinnedMetrics([]);
@@ -230,10 +245,10 @@ export function App() {
 
   const isCanvasModified = fChips.length > 0 && (
     fChips.join(",") !== defaultChips.join(",") ||
-    fModel !== "qwen3_8b" ||
+    fModel !== FIRST.model ||
     fPhase !== "decode" ||
-    fContext !== 4096 ||
-    fBatch !== null ||
+    fContext !== FIRST.context ||
+    fBatch !== FIRST.users ||
     pinnedMetrics.length > 0 ||
     yMetric !== "tok_s_per_w" ||
     customChip !== null
@@ -624,7 +639,7 @@ export function App() {
       if (sweep) setStageTab("sweep");
       else if (r.view_intent === "evaluate") setStageTab((v) => (v === "sweep" ? "bottleneck" : v));
       if (lead) toast([`Sweeping ${lead.hw.name}`, lead.is && `the ${lead.is}`].filter(Boolean).join(", "));
-      if (r.used_llm) toast(`Read by ${r.provider ?? "the language model"}. Check the configuration under Chip Config.`);
+      if (r.used_llm) toast(`Read by ${r.provider ?? "the language model"}. Check the configuration under Chip file.`);
       return { done: true };
     } catch (e) {
       return { done: false, note: `Prompt failed: ${(e as Error).message}`, retry: true };
@@ -738,7 +753,7 @@ export function App() {
     catch (e) { toast(`No data: ${(e as Error).message}`); }
     finally { setExporting(false); }
   };
-  const exportComparison = () => { if (frontier.data?.series.length) downloadText("vlsr-comparison.csv", pointsCsv(frontier.data.series), "text/csv"); };
+  const exportComparison = () => { if (frontier.data?.series.length) downloadText("vlsr-comparison.csv", pointsCsv(frontier.data.series, (chip) => (chip.startsWith("chip:") ? qualityOf(presets?.chip_formats?.find((f) => f.id === formatOf(chip)), fModel, names.model)?.short : null)), "text/csv"); };
 
   const effectiveYamlRef = useRef(effectiveYaml);
   effectiveYamlRef.current = effectiveYaml;
@@ -776,6 +791,17 @@ export function App() {
     setExtracting(true);
     setExtractError(null);
     try {
+      const read = args.file && /\.(json|s?vh?|txt|md)$/i.test(args.file.name) ? await args.file.text() : args.text, what = attachedKind(args.file?.name ?? "pasted.txt", read);
+      if (what === "verilog") { setExtractError("This is Verilog: a circuit, not a chip. In Circuits it goes into a multiply-add cell, is laid out and measured, and the chip is priced with it."); return; }
+      if (what === "model") {
+        const added = (await api.importConfig(read, args.file?.name ?? "")).model;
+        setPresets((p) => p && { ...p, models: [...p.models.filter((m) => m.id !== added.id), added] });
+        setAttachOpen(false);
+        showOverview();
+        setFModel(added.id);
+        toast(`${modelLabel(added)}: ${modelFacts(added)}. Every page runs it now`);
+        return;
+      }
       const r = await api.extractDoc({ ...args, apiKey: settings.apiKey || undefined, provider: settings.provider });
       if (r.ok === false) { setExtractError(r.error ?? "Extraction failed"); return; }
       if (!r.config_yaml && !r.extractions?.length && !r.op_graph?.length) {
@@ -917,7 +943,6 @@ export function App() {
   };
   const applyYaml = (yaml: string) => { editDoc((d) => ({ ...d, baseYaml: yaml, overrides: [], yamlDraft: null })); toast("Applied"); };
 
-  const stackWorkload = useMemo(() => ({ model: fModel, phase: fPhase, batch: fBatch ?? 16, context: fContext }), [fModel, fPhase, fBatch, fContext]);
   const overviewWorkload: ShownWorkload = { model: fModel, phase: fPhase, context: fContext, batch: fBatch };
 
   /** What a click on a row of Overview opens. At peak batch, the row says which batch that is. */
@@ -979,7 +1004,8 @@ export function App() {
         setSettings={setSettings}
       />
 
-      <WorkloadStrip
+      {/* Circuits has its own line, which is the design's: two of them could disagree. */}
+      {activeTab?.kind === "design" && <WorkloadStrip
         models={presets?.models ?? []}
         model={onOverview ? fModel : (baseModel || fModel)}
         onChangeModel={(m) => {
@@ -1011,14 +1037,6 @@ export function App() {
         onStopSweep={stopSweep}
         loading={onOverview ? frontierLoading : evaluating}
       >
-        {/* Always there, disabled while there is nothing to undo: a button that appears can wrap the strip and push the page down. */}
-        {onOverview ? (
-          <>
-            <Button variant="ghost" size="sm" onClick={undoCanvas} disabled={!canvasHistory.length} aria-label="Undo" title="Undo the last change to Overview"><Undo2 className="h-3 w-3" /> <span className="max-[1100px]:hidden">Undo</span></Button>
-            <Button variant="ghost" size="sm" onClick={exportComparison} disabled={frontier.status !== "current" || !frontier.data?.series.length} aria-label="Download CSV" title="Every design and batch as CSV"><Download className="h-3 w-3" /> <span className="max-[1100px]:hidden">CSV</span></Button>
-            <Button variant="ghost" size="sm" onClick={resetCanvas} disabled={!isCanvasModified} aria-label="Reset" title="Back to the opening comparison"><RotateCcw className="h-3 w-3" /> <span className="max-[1100px]:hidden">Reset</span></Button>
-          </>
-        ) : (
           <>
             {baseline ? (
               <Button variant="active" size="sm" onClick={toggleBaseline} title="Stop comparing to this design" aria-label={`Stop comparing to ${baseline.name}`}>
@@ -1034,8 +1052,7 @@ export function App() {
             <Button variant="ghost" size="sm" onClick={() => void copyCli()} aria-label="Copy CLI" title="Copy the command that reproduces this design"><Terminal className="h-3 w-3" /> <span className="max-[1100px]:hidden">Copy CLI</span></Button>
             <Button variant="ghost" size="sm" onClick={resetDesign} disabled={!isEdited(doc)} aria-label="Reset" title="Undo every change to this design"><RotateCcw className="h-3 w-3" /> <span className="max-[1100px]:hidden">Reset</span></Button>
           </>
-        )}
-      </WorkloadStrip>
+      </WorkloadStrip>}
       <LinearProgress active={compiling} />
 
       <main className="flex min-h-0 w-full flex-1 flex-col overflow-hidden">
@@ -1046,12 +1063,14 @@ export function App() {
             layout={dockLayout}
             setLayout={setDockLayout}
             presets={presets}
-            onSelectTab={(groupId: string, tab: DockTab) =>
+            onSelectTab={(groupId: string, tab: DockTab) => {
+              if (tab.kind === "stack") { if (!isCircuits(window.location.hash)) goTo("#circuits"); } else if (tab.kind === "compare") goTo("#overview");
               setDockLayout((prev) => ({
                 ...prev,
                 activeGroupId: groupId,
                 groups: prev.groups.map((g) => (g.id === groupId ? { ...g, activeTabId: tab.id } : g)),
-              }))}
+              }));
+            }}
             onOpenPreset={openAndTell}
             paneWorkload={(id) => paneWorkloads?.get(id) ?? null}
             renderGroupBody={(group: DockGroup) => {
@@ -1059,58 +1078,85 @@ export function App() {
               if (gTab?.kind === "stack") {
                 return (
                   <Suspense fallback={<div className="grid flex-1 place-items-center text-[12px] text-ink-3">Loading…</div>}>
-                    <StackTab workload={stackWorkload} dark={settings.theme === "dark"} />
+                    <Workbench dark={settings.theme === "dark"} />
                   </Suspense>
                 );
               }
               if (!gTab || gTab.kind === "compare") {
                 return (
-                  <FrontierView
-                    data={frontierError && frontier.status === "stale" ? null : frontier.data}
-                    loading={frontierLoading}
-                    stale={frontier.status === "stale" && !frontierError}
-                    error={frontierError}
-                    onRetry={() => setFrontierNonce((n) => n + 1)}
-                    view={frontierView}
-                    onView={(patch) => setFrontierView((v) => ({ ...v, ...(typeof patch === "function" ? patch(v) : patch) }))}
-                    scrollRef={frontierScrollRef}
-                    slotsRef={frontierSlotsRef}
-                    leadRef={leadRef}
-                    phase={fPhase}
-                    batch={fBatch}
-                    presets={presets?.hardware_presets ?? []}
-                    activeChips={fChips}
-                    nameOf={titleFor}
-                    onAddChip={(id) => {
-                      pushCanvasSnapshot();
-                      setFChips((prev) => (prev.includes(id) ? prev : [...prev, id]));
+                  <OverviewPage
+                    chips={(presets?.hardware_presets ?? []).filter((h) => h.kind === "chip" && h.llm_ready !== false).map((h) => ({ id: chipOf(h.id).slice(5), name: h.name, facts: h.facts, proposal: h.proposal }))}
+                    actions={(
+                      <>
+                        <Button variant={atPeak ? "active" : "ghost"} size="sm" onClick={() => setFBatch(atPeak ? thread.users : null)} aria-pressed={atPeak} title="Each chip at the number of users where its throughput is highest">Each at its best</Button>
+                        <Button variant="ghost" size="sm" onClick={undoCanvas} disabled={!canvasHistory.length} aria-label="Undo" title="Undo the last change to Overview"><Undo2 className="h-3 w-3" /> <span className="max-[1100px]:hidden">Undo</span></Button>
+                        <Button variant="ghost" size="sm" onClick={exportComparison} disabled={frontier.status === "stale" || !frontier.data?.series.length} aria-label="Download CSV" title="Every design and batch of the table and its charts as CSV"><Download className="h-3 w-3" /> <span className="max-[1100px]:hidden">CSV</span></Button>
+                        <Button variant="ghost" size="sm" onClick={resetCanvas} disabled={!isCanvasModified} aria-label="Reset" title="Back to the opening comparison"><RotateCcw className="h-3 w-3" /> <span className="max-[1100px]:hidden">Reset</span></Button>
+                      </>
+                    )}
+                    onOpenCircuits={(page) => {
+                      const tab = findTab(layoutRef.current, (t) => t.kind === "stack");
+                      goTo(`#stack-${page}`);
+                      if (tab) setDockLayout((prev) => ({ ...prev, groups: prev.groups.map((g) => (g.tabs.some((t) => t.id === tab.id) ? { ...g, activeTabId: tab.id } : g)), activeGroupId: prev.groups.find((g) => g.tabs.some((t) => t.id === tab.id))!.id }));
                     }}
-                    onRemoveChip={(id) => {
-                      pushCanvasSnapshot();
-                      setFChips((prev) => (prev.length > 1 ? prev.filter((c) => c !== id) : prev));
-                    }}
-                    lens={fLens}
-                    onChangeLens={setFLens}
-                    yMetric={yMetric}
-                    onChangeYMetric={(id) => { pushCanvasSnapshot(); setYMetric(id); }}
-                    pinnedMetrics={pinnedMetrics}
-                    customMetrics={customMetrics}
-                    onPinMetric={(mid) => {
-                      pushCanvasSnapshot();
-                      setPinnedMetrics((prev) => (prev.includes(mid) ? prev : [...prev, mid]));
-                    }}
-                    onUnpinMetric={(mid) => {
-                      pushCanvasSnapshot();
-                      setPinnedMetrics((prev) => prev.filter((m) => m !== mid));
-                    }}
-                    onAddFormula={(m, use) => {
-                      pushCanvasSnapshot();
-                      setCustomMetrics((prev) => (prev.some((x) => x.id === m.id) ? prev : [...prev, m]));
-                      if (use === "plot") setYMetric(m.id);
-                      else setPinnedMetrics((prev) => (prev.includes(m.id) ? prev : [...prev, m.id]));
-                    }}
-                    onInspectChip={inspectFrontierChip}
-                  />
+                  >
+                    <FrontierView
+                      data={frontierError && frontier.status === "stale" ? null : frontier.data}
+                      loading={frontierLoading}
+                      stale={frontier.status === "stale" && !frontierError}
+                      error={frontierError}
+                      onRetry={() => setFrontierNonce((n) => n + 1)}
+                      view={frontierView}
+                      onView={(patch) => setFrontierView((v) => ({ ...v, ...(typeof patch === "function" ? patch(v) : patch) }))}
+                      scrollRef={frontierScrollRef}
+                      slotsRef={frontierSlotsRef}
+                      leadRef={leadRef}
+                      phase={fPhase}
+                      batch={fBatch}
+                      presets={presets?.hardware_presets ?? []}
+                      chipFormats={presets?.chip_formats}
+                      knownResults={presets?.known_results}
+                      context={fContext}
+                      model={fModel}
+                      modelName={names.model}
+                      activeChips={fChips}
+                      nameOf={titleFor}
+                      onAddChip={(id, after) => {
+                        pushCanvasSnapshot();
+                        setFChips((prev) => {
+                          if (prev.includes(id)) return prev;
+                          const at = after ? prev.indexOf(after) + 1 : 0;
+                          return at ? [...prev.slice(0, at), id, ...prev.slice(at)] : [...prev, id];
+                        });
+                      }}
+                      onRemoveChip={(id) => {
+                        pushCanvasSnapshot();
+                        setFChips((prev) => (prev.length > 1 ? prev.filter((c) => c !== id) : prev));
+                      }}
+                      lens={fLens}
+                      onChangeLens={setFLens}
+                      yMetric={yMetric}
+                      onChangeYMetric={(id) => { pushCanvasSnapshot(); setYMetric(id); }}
+                      pinnedMetrics={pinnedMetrics}
+                      customMetrics={customMetrics}
+                      onPinMetric={(mid) => {
+                        pushCanvasSnapshot();
+                        setPinnedMetrics((prev) => (prev.includes(mid) ? prev : [...prev, mid]));
+                      }}
+                      onUnpinMetric={(mid) => {
+                        pushCanvasSnapshot();
+                        setPinnedMetrics((prev) => prev.filter((m) => m !== mid));
+                      }}
+                      onAddFormula={(m, use) => {
+                        pushCanvasSnapshot();
+                        setCustomMetrics((prev) => (prev.some((x) => x.id === m.id) ? prev : [...prev, m]));
+                        if (use === "plot") setYMetric(m.id);
+                        else setPinnedMetrics((prev) => (prev.includes(m.id) ? prev : [...prev, m.id]));
+                      }}
+                      onInspectChip={inspectFrontierChip}
+                      onExportData={exportComparison}
+                    />
+                  </OverviewPage>
                 );
               }
 
@@ -1189,6 +1235,7 @@ export function App() {
                             verifying={live && !!verifying}
                             verifyNote={live ? verifying?.message ?? verifyNote : null}
                             onVerify={() => void runVerify()}
+                            onExportData={live ? () => void exportData() : undefined}
                             toast={toast}
                           />
                         </div>
@@ -1264,7 +1311,7 @@ export function App() {
         </div>
       </main>
 
-      {attachOpen && <AttachModal onClose={() => setAttachOpen(false)} onSubmit={doExtract} busy={extracting} error={extractError} pdf={health?.pdf_extraction !== false} />}
+      {attachOpen && <AttachModal onCircuits={() => { setAttachOpen(false); setExtractError(null); goTo("#circuits"); }} onClose={() => { setAttachOpen(false); setExtractError(null); }} onSubmit={doExtract} busy={extracting} error={extractError} pdf={health?.pdf_extraction !== false} />}
       {toastMsg && (
         <div className="fixed right-4 bottom-4 z-50 max-w-[420px] rounded-md bg-ink px-3 py-2 text-[12px] text-bg shadow-[0_8px_24px_rgba(0,0,0,0.18)]" role="status" aria-live="polite">
           {toastMsg}

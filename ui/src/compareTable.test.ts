@@ -75,7 +75,7 @@ describe("room", () => {
 
   it("shows up to 12 designs on a laptop screen without scrolling", () => {
     for (let n = 1; n <= 12; n++) expect(rowHeight(room, n) * n, `${n} designs`).toBeLessThanOrEqual(room);
-    expect(rowHeight(room, 2)).toBe(124);           // two designs do not stretch over the whole height
+    expect(rowHeight(room, 2)).toBe(150);           // two designs do not stretch over the whole height
     expect(rowHeight(room, 30)).toBe(56);           // and many stay readable
   });
 

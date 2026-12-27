@@ -132,8 +132,8 @@ it("formats small and large numbers without exponents that wrap", () => {
   expect(fmtSmall(0)).toBe("0");
 });
 
-it("writes capacities and bandwidths in decimal units, as the server counts them", () => {
-  expect([1_200_000, 206.16, 85.9, 0.016777, 0.000256].map(fmtCap)).toEqual(["1,200 TB", "206 GB", "85.9 GB", "16.8 MB", "256 KB"]);
+it("writes memory in binary units, as it is made and sold, flash and bandwidths in decimal ones", () => {
+  expect([1_200_000, 206.16, 85.9, 0.016777, 0.000256].map(fmtCap)).toEqual(["1,200 TB", "192 GiB", "80 GiB", "16 MiB", "250 KiB"]);
   expect([81_700, 5324.8, 512, 4.5].map(fmtBw)).toEqual(["81.7 TB/s", "5.32 TB/s", "512 GB/s", "4.5 GB/s"]);
   expect([fmtCap(null), fmtBw(undefined)]).toEqual(["—", "—"]);
 });
@@ -141,7 +141,7 @@ it("writes capacities and bandwidths in decimal units, as the server counts them
 describe("why a design does not run", () => {
   it("is named by the server's category, and never guessed from the wording", () => {
     const badge = (infeasible_category?: string | null, refusal_reason = "KV cache fits in no memory level") => limitOf({ infeasible_category, refusal_reason }).badge;
-    expect(["memory", "thermal", "topology"].map((c) => badge(c))).toEqual(["OOM", "Thermal", "Topology"]);
+    expect(["memory", "thermal", "topology"].map((c) => badge(c))).toEqual(["Too large", "Too hot", "Cannot be split"]);
     for (const other of ["power", "geometry", "timing", "precision", "configuration", "other", "a_later_one", null, undefined]) {
       expect(badge(other), String(other)).toBe("Infeasible");
     }

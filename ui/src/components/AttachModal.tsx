@@ -11,6 +11,8 @@ const SAMPLE_SPEC = `# Horizon-1 AI Accelerator
 
 interface Props {
   onClose: () => void;
+  /** Where a circuit goes. */
+  onCircuits: () => void;
   onSubmit: (args: { file: File | null; text: string; kind: string }) => void | Promise<void>;
   busy: boolean;
   error: string | null;
@@ -21,7 +23,7 @@ interface Props {
 type Kind = "auto" | "hardware" | "kernel";
 
 /** Attach a datasheet, kernel source, or model config for extraction. */
-export function AttachModal({ onClose, onSubmit, busy, error, pdf }: Props) {
+export function AttachModal({ onClose, onCircuits, onSubmit, busy, error, pdf }: Props) {
   const [file, setFile] = useState<File | null>(null);
   const [text, setText] = useState("");
   const [kind, setKind] = useState<Kind>("auto");
@@ -31,7 +33,7 @@ export function AttachModal({ onClose, onSubmit, busy, error, pdf }: Props) {
       open
       onOpenChange={(open) => !open && onClose()}
       title="Attach source"
-      description={`A hardware datasheet (${pdf ? "PDF or Markdown" : "Markdown or text"}), kernel source (CUDA/Triton/PyTorch), or model config.json.`}
+      description={`A hardware datasheet (${pdf ? "PDF or Markdown" : "Markdown or text"}), kernel source (CUDA/Triton/PyTorch), or a model's config.json, which becomes the model on every page.`}
     >
       <div className="flex flex-col gap-4 text-[12px]">
         <div className="flex items-center justify-between gap-3">
@@ -53,10 +55,10 @@ export function AttachModal({ onClose, onSubmit, busy, error, pdf }: Props) {
           <span className="min-w-0 flex-1 truncate text-ink-2">
             {file ? <span className="text-ink">{file.name}</span> : "Choose a file…"}
           </span>
-          <span className="text-[11px] text-ink-3">{pdf && ".pdf "}.md .txt .json .yaml .py .cu</span>
+          <span className="text-[11px] text-ink-3">{pdf && ".pdf "}.md .txt .json .yaml .py .cu .v</span>
           <input
             type="file"
-            accept={`${pdf ? ".pdf," : ""}.md,.txt,.json,.yaml,.yml,.py,.cu,.cuh`}
+            accept={`${pdf ? ".pdf," : ""}.md,.txt,.json,.yaml,.yml,.py,.cu,.cuh,.v,.sv,.vh,.svh`}
             onChange={(e) => setFile(e.target.files?.[0] ?? null)}
             className="sr-only"
           />
@@ -81,7 +83,7 @@ export function AttachModal({ onClose, onSubmit, busy, error, pdf }: Props) {
 
         {error && (
           <div className="rounded-md bg-danger-soft px-3 py-2 text-[11.5px] text-danger" role="alert">
-            {error}
+            {error}{error.startsWith("This is Verilog") && <Button size="sm" className="mt-2 block" onClick={onCircuits}>Open Circuits</Button>}
           </div>
         )}
 

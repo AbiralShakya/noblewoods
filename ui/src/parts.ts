@@ -1,5 +1,6 @@
 import { isOnDieTier, pickCalloutTiers } from "./archClassifier";
 import { fmtBw, fmtCap } from "./config";
+import { memoryLevelName } from "./labels";
 import type { BindingSegment, EvaluateResponse, MemoryRow } from "./types";
 
 /** What the drawing is about: where the time, energy, heat, area or memory of a design is. */
@@ -59,7 +60,7 @@ export function dieArea(result: EvaluateResponse | null): { regions: Region[]; t
   const named: Array<[string, string | null, unknown]> = [
     ["Compute (matrix + vector)", "compute", ab.compute_mm2],
     ["On-die SRAM", "sram", ab.sram_mm2],
-    ["Other / uncore", null, ab.other_mm2],
+    ["Controllers, other and unused", null, ab.other_mm2],
   ];
   return {
     regions: named.map(([label, role, v]) => ({ label, role, mm2: asNum(v) ?? -1 })).filter((r) => r.mm2 >= 0).sort((a, b) => b.mm2 - a.mm2),
@@ -71,7 +72,7 @@ export function dieArea(result: EvaluateResponse | null): { regions: Region[]; t
 /** A memory level: its row, and the block it is in. A cache bonded under the compute dies is SRAM, not one of the DRAM stacks. */
 export const tierFocus = (r: MemoryRow): Focus => ({
   role: !isOnDieTier(r) && r.technology !== "sram" ? "memory" : /regist|mxu|array/i.test(r.tier) ? "mxu" : "sram",
-  row: { label: r.tier, note: `${fmtCap(r.capacity_gb)} · ${fmtBw(r.bandwidth_gb_s)}` },
+  row: { label: memoryLevelName(r.tier), note: `${fmtCap(r.capacity_gb)} · ${fmtBw(r.bandwidth_gb_s)}` },
 });
 
 /** What a tab is about until something is pointed at: the largest part, or the largest memory. Null where nothing is ranked. */
