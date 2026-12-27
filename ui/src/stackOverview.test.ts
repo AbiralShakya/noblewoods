@@ -28,7 +28,7 @@ it("says what the comparison of chips is of, whatever step the page is about", (
 it("says why a number of chips has no answer, and what to try", () => {
   expect(inWords("tp: 64 chips > 32 attention heads")).toBe("64 chips > 32 attention heads");
   expect(inWords("dp on 8 chips: each chip needs 395.5 GB of hbm and has 103.1 GB")).toBe("Each chip needs 395.5 GB of HBM and has 103.1 GB");
-  expect(ways({ split: "tp", users: 16 }, "tp: 64 chips > 32 attention heads")).toEqual([["Put a copy on each chip", { split: "dp" }]]);
-  expect(ways({ split: "dp", users: 16 }, "dp on 8 chips: each chip needs 395.5 GB of hbm")).toEqual([["Try 4 at once", { users: 4 }]]);
-  expect(ways({ split: "dp", users: 1 }, "dp on 8 chips: each chip needs 395.5 GB of hbm")).toEqual([]);
+  expect(ways({ split: "tp", users: 16, phase: "forward" }, "tp: 64 chips > 32 attention heads")).toEqual([["Put a copy on each chip", { split: "dp" }]]);
+  expect(ways({ split: "dp", users: 16, phase: "forward" }, "dp on 8 chips: each chip needs 395.5 GB of hbm")).toEqual([["Try 4 sequences", { users: 4 }]]);
+  expect(ways({ split: "dp", users: 1, phase: "forward" }, "dp on 8 chips: each chip needs 395.5 GB of hbm")).toEqual([]);
 });

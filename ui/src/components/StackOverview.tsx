@@ -30,8 +30,11 @@ interface Column { answer: StackAnswer | null; error: string | null; running: bo
 export const inWords = (refused: string) => refused.replace(/^(tp|ep|pp|dp)( on \d+ chips)?: /, "").replace(/ of hbm\b/, " of HBM").replace(/^each/, "Each");
 
 /** What to try then: fewer sequences where memory runs out, else a copy of the model on each chip. */
-export const ways = (t: Pick<Thread, "split" | "users">, refused: string): Array<[string, Partial<Thread>]> =>
-  /needs [\d.,]+ GB/.test(refused) ? (t.users > 1 ? [[`Try ${Math.max(1, Math.floor(t.users / 4))} at once`, { users: Math.max(1, Math.floor(t.users / 4)) }]] : []) : t.split !== "dp" ? [["Put a copy on each chip", { split: "dp" }]] : [];
+export const ways = (t: Pick<Thread, "split" | "users" | "phase">, refused: string): Array<[string, Partial<Thread>]> => {
+  const fewer = Math.max(1, Math.floor(t.users / 4)), of = t.phase === "decode" ? "user" : "sequence";
+  if (/needs [\d.,]+ GB/.test(refused)) return t.users > 1 ? [[`Try ${fewer} ${of}${fewer > 1 ? "s" : ""}`, { users: fewer }]] : [];
+  return t.split !== "dp" ? [["Put a copy on each chip", { split: "dp" }]] : [];
+};
 
 /** What the sentence's own words for a limit mean, in the order it says them. */
 export const wordsOf = (a: StackAnswer): Array<[string, string]> => {

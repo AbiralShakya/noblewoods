@@ -72,7 +72,7 @@ Registers inside are allowed, up to eight, with a new operation every clock and 
 3. The routed gates run on Gaussian operands, with cell delays and without, and every sum is checked again.
 4. The chip's numbers move by the ratio of your cell to ours, which went through the same scripts. In a lane the multiply-add is exchanged by difference, and the rest stays.
 
-**What you need.** Docker and Icarus Verilog, about 1 GB of memory and 5 GB of disk. No other part of VLSR uses them.
+**What you need.** Docker and Icarus Verilog, about 1 GB of memory and 5 GB of disk. No other part of VLSR uses them. Without Docker but with Yosys (`brew install yosys`, `apt install yosys`) step 1 still runs, in seconds; energy, clock and area then have to come from your own tools, as in section 2.
 
 ```bash
 docker pull openroad/orfs                 # Yosys, OpenROAD and the NanGate45 library; or set VLSR_ORFS_IMAGE to an image you have
