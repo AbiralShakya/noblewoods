@@ -1,0 +1,115 @@
+[
+ {
+  "name": "facing4",
+  "rows": 64,
+  "columns": 4,
+  "load_rows": 16,
+  "sum_accesses": 2,
+  "macro_registers": 0,
+  "core_um": [
+   279.87,
+   2833.6
+  ],
+  "core_mm2": 0.7930396319999999,
+  "macro_mm2": 0.191460416,
+  "cells_um2": 362292.0,
+  "area_um2": {
+   "activation skew": 82146.1,
+   "cell": 243204.6,
+   "clock": 1828.2,
+   "control": 5422.1,
+   "fill": 229550.6,
+   "repeaters, cell": 10.9,
+   "repeaters, control": 321.3,
+   "repeaters, sums": 13.8,
+   "repeaters, weight skew": 1156.0,
+   "sums": 1993.9,
+   "tap": 1438.0,
+   "weight skew": 26194.9
+  },
+  "instances": {
+   "activation skew": 18893.0,
+   "cell": 110655.0,
+   "clock": 1402.0,
+   "control": 2701.0,
+   "fill": 156907.0,
+   "repeaters, cell": 12.0,
+   "repeaters, control": 322.0,
+   "repeaters, sums": 14.0,
+   "repeaters, weight skew": 1081.0,
+   "sums": 443.0,
+   "tap": 5406.0,
+   "weight skew": 6132.0
+  },
+  "flip_flops": {
+   "activation skew": 16640.0,
+   "cell": 15104.0,
+   "control": 976.0,
+   "sums": 384.0,
+   "weight skew": 5120.0
+  },
+  "clock_gates": {
+   "activation skew": 1811.0,
+   "cell": 2480.0,
+   "sums": 32.0,
+   "weight skew": 734.0
+  },
+  "wire_mm": {
+   "activation skew": 318.44,
+   "cell": 1620.25,
+   "clock": 306.65,
+   "control": 184.94,
+   "pins": 103.47,
+   "sum return": 2.78,
+   "sums": 86.13,
+   "sums, read lanes": 3.7,
+   "sums, write lanes": 10.22,
+   "weight bus": 620.89,
+   "weight skew": 144.76
+  },
+  "wire_mm_all": 3402.2,
+  "slow": {
+   "asked_ns": 6.2,
+   "worst_slack_ns": -0.1031,
+   "period_ns": 6.303,
+   "macro_cycle_ns": 4.675,
+   "setup_paths_over": 42,
+   "whole_clock_paths_ns": 6.303,
+   "sram_read_period_ns": 3.527,
+   "period_by_path_ns": {
+    "cell_to_cell": 6.303,
+    "weight_bus": 2.7,
+    "sum_return": 4.422,
+    "activation": 6.258,
+    "sram_write_address_select": 1.491,
+    "into_loader": 3.882,
+    "into_feeder": 3.379
+   },
+   "skew_ns": 0.5775,
+   "hold_slack_ns": -0.0315,
+   "hold_violations": 4
+  },
+  "typical": {
+   "asked_ns": 1.9,
+   "worst_slack_ns": 0.059,
+   "period_ns": 1.953,
+   "macro_cycle_ns": 1.953,
+   "setup_paths_over": 0,
+   "whole_clock_paths_ns": 1.841,
+   "sram_read_period_ns": 1.702,
+   "period_by_path_ns": {
+    "cell_to_cell": 1.841,
+    "weight_bus": 0.817,
+    "sum_return": 1.368,
+    "activation": 1.837,
+    "sram_write_address_select": 0.549,
+    "into_loader": 1.144,
+    "into_feeder": 1.004
+   },
+   "skew_ns": 0.2114,
+   "hold_slack_ns": -0.0121,
+   "hold_violations": 5
+  },
+  "drc_violations": 0
+ }
+]
