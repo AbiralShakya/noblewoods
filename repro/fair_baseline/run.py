@@ -123,8 +123,52 @@ def allround(rows):
     return {f: max((n for n in share if all_[n][0] == f and len(share[n]) == len(MODELS)), key=lambda n: min(share[n].values())) for f in ("plain", "rebalanced")}
 
 
+PAIR = ("11 arrays, 2 MiB, lanes 1, a region an array", "11 arrays, 2 MiB, lanes 1, ports, a region an array")
+
+
+def tables():
+    """{name: Markdown} from the stored runs with the better plans."""
+    screened = json.loads((HERE / "screen_faster.json").read_text())
+    fastest = {}
+    for n, _, m, u, k, t, _ in json.loads((HERE / "finals_faster.json").read_text())["rows"] + screened["rows"]:
+        if t:
+            fastest[n, m, u, k] = max(fastest.get((n, m, u, k), 0), t)
+    pair = ["| 11 arrays, 2 MiB shared, as many lanes on the die as the published chip, 835 mm2 | Users | 32 ports an array | 64 ports | Times as fast | With the analytic mapper |", "|---|---:|---:|---:|---:|---:|"]
+    for m, said in MODELS.items():
+        for u in (1, 16, 64):
+            x, y = (fastest[n, m, u, None] for n in PAIR)
+            k = fastest[PAIR[1], m, u, "analytic"] / fastest[PAIR[0], m, u, "analytic"]
+            pair.append(f"| {said if u == 1 else ''} | {u} | {x:.1f} | {y:.1f} | {'**' * (u == 16)}{y / x:.2f}{'**' * (u == 16)} | {k:.2f} |")
+    each = ["| | Best plain chip | mm2 | tokens/s | Best rebalanced chip | mm2 | tokens/s | Ratio |", "|---|---|---:|---:|---|---:|---:|---:|"]
+    for m, said in MODELS.items():
+        x, y = (best(screened["rows"], f, m) for f in ("plain", "rebalanced"))
+        name = lambda n: n.replace(", a region an array", "").replace("ports+loader", "ports and loader")
+        each.append(f"| {said} | {name(x[0])} | {screened['area_mm2'][x[0]]:.0f} | {x[5]:.1f} | {name(y[0])} | {screened['area_mm2'][y[0]]:.0f} | {y[5]:.1f} | **{y[5] / x[5]:.2f}** |")
+    top, share = {m: best(screened["rows"], "rebalanced", m)[5] for m in MODELS}, {}
+    for n, (family, _) in designs().items():
+        if family == "plain" and all((n, m, 16, None) in fastest for m in MODELS):
+            share[n] = min(fastest[n, m, 16, None] / top[m] for m in MODELS)
+    tie = ["| Plain chip | mm2 | Its worst model, of the best rebalanced chip's speed | Twice the ports: Qwen4-35B-A3B, Qwen3-8B, Muse Glimmer |", "|---|---:|---:|---:|"]
+    for n in sorted(share, key=share.get, reverse=True)[:4]:
+        fed = n.replace(", a region an array", ", ports, a region an array")
+        tie.append(f"| {n.replace(', a region an array', '')} | {screened['area_mm2'][n]:.0f} | {100 * share[n]:.1f}% | " + ", ".join(f"{fastest[fed, m, 16, None] / fastest[n, m, 16, None]:.2f}" for m in MODELS) + " |")
+    return {"pair": "\n".join(pair), "each": "\n".join(each), "tie": "\n".join(tie)}
+
+
+def write():
+    import re
+    page = ROOT / "docs/results/fair_baseline.md"
+    text = page.read_text()
+    for name, made in tables().items():
+        text = re.sub(rf"(<!-- table:{name} -->\n\n).*?(\n\n<!-- end -->)", lambda m: m[1] + made + m[2], text, flags=re.S)
+        print(made, end="\n\n")
+    page.write_text(text)
+
+
 if __name__ == "__main__":
     if sys.argv[1:] == ["screen"]:
         screen()
     elif sys.argv[1:] == ["finals"]:
         finals()
+    else:
+        write()

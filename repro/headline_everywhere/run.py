@@ -24,7 +24,9 @@ ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT))
 JOBS = int(os.environ.get("JOBS", 2))
 MODELS = {"qwen3_8b": "Qwen3-8B", "muse_glimmer_30b": "Muse Glimmer 30B", "qwen4_35b_a3b": "Qwen4-35B-A3B"}
-PLAIN = {"arrays": 11, "array.ports": 32, "local_sram.size": "2816KiB", "shared_sram.size": "2MiB"}
+# EPILOGUE=fused: every product in one kernel with its activation function, as these runs first had it (results_fused.json). faster: in the faster of the two forms (vlsr/epilogue.py).
+EPILOGUE = os.environ.get("EPILOGUE", "faster")
+PLAIN = {"plan.epilogue": EPILOGUE, "arrays": 11, "array.ports": 32, "local_sram.size": "2816KiB", "shared_sram.size": "2MiB"}
 USERS, CONTEXTS = (1, 2, 4, 5, 6, 8, 16, 32, 64, 128), (1024, 4096, 16384, 65536)
 PAYS = 1.05
 CHIPS = (1, 2, 4, 8, 16, 32, 64)

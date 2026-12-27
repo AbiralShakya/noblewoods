@@ -4,19 +4,19 @@
 
 **VLSR says what a change to a chip or to a model does to tokens per second, energy and silicon, and which part of the machine sets the limit.** It prices every operation of a language model at every boundary its data crosses, from an SRAM port to 576 chips.
 
-## What it found: two chips of the same area, up to 1.6 times apart
+## What it found: two chips of the same area, up to 1.4 times apart
 
 ![A tile waits for its partial sums with 32 ports and not with 64; the speeds of three models on both chips](docs/images/partial_sums.svg)
 
-Each multiplier of a matrix unit adds to a running sum that lives in SRAM. With 32 ports an array, moving those sums takes twice as long as multiplying, so in a dense layer the multipliers wait half of the time. Give the best plain chip of our search 64 ports and nothing else, on the same 835 mm2 at 45 nm: 1.16 times the tokens per second on Qwen4-35B-A3B, 1.36 on Qwen3-8B, 1.60 on Muse Glimmer.
+Each multiplier of a matrix unit adds to a running sum that lives in SRAM. With 32 ports an array, moving those sums takes twice as long as multiplying, so in a dense layer the multipliers wait half of the time. Give the best plain chip of our search 64 ports and nothing else, on the same 835 mm2 at 45 nm: 1.16 times the tokens per second on Qwen4-35B-A3B, 1.29 on Qwen3-8B, 1.44 on Muse Glimmer. If a sum may live only beside its array, as in the arrays we laid out, it is 1.16, 1.49 and 1.76.
 
-At 7 and 5 nm the wires from the memory take over on a die with room for many arrays. There the ports save silicon: for the two dense models, half of the arrays do the same work on about half of the area.
+At 7 and 5 nm the wires from the memory take over on a die with room for many arrays. There the ports save silicon: for the two dense models, half of the arrays do the same work, within 3%, on about half of the area.
 
 ```bash
-python examples/partial_sums.py      # about two minutes: the equation by hand, then both chips
+python examples/partial_sums.py      # about five minutes: the equation by hand, then both chips
 ```
 
-**Where it stops:** those speeds are for 16 users. The gain holds from 8 users on, at every context we ran; one user at 4,096 tokens gains 1 to 2%, and a training step is not settled. It fades when tensors are cut over many chips, 1.07 to 1.11 times at 64, and at the same traffic it saves next to no energy ([every case](docs/results/headline_everywhere.md)). Nobody has built these chips; the speeds are simulations, on open process kits and not a foundry's, and 5 nm is the weakest. [45 nm](docs/results/fair_baseline.md) · [7 and 5 nm](docs/results/ports_by_node.md) · [what we checked in RTL](docs/results/sum_ports.md) · [how wrong the simulator is](docs/ERRORS.md)
+**Where it stops:** those speeds are for 16 users. The gain holds from 8 users on, at every context we ran; one user at 4,096 tokens gains 1 to 2%, and training gains next to nothing, since BF16 makes half as many sums ([why](docs/results/training_ports.md)). It fades when tensors are cut over many chips, 1.07 to 1.11 times at 64, and at the same traffic it saves next to no energy ([every case](docs/results/headline_everywhere.md)). Nobody has built these chips; the speeds are simulations, on open process kits and not a foundry's, and 5 nm is the weakest. [45 nm](docs/results/fair_baseline.md) · [7 and 5 nm](docs/results/ports_by_node.md) · [what we checked in RTL](docs/results/sum_ports.md) · [how wrong the simulator is](docs/ERRORS.md)
 
 ## What is your block worth?
 

@@ -6,7 +6,7 @@
 Both have eleven 64x64 arrays, 2 MiB of shared SRAM and the vector lanes of our published chip: 835 mm2 at 45 nm, INT8 weights, 4,096 tokens of context.
 A 64x64 array finishes 64 sums a clock. Each has 4 bytes, and is read, added to and written back. A port moves 8 bytes a clock, so with 32 ports an array the tile takes twice as long to move its sums as to multiply.
 First the equation, by hand, for one tile; then the whole step, by the engine. Simulations: nobody has built either chip. docs/results/fair_baseline.md
-That page also tries the recurrent state of Qwen4-35B-A3B in HBM and keeps the faster: 370.4 and 431.1 tokens/s there, 370.1 and 430.1 here.
+That page also tries the recurrent state of Qwen4-35B-A3B in HBM and keeps the faster, 371.9 and 431.1 tokens/s there. About five minutes; --model qwen3_8b takes one.
 """
 import argparse
 

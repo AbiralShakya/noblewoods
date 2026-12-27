@@ -194,6 +194,12 @@ so the rows cannot be scored again here, except the B300's, whose measured power
 
 At the same traffic the faster of two chips waits for its next batch. Until 27 December 2026 its wait was charged at the mean leakage during a step, in which the arrays are on part of the time, though these designs switch their arrays off in every pause. On `nw45_vlsr2` that was 31.6 W and not 27.8. It had the second design 1% above the first in energy at the same traffic; it is 1% below. Every such comparison leaned against the faster chip, by up to 4%. Speeds, and energies of a chip that never idles, did not change. `vlsr.same_traffic` is now the one place that works it out.
 
+## A slower plan than there had to be: mended behind an option
+
+The engine runs a product and the activation function after it as one kernel. That kernel is planned by the simpler of our two mappers, and on a chip that waits for its sums it is slower than running them apart. Until 27 December 2026 every chip of ours was priced so, and plain chips lost most: 8 to 15% of their speed when serving dense models with eleven arrays, 24 to 33% on a forward pass in training. Gains of chips with more ports came out too large: 1.36 and 1.60 where 1.29 and 1.44 hold.
+
+`choices: {epilogue: faster}` prices both and keeps the faster ([training_ports.md](results/training_ports.md)). [fair_baseline.md](results/fair_baseline.md), [ports_by_node.md](results/ports_by_node.md) and [headline_everywhere.md](results/headline_everywhere.md) use it. **The published chips' own numbers, the app and every older page do not yet:** 305.6 and 261.0 tokens/s are with the slower plan.
+
 ## Wires at the die's edge: mended behind an option
 
 Found December 27, 2026, by [two_sides.md](results/two_sides.md) and [split_by_node.md](results/split_by_node.md), and mended the same day: [edge_wires.md](results/edge_wires.md). `accuracy: {use: corrected, bus_edge: stacks}` turns it on. The default is still the old count, so stored results stand.
