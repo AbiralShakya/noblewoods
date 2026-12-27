@@ -1,0 +1,242 @@
+[
+ {
+  "chip": "baseline",
+  "corner": "slow",
+  "users": 1,
+  "area_mm2": 649.4670957132,
+  "fits": true,
+  "tokens_per_s": 113.75000422930476,
+  "mj_per_token": 519.2146887067231
+ },
+ {
+  "chip": "baseline",
+  "corner": "slow",
+  "users": 16,
+  "area_mm2": 649.4670957132,
+  "fits": true,
+  "tokens_per_s": 305.6745722924387,
+  "mj_per_token": 183.30122288061236
+ },
+ {
+  "chip": "baseline",
+  "corner": "slow",
+  "users": 64,
+  "area_mm2": 649.4670957132,
+  "fits": true,
+  "tokens_per_s": 374.84791387189307,
+  "mj_per_token": 137.767750985791
+ },
+ {
+  "chip": "baseline",
+  "corner": "library",
+  "users": 1,
+  "area_mm2": 649.4670957132,
+  "fits": true,
+  "tokens_per_s": 65.62111824838478,
+  "mj_per_token": 718.5229209930253
+ },
+ {
+  "chip": "baseline",
+  "corner": "library",
+  "users": 16,
+  "area_mm2": 649.4670957132,
+  "fits": true,
+  "tokens_per_s": 174.86551064396852,
+  "mj_per_token": 256.88162125130845
+ },
+ {
+  "chip": "baseline",
+  "corner": "library",
+  "users": 64,
+  "area_mm2": 649.4670957132,
+  "fits": true,
+  "tokens_per_s": 212.84685338338653,
+  "mj_per_token": 197.83723214425564
+ },
+ {
+  "chip": "baseline",
+  "corner": "library_deeper",
+  "users": 1,
+  "area_mm2": 706.5853296731934,
+  "fits": true,
+  "tokens_per_s": 101.60815672744964,
+  "mj_per_token": 584.0997580576875
+ },
+ {
+  "chip": "baseline",
+  "corner": "library_deeper",
+  "users": 16,
+  "area_mm2": 706.5853296731934,
+  "fits": true,
+  "tokens_per_s": 272.4508693660635,
+  "mj_per_token": 204.7174343690214
+ },
+ {
+  "chip": "baseline",
+  "corner": "library_deeper",
+  "users": 64,
+  "area_mm2": 706.5853296731934,
+  "fits": true,
+  "tokens_per_s": 333.5443222755325,
+  "mj_per_token": 154.07759076468344
+ },
+ {
+  "chip": "split",
+  "corner": "slow",
+  "users": 1,
+  "area_mm2": 779.9957284528987,
+  "fits": true,
+  "tokens_per_s": 147.10923235052073,
+  "mj_per_token": 441.1677919018561
+ },
+ {
+  "chip": "split",
+  "corner": "slow",
+  "users": 16,
+  "area_mm2": 779.9957284528987,
+  "fits": true,
+  "tokens_per_s": 491.33050300277273,
+  "mj_per_token": 140.69449407604537
+ },
+ {
+  "chip": "split",
+  "corner": "slow",
+  "users": 64,
+  "area_mm2": 779.9957284528987,
+  "fits": true,
+  "tokens_per_s": 651.3127130193787,
+  "mj_per_token": 102.5450136670548
+ },
+ {
+  "chip": "split",
+  "corner": "library",
+  "users": 1,
+  "area_mm2": 779.9957284528987,
+  "fits": true,
+  "tokens_per_s": 85.13432576894884,
+  "mj_per_token": 598.130111964444
+ },
+ {
+  "chip": "split",
+  "corner": "library",
+  "users": 16,
+  "area_mm2": 779.9957284528987,
+  "fits": true,
+  "tokens_per_s": 282.38971151931617,
+  "mj_per_token": 188.03418566775107
+ },
+ {
+  "chip": "split",
+  "corner": "library",
+  "users": 64,
+  "area_mm2": 779.9957284528987,
+  "fits": true,
+  "tokens_per_s": 371.5423943225856,
+  "mj_per_token": 138.85629191997265
+ },
+ {
+  "chip": "split",
+  "corner": "library_deeper",
+  "users": 1,
+  "area_mm2": 840.3,
+  "fits": false,
+  "refused": "roofline: fixed_area is infeasible at this point: logic needs 840.3 mm\u00b2 for compute, SRAM, controllers and routing, only 840.0 mm\u00b2 available (logic 749.5, on-die tiers 49.0, PHY landing 0.0, controlle"
+ },
+ {
+  "chip": "split",
+  "corner": "library_deeper",
+  "users": 16,
+  "area_mm2": 840.3,
+  "fits": false,
+  "refused": "roofline: fixed_area is infeasible at this point: logic needs 840.3 mm\u00b2 for compute, SRAM, controllers and routing, only 840.0 mm\u00b2 available (logic 749.5, on-die tiers 49.0, PHY landing 0.0, controlle"
+ },
+ {
+  "chip": "split",
+  "corner": "library_deeper",
+  "users": 64,
+  "area_mm2": 840.3,
+  "fits": false,
+  "refused": "roofline: fixed_area is infeasible at this point: logic needs 840.3 mm\u00b2 for compute, SRAM, controllers and routing, only 840.0 mm\u00b2 available (logic 749.5, on-die tiers 49.0, PHY landing 0.0, controlle"
+ },
+ {
+  "chip": "split, 2x lanes",
+  "corner": "slow",
+  "users": 1,
+  "area_mm2": 745.7852347568987,
+  "fits": true,
+  "tokens_per_s": 145.9759612344723,
+  "mj_per_token": 437.77560470775313
+ },
+ {
+  "chip": "split, 2x lanes",
+  "corner": "slow",
+  "users": 16,
+  "area_mm2": 745.7852347568987,
+  "fits": true,
+  "tokens_per_s": 475.7924543568399,
+  "mj_per_token": 141.4674107572131
+ },
+ {
+  "chip": "split, 2x lanes",
+  "corner": "slow",
+  "users": 64,
+  "area_mm2": 745.7852347568987,
+  "fits": true,
+  "tokens_per_s": 622.651991260101,
+  "mj_per_token": 103.76686119533485
+ },
+ {
+  "chip": "split, 2x lanes",
+  "corner": "library",
+  "users": 1,
+  "area_mm2": 745.7852347568987,
+  "fits": true,
+  "tokens_per_s": 84.4564224006589,
+  "mj_per_token": 594.1796626393423
+ },
+ {
+  "chip": "split, 2x lanes",
+  "corner": "library",
+  "users": 16,
+  "area_mm2": 745.7852347568987,
+  "fits": true,
+  "tokens_per_s": 273.2226059277102,
+  "mj_per_token": 189.75059107932742
+ },
+ {
+  "chip": "split, 2x lanes",
+  "corner": "library",
+  "users": 64,
+  "area_mm2": 745.7852347568987,
+  "fits": true,
+  "tokens_per_s": 354.8849020432413,
+  "mj_per_token": 141.23496889544808
+ },
+ {
+  "chip": "split, 2x lanes",
+  "corner": "library_deeper",
+  "users": 1,
+  "area_mm2": 805.0245193260444,
+  "fits": true,
+  "tokens_per_s": 130.0730008958142,
+  "mj_per_token": 486.8398275221809
+ },
+ {
+  "chip": "split, 2x lanes",
+  "corner": "library_deeper",
+  "users": 16,
+  "area_mm2": 805.0245193260444,
+  "fits": true,
+  "tokens_per_s": 423.8085343957811,
+  "mj_per_token": 155.80269836494585
+ },
+ {
+  "chip": "split, 2x lanes",
+  "corner": "library_deeper",
+  "users": 64,
+  "area_mm2": 805.0245193260444,
+  "fits": true,
+  "tokens_per_s": 553.8592498570326,
+  "mj_per_token": 114.7927282431785
+ }
+]
