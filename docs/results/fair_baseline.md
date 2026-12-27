@@ -1,6 +1,6 @@
 # The best plain chip against the best rebalanced one, same die (Dec 27, 2026)
 
-**Take the plain chip that does best on all three models, and give each of its eleven arrays twice the partial-sum ports. Nothing else changes, the area is the same 835 mm2, and at 16 users it runs 1.16 times as fast on Qwen4-35B-A3B, 1.36 on Qwen3-8B and 1.60 on Muse Glimmer.** With one user it gains nothing. Of 191 chips that fit 840 mm2, no rebalanced one does better on all three.
+**Take the plain chip that does best on all three models, and give each of its eleven arrays twice the partial-sum ports. Nothing else changes, the area is the same 835 mm2, and at 16 users it runs 1.16 times as fast on Qwen4-35B-A3B, 1.36 on Qwen3-8B and 1.60 on Muse Glimmer.** With one user it gains nothing at this context, and up to 1.11 at 32,768 tokens ([headline_everywhere.md](headline_everywhere.md)). Of 191 chips that fit 840 mm2, no rebalanced one does better on all three.
 
 With a chip chosen for each model on both sides, the gain at 16 users is 1.19, 1.49 and 1.60. These replace the 1.61 of [fixed_area.md](fixed_area.md), whose baseline left room on its die and followed a poorer plan.
 
@@ -62,8 +62,8 @@ I expected shared SRAM to rescue the dense models' plain chips. It does not once
 
 ## What turns it round, and what is not shown
 
-- One user: level.
+- One user: level at 4,096 tokens.
 - **The clock.** At the slow corner of the library every speed here falls, both sides alike ([faster_lane.md](faster_lane.md)).
 - **BF16 weights.** An array has half as many BF16 cells, and today's ports nearly feed them.
 - **The array's real size.** The engine draws arrays about twice too large. With smaller ones both sides would hold more of them and the bus at the die's edge would bind sooner; not run here.
-- The verdicts of `vlsr compare` for these pairs, prompts, training, energy, and a layout wider than 16 columns.
+- Prompts, training, energy, many chips, other contexts and the verdicts of `vlsr compare` are in [headline_everywhere.md](headline_everywhere.md). A layout wider than 16 columns is not made.

@@ -42,7 +42,7 @@ print(new.against(base)); print(new.why(base))
 
 `turns_at` finds where a gain turns round, `best` divides a fixed area, `replace` puts your own SRAM, cell, link or memory in place of ours: [docs/STUDY.md](docs/STUDY.md). The Circuits tab of `vlsr ui` does the same by hand.
 
-**What we found with it.** On one 840 mm2 die at 45 nm we searched 191 chips. The plain chip that does best over three models gains 1.16, 1.36 and 1.60 times from those ports alone, at the same area, with 16 users, and nothing with one: [fair_baseline.md](docs/results/fair_baseline.md). Infinite memory bandwidth would give the baseline 2%: [what_if.md](docs/results/what_if.md). At the slow corner of the library its circuits are laid out in, every speed here is lower and the ratios hold: [closed_loop.md](docs/results/closed_loop.md). These are simulations; nobody has built these chips.
+**What we found with it.** On one 840 mm2 die at 45 nm we searched 191 chips. The plain chip that does best over three models gains 1.16, 1.36 and 1.60 times from those ports alone, at the same area, with 16 users, and nothing with one at 4,096 tokens: [fair_baseline.md](docs/results/fair_baseline.md). It is a serving gain: little or nothing in training, less where many chips cut the tensors, and next to no energy saved at the same traffic: [headline_everywhere.md](docs/results/headline_everywhere.md). Infinite memory bandwidth would give the baseline 2%: [what_if.md](docs/results/what_if.md). At the slow corner of the library its circuits are laid out in, every speed here is lower and the ratios hold: [closed_loop.md](docs/results/closed_loop.md). These are simulations; nobody has built these chips.
 
 ## How it does against real hardware
 

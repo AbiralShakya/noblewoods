@@ -85,6 +85,9 @@ def held():
     return json.loads(HELD.read_text()) if HELD.exists() else {}
 
 
+ONCE = ("lm_head", "embed", "final", "loss")                      # what a model does once and not in each layer
+
+
 def side(r):
     """What the page needs of one answer of the engine."""
     parts = {k: v[0] for k, v in r.raw["priced"]["energy"].items()}
@@ -93,7 +96,8 @@ def side(r):
         kind = ms.setdefault(o["layer"], [0.0, 0.0])
         kind[0] += 1e3 * o["time_s"]
         kind[1] += o["flops"] / 2 if o["layer"] in ("dense", "experts", "attention", "mixing") else 0.0
-    return {"tokens": r.raw["tokens"], "s": r.step_s, "j": r.raw["energy_j"], "idle_w": r.raw["idle_w"], "mm2": r.used_mm2, "parts_j": parts, "ms": ms, "mapper_note": r.raw["mappers"]}
+    return {"tokens": r.raw["tokens"], "s": r.step_s, "j": r.raw["energy_j"], "idle_w": r.raw["idle_w"], "mm2": r.used_mm2, "parts_j": parts, "ms": ms, "mapper_note": r.raw["mappers"],
+            "once_s": sum(o["time_s"] for o in r.operations if o["name"].startswith(ONCE)), "analytic_s": sum(o["time_s"] for o in r.operations if o["mapper"] == "analytic")}
 
 
 def priced(job):
@@ -188,7 +192,7 @@ def standing(job):
 
 
 def point(model, users=16, context=4096, work="generate", **more):
-    return " | ".join([model, work, f"{users} users", f"{context} tokens", *(f"{k} {v}" for k, v in more.items())]), dict(model=model, users=users, context=context, work=work, **more)
+    return " | ".join([model, work, f"{users} users", f"{context} tokens", *(f"{k} {v}" for k, v in sorted(more.items()))]), dict(model=model, users=users, context=context, work=work, **more)
 
 
 def energy():
@@ -200,8 +204,8 @@ DEPTH = 4                                                       # one group of l
 
 
 def work():
-    """Prompts and training passes of the first DEPTH layers. A whole pass takes the engine a quarter of an hour, a training step of the whole model does not fit two stacks, and layers of a kind take the same time:
-    the one prompt that was also run whole has the same ratio to three digits."""
+    """Prompts and training passes of the first DEPTH layers. A whole pass takes the engine a quarter of an hour, and layers of a kind take the same time: the table
+    repeats them to the model's depth and takes the output head once. The one prompt that was also run whole has the same ratio to three digits."""
     ways = [("prompt", None), ("forward", None), ("backward", None), ("train", None), ("forward", "analytic"), ("backward", "analytic")]
     go([point(m, 1, 4096, w, **({"mapper": k} if k else {}), layers=DEPTH) for w, k in ways for m in MODELS], priced)
 
@@ -252,17 +256,22 @@ def table_energy(r):
     return out
 
 
+LAYERS = {"qwen3_8b": 36, "muse_glimmer_30b": 52, "qwen4_35b_a3b": 40}
+
+
 def table_work(r):
     said = json.loads((HERE / "predictions.json").read_text())["work"]
-    out = ["| | Work | Equation | Engine, AccelForge | Dense products alone | Attention alone | Engine, analytic mapper | Order kept, of 100 | Energy, never idle |", "|---|---|---:|---:|---:|---:|---:|---:|---:|"]
+    out = ["| | Work | Equation | Engine, AccelForge where it has a plan: s, 32 and 64 ports | Times as fast | Of the 32-port chip's time, planned by the analytic mapper | Analytic mapper for all | Energy, never idle, four layers |", "|---|---|---:|---:|---:|---:|---:|---:|"]
+    deep = lambda m, x: x["once_s"] + (x["s"] - x["once_s"]) * LAYERS[m] / DEPTH
     for m, name in MODELS.items():
         for w, eq in (("prompt", "prompt"), ("forward", "train_fwd"), ("backward", "train_bwd"), ("train", None)):
             v, other = (r.get(point(m, 1, 4096, w, **more, layers=DEPTH)[0]) for more in ({}, {"mapper": "analytic"}))
+            label = f"| {name if w == 'prompt' else ''} | {'forward, backward, optimizer' if w == 'train' else w} | {format(said[m][eq]['ratio'], '.2f') if eq else '-'} |"
             if not v or "refused" in v:
+                out.append(f"{label} does not fit | | | | |")
                 continue
-            part = lambda k: f"{v['32']['ms'][k][0] / v['64']['ms'][k][0]:.2f}" if v["64"]["ms"].get(k, [0])[0] else "-"
-            out.append(f"| {name if w == 'prompt' else ''} | {'forward, backward, optimizer' if w == 'train' else w} | {format(said[m][eq]['ratio'], '.2f') if eq else '-'} | **{v['ratio']:.2f}** | {part('dense')} | {part('attention')} | "
-                       f"{format(other['ratio'], '.2f') if other and 'ratio' in other else '-'} | {kept_of(v, 'speed')} | {v['verdict']['energy']['ratio']:.2f} |")
+            a, b = v["32"], v["64"]
+            out.append(f"{label} {deep(m, a):.2f}, {deep(m, b):.2f} | **{deep(m, a) / deep(m, b):.2f}** | {100 * a['analytic_s'] / a['s']:.0f}% | {format(deep(m, other['32']) / deep(m, other['64']), '.2f') if other and 'ratio' in other else '-'} | {v['verdict']['energy']['ratio']:.2f} |")
     return out
 
 
@@ -393,8 +402,8 @@ def draw(r):
             out.append('<path d="' + " ".join(f"{'L' if n else 'M'}{x_of(x0, c):.1f} {y_of(u):.1f}" for n, (c, u) in enumerate(ends)) + f'" fill="none" stroke="{ink}" stroke-width="1.6" stroke-dasharray="5 4"/>')
         for (u, c), v in sorted(points_of(r, m).items()):
             fill = next(f for top, f, _ in STEPS if v["ratio"] < top)
-            out.append(f'<circle cx="{x_of(x0, c):.1f}" cy="{y_of(u):.1f}" r="7" fill="{fill}" stroke="#6842a8" stroke-width="1.2"><title>{name}, {u} users, {c:,} tokens: {v["ratio"]:.3f}</title></circle>')
-            text(x_of(x0, c) + 11, y_of(u) + 4, f"{v['ratio']:.2f}", 10, ink, "start", 'stroke="#ffffff" stroke-width="3" paint-order="stroke"')
+            out.append(f'<circle cx="{x_of(x0, c):.1f}" cy="{y_of(u):.1f}" r="5.5" fill="{fill}" stroke="#6842a8" stroke-width="1.2"><title>{name}, {u} users, {c:,} tokens: {v["ratio"]:.3f}</title></circle>')
+            text(x_of(x0, c) + 7.5, y_of(u) + 3.5, f"{v['ratio']:.2f}", 9.5, ink, "start", 'stroke="#ffffff" stroke-width="3" paint-order="stroke"')
     text(LEFT + (3 * PW + 2 * GAP) / 2, TOP + PH + 38, "Context, tokens a user", 12)
     text(18, TOP + PH / 2, "Users at once", 12, more=f'transform="rotate(-90 18 {TOP + PH / 2})"')
     H = TOP + PH + 52
@@ -408,7 +417,7 @@ def tables():
     for name, make in (("energy", table_energy), ("work", table_work), ("scale", table_scale), ("map", table_map), ("verdict", table_verdict)):
         rows = "\n".join(make(r))
         print(f"\n{name}\n{rows}")
-        page = re.sub(rf"(<!-- table:{name} -->\n).*?(\n<!-- end -->)", lambda m: f"{m[1]}\n{rows}\n{m[2]}", page, flags=re.S)
+        page = re.sub(rf"(<!-- table:{name} -->)(?:(?!<!-- ).)*(<!-- end -->)", lambda m: f"{m[1]}\n\n{rows}\n\n{m[2]}", page, flags=re.S)
     if page:
         PAGE.write_text(page)
     draw(r)
