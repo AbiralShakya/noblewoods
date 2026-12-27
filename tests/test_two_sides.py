@@ -1,4 +1,5 @@
 """repro/two_sides: the routing bound against sums done by hand, and the page against the stored runs."""
+import importlib.util
 import re
 import sys
 from pathlib import Path
@@ -7,8 +8,11 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "repro/two_sides"))
-import run  # noqa: E402
 import wires as w  # noqa: E402
+
+_spec = importlib.util.spec_from_file_location("two_sides_run", ROOT / "repro/two_sides/run.py")       # by path: several studies have a run.py
+run = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(run)
 
 
 def test_a_source_along_the_whole_side_gives_the_engines_count():

@@ -8,6 +8,7 @@ Speeds are simulations by this repository's engine. No chip exists. The engine's
 from __future__ import annotations
 
 import contextlib
+import importlib.util
 import json
 import os
 import pickle
@@ -20,11 +21,19 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 os.environ.setdefault("FIXED_AREA_CACHE", str(Path.home() / ".cache/vlsr/two_sides_steps"))
-sys.path[:0] = [str(ROOT), str(ROOT / "repro/split_by_node"), str(ROOT / "repro/fixed_area"), str(HERE)]
+sys.path[:0] = [str(ROOT), str(ROOT / "repro/fixed_area"), str(HERE)]
 warnings.simplefilter("ignore")
 CACHE = Path.home() / ".cache/vlsr/two_sides"
 MODELS = {"qwen4_35b_a3b": "Qwen4-35B-A3B", "qwen3_8b": "Qwen3-8B", "muse_glimmer_30b": "Muse Glimmer 30B"}
 PINS = [{"class": "recurrent_state", "level": "hbm"}, {"class": "kv_cache", "level": "hbm"}]
+
+
+def load(name, path):
+    """A study's run.py under a name of its own: several have one."""
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 @contextlib.contextmanager
@@ -57,7 +66,7 @@ def chip(name, model):
     """(spec, node) of the chips asked about."""
     import study
     if name.startswith("7 nm"):
-        import run as seven
+        seven = load("split_by_node_run", ROOT / "repro/split_by_node/run.py")
         return seven.design(arrays=int(name.split()[-1]), **seven.KINDS["rebalanced"]), 7
     of = {"plain": dict(arrays=11, local=2.75, shared=2, vector=8, ports=352, regions=11), "ports": dict(arrays=11, local=2.75, shared=2, vector=8, ports=704, regions=11),
           "split": dict(arrays=9, local=2.25, shared=2.25, vector=18, ports=576, load=16, regions=9)}[name]

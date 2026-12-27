@@ -1,4 +1,5 @@
 """repro/split_by_node: the bus is sized on the die it is on, the timing pass adds up a path as a pencil does, and the page's tables are the stored runs."""
+import importlib.util
 import re
 import sys
 from pathlib import Path
@@ -7,8 +8,11 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "repro/split_by_node"))
-import run  # noqa: E402
 import synth  # noqa: E402
+
+_spec = importlib.util.spec_from_file_location("split_by_node_run", ROOT / "repro/split_by_node/run.py")       # by path: several studies have a run.py
+run = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(run)
 
 
 @pytest.mark.parametrize("die, sides", [(201.64, 1), (400.0, 1), (840.0, 1), (201.64, 2), (840.0, 2)])
