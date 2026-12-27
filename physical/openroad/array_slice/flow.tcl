@@ -1,4 +1,4 @@
-# Floorplan to routed and extracted, setup at the slow library and hold at the fast one. env: N name, R, C, A, PERIOD ns, UTIL (standard cells), THREADS, WIDER, FLOOR; STAGE place | repair (from the clock tree on, then stop) | route (default both). NEARER um: move clock pins that hang on a farther leaf
+# Floorplan to routed and extracted, setup at the slow library and hold at the fast one. env: N name, R, C, A, PERIOD ns, UTIL (standard cells), THREADS, WIDER, FLOOR; STAGE place | repair (from the clock tree on, then stop) | groute (global routing only) | droute (from there on) | route (default both). NEARER um: move clock pins that hang on a farther leaf
 set P /OpenROAD-flow-scripts/flow/platforms/nangate45; set OUT /w/out/$::env(N); set_thread_count $::env(THREADS)
 set R $::env(R); set C $::env(C); set A $::env(A); set util $::env(UTIL); set stage [expr {[info exists ::env(STAGE)] ? $::env(STAGE) : "both"}]
 set ::env(TAP_CELL_NAME) TAPCELL_X1; set ::env(MIN_ROUTING_LAYER) metal2; set ::env(MIN_CLK_ROUTING_LAYER) metal4; set ::env(MAX_ROUTING_LAYER) metal7
@@ -34,11 +34,12 @@ if {$stage == "place" || $stage == "both"} {
   initialize_floorplan -die_area "0 0 [expr $width + 11.2] [expr $height + 11.2]" -core_area "5.6 5.6 [expr $width + 5.6] [expr $height + 5.6]" -site FreePDK45_38x28_10R_NP_162NW_34O
   source $P/make_tracks.tcl; set_routing_layers -signal metal2-metal7 -clock metal4-metal7
   # FLOOR (default stack): all macros below the mesh. foot: the same, and the bank multiplexers fixed in the gap above their upper macro. split: bank 0 below the mesh, bank 1 above it
-  set floor [expr {[info exists ::env(FLOOR)] && $::env(FLOOR) != "" ? $::env(FLOOR) : "stack"}]; set muxes {}
+  set floor [expr {[info exists ::env(FLOOR)] && $::env(FLOOR) != "" ? $::env(FLOOR) : "stack"}]; array set muxes {}
+  proc plain {n} { return [string map {\\ "" \[ < \] >} $n] }                               ;# the brackets of a name are Tcl's too
   proc snap {v} { return [expr round($v/0.28)*0.28] }
   if {$floor == "split"} {
     for {set e 0} {$e < 2} {incr e} {
-      set re [format {g_a\\*\[%d} $e]; set some {}; foreach m [lsort -dictionary $macros] { if {[regexp $re $m]} { lappend some $m } }
+      set some {}; foreach m [lsort -dictionary $macros] { if {[string match "*g_a<$e>*" [plain $m]]} { lappend some $m } }
       set k 0; foreach m $some { set y [expr {$e ? $height + 4 - ($k + 1)*$mh - $k*$gapy : 7 + ([llength $some] - 1 - $k)*($mh + $gapy)}]
         place_macro -macro_name $m -location "[snap [expr 5.6 + $width - 4 - $mw]] [snap $y]" -orientation [expr {$e ? "MX" : "R0"}]; incr k }
       puts "FLOOR split, end $e: [llength $some] macros"
@@ -49,7 +50,7 @@ if {$stage == "place" || $stage == "both"} {
       set col [expr $k % $across]; set row [expr $down - 1 - $k / $across]
       set x [snap [expr 5.6 + $width - 4 - ($col + 1)*$mw - $col*$gapx]]; set y [snap [expr 7 + $row*($mh + $gapy)]]
       place_macro -macro_name $m -location "$x $y" -orientation R0; incr k
-      if {$floor == "foot" && [regexp {g_s\\*\[(\d+).*g_a\\*\[0} $m -> pair]} { lappend muxes [list $pair $x [expr $y + $mh]] }
+      if {$floor == "foot" && [regexp {g_s<(\d+)>.*g_a<0>} [plain $m] -> pair]} { set muxes($pair) [list $x [expr $y + $mh]] }
     }
   }
   cut_rows -halo_width_x 2 -halo_width_y 2
@@ -57,12 +58,11 @@ if {$stage == "place" || $stage == "both"} {
   if {$floor == "split"} { set_io_pin_constraint -region right:[expr $height*0.35]-[expr $height*0.65] -pin_names {wdat*} } else { set_io_pin_constraint -region top:* -pin_names {wdat*} }; set_io_pin_constraint -region bottom:* -pin_names {drain*}
   source $P/tapcell.tcl; source $P/global_connect.tcl; add_global_connection -net {VDD} -inst_pattern {.*} -pin_pattern {VDD} -power; add_global_connection -net {VSS} -inst_pattern {.*} -pin_pattern {VSS} -ground
   global_connect; source $P/grid_strategy-M1-M4-M7.tcl; pdngen
-  foreach e $muxes {                                         ;# firm while the rest is placed, free to be sized and legalized afterwards
-    lassign $e pair x y; set rows [$block getRows]
-    foreach i [$block getInsts] { if {[regexp "g_s\\\\*\\[$pair\\\\*\\].*mux/g_b\\\\*\\[(\\d+)" [$i getName] -> bit]} {
-      set px [expr int(round(($x + 1.4 + 3.1*$bit)*2000/380.0))*380]; set py [expr int(round(($y + 5.6)*2000/2800.0))*2800 + ($bit % 2)*2800]
-      $i setLocation $px $py; $i setPlacementStatus FIRM; lappend firm $i } }
-  }
+  if {[array size muxes]} { foreach i [$block getInsts] {     ;# firm while the rest is placed, free to be sized and legalized afterwards
+    if {![regexp {g_s<(\d+)>.*mux/g_b<(\d+)>} [plain [$i getName]] -> pair bit]} { continue }
+    lassign $muxes($pair) x y
+    $i setLocation [expr int(round(($x + 1.4 + 3.1*$bit)*2000/380.0))*380] [expr int(round(($y + 5.6)/1.4) + $bit % 2)*2800]; $i setPlacementStatus FIRM; lappend firm $i
+  } }
   if {[info exists firm]} { puts "FLOOR foot: [llength $firm] multiplexers beside their macros" }
   global_placement -skip_io -density [expr $util + 0.06]; place_pins -hor_layers metal5 -ver_layers metal6; note global_place
   global_placement -timing_driven -density [expr $util + 0.06]; note global_place_2
@@ -70,15 +70,18 @@ if {$stage == "place" || $stage == "both"} {
   estimate_parasitics -placement; repair_design; detailed_placement; note detail_place; write_db $OUT/placed.odb
   clock_tree_synthesis -root_buf CLKBUF_X3 -buf_list {CLKBUF_X1 CLKBUF_X2 CLKBUF_X3} -sink_clustering_enable; note cts; write_db $OUT/cts_raw.odb
 }
-if {$stage != "route"} {
+if {$stage in {place repair both}} {
   if {[info exists ::env(NEARER)] && $::env(NEARER) > 0} { nearer $::env(NEARER) }
   set_propagated_clock [all_clocks]; estimate_parasitics -placement; both BEFORE_REPAIR
   repair_timing -setup -repair_tns 100; note setup; repair_timing -hold; note hold
   detailed_placement; check_placement; estimate_parasitics -placement; both PLACED; report_design_area; write_db $OUT/cts.odb; write_sdc -no_timestamp $OUT/cts.sdc; note cts_done
 }
-if {$stage == "route" || $stage == "both"} {
-  if {$stage == "route"} { read_db $OUT/cts.odb; foreach c {slow fast} { read_liberty /w/$c.lib; read_liberty /w/sram_$c.lib }; libs; read_sdc $OUT/cts.sdc; source $P/setRC.tcl }
-  source $P/fastroute.tcl; global_route -congestion_report_file $OUT/congestion.rpt -congestion_iterations 50 -verbose; note grt; write_db $OUT/grt.odb
+if {$stage in {route groute droute both}} {
+  if {$stage != "both"} { read_db $OUT/[expr {$stage == "droute" ? "grt" : "cts"}].odb; foreach c {slow fast} { read_liberty /w/$c.lib; read_liberty /w/sram_$c.lib }; libs; read_sdc $OUT/cts.sdc; source $P/setRC.tcl }
+  if {$stage != "droute"} {
+    source $P/fastroute.tcl; global_route -congestion_report_file $OUT/congestion.rpt -congestion_iterations 50 -verbose; note grt; write_db $OUT/grt.odb
+    if {$stage == "groute"} { exit }
+  }
   repair_antennas; detailed_route -output_drc $OUT/drc.rpt -droute_end_iter 40 -verbose 1; note drt
   write_db $OUT/unfilled.odb
   filler_placement {FILLCELL_X1 FILLCELL_X2 FILLCELL_X4 FILLCELL_X8 FILLCELL_X16 FILLCELL_X32}

@@ -6,17 +6,34 @@
 
 | | A: 64 rows, 1 sum access | C: 64 rows, 2 accesses | B: 128 rows, 16 loaded a clock, 2 accesses |
 |---|---|---|---|
-| Columns | 8 | 8 | 4 |
-| Period before routing, slow (estimated wires) | 6.24 ns | 6.26 ns | 6.21 ns |
-| Global routing at 60% cells | clean | **fails, 316 tracks over** | running |
-| Detailed routing | 0 violations | not reached | not reached |
+| Columns | 8 | 8, best floorplan | 4 |
+| Period before routing, slow (estimated wires) | 6.24 ns | 6.23 ns | 6.21 ns |
+| Global routing at 60% cells | clean | clean | congested, stopped |
+| Detailed routing | 0 violations | running | not reached |
 | Period, slow library, extracted wires | **6.32 ns** | | |
 | Period, typical | 1.87 ns the logic, 1.95 the SRAM macro's own cycle | | |
 
 - **A is set by its multiply-add**, not by feeding. The weight bus needs 3.19 ns of the slow clock, the climb of the sums into the cells 3.90, the SRAM read as half a clock 3.58.
-- **C's ports are free in time and not in wires.** All 87 overflowing cells lie on one line, at the foot of the macro nearest the mesh: its macros stand 8 deep where A's stand 4, and the tool put the multiplexers up by the mesh, so both macros' read lanes run past the others.
-  A wider channel is queued. It is a verdict on this floorplan, not on C.
+- **C routes, globally, in two of four floorplans** (next section). Its ports cost wire and a floorplan that suits them, hardly any area.
 - **B needed help.** The clock-tree tool hung 123 clock pins on buffers up to 3.7 mm away, which cost 1.6 ns of hold. Moved to the nearest leaf, it closes before routing. B also has clock gates of at most 32 flip-flops; A and C do not.
+
+## C's floorplans
+
+All 8 columns, 60% cells, the same netlist but for the multiplexers' module, asked for 6.2 ns at the slow library. Every macro takes 0.056 mm2 with its margins; C has eight and A four, and the chip already holds both.
+
+| Floorplan | Core, um | Without the macros' ground, mm2 | Before routing, slow | Tracks over | Metal 4, 6 full | Wire, m |
+|---|---|---:|---:|---|---|---:|
+| A, one stack of 4 | 369 x 3,147 | 0.940 | 6.24 ns | 0 | 52, 50% | 7.50 |
+| C, one stack of 8 | 370 x 3,758 | 0.943 | 6.26 | **316, fails** | 53, 55% | 8.60 |
+| C, the same, multiplexers fixed at the macros' foot | 370 x 3,758 | 0.943 | 6.67 | still over after 24 of 50 passes, stopped | | |
+| C, 60 um wider | 431 x 3,231 | 0.947 | 6.34 | still over after 6 of 50 passes, stopped: not known | | |
+| **C, split**: a bank at each end of the mesh | 370 x 3,758 | 0.943 | 6.27 | 0, after 15 passes | 51, 59% | 8.58 |
+| **C, 60 um wider and multiplexers at the foot** | 431 x 3,231 | 0.947 | **6.23** | 0 | 46, 48% | 7.80 |
+
+- Wire is the global router's estimate. Detailed routing and extracted timing of the last two are not done yet.
+- **What C costs beside its macros:** 0.004 to 0.008 mm2 a slice at equal cell use, so at most 0.06 mm2 for a 64x64 array of eight slices, under 1%. Eight slices count the activation triangle eight times over, for A and C alike.
+- Fixing the multiplexers beside their macros keeps one climbing lane for each pair of columns and not two. Without the wider channel that was not enough.
+- A was laid out in the narrow block only, so part of the drop in metal use of the last row is the shape and not C.
 
 ## A, as routed
 
@@ -63,7 +80,8 @@ Option: `accuracy: {array_feeding: laid_out}`, off by default; its B values are 
 | Predicted | Found |
 |---|---|
 | C7: without registers beside the macros the SRAM read sets A's period, 6.8 to 7.5 ns | it does not: 3.58 ns, with 2.6 to spare |
-| C3, C4: C's lanes do not double and it routes | they do, and it does not |
+| C3, C4: C's lanes do not double and it routes | in the first floorplan they do, and it does not |
+| C12: multiplexers at the foot are enough | not without a wider channel |
 | Skew 0.15 to 0.25 ns typical | 0.38 |
 
 ## Traps we fell into
