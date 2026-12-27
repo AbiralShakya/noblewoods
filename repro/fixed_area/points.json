@@ -1,0 +1,1071 @@
+{
+ "kind": "simulation, but for the table rtl (clocks of RTL) and the tables areas and wires (analytical estimates)",
+ "points": {
+  "1 ports|muse_glimmer_30b|decode|16|accelforge": {
+   "mapper": "accelforge",
+   "mj_per_token": 445.37429614656736,
+   "ms_by_kind": {
+    "attention": 14.336512819200008,
+    "dense products": 84.33105769401584,
+    "the rest, on lanes": 3.924980355405796
+   },
+   "step_ms": 102.5925508686223,
+   "tokens_per_s": 155.95674212730356
+  },
+  "1 ports|muse_glimmer_30b|decode|16|analytic": {
+   "mapper": "analytic",
+   "mj_per_token": 432.2348579454668,
+   "ms_by_kind": {
+    "attention": 11.053628434390353,
+    "dense products": 89.77049155525496,
+    "the rest, on lanes": 3.924980355405796
+   },
+   "step_ms": 104.74910034505132,
+   "tokens_per_s": 152.74594194408172
+  },
+  "1 ports|qwen3_8b|decode|16|accelforge": {
+   "mapper": "accelforge",
+   "mj_per_token": 215.16390516864215,
+   "ms_by_kind": {
+    "attention": 22.564337194059107,
+    "dense products": 24.466500500303052,
+    "the rest, on lanes": 0.8295919045663817
+   },
+   "step_ms": 47.86042959892862,
+   "tokens_per_s": 334.3053987204112
+  },
+  "1 ports|qwen3_8b|decode|16|analytic": {
+   "mapper": "analytic",
+   "mj_per_token": 202.32940053983702,
+   "ms_by_kind": {
+    "attention": 19.73942296679157,
+    "dense products": 25.50979684276563,
+    "the rest, on lanes": 0.8295919045663817
+   },
+   "step_ms": 46.07881171412374,
+   "tokens_per_s": 347.2311764301812
+  },
+  "1 ports|qwen4_35b_a3b|decode|16|accelforge": {
+   "mapper": "accelforge",
+   "mj_per_token": 170.0290831044816,
+   "ms_by_kind": {
+    "attention": 3.7542439968192296,
+    "dense products": 6.721249194607859,
+    "experts": 20.14483386318592,
+    "mixing of residual streams": 2.6778201472164245,
+    "recurrent state, on lanes": 6.946959685307079,
+    "the rest, on lanes": 3.5199784587097267
+   },
+   "step_ms": 43.76508534584579,
+   "tokens_per_s": 365.5882280032782
+  },
+  "1 ports|qwen4_35b_a3b|decode|16|analytic": {
+   "mapper": "analytic",
+   "mj_per_token": 170.33321448957375,
+   "ms_by_kind": {
+    "attention": 3.730593061666549,
+    "dense products": 7.104081735718963,
+    "experts": 20.14483386318592,
+    "mixing of residual streams": 2.69122358343205,
+    "recurrent state, on lanes": 6.946959685307079,
+    "the rest, on lanes": 3.5199784587097267
+   },
+   "step_ms": 44.13767038802,
+   "tokens_per_s": 362.50214067353176
+  },
+  "10 of 128x32, 16 rows|qwen4_35b_a3b|decode|16|accelforge": {
+   "mapper": "accelforge",
+   "mj_per_token": 155.90086875531898,
+   "ms_by_kind": {
+    "attention": 2.7718365245451726,
+    "dense products": 5.980234030316313,
+    "experts": 16.53505183812638,
+    "mixing of residual streams": 1.7409121769749685,
+    "recurrent state, on lanes": 6.946979661238631,
+    "the rest, on lanes": 3.6561489580045365
+   },
+   "step_ms": 37.63116318920595,
+   "tokens_per_s": 425.1795226087885
+  },
+  "2 shared SRAM to 2 MiB|muse_glimmer_30b|decode|16|accelforge": {
+   "mapper": "accelforge",
+   "mj_per_token": 438.0288526742894,
+   "ms_by_kind": {
+    "attention": 14.336512819200008,
+    "dense products": 84.33041550600687,
+    "the rest, on lanes": 3.9233201090567253
+   },
+   "step_ms": 102.59024843426381,
+   "tokens_per_s": 155.96024226661496
+  },
+  "2 shared SRAM to 2 MiB|muse_glimmer_30b|decode|16|analytic": {
+   "mapper": "analytic",
+   "mj_per_token": 425.3296272106011,
+   "ms_by_kind": {
+    "attention": 11.053628434390353,
+    "dense products": 89.77049155525496,
+    "the rest, on lanes": 3.9233201090567253
+   },
+   "step_ms": 104.74744009870199,
+   "tokens_per_s": 152.74836296642127
+  },
+  "2 shared SRAM to 2 MiB|qwen3_8b|decode|16|accelforge": {
+   "mapper": "accelforge",
+   "mj_per_token": 211.84674852243597,
+   "ms_by_kind": {
+    "attention": 22.564337194059107,
+    "dense products": 24.466055959833355,
+    "the rest, on lanes": 0.828929778290609
+   },
+   "step_ms": 47.85932293218314,
+   "tokens_per_s": 334.3131289732633
+  },
+  "2 shared SRAM to 2 MiB|qwen3_8b|decode|16|analytic": {
+   "mapper": "analytic",
+   "mj_per_token": 199.3054259795972,
+   "ms_by_kind": {
+    "attention": 19.73942296679157,
+    "dense products": 25.50979684276563,
+    "the rest, on lanes": 0.828929778290609
+   },
+   "step_ms": 46.07814958784784,
+   "tokens_per_s": 347.2361660160865
+  },
+  "2 shared SRAM to 2 MiB|qwen4_35b_a3b|decode|16|accelforge": {
+   "mapper": "accelforge",
+   "mj_per_token": 167.07654502191707,
+   "ms_by_kind": {
+    "attention": 3.7542439968192296,
+    "dense products": 6.720936252670684,
+    "experts": 20.14483386318592,
+    "mixing of residual streams": 2.677288969454643,
+    "recurrent state, on lanes": 6.946979661238631,
+    "the rest, on lanes": 3.5144608295525073
+   },
+   "step_ms": 43.758743572921624,
+   "tokens_per_s": 365.6412111864421
+  },
+  "2 shared SRAM to 2 MiB|qwen4_35b_a3b|decode|16|analytic": {
+   "mapper": "analytic",
+   "mj_per_token": 167.39407202955303,
+   "ms_by_kind": {
+    "attention": 3.730593061666549,
+    "dense products": 7.104081735718963,
+    "experts": 20.14483386318592,
+    "mixing of residual streams": 2.69122358343205,
+    "recurrent state, on lanes": 6.946979661238631,
+    "the rest, on lanes": 3.5144608295525073
+   },
+   "step_ms": 44.13217273479445,
+   "tokens_per_s": 362.5472984561525
+  },
+  "3 loader, 16 rows|muse_glimmer_30b|decode|16|accelforge": {
+   "mapper": "accelforge",
+   "mj_per_token": 452.13334939991915,
+   "ms_by_kind": {
+    "attention": 14.134578398356345,
+    "dense products": 84.14415392674469,
+    "the rest, on lanes": 3.9233201090567253
+   },
+   "step_ms": 102.20205243415805,
+   "tokens_per_s": 156.55262902188517
+  },
+  "3 loader, 16 rows|muse_glimmer_30b|decode|16|analytic": {
+   "mapper": "analytic",
+   "mj_per_token": 427.78371305151666,
+   "ms_by_kind": {
+    "attention": 11.053628434390353,
+    "dense products": 89.77049155525496,
+    "the rest, on lanes": 3.9233201090567253
+   },
+   "step_ms": 104.74744009870199,
+   "tokens_per_s": 152.74836296642127
+  },
+  "3 loader, 16 rows|qwen3_8b|decode|16|accelforge": {
+   "mapper": "accelforge",
+   "mj_per_token": 193.36115223399875,
+   "ms_by_kind": {
+    "attention": 15.656763764333167,
+    "dense products": 24.386701914230535,
+    "the rest, on lanes": 0.828929778290609
+   },
+   "step_ms": 40.872395456854406,
+   "tokens_per_s": 391.4622527297151
+  },
+  "3 loader, 16 rows|qwen3_8b|decode|16|analytic": {
+   "mapper": "analytic",
+   "mj_per_token": 187.0619749113132,
+   "ms_by_kind": {
+    "attention": 16.444753783987924,
+    "dense products": 25.50979684276563,
+    "the rest, on lanes": 0.828929778290609
+   },
+   "step_ms": 42.7834804050442,
+   "tokens_per_s": 373.97611995385
+  },
+  "3 loader, 16 rows|qwen4_35b_a3b|decode|16|accelforge": {
+   "mapper": "accelforge",
+   "mj_per_token": 148.48720920272189,
+   "ms_by_kind": {
+    "attention": 3.697348884404527,
+    "dense products": 6.720936252670684,
+    "experts": 15.461667267475587,
+    "mixing of residual streams": 2.677288969454643,
+    "recurrent state, on lanes": 6.946979661238631,
+    "the rest, on lanes": 3.5144608295525073
+   },
+   "step_ms": 39.01868186479652,
+   "tokens_per_s": 410.05998243204465
+  },
+  "3 loader, 16 rows|qwen4_35b_a3b|decode|16|analytic": {
+   "mapper": "analytic",
+   "mj_per_token": 148.82004327243015,
+   "ms_by_kind": {
+    "attention": 3.68246765203138,
+    "dense products": 7.104081735718963,
+    "experts": 15.461667267475587,
+    "mixing of residual streams": 2.69122358343205,
+    "recurrent state, on lanes": 6.946979661238631,
+    "the rest, on lanes": 3.5144608295525073
+   },
+   "step_ms": 39.40088072944894,
+   "tokens_per_s": 406.08229318187057
+  },
+  "4 lanes x2.5|muse_glimmer_30b|decode|16|accelforge": {
+   "mapper": "accelforge",
+   "mj_per_token": 457.7730186378483,
+   "ms_by_kind": {
+    "attention": 14.134578398356345,
+    "dense products": 83.94051027874468,
+    "the rest, on lanes": 1.673028196520026
+   },
+   "step_ms": 99.74811687362049,
+   "tokens_per_s": 160.404030687334
+  },
+  "4 lanes x2.5|muse_glimmer_30b|decode|16|analytic": {
+   "mapper": "analytic",
+   "mj_per_token": 426.81216006828424,
+   "ms_by_kind": {
+    "attention": 8.372033212630354,
+    "dense products": 88.511973810615,
+    "the rest, on lanes": 1.673028196520026
+   },
+   "step_ms": 98.55703521976471,
+   "tokens_per_s": 162.34254575863446
+  },
+  "4 lanes x2.5|qwen3_8b|decode|16|accelforge": {
+   "mapper": "accelforge",
+   "mj_per_token": 196.5957508523184,
+   "ms_by_kind": {
+    "attention": 15.656763764333167,
+    "dense products": 24.386701914230535,
+    "the rest, on lanes": 0.37743463031645424
+   },
+   "step_ms": 40.42090030888024,
+   "tokens_per_s": 395.8348249973267
+  },
+  "4 lanes x2.5|qwen3_8b|decode|16|analytic": {
+   "mapper": "analytic",
+   "mj_per_token": 184.4457990273134,
+   "ms_by_kind": {
+    "attention": 13.602368500859729,
+    "dense products": 25.06059992500561,
+    "the rest, on lanes": 0.37743463031645424
+   },
+   "step_ms": 39.0404030561818,
+   "tokens_per_s": 409.8318343940996
+  },
+  "4 lanes x2.5|qwen4_35b_a3b|decode|16|accelforge": {
+   "mapper": "accelforge",
+   "mj_per_token": 140.69449407604537,
+   "ms_by_kind": {
+    "attention": 3.1229414344722604,
+    "dense products": 6.630923350270685,
+    "experts": 15.461667267475587,
+    "mixing of residual streams": 2.677288969454643,
+    "recurrent state, on lanes": 2.793010739638626,
+    "the rest, on lanes": 1.8788063025083868
+   },
+   "step_ms": 32.56463806382016,
+   "tokens_per_s": 491.33050300277273
+  },
+  "4 lanes x2.5|qwen4_35b_a3b|decode|16|analytic": {
+   "mapper": "analytic",
+   "mj_per_token": 141.05339198730945,
+   "ms_by_kind": {
+    "attention": 3.1080602020991135,
+    "dense products": 7.007561876518963,
+    "experts": 15.461667267475587,
+    "mixing of residual streams": 2.69122358343205,
+    "recurrent state, on lanes": 2.793010739638626,
+    "the rest, on lanes": 1.8788063025083868
+   },
+   "step_ms": 32.94032997167265,
+   "tokens_per_s": 485.7267675751686
+  },
+  "5 local SRAM to 4 MiB|muse_glimmer_30b|decode|16|analytic": {
+   "mapper": "analytic",
+   "mj_per_token": 429.0456269701945,
+   "ms_by_kind": {
+    "attention": 8.372033212630354,
+    "dense products": 88.51203262937956,
+    "the rest, on lanes": 1.673028196520026
+   },
+   "step_ms": 98.55709403852926,
+   "tokens_per_s": 162.34244887278297
+  },
+  "5 local SRAM to 4 MiB|qwen3_8b|decode|16|accelforge": {
+   "mapper": "accelforge",
+   "mj_per_token": 189.97627749213274,
+   "ms_by_kind": {
+    "attention": 13.65034653930367,
+    "dense products": 24.386701914230535,
+    "the rest, on lanes": 0.37743463031645424
+   },
+   "step_ms": 38.41448308385067,
+   "tokens_per_s": 416.5095743986817
+  },
+  "5 local SRAM to 4 MiB|qwen3_8b|decode|16|analytic": {
+   "mapper": "analytic",
+   "mj_per_token": 185.23909137222356,
+   "ms_by_kind": {
+    "attention": 13.602368500859729,
+    "dense products": 25.06066773517371,
+    "the rest, on lanes": 0.37743463031645424
+   },
+   "step_ms": 39.040470866349956,
+   "tokens_per_s": 409.831122549058
+  },
+  "5 local SRAM to 4 MiB|qwen4_35b_a3b|decode|16|accelforge": {
+   "mapper": "accelforge",
+   "mj_per_token": 141.18238632237947,
+   "ms_by_kind": {
+    "attention": 3.122943307681325,
+    "dense products": 6.6309308431069365,
+    "experts": 15.46167483301212,
+    "mixing of residual streams": 2.677288969454643,
+    "recurrent state, on lanes": 2.793010739638626,
+    "the rest, on lanes": 1.8788063025083868
+   },
+   "step_ms": 32.564654995402016,
+   "tokens_per_s": 491.33024754167144
+  },
+  "5 local SRAM to 4 MiB|qwen4_35b_a3b|decode|16|analytic": {
+   "mapper": "analytic",
+   "mj_per_token": 141.55131754582956,
+   "ms_by_kind": {
+    "attention": 3.1080620753081782,
+    "dense products": 7.007628562761621,
+    "experts": 15.46167483301212,
+    "mixing of residual streams": 2.691238756425464,
+    "recurrent state, on lanes": 2.793010739638626,
+    "the rest, on lanes": 1.8788063025083868
+   },
+   "step_ms": 32.9404212696543,
+   "tokens_per_s": 485.7254213302875
+  },
+  "5 of 128x64, 32 rows, lanes x0.75|qwen4_35b_a3b|decode|16|accelforge": {
+   "mapper": "accelforge",
+   "mj_per_token": 153.14152876360333,
+   "ms_by_kind": {
+    "attention": 3.917093314360163,
+    "dense products": 6.0261758513597865,
+    "experts": 15.460703121229628,
+    "mixing of residual streams": 1.787587879502306,
+    "recurrent state, on lanes": 9.25630578364339,
+    "the rest, on lanes": 4.633285744254995
+   },
+   "step_ms": 41.08115169435023,
+   "tokens_per_s": 389.47301475485244
+  },
+  "6 its ports too|qwen3_8b|decode|16|accelforge": {
+   "mapper": "accelforge",
+   "mj_per_token": 186.74314577622204,
+   "ms_by_kind": {
+    "attention": 12.833141447652643,
+    "dense products": 24.386701914230535,
+    "the rest, on lanes": 0.37743463031645424
+   },
+   "step_ms": 37.59727799219963,
+   "tokens_per_s": 425.56272300669076
+  },
+  "6 its ports too|qwen3_8b|decode|16|analytic": {
+   "mapper": "analytic",
+   "mj_per_token": 180.9880985671618,
+   "ms_by_kind": {
+    "attention": 13.602368500859729,
+    "dense products": 22.75787645114221,
+    "the rest, on lanes": 0.37743463031645424
+   },
+   "step_ms": 36.73767958231837,
+   "tokens_per_s": 435.5201575578199
+  },
+  "6 its ports too|qwen4_35b_a3b|decode|16|accelforge": {
+   "mapper": "accelforge",
+   "mj_per_token": 139.32522629472402,
+   "ms_by_kind": {
+    "attention": 2.2678037741576498,
+    "dense products": 6.611460455979029,
+    "experts": 15.46167483301212,
+    "mixing of residual streams": 2.677288969454643,
+    "recurrent state, on lanes": 2.793010739638626,
+    "the rest, on lanes": 1.8788063025083868
+   },
+   "step_ms": 31.690045074750422,
+   "tokens_per_s": 504.8904147109677
+  },
+  "8 of 128x32, 32 rows, lanes x1.5|qwen4_35b_a3b|decode|16|accelforge": {
+   "mapper": "accelforge",
+   "mj_per_token": 139.80382913652522,
+   "ms_by_kind": {
+    "attention": 2.5840767762435206,
+    "dense products": 6.848125139244926,
+    "experts": 15.46167483301212,
+    "mixing of residual streams": 1.8346123548949689,
+    "recurrent state, on lanes": 4.63990197803863,
+    "the rest, on lanes": 2.609555626028386
+   },
+   "step_ms": 33.97794670746241,
+   "tokens_per_s": 470.89366928949823
+  },
+  "8 of 128x32, 32 rows, lanes x2.5|qwen4_35b_a3b|decode|16|accelforge": {
+   "mapper": "accelforge",
+   "mj_per_token": 136.88532334105093,
+   "ms_by_kind": {
+    "attention": 2.3287797375967463,
+    "dense products": 6.814023865644927,
+    "experts": 15.46167483301212,
+    "mixing of residual streams": 1.8346123548949689,
+    "recurrent state, on lanes": 2.793010739638626,
+    "the rest, on lanes": 1.8788063025083868
+   },
+   "step_ms": 31.110907833295766,
+   "tokens_per_s": 514.289074614414
+  },
+  "base, 1 sum|qwen3_8b|decode|16|accelforge": {
+   "mapper": "accelforge",
+   "mj_per_token": 306.90483505330275,
+   "ms_by_kind": {
+    "attention": 45.51885235814398,
+    "dense products": 36.48577238811639,
+    "the rest, on lanes": 0.8295919045663817
+   },
+   "step_ms": 82.83421665082683,
+   "tokens_per_s": 193.1568939372627
+  },
+  "base, 1 sum|qwen4_35b_a3b|decode|16|accelforge": {
+   "mapper": "accelforge",
+   "mj_per_token": 215.60994113112275,
+   "ms_by_kind": {
+    "attention": 6.367630646419229,
+    "dense products": 13.984306518240667,
+    "experts": 20.14483386318592,
+    "mixing of residual streams": 10.869255135942657,
+    "recurrent state, on lanes": 6.946959685307079,
+    "the rest, on lanes": 3.5199784587097267
+   },
+   "step_ms": 61.832964307805156,
+   "tokens_per_s": 258.7616521238062
+  },
+  "base, 2 sums|qwen3_8b|decode|16|accelforge": {
+   "mapper": "accelforge",
+   "mj_per_token": 241.6270258735199,
+   "ms_by_kind": {
+    "attention": 25.249681926144007,
+    "dense products": 35.38913326875639,
+    "the rest, on lanes": 0.8295919045663817
+   },
+   "step_ms": 61.46840709946702,
+   "tokens_per_s": 260.2963173278445
+  },
+  "base, 2 sums|qwen4_35b_a3b|decode|16|accelforge": {
+   "mapper": "accelforge",
+   "mj_per_token": 197.18243274742687,
+   "ms_by_kind": {
+    "attention": 6.367630646419229,
+    "dense products": 12.778832521440664,
+    "experts": 20.14483386318592,
+    "mixing of residual streams": 6.042153583302654,
+    "recurrent state, on lanes": 6.946959685307079,
+    "the rest, on lanes": 3.5199784587097267
+   },
+   "step_ms": 55.800388758364946,
+   "tokens_per_s": 286.73635356351286
+  },
+  "base|muse_glimmer_30b|decode|16|accelforge": {
+   "mapper": "accelforge",
+   "mj_per_token": 541.4117132629833,
+   "ms_by_kind": {
+    "attention": 20.896683980320713,
+    "dense products": 130.752126737891,
+    "the rest, on lanes": 3.924980355405796
+   },
+   "step_ms": 155.5737910736185,
+   "tokens_per_s": 102.84508649936221
+  },
+  "base|muse_glimmer_30b|decode|16|analytic": {
+   "mapper": "analytic",
+   "mj_per_token": 590.8243496944715,
+   "ms_by_kind": {
+    "attention": 12.507330783190353,
+    "dense products": 176.27758852185823,
+    "the rest, on lanes": 3.924980355405796
+   },
+   "step_ms": 192.70989966045514,
+   "tokens_per_s": 83.02635219151259
+  },
+  "base|qwen3_8b|decode|16|accelforge": {
+   "mapper": "accelforge",
+   "mj_per_token": 241.15646717717232,
+   "ms_by_kind": {
+    "attention": 25.249681926144007,
+    "dense products": 35.23268796393786,
+    "the rest, on lanes": 0.8295919045663817
+   },
+   "step_ms": 61.31196179464861,
+   "tokens_per_s": 260.9604966415624
+  },
+  "base|qwen3_8b|decode|16|analytic": {
+   "mapper": "analytic",
+   "mj_per_token": 246.94369227011885,
+   "ms_by_kind": {
+    "attention": 19.73942296679157,
+    "dense products": 50.25784810932813,
+    "the rest, on lanes": 0.8295919045663817
+   },
+   "step_ms": 70.82686298068606,
+   "tokens_per_s": 225.90298831056623
+  },
+  "base|qwen4_35b_a3b|decode|16|accelforge": {
+   "mapper": "accelforge",
+   "mj_per_token": 186.81952991929577,
+   "ms_by_kind": {
+    "attention": 6.367630646419229,
+    "dense products": 12.255922862082382,
+    "experts": 20.14483386318592,
+    "mixing of residual streams": 3.1138922016151036,
+    "recurrent state, on lanes": 6.946959685307079,
+    "the rest, on lanes": 3.5199784587097267
+   },
+   "step_ms": 52.34921771731903,
+   "tokens_per_s": 305.6397153133889
+  },
+  "base|qwen4_35b_a3b|decode|16|analytic": {
+   "mapper": "analytic",
+   "mj_per_token": 186.77288870489414,
+   "ms_by_kind": {
+    "attention": 6.343979711266549,
+    "dense products": 13.282165207286562,
+    "experts": 20.14483386318592,
+    "mixing of residual streams": 3.0148385368797053,
+    "recurrent state, on lanes": 6.946959685307079,
+    "the rest, on lanes": 3.5199784587097267
+   },
+   "step_ms": 53.252755462635236,
+   "tokens_per_s": 300.45393634562987
+  },
+  "base|qwen4_35b_a3b|decode|1|analytic": {
+   "mapper": "analytic",
+   "mj_per_token": 527.8698061755001,
+   "ms_by_kind": {
+    "attention": 0.453628205118329,
+    "dense products": 3.67613330637937,
+    "experts": 1.6344508317365656,
+    "mixing of residual streams": 1.574957805302743,
+    "recurrent state, on lanes": 0.4605702160124244,
+    "the rest, on lanes": 1.0076288845697399
+   },
+   "step_ms": 8.80736924911915,
+   "tokens_per_s": 113.54128250044846
+  },
+  "full, old lanes|qwen3_8b|decode|16|accelforge": {
+   "mapper": "accelforge",
+   "mj_per_token": 183.78978451013802,
+   "ms_by_kind": {
+    "attention": 12.833141447652643,
+    "dense products": 24.386701914230535,
+    "the rest, on lanes": 0.828929778290609
+   },
+   "step_ms": 38.048773140173815,
+   "tokens_per_s": 420.5129017184103
+  },
+  "full, old lanes|qwen4_35b_a3b|decode|16|accelforge": {
+   "mapper": "accelforge",
+   "mj_per_token": 147.26412200342776,
+   "ms_by_kind": {
+    "attention": 2.8422112240899153,
+    "dense products": 6.701473358379029,
+    "experts": 15.46167483301212,
+    "mixing of residual streams": 2.677288969454643,
+    "recurrent state, on lanes": 6.946979661238631,
+    "the rest, on lanes": 3.5144608295525073
+   },
+   "step_ms": 38.14408887572679,
+   "tokens_per_s": 419.46210989933206
+  },
+  "full, old loader|qwen3_8b|decode|16|accelforge": {
+   "mapper": "accelforge",
+   "mj_per_token": 203.2514714594683,
+   "ms_by_kind": {
+    "attention": 18.201832769246,
+    "dense products": 24.466055959833355,
+    "the rest, on lanes": 0.37743463031645424
+   },
+   "step_ms": 43.04532335939587,
+   "tokens_per_s": 371.70123839963077
+  },
+  "full, old loader|qwen4_35b_a3b|decode|16|accelforge": {
+   "mapper": "accelforge",
+   "mj_per_token": 158.42343631083992,
+   "ms_by_kind": {
+    "attention": 2.3246988865723526,
+    "dense products": 6.611460455979029,
+    "experts": 20.14486261397887,
+    "mixing of residual streams": 2.677288969454643,
+    "recurrent state, on lanes": 2.793010739638626,
+    "the rest, on lanes": 1.8788063025083868
+   },
+   "step_ms": 36.430127968131984,
+   "tokens_per_s": 439.196920032681
+  },
+  "full, old ports|qwen3_8b|decode|16|accelforge": {
+   "mapper": "accelforge",
+   "mj_per_token": 230.11684911933787,
+   "ms_by_kind": {
+    "attention": 24.2001704441487,
+    "dense products": 35.138732544923315,
+    "the rest, on lanes": 0.37743463031645424
+   },
+   "step_ms": 59.71633761938875,
+   "tokens_per_s": 267.9333769927161
+  },
+  "full, old ports|qwen4_35b_a3b|decode|16|accelforge": {
+   "mapper": "accelforge",
+   "mj_per_token": 158.3488894777129,
+   "ms_by_kind": {
+    "attention": 5.736329957281324,
+    "dense products": 12.165908147725004,
+    "experts": 15.46167483301212,
+    "mixing of residual streams": 3.1135247819291534,
+    "recurrent state, on lanes": 2.793010739638626,
+    "the rest, on lanes": 1.8788063025083868
+   },
+   "step_ms": 41.14925476209475,
+   "tokens_per_s": 388.82842696676585
+  },
+  "less shared|qwen4_35b_a3b|decode|16|accelforge": {
+   "mapper": "accelforge",
+   "mj_per_token": 183.30122288061236,
+   "ms_by_kind": {
+    "attention": 6.367630646419229,
+    "dense products": 12.255848744255157,
+    "experts": 20.14483386318592,
+    "mixing of residual streams": 3.1134944359423278,
+    "recurrent state, on lanes": 6.946979661238631,
+    "the rest, on lanes": 3.5144608295525073
+   },
+   "step_ms": 52.34324818059387,
+   "tokens_per_s": 305.6745722924387
+  },
+  "less shared|qwen4_35b_a3b|decode|1|accelforge": {
+   "mapper": "accelforge",
+   "mj_per_token": 519.2146887067231,
+   "ms_by_kind": {
+    "attention": 0.4527751248429962,
+    "dense products": 3.6846151815948867,
+    "experts": 1.6300010078645553,
+    "mixing of residual streams": 1.5565643361897168,
+    "recurrent state, on lanes": 0.46091852066579797,
+    "the rest, on lanes": 1.006334293187538
+   },
+   "step_ms": 8.791208464345496,
+   "tokens_per_s": 113.75000422930476
+  },
+  "ports, 1 sum|qwen3_8b|decode|16|accelforge": {
+   "mapper": "accelforge",
+   "mj_per_token": 285.97198866692867,
+   "ms_by_kind": {
+    "attention": 45.51885235814398,
+    "dense products": 25.77603354056084,
+    "the rest, on lanes": 0.8295919045663817
+   },
+   "step_ms": 72.12447780327132,
+   "tokens_per_s": 221.83869453643788
+  },
+  "ports, 1 sum|qwen4_35b_a3b|decode|16|accelforge": {
+   "mapper": "accelforge",
+   "mj_per_token": 199.81870895527953,
+   "ms_by_kind": {
+    "attention": 3.7542439968192296,
+    "dense products": 8.94098092955121,
+    "experts": 20.14483386318592,
+    "mixing of residual streams": 10.433183081543977,
+    "recurrent state, on lanes": 6.946959685307079,
+    "the rest, on lanes": 3.5199784587097267
+   },
+   "step_ms": 53.740180015116955,
+   "tokens_per_s": 297.72881288263727
+  },
+  "ports, 2 sums|qwen3_8b|decode|16|accelforge": {
+   "mapper": "accelforge",
+   "mj_per_token": 215.8009632150524,
+   "ms_by_kind": {
+    "attention": 22.564337194059107,
+    "dense products": 24.67939442120084,
+    "the rest, on lanes": 0.8295919045663817
+   },
+   "step_ms": 48.07332351982641,
+   "tokens_per_s": 332.8249188638118
+  },
+  "ports, 2 sums|qwen4_35b_a3b|decode|16|accelforge": {
+   "mapper": "accelforge",
+   "mj_per_token": 180.5711592305743,
+   "ms_by_kind": {
+    "attention": 3.7542439968192296,
+    "dense products": 7.325173556661946,
+    "experts": 20.14483386318592,
+    "mixing of residual streams": 5.6060815289039745,
+    "recurrent state, on lanes": 6.946959685307079,
+    "the rest, on lanes": 3.5199784587097267
+   },
+   "step_ms": 47.297271089587525,
+   "tokens_per_s": 338.28590173191606
+  },
+  "ports, a quarter|qwen3_8b|decode|16|accelforge": {
+   "mapper": "accelforge",
+   "mj_per_token": 228.5981054160511,
+   "ms_by_kind": {
+    "attention": 22.564337194059107,
+    "dense products": 30.951630946081877,
+    "the rest, on lanes": 0.8295919045663817
+   },
+   "step_ms": 54.3455600447076,
+   "tokens_per_s": 294.41227557205286
+  },
+  "ports, a quarter|qwen4_35b_a3b|decode|16|accelforge": {
+   "mapper": "accelforge",
+   "mj_per_token": 180.43599844318905,
+   "ms_by_kind": {
+    "attention": 5.32227598657923,
+    "dense products": 9.960995251944782,
+    "experts": 20.14483386318592,
+    "mixing of residual streams": 2.9139988699861026,
+    "recurrent state, on lanes": 6.946959685307079,
+    "the rest, on lanes": 3.5199784587097267
+   },
+   "step_ms": 48.809042115712444,
+   "tokens_per_s": 327.8081131374904
+  },
+  "ports, half|qwen3_8b|decode|16|accelforge": {
+   "mapper": "accelforge",
+   "mj_per_token": 223.4534940027579,
+   "ms_by_kind": {
+    "attention": 22.564337194059107,
+    "dense products": 28.097592934177882,
+    "the rest, on lanes": 0.8295919045663817
+   },
+   "step_ms": 51.49152203280356,
+   "tokens_per_s": 310.7307643733453
+  },
+  "ports, half|qwen4_35b_a3b|decode|16|accelforge": {
+   "mapper": "accelforge",
+   "mj_per_token": 176.15688632433952,
+   "ms_by_kind": {
+    "attention": 4.62537288001923,
+    "dense products": 8.436086420718782,
+    "experts": 20.14483386318592,
+    "mixing of residual streams": 2.7807366489001035,
+    "recurrent state, on lanes": 6.946959685307079,
+    "the rest, on lanes": 3.5199784587097267
+   },
+   "step_ms": 46.453967956840344,
+   "tokens_per_s": 344.426982316459
+  },
+  "ports, three quarters|qwen3_8b|decode|16|accelforge": {
+   "mapper": "accelforge",
+   "mj_per_token": 219.77893698244702,
+   "ms_by_kind": {
+    "attention": 22.564337194059107,
+    "dense products": 26.058994354246437,
+    "the rest, on lanes": 0.8295919045663817
+   },
+   "step_ms": 49.452923452872135,
+   "tokens_per_s": 323.54002317472197
+  },
+  "ports, three quarters|qwen4_35b_a3b|decode|16|accelforge": {
+   "mapper": "accelforge",
+   "mj_per_token": 172.03059055333168,
+   "ms_by_kind": {
+    "attention": 4.127584946762087,
+    "dense products": 7.394229392969682,
+    "experts": 20.14483386318592,
+    "mixing of residual streams": 2.6855493481243884,
+    "recurrent state, on lanes": 6.946959685307079,
+    "the rest, on lanes": 3.5199784587097267
+   },
+   "step_ms": 44.81913569505844,
+   "tokens_per_s": 356.9903736846065
+  },
+  "ports|muse_glimmer_30b|decode|16|accelforge": {
+   "mapper": "accelforge",
+   "mj_per_token": 445.37429614656736,
+   "ms_by_kind": {
+    "attention": 14.336512819200008,
+    "dense products": 84.33105769401584,
+    "the rest, on lanes": 3.924980355405796
+   },
+   "step_ms": 102.5925508686223,
+   "tokens_per_s": 155.95674212730356
+  },
+  "ports|muse_glimmer_30b|decode|16|analytic": {
+   "mapper": "analytic",
+   "mj_per_token": 432.2348579454668,
+   "ms_by_kind": {
+    "attention": 11.053628434390353,
+    "dense products": 89.77049155525496,
+    "the rest, on lanes": 3.924980355405796
+   },
+   "step_ms": 104.74910034505132,
+   "tokens_per_s": 152.74594194408172
+  },
+  "ports|qwen3_8b|decode|16|accelforge": {
+   "mapper": "accelforge",
+   "mj_per_token": 215.16390516864215,
+   "ms_by_kind": {
+    "attention": 22.564337194059107,
+    "dense products": 24.466500500303052,
+    "the rest, on lanes": 0.8295919045663817
+   },
+   "step_ms": 47.86042959892862,
+   "tokens_per_s": 334.3053987204112
+  },
+  "ports|qwen3_8b|decode|16|analytic": {
+   "mapper": "analytic",
+   "mj_per_token": 202.32940053983702,
+   "ms_by_kind": {
+    "attention": 19.73942296679157,
+    "dense products": 25.50979684276563,
+    "the rest, on lanes": 0.8295919045663817
+   },
+   "step_ms": 46.07881171412374,
+   "tokens_per_s": 347.2311764301812
+  },
+  "ports|qwen4_35b_a3b|decode|16|accelforge": {
+   "mapper": "accelforge",
+   "mj_per_token": 170.0290831044816,
+   "ms_by_kind": {
+    "attention": 3.7542439968192296,
+    "dense products": 6.721249194607859,
+    "experts": 20.14483386318592,
+    "mixing of residual streams": 2.6778201472164245,
+    "recurrent state, on lanes": 6.946959685307079,
+    "the rest, on lanes": 3.5199784587097267
+   },
+   "step_ms": 43.76508534584579,
+   "tokens_per_s": 365.5882280032782
+  },
+  "ports|qwen4_35b_a3b|decode|16|analytic": {
+   "mapper": "analytic",
+   "mj_per_token": 170.33321448957375,
+   "ms_by_kind": {
+    "attention": 3.730593061666549,
+    "dense products": 7.104081735718963,
+    "experts": 20.14483386318592,
+    "mixing of residual streams": 2.69122358343205,
+    "recurrent state, on lanes": 6.946959685307079,
+    "the rest, on lanes": 3.5199784587097267
+   },
+   "step_ms": 44.13767038802,
+   "tokens_per_s": 362.50214067353176
+  },
+  "tall, 1 sum|qwen3_8b|decode|16|accelforge": {
+   "mapper": "accelforge",
+   "mj_per_token": 398.7031896335227,
+   "ms_by_kind": {
+    "attention": 79.878360563712,
+    "dense products": 27.93664941478675,
+    "the rest, on lanes": 0.8276962824466926
+   },
+   "step_ms": 108.64270626094554,
+   "tokens_per_s": 147.27173641615752
+  },
+  "tall, 1 sum|qwen4_35b_a3b|decode|16|accelforge": {
+   "mapper": "accelforge",
+   "mj_per_token": 202.0653191263404,
+   "ms_by_kind": {
+    "attention": 6.017734961619007,
+    "dense products": 8.869251050782566,
+    "experts": 20.204016203966397,
+    "mixing of residual streams": 9.5950468350313,
+    "recurrent state, on lanes": 6.946980149088267,
+    "the rest, on lanes": 3.520251424740131
+   },
+   "step_ms": 55.15328062522763,
+   "tokens_per_s": 290.1006036018363
+  },
+  "tall, 2 sums|qwen3_8b|decode|16|accelforge": {
+   "mapper": "accelforge",
+   "mj_per_token": 274.89191859665175,
+   "ms_by_kind": {
+    "attention": 38.879327158272005,
+    "dense products": 26.964943865986747,
+    "the rest, on lanes": 0.8276962824466926
+   },
+   "step_ms": 66.67196730670545,
+   "tokens_per_s": 239.98091921296614
+  },
+  "tall, 2 sums|qwen4_35b_a3b|decode|16|accelforge": {
+   "mapper": "accelforge",
+   "mj_per_token": 184.99548528900507,
+   "ms_by_kind": {
+    "attention": 6.017734961619007,
+    "dense products": 7.589161565190706,
+    "experts": 20.204016203966397,
+    "mixing of residual streams": 5.140721607511303,
+    "recurrent state, on lanes": 6.946980149088267,
+    "the rest, on lanes": 3.520251424740131
+   },
+   "step_ms": 49.41886591211589,
+   "tokens_per_s": 323.76299424704774
+  },
+  "tall, old loader|qwen3_8b|decode|16|accelforge": {
+   "mapper": "accelforge",
+   "mj_per_token": 264.02073210318105,
+   "ms_by_kind": {
+    "attention": 35.93922379776001,
+    "dense products": 26.961889870698734,
+    "the rest, on lanes": 0.8276962824466926
+   },
+   "step_ms": 63.72880995090538,
+   "tokens_per_s": 251.0638440028283
+  },
+  "tall, old loader|qwen4_35b_a3b|decode|16|accelforge": {
+   "mapper": "accelforge",
+   "mj_per_token": 228.51857009120337,
+   "ms_by_kind": {
+    "attention": 6.141126142419006,
+    "dense products": 7.04831087333563,
+    "experts": 37.95489220245381,
+    "mixing of residual streams": 1.8814592459113013,
+    "recurrent state, on lanes": 6.946980149088267,
+    "the rest, on lanes": 3.520251424740131
+   },
+   "step_ms": 63.49302003794835,
+   "tokens_per_s": 251.99620352657914
+  },
+  "tall|qwen3_8b|decode|16|accelforge": {
+   "mapper": "accelforge",
+   "mj_per_token": 222.4894669175853,
+   "ms_by_kind": {
+    "attention": 21.283037782385,
+    "dense products": 26.863176926058728,
+    "the rest, on lanes": 0.8276962824466926
+   },
+   "step_ms": 48.97391099089032,
+   "tokens_per_s": 326.70455914734225
+  },
+  "tall|qwen4_35b_a3b|decode|16|accelforge": {
+   "mapper": "accelforge",
+   "mj_per_token": 173.48537176346963,
+   "ms_by_kind": {
+    "attention": 6.017734961619007,
+    "dense products": 6.993470348535631,
+    "experts": 20.204016203966397,
+    "mixing of residual streams": 1.8814592459113013,
+    "recurrent state, on lanes": 6.946980149088267,
+    "the rest, on lanes": 3.520251424740131
+   },
+   "step_ms": 45.563912333860905,
+   "tokens_per_s": 351.15509578639876
+  }
+ },
+ "tables": {
+  "areas": [
+   "| mm2 | Arrays | of which loader | Lanes | Local SRAM | Shared SRAM | HBM controllers | Used of 840 | Local ports, bytes a clock |",
+   "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
+   "| base | 490 | 19 | 68 | 25 | 196 | 42 | 821 | 2,048 |",
+   "| ports | 490 | 19 | 68 | 25 | 196 | 42 | 821 | 4,096 |",
+   "| tall | 493 | 24 | 68 | 25 | 196 | 42 | 824 | 2,048 |",
+   "| loader | 518 | 47 | 68 | 25 | 184 | 42 | 837 | 2,048 |",
+   "| 2 shared SRAM to 2 MiB | 490 | 19 | 68 | 25 | 25 | 42 | 649 | 4,096 |",
+   "| 3 loader, 16 rows | 518 | 47 | 68 | 25 | 25 | 42 | 677 | 4,096 |",
+   "| 4 lanes x2.5 | 518 | 47 | 171 | 25 | 25 | 42 | 780 | 4,096 |",
+   "| 5 local SRAM to 4 MiB | 518 | 47 | 171 | 49 | 25 | 42 | 805 | 4,096 |",
+   "| 6 its ports too | 518 | 47 | 171 | 49 | 25 | 42 | 805 | 8,192 |",
+   "| 8 of 128x32, 32 rows, lanes x2.5 | 529 | 52 | 171 | 49 | 25 | 42 | 815 | 8,192 |",
+   "| 8 of 128x32, 32 rows, lanes x1.5 | 529 | 52 | 103 | 49 | 25 | 42 | 747 | 8,192 |",
+   "| 5 of 128x64, 32 rows, lanes x0.75 | 664 | 83 | 51 | 24 | 24 | 42 | 806 | 4,080 |",
+   "| 10 of 128x32, 16 rows | 612 | 21 | 68 | 49 | 25 | 42 | 796 | 8,192 |",
+   "| five tall + ports + 1.5 lanes | 611 | 30 | 103 | 24 | 24 | 42 | 805 | 4,080 |"
+  ],
+  "breakeven": [
+   "The ports design is as fast as the 128x64 chip with **63% of the added ports on Qwen4-35B-A3B and 82% on Qwen3-8B**, straight between the rows."
+  ],
+  "ledger": [
+   "| ms of a step | experts | attention | mixing of residual streams | recurrent state, on lanes | dense products | the rest, on lanes | step | tokens/s |",
+   "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
+   "| base | 20.14 | 6.37 | 3.11 | 6.95 | 12.26 | 3.52 | 52.35 | 305.6 |",
+   "| ports | 20.14 | 3.75 | 2.68 | 6.95 | 6.72 | 3.52 | 43.77 | 365.6 |",
+   "| tall | 20.20 | 6.02 | 1.88 | 6.95 | 6.99 | 3.52 | 45.56 | 351.2 |",
+   "| tall, old loader | 37.95 | 6.14 | 1.88 | 6.95 | 7.05 | 3.52 | 63.49 | 252.0 |",
+   "| 3 loader, 16 rows | 15.46 | 3.70 | 2.68 | 6.95 | 6.72 | 3.51 | 39.02 | 410.1 |",
+   "| 4 lanes x2.5 | 15.46 | 3.12 | 2.68 | 2.79 | 6.63 | 1.88 | 32.56 | 491.3 |",
+   "| 5 local SRAM to 4 MiB | 15.46 | 3.12 | 2.68 | 2.79 | 6.63 | 1.88 | 32.56 | 491.3 |",
+   "| 6 its ports too | 15.46 | 2.27 | 2.68 | 2.79 | 6.61 | 1.88 | 31.69 | 504.9 |",
+   "| 8 of 128x32, 32 rows, lanes x2.5 | 15.46 | 2.33 | 1.83 | 2.79 | 6.81 | 1.88 | 31.11 | 514.3 |",
+   "| 8 of 128x32, 32 rows, lanes x1.5 | 15.46 | 2.58 | 1.83 | 4.64 | 6.85 | 2.61 | 33.98 | 470.9 |",
+   "| 5 of 128x64, 32 rows, lanes x0.75 | 15.46 | 3.92 | 1.79 | 9.26 | 6.03 | 4.63 | 41.08 | 389.5 |",
+   "| 10 of 128x32, 16 rows | 16.54 | 2.77 | 1.74 | 6.95 | 5.98 | 3.66 | 37.63 | 425.2 |"
+  ],
+  "limits": [
+   "| Local ports, bytes a clock | Qwen4-35B-A3B, 16 | Qwen3-8B, 16 |",
+   "|---|---:|---:|",
+   "| 2,048 | 305.6 | 261.0 |",
+   "| 2,560 | 327.8 | 294.4 |",
+   "| 3,072 | 344.4 | 310.7 |",
+   "| 3,584 | 357.0 | 323.5 |",
+   "| 4,096 | 365.6 | 334.3 |",
+   "| 2,048 (128x64) | 351.2 | 326.7 |"
+  ],
+  "rtl": [
+   "| RTL, clocks for one array's share | Dense, 2,048 x 8,192, 16 tokens | Expert products |",
+   "|---|---:|---:|",
+   "| 64x64, one access a column of sums (base) | 16,700 | 84,765 |",
+   "| 64x64, two accesses (ports) | 8,460 | 84,765 |",
+   "| 128x64, two accesses, half as many arrays (tall) | 8,604 | 85,134 |"
+  ],
+  "steps": [
+   "| ms saved by | experts | attention | mixing of residual streams | recurrent state, on lanes | dense products | the rest, on lanes | in all | tokens/s after |",
+   "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
+   "| 1 ports | 0.00 | 2.61 | 0.44 | 0.00 | 5.53 | 0.00 | 8.58 | 365.6 |",
+   "| 2 shared SRAM to 2 MiB | 0.00 | 0.00 | 0.00 | -0.00 | 0.00 | 0.01 | 0.01 | 365.6 |",
+   "| 3 loader, 16 rows | 4.68 | 0.06 | 0.00 | 0.00 | 0.00 | 0.00 | 4.74 | 410.1 |",
+   "| 4 lanes x2.5 | 0.00 | 0.57 | 0.00 | 4.15 | 0.09 | 1.64 | 6.45 | 491.3 |",
+   "| 5 local SRAM to 4 MiB | -0.00 | -0.00 | 0.00 | 0.00 | -0.00 | 0.00 | -0.00 | 491.3 |",
+   "| 6 its ports too | 0.00 | 0.86 | 0.00 | 0.00 | 0.02 | 0.00 | 0.87 | 504.9 |"
+  ],
+  "steps_dense": [
+   "| ms saved by | experts | attention | mixing of residual streams | recurrent state, on lanes | dense products | the rest, on lanes | in all | tokens/s after |",
+   "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
+   "| 1 ports | 0.00 | 2.69 | 0.00 | 0.00 | 10.77 | 0.00 | 13.45 | 334.3 |",
+   "| 2 shared SRAM to 2 MiB | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 334.3 |",
+   "| 3 loader, 16 rows | 0.00 | 6.91 | 0.00 | 0.00 | 0.08 | 0.00 | 6.99 | 391.5 |",
+   "| 4 lanes x2.5 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.45 | 0.45 | 395.8 |",
+   "| 5 local SRAM to 4 MiB | 0.00 | 2.01 | 0.00 | 0.00 | 0.00 | 0.00 | 2.01 | 416.5 |",
+   "| 6 its ports too | 0.00 | 0.82 | 0.00 | 0.00 | 0.00 | 0.00 | 0.82 | 425.6 |"
+  ],
+  "sums": [
+   "| Sums a block | Qwen4-35B-A3B: base | Qwen4-35B-A3B: ports | Qwen4-35B-A3B: tall | Qwen3-8B: base | Qwen3-8B: ports | Qwen3-8B: tall |",
+   "|---|---:|---:|---:|---:|---:|---:|",
+   "| 1 | 258.8 | 297.7 | 290.1 | 193.2 | 221.8 | 147.3 |",
+   "| 2 | 286.7 | 338.3 | 323.8 | 260.3 | 332.8 | 240.0 |",
+   "| as many as pay, up to 8 | 305.6 | 365.6 | 351.2 | 261.0 | 334.3 | 326.7 |"
+  ],
+  "wires": [
+   "| Local SRAM | Ports added | Wires added | Length, mm | Tracks, mm2 | Tracks of one metal layer over the SRAM, all ports |",
+   "|---|---:|---:|---:|---:|---:|",
+   "| 2 MiB, 512 ports | 256 | 20,224 | 1.75 | 10 | 81% |",
+   "| 4 MiB, 1024 ports | 768 | 61,440 | 2.48 | 43 | 116% |"
+  ]
+ }
+}

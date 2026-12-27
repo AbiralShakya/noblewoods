@@ -522,4 +522,7 @@ $R --set corner --phase decode --batch 16 --models qwen4_35b_a3b
 $R --set odd --phase prefill --mapper accelforge --models qwen4_35b_a3b
 python repro/fixed_area/ports_rtl.py             # 30 seconds; verilator 5
 python repro/fixed_area/report.py --write        # every table on this page
+python repro/fixed_area/export.py                # keeps the priced points as numbers
 ```
+
+The steps from the base to the last split, and the splits beside them, were priced again on a second machine on 27 December 2026, at 16 users with AccelForge: [points.json](../../repro/fixed_area/points.json). [The page check](../BUNDLES.md#pages-against-bundles) holds the tables it completes against that file; the others rest on runs that were not kept.

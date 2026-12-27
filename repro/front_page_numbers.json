@@ -1,0 +1,4490 @@
+{
+ "circuit": {
+  "answer": {
+   "blocks": [
+    {
+     "block": "mac:int8",
+     "is": "one cell of the INT8 mesh with its share of the mesh's clock tree, edge registers and wires",
+     "steps": {
+      "Backward pass": {
+       "energy": 0.939439427857109,
+       "refused": null,
+       "speed": 1.0
+      },
+      "Forward pass": {
+       "energy": 0.9433066382794536,
+       "refused": null,
+       "speed": 1.0
+      },
+      "Generating text, 16 users": {
+       "energy": 0.8722231709501563,
+       "refused": null,
+       "speed": 1.0
+      }
+     },
+     "values": {
+      "area_um2": 1229.983652877579,
+      "energy_pj": 1.7422166153836565,
+      "idle_pj": 0.8446064758911758,
+      "leakage_w": 2.429664722885027e-05,
+      "period_ns": {
+       "typical": 2.254
+      },
+      "registers": 0,
+      "write_pj": 4.795782486033593
+     }
+    },
+    {
+     "block": "mac:bf16",
+     "is": "one cell of the BF16 mesh with its share of the mesh's clock tree, edge registers and wires",
+     "steps": {
+      "Backward pass": {
+       "energy": 0.44393399704116404,
+       "refused": null,
+       "speed": 1.2238684241614959
+      },
+      "Forward pass": {
+       "energy": 0.46646858522623114,
+       "refused": null,
+       "speed": 1.2238685369230857
+      },
+      "Generating text, 16 users": {
+       "energy": 0.6872503828990812,
+       "refused": null,
+       "speed": 1.2160562405981241
+      }
+     },
+     "values": {
+      "area_um2": 10184.518046000754,
+      "energy_pj": 10.986873540564623,
+      "idle_pj": 3.6306594554240403,
+      "leakage_w": 0.0002019442548968443,
+      "period_ns": {
+       "typical": 3.138
+      },
+      "registers": 2,
+      "write_pj": 15.883502044588177
+     }
+    },
+    {
+     "block": "lane",
+     "is": "one FP32 vector lane: multiply-add, casts, integer unit, half a divider, registers",
+     "steps": {
+      "Backward pass": {
+       "energy": 0.9812261825869405,
+       "refused": null,
+       "speed": 1.0
+      },
+      "Forward pass": {
+       "energy": 0.9770897644669623,
+       "refused": null,
+       "speed": 1.0
+      },
+      "Generating text, 16 users": {
+       "energy": 0.976151178082823,
+       "refused": null,
+       "speed": 1.0
+      }
+     },
+     "values": {
+      "area_um2": 33444.25,
+      "energy_pj": {
+       "add": 22.13874903,
+       "bf16_to_float": 4.298090889999999,
+       "compare": 8.337826730000002,
+       "div": 114.65762596571433,
+       "exp2": 10.2760523372871,
+       "float_to_bf16": 7.6829170300000005,
+       "float_to_int": 9.339132829999999,
+       "float_to_int8": 8.23879223,
+       "float_to_int_nearest_away": 9.294839729999998,
+       "fma": 24.758964730000002,
+       "fmsub": 25.23221503,
+       "int4_to_float": 3.8040401399999997,
+       "int8_to_float": 7.543948229999996,
+       "int_add": 1.551117439999997,
+       "int_and": 6.884038729999995,
+       "int_compare": 5.551335629999999,
+       "int_max": 7.136272229999998,
+       "int_min": 6.81436203,
+       "int_mul": 3.3511544099999977,
+       "int_shift_left": 5.465415989999999,
+       "int_sub": 6.2257317300000015,
+       "int_to_float": 7.2344734299999995,
+       "log2": 12.250975777683598,
+       "max": 9.918917330000001,
+       "mul": 22.85352813,
+       "recip": 9.82794096190965,
+       "reduce": 22.13874903,
+       "rsqrt": 9.225979377491665,
+       "select": 7.350943129999999,
+       "sqrt": 126.80995059809526,
+       "sub": 14.923332529999998
+      },
+      "idle_pj": 15.7843230878,
+      "leakage_w": 0.00069991865,
+      "period_ns": {
+       "typical": 2.564
+      },
+      "registers": 3
+     }
+    },
+    {
+     "block": "sram",
+     "is": "one bit of SRAM macro, periphery included; energies are for one bit read or written",
+     "steps": {
+      "Backward pass": {
+       "energy": 0.9717688221089312,
+       "refused": null,
+       "speed": 1.0
+      },
+      "Forward pass": {
+       "energy": 0.9686446530645157,
+       "refused": null,
+       "speed": 1.0
+      },
+      "Generating text, 16 users": {
+       "energy": 0.9641342251527399,
+       "refused": null,
+       "speed": 1.0
+      }
+     },
+     "values": {
+      "area_um2": 1.4605735244750977,
+      "energy_pj": 0.26409001465719456,
+      "leakage_w": 1.1034199795762457e-08,
+      "period_ns": {
+       "typical": 2.5
+      },
+      "write_pj": 0.286412387093718
+     }
+    },
+    {
+     "block": "hbm_phy",
+     "is": "one data lane of the HBM interface on the compute die: serializer, clock, driver, wire, receiver",
+     "steps": {
+      "Backward pass": {
+       "energy": 0.9962610194015964,
+       "refused": null,
+       "speed": null
+      },
+      "Forward pass": {
+       "energy": 0.9980464501764188,
+       "refused": null,
+       "speed": null
+      },
+      "Generating text, 16 users": {
+       "energy": 0.9913718120021504,
+       "refused": null,
+       "speed": null
+      }
+     },
+     "values": {
+      "activity": 0.5,
+      "area_um2": 0.0,
+      "coupling_pj": 0.19484045037600006,
+      "fixed_pj": 0.0,
+      "latency_ns": 0.06299231254223898,
+      "leakage_w": 4.094617196393602e-06,
+      "toggle_pj": 0.49922887829996637
+     }
+    },
+    {
+     "block": "bus",
+     "is": "one data lane from the HBM controllers to the SRAM banks, registers at both ends included",
+     "steps": {
+      "Backward pass": {
+       "energy": 0.9908553720152339,
+       "refused": null,
+       "speed": null
+      },
+      "Forward pass": {
+       "energy": 0.9951687079113216,
+       "refused": null,
+       "speed": null
+      },
+      "Generating text, 16 users": {
+       "energy": 0.9792245274419116,
+       "refused": null,
+       "speed": null
+      }
+     },
+     "values": {
+      "activity": 0.5,
+      "area_um2": 14.363999999999997,
+      "coupling_pj": 0.5501946039394123,
+      "fixed_pj": 0.012608382214830714,
+      "latency_ns": 1.467742957691066,
+      "leakage_w": 1.7160462e-06,
+      "length_mm": 7.25,
+      "pitch_um": 0.8,
+      "toggle_pj": 0.9371460691525844
+     }
+    }
+   ],
+   "chip": "nw45_vlsr_realistic",
+   "clock": "6.025 ns, set by mac:bf16; then lane 4.923, mac:int8 4.328, bus 2.920 (corner: slow)",
+   "command": "circuit",
+   "exit_code": 0,
+   "model": "qwen3_8b",
+   "note": "Everything is modelled, and this chip has not been built. Our BF16 cell is within 14% of four published chips in energy, and 6 to 7 times above two at 65 nm. It is probably 18% low, because SPICE keeps more of its glitches than we charge; our INT8 cell takes 1.2 to 2.1 times what two NVIDIA chips spend, so its savings are upper limits.",
+   "refusal_reason": null,
+   "status": "ok",
+   "warning": null
+  },
+  "command": "vlsr circuit"
+ },
+ "circuit bf16 better": {
+  "answer": {
+   "block": "mac:bf16",
+   "chip": "nw45_vlsr_realistic",
+   "clock_after": {
+    "ns": 4.92288,
+    "set_by": "lane"
+   },
+   "clock_before": {
+    "ns": 6.024959999999999,
+    "set_by": "mac:bf16"
+   },
+   "command": "circuit",
+   "error": 0.0,
+   "exit_code": 0,
+   "is": "one cell of the BF16 mesh with its share of the mesh's clock tree, edge registers and wires",
+   "model": "qwen3_8b",
+   "name": "your circuit",
+   "note": "Everything is modelled, and this chip has not been built. Our BF16 cell is within 14% of four published chips in energy, and 6 to 7 times above two at 65 nm. It is probably 18% low, because SPICE keeps more of its glitches than we charge; our INT8 cell takes 1.2 to 2.1 times what two NVIDIA chips spend, so its savings are upper limits.",
+   "ours": {
+    "energy_pj": 10.986873540564623,
+    "period_ns": {
+     "typical": 3.138
+    }
+   },
+   "refusal_reason": null,
+   "source": "as you stated it",
+   "status": "ok",
+   "steps": [
+    {
+     "after": {
+      "j_per_token": 0.21556356283185357,
+      "tokens_per_s": 317.34264049055776
+     },
+     "before": {
+      "j_per_token": 0.24115646717717232,
+      "tokens_per_s": 260.9604966415624
+     },
+     "energy": 0.8938742773731372,
+     "energy_range": null,
+     "energy_same_traffic": 0.9835306443657326,
+     "least_energy": 0.6872503828990812,
+     "most_speed": 1.2160562405981241,
+     "refused": null,
+     "speed": 1.2160562405981241,
+     "step": "Generating text, 16 users"
+    },
+    {
+     "after": {
+      "j_per_token": 0.2371571405981416,
+      "tokens_per_s": 278.61139170684373
+     },
+     "before": {
+      "j_per_token": 0.28948681489087175,
+      "tokens_per_s": 227.6481364634943
+     },
+     "energy": 0.8192329612232705,
+     "energy_range": null,
+     "energy_same_traffic": 0.9068161823539531,
+     "least_energy": 0.46646858522623114,
+     "most_speed": 1.2238685369230857,
+     "refused": null,
+     "speed": 1.2238685369230857,
+     "step": "Forward pass"
+    },
+    {
+     "after": {
+      "j_per_token": 0.4543488465817574,
+      "tokens_per_s": 176.07148541035497
+     },
+     "before": {
+      "j_per_token": 0.5506030453355488,
+      "tokens_per_s": 143.8647177542685
+     },
+     "energy": 0.825184042171194,
+     "energy_range": null,
+     "energy_same_traffic": 0.9000795476651571,
+     "least_energy": 0.44393399704116404,
+     "most_speed": 1.2238684241614959,
+     "refused": null,
+     "speed": 1.2238684241614959,
+     "step": "Backward pass"
+    }
+   ],
+   "warning": null,
+   "yours": {
+    "energy_pj": 7.6908114783952355,
+    "period_ns": {
+     "typical": 2.5104
+    }
+   }
+  },
+  "command": "vlsr circuit mac:bf16 --energy -30% --period x0.8"
+ },
+ "circuit sram half": {
+  "answer": {
+   "block": "sram",
+   "chip": "nw45_vlsr_realistic",
+   "clock_after": {
+    "ns": 6.024959999999999,
+    "set_by": "mac:bf16"
+   },
+   "clock_before": {
+    "ns": 6.024959999999999,
+    "set_by": "mac:bf16"
+   },
+   "command": "circuit",
+   "error": 0.0,
+   "exit_code": 0,
+   "is": "one bit of SRAM macro, periphery included; energies are for one bit read or written",
+   "model": "qwen3_8b",
+   "name": "your circuit",
+   "note": "Everything is modelled, and this chip has not been built. Our BF16 cell is within 14% of four published chips in energy, and 6 to 7 times above two at 65 nm. It is probably 18% low, because SPICE keeps more of its glitches than we charge; our INT8 cell takes 1.2 to 2.1 times what two NVIDIA chips spend, so its savings are upper limits.",
+   "ours": {
+    "energy_pj": 0.26409001465719456,
+    "write_pj": 0.286412387093718
+   },
+   "refusal_reason": null,
+   "source": "as you stated it",
+   "status": "ok",
+   "steps": [
+    {
+     "after": {
+      "j_per_token": 0.2394366505704277,
+      "tokens_per_s": 260.9604966415624
+     },
+     "before": {
+      "j_per_token": 0.24115646717717232,
+      "tokens_per_s": 260.9604966415624
+     },
+     "energy": 0.9928684615972538,
+     "energy_range": null,
+     "energy_same_traffic": 0.9928684615972538,
+     "least_energy": 0.9641342251527399,
+     "most_speed": 1.0,
+     "refused": null,
+     "speed": 1.0,
+     "step": "Generating text, 16 users"
+    },
+    {
+     "after": {
+      "j_per_token": 0.2879385197295135,
+      "tokens_per_s": 227.6481364634943
+     },
+     "before": {
+      "j_per_token": 0.28948681489087175,
+      "tokens_per_s": 227.6481364634943
+     },
+     "energy": 0.9946515865949132,
+     "energy_range": null,
+     "energy_same_traffic": 0.9946515865949132,
+     "least_energy": 0.9686446530645157,
+     "most_speed": 1.0,
+     "refused": null,
+     "speed": 1.0,
+     "step": "Forward pass"
+    },
+    {
+     "after": {
+      "j_per_token": 0.5475670865315394,
+      "tokens_per_s": 143.8647177542685
+     },
+     "before": {
+      "j_per_token": 0.5506030453355488,
+      "tokens_per_s": 143.8647177542685
+     },
+     "energy": 0.9944861205731994,
+     "energy_range": null,
+     "energy_same_traffic": 0.9944861205731994,
+     "least_energy": 0.9717688221089312,
+     "most_speed": 1.0,
+     "refused": null,
+     "speed": 1.0,
+     "step": "Backward pass"
+    }
+   ],
+   "warning": null,
+   "yours": {
+    "energy_pj": 0.13204500732859728,
+    "write_pj": 0.143206193546859
+   }
+  },
+  "command": "vlsr circuit sram --energy x0.5"
+ },
+ "compare 64 and 128 rows": {
+  "answer": {
+   "command": "compare",
+   "context": 4096,
+   "corner": {
+    "factor": 1.35,
+    "kind": "bracket",
+    "own": 1.0,
+    "source": "The slow corner is 1.92 or 3.5 times the typical period, by transistor model (docs/results/engine_fixes.md, section 11): half of that gap, in logs."
+   },
+   "draws": 4000,
+   "exit_code": 0,
+   "formats": [
+    "int8 weights, int8 activations, bf16 cache, int8 products",
+    "int8 weights, int8 activations, bf16 cache, int8 products"
+   ],
+   "machine": {
+    "factor": 1.22,
+    "kind": "measured",
+    "own": 1.22,
+    "source": "Eight accelerators on MLPerf llama3.1-8b Offline, predicted first: a ratio of two is off by x1.32, x1.21 among the six run with one serving stack (docs/results/blind_ranking.md). x1.22 for each gives x1.32 for the two."
+   },
+   "model": "data/models/qwen4_35b_a3b/config.json",
+   "own_logic": [
+    true,
+    true
+   ],
+   "phase": "decode",
+   "points": [
+    {
+     "a": "nw45_vlsr_realistic",
+     "b": "nw45_vlsr_realistic_128",
+     "batch": 1,
+     "built_differently": [
+      "compute:mxu",
+      "compute:vpu",
+      "link:logic_controller_to_bank",
+      "logic_ingress:mxu",
+      "logic_ingress:vpu",
+      "memory:local",
+      "memory:sram",
+      "vector_dependency"
+     ],
+     "energy": {
+      "a_j_per_token": 0.5278429137035469,
+      "alone": 1.3335664709094541,
+      "b_j_per_token": 0.5366229865820891,
+      "b_over_a": 1.0166338746824086,
+      "b_over_a_90": [
+       0.9042641710206824,
+       1.1298078029745884
+      ],
+      "better": "nw45_vlsr_realistic",
+      "needs_gap": 0.11850280262244155,
+      "share_of_draws": 0.58825,
+      "verdict": "tied"
+     },
+     "energy_same_traffic": {
+      "a_j_per_token": 0.5283455907478437,
+      "alone": 1.3323325607757286,
+      "b_j_per_token": 0.5366229865820891,
+      "b_over_a": 1.0156666318016,
+      "b_over_a_90": [
+       0.9333919945552867,
+       1.1043170603349666
+      ],
+      "better": "nw45_vlsr_realistic",
+      "needs_gap": 0.08957010913227309,
+      "share_of_draws": 0.62175,
+      "verdict": "tied"
+     },
+     "errors": [
+      {
+       "boundary": "compute:mxu",
+       "design": "nw45_vlsr_realistic",
+       "differs": true,
+       "factor": 1.06,
+       "found": "measured",
+       "kind": "arrays",
+       "own": 1.05,
+       "share_of_step": 0.724414929776565,
+       "source": "Our own RTL of one array with its loader, sums, feeder and HBM stripes (repro/architecture_review/array_rtl.py). Taller arrays are not laid out."
+      },
+      {
+       "boundary": "compute:vpu",
+       "design": "nw45_vlsr_realistic",
+       "differs": true,
+       "factor": 1.6,
+       "found": "measured",
+       "kind": "vector",
+       "own": 1.1,
+       "share_of_step": 0.17940819644357742,
+       "source": "A100 softmax 2.1 times off, layer norm 1.7, GELU 1.1 (docs/results/simulator_crosscheck.md). No check on our own lanes."
+      },
+      {
+       "boundary": "link:hbm_attachment",
+       "design": "nw45_vlsr_realistic",
+       "differs": false,
+       "factor": 1.05,
+       "found": "judgement",
+       "kind": "package",
+       "own": 1.05,
+       "share_of_step": 0.0,
+       "source": "Lane rates solved or sourced; two default wires fail 8 Gb/s by 0.1 to 3% (docs/results/engine_fixes.md, section 6)."
+      },
+      {
+       "boundary": "link:logic_controller_to_bank",
+       "design": "nw45_vlsr_realistic",
+       "differs": true,
+       "factor": 1.15,
+       "found": "judgement",
+       "kind": "bus",
+       "own": 1.1,
+       "share_of_step": 0.0,
+       "source": "Lanes on metal 10 are priced as metal 8, and metal 10 also carries power (docs/results/engine_fixes.md, section 3)."
+      },
+      {
+       "boundary": "logic_ingress:mxu",
+       "design": "nw45_vlsr_realistic",
+       "differs": true,
+       "factor": 1.06,
+       "found": "measured",
+       "kind": "arrays",
+       "own": 1.05,
+       "share_of_step": 0.0,
+       "source": "Our own RTL of one array with its loader, sums, feeder and HBM stripes (repro/architecture_review/array_rtl.py). Taller arrays are not laid out."
+      },
+      {
+       "boundary": "logic_ingress:vpu",
+       "design": "nw45_vlsr_realistic",
+       "differs": true,
+       "factor": 1.6,
+       "found": "measured",
+       "kind": "vector",
+       "own": 1.1,
+       "share_of_step": 0.0,
+       "source": "A100 softmax 2.1 times off, layer norm 1.7, GELU 1.1 (docs/results/simulator_crosscheck.md). No check on our own lanes."
+      },
+      {
+       "boundary": "memory:hbm",
+       "design": "nw45_vlsr_realistic",
+       "differs": false,
+       "factor": 1.19,
+       "found": "bracket",
+       "kind": "dram",
+       "own": 1.05,
+       "share_of_step": 0.00013754854270962152,
+       "source": "HBM4 stream at 0.68 of the pins with 128 requests queued, 0.57 with 64 (docs/results/engine_fixes.md, section 2). Between chips: the stored table against whole simulations, 5% at worst."
+      },
+      {
+       "boundary": "memory:local",
+       "design": "nw45_vlsr_realistic",
+       "differs": true,
+       "factor": 1.1,
+       "found": "judgement",
+       "kind": "sram",
+       "own": 1.05,
+       "share_of_step": 0.03780952778788155,
+       "source": "One access a port each array clock. Bank conflicts between unlike streams are not modelled."
+      },
+      {
+       "boundary": "memory:sram",
+       "design": "nw45_vlsr_realistic",
+       "differs": true,
+       "factor": 1.1,
+       "found": "judgement",
+       "kind": "sram",
+       "own": 1.05,
+       "share_of_step": 0.00012333662562194055,
+       "source": "One access a port each array clock. Bank conflicts between unlike streams are not modelled."
+      },
+      {
+       "boundary": "vector_dependency",
+       "design": "nw45_vlsr_realistic",
+       "differs": true,
+       "factor": 1.6,
+       "found": "measured",
+       "kind": "vector",
+       "own": 1.1,
+       "share_of_step": 0.0,
+       "source": "A100 softmax 2.1 times off, layer norm 1.7, GELU 1.1 (docs/results/simulator_crosscheck.md). No check on our own lanes."
+      },
+      {
+       "boundary": "compute:mxu",
+       "design": "nw45_vlsr_realistic_128",
+       "differs": true,
+       "factor": 1.06,
+       "found": "measured",
+       "kind": "arrays",
+       "own": 1.05,
+       "share_of_step": 0.7668620101297143,
+       "source": "Our own RTL of one array with its loader, sums, feeder and HBM stripes (repro/architecture_review/array_rtl.py). Taller arrays are not laid out."
+      },
+      {
+       "boundary": "compute:vpu",
+       "design": "nw45_vlsr_realistic_128",
+       "differs": true,
+       "factor": 1.6,
+       "found": "measured",
+       "kind": "vector",
+       "own": 1.1,
+       "share_of_step": 0.12505184842372546,
+       "source": "A100 softmax 2.1 times off, layer norm 1.7, GELU 1.1 (docs/results/simulator_crosscheck.md). No check on our own lanes."
+      },
+      {
+       "boundary": "link:hbm_attachment",
+       "design": "nw45_vlsr_realistic_128",
+       "differs": false,
+       "factor": 1.05,
+       "found": "judgement",
+       "kind": "package",
+       "own": 1.05,
+       "share_of_step": 0.0,
+       "source": "Lane rates solved or sourced; two default wires fail 8 Gb/s by 0.1 to 3% (docs/results/engine_fixes.md, section 6)."
+      },
+      {
+       "boundary": "link:logic_controller_to_bank",
+       "design": "nw45_vlsr_realistic_128",
+       "differs": true,
+       "factor": 1.15,
+       "found": "judgement",
+       "kind": "bus",
+       "own": 1.1,
+       "share_of_step": 0.0,
+       "source": "Lanes on metal 10 are priced as metal 8, and metal 10 also carries power (docs/results/engine_fixes.md, section 3)."
+      },
+      {
+       "boundary": "logic_ingress:mxu",
+       "design": "nw45_vlsr_realistic_128",
+       "differs": true,
+       "factor": 1.06,
+       "found": "measured",
+       "kind": "arrays",
+       "own": 1.05,
+       "share_of_step": 0.0,
+       "source": "Our own RTL of one array with its loader, sums, feeder and HBM stripes (repro/architecture_review/array_rtl.py). Taller arrays are not laid out."
+      },
+      {
+       "boundary": "logic_ingress:vpu",
+       "design": "nw45_vlsr_realistic_128",
+       "differs": true,
+       "factor": 1.6,
+       "found": "measured",
+       "kind": "vector",
+       "own": 1.1,
+       "share_of_step": 0.0,
+       "source": "A100 softmax 2.1 times off, layer norm 1.7, GELU 1.1 (docs/results/simulator_crosscheck.md). No check on our own lanes."
+      },
+      {
+       "boundary": "memory:hbm",
+       "design": "nw45_vlsr_realistic_128",
+       "differs": false,
+       "factor": 1.19,
+       "found": "bracket",
+       "kind": "dram",
+       "own": 1.05,
+       "share_of_step": 0.00013730270474234468,
+       "source": "HBM4 stream at 0.68 of the pins with 128 requests queued, 0.57 with 64 (docs/results/engine_fixes.md, section 2). Between chips: the stored table against whole simulations, 5% at worst."
+      },
+      {
+       "boundary": "memory:local",
+       "design": "nw45_vlsr_realistic_128",
+       "differs": true,
+       "factor": 1.1,
+       "found": "judgement",
+       "kind": "sram",
+       "own": 1.05,
+       "share_of_step": 0.034239979938148535,
+       "source": "One access a port each array clock. Bank conflicts between unlike streams are not modelled."
+      },
+      {
+       "boundary": "memory:sram",
+       "design": "nw45_vlsr_realistic_128",
+       "differs": true,
+       "factor": 1.1,
+       "found": "judgement",
+       "kind": "sram",
+       "own": 1.05,
+       "share_of_step": 0.00012311618835131316,
+       "source": "One access a port each array clock. Bank conflicts between unlike streams are not modelled."
+      },
+      {
+       "boundary": "vector_dependency",
+       "design": "nw45_vlsr_realistic_128",
+       "differs": true,
+       "factor": 1.6,
+       "found": "measured",
+       "kind": "vector",
+       "own": 1.1,
+       "share_of_step": 0.0,
+       "source": "A100 softmax 2.1 times off, layer norm 1.7, GELU 1.1 (docs/results/simulator_crosscheck.md). No check on our own lanes."
+      }
+     ],
+     "speed": {
+      "a_tokens_per_s": 113.72747299192814,
+      "alone": 1.3259717703412355,
+      "b_over_a": 0.9982127184888042,
+      "b_over_a_90": [
+       0.9057080391348409,
+       1.1178624627013551
+      ],
+      "b_tokens_per_s": 113.52420998213465,
+      "better": "nw45_vlsr_realistic",
+      "needs_gap": 0.11109826971196637,
+      "share_of_draws": 0.4895,
+      "verdict": "tied"
+     }
+    },
+    {
+     "a": "nw45_vlsr_realistic",
+     "b": "nw45_vlsr_realistic_128",
+     "batch": 16,
+     "built_differently": [
+      "compute:mxu",
+      "compute:vpu",
+      "link:logic_controller_to_bank",
+      "logic_ingress:mxu",
+      "logic_ingress:vpu",
+      "memory:local",
+      "memory:sram",
+      "vector_dependency"
+     ],
+     "energy": {
+      "a_j_per_token": 0.18681952991929576,
+      "alone": 1.330189180162555,
+      "b_j_per_token": 0.17348537176346962,
+      "b_over_a": 0.9286254592248124,
+      "b_over_a_90": [
+       0.8399207528484883,
+       1.0356337523456949
+      ],
+      "better": "nw45_vlsr_realistic_128",
+      "needs_gap": 0.11200171808132153,
+      "share_of_draws": 0.85975,
+      "verdict": "likely"
+     },
+     "energy_same_traffic": {
+      "a_j_per_token": 0.18681952991929576,
+      "alone": 1.3301120468679841,
+      "b_j_per_token": 0.18677849838348018,
+      "b_over_a": 0.9997803680598419,
+      "b_over_a_90": [
+       0.9217455413884096,
+       1.0863045300333978
+      ],
+      "better": "nw45_vlsr_realistic_128",
+      "needs_gap": 0.08713292434420825,
+      "share_of_draws": 0.4795,
+      "verdict": "tied"
+     },
+     "errors": [
+      {
+       "boundary": "compute:mxu",
+       "design": "nw45_vlsr_realistic",
+       "differs": true,
+       "factor": 1.06,
+       "found": "measured",
+       "kind": "arrays",
+       "own": 1.05,
+       "share_of_step": 0.4147022948436106,
+       "source": "Our own RTL of one array with its loader, sums, feeder and HBM stripes (repro/architecture_review/array_rtl.py). Taller arrays are not laid out."
+      },
+      {
+       "boundary": "compute:vpu",
+       "design": "nw45_vlsr_realistic",
+       "differs": true,
+       "factor": 1.6,
+       "found": "measured",
+       "kind": "vector",
+       "own": 1.1,
+       "share_of_step": 0.19888937610151583,
+       "source": "A100 softmax 2.1 times off, layer norm 1.7, GELU 1.1 (docs/results/simulator_crosscheck.md). No check on our own lanes."
+      },
+      {
+       "boundary": "link:hbm_attachment",
+       "design": "nw45_vlsr_realistic",
+       "differs": false,
+       "factor": 1.05,
+       "found": "judgement",
+       "kind": "package",
+       "own": 1.05,
+       "share_of_step": 0.0,
+       "source": "Lane rates solved or sourced; two default wires fail 8 Gb/s by 0.1 to 3% (docs/results/engine_fixes.md, section 6)."
+      },
+      {
+       "boundary": "link:logic_controller_to_bank",
+       "design": "nw45_vlsr_realistic",
+       "differs": true,
+       "factor": 1.15,
+       "found": "judgement",
+       "kind": "bus",
+       "own": 1.1,
+       "share_of_step": 0.00022696244176671296,
+       "source": "Lanes on metal 10 are priced as metal 8, and metal 10 also carries power (docs/results/engine_fixes.md, section 3)."
+      },
+      {
+       "boundary": "logic_ingress:mxu",
+       "design": "nw45_vlsr_realistic",
+       "differs": true,
+       "factor": 1.06,
+       "found": "measured",
+       "kind": "arrays",
+       "own": 1.05,
+       "share_of_step": 0.0,
+       "source": "Our own RTL of one array with its loader, sums, feeder and HBM stripes (repro/architecture_review/array_rtl.py). Taller arrays are not laid out."
+      },
+      {
+       "boundary": "logic_ingress:vpu",
+       "design": "nw45_vlsr_realistic",
+       "differs": true,
+       "factor": 1.6,
+       "found": "measured",
+       "kind": "vector",
+       "own": 1.1,
+       "share_of_step": 0.0,
+       "source": "A100 softmax 2.1 times off, layer norm 1.7, GELU 1.1 (docs/results/simulator_crosscheck.md). No check on our own lanes."
+      },
+      {
+       "boundary": "memory:hbm",
+       "design": "nw45_vlsr_realistic",
+       "differs": false,
+       "factor": 1.19,
+       "found": "bracket",
+       "kind": "dram",
+       "own": 1.05,
+       "share_of_step": 0.0,
+       "source": "HBM4 stream at 0.68 of the pins with 128 requests queued, 0.57 with 64 (docs/results/engine_fixes.md, section 2). Between chips: the stored table against whole simulations, 5% at worst."
+      },
+      {
+       "boundary": "memory:local",
+       "design": "nw45_vlsr_realistic",
+       "differs": true,
+       "factor": 1.1,
+       "found": "judgement",
+       "kind": "sram",
+       "own": 1.05,
+       "share_of_step": 0.34068613768376615,
+       "source": "One access a port each array clock. Bank conflicts between unlike streams are not modelled."
+      },
+      {
+       "boundary": "memory:sram",
+       "design": "nw45_vlsr_realistic",
+       "differs": true,
+       "factor": 1.1,
+       "found": "judgement",
+       "kind": "sram",
+       "own": 1.05,
+       "share_of_step": 0.0,
+       "source": "One access a port each array clock. Bank conflicts between unlike streams are not modelled."
+      },
+      {
+       "boundary": "vector_dependency",
+       "design": "nw45_vlsr_realistic",
+       "differs": true,
+       "factor": 1.6,
+       "found": "measured",
+       "kind": "vector",
+       "own": 1.1,
+       "share_of_step": 0.0,
+       "source": "A100 softmax 2.1 times off, layer norm 1.7, GELU 1.1 (docs/results/simulator_crosscheck.md). No check on our own lanes."
+      },
+      {
+       "boundary": "compute:mxu",
+       "design": "nw45_vlsr_realistic_128",
+       "differs": true,
+       "factor": 1.06,
+       "found": "measured",
+       "kind": "arrays",
+       "own": 1.05,
+       "share_of_step": 0.6022948458446084,
+       "source": "Our own RTL of one array with its loader, sums, feeder and HBM stripes (repro/architecture_review/array_rtl.py). Taller arrays are not laid out."
+      },
+      {
+       "boundary": "compute:vpu",
+       "design": "nw45_vlsr_realistic_128",
+       "differs": true,
+       "factor": 1.6,
+       "found": "measured",
+       "kind": "vector",
+       "own": 1.1,
+       "share_of_step": 0.22850766577966844,
+       "source": "A100 softmax 2.1 times off, layer norm 1.7, GELU 1.1 (docs/results/simulator_crosscheck.md). No check on our own lanes."
+      },
+      {
+       "boundary": "link:hbm_attachment",
+       "design": "nw45_vlsr_realistic_128",
+       "differs": false,
+       "factor": 1.05,
+       "found": "judgement",
+       "kind": "package",
+       "own": 1.05,
+       "share_of_step": 0.0,
+       "source": "Lane rates solved or sourced; two default wires fail 8 Gb/s by 0.1 to 3% (docs/results/engine_fixes.md, section 6)."
+      },
+      {
+       "boundary": "link:logic_controller_to_bank",
+       "design": "nw45_vlsr_realistic_128",
+       "differs": true,
+       "factor": 1.15,
+       "found": "judgement",
+       "kind": "bus",
+       "own": 1.1,
+       "share_of_step": 0.0002607613277508302,
+       "source": "Lanes on metal 10 are priced as metal 8, and metal 10 also carries power (docs/results/engine_fixes.md, section 3)."
+      },
+      {
+       "boundary": "logic_ingress:mxu",
+       "design": "nw45_vlsr_realistic_128",
+       "differs": true,
+       "factor": 1.06,
+       "found": "measured",
+       "kind": "arrays",
+       "own": 1.05,
+       "share_of_step": 0.0,
+       "source": "Our own RTL of one array with its loader, sums, feeder and HBM stripes (repro/architecture_review/array_rtl.py). Taller arrays are not laid out."
+      },
+      {
+       "boundary": "logic_ingress:vpu",
+       "design": "nw45_vlsr_realistic_128",
+       "differs": true,
+       "factor": 1.6,
+       "found": "measured",
+       "kind": "vector",
+       "own": 1.1,
+       "share_of_step": 0.0,
+       "source": "A100 softmax 2.1 times off, layer norm 1.7, GELU 1.1 (docs/results/simulator_crosscheck.md). No check on our own lanes."
+      },
+      {
+       "boundary": "memory:hbm",
+       "design": "nw45_vlsr_realistic_128",
+       "differs": false,
+       "factor": 1.19,
+       "found": "bracket",
+       "kind": "dram",
+       "own": 1.05,
+       "share_of_step": 0.0,
+       "source": "HBM4 stream at 0.68 of the pins with 128 requests queued, 0.57 with 64 (docs/results/engine_fixes.md, section 2). Between chips: the stored table against whole simulations, 5% at worst."
+      },
+      {
+       "boundary": "memory:local",
+       "design": "nw45_vlsr_realistic_128",
+       "differs": true,
+       "factor": 1.1,
+       "found": "judgement",
+       "kind": "sram",
+       "own": 1.05,
+       "share_of_step": 0.11247036777813418,
+       "source": "One access a port each array clock. Bank conflicts between unlike streams are not modelled."
+      },
+      {
+       "boundary": "memory:sram",
+       "design": "nw45_vlsr_realistic_128",
+       "differs": true,
+       "factor": 1.1,
+       "found": "judgement",
+       "kind": "sram",
+       "own": 1.05,
+       "share_of_step": 0.0,
+       "source": "One access a port each array clock. Bank conflicts between unlike streams are not modelled."
+      },
+      {
+       "boundary": "vector_dependency",
+       "design": "nw45_vlsr_realistic_128",
+       "differs": true,
+       "factor": 1.6,
+       "found": "measured",
+       "kind": "vector",
+       "own": 1.1,
+       "share_of_step": 0.0,
+       "source": "A100 softmax 2.1 times off, layer norm 1.7, GELU 1.1 (docs/results/simulator_crosscheck.md). No check on our own lanes."
+      }
+     ],
+     "speed": {
+      "a_tokens_per_s": 305.6397153133889,
+      "alone": 1.3387097909033328,
+      "b_over_a": 1.1489184101167629,
+      "b_over_a_90": [
+       1.030301027433383,
+       1.2539131089553361
+      ],
+      "b_tokens_per_s": 351.15509578639876,
+      "better": "nw45_vlsr_realistic_128",
+      "needs_gap": 0.10226618672827809,
+      "share_of_draws": 0.9805,
+      "verdict": "clear"
+     }
+    },
+    {
+     "a": "nw45_vlsr_realistic",
+     "b": "nw45_vlsr_realistic_128",
+     "batch": 64,
+     "built_differently": [
+      "compute:mxu",
+      "compute:vpu",
+      "link:logic_controller_to_bank",
+      "logic_ingress:mxu",
+      "logic_ingress:vpu",
+      "memory:local",
+      "memory:sram",
+      "vector_dependency"
+     ],
+     "energy": {
+      "a_j_per_token": 0.13974856745471154,
+      "alone": 1.354087334510164,
+      "b_j_per_token": 0.12492734329002654,
+      "b_over_a": 0.8939436415368757,
+      "b_over_a_90": [
+       0.8071172992439306,
+       1.0100405403254662
+      ],
+      "better": "nw45_vlsr_realistic_128",
+      "needs_gap": 0.12075743989079338,
+      "share_of_draws": 0.93425,
+      "verdict": "likely"
+     },
+     "energy_same_traffic": {
+      "a_j_per_token": 0.13974856745471154,
+      "alone": 1.3540995175682928,
+      "b_j_per_token": 0.13929431773458018,
+      "b_over_a": 0.9967495214555343,
+      "b_over_a_90": [
+       0.915826773937272,
+       1.0873074017117768
+      ],
+      "better": "nw45_vlsr_realistic_128",
+      "needs_gap": 0.0910214814398376,
+      "share_of_draws": 0.498,
+      "verdict": "tied"
+     },
+     "errors": [
+      {
+       "boundary": "compute:mxu",
+       "design": "nw45_vlsr_realistic",
+       "differs": true,
+       "factor": 1.06,
+       "found": "measured",
+       "kind": "arrays",
+       "own": 1.05,
+       "share_of_step": 0.29820419266058756,
+       "source": "Our own RTL of one array with its loader, sums, feeder and HBM stripes (repro/architecture_review/array_rtl.py). Taller arrays are not laid out."
+      },
+      {
+       "boundary": "compute:vpu",
+       "design": "nw45_vlsr_realistic",
+       "differs": true,
+       "factor": 1.6,
+       "found": "measured",
+       "kind": "vector",
+       "own": 1.1,
+       "share_of_step": 0.24083084073834612,
+       "source": "A100 softmax 2.1 times off, layer norm 1.7, GELU 1.1 (docs/results/simulator_crosscheck.md). No check on our own lanes."
+      },
+      {
+       "boundary": "link:hbm_attachment",
+       "design": "nw45_vlsr_realistic",
+       "differs": false,
+       "factor": 1.05,
+       "found": "judgement",
+       "kind": "package",
+       "own": 1.05,
+       "share_of_step": 0.0,
+       "source": "Lane rates solved or sourced; two default wires fail 8 Gb/s by 0.1 to 3% (docs/results/engine_fixes.md, section 6)."
+      },
+      {
+       "boundary": "link:logic_controller_to_bank",
+       "design": "nw45_vlsr_realistic",
+       "differs": true,
+       "factor": 1.15,
+       "found": "judgement",
+       "kind": "bus",
+       "own": 1.1,
+       "share_of_step": 0.0002784013625257454,
+       "source": "Lanes on metal 10 are priced as metal 8, and metal 10 also carries power (docs/results/engine_fixes.md, section 3)."
+      },
+      {
+       "boundary": "logic_ingress:mxu",
+       "design": "nw45_vlsr_realistic",
+       "differs": true,
+       "factor": 1.06,
+       "found": "measured",
+       "kind": "arrays",
+       "own": 1.05,
+       "share_of_step": 0.0,
+       "source": "Our own RTL of one array with its loader, sums, feeder and HBM stripes (repro/architecture_review/array_rtl.py). Taller arrays are not laid out."
+      },
+      {
+       "boundary": "logic_ingress:vpu",
+       "design": "nw45_vlsr_realistic",
+       "differs": true,
+       "factor": 1.6,
+       "found": "measured",
+       "kind": "vector",
+       "own": 1.1,
+       "share_of_step": 0.0,
+       "source": "A100 softmax 2.1 times off, layer norm 1.7, GELU 1.1 (docs/results/simulator_crosscheck.md). No check on our own lanes."
+      },
+      {
+       "boundary": "memory:hbm",
+       "design": "nw45_vlsr_realistic",
+       "differs": false,
+       "factor": 1.19,
+       "found": "bracket",
+       "kind": "dram",
+       "own": 1.05,
+       "share_of_step": 0.0,
+       "source": "HBM4 stream at 0.68 of the pins with 128 requests queued, 0.57 with 64 (docs/results/engine_fixes.md, section 2). Between chips: the stored table against whole simulations, 5% at worst."
+      },
+      {
+       "boundary": "memory:local",
+       "design": "nw45_vlsr_realistic",
+       "differs": true,
+       "factor": 1.1,
+       "found": "judgement",
+       "kind": "sram",
+       "own": 1.05,
+       "share_of_step": 0.4210618192424349,
+       "source": "One access a port each array clock. Bank conflicts between unlike streams are not modelled."
+      },
+      {
+       "boundary": "memory:sram",
+       "design": "nw45_vlsr_realistic",
+       "differs": true,
+       "factor": 1.1,
+       "found": "judgement",
+       "kind": "sram",
+       "own": 1.05,
+       "share_of_step": 0.0,
+       "source": "One access a port each array clock. Bank conflicts between unlike streams are not modelled."
+      },
+      {
+       "boundary": "vector_dependency",
+       "design": "nw45_vlsr_realistic",
+       "differs": true,
+       "factor": 1.6,
+       "found": "measured",
+       "kind": "vector",
+       "own": 1.1,
+       "share_of_step": 0.0,
+       "source": "A100 softmax 2.1 times off, layer norm 1.7, GELU 1.1 (docs/results/simulator_crosscheck.md). No check on our own lanes."
+      },
+      {
+       "boundary": "compute:mxu",
+       "design": "nw45_vlsr_realistic_128",
+       "differs": true,
+       "factor": 1.06,
+       "found": "measured",
+       "kind": "arrays",
+       "own": 1.05,
+       "share_of_step": 0.5083455417533225,
+       "source": "Our own RTL of one array with its loader, sums, feeder and HBM stripes (repro/architecture_review/array_rtl.py). Taller arrays are not laid out."
+      },
+      {
+       "boundary": "compute:vpu",
+       "design": "nw45_vlsr_realistic_128",
+       "differs": true,
+       "factor": 1.6,
+       "found": "measured",
+       "kind": "vector",
+       "own": 1.1,
+       "share_of_step": 0.2915829861634711,
+       "source": "A100 softmax 2.1 times off, layer norm 1.7, GELU 1.1 (docs/results/simulator_crosscheck.md). No check on our own lanes."
+      },
+      {
+       "boundary": "link:hbm_attachment",
+       "design": "nw45_vlsr_realistic_128",
+       "differs": false,
+       "factor": 1.05,
+       "found": "judgement",
+       "kind": "package",
+       "own": 1.05,
+       "share_of_step": 0.0,
+       "source": "Lane rates solved or sourced; two default wires fail 8 Gb/s by 0.1 to 3% (docs/results/engine_fixes.md, section 6)."
+      },
+      {
+       "boundary": "link:logic_controller_to_bank",
+       "design": "nw45_vlsr_realistic_128",
+       "differs": true,
+       "factor": 1.15,
+       "found": "judgement",
+       "kind": "bus",
+       "own": 1.1,
+       "share_of_step": 0.000337071034541759,
+       "source": "Lanes on metal 10 are priced as metal 8, and metal 10 also carries power (docs/results/engine_fixes.md, section 3)."
+      },
+      {
+       "boundary": "logic_ingress:mxu",
+       "design": "nw45_vlsr_realistic_128",
+       "differs": true,
+       "factor": 1.06,
+       "found": "measured",
+       "kind": "arrays",
+       "own": 1.05,
+       "share_of_step": 0.0,
+       "source": "Our own RTL of one array with its loader, sums, feeder and HBM stripes (repro/architecture_review/array_rtl.py). Taller arrays are not laid out."
+      },
+      {
+       "boundary": "logic_ingress:vpu",
+       "design": "nw45_vlsr_realistic_128",
+       "differs": true,
+       "factor": 1.6,
+       "found": "measured",
+       "kind": "vector",
+       "own": 1.1,
+       "share_of_step": 0.0,
+       "source": "A100 softmax 2.1 times off, layer norm 1.7, GELU 1.1 (docs/results/simulator_crosscheck.md). No check on our own lanes."
+      },
+      {
+       "boundary": "memory:hbm",
+       "design": "nw45_vlsr_realistic_128",
+       "differs": false,
+       "factor": 1.19,
+       "found": "bracket",
+       "kind": "dram",
+       "own": 1.05,
+       "share_of_step": 0.0,
+       "source": "HBM4 stream at 0.68 of the pins with 128 requests queued, 0.57 with 64 (docs/results/engine_fixes.md, section 2). Between chips: the stored table against whole simulations, 5% at worst."
+      },
+      {
+       "boundary": "memory:local",
+       "design": "nw45_vlsr_realistic_128",
+       "differs": true,
+       "factor": 1.1,
+       "found": "judgement",
+       "kind": "sram",
+       "own": 1.05,
+       "share_of_step": 0.14746239281861231,
+       "source": "One access a port each array clock. Bank conflicts between unlike streams are not modelled."
+      },
+      {
+       "boundary": "memory:sram",
+       "design": "nw45_vlsr_realistic_128",
+       "differs": true,
+       "factor": 1.1,
+       "found": "judgement",
+       "kind": "sram",
+       "own": 1.05,
+       "share_of_step": 0.0,
+       "source": "One access a port each array clock. Bank conflicts between unlike streams are not modelled."
+      },
+      {
+       "boundary": "vector_dependency",
+       "design": "nw45_vlsr_realistic_128",
+       "differs": true,
+       "factor": 1.6,
+       "found": "measured",
+       "kind": "vector",
+       "own": 1.1,
+       "share_of_step": 0.0,
+       "source": "A100 softmax 2.1 times off, layer norm 1.7, GELU 1.1 (docs/results/simulator_crosscheck.md). No check on our own lanes."
+      }
+     ],
+     "speed": {
+      "a_tokens_per_s": 374.9101063389609,
+      "alone": 1.35924669201436,
+      "b_over_a": 1.21073773304751,
+      "b_over_a_90": [
+       1.0727691230262657,
+       1.3194111896308927
+      ],
+      "b_tokens_per_s": 453.9178122454344,
+      "better": "nw45_vlsr_realistic_128",
+      "needs_gap": 0.1091952996473784,
+      "share_of_draws": 0.99575,
+      "verdict": "clear"
+     }
+    }
+   ],
+   "refusal_reason": null,
+   "rule": {
+    "clear": 0.95,
+    "likely": 0.8
+   },
+   "status": "ok"
+  },
+  "command": "vlsr compare qwen4_35b_a3b nw45_vlsr_realistic nw45_vlsr_realistic_128 --batch 1,16,64 --jobs 1"
+ },
+ "compare v2": {
+  "answer": {
+   "command": "compare",
+   "context": 4096,
+   "corner": {
+    "factor": 1.35,
+    "kind": "bracket",
+    "own": 1.0,
+    "source": "The slow corner is 1.92 or 3.5 times the typical period, by transistor model (docs/results/engine_fixes.md, section 11): half of that gap, in logs."
+   },
+   "draws": 4000,
+   "exit_code": 0,
+   "formats": [
+    "int8 weights, int8 activations, bf16 cache, int8 products",
+    "int8 weights, int8 activations, bf16 cache, int8 products"
+   ],
+   "machine": {
+    "factor": 1.22,
+    "kind": "measured",
+    "own": 1.22,
+    "source": "Eight accelerators on MLPerf llama3.1-8b Offline, predicted first: a ratio of two is off by x1.32, x1.21 among the six run with one serving stack (docs/results/blind_ranking.md). x1.22 for each gives x1.32 for the two."
+   },
+   "model": "data/models/qwen4_35b_a3b/config.json",
+   "own_logic": [
+    true,
+    true
+   ],
+   "phase": "decode",
+   "points": [
+    {
+     "a": "nw45_vlsr_realistic",
+     "b": "nw45_vlsr2",
+     "batch": 16,
+     "built_differently": [
+      "compute:mxu",
+      "compute:vpu",
+      "link:logic_controller_to_bank",
+      "logic_ingress:mxu",
+      "logic_ingress:vpu",
+      "memory:local",
+      "memory:sram",
+      "vector_dependency"
+     ],
+     "energy": {
+      "a_j_per_token": 0.18681952991929576,
+      "alone": 1.330189180162555,
+      "b_j_per_token": 0.15789153492580293,
+      "b_over_a": 0.8451554020824833,
+      "b_over_a_90": [
+       0.766968121046127,
+       0.975277394580411
+      ],
+      "better": "nw45_vlsr2",
+      "needs_gap": 0.12887860549624602,
+      "share_of_draws": 0.97525,
+      "verdict": "clear"
+     },
+     "energy_same_traffic": {
+      "a_j_per_token": 0.18681952991929576,
+      "alone": 1.3301817139314684,
+      "b_j_per_token": 0.18866419778018878,
+      "b_over_a": 1.0098740632828371,
+      "b_over_a_90": [
+       0.9345331016726872,
+       1.1043466783697078
+      ],
+      "better": "nw45_vlsr_realistic",
+      "needs_gap": 0.08786319078831173,
+      "share_of_draws": 0.6305,
+      "verdict": "tied"
+     },
+     "errors": [
+      {
+       "boundary": "compute:mxu",
+       "design": "nw45_vlsr_realistic",
+       "differs": true,
+       "factor": 1.06,
+       "found": "measured",
+       "kind": "arrays",
+       "own": 1.05,
+       "share_of_step": 0.4147022948436106,
+       "source": "Our own RTL of one array with its loader, sums, feeder and HBM stripes (repro/architecture_review/array_rtl.py). Taller arrays are not laid out."
+      },
+      {
+       "boundary": "compute:vpu",
+       "design": "nw45_vlsr_realistic",
+       "differs": true,
+       "factor": 1.6,
+       "found": "measured",
+       "kind": "vector",
+       "own": 1.1,
+       "share_of_step": 0.19888937610151583,
+       "source": "A100 softmax 2.1 times off, layer norm 1.7, GELU 1.1 (docs/results/simulator_crosscheck.md). No check on our own lanes."
+      },
+      {
+       "boundary": "link:hbm_attachment",
+       "design": "nw45_vlsr_realistic",
+       "differs": false,
+       "factor": 1.05,
+       "found": "judgement",
+       "kind": "package",
+       "own": 1.05,
+       "share_of_step": 0.0,
+       "source": "Lane rates solved or sourced; two default wires fail 8 Gb/s by 0.1 to 3% (docs/results/engine_fixes.md, section 6)."
+      },
+      {
+       "boundary": "link:logic_controller_to_bank",
+       "design": "nw45_vlsr_realistic",
+       "differs": true,
+       "factor": 1.15,
+       "found": "judgement",
+       "kind": "bus",
+       "own": 1.1,
+       "share_of_step": 0.00022696244176671296,
+       "source": "Lanes on metal 10 are priced as metal 8, and metal 10 also carries power (docs/results/engine_fixes.md, section 3)."
+      },
+      {
+       "boundary": "logic_ingress:mxu",
+       "design": "nw45_vlsr_realistic",
+       "differs": true,
+       "factor": 1.06,
+       "found": "measured",
+       "kind": "arrays",
+       "own": 1.05,
+       "share_of_step": 0.0,
+       "source": "Our own RTL of one array with its loader, sums, feeder and HBM stripes (repro/architecture_review/array_rtl.py). Taller arrays are not laid out."
+      },
+      {
+       "boundary": "logic_ingress:vpu",
+       "design": "nw45_vlsr_realistic",
+       "differs": true,
+       "factor": 1.6,
+       "found": "measured",
+       "kind": "vector",
+       "own": 1.1,
+       "share_of_step": 0.0,
+       "source": "A100 softmax 2.1 times off, layer norm 1.7, GELU 1.1 (docs/results/simulator_crosscheck.md). No check on our own lanes."
+      },
+      {
+       "boundary": "memory:hbm",
+       "design": "nw45_vlsr_realistic",
+       "differs": false,
+       "factor": 1.19,
+       "found": "bracket",
+       "kind": "dram",
+       "own": 1.05,
+       "share_of_step": 0.0,
+       "source": "HBM4 stream at 0.68 of the pins with 128 requests queued, 0.57 with 64 (docs/results/engine_fixes.md, section 2). Between chips: the stored table against whole simulations, 5% at worst."
+      },
+      {
+       "boundary": "memory:local",
+       "design": "nw45_vlsr_realistic",
+       "differs": true,
+       "factor": 1.1,
+       "found": "judgement",
+       "kind": "sram",
+       "own": 1.05,
+       "share_of_step": 0.34068613768376615,
+       "source": "One access a port each array clock. Bank conflicts between unlike streams are not modelled."
+      },
+      {
+       "boundary": "memory:sram",
+       "design": "nw45_vlsr_realistic",
+       "differs": true,
+       "factor": 1.1,
+       "found": "judgement",
+       "kind": "sram",
+       "own": 1.05,
+       "share_of_step": 0.0,
+       "source": "One access a port each array clock. Bank conflicts between unlike streams are not modelled."
+      },
+      {
+       "boundary": "vector_dependency",
+       "design": "nw45_vlsr_realistic",
+       "differs": true,
+       "factor": 1.6,
+       "found": "measured",
+       "kind": "vector",
+       "own": 1.1,
+       "share_of_step": 0.0,
+       "source": "A100 softmax 2.1 times off, layer norm 1.7, GELU 1.1 (docs/results/simulator_crosscheck.md). No check on our own lanes."
+      },
+      {
+       "boundary": "compute:mxu",
+       "design": "nw45_vlsr2",
+       "differs": true,
+       "factor": 1.06,
+       "found": "measured",
+       "kind": "arrays",
+       "own": 1.05,
+       "share_of_step": 0.4889090870788405,
+       "source": "Our own RTL of one array with its loader, sums, feeder and HBM stripes (repro/architecture_review/array_rtl.py). Taller arrays are not laid out."
+      },
+      {
+       "boundary": "compute:vpu",
+       "design": "nw45_vlsr2",
+       "differs": true,
+       "factor": 1.6,
+       "found": "measured",
+       "kind": "vector",
+       "own": 1.1,
+       "share_of_step": 0.19074706524204013,
+       "source": "A100 softmax 2.1 times off, layer norm 1.7, GELU 1.1 (docs/results/simulator_crosscheck.md). No check on our own lanes."
+      },
+      {
+       "boundary": "link:hbm_attachment",
+       "design": "nw45_vlsr2",
+       "differs": false,
+       "factor": 1.05,
+       "found": "judgement",
+       "kind": "package",
+       "own": 1.05,
+       "share_of_step": 0.0,
+       "source": "Lane rates solved or sourced; two default wires fail 8 Gb/s by 0.1 to 3% (docs/results/engine_fixes.md, section 6)."
+      },
+      {
+       "boundary": "link:logic_controller_to_bank",
+       "design": "nw45_vlsr2",
+       "differs": true,
+       "factor": 1.15,
+       "found": "judgement",
+       "kind": "bus",
+       "own": 1.1,
+       "share_of_step": 0.00031828763860097857,
+       "source": "Lanes on metal 10 are priced as metal 8, and metal 10 also carries power (docs/results/engine_fixes.md, section 3)."
+      },
+      {
+       "boundary": "logic_ingress:mxu",
+       "design": "nw45_vlsr2",
+       "differs": true,
+       "factor": 1.06,
+       "found": "measured",
+       "kind": "arrays",
+       "own": 1.05,
+       "share_of_step": 0.0,
+       "source": "Our own RTL of one array with its loader, sums, feeder and HBM stripes (repro/architecture_review/array_rtl.py). Taller arrays are not laid out."
+      },
+      {
+       "boundary": "logic_ingress:vpu",
+       "design": "nw45_vlsr2",
+       "differs": true,
+       "factor": 1.6,
+       "found": "measured",
+       "kind": "vector",
+       "own": 1.1,
+       "share_of_step": 0.0,
+       "source": "A100 softmax 2.1 times off, layer norm 1.7, GELU 1.1 (docs/results/simulator_crosscheck.md). No check on our own lanes."
+      },
+      {
+       "boundary": "memory:hbm",
+       "design": "nw45_vlsr2",
+       "differs": false,
+       "factor": 1.19,
+       "found": "bracket",
+       "kind": "dram",
+       "own": 1.05,
+       "share_of_step": 0.0,
+       "source": "HBM4 stream at 0.68 of the pins with 128 requests queued, 0.57 with 64 (docs/results/engine_fixes.md, section 2). Between chips: the stored table against whole simulations, 5% at worst."
+      },
+      {
+       "boundary": "memory:local",
+       "design": "nw45_vlsr2",
+       "differs": true,
+       "factor": 1.1,
+       "found": "judgement",
+       "kind": "sram",
+       "own": 1.05,
+       "share_of_step": 0.2905092360175034,
+       "source": "One access a port each array clock. Bank conflicts between unlike streams are not modelled."
+      },
+      {
+       "boundary": "memory:sram",
+       "design": "nw45_vlsr2",
+       "differs": true,
+       "factor": 1.1,
+       "found": "judgement",
+       "kind": "sram",
+       "own": 1.05,
+       "share_of_step": 5.268090448924256e-06,
+       "source": "One access a port each array clock. Bank conflicts between unlike streams are not modelled."
+      },
+      {
+       "boundary": "vector_dependency",
+       "design": "nw45_vlsr2",
+       "differs": true,
+       "factor": 1.6,
+       "found": "measured",
+       "kind": "vector",
+       "own": 1.1,
+       "share_of_step": 0.0,
+       "source": "A100 softmax 2.1 times off, layer norm 1.7, GELU 1.1 (docs/results/simulator_crosscheck.md). No check on our own lanes."
+      }
+     ],
+     "speed": {
+      "a_tokens_per_s": 305.6397153133889,
+      "alone": 1.3387097909033328,
+      "b_over_a": 1.4241229385417098,
+      "b_over_a_90": [
+       1.1980918925222035,
+       1.5207208042391887
+      ],
+      "b_tokens_per_s": 435.268529507155,
+      "better": "nw45_vlsr2",
+      "needs_gap": 0.12584311809745896,
+      "share_of_draws": 0.99975,
+      "verdict": "clear"
+     }
+    }
+   ],
+   "refusal_reason": null,
+   "rule": {
+    "clear": 0.95,
+    "likely": 0.8
+   },
+   "status": "ok"
+  },
+  "command": "vlsr compare qwen4_35b_a3b nw45_vlsr_realistic nw45_vlsr2 --batch 16 --jobs 1"
+ },
+ "follow": {
+  "answer": {
+   "batch": 4,
+   "chip": "nvidia_b200",
+   "chips": [
+    1,
+    8,
+    32,
+    576
+   ],
+   "command": "follow",
+   "context": 4096,
+   "exit_code": 0,
+   "kind": "limits",
+   "limit": {
+    "resource": "compute:sm_tensor",
+    "share": 0.6397962639234401
+   },
+   "model": "qwen3_8b",
+   "parts": [
+    {
+     "most": {
+      "dp:1": 1.9779063168896864,
+      "dp:32": 1.9779063168896864,
+      "dp:576": 1.9779063168896864,
+      "dp:8": 1.9779063168896864,
+      "tp:1": 1.9779063168896864,
+      "tp:32": 1.0504251226272072,
+      "tp:576": null,
+      "tp:8": 1.2316463676295757
+     },
+     "part": "feed-forward",
+     "share": 0.4944153757164637
+    },
+    {
+     "most": {
+      "dp:1": 1.6480836234047134,
+      "dp:32": 1.6480836234047134,
+      "dp:576": 1.6480836234047134,
+      "dp:8": 1.6480836234047134,
+      "tp:1": 1.6480836234047134,
+      "tp:32": 1.0396961671136808,
+      "tp:576": null,
+      "tp:8": 1.1759020405594651
+     },
+     "part": "attention",
+     "share": 0.39323506543322856
+    },
+    {
+     "most": {
+      "dp:1": 1.0644473399466259,
+      "dp:32": 1.0644473399466259,
+      "dp:576": 1.0644473399466259,
+      "dp:8": 1.0644473399466259,
+      "tp:1": 1.0644473399466259,
+      "tp:32": 1.0059133244104326,
+      "tp:576": null,
+      "tp:8": 1.0235748174441295
+     },
+     "part": "embedding",
+     "share": 0.060545413545081375
+    },
+    {
+     "most": {
+      "dp:1": 1.054634377923398,
+      "dp:32": 1.054634377923398,
+      "dp:576": 1.054634377923398,
+      "dp:8": 1.054634377923398,
+      "tp:1": 1.054634377923398,
+      "tp:32": 1.0050552699601438,
+      "tp:576": null,
+      "tp:8": 1.020102771499614
+     },
+     "part": "norms and sums",
+     "share": 0.051804145305226354
+    },
+    {
+     "most": {
+      "dp:1": 1.0,
+      "dp:32": 1.0,
+      "dp:576": 1.0,
+      "dp:8": 1.0,
+      "tp:1": 1.0,
+      "tp:32": 10.299346541186106,
+      "tp:576": null,
+      "tp:8": 2.628766852197105
+     },
+     "part": "network",
+     "share": null
+    }
+   ],
+   "phase": "forward",
+   "refusal_reason": null,
+   "splits": [
+    "tp",
+    "dp"
+   ],
+   "status": "ok",
+   "steps": {
+    "dp:1": {
+     "j_per_token": 0.010634808042735045,
+     "skipped": null,
+     "step_s": 0.17515377112557987
+    },
+    "dp:32": {
+     "j_per_token": 0.012993968609325017,
+     "skipped": null,
+     "step_s": 0.17515377112557987
+    },
+    "dp:576": {
+     "j_per_token": 0.013759751997139285,
+     "skipped": null,
+     "step_s": 0.17515377112557987
+    },
+    "dp:8": {
+     "j_per_token": 0.013243525850823598,
+     "skipped": null,
+     "step_s": 0.17515377112557987
+    },
+    "tp:1": {
+     "j_per_token": 0.010634808042735045,
+     "skipped": null,
+     "step_s": 0.17515377112557987
+    },
+    "tp:32": {
+     "j_per_token": 0.053462165972416084,
+     "skipped": null,
+     "step_s": 0.056374043338060766
+    },
+    "tp:576": {
+     "j_per_token": null,
+     "skipped": "tp: 576 chips > 32 attention heads",
+     "step_s": null
+    },
+    "tp:8": {
+     "j_per_token": 0.02076002909381068,
+     "skipped": null,
+     "step_s": 0.057554803446530356
+    }
+   },
+   "topology": "nvl72",
+   "trust": {
+    "many chips": "model-only; model-only, extrapolated (measured up to 3 peers)",
+    "one chip": "never compared with a measurement in this phase"
+   }
+  },
+  "command": "vlsr follow --chip nvidia_b200 --batch 4"
+ },
+ "follow attention": {
+  "answer": {
+   "batch": 4,
+   "change": {
+    "kind": "assumed",
+    "operations": [
+     "attention",
+     "q_proj",
+     "o_proj",
+     "k_proj",
+     "v_proj",
+     "rope"
+    ],
+    "share": 0.3932350654332286,
+    "source": "assumed",
+    "times": 1.2,
+    "what": "attention"
+   },
+   "chip": "nvidia_b200",
+   "chips": [
+    1,
+    8,
+    32,
+    576
+   ],
+   "command": "follow",
+   "context": 4096,
+   "exit_code": 0,
+   "kind": "change",
+   "levels": [
+    {
+     "chips": 1,
+     "chips_energy_share": 1.0,
+     "energy": 0.988009362519855,
+     "energy_same_traffic": 1.0,
+     "faster": 1.0701358216409,
+     "j_per_token_after": 0.01050728991482368,
+     "j_per_token_before": 0.010634808042735045,
+     "network_share": 0.0,
+     "rack_power_w_after": 1051.7924868468167,
+     "rack_power_w_before": 994.7870026003937,
+     "split": "tp",
+     "step_s_after": 0.1636743370173392,
+     "step_s_before": 0.17515377112557987,
+     "tokens_per_s_after": 100101.2150014961,
+     "tokens_per_s_before": 93540.66369631959,
+     "waiting_share": 0.0
+    },
+    {
+     "chips": 8,
+     "chips_energy_share": 0.6649250640388222,
+     "energy": 0.9856218242169783,
+     "energy_same_traffic": 0.9998817621259745,
+     "faster": 1.0255690035735103,
+     "j_per_token_after": 0.020461537746239225,
+     "j_per_token_before": 0.02076002909381068,
+     "network_share": 0.6195934990719292,
+     "rack_power_w_after": 5973.674020387136,
+     "rack_power_w_before": 5909.712071017399,
+     "split": "tp",
+     "step_s_after": 0.05611987418300027,
+     "step_s_before": 0.057554803446530356,
+     "tokens_per_s_after": 291946.4848865077,
+     "tokens_per_s_before": 284667.8125696509,
+     "waiting_share": 0.0
+    },
+    {
+     "chips": 8,
+     "chips_energy_share": 0.8030193894380234,
+     "energy": 0.9774613383978187,
+     "energy_same_traffic": 1.0,
+     "faster": 1.0701358216409,
+     "j_per_token_after": 0.012945034503252144,
+     "j_per_token_before": 0.013243525850823598,
+     "network_share": 0.0,
+     "rack_power_w_after": 10366.509456094624,
+     "rack_power_w_before": 9910.46558212324,
+     "split": "dp",
+     "step_s_after": 0.1636743370173392,
+     "step_s_before": 0.17515377112557987,
+     "tokens_per_s_after": 800809.7200119687,
+     "tokens_per_s_before": 748325.3095705567,
+     "waiting_share": 0.0
+    },
+    {
+     "chips": 32,
+     "chips_energy_share": 0.5373583423067848,
+     "energy": 0.9947227059346602,
+     "energy_same_traffic": 0.9999481027825782,
+     "faster": 1.0064041832373383,
+     "j_per_token_after": 0.05318003040120964,
+     "j_per_token_before": 0.053462165972416084,
+     "network_share": 0.9029064614923776,
+     "rack_power_w_after": 15554.704636888344,
+     "rack_power_w_before": 15537.720472511994,
+     "split": "tp",
+     "step_s_after": 0.056015311022178244,
+     "step_s_before": 0.056374043338060766,
+     "tokens_per_s_after": 292491.45815709303,
+     "tokens_per_s_before": 290630.2090440689,
+     "waiting_share": 0.0
+    },
+    {
+     "chips": 32,
+     "chips_energy_share": 0.8184418758025213,
+     "energy": 0.9782871900272272,
+     "energy_same_traffic": 0.9999999999999999,
+     "faster": 1.0701358216409,
+     "j_per_token_after": 0.012711833038118568,
+     "j_per_token_before": 0.012993968609325017,
+     "network_share": 0.0,
+     "rack_power_w_after": 40719.037824378494,
+     "rack_power_w_before": 38894.86232849296,
+     "split": "dp",
+     "step_s_after": 0.1636743370173392,
+     "step_s_before": 0.17515377112557987,
+     "tokens_per_s_after": 3203238.880047875,
+     "tokens_per_s_before": 2993301.238282227,
+     "waiting_share": 0.0
+    },
+    {
+     "chips": 576,
+     "skipped": "tp: 576 chips > 32 attention heads",
+     "split": "tp"
+    },
+    {
+     "chips": 576,
+     "chips_energy_share": 0.7728924216763551,
+     "energy": 0.9758480832567807,
+     "energy_same_traffic": 0.9999999999999999,
+     "faster": 1.0701358216409,
+     "j_per_token_after": 0.013427427612497033,
+     "j_per_token_before": 0.013759751997139285,
+     "network_share": 0.0,
+     "rack_power_w_after": 774202.6473728203,
+     "rack_power_w_before": 741367.4884468806,
+     "split": "dp",
+     "step_s_after": 0.1636743370173392,
+     "step_s_before": 0.17515377112557987,
+     "tokens_per_s_after": 57658299.840861745,
+     "tokens_per_s_before": 53879422.28908009,
+     "waiting_share": 0.0
+    }
+   ],
+   "limits": [
+    {
+     "resource": "compute:sm_tensor",
+     "share": 0.6397962639234401
+    },
+    {
+     "resource": "compute:sm_tensor",
+     "share": 0.6613596200933821
+    }
+   ],
+   "model": "qwen3_8b",
+   "phase": "forward",
+   "refusal_reason": null,
+   "splits": [
+    "tp",
+    "dp"
+   ],
+   "status": "ok",
+   "topology": "nvl72",
+   "trust": {
+    "many chips": "model-only; model-only, extrapolated (measured up to 3 peers)",
+    "one chip": "never compared with a measurement in this phase"
+   }
+  },
+  "command": "vlsr follow attention --faster 20% --chip nvidia_b200 --batch 4"
+ },
+ "follow bf16": {
+  "answer": {
+   "batch": 1,
+   "change": {
+    "clock": {
+     "after_by": "lane",
+     "after_ns": 4.92288,
+     "before_by": "mac:bf16",
+     "before_ns": 6.024959999999999
+    },
+    "given": {
+     "energy": "-30%",
+     "period": "x0.8"
+    },
+    "is": "one cell of the BF16 mesh with its share of the mesh's clock tree, edge registers and wires",
+    "kind": "circuit",
+    "source": "assumed",
+    "what": "mac:bf16"
+   },
+   "chip": "nw45_vlsr_realistic",
+   "chips": [
+    1,
+    8,
+    32,
+    576
+   ],
+   "command": "follow",
+   "context": 4096,
+   "exit_code": 0,
+   "kind": "change",
+   "levels": [
+    {
+     "chips": 1,
+     "chips_energy_share": 1.0,
+     "energy": 0.8192329612232705,
+     "energy_same_traffic": 0.9068161823539531,
+     "faster": 1.2238685369230857,
+     "j_per_token_after": 0.2371571405981416,
+     "j_per_token_before": 0.28948681489087175,
+     "network_share": 0.0,
+     "rack_power_w_after": 66.07468099526383,
+     "rack_power_w_before": 65.90113394065948,
+     "split": "tp",
+     "step_s_after": 14.701480707256334,
+     "step_s_before": 17.99267968379278,
+     "tokens_per_s_after": 278.61139170684373,
+     "tokens_per_s_before": 227.6481364634943,
+     "waiting_share": 0.0
+    },
+    {
+     "chips": 8,
+     "chips_energy_share": 0.21230567398127756,
+     "energy": 0.8184783019217778,
+     "energy_same_traffic": 0.9803104471320792,
+     "faster": 1.2224298926507575,
+     "j_per_token_after": 1.1198031417462322,
+     "j_per_token_before": 1.3681525082790185,
+     "network_share": 0.0052569808944391465,
+     "rack_power_w_after": 2479.879791402845,
+     "rack_power_w_before": 2478.560347758357,
+     "split": "tp",
+     "step_s_after": 1.8495709689209998,
+     "step_s_before": 2.2609708409880556,
+     "tokens_per_s_after": 2214.5676315353926,
+     "tokens_per_s_before": 1811.6111564756084,
+     "waiting_share": 0.0
+    },
+    {
+     "chips": 8,
+     "chips_energy_share": 0.2126375796504482,
+     "energy": 0.8175387628028831,
+     "energy_same_traffic": 0.9801856185531559,
+     "faster": 1.2238685369230857,
+     "j_per_token_after": 1.113005014836434,
+     "j_per_token_before": 1.3614094713020854,
+     "network_share": 0.0,
+     "rack_power_w_after": 2480.767009282201,
+     "rack_power_w_before": 2479.378632845366,
+     "split": "dp",
+     "step_s_after": 14.701480707256334,
+     "step_s_before": 17.99267968379278,
+     "tokens_per_s_after": 2228.89113365475,
+     "tokens_per_s_before": 1821.1850917079544,
+     "waiting_share": 0.0
+    },
+    {
+     "chips": 32,
+     "chips_energy_share": 0.2272064676805818,
+     "energy": 0.8250151741778866,
+     "energy_same_traffic": 0.9796941361555614,
+     "faster": 1.2125000352957824,
+     "j_per_token_after": 1.0805888143434306,
+     "j_per_token_before": 1.3097805327280418,
+     "network_share": 0.04188209594909166,
+     "rack_power_w_after": 9144.822097305772,
+     "rack_power_w_before": 9141.796822501608,
+     "split": "tp",
+     "step_s_after": 0.48399976909935705,
+     "step_s_before": 0.586849737116121,
+     "tokens_per_s_after": 8462.813954688396,
+     "tokens_per_s_before": 6979.640171823946,
+     "waiting_share": 0.0
+    },
+    {
+     "chips": 32,
+     "chips_energy_share": 0.22995833863897971,
+     "energy": 0.8175760325553627,
+     "energy_same_traffic": 0.9785716041060774,
+     "faster": 1.2238685369230857,
+     "j_per_token_after": 1.0292189576440476,
+     "j_per_token_before": 1.2588663520714856,
+     "network_share": 0.0,
+     "rack_power_w_after": 9176.068037128804,
+     "rack_power_w_before": 9170.514531381465,
+     "split": "dp",
+     "step_s_after": 14.701480707256334,
+     "step_s_before": 17.99267968379278,
+     "tokens_per_s_after": 8915.564534619,
+     "tokens_per_s_before": 7284.7403668318175,
+     "waiting_share": 0.0
+    },
+    {
+     "chips": 576,
+     "skipped": "tp: 576 chips > 32 attention heads",
+     "split": "tp"
+    },
+    {
+     "chips": 576,
+     "chips_energy_share": 0.1839732232780406,
+     "energy": 0.8174770845896074,
+     "energy_same_traffic": 0.9828566727103036,
+     "faster": 1.2238685369230857,
+     "j_per_token_after": 1.286322179105768,
+     "j_per_token_before": 1.5735268955600532,
+     "network_share": 0.0,
+     "rack_power_w_after": 206429.19120232583,
+     "rack_power_w_before": 206329.22809887372,
+     "split": "dp",
+     "step_s_after": 14.701480707256334,
+     "step_s_before": 17.99267968379278,
+     "tokens_per_s_after": 160480.16162314196,
+     "tokens_per_s_before": 131125.32660297272,
+     "waiting_share": 0.0
+    }
+   ],
+   "limits": [
+    {
+     "resource": "memory:local",
+     "share": 0.5379602539085775
+    },
+    {
+     "resource": "memory:local",
+     "share": 0.5379600971795007
+    }
+   ],
+   "model": "qwen3_8b",
+   "phase": "forward",
+   "refusal_reason": null,
+   "splits": [
+    "tp",
+    "dp"
+   ],
+   "status": "ok",
+   "topology": "nvl72",
+   "trust": {
+    "many chips": "model-only; model-only, extrapolated (measured up to 3 peers)",
+    "one chip": "modelled; this chip was never built, only its parts were compared"
+   }
+  },
+  "command": "vlsr follow mac:bf16 --period x0.8 --energy -30%"
+ },
+ "follow network": {
+  "answer": {
+   "batch": 4,
+   "change": {
+    "kind": "assumed",
+    "source": "assumed",
+    "times": 2.0,
+    "what": "network"
+   },
+   "chip": "nvidia_b200",
+   "chips": [
+    1,
+    8,
+    32,
+    576
+   ],
+   "command": "follow",
+   "context": 4096,
+   "exit_code": 0,
+   "kind": "change",
+   "levels": [
+    {
+     "chips": 1,
+     "chips_energy_share": 1.0,
+     "energy": 1.0,
+     "energy_same_traffic": 1.0,
+     "faster": 1.0,
+     "j_per_token_after": 0.010634808042735045,
+     "j_per_token_before": 0.010634808042735045,
+     "network_share": 0.0,
+     "rack_power_w_after": 994.7870026003937,
+     "rack_power_w_before": 994.7870026003937,
+     "split": "tp",
+     "step_s_after": 0.17515377112557987,
+     "step_s_before": 0.17515377112557987,
+     "tokens_per_s_after": 93540.66369631959,
+     "tokens_per_s_before": 93540.66369631959,
+     "waiting_share": 0.0
+    },
+    {
+     "chips": 8,
+     "chips_energy_share": 0.6649250640388222,
+     "energy": 0.8228074028318898,
+     "energy_same_traffic": 1.0,
+     "faster": 1.448848580947254,
+     "j_per_token_after": 0.017081505621392837,
+     "j_per_token_before": 0.02076002909381068,
+     "network_share": 0.6195934990719292,
+     "rack_power_w_after": 7045.105680636703,
+     "rack_power_w_before": 5909.712071017399,
+     "split": "tp",
+     "step_s_after": 0.039724512418613925,
+     "step_s_before": 0.057554803446530356,
+     "tokens_per_s_after": 412440.5562828976,
+     "tokens_per_s_before": 284667.8125696509,
+     "waiting_share": 0.0
+    },
+    {
+     "chips": 8,
+     "chips_energy_share": 0.8030193894380234,
+     "energy": 1.0,
+     "energy_same_traffic": 1.0,
+     "faster": 1.0,
+     "j_per_token_after": 0.013243525850823598,
+     "j_per_token_before": 0.013243525850823598,
+     "network_share": 0.0,
+     "rack_power_w_after": 9910.46558212324,
+     "rack_power_w_before": 9910.46558212324,
+     "split": "dp",
+     "step_s_after": 0.17515377112557987,
+     "step_s_before": 0.17515377112557987,
+     "tokens_per_s_after": 748325.3095705567,
+     "tokens_per_s_before": 748325.3095705567,
+     "waiting_share": 0.0
+    },
+    {
+     "chips": 32,
+     "chips_energy_share": 0.5373583423067848,
+     "energy": 0.6292845142092491,
+     "energy_same_traffic": 1.0,
+     "faster": 1.822998613883555,
+     "j_per_token_after": 0.033642913142526105,
+     "j_per_token_before": 0.053462165972416084,
+     "network_share": 0.9029064614923776,
+     "rack_power_w_after": 17824.6367083054,
+     "rack_power_w_before": 15537.720472511994,
+     "split": "tp",
+     "step_s_after": 0.03092379934286757,
+     "step_s_before": 0.056374043338060766,
+     "tokens_per_s_after": 529818.4682400255,
+     "tokens_per_s_before": 290630.2090440689,
+     "waiting_share": 0.0
+    },
+    {
+     "chips": 32,
+     "chips_energy_share": 0.8184418758025213,
+     "energy": 1.0,
+     "energy_same_traffic": 1.0,
+     "faster": 1.0,
+     "j_per_token_after": 0.012993968609325017,
+     "j_per_token_before": 0.012993968609325017,
+     "network_share": 0.0,
+     "rack_power_w_after": 38894.86232849296,
+     "rack_power_w_before": 38894.86232849296,
+     "split": "dp",
+     "step_s_after": 0.17515377112557987,
+     "step_s_before": 0.17515377112557987,
+     "tokens_per_s_after": 2993301.238282227,
+     "tokens_per_s_before": 2993301.238282227,
+     "waiting_share": 0.0
+    },
+    {
+     "chips": 576,
+     "skipped": "tp: 576 chips > 32 attention heads",
+     "split": "tp"
+    },
+    {
+     "chips": 576,
+     "chips_energy_share": 0.7728924216763551,
+     "energy": 1.0,
+     "energy_same_traffic": 1.0,
+     "faster": 1.0,
+     "j_per_token_after": 0.013759751997139285,
+     "j_per_token_before": 0.013759751997139285,
+     "network_share": 0.0,
+     "rack_power_w_after": 741367.4884468806,
+     "rack_power_w_before": 741367.4884468806,
+     "split": "dp",
+     "step_s_after": 0.17515377112557987,
+     "step_s_before": 0.17515377112557987,
+     "tokens_per_s_after": 53879422.28908009,
+     "tokens_per_s_before": 53879422.28908009,
+     "waiting_share": 0.0
+    }
+   ],
+   "limits": [
+    {
+     "resource": "compute:sm_tensor",
+     "share": 0.6397962639234401
+    },
+    {
+     "resource": "compute:sm_tensor",
+     "share": 0.6397962639234401
+    }
+   ],
+   "model": "qwen3_8b",
+   "phase": "forward",
+   "refusal_reason": null,
+   "splits": [
+    "tp",
+    "dp"
+   ],
+   "status": "ok",
+   "topology": "nvl72",
+   "trust": {
+    "many chips": "model-only; model-only, extrapolated (measured up to 3 peers)",
+    "one chip": "never compared with a measurement in this phase"
+   }
+  },
+  "command": "vlsr follow network --faster 2x --chip nvidia_b200 --batch 4"
+ },
+ "gqa on a100": {
+  "answer": {
+   "assumptions": [
+    "The hardware installs 8 chips and the step uses 1: the 7 idle ones (550 W) are in no energy or power here.",
+    "actual_time_s of a row is its busy time: the sum over operations of the time that boundary or unit alone would take (the engine's per-operation term); operations overlap terms, so busy times do not add to the step."
+   ],
+   "background": {
+    "by_component_w": {
+     "static": 78.57
+    },
+    "energy_j": 1.3307292155637336,
+    "evidence": "derived",
+    "note": "leakage, standby, always-on clock and power-delivery loss over the step",
+    "provenance": "engine",
+    "static_power_source": "S1 p.14 gives die size and p.34 describes HBM on the same package. S2 p.1 gives the 400 W maximum TDP for the A100 80GB SXM module, used as the advertised power envelope. Yao Table 5.2 and \u00a75.2.2 report 78.57 W per quiescent A100 SXM4 80GB GPU at 1275 MHz, averaged across the eight devices of one system using NVML (https://escholarship.org/content/qt58j8j04k/qt58j8j04k.pdf#page=39).",
+    "static_power_w": 78.57,
+    "step_time_s": 0.01693686159556744
+   },
+   "batch": 16,
+   "boundaries": [
+    {
+     "actual_energy_j": null,
+     "actual_time_s": null,
+     "bandwidth_bytes_per_s": null,
+     "bandwidth_source": null,
+     "bytes_per_step": null,
+     "energy_floor_j": null,
+     "energy_gap_j": null,
+     "energy_per_bit_j": null,
+     "energy_per_bit_source": null,
+     "evidence": "assumption",
+     "level": "register",
+     "name": "operands",
+     "note": "operand registers inside the compute units: their energy is inside the per-MAC and per-operation energies (compute rows); no separate byte count",
+     "present": true,
+     "provenance": "not_modelled",
+     "time_floor_s": null,
+     "time_gap_s": null
+    },
+    {
+     "actual_energy_j": 0.01681610701824,
+     "actual_time_s": 6.782433018124508e-05,
+     "bandwidth_bytes_per_s": 19491840000000.0,
+     "bandwidth_source": "S4 \u00a716.7.3 and S1 Table 4 (164 KB/SM shared), S8 \u00a75.1 (KB = KiB), S7 \u00a72.3.4.2 (32 banks x 32 bits/clock), S13 pp.2-3 (device SM count and core clock)",
+     "bytes_per_step": 1322020992.0,
+     "energy_floor_j": 0.01681610701824,
+     "energy_gap_j": 0.0,
+     "energy_per_bit_j": 1.59e-12,
+     "energy_per_bit_source": "S4 \u00a716.7.3 and S1 Table 4 (164 KB/SM shared), S8 \u00a75.1 (KB = KiB), S7 \u00a72.3.4.2 (32 banks x 32 bits/clock), S13 pp.2-3 (device SM count and core clock)",
+     "evidence": "derived",
+     "level": "local_sram",
+     "name": "smem",
+     "note": "the SRAM next to the compute units",
+     "present": true,
+     "provenance": "engine",
+     "time_floor_s": 6.782433018124508e-05,
+     "time_gap_s": 0.0
+    },
+    {
+     "actual_energy_j": 1.10418816663552,
+     "actual_time_s": 0.008112930496453901,
+     "bandwidth_bytes_per_s": 7219200000000.0,
+     "bandwidth_source": "S1 p.35 (slices and read bandwidth per clock); S13 p.3 (device L2 capacity and core clock); S4 \u00a75.3.2 (transaction size), \u00a716.4.1 (L2-only caching)",
+     "bytes_per_step": 58568867840.0,
+     "energy_floor_j": 1.10418816663552,
+     "energy_gap_j": 0.0,
+     "energy_per_bit_j": 4.71e-12,
+     "energy_per_bit_source": "S1 p.35 (slices and read bandwidth per clock); S13 p.3 (device L2 capacity and core clock); S4 \u00a75.3.2 (transaction size), \u00a716.4.1 (L2-only caching)",
+     "evidence": "derived",
+     "level": "on_die_bus",
+     "name": "l2",
+     "note": "a shared on-die SRAM reached over the on-die network; bytes are its reads and writes; staged bytes are written and read but charged one array access (the fill), so the energy floor is over 29.304 GB",
+     "present": true,
+     "provenance": "engine",
+     "time_floor_s": 0.008112930496453901,
+     "time_gap_s": 0.0
+    },
+    {
+     "actual_energy_j": 0.0,
+     "actual_time_s": 0.004059224964539007,
+     "bandwidth_bytes_per_s": 7219200000000.0,
+     "bandwidth_source": "NVIDIA Ampere Architecture white paper pp. 34\u201335 shows the partitioned L2 and its crossbar between SMs and HBM and gives 5120 B/clk of L2 read bandwidth. The crossbar signaling rate, request framing and traversal delay are not published separately. https://www.nvidia.com/content/dam/en-zz/Solutions/Data-Center/nvidia-ampere-architecture-whitepaper.pdf#page=35",
+     "bytes_per_step": 29304356864.0,
+     "energy_floor_j": 0.0,
+     "energy_gap_j": 0.0,
+     "energy_per_bit_j": 0.0,
+     "energy_per_bit_source": "NVIDIA Ampere Architecture white paper pp. 34\u201335 shows the partitioned L2 and its crossbar between SMs and HBM and gives 5120 B/clk of L2 read bandwidth. The crossbar signaling rate, request framing and traversal delay are not published separately. https://www.nvidia.com/content/dam/en-zz/Solutions/Data-Center/nvidia-ampere-architecture-whitepaper.pdf#page=35",
+     "evidence": "published",
+     "level": "on_die_bus",
+     "name": "l2_crossbar",
+     "note": "noc link; bytes are those of the memory levels routed over it; energy at bit activity 0.5; full duplex, so the time floor is over the busier direction's 29.304 GB",
+     "present": true,
+     "provenance": "paper",
+     "time_floor_s": 0.004059116028368794,
+     "time_gap_s": 1.08936170212931e-07
+    },
+    {
+     "actual_energy_j": 0.01565651337216,
+     "actual_time_s": 0.014352384000000001,
+     "bandwidth_bytes_per_s": 127437500000.0,
+     "bandwidth_source": "JESD235C Table 1 defines eight or nine DDR column command pins per 128-DQ channel. Five 1024-DQ stacks give 40 channels. Counting the eight-pin baseline gives 320 column pins; the two pseudochannels of a channel share them. NVIDIA does not publish the programmed command clock or the mapping of crossbar packets to device commands. JEDEC JESD235C, cited by document number.",
+     "bytes_per_step": 0,
+     "energy_floor_j": 0.0,
+     "energy_gap_j": 0.01565651337216,
+     "energy_per_bit_j": 1.07e-12,
+     "energy_per_bit_source": "JESD235C Table 1 defines eight or nine DDR column command pins per 128-DQ channel. Five 1024-DQ stacks give 40 channels. Counting the eight-pin baseline gives 320 column pins; the two pseudochannels of a channel share them. NVIDIA does not publish the programmed command clock or the mapping of crossbar packets to device commands. JEDEC JESD235C, cited by document number.",
+     "evidence": "published",
+     "level": "die_edge",
+     "name": "hbm_column_ca",
+     "note": "interposer_25d link; bytes are those of the memory levels routed over it; energy at bit activity 0.5; no memory level routes over it in the engine, so its bytes are those of the levels it serves",
+     "present": true,
+     "provenance": "datasheet",
+     "time_floor_s": 0.0,
+     "time_gap_s": 0.014352384000000001
+    },
+    {
+     "actual_energy_j": 0.25050421395456,
+     "actual_time_s": 0.014352384000000001,
+     "bandwidth_bytes_per_s": 2039000000000.0,
+     "bandwidth_source": "A100 datasheet p.1, 80GB SXM column (S2), gives 2039 GB/s. NVIDIA's SPEChpc 2021 disclosure, p.4, identifies the A100-SXM-80GB and its 5120-bit memory bus (https://www.spec.org/hpg/hpc2021/results/res2021q4/hpc2021-20210917-00056.pdf). The effective lane rate is published peak GB/s times 8 divided by aggregate DQ width. One DQ carries one bit per transfer and is shared between reads and writes. This is installed data supply on the HBM read-return and write-payload route. JESD235C p.108 Table 67 gives a 3.5 ns maximum CK-to-read-strobe skew tDQSCK at 3.2 Gb/s. It is this link's delay. The HBM tier's measured dependent-load read latency already contains it (memory.hbm.latency_scope.read lists data_path), so reads are not charged for it again. For independent, balanced reference traffic the DQ toggle probability is 2 \u00d7 0.5 \u00d7 0.5 = 0.5.",
+     "bytes_per_step": 29264510976.0,
+     "energy_floor_j": 0.25050421395456,
+     "energy_gap_j": 0.0,
+     "energy_per_bit_j": 1.07e-12,
+     "energy_per_bit_source": "A100 datasheet p.1, 80GB SXM column (S2), gives 2039 GB/s. NVIDIA's SPEChpc 2021 disclosure, p.4, identifies the A100-SXM-80GB and its 5120-bit memory bus (https://www.spec.org/hpg/hpc2021/results/res2021q4/hpc2021-20210917-00056.pdf). The effective lane rate is published peak GB/s times 8 divided by aggregate DQ width. One DQ carries one bit per transfer and is shared between reads and writes. This is installed data supply on the HBM read-return and write-payload route. JESD235C p.108 Table 67 gives a 3.5 ns maximum CK-to-read-strobe skew tDQSCK at 3.2 Gb/s. It is this link's delay. The HBM tier's measured dependent-load read latency already contains it (memory.hbm.latency_scope.read lists data_path), so reads are not charged for it again. For independent, balanced reference traffic the DQ toggle probability is 2 \u00d7 0.5 \u00d7 0.5 = 0.5.",
+     "evidence": "published",
+     "level": "die_edge",
+     "name": "hbm_phy",
+     "note": "interposer_25d link; bytes are those of the memory levels routed over it; energy at bit activity 0.5",
+     "present": true,
+     "provenance": "datasheet",
+     "time_floor_s": 0.014352384,
+     "time_gap_s": 1.734723475976807e-18
+    },
+    {
+     "actual_energy_j": 1.6451776457932799,
+     "actual_time_s": 0.01674145685970773,
+     "bandwidth_bytes_per_s": 2039000000000.0,
+     "bandwidth_source": "S2 p.1 (80GB SXM column, HBM2e); S1 p.34 (on-package stacks); S4 \u00a75.3.2, \u00a716.7.2 and \u00a716.4.2 (transactions, L2 caching); S11 (measured BabelStream 4.0 Copy on an A100-SXM4-80GB) and S12 (BabelStream 4.0 byte and unit convention)",
+     "bytes_per_step": 29264510976.0,
+     "energy_floor_j": 1.6451776457932799,
+     "energy_gap_j": 0.0,
+     "energy_per_bit_j": 7.0271875e-12,
+     "energy_per_bit_source": "S2 p.1 (80GB SXM column, HBM2e); S1 p.34 (on-package stacks); S4 \u00a75.3.2, \u00a716.7.2 and \u00a716.4.2 (transactions, L2 caching); S11 (measured BabelStream 4.0 Copy on an A100-SXM4-80GB) and S12 (BabelStream 4.0 byte and unit convention)",
+     "evidence": "derived",
+     "level": "hbm",
+     "name": "hbm",
+     "note": "hbm2e devices (package_25d): array, TSV and base die",
+     "present": true,
+     "provenance": "engine",
+     "time_floor_s": 0.014352384,
+     "time_gap_s": 0.002389072859707731
+    },
+    {
+     "actual_energy_j": null,
+     "actual_time_s": null,
+     "bandwidth_bytes_per_s": 300000000000.0,
+     "bandwidth_source": "NVIDIA Ampere whitepaper pp.16\u201317 and 52 gives 12 NVLinks per GPU and the eight-GPU DGX A100 NVSwitch topology (https://images.nvidia.com/aem-dam/en-zz/Solutions/data-center/nvidia-ampere-architecture-whitepaper.pdf#page=17). Yao p.30 Table 5.3 and sections 5.3.4\u20135.3.5 give a payload coefficient of 214.03 pJ per transmitted byte for NCCL Simple Ring all-reduce on A100 SXM4 80GB systems, or 214.03 / 8 = 26.75375 pJ/bit over the GPU-NVSwitch-GPU path, 13.376875 pJ/bit for each of its two links. The same table gives 10.38 us fixed overhead per serial Ring step on A100 SXM4 80GB, including the software path and synchronization, or 5.19 us for each of the step's two links (https://escholarship.org/content/qt58j8j04k/qt58j8j04k.pdf#page=41).",
+     "bytes_per_step": 0,
+     "energy_floor_j": 0.0,
+     "energy_gap_j": null,
+     "energy_per_bit_j": 2.675375e-11,
+     "energy_per_bit_source": "NVIDIA Ampere whitepaper pp.16\u201317 and 52 gives 12 NVLinks per GPU and the eight-GPU DGX A100 NVSwitch topology (https://images.nvidia.com/aem-dam/en-zz/Solutions/data-center/nvidia-ampere-architecture-whitepaper.pdf#page=17). Yao p.30 Table 5.3 and sections 5.3.4\u20135.3.5 give a payload coefficient of 214.03 pJ per transmitted byte for NCCL Simple Ring all-reduce on A100 SXM4 80GB systems, or 214.03 / 8 = 26.75375 pJ/bit over the GPU-NVSwitch-GPU path, 13.376875 pJ/bit for each of its two links. The same table gives 10.38 us fixed overhead per serial Ring step on A100 SXM4 80GB, including the software path and synchronization, or 5.19 us for each of the step's two links (https://escholarship.org/content/qt58j8j04k/qt58j8j04k.pdf#page=41).",
+     "evidence": "published",
+     "level": "scale_up",
+     "name": "interconnect",
+     "note": "one chip: no scale-up traffic",
+     "present": false,
+     "provenance": "paper",
+     "time_floor_s": 0.0,
+     "time_gap_s": null
+    },
+    {
+     "actual_energy_j": null,
+     "actual_time_s": null,
+     "bandwidth_bytes_per_s": null,
+     "bandwidth_source": null,
+     "bytes_per_step": 0.0,
+     "energy_floor_j": null,
+     "energy_gap_j": null,
+     "energy_per_bit_j": null,
+     "energy_per_bit_source": null,
+     "evidence": "assumption",
+     "level": "scale_out",
+     "name": "network_levels",
+     "note": "one chip: no scale-out traffic (N chips: roofline_report(chips=N), vlsr.rack)",
+     "present": false,
+     "provenance": "not_modelled",
+     "time_floor_s": null,
+     "time_gap_s": null
+    },
+    {
+     "actual_energy_j": null,
+     "actual_time_s": null,
+     "bandwidth_bytes_per_s": null,
+     "bandwidth_source": null,
+     "bytes_per_step": null,
+     "energy_floor_j": null,
+     "energy_gap_j": null,
+     "energy_per_bit_j": null,
+     "energy_per_bit_source": null,
+     "evidence": "assumption",
+     "level": "rack",
+     "name": "rack",
+     "note": "one chip: no rack network (N chips: roofline_report(chips=N), vlsr.rack)",
+     "present": false,
+     "provenance": "not_modelled",
+     "time_floor_s": null,
+     "time_gap_s": null
+    }
+   ],
+   "chip": "nvidia_a100_sxm4_80gb",
+   "chips": 1,
+   "command": "roofline",
+   "compute": [
+    {
+     "actual_energy_j": 0.1117329031168,
+     "actual_time_s": 0.0015588765957446809,
+     "energy_floor_j": 0.11173290311680009,
+     "energy_gap_j": -9.71445146547012e-17,
+     "energy_per_op_j": 6.999999999999999e-13,
+     "energy_per_op_source": "S1 p.19-39 (Tensor Core rates p.20-28, MMA tile p.32/39); S2 (peaks of the 80GB SXM part); S13 pp.2-3 (device SM count and core clock)",
+     "evidence": "derived",
+     "flops_per_step": 160323079168.0,
+     "note": "tensor_core; peak and energy per FLOP quoted at bf16 format (100% of its FLOPs); floors summed per operation at each operation's own format and the unit's peak",
+     "peak_flops_per_s": 311869440000000.0,
+     "peak_source": "S1 p.19-39 (Tensor Core rates p.20-28, MMA tile p.32/39); S2 (peaks of the 80GB SXM part); S13 pp.2-3 (device SM count and core clock)",
+     "provenance": "engine",
+     "time_floor_s": 0.0005140711419753086,
+     "time_gap_s": 0.0010448054537693721,
+     "unit": "sm_tensor"
+    },
+    {
+     "actual_energy_j": 0.02057354515504416,
+     "actual_time_s": 8.699343314946151e-05,
+     "energy_floor_j": 0.02057354515504416,
+     "energy_gap_j": 0.0,
+     "energy_per_op_j": 1.7630537940633142e-10,
+     "energy_per_op_source": "S4 \u00a716.7.1 and Table 4 (CUDA C++ Programming Guide 12.6, compute capability 8.0); S9 Table 5 (FP32 min/max, conversions); S13 pp.2-3 (device SM count and core clock)",
+     "evidence": "derived",
+     "flops_per_step": 116692668.28000899,
+     "note": "vector; peak and energy per FLOP quoted at fp32 format (88% of its FLOPs); vector roofline: sum over element-operation classes of count / class rate (the engine's term), since transcendental, divide and compare classes carry no FLOPs; peak = flops_per_cycle x count x clock (FMA rate); effective 1341.40 GFLOP/s over the busy time; energy per FLOP is the step's effective value",
+     "peak_flops_per_s": 19491840000000.0,
+     "peak_source": "S4 \u00a716.7.1 and Table 4 (CUDA C++ Programming Guide 12.6, compute capability 8.0); S9 Table 5 (FP32 min/max, conversions); S13 pp.2-3 (device SM count and core clock)",
+     "provenance": "engine",
+     "time_floor_s": 8.699343314946151e-05,
+     "time_gap_s": 0.0,
+     "unit": "sm_fp32"
+    },
+    {
+     "actual_energy_j": 0.011927916841312057,
+     "actual_time_s": 4.716176122931441e-05,
+     "energy_floor_j": 0.011927916841312057,
+     "energy_gap_j": 0.0,
+     "energy_per_op_j": 3.1750782861935364e-10,
+     "energy_per_op_source": "S4 \u00a716.7.1 and Table 4 (compute capability 8.0), \u00a75.4.1 (__fdividef); S13 pp.2-3 (device SM count and core clock)",
+     "evidence": "assumption",
+     "flops_per_step": 37567315.71999101,
+     "note": "vector; peak and energy per FLOP quoted at fp32 format (66% of its FLOPs); vector roofline: sum over element-operation classes of count / class rate (the engine's term), since transcendental, divide and compare classes carry no FLOPs; peak = flops_per_cycle x count x clock (FMA rate); effective 796.56 GFLOP/s over the busy time; energy per FLOP is the step's effective value",
+     "peak_flops_per_s": null,
+     "peak_source": "S4 \u00a716.7.1 and Table 4 (compute capability 8.0), \u00a75.4.1 (__fdividef); S13 pp.2-3 (device SM count and core clock)",
+     "provenance": "not_modelled",
+     "time_floor_s": 4.716176122931441e-05,
+     "time_gap_s": 0.0,
+     "unit": "sm_sfu"
+    }
+   ],
+   "context": 32768,
+   "exit_code": 0,
+   "hooks": {
+    "mapper": {
+     "default_for_arrays": "accelforge",
+     "seconds_planned_by": {
+      "analytic": 0.01681636683207448
+     }
+    },
+    "precision": {
+     "activations": "bf16",
+     "compute": "bf16",
+     "kv_cache": "bf16",
+     "weights": "bf16"
+    }
+   },
+   "model": "docs/results/arch_models/configs/gqa/config.json",
+   "phase": "decode",
+   "refusal_reason": null,
+   "schema_version": 1,
+   "status": "ok",
+   "summary": {
+    "binding_boundary": "hbm_phy",
+    "binding_floor": "hbm_phy",
+    "energy_floor_j": 4.4916497140784895,
+    "energy_gap_j": 0.015656513372160674,
+    "energy_unattributed_j": 6.661338147750939e-16,
+    "floor_limited_by": "hbm_phy",
+    "j_per_token": 0.28170663921566563,
+    "power_w": 266.1240514966634,
+    "step_energy_j": 4.50730622745065,
+    "step_time_s": 0.01693686159556744,
+    "time_bound_by": "hbm",
+    "time_bound_by_row_s": {
+     "compute:sm_fp32": 1.674426333858681e-05,
+     "compute:sm_sfu": 3.014723593380613e-06,
+     "hbm": 0.016776685804994463,
+     "l2": 6.451326028368793e-06,
+     "memory_completion": 1.3470714119685613e-05
+    },
+    "time_bound_margin": 0.9990019325906669,
+    "time_bound_s": 0.016776685804994463,
+    "time_floor_s": 0.014352384,
+    "time_gap_s": 0.002584477595567441,
+    "tokens_per_s": 944.685053350579
+   },
+   "tokens_per_step": 16
+  },
+  "command": "vlsr roofline docs/results/arch_models/configs/gqa/config.json nvidia_a100_sxm4_80gb --batch 16 --context 32768"
+ },
+ "gqa on ours": {
+  "answer": {
+   "assumptions": [
+    "No energy per bit stated for: memory_controller:hbm (no energy floor for them).",
+    "actual_time_s of a row is its busy time: the sum over operations of the time that boundary or unit alone would take (the engine's per-operation term); operations overlap terms, so busy times do not add to the step."
+   ],
+   "background": {
+    "by_component_w": {
+     "clock:mxu": 10.428649147070546,
+     "clock:vpu": 0.5616482703060885,
+     "grid_loss:logic": 0.07897954910833743,
+     "static": 31.637514507328312,
+     "static:grid_loss:logic": 0.054725301161890366
+    },
+    "energy_j": 2.8425063469429968,
+    "evidence": "derived",
+    "note": "leakage, standby, always-on clock and power-delivery loss over the step",
+    "provenance": "engine",
+    "static_power_source": "engine (static, clock and delivery-loss energy over the step)",
+    "static_power_w": 42.76151677497518,
+    "step_time_s": 0.066473468700869
+   },
+   "batch": 16,
+   "boundaries": [
+    {
+     "actual_energy_j": null,
+     "actual_time_s": null,
+     "bandwidth_bytes_per_s": null,
+     "bandwidth_source": null,
+     "bytes_per_step": null,
+     "energy_floor_j": null,
+     "energy_gap_j": null,
+     "energy_per_bit_j": null,
+     "energy_per_bit_source": null,
+     "evidence": "assumption",
+     "level": "register",
+     "name": "operands",
+     "note": "operand registers inside the compute units: their energy is inside the per-MAC and per-operation energies (compute rows); no separate byte count",
+     "present": true,
+     "provenance": "not_modelled",
+     "time_floor_s": null,
+     "time_gap_s": null
+    },
+    {
+     "actual_energy_j": 0.049917921576883954,
+     "actual_time_s": 0.04937847547392,
+     "bandwidth_bytes_per_s": 339919269173.5713,
+     "bandwidth_source": "Design: default SRAM layout and its aggregate bank service bound. Macro area and access latency derive from FreePDK45 OpenRAM. openram backend: 512 x 4 KB macros (512 x 64 b, 1 bank(s), 1rw); 256 accessed per cycle at 0.5 GHz; energy = macro read 0.1209 pJ/b [table:spice_full] + distribution 0.09936 pJ/b (caller-supplied); area/latency include caller-supplied distribution 0 mm2 / 0.438384 ns; OpenRAM 1.2.48 freepdk45 TT/1.0V/25.0C; exact; energy basis table:spice_full; ngspice energies are on OpenRAM's schematic netlist without wire or junction-area parasitics (a lower bound for a fabricated macro); table data/openram/freepdk45.json. Distribution: 8 local H-trees, each serving 64 macros and 32 active ports across 1.75 mm of wire. Configuration: Design: the fabric_hbm reference local SRAM.",
+     "bytes_per_step": 16784695296.0,
+     "energy_floor_j": 0.04880328921218746,
+     "energy_gap_j": 0.0011146323646964926,
+     "energy_per_bit_j": 3.634508130139983e-13,
+     "energy_per_bit_source": "Design: default SRAM layout and its aggregate bank service bound. Macro area and access latency derive from FreePDK45 OpenRAM. openram backend: 512 x 4 KB macros (512 x 64 b, 1 bank(s), 1rw); 256 accessed per cycle at 0.5 GHz; energy = macro read 0.1209 pJ/b [table:spice_full] + distribution 0.09936 pJ/b (caller-supplied); area/latency include caller-supplied distribution 0 mm2 / 0.438384 ns; OpenRAM 1.2.48 freepdk45 TT/1.0V/25.0C; exact; energy basis table:spice_full; ngspice energies are on OpenRAM's schematic netlist without wire or junction-area parasitics (a lower bound for a fabricated macro); table data/openram/freepdk45.json. Distribution: 8 local H-trees, each serving 64 macros and 32 active ports across 1.75 mm of wire. Configuration: Design: the fabric_hbm reference local SRAM.",
+     "evidence": "characterized",
+     "level": "local_sram",
+     "name": "local",
+     "note": "the SRAM next to the compute units; writes cost 0.386 pJ/bit, and the floor takes the cheaper direction",
+     "present": true,
+     "provenance": "spice",
+     "time_floor_s": 0.04937847547392,
+     "time_gap_s": 0.0
+    },
+    {
+     "actual_energy_j": 0.011613193942033407,
+     "actual_time_s": 0.0038250903609,
+     "bandwidth_bytes_per_s": 679838538347.1426,
+     "bandwidth_source": "Design: default SRAM layout and its aggregate bank service bound. Macro area and access latency derive from FreePDK45 OpenRAM. openram backend: 4096 x 4 KB macros (512 x 64 b, 1 bank(s), 1rw); 512 accessed per cycle at 0.5 GHz; energy = macro read 0.1209 pJ/b [table:spice_full] + distribution 0.2848 pJ/b (caller-supplied); area/latency include caller-supplied distribution 0 mm2 / 1.26192 ns; OpenRAM 1.2.48 freepdk45 TT/1.0V/25.0C; exact; energy basis table:spice_full; ngspice energies are on OpenRAM's schematic netlist without wire or junction-area parasitics (a lower bound for a fabricated macro); table data/openram/freepdk45.json. Distribution: 8 local H-trees, each serving 512 macros and 64 active ports across 4.95 mm of wire. Configuration: Design: the fabric_hbm reference shared SRAM.",
+     "bytes_per_step": 2600443840.0,
+     "energy_floor_j": 0.011418125499596898,
+     "energy_gap_j": 0.00019506844243650893,
+     "energy_per_bit_j": 5.48854647616467e-13,
+     "energy_per_bit_source": "Design: default SRAM layout and its aggregate bank service bound. Macro area and access latency derive from FreePDK45 OpenRAM. openram backend: 4096 x 4 KB macros (512 x 64 b, 1 bank(s), 1rw); 512 accessed per cycle at 0.5 GHz; energy = macro read 0.1209 pJ/b [table:spice_full] + distribution 0.2848 pJ/b (caller-supplied); area/latency include caller-supplied distribution 0 mm2 / 1.26192 ns; OpenRAM 1.2.48 freepdk45 TT/1.0V/25.0C; exact; energy basis table:spice_full; ngspice energies are on OpenRAM's schematic netlist without wire or junction-area parasitics (a lower bound for a fabricated macro); table data/openram/freepdk45.json. Distribution: 8 local H-trees, each serving 512 macros and 64 active ports across 4.95 mm of wire. Configuration: Design: the fabric_hbm reference shared SRAM.",
+     "evidence": "characterized",
+     "level": "on_die_bus",
+     "name": "sram",
+     "note": "a shared on-die SRAM reached over the on-die network; bytes are its reads and writes; writes cost 0.571 pJ/bit, and the floor takes the cheaper direction",
+     "present": true,
+     "provenance": "spice",
+     "time_floor_s": 0.0038250903608999997,
+     "time_gap_s": 4.336808689942018e-19
+    },
+    {
+     "actual_energy_j": 0.12539883835455384,
+     "actual_time_s": 0.03053691464439859,
+     "bandwidth_bytes_per_s": 1127310388782.664,
+     "bandwidth_source": "design: one striped controller-to-bank bus on a 45 nm upper metal layer. Pitch, sizing, delay and power use the silicon link derivation and Nangate45 endpoint cell data. | silicon.links wire_2d: Elmore/alpha-power full-swing driver chain + repeaters, meet_clock sizing; tech 45nm_freepdk45_vtl [FreePDK45 NMOS_VTL / PMOS_VTL (PTM-derived, tuned to Fujitsu bulk 45 nm); FO4 10.28 ps (spice)]; analytical, not SPICE-calibrated",
+     "bytes_per_step": 27539664896.0,
+     "energy_floor_j": 0.10601259978088026,
+     "energy_gap_j": 0.01938623857367358,
+     "energy_per_bit_j": 4.811814167911229e-13,
+     "energy_per_bit_source": "design: one striped controller-to-bank bus on a 45 nm upper metal layer. Pitch, sizing, delay and power use the silicon link derivation and Nangate45 endpoint cell data. | silicon.links wire_2d: Elmore/alpha-power full-swing driver chain + repeaters, meet_clock sizing; tech 45nm_freepdk45_vtl [FreePDK45 NMOS_VTL / PMOS_VTL (PTM-derived, tuned to Fujitsu bulk 45 nm); FO4 10.28 ps (spice)]; analytical, not SPICE-calibrated",
+     "evidence": "derived",
+     "level": "on_die_bus",
+     "name": "logic_controller_to_bank",
+     "note": "wire_2d link; bytes are those of the memory levels routed over it; energy at bit activity 0.5",
+     "present": true,
+     "provenance": "engine",
+     "time_floor_s": 0.02442953171551887,
+     "time_gap_s": 0.006107382928879718
+    },
+    {
+     "actual_energy_j": 0.00662041067307841,
+     "actual_time_s": null,
+     "bandwidth_bytes_per_s": null,
+     "bandwidth_source": null,
+     "bytes_per_step": 27539664896.0,
+     "energy_floor_j": null,
+     "energy_gap_j": null,
+     "energy_per_bit_j": null,
+     "energy_per_bit_source": null,
+     "evidence": "derived",
+     "level": "die_edge",
+     "name": "memory_controller:hbm",
+     "note": "the memory controller in front of this level: energy as the engine charges it (no per-bit constant, so no floor of its own)",
+     "present": true,
+     "provenance": "engine",
+     "time_floor_s": null,
+     "time_gap_s": null
+    },
+    {
+     "actual_energy_j": 0.052610111439381345,
+     "actual_time_s": 0.006723551,
+     "bandwidth_bytes_per_s": 4096000000000.0,
+     "bandwidth_source": "Design attachment hbm_rdl (geometry from catalog hbm_interposer; link derived by silicon.links): Abstract FreePDK45 full-swing RDL lanes at 1.1 V and the JESD270-4 8 Gb/s inventory rate. Physical HBM4 PHY and voltage compatibility are unresolved. ESD: 30 V CDM trial target based on JEDEC JEP196 assembly guidance (docs/ESD.md). RDL resistance from bulk copper resistivity (CRC Handbook, 293 K) and the declared technology cross-section. Shoreline density from the technology's interposer bump field and the derived static power and ground pads. The trial route is 4 mm with an 8 mm design envelope; circuit closure is checked at the actual route. | silicon.links interposer_25d: Elmore/alpha-power full-swing driver chain, meet_clock sizing; tech 45nm_freepdk45_vtl [FreePDK45 NMOS_VTL / PMOS_VTL (PTM-derived, tuned to Fujitsu bulk 45 nm); FO4 10.28 ps (spice)]; analytical, not SPICE-calibrated",
+     "bytes_per_step": 27539664896.0,
+     "energy_floor_j": 0.052610111439381345,
+     "energy_gap_j": 0.0,
+     "energy_per_bit_j": 2.4961443914998316e-13,
+     "energy_per_bit_source": "Design attachment hbm_rdl (geometry from catalog hbm_interposer; link derived by silicon.links): Abstract FreePDK45 full-swing RDL lanes at 1.1 V and the JESD270-4 8 Gb/s inventory rate. Physical HBM4 PHY and voltage compatibility are unresolved. ESD: 30 V CDM trial target based on JEDEC JEP196 assembly guidance (docs/ESD.md). RDL resistance from bulk copper resistivity (CRC Handbook, 293 K) and the declared technology cross-section. Shoreline density from the technology's interposer bump field and the derived static power and ground pads. The trial route is 4 mm with an 8 mm design envelope; circuit closure is checked at the actual route. | silicon.links interposer_25d: Elmore/alpha-power full-swing driver chain, meet_clock sizing; tech 45nm_freepdk45_vtl [FreePDK45 NMOS_VTL / PMOS_VTL (PTM-derived, tuned to Fujitsu bulk 45 nm); FO4 10.28 ps (spice)]; analytical, not SPICE-calibrated",
+     "evidence": "derived",
+     "level": "die_edge",
+     "name": "hbm_attachment",
+     "note": "interposer_25d link; bytes are those of the memory levels routed over it; energy at bit activity 0.5; full duplex, so the time floor is over the busier direction's 27.539 GB; the data toggles less than that (0.2388 pJ/bit), which sets the energy floor",
+     "present": true,
+     "provenance": "engine",
+     "time_floor_s": 0.006723359,
+     "time_gap_s": 1.92000000000421e-07
+    },
+    {
+     "actual_energy_j": 0.75008142659534,
+     "actual_time_s": 0.009896725377497449,
+     "bandwidth_bytes_per_s": 4096000000000.0,
+     "bandwidth_source": "JEDEC JESD270-4, Interface width and maximum data rate",
+     "bytes_per_step": 27539664896.0,
+     "energy_floor_j": 0.70392189547324,
+     "energy_gap_j": 0.04615953112210003,
+     "energy_per_bit_j": 3.195062845362917e-12,
+     "energy_per_bit_source": "Assumption: the HBM3E device energy (CMU SAFARI currents) applied to HBM4, for which none is published",
+     "evidence": "assumption",
+     "level": "hbm",
+     "name": "hbm",
+     "note": "hbm4 devices (package_25d): array, TSV and base die; 0.001 GB of it written, at 2.276 pJ/bit",
+     "present": true,
+     "provenance": "assumption",
+     "time_floor_s": 0.006723551,
+     "time_gap_s": 0.003173174377497448
+    },
+    {
+     "actual_energy_j": null,
+     "actual_time_s": null,
+     "bandwidth_bytes_per_s": null,
+     "bandwidth_source": null,
+     "bytes_per_step": 0,
+     "energy_floor_j": null,
+     "energy_gap_j": null,
+     "energy_per_bit_j": null,
+     "energy_per_bit_source": null,
+     "evidence": "assumption",
+     "level": "scale_up",
+     "name": "interconnect",
+     "note": "one chip: no scale-up traffic",
+     "present": false,
+     "provenance": "not_modelled",
+     "time_floor_s": null,
+     "time_gap_s": null
+    },
+    {
+     "actual_energy_j": null,
+     "actual_time_s": null,
+     "bandwidth_bytes_per_s": null,
+     "bandwidth_source": null,
+     "bytes_per_step": 0.0,
+     "energy_floor_j": null,
+     "energy_gap_j": null,
+     "energy_per_bit_j": null,
+     "energy_per_bit_source": null,
+     "evidence": "assumption",
+     "level": "scale_out",
+     "name": "network_levels",
+     "note": "one chip: no scale-out traffic (N chips: roofline_report(chips=N), vlsr.rack)",
+     "present": false,
+     "provenance": "not_modelled",
+     "time_floor_s": null,
+     "time_gap_s": null
+    },
+    {
+     "actual_energy_j": null,
+     "actual_time_s": null,
+     "bandwidth_bytes_per_s": null,
+     "bandwidth_source": null,
+     "bytes_per_step": null,
+     "energy_floor_j": null,
+     "energy_gap_j": null,
+     "energy_per_bit_j": null,
+     "energy_per_bit_source": null,
+     "evidence": "assumption",
+     "level": "rack",
+     "name": "rack",
+     "note": "one chip: no rack network (N chips: roofline_report(chips=N), vlsr.rack)",
+     "present": false,
+     "provenance": "not_modelled",
+     "time_floor_s": null,
+     "time_gap_s": null
+    }
+   ],
+   "chip": "nw45_vlsr_realistic",
+   "chips": 1,
+   "command": "roofline",
+   "compute": [
+    {
+     "actual_energy_j": 0.8286417293981168,
+     "actual_time_s": 0.047833350382079996,
+     "energy_floor_j": 0.6193991984781416,
+     "energy_gap_j": 0.20924253091997513,
+     "energy_per_op_j": 5.493436770282311e-12,
+     "energy_per_op_source": "Independent weight-buffered engines fed by local banks; Raptor slices provide architecture precedent. (Design: chosen 45 nm bank size and count. Raptor gives architectural context for independent tile engines. https://prashantnair.bitbucket.io/assets/pdf/nair2026raptor.pdf). Gemmini int8 64\u00d764, stock Gemmini MAC, assembled from 8\u00d78 copies of the routed 8\u00d78 block in data/openroad/nangate45_gemmini_blocks.json; wires between blocks, clock tree and edge registers are priced analytically, power-grid IR drop is not modelled. A new block design is characterized once with: NW_STAGES='elaborate block' physical/openroad/gemmini/run_assembly.sh WORK int8 8 8 0 0 PERIOD_NS Gemmini bf16 64\u00d732, Rocket Chip fused MAC with 2 internal registers, assembled from 8\u00d74 copies of the routed 8\u00d78 block in data/openroad/nangate45_gemmini_blocks.json; wires between blocks, clock tree and edge registers are priced analytically, power-grid IR drop is not modelled. A new block design is characterized once with: NW_STAGES='elaborate block' physical/openroad/gemmini/run_assembly.sh WORK bf16 8 8 0 2 PERIOD_NS",
+     "evidence": "characterized",
+     "flops_per_step": 160338807808.0,
+     "note": "systolic; peak and energy per FLOP quoted at bf16 format (65% of its FLOPs); floors summed per operation at each operation's own format and the unit's peak",
+     "peak_flops_per_s": 5438708306777.141,
+     "peak_source": "Independent weight-buffered engines fed by local banks; Raptor slices provide architecture precedent. (Design: chosen 45 nm bank size and count. Raptor gives architectural context for independent tile engines. https://prashantnair.bitbucket.io/assets/pdf/nair2026raptor.pdf). Gemmini int8 64\u00d764, stock Gemmini MAC, assembled from 8\u00d78 copies of the routed 8\u00d78 block in data/openroad/nangate45_gemmini_blocks.json; wires between blocks, clock tree and edge registers are priced analytically, power-grid IR drop is not modelled. A new block design is characterized once with: NW_STAGES='elaborate block' physical/openroad/gemmini/run_assembly.sh WORK int8 8 8 0 0 PERIOD_NS Gemmini bf16 64\u00d732, Rocket Chip fused MAC with 2 internal registers, assembled from 8\u00d74 copies of the routed 8\u00d78 block in data/openroad/nangate45_gemmini_blocks.json; wires between blocks, clock tree and edge registers are priced analytically, power-grid IR drop is not modelled. A new block design is characterized once with: NW_STAGES='elaborate block' physical/openroad/gemmini/run_assembly.sh WORK bf16 8 8 0 2 PERIOD_NS",
+     "provenance": "engine",
+     "time_floor_s": 0.024281818456680003,
+     "time_gap_s": 0.023551531925399993,
+     "unit": "mxu"
+    },
+    {
+     "actual_energy_j": 0.014123671947395248,
+     "actual_time_s": 0.0068864389055999994,
+     "energy_floor_j": 0.014123671947395248,
+     "energy_gap_j": 0.0,
+     "energy_per_op_j": 6.883492932020492e-10,
+     "energy_per_op_source": "CVFPU/FPnew and Ara execution blocks, Nangate45 TypTyp detailed route and gate activity.",
+     "evidence": "derived",
+     "flops_per_step": 20518176.0,
+     "note": "vector; peak and energy per FLOP quoted at bf16 format (61% of its FLOPs); vector roofline: sum over element-operation classes of count / class rate (the engine's term), since transcendental, divide and compare classes carry no FLOPs; peak = flops_per_cycle x count x clock (FMA rate); effective 2.98 GFLOP/s over the busy time; energy per FLOP is the step's effective value",
+     "peak_flops_per_s": 339919269173.5713,
+     "peak_source": "CVFPU/FPnew and Ara execution blocks, Nangate45 TypTyp detailed route and gate activity.",
+     "provenance": "engine",
+     "time_floor_s": 0.0068864389055999994,
+     "time_gap_s": 0.0,
+     "unit": "vpu"
+    }
+   ],
+   "context": 32768,
+   "exit_code": 0,
+   "hooks": {
+    "mapper": {
+     "default_for_arrays": "accelforge",
+     "seconds_planned_by": {
+      "accelforge": 0.06537716525186701,
+      "analytic": 0.0010963034490019986
+     }
+    },
+    "precision": {
+     "activations": "int8",
+     "compute": "int8",
+     "kv_cache": "bf16",
+     "weights": "int8"
+    }
+   },
+   "model": "docs/results/arch_models/configs/gqa/config.json",
+   "phase": "decode",
+   "refusal_reason": null,
+   "schema_version": 1,
+   "status": "ok",
+   "summary": {
+    "binding_boundary": "local",
+    "binding_floor": "local",
+    "energy_floor_j": 4.39879523877382,
+    "energy_gap_j": 0.28271841209596094,
+    "energy_unattributed_j": 1.3322676295501878e-15,
+    "floor_limited_by": "local",
+    "j_per_token": 0.2925946031793613,
+    "power_w": 70.42679947900147,
+    "step_energy_j": 4.681513650869781,
+    "step_time_s": 0.066473468700869,
+    "time_bound_by": "local",
+    "time_bound_by_row_s": {
+     "compute:mxu": 0.00018602134212147503,
+     "compute:vpu": 0.00036470903641983726,
+     "local": 0.06254643977854676,
+     "memory_completion": 1.365364758435771e-07,
+     "sram": 0.0033761620073051698
+    },
+    "time_bound_margin": 0.9460215158647097,
+    "time_bound_s": 0.06254643977854676,
+    "time_floor_s": 0.04937847547392,
+    "time_gap_s": 0.017094993226948997,
+    "tokens_per_s": 240.69753410943687
+   },
+   "tokens_per_step": 16
+  },
+  "command": "vlsr roofline docs/results/arch_models/configs/gqa/config.json nw45_vlsr_realistic --batch 16 --context 32768"
+ },
+ "memory": {
+  "answer": {
+   "chip": "nvidia_a100_sxm4_80gb",
+   "command": "memory",
+   "contexts": [
+    {
+     "best": "HBM",
+     "cache_bytes_a_user": 1207959552.0,
+     "context": 8192,
+     "left_bytes": 69517023104.0,
+     "load_s": {
+      "cxl": 0.048708046451612905,
+      "flash": 0.08628282514285714,
+      "host": 0.048708046451612905
+     },
+     "model": "data/models/qwen3_8b/config.json",
+     "new_prompt": {
+      "chip": "nvidia_a100_sxm4_80gb",
+      "context": 8192,
+      "joules": 174.4,
+      "model": "qwen3_8b",
+      "seconds": 0.5643
+     },
+     "read_bytes_a_token": 1207959552.0,
+     "rows": [
+      {
+       "j_per_token": 0.33831176493767123,
+       "pause_s": 0.019964934103876675,
+       "placement": "HBM",
+       "refused": null,
+       "tier": null,
+       "tokens_per_s": 801.4050993984104,
+       "user_tokens_per_s": 50.08781871240065,
+       "users": 57
+      },
+      {
+       "j_per_token": 6.651372539832002,
+       "pause_s": 0.7801152231117015,
+       "placement": "host",
+       "refused": null,
+       "tier": "host",
+       "tokens_per_s": 20.510068357215783,
+       "user_tokens_per_s": 1.2818792723259864,
+       "users": 423
+      },
+      {
+       "j_per_token": 7.914669661239516,
+       "pause_s": 0.7801197231117014,
+       "placement": "cxl",
+       "refused": null,
+       "tier": "cxl",
+       "tokens_per_s": 20.509938953142047,
+       "user_tokens_per_s": 1.281871184571378,
+       "users": 635
+      },
+      {
+       "j_per_token": 10.045596502064308,
+       "pause_s": 1.3873089581716092,
+       "placement": "flash",
+       "refused": null,
+       "tier": "flash",
+       "tokens_per_s": 11.536711966931529,
+       "user_tokens_per_s": 0.7210444979332206,
+       "users": 6357
+      },
+      {
+       "placement": "lpddr",
+       "refused": "it is soldered beside a Grace CPU, which reaches a GPU by NVLink-C2C; nvidia_a100_sxm4_80gb has PCIe 4.0 x16",
+       "tier": "lpddr"
+      }
+     ],
+     "sparse": false,
+     "step": {
+      "cache_bytes": 19327352832.0,
+      "capacity_bytes": 85899345920.0,
+      "idle_w": 78.57,
+      "joules": 5.41298823900274,
+      "landing_j": 6.53125e-11,
+      "landing_s": 5.720736927207668e-13,
+      "other_bytes": 16382322816.0,
+      "outside_s": 0.0007290598858949691,
+      "read_bytes": 19327352832.0,
+      "seconds": 0.019964934103876675,
+      "sparse": false,
+      "state_bytes": 0.0,
+      "stays_bytes": 0.0,
+      "tables_in_host": false
+     },
+     "tables_in_host": false,
+     "users": 16
+    },
+    {
+     "best": "HBM in turns, host",
+     "cache_bytes_a_user": 4831838208.0,
+     "context": 32768,
+     "left_bytes": 69517023104.0,
+     "load_s": {
+      "cxl": 0.19483218580645162,
+      "flash": 0.34513130057142855,
+      "host": 0.19483218580645162
+     },
+     "model": "data/models/qwen3_8b/config.json",
+     "new_prompt": {
+      "chip": "nvidia_a100_sxm4_80gb",
+      "context": 32768,
+      "joules": 1217.3,
+      "model": "qwen3_8b",
+      "seconds": 3.3131
+     },
+     "read_bytes_a_token": 4831838208.0,
+     "rows": [
+      {
+       "placement": "HBM",
+       "refused": "16 caches need 77.3 GB and 69.5 GB are left beside the weights: room for 14",
+       "tier": null,
+       "users": 14
+      },
+      {
+       "j_per_token": 26.266545531837917,
+       "pause_s": 3.1180975659848906,
+       "placement": "host",
+       "refused": null,
+       "tier": "host",
+       "tokens_per_s": 5.131351357686315,
+       "user_tokens_per_s": 0.3207094598553947,
+       "users": 105
+      },
+      {
+       "j_per_token": 4.64727662031053,
+       "pause_s": 0.4881759608236008,
+       "placement": "HBM 84% + host 16%",
+       "refused": null,
+       "tier": "host",
+       "tokens_per_s": 32.775776241000216,
+       "user_tokens_per_s": 2.0484860150625135,
+       "users": 119
+      },
+      {
+       "j_per_token": 1.1179469382531357,
+       "pause_s": 0.5844965574193548,
+       "placement": "HBM in turns, host",
+       "refused": null,
+       "stall": {
+        "j_per_token": 1.4402103747631148,
+        "pause_s": 0.9741609290322579,
+        "tokens_per_s": 145.18106957806168
+       },
+       "tier": "host",
+       "tokens_per_s": 286.2426473350244,
+       "turn": {
+        "active": 13,
+        "load_s": 0.19483218580645162,
+        "pause_s": 0.5844965574193548,
+        "round_s": 3.117314972903226,
+        "turn_s": 2.532818415483871
+       },
+       "user_tokens_per_s": 17.890165458439025,
+       "users": 105
+      },
+      {
+       "j_per_token": 31.318407007031272,
+       "pause_s": 3.118102065984891,
+       "placement": "cxl",
+       "refused": null,
+       "tier": "cxl",
+       "tokens_per_s": 5.131343257793099,
+       "user_tokens_per_s": 0.3207089536120687,
+       "users": 158
+      },
+      {
+       "j_per_token": 5.437507929636328,
+       "pause_s": 0.4881804608236008,
+       "placement": "HBM 84% + cxl 16%",
+       "refused": null,
+       "tier": "cxl",
+       "tokens_per_s": 32.775445781633486,
+       "user_tokens_per_s": 2.048465361352093,
+       "users": 172
+      },
+      {
+       "j_per_token": 1.20852407705962,
+       "pause_s": 0.5844965574193548,
+       "placement": "HBM in turns, cxl",
+       "refused": null,
+       "stall": {
+        "j_per_token": 1.5585971592795254,
+        "pause_s": 0.9741609290322579,
+        "tokens_per_s": 145.18106957806168
+       },
+       "tier": "cxl",
+       "tokens_per_s": 286.2426473350244,
+       "turn": {
+        "active": 13,
+        "load_s": 0.19483218580645162,
+        "pause_s": 0.5844965574193548,
+        "round_s": 3.117314972903226,
+        "turn_s": 2.532818415483871
+       },
+       "user_tokens_per_s": 17.890165458439025,
+       "users": 158
+      },
+      {
+       "j_per_token": 39.757805124184245,
+       "pause_s": 5.528880678224522,
+       "placement": "flash",
+       "refused": null,
+       "tier": "flash",
+       "tokens_per_s": 2.894121105441544,
+       "user_tokens_per_s": 0.1808825690900965,
+       "users": 1589
+      },
+      {
+       "j_per_token": 6.780725711209148,
+       "pause_s": 0.8701624062245226,
+       "placement": "HBM 84% + flash 16%",
+       "refused": null,
+       "tier": "flash",
+       "tokens_per_s": 18.396505268173375,
+       "user_tokens_per_s": 1.149781579260836,
+       "users": 1602
+      },
+      {
+       "j_per_token": 1.0516527910012792,
+       "pause_s": 1.0353939017142857,
+       "placement": "HBM in turns, flash",
+       "refused": null,
+       "stall": {
+        "j_per_token": 1.3363166126918147,
+        "pause_s": 1.725656502857143,
+        "tokens_per_s": 145.18106957806168
+       },
+       "tier": "flash",
+       "tokens_per_s": 288.03661957969655,
+       "turn": {
+        "active": 13,
+        "load_s": 0.34513130057142855,
+        "pause_s": 1.0353939017142857,
+        "round_s": 5.522100809142857,
+        "turn_s": 4.486706907428571
+       },
+       "user_tokens_per_s": 18.002288723731034,
+       "users": 1589
+      },
+      {
+       "placement": "lpddr",
+       "refused": "it is soldered beside a Grace CPU, which reaches a GPU by NVLink-C2C; nvidia_a100_sxm4_80gb has PCIe 4.0 x16",
+       "tier": "lpddr"
+      }
+     ],
+     "sparse": false,
+     "step": {
+      "cache_bytes": 77309411328.0,
+      "capacity_bytes": 85899345920.0,
+      "idle_w": 78.57,
+      "joules": 14.35166544207831,
+      "landing_j": 6.53125e-11,
+      "landing_s": 5.720736927207668e-13,
+      "other_bytes": 16382322816.0,
+      "outside_s": 0.000725173081665309,
+      "read_bytes": 77309411328.0,
+      "seconds": 0.05313494441923489,
+      "sparse": false,
+      "state_bytes": 0.0,
+      "stays_bytes": 0.0,
+      "tables_in_host": false
+     },
+     "tables_in_host": false,
+     "users": 16
+    },
+    {
+     "best": "HBM in turns, host",
+     "cache_bytes_a_user": 19327352832.0,
+     "context": 131072,
+     "left_bytes": 69517023104.0,
+     "load_s": {
+      "cxl": 0.7793287432258065,
+      "flash": 1.3805252022857142,
+      "host": 0.7793287432258065
+     },
+     "model": "data/models/qwen3_8b/config.json",
+     "new_prompt": {
+      "chip": "nvidia_a100_sxm4_80gb",
+      "context": 131072,
+      "joules": 13523.7,
+      "model": "qwen3_8b",
+      "seconds": 33.8098
+     },
+     "read_bytes_a_token": 19327352832.0,
+     "rows": [
+      {
+       "placement": "HBM",
+       "refused": "16 caches need 309.2 GB and 69.5 GB are left beside the weights: room for 3",
+       "tier": null,
+       "users": 3
+      },
+      {
+       "j_per_token": 104.72732037298164,
+       "pause_s": 12.470040826924379,
+       "placement": "host",
+       "refused": null,
+       "tier": "host",
+       "tokens_per_s": 1.2830762761117198,
+       "user_tokens_per_s": 0.08019226725698249,
+       "users": 26
+      },
+      {
+       "j_per_token": 87.37903242585911,
+       "pause_s": 10.359671717246961,
+       "placement": "HBM 17% + host 83%",
+       "refused": null,
+       "tier": "host",
+       "tokens_per_s": 1.54445205828595,
+       "user_tokens_per_s": 0.09652825364287188,
+       "users": 29
+      },
+      {
+       "j_per_token": 4.963051262471178,
+       "pause_s": 10.91060240516129,
+       "placement": "HBM in turns, host",
+       "refused": null,
+       "stall": {
+        "j_per_token": 6.41003682944793,
+        "pause_s": 21.041876067096773,
+        "tokens_per_s": 32.333805855557806
+       },
+       "tier": "host",
+       "tokens_per_s": 63.75014465322655,
+       "turn": {
+        "active": 2,
+        "load_s": 0.7793287432258065,
+        "pause_s": 10.91060240516129,
+        "round_s": 12.469259891612904,
+        "turn_s": 1.558657486451613
+       },
+       "user_tokens_per_s": 3.9843840408266593,
+       "users": 26
+      },
+      {
+       "j_per_token": 124.93344659694625,
+       "pause_s": 12.470045326924378,
+       "placement": "cxl",
+       "refused": null,
+       "tier": "cxl",
+       "tokens_per_s": 1.2830757696795894,
+       "user_tokens_per_s": 0.08019223560497434,
+       "users": 39
+      },
+      {
+       "j_per_token": 104.16543212973804,
+       "pause_s": 10.359676217246957,
+       "placement": "HBM 17% + cxl 83%",
+       "refused": null,
+       "tier": "cxl",
+       "tokens_per_s": 1.544451324507201,
+       "user_tokens_per_s": 0.09652820778170006,
+       "users": 42
+      },
+      {
+       "j_per_token": 5.369749006312106,
+       "pause_s": 10.91060240516129,
+       "placement": "HBM in turns, cxl",
+       "refused": null,
+       "stall": {
+        "j_per_token": 6.941601844614421,
+        "pause_s": 21.041876067096773,
+        "tokens_per_s": 32.333805855557806
+       },
+       "tier": "cxl",
+       "tokens_per_s": 63.75014465322655,
+       "turn": {
+        "active": 2,
+        "load_s": 0.7793287432258065,
+        "pause_s": 10.91060240516129,
+        "round_s": 12.469259891612904,
+        "turn_s": 1.558657486451613
+       },
+       "user_tokens_per_s": 3.9843840408266593,
+       "users": 39
+      },
+      {
+       "j_per_token": 158.60671215898043,
+       "pause_s": 22.095181447882904,
+       "placement": "flash",
+       "refused": null,
+       "tier": "flash",
+       "tokens_per_s": 0.7241539460649148,
+       "user_tokens_per_s": 0.045259621629057174,
+       "users": 397
+      },
+      {
+       "j_per_token": 132.14439876380465,
+       "pause_s": 18.356813310740048,
+       "placement": "HBM 17% + flash 83%",
+       "refused": null,
+       "tier": "flash",
+       "tokens_per_s": 0.8716314903874129,
+       "user_tokens_per_s": 0.05447696814921331,
+       "users": 400
+      },
+      {
+       "j_per_token": 4.665385863978173,
+       "pause_s": 19.327352832,
+       "placement": "HBM in turns, flash",
+       "refused": null,
+       "stall": {
+        "j_per_token": 5.943546507603948,
+        "pause_s": 37.27418046171428,
+        "tokens_per_s": 32.333805855557806
+       },
+       "tier": "flash",
+       "tokens_per_s": 64.14968675908146,
+       "turn": {
+        "active": 2,
+        "load_s": 1.3805252022857142,
+        "pause_s": 19.327352832,
+        "round_s": 22.088403236571427,
+        "turn_s": 2.7610504045714284
+       },
+       "user_tokens_per_s": 4.009355422442591,
+       "users": 397
+      },
+      {
+       "placement": "lpddr",
+       "refused": "it is soldered beside a Grace CPU, which reaches a GPU by NVLink-C2C; nvidia_a100_sxm4_80gb has PCIe 4.0 x16",
+       "tier": "lpddr"
+      }
+     ],
+     "sparse": false,
+     "step": {
+      "cache_bytes": 309237645312.0,
+      "capacity_bytes": 85899345920.0,
+      "idle_w": 78.57,
+      "joules": 50.10637425438061,
+      "landing_j": 6.53125e-11,
+      "landing_s": 5.720736927207668e-13,
+      "other_bytes": 16382322816.0,
+      "outside_s": 0.0007235153114750759,
+      "read_bytes": 309237645312.0,
+      "seconds": 0.1858149856806677,
+      "sparse": false,
+      "state_bytes": 0.0,
+      "stays_bytes": 0.0,
+      "tables_in_host": false
+     },
+     "tables_in_host": false,
+     "users": 16
+    }
+   ],
+   "exit_code": 0,
+   "link": {
+    "basis": "measured",
+    "both_ways_in_bytes_per_s": 11700000000.0,
+    "both_ways_out_bytes_per_s": 24300000000.0,
+    "bytes_per_s": 24800000000.0,
+    "kind": "pcie",
+    "name": "PCIe 4.0 x16",
+    "out_bytes_per_s": 25900000000.0,
+    "source": "nvbandwidth_a100"
+   },
+   "model": "qwen3_8b",
+   "reach": {
+    "cxl": {
+     "bytes_per_s": 24800000000.0,
+     "first_byte_p99_s": 1.72e-06,
+     "first_byte_s": 1.4384330382638491e-06,
+     "picks_per_s": 21742465753.424656,
+     "set_by": "PCIe 4.0 x16",
+     "used": 0.47692307692307695
+    },
+    "flash": {
+     "bytes_per_s": 14000000000.0,
+     "first_byte_p99_s": 0.000168186,
+     "first_byte_s": 0.000156186,
+     "picks_per_s": 12273972602.739725,
+     "set_by": "the memory",
+     "used": 1.0
+    },
+    "host": {
+     "bytes_per_s": 24800000000.0,
+     "first_byte_p99_s": 1.595e-06,
+     "first_byte_s": 1.301712438512104e-06,
+     "picks_per_s": 21742465753.424656,
+     "set_by": "PCIe 4.0 x16",
+     "used": 0.11376146788990826
+    }
+   },
+   "refusal_reason": null,
+   "status": "ok",
+   "tiers": {
+    "cxl": {
+     "capacity_bytes": {
+      "basis": "published",
+      "source": "melody",
+      "value": 768000000000.0
+     },
+     "channels": {
+      "basis": "published",
+      "source": "melody",
+      "value": 4
+     },
+     "granule_bytes": 64,
+     "latency_s": {
+      "basis": "measured",
+      "source": "melody",
+      "value": 2.39e-07
+     },
+     "read_bytes_per_s": {
+      "basis": "measured",
+      "source": "melody",
+      "value": 52000000000.0
+     },
+     "read_pj_per_bit": {
+      "basis": "derived",
+      "note": "another expander: 27 W at 36 GB/s, controller, link and DRAM together, and what it draws when idle too: an upper value",
+      "source": "cz120",
+      "value": 93.8
+     },
+     "refresh": "ddr5",
+     "standby_w_per_gb": {
+      "basis": "derived",
+      "note": "the DRAM only: no source for an idle controller",
+      "source": "micron_ddr5",
+      "value": 0.033
+     },
+     "usd_per_gb": {
+      "basis": "published",
+      "note": "its DIMMs; the expander is not in it",
+      "source": "cfm_december_2026",
+      "value": 28.1
+     },
+     "what": "a CXL 1.1 expander, x16, four DDR5 channels (CXL-D)"
+    },
+    "flash": {
+     "capacity_bytes": {
+      "basis": "published",
+      "source": "micron_9550",
+      "value": 7680000000000.0
+     },
+     "granule_bytes": 4096,
+     "latency_full_s": {
+      "basis": "derived",
+      "note": "512 reads on their way over 3.3 million a second (Little's law)",
+      "source": "micron_9550",
+      "value": 0.000155
+     },
+     "latency_p99_s": {
+      "basis": "published",
+      "note": "one read at a time; nothing is published for a busy drive",
+      "source": "micron_9550",
+      "value": 7.2e-05
+     },
+     "latency_s": {
+      "basis": "published",
+      "source": "micron_9550",
+      "value": 6e-05
+     },
+     "lifetime_write_bytes": {
+      "basis": "published",
+      "source": "micron_9550",
+      "value": 5.83e+16
+     },
+     "most_used": 1.0,
+     "picks_per_s": {
+      "basis": "published",
+      "source": "micron_9550",
+      "value": 3300000.0
+     },
+     "read_bytes_per_s": {
+      "basis": "published",
+      "source": "micron_9550",
+      "value": 14000000000.0
+     },
+     "read_pj_per_bit": {
+      "basis": "derived",
+      "note": "(15 W - 5 W idle) at 14 GB/s",
+      "source": "micron_9550",
+      "value": 89.0
+     },
+     "standby_w": {
+      "basis": "published",
+      "source": "micron_9550",
+      "value": 5.0
+     },
+     "what": "one PCIe 5.0 SSD, 7.68 TB (Micron 9550 PRO)"
+    },
+    "host": {
+     "capacity_bytes": {
+      "basis": "assumed",
+      "note": "a purchase, not a property: give yours with --tiers",
+      "value": 512000000000.0
+     },
+     "channels": {
+      "basis": "published",
+      "note": "16 DIMMs on two sockets",
+      "source": "melody",
+      "value": 8
+     },
+     "granule_bytes": 64,
+     "latency_s": {
+      "basis": "measured",
+      "source": "melody",
+      "value": 1.14e-07
+     },
+     "read_bytes_per_s": {
+      "basis": "measured",
+      "source": "melody",
+      "value": 218000000000.0
+     },
+     "read_pj_per_bit": {
+      "basis": "derived",
+      "note": "device core at its datasheet's maximum; no pins, no controller (data/host/host_memory.yaml)",
+      "source": "micron_ddr5",
+      "value": 5.7
+     },
+     "refresh": "ddr5",
+     "standby_w_per_gb": {
+      "basis": "derived",
+      "source": "micron_ddr5",
+      "value": 0.033
+     },
+     "usd_per_gb": {
+      "basis": "published",
+      "note": "64 GB DDR5 RDIMM, $1800",
+      "source": "cfm_december_2026",
+      "value": 28.1
+     },
+     "what": "DDR5 of a Xeon server, eight channels a socket"
+    },
+    "lpddr": {
+     "capacity_bytes": {
+      "basis": "published",
+      "source": "schieffer",
+      "value": 480000000000.0
+     },
+     "channels": {
+      "basis": "derived",
+      "note": "16 bits each at 8,532 MT/s; 546 GB/s in all, as NVIDIA states",
+      "source": "mess_grace",
+      "value": 32
+     },
+     "granule_bytes": 64,
+     "latency_s": {
+      "basis": "measured",
+      "source": "mess_grace",
+      "value": 1.699e-07
+     },
+     "needs": "nvlink_c2c",
+     "read_bytes_per_s": {
+      "basis": "measured",
+      "source": "mess_grace",
+      "value": 483400000000.0
+     },
+     "read_pj_per_bit": {
+      "basis": "derived",
+      "note": "LPDDR5 at 6400 MT/s, the device with its pins; no controller",
+      "source": "micron_y31m",
+      "value": 4.2
+     },
+     "refresh": "lpddr5",
+     "refused": "it is soldered beside a Grace CPU, which reaches a GPU by NVLink-C2C; nvidia_a100_sxm4_80gb has PCIe 4.0 x16",
+     "standby_w_per_gb": {
+      "basis": "derived",
+      "source": "micron_y31m",
+      "value": 0.019
+     },
+     "what": "LPDDR5X beside an NVIDIA Grace",
+     "why": "it is soldered beside a Grace CPU, which reaches a GPU by NVLink-C2C"
+    }
+   },
+   "users": 16
+  },
+  "command": "vlsr memory"
+ },
+ "mla on a100": {
+  "answer": {
+   "assumptions": [
+    "The hardware installs 8 chips and the step uses 1: the 7 idle ones (550 W) are in no energy or power here.",
+    "actual_time_s of a row is its busy time: the sum over operations of the time that boundary or unit alone would take (the engine's per-operation term); operations overlap terms, so busy times do not add to the step."
+   ],
+   "background": {
+    "by_component_w": {
+     "static": 78.57
+    },
+    "energy_j": 0.8266639410458066,
+    "evidence": "derived",
+    "note": "leakage, standby, always-on clock and power-delivery loss over the step",
+    "provenance": "engine",
+    "static_power_source": "S1 p.14 gives die size and p.34 describes HBM on the same package. S2 p.1 gives the 400 W maximum TDP for the A100 80GB SXM module, used as the advertised power envelope. Yao Table 5.2 and \u00a75.2.2 report 78.57 W per quiescent A100 SXM4 80GB GPU at 1275 MHz, averaged across the eight devices of one system using NVML (https://escholarship.org/content/qt58j8j04k/qt58j8j04k.pdf#page=39).",
+    "static_power_w": 78.57,
+    "step_time_s": 0.010521368729105342
+   },
+   "batch": 16,
+   "boundaries": [
+    {
+     "actual_energy_j": null,
+     "actual_time_s": null,
+     "bandwidth_bytes_per_s": null,
+     "bandwidth_source": null,
+     "bytes_per_step": null,
+     "energy_floor_j": null,
+     "energy_gap_j": null,
+     "energy_per_bit_j": null,
+     "energy_per_bit_source": null,
+     "evidence": "assumption",
+     "level": "register",
+     "name": "operands",
+     "note": "operand registers inside the compute units: their energy is inside the per-MAC and per-operation energies (compute rows); no separate byte count",
+     "present": true,
+     "provenance": "not_modelled",
+     "time_floor_s": null,
+     "time_gap_s": null
+    },
+    {
+     "actual_energy_j": 0.03233976597504001,
+     "actual_time_s": 0.0001304358353033885,
+     "bandwidth_bytes_per_s": 19491840000000.0,
+     "bandwidth_source": "S4 \u00a716.7.3 and S1 Table 4 (164 KB/SM shared), S8 \u00a75.1 (KB = KiB), S7 \u00a72.3.4.2 (32 banks x 32 bits/clock), S13 pp.2-3 (device SM count and core clock)",
+     "bytes_per_step": 2542434432.0,
+     "energy_floor_j": 0.03233976597504,
+     "energy_gap_j": 6.938893903907228e-18,
+     "energy_per_bit_j": 1.59e-12,
+     "energy_per_bit_source": "S4 \u00a716.7.3 and S1 Table 4 (164 KB/SM shared), S8 \u00a75.1 (KB = KiB), S7 \u00a72.3.4.2 (32 banks x 32 bits/clock), S13 pp.2-3 (device SM count and core clock)",
+     "evidence": "derived",
+     "level": "local_sram",
+     "name": "smem",
+     "note": "the SRAM next to the compute units",
+     "present": true,
+     "provenance": "engine",
+     "time_floor_s": 0.0001304358353033885,
+     "time_gap_s": 0.0
+    },
+    {
+     "actual_energy_j": 0.67935998705664,
+     "actual_time_s": 0.0049894536170212766,
+     "bandwidth_bytes_per_s": 7219200000000.0,
+     "bandwidth_source": "S1 p.35 (slices and read bandwidth per clock); S13 p.3 (device L2 capacity and core clock); S4 \u00a75.3.2 (transaction size), \u00a716.4.1 (L2-only caching)",
+     "bytes_per_step": 36019863552.0,
+     "energy_floor_j": 0.67935998705664,
+     "energy_gap_j": 0.0,
+     "energy_per_bit_j": 4.71e-12,
+     "energy_per_bit_source": "S1 p.35 (slices and read bandwidth per clock); S13 p.3 (device L2 capacity and core clock); S4 \u00a75.3.2 (transaction size), \u00a716.4.1 (L2-only caching)",
+     "evidence": "derived",
+     "level": "on_die_bus",
+     "name": "l2",
+     "note": "a shared on-die SRAM reached over the on-die network; bytes are its reads and writes; staged bytes are written and read but charged one array access (the fill), so the energy floor is over 18.030 GB",
+     "present": true,
+     "provenance": "engine",
+     "time_floor_s": 0.0049894536170212766,
+     "time_gap_s": 0.0
+    },
+    {
+     "actual_energy_j": 0.0,
+     "actual_time_s": 0.0024974683687943263,
+     "bandwidth_bytes_per_s": 7219200000000.0,
+     "bandwidth_source": "NVIDIA Ampere Architecture white paper pp. 34\u201335 shows the partitioned L2 and its crossbar between SMs and HBM and gives 5120 B/clk of L2 read bandwidth. The crossbar signaling rate, request framing and traversal delay are not published separately. https://www.nvidia.com/content/dam/en-zz/Solutions/Data-Center/nvidia-ampere-architecture-whitepaper.pdf#page=35",
+     "bytes_per_step": 18029723648.0,
+     "energy_floor_j": 0.0,
+     "energy_gap_j": 0.0,
+     "energy_per_bit_j": 0.0,
+     "energy_per_bit_source": "NVIDIA Ampere Architecture white paper pp. 34\u201335 shows the partitioned L2 and its crossbar between SMs and HBM and gives 5120 B/clk of L2 read bandwidth. The crossbar signaling rate, request framing and traversal delay are not published separately. https://www.nvidia.com/content/dam/en-zz/Solutions/Data-Center/nvidia-ampere-architecture-whitepaper.pdf#page=35",
+     "evidence": "published",
+     "level": "on_die_bus",
+     "name": "l2_crossbar",
+     "note": "noc link; bytes are those of the memory levels routed over it; energy at bit activity 0.5; full duplex, so the time floor is over the busier direction's 18.029 GB",
+     "present": true,
+     "provenance": "paper",
+     "time_floor_s": 0.0024974070921985818,
+     "time_gap_s": 6.127659574455685e-08
+    },
+    {
+     "actual_energy_j": 0.00962472484864,
+     "actual_time_s": 0.0088230210416871,
+     "bandwidth_bytes_per_s": 127437500000.0,
+     "bandwidth_source": "JESD235C Table 1 defines eight or nine DDR column command pins per 128-DQ channel. Five 1024-DQ stacks give 40 channels. Counting the eight-pin baseline gives 320 column pins; the two pseudochannels of a channel share them. NVIDIA does not publish the programmed command clock or the mapping of crossbar packets to device commands. JEDEC JESD235C, cited by document number.",
+     "bytes_per_step": 0,
+     "energy_floor_j": 0.0,
+     "energy_gap_j": 0.00962472484864,
+     "energy_per_bit_j": 1.07e-12,
+     "energy_per_bit_source": "JESD235C Table 1 defines eight or nine DDR column command pins per 128-DQ channel. Five 1024-DQ stacks give 40 channels. Counting the eight-pin baseline gives 320 column pins; the two pseudochannels of a channel share them. NVIDIA does not publish the programmed command clock or the mapping of crossbar packets to device commands. JEDEC JESD235C, cited by document number.",
+     "evidence": "published",
+     "level": "die_edge",
+     "name": "hbm_column_ca",
+     "note": "interposer_25d link; bytes are those of the memory levels routed over it; energy at bit activity 0.5; no memory level routes over it in the engine, so its bytes are those of the levels it serves",
+     "present": true,
+     "provenance": "datasheet",
+     "time_floor_s": 0.0,
+     "time_gap_s": 0.0088230210416871
+    },
+    {
+     "actual_energy_j": 0.15399559757824,
+     "actual_time_s": 0.0088230210416871,
+     "bandwidth_bytes_per_s": 2039000000000.0,
+     "bandwidth_source": "A100 datasheet p.1, 80GB SXM column (S2), gives 2039 GB/s. NVIDIA's SPEChpc 2021 disclosure, p.4, identifies the A100-SXM-80GB and its 5120-bit memory bus (https://www.spec.org/hpg/hpc2021/results/res2021q4/hpc2021-20210917-00056.pdf). The effective lane rate is published peak GB/s times 8 divided by aggregate DQ width. One DQ carries one bit per transfer and is shared between reads and writes. This is installed data supply on the HBM read-return and write-payload route. JESD235C p.108 Table 67 gives a 3.5 ns maximum CK-to-read-strobe skew tDQSCK at 3.2 Gb/s. It is this link's delay. The HBM tier's measured dependent-load read latency already contains it (memory.hbm.latency_scope.read lists data_path), so reads are not charged for it again. For independent, balanced reference traffic the DQ toggle probability is 2 \u00d7 0.5 \u00d7 0.5 = 0.5.",
+     "bytes_per_step": 17990139904.0,
+     "energy_floor_j": 0.15399559757824002,
+     "energy_gap_j": -2.7755575615628914e-17,
+     "energy_per_bit_j": 1.07e-12,
+     "energy_per_bit_source": "A100 datasheet p.1, 80GB SXM column (S2), gives 2039 GB/s. NVIDIA's SPEChpc 2021 disclosure, p.4, identifies the A100-SXM-80GB and its 5120-bit memory bus (https://www.spec.org/hpg/hpc2021/results/res2021q4/hpc2021-20210917-00056.pdf). The effective lane rate is published peak GB/s times 8 divided by aggregate DQ width. One DQ carries one bit per transfer and is shared between reads and writes. This is installed data supply on the HBM read-return and write-payload route. JESD235C p.108 Table 67 gives a 3.5 ns maximum CK-to-read-strobe skew tDQSCK at 3.2 Gb/s. It is this link's delay. The HBM tier's measured dependent-load read latency already contains it (memory.hbm.latency_scope.read lists data_path), so reads are not charged for it again. For independent, balanced reference traffic the DQ toggle probability is 2 \u00d7 0.5 \u00d7 0.5 = 0.5.",
+     "evidence": "published",
+     "level": "die_edge",
+     "name": "hbm_phy",
+     "note": "interposer_25d link; bytes are those of the memory levels routed over it; energy at bit activity 0.5",
+     "present": true,
+     "provenance": "datasheet",
+     "time_floor_s": 0.008823021041687102,
+     "time_gap_s": -1.734723475976807e-18
+    },
+    {
+     "actual_energy_j": 1.01136069005312,
+     "actual_time_s": 0.010291685767444502,
+     "bandwidth_bytes_per_s": 2039000000000.0,
+     "bandwidth_source": "S2 p.1 (80GB SXM column, HBM2e); S1 p.34 (on-package stacks); S4 \u00a75.3.2, \u00a716.7.2 and \u00a716.4.2 (transactions, L2 caching); S11 (measured BabelStream 4.0 Copy on an A100-SXM4-80GB) and S12 (BabelStream 4.0 byte and unit convention)",
+     "bytes_per_step": 17990139904.0,
+     "energy_floor_j": 1.01136069005312,
+     "energy_gap_j": 0.0,
+     "energy_per_bit_j": 7.0271875e-12,
+     "energy_per_bit_source": "S2 p.1 (80GB SXM column, HBM2e); S1 p.34 (on-package stacks); S4 \u00a75.3.2, \u00a716.7.2 and \u00a716.4.2 (transactions, L2 caching); S11 (measured BabelStream 4.0 Copy on an A100-SXM4-80GB) and S12 (BabelStream 4.0 byte and unit convention)",
+     "evidence": "derived",
+     "level": "hbm",
+     "name": "hbm",
+     "note": "hbm2e devices (package_25d): array, TSV and base die",
+     "present": true,
+     "provenance": "engine",
+     "time_floor_s": 0.008823021041687102,
+     "time_gap_s": 0.0014686647257574
+    },
+    {
+     "actual_energy_j": null,
+     "actual_time_s": null,
+     "bandwidth_bytes_per_s": 300000000000.0,
+     "bandwidth_source": "NVIDIA Ampere whitepaper pp.16\u201317 and 52 gives 12 NVLinks per GPU and the eight-GPU DGX A100 NVSwitch topology (https://images.nvidia.com/aem-dam/en-zz/Solutions/data-center/nvidia-ampere-architecture-whitepaper.pdf#page=17). Yao p.30 Table 5.3 and sections 5.3.4\u20135.3.5 give a payload coefficient of 214.03 pJ per transmitted byte for NCCL Simple Ring all-reduce on A100 SXM4 80GB systems, or 214.03 / 8 = 26.75375 pJ/bit over the GPU-NVSwitch-GPU path, 13.376875 pJ/bit for each of its two links. The same table gives 10.38 us fixed overhead per serial Ring step on A100 SXM4 80GB, including the software path and synchronization, or 5.19 us for each of the step's two links (https://escholarship.org/content/qt58j8j04k/qt58j8j04k.pdf#page=41).",
+     "bytes_per_step": 0,
+     "energy_floor_j": 0.0,
+     "energy_gap_j": null,
+     "energy_per_bit_j": 2.675375e-11,
+     "energy_per_bit_source": "NVIDIA Ampere whitepaper pp.16\u201317 and 52 gives 12 NVLinks per GPU and the eight-GPU DGX A100 NVSwitch topology (https://images.nvidia.com/aem-dam/en-zz/Solutions/data-center/nvidia-ampere-architecture-whitepaper.pdf#page=17). Yao p.30 Table 5.3 and sections 5.3.4\u20135.3.5 give a payload coefficient of 214.03 pJ per transmitted byte for NCCL Simple Ring all-reduce on A100 SXM4 80GB systems, or 214.03 / 8 = 26.75375 pJ/bit over the GPU-NVSwitch-GPU path, 13.376875 pJ/bit for each of its two links. The same table gives 10.38 us fixed overhead per serial Ring step on A100 SXM4 80GB, including the software path and synchronization, or 5.19 us for each of the step's two links (https://escholarship.org/content/qt58j8j04k/qt58j8j04k.pdf#page=41).",
+     "evidence": "published",
+     "level": "scale_up",
+     "name": "interconnect",
+     "note": "one chip: no scale-up traffic",
+     "present": false,
+     "provenance": "paper",
+     "time_floor_s": 0.0,
+     "time_gap_s": null
+    },
+    {
+     "actual_energy_j": null,
+     "actual_time_s": null,
+     "bandwidth_bytes_per_s": null,
+     "bandwidth_source": null,
+     "bytes_per_step": 0.0,
+     "energy_floor_j": null,
+     "energy_gap_j": null,
+     "energy_per_bit_j": null,
+     "energy_per_bit_source": null,
+     "evidence": "assumption",
+     "level": "scale_out",
+     "name": "network_levels",
+     "note": "one chip: no scale-out traffic (N chips: roofline_report(chips=N), vlsr.rack)",
+     "present": false,
+     "provenance": "not_modelled",
+     "time_floor_s": null,
+     "time_gap_s": null
+    },
+    {
+     "actual_energy_j": null,
+     "actual_time_s": null,
+     "bandwidth_bytes_per_s": null,
+     "bandwidth_source": null,
+     "bytes_per_step": null,
+     "energy_floor_j": null,
+     "energy_gap_j": null,
+     "energy_per_bit_j": null,
+     "energy_per_bit_source": null,
+     "evidence": "assumption",
+     "level": "rack",
+     "name": "rack",
+     "note": "one chip: no rack network (N chips: roofline_report(chips=N), vlsr.rack)",
+     "present": false,
+     "provenance": "not_modelled",
+     "time_floor_s": null,
+     "time_gap_s": null
+    }
+   ],
+   "chip": "nvidia_a100_sxm4_80gb",
+   "chips": 1,
+   "command": "roofline",
+   "compute": [
+    {
+     "actual_energy_j": 0.34623811747839994,
+     "actual_time_s": 0.001642076595744681,
+     "energy_floor_j": 0.34623811747839944,
+     "energy_gap_j": 4.996003610813204e-16,
+     "energy_per_op_j": 6.999999999999999e-13,
+     "energy_per_op_source": "S1 p.19-39 (Tensor Core rates p.20-28, MMA tile p.32/39); S2 (peaks of the 80GB SXM part); S13 pp.2-3 (device SM count and core clock)",
+     "evidence": "derived",
+     "flops_per_step": 496035174400.0,
+     "note": "tensor_core; peak and energy per FLOP quoted at bf16 format (100% of its FLOPs); floors summed per operation at each operation's own format and the unit's peak",
+     "peak_flops_per_s": 311869440000000.0,
+     "peak_source": "S1 p.19-39 (Tensor Core rates p.20-28, MMA tile p.32/39); S2 (peaks of the 80GB SXM part); S13 pp.2-3 (device SM count and core clock)",
+     "provenance": "engine",
+     "time_floor_s": 0.0015905219004465447,
+     "time_gap_s": 5.155469529813622e-05,
+     "unit": "sm_tensor"
+    },
+    {
+     "actual_energy_j": 0.03883323085773163,
+     "actual_time_s": 0.00015918634095087996,
+     "energy_floor_j": 0.03883323085773163,
+     "energy_gap_j": 0.0,
+     "energy_per_op_j": 3.3607702380082786e-10,
+     "energy_per_op_source": "S4 \u00a716.7.1 and Table 4 (CUDA C++ Programming Guide 12.6, compute capability 8.0); S9 Table 5 (FP32 min/max, conversions); S13 pp.2-3 (device SM count and core clock)",
+     "evidence": "derived",
+     "flops_per_step": 115548603.76514669,
+     "note": "vector; peak and energy per FLOP quoted at fp32 format (89% of its FLOPs); vector roofline: sum over element-operation classes of count / class rate (the engine's term), since transcendental, divide and compare classes carry no FLOPs; peak = flops_per_cycle x count x clock (FMA rate); effective 725.87 GFLOP/s over the busy time; energy per FLOP is the step's effective value",
+     "peak_flops_per_s": 19491840000000.0,
+     "peak_source": "S4 \u00a716.7.1 and Table 4 (CUDA C++ Programming Guide 12.6, compute capability 8.0); S9 Table 5 (FP32 min/max, conversions); S13 pp.2-3 (device SM count and core clock)",
+     "provenance": "engine",
+     "time_floor_s": 0.00015918634095087996,
+     "time_gap_s": 0.0,
+     "unit": "sm_fp32"
+    },
+    {
+     "actual_energy_j": 0.02221384433067376,
+     "actual_time_s": 8.783126477541369e-05,
+     "energy_floor_j": 0.02221384433067376,
+     "energy_gap_j": 0.0,
+     "energy_per_op_j": 6.392183979634416e-10,
+     "energy_per_op_source": "S4 \u00a716.7.1 and Table 4 (compute capability 8.0), \u00a75.4.1 (__fdividef); S13 pp.2-3 (device SM count and core clock)",
+     "evidence": "assumption",
+     "flops_per_step": 34751572.23485332,
+     "note": "vector; peak and energy per FLOP quoted at fp32 format (71% of its FLOPs); vector roofline: sum over element-operation classes of count / class rate (the engine's term), since transcendental, divide and compare classes carry no FLOPs; peak = flops_per_cycle x count x clock (FMA rate); effective 395.66 GFLOP/s over the busy time; energy per FLOP is the step's effective value",
+     "peak_flops_per_s": null,
+     "peak_source": "S4 \u00a716.7.1 and Table 4 (compute capability 8.0), \u00a75.4.1 (__fdividef); S13 pp.2-3 (device SM count and core clock)",
+     "provenance": "not_modelled",
+     "time_floor_s": 8.783126477541369e-05,
+     "time_gap_s": 0.0,
+     "unit": "sm_sfu"
+    }
+   ],
+   "context": 32768,
+   "exit_code": 0,
+   "hooks": {
+    "mapper": {
+     "default_for_arrays": "accelforge",
+     "seconds_planned_by": {
+      "analytic": 0.010376160412721422
+     }
+    },
+    "precision": {
+     "activations": "bf16",
+     "compute": "bf16",
+     "kv_cache": "bf16",
+     "weights": "bf16"
+    }
+   },
+   "model": "docs/results/arch_models/configs/mla/config.json",
+   "phase": "decode",
+   "refusal_reason": null,
+   "schema_version": 1,
+   "status": "ok",
+   "summary": {
+    "binding_boundary": "hbm_phy",
+    "binding_floor": "hbm_phy",
+    "energy_floor_j": 3.1110051743756513,
+    "energy_gap_j": 0.009624724848642074,
+    "energy_unattributed_j": 1.2212453270876722e-15,
+    "floor_limited_by": "hbm_phy",
+    "j_per_token": 0.19503936870151833,
+    "power_w": 296.5992333860205,
+    "step_energy_j": 3.1206298992242933,
+    "step_time_s": 0.010521368729105342,
+    "time_bound_by": "hbm",
+    "time_bound_by_row_s": {
+     "compute:sm_fp32": 1.674426333858681e-05,
+     "compute:sm_sfu": 3.014723593380613e-06,
+     "hbm": 0.010336971880237146,
+     "l2": 6.880960673758865e-06,
+     "memory_completion": 1.2548584878550732e-05
+    },
+    "time_bound_margin": 0.9983801577935412,
+    "time_bound_s": 0.010336971880237146,
+    "time_floor_s": 0.008823021041687102,
+    "time_gap_s": 0.0016983476874182397,
+    "tokens_per_s": 1520.7146914012317
+   },
+   "tokens_per_step": 16
+  },
+  "command": "vlsr roofline docs/results/arch_models/configs/mla/config.json nvidia_a100_sxm4_80gb --batch 16 --context 32768"
+ },
+ "mla on ours": {
+  "answer": {
+   "assumptions": [
+    "No energy per bit stated for: memory_controller:hbm (no energy floor for them).",
+    "actual_time_s of a row is its busy time: the sum over operations of the time that boundary or unit alone would take (the engine's per-operation term); operations overlap terms, so busy times do not add to the step."
+   ],
+   "background": {
+    "by_component_w": {
+     "clock:mxu": 9.724997411505598,
+     "clock:vpu": 0.5660314648190958,
+     "grid_loss:logic": 0.12274322160651625,
+     "static": 31.417676292853717,
+     "static:grid_loss:logic": 0.05472530116189035
+    },
+    "energy_j": 5.404050255982647,
+    "evidence": "derived",
+    "note": "leakage, standby, always-on clock and power-delivery loss over the step",
+    "provenance": "engine",
+    "static_power_source": "engine (static, clock and delivery-loss energy over the step)",
+    "static_power_w": 41.886173691946816,
+    "step_time_s": 0.12901752009450435
+   },
+   "batch": 16,
+   "boundaries": [
+    {
+     "actual_energy_j": null,
+     "actual_time_s": null,
+     "bandwidth_bytes_per_s": null,
+     "bandwidth_source": null,
+     "bytes_per_step": null,
+     "energy_floor_j": null,
+     "energy_gap_j": null,
+     "energy_per_bit_j": null,
+     "energy_per_bit_source": null,
+     "evidence": "assumption",
+     "level": "register",
+     "name": "operands",
+     "note": "operand registers inside the compute units: their energy is inside the per-MAC and per-operation energies (compute rows); no separate byte count",
+     "present": true,
+     "provenance": "not_modelled",
+     "time_floor_s": null,
+     "time_gap_s": null
+    },
+    {
+     "actual_energy_j": 0.1163996731472424,
+     "actual_time_s": 0.11511009017855998,
+     "bandwidth_bytes_per_s": 339919269173.5713,
+     "bandwidth_source": "Design: default SRAM layout and its aggregate bank service bound. Macro area and access latency derive from FreePDK45 OpenRAM. openram backend: 512 x 4 KB macros (512 x 64 b, 1 bank(s), 1rw); 256 accessed per cycle at 0.5 GHz; energy = macro read 0.1209 pJ/b [table:spice_full] + distribution 0.09936 pJ/b (caller-supplied); area/latency include caller-supplied distribution 0 mm2 / 0.438384 ns; OpenRAM 1.2.48 freepdk45 TT/1.0V/25.0C; exact; energy basis table:spice_full; ngspice energies are on OpenRAM's schematic netlist without wire or junction-area parasitics (a lower bound for a fabricated macro); table data/openram/freepdk45.json. Distribution: 8 local H-trees, each serving 64 macros and 32 active ports across 1.75 mm of wire. Configuration: Design: the fabric_hbm reference local SRAM.",
+     "bytes_per_step": 39128137728.0,
+     "energy_floor_j": 0.1137692277517224,
+     "energy_gap_j": 0.002630445395520001,
+     "energy_per_bit_j": 3.634508130139983e-13,
+     "energy_per_bit_source": "Design: default SRAM layout and its aggregate bank service bound. Macro area and access latency derive from FreePDK45 OpenRAM. openram backend: 512 x 4 KB macros (512 x 64 b, 1 bank(s), 1rw); 256 accessed per cycle at 0.5 GHz; energy = macro read 0.1209 pJ/b [table:spice_full] + distribution 0.09936 pJ/b (caller-supplied); area/latency include caller-supplied distribution 0 mm2 / 0.438384 ns; OpenRAM 1.2.48 freepdk45 TT/1.0V/25.0C; exact; energy basis table:spice_full; ngspice energies are on OpenRAM's schematic netlist without wire or junction-area parasitics (a lower bound for a fabricated macro); table data/openram/freepdk45.json. Distribution: 8 local H-trees, each serving 64 macros and 32 active ports across 1.75 mm of wire. Configuration: Design: the fabric_hbm reference local SRAM.",
+     "evidence": "characterized",
+     "level": "local_sram",
+     "name": "local",
+     "note": "the SRAM next to the compute units; writes cost 0.386 pJ/bit, and the floor takes the cheaper direction",
+     "present": true,
+     "provenance": "spice",
+     "time_floor_s": 0.11511009017856,
+     "time_gap_s": -1.3877787807814457e-17
+    },
+    {
+     "actual_energy_j": 0.012132959009981991,
+     "actual_time_s": 0.0039961803969,
+     "bandwidth_bytes_per_s": 679838538347.1426,
+     "bandwidth_source": "Design: default SRAM layout and its aggregate bank service bound. Macro area and access latency derive from FreePDK45 OpenRAM. openram backend: 4096 x 4 KB macros (512 x 64 b, 1 bank(s), 1rw); 512 accessed per cycle at 0.5 GHz; energy = macro read 0.1209 pJ/b [table:spice_full] + distribution 0.2848 pJ/b (caller-supplied); area/latency include caller-supplied distribution 0 mm2 / 1.26192 ns; OpenRAM 1.2.48 freepdk45 TT/1.0V/25.0C; exact; energy basis table:spice_full; ngspice energies are on OpenRAM's schematic netlist without wire or junction-area parasitics (a lower bound for a fabricated macro); table data/openram/freepdk45.json. Distribution: 8 local H-trees, each serving 512 macros and 64 active ports across 4.95 mm of wire. Configuration: Design: the fabric_hbm reference shared SRAM.",
+     "bytes_per_step": 2716757440.0,
+     "energy_floor_j": 0.011928839579124922,
+     "energy_gap_j": 0.00020411943085706964,
+     "energy_per_bit_j": 5.48854647616467e-13,
+     "energy_per_bit_source": "Design: default SRAM layout and its aggregate bank service bound. Macro area and access latency derive from FreePDK45 OpenRAM. openram backend: 4096 x 4 KB macros (512 x 64 b, 1 bank(s), 1rw); 512 accessed per cycle at 0.5 GHz; energy = macro read 0.1209 pJ/b [table:spice_full] + distribution 0.2848 pJ/b (caller-supplied); area/latency include caller-supplied distribution 0 mm2 / 1.26192 ns; OpenRAM 1.2.48 freepdk45 TT/1.0V/25.0C; exact; energy basis table:spice_full; ngspice energies are on OpenRAM's schematic netlist without wire or junction-area parasitics (a lower bound for a fabricated macro); table data/openram/freepdk45.json. Distribution: 8 local H-trees, each serving 512 macros and 64 active ports across 4.95 mm of wire. Configuration: Design: the fabric_hbm reference shared SRAM.",
+     "evidence": "characterized",
+     "level": "on_die_bus",
+     "name": "sram",
+     "note": "a shared on-die SRAM reached over the on-die network; bytes are its reads and writes; writes cost 0.571 pJ/bit, and the floor takes the cheaper direction",
+     "present": true,
+     "provenance": "spice",
+     "time_floor_s": 0.0039961803969,
+     "time_gap_s": 0.0
+    },
+    {
+     "actual_energy_j": 0.07399638478043291,
+     "actual_time_s": 0.018068212661461486,
+     "bandwidth_bytes_per_s": 1127310388782.664,
+     "bandwidth_source": "design: one striped controller-to-bank bus on a 45 nm upper metal layer. Pitch, sizing, delay and power use the silicon link derivation and Nangate45 endpoint cell data. | silicon.links wire_2d: Elmore/alpha-power full-swing driver chain + repeaters, meet_clock sizing; tech 45nm_freepdk45_vtl [FreePDK45 NMOS_VTL / PMOS_VTL (PTM-derived, tuned to Fujitsu bulk 45 nm); FO4 10.28 ps (spice)]; analytical, not SPICE-calibrated",
+     "bytes_per_step": 16266475520.0,
+     "energy_floor_j": 0.06261700589529375,
+     "energy_gap_j": 0.011379378885139166,
+     "energy_per_bit_j": 4.811814167911229e-13,
+     "energy_per_bit_source": "design: one striped controller-to-bank bus on a 45 nm upper metal layer. Pitch, sizing, delay and power use the silicon link derivation and Nangate45 endpoint cell data. | silicon.links wire_2d: Elmore/alpha-power full-swing driver chain + repeaters, meet_clock sizing; tech 45nm_freepdk45_vtl [FreePDK45 NMOS_VTL / PMOS_VTL (PTM-derived, tuned to Fujitsu bulk 45 nm); FO4 10.28 ps (spice)]; analytical, not SPICE-calibrated",
+     "evidence": "derived",
+     "level": "on_die_bus",
+     "name": "logic_controller_to_bank",
+     "note": "wire_2d link; bytes are those of the memory levels routed over it; energy at bit activity 0.5",
+     "present": true,
+     "provenance": "engine",
+     "time_floor_s": 0.014429455881769611,
+     "time_gap_s": 0.0036387567796918752
+    },
+    {
+     "actual_energy_j": 0.0039104078690140685,
+     "actual_time_s": null,
+     "bandwidth_bytes_per_s": null,
+     "bandwidth_source": null,
+     "bytes_per_step": 16266475520.0,
+     "energy_floor_j": null,
+     "energy_gap_j": null,
+     "energy_per_bit_j": null,
+     "energy_per_bit_source": null,
+     "evidence": "derived",
+     "level": "die_edge",
+     "name": "memory_controller:hbm",
+     "note": "the memory controller in front of this level: energy as the engine charges it (no per-bit constant, so no floor of its own)",
+     "present": true,
+     "provenance": "engine",
+     "time_floor_s": null,
+     "time_gap_s": null
+    },
+    {
+     "actual_energy_j": 0.03103329889434826,
+     "actual_time_s": 0.0039713075,
+     "bandwidth_bytes_per_s": 4096000000000.0,
+     "bandwidth_source": "Design attachment hbm_rdl (geometry from catalog hbm_interposer; link derived by silicon.links): Abstract FreePDK45 full-swing RDL lanes at 1.1 V and the JESD270-4 8 Gb/s inventory rate. Physical HBM4 PHY and voltage compatibility are unresolved. ESD: 30 V CDM trial target based on JEDEC JEP196 assembly guidance (docs/ESD.md). RDL resistance from bulk copper resistivity (CRC Handbook, 293 K) and the declared technology cross-section. Shoreline density from the technology's interposer bump field and the derived static power and ground pads. The trial route is 4 mm with an 8 mm design envelope; circuit closure is checked at the actual route. | silicon.links interposer_25d: Elmore/alpha-power full-swing driver chain, meet_clock sizing; tech 45nm_freepdk45_vtl [FreePDK45 NMOS_VTL / PMOS_VTL (PTM-derived, tuned to Fujitsu bulk 45 nm); FO4 10.28 ps (spice)]; analytical, not SPICE-calibrated",
+     "bytes_per_step": 16266475520.0,
+     "energy_floor_j": 0.03103329889434826,
+     "energy_gap_j": 0.0,
+     "energy_per_bit_j": 2.4961443914998316e-13,
+     "energy_per_bit_source": "Design attachment hbm_rdl (geometry from catalog hbm_interposer; link derived by silicon.links): Abstract FreePDK45 full-swing RDL lanes at 1.1 V and the JESD270-4 8 Gb/s inventory rate. Physical HBM4 PHY and voltage compatibility are unresolved. ESD: 30 V CDM trial target based on JEDEC JEP196 assembly guidance (docs/ESD.md). RDL resistance from bulk copper resistivity (CRC Handbook, 293 K) and the declared technology cross-section. Shoreline density from the technology's interposer bump field and the derived static power and ground pads. The trial route is 4 mm with an 8 mm design envelope; circuit closure is checked at the actual route. | silicon.links interposer_25d: Elmore/alpha-power full-swing driver chain, meet_clock sizing; tech 45nm_freepdk45_vtl [FreePDK45 NMOS_VTL / PMOS_VTL (PTM-derived, tuned to Fujitsu bulk 45 nm); FO4 10.28 ps (spice)]; analytical, not SPICE-calibrated",
+     "evidence": "derived",
+     "level": "die_edge",
+     "name": "hbm_attachment",
+     "note": "interposer_25d link; bytes are those of the memory levels routed over it; energy at bit activity 0.5; full duplex, so the time floor is over the busier direction's 16.266 GB; the data toggles less than that (0.2385 pJ/bit), which sets the energy floor",
+     "present": true,
+     "provenance": "engine",
+     "time_floor_s": 0.0039711995,
+     "time_gap_s": 1.0800000000039944e-07
+    },
+    {
+     "actual_energy_j": 0.4430410347019095,
+     "actual_time_s": 0.005851556107241125,
+     "bandwidth_bytes_per_s": 4096000000000.0,
+     "bandwidth_source": "JEDEC JESD270-4, Interface width and maximum data rate",
+     "bytes_per_step": 16266475520.0,
+     "energy_floor_j": 0.4157760383020595,
+     "energy_gap_j": 0.027264996399849972,
+     "energy_per_bit_j": 3.195062845362917e-12,
+     "energy_per_bit_source": "Assumption: the HBM3E device energy (CMU SAFARI currents) applied to HBM4, for which none is published",
+     "evidence": "assumption",
+     "level": "hbm",
+     "name": "hbm",
+     "note": "hbm4 devices (package_25d): array, TSV and base die; 0.000 GB of it written, at 2.276 pJ/bit",
+     "present": true,
+     "provenance": "assumption",
+     "time_floor_s": 0.0039713075,
+     "time_gap_s": 0.0018802486072411247
+    },
+    {
+     "actual_energy_j": null,
+     "actual_time_s": null,
+     "bandwidth_bytes_per_s": null,
+     "bandwidth_source": null,
+     "bytes_per_step": 0,
+     "energy_floor_j": null,
+     "energy_gap_j": null,
+     "energy_per_bit_j": null,
+     "energy_per_bit_source": null,
+     "evidence": "assumption",
+     "level": "scale_up",
+     "name": "interconnect",
+     "note": "one chip: no scale-up traffic",
+     "present": false,
+     "provenance": "not_modelled",
+     "time_floor_s": null,
+     "time_gap_s": null
+    },
+    {
+     "actual_energy_j": null,
+     "actual_time_s": null,
+     "bandwidth_bytes_per_s": null,
+     "bandwidth_source": null,
+     "bytes_per_step": 0.0,
+     "energy_floor_j": null,
+     "energy_gap_j": null,
+     "energy_per_bit_j": null,
+     "energy_per_bit_source": null,
+     "evidence": "assumption",
+     "level": "scale_out",
+     "name": "network_levels",
+     "note": "one chip: no scale-out traffic (N chips: roofline_report(chips=N), vlsr.rack)",
+     "present": false,
+     "provenance": "not_modelled",
+     "time_floor_s": null,
+     "time_gap_s": null
+    },
+    {
+     "actual_energy_j": null,
+     "actual_time_s": null,
+     "bandwidth_bytes_per_s": null,
+     "bandwidth_source": null,
+     "bytes_per_step": null,
+     "energy_floor_j": null,
+     "energy_gap_j": null,
+     "energy_per_bit_j": null,
+     "energy_per_bit_source": null,
+     "evidence": "assumption",
+     "level": "rack",
+     "name": "rack",
+     "note": "one chip: no rack network (N chips: roofline_report(chips=N), vlsr.rack)",
+     "present": false,
+     "provenance": "not_modelled",
+     "time_floor_s": null,
+     "time_gap_s": null
+    }
+   ],
+   "chip": "nw45_vlsr_realistic",
+   "chips": 1,
+   "command": "roofline",
+   "compute": [
+    {
+     "actual_energy_j": 2.6817750538792633,
+     "actual_time_s": 0.08653412664576,
+     "energy_floor_j": 2.4636247471349626,
+     "energy_gap_j": 0.2181503067443007,
+     "energy_per_op_j": 5.493436770282311e-12,
+     "energy_per_op_source": "Independent weight-buffered engines fed by local banks; Raptor slices provide architecture precedent. (Design: chosen 45 nm bank size and count. Raptor gives architectural context for independent tile engines. https://prashantnair.bitbucket.io/assets/pdf/nair2026raptor.pdf). Gemmini int8 64\u00d764, stock Gemmini MAC, assembled from 8\u00d78 copies of the routed 8\u00d78 block in data/openroad/nangate45_gemmini_blocks.json; wires between blocks, clock tree and edge registers are priced analytically, power-grid IR drop is not modelled. A new block design is characterized once with: NW_STAGES='elaborate block' physical/openroad/gemmini/run_assembly.sh WORK int8 8 8 0 0 PERIOD_NS Gemmini bf16 64\u00d732, Rocket Chip fused MAC with 2 internal registers, assembled from 8\u00d74 copies of the routed 8\u00d78 block in data/openroad/nangate45_gemmini_blocks.json; wires between blocks, clock tree and edge registers are priced analytically, power-grid IR drop is not modelled. A new block design is characterized once with: NW_STAGES='elaborate block' physical/openroad/gemmini/run_assembly.sh WORK bf16 8 8 0 2 PERIOD_NS",
+     "evidence": "characterized",
+     "flops_per_step": 496050509824.0,
+     "note": "systolic; peak and energy per FLOP quoted at bf16 format (89% of its FLOPs); floors summed per operation at each operation's own format and the unit's peak",
+     "peak_flops_per_s": 5438708306777.141,
+     "peak_source": "Independent weight-buffered engines fed by local banks; Raptor slices provide architecture precedent. (Design: chosen 45 nm bank size and count. Raptor gives architectural context for independent tile engines. https://prashantnair.bitbucket.io/assets/pdf/nair2026raptor.pdf). Gemmini int8 64\u00d764, stock Gemmini MAC, assembled from 8\u00d78 copies of the routed 8\u00d78 block in data/openroad/nangate45_gemmini_blocks.json; wires between blocks, clock tree and edge registers are priced analytically, power-grid IR drop is not modelled. A new block design is characterized once with: NW_STAGES='elaborate block' physical/openroad/gemmini/run_assembly.sh WORK int8 8 8 0 0 PERIOD_NS Gemmini bf16 64\u00d732, Rocket Chip fused MAC with 2 internal registers, assembled from 8\u00d74 copies of the routed 8\u00d78 block in data/openroad/nangate45_gemmini_blocks.json; wires between blocks, clock tree and edge registers are priced analytically, power-grid IR drop is not modelled. A new block design is characterized once with: NW_STAGES='elaborate block' physical/openroad/gemmini/run_assembly.sh WORK bf16 8 8 0 2 PERIOD_NS",
+     "provenance": "engine",
+     "time_floor_s": 0.08600847411528002,
+     "time_gap_s": 0.0005256525304799808,
+     "unit": "mxu"
+    },
+    {
+     "actual_energy_j": 0.029456544789944427,
+     "actual_time_s": 0.013604799502079998,
+     "energy_floor_j": 0.029456544789944427,
+     "energy_gap_j": 0.0,
+     "energy_per_op_j": 1.508082591078416e-09,
+     "energy_per_op_source": "CVFPU/FPnew and Ara execution blocks, Nangate45 TypTyp detailed route and gate activity.",
+     "evidence": "derived",
+     "flops_per_step": 19532448.0,
+     "note": "vector; peak and energy per FLOP quoted at bf16 format (59% of its FLOPs); vector roofline: sum over element-operation classes of count / class rate (the engine's term), since transcendental, divide and compare classes carry no FLOPs; peak = flops_per_cycle x count x clock (FMA rate); effective 1.44 GFLOP/s over the busy time; energy per FLOP is the step's effective value",
+     "peak_flops_per_s": 339919269173.5713,
+     "peak_source": "CVFPU/FPnew and Ara execution blocks, Nangate45 TypTyp detailed route and gate activity.",
+     "provenance": "engine",
+     "time_floor_s": 0.013604799502079998,
+     "time_gap_s": 0.0,
+     "unit": "vpu"
+    }
+   ],
+   "context": 32768,
+   "exit_code": 0,
+   "hooks": {
+    "mapper": {
+     "default_for_arrays": "accelforge",
+     "seconds_planned_by": {
+      "accelforge": 0.007754901754507872,
+      "analytic": 0.12126261833999641
+     }
+    },
+    "precision": {
+     "activations": "int8",
+     "compute": "int8",
+     "kv_cache": "bf16",
+     "weights": "int8"
+    }
+   },
+   "model": "docs/results/arch_models/configs/mla/config.json",
+   "phase": "decode",
+   "refusal_reason": null,
+   "schema_version": 1,
+   "status": "ok",
+   "summary": {
+    "binding_boundary": "local",
+    "binding_floor": "local",
+    "energy_floor_j": 8.532255958330103,
+    "energy_gap_j": 0.2635396547246831,
+    "energy_unattributed_j": 8.881784197001252e-16,
+    "floor_limited_by": "local",
+    "j_per_token": 0.5497372258159241,
+    "power_w": 68.17520292292033,
+    "step_energy_j": 8.795795613054786,
+    "step_time_s": 0.12901752009450435,
+    "time_bound_by": "local",
+    "time_bound_by_row_s": {
+     "compute:mxu": 0.0003523102381214751,
+     "compute:vpu": 0.00034954421140155845,
+     "local": 0.12492818115661981,
+     "memory_completion": 1.365364758435771e-07,
+     "sram": 0.0033873479518856625
+    },
+    "time_bound_margin": 0.9728856378078616,
+    "time_bound_s": 0.12492818115661981,
+    "time_floor_s": 0.11511009017856,
+    "time_gap_s": 0.013907429915944347,
+    "tokens_per_s": 124.01416480707522
+   },
+   "tokens_per_step": 16
+  },
+  "command": "vlsr roofline docs/results/arch_models/configs/mla/config.json nw45_vlsr_realistic --batch 16 --context 32768"
+ },
+ "one HBM stack": {
+  "answer": {
+   "j_per_token": {
+    "after": 0.06352785745788384,
+    "before": 0.07678625751005264,
+    "ratio": 0.827333685973261
+   },
+   "step_energy_j": {
+    "after": 1.0164457193261414,
+    "before": 1.2285801201608422,
+    "ratio": 0.827333685973261
+   },
+   "step_time_s": {
+    "after": 0.017975101457343802,
+    "before": 0.017082318459925663,
+    "ratio": 1.0522635729753294
+   },
+   "tokens_per_s": {
+    "after": 890.1201496953518,
+    "before": 936.6410090957658,
+    "ratio": 0.9503322415432939
+   }
+  },
+  "command": "the Python example of docs/OVERVIEW.md"
+ },
+ "rack of 8": {
+  "answer": {
+   "command": "rack",
+   "exit_code": 0,
+   "kind": "vlsr.rack/1",
+   "refusal_reason": null,
+   "rows": [
+    {
+     "algorithm": "ring",
+     "assumptions": [
+      "network buffers in int8 (1 bytes per activation)",
+      "Megatron TP: one all-reduce after the token mixer and one after the MLP/MoE per layer",
+      "compute split ideally (network-only efficiency)"
+     ],
+     "bubble_s": 0.0,
+     "chip": "nw45_vlsr_realistic",
+     "comm_s": 0.003937252579034942,
+     "compute_s": 0.007663995224331076,
+     "energy_j_per_step": {
+      "chips_compute_j": 3.858503474834757,
+      "chips_waiting_j": 1.3529309369118978,
+      "dgx_h100_nvswitch_lanes_idle_j": 0.49035943452643677,
+      "dgx_h100_nvswitch_link_j": 0.0015536932237885626,
+      "dgx_h100_nvswitch_nic_j": 0.0,
+      "dgx_h100_nvswitch_switch_j": 17.332264218228833
+     },
+     "formats": "int8 weights, int8 activations, bf16 cache, int8 products",
+     "gpus": 8,
+     "j_per_token": 1.4397257348578572,
+     "levels": {
+      "dgx_h100_nvswitch": {
+       "algorithm": "ring",
+       "bandwidth_s": 3.0532579034941765e-05,
+       "bytes_per_gpu": 8257536.0,
+       "label": "model-only, extrapolated (measured up to 3 peers)",
+       "lanes_idle_j": 0.49035943452643677,
+       "latency_s": 0.00390672,
+       "link_j": 0.0015536932237885626,
+       "nic_j": 0.0,
+       "overlapped_s": 0.0,
+       "seconds": 0.003937252579034942,
+       "switch_j": 17.332264218228833,
+       "switch_j_pro_rata": 9.749398622753718
+      }
+     },
+     "memory_per_chip": null,
+     "model": "qwen3_8b",
+     "network": {
+      "dgx_h100_nvswitch": {
+       "nic_w": 0.0,
+       "nics": 0,
+       "notes": [
+        "4 switches per 8 GPUs (sourced)",
+        "nvswitch_nvlink4: ASSUMPTION Not published in hc34_nvswitch. Scaled from the QM9700 typical power by SerDes lanes at the same 100 Gb/s lane rate: 747 W x 128 / 256. = 374 W",
+        "always-on lanes: 36 per GPU per direction at 100 Gb/s, the chips' side",
+        "latency terms transferred from the NV4 fit",
+        "link energy: copper fit, two traversals per byte (GPU-switch, switch-GPU)"
+       ],
+       "switch_w": 373.5,
+       "switches": 4
+      }
+     },
+     "phase": "decode",
+     "phases": null,
+     "port_fraction": 1.0,
+     "rack_power_w": 1985.6150086753685,
+     "rack_tokens_per_step": 16,
+     "scaling_efficiency": 0.6606181812707616,
+     "step_s": 0.011601247803366018,
+     "strategy": "tp",
+     "switch_power_pro_rata": {
+      "j_per_token": 0.9657966351406625,
+      "rack_power_w": 1331.9900086753682,
+      "tokens_per_s_per_mw": 1035414.6655878087
+     },
+     "tokens_per_s": 1379.1619893989089,
+     "tokens_per_s_per_mw": 694576.734852023,
+     "topology": "dgx_h100_nvswitch"
+    }
+   ],
+   "status": "ok"
+  },
+  "command": "vlsr rack qwen3_8b nw45_vlsr_realistic --gpus 8 --strategy tp --batch 16 --context 4096"
+ },
+ "traffic": {
+  "answer": {
+   "chip": "a100_vllm_graph",
+   "chips": 1,
+   "command": "traffic",
+   "credit": "Azure LLM inference trace 2023, CC BY 4.0, Patel et al., Splitwise, ISCA 2024",
+   "exit_code": 0,
+   "highest_rate": 6.512109687429392,
+   "highest_rate_other_draw": 6.727171322029717,
+   "host": {
+    "highest_rate": 6.168843301631764,
+    "seen": {
+     "between_tokens_s": {
+      "mean": 0.04362761653154084,
+      "p50": 0.02045881941035077,
+      "p95": 0.15830393894484018,
+      "p99": 0.18232305350261413
+     },
+     "busy": 0.9537071341020311,
+     "busy_by": null,
+     "evictions": 0,
+     "first_token_s": {
+      "mean": 0.30792618081018164,
+      "p50": 0.20661710412184675,
+      "p95": 0.8048410084738293,
+      "p99": 1.7057463649557008
+     },
+     "in_the_batch": 59.40711234133546,
+     "j_per_token": 0.28545236534905966,
+     "met": null,
+     "per_token_s": {
+      "mean": 0.04426761952804879,
+      "p50": 0.03951414400860697,
+      "p95": 0.08321711493186701,
+      "p99": 0.12386540501781372
+     },
+     "rate": 6.512109687429392,
+     "requests": 4000,
+     "requests_per_s": 6.341124569711506,
+     "steps": 16996,
+     "tokens_per_s": 1347.1196005575093,
+     "why_first": {
+      "mean_s": 1.9502514299069458,
+      "requests": 36,
+      "shares": {
+       "own": 0.03919992591343107,
+       "running": 0.14312170490167792,
+       "shared": 0.11654088649541243,
+       "tokens": 0.6983326933374153
+      }
+     },
+     "why_per_token": {
+      "mean_s": 0.14146605576489046,
+      "requests": 36,
+      "shares": {
+       "alone": 0.08423679887658284,
+       "crowd": 0.3243405813233197,
+       "host": 0.022132669655947526,
+       "prompts": 0.5692899501441498
+      }
+     }
+    },
+    "seen_as": "the host of vLLM 0.7",
+    "source": "vLLM 0.35 plans the next step while the GPU runs this one (default since pull request 27614, December 2025), and its measured steps at 8 and 32 requests leave no time over (data/validation/a100_vllm_graph.json)"
+   },
+   "limit": {
+    "first_token_s": 2.0,
+    "per_token_s": 0.1
+   },
+   "limits": [
+    "Checked on A100s under vLLM, each run published by others and predicted before it was opened (docs/results/traffic.md). The highest rate itself: 1.21 a second measured for a 33B model in 4 bits, 0.85 to 1.38 predicted. The most that 16 to 64 users get out of an 8B model: within 6%. On a PCIe board the first try was 63% too high; two faults were fixed, and it is now 17 to 24% too high.",
+    "First tokens at the median came out up to 50% too low on busy servers, and a 1B model several times too fast, because the host sets the pace there: not for steps of a few milliseconds.",
+    "Not in here: the web server, splitting text into tokens, prompts that share a beginning, requests that are cancelled."
+   ],
+   "mean_answer": 212.44175,
+   "mean_prompt": 1139.7285,
+   "model": "llama3_1_8b",
+   "refusal_reason": null,
+   "seen": {
+    "between_tokens_s": {
+     "mean": 0.034917577430906226,
+     "p50": 0.017118055247237862,
+     "p95": 0.14213582994005947,
+     "p99": 0.16965433474296532
+    },
+    "busy": 0.9995464593401232,
+    "busy_by": null,
+    "evictions": 0,
+    "first_token_s": {
+     "mean": 0.2624950151205608,
+     "p50": 0.17377722601349888,
+     "p95": 0.7069100107199233,
+     "p99": 1.2091813709907626
+    },
+    "in_the_batch": 47.70763052136137,
+    "j_per_token": 0.2921518378223857,
+    "met": null,
+    "per_token_s": {
+     "mean": 0.03557408858950375,
+     "p50": 0.03199860116584833,
+     "p95": 0.06677858888604991,
+     "p99": 0.0998359631658147
+    },
+    "rate": 6.512109687429392,
+    "requests": 4000,
+    "requests_per_s": 6.349554416434811,
+    "steps": 20550,
+    "tokens_per_s": 1348.91045194764,
+    "why_first": {
+     "mean_s": 1.4608749252725248,
+     "requests": 36,
+     "shares": {
+      "own": 0.05904208120407007,
+      "running": 0.17002292165224847,
+      "shared": 0.1454456657180438,
+      "tokens": 0.6254893314256288
+     }
+    },
+    "why_per_token": {
+     "mean_s": 0.11798015132605938,
+     "requests": 36,
+     "shares": {
+      "alone": 0.10121027137776753,
+      "crowd": 0.29165885548567927,
+      "prompts": 0.6071308731365537
+     }
+    }
+   },
+   "server": {
+    "ahead": true,
+    "host_request_s": 0.0,
+    "host_s": 0.0,
+    "idle_w": 78.57,
+    "memory_tokens": 467291.9375,
+    "mixed": 3.9,
+    "prompt_first": false,
+    "receives": false,
+    "request_tokens": 8.40631103515625,
+    "slots": 256,
+    "tokens": 2048
+   },
+   "share": 0.99,
+   "slower": {
+    "by": 1.25,
+    "highest_rate": 4.860989439921875,
+    "seen": {
+     "between_tokens_s": {
+      "mean": 0.21137652655894623,
+      "p50": 0.2584684640329442,
+      "p95": 0.2927030313769592,
+      "p99": 0.3024295832125574
+     },
+     "busy": 0.9996269987754824,
+     "busy_by": null,
+     "evictions": 0,
+     "first_token_s": {
+      "mean": 64.89809719819826,
+      "p50": 64.1684866564969,
+      "p95": 119.80182478648453,
+      "p99": 122.48906900286772
+     },
+     "in_the_batch": 235.34806117099686,
+     "j_per_token": 0.36674011025612374,
+     "met": null,
+     "per_token_s": {
+      "mean": 0.223226431596139,
+      "p50": 0.2314606807261187,
+      "p95": 0.25495189618616193,
+      "p99": 0.26520607447759464
+     },
+     "rate": 6.512109687429392,
+     "requests": 4000,
+     "requests_per_s": 5.222004953452538,
+     "steps": 4669,
+     "tokens_per_s": 1109.3718708201257,
+     "why_first": {
+      "mean_s": 123.1703749439831,
+      "requests": 36,
+      "shares": {
+       "slots": 0.40588035028005265,
+       "tokens": 0.5870308110635017
+      }
+     },
+     "why_per_token": {
+      "mean_s": 0.2722167958201084,
+      "requests": 36,
+      "shares": {
+       "alone": 0.05479026963829403,
+       "crowd": 0.4737285394631357,
+       "prompts": 0.47148119089857193
+      }
+     }
+    }
+   },
+   "source": "azure-conv",
+   "status": "ok"
+  },
+  "command": "vlsr traffic"
+ }
+}
