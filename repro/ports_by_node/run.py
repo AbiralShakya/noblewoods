@@ -1,7 +1,7 @@
 """Twice the partial-sum ports and nothing else, at 7 and at 5 nm (docs/results/ports_by_node.md).
 
     python repro/ports_by_node/run.py run       # about 10 minutes on 2 workers; resumes
-    python repro/ports_by_node/run.py           # the table from points.json
+    python repro/ports_by_node/run.py           # the tables, here and in the page, from points.json
 
 7 nm on ASAP7 and 5 nm on ASAP5, open predictive kits. Two HBM4 stacks, wires counted from the stacks. Simulations; no chip exists. JOBS workers, 2 unless told."""
 import importlib.util
@@ -46,6 +46,27 @@ def table(rows):
     return "\n".join(out)
 
 
+def halves(rows):
+    """64 arrays with 32 ports each against 32 arrays with 64: the same number of ports, half of the multipliers."""
+    out = ["| Die | Model | 64 arrays, 32 ports: tokens/s, mm2, mJ | 32 arrays, 64 ports | Speed | Logic area | Energy |", "|---|---|---:|---:|---:|---:|---:|"]
+    for name in ("7 nm, 840 mm2", "5 nm, 202 mm2"):
+        for model, said in edge.MODELS.items():
+            x, y = (next(r for r in rows if (r["die"], r["model"], r["arrays"], r["ports"]) == (name, model, *k)) for k in ((64, 32), (32, 64)))
+            told = [f"{r['tokens_per_s']:.0f}, {r['used_mm2']:.0f}, {r['mj_per_token']:.0f}" for r in (x, y)]
+            out.append(f"| {name} | {said} | {told[0]} | {told[1]} | **{y['tokens_per_s'] / x['tokens_per_s']:.2f}** | {y['used_mm2'] / x['used_mm2']:.2f} | {y['mj_per_token'] / x['mj_per_token']:.2f} |")
+    return "\n".join(out)
+
+
+def pages(rows):
+    import re
+    page = ROOT / "docs/results/ports_by_node.md"
+    if page.exists():
+        text = page.read_text()
+        for name, made in (("same", table(rows)), ("halves", halves(rows))):
+            text = re.sub(rf"(<!-- table:{name} -->\n\n).*?(\n\n<!-- end -->)", lambda m: m[1] + made + m[2], text, flags=re.S)
+        page.write_text(text)
+
+
 if __name__ == "__main__":
     if sys.argv[1:] == ["run"]:
         rows = []
@@ -54,4 +75,6 @@ if __name__ == "__main__":
                 rows.append(f.result())
                 print({k: v for k, v in rows[-1].items() if k != "bound_ms"}, flush=True)
         (HERE / "points.json").write_text(json.dumps(sorted(rows, key=lambda r: (r["die"], r["model"], r["arrays"], r["ports"])), indent=1) + "\n")
-    print(table(json.loads((HERE / "points.json").read_text())))
+    kept = json.loads((HERE / "points.json").read_text())
+    pages(kept)
+    print(table(kept), halves(kept), sep="\n\n")
