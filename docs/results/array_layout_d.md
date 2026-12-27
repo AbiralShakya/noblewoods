@@ -62,7 +62,7 @@ Facing macros take the same area as stacked ones. The flat block has the same ar
 |---|---|---|
 | D1 | facing routes | early yes, with over 30 passes; after the clock tree not finished |
 | D2 | flat routes, with less of metal 4 and 6 in use | yes |
-| D3 | sides fails at the upper macros, by a lot | it ends 5 tracks over at 8 columns, 3 at the outer pin row and 2 at the foot of an upper macro: right in direction, **miss** in size and mostly in place |
+| D3 | sides fails, at the upper macros | it fails by 5 tracks: 2 at the pin edge of an upper macro and 3 at the outer pin row. The place is mostly a **miss** |
 | D4 | 6.2 to 6.4 ns before routing, all three | flat 6.22, sides 6.21; **miss** for facing, 6.47 |
 | D5 | cells 4 to 8% over A | 6.8% after synthesis, 8.7% as routed: a **miss** by a little |
 | D6 | weight bus wire a multiplier twice A's, 4.6 mm | **miss**: 1.71 mm in flat and 2.43 in facing at 4 columns, against A's 2.32. Not explained: the block is lower and the placer is free to order the rows, but we did not check the cause |
