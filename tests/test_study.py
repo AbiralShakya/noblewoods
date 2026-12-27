@@ -41,6 +41,27 @@ def test_every_level_side_by_side(base, ports):
     assert {"scale.8", "scale.64"} <= rows.keys() and rows["scale.64"].kind == "estimate"
 
 
+def test_a_study_of_many_chips_answers_for_all_of_them(base):
+    """Before December 27 it gave the number of one chip and did not say so."""
+    one, many = base.run(), base.change(scale={"chips": 64})
+    all_ = many.run()
+    assert (one.chips, one.split, one.kind) == (1, None, "simulation") and (all_.chips, all_.split, all_.kind) == (64, "ep", "estimate")
+    assert all_.tokens_per_s == pytest.approx(12709, abs=1) and all_.watts > 30 * one.watts and all_.j_per_token > one.j_per_token
+    rows = many.against(base)
+    assert rows.row("scale.changed").before == one.tokens_per_s and rows.row("scale.changed").after == all_.tokens_per_s
+    split = base.change(scale={"split": "tp"}).against(base).row("scale.8")
+    assert split.before != split.after and "->" in split.name
+
+
+def test_a_split_that_cannot_be_made_says_why_and_what_would_do():
+    small = vlsr.study("nvidia_h100_sxm", "qwen3_0p6b", users=1, context=512, work="forward")
+    rows = small.against(small)
+    assert "scale.64" not in [r.id for r in rows] and "No row for 64 chips" in str(rows) and '"split": "dp"' in str(rows)
+    with pytest.raises(vlsr.StudyError, match="attention heads") as told:
+        small.change(scale={"chips": 64}).run()
+    assert told.value.fixes[0].run().tokens_per_s == pytest.approx(64 * small.run().tokens_per_s)
+
+
 def test_why_names_operations_tensors_and_limits(base, ports):
     why = ports.why(base)
     assert why.moved and why.unmoved and "experts" in " ".join(o.name for o in why.unmoved)
