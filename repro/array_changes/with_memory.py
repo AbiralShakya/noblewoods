@@ -4,6 +4,7 @@ usage: python repro/array_changes/with_memory.py predict      writes with_memory
        python repro/array_changes/with_memory.py              builds and runs 14 INT8 cases, about two minutes on 4 cores; needs verilator 5 and g++"""
 import json
 import os
+import statistics
 import subprocess
 import sys
 import tempfile
@@ -17,6 +18,7 @@ from cases import C, name, shape, tiles  # noqa: E402
 CLOCK_S, BUS = 3.13800e-9 * 1.92, 1.127e12                     # as in repro/architecture_review/array_rtl.py
 STARTS = [C(64, 8, 1, m) for m in (1, 4, 16)]
 CASES = STARTS + [C(64, 16, 1, 1), C(64, 16, 1, 1, experts=1), C(64, 4, 1, 1), C(32, 8, 1, 1), C(32, 16, 2, 1), C(128, 8, 1, 1), C(64, 16, 2, 4), C(32, 8, 1, 4), C(128, 16, 1, 4), C(32, 8, 2, 16), C(64, 4, 2, 16)]
+RTL = HERE.parent / "architecture_review/rtl"
 CACHE = Path(os.environ.get("VLSR_RTL_BUILD", Path(tempfile.gettempdir()) / "vlsr_array_changes"))
 
 
@@ -43,7 +45,9 @@ def build(key):
     out = CACHE / "_".join(map(str, key))
     if not (out / "sim").exists():
         CACHE.mkdir(parents=True, exist_ok=True)
-        subprocess.run(["sh", str(HERE.parent / "architecture_review/rtl/build.sh"), str(rows), "64", str(load), str(accesses), str(ring), "1024", str(out)], check=True)
+        # build.sh of that folder unrolls loops of up to 9 steps; 16 groups a tile (4 rows a clock into 64, 8 into 128) need 17
+        text = (RTL / "build.sh").read_text().replace("--unroll-count 9", "--unroll-count 17").replace('here=$(cd "$(dirname "$0")" && pwd)', f'here="{RTL}"')
+        subprocess.run(["sh", "-c", text, "build", str(rows), "64", str(load), str(accesses), str(ring), "1024", str(out)], check=True)
     return out / "sim"
 
 
@@ -71,11 +75,10 @@ def main():
         for p in out:
             print(f"{p['case']:58s}" + "".join(f"  {k} {p[k]:8,.0f}" for k in ("a", "b", "b_and_wait", "c")))
         return
-    with ThreadPoolExecutor(4) as pool:
+    with ThreadPoolExecutor(3) as pool:
         list(pool.map(build, dict.fromkeys(map(kind, CASES))))
         rtl = dict(pool.map(play, CASES))
     (HERE / "with_memory_rtl.json").write_text(json.dumps(rtl, indent=1) + "\n")
-    import statistics
     from run import factor, way
     out = json.loads(frozen.read_text())
     start = {p["tokens"]: p for p in out if p["case"] in map(name, STARTS)}
@@ -84,10 +87,13 @@ def main():
         r = rtl[p["case"]]
         print(f"| {p['case']} | {r['clocks']:,} | " + " | ".join(f"{p[k]:,.0f}" for k in ("a", "b", "b_and_wait", "c")) + f" | {r['stalls']:,} | {r['wrong']} of {r['checked']:,} |")
     changes = [p for p in out if p not in start.values()]
+    score = {}
     for k in ("a", "b", "b_and_wait", "c"):
         e = [factor(p[k], rtl[p["case"]]["clocks"]) for p in changes]
         right = sum(way(p[k] / (s := start[p["tokens"]])[k]) == way(rtl[p["case"]]["clocks"] / rtl[s["case"]]["clocks"]) for p in changes)
+        score[k] = {"median": round(statistics.median(e), 4), "worst": round(max(e), 4), "direction_right": right, "cases": len(changes)}
         print(f"{k:12s} median {statistics.median(e):.3f} worst {max(e):.3f} at {changes[e.index(max(e))]['case']}; direction {right} of {len(changes)}")
+    (HERE / "with_memory_score.json").write_text(json.dumps(score, indent=1) + "\n")
     assert all(r["wrong"] == 0 and r["checked"] == r["expected"] and not r["bus_clash"] and not r["port_clash"] for r in rtl.values())
 
 

@@ -1,6 +1,7 @@
 """Plays every case in RTL, checks every sum, and scores the frozen predictions. docs/results/array_changes_blind.md
 
-usage: python repro/array_changes/run.py            all cases and the controls, then the score. About five minutes on 4 cores with the builds; needs verilator 5 and g++. Finished cases are kept in rtl.json
+usage: python repro/array_changes/run.py            both sets and the controls, then the scores. About ten minutes on 4 cores with the builds; needs verilator 5 and g++. Finished cases are kept in rtl.json:
+                                                    delete it to run all again
        python repro/array_changes/run.py score      the score alone, from rtl.json and predictions.json
        python repro/array_changes/run.py icarus     six cases again in Icarus Verilog 12"""
 import json
@@ -13,6 +14,7 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "tile_schedule")]
 import replay  # noqa: E402
 import schedule  # noqa: E402
+import with_memory  # noqa: E402
 from cases import BASES, CHANGES, C, base, name, spreadsheet  # noqa: E402
 
 SAME = 0.03                                         # a change of less than this is "no change"
@@ -77,6 +79,8 @@ def main():
         for n, r in found.items():
             assert r["checked"] == r["expected"] and (r["wrong"] > 0 if "careless" in n else r["wrong"] == r["conflicts"] == 0), n
     score()
+    if not sys.argv[1:]:
+        with_memory.main()
 
 
 if __name__ == "__main__":
