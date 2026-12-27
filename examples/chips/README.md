@@ -27,7 +27,8 @@ few terms fitted on measurements (the file header names them).
 | `nw45_vlsr.yaml` | The VLSR reference chip: `nw45_balanced` with 8 FPnew banks per array, the controller bus at 2x the core clock, faster HBM column timing, a 32-row weight load, and clock and power gating. Full physics (HotSpot). Results: docs/VLSR_MAP.md. | characterized |
 | `nw45_vlsr_realistic.yaml` | `nw45_vlsr` with every known correction on (`accuracy: corrected`, docs/IDEAL.md), fast mode (25 C). The chip the documentation quotes. | characterized |
 | `nw45_vlsr_realistic_128.yaml` | The same with four 128x64 arrays in place of eight 64x64. | characterized |
-| `nw45_vlsr2.yaml` | The fastest we found on the same 840 mm2: five 128x64 arrays, 60 vector banks, 2 MiB of shared SRAM; the same corrections. | characterized |
+| `nw45_vlsr2.yaml` | Five 128x64 arrays on the same 840 mm2, 60 vector banks, 2 MiB of shared SRAM; the same corrections. | characterized |
+| `nw45_vlsr3.yaml` | A proposal, faster than the two above on Qwen4-35B-A3B at 16 users, simulated; an 8-column INT8 slice of its array is laid out. Eight 64x64 arrays with twice the local-SRAM ports, 16-row loader, 160 vector banks, 2 MiB of shared SRAM, activation skew and a 512 KiB refresh buffer. Its bigger buffer, and a layout in BF16 and at full width, are open: docs/results/the_chip.md. | characterized |
 | `nw7.yaml` | `nw45_sfu`'s architecture (8 arrays, exp unit + SFU) at 7 nm, same package, fast mode (25 C). `clock: {basis: asap7_signoff}` runs each block at its routed ASAP7 sign-off period (shared 0.363 GHz) instead of the 45 nm clock. Results: docs/VLSR_MAP.md. | predictive, ASAP7-anchored |
 | `nw7_balanced.yaml` | `nw45_balanced` at 7 nm (4 FPnew banks per array, four-function SFU with exp, greedy), fast mode, clock basis as `nw7`. | predictive, ASAP7-anchored |
 | `nw7_vlsr.yaml` | `nw45_vlsr` at 7 nm, clock basis as `nw7`. Full physics (HotSpot). | predictive, ASAP7-anchored |
