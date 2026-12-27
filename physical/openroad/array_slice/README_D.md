@@ -7,6 +7,7 @@ For split D: 64 rows, 16 weight rows loaded a clock, two sum accesses a column p
 | PLAN | Macros |
 |---|---|
 | `facing` | The two macros of a column pair stand pin edge to pin edge, 28 um apart, the upper one flipped. The 64 read multiplexers are fixed in that gap under their pins, so a pair sends out one bundle of 64 read lanes |
+| `stacked` | As `flow.tcl`: all macros one way up, multiplexers where the placer puts them. The control |
 | `sides` | Half of the column pairs have their macros under the mesh, half above it, pins towards the mesh |
 
 `WIDER=60` and `WIDER=130` make the block wider and lower at the same area; at 130 the macros stand two across.

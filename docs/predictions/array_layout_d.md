@@ -35,3 +35,12 @@ Seen: facing at 4 columns, 60%, has zero overflow, metal 4 at 44% and metal 6 at
 | D7 | The old floorplan, D at 4 columns, 60% | over its tracks, at the foot of the macro nearest the mesh |
 | D8 | sides at 4 columns | over its tracks at the upper macros; less than at 8 columns |
 | D9 | facing at 4 columns, detailed routing | under 20 violations at the end, 6.2 to 6.5 ns slow with extracted wires |
+
+### Added at 00:25 UTC
+
+Seen: flat at 8 columns has zero overflow and 6.22 ns before routing; sides at 8 columns, routed early from the placed block without a clock tree, is 3 tracks over at the outer edge where weight and sum pins share a row, not at the macros, so D3 is a miss. Two more runs at 8 columns separate the cause: **stacked**, D in C's floorplan and width, and **narrow**, facing at that same width.
+
+| | Quantity | Prediction |
+|---|---|---|
+| D10 | stacked, 8 columns, 60% | over by 300 tracks or more, at the foot of the macro nearest the mesh, as C |
+| D11 | narrow, 8 columns, 60% | under 50 over; the bundle of read lanes no longer doubles, and the weight bus ends above the macros |

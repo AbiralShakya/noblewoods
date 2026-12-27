@@ -1,4 +1,4 @@
-# flow.tcl with other floorplans for two macros a column pair: PLAN = facing | sides (README_D.md); GRT_ONLY=1 stops after global routing, overflow allowed and reported.
+# flow.tcl with other floorplans for two macros a column pair: PLAN = facing | sides | stacked (as flow.tcl, the control) (README_D.md); GRT_ONLY=1 stops after global routing, overflow allowed and reported.
 # Floorplan to routed and extracted, setup at the slow library and hold at the fast one. env: N name, R, C, A, PERIOD ns, UTIL (standard cells), THREADS, WIDER; STAGE place | repair (from the clock tree on, then stop) | route (default both). NEARER um: move clock pins that hang on a farther leaf
 set P /OpenROAD-flow-scripts/flow/platforms/nangate45; set OUT /w/out/$::env(N); set_thread_count $::env(THREADS)
 set R $::env(R); set C $::env(C); set A $::env(A); set util $::env(UTIL); set stage [expr {[info exists ::env(STAGE)] ? $::env(STAGE) : "both"}]
@@ -69,6 +69,11 @@ if {$stage == "place" || $stage == "both"} {
       place_macro -macro_name [lindex $macros [expr 2*$q]] -location "$x $y" -orientation R0
       place_macro -macro_name [lindex $macros [expr 2*$q + 1]] -location "$x $y2" -orientation MX
       lappend muxat [list [lindex $macros [expr 2*$q]] $x [expr $y + $mh + $gapf/2]]
+    }
+  } elseif {$plan == "stacked"} {                             ;# as flow.tcl: all one way up, multiplexers where the placer puts them
+    foreach m $macros {
+      set col [expr $k % $across]; set row [expr $down - 1 - $k / $across]
+      place_macro -macro_name $m -location "[snap [expr 5.6 + $width - 4 - ($col + 1)*$mw - $col*$gapx]] [snap [expr 7 + $row*($mh + $gapy)]]" -orientation R0; incr k
     }
   } else {                                                    ;# sides: the first half of the pairs below, the rest above, pins towards the mesh
     set half [expr $n/2]
