@@ -11,6 +11,7 @@ Two chips that differ in the ports of their partial sums and in nothing else. Si
 Every run resumes: results.json holds what was run. JOBS processes at once, 2 unless told."""
 from __future__ import annotations
 
+import fcntl
 import json
 import math
 import os
@@ -75,6 +76,122 @@ def predict():
                 print(f"  {k}: chip {v['ratio']:.2f}", *(f"{n} {(v['ms'][0] + t) / (v['ms'][1] + t):.2f}" for n, t in nets.items()))
 
 
+# ---- the engine ---------------------------------------------------------------------------------------------------------------------------------------------
+
+HELD = HERE / "results.json"
+
+
+def held():
+    return json.loads(HELD.read_text()) if HELD.exists() else {}
+
+
+def side(r):
+    """What the page needs of one answer of the engine."""
+    parts = {k: v[0] for k, v in r.raw["priced"]["energy"].items()}
+    ms = {}
+    for o in r.operations:
+        kind = ms.setdefault(o["layer"], [0.0, 0.0])
+        kind[0] += 1e3 * o["time_s"]
+        kind[1] += o["flops"] / 2 if o["layer"] in ("dense", "experts", "attention", "mixing") else 0.0
+    return {"tokens": r.raw["tokens"], "s": r.step_s, "j": r.raw["energy_j"], "idle_w": r.raw["idle_w"], "mm2": r.used_mm2, "parts_j": parts, "ms": ms, "mapper_note": r.raw["mappers"]}
+
+
+def priced(job):
+    """Both chips by the engine, and vlsr compare's verdicts on the three numbers."""
+    import numpy as np
+    from vlsr.compare import judge
+    from vlsr.study import StudyError, run_all
+    name, asked = job
+    try:
+        a, b = run_all(pair(**asked), workers=1)
+    except StudyError as error:
+        return name, {"asked": asked, "refused": str(error).splitlines()[0][:300]}
+    sides = [{**r.raw["priced"], "name": n, "table": np.array(r.raw["priced"]["table"]), "count": np.array(r.raw["priced"]["count"])} for n, r in (("32", a), ("64", b))]
+    found = judge(*sides)
+    verdict = {k: {f"{x['side']:.2f}": [None if x["share_of_draws"] is None else math.floor(100 * x["share_of_draws"] + 1e-9), x["needs_gap"]] for x in found[k]["sizes"]} | {"ratio": found[k]["b_over_a"]}
+               for k in ("speed", "energy", "energy_same_traffic") if k in found}
+    return name, {"asked": asked, "ratio": b.tokens_per_s / a.tokens_per_s, "32": side(a), "64": side(b), "verdict": verdict}
+
+
+def shared(job):
+    """One chip's own share of the model (vlsr.split_step, what ``vlsr rack --formats chip`` runs), both chips, without the network. A study divides the one-chip step evenly, so it cannot see this."""
+    import tempfile
+    import yaml
+    from vlsr import knobs, split_step
+    from workloads.hf import load_config
+    name, asked = job
+    model, way, chips, users = (asked[k] for k in ("model", "way", "chips", "users"))
+    config, out = str(ROOT / "data/models" / model / "config.json"), {"asked": asked}
+    try:
+        for s, ports in zip(pair(model), ("32", "64")):
+            with tempfile.TemporaryDirectory() as tmp:
+                chip = Path(tmp) / "chip.yaml"
+                chip.write_text(yaml.safe_dump(knobs.plain(s.chip), sort_keys=False))
+                edit = split_step.StepEdit(parallelism=split_step.layout(load_config(config), way, chips, 1, 1), stage=None)
+                r = split_step.priced_report(config, str(chip), phase="decode", batch=users, context=4096, edit=edit)
+            by = sorted(r["summary"]["time_bound_by_row_s"].items(), key=lambda x: -x[1])
+            out[ports] = {"s": r["summary"]["step_time_s"], "j": r["summary"]["step_energy_j"], "waits": {k: v / r["summary"]["step_time_s"] for k, v in by[:4]}}
+    except ValueError as error:
+        return name, {"asked": asked, "refused": str(error)[:300]}
+    return name, {**out, "ratio": out["32"]["s"] / out["64"]["s"]}
+
+
+def go(jobs, work):
+    """Runs what is not held yet, and writes after each."""
+    todo = [(n, a) for n, a in jobs if n not in held()]
+    print(len(jobs), "asked,", len(todo), "to run", flush=True)
+    with ProcessPoolExecutor(JOBS) as pool:
+        for name, found in pool.map(work, todo):
+            with open(HERE / ".lock", "w") as lock:              # two commands may run beside each other
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                HELD.write_text(json.dumps({**held(), name: found}, indent=0, sort_keys=True) + "\n")
+            print(name, f"{found['ratio']:.3f}" if "ratio" in found else found["refused"][:140], flush=True)
+
+
+def standing(job):
+    """What the chip draws when it waits with nothing to do. ``idle_w`` of a study is the mean leakage DURING the step, so it falls with every pause in which the engine switches the arrays off,
+    and it charges a chip that waits as if its arrays stayed on. Here: all leakage, standby and refresh, and the same with the arrays switched off as the engine does in a pause."""
+    import tempfile
+    from vlsr import export
+    from vlsr.study import _files, _installed
+    name, asked = job
+    out = {"asked": asked, "ratio": 1.0}
+    for s, ports in zip(pair(**asked), ("32", "64")):
+        with tempfile.TemporaryDirectory() as tmp, _installed(s) as machines:
+            chip, model = _files(s, Path(tmp))
+            _, found = export.capture(model, chip, phase="decode", batch=s.users, context=s.context)
+        modes = found["report"]["options"]["array_clock_gating"]["power_modes"]
+        arrays = next(u.leakage_w for u in machines[-1].compute if u.name == "mxu")
+        out[ports] = {"all_on_w": modes["static_old_j"] / modes["span_s"], "arrays_w": arrays, "off_share_of_step": modes["power_gated_s"] / modes["span_s"]}
+    return name, out
+
+
+def point(model, users=16, context=4096, work="generate", **more):
+    return " | ".join([model, work, f"{users} users", f"{context} tokens", *(f"{k} {v}" for k, v in more.items())]), dict(model=model, users=users, context=context, work=work, **more)
+
+
+def energy():
+    go([point(m, u) for m in MODELS for u in (16, 1, 64)], priced)
+    go([(f"{m} | waiting", dict(model=m)) for m in MODELS], standing)
+
+
+def work():
+    go([point(m, 1, 4096, w) for w in ("prompt", "forward", "backward") for m in MODELS] + [point("qwen3_8b", 1, 4096, "train")] + [point("qwen3_8b", 1, 4096, w, mapper="analytic") for w in ("prompt", "forward", "backward")], priced)
+
+
+def scale():
+    ways = [(m, "tp", n, 16) for m in MODELS for n in (8, 2, 16)] + [("qwen4_35b_a3b", "ep", n, 16) for n in (8, 64, 16)] + [(m, "tp", 64, 16) for m in ("qwen3_8b", "muse_glimmer_30b")] + [("qwen3_8b", "tp", 8, 128)]
+    go([(f"{m} | {way} {n} | {u} users", dict(model=m, way=way, chips=n, users=u)) for m, way, n, u in ways], shared)
+
+
+def map_(models):
+    said = json.loads((HERE / "predictions.json").read_text())["map"]
+    go([point(m, u, c) for m in models or MODELS for c in (4096, 16384, 1024, 32768, 65536) for u in (4, 5, 8, 6, 16, 1, 2, 32, 64, 128) if said[m][f"{u},{c}"].get("fits")], priced)
+
+
 if __name__ == "__main__":
-    if sys.argv[1:] == ["predict"]:
-        predict()
+    what, *more = sys.argv[1:] or ["tables"]
+    if what == "map":
+        map_(more)
+    else:
+        {"predict": predict, "energy": energy, "work": work, "scale": scale}[what]()
