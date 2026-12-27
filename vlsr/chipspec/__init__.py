@@ -40,6 +40,7 @@ from typing import Any, Dict, List, Mapping, Optional
 import yaml
 
 from vlsr._resources import resource_path
+from vlsr.accuracy import alone
 
 HERE = Path(__file__).resolve().parent
 PKG = HERE.parent
@@ -324,6 +325,7 @@ class CompiledChip:
 
 # ---------------------------------------------------------------- compilers
 
+@alone
 def compile_chip(path_or_spec) -> CompiledChip:
     spec = load_spec(path_or_spec)
     kind = str(spec["base"]).partition(":")[0]
@@ -419,6 +421,10 @@ def _compile_design(spec, base: Path) -> CompiledChip:
             _err("compute.arrays.sums_per_block", f"{separate!r}", "1 (default) to 8, or best")
         if separate != 1:
             edits["sums_per_block"] = separate
+    if isinstance(installed, dict) and "sums_in" in installed:              # vlsr/mappers/sum_home.py
+        from vlsr.mappers import sum_home
+        installed = dict(installed)
+        edits["sums_in"] = vars(sum_home.parse(installed.pop("sums_in"), _err)).copy()
     arr, opted = array_design.parse(installed, _err)
     if opted:
         edits["array_design"] = opted

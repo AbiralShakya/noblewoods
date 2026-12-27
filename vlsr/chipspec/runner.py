@@ -16,6 +16,8 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Dict
 
+from vlsr.accuracy import alone
+
 HERE = Path(__file__).resolve().parent
 
 
@@ -127,6 +129,7 @@ def _design_scope(edits: Dict[str, Any]):
     from vlsr.accuracy import scope as accuracy
     from vlsr.mappers.online_stripes import folds
     from vlsr.mappers.score_buffers import buffers
+    from vlsr.mappers import sum_home
     from vlsr.mappers.sum_readback import area_mm2, sums as separate_sums
     lg.vector_bank, lg.logic_profile = vb, lp
     from vlsr.array_design import scope as _array_design          # opt-in compute.arrays shape / dataflow / buffer
@@ -134,6 +137,7 @@ def _design_scope(edits: Dict[str, Any]):
     try:
         with _array_design(edits.get("array_design")), folds(edits.get("attention_folds")), \
                 buffers(edits.get("score_buffers")), separate_sums(edits.get("sums_per_block")), \
+                sum_home.scope(sum_home.SumHome(**edits["sums_in"]) if edits.get("sums_in") else None), \
                 accuracy(edits.get("accuracy"), hbm_stacks=int(edits.get("hbm_stacks", 4))), \
                 circuits(edits.get("circuits"), edits.get("accuracy"), edits.get("bus_clock_ratio")):       # the base package has 4 stacks
             yield
@@ -262,6 +266,7 @@ def _mutate(d, chip, model):
 _CONTEXT: Dict[str, Any] = {}
 
 
+@alone
 def design_document(chip, model, batch: int, context: int, phase: str = "decode") -> Dict[str, Any]:
     """The design mapping a design-base chip's point is evaluated on: its packaging design with the comparison's
     shared clock, then the spec's design edits (stacks, controller route, arrays, vector banks, HBM knobs,
@@ -333,6 +338,7 @@ def _dies(hardware):
     return None
 
 
+@alone
 def evaluate(chip, model, batch: int, context: int, phase: str = "decode", keep_ops: bool = False,
              exclude_terms=(), keep_result: bool = False, options=None) -> Dict[str, Any]:
     if chip.design_edits.get("arrays_in_use") == "best":
@@ -464,6 +470,7 @@ class _ResidencyPassed(BaseException):
     """Raised (and caught here) once the simulator's own residency planner has placed every tensor."""
 
 
+@alone
 def residency_fits(chip, model, batch: int, context: int, phase: str = "decode"):
     """Capacity check by the simulator's residency planner, stopped as soon as it succeeds (seconds, not minutes).
     Returns (True, None) or (False, reason)."""
@@ -485,6 +492,7 @@ def residency_fits(chip, model, batch: int, context: int, phase: str = "decode")
     return False, row.get("error")
 
 
+@alone
 def hardware_spec(chip, model, batch: int, context: int, phase: str = "decode"):
     """The HardwareSpec an evaluation of this point builds (its rates, energies per bit and sources), for reports
     that need the declared constants beside the result (vlsr.roofline)."""

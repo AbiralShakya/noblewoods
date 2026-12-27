@@ -122,6 +122,8 @@ def design_fields(base: Path) -> List[dict]:
         F("compute.arrays.weight_load.mode", "choice", "Weight write path (shift_chain, with rows_per_cycle: 1, is Gemmini's "
           "own).", choices=["broadcast"],
           status="derived", source=src_hand, default="broadcast"),
+        F("compute.arrays.sums_in", "choice", "SRAM that may hold partial sums: beside the arrays only, or also the shared one. A mapping {memory: shared, clocks, pj_per_bit, bytes_per_clock} states "
+          "what that path costs; no layout of it exists.", choices=["beside", "shared"], default="beside", status="assumption", source="vlsr/mappers/sum_home.py"),
         F("compute.arrays.fold", "choice", "Fold pipelining of the array's output reduction.",
           choices=["derived", "pipelined"], default="derived"),
         F("compute.arrays.accumulator", "choice", "Accumulator circuit; 'hand' adds the hand-designed accumulator.",

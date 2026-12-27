@@ -5,6 +5,7 @@ from dataclasses import dataclass, replace
 from functools import lru_cache
 import math
 
+from vlsr.mappers import sum_home
 from vlsr.weight_arrival import load_cycles
 from vlsr.mappers.accelforge import (
     ACCELFORGE_VERSION, _NativeMappingRejected, _UNPRICED_ACTION, _UNPRICED_COMPONENT,
@@ -352,6 +353,7 @@ def systolic_candidates(op, unit, hw, homes, budgets, constraint, *, ffm_templat
         max_output = hw.memory.index(homes[names["Z"]])
         workspaces = [level for index, level in enumerate(hw.memory) if index <= max_output
                       and level.name in budgets and accumulator_workspace(hw, level)]
+        workspaces = sum_home.allowed(hw, workspaces)
         pinned_workspace = constraint.workspace if constraint else None
         if pinned_workspace is not None:
             workspaces = [level for level in workspaces if level.name == pinned_workspace]
