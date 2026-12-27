@@ -1,0 +1,70 @@
+"""Prices the chips of docs/results/die_size.md: every die size, filled both ways, on both models.
+
+    python repro/die_size/run.py            two workers; every priced step is kept in ~/.cache/vlsr/die_size, so it resumes. Writes rows.json."""
+from __future__ import annotations
+
+import json
+import os
+import sys
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+os.environ.setdefault("FIXED_AREA_CACHE", str(Path.home() / ".cache/vlsr/die_size"))
+sys.path[:0] = [str(HERE)]
+SIZES = (100, 200, 400, 600, 840)
+MODELS = ("qwen4_35b_a3b", "qwen3_8b")
+USERS = 16
+
+
+def candidates(die):
+    """(way, chip arguments). Plain: as many arrays as fit. Rebalanced: as many as fit at each share of lanes."""
+    out = []
+    for stacks in (1, 2):
+        out.append(("plain", dict(stacks=stacks)))
+        for lanes in (1.5, 2.0, 2.5):
+            out.append(("rebalanced", dict(stacks=stacks, ports=64, load=16, lanes=lanes)))
+    return [(way, dict(die=die, **k)) for way, k in out]
+
+
+def filled(job):
+    """The chip with the most arrays that the engine accepts, or why there is none."""
+    import chips
+    way, k = job
+    most = int(k["die"] / (73 if way == "plain" else 80)) + 1
+    for n in range(most, 0, -1):
+        area = chips.study.area(chips.chip(arrays=n, **k))
+        if "error" not in area:
+            return {"way": way, **k, "arrays": n, "area": area}
+    return {"way": way, **k, "arrays": 0, "refused": area["error"]}
+
+
+def price(job):
+    import chips
+    row, model = job
+    spec = chips.chip(model=model, **{k: row[k] for k in ("die", "arrays", "stacks", "ports", "load", "lanes") if k in row})
+    p = chips.study.point((spec, model, "decode", USERS))
+    if "refused" in p:
+        return {**row, "model": model, "refused": p["refused"]}
+    edge = sum(t for kind in p["kinds_of_op"].values() for b, t in kind["bound"].items() if b.split(":")[0] in ("controller", "link", "memory") and b != "memory:local" and b != "memory:sram")
+    bound = {}
+    for kind in p["kinds_of_op"].values():
+        for b, t in kind["bound"].items():
+            bound[b] = bound.get(b, 0) + t
+    return {**row, "model": model, "tokens_per_s": USERS / p["step_s"], "step_ms": 1e3 * p["step_s"], "mj_per_token": 1e3 * p["energy_j"] / USERS, "idle_w": p["idle_w"],
+            "bound_ms": {b: 1e3 * t for b, t in bound.items()}, "edge_share": edge / p["step_s"]}
+
+
+def main():
+    out = HERE / "rows.json"
+    with ProcessPoolExecutor(2) as pool:
+        shapes = list(pool.map(filled, [c for die in SIZES for c in candidates(die)]))
+        rows = [s for s in shapes if not s["arrays"]]
+        for r in pool.map(price, [(s, m) for m in MODELS for s in shapes if s["arrays"]]):
+            rows.append(r)
+            print({k: (round(v, 3) if isinstance(v, float) else v) for k, v in r.items() if k not in ("area", "bound_ms")}, flush=True)
+    out.write_text(json.dumps(rows, indent=1) + "\n")
+
+
+if __name__ == "__main__":
+    main()

@@ -31,3 +31,15 @@ The question: what does the choice of 840 mm2 hide? 45 nm, decode, 16 users, 4,0
 4. Joules a token when never idle are lowest at 840, because the stack's standby is shared by more tokens; from 200 to 840 they fall by 15 to 40%.
 
 **Yield and cost.** Negative binomial, cluster parameter 2, 0.1 defects/cm2: an 840 mm2 die yields 0.50, a 210 mm2 die 0.82 (by hand). At that density four dies of 210 give at least 1.5 times the good silicon of one of 840. One step split over four such dies loses 20 to 35% of its rate, mostly to work that every die repeats and little to the links (this repository found 25% for another chip). So on silicon alone four small dies win above about 0.05 defects/cm2; with memory and package counted they do not at 45 nm, because the good die is a small part of the price.
+
+## Second prediction (Dec 27, after the Qwen4-35B-A3B rows at 400 to 840 mm2, before any row below)
+
+**The first equation missed.** The rebalanced chip of 400 mm2 already waits for its edge. I had forgotten that an expert's results leave over the same bus its weights arrive on: 0.25 bytes for each byte of weights. And Qwen4-35B-A3B needs 58 GB, more than one 48 GiB stack, so its chips carry two stacks and 60 mm2 of controllers and buffers; prediction 3 cannot be tested on it. The equation becomes
+
+    1.25 x 64 r n > 234 S,   with n = (S^2 - 60) / a
+
+It sorts the eight priced chips correctly, which is no test, since they suggested it. New predictions:
+
+1. Edge takes over at S = 19 mm, about **370 mm2**, for the rebalanced chip, and at 29 mm, about **850 mm2, the scanner's field itself**, for the plain one.
+2. New sizes, Qwen4-35B-A3B: at 300 mm2 the rebalanced chip (2 or 3 arrays) does not wait for its edge in any expert; at 500 (4 or 5 arrays) and 720 (7 arrays) it does in all. The plain chip does at none of them.
+3. **Below 676 mm2 two stacks cannot sit on one side, 13 mm each, so the bus has two sides to cross.** The engine gives it one. With two, B doubles and the rebalanced chip's crossing moves to S = 34 mm, 1,150 mm2: no expert waits for the edge at any size here. At 840 mm2 that gives 1.10 to 1.22 times the tokens on Qwen4-35B-A3B, at 400 mm2 1.02 to 1.06, on Qwen3-8B under 1.05.
