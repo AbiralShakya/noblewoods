@@ -585,13 +585,19 @@ def _compile_design(spec, base: Path) -> CompiledChip:
         _err("system", "chip specs v1 compile single-chip systems; use `vlsr design` with a system: section for "
              "multi-chip runs")
     ch = _keys(spec.get("choices"), "choices", ("weight_prefetch", "sampling", "fp32_matmul_lowering", "gdn_qk_l2norm",
-                                                "attention_folds", "score_buffers", "recurrent_replay_window", "recurrent_replay_products"))
+                                                "attention_folds", "score_buffers", "recurrent_replay_window", "recurrent_replay_products", "epilogue"))
     products = ch.get("recurrent_replay_products")
     if products not in (None, "vector", "matrix"):
         _err("choices.recurrent_replay_products", f"{products!r}", "vector (default), matrix")
     if ch.get("recurrent_replay_window") is not None:       # opt-in: ReplaySSM decode (docs/OPEN_MIXERS.md); the products' place matters only with it
         edits["recurrent_replay_window"] = _whole(ch["recurrent_replay_window"], "choices.recurrent_replay_window", "a whole number of steps, at least 1")
         edits["recurrent_replay_products"] = products or "vector"
+    if ch.get("epilogue") is not None:              # opt-in: vlsr/epilogue.py
+        from vlsr.epilogue import CHOICES
+        if ch["epilogue"] not in CHOICES:
+            _err("choices.epilogue", f"{ch['epilogue']!r}", "fused (default), faster")
+        if ch["epilogue"] != CHOICES[0]:
+            edits["epilogue"] = ch["epilogue"]
     if ch.get("attention_folds") is not None:       # opt-in: vlsr/mappers/online_stripes.py
         if ch["attention_folds"] not in ("single_stripe", "overlapped"):
             _err("choices.attention_folds", f"{ch['attention_folds']!r}", "single_stripe (default), overlapped")

@@ -3331,8 +3331,9 @@ def evaluate(hw: HardwareSpec, wl: Workload, **options) -> Report:
     from vlsr import op_fixed_cost as _ofc
     _ofc.configure(hw, options.pop("kernel_dispatch_cycles", None))
     with window_outcome_scope():
+        from vlsr import epilogue
         from vlsr.working_room import choose
-        report = choose(lambda **stated: _evaluate_at_operating_point(hw, wl, **stated), hw, wl, options)
+        report = epilogue.choose(lambda work, **asked: choose(lambda **stated: _evaluate_at_operating_point(hw, work, **stated), hw, work, asked), hw, wl, options)
         from vlsr.mappers.sum_home import account
         account(hw, report)
         return report.with_sram_temperature_status() if report.thermal_detail.get("sram_temperature_failures") else report

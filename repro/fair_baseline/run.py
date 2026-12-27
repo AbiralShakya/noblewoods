@@ -19,6 +19,9 @@ sys.path[:0] = [str(ROOT), str(ROOT / "repro/fixed_area")]
 MODELS = {"qwen4_35b_a3b": "Qwen4-35B-A3B", "qwen3_8b": "Qwen3-8B", "muse_glimmer_30b": "Muse Glimmer 30B"}
 PINS = [{"class": "recurrent_state", "level": "hbm"}, {"class": "kv_cache", "level": "hbm"}]
 JOBS = int(os.environ.get("JOBS", 5))
+# EPILOGUE=faster: each product planned with its activation function or apart, whichever is faster (vlsr/epilogue.py). Its runs are kept beside the first ones, which had every pair fused.
+EPILOGUE = os.environ.get("EPILOGUE", "fused")
+TAG = "" if EPILOGUE == "fused" else "_faster"
 
 
 def designs():
@@ -51,6 +54,8 @@ def spec(arguments, pinned, mapper=None):
     s = study.design(**arguments, mapper=mapper)
     if pinned:
         s["memory"]["placement"] = PINS
+    if EPILOGUE != "fused":
+        s.setdefault("choices", {})["epilogue"] = EPILOGUE
     return s
 
 
@@ -73,7 +78,7 @@ def price(job):
 
 def screen():
     """Resumes: what screen.json holds is not run again."""
-    all_, held = designs(), HERE / "screen.json"
+    all_, held = designs(), HERE / f"screen{TAG}.json"
     old = json.loads(held.read_text()) if held.exists() else {"area_mm2": {}, "rows": []}
     done = {(r[0], r[1], r[2]) for r in old["rows"]}
     with ProcessPoolExecutor(JOBS) as pool:
@@ -98,14 +103,14 @@ def best(rows, family, model, users=16, mapper=None):
 
 def finals():
     """The fastest of each family for each model, and the best all-round of each, at three numbers of users and with both mappers."""
-    held = json.loads((HERE / "screen.json").read_text())
+    held = json.loads((HERE / f"screen{TAG}.json").read_text())
     all_, rows = designs(), held["rows"]
     chosen = {best(rows, f, m)[0] for f in ("plain", "rebalanced") for m in MODELS} | {n for n in allround(rows).values()}
     jobs = [(n, all_[n][1], pin, m, u, k) for n in sorted(chosen) for m in MODELS for pin in ((False, True) if m.startswith("qwen4") else (False,)) for u in (1, 16, 64) for k in (None, "analytic")
             if not (u == 16 and k is None)]
     with ProcessPoolExecutor(JOBS) as pool:
         found = list(pool.map(price, jobs))
-    (HERE / "finals.json").write_text(json.dumps({"chips": sorted(chosen), "rows": found + [r for r in rows if r[0] in chosen]}, indent=0) + "\n")
+    (HERE / f"finals{TAG}.json").write_text(json.dumps({"chips": sorted(chosen), "rows": found + [r for r in rows if r[0] in chosen]}, indent=0) + "\n")
 
 
 def allround(rows):

@@ -217,6 +217,8 @@ def design_fields(base: Path) -> List[dict]:
           for name, (choices, what, source) in _accuracy().items() if name != "hbm_timing"),
         F("choices.weight_prefetch", "choice", "Cross-kernel weight prefetch from HBM into SRAM.",
           choices=["off", "auto", "on"], default="off"),
+        F("choices.epilogue", "choice", "A product and the activation function after it: fused in one kernel, or faster: priced fused and apart, each pair kept in its faster form; "
+          "a run takes up to three times as long.", choices=["fused", "faster"], default="fused", source="vlsr/epilogue.py, docs/results/training_ports.md"),
         F("choices.recurrent_replay_window", "int", "ReplaySSM for recurrent layers in decode: read the state every step, write it back once in this many "
           "(docs/OPEN_MIXERS.md). Not stated: written every step.", default=None),
         F("choices.recurrent_replay_products", "choice", "With recurrent_replay_window, where its outer products run: vector (as the released kernels) or matrix.",
