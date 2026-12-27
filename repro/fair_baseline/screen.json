@@ -1,5 +1,85 @@
 {
 "area_mm2": {
+"9 arrays, 2 MiB, lanes 0.5": 677.2537332198428,
+"9 arrays, 2 MiB, lanes 0.5, ports": 677.2537332198428,
+"9 arrays, 2 MiB, lanes 0.5, loader": 708.6380288280042,
+"9 arrays, 2 MiB, lanes 0.5, ports+loader": 708.6380288280042,
+"9 arrays, 2 MiB, lanes 0.75": 694.3589800678428,
+"9 arrays, 2 MiB, lanes 0.75, ports": 694.3589800678428,
+"9 arrays, 2 MiB, lanes 0.75, loader": 725.7432756760041,
+"9 arrays, 2 MiB, lanes 0.75, ports+loader": 725.7432756760041,
+"10 arrays, 2 MiB, lanes 0.5": 739.2508069664859,
+"10 arrays, 2 MiB, lanes 0.5, ports": 739.2508069664859,
+"10 arrays, 2 MiB, lanes 0.5, loader": 774.1222465311096,
+"10 arrays, 2 MiB, lanes 0.5, ports+loader": 774.1222465311096,
+"10 arrays, 2 MiB, lanes 0.75": 756.3560538144859,
+"10 arrays, 2 MiB, lanes 0.75, ports": 756.3560538144859,
+"10 arrays, 2 MiB, lanes 0.75, loader": 791.2274933791095,
+"10 arrays, 2 MiB, lanes 0.75, ports+loader": 791.2274933791095,
+"11 arrays, 2 MiB, lanes 0.5": 801.2478950771291,
+"11 arrays, 2 MiB, lanes 0.5, ports": 801.2478950771291,
+"11 arrays, 2 MiB, lanes 0.5, loader": 839.6064785982151,
+"11 arrays, 2 MiB, lanes 0.5, ports+loader": 839.6064785982151,
+"11 arrays, 2 MiB, lanes 0.75": 818.3531419251291,
+"11 arrays, 2 MiB, lanes 0.75, ports": 818.3531419251291,
+"11 arrays, 2 MiB, lanes 0.75, loader": 856.7,
+"11 arrays, 2 MiB, lanes 0.75, ports+loader": 856.7,
+"12 arrays, 2 MiB, lanes 0.5": 863.2,
+"12 arrays, 2 MiB, lanes 0.5, ports": 863.2,
+"12 arrays, 2 MiB, lanes 0.5, loader": 905.1,
+"12 arrays, 2 MiB, lanes 0.5, ports+loader": 905.1,
+"12 arrays, 2 MiB, lanes 0.75": 880.4,
+"12 arrays, 2 MiB, lanes 0.75, ports": 880.4,
+"12 arrays, 2 MiB, lanes 0.75, loader": 922.2,
+"12 arrays, 2 MiB, lanes 0.75, ports+loader": 922.2,
+"13 arrays, 2 MiB, lanes 0.5": 925.2,
+"13 arrays, 2 MiB, lanes 0.5, ports": 925.2,
+"13 arrays, 2 MiB, lanes 0.5, loader": 970.6,
+"13 arrays, 2 MiB, lanes 0.5, ports+loader": 970.6,
+"13 arrays, 2 MiB, lanes 0.75": 942.3,
+"13 arrays, 2 MiB, lanes 0.75, ports": 942.3,
+"13 arrays, 2 MiB, lanes 0.75, loader": 987.7,
+"13 arrays, 2 MiB, lanes 0.75, ports+loader": 987.7,
+"9 arrays, 2 MiB, lanes 0.5, a region an array": 676.8708526338428,
+"9 arrays, 2 MiB, lanes 0.5, ports, a region an array": 676.8708526338428,
+"9 arrays, 2 MiB, lanes 0.5, loader, a region an array": 708.2551482420042,
+"9 arrays, 2 MiB, lanes 0.5, ports+loader, a region an array": 708.2551482420042,
+"9 arrays, 2 MiB, lanes 0.75, a region an array": 693.9760994818428,
+"9 arrays, 2 MiB, lanes 0.75, ports, a region an array": 693.9760994818428,
+"9 arrays, 2 MiB, lanes 0.75, loader, a region an array": 725.3603950900042,
+"9 arrays, 2 MiB, lanes 0.75, ports+loader, a region an array": 725.3603950900042,
+"10 arrays, 2 MiB, lanes 0.5, a region an array": 739.1550868199859,
+"10 arrays, 2 MiB, lanes 0.5, ports, a region an array": 739.1550868199859,
+"10 arrays, 2 MiB, lanes 0.5, loader, a region an array": 774.0265263846095,
+"10 arrays, 2 MiB, lanes 0.5, ports+loader, a region an array": 774.0265263846095,
+"10 arrays, 2 MiB, lanes 0.75, a region an array": 756.2603336679858,
+"10 arrays, 2 MiB, lanes 0.75, ports, a region an array": 756.2603336679858,
+"10 arrays, 2 MiB, lanes 0.75, loader, a region an array": 791.1317732326095,
+"10 arrays, 2 MiB, lanes 0.75, ports+loader, a region an array": 791.1317732326095,
+"11 arrays, 2 MiB, lanes 0.5, a region an array": 800.9607346376291,
+"11 arrays, 2 MiB, lanes 0.5, ports, a region an array": 800.9607346376291,
+"11 arrays, 2 MiB, lanes 0.5, loader, a region an array": 839.3193181587151,
+"11 arrays, 2 MiB, lanes 0.5, ports+loader, a region an array": 839.3193181587151,
+"11 arrays, 2 MiB, lanes 0.75, a region an array": 818.0659814856291,
+"11 arrays, 2 MiB, lanes 0.75, ports, a region an array": 818.0659814856291,
+"11 arrays, 2 MiB, lanes 0.75, loader, a region an array": 856.4,
+"11 arrays, 2 MiB, lanes 0.75, ports+loader, a region an array": 856.4,
+"12 arrays, 2 MiB, lanes 0.5, a region an array": 862.9,
+"12 arrays, 2 MiB, lanes 0.5, ports, a region an array": 862.9,
+"12 arrays, 2 MiB, lanes 0.5, loader, a region an array": 904.7,
+"12 arrays, 2 MiB, lanes 0.5, ports+loader, a region an array": 904.7,
+"12 arrays, 2 MiB, lanes 0.75, a region an array": 880.0,
+"12 arrays, 2 MiB, lanes 0.75, ports, a region an array": 880.0,
+"12 arrays, 2 MiB, lanes 0.75, loader, a region an array": 921.8,
+"12 arrays, 2 MiB, lanes 0.75, ports+loader, a region an array": 921.8,
+"13 arrays, 2 MiB, lanes 0.5, a region an array": 925.0,
+"13 arrays, 2 MiB, lanes 0.5, ports, a region an array": 925.0,
+"13 arrays, 2 MiB, lanes 0.5, loader, a region an array": 970.3,
+"13 arrays, 2 MiB, lanes 0.5, ports+loader, a region an array": 970.3,
+"13 arrays, 2 MiB, lanes 0.75, a region an array": 942.1,
+"13 arrays, 2 MiB, lanes 0.75, ports, a region an array": 942.1,
+"13 arrays, 2 MiB, lanes 0.75, loader, a region an array": 987.4,
+"13 arrays, 2 MiB, lanes 0.75, ports+loader, a region an array": 987.4,
 "9 arrays, 2 MiB, lanes 1, a region an array": 711.0813463298427,
 "9 arrays, 2 MiB, lanes 1, ports, a region an array": 711.0813463298427,
 "9 arrays, 2 MiB, lanes 1, loader, a region an array": 742.4656419380042,
@@ -416,6 +496,10 @@
 "10 arrays, 8 MiB, lanes 2.5, ports+loader",
 "10 arrays, 8 MiB, lanes 2.5, ports+loader, a region an array",
 "10 arrays, 8 MiB, lanes 2.5, ports, a region an array",
+"11 arrays, 2 MiB, lanes 0.75, loader",
+"11 arrays, 2 MiB, lanes 0.75, loader, a region an array",
+"11 arrays, 2 MiB, lanes 0.75, ports+loader",
+"11 arrays, 2 MiB, lanes 0.75, ports+loader, a region an array",
 "11 arrays, 2 MiB, lanes 1, loader",
 "11 arrays, 2 MiB, lanes 1, loader, a region an array",
 "11 arrays, 2 MiB, lanes 1, ports+loader",
@@ -508,6 +592,38 @@
 "11 arrays, 8 MiB, lanes 2.5, ports+loader",
 "11 arrays, 8 MiB, lanes 2.5, ports+loader, a region an array",
 "11 arrays, 8 MiB, lanes 2.5, ports, a region an array",
+"12 arrays, 2 MiB, lanes 0.5",
+"12 arrays, 2 MiB, lanes 0.5, a region an array",
+"12 arrays, 2 MiB, lanes 0.5, loader",
+"12 arrays, 2 MiB, lanes 0.5, loader, a region an array",
+"12 arrays, 2 MiB, lanes 0.5, ports",
+"12 arrays, 2 MiB, lanes 0.5, ports+loader",
+"12 arrays, 2 MiB, lanes 0.5, ports+loader, a region an array",
+"12 arrays, 2 MiB, lanes 0.5, ports, a region an array",
+"12 arrays, 2 MiB, lanes 0.75",
+"12 arrays, 2 MiB, lanes 0.75, a region an array",
+"12 arrays, 2 MiB, lanes 0.75, loader",
+"12 arrays, 2 MiB, lanes 0.75, loader, a region an array",
+"12 arrays, 2 MiB, lanes 0.75, ports",
+"12 arrays, 2 MiB, lanes 0.75, ports+loader",
+"12 arrays, 2 MiB, lanes 0.75, ports+loader, a region an array",
+"12 arrays, 2 MiB, lanes 0.75, ports, a region an array",
+"13 arrays, 2 MiB, lanes 0.5",
+"13 arrays, 2 MiB, lanes 0.5, a region an array",
+"13 arrays, 2 MiB, lanes 0.5, loader",
+"13 arrays, 2 MiB, lanes 0.5, loader, a region an array",
+"13 arrays, 2 MiB, lanes 0.5, ports",
+"13 arrays, 2 MiB, lanes 0.5, ports+loader",
+"13 arrays, 2 MiB, lanes 0.5, ports+loader, a region an array",
+"13 arrays, 2 MiB, lanes 0.5, ports, a region an array",
+"13 arrays, 2 MiB, lanes 0.75",
+"13 arrays, 2 MiB, lanes 0.75, a region an array",
+"13 arrays, 2 MiB, lanes 0.75, loader",
+"13 arrays, 2 MiB, lanes 0.75, loader, a region an array",
+"13 arrays, 2 MiB, lanes 0.75, ports",
+"13 arrays, 2 MiB, lanes 0.75, ports+loader",
+"13 arrays, 2 MiB, lanes 0.75, ports+loader, a region an array",
+"13 arrays, 2 MiB, lanes 0.75, ports, a region an array",
 "5 arrays of 128x64, 2 MiB, lanes 2, ports+loader",
 "8 arrays, 8 MiB, lanes 2.5, loader",
 "8 arrays, 8 MiB, lanes 2.5, ports+loader",
@@ -5831,6 +5947,1590 @@ false,
 16,
 null,
 201.01212214418788,
+""
+],
+[
+"9 arrays, 2 MiB, lanes 0.5",
+false,
+"qwen4_35b_a3b",
+16,
+null,
+267.42023904200795,
+""
+],
+[
+"9 arrays, 2 MiB, lanes 0.5",
+true,
+"qwen4_35b_a3b",
+16,
+null,
+267.4660340441417,
+""
+],
+[
+"9 arrays, 2 MiB, lanes 0.5",
+false,
+"qwen3_8b",
+16,
+null,
+183.43243904537925,
+""
+],
+[
+"9 arrays, 2 MiB, lanes 0.5",
+false,
+"muse_glimmer_30b",
+16,
+null,
+73.20800388213233,
+""
+],
+[
+"9 arrays, 2 MiB, lanes 0.5, ports",
+false,
+"qwen4_35b_a3b",
+16,
+null,
+304.12558179479123,
+""
+],
+[
+"9 arrays, 2 MiB, lanes 0.5, ports",
+true,
+"qwen4_35b_a3b",
+16,
+null,
+304.34345299012574,
+""
+],
+[
+"9 arrays, 2 MiB, lanes 0.5, ports",
+false,
+"qwen3_8b",
+16,
+null,
+263.3373406459403,
+""
+],
+[
+"9 arrays, 2 MiB, lanes 0.5, ports",
+false,
+"muse_glimmer_30b",
+16,
+null,
+121.40711033859343,
+""
+],
+[
+"9 arrays, 2 MiB, lanes 0.5, loader",
+false,
+"qwen4_35b_a3b",
+16,
+null,
+280.6776960845695,
+""
+],
+[
+"9 arrays, 2 MiB, lanes 0.5, loader",
+true,
+"qwen4_35b_a3b",
+16,
+null,
+280.8329000736481,
+""
+],
+[
+"9 arrays, 2 MiB, lanes 0.5, loader",
+false,
+"qwen3_8b",
+16,
+null,
+184.3382632573087,
+""
+],
+[
+"9 arrays, 2 MiB, lanes 0.5, loader",
+false,
+"muse_glimmer_30b",
+16,
+null,
+73.36623707951166,
+""
+],
+[
+"9 arrays, 2 MiB, lanes 0.5, ports+loader",
+false,
+"qwen4_35b_a3b",
+16,
+null,
+321.38963946427793,
+""
+],
+[
+"9 arrays, 2 MiB, lanes 0.5, ports+loader",
+true,
+"qwen4_35b_a3b",
+16,
+null,
+321.7704727954285,
+""
+],
+[
+"9 arrays, 2 MiB, lanes 0.5, ports+loader",
+false,
+"qwen3_8b",
+16,
+null,
+294.81539789351336,
+""
+],
+[
+"9 arrays, 2 MiB, lanes 0.5, ports+loader",
+false,
+"muse_glimmer_30b",
+16,
+null,
+123.81849806299404,
+""
+],
+[
+"9 arrays, 2 MiB, lanes 0.75",
+false,
+"qwen4_35b_a3b",
+16,
+null,
+306.0550653024516,
+""
+],
+[
+"9 arrays, 2 MiB, lanes 0.75",
+true,
+"qwen4_35b_a3b",
+16,
+null,
+306.11504985536305,
+""
+],
+[
+"9 arrays, 2 MiB, lanes 0.75",
+false,
+"qwen3_8b",
+16,
+null,
+184.51873127087387,
+""
+],
+[
+"9 arrays, 2 MiB, lanes 0.75",
+false,
+"muse_glimmer_30b",
+16,
+null,
+74.15191434601299,
+""
+],
+[
+"9 arrays, 2 MiB, lanes 0.75, ports",
+false,
+"qwen4_35b_a3b",
+16,
+null,
+355.1049978848462,
+""
+],
+[
+"9 arrays, 2 MiB, lanes 0.75, ports",
+true,
+"qwen4_35b_a3b",
+16,
+null,
+355.40206845898496,
+""
+],
+[
+"9 arrays, 2 MiB, lanes 0.75, ports",
+false,
+"qwen3_8b",
+16,
+null,
+271.7853769210253,
+""
+],
+[
+"9 arrays, 2 MiB, lanes 0.75, ports",
+false,
+"muse_glimmer_30b",
+16,
+null,
+124.68137653993321,
+""
+],
+[
+"9 arrays, 2 MiB, lanes 0.75, loader",
+false,
+"qwen4_35b_a3b",
+16,
+null,
+323.54517579715207,
+""
+],
+[
+"9 arrays, 2 MiB, lanes 0.75, loader",
+true,
+"qwen4_35b_a3b",
+16,
+null,
+323.7514256321305,
+""
+],
+[
+"9 arrays, 2 MiB, lanes 0.75, loader",
+false,
+"qwen3_8b",
+16,
+null,
+185.435342690448,
+""
+],
+[
+"9 arrays, 2 MiB, lanes 0.75, loader",
+false,
+"muse_glimmer_30b",
+16,
+null,
+74.31425874560519,
+""
+],
+[
+"9 arrays, 2 MiB, lanes 0.75, ports+loader",
+false,
+"qwen4_35b_a3b",
+16,
+null,
+378.8680850203662,
+""
+],
+[
+"9 arrays, 2 MiB, lanes 0.75, ports+loader",
+true,
+"qwen4_35b_a3b",
+16,
+null,
+379.39743060961274,
+""
+],
+[
+"9 arrays, 2 MiB, lanes 0.75, ports+loader",
+false,
+"qwen3_8b",
+16,
+null,
+305.8502123678216,
+""
+],
+[
+"9 arrays, 2 MiB, lanes 0.75, ports+loader",
+false,
+"muse_glimmer_30b",
+16,
+null,
+126.54291283513447,
+""
+],
+[
+"10 arrays, 2 MiB, lanes 0.5",
+false,
+"qwen4_35b_a3b",
+16,
+null,
+282.85546828050843,
+""
+],
+[
+"10 arrays, 2 MiB, lanes 0.5",
+true,
+"qwen4_35b_a3b",
+16,
+null,
+282.9050818372544,
+""
+],
+[
+"10 arrays, 2 MiB, lanes 0.5",
+false,
+"qwen3_8b",
+16,
+null,
+215.40352860150836,
+""
+],
+[
+"10 arrays, 2 MiB, lanes 0.5",
+false,
+"muse_glimmer_30b",
+16,
+null,
+85.0580031645972,
+""
+],
+[
+"10 arrays, 2 MiB, lanes 0.5, ports",
+false,
+"qwen4_35b_a3b",
+16,
+null,
+319.16086247571235,
+""
+],
+[
+"10 arrays, 2 MiB, lanes 0.5, ports",
+true,
+"qwen4_35b_a3b",
+16,
+null,
+319.4926764094479,
+""
+],
+[
+"10 arrays, 2 MiB, lanes 0.5, ports",
+false,
+"qwen3_8b",
+16,
+null,
+299.41890215956863,
+""
+],
+[
+"10 arrays, 2 MiB, lanes 0.5, ports",
+false,
+"muse_glimmer_30b",
+16,
+null,
+137.06946760947076,
+""
+],
+[
+"10 arrays, 2 MiB, lanes 0.5, loader",
+false,
+"qwen4_35b_a3b",
+16,
+null,
+288.51518031586534,
+""
+],
+[
+"10 arrays, 2 MiB, lanes 0.5, loader",
+true,
+"qwen4_35b_a3b",
+16,
+null,
+288.6935968960443,
+""
+],
+[
+"10 arrays, 2 MiB, lanes 0.5, loader",
+false,
+"qwen3_8b",
+16,
+null,
+221.56068138020166,
+""
+],
+[
+"10 arrays, 2 MiB, lanes 0.5, loader",
+false,
+"muse_glimmer_30b",
+16,
+null,
+85.54404910955438,
+""
+],
+[
+"10 arrays, 2 MiB, lanes 0.5, ports+loader",
+false,
+"qwen4_35b_a3b",
+16,
+null,
+326.38525352360216,
+""
+],
+[
+"10 arrays, 2 MiB, lanes 0.5, ports+loader",
+true,
+"qwen4_35b_a3b",
+16,
+null,
+326.8948323446833,
+""
+],
+[
+"10 arrays, 2 MiB, lanes 0.5, ports+loader",
+false,
+"qwen3_8b",
+16,
+null,
+332.45746807582873,
+""
+],
+[
+"10 arrays, 2 MiB, lanes 0.5, ports+loader",
+false,
+"muse_glimmer_30b",
+16,
+null,
+141.20324664055377,
+""
+],
+[
+"10 arrays, 2 MiB, lanes 0.75",
+false,
+"qwen4_35b_a3b",
+16,
+null,
+326.4550364476405,
+""
+],
+[
+"10 arrays, 2 MiB, lanes 0.75",
+true,
+"qwen4_35b_a3b",
+16,
+null,
+326.5211255255298,
+""
+],
+[
+"10 arrays, 2 MiB, lanes 0.75",
+false,
+"qwen3_8b",
+16,
+null,
+216.9289040910262,
+""
+],
+[
+"10 arrays, 2 MiB, lanes 0.75",
+false,
+"muse_glimmer_30b",
+16,
+null,
+86.3543422592732,
+""
+],
+[
+"10 arrays, 2 MiB, lanes 0.75, ports",
+false,
+"qwen4_35b_a3b",
+16,
+null,
+375.7914028718356,
+""
+],
+[
+"10 arrays, 2 MiB, lanes 0.75, ports",
+true,
+"qwen4_35b_a3b",
+16,
+null,
+376.2514996177474,
+""
+],
+[
+"10 arrays, 2 MiB, lanes 0.75, ports",
+false,
+"qwen3_8b",
+16,
+null,
+320.9340902245471,
+""
+],
+[
+"10 arrays, 2 MiB, lanes 0.75, ports",
+false,
+"muse_glimmer_30b",
+16,
+null,
+144.85803839118643,
+""
+],
+[
+"10 arrays, 2 MiB, lanes 0.75, loader",
+false,
+"qwen4_35b_a3b",
+16,
+null,
+334.01732873040197,
+""
+],
+[
+"10 arrays, 2 MiB, lanes 0.75, loader",
+true,
+"qwen4_35b_a3b",
+16,
+null,
+334.2564830493982,
+""
+],
+[
+"10 arrays, 2 MiB, lanes 0.75, loader",
+false,
+"qwen3_8b",
+16,
+null,
+223.17483342064386,
+""
+],
+[
+"10 arrays, 2 MiB, lanes 0.75, loader",
+false,
+"muse_glimmer_30b",
+16,
+null,
+86.85536004548216,
+""
+],
+[
+"10 arrays, 2 MiB, lanes 0.75, ports+loader",
+false,
+"qwen4_35b_a3b",
+16,
+null,
+385.8473611301475,
+""
+],
+[
+"10 arrays, 2 MiB, lanes 0.75, ports+loader",
+true,
+"qwen4_35b_a3b",
+16,
+null,
+386.55972999483845,
+""
+],
+[
+"10 arrays, 2 MiB, lanes 0.75, ports+loader",
+false,
+"qwen3_8b",
+16,
+null,
+357.96158594367205,
+""
+],
+[
+"10 arrays, 2 MiB, lanes 0.75, ports+loader",
+false,
+"muse_glimmer_30b",
+16,
+null,
+146.20097246659665,
+""
+],
+[
+"11 arrays, 2 MiB, lanes 0.5",
+false,
+"qwen4_35b_a3b",
+16,
+null,
+294.9889262807176,
+""
+],
+[
+"11 arrays, 2 MiB, lanes 0.5",
+true,
+"qwen4_35b_a3b",
+16,
+null,
+295.159912831952,
+""
+],
+[
+"11 arrays, 2 MiB, lanes 0.5",
+false,
+"qwen3_8b",
+16,
+null,
+254.0360501246534,
+""
+],
+[
+"11 arrays, 2 MiB, lanes 0.5",
+false,
+"muse_glimmer_30b",
+16,
+null,
+97.22877532709451,
+""
+],
+[
+"11 arrays, 2 MiB, lanes 0.5, ports",
+false,
+"qwen4_35b_a3b",
+16,
+null,
+331.1000152299168,
+""
+],
+[
+"11 arrays, 2 MiB, lanes 0.5, ports",
+true,
+"qwen4_35b_a3b",
+16,
+null,
+331.5618768348793,
+""
+],
+[
+"11 arrays, 2 MiB, lanes 0.5, ports",
+false,
+"qwen3_8b",
+16,
+null,
+389.76291011409694,
+""
+],
+[
+"11 arrays, 2 MiB, lanes 0.5, ports",
+false,
+"muse_glimmer_30b",
+16,
+null,
+160.16635165301153,
+""
+],
+[
+"11 arrays, 2 MiB, lanes 0.5, loader",
+false,
+"qwen4_35b_a3b",
+16,
+null,
+295.20021958690376,
+""
+],
+[
+"11 arrays, 2 MiB, lanes 0.5, loader",
+true,
+"qwen4_35b_a3b",
+16,
+null,
+295.38874565991256,
+""
+],
+[
+"11 arrays, 2 MiB, lanes 0.5, loader",
+false,
+"qwen3_8b",
+16,
+null,
+256.4109723246039,
+""
+],
+[
+"11 arrays, 2 MiB, lanes 0.5, loader",
+false,
+"muse_glimmer_30b",
+16,
+null,
+97.88123823552573,
+""
+],
+[
+"11 arrays, 2 MiB, lanes 0.5, ports+loader",
+false,
+"qwen4_35b_a3b",
+16,
+null,
+331.36622917160247,
+""
+],
+[
+"11 arrays, 2 MiB, lanes 0.5, ports+loader",
+true,
+"qwen4_35b_a3b",
+16,
+null,
+331.8506616057184,
+""
+],
+[
+"11 arrays, 2 MiB, lanes 0.5, ports+loader",
+false,
+"qwen3_8b",
+16,
+null,
+357.71761057908554,
+""
+],
+[
+"11 arrays, 2 MiB, lanes 0.5, ports+loader",
+false,
+"muse_glimmer_30b",
+16,
+null,
+159.37916696592967,
+""
+],
+[
+"11 arrays, 2 MiB, lanes 0.75",
+false,
+"qwen4_35b_a3b",
+16,
+null,
+342.57340920234907,
+""
+],
+[
+"11 arrays, 2 MiB, lanes 0.75",
+true,
+"qwen4_35b_a3b",
+16,
+null,
+342.8040299813276,
+""
+],
+[
+"11 arrays, 2 MiB, lanes 0.75",
+false,
+"qwen3_8b",
+16,
+null,
+256.4131167563012,
+""
+],
+[
+"11 arrays, 2 MiB, lanes 0.75",
+false,
+"muse_glimmer_30b",
+16,
+null,
+99.10232352134584,
+""
+],
+[
+"11 arrays, 2 MiB, lanes 0.75, ports",
+false,
+"qwen4_35b_a3b",
+16,
+null,
+392.2553033094257,
+""
+],
+[
+"11 arrays, 2 MiB, lanes 0.75, ports",
+true,
+"qwen4_35b_a3b",
+16,
+null,
+392.9037033249848,
+""
+],
+[
+"11 arrays, 2 MiB, lanes 0.75, ports",
+false,
+"qwen3_8b",
+16,
+null,
+395.3866900927026,
+""
+],
+[
+"11 arrays, 2 MiB, lanes 0.75, ports",
+false,
+"muse_glimmer_30b",
+16,
+null,
+166.49034663945702,
+""
+],
+[
+"9 arrays, 2 MiB, lanes 0.5, a region an array",
+false,
+"qwen4_35b_a3b",
+16,
+null,
+267.1795663661662,
+""
+],
+[
+"9 arrays, 2 MiB, lanes 0.5, a region an array",
+true,
+"qwen4_35b_a3b",
+16,
+null,
+267.2167715869768,
+""
+],
+[
+"9 arrays, 2 MiB, lanes 0.5, a region an array",
+false,
+"qwen3_8b",
+16,
+null,
+270.90428346565795,
+""
+],
+[
+"9 arrays, 2 MiB, lanes 0.5, a region an array",
+false,
+"muse_glimmer_30b",
+16,
+null,
+105.72868449772157,
+""
+],
+[
+"9 arrays, 2 MiB, lanes 0.5, ports, a region an array",
+false,
+"qwen4_35b_a3b",
+16,
+null,
+304.13597143000965,
+""
+],
+[
+"9 arrays, 2 MiB, lanes 0.5, ports, a region an array",
+true,
+"qwen4_35b_a3b",
+16,
+null,
+304.3391775377795,
+""
+],
+[
+"9 arrays, 2 MiB, lanes 0.5, ports, a region an array",
+false,
+"qwen3_8b",
+16,
+null,
+345.15579992051136,
+""
+],
+[
+"9 arrays, 2 MiB, lanes 0.5, ports, a region an array",
+false,
+"muse_glimmer_30b",
+16,
+null,
+160.6631322274347,
+""
+],
+[
+"9 arrays, 2 MiB, lanes 0.5, loader, a region an array",
+false,
+"qwen4_35b_a3b",
+16,
+null,
+280.4121178367181,
+""
+],
+[
+"9 arrays, 2 MiB, lanes 0.5, loader, a region an array",
+true,
+"qwen4_35b_a3b",
+16,
+null,
+280.5508217662367,
+""
+],
+[
+"9 arrays, 2 MiB, lanes 0.5, loader, a region an array",
+false,
+"qwen3_8b",
+16,
+null,
+279.5430030306796,
+""
+],
+[
+"9 arrays, 2 MiB, lanes 0.5, loader, a region an array",
+false,
+"muse_glimmer_30b",
+16,
+null,
+106.55176807597984,
+""
+],
+[
+"9 arrays, 2 MiB, lanes 0.5, ports+loader, a region an array",
+false,
+"qwen4_35b_a3b",
+16,
+null,
+321.4006338850506,
+""
+],
+[
+"9 arrays, 2 MiB, lanes 0.5, ports+loader, a region an array",
+true,
+"qwen4_35b_a3b",
+16,
+null,
+321.7561025739014,
+""
+],
+[
+"9 arrays, 2 MiB, lanes 0.5, ports+loader, a region an array",
+false,
+"qwen3_8b",
+16,
+null,
+402.3770779834085,
+""
+],
+[
+"9 arrays, 2 MiB, lanes 0.5, ports+loader, a region an array",
+false,
+"muse_glimmer_30b",
+16,
+null,
+162.27148489267785,
+""
+],
+[
+"9 arrays, 2 MiB, lanes 0.75, a region an array",
+false,
+"qwen4_35b_a3b",
+16,
+null,
+305.73986914078495,
+""
+],
+[
+"9 arrays, 2 MiB, lanes 0.75, a region an array",
+true,
+"qwen4_35b_a3b",
+16,
+null,
+305.7885894778284,
+""
+],
+[
+"9 arrays, 2 MiB, lanes 0.75, a region an array",
+false,
+"qwen3_8b",
+16,
+null,
+273.28032654669374,
+""
+],
+[
+"9 arrays, 2 MiB, lanes 0.75, a region an array",
+false,
+"muse_glimmer_30b",
+16,
+null,
+107.95725051044501,
+""
+],
+[
+"9 arrays, 2 MiB, lanes 0.75, ports, a region an array",
+false,
+"qwen4_35b_a3b",
+16,
+null,
+355.1191626849716,
+""
+],
+[
+"9 arrays, 2 MiB, lanes 0.75, ports, a region an array",
+true,
+"qwen4_35b_a3b",
+16,
+null,
+355.3962381305327,
+""
+],
+[
+"9 arrays, 2 MiB, lanes 0.75, ports, a region an array",
+false,
+"qwen3_8b",
+16,
+null,
+349.022123542748,
+""
+],
+[
+"9 arrays, 2 MiB, lanes 0.75, ports, a region an array",
+false,
+"muse_glimmer_30b",
+16,
+null,
+165.28042614912766,
+""
+],
+[
+"9 arrays, 2 MiB, lanes 0.75, loader, a region an array",
+false,
+"qwen4_35b_a3b",
+16,
+null,
+323.19233093632005,
+""
+],
+[
+"9 arrays, 2 MiB, lanes 0.75, loader, a region an array",
+true,
+"qwen4_35b_a3b",
+16,
+null,
+323.3765990025824,
+""
+],
+[
+"9 arrays, 2 MiB, lanes 0.75, loader, a region an array",
+false,
+"qwen3_8b",
+16,
+null,
+282.0970969838732,
+""
+],
+[
+"9 arrays, 2 MiB, lanes 0.75, loader, a region an array",
+false,
+"muse_glimmer_30b",
+16,
+null,
+108.56439362843199,
+""
+],
+[
+"9 arrays, 2 MiB, lanes 0.75, ports+loader, a region an array",
+false,
+"qwen4_35b_a3b",
+16,
+null,
+378.8833637523224,
+""
+],
+[
+"9 arrays, 2 MiB, lanes 0.75, ports+loader, a region an array",
+true,
+"qwen4_35b_a3b",
+16,
+null,
+379.37745240839195,
+""
+],
+[
+"9 arrays, 2 MiB, lanes 0.75, ports+loader, a region an array",
+false,
+"qwen3_8b",
+16,
+null,
+407.6413894475584,
+""
+],
+[
+"9 arrays, 2 MiB, lanes 0.75, ports+loader, a region an array",
+false,
+"muse_glimmer_30b",
+16,
+null,
+166.98304185535017,
+""
+],
+[
+"10 arrays, 2 MiB, lanes 0.5, a region an array",
+false,
+"qwen4_35b_a3b",
+16,
+null,
+282.3638037015474,
+""
+],
+[
+"10 arrays, 2 MiB, lanes 0.5, a region an array",
+true,
+"qwen4_35b_a3b",
+16,
+null,
+282.4106811587158,
+""
+],
+[
+"10 arrays, 2 MiB, lanes 0.5, a region an array",
+false,
+"qwen3_8b",
+16,
+null,
+293.205456779554,
+""
+],
+[
+"10 arrays, 2 MiB, lanes 0.5, a region an array",
+false,
+"muse_glimmer_30b",
+16,
+null,
+112.81207784523714,
+""
+],
+[
+"10 arrays, 2 MiB, lanes 0.5, ports, a region an array",
+false,
+"qwen4_35b_a3b",
+16,
+null,
+319.1694189997859,
+""
+],
+[
+"10 arrays, 2 MiB, lanes 0.5, ports, a region an array",
+true,
+"qwen4_35b_a3b",
+16,
+null,
+319.49330297139875,
+""
+],
+[
+"10 arrays, 2 MiB, lanes 0.5, ports, a region an array",
+false,
+"qwen3_8b",
+16,
+null,
+381.8770051598567,
+""
+],
+[
+"10 arrays, 2 MiB, lanes 0.5, ports, a region an array",
+false,
+"muse_glimmer_30b",
+16,
+null,
+174.40285725811762,
+""
+],
+[
+"10 arrays, 2 MiB, lanes 0.5, loader, a region an array",
+false,
+"qwen4_35b_a3b",
+16,
+null,
+288.0031548696072,
+""
+],
+[
+"10 arrays, 2 MiB, lanes 0.5, loader, a region an array",
+true,
+"qwen4_35b_a3b",
+16,
+null,
+288.1749933856468,
+""
+],
+[
+"10 arrays, 2 MiB, lanes 0.5, loader, a region an array",
+false,
+"qwen3_8b",
+16,
+null,
+295.50312059774313,
+""
+],
+[
+"10 arrays, 2 MiB, lanes 0.5, loader, a region an array",
+false,
+"muse_glimmer_30b",
+16,
+null,
+113.1551350486307,
+""
+],
+[
+"10 arrays, 2 MiB, lanes 0.5, ports+loader, a region an array",
+false,
+"qwen4_35b_a3b",
+16,
+null,
+326.3935516805129,
+""
+],
+[
+"10 arrays, 2 MiB, lanes 0.5, ports+loader, a region an array",
+true,
+"qwen4_35b_a3b",
+16,
+null,
+326.8906212660299,
+""
+],
+[
+"10 arrays, 2 MiB, lanes 0.5, ports+loader, a region an array",
+false,
+"qwen3_8b",
+16,
+null,
+443.74111170147467,
+""
+],
+[
+"10 arrays, 2 MiB, lanes 0.5, ports+loader, a region an array",
+false,
+"muse_glimmer_30b",
+16,
+null,
+175.9907835122414,
+""
+],
+[
+"10 arrays, 2 MiB, lanes 0.75, a region an array",
+false,
+"qwen4_35b_a3b",
+16,
+null,
+325.8002945022363,
+""
+],
+[
+"10 arrays, 2 MiB, lanes 0.75, a region an array",
+true,
+"qwen4_35b_a3b",
+16,
+null,
+325.8627053432685,
+""
+],
+[
+"10 arrays, 2 MiB, lanes 0.75, a region an array",
+false,
+"qwen3_8b",
+16,
+null,
+296.0389846102715,
+""
+],
+[
+"10 arrays, 2 MiB, lanes 0.75, a region an array",
+false,
+"muse_glimmer_30b",
+16,
+null,
+115.81767702254115,
+""
+],
+[
+"10 arrays, 2 MiB, lanes 0.75, ports, a region an array",
+false,
+"qwen4_35b_a3b",
+16,
+null,
+375.8032653073114,
+""
+],
+[
+"10 arrays, 2 MiB, lanes 0.75, ports, a region an array",
+true,
+"qwen4_35b_a3b",
+16,
+null,
+376.2523685758413,
+""
+],
+[
+"10 arrays, 2 MiB, lanes 0.75, ports, a region an array",
+false,
+"qwen3_8b",
+16,
+null,
+386.6976099041786,
+""
+],
+[
+"10 arrays, 2 MiB, lanes 0.75, ports, a region an array",
+false,
+"muse_glimmer_30b",
+16,
+null,
+180.22072949282725,
+""
+],
+[
+"10 arrays, 2 MiB, lanes 0.75, loader, a region an array",
+false,
+"qwen4_35b_a3b",
+16,
+null,
+333.3312551950738,
+""
+],
+[
+"10 arrays, 2 MiB, lanes 0.75, loader, a region an array",
+true,
+"qwen4_35b_a3b",
+16,
+null,
+333.5614623849149,
+""
+],
+[
+"10 arrays, 2 MiB, lanes 0.75, loader, a region an array",
+false,
+"qwen3_8b",
+16,
+null,
+300.57046863683655,
+""
+],
+[
+"10 arrays, 2 MiB, lanes 0.75, loader, a region an array",
+false,
+"muse_glimmer_30b",
+16,
+null,
+115.89154145138828,
+""
+],
+[
+"10 arrays, 2 MiB, lanes 0.75, ports+loader, a region an array",
+false,
+"qwen4_35b_a3b",
+16,
+null,
+385.8589583440075,
+""
+],
+[
+"10 arrays, 2 MiB, lanes 0.75, ports+loader, a region an array",
+true,
+"qwen4_35b_a3b",
+16,
+null,
+386.55384143028635,
+""
+],
+[
+"10 arrays, 2 MiB, lanes 0.75, ports+loader, a region an array",
+false,
+"qwen3_8b",
+16,
+null,
+450.26344343057593,
+""
+],
+[
+"10 arrays, 2 MiB, lanes 0.75, ports+loader, a region an array",
+false,
+"muse_glimmer_30b",
+16,
+null,
+181.8118166492764,
+""
+],
+[
+"11 arrays, 2 MiB, lanes 0.5, a region an array",
+false,
+"qwen4_35b_a3b",
+16,
+null,
+294.25583214874655,
+""
+],
+[
+"11 arrays, 2 MiB, lanes 0.5, a region an array",
+true,
+"qwen4_35b_a3b",
+16,
+null,
+294.41905136146744,
+""
+],
+[
+"11 arrays, 2 MiB, lanes 0.5, a region an array",
+false,
+"qwen3_8b",
+16,
+null,
+309.3560299964886,
+""
+],
+[
+"11 arrays, 2 MiB, lanes 0.5, a region an array",
+false,
+"muse_glimmer_30b",
+16,
+null,
+119.50558641015672,
+""
+],
+[
+"11 arrays, 2 MiB, lanes 0.5, ports, a region an array",
+false,
+"qwen4_35b_a3b",
+16,
+null,
+330.98317172991847,
+""
+],
+[
+"11 arrays, 2 MiB, lanes 0.5, ports, a region an array",
+true,
+"qwen4_35b_a3b",
+16,
+null,
+331.5531946432337,
+""
+],
+[
+"11 arrays, 2 MiB, lanes 0.5, ports, a region an array",
+false,
+"qwen3_8b",
+16,
+null,
+413.66316856972117,
+""
+],
+[
+"11 arrays, 2 MiB, lanes 0.5, ports, a region an array",
+false,
+"muse_glimmer_30b",
+16,
+null,
+188.25261826862592,
+""
+],
+[
+"11 arrays, 2 MiB, lanes 0.5, loader, a region an array",
+false,
+"qwen4_35b_a3b",
+16,
+null,
+294.4660761910756,
+""
+],
+[
+"11 arrays, 2 MiB, lanes 0.5, loader, a region an array",
+true,
+"qwen4_35b_a3b",
+16,
+null,
+294.6483347652933,
+""
+],
+[
+"11 arrays, 2 MiB, lanes 0.5, loader, a region an array",
+false,
+"qwen3_8b",
+16,
+null,
+311.66959038991723,
+""
+],
+[
+"11 arrays, 2 MiB, lanes 0.5, loader, a region an array",
+false,
+"muse_glimmer_30b",
+16,
+null,
+119.66807018371637,
+""
+],
+[
+"11 arrays, 2 MiB, lanes 0.5, ports+loader, a region an array",
+false,
+"qwen4_35b_a3b",
+16,
+null,
+331.24919773820164,
+""
+],
+[
+"11 arrays, 2 MiB, lanes 0.5, ports+loader, a region an array",
+true,
+"qwen4_35b_a3b",
+16,
+null,
+331.84399162592155,
+""
+],
+[
+"11 arrays, 2 MiB, lanes 0.5, ports+loader, a region an array",
+false,
+"qwen3_8b",
+16,
+null,
+467.5877690584714,
+""
+],
+[
+"11 arrays, 2 MiB, lanes 0.5, ports+loader, a region an array",
+false,
+"muse_glimmer_30b",
+16,
+null,
+188.5465140966852,
+""
+],
+[
+"11 arrays, 2 MiB, lanes 0.75, a region an array",
+false,
+"qwen4_35b_a3b",
+16,
+null,
+341.5851256865172,
+""
+],
+[
+"11 arrays, 2 MiB, lanes 0.75, a region an array",
+true,
+"qwen4_35b_a3b",
+16,
+null,
+341.80509280757644,
+""
+],
+[
+"11 arrays, 2 MiB, lanes 0.75, a region an array",
+false,
+"qwen3_8b",
+16,
+null,
+312.8882982117238,
+""
+],
+[
+"11 arrays, 2 MiB, lanes 0.75, a region an array",
+false,
+"muse_glimmer_30b",
+16,
+null,
+124.29618727588857,
+""
+],
+[
+"11 arrays, 2 MiB, lanes 0.75, ports, a region an array",
+false,
+"qwen4_35b_a3b",
+16,
+null,
+392.09132156679397,
+""
+],
+[
+"11 arrays, 2 MiB, lanes 0.75, ports, a region an array",
+true,
+"qwen4_35b_a3b",
+16,
+null,
+392.8915114547979,
+""
+],
+[
+"11 arrays, 2 MiB, lanes 0.75, ports, a region an array",
+false,
+"qwen3_8b",
+16,
+null,
+420.0034046850743,
+""
+],
+[
+"11 arrays, 2 MiB, lanes 0.75, ports, a region an array",
+false,
+"muse_glimmer_30b",
+16,
+null,
+197.68548681051084,
 ""
 ]
 ]
