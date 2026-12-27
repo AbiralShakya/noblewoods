@@ -24,12 +24,24 @@ from vlsr.techpack import load_techpack, pack_names
 __all__ = [
     "tables",
     "Access", "Op", "Parallelism", "Precision", "Scenario", "Tensor", "Workload",
-    "HardwareSpec", "hardware_from_dict", "load_hardware", "load_preset",
+    "study", "open_study", "StudyError", "ROOT", "HardwareSpec", "hardware_from_dict", "load_hardware", "load_preset",
     "run", "Card", "list_models", "list_chips", "list_presets", "load_techpack", "pack_names", "__version__",
 ]
 
 
+_STUDY = {"study": "study", "open_study": "open_study", "StudyError": "StudyError"}      # vlsr/study.py, read when asked for
+
+
 def __getattr__(name: str):
+    if name in _STUDY:
+        import importlib
+
+        globals()[name] = found = getattr(importlib.import_module("vlsr.study"), _STUDY[name])
+        return found
+    if name == "ROOT":                  # the folder with data/, examples/ and bundles/
+        from vlsr._resources import RESOURCE_ROOT
+
+        return RESOURCE_ROOT
     if name == "__version__":           # read when asked for: the lookup costs as much as the rest of the import
         from vlsr._resources import distribution_version
 
@@ -39,10 +51,10 @@ def __getattr__(name: str):
 
 
 class _VlsrModule(_types.ModuleType):
-    """Keep ``vlsr.run`` bound to the public function even after ``import vlsr.run``."""
+    """Keep ``vlsr.run`` and ``vlsr.study`` bound to the public functions even after ``import vlsr.run``."""
 
     def __setattr__(self, name: str, value) -> None:
-        if name == "run" and isinstance(value, _types.ModuleType) and value.__name__ == "vlsr.run":
+        if name in ("run", "study") and isinstance(value, _types.ModuleType) and value.__name__ == f"vlsr.{name}":
             return
         super().__setattr__(name, value)
 

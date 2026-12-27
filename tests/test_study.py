@@ -1,0 +1,98 @@
+"""The interface of vlsr.study, written before it: what a researcher types, and what must come back. Every number is the engine's own for the same design."""
+import json
+
+import pytest
+
+vlsr = pytest.importorskip("vlsr")
+CHIP, MODEL = "nw45_vlsr_realistic", "qwen4_35b_a3b"
+PORTS = {"local_sram.ports": 512}
+
+
+@pytest.fixture(scope="module")
+def base():
+    return vlsr.study(CHIP, MODEL, users=16, context=4096, work="generate")
+
+
+@pytest.fixture(scope="module")
+def ports(base):
+    return base.change(chip=PORTS)
+
+
+def test_a_study_is_a_value(base, ports):
+    """change() returns a new study and leaves the old one alone; the same words give the same study."""
+    assert base.change(chip=PORTS) == ports and ports != base and base.changes == {}
+    assert ports.changes == {"chip": PORTS}
+
+
+def test_it_is_the_engine(base, ports):
+    kept = json.loads((vlsr.ROOT / "bundles" / f"{CHIP}.{MODEL}.b16" / "bundle.json").read_text())
+    told = {q["quantity"]: q["value"] for q in kept["quantities"]}
+    assert base.run().tokens_per_s == pytest.approx(told["tokens_per_s"], rel=1e-9)
+    assert ports.run().tokens_per_s == pytest.approx(365.6, abs=0.05)
+
+
+def test_every_level_side_by_side(base, ports):
+    rows = {r.id: r for r in ports.against(base)}
+    assert (rows["tile.dense"].before, rows["tile.dense"].after) == (32, 16) and rows["tile.dense"].limit_before == "sum ports"
+    assert rows["tile.expert"].before == rows["tile.expert"].after == 8 and rows["tile.expert"].limit_after == "weight loader"
+    assert rows["layer.experts"].ratio == pytest.approx(1, abs=1e-3)
+    assert rows["chip.tokens_per_s"].ratio == pytest.approx(1.196, abs=2e-3)
+    assert all(r.kind in ("floor", "estimate", "simulation", "RTL", "layout", "measurement") for r in rows.values())
+    assert {"scale.8", "scale.64"} <= rows.keys() and rows["scale.64"].kind == "estimate"
+
+
+def test_why_names_operations_tensors_and_limits(base, ports):
+    why = ports.why(base)
+    assert why.moved and why.unmoved and "experts" in " ".join(o.name for o in why.unmoved)
+    assert why.limits and all(x.before != x.after for x in why.limits)
+    assert why.crossed == []                                            # more ports move no tensor to another memory
+
+
+def test_a_tensor_that_crosses_is_named():
+    """Attention's keys enter the shared SRAM when it grows: the answer says which tensor, how many bytes, and which operations stop reading HBM.
+    Written first with 64 MiB, which this die cannot hold (1,409 of 840 mm2), from 16, where all keys of this small model already fit. So from 2 MiB to 16."""
+    small = vlsr.study(CHIP, "smollm2_135m", users=1, context=512, work="generate").change(chip={"shared_sram.size": "2MiB"})
+    more = small.change(chip={"shared_sram.size": "16MiB"})
+    why = more.why(small)
+    keys = next(c for c in why.crossed if c.tensor == "kv")
+    assert (keys.before, keys.after) == ("hbm", "sram") and keys.bytes == pytest.approx(9.83e6, rel=1e-3) and why.off_chip
+    with pytest.raises(vlsr.StudyError, match="1409.1 mm"):
+        small.change(chip={"shared_sram.size": "64MiB"}).run()
+
+
+def test_where_it_turns(base, ports):
+    turn = ports.turns_at("users", base, between=(1, 64))
+    assert turn.found in (True, False) and (turn.at is None) != turn.found and turn.checked_by == "engine"
+
+
+def test_your_own_numbers_carry_their_source(base):
+    mine = {"name": "two-port macro", "capacity": "4KiB", "ports": 2, "area_mm2": 0.06, "read_pj": 9.0, "write_pj": 10.0, "access_ns": 1.2, "leakage_w": 1e-4, "source": "invented for this test", "kind": "estimate"}
+    new = base.replace("sram", mine)
+    assert "invented for this test" in str(new.sources) and new.run().tokens_per_s > 0
+    with pytest.raises(ValueError, match="access_ns"):
+        base.replace("sram", {k: v for k, v in mine.items() if k != "access_ns"})      # asked for by name, never filled in
+    with pytest.raises(ValueError, match="unit"):
+        base.replace("sram", {**mine, "capacity": "4 furlongs"})
+
+
+def test_a_model_is_changed_by_name(base):
+    big = base.change(model={"recurrent.state": 256})
+    assert big.run().tokens_per_s == pytest.approx(207.1, abs=0.1)
+    assert base.change(model={"layers.recurrent": 0}).run().tokens_per_s == pytest.approx(266.2, abs=0.1)
+
+
+def test_a_refusal_says_what_would_work(base):
+    with pytest.raises(vlsr.StudyError) as refused:
+        base.change(chip={"arrays": 30}).run()
+    assert refused.value.fixes and refused.value.fixes[0].run().tokens_per_s > 0
+
+
+def test_an_unknown_name_is_refused_with_near_ones(base):
+    with pytest.raises(vlsr.StudyError, match="local_sram.ports"):
+        base.change(chip={"local_sram.port": 512})
+
+
+def test_saved_and_run_again(tmp_path, ports):
+    ports.save(tmp_path / "mine")
+    again = vlsr.open_study(tmp_path / "mine")
+    assert again == ports and again.run().tokens_per_s == ports.run().tokens_per_s
