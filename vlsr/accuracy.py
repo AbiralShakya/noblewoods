@@ -110,6 +110,10 @@ OPTIONS: Dict[str, tuple] = {
                        "out. INT8 is our measurement with cell delays; bf16 borrows the ratio of our E4M3 cell. spice keeps 42% of "
                        "it: gate-level simulation turns partial swings into full ones.",
                        "data/number_formats/nangate45_format_blocks.json, vlsr/array_corrections.py"),
+    "array_feeding": (("laid_out",),
+                      "What feeding an array costs beside its cells and its loader: the triangle of registers that skews the activations, the registers and selects at the sums' SRAM, and "
+                      "the period of a laid-out slice with all of it, as a ratio to the 64-row one. Measured on INT8 slices of 64 and 128 rows, extended to the array's width and to bf16.",
+                      "vlsr/array_feeding.py, docs/results/array_layout.md"),
     "bus_repeaters": (("coupled",),
                       "Controller-to-bank bus repeaters sized to close at the slow corner while both neighbours switch the other way.",
                       "vlsr/bus_clock.py, vlsr/stack/steps/_wire_spice.py (ngspice)"),
