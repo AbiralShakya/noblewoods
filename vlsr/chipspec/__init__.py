@@ -492,7 +492,7 @@ def _compile_design(spec, base: Path) -> CompiledChip:
             _err("compute.special_units.sfu", "only the measured special-function unit exists (fp32 reciprocal and "
                  "reciprocal square root, one per FPnew bank: vlsr/chipspec/data/sfu.json)", "measured")
         edits["sfu"] = True
-    mem = _keys(spec.get("memory"), "memory", ("sram", "hbm", "placement"))
+    mem = _keys(spec.get("memory"), "memory", ("sram", "hbm", "placement", "placement_order"))
     if mem.get("sram") not in DERIVED:
         _err("memory.sram", "the SRAM tiers are set by the base design; change them with overrides: "
              "'hardware.tiers.local.size' etc.")
@@ -503,6 +503,12 @@ def _compile_design(spec, base: Path) -> CompiledChip:
             _err("memory.placement", "a list of {class: <tensor class>, level: <tier name>} rules "
                  "(the design's placement: section)")
         edits["placement"] = [dict(r) for r in rules]
+    if mem.get("placement_order") is not None:          # opt-in: vlsr/working_room.py
+        from vlsr.working_room import ORDERS
+        if mem["placement_order"] not in ORDERS:
+            _err("memory.placement_order", f"{mem['placement_order']!r}", "state_first (default), faster")
+        if mem["placement_order"] != ORDERS[0]:
+            edits["placement_order"] = mem["placement_order"]
     hbm = _keys(mem.get("hbm"), "memory.hbm", ("generation", "stacks", "bank_mapping", "wide_io", "column_spacing",
                                                "controller_slice", "timing", "pin_rate_gbps", "stack_dice", "die_gibit"))
     tier = next((t for t in hw["tiers"] if t["name"] == "hbm"), None)

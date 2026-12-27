@@ -1,17 +1,33 @@
-"""What an on-die memory should hold first: state and caches, or the room that products work in.
+"""What an on-die memory should hold first: state and caches, or the room that products work in. Chip spec ``memory: {placement_order: state_first | faster}``.
 
 ``plan_residency`` fills the nearest memory with recurrent state, then keys and values, then working buffers. Partial sums are not in its list: a mapper takes what is left. On a chip whose
 shared SRAM the state fills, the sums then go through the fewer ports beside the arrays, and the working buffers go to DRAM (docs/results/placement.md).
 
 A byte of state saves its own trip to DRAM, once or twice a step. A byte of working room is used again by every layer. Which is worth more depends on what each kernel waits for, so both are
-priced and the faster is kept: today's order; no state on the die, which shows how much room the mapper takes when it can; and state in what that leaves. A step is never slower than in today's order.
-It runs only where it can matter: our own designs and a user's own machine, a memory that is full, and state or caches in it."""
+priced under ``faster`` and the faster is kept: today's order; no state on the die, which shows how much room the mapper takes when it can; and state in what that leaves. A step is never slower than in today's order.
+It runs only where it can matter: our own designs, a memory that is full, and state or caches in it.
+
+``state_first`` is the default, and every published number is priced with it. ``faster`` prices a step up to three times, so a run takes up to three times as long."""
 from __future__ import annotations
 
+from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import Any, Callable, Dict, Mapping
 
 STATE = ("recurrent_state", "kv_cache")
 CLIFF = 0.10                    # a loss that the report names
+ORDERS = ("state_first", "faster")
+_order: ContextVar[str] = ContextVar("placement_order", default=ORDERS[0])
+
+
+@contextmanager
+def scope(order):
+    """The chip file's ``memory.placement_order`` for the evaluations inside. None: the default."""
+    token = _order.set(order or ORDERS[0])
+    try:
+        yield
+    finally:
+        _order.reset(token)
 
 
 def _applies(hw, wl, options: Mapping[str, Any]) -> bool:
@@ -48,7 +64,7 @@ def _row(report, name):
 def choose(evaluate: Callable[..., Any], hw, wl, options: Mapping[str, Any]):
     """The report of the faster order. ``evaluate(**options)`` prices one."""
     options = dict(options)
-    if not _applies(hw, wl, options):
+    if _order.get() != "faster" or not _applies(hw, wl, options):
         return evaluate(**options)
     capture = options.pop("_fixed_plan", None)
     from vlsr.mappers import CapacityError, EvaluationError
