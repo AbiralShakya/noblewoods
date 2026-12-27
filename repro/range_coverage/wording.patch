@@ -1,0 +1,153 @@
+diff --git a/docs/COMPARE.md b/docs/COMPARE.md
+index 1d30515..79186e8 100644
+--- a/docs/COMPARE.md
++++ b/docs/COMPARE.md
+@@ -4,7 +4,7 @@
+ vlsr compare qwen4_35b_a3b nw45_vlsr_realistic nw45_vlsr_realistic_128 --batch 1,16,64 --jobs 3        # about 2 minutes
+ ```
+ 
+-| Users | 64x64 | 128x64 | Gap | 90% of draws | Order holds | 95% needs | Verdict |
++| Users | 64x64 | 128x64 | Gap | 90% of assumed scenarios | Scenarios that keep the order | 95% needs | Verdict |
+ |---|---:|---:|---:|---|---:|---:|---|
+ | 1, tok/s | 113.7 | 113.5 | -0.2% | -9 to +12% | 49% | 11% | tied |
+ | 16 | 305.6 | 351.2 | +14.9% | +3 to +25% | 98% | 10% | **clear** |
+@@ -40,7 +40,7 @@ $$t = \sum_i \max_b \left(t_{i,b}\, \epsilon_b\right), \qquad \ln \epsilon_b = z
+ - A machine people can buy carries one more draw, x1.22, measured on [eight accelerators](results/blind_ranking.md).
+ - Energy is treated the same way, row by row of the ledger; leakage, clocks and standby follow the step's time. A part both designs build the same way is wrong by the same factor in both, so a design against itself gives exactly 1 (`tests/test_compare.py`). Until 26 December 2026 each design drew its own error for every energy, and a chip against itself gave 0.92 to 1.09.
+ 
+-**Clear** means the order holds in 95 of 100 draws, **likely** 80, **tied** fewer. "95% needs" is the gap that would be clear.
++**Clear** means that 95 of 100 assumed scenarios keep the order, **likely** 80, **tied** fewer. It is a fraction of the scenarios we assumed, not a confidence in the design. "95% needs" is the gap at which 95 of 100 would keep it.
+ 
+ Each $f$ and $g$ stands in `vlsr/presets/accuracy/boundary_errors.yaml` with its source and how it was found: *measured* against hardware or an outside simulator, a *bracket* between two defensible inputs, or *judgement*. The report prints them.
+ Some rows depend on the chip's `accuracy:` options: HBM is x1.5 with the closed form and x1.19 with Ramulator.
+@@ -51,7 +51,7 @@ Some rows depend on the chip's `accuracy:` options: HBM is x1.5 with the closed
+ - **The schedule.** Both designs use the engine's. On the published chip, streaming the experts turned the order of these same two shapes round.
+ - **Layout.** No 128-row array has been laid out. Its own 5% covers a small loss of clock, not a failure to close.
+ - **Many factors are judgement.** Of 14 rows for time, 5 are measured. Change the file and run again; a verdict that depends on one row says so by moving.
+-- The errors are taken as independent and log-normal. Nothing here tests that, and nobody has checked that 90% of new measurements fall inside the 90% ranges. "Order holds" is the share of assumed errors that keep the order, not the chance that the design wins once it is built.
++- The errors are taken as independent and log-normal. The 90% ranges have been [set beside measurements](results/range_coverage.md): for a change of setup on one A100 they held far fewer than 90% of them. No range of a chip of our own has a measurement behind it. The fraction of scenarios that keep the order is not the chance that the design wins once it is built.
+ - Operations the engine runs in series inside one kernel keep their series part unscaled.
+ 
+ `--json` gives every number, each boundary's share of the step in both designs, and the sources. Tests: `tests/test_compare.py`.
+diff --git a/docs/LEARN.md b/docs/LEARN.md
+index 0a688e4..944bfb9 100644
+--- a/docs/LEARN.md
++++ b/docs/LEARN.md
+@@ -45,7 +45,7 @@ One user: 64 tokens/s at 1.06 J each. Sixteen: 261 tokens/s at 0.24 J each. The
+ vlsr compare qwen4_35b_a3b nw45_vlsr_realistic nw45_vlsr_realistic_128 --batch 1,16
+ ```
+ 
+-About a minute. For 16 users 15% faster, and the verdict is `clear`. For one user it is `tied`. The command draws the known errors 4,000 times and counts how often the order holds. **A difference smaller than what you know is not a result.** Every error and its source is in the table.
++About a minute. For 16 users 15% faster, and the verdict is `clear`. For one user it is `tied`. The command draws 4,000 scenarios from the errors we assume and says what fraction of them keep the order. `clear` is 95 of 100 or more. It is not a 95% chance that the chip would win. **A difference smaller than what you know is not a result.** Every error and its source is in the table.
+ 
+ ## 5. Can the same attention win on one chip and lose on another?
+ 
+diff --git a/docs/OVERVIEW.md b/docs/OVERVIEW.md
+index 4ab7b9c..a25545b 100644
+--- a/docs/OVERVIEW.md
++++ b/docs/OVERVIEW.md
+@@ -64,7 +64,7 @@ programs share.)
+ | `vlsr layer` | counts what a layer you wrote in PyTorch does, and says on which chips, contexts and numbers of users it wins against another one ([guide](LAYER.md)) |
+ | `vlsr memory` | where the KV cache should live: HBM, the server's memory, CXL memory, LPDDR or flash, with speed, pauses, energy and capacity ([page](results/memory_tiers.md)) |
+ | `vlsr traffic` | requests that arrive at random, with real lengths, on one chip, several, or separate chips for reading and generating: time to first token and per token at the median, 95% and 99%, the highest rate within your limits, and why the slow ones were slow ([guide](TRAFFIC.md)) |
+-| `vlsr compare` | two chips on one model: is the gap clear, likely or tied, given each boundary's error ([how](COMPARE.md)) |
++| `vlsr compare` | two chips on one model: what fraction of assumed scenarios keep the order, called clear, likely or tied ([how](COMPARE.md)) |
+ | [Ideal hardware](IDEAL.md) | what a chip file assumes to be ideal, what each assumption is worth, and the one word that corrects them |
+ | `vlsr sweep` | an experiment YAML over a grid of hardware, models and settings |
+ | `vlsr pareto` | the Pareto front of a sweep |
+diff --git a/docs/results/architecture_review.md b/docs/results/architecture_review.md
+index 6a80119..b3cdd5b 100644
+--- a/docs/results/architecture_review.md
++++ b/docs/results/architecture_review.md
+@@ -32,7 +32,7 @@ All ports are kept in both cases; only the depth changes.
+ | Two more 64x64 arrays, with their lanes | 118 mm2 | 327.8 (+8.3%) | 172.6 (-6.0%) | not run |
+ | Twice the vector banks, on 128x64 arrays | 68 mm2 | 398.7 (+14.2% over 128x64) | 158.2 (-6.9%) | not run |
+ 
+-The first leaves 123 mm2 of the 840 empty. Qwen3-8B gains 0.6%, since it hardly uses the lanes. `vlsr compare` calls the first one clear in speed (the order holds in all 4,000 draws) and likely in energy.
++The first leaves 123 mm2 of the 840 empty. Qwen3-8B gains 0.6%, since it hardly uses the lanes. In `vlsr compare` all 4,000 assumed scenarios keep the order of the first one in speed ("clear"), and 80 to 95 of 100 in energy ("likely").
+ With 16 MiB kept, twice the banks need 888 mm2 and do not fit.
+ 
+ **Prefill, one prompt of 4,096:** 931.5 tok/s becomes 1,065.8 (+14.4%) with 2 MiB and twice the banks, and 56.4 mJ a token becomes 51.5.
+diff --git a/docs/results/fixed_area.md b/docs/results/fixed_area.md
+index 58c32f9..d225aa3 100644
+--- a/docs/results/fixed_area.md
++++ b/docs/results/fixed_area.md
+@@ -14,7 +14,7 @@ The headline was: eight 64x64 arrays loaded 8 rows a clock become four 128x64 ar
+ **1. The number reproduces. Its reason was wrong.** The gain belongs to the ports of the local SRAM, not to the height of the array. The 2 MiB of local SRAM are 512 macros of 4 KiB, and the chip reads or writes 256 of them a clock.
+ Use all 512 and keep the 64x64 arrays and the old loader, and the same model gains 1.20. The same holds on the two dense models, with both mappers.
+ 
+-**2. Ports against the tall array is a tie at 16 users, not a win** (74% of draws). The case for ports is that they need no new array, and that they need fewer separate sums for each block: with two, the tall array loses 27% on Qwen3-8B and the ports design under 1%. On the hybrid model both lose 7 to 8%.
++**2. Ports against the tall array is a tie at 16 users, not a win** (74% of assumed scenarios keep the order). The case for ports is that they need no new array, and that they need fewer separate sums for each block: with two, the tall array loses 27% on Qwen3-8B and the ports design under 1%. On the hybrid model both lose 7 to 8%.
+ 
+ **3. The best split keeps the eight old arrays.** All 512 ports in use, 16 rows loaded a clock, 2.5 times the vector lanes, and 2 MiB of shared SRAM where there were 16: **491 tokens/s against 305.6, 1.61 times, in 780 mm2.** The two mappers agree within 1.2%. On Qwen3-8B the same chip gains 1.52 and on Muse Glimmer 1.56, nearly all of it from the ports and the loader.
+ 
+@@ -67,7 +67,7 @@ Doubling the rows and doubling the ports remove the same term. Only the loader h
+ 
+ ## One change at a time
+ 
+-Times as fast as the base, AccelForge / analytic mapper. No mark: the paired comparison calls the order clear (95% of draws or more). `?`: likely (80%). `=`: tied.
++Times as fast as the base, AccelForge / analytic mapper. The marks give the fraction of assumed scenarios that keep the order, not a confidence: no mark, 95% or more ("clear"); `?`, 80% or more ("likely"); `=`, fewer ("tied").
+ 
+ <!-- table:path -->
+ 
+@@ -369,7 +369,7 @@ The ports design is as fast as the 128x64 chip with **63% of the added ports on
+ 
+ <!-- table:stress -->
+ 
+-| Speed keeps its order in, % of draws | 0% longer | 5% | 10% | 15% | 20% |
++| Speed keeps its order in, % of assumed scenarios | 0% longer | 5% | 10% | 15% | 20% |
+ |---|---:|---:|---:|---:|---:|
+ | tall over base, accelforge | 98 | 92 | 76 | 49 | 23 |
+ | ports over base, accelforge | 100 | 100 | 99 | 85 | 45 |
+diff --git a/repro/fixed_area/report.py b/repro/fixed_area/report.py
+index 9a24131..1039851 100644
+--- a/repro/fixed_area/report.py
++++ b/repro/fixed_area/report.py
+@@ -172,7 +172,7 @@ def stress(a, b, factors=(1, 1.05, 1.10, 1.15, 1.20), only=("arrays", "sram", "v
+ 
+ 
+ def stress_table(pairs, model="qwen4_35b_a3b", batch=16, mapper=None):
+-    lines = ["| Speed keeps its order in, % of draws | 0% longer | 5% | 10% | 15% | 20% |", "|---|" + "---:|" * 5]
++    lines = ["| Speed keeps its order in, % of assumed scenarios | 0% longer | 5% | 10% | 15% | 20% |", "|---|" + "---:|" * 5]
+     for a, b in pairs:
+         x, y = get(a, model, "decode", batch, mapper), get(b, model, "decode", batch, mapper)
+         if x and y:
+diff --git a/vlsr/compare.py b/vlsr/compare.py
+index 330d55e..8b0589e 100644
+--- a/vlsr/compare.py
++++ b/vlsr/compare.py
+@@ -3,9 +3,10 @@
+ Each boundary of the engine carries an error (``presets/accuracy/boundary_errors.yaml``: a factor, how it was found, its source).
+ Every operation of both designs is priced again many times, as the slowest of its boundaries with each boundary's time multiplied
+ by a random error. A boundary built the same way in both designs gets the same draw, so its error mostly cancels. One built
+-differently also gets a draw of its own. The share of draws in which the order stays is the answer:
++differently also gets a draw of its own. The answer is the fraction of these assumed scenarios that keep the order. It is not
++the chance that the design wins: the sizes of the errors are assumed, and docs/results/range_coverage.md says how they did against measurements.
+ 
+-    clear    at least 95 in 100
++    clear    at least 95 in 100 assumed scenarios keep the order
+     likely   at least 80
+     tied     fewer
+ 
+@@ -213,10 +214,10 @@ def compare(model: str, chip_a, chip_b, *, batches: Sequence[int] = (1,), contex
+ def format_report(rep: Mapping[str, Any]) -> str:
+     lines: List[str] = []
+     first = rep["points"][0]
+-    lines.append(f"B = {first['b']} against A = {first['a']}: {rep['phase']}, context {rep['context']}. {rep['draws']:,} draws of the known errors.")
++    lines.append(f"B = {first['b']} against A = {first['a']}: {rep['phase']}, context {rep['context']}. {rep['draws']:,} assumed scenarios, drawn from the errors below.")
+     if rep.get("formats"):
+         lines.append(f"Formats: A {rep['formats'][0]}; B {rep['formats'][1]}.")
+-    lines.append(f"{'batch':>5} {'':7}{'A':>10} {'B':>10} {'B / A':>7}   {'90% of draws':>14} {'order holds':>12}  {'95% needs':>9}  verdict")
++    lines.append(f"{'batch':>5} {'':7}{'A':>10} {'B':>10} {'B / A':>7}   {'90% of cases':>14} {'keep order':>12}  {'95% needs':>9}  verdict")
+     for p in rep["points"]:
+         for key, unit, scale, said in (("speed", "tokens_per_s", 1.0, "tok/s"), ("energy", "j_per_token", 1e3, "mJ/tok"), ("energy_same_traffic", "j_per_token", 1e3, "  same")):
+             if key not in p:
+@@ -229,7 +230,7 @@ def format_report(rep: Mapping[str, Any]) -> str:
+     if "energy_same_traffic" in first:
+         lines.append("mJ/tok: a chip that is never idle. same: both get the same work at the same times, and the faster one waits with its leakage and memory standby on.")
+     alone = max(p["speed"]["alone"] for p in rep["points"])
+-    lines.append(f"One design's own speed is known to within x{alone:.2f} (one standard error). Clear: the order holds in 95 of 100 draws; likely: 80; tied: fewer.")
++    lines.append(f"One design's own speed is known to within x{alone:.2f} (one standard error, assumed). Keep order: the fraction of assumed scenarios that keep the order, not the chance that B wins. Clear: 95 of 100 or more; likely: 80; tied: fewer.")
+     lines.append("")
+     lines.append(f"{'boundary':34}{'limits A':>9}{'limits B':>9}{'error':>7}{'own':>6}  found by   source")
+     last = rep["points"][-1]["errors"]

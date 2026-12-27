@@ -217,6 +217,14 @@ def frozen():
         yield "eight accelerators, too fast by 1.2 to 1.6", 1.2 <= m["ours"] / m["best"] <= 1.6
 
 
+def seen_first():
+    """TPU v1's power (docs/results/tpu_v1_power.md, middle of its ranges): read before ours was worked out, nothing fitted."""
+    f = lambda k: 1.645 * math.log(c._row("energy", k, {})["factor"])
+    for name, was, ours, half in (("idle, 28 W", 28, 19.8, f("standby")), ("work, 12 W, no zeros", 12, 31.7, f("arrays")), ("work, 12 W, half the activations zero", 12, 18.2, f("arrays")),
+                                  ("total, 40 W, no zeros", 40, 51.5, 1.645 * math.hypot(19.8 * math.log(1.3), 31.7 * math.log(1.4)) / 51.5)):
+        yield f"TPU v1 {name}: ours {ours} W", was / ours, [-half, half]
+
+
 def sized_from():
     """Points the error file itself was sized from: no test of it. (name, measured / predicted, range)"""
     for m in read("repro/architecture_review/blind_score.json")["machines"]:
@@ -254,7 +262,14 @@ if __name__ == "__main__":
             extra = 1.645 * math.sqrt(2) * math.log(g)
             held = sum(needs(r[4], [-math.hypot(r[5][0], extra), math.hypot(r[5][1], extra)]) <= 1 for r in two)
             print(f"An error of its own for each side: x{g:.2f} holds 90% of the first set; the same number then holds {held} of {len(two)} of the second. Both sets together need x{floor_needed(published):.2f}.")
-    for title, rows in (("Stored with the prediction", [(n, ok) for n, ok in frozen()]), ("Used to size the errors, so no test", [(n, needs(e, r) <= 1) for n, e, r in sized_from()])):
+    own = [r for r in ratios if r[0].startswith("own")]
+    if own:
+        print(f"Our own changes, our own software: x{floor_needed(own):.2f} for each side.")
+    for name, some in (("our own changes", own), ("one stack in eight accelerators, x1.22", None), ("both published sets", published)):
+        g = 1.22 if some is None else floor_needed(some) if some else None
+        if g:
+            print(f"  With x{g:.2f} a side ({name}) a gap has to be over {math.expm1(1.645 * math.sqrt(2) * math.log(g)):.0%} for 95 of 100 scenarios to keep the order, before any other error.")
+    for title, rows in (("Stored with the prediction", [(n, ok) for n, ok in frozen()]), ("Seen before ours was worked out, so apart", [(n, needs(e, r) <= 1) for n, e, r in seen_first()]), ("Used to size the errors, so no test", [(n, needs(e, r) <= 1) for n, e, r in sized_from()])):
         print(f"\n{title}:")
         for name in dict.fromkeys(n for n, _ in rows):
             some = [ok for n, ok in rows if n == name]

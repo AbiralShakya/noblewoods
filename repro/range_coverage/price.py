@@ -2,8 +2,10 @@
 component, and how each part is built. Reads no measurement. Writes steps.json.   python repro/range_coverage/price.py [jobs]"""
 import hashlib
 import json
+import re
 import shlex
 import sys
+import tempfile
 import time
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
@@ -44,6 +46,10 @@ def command(job):
     import importlib
     cli, r = importlib.import_module("vlsr.cli"), importlib.import_module("vlsr.run")
     caught = {}
+    if name.startswith("c28"):                       # rule E of a100_published/RULES.md: a width that divides by 4; the stored config is the one of the other cases
+        wide = Path(tempfile.mkdtemp()) / "mpt7.json"
+        wide.write_text(json.dumps({**json.loads((ROOT / "repro/a100_published/cfg/mpt7.json").read_text()), "intermediate_size": 10924}))
+        text = text.replace("repro/a100_published/cfg/mpt7.json", str(wide))
     real, compiled = r.run, r._compile_hardware
 
     def hardware(*a, **k):
@@ -90,7 +96,8 @@ def timed(job):
 if __name__ == "__main__":
     path = HERE / "steps.json"
     done = json.loads(path.read_text()) if path.exists() else {}
-    todo = sorted(((k, v) for k, v in jobs().items() if k not in done), key=lambda j: ("execution_style" in j[1], "optimizer" not in j[1]))       # serving first: a training pass takes minutes
+    size = lambda text: int(re.search(r"--batch (\d+)", text)[1]) * int(re.search(r"--seq (\d+)", text)[1])
+    todo = sorted(((k, v) for k, v in jobs().items() if k not in done), key=lambda j: ("--phase decode" not in j[1], size(j[1])))       # a long prompt takes minutes: last
     with ProcessPoolExecutor(int(sys.argv[1]) if len(sys.argv) > 1 else 4) as pool:
         for f in as_completed([pool.submit(timed, j) for j in todo]):
             name, found, took = f.result()
