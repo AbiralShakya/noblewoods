@@ -2,6 +2,24 @@
 
 [**Learn it in half an hour**](docs/LEARN.md) · [**The book**](https://abiralshakya.github.io/noblewoods/) · [**Follow a change to 576 chips**](docs/FOLLOW.md) · [**Put your circuit in**](docs/CIRCUIT.md) · [**Put your layer in**](docs/LAYER.md) · [**How wrong it is**](docs/ERRORS.md)
 
+**VLSR says what a change to a chip or to a model does to tokens per second, energy and silicon, and which part of the machine sets the limit.** It prices every operation of a language model at every boundary its data crosses, from an SRAM port to 576 chips.
+
+## What it found: two chips of the same area, up to 1.6 times apart
+
+![A tile waits for its partial sums with 32 ports and not with 64; the speeds of three models on both chips](docs/images/partial_sums.svg)
+
+Each multiplier of a matrix unit adds to a running sum that lives in SRAM. With 32 ports an array, moving those sums takes twice as long as multiplying, so half of the time the multipliers wait. Give the best plain chip of our search 64 ports and nothing else, on the same 835 mm2 at 45 nm: 1.16 times the tokens per second on Qwen4-35B-A3B, 1.36 on Qwen3-8B, 1.60 on Muse Glimmer.
+
+At 7 and 5 nm the wires from the memory take over on a die with room for many arrays. There the ports save silicon: for the two dense models, half of the arrays do the same work on about half of the area.
+
+```bash
+python examples/partial_sums.py      # about two minutes: the equation by hand, then both chips
+```
+
+**Where it stops:** 16 users. With one user the ports are worth nothing. Nobody has built these chips; the speeds are simulations, on open process kits and not a foundry's, and 5 nm is the weakest. [45 nm](docs/results/fair_baseline.md) · [7 and 5 nm](docs/results/ports_by_node.md) · [what we checked in RTL](docs/results/sum_ports.md) · [how wrong the simulator is](docs/ERRORS.md)
+
+## What is your block worth?
+
 **You designed one block of a chip. What does it do for a real language model?**
 
 ```text
@@ -42,7 +60,7 @@ print(new.against(base)); print(new.why(base))
 
 `turns_at` finds where a gain turns round, `best` divides a fixed area, `replace` puts your own SRAM, cell, link or memory in place of ours: [docs/STUDY.md](docs/STUDY.md). The Circuits tab of `vlsr ui` does the same by hand.
 
-**What we found with it.** On one 840 mm2 die at 45 nm we searched 191 chips. The plain chip that does best over three models gains 1.16, 1.36 and 1.60 times from those ports alone, at the same area, with 16 users, and nothing with one: [fair_baseline.md](docs/results/fair_baseline.md). Infinite memory bandwidth would give the baseline 2%: [what_if.md](docs/results/what_if.md). At the slow corner of the library its circuits are laid out in, every speed here is lower and the ratios hold: [closed_loop.md](docs/results/closed_loop.md). These are simulations; nobody has built these chips.
+**Beside the ports.** The chips at the top of this page are the best of 191 that fit 840 mm2. Infinite memory bandwidth would give the baseline 2%: [what_if.md](docs/results/what_if.md). At the slow corner of the library its circuits are laid out in, every speed here is lower and the ratios hold: [closed_loop.md](docs/results/closed_loop.md). These are simulations; nobody has built these chips.
 
 ## How it does against real hardware
 
