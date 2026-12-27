@@ -1,8 +1,9 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { fmtNum } from "../config";
 import { fetchStack, fetchStackHelp, type StackAnswer, type StackNumber, type StackRow } from "../stackOverview";
-import type { Thread } from "../thread";
+import { FIRST, type Thread } from "../thread";
 import { useKnobs } from "../workbench/data";
+import first from "../workbench/first.json";
 import { Downloads } from "./Downloads";
 import { Button, Elapsed, MenuSelect, cn, pressable } from "./ui/primitives";
 
@@ -44,6 +45,7 @@ export const wordsOf = (a: StackAnswer): Array<[string, string]> => {
 
 const speed = (a: StackAnswer | null) => a?.rows?.find((r) => r.chosen)?.numbers.find((n) => n.name === "speed")?.value ?? null;
 
+const OPENS = JSON.stringify({ ...FIRST, compare: null, base: FIRST.chip });
 /** A chip's answer: the estimate at once, then the engine's. An answer for anything but what is on screen is dropped. */
 function useColumn(state: StackState | null, tries: number): Column {
   const key = JSON.stringify([state, tries]);
@@ -52,10 +54,14 @@ function useColumn(state: StackState | null, tries: number): Column {
     if (!state) return;
     const ctl = new AbortController(), of = state;
     const put = (patch: Partial<Column>) => { if (!ctl.signal.aborted) setHeld((h) => ({ ...(h?.key === key ? h : { answer: null, error: null, running: true, estimated: null }), ...patch, key })); };
-    put({});
-    fetchStack(of, "estimate", ctl.signal).then((a) => { put({ answer: a, estimated: speed(a) }); if (!a.ok && !a.engine_can) put({ running: false }); return a.ok || a.engine_can; })
+    // The page that opens has the engine's answer with it, so that nobody waits for a first look. The engine runs again all the same.
+    const stored = JSON.stringify(of) === OPENS ? (first.stack as unknown as StackAnswer) : null;
+    put(stored ? { answer: stored } : {});
+    fetchStack(of, "estimate", ctl.signal).then((a) => { put(stored && a.ok ? { estimated: speed(a) } : { answer: a, estimated: speed(a) }); if (!a.ok && !a.engine_can) put({ running: false }); return a.ok || a.engine_can; })
       .catch((e: Error) => { put({ error: e.message, running: false }); return false; })
-      .then((go) => (go && !ctl.signal.aborted ? fetchStack(of, "run", ctl.signal).then((a) => { put({ answer: a, running: false }); return a.ok; }) : false))
+      .then((go) => (go && !ctl.signal.aborted ? fetchStack(of, "run", ctl.signal).then((a) => {
+        // The same speed again: the stored rows stay, since they have the other kinds of step too.
+        put(stored && a.ok && Math.abs(speed(a)! / speed(stored)! - 1) < 1e-6 ? { running: false } : { answer: a, running: false }); return a.ok; }) : false))
       // The other kinds of step after it: they take a minute or two, and their rows say estimate until then.
       .then((go) => (go && !ctl.signal.aborted ? fetchStack(of, "passes", ctl.signal).then((a) => { if (a.ok) put({ answer: a }); }) : undefined))
       .catch(() => put({ running: false }));
@@ -104,7 +110,7 @@ export function StackOverview({ thread, chips, beside, onBeside, onFix, onClear,
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[12px]">
         <span className="font-medium text-ink">{nameOf(thread.chip)}</span>
         {changes.length > 0 && <span className="text-ink-2">with {changes.map(([k, v]) => `${knobName.get(k) ?? k} ${v}`).join(", ")} <button type="button" onClick={onClear} className="text-accent hover:underline">Show the chip without {changes.length === 1 ? "it" : "them"}</button></span>}
-        <span role="status" className="text-ink-3">{a?.ok ? (a.kind === "simulation" ? `${title(state.phase)} simulated${a.rows?.some((r) => r.level === "step" && r.kind === "estimate" && !r.refused) ? ", the other steps being run" : ""}` : one.running ? <Elapsed>estimate, the engine is running twice: this design, and the best next step</Elapsed> : "estimate") : one.running ? <Elapsed>working</Elapsed> : ""}
+        <span role="status" className="text-ink-3">{a?.ok ? (a.kind === "simulation" ? `${title(state.phase)} simulated${one.running ? ` on ${new Date(first.made).toLocaleDateString("en-US", { month: "short", day: "numeric" })}, being run again` : a.rows?.some((r) => r.level === "step" && r.kind === "estimate" && !r.refused) ? ", the other steps being run" : ""}` : one.running ? <Elapsed>estimate, the engine is running twice: this design, and the best next step</Elapsed> : "estimate") : one.running ? <Elapsed>working</Elapsed> : ""}
           {off != null && Math.abs(off) >= 0.1 ? `; the estimate had said ${fmtNum(one.estimated!, 1)} tokens/s, ${Math.abs(100 * off).toFixed(0)}% ${off < 0 ? "more" : "less"}` : ""}</span>
         <span className="ml-auto flex items-center gap-1">
           <MenuSelect ariaLabel="Show a second chip" value={beside ?? ""} onChange={(id) => onBeside(id || null)} groups={[{ label: "", options: [{ value: "", label: "No second chip" }] }, { label: "Our designs, not built", options: options.filter((o) => o.value !== thread.chip || changes.length > 0) },

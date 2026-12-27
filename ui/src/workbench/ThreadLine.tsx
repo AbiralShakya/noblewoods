@@ -1,7 +1,7 @@
 import { MenuSelect, type MenuOption } from "../components/ui/primitives";
 import { PHASES, SPLITS, setThread, splitFor, useThread, type Formats, type Phase, type Split } from "../thread";
 import { hubLookup, shortHubId } from "../hub";
-import { bringModel, useKnobs, useModels } from "./data";
+import { bringModel, FIRST_CHIPS, useKnobs, useModels } from "./data";
 
 const numbers = (all: number[], now: number, unit: (n: number) => string): MenuOption[] =>
   [...new Set([...all, now])].sort((a, b) => a - b).map((n) => ({ value: String(n), label: unit(n) }));
@@ -19,7 +19,7 @@ const n0 = (n: number) => n.toLocaleString("en-US");
 /** The design and its workload in words, each a menu. */
 export function ThreadLine() {
   const [t] = useThread(), { knobs } = useKnobs(t.chip, t.model);
-  const chips = knobs?.chips ?? [], models = useModels();
+  const chips = knobs?.chips ?? FIRST_CHIPS, models = useModels();
   const list = (all: MenuOption[], now: string) => (all.some((o) => o.value === now) ? all : [...all, { value: now, label: shortHubId(now) }]);
   const changed = Object.keys(t.set).length + Object.keys(t.format).length;
   const pick = "border-transparent bg-transparent font-medium hover:bg-hover";

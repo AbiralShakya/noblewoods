@@ -66,6 +66,9 @@ export function useKnobs(chip: string, model: string): { knobs: Knobs | null; fa
   return { knobs: got, failed, retry: () => setN((x) => x + 1) };
 }
 
+/** The chips by name before the server has answered. */
+export const FIRST_CHIPS: MenuOption[] = first.chips.map(option);
+
 export interface Shown { answer: Answer | null; estimate: Answer | null; refusal: Refusal | null; /** The model is larger than one chip's memory: the engine prices one chip as if it held it, which is what a split over many starts from. */ large: Refusal | null; /** The numbers on screen are of an earlier run of this very design, on this day. */ earlier: string | null; /** Why there is no estimate, where only the engine can answer. */ without: string | null; /** The engine is still at work on this design. */ running: boolean; waited: number; /** The numbers on screen are of an older design. */ old: boolean }
 const tooBig = (r: Refusal) => /needs [\d.,]+ GB/.test(r.reason);
 const day = (at: number | string) => new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric" });
@@ -73,7 +76,8 @@ const day = (at: number | string) => new Date(at).toLocaleDateString("en-US", { 
 function before(body: string): { answer: Answer; earlier: string } | null {
   const mine = recall(body);
   if (mine) return { answer: mine.answer, earlier: day(mine.at) };
-  return body === JSON.stringify({ ...FIRST, set: EXAMPLE }) ? { answer: first.answer as unknown as Answer, earlier: day(first.made) } : null;
+  const held = body === JSON.stringify(FIRST) ? first.page : body === JSON.stringify({ ...FIRST, set: EXAMPLE }) ? first.example : null;
+  return held ? { answer: held as unknown as Answer, earlier: day(first.made) } : null;
 }
 /** The estimate at once, then the engine's answer for the same design. A newer design stops both. */
 export function useAnswer(t: Thread): Shown {
