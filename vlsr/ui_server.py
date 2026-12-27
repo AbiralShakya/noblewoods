@@ -210,7 +210,7 @@ FALLBACK_FRONTIER_CHIPS = [
 ]
 # Our reference chips stand for the 45 nm node by default: the fabric_* templates load one weight row per cycle and have
 # one vector bank per array, which made every 45 nm card look bound by its matrix arrays whatever its memory was.
-DEFAULT_REFERENCE_CHIPS = ("chip:nw45_vlsr_realistic", "chip:nw45_vlsr2")
+DEFAULT_REFERENCE_CHIPS = ("chip:nw45_vlsr_realistic", "chip:nw45_vlsr2", "chip:nw45_vlsr3")
 
 
 def default_frontier_chips() -> List[Dict[str, str]]:
@@ -218,6 +218,89 @@ def default_frontier_chips() -> List[Dict[str, str]]:
     ready = {p["id"]: p for p in E.chip_presets() if p["llm_ready"]}
     chips = [{k: ready[c][k] for k in ("id", "name", "short")} for c in DEFAULT_REFERENCE_CHIPS if c in ready]
     return chips + FALLBACK_FRONTIER_CHIPS[-1:] if chips else list(FALLBACK_FRONTIER_CHIPS)
+
+
+# The number formats a design of ours can be shown in, as ``chip:NAME@FORMAT``: names of vlsr.number_formats.CHOICES, with what the app calls them.
+CHIP_FORMATS = {"bf16": "BF16 weights and activations", "mxfp8": "MXFP8 weights and activations", "fp8": "FP8 weights and activations", "int4": "INT4 weights, INT8 activations",
+                "nvfp4": "NVFP4 weights and activations", "mxfp4": "MXFP4 weights and activations"}
+QUALITY_MODEL = "qwen4_35b_a3b"         # the model every statement in vlsr.number_formats.QUALITY is about
+
+
+def chip_formats() -> List[Dict[str, Any]]:
+    """The formats with what is known of a model's quality in each: measured, the reference, or not verified. The first is the one the chip files state."""
+    from vlsr.number_formats import QUALITY
+
+    def known(name):
+        text = QUALITY[name]
+        return {"status": next((s for s in ("measured", "reference") if text.startswith(s)), "unverified"), "text": text, "model": QUALITY_MODEL}
+    return [{"id": "", "label": "INT8 weights and activations", "quality": known("baseline")}] + [{"id": k, "label": v, "quality": known(k)} for k, v in CHIP_FORMATS.items()]
+
+
+def run_format_point(cfg: Dict[str, Any], choice: str, root: str) -> Dict[str, Any]:
+    """One of our chips in another number format, by vlsr.number_formats. Runs inside a worker process, one task at a time.
+
+    A block format holds a fraction of a bit for its scales and the tile mapper takes whole bits, so its result is the one with the bits rounded up, beside the one with them rounded down."""
+    import dataclasses
+
+    from vlsr import number_formats as F
+    fmts = F.CHOICES[choice][1]
+
+    def at(f):
+        F.LAST.clear()
+        with F.scope(f):
+            return E.run_point(cfg, "fast", root)
+    if fmts.cells not in F.BLOCK or choice == "fp8":            # FP8 has one scale for a tensor: whole bits already
+        out = at(fmts)
+    else:
+        out, low = at(dataclasses.replace(fmts, block_bits="ceil")), at(dataclasses.replace(fmts, block_bits="floor"))
+        if out.get("feasible") is not False and low.get("feasible") is not False:
+            out["format_other"] = {"tokens_per_s": low["tokens_per_s"], "j_per_token": low["j_per_token"]}
+    mesh = dict(F.LAST)
+    if mesh and out.get("feasible") is not False:
+        arrays = (E.design_snapshot(out).get("area_breakdown") or {}).get("array_count")
+        if arrays:
+            out["format_array_mm2"] = arrays * (mesh["mesh_area_mm2_per_array"] - mesh["baseline"]["area_mm2"])
+    return out
+
+
+async def evaluate_format(state: "State", config_yaml: str, choice: str) -> Dict[str, Any]:
+    """The answer of ``evaluate_config`` for one of our chips in another number format."""
+    def launch():
+        _, resolved, filled, resolved_yaml, cfg = _prepare(state, config_yaml)
+        key = f"{E.cache_key(resolved_yaml, 'fast')}@{choice}"
+        known = state.engine.cached(key)
+        return resolved, filled, key, known, None if known else _track(state.engine._start(run_format_point, (cfg, choice, str(E.repo_root())), {}, key=key))
+    resolved, filled, key, summary, future = await asyncio.to_thread(launch)
+    if summary is None:
+        summary = await _await(future, state.eval_timeout)
+    return {**await asyncio.to_thread(build_response, summary, resolved, filled, None, {}, "fast", key), "format_other": summary.get("format_other"), "format_array_mm2": summary.get("format_array_mm2")}
+
+
+def known_results() -> List[Dict[str, Any]]:
+    """Results of past engine runs kept in the repository: the app shows them until its own run is done, and says so. Our chips from the evidence bundles, while the chip file
+    is still the one that was run; chips for sale from the record behind docs/results/headline_numbers.md, each in the format its model was released in."""
+    from vlsr._resources import resource_path
+    out = []
+    for path in sorted(resource_path("bundles").glob("*/bundle.json")):
+        try:
+            b = json.loads(path.read_text(encoding="utf-8"))
+            of, value = b["experiment"], {q["quantity"]: q["value"] for q in b["quantities"]}
+            chip = resource_path("examples", "chips", f"{of['chip']}.yaml")
+            if chip.read_bytes() != (path.parent / b["chip"]["file"]).read_bytes():
+                continue
+            out.append({"chip": E.CHIP_PREFIX + of["chip"], "model": of["model"], "phase": of["phase"], "context": of["context"], "batch": of["batch"], "tokens_per_s": value["tokens_per_s"],
+                        "j_per_token": value["j_per_token"], "power_w": value["power_w"], "die_area_mm2": b["area"][0]["area_mm2"], "formats": E.formats_label(b["model"]["formats"])})
+        except (OSError, ValueError, KeyError, IndexError):
+            continue
+    try:
+        for key, r in json.loads(resource_path("repro", "headline_gpus.json").read_text(encoding="utf-8")).items():
+            chip, model, phase, batch, context = key.split("|")
+            if phase in ("decode", "prefill"):
+                out.append({"chip": chip, "model": model, "phase": phase, "context": int(context), "batch": int(batch), "tokens_per_s": r["tokens_per_s"], "j_per_token": r["j_per_token"],
+                            "power_w": r["power_w"], "die_area_mm2": None, "formats": E.formats_label(r["formats"])})
+    except (OSError, ValueError, KeyError):
+        pass
+    return out
 
 
 def __getattr__(name: str):
@@ -262,6 +345,19 @@ class VerifyRequest(BaseModel):
 
 class ImportModelRequest(BaseModel):
     source: str = Field(max_length=4096)
+
+
+class ImportConfigRequest(BaseModel):
+    text: str = Field(max_length=1_000_000)
+    name: str = Field("", max_length=200)
+
+
+VERILOG = "This is Verilog: a circuit, not a chip. In Circuits it goes into a multiply-add cell, is laid out and measured, and the chip is priced with it"
+
+
+def _is_verilog(name: str, data: bytes) -> bool:
+    text = data[:200_000].decode("utf-8", "replace")
+    return bool(re.search(r"\.s?vh?$", name, re.I) or re.search(r"^\s*(module|package|interface)\s+\w+[\s\S]*^\s*end\1\b", text, re.M))
 
 
 class LocalPresetRequest(BaseModel):
@@ -641,8 +737,11 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
     async def lifespan(app: FastAPI):
         if warm:
             state.engine.warm()
+            await asyncio.to_thread(E.all_presets)          # it compiles our chip files, two seconds that the first page would wait for
+            app.state.workbench.warm()
         yield
         app.state.stack_runner.stop()
+        app.state.workbench.stop()
         state.engine.shutdown()
 
     app = FastAPI(title="VLSR Workbench", version=distribution_version(), lifespan=lifespan,
@@ -706,6 +805,8 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
 
     from vlsr import stack      # the Circuits tab: routes of its own, engine runs in processes of their own
     stack.install(app, hosted=hosted)
+    from vlsr import workbench
+    workbench.install(app, hosted=hosted)
 
     @app.get("/api/health")
     async def health():
@@ -723,8 +824,16 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
         hardware = await asyncio.to_thread(E.all_presets)
         defaults = await asyncio.to_thread(default_frontier_chips)
         return {"hardware_presets": hardware, "default_compare_chips": [c["id"] for c in defaults],
-                "local_presets": _local_presets(state),
+                "local_presets": _local_presets(state), "chip_formats": await asyncio.to_thread(chip_formats), "known_results": await asyncio.to_thread(known_results),
                 "models": E.model_list(), "starter_scenes": STARTER_SCENES}
+
+    @app.get("/api/chip-files")
+    async def chip_files():
+        """The chip files of our designs, as the Circuits page takes them."""
+        def read():
+            return [{"id": p["id"], "name": p["name"], "facts": p["facts"], "proposal": p["proposal"], "spec": re.sub(r"\A(#.*\n)+", "", E.chip_spec_path(p["id"][len(E.CHIP_PREFIX):]).read_text())}
+                    for p in E.chip_presets() if p["llm_ready"]]
+        return {"chips": await asyncio.to_thread(read)}
 
     @app.get("/api/models")
     async def models():
@@ -750,6 +859,27 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
         except asyncio.TimeoutError:
             return _error(503, "Hugging Face took too long to answer; try again", code="unavailable", retryable=True)
         return {"ok": True, "model": model}
+
+    @app.post("/api/import-config")
+    async def import_config(req: ImportConfigRequest):
+        """A config.json given as text: added to the models of this server, as one read from Hugging Face is."""
+        if hosted:
+            return _error(403, f"Importing models is off on the hosted workbench; run it locally: {DOCKER_COMMAND}", code="hosted", retryable=False)
+
+        def add():
+            from vlsr import workbench
+            config = json.loads(req.text)
+            if not isinstance(config, dict):
+                raise ValueError("expected one JSON object")
+            name = re.sub(r"(\.config)?\.json$", "", Path(req.name).name) if req.name else ""
+            config.setdefault("_name_or_path", name if name and name != "config" else f"Your {config.get('model_type') or 'model'}")
+            return model_import.import_model(workbench._model(json.dumps(config)), E.MODELS)
+        try:
+            return {"ok": True, "model": await asyncio.to_thread(add)}
+        except model_import.ModelImportError as error:
+            return _error(error.status, str(error), code=error.code, retryable=error.retryable)
+        except ValueError as error:
+            return _error(422, str(error)[:500], code="config", retryable=False)
 
     @app.get("/api/ui/events")
     async def ui_events():
@@ -864,10 +994,15 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
         # Build (chip_id, chip_name, chip_short, batch, config_yaml) tasks
         tasks = []
         for cid in chip_ids:
-            pmeta = preset_map.get(cid) or {}
+            of, _, number_format = cid.partition("@")
+            if number_format and (number_format not in CHIP_FORMATS or not of.startswith(E.CHIP_PREFIX)):
+                raise E.ConfigError(f"{cid}: a number format after @ is one of {', '.join(CHIP_FORMATS)}, on a design of ours")
+            pmeta = preset_map.get(of) or {}
             dmeta = default_map.get(cid)
             cname = dmeta["name"] if dmeta else (pmeta.get("name") or cid.replace("_", " "))
             cshort = dmeta["short"] if dmeta else pmeta.get("short") or cname.replace(" (45 nm)", "").replace("NVIDIA ", "").replace("AMD Instinct ", "").replace("Intel ", "").replace("Google ", "").replace("Tenstorrent ", "")
+            if number_format:
+                cname, cshort = (f"{n}, {CHIP_FORMATS[number_format].split()[0]}" for n in (cname, cshort))
             is_fabric = pmeta.get("category") == "fabric" or cid.startswith("fabric_")
             chip_tp = int(pmeta.get("default_tp") or (req.tp if is_fabric else 1))
             if is_fabric and pmeta.get("installed_chips"):
@@ -881,7 +1016,7 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
                     # a reference chip runs as the single chip its spec states
                     **({} if cid.startswith(E.CHIP_PREFIX) else {"parallelism": {"tp": chip_tp}}),
                 }
-                cfg = {"hardware": {"extends": cid}, "workload": wl}
+                cfg = {"hardware": {"extends": of}, "workload": wl}
                 tasks.append((cid, cname, cshort, b, yaml.safe_dump(cfg, sort_keys=False)))
 
         custom_error = None
@@ -912,6 +1047,13 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
 
         async def _eval_one(cid: str, cname: str, cshort: str, b: int, cyaml: str):
             try:
+                number_format = cid.partition("@")[2]
+                if number_format:
+                    res = await evaluate_format(state, cyaml, number_format)
+                    point = overview.point_of(res, cid, cname, cshort, b, cyaml)
+                    if point["feasible"]:
+                        point["formats"] = CHIP_FORMATS[number_format]
+                    return {**point, "format_other": res["format_other"], "format_array_mm2": res["format_array_mm2"]}
                 res = await evaluate_config(
                     state,
                     EvaluateRequest(
@@ -979,7 +1121,9 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
             by_design.setdefault(task[0], []).append(task)
         async def _known_or_eval(cid, rows):
             kept = await asyncio.to_thread(overview.find, cid, req.model, req.phase, int(req.context), batches, int(req.tp)) if cid != "__custom" else None
-            return kept if kept is not None else await _eval_chip(rows)
+            if kept is None:
+                return await _eval_chip(rows)
+            return [{**k, "chip_name": rows[0][1], "chip_short": rows[0][2]} for k in kept]        # a stored row has the name the chip had when it was made
 
         evaluated = await asyncio.gather(*(_known_or_eval(cid, rows) for cid, rows in by_design.items()))
         results = [*(row for points in evaluated for row in points), *(custom_error or [])]
@@ -1103,6 +1247,8 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
             raise E.ConfigError("upload a file or paste text")
         if len(data) > MAX_UPLOAD_BYTES:
             return _error(413, f"document larger than {MAX_UPLOAD_BYTES // (1024 * 1024)} MB")
+        if _is_verilog(filename, data):
+            return _error(422, VERILOG, code="verilog")
         if kind not in ("auto", "hardware", "kernel"):
             raise E.ConfigError("kind must be auto, hardware or kernel")
         loop = asyncio.get_running_loop()

@@ -1533,7 +1533,7 @@ def test_replaced_reference_chips_still_run_but_are_not_listed(client):
     listed = {row["id"] for row in client.get("/api/presets").json()["hardware_presets"]}
     assert {"chip:nw45_vlsr_realistic", "chip:nw45_vlsr2"} <= listed and not {"chip:nw45_vlsr", "chip:nw45_final"} & listed
     assert "chip:nw45_final" in ui_engine.preset_ids()
-    assert client.get("/api/presets").json()["default_compare_chips"] == ["chip:nw45_vlsr_realistic", "chip:nw45_vlsr2", "amd_mi300x"]
+    assert client.get("/api/presets").json()["default_compare_chips"] == ["chip:nw45_vlsr_realistic", "chip:nw45_vlsr2", "chip:nw45_vlsr3", "amd_mi300x"]
 
 
 def test_a_chip_with_two_srams_says_which_one_sets_the_time():

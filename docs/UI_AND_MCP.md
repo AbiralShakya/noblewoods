@@ -63,8 +63,8 @@ how many (*4 of 8 chips*). When no node holds it, the design tab offers a larger
 
 ### Comparing designs
 
-**Overview** has one row per design: a drawing of its package with the part that limits it filled in, the name of that
-part, and the design's numbers. All numbers in a row belong to one batch size, the one with the highest throughput
+**Overview** has one row per design: what it is, what limits it, and its numbers. Until the engine has run a point, the row
+shows a past run of it from the repository where one is kept, marked *Past run, running again*. All numbers in a row belong to one batch size, the one with the highest throughput
 unless you pick another in the bar above. The chart beside the rows plots every batch size, speed for one user against
 a metric you choose. A solid dot is the point its row describes, and the grey band is the Pareto frontier.
 
@@ -77,8 +77,18 @@ a column, including a formula of your own, and **Add chip** adds a design.
 schematics, layouts to scale and curves, drawn from the engine's numbers for the chip file and model shown there.
 What limits each one, with its equations, is in [design/circuit_to_token.md](design/circuit_to_token.md).
 
-A design without results keeps its row, which says why. *OOM* means its memory cannot hold the model, *Thermal* that it
-would run too hot, *Topology* that the model cannot be split over its chips that way, and *Infeasible* any other limit.
+With a baseline, a row also says in at most how many of 100 assumed scenarios its speed and its energy keep their order when each
+chip may be wrong by itself: by x1.04, x1.10 and x1.22 for designs of ours, x1.29 for chips for sale. These are upper bounds;
+`vlsr compare` counts every error ([COMPARE.md](COMPARE.md)).
+
+**Number format** in the row of one of our designs adds a row for the same chip in BF16, MXFP8, FP8, INT4, NVFP4 or MXFP4, priced by
+`vlsr.number_formats`, and compares it with the format of the chip file. It says how the array area changes and whether the model's quality in
+that format was measured. For formats with a scale for each block of values the row has the bits rounded up; the result with them rounded down stands beside it.
+
+**Download** on every page has each drawing as SVG and each table as CSV as it reads, and the unrounded numbers.
+
+A design without results keeps its row, which says why. *Too large* means its memory cannot hold the model, *Too hot* that it
+would run too hot, *Cannot be split* that the model cannot be split over its chips that way, and *Infeasible* any other limit.
 *Not evaluated* means a figure or a tool is missing and nothing is known against the design. Point at the badge for the
 evaluator's full reason.
 
@@ -87,8 +97,8 @@ evaluator's full reason.
 ### Binding chain
 
 A design tab puts the headline (tokens/s, mJ/token, power, step time, die area, bottleneck) above one analysis at a
-time, next to a drawing of the chip. Pointing at a row of a table lights its block in the drawing, and pointing at a
-block marks its rows.
+time, next to a plan of the package, to scale, with areas in mm². A design without a floorplan is drawn by area only. Pointing at a
+row of a table lights its part of the plan, and pointing at a part marks its rows.
 
 **Bottleneck** is the **binding chain**: the components that set the step time, largest first, each with its share of
 the time and the time in milliseconds. A typical decode chain reads *HBM3 pin rate 71%, compute array 18%, ...*. Click

@@ -409,15 +409,20 @@ def _load_hardware_presets(paths: Sequence[Path]) -> List[Dict[str, Any]]:
 CHIP_PREFIX = "chip:"
 CHIP_WORKLOAD_KEYS = ("model", "phase", "batch", "context")
 CHIP_SPECS: Tuple[Dict[str, Any], ...] = (
-    {"spec": "nw45_vlsr_realistic", "name": "nw45_vlsr_realistic (45 nm)", "short": "nw45_vlsr_realistic",
+    {"spec": "nw45_vlsr_realistic", "name": "Baseline chip, 45 nm", "short": "Baseline 45 nm",
      "summary": "45 nm: eight 64x64 arrays, 8 weight rows loaded a clock, 64 vector banks, 16 MiB of shared SRAM, two HBM4 stacks; one slow corner for logic and SRAM.",
-     "facts": "45 nm · 8 arrays of 64 × 64 · 16 MB of shared SRAM · 2 HBM4 stacks, 4.1 TB/s"},
-    {"spec": "nw45_vlsr2", "name": "nw45_vlsr2 (45 nm)", "short": "nw45_vlsr2",
+     "facts": "45 nm · 8 arrays of 64 × 64 · 16 MiB of shared SRAM · 2 HBM4 stacks, 4.1 TB/s"},
+    {"spec": "nw45_vlsr2", "name": "Five tall arrays, 45 nm", "short": "Tall arrays 45 nm",
      "summary": "45 nm: five 128x64 arrays, 16 weight rows loaded a clock, 60 vector banks, 2 MiB of shared SRAM, two HBM4 stacks; the same corrections as nw45_vlsr_realistic.",
-     "facts": "45 nm · 5 arrays of 128 × 64 · 2 MB of shared SRAM · 2 HBM4 stacks, 4.1 TB/s"},
-    {"spec": "nw7_vlsr_realistic", "name": "nw7_vlsr_realistic (7 nm)", "short": "nw7_vlsr_realistic",
+     "facts": "45 nm · 5 arrays of 128 × 64 · 2 MiB of shared SRAM · 2 HBM4 stacks, 4.1 TB/s"},
+    {"spec": "nw45_vlsr3", "name": "Fed chip, 45 nm", "short": "Fed 45 nm",
+     "summary": "45 nm, a proposal: eight 64x64 arrays with twice the ports for partial sums, 16 weight rows loaded a clock, 160 vector banks, 2 MiB of shared SRAM, two HBM4 stacks.",
+     "facts": "45 nm · 8 arrays of 64 × 64, twice the partial-sum ports · 2 MiB of shared SRAM · 2 HBM4 stacks, 4.1 TB/s",
+     # docs/results/fixed_area.md and the_chip.md
+     "proposal": "Gain for 8-bit weights: 1.46 to 1.62 times the baseline chip's speed, 1.33 in BF16 (Qwen4-35B-A3B, 16 users, simulated). Arrays drawn about twice too large, see docs/results/array_area.md"},
+    {"spec": "nw7_vlsr_realistic", "name": "Baseline chip, 7 nm", "short": "Baseline 7 nm",
      "summary": "nw45_vlsr_realistic on ASAP7, an open predictive 7 nm kit: the same eight arrays, SRAM and HBM4 and the same corrections.",
-     "facts": "7 nm, ASAP7 · 8 arrays of 64 × 64 · 16 MB of shared SRAM · 2 HBM4 stacks, 4.1 TB/s",
+     "facts": "7 nm, ASAP7 · 8 arrays of 64 × 64 · 16 MiB of shared SRAM · 2 HBM4 stacks, 4.1 TB/s",
      "record": "Only its parts were compared. ASAP7 is a predictive kit, not a foundry's"},
     {"spec": "nw7_vlsr", "name": "nw7_vlsr (7 nm, predictive)", "short": "nw7_vlsr", "replaced_by": "nw7_vlsr_realistic",
      "summary": "nw45_vlsr on the predictive 7 nm library, two HBM4 stacks; without the corrections of nw45_vlsr_realistic."},
@@ -491,7 +496,7 @@ def chip_presets() -> List[Dict[str, Any]]:
             continue
         problem = _chip_problem(path)
         rows.append({"id": CHIP_PREFIX + chip["spec"], "name": chip["name"], "short": chip["short"],
-                     "aliases": [chip["spec"]], "category": "fabric", "kind": "chip", "summary": chip["summary"], "status": "design", "facts": chip["facts"],
+                     "aliases": [chip["spec"]], "category": "fabric", "kind": "chip", "summary": chip["summary"], "status": "design", "facts": chip["facts"], "proposal": chip.get("proposal"),
                      "record": dict.fromkeys(("decode", "prefill"), chip.get("record", "Only its parts were compared, with published circuits")), "installed_chips": 1,
                      "default_tp": 1, "default_pp": 1, "supported_formats": [], "llm_ready": problem is None,
                      "compatibility_note": f"Unavailable: {problem}" if problem else None})
