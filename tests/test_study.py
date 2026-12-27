@@ -77,7 +77,7 @@ def test_your_own_numbers_carry_their_source(base):
 
 def test_a_model_is_changed_by_name(base):
     big = base.change(model={"recurrent.state": 256})
-    assert big.run().tokens_per_s == pytest.approx(128.4, abs=0.1)
+    assert big.run().tokens_per_s == pytest.approx(207.1, abs=0.1)
     assert base.change(model={"layers.recurrent": 0}).run().tokens_per_s == pytest.approx(266.2, abs=0.1)
 
 

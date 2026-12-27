@@ -12,7 +12,7 @@ import phone_sram_or_array as phone  # noqa: E402
 
 
 def test_what_is_missing_is_asked_for_by_name():
-    given = {k: {x: y for x, y in v.items() if x != "assumed"} for k, v in copy.deepcopy(phone.PHONE["tables"]).items()}
+    given = {k: {x: y for x, y in v.items() if x not in ("assumed", "given_ghz", "more_clocks")} for k, v in copy.deepcopy(phone.PHONE["tables"]).items()}
     assert tables("again", **given)["tables"]["array"] == phone.PHONE["tables"]["array"]
     del given["memory"]["standby_w"], given["lanes"]["rate"]["exp"]
     with pytest.raises(ValueError, match="rate.exp"):
