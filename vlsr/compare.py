@@ -3,14 +3,19 @@
 Each boundary of the engine carries an error (``presets/accuracy/boundary_errors.yaml``: a factor, how it was found, its source).
 Every operation of both designs is priced again many times, as the slowest of its boundaries with each boundary's time multiplied
 by a random error. A boundary built the same way in both designs gets the same draw, so its error mostly cancels. One built
-differently also gets a draw of its own. The answer is the fraction of these assumed scenarios that keep the order. It is not
-the chance that the design wins: the sizes of the errors are assumed, and docs/results/range_coverage.md says how they did against measurements.
+differently also gets a draw of its own. And each side gets one more error that never cancels, whatever the two share: without it only
+10 of 35 published changes fell inside their 90% range (docs/results/comparison_error.md).
+
+The answer is the fraction of these assumed scenarios that keep the order. It is not the chance that the design wins: the sizes of the errors are assumed.
 
     clear    at least 95 in 100 assumed scenarios keep the order
     likely   at least 80
     tied     fewer
+    same     the engine gives both the same number: no verdict
+    depends  the word changes with the size of the sides' own error
 
-A machine people can buy also carries the error our presets show on whole public benchmarks. It tests the errors we know of. An operation the engine leaves out, or a schedule neither design would use, is not in it.
+For machines people can buy that size was measured. For a chip of our own nothing was, so the answer is given at several sizes.
+It tests the errors we know of. An operation the engine leaves out, or a schedule neither design would use, is not in it.
 """
 from __future__ import annotations
 
@@ -27,6 +32,7 @@ from pathlib import Path
 from vlsr._resources import resource_path
 
 DRAWS, SEED, CLEAR, LIKELY = 4000, 20261222, 0.95, 0.80
+SAME = 1e-9                                                     # a gap under this, in logs, is rounding: the engine gives both the same number
 _ON_DIE, _LOGIC = ("wire_2d", "noc"), ("arrays", "vector", "sram")
 
 
@@ -112,19 +118,43 @@ def price(job) -> Dict[str, Any]:
             "idle_w": sum(float(v) for k, v in report["energy_by_component"].items() if k == "static" or k.startswith("static:")) / float(report["step_time_s"])}
 
 
-def _draws(a, b, draws, seed):
-    """Error factors for both designs: {design: (time matrix, energy matrix)}, the shared draw first and each design's own after."""
-    rng = np.random.default_rng(seed)
+def side_sizes(own_logic: bool) -> List[float]:
+    """The sizes of the error a chip gets of its own in a comparison: the measured one for a machine for sale, several for a chip of ours."""
+    row = errors()["comparison"]
+    # A machine for sale: the larger of the two, not both. Each measures what a ratio of two misses.
+    return [r["factor"] for r in row["side_unbuilt"]] if own_logic else [max(row["side"][0]["factor"], _row("time", "machine", {})["factor"])]
+
+
+def _sides(a, b) -> List[Dict[str, float]]:
+    """The sizes at which the two sides' own errors are drawn: [{side, a, b}]. One size where both chips are for sale, several where one is ours."""
+    one, two = side_sizes(a["own_logic"]), side_sizes(b["own_logic"])
+    shown = max(one, two, key=len)
+    return [{"side": s, "a": one[i % len(one)], "b": two[i % len(two)]} for i, s in enumerate(shown)]
+
+
+def _identical(a, b) -> Tuple[bool, bool]:
+    """(the step's time, its energy) are the same in both by construction: the same parts doing the same work. Nothing is left that could differ."""
+    seconds = (a["columns"] == b["columns"] and a["kinds"] == b["kinds"] and a["options"] == b["options"] and a["own_logic"] == b["own_logic"] and a["tokens"] == b["tokens"]
+               and a["step_s"] == b["step_s"] and np.array_equal(a["table"], b["table"]) and np.array_equal(a["count"], b["count"]))
+    return seconds, seconds and a["energy_j"] == b["energy_j"] and a["energy"] == b["energy"]
+
+
+def _draws(a, b, draws, seed, sides=(1.0, 1.0)):
+    """Error factors for both designs: {design: (time matrix, energy factors, the side's own error on its seconds)}, the shared draw first and each design's own after.
+    ``sides``: the size of each side's own error. It has a stream of its own, so the other errors are the same at every size."""
+    rng, rng_side = np.random.default_rng(seed), np.random.default_rng(seed + 1)
     normal: Dict[Any, np.ndarray] = {}
 
     def z(*key):
         if key not in normal:
             normal[key] = rng.normal(size=draws)
         return normal[key]
+    never = rng_side.normal(size=(4, draws))                    # seconds of a and b, joules of a and b
     corner, out = _row("time", "logic_corner", {}), []
     names = sorted({*a["columns"], *b["columns"]})
     differs = {k: a["kinds"].get(k, (None, None))[1] != b["kinds"].get(k, (None, None))[1] for k in names}
     built = [{k: v[2] if len(v) > 2 else None for k, v in d["energy"].items()} for d in (a, b)]
+    same_time, same_energy = _identical(a, b)
     for side, d in enumerate((a, b)):
         columns = []
         for k in d["columns"]:
@@ -136,31 +166,35 @@ def _draws(a, b, draws, seed):
             if d["own_logic"] and kind in _LOGIC:
                 log = log + z("corner") * math.log(corner["factor"])
             columns.append(np.exp(log))
-        energy = {}
+        energy, own = {}, 0.0 if same_energy else never[2 + side] * math.log(sides[side])
         for k, (_, kind, *_rest) in d["energy"].items():
             row = _row("energy", kind, d["options"])
             log = z("energy", kind) * math.log(row["factor"])
             if built[0].get(k) != built[1].get(k):          # a part both designs share is wrong by the same factor in both
                 log = log + z("energy", kind, side) * math.log(row["own"])
-            energy[k] = np.exp(log)
-        machine = np.zeros(draws)
-        if not d["own_logic"] and any(differs.values()):
-            machine = z("machine", side) * math.log(_row("time", "machine", {})["factor"])
-        out.append((np.array(columns), energy, np.exp(machine)))
+            energy[k] = np.exp(log + own)
+        out.append((np.array(columns), energy, np.exp((0.0 if same_time else math.log(sides[side])) * never[side])))
     return out, [k for k in names if differs[k]]
 
 
-def _again(d, time_errors, energy_errors, machine):
-    """Step seconds and joules of every draw."""
+def _seconds(d, time_errors):
+    """Step seconds of every draw, before the side's own error."""
     rows, late, count = d["table"][:, :-1], d["table"][:, -1], d["count"]
     seconds = np.empty(time_errors.shape[1])
     for i in range(0, len(seconds), 200):
         part = time_errors[:, i:i + 200]
         seconds[i:i + 200] = count @ ((rows[:, :, None] * part[None]).max(axis=1) + late[:, None])
-    nominal = count @ (rows.max(axis=1) + late)
-    seconds *= machine * d["step_s"] / nominal
-    joules = sum(v * energy_errors[k] * (seconds / d["step_s"] if kind == "standby" else 1.0) for k, (v, kind, *_rest) in d["energy"].items())
-    return seconds, joules
+    return seconds * d["step_s"] / (count @ (rows.max(axis=1) + late))
+
+
+def _joules(d, energy_errors, seconds):
+    return sum(v * energy_errors[k] * (seconds / d["step_s"] if kind == "standby" else 1.0) for k, (v, kind, *_rest) in d["energy"].items())
+
+
+def _again(d, time_errors, energy_errors, side):
+    """Step seconds and joules of every draw."""
+    seconds = _seconds(d, time_errors) * side
+    return seconds, _joules(d, energy_errors, seconds)
 
 
 def _verdict(share: float) -> str:
@@ -168,29 +202,42 @@ def _verdict(share: float) -> str:
 
 
 def judge(a: Dict[str, Any], b: Dict[str, Any], draws: int = DRAWS, seed: int = SEED) -> Dict[str, Any]:
-    """Two priced designs at one point -> which is ahead in speed and in energy, and how sure that is."""
-    (first, second), differs = _draws(a, b, draws, seed)
-    sa, ja = _again(a, *first)
-    sb, jb = _again(b, *second)
+    """Two priced designs at one point -> which is ahead in speed and in energy, and in what fraction of the assumed scenarios, at each size of the sides' own error."""
+    sizes, found = _sides(a, b), []
     # The same work at the same times: the chip that ends first waits, with its leakage and memory standby on (vlsr.same_traffic).
     waits = a.get("idle_w") is not None and b.get("idle_w") is not None
+    plain = None
+    for size in sizes:
+        (first, second), differs = _draws(a, b, draws, seed, (size["a"], size["b"]))
+        plain = plain or (_seconds(a, first[0]), _seconds(b, second[0]))
+        sa, sb = plain[0] * first[2], plain[1] * second[2]
+        ja, jb = _joules(a, first[1], sa), _joules(b, second[1], sb)
+        logs = {"speed": np.log((b["tokens"] / sb) / (a["tokens"] / sa)), "energy": np.log((jb / b["tokens"]) / (ja / a["tokens"]))}
+        if waits:
+            def idle(d, errors):
+                return sum(v * errors[1][k] for k, (v, kind, *_rest) in d["energy"].items() if k == "static" or k.startswith("static:")) / d["step_s"]
+            ka, kb = ja + idle(a, first) * (np.maximum(sa, sb) - sa), jb + idle(b, second) * (np.maximum(sa, sb) - sb)
+            logs["energy_same_traffic"] = np.log((kb / b["tokens"]) / (ka / a["tokens"]))
+        found.append(logs)
+    bought = math.log(_row("time", "machine", {})["factor"])
+    alone = {"a" if d is a else "b": math.exp(math.hypot(float(np.std(np.log(s))), 0.0 if d["own_logic"] else bought)) for d, s in ((a, plain[0]), (b, plain[1]))}
+    numbers = {"speed": ("tokens_per_s", a["tokens"] / a["step_s"], b["tokens"] / b["step_s"]), "energy": ("j_per_token", a["energy_j"] / a["tokens"], b["energy_j"] / b["tokens"])}
     if waits:
-        def idle(d, errors):
-            return sum(v * errors[1][k] for k, (v, kind, *_rest) in d["energy"].items() if k == "static" or k.startswith("static:")) / d["step_s"]
-        ka, kb, period = ja + idle(a, first) * (np.maximum(sa, sb) - sa), jb + idle(b, second) * (np.maximum(sa, sb) - sb), max(a["step_s"], b["step_s"])
-        na, nb = a["energy_j"] + a["idle_w"] * (period - a["step_s"]), b["energy_j"] + b["idle_w"] * (period - b["step_s"])
-    out: Dict[str, Any] = {"batch": a["batch"], "a": a["name"], "b": b["name"], "built_differently": differs}
-    for key, unit, x, y, nx, ny in (("speed", "tokens_per_s", a["tokens"] / sa, b["tokens"] / sb, a["tokens"] / a["step_s"], b["tokens"] / b["step_s"]),
-                                    ("energy", "j_per_token", ja / a["tokens"], jb / b["tokens"], a["energy_j"] / a["tokens"], b["energy_j"] / b["tokens"]),
-                                    *((("energy_same_traffic", "j_per_token", ka / a["tokens"], kb / b["tokens"], na / a["tokens"], nb / b["tokens"]),) if waits else ())):
-        logs = np.log(y / x)
+        period = max(a["step_s"], b["step_s"])
+        numbers["energy_same_traffic"] = ("j_per_token", (a["energy_j"] + a["idle_w"] * (period - a["step_s"])) / a["tokens"], (b["energy_j"] + b["idle_w"] * (period - b["step_s"])) / b["tokens"])
+    out: Dict[str, Any] = {"batch": a["batch"], "a": a["name"], "b": b["name"], "built_differently": differs, "speed_known_to": alone}
+    for key, (unit, nx, ny) in numbers.items():
         gap = math.log(ny / nx)
-        better = gap > 0 if key == "speed" else gap < 0
-        share = float(np.mean(np.sign(logs) == np.sign(gap))) if gap else 0.0
-        low, high = np.quantile(logs, (0.05, 0.95))
-        out[key] = {f"a_{unit}": nx, f"b_{unit}": ny, "b_over_a": ny / nx, "better": out["b"] if better else out["a"] if gap else None, "share_of_draws": share,
-                    "verdict": _verdict(share), "b_over_a_90": [math.exp(low), math.exp(high)], "needs_gap": math.expm1(1.645 * float(np.std(logs))),
-                    "alone": math.exp(float(np.std(np.log(x))))}
+        same = abs(gap) < SAME
+        rows = []
+        for size, logs in zip(sizes, found):
+            share = None if same else float(np.mean(np.sign(logs[key]) == np.sign(gap)))
+            low, high = np.quantile(logs[key], (0.05, 0.95))
+            rows.append({"side": size["side"], "share_of_draws": share, "verdict": "same" if same else _verdict(share), "b_over_a_90": [math.exp(low), math.exp(high)],
+                         "needs_gap": math.expm1(1.645 * float(np.std(logs[key])))})
+        words = {r["verdict"] for r in rows}
+        out[key] = {f"a_{unit}": nx, f"b_{unit}": ny, "b_over_a": ny / nx, "better": None if same else out["b"] if (gap > 0) == (key == "speed") else out["a"],
+                    "verdict": words.pop() if len(words) == 1 else "depends", "sizes": rows}
     out["errors"] = [{"boundary": k, "kind": d["kinds"][k][0], "design": d["name"], "differs": k in differs, "share_of_step": float(d["count"] @ np.where(
         d["table"][:, :-1].argmax(axis=1) == i, d["table"][:, i], 0.0) / d["step_s"]), **{x: _row("time", d["kinds"][k][0], d["options"])[x] for x in ("factor", "own", "kind", "source") if x != "kind"},
         "found": _row("time", d["kinds"][k][0], d["options"])["kind"]} for d in (a, b) for i, k in enumerate(d["columns"])]
@@ -207,7 +254,7 @@ def compare(model: str, chip_a, chip_b, *, batches: Sequence[int] = (1,), contex
         priced = [price(p) for p in points]
     rows = [judge(a, b, draws) for a, b in zip(priced[::2], priced[1::2])]
     return {"model": str(model), "phase": phase, "context": context, "draws": draws, "points": rows, "formats": [p["formats"] for p in priced[:2]],
-            "rule": {"clear": CLEAR, "likely": LIKELY}, "corner": _row("time", "logic_corner", {}), "machine": _row("time", "machine", {}),
+            "rule": {"clear": CLEAR, "likely": LIKELY}, "corner": _row("time", "logic_corner", {}), "machine": _row("time", "machine", {}), "side": errors()["comparison"],
             "own_logic": [p["own_logic"] for p in priced[:2]]}
 
 
@@ -217,20 +264,26 @@ def format_report(rep: Mapping[str, Any]) -> str:
     lines.append(f"B = {first['b']} against A = {first['a']}: {rep['phase']}, context {rep['context']}. {rep['draws']:,} assumed scenarios, drawn from the errors below.")
     if rep.get("formats"):
         lines.append(f"Formats: A {rep['formats'][0]}; B {rep['formats'][1]}.")
-    lines.append(f"{'batch':>5} {'':7}{'A':>10} {'B':>10} {'B / A':>7}   {'90% of cases':>14} {'keep order':>12}  {'95% needs':>9}  verdict")
+    sizes = [r["side"] for r in first["speed"]["sizes"]]
+    lines.append(f"Of 100 scenarios, how many keep the order, with an error of each side's own of {', '.join(f'x{s:.2f}' for s in sizes)}:")
+    lines.append(f"{'batch':>5} {'':7}{'A':>10} {'B':>10} {'B / A':>7}  {'ahead':>5}" + "".join(f"{'x' + format(s, '.2f'):>13}" for s in sizes))
     for p in rep["points"]:
         for key, unit, scale, said in (("speed", "tokens_per_s", 1.0, "tok/s"), ("energy", "j_per_token", 1e3, "mJ/tok"), ("energy_same_traffic", "j_per_token", 1e3, "  same")):
             if key not in p:
                 continue
             x = p[key]
-            lo, hi = x["b_over_a_90"]
-            lines.append(f"{p['batch'] if key == 'speed' else '':>5} {said:7}{x[f'a_{unit}'] * scale:10.1f} {x[f'b_{unit}'] * scale:10.1f} "
-                         f"{x['b_over_a']:7.3f}   {lo:6.2f} to {hi:4.2f} {100 * x['share_of_draws']:11.0f}%  {100 * x['needs_gap']:8.0f}%  "
-                         f"{x['verdict']}" + (f": {x['better']}" if x["verdict"] != "tied" else ""))
+            words = "   exactly the same number: no verdict" if x["verdict"] == "same" else "".join(f"{math.floor(100 * r['share_of_draws'] + 1e-9):6} {r['verdict']:6}" for r in x["sizes"])
+            lines.append(f"{p['batch'] if key == 'speed' else '':>5} {said:7}{x[f'a_{unit}'] * scale:10.1f} {x[f'b_{unit}'] * scale:10.1f} {x['b_over_a']:7.3f}  "
+                         f"{'-' if x['better'] is None else 'B' if (x['b_over_a'] > 1) == (key == 'speed') else 'A':>5}{words}")
+            if key == "speed" and x["verdict"] != "same":
+                lines.append(f"{'':47}" + "".join(f"{'>' + format(100 * r['needs_gap'], '.0f') + '%':>6}{'':7}" for r in x["sizes"]) + "the gap 95 of 100 need")
     if "energy_same_traffic" in first:
         lines.append("mJ/tok: a chip that is never idle. same: both get the same work at the same times, and the faster one waits with its leakage and memory standby on.")
-    alone = max(p["speed"]["alone"] for p in rep["points"])
-    lines.append(f"One design's own speed is known to within x{alone:.2f} (one standard error, assumed). Keep order: the fraction of assumed scenarios that keep the order, not the chance that B wins. Clear: 95 of 100 or more; likely: 80; tied: fewer.")
+    lines.append("These are fractions of assumed scenarios, not the chance that a chip wins. Clear: 95 of 100 or more keep the order; likely: 80; tied: fewer.")
+    if any(rep["own_logic"]):
+        lines.append("No chip of ours has been measured, so nothing says which size is right. A verdict that changes with the size rests on that choice.")
+    alone = max(max(p["speed_known_to"].values()) for p in rep["points"])
+    lines.append(f"One design's own speed is known to within x{alone:.2f} (one standard error, assumed).")
     lines.append("")
     lines.append(f"{'boundary':34}{'limits A':>9}{'limits B':>9}{'error':>7}{'own':>6}  found by   source")
     last = rep["points"][-1]["errors"]
@@ -246,11 +299,10 @@ def format_report(rep: Mapping[str, Any]) -> str:
         share = lambda x: f"{100 * x['share_of_step']:8.0f}%" if x else f"{'-':>9}"
         worst = max((x for x in (a, b) if x), key=lambda x: x["factor"])
         lines.append(f"{e['boundary']:34}{share(a)}{share(b)}{'x' + format(worst['factor'], '.2f'):>7}{('x' + format(worst['own'], '.2f')) if e['differs'] else 'same':>6}  {worst['found']:9}  {worst['source']}")
-    for label, c, own, used in (("one corner for arrays, lanes, SRAM", rep["corner"], "same", any(rep["own_logic"])),
-                                ("the machine as a whole", rep["machine"], "each", not all(rep["own_logic"]))):
-        if used:
-            lines.append(f"{label:34}{'':18}{'x' + format(c['factor'], '.2f'):>7}{own:>6}  {c['kind']:9}  {c['source']}")
     if any(rep["own_logic"]):
-        lines.append("A design that was never built has no whole-machine check. Its errors here are those of its parts.")
+        c = rep["corner"]
+        lines.append(f"{'one corner for arrays, lanes, SRAM':34}{'':18}{'x' + format(c['factor'], '.2f'):>7}{'same':>6}  {c['kind']:9}  {c['source']}")
+    for r in rep["side"]["side"] * (not all(rep["own_logic"])) + rep["side"]["side_unbuilt"] * any(rep["own_logic"]):
+        lines.append(f"{'each side, never cancels':34}{'':18}{'':>7}{'x' + format(r['factor'], '.2f'):>6}  {r['kind']:9}  {r['source']}")
     lines.append(f"Shares are at batch {rep['points'][-1]['batch']}. Edit vlsr/presets/accuracy/boundary_errors.yaml to use your own errors.")
     return "\n".join(lines)

@@ -2,6 +2,7 @@
 
     python repro/fixed_area/report.py            prints them;  --write puts them between the markers of the page"""
 import json
+import math
 import re
 import sys
 from pathlib import Path
@@ -44,6 +45,18 @@ def judged(a, b):
     return judge({**a, "name": "A"}, {**b, "name": "B"})
 
 
+def mark(x):
+    """How large an error of its own each side may have before fewer than 95 of 100 assumed scenarios keep the order: nothing for x1.22, b for x1.10, a for x1.04, = for less, `same` for equal numbers."""
+    if x["verdict"] == "same":
+        return " same"
+    return "=ab"[held] if (held := sum(r["verdict"] == "clear" for r in x["sizes"])) < 3 else ""
+
+
+def out_of_100(x):
+    """The scenarios of 100 that keep the order at x1.04, x1.10 and x1.22, rounded down so that 95 always means 95."""
+    return "no verdict: the same number | | " if x["verdict"] == "same" else " | ".join(str(math.floor(100 * r["share_of_draws"] + 1e-9)) for r in x["sizes"])
+
+
 def ledger(r):
     out = {}
     for name, o in r["kinds_of_op"].items():
@@ -76,8 +89,7 @@ def speed_table(names, points, against="base", want=True):
                 elif n == against:
                     two.append(f"{speed(r):.1f}")
                 else:
-                    mark = {"clear": "", "likely": "?", "tied": "="}[judged(a, r)["speed"]["verdict"]] if want else ""
-                    two.append(f"{speed(r) / speed(a):.2f}{mark}")
+                    two.append(f"{speed(r) / speed(a):.2f}{mark(judged(a, r)['speed']) if want else ''}")
             cells.append(" / ".join(two))
         lines.append(f"| {n} | " + " | ".join(cells) + " |")
     return lines
@@ -97,8 +109,7 @@ def energy_table(names, points, against="base", mapper=None):
                 continue
             j = judged(a, r)
             e, s = j["energy"], j["energy_same_traffic"]
-            mark = {"clear": "", "likely": "?", "tied": "="}
-            cells.append(f"{e['b_over_a']:.3f}{mark[e['verdict']]}, {s['b_over_a']:.3f}{mark[s['verdict']]}")
+            cells.append(f"{e['b_over_a']:.3f}{mark(e)}, {s['b_over_a']:.3f}{mark(s)}")
         lines.append(f"| {n} | " + " | ".join(cells) + " |")
     return lines
 
@@ -159,24 +170,37 @@ def steps_table(names, model, batch, mapper=None):
 
 
 def stress(a, b, factors=(1, 1.05, 1.10, 1.15, 1.20), only=("arrays", "sram", "vector", "bus")):
-    """Share of the comparison's draws in which b stays faster and takes less energy, with its on-die times made longer (the audit's check.py)."""
+    """Share of the assumed scenarios in which b stays faster, with its on-die times made longer (the audit's check.py): a row for each factor, a number for each size of the sides' own error."""
     import numpy as np
     from vlsr import compare as c
-    (x, y), _ = c._draws(a, b, c.DRAWS, c.SEED)
-    sa, _ = c._again(a, *x)
-    out = []
+    draws = [c._draws(a, b, c.DRAWS, c.SEED, (s["a"], s["b"]))[0] for s in c._sides(a, b)]
+    sa, out = c._seconds(a, draws[0][0][0]), []
     for f in factors:
         scale = np.array([f if b["kinds"][k][0] in only else 1.0 for k in b["columns"]])
-        out.append(float(np.mean(sa > c._again(b, y[0] * scale[:, None], *y[1:])[0])))
+        sb = c._seconds(b, draws[0][1][0] * scale[:, None])
+        out.append([float(np.mean(sa * x[2] > sb * y[2])) for x, y in draws])
     return out
 
 
 def stress_table(pairs, model="qwen4_35b_a3b", batch=16, mapper=None):
-    lines = ["| Speed keeps its order in, % of assumed scenarios | 0% longer | 5% | 10% | 15% | 20% |", "|---|" + "---:|" * 5]
+    lines = ["| Of 100 scenarios, how many keep the order in speed, at x1.04 / x1.10 / x1.22 | 0% longer | 5% | 10% | 15% | 20% |", "|---|" + "---:|" * 5]
     for a, b in pairs:
         x, y = get(a, model, "decode", batch, mapper), get(b, model, "decode", batch, mapper)
         if x and y:
-            lines.append(f"| {b} over {a}, {mapper or 'accelforge'} | " + " | ".join(f"{100 * v:.0f}" for v in stress(x, y)) + " |")
+            lines.append(f"| {b} over {a}, {mapper or 'accelforge'} | " + " | ".join(" / ".join(str(math.floor(100 * s + 1e-9)) for s in v) for v in stress(x, y)) + " |")
+    return lines
+
+
+def verdict_table(pairs, points, mapper=None):
+    """The scenarios of 100 that keep the order, for the pairs the page's answer rests on."""
+    lines = ["| Of 100 assumed scenarios, how many keep the order | B / A | x1.04 a side | x1.10 | x1.22 |", "|---|---:|---:|---:|---:|"]
+    for a, b, label in pairs:
+        for m, p, n in points:
+            x, y = get(a, m, p, n, mapper), get(b, m, p, n, mapper)
+            if x and y:
+                j = judged(x, y)
+                for k, what in (("speed", "tokens/s"), ("energy", "joules, never idle"), ("energy_same_traffic", "joules, same traffic")):
+                    lines.append(f"| {label}: {what}{'' if len(points) == 1 else f', {SHORT[m]}, {n}'} | {j[k]['b_over_a']:.3f} | {out_of_100(j[k])} |")
     return lines
 
 
@@ -242,7 +266,10 @@ KEY = ["ports", "loader", "tall, old loader", "tall", "tall + ports", "five tall
 
 def blocks():
     path, others = list(predict.PATH), list(predict.OTHERS)
+    best = path[3]
     return {
+        "verdicts": lambda: verdict_table([("base", best, "The best split over the base"), ("base", "ports", "Ports over the base"), ("base", "tall", "128x64 over the base"), ("tall", "ports", "Ports over 128x64"),
+                                           ("tall", best, "The best split over 128x64")], AT16[:1]),
         "areas": lambda: area_table(["base", "ports", "tall", "loader", *path[1:6], *others, "five tall + ports + 1.5 lanes"]),
         "controls": lambda: speed_table(CONTROLS + list(predict.REGIONS), AT16),
         "users": lambda: speed_table(KEY + path[:6] + others, DECODE),

@@ -1,0 +1,35 @@
+{
+ "what": "Published times of a ring all-reduce on machines other than GB200 and other than our four A100s. Read on 26 December 2026 to test the network row of vlsr/presets/accuracy/boundary_errors.yaml, after its size had been fixed.",
+ "sets": [
+  {
+   "name": "DGX A100, ring, small messages",
+   "source": "https://github.com/NVIDIA/nccl-tests/issues/123, first table of the question: NCCL_ALGO=Ring, one channel, 8 to 128 bytes, one time given for all of them",
+   "ring": "asked for",
+   "bytes": [128],
+   "us": {"2": [10], "3": [13.76], "4": [16.88], "5": [20.8], "6": [25.2], "7": [29.5], "8": [33.7]}
+  },
+  {
+   "name": "DGX A100, ring, LL protocol, a thread for each GPU",
+   "source": "the same issue, second table, column 'LL Total Lat'; its author rounds the numbers",
+   "ring": "asked for",
+   "bytes": [128],
+   "us": {"2": [12], "3": [13.5], "4": [15], "5": [17], "6": [17.6], "7": [19], "8": [21]}
+  },
+  {
+   "name": "8 x H100, ring, large messages",
+   "source": "https://github.com/waynehacking8/nccl-collectives-bench at 38c093ed, results/scaling_attributed/g{2,4,6}_Ring.log (MIT License): NCCL 2.29.2, NCCL_ALGO=Ring, out of place",
+   "ring": "asked for, and named in the log",
+   "bytes": [268435456, 536870912, 1073741824, 2147483648, 4294967296, 8589934592],
+   "us": {"2": [893.35, 1707.22, 3274.66, 6356.08, 12491.0, 24729.1],
+          "4": [1189.60, 2310.13, 4555.30, 8969.33, 17763.2, 35318.0],
+          "6": [1303.95, 2541.76, 4982.10, 9913.24, 19571.9, 39013.7]}
+  },
+  {
+   "name": "8 x H100, four of them, 1 KiB to 128 MiB",
+   "source": "the same repository, results/all_reduce.txt: NCCL 2.18.3, out of place, the algorithm left to NCCL",
+   "ring": "not stated: at 256 MiB and more NCCL picked the ring on four GPUs of this machine, below that nothing is recorded",
+   "bytes": [1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576, 2097152, 4194304, 8388608, 16777216, 33554432, 67108864, 134217728],
+   "us": {"4": [23.67, 23.39, 23.39, 24.73, 23.96, 25.54, 26.20, 27.49, 27.69, 28.66, 27.03, 31.27, 43.41, 62.88, 102.10, 176.20, 325.86, 617.77]}
+  }
+ ]
+}
