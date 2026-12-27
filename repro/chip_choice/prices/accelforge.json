@@ -1,0 +1,140 @@
+{
+"qwen4_35b_a3b|D|decode|32|8192": {
+"s": 0.05777153503772502,
+"j": 3.9496624579964843,
+"static_w": 31.4231847120436,
+"took_s": 8.2
+},
+"qwen4_35b_a3b|D|prefill|1|1": {
+"refused": "op 'L3.indexer_scores': FP32 residual emulation requires a GEMM shape, two readable operands, and outputs in one format"
+},
+"qwen4_35b_a3b|D|prefill|1|128": {
+"s": 0.10607991631414919,
+"j": 7.1426776346932925,
+"static_w": 31.988286622291145,
+"took_s": 17.0
+},
+"qwen4_35b_a3b|D|prefill|1|2048": {
+"s": 1.4573703363534627,
+"j": 92.14707443824287,
+"static_w": 32.52707949300109,
+"took_s": 20.1
+},
+"qwen4_35b_a3b|D|prefill|1|4096": {
+"s": 2.991595154967677,
+"j": 188.8472945578272,
+"static_w": 32.53209892203223,
+"took_s": 12.3
+},
+"qwen4_35b_a3b|D|prefill|1|512": {
+"s": 0.3627168984571357,
+"j": 23.141205460340046,
+"static_w": 32.47071772975256,
+"took_s": 11.1
+},
+"qwen4_35b_a3b|base|decode|32|8192": {
+"s": 0.09620423457272366,
+"j": 5.30935057189715,
+"static_w": 30.939191919594034,
+"took_s": 12.5
+},
+"qwen4_35b_a3b|base|decode|8|8192": {
+"s": 0.025923721350765806,
+"j": 1.5865524043739123,
+"static_w": 31.32288149221437,
+"took_s": 11.5
+},
+"qwen4_35b_a3b|base|prefill|1|1": {
+"refused": "op 'L3.indexer_scores': FP32 residual emulation requires a GEMM shape, two readable operands, and outputs in one format"
+},
+"qwen4_35b_a3b|base|prefill|1|128": {
+"s": 0.18206579525804345,
+"j": 9.715113185635818,
+"static_w": 30.997495096981776,
+"took_s": 25.6
+},
+"qwen4_35b_a3b|base|prefill|1|2048": {
+"s": 2.817551833325543,
+"j": 140.33133029955275,
+"static_w": 31.23602426582033,
+"took_s": 25.4
+},
+"qwen4_35b_a3b|base|prefill|1|4096": {
+"s": 4.149155312267457,
+"j": 227.0550669410829,
+"static_w": 31.55164814466868,
+"took_s": 35.5
+},
+"qwen4_35b_a3b|base|prefill|1|512": {
+"s": 0.7037261653516587,
+"j": 32.36069462392532,
+"static_w": 30.413578685117677,
+"took_s": 10.9
+},
+"qwen4_35b_a3b|tall|decode|32|8192": {
+"s": 0.0816647933505576,
+"j": 4.833658848268005,
+"static_w": 31.188852224932695,
+"took_s": 13.6
+},
+"qwen4_35b_a3b|tall|decode|8|8192": {
+"s": 0.02537329338815823,
+"j": 1.5810343862536318,
+"static_w": 31.463644964930975,
+"took_s": 13.0
+},
+"qwen4_35b_a3b|tall|prefill|1|1": {
+"refused": "op 'L3.indexer_scores': FP32 residual emulation requires a GEMM shape, two readable operands, and outputs in one format"
+},
+"qwen4_35b_a3b|tall|prefill|1|128": {
+"s": 0.13847874828018358,
+"j": 8.420451105989297,
+"static_w": 31.802119270774803,
+"took_s": 13.2
+},
+"qwen4_35b_a3b|tall|prefill|1|2048": {
+"s": 1.8040403756236467,
+"j": 99.45571537074068,
+"static_w": 31.597833473473873,
+"took_s": 44.5
+},
+"qwen4_35b_a3b|tall|prefill|1|4096": {
+"s": 3.6880192116329873,
+"j": 203.2608954754962,
+"static_w": 31.600899072386387,
+"took_s": 33.8
+},
+"qwen4_35b_a3b|tall|prefill|1|512": {
+"s": 0.44358714187826964,
+"j": 24.481271836060973,
+"static_w": 31.505221338327967,
+"took_s": 11.7
+},
+"qwen4_35b_a3b|vlsr2|prefill|1|1": {
+"refused": "op 'L3.indexer_scores': FP32 residual emulation requires a GEMM shape, two readable operands, and outputs in one format"
+},
+"qwen4_35b_a3b|vlsr2|prefill|1|128": {
+"s": 0.11450375410563618,
+"j": 7.81581915015151,
+"static_w": 32.21721834972755,
+"took_s": 59.7
+},
+"qwen4_35b_a3b|vlsr2|prefill|1|2048": {
+"s": 1.5894085337199702,
+"j": 94.8720106071638,
+"static_w": 31.78750456039954,
+"took_s": 100.3
+},
+"qwen4_35b_a3b|vlsr2|prefill|1|4096": {
+"s": 3.1014854576171773,
+"j": 188.2398416254358,
+"static_w": 31.91025306568383,
+"took_s": 146.7
+},
+"qwen4_35b_a3b|vlsr2|prefill|1|512": {
+"s": 0.39945140854333155,
+"j": 23.657404282713586,
+"static_w": 32.8138544109745,
+"took_s": 63.7
+}
+}
