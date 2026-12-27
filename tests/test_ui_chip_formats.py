@@ -22,7 +22,7 @@ def ask(client, chips, model="qwen3_0p6b"):
 def test_the_proposal_says_when_its_gain_holds(client):
     rows = {p["id"]: p for p in client.get("/api/presets").json()["hardware_presets"]}
     v3 = rows["chip:nw45_vlsr3"]
-    assert v3["status"] == "design" and all(word in v3["proposal"] for word in ("8-bit", "1.61", "1.33", "BF16", "simulated"))
+    assert v3["status"] == "design" and all(word in v3["proposal"] for word in ("8-bit", "1.46 to 1.62", "1.33", "BF16", "simulated"))
     assert not rows["chip:nw45_vlsr2"]["proposal"]
 
 

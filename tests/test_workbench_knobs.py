@@ -148,7 +148,7 @@ def test_verilog_that_cannot_be_laid_out_says_why():
 
 def test_a_model_without_experts_is_split_another_way_and_a_split_it_cannot_have_says_so():
     rows = {r["name"]: r for r in W.stack({"model": "qwen3_8b"})["rows"] if r["level"] == "scale"}
-    assert rows["8 chips, every matrix cut"]["time_ms"] and "heads" in rows["64 chips, every matrix cut"]["refused"], "32 heads cannot be cut for 64 chips, and the row says so"
+    assert rows["8 chips, every matrix cut over the chips"]["time_ms"] and "heads" in rows["64 chips, every matrix cut over the chips"]["refused"], "32 heads cannot be cut for 64 chips, and the row says so"
     asked = W.estimate({"model": "qwen3_8b", "split": "ep"})
     assert asked["split"] == "tp" and "no experts" in asked["split_note"], "a split it cannot have is replaced and said"
     assert W.estimate({"split": "ep"})["split_note"] is None
