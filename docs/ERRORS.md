@@ -189,3 +189,11 @@ so the rows cannot be scored again here, except the B300's, whose measured power
 - **Good for choosing, not for sizing:** which of two ways to divide a step, or of two GPUs under one serving stack, is faster. Absolute speeds of servers are 1.1 to 2 times too high.
 - **Not to be used without a measured input of your own:** chiplets, meshes of cores and wafers (start-up, synchronization); whole interfaces, whose circuits beyond the wire are not drawn; training memory under a sharded optimizer;
   prompts of recurrent and linear-attention models; power of a server that is not full.
+
+## Known and not mended: wires at the die's edge
+
+Found December 27, 2026, by [two_sides.md](results/two_sides.md) and [split_by_node.md](results/split_by_node.md). The mend waits, since it makes every stored result again.
+
+- **A 7 or 5 nm chip gets the bus of the 45 nm die it was scaled from.** The bus is sized before the outline shrinks (`vlsr/fabric.py`). The published `nw7_vlsr_realistic` does not wait for it, so its numbers stand; 7 nm chips with more arrays come out too fast.
+- **Bus wires are counted along the whole side of the die.** They start under the memory stacks, 12.8 mm wide each. For two stacks on one side of 29.0 mm the count is right. Smaller dies have more wires than counted, and a second side of an 840 mm2 die brings 1.2 times the wires and not 2.
+- **A square of 29.0 mm does not fit a scanner's field**, 26 by 33 mm ([die_size.md](results/die_size.md)).
