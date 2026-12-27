@@ -1,6 +1,6 @@
 """Which of four 840 mm2 chips an operator would pick, by traffic (docs/results/chip_choice_traffic.md). Every figure is a simulation.
 
-    python repro/chip_choice/run.py [accelforge|analytic ...]     # about a minute; reads prices/, writes results.json and prints the tables
+    python repro/chip_choice/run.py [accelforge|analytic] [model]     # about a minute a model; reads prices/, writes results.json and prints the tables
     python repro/chip_choice/price.py accelforge                  # makes prices/ again
 
 The server is ``serve`` of vlsr/traffic.py. Idle power is the engine's static power: clocks off, HBM in standby, nothing switched off."""
@@ -21,8 +21,10 @@ FIRST, PER = (5, 10, 20, 40), (0.05, 0.1, 0.2, 0.4)
 LIMITS, STATED = [(f, p) for f in FIRST for p in PER], "10s|0.2s"
 STEP_TOKENS = (512, 2048)
 PACES = (0.05, 0.1)
+PEAK = 10
+LOADS = (0.98, 0.25)          # a fleet sized for its peak: each chip near its highest rate, then the same chips at a quarter of the load
 SLOTS, REQUESTS = 64, 1000
-CAPS = (35, 40, 45, 50, 55, 60, 70)
+CAPS = (40, 45, 50, 55, 60, 65, 70)
 
 
 def prices(mapper):
@@ -31,12 +33,12 @@ def prices(mapper):
 
 def steps(held, model, chip, cap=None):
     """The step table of one chip. With ``cap``, watts: a step that would draw more is stretched until it draws ``cap``, and pays its static power for the longer time."""
-    decode, prefill, static = {}, {}, idle(held, model, chip)
+    decode, prefill = {}, {}
     for k, v in held.items():
         m, c, phase, batch, context = k.split("|")
         if (m, c) != (model, chip) or "refused" in v:
             continue
-        s, j = v["s"], v["j"]
+        s, j, static = v["s"], v["j"], v["static_w"]
         if cap:
             moving = j - static * s
             longer = max(s, moving / (cap - static))
@@ -111,7 +113,7 @@ def climb(job):
 def best(job):
     """The highest rate within the stated limits, to 2%, of one chip, mix, cap, draw and pace."""
     mapper, model, chip, mix, tokens, cap, seed, pace, guess, room = job
-    if cap and cap <= idle(prices(mapper), model, chip) * 1.02:
+    if cap and cap <= idle(prices(mapper), model, chip) + 2:
         return job, 0.0
     good = lambda r: seen(mapper, model, chip, mix, r, tokens, seed, room, cap, pace)["met"][STATED] >= 0.99
     low = high = guess
@@ -141,9 +143,10 @@ def room(model):
 
 def main():
     out = json.loads((HERE / "results.json").read_text()) if (HERE / "results.json").exists() else {}
-    for mapper in sys.argv[1:] or ["accelforge", "analytic"]:
+    only = [a for a in sys.argv[1:] if a in MODELS] or list(MODELS)
+    for mapper in [a for a in sys.argv[1:] if a not in MODELS] or ["accelforge", "analytic"]:
         held = prices(mapper)
-        for model in MODELS:
+        for model in only:
             if sum(k.startswith(model) for k in held) < (52 if mapper == "accelforge" else 68):
                 print(f"\n{mapper}, {MODELS[model]}: not all steps are priced")
                 continue
@@ -160,7 +163,8 @@ def main():
                 floor = min(guess.values())
                 offered = sorted({round(floor * x, 4) for x in (0.1, 0.25, 0.5, 0.75)} | {round(0.98 * r, 4) for r, _ in top.values() if r})
                 runs = dict(pool.imap_unordered(at, [(mapper, model, c, r, top[c][1] or 2048, p, space) for c in NAMES for r in offered for p in (0.0, *PACES)]))
-            res = {"idle_w": {c: idle(held, model, c) for c in NAMES}, "limits": limits, "draws": {c: [top[c][0], *(more[c]["mixed", None, s, 0.0] for s in (1, 2))] for c in NAMES},
+                fleet = dict(pool.imap_unordered(at, [(mapper, model, c, round(guess[c] * x, 5), top[c][1] or 2048, 0.0, space) for c in NAMES for x in LOADS]))
+            res = {"fleet": {c: {str(x): fleet[mapper, model, c, round(guess[c] * x, 5), top[c][1] or 2048, 0.0, space] | {"rate": guess[c] * x} for x in LOADS} for c in NAMES}, "idle_w": {c: idle(held, model, c) for c in NAMES}, "limits": limits, "draws": {c: [top[c][0], *(more[c]["mixed", None, s, 0.0] for s in (1, 2))] for c in NAMES},
                    "mixes": {c: {"mixed": top[c][0], **{m: more[c][m, None, 0, 0.0] for m in ("chat", "documents")}} for c in NAMES}, "caps": {c: {str(w): more[c]["mixed", w, 0, 0.0] for w in CAPS} for c in NAMES},
                    "paced": {c: {str(p): more[c]["mixed", None, 0, p] for p in PACES} for c in NAMES},
                    "offered": {c: {str(r): {str(p): runs[mapper, model, c, r, top[c][1] or 2048, p, space] for p in (0.0, *PACES)} for r in offered} for c in NAMES}}
@@ -186,6 +190,15 @@ def show(mapper, model, r):
     head("Highest rate under a cap, W")
     for w in CAPS:
         row(str(w), [f"{r['caps'][c][str(w)]:.3f}" for c in NAMES])
+    if all(r["draws"][c][0] for c in NAMES):
+        head(f"A fleet with a peak of {PEAK} requests/s")
+        chips = {c: PEAK / r["draws"][c][0] for c in NAMES}
+        row("chips", [f"{chips[c]:.1f}" for c in NAMES])
+        row("kW at the peak", [f"{chips[c] * r['fleet'][c]['0.98']['watts'] / 1e3:.2f}" for c in NAMES])
+        row("kW at a quarter load, no chip off", [f"{chips[c] * r['fleet'][c]['0.25']['watts'] / 1e3:.2f}" for c in NAMES])
+        row("kW at a quarter load, three in four off", [f"{chips[c] / 4 * r['fleet'][c]['0.98']['watts'] / 1e3:.2f}" for c in NAMES])
+        row("mJ a token at the peak", [f"{1e3 * r['fleet'][c]['0.98']['j_per_token']:.0f}" for c in NAMES])
+        row("best requests/s a kW over the caps", ["{:.1f} at {} W".format(*max((1e3 * r["caps"][c][str(w)] / w, w) for w in CAPS)) for c in NAMES])
     for p in (0.0, *PACES):
         head(f"mJ a token at an offered rate, pace {1e3 * p:.0f} ms (busy, requests in the batch; * misses a limit)")
         for k in r["offered"]["base"]:
