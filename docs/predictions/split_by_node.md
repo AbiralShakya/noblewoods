@@ -51,3 +51,9 @@ The first runs show the bus binding and the best chips leaving a third to two th
 13. 5 nm with ASAP5's synthesized area (0.37 of ASAP7's) and a clock 1.5 times ASAP7's: 1.2 to 1.5 times the 7 nm chip on the same die, because the bus is clocked with the arrays. Against a 7 nm chip whose bus runs at that same speed: within 10%.
 Rebalanced over plain stays at 1.15 or less.
 14. 45 nm, 840 mm2, Muse Glimmer, the split of fixed_area.md over ten plain arrays: 1.2 to 1.6.
+
+## Third round, one question, before its runs
+
+The SRAM that filled the spare area gave 0.94 to 1.00: it kept 512 ports, and the recurrent state waited there and not at the bus. With 8 times the ports (4,096, still under one in ten of its macros):
+
+15. Qwen4-35B-A3B: 1.00 to 1.03 on 202 mm2 (207 MiB hold a fifth of the state), 1.08 to 1.18 on 840 mm2, where all of the 1 GB of state fits. Dense models: 0.98 to 1.02.
