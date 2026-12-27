@@ -24,3 +24,12 @@ None of the 39 is published in array_rtl, tile_schedule, sum_ports or full_rate.
 
 **Known before.** The scheduler (`schedule.py`) was tried on four points that are published: 64 rows with 8 loaded at ports x2, 16 tokens; 16 loaded at x2, 1 token, one and two in turn; and the BF16 start with 16 tokens. All sums were right. The clocks come from a table that this scheduler writes, under the rules of the published pages; the RTL
 adds none of its own and shows only whether the table works. It is frozen in the same commit.
+
+## Second set, with the memory: frozen while the first set was running
+
+About 25 of the first set's cases had finished when this was written; none of what follows had run. 3 starts and 11 changes, INT8, in the full array of [array_rtl.md](../results/array_rtl.md): its own sequencer and loader, 256 KiB of stripe buffer on the chip, HBM that refreshes on all channels
+together, and a bus of 1.127 TB/s. No table sets its clocks. Two of the starts, with 1 and 16 tokens, are published there for other sizes of product.
+
+Predictions in `repro/array_changes/with_memory_predictions.json`. (a) and (b) get the bus as well: RC bytes a tile over the bus's bytes a clock. (c) is the engine's array and port times, the bus, and its refresh rule (`hbm_refresh_gap: counted`), whose 130 ns was set from this same HBM model.
+
+**What I expect.** Loading 16 rows into 64 gives 1.6 times, not 2, for every predictor, since the bus binds. (a) and (b) are 6 to 12% too fast wherever weights move at more than about half of the bus's rate; (c) is within 4%. Directions: (b) and (c) equal.

@@ -23,11 +23,11 @@ from vlsr.mappers.builtin import AnalyticMapper  # noqa: E402
 HARDWARE = {}
 
 
-def hardware(rows, load, ports):
+def hardware(rows, load, ports, **accuracy_):
     """The chip as the engine builds it, taken from a one-layer step."""
-    key = rows, load, ports
+    key = rows, load, ports, *accuracy_.items()
     if key not in HARDWARE:
-        spec = study.design(rows, 64, 512 // rows, load, 256 * ports, sums=1, shared=2, mapper="analytic")          # 2 MiB of shared SRAM, as in the best split: sixteen arrays with this loader and 16 MiB do not fit the die
+        spec = study.design(rows, 64, 512 // rows, load, 256 * ports, sums=1, shared=2, mapper="analytic", **accuracy_)          # 2 MiB of shared SRAM, as in the best split: sixteen arrays with this loader and 16 MiB do not fit the die
         inner, seen = AnalyticMapper.map, []
 
         def watch(self, op, unit, hw, home):
