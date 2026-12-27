@@ -57,3 +57,7 @@ Rebalanced over plain stays at 1.15 or less.
 The SRAM that filled the spare area gave 0.94 to 1.00: it kept 512 ports, and the recurrent state waited there and not at the bus. With 8 times the ports (4,096, still under one in ten of its macros):
 
 15. Qwen4-35B-A3B: 1.00 to 1.03 on 202 mm2 (207 MiB hold a fifth of the state), 1.08 to 1.18 on 840 mm2, where all of the 1 GB of state fits. Dense models: 0.98 to 1.02.
+
+## Fourth round, before its runs: with the bus from two sides, does the split pay again?
+
+16. Rebalanced over plain, both with two sides of wires, each at the faster of two counts: 1.15 to 1.35, back towards 45 nm's 1.33 to 1.36, except on 202 mm2 where area holds both.
