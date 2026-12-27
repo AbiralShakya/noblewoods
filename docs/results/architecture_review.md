@@ -32,7 +32,7 @@ All ports are kept in both cases; only the depth changes.
 | Two more 64x64 arrays, with their lanes | 118 mm2 | 327.8 (+8.3%) | 172.6 (-6.0%) | not run |
 | Twice the vector banks, on 128x64 arrays | 68 mm2 | 398.7 (+14.2% over 128x64) | 158.2 (-6.9%) | not run |
 
-The first leaves 123 mm2 of the 840 empty. Qwen3-8B gains 0.6%, since it hardly uses the lanes. `vlsr compare` calls the first one clear in speed (the order holds in all 4,000 draws) and likely in energy.
+The first leaves 123 mm2 of the 840 empty. Qwen3-8B gains 0.6%, since it hardly uses the lanes. In `vlsr compare` all 4,000 assumed scenarios keep the order of the first one in speed ("clear"), and 80 to 95 of 100 in energy ("likely").
 With 16 MiB kept, twice the banks need 888 mm2 and do not fit.
 
 **Prefill, one prompt of 4,096:** 931.5 tok/s becomes 1,065.8 (+14.4%) with 2 MiB and twice the banks, and 56.4 mJ a token becomes 51.5.

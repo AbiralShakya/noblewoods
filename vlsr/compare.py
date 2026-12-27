@@ -3,9 +3,10 @@
 Each boundary of the engine carries an error (``presets/accuracy/boundary_errors.yaml``: a factor, how it was found, its source).
 Every operation of both designs is priced again many times, as the slowest of its boundaries with each boundary's time multiplied
 by a random error. A boundary built the same way in both designs gets the same draw, so its error mostly cancels. One built
-differently also gets a draw of its own. The share of draws in which the order stays is the answer:
+differently also gets a draw of its own. The answer is the fraction of these assumed scenarios that keep the order. It is not
+the chance that the design wins: the sizes of the errors are assumed, and docs/results/range_coverage.md says how they did against measurements.
 
-    clear    at least 95 in 100
+    clear    at least 95 in 100 assumed scenarios keep the order
     likely   at least 80
     tied     fewer
 
@@ -213,10 +214,10 @@ def compare(model: str, chip_a, chip_b, *, batches: Sequence[int] = (1,), contex
 def format_report(rep: Mapping[str, Any]) -> str:
     lines: List[str] = []
     first = rep["points"][0]
-    lines.append(f"B = {first['b']} against A = {first['a']}: {rep['phase']}, context {rep['context']}. {rep['draws']:,} draws of the known errors.")
+    lines.append(f"B = {first['b']} against A = {first['a']}: {rep['phase']}, context {rep['context']}. {rep['draws']:,} assumed scenarios, drawn from the errors below.")
     if rep.get("formats"):
         lines.append(f"Formats: A {rep['formats'][0]}; B {rep['formats'][1]}.")
-    lines.append(f"{'batch':>5} {'':7}{'A':>10} {'B':>10} {'B / A':>7}   {'90% of draws':>14} {'order holds':>12}  {'95% needs':>9}  verdict")
+    lines.append(f"{'batch':>5} {'':7}{'A':>10} {'B':>10} {'B / A':>7}   {'90% of cases':>14} {'keep order':>12}  {'95% needs':>9}  verdict")
     for p in rep["points"]:
         for key, unit, scale, said in (("speed", "tokens_per_s", 1.0, "tok/s"), ("energy", "j_per_token", 1e3, "mJ/tok"), ("energy_same_traffic", "j_per_token", 1e3, "  same")):
             if key not in p:
@@ -229,7 +230,7 @@ def format_report(rep: Mapping[str, Any]) -> str:
     if "energy_same_traffic" in first:
         lines.append("mJ/tok: a chip that is never idle. same: both get the same work at the same times, and the faster one waits with its leakage and memory standby on.")
     alone = max(p["speed"]["alone"] for p in rep["points"])
-    lines.append(f"One design's own speed is known to within x{alone:.2f} (one standard error). Clear: the order holds in 95 of 100 draws; likely: 80; tied: fewer.")
+    lines.append(f"One design's own speed is known to within x{alone:.2f} (one standard error, assumed). Keep order: the fraction of assumed scenarios that keep the order, not the chance that B wins. Clear: 95 of 100 or more; likely: 80; tied: fewer.")
     lines.append("")
     lines.append(f"{'boundary':34}{'limits A':>9}{'limits B':>9}{'error':>7}{'own':>6}  found by   source")
     last = rep["points"][-1]["errors"]

@@ -3,9 +3,19 @@
 **Every figure here is a simulation by this repository's engine, except the RTL clocks and one hand estimate of wires, both marked.** No such chip exists and none of these splits has been laid out.
 The predictions were committed first: [fixed_area.md](../predictions/fixed_area.md). What is fixed: one 840 mm2 die at 45 nm, two HBM4 stacks, the corrections of `nw45_vlsr_realistic`, 4,096 tokens of context, 25 C.
 
-**Not settled: whether the ports can be wired (Dec 26, 4 PM).** The first layout of a slice of the 64x64 array with twice the sum ports, 8 columns wide at 60% cell use, failed global routing by 316 tracks. All of the overflow lies at the foot of the SRAM macro nearest the multipliers, where the added read lanes pass the other macros.
-The same slice with today's ports routed cleanly at 6.32 ns, slow library, extracted wires. One failed floorplan does not rule the ports out, and wider channels are being tried. The 16-row loader on top of them has not been laid out at all. Until one routes, read every gain below that uses all 512 ports as an upper bound.
+**Can it be wired? Global routing says yes, detailed routing is not finished (Dec 26, 4:35 PM).** Slices of the 64x64 INT8 array, 8 columns, 60% cell use, slow-corner period before routing:
+
+| Slice | Tracks over | Period |
+|---|---:|---:|
+| Today's ports, 8 rows loaded (routed in full: 6.32 ns with extracted wires) | 0 | 6.24 ns |
+| Twice the ports, macros in one stack | **316** | 6.26 ns |
+| Twice the ports, channel 60 um wider and multiplexers at the macros' foot | 0 | 6.23 ns |
+| Twice the ports, macros on two sides | 0 | 6.27 ns |
+| **Twice the ports and 16 rows loaded**, macros facing each other, 130 um wider | 0 | 6.22 ns |
+
+Two other shapes of the last one were not clean or not finished at the stop. No period with extracted wires exists for any slice with twice the ports, no slice was made in BF16, and none is 64 columns wide. Until then read every gain below that uses all 512 ports as a hypothesis. Pages: [array_layout.md](array_layout.md).
 The layout also showed registers that the engine leaves out: they add 8 mm2 to the base and to the best split, 829 and 788 mm2, and change no speed.
+**Its refresh buffer is too small.** The best split needs 640 to 768 KiB where it has 256; that is 28 to 38 mm2 more, an estimate, and still fits: [hbm_replay.md](hbm_replay.md).
 
 ## The answer
 
@@ -14,7 +24,7 @@ The headline was: eight 64x64 arrays loaded 8 rows a clock become four 128x64 ar
 **1. The number reproduces. Its reason was wrong.** The gain belongs to the ports of the local SRAM, not to the height of the array. The 2 MiB of local SRAM are 512 macros of 4 KiB, and the chip reads or writes 256 of them a clock.
 Use all 512 and keep the 64x64 arrays and the old loader, and the same model gains 1.20. The same holds on the two dense models, with both mappers.
 
-**2. Ports against the tall array is a tie at 16 users, not a win** (74% of draws). The case for ports is that they need no new array, and that they need fewer separate sums for each block: with two, the tall array loses 27% on Qwen3-8B and the ports design under 1%. On the hybrid model both lose 7 to 8%.
+**2. Ports against the tall array is a tie at 16 users, not a win** (74% of assumed scenarios keep the order). The case for ports is that they need no new array, and that they need fewer separate sums for each block: with two, the tall array loses 27% on Qwen3-8B and the ports design under 1%. On the hybrid model both lose 7 to 8%.
 
 **3. The best split keeps the eight old arrays.** All 512 ports in use, 16 rows loaded a clock, 2.5 times the vector lanes, and 2 MiB of shared SRAM where there were 16: **491 tokens/s against 305.6, 1.61 times, in 780 mm2.** The two mappers agree within 1.2%. On Qwen3-8B the same chip gains 1.52 and on Muse Glimmer 1.56, nearly all of it from the ports and the loader.
 
@@ -67,7 +77,7 @@ Doubling the rows and doubling the ports remove the same term. Only the loader h
 
 ## One change at a time
 
-Times as fast as the base, AccelForge / analytic mapper. No mark: the paired comparison calls the order clear (95% of draws or more). `?`: likely (80%). `=`: tied.
+Times as fast as the base, AccelForge / analytic mapper. The marks give the fraction of assumed scenarios that keep the order, not a confidence: no mark, 95% or more ("clear"); `?`, 80% or more ("likely"); `=`, fewer ("tied").
 
 <!-- table:path -->
 
@@ -369,7 +379,7 @@ The ports design is as fast as the 128x64 chip with **63% of the added ports on 
 
 <!-- table:stress -->
 
-| Speed keeps its order in, % of draws | 0% longer | 5% | 10% | 15% | 20% |
+| Speed keeps its order in, % of assumed scenarios | 0% longer | 5% | 10% | 15% | 20% |
 |---|---:|---:|---:|---:|---:|
 | tall over base, accelforge | 98 | 92 | 76 | 49 | 23 |
 | ports over base, accelforge | 100 | 100 | 99 | 85 | 45 |

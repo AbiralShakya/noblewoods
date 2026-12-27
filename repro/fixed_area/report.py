@@ -172,7 +172,7 @@ def stress(a, b, factors=(1, 1.05, 1.10, 1.15, 1.20), only=("arrays", "sram", "v
 
 
 def stress_table(pairs, model="qwen4_35b_a3b", batch=16, mapper=None):
-    lines = ["| Speed keeps its order in, % of draws | 0% longer | 5% | 10% | 15% | 20% |", "|---|" + "---:|" * 5]
+    lines = ["| Speed keeps its order in, % of assumed scenarios | 0% longer | 5% | 10% | 15% | 20% |", "|---|" + "---:|" * 5]
     for a, b in pairs:
         x, y = get(a, model, "decode", batch, mapper), get(b, model, "decode", batch, mapper)
         if x and y:

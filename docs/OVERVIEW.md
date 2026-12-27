@@ -64,7 +64,7 @@ programs share.)
 | `vlsr layer` | counts what a layer you wrote in PyTorch does, and says on which chips, contexts and numbers of users it wins against another one ([guide](LAYER.md)) |
 | `vlsr memory` | where the KV cache should live: HBM, the server's memory, CXL memory, LPDDR or flash, with speed, pauses, energy and capacity ([page](results/memory_tiers.md)) |
 | `vlsr traffic` | requests that arrive at random, with real lengths, on one chip, several, or separate chips for reading and generating: time to first token and per token at the median, 95% and 99%, the highest rate within your limits, and why the slow ones were slow ([guide](TRAFFIC.md)) |
-| `vlsr compare` | two chips on one model: is the gap clear, likely or tied, given each boundary's error ([how](COMPARE.md)) |
+| `vlsr compare` | two chips on one model: what fraction of assumed scenarios keep the order, called clear, likely or tied ([how](COMPARE.md)) |
 | [Ideal hardware](IDEAL.md) | what a chip file assumes to be ideal, what each assumption is worth, and the one word that corrects them |
 | `vlsr sweep` | an experiment YAML over a grid of hardware, models and settings |
 | `vlsr pareto` | the Pareto front of a sweep |
