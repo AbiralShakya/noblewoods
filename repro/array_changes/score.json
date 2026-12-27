@@ -1,0 +1,54 @@
+{
+ "cases": 39,
+ "pairs": 133,
+ "a": {
+  "median": 1.0179,
+  "worst": 4.0125,
+  "worst_case": "int8 32 rows, 8 loaded, ports x1, 16 tokens, 2 in turn",
+  "median_effect": 1.0163,
+  "worst_effect": 2.0125,
+  "direction_right": 28,
+  "pairs_right": 92,
+  "pairs_opposite": 1
+ },
+ "b": {
+  "median": 1.0115,
+  "worst": 1.576,
+  "worst_case": "bf16 32 rows, 16 loaded, ports x1, 1 tokens, 1 in turn",
+  "median_effect": 1.0057,
+  "worst_effect": 1.5644,
+  "direction_right": 38,
+  "pairs_right": 124,
+  "pairs_opposite": 0
+ },
+ "b_and_wait": {
+  "median": 1.0114,
+  "worst": 1.0843,
+  "worst_case": "int8 32 rows, 16 loaded, ports x2, 1 tokens, 1 in turn",
+  "median_effect": 1.0048,
+  "worst_effect": 1.0747,
+  "direction_right": 39,
+  "pairs_right": 133,
+  "pairs_opposite": 0
+ },
+ "c": {
+  "median": 1.0038,
+  "worst": 1.0624,
+  "worst_case": "int8 32 rows, 16 loaded, ports x2, 1 tokens, 1 in turn",
+  "median_effect": 1.0083,
+  "worst_effect": 1.061,
+  "direction_right": 37,
+  "pairs_right": 128,
+  "pairs_opposite": 0
+ },
+ "c_as_shipped": {
+  "median": 1.0038,
+  "worst": 1.5518,
+  "worst_case": "bf16 32 rows, 16 loaded, ports x1, 1 tokens, 1 in turn",
+  "median_effect": 1.0104,
+  "worst_effect": 1.5509,
+  "direction_right": 36,
+  "pairs_right": 120,
+  "pairs_opposite": 0
+ }
+}

@@ -1,0 +1,26 @@
+{
+ "a": {
+  "median": 1.1295,
+  "worst": 3.3364,
+  "direction_right": 9,
+  "cases": 11
+ },
+ "b": {
+  "median": 1.0908,
+  "worst": 1.138,
+  "direction_right": 11,
+  "cases": 11
+ },
+ "b_and_wait": {
+  "median": 1.0908,
+  "worst": 1.138,
+  "direction_right": 11,
+  "cases": 11
+ },
+ "c": {
+  "median": 1.0228,
+  "worst": 1.0352,
+  "direction_right": 11,
+  "cases": 11
+ }
+}

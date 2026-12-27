@@ -1,0 +1,114 @@
+[
+ {
+  "case": "int8 64 rows, 8 loaded, ports x1, 1 tokens, 2 in turn",
+  "tokens": 1,
+  "a": 16384.0,
+  "b": 16384.0,
+  "b_and_wait": 16384.0,
+  "c": 17489.750601666667
+ },
+ {
+  "case": "int8 64 rows, 8 loaded, ports x1, 4 tokens, 2 in turn",
+  "tokens": 4,
+  "a": 16384.0,
+  "b": 16384.0,
+  "b_and_wait": 16384.0,
+  "c": 17489.750601666667
+ },
+ {
+  "case": "int8 64 rows, 8 loaded, ports x1, 16 tokens, 2 in turn",
+  "tokens": 16,
+  "a": 16384,
+  "b": 32768.0,
+  "b_and_wait": 32768.0,
+  "c": 31744.0
+ },
+ {
+  "case": "int8 64 rows, 16 loaded, ports x1, 1 tokens, 2 in turn",
+  "tokens": 1,
+  "a": 9883.296017994307,
+  "b": 9883.296017994307,
+  "b_and_wait": 9883.296017994307,
+  "c": 10865.028211080615
+ },
+ {
+  "case": "int8 64 rows, 16 loaded, ports x1, 1 tokens, 1 in turn",
+  "tokens": 1,
+  "a": 9883.296017994307,
+  "b": 9883.296017994307,
+  "b_and_wait": 9883.296017994307,
+  "c": 10865.028211080615
+ },
+ {
+  "case": "int8 64 rows, 4 loaded, ports x1, 1 tokens, 2 in turn",
+  "tokens": 1,
+  "a": 32768.0,
+  "b": 32768.0,
+  "b_and_wait": 32768.0,
+  "c": 32894.0
+ },
+ {
+  "case": "int8 32 rows, 8 loaded, ports x1, 1 tokens, 2 in turn",
+  "tokens": 1,
+  "a": 9883.296017994307,
+  "b": 9883.296017994307,
+  "b_and_wait": 9883.296017994307,
+  "c": 10865.028211080615
+ },
+ {
+  "case": "int8 32 rows, 16 loaded, ports x2, 1 tokens, 2 in turn",
+  "tokens": 1,
+  "a": 9883.296017994307,
+  "b": 9883.296017994307,
+  "b_and_wait": 9883.296017994307,
+  "c": 10865.028211080615
+ },
+ {
+  "case": "int8 128 rows, 8 loaded, ports x1, 1 tokens, 2 in turn",
+  "tokens": 1,
+  "a": 32768.0,
+  "b": 32768.0,
+  "b_and_wait": 32768.0,
+  "c": 32958.0
+ },
+ {
+  "case": "int8 64 rows, 16 loaded, ports x2, 4 tokens, 2 in turn",
+  "tokens": 4,
+  "a": 9883.296017994307,
+  "b": 9883.296017994307,
+  "b_and_wait": 9883.296017994307,
+  "c": 10865.028211080615
+ },
+ {
+  "case": "int8 32 rows, 8 loaded, ports x1, 4 tokens, 2 in turn",
+  "tokens": 4,
+  "a": 9883.296017994307,
+  "b": 32768.0,
+  "b_and_wait": 32768.0,
+  "c": 32256.0
+ },
+ {
+  "case": "int8 128 rows, 16 loaded, ports x1, 4 tokens, 2 in turn",
+  "tokens": 4,
+  "a": 16384.0,
+  "b": 16384.0,
+  "b_and_wait": 16384.0,
+  "c": 17551.14741085641
+ },
+ {
+  "case": "int8 32 rows, 8 loaded, ports x2, 16 tokens, 2 in turn",
+  "tokens": 16,
+  "a": 16384,
+  "b": 32768.0,
+  "b_and_wait": 32768.0,
+  "c": 32256.0
+ },
+ {
+  "case": "int8 64 rows, 4 loaded, ports x2, 16 tokens, 2 in turn",
+  "tokens": 16,
+  "a": 16384,
+  "b": 16384,
+  "b_and_wait": 16384,
+  "c": 16510.0
+ }
+]
