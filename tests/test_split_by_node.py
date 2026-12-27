@@ -11,12 +11,12 @@ import run  # noqa: E402
 import synth  # noqa: E402
 
 
-@pytest.mark.parametrize("die, sides", [(201.64, 1), (400.0, 1), (840.0, 1), (201.64, 2)])
+@pytest.mark.parametrize("die, sides", [(201.64, 1), (400.0, 1), (840.0, 1), (201.64, 2), (840.0, 2)])
 def test_the_bus_has_the_wires_of_half_its_own_die_side(die, sides):
     from vlsr import fabric_routes, node_scaling
     held = fabric_routes.controller_route, dict(fabric_routes.CROSS_SECTION_UM)
     with run.on_die(die, sides), node_scaling.use(7):
-        _, wires = fabric_routes.controller_route("bus", 840.0, 8, 0.19, 1e14, 7.25)
+        _, wires = fabric_routes.controller_route("bus", 840.0, 32, 0.19, 1e14, 7.25)
     assert wires["lane_count"] == pytest.approx(sides * die ** 0.5 * 1e3 * 0.5 / 0.32, rel=1e-3)
     assert held == (fabric_routes.controller_route, dict(fabric_routes.CROSS_SECTION_UM))                 # nothing is left behind
 

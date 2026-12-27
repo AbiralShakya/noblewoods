@@ -36,7 +36,7 @@ STATE_OUT = [{"class": "recurrent_state", "level": "hbm"}, {"class": "kv_cache",
 KINDS = {"plain": dict(ports=32, load=8, lanes=1), "rebalanced": dict(ports=64, load=16, lanes=2)}
 
 
-def design(arrays=8, ports=32, load=8, lanes=1, node=7, bus_ratio=2, shared=16, local=0.25, state_out=False, stacks=2, regions=None):
+def design(arrays=8, ports=32, load=8, lanes=1, node=7, bus_ratio=2, shared=16, local=0.25, state_out=False, stacks=2, regions=None, shared_ports=512):
     """A chip file. ``ports``: sum ports of 8 bytes for each array; ``lanes``: in 16 for each array; ``local``: MiB for each array; ``shared``: MiB."""
     s = yaml.safe_load((ROOT / f"examples/chips/nw{'45' if node == 45 else '7'}_vlsr_realistic.yaml").read_text())
     s["chip"] = "split_by_node"
@@ -52,7 +52,7 @@ def design(arrays=8, ports=32, load=8, lanes=1, node=7, bus_ratio=2, shared=16, 
     regions = regions or arrays
     s["overrides"] = {"hardware.tiers.local.size": f"{macros * 4 * arrays}KiB", "hardware.tiers.local.regions": regions,
                       "hardware.tiers.local.active_banks_per_region": min(ports, macros) * arrays // regions, "hardware.tiers.sram.regions": regions,
-                      "hardware.tiers.sram.active_banks_per_region": max(1, 512 // regions),
+                      "hardware.tiers.sram.active_banks_per_region": max(1, shared_ports // regions),
                       "hardware.tiers.sram.size": f"{max(int(shared * 256) // regions, 1) * regions * 4}KiB"}
     s["floorplan"]["bus_clock_ratio"] = bus_ratio
     s["memory"]["hbm"]["stacks"] = stacks
@@ -75,11 +75,11 @@ def on_die(mm2, sides=1):
         if active() is None:
             return route(name, mm2, *a, **k)
         # The engine holds the wires to half of one die side at 7 nm's pitch of 0.32 um and to half of a plane at 45 nm's of 0.8. Both at 0.32 here: the edge then
-        # always binds. Asked of an 840 mm2 die whose pitch is wider by the ratio of the two sides, which gives the wires of the side of ``mm2``.
+        # always binds. Asked of an 840 mm2 die (twice that for two sides) whose pitch is wider by the ratio of the two sides, which gives the wires of the side of ``mm2``.
         held = fabric_routes.CROSS_SECTION_UM["asap7_m9"]
-        fabric_routes.CROSS_SECTION_UM["asap7_m9"] = (held[0] * (840.0 / mm2) ** 0.5 / sides,)
+        fabric_routes.CROSS_SECTION_UM["asap7_m9"] = (held[0] * (840.0 * sides / mm2) ** 0.5 / sides,)
         try:
-            return route(name, 840.0, *a, **{**k, "cross_section": "asap7_m9"})
+            return route(name, 840.0 * sides, *a, **{**k, "cross_section": "asap7_m9"})
         finally:
             fabric_routes.CROSS_SECTION_UM["asap7_m9"] = held
 
@@ -130,6 +130,10 @@ def point(job):
     knobs, die, model = job
     how = {k: knobs[k] for k in ("sides", "kit") if k in knobs}
     spec = design(**{k: v for k, v in knobs.items() if k not in how})
+    if how.get("sides") == 2 and die == 840.0:
+        how["planes"] = 2                                                # a new name: the first runs held these wires to one plane at 0.8 um
+    if knobs.get("state_out") and model != "qwen4_35b_a3b":
+        spec["memory"]["placement"] = STATE_OUT[1:]                      # the dense models have no recurrent state
     name = hashlib.sha256(json.dumps([spec, die, model, USERS, CONTEXT, 2] + ([how] if how else []), sort_keys=True).encode()).hexdigest()[:20]
     held = CACHE / f"{name}.pkl"
     if held.exists():
@@ -187,7 +191,7 @@ def run(jobs, workers=2):
 
 
 def short(r):
-    head = f"{r['model'][:8]} {r['die']} A={r['arrays']} p={r.get('ports', 32)} r={r.get('load', 8)} l={r.get('lanes', 1)}" + "".join(f" {k}={r[k]}" for k in ("node", "bus_ratio", "state_out", "shared", "local", "stacks", "regions", "sides", "kit") if k in r)
+    head = f"{r['model'][:8]} {r['die']} A={r['arrays']} p={r.get('ports', 32)} r={r.get('load', 8)} l={r.get('lanes', 1)}" + "".join(f" {k}={r[k]}" for k in ("node", "bus_ratio", "state_out", "shared", "local", "stacks", "regions", "sides", "kit", "shared_ports") if k in r)
     if "refused" in r:
         return f"{head}: REFUSED {r['refused'][:200]}"
     w = sorted(r["waits_ms"].items(), key=lambda kv: -kv[1])[:4]
@@ -219,7 +223,7 @@ def spend_jobs(best=None):
         jobs += [({**r, "bus_ratio": 3}, die, m), ({**r, "sides": 2}, die, m), ({**r, "sides": 2, "bus_ratio": 3}, die, m), ({**r, "state_out": True}, die, m),
                  (dict(arrays=plain, **KINDS["plain"], state_out=True), die, m), (dict(arrays=plain, **KINDS["plain"], regions=8), die, m), ({**r, "regions": 8}, die, m)]
         if spare > 32:
-            jobs.append(({**r, "shared": 16 + spare}, die, m))
+            jobs += [({**r, "shared": 16 + spare}, die, m), ({**r, "shared": 16 + spare, "shared_ports": 4096}, die, m)]
     return jobs
 
 
@@ -229,7 +233,17 @@ def node_jobs():
     for m in MODELS:
         old = dict(node=45, shared=2, state_out=True)
         jobs += [(dict(arrays=a, **KINDS["plain"], **old), None, m) for a in (8, 9, 10)] + [(dict(arrays=8, ports=64, load=16, lanes=2.5, **old), None, m)]
-        jobs += [(dict(arrays=a, **KINDS[k], node=5, kit="asap5"), die, m) for die in (201.64, 840.0) for k, counts in (("plain", (24, 32, 48, 64)), ("rebalanced", (16, 24, 32, 64))) for a in counts]
+        jobs += [(dict(arrays=a, **KINDS[k], node=5, kit="asap5"), die, m) for die in (201.64, 840.0) for k, counts in (("plain", (24, 32, 48, 64)), ("rebalanced", (12, 16, 24, 32, 48, 64))) for a in counts]
+    return jobs
+
+
+def wide_jobs():
+    """Plain and rebalanced with the bus from two sides, each at its best count with one side and at the next larger one tried."""
+    jobs = []
+    for (m, die), counts in best_of(json.loads((HERE / "sweep.json").read_text())).items():
+        for k, a in zip(("plain", "rebalanced"), counts):
+            tried = COUNTS[die][k]
+            jobs += [(dict(arrays=n, **KINDS[k], sides=2), die, m) for n in tried[tried.index(a):tried.index(a) + 2]]
     return jobs
 
 
@@ -275,8 +289,8 @@ def tables():
                 row.append(str(over[0]) if over else "never")
             t.append(f"| {MODELS[m]}, {n} | " + " | ".join(row) + " |")
     out["takeover"] = t
-    like = lambda r, **k: all(r.get(q, d) == k.get(q, d) for q, d in (("bus_ratio", 2), ("sides", 1), ("state_out", False), ("regions", None), ("shared", 16)))
-    shows = (("Bus at 3 times the arrays' clock", dict(bus_ratio=3)), ("Bus from two sides", dict(sides=2)), ("Both", dict(sides=2, bus_ratio=3)), ("The rest of the die as SRAM", None), ("State and caches in HBM", dict(state_out=True)),
+    like = lambda r, **k: all(r.get(q, d) == k.get(q, d) for q, d in (("bus_ratio", 2), ("sides", 1), ("state_out", False), ("regions", None), ("shared", 16), ("shared_ports", 512)))
+    shows = (("Bus at 3 times the arrays' clock", dict(bus_ratio=3)), ("Bus from two sides", dict(sides=2)), ("Both", dict(sides=2, bus_ratio=3)), ("The rest of the die as SRAM, 512 ports", 512), ("The same, 4,096 ports", 4096), ("State and caches in HBM", dict(state_out=True)),
              ("Eight SRAM regions", dict(regions=8)))
     t = ["| Added to the best rebalanced chip | " + " | ".join(f"{MODELS[m].split(' ')[0]}, {die:.0f}" for m in MODELS for die in DIES) + " |", "|---|" + "---:|" * 9]
     for n, k in shows:
@@ -284,8 +298,8 @@ def tables():
         for m in MODELS:
             for die in DIES:
                 b = top([r for r in sweep if (r["model"], r["die"], r["ports"]) == (m, die, 64)])
-                r = [r for r in spend if (r["model"], r["die"], r["ports"]) == (m, die, 64) and (r.get("shared", 16) > 16 if k is None else like(r, **k))]
-                row.append(f"{r[0]['tokens_per_s'] / b['tokens_per_s']:.2f}" + (f" ({r[0]['shared']} MiB)" if k is None else "") if r else "-")
+                r = [r for r in spend if (r["model"], r["die"], r["ports"]) == (m, die, 64) and (r.get("shared", 16) > 16 and r.get("shared_ports", 512) == k if isinstance(k, int) else like(r, **k))]
+                row.append(f"{r[0]['tokens_per_s'] / b['tokens_per_s']:.2f}" + (f" ({r[0]['shared']} MiB)" if k == 512 else "") if r else "-")
         t.append(f"| {n} | " + " | ".join(row) + " |")
     out["spend"] = t
     t = ["| Model | Node, die mm2 | Best plain: arrays, tokens/s, mm2 used | Best rebalanced | Ratio | Plain waits for | Rebalanced waits for |", "|---|---|---:|---:|---:|---|---|"]
@@ -295,6 +309,12 @@ def tables():
             a, b = (top([r for r in rows if r["model"] == m and r["ports"] == p]) for p in (32, 64))
             t.append(f"| {MODELS[m]} | {n} nm, {die} | {a['arrays']}, {a['tokens_per_s']:.0f}, {a['used_mm2']:.0f} | {b['arrays']}, {b['tokens_per_s']:.0f}, {b['used_mm2']:.0f} | {b['tokens_per_s'] / a['tokens_per_s']:.2f} | {said(a)} | {said(b)} |")
     out["nodes"] = t
+    t = ["| Rebalanced over plain | " + " | ".join(f"{d:.0f} mm2" for d in DIES) + " |", "|---|" + "---:|" * len(DIES)]
+    for m in MODELS:
+        for n, rows in (("one side of wires", sweep), ("two sides", get("wide"))):
+            pair = [[top([r for r in rows if (r["model"], r["die"], r["ports"]) == (m, die, p)])["tokens_per_s"] for p in (32, 64)] for die in DIES]
+            t.append(f"| {MODELS[m]}, {n} | " + " | ".join(f"{b / a:.2f} ({a:.0f}, {b:.0f})" for a, b in pair) + " |")
+    out["wide"] = t
     four, S, W = " four", " four, simulated", " four, simulated, wires in cells"
     t = ["| Step, the same four cells unless said | INT8 area | BF16 area | INT8 delay | BF16 delay |", "|---|---:|---:|---:|---:|"]
     for n, a, b in (("45 to 7 nm, whole libraries", "asap7 library", "nangate45 library"), ("45 to 7 nm", "asap7" + four, "nangate45" + four), ("7 to 5 nm, no wires inside the cells", "asap5" + S, "asap7" + S),
@@ -307,11 +327,11 @@ def tables():
 def fill_page(page=ROOT / "docs/results/split_by_node.md"):
     text = page.read_text()
     for k, v in tables().items():
-        text = re.sub(rf"(<!-- table:{k} -->\n).*?(\n<!-- end -->)", lambda m: m[1] + "\n" + v + "\n" + m[2], text, flags=re.S)
+        text = re.sub(rf"(<!-- table:{k} -->\n).*?(<!-- end -->)", lambda m: m[1] + "\n" + v + "\n\n" + m[2], text, flags=re.S)
     page.write_text(text)
 
 
-KNOBS = ("arrays", "ports", "load", "lanes", "node", "bus_ratio", "shared", "local", "state_out", "stacks", "regions", "sides", "kit")
+KNOBS = ("arrays", "ports", "load", "lanes", "node", "bus_ratio", "shared", "local", "state_out", "stacks", "regions", "sides", "kit", "shared_ports")
 
 
 if __name__ == "__main__":
@@ -320,6 +340,8 @@ if __name__ == "__main__":
         keep(run(sweep_jobs()), "sweep.json")
     if what in ("sweep", "spend"):
         keep(run(spend_jobs()), "spend.json")
+    if what in ("sweep", "wide"):
+        keep(run(wide_jobs()), "wide.json")
     if what in ("sweep", "nodes"):
         keep(run(node_jobs()), "nodes.json")
     if what == "tables":

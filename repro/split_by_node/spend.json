@@ -1,0 +1,2621 @@
+[
+{
+"arrays": 23,
+"ports": 64,
+"load": 16,
+"lanes": 2,
+"sides": 2,
+"bus_ratio": 3,
+"die": 201.64,
+"model": "muse_glimmer_30b",
+"tokens_per_s": 433.04946058338794,
+"step_ms": 36.94728075274681,
+"mj_per_token": 143.26843296607237,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 2518194980796.589,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 201.64,
+"used_mm2": 193.9651533069853,
+"sram_mm2": {
+"local": 1.8314035200000003,
+"sram": 5.093591040000001
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 39.33306954977392,
+"waits_ms": {
+"memory:sram": 0.00014612772990992332,
+"compute:vpu": 0.7580015005218768,
+"compute:mxu": 29.41881378442416,
+"memory:hbm": 0.005530909090909086,
+"memory:local": 6.764788430979876
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 23,
+"ports": 64,
+"load": 16,
+"lanes": 2,
+"bus_ratio": 3,
+"die": 201.64,
+"model": "muse_glimmer_30b",
+"tokens_per_s": 420.3847104528113,
+"step_ms": 38.06037565630261,
+"mj_per_token": 145.22542368329167,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 1258444770081.8618,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 201.64,
+"used_mm2": 193.93233327235617,
+"sram_mm2": {
+"local": 1.8314035200000003,
+"sram": 5.093591040000001
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 39.33306954977392,
+"waits_ms": {
+"memory:sram": 0.00017014530506145062,
+"compute:vpu": 0.7580040243081341,
+"compute:mxu": 29.827727172396045,
+"memory:hbm": 0.005530909090909086,
+"link:logic_controller_to_bank": 5.851507745642163,
+"memory:local": 1.6174356595601325
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 23,
+"ports": 64,
+"load": 16,
+"lanes": 2,
+"regions": 8,
+"die": 201.64,
+"model": "muse_glimmer_30b",
+"tokens_per_s": 352.2905967743593,
+"step_ms": 45.417050998519656,
+"mj_per_token": 152.03717682241927,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 838963180054.5745,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 201.64,
+"used_mm2": 193.93482159235617,
+"sram_mm2": {
+"local": 1.8314035200000003,
+"sram": 5.096079360000001
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 39.33306954977392,
+"waits_ms": {
+"memory:sram": 0.00020757564278576387,
+"compute:vpu": 0.7573684144378088,
+"link:logic_controller_to_bank": 38.55287768584153,
+"memory:hbm": 0.005530909090909086,
+"memory:local": 6.101066413507009
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 23,
+"ports": 64,
+"load": 16,
+"lanes": 2,
+"sides": 2,
+"die": 201.64,
+"model": "muse_glimmer_30b",
+"tokens_per_s": 430.67546158062703,
+"step_ms": 37.150944103660365,
+"mj_per_token": 143.51120512753832,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 1678796653864.3923,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 201.64,
+"used_mm2": 193.9651533069853,
+"sram_mm2": {
+"local": 1.8314035200000003,
+"sram": 5.093591040000001
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 39.33306954977392,
+"waits_ms": {
+"memory:sram": 0.00014612772990992332,
+"compute:vpu": 0.7573579444090124,
+"compute:mxu": 29.623258070137247,
+"memory:hbm": 0.005530909090909086,
+"memory:local": 6.764651052293291
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 23,
+"ports": 64,
+"load": 16,
+"lanes": 2,
+"state_out": true,
+"die": 201.64,
+"model": "muse_glimmer_30b",
+"tokens_per_s": 349.87558306584805,
+"step_ms": 45.73054186804666,
+"mj_per_token": 152.34059132626433,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 838963180054.5745,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 201.64,
+"used_mm2": 193.93233327235617,
+"sram_mm2": {
+"local": 1.8314035200000003,
+"sram": 5.093591040000001
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 39.33306954977392,
+"waits_ms": {
+"memory:sram": 0.0002075240388184624,
+"compute:vpu": 0.7572661353746168,
+"link:logic_controller_to_bank": 38.558179118590786,
+"memory:hbm": 0.005530909090909086,
+"memory:local": 6.409358180951653
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 28,
+"ports": 32,
+"load": 8,
+"lanes": 1,
+"regions": 8,
+"die": 201.64,
+"model": "muse_glimmer_30b",
+"tokens_per_s": 279.3676019935403,
+"step_ms": 57.27221011250246,
+"mj_per_token": 169.59969338770694,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 839114535490.2689,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 201.64,
+"used_mm2": 200.11799526960505,
+"sram_mm2": {
+"local": 2.22953472,
+"sram": 5.096079360000001
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 23.94186842160151,
+"waits_ms": {
+"memory:sram": 0.00020755274638736894,
+"compute:vpu": 1.112687637362546,
+"memory:local": 54.67548116484167,
+"link:logic_controller_to_bank": 1.4783028484606517,
+"memory:hbm": 0.005530909090909086
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 28,
+"ports": 32,
+"load": 8,
+"lanes": 1,
+"state_out": true,
+"die": 201.64,
+"model": "muse_glimmer_30b",
+"tokens_per_s": 279.2326895220756,
+"step_ms": 57.2998814264369,
+"mj_per_token": 169.46511169239875,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 839114535490.2689,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 201.64,
+"used_mm2": 200.10804198960506,
+"sram_mm2": {
+"local": 2.22953472,
+"sram": 5.0861260800000005
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 23.94186842160151,
+"waits_ms": {
+"memory:sram": 0.00020749587357988048,
+"compute:vpu": 1.1125749154581026,
+"memory:local": 54.703265257553355,
+"link:logic_controller_to_bank": 1.4783028484606517,
+"memory:hbm": 0.005530909090909086
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 32,
+"ports": 64,
+"load": 16,
+"lanes": 2,
+"sides": 2,
+"bus_ratio": 3,
+"die": 400.0,
+"model": "muse_glimmer_30b",
+"tokens_per_s": 569.1971242302635,
+"step_ms": 28.109769566452247,
+"mj_per_token": 127.26816711041059,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 3547165990936.1367,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 400.0,
+"used_mm2": 265.5427175022,
+"sram_mm2": {
+"local": 2.5480396800000005,
+"sram": 5.096079360000001
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 54.724270677946315,
+"waits_ms": {
+"memory:sram": 0.00014448794227903648,
+"compute:vpu": 0.6170668831462193,
+"compute:mxu": 22.902223764909916,
+"memory:hbm": 0.005530909090909086,
+"memory:local": 4.584803521363248
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 32,
+"ports": 64,
+"load": 16,
+"lanes": 2,
+"bus_ratio": 3,
+"die": 400.0,
+"model": "muse_glimmer_30b",
+"tokens_per_s": 562.8371996070379,
+"step_ms": 28.427403183675306,
+"mj_per_token": 127.72485452547389,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 1772674862853.9016,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 400.0,
+"used_mm2": 265.4964870195397,
+"sram_mm2": {
+"local": 2.5480396800000005,
+"sram": 5.096079360000001
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 54.724270677946315,
+"waits_ms": {
+"memory:sram": 0.00014558776845851332,
+"compute:vpu": 0.6170686748032607,
+"compute:mxu": 23.219854093420082,
+"memory:hbm": 0.005530909090909086,
+"memory:local": 4.584803918592696
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 32,
+"ports": 64,
+"load": 16,
+"lanes": 2,
+"regions": 8,
+"die": 400.0,
+"model": "muse_glimmer_30b",
+"tokens_per_s": 473.05446638931403,
+"step_ms": 33.82274375744363,
+"mj_per_token": 135.89905089336847,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 1181783241902.601,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 400.0,
+"used_mm2": 265.4964870195397,
+"sram_mm2": {
+"local": 2.5480396800000005,
+"sram": 5.096079360000001
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 54.724270677946315,
+"waits_ms": {
+"memory:sram": 0.0001707526742830356,
+"compute:vpu": 0.6164550742453248,
+"link:logic_controller_to_bank": 29.802951692295416,
+"memory:hbm": 0.005530909090909086,
+"memory:local": 3.3976353291376173
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 32,
+"ports": 64,
+"load": 16,
+"lanes": 2,
+"shared": 423,
+"shared_ports": 4096,
+"die": 400.0,
+"model": "muse_glimmer_30b",
+"tokens_per_s": 476.75055693188744,
+"step_ms": 33.560527129674426,
+"mj_per_token": 135.056399455871,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 1181783241902.601,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 400.0,
+"used_mm2": 395.12800573953973,
+"sram_mm2": {
+"local": 2.5480396800000005,
+"sram": 134.72759808000004
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 54.724270677946315,
+"waits_ms": {
+"link:logic_controller_to_bank": 28.391035451256055,
+"compute:vpu": 0.6183220933383576,
+"memory:local": 4.547021403261884,
+"memory:hbm": 0.004148181818181816
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 32,
+"ports": 64,
+"load": 16,
+"lanes": 2,
+"shared": 423,
+"die": 400.0,
+"model": "muse_glimmer_30b",
+"tokens_per_s": 471.87218793590495,
+"step_ms": 33.90748683449278,
+"mj_per_token": 135.482676343617,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 1181783241902.601,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 400.0,
+"used_mm2": 395.12800573953973,
+"sram_mm2": {
+"local": 2.5480396800000005,
+"sram": 134.72759808000004
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 54.724270677946315,
+"waits_ms": {
+"memory:sram": 0.801272199884133,
+"compute:vpu": 0.6183220933383576,
+"link:logic_controller_to_bank": 28.568379160417752,
+"memory:local": 3.9153651990342704,
+"memory:hbm": 0.004148181818181816
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 32,
+"ports": 64,
+"load": 16,
+"lanes": 2,
+"sides": 2,
+"die": 400.0,
+"model": "muse_glimmer_30b",
+"tokens_per_s": 567.0344346823126,
+"step_ms": 28.216981229657026,
+"mj_per_token": 127.37817770549431,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 2364777327290.758,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 400.0,
+"used_mm2": 265.5427175022,
+"sram_mm2": {
+"local": 2.5480396800000005,
+"sram": 5.096079360000001
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 54.724270677946315,
+"waits_ms": {
+"memory:sram": 0.00014448794227903648,
+"compute:vpu": 0.6164240583810928,
+"compute:mxu": 23.010220774840597,
+"memory:hbm": 0.005530909090909086,
+"memory:local": 4.584660999402314
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 32,
+"ports": 64,
+"load": 16,
+"lanes": 2,
+"state_out": true,
+"die": 400.0,
+"model": "muse_glimmer_30b",
+"tokens_per_s": 473.05518716078865,
+"step_ms": 33.82269222335299,
+"mj_per_token": 135.69982582119673,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 1181783241902.601,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 400.0,
+"used_mm2": 265.4964870195397,
+"sram_mm2": {
+"local": 2.5480396800000005,
+"sram": 5.096079360000001
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 54.724270677946315,
+"waits_ms": {
+"memory:sram": 0.00017069070410209556,
+"compute:vpu": 0.6163322493466978,
+"link:logic_controller_to_bank": 29.80302304507382,
+"memory:hbm": 0.005530909090909086,
+"memory:local": 3.3976353291376173
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 56,
+"ports": 32,
+"load": 8,
+"lanes": 1,
+"regions": 8,
+"die": 400.0,
+"model": "muse_glimmer_30b",
+"tokens_per_s": 427.2417874094984,
+"step_ms": 37.44952032200091,
+"mj_per_token": 145.66558640527813,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 1182388663645.379,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 400.0,
+"used_mm2": 389.1601524288491,
+"sram_mm2": {
+"local": 4.45906944,
+"sram": 5.096079360000001
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 47.88373684320302,
+"waits_ms": {
+"memory:sram": 0.00017070653262189948,
+"compute:vpu": 0.7889232771890913,
+"link:logic_controller_to_bank": 35.30561065807326,
+"memory:hbm": 0.005530909090909086,
+"memory:local": 1.3492847711151024
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 56,
+"ports": 32,
+"load": 8,
+"lanes": 1,
+"state_out": true,
+"die": 400.0,
+"model": "muse_glimmer_30b",
+"tokens_per_s": 416.83953218518275,
+"step_ms": 38.384075320600665,
+"mj_per_token": 146.69054367575689,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 1182388663645.379,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 400.0,
+"used_mm2": 389.1501991488491,
+"sram_mm2": {
+"local": 4.45906944,
+"sram": 5.0861260800000005
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 47.88373684320302,
+"waits_ms": {
+"memory:sram": 0.00017063187222660152,
+"compute:vpu": 0.7887753002856069,
+"link:logic_controller_to_bank": 30.648691143918757,
+"memory:hbm": 0.005530909090909086,
+"memory:local": 6.940907335433155
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 64,
+"ports": 64,
+"load": 16,
+"lanes": 2,
+"sides": 2,
+"bus_ratio": 3,
+"die": 840.0,
+"model": "muse_glimmer_30b",
+"tokens_per_s": 947.1736598203273,
+"step_ms": 16.89236164256837,
+"mj_per_token": 118.4692646446765,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 5140030596184.981,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 840.0,
+"used_mm2": 519.9780589035649,
+"sram_mm2": {
+"local": 5.096079360000001,
+"sram": 5.096079360000001
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 109.44854135589263,
+"waits_ms": {
+"memory:sram": 0.6277110011401821,
+"compute:vpu": 0.6237419639323817,
+"compute:mxu": 12.20684677379551,
+"memory:hbm": 2.8912536847130714,
+"memory:local": 0.5428082189872028
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 64,
+"ports": 64,
+"load": 16,
+"lanes": 2,
+"bus_ratio": 3,
+"die": 840.0,
+"model": "muse_glimmer_30b",
+"tokens_per_s": 839.1926708088045,
+"step_ms": 19.06594344369021,
+"mj_per_token": 121.8285672174044,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 2568199032864.1562,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 840.0,
+"used_mm2": 519.9110554609375,
+"sram_mm2": {
+"local": 5.096079360000001,
+"sram": 5.096079360000001
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 109.44854135589263,
+"waits_ms": {
+"memory:sram": 0.659950941750131,
+"compute:vpu": 0.6237421584472084,
+"link:logic_controller_to_bank": 17.159855954946355,
+"memory:hbm": 0.005530909090909086,
+"memory:local": 0.6168634794557063
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 64,
+"ports": 32,
+"load": 8,
+"lanes": 1,
+"regions": 8,
+"die": 840.0,
+"model": "muse_glimmer_30b",
+"tokens_per_s": 563.5076151681322,
+"step_ms": 28.39358256982228,
+"mj_per_token": 131.1363520528645,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 1712132688576.1042,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 840.0,
+"used_mm2": 443.1890664891858,
+"sram_mm2": {
+"local": 5.096079360000001,
+"sram": 5.096079360000001
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 54.724270677946315,
+"waits_ms": {
+"memory:sram": 0.0001445499124599765,
+"compute:vpu": 0.7948503573252252,
+"memory:local": 16.97186646923636,
+"link:logic_controller_to_bank": 10.13867044831666,
+"memory:hbm": 0.005530909090909086,
+"compute:mxu": 0.48251983594043585
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 64,
+"ports": 32,
+"load": 8,
+"lanes": 1,
+"state_out": true,
+"die": 840.0,
+"model": "muse_glimmer_30b",
+"tokens_per_s": 555.5422791450602,
+"step_ms": 28.800688265567935,
+"mj_per_token": 134.63137556941814,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 1712132688576.1042,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 840.0,
+"used_mm2": 443.1890664891858,
+"sram_mm2": {
+"local": 5.096079360000001,
+"sram": 5.096079360000001
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 54.724270677946315,
+"waits_ms": {
+"memory:sram": 0.00014447415195570134,
+"compute:vpu": 0.7947002000057586,
+"memory:local": 17.21144793343763,
+"link:logic_controller_to_bank": 10.306344912941345,
+"memory:hbm": 0.005530909090909086,
+"compute:mxu": 0.48251983594043585
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 64,
+"ports": 64,
+"load": 16,
+"lanes": 2,
+"regions": 8,
+"die": 840.0,
+"model": "muse_glimmer_30b",
+"tokens_per_s": 592.3038806569489,
+"step_ms": 27.013160849551983,
+"mj_per_token": 130.58402113218926,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 1712132688576.1042,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 840.0,
+"used_mm2": 519.9110554609375,
+"sram_mm2": {
+"local": 5.096079360000001,
+"sram": 5.096079360000001
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 109.44854135589263,
+"waits_ms": {
+"memory:sram": 0.13833744397502798,
+"compute:vpu": 0.6114446882139741,
+"link:logic_controller_to_bank": 26.257847808272032,
+"memory:hbm": 0.005530909090909086
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 64,
+"ports": 64,
+"load": 16,
+"lanes": 2,
+"shared": 985,
+"shared_ports": 4096,
+"die": 840.0,
+"model": "muse_glimmer_30b",
+"tokens_per_s": 621.8261463040225,
+"step_ms": 25.73066458382292,
+"mj_per_token": 128.331395951847,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 1712132688576.1042,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 840.0,
+"used_mm2": 828.5423617009376,
+"sram_mm2": {
+"local": 5.096079360000001,
+"sram": 313.72738560000005
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 109.44854135589263,
+"waits_ms": {
+"memory_completion": 0.00014325671509483927,
+"compute:vpu": 0.7448471996490229,
+"link:logic_controller_to_bank": 23.609554965738877,
+"memory:local": 1.3737791617199842,
+"memory:hbm": 0.0023399999999999996
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 64,
+"ports": 64,
+"load": 16,
+"lanes": 2,
+"shared": 985,
+"die": 840.0,
+"model": "muse_glimmer_30b",
+"tokens_per_s": 587.6076439278444,
+"step_ms": 27.2290535450637,
+"mj_per_token": 131.21419269783001,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 1712132688576.1042,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 840.0,
+"used_mm2": 828.5423617009376,
+"sram_mm2": {
+"local": 5.096079360000001,
+"sram": 313.72738560000005
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 109.44854135589263,
+"waits_ms": {
+"memory:sram": 2.6968264302219587,
+"compute:vpu": 0.614449760022916,
+"link:logic_controller_to_bank": 23.915437354818845,
+"memory:hbm": 0.0023399999999999996
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 64,
+"ports": 64,
+"load": 16,
+"lanes": 2,
+"sides": 2,
+"die": 840.0,
+"model": "muse_glimmer_30b",
+"tokens_per_s": 947.2249227569724,
+"step_ms": 16.89144744358156,
+"mj_per_token": 118.41985571637741,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 3426687064123.321,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 840.0,
+"used_mm2": 519.9780589035649,
+"sram_mm2": {
+"local": 5.096079360000001,
+"sram": 5.096079360000001
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 109.44854135589263,
+"waits_ms": {
+"memory:sram": 0.6270350636457366,
+"compute:vpu": 0.6236409617780383,
+"compute:mxu": 12.20684677379551,
+"memory:hbm": 2.891251094914242,
+"memory:local": 0.5426735494480784
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 64,
+"ports": 64,
+"load": 16,
+"lanes": 2,
+"state_out": true,
+"die": 840.0,
+"model": "muse_glimmer_30b",
+"tokens_per_s": 589.5109619479492,
+"step_ms": 27.14114076374498,
+"mj_per_token": 133.71243569333345,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 1712132688576.1042,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 840.0,
+"used_mm2": 519.9110554609375,
+"sram_mm2": {
+"local": 5.096079360000001,
+"sram": 5.096079360000001
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 109.44854135589263,
+"waits_ms": {
+"memory:sram": 0.13830266990356568,
+"compute:vpu": 0.6113371840584066,
+"link:logic_controller_to_bank": 26.385970000692417,
+"memory:hbm": 0.005530909090909086
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 23,
+"ports": 64,
+"load": 16,
+"lanes": 2,
+"sides": 2,
+"bus_ratio": 3,
+"die": 201.64,
+"model": "qwen3_8b",
+"tokens_per_s": 1003.1259262158445,
+"step_ms": 15.950141035989185,
+"mj_per_token": 69.54104690072893,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 2518194980796.589,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 201.64,
+"used_mm2": 193.9651533069853,
+"sram_mm2": {
+"local": 1.8314035200000003,
+"sram": 5.093591040000001
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 39.33306954977392,
+"waits_ms": {
+"memory:sram": 0.012834411525240121,
+"compute:vpu": 0.19717536579210498,
+"compute:mxu": 15.740131258671777
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 23,
+"ports": 64,
+"load": 16,
+"lanes": 2,
+"bus_ratio": 3,
+"die": 201.64,
+"model": "qwen3_8b",
+"tokens_per_s": 774.4385454655074,
+"step_ms": 20.660128674745337,
+"mj_per_token": 77.37255330860516,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 1258444770081.8618,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 201.64,
+"used_mm2": 193.93233327235617,
+"sram_mm2": {
+"local": 1.8314035200000003,
+"sram": 5.093591040000001
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 39.33306954977392,
+"waits_ms": {
+"memory:sram": 0.012860460968299028,
+"compute:vpu": 0.19717720774901243,
+"compute:mxu": 9.417758604633885,
+"link:logic_controller_to_bank": 11.032332401394227
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 23,
+"ports": 64,
+"load": 16,
+"lanes": 2,
+"regions": 8,
+"die": 201.64,
+"model": "qwen3_8b",
+"tokens_per_s": 603.0456346395675,
+"step_ms": 26.53198875996008,
+"mj_per_token": 87.25750764450233,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 838963180054.5745,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 201.64,
+"used_mm2": 193.93482159235617,
+"sram_mm2": {
+"local": 1.8314035200000003,
+"sram": 5.096079360000001
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 39.33306954977392,
+"waits_ms": {
+"memory:sram": 0.012732982298331762,
+"compute:vpu": 0.1967378738836305,
+"link:logic_controller_to_bank": 25.609703608916533,
+"compute:mxu": 0.712814294861597
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 23,
+"ports": 64,
+"load": 16,
+"lanes": 2,
+"sides": 2,
+"die": 201.64,
+"model": "qwen3_8b",
+"tokens_per_s": 872.4788737222698,
+"step_ms": 18.338552923051257,
+"mj_per_token": 72.92035996685516,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 1678796653864.3923,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 201.64,
+"used_mm2": 193.9651533069853,
+"sram_mm2": {
+"local": 1.8314035200000003,
+"sram": 5.093591040000001
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 39.33306954977392,
+"waits_ms": {
+"memory:sram": 0.012842487665784044,
+"compute:vpu": 0.19677767362909032,
+"compute:mxu": 9.33264354908102,
+"link:logic_controller_to_bank": 8.796289212675406
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 23,
+"ports": 64,
+"load": 16,
+"lanes": 2,
+"state_out": true,
+"die": 201.64,
+"model": "qwen3_8b",
+"tokens_per_s": 602.4222213251016,
+"step_ms": 26.55944524225225,
+"mj_per_token": 87.24382166656845,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 838963180054.5745,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 201.64,
+"used_mm2": 193.93233327235617,
+"sram_mm2": {
+"local": 1.8314035200000003,
+"sram": 5.093591040000001
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 39.33306954977392,
+"waits_ms": {
+"memory:sram": 0.012881565646581467,
+"compute:vpu": 0.19669292682811013,
+"link:logic_controller_to_bank": 25.637056454916074,
+"compute:mxu": 0.712814294861597
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 28,
+"ports": 32,
+"load": 8,
+"lanes": 1,
+"regions": 8,
+"die": 201.64,
+"model": "qwen3_8b",
+"tokens_per_s": 525.474960806797,
+"step_ms": 30.448643976173724,
+"mj_per_token": 93.68055647353546,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 839114535490.2689,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 201.64,
+"used_mm2": 200.11799526960505,
+"sram_mm2": {
+"local": 2.22953472,
+"sram": 5.096079360000001
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 23.94186842160151,
+"waits_ms": {
+"memory:sram": 0.012732968208240443,
+"compute:vpu": 0.261116314236802,
+"link:logic_controller_to_bank": 17.2235424107055,
+"memory:local": 12.951252283023148
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 28,
+"ports": 32,
+"load": 8,
+"lanes": 1,
+"state_out": true,
+"die": 201.64,
+"model": "qwen3_8b",
+"tokens_per_s": 535.8440285837713,
+"step_ms": 29.859435108921133,
+"mj_per_token": 92.78107662537859,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 839114535490.2689,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 201.64,
+"used_mm2": 200.10804198960506,
+"sram_mm2": {
+"local": 2.22953472,
+"sram": 5.0861260800000005
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 23.94186842160151,
+"waits_ms": {
+"memory:sram": 0.012931914316598238,
+"compute:vpu": 0.2610667780214786,
+"link:logic_controller_to_bank": 17.14043621878453,
+"memory:local": 12.445000197798578
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 32,
+"ports": 64,
+"load": 16,
+"lanes": 2,
+"sides": 2,
+"bus_ratio": 3,
+"die": 400.0,
+"model": "qwen3_8b",
+"tokens_per_s": 1303.7910974898814,
+"step_ms": 12.271904625521632,
+"mj_per_token": 64.41943779738202,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 3547165990936.1367,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 400.0,
+"used_mm2": 265.5427175022,
+"sram_mm2": {
+"local": 2.5480396800000005,
+"sram": 5.096079360000001
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 54.724270677946315,
+"waits_ms": {
+"memory:sram": 0.012683565064478312,
+"compute:vpu": 0.1829053307420873,
+"compute:mxu": 6.775883872169692,
+"memory:hbm": 5.300431857545413
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 32,
+"ports": 64,
+"load": 16,
+"lanes": 2,
+"bus_ratio": 3,
+"die": 400.0,
+"model": "qwen3_8b",
+"tokens_per_s": 1100.3395871167238,
+"step_ms": 14.540965523130563,
+"mj_per_token": 68.40310151312704,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 1772674862853.9016,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 400.0,
+"used_mm2": 265.4964870195397,
+"sram_mm2": {
+"local": 2.5480396800000005,
+"sram": 5.096079360000001
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 54.724270677946315,
+"waits_ms": {
+"memory:sram": 0.012696524355731837,
+"compute:vpu": 0.18290663836274923,
+"compute:mxu": 6.903987987542792,
+"link:logic_controller_to_bank": 7.441374372869382
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 32,
+"ports": 64,
+"load": 16,
+"lanes": 2,
+"regions": 8,
+"die": 400.0,
+"model": "qwen3_8b",
+"tokens_per_s": 856.7612302792728,
+"step_ms": 18.674981353655074,
+"mj_per_token": 75.73789721879801,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 1181783241902.601,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 400.0,
+"used_mm2": 265.4964870195397,
+"sram_mm2": {
+"local": 2.5480396800000005,
+"sram": 5.096079360000001
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 54.724270677946315,
+"waits_ms": {
+"memory:sram": 0.01271032201002239,
+"compute:vpu": 0.16511310917379232,
+"link:logic_controller_to_bank": 18.004568271713502,
+"compute:mxu": 0.49258965075771405
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 32,
+"ports": 64,
+"load": 16,
+"lanes": 2,
+"shared": 423,
+"shared_ports": 4096,
+"die": 400.0,
+"model": "qwen3_8b",
+"tokens_per_s": 868.4929132048712,
+"step_ms": 18.422717971246954,
+"mj_per_token": 74.9321928942697,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 1181783241902.601,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 400.0,
+"used_mm2": 395.12800573953973,
+"sram_mm2": {
+"local": 2.5480396800000005,
+"sram": 134.72759808000004
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 54.724270677946315,
+"waits_ms": {
+"memory_completion": 0.00013648021039805653,
+"compute:vpu": 0.18600053961331048,
+"link:logic_controller_to_bank": 17.647367086722376,
+"memory:local": 0.09662421394312773,
+"compute:mxu": 0.49258965075771405
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 32,
+"ports": 64,
+"load": 16,
+"lanes": 2,
+"shared": 423,
+"die": 400.0,
+"model": "qwen3_8b",
+"tokens_per_s": 852.4184057882775,
+"step_ms": 18.77012496604169,
+"mj_per_token": 75.62212361996326,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 1181783241902.601,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 400.0,
+"used_mm2": 395.12800573953973,
+"sram_mm2": {
+"local": 2.5480396800000005,
+"sram": 134.72759808000004
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 54.724270677946315,
+"waits_ms": {
+"memory:sram": 0.39379111443315423,
+"compute:vpu": 0.16532206718795633,
+"link:logic_controller_to_bank": 17.71842213366285,
+"compute:mxu": 0.49258965075771405
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 32,
+"ports": 64,
+"load": 16,
+"lanes": 2,
+"sides": 2,
+"die": 400.0,
+"model": "qwen3_8b",
+"tokens_per_s": 1232.2458430520862,
+"step_ms": 12.98442197246162,
+"mj_per_token": 65.41737111693195,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 2364777327290.758,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 400.0,
+"used_mm2": 265.5427175022,
+"sram_mm2": {
+"local": 2.5480396800000005,
+"sram": 5.096079360000001
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 54.724270677946315,
+"waits_ms": {
+"memory:sram": 0.012682332342880144,
+"compute:vpu": 0.18250817234495867,
+"compute:mxu": 6.81575425398839,
+"link:logic_controller_to_bank": 5.973477213785434
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 32,
+"ports": 64,
+"load": 16,
+"lanes": 2,
+"state_out": true,
+"die": 400.0,
+"model": "qwen3_8b",
+"tokens_per_s": 856.7623605330432,
+"step_ms": 18.674956717339263,
+"mj_per_token": 75.70621863334584,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 1181783241902.601,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 400.0,
+"used_mm2": 265.4964870195397,
+"sram_mm2": {
+"local": 2.5480396800000005,
+"sram": 5.096079360000001
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 54.724270677946315,
+"waits_ms": {
+"memory:sram": 0.01271007412929863,
+"compute:vpu": 0.1650613640727074,
+"link:logic_controller_to_bank": 18.004595628379576,
+"compute:mxu": 0.49258965075771405
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 48,
+"ports": 32,
+"load": 8,
+"lanes": 1,
+"regions": 8,
+"die": 400.0,
+"model": "qwen3_8b",
+"tokens_per_s": 742.0423133781812,
+"step_ms": 21.562112714515262,
+"mj_per_token": 86.90179649552887,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 1182388663645.379,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 400.0,
+"used_mm2": 335.15194035025655,
+"sram_mm2": {
+"local": 3.8220595200000007,
+"sram": 5.096079360000001
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 41.043203008459734,
+"waits_ms": {
+"memory:sram": 0.012710293615154,
+"compute:vpu": 0.23964614453939112,
+"link:logic_controller_to_bank": 15.469958087043713,
+"memory:local": 5.839798189317053
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 48,
+"ports": 32,
+"load": 8,
+"lanes": 1,
+"state_out": true,
+"die": 400.0,
+"model": "qwen3_8b",
+"tokens_per_s": 734.7023070989777,
+"step_ms": 21.77752791219221,
+"mj_per_token": 87.10093820855168,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 1182388663645.379,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 400.0,
+"used_mm2": 335.1320337902565,
+"sram_mm2": {
+"local": 3.8220595200000007,
+"sram": 5.076172800000001
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 41.043203008459734,
+"waits_ms": {
+"memory:sram": 0.013546542011540711,
+"compute:vpu": 0.23958501734962148,
+"link:logic_controller_to_bank": 15.684598282645029,
+"memory:local": 5.839798070185936
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 64,
+"ports": 64,
+"load": 16,
+"lanes": 2,
+"sides": 2,
+"bus_ratio": 3,
+"die": 840.0,
+"model": "qwen3_8b",
+"tokens_per_s": 1755.3899168697983,
+"step_ms": 9.114784040990228,
+"mj_per_token": 62.897519929473994,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 5140030596184.981,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 840.0,
+"used_mm2": 519.9780589035649,
+"sram_mm2": {
+"local": 5.096079360000001,
+"sram": 5.096079360000001
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 109.44854135589263,
+"waits_ms": {
+"memory:sram": 0.6712283652601816,
+"compute:vpu": 0.267430062286565,
+"compute:mxu": 3.3491501634985137,
+"memory:hbm": 4.8269754499449755
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 64,
+"ports": 64,
+"load": 16,
+"lanes": 2,
+"bus_ratio": 3,
+"die": 840.0,
+"model": "qwen3_8b",
+"tokens_per_s": 1647.4182708563906,
+"step_ms": 9.712166171182862,
+"mj_per_token": 63.85668005045936,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 2568199032864.1562,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 840.0,
+"used_mm2": 519.9110554609375,
+"sram_mm2": {
+"local": 5.096079360000001,
+"sram": 5.096079360000001
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 109.44854135589263,
+"waits_ms": {
+"memory:sram": 0.5019827909785338,
+"compute:vpu": 0.25559965828639253,
+"link:logic_controller_to_bank": 8.954583721917924
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 64,
+"ports": 32,
+"load": 8,
+"lanes": 1,
+"regions": 8,
+"die": 840.0,
+"model": "qwen3_8b",
+"tokens_per_s": 1070.7289000608955,
+"step_ms": 14.943091569761528,
+"mj_per_token": 71.55564336631842,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 1712132688576.1042,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 840.0,
+"used_mm2": 443.1890664891858,
+"sram_mm2": {
+"local": 5.096079360000001,
+"sram": 5.096079360000001
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 54.724270677946315,
+"waits_ms": {
+"memory:sram": 0.012693144239194782,
+"compute:vpu": 0.26889139013414276,
+"memory:local": 6.441767015537413,
+"link:logic_controller_to_bank": 8.006330804714263,
+"compute:mxu": 0.21340921513651234
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 64,
+"ports": 32,
+"load": 8,
+"lanes": 1,
+"state_out": true,
+"die": 840.0,
+"model": "qwen3_8b",
+"tokens_per_s": 1070.7348638475005,
+"step_ms": 14.943008339624589,
+"mj_per_token": 71.42481454847734,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 1712132688576.1042,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 840.0,
+"used_mm2": 443.1890664891858,
+"sram_mm2": {
+"local": 5.096079360000001,
+"sram": 5.096079360000001
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 54.724270677946315,
+"waits_ms": {
+"memory:sram": 0.01269284119717768,
+"compute:vpu": 0.2688254027349209,
+"memory:local": 6.441749307298393,
+"link:logic_controller_to_bank": 8.006331573257574,
+"compute:mxu": 0.21340921513651234
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 64,
+"ports": 64,
+"load": 16,
+"lanes": 2,
+"regions": 8,
+"die": 840.0,
+"model": "qwen3_8b",
+"tokens_per_s": 1153.2650108103855,
+"step_ms": 13.873654233866846,
+"mj_per_token": 74.20926838761534,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 1712132688576.1042,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 840.0,
+"used_mm2": 519.9110554609375,
+"sram_mm2": {
+"local": 5.096079360000001,
+"sram": 5.096079360000001
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 109.44854135589263,
+"waits_ms": {
+"memory:sram": 0.3809850233014744,
+"compute:vpu": 0.2553423100121369,
+"link:logic_controller_to_bank": 13.237326900553319
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 64,
+"ports": 64,
+"load": 16,
+"lanes": 2,
+"shared": 985,
+"shared_ports": 4096,
+"die": 840.0,
+"model": "qwen3_8b",
+"tokens_per_s": 1205.5912835713182,
+"step_ms": 13.27149608497771,
+"mj_per_token": 71.46868663078008,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 1712132688576.1042,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 840.0,
+"used_mm2": 828.5423617009376,
+"sram_mm2": {
+"local": 5.096079360000001,
+"sram": 313.72738560000005
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 109.44854135589263,
+"waits_ms": {
+"memory_completion": 0.0001193333356317298,
+"compute:vpu": 0.2876119558088623,
+"link:logic_controller_to_bank": 12.538318917508278,
+"memory:sram": 0.18153361902019693,
+"compute:mxu": 0.26391225930477735
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 64,
+"ports": 64,
+"load": 16,
+"lanes": 2,
+"shared": 985,
+"die": 840.0,
+"model": "qwen3_8b",
+"tokens_per_s": 1112.4172998797421,
+"step_ms": 14.383091670481646,
+"mj_per_token": 73.6558941040758,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 1712132688576.1042,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 840.0,
+"used_mm2": 828.5423617009376,
+"sram_mm2": {
+"local": 5.096079360000001,
+"sram": 313.72738560000005
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 109.44854135589263,
+"waits_ms": {
+"memory:sram": 1.4727128103165015,
+"compute:vpu": 0.25532162605659975,
+"link:logic_controller_to_bank": 12.655057234108636
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 64,
+"ports": 64,
+"load": 16,
+"lanes": 2,
+"sides": 2,
+"die": 840.0,
+"model": "qwen3_8b",
+"tokens_per_s": 1755.4851457834707,
+"step_ms": 9.11428959591636,
+"mj_per_token": 62.869297588812515,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 3426687064123.321,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 840.0,
+"used_mm2": 519.9780589035649,
+"sram_mm2": {
+"local": 5.096079360000001,
+"sram": 5.096079360000001
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 109.44854135589263,
+"waits_ms": {
+"memory:sram": 0.6711325427034971,
+"compute:vpu": 0.2670333086984608,
+"compute:mxu": 3.3491501634985137,
+"memory:hbm": 4.826973581015887
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 64,
+"ports": 64,
+"load": 16,
+"lanes": 2,
+"state_out": true,
+"die": 840.0,
+"model": "qwen3_8b",
+"tokens_per_s": 1153.2681973478477,
+"step_ms": 13.87361590026929,
+"mj_per_token": 74.07711659016462,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 1712132688576.1042,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 840.0,
+"used_mm2": 519.9110554609375,
+"sram_mm2": {
+"local": 5.096079360000001,
+"sram": 5.096079360000001
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 109.44854135589263,
+"waits_ms": {
+"memory:sram": 0.3809738107468411,
+"compute:vpu": 0.2552954142599907,
+"link:logic_controller_to_bank": 13.237346675262485
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 16,
+"ports": 64,
+"load": 16,
+"lanes": 2,
+"sides": 2,
+"bus_ratio": 3,
+"die": 201.64,
+"model": "qwen4_35b_a3b",
+"tokens_per_s": 1016.8296894811225,
+"step_ms": 15.735181776767977,
+"mj_per_token": 64.32458136007621,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 2518251739084.9736,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 201.64,
+"used_mm2": 138.31898999314438,
+"sram_mm2": {
+"local": 1.2740198400000002,
+"sram": 5.096079360000001
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 27.362135338973157,
+"waits_ms": {
+"link:logic_controller_to_bank": 5.118761657814505,
+"compute:vpu": 3.692875157706428,
+"compute:mxu": 5.3873455033308595,
+"memory_completion": 0.0018349680327673099,
+"memory:local": 1.534364489883418
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 16,
+"ports": 64,
+"load": 16,
+"lanes": 2,
+"bus_ratio": 3,
+"die": 201.64,
+"model": "qwen4_35b_a3b",
+"tokens_per_s": 718.0011000338184,
+"step_ms": 22.28408842165616,
+"mj_per_token": 73.59362945622058,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 1258671803235.4036,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 201.64,
+"used_mm2": 138.2861743946542,
+"sram_mm2": {
+"local": 1.2740198400000002,
+"sram": 5.096079360000001
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 27.362135338973157,
+"waits_ms": {
+"link:logic_controller_to_bank": 12.999208449162916,
+"compute:vpu": 2.3321335463459127,
+"compute:mxu": 5.32868450281972,
+"memory_completion": 0.0018482007151396185,
+"memory:local": 1.6222137226126374
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 16,
+"ports": 64,
+"load": 16,
+"lanes": 2,
+"regions": 8,
+"die": 201.64,
+"model": "qwen4_35b_a3b",
+"tokens_per_s": 557.8261999645796,
+"step_ms": 28.682768935944488,
+"mj_per_token": 82.40400800552462,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 839114535490.2689,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 201.64,
+"used_mm2": 138.2861743946542,
+"sram_mm2": {
+"local": 1.2740198400000002,
+"sram": 5.096079360000001
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 27.362135338973157,
+"waits_ms": {
+"link:logic_controller_to_bank": 19.09299180544079,
+"compute:vpu": 2.3277530631315475,
+"compute:mxu": 4.580180203578475,
+"memory:local": 2.6801425473984164,
+"memory_completion": 0.0017013163949009193
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 16,
+"ports": 64,
+"load": 16,
+"lanes": 2,
+"shared": 207,
+"shared_ports": 4096,
+"die": 201.64,
+"model": "qwen4_35b_a3b",
+"tokens_per_s": 561.9410207540018,
+"step_ms": 28.472738969174205,
+"mj_per_token": 81.57052189609419,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 839114535490.2689,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 201.64,
+"used_mm2": 199.12062175465422,
+"sram_mm2": {
+"local": 1.2740198400000002,
+"sram": 65.93052672000002
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 27.362135338973157,
+"waits_ms": {
+"link:logic_controller_to_bank": 18.61219956359947,
+"compute:vpu": 2.5981316233241625,
+"compute:mxu": 4.58056423990976,
+"memory:local": 2.680142225945887,
+"memory_completion": 0.0017013163949009193
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 16,
+"ports": 64,
+"load": 16,
+"lanes": 2,
+"shared": 207,
+"die": 201.64,
+"model": "qwen4_35b_a3b",
+"tokens_per_s": 557.0484649359926,
+"step_ms": 28.722814992118277,
+"mj_per_token": 81.92586763262658,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 839114535490.2689,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 201.64,
+"used_mm2": 199.12062175465422,
+"sram_mm2": {
+"local": 1.2740198400000002,
+"sram": 65.93052672000002
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 27.362135338973157,
+"waits_ms": {
+"link:logic_controller_to_bank": 18.61219956359947,
+"compute:vpu": 2.3280672319199307,
+"compute:mxu": 4.58056423990976,
+"memory:sram": 0.5201404143482942,
+"memory:local": 2.680142225945887,
+"memory_completion": 0.0017013163949009193
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 16,
+"ports": 64,
+"load": 16,
+"lanes": 2,
+"sides": 2,
+"die": 201.64,
+"model": "qwen4_35b_a3b",
+"tokens_per_s": 833.496946987515,
+"step_ms": 19.196231081383512,
+"mj_per_token": 69.19008345433798,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 1678834492723.316,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 201.64,
+"used_mm2": 138.31898999314438,
+"sram_mm2": {
+"local": 1.2740198400000002,
+"sram": 5.096079360000001
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 27.362135338973157,
+"waits_ms": {
+"link:logic_controller_to_bank": 8.640288970013275,
+"compute:vpu": 3.691474253154765,
+"compute:mxu": 5.328346858590353,
+"memory_completion": 0.0018040431129957841,
+"memory:local": 1.5343169565121368
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 16,
+"ports": 64,
+"load": 16,
+"lanes": 2,
+"state_out": true,
+"die": 201.64,
+"model": "qwen4_35b_a3b",
+"tokens_per_s": 575.2430527695099,
+"step_ms": 27.814329826267244,
+"mj_per_token": 81.01224861849204,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 839114535490.2689,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 201.64,
+"used_mm2": 138.2861743946542,
+"sram_mm2": {
+"local": 1.2740198400000002,
+"sram": 5.096079360000001
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 27.362135338973157,
+"waits_ms": {
+"memory:sram": 0.01920651665554723,
+"compute:vpu": 2.3125324452843934,
+"compute:mxu": 5.312355861874677,
+"link:logic_controller_to_bank": 18.300594267895573,
+"memory_completion": 0.00011965187331313377,
+"memory:local": 1.8695210826837991
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 24,
+"ports": 32,
+"load": 8,
+"lanes": 1,
+"regions": 8,
+"die": 201.64,
+"model": "qwen4_35b_a3b",
+"tokens_per_s": 517.2121549908028,
+"step_ms": 30.935081176281557,
+"mj_per_token": 88.5513721280274,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 839114535490.2689,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 201.64,
+"used_mm2": 173.11388923030876,
+"sram_mm2": {
+"local": 1.9110297600000004,
+"sram": 5.096079360000001
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 20.521601504229867,
+"waits_ms": {
+"link:logic_controller_to_bank": 21.471102944737638,
+"compute:vpu": 3.22307067531727,
+"memory:local": 5.154904165912129,
+"compute:mxu": 1.0860033903145632
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 24,
+"ports": 32,
+"load": 8,
+"lanes": 1,
+"state_out": true,
+"die": 201.64,
+"model": "qwen4_35b_a3b",
+"tokens_per_s": 534.7475314567188,
+"step_ms": 29.920661730618956,
+"mj_per_token": 86.70215282241298,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 839114535490.2689,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 201.64,
+"used_mm2": 173.09398267030878,
+"sram_mm2": {
+"local": 1.9110297600000004,
+"sram": 5.076172800000001
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 20.521601504229867,
+"waits_ms": {
+"memory:sram": 0.019502816984853153,
+"compute:vpu": 3.206122331080994,
+"compute:mxu": 2.2694454414890606,
+"memory:local": 6.055832463717205,
+"link:logic_controller_to_bank": 18.36963904227469,
+"memory_completion": 0.00011963507254894987
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 24,
+"ports": 64,
+"load": 16,
+"lanes": 2,
+"sides": 2,
+"bus_ratio": 3,
+"die": 400.0,
+"model": "qwen4_35b_a3b",
+"tokens_per_s": 1118.6037962822293,
+"step_ms": 14.303545234851965,
+"mj_per_token": 63.63413662562857,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 3547165990936.1367,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 400.0,
+"used_mm2": 201.92435024213842,
+"sram_mm2": {
+"local": 1.9110297600000004,
+"sram": 5.076172800000001
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 41.043203008459734,
+"waits_ms": {
+"memory:hbm": 4.640396615306108,
+"compute:vpu": 3.6656938520379327,
+"compute:mxu": 4.945214383283499,
+"memory_completion": 0.0017281922325378717,
+"memory:local": 1.050512191991895
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 24,
+"ports": 64,
+"load": 16,
+"lanes": 2,
+"bus_ratio": 3,
+"die": 400.0,
+"model": "qwen4_35b_a3b",
+"tokens_per_s": 881.6146980963535,
+"step_ms": 18.148517753331884,
+"mj_per_token": 69.11629739347445,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 1773582995468.0684,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 400.0,
+"used_mm2": 201.87814341888586,
+"sram_mm2": {
+"local": 1.9110297600000004,
+"sram": 5.076172800000001
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 41.043203008459734,
+"waits_ms": {
+"link:logic_controller_to_bank": 9.369863274757128,
+"compute:vpu": 2.754477174916978,
+"compute:mxu": 4.8865529722004934,
+"memory_completion": 0.0017348085589710689,
+"memory:local": 1.13588952289832
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 24,
+"ports": 64,
+"load": 16,
+"lanes": 2,
+"regions": 8,
+"die": 400.0,
+"model": "qwen4_35b_a3b",
+"tokens_per_s": 700.7026232073513,
+"step_ms": 22.834223064218918,
+"mj_per_token": 75.4986364577093,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 1182388663645.379,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 400.0,
+"used_mm2": 201.89804997888587,
+"sram_mm2": {
+"local": 1.9110297600000004,
+"sram": 5.096079360000001
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 41.043203008459734,
+"waits_ms": {
+"link:logic_controller_to_bank": 13.840121337926949,
+"compute:vpu": 2.7505993487601956,
+"compute:mxu": 4.392348567290459,
+"memory_completion": 0.0017065267687313866,
+"memory:local": 1.84944728347243
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 24,
+"ports": 64,
+"load": 16,
+"lanes": 2,
+"shared": 616,
+"shared_ports": 4096,
+"die": 400.0,
+"model": "qwen4_35b_a3b",
+"tokens_per_s": 723.1387403655274,
+"step_ms": 22.125767998423687,
+"mj_per_token": 72.48875414683705,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 1182388663645.379,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 400.0,
+"used_mm2": 392.9811194188859,
+"sram_mm2": {
+"local": 1.9110297600000004,
+"sram": 196.17914880000004
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 41.043203008459734,
+"waits_ms": {
+"memory_completion": 0.00021786851985902442,
+"compute:vpu": 3.2796261637943767,
+"compute:mxu": 4.414391071930578,
+"memory:sram": 0.0021945544569461585,
+"link:logic_controller_to_bank": 13.118872211694748,
+"memory:local": 1.3104661280271388
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 24,
+"ports": 64,
+"load": 16,
+"lanes": 2,
+"shared": 616,
+"die": 400.0,
+"model": "qwen4_35b_a3b",
+"tokens_per_s": 688.4072904896856,
+"step_ms": 23.24205484317097,
+"mj_per_token": 74.09665506858106,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 1182388663645.379,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 400.0,
+"used_mm2": 392.9811194188859,
+"sram_mm2": {
+"local": 1.9110297600000004,
+"sram": 196.17914880000004
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 41.043203008459734,
+"waits_ms": {
+"memory:sram": 1.6665606975442822,
+"compute:vpu": 2.736206282775429,
+"compute:mxu": 4.388739921781676,
+"link:logic_controller_to_bank": 13.139972878782466,
+"memory_completion": 0.00010893425992951221,
+"memory:local": 1.3104661280271388
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 24,
+"ports": 64,
+"load": 16,
+"lanes": 2,
+"sides": 2,
+"die": 400.0,
+"model": "qwen4_35b_a3b",
+"tokens_per_s": 1012.7490482788817,
+"step_ms": 15.798583101303556,
+"mj_per_token": 65.73113402881401,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 2364777327290.758,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 400.0,
+"used_mm2": 201.92435024213842,
+"sram_mm2": {
+"local": 1.9110297600000004,
+"sram": 5.076172800000001
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 41.043203008459734,
+"waits_ms": {
+"link:logic_controller_to_bank": 6.196032728186259,
+"compute:vpu": 3.664259362696818,
+"compute:mxu": 4.886110550152966,
+"memory_completion": 0.0016931674549863032,
+"memory:local": 1.0504872928124407
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 24,
+"ports": 64,
+"load": 16,
+"lanes": 2,
+"state_out": true,
+"die": 400.0,
+"model": "qwen4_35b_a3b",
+"tokens_per_s": 719.6347118285008,
+"step_ms": 22.233502271376018,
+"mj_per_token": 74.46769691891967,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 1182388663645.379,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 400.0,
+"used_mm2": 201.87814341888586,
+"sram_mm2": {
+"local": 1.9110297600000004,
+"sram": 5.076172800000001
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 41.043203008459734,
+"waits_ms": {
+"memory:sram": 0.019502816984853153,
+"compute:vpu": 2.7352466094857655,
+"compute:mxu": 4.871522078255115,
+"link:logic_controller_to_bank": 13.296656340847282,
+"memory_completion": 0.00010829777600572849,
+"memory:local": 1.3104661280271388
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 32,
+"ports": 32,
+"load": 8,
+"lanes": 1,
+"regions": 8,
+"die": 400.0,
+"model": "qwen4_35b_a3b",
+"tokens_per_s": 648.4264066566412,
+"step_ms": 24.675120932378096,
+"mj_per_token": 80.47315666217187,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 1181783241902.601,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 400.0,
+"used_mm2": 227.1354925336638,
+"sram_mm2": {
+"local": 2.5480396800000005,
+"sram": 5.096079360000001
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 27.362135338973157,
+"waits_ms": {
+"link:logic_controller_to_bank": 15.569917182073372,
+"compute:vpu": 3.6265433219328242,
+"memory:local": 4.395072790783659,
+"compute:mxu": 1.0817753851889362,
+"memory_completion": 0.0018122523991681982
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 32,
+"ports": 32,
+"load": 8,
+"lanes": 1,
+"state_out": true,
+"die": 400.0,
+"model": "qwen4_35b_a3b",
+"tokens_per_s": 666.0151111295609,
+"step_ms": 24.023478946091807,
+"mj_per_token": 79.12846205317202,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 1181783241902.601,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 400.0,
+"used_mm2": 227.1354925336638,
+"sram_mm2": {
+"local": 2.5480396800000005,
+"sram": 5.096079360000001
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 27.362135338973157,
+"waits_ms": {
+"memory:sram": 0.01920397697856349,
+"compute:vpu": 3.608198780955077,
+"compute:mxu": 2.1811261447171986,
+"memory:local": 4.857900980230248,
+"link:logic_controller_to_bank": 13.356940759581688,
+"memory_completion": 0.00010830362888743754
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 32,
+"ports": 64,
+"load": 16,
+"lanes": 2,
+"sides": 2,
+"bus_ratio": 3,
+"die": 840.0,
+"model": "qwen4_35b_a3b",
+"tokens_per_s": 1145.3296021126048,
+"step_ms": 13.969777756977013,
+"mj_per_token": 64.06931512056468,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 5140030596184.981,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 840.0,
+"used_mm2": 265.5842161033188,
+"sram_mm2": {
+"local": 2.5480396800000005,
+"sram": 5.096079360000001
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 54.724270677946315,
+"waits_ms": {
+"memory:hbm": 5.513238626125869,
+"compute:vpu": 3.2749014249409796,
+"compute:mxu": 4.20411332833205,
+"memory_completion": 0.0016224315962283728,
+"memory:local": 0.975901945981792
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 32,
+"ports": 64,
+"load": 16,
+"lanes": 2,
+"bus_ratio": 3,
+"die": 840.0,
+"model": "qwen4_35b_a3b",
+"tokens_per_s": 1113.510141559792,
+"step_ms": 14.368975551122855,
+"mj_per_token": 64.6486695329312,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 2570015298092.4907,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 840.0,
+"used_mm2": 265.51725997950683,
+"sram_mm2": {
+"local": 2.5480396800000005,
+"sram": 5.096079360000001
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 54.724270677946315,
+"waits_ms": {
+"link:logic_controller_to_bank": 5.099127116084608,
+"compute:vpu": 3.2749045427434345,
+"compute:mxu": 4.145451179804029,
+"memory:hbm": 0.8670484909032207,
+"memory_completion": 0.0016232788349294445,
+"memory:local": 0.9808209427525507
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 32,
+"ports": 32,
+"load": 8,
+"lanes": 1,
+"regions": 8,
+"die": 840.0,
+"model": "qwen4_35b_a3b",
+"tokens_per_s": 787.1049303383834,
+"step_ms": 20.327658210858186,
+"mj_per_token": 74.27271379234406,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 1713343532061.6604,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 840.0,
+"used_mm2": 227.1562654936309,
+"sram_mm2": {
+"local": 2.5480396800000005,
+"sram": 5.096079360000001
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 27.362135338973157,
+"waits_ms": {
+"link:logic_controller_to_bank": 8.52658147454155,
+"compute:vpu": 4.987211998728593,
+"compute:mxu": 2.5324003461815323,
+"memory:local": 4.279660741418215,
+"memory_completion": 0.001803649988168831
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 32,
+"ports": 32,
+"load": 8,
+"lanes": 1,
+"state_out": true,
+"die": 840.0,
+"model": "qwen4_35b_a3b",
+"tokens_per_s": 796.2743807995316,
+"step_ms": 20.0935762669327,
+"mj_per_token": 73.54241949467058,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 1713343532061.6604,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 840.0,
+"used_mm2": 227.1562654936309,
+"sram_mm2": {
+"local": 2.5480396800000005,
+"sram": 5.096079360000001
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 27.362135338973157,
+"waits_ms": {
+"memory:sram": 0.01920397697856349,
+"compute:vpu": 4.968865536675235,
+"compute:mxu": 2.218529057218243,
+"memory:local": 4.742528857198427,
+"link:logic_controller_to_bank": 8.144349137644282,
+"memory_completion": 9.970121788807047e-05
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 32,
+"ports": 64,
+"load": 16,
+"lanes": 2,
+"regions": 8,
+"die": 840.0,
+"model": "qwen4_35b_a3b",
+"tokens_per_s": 875.3092712492054,
+"step_ms": 18.279253431379125,
+"mj_per_token": 70.02458779236622,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 1713343532061.6604,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 840.0,
+"used_mm2": 265.51725997950683,
+"sram_mm2": {
+"local": 2.5480396800000005,
+"sram": 5.096079360000001
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 54.724270677946315,
+"waits_ms": {
+"link:logic_controller_to_bank": 9.729336275842755,
+"compute:vpu": 3.271503458218353,
+"compute:mxu": 3.7602110771225137,
+"memory_completion": 0.0015922271221636007,
+"memory:local": 1.5166103930733514
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 32,
+"ports": 64,
+"load": 16,
+"lanes": 2,
+"shared": 1756,
+"shared_ports": 4096,
+"die": 840.0,
+"model": "qwen4_35b_a3b",
+"tokens_per_s": 964.2585889353674,
+"step_ms": 16.593059355235315,
+"mj_per_token": 64.08347052870026,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 1713343532061.6604,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 840.0,
+"used_mm2": 819.715890379507,
+"sram_mm2": {
+"local": 2.5480396800000005,
+"sram": 559.2947097600002
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 54.724270677946315,
+"waits_ms": {
+"memory_completion": 0.00020137409810613052,
+"compute:vpu": 3.943190752272328,
+"compute:mxu": 4.724842033215074,
+"memory:sram": 0.002214372890957297,
+"link:logic_controller_to_bank": 6.932450748779433,
+"memory:local": 0.9901600739793216
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 32,
+"ports": 64,
+"load": 16,
+"lanes": 2,
+"shared": 1756,
+"die": 840.0,
+"model": "qwen4_35b_a3b",
+"tokens_per_s": 821.9939621415024,
+"step_ms": 19.46486317042518,
+"mj_per_token": 68.16025001765412,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 1713343532061.6604,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 840.0,
+"used_mm2": 819.715890379507,
+"sram_mm2": {
+"local": 2.5480396800000005,
+"sram": 559.2947097600002
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 54.724270677946315,
+"waits_ms": {
+"memory:sram": 4.557627492064575,
+"compute:vpu": 3.2575242090498815,
+"compute:mxu": 4.139217513489823,
+"link:logic_controller_to_bank": 6.957252439581087,
+"memory_completion": 0.00010068704905306526,
+"memory:local": 0.5531408291907381
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 32,
+"ports": 64,
+"load": 16,
+"lanes": 2,
+"sides": 2,
+"die": 840.0,
+"model": "qwen4_35b_a3b",
+"tokens_per_s": 1145.5174607320644,
+"step_ms": 13.967486789572725,
+"mj_per_token": 64.03759868741906,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 3426687064123.321,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 840.0,
+"used_mm2": 265.5842161033188,
+"sram_mm2": {
+"local": 2.5480396800000005,
+"sram": 5.096079360000001
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 54.724270677946315,
+"waits_ms": {
+"memory:hbm": 5.507761309796494,
+"compute:vpu": 3.2735842108738216,
+"compute:mxu": 4.145069020353185,
+"link:logic_controller_to_bank": 0.06360812358860785,
+"memory_completion": 0.0015874560219836886,
+"memory:local": 0.975876668938681
+},
+"mapper": "accelforge"
+},
+{
+"arrays": 32,
+"ports": 64,
+"load": 16,
+"lanes": 2,
+"state_out": true,
+"die": 840.0,
+"model": "qwen4_35b_a3b",
+"tokens_per_s": 895.7551599191726,
+"step_ms": 17.86202381624432,
+"mj_per_token": 69.22495233249545,
+"clock_ghz": 0.1891942946181162,
+"bus_bytes_per_s": 1713343532061.6604,
+"hbm_bytes_per_s": 2784051200000.0,
+"outline_mm2": 840.0,
+"used_mm2": 265.51725997950683,
+"sram_mm2": {
+"local": 2.5480396800000005,
+"sram": 5.096079360000001
+},
+"meshes_mm2": {
+"int8": 1.119223204121861,
+"bf16": 4.431946514280654
+},
+"lanes_mm2": 54.724270677946315,
+"waits_ms": {
+"memory:sram": 0.01920397697856349,
+"compute:vpu": 3.2560317130501724,
+"compute:mxu": 4.137880277923853,
+"link:logic_controller_to_bank": 9.342526488692238,
+"memory_completion": 9.970121788807047e-05,
+"memory:local": 1.1062816583814763
+},
+"mapper": "accelforge"
+}
+]
