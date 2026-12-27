@@ -25,3 +25,13 @@ Over a macro only metal 6 is free.
 | D6 | Weight bus wire a multiplier | twice A's, 4.6 mm |
 
 What would sink D: facing and flat both over their tracks at 60% and at 50% cell use.
+
+### Added at 00:22 UTC, after the first run and before the others
+
+Seen: facing at 4 columns, 60%, has zero overflow, metal 4 at 44% and metal 6 at 45%, and 6.24 ns before routing. A slice of 4 columns also serves as a control: the same netlist in the old floorplan (all macros one way up, multiplexers where the placer puts them).
+
+| | Quantity | Prediction |
+|---|---|---|
+| D7 | The old floorplan, D at 4 columns, 60% | over its tracks, at the foot of the macro nearest the mesh |
+| D8 | sides at 4 columns | over its tracks at the upper macros; less than at 8 columns |
+| D9 | facing at 4 columns, detailed routing | under 20 violations at the end, 6.2 to 6.5 ns slow with extracted wires |
