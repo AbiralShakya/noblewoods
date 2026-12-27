@@ -543,12 +543,18 @@ def _compile_design(spec, base: Path) -> CompiledChip:
         if hbm["timing"] not in OPTIONS["hbm_timing"][0]:
             _err("memory.hbm.timing", f"{hbm['timing']!r}", "closed_form, " + ", ".join(OPTIONS["hbm_timing"][0]))
         edits["accuracy"] = {"hbm_timing": hbm["timing"]}
-    fp = _keys(spec.get("floorplan"), "floorplan", ("controller_length_mm", "bus_clock_ratio"))
+    fp = _keys(spec.get("floorplan"), "floorplan", ("controller_length_mm", "bus_clock_ratio", "outline_mm"))
     if fp.get("bus_clock_ratio") not in DERIVED and fp["bus_clock_ratio"] != 1:
         from vlsr.bus_clock import ROWS
         if type(fp["bus_clock_ratio"]) not in (int, float) or fp["bus_clock_ratio"] not in ROWS:
             _err("floorplan.bus_clock_ratio", f"{fp['bus_clock_ratio']!r} is not characterized", ", ".join(map(str, ROWS)))
         edits["bus_clock_ratio"] = int(fp["bus_clock_ratio"])
+    if fp.get("outline_mm") not in DERIVED:
+        from vlsr.bus_edge import checked_outline
+        try:
+            edits["outline_mm"] = list(checked_outline(fp["outline_mm"], "floorplan.outline_mm"))
+        except ValueError as error:
+            raise ChipSpecError(str(error)) from error
     if fp.get("controller_length_mm") not in DERIVED:
         edits["controller_length_mm"] = _real(fp["controller_length_mm"], "floorplan.controller_length_mm",
                                               "a positive length in mm")

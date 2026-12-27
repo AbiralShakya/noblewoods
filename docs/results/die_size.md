@@ -1,11 +1,11 @@
 # Why 840 mm2? (Dec 27, 2026)
 
-**Because a scanner prints at most 26 x 33 mm, 858 mm2, and the large accelerators sit just under it. The repository took the round number and never gave the reason.** It hides three things. A square die of 840 mm2 cannot be printed. The rebalanced chip starts to wait for its edge at about 330 mm2, so its last 500 mm2 give less than its first. And for each wafer, four dies of 210 give more tokens than one of 840 at nearly any defect density, while for each dollar of package one large die wins.
+**Because a scanner prints at most 26 x 33 mm, 858 mm2, and the large accelerators sit just under it. The repository took the round number and never gave the reason.** It hides three things. A square die of 840 mm2 cannot be printed. With two memory stacks the rebalanced chip starts to wait for its edge near 590 mm2, and as a square of 840 it gives 19% less for each mm2 than at 500. And for each wafer, four dies of 210 give more tokens than one of 840 at nearly any defect density, while for each dollar of package one large die wins.
 
-**Corrected the same day ([two_sides.md](two_sides.md)).** The engine, and so this page, counts bus wires along the whole side of the die. They start under the memory stacks, 12.8 mm wide each. So two sides give an 840 mm2 die 1.20 times the wires and not 2, and the split 1.08 times the speed and not 1.22: **840 is not shown to be the best size again.** And two stacks do not fit one side of a die under 681 mm2, so smaller dies have two sides already and more wires than counted here: by hand the rebalanced chip starts to wait for its edge near **590 mm2, not at 331 to 355**. The plain chips and the yields are untouched.
+**Corrected the same day.** The first run counted bus wires along the whole side of the die. They start under the memory stacks, 12.8 mm wide each, and the chips the count touches were priced again with it ([edge_wires.md](edge_wires.md), `accuracy.bus_edge: stacks`). Up to 681 mm2 two stacks stand on two sides and bring in up to twice the wires, so the rebalanced chip is up to 11% faster at 400 to 600 mm2; one stack on a large die brings in 0.60 of them, so Qwen3-8B's rebalanced chip is 15% slower at 840. The edge took over at 331 to 355 mm2 by the first count.
 
 Decode, 16 users, 4,096 tokens, INT8 weights, 45 nm, 25 C, the engine's published clock of 6.02 ns. Speeds and energies are **simulations** by this engine; yields and prices are **estimates**; no chip exists. Predictions, written first, in two parts: [die_size.md](../predictions/die_size.md).
-`python repro/die_size/run.py one`, `run.py two`, `four.py`, then `report.py`: about ten minutes with two workers, and it resumes.
+`python repro/die_size/run.py one`, `four.py`, `python repro/edge_wires/run.py sizes`, then `report.py`: about a quarter of an hour with two workers, and it resumes.
 
 ![Tokens a second for each mm2 against die size](die_size.svg)
 
@@ -22,7 +22,7 @@ So 840 is the size of the largest class of accelerator, not of all of them.
 
 **In this repository** the number is in the first commit (Dec 10), in `fabric_hbm.yaml`, as "square 45 nm die area budget". No reason is given. The engine refuses more than 850, which its catalog calls a round number. The 29.0 mm side is the square root of 840 and nothing more.
 
-**A square of 29.0 mm does not fit a field 26 mm wide.** The largest square is 26 x 26, 676 mm2. A real die of 840 is about 26 x 32.3 mm. Its HBM side would carry 0.90 times the wires we count, or 1.11 times, depending on which side it is (by hand).
+**A square of 29.0 mm does not fit a field 26 mm wide.** The largest square is 26 x 26, 676 mm2. A real die of 840 is about 26 x 32.3 mm. Its bus has 1.06 times the wires of the square with both stacks on a side of 32.3 mm, and 1.19 times with one on each side of 26.0.
 
 **What the choice assumes:** one die, no chiplets, every die works, and silicon costs nothing.
 
@@ -37,45 +37,51 @@ So 840 is the size of the largest class of accelerator, not of all of them.
 |---:|---:|---:|---:|---:|---:|---:|
 | 210 | 80.3, 0.38 | 79.9, 0.38 | 1.00 | 68.4, 0.33 | 105.8, 0.50 | 1.55 |
 | 300 | 119.5, 0.40 | 158.0, 0.53 | 1.32 | 100.5, 0.34 | 153.9, 0.51 | 1.53 |
-| 400 | 158.8, 0.40 | 274.2, 0.69 | 1.73 | 162.3, 0.41 | 204.3, 0.51 | 1.26 |
-| 500 | 196.4, 0.39 | 340.2, 0.68 | 1.73 | 191.9, 0.38 | 246.5, 0.49 | 1.28 |
-| 600 | 266.2, 0.44 | 383.1, 0.64 | 1.44 | 217.6, 0.36 | 320.7, 0.53 | 1.47 |
-| 720 | 305.7, 0.42 | 437.8, 0.61 | 1.43 | 270.3, 0.38 | 376.1, 0.52 | 1.39 |
-| 840 | 370.4, 0.44 | 492.9, 0.59 | 1.33 | 300.0, 0.36 | 395.3, 0.47 | 1.32 |
+| 400 | 158.8, 0.40 | 281.7, 0.70 | 1.77 | 162.3, 0.41 | 204.1, 0.51 | 1.26 |
+| 500 | 196.4, 0.39 | 364.3, 0.73 | 1.85 | 191.8, 0.38 | 245.7, 0.49 | 1.28 |
+| 600 | 266.2, 0.44 | 424.9, 0.71 | 1.60 | 217.1, 0.36 | 300.8, 0.50 | 1.39 |
+| 720 | 305.7, 0.42 | 437.8, 0.61 | 1.43 | 268.0, 0.37 | 334.2, 0.46 | 1.25 |
+| 840 | 370.4, 0.44 | 492.9, 0.59 | 1.33 | 296.2, 0.35 | 334.5, 0.40 | 1.13 |
 <!-- end -->
 
-**The equation.** An expert's weights wait for the loader or for the bus, and all of the bus crosses one side of the die. Its results leave by the same bus, a quarter as many bytes again. With $n$ arrays that load $r$ rows a clock, a side of $S$ mm and 234 bytes a clock through each mm of it (half of metals 8 and 10), the bus is the slower one when
+**The equation.** An expert's weights wait for the loader or for the bus, and all of the bus starts under the stacks. Its results leave by the same bus, a quarter as many bytes again. With $n$ arrays that load $r$ rows a clock, a die of $A$ mm2, $E$ mm of edge where wires start and 234 bytes a clock through each mm of it (half of metals 8 and 10), the bus is the slower one when
 
-$$1.25 \times 64\,r\,n > 234\,S, \qquad n = \frac{S^2 - F}{a}$$
+$$1.25 \times 64\,r\,n > 234\,E, \qquad n = \frac{A - F}{a}$$
 
-where $F$ = 60 mm2 for two stacks' controllers and buffers and $a$ is an array with its share of everything, 74 mm2 plain and 81 to 86 rebalanced. Logic grows with $S^2$ and the edge with $S$.
+where $F$ = 60 mm2 for two stacks' controllers and buffers and $a$ is an array with its share of everything, 74 mm2 plain and 81 to 86 rebalanced. $E$ is 17.3 mm a stack, its own 12.8 and the two ends of its controllers, and never more than the side it stands on. Two stacks give 34.6 mm on two sides, and 26.1 to 29.0 on one side of a square from 681 mm2 on. **Logic grows with the die and the edge with the stacks.**
 
-| By hand | The edge takes over at |
+| By hand, two stacks | The edge takes over at |
 |---|---:|
-| Plain, 8 rows | 842 mm2, all but the scanner's field itself |
-| Rebalanced, 16 rows | **331 to 355 mm2** |
-| Rebalanced, HBM on two sides | 1,003 to 1,099 mm2: never, below the field |
+| Plain, 8 rows | 843 mm2, all but the scanner's field itself |
+| Rebalanced, 16 rows | **575 to 602 mm2** |
 
-The engine agrees at every size run. The rebalanced chip waits for its edge in 0% of its step at 300 mm2, 37% at 400 and 48% at 840; the plain chip never does. Qwen3-8B never does either: its products hold a tile for 16 clocks or more, and the bus needs fewer.
+The engine agrees at every size run. The rebalanced chip waits for its edge in none of its step up to 600 mm2, 45% at 720 and 48% at 840; the plain chip never does. Qwen3-8B, with one stack, meets its edge as well: the rebalanced chip from 600 mm2 on, for 42 to 48% of its step.
 
-- **Rebalanced, Qwen4-35B-A3B: best at 400 to 500 mm2**, 0.69 tokens a second for each mm2, and 14% less at 840.
+- **Rebalanced, Qwen4-35B-A3B: best at 500 mm2**, 0.73 tokens a second for each mm2, within 4% from 400 to 600, and 19% less at 840.
 - **Plain: no best size.** It gains a little up to 840, as two stacks' 60 mm2 are shared by more arrays.
-- **Qwen3-8B: flat within 12%** for the rebalanced chip. Whole arrays leave gaps, so differences of 5% between neighbours are rounding.
+- **Qwen3-8B, rebalanced: flat within 5% up to 600 mm2**, then 22% less at 840, for want of wires. A second stack brings them: 415.0 tokens a second at 840 and not 334.5.
 
-**It turns round if the HBM sits on two sides.** The engine sends the whole bus through one side even where its own rules place the two stacks on two. With twice the wires the 840 mm2 rebalanced chip gives 601.7 tokens a second and not 492.9, 1.22 times, and 0.72 for each mm2, a little more than at 400 (0.70). Then 840 is the best size again. It adds no logic; the second side's wires are not laid out.
+**It turns round with the outline.** The square is the worst shape near 840: both stacks just fit on one side. A die 26.0 mm wide has one on each of two sides.
+
+| Rebalanced, Qwen4-35B-A3B | Square | 32.3 wide x 26.0 | 26.0 wide |
+|---|---:|---:|---:|
+| 720 mm2 | 437.8 | - | 484.0 |
+| 840 mm2 | 492.9 | 504.5 | 531.2 |
+
+At 26.0 wide the loss from 500 to 840 mm2 is 13% and not 19%. **840 is not the best size for each mm2 either way.**
 
 **Energy, mJ a token.** "Same traffic" gives every fleet the same silicon and 0.38 (Qwen4-35B-A3B) or 0.33 tokens a second for each mm2, with idle power charged.
 
 | Die, mm2 | Qwen4-35B-A3B, never idle: plain, rebalanced | same traffic | Qwen3-8B, never idle | same traffic |
 |---:|---:|---:|---:|---:|
 | 210 | 422, 411 | 423, 411 | 326, 252 | 326, 328 |
-| 400 | 260, 177 | 268, 261 | 216, 193 | 240, 239 |
-| 600 | 195, 153 | 214, 206 | 197, 170 | 206, 206 |
-| 840 | 170, 141 | 183, 175 | 181, 167 | 187, 189 |
+| 400 | 260, 175 | 268, 261 | 216, 193 | 240, 239 |
+| 600 | 195, 146 | 214, 207 | 197, 173 | 206, 205 |
+| 840 | 170, 141 | 183, 175 | 181, 174 | 186, 187 |
 
 A large die saves energy because fewer stacks stand by. At the same traffic the two ways of filling are within 5%.
 
-**7 nm: by hand only.** The engine takes a 45 nm outline of at most 850 mm2 and shrinks it, so it cannot fill a large 7 nm die; that needs a change in `vlsr/fabric.py`. There an array with its parts is 7 to 8 mm2 and the engine's bus carries 3.4 times the bytes a clock through each mm. The same equation then puts the edge at about 85 mm2 plain and 30 rebalanced, under the 202 mm2 that the stacks ask for. **At 7 nm every die that can hold its HBM waits for its edge**, if filled with arrays of this kind and used for experts.
+**7 nm:** [split_by_node.md](split_by_node.md) has the runs. An array with its parts is 7 to 8 mm2 there and each mm of edge carries 1.7 times the wires, so the edge takes over at far smaller dies.
 
 ## 3. Yield and cost
 
@@ -85,8 +91,8 @@ Negative binomial, $Y = (1 + AD/\alpha)^{-\alpha}$, with $\alpha$ = 2. **The def
 |---|---:|---:|---:|---:|---:|
 | Good dies of 840 mm2 (share) | 40 (0.68) | 29 (0.50) | 17 (0.30) | 11 (0.20) | 6 (0.10) |
 | Good dies of 210 mm2 (share) | 251 (0.90) | 228 (0.82) | 190 (0.68) | 161 (0.58) | 120 (0.43) |
-| Thousand tokens/s a wafer, rebalanced, Qwen4-35B-A3B, dies of 400 | 31.0 | 26.1 | 19.2 | 14.7 | 9.4 |
-| Thousand tokens/s a wafer, rebalanced, Qwen4-35B-A3B, dies of 600 | 24.9 | 19.5 | 12.9 | 9.1 | 5.3 |
+| Thousand tokens/s a wafer, rebalanced, Qwen4-35B-A3B, dies of 400 | 31.9 | 26.8 | 19.7 | 15.1 | 9.6 |
+| Thousand tokens/s a wafer, rebalanced, Qwen4-35B-A3B, dies of 600 | 27.6 | 21.6 | 14.3 | 10.1 | 5.8 |
 | Thousand tokens/s a wafer, rebalanced, Qwen4-35B-A3B, dies of 840 | 19.5 | 14.2 | 8.4 | 5.6 | 3.0 |
 | The same, four of 210 sharing a step | 24.3 | 22.0 | 18.4 | 15.6 | 11.6 |
 
@@ -98,22 +104,25 @@ With $\alpha$ of 1 and 5 an 840 mm2 die yields 0.54 and 0.46 at 0.1, so $D$ matt
 |---|---:|---:|---:|
 | Qwen4-35B-A3B, plain | 370.4 | 223.0 (-40%) | 321 |
 | Qwen4-35B-A3B, rebalanced | 492.9 | 387.1 (-21%) | 320 |
-| Qwen3-8B, plain | 300.0 | 254.0 (-15%) | 274 |
-| Qwen3-8B, rebalanced | 395.3 | 391.4 (-1%) | 423 |
+| Qwen3-8B, plain | 296.2 | 254.0 (-14%) | 274 |
+| Qwen3-8B, rebalanced | 334.5 | 391.4 (+17%) | 423 |
 
+- **Four dies bring four stacks' edge.** That is why they beat one die with one stack on Qwen3-8B. With two stacks the 840 mm2 die gives 415.0.
 - **What the split costs is work done four times and two arrays fewer, not the links.** The links take 14 to 24 uJ a token of 236 to 351 mJ. At the measured 0.29 pJ a bit of a [published die-to-die link](https://doi.org/10.1109/jssc.2026.3651425), about twice the engine's, they stay at 0.02% or less. Each port's 256 GB/s needs 0.2 to 1.6 mm of edge at the [published 165 to 1,317 GB/s a mm](https://www.uciexpress.org/_files/ugd/0c1418_dc86d84bd42446dcb864480002db8f05.pdf). The silicon of the ports is not charged; 10% of a die is a common assumption, and these dies have 2 to 10% left.
 - **For each wafer the four small dies win** from 0.01 defects a cm2 up for the rebalanced chip and from 0.06 for the plain one; on Qwen3-8B always. At 0.1 they give 22.0 thousand tokens a second against 14.2.
 - **Spare arrays take most of that away.** If one array in nine may be dead and every die is sold with eight, 0.1 defects give the 840 mm2 die 19.9 thousand. Real large dies do this: the H100 is sold with 132 of its 144 processor blocks on, by the same NVIDIA page.
 - **For each dollar of package one large die wins**, at every density here. HBM is $429 a stack and a good 840 mm2 die $79 (at 0.1, 45 nm wafer prices). One package costs $1,369, or $2.78 for each token a second; four dies with four stacks $2,399, or $6.20; with two stacks shared among them, a route nobody has shown here, still $3.62 at the same speed.
-- **Small dies alone are slower for each user:** 6.6 tokens a second on Qwen3-8B against 24.7.
+- **Small dies alone are slower for each user:** 6.6 tokens a second on Qwen3-8B against 20.9.
 
 ## What to do with it
 
 1. Keep 840 as the size for a comparison at the scanner's limit, and give the reason. Draw it 26 x 32.3 mm.
-2. Proposed, not made, since it voids stored results: let `controller_route` take the sides the stacks sit on and the die's true outline, and let the 7 nm path take an outline of its own.
-3. Do not quote the rebalanced chip's gain at one size only: 1.73 times plain at 400 mm2, 1.33 at 840.
+2. The engine now takes both, when asked: `accuracy: {use: corrected, bus_edge: stacks}` and `floorplan: {outline_mm: [26.0, 32.3]}`, at 7 nm too.
+3. Do not quote the rebalanced chip's gain at one size only: 1.85 times plain at 500 mm2, 1.33 at 840.
 
 ## Against the predictions
+
+As first run, on the old count of wires. The predictions for the new count are in [edge_wires.md](edge_wires.md).
 
 | | Predicted | Found |
 |---|---|---|

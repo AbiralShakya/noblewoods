@@ -195,6 +195,8 @@ def _mutate(d, chip, model):
         _set_hbm_device(next(t for t in hw["tiers"] if t["name"] == "hbm"), e["hbm_device"])
     if "controller_length_mm" in e:
         hw["dies"][0]["controller_length_mm"] = e["controller_length_mm"]
+    if "outline_mm" in e:
+        hw["dies"][0].update(outline_mm=list(e["outline_mm"]), area_mm2=e["outline_mm"][0] * e["outline_mm"][1])
     if "bus_clock_ratio" in e:
         hw["dies"][0]["bus_clock_ratio"] = e["bus_clock_ratio"]
     if "array_count" in e:
@@ -331,7 +333,7 @@ def _dies(hardware):
         if isinstance(node, dict):
             rows = node.get("dies")
             if isinstance(rows, list) and rows and all(isinstance(d, dict) and "area_mm2" in d for d in rows):
-                return [{k: d.get(k) for k in ("name", "role", "node", "area_mm2", "node_scaling") if k in d}
+                return [{k: d.get(k) for k in ("name", "role", "node", "area_mm2", "outline_mm", "node_scaling") if k in d}
                         for d in rows]
             stack.extend(node.values())
         elif isinstance(node, list):

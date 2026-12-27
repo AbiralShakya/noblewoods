@@ -1,0 +1,234 @@
+[
+{
+"chip": "nw45_vlsr_realistic",
+"model": "qwen4_35b_a3b",
+"count": null,
+"outline": null,
+"tokens_per_s": 305.6397153133889,
+"mj_per_token": 186.81952991929577
+},
+{
+"chip": "nw45_vlsr_realistic",
+"model": "qwen4_35b_a3b",
+"count": "stacks",
+"outline": null,
+"tokens_per_s": 305.6397153133889,
+"mj_per_token": 186.81952991929577
+},
+{
+"chip": "nw45_vlsr_realistic",
+"model": "qwen4_35b_a3b",
+"count": "stacks",
+"outline": [
+32.3,
+26.0
+],
+"tokens_per_s": 305.64331362940015,
+"mj_per_token": 186.82692474876694
+},
+{
+"chip": "nw45_vlsr_realistic",
+"model": "qwen4_35b_a3b",
+"count": "stacks",
+"outline": [
+26.0,
+32.3
+],
+"tokens_per_s": 305.650848972885,
+"mj_per_token": 186.84567373238568
+},
+{
+"chip": "nw45_vlsr2",
+"model": "qwen4_35b_a3b",
+"count": null,
+"outline": null,
+"tokens_per_s": 435.268529507155,
+"mj_per_token": 157.89153492580294
+},
+{
+"chip": "nw45_vlsr2",
+"model": "qwen4_35b_a3b",
+"count": "stacks",
+"outline": null,
+"tokens_per_s": 435.268529507155,
+"mj_per_token": 157.89153492580294
+},
+{
+"chip": "nw45_vlsr2",
+"model": "qwen4_35b_a3b",
+"count": "stacks",
+"outline": [
+32.3,
+26.0
+],
+"tokens_per_s": 435.27572420908945,
+"mj_per_token": 157.89646040987338
+},
+{
+"chip": "nw45_vlsr2",
+"model": "qwen4_35b_a3b",
+"count": "stacks",
+"outline": [
+26.0,
+32.3
+],
+"tokens_per_s": 435.29076745847834,
+"mj_per_token": 157.9090221929296
+},
+{
+"chip": "nw45_vlsr_realistic_128",
+"model": "qwen4_35b_a3b",
+"count": null,
+"outline": null,
+"tokens_per_s": 351.15509578639876,
+"mj_per_token": 173.48537176346963
+},
+{
+"chip": "nw45_vlsr_realistic_128",
+"model": "qwen4_35b_a3b",
+"count": "stacks",
+"outline": null,
+"tokens_per_s": 351.15509578639876,
+"mj_per_token": 173.48537176346963
+},
+{
+"chip": "nw7_vlsr_realistic",
+"model": "qwen4_35b_a3b",
+"count": null,
+"outline": null,
+"tokens_per_s": 346.8364034001877,
+"mj_per_token": 107.73330865625975
+},
+{
+"chip": "nw7_vlsr_realistic",
+"model": "qwen4_35b_a3b",
+"count": "stacks",
+"outline": null,
+"tokens_per_s": 346.8354575798874,
+"mj_per_token": 107.73346890175353
+},
+{
+"chip": "nw7_vlsr_realistic",
+"model": "qwen4_35b_a3b",
+"count": "outline",
+"outline": null,
+"tokens_per_s": 346.78799941478655,
+"mj_per_token": 107.74186132286067
+},
+{
+"chip": "nw45_vlsr_realistic",
+"model": "qwen3_8b",
+"count": null,
+"outline": null,
+"tokens_per_s": 260.9604966415624,
+"mj_per_token": 241.15646717717232
+},
+{
+"chip": "nw45_vlsr_realistic",
+"model": "qwen3_8b",
+"count": "stacks",
+"outline": null,
+"tokens_per_s": 260.9604966415624,
+"mj_per_token": 241.15646717717232
+},
+{
+"chip": "nw45_vlsr_realistic",
+"model": "qwen3_8b",
+"count": "stacks",
+"outline": [
+32.3,
+26.0
+],
+"tokens_per_s": 260.9604966415624,
+"mj_per_token": 241.1664597228242
+},
+{
+"chip": "nw45_vlsr_realistic",
+"model": "qwen3_8b",
+"count": "stacks",
+"outline": [
+26.0,
+32.3
+],
+"tokens_per_s": 260.9604966415624,
+"mj_per_token": 241.19116201052364
+},
+{
+"chip": "nw45_vlsr2",
+"model": "qwen3_8b",
+"count": null,
+"outline": null,
+"tokens_per_s": 378.14402958196484,
+"mj_per_token": 210.34613156066422
+},
+{
+"chip": "nw45_vlsr2",
+"model": "qwen3_8b",
+"count": "stacks",
+"outline": null,
+"tokens_per_s": 378.14402958196484,
+"mj_per_token": 210.34613156066422
+},
+{
+"chip": "nw45_vlsr2",
+"model": "qwen3_8b",
+"count": "stacks",
+"outline": [
+32.3,
+26.0
+],
+"tokens_per_s": 378.3117304192277,
+"mj_per_token": 210.3198568174516
+},
+{
+"chip": "nw45_vlsr2",
+"model": "qwen3_8b",
+"count": "stacks",
+"outline": [
+26.0,
+32.3
+],
+"tokens_per_s": 378.31174399580567,
+"mj_per_token": 210.33691572781063
+},
+{
+"chip": "nw45_vlsr_realistic_128",
+"model": "qwen3_8b",
+"count": null,
+"outline": null,
+"tokens_per_s": 326.70455914734225,
+"mj_per_token": 222.4894669175853
+},
+{
+"chip": "nw45_vlsr_realistic_128",
+"model": "qwen3_8b",
+"count": "stacks",
+"outline": null,
+"tokens_per_s": 326.70455914734225,
+"mj_per_token": 222.4894669175853
+},
+{
+"chip": "nw7_vlsr_realistic",
+"model": "qwen3_8b",
+"count": null,
+"outline": null,
+"tokens_per_s": 296.8650746773466,
+"mj_per_token": 122.92420488715675
+},
+{
+"chip": "nw7_vlsr_realistic",
+"model": "qwen3_8b",
+"count": "stacks",
+"outline": null,
+"tokens_per_s": 296.8650746773466,
+"mj_per_token": 122.92418239259322
+},
+{
+"chip": "nw7_vlsr_realistic",
+"model": "qwen3_8b",
+"count": "outline",
+"outline": null,
+"tokens_per_s": 296.78041674998394,
+"mj_per_token": 122.9451704810851
+}
+]

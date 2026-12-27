@@ -195,14 +195,14 @@ READ = {
     "compute.vector.lanes": ANY, "compute.vector.banks_per_array": ANY, "compute.vector.dividers": ANY, "compute.special_units.sfu": ("measured",),
     "memory.sram": ANY, "memory.hbm.generation": ANY, "memory.hbm.stacks": ANY, "memory.hbm.controller_slice": ANY, "memory.hbm.pin_rate_gbps": ANY, "memory.hbm.stack_dice": ANY,
     "memory.hbm.die_gibit": ANY, "memory.hbm.column_spacing": ("jedec_hbm3",), "memory.placement_order": ("state_first",), "memory.hbm.timing": ("ramulator",),          # the sheet has one stream rate, of that model
-    "floorplan.controller_length_mm": ANY, "floorplan.bus_clock_ratio": ANY, "package.kind": ("interposer_25d",), "package.dies": ANY, "package.die_to_die": ANY, "system.chips": ANY,
+    "floorplan.controller_length_mm": ANY, "floorplan.bus_clock_ratio": ANY, "floorplan.outline_mm": ANY, "package.kind": ("interposer_25d",), "package.dies": ANY, "package.die_to_die": ANY, "system.chips": ANY,
     "system.scale_up": ANY, "choices.weight_prefetch": ("auto", "on"), "choices.sampling": ANY, "choices.attention_folds": ("overlapped",), "choices.gdn_qk_l2norm": ANY,
     "choices.score_buffers": ("separate",), "choices.fp32_matmul_lowering": ("dtype",), "choices.recurrent_replay_window": ANY, "choices.recurrent_replay_products": ANY,
     "power.clock_gating": ("arrays+vector",), "power.power_gating": ("race_to_idle",), "thermal.mode": ("fixed",), "thermal.junction_c": (25, 25.0), "options.mapper": ANY,
 }
 # accuracy: the sheet is written with these corrections in it, so each must be on; and these it reads through the chip. The rest it has no term for.
 WRITTEN_IN = {"fused_stages": ("in_series",), "expert_weights": ("streamed",), "weight_load": ("skewed", "dot_tiles"), "array_drain": ("by_format",), "hbm_controller_energy": ("by_activation",), "package_wires": ("solved",)}
-THROUGH = ("corner", "sram_clock", "sram_bitline", "sram_leakage", "sram_cell", "array_glitches", "int8_zeros", "array_feeding", "bus_repeaters", "bus_cross_section", "hbm_phy", "hbm_data",
+THROUGH = ("corner", "sram_clock", "sram_bitline", "sram_leakage", "sram_cell", "array_glitches", "int8_zeros", "array_feeding", "bus_repeaters", "bus_cross_section", "bus_edge", "hbm_phy", "hbm_data",
            "hbm_standby", "hbm_refresh_gap", "sum_readback", "expert_tokens", "node_chain", "node_sram_energy")
 OVERRIDES = re.compile(r"hardware\.tiers\.(local|sram)\.(size|regions|active_banks_per_region)|workload\.precision\.(weights|activations|kv_cache|state|compute)")
 NOT_HARDWARE = ("chip", "notes", "options", "_source")

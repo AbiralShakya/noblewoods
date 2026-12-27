@@ -3,6 +3,9 @@ controller:
   technology: "45nm"
   layer: M8
   maximum_track_share: 0.5
+  stack_edge:
+    phy_mm2: 8.0
+    source: "Interface of one HBM stack on the die, from this repository's own chip floorplan (data/derivations/chip_grid.json); the same at every node. With the stack's controllers it makes the block, as wide as the stack, whose two ends let bus wires out sideways (accuracy.bus_edge)."
   placement:
     handoff_cycles: 2
     maximum_wire_perimeters: 2
