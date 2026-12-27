@@ -16,6 +16,8 @@ The RTL's sums are exact: 1,504 of 1,504 in six programs with 4 columns, both re
 | facing, no wider | 4 | 280 x 2,834 | | 0 | 44%, 45% | 4.31 | 6.24 ns |
 | sides | 4 | 280 x 2,834 | | 0 | 46%, 44% | 4.25 | 6.21 ns |
 | old floorplan (control) | 4 | 280 x 2,834 | | 0 | 45%, 45% | 4.33 | 6.32 ns |
+| stacked: C's floorplan (control) | 8 | 381 x 3,819 | still over its tracks after 11 passes | not reached | | | 6.50 ns |
+| narrow: facing at that width | 8 | 381 x 3,819 | still over its tracks after 11 passes | not reached | | | 6.29 ns |
 
 "Early" is global routing of the placed block before its clock tree and timing repair. Period is the 6.2 ns asked plus the worst shortfall at the slow library, wires estimated, before routing. A and C are from [array_layout.md](array_layout.md): A 6.24, C 6.26 and 316 tracks over.
 
@@ -23,7 +25,7 @@ The RTL's sums are exact: 1,504 of 1,504 in six programs with 4 columns, both re
 
 - **C's read lanes double because the multiplexers sit by the mesh.** Both macros of a pair then send 64 lanes past every other pair. With the macros pin edge to pin edge and the multiplexers in the 28 um between them, a pair sends 64 lanes, as in A.
 - **Wider cells give each column more vertical tracks.** At 41 um a column has 147 tracks on metal 4 and 147 on metal 6, and carries 128 weight wires, 32 of return and 32 of sums: 65% by hand, before anything else. At 58 um it is 46%. The block is lower by the same factor, so the bus is shorter too.
-- **Not proven yet: that facing is what does it.** At 4 columns the old floorplan has no overflow either, because its macros stand only 4 deep, as A's do at 8 columns. The control that decides, D at 8 columns in C's own floorplan ("stacked") against facing at that same width ("narrow"), was still in its passes.
+- **Not proven yet: that facing is what does it.** At 4 columns the old floorplan has no overflow either, because its macros stand only 4 deep, as A's do at 8 columns. The control that decides, D at 8 columns in C's own floorplan ("stacked") against facing at that same width ("narrow"), had not finished: both were still over their tracks after 11 passes of 50. So width, not facing alone, may be what decides.
 - "facing" at 442 um needed over 30 passes, and 9.51 m of wire where "flat" took 7.81 at the same early step. It is at the edge; "flat" is not.
 - **The weights need two metal layers where they enter.** 1,024 pins do not fit over 8 columns on metal 6 alone at the pin tool's spacing.
 
