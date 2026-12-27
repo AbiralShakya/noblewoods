@@ -101,8 +101,8 @@ def _simulate(model: str, chip: Any, phase: str, batch: int, context: int) -> Di
     if not one["feasible"]:
         raise FollowError(one["infeasible"])
     rows = _operations(seen[-1])["by_name"] if seen else []
-    from vlsr.same_traffic import idle_w
-    return json.loads(json.dumps({"one": one, "idle_w": idle_w(reports[-1]["background"].get("by_component_w")) if reports else None, "operations": [{k: r[k] for k in ("name", "count", "time_s", "energy_j", "bound_by")} for r in rows]}, default=str))
+    from vlsr.same_traffic import of_report
+    return json.loads(json.dumps({"one": one, "idle_w": of_report(reports[-1]) if reports else None, "operations": [{k: r[k] for k in ("name", "count", "time_s", "energy_j", "bound_by")} for r in rows]}, default=str))
 
 
 def _job(arguments):

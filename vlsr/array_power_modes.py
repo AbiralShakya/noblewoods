@@ -123,7 +123,7 @@ def apply(energy: Dict[str, float], kernel_energy: Sequence[Mapping[str, float]]
         energy[ck] = clock
         energy["static"] = old["static"] - max(0.0, saved_leak)
         summary.update(stretches=len(st), gated_stretches=len(long_), power_gated_s=gated_long,
-                       leak_saved_j=max(0.0, saved_leak), wakes=len(long_))
+                       leak_saved_j=max(0.0, saved_leak), wakes=len(long_), waiting_saves_w=leak_w * (1 - off))
     else:
         clock = p_ng * span + p_g * gate_ratio * idle_total
         d_mac = d_leak = 0.0; vs = []

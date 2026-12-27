@@ -85,7 +85,7 @@ energy_floor_j, actual_time_s, actual_energy_j, time_gap_s, energy_gap_j, proven
 
 ## `background`
 
-`static_power_w, static_power_source, step_time_s, energy_j (= static_power_w × step_time_s), by_component_w, provenance,
+`static_power_w, static_power_source, step_time_s, energy_j (= static_power_w × step_time_s), by_component_w, waiting_w (while it waits, arrays switched off; null if it cannot), provenance,
 evidence, note`
 
 ## `evidence` values

@@ -151,3 +151,15 @@ def test_the_same_traffic_charges_the_faster_chip_for_waiting():
     assert ratio(3.0, 0.050, 30.0, 2.5, 0.030, 30.0) == pytest.approx((2.5 + 30.0 * 0.020) / 3.0)          # finishing sooner saved 0.5 J, waiting costs 0.6
     assert ratio(3.0, 0.050, 30.0, 3.0 - 30.0 * 0.020, 0.030, 30.0) == pytest.approx(1.0)                  # a gain that saves standing power only saves nothing
     assert ratio(3.0, 0.050, None, 2.5, 0.030, 30.0) is None
+
+
+def test_a_waiting_chip_has_its_arrays_off_if_it_can_switch_them_off():
+    """A step of 50 ms with 34 W of leakage and standby, 6 W of it in arrays that were off for 20 ms and woke once for 3 uJ. While the chip waits they stay off."""
+    from vlsr.same_traffic import of_report, waiting_w
+    saved = 6.0 * (1 - 6e-4) * 0.020 - 3e-6
+    modes = {"leak_saved_j": saved, "waiting_saves_w": 6.0 * (1 - 6e-4)}
+    assert waiting_w(34.0 * 0.050 - saved, 0.050, modes) == pytest.approx(34.0 - 6.0 * (1 - 6e-4))
+    assert waiting_w(34.0 * 0.050, 0.050, None) is None
+    background = {"by_component_w": {"static": 31.6, "clock:mxu": 8.0}, "waiting_w": 28.0}
+    assert of_report({"background": background}) == 28.0
+    assert of_report({"background": {**background, "waiting_w": None}}) == 31.6

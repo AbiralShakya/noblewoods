@@ -341,7 +341,7 @@ def run_all(studies: Sequence[Study], workers: Optional[int] = None, refused: An
 def _simulate(s: Study) -> Dict[str, Any]:
     from vlsr import bundle, export, rack
     from vlsr.ideas.circuits import _without_ranges
-    from vlsr.same_traffic import idle_w
+    from vlsr.same_traffic import of_report
     with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(sys.stderr), _without_ranges(), _installed(s) as machines:
         try:
             chip, model = _files(s, Path(tmp))
@@ -382,7 +382,7 @@ def _simulate(s: Study) -> Dict[str, Any]:
             row["count"] += 1
         dies = [] if study_machine.is_tables(s.chip) else bundle.area(result)
         clock = bundle.timing(chip) if knobs.is_design(s.chip) else None
-        return {"tokens": report["tokens_per_step"], "step_s": report["summary"]["step_time_s"], "energy_j": report["summary"]["step_energy_j"], "idle_w": idle_w(report["background"].get("by_component_w")),
+        return {"tokens": report["tokens_per_step"], "step_s": report["summary"]["step_time_s"], "energy_j": report["summary"]["step_energy_j"], "idle_w": of_report(report),
                 "operations": list(ops.values()), "tensors": list(tensors.values()), "off_chip": sorted(off), "levels": [{k: level[k] for k in ("name", "capacity_bytes", "used_bytes", "location")} for level in rep["levels"]],
                 "die": {"used_mm2": sum(d["used_mm2"] for d in dies), "of_mm2": sum(d["area_mm2"] for d in dies), "parts": dies[0]["parts_mm2"]} if dies else study_machine.die(s.chip) if study_machine.is_tables(s.chip) else None,
                 "clock": clock, "array": _array(hw), "one": rack.baseline_of(report), "sources": study_machine.rows(s.chip) if study_machine.is_tables(s.chip) else [r for r in bundle.sources(result) if not any(r["input"].startswith(f"memory.{p.get('level')}.") for p in s.parts.values())], "mappers": bundle.mappers(result)["warning"], "priced": {**_priced(hw, result, chip, model, s), "step_s": report["summary"]["step_time_s"]}}

@@ -95,6 +95,7 @@ class BackgroundTerm(TypedDict):
     step_time_s: float                     # actual step time the background power is paid over
     energy_j: Optional[float]              # static_power_w * step_time_s
     by_component_w: dict                   # the background power by engine component (static, clock:<unit>, grid loss)
+    waiting_w: Optional[float]             # while it waits for the next batch, arrays switched off; None when the design cannot switch them off
     provenance: Provenance
     evidence: Evidence
     note: str

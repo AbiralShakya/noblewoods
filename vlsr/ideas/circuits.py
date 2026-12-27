@@ -427,9 +427,9 @@ def _run_job(k):
     from vlsr import export
     try:
         with _without_ranges(), applied(*((step,) if step else ())):
-            from vlsr.same_traffic import idle_w
+            from vlsr.same_traffic import of_report
             report = export.capture(model, chip, **point)[0]
-            return {**report["summary"], "idle_w": idle_w(report["background"].get("by_component_w"))}, None
+            return {**report["summary"], "idle_w": of_report(report)}, None
     except Exception as e:                      # a part that no longer fits at one end is an answer, not a crash
         return None, f"{type(e).__name__}: {e}"
 

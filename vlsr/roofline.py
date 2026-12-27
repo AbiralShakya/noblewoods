@@ -461,7 +461,10 @@ def _background(hw, result, step_time, components):
                     if components and step_time else {})
     asserted = (((result or {}).get("hardware") or {}).get("asserted") or {}).get("package.static_power_w") or {}
     static_src = asserted.get("source") or hw.package.source or None
-    return {"static_power_w": power if power is not None else (actual / step_time if actual and step_time else None),
+    from vlsr.same_traffic import waiting_w
+    modes = ((((result or {}).get("report") or {}).get("options") or {}).get("array_clock_gating") or {}).get("power_modes")
+    standing = sum(v for k, v in (components or {}).items() if k == "static" or k.startswith("static:"))
+    return {"waiting_w": waiting_w(standing, step_time, modes), "static_power_w": power if power is not None else (actual / step_time if actual and step_time else None),
             "static_power_source": static_src if static_w is not None else
             ("engine (static, clock and delivery-loss energy over the step)" if actual is not None else None),
             "step_time_s": step_time, "energy_j": energy, "by_component_w": by_component,

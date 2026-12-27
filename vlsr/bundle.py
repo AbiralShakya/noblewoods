@@ -206,9 +206,9 @@ def _pace(chip: str, model: str, phase: str, batch: int, context: int) -> Dict[s
     """The reference's step: its time, joules and idle watts."""
     from vlsr import cli_input
     from vlsr.roofline import roofline_report
-    from vlsr.same_traffic import idle_w
+    from vlsr.same_traffic import of_report
     report = roofline_report(cli_input.check_model(model), chip, phase=phase, batch=batch, context=context)
-    return {"step_s": report["summary"]["step_time_s"], "step_j": report["summary"]["step_energy_j"], "idle_w": idle_w(report["background"].get("by_component_w")), "tokens": report["tokens_per_step"]}
+    return {"step_s": report["summary"]["step_time_s"], "step_j": report["summary"]["step_energy_j"], "idle_w": of_report(report), "tokens": report["tokens_per_step"]}
 
 
 def make(point: Mapping[str, Any], *, name: Optional[str] = None, chip_file: Optional[str] = None, model_file: Optional[str] = None,
@@ -217,11 +217,11 @@ def make(point: Mapping[str, Any], *, name: Optional[str] = None, chip_file: Opt
     from vlsr import api, bundled, export
     from vlsr.compare import errors
     from vlsr.evaluate import tool_versions
-    from vlsr.same_traffic import idle_w
+    from vlsr.same_traffic import of_report
     chip, model = chip_file or bundled.chip(point["chip"]), model_file or bundled.model(point["model"])
     report, result = _evaluate(point, chip, model)
     tokens, step, joules = report["tokens_per_step"], report["summary"]["step_time_s"], report["summary"]["step_energy_j"]
-    idle, reference = idle_w(report["background"].get("by_component_w")), point.get("reference")
+    idle, reference = of_report(report), point.get("reference")
     if reference and reference_pace is None and reference != point["chip"]:
         reference_pace = _pace(bundled.chip(reference), model, point["phase"], point["batch"], point["context"])
     own = {"step_s": step, "step_j": joules, "idle_w": idle, "tokens": tokens}

@@ -5,8 +5,10 @@ machine then has other work, or sleeps. When both chips get a batch every T seco
 
     E(T) = E(step) + P_idle (T - step),   T the slower step
 
-P_idle is what the chip draws with its clocks stopped: leakage of the logic and standby and refresh of the memory. Logic that is switched off or memory in self-refresh would lower it,
-and a rack that turns whole machines off recovers the busy figure. So the truth of a deployment lies between the two.
+P_idle is what the chip draws with its clocks stopped: leakage of the logic and standby and refresh of the memory. A chip whose arrays are switched off in the pauses of a step
+(``logic.array_power_modes: race_to_idle``) has them off while it waits too: its P_idle is all the leakage less the arrays' share, not the mean over a step, in which they are on part of the time.
+Until 27 December 2026 the mean was charged. The one wake at the end of a wait, under 0.01 mJ, is left out. Memory in self-refresh would lower P_idle further, and a rack that turns whole
+machines off recovers the busy figure. So the truth of a deployment lies between the two.
 """
 from typing import Any, Mapping, Optional
 
@@ -16,6 +18,20 @@ def idle_w(by_component_w: Optional[Mapping[str, float]]) -> Optional[float]:
     if not by_component_w:
         return None
     return sum(v for k, v in by_component_w.items() if k == "static" or k.startswith("static:"))
+
+
+def waiting_w(static_j: float, step_s: float, modes: Optional[Mapping[str, Any]]) -> Optional[float]:
+    """Watts of a chip that waits with its arrays switched off, or None for one that cannot switch them off. ``static_j`` is what the step paid, with the arrays off in its long pauses."""
+    if not modes or "waiting_saves_w" not in modes or not step_s:
+        return None
+    return (static_j + modes["leak_saved_j"]) / step_s - modes["waiting_saves_w"]
+
+
+def of_report(report: Mapping[str, Any]) -> Optional[float]:
+    """Watts of the chip of a roofline report while it waits for its next batch."""
+    background = report.get("background") or {}
+    off = background.get("waiting_w")
+    return idle_w(background.get("by_component_w")) if off is None else off
 
 
 def ratio(before_j: float, before_s: float, before_idle_w: Optional[float], after_j: float, after_s: float, after_idle_w: Optional[float]) -> Optional[float]:
