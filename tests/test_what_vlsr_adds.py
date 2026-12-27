@@ -75,4 +75,4 @@ def test_the_page_quotes_the_stored_scores():
         assert next(line for line in page.splitlines() if line.startswith(f"| {name} |")).endswith(" | ".join(f"{b:,} of {a:,}, {c}" for a, b, c in got) + " |")
 
 
-FROZEN = ""
+FROZEN = "50078dd918f73ac7af17a759922636dc7ac7564d0ba05c99ed7cb54553aeb710"
