@@ -187,7 +187,7 @@ The step from 45 to 7 nm flatters SRAM: it compares OpenRAM's macro, which is lo
 ## Two things found in the engine
 
 1. **A shrunk die keeps the bus of the die before it shrank.** `vlsr/fabric.py` sizes the bus on the 840 mm2 outline (line 1671) and shrinks the die afterwards (line 2761), so `nw7_vlsr_realistic` has 45,280 wires where its 14.2 mm side has room for 22,180. Its published 346.8 tokens/s stand,
-because eight arrays do not need them; every larger 7 or 5 nm chip is too fast. These runs give the bus the die it is on. Proposed: call `_node_die_area` before the route is sized.
+because eight arrays do not need them; a chip with more arrays on that die comes out too fast. These runs give the bus the die it is on. Proposed: call `_node_die_area` before the route is sized.
 2. **The wire plane is held to 45 nm's 0.8 um pitch while the die edge uses 0.32.** With the first corrected, this alone would leave the 202 mm2 die 0.66 TB/s and not 0.84. Proposed: one pitch for both.
 
 `repro/split_by_node/run.py` makes both corrections from outside; nothing under `vlsr/` was changed.
