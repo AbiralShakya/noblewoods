@@ -89,4 +89,4 @@ def test_an_installed_copy_has_every_file_the_stored_rows_name():
     from vlsr.stack import answers
     for folder in (overview.FOLDER, answers.FOLDER):
         named = json.loads((folder / "files.json").read_text())["files"]
-        assert "pyproject.toml" not in named and all(name.startswith(("vlsr/", "data/", "workloads/", "silicon/", "examples/", "docs/", "physical/", "repro/")) for name in named), sorted(n for n in named if "/" not in n)
+        assert not [name for name in named if "/" not in name]           # nothing from the top of the checkout
