@@ -326,3 +326,17 @@ class TestBuildOptions(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_without_a_command_it_says_where_to_begin(capsys):
+    from vlsr.cli import main
+    assert main([]) == 2
+    err = capsys.readouterr().err
+    assert "vlsr ui" in err and "vlsr --help" in err and "required" not in err
+
+
+def test_a_step_has_the_same_names_in_every_command():
+    from vlsr.cli import _own_words
+    assert _own_words(["rack", "m", "c", "--phase", "forward"]) == ["rack", "m", "c", "--phase", "train_fwd"] and _own_words(["roofline", "m", "c", "--phase=backward"])[-1] == "--phase=train_bwd"
+    assert _own_words(["follow", "attention", "--phase", "train_bwd"])[-1] == "backward" and _own_words(["follow", "attention", "--phase", "forward"])[-1] == "forward"
+    assert _own_words(["rack", "m", "c", "--phase", "nonsense"])[-1] == "nonsense" and _own_words(["rack", "m", "c", "--phase"])[-1] == "--phase"

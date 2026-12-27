@@ -544,7 +544,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_script_flags(m, "print the comparison as JSON, each boundary's error and its source included. Exit codes: 0 ok, 2 invalid input")
 
     ci = sub.add_parser("circuit", help="what a circuit of yours does to a whole step of a model: put it in place of one of our blocks. Without a block: the blocks, and the "
-                                        "most a circuit in each could do", epilog="values: a factor (x0.5), a change (-30%%) or a number in the block's unit; what is not given stays ours. " + _EXIT_CODES)
+                                        "most a circuit in each could do", epilog="values: a factor (x0.5), a change (-30%) or a number in the block's unit; what is not given stays ours. " + _EXIT_CODES)
     ci._negative_number_matcher = re.compile(r"^-(\d+\.?\d*|\.\d+)%?$")          # -30% is a value: before Python 3.14 argparse takes it for an option
     ci.add_argument("block", nargs="?", help="mac:int8, mac:bf16, lane, sram, bus, hbm_phy or bond")
     for option, what in (("energy", "energy of one use"), ("write-energy", "energy to write one bit, for sram"), ("idle-energy", "clock energy of a clock without work"), ("period", "shortest clock period, typical corner, ns"),
@@ -4931,7 +4931,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     from vlsr.process_tuning import relax_garbage_collector
 
     relax_garbage_collector()
-    av = list(sys.argv[1:] if argv is None else argv)
+    av = _own_words(sys.argv[1:] if argv is None else argv)
+    if not av:
+        print(_START, file=sys.stderr)
+        return EXIT_INVALID
     # argparse takes any unambiguous prefix of an option, so --js is --json too where no --json-out competes. A command
     # without --json refuses it, and that refusal is a JSON object too.
     prefix = len(av) > 1 and av[0] in ("run", "design", "rack", "roofline", "bundle", "compare", "circuit", "follow", "layer", "memory", "traffic", "sweep", "doctor")
@@ -4996,6 +4999,34 @@ def _say_what_is_ideal(words: Sequence[str]) -> None:
             if spec and api._is_chip_spec(spec) and str(spec["base"]).startswith("design:") and (left := accuracy.ideal(spec)):
                 print(f"vlsr: {spec['chip']} is priced with ideal hardware in {len(left)} place{'s' * (len(left) > 1)} the engine can correct: {', '.join(left)}. "
                       f"`accuracy: corrected` in its file turns {'them' if len(left) > 1 else 'it'} on; docs/IDEAL.md gives their size.", file=sys.stderr)
+
+
+# A step has one name in vlsr follow, vlsr.study and the app, and another in the engine. Either is taken everywhere.
+_STEPS = {"generating": "decode", "generate": "decode", "prompt": "prefill", "forward": "train_fwd", "backward": "train_bwd", "training": "train"}
+
+
+def _own_words(av: Sequence[str]) -> List[str]:
+    """``--phase`` in the words of the command that is asked."""
+    if av[:1] in (["follow"], ["traffic"], ["memory"]):
+        names = {engine: said for said, engine in _STEPS.items() if said != "generate"} if av[0] == "follow" else {}
+    else:
+        names = _STEPS
+    out = list(av)
+    for i, word in enumerate(out):
+        if word == "--phase" and i + 1 < len(out):
+            out[i + 1] = names.get(out[i + 1], out[i + 1])
+        elif word.startswith("--phase="):
+            out[i] = "--phase=" + names.get(word[8:], word[8:])
+    return out
+
+
+_START = """vlsr: say what to do. To begin:
+  vlsr ui                                              the app
+  vlsr circuit                                         what each block of a chip is worth on a real model
+  vlsr roofline qwen3_8b nvidia_h100_sxm --batch 16    one step: its speed, and what limits it
+  vlsr rack qwen3_8b nvidia_h100_sxm --phase forward   a step on 1 to 72 chips; also backward, train, decode
+  vlsr doctor                                          checks the install
+Every command: vlsr --help"""
 
 
 def _dispatch(av: List[str], reply: Optional[_Reply] = None) -> int:

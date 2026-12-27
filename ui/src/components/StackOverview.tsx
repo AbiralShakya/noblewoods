@@ -26,6 +26,13 @@ type StackState = Partial<Thread>;
 export interface StackChip { id: string; name: string; facts?: string | null; proposal?: string | null }
 interface Column { answer: StackAnswer | null; error: string | null; running: boolean; estimated: number | null }
 
+/** Why a number of chips has no answer, without the engine's short name of the split. */
+export const inWords = (refused: string) => refused.replace(/^(tp|ep|pp|dp)( on \d+ chips)?: /, "").replace(/ of hbm\b/, " of HBM").replace(/^each/, "Each");
+
+/** What to try then: fewer sequences where memory runs out, else a copy of the model on each chip. */
+export const ways = (t: Pick<Thread, "split" | "users">, refused: string): Array<[string, Partial<Thread>]> =>
+  /needs [\d.,]+ GB/.test(refused) ? (t.users > 1 ? [[`Try ${Math.max(1, Math.floor(t.users / 4))} at once`, { users: Math.max(1, Math.floor(t.users / 4)) }]] : []) : t.split !== "dp" ? [["Put a copy on each chip", { split: "dp" }]] : [];
+
 /** What the sentence's own words for a limit mean, in the order it says them. */
 export const wordsOf = (a: StackAnswer): Array<[string, string]> => {
   const said = new Map((a.rows ?? []).filter((r) => r.limit && r.limit_says && a.sentence?.includes(r.limit)).map((r) => [r.limit!, r.limit_says!]));
@@ -129,7 +136,7 @@ export function StackOverview({ thread, chips, beside, onBeside, onFix, onClear,
                       <Fragment key={id}>
                         <tr onClick={toggle} {...pressable(toggle)} aria-expanded={on} title={r.what} className={cn("cursor-pointer border-t border-rule align-baseline hover:bg-shell", r.limits_token && "bg-accent-soft")}>
                           <td className="py-1.5 pr-3"><span className={cn("text-ink", (r.limits_token || r.chosen) && "font-medium")}>{r.name}</span>{r.limits_token && <span className="ml-2 text-[11px] text-accent">largest part of the token</span>}</td>
-                          <td className="py-1.5 pr-3 text-ink-2">{r.refused ? r.refused : numbersOf(r).slice(0, level === "die" ? 7 : 3).map((n, i) => <span key={n.name} title={KIND[n.kind]}>{i > 0 && ", "}{n.name === n.unit ? "" : `${n.name} `}<span className="num text-ink">{num(n)}</span></span>)}</td>
+                          <td className="py-1.5 pr-3 text-ink-2">{r.refused ? <>{inWords(r.refused)}{level === "scale" && ways(thread, r.refused).map(([label, fix]) => <button key={label} type="button" onClick={(e) => { e.stopPropagation(); onFix(fix); }} onKeyDown={(e) => e.stopPropagation()} className="ml-2 text-accent hover:underline">{label}</button>)}</> : numbersOf(r).slice(0, level === "die" ? 7 : 3).map((n, i) => <span key={n.name} title={KIND[n.kind]}>{i > 0 && ", "}{n.name === n.unit ? "" : `${n.name} `}<span className="num text-ink">{num(n)}</span></span>)}</td>
                           <td className="num py-1.5 pr-3 text-right text-ink">{r.time_ms ? sayTime(r.time_ms) : ""}</td>
                           {beside && <td className="num py-1.5 pr-3 text-right text-ink-2">{there?.time_ms ? <>{sayTime(there.time_ms)}{r.time_ms && alike ? <span className="ml-1.5 text-[11px]">{Math.abs(r.time_ms / there.time_ms - 1) < 0.005 ? "same" : `${(r.time_ms / there.time_ms).toFixed(2)}×`}</span> : null}</> : ""}</td>}
                           <td className="py-1.5 pl-3"><span className="relative block h-3">{TICKS.map(([ms]) => <i key={ms} className="absolute inset-y-[-8px] w-px bg-rule" style={{ left: `${100 * place(ms)}%` }} />)}

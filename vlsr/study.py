@@ -139,7 +139,7 @@ class Study:
         kept = settled(before, after)
         said = "the same number on both sides" if kept is None else "the order of the two speeds is kept in " + ", ".join(f"{n} of 100 at x{size:.2f}" for size, n in kept.items()) + " (assumed error of each side; 95 is clear)"
         said = "one chip: " * (max(s.scale.get("chips", 1) for s in (base, self)) > 1) + said
-        return Rows(_levels(before, after), f"{self!r}\n  against {base!r}\n  {said}", kept, _no_split(before, after))
+        return Rows(_levels(before, after), f"{self!r}\n  against {base!r}\n  {said}", kept, [*_no_split(before, after), *([f"Many chips: the step of one chip split ideally, on the network {TOPOLOGY}. vlsr rack has others, and its own default is another: --topology."] if isinstance(self.model, Mapping) else [])])
 
     def why(self, base: "Study") -> "Why":
         """What moved, what did not, which tensors live elsewhere now, and which limits gave way to which."""
@@ -264,6 +264,7 @@ class Result:
     kind: str = "simulation"
     chips: int = 1
     split: Optional[str] = None                 # how the chips share the model: tp, ep, pp or dp
+    network: Optional[str] = None               # between the chips, by its name in ``vlsr rack --topology``
 
     @property
     def operations(self) -> List[Dict[str, Any]]:
@@ -711,7 +712,7 @@ def _all_chips(one: Result) -> Result:
     row, why = _rack(one, chips, _splits(told))
     if row is None:
         raise StudyError(f"{one.study.names[1]} over {chips} chips: {why or 'this model is known by name only, so it cannot be split'}.", [one.study.change(scale={"split": "dp"})] if why and told != "dp" else ())
-    return replace(one, tokens_per_s=row["tokens_per_s"], step_s=row["step_s"], j_per_token=row["j_per_token"], watts=row["rack_power_w"], kind="estimate", chips=chips, split=row["strategy"])
+    return replace(one, tokens_per_s=row["tokens_per_s"], step_s=row["step_s"], j_per_token=row["j_per_token"], watts=row["rack_power_w"], kind="estimate", chips=chips, split=row["strategy"], network=TOPOLOGY)
 
 
 def _rack(r: Result, chips: int, splits: Sequence[str]) -> Tuple[Optional[Dict[str, Any]], str]:

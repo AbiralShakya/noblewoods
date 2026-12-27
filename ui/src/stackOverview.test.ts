@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { compared } from "./components/OverviewPage";
-import { num, place, sayTime, wordsOf } from "./components/StackOverview";
+import { num, place, sayTime, ways, wordsOf, inWords } from "./components/StackOverview";
 import type { StackRow } from "./stackOverview";
 
 it("writes a level's numbers as they are read", () => {
@@ -23,4 +23,12 @@ it("explains the limits its sentence names, in that order, and no others", () =>
 it("says what the comparison of chips is of, whatever step the page is about", () => {
   expect(compared("decode")).toEqual({ says: "generating", other: false });
   expect(["train_bwd", "forward", "backward", "training"].every((p) => compared(p).other && compared(p).says.startsWith("generating"))).toBe(true);
+});
+
+it("says why a number of chips has no answer, and what to try", () => {
+  expect(inWords("tp: 64 chips > 32 attention heads")).toBe("64 chips > 32 attention heads");
+  expect(inWords("dp on 8 chips: each chip needs 395.5 GB of hbm and has 103.1 GB")).toBe("Each chip needs 395.5 GB of HBM and has 103.1 GB");
+  expect(ways({ split: "tp", users: 16 }, "tp: 64 chips > 32 attention heads")).toEqual([["Put a copy on each chip", { split: "dp" }]]);
+  expect(ways({ split: "dp", users: 16 }, "dp on 8 chips: each chip needs 395.5 GB of hbm")).toEqual([["Try 4 at once", { users: 4 }]]);
+  expect(ways({ split: "dp", users: 1 }, "dp on 8 chips: each chip needs 395.5 GB of hbm")).toEqual([]);
 });

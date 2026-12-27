@@ -48,6 +48,7 @@ def test_a_study_of_many_chips_answers_for_all_of_them(base):
     assert (one.chips, one.split, one.kind) == (1, None, "simulation") and (all_.chips, all_.split, all_.kind) == (64, "ep", "estimate")
     assert all_.tokens_per_s == pytest.approx(12709, abs=1) and all_.watts > 30 * one.watts and all_.j_per_token > one.j_per_token
     rows = many.against(base)
+    assert all_.network == "nvl72" and "on the network nvl72" in str(rows) and one.network is None
     assert rows.row("scale.changed").before == one.tokens_per_s and rows.row("scale.changed").after == all_.tokens_per_s
     split = base.change(scale={"split": "tp"}).against(base).row("scale.8")
     assert split.before != split.after and "->" in split.name
