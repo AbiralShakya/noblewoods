@@ -190,10 +190,11 @@ so the rows cannot be scored again here, except the B300's, whose measured power
 - **Not to be used without a measured input of your own:** chiplets, meshes of cores and wafers (start-up, synchronization); whole interfaces, whose circuits beyond the wire are not drawn; training memory under a sharded optimizer;
   prompts of recurrent and linear-attention models; power of a server that is not full.
 
-## Known and not mended: wires at the die's edge
+## Wires at the die's edge: mended behind an option
 
-Found December 27, 2026, by [two_sides.md](results/two_sides.md) and [split_by_node.md](results/split_by_node.md). The mend waits, since it makes every stored result again.
+Found December 27, 2026, by [two_sides.md](results/two_sides.md) and [split_by_node.md](results/split_by_node.md), and mended the same day: [edge_wires.md](results/edge_wires.md). `accuracy: {use: corrected, bus_edge: stacks}` turns it on. The default is still the old count, so stored results stand.
 
-- **A 7 or 5 nm chip gets the bus of the 45 nm die it was scaled from.** The bus is sized before the outline shrinks (`vlsr/fabric.py`). The published `nw7_vlsr_realistic` does not wait for it, so its numbers stand; 7 nm chips with more arrays come out too fast.
-- **Bus wires are counted along the whole side of the die.** They start under the memory stacks, 12.8 mm wide each. For two stacks on one side of 29.0 mm the count is right. Smaller dies have more wires than counted, and a second side of an 840 mm2 die brings 1.2 times the wires and not 2.
-- **A square of 29.0 mm does not fit a scanner's field**, 26 by 33 mm ([die_size.md](results/die_size.md)).
+- **A 7 nm chip got the bus of the 45 nm die it was scaled from**: 45,280 wires where one side of its 14.2 mm has room for 22,180. The option counts on the die after it has shrunk. The published `nw7_vlsr_realistic` never waited for its bus and keeps its number.
+- **Bus wires were counted along the whole side of the die.** They start under the memory stacks, 12.8 mm wide each, and out of the ends of their controllers. Two stacks that do not fit one side stand on two. Two stacks on one side of 29.0 mm have the count they had, so no published 45 nm chip moves; one stack there has 0.60 of it, and dies under 681 mm2 have up to twice.
+- **A square of 29.0 mm does not fit a scanner's field**, 26 by 33 mm. `floorplan: {outline_mm: [26.0, 32.3]}` states a die that does, and an outline that does not fit is refused. Left out, the die is the square it was.
+- **Not mended:** at 5 and 3 nm the engine has no wire of its own for the edge, so chips there are still held to none; the wire's length is still the chip file's, 7.25 mm, where the routing bound finds 14 to 18 on 840 mm2.
