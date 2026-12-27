@@ -44,3 +44,16 @@ Seen: flat at 8 columns has zero overflow and 6.22 ns before routing; sides at 8
 |---|---|---|
 | D10 | stacked, 8 columns, 60% | over by 300 tracks or more, at the foot of the macro nearest the mesh, as C |
 | D11 | narrow, 8 columns, 60% | under 50 over; the bundle of read lanes no longer doubles, and the weight bus ends above the macros |
+
+### Before the electrically repaired run (00:49 UTC)
+
+Seen: flat routes at 6.32 ns slow, with 424 load and slew violations at slow and 273 at typical, and one 6 ps hold miss at typical. The rerun repairs loads and slews with 20% margin after placement and again, twice, on global-routing parasitics after the clock tree, with the typical library beside slow and fast and 30 ps of hold margin.
+
+| | Quantity | Prediction |
+|---|---|---|
+| D12 | Violations left with extracted wires, slow and typical | under 20 at slow before any further round; the target is 0 |
+| D13 | Rule violations | 0 |
+| D14 | Period, slow | 6.25 to 6.40 ns: the paths that set it are inside the multiply-add, not on the overloaded nets |
+| D15 | Added cells | 1,000 to 4,000 buffers, under 1.5% of cell area |
+| D16 | Hold | clean at slow and typical |
+| D17 | Energy a multiply-add, no glitches | few, 2 vectors a tile: 10 to 25% over A's 4.19 pJ, for the wider loader; full, 16 vectors: 10 to 20% under A's 2.50, since A uses half its slots and D all |

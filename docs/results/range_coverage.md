@@ -1,5 +1,7 @@
 # Do the 90% ranges hold 90% of measurements? (Dec 26 2026)
 
+**This page led to a change, made the same evening:** each side of a comparison now has an error of its own that never cancels, and the network row follows the latency. Its size, its test on held-out sets and what it does to our own chips: [comparison_error.md](comparison_error.md). Everything below describes the ranges before it. `score.py` reads today's error file, so four of its figures have moved with the network row: the typical range of the first set is now x 1.17 and of the collectives x 4.38, the first set asks for x1.61 where the page says x1.66, and all 96 GB200 rings are inside. The shares of the changes inside are the same.
+
 **For a change of setup, no: 90% ranges held 10 of 35 held-out speed ratios (29%, 90% interval 16% to 44%). For absolute times they held 124 of 133 (93%, 88% to 96%), leaving out one large set that would drown the rest, but on whole servers at most 48 of 58 (83%). For energy there are 6 points of one GPU and one model.**
 Ranges are simulation; measured values are measurements by others or our own A100 runs. Predictions, written first: [range_coverage.md](../predictions/range_coverage.md).
 
@@ -64,14 +66,16 @@ Even the points the errors were sized from are held badly: 5 of 8 accelerators a
 
 **Ranges that were frozen with a prediction**, none of them called 90%: the request rate and times of a 33B model on an A100, 4 of 9 inside; "too fast by 1.2 to 1.6" on eight accelerators, 5 of 8.
 
-## Proposed change to the engine, not made
+## Proposed change to the engine, made since
+
+All four points are in the engine now ([how, and the test](comparison_error.md)). As they were proposed:
 
 1. **Give each side of every comparison an error of its own that never cancels**, whatever boundaries it shares. Today a machine for sale gets x 1.22, and only when the two chips differ. With the machine's x 1.22 on each side, 28 of 35 published changes would be inside (80%). To hold 90% of the first set it has to be x 1.66; that number, set on the first, then holds 17 of 17 of the second, which is more than 90%, so it may be too wide. Both sets together give x 1.29.
 2. The size depends on whose software runs. Our own changes, with the software the engine was built around, need x 1.04.
 3. **Our own chips have no measured value for it.** The report should say so and show the verdict at several sizes. With x 1.04 a side a gap must be over 10% for 95 of 100 scenarios to keep the order; with x 1.22, over 59%; both before any other error. D's 61% over the base passes the first easily and sits at the edge of the second; the tall array's 15% passes the first and not the second. These sizes come from GPUs and are not evidence about D.
 4. Use the default latency's error for the default latency: the network row should be x 2.4 unless `accuracy.nvlink5_latency` is set. That is the median miss on the same 96 points, so it is a fit and needs a new test.
 
-## Proposed wording, not applied
+## Proposed wording, applied since
 
 [wording.patch](../../repro/range_coverage/wording.patch) changes text only: `vlsr compare`'s report, five pages and the script behind one of their tables say "fraction of assumed scenarios that keep the order" where "clear" or a percentage could be read as confidence. `git apply repro/range_coverage/wording.patch`. It touches `vlsr/compare.py`, so stored results may ask to be rebuilt; the 11 tests of `tests/test_compare.py` pass with it.
 

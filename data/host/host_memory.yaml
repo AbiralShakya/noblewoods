@@ -2,6 +2,7 @@
 # bytes_per_s is one direction. Every number has its source; `estimate: true` marks what no source states for that part.
 sources:
   a100_datasheet: {title: "NVIDIA A100 Tensor Core GPU datasheet", url: "https://www.nvidia.com/content/dam/en-zz/Solutions/Data-Center/a100/pdf/nvidia-a100-datasheet-nvidia-us-2188504-web.pdf", quote: "PCIe Gen4: 64GB/s"}
+  h100_datasheet: {title: "NVIDIA H100 Tensor Core GPU datasheet", url: "https://www.koicomputers.com/wp-content/uploads/2023/01/Nvidia-H100-Datasheet.pdf", quote: "NVLink: 900GB/s PCIe Gen5: 128GB/s (H100 SXM column)"}
   blackwell_brief: {title: "NVIDIA Blackwell Architecture Technical Brief v2.1, Table 3", url: "https://dam-cdn.nvd.orangelogic.com/AssetLink/gl2l4l4812s5fw0p614s6i8bv6mi3vx5.pdf#page=25", quote: "PCIe Gen5 (HGX B200 column)"}
   emogi: {title: "EMOGI: Efficient Memory-access for Out-of-memory Graph-traversal in GPUs", authors: "Min et al., PVLDB 14(2), 2020, section 3.3", url: "https://arxiv.org/pdf/2006.06890",
           quote: "we find the PCIe round trip time (RTT) between the GPU and the FPGA is about roughly 1.0us to 1.6us. By the PCIe 3.0 specification, the maximum number of outstanding requests is 256 ... each PCIe 3.0 transaction layer packet (TLP) has at least an 18-byte of header overhead ... this approach can saturate the PCIe bandwidth at about 12.23GB/s"}
@@ -11,6 +12,7 @@ sources:
   vllm_engram: {title: "vLLM documentation, Engram: conditional memory via n-gram lookups", url: "https://docs.vllm.ai/en/latest/features/engram/", quote: "By default vLLM stores them in pinned host memory and serves lookups directly from the Triton kernel through unified virtual addressing (UVA), prefetching on a side CUDA stream"}
 links:                       # by the hardware preset's name
   nvidia_a100_sxm4_80gb: {name: "PCIe 4.0 x16", bytes_per_s: 31.5e+9, source: a100_datasheet, note: "16 GT/s x 16 lanes x 128/130 / 8; the datasheet's 64 GB/s counts both directions"}
+  nvidia_h100_sxm: {name: "PCIe 5.0 x16", bytes_per_s: 63.0e+9, source: h100_datasheet, note: "32 GT/s x 16 lanes x 128/130 / 8; the datasheet's 128 GB/s counts both directions"}
   nvidia_b200: {name: "PCIe 5.0 x16", bytes_per_s: 63.0e+9, source: blackwell_brief, note: "32 GT/s x 16 lanes x 128/130 / 8"}
 requests:
   payload_bytes: 128         # emogi: merged and aligned reads of one 128-byte line

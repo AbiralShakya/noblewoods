@@ -24,6 +24,8 @@ export interface HardwarePreset {
   facts?: string | null;
   /** For each phase, how far past answers for it were from measurements. */
   record?: Record<string, string>;
+  /** Standard errors, as factors, that a comparison gives this chip alone: one where it was measured, several where nothing was. */
+  side_errors?: number[];
   installed_chips?: number;
   default_tp?: number;
   default_pp?: number;

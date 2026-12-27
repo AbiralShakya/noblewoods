@@ -1,4 +1,4 @@
-# Floorplan to routed and extracted, setup at the slow library and hold at the fast one. env: N name, R, C, A, PERIOD ns, UTIL (standard cells), THREADS, WIDER, FLOOR; STAGE place | repair (from the clock tree on, then stop) | groute (global routing only) | droute (from there on) | route (default both). NEARER um: move clock pins that hang on a farther leaf
+# Floorplan to routed and extracted, setup at the slow library and hold at the fast one. env: N name, R, C, A, PERIOD ns, UTIL (standard cells), THREADS, WIDER, FLOOR, CLEAN=1 (every load and slew within the library's limits by 20%, repaired after placement and again on global-route wires); STAGE place | repair (from the clock tree on, then stop) | clean (from the placement on, then as repair) | groute (global routing only) | droute (from there on) | route (default both). NEARER um: move clock pins that hang on a farther leaf
 set P /OpenROAD-flow-scripts/flow/platforms/nangate45; set OUT /w/out/$::env(N); set_thread_count $::env(THREADS)
 set R $::env(R); set C $::env(C); set A $::env(A); set util $::env(UTIL); set stage [expr {[info exists ::env(STAGE)] ? $::env(STAGE) : "both"}]
 set ::env(TAP_CELL_NAME) TAPCELL_X1; set ::env(MIN_ROUTING_LAYER) metal2; set ::env(MIN_CLK_ROUTING_LAYER) metal4; set ::env(MAX_ROUTING_LAYER) metal7
@@ -68,9 +68,15 @@ if {$stage == "place" || $stage == "both"} {
   global_placement -timing_driven -density [expr $util + 0.06]; note global_place_2
   if {[info exists firm]} { foreach i $firm { $i setPlacementStatus PLACED } }
   estimate_parasitics -placement; repair_design; detailed_placement; note detail_place; write_db $OUT/placed.odb
+}
+set clean [expr {[info exists ::env(CLEAN)] && $::env(CLEAN) == 1}]
+proc limits {what} { puts "LIMITS $what"; report_check_types -max_slew -max_capacitance -max_fanout -violators }
+if {$stage == "clean"} { read_db $OUT/placed.odb; foreach c {slow fast} { read_liberty /w/$c.lib; read_liberty /w/sram_$c.lib }; libs; read_sdc $OUT/block.sdc; source $P/setRC.tcl; set_dont_use {TAPCELL_X1 FILLCELL_X1 AOI211_X1 OAI211_X1} }
+if {$stage in {place clean both}} {
+  if {$clean} { estimate_parasitics -placement; repair_design -slew_margin 20 -cap_margin 20 -verbose; detailed_placement; note limits_1 }
   clock_tree_synthesis -root_buf CLKBUF_X3 -buf_list {CLKBUF_X1 CLKBUF_X2 CLKBUF_X3} -sink_clustering_enable; note cts; write_db $OUT/cts_raw.odb
 }
-if {$stage in {place repair both}} {
+if {$stage in {place clean repair both}} {
   if {[info exists ::env(NEARER)] && $::env(NEARER) > 0} { nearer $::env(NEARER) }
   set_propagated_clock [all_clocks]; estimate_parasitics -placement; both BEFORE_REPAIR
   repair_timing -setup -repair_tns 100; note setup; repair_timing -hold; note hold
@@ -79,6 +85,12 @@ if {$stage in {place repair both}} {
 if {$stage in {route groute droute both}} {
   if {$stage != "both"} { read_db $OUT/[expr {$stage == "droute" ? "grt" : "cts"}].odb; foreach c {slow fast} { read_liberty /w/$c.lib; read_liberty /w/sram_$c.lib }; libs; read_sdc $OUT/cts.sdc; source $P/setRC.tcl }
   if {$stage != "droute"} {
+    if {$clean} {
+      source $P/fastroute.tcl; global_route -congestion_iterations 50; note grt_1; estimate_parasitics -global_routing
+      repair_design -slew_margin 20 -cap_margin 20 -verbose; note limits_2; estimate_parasitics -global_routing
+      repair_timing -setup -repair_tns 100; repair_timing -hold; note timing_2
+      detailed_placement; check_placement; both REPAIRED; report_design_area; write_db $OUT/clean.odb
+    }
     source $P/fastroute.tcl; global_route -congestion_report_file $OUT/congestion.rpt -congestion_iterations 50 -verbose; note grt; write_db $OUT/grt.odb
     if {$stage == "groute"} { exit }
   }

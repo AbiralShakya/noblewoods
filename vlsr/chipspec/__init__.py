@@ -40,6 +40,7 @@ from typing import Any, Dict, List, Mapping, Optional
 import yaml
 
 from vlsr._resources import resource_path
+from vlsr.accuracy import alone
 
 HERE = Path(__file__).resolve().parent
 PKG = HERE.parent
@@ -324,6 +325,7 @@ class CompiledChip:
 
 # ---------------------------------------------------------------- compilers
 
+@alone
 def compile_chip(path_or_spec) -> CompiledChip:
     spec = load_spec(path_or_spec)
     kind = str(spec["base"]).partition(":")[0]
@@ -419,6 +421,10 @@ def _compile_design(spec, base: Path) -> CompiledChip:
             _err("compute.arrays.sums_per_block", f"{separate!r}", "1 (default) to 8, or best")
         if separate != 1:
             edits["sums_per_block"] = separate
+    if isinstance(installed, dict) and "sums_in" in installed:              # vlsr/mappers/sum_home.py
+        from vlsr.mappers import sum_home
+        installed = dict(installed)
+        edits["sums_in"] = vars(sum_home.parse(installed.pop("sums_in"), _err)).copy()
     arr, opted = array_design.parse(installed, _err)
     if opted:
         edits["array_design"] = opted
@@ -486,7 +492,7 @@ def _compile_design(spec, base: Path) -> CompiledChip:
             _err("compute.special_units.sfu", "only the measured special-function unit exists (fp32 reciprocal and "
                  "reciprocal square root, one per FPnew bank: vlsr/chipspec/data/sfu.json)", "measured")
         edits["sfu"] = True
-    mem = _keys(spec.get("memory"), "memory", ("sram", "hbm", "placement"))
+    mem = _keys(spec.get("memory"), "memory", ("sram", "hbm", "placement", "placement_order"))
     if mem.get("sram") not in DERIVED:
         _err("memory.sram", "the SRAM tiers are set by the base design; change them with overrides: "
              "'hardware.tiers.local.size' etc.")
@@ -497,6 +503,12 @@ def _compile_design(spec, base: Path) -> CompiledChip:
             _err("memory.placement", "a list of {class: <tensor class>, level: <tier name>} rules "
                  "(the design's placement: section)")
         edits["placement"] = [dict(r) for r in rules]
+    if mem.get("placement_order") is not None:          # opt-in: vlsr/working_room.py
+        from vlsr.working_room import ORDERS
+        if mem["placement_order"] not in ORDERS:
+            _err("memory.placement_order", f"{mem['placement_order']!r}", "state_first (default), faster")
+        if mem["placement_order"] != ORDERS[0]:
+            edits["placement_order"] = mem["placement_order"]
     hbm = _keys(mem.get("hbm"), "memory.hbm", ("generation", "stacks", "bank_mapping", "wide_io", "column_spacing",
                                                "controller_slice", "timing", "pin_rate_gbps", "stack_dice", "die_gibit"))
     tier = next((t for t in hw["tiers"] if t["name"] == "hbm"), None)

@@ -122,6 +122,8 @@ def design_fields(base: Path) -> List[dict]:
         F("compute.arrays.weight_load.mode", "choice", "Weight write path (shift_chain, with rows_per_cycle: 1, is Gemmini's "
           "own).", choices=["broadcast"],
           status="derived", source=src_hand, default="broadcast"),
+        F("compute.arrays.sums_in", "choice", "SRAM that may hold partial sums: beside the arrays only, or also the shared one. A mapping {memory: shared, clocks, pj_per_bit, bytes_per_clock} states "
+          "what that path costs; no layout of it exists. Left out: AccelForge takes the faster one and the path is free, as in every published number.", choices=["beside", "shared"], status="assumption", source="vlsr/mappers/sum_home.py"),
         F("compute.arrays.fold", "choice", "Fold pipelining of the array's output reduction.",
           choices=["derived", "pipelined"], default="derived"),
         F("compute.arrays.accumulator", "choice", "Accumulator circuit; 'hand' adds the hand-designed accumulator.",
@@ -177,6 +179,9 @@ def design_fields(base: Path) -> List[dict]:
           status="assumption", source="vlsr/wide_io.py"),
         F("memory.placement", "rules", "Placement rules {class, level} added to the design's placement.",
           default=[], status="assumption"),
+        F("memory.placement_order", "choice", "What on-die SRAM is filled with first. state_first: recurrent state and caches, then working buffers, and partial sums take what is left. "
+          "faster: prices that and working room first, and keeps the faster; a run takes up to three times as long.", choices=["state_first", "faster"], default="state_first",
+          status="assumption", source="vlsr/working_room.py, docs/results/placement.md"),
         F("floorplan.controller_length_mm", "float", "Length of the HBM controller edge on the die.",
           default=d["floorplan.controller_length_mm"], status="assumption", unit="mm"),
         F("memory.hbm.column_spacing", "choice", "HBM tCCD_S: design_budget (today, 4 command clocks) or jedec_hbm3 "

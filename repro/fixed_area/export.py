@@ -12,7 +12,7 @@ import report
 import study
 
 OUT = Path(__file__).with_name("points.json")
-TABLES = ("areas", "steps", "steps_dense", "ledger", "limits", "sums", "breakeven", "wires", "rtl", "path", "energy")
+TABLES = ("areas", "steps", "steps_dense", "ledger", "limits", "sums", "breakeven", "wires", "rtl", "path", "energy", "verdicts", "stress")
 
 
 def main():

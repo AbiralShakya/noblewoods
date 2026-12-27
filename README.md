@@ -13,7 +13,7 @@ $ vlsr circuit sram --energy x0.5            $ vlsr circuit mac:bf16 --energy -3
   Backward pass   same    -0.55%               Backward     x 1.224    -17.5%         -10.0%
 ```
 
-Have Verilog instead of a number? `vlsr circuit mac:bf16 --rtl fma.sv` checks it against exact results, lays it out in our cell with OpenROAD, and carries what it measured to tokens. Two public BF16 units take less energy an operation than ours and make the chip slower, because six or seven arrays then fit where ours fits eight ([guide](docs/CIRCUIT.md#3-or-give-the-verilog)).
+Have Verilog instead of a number? `vlsr circuit mac:bf16 --rtl fma.sv` checks it against exact results, lays it out in our cell with OpenROAD, and carries what it measured to tokens. Two public BF16 units take less energy an operation than ours and make the chip slower, because six or seven arrays then fit where ours fits eight ([guide](docs/CIRCUIT.md#3-or-give-the-verilog)). Our own BF16 block is itself drawn about twice as large as it needs to be ([why](docs/results/array_area.md)), so that count of arrays is on the low side for both.
 
 On our 45 nm chip running Qwen3-8B, an SRAM that takes half the energy to read and write saves under one percent. The better multiplier runs 22% faster, and then the vector lane is in the way. It saves up to 18% of the energy if the chip always has other work, and up to 10% if both chips serve the same traffic, because a chip that finishes sooner and waits still leaks. `vlsr circuit` alone ranks every block by the most that any circuit in its place could save, so you can look before you spend a year on one. [Guide, and how far to trust it](docs/CIRCUIT.md).
 

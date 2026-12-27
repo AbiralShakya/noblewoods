@@ -156,7 +156,7 @@ export function FrontierView(p: Props) {
     () => presetGroups(p.presets.filter((h) => h.llm_ready !== false && !p.activeChips.includes(h.id)), false),
     [p.presets, p.activeChips],
   );
-  const about = useMemo(() => new Map(p.presets.map((h) => [h.id, { status: h.status, facts: h.facts, record: h.record && (h.record[phase] ?? null) }])), [p.presets, phase]);
+  const about = useMemo(() => new Map(p.presets.map((h) => [h.id, { status: h.status, facts: h.facts, record: h.record && (h.record[phase] ?? null), sides: h.side_errors }])), [p.presets, phase]);
   const inactive = p.stale && `pointer-events-none opacity-50 ${STALE}`;
 
   const tabs = (

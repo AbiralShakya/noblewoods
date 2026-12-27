@@ -69,7 +69,7 @@ def serving_source(source: Any, scenario: Any, hardware: Any) -> Any:
 # Fusion kind of the linear-attention recurrent decode ops (workloads.builders). A hardware preset lists it in
 # fusion.patterns when its kernel library (a GPU's) or its compiler (an accelerator's, presets/fabric/execution.yaml)
 # runs the whole recurrent-state decode update as one kernel; decode is then built with
-# BuildOptions.gdn_fused_decode (state read once, written once) when one head tile fits the local SRAM.
+# BuildOptions.gdn_fused_decode (state read once, written once) when one value column of a head, with q and k, fits the local SRAM.
 RECURRENT_DECODE_FUSION = "gdn_recurrent"
 
 

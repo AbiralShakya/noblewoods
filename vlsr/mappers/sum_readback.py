@@ -68,10 +68,10 @@ class Turns:
     additions: int = 0      # block-wise additions at the end, times one stripe's elements
 
 
-def turns(folds: int, blocks: int, tile: int, rows: int, fmt, stripes: int, filler: int = 0) -> Turns:
+def turns(folds: int, blocks: int, tile: int, rows: int, fmt, stripes: int, filler: int = 0, path: int = 0) -> Turns:
     """The shortest schedule of ``blocks`` blocks of ``folds`` folds with room for ``stripes`` stripes. ``filler``: clocks of
-    another product, ready at the same time, whose tiles can go into the gaps."""
-    wait, found = delay(rows, fmt), None
+    another product, ready at the same time, whose tiles can go into the gaps. ``path``: clocks a sum needs beyond the SRAM beside the array."""
+    wait, found = delay(rows, fmt) + path, None
     stated = _sums.get()
     for separate in (range(1, MOST + 1) if stated == "best" else (stated,)):
         separate = max(1, min(separate, folds))
@@ -98,9 +98,9 @@ def turns(folds: int, blocks: int, tile: int, rows: int, fmt, stripes: int, fill
     return found
 
 
-def per_array(folds, blocks, tile, rows, fmt, stripe_bytes, held, room, *, filler=0):
+def per_array(folds, blocks, tile, rows, fmt, stripe_bytes, held, room, *, filler=0, path=0):
     """(``turns`` of the blocks one array holds, stripes to add to the ``held`` ones). ``room``: free bytes a bank."""
-    found = turns(folds, max(1, math.ceil(blocks)), tile, rows, fmt, held + max(0, int(room // stripe_bytes)), filler)
+    found = turns(folds, max(1, math.ceil(blocks)), tile, rows, fmt, held + max(0, int(room // stripe_bytes)), filler, path)
     return found, max(0, found.stripes - held)
 
 

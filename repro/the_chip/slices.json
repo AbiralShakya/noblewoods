@@ -1,0 +1,31 @@
+{
+ "label": "layout: 8-column INT8 slices, typical library, 25 C, routed gates simulated",
+ "A": {
+  "file": "physical/openroad/array_slice/results/a_wide30.json",
+  "clock_pj": 177.5,
+  "slow_ns": 6.316,
+  "mac_pj_16": 2.412,
+  "mac_pj_16_glitches": 3.111,
+  "mac_pj_2": 3.939,
+  "mac_pj_2_glitches": 4.788
+ },
+ "D": {
+  "file": "physical/openroad/array_slice/results/d_flat8r30.json",
+  "clock_pj": 241.9,
+  "slow_ns": 6.284,
+  "mac_pj_16": 2.282,
+  "mac_pj_16_glitches": 3.033,
+  "mac_pj_2": 4.663,
+  "mac_pj_2_glitches": 5.598
+ },
+ "A_narrow": {
+  "file": "physical/openroad/array_slice/results/a_stacked30.json",
+  "clock_pj": 187.6,
+  "slow_ns": 6.333,
+  "mac_pj_16": 2.508,
+  "mac_pj_16_glitches": 3.247,
+  "mac_pj_2": 4.219,
+  "mac_pj_2_glitches": 5.129
+ },
+ "source": "`a_wide30.json`, `d_flat8r30.json` and, for the narrow A, `a_stacked30.json` in physical/openroad/array_slice/results."
+}

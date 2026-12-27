@@ -24,12 +24,12 @@ B200, H100, A100, MI300X = CHIPS = ("nvidia_b200", "nvidia_h100_sxm", "nvidia_a1
 # Fewest chips (of 1, 2, 4, 8) whose HBM holds each model, in its released formats, at every point below; None: more than eight.
 FEWEST = {
     "muse_glimmer_30b": {B200: 1, H100: 1, A100: 1, MI300X: 1},
-    "qwen4_35b_a3b": {B200: 1, H100: 2, A100: 1, MI300X: 1},          # BF16: 111 GB with its n-gram table, which an A100 may keep in host memory; no host link is stated for the H100
+    "qwen4_35b_a3b": {B200: 1, H100: 1, A100: 1, MI300X: 1},          # BF16: 111 GB with its n-gram table, which an A100 or an H100 may keep in host memory
     "inkling_2_mini": {B200: 1, H100: 1, A100: 1, MI300X: 1},
     "nemotron_cascade3_30b_a3b": {B200: 1, H100: 1, A100: 1, MI300X: 1},
     "glm5_3_flash": {B200: 2, H100: 4, A100: 4, MI300X: 2},
-    # Four A100s hold it with its n-gram tables in host memory (vlsr.lookup_tables).
-    "deepseek_v4_1_flash": {B200: 2, H100: 8, A100: 4, MI300X: 4},
+    # Four A100s or H100s hold it with its n-gram tables in host memory (vlsr.lookup_tables).
+    "deepseek_v4_1_flash": {B200: 2, H100: 4, A100: 4, MI300X: 4},
     "deepseek_v4_pro": {B200: 8, H100: None, A100: None, MI300X: 8},
     "kimi_k3_1_pro": {B200: None, H100: None, A100: None, MI300X: None},
 }

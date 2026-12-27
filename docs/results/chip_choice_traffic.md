@@ -1,7 +1,7 @@
 # Which chip would an operator pick? (Dec 26, 2026)
 
 **Every rate, watt and joule here is a simulation by this repository's engine and its queue. No such chip exists.** The [prediction](../predictions/chip_choice_traffic.md) was committed before any price was read; [its score](#the-prediction-scored) is below.
-D is the best split of [fixed_area.md](fixed_area.md). Its doubled SRAM ports failed their first layout, so everything said of D is an upper bound until they route.
+D is the best split of [fixed_area.md](fixed_area.md). An 8-column INT8 slice of its array routes and meets the period of the base's slice at slow and typical ([array_layout_d.md](array_layout_d.md)). BF16 and 64 columns are not laid out, so what is said of D is still an upper bound.
 
 **The answer, Qwen4-35B-A3B. Below what the base chip can hold, the choice hardly matters: the four chips are within 8% in energy a token. Above it, capacity decides: D holds 0.67 requests a second, nw45_vlsr2 0.60, the 128x64 chip 0.48 and the base 0.32. The choice turns round under a power cap: at 45 to 55 W a chip the 128x64 chip serves the most, and D the least or nearly so. From 65 W D leads again.**
 
@@ -20,7 +20,7 @@ Qwen4-35B-A3B, AccelForge, one chip, 99% of requests within 10 s to the first to
 | Power cap of 45 to 55 W a chip | 128x64; nw45_vlsr2 with the analytic mapper | 0.17, 0.28, 0.41 requests/s against D's 0.11, 0.24, 0.36 | It moves the fewest joules a prompt; see below |
 | Cap of 60 W | nw45_vlsr2 or D | 0.53 each | |
 | Cap of 65 W and more, or a rack budget | D | 9.9 requests/s a kW at best, against 9.0, 7.7 and 5.6 | |
-| D's ports do not route | nw45_vlsr2 | 10% below D in rate | Its 128-row array and loader are not laid out either |
+| D's ports do not close at full width | nw45_vlsr2 | 10% below D in rate | Its 128-row array and loader are not laid out either |
 
 ## What was asked of them
 

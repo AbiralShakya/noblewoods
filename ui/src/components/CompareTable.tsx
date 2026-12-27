@@ -4,6 +4,7 @@ import { ArrowDown, ArrowUp, ArrowUpDown, EyeOff, Pin, X } from "lucide-react";
 import { ACTIONS_W, bestValue, type CompareColumn } from "../compareTable";
 import { systemLabel, type SeriesSummary } from "../frontierSummary";
 import { limitOf } from "../feasibility";
+import { orderKept, orderText } from "../orderKept";
 import { LimitBadge } from "./Banners";
 import { TraceSwatch } from "./EdaWaveformPlot";
 import { Delta, IconButton, MenuSelect, cn } from "./ui/primitives";
@@ -25,6 +26,8 @@ export interface About {
   facts?: string | null;
   /** How far past answers for it were from measurements in this phase; null: nobody compared. */
   record?: string | null;
+  /** The error a comparison gives it alone, at each size shown. */
+  sides?: number[];
 }
 
 const STATUS: Record<NonNullable<About["status"]>, string> = { built: "", design: "our design, not built", template: "template, not a chip" };
@@ -183,18 +186,19 @@ function Row({ r, p, baseline, best }: { r: CompareRow; p: Props; baseline: Comp
       className={cn("group border-b border-rule", hover && "bg-shell", sum && "cursor-pointer")}
     >
       <th scope="row" className="p-0 text-left font-normal">
-        <DesignCell r={r} p={p} against={baseline && !isBase ? baseline.sum : null} hidden={hidden} onToggle={act(() => p.onToggle(r.id))} />
+        <DesignCell r={r} p={p} against={baseline && !isBase ? baseline : null} hidden={hidden} onToggle={act(() => p.onToggle(r.id))} />
       </th>
 
       {sum && ready ? p.columns.map((c, i) => {
         const v = c.value(sum);
+        const kept = baseline && !isBase && (c.id === "throughput" || c.id === "energy") ? orderKept(v, c.value(baseline.sum!), p.about?.get(r.id)?.sides, p.about?.get(baseline.id)?.sides) : null;
         return (
           <td key={c.id} className={cn("px-2 text-right whitespace-nowrap", hidden && "opacity-45")}>
             <div className={cn("num text-[12.5px] leading-[18px]", v == null ? "text-ink-3" : "text-ink", v != null && v === best.get(c.id) && "font-bold")}>
               {v == null ? <span title="Not reported">—</span> : c.format(v)}
             </div>
             {baseline && (
-              <div className="num h-[15px] text-[10.5px] leading-[15px]">
+              <div className="num h-[15px] text-[10.5px] leading-[15px]" title={kept ? `${orderText(kept)}. Assumed scenarios, not a chance: vlsr compare counts them with every other error.` : undefined}>
                 {!isBase ? <Delta cur={v} base={c.value(baseline.sum!)} better={c.better} /> : i === 0 && <span className="text-accent">baseline</span>}
               </div>
             )}
@@ -233,11 +237,12 @@ function Row({ r, p, baseline, best }: { r: CompareRow; p: Props; baseline: Comp
   );
 }
 
-function DesignCell({ r, p, against, hidden, onToggle }: { r: CompareRow; p: Props; /** What the row is compared to, if anything. */ against: SeriesSummary | null; hidden: boolean; onToggle: (e: MouseEvent) => void }) {
+function DesignCell({ r, p, against, hidden, onToggle }: { r: CompareRow; p: Props; /** What the row is compared to, if anything. */ against: CompareRow | null; hidden: boolean; onToggle: (e: MouseEvent) => void }) {
   const { sum } = r;
   const tall = p.rowHeight >= TALL_ROW, about = p.about?.get(r.id);
   // On one line a cut-off name loses its telling end ("AMD Instinct MI…"), so the short one takes over.
   const name = (tall || r.name.length * 6.7 <= p.nameWidth - 60 ? r.name : r.short).replace(/(\d) nm\b/, "$1\u00a0nm");
+  const kept = tall && against ? orderKept(sum?.throughput, against.sum?.throughput, about?.sides, p.about?.get(against.id)?.sides) : null;
   const small = "text-[11px] leading-[15px] text-ink-3", clip = tall ? "line-clamp-2" : "truncate", status = about?.status && STATUS[about.status];
   const record = about && about.record !== undefined ? (about.record ? (about.status === "design" ? about.record : `Against measurements: ${about.record}`) : "Never compared with a measurement") : null;
 
@@ -276,12 +281,13 @@ function DesignCell({ r, p, against, hidden, onToggle }: { r: CompareRow; p: Pro
             {sum.formats && (tall || !sum.beyond) && <span>{sum.formats}</span>}{" "}
             {sum.beyond && <span className={cn("whitespace-nowrap", tall && "basis-full")}>{limitOf(sum.beyond).badge} from {tall && "batch "}{sum.beyond.batch}</span>}
             {sum.formatNote && <span className={cn("text-warn", tall ? "basis-full" : "whitespace-nowrap")} title={sum.formatNote}>{tall ? `Not in the model's own format. ${sum.formatNote}` : "not the model's own format"}</span>}{!tall && sum.formatNote && " "}
-            {against?.formats && sum.formats && against.formats !== sum.formats && <span className={cn("text-warn", tall ? "basis-full" : "whitespace-nowrap")}>{sum.formats} against {against.formats}</span>}{" "}
+            {against?.sum?.formats && sum.formats && against.sum.formats !== sum.formats && <span className={cn("text-warn", tall ? "basis-full" : "whitespace-nowrap")}>{sum.formats} against {against.sum.formats}</span>}{" "}
             {sum.caution && <span className={cn("whitespace-nowrap text-warn", tall && "basis-full")}>{sum.caution[0]}</span>}{!tall && sum.caution && " "}
             {sum.samplerNote && <span className={cn("whitespace-nowrap text-warn", tall && "basis-full")}>speed set by a slow sampler</span>}{!tall && sum.samplerNote && " "}
             {tall && sum.memNote && <span className="basis-full">{sum.memNote}</span>}
           </span>
         )}
+        {kept && <span className={cn(small, "line-clamp-2")}>Speed: {orderText(kept).replace(/^O/, "o")}</span>}
         {record && tall && !sum?.caution && <span className={cn(small, "line-clamp-2")} title={record}>{record}</span>}
       </span>
     </div>

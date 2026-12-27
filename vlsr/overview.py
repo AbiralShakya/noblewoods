@@ -11,6 +11,7 @@ import json
 import os
 import subprocess
 import sys
+import threading
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -128,11 +129,15 @@ def _traced(chip: str, model: str) -> Dict[str, Any]:
     from starlette.testclient import TestClient
 
     from vlsr import ui_engine, ui_server
+    # The server sends the batches from threads, and an evaluation swaps functions of the engine for the chip's own corrections while it runs. Two at once in one process would
+    # correct a design several times; the server's workers are processes with one task each.
+    alone = threading.Lock()
 
     class Here(ui_engine.Engine):
         def _dispatch(self, task):
             try:
-                result = task.fn(*task.args, **task.kwargs)
+                with alone:
+                    result = task.fn(*task.args, **task.kwargs)
             except Exception as error:
                 self._resolve(task, error=error)
             else:
