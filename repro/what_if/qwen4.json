@@ -1,0 +1,399 @@
+{
+ "model": "qwen4_35b_a3b",
+ "users": {
+  "1": {
+   "baseline": {
+    "step_ms": 8.792950143814199,
+    "sum_of_operations_ms": 8.792950143814187,
+    "waits_for_ms": {
+     "compute:mxu": 6.665870021735217,
+     "memory:local": 0.41569362864429954,
+     "compute:vpu": 1.7087083281118607,
+     "memory:sram": 0.001411855367486167,
+     "memory:hbm": 0.0012663099553235177
+    },
+    "free": {
+     "memory bandwidth": 1.0296655858119614,
+     "memory bandwidth and the bus": 1.0296655858119614,
+     "the SRAM beside the arrays": 1.0269505646872417,
+     "the shared SRAM": 1.000086113923039,
+     "multipliers and their loader": 1.2363704645083944,
+     "vector lanes": 1.176463940320902
+    },
+    "summary": {
+     "step_time_s": 0.0087929501438142,
+     "step_energy_j": 0.5278429137035469,
+     "tokens_per_s": 113.72747299192814,
+     "j_per_token": 0.5278429137035469,
+     "power_w": 60.03024071220078,
+     "time_floor_s": 0.003077528693536113,
+     "binding_floor": "logic_controller_to_bank",
+     "floor_limited_by": "logic_controller_to_bank",
+     "time_bound_by": "compute:mxu",
+     "time_bound_s": 0.006665870021735225,
+     "time_bound_margin": 0.7436631193617163,
+     "time_bound_by_row_s": {
+      "hbm": 1.2663099553235177e-06,
+      "compute:vpu": 0.001708708328111856,
+      "compute:mxu": 0.006665870021735225,
+      "sram": 1.411855367486167e-06,
+      "local": 0.00041569362864429956
+     },
+     "binding_boundary": "logic_controller_to_bank",
+     "energy_floor_j": 0.5028355556362771,
+     "time_gap_s": 0.005715421450278086,
+     "energy_gap_j": 0.025007358067269725,
+     "energy_unattributed_j": -1.6653345369377348e-16
+    }
+   },
+   "all ports": {
+    "step_ms": 8.633469452614191,
+    "sum_of_operations_ms": 8.633469452614188,
+    "waits_for_ms": {
+     "compute:mxu": 6.665870021735217,
+     "compute:vpu": 1.7087083281118607,
+     "memory:local": 0.2562129374442996,
+     "memory:sram": 0.001411855367486167,
+     "memory:hbm": 0.0012663099553235177
+    },
+    "free": {
+     "memory bandwidth": 1.030230145591767,
+     "memory bandwidth and the bus": 1.030230145591767,
+     "the SRAM beside the arrays": 1.007530371965806,
+     "the shared SRAM": 1.000087704791292,
+     "multipliers and their loader": 1.241792533075169,
+     "vector lanes": 1.1803114111069406
+    },
+    "summary": {
+     "step_time_s": 0.008633469452614192,
+     "step_energy_j": 0.5232415317287468,
+     "tokens_per_s": 115.82828959882433,
+     "j_per_token": 0.5232415317287468,
+     "power_w": 60.60617166720971,
+     "time_floor_s": 0.003077528693536113,
+     "binding_floor": "logic_controller_to_bank",
+     "floor_limited_by": "logic_controller_to_bank",
+     "time_bound_by": "compute:mxu",
+     "time_bound_s": 0.006665870021735225,
+     "time_bound_margin": 0.7436631193617163,
+     "time_bound_by_row_s": {
+      "hbm": 1.2663099553235177e-06,
+      "compute:vpu": 0.001708708328111856,
+      "compute:mxu": 0.006665870021735225,
+      "sram": 1.411855367486167e-06,
+      "local": 0.0002562129374442996
+     },
+     "binding_boundary": "logic_controller_to_bank",
+     "energy_floor_j": 0.49823417366147704,
+     "time_gap_s": 0.005555940759078079,
+     "energy_gap_j": 0.025007358067269725,
+     "energy_unattributed_j": -1.6653345369377348e-16
+    }
+   },
+   "the split": {
+    "step_ms": 6.797669894825335,
+    "sum_of_operations_ms": 6.7976698948253205,
+    "waits_for_ms": {
+     "link:logic_controller_to_bank": 3.062247916631537,
+     "compute:mxu": 2.1244529537460504,
+     "compute:vpu": 1.3521454512565396,
+     "memory:local": 0.2562129374442996,
+     "memory:sram": 0.001345972854397061,
+     "memory:hbm": 0.0012646628924962901
+    },
+    "free": {
+     "memory bandwidth": 1.044698791899541,
+     "memory bandwidth and the bus": 1.1510126828820686,
+     "the SRAM beside the arrays": 1.0095835370925599,
+     "the shared SRAM": 1.0001210874336115,
+     "multipliers and their loader": 1.160704530189509,
+     "vector lanes": 1.1630730757907188
+    },
+    "summary": {
+     "step_time_s": 0.006797669894825335,
+     "step_energy_j": 0.4411677919018561,
+     "tokens_per_s": 147.10923235052073,
+     "j_per_token": 0.4411677919018561,
+     "power_w": 64.89985520445633,
+     "time_floor_s": 0.0031035730982467845,
+     "binding_floor": "logic_controller_to_bank",
+     "floor_limited_by": "logic_controller_to_bank",
+     "time_bound_by": "logic_controller_to_bank",
+     "time_bound_s": 0.0030622479166315416,
+     "time_bound_margin": 0.30624397123178193,
+     "time_bound_by_row_s": {
+      "hbm": 1.2646628924962902e-06,
+      "compute:vpu": 0.001352145451256548,
+      "compute:mxu": 0.0021244529537460476,
+      "logic_controller_to_bank": 0.0030622479166315416,
+      "sram": 1.345972854397061e-06,
+      "local": 0.0002562129374442996
+     },
+     "binding_boundary": "logic_controller_to_bank",
+     "energy_floor_j": 0.41443863857590796,
+     "time_gap_s": 0.00369409679657855,
+     "energy_gap_j": 0.026729153325948163,
+     "energy_unattributed_j": -5.551115123125783e-17
+    }
+   }
+  },
+  "16": {
+   "baseline": {
+    "step_ms": 52.34921771731903,
+    "sum_of_operations_ms": 52.34921771731945,
+    "waits_for_ms": {
+     "compute:mxu": 23.083141601414226,
+     "memory:local": 18.794139495565293,
+     "compute:vpu": 10.45964689691829,
+     "link:logic_controller_to_bank": 0.012289723421637777
+    },
+    "free": {
+     "memory bandwidth": 1.0221294378368242,
+     "memory bandwidth and the bus": 1.0223258121468892,
+     "the SRAM beside the arrays": 1.2136282516790189,
+     "the shared SRAM": 1.0,
+     "multipliers and their loader": 1.1280065677005582,
+     "vector lanes": 1.1799007040768523
+    },
+    "summary": {
+     "step_time_s": 0.05234921771731903,
+     "step_energy_j": 2.989112478708732,
+     "tokens_per_s": 305.6397153133889,
+     "j_per_token": 0.18681952991929576,
+     "power_w": 57.09946793951469,
+     "time_floor_s": 0.02535600876336,
+     "binding_floor": "local",
+     "floor_limited_by": "local",
+     "time_bound_by": "compute:mxu",
+     "time_bound_s": 0.023083141601414194,
+     "time_bound_margin": 0.1858066887041996,
+     "time_bound_by_row_s": {
+      "logic_controller_to_bank": 1.2289723421637778e-05,
+      "compute:vpu": 0.010459646896918355,
+      "compute:mxu": 0.023083141601414194,
+      "local": 0.018794139495565267
+     },
+     "binding_boundary": "local",
+     "energy_floor_j": 2.860750588392442,
+     "time_gap_s": 0.026993208953959028,
+     "energy_gap_j": 0.12836189031629042,
+     "energy_unattributed_j": 3.552713678800501e-15
+    }
+   },
+   "all ports": {
+    "step_ms": 43.76508534584579,
+    "sum_of_operations_ms": 43.76508534584624,
+    "waits_for_ms": {
+     "compute:mxu": 29.384535024621442,
+     "compute:vpu": 10.45964689691829,
+     "memory:local": 3.9086137008848647,
+     "link:logic_controller_to_bank": 0.012289723421637777
+    },
+    "free": {
+     "memory bandwidth": 1.0266102235995527,
+     "memory bandwidth and the bus": 1.0268471880889671,
+     "the SRAM beside the arrays": 1.0395232662032101,
+     "the shared SRAM": 0.9999999999999996,
+     "multipliers and their loader": 1.1788642585184506,
+     "vector lanes": 1.2230574145556614
+    },
+    "summary": {
+     "step_time_s": 0.04376508534584579,
+     "step_energy_j": 2.7204653296717054,
+     "tokens_per_s": 365.5882280032782,
+     "j_per_token": 0.1700290831044816,
+     "power_w": 62.160631201189545,
+     "time_floor_s": 0.01618020606897302,
+     "binding_floor": "logic_controller_to_bank",
+     "floor_limited_by": "logic_controller_to_bank",
+     "time_bound_by": "compute:mxu",
+     "time_bound_s": 0.02938453502462131,
+     "time_bound_margin": 0.6440424567496401,
+     "time_bound_by_row_s": {
+      "logic_controller_to_bank": 1.2289723421637778e-05,
+      "compute:vpu": 0.010459646896918355,
+      "compute:mxu": 0.02938453502462131,
+      "local": 0.003908613700884863
+     },
+     "binding_boundary": "logic_controller_to_bank",
+     "energy_floor_j": 2.5921133983702003,
+     "time_gap_s": 0.02758487927687277,
+     "energy_gap_j": 0.12835193130150513,
+     "energy_unattributed_j": 2.4424906541753444e-15
+    }
+   },
+   "the split": {
+    "step_ms": 32.56463806382016,
+    "sum_of_operations_ms": 32.56463806382018,
+    "waits_for_ms": {
+     "link:logic_controller_to_bank": 15.473758858423281,
+     "memory:local": 3.2965502509525977,
+     "compute:vpu": 4.6630174621855165,
+     "compute:mxu": 9.131111266921867,
+     "memory:sram": 0.00020022533692996326
+    },
+    "free": {
+     "memory bandwidth": 1.0386368852783996,
+     "memory bandwidth and the bus": 1.222100006919148,
+     "the SRAM beside the arrays": 1.0538491153425409,
+     "the shared SRAM": 1.0000048076487882,
+     "multipliers and their loader": 1.0662088530715075,
+     "vector lanes": 1.0712876134368545
+    },
+    "summary": {
+     "step_time_s": 0.032564638063820164,
+     "step_energy_j": 2.251111905216726,
+     "tokens_per_s": 491.33050300277273,
+     "j_per_token": 0.14069449407604537,
+     "power_w": 69.12749654410399,
+     "time_floor_s": 0.016178113215023056,
+     "binding_floor": "logic_controller_to_bank",
+     "floor_limited_by": "logic_controller_to_bank",
+     "time_bound_by": "logic_controller_to_bank",
+     "time_bound_s": 0.015473758858423245,
+     "time_bound_margin": 0.4098970165900407,
+     "time_bound_by_row_s": {
+      "sram": 2.0022533692996325e-07,
+      "compute:vpu": 0.004663017462185501,
+      "compute:mxu": 0.009131111266921843,
+      "logic_controller_to_bank": 0.015473758858423245,
+      "local": 0.0032965502509525995
+     },
+     "binding_boundary": "logic_controller_to_bank",
+     "energy_floor_j": 2.1146807975573987,
+     "time_gap_s": 0.01638652484879711,
+     "energy_gap_j": 0.1364311076593272,
+     "energy_unattributed_j": 6.661338147750939e-16
+    }
+   }
+  },
+  "64": {
+   "baseline": {
+    "step_ms": 170.70758808015916,
+    "sum_of_operations_ms": 170.70758808015773,
+    "waits_for_ms": {
+     "memory:local": 75.82020477574372,
+     "compute:vpu": 41.159639128833554,
+     "compute:mxu": 53.67987772105585,
+     "link:logic_controller_to_bank": 0.047866454524590214
+    },
+    "free": {
+     "memory bandwidth": 1.0148153478433062,
+     "memory bandwidth and the bus": 1.015053225531173,
+     "the SRAM beside the arrays": 1.3062374545230464,
+     "the shared SRAM": 1.0000000000000002,
+     "multipliers and their loader": 1.0894505289237577,
+     "vector lanes": 1.2263722276722702
+    },
+    "summary": {
+     "step_time_s": 0.17070758808015915,
+     "step_energy_j": 8.943908317101538,
+     "tokens_per_s": 374.9101063389609,
+     "j_per_token": 0.13974856745471154,
+     "power_w": 52.39315028516335,
+     "time_floor_s": 0.10142403505344,
+     "binding_floor": "local",
+     "floor_limited_by": "local",
+     "time_bound_by": "local",
+     "time_bound_s": 0.07582020477574396,
+     "time_bound_margin": 0.29201091081425523,
+     "time_bound_by_row_s": {
+      "logic_controller_to_bank": 4.786645452459021e-05,
+      "compute:vpu": 0.04115963912883336,
+      "compute:mxu": 0.05367987772105562,
+      "local": 0.07582020477574396
+     },
+     "binding_boundary": "local",
+     "energy_floor_j": 8.648376210088063,
+     "time_gap_s": 0.06928355302671915,
+     "energy_gap_j": 0.2955321070134751,
+     "energy_unattributed_j": 4.440892098500626e-15
+    }
+   },
+   "all ports": {
+    "step_ms": 135.5704711788369,
+    "sum_of_operations_ms": 135.57047117883664,
+    "waits_for_ms": {
+     "compute:vpu": 41.159639128833554,
+     "compute:mxu": 78.7352929728324,
+     "memory:local": 15.627672622646116,
+     "link:logic_controller_to_bank": 0.047866454524590214
+    },
+    "free": {
+     "memory bandwidth": 1.018727094568568,
+     "memory bandwidth and the bus": 1.0190289576280898,
+     "the SRAM beside the arrays": 1.052477293645507,
+     "the shared SRAM": 0.9999999999999993,
+     "multipliers and their loader": 1.1442048352038372,
+     "vector lanes": 1.3028094810553645
+    },
+    "summary": {
+     "step_time_s": 0.1355704711788369,
+     "step_energy_j": 7.890664658951868,
+     "tokens_per_s": 472.0792031147758,
+     "j_per_token": 0.12329163529612294,
+     "power_w": 58.20341694131129,
+     "time_floor_s": 0.05071201752672,
+     "binding_floor": "local",
+     "floor_limited_by": "local",
+     "time_bound_by": "compute:mxu",
+     "time_bound_s": 0.07873529297283222,
+     "time_bound_margin": 0.4772402873634371,
+     "time_bound_by_row_s": {
+      "logic_controller_to_bank": 4.786645452459021e-05,
+      "compute:vpu": 0.04115963912883336,
+      "compute:mxu": 0.07873529297283222,
+      "local": 0.01562767262264612
+     },
+     "binding_boundary": "local",
+     "energy_floor_j": 7.595132551938392,
+     "time_gap_s": 0.08485845365211689,
+     "energy_gap_j": 0.295532107013476,
+     "energy_unattributed_j": 4.440892098500626e-15
+    }
+   },
+   "the split": {
+    "step_ms": 98.26309040292874,
+    "sum_of_operations_ms": 98.26309040292846,
+    "waits_for_ms": {
+     "link:logic_controller_to_bank": 33.8435552169066,
+     "memory:local": 13.179142009344478,
+     "compute:vpu": 16.61791154745977,
+     "compute:mxu": 34.622481629217596
+    },
+    "free": {
+     "memory bandwidth": 1.0277924967810055,
+     "memory bandwidth and the bus": 1.1552469634791356,
+     "the SRAM beside the arrays": 1.0738731038035434,
+     "the shared SRAM": 1.0,
+     "multipliers and their loader": 1.0771873899919298,
+     "vector lanes": 1.0747950685815013
+    },
+    "summary": {
+     "step_time_s": 0.09826309040292874,
+     "step_energy_j": 6.5628808746915075,
+     "tokens_per_s": 651.3127130193787,
+     "j_per_token": 0.1025450136670548,
+     "power_w": 66.78887105809874,
+     "time_floor_s": 0.05074093733472,
+     "binding_floor": "local",
+     "floor_limited_by": "local",
+     "time_bound_by": "compute:mxu",
+     "time_bound_s": 0.034622481629217716,
+     "time_bound_margin": 0.022497705989213343,
+     "time_bound_by_row_s": {
+      "logic_controller_to_bank": 0.033843555216906636,
+      "compute:vpu": 0.016617911547459795,
+      "compute:mxu": 0.034622481629217716,
+      "local": 0.01317914200934448
+     },
+     "binding_boundary": "local",
+     "energy_floor_j": 6.244837755219251,
+     "time_gap_s": 0.04752215306820874,
+     "energy_gap_j": 0.3180431194722564,
+     "energy_unattributed_j": -8.881784197001252e-16
+    }
+   }
+  }
+ }
+}
