@@ -1,0 +1,272 @@
+[
+ {
+  "clock": "engine",
+  "ns": 6.0248,
+  "chip": "base",
+  "kib": 256,
+  "extra": 0.08951822916666674,
+  "tokens_per_s": 302.34559172008466,
+  "memory_binds": []
+ },
+ {
+  "clock": "engine",
+  "ns": 6.0248,
+  "chip": "base",
+  "kib": 512,
+  "extra": 0.0037434895833332593,
+  "tokens_per_s": 311.95269782190206,
+  "memory_binds": []
+ },
+ {
+  "clock": "engine",
+  "ns": 6.0248,
+  "chip": "base",
+  "kib": 768,
+  "extra": 0.0037434895833332593,
+  "tokens_per_s": 311.95269782190206,
+  "memory_binds": []
+ },
+ {
+  "clock": "engine",
+  "ns": 6.0248,
+  "chip": "D",
+  "kib": 256,
+  "extra": 0.10989322530854229,
+  "tokens_per_s": 485.8969436689303,
+  "memory_binds": []
+ },
+ {
+  "clock": "engine",
+  "ns": 6.0248,
+  "chip": "D",
+  "kib": 512,
+  "extra": 0.03716640887280853,
+  "tokens_per_s": 501.6954546351341,
+  "memory_binds": []
+ },
+ {
+  "clock": "engine",
+  "ns": 6.0248,
+  "chip": "D",
+  "kib": 768,
+  "extra": 0.005227035482634701,
+  "tokens_per_s": 508.96303842560934,
+  "memory_binds": []
+ },
+ {
+  "clock": "INT8 slices, routed",
+  "ns": 6.3,
+  "chip": "base",
+  "kib": 256,
+  "extra": 0.08072916666666674,
+  "tokens_per_s": 290.05435929178077,
+  "memory_binds": []
+ },
+ {
+  "clock": "INT8 slices, routed",
+  "ns": 6.3,
+  "chip": "base",
+  "kib": 512,
+  "extra": 0.00341796875,
+  "tokens_per_s": 298.3625177284249,
+  "memory_binds": []
+ },
+ {
+  "clock": "INT8 slices, routed",
+  "ns": 6.3,
+  "chip": "base",
+  "kib": 768,
+  "extra": 0.00341796875,
+  "tokens_per_s": 298.3625177284249,
+  "memory_binds": []
+ },
+ {
+  "clock": "INT8 slices, routed",
+  "ns": 6.3,
+  "chip": "D",
+  "kib": 256,
+  "extra": 0.1161516160404008,
+  "tokens_per_s": 463.42127733437604,
+  "memory_binds": []
+ },
+ {
+  "clock": "INT8 slices, routed",
+  "ns": 6.3,
+  "chip": "D",
+  "kib": 512,
+  "extra": 0.029613178679186447,
+  "tokens_per_s": 481.41150433404744,
+  "memory_binds": []
+ },
+ {
+  "clock": "INT8 slices, routed",
+  "ns": 6.3,
+  "chip": "D",
+  "kib": 768,
+  "extra": 0.004795422328713439,
+  "tokens_per_s": 486.83142267386563,
+  "memory_binds": []
+ },
+ {
+  "clock": "one more register",
+  "ns": 6.8,
+  "chip": "base",
+  "kib": 256,
+  "extra": 0.07177734375,
+  "tokens_per_s": 269.59711084951704,
+  "memory_binds": []
+ },
+ {
+  "clock": "one more register",
+  "ns": 6.8,
+  "chip": "base",
+  "kib": 512,
+  "extra": 0.0030924479166667407,
+  "tokens_per_s": 276.4585233923401,
+  "memory_binds": []
+ },
+ {
+  "clock": "one more register",
+  "ns": 6.8,
+  "chip": "base",
+  "kib": 768,
+  "extra": 0.0030924479166667407,
+  "tokens_per_s": 276.4585233923401,
+  "memory_binds": []
+ },
+ {
+  "clock": "one more register",
+  "ns": 6.8,
+  "chip": "D",
+  "kib": 256,
+  "extra": 0.10104515565315642,
+  "tokens_per_s": 432.1734247253206,
+  "memory_binds": []
+ },
+ {
+  "clock": "one more register",
+  "ns": 6.8,
+  "chip": "D",
+  "kib": 512,
+  "extra": 0.01752801036939089,
+  "tokens_per_s": 448.4534312073084,
+  "memory_binds": []
+ },
+ {
+  "clock": "one more register",
+  "ns": 6.8,
+  "chip": "D",
+  "kib": 768,
+  "extra": 0.004363809174792177,
+  "tokens_per_s": 451.1321006072802,
+  "memory_binds": []
+ },
+ {
+  "clock": "BF16 cell, routed",
+  "ns": 8.35,
+  "chip": "base",
+  "kib": 256,
+  "extra": 0.04264322916666674,
+  "tokens_per_s": 221.89006462752383,
+  "memory_binds": []
+ },
+ {
+  "clock": "BF16 cell, routed",
+  "ns": 8.35,
+  "chip": "base",
+  "kib": 512,
+  "extra": 0.00244140625,
+  "tokens_per_s": 225.19626692205867,
+  "memory_binds": []
+ },
+ {
+  "clock": "BF16 cell, routed",
+  "ns": 8.35,
+  "chip": "base",
+  "kib": 768,
+  "extra": 0.00244140625,
+  "tokens_per_s": 225.19626692205867,
+  "memory_binds": []
+ },
+ {
+  "clock": "BF16 cell, routed",
+  "ns": 8.35,
+  "chip": "D",
+  "kib": 256,
+  "extra": 0.07989611111101413,
+  "tokens_per_s": 355.23069982067176,
+  "memory_binds": []
+ },
+ {
+  "clock": "BF16 cell, routed",
+  "ns": 8.35,
+  "chip": "D",
+  "kib": 512,
+  "extra": 0.003284776289989022,
+  "tokens_per_s": 367.58571350196746,
+  "memory_binds": []
+ },
+ {
+  "clock": "BF16 cell, routed",
+  "ns": 8.35,
+  "chip": "D",
+  "kib": 768,
+  "extra": 0.003284776289989022,
+  "tokens_per_s": 367.58571350196746,
+  "memory_binds": []
+ },
+ {
+  "clock": "vector lane today",
+  "ns": 10.77,
+  "chip": "base",
+  "kib": 256,
+  "extra": 0.0022786458333332593,
+  "tokens_per_s": 174.60717537842106,
+  "memory_binds": []
+ },
+ {
+  "clock": "vector lane today",
+  "ns": 10.77,
+  "chip": "base",
+  "kib": 512,
+  "extra": 0.001953125,
+  "tokens_per_s": 174.62824560604184,
+  "memory_binds": []
+ },
+ {
+  "clock": "vector lane today",
+  "ns": 10.77,
+  "chip": "base",
+  "kib": 768,
+  "extra": 0.001953125,
+  "tokens_per_s": 174.62824560604184,
+  "memory_binds": []
+ },
+ {
+  "clock": "vector lane today",
+  "ns": 10.77,
+  "chip": "D",
+  "kib": 256,
+  "extra": 0.046446091682115886,
+  "tokens_per_s": 279.5252381519814,
+  "memory_binds": []
+ },
+ {
+  "clock": "vector lane today",
+  "ns": 10.77,
+  "chip": "D",
+  "kib": 512,
+  "extra": 0.002421549982146498,
+  "tokens_per_s": 285.1143822815912,
+  "memory_binds": []
+ },
+ {
+  "clock": "vector lane today",
+  "ns": 10.77,
+  "chip": "D",
+  "kib": 768,
+  "extra": 0.002421549982146498,
+  "tokens_per_s": 285.1143822815912,
+  "memory_binds": []
+ }
+]

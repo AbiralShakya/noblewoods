@@ -1,0 +1,182 @@
+[
+ {
+  "clock": "engine",
+  "chip": "base",
+  "kib": 256,
+  "extra": 0.08951822916666674
+ },
+ {
+  "clock": "engine",
+  "chip": "base",
+  "kib": 512,
+  "extra": 0.0037434895833332593
+ },
+ {
+  "clock": "engine",
+  "chip": "base",
+  "kib": 768,
+  "extra": 0.0037434895833332593
+ },
+ {
+  "clock": "engine",
+  "chip": "D",
+  "kib": 256,
+  "extra": 0.10989322530854229
+ },
+ {
+  "clock": "engine",
+  "chip": "D",
+  "kib": 512,
+  "extra": 0.03716640887280853
+ },
+ {
+  "clock": "engine",
+  "chip": "D",
+  "kib": 768,
+  "extra": 0.005227035482634701
+ },
+ {
+  "clock": "INT8 slices, routed",
+  "chip": "base",
+  "kib": 256,
+  "extra": 0.08072916666666674
+ },
+ {
+  "clock": "INT8 slices, routed",
+  "chip": "base",
+  "kib": 512,
+  "extra": 0.00341796875
+ },
+ {
+  "clock": "INT8 slices, routed",
+  "chip": "base",
+  "kib": 768,
+  "extra": 0.00341796875
+ },
+ {
+  "clock": "INT8 slices, routed",
+  "chip": "D",
+  "kib": 256,
+  "extra": 0.1161516160404008
+ },
+ {
+  "clock": "INT8 slices, routed",
+  "chip": "D",
+  "kib": 512,
+  "extra": 0.029613178679186447
+ },
+ {
+  "clock": "INT8 slices, routed",
+  "chip": "D",
+  "kib": 768,
+  "extra": 0.004795422328713439
+ },
+ {
+  "clock": "one more register",
+  "chip": "base",
+  "kib": 256,
+  "extra": 0.07177734375
+ },
+ {
+  "clock": "one more register",
+  "chip": "base",
+  "kib": 512,
+  "extra": 0.0030924479166667407
+ },
+ {
+  "clock": "one more register",
+  "chip": "base",
+  "kib": 768,
+  "extra": 0.0030924479166667407
+ },
+ {
+  "clock": "one more register",
+  "chip": "D",
+  "kib": 256,
+  "extra": 0.10104515565315642
+ },
+ {
+  "clock": "one more register",
+  "chip": "D",
+  "kib": 512,
+  "extra": 0.01752801036939089
+ },
+ {
+  "clock": "one more register",
+  "chip": "D",
+  "kib": 768,
+  "extra": 0.004363809174792177
+ },
+ {
+  "clock": "BF16 cell, routed",
+  "chip": "base",
+  "kib": 256,
+  "extra": 0.04264322916666674
+ },
+ {
+  "clock": "BF16 cell, routed",
+  "chip": "base",
+  "kib": 512,
+  "extra": 0.00244140625
+ },
+ {
+  "clock": "BF16 cell, routed",
+  "chip": "base",
+  "kib": 768,
+  "extra": 0.00244140625
+ },
+ {
+  "clock": "BF16 cell, routed",
+  "chip": "D",
+  "kib": 256,
+  "extra": 0.07989611111101413
+ },
+ {
+  "clock": "BF16 cell, routed",
+  "chip": "D",
+  "kib": 512,
+  "extra": 0.003284776289989022
+ },
+ {
+  "clock": "BF16 cell, routed",
+  "chip": "D",
+  "kib": 768,
+  "extra": 0.003284776289989022
+ },
+ {
+  "clock": "vector lane today",
+  "chip": "base",
+  "kib": 256,
+  "extra": 0.0022786458333332593
+ },
+ {
+  "clock": "vector lane today",
+  "chip": "base",
+  "kib": 512,
+  "extra": 0.001953125
+ },
+ {
+  "clock": "vector lane today",
+  "chip": "base",
+  "kib": 768,
+  "extra": 0.001953125
+ },
+ {
+  "clock": "vector lane today",
+  "chip": "D",
+  "kib": 256,
+  "extra": 0.046446091682115886
+ },
+ {
+  "clock": "vector lane today",
+  "chip": "D",
+  "kib": 512,
+  "extra": 0.002421549982146498
+ },
+ {
+  "clock": "vector lane today",
+  "chip": "D",
+  "kib": 768,
+  "extra": 0.002421549982146498
+ }
+]
