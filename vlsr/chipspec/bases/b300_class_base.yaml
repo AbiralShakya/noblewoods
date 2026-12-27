@@ -368,7 +368,7 @@ memory:
     location: package_25d
     # Q[S14 §2.3.4.1]: "Global memory is accessed via 32-byte memory transactions."
     access_granularity_bytes: 32
-    random_access_efficiency: 0.028169014084507
+    random_access_efficiency: 0.7281
     random_row_max_bytes: 1024   # FIX F1: a gathered row longer than one HBM3E page (1 KiB per pseudo-channel, JESD238A) streams; an expert slice is MBs of contiguous weights
     # Q[S19]: "16,NVIDIA B200,4.140,8.00,51.8"
     stream_efficiency: null
@@ -432,10 +432,14 @@ memory:
         scope: "Precharged standby of the installed HBM array, modeled from the published HBM3E reference. Refresh, separate GPU PHY, and logic-die leakage are outside this coefficient."
       random_access_efficiency:
         kind: derived
+        estimate: true
+        source: https://github.com/CMU-SAFARI/ramulator2
         inputs:
-          - "CMU SAFARI Ramulator 2, HBM3_6400Mbps preset and Bank ACT-to-ACT constraint (https://github.com/CMU-SAFARI/ramulator2/tree/main/python/ramulator/dram/hbm3.py). JEDEC JESD238A Table 4 defines 32-bit pseudo-channels (https://studylib.net/doc/28550091/jesd238a-hbm3)."
-        formula: "One full 32-byte BL8 burst uses 2 CK. The reference row-cycle interval is nRC = nRAS + nRP = 45 + 26 CK. Bus utilization = 2 / 71."
-        scope: "HBM3 timing-model proxy for B200 HBM3E. Each pseudo-channel services one 32-byte burst per row miss to the same bank, with no bank interleaving or refresh. The coefficient applies to full on-wire granules."
+          - "Ramulator 2.1, HBM3 at 6.4 Gb/s, all banks, reads of whole rows at random addresses (vlsr/backends/ramulator_data/hbm3.json): rows of 1,024 bytes keep 0.8383 of the rate of a stream."
+          - "0.8686 of the peak, this record's measured stream (stream_efficiency)."
+          - "Check of the method where a measurement exists: the same ratio for HBM2E times the A100's measured copy rate is within 1% of measured torch.index_select at rows of 1, 4, 16 and 64 KiB (vlsr.derivations.dram_efficiency.validate_gather). At rows of 256 bytes it fails: 0.49 of the peak where 0.69 was measured (arXiv 2405.11425)."
+        formula: "0.8383 x 0.8686 = 0.7281."
+        scope: "Not an NVIDIA figure. For rows of 1,024 bytes, the longest on this path; for shorter rows an assumption, 0.27 if every 64 bytes open a row of their own. Until 26 December 2026 this was 0.028169, one 32-byte burst a row miss in a single bank: a floor, set beside a measurement on the A100 (docs/results/for_sale.md)."
     leakage_w: 19.8528
     write_latency_ns: 16.875
     controller_pipeline: {"clock_ghz": 1.8798828125, "request_cycles": 1, "response_cycles": 0, "source": "JEDEC JESD238A Table 4 and Figure 31 (https://studylib.net/doc/28550091/jesd238a-hbm3). NVIDIA HGX B200 technical specifications, 7.7 TB/s per GPU (https://www.nvidia.com/en-us/data-center/hgx/), eight 1024-DQ HBM stacks per GPU. Ramulator2 HBM34Controller::tick (https://github.com/CMU-SAFARI/ramulator2/tree/main/src/ramulator/controller/impl/hbm34_controller.cpp#L55) and ControllerBase::serve_completed_reads (https://github.com/CMU-SAFARI/ramulator2/tree/main/src/ramulator/controller/controller_base.cpp#L438)."}
