@@ -17,7 +17,7 @@ Qwen4-35B-A3B, AccelForge, one chip, 99% of requests within 10 s to the first to
 | 0.60 to 0.67 | D | the only one that holds it | |
 | Many chips, sized for a peak, none switched off | D | 14.8 chips for 10 requests/s against 16.6, 20.9 and 31.0; at a quarter of the peak 0.67 kW against 0.76, 0.89 and 1.21 | Fewer chips idle |
 | The same, chips switched off when not needed | D | at a quarter of the peak 0.24 kW against 0.26, 0.30 and 0.40 | Each chip left on runs near its highest rate |
-| Power cap of 45 to 55 W a chip | 128x64 | 0.17, 0.28, 0.41 requests/s against D's 0.11, 0.24, 0.36 | It moves the fewest joules a prompt; see below |
+| Power cap of 45 to 55 W a chip | 128x64; nw45_vlsr2 with the analytic mapper | 0.17, 0.28, 0.41 requests/s against D's 0.11, 0.24, 0.36 | It moves the fewest joules a prompt; see below |
 | Cap of 60 W | nw45_vlsr2 or D | 0.53 each | |
 | Cap of 65 W and more, or a rack budget | D | 9.9 requests/s a kW at best, against 9.0, 7.7 and 5.6 | |
 | D's ports do not route | nw45_vlsr2 | 10% below D in rate | Its 128-row array and loader are not laid out either |
@@ -89,7 +89,26 @@ A step that would draw more than the cap is stretched until it draws the cap, an
 At 45 W speed no longer counts, only joules that move and static watts. For a prompt of 4,096 tokens D moves 92 J and the 128x64 chip 87; while reading, D leaks and stands by at 32.5 W and the other at 31.6. So D has 12.5 W left to work with against 13.4, and needs 7.3 s for the prompt alone against 6.5. With a limit of 10 s that small gap becomes a third of the rate.
 At 40 W no chip meets the limits.
 
-<!-- ANALYTIC -->
+## The other mapper, and Qwen3-8B
+
+Requests a second at the stated limits, analytic mapper. Qwen3-8B was priced with this mapper only.
+
+| | base | 128x64 | nw45_vlsr2 | D |
+|---|---:|---:|---:|---:|
+| Qwen4-35B-A3B | 0.19 | 0.40 | 0.51 | 0.56 |
+| the same, three draws | 0.08 to 0.19 | 0.33 to 0.40 | 0.41 to 0.51 | 0.48 to 0.56 |
+| the same, cap of 45 W | 0.17 | 0.17 | 0.18 | 0.12 |
+| the same, cap of 55 W | 0.19 | 0.37 | 0.41 | 0.37 |
+| the same, cap of 65 W | 0.19 | 0.40 | 0.49 | 0.55 |
+| Qwen3-8B | 0 | 0.09 | 0.11 | 0.16 |
+| the same, three draws | 0 | 0.04 to 0.09 | 0.04 to 0.11 | 0.06 to 0.16 |
+| the same, 20 s to the first token | 0.07 | 0.17 | 0.19 | 0.21 |
+| the same, no 4,096-token prompts | 0.19 | 0.43 | 0.45 | 0.51 |
+| the same, cap of 55 W | 0 | 0.09 | 0.10 | 0.08 |
+
+- The order by rate holds in every row without a cap. The energy at the same rate stays within 6% on Qwen4-35B-A3B at any rate base holds.
+- Under a tight cap both mappers put D behind. They differ on who leads: the 128x64 chip with AccelForge, nw45_vlsr2 by a little with the analytic mapper. Read the pick there as "a 128-row chip", not as one of the two.
+- Qwen3-8B reads slowly: base needs about 14 s for 4,096 tokens, so it can hold no rate at 10 s. The three draws of its 10 s row spread widely, because D itself needs about 7 s of the 10. The row at 20 s is the safer one.
 
 ## The prediction, scored
 
