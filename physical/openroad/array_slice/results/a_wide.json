@@ -1,0 +1,180 @@
+[
+ {
+  "name": "a_wide",
+  "rows": 64,
+  "columns": 8,
+  "load_rows": 8,
+  "sum_accesses": 1,
+  "macro_registers": 0,
+  "core_um": [
+   498.18,
+   2329.6
+  ],
+  "core_mm2": 1.160560128,
+  "macro_mm2": 0.191460416,
+  "cells_um2": 595635.4,
+  "area_um2": {
+   "activation skew": 79978.5,
+   "cell": 481361.6,
+   "clock": 2111.0,
+   "control": 5373.7,
+   "fill": 363919.1,
+   "repeaters, cell": 10.9,
+   "repeaters, control": 264.1,
+   "repeaters, sums": 246.8,
+   "repeaters, weight skew": 1678.7,
+   "sums": 3817.9,
+   "tap": 1246.5,
+   "weight skew": 20792.2
+  },
+  "instances": {
+   "activation skew": 18065.0,
+   "cell": 215376.0,
+   "clock": 1617.0,
+   "control": 3963.0,
+   "fill": 277256.0,
+   "repeaters, cell": 13.0,
+   "repeaters, control": 227.0,
+   "repeaters, sums": 96.0,
+   "repeaters, weight skew": 1416.0,
+   "sums": 845.0,
+   "tap": 4686.0,
+   "weight skew": 4811.0
+  },
+  "flip_flops": {
+   "activation skew": 16640.0,
+   "cell": 30208.0,
+   "control": 926.0,
+   "sums": 768.0,
+   "weight skew": 4096.0
+  },
+  "clock_gates": {
+   "activation skew": 1238.0,
+   "cell": 4565.0,
+   "sums": 77.0,
+   "weight skew": 425.0
+  },
+  "wire_mm": {
+   "activation skew": 266.49,
+   "cell": 2933.51,
+   "clock": 345.82,
+   "control": 108.94,
+   "pins": 53.36,
+   "sum return": 13.57,
+   "sums": 128.98,
+   "sums, read lanes": 76.7,
+   "sums, write lanes": 13.52,
+   "weight bus": 870.17,
+   "weight skew": 238.92
+  },
+  "wire_mm_all": 5050.0,
+  "slow": {
+   "asked_ns": 6.2,
+   "worst_slack_ns": -0.0992,
+   "period_ns": 6.299,
+   "macro_cycle_ns": 4.675,
+   "setup_paths_over": 46,
+   "whole_clock_paths_ns": 6.299,
+   "sram_read_period_ns": 3.101,
+   "period_by_path_ns": {
+    "cell_to_cell": 6.299,
+    "weight_bus": 3.11,
+    "sum_return": 4.228,
+    "activation": 6.206,
+    "sram_write_address_select": 2.43,
+    "into_loader": 2.138,
+    "into_feeder": 1.812
+   },
+   "skew_ns": 0.7622,
+   "hold_slack_ns": 0.0562,
+   "hold_violations": 0
+  },
+  "typical": {
+   "asked_ns": 1.9,
+   "worst_slack_ns": 0.037,
+   "period_ns": 1.953,
+   "macro_cycle_ns": 1.953,
+   "setup_paths_over": 0,
+   "whole_clock_paths_ns": 1.863,
+   "sram_read_period_ns": 1.504,
+   "period_by_path_ns": {
+    "cell_to_cell": 1.863,
+    "weight_bus": 0.938,
+    "sum_return": 1.224,
+    "activation": 1.813,
+    "sram_write_address_select": 0.837,
+    "into_loader": 0.655,
+    "into_feeder": 0.642
+   },
+   "skew_ns": 0.2773,
+   "hold_slack_ns": 0.0186,
+   "hold_violations": 0
+  },
+  "drc_violations": 0,
+  "energy": {
+   "leakage_mw": 10.924,
+   "idle_clock_pj_a_clock": 177.4,
+   "pj_a_weight_loaded": 1.667,
+   "pj_a_multiply_add": {
+    "few": {
+     "without_glitches": 3.926,
+     "with_glitches": 4.775,
+     "sram": 0.132
+    },
+    "full": {
+     "without_glitches": 2.407,
+     "with_glitches": 3.104,
+     "sram": 0.132
+    }
+   },
+   "idle_by_part": {
+    "activation skew": 11.6,
+    "cell": 99.3,
+    "clock": 57.7,
+    "control": 4.6,
+    "repeaters, cell": 0.0,
+    "repeaters, control": 0.1,
+    "repeaters, sums": 0.0,
+    "repeaters, weight skew": 0.0,
+    "sums": 1.6,
+    "weight skew": 2.5
+   },
+   "load_by_part": {
+    "activation skew": 11.6,
+    "cell": 114.1,
+    "clock": 57.7,
+    "control": 4.7,
+    "repeaters, cell": 0.0,
+    "repeaters, control": 0.2,
+    "repeaters, sums": 0.0,
+    "repeaters, weight skew": 33.4,
+    "sums": 1.6,
+    "weight skew": 60.6
+   },
+   "full_by_part": {
+    "activation skew": 107.1,
+    "cell": 419.7,
+    "clock": 57.7,
+    "control": 5.9,
+    "repeaters, cell": 0.0,
+    "repeaters, control": 3.7,
+    "repeaters, sums": 0.2,
+    "repeaters, weight skew": 5.5,
+    "sums": 4.3,
+    "weight skew": 12.2
+   },
+   "few_by_part": {
+    "activation skew": 60.9,
+    "cell": 280.5,
+    "clock": 57.7,
+    "control": 5.2,
+    "repeaters, cell": 0.0,
+    "repeaters, control": 1.1,
+    "repeaters, sums": 0.1,
+    "repeaters, weight skew": 33.4,
+    "sums": 2.9,
+    "weight skew": 60.6
+   }
+  }
+ }
+]

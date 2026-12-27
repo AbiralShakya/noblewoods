@@ -99,3 +99,48 @@ Three floorplans, all 8 columns, 60% cells, the same area for the same design, a
 | D3 | D, period | 6.3 to 6.6 ns, set by the cell; the bus at 3.2 to 3.6 |
 | D4 | D, bus wire a multiplier | 4.6 mm; the loader takes 38 to 42% of all wire |
 | D5 | D, cells apart from C's | the loader's skew registers double: +4% |
+
+## A through the common flow (26 December 2026, before it was run)
+
+Until now A was repaired once after placement and once on global-route wires, and D twice on them with a last repair, 5 ps of hold to spare, the typical library in the loop and its top pins on two layers. One flow now takes every design: `flow_d.tcl` with `MARGIN=20`, 60% cells, 6.2 ns asked at the slow library, the netlist A had.
+
+Known: A by its own repair flow closes 6.20 ns before detailed routing with 796,642 um2 of cells and macros, 1.1% more than unrepaired.
+
+| | Quantity | Prediction |
+|---|---|---|
+| R1 | A, one stack, period from extracted wires, slow | 6.20 to 6.35 ns, set by the cell |
+| R2 | A, typical | 1.95 ns, the macro's own cycle; the logic under it |
+| R3 | A, cells and macros | 1 to 2.5% over the unrepaired 788,081 um2 |
+| R4 | Violations left at slow and typical | route 0, hold 0, load and slew 0 to 10 on nets whose detailed route is longer than the global one |
+| R5 | A, 130 um wider at the same area | period within 1.5% of R1, wire within 3%, either way |
+| R6 | C, facing macros, 130 um wider as D | 6.2 to 6.4 ns slow; 2.3 to 2.7 ns typical, set by the SRAM read |
+
+At `WIDER=130` A's block is 498 um wide and its four macros still stand one across; D's stand two across. `facing` is for two banks: A has one, so there is no multiplexer to put in the gap, and A stays `stacked`.
+
+### The second and last round, fixed before A's result was known (26 December 2026)
+
+D through the common flow kept 15 capacitance misses, at most 5.2% over, and 65 missed holds at the fast library, 32 ps at worst: extracted loads came out up to 1.40 times the router's estimate. So A and D both run once more with `MARGIN=30 HOLD_MARGIN=0.04`, A as one stack at its first width. Nothing else changes and there is no third round.
+
+| | Quantity | Prediction |
+|---|---|---|
+| R7 | A at `MARGIN=20`, hold at the fast library | 20 to 80 misses, under 40 ps, for D's reason |
+| R8 | A at 30 and 0.04, cells and macros | 5 to 9% over the unrepaired: a hold buffer on most of the 25,000 register-to-register paths of the two skews and the cells |
+| R9 | The same, period, slow | 6.2 to 6.45 ns |
+| R10 | The same, left over | route 0, hold 0 at all three libraries, 0 to 3 loads |
+
+**Changed before the second round was started, and before any result of the first:** `HOLD_MARGIN` stays at 0.005 and only `MARGIN` goes to 30, for A and D alike. An earlier run of D with 30 ps of hold to spare put in 23,000 hold buffers on the activation skew, which would change the area and energy compared here in order to cure some 65 paths. Hold misses at the fast library are counted and stated instead. R8 to R10 fall away with that; in their place, for A at `MARGIN=30`:
+
+| | Quantity | Prediction |
+|---|---|---|
+| R11 | Cells and macros | 1.5 to 3.5% over the unrepaired |
+| R12 | Period, slow | 6.2 to 6.4 ns |
+| R13 | Left over | route 0; loads and slews 0 to 3; hold 0 at slow and typical, 20 to 80 at fast |
+
+**The final pair, chosen before either result:** A as one stack at `WIDER=130` against D with facing macros at `WIDER=130`, both at `MARGIN=30`. The wide A is the harder one for D. Known: at `MARGIN=20` the wide A has 6.30 ns slow, 2 loads over by up to 5.4%, no missed hold, 788,342 um2, 5.05 m of wire and 2.41 pJ a multiply-add at full use without glitches.
+
+| | A, 130 um wider, `MARGIN=30` | Prediction |
+|---|---|---|
+| R14 | Period, slow | 6.2 to 6.35 ns |
+| R15 | Loads and slews over | 0 or 1 |
+| R16 | Holds missed at slow, typical, fast | 0, 0, 0 to 20 |
+| R17 | Cells and macros; wire; energy | each within 1.5% of the run at 20 |

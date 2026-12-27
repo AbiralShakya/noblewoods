@@ -1,0 +1,2 @@
+kbf2_62 asked 6.2 467s -1.9698 0.0536 | 3.3970 0.0600 | 4.2956 0.0193 |  Design area 23571 um^2 60% utilization.
+kbf3_62 asked 6.2 490s -0.5932 0.0677 | 3.9150 0.0629 | 4.6047 0.0189 |  Design area 26304 um^2 61% utilization.

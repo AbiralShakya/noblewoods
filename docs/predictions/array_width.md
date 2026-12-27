@@ -73,6 +73,52 @@ Seen: cell area after synthesis (A 317,909 and 1,059,596 um2 at 4 and 16 columns
 | W15 | The fullest horizontal cut through the whole block | constant | within 3 points |
 | W16 | The fullest window of 42 by 42 um | constant; the largest of more windows may be a little more | within 5 points |
 
+### Added at 01:41 UTC: what the repaired A slices at 4 and 8 columns predict for 16, whose detailed routing has not finished
+
+Made by `width_forms.py`, the forms unchanged. A at 4 columns has a wider column than at 8 (53 um against 40), so I expect the forms without a height in them, the mesh's wire and the metal in use first of all, to miss.
+
+| Design | Quantity | 4 | 8 | Fit at 16 | Fit at 64 |
+|---|---|---:|---:|---:|---:|
+| A | cells, um2 | 334,632 | 600,095 | 1,148,548 | 4,930,038 |
+| A | wire: mesh cells, mm | 1,167 | 3,313 | 7,604 | 33,349 |
+| A | wire: weight bus, mm | 421 | 1,176 | 2,314 | 11,487 |
+| A | wire: activation skew, mm | 293 | 285 | 289 | 289 |
+| A | wire: loader skew, mm | 10.29 | 232 | 389 | 4,672 |
+| A | wire: clock, mm | 234 | 388 | 695 | 2,539 |
+| A | wire: the rest, mm | 262 | 466 | 873 | 3,317 |
+| A | metal 4 in use, % | 37.44 | 52.57 | 60.13 | 65.81 |
+| A | metal 6 in use, % | 22.10 | 48.72 | 62.03 | 72.01 |
+| A | fullest cut, metal 4 and 6, % | 71.50 | 84.10 | 77.80 | 77.80 |
+| A | fullest 42 um window, metal 4 and 6, % | 84.90 | 95.40 | 90.15 | 90.15 |
+| A | period, slow, ns | 6.20 | 6.28 | 6.37 | 6.53 |
+| A | weight bus, slow, ns | 2.66 | 3.37 | 3.48 | 4.32 |
+| A | activation path, slow, ns | 6.17 | 6.22 | 6.19 | 6.19 |
+| A | sums' return, slow, ns | 4.24 | 4.16 | 4.94 | 6.13 |
+| A | loader's enable, slow, ns | 1.89 | 2.10 | 2.87 | 7.41 |
+| A | clock skew, slow, ns | 0.47 | 1.07 | 1.32 | 2.99 |
+
+### Added at 01:41 UTC: the same for D, whose 16 columns are still in detailed routing
+
+| Design | Quantity | 4 | 8 | Fit at 16 | Fit at 64 |
+|---|---|---:|---:|---:|---:|
+| D | cells, um2 | 358,752 | 652,507 | 1,273,596 | 5,940,276 |
+| D | wire: mesh cells, mm | 1,475 | 3,714 | 8,193 | 35,064 |
+| D | wire: weight bus, mm | 593 | 884 | 1,466 | 4,959 |
+| D | wire: activation skew, mm | 353 | 312 | 332 | 332 |
+| D | wire: loader skew, mm | 150 | 428 | 1,052 | 10,519 |
+| D | wire: clock, mm | 294 | 481 | 857 | 3,109 |
+| D | wire: the rest, mm | 430 | 617 | 991 | 3,234 |
+| D | metal 4 in use, % | 43.24 | 45.97 | 47.34 | 48.36 |
+| D | metal 6 in use, % | 42.15 | 41.68 | 41.45 | 41.27 |
+| D | fullest cut, metal 4 and 6, % | 84.10 | 81.30 | 82.70 | 82.70 |
+| D | fullest 42 um window, metal 4 and 6, % | 96.60 | 95.50 | 96.05 | 96.05 |
+| D | period, slow, ns | 6.24 | 6.29 | 6.35 | 6.47 |
+| D | weight bus, slow, ns | 2.83 | 3.01 | 2.92 | 2.92 |
+| D | activation path, slow, ns | 6.22 | 6.19 | 6.20 | 6.20 |
+| D | sums' return, slow, ns | 4.19 | 4.64 | 4.42 | 4.42 |
+| D | loader's enable, slow, ns | 1.99 | 2.85 | 4.61 | 15.22 |
+| D | clock skew, slow, ns | 0.64 | 0.80 | 1.05 | 2.57 |
+
 ### Added at 01:50 UTC: A again in D's shape ("W"), before any of its runs
 
 Seen: A at 16 columns routes, 0 violations, 6.27 ns. Its wire misses the fit by 12 to 129% part by part: the slice at 4 columns has another shape, so the two points do not differ by columns alone, and A could not be tested. **The change:** A with a mesh column 55.5 um wide at 4, 8 and 16 columns, `WIDER` 16.4, 146.5 and 267.3 by the rule used for D. Its macros then stand 1, 2 and 4 across and two deep, as D's. Same flow, plan `stacked`. It also compares A with D at one shape. The runs above stay.
@@ -87,7 +133,29 @@ Seen: A at 16 columns routes, 0 violations, 6.27 ns. Its wire misses the fit by 
 | W22 | Clock skew against its fit | miss by over 20%: it went 0.47, 1.07, 0.67 in A with no order |
 | W23 | D's all wire over W's at 16 | 1.10 to 1.20 |
 
-### Added at 15:39 UTC: 16 columns once more at MARGIN=30, before the runs
+### Added at 02:13 UTC: what W at 4 and 8 columns predicts for 16, still in detailed routing
+
+| Design | Quantity | 4 | 8 | Fit at 16 | Fit at 64 |
+|---|---|---:|---:|---:|---:|
+| W | cells, um2 | 333,429 | 593,360 | 1,129,666 | 4,807,932 |
+| W | wire: mesh cells, mm | 1,174 | 2,705 | 5,768 | 24,144 |
+| W | wire: weight bus, mm | 458 | 1,002 | 2,089 | 8,615 |
+| W | wire: activation skew, mm | 307 | 305 | 306 | 306 |
+| W | wire: loader skew, mm | 13.26 | 77.00 | 169 | 2,022 |
+| W | wire: clock, mm | 208 | 341 | 609 | 2,215 |
+| W | wire: the rest, mm | 206 | 387 | 749 | 2,921 |
+| W | metal 4 in use, % | 36.40 | 42.51 | 45.56 | 47.86 |
+| W | metal 6 in use, % | 20.62 | 19.15 | 18.41 | 17.86 |
+| W | fullest cut, metal 4 and 6, % | 68.80 | 75.30 | 72.05 | 72.05 |
+| W | fullest 42 um window, metal 4 and 6, % | 84.00 | 79.60 | 81.80 | 81.80 |
+| W | period, slow, ns | 6.27 | 6.25 | 6.22 | 6.18 |
+| W | weight bus, slow, ns | 2.72 | 2.84 | 2.78 | 2.78 |
+| W | activation path, slow, ns | 6.21 | 6.20 | 6.20 | 6.20 |
+| W | sums' return, slow, ns | 4.25 | 4.25 | 4.25 | 4.25 |
+| W | loader's enable, slow, ns | 1.94 | 1.81 | 1.55 | -0.04 |
+| W | clock skew, slow, ns | 0.48 | 0.55 | 0.69 | 1.55 |
+
+### Added at 02:24 UTC: 16 columns once more at MARGIN=30, before the runs
 
 Seen: A in D's shape at 16 columns with `MARGIN=20`: 6.30 ns slow, 2 pins over their load limit, at most 1.05 times. D the same: 6.30 ns, 31 and 2 over load and slew, at most 1.10 times, 6 hold misses at typical. Both 8-column slices became clean at 30 (6.32 and 6.28 ns), by the same flow. Now both at 16, nothing else changed, one round, whatever is left.
 

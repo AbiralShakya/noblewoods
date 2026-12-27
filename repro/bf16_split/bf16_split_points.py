@@ -1,7 +1,7 @@
 """Base and split D with BF16 weights and activations, and at the BF16 cell's own period: python repro/bf16_split/bf16_split_points.py OUT.json [JOBS]   (docs/results/array_layout_bf16.md)
 
 Simulations by this repository's engine; no chip exists. The designs are repro/fixed_area/study.py's: A, A with all 512 ports, D without its extra lanes, D without its ports, D.
-Qwen4-35B-A3B in BF16 is 113 GB and two HBM4 stacks of 12 dice here hold 103: its BF16 rows, for every design alike, have stacks of 16 dice. A period is the BF16 cell's at the slow corner, which sets the die's clock when it is the longest."""
+Qwen4-35B-A3B in BF16 is 113 GB and two HBM4 stacks of 12 dice here hold 103: its BF16 rows, for every design alike, have stacks of 16 dice, whose timing Ramulator works out (sh physical/ramulator/install.sh, once). A period is the BF16 cell's at the slow corner, which sets the die's clock when it is the longest."""
 import json
 import sys
 from concurrent.futures import ProcessPoolExecutor
