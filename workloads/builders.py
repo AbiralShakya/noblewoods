@@ -152,10 +152,10 @@ class BuildOptions:
     # dotted with q and written back once, so the state moves state.bytes in and state.bytes out per token with no
     # transient copy.
     gdn_fused_decode: bool = False
-    # Local SRAM per compute engine (bytes) that one fused recurrent-state head tile must fit in, set by the design
-    # layer from the innermost memory level when it requests gdn_fused_decode. A tile is one head's dk x dv state
-    # plus that head's q, k, v and output vectors. If it does not fit, decode falls back to the separate passes and
-    # says why. None = not checked (a workload that sets gdn_fused_decode itself).
+    # Local SRAM per compute engine (bytes) that one tile of the fused recurrent update must fit in, set by the design
+    # layer from the innermost memory level when it requests gdn_fused_decode. A tile is one value column of a head's
+    # state (dk numbers: the update takes no other column) with the head's q and k and the column's v and output. If it
+    # does not fit, decode falls back to the separate passes and says why. None = not checked (a workload that sets gdn_fused_decode itself).
     recurrent_tile_capacity_bytes: Optional[float] = None
     # Sequence parallelism (local opt-in, nw_train_par; Korthikanti et al., "Reducing Activation Recomputation in
     # Large Transformer Models", MLSys 2023, Sec. 4.2.2). False (default): each tensor-parallel block ends in an
@@ -1320,16 +1320,16 @@ def _gated_deltanet(b: _Builder, ls: LayerSpec, gsp: LinearAttentionSpec, x: Ten
     st_t = b.act("gdn_state_work", B * hv * dk * dv, fmt=st_fmt, transient=True)
     fuse_recurrent = c.phase == "decode" and c.opt.gdn_fused_decode
     if fuse_recurrent and c.opt.recurrent_tile_capacity_bytes is not None:
-        tile = dk * dv * _fb(st_fmt) + (2 * dk + 2 * dv) * _fb(c.act)
+        tile = dk * _fb(st_fmt) + (2 * dk + 2) * _fb(c.act)
         if tile > c.opt.recurrent_tile_capacity_bytes:
             fuse_recurrent = False
             b.assumptions.append(
-                f"Recurrent-state decode update not fused: one head tile (state {dk} x {dv} {st_fmt} plus q, k, v and "
+                f"Recurrent-state decode update not fused: one value column ({dk} numbers of the {dk} x {dv} {st_fmt} state, with q, k, v and "
                 f"output) is {tile:.0f} B, more than the {c.opt.recurrent_tile_capacity_bytes:.0f} B of local SRAM per "
                 "compute engine; built as separate passes over the state.")
         else:
             b.assumptions.append(
-                f"Recurrent-state decode update fused: one head tile ({tile:.0f} B) fits the "
+                f"Recurrent-state decode update fused, a value column at a time: one ({tile:.0f} B) fits the "
                 f"{c.opt.recurrent_tile_capacity_bytes:.0f} B of local SRAM per compute engine; state read once and "
                 "written once per token.")
     # With the recurrent update fused, q and k are normalised inside that kernel, as FLA's

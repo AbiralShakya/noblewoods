@@ -5,6 +5,7 @@ Hand derivation (docs/predictions/gpu_fused_recurrent_state.md): Qwen3.5-2B has 
 decode kernel reads the state once and writes it once: at batch 4, 4 MiB read and 4 MiB written per layer, the same
 as vLLM's fused_recurrent_gated_delta_rule_packed_decode_kernel (one tl.load and one tl.store of the state tile).
 """
+import json
 from dataclasses import replace
 from pathlib import Path
 
@@ -62,3 +63,17 @@ def test_hardware_declaration_chooses_the_lowering():
     assert "gdn_fused_decode" not in _build_for(hw, "prefill")
     plain = replace(hw, fusion=replace(hw.fusion, patterns=("attn",)))
     assert "gdn_fused_decode" not in _build_for(plain, "decode")
+
+
+@pytest.mark.parametrize("room, once", [(262144.0, True), (2000.0, False)])
+def test_a_large_head_is_updated_a_value_column_at_a_time(tmp_path, room, once):
+    """A 256 x 256 FP32 head is 256 KiB and with its vectors just misses a 256 KiB region. The update of a value column takes that column, q, k and one number of v and of the output:
+    2,052 bytes by hand (256 x 4 + 2 x 256 x 2 + 2 x 2). So the state is read once and written once, unless not even that fits."""
+    raw = json.loads(CFG.read_text())
+    (raw.get("text_config") or raw).update(linear_key_head_dim=256, linear_value_head_dim=256)
+    (tmp_path / "config.json").write_text(json.dumps(raw))
+    wl = build_workload(load_config(str(tmp_path / "config.json")), Scenario(phase="decode", batch=1, seq_len=4096), BuildOptions(gdn_fused_decode=True, recurrent_tile_capacity_bytes=room))
+    recurrent = [op for op in wl.ops if op.fusion_group and op.fusion_group.endswith("gdn_recurrent")]
+    assert (len(recurrent) == 18) is once
+    if once:
+        assert _state_bytes(wl) == pytest.approx((4 * 18 * STATE_PER_LAYER_PER_SEQ,) * 2, rel=1e-12)
