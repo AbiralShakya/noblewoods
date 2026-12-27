@@ -20,6 +20,10 @@ Qwen4-35B-A3B, decode, 4,096 tokens, INT8 weights, partial sums beside the array
 - **The baseline has 2 MiB of shared SRAM here**, not 16. It loses no speed by it, and the mended cells would not fit otherwise.
 - **[closed_loop.md](closed_loop.md) is confirmed.** It put the two chips at 174.6 and 279.5 at 10.77 ns by stretching the published step; the engine, asked for that clock, says 174.9 and 282.4.
 
+## Against a plain chip of the same size
+
+The baseline above leaves 133 mm2 of the die empty, so 1.56 flatters the split. Nine plain arrays of the baseline's kind, each with its 32 ports and its lanes, take 784 mm2 when mended and give **300.6 tokens a second at 16 users: the split is 1.41 times that**, in 805. At the engine's published clock ten plain arrays (773 mm2) give 352.0 on Qwen4-35B-A3B and 297.7 on Qwen3-8B, and the split with 2.5 times the lanes (780 mm2) 1.40 and 1.33 times as much. At the arrays' real size more plain arrays would fit; not run here.
+
 ## Against the predictions
 
 | | Predicted | Found |
