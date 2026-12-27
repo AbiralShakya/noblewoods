@@ -361,7 +361,7 @@ def _factors(unit):
         return {"energy": 1.0, "idle": 1.0, "leakage": 1.0, "area": 1.0}, {}
     s = scaling.unit(unit)
     return ({"energy": s.f("logic_energy"), "idle": s.f("logic_idle"), "leakage": s.f("leakage"), "area": s.f("logic_area")},
-            scaling.period_ratio if scaling.clock_basis == "asap7_signoff" else {})
+            scaling.period_ratio)
 
 
 def node_nm():

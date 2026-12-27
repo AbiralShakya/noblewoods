@@ -34,7 +34,7 @@ the [chip catalog](../examples/chips/README.md).
 | leakage | simulated inverter leakage ratio (45 nm VTL to ASAP7 RVT); 5 and 3 nm held at 7 nm (not published) |
 | SRAM macros | area as logic to 7 nm, then the published HD bit-cell ratios; energy sqrt(area)·V²; H-tree wires c·V² |
 | die outline | the 45 nm outline × used area (node) / used area (45 nm), floored by the HBM shoreline: two 14.2 × 11 mm stacks need a 14.2 mm side, 201.6 mm² |
-| clock | the 45 nm routed clock (`clock: {basis: iso_45}`); at 7 nm, `asap7_signoff` uses the routed ASAP7 periods |
+| clock | the 45 nm routed clock (`clock: {basis: iso_45}`); at 7 nm, `asap7_signoff` uses the routed ASAP7 periods, at 5 nm `asap5_estimate` 0.67 of them |
 | HBM interface lanes and devices | unchanged |
 
 **At 7 nm, measured ASAP7 ratios replace these rules** for the matrix arrays, vector lanes, on-die wires, hybrid bond,
@@ -52,6 +52,24 @@ which sets each factor's band:
 | leakage | 6 to 10× low |
 | SRAM macro area | 2.1× high |
 | bus and hybrid-bond energy | within 7 % |
+
+**5 nm on ASAP5, when a chip file asks** (`examples/chips/nw5_vlsr_realistic.yaml`). ASAP5 is an open predictive kit with transistors, rules and four cells but no cell library, so this is an estimate and weaker than 7 nm:
+
+```yaml
+process: {node: 5}
+clock: {basis: asap5_estimate}          # 0.67 of the ASAP7 sign-off periods: an assumption
+accuracy: {use: corrected, node_chain: asap5, node_sram_energy: published, bus_cross_section: asap7_m9, bus_edge: stacks}
+```
+
+| What | From |
+| --- | --- |
+| logic area | the routed ASAP7 blocks × 0.366, our synthesis of the multiply-adds with four cells of each kit; the default step is 0.54 |
+| clock | assumed. The same synthesis has 0.43 to 0.46 with no wires between cells; the foundry's published step is 0.87 |
+| energy, leakage, SRAM | from 7 nm by the node table (`node_chain`) |
+| wires at the die's edge | borrowed from ASAP7, 0.32 um pitch, under the memory stacks (`bus_edge: stacks`) |
+| SRAM and controller periods | 45 nm's. At this clock the SRAM is the slower of the two: 3.84 ns against 3.54 |
+
+`asap5_estimate` needs node 5 and `node_chain: asap5`. The other 5 nm files keep the rules above and the 45 nm clock. Evidence: [split_by_node.md](results/split_by_node.md).
 
 **16 nm is for machines of parts only** (`vlsr.ideas.machine(node=16)`; a chip spec refuses it). It follows the same rules from a 90 nm gate pitch, 64 nm metal, a 576 nm cell, a 0.070 um2 bit cell
 and 0.80 V. Beside the blocks of a 16 nm chip ([study](studies/architecture.md)): SRAM energy 1 and 14 % low, SRAM area 13 % low to 33 % high, an array cell twice the energy and area of

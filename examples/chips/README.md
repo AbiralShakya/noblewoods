@@ -33,6 +33,7 @@ few terms fitted on measurements (the file header names them).
 | `nw7_balanced.yaml` | `nw45_balanced` at 7 nm (4 FPnew banks per array, four-function SFU with exp, greedy), fast mode, clock basis as `nw7`. | predictive, ASAP7-anchored |
 | `nw7_vlsr.yaml` | `nw45_vlsr` at 7 nm, clock basis as `nw7`. Full physics (HotSpot). | predictive, ASAP7-anchored |
 | `nw7_filled.yaml` | `nw7` with the die filled: 24 arrays, 384 lanes, SRAM per array kept (32 arrays need 208.6 mm2 against the 201.6 mm2 die with the ASAP7 area ratios). | predictive, ASAP7-anchored |
+| `nw5_vlsr_realistic.yaml` | `nw45_vlsr_realistic` at 5 nm on ASAP5: the same architecture and corrections, logic area from our synthesis, clock 0.67 of ASAP7's period (assumed), 7 nm wires at the die's edge. The app's 5 nm chip. | an estimate on a predictive kit |
 | `nw5_final.yaml` | 8 arrays at 5 nm, 45 nm clock. | predictive, rule-scaled |
 | `nw5_filled.yaml` | 5 nm, die filled: 56 arrays. | predictive, rule-scaled |
 | `nw3_final.yaml` | 8 arrays at 3 nm, 45 nm clock. | predictive, rule-scaled |

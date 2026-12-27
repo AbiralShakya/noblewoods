@@ -186,7 +186,11 @@ def model_error() -> Dict[str, float]:
     return out
 
 
-CLOCK_BASES = ("iso_45", "asap7_signoff")
+CLOCK_BASES = ("iso_45", "asap7_signoff")          # of a 7 nm chip
+# ASAP5 (docs/results/split_by_node.md). It has no cell library, only transistors, rules and four cells. Area: our synthesis of the INT8 and BF16 multiply-adds with those four kinds of cell in both kits, 0.364
+# to 0.377 of ASAP7's. Period: AN ASSUMPTION. The same synthesis has 0.43 to 0.46 with the wires inside the cells and none between them; the foundry's published step is 15% more speed, 0.87.
+ASAP5_AREA, ASAP5_PERIOD = 0.366, 0.67
+ASAP5_BASIS = "asap5_estimate"
 
 
 @dataclass(frozen=True)
@@ -242,7 +246,9 @@ _FALLBACK = {"logic_idle": "logic_energy", "sram_leakage": "leakage"}
 _CLOCK_TEXT = {
     "iso_45": "held at the 45 nm routed clock (iso-clock)",
     "asap7_signoff": "each block's 45 nm period x its ASAP7 sign-off ratio (period less worst setup slack, the same "
-                     "rule as the 45 nm setup-derived periods); one shared clock, set by the slowest block"}
+                     "rule as the 45 nm setup-derived periods); one shared clock, set by the slowest block",
+    ASAP5_BASIS: f"each block's ASAP7 sign-off period x {ASAP5_PERIOD} (an assumption between our ASAP5 synthesis without wires, 0.43 to 0.46, and the foundry's published 0.87); one shared "
+                 "clock, set by the slowest block"}
 
 
 # ----------------------------------------------------------------------- 7 nm anchored on our ASAP7 characterization
@@ -379,14 +385,54 @@ def chained(node: int) -> NodeScaling:
                        {unit: {k: v * step(k) for k, v in f.items()} for unit, f in seven.unit_factors.items()})
 
 
-def provenance(node: Optional[int], clock_basis: Optional[str] = None) -> Optional[dict]:
+@lru_cache(maxsize=None)
+def asap5(clock_basis: str = "iso_45") -> NodeScaling:
+    """5 nm with ASAP5's logic area, as we synthesized it, in place of the node table's; the rest as ``chained``. ``asap5_estimate`` moves the clock too, else it stays at 45 nm's."""
+    step, seven, signoff = chained(5), anchored(), anchored("asap7_signoff")
+    moved = clock_basis == ASAP5_BASIS
+    A, S = "assumed", "scaled"
+    area = {"factors": {**step.factors, "logic_area": seven.factors["logic_area"] * ASAP5_AREA},
+            "units": {u: {**f, "logic_area": seven.unit_factors[u]["logic_area"] * ASAP5_AREA} for u, f in step.unit_factors.items()}}
+    ratios = {b: r * ASAP5_PERIOD for b, r in signoff.period_ratio.items()} if moved else {}
+    src = {
+        "logic area": {"basis": "synthesis", "value": area["factors"]["logic_area"], "source": f"routed ASAP7 blocks x {ASAP5_AREA}: INT8 and BF16 multiply-adds mapped to four ASAP5 cells and the same "
+                       "four of ASAP7, no wires between cells (repro/split_by_node/synth.json); the node table's published density gain would give 0.54"},
+        "logic energy and leakage": {"basis": S, "value": {k: area["factors"][k] for k in ("logic_energy", "logic_idle", "leakage")}, "source": "routed ASAP7 blocks x the node table's step from 7 to 5 nm; "
+                                     "leakage held at 7 nm's (not published)"},
+        "SRAM macro area": {"basis": S, "value": area["factors"]["sram_area"], "source": "ASAP7's bank x the published bit cells, 0.021 over 0.027 um2"},
+        "SRAM access energy and leakage": {"basis": S, "value": {"energy, by rule": area["factors"]["sram_energy"], "leakage": area["factors"]["sram_leakage"]}, "source": "node table's step from 7 nm; with "
+                                           "accuracy.node_sram_energy the energy starts from Google's published 7 nm value"},
+        "on-die wires": {"basis": S, "value": area["factors"]["wire_full_swing"], "source": "energy: the ASAP7 port's one-hop bus x the node table's step. No 5 nm wire was simulated: tracks and delay are 7 nm's or the "
+                         "45 nm plan's"},
+        "SRAM and controller timing": {"basis": S, "value": 1.0, "source": "45 nm macro and controller periods kept"},
+        "clock": {"basis": A if moved else S, "value": ratios or 1.0, "source": _CLOCK_TEXT[clock_basis]},
+    }
+    return NodeScaling(5, area["factors"], step.bands, "predictive, from the routed ASAP7 blocks and four synthesized ASAP5 cells", area["units"], src, clock_basis, ratios)
+
+
+def _central(node: int, clock_basis: Optional[str], chain: Optional[str]) -> NodeScaling:
+    if clock_basis == ASAP5_BASIS and (node != 5 or chain != "asap5"):
+        raise ValueError(f"clock.basis: {ASAP5_BASIS} needs process.node 5 and accuracy.node_chain: asap5")
+    if clock_basis not in (None, "iso_45", ASAP5_BASIS) and node != 7:
+        raise ValueError(f"clock.basis: {clock_basis} needs process.node 7 (the only node with routed sign-off)")
+    if chain == "asap5":
+        if node != 5:
+            raise ValueError(f"accuracy.node_chain: asap5 is a 5 nm kit; this chip is at {node} nm")
+        return asap5(clock_basis or "iso_45")
+    if node == 7:
+        return anchored(clock_basis or "iso_45")
+    return chained(node) if chain and node in (3, 5) else scaling(node)
+
+
+def provenance(node: Optional[int], clock_basis: Optional[str] = None, chain: Optional[str] = None) -> Optional[dict]:
     """What a run at ``node`` used, for its output: the scaling summary with each value's basis (ASAP7-characterized,
     scaled, published) at 7 nm. None at the characterized 45 nm point."""
     if node in (None, 45):
         return None
-    s = anchored(clock_basis or "iso_45") if int(node) == 7 else scaling(int(node))
+    s = _central(int(node), clock_basis, chain)
     out = s.summary()
-    out["label"] = (f"{s.node} nm PREDICTIVE" + (", anchored on our ASAP7 characterization" if s.sources else
+    out["label"] = (f"{s.node} nm PREDICTIVE" + (", ASAP5's area and an assumed clock on our ASAP7 blocks" if chain == "asap5" else ", by the node table from our ASAP7 blocks" if chain and s.node < 7 else
+                                                  ", anchored on our ASAP7 characterization" if s.sources else
                                                   ", scaled from the 45 nm design by the node table"))
     return out
 
@@ -413,19 +459,20 @@ def active() -> Optional[NodeScaling]:
 
 @contextlib.contextmanager
 def use(node: Optional[int], band: str = "central", clock_basis: Optional[str] = None,
-        anchor: bool = True, chain: bool = False) -> Iterator[Optional[NodeScaling]]:
+        anchor: bool = True, chain: bool | str = False) -> Iterator[Optional[NodeScaling]]:
     """Evaluate a block at ``node`` (None or 45: unchanged). ``chain``: 5 and 3 nm from the 7 nm blocks (``chained``; accuracy.node_chain for a chip file). ``band`` 'low'/'high' uses the band ends. At 7 nm the
     central scaling is anchored on our ASAP7 characterization (``anchored``) unless ``anchor`` is False;
-    ``clock_basis`` 'asap7_signoff' (7 nm only) moves the clock to the ASAP7 sign-off periods."""
-    if clock_basis not in (None, "iso_45") and node != 7:
-        raise ValueError(f"clock.basis: {clock_basis} needs process.node 7 (the only node with routed sign-off)")
+    ``clock_basis`` 'asap7_signoff' (7 nm only) moves the clock to the ASAP7 sign-off periods, 'asap5_estimate' (5 nm, with node_chain: asap5) to 0.67 of them."""
+    from vlsr.accuracy import choice
     if node in (None, 45):
+        if clock_basis not in (None, "iso_45"):
+            _central(45, clock_basis, None)
         yield None
         return
-    from vlsr.accuracy import choice
-    s = anchored(clock_basis or "iso_45") if int(node) == 7 and band == "central" and anchor else scaling(int(node))
-    if int(node) in (5, 3) and band == "central" and anchor and (chain or choice("node_chain")):
-        s = chained(int(node))
+    chosen = choice("node_chain") or ("from_7nm" if chain is True else chain or None)
+    s = _central(int(node), clock_basis, chosen)
+    if band != "central" or not anchor:
+        s = scaling(int(node))
     if band != "central":
         i = {"low": 0, "high": 1}[band]
         s = NodeScaling(s.node, {k: v[i] for k, v in s.bands.items()}, s.bands, s.provenance)

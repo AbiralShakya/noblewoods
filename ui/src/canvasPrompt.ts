@@ -433,6 +433,7 @@ const CHIP_ALIASES: Array<[RegExp, string]> = [
   [/\btrainium[- ]?2?\b/i, "aws_trainium2"],
   [/\b(?:our|vlsr'?s?|your)\s+(?:own\s+)?(?:45\s*nm\s+)?chip\b|\b45\s*nm\b/i, "chip:nw45_vlsr_realistic"],
   [/\b7\s*nm\b|\basap[- ]?7\b/i, "chip:nw7_vlsr_realistic"],
+  [/\b5\s*nm\b|\basap[- ]?5\b/i, "chip:nw5_vlsr_realistic"],
   [/\bb200\b|\bblackwell\b/i, "nvidia_b200"],
   [/\bcerebras\b|\bwse[- ]?3?\b/i, "cerebras_wse3"],
   [/\bgaudi[- ]?3?\b/i, "intel_gaudi3"],

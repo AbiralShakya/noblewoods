@@ -289,6 +289,8 @@ describe("what the bar does not do", () => {
   it("says so for a question, and for a change to a part of a chip", () => {
     for (const q of ["what if sram used half the energy", "sram at half energy", "30% less multiplier energy", "fewer hbm stacks"]) expect(outOfReach(q, index), q).toMatch(/Replace a block/);
     for (const q of ["how much energy does hbm take", "why is prefill slow", "which chip is best", "what is hbm"]) expect(outOfReach(q, index), q).toMatch(/doesn't answer questions/);
+    for (const q of ["show me 3 nm", "add a 4nm chip"]) expect(outOfReach(q, index), q).toMatch(/5 nm \(an estimate/);
+    for (const q of ["add 5 nm", "add asap5"]) expect(outOfReach(q, index), q).toBeNull();
   });
   it("lets everything it can do through", () => {
     for (const q of ["compare A100 vs MI300X", "how fast is qwen3 8b", "batch 1 to 64", "double the batch", "sram mesh with 4 chips", "is the b200 faster?", "/sweep batch 1..64"]) expect(outOfReach(q, index), q).toBeNull();

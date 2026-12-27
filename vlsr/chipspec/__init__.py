@@ -392,8 +392,14 @@ def _compile_design(spec, base: Path) -> CompiledChip:
                      + ("; anchored on our routed ASAP7 blocks and the ASAP7 circuit port where characterized"
                         if proc["node"] == 7 else ""))
     clk = _keys(spec.get("clock"), "clock", ("basis",))
-    if clk.get("basis") not in (None, "iso_45", "asap7_signoff"):
-        _err("clock.basis", f"{clk['basis']!r}", "iso_45, asap7_signoff")
+    if clk.get("basis") not in (None, "iso_45", "asap7_signoff", "asap5_estimate"):
+        _err("clock.basis", f"{clk['basis']!r}", "iso_45, asap7_signoff, asap5_estimate")
+    if clk.get("basis") == "asap5_estimate":
+        from vlsr.accuracy import check
+        if edits.get("node_nm") != 5 or check(spec.get("accuracy"), 5).get("node_chain") != "asap5":
+            _err("clock.basis", "asap5_estimate needs process.node 5 and accuracy.node_chain: asap5", "iso_45")
+        edits["clock_basis"] = "asap5_estimate"
+        notes.append("clock: 0.67 of the ASAP7 sign-off periods, AN ASSUMPTION (vlsr.node_scaling.asap5), one shared clock set by the slowest block")
     if clk.get("basis") == "asap7_signoff":
         if edits.get("node_nm") != 7:
             _err("clock.basis", "asap7_signoff needs process.node 7 (the only node with routed sign-off)", "iso_45")

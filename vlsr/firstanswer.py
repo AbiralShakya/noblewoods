@@ -350,7 +350,8 @@ def card(chip, model, g: Dict[str, Any], points: Sequence[Tuple[int, int]]) -> D
     out["flip_points"] = _flips(chip, points)
     if chip.kind == "design":
         from vlsr.node_scaling import provenance
-        prov = provenance(chip.design_edits.get("node_nm"), chip.design_edits.get("clock_basis"))
+        prov = provenance(chip.design_edits.get("node_nm"), chip.design_edits.get("clock_basis"),
+                                       (chip.design_edits.get("accuracy") or {}).get("node_chain"))
         if prov:
             out["process"] = prov
     return out

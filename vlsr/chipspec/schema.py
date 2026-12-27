@@ -96,7 +96,7 @@ def design_fields(base: Path) -> List[dict]:
         F("clock.basis", "choice", "iso_45: every node runs at the 45 nm routed clock (default). asap7_signoff (7 nm "
           "only): each block's 45 nm period x its routed ASAP7 sign-off ratio (meshes 0.85-0.88x, FPnew lane 0.88x: "
           "period less worst setup slack), one shared clock set by the slowest block; SRAM and controller periods "
-          "kept at 45 nm.", choices=["iso_45", "asap7_signoff"], status="derived",
+          "kept at 45 nm. asap5_estimate (5 nm, with accuracy.node_chain: asap5): 0.67 of those periods, an assumption.", choices=["iso_45", "asap7_signoff", "asap5_estimate"], status="derived",
           source="data/process_nodes/asap7.json routes; asap7_replay.json freepdk45_control", default="iso_45"),
         F("die.area_mm2", "fixed", "Derived from the floorplan.", fixed=True, default="derived"),
         F("die.clock_ghz", "fixed", "Set by the routed critical path.", fixed=True, default="derived"),
@@ -304,9 +304,11 @@ def schema(spec) -> Dict[str, Any]:
     base = _base_path(spec)
     if kind == "design":
         fields = design_fields(base)
-        if str((spec.get("process") or {}).get("node")).replace("nm", "").strip() != "7":
-            # asap7_signoff exists only at 7 nm (the routed ASAP7 sign-off); other nodes list iso_45 alone.
-            fields = [{**f, "choices": ["iso_45"]} if f["path"] == "clock.basis" else f for f in fields]
+        node = str((spec.get("process") or {}).get("node")).replace("nm", "").strip()
+        # asap7_signoff exists only at 7 nm (the routed ASAP7 sign-off), asap5_estimate where a 5 nm chip asks for ASAP5; other chips list iso_45 alone.
+        from vlsr.accuracy import check, node_of
+        more = {"7": ["asap7_signoff"], "5": ["asap5_estimate"] if check(spec.get("accuracy"), node_of(spec)).get("node_chain") == "asap5" else []}.get(node, [])
+        fields = [{**f, "choices": ["iso_45", *more]} if f["path"] == "clock.basis" else f for f in fields]
         return {"kind": "design", "base": _rel(base), "fields": fields,
                 "overrides_root": "the design document (paths start with hardware., workload. or options.)"}
     from vlsr.chipspec import compile_chip

@@ -385,7 +385,8 @@ def evaluate(chip, model, batch: int, context: int, phase: str = "decode", keep_
             # energy). Keep its nominal rate and step time, labelled, for diagnostic (isothermal) use.
             out.update(unverified=list(row.get("unverified_reasons") or [row.get("error")]),
                        nominal_tokens_per_s=row.get("nominal_tokens_per_s"), step_time_s=row.get("step_time_s"))
-        prov = node_scaling.provenance(chip.design_edits.get("node_nm"), chip.design_edits.get("clock_basis"))
+        prov = node_scaling.provenance(chip.design_edits.get("node_nm"), chip.design_edits.get("clock_basis"),
+                                       (chip.design_edits.get("accuracy") or {}).get("node_chain"))
         if prov:
             out["process"] = prov
     else:
