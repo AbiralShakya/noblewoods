@@ -1,6 +1,6 @@
 # Drawings of the array slices and of the split
 
-Two sentences a figure: what is drawn, and what kind of evidence it rests on. Drawn by `bash repro/array_figures/draw_all.sh` from the data stored in `repro/array_figures/data/`; `extract_layouts.sh` and `trace_sum_ports.py` there make that data again from the layouts and the RTL. A, C and D are the designs of [array_layout.md](../results/array_layout.md) and [array_layout_d.md](../results/array_layout_d.md). Predictions, written first: [array_figures.md](../predictions/array_figures.md).
+Two sentences a figure: what is drawn, and what kind of evidence it rests on. Drawn by `bash repro/array_figures/draw_all.sh` from the data stored in `repro/array_figures/data/`; `extract_layouts.sh` and `trace_sum_ports.py` there make that data again from the layouts and the RTL. A, C and D are the designs of [array_layout.md](../results/array_layout.md) and [array_layout_d.md](../results/array_layout_d.md). Predictions, written first: array_figures.md.
 
 **A and D are drawn from the repaired layouts, `a_wide30` and `flat8r30`: both have 0 route, load, slew and hold violations at the slow and typical libraries.** At the fast library A misses hold on 2 paths and D on 22, by 2 and 26 ps at worst. C's two maps are of its first runs, which were not repaired.
 
