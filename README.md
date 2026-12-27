@@ -23,6 +23,27 @@ On our 45 nm chip running Qwen3-8B, an SRAM that takes half the energy to read a
 
 VLSR prices each operation of a forward or backward pass at every boundary its data crosses, and says where each number comes from. The thing you change can also be [a chip](examples/chips/README.md#change-the-arrays-the-ports-or-the-sram), a number format or [a model](docs/OVERVIEW.md#bundled-models). It is a roofline worked out operation by operation, for early decisions. It is not cycle-accurate, and our chip has not been built.
 
+## Change the model or the machine, and see how far it carries
+
+```python
+import vlsr
+base = vlsr.study("nw45_vlsr_realistic", "qwen4_35b_a3b", users=16)
+new = base.change(chip={"local_sram.ports": 512})      # twice the ports of the SRAM that holds the partial sums
+print(new.against(base)); print(new.why(base))
+```
+
+| Qwen4-35B-A3B, 16 users | Before | After | |
+|---|---:|---:|---|
+| One tile of a dense product | 32 clocks | 16 | 2.00x, then the multipliers are the limit |
+| Dense products of a step | 12.3 ms | 6.7 | 1.82x |
+| Experts | 20.1 ms | 20.1 | same: they wait for their weights |
+| One chip | 305.6 tokens/s | 365.6 | 1.20x |
+| 64 chips, experts spread over them | 12,709 tokens/s | 14,225 | 1.12x, an estimate |
+
+`turns_at` finds where a gain turns round, `best` divides a fixed area, `replace` puts your own SRAM, cell, link or memory in place of ours: [docs/STUDY.md](docs/STUDY.md). The Circuits tab of `vlsr ui` does the same by hand.
+
+**What we found with it.** On one 840 mm2 die at 45 nm we searched 191 chips. The plain chip that does best over three models gains 1.16, 1.36 and 1.60 times from those ports alone, at the same area, with 16 users, and nothing with one: [fair_baseline.md](docs/results/fair_baseline.md). Infinite memory bandwidth would give the baseline 2%: [what_if.md](docs/results/what_if.md). At the slow corner of the library its circuits are laid out in, every speed here is lower and the ratios hold: [closed_loop.md](docs/results/closed_loop.md). These are simulations; nobody has built these chips.
+
 ## How it does against real hardware
 
 Nobody has built our chip, so the tests are on a GPU. Does VLSR predict what a change does?
