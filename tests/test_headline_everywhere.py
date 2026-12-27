@@ -22,7 +22,7 @@ def test_the_pair_differs_in_its_ports_alone():
 
 
 def test_at_16_users_it_is_the_pair_of_fair_baseline():
-    assert {m: round(HELD[run.point(m, 16)[0]]["ratio"], 2) for m in run.MODELS} == {"qwen3_8b": 1.36, "muse_glimmer_30b": 1.60, "qwen4_35b_a3b": 1.16}
+    assert {m: round(HELD[run.point(m, 16)[0]]["ratio"], 2) for m in run.MODELS} == {"qwen3_8b": 1.29, "muse_glimmer_30b": 1.44, "qwen4_35b_a3b": 1.16}
 
 
 def test_a_waiting_chip_draws_the_same_whatever_its_ports():

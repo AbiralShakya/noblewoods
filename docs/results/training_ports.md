@@ -1,6 +1,6 @@
 # Training does not need the ports (Dec 27, 2026)
 
-**In a training pass twice the partial-sum ports are worth almost nothing: 1.00 to 1.01 times on two dense models, 1.05 on the forward pass of one with experts. An array has half as many BF16 columns as INT8 columns, so 32 ports carry every sum it makes. An earlier page said 1.2 to 1.4 for some passes; that was our planner.**
+**In a training pass twice the partial-sum ports are worth almost nothing: 1.00 to 1.01 times on two dense models, 1.05 on the forward pass of one with experts, 1.10 at its full depth. An array has half as many BF16 columns as INT8 columns, so 32 ports carry every sum it makes. An earlier page said 1.2 to 1.4 for some passes; that was our planner.**
 
 The pair of [fair_baseline.md](fair_baseline.md): eleven 64x64 arrays, 32 or 64 ports each, 835 mm2, 45 nm. One sequence of 4,096 tokens in BF16, the first four layers. Simulations; no chip exists. Prediction, written first: [training_ports.md](../predictions/training_ports.md). `python repro/training_ports/run.py run`.
 

@@ -87,7 +87,7 @@ def held():
     return json.loads(HELD.read_text()) if HELD.exists() else {}
 
 
-ONCE = ("lm_head", "embed", "final", "loss")                      # what a model does once and not in each layer
+ONCE = ("lm_head", "embed", "final", "loss", "cross_entropy", "sampl", "logit")                      # what a model does once and not in each layer
 
 
 def side(r):
