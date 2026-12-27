@@ -41,3 +41,13 @@ processes, with ASAP5's areas from its layouts and its delays simulated from its
 8. ASAP7 to ASAP5, delay of the same netlist: 0.80 to 1.00. The engine keeps the 45 nm clock at 5 nm, so it is slower than it should be.
 9. The engine's default route to 5 nm (by rule from 45 nm) puts logic area at 0.030 of 45 nm; I expect the synthesized ratio nearer to 0.05, the value of its `node_chain` option.
 10. SRAM: 0.021 against 0.027 um2 a bit cell is 0.78, where logic is 0.54. The same chip's SRAM share of the die goes up by about 1.4 times. The split does not change with it, because at 201.6 mm2 neither is scarce.
+
+## Second round, written after the first 7 nm runs and before these
+
+The first runs show the bus binding and the best chips leaving a third to two thirds of the die empty. So: what is worth putting there?
+
+11. The bus from two sides of the die, not one (one HBM4 stack stands at each of two edges): 1.25 to 1.5 times on 201.6 mm2 for Qwen4-35B-A3B. On 840 mm2 the wires then carry more than HBM gives (3.4 against 2.8 TB/s), and HBM takes over.
+12. The spare area filled with shared SRAM (0.32 mm2 a MiB): 1.00 to 1.10 for Qwen4-35B-A3B, whose recurrent state it can hold; under 1.03 for the dense models, whose caches of some 10 GB do not fit.
+13. 5 nm with ASAP5's synthesized area (0.37 of ASAP7's) and a clock 1.5 times ASAP7's: 1.2 to 1.5 times the 7 nm chip on the same die, because the bus is clocked with the arrays. Against a 7 nm chip whose bus runs at that same speed: within 10%.
+Rebalanced over plain stays at 1.15 or less.
+14. 45 nm, 840 mm2, Muse Glimmer, the split of fixed_area.md over ten plain arrays: 1.2 to 1.6.

@@ -1,0 +1,215 @@
+"""Does the split of a chip change at 7 nm and at 5 nm? (docs/results/split_by_node.md)
+
+    python repro/split_by_node/run.py sweep     plain and rebalanced chips at 7 nm on dies of 201.6, 400 and 840 mm2; resumes; writes sweep.json
+    python repro/split_by_node/run.py nodes     the same two chips at 45, 7 and 5 nm
+    python repro/split_by_node/run.py tables    the page's tables from the stored results
+
+A simulation by this repository's engine. No such chip exists. Two workers, each point kept as it ends (SPLIT_BY_NODE_CACHE, by default ~/.cache/vlsr/split_by_node).
+
+The engine sizes the bus at the die's edge on the 45 nm outline (840 mm2) and shrinks the die afterwards (vlsr/fabric.py). ``on_die`` gives both the die asked for."""
+from __future__ import annotations
+
+import contextlib
+import dataclasses
+import hashlib
+import json
+import os
+import pickle
+import re
+import sys
+import tempfile
+import warnings
+from concurrent.futures import ProcessPoolExecutor, as_completed
+from pathlib import Path
+
+import yaml
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+sys.path.insert(0, str(ROOT))
+warnings.simplefilter("ignore")
+MODELS = {"qwen4_35b_a3b": "Qwen4-35B-A3B", "qwen3_8b": "Qwen3-8B", "muse_glimmer_30b": "Muse Glimmer 30B"}
+DIES = (201.64, 400.0, 840.0)
+USERS, CONTEXT = 16, 4096
+CACHE = Path(os.environ.get("SPLIT_BY_NODE_CACHE") or Path.home() / ".cache/vlsr/split_by_node")
+STATE_OUT = [{"class": "recurrent_state", "level": "hbm"}, {"class": "kv_cache", "level": "hbm"}]
+KINDS = {"plain": dict(ports=32, load=8, lanes=1), "rebalanced": dict(ports=64, load=16, lanes=2)}
+
+
+def design(arrays=8, ports=32, load=8, lanes=1, node=7, bus_ratio=2, shared=16, local=0.25, state_out=False, stacks=2, regions=None):
+    """A chip file. ``ports``: sum ports of 8 bytes for each array; ``lanes``: in 16 for each array; ``local``: MiB for each array; ``shared``: MiB."""
+    s = yaml.safe_load((ROOT / f"examples/chips/nw{'45' if node == 45 else '7'}_vlsr_realistic.yaml").read_text())
+    s["chip"] = "split_by_node"
+    if node == 5:
+        s["process"] = {"node": 5}
+        s["clock"] = {"basis": "iso_45"}
+        s["accuracy"] = {"use": "corrected", "node_chain": "from_7nm"}
+    a = s["compute"]["arrays"]
+    a["count"], a["weight_load"]["rows_per_cycle"] = arrays, load
+    s["compute"]["vector"]["banks_per_array"] = lanes * arrays          # an eighth of the published die's lanes for each step (repro/fixed_area/study.py)
+    macros = int(local * 256)                                            # 4 KiB each, one 8-byte port each
+    # The engine lets an array use the ports of one region only, so each array has a region of its own. With 8 regions for more arrays, several share one and starve.
+    regions = regions or arrays
+    s["overrides"] = {"hardware.tiers.local.size": f"{macros * 4 * arrays}KiB", "hardware.tiers.local.regions": regions,
+                      "hardware.tiers.local.active_banks_per_region": min(ports, macros) * arrays // regions, "hardware.tiers.sram.regions": regions,
+                      "hardware.tiers.sram.active_banks_per_region": max(1, 512 // regions),
+                      "hardware.tiers.sram.size": f"{max(int(shared * 256) // regions, 1) * regions * 4}KiB"}
+    s["floorplan"]["bus_clock_ratio"] = bus_ratio
+    s["memory"]["hbm"]["stacks"] = stacks
+    if state_out:
+        s["memory"]["placement"] = STATE_OUT
+    return s
+
+
+@contextlib.contextmanager
+def on_die(mm2, sides=1):
+    """The bus and the outline both on a die of this size, its wires crossing ``sides`` sides of it. None: the engine's own."""
+    from vlsr import fabric, fabric_routes
+    from vlsr.node_scaling import active
+    if mm2 is None:
+        yield
+        return
+    route, outline = fabric_routes.controller_route, fabric._node_die_area
+
+    def sized(name, area, *a, **k):
+        if active() is None:
+            return route(name, mm2, *a, **k)
+        # The engine holds the wires to half of one die side at 7 nm's pitch of 0.32 um and to half of a plane at 45 nm's of 0.8. Both at 0.32 here: the edge then
+        # always binds. Asked of an 840 mm2 die whose pitch is wider by the ratio of the two sides, which gives the wires of the side of ``mm2``.
+        held = fabric_routes.CROSS_SECTION_UM["asap7_m9"]
+        fabric_routes.CROSS_SECTION_UM["asap7_m9"] = (held[0] * (840.0 / mm2) ** 0.5 / sides,)
+        try:
+            return route(name, 840.0, *a, **{**k, "cross_section": "asap7_m9"})
+        finally:
+            fabric_routes.CROSS_SECTION_UM["asap7_m9"] = held
+
+    def fixed(die, *a, **k):
+        outline(die, *a, **k)
+        die["area_mm2"] = mm2
+    fabric_routes.controller_route, fabric._node_die_area = sized, fixed
+    try:
+        yield
+    finally:
+        fabric_routes.controller_route, fabric._node_die_area = route, outline
+
+
+# ASAP5 against ASAP7, from synth.json: logic area as synthesized; the period with the wires inside a cell estimated (cells.py --wires), the slower of the two ends.
+ASAP5_AREA, ASAP5_PERIOD = 0.366, 0.67
+
+
+@contextlib.contextmanager
+def asap5():
+    """5 nm from the routed 7 nm blocks, with ASAP5's area and period in place of the node table's 1 / 1.84 and the 45 nm clock. SRAM keeps the table's 0.021 / 0.027."""
+    from vlsr import node_scaling as ns
+    inner = ns.chained
+
+    def made(node):
+        s, seven, k = inner(node), ns.anchored("asap7_signoff"), ASAP5_AREA
+        return dataclasses.replace(s, factors={**s.factors, "logic_area": seven.factors["logic_area"] * k}, clock_basis="asap7_signoff",
+                                   unit_factors={u: {**f, "logic_area": seven.unit_factors[u]["logic_area"] * k} for u, f in s.unit_factors.items()},
+                                   period_ratio={b: r * ASAP5_PERIOD for b, r in seven.period_ratio.items()})
+    ns.chained = made
+    try:
+        yield
+    finally:
+        ns.chained = inner
+
+
+def terms(ops):
+    """Milliseconds by what each operation waits for, and the step with one part free (repro/what_if)."""
+    waits = {}
+    for o in ops:
+        k = ":".join(o["bound_by"].split(":")[:2])
+        waits[k] = waits.get(k, 0.0) + 1e3 * o["time_s"]
+    return waits
+
+
+def point(job):
+    """One step of one chip: {arrays..., die, model} -> speed, energy, area, clock, bus, waits."""
+    knobs, die, model = job
+    how = {k: knobs[k] for k in ("sides", "kit") if k in knobs}
+    spec = design(**{k: v for k, v in knobs.items() if k not in how})
+    name = hashlib.sha256(json.dumps([spec, die, model, USERS, CONTEXT, 2] + ([how] if how else []), sort_keys=True).encode()).hexdigest()[:20]
+    held = CACHE / f"{name}.pkl"
+    if held.exists():
+        return pickle.loads(held.read_bytes())
+    from vlsr import compare, roofline, step_memo
+    from vlsr.ideas.circuits import _without_ranges
+    step_memo.clear()
+    seen, inner = [], roofline._evaluate_one
+
+    def watch(*a, **k):
+        seen.append(inner(*a, **k))
+        return seen[-1]
+    row = {**knobs, "die": die, "model": model}
+    with tempfile.TemporaryDirectory() as tmp, _without_ranges(), on_die(die, how.get("sides", 1)), (asap5() if how.get("kit") == "asap5" else contextlib.nullcontext()):
+        path = Path(tmp) / "chip.yaml"
+        path.write_text(yaml.safe_dump(spec, sort_keys=False))
+        roofline._evaluate_one = watch
+        try:
+            out = compare.price((str(ROOT / "data/models" / model / "config.json"), str(path), "decode", USERS, CONTEXT))
+        except ValueError as error:
+            out = {"refused": str(error)[:500]}
+        finally:
+            roofline._evaluate_one = inner
+    if "refused" in out:
+        row["refused"] = out["refused"]
+    else:
+        rep = seen[-1][1]
+        hw, ops = rep["hardware"], rep["report"]["ops"]
+        hbm, d = hw["memory"]["hbm"], hw["dies"][0]
+        by = {}
+        for o in ops:
+            k = re.sub(r"^L\d+\.", "", o["name"])
+            r = by.setdefault(k, {"ms": 0.0, "terms_ms": {}})
+            r["ms"] += 1e3 * o["time_s"]
+            for t, v in o["terms_s"].items():
+                r["terms_ms"][t] = r["terms_ms"].get(t, 0.0) + 1e3 * v
+        row.update(tokens_per_s=USERS / out["step_s"], step_ms=1e3 * out["step_s"], mj_per_token=1e3 * out["energy_j"] / USERS, clock_ghz=hw["logic"]["matrix"]["clock_ghz"],
+                   bus_bytes_per_s=hbm["controller_path_bytes_per_s"], hbm_bytes_per_s=hbm["dram_timing"]["effective_bytes_per_s"], outline_mm2=d["area_mm2"],
+                   used_mm2=(d.get("placement_budget") or {}).get("die_used_mm2"), budget={k: v for k, v in (d.get("placement_budget") or {}).items() if isinstance(v, (int, float))},
+                   sram_mm2={k: hw["memory"][k]["area_mm2"] for k in ("local", "sram")}, meshes_mm2={k: v["area_mm2"] for k, v in hw["logic"]["matrix"]["meshes"].items()},
+                   lanes_mm2=hw["logic"]["vector"].get("installed_area_mm2"), waits_ms=terms(ops), by_name=by, mapper=rep["contraction_mapper"])
+    CACHE.mkdir(parents=True, exist_ok=True)
+    held.write_bytes(pickle.dumps(row))
+    return row
+
+
+def run(jobs, workers=2):
+    rows = []
+    with ProcessPoolExecutor(workers) as pool:
+        for f in as_completed([pool.submit(point, j) for j in jobs]):
+            r = f.result()
+            rows.append(r)
+            print(short(r), flush=True)
+    return rows
+
+
+def short(r):
+    head = f"{r['model'][:8]} {r['die']} A={r['arrays']} p={r.get('ports', 32)} r={r.get('load', 8)} l={r.get('lanes', 1)}" + "".join(f" {k}={r[k]}" for k in ("node", "bus_ratio", "state_out", "shared", "local", "stacks", "regions", "sides", "kit") if k in r)
+    if "refused" in r:
+        return f"{head}: REFUSED {r['refused'][:200]}"
+    w = sorted(r["waits_ms"].items(), key=lambda kv: -kv[1])[:4]
+    return f"{head}: {r['tokens_per_s']:.1f} tok/s, {r['mj_per_token']:.0f} mJ, {r['used_mm2']:.0f} mm2, bus {r['bus_bytes_per_s'] / 1e12:.2f}; " + ", ".join(f"{k} {v:.1f}" for k, v in w)
+
+
+# Arrays tried on each die: from the published 8 to what fits.
+COUNTS = {201.64: {"plain": (8, 12, 16, 20, 24, 28), "rebalanced": (4, 8, 12, 16, 20, 23)}, 400.0: {"plain": (16, 24, 32, 40, 48, 56), "rebalanced": (8, 12, 16, 24, 32, 48)},
+          840.0: {"plain": (16, 32, 48, 64, 96, 120), "rebalanced": (8, 16, 32, 48, 64, 96)}}
+
+
+def sweep_jobs(models=MODELS, dies=DIES):
+    return [(dict(arrays=a, **KINDS[k]), die, m) for m in models for die in dies for k in KINDS for a in COUNTS[die][k]]
+
+
+def keep(rows, name):
+    (HERE / name).write_text(json.dumps(sorted(rows, key=lambda r: json.dumps([r[k] for k in ("model", "die", "arrays")] + [str(sorted((k, str(v)) for k, v in r.items() if k in KNOBS))])), indent=0) + "\n")
+
+
+KNOBS = ("arrays", "ports", "load", "lanes", "node", "bus_ratio", "shared", "local", "state_out", "stacks", "regions", "sides", "kit")
+
+
+if __name__ == "__main__":
+    what = sys.argv[1] if sys.argv[1:] else "tables"
+    if what == "sweep":
+        keep(run(sweep_jobs()), "sweep.json")
