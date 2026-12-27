@@ -1,10 +1,11 @@
-import type { Control, Facts, StackView } from "../types";
+import type { Control, Ctx, Facts, StackView } from "../types";
+import { asap5 } from "../sheets/kit";
 import { createElement } from "react";
 import { lineDelay } from "../scenes/wireSolve";
 import { SWING, WireSheet, busOf, energy, run, setup, type Route } from "../sheets/wire";
 
 interface Case { id: string; corner: string; r: number; c: number; mm: number; n: number; k: number; ngspice: { delay_ps: number; fj_per_bit: number } }
-const PROCESS: Array<[string | number, string]> = [["nangate45", "45 nm"], [7, "7 nm, predictive"], [5, "5 nm, scaling rules"], [3, "3 nm, scaling rules"]];
+const PROCESS = (ctx: Ctx): Array<[string | number, string]> => [["nangate45", "45 nm"], [7, "7 nm, predictive"], [5, asap5(ctx) ? "5 nm, ASAP5, an estimate" : "5 nm, scaling rules"], [3, "3 nm, scaling rules"]];
 const n0 = (x: number) => Math.round(x).toLocaleString("en-US"), show = (s: number) => (Number.isFinite(s) ? `${n0(s)} ps` : "never arrives");
 const pick = (label: string, options: Array<[string | number, string]>, value: string | number, set: (v: string) => void): Control => ({ type: "select", label, options, value, set });
 
@@ -24,7 +25,7 @@ export const view: StackView = {
     if (!w.low) out.push(pick("Repeaters", [["chip", "As designed for this bus"], ["own", "Set here"], ["none", "None"]], o.repeaters, (repeaters) => set({ repeaters, ...(o.repeaters === "chip" ? { k: w.k } : {}) })));
     if (!w.low && o.repeaters === "own") out.push({ type: "slider", label: "Repeater spacing", min: 0.1, max: 4, step: 0.1, value: o.spacing, unit: "mm", set: (spacing) => set({ spacing }) });
     if (w.low || o.repeaters !== "chip") out.push({ type: "slider", label: w.low || o.repeaters === "none" ? "Driver size" : "Repeater size", min: 1, max: 64, step: 1, value: w.k, format: (v) => `${v}×`, set: (k) => set({ k, repeaters: o.repeaters === "chip" ? "own" : o.repeaters }) });
-    out.push(pick("Process", PROCESS, ctx.get<string | number>("process.node", "nangate45"), (v) => { ctx.edit([["process.node", v === "nangate45" ? v : Number(v)]]); set({ layer: "" }); }));
+    out.push(pick("Process", PROCESS(ctx), ctx.get<string | number>("process.node", "nangate45"), (v) => { ctx.edit([["process.node", v === "nangate45" ? v : Number(v)]]); set({ layer: "" }); }));
     return out;
   },
   facts: (ctx, o) => {
@@ -45,7 +46,7 @@ export const view: StackView = {
         w.low ? `The low rail is assumed to come from the main supply through a linear regulator, so each charge costs the full ${v} V. The comparator must see half of 300 mV. Shields and offset are in the next step.` : "",
         b && w.key === "45" && o.repeaters === "chip" && !w.low && w.route.id === "M8" ? `The engine charges ${Math.abs(100 * (b.fj / e.all - 1)).toFixed(0)}% ${b.fj > e.all ? "more" : "less"} than the energy solved here: it sizes its own driver chain with a hand model and scales it by the clock option.` : "",
         "Lanes on metal 10 are priced as metal 8. Wire, signal, conditions and repeater settings are for study. Process, length and bus clock are in the chip file.",
-        w.key !== "45" ? `At this node the engine scales the 45 nm bus energy by ${w.key === "7" ? "the ratio of our simulated 7 nm and 45 nm buses" : "wire capacitance and supply voltage"}. The repeaters are our 7 nm bus design (data/techpacks/asap7.yaml), not resized.` : "",
+        w.key !== "45" ? `At this node the engine scales the 45 nm bus energy by ${w.borrowed ? "the ratio of our simulated 7 nm and 45 nm buses, times the node table's step to 5 nm" : w.key === "7" ? "the ratio of our simulated 7 nm and 45 nm buses" : "wire capacitance and supply voltage"}. The repeaters are our 7 nm bus design (data/techpacks/asap7.yaml), not resized.` : "",
         w.key === "5" || w.key === "3" ? "The roadmap gives one capacitance. Its split between ground and neighbours, the layer thickness and the number of layers are assumptions." : "",
       ].filter(Boolean),
       sources: [`Stack: ${w.node.stack_source}`, `This wire: ${w.route.source}`, "Repeaters and clock options: data/derivations/bus_clock_options.json, vlsr/bus_clock.py", "Current tables and ngspice cases: vlsr/stack/steps/_wire_spice.py", ...ctx.data.published.map((p: any) => p.source), "J. Wilson et al. (NVIDIA), A 6.5-to-23.3fJ/b/mm Balanced Charge-Recycling Bus in 16nm FinFET CMOS, ISSCC 2016"],

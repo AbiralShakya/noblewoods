@@ -2,6 +2,7 @@ import type { ReactElement } from "react";
 import type { Ctx, Opt } from "../types";
 import { Axes, Dim, Ext, Fig, Hatch, Sheet, T, Table, bw, card, line, scales, tb, type Axis } from "./mem";
 import { cadence, CK_NS, simulate, type Clocks, type Cmd } from "./hbm4";
+import { asap5, nodeName, nodeOf } from "./kit";
 
 const STACK = 2.048e12, W = 600, GROUP = ["var(--s1)", "var(--s2)"], pct = (x: number, d = 0) => `${(100 * x).toFixed(d)}%`;
 export const gapOf = (ctx: Ctx) => (ctx.get<string>("memory.hbm.timing", "ramulator") === "ramulator_gap_2" ? 2 : 3);
@@ -150,15 +151,18 @@ export function CellsSheet({ ctx, o }: { ctx: Ctx; o: Opt }): ReactElement {
   const run = ctx.run, S = run?.summary, hb = run?.boundaries.find((b) => b.name === "hbm");
   if (o.view === "sram") {
     const r = readPath(ctx), { macro: m, cell, cacti } = ctx.data, area = cell.width_um * cell.height_um, share = (m.rows * m.columns * area) / m.area_um2, mxu = run?.compute.find((c) => c.unit === "mxu"), clock = mxu?.peak_flops_per_s ? mxu.peak_flops_per_s / (2 * 4096 * (Number(ctx.get("compute.arrays.count", 8)) || 8)) : null;
+    // at another node: the density of the compiled chip's own SRAM, which the engine scales from the macro drawn
+    const mm2 = run?.geometry.dies.find((x) => x.role === "logic")?.sram_mm2, held = run?.levels.filter((l) => l.name === "local" || l.name === "sram").reduce((a, l) => a + (l.capacity_bytes ?? 0), 0);
+    const own = nodeOf(ctx) !== "45" && mm2 && held ? [[`This chip, ${nodeName(ctx)}, scaled`, "", `${((held * 8) / (mm2 * 1e6)).toFixed(2)} Mb/mm²`, ""]] : [];
     return (
       <Sheet>
         <div className="grid grid-cols-[minmax(0,0.56fr)_minmax(0,1fr)] gap-3 @max-[600px]:grid-cols-1">
           <Fig title="Six-transistor cell, layout to scale" caption={`Bit lines and supplies run vertically on M2, the word line across on M1. Pull-down over access width is ${(205 / 135).toFixed(2)}, which holds node Q at ${(1000 * 0.129).toFixed(0)} mV during the read.`}><Layout ctx={ctx} /></Fig>
           <Fig title="Read path of one column" caption={`Widths in nm, all gates 50 nm long. The cell pulls BL down through M3 and M1 while BR stays high. ${r.mux} columns share a sense amplifier, so ${r.mux} bit-line pairs swing for each bit read.`}><Path ctx={ctx} /></Fig>
         </div>
-        <Fig title="One read, solved in SPICE" caption={`The column has ${ctx.data.devices.bitline_cells} cells on each bit line; TT, 1.0 V, 25 °C. The latch is enabled 300 ps after the word line rises, a time set by the test bench. BL keeps falling after that, to ${r.end.toFixed(2)} V, because the word line stays high until 0.91 ns.${clock ? ` The macro needs ${(ctx.data.devices.min_period_ns * 1.92).toFixed(2)} ns between reads at the slow corner and gets ${(1e9 / clock).toFixed(2)} ns, one array clock.` : ""}`}><Waves ctx={ctx} /></Fig>
-        <Fig title="Against other SRAM" caption="The open 45 nm cell is 2.7 times the area of a product cell and the macro 3.2 times the area CACTI gives, so SRAM areas in this chip are high. Bit-line charge sets the read energy, C_BL × ΔV × V_DD for each column, so it grows with rows per bit line and with the columns that share one sense amplifier.">
-          <Table head={["", "Cell", "Macro density", "Read energy"]} own={[0]} rows={[["This chip, OpenRAM 4 KiB", `${area.toFixed(3)} µm²`, `${((m.bytes * 8) / m.area_um2).toFixed(2)} Mb/mm², cells ${pct(share)}`, `${m.read_pj_per_bit.toFixed(3)} pJ/bit`], ["CACTI 7, the same macro", "", `${((4096 * 8) / (cacti["4096"].area_mm2 * 1e6)).toFixed(2)} Mb/mm²`, `${cacti["4096"].read_pj_per_bit.toFixed(3)} pJ/bit`], ...PUBLISHED_SRAM]} /></Fig>
+        <Fig title="One read, solved in SPICE" caption={`The column has ${ctx.data.devices.bitline_cells} cells on each bit line; TT, 1.0 V, 25 °C. The latch is enabled 300 ps after the word line rises, a time set by the test bench. BL keeps falling after that, to ${r.end.toFixed(2)} V, because the word line stays high until 0.91 ns.${clock ? ` The macro needs ${(ctx.data.devices.min_period_ns * 1.92).toFixed(2)} ns between reads at the slow corner${nodeOf(ctx) === "45" ? "" : ", which the engine keeps at every node,"} and ${1e9 / clock < ctx.data.devices.min_period_ns * 1.92 ? `an array clock is only ${(1e9 / clock).toFixed(2)} ns, so the macro sets its own rate` : `gets ${(1e9 / clock).toFixed(2)} ns, one array clock`}.` : ""}`}><Waves ctx={ctx} /></Fig>
+        <Fig title="Against other SRAM" caption={`${nodeOf(ctx) === "45" ? "" : `Drawn is the 45 nm macro: ${asap5(ctx) ? "ASAP5 has bit cells and no macro" : "no macro of this node was solved here"}. `}The open 45 nm cell is 2.7 times the area of a product cell and the macro 3.2 times the area CACTI gives, so SRAM areas at 45 nm are high. Bit-line charge sets the read energy, C_BL × ΔV × V_DD for each column, so it grows with rows per bit line and with the columns that share one sense amplifier.`}>
+          <Table head={["", "Cell", "Macro density", "Read energy"]} own={[0]} rows={[...own, [nodeOf(ctx) === "45" ? "This chip, OpenRAM 4 KiB" : "The macro drawn, OpenRAM 4 KiB at 45 nm", `${area.toFixed(3)} µm²`, `${((m.bytes * 8) / m.area_um2).toFixed(2)} Mb/mm², cells ${pct(share)}`, `${m.read_pj_per_bit.toFixed(3)} pJ/bit`], ["CACTI 7, the same macro", "", `${((4096 * 8) / (cacti["4096"].area_mm2 * 1e6)).toFixed(2)} Mb/mm²`, `${cacti["4096"].read_pj_per_bit.toFixed(3)} pJ/bit`], ...PUBLISHED_SRAM]} /></Fig>
       </Sheet>
     );
   }

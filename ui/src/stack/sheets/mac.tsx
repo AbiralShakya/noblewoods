@@ -2,6 +2,7 @@ import type { ReactElement } from "react";
 import type { Ctx, Opt } from "../types";
 import { FORMATS, floats, mac, needed, toBf16, type Format, type Mac } from "../scenes/macBits";
 import { BG, Dim, EDGE, INK, INK2, INK3, Key, Ln, Pair, Plate, RULE, Sheet, T, Table, lin, n0, s3 } from "./circuitkit";
+import { asap5, kitOf, nodeName, nodeOf, type Kit } from "./kit";
 
 /** The formats of the sheet. Block-scaled ones use the FP4 or FP8 cell and a foot shared by a block of cells. */
 export type Fmt = "int4" | "int8" | "fp8" | "mxfp8" | "mxfp4" | "nvfp4" | "bf16";
@@ -10,12 +11,12 @@ export const BLOCK: Partial<Record<Fmt, [block: string, width: number]>> = { int
 export const baseOf = (f: Fmt): Format => NAMES.find(([k]) => k === f)?.[2] ?? "int8";
 /** Terms one cell's sum may collect: a block for the scaled formats, else the rows of the array. */
 export const termsOf = (f: Fmt, rows: number) => (f === "mxfp4" || f === "mxfp8" ? 32 : f === "nvfp4" ? 16 : rows);
-export const nodeOf = (ctx: Ctx) => { const v = String(ctx.get<string | number>("process.node", "nangate45")); return ["7", "5", "3"].includes(v) ? v : "45"; };
+export { nodeOf };
 
 export interface Cost { id: string; name: string; fmt: Fmt; area: { reg: number; logic: number; foot: number }; pj: { mac: number; glitch: number; foot: number }; idle: { cell: number; foot: number }; ns: number | null; clocks: number }
 /** Routed cost per cell at 45 nm, times the engine's factors at other nodes. Glitches keep the share SPICE keeps. */
-export function costs(d: any, key = "45"): Cost[] {
-  const n = d.factors[key], F = d.feet, share = d.glitch_share as number, at45 = key === "45";
+export function costs(d: any, key: string, n: Kit): Cost[] {
+  const F = d.feet, share = d.glitch_share as number, at45 = key === "45";
   const one = (id: string, name: string, fmt: Fmt, block: string, foot?: string): Cost => { const b = d.blocks[block], f = foot ? F[foot] : null, per = f ? 1 / f.cells : 0; return {
     id, name, fmt, clocks: 1, ns: at45 ? d.period_ns - b.setup_slack_ns : null, area: { reg: b.sequential_um2 * n.area, logic: (b.area_um2 - b.sequential_um2) * n.area, foot: f ? f.area_um2 * per * n.area : 0 },
     pj: { mac: b.pj_per_mac * n.energy, glitch: share * (b.pj_per_mac_with_glitches - b.pj_per_mac) * n.energy, foot: f ? (f.pj_per_op + share * (f.pj_per_op_with_glitches - f.pj_per_op)) * per * n.energy : 0 }, idle: { cell: b.idle_pj_per_cycle * n.idle, foot: f ? f.idle_pj_per_cycle * per * n.idle : 0 } }; };
@@ -45,13 +46,13 @@ export function stages(cols: number[][], width: number): { dots: Bit[][]; fa: nu
 
 const REG = "var(--s1)", UNUSED = "var(--s4)", LOG = "var(--s3)", FOOT = "var(--s2)";
 function Dots({ q, d, booth }: { q: Setup; d: any; booth: boolean }) {
-  const { m, base, W, need } = q, F = FORMATS[base], bf = base === "bf16", part = m.rows.filter((r) => r.part === "partial"), P = bf ? 16 : base === "int8" ? 16 : base === "int4" ? 12 : 8, cols: number[][] = Array.from({ length: P }, () => []); part.forEach((r) => r.cells.forEach((c) => c.col < P && cols[c.col].push(c.v)));
+  const at45 = q.key === "45", um = (a: number) => (at45 ? `, ${s3(a)} µm²` : ""), { m, base, W, need } = q, F = FORMATS[base], bf = base === "bf16", part = m.rows.filter((r) => r.part === "partial"), P = bf ? 16 : base === "int8" ? 16 : base === "int4" ? 12 : 8, cols: number[][] = Array.from({ length: P }, () => []); part.forEach((r) => r.cells.forEach((c) => c.col < P && cols[c.col].push(c.v)));
   const st = stages(cols, P), u = d.cell_um2, span = bf ? 32 : Math.max(W, P), rp = 9.5, hs = st.map((s) => Math.max(...s.dots.map((c) => c.length))), after = m.rows.filter((r) => ["shift", "sign", "before", "add", "sum"].includes(r.part));
-  const pc = booth && m.count.mux ? `${m.count.mux} Booth selectors` : `${m.count.and} AND2_X1, ${s3(m.count.and * u.AND2_X1)} µm²`, chain = m.rows.find((r) => r.part === "carry")!;
+  const pc = booth && m.count.mux ? `${m.count.mux} Booth selectors` : `${m.count.and} AND2_X1${um(m.count.and * u.AND2_X1)}`, chain = m.rows.find((r) => r.part === "carry")!;
   const top = 30, gap = 15, body = hs.reduce((a, h) => a + h * rp + gap, 0), rowH = 17, H = top + body + rowH * (after.length + 1) + 26;
-  const cost = (p: string, n: number) => (p === "add" && !bf ? `${W} FA_X1, ${s3(W * u.FA_X1)} µm²` : p === "sum" && !bf ? `${W} DFF_X1, ${s3(W * u.DFF_X1)} µm²` : p === "shift" && !bf ? `${n} MUX2_X1` : p === "sign" ? `${n} XOR2_X1` : "");
+  const cost = (p: string, n: number) => (p === "add" && !bf ? `${W} FA_X1${um(W * u.FA_X1)}` : p === "sum" && !bf ? `${W} DFF_X1${um(W * u.DFF_X1)}` : p === "shift" && !bf ? `${n} MUX2_X1` : p === "sign" ? `${n} XOR2_X1` : "");
   return <Plate n={1} height={H} title={`Dot diagram of the ${bf ? "BF16" : F.name} multiply-add${bf ? " with an FP32 sum" : ""}: every bit, column by column`}
-    caption={<>One column per power of two, the least significant bit at the right. A dot is one bit, filled when it is 1 for the operands chosen. A box round three dots is a full adder: it returns one bit to its column and one to the next. {!bf && W > need ? `The sum of ${q.terms} products never needs more than ${need} bits, so ${W - need} flip-flops and full adders are never used.` : !bf && W < need ? `${need} bits are needed for ${q.terms} products, so ${W} bits can overflow.` : bf ? "The significand product is 16 bits. Aligning, normalising and rounding the FP32 sum is most of the cell." : `The register is exactly wide enough for ${q.terms} products.`}</>}
+    caption={<>{at45 ? "" : "Gates are counted and named as at 45 nm; no such cell was drawn at this node, so no areas. "}One column per power of two, the least significant bit at the right. A dot is one bit, filled when it is 1 for the operands chosen. A box round three dots is a full adder: it returns one bit to its column and one to the next. {!bf && W > need ? `The sum of ${q.terms} products never needs more than ${need} bits, so ${W - need} flip-flops and full adders are never used.` : !bf && W < need ? `${need} bits are needed for ${q.terms} products, so ${W} bits can overflow.` : bf ? "The significand product is 16 bits. Aligning, normalising and rounding the FP32 sum is most of the cell." : `The register is exactly wide enough for ${q.terms} products.`}</>}
     draw={(w) => {
       const wide = w > 760, L = wide ? 168 : 132, R = wide ? 172 : 128, cw = Math.min(17, (w - L - R) / span), x0 = L + (w - L - R + cw * span) / 2, X = (c: number) => x0 - (c + 0.5) * cw, r = Math.min(3.3, cw * 0.36), out: ReactElement[] = []; let y = top, shiftN = 0;
       const name = (p: string) => (p === "shift" ? (bf ? "Align to exponent" : `Shift by ${2 ** shiftN++} or 0`) : p === "sign" ? "Apply the sign" : p === "before" ? (bf ? "FP32 sum in, aligned" : "Sum from above") : p === "add" ? (bf ? "Add and normalise" : `Adder, ${W} bits`) : bf ? "FP32 register" : `Sum register, ${W} bits`);
@@ -59,7 +60,7 @@ function Dots({ q, d, booth }: { q: Setup; d: any; booth: boolean }) {
       st.forEach((s, k) => {
         const h = hs[k] * rp; if (k) out.push(<Ln key={`r${k}`} d={`M${X(span - 0.5)} ${y - gap / 2 - 3}H${x0}`} c={RULE} />);
         s.dots.forEach((c, i) => { for (let g = 0; g * 3 + 2 < c.length && c[g * 3].g >= 0; g++) out.push(<rect key={`g${k}-${i}-${g}`} x={X(i) - Math.min(5.2, cw * 0.46)} y={y + g * 3 * rp - 4.6} width={2 * Math.min(5.2, cw * 0.46)} height={2 * rp + 9.2} rx={3.5} fill="none" stroke={INK3} strokeWidth={0.9} />); c.forEach((b, j) => out.push(<circle key={`d${k}-${i}-${j}`} cx={X(i)} cy={y + j * rp} r={r} fill={b.v ? REG : BG} stroke={b.v ? REG : INK3} strokeWidth={0.9} />)); });
-        out.push(lab(y + h / 2 - 1, k === 0 ? (booth ? "Booth partial products" : "Partial products") : k === st.length - 1 ? "Two rows left" : `After stage ${k}`, k === 0 ? pc : s.fa ? `${s.fa} FA_X1, ${s3(s.fa * u.FA_X1)} µm²` : "")); if (k === 0 && s.fa) out.push(<T key="fa0" x={x0 + 10} y={y + h / 2 + 12} c={INK3} s={10.5}>{`${s.fa} FA_X1, ${s3(s.fa * u.FA_X1)} µm²`}</T>);
+        out.push(lab(y + h / 2 - 1, k === 0 ? (booth ? "Booth partial products" : "Partial products") : k === st.length - 1 ? "Two rows left" : `After stage ${k}`, k === 0 ? pc : s.fa ? `${s.fa} FA_X1${um(s.fa * u.FA_X1)}` : "")); if (k === 0 && s.fa) out.push(<T key="fa0" x={x0 + 10} y={y + h / 2 + 12} c={INK3} s={10.5}>{`${s.fa} FA_X1${um(s.fa * u.FA_X1)}`}</T>);
         y += h + gap;
       });
       const line = (key: string, cells: Array<{ col: number; v: number }>, a: string, b: string, square: boolean, unused = 999) => { const yy = y; out.push(lab(yy + 3.5, a, b)); cells.forEach((c) => c.col < span && out.push(square ? <rect key={`${key}${c.col}`} x={X(c.col) - cw / 2 + 0.7} y={yy - 6} width={cw - 1.4} height={12} fill={c.v ? (c.col >= unused ? UNUSED : REG) : BG} fillOpacity={0.85} stroke={c.col >= unused ? UNUSED : INK2} strokeWidth={0.9} /> : <circle key={`${key}${c.col}`} cx={X(c.col)} cy={yy} r={r} fill={c.v ? REG : BG} stroke={c.v ? REG : INK3} strokeWidth={0.9} />)); y += rowH; };
@@ -106,22 +107,22 @@ function Bars({ c, f, period }: { c: Cost[]; f: Fmt; period: number }) {
 /** Multiply-adds of the last run by format, and their energy in this chip's arrays. */
 export function share(ctx: Ctx) {
   const r = ctx.run, d = ctx.data; if (!r) return null; let i8 = 0, b16 = 0; for (const o of r.operations.by_name) { const macs = (o.terms_s?.["compute:mxu"] ? o.flops ?? 0 : 0) / 2; if (o.name.startsWith("attention") || /state|recurrent|qk|pv/.test(o.name)) b16 += macs; else i8 += macs; }
-  const g = ctx.get<string>("accuracy.array_glitches", ""), k = g === "spice" ? d.glitch_share : g === "counted" ? 1 : 0, G = d.gemmini, fp8 = d.blocks.fp8, n = d.factors[nodeOf(ctx)].energy, e8 = (G.int8.pj_per_mac + k * (d.blocks.g32.pj_per_mac_with_glitches - d.blocks.g32.pj_per_mac)) * n, e16 = G.bf16.pj_per_mac * (1 + k * (fp8.pj_per_mac_with_glitches / fp8.pj_per_mac - 1)) * n;
+  const g = ctx.get<string>("accuracy.array_glitches", ""), k = g === "spice" ? d.glitch_share : g === "counted" ? 1 : 0, G = d.gemmini, fp8 = d.blocks.fp8, n = kitOf(ctx).energy, e8 = (G.int8.pj_per_mac + k * (d.blocks.g32.pj_per_mac_with_glitches - d.blocks.g32.pj_per_mac)) * n, e16 = G.bf16.pj_per_mac * (1 + k * (fp8.pj_per_mac_with_glitches / fp8.pj_per_mac - 1)) * n;
   return { i8, b16, e8, e16, j8: i8 * e8 * 1e-12, j16: b16 * e16 * 1e-12, tokens: r.tokens_per_step };
 }
 
 export function MacSheet({ ctx, o, q }: { ctx: Ctx; o: Opt; q: Setup }) {
-  const d = ctx.data, c = costs(d, q.key), F = d.factors[q.key], x = share(ctx), H = d.published.horowitz, G = d.published.google7, num = (v: number) => (Number.isInteger(v) || Math.abs(v) >= 1e4 ? n0(v) : `${+v.toPrecision(6)}`).replace("-", "−"), mm = (r: any) => (r.mesh_mm2 ? s3(r.mesh_mm2) : "–");
+  const d = ctx.data, F = kitOf(ctx), c = costs(d, q.key, F), x = share(ctx), H = d.published.horowitz, G = d.published.google7, num = (v: number) => (Number.isInteger(v) || Math.abs(v) >= 1e4 ? n0(v) : `${+v.toPrecision(6)}`).replace("-", "−"), mm = (r: any) => (r.mesh_mm2 ? s3(r.mesh_mm2) : "–");
   widest = c.filter((v) => v.id !== "int8x").reduce((a, v) => a + Math.sqrt(sumOf(v.area)), 0); const up = (1.1 / 0.9) ** 2, period = d.period_ns;
   return <Sheet>
     <p className="text-[13px] text-ink">{`${num(q.m.before)} + (${num(q.m.a)} × ${num(q.m.w)}) = ${num(q.m.after)}.`}{q.m.overflow ? <span className="text-warn"> The true sum does not fit the register, so it wraps.</span> : null}{x ? <span className="text-ink-2">{` In this run BF16 is ${(100 * x.b16 / (x.b16 + x.i8)).toFixed(0)}% of the multiply-adds and ${(100 * x.j16 / (x.j16 + x.j8)).toFixed(0)}% of their energy: ${s3(x.e16)} pJ each against ${s3(x.e8)} pJ for INT8.`}</span> : null}</p>
     <Dots q={q} d={d} booth={o.partial === "booth" && (q.base === "int8" || q.base === "int4")} />
     <Pair cols="grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]"><Footprints c={c} f={q.f} key45={q.key === "45"} /><Bars c={c} f={q.f} period={period} /></Pair>
-    <Table title="What the format does to the whole chip: Qwen3-8B, decode, 16 users, 4,096 tokens of context" head={["Weights and activations", "tok/s", "mJ per token", "One 64 × 64 mesh, mm²", "Arrays, mJ per token", "HBM, mJ per token", "HBM read, GB a step"]}
+    <Table title="What the format does to the whole baseline chip at 45 nm: Qwen3-8B, decode, 16 users, 4,096 tokens of context" head={["Weights and activations", "tok/s", "mJ per token", "One 64 × 64 mesh, mm²", "Arrays, mJ per token", "HBM, mJ per token", "HBM read, GB a step"]}
       rows={d.measured.map((r: any) => ({ on: r.choice === "baseline", cells: r.error ? [r.label, "refused", "–", "–", "–", "–", "–"] : [r.label, s3(r.tokens_per_s), s3(r.mj_per_token), mm(r), s3(r.arrays_mj), s3(r.hbm_mj), s3(r.hbm_gb)] }))}
-      note="Recorded runs of this chip at the slow corner, every correction on, all with the analytic mapper: the AccelForge mapper behind the speed in the panel does not take block-scaled formats, and gives 263.0 tok/s in the first row and 283.6 in the second. Attention stays in BF16 in every row. Model accuracy is not in this table. No 4-bit format has been run on this model by us." />
+      note="Recorded runs of nw45_vlsr_realistic at the slow corner, every correction on, all with the analytic mapper: the AccelForge mapper behind the speed in the panel does not take block-scaled formats, and gives 263.0 tok/s in the first row and 283.6 in the second. Attention stays in BF16 in every row. Model accuracy is not in this table. No 4-bit format has been run on this model by us." />
     <Table title="One multiply-add with its accumulation, against published circuits" head={["", "Node and supply", "INT8, pJ", "BF16, pJ"]} rows={[
-      { on: true, cells: ["This chip's cells, routed, glitches included", q.key === "45" ? "45 nm, 1.1 V" : `${q.key} nm, ${F.vdd} V, scaled`, x ? s3(x.e8) : "–", x ? s3(x.e16) : "–"] },
+      { on: true, cells: [q.key === "45" ? "This chip's cells, routed, glitches included" : asap5(ctx) ? "This chip's cells: ASAP5 has none, so ours at 45 nm times the engine's factors" : "This chip's cells: ours at 45 nm times the engine's factors", q.key === "45" ? "45 nm, 1.1 V" : `${nodeName(ctx)}, ${s3(F.vdd)} V, scaled`, x ? s3(x.e8) : "–", x ? s3(x.e16) : "–"] },
       { cells: ["Horowitz, ISSCC 2014: 8-bit multiply + 32-bit add; FP16 multiply + FP32 add", "45 nm, 0.9 V", s3(H.mul8 + H.add32), s3(H.fmul16 + H.fadd32)] },
       { cells: ["The same at 1.1 V, by V²", "45 nm", s3((H.mul8 + H.add32) * up), s3((H.fmul16 + H.fadd32) * up)] },
       { cells: ["Google, ISCA 2021, Table 2: the same operations; BF16 multiply + FP32 add", "about 7 nm", s3(G.mul8 + G.add32), s3(G.bf16_mul + G.fadd32)] },

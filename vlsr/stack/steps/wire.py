@@ -76,6 +76,19 @@ PUBLISHED = [
 ]
 
 
+def kits():
+    """{"node|how it was reached|clock": what the engine multiplies a 45 nm block by}, for the pages that draw one at the chip's node. ``clock``: of the period, the slowest block's."""
+    from vlsr import node_scaling as ns
+    out = {"45||iso_45": {"energy": 1.0, "idle": 1.0, "area": 1.0, "vdd": 1.1, "sram_area": 1.0, "clock": 1.0}}
+    ways = [("7", "", ns.anchored()), ("7", "", ns.anchored("asap7_signoff")), ("5", "asap5", ns.asap5()), ("5", "asap5", ns.asap5(ns.ASAP5_BASIS))]
+    ways += [(n, chain, made(int(n))) for n in ("5", "3") for chain, made in (("", ns.scaling), ("from_7nm", ns.chained))]
+    for node, chain, s in ways:
+        u = s.unit("mxu")
+        out[f"{node}|{chain}|{s.clock_basis}"] = {"energy": u.f("logic_energy"), "idle": u.f("logic_idle"), "area": u.f("logic_area"), "vdd": s.factors["vdd_v"], "sram_area": s.f("sram_area"),
+                                                  "clock": max(s.period_ratio.values(), default=1.0)}
+    return out
+
+
 def data():
     from vlsr._resources import resource_path
     from vlsr.stack.steps._wire_tables import CASES, COUPLED, INVERTER
@@ -97,7 +110,7 @@ def data():
         "3": {**at7, "label": "3 nm", "stack": _stack_irds(.032), "routes": _routes_irds(2022, .032, 300e3, 270), "status": roadmap, "default": {"k": 26, "spacing": .1},
               "device": {**fin, "cpp_um": .045}, "stack_source": "IRDS 2022 pitches; thickness and layer count assumed"},
     }
-    return {"nodes": nodes, "inverter": INVERTER, "ratios": ratios, "cases": CASES, "coupled": COUPLED, "published": PUBLISHED,
+    return {"kits": kits(), "nodes": nodes, "inverter": INVERTER, "ratios": ratios, "cases": CASES, "coupled": COUPLED, "published": PUBLISHED,
             # clocked comparator of a 300 mV link, per cycle: silicon/presets/45nm_freepdk45_vtl.calibration.yaml strongarm e_clk_pj;
             # data/techpacks/asap7.yaml comparator.strongarm_M28 (28 times the unit size, for its offset)
             "comparator_fj": {"45": 50.4, "7": 12.9, "5": 12.9, "3": 12.9}, "period_ps": 3138}
