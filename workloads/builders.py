@@ -934,9 +934,10 @@ def _attention(b: _Builder, ls: LayerSpec, a: AttentionSpec, x: Tensor, xk: Tens
     if a.qk_norm:
         scales = []
         if a.qk_norm_weights:
-            wn = b.weight("attn.qk_norm", "vector", 2 * hd, 2 * hd, is_matrix=False)
+            wn = (b.weight("attn.qk_norm", "vector", (h + kv) * hd, full_q + full_kv, is_matrix=False, tp_sharded=shard_q) if a.qk_norm_full else
+                  b.weight("attn.qk_norm", "vector", 2 * hd, 2 * hd, is_matrix=False))
             scales = [(wn, wn.bytes)]
-        b.vector("qk_norm", _rms(tok * (h + kv), hd), shape=(tok * (h + kv), hd),
+        b.vector("qk_norm", _vadd(_rms(tok, h * hd), _rms(tok, kv * hd)) if a.qk_norm_full else _rms(tok * (h + kv), hd), shape=(tok * (h + kv), hd),
                  ins=[(q, q.bytes), (k_new, k_new.bytes), *scales],
                  outs=[(q, q.bytes), (k_new, k_new.bytes)], fusion=ep("qk_norm.norm"))
     if a.v_norm:
@@ -1242,6 +1243,9 @@ def _attention(b: _Builder, ls: LayerSpec, a: AttentionSpec, x: Tensor, xk: Tens
         b.vector("o_proj.bias", _v(add=tok * d), shape=(tok, d), fusion=ep("o_proj.gemm_epilogue"))
     elif a.o_bias:
         _projection_bias(b, "o_proj.bias", tok, d, d, out)
+    if a.sink_logits:       # one more term in each softmax's sum
+        ws = b.weight("attn.sinks", "vector", h, a.n_heads, is_matrix=False, tp_sharded=shard_q)
+        b.vector("sinks", _v(exp=tok * h, add=tok * h), shape=(tok, h), ins=[(ws, ws.bytes)], fusion=ep("o_proj.gemm_epilogue"))
     if shard_q:
         b.collective("attn.tp_allreduce", "all_reduce", out.bytes, tp, "tp", operand=out)
 
@@ -1626,7 +1630,12 @@ def _moe(b: _Builder, ls: LayerSpec, m: MLPSpec, x: Tensor, out: Tensor) -> None
         vops = _vadd(vops, _v(compare=_CLAMP_COMPARES * served * f))
     if m.act_softcap:
         vops = _vadd(vops, _tanh(2 * served * f), _v(mul=4 * served * f))
-    b.vector("experts.act", vops, shape=(served, f), ins=[(hmid, hmid.bytes)], outs=[(act, act.bytes)], fusion=nm("experts"))
+    biases = []
+    if m.bias:                  # on the gate, the up and the down projection of each expert; those of the touched experts are read
+        wb = b.weight("moe.expert_biases", "vector", e_chip * (n_up * f + D), E * (n_up * m.intermediate + D), is_matrix=False)
+        vops = _vadd(vops, _v(add=served * (n_up * f + D)))
+        biases = [(wb, wb.bytes * fetched / e_chip)]
+    b.vector("experts.act", vops, shape=(served, f), ins=[(hmid, hmid.bytes), *biases], outs=[(act, act.bytes)], fusion=nm("experts"))
     eo = b.act("moe_expert_out", served * D)
     for suffix, (rows, cnt) in zip(suffixes, shapes):
         share, rshare = cnt / inst, rows * cnt / n_rows
@@ -2042,7 +2051,9 @@ def _ffn_sublayer(b: _Builder, ls: LayerSpec, x: Tensor, mo: Tensor, hyper: Tens
         _block_attn_res(b, "attn_res_mlp", 1, pl["mlp"], block_states, [x], q)  # type: ignore[arg-type]
         if p > 0 and pl["msg"]:
             _message_gate(b, "loop.mlp_gate", x, b.act("loop_messages", tok * cfg.loop.n_message_gates * d))  # type: ignore[union-attr]
-    n_norms_mlp = 1 if ls.n_hidden_norms else 0
+    n_norms_mlp = 1 if ls.n_hidden_norms and ls.input_norms else 0
+    if not ls.input_norms and not saved_residuals:
+        x = hyper
     if saved_residuals:
         x = b.act("mlp_in", tok * d) if n_norms_mlp else hyper
         mo = b.act("mlp_out", tok * d)
@@ -2191,7 +2202,7 @@ def _forward(b: _Builder, schedule: Sequence[Tuple[int, int]], first: bool, last
             for nm, t in (("q_in_norm", x), ("k_in_norm", xk), ("v_in_norm", xv)):
                 wn = b.weight(f"{nm}", "vector", d, d, is_matrix=False)
                 _norm(b, nm, tok, d, t, t, wn)
-        elif ls.n_hidden_norms:
+        elif ls.n_hidden_norms and ls.input_norms:
             wn = b.weight("input_norm", "vector", d, d, is_matrix=False)
             src = hyper if (cfg.attn_residual is None and cfg.hyper_connections is None) else x
             if gated_qkv:   # the message-gated q, k and v inputs are normed separately (three tensors)
@@ -2200,20 +2211,28 @@ def _forward(b: _Builder, schedule: Sequence[Tuple[int, int]], first: bool, last
                          outs=[(t, t.bytes) for t in (x, xk, xv)], fusion=b.name("input_norm.norm"))
             else:
                 _norm(b, "input_norm", tok, d, src, x, wn)
-        elif saved_residuals:
+        elif saved_residuals or not ls.input_norms:
             x = xk = xv = hyper
 
         # ---- mixer
-        if isinstance(a, LinearAttentionSpec):
-            _gated_deltanet(b, ls, a, x, mo)
-        elif isinstance(a, AttentionSpec):
-            _attention(b, ls, a, x, xk, xv, mo, p)
-        else:
-            from workloads import arch_blocks, open_mixer
+        def mix(a, mo: Tensor) -> None:
+            if isinstance(a, LinearAttentionSpec):
+                _gated_deltanet(b, ls, a, x, mo)
+            elif isinstance(a, AttentionSpec):
+                _attention(b, ls, a, x, xk, xv, mo, p)
+            else:
+                from workloads import arch_blocks, open_mixer
 
-            lower = {LatentAttentionSpec: arch_blocks.latent_attention, Mamba2Spec: arch_blocks.mamba2,
-                     CompressedAttentionSpec: arch_blocks.compressed_attention, open_mixer.OpenMixerSpec: open_mixer.lower}[type(a)]
-            lower(b, ls, a, x, mo)
+                lower = {LatentAttentionSpec: arch_blocks.latent_attention, Mamba2Spec: arch_blocks.mamba2,
+                         CompressedAttentionSpec: arch_blocks.compressed_attention, open_mixer.OpenMixerSpec: open_mixer.lower}[type(a)]
+                lower(b, ls, a, x, mo)
+
+        mix(a, mo)
+        if ls.beside is not None:       # Falcon-H1: both mixers read the one normed input
+            second = b.act("block_out_beside", tok * d)
+            mix(ls.beside, second)
+            b.vector("beside_residual_add", _v(add=tok * d), shape=(tok, d), ins=[(second, second.bytes)], rw=[(mo, mo.bytes, mo.bytes)], fusion=b.name("beside_residual_add"),
+                     vector_schedule="pointwise", vector_accesses=(VectorAccess(0, "read", "mn"), VectorAccess(1, "read", "mn"), VectorAccess(1, "write", "mn")))
         if ls.residual_convs:
             _residual_conv(b, "post_attn_conv", ls, mo)
         if ls.post_norms:
@@ -2937,8 +2956,8 @@ def supports_serial_training(cfg: ModelConfig) -> bool:
     """Structural scope of the explicit dense training schedule."""
     return (not (cfg.loop or cfg.hyper_connections or cfg.attn_residual or cfg.embedding_norm or cfg.logit_softcap)
             and all(isinstance(layer.mixer, AttentionSpec) and layer.mixer.kind in ("full", "sliding")
-                    and layer.mlp is not None and not layer.post_norms and not layer.mixer.v_norm
-                    and not (layer.mixer.sinks or layer.mixer.rel_bias_dim or layer.mixer.kv_short_conv
+                    and layer.mlp is not None and not layer.post_norms and layer.beside is None and not layer.mixer.v_norm
+                    and not (layer.mixer.sinks or layer.mixer.sink_logits or layer.mixer.rel_bias_dim or layer.mixer.kv_short_conv
                              or layer.mixer.separate_qkv_inputs or layer.mixer.output_gate or layer.mixer.qk_norm
                              or layer.mixer.q_clip_scale or layer.residual_convs or layer.ngram)
                     and layer.mlp.kind == "dense" and layer.mlp.gated and layer.mlp.activation == "silu"
@@ -3096,8 +3115,8 @@ def build_workload(cfg: ModelConfig, scenario: Scenario, options: Optional[Build
     compute = pick("compute", prec.compute, cfg.weight_dtype or act, dtype_source if undeclared else "config torch_dtype (quantized components: quantization config compute dtype)")
     from workloads.open_mixer import OpenMixerSpec
     recurrent = (LinearAttentionSpec, Mamba2Spec, OpenMixerSpec)
-    declared = sorted({l.mixer.state_fmt for l in cfg.layers if isinstance(l.mixer, recurrent)})
-    has_conv_state = any(l.residual_convs or (l.ngram is not None and l.ngram.conv_kernel) or isinstance(l.mixer, recurrent)
+    declared = sorted({m.state_fmt for l in cfg.layers for m in l.mixers if isinstance(m, recurrent)})
+    has_conv_state = any(l.residual_convs or (l.ngram is not None and l.ngram.conv_kernel) or any(isinstance(m, recurrent) for m in l.mixers)
                          or getattr(l.mixer, "kv_short_conv", 0) for l in cfg.layers)
     conv_src = (f"causal-conv states in {cfg.conv_state_fmt or act} "
                 + ("(the reference's short convolutions run in float32)" if cfg.conv_state_fmt else "(activation format)"))
@@ -3145,7 +3164,7 @@ def build_workload(cfg: ModelConfig, scenario: Scenario, options: Optional[Build
         for layer in cfg.layers:
             mixer = layer.mixer
             if (phase_req == "prefill" and call.cached_prefix) or call.query_tokens > 1 and phase_req == "decode":
-                if (not isinstance(mixer, AttentionSpec) or mixer.indexer is not None
+                if (not isinstance(mixer, AttentionSpec) or layer.beside is not None or mixer.indexer is not None
                         or mixer.kv_short_conv or layer.residual_convs or layer.ngram):
                     raise ValueError("workload.call cached chunks need attention without recurrent, convolution or index state")
                 if mixer.kind == "sliding" and S > mixer.window:
@@ -3153,7 +3172,7 @@ def build_workload(cfg: ModelConfig, scenario: Scenario, options: Optional[Build
     elif opt.decode_tokens > 1:
         if phase_req != "decode" or opt.decode_tokens > S:
             raise ValueError("BuildOptions.decode_tokens requires decode and cannot exceed seq_len")
-        if any(not isinstance(layer.mixer, AttentionSpec) or layer.mixer.kind != "full"
+        if any(not isinstance(layer.mixer, AttentionSpec) or layer.beside is not None or layer.mixer.kind != "full"
                or layer.mixer.kv_short_conv or layer.residual_convs or layer.ngram for layer in cfg.layers):
             raise ValueError("BuildOptions.decode_tokens > 1 requires full attention without recurrent state")
     T = call.query_tokens if call is not None else opt.decode_tokens if phase_req == "decode" else S

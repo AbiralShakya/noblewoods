@@ -20,6 +20,7 @@ Each item is a place where the README and the docs were not enough to get on. Th
 3. **The same training step has three memory answers.** Llama 3.1 8B, one H100, 8,192 tokens. `vlsr run` (2 sequences): "needs 234.6 GB", and in the
    same message "6.643e+11 B resident per rank". `vlsr rack --strategy dp` (1 sequence a chip, 8 chips): 404.4 GB a chip. The same with `--formats chip`:
    141.4 GB. With `--recompute layers --zero`: 107.1 GB. No page says why the counts differ.
+   *Fixed in part on 26 December 2026: `vlsr rack` and `vlsr roofline` count activations at the most that is alive at once, 234.6 GB here, and `roofline` gives one total. `vlsr run` still prints both.*
 4. **`vlsr rack --phase train --formats released`** stops with "released and native are for inference". `--recompute` and `--zero` act only with
    `--formats chip`, and the help text says "the same" without saying so.
 5. **Refusals say "Ask: recompute: layers" and "Ask: train_format: precision-aware-bf16".** `vlsr run` has no flag by those names, and the docs do not

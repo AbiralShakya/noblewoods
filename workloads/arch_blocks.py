@@ -546,8 +546,8 @@ def mamba2(b: _Builder, ls: LayerSpec, m: Mamba2Spec, x: Tensor, out: Tensor) ->
     grp = b.name("ssm")
     proj = b.act("ssm_in", tok * cols)
     _linear(b, "ssm_in_proj", "ssm.in_proj", "linear_attn", x, proj, cols=cols, full_cols=full, k=d)
-    wv = _vector_weight(b, "ssm.vectors", conv * (m.conv_kernel + bool(m.conv_bias)) + 3 * h + inner,
-                        m.conv_dim * (m.conv_kernel + bool(m.conv_bias)) + 3 * m.n_heads + m.inner)
+    wv = _vector_weight(b, "ssm.vectors", conv * (m.conv_kernel + bool(m.conv_bias)) + 3 * h + inner * m.out_norm,
+                        m.conv_dim * (m.conv_kernel + bool(m.conv_bias)) + 3 * m.n_heads + m.inner * m.out_norm)
     if m.proj_bias:
         raise NotImplementedError("biased Mamba-2 projections")
     conv_fmt = b.cfg.conv_state_fmt or c.act
@@ -604,9 +604,9 @@ def mamba2(b: _Builder, ls: LayerSpec, m: Mamba2Spec, x: Tensor, out: Tensor) ->
                 b.second_gradients[op.name] = (op.k, op.n, op.m, op.flops)
     # RMSNorm(y * silu(gate)): one norm over all heads, so its sum of squares is reduced over the TP group
     n = tok * inner
-    if sharded:
+    if sharded and m.out_norm:
         b.collective("ssm_norm.tp_allreduce", "all_reduce", tok * _fb("fp32"), tp, "tp")
-    b.vector("ssm_gated_norm", _vadd(_sigmoid(n), _v(mul=2 * n), _rms(tok, inner)), shape=(tok, inner),
+    b.vector("ssm_gated_norm", _vadd(_sigmoid(n), _v(mul=2 * n), _rms(tok, inner) if m.out_norm else {}), shape=(tok, inner),
              ins=[(y, y.bytes), (proj, xbytes), (wv, 0.0)], outs=[(y, y.bytes)], fusion=b.name("ssm_gated_norm.norm"))
     _linear(b, "ssm_out_proj", "ssm.out_proj", "linear_attn", y, out, cols=d, full_cols=d, k=inner, full_k=m.inner,
             transposed=True)

@@ -210,7 +210,7 @@ def _only_attention(cfg) -> None:
     for layer in cfg.layers:
         m = layer.mixer
         plain = isinstance(m, AttentionSpec) and m.kind in ("full", "sliding") and not (m.indexer or m.kv_short_conv or m.sinks or m.rel_bias_dim)
-        if not plain or layer.residual_convs or layer.ngram or cfg.attn_residual is not None:
+        if not plain or layer.beside is not None or layer.residual_convs or layer.ngram or cfg.attn_residual is not None:
             raise ValueError(f"split: layer {layer.index} passes state between tokens in a way a context split does not describe ({type(m).__name__}{'' if plain else ', ' + str(getattr(m, 'kind', ''))})")
 
 

@@ -716,11 +716,14 @@ def _priced_stage(model, chip, edit, known, **point) -> Dict[str, Any]:
 
 
 def _graph(model, edit, point) -> Workload:
+    from vlsr.roofline import OPTIMIZER, TRAINING_PHASES
     from vlsr.run import build_options, make_scenario
     from workloads.hf import load_config
     build = {k: v for k, v in (point.get("build") or {}).items() if k != "optimizer"}
+    # The builder asks for an optimizer in every training phase. One pass alone prices none, and a whole step takes vlsr.roofline's own.
+    optimizer = (point.get("build") or {}).get("optimizer") or (OPTIMIZER if point["phase"] in TRAINING_PHASES else None)
     # Formats of a step priced in the chip's own formats are the simulator's; without them the graph's bytes are the released ones.
-    scenario = make_scenario(point["phase"], point["batch"], point["context"], point.get("precision") or {}, None, (point.get("build") or {}).get("optimizer"))
+    scenario = make_scenario(point["phase"], point["batch"], point["context"], point.get("precision") or {}, None, optimizer)
     return rank_workload(load_config(str(model)), scenario, build_options(build), edit)
 
 

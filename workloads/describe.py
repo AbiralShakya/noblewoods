@@ -21,7 +21,7 @@ def uses_linear_attention(cfg: ModelConfig) -> bool:
 
 def architecture_kind(cfg: ModelConfig) -> str:
     """"MoE · linear attention + MLA": the feed-forward kind, then the attention kinds that set the cache and the work."""
-    mixers = [layer.mixer for layer in cfg.layers if layer.mixer is not None]
+    mixers = [mixer for layer in cfg.layers for mixer in layer.mixers]
     kinds: List[str] = []
     if any(isinstance(m, KimiDeltaAttentionSpec) for m in mixers):
         kinds.append("linear attention")

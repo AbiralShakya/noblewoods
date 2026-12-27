@@ -726,6 +726,8 @@ def roofline_report(model: str, chip, *, phase: str = "decode", batch: int = 1, 
     except ValueError as refused:
         if int(chips) == 1 or not out_of_memory(refused):
             if out_of_memory(refused):
+                if phase in ("train", "train_bwd"):
+                    return _at_its_peak(model, chip, refused, **point)
                 from vlsr.memory_advice import explain
                 explain(refused, model, chip, phase=phase, batch=batch, context=context, precision=precision, build=point["build"])
             raise
@@ -735,6 +737,25 @@ def roofline_report(model: str, chip, *, phase: str = "decode", batch: int = 1, 
     with accuracy.network(chip):
         return rack_report(one, str(local.resolve()) if local.exists() else str(model), chips=int(chips),
                            topology=topology, strategy=strategy, algorithm=algorithm)
+
+
+def _at_its_peak(model, chip, refused, **point):
+    """A training step the engine refused because it places every activation and all their gradients at once. What is alive at once decides (rack.memory_per_chip, as for many chips):
+    the report of the same chip with enough memory where that fits, else ``refused`` with that one count and what would make it fit."""
+    from vlsr import rack
+    from vlsr.memory_advice import explain
+    one = enlarged_report(model, chip, refused, **point)
+    local = Path(str(model)).expanduser()
+    held = rack.memory_per_chip(rack.model_shape(str(local.resolve()) if local.exists() else str(model)), one["hooks"]["memory"], "dp", 1)
+    need, have = held["needed_bytes"], held["capacity_bytes"]
+    if need <= have:
+        one["assumptions"].append(f"memory: {need / 1e9:,.1f} of {have / 1e9:,.1f} GB of {held['level']} at the peak of the step; saved activations are freed after their last use")
+        return one
+    before = refused.args = (f"the step needs {need / 1e9:,.1f} GB of {held['level']} at its peak and the chip has {have / 1e9:,.1f} GB",)
+    explain(refused, model, chip, **{k: point[k] for k in ("phase", "batch", "context", "precision", "build")})
+    if refused.args != before:                  # the advice opens with the same count by component: one total, not two
+        refused.args = (refused.args[0][len(before[0]) + 2:],)
+    raise refused
 
 
 def out_of_memory(reason) -> bool:

@@ -180,8 +180,18 @@ def answer(q: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def model_path(name: str) -> str:
-    """A bundled model by its folder name."""
+    """A bundled model by its folder name, or one the workbench imported: ``org/repo@commit`` from its cache, or the full path of a config.json."""
     from vlsr._resources import resource_path
+    if "/" in name or "\\" in name:
+        from vlsr.model_import import cached_directory, hub_reference
+        path = Path(name)
+        if path.is_absolute():
+            folder = path if path.suffix == ".json" and path.is_file() else None
+        else:
+            folder = cached_directory(ref) if (ref := hub_reference(name)) else None
+        if folder is None:
+            raise ValueError(f"{name} is not on this computer. Import it again from the model menu.")
+        return str(folder)
     if not re.fullmatch(r"[A-Za-z0-9_.\-]+", name):
         raise ValueError("Choose one of the bundled models.")
     folder = resource_path("data", "models", name)

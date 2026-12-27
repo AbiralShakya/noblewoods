@@ -131,6 +131,8 @@ def _simulate_all(jobs: Sequence[tuple], workers: Optional[int] = None) -> List[
 def gain(text: str) -> float:
     """``20%`` and ``1.2x`` are 1.2 times as fast."""
     word = str(text).strip().lower().replace("×", "x")
+    if re.fullmatch(r"\+?[0-9.]+", word):       # 20 is as likely to mean 20% as 20 times
+        raise FollowError(f"--faster {text}: {word.lstrip('+')}% or {word.lstrip('+')}x? Give a share (20%) or a factor (1.5x)")
     if m := re.fullmatch(r"\+?([0-9.]+)\s*%", word):
         times = 1 + float(m[1]) / 100
     elif m := re.fullmatch(r"x?\s*([0-9.]+)\s*x?", word):
@@ -337,10 +339,28 @@ def _resource(name: Optional[str]) -> str:
     return RESOURCE.get(name) or (f"{rest.upper()} reads and writes" if kind == "memory" else rest.replace("_", " ") or name)
 
 
-def text(found: Mapping[str, Any]) -> str:
+def ran(found: Mapping[str, Any]) -> bool:
+    """Whether any number of chips has an answer."""
+    return any("skipped" not in r for r in found["levels"]) if "levels" in found else any(not r["skipped"] for r in found["steps"].values())
+
+
+def refusals(found: Mapping[str, Any]) -> List[str]:
+    return list(dict.fromkeys(r["skipped"] for r in (found["levels"] if "levels" in found else found["steps"].values()) if r.get("skipped")))
+
+
+def _ways_on(found: Mapping[str, Any]) -> List[str]:
+    from vlsr.cli_input import ways_on
+    ways = list(dict.fromkeys(way for why in refusals(found) for way in ways_on(why)))
+    if found["phase"] == "training" and any("--batch" in way for way in ways):
+        ways.append("vlsr rack --phase train also takes --recompute layers and --zero, which need less.")
+    return [f"  {way}" for way in ways]
+
+
+def text(found: Mapping[str, Any], options: str = "") -> str:
+    """The answer as a screen. ``options``: what was typed beside the change, for the command it suggests next."""
     head = f"{found['model']} on {found['chip']}, {SAID[found['phase']]}: batch {found['batch']}, {found['context']:,} tokens"
     if found["kind"] == "limits":
-        return _limits_text(found, head)
+        return _limits_text(found, head, options)
     c, lines = found["change"], []
     if c["kind"] == "circuit":
         said = ", ".join(f"{k.replace('_', ' ')} {v}" for k, v in c["given"].items())
@@ -357,6 +377,10 @@ def text(found: Mapping[str, Any]) -> str:
             continue
         why = "" if r["chips"] == 1 else f"   network {100 * r['network_share']:.0f}% of the step" + (f", chips {100 * r['chips_energy_share']:.0f}% of the energy" if r["chips_energy_share"] else "")
         lines.append(f"  {title:<34}{_time(r['step_s_before']):>12}{_time(r['step_s_after']):>12}{_x(r['faster']):>9}{_pc(r['energy']):>9}{_pc(r['energy_same_traffic']):>14}{why}")
+    if why := _ways_on(found):
+        lines += ["", *why]
+    if not ran(found):
+        return "\n".join(lines)
     if why := _why(found):
         lines += ["", *why]
     lines += _trust_text(found)
@@ -390,19 +414,29 @@ def _why(found) -> List[str]:
     return out
 
 
-def _limits_text(found, head) -> str:
+def _limits_text(found, head, options="") -> str:
     columns = [("tp", 1)] + [(s, n) for n in found["chips"] if n > 1 for s in found["splits"]]
     columns[0] = (found["splits"][0], 1)
     ok = [(s, n) for s, n in columns if not found["steps"][f"{s}:{n}"]["skipped"]]
     lines = [head, "How much faster the whole step gets if one part takes no time at all. Nothing done to that part can give more.", ""]
     lines.append(f"  {'':<18}{'share':>7}" + "".join(f"{'1 chip' if n == 1 else f'{n} {s}':>10}" for s, n in ok))
     for p in found["parts"]:
+        if p["share"] is None and not ok:
+            continue
         lines.append(f"  {p['part']:<18}{'' if p['share'] is None else '<1%' if p['share'] < 0.005 else format(p['share'], '.0%'):>7}" + "".join(f"{_x(p['most'][f'{s}:{n}']):>10}" for s, n in ok))
-    lines.append(f"  {'the step':<18}{'':>7}" + "".join(f"{_time(found['steps'][f'{s}:{n}']['step_s']):>10}" for s, n in ok))
+    if ok:
+        lines.append(f"  {'the step':<18}{'':>7}" + "".join(f"{_time(found['steps'][f'{s}:{n}']['step_s']):>10}" for s, n in ok))
     for s, n in columns:
         if why := found["steps"][f"{s}:{n}"]["skipped"]:
-            lines.append(f"  {n} chips, split {SPLITS[s]}: cannot, {why}")
+            lines.append(f"  {'one chip' if n == 1 else f'{n} chips, split {SPLITS[s]}'}: cannot, {why}")
+    lines += _ways_on(found)
+    if not ok:
+        return "\n".join(lines)
+    from vlsr.cli_input import presets
+    part = next((p["part"] for p in found["parts"] if p["part"] == "attention"), found["parts"][0]["part"])
+    typed = f" {options}" if options else ""
+    circuit = "" if found["chip"] in presets() else f", or a circuit: vlsr follow mac:bf16 --period x0.8 --energy -30%{typed}"
     lines += ["", f"  One chip waits most for {_resource(found['limit']['resource'])}, {100 * found['limit']['share']:.0f}% of its step. " + ", ".join(f"{s}: split {SPLITS[s]}" for s in found["splits"]) + ".",
-              *_trust_text(found), "", "  Next: vlsr follow attention --faster 20%, or a circuit: vlsr follow mac:bf16 --period x0.8 --energy -30%"]
+              *_trust_text(found), "", f"  Next: vlsr follow {repr(part) if ' ' in part else part} --faster 20%{typed}{circuit}"]
     return "\n".join(lines)
 

@@ -76,8 +76,10 @@ def advise(model: str, chip: Any, *, phase: str, batch: int, context: int, preci
         from vlsr.mappers.base import level_capacity
         capacity_bytes = max(level_capacity(hw, m) for m in hw.memory if m.kind != "cache")
     now = _graph(cfg, point, stated, formats=formats, lookup=lookup, **({"train_format": train_format, "train_table": train_table, "recompute": recompute} if training else {}))
-    rows = table(now)
-    total = lambda wl: reserved_bytes + sum(r["bytes"] for r in table(wl) if r["place"] == "chip")
+    # The graph is the whole training step; a backward pass alone has no optimizer beside it.
+    mine = lambda wl: [r for r in table(wl) if phase != "train_bwd" or r["class"] not in ("master_weight", "optimizer_state")]
+    rows = mine(now)
+    total = lambda wl: reserved_bytes + sum(r["bytes"] for r in mine(wl) if r["place"] == "chip")
     need = total(now)
     has_table = lookup is None and any(is_table(name) for name in now.tensors())
     choices: List[Dict[str, Any]] = []
@@ -85,7 +87,7 @@ def advise(model: str, chip: Any, *, phase: str, batch: int, context: int, preci
     def offer(what, ask, wl, cost):
         size = total(wl)
         if size < need * 0.995:
-            choices.append({"what": what, "ask": ask, "needed_bytes": size, "saves_bytes": need - size, "fits": size <= capacity_bytes, "cost": cost, "by_component": table(wl)})
+            choices.append({"what": what, "ask": ask, "needed_bytes": size, "saves_bytes": need - size, "fits": size <= capacity_bytes, "cost": cost, "by_component": mine(wl)})
 
     host = {"lookup": "host"} if has_table else {"lookup": lookup}
     if training:

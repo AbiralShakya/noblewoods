@@ -600,6 +600,7 @@ def build_parser() -> argparse.ArgumentParser:
     fo.add_argument("--split", default="tp,dp", help="how the model is split over them, comma separated: tp by tensor, dp by data, pp by layers, ep by experts (default tp,dp)")
     fo.add_argument("--topology", default="nvl72", help="the network between them, as in vlsr rack (default nvl72)")
     _add_script_flags(fo, "print the answer as one JSON object")
+    next(option for option in fo._actions if option.dest == "no_cache").help = "simulate the step again and keep nothing (same as VLSR_NO_CACHE=1); without it a step already simulated is read from ~/.cache/vlsr/follow"
 
     me = sub.add_parser("memory", help="where the KV cache should live: the chip's own memory, the server's DRAM, CXL memory, LPDDR or flash, with speed, pauses, energy and capacity for each", epilog=_EXIT_CODES)
 
@@ -1032,11 +1033,21 @@ def _cmd_follow(a: argparse.Namespace, reply: Optional[_Reply] = None) -> int:
     given = {o: getattr(a, o) for o in circuit_answer.OPTIONS if getattr(a, o, None) is not None}
     found = follow.answer(a.what, given, faster=a.faster, model=a.model, chip=a.chip, phase=a.phase, batch=a.batch, context=a.ctx, chips=[int(n) for n in str(a.chips).split(",")],
                           splits=[s.strip() for s in a.split.split(",") if s.strip()], topology=a.topology, source=a.source)
+    status = None if follow.ran(found) else _refusal([cli_input.with_hint(why) for why in follow.refusals(found)])
     if reply is not None:
-        reply.give(found)
-    else:
-        print(follow.text(found))
-    return 0
+        reply.give(found, status)
+        return status["exit_code"] if status else 0
+    print(follow.text(found, _follow_options(a)))
+    return _say_refusal("follow", status)
+
+
+def _follow_options(a: argparse.Namespace) -> str:
+    """The step, as options, where it is not the one ``vlsr follow`` takes by itself: for the command the answer suggests."""
+    import shlex
+
+    stated = (("model", a.model, "qwen3_8b"), ("chip", a.chip, "nw45_vlsr_realistic"), ("phase", a.phase, "forward"), ("batch", a.batch, None), ("ctx", a.ctx, 4096),
+              ("chips", a.chips, "8,32,576"), ("split", a.split, "tp,dp"), ("topology", a.topology, "nvl72"))
+    return " ".join(f"--{name} {shlex.quote(str(value))}" for name, value, usual in stated if value != usual)
 
 
 def _cmd_memory(a: argparse.Namespace, reply: Optional[_Reply] = None) -> int:
@@ -1064,6 +1075,16 @@ def _cmd_traffic(a: argparse.Namespace, reply: Optional[_Reply] = None) -> int:
     return 0
 
 
+def _rack_topology(name: str) -> str:
+    from vlsr import rack
+
+    try:
+        return rack._topology(name)
+    except ValueError:
+        near = cli_input.did_you_mean(cli_input.similar(name, rack.TOPOLOGIES, 1))
+        raise argparse.ArgumentTypeError(f"no network {name!r}; use one of {', '.join(rack.TOPOLOGIES)}, or a torus such as torus2d:8x8{near}") from None
+
+
 def _check_rack_options(argv: Sequence[str]) -> List[str]:
     """Refuse a chip count, batch or context below 1, or an unknown format, choice or option, before vlsr.rack, which
     parses its own options, prices it. Gives back MODEL and CHIP, wherever they stand among the options."""
@@ -1077,7 +1098,7 @@ def _check_rack_options(argv: Sequence[str]) -> List[str]:
     counts.add_argument("--context", type=_positive_int)
     counts.add_argument("--port-fraction", type=_share)
     counts.add_argument("--phase", choices=rack.PHASES)
-    counts.add_argument("--topology", type=rack._topology)
+    counts.add_argument("--topology", type=_rack_topology)
     counts.add_argument("--strategy", choices=rack.STRATEGIES + rack.RANK_SPLITS)
     counts.add_argument("--formats", choices=("released", "native", "chip"))
     counts.add_argument("--optimizer", choices=("adamw", "muon", "sgdm", "lion"))
@@ -1096,6 +1117,8 @@ def _check_rack_options(argv: Sequence[str]) -> List[str]:
     if unknown := [word for word in rest if word.startswith("-") and not re.fullmatch(r"-\d.*", word)]:
         if not (stated.help or stated.h):
             counts.error("unrecognized arguments: " + " ".join(unknown))
+    if (stated.recompute or stated.zero) and stated.phase != "train":
+        counts.error("--recompute and --zero change a whole training step: add --phase train")
     _precision(stated.precision)
     return [word for word in rest if word not in unknown]
 
@@ -1129,6 +1152,8 @@ def _cmd_rack(argv: Sequence[str], reply: Optional[_Reply] = None) -> int:
         _write_json(Path(ours.json_out), rows)
     skipped = [row["skipped"] for row in rows if "skipped" in row]
     status = _refusal(skipped) if rows and len(skipped) == len(rows) else None
+    if status and _phase_of(argv) == "train" and "each chip needs" in status["refusal_reason"]:
+        status["refusal_reason"] += ". A training step needs less with --recompute layers, which makes each layer's inner values again, and, split by data, with --zero"
     if reply is None:
         return _say_refusal("rack", status) or code
     reply.give({"kind": "vlsr.rack/1", "rows": rows}, status)
@@ -4837,6 +4862,34 @@ _ENGINE_ANSWERS = ("run", "roofline", "bundle", "compare", "circuit", "follow", 
 _SAY_IT_THEMSELVES = ("roofline", "bundle", "circuit", "design")
 
 
+@contextlib.contextmanager
+def _still_working(command: str, first: float = 10.0, every: float = 60.0):
+    """A line on the terminal after ten seconds and then every minute, for a command that prints nothing until it has its answer. Nothing where stderr is a file or a pipe.
+    By a timer signal and one plain write: a thread would be alive while the engine forks its workers, and could hold the lock of stderr then."""
+    import signal
+    import threading
+    import time
+
+    if command not in _ENGINE_ANSWERS or not hasattr(signal, "setitimer") or threading.current_thread() is not threading.main_thread() or not sys.stderr.isatty():
+        yield
+        return
+    begun = time.monotonic()
+
+    def say(*_):
+        seconds = time.monotonic() - begun
+        so_far = f"{seconds:.0f} s" if seconds < 60 else f"{seconds / 60:.0f} min"
+        with contextlib.suppress(OSError):
+            os.write(2, f"vlsr {command}: still working, {so_far} so far\n".encode())
+
+    before = signal.signal(signal.SIGALRM, say)
+    signal.setitimer(signal.ITIMER_REAL, first, every)
+    try:
+        yield
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, before)
+
+
 def _who_planned(argv: Sequence[str], as_json: bool) -> Optional[str]:
     command = next((word for word in argv if not word.startswith("-")), None)
     if command not in _ENGINE_ANSWERS or not as_json and command in _SAY_IT_THEMSELVES or "--help" in argv or "-h" in argv:
@@ -4884,7 +4937,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     prefix = len(av) > 1 and av[0] in ("run", "design", "rack", "roofline", "bundle", "compare", "circuit", "follow", "layer", "memory", "traffic", "sweep", "doctor")
     as_json = "--json" in av or (prefix and any(len(word) > 2 and "--json".startswith(word) for word in av[1:]))
     try:
-        code = _json_main(av) if as_json else _dispatch(av)
+        with _still_working(av[0] if av else ""):
+            code = _json_main(av) if as_json else _dispatch(av)
         if not as_json and code == 0 and (note := _who_planned(av, False)):
             print(f"\n{note}")
         if av[:1] and av[0] in ("run", "rack", "roofline", "compare") and code == 0:

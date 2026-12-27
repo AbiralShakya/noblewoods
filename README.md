@@ -21,7 +21,7 @@ On our 45 nm chip running Qwen3-8B, an SRAM that takes half the energy to read a
 
 *`vlsr ui`, Circuits: where one token's 241 mJ go. 68% is drawn whether or not anything moves.*
 
-VLSR prices each operation of a forward or backward pass at every boundary its data crosses, and says where each number comes from. The thing you change can also be a chip, a number format or a model. It is a roofline worked out operation by operation, for early decisions. It is not cycle-accurate, and our chip has not been built.
+VLSR prices each operation of a forward or backward pass at every boundary its data crosses, and says where each number comes from. The thing you change can also be [a chip](examples/chips/README.md#change-the-arrays-the-ports-or-the-sram), a number format or [a model](docs/OVERVIEW.md#bundled-models). It is a roofline worked out operation by operation, for early decisions. It is not cycle-accurate, and our chip has not been built.
 
 ## How it does against real hardware
 

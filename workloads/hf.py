@@ -19,7 +19,7 @@ Supported families (``model_type``)
   full attention with output gates, relative-position bias, attention sinks, short
   convolutions, block attention residuals, loop message gates, NVFP4/MXFP8 experts
 * ``workloads.hf_families``: Muse Glimmer, DeepSeek V2 to V4.1, Kimi Linear / K2 / K3 / K3.1, GLM-5.3 and
-  GLM-5.3-Flash, Nemotron-H and Gemma 4
+  GLM-5.3-Flash, Nemotron-H, Gemma 4, gpt-oss, Phi-3 / Phi-4, OLMo 2, Falcon-H1 and Granite 4
 
 Unknown fields
 --------------
@@ -165,6 +165,8 @@ class AttentionSpec:
     qk_norm_weights: bool = True         # False: the q/k RMS norm has no learned scale (Muse Glimmer)
     v_norm: bool = False                 # weightless RMS norm on v (Gemma 4)
     shared_kv_proj: bool = False         # v is read from k_proj's output; there is no v_proj (Gemma 4 global layers)
+    qk_norm_full: bool = False           # qk_norm over all heads of a token at once, with one weight a channel (OLMo 2)
+    sink_logits: bool = False            # one learned number a head joins each softmax's sum (gpt-oss)
 
 
 @dataclass(frozen=True)
@@ -307,6 +309,7 @@ class Mamba2Spec:
     state_fmt: str
     proj_bias: bool = False
     conv_bias: bool = True
+    out_norm: bool = True          # RMSNorm before the output projection (Falcon-H1: mamba_rms_norm)
 
     kind = "mamba2"
 
@@ -445,6 +448,12 @@ class LayerSpec:
     post_norms: bool = False       # the mixer and MLP outputs are normed before their residual adds
     branch_norms: int = 0          # norms around a dense branch that runs beside the experts (Gemma 4)
     scale_params: int = 0          # scalar parameters of the layer (Gemma 4 layer_scalar)
+    input_norms: bool = True       # False: the mixer and the MLP read the residual as it is (OLMo 2)
+    beside: Optional[MixerSpec] = None    # a second mixer on the same input; the two outputs are added (Falcon-H1)
+
+    @property
+    def mixers(self) -> Tuple[MixerSpec, ...]:
+        return tuple(m for m in (self.mixer, self.beside) if m is not None)
 
     @property
     def is_linear_attention(self) -> bool:
@@ -585,7 +594,9 @@ def attention_params(a: AttentionSpec, d: int) -> Dict[str, int]:
         out["gate_proj"] = d * q_out
     vec = 0
     if a.qk_norm and a.qk_norm_weights:
-        vec += 2 * a.head_dim
+        vec += q_out + kv_out if a.qk_norm_full else 2 * a.head_dim
+    if a.sink_logits:
+        vec += a.n_heads
     if a.q_clip_scale:
         vec += a.n_heads * a.head_dim
     if a.rel_bias_dim:
@@ -700,7 +711,7 @@ def mamba2_params(m: Mamba2Spec, d: int) -> Dict[str, int]:
         "ssm_in_proj": d * cols + (cols if m.proj_bias else 0),
         "ssm_out_proj": m.inner * d + (d if m.proj_bias else 0),
         # conv taps and bias, A_log / D / dt_bias per head, output norm
-        "ssm_vectors": m.conv_dim * m.conv_kernel + (m.conv_dim if m.conv_bias else 0) + 3 * m.n_heads + m.inner,
+        "ssm_vectors": m.conv_dim * m.conv_kernel + (m.conv_dim if m.conv_bias else 0) + 3 * m.n_heads + (m.inner if m.out_norm else 0),
     }
 
 
@@ -729,7 +740,8 @@ def mlp_params(m: Optional[MLPSpec], d: int) -> Dict[str, int]:
         b = (2 * m.intermediate + d if m.gated else m.intermediate + d) if m.bias else 0
         return {"mlp": n_mats * d * m.intermediate + b}
     out = {
-        "experts": m.n_experts * n_mats * (m.expert_dim or d) * m.intermediate,
+        "experts": m.n_experts * (n_mats * (m.expert_dim or d) * m.intermediate
+                                  + (((2 if m.gated else 1) * m.intermediate + (m.expert_dim or d)) if m.bias else 0)),
         "router": m.n_experts * d + (m.n_experts if m.router_bias else 0) + m.router_vectors,
     }
     if m.expert_dim:
@@ -767,8 +779,9 @@ def layer_params(cfg: ModelConfig, layer: LayerSpec) -> Dict[str, int]:
     def add(k: str, v: int) -> None:
         out[k] = out.get(k, 0) + int(v)
 
-    for k, v in mixer_params(layer.mixer, layer.index, d).items():
-        add(k, v)
+    for mixer in layer.mixers:
+        for k, v in mixer_params(mixer, layer.index, d).items():
+            add(k, v)
     for k, v in mlp_params(layer.mlp, d).items():
         add(k, v)
     add("norms", layer.n_hidden_norms * d + layer.scale_params)
@@ -826,7 +839,7 @@ _COMMON_IGNORABLE = {
 
 # What a reader is told when a model is refused; supported_model_types() has the exact model_type values.
 SUPPORTED_FAMILIES = ("Llama, Mistral, Mixtral, Qwen2 to Qwen4, DeepSeek V2 to V4.1, Kimi K2 to K3.1, Kimi Linear, GLM-5.3, "
-                      "Muse Glimmer, Nemotron-H, Inkling 2, Gemma 4")
+                      "Muse Glimmer, Nemotron-H, Inkling 2, Gemma 4, gpt-oss, Phi-3 and Phi-4, OLMo 2, Falcon-H1, Granite 4")
 
 
 class _KeyTracker:
@@ -1799,6 +1812,9 @@ def _config_from_dict(
                          "compute capability >= 8.9; block scales (one fp32 per block) are not counted; "
                          f"{len(mapped)} text weights kept in {keep}, {len(outside)} vision/MTP modules outside the "
                          "text decoder")
+        elif method == "mxfp4" and extra is not None:
+            ck_fmts, qn = hf_families.mxfp4_formats(qcfg)
+            notes += qn
         elif method == "compressed-tensors" and extra is not None:
             ck_fmts, qn = hf_families.compressed_tensors_formats(qcfg)
             notes += qn
