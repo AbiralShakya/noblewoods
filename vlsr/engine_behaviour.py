@@ -19,7 +19,7 @@ from typing import Any, Dict, Mapping, Optional
 
 # Results stored as version 6 before the merge into vlsr were made with a different attention-softmax multiply count (one
 # per output element; here one per probability), so they are close to, not identical to, what this engine returns.
-ENGINE_BEHAVIOUR = 12
+ENGINE_BEHAVIOUR = 11
 HISTORY = {
     1: "everything before Dec 20 2026 15:00 EST: fp32 matmuls on arrays without fp32 widened and split every operand "
        "(now fp32_matmul_lowering=legacy_resplit); the GDN q/k l2norm a separate pass (now gdn_qk_l2norm=separate_pass)",
@@ -45,8 +45,6 @@ HISTORY = {
         "Also the compute energy of H100 (-0.3%), B200 and the B300 files that borrow from it (-0.5%), split again from the power limit after the change of 8",
     11: "Dec 25 2026: a matrix kernel that widens or scales its own operands (format recipes) pays a matrix kernel's launch, 7.7 us on the A100 preset, and no longer a scalar "
         "kernel's 16.9. Only runs that charge launches and use a quantized recipe change",
-    12: "Dec 26 2026: our own designs, where recurrent state or caches fill a memory on the die. The step is priced with them placed first, as before, and with working buffers and partial sums "
-        "placed first, and the faster is kept (vlsr/working_room.py). nw45_vlsr_realistic, Qwen4-35B-A3B decode, 16 users: 305.6 -> 337.6 tokens/s; nw45_vlsr3 changes by 0.1%",
 }
 # BuildOptions fields that select a lowering; their defaults are read from BuildOptions itself.
 LOWERING_FIELDS = ("fp32_matmul_lowering", "gdn_qk_l2norm")
