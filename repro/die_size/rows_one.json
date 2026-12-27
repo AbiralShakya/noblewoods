@@ -152,6 +152,125 @@
  },
  {
   "way": "plain",
+  "die": 210,
+  "stacks": 2,
+  "arrays": 2,
+  "area": {
+   "mxu": 136.64128282534162,
+   "vpu": 17.105246848,
+   "local": 6.126089376,
+   "sram": 6.126089376,
+   "controller": 41.50086361727,
+   "used": 207.5518688426116,
+   "local_bytes_per_clock": 512.0
+  },
+  "model": "qwen4_35b_a3b",
+  "tokens_per_s": 80.27326867113818,
+  "step_ms": 199.31915399569013,
+  "mj_per_token": 421.57900919964027,
+  "idle_w": 27.32436760471966,
+  "bound_ms": {
+   "memory:sram": 0.0007785861944299632,
+   "compute:vpu": 41.59295925699464,
+   "memory:local": 80.1716198033314,
+   "compute:mxu": 77.52854449061694,
+   "link:logic_controller_to_bank": 0.024962884520378613,
+   "logic_ingress:vpu": 0.00028897403231254224
+  },
+  "edge_share": 0.0001252407709944343
+ },
+ {
+  "way": "rebalanced",
+  "die": 210,
+  "stacks": 2,
+  "ports": 64,
+  "load": 16,
+  "lanes": 1.5,
+  "arrays": 1,
+  "area": {
+   "mxu": 81.22046791916094,
+   "vpu": 17.105246848,
+   "local": 6.126089376,
+   "sram": 3.063044688,
+   "controller": 41.45647962942024,
+   "used": 148.99754070058117,
+   "local_bytes_per_clock": 512.0
+  },
+  "model": "qwen4_35b_a3b",
+  "tokens_per_s": 79.91014503211672,
+  "step_ms": 200.22489001326971,
+  "mj_per_token": 411.04138764602766,
+  "idle_w": 27.09775974903676,
+  "bound_ms": {
+   "link:logic_controller_to_bank": 0.03601103843179867,
+   "compute:vpu": 41.60258551860667,
+   "compute:mxu": 130.73817904576376,
+   "memory:local": 27.848114410468632
+  },
+  "edge_share": 0.00017985295649013502
+ },
+ {
+  "way": "rebalanced",
+  "die": 210,
+  "stacks": 2,
+  "ports": 64,
+  "load": 16,
+  "lanes": 2.0,
+  "arrays": 1,
+  "area": {
+   "mxu": 81.22046791916094,
+   "vpu": 17.105246848,
+   "local": 6.126089376,
+   "sram": 3.063044688,
+   "controller": 41.45647962942024,
+   "used": 148.99754070058117,
+   "local_bytes_per_clock": 512.0
+  },
+  "model": "qwen4_35b_a3b",
+  "tokens_per_s": 79.91014503211672,
+  "step_ms": 200.22489001326971,
+  "mj_per_token": 411.04138764602766,
+  "idle_w": 27.09775974903676,
+  "bound_ms": {
+   "link:logic_controller_to_bank": 0.03601103843179867,
+   "compute:vpu": 41.60258551860667,
+   "compute:mxu": 130.73817904576376,
+   "memory:local": 27.848114410468632
+  },
+  "edge_share": 0.00017985295649013502
+ },
+ {
+  "way": "rebalanced",
+  "die": 210,
+  "stacks": 2,
+  "ports": 64,
+  "load": 16,
+  "lanes": 2.5,
+  "arrays": 1,
+  "area": {
+   "mxu": 81.22046791916094,
+   "vpu": 17.105246848,
+   "local": 6.126089376,
+   "sram": 3.063044688,
+   "controller": 41.45647962942024,
+   "used": 148.99754070058117,
+   "local_bytes_per_clock": 512.0
+  },
+  "model": "qwen4_35b_a3b",
+  "tokens_per_s": 79.91014503211672,
+  "step_ms": 200.22489001326971,
+  "mj_per_token": 411.04138764602766,
+  "idle_w": 27.09775974903676,
+  "bound_ms": {
+   "link:logic_controller_to_bank": 0.03601103843179867,
+   "compute:vpu": 41.60258551860667,
+   "compute:mxu": 130.73817904576376,
+   "memory:local": 27.848114410468632
+  },
+  "edge_share": 0.00017985295649013502
+ },
+ {
+  "way": "plain",
   "die": 300,
   "stacks": 2,
   "arrays": 3,
@@ -1038,6 +1157,239 @@
   },
   "model": "qwen3_8b",
   "refused": "roofline: fixed_area is infeasible at this point: the lateral device footprints do not fit the host shoreline and route"
+ },
+ {
+  "way": "plain",
+  "die": 210,
+  "stacks": 1,
+  "arrays": 2,
+  "area": {
+   "mxu": 127.22860027531385,
+   "vpu": 17.105246848,
+   "local": 6.126089376,
+   "sram": 6.126089376,
+   "controller": 20.82620761727,
+   "used": 177.46453029258387,
+   "local_bytes_per_clock": 512.0
+  },
+  "model": "qwen3_8b",
+  "tokens_per_s": 68.4149518419486,
+  "step_ms": 233.8670066882896,
+  "mj_per_token": 326.37170995320156,
+  "idle_w": 14.331834200799916,
+  "bound_ms": {
+   "logic_ingress:vpu": 0.0004731107044299633,
+   "compute:vpu": 3.11486873798618,
+   "memory:sram": 28.263692708574684,
+   "memory:local": 181.13549639270406,
+   "compute:mxu": 21.352475738319466
+  },
+  "edge_share": 0.0
+ },
+ {
+  "way": "rebalanced",
+  "die": 210,
+  "stacks": 1,
+  "ports": 64,
+  "load": 16,
+  "lanes": 1.5,
+  "arrays": 2,
+  "area": {
+   "mxu": 134.2028881882386,
+   "vpu": 25.657870272,
+   "local": 6.126089376,
+   "sram": 6.126089376,
+   "controller": 20.82620761727,
+   "used": 192.99144162950856,
+   "local_bytes_per_clock": 1024.0
+  },
+  "model": "qwen3_8b",
+  "tokens_per_s": 105.4286315588655,
+  "step_ms": 151.76143105932744,
+  "mj_per_token": 250.86106658834305,
+  "idle_w": 14.731764411818192,
+  "bound_ms": {
+   "memory:sram": 0.00039298875442996326,
+   "compute:vpu": 2.0998678266261797,
+   "compute:mxu": 149.66117024394734
+  },
+  "edge_share": 0.0
+ },
+ {
+  "way": "rebalanced",
+  "die": 210,
+  "stacks": 1,
+  "ports": 64,
+  "load": 16,
+  "lanes": 2.0,
+  "arrays": 2,
+  "area": {
+   "mxu": 134.2028881882386,
+   "vpu": 34.210493696,
+   "local": 6.126089376,
+   "sram": 6.126089376,
+   "controller": 20.82620761727,
+   "used": 201.54406505350858,
+   "local_bytes_per_clock": 1024.0
+  },
+  "model": "qwen3_8b",
+  "tokens_per_s": 105.78558165370762,
+  "step_ms": 151.24934560908778,
+  "mj_per_token": 251.67485255379586,
+  "idle_w": 14.827439650682816,
+  "bound_ms": {
+   "memory:sram": 0.00039298875442996326,
+   "compute:vpu": 1.5877823763861791,
+   "compute:mxu": 149.66117024394734
+  },
+  "edge_share": 0.0
+ },
+ {
+  "way": "rebalanced",
+  "die": 210,
+  "stacks": 1,
+  "ports": 64,
+  "load": 16,
+  "lanes": 2.5,
+  "arrays": 1,
+  "area": {
+   "mxu": 71.80778536913317,
+   "vpu": 17.105246848,
+   "local": 3.063044688,
+   "sram": 3.063044688,
+   "controller": 20.781823629420234,
+   "used": 115.84715746255341,
+   "local_bytes_per_clock": 512.0
+  },
+  "model": "qwen3_8b",
+  "tokens_per_s": 45.644752623542814,
+  "step_ms": 350.53317370258816,
+  "mj_per_token": 425.43980677855666,
+  "idle_w": 14.040403959840834,
+  "bound_ms": {
+   "memory:sram": 0.0007785391244299633,
+   "compute:vpu": 3.1190807622761483,
+   "compute:mxu": 347.4133144011871
+  },
+  "edge_share": 0.0
+ },
+ {
+  "way": "plain",
+  "die": 210,
+  "stacks": 2,
+  "arrays": 2,
+  "area": {
+   "mxu": 136.64128282534162,
+   "vpu": 17.105246848,
+   "local": 6.126089376,
+   "sram": 6.126089376,
+   "controller": 41.50086361727,
+   "used": 207.5518688426116,
+   "local_bytes_per_clock": 512.0
+  },
+  "model": "qwen3_8b",
+  "tokens_per_s": 68.4149518419486,
+  "step_ms": 233.8670066882896,
+  "mj_per_token": 519.8493706133676,
+  "idle_w": 27.564714905323044,
+  "bound_ms": {
+   "logic_ingress:vpu": 0.0004731107044299633,
+   "compute:vpu": 3.11486873798618,
+   "memory:sram": 28.263692708574684,
+   "memory:local": 181.13549639270406,
+   "compute:mxu": 21.352475738319466
+  },
+  "edge_share": 0.0
+ },
+ {
+  "way": "rebalanced",
+  "die": 210,
+  "stacks": 2,
+  "ports": 64,
+  "load": 16,
+  "lanes": 1.5,
+  "arrays": 1,
+  "area": {
+   "mxu": 81.22046791916094,
+   "vpu": 17.105246848,
+   "local": 6.126089376,
+   "sram": 3.063044688,
+   "controller": 41.45647962942024,
+   "used": 148.99754070058117,
+   "local_bytes_per_clock": 512.0
+  },
+  "model": "qwen3_8b",
+  "tokens_per_s": 56.109544307602704,
+  "step_ms": 285.1564773416283,
+  "mj_per_token": 595.6353273528416,
+  "idle_w": 27.282273445412685,
+  "bound_ms": {
+   "memory:sram": 0.0007785391244299633,
+   "compute:vpu": 3.1190807622761483,
+   "compute:mxu": 189.3862291506271,
+   "memory:local": 92.6503888896
+  },
+  "edge_share": 0.0
+ },
+ {
+  "way": "rebalanced",
+  "die": 210,
+  "stacks": 2,
+  "ports": 64,
+  "load": 16,
+  "lanes": 2.0,
+  "arrays": 1,
+  "area": {
+   "mxu": 81.22046791916094,
+   "vpu": 17.105246848,
+   "local": 6.126089376,
+   "sram": 3.063044688,
+   "controller": 41.45647962942024,
+   "used": 148.99754070058117,
+   "local_bytes_per_clock": 512.0
+  },
+  "model": "qwen3_8b",
+  "tokens_per_s": 56.109544307602704,
+  "step_ms": 285.1564773416283,
+  "mj_per_token": 595.6353273528416,
+  "idle_w": 27.282273445412685,
+  "bound_ms": {
+   "memory:sram": 0.0007785391244299633,
+   "compute:vpu": 3.1190807622761483,
+   "compute:mxu": 189.3862291506271,
+   "memory:local": 92.6503888896
+  },
+  "edge_share": 0.0
+ },
+ {
+  "way": "rebalanced",
+  "die": 210,
+  "stacks": 2,
+  "ports": 64,
+  "load": 16,
+  "lanes": 2.5,
+  "arrays": 1,
+  "area": {
+   "mxu": 81.22046791916094,
+   "vpu": 17.105246848,
+   "local": 6.126089376,
+   "sram": 3.063044688,
+   "controller": 41.45647962942024,
+   "used": 148.99754070058117,
+   "local_bytes_per_clock": 512.0
+  },
+  "model": "qwen3_8b",
+  "tokens_per_s": 56.109544307602704,
+  "step_ms": 285.1564773416283,
+  "mj_per_token": 595.6353273528416,
+  "idle_w": 27.282273445412685,
+  "bound_ms": {
+   "memory:sram": 0.0007785391244299633,
+   "compute:vpu": 3.1190807622761483,
+   "compute:mxu": 189.3862291506271,
+   "memory:local": 92.6503888896
+  },
+  "edge_share": 0.0
  },
  {
   "way": "plain",

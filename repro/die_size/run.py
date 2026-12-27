@@ -17,7 +17,7 @@ if TWO:
     os.environ["DIE_SIZE_SIDES"] = "two"            # for the workers
 os.environ["FIXED_AREA_CACHE"] = str(Path.home() / f".cache/vlsr/die_size_{'two' if TWO else 'one'}")
 sys.path[:0] = [str(HERE)]
-SIZES = (210, 400, 840) if TWO else (100, 200, 210, 300, 400, 500, 600, 720, 840)
+SIZES = (210, 400, 600, 840) if TWO else (100, 200, 210, 300, 400, 500, 600, 720, 840)
 MODELS = ("qwen4_35b_a3b", "qwen3_8b")
 USERS = 16
 

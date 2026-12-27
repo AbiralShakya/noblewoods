@@ -16,7 +16,7 @@ sys.path[:0] = [str(HERE)]
 import chips  # noqa: E402
 
 WAYS = {"plain": dict(ports=32, load=8, lanes=1.0), "rebalanced": dict(ports=64, load=16, lanes=1.5)}
-UCIE_PJ_PER_BIT = 0.29            # measured, 3 nm on a silicon interposer: doi.org/10.1109/jssc.2026.3651425 (data/packaging/technologies.json)
+SHARED = 1536                     # KiB on each small die, where two arrays bring 512: the ring needs 1 MiB of buffer. 12 mm2 more, and it still fits
 
 
 def split(way, model, dies=4, side_arrays=2):
@@ -25,6 +25,7 @@ def split(way, model, dies=4, side_arrays=2):
     from vlsr.chipspec import compile_chip, runner
     whole = chips.chip(840, side_arrays * dies, stacks=dies, model=model, **WAYS[way])
     one = chips.chip(840 / dies, side_arrays, stacks=1, model=model, **WAYS[way])
+    one["overrides"]["hardware.tiers.sram.size"] = f"{SHARED}KiB"             # the ring's buffers live in the shared SRAM
     whole.pop("overrides")
     part, design = split_chip(compile_chip(whole), dies)
     part.design_edits["overrides"].update(one["overrides"])
@@ -43,11 +44,11 @@ def main():
             if name not in rows:
                 try:
                     r = split(way, model)
-                    rows[name] = {k: v for k, v in r.items() if isinstance(v, (int, float, str))} | {"links": r.get("energy_by_component") and {k: v for k, v in r["energy_by_component"].items() if "network" in k or "die_to_die" in k or "package" in k}}
+                    rows[name] = {k: v for k, v in r.items() if isinstance(v, (int, float, str))} | {"parts": r.get("energy_j_per_token_by_component")}
                 except ValueError as error:
                     rows[name] = {"refused": str(error)[:500]}
                 out.write_text(json.dumps(rows, indent=1, default=str) + "\n")
-            print(name, {k: v for k, v in rows[name].items() if k in ("tokens_per_s", "energy_j_per_token", "refused", "links")}, flush=True)
+            print(name, {k: v for k, v in rows[name].items() if k in ("tokens_per_s", "energy_j_per_token", "refused", "error", "parts")}, flush=True)
 
 
 if __name__ == "__main__":

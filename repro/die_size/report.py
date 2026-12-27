@@ -26,9 +26,12 @@ def rows(name="one"):
     return json.loads(path.read_text()) if path.exists() else []
 
 
-def best(found, model, way, die):
-    """The fastest chip of that size filled that way, or None."""
-    fits = [r for r in found if r.get("model") == model and r["way"] == way and r["die"] == die and "tokens_per_s" in r]
+STACKS = {"qwen4_35b_a3b": 2, "qwen3_8b": 1}    # the fewest that hold the model
+
+
+def best(found, model, way, die, stacks=None):
+    """The fastest chip of that size filled that way with that many stacks, or None."""
+    fits = [r for r in found if r.get("model") == model and r["way"] == way and r["die"] == die and "tokens_per_s" in r and r["stacks"] == (stacks or STACKS[model])]
     return max(fits, key=lambda r: r["tokens_per_s"]) if fits else None
 
 
@@ -63,7 +66,7 @@ def price(area, dies, stacks, density):
     return found["usd"], found["silicon"]
 
 
-def plot(found, sizes, path):
+def plot(found, two, sizes, path):
     """Tokens a second for each mm2 against die size, as SVG."""
     import matplotlib
     matplotlib.use("Agg")
@@ -78,14 +81,18 @@ def plot(found, sizes, path):
             ax.plot(x, y, color=colour, lw=2)
             for r, a, b in zip(line, x, y):
                 ax.plot(a, b, marker, ms=7, mec=colour, mew=1.8, mfc=colour if r["edge_share"] > 0.05 else "white")
-            ax.annotate(way, (x[-1], y[-1]), xytext=(-4, 11 if way == "rebalanced" else -18), textcoords="offset points", ha="right", color=colour)
+            ax.annotate(way, (x[4], y[4]), xytext=(0, 13 if model == "qwen3_8b" and way == "rebalanced" else -20), textcoords="offset points", ha="center", color=colour)
+        line = [r for r in (best(two, model, "rebalanced", s) for s in sizes if s >= 400) if r] if model == "qwen4_35b_a3b" else []
+        if line:
+            ax.plot([r["die"] for r in line], [r["tokens_per_s"] / r["die"] for r in line], "o:", color=accent, lw=1.5, ms=5, mfc="white")
+            ax.annotate("rebalanced, HBM on two sides", (line[-1]["die"], line[-1]["tokens_per_s"] / line[-1]["die"]), xytext=(4, 9), textcoords="offset points", ha="right", color=accent)
         ax.axvline(858, color=ink, lw=1)
-        ax.text(852, 0.02, "scanner's field, 858 mm\u00b2", rotation=90, ha="right", va="bottom", color=ink, fontsize=8.5)
+        ax.text(850, 0.02, "scanner's field\n858 mm\u00b2", ha="right", va="bottom", color=ink, fontsize=8.5)
         if model == "qwen4_35b_a3b":
             at = crossing(16, 81.3, 60) ** 2
             ax.axvline(at, color=accent, lw=1, ls="--")
-            ax.text(at - 6, 0.02, f"edge takes over, {at:.0f} mm\u00b2, by hand", rotation=90, ha="right", va="bottom", color=accent, fontsize=8.5)
-        ax.set(title=title, xlabel="Die, mm\u00b2", xlim=(80, 900), ylim=(0, None))
+            ax.text(at - 6, 0.02, f"edge takes over\n{at:.0f} mm\u00b2, by hand", ha="right", va="bottom", color=accent, fontsize=8.5)
+        ax.set(title=title, xlabel="Die, mm\u00b2", xlim=(80, 900), ylim=(0, 0.8))
         ax.spines[["top", "right"]].set_visible(False)
         ax.grid(axis="y", color="#e6e6e6", lw=0.8)
         ax.set_axisbelow(True)
@@ -111,6 +118,7 @@ def main():
                 same = r["mj_per_token"] + 1e3 * r["idle_w"] * (1 / (density * s) - 1 / r["tokens_per_s"])
                 print(f"| {s} | {w} | {r['arrays']}, {r['stacks']}, x{r.get('lanes', 1.0):g} | {r['area']['used']:.0f} | {r['tokens_per_s']:.1f} | {r['tokens_per_s'] / s:.3f} | {r['mj_per_token']:.0f} | {same:.0f} | {100 * r['edge_share']:.0f} |")
         print("\nTwo sides of bus:", [(r["die"], r["way"], r["arrays"], r.get("lanes"), round(r["tokens_per_s"], 1), round(r["edge_share"], 2)) for r in two if r.get("model") == model and "tokens_per_s" in r])
+        print("\nTwo stacks where one holds the model:", [(s, w, round(r["tokens_per_s"], 1), round(r["mj_per_token"])) for s in sizes for w in WAYS if STACKS[model] == 1 and (r := best(found, model, w, s, 2))])
         print("\nTokens a second from one wafer's good dies, thousands\n\n| Die | Way |", " | ".join(f"{d:g}" for d in DENSITIES), "|")
         for s in sizes:
             for w in WAYS:
@@ -122,8 +130,21 @@ def main():
     print("one spare array at 840, plain:", [round(spare(797, 60, 10, d), 2) for d in DENSITIES])
     print("\n### Dollars for a good package (its good logic dies)")
     for d in DENSITIES:
-        print(d, "one of 840, two stacks", [round(x) for x in price(840, 1, 2, d)], "four of 210, four stacks", [round(x) for x in price(210, 4, 4, d)], "a 210 alone, one stack", [round(x) for x in price(210, 1, 1, d)])
-    plot(found, sizes, ROOT / "docs/results/die_size.svg")
+        print(d, "one of 840, two stacks", [round(x) for x in price(840, 1, 2, d)], "four of 210, four stacks", [round(x) for x in price(210, 4, 4, d)], "four of 210, two stacks", [round(x) for x in price(210, 4, 2, d)], "a 210 alone, one stack", [round(x) for x in price(210, 1, 1, d)])
+    print("\n### One of 840 against four of 210 that share the step: tokens/s; thousands a wafer by defect density; dollars of package for each token a second at 0.1")
+    four = json.loads((HERE / "four.json").read_text())
+    for model in MODELS:
+        for way in WAYS:
+            one, parts = best(found, model, way, 840)["tokens_per_s"], four[f"{model} {way}"]["tokens_per_s"]
+            each = best(found, model, way, 210)["tokens_per_s"]
+            print(model, way, f"one {one:.1f}, four {parts:.1f} ({parts / one - 1:+.0%}), a 210 alone {each:.1f}",
+                  "one", [round(good_dies(840, d) * one / 1e3, 1) for d in DENSITIES], "four", [round(good_dies(210, d) / 4 * parts / 1e3, 1) for d in DENSITIES],
+                  "alone", [round(good_dies(210, d) * each / 1e3, 1) for d in DENSITIES],
+                  f"$ {price(840, 1, STACKS[model], 0.1)[0] / one:.2f}, {price(210, 4, 4, 0.1)[0] / parts:.2f}, two shared stacks {price(210, 4, 2, 0.1)[0] / parts:.2f}, alone {price(210, 1, STACKS[model], 0.1)[0] / each:.2f}",
+                  "even at", next((d / 1000 for d in range(0, 500) if good_dies(210, d / 1000) / 4 * parts > good_dies(840, d / 1000) * one), None))
+    eight = best(found, "qwen4_35b_a3b", "rebalanced", 720)["tokens_per_s"]
+    print("one spare array, rebalanced, all sold with eight:", [round(gross_dies_per_wafer(840, WAFER) * spare(831, 60, 9, d) * eight / 1e3, 1) for d in DENSITIES])
+    plot(found, two, sizes, ROOT / "docs/results/die_size.svg")
     print("\n### Where the edge takes over: side mm, area mm2")
     for name, load, a, fixed in (("plain, 2 stacks", 8, 73.6, 60), ("rebalanced x1.5, 2 stacks", 16, 81.3, 60), ("rebalanced x2, 2 stacks", 16, 85.6, 60)):
         print(name, [(round(crossing(load, a, fixed, n), 1), round(crossing(load, a, fixed, n) ** 2)) for n in (1, 2)])
