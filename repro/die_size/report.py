@@ -102,11 +102,12 @@ def plot(found, printed, sizes, path):
             ax.plot(x, y, color=colour, lw=2)
             for r, a, b in zip(line, x, y):
                 ax.plot(a, b, marker, ms=7, mec=colour, mew=1.8, mfc=colour if r["edge_share"] > 0.05 else "white")
-            ax.annotate(way, (x[4], y[4]), xytext=(0, 13 if model == "qwen3_8b" and way == "rebalanced" else -20), textcoords="offset points", ha="center", color=colour)
+            at, shift = (1, (12, -4)) if (model, way) == ("qwen4_35b_a3b", "rebalanced") else (4, (0, 13 if way == "rebalanced" else -20))
+            ax.annotate(way, (x[at], y[at]), xytext=shift, textcoords="offset points", ha="left" if at == 1 else "center", color=colour)
         line = [r for r in (best(printed, model, "rebalanced", s) for s in sizes) if r] if model == "qwen4_35b_a3b" else []
         if line:
-            ax.plot([r["die"] for r in line], [r["tokens_per_s"] / r["die"] for r in line], "o:", color=accent, lw=1.5, ms=5, mfc="white")
-            ax.annotate("26.0 mm wide, HBM on two sides", (line[-1]["die"], line[-1]["tokens_per_s"] / line[-1]["die"]), xytext=(4, 9), textcoords="offset points", ha="right", color=accent)
+            ax.plot([r["die"] for r in line], [r["tokens_per_s"] / r["die"] for r in line], "o:", color=accent, lw=1.5, ms=5)
+            ax.annotate("26.0 mm wide,\nHBM on two sides", (line[0]["die"], line[0]["tokens_per_s"] / line[0]["die"]), xytext=(8, 10), textcoords="offset points", ha="center", color=accent, fontsize=8.5)
         ax.axvline(858, color=ink, lw=1)
         ax.text(850, 0.02, "scanner's field\n858 mm\u00b2", ha="right", va="bottom", color=ink, fontsize=8.5)
         if model == "qwen4_35b_a3b":

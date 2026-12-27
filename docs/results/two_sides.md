@@ -135,8 +135,8 @@ The plain chip and the one with twice the ports load 8 rows a clock and hardly w
 ## What it means
 
 1. **Quote the second side at 7 nm on small dies only.** The 1.31 to 1.61 on 840 mm2 of [split_by_node.md](split_by_node.md) and the 1.22 of [die_size.md](die_size.md) need four stacks, or another sideways layer.
-2. **Small dies are better fed than the engine says.** Two stacks feed a 45 nm die of 400 mm2 with 32,500 wires, where the engine counts 18,750. By hand, the rebalanced chip of [die_size.md](die_size.md) then starts to wait for its edge near 590 mm2 and not at 331 to 355.
-3. **Proposed for the engine,** when stored results may change: count bus wires from the width of the stacks and their controllers, up to the side they stand on, for each side that has one; take the wire's length from the same drawing.
+2. **Small dies are better fed than the engine says.** Two stacks feed a 45 nm die of 400 mm2 with 32,500 wires, where the engine counts 18,750. The rebalanced chip of [die_size.md](die_size.md), priced again so, starts to wait for its edge near 590 mm2 and not at 331 to 355.
+3. **In the engine since the same day, when asked** (`accuracy.bus_edge: stacks`, [edge_wires.md](edge_wires.md)): bus wires from the width of the stacks and the ends of their controllers, up to the side they stand on, for each side that has one. The wire's length is still the chip file's.
 
 ## Where it turns round
 
