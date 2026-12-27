@@ -129,6 +129,7 @@ def _design_scope(edits: Dict[str, Any]):
     from vlsr.accuracy import scope as accuracy
     from vlsr.mappers.online_stripes import folds
     from vlsr.mappers.score_buffers import buffers
+    from vlsr.mappers import sum_home
     from vlsr.mappers.sum_readback import area_mm2, sums as separate_sums
     lg.vector_bank, lg.logic_profile = vb, lp
     from vlsr.array_design import scope as _array_design          # opt-in compute.arrays shape / dataflow / buffer
@@ -136,6 +137,7 @@ def _design_scope(edits: Dict[str, Any]):
     try:
         with _array_design(edits.get("array_design")), folds(edits.get("attention_folds")), \
                 buffers(edits.get("score_buffers")), separate_sums(edits.get("sums_per_block")), \
+                sum_home.scope(sum_home.SumHome(**edits["sums_in"]) if edits.get("sums_in") else None), \
                 accuracy(edits.get("accuracy"), hbm_stacks=int(edits.get("hbm_stacks", 4))), \
                 circuits(edits.get("circuits"), edits.get("accuracy"), edits.get("bus_clock_ratio")):       # the base package has 4 stacks
             yield

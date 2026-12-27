@@ -64,7 +64,7 @@ programs share.)
 | `vlsr layer` | counts what a layer you wrote in PyTorch does, and says on which chips, contexts and numbers of users it wins against another one ([guide](LAYER.md)) |
 | `vlsr memory` | where the KV cache should live: HBM, the server's memory, CXL memory, LPDDR or flash, with speed, pauses, energy and capacity ([page](results/memory_tiers.md)) |
 | `vlsr traffic` | requests that arrive at random, with real lengths, on one chip, several, or separate chips for reading and generating: time to first token and per token at the median, 95% and 99%, the highest rate within your limits, and why the slow ones were slow ([guide](TRAFFIC.md)) |
-| `vlsr compare` | two chips on one model: what fraction of assumed scenarios keep the order, called clear, likely or tied ([how](COMPARE.md)) |
+| `vlsr compare` | two chips on one model: what fraction of assumed scenarios keep the order, at several sizes of error where a chip was never built ([how](COMPARE.md)) |
 | [Ideal hardware](IDEAL.md) | what a chip file assumes to be ideal, what each assumption is worth, and the one word that corrects them |
 | `vlsr sweep` | an experiment YAML over a grid of hardware, models and settings |
 | `vlsr pareto` | the Pareto front of a sweep |
@@ -224,6 +224,7 @@ models need access on their Hub page and a token (`HF_TOKEN`, or `huggingface-cl
 | Getting started | [quickstart](QUICKSTART.md), [user guide](../USER_GUIDE.md), [workbench, MCP and deployment](UI_AND_MCP.md) |
 | Examples | [chip catalog](../examples/chips/README.md), [designs](../examples/design/README.md), [serving](../examples/serving/README.md) |
 | Physics and evidence | [physics reference](PHYSICS.md), [layer map](VLSR_MAP.md), [derivations](DERIVATIONS.md), [assumptions](ASSUMPTIONS.md) |
+| Our own chip: how to split 840 mm2 | [the question and the answer](results/fixed_area.md), [the chosen split as one complete chip](results/the_chip.md), [its array laid out beside today's](results/array_layout_d.md) and [at 4 to 16 columns](results/array_width.md), [weights replayed through an HBM model](results/hbm_replay.md), [under real arrivals](results/chip_choice_traffic.md), [what a spreadsheet says](results/what_vlsr_adds.md), [drawings](figures/array_figures.md) |
 | Known errors | [every comparison with something outside VLSR, in one table](ERRORS.md), [what 2,164 sanity checks found, fixed and open](results/sanity_sweep.md), [costs our own chips still leave out](results/one_corner.md), [eight GPUs predicted before their benchmarks were read](results/blind_ranking.md), [our array against its RTL](results/array_rtl.md) |
 | Number formats | [recipes such as nvfp4, fp8, int4-awq, and what they cost](NUMBER_FORMATS.md) |
 | Ideas: change one thing | `vlsr.ideas` (`Idea`, `compare`, `price`; [an example](#change-one-thing), and [the page it saves](../vlsr/ideas/view.html)): [one operation on a machine of your own](YOUR_MACHINE.md), [edits of a machine](results/ideas_machine.md), [one step on many chips](results/ideas_parallel.md), [circuits, links and packaging](results/ideas_circuits.md) |

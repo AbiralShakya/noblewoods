@@ -89,8 +89,8 @@ def point(job):
     """One step of one design: (spec, model, phase, batch) -> what ``vlsr.compare`` needs, plus each kind of operation's time, energy, limit and mapper."""
     spec, model, phase, batch = job
     held = CACHE / f"{key(spec, model, phase, batch)}.pkl"
-    if held.exists():
-        return pickle.loads(held.read_bytes())
+    if held.exists() and "refused" not in (stored := pickle.loads(held.read_bytes())):     # a refusal may be a tool that has been installed since
+        return stored
     from vlsr import compare, roofline, step_memo
     from vlsr.ideas.circuits import _without_ranges
     step_memo.clear()

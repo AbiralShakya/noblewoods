@@ -2,7 +2,7 @@
 
 27 December 2026 (UTC). The spreadsheet gives analytical estimates and the engine gives simulations; only the RTL clocks are independent of both. No chip exists. The spreadsheet and its answers were committed before the engine ran: [prediction](../predictions/what_vlsr_adds.md).
 
-**For choosing a split, almost nothing. The spreadsheet calls 93% of 1,956 changes in the engine's direction and 17 in the opposite one. The engine's own two mappers agree with each other no more often: 89%, with 14 opposite.**
+**For choosing a split, little. The spreadsheet calls 93% of 1,956 changes in the engine's direction and 17 in the opposite one. The engine's own two mappers agree with each other no more often: 89%, with 14 opposite.**
 
 **The size of a gain is another matter.** For the best split D on Qwen4-35B-A3B at 16 users the spreadsheet says 1.81 times, the engine 1.61. Three lines of arithmetic bring the spreadsheet to 1.59. The main one is a design assumption that nobody has checked: HBM read requests take a fifth of the controller bus.
 

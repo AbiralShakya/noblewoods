@@ -45,7 +45,7 @@ One user: 64 tokens/s at 1.06 J each. Sixteen: 261 tokens/s at 0.24 J each. The 
 vlsr compare qwen4_35b_a3b nw45_vlsr_realistic nw45_vlsr_realistic_128 --batch 1,16
 ```
 
-About a minute. For 16 users 15% faster, and the verdict is `clear`. For one user it is `tied`. The command draws 4,000 scenarios from the errors we assume and says what fraction of them keep the order. `clear` is 95 of 100 or more. It is not a 95% chance that the chip would win. **A difference smaller than what you know is not a result.** Every error and its source is in the table.
+About a minute. For 16 users 15% faster, and still the verdict is not `clear`. The command draws 4,000 scenarios from the errors we assume and says what fraction of them keep the order: 94, 81 or 67 of 100, by how large an error each chip is given of its own. Nobody has built either chip, so nothing says which of the three is right. For one user it is `tied` at all of them. `clear` is 95 of 100 or more. It is not a 95% chance that the chip would win. **A difference smaller than what you know is not a result.** Every error and its source is in the table.
 
 ## 5. Can the same attention win on one chip and lose on another?
 

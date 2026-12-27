@@ -1,0 +1,8 @@
+bf16_as_stored_hierarchy_kept         9528 um2, of which registers  1587
+bf16_dissolved                        5873 um2, of which registers  1341
+bf16_dissolved_weights_on_a_bus       5389 um2, of which registers   997
+int8_dissolved                        1463 um2, of which registers   335
+int8_dissolved_weights_on_a_bus       1348 um2, of which registers   262
+our_bf16_cell                         5400 um2, of which registers  1311
+part_24x24_and_add                    3849 um2, of which registers   222
+part_8x8_and_add                       700 um2, of which registers   222

@@ -10,7 +10,7 @@ import json
 import math
 
 from vlsr.ir import Op
-from vlsr.mappers import sum_readback
+from vlsr.mappers import sum_home, sum_readback
 from vlsr.weight_arrival import load_cycles
 from vlsr.mappers.base import (
     ATTENTION_SPLIT_CHOICES, BufferLifetime, CapacityError, EvaluationError, LevelTraffic, MappingResult,
@@ -441,12 +441,17 @@ class _Gemm:
         ideal = ideal_matrix_cycles(op, unit)
         cycles = max(cycles, ideal)
         reduction_folds = math.ceil(op.k / self.rows)
+        way = sum_home.path(self.hw, level)
+        way_bits = (sum(float(count) for (component, role, _), count in actions.items() if component == "Workspace" and role == "Z")
+                    + sum(count for (component, _), count in seed_actions.items() if component == "Workspace")) if way else 0.0
+        if way and way.bytes_per_clock:
+            cycles = max(cycles, way_bits / 8 / min(unit.count, panel_count) / way.bytes_per_clock)
         if sum_readback.counted() and level is not None and reduction_folds > 1 and unit.fold_pipelining == "pipelined":
             stripe = math.ceil(tile_rows * self.columns * self.psum / (8 * budget.granule_bytes)) * budget.granule_bytes
             held = 2 if overlapped and any(b.operand == "Z" for b in live) and tile_cols > self.columns else 1
             blocks = sum(math.ceil(p.columns / self.columns) * p.repetitions for p in panel_demands) / unit.count
             taken, added = sum_readback.per_array(reduction_folds, blocks, max(tile_rows, load), self.rows, op.compute_fmt,
-                                                  stripe, held, workspace - live_bytes)
+                                                  stripe, held, workspace - live_bytes, path=way.clocks if way else 0)
             cycles = max(cycles, taken.cycles + fill)
             if added:
                 live = (*live, BufferLifetime(level.name, "Z.turns", added * stripe, "partial sums of blocks taking turns"))
@@ -493,7 +498,7 @@ class _Gemm:
         edge = tuple(wave_peak_sum(((edges_by_panel[panel.rows, panel.columns][i], panel.repetitions)
                                    for panel in panel_demands), unit.count) for i in range(2))
         return MappingResult(cycles, ideal / cycles, cycles - ideal, accesses, plan=plan,
-                             pipeline_edges=(*edge, unit.array_edge_basis),
+                             pipeline_edges=(*edge, unit.array_edge_basis), extra_energy_pj=way_bits * way.pj_per_bit if way else 0.0,
                              model=f"AccelForge {ACCELFORGE_VERSION} native weight-stationary tiles",
                              cache_stream=_cache_stream(
                                  op, self.hw, self.operands, tile_rows, tile_cols, self.rows, self.columns, cache_input, seed_output))
@@ -655,10 +660,12 @@ class AccelForgeMapper:
         output_index = hw.memory.index(homes[names["Z"]])
         input_index = hw.memory.index(homes[names["A"]])
         places = [(None, False)] if not needs_acc else []
+        homes_of_sums = sum_home.allowed(hw, [level for index, level in enumerate(hw.memory) if level.name in budgets and _local_sram(hw, level)
+                                              and index <= output_index and may_hold(level, "Z")])
         for index, level in enumerate(hw.memory):
             if level.name not in budgets or not _local_sram(hw, level):
                 continue
-            can_accumulate = index <= output_index and may_hold(level, "Z")
+            can_accumulate = level in homes_of_sums
             can_reuse_input = op.n > columns and index < input_index and may_hold(level, "A")
             if needs_acc and can_accumulate:
                 places.append((level, False))

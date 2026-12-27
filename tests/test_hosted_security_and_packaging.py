@@ -92,13 +92,13 @@ def installed(tmp_path_factory):
     # Listed as sources by setup.py, so setuptools installs the ones that lie inside a package (the transistor cards).
     files.update({ROOT / name: name for name in _literal(ROOT / "setup.py", "SOURCE_CHECK_FILES")
                   if name.startswith("silicon/")})
-    targets = {path: site / path.relative_to(ROOT) for path in files}
-    targets.update({path: site / "vlsr" / "_data" / path.relative_to(ROOT)
-                    for pattern in _literal(ROOT / "setup.py", "RESOURCE_PATTERNS") for path in ROOT.glob(pattern)})
+    targets = [(path, site / path.relative_to(ROOT)) for path in files]              # a list: a transistor card goes to both places
+    targets += [(path, site / "vlsr" / "_data" / path.relative_to(ROOT))
+                for pattern in _literal(ROOT / "setup.py", "RESOURCE_PATTERNS") for path in ROOT.glob(pattern)]
     # setup.py adds the stock SRAM characterization (W64_CHARACTERIZATION) separately, when the tree holds it.
-    targets.update({path: site / "vlsr" / "_data" / path.relative_to(ROOT)
-                    for path in (ROOT / "data" / "openram").glob("freepdk45_w64_d512_b1_1rw_*")})
-    for path, target in targets.items():
+    targets += [(path, site / "vlsr" / "_data" / path.relative_to(ROOT))
+                for path in (ROOT / "data" / "openram").glob("freepdk45_w64_d512_b1_1rw_*")]
+    for path, target in targets:
         if path.is_file():
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(path, target)
@@ -127,7 +127,7 @@ print(json.dumps({"root": str(RESOURCE_ROOT), "count": count, "broken": broken,
     assert Path(out["root"]).resolve() == (installed / "vlsr" / "_data").resolve()
     assert out["count"] == specs and out["broken"] == [] and out["status"] == "ok"
     assert out["ratio"] == 2
-    assert out["chips"] == {"chip:nw45_vlsr_realistic": None, "chip:nw45_vlsr2": None, "chip:nw7_vlsr": None}
+    assert out["chips"] == {"chip:nw45_vlsr_realistic": None, "chip:nw45_vlsr2": None, "chip:nw45_vlsr3": None, "chip:nw7_vlsr_realistic": None}
 
 
 def test_a_reference_chip_evaluates_from_an_installed_package(installed):

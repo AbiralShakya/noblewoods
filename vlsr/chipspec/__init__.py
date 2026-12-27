@@ -421,6 +421,10 @@ def _compile_design(spec, base: Path) -> CompiledChip:
             _err("compute.arrays.sums_per_block", f"{separate!r}", "1 (default) to 8, or best")
         if separate != 1:
             edits["sums_per_block"] = separate
+    if isinstance(installed, dict) and "sums_in" in installed:              # vlsr/mappers/sum_home.py
+        from vlsr.mappers import sum_home
+        installed = dict(installed)
+        edits["sums_in"] = vars(sum_home.parse(installed.pop("sums_in"), _err)).copy()
     arr, opted = array_design.parse(installed, _err)
     if opted:
         edits["array_design"] = opted

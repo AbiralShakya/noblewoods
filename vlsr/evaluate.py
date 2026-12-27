@@ -1436,12 +1436,15 @@ def plan_residency(hw: HardwareSpec, wl: Workload, priority: Optional[Sequence[s
                    comm_overlap: Optional[bool] = None,
                    resident_copies: Optional[Mapping[str, int]] = None,
                    scratch_groups: Optional[Mapping[str, Sequence[int]]] = None,
+                   working_room: Optional[Mapping[str, float]] = None,
                    ) -> Tuple[Dict[str, str], List[ResidencyRecord], Dict[str, float]]:
     """Place tensors nearest-first under real per-chip capacity.
 
     ``pin`` maps a tensor name or ``"cls:<class>"`` to a level name.
     ``allowed_classes`` maps a level name to the tensor classes it may hold (default
     from ``hw.meta['residency']['allowed_classes']``; unlisted levels hold anything).
+    ``working_room`` places working buffers before state and caches, and leaves these bytes of a level free of state for a
+    mapper's sums and tiles, unless no other level takes the tensor (vlsr/working_room.py).
     ``preferred`` is the tensor's explicit list of legal levels, fitted by traffic per resident byte after pins.
     Explicit private inference workspace may share a physical slot only when each complete
     value has finished before the other starts. Record bytes give the addressable extent.
@@ -1494,6 +1497,9 @@ def plan_residency(hw: HardwareSpec, wl: Workload, priority: Optional[Sequence[s
 
     ordered: List[str] = []
     seen = set()
+    room = dict(working_room or {})
+    if room:
+        priority = ("activation", *(cls for cls in priority if cls != "activation"))
     for cls in priority:
         group = sorted((n for n, t in tensors.items() if t.cls == cls), key=lambda n: (-density(n), n))
         ordered += group
@@ -1569,10 +1575,11 @@ def plan_residency(hw: HardwareSpec, wl: Workload, priority: Optional[Sequence[s
         if name in home:
             continue
         t = tensors[name]
-        for m in hw.memory:
+        kept_back = room if t.cls in ("recurrent_state", "kv_cache") else {}
+        for m, spare in [(m, kept_back) for m in hw.memory] + [(m, {}) for m in hw.memory if kept_back]:
             if not eligible(name, m.name) or (m.name in auto_classes and t.cls not in auto_classes[m.name]):
                 continue
-            if slots.fit(m.name, name, allocation(name))[0] <= free[m.name] + _REL_TOL:
+            if slots.fit(m.name, name, allocation(name))[0] <= free[m.name] - spare.get(m.name, 0.0) + _REL_TOL:
                 put(name, m.name, "nearest level with room" if m is hw.memory[0] else
                     "nearer levels full or disallowed")
                 break
@@ -3324,7 +3331,10 @@ def evaluate(hw: HardwareSpec, wl: Workload, **options) -> Report:
     from vlsr import op_fixed_cost as _ofc
     _ofc.configure(hw, options.pop("kernel_dispatch_cycles", None))
     with window_outcome_scope():
-        report = _evaluate_at_operating_point(hw, wl, **options)
+        from vlsr.working_room import choose
+        report = choose(lambda **stated: _evaluate_at_operating_point(hw, wl, **stated), hw, wl, options)
+        from vlsr.mappers.sum_home import account
+        account(hw, report)
         return report.with_sram_temperature_status() if report.thermal_detail.get("sram_temperature_failures") else report
 
 
@@ -3527,6 +3537,7 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
              _pool_address_layout: Optional[physical_placement.SharedAddresses] = None,
              _board_power_reserve_w: float = 0.0,
              _grid_transport_bound_w: Optional[float] = None,
+             _working_room: Optional[Mapping[str, float]] = None,
              _pipeline_resident_copies: Optional[Mapping[str, int]] = None,
              _wafer_layout_only: bool = False,
              _allow_partial_indexed: bool = False,
@@ -3745,6 +3756,8 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
         raise EvaluationError(str(exc)) from None
     if clock_distribution != "reported":
         call_opts["clock_distribution"] = clock_distribution
+    if _working_room is not None:
+        call_opts["_working_room"] = _working_room
     if _pipeline_resident_copies is not None:
         call_opts["_pipeline_resident_copies"] = _pipeline_resident_copies
     peer_bytes = dict(_pool_reserved_bytes or {})
@@ -4111,7 +4124,7 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
     home, res_records, used = decide("residency", lambda: plan_residency(
         hw, wl, priority=priority, pin=pin, allowed_classes=allowed_classes, skip=internal,
         resident_copies=_pipeline_resident_copies, preferred=preferred, aliases=shard_banks, comm_overlap=comm_overlap,
-        scratch_groups=groups if hw.meta.get("_clock_domains") else None,
+        scratch_groups=groups if hw.meta.get("_clock_domains") else None, working_room=_working_room,
         reserved_bytes={m.name: peer_bytes.get(m.name, 0.0) + staging.get(m.name, 0.0) +
                         scratch.get(m.name, 0.0) for m in hw.memory}), immutable=pricing_only)
     if edit is not None:
