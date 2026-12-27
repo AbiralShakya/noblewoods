@@ -114,6 +114,17 @@ def test_what_is_refused():
     assert compiled(spec(outline=[26.0, 33.0]))[0]["area_mm2"] == 858.0                                   # the field itself, over the round 850
 
 
+def test_the_page_shows_the_stored_runs():
+    import importlib.util
+    import re
+    found = importlib.util.spec_from_file_location("edge_wires_run", ROOT / "repro/edge_wires/run.py")           # by path: several studies have a run.py
+    run = importlib.util.module_from_spec(found)
+    found.loader.exec_module(run)
+    text = (ROOT / "docs/results/edge_wires.md").read_text()
+    for name, table in run.tables().items():
+        assert re.search(rf"<!-- table:{name} -->\n\n(.*?)\n\n<!-- end -->", text, re.S)[1] == table, name
+
+
 def test_corrected_leaves_it_out_and_says_so():
     from vlsr import accuracy
     assert all("bus_edge" not in accuracy.corrected(node) for node in (45, 7)) and "Not in corrected" in accuracy.OPTIONS["bus_edge"][1]
