@@ -411,6 +411,8 @@ KNOBS: Tuple[Knob, ...] = (
     Knob("context", "tokens of context", "work", "tokens", "work", "context", "Tokens each user has in the caches, or in the prompt.", lambda w: w["context"], None, 1, 1 << 20),
     Knob("chips", "chips", "scale", "chips", "scale", "chips", "How many chips share the model.", lambda s: s["chips"], None, 1, 576),
     Knob("split", "how the chips share the model", "scale", "", "scale", "split", "tp: every tensor cut; ep: experts dealt out; pp: layers in stages; dp: copies.", lambda s: s["split"], None, choices=("best", "tp", "ep", "pp", "dp")),
+    Knob("network", "the network between the chips", "scale", "", "scale", "network",
+         "nvl72: NVLink 5, 72 chips; dgx_h100_nvswitch: NVLink 4, the board an H100 is sold on; nv4_a100: at most four chips.", lambda s: s["network"], None, choices=("nvl72", "dgx_h100_nvswitch", "nv4_a100")),
 )
 _BY_ID = {k.id: k for k in KNOBS}
 

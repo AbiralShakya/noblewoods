@@ -17,7 +17,7 @@ The first answer takes 10 to 60 seconds, and then it is kept until the engine ch
 | `study(chip, model, users, context, work)` | `chip`: a name, a file or its contents. `model`: a name, a config.json, its contents, or a Hugging Face id. `work`: generate, prompt, forward, backward, train |
 | `change(chip={}, model={}, scale={}, users=, context=, work=)` | by the names of `vlsr/knobs.py`; `values()` says what this study has |
 | `replace("sram", {...})` | your macro in place of ours. Also `"array"`, `"cell"`, `"link"`, `"memory"`, `"kernel time"`, `"power curve"`: each asks for its numbers by name. `replace("mapper", "analytic")` |
-| `run()` | `tokens_per_s`, `j_per_token`, `watts`, `used_mm2`, `operations`, `tensors`, `sources`. After `change(scale={"chips": 64, "split": "dp"})` the first three are those of all 64 chips, an estimate; `network` names what joins them |
+| `run()` | `tokens_per_s`, `j_per_token`, `watts`, `used_mm2`, `operations`, `tensors`, `sources`. After `change(scale={"chips": 64, "split": "dp"})` the first three are those of all 64 chips, an estimate; `network` names what joins them. Every chip gets the same one, `nvl72`, unless you say otherwise: `scale={"network": "dgx_h100_nvswitch"}` is the board an H100 is sold on, and a backward pass of Qwen3-8B on 64 of them then takes 824 ms, not 461 |
 | `against(base)` | circuit, tile, kinds of layer, chip, 8 and 64 chips: before, after, limit, next limit, kind of number |
 | `why(base)` | `moved`, `unmoved`, `crossed` (tensors in another memory), `off_chip`, `limits` |
 | `turns_at(knob, base, between=(a, b))` | where faster turns into the same or slower: sought on the estimate, bracketed by the engine. Within 3% counts as the same |

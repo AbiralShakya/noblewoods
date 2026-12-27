@@ -118,3 +118,12 @@ def test_saved_and_run_again(tmp_path, ports):
     ports.save(tmp_path / "mine")
     again = vlsr.open_study(tmp_path / "mine")
     assert again == ports and again.run().tokens_per_s == ports.run().tokens_per_s
+
+
+def test_a_study_can_name_the_network_between_its_chips(base):
+    """Every chip gets the same network unless told otherwise."""
+    from vlsr.study import _network
+    told = base.change(scale={"network": "dgx_h100_nvswitch"})
+    assert (_network(base), _network(told)) == ("nvl72", "dgx_h100_nvswitch") and told != base
+    with pytest.raises(ValueError, match="network"):
+        base.change(scale={"network": "a wire"})

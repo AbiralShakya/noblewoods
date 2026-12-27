@@ -139,7 +139,7 @@ class Study:
         kept = settled(before, after)
         said = "the same number on both sides" if kept is None else "the order of the two speeds is kept in " + ", ".join(f"{n} of 100 at x{size:.2f}" for size, n in kept.items()) + " (assumed error of each side; 95 is clear)"
         said = "one chip: " * (max(s.scale.get("chips", 1) for s in (base, self)) > 1) + said
-        return Rows(_levels(before, after), f"{self!r}\n  against {base!r}\n  {said}", kept, [*_no_split(before, after), *([f"Many chips: the step of one chip split ideally, on the network {TOPOLOGY}. vlsr rack has others, and its own default is another: --topology."] if isinstance(self.model, Mapping) else [])])
+        return Rows(_levels(before, after), f"{self!r}\n  against {base!r}\n  {said}", kept, [*_no_split(before, after), *([f"Many chips: the step of one chip split ideally, on the network {' and '.join(dict.fromkeys(map(_network, (base, self))))}, whatever the chip is sold with. Another: scale={{\"network\": \"dgx_h100_nvswitch\"}}."] if isinstance(self.model, Mapping) else [])])
 
     def why(self, base: "Study") -> "Why":
         """What moved, what did not, which tensors live elsewhere now, and which limits gave way to which."""
@@ -690,6 +690,10 @@ def _many(before: Result, after: Result) -> List[Row]:
     return out
 
 
+def _network(study: "Study") -> str:
+    return study.scale.get("network", TOPOLOGY)
+
+
 def _splits(told: str) -> Tuple[str, ...]:
     return ("tp", "ep", "pp") if told == "best" else (told,)
 
@@ -712,7 +716,7 @@ def _all_chips(one: Result) -> Result:
     row, why = _rack(one, chips, _splits(told))
     if row is None:
         raise StudyError(f"{one.study.names[1]} over {chips} chips: {why or 'this model is known by name only, so it cannot be split'}.", [one.study.change(scale={"split": "dp"})] if why and told != "dp" else ())
-    return replace(one, tokens_per_s=row["tokens_per_s"], step_s=row["step_s"], j_per_token=row["j_per_token"], watts=row["rack_power_w"], kind="estimate", chips=chips, split=row["strategy"], network=TOPOLOGY)
+    return replace(one, tokens_per_s=row["tokens_per_s"], step_s=row["step_s"], j_per_token=row["j_per_token"], watts=row["rack_power_w"], kind="estimate", chips=chips, split=row["strategy"], network=_network(one.study))
 
 
 def _rack(r: Result, chips: int, splits: Sequence[str]) -> Tuple[Optional[Dict[str, Any]], str]:
@@ -724,7 +728,7 @@ def _rack(r: Result, chips: int, splits: Sequence[str]) -> Tuple[Optional[Dict[s
         chip, model = _files(r.study, Path(tmp))
         shape = rack.model_shape(model, r.raw["one"].get("activation_format"))
         with accuracy.network(chip):
-            rows = [row for split in splits for row in rack._sweep_rows(shape, r.raw["one"], [chips], TOPOLOGY, split, "ring", 1.0)]
+            rows = [row for split in splits for row in rack._sweep_rows(shape, r.raw["one"], [chips], _network(r.study), split, "ring", 1.0)]
     return max((row for row in rows if "skipped" not in row), key=lambda row: row["tokens_per_s"], default=None), "; ".join(dict.fromkeys(row["skipped"] for row in rows if "skipped" in row))
 
 
