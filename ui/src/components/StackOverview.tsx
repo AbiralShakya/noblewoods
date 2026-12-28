@@ -1,3 +1,4 @@
+import { askRow } from "../workbench/focus";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { fmtNum } from "../config";
 import { fetchStack, fetchStackHelp, type StackAnswer, type StackNumber, type StackRow } from "../stackOverview";
@@ -159,7 +160,7 @@ export function StackOverview({ thread, chips, beside, onBeside, onFix, onClear,
                             {r.note && <p className="text-warn">{r.note}.</p>}
                             {r.equation && <p className="num mt-1 text-[11.5px] text-ink [overflow-wrap:anywhere]">{r.equation}</p>}
                             <p className="mt-1">{r.numbers.map((n) => `${n.name} ${num(n)} (${KIND[n.kind]})`).join(", ")}</p>
-                            <Button size="sm" className="mt-2" onClick={(e) => { e.stopPropagation(); onOpen(r.page); }}>Open in Circuits</Button>
+                            <Button size="sm" className="mt-2" onClick={(e) => { e.stopPropagation(); askRow(r.name); onOpen(r.page); }}>Open in Circuits</Button>
                           </td></tr>
                         )}
                       </Fragment>

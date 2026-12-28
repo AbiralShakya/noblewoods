@@ -1,9 +1,9 @@
-import type { Ctx, Note } from "../types";
+import type { Ctx, Note, Opt } from "../types";
 import { busyAt, plan, type Plan } from "../sheets/array";
 import { chosen } from "../views/array";
 import { s3 } from "../sheets/circuitkit";
 
-const with_ = (f: (p: Plan) => string) => (ctx: Ctx) => { const p = plan(ctx, chosen(ctx, { op: "", m: 4, k: 12, n: 12 })); return ctx.run && p.hz && !p.os ? f(p) : null; };
+const with_ = (f: (p: Plan) => string) => (ctx: Ctx, o?: Opt) => { const p = plan(ctx, chosen(ctx, { op: "", m: 4, k: 12, n: 12, ...o })); return ctx.run && p.hz && !p.os ? f(p) : null; };
 
 export const note: Note = {
   equations: [

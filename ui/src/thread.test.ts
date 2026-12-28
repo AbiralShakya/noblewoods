@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { EXAMPLE, FIRST, decode, encode, splitFor, type Thread } from "./thread";
 import { check, fieldOf, fromPaths, put, putAll, sameValue, strangers, valueOf } from "./workbench/knobs";
-import { focusOf, kindOf } from "./workbench/focus";
+import { askRow, focusOf, kindOf, kindOfRow, takeRow } from "./workbench/focus";
+import { chosen } from "./stack/views/array";
 import { blocksOf, factorsOf } from "./workbench/Own";
 import { barScale, judged, lostLine, more, racks, times } from "./workbench/format";
 import { baselineOf, type Knob, type Row } from "./workbench/data";
@@ -97,6 +98,19 @@ describe("a page opened from a row", () => {
     expect(focusOf("layer.attention", "model", "ep", run)).toEqual({ show: "layers", layer: 3, op: "attention" });
     expect(focusOf("scale.64", "parallel", "ep", null)).toEqual({ n: 64, mode: "ep" });
     expect(focusOf("tile.dense", "array", "ep", null)).toBeNull();
+    expect([kindOfRow("tile.dense"), kindOfRow("tile.expert"), kindOfRow("layer.attention"), kindOfRow("scale.64")]).toEqual(["dense", "experts", "attention", null]);
     expect([kindOf("experts.down"), kindOf("attn_hc.mix_up"), kindOf("lm_head"), kindOf("pre_norm")]).toEqual(["experts", "streams", "dense", "rest"]);
   });
 });
+
+describe("the array page before its run is there", () => {
+  const table = { "experts.gate_up": [2, 2048, 1024, 102, "int8"], q_proj: ["b", 2048, 512, 1, "int8"], lm_head: ["b", 2048, 151936, 1, "int8"] };
+  const ctx = { run: null, workload: { model: "m", phase: "decode", batch: 16, context: 4096 }, data: { ops: { m: { decode: table } }, batches: [16], contexts: [4096] } } as never;
+  it("shows the kind of operation it was opened for, never an expert for a dense row", () => {
+    expect(chosen(ctx, { op: "", kind: "dense" })).toMatchObject({ id: "lm_head", size: { m: 16 } });
+    expect(chosen(ctx, { op: "", kind: "experts" })).toMatchObject({ id: "experts.gate_up", size: { m: 2 } });
+    expect(chosen(ctx, { op: "q_proj", kind: "experts" })).toMatchObject({ id: "q_proj" });
+  });
+});
+
+it("keeps the Overview's row until Circuits takes it, once", () => { askRow("tile.expert"); expect([takeRow(), takeRow()]).toEqual(["tile.expert", null]); });

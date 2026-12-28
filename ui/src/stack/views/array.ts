@@ -2,6 +2,7 @@ import type { Control, Ctx, Facts, Opt, OpRow, StackView } from "../types";
 import { createElement } from "react";
 import { ArraySheet, arrivesOf, plan, type Picked } from "../sheets/array";
 import { chip } from "../scenes/chip";
+import { kindOf } from "../../workbench/focus";
 
 type Size = { m: number; k: number; n: number; copies: number; fmt: string };
 const N = (v: number, d = 0) => v.toLocaleString("en-US", { maximumFractionDigits: d }), X = (s: Size) => `${N(s.m)} × ${N(s.k)} × ${N(s.n)}`;
@@ -15,8 +16,10 @@ export function sizes(ctx: Ctx): Array<{ id: string; size: Size; row: OpRow | nu
   return Object.entries(table).flatMap(([id, t]) => { const [m, k, n, copies] = t.slice(0, 4).map(val), row = rows.find((r) => r.name === id || r.name === `${id}.gemm_epilogue`) ?? (id === "qk" || id === "pv" ? rows.find((r) => r.name === "attention") ?? null : null); return m && t[4] !== "fp32" ? [{ id, size: { m, k, n, copies, fmt: t[4] }, row }] : []; }).sort((a, z) => (z.row?.time_s ?? 0) - (a.row?.time_s ?? 0));
 }
 const OWN = "own";
+/** Of a kind of operation, the one with the most multiply-adds: what a page shows until the run says which takes longest. */
+const mine = (all: ReturnType<typeof sizes>, kind: string) => { const work = (s: Size) => s.m * s.k * s.n * s.copies; return all.filter((s) => kindOf(s.id) === kind).sort((a, z) => work(z.size) - work(a.size))[0]; };
 export function chosen(ctx: Ctx, o: Opt): Picked {
-  const all = sizes(ctx), pick = o.op === OWN ? null : all.find((s) => s.id === o.op) ?? all.find((s) => s.id === "experts.gate_up" || s.id === "mlp.gate_up") ?? all[0] ?? null;
+  const all = sizes(ctx), pick = o.op === OWN ? null : all.find((s) => s.id === o.op) ?? (o.kind ? mine(all, o.kind) : undefined) ?? all.find((s) => s.id === "experts.gate_up" || s.id === "mlp.gate_up") ?? all[0] ?? null;
   return pick ?? { id: OWN, row: null, size: { m: 2 ** o.m, k: 2 ** o.k, n: 2 ** o.n, copies: 1, fmt: "int8" } as Size };
 }
 

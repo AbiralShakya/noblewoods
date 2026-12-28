@@ -8,7 +8,7 @@ import { baselineOf, chipFile, useAnswer, useKnobs, useModels, type Fix, type Kn
 import { DesignPanel } from "./DesignPanel";
 import { LevelsTable, Terms } from "./LevelsTable";
 import { fromPaths, labelOf, putAll, sameValue, strangers, valueOf } from "./knobs";
-import { focusOf } from "./focus";
+import { focusOf, kindOfRow, takeRow } from "./focus";
 import { workOf } from "./words";
 import { Own } from "./Own";
 import { lower } from "./format";
@@ -58,6 +58,7 @@ export default function Workbench({ dark }: { dark: boolean }) {
   const shown = useAnswer(t), { answer, refusal, running, waited, old } = shown;
   const { knobs } = useKnobs(t.chip, t.model), all = useMemo(() => (knobs?.levels ?? []).flatMap((l) => l.knobs), [knobs]);
   const page = PAGES.find((p) => `#stack-${p.id}` === hash)?.id ?? null, [row, setRow] = useState<string | null>(null), [files, setFiles] = useState(false), [linked, setLinked] = useState("");
+  useEffect(() => { const go = () => { const id = takeRow(); if (id) setRow(id); }; go(); window.addEventListener("vlsr-row", go); return () => window.removeEventListener("vlsr-row", go); }, []);
   const { got, failed } = useFiles(state, page !== null || files), detail = useRef<HTMLDivElement>(null);
   const uncompared = !!knobs && !knobs.can.includes("compare") && (t.compare !== null || t.base !== t.chip);
   // The first visit shows what the page does, on the chip and the model of the Overview. Never over something a person chose.
@@ -69,11 +70,11 @@ export default function Workbench({ dark }: { dark: boolean }) {
   const chipName = knobs?.chips.find((c) => c.value === t.chip)?.label ?? t.chip, modelName = models.find((m) => m.value === t.model)?.label ?? shortHubId(t.model);
   // The row that was clicked; for an address alone, the row of that page that changed most.
   const about = page ? answer?.rows.filter((r) => pageOf(r) === page) ?? [] : [], moved = (r: Row) => Math.abs(Math.log(r.ratio || 1));
-  const on = about.find((r) => r.id === row) ?? [...about].sort((a, b) => moved(b) - moved(a))[0] ?? null, from = on?.id ?? "";
+  const on = about.find((r) => r.id === row || r.name === row) ?? [...about].sort((a, b) => moved(b) - moved(a))[0] ?? null, from = on?.id ?? "";
   const known = useCallback((id: string) => all.find((k) => k.id === id), [all]);
   const design: Design | null = useMemo(() => got && page ? {
     page, about: `${chipName}${changes.length ? ` with ${changes.join("; ")}` : ", unchanged"}. ${workOf(t, modelName)}`, spec: got.spec, baseSpec: got.base,
-    from, focus: (run) => focusOf(from, page, t.split, run),
+    from, kind: kindOfRow(from), focus: (run) => focusOf(from, page, t.split, run),
     take: (edits) => {
       const to = fromPaths(edits);
       if (!to || !Object.keys(to).every(known)) return false;

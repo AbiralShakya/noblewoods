@@ -79,7 +79,7 @@ export interface Sweep { change: string; set?: Opt; edit?: Array<[path: string, 
 /** A step's equations and changes: notes/<id>.ts. What limits it and what a change gave: docs/design/circuit_to_token.md. */
 export interface Note {
   /** The governing equations, evaluated for this chip. null: no run yet. */
-  equations: Array<{ eq: string; value: (ctx: Ctx) => string | null }>;
+  equations: Array<{ eq: string; value: (ctx: Ctx, o?: Opt) => string | null }>;
   sweeps: Sweep[];
 }
 

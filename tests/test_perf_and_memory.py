@@ -177,6 +177,7 @@ def test_a_remembered_step_is_fast_and_identical(small_model, phase):
 def test_a_remembered_step_belongs_to_its_caller_and_its_inputs(small_model, tmp_path, monkeypatch):
     from vlsr import backends, step_memo
 
+    monkeypatch.setattr(backends, "DEFAULT_THERMAL_MODEL", "hotspot")        # whatever a test before this one left
     runs = []
 
     def ask(model=small_model, chip=B200, **point):

@@ -41,8 +41,8 @@ function FactsBox({ f }: { f: Facts }) {
 const Section = ({ title, right, children }: { title: string; right?: React.ReactNode; children: React.ReactNode }) => <section className="border-b border-rule px-4 py-3"><div className="mb-2 flex items-center justify-between gap-2"><h3 className="text-[12px] font-semibold text-ink">{title}</h3>{right}</div>{children}</section>;
 
 /** A step's governing equations with this chip's values, and changes to the chip file to try on it. */
-function NoteBox({ n, ctx, active, go }: { n: Note; ctx: Ctx; active: string | null; go: (s: Sweep | null) => void }) {
-  const eqs = n.equations.map((e) => [e.eq, e.value(ctx)] as const), h = "mb-1 text-[12px] font-semibold text-ink";
+function NoteBox({ n, ctx, o, active, go }: { n: Note; ctx: Ctx; o: Opt; active: string | null; go: (s: Sweep | null) => void }) {
+  const eqs = n.equations.map((e) => [e.eq, e.value(ctx, o)] as const), h = "mb-1 text-[12px] font-semibold text-ink";
   return (
     <section className="flex flex-col gap-3.5 border-b border-rule px-4 py-4 text-[12.5px] leading-[1.5] text-ink-2">
       {eqs.length > 0 && <div><h3 className={h}>Equations</h3><dl className="rounded-[5px] bg-shell px-2.5 py-1.5 font-mono text-[11.5px] leading-[1.5]">{eqs.map(([q, v]) => <div key={q} className="border-t border-rule py-1 first:border-t-0"><dt className="text-ink-2">{q}</dt><dd className="text-ink">{v ?? "—"}</dd></div>)}</dl></div>}
@@ -64,6 +64,8 @@ export interface Design {
   about: string;
   /** What the page was opened from, and the options that show just that; null while it waits for the run. */
   from: string; focus: (run: PointResult | null) => Opt | null;
+  /** The kind of operation the row is about, for the time before the run says which one takes longest. */
+  kind: string | null;
   /** Takes the changes that are settings of the design and gives back whether it took them all. null takes a setting back. */
   take: (changes: Array<[path: string, value: unknown]>) => boolean;
   /** Whether the design has these values now. */
@@ -149,7 +151,7 @@ export default function StackTab({ workload, dark, design }: { workload: Ctx["wo
     opened.current = key; setOpts((all) => ({ ...all, [design.page]: { ...all[design.page], ...to } }));
   }, [design?.page, design?.from, run]);
   useEffect(() => { (window as any).stack = { go: (to: string) => { if (VIEWS.some((v) => v.id === to)) setId(to); } }; }, []);
-  const o = opts[id];
+  const o = useMemo(() => (design?.kind && opened.current !== `${design.page} ${design.from}` ? { ...opts[id], kind: design.kind } : opts[id]), [opts, id, design?.kind, design?.page, design?.from]);
   const setO = useCallback((patch: Opt) => setOpts((all) => ({ ...all, [id]: { ...all[id], ...patch } })), [id]);
   useEffect(() => {
     if (!ctx || shown.current === id) return; shown.current = id; if (!design) history.replaceState(null, "", `#stack-${id}`);
@@ -208,7 +210,7 @@ export default function StackTab({ workload, dark, design }: { workload: Ctx["wo
           <KV rows={[...(WORTH[id].part ? [[`Energy of a token, ${WORTH[id].part.toLowerCase().replace("hbm", "HBM").replace("sram", "SRAM")}`, shareOf(run, WORTH[id].part) ?? "waiting for the run"] as [string, string]] : [])]} />
           <p className={cn("text-[12px] leading-[1.45] text-ink-2", WORTH[id].part && "mt-1.5")}>{WORTH[id].checked}</p>
         </Section>}
-        {NOTES[id] && <NoteBox n={NOTES[id]} ctx={ctx} active={applied.find((a) => a.id === id)?.change.change ?? (design && NOTES[id].sweeps.find((s) => s.edit && design.has(s.edit))?.change) ?? null} go={attempt} />}
+        {NOTES[id] && <NoteBox n={NOTES[id]} ctx={ctx} o={o} active={applied.find((a) => a.id === id)?.change.change ?? (design && NOTES[id].sweeps.find((s) => s.edit && design.has(s.edit))?.change) ?? null} go={attempt} />}
         {facts?.warning && <p className="border-b border-rule px-4 py-3 text-[12.5px] leading-[1.45] text-warn">{facts.warning}</p>}
         {controls.length > 0 && <Section title="Parameters"><div className="flex flex-col gap-2.5">{controls.map((c) => <ControlRow key={c.label} c={c} />)}</div></Section>}
         {facts && <details className="border-b border-rule px-4 py-3"><summary className="cursor-pointer text-[12px] font-semibold text-ink">Numbers, equations and sources</summary><div className="mt-3"><FactsBox f={facts} /></div></details>}
