@@ -18,7 +18,7 @@ const until = async (what, limit = Number(process.env.WAIT_MS ?? 90000)) => { co
 await send("Page.enable"); await send("Runtime.enable");
 
 const DONE = `document.querySelector('[data-testid=status]')?.textContent === 'Simulated' && document.querySelector('[data-row]')`;
-const read = () => run(`({address: location.search + location.hash, rows: Object.fromEntries([...document.querySelectorAll('[data-row]')].map(r => [r.dataset.row, ['before','after','ratio'].map(c => r.querySelector('[data-cell=' + c + ']').textContent.trim())])), die: document.querySelector('[data-testid=die]')?.textContent, lost: document.querySelector('[data-testid=lost]')?.textContent})`);
+const read = () => run(`({address: location.search + location.hash, rows: Object.fromEntries([...document.querySelectorAll('[data-row]')].map(r => [r.dataset.row, ['before','after','ratio'].map(c => r.querySelector('[data-cell=' + c + ']')?.textContent.trim()).filter(x => x !== undefined)])), die: document.querySelector('[data-testid=die]')?.textContent, lost: document.querySelector('[data-testid=lost]')?.textContent})`);
 // The address changes at once and the numbers after the engine: wait for the first, then for the second.
 const settled = async (has) => { if (has) await until(has); await until(`!document.querySelector('[data-running]') && ${DONE}`); return read(); };
 const press = (text) => run(`[...document.querySelectorAll('button')].find(b => b.textContent.trim() === '${text}' && !b.disabled).click()`);

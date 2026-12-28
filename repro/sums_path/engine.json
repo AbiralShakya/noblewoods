@@ -1,0 +1,170 @@
+[
+ {
+  "name": "A",
+  "users": 16,
+  "extra": 0,
+  "tokens_s": 337.6,
+  "mj_a_token": 176.62
+ },
+ {
+  "name": "A",
+  "users": 16,
+  "extra": 2,
+  "tokens_s": 337.6,
+  "mj_a_token": 176.62
+ },
+ {
+  "name": "A",
+  "users": 16,
+  "extra": 6,
+  "tokens_s": 337.6,
+  "mj_a_token": 176.63
+ },
+ {
+  "name": "A",
+  "users": 16,
+  "extra": 8,
+  "tokens_s": 337.59,
+  "mj_a_token": 176.64
+ },
+ {
+  "name": "A",
+  "users": 16,
+  "extra": 16,
+  "tokens_s": 337.57,
+  "mj_a_token": 176.65
+ },
+ {
+  "name": "A",
+  "users": 16,
+  "extra": 32,
+  "tokens_s": 337.52,
+  "mj_a_token": 176.69
+ },
+ {
+  "name": "A",
+  "users": 16,
+  "extra": 64,
+  "tokens_s": 337.28,
+  "mj_a_token": 176.81
+ },
+ {
+  "name": "A",
+  "users": 16,
+  "extra": 128,
+  "tokens_s": 336.7,
+  "mj_a_token": 177.09
+ },
+ {
+  "name": "A",
+  "users": 16,
+  "extra": 256,
+  "tokens_s": 336.02,
+  "mj_a_token": 177.37
+ },
+ {
+  "name": "A",
+  "users": 16,
+  "extra": null,
+  "tokens_s": 305.73,
+  "mj_a_token": 186.45
+ },
+ {
+  "name": "A",
+  "users": 64,
+  "extra": 0,
+  "tokens_s": 424.32,
+  "mj_a_token": 130.37
+ },
+ {
+  "name": "A",
+  "users": 64,
+  "extra": 2,
+  "tokens_s": 424.32,
+  "mj_a_token": 130.37
+ },
+ {
+  "name": "A",
+  "users": 64,
+  "extra": 6,
+  "tokens_s": 424.32,
+  "mj_a_token": 130.37
+ },
+ {
+  "name": "A",
+  "users": 64,
+  "extra": 8,
+  "tokens_s": 424.32,
+  "mj_a_token": 130.37
+ },
+ {
+  "name": "A",
+  "users": 64,
+  "extra": 16,
+  "tokens_s": 424.32,
+  "mj_a_token": 130.37
+ },
+ {
+  "name": "A",
+  "users": 64,
+  "extra": 32,
+  "tokens_s": 424.32,
+  "mj_a_token": 130.38
+ },
+ {
+  "name": "A",
+  "users": 64,
+  "extra": 64,
+  "tokens_s": 424.31,
+  "mj_a_token": 130.38
+ },
+ {
+  "name": "A",
+  "users": 64,
+  "extra": 128,
+  "tokens_s": 424.3,
+  "mj_a_token": 130.4
+ },
+ {
+  "name": "A",
+  "users": 64,
+  "extra": 256,
+  "tokens_s": 424.18,
+  "mj_a_token": 130.46
+ },
+ {
+  "name": "A",
+  "users": 64,
+  "extra": null,
+  "tokens_s": 374.92,
+  "mj_a_token": 139.26
+ },
+ {
+  "name": "A",
+  "users": 1,
+  "extra": "any, or sums kept local",
+  "tokens_s": 113.72,
+  "mj_a_token": 528.68
+ },
+ {
+  "name": "D",
+  "users": 1,
+  "extra": "any, or sums kept local",
+  "tokens_s": 148.49,
+  "mj_a_token": 439.71
+ },
+ {
+  "name": "D",
+  "users": 16,
+  "extra": "any, or sums kept local",
+  "tokens_s": 491.87,
+  "mj_a_token": 140.18
+ },
+ {
+  "name": "D",
+  "users": 64,
+  "extra": "any, or sums kept local",
+  "tokens_s": 651.66,
+  "mj_a_token": 101.68
+ }
+]
