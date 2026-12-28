@@ -93,7 +93,7 @@ def test_compared_with_itself_nothing_is_marked_as_changed(seen):
 
 def test_a_first_visit_shows_its_table_within_a_second_with_one_change_made(seen):
     assert seen["first"]["ms"] < 1000 and seen["first"]["said"].startswith("Example change: ")
-    assert seen["cleared"]["rows"]["chip.tokens_per_s"][2] == "same" and seen["again"].startswith("Nothing is changed yet")
+    assert seen["cleared"]["rows"]["chip.tokens_per_s"] == ["305.6 tokens/s"] and seen["again"].startswith("Nothing is changed yet")
 
 
 def test_a_block_of_your_own_is_a_setting_of_the_design(seen):

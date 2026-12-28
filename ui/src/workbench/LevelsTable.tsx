@@ -30,38 +30,41 @@ function Limit({ r }: { r: ReturnType<typeof racks> }) {
   return <>
     <span className="text-ink">{a && b && a !== b ? <>{a} <span aria-label="then" className="text-ink-3">→</span> {b}</> : b ?? a}</span>
     {r.runner_up && r.network_after == null && !far(r.runner_up_ratio) && <span className="text-ink-3">{`; then ${r.runner_up}${behind(r.runner_up_ratio)}`}</span>}
-    {r.each && <span className="text-ink-3">{`; ${num(r.each[0])} → ${num(r.each[1])} a chip`}</span>}
-    {r.network_after != null && <span className="text-ink-3">{`; network ${share(r.network_before)} → ${share(r.network_after)}`}</span>}
+    {r.each && <span className="text-ink-3">{num(r.each[0]) === num(r.each[1]) ? `; ${num(r.each[1])} a chip` : `; ${num(r.each[0])} → ${num(r.each[1])} a chip`}</span>}
+    {r.network_after != null && <span className="text-ink-3">{share(r.network_before) === share(r.network_after) ? `; network ${share(r.network_after)}` : `; network ${share(r.network_before)} → ${share(r.network_after)}`}</span>}
   </>;
 }
 
-const LevelHead = ({ name }: { name: string }) => <tr><th scope="rowgroup" colSpan={6} className="border-t border-rule-strong px-2 pt-1.5 pb-0 pl-3 text-left text-[11px] font-semibold text-ink-2">{name}</th></tr>;
+const LevelHead = ({ name, wide }: { name: string; wide: number }) => <tr><th scope="rowgroup" colSpan={wide} className="border-t border-rule-strong px-2 pt-1.5 pb-0 pl-3 text-left text-[11px] font-semibold text-ink-2">{name}</th></tr>;
 
-/** Every level at once, for the baseline and for this design. */
+/** Says nothing until two chips differ: one chip at its own traffic is one that never waits. */
+const TWICE = "chip.mj_same_traffic";
+
+/** Every level at once, for the baseline and for this design. Until something differs there is one design, and one column. */
 export function LevelsTable({ answer, estimate, changed, old, open, onOpen, onSplit }: { /** Another split of the model, for a number of chips this one cannot do. */ onSplit: (to: "ep" | "dp" | "tp") => void; answer: Answer; changed: string[]; estimate: Answer | null; old: boolean; open: string | null; onOpen: (r: Row) => void }) {
-  const skipped = [...(answer.skipped ?? [])].sort((a, b) => b.chips - a.chips), told = answer.rows.map(racks), rows = topDown(told), x = barScale(told), said = changed.length && told.every((r) => same(r.ratio)) ? nothing(answer.rows, changed) : lostLine(told), next = answer.next;
+  const skipped = [...(answer.skipped ?? [])].sort((a, b) => b.chips - a.chips), told = answer.rows.map(racks), plain = told.every((r) => r.ratio == null || same(r.ratio)) && !changed.length, rows = topDown(told).filter((r) => !plain || r.id !== TWICE), x = barScale(told), said = changed.length && told.every((r) => same(r.ratio)) ? nothing(answer.rows, changed) : lostLine(told), next = answer.next;
   const guess = (r: Row) => { const e = r.kind === "simulation" ? estimate?.rows.map(racks).find((q) => q.id === r.id)?.after : null; return e && r.after && Math.abs(e / r.after - 1) > 0.05 ? e : null; };
   return (
     <div className={cn("transition-opacity", old && "opacity-50")}>
       <table className="w-full table-fixed text-[12px]" aria-label="What the design does at every level">
-        <colgroup><col className="w-[22%]" /><col className="w-[10%]" /><col className="w-[15%]" /><col className="w-[17%]" /><col /><col className="w-[12%]" /></colgroup>
-        <thead><tr className="text-left text-[11px] text-ink-3">{["Level", "Baseline", "Yours", "Change, above 1 is better", "What limits it, before → after", "Source"].map((h, i) => <th key={h} scope="col" className={cn("sticky top-0 z-10 border-b border-rule bg-bg px-2 py-1.5 font-normal first:pl-3", (i === 1 || i === 2) && "text-right")}>{h}</th>)}</tr></thead>
+        <colgroup>{plain ? <><col className="w-[34%]" /><col className="w-[18%]" /></> : <><col className="w-[22%]" /><col className="w-[10%]" /><col className="w-[15%]" /><col className="w-[17%]" /></>}<col /><col className="w-[12%]" /></colgroup>
+        <thead><tr className="text-left text-[11px] text-ink-3">{(plain ? ["Level", "This chip", "What limits it", "Source"] : ["Level", "Baseline", "Yours", "Change, above 1 is better", "What limits it, before → after", "Source"]).map((h, i) => <th key={h} scope="col" className={cn("sticky top-0 z-10 border-b border-rule bg-bg px-2 py-1.5 font-normal first:pl-3", (i === 1 || (i === 2 && !plain)) && "text-right")}>{h}</th>)}</tr></thead>
         <tbody>
-          {skipped.length > 0 && <><LevelHead name={levelName({ level: "scale", id: "scale" } as Row)} />{skipped.map((x) => { const to = answer.rows.some((r) => r.id === "layer.experts") ? "ep" : x.why.startsWith("tp") ? "dp" : "tp", memory = /needs/.test(x.why); return (
+          {skipped.length > 0 && <><LevelHead wide={plain ? 4 : 6} name={levelName({ level: "scale", id: "scale" } as Row)} />{skipped.map((x) => { const to = answer.rows.some((r) => r.id === "layer.experts") ? "ep" : x.why.startsWith("tp") ? "dp" : "tp", memory = /needs/.test(x.why); return (
             <tr key={x.chips} data-skipped={x.chips}><th scope="row" className="border-t border-rule/60 px-2 py-[3px] pl-3 text-left align-top font-normal text-ink">{x.chips} chips</th>
-              <td colSpan={5} className="border-t border-rule/60 px-2 py-[3px] align-top text-ink-2">Cannot: {reason(x.why)}.{!memory && !x.why.startsWith(to) && <> <button type="button" className="text-accent hover:underline" onClick={() => onSplit(to)}>Use {SPLITS[to]}</button></>}</td></tr>); })}</>}
+              <td colSpan={plain ? 3 : 5} className="border-t border-rule/60 px-2 py-[3px] align-top text-ink-2">Cannot: {reason(x.why)}.{!memory && !x.why.startsWith(to) && <> <button type="button" className="text-accent hover:underline" onClick={() => onSplit(to)}>Use {SPLITS[to]}</button></>}</td></tr>); })}</>}
           {rows.map((r, i) => {
             const first = i === 0 || levelName(rows[i - 1]) !== levelName(r), on = open === r.id, g = guess(r);
             return (
               <Fragment key={r.id}>
-                {first && !(skipped.length > 0 && levelName(r) === "Many chips") && <LevelHead name={levelName(r)} />}
+                {first && !(skipped.length > 0 && levelName(r) === "Many chips") && <LevelHead wide={plain ? 4 : 6} name={levelName(r)} />}
                 <tr data-row={r.id} data-kind={r.kind} aria-selected={on} className={cn("group/row cursor-pointer hover:bg-hover", on && "bg-accent-soft/60")} onClick={() => onOpen(r)}>
                   <th scope="row" className={cn("group relative px-2 py-[3px] pl-3 text-left align-top font-normal", "border-t border-rule/60")}>
                     <button type="button" aria-expanded={on} className="text-left text-ink hover:underline" onClick={(e) => { e.stopPropagation(); onOpen(r); }}>{r.name}</button>{helpOf(r.id) && <Hint>{helpOf(r.id)}</Hint>}
                   </th>
-                  <td data-cell="before" className={cn("num px-2 py-[3px] text-right align-top text-ink-2", "border-t border-rule/60")}>{num(r.before == null ? null : r.before / unitOf(r)[1])}</td>
+                  {!plain && <td data-cell="before" className={cn("num px-2 py-[3px] text-right align-top text-ink-2", "border-t border-rule/60")}>{num(r.before == null ? null : r.before / unitOf(r)[1])}</td>}
                   <td data-cell="after" className={cn("num px-2 py-[3px] text-right align-top text-ink", "border-t border-rule/60")}>{num(r.after == null ? null : r.after / unitOf(r)[1])} <span className="font-sans text-[11px] text-ink-3">{unitOf(r)[0]}</span></td>
-                  <td data-cell="ratio" className={cn("px-2 py-[3px] align-top", "border-t border-rule/60")}>{judged(r) ? <Change ratio={r.ratio} x={x} /> : <span className="num block text-right text-ink-3">{more(r)}</span>}</td>
+                  {!plain && <td data-cell="ratio" className={cn("px-2 py-[3px] align-top", "border-t border-rule/60")}>{judged(r) ? <Change ratio={r.ratio} x={x} /> : <span className="num block text-right text-ink-3">{more(r)}</span>}</td>}
                   <td className={cn("px-2 py-[3px] align-top leading-[1.4]", "border-t border-rule/60", "group relative")}><Limit r={r} />{LIMITS[r.limit_after ?? ""] && <Hint className="right-2 left-auto">{r.limit_after}: {LIMITS[r.limit_after!]}</Hint>}</td>
                   <td className={cn("px-2 py-[3px] align-top text-[11px] leading-[1.4] text-ink-3", "border-t border-rule/60")}>{r.kind}{g ? <span className="text-ink-2" title={`The estimate said ${num(g)} ${r.unit}`}>, est. {num(g / unitOf(r)[1])}</span> : null}</td>
                 </tr>

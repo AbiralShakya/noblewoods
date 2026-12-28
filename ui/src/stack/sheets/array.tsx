@@ -91,14 +91,14 @@ function SpaceTime({ p }: { p: Plan }) {
 }
 
 /** The array's four edges in bits a clock, and one cell with its registers. */
-function Edges({ p, mm2 }: { p: Plan; mm2: number }) {
+function Edges({ p, mm2, whole }: { p: Plan; mm2: number; whole: number | null }) {
   const B = (bits: number) => { const b = bits / 8, s = p.hz ? (b * p.hz) / 1e9 : null; return `${n0(b)} B a clock${s ? `, ${s3(s)} GB/s` : ""}`; }, wide = Math.sqrt((mm2 * p.C) / p.R), tall = (wide * p.R) / p.C, sum = 32;
   return <Plate n={2} height={306} title="What crosses each edge of the array, and one cell" caption={`The bottom edge needs ${n0((2 * p.C * sum) / 8)} B a clock, a read and a write of every sum, while rows enter back to back.${Number.isFinite(p.port) ? ` The ${p.level} SRAM gives one array ${n0(p.port)} B a clock.` : ""} Edges grow with the side of the array and multipliers with its area.`}
     draw={(w) => {
       const ax = 60, ay = 76, aw = Math.min(150, w * 0.27), AH = Math.min(146, Math.max(56, (aw * p.R) / p.C)), px = ax + aw + 52, py = 66, pw = Math.min(250, w - px - 26), ph = 188, yA = py + 72, x1 = px + 12, xs = x1 + 58, xm = px + pw * 0.62, xw = Math.min(px + pw - 26, xm + 44), grey = INK3, hop = (y: number) => `V${y - 5}a5 5 0 0 1 0 10`;
       return <>
         <rect x={ax} y={ay} width={aw} height={AH} fill="var(--shell)" stroke={INK} />{[1, 2, 3, 4, 5, 6, 7].map((i) => <Ln key={i} d={`M${ax + (aw * i) / 8} ${ay}v${AH}M${ax} ${ay + (AH * i) / 8}h${aw}`} c={RULE} />)}
-        <T x={ax + aw / 2} y={ay + AH / 2 - 3} a="middle" c={INK} halo>{`${p.R} × ${p.C} cells`}</T><T x={ax + aw / 2} y={ay + AH / 2 + 12} a="middle" s={10.5} halo>{p.bf ? "BF16 mesh" : `${s3(mm2)} mm²`}</T>
+        <T x={ax + aw / 2} y={ay + AH / 2 - 3} a="middle" c={INK} halo>{`${p.R} × ${p.C} cells`}</T><T x={ax + aw / 2} y={ay + AH / 2 + 12} a="middle" s={10.5} halo>{p.bf ? "BF16 mesh" : `INT8 mesh, ${s3(mm2)} mm²`}</T>{whole && !p.bf && AH > 100 && <T x={ax + aw / 2} y={ay + AH / 2 + 27} a="middle" s={10.5} halo>{`of ${s3(whole)} with BF16`}</T>}
         {!p.os && p.arrives !== "together" && <path d={`M${ax} ${ay - 5}H${ax + aw}V${ay - 21}Z`} fill={LOADC} fillOpacity={0.35} stroke={INK2} />}<path d={`M${ax - 5} ${ay}V${ay + AH}H${ax - 19}Z`} fill={HUE[0]} fillOpacity={0.3} stroke={INK2} />
         <T x={8} y={14} c={INK}>{p.os ? `B, ${p.C} × ${p.bits} b` : `Weights, ${p.n} rows × ${p.C} × ${p.bits} b`}</T><T x={8} y={28} s={10.5} c={grey}>{B((p.os ? 1 : p.n) * p.C * p.bits)}</T><Arrow x1={ax + aw / 2} y1={34} x2={ax + aw / 2} y2={ay - 16} c={INK} />
         <T x={12} y={ay + AH / 2} a="middle" rot={-90} c={INK}>{`A, ${p.R} × ${p.bits} b`}</T><T x={26} y={ay + AH / 2} a="middle" rot={-90} s={10.5} c={grey}>{B(p.R * p.bits)}</T><Arrow x1={30} y1={ay + AH * 0.86} x2={ax - 18} y2={ay + AH * 0.86} c={INK} />
@@ -133,7 +133,7 @@ function Busy({ p }: { p: Plan }) {
       const x = log(1, 1024, 50, w - 14, 2), y = lin(0, 1, h - 42, 34, 4), pts = (k: number): Pt[] => Array.from({ length: 121 }, (_, i) => { const m = 2 ** (i / 12); return [x(m), y(busyAt(p, m, k))]; }), X = Math.min(1024, p.M), knee = p.load;
       return <><Axes x={x} y={y} xl="M, rows of A streamed per tile (batch size in decode)" yl="Multiply-adds done / peak" fx={(v) => (w > 420 || Math.log2(v) % 2 === 0 ? n0(v) : "")} fy={(v) => `${Math.round(100 * v)}%`} />
         {!p.os && <><Ln d={curve(Array.from({ length: 61 }, (_, i) => { const m = 2 ** ((i / 60) * Math.log2(Math.max(1.01, knee))); return [x(m), y(m / knee)] as Pt; }))} c={LOADC} dash="5 3" w={1.3} /><T x={x(Math.max(1.05, knee * 0.8)) - 8} y={y(0.8)} a={x(Math.max(1.05, knee * 0.8)) > 150 ? "end" : "start"} c={LOADC} halo>{`loader, M / ${p.load}`}</T></>}
-        {roof < 1 && <><Ln d={`M${x.r[0]} ${y(roof)}H${x.r[1]}`} c="var(--s2)" dash="5 3" w={1.3} /><T x={x.r[1]} y={y(roof) - 6} a="end" s={10.5} halo>{`sum port, ${n0(p.port)} B / (8 B × ${p.C} columns)`}</T></>}
+        {roof < 1 && <><Ln d={`M${x.r[0]} ${y(roof)}H${x.r[1]}`} c="var(--s2)" dash="5 3" w={1.3} /><T x={x.r[1]} y={y(roof) + (now >= roof ? 15 : -6)} a="end" s={10.5} halo>{`sum port, ${n0(p.port)} B / (8 B × ${p.C} columns)`}</T></>}
         {p.R < 256 && !p.os && <><Ln d={curve(pts(2))} c={INK3} w={1.4} /><T x={x(1024)} y={y(busyAt(p, 1024, 2) * 0.7)} a="end" halo>{`${2 * p.R} rows, half as many arrays`}</T></>}
         <Ln d={curve(pts(1))} c="var(--s1)" w={2.2} />
         <circle cx={x(X)} cy={y(now)} r={4} fill="var(--s1)" stroke={BG} strokeWidth={1.5} /><T x={x(X) + 2} y={y(now) + (now < 0.3 ? -12 : 21)} c={INK} b halo>{`this operation: M = ${n0(p.M)}, ${(100 * now).toFixed(0)}%`}</T></>;
@@ -146,7 +146,7 @@ export function ArraySheet({ ctx, op, p }: { ctx: Ctx; op: Picked; p: Plan }) {
   return <Sheet>
     <p className="text-[13px] text-ink"><code className="font-mono text-[12px]">{op.id}</code> {`(${n0(s.m)} × ${n0(s.k)}) × (${n0(s.k)} × ${n0(s.n)})${s.copies > 1 ? `, ${n0(s.copies)} copies` : ""}, ${s.fmt.toUpperCase()}: ${n0(p.tiles)} tiles on each of ${p.count} arrays, ${n0(p.run)} between drains. Array ${us(p.arrayClk)}, partial sums ${p.sumsClk ? us(p.sumsClk) : "none"}.`}{fused && p.passes > 1 ? <span className="text-ink-2">{` The engine runs the ${n0(s.m)} queries of a head in ${p.passes} passes of ${n0(p.M)}.`}</span> : null}{engine && port && !fused ? <span className="text-ink-2"> {`The engine's own terms are ${s3(engine)} µs and ${s3(port)} µs.`}</span> : null}</p>
     <SpaceTime p={p} />
-    <Pair><Edges p={p} mm2={Number.isFinite(mm2) ? mm2 : p.R * p.C * 0.00355} /><Busy p={p} /></Pair>
+    <Pair><Edges p={p} mm2={Number.isFinite(mm2) ? mm2 : p.R * p.C * 0.00355} whole={ctx.run?.geometry.mxu_mm2 ? ctx.run.geometry.mxu_mm2 / p.count : null} /><Busy p={p} /></Pair>
     <Table title="The same quantities on built machines" head={["", "Arrays", "Clock", "Clocks to load a tile", "Fill and drain", "Peak"]} rows={[
       { on: true, cells: [`This chip, ${nodeName(ctx)}`, `${p.count} of ${p.R} × ${p.C}`, p.hz ? `${n0(p.hz / 1e6)} MHz` : "–", p.os ? "–" : n0(p.load), n0(p.fill), peak ? `${s3(peak)} TMAC/s` : "–"] },
       ...d.published.map((x: any) => { const [a, , k] = x.size.split(/ of | x /), rows = Number(x.size.split(" of ")[1].split(" x ")[0]); return { cells: [`${x.maker} ${x.part}, ${x.year}, ${x.node}`, `${a} of ${rows} × ${k}`, `${n0(x.mhz)} MHz`, x.part === "TPU v1" ? "256" : "not published", n0(2 * rows - 2), `${s3((Number(a) * rows * Number(k) * x.mhz) / 1e6)} TMAC/s`] }; })]}

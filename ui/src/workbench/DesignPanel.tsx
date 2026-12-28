@@ -77,7 +77,11 @@ export function DesignPanel({ t, answer, refusal, old }: { t: Thread; answer: An
     const weight = (id: string) => { const o = order[id]; return !o ? 0 : o.ratio ? 1 + Math.abs(Math.log(o.ratio)) + 1e-3 * Math.abs(Math.log(o.energy_ratio || 1)) : 0.5; };      // what one step does, then what does not fit, then the work
     return level === "all" && Object.keys(order).length ? hit.map((h, i) => ({ ...h, i })).sort((a, b) => weight(b.k.id) - weight(a.k.id) || a.i - b.i) : [...hit].sort((a, b) => Number(a.level.id === "circuit") - Number(b.level.id === "circuit"));
   }, [knobs, query, level, order]);
+  const [all, setAll] = useState(false);
   const chips = knobs?.chips ?? [], sorted = level === "all" && Object.keys(order).length > 0;
+  // Until they are searched for, or changed, settings whose next step moves neither speed nor energy, and gains somebody assumes, wait behind one line.
+  const quiet = ({ k }: { k: Knob }) => { const e = order[k.id], now = valueOf(t, k), was = baselineValue(t, k, base); return sorted && !query.trim() && (was === null || sameValue(now, was)) && (!!k.assumed || (!!e?.ratio && near(e.ratio) && (!e.energy_ratio || near(e.energy_ratio)))); };
+  const idle = shown.filter(quiet), listed = all ? [...shown.filter((x) => !quiet(x)), ...idle] : shown.filter((x) => !quiet(x));
   const has = (id: string) => chips.some((c) => c.value === id);
   const against: MenuGroup[] = [{ label: "", options: [{ value: "now", disabled: !!refusal, label: "The design as it is now", sub: "Later changes are compared with it" }, ...(t.compare ? [{ value: "kept", label: `${t.compare.chip}, as it was`, sub: "The design you kept" }] : [])] }, { label: "Chips", options: has(t.base) ? chips : [...chips, { value: t.base, label: t.base }] }];
   return (
@@ -99,7 +103,8 @@ export function DesignPanel({ t, answer, refusal, old }: { t: Thread; answer: An
       {failed && <div role="alert" className="flex items-start gap-2 px-3 py-2 text-[12px] text-danger"><span className="min-w-0 flex-1">{failed}</span><Button size="sm" onClick={retry}>Try again</Button></div>}
       {!knobs && !failed && <p role="status" className="px-3 py-3 text-[12px] text-ink-3">Reading the chip file…</p>}
       <ul className="min-h-0 flex-1 overflow-y-auto border-b border-rule @max-[760px]:max-h-[360px]" aria-label="Settings">
-        {shown.map(({ k, level: l }, i) => <Fragment key={k.id}>{!sorted && shown[i - 1]?.level.id !== l.id && <li className="border-t border-rule bg-shell px-3 py-1 text-[11px] font-semibold text-ink-2">{l.name}</li>}<KnobRow k={k} t={t} base={base} effect={order[k.id]} level={sorted ? l.name : null} /></Fragment>)}
+        {listed.map(({ k, level: l }, i) => <Fragment key={k.id}>{!sorted && listed[i - 1]?.level.id !== l.id && <li className="border-t border-rule bg-shell px-3 py-1 text-[11px] font-semibold text-ink-2">{l.name}</li>}<KnobRow k={k} t={t} base={base} effect={order[k.id]} level={sorted ? l.name : null} /></Fragment>)}
+        {idle.length > 0 && <li className="border-t border-rule px-3 py-2 text-[12px]"><button type="button" aria-expanded={all} className="text-accent hover:underline" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show ${idle.length} more settings`}</button></li>}
         {knobs && !shown.length && <li className="flex items-center justify-between gap-2 px-3 py-3 text-[12px] text-ink-2">No setting matches. <Button size="sm" onClick={() => { setQuery(""); setLevel("all"); }}>Show all</Button></li>}
       </ul>
     </section>
