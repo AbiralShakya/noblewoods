@@ -8,7 +8,9 @@
 
 ![A tile waits for its partial sums with 32 ports and not with 64; the speeds of three models on both chips](docs/images/partial_sums.svg)
 
-Each multiplier of a matrix unit adds to a running sum that lives in SRAM. With 32 ports an array, moving those sums takes twice as long as multiplying, so in a dense layer the multipliers wait half of the time. Give the best plain chip of our search 64 ports and nothing else, on the same 835 mm2 at 45 nm: 1.16 times the tokens per second on Qwen4-35B-A3B, 1.29 on Qwen3-8B, 1.44 on Muse Glimmer. If a sum may live only beside its array, as in the arrays we laid out, it is 1.16, 1.49 and 1.76.
+Each multiplier of a matrix unit adds to a running sum that lives in SRAM. With 32 ports an array, moving those sums takes twice as long as multiplying, so in a dense layer the multipliers wait half of the time. Give a chip of eleven 64 x 64 arrays 64 ports each and nothing else, on the same 835 mm2 at 45 nm: 1.16 times the tokens per second on Qwen4-35B-A3B, 1.29 on Qwen3-8B, 1.44 on Muse Glimmer. If a sum may live only beside its array, as in the arrays we laid out, it is 1.16, 1.49 and 1.76.
+
+**Taller arrays do the same, so this is not a gain over the best chip without the ports.** A column of 128 rows makes half as many sums. In our own review of 28 December 2026, eight arrays of 128 x 64 with no more ports for each multiplier were level with the chip with twice the ports: 1.04, 1.05 and 0.97 times its speed (simulations, on arrays at their corrected size). What holds is the rule: an array has to move its sums as fast as it makes them, by ports or by height.
 
 At 7 and 5 nm the wires from the memory take over on a die with room for many arrays. There the ports save silicon: for the two dense models, half of the arrays do the same work, within 3%, on about half of the area.
 

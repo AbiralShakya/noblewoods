@@ -2,6 +2,8 @@
 
 **Take a plain chip that no other plain chip beats on all three models, and give each of its eleven arrays twice the partial-sum ports. Nothing else changes, the area is the same 835 mm2, and at 16 users it runs 1.16 times as fast on Qwen4-35B-A3B, 1.29 on Qwen3-8B and 1.44 on Muse Glimmer.** With one user and 4,096 tokens it gains 1 to 2%.
 
+**Corrected on 28 December 2026: "best plain chip" means the best of 64-row arrays.** Arrays of 128 rows were tried here only with twice the ports and the wide loader, and counted as rebalanced. With no more ports for each multiplier they need half as many sums, and they take the gain away: on arrays at their corrected size and a clock of 6.79 ns, eight arrays of 128x64 with 64 ports each give 510.5, 578.0 and 266.8 tokens/s, where the best 64-row chip with twice the ports gives 491.2, 552.9 and 274.4 (simulations; seven arrays on the first model). No 128-row slice of ours has been routed clean.
+
 With a chip chosen for each model on both sides, and loader, lanes and arrays free as well, the gain at 16 users is 1.18, 1.39 and 1.44.
 
 **If a sum may live only in the SRAM beside its array, as in our RTL and every slice we laid out, the ports are worth 1.16, 1.49 and 1.76.** The plain chip's way out is to keep some sums in the shared SRAM. The engine allows it and charges nothing for the wires; nobody here has built that path.
